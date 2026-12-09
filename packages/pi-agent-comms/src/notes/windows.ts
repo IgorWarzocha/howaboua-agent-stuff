@@ -14,14 +14,12 @@ import {
 	projectTailMessage,
 	tailMessageKey,
 } from "./rollover-tail.js";
-import {
-	renderTaskBoundaryReminder,
-	taskBoundaryEligible,
-} from "./task-boundary.js";
 import { isWindowCheckpoint } from "./window-checkpoint.js";
 
 import {
 	messageWindowDetails,
+	renderTaskBoundaryReminder,
+	taskBoundaryEligible,
 	WINDOW_MESSAGE,
 	type WindowDetails,
 	windowDetails,

@@ -1,7 +1,42 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { BoardNestedParameters } from "../contract.js";
-import { createBoardTool } from "../tool.js";
+import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { Static } from "@earendil-works/pi-schema";
+import { serializeBoardToolResult } from "@howaboua/agent-comms-core/response";
+import {
+	BoardNestedParameters,
+	BoardParameters,
+	parseBoardRequest,
+} from "../contract.js";
 import type { BoardRuntime } from "./coordinator.js";
+
+function createBoardTool(board: BoardRuntime) {
+	return defineTool({
+		name: "board",
+		label: "Message board",
+		description: "Shared discussions and saved board history; {}→actions+args",
+		parameters: BoardParameters,
+		prepareArguments: parseBoardRequest,
+		executionMode: "sequential",
+		async execute(
+			id,
+			params: Static<typeof BoardParameters>,
+			signal,
+			_onUpdate,
+			ctx,
+		) {
+			signal?.throwIfAborted();
+			const value = await board.execute(ctx, params, id);
+			return {
+				content: [
+					{
+						type: "text",
+						text: serializeBoardToolResult(value, params.action),
+					},
+				],
+				details: {},
+			};
+		},
+	});
+}
 
 export async function activateBoard(pi: ExtensionAPI, runtime: BoardRuntime) {
 	const tool = createBoardTool(runtime);
