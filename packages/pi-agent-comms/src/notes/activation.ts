@@ -108,7 +108,7 @@ export function createNotesActivation(
 		ready = false;
 		unavailable = undefined;
 		try {
-			settings = initial ?? loadNotesSettings(ctx);
+			settings = initial ?? loadNotesSettings();
 			applySettings(settings);
 			lifecycle.bridge = family;
 			ready = true;

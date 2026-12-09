@@ -175,18 +175,7 @@ export function windowDetails(
 	entry: SessionEntry | CustomMessageEntryDraft,
 ): WindowDetails | undefined {
 	if (entry.type !== "custom_message") return;
-	const details = messageWindowDetails(entry.customType, entry.details);
-	if (
-		entry.customType === WINDOW_MESSAGE &&
-		details?.kind === "window" &&
-		!details.role &&
-		typeof entry.content === "string"
-	) {
-		// Migrate explicit selections from older window messages before pruning their text.
-		const role = /\n\nRole: ([a-z][a-z0-9-]*)$/.exec(entry.content)?.[1];
-		if (role) return { ...details, role };
-	}
-	return details;
+	return messageWindowDetails(entry.customType, entry.details);
 }
 
 export function messageWindowDetails(
