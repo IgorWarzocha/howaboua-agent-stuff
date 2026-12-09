@@ -30,9 +30,10 @@ import {
 import { NOTES_UNAVAILABLE } from "./notes-discovery.js";
 
 function sameBoard(left: BoardBinding, right: BoardBinding) {
-	const { legacyAgentName: _left, ...a } = canonicalBoardBinding(left);
-	const { legacyAgentName: _right, ...b } = canonicalBoardBinding(right);
-	return isDeepStrictEqual(a, b);
+	return isDeepStrictEqual(
+		canonicalBoardBinding(left),
+		canonicalBoardBinding(right),
+	);
 }
 
 /** Validates and commits attachment membership in the settled target session. */
