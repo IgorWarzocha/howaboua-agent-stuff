@@ -196,17 +196,22 @@ export function convertTranscript(
 		compat && "supportsMidConvoSystemMessages" in compat
 			? (compat.supportsMidConvoSystemMessages ?? true)
 			: true;
-	const result = convertWithUpdates(
-		model,
-		context,
-		resolveMedia,
-		supportsUpdates,
-	);
-	if (result) return result;
-	// Gemini Interactions rejects system_input inside a tool-result continuation
-	// (e.g. tool_search adding tools right after a toolResult). Collapse mid-run
-	// system deltas into the leading system_instruction/tools for this request.
-	return convertWithUpdates(model, context, resolveMedia, false)!;
+	return convertWithUpdates(model, context, resolveMedia, supportsUpdates);
+}
+
+function hasTrailingSystemAfterAssistant(
+	messages: readonly Message[],
+): boolean {
+	let sawSystem = false;
+	for (let i = messages.length - 1; i >= 0; i -= 1) {
+		const role = messages[i]?.role;
+		if (role === "system") {
+			sawSystem = true;
+			continue;
+		}
+		return sawSystem && role === "assistant";
+	}
+	return false;
 }
 
 function convertWithUpdates(
@@ -215,16 +220,20 @@ function convertWithUpdates(
 	resolveMedia: ResolveMedia | undefined,
 	supportsUpdates: boolean,
 ) {
+	const trailingSystemAfterAssistant =
+		!supportsUpdates && hasTrailingSystemAfterAssistant(context.messages);
 	const transcript = resolveTranscript(context, supportsUpdates);
 	const messages = transformMessages(transcript.messages, model, (id) =>
 		id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64),
 	);
 	const initial = getInitialSystemMessage(messages);
-	const system = initial && getSystemMessageText(initial);
-	const activeTools = new Map(
+	const leadingSystemParts: string[] = [];
+	const initialSystem = initial && getSystemMessageText(initial);
+	if (initialSystem) leadingSystemParts.push(initialSystem);
+	const initialToolsMap = new Map(
 		initial?.toolsAdded?.map((tool) => [tool.name, tool]),
 	);
-	const initialTools = Array.from(activeTools.values(), convertTool);
+	const activeTools = new Map(initialToolsMap);
 	const input: InputStep[] = [];
 	const includedMedia = new Set<string>();
 	let pending: SystemMessage[] = [];
@@ -240,7 +249,7 @@ function convertWithUpdates(
 		} else if (message.role === "assistant") {
 			const steps = assistantSteps(message, model);
 			if (!steps.length) continue;
-			if (!flushUser()) return undefined;
+			flushUser();
 			if (!hasUserPrefix && steps.some((step) => step.type === "function_call"))
 				throw new Error(
 					"Gemini Interactions needs the user turn before a retained tool call. Use conversation-only context projection or keep the originating user turn.",
@@ -251,8 +260,9 @@ function convertWithUpdates(
 			// transformMessages keeps system messages out of the tool-call/result sequence.
 			if (userContent) throw invalidPlacement();
 			if (pending.length) {
-				if (supportsUpdates) return undefined;
-				throw invalidPlacement();
+				if (!supportsUpdates) throw invalidPlacement();
+				foldIntoLeading(pending);
+				pending = [];
 			}
 			input.push({
 				type: "function_result",
@@ -267,23 +277,55 @@ function convertWithUpdates(
 			toolContinuation = true;
 		}
 	}
-	if (!flushUser()) return undefined;
+	flushUser();
+	if (
+		trailingSystemAfterAssistant &&
+		(input.length === 0 || input.at(-1)?.type === "model_output")
+	) {
+		input.push({
+			type: "user_input",
+			content: [{ type: "text", text: "Continue." }],
+		});
+	}
+	const system = leadingSystemParts.join("\n\n");
+	const initialTools = Array.from(initialToolsMap.values(), convertTool);
 	return {
 		input,
 		...(system && { system_instruction: sanitizeSurrogates(system) }),
 		...(initialTools.length && { tools: initialTools }),
 	};
 
-	function flushUser(): boolean {
+	function foldIntoLeading(deltas: readonly SystemMessage[]): void {
+		// Gemini Interactions rejects system_input inside a tool-result continuation
+		// (e.g. subdir AGENTS.md autoload or tool_search right after a toolResult).
+		// Fold only those mid-run deltas into the leading system_instruction/tools
+		// so later chronological system_input turns stay intact.
+		for (const delta of deltas) {
+			const text = renderSystemMessageUpdate(delta);
+			if (text) leadingSystemParts.push(text);
+			for (const { name } of delta.toolsRemoved ?? []) {
+				initialToolsMap.delete(name);
+				activeTools.delete(name);
+			}
+			for (const tool of delta.toolsAdded ?? []) {
+				initialToolsMap.set(tool.name, tool);
+				activeTools.set(tool.name, tool);
+			}
+		}
+	}
+
+	function flushUser(): void {
+		if (toolContinuation && pending.length && !userContent?.length) {
+			if (!supportsUpdates) throw invalidPlacement();
+			foldIntoLeading(pending);
+			pending = [];
+			return;
+		}
 		const update = pending.length
 			? convertUpdate(pending, activeTools)
 			: undefined;
 		pending = [];
 		if (toolContinuation && update) {
-			if (!userContent?.length) {
-				if (supportsUpdates) return false;
-				throw invalidPlacement();
-			}
 			// Close an abandoned tool-result continuation (e.g. after an errored turn) before
 			// starting a new user turn; Interactions forbids system_input right after function_result.
 			input.push({ type: "model_output", content: [] });
@@ -296,7 +338,6 @@ function convertWithUpdates(
 		}
 		if (userContent?.length) hasUserPrefix = true;
 		userContent = undefined;
-		return true;
 	}
 }
 
