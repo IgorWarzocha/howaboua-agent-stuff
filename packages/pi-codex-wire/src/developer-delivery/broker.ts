@@ -19,34 +19,36 @@ import {
 
 interface DeveloperMessageBrokerPolicy {
 	isActive(ctx: ExtensionContext): boolean;
-	ownsDelivery(): boolean;
+	ownsRestore(): boolean;
+	ownsDelivery(ctx: ExtensionContext | undefined): boolean;
 }
 
 export function createDeveloperMessageBroker(
 	pi: ExtensionAPI,
-	{ isActive, ownsDelivery }: DeveloperMessageBrokerPolicy,
+	{ isActive, ownsRestore, ownsDelivery }: DeveloperMessageBrokerPolicy,
 ) {
 	let currentContext: ExtensionContext | undefined;
 	let registered = true;
 	const start = (event: SessionStartEvent, ctx: ExtensionContext) => {
 		if (!registered) return;
 		currentContext = ctx;
-		if (ownsDelivery()) restorePendingDeveloperMessages(pi, event, ctx);
+		if (ownsRestore()) restorePendingDeveloperMessages(pi, event, ctx);
 	};
 	const deliver = (value: unknown) => {
+		const ctx = currentContext;
 		if (
 			!registered ||
-			!ownsDelivery() ||
+			!ownsDelivery(ctx) ||
 			!isDeveloperMessageRequest(value) ||
 			value.outcome
 		)
 			return;
-		const ctx = currentContext;
 		if (!ctx || !isActive(ctx)) {
 			value.outcome = {
 				ok: false,
 				reason: "unavailable",
-				error: "Pi Codex developer messages require an active Responses route",
+				error:
+					"Developer messages require an active provider route that supports them",
 			};
 			return;
 		}
@@ -90,7 +92,7 @@ export function createDeveloperMessageBroker(
 					.then(() => {
 						if (
 							currentContext !== ctx ||
-							!ownsDelivery() ||
+							!ownsDelivery(ctx) ||
 							ctx.sessionManager.getSessionId() !== sessionId
 						)
 							throw new Error("Session changed before message delivery");
