@@ -36,7 +36,6 @@ function hasSavedContinuity(ctx: ExtensionContext): boolean {
 					"codex-context-note",
 					"codex-context-note-snapshot",
 					"codex-context-window",
-					"codex-context-tree-archive",
 					"codex-note-save-marker",
 				].includes(entry.customType)
 			);

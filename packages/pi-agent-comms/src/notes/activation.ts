@@ -77,18 +77,15 @@ export function createNotesActivation(
 			ctx.sessionManager.getSessionFile(),
 		);
 		if (!sessionId || (!changed && !update)) return;
-		void indexHistory(
-			ctx.sessionManager.getBranch(),
-			sessionId,
-			search,
-			ctx.sessionManager.getEntries(),
-		).catch((error: unknown) => {
-			if (!search.isEnabled(sessionId)) return;
-			ctx.ui.notify(
-				error instanceof Error ? error.message : String(error),
-				"warning",
-			);
-		});
+		void indexHistory(ctx.sessionManager.getBranch(), sessionId, search).catch(
+			(error: unknown) => {
+				if (!search.isEnabled(sessionId)) return;
+				ctx.ui.notify(
+					error instanceof Error ? error.message : String(error),
+					"warning",
+				);
+			},
+		);
 	}
 	function applySettings(value: NotesSettings): void {
 		settings = value;

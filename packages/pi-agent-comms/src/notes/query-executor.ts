@@ -398,7 +398,6 @@ export function createQueryExecutor(
 				params,
 				ctx.sessionManager.getSessionId(),
 				search,
-				ctx.sessionManager.getEntries(),
 				signal,
 				shared,
 			),

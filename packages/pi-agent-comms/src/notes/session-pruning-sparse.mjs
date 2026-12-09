@@ -1,9 +1,5 @@
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
-import {
-	isTreeArchiveManifestData,
-	TREE_ARCHIVE_ENTRY_TYPE,
-} from "./tree-archive-manifest.mjs";
 
 /** @typedef {import("@earendil-works/pi-coding-agent").SessionEntry} SessionEntry */
 /** @typedef {import("@earendil-works/pi-coding-agent").SessionHeader & {notesPruning?:{version:number;sessionId:string;generation:string}}} Header */
@@ -115,19 +111,5 @@ function references(entry) {
 	if (entry.type === "branch_summary") return [entry.fromId];
 	if (entry.type === "label" || entry.type === "context_edit")
 		return [entry.targetId];
-	if (entry.type === "custom" && entry.customType === TREE_ARCHIVE_ENTRY_TYPE) {
-		if (!isTreeArchiveManifestData(entry.data))
-			throw new Error(
-				"Invalid Tree archive metadata; session history was not removed.",
-			);
-		const data = entry.data;
-		return [
-			data.boundaryEntryId,
-			data.summaryEntryId,
-			data.archivedLeafId,
-			...(data.branchBaseId ? [data.branchBaseId] : []),
-			...(data.compactionEntryId ? [data.compactionEntryId] : []),
-		];
-	}
 	return [];
 }

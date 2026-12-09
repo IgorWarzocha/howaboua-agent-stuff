@@ -1,8 +1,5 @@
 import { type Stats, statSync } from "node:fs";
-import {
-	buildContextEntries,
-	type ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import { type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	deliveryId,
 	opaqueState,
@@ -12,7 +9,6 @@ import {
 } from "./session-pruning-content.js";
 import type { SessionPruningPolicy } from "./session-pruning-policy.js";
 import { scanSession } from "./session-pruning-source.js";
-import { projectTreeCheckpointBranch } from "./tree-checkpoint.js";
 import { windowDetails } from "./windows.js";
 
 interface RecordIndex {
@@ -40,17 +36,12 @@ export interface PruningPlan {
 	opaque: string[];
 }
 
-/** An active legacy checkpoint can live outside Pi's physical branch. */
 export function pruningContext(manager: ExtensionContext["sessionManager"]) {
 	const branch = manager.getBranch();
-	const projected = projectTreeCheckpointBranch(branch, manager.getEntries());
 	const protectedIds = new Set(
 		manager.buildContextEntries().map((entry) => entry.id),
 	);
-	if (projected !== branch)
-		for (const entry of buildContextEntries([...projected]))
-			protectedIds.add(entry.id);
-	return { branch: projected, protectedIds };
+	return { branch, protectedIds };
 }
 
 export async function planSessionPruning(

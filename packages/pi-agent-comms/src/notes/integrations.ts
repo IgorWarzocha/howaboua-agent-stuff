@@ -12,8 +12,6 @@ import {
 	NOTES_USAGE,
 } from "./tool-contracts.js";
 import type { createTools } from "./tools.js";
-import { projectTreeCheckpointBranch } from "./tree-checkpoint.js";
-import { projectTreeHandoffBranch } from "./tree-handoff-read.js";
 import type { WindowCheckpoints } from "./window-checkpoint.js";
 
 export async function registerNotesToolIntegrations(
@@ -122,17 +120,8 @@ export function registerNotesCompactionIntegration(
 				? (checkpoints.prepare(event, ctx) ??
 					lifecycle.beforeCompact(event, ctx))
 				: undefined,
-		(entries, ctx) =>
-			activation.available
-				? projectTreeHandoffBranch(
-						lifecycle.windows.projectBranch(
-							projectTreeCheckpointBranch(
-								entries,
-								ctx.sessionManager.getEntries(),
-							),
-						),
-					)
-				: entries,
+		(entries) =>
+			activation.available ? lifecycle.windows.projectBranch(entries) : entries,
 	);
 }
 
