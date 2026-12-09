@@ -20,13 +20,24 @@ export function restorePendingDeveloperMessages(
 ): void {
 	// Pi reloads extensions in place and retains nextTurn. A replacement
 	// AgentSession has an empty queue; recover accepted, unconsumed entries.
-	const entries = ctx.sessionManager.getEntries();
-	const pending = entries.flatMap((entry) =>
-		entry.type === "custom" &&
-		entry.customType === PENDING_DEVELOPER_MESSAGE_TYPE
-			? [readPendingDeveloperMessage(entry.data)]
-			: [],
-	);
+	const entries = ctx.sessionManager.getBranch();
+	const pending: PendingDeveloperRecord[] = [];
+	let invalid = 0;
+	for (const entry of entries) {
+		if (
+			entry.type !== "custom" ||
+			entry.customType !== PENDING_DEVELOPER_MESSAGE_TYPE
+		)
+			continue;
+		const parsed = readPendingDeveloperMessage(entry.data);
+		if (parsed) pending.push(parsed);
+		else invalid += 1;
+	}
+	if (invalid > 0)
+		ctx.ui.notify(
+			`Ignored ${invalid} malformed pending developer ${invalid === 1 ? "message" : "messages"}.`,
+			"warning",
+		);
 	const delivered = new Set(
 		entries.flatMap((entry) =>
 			entry.type === "custom_message" ? [developerMessageId(entry)] : [],
@@ -66,7 +77,7 @@ export function restorePendingDeveloperMessages(
 		);
 }
 
-function developerMessageId(message: {
+export function developerMessageId(message: {
 	customType: string;
 	details?: unknown;
 }): string | undefined {
@@ -77,11 +88,15 @@ function developerMessageId(message: {
 	return isCodexDeveloperMessageDetails(metadata) ? metadata.id : undefined;
 }
 
-function readPendingDeveloperMessage(value: unknown): {
+interface PendingDeveloperRecord {
 	sessionId: string;
 	message: CodexDeveloperCustomMessage;
 	queued: boolean;
-} {
+}
+
+function readPendingDeveloperMessage(
+	value: unknown,
+): PendingDeveloperRecord | undefined {
 	if (
 		value &&
 		typeof value === "object" &&
@@ -108,5 +123,5 @@ function readPendingDeveloperMessage(value: unknown): {
 				queued: !("queued" in value) || value.queued !== false,
 			};
 	}
-	throw new Error("Stored pending developer message is invalid");
+	return undefined;
 }

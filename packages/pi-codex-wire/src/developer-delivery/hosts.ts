@@ -105,6 +105,7 @@ export function registerDeveloperMessageHost(
 		for (const off of unregister.splice(0)) off();
 	};
 	pi.on("session_start", broker.start);
+	pi.on("agent_end", (_event, ctx) => broker.end(ctx));
 	pi.on("session_shutdown", dispose);
 	return dispose;
 }

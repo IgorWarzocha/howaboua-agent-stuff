@@ -9,10 +9,12 @@ import {
 	CODEX_DEVELOPER_MESSAGE_TYPE,
 	CUSTOM_DEVELOPER_DETAILS_KEY,
 	isDeveloperMessageRequest,
+	type CodexDeveloperCustomMessage,
 	type CodexDeveloperMessageDetails,
 } from "./contract.js";
 
 import {
+	developerMessageId,
 	PENDING_DEVELOPER_MESSAGE_TYPE,
 	restorePendingDeveloperMessages,
 } from "./journal.js";
@@ -29,10 +31,46 @@ export function createDeveloperMessageBroker(
 ) {
 	let currentContext: ExtensionContext | undefined;
 	let registered = true;
+	let inFlightSteers: Array<{
+		id: string;
+		sessionId: string;
+		message: CodexDeveloperCustomMessage;
+	}> = [];
 	const start = (event: SessionStartEvent, ctx: ExtensionContext) => {
 		if (!registered) return;
 		currentContext = ctx;
+		inFlightSteers = [];
 		if (ownsRestore()) restorePendingDeveloperMessages(pi, event, ctx);
+	};
+	const end = (ctx: ExtensionContext) => {
+		if (!registered || inFlightSteers.length === 0) return;
+		const sessionId = ctx.sessionManager.getSessionId();
+		const candidates = inFlightSteers.filter(
+			(item) => item.sessionId === sessionId,
+		);
+		inFlightSteers = [];
+		if (candidates.length === 0) return;
+		const delivered = new Set(
+			ctx.sessionManager
+				.getBranch()
+				.flatMap((entry) =>
+					entry.type === "custom_message" ? [developerMessageId(entry)] : [],
+				),
+		);
+		let preserved = 0;
+		for (const item of candidates) {
+			if (delivered.has(item.id)) continue;
+			pi.sendMessage<object>(item.message, {
+				deliverAs: "nextTurn",
+				triggerTurn: false,
+			});
+			preserved += 1;
+		}
+		if (preserved > 0)
+			ctx.ui.notify(
+				`Preserved ${preserved} pending ${preserved === 1 ? "message" : "messages"} from the interrupted turn for your next message.`,
+				"info",
+			);
 	};
 	const deliver = (value: unknown) => {
 		const ctx = currentContext;
@@ -106,13 +144,25 @@ export function createDeveloperMessageBroker(
 								"error",
 							);
 					});
-			} else
+			} else {
+				const steeringActive =
+					!deferred &&
+					!ctx.isIdle() &&
+					value.options?.triggerTurn !== false &&
+					value.options?.deliverAs !== "followUp";
+				if (steeringActive)
+					inFlightSteers.push({
+						id: metadata.id,
+						sessionId: ctx.sessionManager.getSessionId(),
+						message,
+					});
 				pi.sendMessage<object>(
 					message,
 					deferred
 						? { ...value.options, triggerTurn: false, deliverAs: "nextTurn" }
 						: value.options,
 				);
+			}
 			value.outcome = { ok: true };
 		} catch (error) {
 			value.outcome = {
@@ -124,10 +174,12 @@ export function createDeveloperMessageBroker(
 	};
 	return {
 		start,
+		end,
 		deliver,
 		dispose() {
 			registered = false;
 			currentContext = undefined;
+			inFlightSteers = [];
 		},
 	};
 }
