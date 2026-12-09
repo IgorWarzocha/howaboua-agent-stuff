@@ -24,12 +24,12 @@
     "pack:dry": "npm pack --dry-run"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.8.0",
-    "@earendil-works/pi-tui": ">=1.8.0"
+    "@earendil-works/pi-coding-agent": ">=1.9.0",
+    "@earendil-works/pi-tui": ">=1.9.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "1.8.0",
-    "@earendil-works/pi-tui": "1.8.0",
+    "@earendil-works/pi-coding-agent": "1.9.0",
+    "@earendil-works/pi-tui": "1.9.0",
     "@types/node": "26.6.11",
     "tsrs": "7.1.0-beta.tsrs7",
     "typescript": "7.0.2"

@@ -137,7 +137,7 @@ export function registerViewMedia(pi: ExtensionAPI) {
 		execute: async (_id, { path }, signal, _onUpdate, ctx) => {
 			if (closed || !isInteractionsModel(ctx.model))
 				throw new Error(
-					"view_media requires Hydrogen, Neon or Carbon on Google AI Studio.",
+					"view_media requires an active Gemini Interactions model on Google AI Studio or Google AI Ultra.",
 				);
 			if (!path.trim()) throw new Error("Provide a media file path");
 			const file = resolve(ctx.cwd, path);

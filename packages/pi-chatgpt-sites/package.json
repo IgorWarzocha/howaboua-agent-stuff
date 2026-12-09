@@ -41,8 +41,8 @@
     "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.8.0",
-    "@earendil-works/pi-tui": ">=1.8.0",
+    "@earendil-works/pi-coding-agent": ">=1.9.0",
+    "@earendil-works/pi-tui": ">=1.9.0",
     "@howaboua/pi-codex-conversion": ">=5.2.0"
   },
   "publishConfig": {
@@ -57,6 +57,6 @@
     "@howaboua/pi-codex-conversion": "5.2.0"
   },
   "dependencies": {
-    "@earendil-works/pi-schema": "1.8.0"
+    "@earendil-works/pi-schema": "1.9.0"
   }
 }

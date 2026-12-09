@@ -12,6 +12,7 @@ import {
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
 import { buildBaseOptions } from "@earendil-works/pi-ai/api/simple-options";
+import { classifyGoogleInteractionsError } from "@earendil-works/pi-ai/api/google-interactions-errors";
 import {
 	formatProviderError,
 	normalizeProviderError,
@@ -26,7 +27,11 @@ import {
 	collectGroundingLinks,
 	type PublishGroundingLinks,
 } from "./google-search.ts";
-import { interactionsApi } from "./model.ts";
+import {
+	interactionsApi,
+	interactionsEndpointUrl,
+	isGoogleAiUltraModel,
+} from "./model.ts";
 import { consumeInteraction, record } from "./stream-events.ts";
 import { convertTranscript } from "./transcript.ts";
 import { imageBlockedText, type ResolveMedia } from "./view-media.ts";
@@ -75,6 +80,9 @@ export function createInteractionsApi(
 			api: interactionsApi,
 			provider: model.provider,
 			model: model.id,
+			...(options.thinkingLevel !== undefined && {
+				providerThinkingLevel: options.thinkingLevel,
+			}),
 			usage: {
 				input: 0,
 				output: 0,
@@ -94,8 +102,22 @@ export function createInteractionsApi(
 		let detachActiveAttempt: (() => void) | undefined;
 		try {
 			signal.throwIfAborted();
-			if (!options.apiKey)
-				throw new Error(`No API key for provider: ${model.provider}`);
+			const ultra = isGoogleAiUltraModel(model);
+			const headers = new Headers(
+				providerHeadersToRecord(
+					getIdentityHeaders(model, options.identity),
+					model.headers,
+					options.headers,
+				),
+			);
+			if (ultra) {
+				if (!headers.has("authorization"))
+					throw new Error(`No credentials for provider: ${model.provider}`);
+			} else {
+				if (!options.apiKey)
+					throw new Error(`No API key for provider: ${model.provider}`);
+				headers.set("x-goog-api-key", options.apiKey);
+			}
 			if (options.deferred)
 				throw new Error(
 					"Gemini Interactions does not support deferred generation",
@@ -113,16 +135,9 @@ export function createInteractionsApi(
 				throw new Error(
 					"Gemini Interactions payload must keep the selected model and stateless streaming",
 				);
-			const headers = new Headers(
-				providerHeadersToRecord(
-					getIdentityHeaders(model, options.identity),
-					model.headers,
-					options.headers,
-				),
-			);
-			headers.set("x-goog-api-key", options.apiKey);
 			headers.set("content-type", "application/json");
 			headers.set("accept", "text/event-stream");
+			const endpointUrl = interactionsEndpointUrl(model);
 			let serialized: { blockImages: boolean; body: string } | undefined;
 			const send = fetch ?? options.fetch ?? globalThis.fetch;
 			response = await retryProviderRequest(
@@ -157,16 +172,13 @@ export function createInteractionsApi(
 								}, options.timeoutMs);
 					let result: Response;
 					try {
-						result = await send(
-							`${model.baseUrl.replace(/\/+$/, "")}/interactions`,
-							{
-								method: "POST",
-								headers,
-								body: serialized.body,
-								signal: attempt.signal,
-								redirect: "error",
-							},
-						);
+						result = await send(endpointUrl, {
+							method: "POST",
+							headers,
+							body: serialized.body,
+							signal: attempt.signal,
+							redirect: "error",
+						});
 					} catch (error) {
 						detach();
 						if (timedOut && !signal.aborted)
@@ -180,11 +192,40 @@ export function createInteractionsApi(
 						return result;
 					}
 					try {
-						const errorBody = await readError(result);
-						throw Object.assign(new Error(errorBody), {
-							status: result.status,
-							headers: result.headers,
-						});
+						const rawBody = await readErrorBody(result);
+						if (ultra) {
+							const classified = classifyGoogleInteractionsError({
+								status: result.status,
+								headers: result.headers,
+								body: rawBody,
+								modelId: model.id,
+							});
+							if (classified.final) {
+								await options.onResponse?.(
+									{
+										status: result.status,
+										headers: headersToRecord(result.headers),
+									},
+									model,
+								);
+								throw new Error(classified.message);
+							}
+							throw Object.assign(new Error(classified.message), {
+								status: result.status,
+								headers: result.headers,
+							});
+						}
+						throw Object.assign(
+							new Error(
+								rawBody
+									? `Gemini Interactions HTTP ${result.status}: ${rawBody}`
+									: `Gemini Interactions HTTP ${result.status}`,
+							),
+							{
+								status: result.status,
+								headers: result.headers,
+							},
+						);
 					} finally {
 						detach();
 					}
@@ -249,7 +290,7 @@ export function createInteractionsApi(
 			...buildBaseOptions(model, context, options),
 			...(options?.toolChoice && { toolChoice: options.toolChoice }),
 			...(thinkingLevel !== "off" && { thinkingLevel }),
-			includeThoughts: Boolean(options?.reasoning),
+			includeThoughts: Boolean(options?.reasoning) || thinkingLevel !== "off",
 			deferred: options?.deferred,
 		});
 	};
@@ -308,7 +349,10 @@ function buildParams(
 			"Gemini Interactions supports auto, none and any tool choice",
 		);
 	const transcript = convertTranscript(model, context, resolveMedia);
-	const offerSearch = toolChoice === undefined || toolChoice === "auto";
+	// Per-user quota (Google AI Ultra) does not support server-side Google Search.
+	const offerSearch =
+		!isGoogleAiUltraModel(model) &&
+		(toolChoice === undefined || toolChoice === "auto");
 	return {
 		model: model.id,
 		...transcript,
@@ -327,9 +371,9 @@ function buildParams(
 	};
 }
 
-async function readError(response: Response) {
+async function readErrorBody(response: Response) {
 	const reader = response.body?.getReader();
-	if (!reader) return `Gemini Interactions HTTP ${response.status}`;
+	if (!reader) return "";
 	const decoder = new TextDecoder();
 	let text = "";
 	try {
@@ -342,5 +386,5 @@ async function readError(response: Response) {
 		await reader.cancel().catch(() => {});
 		reader.releaseLock();
 	}
-	return `Gemini Interactions HTTP ${response.status}: ${(text + decoder.decode()).slice(0, 4000)}`;
+	return (text + decoder.decode()).slice(0, 4000);
 }

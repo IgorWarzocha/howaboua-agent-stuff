@@ -4,9 +4,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { PublishGroundingLinks } from "./google-search.ts";
 import {
 	generateContentApi,
+	googleAiUltraProviderId,
 	googleProviderId,
+	interactionsApi,
 	interactionsWireModel,
-	isInteractionsModel,
+	isGoogleApiInteractionsModel,
 } from "./model.ts";
 import { createInteractionsApi } from "./stream.ts";
 import type { ResolveMedia } from "./view-media.ts";
@@ -34,7 +36,7 @@ export function registerGoogleInteractionsProvider(
 			// thinking controls have no lossless Interactions equivalent.
 			if (options && "thinking" in options && options.thinking !== undefined)
 				return native.stream(model, context, options);
-			if (isInteractionsModel(model))
+			if (isGoogleApiInteractionsModel(model))
 				return interactions.streamSimple(
 					interactionsWireModel(model),
 					context,
@@ -44,6 +46,19 @@ export function registerGoogleInteractionsProvider(
 			const toolChoice: unknown = options?.toolChoice;
 			if (toolChoice === "any") return native.stream(model, context, options);
 			return native.streamSimple(model, context, options);
+		},
+	});
+	pi.registerProvider(googleAiUltraProviderId, {
+		api: interactionsApi,
+		// No model or OAuth overrides: Pi owns the live Google AI Ultra catalog
+		// and PKCE + DPoP credentials. This hook adds mid-conversation system
+		// updates, view_media and replay handling on top of Pi's auth/catalog.
+		streamSimple(model, context, options) {
+			return interactions.streamSimple(
+				interactionsWireModel(model),
+				context,
+				options,
+			);
 		},
 	});
 	pi.on("session_shutdown", () => lifetime.abort());

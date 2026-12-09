@@ -16,7 +16,8 @@ await build({
 				// Bundle helpers outside the Pi loader's public module allowlist.
 				build.onResolve(
 					{
-						filter: /^@earendil-works\/(?:pi-ai(?:\/compat)?|pi-schema)$/,
+						filter:
+							/^@earendil-works\/(?:pi-ai(?:\/compat)?|pi-coding-agent|pi-schema)$/,
 					},
 					({ path }) => ({ path, external: true }),
 				);

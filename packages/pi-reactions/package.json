@@ -41,16 +41,16 @@
     "access": "public"
   },
   "dependencies": {
-    "@earendil-works/pi-schema": "1.8.0"
+    "@earendil-works/pi-schema": "1.9.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "1.8.0",
-    "@earendil-works/pi-tui": "1.8.0",
+    "@earendil-works/pi-coding-agent": "1.9.0",
+    "@earendil-works/pi-tui": "1.9.0",
     "@howaboua/pi-codex-conversion": "5.2.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.8.0",
-    "@earendil-works/pi-tui": ">=1.8.0",
+    "@earendil-works/pi-coding-agent": ">=1.9.0",
+    "@earendil-works/pi-tui": ">=1.9.0",
     "@howaboua/pi-codex-conversion": ">=5.2.0"
   },
   "peerDependenciesMeta": {
