@@ -13,7 +13,6 @@ import type {
 	ScopedMonitoredAgent,
 } from "../types.js";
 import { renderAgentWidget } from "../widget.js";
-import { reloadCoreCatalog } from "./catalog.js";
 import { attachRemoteMachine } from "./connection.js";
 import {
 	connectedMachine,
@@ -27,6 +26,7 @@ import {
 	LOCAL_MACHINE,
 	type MachineRuntime,
 	type MachineSnapshot,
+	reloadCoreCatalog,
 	resolveMachine,
 } from "./machine.js";
 import { createMachineMonitor } from "./monitor.js";
