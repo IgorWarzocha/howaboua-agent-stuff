@@ -1,6 +1,7 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isRecord } from "../../shared/handoff-link.ts";
+import { registerContextWindowPreparation } from "../../shared/pcc-bridges.ts";
 import { PcmHandoffManager } from "../../shared/pcm-handoff/manager.ts";
 import {
 	GEMINI_LIVE_MODEL,
@@ -39,6 +40,13 @@ export function createGeminiVoiceRuntime(
 				() => getConfig(call.ctx).context.forwardReasoningSummaries,
 			);
 	});
+	const unregisterWindowPrep = registerContextWindowPreparation(
+		deps.pi,
+		async () => {
+			const run = controller.call;
+			if (run) await run.conversation.compacted(run.abort.signal);
+		},
+	);
 	const announcements = new Map<string, string>();
 
 	const startLocal = async (ctx: ExtensionContext) => {
@@ -181,6 +189,7 @@ export function createGeminiVoiceRuntime(
 		},
 		async dispose() {
 			stopProviderStream();
+			unregisterWindowPrep();
 			handoff.reset();
 			await controller.dispose();
 		},

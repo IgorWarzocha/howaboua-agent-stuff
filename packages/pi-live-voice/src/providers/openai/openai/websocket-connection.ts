@@ -3,7 +3,6 @@ import {
 	DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS,
 	WEBSOCKET_MESSAGE_TOO_BIG_CLOSE_CODE,
 } from "./constants.ts";
-import { headersToRecord } from "./header-record.ts";
 import type {
 	ProviderEnv,
 	WebSocketConstructorLike,
@@ -253,7 +252,7 @@ export async function connectWebSocket(
 		throw new Error("WebSocket transport is not available in this runtime");
 	}
 
-	const wsHeaders = headersToRecord(headers);
+	const wsHeaders = Object.fromEntries(headers.entries());
 	delete wsHeaders["OpenAI-Beta"];
 
 	return new Promise((resolve, reject) => {

@@ -36,46 +36,6 @@ export function latestCompactionIsOpaque(
 	);
 }
 
-export function hasUnreadableCompactionArchive(
-	entries: readonly SessionEntry[],
-): boolean {
-	const archiveIndex = entries.findLastIndex(
-		(entry) =>
-			entry.type === "custom" &&
-			entry.customType === "codex-context-tree-archive",
-	);
-	const archive = entries[archiveIndex];
-	if (
-		archive?.type !== "custom" ||
-		!archive.data ||
-		typeof archive.data !== "object" ||
-		!("compactionEntryId" in archive.data) ||
-		!archive.data.compactionEntryId
-	) {
-		return false;
-	}
-	return !entries.slice(archiveIndex + 1).some((entry) => {
-		if (entry.type === "compaction") return true;
-		if (
-			entry.type !== "custom_message" ||
-			!entry.details ||
-			typeof entry.details !== "object" ||
-			!("contextManagement" in entry.details)
-		) {
-			return false;
-		}
-		const boundary = entry.details.contextManagement;
-		return (
-			!!boundary &&
-			typeof boundary === "object" &&
-			"kind" in boundary &&
-			boundary.kind === "window" &&
-			"trimPreviousWindow" in boundary &&
-			boundary.trimPreviousWindow === true
-		);
-	});
-}
-
 export function extractTextContent(content: unknown): string {
 	if (typeof content === "string") return content.trim();
 	if (!Array.isArray(content)) return "";
