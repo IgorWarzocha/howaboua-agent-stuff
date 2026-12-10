@@ -10,6 +10,8 @@ Extensions and skills for longer, more useful Pi sessions. Install a general-pur
 | -------------------------------------------------------- | ------------------------------------------------------------------------- |
 | [Pi Codex Conversion](./packages/pi-codex-conversion)    | Codex-shaped tools and prompt handling for GPT/Codex models               |
 | [Pi Codex Provider](./packages/pi-codex-provider)        | Codex transport, native compaction and OpenAI controls                    |
+| [Pi Google Interactions (Beta)](./packages/pi-google-interactions-provider-beta) | Gemini 4 Interactions provider with cached mid-conversation updates and `view_media` |
+| [Pi Grok Tools](./packages/pi-grok-tools)                | Hosted web search, page browsing and image generation for Grok            |
 | [Better Skills Tool](./packages/pi-better-skills-tool)   | Progressive discovery of skills and their references                      |
 | [Unicode Charts](./packages/pi-unicode-charts)           | Terminal-native charts in Pi conversations                                |
 | [Cache Hit Predictor](./packages/pi-cache-hit-predictor) | Estimated prompt-cache reuse when switching models or reasoning levels    |

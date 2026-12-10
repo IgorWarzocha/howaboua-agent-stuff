@@ -13,7 +13,7 @@ Cursor discovers these from `skills/`. Each directory includes its references.
 | `pi-stuff-delivery` | Shipping package changes or preparing a release PR, after general repository delivery |
 | `pi-stuff-release-umbrella` | A release that uses a parent collector PR and focused topic PRs |
 | `pi-stuff-tool-contracts` | Reviewing or changing a model-facing Pi extension tool, after general agent-tool design. Includes the token-line script |
-| `pi-stuff-tool-error-audit` | Auditing tool and Notebook failures across stored Pi sessions. Includes the audit scripts |
+| `pi-stuff-tool-error-audit` | Auditing tool, VM Code, and TS Notebook failures across stored Pi sessions. Includes the audit scripts |
 | `pi-stuff-prompt-caching` | This repository's Codex cache, continuation, prewarm, replay, or compaction, after general prompt-caching guidance |
 
 ## Install

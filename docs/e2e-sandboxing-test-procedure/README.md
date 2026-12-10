@@ -1,6 +1,6 @@
 # How we test Pi changes in a sandbox
 
-Our E2E reviews pair an implementing agent with a dedicated sandbox reviewer. The implementer works in the host checkout. The reviewer controls a disposable VM and uses the changed application: Pi, its extensions, agents in Herdr Core terminals and, where relevant, the Deno Notebook kernel.
+Our E2E reviews pair an implementing agent with a dedicated sandbox reviewer. The implementer works in the host checkout. The reviewer controls a disposable VM and uses the changed application: Pi, its extensions, agents in Herdr Core terminals and, where relevant, VM Code and TS Notebook.
 
 Two Pi extensions provide the machinery:
 

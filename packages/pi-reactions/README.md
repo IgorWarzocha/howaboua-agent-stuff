@@ -1,6 +1,6 @@
 # Pi Reactions
 
-Install with `pi install npm:@howaboua/pi-reactions`. Requires Pi 1.7 and fullscreen mode for mouse interaction.
+Install with `pi install npm:@howaboua/pi-reactions`. Requires the latest Pi release and fullscreen mode for mouse interaction.
 
 Click 🫥 below a finished reply to open its reaction picker. Select the same emoji again to remove it.
 

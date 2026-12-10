@@ -8,7 +8,7 @@ Progressive skill discovery for Pi, Code Mode and Notebook Mode. The `skills` to
 pi install npm:@howaboua/pi-better-skills-tool
 ```
 
-Requires the latest Pi release and Node.js 22.19 or newer. Install `@howaboua/pi-codex-conversion` 5.1.3 or newer too for Code Mode and Notebook Mode. The extension remains a normal Pi tool when Codex conversion is absent.
+Requires the latest Pi release and Node.js 22.19 or newer. Install `@howaboua/pi-codex-conversion` 5.3.0 or newer too for Code Mode and Notebook Mode. The extension remains a normal Pi tool when Codex conversion is absent.
 
 ## Start Pi normally
 
@@ -38,7 +38,7 @@ Because `~/.agents/skills/` is shared with other coding agents that cannot be gu
 
 When Pi has no loaded skills, including in `--no-skills` sessions, the tool falls back to Pi's global `skills/` directory and trusted project skills. Project skills win over same-named global skills. Skill reads include absolute package paths for references, scripts, and assets.
 
-After the initial skill, an exact skill name adds that full skill package. Reference shorthand resolves Markdown files anywhere inside the skill directory — both under `references/` and alongside `SKILL.md` — checking `references/` first on shorthand collisions, within the most recently selected skill first, then across the visible catalog. A unique reference can come from another skill. An ambiguous global reference requires a skill-qualified path such as `communication/references/conversation` or `tdd/mocking`, or an absolute source path. A read with only references still returns only the requested Markdown and source paths, without repeating the initial package inventory.
+After the initial skill, an exact skill name adds that full skill package. Reference shorthand resolves Markdown files anywhere inside the skill directory (both under `references/` and alongside `SKILL.md`), checking `references/` first on shorthand collisions, within the most recently selected skill first, then across the visible catalog. A unique reference can come from another skill. An ambiguous global reference requires a skill-qualified path such as `communication/references/conversation` or `tdd/mocking`, or an absolute source path. A read with only references still returns only the requested Markdown and source paths, without repeating the initial package inventory.
 
 Separate independent `read` or `list` commands with `;`. Each group resolves references in its own skill scope. Invalid groups fail the whole call.
 

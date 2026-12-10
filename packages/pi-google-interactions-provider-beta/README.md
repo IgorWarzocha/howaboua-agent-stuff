@@ -2,17 +2,16 @@
 
 Use Gemini Interactions models on Google AI Studio (`google`) and the Google AI Ultra plan (`google-ai-ultra`) with native mid-conversation system updates (`system_input`), `view_media`, and verbatim search-step replay.
 
-From the monorepo root, using Pi’s saved Google API key (`GEMINI_API_KEY`) or `/login google-ai-ultra`:
+## Install
 
 ```sh
-bun run --cwd packages/pi-google-interactions-provider-beta build
-./node_modules/.bin/pi -e ./packages/pi-google-interactions-provider-beta/dist/index.js \
-  --model google-ai-ultra/gemini-4-hydrogen
+pi install npm:@howaboua/pi-google-interactions-provider-beta
+pi --model google-ai-ultra/gemini-4-hydrogen
 ```
 
-Select models under Pi’s usual `google` or `google-ai-ultra` providers. Pi still owns the live catalogs and credentials (including Google AI Ultra PKCE + DPoP OAuth). On `google`, Hydrogen, Neon and Carbon use `/interactions`; other Google models and custom endpoints keep using Pi’s normal API. On `google-ai-ultra`, Interactions models use `/interactions:createPerUserQuota` with Pi’s quota/allowance error classification (mid-conversation `system_input` is enabled for Gemini 4 Hydrogen, Neon and Carbon; other Ultra models such as `gemini-3.5-flash-lite` collapse system updates per Google’s API). Vertex AI is unchanged.
+Requires Pi 1.9 or newer and either a saved Google API key (`GEMINI_API_KEY`) or `/login google-ai-ultra`.
 
-Requires Pi 1.9 or newer. Interactions requests replay the active transcript with `store: false`.
+Select models under Pi’s usual `google` or `google-ai-ultra` providers. Pi still owns the live catalogs and credentials (including Google AI Ultra PKCE + DPoP OAuth). On `google`, Hydrogen, Neon and Carbon use `/interactions`; other Google models and custom endpoints keep using Pi’s normal API. On `google-ai-ultra`, Interactions models use `/interactions:createPerUserQuota` with Pi’s quota/allowance error classification (mid-conversation `system_input` is enabled for Gemini 4 Hydrogen, Neon and Carbon; other Ultra models such as `gemini-3.5-flash-lite` collapse system updates per Google’s API). Vertex AI is unchanged. Interactions requests replay the active transcript with `store: false`.
 
 ## View media
 
@@ -30,6 +29,6 @@ On Google AI Studio (`google`), Gemini can search Google when it needs to on Int
 
 Interactions requests with an explicit `none` or `any` tool choice omit Google Search.
 
-Explicit Google `thinking` options use GenerateContent, including on Hydrogen, Neon and Carbon. Pi 1.8 sends both full-stream and simple-stream calls through the same extension hook. On the GenerateContent route, a raw SDK call that omits thinking options gets Pi’s simple-stream thinking default rather than Google’s server default. Ordinary Pi chat already uses the simple-stream path.
+Explicit Google `thinking` options use GenerateContent, including on Hydrogen, Neon and Carbon. Pi sends both full-stream and simple-stream calls through the same extension hook. On the GenerateContent route, a raw SDK call that omits thinking options gets Pi’s simple-stream thinking default rather than Google’s server default. Ordinary Pi chat already uses the simple-stream path.
 
 See [NOTICE](NOTICE) for upstream attribution.

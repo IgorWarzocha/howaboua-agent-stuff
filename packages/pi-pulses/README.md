@@ -70,4 +70,4 @@ Workers use appropriate available tools or destinations for substantive results 
 
 Completion deliberately wakes the main agent. With a non-waking report, a user could compact immediately after it arrives, letting ordinary summarisation muddle findings before the main agent processes them. Passive history alone does not provide the same opportunity to act on a result. Waking delivery is not a guarantee against simultaneous manual compaction.
 
-PCC or Notes Compaction's idle rollover can complement this workflow by carrying working notes into a fresh window after a long idle period. That can reduce context cost when an old prompt cache has expired, but savings are not guaranteed. Neither extension is required, and Pulses does not change rollover settings.
+Agent Comms' idle rollover can complement this workflow by carrying working notes into a fresh window after a long idle period. That can reduce context cost when an old prompt cache has expired, but savings are not guaranteed. Agent Comms is not required, and Pulses does not change rollover settings.

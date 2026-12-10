@@ -8,8 +8,8 @@ Pi packages run with your local permissions. Read the source before installing t
 
 | Package | Includes | Deliberate exclusions |
 |---|---|---|
-| [`@howaboua/pi-stuff`](../packages/pi-stuff) | 10 general extensions and 17 shareable skills | Agent Comms, Browser, Sites, Observatory, Sandbox, Codex extensions, nested AGENTS loader and Omarchy support |
-| [`@howaboua/pi-extensions`](../packages/pi-extensions) | 10 general extensions | Agent Comms, Browser, Sites, Observatory, Sandbox, Codex extensions and nested AGENTS loader |
+| [`@howaboua/pi-stuff`](../packages/pi-stuff) | 10 general extensions and 17 shareable skills | Agent Comms, Browser, Sites, Observatory, Sandbox, Codex/Google/Grok extensions, nested AGENTS loader and Omarchy support |
+| [`@howaboua/pi-extensions`](../packages/pi-extensions) | 10 general extensions | Agent Comms, Browser, Sites, Observatory, Sandbox, Codex/Google/Grok extensions and nested AGENTS loader |
 | [`@howaboua/pi-skills`](../packages/pi-skills) | 17 shareable skills | Omarchy support |
 
 ```bash
@@ -46,6 +46,7 @@ Install `pi-codex-guardian` separately for tool-call approval reviews. It requir
 | [`pi-codex-conversion`](../packages/pi-codex-conversion) | Codex-shaped shell, patch, image inspection, and Code Mode tools for GPT/Codex models |
 | [`pi-codex-guardian`](../packages/pi-codex-guardian) | Guardian approval reviews before tool execution in native Pi, Code Mode, and Notebook Mode |
 | [`pi-codex-provider`](../packages/pi-codex-provider) | Codex WebSocket continuation, Responses Lite, native compaction, and OpenAI controls |
+| [`pi-google-interactions-provider-beta`](../packages/pi-google-interactions-provider-beta) | Google AI Studio and Google AI Ultra Interactions provider for Gemini 4 with `view_media` and cached system updates |
 | [`pi-grok-tools`](../packages/pi-grok-tools) | Web browsing, image understanding and image generation with a Grok subscription |
 | [`pi-github-watch`](../packages/pi-github-watch) | Opt-in notifications when GitHub issue or pull request comments arrive |
 | [`pi-gpt-switcher`](../packages/pi-gpt-switcher) | `/sol`, `/terra`, `/luna` and `/astra` shortcuts for Codex models with configurable reasoning defaults |
@@ -97,7 +98,7 @@ The `core` and `dev` npm tags are opt-in test builds. They do not change `latest
 pi install npm:@howaboua/pi-shepherdr@core
 ```
 
-Use `@latest` instead to return to the stable package. Restart participating Pi sessions after changing versions. The published Shepherdr Core preview requires Herdr Core 0.1.18+, Pi 1.5+, Node.js 22.18+ and, for shared Notes, Notes Compaction 0.0.15+. It does not include the Agent Comms bridge update. Keep its existing Notes package until the coordinated update is available.
+Use `@latest` instead to return to the stable package. Restart participating Pi sessions after changing versions.
 
 <details>
 <summary>Publish a preview</summary>
