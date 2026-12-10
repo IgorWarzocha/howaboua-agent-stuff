@@ -1,5 +1,9 @@
 # @howaboua/pi-skill-chrome-cdp
 
+## 0.0.6
+
+- Shortened the `chrome-cdp` trigger description, removed its title preamble, and moved the full CLI command catalog into `references/commands.md` to reduce startup load.
+
 ## 0.0.5
 
 ### Changes

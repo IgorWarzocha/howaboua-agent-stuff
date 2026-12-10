@@ -1,5 +1,45 @@
 # @howaboua/pi-stuff
 
+## 0.0.124
+
+- Bundled updates:
+
+  - **@howaboua/pi-ask**:
+
+    - Load Ask on demand in Code Mode instead of occupying startup prompt space, and match Codex Conversion 5.3 tool discovery.
+
+  - **@howaboua/pi-better-skills-tool**:
+
+    - Clarified session-start skill loading guidance and updated Code Mode integration for Codex Conversion 5.3.
+
+  - **@howaboua/pi-github-watch**:
+
+    - Updated Code Mode integration for Codex Conversion 5.3.
+
+  - **@howaboua/pi-live-voice**:
+
+    - Improved voice session stability and cleanup across OpenAI, Grok, and Gemini providers, and updated Gemini 4 summary support.
+
+  - **@howaboua/pi-shepherdr**:
+
+    - **Breaking**: Dropped retired compatibility shims for very old pre-Agent-Comms sessions. Current Notes and Board sharing between agents is unaffected.
+    - Improved Herdr Core startup connections, agent admission, and monitor reliability, and preserved aborted steering deliveries.
+    - Simplified agent discovery prompts and supported switching subagent roles in place without restarting the worker.
+
+  - **@howaboua/pi-skill-chrome-cdp**:
+
+    - Shortened the `chrome-cdp` trigger description, removed its title preamble, and moved the full CLI command catalog into `references/commands.md` to reduce startup load.
+
+  - **@howaboua/pi-skill-foundations**:
+
+    - Updated `skill-creator` to start skills small, grow only when real use exposes missed gotchas, push deep catalogs into `references/`, and rewrite cohesively rather than treating skills like logs.
+
+  - **@howaboua/pi-skill-harness-and-agent-engineering**:
+
+    - Added cache-miss classification guidance in `prompt-caching` to catch mid-session misses that recover on the next turn and properly separate warranted cold starts from avoidable prefix breaks.
+    - Split deep checklists in `harness-checklist` and retrospective multi-session workflows in `agent-session-diagnostics` into `references/`, and removed private tool references from `agent-session-diagnostics`.
+    - Tightened `agent-tool-design` to remove repeated rules while keeping all tool-boundary checks intact.
+
 ## 0.0.123
 
 - Bundled updates:

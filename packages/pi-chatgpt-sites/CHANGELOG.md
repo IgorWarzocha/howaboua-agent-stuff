@@ -1,5 +1,9 @@
 # @howaboua/pi-chatgpt-sites
 
+## 0.0.9
+
+- Updated Code Mode integration for Codex Conversion 5.3 and removed duplicate discovery text from prompts.
+
 ## 0.0.8
 
 - Use `sites({})` to list actions and `sites_documentation({})` to list topics. The old `help` action and topic are no longer accepted. Unknown documentation topics now point to the topic list instead of returning it silently.

@@ -1,5 +1,9 @@
 # @howaboua/pi-skill-foundations
 
+## 0.0.5
+
+- Updated `skill-creator` to start skills small, grow only when real use exposes missed gotchas, push deep catalogs into `references/`, and rewrite cohesively rather than treating skills like logs.
+
 ## 0.0.4
 
 - Added `writing` for prose and interface copy, including telegraphic style, and `non-code-review` for documents, plans and designs.

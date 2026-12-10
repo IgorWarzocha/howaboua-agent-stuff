@@ -1,5 +1,9 @@
 # @howaboua/pi-live-voice
 
+## 0.1.2
+
+- Improved voice session stability and cleanup across OpenAI, Grok, and Gemini providers, and updated Gemini 4 summary support.
+
 ## 0.1.1
 
 - Initial release of Pi Live Voice, bringing realtime voice, dictation and LAN remote control together under `/live-voice`. It replaces `@howaboua/pi-gippity-control`, `@howaboua/pi-grok-realtime` and the voice features built into Pi Codex Conversion.

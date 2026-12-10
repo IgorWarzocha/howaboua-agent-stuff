@@ -1,5 +1,23 @@
 # @howaboua/pi-skills
 
+## 0.0.30
+
+- Bundled updates:
+
+  - **@howaboua/pi-skill-chrome-cdp**:
+
+    - Shortened the `chrome-cdp` trigger description, removed its title preamble, and moved the full CLI command catalog into `references/commands.md` to reduce startup load.
+
+  - **@howaboua/pi-skill-foundations**:
+
+    - Updated `skill-creator` to start skills small, grow only when real use exposes missed gotchas, push deep catalogs into `references/`, and rewrite cohesively rather than treating skills like logs.
+
+  - **@howaboua/pi-skill-harness-and-agent-engineering**:
+
+    - Added cache-miss classification guidance in `prompt-caching` to catch mid-session misses that recover on the next turn and properly separate warranted cold starts from avoidable prefix breaks.
+    - Split deep checklists in `harness-checklist` and retrospective multi-session workflows in `agent-session-diagnostics` into `references/`, and removed private tool references from `agent-session-diagnostics`.
+    - Tightened `agent-tool-design` to remove repeated rules while keeping all tool-boundary checks intact.
+
 ## 0.0.29
 
 - Bundled updates:

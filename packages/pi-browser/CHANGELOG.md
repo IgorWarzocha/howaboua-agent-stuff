@@ -1,5 +1,9 @@
 # @howaboua/pi-browser
 
+## 0.0.19
+
+- Load Browser on demand in Code Mode instead of occupying startup prompt space, and match Codex Conversion 5.3 tool discovery.
+
 ## 0.0.18
 
 - Use an empty browser call to discover actions. Explicit help requests are no longer accepted.

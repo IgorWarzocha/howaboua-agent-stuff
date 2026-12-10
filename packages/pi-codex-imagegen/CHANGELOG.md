@@ -1,5 +1,9 @@
 # @howaboua/pi-codex-imagegen
 
+## 0.0.20
+
+- Updated Code Mode integration for Codex Conversion 5.3.
+
 ## 0.0.19
 
 - In Code and Notebook Mode, replace `tools.image_gen__imagegen` with `tools.imagegen`. The ordinary Pi tool name is unchanged.

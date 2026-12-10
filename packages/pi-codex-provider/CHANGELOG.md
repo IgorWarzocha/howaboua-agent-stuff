@@ -1,5 +1,9 @@
 # @howaboua/pi-codex-provider
 
+## 0.0.2
+
+- Updated package dependencies.
+
 ## 0.0.1
 
 - Initial release with Codex WebSocket continuation, Responses Lite, native Codex V2 compaction (V1 removed), Fast Mode, Daybreak, verbosity, cache diagnostics, agent relationships, and quota tracking.

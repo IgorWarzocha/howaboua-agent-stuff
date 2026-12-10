@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-skills",
-  "version": "0.0.29",
+  "version": "0.0.30",
   "description": "all Howaboua Pi skills",
   "type": "module",
   "keywords": [
@@ -13,10 +13,10 @@
     "access": "public"
   },
   "dependencies": {
-    "@howaboua/pi-skill-chrome-cdp": "0.0.5",
+    "@howaboua/pi-skill-chrome-cdp": "0.0.6",
     "@howaboua/pi-skill-code": "0.0.5",
-    "@howaboua/pi-skill-foundations": "0.0.4",
-    "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.10"
+    "@howaboua/pi-skill-foundations": "0.0.5",
+    "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.11"
   },
   "files": [
     "README.md",

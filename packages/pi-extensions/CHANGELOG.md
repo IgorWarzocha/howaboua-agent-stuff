@@ -1,5 +1,31 @@
 # @howaboua/pi-extensions
 
+## 0.0.116
+
+- Bundled updates:
+
+  - **@howaboua/pi-ask**:
+
+    - Load Ask on demand in Code Mode instead of occupying startup prompt space, and match Codex Conversion 5.3 tool discovery.
+
+  - **@howaboua/pi-better-skills-tool**:
+
+    - Clarified session-start skill loading guidance and updated Code Mode integration for Codex Conversion 5.3.
+
+  - **@howaboua/pi-github-watch**:
+
+    - Updated Code Mode integration for Codex Conversion 5.3.
+
+  - **@howaboua/pi-live-voice**:
+
+    - Improved voice session stability and cleanup across OpenAI, Grok, and Gemini providers, and updated Gemini 4 summary support.
+
+  - **@howaboua/pi-shepherdr**:
+
+    - **Breaking**: Dropped retired compatibility shims for very old pre-Agent-Comms sessions. Current Notes and Board sharing between agents is unaffected.
+    - Improved Herdr Core startup connections, agent admission, and monitor reliability, and preserved aborted steering deliveries.
+    - Simplified agent discovery prompts and supported switching subagent roles in place without restarting the worker.
+
 ## 0.0.115
 
 - Bundled updates:
