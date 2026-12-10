@@ -290,8 +290,6 @@ export function createApplyPatchTool(
 				0,
 				0,
 			);
-		if (!isApplyPatchToolDetails(result.details)) return new Container();
-		if (result.details.status === "partial_failure") return new Container();
 		return new Container();
 	};
 	return {
@@ -349,6 +347,7 @@ export function createApplyPatchTool(
 							isError: true,
 						});
 						return {
+							isError: true,
 							content: [{ type: "text", text: recoveryMessage }],
 							details,
 						};

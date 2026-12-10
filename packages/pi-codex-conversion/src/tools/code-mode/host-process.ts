@@ -72,21 +72,25 @@ export class CodeModeHostProcess {
 			);
 		this.queuedWriteBytes += frame.length;
 		child.stdin.write(frame, (error) => {
+			if (this.child !== child) return;
 			this.queuedWriteBytes = Math.max(0, this.queuedWriteBytes - frame.length);
-			if (error && this.child === child) this.onFailure(error);
+			if (error) this.onFailure(error);
 		});
 	}
 
 	kill(): void {
 		this.queuedWriteBytes = 0;
+		this.buffer = Buffer.alloc(0);
 		const child = this.child;
 		this.child = undefined;
 		if (child && !child.killed) child.kill();
 	}
 
 	private onData(chunk: Buffer): void {
+		const child = this.child;
+		if (!child) return;
 		this.buffer = Buffer.concat([this.buffer, chunk]);
-		while (this.buffer.length >= 4) {
+		while (this.child === child && this.buffer.length >= 4) {
 			const length = this.buffer.readUInt32LE(0);
 			if (length > MAX_FRAME_BYTES) {
 				this.onFailure(
@@ -103,6 +107,7 @@ export class CodeModeHostProcess {
 				this.onFailure(
 					error instanceof Error ? error : new Error(String(error)),
 				);
+				return;
 			}
 		}
 	}

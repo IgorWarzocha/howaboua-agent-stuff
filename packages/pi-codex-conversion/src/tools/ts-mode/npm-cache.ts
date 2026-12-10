@@ -7,7 +7,7 @@ import { acquireDirectoryLock } from "./directory-lock.ts";
 
 export const runImportCommand = promisify(execFile);
 
-export async function resolveWindowsNpmCli({
+async function resolveWindowsNpmCli({
 	execPath,
 	env,
 }: Pick<NodeJS.Process, "execPath" | "env">): Promise<string> {
@@ -41,7 +41,7 @@ export async function resolveWindowsNpmCli({
 	);
 }
 
-export function parseExactNpmImport(specifier: string): {
+function parseExactNpmImport(specifier: string): {
 	name: string;
 	version: string;
 	subpath: string;
@@ -109,11 +109,7 @@ export async function cacheExactNpmImport(
 					: undefined;
 			try {
 				await runImportCommand(
-					npmCli
-						? process.versions["bun"]
-							? "node"
-							: process.execPath
-						: "npm",
+					npmCli ? process.execPath : "npm",
 					[
 						...(npmCli ? [npmCli] : []),
 						"install",

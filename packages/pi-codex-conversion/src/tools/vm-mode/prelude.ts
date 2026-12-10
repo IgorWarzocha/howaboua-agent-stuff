@@ -63,8 +63,8 @@ export const VM_PRELUDE = String.raw`(hostBridge => {
       let size = json === undefined ? 0 : key.length + json.length;
       for (const [name, text] of stored) if (name !== key) size += name.length + text.length;
       if (size > TOTAL_MAX) throw new Error('Store is full; delete keys with store(key, undefined)');
-      if (json === undefined) stored.delete(key); else stored.set(key, json);
       bridge('store', stringify({ key, json }));
+      if (json === undefined) stored.delete(key); else stored.set(key, json);
     },
     load: key => { if (typeof key !== 'string') throw new TypeError('load key must be a string'); const json = stored.get(key); return json === undefined ? undefined : parse(json); },
     console: Object.freeze(Object.fromEntries(['log','info','warn','error','debug'].map(name => [name, (...args) => text(args.map(format).join(' '))])))
@@ -74,6 +74,7 @@ export const VM_PRELUDE = String.raw`(hostBridge => {
   Object.defineProperty(globalThis, 'ALL_TOOLS', { get: () => metadata });
   return Object.freeze({
     configure(json, state) {
+      stored.clear();
       for (const [key, value] of Object.entries(parse(state))) stored.set(key, value);
       const definitions = parse(json), table = Object.create(null);
       for (const tool of definitions) table[tool.exposed] = (...args) => new Promise((resolve, reject) => {

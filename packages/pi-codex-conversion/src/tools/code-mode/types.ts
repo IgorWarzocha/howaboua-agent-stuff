@@ -131,10 +131,7 @@ export interface CodeModeNestedRenderContext extends Partial<KeybindingHints> {
 	invalidate?: (() => void) | undefined;
 }
 
-export interface CodeModeRenderContext extends CodeModeNestedRenderContext {
-	executionStarted?: boolean | undefined;
-	isPartial?: boolean | undefined;
-}
+export type CodeModeRenderContext = CodeModeNestedRenderContext;
 
 export interface RuntimeToolResult {
 	terminate?: boolean | undefined;

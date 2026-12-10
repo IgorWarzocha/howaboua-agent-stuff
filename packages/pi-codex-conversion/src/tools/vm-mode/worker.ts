@@ -43,6 +43,7 @@ runInContext(
 const initialGlobals = new Set(Object.getOwnPropertyNames(context));
 
 let active: number | undefined;
+let closing = false;
 let outputChars = 0;
 let outputItems = 0;
 let truncated = false;
@@ -81,7 +82,7 @@ function scriptError(error: unknown): string {
 }
 
 function bridge(kind: string, value: string): void {
-	if (active === undefined)
+	if (active === undefined || closing)
 		throw new Error("Start this operation in an active exec");
 	switch (kind) {
 		case "bind": {
@@ -197,6 +198,7 @@ function finish(outcome: VmOutcome): void {
 	const run = active;
 	if (resolvers.size) send({ run, kind: "cancel" });
 	active = undefined;
+	closing = false;
 	failure = undefined;
 	resolvers.clear();
 	calls.clear();
@@ -297,20 +299,27 @@ function lexicalExport(name: string): boolean {
 	return kind === "let" || kind === "const" || kind === "class";
 }
 
-async function settleGuest(): Promise<void> {
+async function settleGuest(message: string): Promise<void> {
+	closing = true;
+	if (active !== undefined && resolvers.size) {
+		send({ run: active, kind: "cancel" });
+	}
+	resolvers.clear();
+	calls.clear();
+	control.fail(message);
 	for (let turn = 0; turn < 20; turn++) {
 		flushGuest();
 		await new Promise<void>((resolve) => setImmediate(resolve));
 		if (control.pending() === 0) return;
-		control.fail(failure || "VM Code stopped");
+		control.fail(message);
 	}
+	flushGuest();
 }
 
 async function finishFailure(message: string): Promise<void> {
 	const text = message || "VM Code stopped";
 	failure = text;
-	control.fail(text);
-	await settleGuest();
+	await settleGuest(text);
 	finish({ error: text });
 }
 
@@ -363,6 +372,7 @@ async function run(
 ): Promise<void> {
 	if (active !== undefined) throw new Error("An exec is already running");
 	active = message.run;
+	closing = false;
 	outputChars = 0;
 	outputItems = 0;
 	truncated = false;
@@ -389,7 +399,7 @@ async function run(
 		finish({});
 	} catch (error) {
 		if (isExit(error)) {
-			await settleGuest();
+			await settleGuest("VM Code exited");
 			finish({});
 			return;
 		}

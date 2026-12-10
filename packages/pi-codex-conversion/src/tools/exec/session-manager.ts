@@ -107,7 +107,6 @@ export interface ExecSessionManager {
 		signal?: AbortSignal,
 		onUpdate?: ExecSessionUpdateCallback,
 	): Promise<UnifiedExecResult>;
-	hasSession(sessionId: number): boolean;
 	getSessionCommand(sessionId: number): string | undefined;
 	listSessions(maxOutputChars?: number): ExecSessionSnapshot[];
 	backgroundSessions(ownerSessionId: string): ExecSessionSnapshot[];
@@ -293,6 +292,23 @@ export function createExecSessionManager(
 			listener(session.id, session.command);
 		}
 		notify(session, reason);
+		if (session.termination?.delivery === "silent") {
+			sessions.delete(session.id);
+		}
+	}
+
+	function pruneUncollectedFinalizedSessions(): void {
+		const uncollected: ExecSession[] = [];
+		for (const session of sessions.values()) {
+			if (session.finalized && session.completionNotified) {
+				uncollected.push(session);
+			}
+		}
+		while (uncollected.length > MAX_COMPLETED_SESSION_HISTORY) {
+			const oldest = uncollected.shift();
+			if (!oldest) break;
+			finishResult(oldest, 0, 2_000);
+		}
 	}
 
 	function exposeSession(session: ExecSession): void {
@@ -337,27 +353,32 @@ export function createExecSessionManager(
 		}
 		// Choose delivery before the bridge reply races with exit observation.
 		session.terminating = true;
-		const request = bridgeSessions.terminate(session).then(
-			(running) => {
-				if (!running) {
+		const request = (session.started ? Promise.resolve() : session.startup)
+			.then(() => {
+				if (session.exitCode != null) return false;
+				return bridgeSessions.terminate(session);
+			})
+			.then(
+				(running) => {
+					if (!running) {
+						session.terminating = false;
+						session.termination = undefined;
+						notify(session, "terminate");
+						return "already-exited";
+					}
+					setTimeout(() => {
+						if (!shuttingDown && session.exitCode == null)
+							void bridgeSessions.terminate(session).catch(() => {});
+					}, TERMINATE_RETRY_MS).unref?.();
+					return "requested";
+				},
+				(error: unknown) => {
 					session.terminating = false;
 					session.termination = undefined;
 					notify(session, "terminate");
-					return "already-exited";
-				}
-				setTimeout(() => {
-					if (!shuttingDown && session.exitCode == null)
-						void bridgeSessions.terminate(session).catch(() => {});
-				}, TERMINATE_RETRY_MS).unref?.();
-				return "requested";
-			},
-			(error: unknown) => {
-				session.terminating = false;
-				session.termination = undefined;
-				notify(session, "terminate");
-				throw error;
-			},
-		);
+					throw error;
+				},
+			);
 		session.termination = { delivery, request };
 		notify(session, "terminate");
 		return request;
@@ -474,6 +495,9 @@ export function createExecSessionManager(
 			const updateBaseline = session.bufferStartOffset + session.buffer.length;
 			const chars = input.chars ?? "";
 			const isEmptyPoll = chars.length === 0;
+			if (!session.started) {
+				await bridgeSessions.waitForStartup(session, signal);
+			}
 			if (!isEmptyPoll) {
 				if (session.exitCode !== undefined && session.exitCode !== null) {
 					throw new Error(
@@ -533,7 +557,6 @@ export function createExecSessionManager(
 				);
 			return finishResult(session, waitedMs, input.max_output_tokens);
 		},
-		hasSession: (sessionId) => sessions.has(sessionId),
 		getSessionCommand: (sessionId) =>
 			sessions.get(sessionId)?.command ?? commandHistory.get(sessionId),
 		listSessions: (maxOutputChars) => {
@@ -577,8 +600,10 @@ export function createExecSessionManager(
 				const session = sessions.get(id);
 				if (!session || session.completionNotified) continue;
 				// Keep truncated unread output available for explicit collection.
-				if (result.truncated) session.completionNotified = true;
-				else finishResult(session, 0, 2_000);
+				if (result.truncated) {
+					session.completionNotified = true;
+					pruneUncollectedFinalizedSessions();
+				} else finishResult(session, 0, 2_000);
 			}
 		},
 		terminateSession: (sessionId) => {

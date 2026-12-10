@@ -101,9 +101,25 @@ export function runBundledTool({
 				const nativeFailure =
 					status === 0
 						? undefined
-						: nativeBinaryRecoveryMessage(toolLabel, stderr || stdout);
+						: (nativeBinaryRecoveryMessage(toolLabel, stderr || stdout, {
+								binaryPath: binary,
+							}) ??
+							(stdinError
+								? nativeBinaryRecoveryMessage(toolLabel, stdinError, {
+										binaryPath: binary,
+										startupWriteFailure: true,
+									})
+								: undefined));
 				if (nativeFailure) reject(new Error(nativeFailure));
-				else if (stdinError) reject(stdinError);
+				else if (stdinError)
+					reject(
+						new Error(
+							formatNativeBinaryError(toolLabel, stdinError, {
+								binaryPath: binary,
+								startupWriteFailure: true,
+							}),
+						),
+					);
 				else resolve({ stdout, stderr, status });
 			}),
 		);
@@ -113,19 +129,42 @@ export function runBundledTool({
 				if (settled) return;
 				stdinError = error;
 				child.kill();
-				stdinErrorTimer = setTimeout(() => finish(() => reject(error)), 50);
+				stdinErrorTimer = setTimeout(
+					() =>
+						finish(() =>
+							reject(
+								new Error(
+									formatNativeBinaryError(toolLabel, error, {
+										binaryPath: binary,
+										startupWriteFailure: true,
+									}),
+								),
+							),
+						),
+					50,
+				);
 			});
 			child.stdin?.end(stdin);
 		}
 	});
 }
 
-export function parseSingleJsonLine<T>(stdout: string, label: string): T {
+export function parseSingleJsonLine<T>(
+	stdout: string,
+	label: string,
+	stderr?: string,
+): T {
 	const jsonLine = stdout
 		.trimEnd()
 		.split("\n")
 		.findLast((line) => line.trimStart().startsWith("{"));
-	if (!jsonLine)
-		throw new Error(`${label} failed due to an internal tool error`);
+	if (!jsonLine) {
+		const detail = stderr?.trim();
+		throw new Error(
+			detail
+				? `${label} failed: ${detail}`
+				: `${label} failed due to an internal tool error`,
+		);
+	}
 	return JSON.parse(jsonLine) as T;
 }

@@ -58,6 +58,7 @@ export function toCodeModeToolResult(
 	);
 	if (empty) content.unshift({ type: "text", text: "OK" });
 	return {
+		...(scriptError ? { isError: true } : {}),
 		...(response.terminate && response.kind === "result" && !scriptError
 			? { terminate: true }
 			: {}),

@@ -17,7 +17,7 @@ import { createExecCommandTool } from "../tools/exec/command-tool.ts";
 import { createWriteStdinTool } from "../tools/exec/write-stdin-tool.ts";
 import { createViewImageTool } from "../tools/view-image/tool.ts";
 import { createImageDescription } from "../tools/view-image/description.ts";
-import { supportsViewImageInputs } from "./tool-support.ts";
+import { supportsViewImageInputs } from "./prompt/model-support.ts";
 import { resolveAdapterRuntimePlanForState } from "./activation/runtime-plan.ts";
 import {
 	hasActiveExecTools,
@@ -79,6 +79,17 @@ export async function registerCodexCodeMode(
 			]);
 			runtime.state.hiddenCodeModeToolNames = changes.hiddenDeclarations;
 			return changes;
+		},
+		refreshBeforePrompt: (ctx) => {
+			getCodeModeExtensionToolSnapshot(
+				pi,
+				ctx as ExtensionContext | undefined,
+				{
+					refreshGates: true,
+					eligibleTopLevelNames:
+						runtime.state.previousToolNames ?? pi.getActiveTools(),
+				},
+			);
 		},
 		getTools: (ctx) => {
 			const context = ctx as ExtensionContext | undefined;
