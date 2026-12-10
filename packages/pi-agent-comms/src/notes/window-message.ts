@@ -248,9 +248,7 @@ export function renderTaskBoundaryReminder(
 	return `<context_window_reminder>\nContext budget reached (~${fmt(usedTokens)}/${fmt(budgetTokens)}); tokens compound per turn→rollover between tasks is cheaper. Finish current task→save notes→new_context (resume:true→continue multi-part work; resume:false→all requested work done).\n</context_window_reminder>`;
 }
 
-export const TASK_BOUNDARY_PRESETS = [
-	0, 250_000, 300_000, 400_000, 450_000,
-] as const;
+export const TASK_BOUNDARY_PRESETS = [0, 250_000, 500_000, 750_000] as const;
 export function taskBoundaryLabel(tokens: number): string {
 	return tokens === 0
 		? "off"
