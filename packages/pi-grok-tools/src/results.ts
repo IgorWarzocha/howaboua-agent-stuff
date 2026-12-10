@@ -6,8 +6,14 @@ import {
 	getAgentDir,
 	type ExtensionAPI,
 	type ExtensionContext,
+	type Theme,
 } from "@earendil-works/pi-coding-agent";
-import { getCapabilities, hyperlink, Text } from "@earendil-works/pi-tui";
+import {
+	hyperlink,
+	MouseRegion,
+	visibleWidth,
+	wrapTextWithAnsi,
+} from "@earendil-works/pi-tui";
 import { normalizeXaiContextUsage } from "./usage.ts";
 
 const RESULT_MESSAGE = "xai-hosted-results";
@@ -283,39 +289,128 @@ function mergeSources(target: HostedRun, source: HostedTurn): void {
 	for (const url of source.searchSources) target.searchSources.add(url);
 }
 
-function linked(label: string, url: string): string {
-	return getCapabilities().hyperlinks ? hyperlink(label, url) : label;
+function styledLink(label: string, url: string, theme: Theme): string {
+	// Always emit OSC 8 alongside link styling: TuiAltScreen opens OSC 8 links
+	// directly regardless of terminal capability detection, and terminals without
+	// OSC 8 support still display the full visible URL or path text.
+	return hyperlink(theme.fg("mdLink", theme.underline(label)), url);
+}
+
+function wrapIndented(text: string, width: number, indent: number): string[] {
+	const safeIndent = Math.min(indent, Math.max(0, width - 1));
+	const contentWidth = Math.max(1, width - safeIndent);
+	const prefix = " ".repeat(safeIndent);
+	return wrapTextWithAnsi(text, contentWidth).map((line) => {
+		const combined = prefix + line;
+		const pad = Math.max(0, width - visibleWidth(combined));
+		return combined + " ".repeat(pad);
+	});
 }
 
 function registerResultsRenderer(pi: ExtensionAPI): void {
 	pi.registerMessageRenderer<HostedResults>(
 		RESULT_MESSAGE,
-		({ details }, { expanded }, theme) => {
+		({ details }, { expanded, outputPad }, theme) => {
 			if (!details) return;
-			const lines: string[] = [];
-			for (const image of details.images) {
-				if ("error" in image) {
-					lines.push(theme.fg("warning", image.error));
-				} else if (isAbsolute(image.path)) {
-					const label = image.path.replace(/\p{Cc}/gu, "�");
-					lines.push(
-						`${theme.fg("accent", "Grok image")} · ${linked(label, pathToFileURL(image.path).href)}`,
-					);
-				}
-			}
-			if (details.sources.length) {
-				lines.push(
-					theme.fg("accent", `Grok sources (${details.sources.length})`),
-				);
-				const visible = expanded
-					? details.sources
-					: details.sources.slice(0, COMPACT_SOURCES);
-				for (const source of visible) {
-					const url = sourceUrl(source);
-					if (url) lines.push(`  ${linked(url, url)}`);
-				}
-			}
-			return lines.length ? new Text(lines.join("\n"), 1, 0) : undefined;
+			const validSources = details.sources
+				.map((source) => sourceUrl(source))
+				.filter((url): url is string => url !== undefined);
+			const hasImages = details.images.some(
+				(image) => "error" in image || isAbsolute(image.path),
+			);
+			if (!hasImages && !validSources.length) return;
+
+			const basePad = outputPad ?? 1;
+			const collapsible = validSources.length > COMPACT_SOURCES;
+			let isExpanded = expanded;
+			let toggleRows = new Set<number>();
+
+			const renderComponent = {
+				render(width: number): string[] {
+					const lines: string[] = [];
+					toggleRows = new Set();
+					for (const image of details.images) {
+						if ("error" in image) {
+							lines.push(
+								...wrapIndented(
+									theme.fg("warning", image.error),
+									width,
+									basePad,
+								),
+							);
+						} else if (isAbsolute(image.path)) {
+							const label = image.path.replace(/\p{Cc}/gu, "�");
+							lines.push(
+								...wrapIndented(
+									`${theme.fg("accent", "Grok image")} · ${styledLink(label, pathToFileURL(image.path).href, theme)}`,
+									width,
+									basePad,
+								),
+							);
+						}
+					}
+					if (validSources.length) {
+						const chevron = collapsible ? (isExpanded ? " ▾" : " ▸") : "";
+						const headerStart = lines.length;
+						lines.push(
+							...wrapIndented(
+								theme.fg(
+									"accent",
+									`Grok sources (${validSources.length})${chevron}`,
+								),
+								width,
+								basePad,
+							),
+						);
+						if (collapsible) {
+							for (let row = headerStart; row < lines.length; row++)
+								toggleRows.add(row);
+						}
+						const visible = isExpanded
+							? validSources
+							: validSources.slice(0, COMPACT_SOURCES);
+						for (const url of visible) {
+							lines.push(
+								...wrapIndented(
+									styledLink(url, url, theme),
+									width,
+									basePad + 2,
+								),
+							);
+						}
+						if (collapsible && !isExpanded) {
+							const remaining = validSources.length - COMPACT_SOURCES;
+							const moreStart = lines.length;
+							lines.push(
+								...wrapIndented(
+									theme.fg("dim", `+${remaining} more`),
+									width,
+									basePad + 2,
+								),
+							);
+							for (let row = moreStart; row < lines.length; row++)
+								toggleRows.add(row);
+						}
+					}
+					return lines;
+				},
+				invalidate() {},
+			};
+
+			return new MouseRegion(renderComponent, (event) => {
+				if (
+					!collapsible ||
+					event.type !== "click" ||
+					event.button !== "left" ||
+					event.shift ||
+					event.alt ||
+					event.ctrl ||
+					!toggleRows.has(event.y)
+				)
+					return undefined;
+				isExpanded = !isExpanded;
+				return { handled: true };
+			});
 		},
 	);
 }
