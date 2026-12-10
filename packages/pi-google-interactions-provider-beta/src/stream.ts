@@ -366,16 +366,17 @@ function buildParams(
 			"Gemini Interactions supports auto, none and any tool choice",
 		);
 	const transcript = convertTranscript(model, context, resolveMedia);
-	// Per-user quota (Google AI Ultra) does not support server-side Google Search.
-	const offerSearch =
-		!isGoogleAiUltraModel(model) &&
-		(toolChoice === undefined || toolChoice === "auto");
+	// Temporarily unwired: offering { type: "google_search" } makes Google's server
+	// inject dynamic time/location <context> before the latest user turn (with no API
+	// option to keep it static), invalidating Gemini 4 implicit prompt caching on every
+	// user turn. Keep grounding helpers wired so this can be revisited cleanly later.
 	return {
 		model: model.id,
 		...transcript,
-		...(offerSearch && {
-			tools: [...(transcript.tools ?? []), { type: "google_search" }],
-		}),
+		// ...(!isGoogleAiUltraModel(model) &&
+		// 	(toolChoice === undefined || toolChoice === "auto") && {
+		// 		tools: [...(transcript.tools ?? []), { type: "google_search" }],
+		// 	}),
 		stream: true,
 		store: false,
 		generation_config: {
