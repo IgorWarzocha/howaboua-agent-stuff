@@ -5,7 +5,6 @@ import { pathToFileURL } from "node:url";
 import {
 	getAgentDir,
 	type ExtensionAPI,
-	type ExtensionContext,
 	type Theme,
 } from "@earendil-works/pi-coding-agent";
 import {
@@ -17,9 +16,7 @@ import {
 import { normalizeXaiContextUsage } from "./usage.ts";
 
 const RESULT_MESSAGE = "xai-hosted-results";
-const STATUS_KEY = "xai-hosted";
 const FALLBACK_SEARCH_SOURCES = 10;
-const STATUS_QUERY_MAX = 48;
 
 type ImageResult = { path: string } | { error: string };
 
@@ -152,68 +149,38 @@ async function saveImage(result: unknown): Promise<ImageResult> {
 	}
 }
 
-function compactStatusText(value: string): string {
-	const singleLine = value.replace(/[\p{Cc}\s]+/gu, " ").trim();
-	return singleLine.length > STATUS_QUERY_MAX
-		? `${singleLine.slice(0, STATUS_QUERY_MAX - 1)}…`
-		: singleLine;
-}
-
-function statusHost(url: string): string {
-	return URL.parse(url)?.hostname || compactStatusText(url);
-}
-
 function collectWebSearchCall(
 	value: Record<string, unknown>,
 	turn: HostedTurn,
-): string | undefined {
+): void {
 	const id = value["id"];
 	if (typeof id === "string" && id) {
-		if (turn.seenSearchCalls.has(id)) return undefined;
+		if (turn.seenSearchCalls.has(id)) return;
 		turn.seenSearchCalls.add(id);
 	}
 	const action = value["action"];
-	if (!isObject(action)) return undefined;
+	if (!isObject(action)) return;
 	const actionType = action["type"];
 	if (actionType === "open_page" || actionType === "find_in_page") {
-		const url = sourceUrl(action["url"]);
-		if (url) {
-			turn.openedUrls.add(url);
-			return actionType === "open_page"
-				? `Grok: opened ${statusHost(url)}`
-				: `Grok: searched ${statusHost(url)}`;
-		}
-		return undefined;
+		collectSource(action["url"], turn.openedUrls);
+		return;
 	}
-	if (actionType === "search") {
-		if (Array.isArray(action["sources"])) {
-			for (const entry of action["sources"]) {
-				if (isObject(entry)) collectSource(entry["url"], turn.searchSources);
-				else collectSource(entry, turn.searchSources);
-			}
+	if (actionType === "search" && Array.isArray(action["sources"])) {
+		for (const entry of action["sources"]) {
+			if (isObject(entry)) collectSource(entry["url"], turn.searchSources);
+			else collectSource(entry, turn.searchSources);
 		}
-		const query =
-			typeof action["query"] === "string"
-				? compactStatusText(action["query"])
-				: "";
-		return query ? `Grok: searched "${query}"` : undefined;
 	}
-	return undefined;
 }
 
-async function collectItem(
-	value: unknown,
-	turn: HostedTurn,
-	setStatus: (text: string | undefined) => void,
-): Promise<void> {
+async function collectItem(value: unknown, turn: HostedTurn): Promise<void> {
 	if (!isObject(value)) return;
 	if (value["type"] === "message" && Array.isArray(value["content"])) {
 		for (const part of value["content"]) collectTextPart(part, turn.citations);
 		return;
 	}
 	if (value["type"] === "web_search_call") {
-		const status = collectWebSearchCall(value, turn);
-		if (status) setStatus(status);
+		collectWebSearchCall(value, turn);
 		return;
 	}
 	if (value["type"] !== "image_generation_call") return;
@@ -230,21 +197,8 @@ async function collectItem(
 async function collectStreamEvent(
 	data: Record<string, unknown>,
 	turn: HostedTurn,
-	setStatus: (text: string | undefined) => void,
 ): Promise<void> {
 	switch (data["type"]) {
-		case "response.web_search_call.in_progress":
-		case "response.web_search_call.searching": {
-			const count = turn.seenSearchCalls.size + 1;
-			setStatus(
-				count > 1 ? `Grok: searching web (${count})…` : "Grok: searching web…",
-			);
-			break;
-		}
-		case "response.image_generation_call.in_progress":
-		case "response.image_generation_call.generating":
-			setStatus("Grok: generating image…");
-			break;
 		case "response.output_text.annotation.added":
 			collectAnnotation(data["annotation"], turn.citations);
 			break;
@@ -252,16 +206,14 @@ async function collectStreamEvent(
 			collectTextPart(data["part"], turn.citations);
 			break;
 		case "response.output_item.done":
-			await collectItem(data["item"], turn, setStatus);
+			await collectItem(data["item"], turn);
 			break;
 		case "response.completed":
 		case "response.incomplete": {
-			setStatus(undefined);
 			const response = data["response"];
 			if (!isObject(response)) break;
 			if (Array.isArray(response["output"])) {
-				for (const item of response["output"])
-					await collectItem(item, turn, () => {});
+				for (const item of response["output"]) await collectItem(item, turn);
 			}
 			if (Array.isArray(response["citations"])) {
 				for (const url of response["citations"])
@@ -269,10 +221,6 @@ async function collectStreamEvent(
 			}
 			break;
 		}
-		case "response.failed":
-		case "error":
-			setStatus(undefined);
-			break;
 	}
 }
 
@@ -413,40 +361,18 @@ export function registerHostedResults(pi: ExtensionAPI): void {
 	registerResultsRenderer(pi);
 	let turn: HostedTurn | undefined;
 	let run = emptyRun();
-	let uiContext: ExtensionContext | undefined;
 
-	const setStatus = (text: string | undefined) => {
-		if (uiContext?.hasUI) uiContext.ui.setStatus(STATUS_KEY, text);
-	};
-
-	const resetAll = (ctx?: ExtensionContext) => {
-		setStatus(undefined);
+	const resetAll = () => {
 		turn = undefined;
 		run = emptyRun();
-		if (ctx) uiContext = ctx.hasUI ? ctx : undefined;
 	};
 
-	pi.on("session_start", (_event, ctx) => {
-		resetAll(ctx);
-	});
-	pi.on("session_tree", (_event, ctx) => {
-		resetAll(ctx);
-	});
-	pi.on("model_select", (_event, ctx) => {
-		resetAll(ctx);
-	});
-	pi.on("agent_start", (_event, ctx) => {
-		resetAll(ctx);
-	});
-	pi.on("agent_end", (_event, ctx) => {
-		resetAll(ctx);
-	});
-	pi.on("session_shutdown", () => {
-		setStatus(undefined);
-		turn = undefined;
-		run = emptyRun();
-		uiContext = undefined;
-	});
+	pi.on("session_start", resetAll);
+	pi.on("session_tree", resetAll);
+	pi.on("model_select", resetAll);
+	pi.on("agent_start", resetAll);
+	pi.on("agent_end", resetAll);
+	pi.on("session_shutdown", resetAll);
 	pi.on("turn_start", () => {
 		turn = emptyTurn();
 	});
@@ -462,20 +388,17 @@ export function registerHostedResults(pi: ExtensionAPI): void {
 			!isObject(event.data)
 		)
 			return;
-		uiContext = ctx.hasUI ? ctx : undefined;
 		// Normalize cumulative multi-iteration server-tool usage before Pi reads it.
 		normalizeXaiContextUsage(event.data);
 		if (!turn) return;
 		if (event.data["type"] === "response.created") {
 			// Reset per-response state so retried attempts never bleed partial results.
-			setStatus(undefined);
 			turn = emptyTurn();
 			return;
 		}
-		await collectStreamEvent(event.data, turn, setStatus);
+		await collectStreamEvent(event.data, turn);
 	});
 	pi.on("turn_end", ({ entries, message }) => {
-		setStatus(undefined);
 		const result = turn;
 		turn = undefined;
 		if (!result) return;
