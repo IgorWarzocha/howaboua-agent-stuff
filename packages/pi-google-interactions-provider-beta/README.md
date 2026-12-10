@@ -21,9 +21,7 @@ Media bytes stay in a bounded session cache rather than Pi's session log. Gemini
 
 ## Google Search
 
-On Google AI Studio (`google`), Gemini can search Google when it needs to on Interactions requests. Sources and Google Search Suggestions appear above the interactive editor. Links are not saved in chat history, while server-side search steps replay verbatim for the same model. Google AI Ultra (`google-ai-ultra`) omits server-side Google Search because Google’s per-user quota endpoint does not support it.
-
-[Google bills for executed searches](https://aistudio.google.com/docs/google-search#pricing). Offering Search can add input tokens even when Gemini doesn't search. Google [retains grounding data for 30 days](https://aistudio.google.com/docs/terms#grounding-with-google-search), even with `store: false`.
+Server-side Google Search grounding is currently disabled on both `google` and `google-ai-ultra`. Google's API injects dynamic time/location context before the latest user turn whenever `google_search` is enabled (with no setting to keep it static), which invalidates Gemini 4 implicit prompt caching on every user turn. Existing search steps in saved transcripts still replay verbatim for the same model.
 
 ## SDK callers
 

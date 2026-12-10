@@ -58,6 +58,7 @@ When switching to Agent Comms, update Shepherdr in controllers and workers toget
 | `@howaboua/pi-codex-conversion/code-mode-preflight` | Supported older preflight import | [`code-mode-preflight.ts`](../packages/pi-codex-conversion/src/code-mode-preflight.ts) |
 | `@howaboua/pi-codex-conversion/developer-messages` | Developer delivery, reminder annotation and context briefings | [`developer-messages.ts`](../packages/pi-codex-conversion/src/developer-messages.ts) |
 | `@howaboua/pi-codex-conversion/apply-patch-display` | Custom patch presentation | [`apply-patch-display.ts`](../packages/pi-codex-conversion/src/apply-patch-display.ts) |
+| `pi-codex-conversion:background-shells:query:v1` / `changed:v1` | Read-only live running background shell count per native Pi session ID | [`shell-lifecycle.ts`](../packages/pi-codex-conversion/src/extension/shell-lifecycle.ts) |
 | `@howaboua/pi-codex-provider/compaction` | The same compaction and projection protocol without the toolkit | [`compaction.ts`](../packages/pi-codex-provider/src/compaction.ts) |
 | `@howaboua/pi-pulses/runner/v1` | Source-only detached-worker protocol, not an npm import | [`integration.ts`](../packages/pi-pulses/integration.ts) |
 | `@howaboua/pi-live-voice/tools` | Register local voice tools (OpenAI Realtime and Grok) | [`tools.ts`](../packages/pi-live-voice/src/tools.ts) |
@@ -486,6 +487,15 @@ PCC-native nested calls run PCC preflight before Pi dispatch and report PCC comp
 Both callbacks receive `toolName`, `input`, `toolCallId`, optional `originalExecCallId`, `cwd`, `extensionContext` and `signal`. PCC-native calls supply prepared arguments. Preflight can return `{ block: true, reason }` or allow execution by returning nothing or `{ block: false }`.
 
 `dispatchViaPi: true` marks PCC calls that also go through Pi admission. If you enforce the same policy in both hooks, let your Pi `tool_call` handler decide these marked calls so it reviews the action once.
+
+### Background shell activity
+
+PCC publishes live running background shell counts per native Pi session ID over `pi.events` with no package import required:
+
+- **Query current count (synchronous):** emit `pi-codex-conversion:background-shells:query:v1` with `{ protocol: 1, sessionId, reply(runningCount) }`. No reply means PCC is not loaded (treat as `0`).
+- **Subscribe to count changes:** listen on `pi-codex-conversion:background-shells:changed:v1` for `{ protocol: 1, sessionId, runningCount }`. Fires only when `runningCount` changes (start, exit, termination, or shutdown), never on shell output chunks.
+
+Only live running background shells (`exposed && exitCode == null && delivery !== "silent"`) are counted. Completed shells retained for result collection are excluded. On `session_shutdown`, PCC emits `runningCount: 0` for any session that still had running shells.
 
 Completion adds `status: "success"` and `result`, or `status: "error"`, `phase: "preflight" | "execution"`, `error` and `result`. The result is the captured full Pi result when available, otherwise the returned value. An error can follow partial side effects.
 

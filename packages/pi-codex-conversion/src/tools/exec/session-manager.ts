@@ -110,6 +110,7 @@ export interface ExecSessionManager {
 	getSessionCommand(sessionId: number): string | undefined;
 	listSessions(maxOutputChars?: number): ExecSessionSnapshot[];
 	backgroundSessions(ownerSessionId: string): ExecSessionSnapshot[];
+	runningBackgroundCounts(): ReadonlyMap<string, number>;
 	pendingCompletions(ownerSessionId: string): ExecSessionCompletion[];
 	acknowledgeCompletions(completions: readonly ExecSessionCompletion[]): void;
 	terminateSession(sessionId: number): boolean;
@@ -578,6 +579,23 @@ export function createExecSessionManager(
 						session.ownerSessionId === ownerSessionId,
 				)
 				.map((session) => snapshotSession(session, 0)),
+		runningBackgroundCounts: () => {
+			const counts = new Map<string, number>();
+			for (const session of sessions.values()) {
+				if (
+					!session.exposed ||
+					session.termination?.delivery === "silent" ||
+					session.exitCode != null ||
+					!session.ownerSessionId
+				)
+					continue;
+				counts.set(
+					session.ownerSessionId,
+					(counts.get(session.ownerSessionId) ?? 0) + 1,
+				);
+			}
+			return counts;
+		},
 		pendingCompletions: (ownerSessionId) =>
 			[...sessions.values()]
 				.filter(
@@ -639,9 +657,11 @@ export function createExecSessionManager(
 				try {
 					await bridgeSessions.shutdown();
 				} finally {
+					const hadSessions = sessions.size > 0;
 					sessions.clear();
 					commandHistory.clear();
 					completedResults.clear();
+					if (hadSessions) notifyChanged("exit");
 				}
 			})()),
 	};
