@@ -2,6 +2,7 @@
 "@howaboua/pi-agent-comms": minor
 ---
 
-Breaking: removed legacy Tree-archive and pre-migration compatibility shims. This only affects very old pre-Agent-Comms sessions; existing modern Agent Comms Notes and Board archives work unchanged.
-
-Updated `taskBoundaryReminder` presets to `off / 250k / 500k / 750k` (previously saved thresholds carry over as custom values), fixed settings wrapping, improved rollover/role/schema guidance and `new_context` `resume` handling, fixed custom-turn admission journaling and rollover refresh, unified `notes`, `history`, and `board` on `discovery: "empty"`, and deferred `board` and `history` out of the static Code Mode system prompt.
+- **Breaking**: Dropped legacy migration support for very old pre-Agent-Comms sessions. Existing Notes and Board sessions are unaffected; if you still need to read a very old session archive, migrate it on an earlier version first.
+- Simplified the task-boundary reminder presets in `/notes` to `off`, `250k`, `500k`, and `750k`. Previously saved thresholds carry over as custom values.
+- Moved `board` and `history` out of the startup Code Mode prompt so they load on demand, reducing startup prompt size.
+- Fixed settings menu wrapping, rollover refresh, and custom-turn journaling, and clarified context rollover and role-switching prompts.

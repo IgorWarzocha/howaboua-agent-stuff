@@ -2,4 +2,4 @@
 "@howaboua/pi-live-voice": patch
 ---
 
-Hardened Live Voice provider lifecycles across OpenAI, Grok, and Gemini and updated Gemini 4 summaries.
+- Improved voice session stability and cleanup across OpenAI, Grok, and Gemini providers, and updated Gemini 4 summary support.

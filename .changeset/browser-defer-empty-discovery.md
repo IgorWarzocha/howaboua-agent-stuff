@@ -2,4 +2,4 @@
 "@howaboua/pi-browser": patch
 ---
 
-Deferred `browser` out of the static Code Mode system prompt (`deferLoading: true`) and updated to `discovery: "empty"`.
+- Load Browser on demand in Code Mode instead of occupying startup prompt space, and match Codex Conversion 5.3 tool discovery.

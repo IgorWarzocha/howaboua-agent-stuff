@@ -2,6 +2,9 @@
 "@howaboua/pi-codex-conversion": minor
 ---
 
-Breaking: programmatic Code Mode tools now use `discovery: "empty"` instead of `discovery: "help"` on `@howaboua/pi-codex-conversion/code-mode`; update external `adaptToolForCodeMode` callers to `discovery: "empty"`.
-
-Hardened VM, TS, and Code execution lifecycles, shell sessions, `apply_patch` failure diagnostics, hidden exec-tool redirects, and Pi 1.9 boundaries. Added `view_media` coexistence (automatically suppressing `view_image` while `view_media` is active and restoring it on model switches), tightened `<exec_tools>` signature trust and deferred empty-call grouping, stripped unused internal metadata from nested `exec_command`/`write_stdin` return objects, and removed exit-0 shell output wrappers.
+- **Breaking**: Extension authors using `@howaboua/pi-codex-conversion/code-mode` must switch `discovery: "help"` to `discovery: "empty"`. All bundled Howaboua extensions are updated in this release.
+- Suppressed `view_image` automatically while `view_media` is active (for example on Gemini Interactions models) and restored it when switching back to other models.
+- Tightened Code Mode startup and deferred tool prompts so agents call documented tools directly instead of re-checking tool metadata, and separated empty-call tools from schema-backed deferred tools.
+- Removed redundant internal metadata and exit-0 wrappers from shell tool results to save context tokens.
+- Added shell-specific quoting and syntax guidance for zsh, POSIX shells, fish, PowerShell, and cmd.
+- Hardened VM Code, TS Notebook, shell sessions, `apply_patch` failure messages, and Pi 1.9 compatibility.

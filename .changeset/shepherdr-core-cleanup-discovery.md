@@ -2,6 +2,6 @@
 "@howaboua/pi-shepherdr": minor
 ---
 
-Breaking: removed retired Tree-archive compatibility and legacy migration shims. This only affects very old pre-Agent-Comms sessions; current Agent Comms shared Notes and Board sessions work unchanged.
-
-Simplified Herdr Core admission, startup connection, and monitor persistence; preserved aborted steer deliveries; and updated `agents` Code Mode registration to `discovery: "empty"` with cleaner empty-call discovery guidance and in-place subagent role switching.
+- **Breaking**: Dropped retired compatibility shims for very old pre-Agent-Comms sessions. Current Notes and Board sharing between agents is unaffected.
+- Improved Herdr Core startup connections, agent admission, and monitor reliability, and preserved aborted steering deliveries.
+- Simplified agent discovery prompts and supported switching subagent roles in place without restarting the worker.

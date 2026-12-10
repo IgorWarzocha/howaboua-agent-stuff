@@ -2,4 +2,4 @@
 "@howaboua/pi-chatgpt-sites": patch
 ---
 
-Updated Code Mode registration to `discovery: "empty"` and removed redundant Code Mode prompt discovery wording.
+- Updated Code Mode integration for Codex Conversion 5.3 and removed duplicate discovery text from prompts.

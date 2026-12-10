@@ -2,4 +2,4 @@
 "@howaboua/pi-better-skills-tool": patch
 ---
 
-Updated Code Mode registration to `discovery: "empty"` and clarified session-start skill-reading guidance.
+- Clarified session-start skill loading guidance and updated Code Mode integration for Codex Conversion 5.3.
