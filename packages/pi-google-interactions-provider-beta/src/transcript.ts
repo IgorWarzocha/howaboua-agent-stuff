@@ -335,8 +335,10 @@ function convertWithUpdates(
 		if (update || userContent) {
 			input.push({ type: "user_input", content: userContent ?? [] });
 			toolContinuation = false;
+			// Empty user_input after system_input is a real turn prefix.
+			// Leading system_instruction is not, so an orphan tool call still fails.
+			hasUserPrefix = true;
 		}
-		if (userContent?.length) hasUserPrefix = true;
 		userContent = undefined;
 	}
 }

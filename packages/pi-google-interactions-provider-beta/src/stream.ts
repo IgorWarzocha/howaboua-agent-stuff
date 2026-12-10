@@ -32,6 +32,14 @@ import {
 	interactionsEndpointUrl,
 	isGoogleAiUltraModel,
 } from "./model.ts";
+import {
+	adviceFromBody,
+	adviceFromHeaders,
+	nonUltraSkipsRetryWait,
+	resolveRetryable429,
+	type RetryDecision,
+	waitForRetryAdvice,
+} from "./retry-after.ts";
 import { consumeInteraction, record } from "./stream-events.ts";
 import { convertTranscript } from "./transcript.ts";
 import { imageBlockedText, type ResolveMedia } from "./view-media.ts";
@@ -142,92 +150,101 @@ export function createInteractionsApi(
 			const send = fetch ?? options.fetch ?? globalThis.fetch;
 			response = await retryProviderRequest(
 				async () => {
-					signal.throwIfAborted();
-					// The settings UI can run during a payload hook or retry delay.
-					const blockImages = getBlockImages();
-					if (serialized?.blockImages !== blockImages)
-						serialized = {
-							blockImages,
-							body: JSON.stringify(
-								blockImages ? redactInputImages(body) : body,
-							),
-						};
-					// Apply timeoutMs only while waiting for response headers; long
-					// streams must not hit a fixed wall-clock deadline.
-					const attempt = new AbortController();
-					const forwardAbort = () => attempt.abort(signal.reason);
-					if (signal.aborted) forwardAbort();
-					else signal.addEventListener("abort", forwardAbort, { once: true });
-					const detach = () =>
-						signal.removeEventListener("abort", forwardAbort);
-					let timedOut = false;
-					const timer =
-						options.timeoutMs === undefined
-							? undefined
-							: setTimeout(() => {
-									timedOut = true;
-									attempt.abort(
-										new Error("Gemini Interactions request timed out"),
-									);
-								}, options.timeoutMs);
-					let result: Response;
-					try {
-						result = await send(endpointUrl, {
-							method: "POST",
-							headers,
-							body: serialized.body,
-							signal: attempt.signal,
-							redirect: "error",
-						});
-					} catch (error) {
-						detach();
-						if (timedOut && !signal.aborted)
-							throw new Error("Gemini Interactions request timed out");
-						throw error;
-					} finally {
-						if (timer !== undefined) clearTimeout(timer);
-					}
-					if (result.ok) {
-						detachActiveAttempt = detach;
-						return result;
-					}
-					try {
-						const rawBody = await readErrorBody(result);
-						if (ultra) {
-							const classified = classifyGoogleInteractionsError({
-								status: result.status,
-								headers: result.headers,
-								body: rawBody,
-								modelId: model.id,
-							});
-							if (classified.final) {
-								await options.onResponse?.(
-									{
-										status: result.status,
-										headers: headersToRecord(result.headers),
-									},
-									model,
-								);
-								throw new Error(classified.message);
-							}
-							throw Object.assign(new Error(classified.message), {
-								status: result.status,
-								headers: result.headers,
-							});
+					let spentMs = 0;
+					let adviceAttempts = 0;
+					for (;;) {
+						signal.throwIfAborted();
+						// The settings UI can run during a payload hook or retry delay.
+						const blockImages = getBlockImages();
+						if (serialized?.blockImages !== blockImages)
+							serialized = {
+								blockImages,
+								body: JSON.stringify(
+									blockImages ? redactInputImages(body) : body,
+								),
+							};
+						if (!serialized)
+							throw new Error("Gemini Interactions request was not serialized");
+						const { result, detach } = await postInteraction(serialized.body);
+						if (result.ok) {
+							detachActiveAttempt = detach;
+							return result;
 						}
-						throw Object.assign(
-							new Error(
-								rawBody
-									? `Gemini Interactions HTTP ${result.status}: ${rawBody}`
-									: `Gemini Interactions HTTP ${result.status}`,
-							),
+						let failure: RetryDecision;
+						try {
+							failure = await readAttemptFailure(result, {
+								ultra,
+								modelId: model.id,
+								maxRetryDelayMs: options.maxRetryDelayMs,
+								spentMs,
+								adviceAttempts,
+							});
+						} finally {
+							detach();
+						}
+						if (failure.action === "wait") {
+							await reportResponse(result);
+							await waitForRetryAdvice(failure.advice.deadlineMs, signal);
+							spentMs += failure.advice.delayMs;
+							adviceAttempts += 1;
+							continue;
+						}
+						if (!failure.withStatus) {
+							await reportResponse(result);
+							throw new Error(failure.message);
+						}
+						throw Object.assign(new Error(failure.message), {
+							status: result.status,
+							headers: result.headers,
+						});
+					}
+
+					function reportResponse(result: Response) {
+						return options.onResponse?.(
 							{
 								status: result.status,
-								headers: result.headers,
+								headers: headersToRecord(result.headers),
 							},
+							model,
 						);
-					} finally {
-						detach();
+					}
+
+					async function postInteraction(requestBody: string) {
+						// Apply timeoutMs only while waiting for response headers; long
+						// streams must not hit a fixed wall-clock deadline.
+						const attempt = new AbortController();
+						const forwardAbort = () => attempt.abort(signal.reason);
+						if (signal.aborted) forwardAbort();
+						else signal.addEventListener("abort", forwardAbort, { once: true });
+						const detach = () =>
+							signal.removeEventListener("abort", forwardAbort);
+						let timedOut = false;
+						const timer =
+							options.timeoutMs === undefined
+								? undefined
+								: setTimeout(() => {
+										timedOut = true;
+										attempt.abort(
+											new Error("Gemini Interactions request timed out"),
+										);
+									}, options.timeoutMs);
+						try {
+							const result = await send(endpointUrl, {
+								method: "POST",
+								headers,
+								body: requestBody,
+								signal: attempt.signal,
+								redirect: "error",
+							});
+							return { result, detach };
+						} catch (error) {
+							detach();
+							if (timedOut && !signal.aborted)
+								throw new Error("Gemini Interactions request timed out");
+							throw error;
+						} finally {
+							if (timer !== undefined) clearTimeout(timer);
+						}
 					}
 				},
 				{
@@ -369,6 +386,74 @@ function buildParams(
 			tool_choice: toolChoice,
 		},
 	};
+}
+
+async function readAttemptFailure(
+	response: Response,
+	input: {
+		ultra: boolean;
+		modelId: string;
+		maxRetryDelayMs: number | undefined;
+		spentMs: number;
+		adviceAttempts: number;
+	},
+): Promise<RetryDecision> {
+	if (response.status === 429) {
+		const headerAdvice = adviceFromHeaders(response.headers);
+		const rawBody = await readErrorBody(response);
+		const advice = headerAdvice ?? adviceFromBody(rawBody);
+		if (input.ultra) {
+			const classified = classifyGoogleInteractionsError({
+				status: response.status,
+				headers: response.headers,
+				body: rawBody,
+				modelId: input.modelId,
+			});
+			if (classified.final)
+				return {
+					action: "throw",
+					message: classified.message,
+					withStatus: false,
+				};
+			return resolveRetryable429({
+				advice,
+				maxRetryDelayMs: input.maxRetryDelayMs,
+				spentMs: input.spentMs,
+				adviceAttempts: input.adviceAttempts,
+				providerMessage: classified.message,
+				skipWait: false,
+			});
+		}
+		return resolveRetryable429({
+			advice,
+			maxRetryDelayMs: input.maxRetryDelayMs,
+			spentMs: input.spentMs,
+			adviceAttempts: input.adviceAttempts,
+			providerMessage: httpMessage(response.status, rawBody),
+			skipWait: nonUltraSkipsRetryWait(rawBody),
+		});
+	}
+	const rawBody = await readErrorBody(response);
+	if (input.ultra) {
+		const classified = classifyGoogleInteractionsError({
+			status: response.status,
+			headers: response.headers,
+			body: rawBody,
+			modelId: input.modelId,
+		});
+		return { action: "throw", message: classified.message, withStatus: true };
+	}
+	return {
+		action: "throw",
+		message: httpMessage(response.status, rawBody),
+		withStatus: true,
+	};
+}
+
+function httpMessage(status: number, rawBody: string) {
+	return rawBody
+		? "Gemini Interactions HTTP " + status + ": " + rawBody
+		: "Gemini Interactions HTTP " + status;
 }
 
 async function readErrorBody(response: Response) {
