@@ -1,3 +1,4 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { auditSessions } from "./session-tool-errors.ts";
 import { markdownReport } from "./tool-error-report.ts";
 
@@ -18,7 +19,7 @@ type Options = {
 
 const scriptDir = new URL(".", import.meta.url);
 const stateUrl = new URL("../state.json", scriptDir);
-const options = parseArgs(Deno.args);
+const options = parseArgs(process.argv.slice(2));
 const state = await readState();
 const auditStartedAt = new Date();
 const until = options.until
@@ -53,9 +54,9 @@ if (
 	throw new Error("--mark-checked requires the complete default cursor window");
 }
 
-const home = Deno.env.get("HOME");
+const home = process.env["HOME"];
 const agentDir =
-	Deno.env.get("PI_CODING_AGENT_DIR") ??
+	process.env["PI_CODING_AGENT_DIR"] ??
 	(home ? `${home}/.pi/agent` : undefined);
 if (!agentDir) throw new Error("Set PI_CODING_AGENT_DIR or HOME");
 
@@ -98,13 +99,14 @@ if (options.markChecked) {
 			`Cannot mark audit window: found ${summary.malformedLines} malformed JSONL line(s)`,
 		);
 	}
-	await Deno.writeTextFile(
+	await writeFile(
 		stateUrl,
 		`${JSON.stringify(
 			{ version: 1, lastCheckedAt: until.toISOString(), lastWindow: summary },
 			null,
 			"\t",
 		)}\n`,
+		"utf8",
 	);
 }
 
@@ -126,7 +128,7 @@ function parseArgs(args: string[]): Options {
 			console.log(
 				"audit-tool-errors.ts [--since 14d|ISO] [--until ISO] [--tool NAME] [--family TEXT] [--signature TEXT] [--session TEXT] [--include-nonzero] [--details N|all] [--clusters N|all] [--follow N] [--json] [--mark-checked]",
 			);
-			Deno.exit(0);
+			process.exit(0);
 		} else if (
 			[
 				"--since",
@@ -183,9 +185,10 @@ function parseTime(value: string, anchor: Date): Date {
 
 async function readState(): Promise<{ lastCheckedAt: string | null }> {
 	try {
-		return JSON.parse(await Deno.readTextFile(stateUrl));
+		return JSON.parse(await readFile(stateUrl, "utf8"));
 	} catch (error) {
-		if (error instanceof Deno.errors.NotFound) return { lastCheckedAt: null };
+		if (error instanceof Error && "code" in error && error.code === "ENOENT")
+			return { lastCheckedAt: null };
 		throw error;
 	}
 }
