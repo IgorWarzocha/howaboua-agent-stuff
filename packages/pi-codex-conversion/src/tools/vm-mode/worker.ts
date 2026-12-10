@@ -10,6 +10,7 @@ interface VmControl {
 	configure(tools: string, store: string): void;
 	settle(id: number, json: string, error: unknown): void;
 	pending(): number;
+	unawaited(): string;
 	fail(message: string): void;
 }
 
@@ -395,6 +396,21 @@ async function run(
 		if (failure) {
 			await finishFailure(failure);
 			return;
+		}
+		const missed: unknown = JSON.parse(control.unawaited());
+		if (Array.isArray(missed) && missed.length > 0) {
+			const names = [
+				...new Set(
+					missed.filter((name): name is string => typeof name === "string"),
+				),
+			]
+				.map((name) => `tools.${name}`)
+				.join(", ");
+			if (names)
+				emit(
+					"text",
+					`[Warning: unawaited ${names} call(s) — all tools.* are async; add await to read results]`,
+				);
 		}
 		finish({});
 	} catch (error) {

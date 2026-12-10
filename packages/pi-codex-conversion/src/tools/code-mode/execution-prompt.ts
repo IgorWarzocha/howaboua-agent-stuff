@@ -179,8 +179,8 @@ export function buildCodeModeToolsPrompt(
 					),
 		executionKind !== "code"
 			? prose(
-					"For one-off work, print directly or use a block. Check that blocks are closed before sending. Keep temporary bindings block-scoped; declare at the top level only for reuse across cells, using specific, task-descriptive names rather than generic names.",
-					"One-off→print directly or { ... }; check closing }. Temporary bindings→block scope; top level→cross-cell reuse only, specific task-descriptive names, not generic names",
+					"Top-level const/let/class bindings cannot be redeclared; wrap one-off cells in a block and declare top-level bindings only for cross-cell reuse with specific, task-descriptive names.",
+					"Top-level const/let/class cannot redeclare; wrap one-off cells in a block; top-level→cross-cell reuse only with specific, task-descriptive names",
 				)
 			: undefined,
 		executionKind === "ts"

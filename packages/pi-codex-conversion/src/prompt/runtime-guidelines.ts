@@ -48,8 +48,8 @@ export function formatRuntimeGuidelines(
 		if (executionMode !== "code")
 			add("You may reuse verified bindings.", "Reuse verified bindings only");
 		add(
-			`Bind complex strings before calling tools from ${language}. Check quotes, commas, and closing delimiters before sending.`,
-			`${shortLanguage} calls: bind complex strings first; check quotes, commas, delimiters`,
+			`Bind complex strings before calling tools from ${language}. Avoid template literals when content has backticks, escapes, or interpolation; use a line array or non-colliding quotes. Check quotes, commas, and closing delimiters before sending.`,
+			`${shortLanguage} calls: bind complex strings first; avoid template literals when content has backticks, escapes, or interpolation→line array or non-colliding quotes; check quotes, commas, delimiters`,
 		);
 		add(
 			`Use ${language} for computation, data transformation, and tool orchestration. Combine related calls and branch or loop on their results. Use text() to show the outcome, a blocker, or a decision needed.`,
