@@ -240,8 +240,12 @@ export function windowMessage(
 	};
 }
 
-export function renderTaskBoundaryReminder(remainingPercent: number): string {
-	return `<context_window_reminder>\nSuggested budget reached; ${remainingPercent}% left. Task sequence→finish current task→save notes→new_context before next; otherwise continue here.\n</context_window_reminder>`;
+export function renderTaskBoundaryReminder(
+	usedTokens: number,
+	budgetTokens: number,
+): string {
+	const fmt = (tokens: number) => `${Math.round(tokens / 1000)}k`;
+	return `<context_window_reminder>\nContext budget reached (~${fmt(usedTokens)}/${fmt(budgetTokens)}); tokens compound per turn→rollover between tasks is cheaper. Finish current task→save notes→new_context (resume:true→continue multi-part work; resume:false→all requested work done).\n</context_window_reminder>`;
 }
 
 export const TASK_BOUNDARY_PRESETS = [
@@ -252,7 +256,7 @@ export function taskBoundaryLabel(tokens: number): string {
 		? "off"
 		: TASK_BOUNDARY_PRESETS.some((value) => value === tokens)
 			? `${tokens / 1000}k`
-			: "custom (edit JSON)";
+			: `${tokens % 1000 === 0 ? `${tokens / 1000}k` : tokens} (custom)`;
 }
 export function taskBoundaryEligible(
 	ctx: ExtensionContext,

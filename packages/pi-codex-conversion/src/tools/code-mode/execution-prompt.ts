@@ -204,8 +204,8 @@ export function buildCodeModeToolsPrompt(
 		),
 		buildUsageSection(
 			heavySystemPromptOverwrite
-				? "Usage calls below. MUST NOT guess args. Unknown args→call for usage first, separately; known args→call directly"
-				: "These calls show usage. MUST NOT guess arguments. If you don't know the current arguments, call for usage separately before the operation. If you know them, call the operation directly.",
+				? "Usage calls below. MUST NOT guess arg names or shapes (especially after compaction). Unknown args→call with {} first or inspect ALL_TOOLS; known args→call directly"
+				: "These calls show usage. MUST NOT guess argument names or shapes (especially after compaction). If you are not certain of the exact current arguments, call with {} separately first or inspect ALL_TOOLS. If you know them, call the operation directly.",
 			usageCalls,
 		),
 		buildUsageSection(CUSTOM_TOOLS_HEADING, promotedCustom),
