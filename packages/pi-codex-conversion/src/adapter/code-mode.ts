@@ -97,6 +97,9 @@ export async function registerCodexCodeMode(
 				eligibleTopLevelNames:
 					runtime.state.previousToolNames ?? pi.getActiveTools(),
 			});
+			const hasViewMedia =
+				extensions.tools.some((tool) => tool.name === "view_media") ||
+				pi.getActiveTools().includes("view_media");
 			return [
 				...createNestedTools(
 					pi,
@@ -105,6 +108,7 @@ export async function registerCodexCodeMode(
 						? callableNames
 						: new Set(pi.getAllTools().map(({ name }) => name)),
 					context,
+					hasViewMedia,
 				),
 				...extensions.tools,
 				...piTools.getTools(extensions.allToolNames),
@@ -171,6 +175,7 @@ function createNestedTools(
 	runtime: CodexExtensionRuntime,
 	toolNames: ReadonlySet<string>,
 	ctx?: ExtensionContext,
+	hasViewMedia = false,
 ): ProgrammaticCodeModeToolDefinition[] {
 	const describeImagesForTextModels = createImageDescription(
 		pi,
@@ -272,9 +277,8 @@ function createNestedTools(
 		),
 	];
 	if (
-		!ctx ||
-		supportsViewImageInputs(ctx.model) ||
-		describeImagesForTextModels
+		!hasViewMedia &&
+		(!ctx || supportsViewImageInputs(ctx.model) || describeImagesForTextModels)
 	) {
 		const imageCapable = !ctx || supportsViewImageInputs(ctx.model);
 		tools.push(

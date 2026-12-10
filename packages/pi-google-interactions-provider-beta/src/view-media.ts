@@ -5,6 +5,7 @@ import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
+	ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { obj, str } from "@earendil-works/pi-schema";
 import { isInteractionsModel } from "./model.ts";
@@ -12,6 +13,8 @@ import { isInteractionsModel } from "./model.ts";
 const name = "view_media";
 const oldName = "view_image";
 const replacementEntry = "google-interactions:view-image-replacement";
+const CODE_MODE_PACKAGE = "@howaboua/pi-codex-conversion";
+const CODE_MODE_MODULE = `${CODE_MODE_PACKAGE}/code-mode`;
 export const imageBlockedText = "Image reading is disabled.";
 const fileLimit = 16 * 1024 * 1024;
 const cacheLimit = 32 * 1024 * 1024;
@@ -48,6 +51,7 @@ export function registerViewMedia(pi: ExtensionAPI) {
 	let replacedViewImage = false;
 	let context: ExtensionContext | undefined;
 	let reconcileQueued = false;
+	let codeModeRegistration: { refresh(): void; unregister(): void } | undefined;
 
 	function setReplacement(replaced: boolean) {
 		if (replaced === replacedViewImage) return;
@@ -112,11 +116,13 @@ export function registerViewMedia(pi: ExtensionAPI) {
 		if (
 			next.length !== current.length ||
 			next.some((tool, index) => tool !== current[index])
-		)
+		) {
 			pi.setActiveTools(next);
+			codeModeRegistration?.refresh();
+		}
 	}
 
-	pi.registerTool({
+	const viewMediaTool = {
 		name,
 		label: "View media",
 		description:
@@ -174,7 +180,8 @@ export function registerViewMedia(pi: ExtensionAPI) {
 				details: { googleInteractionsMedia: ref },
 			};
 		},
-	});
+	} satisfies ToolDefinition;
+	pi.registerTool(viewMediaTool);
 	pi.on("session_start", restoreReplacement);
 	pi.on("model_select", sync);
 	pi.on("session_tree", restoreReplacement);
@@ -187,9 +194,11 @@ export function registerViewMedia(pi: ExtensionAPI) {
 		context = undefined;
 		cache.clear();
 		bytes = 0;
+		codeModeRegistration?.unregister();
+		codeModeRegistration = undefined;
 	});
 
-	return (message: ToolResultMessage, seen: Set<string>) => {
+	const resolveMedia = (message: ToolResultMessage, seen: Set<string>) => {
 		const blocks: (NativeMedia | { type: "text"; text: string })[] = [];
 		for (const ref of mediaReferences(message)) {
 			if (seen.has(ref)) continue;
@@ -209,9 +218,46 @@ export function registerViewMedia(pi: ExtensionAPI) {
 		}
 		return blocks;
 	};
+	const registerCodeMode = async () => {
+		try {
+			const { adaptToolForCodeMode, registerCodeModeExtensionTools } =
+				await import("@howaboua/pi-codex-conversion/code-mode");
+			if (closed) return;
+			codeModeRegistration = registerCodeModeExtensionTools(
+				pi,
+				() => [
+					adaptToolForCodeMode(viewMediaTool, {
+						usage: "tools.view_media({ path: string })",
+					}),
+				],
+				{ isActive: (ctx) => isInteractionsModel(ctx?.model) },
+			);
+		} catch (error) {
+			if (isMissingCodeModeExtension(error)) return;
+			throw error;
+		}
+	};
+	return { resolveMedia, registerCodeMode };
 }
 
-export type ResolveMedia = ReturnType<typeof registerViewMedia>;
+export type ResolveMedia = ReturnType<typeof registerViewMedia>["resolveMedia"];
+
+function isMissingCodeModeExtension(error: unknown): boolean {
+	if (
+		!error ||
+		typeof error !== "object" ||
+		!("code" in error) ||
+		!("message" in error) ||
+		typeof error.message !== "string"
+	)
+		return false;
+	return (
+		(error.code === "ERR_MODULE_NOT_FOUND" ||
+			error.code === "MODULE_NOT_FOUND") &&
+		(error.message.includes(CODE_MODE_MODULE) ||
+			error.message.includes(CODE_MODE_PACKAGE))
+	);
+}
 
 async function readMediaFile(path: string, signal?: AbortSignal) {
 	signal?.throwIfAborted();

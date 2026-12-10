@@ -4,10 +4,12 @@ import { registerGroundingWidgets } from "./google-search.ts";
 import { registerGoogleInteractionsProvider } from "./provider.ts";
 import { registerViewMedia } from "./view-media.ts";
 
-export default function (pi: ExtensionAPI) {
+export default async function (pi: ExtensionAPI) {
 	registerGoogleDeveloperMessages(pi);
+	const { resolveMedia, registerCodeMode } = registerViewMedia(pi);
 	registerGoogleInteractionsProvider(pi, {
 		publishGroundingLinks: registerGroundingWidgets(pi),
-		resolveMedia: registerViewMedia(pi),
+		resolveMedia,
 	});
+	await registerCodeMode();
 }

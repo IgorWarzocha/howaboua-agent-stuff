@@ -28,12 +28,19 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.9.0",
-    "@earendil-works/pi-coding-agent": ">=1.9.0"
+    "@earendil-works/pi-coding-agent": ">=1.9.0",
+    "@howaboua/pi-codex-conversion": ">=5.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@howaboua/pi-codex-conversion": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@earendil-works/pi-agent-core": "1.9.0",
     "@earendil-works/pi-ai": "1.9.0",
     "@earendil-works/pi-coding-agent": "1.9.0",
+    "@howaboua/pi-codex-conversion": "workspace:*",
     "@howaboua/pi-codex-wire": "workspace:*",
     "@types/node": "26.6.11",
     "tsrs": "7.1.0-beta.tsrs7",
