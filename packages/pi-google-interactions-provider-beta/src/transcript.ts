@@ -227,13 +227,11 @@ function convertWithUpdates(
 		id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64),
 	);
 	const initial = getInitialSystemMessage(messages);
-	const leadingSystemParts: string[] = [];
-	const initialSystem = initial && getSystemMessageText(initial);
-	if (initialSystem) leadingSystemParts.push(initialSystem);
-	const initialToolsMap = new Map(
+	const system = initial && getSystemMessageText(initial);
+	const activeTools = new Map(
 		initial?.toolsAdded?.map((tool) => [tool.name, tool]),
 	);
-	const activeTools = new Map(initialToolsMap);
+	const initialTools = Array.from(activeTools.values(), convertTool);
 	const input: InputStep[] = [];
 	const includedMedia = new Set<string>();
 	let pending: SystemMessage[] = [];
@@ -259,11 +257,9 @@ function convertWithUpdates(
 		} else {
 			// transformMessages keeps system messages out of the tool-call/result sequence.
 			if (userContent) throw invalidPlacement();
-			if (pending.length) {
-				if (!supportsUpdates) throw invalidPlacement();
-				foldIntoLeading(pending);
-				pending = [];
-			}
+			// Keep mid-batch system deltas buffered until the tool-result batch ends;
+			// folding them into leading system_instruction would bust the prompt cache.
+			if (pending.length && !supportsUpdates) throw invalidPlacement();
 			input.push({
 				type: "function_result",
 				call_id: message.toolCallId,
@@ -287,47 +283,22 @@ function convertWithUpdates(
 			content: [{ type: "text", text: "Continue." }],
 		});
 	}
-	const system = leadingSystemParts.join("\n\n");
-	const initialTools = Array.from(initialToolsMap.values(), convertTool);
 	return {
 		input,
 		...(system && { system_instruction: sanitizeSurrogates(system) }),
 		...(initialTools.length && { tools: initialTools }),
 	};
 
-	function foldIntoLeading(deltas: readonly SystemMessage[]): void {
-		// Gemini Interactions rejects system_input inside a tool-result continuation
-		// (e.g. subdir AGENTS.md autoload or tool_search right after a toolResult).
-		// Fold only those mid-run deltas into the leading system_instruction/tools
-		// so later chronological system_input turns stay intact.
-		for (const delta of deltas) {
-			const text = renderSystemMessageUpdate(delta);
-			if (text) leadingSystemParts.push(text);
-			for (const { name } of delta.toolsRemoved ?? []) {
-				initialToolsMap.delete(name);
-				activeTools.delete(name);
-			}
-			for (const tool of delta.toolsAdded ?? []) {
-				initialToolsMap.set(tool.name, tool);
-				activeTools.set(tool.name, tool);
-			}
-		}
-	}
-
 	function flushUser(): void {
-		if (toolContinuation && pending.length && !userContent?.length) {
-			if (!supportsUpdates) throw invalidPlacement();
-			foldIntoLeading(pending);
-			pending = [];
-			return;
-		}
 		const update = pending.length
 			? convertUpdate(pending, activeTools)
 			: undefined;
 		pending = [];
 		if (toolContinuation && update) {
-			// Close an abandoned tool-result continuation (e.g. after an errored turn) before
-			// starting a new user turn; Interactions forbids system_input right after function_result.
+			if (!supportsUpdates) throw invalidPlacement();
+			// Interactions forbids system_input right after function_result. Close the
+			// tool continuation with an empty model_output so the update stays append-only
+			// in input instead of mutating leading system_instruction and busting KV cache.
 			input.push({ type: "model_output", content: [] });
 		}
 		if (update) input.push(update);
