@@ -78,9 +78,10 @@ export function formatRuntimeGuidelines(
 	if (shell) {
 		const name = shell.replace(/\\/g, "/").split("/").pop()?.toLowerCase();
 		const zsh = name === "zsh" || name === "zsh.exe";
+		const posix = !/(?:pwsh|powershell|cmd)(?:\.exe)?$/i.test(name ?? "");
 		add(
-			`The shell is ${shell}. Follow its syntax and quoting rules.${zsh ? " In zsh, capture the exit status with rc=$?." : ""}`,
-			`Shell=${shell}; follow syntax and quoting${zsh ? "; capture exit status with rc=$?" : ""}`,
+			`The shell is ${shell}. Follow its syntax and quoting rules.${posix ? " Pass literal text with backticks, $, or quotes via single quotes or a single-quoted heredoc (<<'EOF'), not JSON.stringify() double quotes." : ""}${zsh ? " In zsh, capture the exit status with rc=$?." : ""}`,
+			`Shell=${shell}; follow syntax and quoting${posix ? "; literal text with `/$/quotes→single quotes or <<'EOF', not JSON.stringify()" : ""}${zsh ? "; capture exit status with rc=$?" : ""}`,
 		);
 	}
 	if (config.customization) rules.push(config.customization);
