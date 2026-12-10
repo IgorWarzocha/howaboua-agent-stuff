@@ -1,5 +1,9 @@
 # @howaboua/pi-pet
 
+## 0.1.13
+
+- Updated Code Mode integration for Codex Conversion 5.3.
+
 ## 0.1.12
 
 - Updated Pi Pet's LAN-service integration, optional peer dependency, and install prompts from `@howaboua/pi-gippity-control` to `@howaboua/pi-live-voice`. Install `@howaboua/pi-live-voice` and run `/live-voice server` to host Pi Pet.

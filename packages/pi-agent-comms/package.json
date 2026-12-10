@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-agent-comms",
-  "version": "0.0.9",
+  "version": "0.1.0",
   "description": "Session notes, context continuity and agent message boards for Pi",
   "type": "module",
   "license": "MIT",
@@ -57,7 +57,7 @@
     "unicode-case-folding": "1.1.2"
   },
   "devDependencies": {
-    "@howaboua/pi-codex-conversion": "5.2.0",
+    "@howaboua/pi-codex-conversion": "5.3.0",
     "@types/better-sqlite3": "9.6.0"
   },
   "peerDependencies": {
@@ -65,7 +65,7 @@
     "@earendil-works/pi-agent-core": ">=1.9.0",
     "@earendil-works/pi-ai": ">=1.9.0",
     "@earendil-works/pi-tui": ">=1.9.0",
-    "@howaboua/pi-codex-conversion": ">=5.2.0"
+    "@howaboua/pi-codex-conversion": ">=5.3.0"
   },
   "peerDependenciesMeta": {
     "@howaboua/pi-codex-conversion": {

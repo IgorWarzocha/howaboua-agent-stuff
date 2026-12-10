@@ -1,5 +1,9 @@
 # @howaboua/pi-github-watch
 
+## 0.0.12
+
+- Updated Code Mode integration for Codex Conversion 5.3.
+
 ## 0.0.11
 
 - Call `github_watch({})` to see usage. The tool no longer accepts `action: "help"`.
