@@ -250,7 +250,7 @@ export default async function (pi: ExtensionAPI) {
 			await import("@howaboua/pi-codex-conversion/code-mode");
 		const registration = registerCodeModeExtensionTools(pi, () => [
 			adaptToolForCodeMode(tool, {
-				discovery: "help",
+				discovery: "empty",
 				deferLoading: true,
 			}),
 		]);

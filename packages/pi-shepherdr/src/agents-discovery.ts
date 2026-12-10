@@ -30,7 +30,7 @@ export async function describeAgentsActions(
 ): Promise<Record<string, unknown>> {
 	const profiles = await loadAgentProfiles();
 	return {
-		call: 'Pass { action: "<name>", ...args } (or {} for this help)',
+		call: 'Pass { action: "<name>", ...args } (or {} for actions and args)',
 		commands:
 			"commands:true lists slash commands+descriptions; target with optional machine→another session",
 		actions: {

@@ -50,7 +50,7 @@ export function createAskRuntime({
 	const tool = defineTool({
 		name: "ask",
 		label: "Ask",
-		description: "Request user input or action. Empty call shows usage.",
+		description: "Request user input or action",
 		parameters: AskParameters,
 		executionMode: "sequential",
 		prepareArguments(input) {
@@ -80,7 +80,7 @@ export function createAskRuntime({
 							].join("\n"),
 						),
 					],
-					details: { kind: "help" },
+					details: { kind: "discovery" },
 				};
 			}
 			const { delivery, handoff, prompts } = normalizeAskInput(params);

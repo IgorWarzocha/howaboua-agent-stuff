@@ -197,7 +197,7 @@ function createNestedTools(
 				discoverWhenDeferred: true,
 				resultValue: (result) => result.structuredContent,
 			}),
-			discovery: "help",
+			discovery: "empty",
 		},
 		toNestedTool(
 			createApplyPatchTool({

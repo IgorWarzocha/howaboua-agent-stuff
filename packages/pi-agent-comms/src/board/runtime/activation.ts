@@ -48,9 +48,14 @@ export async function activateBoard(pi: ExtensionAPI, runtime: BoardRuntime) {
 			pi,
 			() => [
 				adaptToolForCodeMode(
-					{ ...tool, parameters: BoardNestedParameters },
 					{
-						usage: "tools.board()",
+						...tool,
+						description: "Shared discussions and saved board history",
+						parameters: BoardNestedParameters,
+					},
+					{
+						discovery: "empty",
+						deferLoading: true,
 						inputOptional: true,
 					},
 				),

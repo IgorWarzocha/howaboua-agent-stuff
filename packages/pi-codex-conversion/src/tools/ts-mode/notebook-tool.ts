@@ -78,7 +78,7 @@ const NOTEBOOK_DISCOVERY_PARAMETERS = obj({});
 const notebookDiscovery = compile(NOTEBOOK_DISCOVERY_PARAMETERS);
 
 const NOTEBOOK_DESCRIPTION = "Manage persistent notebook state";
-const NOTEBOOK_HELP = `Native {"input":"<JSON action object>"}; nested tools.notebook({action,...})
+const NOTEBOOK_USAGE = `Native {"input":"<JSON action object>"}; nested tools.notebook({action,...})
 status query?:string→live bindings/active cells
 list query?:string→profiles/isolated candidates
 checkpoint→durable snapshot; report live-only values
@@ -164,7 +164,7 @@ export function registerNotebookTool(
 			}
 			if (action === undefined || notebookDiscovery.check(action))
 				return {
-					content: [{ type: "text", text: NOTEBOOK_HELP }],
+					content: [{ type: "text", text: NOTEBOOK_USAGE }],
 					details: { action: "discovery" },
 				};
 			const result = await runtime.controlNotebook(
@@ -189,7 +189,7 @@ export function createNotebookControlProxy(
 	return {
 		name: "notebook",
 		usage: "tools.notebook()",
-		discovery: "help",
+		discovery: "empty",
 		description: NOTEBOOK_DESCRIPTION,
 		deferLoading: true,
 		kind: "function",
@@ -200,7 +200,7 @@ export function createNotebookControlProxy(
 		async invoke(input, context, signal) {
 			if (input === undefined || notebookDiscovery.check(input))
 				return {
-					message: NOTEBOOK_HELP,
+					message: NOTEBOOK_USAGE,
 					details: { action: "discovery" },
 				};
 			const request = parseNotebookRequest(input, "tools.notebook()");

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CodeModeDelegateRuntime } from "../code-mode/delegate-runtime.ts";
 import {
-	formatCodeModeToolHelp,
+	formatCodeModeToolContract,
 	isCodeModeToolListed,
 } from "../code-mode/execution-prompt.ts";
 import {
@@ -437,7 +437,7 @@ function toolDefinitions(tools: CodeModeToolDefinition[]): VmTool[] {
 		name: tool.name,
 		exposed: codeModeGlobalName(tool.name),
 		...(isCodeModeToolListed(tool)
-			? { description: formatCodeModeToolHelp(tool) }
+			? { description: formatCodeModeToolContract(tool) }
 			: {}),
 		...("textOutput" in tool && tool.textOutput
 			? { output: tool.textOutput }

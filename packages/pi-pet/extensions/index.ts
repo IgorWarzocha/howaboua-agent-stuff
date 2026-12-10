@@ -114,7 +114,7 @@ export default async function piPetExtension(pi: ExtensionAPI): Promise<void> {
     const { adaptToolForCodeMode, registerCodeModeExtensionTools } =
       await import("@howaboua/pi-codex-conversion/code-mode");
     const codeRegistration = registerCodeModeExtensionTools(pi, () => [
-      ...(current ? [adaptToolForCodeMode(current.tool, { discovery: "help", deferLoading: true })] : []),
+      ...(current ? [adaptToolForCodeMode(current.tool, { discovery: "empty", deferLoading: true })] : []),
     ]);
     refresh = codeRegistration.refresh;
     pi.on("session_shutdown", () => codeRegistration.unregister());
