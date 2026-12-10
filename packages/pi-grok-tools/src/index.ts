@@ -1,4 +1,7 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { registerHostedResults } from "./results.ts";
 
 const declarations = [
@@ -6,17 +9,42 @@ const declarations = [
 	{ type: "image_generation", action: "generate" },
 ] as const;
 
+const HOSTED_TOOLS_SECTION = "xai_hosted_tools";
+const HOSTED_TOOLS_PROMPT =
+	"Hosted web search, page browsing, and image generation are native Grok provider tools; invoke them directly, not via exec or tools.*.";
+
 function isObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isGrokOAuthModel(ctx: ExtensionContext): boolean {
+	const model = ctx.model;
+	return (
+		model?.provider === "xai" &&
+		model.api === "openai-responses" &&
+		ctx.modelRegistry.isUsingOAuth(model)
+	);
+}
+
 export default function xaiHosted(pi: ExtensionAPI) {
+	pi.on("before_agent_start", (event, ctx) => {
+		const options = event.systemPromptOptions;
+		if (!isGrokOAuthModel(ctx)) {
+			delete options.sections[HOSTED_TOOLS_SECTION];
+			return;
+		}
+		if (event.systemPrompt.includes(HOSTED_TOOLS_PROMPT)) return;
+		if (options.forceSystemPrompt === undefined) {
+			options.sections[HOSTED_TOOLS_SECTION] = HOSTED_TOOLS_PROMPT;
+			return;
+		}
+		options.forceSystemPrompt = `${options.forceSystemPrompt}\n\n${HOSTED_TOOLS_PROMPT}`;
+	});
 	pi.on("before_provider_request", ({ payload }, ctx) => {
 		const model = ctx.model;
 		if (
-			model?.provider !== "xai" ||
-			model.api !== "openai-responses" ||
-			!ctx.modelRegistry.isUsingOAuth(model) ||
+			!model ||
+			!isGrokOAuthModel(ctx) ||
 			!isObject(payload) ||
 			payload["model"] !== model.id ||
 			payload["tool_choice"] === "none"
