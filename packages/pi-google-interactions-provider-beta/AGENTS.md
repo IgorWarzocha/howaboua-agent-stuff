@@ -1,0 +1,4 @@
+- Keep the workspace private until publication is explicitly requested.
+- Resolve media only from session-owned tool-result references. PCC nests `view_media` results under `exec` or `wait` traces; don't resolve model-supplied paths during transcript replay.
+- Validate PCC replacement in both extension load orders and across model switches and resume. Persist replacement ownership with its conversation branch.
+- Mid-conversation `system_input` (and developer-message host election/promotion) applies only to Gemini 4 Hydrogen, Neon and Carbon across `google` and `google-ai-ultra`; other Ultra models (e.g. `gemini-3.5-flash-lite`) must collapse system updates.

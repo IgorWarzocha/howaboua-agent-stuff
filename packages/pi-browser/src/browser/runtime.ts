@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { waitForTurn } from "../cdp/serial.js";
 import { BrowserCdpSession } from "../cdp/session.js";
 import { artifactDirectory, pruneArtifacts } from "./artifacts.js";
-import { browserHelp } from "./help.js";
+import { browserUsage } from "./usage.js";
 import type { BrowserOperation } from "./operation.js";
 import { BrowserOperationExecutor } from "./operation-executor.js";
 import { executeRemoteBrowser } from "./remote.js";
@@ -50,7 +50,7 @@ export class BrowserRuntime {
 				: this.lifetime.signal,
 		};
 		options.signal?.throwIfAborted();
-		if ("help" in request) return browserHelp(this.hosts);
+		if ("discovery" in request) return browserUsage(this.hosts);
 		await waitForTurn(this.pruneLocalSessions(), options.signal);
 		await pruneArtifacts();
 		options.signal?.throwIfAborted();

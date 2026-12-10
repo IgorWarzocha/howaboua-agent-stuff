@@ -41,7 +41,7 @@ function appendBoundedText(current: string, next: string): string {
 		: combined;
 }
 
-export function formatExecBridgeExitError(
+function formatExecBridgeExitError(
 	stderr: string,
 	code?: number | null | undefined,
 	signal?: NodeJS.Signals | null | undefined,
@@ -97,25 +97,30 @@ export function createExecBridgeClient(
 		pendingBridgeRequests.clear();
 	}
 
+	function processBridgeLine(rawLine: string): void {
+		const line = rawLine.trim();
+		if (!line) return;
+		let response: BridgeResponse;
+		try {
+			response = JSON.parse(line) as BridgeResponse;
+		} catch {
+			return;
+		}
+		const pending = pendingBridgeRequests.get(response.request_id);
+		if (!pending) return;
+		pendingBridgeRequests.delete(response.request_id);
+		bridgeResponded = true;
+		pending.resolve(response);
+	}
+
 	function handleStdout(data: Buffer): void {
 		bridgeLineBuffer += bridgeStdoutDecoder.write(data);
 		for (;;) {
 			const newline = bridgeLineBuffer.indexOf("\n");
 			if (newline === -1) break;
-			const line = bridgeLineBuffer.slice(0, newline).trim();
+			const line = bridgeLineBuffer.slice(0, newline);
 			bridgeLineBuffer = bridgeLineBuffer.slice(newline + 1);
-			if (!line) continue;
-			let response: BridgeResponse;
-			try {
-				response = JSON.parse(line) as BridgeResponse;
-			} catch {
-				continue;
-			}
-			const pending = pendingBridgeRequests.get(response.request_id);
-			if (!pending) continue;
-			pendingBridgeRequests.delete(response.request_id);
-			bridgeResponded = true;
-			pending.resolve(response);
+			processBridgeLine(line);
 		}
 	}
 
@@ -150,6 +155,7 @@ export function createExecBridgeClient(
 		});
 		bridge.on("close", (code, signal) => {
 			bridgeLineBuffer += bridgeStdoutDecoder.end();
+			if (bridgeLineBuffer.trim()) processBridgeLine(bridgeLineBuffer);
 			bridgeStderr = appendBoundedText(bridgeStderr, bridgeStderrDecoder.end());
 			rejectPending(
 				new Error(

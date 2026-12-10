@@ -22,12 +22,15 @@ export function createLazyVoiceLanController(
 	let lanController: UnifiedLanControllerHandle | undefined;
 	let lanControllerPending: Promise<UnifiedLanControllerHandle> | undefined;
 	let lanTargetProvider: VoiceProviderId | undefined;
+	let disposed = false;
 
 	const ensureLanController = async (): Promise<UnifiedLanControllerHandle> => {
+		if (disposed) throw new Error("Voice LAN controller is disposed");
 		if (lanController) return lanController;
 		if (!lanControllerPending) {
 			lanControllerPending = (async () => {
 				const { createUnifiedLanController } = await import("./controller.ts");
+				if (disposed) throw new Error("Voice LAN controller is disposed");
 
 				const created = createUnifiedLanController(getDeps());
 				if (lanTargetProvider) created.setTargetProvider(lanTargetProvider);
@@ -160,10 +163,17 @@ export function createLazyVoiceLanController(
 			lanController?.uiPromptEnded(working);
 		},
 		async stop(ctx?: ExtensionContext): Promise<void> {
+			if (lanControllerPending) {
+				await lanControllerPending.catch(() => undefined);
+			}
 			if (!lanController) return;
 			await lanController.stop(ctx);
 		},
 		async dispose(): Promise<void> {
+			disposed = true;
+			if (lanControllerPending) {
+				await lanControllerPending.catch(() => undefined);
+			}
 			const current = lanController;
 			lanController = undefined;
 			if (current) await current.dispose();

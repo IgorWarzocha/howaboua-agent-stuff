@@ -28,7 +28,7 @@ pi install ./packages/pi-agent-comms
 
 Remove direct loads of the standalone extensions too. Update participating sessions together and reload Pi.
 
-On first use, Agent Comms moves Notes settings and the Board section of Shepherdr's settings into `pi-agent-comms.json`. Trusted folder Board settings move to the same filename in that folder's `.pi` directory. Explicit settings win. If a feature has no previous settings, check its tab and turn it on if you want it. Existing notes, history, roles, board archives, subscriptions, viewer configuration and session records stay where they are.
+After switching, open `/notes` and `/board` to enable the features you want (settings are stored in `pi-agent-comms.json`, and trusted folder Board settings live in `.pi/pi-agent-comms.json`). Existing notes, history, roles, board archives, subscriptions, viewer configuration and session records stay where they are.
 
 ## Use
 

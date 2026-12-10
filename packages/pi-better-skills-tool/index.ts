@@ -56,9 +56,8 @@ async function registerSkillsInCodeMode(
 		return registerCodeModeExtensionTools(pi, () => [
 			adaptToolForCodeMode(tool, {
 				kind: "freeform",
-				discovery: "help",
+				discovery: "empty",
 				prepareInput: prepareSkillsCodeModeInput,
-				usage: "tools.skills() // discover skills and calling syntax",
 			}),
 		]);
 	} catch (error) {

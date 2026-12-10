@@ -13,7 +13,7 @@ Read `references/codex-pi-map.md` before changing conversion routing, request co
 
 Use the map to find current owners, then inspect the source and final provider request. The map is not a frozen behavior claim.
 
-- Keep the standing prefix small and stable. Defer nonessential tools through Code or Notebook without losing discovery. Supply nonessential guidance on demand in results or supported chronological messages.
+- Keep the standing prefix small and stable. Defer nonessential tools through VM Code, Code, or TS Notebook without losing discovery. Supply nonessential guidance on demand in results or supported chronological messages.
 - Tool activation updates the live catalogue and chronological notices, not the standing system prompt. Rebuild tool-derived standing guidance from current state only at session or window rollover. Never rewrite earlier tool calls or results to integrate a tool.
-- Use chronological developer messages when supported and Pi custom messages otherwise. Pi's `sendMessage` custom entries become provider user messages; their purple-box presentation is not a system role. Do not use system updates for this: the unsupported-provider fallback folds them into the initial prompt.
+- Use chronological developer messages when supported (including native `system_input` on Gemini 4 via `pi-google-interactions-provider-beta`) and Pi custom messages otherwise. Pi's `sendMessage` custom entries become provider user messages; their purple-box presentation is not a system role. Avoid system updates on providers that fold them into the initial prompt.
 - Trace each kickoff through the complete `before_agent_start` chain before prompt or tool rewrites and prewarm. Pi prepares user and idle custom-message starts, not in-run steering. Preparation is busy; finish tree navigation first. Do not patch captured prompts in place of running other extensions' preparation.

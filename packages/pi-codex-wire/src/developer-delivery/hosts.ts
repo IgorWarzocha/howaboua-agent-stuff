@@ -26,13 +26,49 @@ function discoverHosts(pi: ExtensionAPI): DeveloperMessageHost[] {
 }
 
 // Equal priority preserves the Pi event bus's registration order.
-function getElectedHost(pi: ExtensionAPI): DeveloperMessageHost | undefined {
+function getElectedHostFrom(
+	hosts: readonly DeveloperMessageHost[],
+): DeveloperMessageHost | undefined {
 	let elected: DeveloperMessageHost | undefined;
-	for (const host of discoverHosts(pi)) {
+	for (const host of hosts) {
 		if (!elected || HOST_PRIORITY[host.kind] < HOST_PRIORITY[elected.kind])
 			elected = host;
 	}
 	return elected;
+}
+
+function getElectedHost(pi: ExtensionAPI): DeveloperMessageHost | undefined {
+	return getElectedHostFrom(discoverHosts(pi));
+}
+
+function isHostActive(
+	hosts: readonly DeveloperMessageHost[],
+	host: DeveloperMessageHost,
+	ctx: ExtensionContext,
+): boolean {
+	return (
+		(host.kind === "legacy" || host.isActive(ctx)) &&
+		hosts.every(
+			(candidate) => candidate.kind !== "legacy" || candidate.isActive(ctx),
+		)
+	);
+}
+
+function getDeliveryHost(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext | undefined,
+): DeveloperMessageHost | undefined {
+	const hosts = discoverHosts(pi);
+	if (ctx) {
+		let active: DeveloperMessageHost | undefined;
+		for (const host of hosts) {
+			if (!isHostActive(hosts, host, ctx)) continue;
+			if (!active || HOST_PRIORITY[host.kind] < HOST_PRIORITY[active.kind])
+				active = host;
+		}
+		if (active) return active;
+	}
+	return getElectedHostFrom(hosts);
 }
 
 export function hasProviderDeveloperMessageHost(pi: ExtensionAPI): boolean {
@@ -45,12 +81,9 @@ export function registerDeveloperMessageHost(
 ): () => void {
 	const identity = { ...host };
 	const broker = createDeveloperMessageBroker(pi, {
-		ownsDelivery: () => getElectedHost(pi) === identity,
-		isActive: (ctx) =>
-			(identity.kind === "legacy" || identity.isActive(ctx)) &&
-			discoverHosts(pi).every(
-				(candidate) => candidate.kind !== "legacy" || candidate.isActive(ctx),
-			),
+		ownsRestore: () => getElectedHost(pi) === identity,
+		ownsDelivery: (ctx) => getDeliveryHost(pi, ctx) === identity,
+		isActive: (ctx) => isHostActive(discoverHosts(pi), identity, ctx),
 	});
 	const unregister = [
 		pi.events.on(HOST_DISCOVERY, (request) => {
@@ -72,6 +105,7 @@ export function registerDeveloperMessageHost(
 		for (const off of unregister.splice(0)) off();
 	};
 	pi.on("session_start", broker.start);
+	pi.on("agent_end", (_event, ctx) => broker.end(ctx));
 	pi.on("session_shutdown", dispose);
 	return dispose;
 }

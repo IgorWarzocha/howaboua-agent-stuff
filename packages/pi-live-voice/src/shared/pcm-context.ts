@@ -8,7 +8,6 @@ import { parseModelReference } from "../config/model-reference.ts";
 import {
 	completeContextSummary,
 	extractTextContent,
-	hasUnreadableCompactionArchive,
 	latestCompactionStrategy,
 	requireNonEmptySummary,
 	runAbortableSummary,
@@ -84,11 +83,6 @@ export async function prepareContext(
 	signal.throwIfAborted();
 	const rawBranch = ctx.sessionManager.getBranch();
 	const branch = projectContextBranch(pi, ctx, rawBranch);
-	if (hasUnreadableCompactionArchive(branch)) {
-		throw new Error(
-			"Voice context cannot read this session's archived compaction checkpoint. Select Context model off to connect without a summary",
-		);
-	}
 	const compactStrategy = latestCompactionStrategy(branch);
 	if (
 		compactStrategy === "openai-responses-compaction-v2" ||

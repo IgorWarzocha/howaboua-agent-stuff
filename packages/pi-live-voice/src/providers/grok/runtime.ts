@@ -1,6 +1,7 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isRecord } from "../../shared/handoff-link.ts";
+import { registerContextWindowPreparation } from "../../shared/pcc-bridges.ts";
 import type {
 	RealtimeVoicePromptReport,
 	VoiceConfig,
@@ -41,6 +42,12 @@ export function createGrokVoiceRuntime(
 		controls,
 		getConfig: () => getGrokConfig(),
 	});
+	const unregisterWindowPrep = registerContextWindowPreparation(
+		pi,
+		async (ctx) => {
+			await voice.compacted(ctx);
+		},
+	);
 
 	const isActive = () => voice.state().status !== "idle" || isDictationBusy();
 
@@ -166,6 +173,7 @@ export function createGrokVoiceRuntime(
 			return parts.join(" · ");
 		},
 		async dispose() {
+			unregisterWindowPrep();
 			handoff.reset();
 			activeAnnouncements.clear();
 			await controls.dispose();

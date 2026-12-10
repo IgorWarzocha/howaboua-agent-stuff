@@ -9,44 +9,84 @@ import {
 	CODEX_DEVELOPER_MESSAGE_TYPE,
 	CUSTOM_DEVELOPER_DETAILS_KEY,
 	isDeveloperMessageRequest,
+	type CodexDeveloperCustomMessage,
 	type CodexDeveloperMessageDetails,
 } from "./contract.js";
 
 import {
+	developerMessageId,
 	PENDING_DEVELOPER_MESSAGE_TYPE,
 	restorePendingDeveloperMessages,
 } from "./journal.js";
 
 interface DeveloperMessageBrokerPolicy {
 	isActive(ctx: ExtensionContext): boolean;
-	ownsDelivery(): boolean;
+	ownsRestore(): boolean;
+	ownsDelivery(ctx: ExtensionContext | undefined): boolean;
 }
 
 export function createDeveloperMessageBroker(
 	pi: ExtensionAPI,
-	{ isActive, ownsDelivery }: DeveloperMessageBrokerPolicy,
+	{ isActive, ownsRestore, ownsDelivery }: DeveloperMessageBrokerPolicy,
 ) {
 	let currentContext: ExtensionContext | undefined;
 	let registered = true;
+	let inFlightSteers: Array<{
+		id: string;
+		sessionId: string;
+		message: CodexDeveloperCustomMessage;
+	}> = [];
 	const start = (event: SessionStartEvent, ctx: ExtensionContext) => {
 		if (!registered) return;
 		currentContext = ctx;
-		if (ownsDelivery()) restorePendingDeveloperMessages(pi, event, ctx);
+		inFlightSteers = [];
+		if (ownsRestore()) restorePendingDeveloperMessages(pi, event, ctx);
+	};
+	const end = (ctx: ExtensionContext) => {
+		if (!registered || inFlightSteers.length === 0) return;
+		const sessionId = ctx.sessionManager.getSessionId();
+		const candidates = inFlightSteers.filter(
+			(item) => item.sessionId === sessionId,
+		);
+		inFlightSteers = [];
+		if (candidates.length === 0) return;
+		const delivered = new Set(
+			ctx.sessionManager
+				.getBranch()
+				.flatMap((entry) =>
+					entry.type === "custom_message" ? [developerMessageId(entry)] : [],
+				),
+		);
+		let preserved = 0;
+		for (const item of candidates) {
+			if (delivered.has(item.id)) continue;
+			pi.sendMessage<object>(item.message, {
+				deliverAs: "nextTurn",
+				triggerTurn: false,
+			});
+			preserved += 1;
+		}
+		if (preserved > 0)
+			ctx.ui.notify(
+				`Preserved ${preserved} pending ${preserved === 1 ? "message" : "messages"} from the interrupted turn for your next message.`,
+				"info",
+			);
 	};
 	const deliver = (value: unknown) => {
+		const ctx = currentContext;
 		if (
 			!registered ||
-			!ownsDelivery() ||
+			!ownsDelivery(ctx) ||
 			!isDeveloperMessageRequest(value) ||
 			value.outcome
 		)
 			return;
-		const ctx = currentContext;
 		if (!ctx || !isActive(ctx)) {
 			value.outcome = {
 				ok: false,
 				reason: "unavailable",
-				error: "Pi Codex developer messages require an active Responses route",
+				error:
+					"Developer messages require an active provider route that supports them",
 			};
 			return;
 		}
@@ -90,7 +130,7 @@ export function createDeveloperMessageBroker(
 					.then(() => {
 						if (
 							currentContext !== ctx ||
-							!ownsDelivery() ||
+							!ownsDelivery(ctx) ||
 							ctx.sessionManager.getSessionId() !== sessionId
 						)
 							throw new Error("Session changed before message delivery");
@@ -104,13 +144,25 @@ export function createDeveloperMessageBroker(
 								"error",
 							);
 					});
-			} else
+			} else {
+				const steeringActive =
+					!deferred &&
+					!ctx.isIdle() &&
+					value.options?.triggerTurn !== false &&
+					value.options?.deliverAs !== "followUp";
+				if (steeringActive)
+					inFlightSteers.push({
+						id: metadata.id,
+						sessionId: ctx.sessionManager.getSessionId(),
+						message,
+					});
 				pi.sendMessage<object>(
 					message,
 					deferred
 						? { ...value.options, triggerTurn: false, deliverAs: "nextTurn" }
 						: value.options,
 				);
+			}
 			value.outcome = { ok: true };
 		} catch (error) {
 			value.outcome = {
@@ -122,10 +174,12 @@ export function createDeveloperMessageBroker(
 	};
 	return {
 		start,
+		end,
 		deliver,
 		dispose() {
 			registered = false;
 			currentContext = undefined;
+			inFlightSteers = [];
 		},
 	};
 }

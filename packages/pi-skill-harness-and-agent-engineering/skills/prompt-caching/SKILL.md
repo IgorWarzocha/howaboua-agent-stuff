@@ -1,7 +1,6 @@
 ---
 name: prompt-caching
 description: "Read before designing, measuring, or debugging prompt-cache behaviour in an agent harness or extension."
-last-changed: "2026-11-25"
 ---
 
 Provider caching reuses prefill for an exact rendered prefix. Continuation carries conversation state. Prewarm prepares a request or connection. Prediction estimates reuse. Only provider-reported cache usage establishes a hit. Verify the active endpoint and usage mapping.
@@ -11,6 +10,9 @@ Design for a small, stable static prefix before adding capabilities. Prefer code
 ## Locate the first unexplained miss
 
 - For a reported miss, start with the transition and adjacent provider calls, not an aggregate hit ratio. Expand when shared state can affect the sequence. For a full audit, map the request lifecycle, including kickoff variants, queued and steered input, retries, prewarm, continuation, replay, and compaction. Record each affected call's trigger, lane, continuation state, uncached input, and cache reads and writes. Mark deliberate model, reasoning, mode, prompt, tool, compaction, and history boundaries first.
+- Classify cold misses accurately:
+  - **Session start, new context window, or intentional prompt/tool change:** Neither treat as catastrophic nor waive blindly. Verify our toolkit caused no avoidable prefix mutation; if the boundary is genuinely warranted, report it as an explained cold boundary.
+  - **Mid-session total miss (`cacheRead === 0`) followed by next-turn recovery:** Never dismiss it as acceptable because the next turn cached again. Subsequent recovery only proves the *new* prefix cached; always diagnose what broke the prior prefix (extension rewrite, tool or system update, error/retry, or idle TTL).
 - Compare final provider requests in order: system and developer instructions, ordered tool contracts, ordered input items and their identities, structured-output definitions, then lane and continuation properties. On a normal tool loop, expect the call and result to extend the logical history, even if continuation carries earlier items by reference. If earlier input changed, find the first changed item instead of blaming the visible tool. Session logs and source strings are not the wire payload.
 - Trace the first divergence backwards through the actual preparation and rewrite chain. Identify the owner and capture event of each consumed snapshot, its completed hooks, lane, consumers, and invalidators. Correct bytes captured before authoritative preparation are stale. Use the latest completed final request in the same lane, not session-start state. Guard against late asynchronous work overwriting a newer lane.
 - Adding context and starting a prepared run are different operations. Verify hook coverage for the implicated kickoff and queued paths rather than inferring it from message role or visibility. An idle check is not a reservation. Use an atomic route or revalidate at invocation.

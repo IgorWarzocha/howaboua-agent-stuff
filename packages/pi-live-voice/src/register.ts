@@ -125,11 +125,14 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 	});
 
 	// Realtime voice prompt announcements (pi-ask, pi-shepherdr) — no-op when unloaded.
-	pi.events.on(REALTIME_VOICE_PROMPT_CHANNEL, (value) => {
-		const report = parseRealtimeVoicePrompt(value);
-		if (!report) return;
-		lazyRuntime.current()?.handlePromptAnnouncement(report);
-	});
+	const unregisterPrompt = pi.events.on(
+		REALTIME_VOICE_PROMPT_CHANNEL,
+		(value) => {
+			const report = parseRealtimeVoicePrompt(value);
+			if (!report) return;
+			lazyRuntime.current()?.handlePromptAnnouncement(report);
+		},
+	);
 
 	const setContext = (ctx: ExtensionContext): void => {
 		currentContext = ctx;
@@ -175,8 +178,10 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 
 	pi.on("session_shutdown", async (event, ctx) => {
 		currentContext = ctx;
+		unregisterPrompt();
 		unregisterHandoff();
 		shortcuts.dispose();
+		remoteApps.dispose();
 		const failures: unknown[] = [];
 		try {
 			await lanProxy.dispose();

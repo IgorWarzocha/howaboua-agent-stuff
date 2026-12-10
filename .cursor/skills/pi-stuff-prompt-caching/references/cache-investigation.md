@@ -58,6 +58,11 @@ Use the session timeline to order model changes, compaction entries, resumes, an
 
 Mark deliberate cold boundaries first: model, provider, endpoint, reasoning lane, mode, tool surface, system prompt, explicit reset, and completed compaction changes. Then find the first later request that should have extended the current stable prefix but did not.
 
+Avoid two common misclassifications:
+
+- **Start-of-session or new-window miss:** Neither treat it as a catastrophic bug nor shrug it off blindly. Confirm our toolkit caused no avoidable prefix mutation; if the cold start is genuinely warranted (fresh session, new context window, intentional system-prompt or tool change), classify it as an explained cold boundary.
+- **Mid-session total miss (`cache_read === 0`) followed by next-turn recovery:** Never dismiss it as acceptable because the following turn hit cache again. Next-turn recovery only proves the *new* prefix cached; always diagnose what broke the prior prefix (extension rewrite, tool change, system update, retry/error, or idle TTL).
+
 Follow the diagnostic reason before comparing arbitrary files:
 
 - A non-`delta` continuation routes to WebSocket continuation and request-property comparison.

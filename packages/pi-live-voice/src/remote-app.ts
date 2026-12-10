@@ -289,15 +289,18 @@ export class VoiceRemoteApps implements VoiceRemoteAppsHost {
 	readonly #listeners = new Set<(message: VoiceRemoteAppMessage) => void>();
 	#provider: VoiceRemoteAppProvider | undefined;
 	#unsubscribeProvider: (() => void) | undefined;
+	readonly #unsubscribeRequest: () => void;
+	#disposed = false;
 	readonly #broker: VoiceRemoteAppBroker = {
 		protocol: PROTOCOL,
-		isActive: () => true,
+		isActive: () => !this.#disposed,
 		register: (provider) => this.#register(provider),
 	};
 
 	constructor(pi: Pick<ExtensionAPI, "events">) {
-		pi.events.on(REQUEST_CHANNEL, (value) => {
+		this.#unsubscribeRequest = pi.events.on(REQUEST_CHANNEL, (value) => {
 			if (
+				!this.#disposed &&
 				value &&
 				typeof value === "object" &&
 				(value as { protocol?: unknown }).protocol === PROTOCOL
@@ -306,6 +309,16 @@ export class VoiceRemoteApps implements VoiceRemoteAppsHost {
 			}
 		});
 		pi.events.emit(AVAILABLE_CHANNEL, this.#broker);
+	}
+
+	dispose(): void {
+		if (this.#disposed) return;
+		this.#disposed = true;
+		this.#unsubscribeRequest();
+		this.#unsubscribeProvider?.();
+		this.#unsubscribeProvider = undefined;
+		this.#provider = undefined;
+		this.#listeners.clear();
 	}
 
 	apps(): Array<{ id: string; path: string }> {
@@ -338,6 +351,7 @@ export class VoiceRemoteApps implements VoiceRemoteAppsHost {
 	}
 
 	#register(provider: VoiceRemoteAppProvider): (() => void) | undefined {
+		if (this.#disposed) return undefined;
 		assertProvider(provider);
 		const initial = formatAppMessage(provider, { state: provider.snapshot() });
 		const unsubscribe = provider.subscribe((update) => {

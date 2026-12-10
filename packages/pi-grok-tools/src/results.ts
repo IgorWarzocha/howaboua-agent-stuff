@@ -5,11 +5,18 @@ import { pathToFileURL } from "node:url";
 import {
 	getAgentDir,
 	type ExtensionAPI,
+	type Theme,
 } from "@earendil-works/pi-coding-agent";
-import { getCapabilities, hyperlink, Text } from "@earendil-works/pi-tui";
+import {
+	hyperlink,
+	MouseRegion,
+	visibleWidth,
+	wrapTextWithAnsi,
+} from "@earendil-works/pi-tui";
+import { normalizeXaiContextUsage } from "./usage.ts";
 
 const RESULT_MESSAGE = "xai-hosted-results";
-const COMPACT_SOURCES = 5;
+const FALLBACK_SEARCH_SOURCES = 10;
 
 type ImageResult = { path: string } | { error: string };
 
@@ -20,7 +27,34 @@ interface HostedResults {
 
 interface HostedTurn {
 	images: Map<string, ImageResult>;
-	sources: Set<string>;
+	citations: Set<string>;
+	openedUrls: Set<string>;
+	searchSources: Set<string>;
+	seenSearchCalls: Set<string>;
+}
+
+interface HostedRun {
+	citations: Set<string>;
+	openedUrls: Set<string>;
+	searchSources: Set<string>;
+}
+
+function emptyTurn(): HostedTurn {
+	return {
+		images: new Map(),
+		citations: new Set(),
+		openedUrls: new Set(),
+		searchSources: new Set(),
+		seenSearchCalls: new Set(),
+	};
+}
+
+function emptyRun(): HostedRun {
+	return {
+		citations: new Set(),
+		openedUrls: new Set(),
+		searchSources: new Set(),
+	};
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -56,26 +90,54 @@ function collectTextPart(value: unknown, sources: Set<string>): void {
 	}
 }
 
-// xAI supplies raw base64 JPEG in image_generation_call.result.
-async function saveImage(result: unknown): Promise<ImageResult> {
+function detectImageExtension(
+	bytes: Buffer,
+): "jpg" | "png" | "webp" | undefined {
 	if (
-		typeof result !== "string" ||
-		result.length % 4 !== 0 ||
-		!/^[A-Za-z0-9+/]+={0,2}$/.test(result)
+		bytes.length >= 5 &&
+		bytes[0] === 0xff &&
+		bytes[1] === 0xd8 &&
+		bytes[2] === 0xff &&
+		bytes.at(-2) === 0xff &&
+		bytes.at(-1) === 0xd9
+	)
+		return "jpg";
+	if (
+		bytes.length >= 8 &&
+		bytes[0] === 0x89 &&
+		bytes[1] === 0x50 &&
+		bytes[2] === 0x4e &&
+		bytes[3] === 0x47 &&
+		bytes[4] === 0x0d &&
+		bytes[5] === 0x0a &&
+		bytes[6] === 0x1a &&
+		bytes[7] === 0x0a
+	)
+		return "png";
+	if (
+		bytes.length >= 12 &&
+		bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+		bytes.subarray(8, 12).toString("ascii") === "WEBP"
+	)
+		return "webp";
+	return undefined;
+}
+
+// xAI supplies raw base64 image bytes (JPEG by default) in image_generation_call.result.
+async function saveImage(result: unknown): Promise<ImageResult> {
+	const cleaned = typeof result === "string" ? result.replace(/\s+/g, "") : "";
+	if (
+		!cleaned ||
+		cleaned.length % 4 !== 0 ||
+		!/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned)
 	)
 		return { error: "Grok returned invalid image data." };
-	const bytes = Buffer.from(result, "base64");
-	if (
-		bytes.length < 5 ||
-		bytes[0] !== 0xff ||
-		bytes[1] !== 0xd8 ||
-		bytes[2] !== 0xff ||
-		bytes.at(-2) !== 0xff ||
-		bytes.at(-1) !== 0xd9
-	)
-		return { error: "Grok did not return a JPEG image." };
+	const bytes = Buffer.from(cleaned, "base64");
+	const extension = detectImageExtension(bytes);
+	if (!extension)
+		return { error: "Grok did not return a supported image format." };
 	const directory = join(getAgentDir(), "xai-hosted-images");
-	const path = join(directory, `${randomUUID()}.jpg`);
+	const path = join(directory, `${randomUUID()}.${extension}`);
 	try {
 		await mkdir(directory, { recursive: true, mode: 0o700 });
 		await writeFile(path, bytes, { flag: "wx", mode: 0o600 });
@@ -87,18 +149,48 @@ async function saveImage(result: unknown): Promise<ImageResult> {
 	}
 }
 
+function collectWebSearchCall(
+	value: Record<string, unknown>,
+	turn: HostedTurn,
+): void {
+	const id = value["id"];
+	if (typeof id === "string" && id) {
+		if (turn.seenSearchCalls.has(id)) return;
+		turn.seenSearchCalls.add(id);
+	}
+	const action = value["action"];
+	if (!isObject(action)) return;
+	const actionType = action["type"];
+	if (actionType === "open_page" || actionType === "find_in_page") {
+		collectSource(action["url"], turn.openedUrls);
+		return;
+	}
+	if (actionType === "search" && Array.isArray(action["sources"])) {
+		for (const entry of action["sources"]) {
+			if (isObject(entry)) collectSource(entry["url"], turn.searchSources);
+			else collectSource(entry, turn.searchSources);
+		}
+	}
+}
+
 async function collectItem(value: unknown, turn: HostedTurn): Promise<void> {
 	if (!isObject(value)) return;
 	if (value["type"] === "message" && Array.isArray(value["content"])) {
-		for (const part of value["content"]) collectTextPart(part, turn.sources);
-	}
-	if (
-		value["type"] !== "image_generation_call" ||
-		value["status"] !== "completed"
-	)
+		for (const part of value["content"]) collectTextPart(part, turn.citations);
 		return;
+	}
+	if (value["type"] === "web_search_call") {
+		collectWebSearchCall(value, turn);
+		return;
+	}
+	if (value["type"] !== "image_generation_call") return;
 	const id = value["id"];
 	if (typeof id !== "string" || !id || turn.images.has(id)) return;
+	if (value["status"] === "failed") {
+		turn.images.set(id, { error: "Grok image generation failed." });
+		return;
+	}
+	if (value["status"] !== "completed") return;
 	turn.images.set(id, await saveImage(value["result"]));
 }
 
@@ -108,10 +200,10 @@ async function collectStreamEvent(
 ): Promise<void> {
 	switch (data["type"]) {
 		case "response.output_text.annotation.added":
-			collectAnnotation(data["annotation"], turn.sources);
+			collectAnnotation(data["annotation"], turn.citations);
 			break;
 		case "response.content_part.done":
-			collectTextPart(data["part"], turn.sources);
+			collectTextPart(data["part"], turn.citations);
 			break;
 		case "response.output_item.done":
 			await collectItem(data["item"], turn);
@@ -125,46 +217,130 @@ async function collectStreamEvent(
 			}
 			if (Array.isArray(response["citations"])) {
 				for (const url of response["citations"])
-					collectSource(url, turn.sources);
+					collectSource(url, turn.citations);
 			}
 			break;
 		}
 	}
 }
 
-function linked(label: string, url: string): string {
-	return getCapabilities().hyperlinks ? hyperlink(label, url) : label;
+function resolveSources(run: HostedRun): string[] {
+	const primary = new Set<string>([...run.citations, ...run.openedUrls]);
+	if (primary.size > 0) return [...primary];
+	return [...run.searchSources].slice(0, FALLBACK_SEARCH_SOURCES);
+}
+
+function mergeSources(target: HostedRun, source: HostedTurn): void {
+	for (const url of source.citations) target.citations.add(url);
+	for (const url of source.openedUrls) target.openedUrls.add(url);
+	for (const url of source.searchSources) target.searchSources.add(url);
+}
+
+function styledLink(label: string, url: string, theme: Theme): string {
+	// Always emit OSC 8 alongside link styling: TuiAltScreen opens OSC 8 links
+	// directly regardless of terminal capability detection, and terminals without
+	// OSC 8 support still display the full visible URL or path text.
+	return hyperlink(theme.fg("mdLink", theme.underline(label)), url);
+}
+
+function wrapIndented(text: string, width: number, indent: number): string[] {
+	const safeIndent = Math.min(indent, Math.max(0, width - 1));
+	const contentWidth = Math.max(1, width - safeIndent);
+	const prefix = " ".repeat(safeIndent);
+	return wrapTextWithAnsi(text, contentWidth).map((line) => {
+		const combined = prefix + line;
+		const pad = Math.max(0, width - visibleWidth(combined));
+		return combined + " ".repeat(pad);
+	});
 }
 
 function registerResultsRenderer(pi: ExtensionAPI): void {
 	pi.registerMessageRenderer<HostedResults>(
 		RESULT_MESSAGE,
-		({ details }, { expanded }, theme) => {
+		({ details }, { expanded, outputPad }, theme) => {
 			if (!details) return;
-			const lines: string[] = [];
-			for (const image of details.images) {
-				if ("error" in image) {
-					lines.push(theme.fg("warning", image.error));
-				} else if (isAbsolute(image.path)) {
-					const label = image.path.replace(/\p{Cc}/gu, "�");
-					lines.push(
-						`${theme.fg("accent", "Grok image")} · ${linked(label, pathToFileURL(image.path).href)}`,
-					);
-				}
-			}
-			if (details.sources.length) {
-				lines.push(
-					theme.fg("accent", `Grok sources (${details.sources.length})`),
-				);
-				const visible = expanded
-					? details.sources
-					: details.sources.slice(0, COMPACT_SOURCES);
-				for (const source of visible) {
-					const url = sourceUrl(source);
-					if (url) lines.push(`  ${linked(url, url)}`);
-				}
-			}
-			return lines.length ? new Text(lines.join("\n"), 1, 0) : undefined;
+			const validSources = details.sources
+				.map((source) => sourceUrl(source))
+				.filter((url): url is string => url !== undefined);
+			const hasImages = details.images.some(
+				(image) => "error" in image || isAbsolute(image.path),
+			);
+			if (!hasImages && !validSources.length) return;
+
+			const basePad = outputPad ?? 1;
+			let isExpanded = expanded;
+			let toggleRows = new Set<number>();
+
+			const renderComponent = {
+				render(width: number): string[] {
+					const lines: string[] = [];
+					toggleRows = new Set();
+					for (const image of details.images) {
+						if ("error" in image) {
+							lines.push(
+								...wrapIndented(
+									theme.fg("warning", image.error),
+									width,
+									basePad,
+								),
+							);
+						} else if (isAbsolute(image.path)) {
+							const label = image.path.replace(/\p{Cc}/gu, "�");
+							lines.push(
+								...wrapIndented(
+									`${theme.fg("accent", "Grok image")} · ${styledLink(label, pathToFileURL(image.path).href, theme)}`,
+									width,
+									basePad,
+								),
+							);
+						}
+					}
+					if (validSources.length) {
+						const chevron = isExpanded ? " ▾" : " ▸";
+						const headerStart = lines.length;
+						lines.push(
+							...wrapIndented(
+								theme.fg(
+									"accent",
+									`Grok sources (${validSources.length})${chevron}`,
+								),
+								width,
+								basePad,
+							),
+						);
+						for (let row = headerStart; row < lines.length; row++)
+							toggleRows.add(row);
+						if (isExpanded) {
+							for (const url of validSources) {
+								lines.push(
+									...wrapIndented(
+										styledLink(url, url, theme),
+										width,
+										basePad + 2,
+									),
+								);
+							}
+						}
+					}
+					return lines;
+				},
+				invalidate() {},
+			};
+
+			return new MouseRegion(renderComponent, (event) => {
+				if (
+					!validSources.length ||
+					event.type !== "click" ||
+					event.button !== "left" ||
+					event.shift ||
+					event.alt ||
+					event.ctrl ||
+					!toggleRows.has(event.y)
+				)
+					return undefined;
+				isExpanded = !isExpanded;
+				return { handled: true };
+			});
 		},
 	);
 }
@@ -184,13 +360,25 @@ function resultsText({ images, sources }: HostedResults): string {
 export function registerHostedResults(pi: ExtensionAPI): void {
 	registerResultsRenderer(pi);
 	let turn: HostedTurn | undefined;
+	let run = emptyRun();
+
+	const resetAll = () => {
+		turn = undefined;
+		run = emptyRun();
+	};
+
+	pi.on("session_start", resetAll);
+	pi.on("session_tree", resetAll);
+	pi.on("model_select", resetAll);
+	pi.on("agent_start", resetAll);
+	pi.on("agent_end", resetAll);
+	pi.on("session_shutdown", resetAll);
 	pi.on("turn_start", () => {
-		turn = { images: new Map(), sources: new Set() };
+		turn = emptyTurn();
 	});
 	pi.on("provider_stream_event", async (event, ctx) => {
 		const model = ctx.model;
 		if (
-			!turn ||
 			event.provider !== "xai" ||
 			event.api !== "openai-responses" ||
 			model?.provider !== event.provider ||
@@ -200,15 +388,35 @@ export function registerHostedResults(pi: ExtensionAPI): void {
 			!isObject(event.data)
 		)
 			return;
+		// Normalize cumulative multi-iteration server-tool usage before Pi reads it.
+		normalizeXaiContextUsage(event.data);
+		if (!turn) return;
+		if (event.data["type"] === "response.created") {
+			// Reset per-response state so retried attempts never bleed partial results.
+			turn = emptyTurn();
+			return;
+		}
 		await collectStreamEvent(event.data, turn);
 	});
-	pi.on("turn_end", ({ entries }) => {
+	pi.on("turn_end", ({ entries, message }) => {
 		const result = turn;
 		turn = undefined;
-		if (!result || (!result.images.size && !result.sources.size)) return;
+		if (!result) return;
+		const stopReason =
+			message.role === "assistant" ? message.stopReason : undefined;
+		if (stopReason === "error" || stopReason === "aborted") {
+			run = emptyRun();
+			return;
+		}
+		mergeSources(run, result);
+		const images = [...result.images.values()];
+		if (stopReason === "toolUse" && images.length === 0) return;
+		const sources = resolveSources(run);
+		run = emptyRun();
+		if (!images.length && !sources.length) return;
 		const details: HostedResults = {
-			images: [...result.images.values()],
-			sources: [...result.sources],
+			images,
+			sources,
 		};
 		return {
 			entries: [

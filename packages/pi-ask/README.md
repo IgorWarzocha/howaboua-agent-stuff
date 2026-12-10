@@ -16,7 +16,7 @@ Try it for one session:
 pi -e npm:@howaboua/pi-ask
 ```
 
-When [Pi Codex](https://www.npmjs.com/package/@howaboua/pi-codex-conversion) 5.1.3 or newer is installed too, `ask` is available inside Code and Notebook Mode as `await tools.ask({ prompts, delivery?, handoff? })`.
+When [Pi Codex](https://www.npmjs.com/package/@howaboua/pi-codex-conversion) 5.3.0 or newer is installed too, `ask` loads on demand in Code and Notebook Mode as `await tools.ask({ prompts, delivery?, handoff? })`.
 
 ## How it behaves
 
@@ -24,7 +24,7 @@ The agent can present several independently decidable prompts in one tabbed pane
 
 Questions wait for your response by default. When the agent can continue useful reversible work, it can use `delivery: "steer"` instead. The tool then returns immediately, keeps the same panel open, and delivers your eventual response as steering at the next safe boundary. An active Pi Codex Responses adapter sends the answer with the developer role; other setups receive an ordinary user steering message. Pending steering questions survive session reloads.
 
-For work only you can complete—sign-in, authorization, hardware access, or another manual step—the agent can open a handoff and wait until you mark it done or unable to complete.
+For work only you can complete, such as sign-in, authorization, hardware access, or another manual step, the agent can open a handoff and wait until you mark it done or unable to complete.
 
 When Pi runs inside Herdr with its Pi integration installed, only a waiting ask marks the pane as blocked. A steering ask remains pending while the agent continues.
 
@@ -52,11 +52,11 @@ Set either value to `false`, then run `/reload`, to hide that template. The same
 
 The panel uses Pi's active keybindings. The defaults are:
 
-- `Up` / `Down` — move through choices, free text, and comments
-- `Enter` — choose or edit the focused item, or save an edit
-- `Left` / `Right` — move between prompts and the review tab
-- `Tab` — advance, using `Other/rephrase` when the current prompt is unanswered
-- `Esc` — dismiss the panel
+- `Up` / `Down`: move through choices, free text, and comments
+- `Enter`: choose or edit the focused item, or save an edit
+- `Left` / `Right`: move between prompts and the review tab
+- `Tab`: advance, using `Other/rephrase` when the current prompt is unanswered
+- `Esc`: dismiss the panel
 
 Configure the corresponding `tui.select.*`, `tui.editor.cursorLeft`,
 `tui.editor.cursorRight`, and `tui.input.*` actions in Pi's

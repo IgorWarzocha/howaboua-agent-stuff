@@ -1,6 +1,6 @@
 ---
 name: pi-stuff-delivery
-description: "Read before splitting modules, changing branches, committing work or opening, updating or landing a repository pull request."
+description: "Read before splitting modules, changing branches, committing work, writing changesets, or opening, updating or landing a pull request."
 ---
 
 Check the branch before editing. Use a worktree and task branch only when concurrent work needs isolation. Other branches require explicit authorisation.
@@ -15,6 +15,6 @@ Do not invent a publication gate for resolved issues. Defer closure until npm pu
 
 When Igor explicitly asks to drive a release through admin overrides, use the GitHub account he authorises, verify its identity, and merge the reviewed head with `--admin --match-head-commit`. Do not manufacture an approving review or disable repository rules. Follow the Changesets version PR through merge and npm publication verification rather than stopping at the feature PR. Keep actual failing checks and unresolved material findings visible and fix them before merging.
 
-For package delivery, including deferred releases, read `references/release-and-repository-hygiene.md`. This repo requires release notes for intended published behaviour, not documentation or internal plumbing that merely happens to live in a package.
+For changesets, release notes, and deferred releases, read `references/release-and-repository-hygiene.md`. Write changesets as short, user-facing bullet points describing what installed users experience, not internal code or PR narratives.
 
 For a release split into topic PRs, also discover and load the repo's applicable release-umbrella skill. Related package work from one session remains one release unit.

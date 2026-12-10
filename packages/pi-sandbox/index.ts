@@ -102,7 +102,7 @@ export default async function sandbox(pi: ExtensionAPI): Promise<void> {
 					},
 				},
 				{
-					discovery: "help",
+					discovery: "empty",
 					prepareInput: prepareSandboxInput,
 					resultValue: (result) => {
 						const content = result.content.find((item) => item.type === "text");

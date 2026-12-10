@@ -70,7 +70,7 @@ export async function registerPulseControls(
 			await import("@howaboua/pi-codex-conversion/code-mode");
 		const registration = registerCodeModeExtensionTools(pi, () => [
 			adaptToolForCodeMode(tool, {
-				discovery: "help",
+				discovery: "empty",
 				deferLoading: true,
 			}),
 		]);

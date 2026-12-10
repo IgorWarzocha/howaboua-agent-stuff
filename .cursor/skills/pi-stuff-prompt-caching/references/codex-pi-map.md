@@ -39,6 +39,8 @@ The toolkit changes the prompt and tool layout. The provider changes the wire fo
 
 ## Other local cache surfaces
 
+- `packages/pi-google-interactions-provider-beta/src/transcript.ts` replays Gemini Interactions transcripts append-only, preserving KV prompt caching across mid-conversation `system_input` updates on Gemini 4 (Hydrogen, Neon, Carbon) while collapsing system updates on models that require it.
+- `packages/pi-agent-comms/src/notes/` owns context-window rollovers, cut boundaries, and task-boundary reminders.
 - `pi-unicode-charts/src/index.ts` appends chart instructions when the session has a UI.
 - `pi-live-voice/src/register.ts` filters provider-visible voice messages in `context`.
 - `pi-subdir-agents/src/core/subdir.ts` appends nested `AGENTS.md` guidance to relevant tool results rather than changing the system prompt.

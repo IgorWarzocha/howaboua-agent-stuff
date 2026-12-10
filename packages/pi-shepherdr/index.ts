@@ -26,11 +26,6 @@ export default async function shepherdrExtension(
 	const workerRole = registerWorkerRole(pi);
 
 	await installAgentProfiles();
-	// Older saved launch commands may still carry this flag. It no longer pins a role.
-	pi.registerFlag("shepherdr-profile-prompt", {
-		type: "string",
-		description: "Legacy worker profile option (ignored)",
-	});
 	registerDeveloperDelivery(pi);
 	const peerCommands = createPeerCommands(pi);
 	const fleet = new AgentFleet(pi);
@@ -64,11 +59,14 @@ async function registerAgentsInCodeMode(
 		const { adaptToolForCodeMode, registerCodeModeExtensionTools } =
 			await import("@howaboua/pi-codex-conversion/code-mode");
 		const registration = registerCodeModeExtensionTools(pi, () => [
-			adaptToolForCodeMode(tool, {
-				prepareInput: (input) => (input === undefined ? {} : input),
-				blocking: isBlockingAgentsCall,
-				discovery: "help",
-			}),
+			adaptToolForCodeMode(
+				{ ...tool, description: "Delegate to persistent agents" },
+				{
+					prepareInput: (input) => (input === undefined ? {} : input),
+					blocking: isBlockingAgentsCall,
+					discovery: "empty",
+				},
+			),
 		]);
 		pi.on("session_shutdown", () => {
 			registration.unregister();
@@ -76,14 +74,6 @@ async function registerAgentsInCodeMode(
 		return registration;
 	} catch (error) {
 		if (isMissingCodeModeExtension(error)) return undefined;
-		if (isOutdatedCodeModeExtension(error)) {
-			throw new Error(
-				"Update " +
-					CODE_MODE_PACKAGE +
-					" to 3.0.24 or newer to use Shepherdr with it",
-				{ cause: error },
-			);
-		}
 		throw error;
 	}
 }
@@ -108,22 +98,4 @@ function isMissingCodeModeExtension(error: unknown): boolean {
 		/Cannot find (?:package|module) ['"]([^'"]+)['"]/,
 	)?.[1];
 	return missing === CODE_MODE_PACKAGE || missing === CODE_MODE_MODULE;
-}
-
-function isOutdatedCodeModeExtension(error: unknown): boolean {
-	if (
-		!error ||
-		typeof error !== "object" ||
-		!("code" in error) ||
-		!("message" in error) ||
-		typeof error.message !== "string"
-	)
-		return false;
-	return (
-		(error.code === "ERR_PACKAGE_PATH_NOT_EXPORTED" ||
-			error.code === "ERR_UNSUPPORTED_DIR_IMPORT") &&
-		(error.message.includes(CODE_MODE_MODULE) ||
-			(error.message.includes("Package subpath './code-mode'") &&
-				error.message.includes(CODE_MODE_PACKAGE)))
-	);
 }

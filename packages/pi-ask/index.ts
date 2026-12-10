@@ -77,7 +77,8 @@ async function registerAskInCodeMode(
 			adaptToolForCodeMode(ask, {
 				blocking: (input) =>
 					!isAskDiscoveryInput(input) && !isSteeringAskInput(input),
-				discovery: "help",
+				discovery: "empty",
+				deferLoading: true,
 			}),
 		]);
 		pi.on("session_shutdown", () => registration.unregister());

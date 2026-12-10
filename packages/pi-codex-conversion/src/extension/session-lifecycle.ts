@@ -34,6 +34,8 @@ export function createCodexSessionLifecycle(
 	const { state, tracker, sessions } = runtime;
 	let activeContext: ExtensionContext | undefined;
 	let pendingExtensionToolRefresh = false;
+	let disposed = false;
+	const isDisposed = () => disposed;
 	const unregisterContextBriefingHost = registerCodexContextBriefingHost(pi);
 	const unregisterExtensionToolRefresh = onCodeModeExtensionToolsRefresh(
 		pi,
@@ -76,7 +78,7 @@ export function createCodexSessionLifecycle(
 			clearApplyPatchRenderState();
 			ui.renderBackgroundWidget();
 			syncAdapter(pi, ctx, state);
-			prepareExecutionHost(codeMode, ctx);
+			prepareExecutionHost(codeMode, ctx, isDisposed);
 			if (event.reason === "startup") await maybeWarnLocalCheckoutVersion(ctx);
 		},
 		modelSelected: async (_event, ctx) => {
@@ -87,12 +89,13 @@ export function createCodexSessionLifecycle(
 				activatingModel: ctx.model,
 			}).scope;
 			syncAdapter(pi, ctx, state);
-			prepareExecutionHost(codeMode, ctx);
+			prepareExecutionHost(codeMode, ctx, isDisposed);
 		},
 		tree: async (_event, ctx) => {
 			activate(ctx);
 			// Internal rollover preserves the admission that requested it.
 			state.bindingStatus = undefined;
+			clearApplyPatchRenderState();
 			const stateful =
 				(state.executionMode === "ts" || state.executionMode === "vm") &&
 				(state.enabled ||
@@ -105,7 +108,7 @@ export function createCodexSessionLifecycle(
 			delete state.appliedRuntimeToolNames;
 			delete state.suspendedNestedToolNames;
 			syncAdapter(pi, ctx, state);
-			prepareExecutionHost(codeMode, ctx);
+			prepareExecutionHost(codeMode, ctx, isDisposed);
 			if (stateful) {
 				ctx.ui.notify(
 					`${state.executionMode === "vm" ? "VM Code bindings" : "TS Notebook state"} reset after conversation-tree navigation`,
@@ -114,8 +117,10 @@ export function createCodexSessionLifecycle(
 			}
 		},
 		shutdown: async () => {
+			disposed = true;
 			const failures: unknown[] = [];
 			pendingExtensionToolRefresh = false;
+			clearApplyPatchRenderState();
 			await runShutdownStep(failures, unregisterExtensionToolRefresh);
 			await runShutdownStep(failures, () => ui.invalidateBackgroundWidget());
 			activeContext = undefined;
@@ -150,13 +155,18 @@ function isAbortError(error: unknown): boolean {
 export function prepareExecutionHost(
 	codeMode: CodeModeRegistration,
 	ctx: ExtensionContext,
+	isDisposed?: () => boolean,
 ): void {
 	void codeMode.prepare(ctx)?.catch((error: unknown) => {
-		if (isAbortError(error)) return;
-		ctx.ui.notify(
-			`Execution host setup failed: ${error instanceof Error ? error.message : String(error)}`,
-			"error",
-		);
+		if (isAbortError(error) || isDisposed?.()) return;
+		try {
+			ctx.ui.notify(
+				`Execution host setup failed: ${error instanceof Error ? error.message : String(error)}`,
+				"error",
+			);
+		} catch {
+			// Context may already be stale during reload/shutdown.
+		}
 	});
 }
 

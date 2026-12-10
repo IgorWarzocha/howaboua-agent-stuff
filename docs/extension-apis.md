@@ -455,8 +455,8 @@ This fragment assumes a tool name that is a JavaScript identifier. Use PCC's nam
 
 | Option | Effect |
 |---|---|
-| `usage` | Concise callable contract, required unless `discovery: "help"` supplies the default empty help call |
-| `discovery: "help"` | List the tool's capability without a call signature; an empty call must return usage without performing an operation |
+| `usage` | Concise callable contract, required unless `discovery: "empty"` supplies the default empty discovery call |
+| `discovery: "empty"` | List the tool's capability without a call signature; an empty call must return usage without performing an operation |
 | `blocking` | Boolean or input predicate for a call that must hold the turn |
 | `deferLoading` | Keep startup small and expose the contract through discovery |
 | `kind` | `function` or `freeform` |
@@ -465,7 +465,7 @@ This fragment assumes a tool name that is a JavaScript identifier. Use PCC's nam
 | `toolName` | Explicit Code Mode tool identity/namespace |
 | `resultValue(result)` | Custom JavaScript result projection |
 
-For a help-backed tool, use `adaptToolForCodeMode(tool, { discovery: "help", deferLoading: true })`. Omitting `usage` generates its no-argument help call. Structured help calls use `{}`. This is an explicit contract, not inferred behaviour: the tool must accept empty input and return usage instead of executing its task. The option does not implement help for you. Ordinary operation tools retain their explicit `usage` signatures.
+For an empty-call discovery tool, use `adaptToolForCodeMode(tool, { discovery: "empty", deferLoading: true })`. Omitting `usage` generates its no-argument discovery call, and structured callers pass `{}`. This is an explicit contract, not inferred behaviour: the tool must accept empty input and return usage instead of executing its task. The option does not implement discovery for you. Ordinary operation tools retain their explicit `usage` signatures.
 
 Nested tools remain callable through `tools` and discoverable through `ALL_TOOLS`, which retains descriptions, snippets and schemas for on-demand help. They are not necessarily separate provider JSON schemas. Do not infer that prompt guidance survived merely because a callable exists.
 

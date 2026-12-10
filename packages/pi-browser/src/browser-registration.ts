@@ -61,7 +61,8 @@ async function registerBrowserInCodeMode(
 				},
 				{
 					prepareInput: prepareBrowserInput,
-					discovery: "help",
+					discovery: "empty",
+					deferLoading: true,
 					resultValue: (result) => result.details,
 				},
 			),

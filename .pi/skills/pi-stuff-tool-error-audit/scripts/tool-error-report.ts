@@ -119,7 +119,7 @@ function grouped<T>(items: T[], key: (item: T) => string): [string, T[]][] {
 }
 
 function shortPath(path: string): string {
-	const home = Deno.env.get("HOME");
+	const home = process.env["HOME"];
 	return home && path.startsWith(home) ? `~${path.slice(home.length)}` : path;
 }
 

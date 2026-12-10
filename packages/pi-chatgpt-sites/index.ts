@@ -117,10 +117,19 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 			await import("@howaboua/pi-codex-conversion/code-mode");
 		const registration = registerCodeModeExtensionTools(pi, () =>
 			tools.map((tool) =>
-				adaptToolForCodeMode(tool, {
-					discovery: "help",
-					deferLoading: true,
-				}),
+				adaptToolForCodeMode(
+					{
+						...tool,
+						description:
+							tool.name === "sites"
+								? "Manage ChatGPT Sites"
+								: "Sites guides and live resource.action parameters",
+					},
+					{
+						discovery: "empty",
+						deferLoading: true,
+					},
+				),
 			),
 		);
 		pi.on("session_shutdown", () => registration.unregister());

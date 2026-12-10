@@ -32,9 +32,10 @@ const skipDirs = new Set([
 const codeExts = new Set([".ts", ".tsx", ".js", ".mjs"]);
 const legacyPatterns = [
 	{
-		pattern: /@sinclair\/typebox(?:\/compiler)?/,
+		pattern:
+			/(?:from\s*|import\(\s*)["'](?:@sinclair\/)?typebox(?:\/[^"']+)?["']/,
 		message:
-			"Replace @sinclair/typebox with typebox 1.x and update the schema imports.",
+			"Use @earendil-works/pi-schema builders and validators instead of TypeBox.",
 	},
 	{
 		pattern: /@mariozechner\/pi-[A-Za-z0-9-]+/,

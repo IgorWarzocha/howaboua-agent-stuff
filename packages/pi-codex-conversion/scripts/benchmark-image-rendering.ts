@@ -73,7 +73,7 @@ const verify = process.argv.includes("--verify");
 const widths = [40, 100];
 let ordinal = 0;
 
-function ids(lines: string[]): number[] {
+function ids(lines: readonly string[]): number[] {
 	return [
 		...new Set(
 			// oxlint-disable-next-line no-control-regex -- Intentionally matches terminal controls or rejects control characters at the boundary.

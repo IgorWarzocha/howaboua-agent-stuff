@@ -26,7 +26,7 @@ import {
 	type VoiceConfig,
 } from "../../types.ts";
 import { validateAccess } from "./credentials.ts";
-import { listAudioDevices } from "./devices.ts";
+import { listAudioDevices } from "./audio/devices.ts";
 import { collectGrokTools } from "./tools.ts";
 
 type GrokFieldKey = keyof GrokVoiceSection;

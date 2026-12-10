@@ -21,7 +21,7 @@ agent-comms serve
 
 Exposes:
 - `GET /health`
-- `GET /` — Built-in Board + Notes Web UI (compose new threads/replies, thread status/queue/delete actions, summary settings)
+- `GET /`: built-in Board + Notes Web UI (compose new threads/replies, thread status/queue/delete actions, summary settings)
 - `POST /mcp` (Streamable HTTP MCP serving `board` and `notes` tools; add `?app=1` or `x-comms-app: 1` for the SEP-1865 MCP App UI)
 - `GET /api/boards`, `POST /api/boards`, `GET /api/board`, `GET /api/threads`, `GET /api/thread`
 - `POST /api/call`, `POST /api/admin`, `POST /api/session-delivery`

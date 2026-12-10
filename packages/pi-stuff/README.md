@@ -15,7 +15,7 @@ This installs:
 
 Shepherdr requires Herdr Core and Pi running in a Core terminal. See the [Shepherdr installation guide](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/packages/pi-shepherdr#install).
 
-`pi-browser`, `pi-codex-conversion`, `pi-codex-web-run`, `pi-codex-imagegen`, `pi-subdir-agents`, and `omarchy-help` are intentionally separate installs. These packages cover logged-in browser access, Codex integration, nested agent guidance, and workstation-specific support.
+`pi-browser`, `pi-codex-conversion`, `pi-codex-provider`, `pi-codex-web-run`, `pi-codex-imagegen`, `pi-google-interactions-provider-beta`, `pi-grok-tools`, `pi-subdir-agents`, and `omarchy-help` are intentionally separate installs. These packages cover logged-in browser access, provider integrations, nested agent guidance, and workstation-specific support.
 
 `pi-agent-comms`, `pi-chatgpt-sites`, `pi-codex-guardian`, `pi-observatory` and `pi-sandbox` are also separate installs. They provide notes and boards, Sites management, tool approval reviews, session dashboards, and local VMs with app previews.
 

@@ -12,7 +12,7 @@ pi install npm:@howaboua/pi-browser
 
 Requires the latest Pi release, Node.js 22.19 or newer, and a Chrome-family browser with remote debugging enabled at `chrome://inspect/#remote-debugging`.
 
-Pi Codex 3.0.52 or newer is optional. Without it, Browser remains a normal top-level Pi tool. Do not load Pi Codex's example `browser.toml` custom tool alongside this extension.
+Pi Codex 5.3.0 or newer is optional (loads `tools.browser` on demand in Code and Notebook Mode). Without it, Browser remains a normal top-level Pi tool. Do not load Pi Codex's example `browser.toml` custom tool alongside this extension.
 
 ## Use
 
