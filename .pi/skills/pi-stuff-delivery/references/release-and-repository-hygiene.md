@@ -1,17 +1,22 @@
-Add a changeset only when a workspace change is intended to alter published behavior or payload. Documentation, tests, ignored build output, and repository plumbing do not need one merely because they live in a published workspace.
+## When to add a changeset
 
-Use `.changeset` for the next release and `.changesets-pending` for deliberately deferred publication. Keep deferred notes rather than deleting them or bypassing the changeset gate. Deferral does not deliver source changes to installed users. Read `.changesets-pending/README.md` for helper commands and coverage rules.
+- Add a changeset only for workspace changes that alter published behaviour or payload. Docs, tests, dependency-only bumps, ignored build output, and repo plumbing need none.
+- Keep one changeset per changed extension, one extension per file. Use `.changeset` for the next release and `.changesets-pending` for deliberately deferred publication (see `.changesets-pending/README.md`).
+- Never hand-author aggregate changesets (`pi-extensions`, `pi-skills`, `pi-stuff`). When deleting a bundled package, do not invent a changeset for it; `bun run changeset:aggregates` handles affected bundles from the base commit.
+- Stage a new package tree first so changeset discovery sees it against `origin/main`. Drop notes for reverted changes and remove active changesets already consumed on `origin/main`, while preserving inherited pending notes.
 
-Prefer `bun changeset -- "summary"` for patches. Use `bun changeset:raw` only for intentional non-patch bumps. Stage a new package tree first so the helper can discover it against `origin/main`.
+## Writing changesets (user-facing release notes)
 
-Do not hand-author aggregate changesets. When deleting a bundled package, do not invent a changeset for the absent package either. `bun run changeset:aggregates` reads deleted manifests from the comparison base and releases affected bundles.
+- Write final changelog copy for installed users against the last release, not a PR summary, commit log, or internal dev/agent note.
+- Use separate, short bullet points for distinct outcomes. Never cram multiple changes into one long paragraph or add a generic "Changes" heading.
+- Describe what users experience, see, or need to do: name the changed tool, command, setting, or symptom and its effect. State deltas directly ("Added", "Fixed", "Removed", or "X now does Y").
+- Omit internal code, symbol names, options, and plumbing (such as internal flag names or registration details) unless an external integrator must migrate.
+- Avoid permission prose ("let", "allow", "enable"), vague intent, temporary pre-release fixes, and review history unless they explain a user-visible limit or recovery path.
+- A new package gets a concise initial-release bullet list of core capabilities, never pre-release bug-fix history.
+- Put `**Breaking**:` and migration guidance first. Reserve **Breaking** for incompatible changes to a supported downstream integration, existing user settings, or persisted data. Prompt wording, tool discovery output, or cache hits are ordinary entries unless they break one of those contracts.
+- Lead with the delivered capability and keep limitations proportionate.
 
-During editing, run focused package checks. `bun run check:changed` selects committed branch changes, not working edits. Run it and `bun run changeset:check` after committing. Run the umbrella gate once after a dependent batch converges.
+## Validation & versioning commands
 
-Keep exactly one changeset per changed extension in a release, with one extension per file. Before inspecting the release plan, run `bun run changeset:aggregates` to fold pending notes for packages already releasing into package and bundle changelogs. Use `bun run version-packages`, not raw versioning, to preserve this preparation. Do not activate unrelated deferred packages merely to consolidate notes. Dependency-only and documentation changes still need none; aggregates remain CI-owned. Drop notes for reverted changes, but preserve inherited pending notes awaiting publication. Remove an active changeset already consumed by an `origin/main` release commit.
-
-Write each extension's changeset as final user-visible changelog copy against its last release, not a PR or commit narrative. Check the combined release diff across stacked PRs; omit temporary behaviour introduced and corrected before release. Use terse, literal language, not flowery or promotional prose. Use separate bullets for distinct outcomes and no generic “Changes” heading. Put a breaking change and its migration before ordinary changes. State each delta as “Added”, “Fixed”, “Removed”, or “X now does Y”. Name the changed tool, command, setting, or failure and the exact behavior. Avoid permission prose such as “let”, “allow”, or “enable”, and avoid instructions unless the user must migrate. Remove vague intent, defaults that matter only before installation, implementation detail, safeguards, and review history unless they explain a user-visible limit or recovery path. A new package gets an initial-release entry with core capabilities, never pre-release bug-fix history.
-
-Reserve **Breaking** for incompatible changes to a supported downstream integration, existing user settings or persisted data. Agent-facing prompts, help, tool names, arguments and results get ordinary entries unless they break one of those contracts. An agent needing to read current help or losing a cache hit is not a breaking change. State what changed. Lead with migration guidance only when users or integrators need to act.
-
-Lead with the capability delivered. Keep limitations proportionate and precise, without obscuring supported features such as custom state restoration.
+- During editing, run focused package checks. After committing, run `bun run check:changed` (which inspects committed branch changes, not working edits) and `bun run changeset:check`. Run the umbrella gate once after a dependent batch converges.
+- Before inspecting a release plan, run `bun run changeset:aggregates` and use `bun run version-packages` rather than raw Changesets versioning. Do not activate unrelated deferred packages merely to consolidate notes.

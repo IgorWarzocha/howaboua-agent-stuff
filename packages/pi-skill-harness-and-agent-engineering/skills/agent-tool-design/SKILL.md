@@ -1,69 +1,45 @@
 ---
 name: agent-tool-design
 description: "Read before creating, reviewing, or refining a tool exposed to an agent."
-last-changed: "2026-10-05"
 ---
 
 For a Pi tool, also read `references/pi.md`.
 
 ## Start from what the agent knows
 
-- Prefer canonical tool names and argument shapes already present in the target model's training.
-- Treat a familiar tool schema as a runtime binding, not a tutorial. State only this implementation's meaningful deviations.
-- Give an unfamiliar capability an obvious action name and familiar inputs. The agent should predict the call from the name and schema.
-- When unsure, present the bare contract to the target model first. Add only the fact it could not infer correctly.
+- Prefer canonical tool names and argument shapes already in the target model's training; treat a familiar schema as a runtime binding and state only meaningful local deviations.
+- Give an unfamiliar capability an obvious action name and familiar inputs. When unsure, present the bare contract first and add only what the model failed to infer.
 
 ## Fix model choices at the model boundary
 
-- When the implementation supports the right behaviour but the model selects the wrong action or argument, treat it as a model-facing contract failure first.
-- Fix the name, default, argument description, or prompt guidance before adding runtime policy, heuristics, or extra state.
+- When the implementation already supports the right behaviour but the model chooses wrongly, fix the name, default, field description, or guidance before adding runtime heuristics or state.
 - Before changing a tool contract for external behaviour, exercise the actual route. Accepted fields and public docs do not prove the route honours them. Separate body controls from prompt-mediated behaviour.
-- Describe choices in terms of user intent, not only mechanics. “False returns immediately” explains execution. “Use false only while continuing other work” changes the model's decision.
-- Test paired natural requests that differ only at the decision boundary. Confirm the model chooses correctly before changing implementation.
+- Describe choices in terms of user intent, not just mechanics ("Use false only while continuing other work", not "False returns immediately"). Test paired natural requests across the decision boundary before changing implementation.
 
 ## Keep the decision surface small
 
-Prefer a stable deferred contract for unfamiliar multi-action tools or tools whose accepted arguments vary with state. Make discovery visible: call with `{}` to get current arguments and tool-specific guidance. Preserve familiar native contracts and simple self-explanatory schemas instead of wrapping them for uniformity. If harness or API constraints require an upfront schema, keep it minimal. For prompt or tool-vector changes, load an applicable prompt-caching skill.
+Prefer a stable deferred contract (`{}` returns current arguments and tool-specific guidance) for unfamiliar multi-action tools or state-dependent schemas. Preserve familiar native contracts and simple self-explanatory schemas instead of wrapping them for uniformity. For prompt or tool-vector changes, load an applicable prompt-caching skill.
 
 For tools with deferred discovery, silently discard known presentation hints when the chosen action does not use them. Normalize at the input boundary and keep execution types strict. Reject arguments whose omission could change the target, action, scope, safety, or intended result. Do not blanket-ignore unknown fields.
 
-- Give one tool one coherent job. Extend an existing tool instead of making the agent choose between overlapping alternatives.
-- Expose only decisions the caller must make. Keep providers, models, prompts, commands, internal modes, formatting, and policy inside the implementation unless the agent genuinely chooses them.
-- Require only the minimum valid input. Add an optional field only when omission has a useful deterministic meaning.
-- Do not invent an argument whose only job is to splice ordinary intent into an existing prompt. Attach concise guidance to that prompt field instead.
-- Prefer conventional names such as `cmd`, `path`, `query`, `cwd`, and `message`. Use a small enum when the choice is genuinely closed.
-- If a field needs a paragraph to make sense, remove it, rename it, or reconsider the tool boundary.
+- Give one tool one coherent job; extend an existing tool rather than adding overlapping alternatives.
+- Expose only decisions the caller must make—keep providers, models, internal modes, formatting, and host policy inside the implementation.
+- Require only the minimum valid input; add an optional field only when omission has a deterministic meaning. Prefer conventional names (`cmd`, `path`, `query`, `cwd`, `message`) and small closed enums.
+- Never invent a field solely to splice ordinary intent into an existing prompt; attach concise guidance to the prompt field instead. If a field needs a paragraph, remove it, rename it, or rethink the boundary.
 
-## Let the schema speak
+## Let the schema speak and reject bloat
 
-- Do not narrate types, requiredness, optionality, enums, defaults, or limits already encoded by the schema.
-- Omit a field description when its name is sufficient.
-- Write necessary descriptions as compact payload fragments: `Cwd`, `Wait ms`, `Recent days`, `Truncate`.
-- Attach guidance to the narrowest field it qualifies, so placement supplies context. Tell the agent what to supply or do. Prefer a concrete supported action over negative capability prose.
-- Omit cosmetic terminal full stops, backticks, Markdown, examples, and grammatical padding. Preserve punctuation and formatting only when they carry literal syntax or prevent ambiguity.
-- Keep safe compatibility aliases inside argument preparation rather than advertising them in the schema.
-
-## Reject bloated tool contracts
-
-- Existing text gets no exemption. When touching a tool or its integration, cull its entire model-facing contract before adding anything.
-- Judge the assembled tool block, not individual fields or packages. A collection of short descriptions can still be an oversized manual.
-- Each fact gets one representation per active mode. Reject repetition across usage, descriptions, schemas, snippets, guidelines, and discovery results. Do not restate the tool name and action as its description.
-- Keep inventory text to one short capability or exact usage line. Deferred tools get one compact discovery entry. Put detailed actions, optional fields, and examples in the discovery result.
-- Reject feature inventories, nested optional APIs, troubleshooting manuals, and generic agent workflow in standing prompts. Keep the immediate callable contract and necessary non-obvious constraints. Put rare invalid-state recovery in precise runtime errors.
-- Every additional standing instruction must identify the concrete wrong decision it prevents and why the existing name, schema, discovery result, or error cannot prevent it. Unfamiliar capabilities, local deviations, tool collisions, exact syntax, safety boundaries, and recurring mistakes may justify text; mere feature existence does not.
-- "Preserve metadata", "feature parity", and "might help" do not justify prompt growth. Reject the change until redundant and unjustified text is removed; a net token reduction does not excuse remaining clutter.
+- Do not narrate types, requiredness, enums, defaults, or limits already in the schema. Omit self-evident descriptions; write necessary ones as compact fragments (`Cwd`, `Wait ms`, `Truncate`) attached to the narrowest field, without cosmetic punctuation or Markdown. Keep safe compatibility aliases in argument preparation, not the schema.
+- Cull existing model-facing text before adding anything, judging the assembled tool block rather than individual fields. Each fact gets one representation per active mode across usage, descriptions, schemas, snippets, guidelines, and discovery results.
+- Keep standing inventory to one short capability or exact usage line and put detailed actions, optional fields, and examples in `{}` discovery; put rare invalid-state recovery in precise runtime errors.
+- Every standing instruction must name the concrete wrong decision it prevents and why the name, schema, discovery result, or error cannot prevent it. "Preserve metadata", "feature parity", and "might help" do not justify prompt growth.
 
 ## Return useful state
 
-- Treat every tool return, including errors, as a next-action contract. On success, return needed state and disclose a newly available action when it is useful, not generic workflow advice.
-- On failure, state the practical consequence, what remains available, and a valid next action. Distinguish no change from partial completion before suggesting a retry.
-- Signal failure through the host's error mechanism, not error-shaped success. Distinguish running, cancelled, truncated, empty, and completed work when the next action differs.
-- Keep implementation diagnostics out of model-facing text unless needed to act. Recovery must use the agent's available capabilities; leave account, authentication, and configuration decisions to the user instead of prescribing them as agent recovery.
-- Bound large output and make truncation visible. If omitted content may be needed, return a way to retrieve it.
-- Keep render-only detail out of the model-facing result.
+- Treat every return and error as a next-action contract: on success return needed state (and a newly available action when useful, not generic workflow advice); on failure use the host's error mechanism, distinguish no change from partial completion, and state practical consequence, what remains available, and a valid next action.
+- Distinguish running, cancelled, truncated, empty, and completed work when the next action differs. Bound large output, make truncation visible, and return a way to retrieve omitted content.
+- Keep implementation diagnostics and render-only detail out of model-facing text, and leave account, auth, and configuration decisions to the user.
 
 ## Validate
 
-Inspect the exact schema and prompt text sent to the model. Apply the rejection gate to every word, field, and guideline, including unchanged text in the touched contract.
-
-Check representative valid calls, invalid calls, neighbouring-tool selection, empty output, failure, and continuation where relevant. Optimize task success first, then compare token cost.
+Inspect the exact schema and prompt text sent to the model, applying the bloat gate to unchanged text as well. Check valid calls, invalid calls, neighbouring-tool selection, empty output, failure, and continuation; optimize task success first, then token cost.

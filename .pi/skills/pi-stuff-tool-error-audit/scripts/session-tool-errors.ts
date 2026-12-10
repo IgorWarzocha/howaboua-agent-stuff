@@ -7,6 +7,8 @@ type Trace = {
 	result?: unknown;
 };
 
+import { readdir, readFile, stat } from "node:fs/promises";
+
 type StoredRecord = {
 	line: number;
 	value: JsonRecord;
@@ -146,16 +148,17 @@ async function recentSessionFiles(
 	const paths: string[] = [];
 	async function walk(directory: string): Promise<void> {
 		try {
-			for await (const entry of Deno.readDir(directory)) {
+			for (const entry of await readdir(directory, { withFileTypes: true })) {
 				const path = `${directory}/${entry.name}`;
-				if (entry.isDirectory) await walk(path);
-				else if (entry.isFile && entry.name.endsWith(".jsonl")) {
-					const stat = await Deno.stat(path);
-					if (stat.mtime && stat.mtime >= since) paths.push(path);
+				if (entry.isDirectory()) await walk(path);
+				else if (entry.isFile() && entry.name.endsWith(".jsonl")) {
+					const info = await stat(path);
+					if (info.mtime >= since) paths.push(path);
 				}
 			}
 		} catch (error) {
-			if (error instanceof Deno.errors.NotFound) return;
+			if (error instanceof Error && "code" in error && error.code === "ENOENT")
+				return;
 			throw error;
 		}
 	}
@@ -168,7 +171,7 @@ async function readSession(
 ): Promise<{ records: StoredRecord[]; malformed: number }> {
 	const records: StoredRecord[] = [];
 	let malformed = 0;
-	const lines = (await Deno.readTextFile(path)).split("\n");
+	const lines = (await readFile(path, "utf8")).split("\n");
 	for (let index = 0; index < lines.length; index++) {
 		if (!lines[index].trim()) continue;
 		try {
@@ -335,7 +338,7 @@ function familyOf(incident: Assessment, code: string): string {
 }
 
 export function normalizeError(error: string): string {
-	const home = Deno.env.get("HOME");
+	const home = process.env["HOME"];
 	let first = error.split("\n")[0] ?? "";
 	if (home) first = first.replaceAll(home, "~");
 	return (
