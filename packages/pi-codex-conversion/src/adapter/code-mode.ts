@@ -250,7 +250,7 @@ function createNestedTools(
 									.join("\n") || undefined;
 						return codeModeImageResult(result, outputHint);
 					}
-					if (isExecResult(details)) return details;
+					if (isExecResult(details)) return projectExecResult(details);
 					return (
 						result.content
 							.filter(
@@ -273,6 +273,11 @@ function createNestedTools(
 					"To stop your process, pass only session_id and terminate: true",
 				],
 				...textOutput,
+				resultValue(result) {
+					return isExecResult(result.details)
+						? projectExecResult(result.details)
+						: undefined;
+				},
 			},
 		),
 	];
@@ -335,4 +340,26 @@ function isExecResult(
 		"output" in details &&
 		typeof details.output === "string",
 	);
+}
+
+function projectExecResult(
+	details: Record<string, unknown> & { output: string },
+): Record<string, unknown> {
+	return {
+		output: details.output,
+		...(details["exit_code"] !== undefined
+			? { exit_code: details["exit_code"] }
+			: {}),
+		...(details["session_id"] !== undefined
+			? { session_id: details["session_id"] }
+			: {}),
+		...(details["truncated"]
+			? {
+					truncated: true,
+					...(details["original_token_count"] !== undefined
+						? { original_token_count: details["original_token_count"] }
+						: {}),
+				}
+			: {}),
+	};
 }
