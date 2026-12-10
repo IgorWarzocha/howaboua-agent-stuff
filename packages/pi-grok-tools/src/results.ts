@@ -18,7 +18,6 @@ import { normalizeXaiContextUsage } from "./usage.ts";
 
 const RESULT_MESSAGE = "xai-hosted-results";
 const STATUS_KEY = "xai-hosted";
-const COMPACT_SOURCES = 5;
 const FALLBACK_SEARCH_SOURCES = 10;
 const STATUS_QUERY_MAX = 48;
 
@@ -321,7 +320,6 @@ function registerResultsRenderer(pi: ExtensionAPI): void {
 			if (!hasImages && !validSources.length) return;
 
 			const basePad = outputPad ?? 1;
-			const collapsible = validSources.length > COMPACT_SOURCES;
 			let isExpanded = expanded;
 			let toggleRows = new Set<number>();
 
@@ -350,7 +348,7 @@ function registerResultsRenderer(pi: ExtensionAPI): void {
 						}
 					}
 					if (validSources.length) {
-						const chevron = collapsible ? (isExpanded ? " ▾" : " ▸") : "";
+						const chevron = isExpanded ? " ▾" : " ▸";
 						const headerStart = lines.length;
 						lines.push(
 							...wrapIndented(
@@ -362,34 +360,18 @@ function registerResultsRenderer(pi: ExtensionAPI): void {
 								basePad,
 							),
 						);
-						if (collapsible) {
-							for (let row = headerStart; row < lines.length; row++)
-								toggleRows.add(row);
-						}
-						const visible = isExpanded
-							? validSources
-							: validSources.slice(0, COMPACT_SOURCES);
-						for (const url of visible) {
-							lines.push(
-								...wrapIndented(
-									styledLink(url, url, theme),
-									width,
-									basePad + 2,
-								),
-							);
-						}
-						if (collapsible && !isExpanded) {
-							const remaining = validSources.length - COMPACT_SOURCES;
-							const moreStart = lines.length;
-							lines.push(
-								...wrapIndented(
-									theme.fg("dim", `+${remaining} more`),
-									width,
-									basePad + 2,
-								),
-							);
-							for (let row = moreStart; row < lines.length; row++)
-								toggleRows.add(row);
+						for (let row = headerStart; row < lines.length; row++)
+							toggleRows.add(row);
+						if (isExpanded) {
+							for (const url of validSources) {
+								lines.push(
+									...wrapIndented(
+										styledLink(url, url, theme),
+										width,
+										basePad + 2,
+									),
+								);
+							}
 						}
 					}
 					return lines;
@@ -399,7 +381,7 @@ function registerResultsRenderer(pi: ExtensionAPI): void {
 
 			return new MouseRegion(renderComponent, (event) => {
 				if (
-					!collapsible ||
+					!validSources.length ||
 					event.type !== "click" ||
 					event.button !== "left" ||
 					event.shift ||
