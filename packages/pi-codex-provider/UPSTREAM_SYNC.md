@@ -4,14 +4,27 @@ This is the maintainer checklist for syncing the bundled provider with Pi and Op
 
 ## Reference baseline
 
-- Pi SDK baseline: published `1.8.0`
-- Stock provider comparison: published Pi `1.8.0` (2026-12-03)
+- Pi SDK baseline: published `1.9.0`
+- Stock provider comparison: published Pi `1.9.0` (2026-12-11)
+- Codex retry/fallback parity review: `68a2a735ea` (2026-12-11)
 - Codex checkout reviewed through: `1b1835f751ebdc0cfc50b3fe55d4571dbb294563` (2026-09-28)
 - WebSocket/session review: `ecc78e4cf5607ecf5f080d682eae0ecb650868ae` (2026-10-01)
 - Toolkit apply-patch source revision: [`UPSTREAM.apply-patch`](../pi-codex-conversion/src/tools/rust/UPSTREAM.apply-patch)
 - Toolkit image utility source revision: [`UPSTREAM`](../pi-codex-conversion/src/tools/rust/crates/codex-utils-image/UPSTREAM)
 - Standalone web search: [`../pi-codex-web-run/UPSTREAM_SYNC.md`](../pi-codex-web-run/UPSTREAM_SYNC.md)
 - Standalone image generation: [`../pi-codex-imagegen/UPSTREAM_SYNC.md`](../pi-codex-imagegen/UPSTREAM_SYNC.md)
+
+## December 11 Codex retry and fallback parity
+
+Aligned transport retries and WebSocket-to-SSE fallback with Codex `68a2a735ea` (`codex-rs/core/src/responses_retry.rs`, `codex-rs/protocol/src/error.rs`, `codex-rs/codex-api/src/sse/responses_error.rs`, `codex-rs/codex-api/src/api_bridge.rs`, `codex-rs/core/src/client.rs`):
+
+- Removed the local 3-minute overload/rate-limit wall-clock cap, 5-minute transport recovery wall-clock cap, synthetic 30s/60s overload sleeps, and the 3-attempt WebSocket cap. Server-requested `Retry-After` deadlines are honored monotonically, bounded only by retry count (`maxRetries`, default 5, max 100) and Pi's `retry.provider.maxRetryDelayMs` (`60000` default; `0` disables the limit).
+- `server_is_overloaded`, `policy_capacity_unavailable`, and non-quota HTTP `429` (including WebSocket handshake rejections with parsed JSON error bodies and wrapped 429 error frames) are server-directed: provider retries happen only when `Retry-After` is present, and the provider stops immediately without falling back to SSE when it is absent.
+- `slow_down` and statusless `rate_limit_exceeded` use `Retry-After` headers, then plaintext `"try again in ..."` delays, then 200ms exponential backoff with ±10% jitter.
+- Exhausting WebSocket retries on a retryable error computes the `max(5m, Retry-After)` SSE cooldown before waiting out any server `Retry-After` deadline, then switches to SSE with the remaining cooldown (if any) before re-enabling WebSockets. `426`, advertised send-limit rejections, and pre-text `1009` closes retain permanent session-wide SSE fallback.
+- Rejecting a wait above `maxRetryDelayMs` or exhausting retries with an active server cooldown emits a non-retryable final message (with UTC retry time when representable) so Pi's outer auto-retry does not bypass the server's cooldown. Ordinary transient transport exhaustion preserves the underlying failure text, and terminal provider errors without an active server cooldown preserve their upstream message text (Pi's outer classifier still evaluates that text).
+
+Compared against stock Pi `1.9.0` (`openai-codex-responses.js`): stock Pi still stops WebSockets on the first pre-start error and defaults SSE `maxRetries` to `0`, while honoring `maxRetryDelayMs` (`60000` default, `0` disables). Upstream Codex `68a2a735ea` still leaves `interrupt_on_cancel` disabled by default.
 
 ## Pi 1.8 WebSocket continuation
 

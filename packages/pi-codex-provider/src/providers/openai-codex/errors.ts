@@ -10,6 +10,12 @@ export function codexErrorMessage(
 	if (code === "bio_policy")
 		return "This content was flagged for possible biological risk.";
 	if (code === "flex_unavailable") return "Flex capacity unavailable.";
+	if (code === "misalignment_policy_violation")
+		return "This request was blocked due to a misalignment policy violation.";
+	if (code === "policy_capacity_unavailable")
+		return "Policy-restricted capacity is unavailable. Please try again later.";
+	if (code === "server_is_overloaded")
+		return "Selected model is at capacity. Please try a different model.";
 	return message;
 }
 
@@ -36,7 +42,7 @@ export function codexRetryAfterDeadline(
 }
 
 const TERMINAL_RATE_LIMIT_PATTERN =
-	/GoUsageLimitError|FreeUsageLimitError|Monthly usage limit reached|usage_limit_reached|usage_not_included|available balance|insufficient_quota|out of budget|quota exceeded/i;
+	/GoUsageLimitError|FreeUsageLimitError|Monthly usage limit reached|usage_limit_reached|usage_not_included|available balance|insufficient_quota|credit_balance_exhausted|organization_usage_limit_exceeded|api_key_spend_limit_exceeded|project_spend_limit_exceeded|organization_spend_limit_exceeded|spend_limit_reached|out of budget|quota exceeded/i;
 
 type CodexErrorEnvelope = {
 	status_code?: number | undefined;
@@ -269,20 +275,21 @@ async function readErrorResponseText(
 	}
 }
 
-export async function parseErrorResponse(
-	response: Response,
-	signal?: AbortSignal,
-): Promise<{
+export function parseCodexErrorBody(
+	raw: string,
+	status: number,
+	headers: Record<string, string | number | undefined>,
+	fallbackMessage: string,
+): {
 	message: string;
 	friendlyMessage?: string | undefined;
 	code?: string | undefined;
-}> {
-	const raw = await readErrorResponseText(response, signal);
-	let message = raw || response.statusText || "Request failed";
+} {
+	let message = raw || fallbackMessage;
 	let friendlyMessage: string | undefined;
 	let code: string | undefined;
-	if (response.status === 403) {
-		const encoded = response.headers.get("x-error-json");
+	if (status === 403) {
+		const encoded = header(headers, "x-error-json");
 		const decoded = encoded
 			? parseJsonObject(Buffer.from(encoded, "base64").toString("utf8"))
 			: undefined;
@@ -310,8 +317,8 @@ export async function parseErrorResponse(
 		};
 		friendlyMessage = formatCodexUsageLimitError({
 			...parsed,
-			status_code: response.status,
-			headers: Object.fromEntries(response.headers.entries()),
+			status_code: status,
+			headers,
 		});
 		const err = parsed?.error;
 		if (err) {
@@ -333,7 +340,7 @@ export async function parseErrorResponse(
 			message =
 				friendlyMessage || codexErrorMessage(code, err.message) || message;
 		}
-		if (response.status === 403) {
+		if (status === 403) {
 			// Workspace rejections use detail.code before error.code upstream.
 			code = asString(parsed?.detail?.code) ?? code;
 			message = asString(parsed?.detail?.message) ?? message;
@@ -346,4 +353,21 @@ export async function parseErrorResponse(
 		friendlyMessage,
 		...(code ? { code } : {}),
 	};
+}
+
+export async function parseErrorResponse(
+	response: Response,
+	signal?: AbortSignal,
+): Promise<{
+	message: string;
+	friendlyMessage?: string | undefined;
+	code?: string | undefined;
+}> {
+	const raw = await readErrorResponseText(response, signal);
+	return parseCodexErrorBody(
+		raw,
+		response.status,
+		Object.fromEntries(response.headers.entries()),
+		response.statusText || "Request failed",
+	);
 }

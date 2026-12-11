@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-ai";
 import {
 	DEFAULT_STREAM_IDLE_TIMEOUT_MS,
-	MAX_WEBSOCKET_RECOVERY_RETRIES,
+	DEFAULT_WEBSOCKET_FALLBACK_COOLDOWN_MS,
 } from "./constants.ts";
 import { createErrorMessage, NonRetryableProviderError } from "./errors.ts";
 import { resolveCodexWebSocketUrl } from "./headers.ts";
@@ -32,6 +32,7 @@ import { serializeCodexRequest } from "./request-serialization.ts";
 import {
 	assertSuccessfulCodexOutput,
 	CodexProtocolError,
+	codexStreamRetryAfterDeadline,
 	isCodexApiError,
 	isRetryableCodexStreamError,
 	processCodexResponsesStream,
@@ -122,7 +123,6 @@ export function createCodexTransportStream<TApi extends Api>(
 					})
 			: undefined;
 		let diagnosticsFailureRecorded = false;
-		let recoveryForCleanup: CodexRecoveryBudget | undefined;
 		const recordFailure = (transport: "websocket" | "sse", error: unknown) => {
 			if (!diagnostics) return;
 			diagnosticsFailureRecorded = true;
@@ -149,19 +149,11 @@ export function createCodexTransportStream<TApi extends Api>(
 			const streamMaxRetries = codexStreamMaxRetries(effectiveOptions);
 			const callerSignal = effectiveOptions.signal;
 			const recovery = new CodexRecoveryBudget(effectiveOptions);
-			recoveryForCleanup = recovery;
-			let websocketRecoveryRetries = 0;
 			let streamStarted = false;
 			if (transport !== "sse") {
 				validateWebSocketTimeoutOptions(effectiveOptions);
 				for (let attempt = 0; attempt <= streamMaxRetries; attempt++) {
 					if (attempt > 0) output = newOutput();
-					if (recovery.recoveryDeadlineAt !== undefined)
-						websocketRecoveryRetries++;
-					const attemptSignal = recovery.signal();
-					const attemptOptions = attemptSignal
-						? { ...effectiveOptions, signal: attemptSignal.signal }
-						: effectiveOptions;
 					let websocketStarted = false;
 					let websocketOutputEmitted = false;
 					let requestBytes: number | undefined;
@@ -187,7 +179,7 @@ export function createCodexTransportStream<TApi extends Api>(
 									stream.push({ type: "start", partial: output });
 								}
 							},
-							attemptOptions,
+							effectiveOptions,
 							deps.turnState,
 							diagnostics
 								? {
@@ -210,7 +202,6 @@ export function createCodexTransportStream<TApi extends Api>(
 						if (callerSignal?.aborted) throw new Error("Request was aborted");
 						finalizeUsage(output);
 						assertSuccessfulCodexOutput(output);
-						if (recovery.expired()) throw recovery.deadlineError();
 						timing.finish("completed");
 						recordUsage(diagnostics, lane, "websocket", output);
 						await deps.recordUsage?.(
@@ -240,46 +231,29 @@ export function createCodexTransportStream<TApi extends Api>(
 						const upgradeRequired = isWebSocketUpgradeRequiredError(error);
 						const unauthorized = isWebSocketUnauthorizedError(error);
 						const retryableWebSocketError =
+							!(error instanceof NonRetryableProviderError) &&
 							(isCodexApiError(error) || !isPermanentWebSocketError(error)) &&
 							isRetryableCodexStreamError(error);
 						const connectionFailure =
 							!isCodexApiError(error) && isWebSocketConnectionError(error);
-						if (
-							recovery.expired() &&
-							!retryableWebSocketError &&
-							(error instanceof CodexProtocolError || isCodexApiError(error))
-						)
-							throw error;
-						if (!recovery.expired())
-							recovery.recordTransportFailure(
-								retryableWebSocketError &&
-									connectionFailure &&
-									!upgradeRequired &&
-									!messageTooBig &&
-									!unauthorized
-									? error
-									: undefined,
-							);
-						if (retryableWebSocketError && connectionFailure) {
-							recovery.start();
-						}
-						const retryPlan = recovery.planRetry(error, attempt + 1);
-						const websocketRecoveryExhausted =
-							recovery.expired() ||
-							(retryableWebSocketError &&
-								(websocketRecoveryRetries >= MAX_WEBSOCKET_RECOVERY_RETRIES ||
-									(recovery.recoveryDeadlineAt !== undefined &&
-										retryPlan.delayMs !== undefined &&
-										retryPlan.delayMs >=
-											recovery.recoveryDeadlineAt - performance.now())));
+						recovery.recordTransportFailure(
+							retryableWebSocketError &&
+								connectionFailure &&
+								!upgradeRequired &&
+								!messageTooBig &&
+								!unauthorized
+								? error
+								: undefined,
+						);
 						const immediateFallback =
 							!(error instanceof CodexProtocolError) &&
 							(upgradeRequired || messageTooBig || unauthorized);
+						const retryPlan = recovery.planRetry(error, attempt + 1);
 						const fallbackArmed =
-							!retryPlan.rejection &&
-							(immediateFallback ||
-								websocketRecoveryExhausted ||
-								(retryableWebSocketError && attempt >= streamMaxRetries));
+							immediateFallback ||
+							(!retryPlan.rejection &&
+								retryableWebSocketError &&
+								attempt >= streamMaxRetries);
 						appendAssistantMessageDiagnostic(
 							output,
 							createAssistantMessageDiagnostic(
@@ -300,7 +274,6 @@ export function createCodexTransportStream<TApi extends Api>(
 						);
 						if (
 							!immediateFallback &&
-							!websocketRecoveryExhausted &&
 							retryableWebSocketError &&
 							attempt < streamMaxRetries &&
 							!retryPlan.rejection
@@ -313,19 +286,18 @@ export function createCodexTransportStream<TApi extends Api>(
 								delayMs: retryPlan.delayMs,
 								failure: codexDiagnosticsFailure(error),
 							});
-							try {
-								await recovery.waitBeforeRetry(error, retryPlan, true);
-								continue;
-							} catch (waitError) {
-								if (callerSignal?.aborted || !recovery.expired())
-									throw waitError;
-							}
+							await recovery.waitBeforeRetry(error, retryPlan);
+							continue;
 						}
-						if (retryPlan.rejection && retryableWebSocketError) {
+						if (
+							!immediateFallback &&
+							retryPlan.rejection &&
+							retryableWebSocketError
+						) {
 							recordFailure("websocket", retryPlan.rejection);
 							throw retryPlan.rejection;
 						}
-						if (!fallbackArmed && !recovery.expired()) {
+						if (!fallbackArmed) {
 							recordFailure("websocket", error);
 							if (
 								websocketStarted &&
@@ -338,18 +310,27 @@ export function createCodexTransportStream<TApi extends Api>(
 							}
 							throw error;
 						}
-						// A transport switch is still another request to the same backend.
-						// SSE gets its own bounded window, never the exhausted WebSocket signal.
-						recovery.start(true);
-						if (
-							!immediateFallback &&
-							(retryPlan.serverDirected || retryPlan.overload)
-						)
-							await recovery.waitBeforeRetry(error, retryPlan);
-						// A transient failure says nothing about the next request's connectivity.
-						// Only known WebSocket incompatibilities justify session-wide fallback.
-						if (upgradeRequired || messageTooBig)
+						const fallbackUntil =
+							upgradeRequired || messageTooBig || unauthorized
+								? undefined
+								: Math.max(
+										performance.now() + DEFAULT_WEBSOCKET_FALLBACK_COOLDOWN_MS,
+										codexStreamRetryAfterDeadline(error) ?? 0,
+									);
+						// Changing transport must not bypass the server's retry deadline.
+						if (!immediateFallback) {
+							await recovery.waitForServerAdvice(error);
+						}
+						if (upgradeRequired || messageTooBig) {
 							recordWebSocketSseFallback(effectiveOptions?.sessionId);
+						} else if (
+							fallbackUntil !== undefined &&
+							performance.now() < fallbackUntil
+						) {
+							recordWebSocketSseFallback(effectiveOptions?.sessionId, {
+								until: fallbackUntil,
+							});
+						}
 						diagnostics?.({
 							type: "fallback",
 							lane,
@@ -365,8 +346,6 @@ export function createCodexTransportStream<TApi extends Api>(
 						});
 						output = newOutput();
 						break;
-					} finally {
-						attemptSignal?.cleanup();
 					}
 				}
 			}
@@ -383,11 +362,6 @@ export function createCodexTransportStream<TApi extends Api>(
 			for (let attempt = 0; attempt <= streamMaxRetries; attempt++) {
 				if (attempt > 0) output = newOutput();
 				if (callerSignal?.aborted) throw new Error("Request was aborted");
-				if (recovery.expired()) throw recovery.deadlineError();
-				const sseSignal = recovery.signal();
-				const sseOptions = sseSignal
-					? { ...effectiveOptions, signal: sseSignal.signal }
-					: effectiveOptions;
 				const responseItems: unknown[] = [];
 				let timing: CodexAttemptTiming | undefined;
 				try {
@@ -405,7 +379,7 @@ export function createCodexTransportStream<TApi extends Api>(
 						model,
 						sseBody,
 						baseSseHeaders,
-						sseOptions,
+						effectiveOptions,
 						deps.turnState,
 						() => {
 							timing = requestTiming.start(lane, "sse");
@@ -429,10 +403,6 @@ export function createCodexTransportStream<TApi extends Api>(
 							});
 							return timing;
 						},
-						() => {
-							recovery.start();
-							return recovery.recoveryController?.signal;
-						},
 					);
 					if (!response.body) throw new Error("No response body");
 					if (!streamStarted) {
@@ -440,12 +410,12 @@ export function createCodexTransportStream<TApi extends Api>(
 						stream.push({ type: "start", partial: output });
 					}
 					await processCodexResponsesStream(
-						parseSSE(response, sseOptions?.signal, sseIdleTimeoutMs),
+						parseSSE(response, effectiveOptions?.signal, sseIdleTimeoutMs),
 						output,
 						stream,
 						model,
 						{
-							...sseOptions,
+							...effectiveOptions,
 							onOutputItemDone: (item) => responseItems.push(item),
 							onProviderStreamEvent: (event, eventModel) => {
 								timing?.observe(event);
@@ -459,11 +429,6 @@ export function createCodexTransportStream<TApi extends Api>(
 					finalizeUsage(output);
 					if (callerSignal?.aborted) throw new Error("Request was aborted");
 					assertSuccessfulCodexOutput(output);
-					if (recovery.expired()) {
-						const error = recovery.deadlineError();
-						recordFailure("sse", error);
-						throw error;
-					}
 					timing?.finish("completed");
 					recordUsage(diagnostics, lane, "sse", output);
 					await deps.recordUsage?.(
@@ -495,20 +460,9 @@ export function createCodexTransportStream<TApi extends Api>(
 					const retryable =
 						!(error instanceof NonRetryableProviderError) &&
 						isRetryableCodexStreamError(error);
-					// Recovery-triggered aborts must not replace the failure that started it.
-					if (!recovery.expired() || isCodexApiError(error) || !retryable) {
-						recovery.recordTransportFailure(
-							retryable && !isCodexApiError(error) ? error : undefined,
-						);
-					}
-					if (recovery.expired()) {
-						// A completed terminal response wins over an older transport failure.
-						if (!retryable) throw error;
-						const deadlineError = recovery.deadlineError();
-						recordFailure("sse", deadlineError);
-						throw deadlineError;
-					}
-					if (retryable) recovery.start();
+					recovery.recordTransportFailure(
+						retryable && !isCodexApiError(error) ? error : undefined,
+					);
 					const retryPlan = recovery.planRetry(error, attempt + 1);
 					appendAssistantMessageDiagnostic(
 						output,
@@ -548,10 +502,9 @@ export function createCodexTransportStream<TApi extends Api>(
 					if (retryable)
 						throw recovery.exhaustedError(
 							"Codex stream retry budget was exhausted before a response completed.",
+							error,
 						);
 					throw error;
-				} finally {
-					sseSignal?.cleanup();
 				}
 			}
 		} catch (error) {
@@ -575,7 +528,6 @@ export function createCodexTransportStream<TApi extends Api>(
 				),
 			});
 		} finally {
-			recoveryForCleanup?.close();
 			await request.close();
 			deps.onStreamSettled?.();
 		}

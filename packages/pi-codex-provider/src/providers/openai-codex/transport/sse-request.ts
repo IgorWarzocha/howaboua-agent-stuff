@@ -1,11 +1,7 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { CodexAttemptTiming } from "../diagnostic-timing.ts";
 import { DEFAULT_SSE_HEADER_TIMEOUT_MS } from "../constants.ts";
-import {
-	codexRetryAfterDeadline,
-	isRetryableStreamStatus,
-	parseErrorResponse,
-} from "../errors.ts";
+import { codexRetryAfterDeadline, parseErrorResponse } from "../errors.ts";
 import {
 	CODEX_TURN_STATE_HEADER,
 	withCodexTurnStateHeader,
@@ -27,7 +23,6 @@ export async function openCodexSSE<TApi extends Api>(
 	options: OpenAICodexStreamOptions | undefined,
 	turnState: CodexTurnState | undefined,
 	startAttempt: () => CodexAttemptTiming,
-	onRetryableResponse: () => AbortSignal | undefined,
 ): Promise<Response> {
 	// The logical stream loop owns retries, including failures before headers.
 	if (options?.signal?.aborted) throw new Error("Request was aborted");
@@ -66,21 +61,12 @@ export async function openCodexSSE<TApi extends Api>(
 		headerTimeout?.clear();
 	}
 
-	let errorSignal: ReturnType<typeof combineAbortSignals> | undefined;
 	try {
 		// Capture the deadline before reading the body or notifying response hooks.
 		const retryAfter = codexRetryAfterDeadline(
 			response.headers.get("retry-after"),
 			response.headers.get("retry-after-ms"),
 		);
-		// Known failed headers start recovery even if the error body never finishes.
-		// The parsed body still owns fatal-code classification, not this clock.
-		if (!response.ok && isRetryableStreamStatus(response.status)) {
-			errorSignal = combineAbortSignals([
-				combinedSignal.signal,
-				onRetryableResponse(),
-			]);
-		}
 		if (response.ok)
 			turnState?.capture(response.headers.get(CODEX_TURN_STATE_HEADER));
 		await options?.onResponse?.(
@@ -89,10 +75,7 @@ export async function openCodexSSE<TApi extends Api>(
 		);
 		if (response.ok) return response;
 
-		const info = await parseErrorResponse(
-			response,
-			errorSignal?.signal ?? combinedSignal.signal,
-		);
+		const info = await parseErrorResponse(response, combinedSignal.signal);
 		const message = info.friendlyMessage || info.message;
 		const error = createCodexHttpError(
 			message,
@@ -103,7 +86,6 @@ export async function openCodexSSE<TApi extends Api>(
 		timing.finish("failed");
 		throw error;
 	} finally {
-		errorSignal?.cleanup();
 		combinedSignal.cleanup();
 	}
 }

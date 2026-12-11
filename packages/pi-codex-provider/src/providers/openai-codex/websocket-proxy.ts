@@ -1,5 +1,34 @@
-import type { ProviderEnv } from "./types.ts";
+import type { ProviderEnv, WebSocketLike } from "./types.ts";
+import { codexRetryAfterDeadline, parseCodexErrorBody } from "./errors.ts";
+import { createCodexHttpError } from "./stream-events.ts";
 import { captureWebSocketMessageLimit } from "./websocket-size.ts";
+
+const MAX_WEBSOCKET_HANDSHAKE_ERROR_BYTES = 64 * 1024;
+const websocketHandshakeErrors = new WeakMap<WebSocketLike, Error>();
+
+function firstHeaderValue(
+	value: string | string[] | undefined,
+): string | undefined {
+	return Array.isArray(value) ? value[0] : value;
+}
+
+function normalizeNodeHeaders(
+	headers: Record<string, string | string[] | undefined>,
+): Record<string, string | undefined> {
+	const record: Record<string, string | undefined> = {};
+	for (const [key, value] of Object.entries(headers)) {
+		record[key] = Array.isArray(value) ? value.join(", ") : value;
+	}
+	return record;
+}
+
+export function consumeWebSocketHandshakeError(
+	socket: WebSocketLike,
+): Error | undefined {
+	const error = websocketHandshakeErrors.get(socket);
+	if (error) websocketHandshakeErrors.delete(socket);
+	return error;
+}
 
 const PROXY_ENV_KEYS = new Set([
 	"all_proxy",
@@ -45,6 +74,75 @@ export async function createWebSocket(
 				socket,
 				response.headers["x-codex-websocket-max-message-bytes"],
 			);
+		});
+		socket.once("unexpected-response", (_request, response) => {
+			const status = response.statusCode ?? 0;
+			const retryAfter = codexRetryAfterDeadline(
+				firstHeaderValue(response.headers["retry-after"]),
+				firstHeaderValue(response.headers["retry-after-ms"]),
+			);
+			const normalizedHeaders = normalizeNodeHeaders(response.headers);
+			const chunks: Buffer[] = [];
+			let totalBytes = 0;
+			let finished = false;
+			const finish = (aborted = false) => {
+				if (finished) return;
+				finished = true;
+				response.removeListener("data", onData);
+				response.removeListener("end", onEnd);
+				response.removeListener("close", onEnd);
+				response.removeListener("error", onEnd);
+				socket.removeListener("close", onSocketClose);
+				signal?.removeEventListener("abort", onAbort);
+				if (!aborted) {
+					const raw = Buffer.concat(chunks).toString("utf8");
+					const fallbackMessage = `Unexpected server response: ${status}`;
+					if (status >= 100 && status <= 599) {
+						const info = parseCodexErrorBody(
+							raw,
+							status,
+							normalizedHeaders,
+							fallbackMessage,
+						);
+						websocketHandshakeErrors.set(
+							socket,
+							createCodexHttpError(
+								info.friendlyMessage || info.message,
+								info.code,
+								status,
+								retryAfter,
+							),
+						);
+					} else {
+						websocketHandshakeErrors.set(socket, new Error(fallbackMessage));
+					}
+				}
+				response.destroy();
+				socket.terminate();
+			};
+			const onData = (chunk: Buffer | string) => {
+				const buffer = Buffer.isBuffer(chunk)
+					? chunk
+					: Buffer.from(chunk, "utf8");
+				const remaining = MAX_WEBSOCKET_HANDSHAKE_ERROR_BYTES - totalBytes;
+				if (remaining > 0) {
+					chunks.push(
+						buffer.length > remaining ? buffer.subarray(0, remaining) : buffer,
+					);
+					totalBytes += Math.min(buffer.length, remaining);
+				}
+				if (totalBytes >= MAX_WEBSOCKET_HANDSHAKE_ERROR_BYTES) finish();
+			};
+			const onEnd = () => finish();
+			const onSocketClose = () => finish(true);
+			const onAbort = () => finish(true);
+			response.on("data", onData);
+			response.once("end", onEnd);
+			response.once("close", onEnd);
+			response.once("error", onEnd);
+			socket.once("close", onSocketClose);
+			signal?.addEventListener("abort", onAbort, { once: true });
+			if (signal?.aborted) onAbort();
 		});
 		// ws emits errors even after abort or listener removal.
 		socket.on("error", () => {});
