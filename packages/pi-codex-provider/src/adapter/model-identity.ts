@@ -2,6 +2,15 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import { isCodexTransportModel } from "./codex-tool-provider.ts";
 export { isCodexTransportModel };
 
+export function supportsCodexReasoningUpdates(
+	model: Model<Api> | undefined,
+): boolean {
+	return (
+		isCodexTransportModel(model) &&
+		model.compat?.supportsMidConvoEffort === true
+	);
+}
+
 export function isCanonicalCodexBaseUrl(
 	value: string | null | undefined,
 ): boolean {

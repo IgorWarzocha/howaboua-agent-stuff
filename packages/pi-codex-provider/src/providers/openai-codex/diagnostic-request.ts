@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { effectiveCodexEffort } from "../../adapter/reasoning-updates.ts";
 import { isResponsesLiteRequest } from "./responses-lite.ts";
 import type { CodexRequestDiagnostics, ResponsesBody } from "./types.ts";
 
@@ -66,7 +67,7 @@ export function codexRequestDiagnostics(
 	const kind =
 		metadata?.["x-openai-subagent"] ?? headers.get("x-openai-subagent");
 	const guardianReviewer = headers.get("x-codex-guardian") === "reviewer";
-	const effort = body.reasoning?.effort;
+	const effort = effectiveCodexEffort(body);
 	const tier = body.service_tier;
 	const lite = isResponsesLiteRequest(body);
 	const first = body.input[0] as Record<string, unknown> | undefined;
@@ -120,9 +121,16 @@ export function codexRequestDiagnostics(
 		headersSent,
 		reasoningEffort:
 			effort &&
-			["none", "minimal", "low", "medium", "high", "xhigh", "max"].includes(
-				effort,
-			)
+			[
+				"none",
+				"minimal",
+				"low",
+				"medium",
+				"high",
+				"xhigh",
+				"max",
+				"disabled",
+			].includes(effort)
 				? effort
 				: effort
 					? "other"

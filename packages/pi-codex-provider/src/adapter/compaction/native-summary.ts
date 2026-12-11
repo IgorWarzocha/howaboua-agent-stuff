@@ -107,11 +107,13 @@ export async function summarizeNativeCompactionBranch(
 				throw new Error(
 					"Summary model did not produce a Responses-compatible request",
 				);
+			// This isolated summary uses its own selected effort, not the live
+			// branch's selector changes or Persistent override.
 			const input = normalizeRemoteCompactionV2PromptInput([
 				...details.compactedWindow,
 				...liveTail,
 				...payload["input"],
-			]);
+			]).filter((item) => item["type"] !== "configuration_update");
 			return {
 				...payload,
 				input,

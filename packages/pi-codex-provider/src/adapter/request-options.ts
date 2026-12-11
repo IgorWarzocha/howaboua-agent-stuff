@@ -7,6 +7,7 @@ export function applyCodexRequestOptions(
 	options: {
 		modelId?: string | undefined;
 		serviceTier: boolean;
+		persistent: boolean;
 	},
 ): unknown {
 	if (!isObject(payload)) return payload;
@@ -16,8 +17,13 @@ export function applyCodexRequestOptions(
 	const serviceTier = options.serviceTier
 		? resolveFastModeServiceTier(config.openai.fast, modelId)
 		: undefined;
+	// This is the fresh-window effort. The developer bridge pins the original
+	// effort instead once chronological configuration updates are present.
+	const persistent = options.persistent && modelId === options.modelId;
+	const reasoning = isObject(payload["reasoning"]) ? payload["reasoning"] : {};
 	return {
 		...payload,
+		...(persistent ? { reasoning: { ...reasoning, effort: "disabled" } } : {}),
 		...(serviceTier ? { service_tier: serviceTier } : {}),
 		text: { ...text, verbosity: config.openai.verbosity },
 	};

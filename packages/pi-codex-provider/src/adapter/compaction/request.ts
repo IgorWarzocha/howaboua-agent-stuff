@@ -35,6 +35,7 @@ import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
 import { prepareRequestAudioInput } from "../../providers/openai-codex/audio-input.ts";
 import { prepareResponsesLiteConversationInput } from "../../providers/openai-codex/responses-lite.ts";
 import { codexReasoningUpdates } from "../reasoning-updates.ts";
+import { isPersistent, supportsPersistent } from "../../persistent/state.ts";
 import { projectCodexDeveloperHistory } from "../developer-history.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -49,12 +50,15 @@ function buildCompactionReasoning(
 	branchEntries: SessionEntry[],
 ): NativeCompactionRequestOptions["reasoning"] {
 	const level = pi.getThinkingLevel();
-	if (!compactionTargetModel.reasoning || level === "off") return undefined;
+	if (!compactionTargetModel.reasoning) return undefined;
 	const initialEffort = codexReasoningUpdates(
 		projectCodexDeveloperHistory(branchEntries),
 		compactionTargetModel,
 	)[0]?.initialEffort;
 	if (initialEffort) return { effort: initialEffort, summary: "auto" };
+	if (supportsPersistent(compactionTargetModel) && isPersistent(ctx))
+		return { effort: "disabled", summary: "auto" };
+	if (level === "off") return undefined;
 	const clampedLevel = clampThinkingLevel(
 		compactionTargetModel,
 		level as ModelThinkingLevel,

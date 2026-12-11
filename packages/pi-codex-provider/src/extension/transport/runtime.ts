@@ -46,6 +46,7 @@ import { appendCodexAuxiliaryUsage } from "../../codex-usage/auxiliary-usage.ts"
 import { codexCacheSessionId } from "../../providers/openai-codex/cache-session.ts";
 import { getToolkitToolLayout } from "../tool-layout.ts";
 import { createCacheKeepaliveScheduler } from "./keepalive-scheduler.ts";
+import { isPersistent } from "../../persistent/state.ts";
 
 export type ScheduledPrewarmResult =
 	| { status: "ready"; usage?: CodexPrewarmUsage; socketReused?: boolean }
@@ -74,12 +75,6 @@ interface PreparedKeepaliveRequest {
 	responsesLite: boolean;
 	headers: OpenAICodexStreamOptions["headers"];
 	clientIdentity: OpenAICodexStreamOptions["identity"];
-}
-
-function prewarmReasoningOption(
-	level: ReturnType<ExtensionAPI["getThinkingLevel"]>,
-): Pick<OpenAICodexStreamOptions, "reasoning"> | Record<never, never> {
-	return level === "off" ? {} : { reasoning: level };
 }
 
 export function createCodexExtensionTransport(
@@ -127,7 +122,7 @@ export function createCodexExtensionTransport(
 		JSON.stringify({
 			sessionId: ctx.sessionManager.getSessionId(),
 			model: ctx.model,
-			reasoning: pi.getThinkingLevel(),
+			reasoning: isPersistent(ctx) ? "disabled" : pi.getThinkingLevel(),
 			openai: state.config.openai,
 			compaction: state.config.compaction,
 			toolkitLayout: getToolkitToolLayout(pi, ctx),
@@ -144,15 +139,8 @@ export function createCodexExtensionTransport(
 			hasPendingCodexReasoningUpdate(projectContextMessages(ctx))
 		)
 			return undefined;
-		const reasoning = prewarmReasoningOption(pi.getThinkingLevel());
-		const identity = requestIdentity(ctx);
-		return {
-			model,
-			config,
-			reasoning,
-			identity,
-			key: identity,
-		};
+		// The captured body already carries the pinned effort and all overrides.
+		return { model, config };
 	};
 	const startPrewarm = (
 		ctx: ExtensionContext,
@@ -162,9 +150,9 @@ export function createCodexExtensionTransport(
 		const plan = buildPrewarmPlan(ctx);
 		if (!plan) return undefined;
 		const generate = keepaliveStrategy === "generated-current";
-		const { model, config, reasoning, key: requestKey } = plan;
+		const { model, config } = plan;
 		const prewarmKey = JSON.stringify({
-			requestKey,
+			requestKey: preparedRequest.identity,
 			generate,
 			body: preparedRequest.body,
 		});
@@ -211,7 +199,6 @@ export function createCodexExtensionTransport(
 					transport: pi.getSettings().transport ?? "auto",
 					sessionId,
 					signal: controller.signal,
-					...reasoning,
 					textVerbosity: config.openai.verbosity,
 					serviceTier: resolveFastModeServiceTier(config.openai.fast, model.id),
 				};

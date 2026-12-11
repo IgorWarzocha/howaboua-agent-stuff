@@ -9,17 +9,29 @@ const BRIEFING_CHANNEL = "@howaboua/pi-codex-conversion/context-briefings/v1";
 export function registerProviderContextBriefingHost(
 	pi: ExtensionAPI,
 	isToolkitLoaded: () => boolean,
+	record: (
+		ctx: ExtensionContext,
+		messages: readonly AgentMessage[],
+	) => Promise<void>,
 ): () => void {
 	return pi.events.on(BRIEFING_CHANNEL, (value) => {
 		const request = value as
-			| { protocol?: unknown; action?: unknown; available?: boolean }
+			| { protocol: 1; action: "available"; available?: boolean }
+			| {
+					protocol: 1;
+					action: "record";
+					ctx: ExtensionContext;
+					messages?: readonly AgentMessage[];
+					pending: Promise<void>[];
+			  }
 			| undefined;
-		if (
-			request?.protocol === 1 &&
-			request.action === "available" &&
-			!isToolkitLoaded()
-		)
+		if (request?.protocol !== 1) return;
+		if (request.action === "available" && !isToolkitLoaded())
 			request.available = true;
+		// Both hosts project new entries after this batch. Record before the
+		// toolkit checks whether a normal current-time reminder is due.
+		if (request.action === "record" && request.messages)
+			request.pending.push(record(request.ctx, request.messages));
 	});
 }
 
