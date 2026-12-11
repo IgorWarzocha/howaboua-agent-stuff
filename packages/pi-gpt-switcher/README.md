@@ -50,11 +50,10 @@ pi -e npm:@howaboua/pi-gpt-switcher
 ## How it works
 
 The commands use Pi's model registry and normal provider authentication. If a
-model is unavailable or the OpenAI Codex credentials are missing, the command
-reports that instead of changing the current model.
+custom Codex catalogue omits a model, its shortcut reports it as unavailable
+without adding it back. Missing credentials also leave the current model unchanged.
 
 The shortcuts work with Pi's built-in Codex provider. For local audio files on Astra, install [Pi Codex Provider](../pi-codex-provider) and [Pi Codex Conversion](../pi-codex-conversion).
-An extension-supplied native Codex provider keeps control of its model catalogue.
 
 Pi clamps the requested reasoning level automatically if the selected model
 supports fewer levels.

@@ -12,41 +12,7 @@ const UNKNOWN_SUBSCRIPTION_COST = {
 	cacheWrite: 0,
 };
 
-const SUPPLEMENTAL_MODELS: Model<"openai-codex-responses">[] = [
-	{
-		id: "gpt-6.3-astra",
-		name: "GPT-6.3 Astra",
-		api: "openai-codex-responses",
-		provider: "openai-codex",
-		baseUrl: DEFAULT_CODEX_BASE_URL,
-		reasoning: true,
-		input: ["text", "image"],
-		cost: {
-			input: 8,
-			output: 40,
-			cacheRead: 0.4,
-			cacheWrite: 10,
-			tiers: [
-				{
-					inputTokensAbove: 272_000,
-					input: 16,
-					output: 60,
-					cacheRead: 0.8,
-					cacheWrite: 20,
-				},
-			],
-		},
-		contextWindow: 272_000,
-		maxTokens: 128_000,
-		thinkingLevelMap: { off: null, minimal: "low", xhigh: "xhigh", max: "max" },
-		compat: {
-			supportsOpenAIGrammarTools: true,
-			supportsMidConvoSystemMessages: true,
-			supportsMidConvoEffort: true,
-			supportsAdditionalTools: true,
-			supportsToolSearch: true,
-		},
-	},
+const DAYBREAK_MODELS: Model<"openai-codex-responses">[] = [
 	{
 		id: "gpt-daybreak-blue-latest",
 		name: "Daybreak Blue",
@@ -104,7 +70,7 @@ export function openAICodexProviderModels(): Model<"openai-codex-responses">[] {
 	const existing = new Set(models.map(({ id }) => id));
 	return [
 		...models,
-		...SUPPLEMENTAL_MODELS.filter(({ id }) => !existing.has(id)),
+		...DAYBREAK_MODELS.filter(({ id }) => !existing.has(id)),
 	].map((model) => {
 		const isGpt56 = /^gpt-5\.6-(?:luna|terra|sol)$/i.test(model.id);
 		// These Codex routes advertise low and above, not the Pi catalogue's Off.
@@ -114,7 +80,6 @@ export function openAICodexProviderModels(): Model<"openai-codex-responses">[] {
 				CODEX_RESERVE_MODEL,
 				"gpt-daybreak-blue-latest",
 				"gpt-daybreak-red-latest",
-				"gpt-6.3-astra",
 				"gpt-6.1-terra",
 				"gpt-6-sol",
 				"gpt-6-luna",
