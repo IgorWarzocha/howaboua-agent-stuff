@@ -20,7 +20,7 @@ Install [Pi Codex Provider](../pi-codex-provider) for Codex transport, native co
 
 With both extensions installed, select **GPT-6.3 Astra** and ask it to listen to a local file, for example: "Where does the guitar come in on `demo.wav`?" The recording goes to the model and stays in the Pi session history.
 
-`read_audio` accepts WAV, MP3, M4A, WebM and Ogg. Keep clips under 46.5 MiB in Code, VM Code and TS Notebook. For recordings longer than 20 minutes, split the file first.
+`read_audio` accepts WAV, MP3, M4A, WebM and Ogg. Keep clips under 46.5 MiB, or under 24 MiB if you run VM Code on Bun. Split recordings longer than 20 minutes first.
 
 Install [Pi Live Voice](../pi-live-voice) for realtime voice, dictation and remote browser control, or [Web Run](../pi-codex-web-run) / [Imagegen](../pi-codex-imagegen) for web search or image generation.
 

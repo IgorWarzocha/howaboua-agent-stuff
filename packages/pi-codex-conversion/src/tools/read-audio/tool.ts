@@ -15,9 +15,6 @@ import { Text } from "@earendil-works/pi-tui";
 import { renderCodexToolCell } from "../../ui/tool-rendering/codex-tool-cell.ts";
 import { MAX_AUDIO_URL_BYTES } from "../code-mode/content-output.ts";
 
-// Reserve the longest supported file MIME prefix and complete base64 groups.
-const NESTED_AUDIO_BYTES =
-	3 * Math.floor((MAX_AUDIO_URL_BYTES - "data:audio/webm;base64,".length) / 4);
 const READ_AUDIO_UNSUPPORTED_MESSAGE =
 	"read_audio requires a model and provider that accept audio tool results";
 
@@ -26,6 +23,7 @@ interface ReadAudioParams {
 }
 
 interface CreateReadAudioToolOptions {
+	nestedResultLimit?(): number | undefined;
 	customRendering?: boolean | undefined;
 	promptSnippet?: boolean | undefined;
 }
@@ -109,9 +107,17 @@ export function createReadAudioTool(
 			// Pi assigns <parent id>/<n> to ctx.executeTool calls. Direct
 			// reads don't cross a worker/host frame and keep the full file limit.
 			const nested = /\/\d+$/.test(toolCallId);
+			// Reserve the JSON envelope, longest MIME prefix and complete base64 groups.
+			const limit = options.nestedResultLimit?.();
+			const urlBytes =
+				limit === undefined
+					? MAX_AUDIO_URL_BYTES
+					: Math.min(MAX_AUDIO_URL_BYTES, limit - 128);
+			const nestedBytes =
+				3 * Math.floor((urlBytes - "data:audio/webm;base64,".length) / 4);
 			const loaded = await readLocalAudioDataUrl(
 				resolvedPath,
-				nested ? NESTED_AUDIO_BYTES : undefined,
+				nested ? nestedBytes : undefined,
 			);
 			signal?.throwIfAborted();
 			if (
