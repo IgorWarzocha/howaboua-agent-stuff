@@ -10,9 +10,25 @@ pi install npm:@howaboua/pi-codex-provider
 
 Requires the latest Pi release and Node.js 22.19 or newer. Select an OpenAI Codex model in Pi and open `/codex-provider` for settings. Uses Pi's existing Codex login.
 
+For audio, select **GPT-6.3 Astra** and install [Pi Codex Conversion](../pi-codex-conversion). Ask Astra to listen to a local recording by path.
+
+If audio exceeds the combined limit, Pi trims clips Astra has already heard. Ordinary turns favour recent clips. OpenAI V2 compaction drops those first to keep more of the prompt eligible for cache reuse. Ask Astra to read a file again if you need it later.
+
+## Persistent mode
+
+On **GPT-6.3 Astra** through Codex, use `/persistent` to toggle the mode or set it explicitly with `/persistent on` and `/persistent off`. To switch it on and start work in one step, give it a task:
+
+```text
+/persistent Monitor the build until it finishes. Investigate any failures and report the result.
+```
+
+Persistent gives Astra a rolling 24-hour working budget and an interruptible sleep tool. It can use more quota. Keep Pi running. A final answer ends the turn. To change modes during a run, stop the turn first.
+
+The choice follows the current session branch through compaction and resume. Other models pause it. New sessions and forks start with it off. Turning it off restores your selected thinking level.
+
 ## OpenAI controls
 
-- **Fast Mode:** choose off, priority processing, or Ultrafast independently for Astra, Sol, Terra, and Luna. Availability depends on the model and account.
+- **Fast Mode:** choose off, priority processing, or Ultrafast independently for Astra, Sol, Terra, and Luna. GPT-6.3 Astra uses priority processing when you select Ultrafast. Availability depends on the model and account.
 - **Daybreak:** use your Codex account's Daybreak access without changing the selected model. Requests stop when support cannot be confirmed. See [OpenAI's Daybreak guide](https://developers.openai.com/api/docs/guides/daybreak).
 - **Verbosity:** set the preferred detail of answers without changing reasoning effort. Outside Codex, **Verbosity outside Codex** applies it to preferred GPT models, all OpenAI Responses models, or selected models only. It inherits your former combined setting independently of the toolkit's scope.
 - **Responses Lite (custom routes):** use OpenAI's lighter Responses request format on custom endpoints with **Codex features (this model)** enabled.

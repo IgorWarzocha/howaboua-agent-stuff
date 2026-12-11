@@ -31,8 +31,11 @@ import type { ToolkitToolLayout } from "../../extension/tool-layout.ts";
 import { resolveFastModeServiceTier } from "../activation/fast-mode.ts";
 import { getCompactionTools } from "./tool-declarations.ts";
 import { resolveCanonicalCompactionPromptInput } from "../../providers/openai-codex/session-continuity.ts";
+import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
+import { prepareRequestAudioInput } from "../../providers/openai-codex/audio-input.ts";
 import { prepareResponsesLiteConversationInput } from "../../providers/openai-codex/responses-lite.ts";
 import { codexReasoningUpdates } from "../reasoning-updates.ts";
+import { isPersistent, supportsPersistent } from "../../persistent/state.ts";
 import { projectCodexDeveloperHistory } from "../developer-history.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -47,12 +50,15 @@ function buildCompactionReasoning(
 	branchEntries: SessionEntry[],
 ): NativeCompactionRequestOptions["reasoning"] {
 	const level = pi.getThinkingLevel();
-	if (!compactionTargetModel.reasoning || level === "off") return undefined;
+	if (!compactionTargetModel.reasoning) return undefined;
 	const initialEffort = codexReasoningUpdates(
 		projectCodexDeveloperHistory(branchEntries),
 		compactionTargetModel,
 	)[0]?.initialEffort;
 	if (initialEffort) return { effort: initialEffort, summary: "auto" };
+	if (supportsPersistent(compactionTargetModel) && isPersistent(ctx))
+		return { effort: "disabled", summary: "auto" };
+	if (level === "off") return undefined;
 	const clampedLevel = clampThinkingLevel(
 		compactionTargetModel,
 		level as ModelThinkingLevel,
@@ -186,7 +192,7 @@ export function buildNativeCompactionInput(args: {
 	latestNativeCompaction: LatestNativeCompactionResolution;
 	serializationOptions?: SerializeResponsesMessagesOptions | undefined;
 }): { input: ResponsesInputItem[]; compactedKeptWindow: boolean } | undefined {
-	const input = serializeActiveSessionToResponsesInput({
+	let input = serializeActiveSessionToResponsesInput({
 		model: args.model,
 		entries: args.allEntries,
 		leafId: args.leafId,
@@ -205,32 +211,36 @@ export function buildNativeCompactionInput(args: {
 		});
 		if (!replay.ok || !replay.rewrittenPayload.input.every(isRecord))
 			return undefined;
-		return {
-			input: replay.rewrittenPayload.input,
-			compactedKeptWindow: false,
-		};
+		input = replay.rewrittenPayload.input;
 	}
 
-	return { input, compactedKeptWindow: true };
+	return { input, compactedKeptWindow: !args.latestNativeCompaction.ok };
 }
 
 export async function resolveCanonicalCompactionReplay(args: {
 	responsesFormat: ResponsesFormat;
 	sessionId: string;
-	model: string;
+	model: Model<Api>;
 	identity?: { url: string; accountId: string } | undefined;
 	reconstructedInput: readonly ResponsesInputItem[];
 }) {
+	// Match the last sampling request under its original policy. Reversing
+	// admission before validation could resurrect clips it already omitted.
+	const samplingInput = prepareRequestAudioInput(
+		args.reconstructedInput,
+		supportsAudioInput(args.model),
+		"response",
+	);
 	const reconstructedInput =
 		args.responsesFormat === "responses-lite"
 			? await prepareResponsesLiteConversationInput(
-					args.reconstructedInput,
+					samplingInput,
 					args.sessionId,
 				)
-			: args.reconstructedInput;
+			: samplingInput;
 	return resolveCanonicalCompactionPromptInput(
 		args.sessionId,
-		args.model,
+		args.model.id,
 		args.identity,
 		reconstructedInput,
 	);

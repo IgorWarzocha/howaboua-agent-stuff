@@ -139,10 +139,13 @@ export function executePiBoard(
 	const write = MUTATIONS.has(params.action);
 	if (write) checkMutationBudget(caller.agentName, params);
 	validateMutation(params);
+	const exists = existsSync(caller.databasePath);
 	if (write) {
 		const identityAliases = new Map(aliases);
 		for (const value of [
-			...(params.notify ?? []).filter((ref) => !SESSION_REF.test(ref)),
+			...(params.notify ?? []).filter(
+				(ref) => !exists || !SESSION_REF.test(ref),
+			),
 			...(params.agent === undefined ? [] : [params.agent]),
 		]) {
 			const path = agentPath(value, caller.legacyAgentName ?? caller.agentName);
@@ -152,9 +155,6 @@ export function executePiBoard(
 		}
 	}
 
-	const exists = existsSync(caller.databasePath);
-	if (!exists && params.notify?.some((ref) => SESSION_REF.test(ref)))
-		throw new Error('Use a registered agent ref from list(of="agents")');
 	if (!exists && params.action !== "post") {
 		if (
 			params.action === "search" ||

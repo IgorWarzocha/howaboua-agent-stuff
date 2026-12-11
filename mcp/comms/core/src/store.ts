@@ -716,13 +716,10 @@ export class BoardStore {
 			...[board, target, agent, ...(implicit ? [] : [enabled ? 1 : 0])],
 		);
 	}
-	private resolve(scope: BoardScope, value: string) {
-		const path = this.canonicalAgent(
+	private memberPath(scope: BoardScope, value: string) {
+		return this.canonicalAgent(
 			agentPath(value, scope.legacyAgentName ?? scope.agentName),
 		);
-		if (!scope.members.includes(path))
-			throw new Error(`Agent not bound to this tree: ${path}`);
-		return path;
 	}
 	private mutate(scope: BoardScope, params: BoardParams, requestId: string) {
 		const board = scope.boardId;
@@ -733,10 +730,12 @@ export class BoardStore {
 		)
 			return this.publish(scope, params, requestId);
 
-		const agent =
-			params.agent === undefined
-				? scope.agentName
-				: this.resolve(scope, params.agent);
+		let agent = scope.agentName;
+		if (params.agent !== undefined) {
+			agent = this.memberPath(scope, params.agent);
+			if (!scope.members.includes(agent))
+				throw new Error(`Agent not bound to this tree: ${agent}`);
+		}
 		const root =
 			params.thread === undefined
 				? undefined
@@ -813,14 +812,20 @@ export class BoardStore {
 		const standaloneRecipients = new Set<string>();
 		const piTargets = new Set<string>();
 		for (const ref of params.notify ?? []) {
-			if (SESSION_REF.test(ref)) {
-				if (!this.sessions.hasSession(board, ref))
-					throw new Error('Use a registered agent ref from list(of="agents")');
-				if (ref !== scope.agentName) standaloneRecipients.add(ref);
-			} else if (scope.source === "pi")
-				recipients.add(this.resolve(scope, ref));
-			else if (this.piDelivery.hasTarget(board, ref)) piTargets.add(ref);
-			else throw new Error('Use a registered agent ref from list(of="agents")');
+			// Native Pi members and server sessions share the /<session_id> syntax.
+			if (scope.source === "pi") {
+				const target = this.memberPath(scope, ref);
+				if (scope.members.includes(target)) {
+					recipients.add(target);
+					continue;
+				}
+			} else if (this.piDelivery.hasTarget(board, ref)) {
+				piTargets.add(ref);
+				continue;
+			}
+			if (!SESSION_REF.test(ref) || !this.sessions.hasSession(board, ref))
+				throw new Error('Use a registered agent ref from list(of="agents")');
+			if (ref !== scope.agentName) standaloneRecipients.add(ref);
 		}
 		const id = randomUUID();
 		let channel: string;

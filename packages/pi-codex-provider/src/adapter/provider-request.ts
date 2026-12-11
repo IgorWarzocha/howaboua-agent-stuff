@@ -4,6 +4,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { ProviderHeaders } from "@earendil-works/pi-ai";
 import { applyCodexRequestOptions } from "./request-options.ts";
+import { isPersistent } from "../persistent/state.ts";
 import type { ProviderState } from "./state.ts";
 import { resolveProviderPolicy } from "./provider-policy.ts";
 import {
@@ -59,6 +60,7 @@ export async function rewriteCodexProviderRequest(
 		? applyCodexRequestOptions(payload, state.config, {
 				modelId: ctx.model?.id,
 				serviceTier: plan.serviceTierOverride,
+				persistent: ownsCodexTransport && isPersistent(ctx),
 			})
 		: payload;
 	let rewrittenPayload = state.developerMessages.rewritePayload(

@@ -14,6 +14,40 @@ const UNKNOWN_SUBSCRIPTION_COST = {
 
 const SUPPLEMENTAL_MODELS: Model<"openai-codex-responses">[] = [
 	{
+		id: "gpt-6.3-astra",
+		name: "GPT-6.3 Astra",
+		api: "openai-codex-responses",
+		provider: "openai-codex",
+		baseUrl: DEFAULT_CODEX_BASE_URL,
+		reasoning: true,
+		input: ["text", "image"],
+		cost: {
+			input: 8,
+			output: 40,
+			cacheRead: 0.4,
+			cacheWrite: 10,
+			tiers: [
+				{
+					inputTokensAbove: 272_000,
+					input: 16,
+					output: 60,
+					cacheRead: 0.8,
+					cacheWrite: 20,
+				},
+			],
+		},
+		contextWindow: 272_000,
+		maxTokens: 128_000,
+		thinkingLevelMap: { off: null, minimal: "low", xhigh: "xhigh", max: "max" },
+		compat: {
+			supportsOpenAIGrammarTools: true,
+			supportsMidConvoSystemMessages: true,
+			supportsMidConvoEffort: true,
+			supportsAdditionalTools: true,
+			supportsToolSearch: true,
+		},
+	},
+	{
 		id: "gpt-daybreak-blue-latest",
 		name: "Daybreak Blue",
 		api: "openai-codex-responses",
@@ -80,6 +114,7 @@ export function openAICodexProviderModels(): Model<"openai-codex-responses">[] {
 				CODEX_RESERVE_MODEL,
 				"gpt-daybreak-blue-latest",
 				"gpt-daybreak-red-latest",
+				"gpt-6.3-astra",
 				"gpt-6.1-terra",
 				"gpt-6-sol",
 				"gpt-6-luna",

@@ -4,3 +4,4 @@
 - Run generic compaction preparations before provider work in either extension order. Native compaction usage → Pi compaction result. Notices → custom entries, never `sendMessage` (queues empty continuations).
 - Standalone checkpoint summaries and generated keepalive → `appendUsage` in the originating session only. Usage entries advance the tree leaf without changing inference context or invalidating keepalive.
 - Auto-compaction can resume without `agent_start`. Preserve live delivery and request context across same-session transport and window resets. Canonical summary requests supply their own context.
+- Persistent overrides effective effort, never Pi's selector. Record policy, deadline and UTC minute during briefing admission before toolkit reminders. Restore missing context after rollover without restarting the live budget.

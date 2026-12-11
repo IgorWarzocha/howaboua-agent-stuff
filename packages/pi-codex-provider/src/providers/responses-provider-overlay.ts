@@ -21,6 +21,8 @@ import {
 	buildRequestBody,
 	resolveCodexTranscript,
 } from "./openai-codex/request-body.ts";
+import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
+import { prepareRequestAudioInput } from "./openai-codex/audio-input.ts";
 import {
 	applyResponsesLiteRequest,
 	isResponsesLiteRequest,
@@ -34,9 +36,14 @@ import {
 } from "./openai-responses/compaction-v2-feature.ts";
 import {
 	assertSuccessfulCodexOutput,
+	codexAudioRejection,
 	processCodexResponsesStream,
 } from "./openai-codex/stream-events.ts";
-import { boundedProviderErrorText } from "./openai-codex/errors.ts";
+import {
+	audioRejection,
+	boundedProviderErrorText,
+} from "./openai-codex/errors.ts";
+import { AudioRecovery } from "./openai-codex/transport/audio-recovery.ts";
 import type {
 	BeforeCodexRequestSend,
 	OpenAICodexStreamOptions,
@@ -131,7 +138,8 @@ async function reportErrorResponse<TApi extends Api>(
 export function streamResponsesLiteProxy<TApi extends Api>(
 	model: Model<TApi>,
 	context: TranscriptContext,
-	options?: SimpleStreamOptions,
+	options?: SimpleStreamOptions &
+		Pick<OpenAICodexStreamOptions, "audioRecovery">,
 	beforeRequestSend?: BeforeCodexRequestSend,
 ) {
 	const stream = createAssistantMessageEventStream();
@@ -167,54 +175,77 @@ export function streamResponsesLiteProxy<TApi extends Api>(
 				body,
 				codexCacheSessionId(options),
 			);
+			if (body.input) {
+				const preparedAudio = prepareRequestAudioInput(
+					body.input,
+					supportsAudioInput(model),
+				);
+				if (preparedAudio !== body.input)
+					body = { ...body, input: preparedAudio };
+			}
 			headers = mergeHeaders(headers, { [RESPONSES_LITE_HEADER]: "true" });
 			if (hasRemoteCompactionV2Input(body.input))
 				headers = withRemoteCompactionV2Feature(headers);
-			await beforeRequestSend?.(
-				model,
-				resolvedContext,
-				body,
-				effectiveOptions,
-				true,
-			);
-
 			const auth = clientAuth(model.provider, options?.apiKey, headers);
 			const client = new OpenAI({
 				apiKey: auth.apiKey,
 				baseURL: model.baseUrl,
 				defaultHeaders: auth.headers,
 			});
-			let response;
-			try {
-				response = await client.responses
-					.create(body as unknown as ResponseCreateParamsStreaming, {
-						...(options?.signal ? { signal: options.signal } : {}),
-						...(options?.timeoutMs !== undefined
-							? { timeout: options.timeoutMs }
-							: {}),
-						maxRetries: options?.maxRetries ?? 0,
-					})
-					.withResponse();
-			} catch (error) {
-				await reportErrorResponse(error, options, model, APIError);
-				throw error;
-			}
-			await options?.onResponse?.(
-				{
-					status: response.response.status,
-					headers: Object.fromEntries(response.response.headers.entries()),
-				},
-				model,
-			);
+			const audioRecovery =
+				options?.audioRecovery ?? AudioRecovery.forRequest(body);
+			if (audioRecovery) body = audioRecovery.resume(body);
+			let started = false;
+			for (;;) {
+				await beforeRequestSend?.(
+					model,
+					resolvedContext,
+					body,
+					effectiveOptions,
+					true,
+				);
+				try {
+					const response = await client.responses
+						.create(body as unknown as ResponseCreateParamsStreaming, {
+							...(options?.signal ? { signal: options.signal } : {}),
+							...(options?.timeoutMs !== undefined
+								? { timeout: options.timeoutMs }
+								: {}),
+							maxRetries: options?.maxRetries ?? 0,
+						})
+						.withResponse();
+					await options?.onResponse?.(
+						{
+							status: response.response.status,
+							headers: Object.fromEntries(response.response.headers.entries()),
+						},
+						model,
+					);
 
-			stream.push({ type: "start", partial: output });
-			await processCodexResponsesStream(
-				response.data as unknown as AsyncIterable<StreamEventShape>,
-				output,
-				stream,
-				model,
-				effectiveOptions as OpenAICodexStreamOptions,
-			);
+					if (!started) {
+						started = true;
+						stream.push({ type: "start", partial: output });
+					}
+					await processCodexResponsesStream(
+						response.data as unknown as AsyncIterable<StreamEventShape>,
+						output,
+						stream,
+						model,
+						{ ...effectiveOptions, audioRecovery },
+					);
+					break;
+				} catch (error) {
+					await reportErrorResponse(error, options, model, APIError);
+					if (options?.signal?.aborted) throw error;
+					const rejection =
+						error instanceof APIError
+							? audioRejection(error.status, error.error)
+							: codexAudioRejection(error);
+					const next = audioRecovery?.retry(rejection, body);
+					if (!next) throw error;
+					body = next;
+				}
+			}
 			if (options?.signal?.aborted) throw new Error("Request was aborted");
 			assertSuccessfulCodexOutput(output);
 			stream.push({ type: "done", reason: output.stopReason, message: output });
@@ -237,7 +268,7 @@ export interface ResponsesProviderOverlay {
 		config: ProviderConfig,
 		modelRegistry: ResponsesModelRegistry,
 	): void;
-	handlesCodexTransport(provider: string): boolean;
+	handlesApi(provider: string, api: ResponsesApi): boolean;
 	shutdown(): void;
 }
 
@@ -390,10 +421,10 @@ export function createResponsesProviderOverlay(
 
 	return {
 		applyConfig,
-		handlesCodexTransport: (provider) => {
+		handlesApi: (provider, api) => {
 			const registration = registeredProviders.get(provider);
 			return (
-				registration?.api === "openai-codex-responses" &&
+				registration?.api === api &&
 				registration.modelRegistry.getRegisteredProviderConfig(provider)
 					?.streamSimple === registration.overlayStream
 			);

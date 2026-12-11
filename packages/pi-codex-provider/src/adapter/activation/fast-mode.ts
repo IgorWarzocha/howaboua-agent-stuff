@@ -54,10 +54,18 @@ export function allModelsFastModeState(
 				: "mixed";
 }
 
+function supportsUltrafastModel(modelId: string | undefined): boolean {
+	const leaf = modelId?.split("/").at(-1)?.trim().toLowerCase();
+	// GPT-6.3 Astra supports Fast (priority) mode, not Ultrafast mode.
+	return !leaf || !/^gpt-6\.3-astra(?:$|[-@])/.test(leaf);
+}
+
 export function resolveFastModeServiceTier(
 	fast: FastModeConfig,
 	modelId: string | undefined,
 ): "priority" | "ultrafast" | undefined {
 	const value = fast[resolveCodexModelFamily(modelId) ?? "other"];
-	return value === "ultrafast" ? "ultrafast" : value ? "priority" : undefined;
+	if (value === "ultrafast")
+		return supportsUltrafastModel(modelId) ? "ultrafast" : "priority";
+	return value ? "priority" : undefined;
 }

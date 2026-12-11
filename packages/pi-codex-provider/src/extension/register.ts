@@ -26,8 +26,10 @@ import {
 	recordCodexSpend,
 } from "../codex-usage/ledger-store.ts";
 import { createCodexReserveController } from "../codex-usage/reserve.ts";
+import { registerToolAudioHost } from "@howaboua/pi-codex-wire/audio";
 import { registerDeveloperMessageHost } from "@howaboua/pi-codex-wire/developer-delivery";
 import { registerOpenAICodexCustomProvider } from "../providers/openai-codex-custom-provider.ts";
+import { registerPersistentCommand } from "../persistent/command.ts";
 import { createResponsesProviderOverlay } from "../providers/responses-provider-overlay.ts";
 import { registerDeveloperMessageRenderer } from "../ui/developer-message-renderer.ts";
 import { registerCodexProviderCommand } from "../ui/settings/command.ts";
@@ -78,7 +80,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 	const ownsCodexTransport = (providerId: string, ctx: ExtensionContext) =>
 		providerId === provider.id
 			? ctx.modelRegistry.getRegisteredNativeProvider(providerId) === provider
-			: overlay.handlesCodexTransport(providerId);
+			: overlay.handlesApi(providerId, "openai-codex-responses");
 	const ownsActiveCodexTransport = (ctx: ExtensionContext) =>
 		!!ctx.model &&
 		policy(ctx.model).codexTransport &&
@@ -96,8 +98,16 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 	});
 	const off = [
 		registerCodexAgentRelationships(pi),
-		registerDeveloperContextHooks(pi, runtime),
+		registerDeveloperContextHooks(pi, runtime, ownsActiveCodexTransport),
 		registerToolCapabilities(pi, state, ownsCodexTransport),
+		registerToolAudioHost(
+			pi,
+			(ctx) =>
+				ownsActiveCodexTransport(ctx) ||
+				(ctx.model?.api === "openai-responses" &&
+					policy(ctx.model).responsesFormat === "responses-lite" &&
+					overlay.handlesApi(ctx.model.provider, "openai-responses")),
+		),
 	];
 
 	const readConfig = (ctx: ExtensionContext) =>
@@ -274,6 +284,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 	pi.on("session_before_compact", compaction.beforeCompact);
 	pi.on("session_compact_failed", compaction.failed);
 	pi.on("session_compact", compaction.compacted);
+	registerPersistentCommand(pi, runtime, ownsActiveCodexTransport);
 }
 
 function transportConfigChanged(

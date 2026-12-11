@@ -4,6 +4,7 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { resolveProviderPolicy } from "../adapter/provider-policy.ts";
+import { createPersistentContext } from "../persistent/context.ts";
 import {
 	flushCodexReasoningUpdates,
 	recordCodexReasoningUpdate,
@@ -24,6 +25,7 @@ export function hasToolkitTurnHost(pi: ExtensionAPI): boolean {
 export function registerDeveloperContextHooks(
 	pi: ExtensionAPI,
 	{ state, projectContextMessages }: CodexProviderRuntime,
+	ownsTransport: (ctx: ExtensionContext) => boolean,
 ): () => void {
 	const supportsDeveloperMessages = (model: ExtensionContext["model"]) =>
 		resolveProviderPolicy({ model }, state.config).developerMessages;
@@ -67,8 +69,10 @@ export function registerDeveloperContextHooks(
 			}
 		},
 	);
-	const stopBriefings = registerProviderContextBriefingHost(pi, () =>
-		hasToolkitTurnHost(pi),
+	const stopBriefings = registerProviderContextBriefingHost(
+		pi,
+		() => hasToolkitTurnHost(pi),
+		createPersistentContext(pi, ownsTransport),
 	);
 	pi.on("context_with_system", async (event, ctx) => {
 		if (hasToolkitTurnHost(pi)) return undefined;

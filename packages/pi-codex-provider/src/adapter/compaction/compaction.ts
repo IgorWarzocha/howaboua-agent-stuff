@@ -280,7 +280,7 @@ async function handleCodexSessionBeforeCompactInner(
 			? await resolveCanonicalCompactionReplay({
 					responsesFormat,
 					sessionId: ctx.sessionManager.getSessionId(),
-					model: runtime.model,
+					model: compactionTargetModel,
 					identity: {
 						url: resolveCodexWebSocketUrl(runtime.baseUrl),
 						accountId: extractAccountId(runtime.apiKey),
@@ -366,7 +366,7 @@ async function handleCodexSessionBeforeCompactInner(
 		return undefined;
 	}
 	const compactedWindow = buildRemoteCompactionV2Window(
-		input,
+		compactResult.retentionInput,
 		compactResult.compaction,
 		state.config.compaction.v2UserMessageRetention * 1_000,
 	);

@@ -63,6 +63,8 @@ import {
 } from "./openai-responses/compaction-v2-feature.ts";
 import { normalizeResponsesToolHistory } from "./openai-responses/tool-history.ts";
 import { assertRemoteDeliveryPairs } from "../adapter/protected-delivery/protected-delivery-protocol.ts";
+import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
+import { prepareRequestAudioInput } from "./openai-codex/audio-input.ts";
 import { createCodexTransportStream } from "./openai-codex/transport-recovery.ts";
 import {
 	getEffectiveCodexTransport,
@@ -107,6 +109,13 @@ async function prepareCodexRequestBody<TApi extends Api>(
 			body,
 			codexCacheSessionId(options),
 		);
+	}
+	if (body.input) {
+		const preparedAudio = prepareRequestAudioInput(
+			body.input,
+			supportsAudioInput(model),
+		);
+		if (preparedAudio !== body.input) body = { ...body, input: preparedAudio };
 	}
 	if (!body.previous_response_id) {
 		const input = normalizeResponsesToolHistory(body.input ?? []);

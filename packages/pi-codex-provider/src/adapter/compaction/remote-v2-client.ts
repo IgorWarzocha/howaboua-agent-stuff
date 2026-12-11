@@ -32,6 +32,9 @@ import type {
 	ResponsesBody,
 } from "../../providers/openai-codex/types.ts";
 import { sleep } from "../../providers/openai-codex/sse.ts";
+import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
+import { prepareRequestAudioInput } from "../../providers/openai-codex/audio-input.ts";
+import { AudioRecovery } from "../../providers/openai-codex/transport/audio-recovery.ts";
 import { isWebSocketSseFallbackActive } from "../../providers/openai-codex/websocket.ts";
 import {
 	canonicalCompactionPromptInput,
@@ -55,6 +58,7 @@ export type RemoteCompactionV2Result =
 	| {
 			ok: true;
 			compaction: Record<string, unknown>;
+			retentionInput: readonly unknown[];
 			responseId: string;
 			createdAt: string;
 			usage?: RemoteCompactionUsage | undefined;
@@ -208,6 +212,7 @@ function withCurrentCompactionControls(
 async function runAttempt(
 	options: ExecuteRemoteCompactionV2Options,
 	streamSimple: V2Stream,
+	audioRecovery = new AudioRecovery(),
 ): Promise<RemoteCompactionV2Result> {
 	const outputItems: unknown[] = [];
 	let responseStatus: number | undefined;
@@ -230,6 +235,11 @@ async function runAttempt(
 						canonicalIdentity,
 					)
 				: undefined;
+	const admittedInput = prepareRequestAudioInput(
+		canonicalInput ?? options.promptInput,
+		supportsAudioInput(options.runtime.currentModel),
+		"compaction",
+	);
 	const canonicalBody =
 		options.promptInputSource !== "reconstructed" && canonicalIdentity
 			? canonicalCompactionRequestBody(
@@ -239,6 +249,7 @@ async function runAttempt(
 				)
 			: undefined;
 	const streamOptions = {
+		audioRecovery,
 		...(options.runtime.apiKey ? { apiKey: options.runtime.apiKey } : {}),
 		headers: withRemoteCompactionV2Feature(options.runtime.headers),
 		sessionId: options.sessionId,
@@ -276,10 +287,9 @@ async function runAttempt(
 			// reconstructed conversation intentionally omits it; canonical input
 			// already includes the exact sent prefix (including legacy layouts).
 			const promptInput = normalizeRemoteCompactionV2PromptInput(
-				canonicalInput ?? [
-					...(options.runtime.codexTransport ? body.input : []),
-					...options.promptInput,
-				],
+				!canonicalInput && options.runtime.codexTransport
+					? [...body.input, ...admittedInput]
+					: admittedInput,
 			) as ResponsesInputItem[];
 			const request = await shrinkNativeCompactionRequestForEndpoint(
 				{
@@ -361,6 +371,8 @@ async function runAttempt(
 	return {
 		ok: true,
 		compaction: compactions[0]!,
+		// Retaining the pre-retry user messages would restore evicted clips.
+		retentionInput: audioRecovery.retriedInput ?? admittedInput,
 		responseId: completed.responseId,
 		createdAt: formatUtcMinute(),
 		usage: compactionUsage(completed, compactionDiagnostic),
@@ -391,16 +403,22 @@ export async function executeRemoteCompactionV2(
 		);
 	}
 	const transports: Transport[] = [initialTransport];
+	// Unlike Codex transport, Lite's transient retries start a new stream.
+	// Keep its aggregate retry budget and submitted projection across them.
+	const audioRecovery = new AudioRecovery();
 	const delayMs = Math.max(0, options.retryDelayMs ?? 500);
 	let lastFailure: Extract<RemoteCompactionV2Result, { ok: false }> | undefined;
 	for (const transport of transports) {
 		for (let attempt = 0; attempt <= MAX_STREAM_RETRIES; attempt++) {
-			const result = await runAttempt({ ...options, transport }, streamSimple);
+			const result = await runAttempt(
+				{ ...options, transport },
+				streamSimple,
+				audioRecovery,
+			);
 			if (result.ok) return result;
 			if (
-				result.reason === "aborted" ||
-				result.reason === "unavailable" ||
-				result.reason === "invalid-output" ||
+				result.reason !== "stream-error" ||
+				audioRecovery.rejected ||
 				!shouldRetry(result)
 			)
 				return result;

@@ -1,3 +1,4 @@
+import { estimateAudioContextTokens } from "@howaboua/pi-codex-wire/audio";
 import { normalizeResponsesToolHistory } from "../../providers/openai-responses/tool-history.ts";
 
 const RETAINED_MESSAGE_TOKEN_BUDGET = 64_000;
@@ -159,11 +160,7 @@ function retainedRealUserMessage(
 		return !isHookPrompt(part["text"]) && !isContextualText(part["text"]);
 	});
 	return content.length > 0
-		? {
-				...structuredClone(item),
-				type: "message",
-				content: structuredClone(content),
-			}
+		? structuredClone({ ...item, type: "message", content })
 		: undefined;
 }
 
@@ -185,9 +182,15 @@ function messageContentTokenCount(item: Record<string, unknown>): number {
 		) {
 			return tokens + approxTokenCount(part["text"]);
 		}
-		return part["type"] === "input_image"
-			? tokens + RETAINED_IMAGE_TOKEN_ESTIMATE
-			: tokens;
+		if (part["type"] === "input_image") {
+			return tokens + RETAINED_IMAGE_TOKEN_ESTIMATE;
+		}
+		// Codex's V2 retained-user budget charges file references, not inline
+		// clips. The endpoint context and hydrated-audio budgets cover both.
+		if (part["type"] === "input_audio" && typeof part["file_id"] === "string") {
+			return tokens + estimateAudioContextTokens(undefined);
+		}
+		return tokens;
 	}, 0);
 }
 

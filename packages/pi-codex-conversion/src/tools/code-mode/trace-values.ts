@@ -1,3 +1,4 @@
+import { omitAudioUrls } from "./content-output.ts";
 import type { RuntimeToolResult, RuntimeToolTrace } from "./types.js";
 
 const MAX_TRACE_TEXT_CHARS = 32_768;
@@ -74,6 +75,7 @@ export function boundRuntimeToolResult(
 
 export function truncateTraceText(text: string, remaining: number): string {
 	if (remaining <= 0) return "";
+	text = omitAudioUrls(text);
 	if (text.length <= remaining) return text;
 	const marker = "\n[Trace output truncated]";
 	return `${text.slice(0, Math.max(0, remaining - marker.length))}${marker}`;
@@ -109,11 +111,12 @@ function sanitizeValue(value: unknown, budget: SerializationBudget): unknown {
 	)
 		return sanitizeValue(String(value), budget);
 	if (typeof value === "string") {
+		const text = omitAudioUrls(value);
 		const available = Math.max(0, budget.remaining);
-		budget.remaining -= Math.min(value.length, available);
-		return value.length <= available
-			? value
-			: `${value.slice(0, Math.max(0, available - 21))}[value truncated]`;
+		budget.remaining -= Math.min(text.length, available);
+		return text.length <= available
+			? text
+			: `${text.slice(0, Math.max(0, available - 21))}[value truncated]`;
 	}
 	if (depth >= 12) return "[depth limit]";
 	if (typeof value !== "object") return String(value);
@@ -142,7 +145,18 @@ function sanitizeValue(value: unknown, budget: SerializationBudget): unknown {
 	} catch {
 		return "[unavailable object]";
 	}
+	// The script receives the original tool result. Repeated UI updates and
+	// persisted traces must not retain even a truncated audio payload.
+	const audio = entries.some(
+		([key, entry]) => key === "type" && entry === "audio",
+	);
 	for (const [key, entry] of entries) {
+		if (
+			key === "codexAudio" ||
+			key === "audio_url" ||
+			(audio && key === "data")
+		)
+			continue;
 		if (budget.remaining <= 0) {
 			output["trace_truncated"] = true;
 			break;

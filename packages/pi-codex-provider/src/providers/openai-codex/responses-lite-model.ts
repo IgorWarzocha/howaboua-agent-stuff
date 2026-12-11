@@ -1,7 +1,7 @@
 type ResponsesLiteModel = string | { id: string } | undefined;
 
 export function isGpt6ModelId(id: string | undefined): boolean {
-	return /^(?:gpt-6-(?:astra|sol|luna)|gpt-6\.1-(?:sol|terra)|gpt-6\.2-(?:sol|astra))$/i.test(
+	return /^(?:gpt-6-(?:astra|sol|luna)|gpt-6\.1-(?:sol|terra)|gpt-6\.2-(?:sol|astra)|gpt-6\.3-astra)$/i.test(
 		id?.split("/").at(-1) ?? "",
 	);
 }

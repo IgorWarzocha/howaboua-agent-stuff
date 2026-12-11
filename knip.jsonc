@@ -110,6 +110,7 @@
 		"packages/pi-codex-wire": {
 			"entry": [
 				"src/agent-relationship.ts",
+				"src/audio.ts",
 				"src/compaction.ts",
 				"src/developer-carriers.ts",
 				"src/developer-delivery.ts",

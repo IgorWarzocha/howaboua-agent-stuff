@@ -3,12 +3,19 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
+	SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 import {
 	clampThinkingLevel,
 	type Api,
 	type Model,
 } from "@earendil-works/pi-ai";
+import { isPersistent, supportsPersistent } from "../persistent/state.ts";
+import type { ResponsesBody } from "../providers/openai-codex/types.ts";
+import { isObject } from "./activation/config-values.ts";
+import { supportsCodexReasoningUpdates } from "./model-identity.ts";
+
+export { supportsCodexReasoningUpdates };
 
 export const CODEX_REASONING_UPDATE_TYPE = "codex-reasoning-update";
 type ThinkingLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
@@ -48,18 +55,6 @@ export function flushCodexReasoningUpdates(
 		pi.appendEntry(CODEX_REASONING_UPDATE_TYPE, update);
 }
 
-export function supportsCodexReasoningUpdates(
-	model: Model<Api> | undefined,
-): boolean {
-	return (
-		model?.api === "openai-codex-responses" &&
-		Boolean(
-			(model.compat as { supportsMidConvoEffort?: boolean } | undefined)
-				?.supportsMidConvoEffort,
-		)
-	);
-}
-
 export function codexReasoningLane(model: Model<Api>): string {
 	return JSON.stringify([model.provider, model.api, model.id]);
 }
@@ -89,7 +84,7 @@ export function readCodexReasoningUpdate(value: unknown): CodexReasoningUpdate {
 function validEffort(value: unknown): value is string {
 	return (
 		typeof value === "string" &&
-		["low", "medium", "high", "xhigh", "max"].includes(value)
+		["low", "medium", "high", "xhigh", "max", "disabled"].includes(value)
 	);
 }
 
@@ -98,7 +93,7 @@ function effortForLevel(model: Model<Api>, level: ThinkingLevel): string {
 	const effort =
 		model.thinkingLevelMap?.[clamped] ??
 		(clamped === "minimal" ? "low" : clamped);
-	if (!validEffort(effort))
+	if (!validEffort(effort) || effort === "disabled")
 		throw new Error(`Unsupported GPT-6 reasoning effort: ${effort}`);
 	return effort;
 }
@@ -120,7 +115,31 @@ export function codexReasoningUpdates(
 	});
 }
 
-/** Record the selector change, not a replacement of earlier model-visible history. */
+// Before the first override there is no update entry. Kept messages from a
+// previous window do not establish the new window's starting effort.
+function lastAssistantEffort(
+	branch: readonly SessionEntry[],
+	model: Model<Api>,
+): string | undefined {
+	if (!supportsPersistent(model)) return undefined;
+	for (let index = branch.length - 1; index >= 0; index--) {
+		const entry = branch[index]!;
+		if (entry.type === "compaction") break;
+		if (entry.type !== "message") continue;
+		const message = entry.message;
+		if (
+			message.role === "assistant" &&
+			message.provider === model.provider &&
+			message.api === model.api &&
+			message.model === model.id &&
+			validEffort(message.providerThinkingLevel)
+		)
+			return message.providerThinkingLevel;
+	}
+	return undefined;
+}
+
+/** Record changes to effective effort, not a replacement of earlier model-visible history. */
 export function recordCodexReasoningUpdate(
 	pi: ExtensionAPI,
 	ctx: ExtensionContext,
@@ -131,9 +150,10 @@ export function recordCodexReasoningUpdate(
 	if (!model || !supportsCodexReasoningUpdates(model)) return;
 	const lane = codexReasoningLane(model);
 	const sessionId = ctx.sessionManager.getSessionId();
-	const compactionId = ctx.sessionManager
-		.getBranch()
-		.findLast((entry) => entry.type === "compaction")?.id;
+	const branch = ctx.sessionManager.getBranch();
+	const compactionId = branch.findLast(
+		(entry) => entry.type === "compaction",
+	)?.id;
 	const pending = pendingUpdates.get(pi);
 	const queued =
 		pending?.sessionId === sessionId && pending.compactionId === compactionId
@@ -143,12 +163,18 @@ export function recordCodexReasoningUpdate(
 		...codexReasoningUpdates(messages, model),
 		...queued.filter((update) => update.lane === lane),
 	];
-	const effort = effortForLevel(model, pi.getThinkingLevel());
-	// Streaming changes become bookkeeping only after the current tool batch finishes.
-	const previous = previousLevel
-		? effortForLevel(model, previousLevel)
-		: updates.at(-1)?.effort;
+	const persistent = isPersistent(ctx);
+	const effort = persistent
+		? "disabled"
+		: effortForLevel(model, pi.getThinkingLevel());
+	const previous =
+		updates.at(-1)?.effort ??
+		lastAssistantEffort(branch, model) ??
+		(!persistent && previousLevel
+			? effortForLevel(model, previousLevel)
+			: undefined);
 	if (previous === undefined || previous === effort) return;
+	// Streaming changes become bookkeeping only after the current tool batch finishes.
 	const update: CodexReasoningUpdate = {
 		protocol: 1,
 		id: randomUUID(),
@@ -182,6 +208,18 @@ export function hasPendingCodexReasoningUpdate(
 	return false;
 }
 
+function isUpdate(item: unknown): item is Record<string, unknown> {
+	return isObject(item) && item["type"] === "configuration_update";
+}
+
+/** The selector and the pinned top-level effort can both differ from the sent effort. */
+export function effectiveCodexEffort(body: ResponsesBody): string | undefined {
+	const reasoning = body.input.findLast(isUpdate)?.["reasoning"];
+	return isObject(reasoning) && typeof reasoning["effort"] === "string"
+		? reasoning["effort"]
+		: body.reasoning?.effort;
+}
+
 /** Run after replay too: native checkpoints can restore an update at the tail. */
 export function normalizeCodexConfigurationUpdates<
 	T extends {
@@ -190,13 +228,6 @@ export function normalizeCodexConfigurationUpdates<
 		[key: string]: unknown;
 	},
 >(body: T, supportsEffortUpdates = true): T {
-	const isUpdate = (item: unknown): boolean =>
-		Boolean(
-			item &&
-			typeof item === "object" &&
-			"type" in item &&
-			item.type === "configuration_update",
-		);
 	if (!body.input.some(isUpdate)) return body;
 	// A model switch is a new lane; native configuration is not portable to models without mid-convo effort updates.
 	if (!supportsEffortUpdates)
