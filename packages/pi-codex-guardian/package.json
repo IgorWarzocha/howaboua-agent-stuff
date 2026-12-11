@@ -39,10 +39,10 @@
     "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'"
   },
   "peerDependencies": {
-    "@earendil-works/pi-ai": ">=1.9.0",
-    "@earendil-works/pi-coding-agent": ">=1.9.0",
+    "@earendil-works/pi-ai": ">=1.9.1",
+    "@earendil-works/pi-coding-agent": ">=1.9.1",
     "@howaboua/pi-codex-conversion": ">=5.3.0",
-    "@earendil-works/pi-tui": ">=1.9.0"
+    "@earendil-works/pi-tui": ">=1.9.1"
   },
   "peerDependenciesMeta": {
     "@howaboua/pi-codex-conversion": {
@@ -50,8 +50,8 @@
     }
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "1.9.0",
-    "@earendil-works/pi-coding-agent": "1.9.0",
+    "@earendil-works/pi-ai": "1.9.1",
+    "@earendil-works/pi-coding-agent": "1.9.1",
     "@howaboua/pi-codex-conversion": "5.3.0",
     "@types/node": "26.6.6",
     "typescript": "7.0.2",
