@@ -5,12 +5,7 @@ import type {
 	AssistantMessageEventStream,
 	Model,
 } from "@earendil-works/pi-ai";
-import {
-	CODEX_RESPONSE_STATUSES,
-	DEFAULT_OVERLOAD_INITIAL_RETRY_DELAY_MS,
-	DEFAULT_OVERLOAD_RECOVERY_BUDGET_MS,
-	DEFAULT_OVERLOAD_RETRY_DELAY_MS,
-} from "./constants.ts";
+import { CODEX_RESPONSE_STATUSES } from "./constants.ts";
 import {
 	codexErrorMessage,
 	codexRetryAfterDeadline,
@@ -24,29 +19,42 @@ import type {
 	StreamEventShape,
 } from "./types.ts";
 
+export type CodexRetryPolicy = "never" | "server_directed" | "backoff";
+
 const WEBSOCKET_CONNECTION_LIMIT_REACHED_CODE =
 	"websocket_connection_limit_reached";
 const PREVIOUS_RESPONSE_NOT_FOUND_CODE = "previous_response_not_found";
-const OVERLOAD_CODEX_ERROR_CODES = new Set([
+const SERVER_DIRECTED_CODEX_ERROR_CODES = new Set([
 	"server_is_overloaded",
+	"policy_capacity_unavailable",
+]);
+const RATE_LIMIT_MESSAGE_RETRY_CODES = new Set([
+	"rate_limit_exceeded",
 	"slow_down",
 ]);
-const RETRYABLE_CODEX_ERROR_CODES = new Set([
+const BACKOFF_CODEX_ERROR_CODES = new Set([
 	WEBSOCKET_CONNECTION_LIMIT_REACHED_CODE,
 	PREVIOUS_RESPONSE_NOT_FOUND_CODE,
 	"rate_limit_exceeded",
-	"server_is_overloaded",
 	"slow_down",
 ]);
 const FATAL_CODEX_ERROR_CODES = new Set([
+	"api_key_spend_limit_exceeded",
 	"bio_policy",
+	"budget_reached",
 	"context_length_exceeded",
+	"credit_balance_exhausted",
 	"cyber_policy",
 	"flex_unavailable",
 	"insufficient_quota",
 	"invalid_prompt",
 	"invalid_request",
 	"invalid_request_error",
+	"misalignment_policy_violation",
+	"organization_spend_limit_exceeded",
+	"organization_usage_limit_exceeded",
+	"project_spend_limit_exceeded",
+	"spend_limit_reached",
 	"usage_not_included",
 	"usage_limit_reached",
 ]);
@@ -54,6 +62,7 @@ const FATAL_CODEX_ERROR_CODES = new Set([
 class CodexApiError extends Error {
 	readonly code?: string | undefined;
 	readonly payload?: StreamEventShape | undefined;
+	readonly retryPolicy: CodexRetryPolicy;
 	readonly retryable: boolean;
 	readonly retryAfter?: number | undefined;
 	readonly status?: number | undefined;
@@ -63,7 +72,7 @@ class CodexApiError extends Error {
 		options?: {
 			code?: string | undefined;
 			payload?: StreamEventShape | undefined;
-			retryable?: boolean | undefined;
+			retryPolicy?: CodexRetryPolicy | undefined;
 			retryDelayMs?: number | undefined;
 			retryAfter?: number | undefined;
 			status?: number | undefined;
@@ -73,12 +82,15 @@ class CodexApiError extends Error {
 		this.name = "CodexApiError";
 		this.code = options?.code;
 		this.payload = options?.payload;
-		this.retryable = options?.retryable ?? false;
+		this.retryPolicy = options?.retryPolicy ?? "never";
 		this.retryAfter =
 			options?.retryAfter ??
 			(options?.retryDelayMs !== undefined
 				? performance.now() + options.retryDelayMs
 				: undefined);
+		this.retryable =
+			this.retryPolicy === "backoff" ||
+			(this.retryPolicy === "server_directed" && this.retryAfter !== undefined);
 		this.status = options?.status;
 	}
 }
@@ -106,10 +118,41 @@ export function isCodexApiError(error: unknown): boolean {
 	return error instanceof CodexApiError;
 }
 
+export function isCodexServerDirectedError(error: unknown): boolean {
+	return (
+		error instanceof CodexApiError && error.retryPolicy === "server_directed"
+	);
+}
+
+export function codexStreamRetryAfterDeadline(
+	error: unknown,
+): number | undefined {
+	return error instanceof CodexApiError ? error.retryAfter : undefined;
+}
+
 export function codexStreamRetryDelay(error: unknown): number | undefined {
 	return error instanceof CodexApiError && error.retryAfter !== undefined
 		? Math.max(0, error.retryAfter - performance.now())
 		: undefined;
+}
+
+function httpRetryPolicy(
+	code: string | undefined,
+	message: string,
+	status: number,
+): CodexRetryPolicy {
+	if (isTerminalCodexRejection(code, status)) return "never";
+	if (code && FATAL_CODEX_ERROR_CODES.has(code)) return "never";
+	if (status === 429) {
+		return isTerminalRateLimitError(`${code ?? ""} ${message}`)
+			? "never"
+			: "server_directed";
+	}
+	if (code && SERVER_DIRECTED_CODEX_ERROR_CODES.has(code)) {
+		return "server_directed";
+	}
+	if (code === "slow_down" && status === 503) return "backoff";
+	return isRetryableStreamStatus(status) ? "backoff" : "never";
 }
 
 export function createCodexHttpError(
@@ -118,47 +161,13 @@ export function createCodexHttpError(
 	status: number,
 	retryAfter?: number,
 ): Error {
+	const retryPolicy = httpRetryPolicy(code, message, status);
 	return new CodexApiError(message, {
 		...(code ? { code } : {}),
 		status,
-		retryAfter,
-		retryable:
-			!isTerminalCodexRejection(code, status) &&
-			!(code && FATAL_CODEX_ERROR_CODES.has(code)) &&
-			isRetryableStreamStatus(status),
+		retryAfter: retryPolicy === "never" ? undefined : retryAfter,
+		retryPolicy,
 	});
-}
-
-export function isCodexOverloadError(error: unknown): boolean {
-	return (
-		error instanceof CodexApiError &&
-		!!error.code &&
-		OVERLOAD_CODEX_ERROR_CODES.has(error.code)
-	);
-}
-
-export function isCodexRateLimitError(error: unknown): boolean {
-	return error instanceof CodexApiError && error.code === "rate_limit_exceeded";
-}
-
-export function codexOverloadRetryDelay(
-	error: unknown,
-	retryCount: number,
-	waitedMs: number,
-): number | undefined {
-	if (!isCodexOverloadError(error)) return undefined;
-	const remainingMs = Math.max(
-		0,
-		DEFAULT_OVERLOAD_RECOVERY_BUDGET_MS - waitedMs,
-	);
-	if (remainingMs === 0) return undefined;
-	const defaultDelayMs =
-		retryCount === 0
-			? DEFAULT_OVERLOAD_INITIAL_RETRY_DELAY_MS
-			: DEFAULT_OVERLOAD_RETRY_DELAY_MS;
-	const requestedDelayMs =
-		codexStreamRetryDelay(error) ?? Math.min(defaultDelayMs, remainingMs);
-	return requestedDelayMs <= remainingMs ? requestedDelayMs : undefined;
 }
 
 export function assertSuccessfulCodexOutput(
@@ -235,52 +244,66 @@ function isTerminalCodexRejection(
 	// Recognised rejections are terminal only at their documented status. A 503
 	// carrying the same code is still a transient provider failure.
 	if (status === undefined) {
-		if (
+		return (
 			code === "content_policy_violation" ||
 			code === "inference_hook_denied" ||
 			code === "invalid_access_program" ||
 			code === "unsupported_access_program" ||
-			code === "access_program_not_enabled"
-		)
-			return true;
+			code === "access_program_not_enabled" ||
+			code === "model_not_found"
+		);
 	}
-	return (
-		status === 403 &&
-		(code === "inference_hook_denied" ||
+	if (status === 400) {
+		return (
+			code === "content_policy_violation" ||
+			code === "model_not_found" ||
+			code === "budget_reached"
+		);
+	}
+	if (status === 403) {
+		return (
+			code === "inference_hook_denied" ||
 			code === "access_program_not_enabled" ||
 			code === "invalid_workspace_selected" ||
-			code === "codex_workspace_access_denied")
-	);
+			code === "codex_workspace_access_denied" ||
+			code === "model_not_found"
+		);
+	}
+	return status === 404 && code === "model_not_found";
 }
 
-function isRetryableCodexApiFailure(
+function streamRetryPolicy(
 	code: string | undefined,
 	message: string | undefined,
 	status: number | undefined,
 	defaultRetryable: boolean,
-): boolean {
-	if (isTerminalCodexRejection(code, status)) return false;
+): CodexRetryPolicy {
+	if (isTerminalCodexRejection(code, status)) return "never";
 	if (
-		code === "rate_limit_exceeded" &&
-		isTerminalRateLimitError(`${code} ${message ?? ""}`)
-	)
-		return false;
-	if (code && RETRYABLE_CODEX_ERROR_CODES.has(code)) return true;
-	if (code && FATAL_CODEX_ERROR_CODES.has(code)) return false;
-	if (status !== undefined) return isRetryableStreamStatus(status);
-	return defaultRetryable;
+		(code === "rate_limit_exceeded" || status === 429) &&
+		isTerminalRateLimitError(`${code ?? ""} ${message ?? ""}`)
+	) {
+		return "never";
+	}
+	if (code && FATAL_CODEX_ERROR_CODES.has(code)) return "never";
+	if (code && SERVER_DIRECTED_CODEX_ERROR_CODES.has(code)) {
+		return "server_directed";
+	}
+	if (status === 429) return "server_directed";
+	if (code && BACKOFF_CODEX_ERROR_CODES.has(code)) return "backoff";
+	if (status !== undefined) {
+		return isRetryableStreamStatus(status) ? "backoff" : "never";
+	}
+	return defaultRetryable ? "backoff" : "never";
 }
 
 function codexApiRetryDelayMs(
 	code: string | undefined,
 	message: string | undefined,
 ): number | undefined {
-	if (
-		!code ||
-		(code !== "rate_limit_exceeded" && !OVERLOAD_CODEX_ERROR_CODES.has(code)) ||
-		!message
-	)
+	if (!code || !RATE_LIMIT_MESSAGE_RETRY_CODES.has(code) || !message) {
 		return undefined;
+	}
 	const match = /try again in\s*(\d+(?:\.\d+)?)\s*(s|ms|seconds?)/i.exec(
 		message,
 	);
@@ -314,19 +337,20 @@ function streamFailureOptions(
 	message: string | undefined,
 ) {
 	const status = eventStatus(event);
-	const retryable = isRetryableCodexApiFailure(code, message, status, true);
-	const retryAfter = retryable
-		? (streamRetryAfterDeadline(error?.["headers"]) ??
-			streamRetryAfterDeadline(event["headers"]))
-		: undefined;
+	const retryPolicy = streamRetryPolicy(code, message, status, true);
+	const retryAfter =
+		retryPolicy !== "never"
+			? (streamRetryAfterDeadline(error?.["headers"]) ??
+				streamRetryAfterDeadline(event["headers"]))
+			: undefined;
 	return {
 		code,
 		payload: event,
-		retryable,
+		retryPolicy,
 		status,
 		retryAfter,
 		retryDelayMs:
-			retryAfter === undefined
+			retryPolicy === "backoff" && retryAfter === undefined
 				? codexApiRetryDelayMs(code, message)
 				: undefined,
 	};

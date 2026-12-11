@@ -1,4 +1,7 @@
-import { createWebSocket } from "./websocket-proxy.ts";
+import {
+	consumeWebSocketHandshakeError,
+	createWebSocket,
+} from "./websocket-proxy.ts";
 export { resolveWebSocketProxyForTarget } from "./websocket-proxy.ts";
 import { randomUUID } from "node:crypto";
 import {
@@ -7,6 +10,7 @@ import {
 } from "./constants.ts";
 import { noThrowCodexDiagnosticsSink } from "./diagnostic-failure.ts";
 import { headersToRecord } from "./headers.ts";
+import { codexStreamRetryAfterDeadline } from "./stream-events.ts";
 import type {
 	CodexDiagnosticsSink,
 	ProviderEnv,
@@ -201,7 +205,10 @@ export function isWebSocketUpgradeRequiredError(error: unknown): boolean {
 
 export function isPermanentWebSocketError(error: unknown): boolean {
 	const status = webSocketStatus(error);
-	return status === 400 || status === 429;
+	return (
+		status === 400 ||
+		(status === 429 && codexStreamRetryAfterDeadline(error) === undefined)
+	);
 }
 
 export function isWebSocketUnauthorizedError(error: unknown): boolean {
@@ -343,14 +350,18 @@ export async function connectWebSocket(
 			if (settled) return;
 			settled = true;
 			cleanup();
+			const handshakeError = consumeWebSocketHandshakeError(socket);
 			closeWebSocketSilently(socket, 1000, "connect_error");
-			reject(extractWebSocketError(event));
+			reject(handshakeError ?? extractWebSocketError(event));
 		};
 		const onClose = (event: unknown) => {
 			if (settled) return;
 			settled = true;
 			cleanup();
-			reject(extractWebSocketCloseError(event));
+			reject(
+				consumeWebSocketHandshakeError(socket) ??
+					extractWebSocketCloseError(event),
+			);
 		};
 		const onAbort = () => {
 			if (settled) return;

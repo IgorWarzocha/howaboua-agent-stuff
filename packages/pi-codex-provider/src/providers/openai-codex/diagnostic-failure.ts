@@ -44,7 +44,11 @@ function category(description: string): CodexDiagnosticsFailureCategory {
 		)
 	)
 		return "previous_response_missing";
-	if (/server_is_overloaded|slow_down|overload/i.test(description))
+	if (
+		/server_is_overloaded|policy_capacity_unavailable|slow_down|overload/i.test(
+			description,
+		)
+	)
 		return "overload";
 	if (/rate.?limit|429/i.test(description)) return "rate_limit";
 	if (/timed? out|timeout/i.test(description)) return "timeout";

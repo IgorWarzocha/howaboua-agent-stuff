@@ -1,5 +1,5 @@
 - `responses-lite-model.ts`: pure model capability gate. `responses-lite.ts`: transforms, image processing lazy for inline images only.
-- `transport-recovery.ts`: attempts/settlement. `transport/request.ts`: final body/preconnect cleanup. `recovery-budget.ts`: sole clock/advice owner. Final hooks before serialisation; re-read sticky routing before send. Fresh SSE window, same server-advice spend.
+- `transport-recovery.ts`: attempts/settlement. `transport/request.ts`: final body/preconnect cleanup. `recovery-budget.ts`: retry policy/delay owner (honours monotonic `Retry-After` and `maxRetryDelayMs`, no wall-clock recovery timers). Final hooks before serialisation; re-read sticky/cooldown routing before send.
 - Preserve live tool composition. Pi 1.2 discarded retry panes need native UI reconciliation, not delayed events, invented results or rewritten call IDs.
 - `session-continuity.ts`: completed request/raw-output baseline survives physical socket loss; explicit resets alone clear it. Full reconnect sends validated Pi reconstruction for global cache hits. Native compaction uses canonical state.
 - Tree navigation keeps idle, reusable sockets. Clear continuation and canonical replay, then let the first real response establish the baseline. Ordinary prewarm would install an ID before that full request.

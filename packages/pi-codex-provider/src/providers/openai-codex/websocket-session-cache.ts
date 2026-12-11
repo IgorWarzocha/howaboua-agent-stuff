@@ -22,7 +22,7 @@ const websocketSessionCache = new Map<
 	Map<string, SessionWebSocketCacheEntry>
 >();
 const websocketPreparations = new Map<string, Set<AbortController>>();
-const websocketSseFallbackSessions = new Set<string>();
+const websocketSseFallbackSessions = new Map<string, number>();
 const retiringWebSockets = new Map<WebSocketLike, string | undefined>();
 // Include session-id in the route identity: callers can change backend affinity.
 const CONTINUATION_HEADERS = new Set([
@@ -58,13 +58,25 @@ async function websocketRouteKey(
 export function isWebSocketSseFallbackActive(
 	sessionId: string | undefined,
 ): boolean {
-	return sessionId ? websocketSseFallbackSessions.has(sessionId) : false;
+	if (!sessionId) return false;
+	const until = websocketSseFallbackSessions.get(sessionId);
+	if (until === undefined) return false;
+	if (until === Number.POSITIVE_INFINITY || performance.now() < until) {
+		return true;
+	}
+	websocketSseFallbackSessions.delete(sessionId);
+	return false;
 }
 
 export function recordWebSocketSseFallback(
 	sessionId: string | undefined,
+	options?: { until?: number | undefined },
 ): void {
-	if (sessionId) websocketSseFallbackSessions.add(sessionId);
+	if (!sessionId) return;
+	const existing = websocketSseFallbackSessions.get(sessionId);
+	const nextUntil = options?.until ?? Number.POSITIVE_INFINITY;
+	if (existing !== undefined && existing >= nextUntil) return;
+	websocketSseFallbackSessions.set(sessionId, nextUntil);
 }
 
 function closeReleasedWebSocket(
