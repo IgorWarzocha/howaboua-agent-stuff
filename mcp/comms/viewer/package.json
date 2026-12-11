@@ -20,7 +20,7 @@
     "@opentui/core": "0.9.9"
   },
   "devDependencies": {
-    "@howaboua/agent-comms-core": "0.0.2"
+    "@howaboua/agent-comms-core": "0.0.3"
   },
   "files": [
     "dist",

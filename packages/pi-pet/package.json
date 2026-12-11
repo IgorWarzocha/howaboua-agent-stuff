@@ -78,7 +78,7 @@
     "@howaboua/pi-live-voice": ">=0.1.2",
     "@earendil-works/pi-coding-agent": ">=1.9.1",
     "@earendil-works/pi-tui": ">=1.9.1",
-    "@howaboua/pi-codex-conversion": ">=5.3.0"
+    "@howaboua/pi-codex-conversion": ">=5.4.0"
   },
   "peerDependenciesMeta": {
     "@howaboua/pi-live-voice": {
@@ -95,7 +95,7 @@
     "electron": "44.10.2",
     "knip": "6.48.0",
     "typescript": "7.0.2",
-    "@howaboua/pi-codex-conversion": "5.3.0",
+    "@howaboua/pi-codex-conversion": "5.4.0",
     "oxfmt": "0.79.0",
     "tsrs": "7.1.0-beta.tsrs5",
     "oxlint": "1.94.0",

@@ -1,5 +1,9 @@
 # @howaboua/pi-gpt-switcher
 
+## 0.1.8
+
+- `/astra` now selects GPT-6.3 Astra and keeps your configured reasoning level and context window.
+
 ## 0.1.7
 
 - Requires Pi 1.5 or newer.
