@@ -1,5 +1,9 @@
 # @howaboua/pi-codex-provider
 
+## 0.1.1
+
+- GPT-6.3 Astra now uses Pi's built-in model settings, including image limits and supported reasoning levels.
+
 ## 0.1.0
 
 - Added GPT-6.3 Astra with audio input, Fast mode and mid-conversation reasoning changes.

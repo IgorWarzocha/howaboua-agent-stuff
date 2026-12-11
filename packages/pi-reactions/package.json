@@ -46,12 +46,12 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@earendil-works/pi-tui": "1.10.0",
-    "@howaboua/pi-codex-conversion": "5.4.0"
+    "@howaboua/pi-codex-conversion": "5.4.1"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=1.10.0",
     "@earendil-works/pi-tui": ">=1.10.0",
-    "@howaboua/pi-codex-conversion": ">=5.4.0"
+    "@howaboua/pi-codex-conversion": ">=5.4.1"
   },
   "peerDependenciesMeta": {
     "@howaboua/pi-codex-conversion": {

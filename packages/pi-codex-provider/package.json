@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-codex-provider",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Codex transport, context compaction and OpenAI controls for Pi",
   "type": "module",
   "license": "MIT",

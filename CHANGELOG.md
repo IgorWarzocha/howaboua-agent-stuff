@@ -83,9 +83,9 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-chatgpt-sites/CHANGELOG.md)
 
-### @howaboua/pi-codex-conversion — 5.4.0
+### @howaboua/pi-codex-conversion — 5.4.1
 
-- Ask GPT-6.3 Astra to listen to local WAV, MP3, M4A, WebM or Ogg files with `read_audio` and Pi Codex Provider. Code, VM Code and TS Notebook preserve the order of audio, text and images.
+- Fixed MCP discovery in VM Code, Code and TS Notebook. When Pi activates `codemode`, the model now sees how to list each server's tools in `exec`, even while the server connects.
 
 [Full changelog](./packages/pi-codex-conversion/CHANGELOG.md)
 
@@ -101,11 +101,9 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-codex-imagegen/CHANGELOG.md)
 
-### @howaboua/pi-codex-provider — 0.1.0
+### @howaboua/pi-codex-provider — 0.1.1
 
-- Added GPT-6.3 Astra with audio input, Fast mode and mid-conversation reasoning changes.
-- Added `/persistent` for long-running tasks on GPT-6.3 Astra. Toggle it on the current session branch without changing your usual thinking level.
-- When audio exceeds the limit, Pi's OpenAI V2 compaction drops clips Astra has already heard, newest first. Codex drops the oldest first. Pi's order keeps more of the prompt eligible for cache reuse.
+- GPT-6.3 Astra now uses Pi's built-in model settings, including image limits and supported reasoning levels.
 
 [Full changelog](./packages/pi-codex-provider/CHANGELOG.md)
 
@@ -121,17 +119,13 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-codex-wire/CHANGELOG.md)
 
-### @howaboua/pi-extensions — 0.0.117
+### @howaboua/pi-extensions — 0.0.118
 
 - Bundled updates:
 
   - **@howaboua/pi-gpt-switcher**:
 
-    - `/astra` now selects GPT-6.3 Astra and keeps your configured reasoning level and context window.
-
-  - **@howaboua/pi-shepherdr**:
-
-    - New reviewer profiles use the fetched upstream when the local base branch is strictly behind it, so reviews skip changes that have already landed. Explicit base choices still take precedence.
+    - `/sol` and `/astra` now report missing models instead of adding them to a custom Codex catalogue.
 
 [Full changelog](./packages/pi-extensions/CHANGELOG.md)
 
@@ -152,9 +146,9 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-google-interactions-provider-beta/CHANGELOG.md)
 
-### @howaboua/pi-gpt-switcher — 0.1.8
+### @howaboua/pi-gpt-switcher — 0.1.9
 
-- `/astra` now selects GPT-6.3 Astra and keeps your configured reasoning level and context window.
+- `/sol` and `/astra` now report missing models instead of adding them to a custom Codex catalogue.
 
 [Full changelog](./packages/pi-gpt-switcher/CHANGELOG.md)
 
@@ -254,17 +248,13 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-skills/CHANGELOG.md)
 
-### @howaboua/pi-stuff — 0.0.125
+### @howaboua/pi-stuff — 0.0.126
 
 - Bundled updates:
 
   - **@howaboua/pi-gpt-switcher**:
 
-    - `/astra` now selects GPT-6.3 Astra and keeps your configured reasoning level and context window.
-
-  - **@howaboua/pi-shepherdr**:
-
-    - New reviewer profiles use the fetched upstream when the local base branch is strictly behind it, so reviews skip changes that have already landed. Explicit base choices still take precedence.
+    - `/sol` and `/astra` now report missing models instead of adding them to a custom Codex catalogue.
 
 [Full changelog](./packages/pi-stuff/CHANGELOG.md)
 
