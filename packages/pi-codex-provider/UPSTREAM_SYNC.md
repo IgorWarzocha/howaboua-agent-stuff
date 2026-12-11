@@ -8,7 +8,7 @@ Last compared on 2026-12-11. Each Codex revision covers the named area, not the 
 
 | Area | Reference |
 | --- | --- |
-| Pi SDK and stock transport | Published Pi `1.9.1`, `openai-codex-responses.js` |
+| Pi SDK and stock transport | Published Pi `1.10.0`, `pi-ai/dist/api/openai-codex-responses.js` |
 | Models and audio | Codex [`47d18eb490`](https://github.com/openai/codex/tree/47d18eb490/codex-rs), `models-manager/models.json`, `core/src/compact_audio.rs` and its retry module |
 | Persistent | Codex [`rust-v0.177.1`](https://github.com/openai/codex/tree/rust-v0.177.1/codex-rs) at `68bee04c62`, `protocol/src/openai_models/reasoning_effort.rs`, `core/src/session/time_reminder.rs`, `core/src/context/world_state/persistent_mode.rs` and `core/src/tools/handlers/sleep.rs` |
 | Transport recovery | Codex [`68a2a735ea`](https://github.com/openai/codex/tree/68a2a735ea/codex-rs), `core/src/{client,responses_retry}.rs`, `protocol/src/error.rs`, `codex-api/src/{api_bridge,sse/responses_error}.rs` |
@@ -67,7 +67,7 @@ Pi lacks Codex history sequence numbers. Use assistant answers and tool calls to
 
 ### Retry and fallback
 
-Stock Pi `1.9.1` stops WebSocket attempts on the first pre-start error and defaults SSE retries to zero. The adapter follows [Codex recovery policy](src/providers/openai-codex/transport/recovery-budget.ts):
+Stock Pi stops WebSocket attempts on the first pre-start error and defaults SSE retries to zero. The adapter follows [Codex recovery policy](src/providers/openai-codex/transport/recovery-budget.ts):
 
 - Default to five retries, capped at 100. Convert `Retry-After` dates or seconds to monotonic deadlines before hooks and parsing. Honour Pi's `retry.provider.maxRetryDelayMs` (default `60000`, `0` disables the limit). There is no separate elapsed-time budget.
 - For `server_is_overloaded`, `policy_capacity_unavailable` and non-quota HTTP 429, retry only with `Retry-After`. Without it, stop without switching transports. Check handshake rejections and wrapped error frames too.
