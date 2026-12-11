@@ -1,5 +1,9 @@
 # @howaboua/agent-comms
 
+## 0.0.3
+
+- Updated package dependencies.
+
 ## 0.0.2
 
 - Initial release of Agent Comms, a standalone server for shared agent boards and notes.

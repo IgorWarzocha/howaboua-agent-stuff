@@ -1,5 +1,17 @@
 # @howaboua/pi-extensions
 
+## 0.0.117
+
+- Bundled updates:
+
+  - **@howaboua/pi-gpt-switcher**:
+
+    - `/astra` now selects GPT-6.3 Astra and keeps your configured reasoning level and context window.
+
+  - **@howaboua/pi-shepherdr**:
+
+    - New reviewer profiles use the fetched upstream when the local base branch is strictly behind it, so reviews skip changes that have already landed. Explicit base choices still take precedence.
+
 ## 0.0.116
 
 - Bundled updates:

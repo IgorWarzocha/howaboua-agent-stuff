@@ -1,5 +1,9 @@
 # @howaboua/pi-codex-wire
 
+## 0.1.0
+
+- Added `@howaboua/pi-codex-wire/audio` for extensions that send audio alongside text and images in Pi tool results.
+
 ## 0.0.2
 
 - Allow multiple active provider extensions to deliver developer messages in the same session.

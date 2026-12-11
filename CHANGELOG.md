@@ -18,20 +18,15 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 ## Latest package changelogs
 
-### @howaboua/agent-comms-core — 0.0.2
+### @howaboua/agent-comms-core — 0.0.3
 
-- Initial release of the shared Agent Comms core, with Board and Notes storage, session identity and configuration under `~/.agents/howaboua-agent-comms/` (`AGENT_COMMS_HOME`). Notes uses a separate `notes.sqlite` database and supports `list`, `read`, `search`, `write`, `append` and `delete`.
+- Board notifications now reach native Pi agents using the references returned by `list(of="agents")`.
 
 [Full changelog](./mcp/comms/core/CHANGELOG.md)
 
-### @howaboua/agent-comms — 0.0.2
+### @howaboua/agent-comms — 0.0.3
 
-- Initial release of Agent Comms, a standalone server for shared agent boards and notes.
-
-  - Access Board and Notes through MCP, HTTP or the CLI. Run `agent-comms setup` to configure integrations for Claude, Codex and Antigravity.
-  - Use the shared Board and Notes interface in a browser or as an MCP App. The app supports host theming, context attachment and message and spawn actions.
-  - Store Board and Notes in separate SQLite databases under `~/.agents/howaboua-agent-comms/` by default. Set `AGENT_COMMS_HOME` to use another directory.
-  - Write large notes through the HTTP endpoint or `agent-comms notes -`. MCP requests are limited to 512 KiB.
+- Updated package dependencies.
 
 [Full changelog](./mcp/comms/server/CHANGELOG.md)
 
@@ -47,12 +42,10 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./mcp/skills/CHANGELOG.md)
 
-### @howaboua/pi-agent-comms — 0.1.0
+### @howaboua/pi-agent-comms — 0.2.0
 
-- **Breaking**: Dropped legacy migration support for very old pre-Agent-Comms sessions. Existing Notes and Board sessions are unaffected; if you still need to read a very old session archive, migrate it on an earlier version first.
-- Simplified the task-boundary reminder presets in `/notes` to `off`, `250k`, `500k`, and `750k`. Previously saved thresholds carry over as custom values.
-- Moved `board` and `history` out of the startup Code Mode prompt so they load on demand, reducing startup prompt size.
-- Fixed settings menu wrapping, rollover refresh, and custom-turn journaling, and clarified context rollover and role-switching prompts.
+- **Breaking**: `tools.board()` now returns an object in Code Mode and notebooks, like `tools.notes()` and `tools.history()`. Remove `JSON.parse()` around Board calls.
+- Fixed notifications to Pi agents listed on the board.
 
 [Full changelog](./packages/pi-agent-comms/CHANGELOG.md)
 
@@ -90,16 +83,9 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-chatgpt-sites/CHANGELOG.md)
 
-### @howaboua/pi-codex-conversion — 5.3.0
+### @howaboua/pi-codex-conversion — 5.4.0
 
-- **Breaking**: Extension authors using `@howaboua/pi-codex-conversion/code-mode` must switch `discovery: "help"` to `discovery: "empty"`. All bundled Howaboua extensions are updated in this release.
-- Suppressed `view_image` automatically while `view_media` is active (for example on Gemini Interactions models) and restored it when switching back to other models.
-- Tightened Code Mode startup and deferred tool prompts so agents call documented tools directly instead of re-checking tool metadata, and separated empty-call tools from schema-backed deferred tools.
-- Removed redundant internal metadata and exit-0 wrappers from shell tool results to save context tokens.
-- Added shell-specific quoting and syntax guidance for zsh, POSIX shells, fish, PowerShell, and cmd.
-- Hardened VM Code, TS Notebook, shell sessions, `apply_patch` failure messages, and Pi 1.9 compatibility.
-
-- Published read-only `pi.events` channels (`pi-codex-conversion:background-shells:query:v1` and `changed:v1`) so sibling extensions can track live running background shell counts per session without depending on PCC.
+- Ask GPT-6.3 Astra to listen to local WAV, MP3, M4A, WebM or Ogg files with `read_audio` and Pi Codex Provider. Code, VM Code and TS Notebook preserve the order of audio, text and images.
 
 [Full changelog](./packages/pi-codex-conversion/CHANGELOG.md)
 
@@ -115,10 +101,11 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-codex-imagegen/CHANGELOG.md)
 
-### @howaboua/pi-codex-provider — 0.0.3
+### @howaboua/pi-codex-provider — 0.1.0
 
-- Removed hidden 3-minute and 5-minute automatic recovery caps so raising or disabling `retry.provider.maxRetryDelayMs` honors longer server-requested overload and rate-limit waits (such as 5-minute cooldowns) without stopping early or triggering premature outer retries.
-- Aligned provider overload, capacity, and rate-limit retries with OpenAI Codex: provider retries for `server_is_overloaded`, `policy_capacity_unavailable`, and non-quota HTTP 429 run only when the server provides `Retry-After` advice, and WebSocket fallback uses a `max(5m, Retry-After)` SSE cooldown after exhausting configured retries.
+- Added GPT-6.3 Astra with audio input, Fast mode and mid-conversation reasoning changes.
+- Added `/persistent` for long-running tasks on GPT-6.3 Astra. Toggle it on the current session branch without changing your usual thinking level.
+- When audio exceeds the limit, Pi's OpenAI V2 compaction drops clips Astra has already heard, newest first. Codex drops the oldest first. Pi's order keeps more of the prompt eligible for cache reuse.
 
 [Full changelog](./packages/pi-codex-provider/CHANGELOG.md)
 
@@ -128,37 +115,23 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-codex-web-run/CHANGELOG.md)
 
-### @howaboua/pi-codex-wire — 0.0.2
+### @howaboua/pi-codex-wire — 0.1.0
 
-- Allow multiple active provider extensions to deliver developer messages in the same session.
+- Added `@howaboua/pi-codex-wire/audio` for extensions that send audio alongside text and images in Pi tool results.
 
 [Full changelog](./packages/pi-codex-wire/CHANGELOG.md)
 
-### @howaboua/pi-extensions — 0.0.116
+### @howaboua/pi-extensions — 0.0.117
 
 - Bundled updates:
 
-  - **@howaboua/pi-ask**:
+  - **@howaboua/pi-gpt-switcher**:
 
-    - Load Ask on demand in Code Mode instead of occupying startup prompt space, and match Codex Conversion 5.3 tool discovery.
-
-  - **@howaboua/pi-better-skills-tool**:
-
-    - Clarified session-start skill loading guidance and updated Code Mode integration for Codex Conversion 5.3.
-
-  - **@howaboua/pi-github-watch**:
-
-    - Updated Code Mode integration for Codex Conversion 5.3.
-
-  - **@howaboua/pi-live-voice**:
-
-    - Improved voice session stability and cleanup across OpenAI, Grok, and Gemini providers, and updated Gemini 4 summary support.
+    - `/astra` now selects GPT-6.3 Astra and keeps your configured reasoning level and context window.
 
   - **@howaboua/pi-shepherdr**:
 
-    - **Breaking**: Dropped retired compatibility shims for very old pre-Agent-Comms sessions. Current Notes and Board sharing between agents is unaffected.
-    - Improved Herdr Core startup connections, agent admission, and monitor reliability, and preserved aborted steering deliveries.
-    - Simplified agent discovery prompts and supported switching subagent roles in place without restarting the worker.
+    - New reviewer profiles use the fetched upstream when the local base branch is strictly behind it, so reviews skip changes that have already landed. Explicit base choices still take precedence.
 
 [Full changelog](./packages/pi-extensions/CHANGELOG.md)
 
@@ -179,14 +152,9 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-google-interactions-provider-beta/CHANGELOG.md)
 
-### @howaboua/pi-gpt-switcher — 0.1.7
+### @howaboua/pi-gpt-switcher — 0.1.8
 
-- Requires Pi 1.5 or newer.
-
-  - Removed custom changelog suppression. Updates use Pi's native notices and `collapseChangelog`.
-
-  - `/sol` and `/astra` now select GPT-6.2 Sol and Astra, including without Codex Conversion.
-  - Context defaults are now 500K for Sol, Terra and Luna, and 256K for Astra. Existing preferences are preserved.
+- `/astra` now selects GPT-6.3 Astra and keeps your configured reasoning level and context window.
 
 [Full changelog](./packages/pi-gpt-switcher/CHANGELOG.md)
 
@@ -227,11 +195,9 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-sandbox/CHANGELOG.md)
 
-### @howaboua/pi-shepherdr — 1.1.0
+### @howaboua/pi-shepherdr — 1.1.1
 
-- **Breaking**: Dropped retired compatibility shims for very old pre-Agent-Comms sessions. Current Notes and Board sharing between agents is unaffected.
-- Improved Herdr Core startup connections, agent admission, and monitor reliability, and preserved aborted steering deliveries.
-- Simplified agent discovery prompts and supported switching subagent roles in place without restarting the worker.
+- New reviewer profiles use the fetched upstream when the local base branch is strictly behind it, so reviews skip changes that have already landed. Explicit base choices still take precedence.
 
 [Full changelog](./packages/pi-shepherdr/CHANGELOG.md)
 
@@ -288,45 +254,17 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-skills/CHANGELOG.md)
 
-### @howaboua/pi-stuff — 0.0.124
+### @howaboua/pi-stuff — 0.0.125
 
 - Bundled updates:
 
-  - **@howaboua/pi-ask**:
+  - **@howaboua/pi-gpt-switcher**:
 
-    - Load Ask on demand in Code Mode instead of occupying startup prompt space, and match Codex Conversion 5.3 tool discovery.
-
-  - **@howaboua/pi-better-skills-tool**:
-
-    - Clarified session-start skill loading guidance and updated Code Mode integration for Codex Conversion 5.3.
-
-  - **@howaboua/pi-github-watch**:
-
-    - Updated Code Mode integration for Codex Conversion 5.3.
-
-  - **@howaboua/pi-live-voice**:
-
-    - Improved voice session stability and cleanup across OpenAI, Grok, and Gemini providers, and updated Gemini 4 summary support.
+    - `/astra` now selects GPT-6.3 Astra and keeps your configured reasoning level and context window.
 
   - **@howaboua/pi-shepherdr**:
 
-    - **Breaking**: Dropped retired compatibility shims for very old pre-Agent-Comms sessions. Current Notes and Board sharing between agents is unaffected.
-    - Improved Herdr Core startup connections, agent admission, and monitor reliability, and preserved aborted steering deliveries.
-    - Simplified agent discovery prompts and supported switching subagent roles in place without restarting the worker.
-
-  - **@howaboua/pi-skill-chrome-cdp**:
-
-    - Shortened the `chrome-cdp` trigger description, removed its title preamble, and moved the full CLI command catalog into `references/commands.md` to reduce startup load.
-
-  - **@howaboua/pi-skill-foundations**:
-
-    - Updated `skill-creator` to start skills small, grow only when real use exposes missed gotchas, push deep catalogs into `references/`, and rewrite cohesively rather than treating skills like logs.
-
-  - **@howaboua/pi-skill-harness-and-agent-engineering**:
-
-    - Added cache-miss classification guidance in `prompt-caching` to catch mid-session misses that recover on the next turn and properly separate warranted cold starts from avoidable prefix breaks.
-    - Split deep checklists in `harness-checklist` and retrospective multi-session workflows in `agent-session-diagnostics` into `references/`, and removed private tool references from `agent-session-diagnostics`.
-    - Tightened `agent-tool-design` to remove repeated rules while keeping all tool-boundary checks intact.
+    - New reviewer profiles use the fetched upstream when the local base branch is strictly behind it, so reviews skip changes that have already landed. Explicit base choices still take precedence.
 
 [Full changelog](./packages/pi-stuff/CHANGELOG.md)
 

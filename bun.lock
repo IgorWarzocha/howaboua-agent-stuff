@@ -34,7 +34,7 @@
     },
     "mcp/comms/core": {
       "name": "@howaboua/agent-comms-core",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "dependencies": {
         "@earendil-works/pi-schema": "1.9.1",
         "unicode-case-folding": "1.1.2",
@@ -42,14 +42,14 @@
     },
     "mcp/comms/server": {
       "name": "@howaboua/agent-comms",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "bin": {
         "agent-comms": "./dist/cli.js",
       },
       "dependencies": {
         "@earendil-works/pi-ai": "1.9.1",
         "@earendil-works/pi-coding-agent": "1.9.1",
-        "@howaboua/agent-comms-core": "0.0.2",
+        "@howaboua/agent-comms-core": "0.0.3",
         "@modelcontextprotocol/sdk": "1.32.2",
       },
       "devDependencies": {
@@ -68,7 +68,7 @@
         "@opentui/core": "0.9.9",
       },
       "devDependencies": {
-        "@howaboua/agent-comms-core": "0.0.2",
+        "@howaboua/agent-comms-core": "0.0.3",
       },
     },
     "mcp/skills": {
@@ -85,17 +85,17 @@
     },
     "packages/pi-agent-comms": {
       "name": "@howaboua/pi-agent-comms",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@earendil-works/pi-schema": "1.9.1",
-        "@howaboua/agent-comms-core": "0.0.2",
+        "@howaboua/agent-comms-core": "0.0.3",
         "better-sqlite3": "13.2.0",
         "dompurify": "3.5.0",
         "marked": "18.2.1",
         "unicode-case-folding": "1.1.2",
       },
       "devDependencies": {
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "@types/better-sqlite3": "9.6.0",
       },
       "peerDependencies": {
@@ -103,7 +103,7 @@
         "@earendil-works/pi-ai": ">=1.9.1",
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -119,7 +119,7 @@
         "@earendil-works/pi-ai": "1.9.1",
         "@earendil-works/pi-coding-agent": "1.9.1",
         "@earendil-works/pi-tui": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "oxfmt": "0.79.0",
         "typescript": "7.0.2",
       },
@@ -127,7 +127,7 @@
         "@earendil-works/pi-ai": ">=1.9.1",
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -142,7 +142,7 @@
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "1.9.1",
         "@earendil-works/pi-tui": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "@types/node": "26.6.6",
         "oxfmt": "0.79.0",
         "typescript": "7.0.2",
@@ -150,7 +150,7 @@
       "peerDependencies": {
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -168,7 +168,7 @@
       "devDependencies": {
         "@earendil-works/pi-ai": "1.9.1",
         "@earendil-works/pi-coding-agent": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "@types/node": "26.6.6",
         "oxfmt": "0.79.0",
         "typescript": "7.0.2",
@@ -177,7 +177,7 @@
         "@earendil-works/pi-ai": ">=1.9.1",
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -203,12 +203,12 @@
         "@earendil-works/pi-schema": "1.9.1",
       },
       "devDependencies": {
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
       },
       "peerDependencies": {
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -231,10 +231,10 @@
     },
     "packages/pi-codex-conversion": {
       "name": "@howaboua/pi-codex-conversion",
-      "version": "5.3.0",
+      "version": "5.4.0",
       "dependencies": {
         "@earendil-works/pi-schema": "1.9.1",
-        "@howaboua/pi-codex-wire": "0.0.2",
+        "@howaboua/pi-codex-wire": "0.1.0",
         "acorn": "8.19.0",
         "proxy-from-env": "2.1.0",
         "smol-toml": "1.9.1",
@@ -263,7 +263,7 @@
       "devDependencies": {
         "@earendil-works/pi-ai": "1.9.1",
         "@earendil-works/pi-coding-agent": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "@types/node": "26.6.6",
         "oxfmt": "0.79.0",
         "typescript": "7.0.2",
@@ -272,7 +272,7 @@
         "@earendil-works/pi-ai": ">=1.9.1",
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -289,7 +289,7 @@
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "1.9.1",
         "@earendil-works/pi-tui": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "@types/node": "26.6.6",
         "oxfmt": "0.79.0",
         "typescript": "7.0.2",
@@ -297,7 +297,7 @@
       "peerDependencies": {
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -305,10 +305,10 @@
     },
     "packages/pi-codex-provider": {
       "name": "@howaboua/pi-codex-provider",
-      "version": "0.0.3",
+      "version": "0.1.0",
       "dependencies": {
         "@earendil-works/pi-schema": "1.9.1",
-        "@howaboua/pi-codex-wire": "0.0.2",
+        "@howaboua/pi-codex-wire": "0.1.0",
         "https-proxy-agent": "9.1.0",
         "openai": "7.66.0",
         "proxy-from-env": "2.1.0",
@@ -341,7 +341,7 @@
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "1.9.1",
         "@earendil-works/pi-tui": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "@types/node": "26.6.6",
         "oxfmt": "0.79.0",
         "typescript": "7.0.2",
@@ -349,7 +349,7 @@
       "peerDependencies": {
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -357,7 +357,7 @@
     },
     "packages/pi-codex-wire": {
       "name": "@howaboua/pi-codex-wire",
-      "version": "0.0.2",
+      "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/pi-agent-core": "1.9.1",
         "@earendil-works/pi-ai": "1.9.1",
@@ -374,16 +374,16 @@
     },
     "packages/pi-extensions": {
       "name": "@howaboua/pi-extensions",
-      "version": "0.0.116",
+      "version": "0.0.117",
       "dependencies": {
         "@howaboua/pi-ask": "0.0.25",
         "@howaboua/pi-better-skills-tool": "0.0.18",
         "@howaboua/pi-cache-hit-predictor": "0.0.1",
         "@howaboua/pi-github-watch": "0.0.12",
-        "@howaboua/pi-gpt-switcher": "0.1.7",
+        "@howaboua/pi-gpt-switcher": "0.1.8",
         "@howaboua/pi-live-voice": "0.1.2",
         "@howaboua/pi-reactions": "0.0.3",
-        "@howaboua/pi-shepherdr": "1.1.0",
+        "@howaboua/pi-shepherdr": "1.1.1",
         "@howaboua/pi-suggestions": "0.0.5",
         "@howaboua/pi-unicode-charts": "0.1.6",
       },
@@ -404,7 +404,7 @@
       "devDependencies": {
         "@earendil-works/pi-ai": "1.9.1",
         "@earendil-works/pi-coding-agent": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "@types/node": "26.6.6",
         "oxfmt": "0.79.0",
         "typescript": "7.0.2",
@@ -413,7 +413,7 @@
         "@earendil-works/pi-ai": ">=1.9.1",
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -429,8 +429,8 @@
         "@earendil-works/pi-agent-core": "1.9.1",
         "@earendil-works/pi-ai": "1.9.1",
         "@earendil-works/pi-coding-agent": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
-        "@howaboua/pi-codex-wire": "0.0.2",
+        "@howaboua/pi-codex-conversion": "5.4.0",
+        "@howaboua/pi-codex-wire": "0.1.0",
         "@types/node": "26.6.11",
         "tsrs": "7.1.0-beta.tsrs7",
         "typescript": "7.0.2",
@@ -438,7 +438,7 @@
       "peerDependencies": {
         "@earendil-works/pi-ai": ">=1.9.1",
         "@earendil-works/pi-coding-agent": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -446,7 +446,7 @@
     },
     "packages/pi-gpt-switcher": {
       "name": "@howaboua/pi-gpt-switcher",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "1.9.1",
         "oxfmt": "0.79.0",
@@ -525,7 +525,7 @@
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "1.9.1",
         "@earendil-works/pi-tui": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "@types/node": "26.6.11",
         "aria-query": "5.3.2",
         "electron": "44.10.2",
@@ -540,7 +540,7 @@
       "peerDependencies": {
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
         "@howaboua/pi-live-voice": ">=0.1.2",
       },
       "optionalPeers": [
@@ -556,7 +556,7 @@
       },
       "peerDependencies": {
         "@earendil-works/pi-coding-agent": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
         "@howaboua/pi-shepherdr": "*",
       },
       "optionalPeers": [
@@ -573,12 +573,12 @@
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "1.9.1",
         "@earendil-works/pi-tui": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
       },
       "peerDependencies": {
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -595,7 +595,7 @@
       },
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "1.9.1",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "@types/node": "26.6.6",
         "oxfmt": "0.79.0",
         "typescript": "7.0.2",
@@ -603,7 +603,7 @@
       "peerDependencies": {
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -611,17 +611,17 @@
     },
     "packages/pi-shepherdr": {
       "name": "@howaboua/pi-shepherdr",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": {
         "@earendil-works/pi-schema": "1.9.1",
-        "@howaboua/pi-codex-wire": "0.0.2",
+        "@howaboua/pi-codex-wire": "0.1.0",
       },
       "devDependencies": {
         "@earendil-works/pi-ai": "1.9.1",
         "@earendil-works/pi-coding-agent": "1.9.1",
         "@earendil-works/pi-tui": "1.9.1",
-        "@howaboua/pi-agent-comms": "0.1.0",
-        "@howaboua/pi-codex-conversion": "5.3.0",
+        "@howaboua/pi-agent-comms": "0.2.0",
+        "@howaboua/pi-codex-conversion": "5.4.0",
         "@types/node": "26.6.6",
         "oxfmt": "0.79.0",
         "typescript": "7.0.2",
@@ -630,7 +630,7 @@
         "@earendil-works/pi-ai": ">=1.9.1",
         "@earendil-works/pi-coding-agent": ">=1.9.1",
         "@earendil-works/pi-tui": ">=1.9.1",
-        "@howaboua/pi-codex-conversion": ">=5.3.0",
+        "@howaboua/pi-codex-conversion": ">=5.4.0",
       },
       "optionalPeers": [
         "@howaboua/pi-codex-conversion",
@@ -668,16 +668,16 @@
     },
     "packages/pi-stuff": {
       "name": "@howaboua/pi-stuff",
-      "version": "0.0.124",
+      "version": "0.0.125",
       "dependencies": {
         "@howaboua/pi-ask": "0.0.25",
         "@howaboua/pi-better-skills-tool": "0.0.18",
         "@howaboua/pi-cache-hit-predictor": "0.0.1",
         "@howaboua/pi-github-watch": "0.0.12",
-        "@howaboua/pi-gpt-switcher": "0.1.7",
+        "@howaboua/pi-gpt-switcher": "0.1.8",
         "@howaboua/pi-live-voice": "0.1.2",
         "@howaboua/pi-reactions": "0.0.3",
-        "@howaboua/pi-shepherdr": "1.1.0",
+        "@howaboua/pi-shepherdr": "1.1.1",
         "@howaboua/pi-skill-chrome-cdp": "0.0.6",
         "@howaboua/pi-skill-code": "0.0.5",
         "@howaboua/pi-skill-foundations": "0.0.5",

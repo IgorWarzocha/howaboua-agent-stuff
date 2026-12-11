@@ -20,7 +20,7 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=1.9.1",
-    "@howaboua/pi-codex-conversion": ">=5.3.0",
+    "@howaboua/pi-codex-conversion": ">=5.4.0",
     "@howaboua/pi-shepherdr": "*"
   },
   "peerDependenciesMeta": {
