@@ -31,6 +31,8 @@ import type { ToolkitToolLayout } from "../../extension/tool-layout.ts";
 import { resolveFastModeServiceTier } from "../activation/fast-mode.ts";
 import { getCompactionTools } from "./tool-declarations.ts";
 import { resolveCanonicalCompactionPromptInput } from "../../providers/openai-codex/session-continuity.ts";
+import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
+import { prepareRequestAudioInput } from "../../providers/openai-codex/audio-input.ts";
 import { prepareResponsesLiteConversationInput } from "../../providers/openai-codex/responses-lite.ts";
 import { codexReasoningUpdates } from "../reasoning-updates.ts";
 import { projectCodexDeveloperHistory } from "../developer-history.ts";
@@ -186,7 +188,7 @@ export function buildNativeCompactionInput(args: {
 	latestNativeCompaction: LatestNativeCompactionResolution;
 	serializationOptions?: SerializeResponsesMessagesOptions | undefined;
 }): { input: ResponsesInputItem[]; compactedKeptWindow: boolean } | undefined {
-	const input = serializeActiveSessionToResponsesInput({
+	let input = serializeActiveSessionToResponsesInput({
 		model: args.model,
 		entries: args.allEntries,
 		leafId: args.leafId,
@@ -205,13 +207,15 @@ export function buildNativeCompactionInput(args: {
 		});
 		if (!replay.ok || !replay.rewrittenPayload.input.every(isRecord))
 			return undefined;
-		return {
-			input: replay.rewrittenPayload.input,
-			compactedKeptWindow: false,
-		};
+		input = replay.rewrittenPayload.input;
 	}
 
-	return { input, compactedKeptWindow: true };
+	// Apply the same admission policy to restored windows, canonical matching
+	// and the actual fallback request. The model ID alone loses declared audio.
+	return {
+		input: prepareRequestAudioInput(input, supportsAudioInput(args.model)),
+		compactedKeptWindow: !args.latestNativeCompaction.ok,
+	};
 }
 
 export async function resolveCanonicalCompactionReplay(args: {

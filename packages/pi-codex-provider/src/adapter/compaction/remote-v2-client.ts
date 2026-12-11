@@ -32,6 +32,7 @@ import type {
 	ResponsesBody,
 } from "../../providers/openai-codex/types.ts";
 import { sleep } from "../../providers/openai-codex/sse.ts";
+import { AudioRecovery } from "../../providers/openai-codex/transport/audio-recovery.ts";
 import { isWebSocketSseFallbackActive } from "../../providers/openai-codex/websocket.ts";
 import {
 	canonicalCompactionPromptInput,
@@ -208,6 +209,7 @@ function withCurrentCompactionControls(
 async function runAttempt(
 	options: ExecuteRemoteCompactionV2Options,
 	streamSimple: V2Stream,
+	audioRecovery?: AudioRecovery,
 ): Promise<RemoteCompactionV2Result> {
 	const outputItems: unknown[] = [];
 	let responseStatus: number | undefined;
@@ -239,6 +241,7 @@ async function runAttempt(
 				)
 			: undefined;
 	const streamOptions = {
+		...(audioRecovery ? { audioRecovery } : {}),
 		...(options.runtime.apiKey ? { apiKey: options.runtime.apiKey } : {}),
 		headers: withRemoteCompactionV2Feature(options.runtime.headers),
 		sessionId: options.sessionId,
@@ -391,16 +394,22 @@ export async function executeRemoteCompactionV2(
 		);
 	}
 	const transports: Transport[] = [initialTransport];
+	// Unlike Codex transport, Lite's transient retries start a new stream.
+	// Keep its aggregate retry budget and submitted projection across them.
+	const audioRecovery = new AudioRecovery();
 	const delayMs = Math.max(0, options.retryDelayMs ?? 500);
 	let lastFailure: Extract<RemoteCompactionV2Result, { ok: false }> | undefined;
 	for (const transport of transports) {
 		for (let attempt = 0; attempt <= MAX_STREAM_RETRIES; attempt++) {
-			const result = await runAttempt({ ...options, transport }, streamSimple);
+			const result = await runAttempt(
+				{ ...options, transport },
+				streamSimple,
+				audioRecovery,
+			);
 			if (result.ok) return result;
 			if (
-				result.reason === "aborted" ||
-				result.reason === "unavailable" ||
-				result.reason === "invalid-output" ||
+				result.reason !== "stream-error" ||
+				audioRecovery.rejected ||
 				!shouldRetry(result)
 			)
 				return result;

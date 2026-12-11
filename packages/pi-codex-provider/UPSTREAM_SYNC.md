@@ -14,6 +14,14 @@ This is the maintainer checklist for syncing the bundled provider with Pi and Op
 - Standalone web search: [`../pi-codex-web-run/UPSTREAM_SYNC.md`](../pi-codex-web-run/UPSTREAM_SYNC.md)
 - Standalone image generation: [`../pi-codex-imagegen/UPSTREAM_SYNC.md`](../pi-codex-imagegen/UPSTREAM_SYNC.md)
 
+## December 11 GPT-6.3 Astra and audio
+
+Compared Pi `1.9.1` with Codex `47d18eb490` (`models-manager/models.json`, `core/src/compact_audio.rs` and `core/src/compact_audio/retry.rs`). Astra defaults to 272k context in Codex, with an 872k maximum. Keep Pi's explicit window overrides. Use Responses Lite, Fast rather than Ultrafast, and chronological effort updates. Pi's reasoning selector ends at Max. Codex Ultra and Persistent involve execution policies, not extra wire effort values.
+
+Pi's user and tool content types and built-in Code Mode carry text and images. The provider advertises an audio host only for streams it owns. Tools keep clips and their positions in `details.codexAudio`, so Pi can persist the result without exposing base64 in prompt text. Project these clips to Responses `input_audio` before generation and native compaction.
+
+Pi has no Codex history sequence numbers. Use assistant answers and tool calls to distinguish current recordings from previously sampled clips. Only a combined-size rejection before output may trigger up to three retries with less historical audio. Resend the revised history without a WebSocket continuation.
+
 ## December 11 Codex retry and fallback parity
 
 Aligned transport retries and WebSocket-to-SSE fallback with Codex `68a2a735ea` (`codex-rs/core/src/responses_retry.rs`, `codex-rs/protocol/src/error.rs`, `codex-rs/codex-api/src/sse/responses_error.rs`, `codex-rs/codex-api/src/api_bridge.rs`, `codex-rs/core/src/client.rs`):

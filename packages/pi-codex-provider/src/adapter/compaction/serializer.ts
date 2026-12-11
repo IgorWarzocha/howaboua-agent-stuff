@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ResponsesInputAudioItem } from "@howaboua/pi-codex-wire/audio";
 import type {
 	AccessPrograms,
 	ServiceTier,
@@ -57,6 +58,7 @@ type ResponsesEncryptedContentItem = {
 export type ResponsesInputContentItem =
 	| ResponsesTextInputItem
 	| ResponsesImageInputItem
+	| ResponsesInputAudioItem
 	| ResponsesEncryptedContentItem;
 
 export type ResponsesInputMessageItem = {

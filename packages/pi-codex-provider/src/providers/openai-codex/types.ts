@@ -8,6 +8,7 @@ import type {
 } from "@earendil-works/pi-ai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 import type { CodexCompactionDiagnostic } from "../../adapter/compaction/diagnostics.ts";
+import type { AudioRecovery } from "./transport/audio-recovery.ts";
 import type { CodexCacheKeepaliveStrategy } from "../../adapter/activation/cache-keepalive.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type {
@@ -261,6 +262,7 @@ export type CodexReasoningEffort =
 	| "xhigh"
 	| "max";
 export type OpenAICodexStreamOptions = CodexProviderStreamOptions & {
+	audioRecovery?: AudioRecovery | undefined;
 	reasoningEffort?: CodexReasoningEffort | undefined;
 	responsesLite?: boolean | undefined;
 	grammarToolInputProperties?: ReadonlyMap<string, string> | undefined;

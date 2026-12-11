@@ -177,20 +177,38 @@ function canonicalSessionTokenMatches(
 	);
 }
 
-export function validateCanonicalSessionRequest(
+export function resolveCanonicalSessionRequest(
 	sessionId: string | undefined,
 	url: string,
 	accountId: string,
 	preparedBody: ResponsesBody,
-): CanonicalHistoryDecision | undefined {
-	if (!sessionId) return undefined;
-	const state = canonicalSessions.get(sessionId);
-	if (!state) return undefined;
+): { body: ResponsesBody; canonicalHistory?: CanonicalHistoryDecision } {
+	const state = sessionId ? canonicalSessions.get(sessionId) : undefined;
+	if (!state) return { body: preparedBody };
 	if (!matchesLane(state, url, accountId, preparedBody.model)) {
-		return "identity_mismatch";
+		return { body: preparedBody, canonicalHistory: "identity_mismatch" };
 	}
 
-	return validateCanonicalInput(state, preparedBody.input);
+	const canonicalHistory = validateCanonicalInput(state, preparedBody.input);
+	// Pi still owns the original recordings. Carry forward the accepted audio
+	// edits only for an exact extension of that reconstruction and response.
+	// For unedited requests the two snapshot arrays share identity.
+	if (
+		canonicalHistory !== "validated" ||
+		preparedBody.previous_response_id ||
+		state.requestBody.input === state.reconstructedRequestInput
+	)
+		return { body: preparedBody, canonicalHistory };
+	return {
+		body: {
+			...preparedBody,
+			input: [
+				...state.requestBody.input,
+				...preparedBody.input.slice(state.reconstructedRequestInput.length),
+			],
+		},
+		canonicalHistory,
+	};
 }
 
 export function canonicalCompactionPromptInput(

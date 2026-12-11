@@ -10,9 +10,11 @@ pi install npm:@howaboua/pi-codex-provider
 
 Requires the latest Pi release and Node.js 22.19 or newer. Select an OpenAI Codex model in Pi and open `/codex-provider` for settings. Uses Pi's existing Codex login.
 
+For audio, select **GPT-6.3 Astra** and install [Pi Codex Conversion](../pi-codex-conversion). Ask Astra to listen to a local recording by path. If the conversation exceeds the combined audio limit, older clips may drop out of the request. Ask Astra to read a file again if you need it later.
+
 ## OpenAI controls
 
-- **Fast Mode:** choose off, priority processing, or Ultrafast independently for Astra, Sol, Terra, and Luna. Availability depends on the model and account.
+- **Fast Mode:** choose off, priority processing, or Ultrafast independently for Astra, Sol, Terra, and Luna. GPT-6.3 Astra uses priority processing when you select Ultrafast. Availability depends on the model and account.
 - **Daybreak:** use your Codex account's Daybreak access without changing the selected model. Requests stop when support cannot be confirmed. See [OpenAI's Daybreak guide](https://developers.openai.com/api/docs/guides/daybreak).
 - **Verbosity:** set the preferred detail of answers without changing reasoning effort. Outside Codex, **Verbosity outside Codex** applies it to preferred GPT models, all OpenAI Responses models, or selected models only. It inherits your former combined setting independently of the toolkit's scope.
 - **Responses Lite (custom routes):** use OpenAI's lighter Responses request format on custom endpoints with **Codex features (this model)** enabled.

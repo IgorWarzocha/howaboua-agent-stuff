@@ -7,7 +7,7 @@ Pi extension adding quick model commands:
 | `/sol [reasoning]`   | `openai-codex/gpt-6.2-sol`   |
 | `/terra [reasoning]` | `openai-codex/gpt-6.1-terra` |
 | `/luna [reasoning]`  | `openai-codex/gpt-6-luna`    |
-| `/astra [reasoning]` | `openai-codex/gpt-6.2-astra` |
+| `/astra [reasoning]` | `openai-codex/gpt-6.3-astra` |
 
 An explicit reasoning argument overrides the configured default. Valid arguments
 are `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; for example,
@@ -53,7 +53,7 @@ The commands use Pi's model registry and normal provider authentication. If a
 model is unavailable or the OpenAI Codex credentials are missing, the command
 reports that instead of changing the current model.
 
-GPT-6.2 shortcuts work with Pi's built-in Codex provider without another extension.
+The shortcuts work with Pi's built-in Codex provider. For local audio files on Astra, install [Pi Codex Provider](../pi-codex-provider) and [Pi Codex Conversion](../pi-codex-conversion).
 An extension-supplied native Codex provider keeps control of its model catalogue.
 
 Pi clamps the requested reasoning level automatically if the selected model

@@ -2,11 +2,40 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 
 export class NonRetryableProviderError extends Error {}
 
+export type AudioRejection = "combined_limit" | "invalid_audio";
+
+// Only this exact Responses validation error authorizes removing history.
+// In particular, a per-recording failure can carry the very same code.
+export function audioRejection(
+	status: number | undefined,
+	error: unknown,
+): AudioRejection | undefined {
+	if ((status !== undefined && status !== 400) || !isRecord(error)) return;
+	switch (error["code"]) {
+		case "audio_too_large":
+			if (
+				typeof error["message"] === "string" &&
+				error["message"].trim() === "The combined audio input is too large."
+			)
+				return "combined_limit";
+			return "invalid_audio";
+		case "audio_too_short":
+		case "invalid_audio":
+		case "invalid_audio_data":
+		case "invalid_audio_format":
+		case "missing_audio_sample_rate":
+			return "invalid_audio";
+	}
+	return undefined;
+}
+
 export function codexErrorMessage(
 	code: string | undefined,
 	message: string | undefined,
 ): string | undefined {
 	if (message?.trim()) return message;
+	if (code === "audio_too_large")
+		return "Audio input exceeded the supported size or duration limit.";
 	if (code === "bio_policy")
 		return "This content was flagged for possible biological risk.";
 	if (code === "flex_unavailable") return "Flex capacity unavailable.";
@@ -284,10 +313,12 @@ export function parseCodexErrorBody(
 	message: string;
 	friendlyMessage?: string | undefined;
 	code?: string | undefined;
+	audio?: AudioRejection | undefined;
 } {
 	let message = raw || fallbackMessage;
 	let friendlyMessage: string | undefined;
 	let code: string | undefined;
+	let audio: AudioRejection | undefined;
 	if (status === 403) {
 		const encoded = header(headers, "x-error-json");
 		const decoded = encoded
@@ -322,6 +353,7 @@ export function parseCodexErrorBody(
 		});
 		const err = parsed?.error;
 		if (err) {
+			audio = audioRejection(status, err);
 			code = err.code || code || err.type;
 			if (
 				!friendlyMessage &&
@@ -352,17 +384,14 @@ export function parseCodexErrorBody(
 		message: boundedProviderErrorText(message),
 		friendlyMessage,
 		...(code ? { code } : {}),
+		...(audio ? { audio } : {}),
 	};
 }
 
 export async function parseErrorResponse(
 	response: Response,
 	signal?: AbortSignal,
-): Promise<{
-	message: string;
-	friendlyMessage?: string | undefined;
-	code?: string | undefined;
-}> {
+): Promise<ReturnType<typeof parseCodexErrorBody>> {
 	const raw = await readErrorResponseText(response, signal);
 	return parseCodexErrorBody(
 		raw,

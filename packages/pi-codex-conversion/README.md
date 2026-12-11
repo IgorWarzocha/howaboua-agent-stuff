@@ -18,6 +18,10 @@ Pi keeps its sessions, project context, skills and UI. The model gets the dialec
 
 Install [Pi Codex Provider](../pi-codex-provider) for Codex transport, native compaction and OpenAI controls. Either extension works on its own.
 
+With both extensions installed, select **GPT-6.3 Astra** and ask it to listen to a local file, for example: "Where does the guitar come in on `demo.wav`?" The recording goes to the model and stays in the Pi session history.
+
+`read_audio` accepts WAV, MP3, M4A, WebM and Ogg. Keep clips under 46.5 MiB in Code, VM Code and TS Notebook. For recordings longer than 20 minutes, split the file first.
+
 Install [Pi Live Voice](../pi-live-voice) for realtime voice, dictation and remote browser control, or [Web Run](../pi-codex-web-run) / [Imagegen](../pi-codex-imagegen) for web search or image generation.
 
 ## Install
@@ -162,7 +166,7 @@ Each MCP server has one binding. For a server named `github`, `tools.mcp__github
 
 Call `tools.models({})` in `exec` to see the arguments and available model IDs for `classify` and `generate_images`. The selected provider handles the request using your Pi credentials. Your chat model stays the same.
 
-Use `content(result.content)` to emit mixed MCP text and images in their original order. The helper also accepts a single content block. Resource blocks remain JSON text; audio and encrypted text are not supported.
+Use `content(result.content)` to emit mixed MCP text, images and supported audio in their original order. The helper also accepts a single content block. Resource blocks remain JSON text. Encrypted text is not supported.
 
 `exec` and `wait` wait for their active Pi tool calls to return before yielding, even when the cell's yield timeout has elapsed.
 

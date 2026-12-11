@@ -26,6 +26,7 @@ import {
 	recordCodexSpend,
 } from "../codex-usage/ledger-store.ts";
 import { createCodexReserveController } from "../codex-usage/reserve.ts";
+import { registerToolAudioHost } from "@howaboua/pi-codex-wire/audio";
 import { registerDeveloperMessageHost } from "@howaboua/pi-codex-wire/developer-delivery";
 import { registerOpenAICodexCustomProvider } from "../providers/openai-codex-custom-provider.ts";
 import { createResponsesProviderOverlay } from "../providers/responses-provider-overlay.ts";
@@ -78,7 +79,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 	const ownsCodexTransport = (providerId: string, ctx: ExtensionContext) =>
 		providerId === provider.id
 			? ctx.modelRegistry.getRegisteredNativeProvider(providerId) === provider
-			: overlay.handlesCodexTransport(providerId);
+			: overlay.handlesApi(providerId, "openai-codex-responses");
 	const ownsActiveCodexTransport = (ctx: ExtensionContext) =>
 		!!ctx.model &&
 		policy(ctx.model).codexTransport &&
@@ -98,6 +99,14 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 		registerCodexAgentRelationships(pi),
 		registerDeveloperContextHooks(pi, runtime),
 		registerToolCapabilities(pi, state, ownsCodexTransport),
+		registerToolAudioHost(
+			pi,
+			(ctx) =>
+				ownsActiveCodexTransport(ctx) ||
+				(ctx.model?.api === "openai-responses" &&
+					policy(ctx.model).responsesFormat === "responses-lite" &&
+					overlay.handlesApi(ctx.model.provider, "openai-responses")),
+		),
 	];
 
 	const readConfig = (ctx: ExtensionContext) =>

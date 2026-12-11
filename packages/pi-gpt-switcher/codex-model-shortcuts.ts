@@ -22,7 +22,7 @@ const MODELS = {
 	sol: { id: "gpt-6.2-sol", name: "GPT-6.2 Sol" },
 	terra: { id: "gpt-6.1-terra", name: "GPT-6.1 Terra" },
 	luna: { id: "gpt-6-luna", name: "GPT-6 Luna" },
-	astra: { id: "gpt-6.2-astra", name: "GPT-6.2 Astra" },
+	astra: { id: "gpt-6.3-astra", name: "GPT-6.3 Astra" },
 } as const;
 
 type Alias = keyof typeof MODELS & ShortcutAlias;
@@ -49,8 +49,8 @@ const SUPPLEMENTAL_MODELS: ProviderModelConfig[] = [
 		},
 	},
 	{
-		id: "gpt-6.2-astra",
-		name: "GPT-6.2 Astra",
+		id: "gpt-6.3-astra",
+		name: "GPT-6.3 Astra",
 		contextWindow: 272_000,
 		cost: {
 			input: 8,
@@ -78,6 +78,7 @@ const SUPPLEMENTAL_MODELS: ProviderModelConfig[] = [
 	compat: {
 		supportsOpenAIGrammarTools: true,
 		supportsMidConvoSystemMessages: true,
+		supportsMidConvoEffort: true,
 		supportsAdditionalTools: true,
 		supportsToolSearch: true,
 	},

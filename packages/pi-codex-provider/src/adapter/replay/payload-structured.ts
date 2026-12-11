@@ -1,3 +1,4 @@
+import { isResponsesInputAudioItem } from "@howaboua/pi-codex-wire/audio";
 import type {
 	ResponsesInputContentItem,
 	ResponsesInputItem,
@@ -20,6 +21,7 @@ export function isResponsesInputContentItem(
 				value["detail"] === "original") &&
 			typeof value["image_url"]! === "string"
 		);
+	if (value["type"] === "input_audio") return isResponsesInputAudioItem(value);
 	if (value["type"] === "encrypted_content")
 		return typeof value["encrypted_content"]! === "string";
 	return false;

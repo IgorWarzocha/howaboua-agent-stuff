@@ -1,3 +1,10 @@
+import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
+import {
+	projectInputBlock,
+	projectToolOutput,
+	sanitizeSurrogates,
+	type InputPart,
+} from "./input-content.ts";
 import {
 	getSystemMessageText,
 	renderSystemMessageUpdate,
@@ -32,15 +39,11 @@ import {
 import { normalizeResponsesToolHistory } from "./tool-history.ts";
 import { normalizeResponsesMessageHistory } from "./message-history.ts";
 import {
-	encryptedToolOutputFromDetails,
-	opaqueToolOutputsFromDetails,
-	imageDetailForResponses,
 	isImageGenerationCallBlock,
 	isWebSearchCallBlock,
 	sanitizeImageGenerationCallItem,
 	sanitizeWebSearchCallItem,
 	recordedResponsesNamespace,
-	type ImageDetail,
 	type ImageGenerationCallBlock,
 	type WebSearchCallBlock,
 } from "./native-items.ts";
@@ -52,19 +55,19 @@ type InternalAssistantContent =
 	| Extract<Message, { role: "assistant" }>["content"][number]
 	| ImageGenerationCallBlock
 	| WebSearchCallBlock;
-type ImageContentWithDetail = {
-	type: "image";
-	data: string;
-	mimeType: string;
-	detail?: ImageDetail | undefined;
-};
 
-// Codex supports partial_answer before the OpenAI SDK's Responses declarations.
+// Codex supports partial_answer and input_audio before the OpenAI SDK's Responses declarations.
 type ResponseInput = Array<
 	| Exclude<OpenAIResponseInput[number], ResponseOutputMessage>
 	| (Omit<ResponseOutputMessage, "phase"> & {
 			phase?: TextSignaturePhase | null;
 	  })
+	| { role: "user"; content: InputPart[] }
+	| {
+			type: "function_call_output" | "custom_tool_call_output";
+			call_id: string;
+			output: ReturnType<typeof projectToolOutput>;
+	  }
 >;
 
 export interface OpenAIResponsesStreamOptions {
@@ -105,13 +108,6 @@ export function normalizeResponsesId(part: string): string {
 	return normalized.replace(/_+$/, "");
 }
 
-function sanitizeSurrogates(text: string): string {
-	return text.replace(
-		/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
-		"",
-	);
-}
-
 function parseResponsesThinkingSignature(
 	signature: string,
 ): ResponseInput[number] | undefined {
@@ -133,6 +129,7 @@ export function convertResponsesMessages<TApi extends Api>(
 		options?.supportsMidConvoSystemMessages,
 	);
 	const messages: ResponseInput = [];
+	const allowAudio = supportsAudioInput(model);
 	const customInputs = responsesCustomInputProperties(context.messages);
 	const customCallIds = new Set<string>();
 	const buildForeignResponsesItemId = (
@@ -259,16 +256,7 @@ export function convertResponsesMessages<TApi extends Api>(
 				});
 			} else {
 				const content = msg.content.map((item) =>
-					item.type === "text"
-						? {
-								type: "input_text" as const,
-								text: sanitizeSurrogates(item.text),
-							}
-						: {
-								type: "input_image" as const,
-								detail: imageDetailForResponses(item),
-								image_url: `data:${item.mimeType};base64,${item.data}`,
-							},
+					projectInputBlock(item, allowAudio),
 				);
 				if (content.length > 0) messages.push({ role: "user", content });
 			}
@@ -368,116 +356,13 @@ export function convertResponsesMessages<TApi extends Api>(
 			}
 			if (output.length > 0) messages.push(...output);
 		} else if (msg.role === "toolResult") {
-			const textResult = msg.content
-				.filter((c) => c.type === "text")
-				.map((c) => c.text)
-				.join("\n");
-			const hasImages = msg.content.some((c) => c.type === "image");
-			const hasText = textResult.length > 0;
-			const [callId] = msg.toolCallId.split("|");
-			const encryptedToolOutput = encryptedToolOutputFromDetails(msg.details);
-			const attachmentHint = (
-				msg.details as
-					| { codexHistoryNotes?: { attachment_hint?: unknown } }
-					| undefined
-			)?.codexHistoryNotes?.attachment_hint;
-			const opaqueOutputs = opaqueToolOutputsFromDetails(msg.details);
-			if (
-				opaqueOutputs.length &&
-				callId !== undefined &&
-				customCallIds.has(callId)
-			)
-				throw new Error("Protected results require a native tool output");
-			const output = opaqueOutputs.length
-				? [
-						...(hasText
-							? [
-									{
-										type: "input_text" as const,
-										text: sanitizeSurrogates(textResult),
-									},
-								]
-							: []),
-						...opaqueOutputs.flatMap((item) => [
-							{
-								type: "input_text" as const,
-								text: `Result ${item.resultId} (${item.name})`,
-							},
-							{
-								type: "encrypted_content" as const,
-								encrypted_content: item.encryptedOutput,
-							},
-						]),
-						...(model.input.includes("image")
-							? msg.content
-									.filter(
-										(block): block is ImageContentWithDetail =>
-											block.type === "image",
-									)
-									.map((block) => ({
-										type: "input_image" as const,
-										detail: imageDetailForResponses(block),
-										image_url: `data:${block.mimeType};base64,${block.data}`,
-									}))
-							: []),
-					]
-				: encryptedToolOutput
-					? [
-							...(typeof attachmentHint === "string"
-								? [
-										{
-											type: "input_text" as const,
-											text: sanitizeSurrogates(attachmentHint),
-										},
-									]
-								: []),
-							{
-								type: "encrypted_content" as const,
-								encrypted_content: encryptedToolOutput,
-							},
-							...(hasImages && model.input.includes("image")
-								? msg.content
-										.filter(
-											(block): block is ImageContentWithDetail =>
-												block.type === "image",
-										)
-										.map((block) => ({
-											type: "input_image" as const,
-											detail: imageDetailForResponses(block),
-											image_url: `data:${block.mimeType};base64,${block.data}`,
-										}))
-								: []),
-						]
-					: hasImages && model.input.includes("image")
-						? [
-								...(hasText
-									? [
-											{
-												type: "input_text" as const,
-												text: sanitizeSurrogates(textResult),
-											},
-										]
-									: []),
-								...msg.content
-									.filter(
-										(block): block is ImageContentWithDetail =>
-											block.type === "image",
-									)
-									.map((block) => ({
-										type: "input_image" as const,
-										detail: imageDetailForResponses(block),
-										image_url: `data:${block.mimeType};base64,${block.data}`,
-									})),
-							]
-						: sanitizeSurrogates(hasText ? textResult : "(see attached image)");
+			const [callId = ""] = msg.toolCallId.split("|");
+			const custom = customCallIds.has(callId);
 			messages.push({
-				type:
-					callId !== undefined && customCallIds.has(callId)
-						? "custom_tool_call_output"
-						: "function_call_output",
-				call_id: callId!,
-				output: output as any,
-			} as ResponseInput[number]);
+				type: custom ? "custom_tool_call_output" : "function_call_output",
+				call_id: callId,
+				output: projectToolOutput(msg, custom, allowAudio),
+			});
 		}
 		msgIndex++;
 	}

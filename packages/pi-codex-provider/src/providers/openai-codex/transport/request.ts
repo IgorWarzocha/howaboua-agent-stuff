@@ -28,7 +28,6 @@ import { CodexProtocolError } from "../stream-events.ts";
 import type { CodexTurnState } from "../turn-state.ts";
 import type {
 	BeforeCodexRequestSend,
-	CanonicalHistoryDecision,
 	CodexDiagnosticsLane,
 	CodexDiagnosticsSink,
 	CodexProviderStreamOptions,
@@ -48,7 +47,7 @@ import {
 } from "../../openai-responses/compaction-v2-feature.ts";
 import {
 	captureCanonicalSessionToken,
-	validateCanonicalSessionRequest,
+	resolveCanonicalSessionRequest,
 } from "../session-continuity.ts";
 import { preconnectWebSocket } from "../websocket-session-cache.ts";
 
@@ -154,13 +153,23 @@ export class CodexTransportRequest<TApi extends Api> {
 		await this.preconnect?.close();
 	}
 
+	async beforeSend(body: ResponsesBody): Promise<void> {
+		await this.deps.beforeRequestSend?.(
+			this.model,
+			this.resolvedContext,
+			body,
+			this.effectiveOptions,
+			this.responsesLite,
+		);
+		this.deps.onPreparedPayload?.(body);
+	}
+
 	async prepare(diagnostics: CodexDiagnosticsSink | undefined) {
 		const {
 			model,
 			deps,
 			runtimeConfig,
 			responsesLite,
-			resolvedContext,
 			effectiveTransport,
 			effectiveOptions,
 		} = this;
@@ -226,7 +235,17 @@ export class CodexTransportRequest<TApi extends Api> {
 			effectiveOptions,
 			responsesLite,
 		);
-		const body = reconstructedBody;
+		const { body: preparedBody, canonicalHistory } =
+			effectiveOptions.canonicalCompaction
+				? { body: reconstructedBody, canonicalHistory: "compaction" as const }
+				: resolveCanonicalSessionRequest(
+						effectiveOptions.sessionId,
+						resolveCodexWebSocketUrl(model.baseUrl),
+						accountId,
+						reconstructedBody,
+					);
+		const body =
+			effectiveOptions.audioRecovery?.resume(preparedBody) ?? preparedBody;
 		if (hasRemoteCompactionV2Input(body.input))
 			effectiveOptions.headers = withRemoteCompactionV2Feature(
 				effectiveOptions.headers,
@@ -276,26 +295,10 @@ export class CodexTransportRequest<TApi extends Api> {
 			delete body.access_programs;
 			if (accessPrograms) body.access_programs = accessPrograms;
 		}
-		await deps.beforeRequestSend?.(
-			model,
-			resolvedContext,
-			body,
-			effectiveOptions,
-			responsesLite,
-		);
+		await this.beforeSend(body);
 		// Payload hooks own the final wire tier, including user-selected speed.
 		effectiveOptions.serviceTier = readServiceTier(body.service_tier);
-		const canonicalHistory: CanonicalHistoryDecision | undefined =
-			effectiveOptions?.canonicalCompaction
-				? "compaction"
-				: validateCanonicalSessionRequest(
-						effectiveOptions?.sessionId,
-						resolveCodexWebSocketUrl(model.baseUrl),
-						accountId,
-						body,
-					);
 		this.lane = diagnosticsLane(body);
-		deps.onPreparedPayload?.(body);
 		const baseSseHeaders = buildSSEHeaders(
 			model.headers,
 			effectiveOptions?.headers,

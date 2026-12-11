@@ -125,11 +125,12 @@ export async function processWebSocketStream<TApi extends Api>(
 	// WebSocket continuation still works via connection-scoped previous_response_id state.
 	const fullBody = body;
 	const cachedRequest: CachedWebSocketRequestBodyResult =
-		useCachedContext && entry
+		useCachedContext && entry && !options?.audioRecovery?.retried
 			? buildCachedWebSocketRequestBody(entry.continuation, fullBody)
 			: {
 					body: fullBody,
-					decision: useCachedContext ? "no_session_cache_entry" : "disabled",
+					decision:
+						useCachedContext && !entry ? "no_session_cache_entry" : "disabled",
 				};
 	const requestBody = cachedRequest.body;
 	const recordDiagnostics = noThrowCodexDiagnosticsSink(diagnostics?.record);

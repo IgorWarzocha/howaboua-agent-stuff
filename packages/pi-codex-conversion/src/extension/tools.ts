@@ -7,6 +7,7 @@ import {
 import { createExecCommandTool } from "../tools/exec/command-tool.ts";
 import { createWriteStdinTool } from "../tools/exec/write-stdin-tool.ts";
 import { createViewImageTool } from "../tools/view-image/tool.ts";
+import { createReadAudioTool } from "../tools/read-audio/tool.ts";
 import { createImageDescription } from "../tools/view-image/description.ts";
 import { modelsTool } from "../adapter/code-mode/models-tool.ts";
 import type { CodexExtensionRuntime } from "./runtime.ts";
@@ -54,6 +55,10 @@ export function registerCodexTools(
 				describeForTextModels: createImageDescription(pi, config.tools),
 				...renderOptions(config),
 			}),
+			...coreLoadout,
+		});
+		pi.registerTool({
+			...createReadAudioTool(pi, renderOptions(config)),
 			...coreLoadout,
 		});
 	};

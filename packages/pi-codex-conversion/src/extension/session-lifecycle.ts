@@ -107,6 +107,7 @@ export function createCodexSessionLifecycle(
 			delete state.appliedRuntimeKind;
 			delete state.appliedRuntimeToolNames;
 			delete state.suspendedNestedToolNames;
+			delete state.readAudioDeferred;
 			syncAdapter(pi, ctx, state);
 			prepareExecutionHost(codeMode, ctx, isDisposed);
 			if (stateful) {

@@ -1,4 +1,5 @@
 import type { Api, Message, Model } from "@earendil-works/pi-ai";
+import { toolAudioFromDetails } from "@howaboua/pi-codex-wire/audio";
 import {
 	isImageGenerationCallBlock,
 	isWebSearchCallBlock,
@@ -21,6 +22,7 @@ function replaceImagesWithPlaceholder(
 		? Exclude<T, string>
 		: never,
 	placeholder: string,
+	preservePositions = false,
 ) {
 	const result: Array<
 		| { type: "text"; text: string }
@@ -29,7 +31,7 @@ function replaceImagesWithPlaceholder(
 	let previousWasPlaceholder = false;
 	for (const block of content) {
 		if (block.type === "image") {
-			if (!previousWasPlaceholder) {
+			if (preservePositions || !previousWasPlaceholder) {
 				result.push({ type: "text", text: placeholder });
 			}
 			previousWasPlaceholder = true;
@@ -62,6 +64,11 @@ function downgradeUnsupportedImages(
 				content: replaceImagesWithPlaceholder(
 					msg.content,
 					NON_VISION_TOOL_IMAGE_PLACEHOLDER,
+					// Indexed audio is interleaved after normalization. Collapsing
+					// adjacent images here would move it past subsequent text.
+					toolAudioFromDetails(msg.details).some(
+						(clip) => clip.contentIndex !== undefined,
+					),
 				),
 			};
 		}

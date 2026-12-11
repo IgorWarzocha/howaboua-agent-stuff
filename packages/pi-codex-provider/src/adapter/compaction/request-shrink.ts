@@ -1,3 +1,8 @@
+import {
+	estimateAudioContextTokens,
+	isResponsesInputAudioItem,
+	prepareInlineAudioDataUrl,
+} from "@howaboua/pi-codex-wire/audio";
 import type {
 	NativeCompactionRequestBody,
 	ResponsesInputItem,
@@ -42,12 +47,28 @@ function getTokenEncoder(): Promise<TokenEncoder> {
 }
 
 function estimateTokenCount(value: unknown, encoding: TokenEncoder): number {
+	let audioTokens = 0;
+	// Never feed base64 recordings to the text tokenizer. Each occurrence
+	// costs its duration even if the same clip appears in several results.
+	function countAudio(_key: string, part: unknown): unknown {
+		if (!isResponsesInputAudioItem(part)) return part;
+		const prepared =
+			"audio_url" in part
+				? prepareInlineAudioDataUrl(part.audio_url, part.format)
+				: undefined;
+		audioTokens += prepared?.ok
+			? prepared.contextTokens
+			: estimateAudioContextTokens(undefined);
+		return { type: "input_audio" };
+	}
 	const serialized =
-		typeof value === "string" ? value : (JSON.stringify(value) ?? "");
+		typeof value === "string"
+			? value
+			: (JSON.stringify(value, countAudio) ?? "");
 	try {
-		return encoding.encode(serialized).length;
+		return audioTokens + encoding.encode(serialized).length;
 	} catch {
-		return Math.ceil(serialized.length / 2);
+		return audioTokens + Math.ceil(serialized.length / 2);
 	}
 }
 

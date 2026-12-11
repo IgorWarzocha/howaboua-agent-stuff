@@ -14,6 +14,10 @@
       "types": "./dist/agent-relationship.d.ts",
       "default": "./dist/agent-relationship.js"
     },
+    "./audio": {
+      "types": "./dist/audio.d.ts",
+      "default": "./dist/audio.js"
+    },
     "./compaction": {
       "types": "./dist/compaction.d.ts",
       "default": "./dist/compaction.js"

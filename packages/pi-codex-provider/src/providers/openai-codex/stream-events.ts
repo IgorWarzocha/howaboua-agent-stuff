@@ -7,6 +7,8 @@ import type {
 } from "@earendil-works/pi-ai";
 import { CODEX_RESPONSE_STATUSES } from "./constants.ts";
 import {
+	audioRejection,
+	type AudioRejection,
 	codexErrorMessage,
 	codexRetryAfterDeadline,
 	isRetryableStreamStatus,
@@ -60,6 +62,7 @@ const FATAL_CODEX_ERROR_CODES = new Set([
 ]);
 
 class CodexApiError extends Error {
+	readonly audio?: AudioRejection | undefined;
 	readonly code?: string | undefined;
 	readonly payload?: StreamEventShape | undefined;
 	readonly retryPolicy: CodexRetryPolicy;
@@ -70,6 +73,7 @@ class CodexApiError extends Error {
 	constructor(
 		message: string,
 		options?: {
+			audio?: AudioRejection | undefined;
 			code?: string | undefined;
 			payload?: StreamEventShape | undefined;
 			retryPolicy?: CodexRetryPolicy | undefined;
@@ -80,6 +84,7 @@ class CodexApiError extends Error {
 	) {
 		super(message);
 		this.name = "CodexApiError";
+		this.audio = options?.audio;
 		this.code = options?.code;
 		this.payload = options?.payload;
 		this.retryPolicy = options?.retryPolicy ?? "never";
@@ -116,6 +121,12 @@ export function isRetryableCodexStreamError(error: unknown): boolean {
 
 export function isCodexApiError(error: unknown): boolean {
 	return error instanceof CodexApiError;
+}
+
+export function codexAudioRejection(
+	error: unknown,
+): AudioRejection | undefined {
+	return error instanceof CodexApiError ? error.audio : undefined;
 }
 
 export function isCodexServerDirectedError(error: unknown): boolean {
@@ -160,9 +171,11 @@ export function createCodexHttpError(
 	code: string | undefined,
 	status: number,
 	retryAfter?: number,
+	audio?: AudioRejection,
 ): Error {
 	const retryPolicy = httpRetryPolicy(code, message, status);
 	return new CodexApiError(message, {
+		audio,
 		...(code ? { code } : {}),
 		status,
 		retryAfter: retryPolicy === "never" ? undefined : retryAfter,
@@ -337,13 +350,17 @@ function streamFailureOptions(
 	message: string | undefined,
 ) {
 	const status = eventStatus(event);
-	const retryPolicy = streamRetryPolicy(code, message, status, true);
+	const audio = audioRejection(status, error ?? event);
+	const retryPolicy = audio
+		? "never"
+		: streamRetryPolicy(code, message, status, true);
 	const retryAfter =
 		retryPolicy !== "never"
 			? (streamRetryAfterDeadline(error?.["headers"]) ??
 				streamRetryAfterDeadline(event["headers"]))
 			: undefined;
 	return {
+		audio,
 		code,
 		payload: event,
 		retryPolicy,
@@ -486,7 +503,8 @@ export async function processMappedCodexResponsesStream<TApi extends Api>(
 	options: OpenAICodexStreamOptions | undefined,
 ): Promise<void> {
 	await processResponsesStream(
-		events as AsyncIterable<never>,
+		(options?.audioRecovery?.waitForOutput(events) ??
+			events) as AsyncIterable<never>,
 		output,
 		stream,
 		model,
