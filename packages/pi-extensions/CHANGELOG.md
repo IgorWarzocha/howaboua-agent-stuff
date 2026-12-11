@@ -1,5 +1,13 @@
 # @howaboua/pi-extensions
 
+## 0.0.118
+
+- Bundled updates:
+
+  - **@howaboua/pi-gpt-switcher**:
+
+    - `/sol` and `/astra` now report missing models instead of adding them to a custom Codex catalogue.
+
 ## 0.0.117
 
 - Bundled updates:

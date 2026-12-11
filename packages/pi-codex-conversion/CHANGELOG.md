@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.4.1
+
+- Fixed MCP discovery in VM Code, Code and TS Notebook. When Pi activates `codemode`, the model now sees how to list each server's tools in `exec`, even while the server connects.
+
 ## 5.4.0
 
 - Ask GPT-6.3 Astra to listen to local WAV, MP3, M4A, WebM or Ogg files with `read_audio` and Pi Codex Provider. Code, VM Code and TS Notebook preserve the order of audio, text and images.
