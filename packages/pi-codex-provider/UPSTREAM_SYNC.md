@@ -55,6 +55,8 @@ Pi's user and tool content types carry text and images. Only advertise audio on 
 
 Pi lacks Codex history sequence numbers. Use assistant answers and tool calls to distinguish previously sampled clips from new recordings. Only a combined-size rejection before output can trigger up to three retries with less historical audio. Resend the revised history without a WebSocket continuation.
 
+**Intentional difference from [Codex](https://github.com/openai/codex/blob/42a0f2f3ca/codex-rs/core/src/compact_audio.rs):** ordinary turns favour recent clips, but V2 compaction removes the newest eligible clips first to preserve a longer cacheable prefix. Apply that order to both the 64 MiB decoded budget and retries. Protect unsampled recordings, keep encrypted reasoning before the first removal and build the retained window from the accepted input.
+
 ## WebSockets and prompt caching
 
 - Honour Pi's transport selection. Plain WebSocket does not imply cached continuation. A handshake may overlap payload rewrites, but revalidate the endpoint, credentials, account, proxy and headers before handoff. Warm up with `generate: false` only from the final prepared request.

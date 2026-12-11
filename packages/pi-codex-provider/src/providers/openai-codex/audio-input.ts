@@ -216,12 +216,25 @@ function applyEdits<T>(
 	return result;
 }
 
+// Replaying a completed checkpoint is an ordinary turn. Only the trigger
+// requests a new checkpoint, including on a combined-limit retry.
+function audioRequestKind(input: readonly unknown[]) {
+	const last = input.at(-1);
+	return isRecord(last) && last["type"] === "compaction_trigger"
+		? "compaction"
+		: "response";
+}
+
 export function prepareRequestAudioInput<T>(
 	input: readonly T[],
 	supportsAudio: boolean,
+	kind: "response" | "compaction" = audioRequestKind(input),
 ): T[] {
 	const slots = audioSlots(input);
 	if (!slots.length) return input as T[];
+	// Generation favours recency. V2 keeps the longest unchanged prefix:
+	// spend the historical budget oldest-first, without backfilling the tail.
+	if (kind === "compaction") slots.reverse();
 	const edits: AudioEdits = new Map();
 	let firstEviction = input.length;
 	let remaining = MAX_HYDRATED_AUDIO_BYTES;
@@ -245,6 +258,7 @@ export function prepareRequestAudioInput<T>(
 			} else {
 				edit(edits, slot, null);
 				firstEviction = Math.min(firstEviction, slot.itemIndex);
+				if (kind === "compaction") remaining = 0;
 			}
 		}
 	}
@@ -261,9 +275,12 @@ export function retryRequestAudioInput<T>(
 ): T[] | undefined {
 	const slots = audioSlots(input);
 	if (slots.length < 2) return undefined;
-	const oldest = slots.findLast((slot) => !slot.required);
-	if (!oldest) return undefined;
+	const evicted =
+		audioRequestKind(input) === "compaction"
+			? slots.find((slot) => !slot.required)
+			: slots.findLast((slot) => !slot.required);
+	if (!evicted) return undefined;
 	const edits: AudioEdits = new Map();
-	edit(edits, oldest, null);
-	return applyEdits(input, edits, oldest.itemIndex);
+	edit(edits, evicted, null);
+	return applyEdits(input, edits, evicted.itemIndex);
 }

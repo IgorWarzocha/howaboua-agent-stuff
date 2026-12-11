@@ -32,6 +32,8 @@ import type {
 	ResponsesBody,
 } from "../../providers/openai-codex/types.ts";
 import { sleep } from "../../providers/openai-codex/sse.ts";
+import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
+import { prepareRequestAudioInput } from "../../providers/openai-codex/audio-input.ts";
 import { AudioRecovery } from "../../providers/openai-codex/transport/audio-recovery.ts";
 import { isWebSocketSseFallbackActive } from "../../providers/openai-codex/websocket.ts";
 import {
@@ -56,6 +58,7 @@ export type RemoteCompactionV2Result =
 	| {
 			ok: true;
 			compaction: Record<string, unknown>;
+			retentionInput: readonly unknown[];
 			responseId: string;
 			createdAt: string;
 			usage?: RemoteCompactionUsage | undefined;
@@ -209,7 +212,7 @@ function withCurrentCompactionControls(
 async function runAttempt(
 	options: ExecuteRemoteCompactionV2Options,
 	streamSimple: V2Stream,
-	audioRecovery?: AudioRecovery,
+	audioRecovery = new AudioRecovery(),
 ): Promise<RemoteCompactionV2Result> {
 	const outputItems: unknown[] = [];
 	let responseStatus: number | undefined;
@@ -232,6 +235,11 @@ async function runAttempt(
 						canonicalIdentity,
 					)
 				: undefined;
+	const admittedInput = prepareRequestAudioInput(
+		canonicalInput ?? options.promptInput,
+		supportsAudioInput(options.runtime.currentModel),
+		"compaction",
+	);
 	const canonicalBody =
 		options.promptInputSource !== "reconstructed" && canonicalIdentity
 			? canonicalCompactionRequestBody(
@@ -241,7 +249,7 @@ async function runAttempt(
 				)
 			: undefined;
 	const streamOptions = {
-		...(audioRecovery ? { audioRecovery } : {}),
+		audioRecovery,
 		...(options.runtime.apiKey ? { apiKey: options.runtime.apiKey } : {}),
 		headers: withRemoteCompactionV2Feature(options.runtime.headers),
 		sessionId: options.sessionId,
@@ -279,10 +287,9 @@ async function runAttempt(
 			// reconstructed conversation intentionally omits it; canonical input
 			// already includes the exact sent prefix (including legacy layouts).
 			const promptInput = normalizeRemoteCompactionV2PromptInput(
-				canonicalInput ?? [
-					...(options.runtime.codexTransport ? body.input : []),
-					...options.promptInput,
-				],
+				!canonicalInput && options.runtime.codexTransport
+					? [...body.input, ...admittedInput]
+					: admittedInput,
 			) as ResponsesInputItem[];
 			const request = await shrinkNativeCompactionRequestForEndpoint(
 				{
@@ -364,6 +371,8 @@ async function runAttempt(
 	return {
 		ok: true,
 		compaction: compactions[0]!,
+		// Retaining the pre-retry user messages would restore evicted clips.
+		retentionInput: audioRecovery.retriedInput ?? admittedInput,
 		responseId: completed.responseId,
 		createdAt: formatUtcMinute(),
 		usage: compactionUsage(completed, compactionDiagnostic),

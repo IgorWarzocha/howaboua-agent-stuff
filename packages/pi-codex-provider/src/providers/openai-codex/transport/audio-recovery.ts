@@ -59,7 +59,7 @@ function samplingOutput(
 export class AudioRecovery {
 	private retries = 0;
 	private outputStarted = false;
-	private projection?: { original: unknown[]; input: unknown[] };
+	private projection: { original: unknown[]; input: unknown[] } | undefined;
 	rejected = false;
 
 	static forRequest(body: ResponsesBody): AudioRecovery | undefined {
@@ -74,13 +74,22 @@ export class AudioRecovery {
 		return this.retries > 0;
 	}
 
+	get retriedInput(): readonly unknown[] | undefined {
+		return this.projection?.input;
+	}
+
 	// Compaction can reopen the stream after a transport failure. Resume
 	// the smaller prompt, but never transplant its edits onto different input.
 	resume(body: ResponsesBody): ResponsesBody {
-		if (!this.projection || body.previous_response_id) return body;
-		return responseInputsEqual(this.projection.original, body.input)
-			? { ...body, input: this.projection.input }
-			: body;
+		if (!this.projection) return body;
+		if (
+			body.previous_response_id ||
+			!responseInputsEqual(this.projection.original, body.input)
+		) {
+			this.projection = undefined;
+			return body;
+		}
+		return { ...body, input: this.projection.input };
 	}
 
 	retry(

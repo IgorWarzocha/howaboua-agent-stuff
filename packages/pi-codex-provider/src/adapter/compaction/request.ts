@@ -214,31 +214,33 @@ export function buildNativeCompactionInput(args: {
 		input = replay.rewrittenPayload.input;
 	}
 
-	// Apply the same admission policy to restored windows, canonical matching
-	// and the actual fallback request. The model ID alone loses declared audio.
-	return {
-		input: prepareRequestAudioInput(input, supportsAudioInput(args.model)),
-		compactedKeptWindow: !args.latestNativeCompaction.ok,
-	};
+	return { input, compactedKeptWindow: !args.latestNativeCompaction.ok };
 }
 
 export async function resolveCanonicalCompactionReplay(args: {
 	responsesFormat: ResponsesFormat;
 	sessionId: string;
-	model: string;
+	model: Model<Api>;
 	identity?: { url: string; accountId: string } | undefined;
 	reconstructedInput: readonly ResponsesInputItem[];
 }) {
+	// Match the last sampling request under its original policy. Reversing
+	// admission before validation could resurrect clips it already omitted.
+	const samplingInput = prepareRequestAudioInput(
+		args.reconstructedInput,
+		supportsAudioInput(args.model),
+		"response",
+	);
 	const reconstructedInput =
 		args.responsesFormat === "responses-lite"
 			? await prepareResponsesLiteConversationInput(
-					args.reconstructedInput,
+					samplingInput,
 					args.sessionId,
 				)
-			: args.reconstructedInput;
+			: samplingInput;
 	return resolveCanonicalCompactionPromptInput(
 		args.sessionId,
-		args.model,
+		args.model.id,
 		args.identity,
 		reconstructedInput,
 	);
