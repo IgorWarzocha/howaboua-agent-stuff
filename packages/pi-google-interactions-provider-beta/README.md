@@ -9,7 +9,7 @@ pi install npm:@howaboua/pi-google-interactions-provider-beta
 pi --model google-ai-ultra/gemini-4-hydrogen
 ```
 
-Requires Pi 1.9 or newer and either a saved Google API key (`GEMINI_API_KEY`) or `/login google-ai-ultra`.
+Requires the latest Pi release and either a saved Google API key (`GEMINI_API_KEY`) or `/login google-ai-ultra`.
 
 Select models under Pi’s usual `google` or `google-ai-ultra` providers. Pi still owns the live catalogs and credentials (including Google AI Ultra PKCE + DPoP OAuth). On `google`, Hydrogen, Neon and Carbon use `/interactions`; other Google models and custom endpoints keep using Pi’s normal API. On `google-ai-ultra`, Interactions models use `/interactions:createPerUserQuota` with Pi’s quota/allowance error classification (mid-conversation `system_input` is enabled for Gemini 4 Hydrogen, Neon and Carbon; other Ultra models such as `gemini-3.5-flash-lite` collapse system updates per Google’s API). Vertex AI is unchanged. Interactions requests replay the active transcript with `store: false`.
 

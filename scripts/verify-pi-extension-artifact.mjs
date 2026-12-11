@@ -314,7 +314,6 @@ function installRuntimeDependencies(packageRoot, isolatedRoot) {
 			[
 				"install",
 				"--ignore-scripts",
-				"--prefer-offline",
 				"--legacy-peer-deps",
 				"--no-audit",
 				"--no-fund",
