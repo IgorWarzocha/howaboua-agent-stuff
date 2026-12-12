@@ -235,6 +235,7 @@ export interface GeminiVoiceSection {
 
 export interface NativeAudioSection {
 	enabled: boolean;
+	sendOnFinish: boolean;
 	retentionDays: number;
 }
 

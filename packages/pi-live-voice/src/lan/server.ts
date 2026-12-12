@@ -190,6 +190,7 @@ export async function startUnifiedLanVoiceServer(options: {
 		| {
 				clientId: string;
 				provider?: VoiceProviderId;
+				sendModel?: { provider: string; id: string };
 				handle: LanDictationHandle;
 		  }
 		| undefined;
@@ -373,7 +374,7 @@ export async function startUnifiedLanVoiceServer(options: {
 	): Promise<void> => {
 		if (activeDictation?.clientId === clientId) return;
 		if (activeDictation) await finishDictationSession(activeDictation.clientId);
-		const { enabled, supported } = settings.nativeAudio();
+		const { enabled, supported, sendOnFinish } = settings.nativeAudio();
 		if (nativeAudio !== (enabled && supported)) {
 			publishNativeAudio();
 			throw new Error(
@@ -392,7 +393,12 @@ export async function startUnifiedLanVoiceServer(options: {
 					message: error.message,
 				});
 			});
-			activeDictation = { clientId, handle };
+			const model = options.ctx.model;
+			activeDictation = {
+				clientId,
+				handle,
+				...(sendOnFinish && model ? { sendModel: model } : {}),
+			};
 			return;
 		}
 		const provider = options.getTargetProvider();
@@ -485,9 +491,33 @@ export async function startUnifiedLanVoiceServer(options: {
 			activeConversation?.onDiagnostics?.(diagnostics),
 		ensureConversation,
 		startDictation,
-		async finishDictation(clientId, text, revision, selection) {
+		async finishDictation(clientId, text, revision, selection, canSendClip) {
+			if (!activeDictation || activeDictation.clientId !== clientId)
+				return undefined;
+			const { sendModel, provider } = activeDictation;
 			const transcript = await finishDictationSession(clientId);
-			let insertion = selection;
+			if (!transcript && !provider) return undefined;
+			if (transcript && sendModel && canSendClip?.() && editableSession()) {
+				try {
+					const { enabled, supported, sendOnFinish } = settings.nativeAudio();
+					const model = options.ctx.model;
+					if (
+						enabled &&
+						supported &&
+						sendOnFinish &&
+						model?.provider === sendModel.provider &&
+						model.id === sendModel.id
+					) {
+						await options.sendUserMessage(transcript);
+						return "sent";
+					}
+				} catch {
+					// Preserve the clip if validation or submission fails.
+				}
+			}
+			// A settings change can revoke the browser's send flag during recording.
+			// Keep the original send intent from replacing selected draft text.
+			let insertion = sendModel ? undefined : selection;
 			if (text !== undefined) {
 				try {
 					draft.update(clientId, text, revision);
@@ -496,7 +526,9 @@ export async function startUnifiedLanVoiceServer(options: {
 					insertion = undefined;
 				}
 			}
-			if (transcript) draft.insertTranscript(clientId, transcript, insertion);
+			if (!transcript) return undefined;
+			draft.insertTranscript(clientId, transcript, insertion);
+			return "attached";
 		},
 		cancelDictation: (clientId) => cancelDictationSession(clientId),
 		async onConversationActivity(active) {

@@ -10,6 +10,7 @@ export type LanVoiceAudioCommand =
 	| { type: "drained"; id: string }
 	| {
 			type: "finish";
+			sendOnFinish: boolean;
 			draft: string;
 			revision: number;
 			selection: { start: number; end: number };
@@ -87,6 +88,7 @@ export function decodeLanVoiceAudioCommand(
 			throw invalidCommand();
 		return {
 			type: "finish",
+			sendOnFinish: "sendOnFinish" in value && value.sendOnFinish === true,
 			draft: value.draft,
 			revision: value.revision,
 			selection: { start: value.selectionStart, end: value.selectionEnd },

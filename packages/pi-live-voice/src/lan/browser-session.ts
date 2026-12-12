@@ -38,7 +38,8 @@ export interface LanVoiceBrowserClientsOptions {
 		draft?: string,
 		revision?: number,
 		selection?: LanVoiceDraftSelection,
-	): Promise<void>;
+		canSendClip?: () => boolean,
+	): Promise<"sent" | "attached" | undefined>;
 	cancelDictation(clientId: string): Promise<void>;
 	onConversationActivity(active: boolean): void | Promise<void>;
 	onConversationMute(muted: boolean): void;
@@ -54,6 +55,9 @@ export class LanVoiceBrowserSession {
 	private readonly connections: LanVoiceBrowserConnections;
 	private state: LanVoiceBrowserState = { type: "idle" };
 	private operation = Promise.resolve();
+	private finishingClip:
+		| { clientId: string; socket: WebSocket; send: boolean }
+		| undefined;
 	private conversationOwnerId: string | undefined;
 	private stopCompletion:
 		| { clientId: string; promise: Promise<boolean> }
@@ -160,6 +164,9 @@ export class LanVoiceBrowserSession {
 		socket?: WebSocket,
 		terminateConversation = false,
 	): Promise<boolean> {
+		const clip = this.finishingClip;
+		if (clip?.clientId === clientId && (!socket || clip.socket === socket))
+			clip.send = false;
 		if (terminateConversation && this.stopCompletion?.clientId === clientId)
 			return this.stopCompletion.promise;
 		const starting = this.state;
@@ -247,6 +254,7 @@ export class LanVoiceBrowserSession {
 		playbackDrain = false,
 		nativeAudio = false,
 	): Promise<void> {
+		if (this.finishingClip) this.finishingClip.send = false;
 		const starting = this.state.type === "starting" ? this.state : undefined;
 		if (
 			starting &&
@@ -357,7 +365,20 @@ export class LanVoiceBrowserSession {
 		draft: string,
 		revision: number,
 		selection: LanVoiceDraftSelection,
+		sendOnFinish: boolean,
 	): Promise<void> {
+		const current = this.state;
+		const clip =
+			current.type === "active" &&
+			current.nativeAudio &&
+			current.clientId === clientId &&
+			current.socket === socket
+				? { clientId, socket, send: sendOnFinish }
+				: undefined;
+		if (clip) {
+			if (this.finishingClip) return Promise.resolve();
+			this.finishingClip = clip;
+		}
 		return this.enqueue(async () => {
 			const active = this.state;
 			if (
@@ -368,18 +389,44 @@ export class LanVoiceBrowserSession {
 			)
 				return;
 			this.state = { type: "idle" };
-			await this.options.finishDictation(clientId, draft, revision, selection);
+			// Cancellation and takeover queue behind finish, but revoke consent immediately.
+			const outcome = await this.options.finishDictation(
+				clientId,
+				draft,
+				revision,
+				// A failed send must not replace selected draft text.
+				active.nativeAudio && sendOnFinish ? undefined : selection,
+				() =>
+					clip?.send === true &&
+					!this.closed &&
+					socket.readyState === WebSocket.OPEN &&
+					this.connections.isCurrentAudio(clientId, socket),
+			);
+			if (active.nativeAudio && !outcome) return;
 			if (!this.closed && socket.readyState === WebSocket.OPEN)
 				socket.send(
 					JSON.stringify({
 						type: "dictation.complete",
-						...(active.nativeAudio ? { nativeAudio: true } : {}),
+						...(active.nativeAudio
+							? { nativeAudio: true, sent: outcome === "sent" }
+							: {}),
 					}),
 				);
+		}).finally(() => {
+			if (clip && this.finishingClip === clip) this.finishingClip = undefined;
 		});
 	}
 
 	cancelDictation(clientId: string, socket?: WebSocket): Promise<void> {
+		const clip = this.finishingClip;
+		if (clip?.clientId === clientId && (!socket || clip.socket === socket)) {
+			clip.send = false;
+			// Interrupt the pending save before its queued completion can attach the clip.
+			return this.options.cancelDictation(clientId).then(() => {
+				if (!this.closed && socket?.readyState === WebSocket.OPEN)
+					socket.send(JSON.stringify({ type: "dictation.cancelled" }));
+			});
+		}
 		this.releaseStarting(clientId, socket);
 		return this.enqueue(async () => {
 			const active = this.state;

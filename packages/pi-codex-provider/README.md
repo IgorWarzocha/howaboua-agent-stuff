@@ -10,7 +10,7 @@ pi install npm:@howaboua/pi-codex-provider
 
 Requires the latest Pi release and Node.js 22.19 or newer. Select an OpenAI Codex model in Pi and open `/codex-provider` for settings. Uses Pi's existing Codex login.
 
-For audio, select **GPT-6.3 Astra**. To record a message from your computer or phone, turn on **Native Audio** in [Pi Live Voice](../pi-live-voice#send-a-recording-to-astra). To ask Astra to listen to an existing file by path, install [Pi Codex Conversion](../pi-codex-conversion).
+For audio, select **GPT-6.3 Astra**. To record a message from your computer or phone, turn on **Native Audio Dictation** in [Pi Live Voice](../pi-live-voice#send-a-recording-to-astra). To ask Astra to listen to an existing file by path, install [Pi Codex Conversion](../pi-codex-conversion).
 
 If audio exceeds the combined limit, Pi trims clips Astra has already heard. Ordinary turns favour recent clips. OpenAI V2 compaction drops those first to keep more of the prompt eligible for cache reuse. Ask Astra to read a file again if you need it later.
 

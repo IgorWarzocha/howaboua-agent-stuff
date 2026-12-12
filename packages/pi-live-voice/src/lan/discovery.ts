@@ -55,7 +55,7 @@ export function createLanRemoteDiscovery(options: {
 			audio: {
 				start: "remote.audio.start('conversation' | 'dictation')",
 				nativeAudio:
-					"When nativeAudio.enabled and nativeAudio.supported are both true in GET /api/settings, use remote.audio.start('dictation', {nativeAudio:true}). Stop inserts [audio:<clipId>] into the draft without transcribing or sending it.",
+					"When nativeAudio.enabled and nativeAudio.supported are both true in GET /api/settings, use remote.audio.start('dictation', {nativeAudio:true}). Stop attaches the clip to the draft. If nativeAudio.sendOnFinish is also true at start, clearly label the send action and pass sendOnFinish:true in the stop snapshot only on explicit finish to send just the clip. Check dictation.complete.sent for the outcome.",
 				stop: "remote.audio.stop(optionalDraftSnapshot); a dictation snapshot may contain text, revision, selectionStart, and selectionEnd",
 				cancel: "remote.audio.cancel() discards an active dictation",
 				mute: "remote.audio.setMuted(boolean)",
@@ -102,7 +102,7 @@ export function createLanRemoteDiscovery(options: {
 				"{ type: 'connection', state: 'connected' | 'reconnecting' } (browser client only)",
 			draft: "{ type: 'draft', text, revision, sourceClientId?, reason? }",
 			nativeAudio:
-				"{ type: 'nativeAudio', nativeAudio: { enabled, supported, retentionDays } }",
+				"{ type: 'nativeAudio', nativeAudio: { enabled, supported, sendOnFinish, retentionDays } }",
 			activity:
 				"{ type: 'activity', state: 'idle' | 'working' | 'waiting' | 'settled', text? }",
 			voice: [
@@ -110,6 +110,7 @@ export function createLanRemoteDiscovery(options: {
 				"mute",
 				"microphone",
 				"dictation.partial",
+				"dictation.complete",
 				"stop",
 				"error",
 			],

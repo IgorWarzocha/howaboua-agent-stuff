@@ -16,6 +16,7 @@ import { registerVoiceHandoff } from "./handoff-registration.ts";
 import { createLazyVoiceLanController } from "./lan/lazy-controller.ts";
 import { registerVoiceLanService } from "./lan-service.ts";
 import { LazyVoiceRuntime } from "./lazy-runtime.ts";
+import { LocalNativeAudio } from "./native-audio/local.ts";
 import { registerNativeAudio } from "./native-audio/submission.ts";
 import {
 	parseRealtimeVoicePrompt,
@@ -71,6 +72,10 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 	};
 
 	const remoteApps = new VoiceRemoteApps(pi);
+	const sendUserMessage = (text: string, ctx: ExtensionContext) => {
+		audio.assertSubmission(text, ctx);
+		pi.sendUserMessage(text, ctx.isIdle() ? undefined : { deliverAs: "steer" });
+	};
 
 	const lanProxy = createLazyVoiceLanController(
 		() => ({
@@ -102,13 +107,7 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 					? loaded.createLanBridge()
 					: undefined;
 			},
-			sendUserMessage: (text, ctx) => {
-				audio.assertSubmission(text, ctx);
-				pi.sendUserMessage(
-					text,
-					ctx.isIdle() ? undefined : { deliverAs: "steer" },
-				);
-			},
+			sendUserMessage,
 		}),
 		() => getEffectiveConfig().provider,
 	);
@@ -123,6 +122,7 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 			remoteApps,
 			lan: lanProxy,
 		},
+		new LocalNativeAudio(getEffectiveConfig, sendUserMessage),
 		(updated) => {
 			cachedGlobalConfig = updated;
 			if (!lanProxy.isAudioBusy()) {

@@ -334,7 +334,7 @@ export async function openVoiceSettingsModal(
 				id: "shortcut.clips",
 				label: "Clips shortcut",
 				description:
-					"Manage Native Audio clips in your draft. Run /reload after changing.",
+					"Manage audio clips in your draft. Run /reload after changing.",
 				currentValue: config.shortcuts.clips || "disabled",
 				submenu: shortcutInputSubmenu("Clips shortcut", "clips"),
 			},

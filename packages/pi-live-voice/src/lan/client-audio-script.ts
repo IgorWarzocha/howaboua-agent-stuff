@@ -218,14 +218,16 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
       }
       if (notify && active && mode === 'dictation' && socket?.readyState === WebSocket.OPEN) {
         const draft = draftSnapshot ?? client.draft;
+        const sendOnFinish = nativeAudio && draftSnapshot?.sendOnFinish === true;
         active = false; busy = true; finishing = true;
         socket.send(JSON.stringify({
           type:'finish', draft:draft.text, revision:draft.revision,
+          ...(sendOnFinish ? { sendOnFinish:true } : {}),
           selectionStart:draft.selectionStart ?? draft.text.length,
           selectionEnd:draft.selectionEnd ?? draft.text.length,
         }));
         closeHardware();
-        publish(nativeAudio ? 'attaching' : 'transcribing');
+        publish(sendOnFinish ? 'sending' : nativeAudio ? 'attaching' : 'transcribing');
         return;
       }
       finishStop(notify, reason);

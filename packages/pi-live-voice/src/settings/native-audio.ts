@@ -9,9 +9,9 @@ export function nativeAudioFields(
 		{
 			tab: "Voice",
 			id: "nativeAudio.enabled",
-			label: "Native Audio",
+			label: "Native Audio Dictation",
 			description:
-				"With GPT-6.3 Astra through Codex, dictation adds a recording to your draft instead of text. Other models still transcribe.",
+				"Dictate to GPT-6.3 Astra through Codex as audio instead of text. Other models still transcribe.",
 			currentValue: nativeAudio.enabled ? "on" : "off",
 			values: ["off", "on"],
 			apply: (value, config) => ({
@@ -21,10 +21,23 @@ export function nativeAudioFields(
 		},
 		{
 			tab: "Voice",
+			id: "nativeAudio.sendOnFinish",
+			label: "Send on finish",
+			description:
+				"Send only the recording to Astra when you finish. Leave any existing draft untouched.",
+			currentValue: nativeAudio.sendOnFinish ? "on" : "off",
+			values: ["off", "on"],
+			apply: (value, config) => ({
+				...config,
+				nativeAudio: { ...config.nativeAudio, sendOnFinish: value === "on" },
+			}),
+		},
+		{
+			tab: "Voice",
 			id: "nativeAudio.retentionDays",
 			label: "Keep recordings (days)",
 			description:
-				"How long to keep Native Audio clips on this host. Enter 1 to 365 days.",
+				"How long to keep recordings on this host. Enter 1 to 365 days.",
 			currentValue: String(nativeAudio.retentionDays),
 			submenu: (current, back) => {
 				const editor = new Input();

@@ -37,6 +37,7 @@ export interface LanVoiceHttpHandlers {
 	settings(): unknown;
 	nativeAudio(): {
 		enabled: boolean;
+		sendOnFinish: boolean;
 		supported: boolean;
 		retentionDays: number;
 	};

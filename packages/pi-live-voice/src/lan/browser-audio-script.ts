@@ -2,6 +2,8 @@ export const LAN_VOICE_BROWSER_AUDIO_SCRIPT = String.raw`
 function createAudioController({ container, button, muteButton, speakerButton, resumeButton, cancelDictationButton, dictationPreview, audioState, audioDetail, modeButtons, composer, client }) {
   let selectedMode = 'conversation';
   let recordClip = false;
+  let sendOnFinish = false;
+  let sendRecording = false;
   let checkingMode = false;
 
   const setStatus = (title, message = '') => { audioState.textContent = title; audioDetail.textContent = message; };
@@ -15,7 +17,7 @@ function createAudioController({ container, button, muteButton, speakerButton, r
     button.setAttribute('aria-busy', String(busy || checkingMode));
     button.setAttribute('aria-pressed', String(active));
     let buttonLabel = active ? (mode === 'dictation' ? 'Finish dictation' : 'Stop voice') : (mode === 'dictation' ? 'Start dictation' : 'Start voice');
-    if (native && mode === 'dictation') buttonLabel = active ? 'Attach recording' : 'Record audio clip';
+    if (native && mode === 'dictation') buttonLabel = active ? (sendRecording ? 'Send recording' : 'Attach recording') : 'Record audio clip';
     if (busy && mode === 'dictation') buttonLabel = native ? 'Cancel recording' : 'Cancel dictation';
     if (audio.state === 'takeover') buttonLabel = 'Stop voice';
     else if (busy && mode === 'conversation') buttonLabel = 'Cancel voice connection';
@@ -67,7 +69,7 @@ function createAudioController({ container, button, muteButton, speakerButton, r
     modeButtons.forEach((item) => {
       item.disabled = busy || active || checkingMode;
       if (item.dataset.mode === 'dictation') {
-        item.title = native ? 'Attach a recording without transcription' : 'Dictate into message box';
+        item.title = native ? (sendOnFinish ? 'Send recording on finish' : 'Attach a recording without transcription') : 'Dictate into message box';
         item.querySelector('span').textContent = native ? 'Record' : 'Dictate';
         item.querySelector('svg:first-child').toggleAttribute('hidden', native);
         item.querySelector('svg:last-of-type').toggleAttribute('hidden', !native);
@@ -75,10 +77,11 @@ function createAudioController({ container, button, muteButton, speakerButton, r
       item.setAttribute('aria-pressed', String(item.dataset.mode === selectedMode));
     });
     const labels = {
-      idle: mode === 'dictation' ? (native ? 'Ready to record audio' : 'Ready to dictate') : 'Ready',
+      idle: mode === 'dictation' ? (native ? (sendOnFinish ? 'Record and send on finish' : 'Ready to record audio') : 'Ready to dictate') : 'Ready',
+      sending:'Sending audio…',
       attaching:'Attaching audio…',
       opening:'Opening microphone…', connecting:'Connecting…', summarizing:'Summarizing…',
-      listening:'Listening', recording:'Recording', muted:'Muted', transcribing:'Transcribing…',
+      listening:'Listening', recording:sendRecording ? 'Recording · Tap to send' : 'Recording', muted:'Muted', transcribing:'Transcribing…',
       replaced:'Moved to another device', error:'Could not start',
       takeover:'Switching session…',
       reconnecting:'Reconnecting…',
@@ -90,25 +93,29 @@ function createAudioController({ container, button, muteButton, speakerButton, r
   client.on('audio', render);
   const updateMode = (settings) => {
     recordClip = settings.enabled && settings.supported;
+    sendOnFinish = recordClip && settings.sendOnFinish === true;
+    if (!sendOnFinish) sendRecording = false;
     composer.setNativeAudioSupported(settings.supported);
     render(client.audio.state);
   };
   client.on('nativeAudio', (event) => updateMode(event.nativeAudio));
   button.addEventListener('click', async () => {
     const audio = client.audio.state;
-    if (audio.active || audio.busy) client.audio.stop(composer.snapshot());
+    if (audio.active || audio.busy) client.audio.stop({ ...composer.snapshot(), sendOnFinish:sendRecording });
     else if (selectedMode === 'conversation') void client.audio.start(selectedMode);
     else {
       const expected = recordClip;
+      const expectedSend = sendOnFinish;
       checkingMode = true;
       render(audio);
       let notice;
       try {
         updateMode((await requestVoiceSettings()).nativeAudio);
-        if (expected !== recordClip) {
-          notice = [recordClip ? 'Native Audio is now on' : 'Dictation is now on', 'Tap the microphone to start.'];
+        if (expected !== recordClip || expectedSend !== sendOnFinish) {
+          notice = [sendOnFinish ? 'Send on finish is now on' : recordClip ? 'Native Audio Dictation · Attach to draft' : 'Dictation is now on', 'Tap the microphone to start.'];
           return;
         }
+        sendRecording = sendOnFinish;
         void client.audio.start('dictation', { nativeAudio:recordClip });
       } catch (error) {
         notice = ['Could not check recording mode', error.message];

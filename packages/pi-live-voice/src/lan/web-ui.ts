@@ -176,13 +176,17 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
 
                     <div class="field-row">
                       <label class="switch-row">
-                        <span>Native Audio</span>
+                        <span>Native Audio Dictation</span>
                         <input class="pi-switch" type="checkbox" role="switch" switch name="nativeAudio" aria-describedby="native-audio-requirement">
                       </label>
-                      <div class="field">
-                        <label for="audio-retention">Keep recordings (days)</label>
-                        <input id="audio-retention" name="nativeAudioRetentionDays" type="number" min="1" max="365" required>
-                      </div>
+                      <label class="switch-row">
+                        <span>Send on finish</span>
+                        <input class="pi-switch" type="checkbox" role="switch" switch name="nativeAudioSendOnFinish">
+                      </label>
+                    </div>
+                    <div class="field">
+                      <label for="audio-retention">Keep recordings (days)</label>
+                      <input id="audio-retention" name="nativeAudioRetentionDays" type="number" min="1" max="365" required>
                     </div>
                     <p id="native-audio-requirement" class="field-note">Record clips instead of dictating text on GPT-6.3 Astra through Codex.</p>
 

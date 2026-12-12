@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { LocalNativeAudio } from "./native-audio/local.ts";
+import type { LocalNativeAudio } from "./native-audio/local.ts";
 import { supportsNativeAudio } from "./native-audio/submission.ts";
 import type {
 	VoiceConfig,
@@ -19,10 +19,11 @@ export class LazyVoiceRuntime {
 
 	constructor(
 		deps: VoiceProviderRuntimeDeps,
+		nativeAudio: LocalNativeAudio,
 		onConfigUpdated: (config: VoiceConfig) => void,
 	) {
 		this.deps = deps;
-		this.nativeAudio = new LocalNativeAudio(deps.getEffectiveConfig);
+		this.nativeAudio = nativeAudio;
 		this.onConfigUpdated = onConfigUpdated;
 	}
 

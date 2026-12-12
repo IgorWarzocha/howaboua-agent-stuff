@@ -42,9 +42,11 @@ Set any shortcut to `""` to disable it.
 
 ## Send a recording to Astra
 
-Install [Pi Codex Provider](../pi-codex-provider) and select **GPT-6.3 Astra** through Codex. In `/live-voice`, open **Voice** and turn on **Native Audio**. You can also change it in the LAN remote. It's off by default. Other models keep using your usual speech-to-text provider.
+Install [Pi Codex Provider](../pi-codex-provider) and select **GPT-6.3 Astra** through Codex. In `/live-voice`, open **Voice** and turn on **Native Audio Dictation**. You can also change it in the LAN remote. It's off by default. Other models keep using your usual speech-to-text provider.
 
-Use `ctrl+alt+d` or the remote's dictation button. Finishing a recording adds an audio marker to your draft. Leave the marker intact, add any text around it and send when ready. Astra receives the recording as part of your message, without a transcription step or a tool call.
+Use `ctrl+alt+d` or the remote's dictation button. By default, finishing a recording adds an audio marker to your draft. Leave the marker intact, add any text around it and send when ready. Astra receives the recording directly, without a transcription step or a tool call.
+
+Turn on **Send on finish** to send each recording as a separate message as soon as you finish dictating. Any existing draft stays put.
 
 Press `ctrl+alt+a` with a clip in the editor to play it, remove it or transcribe it with OpenAI. The remote has controls beside each clip. If you switch models before sending, switch back to Astra, transcribe the clip or remove it.
 
@@ -94,7 +96,7 @@ Pi includes usage reported by voice context summaries and task preparation. Open
 
 ## Configuration & Migration
 
-- **Global config**: `<agentDir>/pi-live-voice.json`, storing `provider`, `shortcuts`, `lan`, `context`, `nativeAudio`, `openai`, `grok`, and `gemini`. Native Audio and recording retention apply across projects.
+- **Global config**: `<agentDir>/pi-live-voice.json`, storing `provider`, `shortcuts`, `lan`, `context`, `nativeAudio`, `openai`, `grok`, and `gemini`. Native Audio Dictation, Send on finish and recording retention apply across projects.
 - **First-run seeding**: When `pi-live-voice.json` is absent, existing settings from `pi-gippity-control.json`, `pi-codex-conversion.json` (`voice`), and `grok-realtime.json` are read non-destructively and saved on your first change. Legacy files are left untouched.
 - **Per-project overrides**: In trusted projects, `<cwd>/.pi/pi-live-voice.json` overrides `provider`, `lan`, and provider settings (falling back to the legacy `voice` section in `<cwd>/.pi/pi-codex-conversion.json` when absent). Shortcuts and custom helper paths stay global.
 

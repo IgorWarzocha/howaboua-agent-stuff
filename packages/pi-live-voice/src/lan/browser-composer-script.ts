@@ -43,7 +43,7 @@ function createComposer({ form, draft, clips, clipTemplate, send, status, client
 
   client.on('draft', applyDraft);
   client.on('sent', () => setStatus('Sent'));
-  client.on('dictation.complete', (event) => setStatus(event.nativeAudio ? 'Audio attached' : 'Transcript ready'));
+  client.on('dictation.complete', (event) => setStatus(event.sent ? 'Audio sent' : event.nativeAudio ? 'Audio attached to draft' : 'Transcript ready'));
   client.on('error', (error) => { if (error.source === 'draft') setStatus(error.message); });
   draft.addEventListener('input', () => { setStatus(); client.setDraft(draft.value); updateControls(); });
   draft.addEventListener('keydown', (event) => {
