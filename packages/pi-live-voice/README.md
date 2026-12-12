@@ -1,6 +1,6 @@
 # `@howaboua/pi-live-voice`
 
-Talk to Pi or dictate into its editor using **OpenAI**, **Grok**, or **Gemini**. Use a local microphone or open the LAN remote in a browser.
+Talk to Pi or dictate into its editor using **OpenAI**, **Grok**, or **Gemini**. With GPT-6.3 Astra, you can also send the recording itself. Use a local microphone or open the LAN remote in a browser.
 
 ## Installation
 
@@ -17,7 +17,7 @@ Then run `/reload` inside Pi and open `/live-voice`. Earendil's Pi Voice uses it
 | `/live-voice` | Open the tabbed settings TUI modal (`Voice`, `Context`, `LAN / Tools`, `Shortcuts`, `Help`) |
 | `/live-voice provider [openai\|grok\|gemini]` | Show or switch the active voice provider |
 | `/live-voice local` (alias: `realtime`) | Start a local microphone/speaker voice call |
-| `/live-voice dictate` (alias: `dictation`) | Start/finish speech-to-text dictation into the Pi editor |
+| `/live-voice dictate` (alias: `dictation`) | Start or finish dictation into the draft as text or an audio clip |
 | `/live-voice cancel` | Discard active dictation |
 | `/live-voice mute` | Toggle microphone mute during an active call |
 | `/live-voice stop` | Stop active voice call, dictation, and LAN browser server |
@@ -34,10 +34,23 @@ Configured in `<agentDir>/pi-live-voice.json` (run `/reload` after changing):
 
 - **Voice call**: `ctrl+alt+space`
 - **Dictation**: `ctrl+alt+d` (`push` hold-to-talk or `toggle`)
+- **Manage draft audio**: `ctrl+alt+a`
 - **Mute**: `ctrl+alt+m`
 - **LAN server**: `ctrl+alt+g`
 
 Set any shortcut to `""` to disable it.
+
+## Send a recording to Astra
+
+Install [Pi Codex Provider](../pi-codex-provider) and select **GPT-6.3 Astra** through Codex. In `/live-voice`, open **Voice** and turn on **Native Audio**. You can also change it in the LAN remote. It's off by default. Other models keep using your usual speech-to-text provider.
+
+Use `ctrl+alt+d` or the remote's dictation button. Finishing a recording adds an audio marker to your draft. Leave the marker intact, add any text around it and send when ready. Astra receives the recording as part of your message, without a transcription step or a tool call.
+
+Press `ctrl+alt+a` with a clip in the editor to play it, remove it or transcribe it with OpenAI. The remote has controls beside each clip. If you switch models before sending, switch back to Astra, transcribe the clip or remove it.
+
+The remote and Pi editor share drafts containing audio when the other editor is empty or already showing the same draft. Unrelated drafts stay separate. Recordings stay on the original host during a voice handoff.
+
+The Pi host stores recordings in `<agentDir>/native-audio/`. Unsent clips expire after 24 hours. Submitted recordings expire after 7 days by default. Set **Keep recordings (days)** to a value from 1 to 365. Expired recordings are unavailable on replay. Cleanup runs when a session starts and when you change retention.
 
 ## Unified LAN Browser Remote
 
@@ -81,7 +94,7 @@ Pi includes usage reported by voice context summaries and task preparation. Open
 
 ## Configuration & Migration
 
-- **Global config**: `<agentDir>/pi-live-voice.json`, storing `provider`, `shortcuts`, `lan`, `openai`, `grok`, and `gemini`.
+- **Global config**: `<agentDir>/pi-live-voice.json`, storing `provider`, `shortcuts`, `lan`, `context`, `nativeAudio`, `openai`, `grok`, and `gemini`. Native Audio and recording retention apply across projects.
 - **First-run seeding**: When `pi-live-voice.json` is absent, existing settings from `pi-gippity-control.json`, `pi-codex-conversion.json` (`voice`), and `grok-realtime.json` are read non-destructively and saved on your first change. Legacy files are left untouched.
 - **Per-project overrides**: In trusted projects, `<cwd>/.pi/pi-live-voice.json` overrides `provider`, `lan`, and provider settings (falling back to the legacy `voice` section in `<cwd>/.pi/pi-codex-conversion.json` when absent). Shortcuts and custom helper paths stay global.
 

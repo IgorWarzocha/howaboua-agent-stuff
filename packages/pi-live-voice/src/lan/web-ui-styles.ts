@@ -282,7 +282,10 @@ html, body {
 #activity-state { color:var(--pi-muted); font-size:12px; }
 #activity-text { margin:0; color:var(--pi-text); font-size:13px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
 
-.composer { display:grid; gap:6px; }
+.composer { display:grid; grid-template-columns:minmax(0, 1fr); gap:6px; }
+#draft-clips { display:grid; grid-template-columns:minmax(0, 1fr); gap:6px; max-height:min(112px, 18dvh); overflow-y:auto; }
+.draft-clip { display:flex; align-items:center; gap:8px; }
+.draft-clip audio { flex:1; min-width:0; height:40px; }
 #composer-status { margin:0; padding-left:4px; color:var(--pi-muted); font-size:12px; line-height:1.35; }
 #composer-status:empty { display:none; }
 

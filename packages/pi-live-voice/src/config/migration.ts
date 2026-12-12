@@ -54,9 +54,11 @@ function pickShortcut(
 	return fallback;
 }
 
+type LegacyShortcuts = Omit<VoiceShortcutsConfig, "clips">;
+
 function resolveGrokOnlyShortcuts(
 	grok: Record<string, unknown>,
-): VoiceShortcutsConfig {
+): LegacyShortcuts {
 	const voice =
 		tryNormalizeShortcut(grok["voiceShortcut"]) ??
 		DEFAULT_VOICE_SHORTCUTS.voice;
@@ -160,7 +162,7 @@ export function seedLegacyGlobalVoiceConfig(
 
 	const provider = !hasOpenAI && hasGrok ? "grok" : "openai";
 
-	const shortcuts: VoiceShortcutsConfig = hasOpenAI
+	const shortcuts: LegacyShortcuts = hasOpenAI
 		? {
 				voice: pickShortcut(
 					gippityVoice,

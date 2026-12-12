@@ -2,6 +2,7 @@ import { isAbsolute, resolve } from "node:path";
 import { modelReference } from "./config/model-reference.ts";
 import {
 	normalizeGeminiVoiceSection,
+	normalizeNativeAudioSection,
 	normalizeVoiceContextSection,
 	normalizeVoiceProvider,
 } from "./config/schema.ts";
@@ -51,6 +52,7 @@ export async function hostSettings(
 	}
 
 	const configPath = getVoiceConfigPath(resolve(options.agentDir));
+	const full = readVoiceConfig(configPath, true);
 	let provider: VoiceProviderId;
 	if (options.provider !== undefined) {
 		const normalized = normalizeVoiceProvider(options.provider);
@@ -59,7 +61,7 @@ export async function hostSettings(
 		}
 		provider = normalized;
 	} else {
-		provider = readVoiceConfig(configPath, true).provider;
+		provider = full.provider;
 	}
 
 	const identity: HostSettingsIdentity = { provider, configPath };
@@ -79,14 +81,23 @@ export async function hostSettings(
 		}
 	}
 
+	const patch = options.patch && { ...options.patch };
+	if (patch && Object.hasOwn(patch, "nativeAudio")) {
+		full.nativeAudio = normalizeNativeAudioSection(
+			patch["nativeAudio"],
+			full.nativeAudio,
+			true,
+		);
+		delete patch["nativeAudio"];
+	}
+
 	if (provider === "gemini") {
-		const full = readVoiceConfig(configPath, true);
 		let nextGemini = full.gemini;
 		let nextContext = full.context;
-		if (options.patch) {
+		if (patch) {
 			const geminiPatch: Record<string, unknown> = {};
 			const contextPatch: Record<string, unknown> = {};
-			for (const [key, value] of Object.entries(options.patch)) {
+			for (const [key, value] of Object.entries(patch)) {
 				if (key === "contextModel") contextPatch["model"] = value;
 				else if (key === "contextReasoning") contextPatch["reasoning"] = value;
 				else if (key === "forwardReasoningSummaries")
@@ -112,6 +123,7 @@ export async function hostSettings(
 		return {
 			config: {
 				...nextGemini,
+				nativeAudio: full.nativeAudio,
 				contextModel: nextContext.model,
 				contextReasoning: nextContext.reasoning,
 				forwardReasoningSummaries: nextContext.forwardReasoningSummaries,
@@ -130,24 +142,7 @@ export async function hostSettings(
 			dictationModel: GEMINI_TRANSCRIBE_MODEL,
 		};
 	}
-	const result =
-		provider === "grok"
-			? handleGrokHostSettings({
-					configPath,
-					models: options.models,
-					patch: options.patch,
-					identity,
-				})
-			: handleOpenAIHostSettings({
-					configPath,
-					models: options.models,
-					patch: options.patch,
-					identity,
-				});
-
-	return {
-		...result,
-		scope: "Global",
-		identity,
-	};
+	const handle =
+		provider === "grok" ? handleGrokHostSettings : handleOpenAIHostSettings;
+	return handle({ full, configPath, models: options.models, patch, identity });
 }

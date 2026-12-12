@@ -16,12 +16,15 @@ import {
 	LanVoiceRequestError,
 	readJson,
 	requiredClientId,
+	sendAudioClip,
 	sendBinary,
 	sendFile,
 	sendJson,
 	sendText,
 } from "./http-protocol.ts";
+import { readLanDraftAudio, removeLanDraftAudio } from "./native-audio.ts";
 import { LanVoiceSettingsError } from "./settings.ts";
+import type { createLanTranscription } from "./transcription.ts";
 
 interface LanRemoteWebAppState {
 	customWebApp: boolean;
@@ -32,10 +35,16 @@ interface LanRemoteWebAppState {
 export interface LanVoiceHttpHandlers {
 	takeoverToken?: string | undefined;
 	settings(): unknown;
+	nativeAudio(): {
+		enabled: boolean;
+		supported: boolean;
+		retentionDays: number;
+	};
 	configureSettings(body: Record<string, unknown>): unknown;
 	activity: LanVoiceActivity;
 	clients: LanVoiceBrowserClients;
 	draft: LanVoiceDraft;
+	transcription: ReturnType<typeof createLanTranscription>;
 	renderManifest(): string;
 	renderPage(): string;
 	clientScript(): string;
@@ -145,6 +154,26 @@ export async function handleLanVoiceHttpRequest(
 			});
 			return;
 		}
+		if (request.method === "GET" && path === "/api/native-audio") {
+			if (
+				!isLanVoiceOriginAllowed(request) ||
+				(request.headers["sec-fetch-site"] &&
+					request.headers["sec-fetch-site"] !== "same-origin")
+			)
+				throw new LanVoiceRequestError(403, "Same-origin playback required");
+			const audio = await readLanDraftAudio(
+				handlers.draft.snapshot().text,
+				url.searchParams.get("id"),
+				handlers.nativeAudio().retentionDays,
+			);
+			if (!audio)
+				throw new LanVoiceRequestError(
+					404,
+					"Audio clip is no longer available",
+				);
+			sendAudioClip(response, audio, request.headers.range);
+			return;
+		}
 		if (request.method === "GET" && path === "/api/settings") {
 			if (!isLanVoiceOriginAllowed(request))
 				throw new LanVoiceRequestError(
@@ -165,6 +194,7 @@ export async function handleLanVoiceHttpRequest(
 				"x-accel-buffering": "no",
 			});
 			response.write("event: ready\ndata: {}\n\n");
+			handlers.draft.sync();
 			handlers.clients.connectEvents(clientId, response);
 			if (handlers.takeoverToken)
 				handlers.clients.sendControl(clientId, {
@@ -172,6 +202,10 @@ export async function handleLanVoiceHttpRequest(
 					takeoverToken: handlers.takeoverToken,
 				});
 			handlers.clients.sendControl(clientId, handlers.draft.snapshot());
+			handlers.clients.sendControl(clientId, {
+				type: "nativeAudio",
+				nativeAudio: handlers.nativeAudio(),
+			});
 			handlers.clients.sendControl(clientId, handlers.activity.snapshot());
 			const session = handlers.sessionSnapshot();
 			if (session) handlers.clients.sendControl(clientId, session);
@@ -207,6 +241,17 @@ export async function handleLanVoiceHttpRequest(
 			return;
 		}
 		const clientId = requiredClientId(body);
+		if (path === "/api/native-audio/transcribe") {
+			const revision = await handlers.transcription.replace(
+				response,
+				handlers.draft,
+				clientId,
+				body,
+				handlers.nativeAudio().retentionDays,
+			);
+			sendJson(response, 200, { ok: true, revision });
+			return;
+		}
 		if (path === "/api/rpc") {
 			sendJson(response, 200, await handlers.rpc(body));
 			return;
@@ -225,11 +270,25 @@ export async function handleLanVoiceHttpRequest(
 			return;
 		}
 		if (path === "/api/draft") {
+			const previous = handlers.draft.snapshot().text;
 			const revision = handlers.draft.update(
 				clientId,
 				body["text"],
 				body["revision"],
 			);
+			try {
+				await removeLanDraftAudio(
+					previous,
+					handlers.draft.snapshot().text,
+					body["removeAudioIds"],
+				);
+			} catch {
+				handlers.clients.sendControl(clientId, {
+					type: "error",
+					message:
+						"Audio removed from draft, but the saved clip could not be deleted.",
+				});
+			}
 			sendJson(response, 200, { ok: true, revision });
 			return;
 		}

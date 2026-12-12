@@ -7,10 +7,19 @@ ${LAN_VOICE_BROWSER_COMPOSER_SCRIPT}
 ${LAN_VOICE_BROWSER_AUDIO_SCRIPT}
 ${LAN_VOICE_BROWSER_EVENTS_SCRIPT}
 
+async function requestVoiceSettings(options) {
+  const response = await fetch('/api/settings', options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Could not load settings');
+  return result;
+}
+
 const client = GippityRemote.connect();
 const composer = createComposer({
   form:document.querySelector('#composer-form'),
   draft:document.querySelector('#draft'),
+  clips:document.querySelector('#draft-clips'),
+  clipTemplate:document.querySelector('#draft-clip'),
   send:document.querySelector('#send'),
   status:document.querySelector('#composer-status'),
   client,

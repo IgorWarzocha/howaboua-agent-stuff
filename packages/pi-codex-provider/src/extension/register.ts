@@ -29,6 +29,7 @@ import { createCodexReserveController } from "../codex-usage/reserve.ts";
 import { registerToolAudioHost } from "@howaboua/pi-codex-wire/audio";
 import { registerDeveloperMessageHost } from "@howaboua/pi-codex-wire/developer-delivery";
 import { registerOpenAICodexCustomProvider } from "../providers/openai-codex-custom-provider.ts";
+import { supportsVoiceAttachments } from "../providers/openai-codex/voice-attachments.ts";
 import { registerPersistentCommand } from "../persistent/command.ts";
 import { createResponsesProviderOverlay } from "../providers/responses-provider-overlay.ts";
 import { registerDeveloperMessageRenderer } from "../ui/developer-message-renderer.ts";
@@ -97,6 +98,20 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 		...transport,
 	});
 	const off = [
+		pi.events.on("pi-codex-provider:native-audio:v1", (value) => {
+			const request = value as
+				| { model?: ExtensionContext["model"]; accept?: unknown }
+				| undefined;
+			const model = request?.model;
+			if (
+				model &&
+				activeSession &&
+				supportsVoiceAttachments(model) &&
+				ownsCodexTransport(model.provider, activeSession) &&
+				typeof request.accept === "function"
+			)
+				request.accept();
+		}),
 		registerCodexAgentRelationships(pi),
 		registerDeveloperContextHooks(pi, runtime, ownsActiveCodexTransport),
 		registerToolCapabilities(pi, state, ownsCodexTransport),

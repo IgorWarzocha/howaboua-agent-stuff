@@ -12,9 +12,9 @@ import type {
 import { handleServerSubcommand } from "./lan/commands.ts";
 import type { LazyVoiceRuntime } from "./lazy-runtime.ts";
 import {
-	type VoiceConfig,
 	VOICE_PROVIDER_LABELS,
 	VOICE_PROVIDERS,
+	type VoiceConfig,
 } from "./types.ts";
 
 const COMMAND_COMPLETIONS = [
@@ -58,7 +58,7 @@ interface VoiceCommandDeps {
 	setContext(ctx: ExtensionContext): void;
 	lazyRuntime: Pick<
 		LazyVoiceRuntime,
-		"current" | "getRuntime" | "switchProvider"
+		"current" | "getRuntime" | "switchProvider" | "dictation" | "nativeAudio"
 	>;
 	lanProxy: UnifiedLanControllerHandle;
 }
@@ -190,13 +190,13 @@ export function registerVoiceCommands(
 					}
 					case "dictate":
 					case "dictation": {
-						const runtime = await lazyRuntime.getRuntime(
-							effectiveConfig.provider,
-						);
+						const runtime = await lazyRuntime.dictation(ctx);
 						await runtime.handleDictate(ctx);
 						return;
 					}
 					case "cancel": {
+						if (lazyRuntime.nativeAudio.active)
+							return lazyRuntime.nativeAudio.cancel();
 						const loaded = lazyRuntime.current();
 						if (!loaded) {
 							ctx.ui.notify("No active dictation to cancel", "info");
@@ -215,10 +215,13 @@ export function registerVoiceCommands(
 						return;
 					}
 					case "stop": {
+						const recording = lazyRuntime.nativeAudio.active;
+						if (recording) await lazyRuntime.nativeAudio.cancel();
 						const loaded = lazyRuntime.current();
 						const lanRunning = lanProxy.status().running;
 						if (!loaded && !lanRunning) {
-							ctx.ui.notify("Voice is already stopped.", "info");
+							if (!recording)
+								ctx.ui.notify("Voice is already stopped.", "info");
 							return;
 						}
 						const wasVoiceActive = Boolean(

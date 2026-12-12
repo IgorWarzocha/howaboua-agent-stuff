@@ -63,8 +63,7 @@ import {
 } from "./openai-responses/compaction-v2-feature.ts";
 import { normalizeResponsesToolHistory } from "./openai-responses/tool-history.ts";
 import { assertRemoteDeliveryPairs } from "../adapter/protected-delivery/protected-delivery-protocol.ts";
-import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
-import { prepareRequestAudioInput } from "./openai-codex/audio-input.ts";
+import { projectVoiceAttachments } from "./openai-codex/voice-attachments.ts";
 import { createCodexTransportStream } from "./openai-codex/transport-recovery.ts";
 import {
 	getEffectiveCodexTransport,
@@ -90,6 +89,7 @@ registerSessionResourceCleanup((sessionId) => {
 });
 
 async function prepareCodexRequestBody<TApi extends Api>(
+	pi: ExtensionAPI,
 	model: Model<TApi>,
 	context: TranscriptContext,
 	options: OpenAICodexStreamOptions | undefined,
@@ -111,10 +111,12 @@ async function prepareCodexRequestBody<TApi extends Api>(
 		);
 	}
 	if (body.input) {
-		const preparedAudio = prepareRequestAudioInput(
+		const preparedAudio = projectVoiceAttachments(
+			pi,
+			model,
 			body.input,
-			supportsAudioInput(model),
-		);
+			body.model,
+		).prepare();
 		if (preparedAudio !== body.input) body = { ...body, input: preparedAudio };
 	}
 	if (!body.previous_response_id) {
@@ -265,7 +267,7 @@ export function registerOpenAICodexCustomProvider(
 			requestOptions = { ...requestOptions, orderSystemMessage };
 		}
 		const stream = createCodexTransportStream(model, context, requestOptions, {
-			prepareRequestBody: prepareCodexRequestBody,
+			prepareRequestBody: (...args) => prepareCodexRequestBody(pi, ...args),
 			...(options.getConfig ? { getConfig: options.getConfig } : {}),
 			responsesLite: options.responsesFormat(model) === "responses-lite",
 			...(options.turnState ? { turnState: options.turnState } : {}),

@@ -14,12 +14,14 @@ type LanVoiceBrowserState =
 	| { type: "idle" }
 	| {
 			type: "starting";
+			nativeAudio: boolean;
 			clientId: string;
 			socket: WebSocket;
 			mode: LanVoiceBrowserMode;
 	  }
 	| {
 			type: "active";
+			nativeAudio: boolean;
 			clientId: string;
 			socket: WebSocket;
 			mode: LanVoiceBrowserMode;
@@ -30,7 +32,7 @@ type LanVoiceBrowserState =
 export interface LanVoiceBrowserClientsOptions {
 	onAudioDiagnostics?(diagnostics: LanPlaybackDiagnostics): void;
 	ensureConversation(takeoverToken?: string): Promise<void>;
-	startDictation(clientId: string): Promise<void>;
+	startDictation(clientId: string, nativeAudio: boolean): Promise<void>;
 	finishDictation(
 		clientId: string,
 		draft?: string,
@@ -243,13 +245,15 @@ export class LanVoiceBrowserSession {
 		mode: LanVoiceBrowserMode,
 		takeoverToken?: string,
 		playbackDrain = false,
+		nativeAudio = false,
 	): Promise<void> {
 		const starting = this.state.type === "starting" ? this.state : undefined;
 		if (
 			starting &&
 			(starting.clientId !== clientId ||
 				starting.socket !== socket ||
-				starting.mode !== mode)
+				starting.mode !== mode ||
+				starting.nativeAudio !== nativeAudio)
 		) {
 			this.releaseStarting(starting.clientId, starting.socket);
 			this.connections.sendControl(starting.clientId, {
@@ -269,7 +273,8 @@ export class LanVoiceBrowserSession {
 			if (
 				previous?.clientId === clientId &&
 				previous.socket === socket &&
-				previous.mode === mode
+				previous.mode === mode &&
+				previous.nativeAudio === nativeAudio
 			)
 				return;
 			this.playbackDrain.cancel();
@@ -289,7 +294,13 @@ export class LanVoiceBrowserSession {
 			if (previous?.mode === "dictation")
 				await this.options.finishDictation(previous.clientId);
 			if (this.closed) return;
-			const starting = { type: "starting", clientId, socket, mode } as const;
+			const starting = {
+				type: "starting",
+				clientId,
+				socket,
+				mode,
+				nativeAudio,
+			} as const;
 			this.state = starting;
 			if (mode === "conversation") {
 				this.stopCompletion = undefined;
@@ -298,7 +309,7 @@ export class LanVoiceBrowserSession {
 			try {
 				if (mode === "conversation")
 					await this.options.ensureConversation(takeoverToken);
-				else await this.options.startDictation(clientId);
+				else await this.options.startDictation(clientId, nativeAudio);
 			} catch (error) {
 				if (this.state === starting) this.state = { type: "idle" };
 				if (mode === "conversation" && this.conversationOwnerId === clientId)
@@ -314,13 +325,21 @@ export class LanVoiceBrowserSession {
 				if (mode === "dictation") await this.options.cancelDictation(clientId);
 				return;
 			}
-			this.state = { type: "active", clientId, socket, mode, playbackDrain };
+			this.state = {
+				type: "active",
+				clientId,
+				socket,
+				mode,
+				playbackDrain,
+				nativeAudio,
+			};
 			if (mode === "conversation")
 				await this.options.onConversationActivity(true);
 			socket.send(
 				JSON.stringify({
 					type: "active",
 					mode,
+					...(nativeAudio ? { nativeAudio } : {}),
 					...(mode === "conversation"
 						? {
 								muted: this.options.conversationMuted(),
@@ -351,7 +370,12 @@ export class LanVoiceBrowserSession {
 			this.state = { type: "idle" };
 			await this.options.finishDictation(clientId, draft, revision, selection);
 			if (!this.closed && socket.readyState === WebSocket.OPEN)
-				socket.send(JSON.stringify({ type: "dictation.complete" }));
+				socket.send(
+					JSON.stringify({
+						type: "dictation.complete",
+						...(active.nativeAudio ? { nativeAudio: true } : {}),
+					}),
+				);
 		});
 	}
 

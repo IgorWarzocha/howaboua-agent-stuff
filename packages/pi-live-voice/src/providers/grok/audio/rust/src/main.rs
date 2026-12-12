@@ -107,15 +107,25 @@ fn run(args: &[String]) -> Result<(), String> {
         println!("{}", devices::list()?);
         return Ok(());
     }
-    if !args.is_empty() && args.len() != 2 {
-        return Err("Expected microphone ID and speaker ID, --devices, or --check".into());
-    }
-    let microphone = devices::select(args.first().map(String::as_str).unwrap_or(""), true)?;
+    // Previewing a recording must not request access to the microphone.
+    let microphone = match args {
+        [_, _, mode] if mode == "--playback" => None,
+        [id, _] => Some(devices::select(id, true)?),
+        [] => Some(devices::select("", true)?),
+        _ => {
+            return Err(
+                "Expected microphone ID and speaker ID [--playback], --devices, or --check".into(),
+            );
+        }
+    };
     let speaker = devices::select(args.get(1).map(String::as_str).unwrap_or(""), false)?;
-    let input_rate = microphone
-        .default_input_config()
-        .map_err(|e| format!("Cannot configure microphone: {e}"))?
-        .sample_rate();
+    let input_rate = match &microphone {
+        Some(device) => device
+            .default_input_config()
+            .map_err(|e| format!("Cannot configure microphone: {e}"))?
+            .sample_rate(),
+        None => 48_000,
+    };
     let output_rate = speaker
         .default_output_config()
         .map_err(|e| format!("Cannot configure speaker: {e}"))?
@@ -144,11 +154,16 @@ fn run(args: &[String]) -> Result<(), String> {
             }
         }
     });
-    let input = devices::input(&microphone, shared.clone())?;
+    let input = microphone
+        .as_ref()
+        .map(|device| devices::input(device, shared.clone()))
+        .transpose()?;
     let mut output = Some(devices::output(&speaker, shared.clone())?);
-    input
-        .play()
-        .map_err(|e| format!("Cannot start microphone: {e}"))?;
+    if let Some(input) = &input {
+        input
+            .play()
+            .map_err(|e| format!("Cannot start microphone: {e}"))?;
+    }
     output
         .as_ref()
         .unwrap()

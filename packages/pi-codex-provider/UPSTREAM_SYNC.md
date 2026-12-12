@@ -53,6 +53,8 @@ Prepare Lite images after Pi's payload hooks. Limit the longest side to 6,000 pi
 
 Pi's user and tool content types carry text and images. Only advertise audio on streams the provider owns. Tools store clips and positions in `details.codexAudio`. Project them to `input_audio` for generation and native compaction without putting base64 in prompt text.
 
+Pi Live Voice keeps user recordings on the Pi host. Resolve its draft markers only in user messages to GPT-6.3 Astra on Codex. Check clip sizes before reading the recordings. Restore the markers in the retained V2 window by occurrence, since distinct clips can have identical audio. An expired marker must not recover audio from a previous request.
+
 Pi lacks Codex history sequence numbers. Use assistant answers and tool calls to distinguish previously sampled clips from new recordings. Only a combined-size rejection before output can trigger up to three retries with less historical audio. Resend the revised history without a WebSocket continuation.
 
 **Intentional difference from [Codex](https://github.com/openai/codex/blob/42a0f2f3ca/codex-rs/core/src/compact_audio.rs):** ordinary turns favour recent clips, but V2 compaction removes the newest eligible clips first to preserve a longer cacheable prefix. Apply that order to both the 64 MiB decoded budget and retries. Protect unsampled recordings, keep encrypted reasoning before the first removal and build the retained window from the accepted input.

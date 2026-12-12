@@ -91,6 +91,7 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
   function createAudio(client, assertOpen) {
     let socket, stream, context, source, processor, realtimeAudio;
     let mode = 'conversation';
+    let nativeAudio = false;
     let active = false, muted = false, speakerSilenced = false, audioBlocked = false;
     let inputTooQuiet = false, busy = false, finishing = false, starting = false;
     let dictationPartial = '';
@@ -130,7 +131,7 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
       finishStop(false, 'upstream-error'); publish('error', message || 'Voice failed');
     };
 
-    const snapshot = () => ({ type:'audio', mode, active, busy, muted, speakerSilenced, audioBlocked, inputTooQuiet, dictationPartial, state, detail });
+    const snapshot = () => ({ type:'audio', mode, nativeAudio, active, busy, muted, speakerSilenced, audioBlocked, inputTooQuiet, dictationPartial, state, detail });
     const publish = (nextState, nextDetail = '') => {
       if (nextState) state = nextState;
       detail = nextDetail;
@@ -224,7 +225,7 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
           selectionEnd:draft.selectionEnd ?? draft.text.length,
         }));
         closeHardware();
-        publish('transcribing');
+        publish(nativeAudio ? 'attaching' : 'transcribing');
         return;
       }
       finishStop(notify, reason);
@@ -260,6 +261,10 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
           return;
         }
         if (message.type === 'active') {
+          if (mode === 'dictation' && nativeAudio !== Boolean(message.nativeAudio)) {
+            connectionError('Recording mode changed. Try again.');
+            return;
+          }
           const resuming = retryAttempt > 0 || replacingCall;
           retryAttempt = 0;
           retryDetail = '';
@@ -287,10 +292,11 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
         if (message.type === 'error') connectionError(message.message);
       } catch {}
     };
-    const start = async (nextMode = mode, takeoverToken) => {
+    const start = async (nextMode = mode, { takeoverToken, nativeAudio: recordClip = false } = {}) => {
       if (nextMode !== 'conversation' && nextMode !== 'dictation') throw new Error('Audio mode must be conversation or dictation');
       if (starting || busy || active || socket) return;
       mode = nextMode;
+      nativeAudio = mode === 'dictation' && recordClip === true;
       if (mode === 'dictation') { muted = false; dictationPartial = ''; }
       const currentGeneration = ++generation;
       starting = true; busy = true; publish(realtimeAudio ? 'connecting' : 'opening', realtimeAudio ? '' : 'Allow microphone access if asked.');
@@ -353,7 +359,7 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
         };
         current.onopen = () => {
           if (socket !== current || !context) return;
-          clearTimeout(timer); current.send(JSON.stringify({ type:'start', mode, playbackDrain:Boolean(realtimeAudio?.canDrain), ...(takeoverToken ? { takeoverToken } : {}) })); publish('connecting');
+          clearTimeout(timer); current.send(JSON.stringify({ type:'start', mode, ...(nativeAudio ? { nativeAudio:true } : {}), playbackDrain:Boolean(realtimeAudio?.canDrain), ...(takeoverToken ? { takeoverToken } : {}) })); publish('connecting');
         };
         current.onmessage = (event) => receive(current, event);
         current.onclose = (event) => {
@@ -398,7 +404,7 @@ export const LAN_REMOTE_AUDIO_SCRIPT = String.raw`  const audioWorkletSource = $
       if (!takeover || command.takeoverToken !== takeover.token) return;
       const { resume, token } = takeover;
       clearTimeout(takeoverTimer); takeover = undefined; busy = false;
-      if (resume) { replacingCall = true; void start('conversation', token); }
+      if (resume) { replacingCall = true; void start('conversation', { takeoverToken:token }); }
       else { resumeMuted = false; publish('idle', 'Connected to the new session'); }
     };
     const serverCommand = (command) => {

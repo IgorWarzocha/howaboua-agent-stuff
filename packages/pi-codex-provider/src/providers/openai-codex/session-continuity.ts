@@ -225,6 +225,10 @@ export function canonicalCompactionPromptInput(
 	).input;
 }
 
+export function hasCanonicalSession(sessionId: string): boolean {
+	return canonicalSessions.has(sessionId);
+}
+
 export function resolveCanonicalCompactionPromptInput(
 	sessionId: string,
 	model: string,

@@ -25,6 +25,7 @@ import type { ProviderState } from "../state.ts";
 import type { ToolkitToolLayout } from "../../extension/tool-layout.ts";
 import { executeRemoteCompactionV2 } from "./remote-v2-client.ts";
 import { buildRemoteCompactionV2Window } from "./remote-v2-history.ts";
+import { projectVoiceAttachments } from "../../providers/openai-codex/voice-attachments.ts";
 import {
 	extractAccountId,
 	resolveCodexWebSocketUrl,
@@ -275,6 +276,11 @@ async function handleCodexSessionBeforeCompactInner(
 		);
 		return { cancel: true };
 	}
+	const voice = projectVoiceAttachments(
+		pi,
+		compactionTargetModel,
+		builtInput.input,
+	);
 	const canonicalReplay =
 		runtime.codexTransport && runtime.apiKey
 			? await resolveCanonicalCompactionReplay({
@@ -285,13 +291,13 @@ async function handleCodexSessionBeforeCompactInner(
 						url: resolveCodexWebSocketUrl(runtime.baseUrl),
 						accountId: extractAccountId(runtime.apiKey),
 					},
-					reconstructedInput: builtInput.input,
+					prepareSamplingInput: () => voice.prepare("response"),
 				})
 			: { decision: "not_applicable" as const };
 	const validatedCanonicalInput = canonicalReplay.input?.every(isRecord)
 		? (canonicalReplay.input as ResponsesInputItem[])
 		: undefined;
-	const input = validatedCanonicalInput ?? builtInput.input;
+	const input = validatedCanonicalInput ?? voice.prepare("compaction");
 	const { compactedKeptWindow } = builtInput;
 	const compactionDiagnostic: CodexCompactionDiagnostic = {
 		model: runtime.model,
@@ -371,6 +377,7 @@ async function handleCodexSessionBeforeCompactInner(
 		state.config.compaction.v2UserMessageRetention * 1_000,
 	);
 	try {
+		voice.restoreWindow(compactedWindow, input, compactResult.retentionInput);
 		const details = createNativeCompactionDetails({
 			provider: runtime.provider,
 			api: runtime.api,

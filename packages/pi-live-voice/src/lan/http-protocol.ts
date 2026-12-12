@@ -114,6 +114,40 @@ export function sendBinary(
 	response.end(body);
 }
 
+/** WebKit probes the first two bytes before requesting the rest of a clip. */
+export function sendAudioClip(
+	response: ServerResponse,
+	audio: Buffer,
+	range: string | undefined,
+): void {
+	response.setHeader("accept-ranges", "bytes");
+	if (range === undefined) {
+		sendBinary(response, "audio/wav", audio, false);
+		return;
+	}
+
+	const size = audio.length;
+	const [, first, last] = /^bytes=(\d*)-(\d*)$/i.exec(range.trim()) ?? [];
+	const start = first ? Number(first) : Math.max(0, size - Number(last || 0));
+	const end = first && last ? Math.min(size - 1, Number(last)) : size - 1;
+	if (start > end) {
+		response.writeHead(416, {
+			"cache-control": "no-store",
+			"content-range": "bytes */" + size,
+		});
+		response.end();
+		return;
+	}
+	response.writeHead(206, {
+		"cache-control": "no-store",
+		"content-length": end - start + 1,
+		"content-range": `bytes ${start}-${end}/${size}`,
+		"content-type": "audio/wav",
+		"x-content-type-options": "nosniff",
+	});
+	response.end(audio.subarray(start, end + 1));
+}
+
 export async function sendFile(
 	response: ServerResponse,
 	asset: { contentType: string; path: string },

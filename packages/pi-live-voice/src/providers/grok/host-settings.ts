@@ -2,22 +2,24 @@ import {
 	normalizeGrokVoiceSection,
 	normalizeVoiceContextSection,
 } from "../../config/schema.ts";
-import { readVoiceConfig, writeVoiceConfig } from "../../config/store.ts";
+import { writeVoiceConfig } from "../../config/store.ts";
 import type {
 	HostSettingsIdentity,
 	HostSettingsModelEntry,
 	HostSettingsResult,
+	VoiceConfig,
 } from "../../types.ts";
 import { grokSettingsSnapshot } from "./settings-snapshot.ts";
 
 /** Read or patch persisted global Grok voice settings without starting Pi or voice. */
 export function handleGrokHostSettings(options: {
+	full: VoiceConfig;
 	configPath: string;
 	models: HostSettingsModelEntry[];
 	patch?: Record<string, unknown> | undefined;
 	identity: HostSettingsIdentity;
 }): HostSettingsResult {
-	let full = readVoiceConfig(options.configPath, true);
+	let full = options.full;
 	if (options.patch !== undefined) {
 		if (
 			!options.patch ||
@@ -55,7 +57,7 @@ export function handleGrokHostSettings(options: {
 	);
 	return {
 		...snapshot,
-		config: snapshot.config as unknown as Record<string, unknown>,
+		config: { ...snapshot.config, nativeAudio: full.nativeAudio },
 		scope: "Global",
 		identity: options.identity,
 		activeProvider: full.provider,
