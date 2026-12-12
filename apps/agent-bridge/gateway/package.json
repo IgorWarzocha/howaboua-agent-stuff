@@ -1,0 +1,19 @@
+{
+  "name": "agent-bridge-gateway",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node client.ts",
+    "check": "tsc --noEmit --strict --target es2023 --module nodenext --allowImportingTsExtensions --skipLibCheck client.ts"
+  },
+  "dependencies": {
+    "discord.js": "14.26.5"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}

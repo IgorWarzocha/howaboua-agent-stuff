@@ -1,0 +1,20 @@
+{
+  "name": "agent-bridge-relay",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node service.ts",
+    "watch": "node watcher.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ipaddr.js": "2.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}

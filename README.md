@@ -34,6 +34,10 @@ These tools run without a Pi session.
 | [Comms Viewer](./mcp/comms/viewer) | Browse and manage a Comms HTTP server in the terminal                                         |
 | [Better Skills](./mcp/skills)      | Search and read local skills and their references over MCP or the command line        |
 
+## Messaging
+
+[Agent Bridge](./apps/agent-bridge/) routes Discord messages to each sender’s chosen agent and connects ChatGPT Dot to Discord or WhatsApp.
+
 ## Herdr
 
 Apps that run alongside Herdr. Each README covers requirements, installation and everyday use.

@@ -1,0 +1,218 @@
+import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { deliver, target, verify, type Subscription } from "./delivery.ts";
+import { field, now, transaction, type Data, type Result } from "./protocol.ts";
+
+export interface Connector {
+	event: "discord.mention" | "whatsapp.wake";
+	retention: number;
+	ingest(
+		data: Data,
+	): { id: string; text: string; target: string; stamp: string } | null;
+	eligible(target: string): boolean;
+	validText(text: string): boolean;
+	send(target: string, text: string): Promise<boolean>;
+}
+
+const schema = `
+	PRAGMA foreign_keys=ON;
+	CREATE TABLE IF NOT EXISTS principal(owner TEXT PRIMARY KEY);
+	CREATE TABLE IF NOT EXISTS subscriptions(
+		url TEXT PRIMARY KEY, id TEXT UNIQUE, key BLOB, expires INTEGER,
+		verified INTEGER, old_key BLOB, rotate_until INTEGER);
+	CREATE TABLE IF NOT EXISTS messages(
+		id TEXT PRIMARY KEY, text TEXT, reply TEXT, received INTEGER, reserved INTEGER DEFAULT 0);
+	CREATE TABLE IF NOT EXISTS pending(
+		mid TEXT REFERENCES messages(id) ON DELETE CASCADE,
+		sid TEXT REFERENCES subscriptions(id) ON DELETE CASCADE,
+		stamp TEXT, PRIMARY KEY(mid,sid));
+`;
+
+// Existing subscription IDs hash the ASCII-escaped compact JSON tuple.
+function subscriptionId(owner: string, url: string, event: string) {
+	const identity = JSON.stringify([owner, url, event]).replace(
+		/[^\x20-\x7e]/g,
+		(c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+	);
+	return createHash("sha256").update(identity).digest("hex");
+}
+
+export async function runInbox(
+	file: string,
+	connector: Connector,
+	host: string,
+	path: string,
+	data: Data,
+): Promise<Result> {
+	const db = new DatabaseSync(file);
+	try {
+		db.exec(schema);
+		if (connector.event === "whatsapp.wake") db.exec("PRAGMA secure_delete=ON");
+		const time = now();
+		db.prepare("DELETE FROM messages WHERE received<=?").run(
+			time - connector.retention,
+		);
+		if (path === "/cleanup") return [200, {}];
+		db.prepare("DELETE FROM subscriptions WHERE expires<=?").run(time);
+		db.prepare(
+			"UPDATE subscriptions SET old_key=NULL WHERE rotate_until<=? AND old_key IS NOT NULL",
+		).run(time);
+		switch (path) {
+			case "/status":
+				return [
+					200,
+					{
+						subscriptions: db
+							.prepare("SELECT count(*) AS n FROM subscriptions")
+							.get()?.n,
+					},
+				];
+			case "/subscribe":
+			case "/unsubscribe":
+				return await subscription(db, host, connector.event, path, data, time);
+			case "/read":
+			case "/reply":
+				return await message(db, connector, path, data);
+			case "/ingest":
+				return await ingest(db, host, connector, data, time);
+			default:
+				return [404, {}];
+		}
+	} finally {
+		db.close();
+	}
+}
+
+async function subscription(
+	db: DatabaseSync,
+	host: string,
+	event: string,
+	path: string,
+	data: Data,
+	time: number,
+): Promise<Result> {
+	const owner = field(data, "owner"),
+		url = field(data, "url");
+	const principal = db.prepare("SELECT owner FROM principal").get();
+	if (principal && principal.owner !== owner) return [403, {}];
+	if (path === "/unsubscribe") {
+		db.prepare("DELETE FROM subscriptions WHERE url=?").run(url);
+		return [200, {}];
+	}
+	target(url, host);
+	const secret = field(data, "secret");
+	const key = Buffer.from(secret.slice(6), "base64");
+	if (
+		key.length < 24 ||
+		key.length > 64 ||
+		secret !== "whsec_" + key.toString("base64")
+	)
+		return [400, {}];
+	const row = db
+		.prepare("SELECT * FROM subscriptions WHERE url=?")
+		.get(url) as unknown as Subscription | undefined;
+	const id = subscriptionId(owner, url, event);
+	let verified = row?.verified ?? 0;
+	if (time - verified >= 300) {
+		if (!(await verify(host, url, id, key)))
+			return [422, { reason: "challenge_failed" }];
+		verified = time;
+	}
+	const rotate = row && !key.equals(row.key);
+	const expires = time + 86400;
+	transaction(db, () => {
+		db.prepare("INSERT OR IGNORE INTO principal VALUES (?)").run(owner);
+		db.prepare(`INSERT INTO subscriptions VALUES (?,?,?,?,?,?,?)
+				ON CONFLICT(url) DO UPDATE SET key=excluded.key, expires=excluded.expires,
+				verified=excluded.verified, old_key=excluded.old_key, rotate_until=excluded.rotate_until`).run(
+			url,
+			id,
+			key,
+			expires,
+			verified,
+			rotate ? row.key : (row?.old_key ?? null),
+			rotate ? time + 300 : (row?.rotate_until ?? 0),
+		);
+	});
+	return [
+		200,
+		{
+			id,
+			refreshBefore: new Date(expires * 1000).toISOString(),
+			cursor: null,
+			truncated: false,
+		},
+	];
+}
+
+async function ingest(
+	db: DatabaseSync,
+	host: string,
+	connector: Connector,
+	data: Data,
+	time: number,
+): Promise<Result> {
+	const message = connector.ingest(data);
+	if (!message || !connector.eligible(message.target)) return [403, {}];
+	if (!db.prepare("SELECT 1 FROM subscriptions").get()) return [503, {}];
+	const { id, text, target, stamp } = message;
+	transaction(db, () => {
+		const insert = db
+			.prepare(
+				"INSERT OR IGNORE INTO messages(id,text,reply,received) VALUES (?,?,?,?)",
+			)
+			.run(id, text, target, time);
+		if (insert.changes)
+			db.prepare("INSERT INTO pending SELECT ?,id,? FROM subscriptions").run(
+				id,
+				stamp,
+			);
+	});
+	const rows = db
+		.prepare(
+			"SELECT subscriptions.*,stamp FROM pending JOIN subscriptions ON sid=subscriptions.id WHERE mid=?",
+		)
+		.all(id) as unknown as (Subscription & { stamp: string })[];
+	const name = connector.event;
+	let failed = false;
+	for (const row of rows) {
+		const event = {
+			eventId: name.split(".")[0] + "_" + id,
+			name,
+			timestamp: row.stamp,
+			data: { id },
+			cursor: null,
+		};
+		const status = await deliver(host, row, event);
+		const success = status >= 200 && status < 300;
+		if (status === 410)
+			db.prepare("DELETE FROM subscriptions WHERE id=?").run(row.id);
+		else if (success || status === 413)
+			db.prepare("DELETE FROM pending WHERE mid=? AND sid=?").run(id, row.id);
+		if (!success) failed = true;
+	}
+	return [failed ? 502 : 200, {}];
+}
+
+async function message(
+	db: DatabaseSync,
+	connector: Connector,
+	path: string,
+	data: Data,
+): Promise<Result> {
+	const id = field(data, "id");
+	const row = db.prepare("SELECT text,reply FROM messages WHERE id=?").get(id);
+	if (!row || typeof row.reply !== "string" || !connector.eligible(row.reply))
+		return [404, {}];
+	if (path === "/read") return [200, { id, text: row.text }];
+	const text = field(data, "text");
+	if (!text.trim() || !connector.validText(text)) return [400, {}];
+	// Commit before sending: a timeout cannot distinguish failure from delivery.
+	const reserved = db
+		.prepare("UPDATE messages SET reserved=1 WHERE id=? AND reserved=0")
+		.run(id);
+	if (!reserved.changes) return [409, {}];
+	return (await connector.send(row.reply, text))
+		? [200, { ok: true }]
+		: [502, {}];
+}
