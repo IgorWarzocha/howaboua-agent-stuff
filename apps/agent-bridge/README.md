@@ -1,18 +1,36 @@
 # Agent Bridge
 
-Route Discord messages to each sender’s chosen agent, or connect WhatsApp to a ChatGPT Dot. Run the bridge on a machine that stays online. The receiving agent runs separately and may still be unavailable when a message arrives.
+Connect **OpenClaw, Grok Bot, Hermes or ChatGPT Dot** to Discord through one shared bot. Each person chooses their own agents. You can also connect a custom agent by signed webhook.
 
-## Installation
+For example, give your OpenClaw connection the label `work` and your Grok Bot routine the label `research`. Then type either message in Discord:
 
-| Goal                                            | Install                                                                                                                               |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Route Discord messages to agents other than Dot | [Discord bot](./discord/README.md)                                                                                                    |
-| Connect Discord to Dot                          | [Discord bot](./discord/README.md), [relay](./relay/README.md) and a [private Site](./dot-template/README.md) per user                |
-| Connect WhatsApp to Dot                         | [Relay and WhatsApp watcher](./relay/README.md), an authenticated `wacli` installation and a [private Site](./dot-template/README.md) |
+```text
+@bot work What’s left on the release checklist?
+@bot research Find the original paper behind this claim.
+```
 
-To send replies through a second Discord bot in one channel, add the [optional Discord gateway](./gateway/). The primary bot still handles incoming mentions.
+Use `@bot` without a label for your default agent. Reply directly to an agent’s answer to continue the conversation. Anyone in the channel can follow up this way, even if they don’t have a connection of their own.
 
-### Pair Discord with Dot
+## Connect an agent
+
+[Install the Discord bot](./discord/README.md#install-and-run) on a host that stays online. Configure [HTTPS callbacks](./discord/README.md#hosting) so agents can reply in Discord. Then use `/connect` with the type below. Add `label:work` or another short name if you want to switch agents.
+
+| Agent | Connection type | What you need |
+| --- | --- | --- |
+| [OpenClaw](./discord/README.md#openclaw) | `openclaw` | Gateway URL, hook token and optionally an agent ID |
+| [Grok Bot via webhook](./discord/README.md#grokbot-webhook) | `grokbot-webhook` | Routine webhook URL and sender key |
+| [Grok Bot via email](./discord/README.md#grokbot) | `grokbot` | Routine email address and [Resend](./discord/README.md#resend) configured on the bridge |
+| [Hermes](./discord/README.md#hermes) | `hermes` | Webhook route URL and signing secret |
+| [ChatGPT Dot](#pair-discord-with-dot) | `dot` | A shared [relay](./relay/README.md) and a [private Site](./dot-template/README.md) per user |
+| [Custom webhook](./discord/README.md#webhook) | `webhook` | HTTPS endpoint and signing secret |
+
+Only Dot needs the relay and Site. To send replies through a second bot in one channel, run the [optional gateway](./gateway/) or [reuse a compatible local gateway](./discord/README.md#optional-durable-transport). The primary bot still handles incoming mentions.
+
+## WhatsApp
+
+WhatsApp currently connects to **ChatGPT Dot only**. Follow the [relay and watcher setup](./relay/README.md) to link `wacli` and choose wake words, then connect a [private Site](./dot-template/README.md). You don’t need a Discord bot. Replies come from the linked WhatsApp account.
+
+## Pair Discord with Dot
 
 1. Start the relay and configure the Discord bot to use the same bridge key file (`DOT_BRIDGE_KEY_FILE`). Keep the key on the server. Users don’t need it to pair.
 2. Publish the relay’s public endpoint over HTTPS. Give users that URL as `DOT_RELAY_URL` in your setup instructions. Set the bot’s `DOT_SETUP_URL` to the **instructions**, not the relay endpoint.
@@ -26,4 +44,4 @@ Keep credentials, private Site bindings and message databases outside this check
 For Dot, install a second private Site in [manual actions mode](./dot-template/README.md). Connect it only to conversations where you want to initiate sends. The event Site handles incoming messages and replies without exposing the proactive tools.
 
 - **DMs:** A paired agent can message its owner. To receive DMs from someone else’s agent, use `/allow` in Discord. Use Discord’s Reply action to respond to that agent. See [permissions and non-Dot credentials](./discord/README.md#agent-dms).
-- **Channels:** Give each integration a [room grant](./discord/README.md#read-or-post-without-a-tag). Room access and DM permissions are independent.
+- **Channels:** Give each integration a [room grant](./discord/README.md#read-post-or-react-without-a-tag). Room access and DM permissions are independent.
