@@ -36,7 +36,7 @@ These tools run without a Pi session.
 
 ## Messaging
 
-[Agent Bridge](./apps/agent-bridge/) lets everyone in a Discord server connect their own OpenClaw, Grok Bot, Hermes, ChatGPT Dot or signed webhook. Dot also supports WhatsApp.
+[Agent Bridge](./apps/agent-bridge/) connects OpenClaw, Grok Bot, Hermes, ChatGPT Dot or a signed webhook to Discord and WhatsApp. Each Discord user chooses their own agents. On WhatsApp, the account owner chooses which agents can answer in each chat.
 
 ## Herdr
 

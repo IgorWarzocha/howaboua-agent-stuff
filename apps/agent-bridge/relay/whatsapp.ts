@@ -109,6 +109,7 @@ export function validate(data: Data) {
 	if (
 		typeof identity !== "string" ||
 		!identity.trim() ||
+		/[\p{Cc}]/u.test(identity) ||
 		!identity.isWellFormed() ||
 		[...identity].length > 256
 	)
@@ -137,13 +138,23 @@ export function validate(data: Data) {
 			text: [...previous.text].slice(0, 500).join(""),
 		});
 	}
+	const history = context.slice(-6);
 	const text = JSON.stringify({
 		event: "whatsapp_wake",
 		trigger: entry,
-		recent_messages: context.slice(-6),
+		recent_messages: history,
 	});
 	const id = BigInt(`0x${replyKey(target, identity).slice(0, 16)}`).toString();
-	return { id, text, target, stamp: entry.time };
+	return {
+		id,
+		text,
+		target,
+		stamp: entry.time,
+		quote: identity,
+		entry,
+		context: history,
+		expires: Math.floor(at) + 1800,
+	};
 }
 
 export async function runWacli(...args: string[]) {
@@ -175,7 +186,7 @@ export function replyKey(jid: string, id: string) {
 	return createHash("sha256").update(`${jid}\0${id}`).digest("hex");
 }
 
-type Receipt = [time: number, echo: string, reply?: string];
+type Receipt = [time: number, echo: string, reply?: string, agent?: string];
 export function recentSends(): Receipt[] {
 	const rows = readState("sent");
 	if (rows === undefined) return [];
@@ -187,26 +198,56 @@ export function recentSends(): Receipt[] {
 			!Array.isArray(row) ||
 			!Number.isFinite(row[0]) ||
 			typeof row[1] !== "string" ||
-			!(row.length === 2 || (row.length === 3 && typeof row[2] === "string"))
+			!(
+				row.length === 2 ||
+				(typeof row[2] === "string" &&
+					(row.length === 3 ||
+						(row.length === 4 && typeof row[3] === "string")))
+			)
 		)
 			throw new TypeError("invalid receipt");
-		if (now - row[0] < 3600)
-			recent.push(
-				row.length === 2 ? [row[0], row[1]] : [row[0], row[1], row[2]],
-			);
+		if (now - row[0] < 3600) {
+			const receipt: Receipt = [row[0], row[1]];
+			if (row.length >= 3) receipt.push(row[2]);
+			if (row.length === 4) receipt.push(row[3]);
+			recent.push(receipt);
+		}
 	}
 	return recent;
 }
 
-export async function send(target: string, text: string): Promise<boolean> {
+export function validText(text: string) {
+	return (
+		!!text.trim() &&
+		text.length <= 4000 &&
+		text.isWellFormed() &&
+		!text.includes("\0") &&
+		!text.includes("\x1e")
+	);
+}
+
+export async function send(
+	target: string,
+	quote: string,
+	agent: string,
+	body: string,
+	active: () => boolean,
+): Promise<boolean> {
+	const text = `[${agent === "dot" ? "Dot" : agent}] ${body}`;
 	const store = process.env.WACLI_STORE_DIR;
-	if (!store || !eligible(target)) return false;
+	if (!store || !supported(target) || !quote || !active()) return false;
 	try {
 		if (!statSync(join(store, ".send.sock")).isSocket()) return false;
 		const doctor = await runWacli("--read-only", "doctor");
-		if (!doctor.authenticated || doctor.session_revoked || !eligible(target))
+		if (!doctor.authenticated || doctor.session_revoked || !active())
 			return false;
-		const args = ["send", "text", `--to=${target}`, `--message=${text}`];
+		const args = [
+			"send",
+			"text",
+			`--to=${target}`,
+			`--reply-to=${quote}`,
+			`--message=${text}`,
+		];
 		if (doctor.linked_jid === target) args.push("--allow-self");
 		// Reserve before sending: an ambiguous outcome must still count against both limits.
 		const sent = recentSends();
@@ -219,7 +260,7 @@ export async function send(target: string, text: string): Promise<boolean> {
 		const result = await runWacli(...args);
 		if (result.sent !== true) return false;
 		if (typeof result.id === "string" && result.id) {
-			receipt.push(replyKey(target, result.id));
+			receipt.push(replyKey(target, result.id), agent);
 			try {
 				saveState("sent", sent);
 			} catch {

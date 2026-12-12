@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import type { Link } from "./types.ts";
+import { WakeWords } from "../shared/wake-words.ts";
 
 export const MAX_LINKS = 20;
 
@@ -121,11 +122,13 @@ export function writeTransaction<T>(db: DatabaseSync, change: () => T): T {
 }
 
 export class Registry {
+	readonly wakeWords: WakeWords;
 	readonly #db: DatabaseSync;
 	readonly #clock: () => Date;
 
 	constructor(db: DatabaseSync, clock: () => Date = () => new Date()) {
 		this.#db = db;
+		this.wakeWords = new WakeWords(db);
 		this.#clock = clock;
 		writeTransaction(db, () => {
 			db.exec(`
@@ -187,6 +190,7 @@ export class Registry {
 			const same =
 				existing?.connectorType === connectorType &&
 				isDeepStrictEqual(existing.config, { ...config });
+			if (existing && !same) this.wakeWords.revoke(existing.id);
 			const key = label ?? "";
 			this.#db
 				.prepare(`
@@ -319,10 +323,13 @@ export class Registry {
 	deleteLabel(userId: string, label: string): boolean {
 		validateUser(userId);
 		return writeTransaction(this.#db, () => {
-			const links = this.#db
-				.prepare("DELETE FROM links WHERE discord_user_id=? AND label=?")
-				.run(userId, label);
-			return this.#cancelSlot(userId, label) + Number(links.changes) > 0;
+			const link = this.#db
+				.prepare(
+					"DELETE FROM links WHERE discord_user_id=? AND label=? RETURNING link_id",
+				)
+				.get(userId, label);
+			if (link) this.wakeWords.revoke(String(link.link_id));
+			return this.#cancelSlot(userId, label) > 0 || !!link;
 		});
 	}
 
@@ -334,12 +341,13 @@ export class Registry {
 		validateUser(userId);
 		return writeTransaction(this.#db, () => {
 			const links = this.#db
-				.prepare("DELETE FROM links WHERE discord_user_id=?")
-				.run(userId);
+				.prepare("DELETE FROM links WHERE discord_user_id=? RETURNING link_id")
+				.all(userId);
+			for (const link of links) this.wakeWords.revoke(String(link.link_id));
 			const pending = this.#db
 				.prepare("DELETE FROM pairings WHERE discord_user_id=?")
 				.run(userId);
-			return Number(links.changes) + Number(pending.changes);
+			return links.length + Number(pending.changes);
 		});
 	}
 }

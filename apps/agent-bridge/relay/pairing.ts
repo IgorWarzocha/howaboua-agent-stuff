@@ -42,9 +42,10 @@ export class Accounts {
 			payload,
 			10000,
 		);
-		if (status !== 200) return [status, {}];
+		if (status !== 200 && !(path === "/wake_words" && status === 400))
+			return [status, {}];
 		try {
-			return [200, object(JSON.parse(raw))];
+			return [status, object(JSON.parse(raw))];
 		} catch {
 			return [502, {}];
 		}
@@ -133,6 +134,10 @@ export class Accounts {
 	}
 
 	async action(id: string, path: string, data: Data): Promise<Result> {
+		if (path === "/discord/wake_words") {
+			if ("pairing_id" in data) return [400, {}];
+			return this.bridge("/wake_words", { ...data, pairing_id: id });
+		}
 		if (path === "/dm") {
 			const { recipient_id, text, request_id } = data;
 			if (

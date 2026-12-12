@@ -37,9 +37,10 @@ function httpsUrl(raw: string, name: string) {
 	return raw;
 }
 
-function dmTokens(
+function linkTokens(
+	name: string,
 	raw: string,
-	rooms: RoomGrant[],
+	reserved: Set<string>,
 ): ReadonlyMap<string, string> {
 	const grants = new Map<string, string>();
 	if (!raw) return grants;
@@ -58,17 +59,13 @@ function dmTokens(
 			)
 				throw new Error();
 			const hash = bearerHash("Bearer " + item.token);
-			if (
-				!hash ||
-				grants.has(hash) ||
-				rooms.some((room) => room.tokenHash === hash)
-			)
-				throw new Error();
+			if (!hash || reserved.has(hash)) throw new Error();
+			reserved.add(hash);
 			grants.set(hash, item.link_id);
 		}
 	} catch {
 		throw new SettingsError(
-			"DM_GRANTS requires unique dedicated tokens and exact link IDs.",
+			name + " requires unique dedicated tokens and exact link IDs.",
 		);
 	}
 	return grants;
@@ -131,7 +128,23 @@ export function loadSettings(env: Environment = process.env) {
 			"ROOM_GRANTS must be an array of distinct tokens, room IDs and post permissions.",
 		);
 	}
-	const dmGrants = dmTokens(get("DM_GRANTS"), roomGrants);
+	const reserved = new Set(roomGrants.map((grant) => grant.tokenHash));
+	const dmGrants = linkTokens("DM_GRANTS", get("DM_GRANTS"), reserved);
+	const wakeWordGrants = linkTokens(
+		"WAKE_WORD_GRANTS",
+		get("WAKE_WORD_GRANTS"),
+		reserved,
+	);
+	const wakeWordChannels = new Set(
+		get("WAKE_WORD_CHANNEL_IDS")
+			.split(",")
+			.map((id) => id.trim())
+			.filter(Boolean),
+	);
+	if (![...wakeWordChannels].every(isSnowflake))
+		throw new SettingsError(
+			"WAKE_WORD_CHANNEL_IDS must contain Discord channel IDs.",
+		);
 	const keyFile = get("DOT_BRIDGE_KEY_FILE");
 	if ((dmGrants.size || keyFile) && !callbackBaseUrl)
 		throw new SettingsError(
@@ -173,6 +186,18 @@ export function loadSettings(env: Environment = process.env) {
 		durableBridge = { room, token, port };
 	}
 
+	for (const credential of [
+		discordToken,
+		resendApiKey,
+		dotBridge?.token,
+		durableBridge?.token,
+	])
+		if (
+			credential &&
+			wakeWordGrants.has(bearerHash("Bearer " + credential) ?? "")
+		)
+			throw new SettingsError("WAKE_WORD_GRANTS requires dedicated tokens.");
+
 	return {
 		discordToken,
 		discordGuildId: optionalId("DISCORD_GUILD_ID"),
@@ -206,6 +231,8 @@ export function loadSettings(env: Environment = process.env) {
 		httpPort: integer("HTTP_PORT", 8787, 1, 65535),
 		roomGrants,
 		dmGrants,
+		wakeWordGrants,
+		wakeWordChannels,
 		dotBridge,
 		durableBridge,
 		allowsAgentPost: (channelId: string) =>

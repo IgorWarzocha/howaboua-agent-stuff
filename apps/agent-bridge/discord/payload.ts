@@ -9,12 +9,6 @@ export interface CallbackInstructions {
 	textLimit: number;
 }
 
-export interface OutboundMail {
-	to: string;
-	subject: string;
-	text: string;
-}
-
 interface TaskContext {
 	linkOwnerId: string;
 	channelName: string;

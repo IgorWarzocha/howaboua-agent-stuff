@@ -1,5 +1,4 @@
 import { createHmac } from "node:crypto";
-import { renderTask, toJson } from "../payload.ts";
 import type { Connector, DeliveryResult } from "./catalog.ts";
 import { accepted, httpsRoute, InvalidConfig, postStatus } from "./http.ts";
 
@@ -30,7 +29,7 @@ export function signedWebhook(type: "webhook" | "hermes"): Connector {
 			const url = httpsRoute(
 				options.url ?? "",
 				hermes
-					? "Hermes url must be the https route, like https://host/webhooks/discord."
+					? "Hermes url must be the https route, like https://host/webhooks/agent."
 					: "Webhook url must be https.",
 			);
 			const secret = options.secret ?? "";
@@ -44,10 +43,10 @@ export function signedWebhook(type: "webhook" | "hermes"): Connector {
 		},
 		describe: (config) => config.url ?? "",
 		async deliver(payload, { url, secret }) {
-			const body = JSON.stringify(toJson(payload));
+			const body = JSON.stringify(payload.json);
 			const timestamp = String(Math.floor(Date.now() / 1000));
 			const signature = createHmac("sha256", secret)
-				.update(timestamp + ".")
+				.update(`${timestamp}.`)
 				.update(body)
 				.digest("hex");
 			// Hermes accepts the original body-only HMAC and the timestamp-bound V2 signature.
@@ -55,14 +54,14 @@ export function signedWebhook(type: "webhook" | "hermes"): Connector {
 				"X-Webhook-Timestamp": timestamp,
 				"X-Webhook-Signature": hermes
 					? createHmac("sha256", secret).update(body).digest("hex")
-					: "sha256=" + signature,
+					: `sha256=${signature}`,
 			};
 			if (hermes) headers["X-Webhook-Signature-V2"] = signature;
 			return outcome(
 				type,
 				hermes ? "to Hermes" : "the webhook",
 				payload.label,
-				await postStatus(url, headers, body),
+				await postStatus(payload.platform, url, headers, body),
 			);
 		},
 	};
@@ -90,12 +89,13 @@ export const openclaw: Connector = {
 	},
 	async deliver(payload, config) {
 		const body = JSON.stringify({
-			message: renderTask(payload),
-			name: "Discord",
+			message: payload.task,
+			name: payload.platform,
 			deliver: false,
 			agentId: config.agent_id || undefined,
 		});
 		const status = await postStatus(
+			payload.platform,
 			config.url,
 			{ Authorization: `Bearer ${config.token}` },
 			body,

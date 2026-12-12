@@ -1,9 +1,8 @@
 import type { IncomingHttpHeaders } from "node:http";
-import { dirname, join } from "node:path";
 import { listen } from "./loopback.ts";
 import { configuration, type Config } from "./config.ts";
 import { discord, signedWebhook } from "./discord.ts";
-import { runInbox, type Connector } from "./inbox.ts";
+import { runInbox } from "./inbox.ts";
 import { Accounts, type Account } from "./pairing.ts";
 import {
 	equal,
@@ -14,7 +13,7 @@ import {
 	type Data,
 	type Result,
 } from "./protocol.ts";
-import * as whatsapp from "./whatsapp.ts";
+import { WhatsAppRelay } from "./whatsapp-relay.ts";
 
 const sitePaths = new Set([
 	"/read",
@@ -23,28 +22,17 @@ const sitePaths = new Set([
 	"/unsubscribe",
 	"/status",
 ]);
-const wake: Connector = {
-	event: "whatsapp.wake",
-	retention: 1800,
-	ingest: whatsapp.validate,
-	eligible: whatsapp.eligible,
-	send: whatsapp.send,
-	validText: (text) =>
-		text.length <= 4000 &&
-		text.isWellFormed() &&
-		!text.includes("\0") &&
-		!text.includes("\x1e"),
-};
 
 export class Service {
 	readonly config: Config;
 	private readonly accounts?: Accounts;
 	private readonly queues = Array.from({ length: 64 }, () => new Queue());
 	private readonly legacy = new Queue();
-	private readonly wakes = new Queue();
+	private readonly whatsapp?: WhatsAppRelay;
 	constructor(config: Config) {
 		this.config = config;
 		if (config.bridgeKey) this.accounts = new Accounts(config);
+		if (config.wakeKey) this.whatsapp = new WhatsAppRelay(config);
 	}
 
 	private queue(id: string) {
@@ -67,15 +55,8 @@ export class Service {
 		);
 	}
 
-	private whatsapp(path: string, data: Data) {
-		const file = join(dirname(this.config.db), "whatsapp.sqlite");
-		return this.wakes.run(() =>
-			runInbox(file, wake, this.config.callbackHost, path, data),
-		);
-	}
-
-	cleanup() {
-		return this.whatsapp("/cleanup", {});
+	async cleanup() {
+		await this.whatsapp?.cleanup();
 	}
 
 	private internal(
@@ -85,9 +66,9 @@ export class Service {
 	): Promise<Result> | Result {
 		const config = this.config,
 			accounts = this.accounts;
-		if (path === "/internal/whatsapp/wake" && config.wakeKey) {
+		if (path === "/internal/whatsapp/wake" && this.whatsapp) {
 			if (!equal(auth, "Bearer " + config.wakeKey)) return [401, {}];
-			return this.whatsapp("/ingest", parse(raw));
+			return this.whatsapp.ingest(parse(raw));
 		}
 		if (!accounts || !equal(auth, "Bearer " + config.bridgeKey))
 			return [401, {}];
@@ -123,15 +104,21 @@ export class Service {
 			const auth = headers.authorization ?? "";
 			if (internal) return await this.internal(path, auth, raw);
 			path = path.replace(/^\/dot-relay(?=\/)/, "");
-			if (path.startsWith("/whatsapp/") && config.wakeToken) {
+			if (path.startsWith("/whatsapp/") && this.whatsapp) {
 				const route = path.slice("/whatsapp".length);
-				if (!sitePaths.has(route)) return [404, {}];
+				if (route === "/wake_words") return this.whatsapp.manage(auth, raw);
+				const callback = /^\/reply\/([a-f0-9]{64})$/.exec(route);
+				if (callback) return await this.whatsapp.reply(callback[1], parse(raw));
+				if (!config.wakeToken || !sitePaths.has(route)) return [404, {}];
 				if (!equal(auth, "Bearer " + config.wakeToken)) return [401, {}];
-				return await this.whatsapp(route, parse(raw));
+				return await this.whatsapp.inbox(route, parse(raw));
 			}
 			if (path === "/claim" && accounts)
 				return await accounts.claim(parse(raw));
-			const action = path === "/dm" || path === "/recipients";
+			const action =
+				path === "/dm" ||
+				path === "/recipients" ||
+				path === "/discord/wake_words";
 			const webhook = path === "/discord" && !!config.secret;
 			if (!webhook && !action && !sitePaths.has(path)) return [404, {}];
 			if (webhook || (config.token && equal(auth, "Bearer " + config.token))) {

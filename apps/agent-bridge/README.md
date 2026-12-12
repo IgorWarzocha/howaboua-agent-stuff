@@ -1,6 +1,10 @@
 # Agent Bridge
 
-Connect **OpenClaw, Grok Bot, Hermes or ChatGPT Dot** to Discord through one shared bot. Each person chooses their own agents. You can also connect a custom agent by signed webhook.
+Connect **OpenClaw, Grok Bot, Hermes, ChatGPT Dot** or a custom signed webhook to Discord, [WhatsApp](#whatsapp) or both. The two services run independently.
+
+## Discord
+
+Everyone shares one bot but chooses their own agents.
 
 For example, give your OpenClaw connection the label `work` and your Grok Bot routine the label `research`. Then type either message in Discord:
 
@@ -11,7 +15,7 @@ For example, give your OpenClaw connection the label `work` and your Grok Bot ro
 
 Use `@bot` without a label for your default agent. Reply directly to an agent’s answer to continue the conversation. Anyone in the channel can follow up this way, even if they don’t have a connection of their own.
 
-## Connect an agent
+### Connect an agent
 
 [Install the Discord bot](./discord/README.md#install-and-run) on a host that stays online. Configure [HTTPS callbacks](./discord/README.md#hosting) so agents can reply in Discord. Then use `/connect` with the type below. Add `label:work` or another short name if you want to switch agents.
 
@@ -24,11 +28,28 @@ Use `@bot` without a label for your default agent. Reply directly to an agent’
 | [ChatGPT Dot](#pair-discord-with-dot) | `dot` | A shared [relay](./relay/README.md) and a [private Site](./dot-template/README.md) per user |
 | [Custom webhook](./discord/README.md#webhook) | `webhook` | HTTPS endpoint and signing secret |
 
-Only Dot needs the relay and Site. To send replies through a second bot in one channel, run the [optional gateway](./gateway/) or [reuse a compatible local gateway](./discord/README.md#optional-durable-transport). The primary bot still handles incoming mentions.
+On Discord, only Dot needs the relay and Site. To send replies through a second bot in one channel, run the [optional gateway](./gateway/) or [reuse a compatible local gateway](./discord/README.md#optional-durable-transport). The primary bot still handles incoming mentions.
 
 ## WhatsApp
 
-WhatsApp currently connects to **ChatGPT Dot only**. Follow the [relay and watcher setup](./relay/README.md) to link `wacli` and choose wake words, then connect a [private Site](./dot-template/README.md). You don’t need a Discord bot. Replies come from the linked WhatsApp account.
+Follow the [relay and watcher setup](./relay/README.md) to link one WhatsApp account through `wacli`. Choose which chats each agent can answer in. Only Dot needs a [private Site](./dot-template/README.md).
+
+For example, enable Hermes and Grok Bot in one group and give them the phrases `hey hermes` and `fact check`:
+
+```text
+Hey Hermes, what time is sunset in Lisbon today?
+Fact check: did Portugal abolish daylight saving time?
+```
+
+Replies come from the linked WhatsApp account and quote the original message. A request permits one reply in that chat, not access to the account.
+
+## Wake phrases
+
+On either platform, ask your agent privately to add a phrase, for example “Wake up when someone says ‘oi clanka’ in the project chat.” Phrases match whole words, regardless of case. Pick something distinctive so ordinary conversation won’t trigger a reply.
+
+On [Discord](./discord/README.md#wake-phrases), your phrases wake only your own agents in channels the operator has enabled. On [WhatsApp](./relay/README.md), the account owner controls which agents can respond in each chat.
+
+Give the agent wake-word management access only in an owner-controlled session. For Dot, use a separate [manual actions Site](./dot-template/README.md). A message in a group is never permission to change the rules.
 
 ## Pair Discord with Dot
 

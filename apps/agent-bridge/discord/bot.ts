@@ -29,6 +29,11 @@ import { standaloneHistory } from "./burst.ts";
 import type { TrackedMessage } from "./types.ts";
 
 interface Services {
+	matchWakeWords(
+		authorId: string,
+		channelId: string,
+		content: string,
+	): string | null;
 	settings: Settings;
 	registry: Registry;
 	limiter: RateLimiter;
@@ -81,10 +86,19 @@ export function installListener(
 		const human = !author.bot && message.webhookId == null;
 		const reference = replyReference(message);
 		let parent = reference ? callbacks.tracked(reference, channelId) : null;
-		if (!tagged && !(human && parent?.owner)) return;
-		if (tagged && human && !parent?.owner && mayReadHistory(message)) {
+		const phraseLinkId =
+			!tagged && human && !parent?.owner
+				? services.matchWakeWords(author.id, channelId, content)
+				: null;
+		if (!tagged && !phraseLinkId && !(human && parent?.owner)) return;
+		if (
+			(tagged || phraseLinkId) &&
+			human &&
+			!parent?.owner &&
+			mayReadHistory(message)
+		) {
 			try {
-				parent = (await taggedLineage(message, callbacks, registry)) ?? parent;
+				parent = (await requestLineage(message, callbacks, registry)) ?? parent;
 			} catch {
 				console.warn("reply ancestry unavailable channel=%s", channelId);
 				return reactHandoff(message, false);
@@ -112,6 +126,7 @@ export function installListener(
 		const wake = planWake(registry, messageRecord(message), {
 			botId,
 			tagged,
+			phraseLinkId,
 			human,
 			parent,
 			rootId,
@@ -153,7 +168,7 @@ export function installListener(
 	};
 }
 
-async function taggedLineage(
+async function requestLineage(
 	message: Message,
 	callbacks: CallbackStore,
 	registry: Registry,

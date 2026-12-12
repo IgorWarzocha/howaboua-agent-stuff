@@ -1,11 +1,5 @@
-import {
-	iso,
-	renderTask,
-	type BridgePayload,
-	type OutboundMail,
-} from "../payload.ts";
-import type { Connector } from "./catalog.ts";
-import { InvalidConfig, accepted, postStatus } from "./http.ts";
+import type { Connector, ProviderPayload } from "./catalog.ts";
+import { accepted, InvalidConfig, postStatus } from "./http.ts";
 
 function checkTag(tag: string): void {
 	if (tag.length > 32 || !/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test(tag)) {
@@ -60,11 +54,11 @@ function validate({ email, tag }: Record<string, string>) {
 }
 
 export function renderEmail(
-	payload: BridgePayload,
+	payload: ProviderPayload,
 	{ email = "", mode = "bot" }: Record<string, string>,
-): OutboundMail {
-	const stamp = `Timestamp: ${iso(payload.timestamp)}\n`;
-	const text = renderTask(payload).replace(
+) {
+	const stamp = `Timestamp: ${payload.timestamp}\n`;
+	const text = payload.task.replace(
 		stamp,
 		() => `${stamp}Mode: ${mode}\nTo: ${email}\n`,
 	);
@@ -80,6 +74,7 @@ export function grokbot(apiKey: string, from: string): Connector {
 		async deliver(payload, config) {
 			const { to, subject, text } = renderEmail(payload, config);
 			const status = await postStatus(
+				payload.platform,
 				"https://api.resend.com/emails",
 				{
 					Authorization: `Bearer ${apiKey}`,

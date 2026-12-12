@@ -1,18 +1,18 @@
 // Receive signed wacli sync events on loopback, separately from the relay.
 import { createHmac } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { chatOptIns, type Chats } from "./whatsapp-config.ts";
+import { PendingWakes, wakeStore } from "./wake-store.ts";
+import type { WakeWords } from "../shared/wake-words.ts";
 import { localPost } from "./delivery.ts";
 import { listen } from "./loopback.ts";
 import { env } from "node:process";
-import { equal, parse, Queue, record, type Data } from "./protocol.ts";
+import { equal, parse, record, type Data } from "./protocol.ts";
 import {
 	echoKey,
 	readState,
 	recentSends,
 	replyKey,
 	runWacli,
-	saveState,
-	stateDir,
 	supported,
 	validate,
 } from "./whatsapp.ts";
@@ -57,84 +57,100 @@ async function recent(jid: string) {
 	}
 }
 
-function quoted(jid: string, quote: unknown, text: string) {
+function quoted(jid: string, quote: unknown) {
 	if (
 		env.DOT_WA_QUOTED_REPLIES !== "1" ||
 		jid.endsWith("@bot") ||
 		typeof quote !== "string" ||
-		!quote ||
-		!text.trim()
+		!quote
 	)
-		return false;
+		return;
 	const target = replyKey(jid, quote);
 	const now = Date.now() / 1000;
-	return recentSends().some(
+	const receipt = recentSends().find(
 		([time, , reply]) => reply === target && now >= time && now - time <= 1800,
 	);
+	if (receipt) return receipt[3] ?? "dot";
 }
 
-async function trigger(message: Data) {
+export function enqueue(
+	message: Data,
+	chats: Chats,
+	words: WakeWords,
+	pending: PendingWakes,
+) {
 	if (message.EventType != null && message.EventType !== "message") return;
 	const jid = message.Chat;
 	if (!supported(jid)) return;
+	const chat = chats.get(jid);
+	if (chats.size && !chat) return;
 	const text = message.Text || (record(message.Media) && message.Media.Caption);
-	if (typeof text !== "string") return;
-	const words =
-		jid === env.DOT_WA_BOT_JID
-			? [env.DOT_WA_BOT_PHRASE ?? ""]
-			: (env.DOT_WA_WAKE_WORDS ?? "").split(",");
-	if (
-		!words.some((word) => matches(text, word.trim())) &&
-		!quoted(jid, message.ReplyToID, text)
-	)
-		return;
+	if (typeof text !== "string" || !text.trim()) return;
 	if (message.FromMe) {
 		const key = echoKey(text);
-		if (recentSends().some(([, echo]) => echo === key)) return;
+		const sent =
+			typeof message.ID === "string" ? replyKey(jid, message.ID) : "";
+		if (recentSends().some(([, echo, reply]) => echo === key || reply === sent))
+			return;
 	}
+	const legacy = jid.endsWith("@bot")
+		? [env.DOT_WA_BOT_PHRASE ?? ""]
+		: (env.DOT_WA_WAKE_WORDS ?? "").split(",");
+	const follow = quoted(jid, message.ReplyToID);
+	const matchesAgent = [...(chat?.agents ?? ["dot"])].filter(
+		(name) =>
+			name === follow ||
+			(name === "dot" && legacy.some((word) => matches(text, word.trim()))) ||
+			(chat && !jid.endsWith("@bot") && words.matches(name, chat.name, text)),
+	);
+	if (matchesAgent.length !== 1) return;
+	const agent = matchesAgent[0];
 	const wake = {
 		event: "whatsapp_wake",
+		agent,
 		chat_jid: jid,
 		from_me: message.FromMe,
 		trigger: { id: message.ID, time: message.Timestamp, text },
+		recent_messages: [],
 	};
-	const { id } = validate({ ...wake, recent_messages: [] });
+	const { id, stamp, entry } = validate(wake);
+	wake.trigger.text = entry.text;
 	const state = readState("state");
 	const seen =
 		state === undefined ? [] : record(state) ? state.seen : undefined;
 	if (!Array.isArray(seen)) throw new TypeError("invalid wake history");
 	if (seen.includes(id)) return;
-	const recent_messages = env.DOT_WA_CONTEXT === "1" ? await recent(jid) : [];
-	saveState("state", {
-		chat: { [jid]: Date.now() / 1000 },
-		seen: [...seen, id].slice(-500),
-	});
-	return { ...wake, recent_messages };
+	pending.add(id, wake, stamp);
 }
 
-async function handoff(raw: Buffer, key: string) {
-	try {
-		const payload = await trigger(parse(raw));
-		if (!payload) return;
-		const port = Number(env.DOT_RELAY_PORT ?? 8796);
+async function drain(pending: PendingWakes, key: string) {
+	for (let row = pending.next(); row; row = pending.next()) {
+		const { payload, id } = row;
+		if (env.DOT_WA_CONTEXT === "1" && supported(payload.chat_jid)) {
+			payload.recent_messages = await recent(payload.chat_jid);
+			try {
+				payload.recent_messages = validate(payload).context;
+			} catch {
+				payload.recent_messages = [];
+			}
+		}
 		const { status } = await localPost(
-			port,
+			Number(env.DOT_RELAY_PORT ?? 8796),
 			"/internal/whatsapp/wake",
 			key,
 			payload,
 			30000,
-		);
-		console.error("wake handoff status", status);
-	} catch {
-		// Never log the event body or credentials.
-		console.error("wake handoff failed");
+		).catch(() => ({ status: 502 }));
+		if (status === 200 || status === 400 || status === 403 || status === 410)
+			pending.finish(id);
+		if (status !== 200) console.error("wake handoff status", status);
 	}
 }
 
 function main() {
 	process.umask(0o077);
 	const secret = env.DOT_WA_WEBHOOK_SECRET;
-	const key = env.DOT_WHATSAPP_KEY;
+	const key = env.DOT_WHATSAPP_KEY ?? "";
 	if (!secret || [...secret].length < 32)
 		throw new Error(
 			"DOT_WA_WEBHOOK_SECRET must contain at least 32 characters",
@@ -144,12 +160,25 @@ function main() {
 	if (secret === key) throw new Error("Use distinct wacli and relay secrets");
 	if (!env.WACLI_STORE_DIR)
 		throw new Error("Set WACLI_STORE_DIR to the linked WhatsApp store");
-	if (!env.DOT_WA_WAKE_WORDS?.trim()) throw new Error("Set DOT_WA_WAKE_WORDS");
+	const chats = chatOptIns(env);
+	if (!chats.size && !env.DOT_WA_WAKE_WORDS?.trim())
+		throw new Error("Set DOT_WA_WAKE_WORDS or DOT_WA_CHATS");
 	if (env.DOT_WA_BOT_JID && !env.DOT_WA_BOT_PHRASE)
 		throw new Error("Set a separate DOT_WA_BOT_PHRASE");
-	mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
-	// Serialize context reads, state replacement and forwarding in event order.
-	const queue = new Queue();
+	const { db, words } = wakeStore();
+	const pending = new PendingWakes(db);
+	let running = false;
+	function replay() {
+		if (running) return;
+		running = true;
+		void drain(pending, key)
+			.catch(() => console.error("wake handoff failed"))
+			.finally(() => {
+				running = false;
+			});
+	}
+	replay();
+	setInterval(replay, 5000).unref();
 	listen(
 		Number(env.DOT_WA_PORT ?? 47991),
 		(path, headers, raw) => {
@@ -161,8 +190,18 @@ function main() {
 				!equal(expected, signature.replace(/^sha256=/, ""))
 			)
 				return [401, {}];
-			// Acknowledge before processing. The stream cannot replay an ambiguous send.
-			setImmediate(() => void queue.run(() => handoff(raw, key)));
+			try {
+				enqueue(parse(raw), chats, words, pending);
+			} catch (error) {
+				console.error("wake intake failed");
+				return [
+					error instanceof TypeError || error instanceof SyntaxError
+						? 400
+						: 503,
+					{},
+				];
+			}
+			setImmediate(replay);
 			return [204, {}];
 		},
 		400,

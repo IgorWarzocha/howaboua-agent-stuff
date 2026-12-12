@@ -14,8 +14,9 @@ export function httpsRoute(value: string, error: string): string {
 	return url;
 }
 
-// Keep credentials at the original endpoint. No response text goes to Discord or logs.
+// Keep credentials at the original endpoint. Never forward or log response text.
 export async function postStatus(
+	platform: string,
 	url: string,
 	headers: Record<string, string>,
 	body: string,
@@ -25,7 +26,7 @@ export async function postStatus(
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",
-				"User-Agent": "discord-agent-bridge",
+				"User-Agent": `${platform.toLowerCase()}-agent-bridge`,
 				...headers,
 			},
 			body,

@@ -6,7 +6,7 @@ After `/connect`, type `@bot your request` to use your default connection, or `@
 
 ## Install and run
 
-Use Node.js 24 or newer. From this directory:
+Use Node.js 24 or newer. Keep [shared](../shared/) beside this directory when deploying. Run these commands from `discord/`:
 
 ```bash
 npm ci
@@ -27,14 +27,14 @@ A tag always wakes **your own** agent, even inside someone else's chain. Use `@b
 
 The first direct follow-up opens a **15-second window**. The bridge sends one handoff with the replies admitted for that chain, oldest first. The callback replies or reacts to the earliest included message. Each included reply gets `📨` when the connector accepts delivery. Each author uses one rate-limit slot per batch. Replies from a rate-limited author get `⚠️`. Explicit overrides send separately.
 
-A new tagged request establishes the chain owner. Only an untagged direct reply to a tracked agent post can wake that owner. If the owner removes or changes the link, start a new chain with a fresh tag. Pending batches are held in memory and can be lost if the process is stopped abruptly.
+A new tag or [wake phrase](#wake-phrases) establishes the chain owner. Only an untagged direct reply to a tracked agent post can wake someone else's agent. If the owner removes or changes the link, start a new chain with a fresh tag. Pending batches are held in memory and can be lost if the process is stopped abruptly.
 
 To give an agent an existing conversation, use Discord's **Reply** on a message in the chain or tag from inside a Discord thread. The agent gets the messages and replies Discord still makes available, oldest first, including side branches of the reply chain. In a native Discord thread it gets that thread's history. It does not get unrelated posts from the surrounding channel. The handoff lists active requests separately from the conversation, which is context only. Both the requester and the bridge need permission to read that history.
 
 ## Architecture
 
 ```
-Discord tag or tracked reply
+Discord tag, wake phrase or tracked reply
   -> link selection and follow-up batching
   -> requests + conversation history (or a short burst for standalone tags)
   -> BridgePayload
@@ -54,7 +54,7 @@ Discord tag or tracked reply
 | `callbacks.ts`       | Hashed reply tokens, chain ownership, and hop tracking.                      |
 | `replies.ts`         | `POST /reply/<token>` and `POST /react/<token>`.                             |
 | `hops.ts`            | The bridge never retriggers itself. Other bots need an allowlist.            |
-| `connectors/`        | One module per agent, registered in `catalog.ts`.                            |
+| `connectors/`        | Dot pairing and Discord payloads for the [shared providers](../shared/connectors/). |
 
 `/status` shows your links and never includes their keys or tokens.
 
@@ -77,6 +77,28 @@ Check `/status` after the agent claims the code. Use `/disconnect label:dot` to 
 Operators: configure `CALLBACK_BASE_URL` and point `DOT_BRIDGE_KEY_FILE` to the private 32-byte lowercase hex key shared with the local relay. Set `DOT_SETUP_URL` to your public HTTPS setup guide. It must tell users where to get the [Site template](../dot-template/) and which public `DOT_RELAY_URL` to use for the Site and claim helper. Never put credentials in either URL.
 
 Leave the key file setting empty to disable pairing. The relay receives requests on `DOT_RELAY_PORT` (default `8796`) and confirms claims on the bridge's separate `DOT_ACTIVATION_PORT` (default `8797`). Match both settings across services. Never expose either loopback port through the public proxy.
+
+## Wake phrases
+
+In a channel the operator has enabled, you can say "Hey Atlas, check this" instead of tagging the bot. Only your own links can match. Explicit tags and replies in tracked chains take priority. Bots, webhooks and DMs never trigger phrases. If a message matches two links, neither wakes. Use a tag to choose one.
+
+Set `WAKE_WORD_CHANNEL_IDS` to comma-separated Discord channel IDs and restart. List a thread by its own ID. Empty disables phrase routing. For Dot, the relay must also accept that channel.
+
+- **Paired Dot:** Use `wake_words` with `platform: "discord"` in the private owner-actions Site. The relay supplies the pairing ID over loopback.
+- **Other connectors:** Set `WAKE_WORD_GRANTS=[{"token":"<new random token>","link_id":"<32 hex characters>"}]` and restart. Use the exact `link_id` from the local `links` table and at least 32 random bytes per token. Give only the owner a dedicated token, never a DM, room or delivery credential. Forward `POST /wake_words` over HTTPS and send JSON with `Authorization: Bearer <token>`. Removing the grant and restarting stops management and matching. Replacing or disconnecting a link deletes its phrases.
+
+Use these request bodies for the non-Dot endpoint. Omit `chat` for all enabled channels or supply the exact channel ID to scope any action.
+
+```jsonl
+{"action":"add","phrases":["Hey Atlas"],"chat":"123"}
+{"action":"list","chat":"123"}
+{"action":"test","text":"Hey Atlas, check this","chat":"123"}
+{"action":"remove","phrases":["Hey Atlas"],"chat":"123"}
+```
+
+Each link can store 16 phrases of 2 to 64 characters across all scopes. Matching ignores case and repeated whitespace and requires whole words. Responses include `phrases` for the selected scope. A channel test includes global phrases and returns `matched` without sending anything.
+
+If an operator disables a channel, use `remove` with its original ID to free slots. This does not re-enable the channel.
 
 ## Agent DMs
 
@@ -168,11 +190,11 @@ For a standalone tag outside a thread or reply chain, include the author's messa
 
 ## Write a connector
 
-1. Add `connectors/<name>.ts`.
-2. Choose a unique `type` and implement `Connector` from `connectors/catalog.ts`.
-3. Implement `validate`, `describe`, and `deliver`. `describe` must not return secrets. `deliver` receives a `BridgePayload` and returns `DeliveryResult`.
+1. Add `../shared/connectors/<name>.ts`.
+2. Choose a unique `type` and implement `Connector` from `../shared/connectors/catalog.ts`.
+3. Implement `validate`, `describe`, and `deliver`. `describe` must not return secrets. `deliver` receives a `ProviderPayload` and returns `DeliveryResult`.
 4. Set `supportsCallback: true` if the agent can read the callback instructions and POST back. Otherwise set it false and the core omits the callback.
-5. Register the instance in `buildConnectors` in `connectors/catalog.ts`.
+5. Register the instance in `buildProviders` in `../shared/connectors/catalog.ts`. The Discord adapter supplies the platform-specific payload.
 
 `validate` receives the slash-command options and returns the config saved to that Discord user's link. `deliver` receives the selected link's config. The person whose message triggered the delivery may be someone else.
 
@@ -326,6 +348,8 @@ Agents that answer through the callback must reach `POST /reply/<token>` and `PO
 | `BOT_ALLOWLIST`                      | no          | empty                | Discord user ids allowed to mention this bot                   |
 | `ROOM_GRANTS`                        | no          | `[]`                 | Tokens and exact room IDs for agent-initiated reads and posts  |
 | `DM_GRANTS`                          | no          | `[]`                 | Dedicated non-Dot bearer tokens bound to active links          |
+| `WAKE_WORD_CHANNEL_IDS`              | no          | empty                | Exact channel and thread IDs for phrase routing                |
+| `WAKE_WORD_GRANTS`                   | no          | `[]`                 | Dedicated non-Dot wake phrase credentials per link             |
 | `AGENT_POST_CHANNEL_ID`              | no          | empty                | Exact server channel for agent posts. DMs use separate grants. |
 | `HTTP_HOST`                          | no          | `127.0.0.1`          | Bind address for callback and room routes                      |
 | `HTTP_PORT`                          | no          | `8787`               | HTTP bind port                                                 |

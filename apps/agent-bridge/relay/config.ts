@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { isAbsolute, dirname } from "node:path";
 import { target } from "./delivery.ts";
 import { snowflake } from "./protocol.ts";
+import { whatsappConfiguration } from "./whatsapp-config.ts";
 
 const expand = (path: string) => path.replace(/^~\//, homedir() + "/");
 
@@ -31,16 +32,27 @@ export function configuration(env: NodeJS.ProcessEnv) {
 	}
 	const wakeKey = env.DOT_WHATSAPP_KEY ?? "",
 		wakeToken = env.DOT_WHATSAPP_TOKEN ?? "";
+	const whatsapp = whatsappConfiguration(env);
 	if (
-		(wakeKey || wakeToken) &&
-		!(wakeKey && wakeToken && env.WACLI_STORE_DIR && env.DOT_WA_STATE_DIR)
+		(wakeKey || wakeToken || whatsapp.chats.size) &&
+		!(
+			wakeKey &&
+			(wakeToken || whatsapp.agents.size) &&
+			env.WACLI_STORE_DIR &&
+			env.DOT_WA_STATE_DIR
+		)
 	)
 		throw new Error("Incomplete WhatsApp configuration");
 	if (!(bridgeKey || token || wakeKey))
 		throw new Error("Configure Discord pairing, a signed webhook or WhatsApp");
-	const secrets = [token, secret, bridgeKey, wakeKey, wakeToken].filter(
-		Boolean,
-	);
+	const secrets = [
+		token,
+		secret,
+		bridgeKey,
+		wakeKey,
+		wakeToken,
+		...whatsapp.management.values(),
+	].filter(Boolean);
 	if (
 		secrets.some((s) => s.length < 32) ||
 		new Set(secrets).size !== secrets.length
@@ -71,6 +83,7 @@ export function configuration(env: NodeJS.ProcessEnv) {
 		bridgeKey,
 		wakeKey,
 		wakeToken,
+		whatsapp,
 		secrets,
 		discord: { owner, channel, host, prefix },
 		callbackHost: env.DOT_CALLBACK_HOST ?? "connectors.api.openai.com",

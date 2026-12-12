@@ -5,7 +5,7 @@ import {
 } from "discord.js";
 import type { ConnectorCatalog } from "./connectors/catalog.ts";
 import { DotConnector } from "./connectors/dot.ts";
-import { InvalidConfig } from "./connectors/http.ts";
+import { InvalidConfig } from "../shared/connectors/http.ts";
 import { mentionsNone } from "./discord-sink.ts";
 import {
 	InvalidLabel,

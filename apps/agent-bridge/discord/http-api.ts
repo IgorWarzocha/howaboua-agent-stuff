@@ -29,8 +29,13 @@ export function publicRoutes(
 	callbacks: CallbackService | null,
 	rooms: RoomService | null,
 	direct?: Handler,
+	wakeWords?: Handler,
 ): Handler {
 	return async (path, raw, authorization) => {
+		if (path === "/wake_words")
+			return wakeWords
+				? wakeWords(path, raw, authorization)
+				: failure(404, "not found");
 		if (path === "/recipients" || path === "/dm") {
 			if (!direct) return failure(404, "not found");
 			if (!authorization) return failure(401, "bearer authorization required");

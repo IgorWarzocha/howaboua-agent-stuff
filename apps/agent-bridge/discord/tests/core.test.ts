@@ -151,6 +151,8 @@ test("callback budget and expiry survive restart", (t) => {
 test("concurrent posts have one winner and uncertain sends stay sealed", async (t) => {
 	const path = pathFor(t),
 		key = { tokenHash: "grant", room: "8", requestId: "job" };
+	// Production opens the database once. Race reservations, not SQLite's first WAL migration.
+	openDatabase(path).close();
 	const start = new Int32Array(new SharedArrayBuffer(4));
 	function attempt() {
 		return new Promise((resolve, reject) => {

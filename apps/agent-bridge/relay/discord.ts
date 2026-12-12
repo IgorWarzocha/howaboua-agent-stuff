@@ -33,6 +33,47 @@ interface DiscordConfig {
 	label?: string;
 }
 
+function channelHistory(rows: unknown[], requests: unknown[], owner: string) {
+	const active = new Set(requests.map((request) => object(request).message_id));
+	const firstLink = field(object(requests[0]), "message_link");
+	const channel = firstLink.slice(0, firstLink.lastIndexOf("/") + 1);
+	const conversation = [];
+	for (const row of rows) {
+		const {
+			message_id,
+			user_id,
+			text,
+			author_is_bot,
+			reply_to_message_id,
+			message_link,
+		} = object(row);
+		if (
+			!snowflake(message_id) ||
+			active.has(message_id) ||
+			!snowflake(user_id) ||
+			typeof text !== "string" ||
+			typeof author_is_bot !== "boolean" ||
+			message_link !== channel + message_id
+		)
+			continue;
+		const author = author_is_bot
+			? "bot"
+			: user_id === owner
+				? "owner"
+				: "other participant";
+		conversation.push({
+			message_id,
+			user_id,
+			author,
+			text,
+			reply_to_message_id: snowflake(reply_to_message_id)
+				? reply_to_message_id
+				: null,
+		});
+	}
+	return conversation;
+}
+
 function mention(data: Data, config: DiscordConfig) {
 	const paired = config.label !== undefined;
 	if (
@@ -70,6 +111,14 @@ function mention(data: Data, config: DiscordConfig) {
 		texts.push(paired ? JSON.stringify({ author, user_id: user, text }) : text);
 	}
 	const first = object(data.requests[0]);
+	if (paired && !dm && Array.isArray(data.conversation)) {
+		const conversation = channelHistory(
+			data.conversation,
+			data.requests,
+			config.owner,
+		);
+		if (conversation.length) texts.push(JSON.stringify({ conversation }));
+	}
 	const stamp = field(first, "timestamp");
 	if (!/(Z|[+-]\d\d:?\d\d)$/.test(stamp) || !Number.isFinite(Date.parse(stamp)))
 		throw new TypeError("Invalid timestamp");

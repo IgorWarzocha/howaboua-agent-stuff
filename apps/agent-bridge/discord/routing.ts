@@ -15,10 +15,8 @@ import type {
 	TrackedMessage,
 } from "./types.ts";
 
-interface MentionContext extends Omit<
-	PayloadInput,
-	"linkOwnerId" | "label" | "callback"
-> {
+interface MentionContext
+	extends Omit<PayloadInput, "linkOwnerId" | "label" | "callback"> {
 	channelId: string;
 	dmGrantId?: string;
 }
@@ -47,6 +45,7 @@ export interface MentionOutcome {
 interface WakeInput {
 	botId: string;
 	tagged: boolean;
+	phraseLinkId?: string | null;
 	human: boolean;
 	parent: TrackedMessage | null;
 	rootId: string;
@@ -61,14 +60,16 @@ export function planWake(
 ): Wake | MentionOutcome | null {
 	const { parent, rootId, hop } = input;
 	const owner = parent?.owner;
-	if (!input.tagged) {
+	if (!input.tagged && !input.phraseLinkId) {
 		return input.human && parent?.isAgent && owner
 			? { producer: owner, owner, rootId, hop, coalesce: true }
 			: null;
 	}
 
-	// Tags always use the sender's own links, even in someone else's reply chain.
+	// Never fall back to a default if the phrase's link changed while fetching history.
 	const links = registry.listLinks(trigger.authorId);
+	const phraseLink = links.find((item) => item.id === input.phraseLinkId);
+	if (input.phraseLinkId && !phraseLink) return null;
 	if (!links.length)
 		return {
 			summary: "You have not connected an agent. Use `/connect`.",
@@ -76,6 +77,7 @@ export function planWake(
 		};
 	const keyword = selectionKeyword(trigger.content, input.botId);
 	const link =
+		phraseLink ??
 		links.find((item) => item.label === keyword) ??
 		links.find((item) => item.label === null);
 	if (!link) {

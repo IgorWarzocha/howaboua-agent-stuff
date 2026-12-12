@@ -26,12 +26,14 @@ import { CallbackService } from "./replies.ts";
 import { RoomPostStore } from "./room-posts.ts";
 import { RoomService } from "./rooms.ts";
 import type { Settings } from "./settings.ts";
+import { discordWakeWords } from "./wake-words.ts";
 
 // Construction is offline. Only start() logs in, syncs commands and binds listeners.
 export function createBridge(settings: Settings, db: DatabaseSync) {
 	const registry = new Registry(db);
 	const callbacks = new CallbackStore(db);
 	const connectors = buildConnectors(settings);
+	const wakeWords = discordWakeWords(registry, connectors, settings);
 	const access =
 		settings.dotBridge || settings.dmGrants.size ? new DMAccess(db) : null;
 	const intents = [
@@ -69,6 +71,7 @@ export function createBridge(settings: Settings, db: DatabaseSync) {
 		settings.rateLimitWindowSeconds * 1000,
 	);
 	const drain = installListener(client, {
+		matchWakeWords: wakeWords.match,
 		settings,
 		registry,
 		limiter,
@@ -141,14 +144,19 @@ export function createBridge(settings: Settings, db: DatabaseSync) {
 				await listen(
 					"127.0.0.1",
 					dot.activationPort,
-					dotActivation(registry, dot, direct?.paired),
+					dotActivation(registry, dot, async (path, id, fields) => {
+						if (path === "/wake_words") return wakeWords.paired(id, fields);
+						if (!direct) throw new Error("Dot direct messages unavailable");
+						return direct.paired(path, id, fields);
+					}),
 				),
 			);
-		if (rooms || replies) {
+		if (rooms || replies || settings.wakeWordGrants.size) {
 			const routes = publicRoutes(
 				replies,
 				rooms,
 				settings.dmGrants.size ? direct?.operator : undefined,
+				settings.wakeWordGrants.size ? wakeWords.operator : undefined,
 			);
 			servers.push(await listen(settings.httpHost, settings.httpPort, routes));
 		}

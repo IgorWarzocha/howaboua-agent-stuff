@@ -6,7 +6,7 @@ import { isRecord, parseUniqueJson, readJsonResponse } from "../wire.ts";
 import type { DotBridge } from "../settings.ts";
 import type { HttpResult } from "../types.ts";
 import type { Connector } from "./catalog.ts";
-import { accepted, InvalidConfig } from "./http.ts";
+import { accepted, InvalidConfig } from "../../shared/connectors/http.ts";
 
 const PAIR_TTL = 600;
 type Data = Record<string, unknown>;
@@ -165,6 +165,7 @@ export function dotActivation(
 				"/internal/dot/activate",
 				"/internal/dot/recipients",
 				"/internal/dot/dm",
+				"/internal/dot/wake_words",
 			].includes(path)
 		)
 			return result(404);
