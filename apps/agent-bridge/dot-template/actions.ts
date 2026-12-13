@@ -1,4 +1,3 @@
-import { herdrOwnerTools } from "./herdr.ts";
 import type { SiteEnv } from "./site.ts";
 
 type Rule =
@@ -195,7 +194,6 @@ export function ownerActions(env: SiteEnv) {
 		...(env.DOT_GITHUB_URL && env.DOT_GITHUB_MANAGEMENT_TOKEN
 			? githubWatches
 			: []),
-		...herdrOwnerTools(env),
 	];
 }
 export const roomPath = (path: string) =>

@@ -5,8 +5,7 @@ import {
 	delegateGatewayResponse,
 	delegateOutboxResponse,
 	gatewayUnavailableResponse,
-	herdrOwnerTools,
-	herdrReadTools,
+	herdrTools,
 } from "./herdr.ts";
 import {
 	deliver,
@@ -154,9 +153,7 @@ type Background = { waitUntil(work: Promise<unknown>): void };
 // current call supplies a task, destination or credential to the retry.
 function resume(env: SiteEnv, background?: Background) {
 	if (!env.HERDR_OUTBOX || !background) return;
-	const delegate = herdrOwnerTools(env).find(
-		(entry) => entry.path === "delegate",
-	);
+	const delegate = herdrTools(env).find((entry) => entry.path === "delegate");
 	if (!delegate) return;
 	background.waitUntil(
 		drain(env.HERDR_OUTBOX, (args) =>
@@ -207,11 +204,7 @@ async function handle(request: Request, env: SiteEnv, background?: Background) {
 			capabilities: { tools: {}, events: {} },
 		});
 	const manual = ownerActions(env);
-	const entries = [
-		...eventTools(connectors),
-		...herdrReadTools(env),
-		...manual,
-	];
+	const entries = [...eventTools(connectors), ...herdrTools(env), ...manual];
 	if (method === "tools/list")
 		return done({ tools: entries.map(({ tool }) => tool) });
 	if (method === "events/list") return done({ events: events(connectors) });
