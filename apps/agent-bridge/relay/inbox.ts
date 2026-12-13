@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { deliver, target, verify, type Subscription } from "./delivery.ts";
-import { field, now, transaction, type Data, type Result } from "./protocol.ts";
+import { deliver, type Subscription, target, verify } from "./delivery.ts";
+import { type Data, field, now, type Result, transaction } from "./protocol.ts";
 
 export interface Connector {
 	event: "discord.mention" | "whatsapp.wake";
@@ -13,6 +13,13 @@ export interface Connector {
 	validText(text: string): boolean;
 	send(target: string, text: string): Promise<boolean>;
 }
+
+type Inbox =
+	| Connector
+	| {
+			event: "github.issue_opened" | "github.issue_comment_created";
+			ingest(data: Data): { id: string; stamp: string } | null;
+	  };
 
 const schema = `
 	PRAGMA foreign_keys=ON;
@@ -39,7 +46,7 @@ function subscriptionId(owner: string, url: string, event: string) {
 
 export async function runInbox(
 	file: string,
-	connector: Connector,
+	connector: Inbox,
 	host: string,
 	path: string,
 	data: Data,
@@ -49,9 +56,11 @@ export async function runInbox(
 		db.exec(schema);
 		if (connector.event === "whatsapp.wake") db.exec("PRAGMA secure_delete=ON");
 		const time = now();
-		db.prepare("DELETE FROM messages WHERE received<=?").run(
-			time - connector.retention,
-		);
+		// GitHub stores only issue keys, which must outlive webhook redeliveries.
+		if ("retention" in connector)
+			db.prepare("DELETE FROM messages WHERE received<=?").run(
+				time - connector.retention,
+			);
 		if (path === "/cleanup") return [200, {}];
 		db.prepare("DELETE FROM subscriptions WHERE expires<=?").run(time);
 		db.prepare(
@@ -72,6 +81,7 @@ export async function runInbox(
 				return await subscription(db, host, connector.event, path, data, time);
 			case "/read":
 			case "/reply":
+				if (!("send" in connector)) return [404, {}];
 				return await message(db, connector, path, data);
 			case "/ingest":
 				return await ingest(db, host, connector, data, time);
@@ -148,12 +158,25 @@ async function subscription(
 async function ingest(
 	db: DatabaseSync,
 	host: string,
-	connector: Connector,
+	connector: Inbox,
 	data: Data,
 	time: number,
 ): Promise<Result> {
-	const message = connector.ingest(data);
-	if (!message || !connector.eligible(message.target)) return [403, {}];
+	let message: {
+		id: string;
+		stamp: string;
+		text: string | null;
+		target: string | null;
+	};
+	if (!("eligible" in connector)) {
+		const issue = connector.ingest(data);
+		if (!issue) return [202, {}];
+		message = { ...issue, text: null, target: null };
+	} else {
+		const chat = connector.ingest(data);
+		if (!chat || !connector.eligible(chat.target)) return [403, {}];
+		message = chat;
+	}
 	if (!db.prepare("SELECT 1 FROM subscriptions").get()) return [503, {}];
 	const { id, text, target, stamp } = message;
 	transaction(db, () => {

@@ -11,6 +11,9 @@ export interface SiteEnv {
 	DOT_SITE_MODE?: string;
 	DOT_RELAY_URL?: string;
 	DOT_RELAY_TOKEN?: string;
+	DOT_GITHUB_URL?: string;
+	DOT_GITHUB_TOKEN?: string;
+	DOT_GITHUB_COMMENTS?: string;
 	DOT_WHATSAPP_TOKEN?: string;
 	DOT_WHATSAPP_MANAGEMENT_TOKEN?: string;
 	DISCORD_ROOM_URL?: string;
@@ -46,10 +49,14 @@ export function post(
 	});
 }
 
+const issueId = "[A-Za-z0-9-]+/[A-Za-z0-9._-]+#[1-9][0-9]*";
 const catalog = [
 	{
 		label: "Discord",
 		key: "discord",
+		base: "DOT_RELAY_URL",
+		token: "DOT_RELAY_TOKEN",
+		id,
 		prefix: "",
 		event: "discord.mention",
 		limit: 8000,
@@ -63,6 +70,9 @@ const catalog = [
 	{
 		label: "WhatsApp",
 		key: "whatsapp",
+		base: "DOT_RELAY_URL",
+		token: "DOT_WHATSAPP_TOKEN",
+		id,
 		prefix: "whatsapp/",
 		event: "whatsapp.wake",
 		limit: 4000,
@@ -74,16 +84,47 @@ const catalog = [
 		reply:
 			"Reply once in original chat within 30 minutes using same data.id. No retry if uncertain",
 	},
-];
+	{
+		label: "GitHub",
+		key: "github",
+		base: "DOT_GITHUB_URL",
+		token: "DOT_GITHUB_TOKEN",
+		prefix: "",
+		event: "github.issue_opened",
+		description: "New GitHub issue. data.id = owner/repo#number",
+		id: {
+			type: "string",
+			pattern: "^" + issueId + "$",
+		},
+	},
+	{
+		label: "GitHub comments",
+		key: "github",
+		base: "DOT_GITHUB_URL",
+		token: "DOT_GITHUB_TOKEN",
+		prefix: "comments/",
+		event: "github.issue_comment_created",
+		description:
+			"New GitHub issue comment. data.id = owner/repo#number:commentId",
+		id: {
+			type: "string",
+			pattern: "^" + issueId + ":[1-9][0-9]*$",
+		},
+	},
+] as const;
 type Connector = (typeof catalog)[number];
 const enabled = (env: SiteEnv) =>
 	env.DOT_SITE_MODE === "owner-actions"
 		? []
-		: catalog.filter(({ key }) =>
-				key === "whatsapp" ? env.DOT_WHATSAPP_TOKEN : env.DOT_RELAY_TOKEN,
+		: catalog.filter(
+				({ key, event, base, token }) =>
+					env[token] &&
+					(key !== "github" || env[base]) &&
+					(event !== "github.issue_comment_created" ||
+						env.DOT_GITHUB_COMMENTS === "1"),
 			);
 const events = (connectors: Connector[]) =>
-	connectors.map(({ event: name, description }) => ({
+	connectors.map(({ event: name, description, id }) => ({
 		name,
 		description,
 		delivery: ["webhook"],
@@ -91,35 +132,46 @@ const events = (connectors: Connector[]) =>
 		payloadSchema: schema({ id }),
 	}));
 const eventTools = (connectors: Connector[]) =>
-	connectors.flatMap(
-		({ key, read, reply, limit, prefix, label, readFailure, replyFailure }) => [
-			{
-				path: prefix + "read",
+	connectors
+		.filter((connector) => "read" in connector)
+		.flatMap(
+			({
+				key,
+				read,
+				reply,
+				limit,
+				prefix,
 				label,
-				failure: readFailure,
-				tool: {
-					name: key + "_read",
-					description: read,
-					annotations: { readOnlyHint: true },
-					inputSchema: schema({ id }),
+				readFailure,
+				replyFailure,
+			}) => [
+				{
+					path: prefix + "read",
+					label,
+					failure: readFailure,
+					tool: {
+						name: key + "_read",
+						description: read,
+						annotations: { readOnlyHint: true },
+						inputSchema: schema({ id }),
+					},
 				},
-			},
-			{
-				path: prefix + "reply",
-				label,
-				failure: replyFailure,
-				tool: {
-					name: key + "_reply",
-					description: reply,
-					annotations: { readOnlyHint: false, openWorldHint: true },
-					inputSchema: schema({
-						id,
-						text: { type: "string", minLength: 1, maxLength: limit },
-					}),
+				{
+					path: prefix + "reply",
+					label,
+					failure: replyFailure,
+					tool: {
+						name: key + "_reply",
+						description: reply,
+						annotations: { readOnlyHint: false, openWorldHint: true },
+						inputSchema: schema({
+							id,
+							text: { type: "string", minLength: 1, maxLength: limit },
+						}),
+					},
 				},
-			},
-		],
-	);
+			],
+		);
 
 async function relay(env: SiteEnv, path: string, payload: Fields) {
 	const room = roomPath(path);
@@ -128,13 +180,22 @@ async function relay(env: SiteEnv, path: string, payload: Fields) {
 		: path.startsWith("whatsapp/")
 			? env.DOT_WHATSAPP_TOKEN
 			: env.DOT_RELAY_TOKEN;
-	if (!token) throw Error("offline");
-	const response = await post(
+	return authenticatedPost(
 		room ? env.DISCORD_ROOM_URL : env.DOT_RELAY_URL,
+		token,
 		path,
 		payload,
-		token,
 	);
+}
+
+async function authenticatedPost(
+	base: string | undefined,
+	token: string | undefined,
+	path: string,
+	payload: Fields,
+) {
+	if (!token) throw Error("offline");
+	const response = await post(base, path, payload, token);
 	if (!response.ok)
 		throw Error(response.status === 422 ? "challenge_failed" : "offline");
 	return response.json();
@@ -147,12 +208,17 @@ function relayFields(data: unknown) {
 
 async function page(env: SiteEnv) {
 	const rows = await Promise.all(
-		enabled(env).map(async ({ label, key, event, prefix }) => {
+		enabled(env).map(async ({ label, key, event, prefix, base, token }) => {
 			let state = "Relay not configured";
-			if (env.DOT_RELAY_URL) {
+			if (env[base]) {
 				try {
 					const { subscriptions } = relayFields(
-						await relay(env, prefix + "status", {}),
+						await authenticatedPost(
+							env[base],
+							env[token],
+							prefix + "status",
+							{},
+						),
 					);
 					state =
 						typeof subscriptions === "number" && subscriptions > 0
@@ -320,8 +386,9 @@ async function handle(request: Request, env: SiteEnv) {
 	try {
 		return done(
 			relayFields(
-				await relay(
-					env,
+				await authenticatedPost(
+					env[connector.base],
+					env[connector.token],
 					connector.prefix + (subscribe ? "subscribe" : "unsubscribe"),
 					subscribe ? { owner, url, secret } : { owner, url },
 				),

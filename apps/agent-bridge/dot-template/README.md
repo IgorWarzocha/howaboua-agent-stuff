@@ -12,10 +12,15 @@ When prompted, run `/connect type:dot label:dot` in Discord. Give the one-use co
 
 1. Copy this directory alone, including its dotfiles but no Git history, into a new local Git repository. Use Node 24 or newer. Run `npm ci --ignore-scripts`, `npm run check` and `npm run build`. The Worker entry is `dist/server/index.js`. Do not deploy the entire monorepo.
 2. Create an owner-only Site using your Sites client. Preserve the generated project ID in `.openai/hosting.json`, omit `static` and add `"capabilities": ["mcp"]`. Commit the binding only in the new private checkout, never in the template.
-3. Set `DOT_OWNER_EMAIL` to your verified ChatGPT email as a Site secret and `DOT_RELAY_URL` to the operator’s exact HTTPS base URL. Confirm that you trust the operator: the relay handles messages, replies, a Site-scoped user ID and subscription details. The Site checks your email locally.
+3. Set `DOT_OWNER_EMAIL` to your verified ChatGPT email as a Site secret. For Discord or WhatsApp, set `DOT_RELAY_URL` to the operator’s exact HTTPS base URL. Confirm that you trust the operator: the relay handles messages, replies, a Site-scoped user ID and subscription details. The Site checks your email locally.
 4. For Discord, generate a unique `DOT_RELAY_TOKEN` (32 random bytes encoded as 64 lowercase hex characters) and store it as a Site secret. Set the same relay URL in the local setup environment. Run `node setup.ts` with a JSON object on private standard input containing `code` from Discord and `token` matching that Site secret. Use a secret manager or a capable setup agent. The helper returns zero only on confirmed activation. If interrupted, check `/status` in Discord before retrying.
 5. For the operator’s WhatsApp account, set the separate `DOT_WHATSAPP_TOKEN` Site secret from the operator’s watcher setup. Skip Discord pairing for WhatsApp alone. Never use another person’s WhatsApp token.
-6. Publish privately. Check **Plugins → Personal → Created by you** for the provisioned plugin. Ask your Dot to subscribe once per enabled event using the instructions in [AGENTS.md](AGENTS.md). Runtime setting changes require another deployment.
+6. For GitHub issue notifications, set `DOT_GITHUB_URL` to the issue relay’s trusted HTTPS base URL and store its bearer token as the Site secret `DOT_GITHUB_TOKEN`. Do not use a GitHub access token. No chat relay or pairing is required. Each `github.issue_opened` event carries only `data.id`, for example `owner/repo#42`. The Site adds no GitHub tools.
+7. Publish privately. Check **Plugins → Personal → Created by you** for the provisioned plugin. Ask your Dot to subscribe once per enabled event using the instructions in [AGENTS.md](AGENTS.md). Runtime setting changes require another deployment.
+
+### GitHub issue comments
+
+By default, GitHub wakes your Dot only when an issue opens. To include new issue comments, have the operator enable comment delivery and add a comment watch. Set `DOT_GITHUB_COMMENTS=1` with the same GitHub relay settings and subscribe separately to `github.issue_comment_created`. Its only field is `data.id`, for example `owner/repo#42:123456`. Unsubscribe before disabling the setting.
 
 ## Optional owner actions
 

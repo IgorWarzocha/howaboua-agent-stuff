@@ -2,6 +2,8 @@
 
 Connect **OpenClaw, Grok Bot, Hermes, ChatGPT Dot** or a custom signed webhook to Discord, [WhatsApp](#whatsapp) or both. The two services run independently.
 
+For GitHub, [wake Dot on external issue openings](./github/) without giving the bridge a GitHub token or permission to reply.
+
 ## Discord
 
 Everyone shares one bot but chooses their own agents.
