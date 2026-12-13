@@ -8,7 +8,7 @@ type Rule =
 			maxItems: number;
 			description: string;
 	  }
-	| { type: "integer"; minimum: number; maximum: number }
+	| { type: "integer"; minimum: number; maximum: number; description?: string }
 	| {
 			type: "string";
 			description?: string;
@@ -131,6 +131,56 @@ function wakeWords(platforms: string[]) {
 	};
 }
 
+const githubWatches = [
+	{
+		path: "watches",
+		failure: "GitHub watches unavailable.",
+		tool: {
+			name: "github_list_watches",
+			description:
+				"List GitHub watches, pauses and fallback polling intervals in minutes.",
+			annotations: { readOnlyHint: true, openWorldHint: false },
+			inputSchema: schema({}),
+		},
+	},
+	{
+		path: "watches",
+		failure: "Watch change unconfirmed. List watches before retrying.",
+		tool: {
+			name: "github_update_watch",
+			description:
+				"Direct owner requests only. Manage allowlisted notifications, not GitHub hooks. Add and resume start now.",
+			annotations: { readOnlyHint: false, openWorldHint: true },
+			inputSchema: schema(
+				{
+					action: {
+						type: "string",
+						enum: ["add", "pause", "resume", "remove", "poll"],
+					},
+					repo: {
+						type: "string",
+						description: "Exact owner/repo",
+						pattern: "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+					},
+					event: {
+						type: "string",
+						enum: ["issues", "issue_comment"],
+						description: "issues = openings; issue_comment = new comments",
+					},
+					minutes: {
+						type: "integer",
+						minimum: 0,
+						maximum: 525600,
+						description:
+							"Required for poll, optional for add. 0 disables polling, otherwise at least 5. Webhooks stay on.",
+					},
+				},
+				["minutes"],
+			),
+		},
+	},
+];
+
 export function ownerActions(env: SiteEnv) {
 	const platforms = [];
 	if (env.DOT_RELAY_URL && env.DOT_RELAY_TOKEN) platforms.push("discord");
@@ -140,6 +190,9 @@ export function ownerActions(env: SiteEnv) {
 		...(platforms.includes("discord") ? direct : []),
 		...(env.DISCORD_ROOM_URL && env.DISCORD_ROOM_TOKEN ? rooms : []),
 		...(platforms.length ? [wakeWords(platforms)] : []),
+		...(env.DOT_GITHUB_URL && env.DOT_GITHUB_MANAGEMENT_TOKEN
+			? githubWatches
+			: []),
 	];
 }
 export const roomPath = (path: string) =>

@@ -28,6 +28,7 @@ For manual use, deploy a **second owner-only Site** with a fresh binding and set
 
 - For Discord DMs and wake phrases, configure the same owner's paired `DOT_RELAY_URL` and secret `DOT_RELAY_TOKEN`. Do not claim the code again. Use `discord_recipients` to find an authorized ID and `discord_dm` to send. A direct reply to the bot can wake the original event Site. The sender may be someone other than the owner.
 - For WhatsApp wake phrases, set `DOT_RELAY_URL` and the operator's separate `DOT_WHATSAPP_MANAGEMENT_TOKEN` secret. Keep it off the event Site. No Discord pairing required.
+- For GitHub watches, set `DOT_GITHUB_URL` to the trusted GitHub relay base and store the listener’s `GITHUB_MANAGEMENT_TOKEN` as `DOT_GITHUB_MANAGEMENT_TOKEN` on the owner-actions Site only. Use `github_list_watches` to inspect settings and `github_update_watch` to change one watch. For example, “Check for missed issue openings in example/project every 15 minutes.” Set the interval to 0 to stop polling without interrupting webhooks. Neither tool changes GitHub repository settings.
 - For rooms, ask the operator for a trusted HTTPS room API base (`DISCORD_ROOM_URL`) and a separate scoped secret (`DISCORD_ROOM_TOKEN`). Use `discord_read_room` with the numeric room ID. Both `discord_post` and `discord_react` require post permission. Room grants are independent of pairing and must be revoked separately.
 
 Only enable the credentials you need. Use a fresh request ID per DM or post. If delivery is uncertain, check Discord rather than sending again.

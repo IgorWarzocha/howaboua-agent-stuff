@@ -13,6 +13,7 @@ export interface SiteEnv {
 	DOT_RELAY_TOKEN?: string;
 	DOT_GITHUB_URL?: string;
 	DOT_GITHUB_TOKEN?: string;
+	DOT_GITHUB_MANAGEMENT_TOKEN?: string;
 	DOT_GITHUB_COMMENTS?: string;
 	DOT_WHATSAPP_TOKEN?: string;
 	DOT_WHATSAPP_MANAGEMENT_TOKEN?: string;
@@ -323,6 +324,25 @@ async function handle(request: Request, env: SiteEnv) {
 				true,
 			);
 		try {
+			if (relayPath === "watches") {
+				const { action, minutes } = args;
+				if (
+					(action === "poll" && minutes === undefined) ||
+					(minutes !== undefined && action !== "poll" && action !== "add") ||
+					(typeof minutes === "number" && minutes > 0 && minutes < 5)
+				)
+					return result(
+						"Use minutes only for poll or add: 0 or at least 5.",
+						true,
+					);
+				const data = await authenticatedPost(
+					env.DOT_GITHUB_URL,
+					env.DOT_GITHUB_MANAGEMENT_TOKEN,
+					"watches",
+					tool.annotations.readOnlyHint ? { action: "list" } : args,
+				);
+				return result(JSON.stringify(data));
+			}
 			if (relayPath === "wake_words") {
 				const { platform, ...payload } = args;
 				const token =
