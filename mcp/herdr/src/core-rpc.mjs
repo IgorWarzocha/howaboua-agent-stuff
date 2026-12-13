@@ -180,7 +180,10 @@ export function createCoreRpc({ binary, env, cwd, timeoutMs = 25000, outputBytes
             return;
           }
           const stdout = JSON.stringify(msg.result ?? {});
-          if (Buffer.byteLength(stdout) > outputBytes) {
+          // Core sends full records (including argv) for the whole fleet.
+          // The frame cap bounds that input. directory() enforces the public
+          // output cap after projecting records to pane summaries.
+          if (method !== 'terminal.list' && Buffer.byteLength(stdout) > outputBytes) {
             finish({
               exit_code: 0, signal: null, stdout: stdout.slice(0, outputBytes), stderr: '',
               timed_out: false, truncated: true, cancelled: false,
