@@ -4,6 +4,10 @@ The gateway lets one trusted Site assign a task to a running agent and retrieve 
 
 ## Connect the Site
 
+For the gateway alone, set `HERDR_MCP_ENABLED=0` and both keys below. Only the three agent routes are available. The server does not read an MCP token file or start OAuth. Keep the same `/mcp/agents` prefix.
+
+Omit the switch or set it to `1` to serve full MCP on the same listener. Use the standalone token file or set `HERDR_MCP_TOKEN` to 64 lowercase hex characters in private service configuration. The environment value takes precedence, including for OAuth administration, doctor and connection checks. Run only one process per state directory. Under Agent Bridge, use its supervisor instead of starting a second standalone service.
+
 The routes are disabled by default. Generate two independent random 32-byte hex keys. Set each on both sides, in private service configuration and Site secrets:
 
 | Service | Site | Access |

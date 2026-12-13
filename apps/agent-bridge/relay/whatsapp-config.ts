@@ -25,7 +25,7 @@ export function chatOptIns(env: NodeJS.ProcessEnv) {
 		const { jid, agents } = object(entry);
 		if (
 			!alias(name) ||
-			!supported(jid) ||
+			!supported(jid, env) ||
 			chats.has(jid) ||
 			!Array.isArray(agents) ||
 			!agents.length ||
@@ -48,8 +48,11 @@ export function whatsappConfiguration(env: NodeJS.ProcessEnv) {
 	const dot = env.DOT_WHATSAPP_MANAGEMENT_TOKEN;
 	if (dot) management.set("dot", dot);
 	const file = env.DOT_WA_AGENTS_FILE;
+	const inline = env.DOT_WA_AGENTS;
+	if (file && inline)
+		throw new Error("Set DOT_WA_AGENTS or DOT_WA_AGENTS_FILE, not both.");
 	const base = (env.DOT_WA_CALLBACK_BASE_URL ?? "").replace(/\/+$/, "");
-	if (file) {
+	if (file || inline) {
 		if (!chats.size || base.includes("?") || !URL.canParse(base))
 			throw new Error("Set DOT_WA_CHATS and DOT_WA_CALLBACK_BASE_URL");
 		target(base, new URL(base).hostname);
@@ -57,9 +60,14 @@ export function whatsappConfiguration(env: NodeJS.ProcessEnv) {
 			resendApiKey: env.RESEND_API_KEY,
 			resendFrom: env.RESEND_FROM,
 		});
-		for (const [name, value] of Object.entries(
-			object(JSON.parse(readFileSync(file, "utf8"))),
-		)) {
+		const raw = file ? readFileSync(file, "utf8") : inline;
+		let routes: unknown;
+		try {
+			routes = JSON.parse(raw ?? "");
+		} catch {
+			throw new Error("Invalid WhatsApp agent JSON");
+		}
+		for (const [name, value] of Object.entries(object(routes))) {
 			const entry = object(value);
 			const connector = providers.get(field(entry, "type"));
 			if (!alias(name) || name === "dot" || !connector)

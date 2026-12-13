@@ -34,6 +34,25 @@ function active(
 	};
 }
 
+export function watchConfiguration(env: NodeJS.ProcessEnv) {
+	const repo = field(env, "GITHUB_REPO");
+	const repos = new Set([
+		repo,
+		...(env.GITHUB_ALLOWLIST ?? "")
+			.split(",")
+			.map((s) => s.trim())
+			.filter(Boolean),
+	]);
+	for (const name of repos)
+		if (!/^[\w-]+\/[\w.-]+$/.test(name) || /\/\.{1,2}$/.test(name))
+			throw new Error("Expected owner/repo");
+	return {
+		repo,
+		repos,
+		commentPolling: Boolean(env.GITHUB_READ_TOKEN?.trim()),
+	};
+}
+
 export class Watches {
 	private readonly db: DatabaseSync;
 	private readonly repos: Set<string>;
@@ -44,23 +63,13 @@ export class Watches {
 
 	constructor(
 		file: string,
-		env: NodeJS.ProcessEnv,
+		{ repo, repos, commentPolling }: ReturnType<typeof watchConfiguration>,
 		since: number,
 		comments: boolean,
 	) {
-		const repo = field(env, "GITHUB_REPO");
-		this.repos = new Set([
-			repo,
-			...(env.GITHUB_ALLOWLIST ?? "")
-				.split(",")
-				.map((s) => s.trim())
-				.filter(Boolean),
-		]);
-		for (const name of this.repos)
-			if (!/^[\w-]+\/[\w.-]+$/.test(name) || /\/\.{1,2}$/.test(name))
-				throw new Error("Expected owner/repo");
+		this.repos = repos;
 		this.comments = comments;
-		this.commentPolling = Boolean(env.GITHUB_READ_TOKEN?.trim());
+		this.commentPolling = commentPolling;
 		this.since = since;
 		this.db = new DatabaseSync(file);
 		this.db.exec(
@@ -189,7 +198,7 @@ export class Watches {
 				};
 				this.save(this.rows.map((row) => (row === w ? updated : row)));
 			}
-			if (!stopped) setTimeout(tick, 15000).unref();
+			if (!stopped) setTimeout(() => void tick(), 15000).unref();
 		};
 		void tick();
 		return () => {

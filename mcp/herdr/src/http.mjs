@@ -10,23 +10,24 @@ import { gatewayRoutes, serveGateway } from './agent-gateway.mjs';
 
 export function createHandler({ token, runner, origins, oauth, gateway, protocolLog = false, waitMaxMs = DEFAULT_WAIT_MAX_MS, pollIntervalMs = 2000 }) {
   const routes = gatewayRoutes(runner, gateway, token);
-  const expected = Buffer.from(`Bearer ${token}`);
-  const updates = createPaneUpdates({ runner, intervalMs: pollIntervalMs });
-  const mcp = createMcpHandler(({ era }) => createMcpServer({ runner, updates, waitMaxMs, era }), {
+  const expected = token && Buffer.from(`Bearer ${token}`);
+  const updates = token && createPaneUpdates({ runner, intervalMs: pollIntervalMs });
+  const mcp = token && createMcpHandler(({ era }) => createMcpServer({ runner, updates, waitMaxMs, era }), {
     legacy: 'stateless', responseMode: 'sse', keepAliveMs: 15000,
     maxRequestBodySize: 131072, maxSubscriptions: 8, bus: updates.bus,
   });
-  const serve = toNodeHandler(mcp, { maxRequestBodySize: 131072 });
+  const serve = mcp && toNodeHandler(mcp, { maxRequestBodySize: 131072 });
   let requests = 0, oauthRequests = 0, closed = false;
 
   const handle = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const auth = Buffer.from(req.headers.authorization ?? '');
     const route = routes.get(req.url);
+    if (!route && !serve) { res.writeHead(404).end(); return; }
     if (route && (auth.length !== route.expected.length || !timingSafeEqual(auth, route.expected))) {
       res.writeHead(401, { 'WWW-Authenticate': 'Bearer', 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'bad_token' })); return;
     }
-    const legacy = auth.length === expected.length && timingSafeEqual(auth, expected);
+    const legacy = expected && auth.length === expected.length && timingSafeEqual(auth, expected);
     const oauthRoute = oauth?.matches(req.url);
     const publicOAuth = oauthRoute && !legacy;
     if (!route && !oauthRoute && !legacy && !(req.auth = await oauth?.authenticate(req.headers.authorization))) {
@@ -89,8 +90,8 @@ export function createHandler({ token, runner, origins, oauth, gateway, protocol
   handle.close = async () => {
     closed = true;
     oauth?.close();
-    updates.close();
-    await mcp.close();
+    updates?.close();
+    await mcp?.close();
   };
   return handle;
 }

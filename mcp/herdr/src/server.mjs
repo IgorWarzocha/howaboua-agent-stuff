@@ -36,6 +36,16 @@ export function config(env = process.env, platform = process.platform) {
       throw new Error('Set both HERDR_MCP_EVENTS_URL (http://127.0.0.1:PORT/ingest) and a separate HERDR_EVENTS_TOKEN of at least 32 characters');
     }
   }
+  const gateway = gatewayCredentials(env, eventsToken);
+  const enabled = env.HERDR_MCP_ENABLED ?? '1';
+  if (!['0', '1'].includes(enabled)) throw new Error('HERDR_MCP_ENABLED must be 0 or 1');
+  if (enabled === '0' && !gateway) throw new Error('Gateway-only mode requires HERDR_MCP_READ_TOKEN and HERDR_MCP_DELEGATE_TOKEN');
+  if (enabled === '1' && env.HERDR_MCP_TOKEN !== undefined) {
+    const token = validateToken(env.HERDR_MCP_TOKEN);
+    if ([gateway?.read, gateway?.delegate, eventsToken].includes(token)) {
+      throw new Error('Use a separate MCP bearer token, not a gateway or notification key.');
+    }
+  }
   const coreSession = env.HERDR_MCP_CORE_SESSION ?? 'default';
   // Terminal IDs are scoped to one runtime session, not globally unique.
   const scope = createHash('sha256').update(JSON.stringify([coreSession, env.HERDR_MCP_CORE_SOCKET, xdg])).digest('hex').slice(0, 24);
@@ -44,7 +54,7 @@ export function config(env = process.env, platform = process.platform) {
   return {
     home,
     herdrState: join(stateRoot, scope), watchPollMs, eventsURL, eventsToken,
-    gateway: gatewayCredentials(env, eventsToken),
+    gateway, mcpEnabled: enabled === '1',
     appBinary: env.HERDR_MCP_APP_BINARY ?? 'herdr-app', appSocket,
     tokenFile: env.HERDR_MCP_TOKEN_FILE ?? join(xdg, 'herdr-mcp', 'token'),
     coreBinary: env.HERDR_MCP_CORE_BINARY ?? 'hc',
@@ -64,6 +74,10 @@ export function config(env = process.env, platform = process.platform) {
     protocolLog: env.HERDR_MCP_PROTOCOL_LOG === '1',
     waitMaxMs,
   };
+}
+
+export function localMcpUrl({ host, port }) {
+  return `http://${host.includes(':') ? `[${host}]` : host}:${port}/mcp`;
 }
 
 export function checkCoreVersion(text) {
@@ -99,23 +113,32 @@ export async function readToken(tokenFile, platform = process.platform, uid = pr
   // POSIX only: Windows has no mode bits/uid; keep the token inside your user profile (NTFS ACLs).
   if (!tokenStat.isFile()) throw new Error('Token must be a regular file');
   if (platform !== 'win32' && (tokenStat.mode & 0o077 || tokenStat.uid !== uid)) throw new Error(`Token file ${tokenFile} must be owned by the service user with mode 0600 (chmod 600)`);
-  const token = (await readFile(tokenFile, 'utf8')).trim();
+  return validateToken((await readFile(tokenFile, 'utf8')).trim());
+}
+
+function validateToken(token) {
   if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('Token must be 64 hex chars; generate with: herdr-mcp token');
   return token;
 }
 
+export async function configuredToken(cfg) {
+  if (!cfg.mcpEnabled) throw new Error('Full MCP is disabled');
+  const direct = process.env.HERDR_MCP_TOKEN;
+  return direct === undefined ? readToken(cfg.tokenFile) : validateToken(direct);
+}
+
 export async function main() {
   const cfg = config();
-  const { tokenFile, host, port, origins, waitMaxMs } = cfg;
+  const { host, port, origins, waitMaxMs } = cfg;
   if (cfg.coreSocket && !isAbsolute(cfg.coreSocket)) throw new Error('HERDR_MCP_CORE_SOCKET must be an absolute path');
-  const token = await readToken(tokenFile);
-  if (cfg.eventsToken === token) throw new Error('Use a separate notification key, not the MCP bearer token.');
+  const token = cfg.mcpEnabled ? await configuredToken(cfg) : undefined;
+  if (token && cfg.eventsToken === token) throw new Error('Use a separate notification key, not the MCP bearer token.');
   await mkdir(cfg.herdrState, { recursive: true, mode: 0o700 });
   const state = await lstat(cfg.herdrState);
   if (!state.isDirectory() || (process.platform !== 'win32' && (state.uid !== process.getuid() || state.mode & 0o077))) {
     throw new Error('Herdr MCP state must be a private directory owned by the service user');
   }
-  const oauth = cfg.oauthResource ? await createOAuth({ resource: cfg.oauthResource, stateFile: cfg.oauthStateFile,
+  const oauth = cfg.mcpEnabled && cfg.oauthResource ? await createOAuth({ resource: cfg.oauthResource, stateFile: cfg.oauthStateFile,
     clientId: cfg.oauthClientId, redirectUris: cfg.oauthRedirectUris }) : undefined;
   const runner = await installedRuntimes(cfg, { service: true });
   const handler = createHandler({ token, runner, origins, waitMaxMs, oauth, gateway: cfg.gateway, protocolLog: cfg.protocolLog });
@@ -125,7 +148,8 @@ export async function main() {
   http.maxConnections = 64;
   http.listen(port, host, () => {
     runner.start();
-    console.log(`herdr-mcp listening on http://${host}:${port}/mcp (${oauth ? 'OAuth or bearer' : 'bearer'} auth required)`);
+    if (cfg.mcpEnabled) console.log(`herdr-mcp listening on ${localMcpUrl(cfg)} (${oauth ? 'OAuth or bearer' : 'bearer'} auth required)`);
+    else console.log(`Herdr agent gateway listening on ${localMcpUrl(cfg)}/agents`);
   });
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
     http.close();

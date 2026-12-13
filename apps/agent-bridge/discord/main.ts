@@ -4,7 +4,8 @@ import { openDatabase } from "./registry.ts";
 import { loadSettings, SettingsError } from "./settings.ts";
 
 async function main() {
-	if (existsSync(".env")) process.loadEnvFile(".env");
+	if (!process.argv.includes("--supervised") && existsSync(".env"))
+		process.loadEnvFile(".env");
 	const settings = loadSettings();
 	const db = openDatabase(settings.databasePath);
 	try {

@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { config, installedRuntimes, main, readToken } from '../src/server.mjs';
+import { config, configuredToken, installedRuntimes, localMcpUrl, main } from '../src/server.mjs';
 
 const cmd = process.argv[2];
 const cfg = config();
@@ -23,9 +23,8 @@ if (cmd === 'token') {
     console.error('usage: herdr-mcp oauth approve <request-ID> | herdr-mcp oauth revoke'); process.exitCode = 2;
   } else {
     try {
-      const token = await readToken(cfg.tokenFile);
-      const host = cfg.host.includes(':') ? `[${cfg.host}]` : cfg.host;
-      const response = await fetch(`http://${host}:${cfg.port}/mcp/oauth/${action === 'approve' ? 'approve' : 'revoke-all'}`, {
+      const token = await configuredToken(cfg);
+      const response = await fetch(`${localMcpUrl(cfg)}/oauth/${action === 'approve' ? 'approve' : 'revoke-all'}`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(action === 'approve' ? { request_id: requestId } : {}), signal: AbortSignal.timeout(10000),
       });
@@ -45,7 +44,10 @@ if (cmd === 'token') {
       return `${directory.panes.length} targets`;
     } finally { runtimes.stop(); }
   });
-  await check('token', async () => { await readToken(cfg.tokenFile); return cfg.tokenFile; });
+  if (cfg.mcpEnabled) await check('token', async () => {
+    await configuredToken(cfg);
+    return process.env.HERDR_MCP_TOKEN === undefined ? cfg.tokenFile : 'HERDR_MCP_TOKEN';
+  });
   process.exitCode = ok ? 0 : 1;
 } else if (!cmd || cmd === 'start') {
   main().catch(e => { console.error(e.message); process.exitCode = 1; });

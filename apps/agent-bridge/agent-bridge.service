@@ -1,0 +1,21 @@
+[Unit]
+Description=Agent Bridge
+After=network-online.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/share/agent-bridge/checkout
+ExecStart=/usr/bin/env node service.ts start
+ExecStartPost=/usr/bin/env node service.ts check:connection
+# Preflight only: npm run restart stops the old service only after this succeeds.
+ExecReload=/usr/bin/env node service.ts check:live
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+TimeoutStopSec=50
+KillMode=mixed
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

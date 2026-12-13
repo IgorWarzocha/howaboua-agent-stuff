@@ -15,8 +15,10 @@ import type {
 	TrackedMessage,
 } from "./types.ts";
 
-interface MentionContext
-	extends Omit<PayloadInput, "linkOwnerId" | "label" | "callback"> {
+interface MentionContext extends Omit<
+	PayloadInput,
+	"linkOwnerId" | "label" | "callback"
+> {
 	channelId: string;
 	dmGrantId?: string;
 }

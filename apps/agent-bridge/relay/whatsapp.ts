@@ -18,11 +18,14 @@ const privateDetails =
 const timestamp =
 	/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.(\d+))?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
-export function supported(jid: unknown): jid is string {
+export function supported(
+	jid: unknown,
+	env: NodeJS.ProcessEnv = process.env,
+): jid is string {
 	return (
 		typeof jid === "string" &&
 		(/^\d{5,24}@(s\.whatsapp\.net|g\.us|lid)$/.test(jid) ||
-			(jid === process.env.DOT_WA_BOT_JID && /^\d{5,24}@bot$/.test(jid)))
+			(jid === env.DOT_WA_BOT_JID && /^\d{5,24}@bot$/.test(jid)))
 	);
 }
 

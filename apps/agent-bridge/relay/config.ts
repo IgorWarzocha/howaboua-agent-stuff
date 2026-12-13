@@ -1,6 +1,6 @@
-import { readFileSync, mkdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, dirname } from "node:path";
+import { isAbsolute } from "node:path";
 import { target } from "./delivery.ts";
 import { snowflake } from "./protocol.ts";
 import { whatsappConfiguration } from "./whatsapp-config.ts";
@@ -9,10 +9,13 @@ const expand = (path: string) => path.replace(/^~\//, homedir() + "/");
 
 export function configuration(env: NodeJS.ProcessEnv) {
 	const keyFile = env.DOT_BRIDGE_KEY_FILE;
+	const key = env.DOT_BRIDGE_KEY?.trim();
+	if (key && keyFile)
+		throw new Error("Set DOT_BRIDGE_KEY or DOT_BRIDGE_KEY_FILE, not both.");
 	const bridgeKey = keyFile
 		? readFileSync(expand(keyFile), "ascii").trim()
-		: "";
-	if (keyFile && !/^[0-9a-f]{64}$/.test(bridgeKey))
+		: (key ?? "");
+	if ((keyFile || key) && !/^[0-9a-f]{64}$/.test(bridgeKey))
 		throw new Error("Expected a 64-character hex bridge key");
 	const token = env.DOT_RELAY_TOKEN ?? "",
 		secret = env.DOT_WEBHOOK_SECRET ?? "",
@@ -72,7 +75,6 @@ export function configuration(env: NodeJS.ProcessEnv) {
 	const db = expand(env.DOT_RELAY_DB ?? "");
 	if (!isAbsolute(db))
 		throw new Error("Use an absolute private DOT_RELAY_DB path");
-	mkdirSync(dirname(db), { recursive: true, mode: 0o700 });
 	return {
 		db,
 		publicPort,

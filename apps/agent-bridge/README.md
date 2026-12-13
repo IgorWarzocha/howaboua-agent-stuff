@@ -1,10 +1,54 @@
 # Agent Bridge
 
-Connect **OpenClaw, Grok Bot, Hermes, ChatGPT Dot** or a custom signed webhook to Discord, [WhatsApp](#whatsapp) or both. The two services run independently.
+Run Discord, WhatsApp, GitHub and Herdr in any combination under one user service. The service reads one private `.env`, starts only the workers you enable and gives each worker its own settings. External programs such as Herdr Core, a resident Discord transport and wacli sync keep their own lifecycles.
 
 For GitHub, [wake Dot on external issue openings](./github/) without giving the bridge a GitHub token or permission to reply.
 
-Dot can [delegate work and retrieve replies](./dot-template/README.md#herdr-delegation-and-notifications) through the same private plugin. The [Herdr listener](./herdr/) wakes Dot on job and watch updates. For full terminal access, use [standalone Herdr MCP](../../mcp/herdr/).
+Dot can [delegate work and retrieve replies](./dot-template/README.md#herdr-delegation-and-notifications) through the same private plugin. Agent Bridge includes [Herdr MCP](./herdr/mcp/). If you only want the terminal server, [install it independently](../../mcp/herdr/) instead.
+
+## Run Agent Bridge
+
+Use Node.js 26.12.1 or newer. From this directory:
+
+```sh
+umask 077
+mkdir -p ~/.config/agent-bridge
+cp -n .env.example ~/.config/agent-bridge/.env
+```
+
+Edit that file. Keep it private (mode 600). Turn on only the integrations you need:
+
+| Switch | What starts |
+| --- | --- |
+| `DISCORD_ENABLED` | Discord bot and callbacks |
+| `DOT_DISCORD_ENABLED` | Dot pairing and Discord delivery through the shared relay |
+| `WHATSAPP_ENABLED` | WhatsApp watcher and shared relay |
+| `GITHUB_ENABLED` | GitHub notifications and watches |
+| `HERDR_ENABLED` | Herdr agent gateway. Requires Herdr Core. |
+| `HERDR_EVENTS_ENABLED` | Herdr event listener for Dot |
+| `HERDR_MCP_ENABLED` | Also expose the full terminal MCP transport on the Herdr worker. This grants shell-equivalent access. |
+
+Use the connector guides below for provider setup, not their individual service installation steps. The hosted Dot Site keeps its own scoped credentials. Do not upload the server configuration to it.
+
+```sh
+npm run install:enabled
+node service.ts check
+npm run check:live
+npm start
+```
+
+Or, instead of `npm start`, install the Linux user service. Make sure the user manager can find the same Node version and enabled providers on its PATH.
+
+```sh
+mkdir -p ~/.local/share/agent-bridge ~/.config/systemd/user
+ln -s "$PWD" ~/.local/share/agent-bridge/checkout
+cp agent-bridge.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now agent-bridge
+npm run check:connection
+```
+
+After changing settings, install dependencies for newly enabled workers and run `npm run restart`. Inspect logs with `journalctl --user -u agent-bridge`. State lives under `~/.local/state/agent-bridge` by default. Keep the databases and OAuth state when migrating. Stop the old units before starting their replacements. Never run two workers against one job store, paired inbox or bot account.
 
 ## Discord
 
@@ -57,7 +101,7 @@ Give the agent wake-word management access only in an owner-controlled session. 
 
 ## Pair Discord with Dot
 
-1. Start the relay and configure the Discord bot to use the same bridge key file (`DOT_BRIDGE_KEY_FILE`). Keep the key on the server. Users don’t need it to pair.
+1. Enable Discord and Dot delivery. Set `DOT_BRIDGE_KEY` once in the private server configuration. Users don’t need it to pair.
 2. Publish the relay’s public endpoint over HTTPS. Give users that URL as `DOT_RELAY_URL` in your setup instructions. Set the bot’s `DOT_SETUP_URL` to the **instructions**, not the relay endpoint.
 3. Have each user copy only [dot-template](./dot-template/) into a new private Git repository. Follow the [Site setup guide](./dot-template/README.md) to pair and deploy it using the same relay URL for setup and runtime.
 4. Mention the bot with the label you paired (for example, `@bot dot hello`) and check that the intended Dot replies in the same conversation. A successful pairing alone doesn’t test message delivery.

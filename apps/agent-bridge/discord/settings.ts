@@ -146,22 +146,31 @@ export function loadSettings(env: Environment = process.env) {
 			"WAKE_WORD_CHANNEL_IDS must contain Discord channel IDs.",
 		);
 	const keyFile = get("DOT_BRIDGE_KEY_FILE");
-	if ((dmGrants.size || keyFile) && !callbackBaseUrl)
+	const key = get("DOT_BRIDGE_KEY");
+	if (key && keyFile)
+		throw new SettingsError(
+			"Set DOT_BRIDGE_KEY or DOT_BRIDGE_KEY_FILE, not both.",
+		);
+	if ((dmGrants.size || key || keyFile) && !callbackBaseUrl)
 		throw new SettingsError(
 			"Dot pairing and DM grants require CALLBACK_BASE_URL.",
 		);
 
 	let dotBridge: DotBridge | null = null;
-	if (keyFile) {
+	if (key || keyFile) {
 		const setupUrl = httpsUrl(get("DOT_SETUP_URL"), "DOT_SETUP_URL");
 		if (setupUrl.length > 1500 || /[<>@]/.test(setupUrl))
 			throw new SettingsError("Invalid DOT_SETUP_URL.");
 		let token: string;
 		try {
-			token = readFileSync(
-				keyFile.startsWith("~/") ? join(homedir(), keyFile.slice(2)) : keyFile,
-				"utf8",
-			).trim();
+			token =
+				key ||
+				readFileSync(
+					keyFile.startsWith("~/")
+						? join(homedir(), keyFile.slice(2))
+						: keyFile,
+					"utf8",
+				).trim();
 		} catch {
 			throw new SettingsError("Cannot read DOT_BRIDGE_KEY_FILE.");
 		}

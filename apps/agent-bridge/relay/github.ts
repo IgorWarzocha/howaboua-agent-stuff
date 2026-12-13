@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
-import { type Event, Watches } from "./github-watches.ts";
+import { type Event, watchConfiguration, Watches } from "./github-watches.ts";
 import { runInbox } from "./inbox.ts";
 import { listen } from "./loopback.ts";
 import {
@@ -63,9 +63,13 @@ function positive(value: unknown) {
 	return value;
 }
 
-export function github(env: NodeJS.ProcessEnv) {
+export function githubConfiguration(env: NodeJS.ProcessEnv) {
 	const token = field(env, "DOT_GITHUB_TOKEN");
-	const secret = readFileSync(field(env, "GITHUB_SECRET_FILE"), "utf8").trim();
+	const inline = env.GITHUB_SECRET?.trim();
+	if (inline && env.GITHUB_SECRET_FILE)
+		throw new Error("Set GITHUB_SECRET or GITHUB_SECRET_FILE, not both.");
+	const secret =
+		inline || readFileSync(field(env, "GITHUB_SECRET_FILE"), "utf8").trim();
 	const management = field(env, "GITHUB_MANAGEMENT_TOKEN");
 	const secrets = [token, secret, management];
 	if (
@@ -84,13 +88,40 @@ export function github(env: NodeJS.ProcessEnv) {
 	const db = field(env, "GITHUB_DB");
 	if (!isAbsolute(db))
 		throw new Error("Use an absolute private GITHUB_DB path");
-	mkdirSync(dirname(db), { recursive: true, mode: 0o700 });
 	const port = Number(env.GITHUB_PORT ?? 8798);
 	if (!Number.isInteger(port) || port < 1 || port > 65535)
 		throw new Error("Invalid GITHUB_PORT");
 	const host = env.DOT_CALLBACK_HOST ?? "connectors.api.openai.com";
+	return {
+		token,
+		secret,
+		management,
+		comments,
+		since,
+		ignore,
+		db,
+		port,
+		host,
+		watch: watchConfiguration(env),
+	};
+}
+
+export function github(env: NodeJS.ProcessEnv) {
+	const {
+		token,
+		secret,
+		management,
+		comments,
+		since,
+		ignore,
+		db,
+		port,
+		host,
+		watch,
+	} = githubConfiguration(env);
+	mkdirSync(dirname(db), { recursive: true, mode: 0o700 });
 	const queue = new Queue();
-	const watches = new Watches(db, env, since, comments);
+	const watches = new Watches(db, watch, since, comments);
 	function inbox(
 		event: Event,
 		path: string,

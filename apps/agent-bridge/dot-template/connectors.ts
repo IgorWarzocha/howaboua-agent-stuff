@@ -74,13 +74,7 @@ const catalog = [
 			id: { type: "string", pattern: "^(job|watch)-[a-f0-9]{32}$" },
 			outcome: {
 				type: "string",
-				enum: [
-					"completed",
-					"blocked",
-					"failed",
-					"disconnected",
-					"recovered",
-				],
+				enum: ["completed", "blocked", "failed", "disconnected", "recovered"],
 			},
 		}),
 	},

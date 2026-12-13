@@ -1,4 +1,6 @@
+import { mkdirSync } from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
+import { dirname } from "node:path";
 import { listen } from "./loopback.ts";
 import { configuration, type Config } from "./config.ts";
 import { discord, signedWebhook } from "./discord.ts";
@@ -160,6 +162,7 @@ export class Service {
 if (process.argv[1] === import.meta.filename) {
 	process.umask(0o077);
 	const config = configuration(process.env);
+	mkdirSync(dirname(config.db), { recursive: true, mode: 0o700 });
 	const app = new Service(config);
 	listen(config.publicPort, (path, headers, raw) =>
 		app.handle(path, headers, raw),
