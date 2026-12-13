@@ -134,7 +134,13 @@ b:before{content:"";display:inline-block;border-radius:50%;background:#8892ff;wi
 
 export const object = (value: unknown): value is Fields =>
 	value !== null && typeof value === "object" && !Array.isArray(value);
-async function handle(request: Request, env: SiteEnv) {
+type DirectOwnerCall = (request: Request) => boolean;
+
+async function handle(
+	request: Request,
+	env: SiteEnv,
+	directOwnerCall: DirectOwnerCall,
+) {
 	const path = new URL(request.url).pathname;
 	const owner = request.headers.get("oai-authenticated-user-id")?.trim();
 	const email = request.headers
@@ -172,18 +178,20 @@ async function handle(request: Request, env: SiteEnv) {
 	const { method } = rpc;
 	const p = object(rpc.params) ? rpc.params : {};
 	const connectors = enabled(env);
-	const actions = env.DOT_SITE_MODE === "owner-actions";
+	const actionsOnly = env.DOT_SITE_MODE === "owner-actions";
+	const combined = env.DOT_SITE_MODE === "combined";
 	if (/^(server|tools|events)\/[a-z]+$/.test(method)) {
 		console.info("MCP", method, authorized ? "owner" : "no owner identity");
 	}
 	if (method === "server/discover")
 		return done({
 			supportedVersions: ["2026-07-28"],
-			capabilities: actions ? { tools: {} } : { tools: {}, events: {} },
+			capabilities: actionsOnly ? { tools: {} } : { tools: {}, events: {} },
 		});
-	const entries = actions
-		? ownerActions(env)
-		: [...eventTools(connectors), ...herdrTools(env)];
+	const manual = actionsOnly || combined ? ownerActions(env) : [];
+	const entries = actionsOnly
+		? manual
+		: [...eventTools(connectors), ...herdrTools(env), ...manual];
 	if (method === "tools/list")
 		return done({ tools: entries.map(({ tool }) => tool) });
 	if (method === "events/list") return done({ events: events(connectors) });
@@ -191,6 +199,11 @@ async function handle(request: Request, env: SiteEnv) {
 	const args = object(p.arguments) ? p.arguments : undefined;
 	if (method === "tools/call") {
 		const entry = entries.find(({ tool }) => tool.name === p.name);
+		const action = manual.some((item) => item === entry);
+		// An authenticated wake can carry the same owner identity as a direct
+		// conversation. Neither MCP arguments nor event contents prove intent.
+		if (action && combined && directOwnerCall(request) !== true)
+			return new Response(null, { status: 403 });
 		const result = (text: string, isError = false) =>
 			done({ content: [{ type: "text", text }], isError });
 		if (!entry) return result("Unknown tool", true);
@@ -203,7 +216,7 @@ async function handle(request: Request, env: SiteEnv) {
 				true,
 			);
 		try {
-			if ("gatewayToken" in entry) {
+			if ("gatewayToken" in entry && typeof entry.gatewayToken === "string") {
 				const response = await post(
 					env.DOT_HERDR_GATEWAY_URL,
 					relayPath,
@@ -257,7 +270,7 @@ async function handle(request: Request, env: SiteEnv) {
 					: result(failure, true);
 			}
 			const response = await relay(env, relayPath, args);
-			if (actions) return result(JSON.stringify(response));
+			if (action) return result(JSON.stringify(response));
 			const data = relayFields(response);
 			return result(
 				JSON.stringify(
@@ -271,7 +284,7 @@ async function handle(request: Request, env: SiteEnv) {
 		}
 	}
 	if (
-		actions ||
+		actionsOnly ||
 		(method !== "events/subscribe" && method !== "events/unsubscribe")
 	)
 		return fail(-32601, "Unknown method");
@@ -319,4 +332,13 @@ async function handle(request: Request, env: SiteEnv) {
 			: fail(-32603, connector.label + " relay unavailable");
 	}
 }
-export default { fetch: handle };
+// Only the host can attest to a direct invocation. Sites currently forwards
+// identity, not invocation origin. Fail closed rather than trust a client flag.
+export function createSite(directOwnerCall: DirectOwnerCall) {
+	return {
+		fetch: (request: Request, env: SiteEnv) =>
+			handle(request, env, directOwnerCall),
+	};
+}
+
+export default createSite(() => false);

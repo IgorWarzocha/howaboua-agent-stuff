@@ -6,7 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "check": "tsc --noEmit && node --test herdr.test.ts",
+    "check": "tsc --noEmit && node --test *.test.ts",
     "build": "tsc -p tsconfig.build.json && mv dist/server/site.js dist/server/index.js"
   },
   "devDependencies": {

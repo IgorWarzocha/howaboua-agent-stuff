@@ -12,7 +12,7 @@ These instructions apply to a user deployment, not maintenance of the shared tem
 
 ## Manual actions only
 
-Only if requested, follow the README’s optional owner actions setup in a separate owner-only Site. Set `DOT_SITE_MODE=owner-actions` before publication. Do not create monitors there or give event handlers access to this plugin. Verify that only the expected action tools appear and that no events are listed. A room read or recipient listing is not permission to send anything.
+Preserve existing owner-actions installations and their grants. Do not install a second plugin during consolidation. The combined catalog requires a trusted host distinction between direct owner turns and automatic wakes. Sites identity alone does not establish this. Do not publish combined mode, copy management secrets or disconnect the fallback until direct authorization and wake denial are enforceable. Never substitute a caller-controlled flag. A room read or recipient listing is not permission to send anything.
 
 Use `wake_words` only on owner request. Avoid common phrases. For WhatsApp use the separate `DOT_WHATSAPP_MANAGEMENT_TOKEN` secret here only, never on the event Site.
 
