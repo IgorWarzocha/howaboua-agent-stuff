@@ -19,14 +19,33 @@ test('agent gateway isolates read, delegate, events and MCP authority and never 
   }
   const herdrState = await mkdtemp(join(tmpdir(), 'herdr-http-'));
   const calls = [];
+  const labelsByAddress = { t1: {}, t9: {} };
   const core = { async run(args) {
     calls.push(args[1]);
-    const terminal = { address: 't1', status: 'idle', turn: 0, state: 'live', cwd: '/project', where: 'private' };
-    const data = args[1] === 'ls' ? { terminals: [
-      { ...terminal, agent: 'worker' }, { ...terminal, address: 't2', agent: 'other', state: 'finished' },
-      { ...terminal, address: 't3', agent: 'shell', status: null },
-    ] } : { ...terminal, status: { app: 'worker', state: 'idle' } };
-    return { exit_code: 0, stdout: JSON.stringify(data), stderr: '' };
+    const terminal = { address: 't1', status: 'idle', turn: 0, state: 'live', cwd: '/project', where: 'private', name: 'worker-1' };
+    if (args[1] === 'ls') {
+      return { exit_code: 0, stdout: JSON.stringify({ terminals: [
+        { ...terminal, agent: 'worker' }, { ...terminal, address: 't2', agent: 'other', state: 'finished' },
+        { ...terminal, address: 't3', agent: 'shell', status: null, name: 'dev-server' },
+      ] }), stderr: '' };
+    }
+    if (args[1] === 'read') {
+      return { exit_code: 0, stdout: JSON.stringify({ text: 'hello output', complete: true, how: 'screen' }), stderr: '' };
+    }
+    if (args[1] === 'run') {
+      return { exit_code: 0, stdout: JSON.stringify({ address: 't9', state: 'live', turn: 0, agent: 'pi', cwd: '/project', name: 'spawned', status: null }), stderr: '' };
+    }
+    if (args[1] === 'label') {
+      const [key, val] = args[3].split('=');
+      labelsByAddress[args[2]] = { ...(labelsByAddress[args[2]] ?? {}), [key]: val };
+      return { exit_code: 0, stdout: JSON.stringify({ address: args[2], labels: labelsByAddress[args[2]] }), stderr: '' };
+    }
+    if (args[1] === 'kill') {
+      return { exit_code: 0, stdout: JSON.stringify({ ...terminal, address: args[2], state: 'finished', status: { app: 'pi', state: 'idle' } }), stderr: '' };
+    }
+    const addr = args[2];
+    const targetAddr = addr === 't2' ? 't1' : addr;
+    return { exit_code: 0, stdout: JSON.stringify({ ...terminal, address: targetAddr, labels: labelsByAddress[targetAddr] ?? {}, status: { app: 'worker', state: 'idle' } }), stderr: '' };
   } };
   const runner = createRuntimes({ core, cfg: { herdrState } });
   const { gateway } = config(env);
@@ -45,8 +64,12 @@ test('agent gateway isolates read, delegate, events and MCP authority and never 
     method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  for (const [route, key] of [['targets', token], ['targets', events], ['targets', 'mcp-grant'], ['result', delegate],
-    ['delegate', read], ['', read], ['', delegate]]) {
+  for (const [route, key] of [
+    ['targets', token], ['targets', events], ['targets', 'mcp-grant'],
+    ['read', delegate], ['jobs', delegate], ['result', delegate],
+    ['delegate', read], ['cancel', read], ['spawn', read], ['close', read],
+    ['', read], ['', delegate],
+  ]) {
     assert.equal((await post(route, key)).status, 401);
   }
   const input = { request: 'test', target: 'core:t2', task: 'reply' };
@@ -55,13 +78,27 @@ test('agent gateway isolates read, delegate, events and MCP authority and never 
   }
   assert.deepEqual(calls, []);
   const { targets } = await (await post('targets', read, { machine: 'local', workspace: '/project' })).json();
-  assert.deepEqual(targets[0], { target: 'core:t1', machine: 'local', machine_id: 'local',
-    workspace: '/project', status: 'idle', runtime: 'worker', capabilities: ['delegate'] });
+  assert.deepEqual(targets[0], {
+    target: 'core:t1', machine: 'local', machine_id: 'local',
+    workspace: '/project', status: 'idle', runtime: 'worker',
+    name: 'worker-1', where: 'private', queue_depth: 0,
+    capabilities: ['read', 'delegate'],
+  });
   assert.equal(targets.length, 1);
+  const allTargets = await (await post('targets', read, { include_all: true })).json();
+  assert.deepEqual(allTargets.targets.find(x => x.target === 'core:t3').capabilities, ['read']);
   assert.deepEqual((await (await post('targets', read, { workspace: '/other' })).json()).targets, []);
+
+  // Spawn tags the terminal; close refuses user-opened panes and closes only gateway-spawned ones.
+  const spawned = await (await post('spawn', delegate, { program: 'pi', workspace: '/project', name: 'spawned' })).json();
+  assert.equal(spawned.spawned_by, 'gateway');
+  assert.equal((await post('close', delegate, { target: 'core:t1' })).status, 400);
+  assert.equal((await post('close', delegate, { target: 'core:t9' })).status, 200);
+
   // The returned address disagrees with the one requested. Never send on another terminal.
   assert.deepEqual(await (await post('delegate', delegate, input)).json(), { error: 'bridge_error' });
   assert.deepEqual(await (await post('result', read, { id: 'job-' + '0'.repeat(32) })).json(),
     { error: 'invalid_arguments' });
-  assert.deepEqual(calls, ['ls', 'ls', 'get']);
+  assert.equal((await post('result', read, {})).status, 400);
+  assert.equal((await post('cancel', delegate, {})).status, 400);
 });

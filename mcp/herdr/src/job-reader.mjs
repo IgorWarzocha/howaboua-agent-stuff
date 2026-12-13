@@ -7,7 +7,7 @@ export function sessionPath(record) {
 
 // This function also runs unchanged under Node on the target machine. Keep
 // imports inside it; argv carries a cursor and digests, never the task text.
-async function inspect({ path, cursor, digest, offset, strict, full }) {
+async function inspect({ path, cursor, digest, offset, strict, full, maxBytes, maxChars }) {
   const { open } = await import('node:fs/promises');
   const { createHash } = await import('node:crypto');
   const { isAbsolute, extname } = await import('node:path');
@@ -63,9 +63,25 @@ async function inspect({ path, cursor, digest, offset, strict, full }) {
       if (full) return { text, offset, next_offset: null };
       const chars = Array.from(text);
       if (offset > chars.length) return { invalid: true };
-      const end = Math.min(chars.length, offset + 14000);
-      return { text: chars.slice(offset, end).join(''), offset,
-        next_offset: end < chars.length ? end : null, total_characters: chars.length };
+      const limit = maxChars ?? 14000;
+      let end = Math.min(chars.length, offset + limit);
+      const page = next => ({
+        text: chars.slice(offset, next).join(''),
+        offset,
+        next_offset: next < chars.length ? next : null,
+        total_characters: chars.length,
+      });
+      if (maxBytes !== undefined) {
+        let low = offset, high = end;
+        while (low < high) {
+          const mid = Math.ceil((low + high) / 2);
+          if (Buffer.byteLength(JSON.stringify(page(mid))) <= maxBytes) low = mid;
+          else high = mid - 1;
+        }
+        end = low;
+        if (end === offset && offset < chars.length) throw Error();
+      }
+      return page(end);
     }
     // Only scan complete new records. Carry the parent and byte position
     // forward so large tool-heavy turns need no full transcript or rescan.
@@ -134,15 +150,22 @@ async function inspect({ path, cursor, digest, offset, strict, full }) {
 const program = 'const read = ' + inspect.toString() +
   '; console.log(JSON.stringify(await read(JSON.parse(process.argv[1]))));';
 
-export async function inspectJob(ctx, job, signal, offset) {
+const REMOTE_PAGE_BYTES = 90000;
+
+export async function inspectJob(ctx, job, signal, offset, remoteFull = false) {
   const input = { path: job.path, cursor: job.cursor, digest: job.digest, offset, strict: job.result_mode === 'session' };
   try {
     signal?.throwIfAborted();
     let data;
     if (job.machine_id === 'local') data = await inspect({ ...input, full: input.strict && offset === 0 });
     else {
+      const remoteInput = offset === undefined ? input : {
+        ...input,
+        maxBytes: REMOTE_PAGE_BYTES,
+        maxChars: remoteFull ? REMOTE_PAGE_BYTES : 14000,
+      };
       const result = await ctx.coreBackend.call(['exec', '--on', job.machine_id, '--timeout', '20', '--',
-        'node', '--input-type=module', '-e', program, JSON.stringify(input)], signal);
+        'node', '--input-type=module', '-e', program, JSON.stringify(remoteInput)], signal);
       if (result.code !== 'ok') throw new BridgeError(result.code);
       const run = JSON.parse(result.stdout);
       if (run.timed_out || run.truncated || run.code !== 0) throw Error();
@@ -164,7 +187,7 @@ export async function readAnswer(ctx, job, signal) {
   const parts = [];
   let offset = 0;
   do {
-    const page = await inspectJob(ctx, job, signal, offset);
+    const page = await inspectJob(ctx, job, signal, offset, true);
     if (page.next_offset !== null && (!Number.isSafeInteger(page.next_offset) || page.next_offset <= offset)) {
       throw new BridgeError('reply_unavailable');
     }

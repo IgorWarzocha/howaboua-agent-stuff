@@ -2,7 +2,7 @@
 
 Use `delegate` when you want the bridge to track a Pi request across calls and restarts. Ordinary `send` and `spawn` calls never create jobs. No Herdr App, relay or subscription is required.
 
-Choose idle Core terminals from `list`. Each Pi process must report its status and absolute session path, for example with the [standalone Pi adapter](pi.md). Keep session saving enabled. Remote machines also need Node.js on the Core execution path.
+Choose Core Pi terminals from `list`. Each Pi process must report its status and absolute session path, for example with the [standalone Pi adapter](pi.md) or Shepherdr. Busy agents queue in arrival order in `jobs.sqlite` and resume across restarts. Keep session saving enabled. Remote machines also need Node.js on the Core execution path.
 
 ```text
 delegate review-42 core:t1 "Review the migration" core:t2 "Check the rollback plan"
@@ -22,7 +22,7 @@ The bridge checks every target before reserving the batch. A preflight failure s
 
 If the connection drops, repeat the **same key and arguments** to recover the receipts. A recorded request never sends again. A different payload with the same key is rejected. `jobs [OFFSET]` lists the newest receipts first, up to 50 per page. Use `next_offset` for the next page. `job ID` checks the current evidence for one receipt.
 
-Each receipt identifies the job, request key, permanent machine and pane. `baseline_turn` is the preflight counter. `turn` and `started` come from Core when the guarded send returns. Core checks for literal `idle` before typing; `done` is not interchangeable. A turn can advance when Pi blocks, so neither `started`, a changed counter nor an idle screen proves completion.
+Each receipt identifies the job, request key, permanent machine and pane. `baseline_turn` is the preflight counter. `turn` and `started` come from Core when the send returns. Core checks literal `idle` atomically; for a finished `done` pane (`turn > 0`), the bridge rechecks the terminal, process, workspace, status timestamp and session immediately before sending and verifies the send receipt. A turn can advance when Pi blocks, so neither `started`, a changed counter nor an idle screen proves completion.
 
 | State | Meaning |
 | --- | --- |
@@ -46,6 +46,6 @@ For standalone jobs, the bridge prefixes the prompt with `[Herdr request JOB_ID]
 
 For standalone jobs, `jobs.sqlite` in the bridge's private state directory stores receipts, session paths, cursors, digests and pending notification identities, not tasks or reply bodies. Pi retains the conversation itself.
 
-[Agent gateway](agent-gateway.md) jobs share the same reservations and request keys. Only the gateway queues work for a busy agent. A `queued` job keeps its ID and waits in `jobs.sqlite` across restarts until the exact agent is ready. Standalone `delegate` still requires idle targets.
+[Agent gateway](agent-gateway.md) jobs share the same reservations, queue order and request keys. Both standalone `delegate` and gateway jobs queue work for a busy agent: a `queued` job keeps its ID and waits in `jobs.sqlite` across restarts until the exact agent is ready.
 
 Gateway jobs send only the task. They store verified session replies in `jobs.sqlite` before announcing completion. Without a supported session, completion reports only the end of the turn (`available: false`). The gateway can retrieve only its own jobs, not standalone replies. Keep the same private state directory and Core session across restarts. Deleting job state removes gateway answers and the protection against replaying request keys.

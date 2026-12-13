@@ -11,7 +11,7 @@ import * as watches from './watches.mjs';
 export const RUNTIME_GUIDE = `Control terminals and agents with herdr. Supply args as an array, or command as quoted words.
 list
 read <target> [--lines N] [--source visible|recent-unwrapped]
-send <target> <text>
+send <target> [--wait [--timeout ms]] <text>
 wait <target> [--timeout ms] [--match text]
 reply <target> [--offset N] [--limit N] [--message-id ID]
 get <target>
@@ -117,7 +117,7 @@ export function createRuntimes({ core, appRunner, cfg = {} }) {
     } catch (error) { return { ...exceptionResult(error), elapsed_ms: Math.round(performance.now() - started) }; }
   }
   return {
-    directory, execute, operations,
+    directory, execute, operations, coreBackend, core,
     start() { ctx.jobs.start?.(); ctx.watches.start?.(); },
     stop() {
       ctx.watches.stop?.(); ctx.jobs.stop?.();

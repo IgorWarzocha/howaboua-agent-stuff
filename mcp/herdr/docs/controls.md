@@ -21,6 +21,10 @@ Use `list` for live targets. Slow remotes can be missing from combined lists. Sc
 
 A receipt reports the turn at delivery and whether Core observed work start. It does not prove completion. If the call times out, inspect the target before sending anything else.
 
+`send <target> --wait [--timeout ms] <text>` submits input and waits for that turn up to the bridge wait ceiling in one call. If the wait times out (`wait_timeout`), input was already sent—inspect `get`/`read` or call `wait` again instead of resending.
+
+`put <target> <absolute-file-path>` copies a local file on the bridge host beside the target terminal (including on a remote machine) and returns the destination `path` and `bytes`.
+
 `interrupt <target>` presses the program's stop key. Check the outcome: `stopped`, `exited`, `still_working` or `unknown`. The bridge never escalates to a kill. Use `close` only to end the program.
 
 ## Children and recovery

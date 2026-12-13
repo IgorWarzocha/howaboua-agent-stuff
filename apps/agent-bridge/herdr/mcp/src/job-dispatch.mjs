@@ -16,40 +16,102 @@ export async function prepare(ctx, request, target, task, signal, machine) {
   if (!path) {
     throw new BridgeError('reply_unavailable', 'Choose Pi reporting its exact session file. No input was sent.');
   }
-  if (record.status.state !== 'idle') throw new BridgeError(record.status.state === 'blocked' ? 'target_blocked' : 'target_busy');
+  const state = record.status?.state;
+  if (state === 'blocked') throw new BridgeError('target_blocked');
+  const working = state === 'working';
+  if (!working && state !== 'idle' && !(state === 'done' && record.turn > 0)) {
+    throw new BridgeError('target_busy');
+  }
+  if ((working || state === 'done') && (!Number.isSafeInteger(record.pid) || record.pid <= 0 ||
+      !Number.isSafeInteger(record.created_ms) || record.created_ms <= 0 ||
+      typeof record.cwd !== 'string' || !record.cwd)) {
+    throw new BridgeError('target_busy');
+  }
   const id = 'job-' + randomBytes(16).toString('hex');
   const prompt = '[Herdr request ' + id + ']\n' + task.trim().replace(/\r\n?/g, '\n');
   const now = new Date().toISOString();
   const job = { id, request, pane_id: pane.pane_id, machine_id: pane.machine_id,
-    baseline_turn: record.turn, path, digest: digest(prompt), state: 'reserved', created_at: now, updated_at: now };
-  job.cursor = (await inspectJob(ctx, job, signal)).cursor;
-  return { job, prompt };
+    workspace: record.cwd, pid: record.pid, created_ms: record.created_ms,
+    baseline_turn: record.turn, path, digest: digest(prompt),
+    state: working ? 'queued' : 'reserved', created_at: now, updated_at: now };
+  if (!working) job.cursor = (await inspectJob(ctx, job, signal)).cursor;
+  return { job, prompt, expected: working ? undefined : state, statusMs: record.status_ms };
 }
 
-export async function dispatch(ctx, store, { job, prompt }, signal) {
-  if (signal?.aborted) return store.save(job, 'failed', 'not_sent');
+export async function dispatch(ctx, store, { job, prompt, expected = 'idle', statusMs }, signal) {
+  const queued = job.state === 'queued';
+  if (!queued && signal?.aborted) return store.save(job, 'failed', 'not_sent');
   // Another member's preflight or paste may have taken seconds. Recheck
   // the pinned session before crossing the send boundary. Core itself
-  // checks idle atomically, but has no session-file compare-and-set.
-  let record;
+  // guards idle atomically, but has no --if done or session-file CAS.
+  let pane, record;
   try {
-    const pane = await ctx.coreBackend.pane(job.pane_id.slice(5), signal);
+    pane = await ctx.coreBackend.pane(job.pane_id.slice(5), signal);
+    if (queued) {
+      const ready = await terminal(ctx, pane, signal);
+      if (signal?.aborted || ready.status?.state === 'working') return;
+      if (ready.state !== 'live' || sessionPath(ready) !== job.path ||
+          (job.pid !== undefined && ready.pid !== job.pid) ||
+          (job.created_ms !== undefined && ready.created_ms !== job.created_ms) ||
+          (job.workspace !== undefined && ready.cwd !== job.workspace)) {
+        return store.save(job, 'failed', 'target_changed');
+      }
+      const nextState = ready.status?.state;
+      if (nextState === 'blocked') return store.save(job, 'failed', 'target_blocked');
+      if (nextState !== 'idle' && !(nextState === 'done' && ready.turn > 0)) {
+        return store.save(job, 'failed', 'target_busy');
+      }
+      expected = nextState;
+      job.baseline_turn = ready.turn;
+      statusMs = ready.status_ms;
+      prompt = job.task;
+      delete job.cursor;
+      job.cursor = (await inspectJob(ctx, job, signal)).cursor;
+    }
     record = await terminal(ctx, pane, signal);
-  } catch (error) { return store.save(job, 'failed', exceptionResult(error).code); }
+    if (queued && signal?.aborted) return;
+    if (record.status?.state === 'working') {
+      if (queued) return;
+      job.task = prompt;
+      return store.save(job, 'queued');
+    }
+  } catch (error) {
+    const code = exceptionResult(error).code;
+    if (queued && (signal?.aborted || ['busy', 'runtime_unavailable', 'timeout'].includes(code))) return;
+    return store.save(job, 'failed', code);
+  }
   if (record.state !== 'live' || record.turn !== job.baseline_turn ||
-      sessionPath(record) !== job.path) {
+      sessionPath(record) !== job.path || record.status?.state !== expected ||
+      (expected === 'done' && (record.status_ms !== statusMs ||
+        (job.pid !== undefined && record.pid !== job.pid) ||
+        (job.created_ms !== undefined && record.created_ms !== job.created_ms) ||
+        (job.workspace !== undefined && record.cwd !== job.workspace)))) {
     return store.save(job, 'failed', 'target_changed');
   }
   if (signal?.aborted) return store.save(job, 'failed', 'not_sent');
-  store.save(job, 'sending');
+  if (!store.save(job, 'sending')) return;
   let result;
   try {
-    result = await ctx.controls.execute(['guarded-send', job.pane_id, 'idle', prompt], signal);
-    if (result.code === 'ok') {
-      const receipt = JSON.parse(result.stdout);
-      if (receipt.pane_id !== job.pane_id || !Number.isSafeInteger(receipt.turn)) throw Error();
-      job.turn = receipt.turn;
-      job.started = receipt.started;
+    if (expected === 'done') {
+      result = await ctx.coreBackend.call(['send', pane.address, '--', prompt], signal);
+      if (result.code === 'ok') {
+        const receipt = JSON.parse(result.stdout);
+        if (receipt.status !== expected || receipt.turn !== job.baseline_turn ||
+            !(receipt.started === null || typeof receipt.started === 'boolean')) {
+          result = { code: 'receipt_mismatch' };
+        } else {
+          job.turn = receipt.turn;
+          job.started = receipt.started;
+        }
+      }
+    } else {
+      result = await ctx.controls.execute(['guarded-send', job.pane_id, 'idle', prompt], signal);
+      if (result.code === 'ok') {
+        const receipt = JSON.parse(result.stdout);
+        if (receipt.pane_id !== job.pane_id || !Number.isSafeInteger(receipt.turn)) throw Error();
+        job.turn = receipt.turn;
+        job.started = receipt.started;
+      }
     }
   } catch (error) { result = exceptionResult(error); }
   // Only definitive refusals prove there was no paste. Lost acknowledgments

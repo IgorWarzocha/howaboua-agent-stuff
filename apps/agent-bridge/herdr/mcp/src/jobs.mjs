@@ -7,7 +7,7 @@ import { inspectJob } from './job-reader.mjs';
 import { openJobs, tracking } from './job-store.mjs';
 
 export const VERBS = ['delegate', 'jobs', 'job', 'result'];
-export const GUIDE = `delegate REQUEST_KEY TARGET TASK [TARGET TASK ...] — explicitly dispatch to 1–8 distinct idle Core Pi panes reporting session paths. Use a unique key per batch; identical retries return receipts without resending.
+export const GUIDE = `delegate REQUEST_KEY TARGET TASK [TARGET TASK ...] — explicitly dispatch to 1–8 distinct Core Pi panes reporting session paths (busy panes queue in order). Use a unique key per batch; identical retries return receipts without resending.
 jobs [OFFSET] | job ID | result ID [CHAR_OFFSET] | job stop ID
 Use job to reconcile, result for that request's exact persisted Pi text. Uncertain delivery is never replayed. Stop ends tracking only; interrupt separately. Remote jobs require Node.js there.`;
 
@@ -21,8 +21,8 @@ function number(value = '0') {
 function receipt(job) {
   if (!job) return;
   if (job.owner === 'gateway') return agentReceipt(job);
-  const { path, digest, event, cursor, ...fields } = job;
-  return { ...fields, session_id: cursor.session, user_message_id: cursor.user, message_id: cursor.message };
+  const { path, digest, event, cursor, task, pid, created_ms, ...fields } = job;
+  return { ...fields, session_id: cursor?.session, user_message_id: cursor?.user, message_id: cursor?.message };
 }
 
 // Leave runner slots for interactive work, even on a large fan-out.
@@ -85,7 +85,8 @@ export function createJobs(ctx) {
     signal = jobSignal(signal);
     refreshing ??= pool(store.pending(), job => reconcile(job.id, signal))
       .then(() => {
-        if (!signal.aborted) return pool(store.heads(), job => dispatchAgent(ctx, store, { job }, signal));
+        if (!signal.aborted) return pool(store.heads(), job =>
+          (job.owner === 'gateway' ? dispatchAgent : dispatch)(ctx, store, { job }, signal));
       })
       .finally(() => { refreshing = undefined; });
     return refreshing;
@@ -119,12 +120,12 @@ export function createJobs(ctx) {
     // Persist ownership with the request before any input. A completion wake
     // can beat the delegate response, or that response may never arrive.
     if (gateway) batch[0].job.owner = 'gateway';
-    const concurrent = store.reserve(batch.map(item => item.job), fingerprint, batch[0].prompt);
+    const concurrent = store.reserve(batch.map(item => item.job), fingerprint, batch.map(item => item.prompt));
     if (concurrent) return { replay: true, jobs: concurrent.map(receipt) };
     try {
-      if (batch[0].job.state === 'queued') return { replay: false, jobs: [receipt(batch[0].job)] };
       const send = gateway ? dispatchAgent : dispatch;
-      const jobs = await pool(batch, item => send(ctx, store, item, signal));
+      const jobs = await pool(batch, item =>
+        item.job.state === 'queued' ? item.job : send(ctx, store, item, signal));
       return { replay: false, jobs: jobs.map(receipt) };
     } finally { ctx.watches.wake(); }
   }
@@ -146,15 +147,90 @@ export function createJobs(ctx) {
     return { job: receipt(job), available: true, ...page };
   }
 
+  function ownedJob({ id, request }) {
+    let job;
+    if (id !== undefined) {
+      job = store.get(id);
+      if (job?.owner !== 'gateway' || (request !== undefined && request !== job.request)) {
+        invalid('No matching gateway receipt.');
+      }
+      return job;
+    }
+    if (request !== undefined) {
+      const rows = store.byRequest(request).filter(row => row.owner === 'gateway');
+      if (rows.length !== 1) invalid('No matching gateway receipt.');
+      return rows[0];
+    }
+    invalid('Supply id or request.');
+  }
+
   async function resultOwned({ id, request, offset }, signal) {
     signal = jobSignal(signal);
     // Check before reconciliation: an activity ID alone must never grant
     // access to a standalone job, even indirectly through a session read.
-    const job = store.get(id);
-    if (job?.owner !== 'gateway' || (request !== undefined && request !== job.request)) {
-      invalid('No matching gateway receipt.');
+    const job = ownedJob({ id, request });
+    return result(await reconcile(job.id, signal), signal, number(offset));
+  }
+
+  function listOwned({ state, target, request, offset = 0 } = {}) {
+    if (!store || lifetime.signal.aborted) throw new BridgeError('runtime_unavailable');
+    const start = number(offset);
+    let rows = (request !== undefined ? store.byRequest(request) : store.all())
+      .filter(job => job.owner === 'gateway');
+    if (target !== undefined) rows = rows.filter(job => job.pane_id === target);
+    if (state !== undefined && state !== 'all') {
+      rows = state === 'active'
+        ? rows.filter(job => tracking(job))
+        : rows.filter(job => job.state === state);
     }
-    return result(await reconcile(id, signal), signal, number(offset));
+    const page = rows.slice(start, start + 50).map(receipt);
+    return { jobs: page, next_offset: rows.length > start + 50 ? start + 50 : null };
+  }
+
+  async function cancelOwned({ id, request, interrupt = false }, signal) {
+    signal = jobSignal(signal);
+    const job = ownedJob({ id, request });
+    if (['reserved', 'sending'].includes(job.state)) {
+      throw new BridgeError('busy', 'Dispatch is in progress. Check jobs again before cancelling.');
+    }
+    if (!tracking(job)) {
+      return { job: receipt(job), cancelled: false, interrupted: false };
+    }
+    const wasQueued = job.state === 'queued';
+    let interrupted = false;
+    let interrupt_outcome;
+    if (interrupt && !wasQueued) {
+      try {
+        const pane = await ctx.coreBackend.pane(job.pane_id.slice(5), signal);
+        const raw = await ctx.coreBackend.call(['get', pane.address], signal);
+        if (raw.code === 'ok') {
+          const current = JSON.parse(raw.stdout);
+          if (current.state === 'live' && current.pid === job.pid && current.created_ms === job.created_ms) {
+            const stopped = await ctx.controls.execute(['interrupt', job.pane_id], signal);
+            if (stopped.code === 'ok') {
+              interrupted = true;
+              interrupt_outcome = JSON.parse(stopped.stdout).outcome;
+            }
+          }
+        }
+      } catch {
+        // Stopping job tracking still succeeds even if the pane already exited or disconnected.
+      }
+    }
+    store.publish(job);
+    const updated = store.save(job, 'stopped', 'cancelled_by_owner') ?? store.get(job.id);
+    if (wasQueued) ctx.watches.wake();
+    return {
+      job: receipt(updated),
+      cancelled: true,
+      interrupted,
+      ...(interrupt_outcome !== undefined ? { interrupt_outcome } : {}),
+    };
+  }
+
+  function queueDepths() {
+    if (!store || lifetime.signal.aborted) return new Map();
+    return store.queueDepths();
   }
 
   async function execute([verb, ...args], signal, machine) {
@@ -182,7 +258,7 @@ export function createJobs(ctx) {
   }
 
   return {
-    execute, delegateOwned, resultOwned, start, refresh,
+    execute, delegateOwned, resultOwned, listOwned, cancelOwned, queueDepths, start, refresh,
     active: () => Boolean(store?.active()), get: id => receipt(store?.get(id)),
     stop() { lifetime.abort(); store?.close(); },
   };

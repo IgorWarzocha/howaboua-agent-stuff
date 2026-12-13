@@ -1,8 +1,9 @@
+import { isAbsolute } from 'node:path';
 import { BridgeError } from './errors.mjs';
 import { LOCAL_MACHINE, corePane, machineCatalogue, selectMachine } from './core-routing.mjs';
 
 export const VERBS = ['machines', 'health', 'templates', 'history', 'attention', 'children', 'child',
-  'interrupt', 'guarded-send', 'steer', 'keep', 'pin', 'unread'];
+  'interrupt', 'guarded-send', 'steer', 'keep', 'pin', 'unread', 'put'];
 
 export const GUIDE = `Core:
 machines | health [name-or-ID] (including offline) | templates (local)
@@ -10,7 +11,8 @@ history (retained exits) | attention (blocked or error) | children <parent>
 child <parent> [--name NAME] [--cwd DIR] [--keep] -- <program> [arguments...] (ends with parent)
 guarded-send <target> idle|working <text> | steer <target> <text> (working only)
 interrupt <target> (stop key, not kill) | keep <target> [--off] (recover after loss)
-pin <target> [--off] | unread <target> (mark last turn unread for everyone)`;
+pin <target> [--off] | unread <target> (mark last turn unread for everyone)
+put <target> <absolute-file-path> (copy local file beside terminal)`;
 
 function valid(value) {
   if (!value) throw new BridgeError('bridge_error');
@@ -169,6 +171,13 @@ export function createControls({ coreBackend, targetPane, spawnSpec }) {
         throw new BridgeError('target_finished', 'Choose a live parent from list. No child was started.');
       }
       return coreBackend.spawn(spec, signal, owner, pane.local_id);
+    }
+    if (verb === 'put') {
+      check(options.length === 1 && typeof options[0] === 'string' && isAbsolute(options[0]) && !options[0].includes('\0'),
+        'Use put <target> <absolute-file-path>.');
+      const result = await request(coreBackend, ['put', pane.address, '--', options[0]], signal);
+      valid(typeof result.path === 'string' && result.path && Number.isSafeInteger(result.bytes) && result.bytes >= 0);
+      return output({ pane_id: pane.pane_id, path: result.path, bytes: result.bytes }, pane);
     }
     if (verb === 'steer' || verb === 'guarded-send') {
       check(options.length === (verb === 'steer' ? 1 : 2));

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { dirname } from 'node:path';
+import { createCoreRpc } from './core-rpc.mjs';
 import { BridgeError } from './errors.mjs';
 
 // Quote-only shell words: no substitution, expansion, operators, or shell process.
@@ -49,7 +50,19 @@ export function normalize(input, operations) {
   const [verb, target, ...rest] = args;
   if (operations?.has(verb) || ['spawn', 'get', 'close', 'read', 'wait', 'reply'].includes(verb)) return args;
   if (verb === 'list' && args.length === 1) return args;
-  if (verb === 'send' && target && rest.length) return [verb, target, rest.join(' ')];
+  if (verb === 'send' && target && rest.length) {
+    const flags = [];
+    let i = 0;
+    while (i < rest.length) {
+      if (rest[i] === '--wait') { flags.push('--wait'); i++; continue; }
+      if (rest[i] === '--timeout' && i + 1 < rest.length) { flags.push('--timeout', rest[i + 1]); i += 2; continue; }
+      if (rest[i].startsWith('--timeout=')) { flags.push(rest[i]); i++; continue; }
+      break;
+    }
+    const text = rest.slice(i);
+    if (!text.length) throw new Error('send requires message text after target and optional --wait/--timeout flags.');
+    return [verb, target, ...flags, text.join(' ')];
+  }
   if (args.length === 1 && ['--help', '-h'].includes(verb)) return args;
   throw new Error('Unknown command or missing arguments. Read herdr_skill for syntax.');
 }
@@ -79,6 +92,9 @@ export function commandEnvironment({ home, path, runtime = 'core', appSocket, co
 export function createRunner({ binary, timeoutMs = 25000, outputBytes = 131072, concurrency = 4, budget = { active: 0 }, ...environment }) {
   const children = new Set();
   const env = commandEnvironment(environment);
+  const rpcClient = environment.runtime !== 'app'
+    ? createCoreRpc({ binary, env, cwd: environment.home, timeoutMs, outputBytes })
+    : undefined;
   async function run(args, signal, { timeoutMs: callTimeoutMs = timeoutMs } = {}) {
     if (budget.active >= concurrency) throw new BridgeError('busy');
     if (signal?.aborted) throw new BridgeError('cancelled');
@@ -126,8 +142,15 @@ export function createRunner({ binary, timeoutMs = 25000, outputBytes = 131072, 
     child.once('close', () => children.delete(child));
     return child;
   }
-  return { run, ...(environment.runtime !== 'app' ? { events } : {}),
-    stop: () => { for (const child of children) child.kill('SIGKILL'); } };
+  return {
+    run,
+    ...(rpcClient ? { rpc: rpcClient.rpc } : {}),
+    ...(environment.runtime !== 'app' ? { events } : {}),
+    stop: () => {
+      rpcClient?.stop();
+      for (const child of children) child.kill('SIGKILL');
+    },
+  };
 }
 
 export const DEFAULT_WAIT_MAX_MS = 90000;

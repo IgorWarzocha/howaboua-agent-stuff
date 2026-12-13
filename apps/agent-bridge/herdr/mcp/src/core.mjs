@@ -32,15 +32,32 @@ function coreResult(raw) {
 }
 
 function summary(row, machines = []) {
+  const statusWord = typeof row.status === 'string'
+    ? row.status
+    : row.status == null
+      ? null
+      : object(row.status) && typeof row.status.state === 'string'
+        ? row.status.state
+        : undefined;
+  const agent = typeof row.agent === 'string'
+    ? row.agent
+    : object(row.status) && typeof row.status.app === 'string'
+      ? row.status.app
+      : Array.isArray(row.argv) && typeof row.argv[0] === 'string'
+        ? row.argv[0]
+        : '';
+  const where = row.where ?? (object(row.labels) ? row.labels.where : undefined) ?? null;
   requireData(object(row) && typeof row.address === 'string' &&
     ['live', 'finished'].includes(row.state) && turnValid(row.turn) &&
-    typeof row.agent === 'string' && typeof row.cwd === 'string' &&
-    ['name', 'where', 'status'].every(key => optionalString(row[key])));
+    typeof agent === 'string' && typeof row.cwd === 'string' &&
+    statusWord !== undefined &&
+    ['name'].every(key => optionalString(row[key])) &&
+    optionalString(where));
   return {
     ...corePane(row.address, machines),
-    workspace_id: null, workspace_label: null, tab_id: null, tab_label: row.where ?? null,
-    name: row.name ?? null, terminal_title: null, agent: row.agent,
-    agent_status: row.status ?? 'unknown', state: row.state,
+    workspace_id: null, workspace_label: null, tab_id: null, tab_label: where,
+    name: row.name ?? null, terminal_title: null, agent,
+    agent_status: statusWord ?? 'unknown', state: row.state,
     state_change_seq: null, completion_seq: row.turn, cwd: row.cwd,
   };
 }
@@ -82,10 +99,97 @@ function integer(value) {
   return Number(value);
 }
 
+function toRpc(args) {
+  const [cmd, ...rest] = args;
+  if (cmd === 'ls') {
+    const params = {};
+    for (let i = 0; i < rest.length; i++) {
+      if (rest[i] === '--all') params.all = true;
+      else if (rest[i] === '--on' && i + 1 < rest.length) params.on = rest[++i];
+      else return;
+    }
+    return ['terminal.list', params];
+  }
+  if (cmd === 'machine' && rest.length === 1 && rest[0] === 'ls') return ['machine.list', {}];
+  if (cmd === 'templates' && !rest.length) return ['templates.list', {}];
+  if (cmd === 'get' && rest.length === 1) return ['terminal.get', { terminal: rest[0] }];
+  if (cmd === 'kill' && rest.length === 1) return ['terminal.kill', { terminal: rest[0] }];
+  if (cmd === 'interrupt' && rest.length === 1) return ['terminal.interrupt', { terminal: rest[0] }];
+  if (cmd === 'keep' && (rest.length === 1 || (rest.length === 2 && rest[1] === '--off'))) {
+    return ['terminal.keep', { terminal: rest[0], keep: rest.length === 1 }];
+  }
+  if (cmd === 'label' && rest.length === 2 && rest[1].includes('=')) {
+    const idx = rest[1].indexOf('=');
+    return ['terminal.label', { terminal: rest[0], labels: { [rest[1].slice(0, idx)]: rest[1].slice(idx + 1) } }];
+  }
+  if (cmd === 'read' && rest.length === 3 && rest[1] === '--lines') {
+    return ['terminal.read', { terminal: rest[0], lines: Number(rest[2]) }];
+  }
+  if (cmd === 'send' && rest.length >= 3) {
+    const params = { terminal: rest[0] };
+    let i = 1;
+    while (i < rest.length && rest[i] !== '--') {
+      if (rest[i] === '--if' && i + 1 < rest.length) params.if = rest[++i];
+      else if (rest[i] === '--wait') params.wait = true;
+      else if (rest[i] === '--timeout' && i + 1 < rest.length) params.timeout = Number(rest[++i]);
+      else return;
+      i++;
+    }
+    if (rest[i] !== '--' || i + 2 !== rest.length) return;
+    params.text = rest[i + 1];
+    return ['terminal.send', params];
+  }
+  if (cmd === 'wait' && rest.length >= 1) {
+    const params = { terminal: rest[0] };
+    for (let i = 1; i < rest.length; i++) {
+      if (rest[i] === '--timeout' && i + 1 < rest.length) params.timeout = Number(rest[++i]);
+      else if (rest[i] === '--output' && i + 1 < rest.length) params.output = rest[++i];
+      else return;
+    }
+    return ['terminal.wait', params];
+  }
+  if (cmd === 'run') {
+    const params = { wait: false };
+    let i = 0;
+    while (i < rest.length && rest[i] !== '--') {
+      const flag = rest[i++];
+      if (flag === '--bg') params.wait = false;
+      else if (flag === '--no-parent') params.no_parent = true;
+      else if (flag === '--no-notify') params.no_notify = true;
+      else if (flag === '--keep') params.keep = true;
+      else if (flag === '--parent' && i < rest.length) params.parent = rest[i++];
+      else if (flag === '--on' && i < rest.length) params.on = rest[i++];
+      else if (flag === '--name' && i < rest.length) params.name = rest[i++];
+      else if (flag === '--cwd' && i < rest.length) params.cwd = rest[i++];
+      else return;
+    }
+    if (rest[i] !== '--') return;
+    params.argv = rest.slice(i + 1);
+    return ['terminal.run', params];
+  }
+  if (cmd === 'exec') {
+    const params = {};
+    let i = 0;
+    while (i < rest.length && rest[i] !== '--') {
+      const flag = rest[i++];
+      if (flag === '--on' && i < rest.length) params.on = rest[i++];
+      else if (flag === '--timeout' && i < rest.length) params.timeout = Number(rest[i++]);
+      else return;
+    }
+    if (rest[i] !== '--') return;
+    params.argv = rest.slice(i + 1);
+    return ['machine.exec', params];
+  }
+}
+
 // The runner owns the pinned session, isolated environment and subprocess slots.
 // This adapter owns only the public-to-Core contract; it never retries mutations.
 export function createCoreBackend(runner) {
   async function call(args, signal, budget) {
+    if (typeof runner.rpc === 'function') {
+      const mapped = toRpc(args);
+      if (mapped) return coreResult(await runner.rpc(mapped[0], mapped[1], signal, budget));
+    }
     return coreResult(await runner.run(['--json', ...args], signal, budget));
   }
   async function guarded(action) {
@@ -161,16 +265,66 @@ export function createCoreBackend(runner) {
           truncated: !data.complete, ...(data.why == null ? {} : { why: data.why }) };
       }
       if (verb === 'send') {
-        if (!Array.isArray(options) || options.length !== 1 || typeof options[0] !== 'string' || options[0].includes('\0')) {
+        if (!Array.isArray(options) || !options.length || options.some(v => typeof v !== 'string' || v.includes('\0'))) {
           throw new BridgeError('invalid_arguments');
         }
-        const result = await call(['send', id, '--', options[0]], signal);
-        if (result.code !== 'ok') return { ...result, stdout: '' };
+        let wait = false, timeout;
+        let i = 0;
+        while (i < options.length - 1) {
+          const arg = options[i];
+          if (arg === '--wait' && !wait) { wait = true; i++; continue; }
+          const [flag, inline] = arg.split(/=(.*)/s, 2);
+          if (flag === '--timeout' && timeout === undefined) {
+            const value = inline ?? options[++i];
+            if (value === undefined || i >= options.length - 1) throw new BridgeError('invalid_arguments');
+            timeout = integer(value);
+            i++;
+            continue;
+          }
+          throw new BridgeError('invalid_arguments');
+        }
+        const text = options[i];
+        if (!text || (timeout !== undefined && !wait)) throw new BridgeError('invalid_arguments');
+        if (!wait) {
+          const result = await call(['send', id, '--', text], signal);
+          if (result.code !== 'ok') return { ...result, stdout: '' };
+          const data = json(result);
+          requireData(object(data) && optionalString(data.status) && turnValid(data.turn) &&
+            (data.started === null || typeof data.started === 'boolean'));
+          return output({ ...result, pane_id: pane.pane_id, state: data.status ?? 'unknown' },
+            { pane_id: pane.pane_id, status: data.status ?? null, turn: data.turn, started: data.started });
+        }
+        if (!Number.isSafeInteger(waitMaxMs) || waitMaxMs < 1) throw new BridgeError('invalid_arguments');
+        const ms = Math.min(waitMaxMs, timeout === undefined ? waitMaxMs : timeout);
+        let result = await call(['send', id, '--wait', '--timeout', String(ms / 1000), '--', text], signal, { timeoutMs: ms + 2000 });
+        const meta = { pane_id: pane.pane_id, wait_timeout_ms: ms };
+        if (result.code === 'timeout') {
+          return {
+            ...result, ...failure('wait_timeout', 'Input may have been sent and the wait timed out. Inspect get and read before taking another action; do not resend.'),
+            ...meta, state: 'unknown',
+          };
+        }
+        if (result.code !== 'ok') return { ...result, stdout: '', ...meta };
         const data = json(result);
+        const w = data.wait;
         requireData(object(data) && optionalString(data.status) && turnValid(data.turn) &&
-          (data.started === null || typeof data.started === 'boolean'));
-        return output({ ...result, pane_id: pane.pane_id, state: data.status ?? 'unknown' },
-          { pane_id: pane.pane_id, status: data.status ?? null, turn: data.turn, started: data.started });
+          (data.started === null || typeof data.started === 'boolean') &&
+          object(w) && typeof w.ended === 'boolean' && typeof w.reason === 'string' &&
+          optionalString(w.status) && turnValid(w.turn) &&
+          ['exit_code', 'signal'].every(key => w[key] == null || Number.isSafeInteger(w[key])));
+        const payload = {
+          pane_id: pane.pane_id, status: data.status ?? null, turn: data.turn, started: data.started,
+          wait: {
+            ended: w.ended, reason: w.reason, status: w.status ?? null, turn: w.turn,
+            exit_code: w.exit_code ?? null, signal: w.signal ?? null,
+          },
+        };
+        result = output(result, payload);
+        return {
+          ...result,
+          ...(!w.ended ? failure('wait_timeout', 'Input was sent, but the turn did not finish within the wait limit. Inspect get/read or wait again; do not resend.') : {}),
+          ...meta, state: w.status ?? data.status ?? 'unknown',
+        };
       }
       if (verb === 'wait') {
         const opts = flags(options, ['--timeout', '--match']);

@@ -268,6 +268,75 @@ test('a queued job never follows a replacement process or retries an uncertain s
   assert.equal(recovered.get(waiting.job.id).state, 'queued');
 });
 
+test('cancelling queued jobs unblocks successors without interrupting; active interrupt checks process identity', async t => {
+  const { input, ctx, core, record, jobs } = await gateway(t);
+  const interrupts = [];
+  ctx.controls = {
+    async execute(args) {
+      interrupts.push(args);
+      return { code: 'ok', stdout: JSON.stringify({ pane_id: args[1], key: 'esc', outcome: 'stopped' }) };
+    },
+  };
+  record.status.state = 'working';
+  const first = await jobs.delegateOwned({ ...input, request: 'q-1', task: 'first queued' });
+  const second = await jobs.delegateOwned({ ...input, request: 'q-2', task: 'second queued' });
+  assert.equal((await jobs.resultOwned({ request: 'q-1' })).job.id, first.job.id);
+
+  // Cancelling a queued job must not interrupt the running process and must unblock the next queued job.
+  const cancelledQueued = await jobs.cancelOwned({ request: 'q-1', interrupt: true });
+  assert.equal(cancelledQueued.interrupted, false);
+  assert.deepEqual(interrupts, []);
+
+  record.status.state = 'idle';
+  await jobs.refresh();
+  assert.equal(core.sends.length, 1);
+  assert.equal(core.sends[0].at(-1), 'second queued');
+
+  // Interrupting an active job must skip hc interrupt if the process was replaced.
+  record.pid++;
+  const replaced = await jobs.cancelOwned({ id: second.job.id, interrupt: true });
+  assert.equal(replaced.interrupted, false);
+  assert.deepEqual(interrupts, []);
+
+  // Matching pid/created_ms sends hc interrupt and stops tracking.
+  record.status.state = 'idle';
+  const live = await jobs.delegateOwned({ ...input, request: 'q-3', task: 'runaway' });
+  const stopped = await jobs.cancelOwned({ id: live.job.id, interrupt: true });
+  assert.equal(stopped.interrupted, true);
+  assert.equal(stopped.job.state, 'stopped');
+  assert.deepEqual(interrupts, [['interrupt', 'core:t1']]);
+});
+
+test('standalone delegate queues busy Pi panes in order and resumes on refresh', async t => {
+  const { ctx, core, record, jobs, exchange } = await gateway(t);
+  ctx.controls = {
+    async execute([verb, paneId, expected, text]) {
+      assert.equal(verb, 'guarded-send');
+      core.sends.push([verb, paneId, expected, text]);
+      record.status.state = 'working';
+      return { code: 'ok', stdout: JSON.stringify({ pane_id: paneId, turn: record.turn, started: true }) };
+    },
+  };
+  record.status.state = 'working';
+  const res = JSON.parse((await jobs.execute(['delegate', 'sa-1', 'core:t1', 'queued standalone'])).stdout);
+  assert.equal(res.jobs.length, 1);
+  assert.equal(res.jobs[0].state, 'queued');
+  assert.ok(!('task' in res.jobs[0]));
+  assert.equal(core.sends.length, 0);
+
+  record.status.state = 'idle';
+  await jobs.refresh();
+  assert.equal(core.sends.length, 1);
+  const prompt = core.sends[0][3];
+  assert.match(prompt, /queued standalone$/);
+  await exchange(prompt, 'standalone answer');
+  record.turn++;
+  record.status.state = 'done';
+  const result = JSON.parse((await jobs.execute(['result', res.jobs[0].id])).stdout);
+  assert.equal(result.available, true);
+  assert.equal(result.text, 'standalone answer');
+});
+
 test('a replayed completion delivers only ID and outcome with the original transition key', async t => {
   const herdrState = await state(t);
   const deliveries = [];

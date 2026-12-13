@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createCoreBackend } from '../src/core.mjs';
 import { dispatchAgent, prepareAgent } from '../src/agent-dispatch.mjs';
+import { dispatch, prepare } from '../src/job-dispatch.mjs';
 
 test('gateway rejects commands and control bytes before resolving a target', async () => {
   const ctx = { targetPane: () => assert.fail('unexpected target lookup') };
@@ -69,4 +73,58 @@ test('tracked input pins workspace, terminal, process and turn for guarded idle 
     assert.deepEqual(await dispatchAgent(ctx, store, await start()), { state: 'uncertain', reason: 'receipt_mismatch' });
   }
   assert.equal(sends.length, 4, 'no replay after an uncertain acknowledgement');
+});
+
+test('standalone delegate accepts idle and stable done Pi panes while pinning process and turn', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'herdr-standalone-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'session.jsonl');
+  await writeFile(path, JSON.stringify({ type: 'session', version: 3, id: 'session' }) + '\n');
+  const base = { address: 't1', cwd: dir, state: 'live', turn: 3, created_ms: 1000, pid: 45,
+    status_ms: 2500, status: { app: 'pi', state: 'done' }, labels: { 'pi.session_file': path } };
+  let record = base, receipt;
+  const calls = [];
+  const coreBackend = createCoreBackend({ async run(args) {
+    if (args[1] === 'get') return { exit_code: 0, stdout: JSON.stringify(record) };
+    calls.push(args);
+    return { exit_code: 0, stdout: JSON.stringify({ status: record.status.state, turn: record.turn, started: true, ...receipt }) };
+  } });
+  const ctx = {
+    coreBackend,
+    controls: {
+      async execute(args) {
+        calls.push(args);
+        return { code: 'ok', stdout: JSON.stringify({ pane_id: 'core:t1', turn: record.turn, started: true }) };
+      },
+    },
+    targetPane: async () => ({ runtime: 'core', pane: await coreBackend.pane('t1') }),
+  };
+  const store = { save: (_job, state, reason) => ({ state, reason }) };
+
+  record = { ...base, turn: 0 };
+  await assert.rejects(prepare(ctx, 'k0', 'core:t1', 'task'), { code: 'target_busy' });
+
+  record = base;
+  const prepared = await prepare(ctx, 'k1', 'core:t1', 'task');
+  for (const changed of [{ status_ms: 2600 }, { turn: 4 }, { pid: 46 }, { created_ms: 2000 },
+    { cwd: dir + '-other' }, { status: { app: 'pi', state: 'idle' } }]) {
+    record = { ...base, ...changed };
+    assert.deepEqual(await dispatch(ctx, store, prepared), { state: 'failed', reason: 'target_changed' });
+  }
+  assert.equal(calls.length, 0);
+
+  record = base;
+  assert.deepEqual(await dispatch(ctx, store, prepared), { state: 'sent', reason: undefined });
+  assert.deepEqual(calls, [['--json', 'send', 't1', '--', prepared.prompt]]);
+
+  receipt = { status: 'working' };
+  assert.deepEqual(await dispatch(ctx, store, await prepare(ctx, 'k2', 'core:t1', 'task')),
+    { state: 'uncertain', reason: 'receipt_mismatch' });
+
+  receipt = undefined;
+  calls.length = 0;
+  record = { ...base, status: { app: 'pi', state: 'idle' } };
+  const idleItem = await prepare(ctx, 'k3', 'core:t1', 'task');
+  assert.deepEqual(await dispatch(ctx, store, idleItem), { state: 'sent', reason: undefined });
+  assert.deepEqual(calls, [['guarded-send', 'core:t1', 'idle', idleItem.prompt]]);
 });

@@ -32,19 +32,23 @@ export function openJobs(ctx) {
   // idempotency key in one transaction before any irreversible input.
   // active=1 owns the unique reservation. active=2 waits in insertion
   // order and blocks new reservations, including standalone delegates.
-  function reserve(jobs, fingerprint, gatewayTask) {
+  function reserve(jobs, fingerprint, prompts) {
+    if (new Set(jobs.map(job => job.pane_id)).size !== jobs.length) {
+      throw new BridgeError('target_busy', 'Use distinct panes within one batch.');
+    }
     db.exec('BEGIN IMMEDIATE');
     try {
       const replay = existing(jobs[0].request, fingerprint);
       if (!replay) {
-        for (const job of jobs) {
+        for (let i = 0; i < jobs.length; i++) {
+          const job = jobs[i];
           if (db.prepare('SELECT id FROM jobs WHERE pane=? AND active<>0').get(job.pane_id)) {
-            if (job.owner !== 'gateway') {
-              throw new BridgeError('target_busy', 'Use distinct panes without active jobs. Inspect jobs first.');
-            }
             job.state = 'queued';
           }
-          if (job.state === 'queued') job.task = gatewayTask;
+          if (job.state === 'queued') {
+            const task = Array.isArray(prompts) ? prompts[i] : prompts;
+            if (task !== undefined) job.task = task;
+          }
           db.prepare('INSERT INTO jobs VALUES(?,?,?,?,?,0,?)')
             .run(job.id, job.request, fingerprint, job.pane_id, job.state === 'queued' ? 2 : 1, JSON.stringify(job));
         }
@@ -98,6 +102,12 @@ export function openJobs(ctx) {
     get, existing, reserve, save, publish,
     answer: id => parse(db.prepare('SELECT data FROM agent_results WHERE id=?').get(id)),
     list: offset => db.prepare('SELECT data FROM jobs ORDER BY rowid DESC LIMIT 51 OFFSET ?').all(offset).map(parse),
+    byRequest: request => db.prepare('SELECT data FROM jobs WHERE request=? ORDER BY rowid').all(request).map(parse),
+    all: () => db.prepare('SELECT data FROM jobs ORDER BY rowid DESC').all().map(parse),
+    queueDepths: () => new Map(
+      db.prepare('SELECT pane, count(*) AS n FROM jobs WHERE active<>0 GROUP BY pane').all()
+        .map(row => [row.pane, row.n]),
+    ),
     pending: () => db.prepare('SELECT data FROM jobs WHERE active=1 OR pending=1').all().map(parse),
     heads: () => db.prepare(`SELECT data FROM jobs WHERE rowid IN (
       SELECT MIN(rowid) FROM jobs WHERE active<>0 GROUP BY pane
