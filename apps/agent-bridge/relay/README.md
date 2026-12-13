@@ -2,6 +2,8 @@
 
 The relay connects WhatsApp to your agents and sends signed [MCP Events](https://developers.openai.com/plugins/build/mcp-events) to ChatGPT Dot. WhatsApp works without Discord. Only Dot needs a Site. Keep [shared](../shared/) beside this directory, including its package manifest.
 
+For optional [Herdr notifications](../herdr/), run `herdr.ts` separately. It needs no chat configuration.
+
 ## Install
 
 Use Node.js 24 or newer on Linux. Run these commands from `apps/agent-bridge/relay`. Create a private state directory outside the checkout. The relay stores subscription secrets, pending events, message text and reply destinations alongside `DOT_RELAY_DB`. Keep this directory private and persistent.

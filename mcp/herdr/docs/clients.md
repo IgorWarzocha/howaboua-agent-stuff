@@ -2,7 +2,7 @@
 
 Use the URL verified during setup. These examples use `https://herdr-mcp.example.com/mcp`. A Tailscale route instead ends in `/herdr-mcp`. The setup agent should substitute the real URL before handing over a template.
 
-**Supported MCP revisions: 2025-03-26, 2025-06-18 and 2026-07-28 over Streamable HTTP.** A 2025 client's `initialize` request receives its requested version when supported. The official SDK handles negotiation. The 2026 protocol uses `server/discover` and supports push subscriptions. These MCP client revisions are independent of the installed TUI and Core versions. The same connector controls both local runtimes and Core's configured remote machines.
+**Supported MCP revisions: 2025-03-26, 2025-06-18 and 2026-07-28 over Streamable HTTP.** A 2025 client's `initialize` request receives its requested version when supported. The official SDK handles negotiation. The 2026 protocol uses `server/discover` and supports push subscriptions. One connection controls Core on the bridge host and its configured remote machines. The optional [App commands](app.md) use the same connection.
 
 For bearer-token clients, paste the existing token directly into the client's protected header field, or load it into the desktop client's environment. Never send it through chat. Optional OAuth supports clients without a custom-header field.
 
@@ -72,13 +72,13 @@ Ordinary tools and waits work with all three supported revisions. Push requires 
 
 The endpoint is stateless and POST-only. A standalone GET receives 405 by design; a successful Streamable HTTP initialization does not need that GET stream. The deployment gate checks both 2025 initialization versions and subsequent tool calls before restarting.
 
-Ask the connected agent to call `herdr_skill`, then `herdr` with `{"args":["list"]}`. Both must succeed before calling setup complete. `herdr_skill` returns the unified bridge guide, and `list` merges local TUI panes and local and remote Core terminals. Use the returned `pane_id`, including the `core:` prefix and remote machine ID for Core. To use a name on another machine, prefix the command with `--machine <name-or-ID>`. If one runtime is unavailable, name resolution fails closed. Use an explicit known ID on the available runtime.
+Ask the connected agent to call `herdr_skill`, then `herdr` with `{"args":["list"]}`. Both must succeed before calling setup complete. Choose a returned `pane_id` such as `core:t1` or `core:<machine-ID>/t1`. To use a name on another machine, prefix the command with `--machine <name-or-ID>`. If the client disconnects during a [tracked job](jobs.md), use `jobs` and `result <id>` after reconnecting.
 
 Core programs without reported agent status wait for process exit. Core output matches watch only new output after the wait starts. Neither unknown status nor successful input delivery proves completion.
 
 Each wait allows 90 seconds by default; tool discovery reports the configured ceiling for this bridge. On `wait_timeout`, read with `--source visible` if looking for a reply, even when state is still working. If the result is still needed, call `wait` again with the same target, condition and timeout until it is ready or the user's overall deadline is reached. Do not resend the task.
 
-`HERDR_MCP_WAIT_MAX` sets the bridge ceiling in milliseconds, default `90000`. Configure the client's **tool request timeout** above that budget, allowing for cleanup and the final state check. With SDK v2, pass `{ timeout: 100000 }` as the second argument to `client.callTool(params, options)`. Its default is only 60000 ms. For a local or long-tolerant client, `HERDR_MCP_WAIT_MAX=600000` still permits ten-minute waits, provided the client timeout is longer, such as 620000 ms.
+`HERDR_MCP_WAIT_MAX` sets the bridge ceiling in milliseconds, default `90000`. Configure the client's **tool request timeout** above that budget, allowing for routing and cleanup. With SDK v2, pass `{ timeout: 100000 }` as the second argument to `client.callTool(params, options)`. Its default is only 60000 ms. For a local or long-tolerant client, `HERDR_MCP_WAIT_MAX=600000` still permits ten-minute waits, provided the client timeout is longer, such as 620000 ms.
 
 Tool responses stream over HTTP with protocol-level keepalive comments every 15 seconds. These carry no model-visible messages and do not cost repeated tool calls. They protect against idle proxy timeouts, but cannot extend a client's hard deadline. This is streaming within Streamable HTTP, not the legacy SSE connector type.
 
@@ -87,9 +87,9 @@ Earlier Grok Bot testing accepted a 90-second wait and a call that returned at 9
 For a connection with that shorter limit, tell its agent to use this on every wait, substituting the actual pane ID:
 
 ```json
-{"args":["wait","w1:p1","--timeout","25000"]}
+{"args":["wait","core:t1","--timeout","25000"]}
 ```
 
-This per-call setting needs no service restart and leaves other clients unchanged. Allow up to four additional seconds for cleanup and a state check. If every client of a bridge needs the lower ceiling, set `HERDR_MCP_WAIT_MAX=25000` in its service environment and restart only with deployment approval. The setting is bridge-wide, not per connector.
+This per-call setting needs no service restart and leaves other clients unchanged. Allow extra time for routing and the two-second cleanup margin. If every client of a bridge needs the lower ceiling, set `HERDR_MCP_WAIT_MAX=25000` in its service environment and restart only with deployment approval. The setting is bridge-wide, not per connector.
 
 Verify the selected client and tunnel on an existing working pane with an explicit target. Do not launch work or change a pane merely to test waiting without permission. A gateway timeout calls for a shorter wait or a longer client deadline, not another prompt. See [SKILL.md](../SKILL.md#watching-a-pane) for the monitoring pattern.

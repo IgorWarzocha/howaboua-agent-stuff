@@ -2,14 +2,15 @@
   "name": "herdr-mcp",
   "private": true,
   "version": "0.3.0",
-  "description": "Thin MCP pass-through to the Herdr CLI: two tools (herdr_skill, herdr) so remote agents can list, read and message your Herdr panes.",
+  "description": "Standalone MCP server for Herdr terminals, App workspaces, tracked Pi jobs and local activity watches.",
   "license": "MIT",
   "author": "Igor Warzocha",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/IgorWarzocha/herdr-mcp.git"
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "mcp/herdr"
   },
-  "homepage": "https://github.com/IgorWarzocha/herdr-mcp#readme",
+  "homepage": "https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/mcp/herdr#readme",
   "keywords": [
     "mcp",
     "herdr",
@@ -25,6 +26,7 @@
   "files": [
     "bin",
     "src",
+    "pi",
     "systemd",
     "launchd",
     "docs",

@@ -17,8 +17,11 @@ export interface Connector {
 type Inbox =
 	| Connector
 	| {
-			event: "github.issue_opened" | "github.issue_comment_created";
-			ingest(data: Data): { id: string; stamp: string } | null;
+			event:
+				| "github.issue_opened"
+				| "github.issue_comment_created"
+				| "herdr.activity";
+			ingest(data: Data): { id: string; stamp: string; payload?: Data } | null;
 	  };
 
 const schema = `
@@ -56,7 +59,7 @@ export async function runInbox(
 		db.exec(schema);
 		if (connector.event === "whatsapp.wake") db.exec("PRAGMA secure_delete=ON");
 		const time = now();
-		// GitHub stores only issue keys, which must outlive webhook redeliveries.
+		// Notification keys must outlive upstream retries.
 		if ("retention" in connector)
 			db.prepare("DELETE FROM messages WHERE received<=?").run(
 				time - connector.retention,
@@ -167,11 +170,12 @@ async function ingest(
 		stamp: string;
 		text: string | null;
 		target: string | null;
+		payload?: Data;
 	};
 	if (!("eligible" in connector)) {
-		const issue = connector.ingest(data);
-		if (!issue) return [202, {}];
-		message = { ...issue, text: null, target: null };
+		const notification = connector.ingest(data);
+		if (!notification) return [202, {}];
+		message = { ...notification, text: null, target: null };
 	} else {
 		const chat = connector.ingest(data);
 		if (!chat || !connector.eligible(chat.target)) return [403, {}];
@@ -179,12 +183,18 @@ async function ingest(
 	}
 	if (!db.prepare("SELECT 1 FROM subscriptions").get()) return [503, {}];
 	const { id, text, target, stamp } = message;
+	const activity = connector.event === "herdr.activity";
 	transaction(db, () => {
+		// A vanished callback must not acknowledge an undelivered Herdr outbox item.
+		// Keep its original timestamp on retries while the subscription survives.
+		if (activity)
+			db.prepare(`DELETE FROM messages WHERE id=? AND received IS NULL
+				AND NOT EXISTS (SELECT 1 FROM pending WHERE mid=?)`).run(id, id);
 		const insert = db
 			.prepare(
 				"INSERT OR IGNORE INTO messages(id,text,reply,received) VALUES (?,?,?,?)",
 			)
-			.run(id, text, target, time);
+			.run(id, text, target, activity ? null : time);
 		if (insert.changes)
 			db.prepare("INSERT INTO pending SELECT ?,id,? FROM subscriptions").run(
 				id,
@@ -203,15 +213,19 @@ async function ingest(
 			eventId: name.split(".")[0] + "_" + id,
 			name,
 			timestamp: row.stamp,
-			data: { id },
+			data: message.payload ?? { id },
 			cursor: null,
 		};
 		const status = await deliver(host, row, event);
 		const success = status >= 200 && status < 300;
 		if (status === 410)
 			db.prepare("DELETE FROM subscriptions WHERE id=?").run(row.id);
-		else if (success || status === 413)
-			db.prepare("DELETE FROM pending WHERE mid=? AND sid=?").run(id, row.id);
+		else if (success || (!activity && status === 413))
+			transaction(db, () => {
+				if (activity)
+					db.prepare("UPDATE messages SET received=? WHERE id=?").run(time, id);
+				db.prepare("DELETE FROM pending WHERE mid=? AND sid=?").run(id, row.id);
+			});
 		if (!success) failed = true;
 	}
 	return [failed ? 502 : 200, {}];

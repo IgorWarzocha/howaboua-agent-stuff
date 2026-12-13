@@ -9,23 +9,16 @@ import { createRunner } from '../src/bridge.mjs';
 import { checkCoreVersion } from '../src/server.mjs';
 
 export async function coreSmoke(cfg, root) {
-  const runner = createRunner({ ...cfg, binary: cfg.coreBinary, runtime: 'core', home: root,
+  const runner = createRunner({ ...cfg, binary: cfg.coreBinary, home: root,
     coreSession: `mcp-${randomBytes(5).toString('hex')}`, coreSocket: join(root, 'core.sock'),
     configHome: join(root, 'core-config'), stateHome: join(root, 'core-state'), runtimeDir: join(root, 'run') });
-  const remoteRoot = join(root, 'remote');
-  const remoteSession = `mcp-${randomBytes(5).toString('hex')}`;
-  const remoteSocket = join(remoteRoot, 'core.sock');
-  const remote = createRunner({ ...cfg, binary: cfg.coreBinary, runtime: 'core', home: remoteRoot,
-    coreSession: remoteSession, coreSocket: remoteSocket, configHome: join(remoteRoot, 'config'),
-    stateHome: join(remoteRoot, 'state'), runtimeDir: join(remoteRoot, 'run') });
+  let remote;
   try {
-    let version;
-    try { version = await runner.run(['--version']); }
-    catch (error) { if (error.code === 'ENOENT' && !cfg.coreRequired) { runner.stop(); remote.stop(); return; } throw error; }
+    const version = await runner.run(['--version']);
     assert.equal(version.exit_code, 0, 'Core version probe failed');
     checkCoreVersion(version.stdout);
     await mkdir(join(root, 'run'), { recursive: true, mode: 0o700 });
-  } catch (error) { runner.stop(); remote.stop(); throw error; }
+  } catch (error) { runner.stop(); throw error; }
   const command = async (which, args) => {
     const result = await which.run(['--json', ...args]);
     assert.equal(result.exit_code, 0, `private Core ${args[0]} failed`);
@@ -33,7 +26,6 @@ export async function coreSmoke(cfg, root) {
     return JSON.parse(result.stdout);
   };
   const cli = args => command(runner, args);
-  const remoteCli = args => command(remote, args);
   return {
     runner,
     async exercise(call) {
@@ -53,7 +45,7 @@ export async function coreSmoke(cfg, root) {
         'rl.on("line", line => { status("working"); fs.writeFileSync(process.argv[1],line); process.stdout.write(line + "\\n"); setTimeout(() => status("idle"), 1000); });',
       ].join('\n');
       const created = await call(['spawn', '--name', 'core-smoke', '--cwd', root, '--', process.execPath, '-e', program, received]);
-      assert.match(created.pane_id, /^core:t[0-9a-z]+$/, 'new programs must prefer Core');
+      assert.match(created.pane_id, /^core:t[0-9a-z]+$/);
       const target = created.pane_id;
       const id = target.slice('core:'.length);
       await cli(['label', id, `pi.session_file=${sessionFile}`]);
@@ -73,7 +65,14 @@ export async function coreSmoke(cfg, root) {
       if (process.platform !== 'win32') {
         // The transport is a local SSH-like command, not a connection to a real host.
         // It executes Core's supplied remote shell line in a completely separate home.
+        const remoteRoot = join(root, 'remote');
+        const remoteSession = `mcp-${randomBytes(5).toString('hex')}`;
+        const remoteSocket = join(remoteRoot, 'core.sock');
         await mkdir(join(remoteRoot, 'run'), { recursive: true, mode: 0o700 });
+        remote = createRunner({ ...cfg, binary: cfg.coreBinary, home: remoteRoot,
+          coreSession: remoteSession, coreSocket: remoteSocket, configHome: join(remoteRoot, 'config'),
+          stateHome: join(remoteRoot, 'state'), runtimeDir: join(remoteRoot, 'run') });
+        const remoteCli = args => command(remote, args);
         const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
         const wrapper = join(root, 'remote-via');
         const remotePath = `${dirname(process.execPath)}:${cfg.path}`;
@@ -84,7 +83,7 @@ export async function coreSmoke(cfg, root) {
         await chmod(wrapper, 0o700);
         const remoteInfo = await remoteCli(['server', 'status']);
         const machineId = remoteInfo.core.id;
-        const added = await cli(['machine', 'add', '--name', 'box', '--via', wrapper]);
+        const added = await cli(['machine', 'add', '--name', 'box', '--via', quote(wrapper)]);
         assert.equal(added.id, machineId);
         const connectedDeadline = Date.now() + 10000;
         while ((await cli(['machine', 'ls'])).machines.find(machine => machine.id === machineId)?.state !== 'connected') {
@@ -161,8 +160,8 @@ export async function coreSmoke(cfg, root) {
     async close() {
       try { await runner.run(['server', 'stop'], undefined, { timeoutMs: 5000 }); }
       finally {
-        try { await remote.run(['server', 'stop'], undefined, { timeoutMs: 5000 }); }
-        finally { runner.stop(); remote.stop(); }
+        try { await remote?.run(['server', 'stop'], undefined, { timeoutMs: 5000 }); }
+        finally { runner.stop(); remote?.stop(); }
       }
     },
   };

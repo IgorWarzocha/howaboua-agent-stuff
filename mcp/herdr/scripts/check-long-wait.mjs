@@ -6,15 +6,16 @@ import { tmpdir } from 'node:os';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createRunner } from '../src/bridge.mjs';
 import { createHandler } from '../src/http.mjs';
+import { createRuntimes } from '../src/runtimes.mjs';
 
 async function checkWait(version) {
   const childRunner = createRunner({binary: process.execPath, home: tmpdir(), path: process.env.PATH});
   let commands = 0, streamText = '';
-  const runner = { run(args, signal, options) {
-    assert.equal(args[1], 'wait');
+  const runner = createRuntimes({ core: { run(args, signal, options) {
+    assert.deepEqual(args, ['--json', 'wait', 't1', '--timeout', '90']);
     commands++;
-    return childRunner.run(['-e', 'setTimeout(()=>console.log(JSON.stringify({result:{agent:{agent_status:"done"}}})),65000)'], signal, options);
-  }};
+    return childRunner.run(['-e', 'setTimeout(()=>console.log(JSON.stringify({terminal:"t1",ended:true,reason:"status",status:"idle",turn:1})),65000)'], signal, options);
+  } } });
   const handler = createHandler({token: 'isolated-smoke-token', runner, origins: []});
   const http = createServer(handler);
   http.requestTimeout = 15000;
@@ -42,7 +43,7 @@ async function checkWait(version) {
     });
     await client.connect(transport);
     assert.equal(client.getNegotiatedProtocolVersion(), version);
-    const response = await client.callTool({name: 'herdr', arguments: {args: ['agent', 'wait', 'smoke-agent']}}, {timeout: 75000});
+    const response = await client.callTool({name: 'herdr', arguments: {args: ['wait', 'core:t1']}}, {timeout: 75000});
     const result = JSON.parse(response.content[0].text);
     assert.equal(response.isError, false);
     assert.equal(result.code, 'ok');

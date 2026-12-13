@@ -1,6 +1,6 @@
 import { ResourceNotFoundError, Server } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { executeCommand, normalize } from './bridge.mjs';
+import { normalize } from './bridge.mjs';
 import { PANES_URI } from './directory.mjs';
 import { failure, toolResult } from './errors.mjs';
 
@@ -20,7 +20,7 @@ export function createMcpServer({ runner, updates, waitMaxMs, era }) {
     { name: 'herdr_skill', description: 'Read the terminal and agent control guide', inputSchema: inputSchemas.herdr_skill },
     {
       name: 'herdr', inputSchema: inputSchemas.herdr,
-      description: `Control terminals and agents on configured machines. Wait ceiling ${waitMaxMs} ms. Sending confirms delivery, not completion. Read herdr_skill for syntax.`,
+      description: `Manage agents, layouts, tracked jobs and watches. Read herdr_skill for commands. Wait ceiling ${waitMaxMs} ms. Sending confirms delivery, not completion.`,
     },
   ] }));
 
@@ -35,10 +35,10 @@ export function createMcpServer({ runner, updates, waitMaxMs, era }) {
       : 'Supply a JSON arguments object. herdr_skill needs no arguments.'));
     let args = ['--skill'];
     if (name === 'herdr') {
-      try { args = normalize(input.data); }
+      try { args = normalize(input.data, runner.operations); }
       catch (error) { return toolResult(failure('invalid_arguments', error.message)); }
     }
-    const result = await executeCommand(runner, args, ctx.mcpReq.signal, waitMaxMs);
+    const result = await runner.execute(args, ctx.mcpReq.signal, waitMaxMs);
     if (name === 'herdr_skill') {
       if (result.code === 'ok') return { content: [{ type: 'text', text: result.stdout }] };
       if (result.code === 'truncated') {

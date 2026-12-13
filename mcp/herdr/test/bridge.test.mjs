@@ -10,7 +10,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { createRunner, normalize } from '../src/bridge.mjs';
 import { createHandler } from '../src/http.mjs';
 import { latestReply } from '../src/reply.mjs';
-import { createRuntimes } from '../src/runtimes.mjs';
+import { createRuntimes, RUNTIME_GUIDE } from '../src/runtimes.mjs';
 import { serviceCheckArguments } from '../scripts/restart.mjs';
 
 const ok = { exit_code: 0, stdout: '', stderr: '', timed_out: false, truncated: false, cancelled: false };
@@ -18,9 +18,8 @@ const json = value => ({ ...ok, stdout: JSON.stringify(value) });
 
 test('HTTP rejects unauthorised callers and still accepts the Grok MCP revision', async t => {
   let calls = 0;
-  const handler = createHandler({ token: 'private-test-token', origins: [], runner: {
-    async run() { calls++; return { ...ok, stdout: 'guide' }; },
-  } });
+  const runner = createRuntimes({ core: { async run() { calls++; return json({ terminals: [] }); } } });
+  const handler = createHandler({ token: 'private-test-token', origins: [], runner });
   const http = createServer(handler);
   http.listen(0, '127.0.0.1'); await once(http, 'listening');
   const url = new URL(`http://127.0.0.1:${http.address().port}/mcp`);
@@ -41,36 +40,25 @@ test('HTTP rejects unauthorised callers and still accepts the Grok MCP revision'
     requestInit: { headers: { Authorization: 'Bearer private-test-token' } },
   }));
   assert.equal(client.getNegotiatedProtocolVersion(), '2025-03-26');
-  assert.equal((await client.callTool({ name: 'herdr_skill', arguments: {} })).content[0].text, 'guide');
+  assert.equal((await client.callTool({ name: 'herdr_skill', arguments: {} })).content[0].text, RUNTIME_GUIDE);
 });
 
-test('routing rejects ambiguous identities and never retries a Core mutation on TUI', async () => {
+test('ambiguous Core labels block input and failed launches are never retried', async () => {
   const mutations = [];
-  const runtimes = createRuntimes({
-    tui: { async run(args) {
-      if (args[0] === 'api') return json({ result: { snapshot: {
-        workspaces: [{ workspace_id: 'w1' }], tabs: [{ workspace_id: 'w1', tab_id: 'w1:t1' }],
-        panes: [{ pane_id: 'w1:p1', workspace_id: 'w1', tab_id: 'w1:t1' }],
-        agents: [{ pane_id: 'w1:p1', name: 'reviewer', agent: 'pi' }],
-      } } });
-      mutations.push(['tui', ...args]); return ok;
-    } },
-    core: { async run(args) {
-      if (args[1] === 'ls') return json({ terminals: [{ address: 't1', name: 'reviewer',
-        agent: 'pi', status: 'idle', turn: 0, state: 'live', cwd: '/project' }] });
-      mutations.push(['core', ...args]);
-      return { ...ok, exit_code: 1, stderr: 'private diagnostic' };
-    } },
-  });
-  assert.equal((await runtimes.execute(['send', 'reviewer', 'hello'])).code, 'ambiguous_target');
+  const runtimes = createRuntimes({ core: { async run(args) {
+    if (args[1] === 'ls') return json({ terminals: ['t1', 't2'].map(address => ({
+      address, where: 'review', agent: 'pi', status: 'idle', turn: 0, state: 'live', cwd: '/project',
+    })) });
+    mutations.push(args);
+    return { ...ok, exit_code: 1, stderr: 'private diagnostic' };
+  } } });
+  assert.equal((await runtimes.execute(['send', 'review', 'hello'])).code, 'ambiguous_target');
   assert.equal((await runtimes.execute(['send', 'core:tester', 'hello'])).code, 'invalid_arguments');
   assert.deepEqual(mutations, []);
-  assert.equal((await runtimes.execute(['spawn', '--', 'pi'])).code, 'command_failed');
-  assert.deepEqual(mutations, [['core', '--json', 'run', '--bg', '--no-parent', '--', 'pi']]);
-  mutations.length = 0;
-  const args = ['agent', 'prompt', 'w1:p1', 'hello', '--wait'];
-  assert.equal((await runtimes.execute(normalize({ args }))).code, 'ok');
-  assert.deepEqual(mutations, [['tui', ...args]], 'raw flags must not become prompt text');
+  const failed = await runtimes.execute(['spawn', '--', 'pi']);
+  assert.equal(failed.code, 'command_failed');
+  assert.ok(!JSON.stringify(failed).includes('private diagnostic'));
+  assert.deepEqual(mutations, [['--json', 'run', '--bg', '--no-parent', '--', 'pi']]);
 });
 
 test('machine routing scopes duplicate IDs, preserves payloads and never falls back locally', async () => {
@@ -90,7 +78,7 @@ test('machine routing scopes duplicate IDs, preserves payloads and never falls b
   const inventory = JSON.parse((await runtimes.execute(['list'])).stdout);
   assert.deepEqual(inventory.panes.map(pane => pane.pane_id).sort(), [`core:${id}/t1`, 'core:t1'].sort());
   assert.equal(inventory.machines.find(machine => machine.id === offline).state, 'unreachable');
-  const scoped = normalize({ command: '--machine desktop send worker "--machine offline"' });
+  const scoped = normalize({ command: '--machine desktop send worker "--machine offline"' }, runtimes.operations);
   assert.equal((await runtimes.execute(scoped)).code, 'ok');
   assert.deepEqual(calls.pop(), ['--json', 'send', `${id}/t1`, '--', '--machine offline']);
   assert.equal((await runtimes.execute(['send', 'worker', 'local task'])).code, 'ok');

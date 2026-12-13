@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
-import { readDirectory } from './directory.mjs';
-import { FRIENDLY_VERBS, prepareFriendly } from './friendly.mjs';
-import { BridgeError, commandResult, exceptionResult, failure } from './errors.mjs';
+import { dirname } from 'node:path';
+import { BridgeError } from './errors.mjs';
 
 // Quote-only shell words: no substitution, expansion, operators, or shell process.
 export function splitCommand(command) {
@@ -32,10 +31,7 @@ export function splitCommand(command) {
   return words;
 }
 
-const allowed = new Set(['pane', 'agent', 'workspace', 'tab', 'notification', 'status', 'api']);
-const inputActions = new Set(['run', 'send-text', 'send-keys', 'prompt']);
-
-export function normalize(input) {
+export function normalize(input, operations) {
   if ((input.args !== undefined) === (input.command !== undefined)) {
     throw new Error('Supply exactly one of args or command');
   }
@@ -48,36 +44,17 @@ export function normalize(input) {
   if (args[0] === '--machine') {
     if (!args[1] || args[1].startsWith('-') || args.length < 3) throw new Error('Use --machine <name-or-ID> before the command.');
     if (args[2] === '--machine') throw new Error('Choose one machine.');
-    return ['--machine', args[1], ...normalize({ args: args.slice(2) })];
+    return ['--machine', args[1], ...normalize({ args: args.slice(2) }, operations)];
   }
   const [verb, target, ...rest] = args;
-  if (['spawn', 'get', 'close'].includes(verb)) return args;
-  if (verb === 'list') {
-    if (args.length !== 1) throw new Error('Use list, or raw pane list / agent list');
-    return ['list'];
-  } else if (FRIENDLY_VERBS.includes(verb)) {
-    if (!target || target === '--current') throw new Error(`${verb} requires an explicit target`);
-    if (verb === 'send' && !rest.length) throw new Error('Use send <target> "message"');
-    return verb === 'send' ? [verb, target, rest.join(' ')] : args;
-  }
-  // Herdr extracts --session globally, even after the subcommand, until --.
-  for (const arg of args) {
-    if (arg === '--') break;
-    if (/^--(?:session|machine|remote|remote-keybindings)(?:=|$)/.test(arg)) {
-      throw new Error('Raw TUI routing is fixed. Use a leading --machine selector with a unified command, or put literal option-like payloads after --.');
-    }
-  }
-  if (args.length === 1 && ['--help', '-h', '--version', '-V'].includes(args[0])) return args;
-  if (!allowed.has(args[0])) throw new Error('Use pane, agent, workspace, tab, notification, status or api; session routing and maintenance are disabled');
-  if (args[0] === 'api' && args.slice(1).some(a => a === '--output' || a.startsWith('--output='))) {
-    throw new Error('api schema file output is disabled; use api schema --json');
-  }
-  if (['pane', 'agent'].includes(args[0]) && inputActions.has(args[1]) &&
-      (!args[2] || args[2].startsWith('-'))) throw new Error('Input requires an explicit pane ID or agent name before options');
-  return args;
+  if (operations?.has(verb) || ['spawn', 'get', 'close', 'read', 'wait', 'reply'].includes(verb)) return args;
+  if (verb === 'list' && args.length === 1) return args;
+  if (verb === 'send' && target && rest.length) return [verb, target, rest.join(' ')];
+  if (args.length === 1 && ['--help', '-h'].includes(verb)) return args;
+  throw new Error('Unknown command or missing arguments. Read herdr_skill for syntax.');
 }
 
-export function commandEnvironment({ socket, home, path, runtime = 'tui', coreSocket, coreSession = 'default', configHome, stateHome, runtimeDir }, source = process.env, platform = process.platform) {
+export function commandEnvironment({ home, path, runtime = 'core', appSocket, coreSocket, coreSession = 'default', configHome, stateHome, runtimeDir }, source = process.env, platform = process.platform) {
   const env = { HOME: home, PATH: path, LANG: 'C.UTF-8' };
   if (runtime === 'core') {
     env.HC_SESSION = coreSession;
@@ -85,7 +62,10 @@ export function commandEnvironment({ socket, home, path, runtime = 'tui', coreSo
     for (const [key, value] of Object.entries({ XDG_CONFIG_HOME: configHome, XDG_STATE_HOME: stateHome, XDG_RUNTIME_DIR: runtimeDir })) {
       if (value) env[key] = value;
     }
-  } else if (socket) env.HERDR_SOCKET_PATH = socket;
+  } else if (runtime === 'app') {
+    if (appSocket) env.HERDR_APP_HOME = dirname(appSocket);
+    else if (configHome) env.XDG_CONFIG_HOME = configHome;
+  }
   // Keep Windows loader/profile variables, but never inherit pane identity or secrets.
   if (platform === 'win32') {
     for (const key of ['SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATHEXT', 'TEMP', 'TMP']) {
@@ -137,72 +117,17 @@ export function createRunner({ binary, timeoutMs = 25000, outputBytes = 131072, 
       });
     } finally { budget.active--; }
   }
-  return { run, stop: () => { for (const child of children) child.kill('SIGKILL'); } };
+  // One long-lived Core observer, independent of bounded interactive commands.
+  function events(signal) {
+    const child = spawn(binary, ['events', '--json'], {
+      signal, env, cwd: environment.home, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    children.add(child);
+    child.once('close', () => children.delete(child));
+    return child;
+  }
+  return { run, ...(environment.runtime !== 'app' ? { events } : {}),
+    stop: () => { for (const child of children) child.kill('SIGKILL'); } };
 }
 
 export const DEFAULT_WAIT_MAX_MS = 90000;
-
-// Only read-only waits get the extended budget. A send --wait can have side effects.
-export function prepareWait(args, waitMaxMs = DEFAULT_WAIT_MAX_MS) {
-  const waiting = (args[0] === 'agent' && args[1] === 'wait') ||
-    (args[0] === 'pane' && args[1] === 'wait-output');
-  if (!waiting || args.includes('--help') || args.includes('-h')) return null;
-  if (!args[2] || args[2].startsWith('-')) throw new BridgeError('invalid_arguments', 'Put an explicit pane ID or agent name before the wait options.');
-  const bounded = args.slice(0, 3);
-  let duration = waitMaxMs, seen = false;
-  for (let i = 3; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === '--') { bounded.push(...args.slice(i)); break; }
-    if (arg === '--timeout' || arg.startsWith('--timeout=')) {
-      const value = arg === '--timeout' ? args[++i] : arg.slice('--timeout='.length);
-      if (seen || !/^\d+$/.test(value ?? '') || !Number.isSafeInteger(Number(value))) {
-        throw new BridgeError('invalid_arguments', 'Use --timeout once with a non-negative safe integer in milliseconds.');
-      }
-      seen = true;
-      duration = Math.min(Number(value), duration);
-    } else bounded.push(arg);
-  }
-  const end = bounded.indexOf('--');
-  bounded.splice(end < 0 ? bounded.length : end, 0, '--timeout', String(duration));
-  return { args: bounded, target: args[2], timeout_ms: duration };
-}
-
-export async function executeCommand(runner, args, signal, waitMaxMs = DEFAULT_WAIT_MAX_MS) {
-  if (runner.execute) return runner.execute(args, signal, waitMaxMs);
-  const started = performance.now();
-  if (args.length === 1 && args[0] === 'list') {
-    return { ...await readDirectory(runner, signal), elapsed_ms: Math.round(performance.now() - started) };
-  }
-  let wait, result;
-  try {
-    const prepared = await prepareFriendly(runner, args, signal, waitMaxMs);
-    if (prepared.result) return { ...prepared.result, elapsed_ms: Math.round(performance.now() - started) };
-    if (prepared.args !== args) {
-      try { args = normalize({ args: prepared.args }); }
-      catch (error) { throw new BridgeError('invalid_arguments', error.message); }
-    }
-    wait = prepareWait(args, waitMaxMs);
-    // Let the CLI return its own timeout before the watchdog kills the process.
-    result = commandResult(await runner.run(wait?.args ?? args, signal, wait ? { timeoutMs: wait.timeout_ms + 2000 } : {}));
-  } catch (error) { result = exceptionResult(error); }
-  if (wait) {
-    result = { ...result, wait_timeout_ms: wait.timeout_ms };
-    if (result.code === 'timeout') {
-      const detail = failure('wait_timeout');
-      result = { ...result, ...detail, stderr: detail.message, state: 'unknown' };
-      // A timed-out wait is not evidence of working. Ask Herdr for current state.
-      let probe;
-      try {
-        probe = commandResult(await runner.run(['agent', 'get', wait.target], signal, { timeoutMs: 2000 }));
-      } catch (error) { probe = exceptionResult(error); }
-      if (probe.code === 'ok') {
-        try {
-          const state = JSON.parse(probe.stdout)?.result?.agent?.agent_status;
-          if (['idle', 'working', 'blocked', 'done', 'unknown'].includes(state)) result.state = state;
-          else result.state_error = failure('bridge_error');
-        } catch { result.state_error = failure('bridge_error'); }
-      } else result.state_error = { code: probe.code, message: probe.message, next: probe.next };
-    }
-  }
-  return { ...result, elapsed_ms: Math.round(performance.now() - started) };
-}

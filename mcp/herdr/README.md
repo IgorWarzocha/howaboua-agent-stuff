@@ -2,12 +2,18 @@
 
 Let ChatGPT, Grok Bot or another compatible assistant work with agents running on your own always-on machines, whether that's a home server, a workstation or a VPS.
 
-herdr-mcp connects your AI client to [Herdr Core](https://github.com/herdrdev/herdr-core), [Herdr TUI](https://github.com/herdrdev/herdr), or both. From a chat, you can:
+Install this directory alone with [Herdr Core](https://github.com/herdrdev/herdr-core). Herdr App is optional. You don't need Agent Bridge, a Site, a Discord bot or a second service. From a chat, you can:
 
 - Find your running agents and see what they are doing.
 - Send a task, wait for it and read the result.
 - Start a new program on a chosen machine.
 - Read completed Pi replies without terminal borders or wrapped lines.
+- [Place an agent](docs/app.md) in an exact space in a running Herdr App without taking focus.
+- [Interrupt a turn](docs/controls.md) without killing its terminal, inspect child agents and see which need attention.
+- [Delegate a batch](docs/jobs.md) to idle Core Pi agents and retrieve each request's own result, even after reconnecting.
+- [Watch terminals, workspaces and machines](docs/watches.md) and read local activity history.
+
+For tracked jobs on plain Pi, load the [standalone Pi extension](docs/pi.md). Other programs do not need it. A headless Core installation needs no desktop app for terminal commands, jobs or terminal watches.
 
 One MCP connection can reach the remote machines already configured in Core, using the same machine catalogue as Shepherdr. You do not need a separate MCP endpoint on every machine. Your machines must stay awake and connected.
 
@@ -17,7 +23,7 @@ One MCP connection can reach the remote machines already configured in Core, usi
 
 Give an agent with terminal or SSH access to the machine hosting Herdr this prompt:
 
-> Read https://github.com/IgorWarzocha/herdr-mcp/blob/main/SETUP.md and set up herdr-mcp for me. Inspect my environment first, explain the requirements and access risk, and help me choose a compatible client and connection route. Install and configure it, preserve existing services, and verify the selected client can list my agents and read output. Stop for account logins or administrator approvals. Keep credentials out of chat and tracked files.
+> Read https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/mcp/herdr/SETUP.md and set up standalone herdr-mcp for me. Inspect my environment first, explain the requirements and access risk, and help me choose a compatible client and connection route. Preserve existing services and verify that my client can list agents and read output. Stop for account logins or administrator approvals. Keep credentials out of chat and tracked files.
 
 Your agent handles installation, the background service, connection settings and checks. You handle account logins, administrator approvals and the decision to grant access. You do not need to write code.
 
@@ -29,7 +35,7 @@ For **Grok Bot and other bearer-token clients**, put the existing token directly
 
 ## What you need
 
-- **A Linux, macOS or Windows machine** with Herdr Core 0.1.14+ or Herdr TUI 0.9.5+, and Node.js 26.12.1+. TUI also needs Pi available for the deployment check. Your setup agent checks these prerequisites before proceeding.
+- **A Linux, macOS or Windows machine** with Herdr Core (`hc`) 0.1.23+ and Node.js 26.12.1+. Your setup agent checks these prerequisites before proceeding.
 - **A compatible MCP client** using Streamable HTTP with OAuth or a bearer header. ChatGPT and Grok Bot have been tested live.
 - **An HTTPS connection route.** Hosted clients such as ChatGPT and Grok Bot need a publicly reachable endpoint. Tailscale Funnel can provide one without buying a domain; Cloudflare Tunnel uses a domain you manage. Private Tailscale access works only when the actual MCP client is on your tailnet, not merely the laptop displaying its chat.
 
@@ -45,7 +51,7 @@ Then ask it to send a task to a specific agent, check output, or start a program
 
 Sending a task confirms delivery, not completion. Ask the client to wait and read the result. A wait can time out while the agent keeps working; that is not a reason to send the task again. Hosted clients may have shorter time limits than the bridge. See [wait behaviour](docs/clients.md#verify-discovery-and-long-waits).
 
-Modern clients can receive [directory-change notifications](docs/push.md). These do not guarantee that a client wakes up or starts another model turn. ChatGPT's separate MCP Events webhook integration is not implemented here.
+Modern clients can receive [directory-change notifications](docs/push.md). They don't start a model turn. For proactive ChatGPT Dot wakes, optionally connect the [Agent Bridge listener](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/apps/agent-bridge/herdr). Only an opaque ID and outcome leave the MCP through that path. If the listener is down, local history and control still work.
 
 ## Manual setup and troubleshooting
 

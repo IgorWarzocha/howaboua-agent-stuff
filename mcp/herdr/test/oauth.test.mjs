@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createOAuth } from '../src/oauth.mjs';
 import { createHandler } from '../src/http.mjs';
+import { createRuntimes, RUNTIME_GUIDE } from '../src/runtimes.mjs';
 
 test('OAuth requires operator consent, exact callback, resource and single-use S256 codes', async t => {
   const root = await mkdtemp(join(tmpdir(), 'herdr-mcp-oauth-'));
@@ -19,7 +20,7 @@ test('OAuth requires operator consent, exact callback, resource and single-use S
   const callback = 'https://client.example/callback', clientId = 'test-client', legacy = 'private-test-token';
   const options = { resource, clientId, redirectUris: [callback], stateFile: join(root, 'oauth.json') };
   let oauth = await createOAuth(options);
-  const runner = { async run() { return { exit_code: 0, stdout: 'guide', stderr: '' }; } };
+  const runner = createRuntimes({ core: { async run() { assert.fail('Guide discovery must not start Core'); } } });
   const makeHandler = () => createHandler({ token: legacy, origins: [], runner, oauth });
   handler = makeHandler();
   t.after(async () => { await handler.close(); http.close(); http.closeAllConnections(); await rm(root, { recursive: true, force: true }); });
@@ -79,7 +80,7 @@ test('OAuth requires operator consent, exact callback, resource and single-use S
     const client = new Client({ name: 'oauth-boundary', version: '1' });
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
-      assert.equal((await client.callTool({ name: 'herdr_skill', arguments: {} })).content[0].text, 'guide');
+      assert.equal((await client.callTool({ name: 'herdr_skill', arguments: {} })).content[0].text, RUNTIME_GUIDE);
     } finally { await client.close(); }
   }
   await connect(legacy);

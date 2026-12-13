@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { lstat, mkdir, readFile, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { isAbsolute, posix, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,18 +9,9 @@ import { createHandler } from './http.mjs';
 import { createRuntimes } from './runtimes.mjs';
 import { createOAuth } from './oauth.mjs';
 
-export function checkHerdrVersion(text) {
-  const match = /^herdr (\d+)\.(\d+)\.(\d+)(?:\s|$)/.exec(text.trim());
-  if (!match || (Number(match[1]) === 0 && (Number(match[2]) < 9 ||
-      (Number(match[2]) === 9 && Number(match[3]) < 5)))) {
-    throw new Error('Current Herdr is required (0.9.5 or newer). Check HERDR_MCP_BINARY and PATH.');
-  }
-  return text.trim();
-}
-
 export function config(env = process.env, platform = process.platform) {
   const win = platform === 'win32';
-  const { join } = win ? win32 : posix;
+  const { join, isAbsolute, basename } = win ? win32 : posix;
   const home = (win ? env.USERPROFILE ?? env.HOME : env.HOME) ?? homedir();
   const xdg = env.XDG_CONFIG_HOME ?? (win
     ? (env.APPDATA ?? (env.USERPROFILE ? join(home, 'AppData', 'Roaming') : join(home, '.config')))
@@ -28,17 +20,34 @@ export function config(env = process.env, platform = process.platform) {
   if (!Number.isSafeInteger(waitMaxMs) || waitMaxMs < 1 || waitMaxMs > 2147481647) {
     throw new Error('HERDR_MCP_WAIT_MAX must be a positive integer in milliseconds, at most 2147481647');
   }
+  const appSocket = env.HERDR_MCP_APP_SOCKET;
+  if (appSocket !== undefined && (!isAbsolute(appSocket) || basename(appSocket) !== 'herdr-app.sock')) {
+    throw new Error('HERDR_MCP_APP_SOCKET must name an absolute herdr-app.sock path');
+  }
+  const watchPollMs = Number(env.HERDR_MCP_WATCH_POLL_MS ?? 30000);
+  if (!Number.isSafeInteger(watchPollMs) || watchPollMs < 1000 || watchPollMs > 2147483647) {
+    throw new Error('HERDR_MCP_WATCH_POLL_MS must be an integer between 1000 and 2147483647');
+  }
+  const eventsURL = env.HERDR_MCP_EVENTS_URL, eventsToken = env.HERDR_EVENTS_TOKEN;
+  if (eventsURL || eventsToken) {
+    if (!/^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})\/ingest$/.test(eventsURL) ||
+        Number(new URL(eventsURL).port) > 65535 || !/^[!-~]{32,}$/.test(eventsToken ?? '')) {
+      throw new Error('Set both HERDR_MCP_EVENTS_URL (http://127.0.0.1:PORT/ingest) and a separate HERDR_EVENTS_TOKEN of at least 32 characters');
+    }
+  }
+  const coreSession = env.HERDR_MCP_CORE_SESSION ?? 'default';
+  // Terminal IDs are scoped to one runtime session, not globally unique.
+  const scope = createHash('sha256').update(JSON.stringify([coreSession, env.HERDR_MCP_CORE_SOCKET, xdg])).digest('hex').slice(0, 24);
+  const stateRoot = env.HERDR_MCP_STATE_DIR ?? join(env.XDG_STATE_HOME ?? (win ? xdg : join(home, '.local', 'state')), 'herdr-mcp');
+  if (!isAbsolute(stateRoot)) throw new Error('HERDR_MCP_STATE_DIR must be an absolute path');
   return {
     home,
+    herdrState: join(stateRoot, scope), watchPollMs, eventsURL, eventsToken,
+    appBinary: env.HERDR_MCP_APP_BINARY ?? 'herdr-app', appSocket,
     tokenFile: env.HERDR_MCP_TOKEN_FILE ?? join(xdg, 'herdr-mcp', 'token'),
-    // Herdr uses this path as a named-pipe identifier on Windows, not a Unix socket.
-    socket: env.HERDR_MCP_SOCKET ?? env.HERDR_SOCKET_PATH ?? join(xdg, 'herdr', 'herdr.sock'),
-    binary: env.HERDR_MCP_BINARY ?? 'herdr',
     coreBinary: env.HERDR_MCP_CORE_BINARY ?? 'hc',
-    coreRequired: env.HERDR_MCP_CORE_BINARY !== undefined,
-    tuiRequired: env.HERDR_MCP_BINARY !== undefined,
     coreSocket: env.HERDR_MCP_CORE_SOCKET,
-    coreSession: env.HERDR_MCP_CORE_SESSION ?? 'default',
+    coreSession,
     configHome: env.XDG_CONFIG_HOME,
     stateHome: env.XDG_STATE_HOME,
     runtimeDir: env.XDG_RUNTIME_DIR,
@@ -58,40 +67,27 @@ export function config(env = process.env, platform = process.platform) {
 export function checkCoreVersion(text) {
   const match = /^hc (\d+)\.(\d+)\.(\d+)(?:\s|$)/.exec(text.trim());
   if (!match || (Number(match[1]) === 0 && (Number(match[2]) < 1 ||
-      (Number(match[2]) === 1 && Number(match[3]) < 14)))) {
-    throw new Error('Current herdr-core is required (hc 0.1.14 or newer). Check HERDR_MCP_CORE_BINARY and PATH.');
+      (Number(match[2]) === 1 && Number(match[3]) < 23)))) {
+    throw new Error('Current herdr-core is required (hc 0.1.23 or newer). Check HERDR_MCP_CORE_BINARY and PATH.');
   }
   return text.trim();
 }
 
-// Version probes do not start a server. Missing default binaries are optional;
-// explicitly configured, broken or unsupported installations are errors.
-export async function installedRuntimes(cfg) {
-  const runners = {};
+// Core is the only required executable. Probe App only on an App request.
+export async function installedRuntimes(cfg, { service = false } = {}) {
   const budget = { active: 0 };
+  const core = createRunner({ ...cfg, binary: cfg.coreBinary, runtime: 'core', budget });
   try {
-    for (const [name, binary, required, check] of [
-      ['tui', cfg.binary, cfg.tuiRequired, checkHerdrVersion],
-      ['core', cfg.coreBinary, cfg.coreRequired, checkCoreVersion],
-    ]) {
-      const runner = createRunner({ ...cfg, binary, runtime: name, budget });
-      let version;
-      try { version = await runner.run(['--version'], undefined, { timeoutMs: 5000 }); }
-      catch (error) {
-        runner.stop();
-        if (error.code === 'ENOENT' && !required) continue;
-        throw new Error(`Could not start the configured ${name} executable.`);
-      }
-      if (version.exit_code !== 0 || version.timed_out || version.truncated) {
-        runner.stop(); throw new Error(`Could not verify the installed ${name} version.`);
-      }
-      try { check(version.stdout); } catch (error) { runner.stop(); throw error; }
-      runners[name] = runner;
+    const version = await core.run(['--version'], undefined, { timeoutMs: 5000 });
+    if (version.exit_code !== 0 || version.timed_out || version.truncated) {
+      throw new Error('Cannot verify hc. Check HERDR_MCP_CORE_BINARY and PATH.');
     }
-    if (!runners.tui && !runners.core) throw new Error('Install Herdr TUI or herdr-core, then run doctor.');
-    return createRuntimes(runners);
+    checkCoreVersion(version.stdout);
+    const appRunner = createRunner({ ...cfg, binary: cfg.appBinary, runtime: 'app', budget });
+    return createRuntimes({ core, appRunner, cfg: service ? cfg : {} });
   } catch (error) {
-    for (const runner of Object.values(runners)) runner.stop();
+    core.stop();
+    if (error.code === 'ENOENT') throw new Error('Install herdr-core or set HERDR_MCP_CORE_BINARY.');
     throw error;
   }
 }
@@ -108,19 +104,27 @@ export async function readToken(tokenFile, platform = process.platform, uid = pr
 
 export async function main() {
   const cfg = config();
-  const { tokenFile, socket, host, port, origins, waitMaxMs } = cfg;
-  if (!isAbsolute(socket)) throw new Error('HERDR_MCP_SOCKET must be an absolute path');
+  const { tokenFile, host, port, origins, waitMaxMs } = cfg;
   if (cfg.coreSocket && !isAbsolute(cfg.coreSocket)) throw new Error('HERDR_MCP_CORE_SOCKET must be an absolute path');
   const token = await readToken(tokenFile);
+  if (cfg.eventsToken === token) throw new Error('Use a separate notification key, not the MCP bearer token.');
+  await mkdir(cfg.herdrState, { recursive: true, mode: 0o700 });
+  const state = await lstat(cfg.herdrState);
+  if (!state.isDirectory() || (process.platform !== 'win32' && (state.uid !== process.getuid() || state.mode & 0o077))) {
+    throw new Error('Herdr MCP state must be a private directory owned by the service user');
+  }
   const oauth = cfg.oauthResource ? await createOAuth({ resource: cfg.oauthResource, stateFile: cfg.oauthStateFile,
     clientId: cfg.oauthClientId, redirectUris: cfg.oauthRedirectUris }) : undefined;
-  const runner = await installedRuntimes(cfg);
+  const runner = await installedRuntimes(cfg, { service: true });
   const handler = createHandler({ token, runner, origins, waitMaxMs, oauth, protocolLog: cfg.protocolLog });
   const http = createServer(handler);
   http.requestTimeout = 15000;
   http.headersTimeout = 10000;
   http.maxConnections = 64;
-  http.listen(port, host, () => console.log(`herdr-mcp listening on http://${host}:${port}/mcp (${oauth ? 'OAuth or bearer' : 'bearer'} auth required)`));
+  http.listen(port, host, () => {
+    runner.start();
+    console.log(`herdr-mcp listening on http://${host}:${port}/mcp (${oauth ? 'OAuth or bearer' : 'bearer'} auth required)`);
+  });
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
     http.close();
     void handler.close().finally(() => { runner.stop(); http.closeAllConnections(); });

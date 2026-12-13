@@ -2,7 +2,7 @@ import { isAbsolute, extname } from 'node:path';
 import { BridgeError, commandResult, exceptionResult, failure } from './errors.mjs';
 import { readSessionReply } from './reply.mjs';
 import { readRemoteSessionReply } from './remote-reply.mjs';
-import { CORE_ADDRESS, LOCAL_MACHINE, machineCatalogue, selectMachine, requireConnected, corePane } from './core-routing.mjs';
+import { CORE_ADDRESS, CORE_ID, LOCAL_MACHINE, machineCatalogue, selectMachine, requireConnected, corePane } from './core-routing.mjs';
 
 // Core reserves this exact ID shape. Other t-prefixed words are names and
 // must never bypass the bridge's cross-runtime ambiguity checks.
@@ -54,7 +54,11 @@ function record(row, pane) {
     (row.status == null || (object(row.status) && typeof row.status.state === 'string' && optionalString(row.status.app))));
   const metadata = summary({ ...row, agent: row.status?.app ?? '', status: row.status?.state,
     where: row.labels?.where }, machines);
-  return { ...metadata, status: row.status ?? null, exit_code: row.exit_code ?? null,
+  const seen = row.labels?.['herdr.seen'];
+  const seenTurn = typeof seen === 'string' && /^\d+$/.test(seen) && turnValid(Number(seen)) ? Number(seen) : null;
+  return { ...metadata, keep: row.keep ?? null, pinned: Boolean(row.labels?.['herdr.pinned']),
+    seen_turn: seenTurn, unread: seenTurn === null ? null : row.turn > seenTurn,
+    status: row.status ?? null, exit_code: row.exit_code ?? null,
     signal: row.signal ?? null, reason: row.reason ?? null };
 }
 
@@ -149,7 +153,7 @@ export function createCoreBackend(runner) {
         if (!['visible', 'recent', 'recent-unwrapped'].includes(source)) throw new BridgeError('invalid_arguments');
         const lines = opts['--lines'] === undefined ? 80 : integer(opts['--lines']);
         const result = await call(['read', id, '--lines', String(source === 'visible' ? 0 : lines)], signal);
-        if (result.code !== 'ok') return result;
+        if (result.code !== 'ok') return { ...result, stdout: '' };
         const data = json(result);
         requireData(object(data) && typeof data.text === 'string' && typeof data.complete === 'boolean' &&
           typeof data.how === 'string' && optionalString(data.why));
@@ -161,7 +165,7 @@ export function createCoreBackend(runner) {
           throw new BridgeError('invalid_arguments');
         }
         const result = await call(['send', id, '--', options[0]], signal);
-        if (result.code !== 'ok') return result;
+        if (result.code !== 'ok') return { ...result, stdout: '' };
         const data = json(result);
         requireData(object(data) && optionalString(data.status) && turnValid(data.turn) &&
           (data.started === null || typeof data.started === 'boolean'));
@@ -189,7 +193,7 @@ export function createCoreBackend(runner) {
       }
       if (!['get', 'close', 'reply'].includes(verb) || (verb !== 'reply' && options.length)) throw new BridgeError('invalid_arguments');
       const result = await call([verb === 'close' ? 'kill' : 'get', id], signal);
-      if (result.code !== 'ok') return result;
+      if (result.code !== 'ok') return { ...result, stdout: '' };
       const data = json(result);
       if (verb === 'reply') {
         const path = data?.labels?.['pi.session_file'];
@@ -204,18 +208,26 @@ export function createCoreBackend(runner) {
     });
   }
 
-  async function spawn(spec, signal, selected = LOCAL_MACHINE) {
+  async function spawn(spec, signal, selected = LOCAL_MACHINE, parent) {
     return guarded(async () => {
-      if (!object(spec) || Object.keys(spec).some(key => !['argv', 'cwd', 'name'].includes(key)) ||
+      if (!object(spec) || Object.keys(spec).some(key => !['argv', 'cwd', 'name', 'keep'].includes(key)) ||
+          (spec.keep !== undefined && typeof spec.keep !== 'boolean') ||
           !Array.isArray(spec.argv) || !spec.argv.length || spec.argv.some(arg => typeof arg !== 'string' || arg.includes('\0')) ||
           !spec.argv[0] || ['cwd', 'name'].some(key => spec[key] !== undefined &&
             (typeof spec[key] !== 'string' || !spec[key] || spec[key].includes('\0')))) throw new BridgeError('invalid_arguments');
-      const args = ['run', '--bg', '--no-parent'];
+      if (parent !== undefined && !CORE_ID.test(parent)) throw new BridgeError('invalid_arguments');
+      // Core re-parses launch flags even after "--" for named templates. A task
+      // must not be able to override the resolved machine, parent or lifetime.
+      if (spec.argv.slice(1).some(arg => /^--(?:on|parent|no-parent|no-notify|outlive-parent|rm|keep)(?:=|$)/.test(arg))) {
+        throw new BridgeError('invalid_arguments', 'Use the bridge machine, child and keep options, not embedded Core routing flags.');
+      }
+      const args = ['run', '--bg', ...(parent ? ['--parent', parent, '--no-notify'] : ['--no-parent'])];
+      if (spec.keep) args.push('--keep');
       if (selected.id !== 'local') args.push('--on', selected.id);
       for (const key of ['name', 'cwd']) if (spec[key] !== undefined) args.push(`--${key}`, spec[key]);
       args.push('--', ...spec.argv);
       const result = await call(args, signal);
-      if (result.code !== 'ok') return result;
+      if (result.code !== 'ok') return { ...result, stdout: '' };
       const data = json(result);
       const pane = summary(data, [selected]);
       requireData(pane.machine_id === selected.id);
@@ -230,5 +242,5 @@ export function createCoreBackend(runner) {
         ? { next: 'The program was created, but its template task was not delivered. Inspect this pane before sending input.' } : {}) }, pane);
     });
   }
-  return { directory, execute, spawn, machine, pane };
+  return { directory, execute, spawn, machine, pane, call, catalogue, summary };
 }

@@ -1,6 +1,6 @@
 import { open } from 'node:fs/promises';
 import { isAbsolute, extname } from 'node:path';
-import { BridgeError, commandResult } from './errors.mjs';
+import { BridgeError } from './errors.mjs';
 
 const MAX_SCAN_BYTES = 16 * 1024 * 1024;
 const MAX_LINE_BYTES = 4 * 1024 * 1024;
@@ -105,22 +105,7 @@ function replyOptions(options) {
   return result;
 }
 
-export async function readReply(runner, pane, options, signal) {
-  if (pane.agent !== 'pi') throw unavailable('Clean replies are available for Pi panes.');
-  const response = commandResult(await runner.run(['agent', 'get', pane.pane_id], signal));
-  if (response.code !== 'ok') return response;
-  let agent;
-  try { agent = JSON.parse(response.stdout)?.result?.agent; } catch { /* No guessed path. */ }
-  const session = agent?.agent_session;
-  if (agent?.pane_id !== pane.pane_id || agent.agent !== 'pi' || session?.agent !== 'pi' || session.kind !== 'path' ||
-      typeof session.value !== 'string' || !isAbsolute(session.value) || extname(session.value) !== '.jsonl') {
-    throw unavailable('Herdr has not reported a Pi session path for this pane. No session was guessed from its working directory.');
-  }
-  return readSessionReply(session.value, pane, options, signal, agent.agent_status);
-}
-
-// Both runtimes must report an exact current session path. Never discover one
-// by scanning a working directory or choosing the newest conversation file.
+// Read only the session explicitly reported by this Core terminal.
 export async function readSessionReply(path, pane, options, signal, status, outputBytes) {
   const { offset, limit, messageId } = replyOptions(options);
   if (typeof path !== 'string' || !isAbsolute(path) || extname(path) !== '.jsonl') {

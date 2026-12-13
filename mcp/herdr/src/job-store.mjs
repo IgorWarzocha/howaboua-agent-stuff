@@ -1,0 +1,81 @@
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { BridgeError } from './errors.mjs';
+
+const settled = new Set(['completed', 'failed', 'stopped']);
+export const tracking = job => !settled.has(job.state);
+const outcomes = { completed: 'completed', failed: 'failed', blocked: 'blocked', uncertain: 'blocked' };
+
+export function openJobs(ctx) {
+  const db = new DatabaseSync(join(ctx.cfg.herdrState, 'jobs.sqlite'));
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS jobs (
+      id TEXT PRIMARY KEY, request TEXT NOT NULL, fingerprint TEXT NOT NULL,
+      pane TEXT NOT NULL, active INTEGER NOT NULL, pending INTEGER NOT NULL, data TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS requests ON jobs(request);
+    CREATE UNIQUE INDEX IF NOT EXISTS reservations ON jobs(pane) WHERE active=1;
+    CREATE INDEX IF NOT EXISTS tracking ON jobs(active,pending);
+  `);
+  const parse = row => row && JSON.parse(row.data);
+  const get = id => parse(db.prepare('SELECT data FROM jobs WHERE id=?').get(id));
+  function existing(key, fingerprint) {
+    const rows = db.prepare('SELECT data,fingerprint FROM jobs WHERE request=? ORDER BY rowid').all(key);
+    if (!rows.length) return;
+    if (rows[0].fingerprint !== fingerprint) throw new BridgeError('invalid_arguments',
+      'That request key belongs to a different batch. Inspect jobs before using another key.');
+    return rows.map(parse);
+  }
+  // Resolve the whole batch first, then reserve all panes and record the
+  // idempotency key in one transaction before any irreversible input.
+  function reserve(jobs, fingerprint) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const replay = existing(jobs[0].request, fingerprint);
+      if (!replay) {
+        for (const job of jobs) {
+          if (db.prepare('SELECT id FROM jobs WHERE pane=? AND active=1').get(job.pane_id)) {
+            throw new BridgeError('target_busy', 'Use distinct panes without active jobs. Inspect jobs first.');
+          }
+          db.prepare('INSERT INTO jobs VALUES(?,?,?,?,1,0,?)')
+            .run(job.id, job.request, fingerprint, job.pane_id, JSON.stringify(job));
+        }
+      }
+      db.exec('COMMIT');
+      return replay;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  function write(job) {
+    db.prepare('UPDATE jobs SET data=?, active=?, pending=? WHERE id=?')
+      .run(JSON.stringify(job), Number(tracking(job)), Number(Boolean(job.event)), job.id);
+  }
+  function publish(job) {
+    if (!job.event) return;
+    ctx.watches.notify(job.event);
+    delete job.event;
+    write(job);
+  }
+  function save(job, state, reason) {
+    const changed = job.state !== state;
+    const outcome = outcomes[state];
+    if (changed && outcome && outcome !== outcomes[job.state]) {
+      job.event = { id: job.id, outcome, key: randomUUID() };
+    }
+    Object.assign(job, { state, reason });
+    if (changed) job.updated_at = new Date().toISOString();
+    write(job);
+    publish(job);
+    return job;
+  }
+  return {
+    get, existing, reserve, save, publish,
+    list: offset => db.prepare('SELECT data FROM jobs ORDER BY rowid DESC LIMIT 51 OFFSET ?').all(offset).map(parse),
+    pending: () => db.prepare('SELECT data FROM jobs WHERE active=1 OR pending=1').all().map(parse),
+    active: () => !!db.prepare('SELECT 1 FROM jobs WHERE active=1 OR pending=1 LIMIT 1').get(),
+    close: () => db.close(),
+  };
+}

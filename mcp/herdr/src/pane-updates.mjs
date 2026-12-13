@@ -1,5 +1,5 @@
 import { InMemoryServerEventBus } from '@modelcontextprotocol/server';
-import { directoryText, PANES_URI, readDirectory } from './directory.mjs';
+import { directoryText, PANES_URI } from './directory.mjs';
 
 // One bounded CLI observer per bridge, not per client or pane. The SDK owns
 // subscription acknowledgements, filtering, IDs and notification delivery.
@@ -18,7 +18,7 @@ export function createPaneUpdates({ runner, intervalMs = 2000 }) {
   }
 
   async function sample(epoch, signal) {
-    const text = directoryText(await readDirectory(runner, signal));
+    const text = directoryText(await runner.directory(signal));
     if (epoch !== generation || signal.aborted) return;
     const changed = latest !== undefined && text !== latest;
     latest = text;
@@ -66,7 +66,7 @@ export function createPaneUpdates({ runner, intervalMs = 2000 }) {
         finally { signal?.removeEventListener('abort', abort); }
         if (epoch === generation && latest !== undefined) return latest;
       }
-      return directoryText(await readDirectory(runner, signal));
+      return directoryText(await runner.directory(signal));
     },
     close() { closed = true; stop(); },
   };

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // herdr-mcp            start the server (reads env, see .env.example)
 // herdr-mcp token      create the token file (0600 on POSIX) if missing and print its path
-// herdr-mcp doctor     preflight checks: herdr on PATH, version, socket, token
+// herdr-mcp doctor     preflight checks: hc version, terminal discovery, token
 import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -36,14 +36,13 @@ if (cmd === 'token') {
 } else if (cmd === 'doctor') {
   let ok = true;
   const check = async (name, fn) => { try { console.log(`ok   ${name}: ${await fn()}`); } catch (e) { ok = false; console.log(`FAIL ${name}: ${e.message.split('\n')[0]}`); } };
-  await check('runtimes', async () => {
+  await check('Core', async () => {
     const runtimes = await installedRuntimes(cfg);
     try {
       const result = await runtimes.directory();
       if (result.code !== 'ok') throw new Error(result.next);
       const directory = JSON.parse(result.stdout);
-      if (directory.unavailable?.length) throw new Error(directory.unavailable.map(item => `${item.runtime}: ${item.code}`).join(', '));
-      return `${directory.panes.length} targets; Core preferred for new programs when installed`;
+      return `${directory.panes.length} targets`;
     } finally { runtimes.stop(); }
   });
   await check('token', async () => { await readToken(cfg.tokenFile); return cfg.tokenFile; });
