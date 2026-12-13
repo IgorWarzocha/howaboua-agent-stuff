@@ -1,5 +1,6 @@
 import { invalidArguments, ownerActions, roomPath } from "./actions.ts";
 import { enabled, events, eventTools } from "./connectors.ts";
+import setupTemplate from "./coordinator-guide.ts";
 import {
 	delegateFailureResponse,
 	delegateGatewayResponse,
@@ -224,7 +225,10 @@ async function handle(request: Request, env: SiteEnv, background?: Background) {
 					: "Invalid arguments",
 				true,
 			);
-		if (relayPath !== "delegate") resume(env, background);
+		// Documentation reads must never dispatch a queued task.
+		if (relayPath === "skill") {
+			if (args.topic === "setup") return result(setupTemplate);
+		} else if (relayPath !== "delegate") resume(env, background);
 		try {
 			if ("gatewayToken" in entry && typeof entry.gatewayToken === "string") {
 				const token = entry.gatewayToken;
@@ -318,6 +322,7 @@ async function handle(request: Request, env: SiteEnv, background?: Background) {
 					return result("Invalid arguments", true);
 				}
 				const otherPath = relayPath as
+					| "skill"
 					| "targets"
 					| "read"
 					| "jobs"
@@ -339,6 +344,12 @@ async function handle(request: Request, env: SiteEnv, background?: Background) {
 					.catch(() => null);
 				if (response.status === 400 && typeof data?.error === "string")
 					return result(data.error, true);
+				if (
+					relayPath === "skill" &&
+					response.ok &&
+					typeof data?.text === "string"
+				)
+					return result(data.text);
 				return response.ok && data
 					? result(JSON.stringify(data))
 					: result(JSON.stringify(gatewayUnavailableResponse(otherPath)), true);

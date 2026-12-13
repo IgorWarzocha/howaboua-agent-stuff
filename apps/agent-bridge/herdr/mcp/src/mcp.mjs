@@ -6,7 +6,7 @@ import { failure, toolResult } from './errors.mjs';
 
 const schemas = {
   herdr: z.object({ args: z.array(z.string()).max(256).optional(), command: z.string().max(65536).optional() }),
-  herdr_skill: z.object({}),
+  herdr_skill: z.strictObject({ topic: z.enum(['core', 'app']).optional() }),
 };
 const inputSchemas = Object.fromEntries(Object.entries(schemas).map(([name, schema]) =>
   [name, z.toJSONSchema(schema, { io: 'input', target: 'draft-2020-12' })]));
@@ -17,7 +17,7 @@ export function createMcpServer({ runner, updates, waitMaxMs, era }) {
     capabilities: { tools: { listChanged: false }, resources: { listChanged: false, subscribe: era === 'modern' } },
   });
   server.setRequestHandler('tools/list', () => ({ tools: [
-    { name: 'herdr_skill', description: 'Read the terminal and agent control guide', inputSchema: inputSchemas.herdr_skill },
+    { name: 'herdr_skill', description: 'Read the bridge guide or choose a topic for the installed CLI guide', inputSchema: inputSchemas.herdr_skill },
     {
       name: 'herdr', inputSchema: inputSchemas.herdr,
       description: `Manage agents, layouts, tracked jobs and watches. Read herdr_skill for commands. Wait ceiling ${waitMaxMs} ms. Sending confirms delivery, not completion.`,
@@ -32,17 +32,19 @@ export function createMcpServer({ runner, updates, waitMaxMs, era }) {
     const input = schemas[name].safeParse(request.params.arguments ?? {});
     if (!input.success) return toolResult(failure('invalid_arguments', name === 'herdr'
       ? 'Use args as an array of at most 256 strings, or command as a string of at most 65536 characters.'
-      : 'Supply a JSON arguments object. herdr_skill needs no arguments.'));
+      : 'Omit arguments for the bridge guide or set topic to core or app.'));
     let args = ['--skill'];
     if (name === 'herdr') {
       try { args = normalize(input.data, runner.operations); }
       catch (error) { return toolResult(failure('invalid_arguments', error.message)); }
     }
-    const result = await runner.execute(args, ctx.mcpReq.signal, waitMaxMs);
+    const result = name === 'herdr_skill' && input.data.topic
+      ? await runner.readSkill(input.data.topic, ctx.mcpReq.signal)
+      : await runner.execute(args, ctx.mcpReq.signal, waitMaxMs);
     if (name === 'herdr_skill') {
       if (result.code === 'ok') return { content: [{ type: 'text', text: result.stdout }] };
       if (result.code === 'truncated') {
-        return toolResult({ ...result, next: 'The installed guide exceeded the output limit. Use herdr with the relevant subcommand --help instead.' });
+        return toolResult({ ...result, next: 'The installed guide exceeded the output limit. Call herdr_skill without arguments for the bridge guide.' });
       }
     }
     return toolResult(result);

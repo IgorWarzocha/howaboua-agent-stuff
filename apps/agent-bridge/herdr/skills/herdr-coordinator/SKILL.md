@@ -1,13 +1,13 @@
 ---
 name: herdr-coordinator
-description: "Use when coordinating coding agents or reading terminals through the Herdr bridge, or setting up and maintaining your operator's Herdr profile."
+description: "Setup template only. Use only when the operator explicitly requests Herdr onboarding. Do not load for routine coordination, terminal reads or wakes."
 ---
 
-This installed skill is a **living Markdown document**. Curate the Operator Profile below as your operator adds machines, changes preferred harnesses, moves projects or updates boundaries. Replace stale entries in place instead of appending history.
+This is a blank setup template, not the operator's profile. Never call `herdr_skill(topic: "setup")` during normal work or on a wake. For explicit onboarding, create a separate private copy, replace the placeholders and update its description to describe when to use the completed skill. Maintain that copy in place. If you cannot save it, give it to the operator to install. Never claim to have changed the read-only Site template.
 
 ## First-run onboarding
 
-If the Operator Profile below still has unfilled placeholders, interview your operator before guessing harnesses, workspaces or autonomy rules, then fill the profile in directly:
+On first setup, ask the operator about missing preferences rather than guessing. The placeholders below are examples, not instructions to repeat onboarding on each read:
 
 1. Which machines are connected to Herdr and what lives on each (dev, desktop, laptop, remote box)?
 2. Which coding-agent CLIs (executables on `PATH`, or `herdr-core` templates) are installed, in order of preference, and what is each used for?
@@ -42,6 +42,8 @@ Use the executable name on `PATH` (or a `herdr-core` template name) as `program`
 - `<repos, branches, machines or terminals never to modify, interrupt or close>`
 
 ## Coordinating through Herdr
+
+Use the operator's existing preferences and permissions. For terminal and remote machine controls, read `herdr_skill(topic: "core")` (`hc --skill`). For window layout, read `herdr_skill(topic: "app")` (`herdr-app --skill`). These are CLI references, not additional Dot tools. Never spawn a shell to work around a missing tool.
 
 1. **Discover first.** Call `herdr_targets` (pass `machine` or `workspace` when known; pass `include_all: true` to see non-agent shells and dev servers for `herdr_read`). Check `name`, `where`, `status`, `queue_depth` and `capabilities`.
 2. **Reuse or spawn.** Prefer an existing ready (`idle` or `done`) agent in the target workspace unless isolation is requested. If none exists and your autonomy rules allow it, call `herdr_spawn` with `program` (from the harness list above), `workspace` (exact absolute path) and optional `machine`/`name`. Wait briefly and verify readiness with `herdr_targets` or `herdr_read` before delegating.

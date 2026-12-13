@@ -30,6 +30,7 @@ const request = {
 } as const;
 
 type GatewayPath =
+	| "skill"
 	| "targets"
 	| "read"
 	| "jobs"
@@ -40,6 +41,7 @@ type GatewayPath =
 	| "close";
 
 const readOnlyPaths = new Set<GatewayPath>([
+	"skill",
 	"targets",
 	"read",
 	"jobs",
@@ -231,6 +233,7 @@ export function gatewayUnavailableResponse(
 	path: Exclude<GatewayPath, "delegate">,
 ) {
 	const actionByPath: Record<Exclude<GatewayPath, "delegate">, string> = {
+		skill: "the installed manual is unavailable. Do not retry automatically.",
 		targets: "active terminals cannot be listed right now. Do not poll.",
 		read: "terminal output cannot be read right now. Do not poll.",
 		jobs: "gateway jobs cannot be listed right now. Do not poll.",
@@ -269,9 +272,22 @@ export function herdrTools(env: SiteEnv) {
 	if (read) {
 		tools.push(
 			operation(
+				"skill",
+				read,
+				"Optional reference only. Use task tools directly for normal work. Never load the setup template on a wake or as a prerequisite.",
+				schema({
+					topic: {
+						type: "string",
+						enum: ["core", "app", "setup"],
+						description:
+							"core: hc --skill (terminals and machines). app: herdr-app --skill (layout). setup: blank coordinator template, only when the operator explicitly requests setup.",
+					},
+				}),
+			),
+			operation(
 				"targets",
 				read,
-				"List live Herdr agents with machine, workspace, name, status, queue_depth and capabilities. Set include_all:true to also list non-agent terminals for herdr_read.",
+				"List agents with machine, workspace, name, status, queue_depth and capabilities. Set include_all:true for other terminals. Advanced CLI reference only: herdr_skill (core or app).",
 				schema(
 					{
 						...scope,
@@ -388,7 +404,7 @@ export function herdrTools(env: SiteEnv) {
 			operation(
 				"spawn",
 				delegate,
-				"Start an agent or Core template in an absolute workspace on the local or selected machine. Tagged as gateway-spawned so herdr_close can clean it up later.",
+				"Start an agent or Core template in an absolute workspace on the local or selected machine. Clean up with herdr_close.",
 				schema(
 					{
 						program: {

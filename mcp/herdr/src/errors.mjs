@@ -1,5 +1,6 @@
 // The bridge owns recovery advice. Never forward exception messages or CLI diagnostics.
 const advice = {
+  app_unavailable: ['The optional Herdr App CLI could not be started.', 'Check HERDR_MCP_APP_BINARY and the service PATH. The Core guide is available separately.'],
   runtime_unavailable: ['The target runtime cannot be reached.', 'Check the bridge runtime settings and doctor. No action was retried on another machine.'],
   target_blocked: ['The program is waiting for a decision.', 'Read the target and ask the user to resolve the prompt. No forced input was sent.'],
   target_finished: ['The target program has ended.', 'Read its remaining output or spawn a new program. No input was retried elsewhere.'],

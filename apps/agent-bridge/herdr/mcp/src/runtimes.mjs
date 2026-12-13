@@ -1,6 +1,6 @@
 import { isAbsolute, win32 } from 'node:path';
 import { resolveTarget } from './directory.mjs';
-import { BridgeError, exceptionResult, failure } from './errors.mjs';
+import { BridgeError, commandResult, exceptionResult, failure } from './errors.mjs';
 import { CORE_ID, CORE_ADDRESS, createCoreBackend } from './core.mjs';
 import { LOCAL_MACHINE } from './core-routing.mjs';
 import * as app from './app.mjs';
@@ -70,6 +70,19 @@ export function createRuntimes({ core, appRunner, cfg = {} }) {
   ctx.controls = register(controls, controls.createControls(ctx));
   ctx.watches = register(watches, watches.createWatches(ctx));
   ctx.jobs = register(jobs, jobs.createJobs(ctx));
+  async function readSkill(topic, signal) {
+    if (topic !== 'core' && topic !== 'app') return failure('invalid_arguments');
+    const runner = topic === 'core' ? core : appRunner;
+    if (!runner) return failure('app_unavailable');
+    try {
+      const result = commandResult(await runner.run(['--skill'], signal));
+      if (result.code !== 'ok') return failure(result.code);
+      return result.stdout.trim() ? ok(result.stdout) : failure('command_failed');
+    } catch (error) {
+      const result = exceptionResult(error);
+      return topic === 'app' && result.code === 'herdr_unavailable' ? failure('app_unavailable') : result;
+    }
+  }
   async function targetPane(target, signal, machine) {
     if (!target || target.startsWith('-')) throw new BridgeError('invalid_arguments', 'Choose a pane_id or exact name from list.');
     // Retained terminals are addressable after they leave the live directory.
@@ -117,7 +130,7 @@ export function createRuntimes({ core, appRunner, cfg = {} }) {
     } catch (error) { return { ...exceptionResult(error), elapsed_ms: Math.round(performance.now() - started) }; }
   }
   return {
-    directory, execute, operations, coreBackend, core,
+    directory, execute, readSkill, operations, coreBackend, core,
     start() { ctx.jobs.start?.(); ctx.watches.start?.(); },
     stop() {
       ctx.watches.stop?.(); ctx.jobs.stop?.();

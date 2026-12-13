@@ -29,7 +29,7 @@ Configure notifications and gateway access independently on Dot Connectors. Keep
 - **Notifications:** Set `DOT_HERDR_URL` to the listener’s HTTPS subscription base and `DOT_HERDR_TOKEN` to its dedicated subscription secret. Subscribe once to `herdr.activity` with empty arguments. Each signed notification carries only a job or watch ID and outcome.
 - **Gateway:** Set `DOT_HERDR_GATEWAY_URL` (for example, `https://bridge.example/mcp/agents`) and `DOT_HERDR_READ_TOKEN` (matching `HERDR_MCP_READ_TOKEN`) for `herdr_targets`, `herdr_read`, `herdr_jobs` and `herdr_result`. Add `DOT_HERDR_DELEGATE_TOKEN` (matching `HERDR_MCP_DELEGATE_TOKEN`) for `herdr_delegate`, `herdr_cancel`, `herdr_spawn` and `herdr_close`. Only grant write tools to a trusted owner. Agents can act with their own machine permissions.
 
-After redeployment, verify that Dot Connectors lists the expected Herdr tools. Give Dot the bundled [Herdr coordinator skill](../herdr/skills/herdr-coordinator/SKILL.md) so she can interview you once for your machines, preferred harnesses, workspaces and do-not-touch boundaries.
+After redeployment, verify that Dot Connectors lists the expected Herdr tools. Routine work needs no guide lookup. With read access, `herdr_skill` accepts one required topic: `core` for the installed `hc --skill` manual, `app` for `herdr-app --skill`, or `setup` for the blank coordinator template. Only request `setup` for explicit onboarding. It works offline and never contains your saved preferences.
 
 Send the assignment once. `herdr_delegate` returns a structured JSON receipt (`status`, `reason`, `persisted`, `retry`, `next`, plus `job` or `expiresAt`) covering both queues:
 

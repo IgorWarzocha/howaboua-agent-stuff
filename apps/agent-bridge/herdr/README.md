@@ -2,7 +2,7 @@
 
 [Herdr MCP](../../../mcp/herdr/) runs jobs and records watch history without a relay. Add this listener only to wake a private [Dot Site](../dot-template/). A signed `herdr.activity` callback contains a job or watch ID and an outcome. It carries no terminal output and grants no control over Herdr.
 
-For external agents coordinating through the Herdr tools in Dot Connectors, install the bundled [Herdr coordinator skill](./skills/herdr-coordinator/SKILL.md) so the agent can interview you once for your machines, preferred harnesses, workspaces and do-not-touch boundaries.
+The [Herdr coordinator template](./skills/herdr-coordinator/SKILL.md) is for explicit onboarding only. Dot can fetch it with `herdr_skill` and `topic: "setup"`. Keep the completed profile private. Normal tool calls need no skill lookup.
 
 ## Install the listener
 

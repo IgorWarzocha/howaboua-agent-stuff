@@ -14,7 +14,7 @@ These instructions apply to a user deployment, not maintenance of the shared tem
 
 Review per-tool permissions with the owner in ChatGPT. Keep Site owner authentication and backend grants intact. Verified identity alone does not distinguish a wake from an owner request. A room read or recipient listing is not permission to send anything.
 
-Change watches and wake phrases only on owner request. Avoid common phrases. For Herdr coordination, install the bundled [Herdr coordinator skill](../herdr/skills/herdr-coordinator/SKILL.md).
+Change watches and wake phrases only on owner request. Avoid common phrases. Use Herdr task tools directly. Never fetch the blank coordinator template as a prerequisite or on a wake. Only call `herdr_skill` with `topic: "setup"` when the operator explicitly requests onboarding.
 
 ## Dot instructions
 

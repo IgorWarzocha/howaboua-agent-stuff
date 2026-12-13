@@ -28,7 +28,7 @@ function coreTarget(value) {
 function validate(body, allowed) {
   check(body && typeof body === 'object' && !Array.isArray(body));
   const limits = {
-    target: 128, task: 16000, machine: 256, workspace: 4096,
+    target: 128, task: 16000, machine: 256, workspace: 4096, topic: 4,
     request: 80, id: 36, state: 16, source: 16, program: 256, name: 32,
   };
   const booleans = new Set(['include_all', 'interrupt', 'keep']);
@@ -168,6 +168,12 @@ export function gatewayRoutes(runner, credentials, token) {
   function route(name, key, run) {
     routes.set('/mcp/agents/' + name, { expected: Buffer.from('Bearer ' + key), run });
   }
+  route('skill', read, async (body, signal) => {
+    validate(body, ['topic']);
+    const result = await runner.readSkill(body.topic, signal);
+    if (result.code !== 'ok') throw new BridgeError(result.code);
+    return { text: result.stdout };
+  });
   route('targets', read, (body, signal) => targets(runner, jobs, body, signal));
   route('read', read, (body, signal) => readTerminal(runner, body, signal));
   route('jobs', read, body => {
