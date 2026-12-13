@@ -258,7 +258,15 @@ async function sourceRemote(
 					error instanceof Error && "stderr" in error
 						? String(error.stderr)
 						: "";
-				if (push && /non-fast-forward|fetch first/i.test(stderr)) {
+				// Git writes porcelain ref rejections to stdout.
+				const stdout =
+					error instanceof Error && "stdout" in error
+						? String(error.stdout)
+						: "";
+				if (
+					push &&
+					/non-fast-forward|fetch first/i.test(`${stdout}\n${stderr}`)
+				) {
 					throw new Error(
 						"Site source was not pushed. Reconcile remote changes and retry with a clean commit",
 					);
