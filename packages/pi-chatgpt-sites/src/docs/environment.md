@@ -4,7 +4,7 @@ Sites runtime values are separate from local `.env` files and `.openai/hosting.j
 
 ## `environment.get`
 
-Get configured production runtime entries and their revision. The facade recursively redacts secret values even if the backend returns one unexpectedly.
+Get configured production runtime entries and their revision. You can check which secrets are configured, but not read their values.
 
 ## `environment.update`
 

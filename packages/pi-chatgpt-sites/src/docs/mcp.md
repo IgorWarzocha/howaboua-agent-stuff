@@ -10,6 +10,6 @@ Authorise every data-bearing call against the forwarded Sites identity. Return H
 
 Publishing provisions the owner's App and private plugin. Republishing refreshes its tools from the Site's `tools/list`. Reuse this plugin; do not configure local MCP or login commands.
 
-The plugin may already be connected. Verify with an available read-only plugin tool. If tools are missing, call `site.get` with `include_mcp_connection: true` for the plugin ID. An ID alone does not confirm installation. Pi lacks native `plugin_management.suggest_plugins`; direct the user to **Plugins > Personal > Created by you** to install or connect. If already installed, try a new chat.
+The plugin may already be connected. Verify with an available read-only plugin tool. If tools are missing, call `site.get` with `include_mcp_connection: true` for the plugin ID. An ID alone does not confirm installation. Direct the user to **Plugins > Personal > Created by you** to install or connect. If already installed, try a new chat.
 
 MCP is not browser WebMCP: WebMCP actions operate in an open page and cannot provide this cloud connection. `enable_plugins` concerns workspace connectors used by the Site, not publication of the Site's MCP tools.
