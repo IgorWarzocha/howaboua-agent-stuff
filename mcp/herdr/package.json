@@ -1,0 +1,60 @@
+{
+  "name": "herdr-mcp",
+  "private": true,
+  "version": "0.3.0",
+  "description": "Thin MCP pass-through to the Herdr CLI: two tools (herdr_skill, herdr) so remote agents can list, read and message your Herdr panes.",
+  "license": "MIT",
+  "author": "Igor Warzocha",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/herdr-mcp.git"
+  },
+  "homepage": "https://github.com/IgorWarzocha/herdr-mcp#readme",
+  "keywords": [
+    "mcp",
+    "herdr",
+    "terminal",
+    "agents",
+    "cursor",
+    "grok"
+  ],
+  "type": "module",
+  "bin": {
+    "herdr-mcp": "bin/herdr-mcp.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "systemd",
+    "launchd",
+    "docs",
+    "scripts",
+    "README.md",
+    "SETUP.md",
+    "SKILL.md",
+    "LICENSE",
+    ".env.example"
+  ],
+  "engines": {
+    "node": ">=26.12.1"
+  },
+  "scripts": {
+    "start": "node bin/herdr-mcp.mjs",
+    "token": "node bin/herdr-mcp.mjs token",
+    "doctor": "node bin/herdr-mcp.mjs doctor",
+    "oauth": "node bin/herdr-mcp.mjs oauth",
+    "test": "node --test",
+    "check:long-wait": "node scripts/check-long-wait.mjs",
+    "check": "node --check src/server.mjs && node --check src/bridge.mjs && node --check bin/herdr-mcp.mjs && node --test",
+    "check:live": "node scripts/check-live.mjs",
+    "check:connection": "node scripts/check-connection.mjs",
+    "restart": "node scripts/restart.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@node-oauth/oauth2-server": "5.3.1",
+    "zod": "4.6.7"
+  }
+}

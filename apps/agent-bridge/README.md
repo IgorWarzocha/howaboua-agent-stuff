@@ -4,6 +4,8 @@ Connect **OpenClaw, Grok Bot, Hermes, ChatGPT Dot** or a custom signed webhook t
 
 For GitHub, [wake Dot on external issue openings](./github/) without giving the bridge a GitHub token or permission to reply.
 
+For terminal access, connect your MCP client to the [standalone Herdr bridge](../../mcp/herdr/). It runs independently of the chat and GitHub relays.
+
 ## Discord
 
 Everyone shares one bot but chooses their own agents.
