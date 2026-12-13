@@ -1,9 +1,16 @@
 #!/usr/bin/env node
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
+import { preparePublishDirectory } from "./prepare-publish-directory.mjs";
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -31,8 +38,18 @@ try {
 		listWorkspaceDirs(root).map((dir) => {
 			const cwd = join(root, dir);
 			const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-			return [pkg.name, { pkg, cwd }];
+			return [pkg.name, { pkg, cwd, dir }];
 		}),
+	);
+
+	// Changesets resolves pack inputs by workspace name. Keep the checkout intact.
+	copyFileSync("package.json", join(staging, "package.json"));
+	// Workspace discovery requires the package manager's lockfile.
+	copyFileSync("bun.lock", join(staging, "bun.lock"));
+	mkdirSync(join(staging, ".changeset"));
+	copyFileSync(
+		".changeset/config.json",
+		join(staging, ".changeset/config.json"),
 	);
 
 	// Run all npm publish hooks serially. Workspace checks read other packages' dist.
@@ -48,22 +65,10 @@ try {
 			throw new Error(
 				`Unknown release target: ${release.name}@${release.version}`,
 			);
-		const { pkg, cwd } = target;
-		console.log(`\nPreflight ${pkg.name}@${pkg.version}`);
-		run(
-			"npm",
-			[
-				"publish",
-				"--dry-run",
-				"--foreground-scripts",
-				"--ignore-scripts=false",
-				"--access",
-				release.access,
-				"--tag",
-				release.tag,
-			],
-			{ cwd: resolve(cwd, pkg.publishConfig?.directory ?? ".") },
-		);
+		const { pkg, cwd, dir } = target;
+		const output = join(staging, dir);
+		mkdirSync(dirname(output), { recursive: true });
+		await preparePublishDirectory(cwd, pkg, release, output);
 	}
 
 	// Freeze the prepared outputs. No build or package checks during parallel uploads.
@@ -71,7 +76,10 @@ try {
 	run(
 		"changeset",
 		["pack", "--from-publish-plan", planFile, "--out-dir", packDir],
-		{ env: { ...process.env, npm_config_ignore_scripts: "true" } },
+		{
+			cwd: staging,
+			env: { ...process.env, npm_config_ignore_scripts: "true" },
+		},
 	);
 	if (!dryRun) run("changeset", ["publish", "--from-pack-dir", packDir]);
 } finally {

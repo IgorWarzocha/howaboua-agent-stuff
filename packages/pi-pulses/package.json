@@ -15,7 +15,7 @@
   "scripts": {
     "check": "bun run lint && bun run typecheck",
     "lint": "bun run format:check && oxlint --type-aware",
-    "typecheck": "tsrs --noEmit",
+    "typecheck": "tsrs --noEmit --fast",
     "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'"
   },
   "peerDependencies": {

@@ -16,6 +16,7 @@ const checks = [
 					process.execPath,
 					[
 						join(root, "../../node_modules/tsrs/bin/tsrs"),
+						"--fast",
 						"-p",
 						"tsconfig.json",
 					],

@@ -20,7 +20,7 @@
     "build": "bun build.mjs",
     "check": "bun run lint && bun run typecheck",
     "lint": "oxfmt --check build.mjs package.json tsconfig.json src && oxlint --type-aware",
-    "typecheck": "tsrs --noEmit",
+    "typecheck": "tsrs --noEmit --fast",
     "prepack": "bun run build",
     "pack:dry": "npm pack --dry-run"
   },

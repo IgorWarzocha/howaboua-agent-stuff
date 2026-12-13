@@ -41,7 +41,7 @@
     "build": "tsc -p tsconfig.build.json",
     "check": "bun run lint && bun run typecheck",
     "lint": "bun run format:check && oxlint --type-aware",
-    "typecheck": "tsrs --noEmit",
+    "typecheck": "tsrs --noEmit --fast",
     "prepack": "bun run check && bun run build",
     "pack:dry": "npm pack --dry-run",
     "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}' '!dist/**'"

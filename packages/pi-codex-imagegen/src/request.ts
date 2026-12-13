@@ -13,7 +13,7 @@ interface ImageRequestBody extends Record<string, unknown> {
 	size: string;
 }
 
-type ImageRequest =
+export type ImageRequest =
 	| { operation: "generations"; body: ImageRequestBody }
 	| {
 			operation: "edits";

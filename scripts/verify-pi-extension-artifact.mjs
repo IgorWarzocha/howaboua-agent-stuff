@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
+import { buildPiExtension } from "./build-pi-extension.mjs";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
 
 const args = process.argv.slice(2);
@@ -56,7 +57,10 @@ function run(command, commandArgs, options = {}) {
 			if (result.stdout) process.stdout.write(result.stdout);
 			if (result.stderr) process.stderr.write(result.stderr);
 		}
-		process.exit(result.status ?? 1);
+		throw (
+			result.error ??
+			new Error(`${command} failed: ${result.signal ?? result.status}`)
+		);
 	}
 	return result.stdout ?? "";
 }
@@ -181,13 +185,12 @@ function verifyLoaderImports(packageRoot) {
 		}
 	}
 	if (failures.length === 0) return;
-	console.error("Pi extension artifact violates its loader module boundary:");
 	for (const failure of failures) {
 		console.error(
 			`  ${failure.path}: ${failure.specifier}${failure.reason ? ` (${failure.reason})` : ""}`,
 		);
 	}
-	process.exit(1);
+	throw new Error("Pi extension artifact violates its loader module boundary");
 }
 
 function runtimeModuleFiles(packageRoot) {
@@ -235,19 +238,16 @@ function packPackage(packageRoot, tempRoot) {
 	return join(unpacked, "package");
 }
 
-function copyPackage(packageRoot, tempRoot) {
-	const unpacked = join(tempRoot, "package");
-	mkdirSync(unpacked);
-	cpSync(join(packageRoot, "dist"), join(unpacked, "dist"), {
-		recursive: true,
-	});
-	cpSync(join(packageRoot, "package.json"), join(unpacked, "package.json"));
-	const vendor = join(packageRoot, "vendor");
-	if (existsSync(vendor))
-		cpSync(vendor, join(unpacked, "vendor"), { recursive: true });
-	const changelog = join(packageRoot, "CHANGELOG.md");
-	if (existsSync(changelog)) cpSync(changelog, join(unpacked, "CHANGELOG.md"));
-	return unpacked;
+async function prepareArtifact(packageRoot, pkg, tempRoot) {
+	if (!noBuild && pkg.scripts?.build)
+		run("bun", ["run", "build"], { cwd: packageRoot });
+	if (!Array.isArray(pkg.pi?.extensions))
+		return packPackage(packageRoot, tempRoot);
+
+	verifyLoaderImports(packageRoot);
+	const publishRoot = join(tempRoot, "publish");
+	await buildPiExtension(packageRoot, publishRoot);
+	return noPack ? publishRoot : packPackage(publishRoot, tempRoot);
 }
 
 function stagePackageUnderNodeModules(packageRoot, isolatedRoot) {
@@ -263,6 +263,7 @@ function stagePackageUnderNodeModules(packageRoot, isolatedRoot) {
 		...packageJson.name.split("/"),
 	);
 	mkdirSync(dirname(stagedPackage), { recursive: true });
+	rmSync(stagedPackage, { recursive: true, force: true });
 	cpSync(packageRoot, stagedPackage, { recursive: true });
 	return stagedPackage;
 }
@@ -329,41 +330,16 @@ function installRuntimeDependencies(packageRoot, isolatedRoot) {
 	return [...localDependencies];
 }
 
-function stageWorkspaceDependencies(names, isolatedRoot) {
-	const packRoot = join(isolatedRoot, "workspace-packs");
-	mkdirSync(packRoot);
+async function stageWorkspaceDependencies(names, isolatedRoot) {
 	for (const name of names) {
 		const workspace = workspacePackages.get(name);
 		if (!workspace) throw new Error(`Missing workspace dependency ${name}`);
-		if (!noBuild && workspace.pkg.scripts?.build)
-			run("bun", ["run", "build"], { cwd: workspace.root });
-		const output = run(
-			"npm",
-			[
-				"pack",
-				"--ignore-scripts",
-				"--json",
-				"--pack-destination",
-				packRoot,
-				workspace.root,
-			],
-			{
-				cwd: repoRoot,
-				capture: true,
-				env: { npm_config_dry_run: "false", NPM_CONFIG_DRY_RUN: "false" },
-			},
+		const artifact = await prepareArtifact(
+			workspace.root,
+			workspace.pkg,
+			mkdtempSync(join(isolatedRoot, "workspace-")),
 		);
-		const filename = packedFilename(output, name);
-		const staged = join(isolatedRoot, "node_modules", ...name.split("/"));
-		rmSync(staged, { recursive: true, force: true });
-		mkdirSync(staged, { recursive: true });
-		run("tar", [
-			"-xzf",
-			join(packRoot, filename),
-			"--strip-components=1",
-			"-C",
-			staged,
-		]);
+		stagePackageUnderNodeModules(artifact, isolatedRoot);
 	}
 }
 
@@ -424,19 +400,18 @@ for (const packageArg of packageArgs) {
 	const packageJson = JSON.parse(
 		readFileSync(join(packageRoot, "package.json"), "utf8"),
 	);
-	if (!noBuild && packageJson.scripts?.build)
-		run("bun", ["run", "build"], { cwd: packageRoot });
-	verifyLoaderImports(packageRoot);
 	const tempRoot = mkdtempSync(join(tmpdir(), "pi-extension-artifact-"));
 	try {
-		const isolatedPackage = noPack
-			? copyPackage(packageRoot, tempRoot)
-			: packPackage(packageRoot, tempRoot);
+		const isolatedPackage = await prepareArtifact(
+			packageRoot,
+			packageJson,
+			tempRoot,
+		);
 		const workspaceDependencies = installRuntimeDependencies(
 			isolatedPackage,
 			tempRoot,
 		);
-		stageWorkspaceDependencies(workspaceDependencies, tempRoot);
+		await stageWorkspaceDependencies(workspaceDependencies, tempRoot);
 		const stagedPackage = stagePackageUnderNodeModules(
 			isolatedPackage,
 			tempRoot,

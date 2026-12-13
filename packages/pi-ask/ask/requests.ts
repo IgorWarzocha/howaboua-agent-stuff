@@ -88,7 +88,15 @@ export class AskRequests {
 		this.onChange = onChange;
 	}
 
-	open(request: AskRequest, signal?: AbortSignal) {
+	open(
+		request: AskRequest,
+		signal?: AbortSignal,
+	): {
+		response: Promise<unknown>;
+		signal: AbortSignal;
+		select(value: unknown): void;
+		fail(error: unknown): void;
+	} {
 		if (this.requests.has(request.id))
 			throw new Error("Ask is already pending");
 		let resolve!: (response: unknown) => void;

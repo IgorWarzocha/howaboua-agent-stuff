@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const desktop = dirname(fileURLToPath(import.meta.url));
 const source = join(desktop, "..", "src", "desktop");
+const sourceExtension = process.argv.includes("--js") ? "js" : "ts";
 const output = join(desktop, "dist", "app");
 const esmFiles = ["attention", "bridge", "config", "cursor-provider", "main"];
 const cjsFiles = ["bridge", "preload"];
@@ -161,6 +162,7 @@ function compile(files, module, destination) {
         "--ignoreConfig",
         "--noCheck",
         "--noResolve",
+        "--allowJs",
         "--target",
         "es2024",
         "--module",
@@ -168,7 +170,7 @@ function compile(files, module, destination) {
         "--rewriteRelativeImportExtensions",
         "--outDir",
         destination,
-        ...files.map((name) => join(source, `${name}.ts`)),
+        ...files.map((name) => join(source, `${name}.${sourceExtension}`)),
       ],
       { stdio: "inherit", windowsHide: true },
     );
