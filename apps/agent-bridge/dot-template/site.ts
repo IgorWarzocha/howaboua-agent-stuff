@@ -19,7 +19,6 @@ import {
 export interface SiteEnv {
 	HERDR_OUTBOX?: OutboxDB;
 	DOT_OWNER_EMAIL?: string;
-	DOT_SITE_MODE?: string;
 	DOT_RELAY_URL?: string;
 	DOT_RELAY_TOKEN?: string;
 	DOT_GITHUB_URL?: string;
@@ -149,15 +148,12 @@ b:before{content:"";display:inline-block;border-radius:50%;background:#8892ff;wi
 
 export const object = (value: unknown): value is Fields =>
 	value !== null && typeof value === "object" && !Array.isArray(value);
-type DirectOwnerCall = (request: Request) => boolean;
 type Background = { waitUntil(work: Promise<unknown>): void };
 
 // Only retry immutable, already authorized assignments. Nothing in the
 // current call supplies a task, destination or credential to the retry.
 function resume(env: SiteEnv, background?: Background) {
-	const actionsOnly = env.DOT_SITE_MODE === "owner-actions";
-	const combined = env.DOT_SITE_MODE === "combined";
-	if (!env.HERDR_OUTBOX || !background || (!actionsOnly && !combined)) return;
+	if (!env.HERDR_OUTBOX || !background) return;
 	const delegate = herdrOwnerTools(env).find(
 		(entry) => entry.path === "delegate",
 	);
@@ -169,12 +165,7 @@ function resume(env: SiteEnv, background?: Background) {
 	);
 }
 
-async function handle(
-	request: Request,
-	env: SiteEnv,
-	directOwnerCall: DirectOwnerCall,
-	background?: Background,
-) {
+async function handle(request: Request, env: SiteEnv, background?: Background) {
 	const path = new URL(request.url).pathname;
 	const owner = request.headers.get("oai-authenticated-user-id")?.trim();
 	const email = request.headers
@@ -185,12 +176,6 @@ async function handle(
 	if (path === "/" && request.method === "GET") {
 		if (!authorized) return new Response(null, { status: 403 });
 		resume(env, background);
-		if (env.DOT_SITE_MODE === "owner-actions")
-			return new Response(
-				[...ownerActions(env), ...herdrReadTools(env)]
-					.map(({ tool }) => tool.name)
-					.join("\n"),
-			);
 		return page(env);
 	}
 	if (path !== "/mcp" || request.method !== "POST")
@@ -213,21 +198,20 @@ async function handle(
 	const { method } = rpc;
 	const p = object(rpc.params) ? rpc.params : {};
 	const connectors = enabled(env);
-	const actionsOnly = env.DOT_SITE_MODE === "owner-actions";
-	const combined = env.DOT_SITE_MODE === "combined";
 	if (/^(server|tools|events)\/[a-z]+$/.test(method)) {
 		console.info("MCP", method, authorized ? "owner" : "no owner identity");
 	}
 	if (method === "server/discover")
 		return done({
 			supportedVersions: ["2026-07-28"],
-			capabilities: actionsOnly ? { tools: {} } : { tools: {}, events: {} },
+			capabilities: { tools: {}, events: {} },
 		});
-	const manual = actionsOnly || combined ? ownerActions(env) : [];
-	const herdrRead = herdrReadTools(env);
-	const entries = actionsOnly
-		? [...manual, ...herdrRead]
-		: [...eventTools(connectors), ...herdrRead, ...manual];
+	const manual = ownerActions(env);
+	const entries = [
+		...eventTools(connectors),
+		...herdrReadTools(env),
+		...manual,
+	];
 	if (method === "tools/list")
 		return done({ tools: entries.map(({ tool }) => tool) });
 	if (method === "events/list") return done({ events: events(connectors) });
@@ -236,10 +220,6 @@ async function handle(
 	if (method === "tools/call") {
 		const entry = entries.find(({ tool }) => tool.name === p.name);
 		const action = manual.some((item) => item === entry);
-		// An authenticated wake can carry the same owner identity as a direct
-		// conversation. Neither MCP arguments nor event contents prove intent.
-		if (action && combined && directOwnerCall(request) !== true)
-			return new Response(null, { status: 403 });
 		const result = (text: string, isError = false) =>
 			done({ content: [{ type: "text", text }], isError });
 		if (!entry) return result("Unknown tool", true);
@@ -431,10 +411,7 @@ async function handle(
 			return result(failure, true);
 		}
 	}
-	if (
-		actionsOnly ||
-		(method !== "events/subscribe" && method !== "events/unsubscribe")
-	)
+	if (method !== "events/subscribe" && method !== "events/unsubscribe")
 		return fail(-32601, "Unknown method");
 	const { mode, url, secret } = object(p.delivery) ? p.delivery : {};
 	const subscribe = method === "events/subscribe";
@@ -480,13 +457,4 @@ async function handle(
 			: fail(-32603, connector.label + " relay unavailable");
 	}
 }
-// Only the host can attest to a direct invocation. Sites currently forwards
-// identity, not invocation origin. Fail closed rather than trust a client flag.
-export function createSite(directOwnerCall: DirectOwnerCall) {
-	return {
-		fetch: (request: Request, env: SiteEnv, background?: Background) =>
-			handle(request, env, directOwnerCall, background),
-	};
-}
-
-export default createSite(() => false);
+export default { fetch: handle };

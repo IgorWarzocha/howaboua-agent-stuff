@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import site, { createSite } from "./site.ts";
+import site from "./site.ts";
 
 const env = {
-	DOT_SITE_MODE: "combined",
 	DOT_OWNER_EMAIL: "owner@example.org",
 	DOT_RELAY_URL: "https://chat.example.org/dot",
 	DOT_RELAY_TOKEN: "d".repeat(64),
@@ -32,12 +31,8 @@ function request(method: string, params = {}, email = env.DOT_OWNER_EMAIL) {
 	});
 }
 
-const direct = new WeakSet<Request>();
-const hosted = createSite((req) => direct.has(req));
 function call(name: string, args: object, email?: string) {
-	const req = request("tools/call", { name, arguments: args }, email);
-	direct.add(req);
-	return req;
+	return request("tools/call", { name, arguments: args }, email);
 }
 
 const chat = [env.DOT_RELAY_URL, env.DOT_RELAY_TOKEN] as const;
@@ -167,7 +162,7 @@ const fixtures: {
 	},
 ];
 
-test("direct owner actions preserve relay credentials, payloads and full results in both modes", async (t) => {
+test("direct owner actions preserve relay credentials, payloads and full results", async (t) => {
 	const calls: unknown[] = [];
 	let reply: object;
 	t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
@@ -188,42 +183,33 @@ test("direct owner actions preserve relay credentials, payloads and full results
 			payload,
 		} = fixture;
 		reply = fixture.reply;
-		for (const mode of ["owner-actions", "combined"]) {
-			const handler = mode === "combined" ? hosted : site;
-			const response = await handler.fetch(call(name, args), {
-				...env,
-				DOT_SITE_MODE: mode,
-			});
-			const { result } = JSON.parse(await response.text());
-			assert.deepEqual(
-				calls.splice(0),
-				[[`${base}/${path}`, "POST", `Bearer ${token}`, payload ?? args]],
-				name,
-			);
-			assert.equal(result.isError, false, name);
-			assert.deepEqual(
-				JSON.parse(result.content[0].text),
-				fixture.expected ?? reply,
-				name,
-			);
-		}
+		const response = await site.fetch(call(name, args), env);
+		const { result } = JSON.parse(await response.text());
+		assert.deepEqual(
+			calls.splice(0),
+			[[`${base}/${path}`, "POST", `Bearer ${token}`, payload ?? args]],
+			name,
+		);
+		assert.equal(result.isError, false, name);
+		assert.deepEqual(
+			JSON.parse(result.content[0].text),
+			fixture.expected ?? reply,
+			name,
+		);
 	}
 });
 
-test("owner identity and trusted direct invocation are both required before relay access", async (t) => {
+test("owner identity and valid arguments are required before relay access", async (t) => {
 	const relay = t.mock.method(globalThis, "fetch", async () =>
 		Response.json({}),
 	);
 	for (const { name, args } of fixtures) {
 		assert.equal(
-			(await hosted.fetch(call(name, args, "other@example.org"), env)).status,
+			(await site.fetch(call(name, args, "other@example.org"), env)).status,
 			403,
 		);
-		const wake = request("tools/call", { name, arguments: args, direct: true });
-		assert.equal((await hosted.fetch(wake, env)).status, 403, name);
-		assert.equal((await site.fetch(call(name, args), env)).status, 403, name);
 		const forged = call(name, { ...args, owner: true, direct: true });
-		const response = await hosted.fetch(forged, env);
+		const response = await site.fetch(forged, env);
 		assert.equal(JSON.parse(await response.text()).result.isError, true, name);
 		assert.equal(relay.mock.callCount(), 0, name);
 	}
@@ -234,7 +220,7 @@ test("relay refusals fail without leaking relay details or retrying", async (t) 
 		Response.json({ error: "private refusal" }, { status: 403 }),
 	);
 	for (const { name, args } of fixtures) {
-		const response = await hosted.fetch(call(name, args), env);
+		const response = await site.fetch(call(name, args), env);
 		const body = await response.text();
 		assert.equal(JSON.parse(body).result.isError, true, name);
 		assert.doesNotMatch(body, /private refusal/);

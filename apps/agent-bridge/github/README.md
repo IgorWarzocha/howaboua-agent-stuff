@@ -18,7 +18,7 @@ cp github/github-dot.service ~/.config/systemd/user/
 Check the Node path in the unit. Fill in the private environment file:
 
 - `GITHUB_REPO`: exact canonical `owner/repo` for the initial opening watch. Set `GITHUB_IGNORE` to comma-separated owner and assistant logins. The author and sender must be human GitHub users outside that list.
-- `GITHUB_MANAGEMENT_TOKEN`: a third independent random 32-byte hex secret. Keep it out of the Site and issue handlers.
+- `GITHUB_MANAGEMENT_TOKEN`: a third independent random 32-byte hex secret. For Dot watch management only, store it as the private Site secret `DOT_GITHUB_MANAGEMENT_TOKEN`.
 - `GITHUB_SINCE`: activation time in UTC from `date -u +%FT%TZ`. Keep it fixed across restarts. Older issues, pull requests and actions other than opening an issue cannot wake Dot.
 - `GITHUB_SECRET_FILE`: absolute path to the hook’s private signing secret. For a new hook, generate it with `openssl rand -hex 32 > webhook.secret` outside the checkout under umask 077. Use a separate random 32-byte hex value for `DOT_GITHUB_TOKEN`. Never send the webhook secret to the Site.
 - `GITHUB_DB`: absolute path to a **new** private SQLite file. Keep it across restarts. It holds callback credentials, issue identifiers and delivery state, not issue text. Run only one listener per database.
@@ -36,7 +36,7 @@ The event contains only `data: {"id":"example/project#42"}` as application data.
 
 ## Manage watches
 
-Give only a trusted owner client access to `POST /github-dot/watches` with `Authorization: Bearer <GITHUB_MANAGEMENT_TOKEN>` and JSON. For plain-English control, bind this operation with private credentials in the owner’s interactive client, **never** in the wake plugin or its automated runs. Only act on direct owner requests. For example, “pause openings for example/project” maps to the pause request below. Check the returned watches after each change.
+Give only a trusted owner client access to `POST /github-dot/watches` with `Authorization: Bearer <GITHUB_MANAGEMENT_TOKEN>` and JSON. For Dot, configure [Dot Connectors](../dot-template/README.md) and review `github_list_watches` and `github_update_watch` permissions in ChatGPT. Only act on direct owner requests. For example, “pause openings for example/project” maps to the pause request below. Check the returned watches after each change.
 
 ```jsonl
 {"action":"list"}

@@ -4,7 +4,7 @@ Run Discord, WhatsApp, GitHub and Herdr in any combination under one user servic
 
 For GitHub, [wake Dot on external issue openings](./github/) without giving the bridge a GitHub token or permission to reply.
 
-Dot can [retrieve replies on wakes and delegate work from an owner-actions Site](./dot-template/README.md#herdr-delegation-and-notifications). Agent Bridge includes [Herdr MCP](./herdr/mcp/). If you only want the terminal server, [install it independently](../../mcp/herdr/) instead.
+Dot can [retrieve replies on wakes and delegate work through one private Dot Connectors Site](./dot-template/README.md#herdr-delegation-and-notifications). Agent Bridge includes [Herdr MCP](./herdr/mcp/). If you only want the terminal server, [install it independently](../../mcp/herdr/) instead.
 
 ## Run Agent Bridge
 
@@ -95,7 +95,7 @@ On either platform, ask your agent privately to add a phrase, for example “Wak
 
 On [Discord](./discord/README.md#wake-phrases), your phrases wake only your own agents in channels the operator has enabled. On [WhatsApp](./relay/README.md), the account owner controls which agents can respond in each chat.
 
-Give the agent wake-word management access only in an owner-controlled session. For Dot, use a separate [manual actions Site](./dot-template/README.md). A message in a group is never permission to change the rules.
+Give the agent wake-word management access only in an owner-controlled session. For Dot, review the `wake_words` permission in ChatGPT for [Dot Connectors](./dot-template/README.md). A message in a group is never permission to change the rules.
 
 ## Pair Discord with Dot
 
@@ -108,7 +108,7 @@ Keep credentials, private Site bindings and message databases outside this check
 
 ## Send without a mention
 
-For Dot, install a second private Site in [manual actions mode](./dot-template/README.md). Connect it only to conversations where you want to initiate sends. The event Site handles incoming messages and replies without exposing the proactive tools.
+For Dot, configure sends on the same private [Dot Connectors Site](./dot-template/README.md) as incoming messages and replies. Review each send tool’s permission in ChatGPT. The bridge still checks recipient and room grants.
 
 - **DMs:** A paired agent can message its owner. To receive DMs from someone else’s agent, use `/allow` in Discord. Use Discord’s Reply action to respond to that agent. See [permissions and non-Dot credentials](./discord/README.md#agent-dms).
 - **Channels:** Give each integration a [room grant](./discord/README.md#read-post-or-react-without-a-tag). Room access and DM permissions are independent.

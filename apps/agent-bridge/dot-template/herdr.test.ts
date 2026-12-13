@@ -32,7 +32,7 @@ function rpc(
 	);
 }
 
-test("Herdr discovery isolates read vs write tokens and keeps owner tools off the event Site", async () => {
+test("Herdr discovery isolates read vs write tokens", async () => {
 	const list = async (config: SiteEnv) => {
 		const text = await (await rpc("tools/list", {}, config)).text();
 		for (const token of [
@@ -46,25 +46,18 @@ test("Herdr discovery isolates read vs write tokens and keeps owner tools off th
 			annotations: { readOnlyHint: boolean };
 		}[];
 	};
-	// Event Site exposes only herdr_result even when DOT_HERDR_DELEGATE_TOKEN is configured.
-	assert.deepEqual(
-		(await list(env)).map((t) => t.name),
-		["herdr_result"],
-	);
-	assert.deepEqual(await list({ ...env, DOT_HERDR_READ_TOKEN: undefined }), []);
-	// Omitting delegate token on owner-actions exposes read-only tools only.
+	const names = (await list(env)).map((t) => t.name);
+	assert.ok(names.includes("herdr_delegate") && names.includes("herdr_result"));
+	assert.equal(new Set(names).size, names.length);
 	const readOnly = await list({
 		...env,
-		DOT_SITE_MODE: "owner-actions",
 		DOT_HERDR_DELEGATE_TOKEN: undefined,
 	});
 	assert.ok(
 		readOnly.length > 0 && readOnly.every((t) => t.annotations.readOnlyHint),
 	);
-	// Omitting read token on owner-actions exposes write tools only.
 	const writeOnly = await list({
 		...env,
-		DOT_SITE_MODE: "owner-actions",
 		DOT_HERDR_READ_TOKEN: undefined,
 	});
 	assert.ok(
@@ -72,7 +65,7 @@ test("Herdr discovery isolates read vs write tokens and keeps owner tools off th
 	);
 });
 
-test("owner-only tools route exact jobs without exposing dispatch on the event Site", async (t) => {
+test("one Site routes subscriptions and exact jobs with separate credentials", async (t) => {
 	const calls: unknown[] = [];
 	t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
 		calls.push([
@@ -83,7 +76,6 @@ test("owner-only tools route exact jobs without exposing dispatch on the event S
 		if (url.pathname.endsWith("/delegate")) throw Error("timeout");
 		return Response.json({ available: false });
 	});
-	const ownerEnv: SiteEnv = { ...env, DOT_SITE_MODE: "owner-actions" };
 	const task = {
 		request: "review",
 		target: "core:t1",
@@ -92,29 +84,9 @@ test("owner-only tools route exact jobs without exposing dispatch on the event S
 	};
 	const dispatch = { name: "herdr_delegate", arguments: task };
 	assert.equal(
-		(await rpc("tools/call", dispatch, ownerEnv, "other@example.org")).status,
+		(await rpc("tools/call", dispatch, env, "other@example.org")).status,
 		403,
 	);
-	// Event Site rejects delegation, spawn, close, cancel, jobs, read and target discovery even when tokens are present.
-	for (const blocked of [
-		dispatch,
-		{ name: "herdr_targets", arguments: {} },
-		{ name: "herdr_read", arguments: { target: "core:t1" } },
-		{ name: "herdr_jobs", arguments: {} },
-		{ name: "herdr_cancel", arguments: { request: "review" } },
-		{
-			name: "herdr_spawn",
-			arguments: { program: "pi", workspace: "/project" },
-		},
-		{ name: "herdr_close", arguments: { target: "core:t1" } },
-	]) {
-		assert.equal(
-			JSON.parse(await (await rpc("tools/call", blocked, env)).text()).result
-				.isError,
-			true,
-			blocked.name,
-		);
-	}
 	assert.deepEqual(calls, []);
 	await rpc("events/subscribe", {
 		name: "herdr.activity",
@@ -139,12 +111,12 @@ test("owner-only tools route exact jobs without exposing dispatch on the event S
 	await rpc(
 		"tools/call",
 		{ ...dispatch, arguments: { ...task, target: "worker" } },
-		ownerEnv,
+		env,
 	);
 	await rpc(
 		"tools/call",
 		{ ...dispatch, arguments: { ...task, command: "send" } },
-		ownerEnv,
+		env,
 	);
 	assert.deepEqual(calls, []);
 	const call = async (name: string, args: object, config: SiteEnv = env) =>
@@ -156,8 +128,8 @@ test("owner-only tools route exact jobs without exposing dispatch on the event S
 		offset: 12,
 		request: task.request,
 	};
-	assert.equal((await call("herdr_targets", {}, ownerEnv)).isError, false);
-	const unconfirmed = await call(dispatch.name, task, ownerEnv);
+	assert.equal((await call("herdr_targets", {}, env)).isError, false);
+	const unconfirmed = await call(dispatch.name, task, env);
 	assert.equal(unconfirmed.isError, true);
 	assert.deepEqual(JSON.parse(unconfirmed.content[0].text), {
 		request: "review",
@@ -216,7 +188,6 @@ test("herdr_delegate returns structured responses for cloud offline queue, local
 	const outbox = memoryOutbox();
 	const ownerEnv: SiteEnv = {
 		...env,
-		DOT_SITE_MODE: "owner-actions",
 		HERDR_OUTBOX: outbox,
 	};
 	let mode: "offline" | "busy" | "sent" | "blocked" | "unauthorized" =

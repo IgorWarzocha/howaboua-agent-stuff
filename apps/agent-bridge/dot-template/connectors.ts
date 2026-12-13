@@ -81,15 +81,13 @@ const catalog = [
 ] as const;
 type Connector = (typeof catalog)[number];
 export const enabled = (env: SiteEnv) =>
-	env.DOT_SITE_MODE === "owner-actions"
-		? []
-		: catalog.filter(
-				({ event, base, token }) =>
-					env[token] &&
-					(base === "DOT_RELAY_URL" || env[base]) &&
-					(event !== "github.issue_comment_created" ||
-						env.DOT_GITHUB_COMMENTS === "1"),
-			);
+	catalog.filter(
+		({ event, base, token }) =>
+			env[token] &&
+			(base === "DOT_RELAY_URL" || env[base]) &&
+			(event !== "github.issue_comment_created" ||
+				env.DOT_GITHUB_COMMENTS === "1"),
+	);
 export const events = (connectors: Connector[]) =>
 	connectors.map(({ event: name, description, payloadSchema }) => ({
 		name,

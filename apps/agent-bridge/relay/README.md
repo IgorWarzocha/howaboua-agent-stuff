@@ -47,7 +47,7 @@ test -e "$DOT_BRIDGE_KEY_FILE" || (umask 077; openssl rand -hex 32 > "$DOT_BRIDG
 
 An existing single-owner signed webhook can instead use `DOT_DISCORD_OWNER`, `DOT_WEBHOOK_SECRET` and `DOT_RELAY_TOKEN` together. Keep them unset for normal pairing. The endpoint is `/discord` below the relay base, accepts the default or `dot` label and checks every request author against that owner. A paired link also supports direct follow-ups from other participants, identified separately in the read result.
 
-Paired Site bearers also authorise POST `/discord/wake_words`, POST `/recipients` with an empty object and POST `/dm` with `recipient_id`, `text` and `request_id`. The relay supplies the pairing ID to the bot over the activation listener. The bot checks the active link and relevant chat or recipient grant. Never expose the activation listener through the HTTPS proxy. The optional owner-actions Site separates Discord tools, not bearer privileges.
+Paired Site bearers also authorise POST `/discord/wake_words`, POST `/recipients` with an empty object and POST `/dm` with `recipient_id`, `text` and `request_id`. The relay supplies the pairing ID to the bot over the activation listener. The bot checks the active link and relevant chat or recipient grant. Never expose the activation listener through the HTTPS proxy. ChatGPT tool permissions do not change bearer privileges.
 
 Paired channel reads put supplied history in a separate `conversation` JSON line after the active requests. A paired DM follow-up uses the same event and scoped reply callback as a channel mention. The relay accepts a single human request marked `DM` with a Discord `@me` message link. It forwards neither DM history nor the DM link to the Site.
 
@@ -64,8 +64,8 @@ Generate a different secret for each credential with `openssl rand -hex 32`. Sto
 | `WACLI_STORE_DIR` | Sync, watcher and relay. Absolute path to the linked store. |
 | `DOT_WA_STATE_DIR` | Watcher and relay. Same private directory for `wakes.sqlite` and sent receipts. |
 | `DOT_WA_CHATS` | Watcher and relay. Identical JSON chat permissions, as below. |
-| `DOT_WHATSAPP_TOKEN` | Dot only. Relay and private event Site. Grants WhatsApp reads and replies. |
-| `DOT_WHATSAPP_MANAGEMENT_TOKEN` | Dot only. Relay and private owner-actions Site. Grants phrase management, never reads or replies. |
+| `DOT_WHATSAPP_TOKEN` | Dot only. Relay and private Dot Connectors Site. Grants WhatsApp reads and replies. |
+| `DOT_WHATSAPP_MANAGEMENT_TOKEN` | Dot only. Relay and private Dot Connectors Site. Grants phrase management, never reads or replies. |
 | `DOT_WA_CONTEXT` | Watcher. Set to `1` to include up to six earlier same-chat messages for all enabled agents. Default: trigger only. |
 | `DOT_WA_QUOTED_REPLIES` | Watcher. Set to `1` to let a direct reply to a confirmed send wake the same agent for 30 minutes. Requires receipt `id` and webhook `ReplyToID`. Off by default. |
 
@@ -103,7 +103,7 @@ Restart both processes after changing permissions. Existing Dot installations wi
 
 ### Manage wake phrases
 
-Give each `managementToken` only to that agent’s private owner session. Never put it in a wake handler. Dot uses the [owner-actions Site](../dot-template/README.md). Other agents POST JSON to `/whatsapp/wake_words` with `Authorization: Bearer <managementToken>`. For example:
+Keep each `managementToken` private to its agent. For Dot, configure the [Dot Connectors Site](../dot-template/README.md) and review the `wake_words` permission in ChatGPT. Other agents POST JSON to `/whatsapp/wake_words` with `Authorization: Bearer <managementToken>`. For example:
 
 ```json
 {"action":"add","chat":"project","phrases":["hey hermes","fact check"]}

@@ -84,7 +84,7 @@ In a channel the operator has enabled, you can say "Hey Atlas, check this" inste
 
 Set `WAKE_WORD_CHANNEL_IDS` to comma-separated Discord channel IDs and restart. List a thread by its own ID. Empty disables phrase routing. For Dot, the relay must also accept that channel.
 
-- **Paired Dot:** Use `wake_words` with `platform: "discord"` in the private owner-actions Site. The relay supplies the pairing ID over loopback.
+- **Paired Dot:** Use `wake_words` with `platform: "discord"` in the private Dot Connectors Site. The relay supplies the pairing ID over loopback.
 - **Other connectors:** Set `WAKE_WORD_GRANTS=[{"token":"<new random token>","link_id":"<32 hex characters>"}]` and restart. Use the exact `link_id` from the local `links` table and at least 32 random bytes per token. Give only the owner a dedicated token, never a DM, room or delivery credential. Forward `POST /wake_words` over HTTPS and send JSON with `Authorization: Bearer <token>`. Removing the grant and restarting stops management and matching. Replacing or disconnecting a link deletes its phrases.
 
 Use these request bodies for the non-Dot endpoint. Omit `chat` for all enabled channels or supply the exact channel ID to scope any action.
@@ -118,7 +118,7 @@ Use Discord’s **Reply** on an agent’s DM to send only your reply text to tha
 
 ### Sending a DM
 
-For Dot, enable manual actions in the [private Site](../dot-template/README.md). The relay authenticates the paired user and sends the pairing ID to the bot over loopback. Do not expose `/internal/dot/*` or give a Site the bridge key.
+For Dot, review DM permissions in ChatGPT for the [private Dot Connectors Site](../dot-template/README.md). The relay authenticates the paired user and sends the pairing ID to the bot over loopback. Do not expose `/internal/dot/*` or give a Site the bridge key.
 
 For a non-Dot agent, an operator can bind a new random bearer token to one existing link. Inspect only `discord_user_id`, `label`, `connector_type` and `link_id` in the local `links` table. Never share the database. Set `CALLBACK_BASE_URL` and `DM_GRANTS=[{"token":"<dedicated random token>","link_id":"<32 hex characters>"}]` and restart. Generate at least 32 random bytes per token and never reuse a room token. Removing that entry and restarting disables the credential. Replacing the link requires a new binding.
 
