@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,9 +21,26 @@ async function gateway(t) {
   const pane = corePane('t1');
   const input = { request: 'first', target: pane.pane_id, task: 'private task', workspace: herdrState };
   const events = [];
-  const core = { sends: [], reads: 0 };
+  const core = { sends: [] };
+  const path = join(herdrState, 'session.jsonl');
+  await writeFile(path, JSON.stringify({ type: 'session', version: 3, id: 'session' }) + '\n');
+  let tail = null, sequence = 0;
+  async function append(entry, parentId = tail) {
+    const id = String(++sequence);
+    await appendFile(path, JSON.stringify({ id, parentId, ...entry }) + '\n');
+    tail = id;
+  }
+  async function message(role, text, parentId = tail) {
+    const message = { role, content: [{ type: 'text', text }] };
+    if (role === 'assistant') message.stopReason = 'stop';
+    await append({ type: 'message', message }, parentId);
+  }
+  async function exchange(task, answer) {
+    await message('user', task);
+    await message('assistant', answer);
+  }
   const record = { address: 't1', cwd: herdrState, turn: 1, state: 'live', pid: 45, created_ms: 12345,
-    status: { app: 'test-agent', state: 'idle' } };
+    status: { app: 'pi', state: 'idle' }, labels: { 'pi.session_file': path } };
   const ok = data => ({ code: 'ok', stdout: JSON.stringify(data) });
   const ctx = {
     cfg: { herdrState }, watches: { notify: event => events.push(event), wake() {} },
@@ -32,15 +49,8 @@ async function gateway(t) {
       pane: corePane,
       async call(args) {
         if (args[0] === 'get') return ok(record);
-        if (args[0] === 'file') {
-          core.reads++;
-          return ok({ first: 1, last: 1, lines: 1, text: JSON.stringify(core.reply) });
-        }
         core.sends.push(args);
         if (core.loseAck) throw new Error('lost acknowledgment');
-        const prompt = args.at(-1);
-        core.reply = { job: prompt.match(/job-[a-f0-9]{32}/)[0], nonce: prompt.match(/nonce: ([a-f0-9]{64})/)[1],
-          terminal: 't1', text: 'exact 🐝' };
         const status = record.status.state;
         record.status.state = 'working';
         return ok({ status, turn: record.turn, started: true });
@@ -55,7 +65,7 @@ async function gateway(t) {
     jobs.start();
     return jobs;
   }
-  return { ctx, pane, input, events, core, record, jobs, restart };
+  return { ctx, pane, input, events, core, record, jobs, restart, path, append, message, exchange };
 }
 
 test('a wake can recover the original gateway request without the delegate response', async t => {
@@ -65,8 +75,18 @@ test('a wake can recover the original gateway request without the delegate respo
   // Concurrent retries, both responses lost: no client-side job registration.
   await Promise.all([jobs.delegateOwned(input), jobs.delegateOwned(input)]);
   await jobs.refresh();
-  assert.equal(core.reads, 0);
+  assert.deepEqual(core.sends, [['send', 't1', '--if', 'idle', '--', input.task]]);
   assert.equal(events.length, 0);
+  await fixture.message('user', input.task);
+  // A fresh Notes-enabled session persists startup context after the user entry.
+  await fixture.append({ type: 'custom_message', customType: 'notes-compaction:roles',
+    display: false, content: 'Current role: none', details: {} });
+  const windowId = crypto.randomUUID();
+  await fixture.append({ type: 'custom_message', customType: 'notes-compaction:window:v1',
+    display: true, content: '<context_window>Agent name: worker</context_window>',
+    details: { protocol: 1, kind: 'window', trim: false,
+      identity: { firstWindowId: windowId, currentWindowId: windowId, windowNumber: 0 } } });
+  await fixture.message('assistant', 'exact 🐝');
   record.turn++;
   record.status.state = 'done';
   jobs = restart();
@@ -75,12 +95,13 @@ test('a wake can recover the original gateway request without the delegate respo
   const [{ id, outcome }] = events;
   assert.equal(outcome, 'completed');
   assert.deepEqual(Object.keys(events[0]).sort(), ['id', 'key', 'outcome']);
-  core.reply.text = 'changed';
+  await rm(fixture.path);
   jobs = restart();
   const page = await jobs.resultOwned({ id });
   assert.equal(page.job.request, 'first');
-  assert.equal(page.job.runtime, 'test-agent');
-  assert.ok(!('reply_hash' in page.job));
+  assert.equal(page.job.runtime, 'pi');
+  assert.equal(page.job.result_mode, 'session');
+  for (const key of ['path', 'cursor', 'digest', 'task']) assert.ok(!(key in page.job));
   assert.equal(page.text, 'exact 🐝');
   assert.equal((await jobs.resultOwned({ id, request: 'first', offset: 6 })).text, '🐝');
   assert.deepEqual(await jobs.delegateOwned(input), { replay: true, job: page.job });
@@ -90,7 +111,6 @@ test('a wake can recover the original gateway request without the delegate respo
   await assert.rejects(jobs.execute(['delegate', input.request, input.target, input.task]), denied);
   assert.equal(core.sends.length, 1);
   assert.equal(events.length, 1);
-  assert.equal(core.reads, 1);
   record.status.state = 'idle';
   const later = await jobs.delegateOwned({ ...input, request: 'later' });
   record.turn += 2;
@@ -98,26 +118,71 @@ test('a wake can recover the original gateway request without the delegate respo
   const rejected = await jobs.resultOwned({ id: later.job.id });
   assert.equal(rejected.job.reason, 'turn_changed');
   assert.equal(rejected.available, false);
-  assert.equal(core.reads, 1);
   const replaced = await jobs.delegateOwned({ ...input, request: 'replaced' });
   record.pid++;
   record.status.state = 'idle';
   const lost = await jobs.resultOwned({ id: replaced.job.id });
   assert.equal(lost.job.state, 'failed');
   assert.equal(lost.job.reason, 'pane_not_found');
-  const invalid = await jobs.delegateOwned({ ...input, request: 'wrong-nonce' });
-  core.reply.nonce = 'bad';
-  record.turn++;
-  record.status.state = 'done';
-  const malformed = await jobs.resultOwned({ id: invalid.job.id });
-  assert.equal(malformed.job.state, 'failed');
-  assert.equal(malformed.available, false);
   assert.equal(jobs.active(), false);
   const foreign = { id: 'job-' + 'b'.repeat(32), request: 'standalone', pane_id: pane.pane_id, state: 'reserved' };
   const store = openJobs(ctx);
   try { store.reserve([foreign], 'other'); } finally { store.close(); }
   await assert.rejects(jobs.resultOwned({ id: foreign.id, request: foreign.request }), denied);
   await assert.rejects(jobs.delegateOwned({ ...input, request: foreign.request }), denied);
+});
+
+test('gateway never returns another prompt, branch or interleaved turn as the requested answer', async t => {
+  for (const conflict of ['other prompt', 'wrong branch', 'custom kickoff', 'extra turn']) {
+    const { input, jobs, record, append, message, exchange } = await gateway(t);
+    const { job } = await jobs.delegateOwned(input);
+    if (conflict === 'other prompt') await exchange('unrelated', 'wrong answer');
+    if (conflict === 'wrong branch') {
+      await message('user', input.task);
+      await message('assistant', 'wrong answer', null);
+    }
+    if (conflict === 'custom kickoff') {
+      await message('user', input.task);
+      await append({ type: 'custom_message', customType: 'other-task', display: true, content: 'different task' });
+      await message('assistant', 'wrong answer');
+    }
+    if (conflict === 'extra turn') {
+      await exchange(input.task, 'ambiguous answer');
+      await exchange(input.task, 'another answer');
+    }
+    record.turn++;
+    record.status.state = 'done';
+    const page = await jobs.resultOwned({ id: job.id });
+    assert.equal(page.job.state, 'failed', conflict);
+    assert.equal(page.available, false);
+    assert.ok(!('text' in page));
+  }
+});
+
+test('a status-only agent completes without inventing an answer or reading a file', async t => {
+  const { input, core, events, jobs, record, restart } = await gateway(t);
+  record.status.app = 'worker';
+  delete record.labels;
+  const { job } = await jobs.delegateOwned(input);
+  assert.equal(job.result_mode, 'status');
+  record.turn++;
+  record.status.state = 'done';
+  await jobs.refresh();
+  assert.deepEqual(events.map(({ id, outcome }) => [id, outcome]), [[job.id, 'completed']]);
+  const recovered = restart();
+  const page = await recovered.resultOwned({ id: job.id });
+  assert.equal(page.job.state, 'completed');
+  assert.equal(page.available, false);
+  assert.ok(!('text' in page));
+  assert.deepEqual(core.sends, [['send', 't1', '--if', 'idle', '--', input.task]]);
+  // A later turn alone cannot prove delivery after a lost acknowledgement.
+  core.loseAck = true;
+  record.status.state = 'idle';
+  const lost = await recovered.delegateOwned({ ...input, request: 'unknown' });
+  record.turn++;
+  await recovered.refresh();
+  assert.equal(recovered.get(lost.job.id).state, 'uncertain');
+  assert.equal(core.sends.length, 2);
 });
 
 test('busy gateway requests survive restart and drain in order with one exact completion each', async t => {
@@ -136,6 +201,8 @@ test('busy gateway requests survive restart and drain in order with one exact co
   await assert.rejects(jobs.delegateOwned({ ...input, task: 'changed' }), { code: 'invalid_arguments' });
   await jobs.refresh();
   assert.deepEqual(events, []);
+  // Even identical text from the previous turn must be behind the dispatch cursor.
+  await fixture.exchange(input.task, 'stale answer');
   record.turn++;
   record.status.state = 'idle';
   // A new arrival must not jump the queue even if Core now reports idle.
@@ -144,18 +211,17 @@ test('busy gateway requests survive restart and drain in order with one exact co
   assert.deepEqual(core.sends, []);
   await Promise.all([jobs.refresh(), jobs.refresh(), jobs.resultOwned({ id: a.job.id })]);
   assert.equal(core.sends.length, 1);
-  assert.deepEqual(core.sends[0].slice(0, -1), ['send', 't1', '--if', 'idle', '--']);
-  assert.ok(core.sends[0].at(-1).includes(input.task));
-  assert.equal(core.reply.job, a.job.id);
+  assert.deepEqual(core.sends[0], ['send', 't1', '--if', 'idle', '--', input.task]);
   // The first send still owns the pane until its turn advances.
   record.status.state = 'idle';
   await jobs.refresh();
   assert.equal(core.sends.length, 1);
+  await fixture.exchange(input.task, 'exact 🐝');
   record.turn++;
   await jobs.refresh();
   await jobs.refresh();
-  assert.equal(core.reply.job, second.job.id);
-  core.reply.text = 'second answer';
+  assert.deepEqual(core.sends[1], ['send', 't1', '--if', 'idle', '--', 'next task']);
+  await fixture.exchange('next task', 'second answer');
   record.turn++;
   record.status.state = 'done';
   await jobs.refresh();
@@ -177,6 +243,13 @@ test('a queued job never follows a replacement process or retries an uncertain s
   record.status.state = 'idle';
   await jobs.refresh();
   assert.equal(jobs.get(job.id).state, 'failed');
+  assert.equal(core.sends.length, 0);
+  record.status.state = 'working';
+  const switched = await jobs.delegateOwned({ ...input, request: 'switched' });
+  record.labels['pi.session_file'] = join(input.workspace, 'other.jsonl');
+  record.status.state = 'idle';
+  await jobs.refresh();
+  assert.equal(jobs.get(switched.job.id).state, 'failed');
   assert.equal(core.sends.length, 0);
   record.status.state = 'working';
   const next = { ...input, request: 'lost' };

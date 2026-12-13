@@ -40,7 +40,7 @@ async function targets(runner, body, signal) {
       (!machine || pane.machine_id === machine.id) && (!body.workspace || pane.cwd === body.workspace))
       .map(pane => ({ target: pane.pane_id, machine: pane.machine_name, machine_id: pane.machine_id,
         workspace: pane.cwd, status: pane.agent_status, runtime: pane.agent,
-        capabilities: ['delegate', 'file_result'] })),
+        capabilities: ['delegate'] })),
   };
 }
 

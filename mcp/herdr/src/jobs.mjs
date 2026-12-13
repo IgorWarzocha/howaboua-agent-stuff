@@ -119,7 +119,7 @@ export function createJobs(ctx) {
     // Persist ownership with the request before any input. A completion wake
     // can beat the delegate response, or that response may never arrive.
     if (gateway) batch[0].job.owner = 'gateway';
-    const concurrent = store.reserve(batch.map(item => item.job), fingerprint, batch[0].task);
+    const concurrent = store.reserve(batch.map(item => item.job), fingerprint, batch[0].prompt);
     if (concurrent) return { replay: true, jobs: concurrent.map(receipt) };
     try {
       if (batch[0].job.state === 'queued') return { replay: false, jobs: [receipt(batch[0].job)] };
@@ -141,7 +141,7 @@ export function createJobs(ctx) {
   }
 
   async function result(job, signal, offset) {
-    if (job.state !== 'completed') return { job: receipt(job), available: false };
+    if (job.state !== 'completed' || job.result_mode === 'status') return { job: receipt(job), available: false };
     const page = job.owner === 'gateway' ? agentPage(store, job.id, offset) : await inspectJob(ctx, job, signal, offset);
     return { job: receipt(job), available: true, ...page };
   }

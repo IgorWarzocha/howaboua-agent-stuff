@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import { createCoreBackend } from '../src/core.mjs';
 import { dispatchAgent, prepareAgent } from '../src/agent-dispatch.mjs';
 
+test('gateway rejects commands and control bytes before resolving a target', async () => {
+  const ctx = { targetPane: () => assert.fail('unexpected target lookup') };
+  for (const task of ['/new', ' \r\n\t/quit', '!pwd', '\t!!pwd', 'a\x1bb', 'a\x7fb', 'a\x9bb']) {
+    await assert.rejects(prepareAgent(ctx, 'key', 'core:t1', task), { code: 'invalid_arguments' });
+  }
+});
+
 test('tracked input pins workspace, terminal, process and turn for guarded idle and stable done', async () => {
   const cwd = '/project';
   const ready = { address: 't1', cwd, state: 'live', turn: 7, created_ms: 1000, pid: 45,
@@ -16,6 +23,8 @@ test('tracked input pins workspace, terminal, process and turn for guarded idle 
     return { exit_code: 0, stdout: JSON.stringify({ status: record.status.state, turn: record.turn, started: true, ...receipt }) };
   } });
   const ctx = { coreBackend, targetPane: async () => ({ runtime: 'core', pane: await coreBackend.pane('t1') }) };
+  const plain = await prepareAgent(ctx, 'key', 'core:t1', '  Explain /tmp!\r\nNext\tline  ');
+  assert.equal(plain.prompt, 'Explain /tmp!\nNext\tline');
   const store = { save: (_job, state, reason) => ({ state, reason }) };
   const start = (workspace = cwd) => prepareAgent(ctx, 'key', 'core:t1', 'task', undefined, undefined, workspace);
   await assert.rejects(start(cwd + '-other'), { code: 'invalid_arguments' });

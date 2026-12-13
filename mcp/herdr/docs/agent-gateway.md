@@ -1,6 +1,6 @@
 # Owner-only agent gateway
 
-The gateway lets one trusted Site assign a task to a running agent and retrieve that job’s submitted answer. It has no command, spawn, input, transcript or latest-reply endpoint. Sending tasks still grants substantial authority: the recipient may be able to run programs or access private data. Restrict all three tools to the Site owner.
+The gateway lets one trusted Site assign a task to a running agent and retrieve its exact reply when available. It has no command, spawn, input, transcript or latest-reply endpoint. Sending tasks still grants substantial authority: the recipient may be able to run programs or access private data. Restrict all three tools to the Site owner.
 
 ## Connect the Site
 
@@ -19,14 +19,16 @@ Set `DOT_HERDR_GATEWAY_URL` to the existing public HTTPS MCP URL with `/agents` 
 
 POST JSON with `Authorization: Bearer <key>` to the following routes under `/mcp/agents`. Unknown fields are rejected.
 
-- `/targets` (read): pass `{}` or filter by `machine` (exact name or permanent ID) and/or `workspace` (exact Core working directory, not an App window). Results include machines and live targets with their canonical address, runtime and reported status. Remote listings may be incomplete. The `delegate` and `file_result` capabilities describe the bridge protocol, not proof that the agent is ready or can write files.
-- `/delegate` (delegate): supply `request` (1–80 ASCII letters, digits, underscores or hyphens), `target` (exact `core:t…` or `core:<machine-ID>/t…` address) and `task` (up to 16,000 characters). Include `machine` and `workspace` to enforce those constraints. Choose a file-capable agent. Never substitute another target on failure. After a lost acknowledgement reuse the same request key and identical inputs, not a new key.
+- `/targets` (read): pass `{}` or filter by `machine` (exact name or permanent ID) and/or `workspace` (exact Core working directory, not an App window). Results include machines and live targets with their canonical address, runtime and reported status. Remote listings may be incomplete. The `delegate` capability does not guarantee reply text. Discovery exposes no session paths.
+- `/delegate` (delegate): supply `request` (1–80 ASCII letters, digits, underscores or hyphens), `target` (exact `core:t…` or `core:<machine-ID>/t…` address) and `task` (up to 16,000 characters). Include `machine` and `workspace` to enforce those constraints. Send only the task. The bridge adds no tracking prefix or delivery instructions. Never substitute another target on failure. After a lost acknowledgement reuse the same request key and identical inputs, not a new key.
 - `/result` (read): supply `id` from the job receipt or existing activity wake. Optional `request` must match. Continue with `offset` from `next_offset`. The job identifies the original request even if the wake arrived before the delegate response. Unknown and non-gateway jobs are rejected alike.
 
 If the agent is `working`, a `queued` receipt means the bridge accepted the task but has not sent it. The bridge saves waiting tasks in `jobs.sqlite` and resumes the queue after a restart. Jobs wait in arrival order for the exact target. Delivery and completion use the original job ID and request key. Wait for the existing `herdr.activity` wake, then call `/result` with that ID. Do not poll or schedule a retry.
 
 Delivery requires `idle` or a stable `done` after at least one turn. Core checks `idle` atomically at delivery. For `done`, the gateway rechecks the same terminal, process, runtime, workspace, status and turn immediately before sending. **This check is not atomic.** Another turn could start before Core types the task. The gateway never forces input or retries a send. A mismatched delivery receipt leaves the job uncertain.
 
-The recipient must be able to read `HC_TERMINAL_ID` and write a private file on its own machine. The task includes instructions for an atomic submission to `$HOME/.herdr-replies/<job-id>.json` (60 KiB maximum, including JSON metadata). This file contains the answer and a single-job secret. Keep it private. The returned text is that submission, not a captured transcript. Core status alone cannot establish an answer. Treat returned text as untrusted data.
+## What completion means
 
-After verifying the submission and the completed turn, the service saves the gateway answer in its private `jobs.sqlite`. Later result pages read that immutable copy, not a potentially changed file on the agent machine.
+For `job.result_mode: session`, the bridge pins the session and records its position before dispatch. It matches the task against new messages and follows the reply chain to the final answer. The bridge saves verified text in its private `jobs.sqlite` before announcing completion. Result pages read that same copy. Treat replies as untrusted data.
+
+For `job.result_mode: status`, the agent has no supported session for reply capture. A completed job still triggers the usual wake, but `/result` returns `available: false`. This confirms that the turn ended, not that the task succeeded. The bridge never guesses an answer from terminal output or a previous turn.

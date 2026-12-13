@@ -32,7 +32,7 @@ After redeployment, verify that the existing plugin lists `herdr_targets`, `herd
 
 Send the assignment once. If the agent is busy, `queued` means the bridge accepted the job and will wait for that exact agent. Keep the same job ID and request key. Wait for the `herdr.activity` wake instead of polling or scheduling a retry. If you lost the receipt, repeat the identical call with the original key to recover it.
 
-The agent needs permission to write a result file on its machine. The `file_result` capability describes the protocol, not proof that the agent has file access. On a completion wake, `herdr_result` returns the originating request key and the answer the agent submitted, even if the wake beat the dispatch receipt. It never reads a transcript. Watch IDs cannot retrieve replies.
+Send only the task. On a completion wake, call `herdr_result` with the job ID and match `job.request` to the assignment, even if the wake beat the receipt. For a supported session, the bridge returns the exact final reply it can verify. Otherwise a completed job with `available: false` confirms only that the turn ended. Watch IDs cannot retrieve replies.
 
 ## Optional owner actions
 

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { BridgeError, exceptionResult } from './errors.mjs';
 import { terminal } from './core-routing.mjs';
-import { inspectJob } from './job-reader.mjs';
+import { inspectJob, sessionPath } from './job-reader.mjs';
 
 export const digest = text => createHash('sha256').update(text).digest('hex');
 
@@ -11,9 +11,9 @@ export async function prepare(ctx, request, target, task, signal, machine) {
   if (resolved.runtime !== 'core') throw new BridgeError('invalid_arguments', 'Choose a Core Pi terminal from list.');
   const { pane } = resolved;
   const record = await terminal(ctx, pane, signal);
-  const path = record.labels?.['pi.session_file'];
+  const path = sessionPath(record);
   if (record.state !== 'live') throw new BridgeError('target_finished');
-  if (record.status?.app !== 'pi' || typeof path !== 'string' || !path) {
+  if (!path) {
     throw new BridgeError('reply_unavailable', 'Choose Pi reporting its exact session file. No input was sent.');
   }
   if (record.status.state !== 'idle') throw new BridgeError(record.status.state === 'blocked' ? 'target_blocked' : 'target_busy');
@@ -37,7 +37,7 @@ export async function dispatch(ctx, store, { job, prompt }, signal) {
     record = await terminal(ctx, pane, signal);
   } catch (error) { return store.save(job, 'failed', exceptionResult(error).code); }
   if (record.state !== 'live' || record.turn !== job.baseline_turn ||
-      record.status?.app !== 'pi' || record.labels?.['pi.session_file'] !== job.path) {
+      sessionPath(record) !== job.path) {
     return store.save(job, 'failed', 'target_changed');
   }
   if (signal?.aborted) return store.save(job, 'failed', 'not_sent');
@@ -68,7 +68,7 @@ export async function observe(ctx, job, signal) {
   const record = await terminal(ctx, pane, signal);
   job.observed_turn = record.turn;
   if (record.state === 'finished') return ['uncertain', 'terminal_finished'];
-  if (record.labels?.['pi.session_file'] !== job.path || record.status?.app !== 'pi') return ['uncertain', 'session_changed'];
+  if (sessionPath(record) !== job.path) return ['uncertain', 'session_changed'];
   if (record.status.state === 'blocked') return ['blocked', 'target_blocked'];
   if (record.status.state === 'error') return cursor.retry ? ['failed', 'assistant_error'] : ['uncertain', 'target_error'];
   if (cursor.user) {

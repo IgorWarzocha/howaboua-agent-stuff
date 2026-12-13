@@ -56,7 +56,7 @@ test('agent gateway isolates read, delegate, events and MCP authority and never 
   assert.deepEqual(calls, []);
   const { targets } = await (await post('targets', read, { machine: 'local', workspace: '/project' })).json();
   assert.deepEqual(targets[0], { target: 'core:t1', machine: 'local', machine_id: 'local',
-    workspace: '/project', status: 'idle', runtime: 'worker', capabilities: ['delegate', 'file_result'] });
+    workspace: '/project', status: 'idle', runtime: 'worker', capabilities: ['delegate'] });
   assert.equal(targets.length, 1);
   assert.deepEqual((await (await post('targets', read, { workspace: '/other' })).json()).targets, []);
   // The returned address disagrees with the one requested. Never send on another terminal.

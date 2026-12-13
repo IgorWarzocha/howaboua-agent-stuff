@@ -40,7 +40,7 @@ Jobs automatically record completion, failure and requests for attention in `wat
 
 ## Result identity
 
-The bridge prefixes the prompt with `[Herdr request JOB_ID]` and matches the full submitted text against new user records in the pinned Pi session. It follows parent IDs through tool calls and requires a final assistant `stop` with nonempty text. A branch break, another user prompt or an intervening custom message ends attribution. Avoid extensions that rewrite input or inject custom messages during a tracked turn.
+For standalone jobs, the bridge prefixes the prompt with `[Herdr request JOB_ID]` and matches the full submitted text against new user records in the pinned Pi session. It follows parent IDs through tool calls and requires a final assistant `stop` with nonempty text. A branch break, another user prompt or an intervening custom message ends attribution. Avoid extensions that rewrite input or inject custom messages during a tracked turn.
 
 `result ID` returns `available: false` and the receipt until a verified answer exists. Otherwise it returns that answer's text, not reasoning, tool output or a newer reply. Pass `next_offset` back as `result ID OFFSET` until it is null. Offsets count Unicode characters. The bridge checks the saved record's digest on every page. Removing or rewriting that session can make the result unavailable.
 
@@ -48,4 +48,4 @@ For standalone jobs, `jobs.sqlite` in the bridge's private state directory store
 
 [Agent gateway](agent-gateway.md) jobs share the same reservations and request keys. Only the gateway queues work for a busy agent. A `queued` job keeps its ID and waits in `jobs.sqlite` across restarts until the exact agent is ready. Standalone `delegate` still requires idle targets.
 
-Gateway jobs store the agent's submitted answer in `jobs.sqlite` before announcing completion. The gateway can retrieve only its own jobs, not standalone replies. Keep the same private state directory and Core session across restarts. Deleting job state removes gateway answers and the protection against replaying request keys.
+Gateway jobs send only the task. They store verified session replies in `jobs.sqlite` before announcing completion. Without a supported session, completion reports only the end of the turn (`available: false`). The gateway can retrieve only its own jobs, not standalone replies. Keep the same private state directory and Core session across restarts. Deleting job state removes gateway answers and the protection against replaying request keys.
