@@ -1,3 +1,4 @@
+import { herdrOwnerTools } from "./herdr.ts";
 import type { SiteEnv } from "./site.ts";
 
 type Rule =
@@ -8,6 +9,7 @@ type Rule =
 			maxItems: number;
 			description: string;
 	  }
+	| { type: "boolean"; description?: string }
 	| { type: "integer"; minimum: number; maximum: number; description?: string }
 	| {
 			type: "string";
@@ -193,6 +195,7 @@ export function ownerActions(env: SiteEnv) {
 		...(env.DOT_GITHUB_URL && env.DOT_GITHUB_MANAGEMENT_TOKEN
 			? githubWatches
 			: []),
+		...herdrOwnerTools(env),
 	];
 }
 export const roomPath = (path: string) =>
@@ -206,6 +209,7 @@ function valid(rule: Rule, value: unknown): boolean {
 			value.length <= rule.maxItems &&
 			value.every((item) => valid(rule.items, item))
 		);
+	if (rule.type === "boolean") return typeof value === "boolean";
 	if (rule.type === "integer")
 		return (
 			typeof value === "number" &&

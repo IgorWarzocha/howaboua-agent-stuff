@@ -10,6 +10,7 @@ export interface OutboxDB {
 
 const day = 24 * 60 * 60_000;
 const lease = 2 * 60_000;
+const initialized = new WeakSet<OutboxDB>();
 
 export class OutboxError extends Error {
 	readonly code: "full" | "conflict";
@@ -24,14 +25,17 @@ export class OutboxError extends Error {
 }
 
 async function initialize(db: OutboxDB) {
-	await db
-		.prepare(`CREATE TABLE IF NOT EXISTS herdr_outbox (
-		request TEXT PRIMARY KEY, digest TEXT NOT NULL, payload TEXT, receipt TEXT,
-		status TEXT NOT NULL DEFAULT 'queued', expires INTEGER NOT NULL,
-		due INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-		claimed_until INTEGER NOT NULL DEFAULT 0
-	)`)
-		.run();
+	if (!initialized.has(db)) {
+		await db
+			.prepare(`CREATE TABLE IF NOT EXISTS herdr_outbox (
+			request TEXT PRIMARY KEY, digest TEXT NOT NULL, payload TEXT, receipt TEXT,
+			status TEXT NOT NULL DEFAULT 'queued', expires INTEGER NOT NULL,
+			due INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+			claimed_until INTEGER NOT NULL DEFAULT 0
+		)`)
+			.run();
+		initialized.add(db);
+	}
 	const now = Date.now();
 	await expire(db, now);
 	await db
@@ -86,12 +90,13 @@ export async function enqueue(db: OutboxDB, args: Record<string, unknown>) {
 		.first<Receipt>();
 	if (!row) throw new OutboxError("full");
 	if (row.digest !== digest) throw new OutboxError("conflict");
-	const accepted: {
+	const stored: {
 		job?: { id: string; request: string; state: string };
 		replay?: boolean;
+		reason?: string;
 	} = row.receipt ? JSON.parse(row.receipt) : {};
 	return {
-		...accepted,
+		...stored,
 		request,
 		status: row.status,
 		expiresAt: new Date(row.expires).toISOString(),
@@ -116,19 +121,20 @@ const transientBridgeErrors = new Set([
 	"cancelled",
 ]);
 
-async function temporaryFailure(response: Response) {
-	if (response.status !== 400) return false;
+async function gatewayErrorCode(response: Response) {
+	if (response.status === 401 || response.status === 403)
+		return "bridge_unauthorized";
+	if (response.status !== 400) return undefined;
 	const body = await response
 		.clone()
 		.json()
 		.catch(() => null);
-	return (
-		body !== null &&
+	return body !== null &&
 		typeof body === "object" &&
 		"error" in body &&
-		typeof body.error === "string" &&
-		transientBridgeErrors.has(body.error)
-	);
+		typeof body.error === "string"
+		? body.error
+		: undefined;
 }
 
 async function dispatch(send: Send, claim: Claim) {
@@ -154,10 +160,16 @@ async function dispatch(send: Send, claim: Claim) {
 		} else if (
 			response.status >= 400 &&
 			response.status < 500 &&
-			![408, 425, 429].includes(response.status) &&
-			!(await temporaryFailure(response))
+			![408, 425, 429].includes(response.status)
 		) {
-			return { outcome: "rejected", response, receipt: null } as const;
+			const reason = await gatewayErrorCode(response);
+			if (!reason || !transientBridgeErrors.has(reason)) {
+				return {
+					outcome: "rejected",
+					response,
+					receipt: JSON.stringify({ reason: reason ?? "bridge_rejected" }),
+				} as const;
+			}
 		}
 	} catch {
 		// The gateway deduplicates the same request even if its receipt was lost.

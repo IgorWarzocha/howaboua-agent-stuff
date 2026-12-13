@@ -47,6 +47,14 @@ const whatsapp = [
 	env.DOT_WHATSAPP_MANAGEMENT_TOKEN,
 ] as const;
 const github = [env.DOT_GITHUB_URL, env.DOT_GITHUB_MANAGEMENT_TOKEN] as const;
+const herdrRead = [
+	env.DOT_HERDR_GATEWAY_URL,
+	env.DOT_HERDR_READ_TOKEN,
+] as const;
+const herdrDelegate = [
+	env.DOT_HERDR_GATEWAY_URL,
+	env.DOT_HERDR_DELEGATE_TOKEN,
+] as const;
 const phrases = ["hello there"];
 const watch = { repo: "org/project", event: "issues", minutes: 10 };
 const fixtures: {
@@ -56,6 +64,7 @@ const fixtures: {
 	args: object;
 	payload?: object;
 	reply: object;
+	expected?: object;
 }[] = [
 	{
 		name: "discord_recipients",
@@ -123,35 +132,40 @@ const fixtures: {
 		args: { action: "poll", ...watch },
 		reply: { watches: [watch] },
 	},
+	{
+		name: "herdr_targets",
+		route: herdrRead,
+		path: "targets",
+		args: { machine: "server", workspace: "/repo", include_all: true },
+		reply: { machines: [], targets: [] },
+	},
+	{
+		name: "herdr_delegate",
+		route: herdrDelegate,
+		path: "delegate",
+		args: {
+			request: "task-1",
+			target: "core:t1",
+			machine: "server",
+			workspace: "/repo",
+			task: "Review changes",
+		},
+		reply: {
+			replay: false,
+			job: { id: "job-" + "a".repeat(32), request: "task-1", state: "sent" },
+		},
+		expected: {
+			request: "task-1",
+			status: "accepted",
+			reason: "dispatched",
+			persisted: true,
+			retry: false,
+			replay: false,
+			job: { id: "job-" + "a".repeat(32), request: "task-1", state: "sent" },
+			next: "Wait for herdr.activity, then call herdr_result with job.id. Do not poll or resubmit.",
+		},
+	},
 ];
-
-test("combined discovery preserves event and delegation tools alongside owner actions", async () => {
-	const list = async (kind: "events" | "tools") => {
-		const response = await site.fetch(request(`${kind}/list`), env);
-		const entries: { name: string }[] = JSON.parse(await response.text())
-			.result[kind];
-		return entries.map(({ name }) => name).sort();
-	};
-	assert.deepEqual(await list("events"), [
-		"discord.mention",
-		"github.issue_opened",
-		"herdr.activity",
-		"whatsapp.wake",
-	]);
-	assert.deepEqual(
-		await list("tools"),
-		[
-			"discord_read",
-			"discord_reply",
-			"whatsapp_read",
-			"whatsapp_reply",
-			"herdr_targets",
-			"herdr_result",
-			"herdr_delegate",
-			...new Set(fixtures.map(({ name }) => name)),
-		].sort(),
-	);
-});
 
 test("direct owner actions preserve relay credentials, payloads and full results in both modes", async (t) => {
 	const calls: unknown[] = [];
@@ -187,7 +201,11 @@ test("direct owner actions preserve relay credentials, payloads and full results
 				name,
 			);
 			assert.equal(result.isError, false, name);
-			assert.deepEqual(JSON.parse(result.content[0].text), reply, name);
+			assert.deepEqual(
+				JSON.parse(result.content[0].text),
+				fixture.expected ?? reply,
+				name,
+			);
 		}
 	}
 });

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Config } from "./config.ts";
 import { localPost } from "./delivery.ts";
+import { closeInbox } from "./inbox.ts";
 import {
 	now,
 	object,
@@ -92,7 +93,10 @@ export class Accounts {
 				const deleted = this.db
 					.prepare("DELETE FROM accounts WHERE owner=? AND id=?")
 					.run(owner, id);
-				if (deleted.changes) rmSync(this.path(id), { force: true });
+				if (deleted.changes) {
+					closeInbox(this.path(id));
+					rmSync(this.path(id), { force: true });
+				}
 			});
 			return [200, {}];
 		});

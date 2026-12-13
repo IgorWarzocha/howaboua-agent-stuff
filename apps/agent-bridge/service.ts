@@ -9,6 +9,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { loadConfig, validateWorkers, type Worker } from "./config.ts";
+import { checkConnections, checkLive } from "./health.ts";
+import { initConfig } from "./init.ts";
 
 function options(worker: Worker): Pick<SpawnOptions, "cwd" | "env" | "stdio"> {
 	const {
@@ -81,12 +83,23 @@ function supervise(workers: Worker[]) {
 	for (const worker of workers) launch(worker);
 }
 
-function main() {
+async function main() {
 	const { positionals, values } = parseArgs({
 		options: {
+			config: {
+				type: "string",
+				short: "c",
+			},
+			// Legacy alias (requires `--` before it on Node 26 because Node reserves --env-file).
 			"env-file": {
 				type: "string",
-				default: join(homedir(), ".config/agent-bridge/.env"),
+			},
+			enable: {
+				type: "string",
+			},
+			force: {
+				type: "boolean",
+				default: false,
 			},
 		},
 		allowPositionals: true,
@@ -96,6 +109,7 @@ function main() {
 		positionals.length > 1 ||
 		![
 			"start",
+			"init",
 			"check",
 			"check:live",
 			"check:connection",
@@ -103,10 +117,19 @@ function main() {
 		].includes(command)
 	) {
 		throw new Error(
-			"Usage: node service.ts [start|check|check:live|check:connection|install:enabled] [--env-file PATH]",
+			"Usage: node service.ts [start|init|check|check:live|check:connection|install:enabled] [--config PATH] [--enable LIST] [--force]",
 		);
 	}
-	const { workers } = loadConfig(resolve(values["env-file"]));
+	const envFile = resolve(
+		values.config ??
+			values["env-file"] ??
+			join(homedir(), ".config/agent-bridge/.env"),
+	);
+	if (command === "init") {
+		initConfig(envFile, { enable: values.enable, force: values.force });
+		return;
+	}
+	const { workers } = loadConfig(envFile);
 	for (const worker of workers)
 		accessSync(resolve(worker.cwd, worker.args[0]), constants.R_OK);
 	console.log(
@@ -130,27 +153,14 @@ function main() {
 	if (!workers.length)
 		throw new Error("Enable at least one Agent Bridge worker.");
 	if (command === "start") return supervise(workers);
-
-	const herdr = workers.find((worker) => worker.name === "herdr");
-	if (!herdr) return;
-	const args =
-		command === "check:live"
-			? ["scripts/check-live.mjs"]
-			: ["scripts/check-connection.mjs", "--local"];
-	const result = spawnSync(process.execPath, args, options(herdr));
-	if (result.error) throw result.error;
-	if (result.status !== 0)
-		throw new Error(
-			`Herdr ${command} failed (${result.signal ?? result.status}).`,
-		);
+	if (command === "check:live") return checkLive(workers, options);
+	await checkConnections(workers, options);
 }
 
 process.umask(0o077);
-try {
-	main();
-} catch (error) {
+main().catch((error) => {
 	console.error(
 		error instanceof Error ? error.message : "Agent Bridge failed.",
 	);
 	process.exitCode = 1;
-}
+});

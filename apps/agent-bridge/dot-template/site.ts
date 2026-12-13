@@ -1,6 +1,13 @@
 import { invalidArguments, ownerActions, roomPath } from "./actions.ts";
 import { enabled, events, eventTools } from "./connectors.ts";
-import { herdrTools } from "./herdr.ts";
+import {
+	delegateFailureResponse,
+	delegateGatewayResponse,
+	delegateOutboxResponse,
+	gatewayUnavailableResponse,
+	herdrOwnerTools,
+	herdrReadTools,
+} from "./herdr.ts";
 import {
 	deliver,
 	drain,
@@ -148,9 +155,12 @@ type Background = { waitUntil(work: Promise<unknown>): void };
 // Only retry immutable, already authorized assignments. Nothing in the
 // current call supplies a task, destination or credential to the retry.
 function resume(env: SiteEnv, background?: Background) {
-	if (!env.HERDR_OUTBOX || !background || env.DOT_SITE_MODE === "owner-actions")
-		return;
-	const delegate = herdrTools(env).find((entry) => entry.path === "delegate");
+	const actionsOnly = env.DOT_SITE_MODE === "owner-actions";
+	const combined = env.DOT_SITE_MODE === "combined";
+	if (!env.HERDR_OUTBOX || !background || (!actionsOnly && !combined)) return;
+	const delegate = herdrOwnerTools(env).find(
+		(entry) => entry.path === "delegate",
+	);
 	if (!delegate) return;
 	background.waitUntil(
 		drain(env.HERDR_OUTBOX, (args) =>
@@ -177,7 +187,7 @@ async function handle(
 		resume(env, background);
 		if (env.DOT_SITE_MODE === "owner-actions")
 			return new Response(
-				ownerActions(env)
+				[...ownerActions(env), ...herdrReadTools(env)]
 					.map(({ tool }) => tool.name)
 					.join("\n"),
 			);
@@ -214,9 +224,10 @@ async function handle(
 			capabilities: actionsOnly ? { tools: {} } : { tools: {}, events: {} },
 		});
 	const manual = actionsOnly || combined ? ownerActions(env) : [];
+	const herdrRead = herdrReadTools(env);
 	const entries = actionsOnly
-		? manual
-		: [...eventTools(connectors), ...herdrTools(env), ...manual];
+		? [...manual, ...herdrRead]
+		: [...eventTools(connectors), ...herdrRead, ...manual];
 	if (method === "tools/list")
 		return done({ tools: entries.map(({ tool }) => tool) });
 	if (method === "events/list") return done({ events: events(connectors) });
@@ -247,33 +258,117 @@ async function handle(
 				const send = (payload: Fields) =>
 					post(env.DOT_HERDR_GATEWAY_URL, relayPath, payload, token);
 				let response: Response | undefined;
-				if (env.HERDR_OUTBOX && relayPath === "delegate") {
-					if (
-						Object.values(args).some(
-							(v) => typeof v === "string" && v.includes("\0"),
+				if (relayPath === "delegate") {
+					const requestKey = String(args.request);
+					if (env.HERDR_OUTBOX) {
+						if (
+							Object.values(args).some(
+								(v) => typeof v === "string" && v.includes("\0"),
+							)
 						)
-					)
-						return result("Invalid arguments", true);
-					const receipt = await enqueue(env.HERDR_OUTBOX, args);
-					if (receipt.status !== "queued")
+							return result(
+								JSON.stringify(
+									delegateFailureResponse(requestKey, "invalid_arguments"),
+								),
+								true,
+							);
+						const receipt = await enqueue(env.HERDR_OUTBOX, args);
+						if (receipt.status !== "queued") {
+							const structured = delegateOutboxResponse(receipt);
+							return result(
+								JSON.stringify(structured.body),
+								structured.isError,
+							);
+						}
+						response = await deliver(env.HERDR_OUTBOX, requestKey, send);
+						if (!response) {
+							const structured = delegateOutboxResponse(receipt);
+							return result(
+								JSON.stringify(structured.body),
+								structured.isError,
+							);
+						}
+						// Only drain older offline assignments when the bridge just answered.
+						resume(env, background);
+					} else {
+						try {
+							response = await send(args);
+						} catch {
+							return result(
+								JSON.stringify(
+									delegateFailureResponse(
+										requestKey,
+										"bridge_offline",
+										"unconfirmed",
+									),
+								),
+								true,
+							);
+						}
+					}
+					const data = await response
+						.json()
+						.then((body) => (object(body) ? body : null))
+						.catch(() => null);
+					if (response.ok && data)
 						return result(
-							JSON.stringify(receipt),
-							receipt.status !== "accepted",
+							JSON.stringify(delegateGatewayResponse(requestKey, data)),
 						);
-					response = await deliver(
-						env.HERDR_OUTBOX,
-						String(args.request),
-						send,
+					if (response.status === 401 || response.status === 403)
+						return result(
+							JSON.stringify(
+								delegateFailureResponse(requestKey, "bridge_unauthorized"),
+							),
+							true,
+						);
+					if (response.status === 400 && typeof data?.error === "string")
+						return result(
+							JSON.stringify(delegateFailureResponse(requestKey, data.error)),
+							true,
+						);
+					return result(
+						JSON.stringify(
+							delegateFailureResponse(
+								requestKey,
+								"bridge_offline",
+								"unconfirmed",
+							),
+						),
+						true,
 					);
-					resume(env, background);
-					if (!response) return result(JSON.stringify(receipt));
-				} else response = await send(args);
-				const data = relayFields(await response.json());
-				if (response.status === 400 && typeof data.error === "string")
+				}
+				if (
+					(relayPath === "result" || relayPath === "cancel") &&
+					args.id === undefined &&
+					args.request === undefined
+				) {
+					return result("Invalid arguments", true);
+				}
+				const otherPath = relayPath as
+					| "targets"
+					| "read"
+					| "jobs"
+					| "result"
+					| "cancel"
+					| "spawn"
+					| "close";
+				try {
+					response = await send(args);
+				} catch {
+					return result(
+						JSON.stringify(gatewayUnavailableResponse(otherPath)),
+						true,
+					);
+				}
+				const data = await response
+					.json()
+					.then((body) => (object(body) ? body : null))
+					.catch(() => null);
+				if (response.status === 400 && typeof data?.error === "string")
 					return result(data.error, true);
-				return response.ok
+				return response.ok && data
 					? result(JSON.stringify(data))
-					: result(failure, true);
+					: result(JSON.stringify(gatewayUnavailableResponse(otherPath)), true);
 			}
 			if (relayPath === "watches") {
 				const { action, minutes } = args;
@@ -325,7 +420,14 @@ async function handle(
 				),
 			);
 		} catch (error) {
-			if (error instanceof OutboxError) return result(error.message, true);
+			if (error instanceof OutboxError) {
+				const reason =
+					error.code === "full" ? "outbox_full" : "request_conflict";
+				return result(
+					JSON.stringify(delegateFailureResponse(String(args.request), reason)),
+					true,
+				);
+			}
 			return result(failure, true);
 		}
 	}

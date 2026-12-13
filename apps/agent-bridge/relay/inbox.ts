@@ -47,6 +47,36 @@ function subscriptionId(owner: string, url: string, event: string) {
 	return createHash("sha256").update(identity).digest("hex");
 }
 
+const connections = new Map<string, DatabaseSync>();
+
+function openInbox(file: string, secureDelete: boolean) {
+	const existing = connections.get(file);
+	if (existing) return existing;
+	const db = new DatabaseSync(file);
+	db.exec(schema);
+	if (secureDelete) db.exec("PRAGMA secure_delete=ON");
+	connections.set(file, db);
+	return db;
+}
+
+export function closeInbox(file: string) {
+	const db = connections.get(file);
+	if (!db) return;
+	connections.delete(file);
+	db.close();
+}
+
+process.once("exit", () => {
+	for (const db of connections.values()) {
+		try {
+			db.close();
+		} catch {
+			// Best-effort cleanup on process exit.
+		}
+	}
+	connections.clear();
+});
+
 export async function runInbox(
 	file: string,
 	connector: Inbox,
@@ -54,45 +84,40 @@ export async function runInbox(
 	path: string,
 	data: Data,
 ): Promise<Result> {
-	const db = new DatabaseSync(file);
-	try {
-		db.exec(schema);
-		if (connector.event === "whatsapp.wake") db.exec("PRAGMA secure_delete=ON");
-		const time = now();
-		// Notification keys must outlive upstream retries.
-		if ("retention" in connector)
-			db.prepare("DELETE FROM messages WHERE received<=?").run(
-				time - connector.retention,
-			);
-		if (path === "/cleanup") return [200, {}];
-		db.prepare("DELETE FROM subscriptions WHERE expires<=?").run(time);
-		db.prepare(
-			"UPDATE subscriptions SET old_key=NULL WHERE rotate_until<=? AND old_key IS NOT NULL",
-		).run(time);
-		switch (path) {
-			case "/status":
-				return [
-					200,
-					{
-						subscriptions: db
-							.prepare("SELECT count(*) AS n FROM subscriptions")
-							.get()?.n,
-					},
-				];
-			case "/subscribe":
-			case "/unsubscribe":
-				return await subscription(db, host, connector.event, path, data, time);
-			case "/read":
-			case "/reply":
-				if (!("send" in connector)) return [404, {}];
-				return await message(db, connector, path, data);
-			case "/ingest":
-				return await ingest(db, host, connector, data, time);
-			default:
-				return [404, {}];
-		}
-	} finally {
-		db.close();
+	const db = openInbox(file, connector.event === "whatsapp.wake");
+	const time = now();
+	if (path === "/status") {
+		return [
+			200,
+			{
+				subscriptions: db
+					.prepare("SELECT count(*) AS n FROM subscriptions WHERE expires>?")
+					.get(time)?.n,
+			},
+		];
+	}
+	// Notification keys must outlive upstream retries.
+	if ("retention" in connector)
+		db.prepare("DELETE FROM messages WHERE received<=?").run(
+			time - connector.retention,
+		);
+	if (path === "/cleanup") return [200, {}];
+	db.prepare("DELETE FROM subscriptions WHERE expires<=?").run(time);
+	db.prepare(
+		"UPDATE subscriptions SET old_key=NULL WHERE rotate_until<=? AND old_key IS NOT NULL",
+	).run(time);
+	switch (path) {
+		case "/subscribe":
+		case "/unsubscribe":
+			return await subscription(db, host, connector.event, path, data, time);
+		case "/read":
+		case "/reply":
+			if (!("send" in connector)) return [404, {}];
+			return await message(db, connector, path, data);
+		case "/ingest":
+			return await ingest(db, host, connector, data, time);
+		default:
+			return [404, {}];
 	}
 }
 

@@ -4,19 +4,17 @@ Run Discord, WhatsApp, GitHub and Herdr in any combination under one user servic
 
 For GitHub, [wake Dot on external issue openings](./github/) without giving the bridge a GitHub token or permission to reply.
 
-Dot can [delegate work and retrieve replies](./dot-template/README.md#herdr-delegation-and-notifications) through the same private plugin. Agent Bridge includes [Herdr MCP](./herdr/mcp/). If you only want the terminal server, [install it independently](../../mcp/herdr/) instead.
+Dot can [retrieve replies on wakes and delegate work from an owner-actions Site](./dot-template/README.md#herdr-delegation-and-notifications). Agent Bridge includes [Herdr MCP](./herdr/mcp/). If you only want the terminal server, [install it independently](../../mcp/herdr/) instead.
 
 ## Run Agent Bridge
 
 Use Node.js 26.12.1 or newer. From this directory:
 
 ```sh
-umask 077
-mkdir -p ~/.config/agent-bridge
-cp -n .env.example ~/.config/agent-bridge/.env
+node service.ts init --enable herdr,herdr-events
 ```
 
-Edit that file. Keep it private (mode 600). Turn on only the integrations you need:
+Pass any comma-separated subset of `discord`, `dot-discord`, `whatsapp`, `github`, `herdr`, `herdr-events` and `herdr-mcp` to generate distinct mode-`0600` secrets in `~/.config/agent-bridge/.env` (use `--config PATH` to target another location; existing files are never overwritten without `--force`). Or copy `.env.example` manually and keep it mode `0600`. Turn on only the integrations you need:
 
 | Switch | What starts |
 | --- | --- |

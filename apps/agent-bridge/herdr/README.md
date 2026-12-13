@@ -2,6 +2,8 @@
 
 [Herdr MCP](../../../mcp/herdr/) runs jobs and records watch history without a relay. Add this listener only to wake a private [Dot Site](../dot-template/). A signed `herdr.activity` callback contains a job or watch ID and an outcome. It carries no terminal output and grants no control over Herdr.
 
+For external agents coordinating through the owner-actions Herdr tools, install the bundled [Herdr coordinator skill](./skills/herdr-coordinator/SKILL.md) so the agent can interview you once for your machines, preferred harnesses, workspaces and do-not-touch boundaries.
+
 ## Install the listener
 
 Use Node.js 24 or newer on the same host as Herdr MCP. From `apps/agent-bridge`, for a fresh systemd user installation:
