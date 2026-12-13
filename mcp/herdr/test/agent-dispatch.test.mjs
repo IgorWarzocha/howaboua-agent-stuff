@@ -3,23 +3,23 @@ import assert from 'node:assert/strict';
 import { createCoreBackend } from '../src/core.mjs';
 import { dispatchAgent, prepareAgent } from '../src/agent-dispatch.mjs';
 
-test('tracked input pins workspace, terminal, process and turn, then requires literal idle at Core', async () => {
+test('tracked input pins workspace, terminal, process and turn for guarded idle and stable done', async () => {
   const cwd = '/project';
   const ready = { address: 't1', cwd, state: 'live', turn: 7, created_ms: 1000, pid: 45,
     status: { app: 'worker', state: 'idle' } };
-  let record = ready, mismatch = false;
+  let record = ready, mismatch = false, receipt;
   const sends = [];
   const coreBackend = createCoreBackend({ async run(args) {
     if (args[1] === 'get') return { exit_code: 0, stdout: JSON.stringify(record) };
     sends.push(args);
     if (mismatch) return { exit_code: 10, stderr: '{"error":{"kind":"status_mismatch"}}' };
-    return { exit_code: 0, stdout: JSON.stringify({ status: 'idle', turn: record.turn, started: true }) };
+    return { exit_code: 0, stdout: JSON.stringify({ status: record.status.state, turn: record.turn, started: true, ...receipt }) };
   } });
   const ctx = { coreBackend, targetPane: async () => ({ runtime: 'core', pane: await coreBackend.pane('t1') }) };
   const store = { save: (_job, state, reason) => ({ state, reason }) };
   const start = (workspace = cwd) => prepareAgent(ctx, 'key', 'core:t1', 'task', undefined, undefined, workspace);
   await assert.rejects(start(cwd + '-other'), { code: 'invalid_arguments' });
-  for (const state of ['blocked', 'working', 'done', 'unknown', 'error']) {
+  for (const state of ['blocked', 'working', 'unknown', 'error']) {
     record = { ...ready, status: { app: 'worker', state } };
     await assert.rejects(start(), { code: state === 'blocked' ? 'target_blocked' : 'target_busy' });
   }
@@ -40,4 +40,22 @@ test('tracked input pins workspace, terminal, process and turn, then requires li
     record = { ...ready, turn };
     assert.equal((await dispatchAgent(ctx, store, await start())).state, 'sent');
   }
+  sends.length = 0;
+  const done = { ...ready, status: { app: 'worker', state: 'done' }, status_ms: 1500 };
+  record = { ...done, turn: 0 };
+  await assert.rejects(start(), { code: 'target_busy' });
+  record = done;
+  const completed = await start();
+  for (const changed of [{ status_ms: 1600 }, { turn: 8 }, { pid: 47 }, { status: ready.status },
+    { status: { app: 'worker', state: 'working' } }, { status: { app: 'worker', state: 'blocked' } }]) {
+    record = { ...done, ...changed };
+    assert.equal((await dispatchAgent(ctx, store, completed)).state, 'failed');
+  }
+  record = done;
+  assert.equal((await dispatchAgent(ctx, store, completed)).state, 'sent');
+  assert.deepEqual(sends, [['--json', 'send', 't1', '--', completed.prompt]]);
+  for (receipt of [{ status: 'working' }, { turn: 8 }, { started: 'yes' }]) {
+    assert.deepEqual(await dispatchAgent(ctx, store, await start()), { state: 'uncertain', reason: 'receipt_mismatch' });
+  }
+  assert.equal(sends.length, 4, 'no replay after an uncertain acknowledgement');
 });

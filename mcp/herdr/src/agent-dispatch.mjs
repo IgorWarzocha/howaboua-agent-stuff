@@ -4,9 +4,11 @@ import { guardedSend } from './controls.mjs';
 import { terminal } from './core-routing.mjs';
 import { BridgeError, exceptionResult } from './errors.mjs';
 
-function requireIdle(record) {
-  if (record.status.state === 'blocked') throw new BridgeError('target_blocked');
-  if (record.status.state !== 'idle') throw new BridgeError('target_busy');
+function readiness(record) {
+  const { state } = record.status;
+  if (state === 'blocked') throw new BridgeError('target_blocked');
+  if (state === 'idle' || (state === 'done' && record.turn > 0)) return state;
+  throw new BridgeError('target_busy');
 }
 
 export async function prepareAgent(ctx, request, target, task, signal, machine, workspace) {
@@ -23,14 +25,14 @@ export async function prepareAgent(ctx, request, target, task, signal, machine, 
       !Number.isSafeInteger(record.created_ms) || record.created_ms <= 0) {
     throw new BridgeError('target_busy', 'Core could not verify the running agent. No input was sent.');
   }
-  requireIdle(record);
+  const expected = readiness(record);
   const now = new Date().toISOString();
   const job = {
     id: 'job-' + randomBytes(16).toString('hex'), request, pane_id: target, machine_id: pane.machine_id,
     workspace: record.cwd, runtime: record.status.app, pid: record.pid, created_ms: record.created_ms,
     baseline_turn: record.turn, state: 'reserved', created_at: now, updated_at: now,
   };
-  return { job, prompt: prepareReply(job, task), pane };
+  return { job, prompt: prepareReply(job, task), pane, expected, statusMs: record.status_ms };
 }
 
 export async function getAgent(ctx, job, signal, pane) {
@@ -45,23 +47,33 @@ export async function getAgent(ctx, job, signal, pane) {
   return record;
 }
 
-export async function dispatchAgent(ctx, store, { job, prompt, pane }, signal) {
-  // Recheck the reserved process immediately before sending. Core compares
-  // literal status at paste time, not PID, workspace or turn.
+export async function dispatchAgent(ctx, store, { job, prompt, pane, expected, statusMs }, signal) {
+  // Core guards idle atomically, but has no --if done. Never fall back
+  // from a refused idle guard to an unguarded send.
   try {
     const record = await getAgent(ctx, job, signal, pane);
-    requireIdle(record);
-    if (record.turn !== job.baseline_turn) throw new BridgeError('target_busy');
+    if (readiness(record) !== expected || record.turn !== job.baseline_turn ||
+        record.status_ms !== statusMs) throw new BridgeError('target_busy');
   } catch (error) { return store.save(job, 'failed', exceptionResult(error).code); }
   if (signal?.aborted) return store.save(job, 'failed', 'not_sent');
   store.save(job, 'sending');
   let result;
   try {
-    result = await guardedSend(ctx.coreBackend, pane, 'idle', prompt, signal);
+    result = expected === 'done'
+      ? await ctx.coreBackend.call(['send', pane.address, '--', prompt], signal)
+      : await guardedSend(ctx.coreBackend, pane, 'idle', prompt, signal);
     if (result.code === 'ok') {
       const receipt = JSON.parse(result.stdout);
-      job.turn = receipt.turn;
-      job.started = receipt.started;
+      if (receipt.status !== expected || receipt.turn !== job.baseline_turn ||
+          !(receipt.started === null || typeof receipt.started === 'boolean')) {
+        if (Number.isSafeInteger(receipt.turn) && receipt.turn >= 0 && receipt.turn !== job.baseline_turn) {
+          job.turn = receipt.turn;
+        }
+        result = { code: 'receipt_mismatch' };
+      } else {
+        job.turn = receipt.turn;
+        job.started = receipt.started;
+      }
     }
   } catch (error) { result = exceptionResult(error); }
   if (result.code === 'ok') return store.save(job, 'sent');
