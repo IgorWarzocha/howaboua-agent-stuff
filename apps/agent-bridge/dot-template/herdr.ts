@@ -83,7 +83,11 @@ export function herdrTools(env: SiteEnv) {
 			operation(
 				"delegate",
 				delegate,
-				"Assign work to an existing agent. Send only the task, without delivery instructions. Direct owner requests only, never events. Use an exact address or herdr_targets. Queued means accepted: the bridge waits for that agent. Keep job.id and request. With herdr.activity active, wait for the wake then use herdr_result. Never poll, schedule retries, send raw input or substitute another agent.",
+				"Assign work to an existing agent. Direct owner requests only, never events. Use an exact address or herdr_targets. Send only the task. Keep request and any job.id. A queued job waits for that agent." +
+					(env.HERDR_OUTBOX
+						? " Queued without job.id means saved on this Site until expiresAt, not yet confirmed by the bridge. Report that distinction."
+						: "") +
+					" With herdr.activity active, wait for the wake then use herdr_result. Never poll, schedule retries, send raw input or substitute another agent.",
 				schema(
 					{
 						request,

@@ -1,8 +1,16 @@
 import { invalidArguments, ownerActions, roomPath } from "./actions.ts";
 import { enabled, events, eventTools } from "./connectors.ts";
 import { herdrTools } from "./herdr.ts";
+import {
+	deliver,
+	drain,
+	enqueue,
+	OutboxError,
+	type OutboxDB,
+} from "./outbox.ts";
 
 export interface SiteEnv {
+	HERDR_OUTBOX?: OutboxDB;
 	DOT_OWNER_EMAIL?: string;
 	DOT_SITE_MODE?: string;
 	DOT_RELAY_URL?: string;
@@ -135,11 +143,27 @@ b:before{content:"";display:inline-block;border-radius:50%;background:#8892ff;wi
 export const object = (value: unknown): value is Fields =>
 	value !== null && typeof value === "object" && !Array.isArray(value);
 type DirectOwnerCall = (request: Request) => boolean;
+type Background = { waitUntil(work: Promise<unknown>): void };
+
+// Only retry immutable, already authorized assignments. Nothing in the
+// current call supplies a task, destination or credential to the retry.
+function resume(env: SiteEnv, background?: Background) {
+	if (!env.HERDR_OUTBOX || !background || env.DOT_SITE_MODE === "owner-actions")
+		return;
+	const delegate = herdrTools(env).find((entry) => entry.path === "delegate");
+	if (!delegate) return;
+	background.waitUntil(
+		drain(env.HERDR_OUTBOX, (args) =>
+			post(env.DOT_HERDR_GATEWAY_URL, "delegate", args, delegate.gatewayToken),
+		).catch(() => console.warn("Herdr outbox unavailable")),
+	);
+}
 
 async function handle(
 	request: Request,
 	env: SiteEnv,
 	directOwnerCall: DirectOwnerCall,
+	background?: Background,
 ) {
 	const path = new URL(request.url).pathname;
 	const owner = request.headers.get("oai-authenticated-user-id")?.trim();
@@ -150,6 +174,7 @@ async function handle(
 		!!owner && !!email && email === env.DOT_OWNER_EMAIL?.trim().toLowerCase();
 	if (path === "/" && request.method === "GET") {
 		if (!authorized) return new Response(null, { status: 403 });
+		resume(env, background);
 		if (env.DOT_SITE_MODE === "owner-actions")
 			return new Response(
 				ownerActions(env)
@@ -215,14 +240,34 @@ async function handle(
 					: "Invalid arguments",
 				true,
 			);
+		if (relayPath !== "delegate") resume(env, background);
 		try {
 			if ("gatewayToken" in entry && typeof entry.gatewayToken === "string") {
-				const response = await post(
-					env.DOT_HERDR_GATEWAY_URL,
-					relayPath,
-					args,
-					entry.gatewayToken,
-				);
+				const token = entry.gatewayToken;
+				const send = (payload: Fields) =>
+					post(env.DOT_HERDR_GATEWAY_URL, relayPath, payload, token);
+				let response: Response | undefined;
+				if (env.HERDR_OUTBOX && relayPath === "delegate") {
+					if (
+						Object.values(args).some(
+							(v) => typeof v === "string" && v.includes("\0"),
+						)
+					)
+						return result("Invalid arguments", true);
+					const receipt = await enqueue(env.HERDR_OUTBOX, args);
+					if (receipt.status !== "queued")
+						return result(
+							JSON.stringify(receipt),
+							receipt.status !== "accepted",
+						);
+					response = await deliver(
+						env.HERDR_OUTBOX,
+						String(args.request),
+						send,
+					);
+					resume(env, background);
+					if (!response) return result(JSON.stringify(receipt));
+				} else response = await send(args);
 				const data = relayFields(await response.json());
 				if (response.status === 400 && typeof data.error === "string")
 					return result(data.error, true);
@@ -279,7 +324,8 @@ async function handle(
 						: { ok: data.ok },
 				),
 			);
-		} catch {
+		} catch (error) {
+			if (error instanceof OutboxError) return result(error.message, true);
 			return result(failure, true);
 		}
 	}
@@ -336,8 +382,8 @@ async function handle(
 // identity, not invocation origin. Fail closed rather than trust a client flag.
 export function createSite(directOwnerCall: DirectOwnerCall) {
 	return {
-		fetch: (request: Request, env: SiteEnv) =>
-			handle(request, env, directOwnerCall),
+		fetch: (request: Request, env: SiteEnv, background?: Background) =>
+			handle(request, env, directOwnerCall, background),
 	};
 }
 

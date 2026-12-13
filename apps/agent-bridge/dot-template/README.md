@@ -30,7 +30,9 @@ For tracked work, set `DOT_HERDR_GATEWAY_URL` to the operator’s HTTPS agent ga
 
 After redeployment, verify that the existing plugin lists `herdr_targets`, `herdr_result` and, with dispatch enabled, `herdr_delegate`. Choose an exact address from `herdr_targets`. Pass the machine and workspace too when they matter. The workspace is the Core working directory.
 
-Send the assignment once. If the agent is busy, `queued` means the bridge accepted the job and will wait for that exact agent. Keep the same job ID and request key. Wait for the `herdr.activity` wake instead of polling or scheduling a retry. If you lost the receipt, repeat the identical call with the original key to recover it.
+Send the assignment once. Keep the request key and any job ID. A queued job **with a job ID** is already on the bridge, waiting for that exact agent. Wait for the `herdr.activity` wake. If you lost the receipt, repeat the identical call with the original key.
+
+For offline delivery, bind the private Site's D1 database as `HERDR_OUTBOX`. A queued receipt **without a job ID** means the Site saved the assignment but hasn't confirmed delivery. It can retry for 24 hours. The Site checks for due work when the owner opens it or Dot uses a tool. There is no background polling, so reconnecting the bridge alone won't trigger delivery. An identical request with the same key retries immediately. The Site drops the task text on acceptance, rejection or expiry cleanup.
 
 Send only the task. On a completion wake, call `herdr_result` with the job ID and match `job.request` to the assignment, even if the wake beat the receipt. For a supported session, the bridge returns the exact final reply it can verify. Otherwise a completed job with `available: false` confirms only that the turn ended. Watch IDs cannot retrieve replies.
 
