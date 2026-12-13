@@ -108,7 +108,7 @@ function mention(data: Data, config: DiscordConfig) {
 			return null;
 		const text = field(item, "text");
 		const author = user === config.owner ? "owner" : "other participant";
-		texts.push(paired ? JSON.stringify({ author, user_id: user, text }) : text);
+		texts.push(JSON.stringify({ author, user_id: user, text }));
 	}
 	const first = object(data.requests[0]);
 	if (paired && !dm && Array.isArray(data.conversation)) {
