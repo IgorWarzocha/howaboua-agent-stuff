@@ -30,17 +30,23 @@ export function openJobs(ctx) {
   }
   // Resolve the whole batch first, then reserve all panes and record the
   // idempotency key in one transaction before any irreversible input.
-  function reserve(jobs, fingerprint) {
+  // active=1 owns the unique reservation. active=2 waits in insertion
+  // order and blocks new reservations, including standalone delegates.
+  function reserve(jobs, fingerprint, gatewayTask) {
     db.exec('BEGIN IMMEDIATE');
     try {
       const replay = existing(jobs[0].request, fingerprint);
       if (!replay) {
         for (const job of jobs) {
-          if (db.prepare('SELECT id FROM jobs WHERE pane=? AND active=1').get(job.pane_id)) {
-            throw new BridgeError('target_busy', 'Use distinct panes without active jobs. Inspect jobs first.');
+          if (db.prepare('SELECT id FROM jobs WHERE pane=? AND active<>0').get(job.pane_id)) {
+            if (job.owner !== 'gateway') {
+              throw new BridgeError('target_busy', 'Use distinct panes without active jobs. Inspect jobs first.');
+            }
+            job.state = 'queued';
           }
-          db.prepare('INSERT INTO jobs VALUES(?,?,?,?,1,0,?)')
-            .run(job.id, job.request, fingerprint, job.pane_id, JSON.stringify(job));
+          if (job.state === 'queued') job.task = gatewayTask;
+          db.prepare('INSERT INTO jobs VALUES(?,?,?,?,?,0,?)')
+            .run(job.id, job.request, fingerprint, job.pane_id, job.state === 'queued' ? 2 : 1, JSON.stringify(job));
         }
       }
       db.exec('COMMIT');
@@ -50,9 +56,10 @@ export function openJobs(ctx) {
       throw error;
     }
   }
-  function write(job) {
-    db.prepare('UPDATE jobs SET data=?, active=?, pending=? WHERE id=?')
-      .run(JSON.stringify(job), Number(tracking(job)), Number(Boolean(job.event)), job.id);
+  function write(job, queued = false) {
+    const active = job.state === 'queued' ? 2 : Number(tracking(job));
+    return db.prepare('UPDATE jobs SET data=?, active=?, pending=? WHERE id=? AND (?=0 OR active=2)')
+      .run(JSON.stringify(job), active, Number(Boolean(job.event)), job.id, Number(queued)).changes;
   }
   function publish(job) {
     if (!job.event) return;
@@ -61,6 +68,8 @@ export function openJobs(ctx) {
     write(job);
   }
   function save(job, state, reason, answer) {
+    const queued = job.state === 'queued';
+    if (state !== 'queued') delete job.task;
     const changed = job.state !== state;
     const outcome = outcomes[state];
     if (changed && outcome && outcome !== outcomes[job.state]) {
@@ -81,7 +90,7 @@ export function openJobs(ctx) {
         db.exec('ROLLBACK');
         throw error;
       }
-    } else write(job);
+    } else if (!write(job, queued)) return;
     publish(job);
     return job;
   }
@@ -90,7 +99,10 @@ export function openJobs(ctx) {
     answer: id => parse(db.prepare('SELECT data FROM agent_results WHERE id=?').get(id)),
     list: offset => db.prepare('SELECT data FROM jobs ORDER BY rowid DESC LIMIT 51 OFFSET ?').all(offset).map(parse),
     pending: () => db.prepare('SELECT data FROM jobs WHERE active=1 OR pending=1').all().map(parse),
-    active: () => !!db.prepare('SELECT 1 FROM jobs WHERE active=1 OR pending=1 LIMIT 1').get(),
+    heads: () => db.prepare(`SELECT data FROM jobs WHERE rowid IN (
+      SELECT MIN(rowid) FROM jobs WHERE active<>0 GROUP BY pane
+    ) AND active=2`).all().map(parse),
+    active: () => !!db.prepare('SELECT 1 FROM jobs WHERE active<>0 OR pending=1 LIMIT 1').get(),
     close: () => db.close(),
   };
 }

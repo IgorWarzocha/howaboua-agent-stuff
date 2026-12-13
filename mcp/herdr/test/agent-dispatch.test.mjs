@@ -19,7 +19,7 @@ test('tracked input pins workspace, terminal, process and turn for guarded idle 
   const store = { save: (_job, state, reason) => ({ state, reason }) };
   const start = (workspace = cwd) => prepareAgent(ctx, 'key', 'core:t1', 'task', undefined, undefined, workspace);
   await assert.rejects(start(cwd + '-other'), { code: 'invalid_arguments' });
-  for (const state of ['blocked', 'working', 'unknown', 'error']) {
+  for (const state of ['blocked', 'unknown', 'error']) {
     record = { ...ready, status: { app: 'worker', state } };
     await assert.rejects(start(), { code: state === 'blocked' ? 'target_blocked' : 'target_busy' });
   }
@@ -47,10 +47,12 @@ test('tracked input pins workspace, terminal, process and turn for guarded idle 
   record = done;
   const completed = await start();
   for (const changed of [{ status_ms: 1600 }, { turn: 8 }, { pid: 47 }, { status: ready.status },
-    { status: { app: 'worker', state: 'working' } }, { status: { app: 'worker', state: 'blocked' } }]) {
+    { status: { app: 'worker', state: 'blocked' } }]) {
     record = { ...done, ...changed };
     assert.equal((await dispatchAgent(ctx, store, completed)).state, 'failed');
   }
+  record = { ...done, status: { app: 'worker', state: 'working' } };
+  assert.equal((await dispatchAgent(ctx, store, completed)).state, 'queued');
   record = done;
   assert.equal((await dispatchAgent(ctx, store, completed)).state, 'sent');
   assert.deepEqual(sends, [['--json', 'send', 't1', '--', completed.prompt]]);

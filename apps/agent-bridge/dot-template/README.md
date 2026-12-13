@@ -30,6 +30,8 @@ For tracked work, set `DOT_HERDR_GATEWAY_URL` to the operator’s HTTPS agent ga
 
 After redeployment, verify that the existing plugin lists `herdr_targets`, `herdr_result` and, with dispatch enabled, `herdr_delegate`. Choose an exact address from `herdr_targets`. Pass the machine and workspace too when they matter. The workspace is the Core working directory.
 
+Send the assignment once. If the agent is busy, `queued` means the bridge accepted the job and will wait for that exact agent. Keep the same job ID and request key. Wait for the `herdr.activity` wake instead of polling or scheduling a retry. If you lost the receipt, repeat the identical call with the original key to recover it.
+
 The agent needs permission to write a result file on its machine. The `file_result` capability describes the protocol, not proof that the agent has file access. On a completion wake, `herdr_result` returns the originating request key and the answer the agent submitted, even if the wake beat the dispatch receipt. It never reads a transcript. Watch IDs cannot retrieve replies.
 
 ## Optional owner actions

@@ -18,7 +18,7 @@ Use a new request key for each batch: 1–80 letters, digits, underscores or hyp
 
 ## Dispatch and recovery
 
-The bridge checks every target before reserving the batch. A preflight failure sends nothing. Each pane can have one tracked job at a time. Once reserved, the batch can partially succeed: each paste has its own receipt. Check every job, even when the command itself succeeded.
+The bridge checks every target before reserving the batch. A preflight failure sends nothing. Each pane can have only one tracked job in flight. Once reserved, the batch can partially succeed: each paste has its own receipt. Check every job, even when the command itself succeeded.
 
 If the connection drops, repeat the **same key and arguments** to recover the receipts. A recorded request never sends again. A different payload with the same key is rejected. `jobs [OFFSET]` lists the newest receipts first, up to 50 per page. Use `next_offset` for the next page. `job ID` checks the current evidence for one receipt.
 
@@ -46,4 +46,6 @@ The bridge prefixes the prompt with `[Herdr request JOB_ID]` and matches the ful
 
 For standalone jobs, `jobs.sqlite` in the bridge's private state directory stores receipts, session paths, cursors, digests and pending notification identities, not tasks or reply bodies. Pi retains the conversation itself.
 
-[Agent gateway](agent-gateway.md) jobs share the same reservations and request keys. They store the agent's submitted answer in `jobs.sqlite` before announcing completion. The gateway can retrieve only its own jobs, not standalone replies. Keep the same private state directory and Core session across restarts. Deleting job state removes gateway answers and the protection against replaying request keys.
+[Agent gateway](agent-gateway.md) jobs share the same reservations and request keys. Only the gateway queues work for a busy agent. A `queued` job keeps its ID and waits in `jobs.sqlite` across restarts until the exact agent is ready. Standalone `delegate` still requires idle targets.
+
+Gateway jobs store the agent's submitted answer in `jobs.sqlite` before announcing completion. The gateway can retrieve only its own jobs, not standalone replies. Keep the same private state directory and Core session across restarts. Deleting job state removes gateway answers and the protection against replaying request keys.

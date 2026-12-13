@@ -24,7 +24,7 @@ export async function observeAgent(ctx, job, signal) {
   if (status !== 'idle' && status !== 'done') return ['uncertain', 'unknown_status'];
   if (record.turn === job.baseline_turn) {
     if (job.turn === undefined) return ['uncertain', 'unconfirmed_send'];
-    return Date.now() - Date.parse(job.created_at) > 60000 ? ['uncertain', 'no_turn'] : ['sent'];
+    return Date.now() - Date.parse(job.dispatch_at ?? job.created_at) > 60000 ? ['uncertain', 'no_turn'] : ['sent'];
   }
   const answer = await readReply(ctx, job, signal);
   return answer === null ? ['failed', 'missing_reply'] : ['completed', undefined, answer];

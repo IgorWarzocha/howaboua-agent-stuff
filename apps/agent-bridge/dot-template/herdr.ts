@@ -83,7 +83,7 @@ export function herdrTools(env: SiteEnv) {
 			operation(
 				"delegate",
 				delegate,
-				"Assign work to an existing file-capable agent and get its reply back. Direct owner requests only, never events. Use a known address or herdr_targets. Keep job.id and request. With herdr.activity active, wait for the wake then use herdr_result. Do not poll, send raw input or spawn a substitute.",
+				"Assign work to an existing file-capable agent. Direct owner requests only, never events. Use an exact address or herdr_targets. Queued means accepted: the bridge waits for that agent. Keep job.id and request. With herdr.activity active, wait for the wake then use herdr_result. Never poll, schedule retries, send raw input or substitute another agent.",
 				schema(
 					{
 						request,

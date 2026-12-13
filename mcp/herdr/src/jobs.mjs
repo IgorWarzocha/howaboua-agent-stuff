@@ -58,7 +58,7 @@ export function createJobs(ctx) {
     if (pending.has(id)) return pending.get(id);
     const job = store.get(id);
     store.publish(job);
-    if (!tracking(job) || ['reserved', 'sending'].includes(job.state)) return job;
+    if (!tracking(job) || ['queued', 'reserved', 'sending'].includes(job.state)) return job;
     const work = (async () => {
       let transition;
       const inspect = job.owner === 'gateway' ? observeAgent : observe;
@@ -80,9 +80,13 @@ export function createJobs(ctx) {
     try { return await work; } finally { pending.delete(id); }
   }
 
-  function refresh(signal = lifetime.signal) {
+  function refresh(signal) {
     if (!store || lifetime.signal.aborted) return;
+    signal = jobSignal(signal);
     refreshing ??= pool(store.pending(), job => reconcile(job.id, signal))
+      .then(() => {
+        if (!signal.aborted) return pool(store.heads(), job => dispatchAgent(ctx, store, { job }, signal));
+      })
       .finally(() => { refreshing = undefined; });
     return refreshing;
   }
@@ -115,9 +119,10 @@ export function createJobs(ctx) {
     // Persist ownership with the request before any input. A completion wake
     // can beat the delegate response, or that response may never arrive.
     if (gateway) batch[0].job.owner = 'gateway';
-    const concurrent = store.reserve(batch.map(item => item.job), fingerprint);
+    const concurrent = store.reserve(batch.map(item => item.job), fingerprint, batch[0].task);
     if (concurrent) return { replay: true, jobs: concurrent.map(receipt) };
     try {
+      if (batch[0].job.state === 'queued') return { replay: false, jobs: [receipt(batch[0].job)] };
       const send = gateway ? dispatchAgent : dispatch;
       const jobs = await pool(batch, item => send(ctx, store, item, signal));
       return { replay: false, jobs: jobs.map(receipt) };
