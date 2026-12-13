@@ -6,8 +6,10 @@ import { PANES_URI } from './directory.mjs';
 import { failure } from './errors.mjs';
 import { createMcpServer } from './mcp.mjs';
 import { createPaneUpdates } from './pane-updates.mjs';
+import { gatewayRoutes, serveGateway } from './agent-gateway.mjs';
 
-export function createHandler({ token, runner, origins, oauth, protocolLog = false, waitMaxMs = DEFAULT_WAIT_MAX_MS, pollIntervalMs = 2000 }) {
+export function createHandler({ token, runner, origins, oauth, gateway, protocolLog = false, waitMaxMs = DEFAULT_WAIT_MAX_MS, pollIntervalMs = 2000 }) {
+  const routes = gatewayRoutes(runner, gateway, token);
   const expected = Buffer.from(`Bearer ${token}`);
   const updates = createPaneUpdates({ runner, intervalMs: pollIntervalMs });
   const mcp = createMcpHandler(({ era }) => createMcpServer({ runner, updates, waitMaxMs, era }), {
@@ -20,10 +22,14 @@ export function createHandler({ token, runner, origins, oauth, protocolLog = fal
   const handle = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const auth = Buffer.from(req.headers.authorization ?? '');
+    const route = routes.get(req.url);
+    if (route && (auth.length !== route.expected.length || !timingSafeEqual(auth, route.expected))) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Bearer', 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'bad_token' })); return;
+    }
     const legacy = auth.length === expected.length && timingSafeEqual(auth, expected);
     const oauthRoute = oauth?.matches(req.url);
     const publicOAuth = oauthRoute && !legacy;
-    if (!oauthRoute && !legacy && !(req.auth = await oauth?.authenticate(req.headers.authorization))) {
+    if (!route && !oauthRoute && !legacy && !(req.auth = await oauth?.authenticate(req.headers.authorization))) {
       res.writeHead(401, { 'WWW-Authenticate': oauth?.challenge ?? 'Bearer', 'Content-Type': 'application/json' }).end(JSON.stringify(failure('bad_token'))); return;
     }
     // Anonymous OAuth work has its own small lane. Slow token bodies cannot
@@ -42,7 +48,7 @@ export function createHandler({ token, runner, origins, oauth, protocolLog = fal
       if (req.headers.origin && !origins.includes(req.headers.origin)) {
         res.writeHead(403).end('Origin not allowed'); return;
       }
-      if (req.url !== '/mcp') { res.writeHead(404).end(); return; }
+      if (!route && req.url !== '/mcp') { res.writeHead(404).end(); return; }
       if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
       if (!isJsonContentType(req.headers['content-type'])) { res.writeHead(415).end('Expected application/json'); return; }
       bodyTimer = setTimeout(() => req.destroy(), 10000);
@@ -56,6 +62,7 @@ export function createHandler({ token, runner, origins, oauth, protocolLog = fal
       let body;
       try { body = JSON.parse(Buffer.concat(buffers).toString('utf8')); }
       catch { res.writeHead(400).end('Invalid JSON'); return; }
+      if (route) { await serveGateway(route, body, res); return; }
       if (protocolLog && ['initialize', 'server/discover', 'subscriptions/listen', 'resources/subscribe', 'events/list', 'events/subscribe'].includes(body?.method)) {
         const version = body.method === 'initialize' ? body.params?.protocolVersion : req.headers['mcp-protocol-version'];
         console.info(JSON.stringify({ event: 'mcp_protocol', method: body.method,

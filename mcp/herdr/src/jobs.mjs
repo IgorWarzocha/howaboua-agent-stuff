@@ -1,3 +1,6 @@
+import { dispatchAgent, prepareAgent } from './agent-dispatch.mjs';
+import { agentPage, agentReceipt, observeAgent } from './agent-results.mjs';
+import { CORE_ADDRESS } from './core-routing.mjs';
 import { BridgeError, exceptionResult } from './errors.mjs';
 import { digest, dispatch, observe, prepare } from './job-dispatch.mjs';
 import { inspectJob } from './job-reader.mjs';
@@ -17,6 +20,7 @@ function number(value = '0') {
 
 function receipt(job) {
   if (!job) return;
+  if (job.owner === 'gateway') return agentReceipt(job);
   const { path, digest, event, cursor, ...fields } = job;
   return { ...fields, session_id: cursor.session, user_message_id: cursor.user, message_id: cursor.message };
 }
@@ -57,11 +61,14 @@ export function createJobs(ctx) {
     if (!tracking(job) || ['reserved', 'sending'].includes(job.state)) return job;
     const work = (async () => {
       let transition;
-      try { transition = await observe(ctx, job, signal); }
+      const inspect = job.owner === 'gateway' ? observeAgent : observe;
+      try { transition = await inspect(ctx, job, signal); }
       catch (error) {
         const code = exceptionResult(error).code;
         if (signal.aborted || code === 'busy') return store.get(id);
-        transition = ['uncertain', code];
+        const definitive = job.owner === 'gateway' &&
+          ['target_finished', 'pane_not_found', 'reply_unavailable'].includes(code);
+        transition = [definitive ? 'failed' : 'uncertain', code];
       }
       const latest = store.get(id);
       if (signal.aborted || !tracking(latest)) return latest;
@@ -80,37 +87,74 @@ export function createJobs(ctx) {
     return refreshing;
   }
 
-  async function delegate([request, ...pairs], signal, machine) {
+  async function delegate([request, ...pairs], signal, machine, gateway) {
     if (!request || !/^[a-zA-Z0-9_-]{1,80}$/.test(request) || pairs.length < 2 || pairs.length > 16 ||
         pairs.length % 2 || pairs.some(value => !value.trim() || value.includes('\0'))) invalid();
-    const fingerprint = digest(JSON.stringify([machine?.id, ...pairs]));
+    // Keep existing CLI fingerprints. A gateway retry must match the original
+    // selectors even if the machine has since gone offline or changed names.
+    const fingerprint = digest(JSON.stringify(gateway
+      ? { gateway, pairs } : [machine?.id, ...pairs]));
     const replay = store.existing(request, fingerprint);
-    if (replay) return ok({ replay: true, jobs: replay.map(receipt) });
+    if (replay) return { replay: true, jobs: replay.map(receipt) };
     const tasks = [];
     for (let i = 0; i < pairs.length; i += 2) tasks.push([pairs[i], pairs[i + 1]]);
     let batch;
     try {
-      batch = await pool(tasks, ([target, task]) => prepare(ctx, request, target, task, signal, machine));
+      if (gateway?.machine !== undefined) machine = await ctx.coreBackend.machine(gateway.machine, signal);
+      const preflight = gateway ? prepareAgent : prepare;
+      batch = await pool(tasks, ([target, task]) =>
+        preflight(ctx, request, target, task, signal, machine, gateway?.workspace));
     } catch (error) {
       // A concurrent identical dispatch can make the target busy while
       // this preflight is still reading it.
       const accepted = store.existing(request, fingerprint);
-      if (accepted) return ok({ replay: true, jobs: accepted.map(receipt) });
+      if (accepted) return { replay: true, jobs: accepted.map(receipt) };
       throw error;
     }
     if (signal.aborted) throw new BridgeError('cancelled');
+    // Persist ownership with the request before any input. A completion wake
+    // can beat the delegate response, or that response may never arrive.
+    if (gateway) batch[0].job.owner = 'gateway';
     const concurrent = store.reserve(batch.map(item => item.job), fingerprint);
-    if (concurrent) return ok({ replay: true, jobs: concurrent.map(receipt) });
+    if (concurrent) return { replay: true, jobs: concurrent.map(receipt) };
     try {
-      const jobs = await pool(batch, item => dispatch(ctx, store, item, signal));
-      return ok({ replay: false, jobs: jobs.map(receipt) });
+      const send = gateway ? dispatchAgent : dispatch;
+      const jobs = await pool(batch, item => send(ctx, store, item, signal));
+      return { replay: false, jobs: jobs.map(receipt) };
     } finally { ctx.watches.wake(); }
   }
 
-  async function execute([verb, ...args], signal, machine) {
+  function jobSignal(signal) {
     if (!store || lifetime.signal.aborted) throw new BridgeError('runtime_unavailable');
-    signal = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
-    if (verb === 'delegate') return delegate(args, signal, machine);
+    return signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
+  }
+
+  async function delegateOwned({ request, target, task, machine, workspace }, signal) {
+    if (!target.startsWith('core:') || !CORE_ADDRESS.test(target.slice(5))) invalid();
+    const { replay, jobs } = await delegate([request, target, task], jobSignal(signal), undefined, { machine, workspace });
+    return { replay, job: jobs[0] };
+  }
+
+  async function result(job, signal, offset) {
+    if (job.state !== 'completed') return { job: receipt(job), available: false };
+    const page = job.owner === 'gateway' ? agentPage(store, job.id, offset) : await inspectJob(ctx, job, signal, offset);
+    return { job: receipt(job), available: true, ...page };
+  }
+
+  async function resultOwned({ id, request, offset }, signal) {
+    signal = jobSignal(signal);
+    // Check before reconciliation: an activity ID alone must never grant
+    // access to a standalone job, even indirectly through a session read.
+    const job = store.get(id);
+    if (job?.owner !== 'gateway' || (request !== undefined && request !== job.request)) {
+      invalid('No matching gateway receipt.');
+    }
+    return result(await reconcile(id, signal), signal, number(offset));
+  }
+
+  async function execute([verb, ...args], signal, machine) {
+    signal = jobSignal(signal);
+    if (verb === 'delegate') return ok(await delegate(args, signal, machine));
     if (machine) invalid('Use job IDs directly without --machine. Each job already records its machine.');
     if (verb === 'jobs' && args.length <= 1) {
       const offset = number(args[0]);
@@ -129,13 +173,12 @@ export function createJobs(ctx) {
     }
     const latest = await reconcile(id, signal);
     if (verb === 'job') return ok(receipt(latest));
-    const offset = number(args[1]);
-    if (latest.state !== 'completed') return ok({ job: receipt(latest), available: false });
-    return ok({ job: receipt(latest), available: true, ...await inspectJob(ctx, latest, signal, offset) });
+    return ok(await result(latest, signal, number(args[1])));
   }
 
   return {
-    execute, start, refresh, active: () => Boolean(store?.active()), get: id => receipt(store?.get(id)),
+    execute, delegateOwned, resultOwned, start, refresh,
+    active: () => Boolean(store?.active()), get: id => receipt(store?.get(id)),
     stop() { lifetime.abort(); store?.close(); },
   };
 }

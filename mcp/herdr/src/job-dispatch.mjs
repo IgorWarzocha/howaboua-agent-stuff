@@ -1,19 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { BridgeError, exceptionResult } from './errors.mjs';
-import { corePane } from './core-routing.mjs';
+import { terminal } from './core-routing.mjs';
 import { inspectJob } from './job-reader.mjs';
 
 export const digest = text => createHash('sha256').update(text).digest('hex');
-
-async function terminal(ctx, pane, signal) {
-  const response = await ctx.coreBackend.call(['get', pane.address], signal);
-  if (response.code !== 'ok') throw new BridgeError(response.code, response.next);
-  const record = JSON.parse(response.stdout);
-  const machines = [{ name: pane.machine_name, id: pane.machine_id }];
-  if (corePane(record.address, machines).pane_id !== pane.pane_id ||
-      !Number.isSafeInteger(record.turn) || record.turn < 0) throw new BridgeError('bridge_error');
-  return record;
-}
 
 export async function prepare(ctx, request, target, task, signal, machine) {
   const resolved = await ctx.targetPane(target, signal, machine);

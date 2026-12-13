@@ -80,6 +80,8 @@ For upgrades, stage a fresh export and verify it before changing the service's w
 
 Optional features: [plain Pi status and session identity](docs/pi.md), [Herdr App placement](docs/app.md), [jobs](docs/jobs.md) and [local watches](docs/watches.md). Leave `HERDR_MCP_EVENTS_URL` and `HERDR_EVENTS_TOKEN` unset unless you want a notification listener.
 
+For tracked assignments from an existing owner-only Site, enable the [agent gateway](docs/agent-gateway.md). It uses the same HTTP listener and separate read and delegation credentials.
+
 ## 2. Token
 Reuse an existing token. Never rotate it as a troubleshooting shortcut. The command below creates it only when missing and prints only its path. Keep shell tracing off for token-bearing checks.
 ```sh

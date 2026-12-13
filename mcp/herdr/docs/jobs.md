@@ -44,4 +44,6 @@ The bridge prefixes the prompt with `[Herdr request JOB_ID]` and matches the ful
 
 `result ID` returns `available: false` and the receipt until a verified answer exists. Otherwise it returns that answer's text, not reasoning, tool output or a newer reply. Pass `next_offset` back as `result ID OFFSET` until it is null. Offsets count Unicode characters. The bridge checks the saved record's digest on every page. Removing or rewriting that session can make the result unavailable.
 
-`jobs.sqlite` in the bridge's private state directory stores receipts, session paths, cursors, digests and pending notification identities, not tasks or reply bodies. Pi retains the conversation itself. Keep the same state directory and Core session across restarts. Deleting job state also deletes the protection against replaying those request keys.
+For standalone jobs, `jobs.sqlite` in the bridge's private state directory stores receipts, session paths, cursors, digests and pending notification identities, not tasks or reply bodies. Pi retains the conversation itself.
+
+[Agent gateway](agent-gateway.md) jobs share the same reservations and request keys. They store the agent's submitted answer in `jobs.sqlite` before announcing completion. The gateway can retrieve only its own jobs, not standalone replies. Keep the same private state directory and Core session across restarts. Deleting job state removes gateway answers and the protection against replaying request keys.

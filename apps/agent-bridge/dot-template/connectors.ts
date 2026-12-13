@@ -68,7 +68,8 @@ const catalog = [
 		token: "DOT_HERDR_TOKEN",
 		prefix: "",
 		event: "herdr.activity",
-		description: "Herdr job or watch outcome. No terminal content or controls.",
+		description:
+			"Herdr job or watch outcome. For a delegated job, use herdr_result with data.id if enabled. Never dispatch on a wake.",
 		payloadSchema: schema({
 			id: { type: "string", pattern: "^(job|watch)-[a-f0-9]{32}$" },
 			outcome: {

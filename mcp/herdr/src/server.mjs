@@ -6,6 +6,7 @@ import { isAbsolute, posix, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRunner, DEFAULT_WAIT_MAX_MS } from './bridge.mjs';
 import { createHandler } from './http.mjs';
+import { gatewayCredentials } from './agent-gateway.mjs';
 import { createRuntimes } from './runtimes.mjs';
 import { createOAuth } from './oauth.mjs';
 
@@ -43,6 +44,7 @@ export function config(env = process.env, platform = process.platform) {
   return {
     home,
     herdrState: join(stateRoot, scope), watchPollMs, eventsURL, eventsToken,
+    gateway: gatewayCredentials(env, eventsToken),
     appBinary: env.HERDR_MCP_APP_BINARY ?? 'herdr-app', appSocket,
     tokenFile: env.HERDR_MCP_TOKEN_FILE ?? join(xdg, 'herdr-mcp', 'token'),
     coreBinary: env.HERDR_MCP_CORE_BINARY ?? 'hc',
@@ -116,7 +118,7 @@ export async function main() {
   const oauth = cfg.oauthResource ? await createOAuth({ resource: cfg.oauthResource, stateFile: cfg.oauthStateFile,
     clientId: cfg.oauthClientId, redirectUris: cfg.oauthRedirectUris }) : undefined;
   const runner = await installedRuntimes(cfg, { service: true });
-  const handler = createHandler({ token, runner, origins, waitMaxMs, oauth, protocolLog: cfg.protocolLog });
+  const handler = createHandler({ token, runner, origins, waitMaxMs, oauth, gateway: cfg.gateway, protocolLog: cfg.protocolLog });
   const http = createServer(handler);
   http.requestTimeout = 15000;
   http.headersTimeout = 10000;

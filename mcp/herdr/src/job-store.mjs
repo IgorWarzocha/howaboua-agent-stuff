@@ -17,6 +17,7 @@ export function openJobs(ctx) {
     CREATE INDEX IF NOT EXISTS requests ON jobs(request);
     CREATE UNIQUE INDEX IF NOT EXISTS reservations ON jobs(pane) WHERE active=1;
     CREATE INDEX IF NOT EXISTS tracking ON jobs(active,pending);
+    CREATE TABLE IF NOT EXISTS agent_results (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   `);
   const parse = row => row && JSON.parse(row.data);
   const get = id => parse(db.prepare('SELECT data FROM jobs WHERE id=?').get(id));
@@ -59,7 +60,7 @@ export function openJobs(ctx) {
     delete job.event;
     write(job);
   }
-  function save(job, state, reason) {
+  function save(job, state, reason, answer) {
     const changed = job.state !== state;
     const outcome = outcomes[state];
     if (changed && outcome && outcome !== outcomes[job.state]) {
@@ -67,12 +68,26 @@ export function openJobs(ctx) {
     }
     Object.assign(job, { state, reason });
     if (changed) job.updated_at = new Date().toISOString();
-    write(job);
+    if (state === 'completed' && job.owner === 'gateway') {
+      // A wake may arrive before the delegate response. The immutable answer,
+      // its receipt and the pending transition must survive a crash together.
+      if (typeof answer !== 'string' || !answer.trim()) throw new BridgeError('reply_unavailable');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.prepare('INSERT INTO agent_results VALUES (?,?)').run(job.id, JSON.stringify(answer));
+        write(job);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    } else write(job);
     publish(job);
     return job;
   }
   return {
     get, existing, reserve, save, publish,
+    answer: id => parse(db.prepare('SELECT data FROM agent_results WHERE id=?').get(id)),
     list: offset => db.prepare('SELECT data FROM jobs ORDER BY rowid DESC LIMIT 51 OFFSET ?').all(offset).map(parse),
     pending: () => db.prepare('SELECT data FROM jobs WHERE active=1 OR pending=1').all().map(parse),
     active: () => !!db.prepare('SELECT 1 FROM jobs WHERE active=1 OR pending=1 LIMIT 1').get(),

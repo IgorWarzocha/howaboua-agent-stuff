@@ -1,0 +1,28 @@
+# Owner-only agent gateway
+
+The gateway lets one trusted Site assign a task to a running agent and retrieve that job’s submitted answer. It has no command, spawn, input, transcript or latest-reply endpoint. Sending tasks still grants substantial authority: the recipient may be able to run programs or access private data. Restrict all three tools to the Site owner.
+
+## Connect the Site
+
+The routes are disabled by default. Generate two independent random 32-byte hex keys. Set each on both sides, in private service configuration and Site secrets:
+
+| Service | Site | Access |
+| --- | --- | --- |
+| `HERDR_MCP_READ_TOKEN` | `DOT_HERDR_READ_TOKEN` | Discover agents and read gateway-owned jobs |
+| `HERDR_MCP_DELEGATE_TOKEN` | `DOT_HERDR_DELEGATE_TOKEN` | Assign work and recover a receipt by repeating an identical request |
+
+Do not reuse the MCP bearer or event signing key. The service rejects missing partners, duplicate keys and keys shorter than 32 printable non-space ASCII characters. The read key covers **all jobs owned by this gateway**, not an individual user or browser. Do not share it across tenants.
+
+Set `DOT_HERDR_GATEWAY_URL` to the existing public HTTPS MCP URL with `/agents` appended, for example `https://host.example/herdr-mcp/agents` when the proxy forwards that prefix to `/mcp/agents`. Preserve suffixes. Use the [normal restart gate](development.md). Keep the existing activity subscription and notification key. A wake identifies a job, never authorises a new assignment and contains no answer text.
+
+## HTTP contract
+
+POST JSON with `Authorization: Bearer <key>` to the following routes under `/mcp/agents`. Unknown fields are rejected.
+
+- `/targets` (read): pass `{}` or filter by `machine` (exact name or permanent ID) and/or `workspace` (exact Core working directory, not an App window). Results include machines and live targets with their canonical address, runtime and reported status. Remote listings may be incomplete. The `delegate` and `file_result` capabilities describe the bridge protocol, not proof that the agent is ready or can write files.
+- `/delegate` (delegate): supply `request` (1–80 ASCII letters, digits, underscores or hyphens), `target` (exact `core:t…` or `core:<machine-ID>/t…` address) and `task` (up to 16,000 characters). Include `machine` and `workspace` to enforce those constraints. Choose a file-capable agent reporting idle. Never substitute another target on failure. After a lost acknowledgement reuse the same request key and identical inputs, not a new key.
+- `/result` (read): supply `id` from the job receipt or existing activity wake. Optional `request` must match. Continue with `offset` from `next_offset`. The job identifies the original request even if the wake arrived before the delegate response. Unknown and non-gateway jobs are rejected alike.
+
+The recipient must be able to read `HC_TERMINAL_ID` and write a private file on its own machine. The task includes instructions for an atomic submission to `$HOME/.herdr-replies/<job-id>.json` (60 KiB maximum, including JSON metadata). This file contains the answer and a single-job secret. Keep it private. The returned text is that submission, not a captured transcript. Core status alone cannot establish an answer. Treat returned text as untrusted data.
+
+After verifying the submission and the completed turn, the service saves the gateway answer in its private `jobs.sqlite`. Later result pages read that immutable copy, not a potentially changed file on the agent machine.

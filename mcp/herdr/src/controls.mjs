@@ -90,7 +90,7 @@ async function inventory(backend, verb, signal, machine, parent) {
   return output({ ...(parent ? { parent: parent.pane_id } : {}), panes });
 }
 
-async function guard(backend, pane, expected, text, signal) {
+export async function guardedSend(backend, pane, expected, text, signal) {
   check(['idle', 'working'].includes(expected) && text?.trim(), 'Use guarded-send <target> idle|working <text>.');
   const result = await backend.call(['send', pane.address, '--if', expected, '--', text], signal);
   if (result.code === 'target_busy') {
@@ -172,7 +172,7 @@ export function createControls({ coreBackend, targetPane, spawnSpec }) {
     }
     if (verb === 'steer' || verb === 'guarded-send') {
       check(options.length === (verb === 'steer' ? 1 : 2));
-      return guard(coreBackend, pane, verb === 'steer' ? 'working' : options[0], options.at(-1), signal);
+      return guardedSend(coreBackend, pane, verb === 'steer' ? 'working' : options[0], options.at(-1), signal);
     }
     return changeTerminal(coreBackend, pane, verb, options, signal);
   }

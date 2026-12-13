@@ -1,5 +1,6 @@
 import { invalidArguments, ownerActions, roomPath } from "./actions.ts";
 import { enabled, events, eventTools } from "./connectors.ts";
+import { herdrTools } from "./herdr.ts";
 
 export interface SiteEnv {
 	DOT_OWNER_EMAIL?: string;
@@ -12,6 +13,9 @@ export interface SiteEnv {
 	DOT_GITHUB_COMMENTS?: string;
 	DOT_HERDR_URL?: string;
 	DOT_HERDR_TOKEN?: string;
+	DOT_HERDR_GATEWAY_URL?: string;
+	DOT_HERDR_READ_TOKEN?: string;
+	DOT_HERDR_DELEGATE_TOKEN?: string;
 	DOT_WHATSAPP_TOKEN?: string;
 	DOT_WHATSAPP_MANAGEMENT_TOKEN?: string;
 	DISCORD_ROOM_URL?: string;
@@ -177,7 +181,9 @@ async function handle(request: Request, env: SiteEnv) {
 			supportedVersions: ["2026-07-28"],
 			capabilities: actions ? { tools: {} } : { tools: {}, events: {} },
 		});
-	const entries = actions ? ownerActions(env) : eventTools(connectors);
+	const entries = actions
+		? ownerActions(env)
+		: [...eventTools(connectors), ...herdrTools(env)];
 	if (method === "tools/list")
 		return done({ tools: entries.map(({ tool }) => tool) });
 	if (method === "events/list") return done({ events: events(connectors) });
@@ -197,6 +203,20 @@ async function handle(request: Request, env: SiteEnv) {
 				true,
 			);
 		try {
+			if ("gatewayToken" in entry) {
+				const response = await post(
+					env.DOT_HERDR_GATEWAY_URL,
+					relayPath,
+					args,
+					entry.gatewayToken,
+				);
+				const data = relayFields(await response.json());
+				if (response.status === 400 && typeof data.error === "string")
+					return result(data.error, true);
+				return response.ok
+					? result(JSON.stringify(data))
+					: result(failure, true);
+			}
 			if (relayPath === "watches") {
 				const { action, minutes } = args;
 				if (

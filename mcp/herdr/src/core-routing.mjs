@@ -6,6 +6,16 @@ export const CORE_ADDRESS = /^(?:[a-f0-9]{32}\/)?t[1-9][0-9bcdfghjkmnpqrstvwxyz]
 const MACHINE_ID = /^[a-f0-9]{32}$/;
 export const LOCAL_MACHINE = { id: 'local', name: 'local', state: 'connected' };
 
+export async function terminal(ctx, pane, signal) {
+  const response = await ctx.coreBackend.call(['get', pane.address], signal);
+  if (response.code !== 'ok') throw new BridgeError(response.code, response.next);
+  const record = JSON.parse(response.stdout);
+  const machines = [{ name: pane.machine_name, id: pane.machine_id }];
+  if (corePane(record.address, machines).pane_id !== pane.pane_id ||
+      !Number.isSafeInteger(record.turn) || record.turn < 0) throw new BridgeError('bridge_error');
+  return record;
+}
+
 export function machineCatalogue(rows = []) {
   if (!Array.isArray(rows)) throw new BridgeError('bridge_error');
   const ids = new Set();

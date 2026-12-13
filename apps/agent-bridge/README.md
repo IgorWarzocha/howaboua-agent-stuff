@@ -4,7 +4,7 @@ Connect **OpenClaw, Grok Bot, Hermes, ChatGPT Dot** or a custom signed webhook t
 
 For GitHub, [wake Dot on external issue openings](./github/) without giving the bridge a GitHub token or permission to reply.
 
-For terminal access, connect your MCP client to [standalone Herdr MCP](../../mcp/herdr/). It runs jobs and watches without Agent Bridge. Add the [Herdr listener](./herdr/) only if you want job and watch notifications to wake Dot.
+Dot can [delegate work and retrieve replies](./dot-template/README.md#herdr-delegation-and-notifications) through the same private plugin. The [Herdr listener](./herdr/) wakes Dot on job and watch updates. For full terminal access, use [standalone Herdr MCP](../../mcp/herdr/).
 
 ## Discord
 

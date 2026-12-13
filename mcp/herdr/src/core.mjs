@@ -17,13 +17,15 @@ const optionalString = value => value == null || typeof value === 'string';
 const turnValid = value => Number.isSafeInteger(value) && value >= 0;
 function requireData(valid) { if (!valid) throw new BridgeError('bridge_error'); }
 
-function coreResult(raw) {
+function coreResult(raw, args) {
   if (!raw.cancelled && !raw.timed_out && raw.exit_code !== 0) {
     for (const line of raw.stderr.split('\n')) {
       let kind;
       try { kind = JSON.parse(line)?.error?.kind; } catch { continue; }
-      if (Object.hasOwn(kinds, kind)) {
-        const detail = failure(kinds[kind]);
+      const invalidFile = args[0] === 'file' && args[1] === 'read' &&
+        (kind === 'invalid_params' || kind === 'not_text');
+      if (invalidFile || Object.hasOwn(kinds, kind)) {
+        const detail = failure(invalidFile ? 'reply_unavailable' : kinds[kind]);
         return { ...raw, stdout: '', stderr: detail.message, ...detail };
       }
     }
@@ -86,7 +88,7 @@ function integer(value) {
 // This adapter owns only the public-to-Core contract; it never retries mutations.
 export function createCoreBackend(runner) {
   async function call(args, signal, budget) {
-    return coreResult(await runner.run(['--json', ...args], signal, budget));
+    return coreResult(await runner.run(['--json', ...args], signal, budget), args);
   }
   async function guarded(action) {
     try { return await action(); } catch (error) { return exceptionResult(error); }

@@ -22,11 +22,15 @@ When prompted, run `/connect type:dot label:dot` in Discord. Give the one-use co
 
 By default, GitHub wakes your Dot only when an issue opens. To include new issue comments, have the operator enable comment delivery and add a comment watch. Set `DOT_GITHUB_COMMENTS=1` with the same GitHub relay settings and subscribe separately to `github.issue_comment_created`. Its only field is `data.id`, for example `owner/repo#42:123456`. Unsubscribe before disabling the setting.
 
-### Herdr notifications
+### Herdr delegation and notifications
 
-Before publishing, set `DOT_HERDR_URL` to the operator’s trusted HTTPS subscription base (for example, `https://relay.example/herdr-dot`). Store the relay’s dedicated subscription token as the Site secret `DOT_HERDR_TOKEN`. No chat pairing is required. Keep the ingest token and all control and management credentials off this Site.
+Use the same private Site and plugin for assignments and replies. Keep the existing `herdr.activity` subscription. For a new listener, set `DOT_HERDR_URL` to its HTTPS subscription base and `DOT_HERDR_TOKEN` to its dedicated subscription secret. Subscribe once with empty arguments. Each signed notification carries only a job or watch ID and outcome.
 
-Subscribe once to `herdr.activity` with empty arguments. Each notification contains only a job or watch ID and its outcome. It includes no terminal text or task results. Use Herdr MCP separately in an owner session to inspect the ID or change a watch. Unsubscribe before removing the relay settings.
+For tracked work, set `DOT_HERDR_GATEWAY_URL` to the operator’s HTTPS agent gateway base (for example, `https://bridge.example/mcp/agents`). Store its separate read and dispatch keys as Site secrets `DOT_HERDR_READ_TOKEN` and `DOT_HERDR_DELEGATE_TOKEN`, matching `HERDR_MCP_READ_TOKEN` and `HERDR_MCP_DELEGATE_TOKEN` respectively. Omit the dispatch key for read-only access. Keep the full MCP bearer and event ingest credentials off the Site. Only grant dispatch to a trusted owner: an agent can act with its own machine permissions.
+
+After redeployment, verify that the existing plugin lists `herdr_targets`, `herdr_result` and, with dispatch enabled, `herdr_delegate`. Choose an exact address from `herdr_targets`. Pass the machine and workspace too when they matter. The workspace is the Core working directory.
+
+The agent needs permission to write a result file on its machine. The `file_result` capability describes the protocol, not proof that the agent has file access. On a completion wake, `herdr_result` returns the originating request key and the answer the agent submitted, even if the wake beat the dispatch receipt. It never reads a transcript. Watch IDs cannot retrieve replies.
 
 ## Optional owner actions
 
