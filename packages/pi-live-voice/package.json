@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-live-voice",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Realtime voice, dictation, and LAN remote control for Pi (OpenAI, Grok, and Gemini)",
   "keywords": [
     "pi-package",

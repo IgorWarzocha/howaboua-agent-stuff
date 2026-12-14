@@ -1,5 +1,9 @@
 # @howaboua/pi-github-watch
 
+## 0.0.13
+
+- GitHub Watch now appears in Code Mode’s tool instructions so agents can follow PR feedback and Actions runs without repeatedly calling the GitHub CLI. Pi loads precompiled, minified JavaScript from npm.
+
 ## 0.0.12
 
 - Updated Code Mode integration for Codex Conversion 5.3.
