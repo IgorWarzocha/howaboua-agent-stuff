@@ -12,6 +12,49 @@ import { renderActivityHeading } from "./heading.js";
 
 type CustomMessage = Parameters<MessageRenderer>[0];
 
+const EMPTY_LINES: readonly string[] = [];
+
+class ActivityNoticeContainer extends Container {
+	private mode: string | undefined;
+	private readonly resolveMode: () => string;
+	private readonly populate: (container: Container) => void;
+	private readonly onInvalidate: () => void;
+
+	constructor(
+		resolveMode: () => string,
+		populate: (container: Container) => void,
+		onInvalidate: () => void,
+	) {
+		super();
+		this.resolveMode = resolveMode;
+		this.populate = populate;
+		this.onInvalidate = onInvalidate;
+	}
+
+	override invalidate(): void {
+		this.mode = undefined;
+		this.onInvalidate();
+		super.invalidate();
+	}
+
+	override render(width: number): readonly string[] {
+		const nextMode = this.resolveMode();
+		if (nextMode === "hidden") {
+			if (this.mode !== "hidden") {
+				this.mode = "hidden";
+				this.clear();
+			}
+			return EMPTY_LINES;
+		}
+		if (this.mode !== nextMode) {
+			this.mode = nextMode;
+			this.clear();
+			this.populate(this);
+		}
+		return super.render(width);
+	}
+}
+
 function textContent(message: CustomMessage): string {
 	return typeof message.content === "string"
 		? message.content
@@ -120,6 +163,74 @@ function eventContent(
 	};
 }
 
+function shellCompletionStatus(content: string): {
+	label: string;
+	warning: boolean;
+} {
+	const prefix = "Background shell completion:\n";
+	if (!content.startsWith(prefix))
+		return { label: "background shell", warning: false };
+	try {
+		const parsed: unknown = JSON.parse(content.slice(prefix.length));
+		if (!Array.isArray(parsed) || parsed.length === 0)
+			return { label: "background shell", warning: false };
+		let allZero = true;
+		for (const item of parsed) {
+			const entry = record(item);
+			const code = entry?.["exit_code"];
+			if (typeof code !== "number") {
+				allZero = false;
+				continue;
+			}
+			if (code !== 0) return { label: "shell failed", warning: true };
+		}
+		return {
+			label: allZero ? "shell completed" : "background shell",
+			warning: false,
+		};
+	} catch {
+		return { label: "background shell", warning: false };
+	}
+}
+
+function messageNoticeMeta(
+	message: CustomMessage,
+	original: string,
+	peer: { identity: string; body: string } | undefined,
+	event: { label: string; body: string; warning: boolean } | undefined,
+): { label: string | undefined; warning: boolean } {
+	if (peer) return { label: `message from ${peer.identity}`, warning: false };
+	if (event) return { label: event.label, warning: event.warning };
+	switch (message.customType) {
+		case "herdr-agent-message":
+			return { label: "agent message", warning: false };
+		case "herdr-agent-event":
+			return { label: "agent update", warning: false };
+		case "herdr-agent-attachment":
+			return { label: "attached to controller", warning: false };
+		case "herdr-agent-detachment":
+			return { label: "detached from controller", warning: false };
+		case "pi-shepherdr-orchestration-state": {
+			const enabled = record(message.details)?.["enabled"];
+			return {
+				label:
+					enabled === true
+						? "herdr on"
+						: enabled === false
+							? "herdr off"
+							: "herdr updated",
+				warning: false,
+			};
+		}
+		case "codex-shell-completion":
+			return shellCompletionStatus(original);
+		case "notes-compaction:continuation":
+			return { label: "context unchanged", warning: false };
+		default:
+			return { label: undefined, warning: false };
+	}
+}
+
 export function activityMessageRenderer(
 	timeline: ActivityTimeline,
 	isEnabled: () => boolean = () => true,
@@ -154,51 +265,75 @@ export function activityMessageRenderer(
 			message.customType === "herdr-agent-event"
 				? eventContent(message.details, original)
 				: undefined;
-		const label = peer
-			? `message from ${peer.identity}`
-			: (event?.label ??
-				(message.customType === "herdr-agent-message"
-					? "agent message"
-					: message.customType === "herdr-agent-event"
-						? "agent update"
-						: undefined));
-		if (label) group.notices.set(id, label);
-		if (event?.warning) group.noticeWarnings.add(id);
-		const heading = renderActivityHeading(group, theme, outputPad);
-		const originalText = new Text(original, outputPad, 0);
-		const detail = expanded
-			? original
-			: (peer?.body ?? (event?.body || original));
-		const detailText =
-			detail === original ? originalText : new Text(detail, outputPad, 0);
-		const labelText = new Text("", outputPad, 0);
-		const updateLabel = () =>
-			labelText.setText(
-				label ? theme.fg(event?.warning ? "warning" : "muted", label) : "",
-			);
-		updateLabel();
-		const hint =
-			!expanded && event
-				? original.match(
-						/(?:^|\n)<operator_hint>([^<]*)<\/operator_hint>(?:\n|$)/,
-					)?.[1]
-				: undefined;
-		const hintText = hint
-			? new Text(unescapeAttribute(hint), outputPad, 0)
-			: undefined;
-		const title = record(message.details)?.["title"];
-		let offNotice: Component | undefined;
-		const component = new (class extends Container {
-			override invalidate(): void {
-				// The heading may be detached while another row anchors the group.
-				heading.invalidate();
-				offNotice?.invalidate();
-				updateLabel();
-				super.invalidate();
-			}
+		const { label, warning } = messageNoticeMeta(
+			message,
+			original,
+			peer,
+			event,
+		);
+		if (label || warning) group.setNotice(id, label, warning);
 
-			override render(width: number): readonly string[] {
-				this.clear();
+		let heading: Component | undefined;
+		const getHeading = () =>
+			(heading ??= renderActivityHeading(group, theme, outputPad));
+		let originalText: Text | undefined;
+		const getOriginalText = () =>
+			(originalText ??= new Text(original, outputPad, 0));
+		let detailText: Text | undefined;
+		const getDetailText = () => {
+			if (!detailText) {
+				const detail = expanded
+					? original
+					: (peer?.body ?? (event?.body || original));
+				detailText =
+					detail === original
+						? getOriginalText()
+						: new Text(detail, outputPad, 0);
+			}
+			return detailText;
+		};
+		let labelText: Text | undefined;
+		const updateLabel = () => {
+			labelText?.setText(
+				label ? theme.fg(warning ? "warning" : "muted", label) : "",
+			);
+		};
+		const getLabelText = () => {
+			if (!labelText) {
+				labelText = new Text("", outputPad, 0);
+				updateLabel();
+			}
+			return labelText;
+		};
+		let hintResolved = false;
+		let hintText: Text | undefined;
+		const getHintText = () => {
+			if (!hintResolved) {
+				hintResolved = true;
+				const hint =
+					!expanded && event
+						? original.match(
+								/(?:^|\n)<operator_hint>([^<]*)<\/operator_hint>(?:\n|$)/,
+							)?.[1]
+						: undefined;
+				if (hint) hintText = new Text(unescapeAttribute(hint), outputPad, 0);
+			}
+			return hintText;
+		};
+		const details = record(message.details);
+		const title = details?.["title"];
+		let offNotice: Component | undefined;
+
+		const component = new ActivityNoticeContainer(
+			() => {
+				if (!isEnabled()) return "off";
+				const anchorId = group.anchorId;
+				const isAnchor = anchorId === id;
+				const showBody = group.open || (anchorId === undefined && expanded);
+				if (!isAnchor && !showBody) return "hidden";
+				return isAnchor ? (showBody ? "on-ab" : "on-a") : "on-b";
+			},
+			(container) => {
 				if (!isEnabled()) {
 					if (
 						message.customType === "codex-developer-message" &&
@@ -211,22 +346,49 @@ export function activityMessageRenderer(
 							{ expanded, keyHint, outputPad },
 							theme,
 						);
-						this.addChild(offNotice);
-					} else this.addChild(originalText);
-					return super.render(width);
+						container.addChild(offNotice);
+					} else if (
+						message.customType === "codex-shell-completion" &&
+						typeof message.content === "string"
+					) {
+						offNotice ??= compactNotice.render(
+							message,
+							"Background shell completion",
+							message.content,
+							{ expanded, keyHint, outputPad },
+							theme,
+						);
+						container.addChild(offNotice);
+					} else if (
+						message.customType === "codex-native-compaction-display" &&
+						details?.["kind"] === "usage"
+					) {
+						offNotice ??= new Text(theme.fg("dim", `  ${original}`), 0, 0);
+						container.addChild(offNotice);
+					} else {
+						container.addChild(getOriginalText());
+					}
+					return;
 				}
-				if (group.anchorId === id) this.addChild(heading);
-				if (group.open || (group.anchorId === undefined && expanded)) {
-					if (!expanded && label) this.addChild(labelText);
-					this.addChild(detailText);
-					if (hintText) this.addChild(hintText);
+				const anchorId = group.anchorId;
+				if (anchorId === id) container.addChild(getHeading());
+				if (group.open || (anchorId === undefined && expanded)) {
+					if (!expanded && label) container.addChild(getLabelText());
+					container.addChild(getDetailText());
+					const resolvedHint = getHintText();
+					if (resolvedHint) container.addChild(resolvedHint);
 				}
-				return super.render(width);
-			}
-		})();
+			},
+			() => {
+				// The heading may be detached while another row anchors the group.
+				heading?.invalidate();
+				offNotice?.invalidate();
+				updateLabel();
+			},
+		);
 		if (member) {
 			member.invalidate = () => component.invalidate();
-			member.invalidateHeading = () => heading.invalidate();
+			member.invalidateHeading = () => heading?.invalidate();
 		}
 		if (isEnabled()) group.refreshHeading();
 		return component;
@@ -261,61 +423,88 @@ export function activityEntryRenderer(
 		const raw = () =>
 			(serialized ??= JSON.stringify(entry.data, null, 2) ?? "");
 		const title = typeof data?.["title"] === "string" ? data["title"] : "";
-		const content =
-			typeof data?.["content"] === "string" ? data["content"] : raw();
-		const readable = [title, content].filter(Boolean).join("\n");
 		if (
-			entry.customType === "codex-notebook-status" &&
-			(title === "Notebook status unavailable" ||
-				title === "TS status unavailable")
+			(entry.customType === "codex-notebook-status" &&
+				(title === "Notebook status unavailable" ||
+					title === "TS status unavailable")) ||
+			(entry.customType === "vm-binding-status" &&
+				title === "VM Code bindings unavailable")
 		) {
-			group.notices.set(id, title);
-			group.noticeWarnings.add(id);
+			group.setNotice(id, title, true);
 		}
-		const heading = renderActivityHeading(group, theme);
-		const readableText = new Text(readable, 1, 0);
+		const getContent = () =>
+			typeof data?.["content"] === "string" ? data["content"] : raw();
+
+		let heading: Component | undefined;
+		const getHeading = () => (heading ??= renderActivityHeading(group, theme));
+		let readableText: Text | undefined;
+		const getReadableText = () =>
+			(readableText ??= new Text(
+				[title, getContent()].filter(Boolean).join("\n"),
+				1,
+				0,
+			));
 		let rawText: Text | undefined;
 		const details = () => (rawText ??= new Text(raw(), 1, 0));
 		let compactTitle: string | null | undefined;
 		let offNotice: Component | undefined;
-		const component = new (class extends Container {
-			override invalidate(): void {
-				heading.invalidate();
-				offNotice?.invalidate();
-				super.invalidate();
-			}
 
-			override render(width: number): readonly string[] {
-				this.clear();
+		const component = new ActivityNoticeContainer(
+			() => {
+				if (!isEnabled()) return "off";
+				const anchorId = group.anchorId;
+				const isAnchor = anchorId === id;
+				const showBody = group.open || (anchorId === undefined && expanded);
+				if (!isAnchor && !showBody) return "hidden";
+				return isAnchor ? (showBody ? "on-ab" : "on-a") : "on-b";
+			},
+			(container) => {
 				if (!isEnabled()) {
 					compactTitle ??= compactEntryTitle(entry.customType, data) ?? null;
 					if (compactTitle) {
 						offNotice ??= compactNotice.render(
 							entry,
 							compactTitle,
-							content,
+							getContent(),
 							{ expanded, keyHint },
 							theme,
 						);
-						this.addChild(offNotice);
+						container.addChild(offNotice);
+					} else if (
+						entry.customType === "codex-native-compaction-display" &&
+						data?.["kind"] === "usage" &&
+						typeof data["content"] === "string"
+					) {
+						offNotice ??= new Text(
+							theme.fg("dim", `  ${data["content"]}`),
+							0,
+							0,
+						);
+						container.addChild(offNotice);
 					} else {
 						const compaction =
 							entry.customType === "codex-native-compaction-display" &&
 							typeof data?.["content"] === "string";
-						this.addChild(expanded && !compaction ? details() : readableText);
+						container.addChild(
+							expanded && !compaction ? details() : getReadableText(),
+						);
 					}
-				} else {
-					if (group.anchorId === id) this.addChild(heading);
-					if (group.open || (group.anchorId === undefined && expanded))
-						this.addChild(expanded ? details() : readableText);
+					return;
 				}
-				return super.render(width);
-			}
-		})();
+				const anchorId = group.anchorId;
+				if (anchorId === id) container.addChild(getHeading());
+				if (group.open || (anchorId === undefined && expanded))
+					container.addChild(expanded ? details() : getReadableText());
+			},
+			() => {
+				heading?.invalidate();
+				offNotice?.invalidate();
+			},
+		);
 		const member = group.members.get(id);
 		if (member) {
 			member.invalidate = () => component.invalidate();
-			member.invalidateHeading = () => heading.invalidate();
+			member.invalidateHeading = () => heading?.invalidate();
 		}
 		if (isEnabled()) group.refreshHeading();
 		return component;

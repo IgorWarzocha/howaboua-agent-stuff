@@ -265,6 +265,7 @@ class UnifiedLanServerController implements UnifiedLanControllerHandle {
 								this.targetProvider = provider;
 							},
 							getProviderBridge: this.deps.getProviderBridge,
+							getActiveVoiceProvider: this.deps.getActiveVoiceProvider,
 							sendUserMessage: (text) => this.deps.sendUserMessage(text, ctx),
 							ownerSessionId,
 							onClosed: () => this.serverClosed(server, ctx),
@@ -457,6 +458,7 @@ class UnifiedLanServerController implements UnifiedLanControllerHandle {
 				this.targetProvider = provider;
 			},
 			getProviderBridge: this.deps.getProviderBridge,
+			getActiveVoiceProvider: this.deps.getActiveVoiceProvider,
 			sendUserMessage: (text) => this.deps.sendUserMessage(text, ctx),
 			ownerSessionId: sessionId,
 			onClosed: () => this.serverClosed(server, ctx),

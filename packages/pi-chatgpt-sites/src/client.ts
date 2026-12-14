@@ -95,7 +95,7 @@ export class SitesClient {
 				: [];
 		this.tools = tools.filter((tool) => isSitesTool(tool));
 		if (this.tools.length === 0) {
-			throw new Error("No Sites connector for this ChatGPT account");
+			throw new Error("Sites is unavailable for this ChatGPT account");
 		}
 		return this.tools;
 	}
@@ -195,13 +195,13 @@ function parseRpcBody(body: string, contentType: string | null = ""): unknown {
 			.map((line) => line.slice(5).trim())
 			.filter((line) => line && line !== "[DONE]");
 		if (messages.length === 0)
-			throw new Error("Sites backend returned an empty event stream");
+			throw new Error("Sites returned an empty response");
 		return JSON.parse(messages.at(-1) ?? "");
 	}
 	try {
 		return JSON.parse(body);
 	} catch {
-		throw new Error("Sites backend returned a non-JSON response");
+		throw new Error("Sites returned an unreadable response");
 	}
 }
 
@@ -217,9 +217,7 @@ async function readCappedBody(response: Response, maxBytes = 4 * 1024 * 1024) {
 			total += value.byteLength;
 			if (total > maxBytes) {
 				await reader.cancel();
-				throw new Error(
-					"Sites backend response exceeded the 4 MiB safety limit",
-				);
+				throw new Error("Sites response exceeded 4 MiB. Narrow the request.");
 			}
 			chunks.push(value);
 		}
@@ -271,12 +269,12 @@ function backendError(status: number, payload: unknown) {
 		return new SitesOperationUnavailable();
 	}
 	const message = terms
-		? "ChatGPT Sites publication terms required to continue"
+		? "Ask the user to accept the Sites publication terms before retrying."
 		: recovery.saved_version_id
-			? "Version saved. Deploy failed. Fix cause, then deployment.deploy with saved_version_id."
+			? "Version saved but deployment failed. Resolve the cause, then pass saved_version_id as version_id to deployment.deploy."
 			: recovery.code === "site_not_owner_only"
-				? "Site is not verified owner-private; reread access before deployment"
-				: `Sites backend request failed${status ? ` (HTTP ${status})` : ""}`;
+				? "Call site.get to check who has access. Do not switch to shared deployment or change access."
+				: `Sites request failed${status ? ` (HTTP ${status})` : ""}`;
 	return Object.assign(new Error(message), {
 		code: terms ? "terms_required" : recovery.code || "backend_error",
 		status,

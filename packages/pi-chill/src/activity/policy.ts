@@ -11,16 +11,53 @@ export type ActivityMessage = Pick<
 export const activityMessageTypes = [
 	"herdr-agent-message",
 	"herdr-agent-event",
+	"herdr-agent-attachment",
+	"herdr-agent-detachment",
+	"pi-shepherdr-orchestration-state",
 	"subdir-agents-context",
 	"codex-developer-message",
+	"codex-shell-completion",
+	"codex-native-compaction-display",
 	"codex-context-window",
+	"notes-compaction:continuation",
 ] as const;
 
 export const activityEntryTypes = [
 	"codex-notebook-status",
+	"vm-binding-status",
 	"codex-toolkit-update",
 	"codex-native-compaction-display",
 ] as const;
+
+export const standaloneMessageTypes = [
+	"notes-compaction:window:v1",
+	"voice-mode",
+	"gippity-voice-mode",
+	"codex-voice-mode",
+] as const;
+
+export const standaloneEntryTypes = [
+	"voice-mode",
+	"gippity-voice-mode",
+	"codex-voice-mode",
+	"voice-context",
+	"gippity-voice-context",
+	"codex-voice-context",
+	"grok-realtime-context",
+	"voice-pcm-context",
+	"grok-realtime-native-tool",
+] as const;
+
+const activityMessageTypeSet = new Set<string>(activityMessageTypes);
+const activityEntryTypeSet = new Set<string>(activityEntryTypes);
+
+export function isActivityMessageType(type: string): boolean {
+	return activityMessageTypeSet.has(type);
+}
+
+export function isActivityEntryType(type: string): boolean {
+	return activityEntryTypeSet.has(type);
+}
 
 /** Code/Notebook Mode can report script and nested errors in successful outer results. */
 export function hasCodeModeError(details: unknown): boolean {

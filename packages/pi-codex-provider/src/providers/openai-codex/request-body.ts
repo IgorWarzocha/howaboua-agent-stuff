@@ -1,3 +1,4 @@
+import { standingInstructionBlock } from "../../adapter/replay/request-provenance.ts";
 import {
 	clampThinkingLevel,
 	getDeclaredTools,
@@ -158,7 +159,7 @@ export function buildRequestBody<TApi extends Api>(
 		messages.unshift({
 			type: "message",
 			role: "developer",
-			content: [{ type: "input_text", text: instructions }],
+			content: [standingInstructionBlock(instructions)],
 		});
 	}
 

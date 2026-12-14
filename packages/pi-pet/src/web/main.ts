@@ -2,6 +2,7 @@ import type { PiPetDesktopBridge } from "../desktop/bridge.ts";
 import type { PetAction, PetCatalog, PetState } from "../protocol/index.ts";
 
 interface RemoteAudioState {
+  nativeAudio?: boolean;
   active?: boolean;
   busy?: boolean;
   muted?: boolean;
@@ -21,8 +22,9 @@ interface GippityRemoteClient {
   readonly draft: RemoteDraft;
   readonly audio: {
     readonly state: RemoteAudioState;
-    start(mode?: "conversation" | "dictation"): Promise<void>;
-    stop(draft?: RemoteDraft): void;
+    start(mode: "conversation" | "dictation", options?: { nativeAudio: boolean }): Promise<void>;
+    stop(draft?: RemoteDraft & { sendOnFinish: boolean }): void;
+    cancel(): void;
     setMuted(muted: boolean): void;
   };
   on<T>(type: string, listener: (value: T) => void): () => void;
@@ -59,6 +61,7 @@ const elements = {
   desktopPromptLabel: required("desktop-prompt-label"),
   desktopPromptSubmit: required<HTMLButtonElement>("desktop-prompt-submit"),
   desktopPromptText: required<HTMLTextAreaElement>("desktop-prompt-text"),
+  desktopCancel: required<HTMLButtonElement>("desktop-cancel-button"),
   desktopDictation: required<HTMLButtonElement>("desktop-dictation-button"),
   desktopVoice: required<HTMLButtonElement>("desktop-voice-button"),
   name: required("pet-name"),
@@ -216,6 +219,8 @@ const activeTools = new Map<string, string>();
 let catalog: PetCatalog;
 let remote: GippityRemoteClient;
 let connected = false;
+let dictationMode: "text" | "attach" | "send" = "text";
+let sendRecording = false;
 let previewing = false;
 let activity: Activity = "idle";
 let currentAction = "idle";
@@ -450,7 +455,7 @@ function closeDesktopPrompt(): void {
 
 async function submitPrompt(surface: PromptSurface): Promise<void> {
   const text = surface.text.value.trim();
-  if (!(text && connected)) return;
+  if (!(text && connected) || surface.submit.hidden) return;
   surface.submit.disabled = true;
   surface.feedback.textContent = "Sending…";
   try {
@@ -471,14 +476,16 @@ function updateAudioButton(
   value: RemoteAudioState,
 ): void {
   const mode = value.mode || "conversation";
-  const idleLabel = buttonMode === "conversation" ? "Voice" : "Dictate";
+  const idleLabel = buttonMode === "conversation" ? "Voice" : dictationMode === "text" ? "Dictate" : "Record";
   button.disabled = !connected || ((value.active === true || value.busy === true) && mode !== buttonMode);
   if (mode !== buttonMode) {
     button.textContent = idleLabel;
     return;
   }
   if (value.active) {
-    button.textContent = buttonMode === "dictation" ? "Finish" : value.muted ? "Muted" : "Stop voice";
+    if (buttonMode === "conversation") button.textContent = value.muted ? "Muted" : "Stop voice";
+    else if (value.nativeAudio) button.textContent = sendRecording ? "Send clip" : "Attach";
+    else button.textContent = "Finish";
     return;
   }
   button.textContent = value.busy ? "Cancel" : idleLabel;
@@ -489,6 +496,10 @@ function updateVoice(value: RemoteAudioState): void {
   updateAudioButton(elements.voice, "conversation", value);
   updateAudioButton(elements.desktopVoice, "conversation", value);
   updateAudioButton(elements.desktopDictation, "dictation", value);
+  const recording = active && value.nativeAudio === true;
+  elements.desktopCancel.hidden = !recording;
+  elements.desktopVoice.hidden = recording;
+  elements.desktopPromptSubmit.hidden = recording;
   elements.voiceState.textContent = value.detail || (active ? value.state || "Voice active" : "Voice idle");
   if (value.state === "error") {
     const message = value.detail || "Voice failed";
@@ -519,12 +530,16 @@ async function toggleAudio(
       if (state.mode !== mode) return;
       if (mode === "dictation" && surface) {
         remote.audio.stop({
+          sendOnFinish: state.nativeAudio === true && sendRecording,
           text: surface.text.value,
           revision: remote.draft.revision,
           selectionStart: surface.text.selectionStart,
           selectionEnd: surface.text.selectionEnd,
         });
       } else remote.audio.stop();
+    } else if (mode === "dictation") {
+      sendRecording = dictationMode === "send";
+      await remote.audio.start(mode, { nativeAudio: dictationMode !== "text" });
     } else await remote.audio.start(mode);
   } catch (error) {
     feedback.textContent = error instanceof Error ? error.message : "Voice failed";
@@ -553,6 +568,18 @@ async function start(): Promise<void> {
   remote.on("pi:tool_execution_end", toolEnded);
   remote.on("draft", syncDraft);
   remote.on("audio", updateVoice);
+  remote.on(
+    "nativeAudio",
+    ({ nativeAudio }: { nativeAudio: { enabled: boolean; supported: boolean; sendOnFinish: boolean } }) => {
+      dictationMode =
+        nativeAudio.enabled && nativeAudio.supported ? (nativeAudio.sendOnFinish ? "send" : "attach") : "text";
+      if (dictationMode !== "send") sendRecording = false;
+      updateVoice(remote.audio.state);
+    },
+  );
+  remote.on("dictation.complete", (event: { nativeAudio?: boolean; sent?: boolean }) => {
+    if (event.nativeAudio) elements.desktopPromptFeedback.textContent = event.sent ? "Clip sent" : "Clip attached";
+  });
   setConnection(false, "Connecting");
 }
 
@@ -589,6 +616,7 @@ elements.promptText.addEventListener("input", () => updateLocalDraft(mainPrompt)
 elements.desktopPromptText.addEventListener("input", () => updateLocalDraft(desktopPrompt));
 elements.voice.addEventListener("click", () => void toggleAudio("conversation", elements.promptFeedback));
 elements.desktopVoice.addEventListener("click", () => void toggleAudio("conversation", elements.desktopPromptFeedback));
+elements.desktopCancel.addEventListener("click", () => remote.audio.cancel());
 elements.desktopDictation.addEventListener(
   "click",
   () => void toggleAudio("dictation", elements.desktopPromptFeedback, desktopPrompt),

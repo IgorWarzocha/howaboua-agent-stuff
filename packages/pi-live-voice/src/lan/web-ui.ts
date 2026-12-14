@@ -68,6 +68,7 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
             </button>
             <button type="button" data-mode="dictation" aria-pressed="false" title="Dictate into message box">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <svg hidden viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>
               <span>Dictate</span>
             </button>
           </div>
@@ -113,6 +114,19 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
 
           <section class="composer" aria-label="Message composer">
             <p id="composer-status" aria-live="polite"></p>
+            <div id="draft-clips" hidden></div>
+            <template id="draft-clip">
+              <div class="draft-clip">
+                <audio controls preload="none"></audio>
+                <button class="icon-btn transcribe" type="button" hidden>
+                  <svg class="icon-default" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8v8m4-12v16m4-13v10m4-9h6m-6 4h6m-6 4h4"/></svg>
+                  <svg class="icon-alt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+                </button>
+                <button class="icon-btn remove" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+                </button>
+              </div>
+            </template>
             <form id="composer-form" class="composer-shell">
               <label for="draft" class="sr-only">Message Pi</label>
               <textarea id="draft" rows="1" placeholder="Message Pi…"></textarea>
@@ -159,6 +173,22 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                         </label>
                       </div>
                     </fieldset>
+
+                    <div class="field-row">
+                      <label class="switch-row">
+                        <span>Native Audio Dictation</span>
+                        <input class="pi-switch" type="checkbox" role="switch" switch name="nativeAudio" aria-describedby="native-audio-requirement">
+                      </label>
+                      <label class="switch-row">
+                        <span>Send on finish</span>
+                        <input class="pi-switch" type="checkbox" role="switch" switch name="nativeAudioSendOnFinish">
+                      </label>
+                    </div>
+                    <div class="field">
+                      <label for="audio-retention">Keep recordings (days)</label>
+                      <input id="audio-retention" name="nativeAudioRetentionDays" type="number" min="1" max="365" required>
+                    </div>
+                    <p id="native-audio-requirement" class="field-note">Record clips instead of dictating text on GPT-6.3 Astra through Codex.</p>
 
                     <div class="provider-fields" data-provider-section="openai">
                       <div class="field">

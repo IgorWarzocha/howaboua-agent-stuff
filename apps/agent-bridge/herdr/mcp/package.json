@@ -1,0 +1,62 @@
+{
+  "name": "herdr-mcp",
+  "private": true,
+  "version": "0.3.0",
+  "description": "Standalone MCP server for Herdr terminals, App workspaces, tracked Pi jobs and local activity watches.",
+  "license": "MIT",
+  "author": "Igor Warzocha",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "mcp/herdr"
+  },
+  "homepage": "https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/mcp/herdr#readme",
+  "keywords": [
+    "mcp",
+    "herdr",
+    "terminal",
+    "agents",
+    "cursor",
+    "grok"
+  ],
+  "type": "module",
+  "bin": {
+    "herdr-mcp": "bin/herdr-mcp.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "pi",
+    "systemd",
+    "launchd",
+    "docs",
+    "scripts",
+    "README.md",
+    "SETUP.md",
+    "SKILL.md",
+    "LICENSE",
+    ".env.example"
+  ],
+  "engines": {
+    "node": ">=26.12.1"
+  },
+  "scripts": {
+    "start": "node bin/herdr-mcp.mjs",
+    "token": "node bin/herdr-mcp.mjs token",
+    "doctor": "node bin/herdr-mcp.mjs doctor",
+    "oauth": "node bin/herdr-mcp.mjs oauth",
+    "test": "node --test",
+    "check:long-wait": "node scripts/check-long-wait.mjs",
+    "check": "node --check src/server.mjs && node --check src/bridge.mjs && node --check bin/herdr-mcp.mjs && node --test",
+    "check:live": "node scripts/check-live.mjs",
+    "check:connection": "node scripts/check-connection.mjs",
+    "restart": "node scripts/restart.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@node-oauth/oauth2-server": "5.3.1",
+    "zod": "4.6.7"
+  }
+}

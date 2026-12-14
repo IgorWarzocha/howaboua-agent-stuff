@@ -1,10 +1,11 @@
 import {
+	type CodexVerbosity,
 	DEFAULT_PROVIDER_CONFIG,
 	LUNA_CACHE_KEEPALIVE_MINUTES_OPTIONS,
-	RESPONSES_VERBOSITY_SCOPES,
-	type CodexVerbosity,
 	type ProviderConfig,
+	RESPONSES_VERBOSITY_SCOPES,
 	type ResponsesVerbosityScope,
+	V2_USER_MESSAGE_RETENTION_OPTIONS,
 	type V2UserMessageRetention,
 } from "./config-contract.ts";
 import { isObject } from "./config-values.ts";
@@ -29,7 +30,7 @@ export function normalizeCodexVerbosity(
 export function normalizeV2UserMessageRetention(
 	value: unknown,
 ): V2UserMessageRetention | undefined {
-	return value === 16 || value === 32 || value === 64 ? value : undefined;
+	return V2_USER_MESSAGE_RETENTION_OPTIONS.find((option) => option === value);
 }
 
 export function normalizeResponsesVerbosityScope(

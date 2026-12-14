@@ -1,5 +1,5 @@
 import type { ImagegenArgs, OutputFormat } from "./contract.js";
-import { buildImageGenerationRequest } from "./request.js";
+import { buildImageGenerationRequest, type ImageRequest } from "./request.js";
 import type { ImagegenSettings } from "./settings.js";
 
 function validateImageSize(size: string, format: OutputFormat): void {
@@ -29,7 +29,7 @@ export async function buildOpenAIImageRequest(
 	recentImages: string[] | undefined,
 	cwd: string,
 	settings: ImagegenSettings["api"],
-) {
+): Promise<ImageRequest & { format: OutputFormat }> {
 	const format = args.output_format ?? (args.gif ? "gif" : "png");
 	if (args.gif && format !== "gif")
 		throw new Error("gif controls require GIF output_format.");

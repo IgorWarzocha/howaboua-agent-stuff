@@ -184,6 +184,7 @@ export class LanVoiceBrowserClients {
 						message.mode,
 						message.takeoverToken,
 						message.playbackDrain,
+						message.nativeAudio,
 					)
 					.catch((error: unknown) => this.sendSocketError(socket, error));
 			} else if (message.type === "drained") {
@@ -196,6 +197,7 @@ export class LanVoiceBrowserClients {
 						message.draft,
 						message.revision,
 						message.selection,
+						message.sendOnFinish,
 					)
 					.catch((error: unknown) => this.sendSocketError(socket, error));
 			} else if (message.type === "release") {

@@ -34,6 +34,7 @@ import {
 	VOICE_PROVIDER_LABELS,
 	VOICE_PROVIDERS,
 } from "../types.ts";
+import { nativeAudioFields } from "./native-audio.ts";
 import {
 	CONTEXT_OFF,
 	CURRENT_PI_MODEL,
@@ -330,6 +331,14 @@ export async function openVoiceSettingsModal(
 				values: ["push to dictate", "toggle"],
 			},
 			{
+				id: "shortcut.clips",
+				label: "Clips shortcut",
+				description:
+					"Manage audio clips in your draft. Run /reload after changing.",
+				currentValue: config.shortcuts.clips || "disabled",
+				submenu: shortcutInputSubmenu("Clips shortcut", "clips"),
+			},
+			{
 				id: "shortcut.mute",
 				label: "Mute shortcut",
 				description: "Toggle microphone mute. Run /reload after changing.",
@@ -369,10 +378,15 @@ export async function openVoiceSettingsModal(
 			};
 		};
 
+		const buildFields = () => [
+			...nativeAudioFields(config.nativeAudio),
+			...descriptor.buildFields(config, providerContext),
+		];
+
 		const buildTabItems = (): SettingItem[] => {
 			if (activeTab === "Shortcuts") return buildShortcutItems();
 			if (activeTab === "Help") return [];
-			currentFields = descriptor.buildFields(config, providerContext);
+			currentFields = buildFields();
 			const tabFields = currentFields
 				.filter((field) => field.tab === activeTab)
 				.map(
@@ -407,7 +421,7 @@ export async function openVoiceSettingsModal(
 				return;
 			}
 			if (activeTab === "Help") return;
-			currentFields = descriptor.buildFields(config, providerContext);
+			currentFields = buildFields();
 			if (activeTab === "Voice") {
 				target.updateValue(
 					PROVIDER_FIELD_ID,
@@ -532,6 +546,7 @@ export async function openVoiceSettingsModal(
 					if (id === "shortcut.voice") nextShortcuts.voice = normalized;
 					else if (id === "shortcut.dictation")
 						nextShortcuts.dictation = normalized;
+					else if (id === "shortcut.clips") nextShortcuts.clips = normalized;
 					else if (id === "shortcut.mute") nextShortcuts.mute = normalized;
 					else if (id === "shortcut.server") nextShortcuts.server = normalized;
 					validateShortcuts(nextShortcuts);
@@ -714,7 +729,7 @@ export async function openVoiceSettingsModal(
 				"/live-voice setup · run audio setup guide (OpenAI)",
 				"/live-voice create · build custom LAN web app",
 				"",
-				`Shortcuts (/reload after edits): voice ${config.shortcuts.voice || "disabled"} · dictation ${config.shortcuts.dictation || "disabled"} (${config.shortcuts.dictationMode}) · mute ${config.shortcuts.mute || "disabled"} · server ${config.shortcuts.server || "disabled"}`,
+				`Shortcuts (/reload after edits): voice ${config.shortcuts.voice || "disabled"} · dictation ${config.shortcuts.dictation || "disabled"} (${config.shortcuts.dictationMode}) · clips ${config.shortcuts.clips || "disabled"} · mute ${config.shortcuts.mute || "disabled"} · server ${config.shortcuts.server || "disabled"}`,
 				`Global config: ${getVoiceConfigPath(getAgentDir())}`,
 				`Project overrides (trusted folders): ${CONFIG_DIR_NAME}/${VOICE_CONFIG_BASENAME}`,
 				"",

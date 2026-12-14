@@ -25,12 +25,18 @@ import type { ProviderState } from "../state.ts";
 import type { ToolkitToolLayout } from "../../extension/tool-layout.ts";
 import { executeRemoteCompactionV2 } from "./remote-v2-client.ts";
 import { buildRemoteCompactionV2Window } from "./remote-v2-history.ts";
+import { projectVoiceAttachments } from "../../providers/openai-codex/voice-attachments.ts";
 import {
 	extractAccountId,
 	resolveCodexWebSocketUrl,
 } from "../../providers/openai-codex/headers.ts";
 import type { CodexCompactionDiagnostic } from "./diagnostics.ts";
 import { runPortablePiCompaction } from "./portable-summary.ts";
+import {
+	applyResponsesLiteRequest,
+	isResponsesLiteCompatibleBody,
+	RESPONSES_LITE_HEADER,
+} from "../../providers/openai-codex/responses-lite.ts";
 import { withRemoteCompactionV2Feature } from "../../providers/openai-responses/compaction-v2-feature.ts";
 import {
 	rewriteRelationshipHeaders,
@@ -90,10 +96,10 @@ async function compactWithPiSummary(
 			)
 		: false;
 	const headers = { ...auth.headers };
-	const codexTransport = resolveProviderPolicy(
-		ctx,
-		state.config,
-	).codexOrConfiguredResponses;
+	const plan = resolveProviderPolicy({ model }, state.config);
+	const codexTransport = plan.codexOrConfiguredResponses;
+	const lite = plan.responsesFormat === "responses-lite";
+	if (lite) headers[RESPONSES_LITE_HEADER] = "true";
 	if (codexTransport) rewriteRelationshipHeaders(headers, ctx, false);
 	try {
 		const result = await runPortablePiCompaction(
@@ -111,9 +117,13 @@ async function compactWithPiSummary(
 							ctx,
 							state,
 						)) ?? payload;
-					return codexTransport
+					const body = codexTransport
 						? rewriteRelationshipPayload(rewritten, ctx, false)
 						: rewritten;
+					if (!lite) return body;
+					if (!isResponsesLiteCompatibleBody(body))
+						throw new Error("Missing Responses Lite summary input");
+					return applyResponsesLiteRequest(body);
 				},
 			},
 		);
@@ -132,6 +142,7 @@ export async function handleCodexSessionBeforeCompact(
 	ctx: ExtensionContext,
 	state: ProviderState,
 	pi: ExtensionAPI,
+	ownsActiveCodexTransport: boolean,
 	layout?: ToolkitToolLayout | undefined,
 ) {
 	const plan = resolveProviderPolicy(ctx, state.config);
@@ -142,8 +153,24 @@ export async function handleCodexSessionBeforeCompact(
 		const latest = resolveLatestNativeCompactionEntry(branchEntries);
 		const opaque =
 			latest.ok && !hasPortableNativeCompactionSummary(latest.entry);
-		if (!plan.nativeCompaction && !(plan.nativeReplay && opaque))
+		if (!plan.nativeCompaction && !(plan.nativeReplay && opaque)) {
+			// Pi runs header hooks but not the agent payload hook for summaries.
+			// Stock Codex therefore needs the isolated summary's explicit Lite transform.
+			if (
+				plan.codexTransport &&
+				plan.responsesFormat === "responses-lite" &&
+				!ownsActiveCodexTransport
+			)
+				return {
+					compaction: await compactWithPiSummary(
+						event,
+						ctx,
+						state,
+						branchEntries,
+					),
+				};
 			return undefined;
+		}
 		return await handleCodexSessionBeforeCompactInner(
 			event,
 			ctx,
@@ -275,6 +302,11 @@ async function handleCodexSessionBeforeCompactInner(
 		);
 		return { cancel: true };
 	}
+	const voice = projectVoiceAttachments(
+		pi,
+		compactionTargetModel,
+		builtInput.input,
+	);
 	const canonicalReplay =
 		runtime.codexTransport && runtime.apiKey
 			? await resolveCanonicalCompactionReplay({
@@ -285,13 +317,13 @@ async function handleCodexSessionBeforeCompactInner(
 						url: resolveCodexWebSocketUrl(runtime.baseUrl),
 						accountId: extractAccountId(runtime.apiKey),
 					},
-					reconstructedInput: builtInput.input,
+					prepareSamplingInput: () => voice.prepare("response"),
 				})
 			: { decision: "not_applicable" as const };
 	const validatedCanonicalInput = canonicalReplay.input?.every(isRecord)
 		? (canonicalReplay.input as ResponsesInputItem[])
 		: undefined;
-	const input = validatedCanonicalInput ?? builtInput.input;
+	const input = validatedCanonicalInput ?? voice.prepare("compaction");
 	const { compactedKeptWindow } = builtInput;
 	const compactionDiagnostic: CodexCompactionDiagnostic = {
 		model: runtime.model,
@@ -343,6 +375,7 @@ async function handleCodexSessionBeforeCompactInner(
 		promptInputSource: compactionDiagnostic.inputSource,
 		compactionDiagnostic,
 		requestOptions,
+		thinkingLevel: pi.getThinkingLevel(),
 		rewritePayload: (payload: unknown) =>
 			runtime.codexTransport
 				? rewriteRelationshipPayload(payload, ctx)
@@ -371,6 +404,7 @@ async function handleCodexSessionBeforeCompactInner(
 		state.config.compaction.v2UserMessageRetention * 1_000,
 	);
 	try {
+		voice.restoreWindow(compactedWindow, input, compactResult.retentionInput);
 		const details = createNativeCompactionDetails({
 			provider: runtime.provider,
 			api: runtime.api,

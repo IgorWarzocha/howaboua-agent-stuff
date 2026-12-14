@@ -1,3 +1,4 @@
+import { persistedCustomTypes } from "../adapter/replay/request-provenance.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
 	ExtensionAPI,
@@ -26,6 +27,7 @@ export function registerDeveloperContextHooks(
 	pi: ExtensionAPI,
 	{ state, projectContextMessages }: CodexProviderRuntime,
 	ownsTransport: (ctx: ExtensionContext) => boolean,
+	ownsRequestSerialization: (ctx: ExtensionContext) => boolean,
 ): () => void {
 	const supportsDeveloperMessages = (model: ExtensionContext["model"]) =>
 		resolveProviderPolicy({ model }, state.config).developerMessages;
@@ -39,6 +41,9 @@ export function registerDeveloperContextHooks(
 				projectContextMessages(ctx, messages),
 				supportsDeveloperMessages(ctx.model),
 				ctx.model,
+				ownsRequestSerialization(ctx)
+					? persistedCustomTypes(ctx.sessionManager.getBranch())
+					: undefined,
 			);
 		} catch (error) {
 			ctx.abort();

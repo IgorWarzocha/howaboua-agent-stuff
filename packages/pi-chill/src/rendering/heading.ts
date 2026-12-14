@@ -34,32 +34,45 @@ export function renderResultFallback(
 	return new Text(text, 0, 0);
 }
 
+class ActivityHeadingContainer extends Container {
+	private cached: { width: number; lines: readonly string[] } | undefined;
+
+	override invalidate(): void {
+		this.cached = undefined;
+		super.invalidate();
+	}
+
+	override render(width: number): readonly string[] {
+		if (this.cached?.width !== width) {
+			this.cached = { width, lines: super.render(width) };
+		}
+		return this.cached.lines;
+	}
+}
+
 export function renderActivityHeading(
 	group: ActivityGroup,
 	theme: RenderTheme,
 	outputPad = 1,
 ): Component {
-	const container = new (class extends Container {
-		private cached: { width: number; lines: readonly string[] } | undefined;
-
-		override invalidate(): void {
-			this.cached = undefined;
-			super.invalidate();
-		}
-
-		override render(width: number): readonly string[] {
-			if (this.cached?.width !== width) {
-				this.cached = { width, lines: super.render(width) };
-			}
-			return this.cached.lines;
-		}
-	})();
+	const container = new ActivityHeadingContainer();
+	const headingText = new Text("", outputPad, 0);
+	const indent = " ".repeat(outputPad + 3);
+	const format = (label: string) =>
+		theme.fg(
+			label.startsWith("Failed ") || label.startsWith("Needs attention ")
+				? "warning"
+				: "muted",
+			label,
+		);
 	container.addChild(
 		new MouseRegion(
 			{
-				invalidate() {},
-				render: (width) =>
-					new Text(
+				invalidate() {
+					headingText.invalidate();
+				},
+				render: (width) => {
+					headingText.setText(
 						theme.fg(
 							group.warning ? "warning" : "muted",
 							truncateToWidth(
@@ -67,9 +80,9 @@ export function renderActivityHeading(
 								Math.max(0, width - outputPad * 2),
 							),
 						),
-						outputPad,
-						0,
-					).render(width),
+					);
+					return headingText.render(width);
+				},
 			},
 			(event) => {
 				if (event.type !== "click" || event.button !== "left") return undefined;
@@ -83,14 +96,6 @@ export function renderActivityHeading(
 	container.addChild({
 		invalidate() {},
 		render: (width) => {
-			const indent = " ".repeat(outputPad + 3);
-			const format = (label: string) =>
-				theme.fg(
-					label.startsWith("Failed ") || label.startsWith("Needs attention ")
-						? "warning"
-						: "muted",
-					label,
-				);
 			const detail =
 				group.endedAt === undefined
 					? group.stage.label(Math.max(0, width - indent.length), format)

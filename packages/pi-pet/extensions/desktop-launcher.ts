@@ -14,16 +14,14 @@ const MAX_SOURCE_BYTES = 512 * 1024;
 const SOURCE_CHUNK_BYTES = 4 * 1024;
 const SOURCE_CHUNK_DELAY_MS = 10;
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
+const DESKTOP_EXTENSION = import.meta.url.endsWith(".ts") ? "ts" : "js";
 const DESKTOP_SOURCE_PATHS = [
   "desktop/build.mjs",
   "desktop/package-lock.json",
   "desktop/package.json",
-  "src/desktop/attention.ts",
-  "src/desktop/bridge.ts",
-  "src/desktop/config.ts",
-  "src/desktop/cursor-provider.ts",
-  "src/desktop/main.ts",
-  "src/desktop/preload.ts",
+  ...["attention", "bridge", "config", "cursor-provider", "main", "preload"].map(
+    (name) => `src/desktop/${name}.${DESKTOP_EXTENSION}`,
+  ),
 ] as const;
 
 const REMOTE_BOOTSTRAP = String.raw`
@@ -141,7 +139,8 @@ async function main() {
     await run(npm, ["install", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"], desktop);
     if (stopping) return;
     emit("build");
-    await run(npm, ["run", "build"], desktop);
+    const buildArgs = options.files["src/desktop/main.js"] ? ["--", "--js"] : [];
+    await run(npm, ["run", "build", ...buildArgs], desktop);
     if (stopping) return;
     await writeFile(marker, JSON.stringify({
       schemaVersion: 1,

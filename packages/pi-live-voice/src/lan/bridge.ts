@@ -143,5 +143,5 @@ export interface UnifiedLanControllerDeps {
 	getProviderBridgeIfLoaded(
 		provider: VoiceProviderId,
 	): LanVoiceProviderBridge | undefined;
-	sendUserMessage(text: string, ctx: ExtensionContext): void;
+	sendUserMessage(text: string, ctx: ExtensionContext): void | Promise<void>;
 }

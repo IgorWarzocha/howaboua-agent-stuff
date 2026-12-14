@@ -38,7 +38,11 @@ export class NativeAudio {
 
 	async start(
 		callbacks: AudioCallbacks,
-		options: { inputDevice?: string; outputDevice?: string } = {},
+		options: {
+			inputDevice?: string;
+			outputDevice?: string;
+			playbackOnly?: boolean;
+		} = {},
 	): Promise<void> {
 		if (this.session) throw new Error("Native audio is already started");
 		const inputDevice = options.inputDevice ?? this.devices.microphone ?? "";
@@ -51,7 +55,9 @@ export class NativeAudio {
 				throw new Error("Invalid audio device name");
 			}
 		}
-		const child = spawn(audioHelperPath(), [inputDevice, outputDevice], {
+		const args = [inputDevice, outputDevice];
+		if (options.playbackOnly) args.push("--playback");
+		const child = spawn(audioHelperPath(), args, {
 			stdio: "pipe",
 			env: audioEnvironment(),
 		});

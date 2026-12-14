@@ -19,6 +19,7 @@ import {
 	collectReplayMessages,
 	createCompactionSummaryAgentMessage,
 	createReplaySlice,
+	createReplayVariants,
 	findReplayMatch,
 	type SerializedReplaySlice,
 } from "./native-replay-matching.ts";
@@ -190,12 +191,17 @@ function buildNativeReplaySegmentsInternal<TApi extends Api>(args: {
 	const compactionSummaryMessage = createCompactionSummaryAgentMessage(
 		args.compactionEntry,
 	);
+	const preCompactionVariants = createReplayVariants({
+		model: args.model,
+		entries: preCompactionEntries,
+		serializationOptions,
+	});
 	const replayMatch = findReplayMatch({
 		model: args.model,
 		payloadInput: args.payload.input,
 		freshPreamble,
 		compactionSummaryMessage,
-		preCompactionEntries,
+		preCompactionVariants,
 		postCompactionEntries,
 		serializationOptions,
 	});
@@ -211,6 +217,7 @@ function buildNativeReplaySegmentsInternal<TApi extends Api>(args: {
 			freshPreamble,
 			compactedWindow,
 			compactionSummaryInput,
+			preCompactionVariants,
 		});
 		if (lenientReplay) {
 			return {
@@ -224,8 +231,8 @@ function buildNativeReplaySegmentsInternal<TApi extends Api>(args: {
 					compactionSummary: compactionSummaryInput,
 					preCompactionKeptWindow: createReplaySlice(
 						preCompactionEntries,
-						[],
-						[],
+						lenientReplay.preCompactionKept.messages,
+						lenientReplay.preCompactionKept.input,
 					),
 					compactedWindow,
 					postCompactionTail: createReplaySlice(

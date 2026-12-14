@@ -1,18 +1,23 @@
+import { LAN_VOICE_BROWSER_CLIPS_SCRIPT } from "./browser-clips-script.ts";
+
 export const LAN_VOICE_BROWSER_COMPOSER_SCRIPT = String.raw`
-function createComposer({ form, draft, send, status, client }) {
+${LAN_VOICE_BROWSER_CLIPS_SCRIPT}
+function createComposer({ form, draft, clips, clipTemplate, send, status, client }) {
   let sendBusy = false;
 
   const setStatus = (message = '') => { status.textContent = message; };
-  const updateControls = () => {
-    draft.disabled = sendBusy || client.draft.revision < 0;
-    send.disabled = sendBusy || client.draft.revision < 0 || !draft.value.trim();
+  const attachments = createDraftClips({ draft, clips, clipTemplate, client, setStatus, updateControls });
+  function updateControls() {
+    attachments.render(sendBusy);
+    draft.disabled = sendBusy || attachments.busy || client.draft.revision < 0;
+    send.disabled = draft.disabled || !draft.value.trim();
     send.setAttribute('aria-busy', String(sendBusy));
     const label = sendBusy ? 'Sending…' : 'Send message';
     send.setAttribute('aria-label', label);
     send.title = label;
-  };
+  }
   const sendDraft = async () => {
-    if (sendBusy || !draft.value.trim()) return;
+    if (send.disabled) return;
     sendBusy = true;
     updateControls();
     setStatus('Sending…');
@@ -38,7 +43,7 @@ function createComposer({ form, draft, send, status, client }) {
 
   client.on('draft', applyDraft);
   client.on('sent', () => setStatus('Sent'));
-  client.on('dictation.complete', () => setStatus('Transcript ready'));
+  client.on('dictation.complete', (event) => setStatus(event.sent ? 'Audio sent' : event.nativeAudio ? 'Audio attached to draft' : 'Transcript ready'));
   client.on('error', (error) => { if (error.source === 'draft') setStatus(error.message); });
   draft.addEventListener('input', () => { setStatus(); client.setDraft(draft.value); updateControls(); });
   draft.addEventListener('keydown', (event) => {
@@ -60,6 +65,7 @@ function createComposer({ form, draft, send, status, client }) {
 
   return {
     setStatus,
+    setNativeAudioSupported: attachments.setNativeAudioSupported,
     snapshot: () => ({ text:draft.value, revision:client.draft.revision, selectionStart:draft.selectionStart, selectionEnd:draft.selectionEnd }),
   };
 }

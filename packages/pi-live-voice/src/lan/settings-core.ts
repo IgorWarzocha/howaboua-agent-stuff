@@ -5,6 +5,7 @@ import {
 import {
 	normalizeGeminiVoiceSection,
 	normalizeGrokVoiceSection,
+	normalizeNativeAudioSection,
 	normalizeOpenAIV3Voice,
 	normalizeVoiceApiProvider,
 	normalizeVoiceContextReasoning,
@@ -41,6 +42,7 @@ export interface UnifiedLanSettingsDependencies {
 	writeConfig(next: VoiceConfig): void;
 	models(): { provider: string; modelId: string }[];
 	scope(): string;
+	supportsNativeAudio?(): boolean;
 	hasWebSearch?: (() => boolean) | undefined;
 	validateGrokAccess?:
 		| ((access: GrokVoiceSection["access"]) => void)
@@ -178,6 +180,11 @@ export function createUnifiedLanSettings(
 		validateGrokAccess,
 	} = dependencies;
 
+	const nativeAudio = (full = readConfig()) => ({
+		...full.nativeAudio,
+		supported: dependencies.supportsNativeAudio?.() ?? false,
+	});
+
 	const snapshot = () => {
 		const full = readConfig();
 		const openai = full.openai;
@@ -189,6 +196,7 @@ export function createUnifiedLanSettings(
 		const openaiContextModel = contextModelToOpenAISetting(context.model);
 		return {
 			provider: full.provider,
+			nativeAudio: nativeAudio(full),
 			providers: VOICE_PROVIDERS,
 			scope: scope(),
 			contextModels: availableModels,
@@ -255,14 +263,17 @@ export function createUnifiedLanSettings(
 
 	return {
 		settings: snapshot,
+		nativeAudio,
 		configureSettings(body: Record<string, unknown>) {
 			const current = readConfig();
 			const hasStructuredKeys =
 				"provider" in body ||
 				"context" in body ||
+				"nativeAudio" in body ||
 				VOICE_PROVIDERS.some((provider) => provider in body);
 			let nextProvider: VoiceProviderId = current.provider;
 			let nextContext: VoiceContextSection = current.context;
+			let nextNativeAudio = current.nativeAudio;
 			let nextOpenAI = current.openai;
 			let nextGrok = current.grok;
 			let nextGemini = current.gemini;
@@ -274,6 +285,7 @@ export function createUnifiedLanSettings(
 						key !== "clientId" &&
 						key !== "provider" &&
 						key !== "context" &&
+						key !== "nativeAudio" &&
 						!normalizeVoiceProvider(key)
 					) {
 						throw new LanVoiceSettingsError(`Unknown voice setting: ${key}`);
@@ -286,6 +298,19 @@ export function createUnifiedLanSettings(
 							"Voice provider must be openai, grok, or gemini",
 						);
 					nextProvider = parsed;
+				}
+				if ("nativeAudio" in body) {
+					try {
+						nextNativeAudio = normalizeNativeAudioSection(
+							body["nativeAudio"],
+							current.nativeAudio,
+							true,
+						);
+					} catch (error) {
+						throw new LanVoiceSettingsError(
+							error instanceof Error ? error.message : String(error),
+						);
+					}
 				}
 				if ("openai" in body) {
 					if (!isRecord(body["openai"]))
@@ -351,6 +376,7 @@ export function createUnifiedLanSettings(
 				...current,
 				provider: nextProvider,
 				context: nextContext,
+				nativeAudio: nextNativeAudio,
 				openai: nextOpenAI,
 				grok: nextGrok,
 				gemini: nextGemini,

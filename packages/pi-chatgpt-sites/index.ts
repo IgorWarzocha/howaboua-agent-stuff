@@ -69,7 +69,7 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 	const sites = defineTool({
 		name: "sites",
 		label: "Sites",
-		description: "Manage ChatGPT Sites. Empty call lists actions.",
+		description: "Manage ChatGPT Sites. Call with {} to list actions.",
 		parameters: SitesParameters,
 		async execute(
 			_id,
@@ -93,7 +93,7 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 		name: "sites_documentation",
 		label: "Sites documentation",
 		description:
-			"Sites guides and live resource.action parameters. Empty call lists topics.",
+			"Read a Sites guide or look up resource.action parameters. Call with {} to list topics.",
 		parameters: GuideParameters,
 		async execute(
 			_id,
@@ -123,7 +123,7 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 						description:
 							tool.name === "sites"
 								? "Manage ChatGPT Sites"
-								: "Sites guides and live resource.action parameters",
+								: "Read Sites guides or look up resource.action parameters",
 					},
 					{
 						discovery: "empty",

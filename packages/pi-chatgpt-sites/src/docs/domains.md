@@ -7,7 +7,7 @@ Use resource name `domain` in calls. Sites does not register domains; the user m
 - `domain.list`: list current custom domains for a Site.
 - `domain.add`: add a hostname and return required DNS records.
 - `domain.refresh`: recheck DNS using the exact `custom_domain_id`.
-- `domain.remove`: immediately detach the exact custom domain. Pi custom tools have no separate approval callback.
+- `domain.remove`: immediately detach the exact custom domain. Confirm the user requested removal before calling it. There is no further prompt.
 
 Typical flow:
 

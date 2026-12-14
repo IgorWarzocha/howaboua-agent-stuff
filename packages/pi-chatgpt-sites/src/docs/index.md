@@ -1,6 +1,6 @@
 # ChatGPT Sites
 
-Private beta API. Read `workflow`, then the relevant topic. `resource.action` returns that guide and a compact live parameter schema.
+Start with `sites_documentation({topic:"workflow"})`. For an action’s guide and current parameters, pass its `resource.action` name, e.g. `sites_documentation({topic:"site.get"})`.
 
 Call `sites` with `{resource, action, params}`. Omitted `project_id` uses `.openai/hosting.json`. `params.project_dir` selects another project root. Copy IDs and cursors unchanged.
 

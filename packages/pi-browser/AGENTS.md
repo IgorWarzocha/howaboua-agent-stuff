@@ -1,2 +1,2 @@
 - Recheck backend targets after mouse movement. Release dispatched keys/buttons even on cancellation, without aborted signal.
-- Ship TypeScript Pi entrypoint for optional integration aliases. Lazy registration: runtime SDK values from `extension.ts`, type-only Pi and pi-schema imports. Compiled public APIs/workers separate.
+- Pi loads `extension.ts` in the checkout and `dist/extension.js` from npm. Pass runtime SDK values from the Pi entry into lazy registration; native imports cannot resolve Pi loader aliases. Keep the remote worker self-contained.

@@ -1,6 +1,7 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { prepareRequestOnlyCustomMessage } from "./replay/request-provenance.ts";
 import {
 	ResponsesInputCarriers,
 	toResponsesDeveloperItem,
@@ -46,6 +47,7 @@ export class CodexDeveloperMessageBridge {
 		messages: readonly AgentMessage[],
 		active: boolean,
 		model?: Model<Api>,
+		persistedCustomTypes?: ReadonlySet<string>,
 	): AgentMessage[] {
 		const execCalls = new Set(
 			messages.flatMap((message) =>
@@ -76,7 +78,13 @@ export class CodexDeveloperMessageBridge {
 					message.customType !== CODEX_REASONING_UPDATE_TYPE &&
 					customMetadata === undefined)
 			) {
-				projected.push(message);
+				projected.push(
+					persistedCustomTypes &&
+						message.role === "custom" &&
+						!persistedCustomTypes.has(message.customType)
+						? prepareRequestOnlyCustomMessage(message)
+						: message,
+				);
 				continue;
 			}
 			if (!active) {

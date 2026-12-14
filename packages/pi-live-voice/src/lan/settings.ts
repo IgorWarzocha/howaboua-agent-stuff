@@ -49,6 +49,7 @@ function validateGrokAccessOffline(
 export function createLanVoiceSettings(options: {
 	pi: ExtensionAPI;
 	ctx: ExtensionContext;
+	supportsNativeAudio(): boolean;
 	readVoiceConfig: () => VoiceConfig;
 	writeVoiceConfig: (
 		config: VoiceConfig,
@@ -59,6 +60,7 @@ export function createLanVoiceSettings(options: {
 		options;
 	return createUnifiedLanSettings({
 		readConfig: readVoiceConfig,
+		supportsNativeAudio: options.supportsNativeAudio,
 		writeConfig: (next) => {
 			const result = writeVoiceConfig(next);
 			if (!result.ok) {

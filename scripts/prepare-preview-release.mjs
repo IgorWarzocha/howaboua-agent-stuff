@@ -1,5 +1,11 @@
 #!/usr/bin/env node
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
@@ -7,7 +13,7 @@ import { listWorkspaceDirs } from "./workspace-dirs.mjs";
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
 	console.log(
-		"Usage: node scripts/prepare-preview-release.mjs [--write]\nPlan a dev/<package>/<commit> or core/<package>/<commit> tag release using GitHub Actions run metadata. --write changes only the selected package's version and emits step outputs.",
+		"Usage: node scripts/prepare-preview-release.mjs [--write]\nPlan a dev/<package>/<commit> or core/<package>/<commit> tag release using GitHub Actions run metadata. --write sets the preview version, stages Pi extensions and emits step outputs.",
 	);
 	process.exit(0);
 }
@@ -67,10 +73,23 @@ const plan = { directory, name: pkg.name, version, tag };
 if (args.includes("--write")) {
 	if (!process.env.GITHUB_OUTPUT)
 		throw new Error("Writing a preview version requires GITHUB_OUTPUT");
-	writeFileSync(
-		manifest,
-		`${JSON.stringify({ ...pkg, version }, null, "\t")}\n`,
-	);
+	const preview = { ...pkg, version };
+	writeFileSync(manifest, `${JSON.stringify(preview, null, "\t")}\n`);
+	plan.publishDirectory = directory;
+	if (pkg.pi?.extensions?.length) {
+		const { preparePublishDirectory } =
+			await import("./prepare-publish-directory.mjs");
+		const staging = mkdtempSync(
+			join(process.env.RUNNER_TEMP ?? tmpdir(), "pi-preview-"),
+		);
+		plan.publishDirectory = join(staging, "package");
+		await preparePublishDirectory(
+			join(root, directory),
+			preview,
+			{ tag, access: "public" },
+			plan.publishDirectory,
+		);
+	}
 	appendFileSync(
 		process.env.GITHUB_OUTPUT,
 		Object.entries(plan)

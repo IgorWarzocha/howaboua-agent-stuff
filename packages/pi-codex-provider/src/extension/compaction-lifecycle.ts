@@ -47,6 +47,7 @@ interface OpaqueCheckpointRouteLookup {
 
 interface CompactionRuntime {
 	state: ProviderState;
+	ownsActiveCodexTransport(ctx: ExtensionContext): boolean;
 	suspendOrdinaryPrewarm(): void;
 	resetTransportForContextWindow(sessionId: string): void;
 	prepareTurn(ctx: ExtensionContext): void;
@@ -184,6 +185,7 @@ export function createCodexCompactionLifecycle(
 				ctx,
 				state,
 				pi,
+				runtime.ownsActiveCodexTransport(ctx),
 				getToolkitToolLayout(pi, ctx),
 			);
 		},

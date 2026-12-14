@@ -1,3 +1,6 @@
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { LocalNativeAudio } from "./native-audio/local.ts";
+import { supportsNativeAudio } from "./native-audio/submission.ts";
 import type {
 	VoiceConfig,
 	VoiceProviderId,
@@ -6,6 +9,7 @@ import type {
 } from "./types.ts";
 
 export class LazyVoiceRuntime {
+	readonly nativeAudio: LocalNativeAudio;
 	private readonly deps: VoiceProviderRuntimeDeps;
 	private readonly onConfigUpdated: (config: VoiceConfig) => void;
 	private loadedProvider: VoiceProviderId | undefined;
@@ -15,9 +19,11 @@ export class LazyVoiceRuntime {
 
 	constructor(
 		deps: VoiceProviderRuntimeDeps,
+		nativeAudio: LocalNativeAudio,
 		onConfigUpdated: (config: VoiceConfig) => void,
 	) {
 		this.deps = deps;
+		this.nativeAudio = nativeAudio;
 		this.onConfigUpdated = onConfigUpdated;
 	}
 
@@ -31,8 +37,27 @@ export class LazyVoiceRuntime {
 
 	isAnyVoiceActive(): boolean {
 		return Boolean(
-			this.runtime && (this.runtime.isActive() || this.runtime.isBusy()),
+			this.nativeAudio.active ||
+			(this.runtime && (this.runtime.isActive() || this.runtime.isBusy())),
 		);
+	}
+
+	async dictation(
+		ctx: ExtensionContext,
+	): Promise<Pick<VoiceProviderRuntime, "handleShortcut" | "handleDictate">> {
+		if (this.nativeAudio.active) return this.nativeAudio;
+		const config = this.deps.getEffectiveConfig(ctx);
+		if (
+			ctx.mode === "tui" &&
+			config.nativeAudio.enabled &&
+			supportsNativeAudio(this.deps.pi, ctx) &&
+			!this.isAnyVoiceActive()
+		) {
+			if (this.deps.lan.isAudioBusy())
+				throw new Error("Stop browser audio before recording locally.");
+			return this.nativeAudio;
+		}
+		return this.getRuntime(config.provider);
 	}
 
 	private serialize<T>(action: () => Promise<T>): Promise<T> {
@@ -42,6 +67,8 @@ export class LazyVoiceRuntime {
 	}
 
 	async getRuntime(providerId: VoiceProviderId): Promise<VoiceProviderRuntime> {
+		if (this.nativeAudio.active)
+			throw new Error("Finish recording audio first.");
 		if (!this.switching && this.loadedProvider === providerId && this.runtime) {
 			return this.runtime;
 		}
@@ -68,6 +95,8 @@ export class LazyVoiceRuntime {
 	}
 
 	async switchProvider(nextProvider: VoiceProviderId): Promise<VoiceConfig> {
+		if (this.nativeAudio.active)
+			throw new Error("Finish recording audio first.");
 		return this.serialize(async () => {
 			this.switching = true;
 			try {
@@ -95,6 +124,7 @@ export class LazyVoiceRuntime {
 	}
 
 	async dispose(): Promise<void> {
+		await this.nativeAudio.cancel();
 		return this.serialize(async () => {
 			this.switching = true;
 			try {

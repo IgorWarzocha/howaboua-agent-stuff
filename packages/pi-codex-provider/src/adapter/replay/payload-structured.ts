@@ -1,3 +1,4 @@
+import { retainReplayProvenance } from "./request-provenance.ts";
 import { isResponsesInputAudioItem } from "@howaboua/pi-codex-wire/audio";
 import type {
 	ResponsesInputContentItem,
@@ -54,7 +55,7 @@ export function cloneResponsesInputMessageItem(
 	item: ResponsesInputMessageItem,
 ): ResponsesInputMessageItem {
 	// Replay matching compares the wire shape, including optional type/metadata.
-	return structuredClone(item);
+	return retainReplayProvenance(item, structuredClone(item));
 }
 
 export function cloneStructuredValue(value: unknown): unknown {
@@ -99,7 +100,12 @@ export function cloneResponsesInputSlice(
 	const cloned: ResponsesInputItem[] = [];
 	for (const item of items) {
 		try {
-			cloned.push(cloneStructuredValue(item) as ResponsesInputItem);
+			cloned.push(
+				retainReplayProvenance(
+					item,
+					cloneStructuredValue(item) as ResponsesInputItem,
+				),
+			);
 		} catch {
 			return undefined;
 		}

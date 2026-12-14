@@ -330,12 +330,12 @@ function operationSchemaNote(operation: ResolvedOperation) {
 		return "Pass the selected Site's exact ID and a new local directory in `params`.";
 	}
 	if (operation.local === "save") {
-		return "The facade derives and pushes `commit_sha`; archives are unsupported. `project_dir` selects the clean bound repository.";
+		return "Set `project_dir` to the clean Site repository. This pushes HEAD. Omit `commit_sha` and `archive`.";
 	}
 	if (operation.local === "deploy") {
 		return 'Set `visibility: "private" | "shared"` to select the matching schema. A null schema means that route is unavailable.';
 	}
-	return "Pass the backend fields inside `params`. `project_id` may be omitted when `.openai/hosting.json` supplies it.";
+	return "Pass these fields in `params`. Omit `project_id` when `.openai/hosting.json` supplies it.";
 }
 
 async function liveDocumentationSchema(

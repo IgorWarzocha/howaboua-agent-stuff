@@ -54,6 +54,8 @@ export function createLanRemoteDiscovery(options: {
 			},
 			audio: {
 				start: "remote.audio.start('conversation' | 'dictation')",
+				nativeAudio:
+					"When nativeAudio.enabled and nativeAudio.supported are both true in GET /api/settings, use remote.audio.start('dictation', {nativeAudio:true}). Stop attaches the clip to the draft. If nativeAudio.sendOnFinish is also true at start, clearly label the send action and pass sendOnFinish:true in the stop snapshot only on explicit finish to send just the clip. Check dictation.complete.sent for the outcome.",
 				stop: "remote.audio.stop(optionalDraftSnapshot); a dictation snapshot may contain text, revision, selectionStart, and selectionEnd",
 				cancel: "remote.audio.cancel() discards an active dictation",
 				mute: "remote.audio.setMuted(boolean)",
@@ -87,6 +89,10 @@ export function createLanRemoteDiscovery(options: {
 			draft: ["POST /api/draft", "POST /api/send", "POST /api/stop"],
 			audio: {
 				path: "/api/audio?client=<clientId>",
+				playback:
+					"GET /api/native-audio?id=<clipId> returns audio/wav for clips in the current draft",
+				transcribe:
+					"Only after explicit consent, POST /api/native-audio/transcribe with clientId, id, revision and index (token offset in UTF-16) to send a clip to OpenAI and replace it with text in the draft.",
 				protocol:
 					"WebSocket JSON control frames and signed 16-bit little-endian 24 kHz mono PCM binary frames",
 			},
@@ -95,6 +101,8 @@ export function createLanRemoteDiscovery(options: {
 			connection:
 				"{ type: 'connection', state: 'connected' | 'reconnecting' } (browser client only)",
 			draft: "{ type: 'draft', text, revision, sourceClientId?, reason? }",
+			nativeAudio:
+				"{ type: 'nativeAudio', nativeAudio: { enabled, supported, sendOnFinish, retentionDays } }",
 			activity:
 				"{ type: 'activity', state: 'idle' | 'working' | 'waiting' | 'settled', text? }",
 			voice: [
@@ -102,6 +110,7 @@ export function createLanRemoteDiscovery(options: {
 				"mute",
 				"microphone",
 				"dictation.partial",
+				"dictation.complete",
 				"stop",
 				"error",
 			],
@@ -131,7 +140,7 @@ export function createLanRemoteDiscovery(options: {
 				"input",
 			],
 			audio:
-				"{ type: 'audio', mode, active, busy, muted, speakerSilenced, audioBlocked, inputTooQuiet, dictationPartial, state, detail } (browser client only)",
+				"{ type: 'audio', mode, nativeAudio, active, busy, muted, speakerSilenced, audioBlocked, inputTooQuiet, dictationPartial, state, detail } (browser client only)",
 		},
 		rpcNotes: [
 			"RPC forwards JSON-shaped arguments to the live Pi ExtensionAPI or ExtensionContext and returns the SDK result or error.",

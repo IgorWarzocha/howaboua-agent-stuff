@@ -2,6 +2,7 @@ export type LanVoiceAudioCommand =
 	| {
 			type: "start";
 			mode: "conversation" | "dictation";
+			nativeAudio?: boolean;
 			takeoverToken?: string;
 			playbackDrain?: boolean;
 	  }
@@ -9,6 +10,7 @@ export type LanVoiceAudioCommand =
 	| { type: "drained"; id: string }
 	| {
 			type: "finish";
+			sendOnFinish: boolean;
 			draft: string;
 			revision: number;
 			selection: { start: number; end: number };
@@ -37,6 +39,11 @@ export function decodeLanVoiceAudioCommand(
 			(value.mode !== "conversation" && value.mode !== "dictation")
 		)
 			throw invalidCommand();
+		if (
+			"nativeAudio" in value &&
+			(value.mode !== "dictation" || typeof value.nativeAudio !== "boolean")
+		)
+			throw invalidCommand();
 		if ("takeoverToken" in value) {
 			if (
 				value.mode !== "conversation" ||
@@ -54,6 +61,9 @@ export function decodeLanVoiceAudioCommand(
 		return {
 			type: "start",
 			mode: value.mode,
+			...("nativeAudio" in value && value.nativeAudio === true
+				? { nativeAudio: true }
+				: {}),
 			...(playbackDrain ? { playbackDrain } : {}),
 		};
 	}
@@ -78,6 +88,7 @@ export function decodeLanVoiceAudioCommand(
 			throw invalidCommand();
 		return {
 			type: "finish",
+			sendOnFinish: "sendOnFinish" in value && value.sendOnFinish === true,
 			draft: value.draft,
 			revision: value.revision,
 			selection: { start: value.selectionStart, end: value.selectionEnd },

@@ -21,7 +21,8 @@ const websocketSessionCache = new Map<
 	string,
 	Map<string, SessionWebSocketCacheEntry>
 >();
-const websocketPreparations = new Map<string, Set<AbortController>>();
+const websocketPreparations = new Map<string, AbortController>();
+const connectingSessions = new Map<string, number>();
 const websocketSseFallbackSessions = new Map<string, number>();
 const retiringWebSockets = new Map<WebSocketLike, string | undefined>();
 // Include session-id in the route identity: callers can change backend affinity.
@@ -44,7 +45,7 @@ async function websocketRouteKey(
 	headers: Headers,
 	accountId: string,
 	env: ProviderEnv | undefined,
-): Promise<string> {
+) {
 	const proxy = await resolveWebSocketProxyForTarget(url, env);
 	const handshakeIdentity = JSON.stringify([
 		accountId,
@@ -52,7 +53,10 @@ async function websocketRouteKey(
 		proxy ?? null,
 		routeIdentityHeaders(headers),
 	]);
-	return createHash("sha256").update(handshakeIdentity).digest("base64url");
+	return {
+		key: createHash("sha256").update(handshakeIdentity).digest("base64url"),
+		proxy: proxy ?? null,
+	};
 }
 
 export function isWebSocketSseFallbackActive(
@@ -102,9 +106,7 @@ function abortWebSocketPreparations(sessionId: string | undefined): void {
 	const preparations = sessionId
 		? [websocketPreparations.get(sessionId)]
 		: [...websocketPreparations.values()];
-	for (const controllers of preparations) {
-		for (const controller of controllers ?? []) controller.abort();
-	}
+	for (const controller of preparations) controller?.abort();
 }
 
 function closeWebSocketSessions(
@@ -165,8 +167,19 @@ export function closeOpenAICodexWebSocketSessions(sessionId?: string): void {
 	websocketSseFallbackSessions.clear();
 }
 
-// A preparation lease owns only the handshake. No response or history state
-// advances until handoff validates the final route and releases the lane.
+export function canPreconnectWebSocket(sessionId: string): boolean {
+	return (
+		!websocketPreparations.has(sessionId) &&
+		!connectingSessions.has(sessionId) &&
+		!isWebSocketSseFallbackActive(sessionId) &&
+		![...(websocketSessionCache.get(sessionId)?.values() ?? [])].some(
+			(entry) => entry.busy || isWebSocketReusable(entry.socket),
+		)
+	);
+}
+
+// A preparation owns only its new socket. Never borrow a cached continuation
+// or publish a socket until the real request confirms the handshake route.
 export function preconnectWebSocket(
 	url: string,
 	headers: Headers,
@@ -178,48 +191,39 @@ export function preconnectWebSocket(
 	onFailure: (error: unknown) => void,
 	diagnostics?: CodexDiagnosticsSink,
 ) {
+	if (signal?.aborted || !canPreconnectWebSocket(sessionId)) return;
 	const controller = new AbortController();
-	let preparations = websocketPreparations.get(sessionId);
-	if (!preparations) {
-		preparations = new Set();
-		websocketPreparations.set(sessionId, preparations);
-	}
-	preparations.add(controller);
+	websocketPreparations.set(sessionId, controller);
 	const combinedSignal = signal
 		? AbortSignal.any([signal, controller.signal])
 		: controller.signal;
-	let lease: AcquiredWebSocket | undefined;
+	let entry: SessionWebSocketCacheEntry | undefined;
 	let attemptedRoute: string | undefined;
 	let failure: { error: unknown } | undefined;
-	const release = (keep: boolean) => {
-		combinedSignal.removeEventListener("abort", onAbort);
-		preparations.delete(controller);
-		if (
-			preparations.size === 0 &&
-			websocketPreparations.get(sessionId) === preparations
-		)
+	const release = () => {
+		combinedSignal.removeEventListener("abort", release);
+		if (websocketPreparations.get(sessionId) === controller)
 			websocketPreparations.delete(sessionId);
-		lease?.release({ keep });
-		lease = undefined;
+		if (entry) closeWebSocketSilently(entry.socket, 1000, "release");
+		entry = undefined;
 	};
-	const onAbort = () => release(false);
-	combinedSignal.addEventListener("abort", onAbort, { once: true });
-	if (combinedSignal.aborted) release(false);
+	combinedSignal.addEventListener("abort", release, { once: true });
 	const operation = (async () => {
-		attemptedRoute = await websocketRouteKey(url, headers, accountId, env);
-		lease = await acquireWebSocket(
+		const route = await websocketRouteKey(url, headers, accountId, env);
+		attemptedRoute = route.key;
+		if (combinedSignal.aborted) return;
+		const socket = await connectWebSocket(
 			url,
 			headers,
-			sessionId,
-			accountId,
 			combinedSignal,
 			connectTimeoutMs,
 			env,
 			diagnostics,
+			route.proxy,
 		);
-		if (combinedSignal.aborted) release(false);
+		entry = { socket, busy: false, createdAtMs: Date.now() };
+		if (combinedSignal.aborted) release();
 	})().catch((error: unknown) => {
-		// Only a failure on the finalized route may influence transport fallback.
 		failure = { error };
 		if (!combinedSignal.aborted) onFailure(error);
 	});
@@ -231,25 +235,53 @@ export function preconnectWebSocket(
 			finalEnv: ProviderEnv | undefined,
 			keep: boolean,
 		) {
-			await operation;
-			if (!lease && !failure) return;
-			const finalRoute = await websocketRouteKey(
-				finalUrl,
-				finalHeaders,
-				finalAccountId,
-				finalEnv,
-			);
-			const matched =
-				keep &&
-				!combinedSignal.aborted &&
-				(lease?.routeKey ?? attemptedRoute) === finalRoute;
-			release(matched);
-			return matched ? failure : undefined;
+			try {
+				// A new upgrade must match the final model and tier. Once warm,
+				// the same socket can serve later requests with different hints.
+				if (
+					!keep ||
+					combinedSignal.aborted ||
+					headers.get("x-codex-routing-hint") !==
+						finalHeaders.get("x-codex-routing-hint")
+				)
+					return;
+				const finalRoute = await websocketRouteKey(
+					finalUrl,
+					finalHeaders,
+					finalAccountId,
+					finalEnv,
+				);
+				if (attemptedRoute && attemptedRoute !== finalRoute.key) return;
+				await operation;
+				if (
+					combinedSignal.aborted ||
+					attemptedRoute !== finalRoute.key ||
+					isWebSocketSseFallbackActive(sessionId)
+				)
+					return;
+				if (entry && isWebSocketReusable(entry.socket)) {
+					let routes = websocketSessionCache.get(sessionId);
+					if (!routes) {
+						routes = new Map();
+						websocketSessionCache.set(sessionId, routes);
+					}
+					const existing = routes.get(finalRoute.key);
+					if (
+						!existing ||
+						(!existing.busy && !isWebSocketReusable(existing.socket))
+					) {
+						routes.set(finalRoute.key, entry);
+						entry = undefined;
+					}
+				}
+				return failure;
+			} finally {
+				controller.abort();
+			}
 		},
 		async close() {
 			controller.abort();
 			await operation;
-			release(false);
 		},
 	};
 }
@@ -282,7 +314,12 @@ export async function acquireWebSocket(
 		};
 	}
 
-	const routeKey = await websocketRouteKey(url, headers, accountId, env);
+	const { key: routeKey, proxy } = await websocketRouteKey(
+		url,
+		headers,
+		accountId,
+		env,
+	);
 	if (signal?.aborted) throw new Error("Request was aborted");
 	let routeEntries = websocketSessionCache.get(sessionId);
 	const cached = routeEntries?.get(routeKey);
@@ -337,14 +374,27 @@ export async function acquireWebSocket(
 		}
 	}
 
-	const socket = await connectWebSocket(
-		url,
-		headers,
-		signal,
-		connectTimeoutMs,
-		env,
-		diagnostics,
+	abortWebSocketPreparations(sessionId);
+	connectingSessions.set(
+		sessionId,
+		(connectingSessions.get(sessionId) ?? 0) + 1,
 	);
+	let socket: WebSocketLike;
+	try {
+		socket = await connectWebSocket(
+			url,
+			headers,
+			signal,
+			connectTimeoutMs,
+			env,
+			diagnostics,
+			proxy,
+		);
+	} finally {
+		const remaining = (connectingSessions.get(sessionId) ?? 1) - 1;
+		if (remaining) connectingSessions.set(sessionId, remaining);
+		else connectingSessions.delete(sessionId);
+	}
 	if (signal?.aborted) {
 		closeWebSocketSilently(socket, 1000, "aborted");
 		throw new Error("Request was aborted");

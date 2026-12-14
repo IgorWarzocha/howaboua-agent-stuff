@@ -7,6 +7,9 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { WebSocketServer } from "ws";
 import { DEFAULT_VOICE_LAN_PORT } from "../config/defaults.ts";
+import { supportsNativeAudio } from "../native-audio/submission.ts";
+import { nativeAudioClips } from "../native-audio/token.ts";
+import { transcribeNativeAudio } from "../native-audio/transcribe.ts";
 import type {
 	VoiceConfig,
 	VoiceProviderId,
@@ -31,9 +34,14 @@ import {
 import { LAN_REMOTE_CLIENT_SCRIPT } from "./client-sdk-script.ts";
 import { resolveLanRemoteCustomApp } from "./custom-app.ts";
 import { createLanRemoteDiscovery } from "./discovery.ts";
-import { LanVoiceDraft, LanVoiceDraftConflictError } from "./draft.ts";
+import {
+	LanVoiceDraft,
+	LanVoiceDraftConflictError,
+	LanVoiceDraftError,
+} from "./draft.ts";
 import { handleLanVoiceHttpRequest } from "./http-handler.ts";
 import { boundedString, isLanVoiceOriginAllowed } from "./http-protocol.ts";
+import { recordLanNativeAudio } from "./native-audio.ts";
 import { remoteJsonValue } from "./remote-json.ts";
 import {
 	decodeLanRemoteRpcRequest,
@@ -48,6 +56,7 @@ import {
 } from "./server-runtime.ts";
 import { createLanVoiceSettings } from "./settings.ts";
 import { LanTakeoverArrival } from "./takeover.ts";
+import { createLanTranscription } from "./transcription.ts";
 import { LanTransferredSession } from "./transferred-session.ts";
 import { createLanVoiceWebUi } from "./web-ui.ts";
 
@@ -85,11 +94,12 @@ export async function startUnifiedLanVoiceServer(options: {
 	onConfigChanged?: ((config: VoiceConfig) => void) | undefined;
 	configPath: string;
 	getTargetProvider: () => VoiceProviderId;
+	getActiveVoiceProvider(): VoiceProviderId | undefined;
 	setTargetProvider: (provider: VoiceProviderId) => void;
 	getProviderBridge: (
 		provider: VoiceProviderId,
 	) => Promise<LanVoiceProviderBridge>;
-	sendUserMessage(text: string): void;
+	sendUserMessage(text: string): void | Promise<void>;
 	ownerSessionId: string;
 	onClosed?(): void;
 	port?: number | undefined;
@@ -101,6 +111,8 @@ export async function startUnifiedLanVoiceServer(options: {
 	arrival?: unknown;
 }): Promise<UnifiedLanVoiceServer> {
 	const settings = createLanVoiceSettings({
+		supportsNativeAudio: () =>
+			!transferred && supportsNativeAudio(options.pi, options.ctx),
 		pi: options.pi,
 		ctx: options.ctx,
 		readVoiceConfig: options.getGlobalConfig,
@@ -108,6 +120,7 @@ export async function startUnifiedLanVoiceServer(options: {
 		onConfigChanged: (next) => {
 			options.setTargetProvider(next.provider);
 			options.onConfigChanged?.(next);
+			publishNativeAudio();
 		},
 	});
 	const resolveWebApp = (config: VoiceConfig) => {
@@ -158,6 +171,11 @@ export async function startUnifiedLanVoiceServer(options: {
 		  }
 		| undefined;
 	let transferred: LanTransferredSession | undefined;
+	const publishNativeAudio = () =>
+		clients.broadcastControl({
+			type: "nativeAudio",
+			nativeAudio: settings.nativeAudio(),
+		});
 
 	const detachConversation = (): LanConversationHandle | undefined => {
 		removeMuteListener?.();
@@ -171,7 +189,8 @@ export async function startUnifiedLanVoiceServer(options: {
 	let activeDictation:
 		| {
 				clientId: string;
-				provider: VoiceProviderId;
+				provider?: VoiceProviderId;
+				sendModel?: { provider: string; id: string };
 				handle: LanDictationHandle;
 		  }
 		| undefined;
@@ -193,10 +212,25 @@ export async function startUnifiedLanVoiceServer(options: {
 		initialWorking: !options.ctx.isIdle(),
 		publish: (message) => clients.broadcastControl(message),
 	});
+	const editableSession = () => !transferred && ownerIsActive() && !closing;
+	const transcription = createLanTranscription(editableSession, (wav, signal) =>
+		transcribeNativeAudio(options.ctx, wav, signal),
+	);
 	const draft = new LanVoiceDraft({
-		publish: (message) => clients.broadcastControl(message),
-		sendMessage: (text) =>
-			transferred ? transferred.sendText(text) : options.sendUserMessage(text),
+		ctx: options.ctx,
+		syncEditor: editableSession,
+		publish: (message) => {
+			transcription.cancel();
+			clients.broadcastControl(message);
+		},
+		sendMessage: (text) => {
+			if (!transferred) return options.sendUserMessage(text);
+			if (nativeAudioClips(text).length)
+				throw new LanVoiceDraftError(
+					"Remove audio clips before sending to another Pi session.",
+				);
+			return transferred.sendText(text);
+		},
 	});
 
 	const ensureConversation = async (takeoverToken?: string): Promise<void> => {
@@ -245,12 +279,14 @@ export async function startUnifiedLanVoiceServer(options: {
 				if (!owned) return;
 				if (transferred?.controls !== controls) {
 					transferred?.detach();
+					transcription.cancel();
 					transferred = new LanTransferredSession(
 						controls,
 						clients,
 						activity,
 						startedHandle,
 					);
+					publishNativeAudio();
 				}
 			},
 			onTransferEnded: (error) => {
@@ -308,12 +344,14 @@ export async function startUnifiedLanVoiceServer(options: {
 				const existing = transferred as LanTransferredSession | undefined;
 				if (existing?.controls !== handle.transferred) {
 					existing?.detach();
+					transcription.cancel();
 					transferred = new LanTransferredSession(
 						handle.transferred,
 						clients,
 						activity,
 						handle,
 					);
+					publishNativeAudio();
 				}
 			}
 			removeMuteListener?.();
@@ -330,9 +368,39 @@ export async function startUnifiedLanVoiceServer(options: {
 		return promise;
 	};
 
-	const startDictation = async (clientId: string): Promise<void> => {
+	const startDictation = async (
+		clientId: string,
+		nativeAudio: boolean,
+	): Promise<void> => {
 		if (activeDictation?.clientId === clientId) return;
 		if (activeDictation) await finishDictationSession(activeDictation.clientId);
+		const { enabled, supported, sendOnFinish } = settings.nativeAudio();
+		if (nativeAudio !== (enabled && supported)) {
+			publishNativeAudio();
+			throw new Error(
+				"Recording mode changed. Check the microphone mode and try again.",
+			);
+		}
+		if (nativeAudio) {
+			if (options.getActiveVoiceProvider())
+				throw new Error(
+					"Stop the active voice session before recording audio.",
+				);
+			const handle = recordLanNativeAudio((error) => {
+				if (activeDictation?.handle === handle) activeDictation = undefined;
+				clients.sendControl(clientId, {
+					type: "error",
+					message: error.message,
+				});
+			});
+			const model = options.ctx.model;
+			activeDictation = {
+				clientId,
+				handle,
+				...(sendOnFinish && model ? { sendModel: model } : {}),
+			};
+			return;
+		}
 		const provider = options.getTargetProvider();
 		const starting = { clientId, provider, cancelled: false };
 		startingDictation = starting;
@@ -423,9 +491,33 @@ export async function startUnifiedLanVoiceServer(options: {
 			activeConversation?.onDiagnostics?.(diagnostics),
 		ensureConversation,
 		startDictation,
-		async finishDictation(clientId, text, revision, selection) {
+		async finishDictation(clientId, text, revision, selection, canSendClip) {
+			if (!activeDictation || activeDictation.clientId !== clientId)
+				return undefined;
+			const { sendModel, provider } = activeDictation;
 			const transcript = await finishDictationSession(clientId);
-			let insertion = selection;
+			if (!transcript && !provider) return undefined;
+			if (transcript && sendModel && canSendClip?.() && editableSession()) {
+				try {
+					const { enabled, supported, sendOnFinish } = settings.nativeAudio();
+					const model = options.ctx.model;
+					if (
+						enabled &&
+						supported &&
+						sendOnFinish &&
+						model?.provider === sendModel.provider &&
+						model.id === sendModel.id
+					) {
+						await options.sendUserMessage(transcript);
+						return "sent";
+					}
+				} catch {
+					// Preserve the clip if validation or submission fails.
+				}
+			}
+			// A settings change can revoke the browser's send flag during recording.
+			// Keep the original send intent from replacing selected draft text.
+			let insertion = sendModel ? undefined : selection;
 			if (text !== undefined) {
 				try {
 					draft.update(clientId, text, revision);
@@ -434,7 +526,9 @@ export async function startUnifiedLanVoiceServer(options: {
 					insertion = undefined;
 				}
 			}
-			if (transcript) draft.insertTranscript(clientId, transcript, insertion);
+			if (!transcript) return undefined;
+			draft.insertTranscript(clientId, transcript, insertion);
+			return "attached";
 		},
 		cancelDictation: (clientId) => cancelDictationSession(clientId),
 		async onConversationActivity(active) {
@@ -516,9 +610,11 @@ export async function startUnifiedLanVoiceServer(options: {
 				takeoverToken: options.takeoverToken,
 				activity,
 				settings: settings.settings,
+				nativeAudio: settings.nativeAudio,
 				configureSettings: settings.configureSettings,
 				clients,
 				draft,
+				transcription,
 				sessionSnapshot: () => transferred?.snapshot(),
 				inputMuted: () =>
 					transferred?.controls.inputMuted ??
@@ -617,6 +713,9 @@ export async function startUnifiedLanVoiceServer(options: {
 		throw error;
 	}
 	const heartbeat = setInterval(() => clients.heartbeat(), HEARTBEAT_MS);
+	const editorSync = setInterval(() => {
+		if (clients.hasEventClients()) draft.sync();
+	}, 400);
 	const address = server.address() as AddressInfo;
 	const urls = lanVoiceUrls(
 		certificate.hostnames,
@@ -626,11 +725,13 @@ export async function startUnifiedLanVoiceServer(options: {
 	let closePromise: Promise<void> | undefined;
 	const closeServer = async (): Promise<void> => {
 		closing = true;
+		transcription.cancel();
 		removeRemoteAppListener();
 		conversationStart?.abort.abort();
 		conversationStart?.release();
 		conversationStart = undefined;
 		clearInterval(heartbeat);
+		clearInterval(editorSync);
 		const clientsClosing = clients.close();
 		const failures: unknown[] = [];
 		await collectFailures([clientsClosing, closeDictationSessions()], failures);
@@ -719,7 +820,9 @@ export async function startUnifiedLanVoiceServer(options: {
 		uiPromptEnded: (agentRunning) =>
 			!transferred && (agentRunning ? activity.working() : activity.settled()),
 		piEvent(event, data) {
+			if (event === "input") draft.sync();
 			if (transferred || !ownerIsActive() || !clients.hasEventClients()) return;
+			if (event === "model_select") publishNativeAudio();
 			let serialized: unknown;
 			try {
 				serialized = remoteJsonValue(data);

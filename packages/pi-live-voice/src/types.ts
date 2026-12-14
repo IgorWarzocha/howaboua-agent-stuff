@@ -23,6 +23,7 @@ export type VoiceAudioTransport = "webrtc" | "pcm24";
 type DictationShortcutMode = "push" | "toggle";
 
 export interface VoiceShortcutsConfig {
+	clips: string;
 	voice: string;
 	dictation: string;
 	dictationMode: DictationShortcutMode;
@@ -232,7 +233,14 @@ export interface GeminiVoiceSection {
 	turnCoverage: (typeof GEMINI_TURN_COVERAGE)[number];
 }
 
+export interface NativeAudioSection {
+	enabled: boolean;
+	sendOnFinish: boolean;
+	retentionDays: number;
+}
+
 export interface VoiceConfig {
+	nativeAudio: NativeAudioSection;
 	provider: VoiceProviderId;
 	shortcuts: VoiceShortcutsConfig;
 	lan: VoiceLanSection;

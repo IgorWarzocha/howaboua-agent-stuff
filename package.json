@@ -36,7 +36,8 @@
     "format": "oxfmt --write '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
     "format:check:root": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}' '!packages/**' '!mcp/**'",
     "lint": "bun run lint:root && bun run scripts/workspaces.mjs lint",
-    "lint:root": "node scripts/pi-sdk-policy.mjs && bun run format:check:root && oxlint --type-aware . --ignore-pattern 'packages/**' --ignore-pattern 'mcp/**'"
+    "herdr:sync": "node scripts/sync-herdr-mcp.mjs --write",
+    "lint:root": "node scripts/pi-sdk-policy.mjs && node scripts/sync-herdr-mcp.mjs && bun run format:check:root && oxlint --type-aware . --ignore-pattern 'packages/**' --ignore-pattern 'mcp/**'"
   },
   "devDependencies": {
     "@changesets/changelog-github": "1.0.1",

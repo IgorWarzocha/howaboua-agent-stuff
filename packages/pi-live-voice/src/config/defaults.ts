@@ -1,6 +1,7 @@
 import type {
 	GeminiVoiceSection,
 	GrokVoiceSection,
+	NativeAudioSection,
 	OpenAIVoiceSection,
 	VoiceConfig,
 	VoiceContextModel,
@@ -21,6 +22,7 @@ export const DEFAULT_OPENAI_CONTEXT_MODEL: VoiceContextModel = {
 };
 
 export const DEFAULT_VOICE_SHORTCUTS: VoiceShortcutsConfig = {
+	clips: "ctrl+alt+a",
 	voice: "ctrl+alt+space",
 	dictation: "ctrl+alt+d",
 	dictationMode: "push",
@@ -82,7 +84,14 @@ export const DEFAULT_GEMINI_VOICE_SECTION: GeminiVoiceSection = {
 	turnCoverage: "",
 };
 
+export const DEFAULT_NATIVE_AUDIO_SECTION: NativeAudioSection = {
+	enabled: false,
+	sendOnFinish: false,
+	retentionDays: 7,
+};
+
 const DEFAULT_VOICE_CONFIG: VoiceConfig = {
+	nativeAudio: DEFAULT_NATIVE_AUDIO_SECTION,
 	provider: "openai",
 	shortcuts: DEFAULT_VOICE_SHORTCUTS,
 	lan: DEFAULT_VOICE_LAN_SECTION,

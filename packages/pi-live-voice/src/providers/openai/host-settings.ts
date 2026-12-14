@@ -1,19 +1,22 @@
-import { readVoiceConfig, writeVoiceConfig } from "../../config/store.ts";
+import { writeVoiceConfig } from "../../config/store.ts";
 import { createUnifiedLanSettings } from "../../lan/settings-core.ts";
 import type {
 	HostSettingsIdentity,
 	HostSettingsModelEntry,
 	HostSettingsResult,
+	VoiceConfig,
 } from "../../types.ts";
 
 export function handleOpenAIHostSettings(options: {
+	full: VoiceConfig;
 	configPath: string;
 	models: HostSettingsModelEntry[];
 	patch?: Record<string, unknown> | undefined;
 	identity: HostSettingsIdentity;
 }): HostSettingsResult {
+	let current = options.full;
 	const settings = createUnifiedLanSettings({
-		readConfig: () => readVoiceConfig(options.configPath, true),
+		readConfig: () => current,
 		writeConfig(next) {
 			const result = writeVoiceConfig(next, options.configPath);
 			if (!result.ok) {
@@ -21,6 +24,7 @@ export function handleOpenAIHostSettings(options: {
 					"Could not save voice settings; check the config file permissions and retry",
 				);
 			}
+			current = next;
 		},
 		models: () => options.models,
 		scope: () => "Global",
@@ -29,9 +33,8 @@ export function handleOpenAIHostSettings(options: {
 		options.patch === undefined
 			? settings.settings()
 			: settings.configureSettings({ openai: options.patch });
-	const current = readVoiceConfig(options.configPath, true);
 	return {
-		config: full.openai.config,
+		config: { ...full.openai.config, nativeAudio: current.nativeAudio },
 		voices: full.openai.voices,
 		voiceModels: full.openai.voiceModels,
 		realtimeVoices: full.openai.realtimeVoices,

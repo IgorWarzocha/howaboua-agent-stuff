@@ -6,12 +6,26 @@ import {
 	MouseRegion,
 	Text,
 } from "@earendil-works/pi-tui";
+import type { ActivityGroup } from "../activity/group.js";
 import type { ActivityTimeline } from "../activity/timeline.js";
 import { renderActivityHeading, renderResultFallback } from "./heading.js";
 
 type CallRenderer = NonNullable<ToolRenderers["renderCall"]>;
 type RenderContext = Parameters<CallRenderer>[2];
 type RenderTheme = Parameters<CallRenderer>[1];
+
+const EMPTY_LINES: readonly string[] = [];
+const EMPTY_COMPONENT: Component = {
+	invalidate() {},
+	render: () => EMPTY_LINES,
+};
+
+interface CachedHeading {
+	group: ActivityGroup;
+	theme: RenderTheme;
+	outputPad: number;
+	component: Component;
+}
 
 interface CallView {
 	detailsOpen: boolean | undefined;
@@ -21,6 +35,24 @@ interface CallView {
 	callComponent: Component | undefined;
 	resultComponent: Component | undefined;
 	offShell: Box | undefined;
+	callContainer: ActivityCallContainer | undefined;
+	heading: CachedHeading | undefined;
+}
+
+class ActivityCallContainer extends Container {
+	private readonly view: CallView;
+
+	constructor(view: CallView) {
+		super();
+		this.view = view;
+	}
+
+	override invalidate(): void {
+		// Folded children are detached, but retain native rendering caches.
+		this.view.callComponent?.invalidate();
+		this.view.resultComponent?.invalidate();
+		super.invalidate();
+	}
 }
 
 export class ActivityRenderers {
@@ -56,62 +88,89 @@ export class ActivityRenderers {
 				callComponent: undefined,
 				resultComponent: undefined,
 				offShell: undefined,
+				callContainer: undefined,
+				heading: undefined,
 			};
 			this.views.set(id, view);
 		}
 		return view;
 	}
 
-	resolve(name: string, original: ToolRenderers | undefined): ToolRenderers {
-		const rawVisible = (context: RenderContext) => {
-			const member = this.timeline.calls.get(context.toolCallId);
-			return (
-				(!this.isEnabled() || member?.group.open) &&
-				(this.view(context.toolCallId).detailsOpen ?? context.expanded)
-			);
-		};
-		const box = (
-			theme: RenderTheme,
-			context: RenderContext,
-			paddingY: number,
-		) => {
-			const color =
-				context.isError ||
-				(this.isEnabled() &&
-					this.timeline.calls.get(context.toolCallId)?.call.status === "error")
-					? "toolErrorBg"
-					: context.isPartial
-						? "toolPendingBg"
-						: "toolSuccessBg";
-			return new Box(context.outputPad, paddingY, (line) =>
-				theme.bg(color, line),
-			);
-		};
-		const frame = (
-			child: Component,
-			theme: RenderTheme,
-			context: RenderContext,
-		): Component => {
-			if (original?.renderShell === "self") return child;
-			const shell = box(theme, context, 0);
-			shell.addChild(child);
-			return shell;
-		};
-		const toggleDetails = (child: Component, context: RenderContext) =>
-			new MouseRegion(child, (event) => {
-				if (event.type !== "click" || event.button !== "left") return undefined;
-				const view = this.view(context.toolCallId);
-				view.detailsOpen = !rawVisible(context);
-				if (view.detailsOpen) {
-					const group = this.timeline.calls.get(context.toolCallId)?.group;
-					if (this.isEnabled() && group && !group.open) {
-						group.open = true;
-						group.refresh();
-					}
+	private rawVisible(context: RenderContext): boolean {
+		const member = this.timeline.calls.get(context.toolCallId);
+		return (
+			(!this.isEnabled() || member?.group.open === true) &&
+			(this.view(context.toolCallId).detailsOpen ?? context.expanded)
+		);
+	}
+
+	private box(
+		theme: RenderTheme,
+		context: RenderContext,
+		paddingY: number,
+	): Box {
+		const color =
+			context.isError ||
+			(this.isEnabled() &&
+				this.timeline.calls.get(context.toolCallId)?.call.status === "error")
+				? "toolErrorBg"
+				: context.isPartial
+					? "toolPendingBg"
+					: "toolSuccessBg";
+		return new Box(context.outputPad, paddingY, (line) =>
+			theme.bg(color, line),
+		);
+	}
+
+	private frame(
+		original: ToolRenderers | undefined,
+		child: Component,
+		theme: RenderTheme,
+		context: RenderContext,
+	): Component {
+		if (original?.renderShell === "self") return child;
+		const shell = this.box(theme, context, 0);
+		shell.addChild(child);
+		return shell;
+	}
+
+	private toggleDetails(child: Component, context: RenderContext): MouseRegion {
+		return new MouseRegion(child, (event) => {
+			if (event.type !== "click" || event.button !== "left") return undefined;
+			const view = this.view(context.toolCallId);
+			view.detailsOpen = !this.rawVisible(context);
+			if (view.detailsOpen) {
+				const group = this.timeline.calls.get(context.toolCallId)?.group;
+				if (this.isEnabled() && group && !group.open) {
+					group.open = true;
+					group.refresh();
 				}
-				context.invalidate();
-				return { handled: true };
-			});
+			}
+			context.invalidate();
+			return { handled: true };
+		});
+	}
+
+	private headingFor(
+		view: CallView,
+		group: ActivityGroup,
+		theme: RenderTheme,
+		outputPad: number,
+	): Component {
+		const cached = view.heading;
+		if (
+			cached &&
+			cached.group === group &&
+			cached.theme === theme &&
+			cached.outputPad === outputPad
+		)
+			return cached.component;
+		const component = renderActivityHeading(group, theme, outputPad);
+		view.heading = { group, theme, outputPad, component };
+		return component;
+	}
+
+	resolve(name: string, original: ToolRenderers | undefined): ToolRenderers {
 		return {
 			renderShell: "self",
 			renderCall: (args, theme, context) => {
@@ -129,26 +188,21 @@ export class ActivityRenderers {
 					view.detailsOpen = undefined;
 					group.nativeExpansion(context.expanded, call.id);
 				}
-				const container = new (class extends Container {
-					override invalidate(): void {
-						// Folded children are detached, but retain native rendering caches.
-						view.callComponent?.invalidate();
-						view.resultComponent?.invalidate();
-						super.invalidate();
-					}
-				})();
+				const container = (view.callContainer ??= new ActivityCallContainer(
+					view,
+				));
 				view.offShell = undefined;
 				const enabled = this.isEnabled();
 				const heading =
 					enabled && group.anchorId === call.id
-						? renderActivityHeading(group, theme, context.outputPad)
+						? this.headingFor(view, group, theme, context.outputPad)
 						: undefined;
 				if (member) {
 					if (heading) member.invalidateHeading = () => heading.invalidate();
 					else delete member.invalidateHeading;
 				}
-				if (heading) container.addChild(heading);
-				if (!this.isEnabled() || rawVisible(context)) {
+				const showRaw = !enabled || this.rawVisible(context);
+				if (showRaw) {
 					// The wrapped renderer owns its own mutable state and cached components.
 					// Passing Chill's container back as lastComponent would corrupt reuse.
 					const rawContext = {
@@ -161,18 +215,26 @@ export class ActivityRenderers {
 						original?.renderCall?.(args, theme, rawContext) ??
 						new Text(`${name}\n${JSON.stringify(args, null, 2)}`, 0, 0);
 					view.callComponent = child;
-					if (!this.isEnabled() && original?.renderShell !== "self") {
-						view.offShell = box(theme, context, 1);
-						view.offShell.addChild(toggleDetails(child, context));
+					if (!enabled && original?.renderShell !== "self") {
+						container.clear();
+						view.offShell = this.box(theme, context, 1);
+						view.offShell.addChild(this.toggleDetails(child, context));
 						return view.offShell;
 					}
+					container.clear();
+					if (heading) container.addChild(heading);
 					container.addChild(
-						toggleDetails(frame(child, theme, context), context),
+						this.toggleDetails(
+							this.frame(original, child, theme, context),
+							context,
+						),
 					);
 				} else if (group.open) {
 					const status = context.isError ? "error" : call.status;
+					container.clear();
+					if (heading) container.addChild(heading);
 					container.addChild(
-						toggleDetails(
+						this.toggleDetails(
 							new Text(
 								theme.fg(
 									status === "error" || status === "interrupted"
@@ -186,11 +248,22 @@ export class ActivityRenderers {
 							context,
 						),
 					);
+				} else if (heading) {
+					if (
+						container.children.length !== 1 ||
+						container.children[0] !== heading
+					) {
+						container.clear();
+						container.addChild(heading);
+					}
+				} else if (container.children.length > 0) {
+					container.clear();
 				}
 				return container;
 			},
 			renderResult: (result, options, theme, context) => {
-				if (this.isEnabled() && !rawVisible(context)) return new Container();
+				if (this.isEnabled() && !this.rawVisible(context))
+					return EMPTY_COMPONENT;
 				const view = this.view(context.toolCallId);
 				const rawContext = {
 					...context,
@@ -213,10 +286,13 @@ export class ActivityRenderers {
 					);
 				view.resultComponent = child;
 				if (!this.isEnabled() && view.offShell) {
-					view.offShell.addChild(toggleDetails(child, context));
-					return new Container();
+					view.offShell.addChild(this.toggleDetails(child, context));
+					return EMPTY_COMPONENT;
 				}
-				return toggleDetails(frame(child, theme, context), context);
+				return this.toggleDetails(
+					this.frame(original, child, theme, context),
+					context,
+				);
 			},
 		};
 	}

@@ -29,14 +29,15 @@ jobs:
       - name: Require the latest released Pi SDK
         run: node scripts/pi-sdk-policy.mjs --latest
       - run: npm run install:ci
-      - name: Set ephemeral preview version
+      - name: Prepare preview package
         id: preview
         run: node scripts/prepare-preview-release.mjs --write
       - name: Publish selected package only
-        working-directory: ${{ steps.preview.outputs.directory }}
+        working-directory: ${{ steps.preview.outputs.publishDirectory }}
         env:
           PREVIEW_TAG: ${{ steps.preview.outputs.tag }}
-        # Preserve the package's prepublishOnly/prepack checks and build hooks.
+          # Staged Pi packages already ran their hooks in the source workspace.
+          npm_config_ignore_scripts: ${{ steps.preview.outputs.publishDirectory != steps.preview.outputs.directory }}
         run: npm publish --tag "$PREVIEW_TAG" --provenance --access public
       - name: Report preview
         env:

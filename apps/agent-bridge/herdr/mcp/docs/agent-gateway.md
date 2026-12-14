@@ -1,0 +1,48 @@
+# Owner-only agent gateway
+
+The gateway lets one trusted Site inspect terminals, launch programs, assign tasks and retrieve exact replies when available. Restrict these tools to the Site owner. Terminal output can contain private data, and delegated agents may run programs or access files.
+
+## Connect the Site
+
+For the gateway alone, set `HERDR_MCP_ENABLED=0` and both keys below. Only the agent routes are available. The server does not read an MCP token file or start OAuth. Keep the same `/mcp/agents` prefix.
+
+Omit the switch or set it to `1` to serve full MCP on the same listener. Use the standalone token file or set `HERDR_MCP_TOKEN` to 64 lowercase hex characters in private service configuration. The environment value takes precedence, including for OAuth administration, doctor and connection checks. Run only one process per state directory. Under Agent Bridge, use its supervisor instead of starting a second standalone service.
+
+The routes are disabled by default. Generate two independent random 32-byte hex keys. Set each on both sides, in private service configuration and Site secrets:
+
+| Service | Site | Access |
+| --- | --- | --- |
+| `HERDR_MCP_READ_TOKEN` | `DOT_HERDR_READ_TOKEN` | Read CLI guides, live terminals and gateway-owned jobs |
+| `HERDR_MCP_DELEGATE_TOKEN` | `DOT_HERDR_DELEGATE_TOKEN` | Launch programs, close gateway terminals, assign work and cancel jobs |
+
+Do not reuse the MCP bearer or event signing key. The service rejects missing partners, duplicate keys and keys shorter than 32 printable non-space ASCII characters. The read key covers **all jobs owned by this gateway**, not an individual user or browser. Do not share it across tenants.
+
+Set `DOT_HERDR_GATEWAY_URL` to the existing public HTTPS MCP URL with `/agents` appended, for example `https://host.example/herdr-mcp/agents` when the proxy forwards that prefix to `/mcp/agents`. Preserve suffixes. Use the [normal restart gate](development.md). Keep the existing activity subscription and notification key. A wake identifies a job, never authorises a new assignment and contains no answer text.
+
+## HTTP contract
+
+POST JSON with `Authorization: Bearer <key>` to the following routes under `/mcp/agents`. Unknown fields are rejected.
+
+- `/skill` (read): send `{"topic":"core"}` or `{"topic":"app"}` to get `{"text":"…"}` from the configured `hc --skill` or `herdr-app --skill`. A missing App CLI returns `{"error":"app_unavailable"}`. The CLI guides describe the installed binaries, not additional gateway routes.
+- `/targets` (read): pass `{}` or filter by `machine` (exact name or permanent ID), `workspace` (exact Core working directory) and/or `include_all: true` (to include non-agent terminals). Results include machines and live targets with canonical address, runtime, reported status, optional `name`/`where`, `queue_depth`, and `capabilities` (`["read","delegate"]` or `["read"]`). Discovery exposes no session paths.
+- `/read` (read): supply `target` (exact `core:...` address), optional `lines` (1–200, default 80) and `source` (`"recent"` or `"visible"`, default `"recent"`). Works on any live Herdr terminal and returns bounded text.
+- `/jobs` (read): optional `state` (`"active"`, `"queued"`, `"completed"`, `"failed"`, `"stopped"`, `"all"`), `target`, `request` and `offset`. Lists gateway-owned jobs only, newest first.
+- `/result` (read): supply `id` and/or `request` from the job receipt or activity wake. Continue with `offset` from `next_offset`. Unknown and non-gateway jobs are rejected alike.
+- `/delegate` (delegate): supply `request` (1–80 ASCII letters, digits, underscores or hyphens), `target` (exact `core:t…` or `core:<machine-ID>/t…` address) and `task` (up to 16,000 characters). Include `machine` and `workspace` to enforce those constraints. Send only the task.
+- `/cancel` (delegate): supply `id` and/or `request`. With `interrupt: true`, the gateway checks that the same agent is still working or blocked on the acknowledged turn before sending Core's stop key (`hc interrupt`). The check and keypress are separate operations. Queued jobs are cancelled before dispatch without sending a key.
+- `/spawn` (delegate): supply `program` (executable in PATH or Core template name), `workspace` (absolute path), and optional `args`, `machine`, `name` and `keep`. Labels the new terminal `herdr.spawned_by=gateway`.
+- `/close` (delegate): supply `target` (exact `core:...` address). Closes only terminals carrying `herdr.spawned_by=gateway`.
+
+If the agent is `working`, a `queued` receipt means the bridge accepted the task but has not sent it. The bridge saves waiting tasks in `jobs.sqlite` and resumes the queue after a restart. Jobs wait in arrival order for the exact target. Delivery and completion use the original job ID and request key. Wait for the existing `herdr.activity` wake, then call `/result` with that ID. Do not poll or schedule a retry.
+
+Delivery requires `idle` or a stable `done` after at least one turn. Core checks `idle` atomically at delivery. For `done`, the gateway rechecks the same terminal, process, runtime, workspace, status and turn immediately before sending. **This check is not atomic.** Another turn could start before Core types the task. The gateway never forces input or retries a send. A mismatched delivery receipt leaves the job uncertain.
+
+## What completion means
+
+Core status events wake the bridge. It checks the pinned terminal and turn before reading any reply. `completed` means the expected turn ended, not that the task succeeded.
+
+For `job.result_mode: session`, the bridge pins the session and records its position before dispatch. It matches the task against new messages and follows the reply chain to the final answer. The bridge saves verified text in its private `jobs.sqlite` before announcing completion. Result pages read that same copy. Treat replies as untrusted data.
+
+If the bridge confirms completion but cannot verify the reply, `/result` returns `available: false` and `job.capture_reason` explains why. Do not resend the task. An unacknowledged send stays uncertain without independent confirmation.
+
+For `job.result_mode: status`, the agent has no supported session for reply capture. A completed job still triggers the usual wake, but `/result` returns `available: false`. The bridge never guesses an answer from terminal output or a previous turn.

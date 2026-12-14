@@ -4,6 +4,6 @@ Preserve Sites-managed authentication. Trust forwarded identity only at the host
 
 Use existing framework auth helpers. Sign-in and sign-out use top-level navigation to platform-managed `/signin-with-chatgpt` and `/signout-with-chatgpt`. Keep return paths same-origin and relative. Do not implement those routes or `/callback`, prefetch sign-in links, or cache identity-dependent pages as public output.
 
-Site service access uses a Site-specific `OAI-Sites-Authorization` bearer header. It authenticates a service to that Site; it does not provide a visitor identity or consent to access connected apps. Preserve authorisation for user-owned records. Public write endpoints need their own authorisation. Pi redacts the service credential and does not provision one. Do not rotate credentials or widen access to test a connection.
+Site service access uses a Site-specific `OAI-Sites-Authorization` bearer header. It authenticates a service to that Site; it does not provide a visitor identity or consent to access connected apps. Preserve authorisation for user-owned records. Public write endpoints need their own authorisation. You cannot retrieve or provision the service credential with `sites`. Do not rotate credentials or widen access to test a connection.
 
 Set hosted secrets in the Site's Environment variables settings. Keep local values untracked and commit only names in `.env.example`. See `environment` for runtime revisions.

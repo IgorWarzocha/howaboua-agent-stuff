@@ -16,6 +16,8 @@ import { registerVoiceHandoff } from "./handoff-registration.ts";
 import { createLazyVoiceLanController } from "./lan/lazy-controller.ts";
 import { registerVoiceLanService } from "./lan-service.ts";
 import { LazyVoiceRuntime } from "./lazy-runtime.ts";
+import { LocalNativeAudio } from "./native-audio/local.ts";
+import { registerNativeAudio } from "./native-audio/submission.ts";
 import {
 	parseRealtimeVoicePrompt,
 	REALTIME_VOICE_PROMPT_CHANNEL,
@@ -31,6 +33,10 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 	const getConfigPath = () => getVoiceConfigPath(getAgentDir());
 	let cachedGlobalConfig = readVoiceConfig(getConfigPath());
 	let currentContext: ExtensionContext | undefined;
+	const audio = registerNativeAudio(
+		pi,
+		() => cachedGlobalConfig.nativeAudio.retentionDays,
+	);
 
 	const refreshGlobalConfig = (): VoiceConfig => {
 		cachedGlobalConfig = readVoiceConfig(getConfigPath());
@@ -55,11 +61,21 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 		next: VoiceConfig,
 	): { ok: true } | { ok: false; error: string } => {
 		const result = writeVoiceConfig(next, getConfigPath());
-		if (result.ok) cachedGlobalConfig = next;
+		if (result.ok) {
+			const changed =
+				next.nativeAudio.retentionDays !==
+				cachedGlobalConfig.nativeAudio.retentionDays;
+			cachedGlobalConfig = next;
+			if (changed && currentContext) void audio.cleanup(currentContext);
+		}
 		return result;
 	};
 
 	const remoteApps = new VoiceRemoteApps(pi);
+	const sendUserMessage = (text: string, ctx: ExtensionContext) => {
+		audio.assertSubmission(text, ctx);
+		pi.sendUserMessage(text, ctx.isIdle() ? undefined : { deliverAs: "steer" });
+	};
 
 	const lanProxy = createLazyVoiceLanController(
 		() => ({
@@ -75,6 +91,7 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 			},
 			isAnyVoiceActive: () => lazyRuntime.isAnyVoiceActive(),
 			getActiveVoiceProvider: () => {
+				if (lazyRuntime.nativeAudio.active) return cachedGlobalConfig.provider;
 				const loaded = lazyRuntime.current();
 				return loaded && (loaded.isActive() || loaded.isBusy())
 					? loaded.provider
@@ -90,11 +107,7 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 					? loaded.createLanBridge()
 					: undefined;
 			},
-			sendUserMessage: (text, ctx) =>
-				pi.sendUserMessage(
-					text,
-					ctx.isIdle() ? undefined : { deliverAs: "steer" },
-				),
+			sendUserMessage,
 		}),
 		() => getEffectiveConfig().provider,
 	);
@@ -109,6 +122,7 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 			remoteApps,
 			lan: lanProxy,
 		},
+		new LocalNativeAudio(getEffectiveConfig, sendUserMessage),
 		(updated) => {
 			cachedGlobalConfig = updated;
 			if (!lanProxy.isAudioBusy()) {
@@ -171,6 +185,7 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 		refreshGlobalConfig();
 		shortcuts.attach(ctx);
 		await lanProxy.stop(ctx);
+		await audio.cleanup(ctx);
 		const loaded = lazyRuntime.current();
 		if (!loaded) return;
 		await loaded.handlePiEvent("session_start", event, ctx);
@@ -179,10 +194,15 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 	pi.on("session_shutdown", async (event, ctx) => {
 		currentContext = ctx;
 		unregisterPrompt();
+		audio.unregister();
 		unregisterHandoff();
-		shortcuts.dispose();
 		remoteApps.dispose();
 		const failures: unknown[] = [];
+		try {
+			await shortcuts.dispose();
+		} catch (error) {
+			failures.push(error);
+		}
 		try {
 			await lanProxy.dispose();
 		} catch (error) {
@@ -232,7 +252,29 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 	pi.on("session_compact", (event, ctx) =>
 		forward("session_compact", event, ctx),
 	);
-	pi.on("input", (event, ctx) => forward("input", event, ctx));
+	pi.on("input", async (event, ctx) => {
+		try {
+			audio.assertSubmission(event.text, ctx);
+		} catch (error) {
+			const local = event.source === "interactive" && ctx.hasUI;
+			if (local) {
+				const existing = ctx.ui.getEditorText();
+				if (existing !== event.text)
+					ctx.ui.setEditorText(
+						existing ? `${event.text}\n${existing}` : event.text,
+					);
+			}
+			ctx.ui.notify(
+				(error instanceof Error ? error.message : String(error)) +
+					(local && shortcuts.clipsShortcut
+						? ` Manage clips with ${shortcuts.clipsShortcut}.`
+						: ""),
+				"error",
+			);
+			return { action: "handled" };
+		}
+		await forward("input", event, ctx);
+	});
 	pi.on("agent_start", (event, ctx) => forward("agent_start", event, ctx));
 	pi.on("agent_end", (event, ctx) => forward("agent_end", event, ctx));
 	pi.on("agent_settled", (event, ctx) => forward("agent_settled", event, ctx));

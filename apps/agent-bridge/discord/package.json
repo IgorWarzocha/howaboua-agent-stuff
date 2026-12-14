@@ -1,0 +1,20 @@
+{
+  "name": "agent-bridge-discord",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node main.ts",
+    "room": "node room.ts",
+    "check": "tsc --noEmit && node --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "discord.js": "14.28.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}

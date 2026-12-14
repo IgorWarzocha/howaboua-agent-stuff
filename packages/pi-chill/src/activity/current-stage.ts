@@ -9,68 +9,173 @@ import {
 interface RunningTool {
 	name: string;
 	input: unknown;
+	baseLabel: string | undefined;
 	activeTrace: string[];
 	hasNested: boolean;
 	parent: string | undefined;
 }
 
+const HEADING_LINE_RE = /^\s*(?:#{1,6}\s+(.+)|\*\*(.+?)\*\*)\s*$/;
+
+function firstNonSpaceCharCode(value: string): number {
+	for (let i = 0; i < value.length; i++) {
+		const code = value.charCodeAt(i);
+		if (code !== 0x20 && code !== 0x09 && code !== 0x0d && code !== 0x0c)
+			return code;
+	}
+	return -1;
+}
+
+function extractHeadingLine(line: string): string | undefined {
+	const first = firstNonSpaceCharCode(line);
+	// Only Markdown ATX headings (#) and standalone bold lines (**) qualify.
+	if (first !== 0x23 && first !== 0x2a) return undefined;
+	const match = HEADING_LINE_RE.exec(line);
+	if (!match) return undefined;
+	return compact(match[1] ?? match[2] ?? "");
+}
+
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) {
+		if (a[i] !== b[i]) return false;
+	}
+	return true;
+}
+
 export class CurrentStage {
+	version = 0;
 	private readonly running = new Map<string, RunningTool>();
 	private readonly completed: string[] = [];
 	private readonly seenCompletions = new Set<string>();
 	private phase:
 		| { type: "thinking"; heading?: string | undefined }
 		| { type: "activity"; labels: string[] } = { type: "thinking" };
+	private thinkingBlockIndex: number | undefined;
+	private thinkingLine = "";
+	private thinkingSkipLine = false;
+	private committedHeading: string | undefined;
 
-	thinking(content: string): void {
-		// Only new displayable evidence replaces the last label.
-		if (!content.trim()) return;
-		// A real Markdown heading is evidence. Arbitrary reasoning prose is not a title.
-		const headings = [
-			...content
-				.slice(-8192)
-				.matchAll(
-					/(?:^|\n)\s*(?:#{1,6}\s+([^\n]+)|\*\*([^\n]+?)\*\*)\s*(?=\n|$)/g,
-				),
-		];
-		const heading = headings.at(-1);
-		if (!heading) return;
-		this.phase = {
-			type: "thinking",
-			heading: compact(heading[1] ?? heading[2] ?? ""),
-		};
+	private resetThinkingStream(blockIndex?: number): void {
+		this.thinkingBlockIndex = blockIndex;
+		this.thinkingLine = "";
+		this.thinkingSkipLine = false;
+		this.committedHeading = undefined;
 	}
 
-	start(id: string, name: string, input: unknown, parent?: string): void {
+	private setThinkingHeading(heading: string): boolean {
+		if (this.phase.type === "thinking" && this.phase.heading === heading)
+			return false;
+		this.phase = { type: "thinking", heading };
+		this.version++;
+		return true;
+	}
+
+	private appendThinkingSegment(segment: string): void {
+		if (this.thinkingSkipLine || !segment) return;
+		if (this.thinkingLine.length === 0) {
+			const first = firstNonSpaceCharCode(segment);
+			if (first === -1) return;
+			if (first !== 0x23 && first !== 0x2a) {
+				this.thinkingSkipLine = true;
+				return;
+			}
+		}
+		this.thinkingLine += segment;
+	}
+
+	startThinking(blockIndex: number): void {
+		this.resetThinkingStream(blockIndex);
+	}
+
+	thinkingDelta(delta: string, blockIndex: number): boolean {
+		if (this.thinkingBlockIndex !== blockIndex)
+			this.resetThinkingStream(blockIndex);
+		if (!delta) return false;
+		let newline = delta.indexOf("\n");
+		if (newline === -1) {
+			if (this.thinkingSkipLine) return false;
+			this.appendThinkingSegment(delta);
+			if (this.thinkingSkipLine) return false;
+			const next =
+				extractHeadingLine(this.thinkingLine) ?? this.committedHeading;
+			return next !== undefined ? this.setThinkingHeading(next) : false;
+		}
+		let start = 0;
+		while (newline !== -1) {
+			this.appendThinkingSegment(delta.slice(start, newline));
+			if (!this.thinkingSkipLine && this.thinkingLine.length > 0) {
+				const found = extractHeadingLine(this.thinkingLine);
+				if (found !== undefined) this.committedHeading = found;
+			}
+			this.thinkingLine = "";
+			this.thinkingSkipLine = false;
+			start = newline + 1;
+			newline = delta.indexOf("\n", start);
+		}
+		if (start < delta.length) this.appendThinkingSegment(delta.slice(start));
+		const trailing =
+			this.thinkingSkipLine || this.thinkingLine.length === 0
+				? undefined
+				: extractHeadingLine(this.thinkingLine);
+		const next = trailing ?? this.committedHeading;
+		return next !== undefined ? this.setThinkingHeading(next) : false;
+	}
+
+	thinking(content: string): boolean {
+		this.resetThinkingStream();
+		// Only new displayable evidence replaces the last label.
+		if (!content) return false;
+		const windowStart = Math.max(0, content.length - 8192);
+		// A real Markdown heading is evidence. Arbitrary reasoning prose is not a title.
+		// Scan backwards from the tail so we stop at the latest heading line.
+		let lineEnd = content.length;
+		while (lineEnd > windowStart) {
+			const prevNewline = content.lastIndexOf("\n", lineEnd - 1);
+			const lineStart =
+				prevNewline >= windowStart ? prevNewline + 1 : windowStart;
+			const found = extractHeadingLine(content.slice(lineStart, lineEnd));
+			if (found !== undefined) return this.setThinkingHeading(found);
+			if (prevNewline < windowStart) break;
+			lineEnd = prevNewline;
+		}
+		return false;
+	}
+
+	private runningLabel(tool: RunningTool): string {
+		return (tool.baseLabel ??= toolLabel(tool.name, tool.input));
+	}
+
+	start(id: string, name: string, input: unknown, parent?: string): boolean {
 		this.running.set(id, {
 			name,
 			input,
+			baseLabel: undefined,
 			activeTrace: [],
 			hasNested: false,
 			parent,
 		});
 		const outer = parent ? this.running.get(parent) : undefined;
 		if (outer) outer.hasNested = true;
-		this.showRunning();
+		return this.showRunning();
 	}
 
-	update(id: string, result: unknown): void {
+	update(id: string, result: unknown): boolean {
 		const tool = this.running.get(id);
-		if (!tool) return;
-		const trace = traceActivity(tool.name, result);
-		if (trace) {
-			tool.activeTrace = trace.active;
-			tool.hasNested = true;
-			this.remember(trace.completed);
-		}
-		this.showRunning();
+		if (!tool) return false;
+		const trace = traceActivity(tool.name, result, this.seenCompletions);
+		if (!trace) return false;
+		tool.activeTrace = trace.active;
+		tool.hasNested = true;
+		this.remember(trace.completed);
+		return this.showRunning();
 	}
 
-	end(id: string, result: unknown, error: boolean): void {
+	end(id: string, result: unknown, error: boolean): boolean {
 		const tool = this.running.get(id);
-		if (!tool) return;
+		if (!tool) return false;
 		this.running.delete(id);
-		const nested = traceActivity(tool.name, result);
+		const nested = traceActivity(tool.name, result, this.seenCompletions);
 		const native = nativeActivity(result);
 		const label = toolLabel(
 			tool.name,
@@ -79,18 +184,20 @@ export class CurrentStage {
 			error ? "failed" : undefined,
 		);
 		const parent = tool.parent ? this.running.get(tool.parent) : undefined;
-		if (parent)
+		if (parent && parent.activeTrace.length > 0) {
+			const activeLabel = this.runningLabel(tool);
 			parent.activeTrace = parent.activeTrace.filter(
-				(label) => label !== toolLabel(tool.name, tool.input),
+				(item) => item !== activeLabel,
 			);
+		}
 		if (native) this.remember(native);
 		if (nested) this.remember(nested.completed);
 		if (
 			(!nested && !native && !tool.hasNested) ||
-			(error && !nested?.completed.length && !native?.length)
+			(error && !nested?.hasCompleted && !native?.length)
 		)
 			this.remember([{ id, label }]);
-		this.showRunning();
+		return this.showRunning();
 	}
 
 	private remember(actions: { id: string; label: string }[]): void {
@@ -111,22 +218,46 @@ export class CurrentStage {
 	finish(): void {
 		this.running.clear();
 		this.seenCompletions.clear();
+		this.resetThinkingStream();
+		this.version++;
 	}
 
-	private showRunning(): void {
+	private showRunning(): boolean {
 		// A wrapper with observed children is not an extra task. Keep completed
 		// child evidence during gaps rather than falling back to "Running exec".
-		const labels = [...this.running.values()].flatMap((tool) =>
-			tool.activeTrace.length
-				? tool.activeTrace
-				: tool.hasNested
-					? []
-					: [toolLabel(tool.name, tool.input)],
-		);
-		this.phase = {
-			type: "activity",
-			labels: [...new Set([...labels, ...this.completed.slice().reverse()])],
-		};
+		const seen = new Set<string>();
+		const labels: string[] = [];
+		for (const tool of this.running.values()) {
+			if (tool.activeTrace.length) {
+				for (const item of tool.activeTrace) {
+					if (!seen.has(item)) {
+						seen.add(item);
+						labels.push(item);
+					}
+				}
+			} else if (!tool.hasNested) {
+				const item = this.runningLabel(tool);
+				if (!seen.has(item)) {
+					seen.add(item);
+					labels.push(item);
+				}
+			}
+		}
+		for (let i = this.completed.length - 1; i >= 0; i--) {
+			const item = this.completed[i]!;
+			if (!seen.has(item)) {
+				seen.add(item);
+				labels.push(item);
+			}
+		}
+		if (
+			this.phase.type === "activity" &&
+			sameStringList(this.phase.labels, labels)
+		)
+			return false;
+		this.phase = { type: "activity", labels };
+		this.version++;
+		return true;
 	}
 
 	summary(width = 100, format = (label: string) => label): string {

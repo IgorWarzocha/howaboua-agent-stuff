@@ -11,11 +11,11 @@ Use D1 for structured records and R2 for files, accessed server-side. Browser st
 
 ## Preview and checks
 
-Use the project's dev command or a static HTTP server. Check a representative page and exercise the primary flow in an available browser. For user-facing previews on a remote machine, use supported forwarding. A remote loopback URL is not a user preview. Keep one preview during edits and stop the server at teardown. Pi's Sites tools do not launch or open managed previews. Report any browser verification that could not run.
+Use the project's dev command or a static HTTP server. Check a representative page and exercise the primary flow in an available browser. For user-facing previews on a remote machine, use supported forwarding. A remote loopback URL is not a user preview. Keep one preview during edits and stop the server at teardown. You cannot start or open a managed preview with `sites`. Report any browser verification that could not run.
 
 ## App connectors
 
-Workspace connectors require Site-specific eligibility discovery, allowed connector IDs and actions, manifest declarations, visitor sign-in and consent. Pi's Sites tools lack that discovery and invocation surface. Leave declarations unchanged without verified eligibility. Native app access in the authoring session does not establish eligibility, and preview access does not establish hosted visitor consent.
+Workspace connectors require Site-specific eligibility discovery, allowed connector IDs and actions, manifest declarations, visitor sign-in and consent. You cannot discover eligible connectors or invoke them with `sites`. Leave declarations unchanged without verified eligibility. Native app access in the authoring session does not establish eligibility, and preview access does not establish hosted visitor consent.
 
 When supported elsewhere, keep connector calls request-scoped and server-side, with validated inputs, server-owned targets and private/no-store responses. Only `status: "success"` confirms a result. Reconnect only for `reauthentication_required`; an upstream failure may have completed a write, so verify before retrying. Requested browser writes require an explicit visitor action and `action_selection_mode: "all"` plus platform consent/permissions. Static builds cannot invoke connectors. Never deploy preview grants or substitute service access for visitor identity.
 

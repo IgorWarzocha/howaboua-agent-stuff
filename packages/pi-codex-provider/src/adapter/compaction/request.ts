@@ -30,9 +30,10 @@ import type { ProviderState } from "../state.ts";
 import type { ToolkitToolLayout } from "../../extension/tool-layout.ts";
 import { resolveFastModeServiceTier } from "../activation/fast-mode.ts";
 import { getCompactionTools } from "./tool-declarations.ts";
-import { resolveCanonicalCompactionPromptInput } from "../../providers/openai-codex/session-continuity.ts";
-import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
-import { prepareRequestAudioInput } from "../../providers/openai-codex/audio-input.ts";
+import {
+	hasCanonicalSession,
+	resolveCanonicalCompactionPromptInput,
+} from "../../providers/openai-codex/session-continuity.ts";
 import { prepareResponsesLiteConversationInput } from "../../providers/openai-codex/responses-lite.ts";
 import { codexReasoningUpdates } from "../reasoning-updates.ts";
 import { isPersistent, supportsPersistent } from "../../persistent/state.ts";
@@ -222,15 +223,13 @@ export async function resolveCanonicalCompactionReplay(args: {
 	sessionId: string;
 	model: Model<Api>;
 	identity?: { url: string; accountId: string } | undefined;
-	reconstructedInput: readonly ResponsesInputItem[];
+	prepareSamplingInput: () => ResponsesInputItem[];
 }) {
+	if (!hasCanonicalSession(args.sessionId))
+		return { decision: "no_state" as const };
 	// Match the last sampling request under its original policy. Reversing
 	// admission before validation could resurrect clips it already omitted.
-	const samplingInput = prepareRequestAudioInput(
-		args.reconstructedInput,
-		supportsAudioInput(args.model),
-		"response",
-	);
+	const samplingInput = args.prepareSamplingInput();
 	const reconstructedInput =
 		args.responsesFormat === "responses-lite"
 			? await prepareResponsesLiteConversationInput(

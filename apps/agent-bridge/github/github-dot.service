@@ -1,0 +1,15 @@
+[Unit]
+Description=Agent Bridge GitHub issue openings for Dot
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/.local/share/agent-bridge/relay
+EnvironmentFile=%h/.config/agent-bridge/github.env
+ExecStart=/usr/bin/node github.ts
+UMask=0077
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

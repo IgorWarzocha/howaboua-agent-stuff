@@ -10,7 +10,7 @@ pi install npm:@howaboua/pi-codex-provider
 
 Requires the latest Pi release and Node.js 22.19 or newer. Select an OpenAI Codex model in Pi and open `/codex-provider` for settings. Uses Pi's existing Codex login.
 
-For audio, select **GPT-6.3 Astra** and install [Pi Codex Conversion](../pi-codex-conversion). Ask Astra to listen to a local recording by path.
+For audio, select **GPT-6.3 Astra**. To record a message from your computer or phone, turn on **Native Audio Dictation** in [Pi Live Voice](../pi-live-voice#send-a-recording-to-astra). To ask Astra to listen to an existing file by path, install [Pi Codex Conversion](../pi-codex-conversion).
 
 If audio exceeds the combined limit, Pi trims clips Astra has already heard. Ordinary turns favour recent clips. OpenAI V2 compaction drops those first to keep more of the prompt eligible for cache reuse. Ask Astra to read a file again if you need it later.
 
@@ -45,7 +45,9 @@ Choose under `/codex-provider context`:
 | **Codex V2** | An encrypted OpenAI checkpoint and recent user messages. |
 | **Both** | The checkpoint plus a readable summary, at extra summarisation cost. |
 
-**Kept user messages** lets you keep 16k, 32k, or 64k of recent user messages verbatim alongside an encrypted checkpoint (default 64k). This is not the total context limit.
+**Kept user messages** sets a budget of 8k, 16k, 32k or 64k tokens for recent user messages kept verbatim alongside an encrypted checkpoint. The default is 64k. This is not the total context limit.
+
+If an extension adds temporary messages in `context_with_system`, load it before Pi Codex Conversion (or before Pi Codex Provider when using the provider alone). Once Pi converts those messages to user text, the provider can no longer distinguish them from your own messages and may need to reconstruct the compaction input.
 
 **Model context windows** lets you override local context window sizes for Codex models in Pi's `models.json` (saved globally).
 

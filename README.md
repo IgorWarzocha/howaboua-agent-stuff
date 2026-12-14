@@ -34,6 +34,10 @@ These tools run without a Pi session.
 | [Comms Viewer](./mcp/comms/viewer) | Browse and manage a Comms HTTP server in the terminal                                         |
 | [Better Skills](./mcp/skills)      | Search and read local skills and their references over MCP or the command line        |
 
+## Messaging
+
+[Agent Bridge](./apps/agent-bridge/) connects OpenClaw, Grok Bot, Hermes, ChatGPT Dot or a signed webhook to Discord and WhatsApp. Each Discord user chooses their own agents. On WhatsApp, the account owner chooses which agents can answer in each chat.
+
 ## Herdr
 
 Apps that run alongside Herdr. Each README covers requirements, installation and everyday use.

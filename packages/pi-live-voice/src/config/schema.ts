@@ -7,6 +7,7 @@ import {
 	GEMINI_TURN_COVERAGE,
 	type GeminiVoiceSection,
 	type GrokVoiceSection,
+	type NativeAudioSection,
 	OPENAI_REALTIME_VOICES,
 	OPENAI_V3_VOICES,
 	OPENAI_VOICE_MODELS,
@@ -28,6 +29,7 @@ import {
 	createDefaultVoiceConfig,
 	DEFAULT_GEMINI_VOICE_SECTION,
 	DEFAULT_GROK_VOICE_SECTION,
+	DEFAULT_NATIVE_AUDIO_SECTION,
 	DEFAULT_OPENAI_VOICE_SECTION,
 	DEFAULT_VOICE_CONTEXT_REASONING,
 	DEFAULT_VOICE_CONTEXT_SECTION,
@@ -181,6 +183,7 @@ export function validateShortcuts(shortcuts: VoiceShortcutsConfig): void {
 		["Dictation", shortcuts.dictation],
 		["Mute", shortcuts.mute],
 		["Server", shortcuts.server],
+		["Clips", shortcuts.clips],
 	] as const) {
 		if (!key) continue;
 		const normalized = normalizeShortcut(key);
@@ -225,12 +228,20 @@ function normalizeVoiceShortcuts(
 		}
 	}
 	const result: VoiceShortcutsConfig = {
+		clips: readShortcut("clips"),
 		voice: readShortcut("voice"),
 		dictation: readShortcut("dictation"),
 		dictationMode,
 		mute: readShortcut("mute"),
 		server: readShortcut("server"),
 	};
+	if (
+		(!strict || result.clips === base.clips) &&
+		[result.voice, result.dictation, result.mute, result.server].includes(
+			result.clips,
+		)
+	)
+		result.clips = "";
 	if (strict) validateShortcuts(result);
 	return result;
 }
@@ -643,6 +654,39 @@ function extractLegacyContext(
 	return Object.keys(extracted).length > 0 ? extracted : undefined;
 }
 
+export function normalizeNativeAudioSection(
+	value: unknown,
+	base: NativeAudioSection,
+	strict = false,
+): NativeAudioSection {
+	const result = { ...base };
+	if (!isRecord(value)) {
+		if (strict) throw new Error("Invalid Native Audio Dictation settings");
+		return result;
+	}
+	for (const [key, supplied] of Object.entries(value)) {
+		if (key === "enabled" || key === "sendOnFinish") {
+			if (typeof supplied === "boolean") result[key] = supplied;
+			else if (strict)
+				throw new Error(`Native Audio Dictation ${key} must be a boolean`);
+		} else if (key === "retentionDays") {
+			if (
+				typeof supplied === "number" &&
+				Number.isInteger(supplied) &&
+				supplied >= 1 &&
+				supplied <= 365
+			) {
+				result.retentionDays = supplied;
+			} else if (strict) {
+				throw new Error("Enter a whole number of days from 1 to 365");
+			}
+		} else if (strict) {
+			throw new Error(`Unknown Native Audio Dictation setting: ${key}`);
+		}
+	}
+	return result;
+}
+
 export function normalizeVoiceConfig(
 	value: unknown,
 	strict = false,
@@ -686,6 +730,14 @@ export function normalizeVoiceConfig(
 		: value["gemini"];
 	return {
 		provider: effectiveProvider,
+		nativeAudio:
+			value["nativeAudio"] === undefined
+				? { ...DEFAULT_NATIVE_AUDIO_SECTION }
+				: normalizeNativeAudioSection(
+						value["nativeAudio"],
+						DEFAULT_NATIVE_AUDIO_SECTION,
+						strict,
+					),
 		shortcuts:
 			value["shortcuts"] !== undefined
 				? normalizeVoiceShortcuts(
@@ -751,6 +803,7 @@ function stripGlobalOnlyProjectFields(
 ): Record<string, unknown> {
 	const next: Record<string, unknown> = { ...document };
 	delete next["shortcuts"];
+	delete next["nativeAudio"];
 	if (isRecord(next["openai"])) {
 		const openai: Record<string, unknown> = { ...next["openai"] };
 		delete openai["audioSetupCompleted"];

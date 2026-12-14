@@ -57,10 +57,13 @@ export async function createWebSocket(
 	headers: Record<string, string>,
 	env?: ProviderEnv,
 	signal?: AbortSignal,
+	resolvedProxy?: string | null,
 ) {
 	const [{ WebSocket }, proxy] = await Promise.all([
 		import("ws"),
-		resolveWebSocketProxyForTarget(url, env),
+		resolvedProxy === undefined
+			? resolveWebSocketProxyForTarget(url, env)
+			: resolvedProxy,
 	]);
 	const tunnel = proxy ? await createProxyTunnel(proxy) : undefined;
 	if (signal?.aborted) {

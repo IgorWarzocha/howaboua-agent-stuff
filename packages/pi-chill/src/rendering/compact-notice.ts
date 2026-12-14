@@ -15,7 +15,26 @@ import {
 
 type NoticeOptions = Pick<EntryRenderOptions, "expanded" | "keyHint"> & {
 	outputPad?: number;
+	labelColor?: "customMessageLabel" | "warning";
 };
+
+const BINDING_STATUS_KEYS = new Set(["protocol", "id", "title", "content"]);
+const TOOLKIT_UPDATE_KEYS = new Set([
+	"protocol",
+	"id",
+	"rootId",
+	"compactionId",
+	"content",
+	"tools",
+	"namespaces",
+	"unlisted",
+]);
+const TOOL_ENTRY_KEYS = new Set([
+	"name",
+	"description",
+	"contract",
+	"namespace",
+]);
 
 function record(value: unknown): Record<string, unknown> | undefined {
 	return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -34,11 +53,9 @@ export function compactEntryTitle(
 		typeof data["content"] !== "string"
 	)
 		return undefined;
-	if (type === "codex-notebook-status") {
+	if (type === "codex-notebook-status" || type === "vm-binding-status") {
 		const title = data["title"];
-		return Object.keys(data).every((key) =>
-			["protocol", "id", "title", "content"].includes(key),
-		) &&
+		return Object.keys(data).every((key) => BINDING_STATUS_KEYS.has(key)) &&
 			typeof title === "string" &&
 			title.trim() &&
 			data["content"].trim()
@@ -52,18 +69,7 @@ export function compactEntryTitle(
 	const namespaces = record(data["namespaces"]);
 	const unlisted = data["unlisted"];
 	if (
-		!Object.keys(data).every((key) =>
-			[
-				"protocol",
-				"id",
-				"rootId",
-				"compactionId",
-				"content",
-				"tools",
-				"namespaces",
-				"unlisted",
-			].includes(key),
-		) ||
+		!Object.keys(data).every((key) => TOOLKIT_UPDATE_KEYS.has(key)) ||
 		typeof rootId !== "string" ||
 		(compactionId !== null && typeof compactionId !== "string") ||
 		!Array.isArray(tools) ||
@@ -71,12 +77,11 @@ export function compactEntryTitle(
 			const tool = record(value);
 			return (
 				tool &&
-				Object.keys(tool).every((key) =>
-					["name", "description", "contract", "namespace"].includes(key),
-				) &&
-				["name", "description", "contract", "namespace"].every(
-					(key) => typeof tool[key] === "string",
-				)
+				Object.keys(tool).every((key) => TOOL_ENTRY_KEYS.has(key)) &&
+				typeof tool["name"] === "string" &&
+				typeof tool["description"] === "string" &&
+				typeof tool["contract"] === "string" &&
+				typeof tool["namespace"] === "string"
 			);
 		}) ||
 		!namespaces ||
@@ -87,6 +92,55 @@ export function compactEntryTitle(
 	)
 		return undefined;
 	return `${data["id"] === rootId ? "Tools" : "Tools updated"} · ${tools.length}`;
+}
+
+class CompactNoticeBox extends Box {
+	private pad = 0;
+	private open: boolean | undefined;
+	private opened: Container | undefined;
+	private readonly outputPad: number;
+	private readonly view: { expanded: boolean; open: boolean };
+	private readonly closed: {
+		invalidate(): void;
+		render(width: number): readonly string[];
+	};
+	private readonly createOpened: () => Container;
+
+	constructor(
+		outputPad: number,
+		view: { expanded: boolean; open: boolean },
+		closed: {
+			invalidate(): void;
+			render(width: number): readonly string[];
+		},
+		createOpened: () => Container,
+		bgFn: (text: string) => string,
+	) {
+		super(0, 0, bgFn);
+		this.outputPad = outputPad;
+		this.view = view;
+		this.closed = closed;
+		this.createOpened = createOpened;
+	}
+
+	override invalidate(): void {
+		this.opened?.invalidate();
+		super.invalidate();
+	}
+
+	override render(width: number): readonly string[] {
+		if (width < 1) return [];
+		const nextPad = Math.min(this.outputPad, Math.floor((width - 1) / 2));
+		if (this.pad !== nextPad) this.setPaddingX((this.pad = nextPad));
+		if (this.open !== this.view.open) {
+			this.open = this.view.open;
+			this.clear();
+			this.addChild(
+				this.open ? (this.opened ??= this.createOpened()) : this.closed,
+			);
+		}
+		return super.render(width);
+	}
 }
 
 export function createCompactNoticeRenderer() {
@@ -105,7 +159,12 @@ export function createCompactNoticeRenderer() {
 		key: object,
 		title: string,
 		content: string,
-		{ expanded, keyHint, outputPad = 1 }: NoticeOptions,
+		{
+			expanded,
+			keyHint,
+			outputPad = 1,
+			labelColor = "customMessageLabel",
+		}: NoticeOptions,
 		theme: Theme,
 	): MouseRegion {
 		// Pi rebuilds the component on invalidation; only a global toggle resets clicks.
@@ -131,33 +190,26 @@ export function createCompactNoticeRenderer() {
 					showHint ? titleWidth : width,
 					"…",
 				);
-				return [theme.fg("customMessageLabel", text) + (showHint ? hint : "")];
+				return [theme.fg(labelColor, text) + (showHint ? hint : "")];
 			},
 		};
-		const opened = new Container();
-		opened.addChild(
-			new Text(theme.fg("customMessageLabel", `▾ ${label}`), 0, 0),
+		const createOpened = () => {
+			const opened = new Container();
+			opened.addChild(new Text(theme.fg(labelColor, `▾ ${label}`), 0, 0));
+			opened.addChild(
+				new Markdown(content, 0, 0, getMarkdownTheme(), {
+					color: (text) => theme.fg("customMessageText", text),
+				}),
+			);
+			return opened;
+		};
+		const box = new CompactNoticeBox(
+			outputPad,
+			view,
+			closed,
+			createOpened,
+			(text) => theme.bg("customMessageBg", text),
 		);
-		opened.addChild(
-			new Markdown(content, 0, 0, getMarkdownTheme(), {
-				color: (text) => theme.fg("customMessageText", text),
-			}),
-		);
-		let pad = 0;
-		let open: boolean | undefined;
-		const box = new (class extends Box {
-			override render(width: number): readonly string[] {
-				if (width < 1) return [];
-				const nextPad = Math.min(outputPad, Math.floor((width - 1) / 2));
-				if (pad !== nextPad) this.setPaddingX((pad = nextPad));
-				if (open !== view.open) {
-					open = view.open;
-					this.clear();
-					this.addChild(open ? opened : closed);
-				}
-				return super.render(width);
-			}
-		})(0, 0, (text) => theme.bg("customMessageBg", text));
 		return new MouseRegion(box, (event) => {
 			if (event.type !== "click" || event.button !== "left") return undefined;
 			view.open = !view.open;

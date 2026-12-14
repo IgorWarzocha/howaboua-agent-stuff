@@ -28,8 +28,6 @@ import { DEFAULT_CODEX_BASE_URL } from "./openai-codex/constants.ts";
 import {
 	applyResponsesLiteRequest,
 	applyResponsesLiteWebSocketMetadata,
-	isResponsesLiteRequest,
-	namespaceExistingResponsesLiteRequest,
 	prepareResponsesLiteRequestImages,
 } from "./openai-codex/responses-lite.ts";
 import type {
@@ -63,12 +61,12 @@ import {
 } from "./openai-responses/compaction-v2-feature.ts";
 import { normalizeResponsesToolHistory } from "./openai-responses/tool-history.ts";
 import { assertRemoteDeliveryPairs } from "../adapter/protected-delivery/protected-delivery-protocol.ts";
-import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
-import { prepareRequestAudioInput } from "./openai-codex/audio-input.ts";
+import { projectVoiceAttachments } from "./openai-codex/voice-attachments.ts";
 import { createCodexTransportStream } from "./openai-codex/transport-recovery.ts";
 import {
 	getEffectiveCodexTransport,
 	type CodexProviderRuntimeConfig,
+	type CodexTransportRecoveryDependencies,
 } from "./openai-codex/transport/request.ts";
 
 export { closeOpenAICodexWebSocketSessions };
@@ -90,6 +88,7 @@ registerSessionResourceCleanup((sessionId) => {
 });
 
 async function prepareCodexRequestBody<TApi extends Api>(
+	pi: ExtensionAPI,
 	model: Model<TApi>,
 	context: TranscriptContext,
 	options: OpenAICodexStreamOptions | undefined,
@@ -99,22 +98,19 @@ async function prepareCodexRequestBody<TApi extends Api>(
 	const nextBody = await options?.onPayload?.(body, model);
 	if (nextBody !== undefined) body = nextBody as ResponsesBody;
 	if (responsesLite) {
-		body = isResponsesLiteRequest(body)
-			? namespaceExistingResponsesLiteRequest({
-					...body,
-					parallel_tool_calls: false,
-				})
-			: applyResponsesLiteRequest(body);
+		body = applyResponsesLiteRequest(body);
 		body = await prepareResponsesLiteRequestImages(
 			body,
 			codexCacheSessionId(options),
 		);
 	}
 	if (body.input) {
-		const preparedAudio = prepareRequestAudioInput(
+		const preparedAudio = projectVoiceAttachments(
+			pi,
+			model,
 			body.input,
-			supportsAudioInput(model),
-		);
+			body.model,
+		).prepare();
 		if (preparedAudio !== body.input) body = { ...body, input: preparedAudio };
 	}
 	if (!body.previous_response_id) {
@@ -236,6 +232,7 @@ export function registerOpenAICodexCustomProvider(
 		turnState?: CodexTurnState | undefined;
 		onPreparedPayload?: ((payload: ResponsesBody) => void) | undefined;
 		beforeRequestSend?: BeforeCodexRequestSend | undefined;
+		takePromptHandshake?: CodexTransportRecoveryDependencies["takePromptHandshake"];
 		getDiagnostics?:
 			| ((sessionId: string | undefined) => CodexDiagnosticsSink | undefined)
 			| undefined;
@@ -265,7 +262,8 @@ export function registerOpenAICodexCustomProvider(
 			requestOptions = { ...requestOptions, orderSystemMessage };
 		}
 		const stream = createCodexTransportStream(model, context, requestOptions, {
-			prepareRequestBody: prepareCodexRequestBody,
+			takePromptHandshake: options.takePromptHandshake,
+			prepareRequestBody: (...args) => prepareCodexRequestBody(pi, ...args),
 			...(options.getConfig ? { getConfig: options.getConfig } : {}),
 			responsesLite: options.responsesFormat(model) === "responses-lite",
 			...(options.turnState ? { turnState: options.turnState } : {}),

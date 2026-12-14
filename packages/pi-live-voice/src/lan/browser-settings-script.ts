@@ -29,6 +29,9 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
   const geminiAutomaticFields = geminiAutomatic.querySelectorAll('[data-gemini-key]');
   const contextModelSelect = form.elements.namedItem('contextModel');
   const refreshCompactionInput = form.elements.namedItem('refreshAfterCompaction');
+  const nativeAudioInput = form.elements.namedItem('nativeAudio');
+  const sendOnFinishInput = form.elements.namedItem('nativeAudioSendOnFinish');
+  const retentionInput = form.elements.namedItem('nativeAudioRetentionDays');
   const voiceModels = ${JSON.stringify(OPENAI_VOICE_MODEL_OPTIONS)};
   const providerLabels = ${JSON.stringify(VOICE_PROVIDER_LABELS)};
   const providerIcons = ${JSON.stringify(LAN_VOICE_PROVIDER_ICONS)};
@@ -88,13 +91,6 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     chipIcon.innerHTML = Object.hasOwn(providerIcons, provider) ? providerIcons[provider] : '';
     chipLabel.textContent = voice ? label + ' · ' + voice : label;
     providerChip.hidden = false;
-  };
-
-  const request = async (options) => {
-    const response = await fetch('/api/settings', options);
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not load settings');
-    return result;
   };
 
   const fillSelect = (name, choices, current) => {
@@ -195,6 +191,17 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     if (loaded && !busy) setStatus('Unsaved changes');
   });
 
+  const displayNativeAudio = (settings) => {
+    nativeAudioInput.checked = nativeAudioInput.defaultChecked = settings.enabled;
+    sendOnFinishInput.checked = sendOnFinishInput.defaultChecked = settings.sendOnFinish === true;
+    retentionInput.value = retentionInput.defaultValue = String(settings.retentionDays);
+  };
+  client.on('nativeAudio', ({nativeAudio}) => {
+    if (nativeAudioInput.checked === nativeAudioInput.defaultChecked && sendOnFinishInput.checked === sendOnFinishInput.defaultChecked && retentionInput.value === retentionInput.defaultValue) {
+      displayNativeAudio(nativeAudio);
+    }
+  });
+
   const display = (data) => {
     const availableProviders = new Set(data.providers || []);
     for (const choice of providerChoices) {
@@ -206,6 +213,8 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     }
     setProvider(data.provider);
     updateProviderChip(data);
+    audio.updateMode(data.nativeAudio);
+    displayNativeAudio(data.nativeAudio);
 
     const textModels = data.contextModels.map((model) => {
       const value = modelId(model);
@@ -275,7 +284,7 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     setBusy(true);
     setStatus('Loading…');
     try {
-      display(await request());
+      display(await requestVoiceSettings());
       setStatus('Applies on next start');
     } catch (error) {
       setStatus(error.message, 'error');
@@ -304,6 +313,11 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     const provider = getProvider();
     const payload = {
       provider,
+      nativeAudio: {
+        enabled: nativeAudioInput.checked !== nativeAudioInput.defaultChecked ? nativeAudioInput.checked : undefined,
+        sendOnFinish: sendOnFinishInput.checked !== sendOnFinishInput.defaultChecked ? sendOnFinishInput.checked : undefined,
+        retentionDays: retentionInput.value !== retentionInput.defaultValue ? retentionInput.valueAsNumber : undefined,
+      },
       context: {
         model: contextModelSelect.value,
         reasoning: form.elements.namedItem('contextReasoning').value,
@@ -358,7 +372,7 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     setBusy(true);
     setStatus('Saving…');
     try {
-      display(await request({ method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(payload) }));
+      display(await requestVoiceSettings({ method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(payload) }));
       setStatus('Saved · applies on next start', 'saved');
     } catch (error) {
       setStatus(error.message, 'error');

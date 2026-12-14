@@ -11,6 +11,10 @@ import {
 
 type WireItem = Record<string, unknown>;
 type AudioPart = ResponsesInputAudioItem | { type: "input_text"; text: string };
+export interface DeferredAudio {
+	hydratedBytes: number;
+	load(): AudioPart;
+}
 interface AudioSlot {
 	itemIndex: number;
 	partIndex: number;
@@ -84,6 +88,14 @@ function audioSlots(input: readonly unknown[]): AudioSlot[] {
 		}
 	}
 	return slots;
+}
+
+// Newest first, like the retry selector. Required uploads are never evicted.
+export function userAudioSlots(input: readonly unknown[]) {
+	return audioSlots(input).filter(({ itemIndex }) => {
+		const item = input[itemIndex];
+		return isRecord(item) && item["role"] === "user";
+	});
 }
 
 function preparePart(
@@ -229,6 +241,7 @@ export function prepareRequestAudioInput<T>(
 	input: readonly T[],
 	supportsAudio: boolean,
 	kind: "response" | "compaction" = audioRequestKind(input),
+	deferred?: WeakMap<WireItem, DeferredAudio>,
 ): T[] {
 	const slots = audioSlots(input);
 	if (!slots.length) return input as T[];
@@ -243,10 +256,10 @@ export function prepareRequestAudioInput<T>(
 	for (const reserve of [true, false]) {
 		for (const slot of slots) {
 			if (slot.required !== reserve) continue;
-			const { replacement, hydratedBytes } = preparePart(
-				slot.part,
-				supportsAudio,
-			);
+			const lazy = deferred?.get(slot.part);
+			const { replacement, hydratedBytes } = lazy
+				? { replacement: undefined, hydratedBytes: lazy.hydratedBytes }
+				: preparePart(slot.part, supportsAudio);
 			if (replacement) edit(edits, slot, replacement);
 			if (hydratedBytes === undefined) continue;
 			if (
@@ -255,6 +268,7 @@ export function prepareRequestAudioInput<T>(
 				hydratedBytes <= remaining
 			) {
 				remaining = Math.max(0, remaining - hydratedBytes);
+				if (lazy) edit(edits, slot, lazy.load());
 			} else {
 				edit(edits, slot, null);
 				firstEviction = Math.min(firstEviction, slot.itemIndex);

@@ -9,7 +9,11 @@
 		"denyWarnings": true,
 		"reportUnusedDisableDirectives": "error"
 	},
-	"ignorePatterns": ["**/dist/**", "**/vendor/**"],
+	"ignorePatterns": [
+		"**/dist/**",
+		"**/vendor/**",
+		"apps/agent-bridge/herdr/mcp/**"
+	],
 	"rules": {
 		"typescript/no-floating-promises": [
 			"error",

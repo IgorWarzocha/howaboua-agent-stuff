@@ -19,10 +19,9 @@ export type LunaCacheKeepaliveMinutes = 0 | 5 | 10 | 15;
 export type LunaCacheKeepaliveIntervalMinutes = 2.5 | 4.5;
 export type CacheKeepaliveIntervalMinutes = 25 | 55;
 export type CompactionMethod = "pi" | "v2" | "both";
-export type V2UserMessageRetention = 16 | 32 | 64;
-
-export const V2_USER_MESSAGE_RETENTION_OPTIONS: readonly V2UserMessageRetention[] =
-	[16, 32, 64];
+export const V2_USER_MESSAGE_RETENTION_OPTIONS = [8, 16, 32, 64] as const;
+export type V2UserMessageRetention =
+	(typeof V2_USER_MESSAGE_RETENTION_OPTIONS)[number];
 export const LUNA_CACHE_KEEPALIVE_MINUTES_OPTIONS: readonly LunaCacheKeepaliveMinutes[] =
 	[0, 5, 10, 15];
 

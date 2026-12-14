@@ -7,12 +7,16 @@ import {
 	activityEntryTypes,
 	activityMessageTypes,
 	hasCodeModeError,
+	isActivityMessageType,
+	standaloneEntryTypes,
+	standaloneMessageTypes,
 } from "./src/activity/policy.js";
 import { ActivityTimeline } from "./src/activity/timeline.js";
 import {
 	activityEntryRenderer,
 	activityMessageRenderer,
 } from "./src/rendering/notices.js";
+import { standaloneNoticeRenderers } from "./src/rendering/standalone-notices.js";
 import { ActivityRenderers } from "./src/rendering/tools.js";
 import { watchNoticeRenderer } from "./src/rendering/watch-notices.js";
 
@@ -86,6 +90,15 @@ export default function (pi: ExtensionAPI) {
 	pi.registerMessageRenderer("github-watch", (message, options, theme) =>
 		tui && enabled ? watchRenderer(message, options, theme) : undefined,
 	);
+	const standalone = standaloneNoticeRenderers(() => enabled);
+	for (const type of standaloneMessageTypes)
+		pi.registerMessageRenderer(type, (message, options, theme) =>
+			tui ? standalone.messageRenderer(message, options, theme) : undefined,
+		);
+	for (const type of standaloneEntryTypes)
+		pi.registerEntryRenderer(type, (entry, options, theme) =>
+			tui ? standalone.entryRenderer(entry, options, theme) : undefined,
+		);
 	pi.registerCommand("chill", {
 		description: "Toggle folded activity for this session",
 		handler: async (_args, ctx) => {
@@ -97,9 +110,11 @@ export default function (pi: ExtensionAPI) {
 			if (tui) {
 				ctx.ui.setHiddenThinkingLabel(enabled ? "" : undefined);
 				// Markdown caches before transformation; toggles need full invalidation.
-				redraw?.(true);
+				if (redraw) redraw(true);
+				else timeline.refresh();
+			} else {
+				timeline.refresh();
 			}
-			timeline.refresh();
 		},
 	});
 	pi.on("session_start", (_event, ctx) => {
@@ -108,7 +123,8 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("session_tree", (_event, ctx) => restore(ctx));
 	pi.on("session_before_compact", (_event, ctx) => {
-		timeline.reconcileMessages(ctx.sessionManager.buildContextEntries());
+		if (timeline.hasUnboundMessages())
+			timeline.reconcileMessages(ctx.sessionManager.buildContextEntries());
 	});
 	pi.on("session_compact", (_event, ctx) => {
 		const ids = new Set<string>();
@@ -140,7 +156,7 @@ export default function (pi: ExtensionAPI) {
 			tui &&
 			message.role === "custom" &&
 			message.display &&
-			activityMessageTypes.some((type) => type === message.customType)
+			isActivityMessageType(message.customType)
 		) {
 			timeline.addMessage(message, true);
 			progress();
@@ -156,21 +172,24 @@ export default function (pi: ExtensionAPI) {
 		const update = event.assistantMessageEvent;
 		if (event.message.role === "assistant")
 			timeline.assistantUpdated(event.message.content);
-		if (
-			update.type === "thinking_start" ||
-			update.type === "thinking_delta" ||
-			update.type === "thinking_end"
-		) {
+		let changed = false;
+		if (update.type === "thinking_start") {
+			timeline.current.stage.startThinking(update.contentIndex);
 			const block = update.partial.content[update.contentIndex];
-			timeline.current.stage.thinking(
-				update.type === "thinking_end"
-					? update.content
-					: block?.type === "thinking"
-						? block.thinking
-						: "",
+			if (block?.type === "thinking" && block.thinking)
+				changed = timeline.current.stage.thinkingDelta(
+					block.thinking,
+					update.contentIndex,
+				);
+		} else if (update.type === "thinking_delta") {
+			changed = timeline.current.stage.thinkingDelta(
+				update.delta,
+				update.contentIndex,
 			);
+		} else if (update.type === "thinking_end") {
+			changed = timeline.current.stage.thinking(update.content);
 		} else return;
-		progress();
+		if (changed) progress();
 	});
 	pi.on("tool_execution_start", (event) => {
 		if (!tui || event.toolName === "new_context") return;
@@ -189,8 +208,8 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("tool_execution_update", (event) => {
 		if (!tui || event.toolName === "new_context") return;
-		timeline.current?.stage.update(event.toolCallId, event.partialResult);
-		progress();
+		if (timeline.current?.stage.update(event.toolCallId, event.partialResult))
+			progress();
 	});
 	pi.on("tool_execution_end", (event) => {
 		if (!tui || event.toolName === "new_context") return;
@@ -231,7 +250,8 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("agent_settled", (event, ctx) => {
 		stopTimer();
-		timeline.reconcileMessages(ctx.sessionManager.buildContextEntries());
+		if (timeline.hasUnboundMessages())
+			timeline.reconcileMessages(ctx.sessionManager.buildContextEntries());
 		timeline.finish(Date.now(), event.aborted ? "interrupted" : outcome);
 	});
 	pi.on("session_shutdown", () => {

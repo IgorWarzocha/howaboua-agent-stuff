@@ -1,0 +1,5 @@
+- Keep routing agent-neutral. Connector-specific validation, authentication and delivery belong in `connectors/`, not in the mention listener.
+- Never run `main.ts` as a check. It logs in to Discord and syncs slash commands. Tests must not send to real agents or bind sockets.
+- Keep a small offline core for consequential behaviour the bridge owns. Use real local state. No provider mocks, wiring snapshots or tests that just repeat a type check. Trace production wiring in review and leave provider acceptance to a user-authorised Discord trial.
+- Keep SQLite mutations synchronous and multi-statement changes transactional. Never await inside a transaction.
+- `skills/discord-bridge/SKILL.md` is installed on the receiving agent, not used to develop this repo. Keep it connector-neutral and its callback instructions consistent with `payload.ts` and `replies.ts`. Keep conversation history, parent, burst and earlier-channel text separate from active requests.

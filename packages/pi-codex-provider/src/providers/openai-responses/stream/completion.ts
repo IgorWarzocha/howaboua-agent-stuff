@@ -1,8 +1,8 @@
 import {
-	appendAssistantMessageDiagnostic,
-	calculateCost,
 	type Api,
 	type AssistantMessage,
+	appendAssistantMessageDiagnostic,
+	calculateCost,
 	type Model,
 } from "@earendil-works/pi-ai";
 import type { ResponseStreamEvent } from "openai/resources/responses/responses.js";
@@ -87,25 +87,26 @@ function recordReasoningRemovals(
 	transformations: unknown,
 ): void {
 	if (!Array.isArray(transformations)) return;
-	const removals = (transformations as unknown[]).flatMap((item) => {
-		if (!item || typeof item !== "object") return [];
-		const { type, action, reason, id } = item as Record<string, unknown>;
+	// Pi counts entries, not a count field, and displays each reason once.
+	const removals: { type: "reasoning"; reason?: string }[] = [];
+	const reasons = new Set<string>();
+	for (const item of transformations as unknown[]) {
+		if (!item || typeof item !== "object") continue;
+		const { type, action, reason } = item as Record<string, unknown>;
 		// Older models routinely drop earlier turns by design.
 		if (
 			type !== "reasoning" ||
 			action !== "removed" ||
 			reason === "turn_boundary"
 		)
-			return [];
-		return [
-			{
-				type,
-				action,
-				...(typeof id === "string" ? { id } : {}),
-				...(typeof reason === "string" ? { reason } : {}),
-			},
-		];
-	});
+			continue;
+		if (typeof reason === "string" && !reasons.has(reason)) {
+			reasons.add(reason);
+			removals.push({ type, reason });
+		} else {
+			removals.push({ type });
+		}
+	}
 	if (removals.length > 0)
 		appendAssistantMessageDiagnostic(output, {
 			type: "openai_input_transformations",

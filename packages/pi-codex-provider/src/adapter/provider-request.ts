@@ -16,7 +16,7 @@ import { assertRemoteDeliveryPairs } from "./protected-delivery/protected-delive
 import {
 	applyResponsesLiteRequest,
 	RESPONSES_LITE_HEADER,
-	type ResponsesLiteCompatibleBody,
+	isResponsesLiteCompatibleBody,
 } from "../providers/openai-codex/responses-lite.ts";
 import {
 	rewriteRelationshipHeaders,
@@ -27,7 +27,7 @@ function applyCodexRuntimePayload(
 	payload: unknown,
 	responsesLite: boolean,
 ): unknown {
-	return responsesLite && isCodeModeCompatibleBody(payload)
+	return responsesLite && isResponsesLiteCompatibleBody(payload)
 		? applyResponsesLiteRequest(payload)
 		: payload;
 }
@@ -87,7 +87,7 @@ export async function rewriteCodexProviderRequest(
 	}
 	if (
 		!ownsCodexTransport &&
-		isCodeModeCompatibleBody(rewrittenPayload) &&
+		isResponsesLiteCompatibleBody(rewrittenPayload) &&
 		assertRemoteDeliveryPairs(rewrittenPayload.input) > 0
 	)
 		throw new Error(
@@ -103,19 +103,8 @@ export async function rewriteCodexProviderRequest(
 				ctx,
 				// Our Codex stream omits the key when the request is uncached.
 				!ownsCodexTransport ||
-					(isCodeModeCompatibleBody(payload) &&
+					(isResponsesLiteCompatibleBody(payload) &&
 						typeof payload["prompt_cache_key"] === "string"),
 			)
 		: finalPayload;
-}
-
-function isCodeModeCompatibleBody(
-	value: unknown,
-): value is ResponsesLiteCompatibleBody {
-	return (
-		typeof value === "object" &&
-		value !== null &&
-		typeof (value as { model?: unknown }).model === "string" &&
-		Array.isArray((value as { input?: unknown }).input)
-	);
 }
