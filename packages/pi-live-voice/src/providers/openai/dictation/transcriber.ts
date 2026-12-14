@@ -9,6 +9,8 @@ import { TRANSCRIPTION_MODEL } from "../openai/constants.ts";
 
 const MIN_AUDIO_BYTES = 4_800;
 const COMPLETION_TIMEOUT_MS = 10_000;
+const CLIP_UPLOAD_TIMEOUT_MS = 120_000;
+const CLIP_COMPLETION_TIMEOUT_MS = 60_000;
 const MAX_TRANSCRIPTION_EVENT_BYTES = 72 * 1024;
 const MAX_TRANSCRIPT_BYTES = 64 * 1024;
 
@@ -32,6 +34,7 @@ export class CodexDictationTranscriber {
 	private state: TranscriberState = "idle";
 	private socket: WebSocketLike | undefined;
 	private audioBytes = 0;
+	private onClipCommitted: (() => void) | undefined;
 	private completion:
 		| ReturnType<typeof Promise.withResolvers<string | undefined>>
 		| undefined;
@@ -112,7 +115,7 @@ export class CodexDictationTranscriber {
 		);
 	}
 
-	async finish(): Promise<string | undefined> {
+	async finish(source: "live" | "clip" = "live"): Promise<string | undefined> {
 		if (this.state !== "recording" || !this.socket) {
 			await this.close();
 			return undefined;
@@ -125,20 +128,29 @@ export class CodexDictationTranscriber {
 		}
 		const completion = Promise.withResolvers<string | undefined>();
 		this.completion = completion;
-		this.socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
 		let timeout: ReturnType<typeof setTimeout> | undefined;
+		const setDeadline = (ms: number, phase: string) => {
+			clearTimeout(timeout);
+			timeout = setTimeout(
+				() =>
+					completion.reject(new Error(`Codex dictation ${phase} timed out`)),
+				ms,
+			);
+		};
 		try {
-			return await Promise.race([
-				completion.promise,
-				new Promise<never>((_resolve, reject) => {
-					timeout = setTimeout(
-						() => reject(new Error("Codex dictation transcription timed out")),
-						COMPLETION_TIMEOUT_MS,
-					);
-				}),
-			]);
+			if (source === "clip") {
+				// A saved clip can still be queued locally when we send the commit.
+				setDeadline(CLIP_UPLOAD_TIMEOUT_MS, "clip upload");
+				this.onClipCommitted = () =>
+					setDeadline(CLIP_COMPLETION_TIMEOUT_MS, "transcription");
+			} else {
+				setDeadline(COMPLETION_TIMEOUT_MS, "transcription");
+			}
+			this.socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
+			return await completion.promise;
 		} finally {
-			if (timeout) clearTimeout(timeout);
+			clearTimeout(timeout);
+			this.onClipCommitted = undefined;
 			if (this.completion === completion) this.completion = undefined;
 			await this.close();
 		}
@@ -187,6 +199,11 @@ export class CodexDictationTranscriber {
 		}
 		if (event["type"] === "error") {
 			this.fail(new Error(remoteError(event)));
+			return;
+		}
+		if (event["type"] === "input_audio_buffer.committed") {
+			this.onClipCommitted?.();
+			this.onClipCommitted = undefined;
 			return;
 		}
 		if (

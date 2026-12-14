@@ -25,7 +25,7 @@ export async function transcribeNativeAudio(
 		await session.start(auth);
 		signal.throwIfAborted();
 		for (const chunk of clipPcmChunks(wav)) session.append(chunk);
-		const text = (await session.finish())?.trim();
+		const text = (await session.finish("clip"))?.trim();
 		signal.throwIfAborted();
 		if (!text)
 			throw (
