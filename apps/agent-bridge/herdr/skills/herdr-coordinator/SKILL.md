@@ -43,7 +43,7 @@ Use the executable name on `PATH` (or a `herdr-core` template name) as `program`
 
 ## Coordinating through Herdr
 
-Use the operator's existing preferences and permissions. For terminal and remote machine controls, read `herdr_skill(topic: "core")` (`hc --skill`). For window layout, read `herdr_skill(topic: "app")` (`herdr-app --skill`). These are CLI references, not additional Dot tools. Never spawn a shell to work around a missing tool.
+Use the operator's existing preferences and permissions. When available, use Herdr App directly for the layout the operator sees, including placing a visible split beside a specific pane. Use Herdr Core (`hc`) for background terminals, agent jobs and remote machine controls. For unfamiliar controls, look up the matching installed guide with `herdr_skill(topic: "app")` or `herdr_skill(topic: "core")`. These are CLI references, not additional Dot tools. Never spawn a shell to work around a missing tool.
 
 1. **Discover first.** Call `herdr_targets` (pass `machine` or `workspace` when known; pass `include_all: true` to see non-agent shells and dev servers for `herdr_read`). Check `name`, `where`, `status`, `queue_depth` and `capabilities`.
 2. **Reuse or spawn.** Prefer an existing ready (`idle` or `done`) agent in the target workspace unless isolation is requested. If none exists and your autonomy rules allow it, call `herdr_spawn` with `program` (from the harness list above), `workspace` (exact absolute path) and optional `machine`/`name`. Wait briefly and verify readiness with `herdr_targets` or `herdr_read` before delegating.
