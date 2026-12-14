@@ -14,13 +14,13 @@ Requires the latest Pi release. The extension takes effect in the interactive te
 
 Chill starts on. `/chill` toggles the current session immediately, including while working. It does not reload or change saved preferences. Turning it back on folds existing activity again.
 
-Load Chill before Shepherdr, Subdir Agents and Codex Conversion to fold their notices too. Extensions loaded earlier keep their own notice presentation.
+Load Chill before Shepherdr, Subdir Agents, Agent Comms, Live Voice, Codex Conversion and Codex Provider to fold or compact their notices too. Extensions loaded earlier keep their own notice presentation.
 
 ## Progress
 
 Routine tool calls share a muted block: `Working · duration`, then `Worked · duration` when the response settles. Interrupted work says `Stopped`. The block shows current and recent tools, including nested Code and Notebook calls, with the current file, command or reasoning heading below.
 
-Shepherdr messages and supported extension notices join the same block. Sender names and worker states stay visible. Restored sessions mark estimated durations with `~`.
+Shepherdr messages and lifecycle notices, background shell completions, VM/TS binding status entries and supported context updates join the same block. Sender names, worker states and failures stay visible. Restored sessions mark estimated durations with `~`.
 
 ## Inspect activity
 
@@ -33,9 +33,9 @@ Details you open stay open when work finishes. Inline images remain under their 
 
 ## What stays visible
 
-Assistant commentary, final answers, Board activity, notes-saved notices and host disconnection notifications remain outside the folded block. `new_context` also stays visible, keeping activity on either side of a context rollover separate.
+Assistant commentary, final answers, Board activity, notes-saved notices, reply reactions, Grok hosted results, voice transcripts and host disconnection notifications remain outside the folded block. `new_context` also stays visible, keeping activity on either side of a context rollover separate.
 
-With Codex Conversion loaded, GitHub Actions completion notices stay in place as compact rows. Click a row or use `Ctrl+O` to read the full notification. Without Codex Conversion, notifications keep their native display, as do other GitHub watch messages.
+Context window banners/reminders, Live Voice mode/context/web-search notices and GitHub Actions completion notices stay in place as compact expandable rows (urgent context reminders stay warning-coloured). Click a row or use `Ctrl+O` to read the full notice; turning Chill off with `/chill` restores their native boxes.
 
 Reasoning bodies are hidden while Chill is on. `Ctrl+T` does not reveal them. Turn Chill off with `/chill` to restore native reasoning display. Your saved thinking preference and stored reasoning are unchanged.
 

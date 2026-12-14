@@ -13,8 +13,9 @@ export function watchNoticeRenderer(): MessageRenderer {
 	const views = new WeakMap<object, { expanded: boolean; open: boolean }>();
 	return (message, { expanded, outputPad }, theme) => {
 		if (typeof message.content !== "string") return undefined;
+		const content = message.content;
 		// Recognise the complete watcher result, not arbitrary text claiming success.
-		const match = message.content.match(
+		const match = content.match(
 			/^GitHub Actions: ([a-z_]+) \(attempt (\d+)\) at (https:\/\/github\.com\/([^\s/]+\/[^\s/]+)\/actions\/runs\/(\d+))\. Read details with gh run view \5 --repo \4\.$/,
 		);
 		if (!match) return undefined;
@@ -37,11 +38,17 @@ export function watchNoticeRenderer(): MessageRenderer {
 				0,
 			);
 		const closed = heading(false);
-		const opened = new Container();
-		opened.addChild(heading(true));
-		opened.addChild(
-			new Markdown(message.content, outputPad, 0, getMarkdownTheme()),
-		);
+		let opened: Container | undefined;
+		const getOpened = () => {
+			if (!opened) {
+				opened = new Container();
+				opened.addChild(heading(true));
+				opened.addChild(
+					new Markdown(content, outputPad, 0, getMarkdownTheme()),
+				);
+			}
+			return opened;
+		};
 		let cached:
 			| { width: number; open: boolean; lines: readonly string[] }
 			| undefined;
@@ -49,14 +56,14 @@ export function watchNoticeRenderer(): MessageRenderer {
 			invalidate() {
 				cached = undefined;
 				closed.invalidate();
-				opened.invalidate();
+				opened?.invalidate();
 			},
 			render(width: number) {
 				if (cached?.width !== width || cached.open !== state.open) {
 					cached = {
 						width,
 						open: state.open,
-						lines: (state.open ? opened : closed).render(width),
+						lines: (state.open ? getOpened() : closed).render(width),
 					};
 				}
 				return cached.lines;

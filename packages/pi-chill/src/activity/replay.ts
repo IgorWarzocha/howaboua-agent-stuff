@@ -1,9 +1,9 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { ActivityGroup } from "./group.js";
 import {
-	activityEntryTypes,
-	activityMessageTypes,
 	hasCodeModeError,
+	isActivityEntryType,
+	isActivityMessageType,
 } from "./policy.js";
 import type { ActivityTimeline } from "./timeline.js";
 
@@ -19,10 +19,7 @@ export function replayActivity(
 	for (const entry of entries) {
 		const time = Date.parse(entry.timestamp);
 		if (Number.isFinite(time)) endedAt = time;
-		if (
-			entry.type === "custom" &&
-			activityEntryTypes.some((type) => type === entry.customType)
-		) {
+		if (entry.type === "custom" && isActivityEntryType(entry.customType)) {
 			if (inTurn)
 				timeline.current ??= new ActivityGroup(startedAt ?? endedAt, true);
 			timeline.addEntry(entry, true);
@@ -30,10 +27,7 @@ export function replayActivity(
 		}
 		if (entry.type === "custom_message") {
 			customKickoff = undefined;
-			if (
-				entry.display &&
-				activityMessageTypes.some((type) => type === entry.customType)
-			) {
+			if (entry.display && isActivityMessageType(entry.customType)) {
 				if (inTurn)
 					timeline.current ??= new ActivityGroup(startedAt ?? endedAt, true);
 				const group = timeline.addMessage(
