@@ -16,7 +16,7 @@ Compare this repository with the relevant current Codex owner when request shape
 
 Resolve the installed `@earendil-works/pi-coding-agent` and `pi-ai` versions. Read their current extension, compaction, session, and SDK docs, then trace the corresponding source under `packages/coding-agent/src/core` and `packages/ai/src`.
 
-Confirm the active lifecycle rather than assuming an old hook order. Inspect system-prompt assembly, active tool registration, every `before_agent_start` and `context` transform, provider serialization, every `before_provider_request` transform, compaction, replay, and usage normalization.
+Confirm the active lifecycle rather than assuming an old hook order. Inspect system-prompt assembly, active tool registration, `before_agent_start`, `context` and `context_with_system` transforms, provider serialization, every `before_provider_request` transform, compaction, replay, and usage normalization.
 
 ## Pi Codex Conversion
 
@@ -36,6 +36,9 @@ Paths below are relative to `packages/pi-codex-provider/`.
 - `src/adapter/compaction/compaction.ts` owns native compaction orchestration. `src/adapter/replay/` owns canonical replay reconstruction and matching.
 
 The toolkit changes the prompt and tool layout. The provider changes the wire format and continuation policy. Do not claim continuity across a change in layout or format. A ready WebSocket is transport state, not provider cache evidence. Preserve canonical replay item IDs, types, tool pairing, and order after compaction.
+
+- For request-only context, probe both hook orders with identical temporary and persisted user text. Pi can serialize them identically. Verify origin before conversion or fall back. Check the sent prefix, reconstructed history and retained window separately: keep the temporary item on the wire, not as a retained user turn. Deleting or editing the real turn must still invalidate replay.
+- For repeated provider diagnostics, measure serialized bytes as history grows. Check the installed Pi notice reader against successive saved messages. Pi counts reasoning removals by array entry, so grouping by reason can suppress a later increase.
 
 ## Other local cache surfaces
 
