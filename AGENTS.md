@@ -16,6 +16,8 @@ Defects need supported exposure, not synthetic repro/interleaving alone. Consequ
 
 “Push to PR” means validate, commit and push the whole current `dev` checkout to its PR, including earlier local work and new files, unless explicitly narrowed. Surface blockers instead of silently omitting work.
 
+Before pushing extension changes, run `bun run check:changed` against fresh `origin/main` after committing. It compares committed trees and loads packed extensions. `bun run check` alone skips the artifact gate.
+
 Amend latest unpublished commit ONLY tiny immediate behaviour-preserving fix; behaviour/approach changes or later fixes→new commit.
 
 `main` merge→Changesets→npm. Major ONLY on Igor's explicit instruction, including breaks/release. One changeset per extension with published behaviour/payload delta. Net user outcomes, breaks/migrations first. Explicit deferral→`.changesets-pending`. None for ordinary docs/tests/dependency-only. CI owns aggregates.
