@@ -15,11 +15,14 @@ import {
 	nul,
 	obj,
 	opt,
-	union,
 	type Properties,
+	union,
 } from "@earendil-works/pi-schema";
+import {
+	RESPONSES_VERBOSITY_SCOPES,
+	V2_USER_MESSAGE_RETENTION_OPTIONS,
+} from "./config-contract.ts";
 import { isObject } from "./config-values.ts";
-import { RESPONSES_VERBOSITY_SCOPES } from "./config-contract.ts";
 
 const SETTINGS_VERSION = 1;
 const section = (fields: Properties) => opt(obj(fields, { open: true }));
@@ -35,7 +38,7 @@ const settingsDocument = compile(
 			ui: section({ statusLine: flag }),
 			compaction: section({
 				method: values("pi", "v2", "both"),
-				v2UserMessageRetention: values(16, 32, 64),
+				v2UserMessageRetention: values(...V2_USER_MESSAGE_RETENTION_OPTIONS),
 			}),
 			openai: section({
 				fast: opt(

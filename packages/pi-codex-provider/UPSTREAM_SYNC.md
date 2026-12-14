@@ -21,6 +21,7 @@ On each sync, compare [our provider](src/providers/openai-codex-custom-provider.
 - Compare the authenticated Codex catalogue with Pi's model entries and the [Lite allowlist](src/providers/openai-codex/responses-lite-model.ts). Check `use_responses_lite`, live effort updates, supported levels, context limits and tier pricing. Pi does not expose every flag. Avoid a startup catalogue fetch just to select Lite.
 - GPT-6.3 Astra defaults to 272k context in Codex, with an 872k maximum. Preserve explicit Pi window overrides. Use Fast rather than Ultrafast. Pi's selector ends at Max. Codex Ultra includes delegation policy.
 - Only offer Off when the model advertises it. On models with live effort updates, preserve the initial request effort and replay changes in chronological order. Do not also apply Pi's reasoning replay.
+- Pi counts reasoning drops by transformation and displays each distinct reason once. Unlike stock Pi, [stream completion](src/providers/openai-responses/stream/completion.ts) saves only the type for each removal and the first occurrence of each reason. Aggregating entries would undercount drops.
 
 ### Persistent on GPT-6.3 Astra
 

@@ -45,7 +45,7 @@ Choose under `/codex-provider context`:
 | **Codex V2** | An encrypted OpenAI checkpoint and recent user messages. |
 | **Both** | The checkpoint plus a readable summary, at extra summarisation cost. |
 
-**Kept user messages** lets you keep 16k, 32k, or 64k of recent user messages verbatim alongside an encrypted checkpoint (default 64k). This is not the total context limit.
+**Kept user messages** sets a budget of 8k, 16k, 32k or 64k tokens for recent user messages kept verbatim alongside an encrypted checkpoint. The default is 64k. This is not the total context limit.
 
 **Model context windows** lets you override local context window sizes for Codex models in Pi's `models.json` (saved globally).
 
