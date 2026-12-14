@@ -29,7 +29,7 @@ POST JSON with `Authorization: Bearer <key>` to the following routes under `/mcp
 - `/jobs` (read): optional `state` (`"active"`, `"queued"`, `"completed"`, `"failed"`, `"stopped"`, `"all"`), `target`, `request` and `offset`. Lists gateway-owned jobs only, newest first.
 - `/result` (read): supply `id` and/or `request` from the job receipt or activity wake. Continue with `offset` from `next_offset`. Unknown and non-gateway jobs are rejected alike.
 - `/delegate` (delegate): supply `request` (1–80 ASCII letters, digits, underscores or hyphens), `target` (exact `core:t…` or `core:<machine-ID>/t…` address) and `task` (up to 16,000 characters). Include `machine` and `workspace` to enforce those constraints. Send only the task.
-- `/cancel` (delegate): supply `id` and/or `request`, plus optional `interrupt: true` to send Core's stop key (`hc interrupt`) when stopping an active gateway-owned job whose process still matches. Queued jobs are cancelled cleanly before dispatch.
+- `/cancel` (delegate): supply `id` and/or `request`. With `interrupt: true`, the gateway checks that the same agent is still working or blocked on the acknowledged turn before sending Core's stop key (`hc interrupt`). The check and keypress are separate operations. Queued jobs are cancelled before dispatch without sending a key.
 - `/spawn` (delegate): supply `program` (executable in PATH or Core template name), `workspace` (absolute path), and optional `args`, `machine`, `name` and `keep`. Labels the new terminal `herdr.spawned_by=gateway`.
 - `/close` (delegate): supply `target` (exact `core:...` address). Closes only terminals carrying `herdr.spawned_by=gateway`.
 

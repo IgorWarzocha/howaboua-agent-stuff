@@ -1,4 +1,4 @@
-import { dispatchAgent, prepareAgent } from './agent-dispatch.mjs';
+import { dispatchAgent, getAgent, prepareAgent } from './agent-dispatch.mjs';
 import { agentPage, agentReceipt, observeAgent } from './agent-results.mjs';
 import { CORE_ADDRESS } from './core-routing.mjs';
 import { BridgeError, exceptionResult } from './errors.mjs';
@@ -191,33 +191,34 @@ export function createJobs(ctx) {
 
   async function cancelOwned({ id, request, interrupt = false }, signal) {
     signal = jobSignal(signal);
-    const job = ownedJob({ id, request });
+    let job = ownedJob({ id, request });
     if (['reserved', 'sending'].includes(job.state)) {
       throw new BridgeError('busy', 'Dispatch is in progress. Check jobs again before cancelling.');
     }
+    if (interrupt && job.state !== 'queued') job = await reconcile(job.id, signal);
     if (!tracking(job)) {
       return { job: receipt(job), cancelled: false, interrupted: false };
     }
     const wasQueued = job.state === 'queued';
     let interrupted = false;
     let interrupt_outcome;
-    if (interrupt && !wasQueued) {
+    if (interrupt && !wasQueued && job.turn === job.baseline_turn) {
       try {
-        const pane = await ctx.coreBackend.pane(job.pane_id.slice(5), signal);
-        const raw = await ctx.coreBackend.call(['get', pane.address], signal);
-        if (raw.code === 'ok') {
-          const current = JSON.parse(raw.stdout);
-          if (current.state === 'live' && current.pid === job.pid && current.created_ms === job.created_ms) {
-            const stopped = await ctx.controls.execute(['interrupt', job.pane_id], signal);
-            if (stopped.code === 'ok') {
-              interrupted = true;
-              interrupt_outcome = JSON.parse(stopped.stdout).outcome;
-            }
+        // Core counts finished turns. A working pane one turn ahead is
+        // already doing someone else's work, even if tracking is still active.
+        const current = await getAgent(ctx, job, signal);
+        if (current.turn === job.turn && ['working', 'blocked'].includes(current.status.state)) {
+          const stopped = await ctx.controls.execute(['interrupt', job.pane_id], signal);
+          if (stopped.code === 'ok') {
+            interrupted = true;
+            interrupt_outcome = JSON.parse(stopped.stdout).outcome;
           }
         }
       } catch {
         // Stopping job tracking still succeeds even if the pane already exited or disconnected.
       }
+      job = store.get(job.id);
+      if (!tracking(job)) return { job: receipt(job), cancelled: false, interrupted, interrupt_outcome };
     }
     store.publish(job);
     const updated = store.save(job, 'stopped', 'cancelled_by_owner') ?? store.get(job.id);
