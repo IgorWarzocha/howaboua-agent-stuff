@@ -1,14 +1,14 @@
 [workspace]
 members = [
-	"apply-patch/rust",
-	"exec/rust",
-	"view-image/rust",
-	"rust/crates/codex-utils-cache",
-	"rust/crates/codex-utils-image",
-	"rust/crates/codex-utils-pty",
-	"rust/crates/codex-utils-absolute-path",
-	"rust/crates/codex-utils-path-uri",
-	"rust/crates/pi-apply-patch-fs",
+  "apply-patch/rust",
+  "exec/rust",
+  "view-image/rust",
+  "rust/crates/codex-utils-cache",
+  "rust/crates/codex-utils-image",
+  "rust/crates/codex-utils-pty",
+  "rust/crates/codex-utils-absolute-path",
+  "rust/crates/codex-utils-path-uri",
+  "rust/crates/pi-apply-patch-fs",
 ]
 resolver = "2"
 
@@ -44,19 +44,10 @@ sha1 = "=0.11.0"
 similar = "=3.2.1"
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
-tokio = { version = "=1.54.1", features = [
-	"fs",
-	"macros",
-	"rt",
-	"rt-multi-thread",
-	"sync",
-] }
+tokio = { version = "=1.54.1", features = ["fs", "macros", "rt", "rt-multi-thread", "sync"] }
 tree-sitter = "=0.27.2"
 tree-sitter-bash = "=0.25.1"
-ts-rs = { version = "=12.0.1", features = [
-	"serde-json-impl",
-	"no-serde-warnings",
-] }
+ts-rs = { version = "=12.0.1", features = ["serde-json-impl", "no-serde-warnings"] }
 url = "=2.5.9"
 urlencoding = "=2.1.3"
 

@@ -11,18 +11,22 @@ const rootLint = spawnSync("bun", ["run", "lint:root"], {
 	stdio: "inherit",
 });
 if (rootLint.status !== 0) process.exit(rootLint.status ?? 1);
-const changedJson = spawnSync(
-	"bun",
-	["run", "scripts/changed-workspaces.mjs", base],
-	{ encoding: "utf8" },
-);
-if (changedJson.status !== 0) {
-	console.error(
-		changedJson.stderr || changedJson.error || "Workspace discovery failed.",
+function changedWorkspaces() {
+	const result = spawnSync(
+		"bun",
+		["run", "scripts/changed-workspaces.mjs", base],
+		{ encoding: "utf8" },
 	);
-	process.exit(changedJson.status ?? 1);
+	if (result.status !== 0) {
+		console.error(
+			result.stderr || result.error || "Workspace discovery failed.",
+		);
+		process.exit(result.status ?? 1);
+	}
+	return JSON.parse(result.stdout);
 }
-const packages = JSON.parse(changedJson.stdout);
+const all = process.argv[2] === "--all";
+const packages = all ? listWorkspaceDirs(root) : changedWorkspaces();
 if (packages.length === 0) {
 	console.log("No changed workspace packages.");
 	process.exit(0);
@@ -184,7 +188,7 @@ await runPool(packages, concurrency, async (dir) => {
 	if (output) process.stdout.write(output);
 });
 
-console.log("\n==> changed workspaces: knip");
+console.log("\n==> knip");
 const knip = spawnSync("bun", ["run", "knip"], { stdio: "inherit" });
 if (knip.status !== 0) failed = true;
 process.exit(failed ? 1 : 0);

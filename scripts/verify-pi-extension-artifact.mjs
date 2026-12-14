@@ -250,6 +250,28 @@ async function prepareArtifact(packageRoot, pkg, tempRoot) {
 	return noPack ? publishRoot : packPackage(publishRoot, tempRoot);
 }
 
+function verifyVoiceHelpers(root) {
+	for (const platform of ["darwin", "linux", "win32"]) {
+		for (const arch of ["arm64", "x64"]) {
+			for (const [provider, name] of [
+				["openai", "pi-codex-voice"],
+				["grok/audio", "grok-audio"],
+			]) {
+				const filename = platform === "win32" ? name + ".exe" : name;
+				const path = join(
+					"src/providers",
+					provider,
+					"bin",
+					platform + "-" + arch,
+					filename,
+				);
+				if (!existsSync(join(root, path)))
+					throw new Error("Missing packed voice helper: " + path);
+			}
+		}
+	}
+}
+
 function stagePackageUnderNodeModules(packageRoot, isolatedRoot) {
 	const packageJson = JSON.parse(
 		readFileSync(join(packageRoot, "package.json"), "utf8"),
@@ -407,6 +429,8 @@ for (const packageArg of packageArgs) {
 			packageJson,
 			tempRoot,
 		);
+		if (packageJson.name === "@howaboua/pi-live-voice")
+			verifyVoiceHelpers(isolatedPackage);
 		const workspaceDependencies = installRuntimeDependencies(
 			isolatedPackage,
 			tempRoot,

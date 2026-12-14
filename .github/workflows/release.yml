@@ -5,16 +5,11 @@ on:
   push:
     branches: [main]
     paths:
-      - 'packages/**'
-      - 'mcp/**'
-      - '.changeset/**'
-      - 'scripts/**'
-      - 'package.json'
-      - 'bun.lock'
-      - 'bunfig.toml'
-      - '.node-version'
-      - '.npmrc'
-      - '.github/workflows/release.yml'
+      - '.changeset/*.md'
+      - '.changesets-pending/*.md'
+      # Include package removals: aggregate changesets are generated on main.
+      - 'packages/*/package.json'
+      - 'mcp/**/package.json'
 
 concurrency:
   group: release-main
@@ -40,20 +35,32 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - uses: oven-sh/setup-bun@v2
-      - name: Require the latest released Pi SDK
-        run: node scripts/pi-sdk-policy.mjs --latest
-      # npm provides its bundled node-gyp before Bun starts native install hooks.
-      - run: npm run install:ci
-      # The root prepare already builds the Codex workspaces during install.
-      - name: Build Agent Comms Core
-        run: bun run --cwd mcp/comms/core build
-      - name: Verify the packed Pi Sandbox extension loads in isolation
-        run: node scripts/verify-pi-extension-artifact.mjs packages/pi-sandbox
-      - name: Verify bundled Grok audio binaries
-        run: node packages/pi-live-voice/scripts/plan-grok-audio-binaries.mjs --check
-      - name: Bootstrap aggregate package changesets
-        run: bun run changeset:aggregates --bootstrap
+      - name: Identify versioning or publication
+        id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          bun run changeset:aggregates --bootstrap
+          if find .changeset -maxdepth 1 -name '*.md' ! -name README.md -print -quit | grep -q .; then
+            echo "mode=version" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "mode=publish" >> "$GITHUB_OUTPUT"
+          else
+            # Aggregate-only version PRs can bump versions without deleting a note.
+            versions=$(git diff --no-renames --diff-filter=M --name-only -G '^  "version":' "$BEFORE" HEAD -- 'packages/*/package.json' 'mcp/*/package.json')
+            if [ -n "$versions" ]; then echo "mode=publish" >> "$GITHUB_OUTPUT"; fi
+          fi
+      - name: Install versioning tools without builds
+        if: steps.plan.outputs.mode == 'version'
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Validate the release tree before publishing
+        if: steps.plan.outputs.mode == 'publish'
+        run: |
+          node scripts/pi-sdk-policy.mjs --latest
+          npm run install:ci
+          bun run check:all
       - name: Changesets release
+        if: steps.plan.outputs.mode != ''
         id: changesets
         uses: changesets/action@v2
         with:

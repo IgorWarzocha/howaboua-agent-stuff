@@ -1,5 +1,7 @@
 Toolkit friction: propose fix; tiny low-risk→owning source, never installed tooling. Report validation. Release/install caveats only requested/actionable.
 
+Oxfmt, not Biome. Finish related edits before formatting. Use `--check` first. Only rewrite touched files that fail, then reread before patching again.
+
 Latest released Pi only. Update root SDK pins → `bun run pi:sdk:sync` → refresh lockfile. No older-Pi fallbacks, patches or forks. Standalone extensions, optional runtime integrations. Released `@earendil-works/pi-schema` builders/validators, not TypeBox. No personal names/paths, host assumptions, private workflows.
 
 Use the real names of settings, modes, actions and data in identifiers. Name shared code for the capability it actually serves. When you encounter a misleading name in scope, rename it and its callers so readers can follow the code. Keep public and persisted names stable unless deliberately changing their contracts.
@@ -16,9 +18,9 @@ Defects need supported exposure, not synthetic repro/interleaving alone. Consequ
 
 “Push to PR” means validate, commit and push the whole current `dev` checkout to its PR, including earlier local work and new files, unless explicitly narrowed. Surface blockers instead of silently omitting work.
 
-Install repo hooks with `bun run hooks:install`. Push a clean checkout. The pre-push hook runs `changeset:check` and `check:changed` against fresh `origin/main` for dev/main. Let it run once. `bun run check` alone skips packed extensions.
+Install repo hooks with `bun run hooks:install`. Push a clean checkout. Branch pushes run `changeset:check` against fresh `origin/main` and `check:all` across every workspace, packed extension and native bundle. Let the hook run once. Only for a required remote rebuild, use `NATIVE_BUILD_PENDING=codex` or `grok` on the source push. Pull the generated commit and run `bun run check:all` before merging.
 
-On PR creation or push, start or confirm `github_watch` for the PR and separately for relevant Actions run URLs. After merge, watch main CI and Release. Read failures with `gh` and act on them. Don't poll or wait in the foreground.
+On PR creation or push, start or confirm `github_watch` for the PR and separately for relevant Actions run URLs. After merge, watch Release when triggered. Read failures with `gh` and act on them. Don't poll or wait in the foreground.
 
 Amend latest unpublished commit ONLY tiny immediate behaviour-preserving fix; behaviour/approach changes or later fixes→new commit.
 

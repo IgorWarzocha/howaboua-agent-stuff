@@ -4,11 +4,13 @@ set -eu
 if [ "${SKIP_HOOKS:-}" = "1" ]; then exit 0; fi
 
 check_artifacts=false
+allow_native_build=true
 while read -r local_ref local_sha remote_ref _; do
-  case "$remote_ref" in refs/heads/dev|refs/heads/main) ;; *) continue ;; esac
+  case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
   [ "$local_ref" != "(delete)" ] || continue
+  if [ "$remote_ref" = refs/heads/main ]; then allow_native_build=false; fi
 
-  # Workspace discovery reads HEAD, but the build reads files from disk.
+  # Changesets read HEAD, but the build reads files from disk.
   if [ "$local_sha" != "$(git rev-parse HEAD)" ] || [ -n "$(git status --porcelain)" ]; then
     echo "Push a clean checkout of the commit being sent so the artifact check tests the right files." >&2
     exit 1
@@ -16,12 +18,27 @@ while read -r local_ref local_sha remote_ref _; do
   check_artifacts=true
 done
 
-if [ "$check_artifacts" = true ]; then
-  git fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main
-fi
+[ "$check_artifacts" = true ] || exit 0
+git fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main
 if [ "${SKIP_CHANGESET_CHECK:-}" != "1" ]; then
   bun run changeset:check
 fi
-if [ "$check_artifacts" = true ]; then
-  CHANGED_BASE=origin/main bun run check:changed
+codex=packages/pi-codex-conversion
+if ! git diff --quiet origin/main...HEAD -- "$codex/src/tools/code-mode/host-assets.ts" "$codex/scripts/code-mode"; then
+  bun run --cwd "$codex" verify:code-mode-host-assets
+fi
+if [ "$allow_native_build" = true ] && [ -n "${NATIVE_BUILD_PENDING:-}" ]; then
+  case "$NATIVE_BUILD_PENDING" in
+    codex) node packages/pi-live-voice/scripts/plan-grok-audio-binaries.mjs --check ;;
+    grok) bun run --cwd "$codex" verify:codex-tool-binaries ;;
+    *) echo "Expected NATIVE_BUILD_PENDING=codex or grok" >&2; exit 1 ;;
+  esac
+  echo "Native build pending: verify the returned binaries with bun run check:all before merging." >&2
+  bun run scripts/check-changed.mjs --all
+else
+  bun run check:all
+fi
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Checks changed the checkout. Inspect it before pushing." >&2
+  exit 1
 fi
