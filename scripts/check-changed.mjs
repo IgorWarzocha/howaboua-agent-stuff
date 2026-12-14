@@ -166,8 +166,9 @@ await runPool(packages, concurrency, async (dir) => {
 		output += result.output;
 		if (result.status !== 0) failed = true;
 	}
+	// Extensions with TypeScript entries compile during artifact staging.
 	if (
-		pkg.scripts?.build &&
+		(!pkg.private || pkg.scripts?.build) &&
 		Array.isArray(pkg.pi?.extensions) &&
 		!failedBuilds.has(dir)
 	) {

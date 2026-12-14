@@ -149,7 +149,10 @@ export default async function (pi: ExtensionAPI) {
 		name: "github_watch",
 		label: "GitHub watch",
 		description:
-			"Watch GitHub feedback, PR commits or Actions completion in this session",
+			"Watch GitHub feedback, PR commits or Actions completion in this session instead of polling gh",
+		promptGuidelines: [
+			"github_watch: When following a PR, watch its URL for feedback and each relevant Actions run URL separately for completion. Read details with gh.",
+		],
 		parameters: WatchParameters,
 		async execute(_id, args, signal, _update, ctx) {
 			if (!checkParameters(args))
@@ -249,10 +252,7 @@ export default async function (pi: ExtensionAPI) {
 		const { adaptToolForCodeMode, registerCodeModeExtensionTools } =
 			await import("@howaboua/pi-codex-conversion/code-mode");
 		const registration = registerCodeModeExtensionTools(pi, () => [
-			adaptToolForCodeMode(tool, {
-				discovery: "empty",
-				deferLoading: true,
-			}),
+			adaptToolForCodeMode(tool, { discovery: "empty" }),
 		]);
 		pi.on("session_shutdown", () => registration.unregister());
 	} catch (error) {

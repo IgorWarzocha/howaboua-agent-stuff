@@ -1,4 +1,5 @@
 import {
+	clampThinkingLevel,
 	createAssistantMessageEventStream,
 	getDeclaredTools,
 	type Api,
@@ -8,7 +9,6 @@ import {
 	type SimpleStreamOptions,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { resolveSamplingParams } from "@earendil-works/pi-ai/api/simple-options";
 import { createGrammarToolInputProperties } from "./constrained-sampling.js";
 import type {
 	ExtensionAPI,
@@ -179,14 +179,14 @@ export function streamResponsesLiteProxy<TApi extends Api>(
 			);
 			if (responsesModel.compat?.promptCacheKeyMode === "disabled")
 				delete body.prompt_cache_key;
-			Object.assign(
-				body,
-				resolveSamplingParams(
-					model,
-					options?.reasoning ?? "off",
-					options?.samplingParams,
-				),
-			);
+			// Match Pi's sampling precedence without importing its private API module.
+			const level = clampThinkingLevel(model, options?.reasoning ?? "off");
+			body = {
+				...body,
+				...model.samplingParams,
+				...model.samplingParamsByThinkingLevel?.[level],
+				...options?.samplingParams,
+			};
 			const rewritten = await options?.onPayload?.(body, model);
 			if (rewritten !== undefined) body = rewritten as ResponsesBody;
 			body = applyResponsesLiteRequest(body);
