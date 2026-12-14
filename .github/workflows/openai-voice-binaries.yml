@@ -7,7 +7,7 @@ on:
     paths:
       - 'packages/pi-live-voice/src/providers/openai/rust/**'
       - 'packages/pi-live-voice/scripts/build-openai-voice-helper.mjs'
-      - '.github/workflows/openai-voice-binaries.yml'
+      - '!packages/pi-live-voice/src/providers/openai/rust/**/*.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

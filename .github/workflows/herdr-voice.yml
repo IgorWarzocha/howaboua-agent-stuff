@@ -2,12 +2,18 @@ name: Herdr Voice
 
 on:
   push:
-    branches: [main, dev]
+    branches: [dev]
     paths:
-      - 'apps/herdr-voice/**'
+      - 'apps/herdr-voice/src/**'
+      - 'apps/herdr-voice/Cargo.*'
+      - 'apps/herdr-voice/pi-bridge.ts'
+      - 'apps/herdr-voice/build.mjs'
       - 'packages/pi-live-voice/src/providers/grok/audio/bin/**'
-      - '.github/workflows/herdr-voice.yml'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

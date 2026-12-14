@@ -20,6 +20,7 @@
     "version-packages": "bun run changeset:aggregates && changeset version && bun run changelog:polish && bun run aggregate:sync && bun run changelog:sync && bun install --lockfile-only --ignore-scripts",
     "release": "node scripts/release.mjs",
     "check:changed": "bun run scripts/check-changed.mjs",
+    "check:all": "bun run --cwd packages/pi-codex-conversion verify:codex-tool-binaries && node packages/pi-live-voice/scripts/plan-grok-audio-binaries.mjs --check && bun run scripts/check-changed.mjs --all",
     "refactor:compare": "node scripts/refactor-compare.mjs",
     "pi:link-checkout": "node scripts/link-pi-checkout.mjs",
     "pi:sdk:sync": "node scripts/pi-sdk-policy.mjs --write",
