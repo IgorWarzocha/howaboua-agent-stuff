@@ -18,5 +18,5 @@
 
 ## Validation & versioning commands
 
-- During editing, run focused package checks. After committing, run `bun run check:changed` (which inspects committed branch changes, not working edits) and `bun run changeset:check`. Run the umbrella gate once after a dependent batch converges.
+- During editing, run focused package checks. For a dev/main push, let the installed pre-push hook run the changeset and packed-extension checks once. For local validation without pushing, run `bun run changeset:check` and `bun run check:changed` after committing. Workspace discovery compares committed trees, not working edits.
 - Before inspecting a release plan, run `bun run changeset:aggregates` and use `bun run version-packages` rather than raw Changesets versioning. Do not activate unrelated deferred packages merely to consolidate notes.

@@ -16,7 +16,9 @@ Defects need supported exposure, not synthetic repro/interleaving alone. Consequ
 
 “Push to PR” means validate, commit and push the whole current `dev` checkout to its PR, including earlier local work and new files, unless explicitly narrowed. Surface blockers instead of silently omitting work.
 
-Before pushing extension changes, run `bun run check:changed` against fresh `origin/main` after committing. It compares committed trees and loads packed extensions. `bun run check` alone skips the artifact gate.
+Install repo hooks with `bun run hooks:install`. Push a clean checkout. The pre-push hook runs `changeset:check` and `check:changed` against fresh `origin/main` for dev/main. Let it run once. `bun run check` alone skips packed extensions.
+
+On PR creation or push, start or confirm `github_watch` for the PR and separately for relevant Actions run URLs. After merge, watch main CI and Release. Read failures with `gh` and act on them. Don't poll or wait in the foreground.
 
 Amend latest unpublished commit ONLY tiny immediate behaviour-preserving fix; behaviour/approach changes or later fixes→new commit.
 

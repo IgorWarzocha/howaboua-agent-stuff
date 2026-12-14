@@ -1,9 +1,27 @@
 #!/usr/bin/env sh
 set -eu
 
-if [ "${SKIP_HOOKS:-}" = "1" ] || [ "${SKIP_CHANGESET_CHECK:-}" = "1" ]; then
-  echo "Skipping changeset check."
-  exit 0
-fi
+if [ "${SKIP_HOOKS:-}" = "1" ]; then exit 0; fi
 
-bun run scripts/require-changeset.mjs origin/main
+check_artifacts=false
+while read -r local_ref local_sha remote_ref _; do
+  case "$remote_ref" in refs/heads/dev|refs/heads/main) ;; *) continue ;; esac
+  [ "$local_ref" != "(delete)" ] || continue
+
+  # Workspace discovery reads HEAD, but the build reads files from disk.
+  if [ "$local_sha" != "$(git rev-parse HEAD)" ] || [ -n "$(git status --porcelain)" ]; then
+    echo "Push a clean checkout of the commit being sent so the artifact check tests the right files." >&2
+    exit 1
+  fi
+  check_artifacts=true
+done
+
+if [ "$check_artifacts" = true ]; then
+  git fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main
+fi
+if [ "${SKIP_CHANGESET_CHECK:-}" != "1" ]; then
+  bun run changeset:check
+fi
+if [ "$check_artifacts" = true ]; then
+  CHANGED_BASE=origin/main bun run check:changed
+fi
