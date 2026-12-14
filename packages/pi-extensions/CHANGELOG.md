@@ -1,5 +1,26 @@
 # @howaboua/pi-extensions
 
+## 0.0.119
+
+- Bundled updates:
+
+  - **@howaboua/pi-github-watch**: GitHub Watch now appears in Code Mode’s tool instructions so agents can follow PR feedback and Actions runs without repeatedly calling the GitHub CLI. Pi loads precompiled, minified JavaScript from npm.
+  - **@howaboua/pi-live-voice**:
+
+    Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
+
+    - Added **Native Audio Dictation** to `/live-voice` and the LAN remote. With GPT-6.3 Astra through Pi Codex Provider, dictation can attach recordings to your draft. Other models still receive text.
+    - Turn on **Send on finish** to send the recording immediately without sending your draft.
+    - Play, transcribe or remove clips before sending. Slow uploads no longer cut into the time available for transcription.
+    - Submitted recordings stay on the Pi host for 7 days by default. Change **Keep recordings (days)** to adjust retention.
+
+  - **@howaboua/pi-shepherdr**:
+
+    Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
+
+    - Shepherdr can read saved Board memberships and child routes in sessions that still contain older `/root` references.
+    - Shepherdr now directs Pi to use Herdr Core for non-Pi agents, including when a message targets one through `agents`.
+
 ## 0.0.118
 
 - Bundled updates:

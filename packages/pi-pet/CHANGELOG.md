@@ -1,5 +1,11 @@
 # @howaboua/pi-pet
 
+## 0.1.14
+
+- Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
+
+  Pi Pet’s desktop prompt now follows Pi Live Voice’s Native Audio Dictation setting. Record a clip, then attach it to your draft or send it directly when **Send on finish** is on.
+
 ## 0.1.13
 
 - Updated Code Mode integration for Codex Conversion 5.3.
