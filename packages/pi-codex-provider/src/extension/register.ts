@@ -87,6 +87,11 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 		!!ctx.model &&
 		policy(ctx.model).codexTransport &&
 		ownsCodexTransport(ctx.model.provider, ctx);
+	const ownsRequestSerialization = (ctx: ExtensionContext) =>
+		ownsActiveCodexTransport(ctx) ||
+		(ctx.model?.api === "openai-responses" &&
+			policy(ctx.model).responsesFormat === "responses-lite" &&
+			overlay.handlesApi(ctx.model.provider, "openai-responses"));
 	const status = createCodexProviderStatus(state);
 	const reserve = createCodexReserveController(
 		pi,
@@ -115,16 +120,14 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 				request.accept();
 		}),
 		registerCodexAgentRelationships(pi),
-		registerDeveloperContextHooks(pi, runtime, ownsActiveCodexTransport),
-		registerToolCapabilities(pi, state, ownsCodexTransport),
-		registerToolAudioHost(
+		registerDeveloperContextHooks(
 			pi,
-			(ctx) =>
-				ownsActiveCodexTransport(ctx) ||
-				(ctx.model?.api === "openai-responses" &&
-					policy(ctx.model).responsesFormat === "responses-lite" &&
-					overlay.handlesApi(ctx.model.provider, "openai-responses")),
+			runtime,
+			ownsActiveCodexTransport,
+			ownsRequestSerialization,
 		),
+		registerToolCapabilities(pi, state, ownsCodexTransport),
+		registerToolAudioHost(pi, ownsRequestSerialization),
 	];
 
 	const readConfig = (ctx: ExtensionContext) =>

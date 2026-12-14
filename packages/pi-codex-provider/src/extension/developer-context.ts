@@ -27,6 +27,7 @@ export function registerDeveloperContextHooks(
 	pi: ExtensionAPI,
 	{ state, projectContextMessages }: CodexProviderRuntime,
 	ownsTransport: (ctx: ExtensionContext) => boolean,
+	ownsRequestSerialization: (ctx: ExtensionContext) => boolean,
 ): () => void {
 	const supportsDeveloperMessages = (model: ExtensionContext["model"]) =>
 		resolveProviderPolicy({ model }, state.config).developerMessages;
@@ -40,7 +41,7 @@ export function registerDeveloperContextHooks(
 				projectContextMessages(ctx, messages),
 				supportsDeveloperMessages(ctx.model),
 				ctx.model,
-				ownsTransport(ctx)
+				ownsRequestSerialization(ctx)
 					? persistedCustomTypes(ctx.sessionManager.getBranch())
 					: undefined,
 			);
