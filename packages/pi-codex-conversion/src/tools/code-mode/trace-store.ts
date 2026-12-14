@@ -13,6 +13,68 @@ import {
 const MAX_TRACE_COUNT = 50;
 const MAX_TRACE_INPUT_CHARS = 16_384;
 const MAX_TRACE_IMAGE_CHARS = 16 * 1024 * 1024;
+const MAX_SAVED_FIELD_BYTES = 1024;
+const MAX_SAVED_TEXT_BYTES = 2048;
+
+// Pi hands the same details to tool_result, live renderers and SessionManager.
+// Only project at JSON encoding, never in the live array or a cell's wait state.
+export function serializableTraces(
+	traces: RuntimeToolTrace[],
+): RuntimeToolTrace[] {
+	return Object.defineProperty([...traces], "toJSON", {
+		value(this: RuntimeToolTrace[]) {
+			return this.map(savedTrace);
+		},
+	});
+}
+
+function savedTrace(trace: RuntimeToolTrace): RuntimeToolTrace {
+	const saved = { ...trace };
+	if (
+		Buffer.byteLength(JSON.stringify(trace.input) ?? "") > MAX_SAVED_FIELD_BYTES
+	) {
+		saved.input = undefined;
+		saved.preview = true;
+	}
+	const result = trace.result;
+	if (!Array.isArray(result?.content)) return saved;
+	if (
+		Buffer.byteLength(JSON.stringify(result.details) ?? "") >
+		MAX_SAVED_FIELD_BYTES
+	) {
+		saved.result = { ...result, details: undefined };
+		saved.preview = true;
+	}
+	const text = result.content.filter((item) => item.type === "text");
+	const first = text[0];
+	if (!first || Buffer.byteLength(JSON.stringify(text)) <= MAX_SAVED_TEXT_BYTES)
+		return saved;
+
+	// Collapse text blocks to one preview. Keep every image occurrence and
+	// translate the insertion positions past the removed text slots.
+	const firstIndex = result.content.indexOf(first);
+	const content = result.content.filter(
+		(item, index) => item.type !== "text" || index === firstIndex,
+	);
+	content[firstIndex] = {
+		type: "text",
+		text: `${first.text.slice(0, 256).replace(/[\uD800-\uDBFF]$/, "")}\n[Trace output truncated]`,
+	};
+	if (trace.emittedImages) {
+		saved.emittedImages = trace.emittedImages.map(
+			({ contentIndex, imageIndex }, index) => {
+				const before = result.content.slice(0, contentIndex - index);
+				const removed = before.filter(
+					(item, i) => item.type === "text" && i !== firstIndex,
+				).length;
+				return { contentIndex: contentIndex - removed, imageIndex };
+			},
+		);
+	}
+	saved.result = { ...saved.result, content };
+	saved.preview = true;
+	return saved;
+}
 
 export class CodeModeTraceStore {
 	private readonly traces = new Map<string, RuntimeToolTrace[]>();
