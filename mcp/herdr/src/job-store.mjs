@@ -81,7 +81,7 @@ export function openJobs(ctx) {
     }
     Object.assign(job, { state, reason });
     if (changed) job.updated_at = new Date().toISOString();
-    if (state === 'completed' && job.owner === 'gateway' && job.result_mode !== 'status') {
+    if (state === 'completed' && job.owner === 'gateway' && job.result_mode !== 'status' && !job.capture_reason) {
       // A wake may arrive before the delegate response. The immutable answer,
       // its receipt and the pending transition must survive a crash together.
       if (typeof answer !== 'string' || !answer.trim()) throw new BridgeError('reply_unavailable');

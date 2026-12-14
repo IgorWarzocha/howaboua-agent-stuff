@@ -2,9 +2,13 @@ import { getAgent } from './agent-dispatch.mjs';
 import { BridgeError } from './errors.mjs';
 import { inspectJob, readAnswer } from './job-reader.mjs';
 
+const captureFailures = new Set(['interleaved', 'incomplete_record', 'missing_reply', 'empty_reply', 'reply_unavailable']);
+
 export function agentReceipt({ id, request, pane_id, machine_id, runtime, workspace, state, reason,
-  created_at, updated_at, baseline_turn, turn, observed_turn, result_mode }) {
+  created_at, updated_at, baseline_turn, turn, observed_turn, result_mode, capture_reason }) {
   return { id, request, pane_id, machine_id, runtime, workspace, state, reason,
+    ...(state === 'failed' && captureFailures.has(reason) ? { failure_stage: 'capture' } : {}),
+    ...(capture_reason ? { capture_reason } : {}),
     created_at, updated_at, baseline_turn, turn, observed_turn, result_mode };
 }
 
@@ -21,7 +25,7 @@ export async function observeAgent(ctx, job, signal) {
   }
   if (status === 'error') return ['failed', 'target_error'];
   if (status === 'blocked') return ['blocked', 'target_blocked'];
-  if (status === 'working') return ['running'];
+  if (status === 'working') return job.turn === undefined ? ['uncertain', 'unconfirmed_send'] : ['running'];
   if (status !== 'idle' && status !== 'done') return ['uncertain', 'unknown_status'];
   if (record.turn === job.baseline_turn) {
     if (job.turn === undefined) return ['uncertain', 'unconfirmed_send'];
@@ -31,12 +35,26 @@ export async function observeAgent(ctx, job, signal) {
     // Without a session there is no independent proof of an unacknowledged send.
     return job.turn === undefined ? ['uncertain', 'unconfirmed_send'] : ['completed'];
   }
-  const { cursor, reason, more } = await inspectJob(ctx, job, signal);
-  job.cursor = cursor;
-  if (reason) return ['failed', reason];
-  if (more) return ['running'];
-  if (!cursor.message) return ['failed', 'missing_reply'];
-  return ['completed', undefined, await readAnswer(ctx, job, signal)];
+  // Core ended the expected turn. Capture is optional, but an unacknowledged
+  // send still needs independent proof before we can settle it.
+  function unavailable(reason) {
+    if (job.turn === undefined) return ['uncertain', 'unconfirmed_send'];
+    job.capture_reason = reason;
+    return ['completed'];
+  }
+  try {
+    const { cursor, reason, more } = await inspectJob(ctx, job, signal);
+    job.cursor = cursor;
+    if (reason === 'aborted' || reason === 'assistant_error') return ['failed', reason];
+    if (reason) return unavailable(reason);
+    if (more) return job.turn === undefined ? ['uncertain', 'unconfirmed_send'] : ['running'];
+    if (!cursor.message) return cursor.retry ? ['failed', 'assistant_error'] : unavailable('missing_reply');
+    const answer = await readAnswer(ctx, job, signal);
+    return answer.trim() ? ['completed', undefined, answer] : unavailable('empty_reply');
+  } catch (error) {
+    if (!(error instanceof BridgeError) || signal.aborted || error.code === 'busy') throw error;
+    return unavailable(error.code);
+  }
 }
 
 export function agentPage(store, id, offset) {

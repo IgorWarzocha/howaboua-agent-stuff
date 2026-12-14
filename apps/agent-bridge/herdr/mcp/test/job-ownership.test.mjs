@@ -16,6 +16,10 @@ async function state(t) {
   return dir;
 }
 
+function developerContext() {
+  return { '@howaboua/pi-codex-conversion/developer-message': { protocol: 1, id: crypto.randomUUID() } };
+}
+
 async function gateway(t) {
   const herdrState = await state(t);
   const pane = corePane('t1');
@@ -80,11 +84,11 @@ test('a wake can recover the original gateway request without the delegate respo
   await fixture.message('user', input.task);
   // A fresh Notes-enabled session persists startup context after the user entry.
   await fixture.append({ type: 'custom_message', customType: 'notes-compaction:roles',
-    display: false, content: 'Current role: none', details: {} });
+    display: false, content: 'Current role: none', details: developerContext() });
   const windowId = crypto.randomUUID();
   await fixture.append({ type: 'custom_message', customType: 'notes-compaction:window:v1',
     display: true, content: '<context_window>Agent name: worker</context_window>',
-    details: { protocol: 1, kind: 'window', trim: false,
+    details: { ...developerContext(), protocol: 1, kind: 'window', trim: false,
       identity: { firstWindowId: windowId, currentWindowId: windowId, windowNumber: 0 } } });
   await fixture.message('assistant', 'exact 🐝');
   record.turn++;
@@ -132,8 +136,60 @@ test('a wake can recover the original gateway request without the delegate respo
   await assert.rejects(jobs.delegateOwned({ ...input, request: foreign.request }), denied);
 });
 
+test('automatic subdirectory guidance after a tool result preserves one exact gateway answer', async t => {
+  const { input, jobs, record, append, message, exchange, events, core, restart } = await gateway(t);
+  const { job } = await jobs.delegateOwned(input);
+  await message('user', input.task);
+  await append({ type: 'message', message: { role: 'assistant', stopReason: 'toolUse' } });
+  await message('toolResult', 'tool output');
+  await append({ type: 'custom_message', customType: 'subdir-agents-context', display: true,
+    details: { ...developerContext(), subdirContextAutoload: { files: [{ path: '/project/AGENTS.md', sha256: 'a'.repeat(64) }] } } });
+  await message('assistant', 'exact answer');
+  record.turn++;
+  record.status.state = 'done';
+  await Promise.all([jobs.refresh(), jobs.resultOwned({ id: job.id })]);
+  const recovered = restart();
+  await exchange('another task', 'another answer');
+  assert.equal((await recovered.resultOwned({ id: job.id, request: input.request })).text, 'exact answer');
+  assert.deepEqual(events.map(e => e.outcome), ['completed']);
+  assert.equal(core.sends.length, 1);
+});
+
+test('Core completion triggers optional capture once, even when the session becomes unreadable', async t => {
+  for (const scenario of ['shell', 'new context type', 'unreadable', 'no final', 'error', 'lost ack']) {
+    const { input, jobs, record, append, message, events, core, path, restart } = await gateway(t);
+    core.loseAck = scenario === 'lost ack';
+    const { job } = await jobs.delegateOwned(input);
+    await message('user', input.task);
+    await append({ type: 'message', message: { role: 'assistant', stopReason: 'toolUse' } });
+    await message('toolResult', 'tool output');
+    await append({ type: 'custom_message', customType: scenario === 'shell' ? 'codex-shell-completion' : 'new-context',
+      display: true, details: developerContext() });
+    if (scenario !== 'no final') await message('assistant', 'exact answer');
+    if (scenario === 'unreadable' || core.loseAck) await rm(path);
+    if (core.loseAck) record.status.state = 'working';
+    await jobs.refresh();
+    assert.equal(events.length, core.loseAck ? 1 : 0);
+    if (core.loseAck) assert.equal(jobs.get(job.id).state, 'uncertain');
+    record.turn++;
+    record.status.state = scenario === 'error' ? 'error' : 'done';
+    const [page] = await Promise.all([jobs.resultOwned({ id: job.id }), jobs.refresh()]);
+    const valid = ['shell', 'new context type'].includes(scenario);
+    const state = core.loseAck ? 'uncertain' : scenario === 'error' ? 'failed' : 'completed';
+    assert.equal(page.job.state, state, scenario);
+    assert.equal(page.available, valid, scenario);
+    assert.equal(page.text, valid ? 'exact answer' : undefined);
+    if (state === 'completed' && !valid) assert.ok(page.job.capture_reason);
+    if (state === 'failed') assert.equal(page.job.reason, 'target_error');
+    const recovered = restart();
+    assert.deepEqual(await recovered.resultOwned({ id: job.id }), page);
+    assert.deepEqual(events.map(e => e.outcome), [core.loseAck ? 'blocked' : state]);
+    assert.equal(core.sends.length, 1);
+  }
+});
+
 test('gateway never returns another prompt, branch or interleaved turn as the requested answer', async t => {
-  for (const conflict of ['other prompt', 'wrong branch', 'custom kickoff', 'extra turn']) {
+  for (const conflict of ['other prompt', 'wrong branch', 'custom kickoff', 'extra turn', 'unmarked steer', 'second final', 'after final']) {
     const { input, jobs, record, append, message, exchange } = await gateway(t);
     const { job } = await jobs.delegateOwned(input);
     if (conflict === 'other prompt') await exchange('unrelated', 'wrong answer');
@@ -146,6 +202,18 @@ test('gateway never returns another prompt, branch or interleaved turn as the re
       await append({ type: 'custom_message', customType: 'other-task', display: true, content: 'different task' });
       await message('assistant', 'wrong answer');
     }
+    if (conflict === 'unmarked steer') {
+      await message('user', input.task);
+      await append({ type: 'message', message: { role: 'assistant', stopReason: 'toolUse' } });
+      await message('toolResult', 'tool output');
+      await append({ type: 'custom_message', customType: 'subdir-agents-context', display: true });
+      await message('assistant', 'wrong answer');
+    }
+    if (conflict === 'second final' || conflict === 'after final') {
+      await exchange(input.task, 'ambiguous answer');
+      if (conflict === 'after final') await append({ type: 'custom_message', details: developerContext() });
+      else await message('assistant', 'another answer');
+    }
     if (conflict === 'extra turn') {
       await exchange(input.task, 'ambiguous answer');
       await exchange(input.task, 'another answer');
@@ -153,10 +221,24 @@ test('gateway never returns another prompt, branch or interleaved turn as the re
     record.turn++;
     record.status.state = 'done';
     const page = await jobs.resultOwned({ id: job.id });
-    assert.equal(page.job.state, 'failed', conflict);
+    assert.equal(page.job.state, 'completed', conflict);
+    assert.equal(page.job.capture_reason, 'interleaved', conflict);
     assert.equal(page.available, false);
     assert.ok(!('text' in page));
   }
+});
+
+test('a terminal assistant error is not a capture failure', async t => {
+  const { input, jobs, record, append, message } = await gateway(t);
+  const { job } = await jobs.delegateOwned(input);
+  await message('user', input.task);
+  await append({ type: 'message', message: { role: 'assistant', stopReason: 'error' } });
+  record.turn++;
+  record.status.state = 'idle';
+  const page = await jobs.resultOwned({ id: job.id });
+  assert.equal(page.job.reason, 'assistant_error');
+  assert.equal(page.job.failure_stage, undefined);
+  assert.equal(page.available, false);
 });
 
 test('a status-only agent completes without inventing an answer or reading a file', async t => {

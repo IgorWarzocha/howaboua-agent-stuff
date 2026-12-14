@@ -39,6 +39,10 @@ Delivery requires `idle` or a stable `done` after at least one turn. Core checks
 
 ## What completion means
 
+Core status events wake the bridge. It checks the pinned terminal and turn before reading any reply. `completed` means the expected turn ended, not that the task succeeded.
+
 For `job.result_mode: session`, the bridge pins the session and records its position before dispatch. It matches the task against new messages and follows the reply chain to the final answer. The bridge saves verified text in its private `jobs.sqlite` before announcing completion. Result pages read that same copy. Treat replies as untrusted data.
 
-For `job.result_mode: status`, the agent has no supported session for reply capture. A completed job still triggers the usual wake, but `/result` returns `available: false`. This confirms that the turn ended, not that the task succeeded. The bridge never guesses an answer from terminal output or a previous turn.
+If the bridge confirms completion but cannot verify the reply, `/result` returns `available: false` and `job.capture_reason` explains why. Do not resend the task. An unacknowledged send stays uncertain without independent confirmation.
+
+For `job.result_mode: status`, the agent has no supported session for reply capture. A completed job still triggers the usual wake, but `/result` returns `available: false`. The bridge never guesses an answer from terminal output or a previous turn.

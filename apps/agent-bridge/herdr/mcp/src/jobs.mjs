@@ -142,7 +142,9 @@ export function createJobs(ctx) {
   }
 
   async function result(job, signal, offset) {
-    if (job.state !== 'completed' || job.result_mode === 'status') return { job: receipt(job), available: false };
+    if (job.state !== 'completed' || job.result_mode === 'status' || job.capture_reason) {
+      return { job: receipt(job), available: false };
+    }
     const page = job.owner === 'gateway' ? agentPage(store, job.id, offset) : await inspectJob(ctx, job, signal, offset);
     return { job: receipt(job), available: true, ...page };
   }

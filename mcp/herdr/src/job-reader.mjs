@@ -40,12 +40,18 @@ async function inspect({ path, cursor, digest, offset, strict, full, maxBytes, m
       return { cursor: { session: header.id, pos: size } };
     }
     const current = { ...cursor, session: header.id, pos: cursor.pos || newline + 1 };
-    // Pi persists before_agent_start additions after the prompt. Accept
-    // Notes startup guidance here, not a rollover or a custom kickoff.
-    function startupContext(entry) {
+    function automaticContext(entry) {
+      const details = entry.details;
+      if (strict) {
+        // Only a Core-confirmed turn can use this path. Context is not a
+        // prompt or answer. Never cross an unmarked steer or a final reply.
+        const marker = details?.['@howaboua/pi-codex-conversion/developer-message'];
+        return !current.message && (!current.assistant || current.afterToolResult) &&
+          marker?.protocol === 1 && typeof marker.id === 'string' && marker.id.length > 0;
+      }
+      // Standalone jobs scan while the turn is live, without Core confirmation.
       if (current.assistant) return false;
       if (entry.customType === 'notes-compaction:roles') return entry.display === false;
-      const details = entry.details;
       if (entry.customType !== 'notes-compaction:window:v1' || details?.protocol !== 1 ||
           details.trim !== false) return false;
       return details.kind === 'identity' ||
@@ -117,7 +123,7 @@ async function inspect({ path, cursor, digest, offset, strict, full, maxBytes, m
         // Never cross branch changes or another prompt, even if a later
         // assistant message looks like a plausible answer.
         if (entry.parentId !== current.tail || message?.role === 'user' ||
-            (entry.type === 'custom_message' && !startupContext(entry))) {
+            (entry.type === 'custom_message' && !automaticContext(entry))) {
           return { cursor: current, reason: 'interleaved' };
         }
         if (message?.role === 'assistant') {
@@ -140,7 +146,11 @@ async function inspect({ path, cursor, digest, offset, strict, full, maxBytes, m
           }
         }
       }
-      if (current.user) current.tail = entry.id;
+      if (current.user) {
+        current.tail = entry.id;
+        if (strict && message?.role === 'toolResult') current.afterToolResult = true;
+        else if (entry.type !== 'custom_message') delete current.afterToolResult;
+      }
       current.pos += end + 1 - start;
       start = end + 1;
     }
