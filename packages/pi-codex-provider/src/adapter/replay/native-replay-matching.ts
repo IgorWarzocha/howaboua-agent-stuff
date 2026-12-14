@@ -134,7 +134,7 @@ function createReplayMessageSet<TApi extends Api>(
 	};
 }
 
-function createReplayVariants<TApi extends Api>(args: {
+export function createReplayVariants<TApi extends Api>(args: {
 	model: Model<TApi>;
 	entries: readonly SessionEntry[];
 	serializationOptions?: SerializeResponsesMessagesOptions | undefined;
@@ -185,7 +185,14 @@ export function buildLenientNativeReplayPayload(args: {
 	freshPreamble: FreshAuthoritativePreamble;
 	compactedWindow: readonly unknown[];
 	compactionSummaryInput: readonly ResponsesInputItem[];
-}): { input: unknown[]; conversationInput: ResponsesInputItem[] } | undefined {
+	preCompactionVariants: readonly ReplayMessageSet[];
+}):
+	| {
+			input: unknown[];
+			conversationInput: ResponsesInputItem[];
+			preCompactionKept: ReplayMessageSet;
+	  }
+	| undefined {
 	const conversationInput = clonePayloadConversationInput({
 		payloadInput: args.payload.input,
 		freshPreamble: args.freshPreamble,
@@ -197,10 +204,24 @@ export function buildLenientNativeReplayPayload(args: {
 	);
 	if (summaryIndex < 0) return undefined;
 	const preceding = conversationInput.slice(0, summaryIndex);
-	const following = conversationInput.slice(
-		summaryIndex + args.compactionSummaryInput.length,
+	const keptStart = summaryIndex + args.compactionSummaryInput.length;
+	// A context hook can edit the live tail independently. Only suppress a
+	// complete, unchanged kept window immediately after the surviving summary.
+	const kept = args.preCompactionVariants.find(
+		({ input }) =>
+			input.length > 0 &&
+			replayPrefixValuesEquivalent(
+				conversationInput.slice(keptStart, keptStart + input.length),
+				input,
+			),
 	);
+	const tailStart = keptStart + (kept?.input.length ?? 0);
+	const following = conversationInput.slice(tailStart);
 	return {
+		preCompactionKept: {
+			messages: kept?.messages ?? [],
+			input: conversationInput.slice(keptStart, tailStart),
+		},
 		conversationInput: [...preceding, ...following],
 		input: [
 			...args.freshPreamble.leadingInput,
@@ -217,7 +238,7 @@ export function findReplayMatch<TApi extends Api>(args: {
 	payloadInput: readonly unknown[];
 	freshPreamble: FreshAuthoritativePreamble;
 	compactionSummaryMessage: AgentMessage;
-	preCompactionEntries: readonly SessionEntry[];
+	preCompactionVariants: readonly ReplayMessageSet[];
 	postCompactionEntries: readonly SessionEntry[];
 	serializationOptions?: SerializeResponsesMessagesOptions | undefined;
 }): ReplayMatch | undefined {
@@ -227,11 +248,7 @@ export function findReplayMatch<TApi extends Api>(args: {
 		args.serializationOptions,
 	);
 	const preCompactionVariants = [
-		...createReplayVariants({
-			model: args.model,
-			entries: args.preCompactionEntries,
-			serializationOptions: args.serializationOptions,
-		}),
+		...args.preCompactionVariants,
 		createReplayMessageSet(args.model, [], args.serializationOptions),
 	];
 	const postCompactionVariants = createReplayVariants({

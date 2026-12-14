@@ -62,7 +62,7 @@ Pi lacks Codex history sequence numbers. Use assistant answers and tool calls to
 
 ## WebSockets and prompt caching
 
-- Honour Pi's transport selection. Plain WebSocket does not imply cached continuation. A handshake may overlap payload rewrites, but revalidate the endpoint, credentials, account, proxy and headers before handoff. Warm up with `generate: false` only from the final prepared request.
+- Honour Pi's transport selection. Plain WebSocket does not imply cached continuation. Once Pi admits a user prompt, a cold session can open an isolated WebSocket while hooks run. Revalidate the endpoint, credentials, account, proxy and headers (including session affinity) before handoff. Warm up with `generate: false` only from the final prepared request.
 - For `previous_response_id`, compare request settings, including model and top-level reasoning, then the prior input and raw completed output items. [Continuation matching](src/providers/openai-codex/websocket-continuation.ts) handles transport metadata, equivalent serialisations and pending tool outputs. A socket loss requires a full request but does not erase canonical history. Tree navigation resets the baseline.
 - Keep `prompt_cache_key` stable within a session. A bound relationship can share affinity on cached turns and native checkpoints, not one-off summaries. `cacheRetention: "none"` suppresses implicit affinity, prewarm and continuation without disturbing an existing cached session.
 - Opt-in generated keepalive uses an isolated socket and the last finalised request prefix, without appending the latest assistant output. It must never advance the main continuation.

@@ -69,6 +69,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 			turnState: state.codexTurnState,
 			getDiagnostics: (sessionId) => diagnostics.sink({ sessionId }),
 			beforeRequestSend: transport.beforeRequestSend,
+			takePromptHandshake: transport.promptHandshake.take,
 			recordUsage: recordCodexSpend,
 		},
 	);
@@ -95,6 +96,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 	);
 	const compaction = createCodexCompactionLifecycle(pi, {
 		state,
+		ownsActiveCodexTransport,
 		...transport,
 	});
 	const off = [
@@ -245,9 +247,14 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 			request.settled = settled;
 		}),
 	);
-	pi.on("before_agent_start", (_event, ctx) =>
-		hasToolkitTurnHost(pi) ? undefined : beforeStart(ctx),
-	);
+	pi.on("before_agent_start", (event, ctx) => {
+		// Pi has admitted the run and already marked it busy. Queued input
+		// does not reach this hook until it starts its own run.
+		if (event.messageType === "user" && ownsActiveCodexTransport(ctx))
+			transport.promptHandshake.start(ctx);
+		else transport.promptHandshake.cancel();
+		return hasToolkitTurnHost(pi) ? undefined : beforeStart(ctx);
+	});
 	pi.on("agent_start", (_event, ctx) => {
 		transport.cancelCacheKeepalive();
 		transport.prepareTurn(ctx);

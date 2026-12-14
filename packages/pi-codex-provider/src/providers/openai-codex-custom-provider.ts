@@ -28,8 +28,6 @@ import { DEFAULT_CODEX_BASE_URL } from "./openai-codex/constants.ts";
 import {
 	applyResponsesLiteRequest,
 	applyResponsesLiteWebSocketMetadata,
-	isResponsesLiteRequest,
-	namespaceExistingResponsesLiteRequest,
 	prepareResponsesLiteRequestImages,
 } from "./openai-codex/responses-lite.ts";
 import type {
@@ -68,6 +66,7 @@ import { createCodexTransportStream } from "./openai-codex/transport-recovery.ts
 import {
 	getEffectiveCodexTransport,
 	type CodexProviderRuntimeConfig,
+	type CodexTransportRecoveryDependencies,
 } from "./openai-codex/transport/request.ts";
 
 export { closeOpenAICodexWebSocketSessions };
@@ -99,12 +98,7 @@ async function prepareCodexRequestBody<TApi extends Api>(
 	const nextBody = await options?.onPayload?.(body, model);
 	if (nextBody !== undefined) body = nextBody as ResponsesBody;
 	if (responsesLite) {
-		body = isResponsesLiteRequest(body)
-			? namespaceExistingResponsesLiteRequest({
-					...body,
-					parallel_tool_calls: false,
-				})
-			: applyResponsesLiteRequest(body);
+		body = applyResponsesLiteRequest(body);
 		body = await prepareResponsesLiteRequestImages(
 			body,
 			codexCacheSessionId(options),
@@ -238,6 +232,7 @@ export function registerOpenAICodexCustomProvider(
 		turnState?: CodexTurnState | undefined;
 		onPreparedPayload?: ((payload: ResponsesBody) => void) | undefined;
 		beforeRequestSend?: BeforeCodexRequestSend | undefined;
+		takePromptHandshake?: CodexTransportRecoveryDependencies["takePromptHandshake"];
 		getDiagnostics?:
 			| ((sessionId: string | undefined) => CodexDiagnosticsSink | undefined)
 			| undefined;
@@ -267,6 +262,7 @@ export function registerOpenAICodexCustomProvider(
 			requestOptions = { ...requestOptions, orderSystemMessage };
 		}
 		const stream = createCodexTransportStream(model, context, requestOptions, {
+			takePromptHandshake: options.takePromptHandshake,
 			prepareRequestBody: (...args) => prepareCodexRequestBody(pi, ...args),
 			...(options.getConfig ? { getConfig: options.getConfig } : {}),
 			responsesLite: options.responsesFormat(model) === "responses-lite",

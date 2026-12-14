@@ -25,8 +25,6 @@ import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
 import { prepareRequestAudioInput } from "./openai-codex/audio-input.ts";
 import {
 	applyResponsesLiteRequest,
-	isResponsesLiteRequest,
-	namespaceExistingResponsesLiteRequest,
 	prepareResponsesLiteRequestImages,
 	RESPONSES_LITE_HEADER,
 } from "./openai-codex/responses-lite.ts";
@@ -165,12 +163,7 @@ export function streamResponsesLiteProxy<TApi extends Api>(
 				delete body.prompt_cache_key;
 			const rewritten = await options?.onPayload?.(body, model);
 			if (rewritten !== undefined) body = rewritten as ResponsesBody;
-			body = isResponsesLiteRequest(body)
-				? namespaceExistingResponsesLiteRequest({
-						...body,
-						parallel_tool_calls: false,
-					})
-				: applyResponsesLiteRequest(body);
+			body = applyResponsesLiteRequest(body);
 			body = await prepareResponsesLiteRequestImages(
 				body,
 				codexCacheSessionId(options),

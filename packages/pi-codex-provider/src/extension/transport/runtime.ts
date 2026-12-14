@@ -46,6 +46,7 @@ import { appendCodexAuxiliaryUsage } from "../../codex-usage/auxiliary-usage.ts"
 import { codexCacheSessionId } from "../../providers/openai-codex/cache-session.ts";
 import { getToolkitToolLayout } from "../tool-layout.ts";
 import { createCacheKeepaliveScheduler } from "./keepalive-scheduler.ts";
+import { createPromptHandshake } from "./prompt-handshake.ts";
 import { isPersistent } from "../../persistent/state.ts";
 
 export type ScheduledPrewarmResult =
@@ -55,6 +56,7 @@ export type ScheduledPrewarmResult =
 	| { status: "failed"; error: Error };
 
 export interface CodexTransportLifecycle {
+	promptHandshake: ReturnType<typeof createPromptHandshake>;
 	prepareTurn(ctx: ExtensionContext): void;
 	suspendOrdinaryPrewarm(): void;
 	finishTurn(): void;
@@ -87,6 +89,7 @@ export function createCodexExtensionTransport(
 	) => AgentMessage[],
 	recordUsage?: CodexUsageRecorder,
 ) {
+	const promptHandshake = createPromptHandshake(pi, state, diagnostics);
 	let prewarmController: AbortController | undefined;
 	let prewarmPromise: Promise<ScheduledPrewarmResult> | undefined;
 	let prewarmTransportSettlement: Promise<unknown> | undefined;
@@ -333,6 +336,7 @@ export function createCodexExtensionTransport(
 	const cancelCacheKeepalive = keepalive.cancel;
 	const armCacheKeepalive = keepalive.arm;
 	const resetRequestState = () => {
+		promptHandshake.cancel();
 		requestEpoch++;
 		cancelCacheKeepalive();
 		requestContext = undefined;
@@ -348,6 +352,7 @@ export function createCodexExtensionTransport(
 	};
 
 	const runtime = {
+		promptHandshake,
 		prepareTurn(ctx) {
 			requestEpoch++;
 			requestContext = ctx;
@@ -360,6 +365,7 @@ export function createCodexExtensionTransport(
 			ordinaryPrewarmPending = false;
 		},
 		finishTurn() {
+			promptHandshake.cancel();
 			requestEpoch++;
 			requestContext = undefined;
 			ordinaryPrewarmPending = false;

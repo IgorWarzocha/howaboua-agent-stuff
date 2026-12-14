@@ -93,6 +93,16 @@ export interface ResponsesLiteCompatibleBody {
 	[key: string]: unknown;
 }
 
+export function isResponsesLiteCompatibleBody(
+	value: unknown,
+): value is ResponsesLiteCompatibleBody {
+	return (
+		isRecord(value) &&
+		typeof value["model"] === "string" &&
+		Array.isArray(value["input"])
+	);
+}
+
 export function isResponsesLiteRequest(
 	body: ResponsesLiteCompatibleBody,
 ): boolean {
@@ -346,6 +356,17 @@ export async function prepareResponsesLiteRequestImages<
 export function applyResponsesLiteRequest<
 	TBody extends ResponsesLiteCompatibleBody,
 >(body: TBody): TBody {
+	const reasoning = {
+		...(isRecord(body.reasoning) ? body.reasoning : {}),
+		context: "all_turns",
+	};
+	if (isResponsesLiteRequest(body))
+		return {
+			...body,
+			input: namespaceResponsesLiteInputTools(body.input),
+			parallel_tool_calls: false,
+			reasoning,
+		};
 	const instructions = body.instructions;
 	const tools = [...(body.tools ?? [])];
 	const prefix: unknown[] = [
@@ -369,17 +390,8 @@ export function applyResponsesLiteRequest<
 		...rest,
 		input: [...prefix, ...prepareLiteInput(body.input)],
 		parallel_tool_calls: false,
-		reasoning: {
-			...(isRecord(body.reasoning) ? body.reasoning : {}),
-			context: "all_turns",
-		},
+		reasoning,
 	} as TBody;
-}
-
-export function namespaceExistingResponsesLiteRequest<
-	TBody extends ResponsesLiteCompatibleBody,
->(body: TBody): TBody {
-	return { ...body, input: namespaceResponsesLiteInputTools(body.input) };
 }
 
 export function applyResponsesLiteWebSocketMetadata<

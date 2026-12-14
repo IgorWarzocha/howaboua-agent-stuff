@@ -330,10 +330,17 @@ export async function connectWebSocket(
 	connectTimeoutMs = DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS,
 	env?: ProviderEnv,
 	diagnostics?: CodexDiagnosticsSink,
+	resolvedProxy?: string | null,
 ): Promise<WebSocketLike> {
 	const wsHeaders = headersToRecord(headers);
 	delete wsHeaders["OpenAI-Beta"];
-	const socket = await createWebSocket(url, wsHeaders, env, signal);
+	const socket = await createWebSocket(
+		url,
+		wsHeaders,
+		env,
+		signal,
+		resolvedProxy,
+	);
 	observeWebSocketDiagnostics(socket, diagnostics, true);
 
 	return new Promise((resolve, reject) => {

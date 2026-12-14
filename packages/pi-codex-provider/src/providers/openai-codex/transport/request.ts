@@ -6,6 +6,7 @@ import {
 	type Transport,
 } from "@earendil-works/pi-ai";
 import type { ProviderConfig } from "../../../adapter/activation/config.ts";
+import { resolveFastModeServiceTier } from "../../../adapter/activation/fast-mode.ts";
 import { nativeCompactionConfigured } from "../../../adapter/provider-policy.ts";
 import { createGrammarToolInputProperties } from "../../constrained-sampling.ts";
 import { readServiceTier } from "../usage.ts";
@@ -55,6 +56,12 @@ export type CodexProviderRuntimeConfig = Pick<ProviderConfig, "openai"> &
 	Partial<Pick<ProviderConfig, "compaction">>;
 
 export interface CodexTransportRecoveryDependencies {
+	takePromptHandshake?:
+		| ((
+				sessionId: string,
+				signal: AbortSignal | undefined,
+		  ) => ReturnType<typeof preconnectWebSocket>)
+		| undefined;
 	getConfig?: () => CodexProviderRuntimeConfig | undefined;
 	responsesLite: boolean;
 	turnState?: CodexTurnState | undefined;
@@ -186,8 +193,7 @@ export class CodexTransportRequest<TApi extends Api> {
 		const websocketRequestId =
 			effectiveOptions?.sessionId || createCodexRequestId();
 
-		// Pi has completed every before_agent_start/context hook. Only the
-		// handshake overlaps payload rewrites and image preparation, never warmup.
+		// Claim only the handshake. Warmup still waits for the final body.
 		if (
 			effectiveTransport !== "sse" &&
 			deps.beforeRequestSend &&
@@ -197,37 +203,49 @@ export class CodexTransportRequest<TApi extends Api> {
 			validateWebSocketTimeoutOptions(effectiveOptions);
 			// Do not let async OS discovery change the route's User-Agent mid-preparation.
 			await osInfoReady;
-			this.preconnect = preconnectWebSocket(
-				resolveCodexWebSocketUrl(model.baseUrl),
-				buildWebSocketHeaders(
-					model.headers,
-					effectiveOptions.headers,
+			this.preconnect =
+				deps.takePromptHandshake?.(
+					effectiveOptions.sessionId,
+					effectiveOptions.signal,
+				) ??
+				preconnectWebSocket(
+					resolveCodexWebSocketUrl(model.baseUrl),
+					buildWebSocketHeaders(
+						model.headers,
+						effectiveOptions.headers,
+						accountId,
+						apiKey,
+						websocketRequestId,
+						{
+							model: model.id,
+							service_tier:
+								(runtimeConfig &&
+									resolveFastModeServiceTier(
+										runtimeConfig.openai.fast,
+										model.id,
+									)) ??
+								effectiveOptions.serviceTier ??
+								undefined,
+						},
+						userAgent,
+					),
+					effectiveOptions.sessionId,
 					accountId,
-					apiKey,
-					websocketRequestId,
-					{
-						model: model.id,
-						service_tier: effectiveOptions.serviceTier ?? undefined,
-					},
-					userAgent,
-				),
-				effectiveOptions.sessionId,
-				accountId,
-				effectiveOptions.signal,
-				normalizeTimeoutMs(
-					effectiveOptions.websocketConnectTimeoutMs,
-					"websocketConnectTimeoutMs",
-				),
-				effectiveOptions.env,
-				(error) =>
-					diagnostics?.({
-						type: "failure",
-						lane: "prewarm",
-						transport: "websocket",
-						failure: codexDiagnosticsFailure(error),
-					}),
-				diagnostics,
-			);
+					effectiveOptions.signal,
+					normalizeTimeoutMs(
+						effectiveOptions.websocketConnectTimeoutMs,
+						"websocketConnectTimeoutMs",
+					),
+					effectiveOptions.env,
+					(error) =>
+						diagnostics?.({
+							type: "failure",
+							lane: "prewarm",
+							transport: "websocket",
+							failure: codexDiagnosticsFailure(error),
+						}),
+					diagnostics,
+				);
 		}
 		const reconstructedBody = await deps.prepareRequestBody(
 			model,
