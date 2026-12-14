@@ -8,6 +8,7 @@ import {
 	type SimpleStreamOptions,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
+import { resolveSamplingParams } from "@earendil-works/pi-ai/api/simple-options";
 import { createGrammarToolInputProperties } from "./constrained-sampling.js";
 import type {
 	ExtensionAPI,
@@ -85,6 +86,23 @@ function mergeHeaders(
 	);
 }
 
+function sessionAffinityHeaders(
+	model: Model<"openai-responses">,
+	sessionId: string | undefined,
+): ProviderHeaders | undefined {
+	if (!sessionId) return undefined;
+	const format =
+		model.compat?.sessionAffinityFormat ??
+		(model.provider === "openrouter" || model.baseUrl.includes("openrouter.ai")
+			? "openrouter"
+			: "openai");
+	if (format === "openrouter") return { "x-session-id": sessionId };
+	return {
+		...(format === "openai" ? { "session-id": sessionId } : {}),
+		"x-client-request-id": sessionId,
+	};
+}
+
 function hasHeader(
 	headers: ProviderHeaders | undefined,
 	name: string,
@@ -152,22 +170,27 @@ export function streamResponsesLiteProxy<TApi extends Api>(
 				true,
 			);
 			const effectiveOptions = { ...options, grammarToolInputProperties };
-			let headers = mergeHeaders(model.headers, options?.headers);
+			const responsesModel = model as Model<"openai-responses">;
+			const cacheSessionId = codexCacheSessionId(options);
 			let body: ResponsesBody = buildRequestBody(
 				model,
 				context,
 				effectiveOptions,
 			);
-			const compat = (model as Model<"openai-responses">).compat;
-			if (compat?.promptCacheKeyMode === "disabled")
+			if (responsesModel.compat?.promptCacheKeyMode === "disabled")
 				delete body.prompt_cache_key;
+			Object.assign(
+				body,
+				resolveSamplingParams(
+					model,
+					options?.reasoning ?? "off",
+					options?.samplingParams,
+				),
+			);
 			const rewritten = await options?.onPayload?.(body, model);
 			if (rewritten !== undefined) body = rewritten as ResponsesBody;
 			body = applyResponsesLiteRequest(body);
-			body = await prepareResponsesLiteRequestImages(
-				body,
-				codexCacheSessionId(options),
-			);
+			body = await prepareResponsesLiteRequestImages(body, cacheSessionId);
 			if (body.input) {
 				const preparedAudio = prepareRequestAudioInput(
 					body.input,
@@ -176,13 +199,19 @@ export function streamResponsesLiteProxy<TApi extends Api>(
 				if (preparedAudio !== body.input)
 					body = { ...body, input: preparedAudio };
 			}
-			headers = mergeHeaders(headers, { [RESPONSES_LITE_HEADER]: "true" });
+			let headers = mergeHeaders(
+				model.headers,
+				sessionAffinityHeaders(responsesModel, cacheSessionId),
+				options?.headers,
+				{ [RESPONSES_LITE_HEADER]: "true" },
+			);
 			if (hasRemoteCompactionV2Input(body.input))
 				headers = withRemoteCompactionV2Feature(headers);
 			const auth = clientAuth(model.provider, options?.apiKey, headers);
 			const client = new OpenAI({
 				apiKey: auth.apiKey,
 				baseURL: model.baseUrl,
+				fetch: options?.fetch,
 				defaultHeaders: auth.headers,
 			});
 			const audioRecovery =

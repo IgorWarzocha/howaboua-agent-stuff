@@ -13,6 +13,7 @@ import {
 	type ModelRegistry,
 } from "@earendil-works/pi-coding-agent";
 import { formatUtcMinute } from "../../time-format.ts";
+import { isRecord } from "../replay/payload-structured.ts";
 import type { NativeCompactionRuntime } from "./compaction-runtime.ts";
 import type {
 	NativeCompactionRequestOptions,
@@ -82,6 +83,7 @@ export type ExecuteRemoteCompactionV2Options = {
 	context: TranscriptContext;
 	promptInput: readonly ResponsesInputItem[];
 	requestOptions: NativeCompactionRequestOptions;
+	thinkingLevel: NonNullable<ExtensionContext["thinkingLevel"]>;
 	tokensBefore: number;
 	sessionId: string;
 	signal?: AbortSignal | undefined;
@@ -106,13 +108,13 @@ function resolveStream(
 			: (options.modelRegistry.getRegisteredNativeProvider("openai-codex")
 					?.streamSimple as V2Stream | undefined);
 	}
-	const configuredRegistration =
-		options.modelRegistry.getRegisteredProviderConfig(options.runtime.provider);
-	return options.runtime.api === "openai-responses" &&
-		configuredRegistration?.api === "openai-responses" &&
-		configuredRegistration.streamSimple
-		? (configuredRegistration.streamSimple as V2Stream)
-		: undefined;
+	if (options.runtime.api !== "openai-responses") return undefined;
+	const provider = options.runtime.provider;
+	const registration =
+		options.modelRegistry.getRegisteredProviderConfig(provider);
+	if (registration?.api === "openai-responses" && registration.streamSimple)
+		return registration.streamSimple as V2Stream;
+	return options.modelRegistry.getProvider(provider)?.streamSimple;
 }
 
 function isAborted(signal: AbortSignal | undefined, message: string): boolean {
@@ -209,12 +211,28 @@ function withCurrentCompactionControls(
 	};
 }
 
+// Pi's standard stream does not consume the Codex-specific stream options.
+// Preserve any explicit settings already supplied by the provider.
+function applyResponsesControls(
+	body: ResponsesBody,
+	options: NativeCompactionRequestOptions,
+) {
+	if (options.text) body.text = { ...options.text, ...body.text };
+	if (options.service_tier) body.service_tier ??= options.service_tier;
+	if (
+		options.reasoning &&
+		!body.include?.includes("reasoning.encrypted_content")
+	)
+		body.include = [...(body.include ?? []), "reasoning.encrypted_content"];
+}
+
 async function runAttempt(
 	options: ExecuteRemoteCompactionV2Options,
 	streamSimple: V2Stream,
 	audioRecovery = new AudioRecovery(),
 ): Promise<RemoteCompactionV2Result> {
 	const outputItems: unknown[] = [];
+	const rawOutputItems: unknown[] = [];
 	let responseStatus: number | undefined;
 	const compactionDiagnostic = options.compactionDiagnostic ?? {
 		inputSource: options.promptInputSource ?? "reconstructed",
@@ -262,7 +280,20 @@ async function runAttempt(
 		// so the compaction request can take over the sampling WebSocket.
 		...(options.runtime.codexTransport
 			? { canonicalCompaction: true, identity: { version: VERSION } }
-			: {}),
+			: {
+					...(options.thinkingLevel !== "off"
+						? { reasoning: options.thinkingLevel }
+						: {}),
+					// Pi's standard Responses stream exposes raw events rather
+					// than the Codex stream's normalized output callback.
+					onProviderStreamEvent(event: unknown) {
+						if (
+							isRecord(event) &&
+							event["type"] === "response.output_item.done"
+						)
+							rawOutputItems.push(event["item"]);
+					},
+				}),
 		compactionDiagnostics: compactionDiagnostic,
 		maxRetries: options.runtime.codexTransport ? MAX_STREAM_RETRIES : 0,
 		...(options.requestOptions.service_tier
@@ -287,9 +318,7 @@ async function runAttempt(
 			// reconstructed conversation intentionally omits it; canonical input
 			// already includes the exact sent prefix (including legacy layouts).
 			const promptInput = normalizeRemoteCompactionV2PromptInput(
-				!canonicalInput && options.runtime.codexTransport
-					? [...body.input, ...admittedInput]
-					: admittedInput,
+				canonicalInput ? admittedInput : [...body.input, ...admittedInput],
 			) as ResponsesInputItem[];
 			const request = await shrinkNativeCompactionRequestForEndpoint(
 				{
@@ -309,6 +338,8 @@ async function runAttempt(
 				},
 			);
 			compactionDiagnostic.rewrittenToolOutputs = request.rewrittenOutputs;
+			if (!options.runtime.codexTransport)
+				applyResponsesControls(requestBody, options.requestOptions);
 			const rewritten = {
 				...requestBody,
 				input: [...request.request.input, { type: "compaction_trigger" }],
@@ -358,14 +389,16 @@ async function runAttempt(
 			errorMessage: "Responses compaction v2 stream did not complete normally",
 		};
 	}
-	const compactions = outputItems
+	// Lite streams expose both callbacks for the same item. Count it once.
+	const items = outputItems.length ? outputItems : rawOutputItems;
+	const compactions = items
 		.map(canonicalCompactionOutput)
 		.filter((item) => item !== undefined);
 	if (compactions.length !== 1) {
 		return {
 			ok: false,
 			reason: "invalid-output",
-			errorMessage: `Responses compaction v2 expected exactly one compaction output item, got ${compactions.length} from ${outputItems.length} output items`,
+			errorMessage: `Responses compaction v2 expected exactly one compaction output item, got ${compactions.length} from ${items.length} output items`,
 		};
 	}
 	return {

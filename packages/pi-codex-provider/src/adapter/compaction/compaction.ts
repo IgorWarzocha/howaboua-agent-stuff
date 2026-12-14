@@ -375,6 +375,7 @@ async function handleCodexSessionBeforeCompactInner(
 		promptInputSource: compactionDiagnostic.inputSource,
 		compactionDiagnostic,
 		requestOptions,
+		thinkingLevel: pi.getThinkingLevel(),
 		rewritePayload: (payload: unknown) =>
 			runtime.codexTransport
 				? rewriteRelationshipPayload(payload, ctx)
