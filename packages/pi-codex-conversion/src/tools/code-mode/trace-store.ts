@@ -45,29 +45,28 @@ function savedTrace(trace: RuntimeToolTrace): RuntimeToolTrace {
 		saved.result = { ...result, details: undefined };
 		saved.preview = true;
 	}
-	const text = result.content.filter((item) => item.type === "text");
-	const first = text[0];
-	if (!first || Buffer.byteLength(JSON.stringify(text)) <= MAX_SAVED_TEXT_BYTES)
-		return saved;
-
-	// Collapse text blocks to one preview. Keep every image occurrence and
-	// translate the insertion positions past the removed text slots.
-	const firstIndex = result.content.indexOf(first);
-	const content = result.content.filter(
-		(item, index) => item.type !== "text" || index === firstIndex,
-	);
-	content[firstIndex] = {
-		type: "text",
-		text: `${first.text.slice(0, 256).replace(/[\uD800-\uDBFF]$/, "")}\n[Trace output truncated]`,
-	};
+	// Emitted images already live in the outer result. Remaining images
+	// were only inspected inside the cell and need no saved copy.
+	const content = result.content.filter((item) => item.type === "text");
+	const first = content[0];
+	if (
+		first &&
+		Buffer.byteLength(JSON.stringify(content)) > MAX_SAVED_TEXT_BYTES
+	) {
+		content.splice(0, content.length, {
+			type: "text",
+			text: `${first.text.slice(0, 256).replace(/[\uD800-\uDBFF]$/, "")}\n[Trace output truncated]`,
+		});
+	} else if (content.length === result.content.length) return saved;
 	if (trace.emittedImages) {
 		saved.emittedImages = trace.emittedImages.map(
 			({ contentIndex, imageIndex }, index) => {
 				const before = result.content.slice(0, contentIndex - index);
-				const removed = before.filter(
-					(item, i) => item.type === "text" && i !== firstIndex,
-				).length;
-				return { contentIndex: contentIndex - removed, imageIndex };
+				const kept = before.filter((item) => item.type === "text").length;
+				return {
+					contentIndex: index + Math.min(kept, content.length),
+					imageIndex,
+				};
 			},
 		);
 	}
