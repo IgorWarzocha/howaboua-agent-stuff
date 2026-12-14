@@ -207,21 +207,27 @@ export function buildLenientNativeReplayPayload(args: {
 	const keptStart = summaryIndex + args.compactionSummaryInput.length;
 	// A context hook can edit the live tail independently. Only suppress a
 	// complete, unchanged kept window immediately after the surviving summary.
-	const kept = args.preCompactionVariants.find(
-		({ input }) =>
-			input.length > 0 &&
-			replayPrefixValuesEquivalent(
-				conversationInput.slice(keptStart, keptStart + input.length),
-				input,
-			),
-	);
-	const tailStart = keptStart + (kept?.input.length ?? 0);
-	const following = conversationInput.slice(tailStart);
+	let kept: ReplayMessageSet = { messages: [], input: [] };
+	let following = conversationInput.slice(keptStart);
+	for (const variant of args.preCompactionVariants) {
+		if (!variant.input.length) continue;
+		const persisted: ResponsesInputItem[] = [];
+		const transient: ResponsesInputItem[] = [];
+		for (const item of following) {
+			if (requestItemSource(item) === "custom") transient.push(item);
+			else persisted.push(item);
+			if (persisted.length === variant.input.length) break;
+		}
+		if (!replayPrefixValuesEquivalent(persisted, variant.input)) continue;
+		kept = { messages: variant.messages, input: persisted };
+		following = [
+			...transient,
+			...following.slice(persisted.length + transient.length),
+		];
+		break;
+	}
 	return {
-		preCompactionKept: {
-			messages: kept?.messages ?? [],
-			input: conversationInput.slice(keptStart, tailStart),
-		},
+		preCompactionKept: kept,
 		conversationInput: [...preceding, ...following],
 		input: [
 			...args.freshPreamble.leadingInput,
@@ -247,10 +253,12 @@ export function findReplayMatch<TApi extends Api>(args: {
 		[args.compactionSummaryMessage],
 		args.serializationOptions,
 	);
-	const preCompactionVariants = [
-		...args.preCompactionVariants,
-		createReplayMessageSet(args.model, [], args.serializationOptions),
-	];
+	const omittedWindow = createReplayMessageSet(
+		args.model,
+		[],
+		args.serializationOptions,
+	);
+	const preCompactionVariants = [...args.preCompactionVariants, omittedWindow];
 	const postCompactionVariants = createReplayVariants({
 		model: args.model,
 		entries: args.postCompactionEntries,
@@ -290,6 +298,26 @@ export function findReplayMatch<TApi extends Api>(args: {
 				else persisted.push(item);
 			}
 			if (replayPrefixValuesEquivalent(persisted, postCompactionTail.input)) {
+				// A repeated turn can match both kept history and the live tail.
+				// Prefer omission unless both windows are present in order.
+				if (preCompactionKept === omittedWindow) {
+					const history = tail.filter(
+						(item) => requestItemSource(item) !== "custom",
+					);
+					if (
+						args.preCompactionVariants.some(({ input }) => {
+							const expected = [...input, ...postCompactionTail.input];
+							return (
+								input.length > 0 &&
+								replayPrefixValuesEquivalent(
+									history.slice(0, expected.length),
+									expected,
+								)
+							);
+						})
+					)
+						return undefined;
+				}
 				const actualPostCompactionTail = cloneResponsesInputSlice(tail);
 				const extraPostCompactionTail = cloneResponsesInputSlice(extras);
 				if (!actualPostCompactionTail || !extraPostCompactionTail)
