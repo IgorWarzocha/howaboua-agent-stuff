@@ -1,3 +1,4 @@
+import { recordCustomProjection } from "../../adapter/replay/request-provenance.ts";
 import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
 import {
 	projectInputBlock,
@@ -255,9 +256,11 @@ export function convertResponsesMessages<TApi extends Api>(
 					],
 				});
 			} else {
-				const content = msg.content.map((item) =>
-					projectInputBlock(item, allowAudio),
-				);
+				const content = msg.content.map((item) => {
+					const block = projectInputBlock(item, allowAudio);
+					recordCustomProjection(item, block);
+					return block;
+				});
 				if (content.length > 0) messages.push({ role: "user", content });
 			}
 		} else if (msg.role === "assistant") {

@@ -47,6 +47,8 @@ Choose under `/codex-provider context`:
 
 **Kept user messages** sets a budget of 8k, 16k, 32k or 64k tokens for recent user messages kept verbatim alongside an encrypted checkpoint. The default is 64k. This is not the total context limit.
 
+If an extension adds temporary messages in `context_with_system`, load it before Pi Codex Conversion (or before Pi Codex Provider when using the provider alone). Once Pi converts those messages to user text, the provider can no longer distinguish them from your own messages and may need to reconstruct the compaction input.
+
 **Model context windows** lets you override local context window sizes for Codex models in Pi's `models.json` (saved globally).
 
 Codex V2 and Both require Codex or a custom model with **Codex features (this model)** enabled. **Choose Both before creating a checkpoint you need on a different provider or without the provider extension.** If you already have an encrypted-only checkpoint, convert it to a Pi summary before switching. Other routes use Pi summary without erasing your saved method.

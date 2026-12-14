@@ -85,8 +85,10 @@ Pi owns compaction timing, the checkpoint entry and fallback summarisation. Use 
 
 1. Apply context projections first. Start with the full active transcript. Later checkpoints use the prior opaque item and its surviving tail. Remove orphan outputs and trim only a contiguous tail.
 2. Preserve effective instructions, tools, cache affinity, reasoning, tier and text options. Merge the `remote_compaction_v2` feature header and append `compaction_trigger` last.
-3. Require a completed stream with exactly one canonical encrypted compaction item. Retain the newest real user messages within the shared approximate 64k-token budget. Exclude injected context from that allowance.
+3. Require a completed stream with exactly one canonical encrypted compaction item. Retain the newest real user messages within the configured token budget (64k by default). Exclude injected context from that allowance.
 4. Clear continuation after success. Check replay through a second compaction and a model transition.
+
+Pi converts custom messages to user messages. For compaction only, [request provenance](src/adapter/replay/request-provenance.ts) tracks transient text from the context hook through serialization. If the evidence is lost, compare the entire item. Never infer origin from text or relax live continuation checks.
 
 ## Verification after a material sync
 

@@ -1,3 +1,4 @@
+import { requestItemSource } from "./request-provenance.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
@@ -50,6 +51,7 @@ function replayPrefixValuesEquivalent(left: unknown, right: unknown): boolean {
 	// Segment serialization restarts its message index. Ignore only the resulting
 	// generated assistant ID while requiring the rest of the item to match.
 	return left.every((leftItem, index) => {
+		if (requestItemSource(leftItem) === "custom") return false;
 		const rightItem = right[index];
 		if (
 			isRecord(leftItem) &&
@@ -166,6 +168,18 @@ function clonePayloadConversationInput(args: {
 	);
 }
 
+export function findReplaySummary(
+	input: readonly unknown[],
+	summary: readonly ResponsesInputItem[],
+): number {
+	if (!summary.length) return -1;
+	return input.findIndex(
+		(item, index) =>
+			requestItemSource(item) !== "custom" &&
+			areEquivalentValues(input.slice(index, index + summary.length), summary),
+	);
+}
+
 export function buildLenientNativeReplayPayload(args: {
 	payload: ResponsesCompatibleRequestPayload;
 	freshPreamble: FreshAuthoritativePreamble;
@@ -177,15 +191,9 @@ export function buildLenientNativeReplayPayload(args: {
 		freshPreamble: args.freshPreamble,
 	});
 	if (!conversationInput) return undefined;
-	if (!args.compactionSummaryInput.length) return undefined;
-	const summaryIndex = conversationInput.findIndex((_, index) =>
-		areEquivalentValues(
-			conversationInput.slice(
-				index,
-				index + args.compactionSummaryInput.length,
-			),
-			args.compactionSummaryInput,
-		),
+	const summaryIndex = findReplaySummary(
+		conversationInput,
+		args.compactionSummaryInput,
 	);
 	if (summaryIndex < 0) return undefined;
 	const preceding = conversationInput.slice(0, summaryIndex);
@@ -232,49 +240,49 @@ export function findReplayMatch<TApi extends Api>(args: {
 		serializationOptions: args.serializationOptions,
 	});
 
+	const { leadingInput, trailingInput } = args.freshPreamble;
+	const tailEnd = args.payloadInput.length - trailingInput.length;
+	if (!areEquivalentValues(args.payloadInput.slice(tailEnd), trailingInput))
+		return undefined;
 	for (const preCompactionKept of preCompactionVariants) {
+		const prefix = [
+			...leadingInput,
+			...compactionSummaryInput,
+			...preCompactionKept.input,
+		];
+		if (
+			prefix.length > tailEnd ||
+			!replayPrefixValuesEquivalent(
+				args.payloadInput.slice(0, prefix.length),
+				prefix,
+			)
+		)
+			continue;
+		const tail = args.payloadInput.slice(prefix.length, tailEnd);
 		for (const postCompactionTail of postCompactionVariants) {
-			const expectedBeforeTrailing: ResponsesInputItem[] = [
-				...args.freshPreamble.leadingInput,
-				...compactionSummaryInput,
-				...preCompactionKept.input,
-				...postCompactionTail.input,
-			];
-			const originalPiReplayInput: ResponsesInputItem[] = [
-				...expectedBeforeTrailing,
-				...args.freshPreamble.trailingInput,
-			];
-			const tailEndIndex =
-				args.payloadInput.length - args.freshPreamble.trailingInput.length;
-			const prefixMatches = replayPrefixValuesEquivalent(
-				args.payloadInput.slice(0, expectedBeforeTrailing.length),
-				expectedBeforeTrailing,
-			);
-			const trailingMatches = areEquivalentValues(
-				args.payloadInput.slice(tailEndIndex),
-				args.freshPreamble.trailingInput,
-			);
-
-			if (
-				prefixMatches &&
-				trailingMatches &&
-				tailEndIndex >= expectedBeforeTrailing.length
-			) {
-				const actualPostCompactionTail = cloneResponsesInputSlice(
-					args.payloadInput.slice(
-						args.freshPreamble.leadingInput.length +
-							compactionSummaryInput.length +
-							preCompactionKept.input.length,
-						tailEndIndex,
-					),
-				);
-				const extraPostCompactionTail = cloneResponsesInputSlice(
-					args.payloadInput.slice(expectedBeforeTrailing.length, tailEndIndex),
-				);
+			// Only proven insertions may interrupt the persisted tail. As before,
+			// arbitrary new input may follow it. Never reorder the actual replay.
+			const persisted: unknown[] = [];
+			const extras: unknown[] = [];
+			for (const item of tail) {
+				if (
+					persisted.length === postCompactionTail.input.length ||
+					requestItemSource(item) === "custom"
+				)
+					extras.push(item);
+				else persisted.push(item);
+			}
+			if (replayPrefixValuesEquivalent(persisted, postCompactionTail.input)) {
+				const actualPostCompactionTail = cloneResponsesInputSlice(tail);
+				const extraPostCompactionTail = cloneResponsesInputSlice(extras);
 				if (!actualPostCompactionTail || !extraPostCompactionTail)
 					return undefined;
 				return {
-					originalPiReplayInput,
+					originalPiReplayInput: [
+						...prefix,
+						...postCompactionTail.input,
+						...trailingInput,
+					],
 					preCompactionKept,
 					postCompactionTail,
 					actualPostCompactionTail,

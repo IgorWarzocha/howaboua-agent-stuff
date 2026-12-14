@@ -1,5 +1,9 @@
 import { estimateAudioContextTokens } from "@howaboua/pi-codex-wire/audio";
 import { normalizeResponsesToolHistory } from "../../providers/openai-responses/tool-history.ts";
+import {
+	requestItemSource,
+	retainReplayProvenance,
+} from "../replay/request-provenance.ts";
 
 const RETAINED_MESSAGE_TOKEN_BUDGET = 64_000;
 const APPROX_BYTES_PER_TOKEN = 4;
@@ -74,9 +78,12 @@ export function canonicalCompactionOutput(
 export function normalizeRemoteCompactionV2PromptInput(
 	input: readonly unknown[],
 ): Record<string, unknown>[] {
-	return normalizeResponsesToolHistory(input)
-		.filter((item): item is Record<string, unknown> => isRecord(item))
-		.map((item) => structuredClone(item));
+	return (
+		normalizeResponsesToolHistory(input)
+			.filter((item): item is Record<string, unknown> => isRecord(item))
+			// Audio recovery retains the submitted projection rather than the original.
+			.map((item) => retainReplayProvenance(item, structuredClone(item)))
+	);
 }
 
 function matchesMarkedText(text: string, start: string, end: string): boolean {
@@ -150,6 +157,7 @@ function retainedRealUserMessage(
 		!isRecord(item) ||
 		(item["type"] !== undefined && item["type"] !== "message") ||
 		item["role"] !== "user" ||
+		requestItemSource(item) === "custom" ||
 		!Array.isArray(item["content"])
 	)
 		return undefined;

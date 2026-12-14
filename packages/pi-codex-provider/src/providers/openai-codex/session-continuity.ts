@@ -1,3 +1,7 @@
+import {
+	requestItemSource,
+	retainReplayProvenance,
+} from "../../adapter/replay/request-provenance.ts";
 import type { CanonicalHistoryDecision, ResponsesBody } from "./types.ts";
 import { responseInputsEqual } from "./websocket-continuation.ts";
 import type { CodexCompactionReplayDecision } from "../../adapter/compaction/diagnostics.ts";
@@ -17,6 +21,7 @@ type CanonicalSessionState = {
 	url: string;
 	requestBody: ResponsesBody;
 	reconstructedRequestInput: readonly unknown[];
+	compactionRequestInput: readonly unknown[];
 	responseItems: readonly unknown[];
 };
 
@@ -36,40 +41,50 @@ function matchesLane(
 	);
 }
 
-function materializedInput(state: CanonicalSessionState): unknown[] {
-	return [...state.requestBody.input, ...state.responseItems];
+// Transfer only across our own exact clones. The sent request may have
+// different positions from Pi's reconstruction after audio recovery.
+function retainInputProvenance(
+	source: readonly unknown[],
+	copy: readonly unknown[],
+) {
+	for (const [index, item] of source.entries())
+		retainReplayProvenance(item, copy[index]);
 }
 
-function compactionRequestPrefixLength(
-	state: CanonicalSessionState,
-	reconstructedInput: readonly unknown[],
-): number {
-	const first = state.reconstructedRequestInput[0];
+function materializedInput(state: CanonicalSessionState): unknown[] {
+	const input = structuredClone([
+		...state.requestBody.input,
+		...state.responseItems,
+	]);
+	retainInputProvenance(state.requestBody.input, input);
+	return input;
+}
+
+function compactionRequestInput(input: readonly unknown[]): unknown[] {
+	const first = input[0];
 	const toolsPrefix =
 		first &&
 		typeof first === "object" &&
 		(first as { type?: unknown }).type === "additional_tools"
 			? 1
 			: 0;
-	const instructions = state.reconstructedRequestInput[toolsPrefix];
-	// Reconstructed history omits the standing prompt, but can itself start with a
-	// persisted developer update. Never strip that update from the comparison.
-	const hasInstructions =
-		state.requestBody.instructions === undefined &&
-		instructions &&
-		typeof instructions === "object" &&
-		(instructions as { role?: unknown }).role === "developer" &&
-		!responseInputsEqual([instructions], reconstructedInput.slice(0, 1));
-	return toolsPrefix + (hasInstructions ? 1 : 0);
+	// Capture before snapshot cloning. Only the compaction comparison omits
+	// these items; live continuation and the materialized request retain them.
+	return input.filter((item, index) => {
+		if (index < toolsPrefix) return false;
+		const source = requestItemSource(item);
+		return (
+			source !== "custom" &&
+			!(index === toolsPrefix && source === "instructions")
+		);
+	});
 }
 
 function validateCanonicalInput(
 	state: CanonicalSessionState,
 	preparedInput: readonly unknown[],
-	requestPrefixLength = 0,
+	reconstructedRequestInput = state.reconstructedRequestInput,
 ): CanonicalHistoryDecision {
-	const reconstructedRequestInput =
-		state.reconstructedRequestInput.slice(requestPrefixLength);
 	const minimumInputLength =
 		reconstructedRequestInput.length + state.responseItems.length;
 	if (preparedInput.length < minimumInputLength) {
@@ -102,21 +117,18 @@ function validateCanonicalInput(
 function replayCanonicalInput(
 	state: CanonicalSessionState,
 	preparedInput: readonly unknown[],
-	requestPrefixLength = 0,
 ): { input?: unknown[] | undefined; decision: CanonicalHistoryDecision } {
 	const decision = validateCanonicalInput(
 		state,
 		preparedInput,
-		requestPrefixLength,
+		state.compactionRequestInput,
 	);
 	if (decision !== "validated") return { decision };
 	const reconstructedResponseEnd =
-		state.reconstructedRequestInput.length -
-		requestPrefixLength +
-		state.responseItems.length;
+		state.compactionRequestInput.length + state.responseItems.length;
 	return {
 		input: [
-			...structuredClone(materializedInput(state)),
+			...materializedInput(state),
 			...structuredClone(preparedInput.slice(reconstructedResponseEnd)),
 		],
 		decision: "validated",
@@ -135,17 +147,20 @@ export function recordCanonicalSessionResponse(args: {
 	if (!args.sessionId) return;
 	if (args.token && !canonicalSessionTokenMatches(args.sessionId, args.token))
 		return;
+	const reconstructedRequestInput = (
+		args.reconstructedRequestBody ?? args.requestBody
+	).input;
 	const snapshot = {
 		accountId: args.accountId,
 		url: args.url,
 		...structuredClone({
 			requestBody: args.requestBody,
-			reconstructedRequestInput: (
-				args.reconstructedRequestBody ?? args.requestBody
-			).input,
+			reconstructedRequestInput,
+			compactionRequestInput: compactionRequestInput(reconstructedRequestInput),
 			responseItems: args.responseItems,
 		}),
 	};
+	retainInputProvenance(args.requestBody.input, snapshot.requestBody.input);
 	canonicalSessions.set(args.sessionId, snapshot);
 	return snapshot;
 }
@@ -245,14 +260,10 @@ export function resolveCanonicalCompactionPromptInput(
 		return { decision: "identity_mismatch" };
 	if (!reconstructedInput)
 		return {
-			input: structuredClone(materializedInput(state)),
+			input: materializedInput(state),
 			decision: "validated",
 		};
-	const replay = replayCanonicalInput(
-		state,
-		reconstructedInput,
-		compactionRequestPrefixLength(state, reconstructedInput),
-	);
+	const replay = replayCanonicalInput(state, reconstructedInput);
 	return {
 		...(replay.input ? { input: replay.input } : {}),
 		decision: replay.decision === "compaction" ? "validated" : replay.decision,
