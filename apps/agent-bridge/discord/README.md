@@ -41,19 +41,19 @@ Discord tag, wake phrase or tracked reply
   -> the link's connector
 ```
 
-| Piece                | Owns                                                                         |
-| -------------------- | ---------------------------------------------------------------------------- |
-| `app.ts`, `bot.ts`   | Discord client, message listener, and delivery workers.                      |
-| `commands.ts`        | Discord slash commands.                                                      |
-| `discord-context.ts` | Reads Discord threads and reply chains.                                      |
-| `burst.ts`           | Same-author burst and the earlier-channel tail.                              |
-| `payload.ts`         | `BridgePayload`, the subject line, the plain-text task, and the JSON object. |
-| `registry.ts`        | SQLite links: Discord user, label, connector type, validated config.         |
-| `routing.ts`         | Owner and label selection, callback issuance, connector delivery.            |
-| `followups.ts`       | Fixed-window follow-up batches.                                              |
-| `callbacks.ts`       | Hashed reply tokens, chain ownership, and hop tracking.                      |
-| `replies.ts`         | `POST /reply/<token>` and `POST /react/<token>`.                             |
-| `hops.ts`            | The bridge never retriggers itself. Other bots need an allowlist.            |
+| Piece                | Owns                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `app.ts`, `bot.ts`   | Discord client, message listener, and delivery workers.                             |
+| `commands.ts`        | Discord slash commands.                                                             |
+| `discord-context.ts` | Reads Discord threads and reply chains.                                             |
+| `burst.ts`           | Same-author burst and the earlier-channel tail.                                     |
+| `payload.ts`         | `BridgePayload`, the subject line, the plain-text task, and the JSON object.        |
+| `registry.ts`        | SQLite links: Discord user, label, connector type, validated config.                |
+| `routing.ts`         | Owner and label selection, callback issuance, connector delivery.                   |
+| `followups.ts`       | Fixed-window follow-up batches.                                                     |
+| `callbacks.ts`       | Hashed reply tokens, chain ownership, and hop tracking.                             |
+| `replies.ts`         | `POST /reply/<token>` and `POST /react/<token>`.                                    |
+| `hops.ts`            | The bridge never retriggers itself. Other bots need an allowlist.                   |
 | `connectors/`        | Dot pairing and Discord payloads for the [shared providers](../shared/connectors/). |
 
 `/status` shows your links and never includes their keys or tokens.
@@ -74,7 +74,7 @@ Run `/connect type:dot label:dot` to use `@bot dot`. Omit the label for an empty
 
 Check `/status` after the agent claims the code. Use `/disconnect label:dot` to remove that link or cancel its pending code. For the default use `/disconnect only_default:true`. Local removal stops new handoffs even if relay revocation cannot be confirmed.
 
-Operators: configure `CALLBACK_BASE_URL` and point `DOT_BRIDGE_KEY_FILE` to the private 32-byte lowercase hex key shared with the local relay. Set `DOT_SETUP_URL` to your public HTTPS setup guide. It must tell users where to get the [Site template](../dot-template/) and which public `DOT_RELAY_URL` to use for the Site and claim helper. Never put credentials in either URL.
+Operators: configure `CALLBACK_BASE_URL` and point `DOT_BRIDGE_KEY_FILE` to the private 32-byte lowercase hex key shared with the local relay. Set `DOT_SETUP_URL` to your public HTTPS setup guide. Link to the [private MCP setup](../mcp/) and give users the `DOT_RELAY_URL` for both the MCP server and claim helper. Use `http://127.0.0.1:8795` on the relay host or a verified HTTPS base from another machine. Never put credentials in either URL.
 
 Leave the key file setting empty to disable pairing. The relay receives requests on `DOT_RELAY_PORT` (default `8796`) and confirms claims on the bridge's separate `DOT_ACTIVATION_PORT` (default `8797`). Match both settings across services. Never expose either loopback port through the public proxy.
 
@@ -84,7 +84,7 @@ In a channel the operator has enabled, you can say "Hey Atlas, check this" inste
 
 Set `WAKE_WORD_CHANNEL_IDS` to comma-separated Discord channel IDs and restart. List a thread by its own ID. Empty disables phrase routing. For Dot, the relay must also accept that channel.
 
-- **Paired Dot:** Use `wake_words` with `platform: "discord"` in the private Dot Connectors Site. The relay supplies the pairing ID over loopback.
+- **Paired Dot:** Use `wake_words` with `platform: "discord"` through the private MCP server. The relay supplies the pairing ID over loopback.
 - **Other connectors:** Set `WAKE_WORD_GRANTS=[{"token":"<new random token>","link_id":"<32 hex characters>"}]` and restart. Use the exact `link_id` from the local `links` table and at least 32 random bytes per token. Give only the owner a dedicated token, never a DM, room or delivery credential. Forward `POST /wake_words` over HTTPS and send JSON with `Authorization: Bearer <token>`. Removing the grant and restarting stops management and matching. Replacing or disconnecting a link deletes its phrases.
 
 Use these request bodies for the non-Dot endpoint. Omit `chat` for all enabled channels or supply the exact channel ID to scope any action.
@@ -118,7 +118,7 @@ Use Discord’s **Reply** on an agent’s DM to send only your reply text to tha
 
 ### Sending a DM
 
-For Dot, review DM permissions in ChatGPT for the [private Dot Connectors Site](../dot-template/README.md). The relay authenticates the paired user and sends the pairing ID to the bot over loopback. Do not expose `/internal/dot/*` or give a Site the bridge key.
+For Dot, review DM permissions in ChatGPT for the [private MCP server](../mcp/). The relay authenticates the paired user and sends the pairing ID to the bot over loopback. Do not expose `/internal/dot/*` or give the MCP server the bridge key.
 
 For a non-Dot agent, an operator can bind a new random bearer token to one existing link. Inspect only `discord_user_id`, `label`, `connector_type` and `link_id` in the local `links` table. Never share the database. Set `CALLBACK_BASE_URL` and `DM_GRANTS=[{"token":"<dedicated random token>","link_id":"<32 hex characters>"}]` and restart. Generate at least 32 random bytes per token and never reuse a room token. Removing that entry and restarting disables the credential. Replacing the link requires a new binding.
 

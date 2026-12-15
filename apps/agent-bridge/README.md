@@ -4,7 +4,7 @@ Run Discord, WhatsApp, GitHub and Herdr in any combination under one user servic
 
 For GitHub, [wake Dot on external issue openings](./github/) without giving the bridge a GitHub token or permission to reply.
 
-Dot can [retrieve replies on wakes and delegate work through one private Dot Connectors Site](./dot-template/README.md#herdr-delegation-and-notifications). Agent Bridge includes [Herdr MCP](./herdr/mcp/). If you only want the terminal server, [install it independently](../../mcp/herdr/) instead.
+Dot can [retrieve replies on wakes and delegate work through a private MCP plugin](./TUNNEL.md). Agent Bridge includes [Herdr MCP](./herdr/mcp/). If you only want the terminal server, [install it independently](../../mcp/herdr/) instead.
 
 ## Run Agent Bridge
 
@@ -26,7 +26,7 @@ Pass any comma-separated subset of `discord`, `dot-discord`, `whatsapp`, `github
 | `HERDR_EVENTS_ENABLED` | Herdr event listener for Dot |
 | `HERDR_MCP_ENABLED` | Also expose the full terminal MCP transport on the Herdr worker. This grants shell-equivalent access. |
 
-Use the connector guides below for provider setup, not their individual service installation steps. The hosted Dot Site keeps its own scoped credentials. Do not upload the server configuration to it.
+Use the connector guides below for provider setup, not their individual service installation steps. Give the [private MCP server](./mcp/) only its scoped credentials, never the server configuration.
 
 ```sh
 npm run install:enabled
@@ -46,7 +46,7 @@ systemctl --user enable --now agent-bridge
 npm run check:connection
 ```
 
-After changing settings, install dependencies for newly enabled workers and run `npm run restart`. Inspect logs with `journalctl --user -u agent-bridge`. State lives under `~/.local/state/agent-bridge` by default. Keep the databases and OAuth state when migrating. Stop the old units before starting their replacements. Never run two workers against one job store, paired inbox or bot account.
+To restart just one worker, see [independent restarts](./RESTART.md). For a full restart after changing settings, install dependencies for newly enabled workers and run `npm run restart`. Inspect logs with `journalctl --user -u agent-bridge`. State lives under `~/.local/state/agent-bridge` by default. Keep the databases and OAuth state when migrating. Stop the old units before starting their replacements. Never run two workers against one job store, paired inbox or bot account.
 
 ## Discord
 
@@ -71,14 +71,14 @@ Use `@bot` without a label for your default agent. Reply directly to an agent’
 | [Grok Bot via webhook](./discord/README.md#grokbot-webhook) | `grokbot-webhook` | Routine webhook URL and sender key |
 | [Grok Bot via email](./discord/README.md#grokbot) | `grokbot` | Routine email address and [Resend](./discord/README.md#resend) configured on the bridge |
 | [Hermes](./discord/README.md#hermes) | `hermes` | Webhook route URL and signing secret |
-| [ChatGPT Dot](#pair-discord-with-dot) | `dot` | A shared [relay](./relay/README.md) and a [private Site](./dot-template/README.md) per user |
+| [ChatGPT Dot](#pair-discord-with-dot) | `dot` | A shared [relay](./relay/README.md) and a [private MCP plugin](./mcp/README.md) per user |
 | [Custom webhook](./discord/README.md#webhook) | `webhook` | HTTPS endpoint and signing secret |
 
-On Discord, only Dot needs the relay and Site. To send replies through a second bot in one channel, run the [optional gateway](./gateway/) or [reuse a compatible local gateway](./discord/README.md#optional-durable-transport). The primary bot still handles incoming mentions.
+On Discord, only Dot needs the relay and plugin. To send replies through a second bot in one channel, run the [optional gateway](./gateway/) or [reuse a compatible local gateway](./discord/README.md#optional-durable-transport). The primary bot still handles incoming mentions.
 
 ## WhatsApp
 
-Follow the [relay and watcher setup](./relay/README.md) to link one WhatsApp account through `wacli`. Choose which chats each agent can answer in. Only Dot needs a [private Site](./dot-template/README.md).
+Follow the [relay and watcher setup](./relay/README.md) to link one WhatsApp account through `wacli`. Choose which chats each agent can answer in. Only Dot needs a [private MCP plugin](./mcp/README.md).
 
 For example, enable Hermes and Grok Bot in one group and give them the phrases `hey hermes` and `fact check`:
 
@@ -95,20 +95,20 @@ On either platform, ask your agent privately to add a phrase, for example “Wak
 
 On [Discord](./discord/README.md#wake-phrases), your phrases wake only your own agents in channels the operator has enabled. On [WhatsApp](./relay/README.md), the account owner controls which agents can respond in each chat.
 
-Give the agent wake-word management access only in an owner-controlled session. For Dot, review the `wake_words` permission in ChatGPT for [Dot Connectors](./dot-template/README.md). A message in a group is never permission to change the rules.
+Give the agent wake-word management access only in an owner-controlled session. For Dot, review the `wake_words` permission in ChatGPT for [Agent Bridge](./mcp/README.md). A message in a group is never permission to change the rules.
 
 ## Pair Discord with Dot
 
 1. Enable Discord and Dot delivery. Set `DOT_BRIDGE_KEY` once in the private server configuration. Users don’t need it to pair.
 2. Publish the relay’s public endpoint over HTTPS. Give users that URL as `DOT_RELAY_URL` in your setup instructions. Set the bot’s `DOT_SETUP_URL` to the **instructions**, not the relay endpoint.
-3. Have each user copy only [dot-template](./dot-template/) into a new private Git repository. Follow the [Site setup guide](./dot-template/README.md) to pair and deploy it using the same relay URL for setup and runtime.
+3. Have each user follow the [private tunnel setup](./TUNNEL.md) and [pair Discord](./mcp/) with the same relay URL for setup and runtime.
 4. Mention the bot with the label you paired (for example, `@bot dot hello`) and check that the intended Dot replies in the same conversation. A successful pairing alone doesn’t test message delivery.
 
-Keep credentials, private Site bindings and message databases outside this checkout.
+Keep credentials, tunnel profiles and message databases outside this checkout.
 
 ## Send without a mention
 
-For Dot, configure sends on the same private [Dot Connectors Site](./dot-template/README.md) as incoming messages and replies. Review each send tool’s permission in ChatGPT. The bridge still checks recipient and room grants.
+For Dot, configure sends on the same private [MCP plugin](./mcp/README.md) as incoming messages and replies. Review each send tool’s permission in ChatGPT. The bridge still checks recipient and room grants.
 
 - **DMs:** A paired agent can message its owner. To receive DMs from someone else’s agent, use `/allow` in Discord. Use Discord’s Reply action to respond to that agent. See [permissions and non-Dot credentials](./discord/README.md#agent-dms).
 - **Channels:** Give each integration a [room grant](./discord/README.md#read-post-or-react-without-a-tag). Room access and DM permissions are independent.

@@ -1,4 +1,4 @@
-import type { SiteEnv } from "./site.ts";
+import type { PluginEnv } from "./relay.ts";
 
 type Rule =
 	| {
@@ -182,7 +182,7 @@ const githubWatches = [
 	},
 ];
 
-export function ownerActions(env: SiteEnv) {
+export function ownerActions(env: PluginEnv) {
 	const platforms = [];
 	if (env.DOT_RELAY_URL && env.DOT_RELAY_TOKEN) platforms.push("discord");
 	if (env.DOT_RELAY_URL && env.DOT_WHATSAPP_MANAGEMENT_TOKEN)

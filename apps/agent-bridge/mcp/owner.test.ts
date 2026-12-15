@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import site from "./site.ts";
+import { handle } from "./rpc.ts";
 
 const env = {
-	DOT_OWNER_EMAIL: "owner@example.org",
 	DOT_RELAY_URL: "https://chat.example.org/dot",
 	DOT_RELAY_TOKEN: "d".repeat(64),
 	DOT_WHATSAPP_TOKEN: "w".repeat(64),
@@ -20,19 +19,18 @@ const env = {
 	DOT_HERDR_DELEGATE_TOKEN: "s".repeat(64),
 };
 
-function request(method: string, params = {}, email = env.DOT_OWNER_EMAIL) {
-	return new Request("https://site.example.org/mcp", {
-		method: "POST",
-		headers: {
-			"oai-authenticated-user-id": "owner",
-			"oai-authenticated-user-email": email,
-		},
-		body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-	});
-}
-
-function call(name: string, args: object, email?: string) {
-	return request("tools/call", { name, arguments: args }, email);
+async function call(name: string, args: object) {
+	return JSON.stringify(
+		await handle(
+			{
+				jsonrpc: "2.0",
+				id: 1,
+				method: "tools/call",
+				params: { name, arguments: args },
+			},
+			env,
+		),
+	);
 }
 
 const chat = [env.DOT_RELAY_URL, env.DOT_RELAY_TOKEN] as const;
@@ -157,7 +155,7 @@ const fixtures: {
 			retry: false,
 			replay: false,
 			job: { id: "job-" + "a".repeat(32), request: "task-1", state: "sent" },
-			next: "Wait for herdr.activity → herdr_result with job.id. No polling or resubmission.",
+			next: "On demand only: herdr_result with job.id. No polling or resubmission.",
 		},
 	},
 ];
@@ -183,8 +181,8 @@ test("direct owner actions preserve relay credentials, payloads and full results
 			payload,
 		} = fixture;
 		reply = fixture.reply;
-		const response = await site.fetch(call(name, args), env);
-		const { result } = JSON.parse(await response.text());
+		const response = await call(name, args);
+		const { result } = JSON.parse(response);
 		assert.deepEqual(
 			calls.splice(0),
 			[[`${base}/${path}`, "POST", `Bearer ${token}`, payload ?? args]],
@@ -199,18 +197,13 @@ test("direct owner actions preserve relay credentials, payloads and full results
 	}
 });
 
-test("owner identity and valid arguments are required before relay access", async (t) => {
+test("valid arguments are required before relay access", async (t) => {
 	const relay = t.mock.method(globalThis, "fetch", async () =>
 		Response.json({}),
 	);
 	for (const { name, args } of fixtures) {
-		assert.equal(
-			(await site.fetch(call(name, args, "other@example.org"), env)).status,
-			403,
-		);
-		const forged = call(name, { ...args, owner: true, direct: true });
-		const response = await site.fetch(forged, env);
-		assert.equal(JSON.parse(await response.text()).result.isError, true, name);
+		const response = await call(name, { ...args, owner: true, direct: true });
+		assert.equal(JSON.parse(response).result.isError, true, name);
 		assert.equal(relay.mock.callCount(), 0, name);
 	}
 });
@@ -220,8 +213,7 @@ test("relay refusals fail without leaking relay details or retrying", async (t) 
 		Response.json({ error: "private refusal" }, { status: 403 }),
 	);
 	for (const { name, args } of fixtures) {
-		const response = await site.fetch(call(name, args), env);
-		const body = await response.text();
+		const body = await call(name, args);
 		assert.equal(JSON.parse(body).result.isError, true, name);
 		assert.doesNotMatch(body, /private refusal/);
 		assert.equal(relay.mock.callCount(), 1, name);

@@ -5,13 +5,13 @@ description: "Blank Herdr setup template. Explicit onboarding requests only. Nev
 
 ## First setup
 
-Private copy only. Fill placeholders, update description for ongoing use, maintain in place. Cannot save? Give operator a copy to install. Site template read-only. Never load `herdr_skill(topic: "setup")` during routine work or on wakes.
+Private copy only. Fill placeholders, update description for ongoing use, maintain in place. Cannot save? Give operator a copy to install. Never load `herdr_skill(topic: "setup")` during routine work or on wakes.
 
 Ask once for missing preferences. No guessing.
 
 - Machines: `<name>: <role and workloads>`
 - Harnesses in preference order: `<PATH executable or Core template>: <tasks>`. Flags: `<exe> --help` on target.
-- Workspaces: `<alias>: <machine>:<absolute-path>`
+- Where do your projects live? For each project, record `<name>: <machine>:<absolute-path>`. Where should new projects go? Record the machine and absolute parent directory.
 - Allowed without asking: `<e.g. read terminals, delegate, spawn in listed workspaces>`
 - Ask first: `<e.g. interrupt own job, spawn elsewhere>`
 - Off limits: `<repos, branches, machines, terminals>`
@@ -20,11 +20,12 @@ Ask once for missing preferences. No guessing.
 
 Follow operator permissions. Herdr App: visible layout and splits. Core (`hc`): background jobs, terminals, remote machines. `herdr_skill` topics `app`, `core`: CLI references only. No shell workaround for missing tools.
 
-1. `herdr_targets`: filter by machine or workspace. `include_all:true` includes shells and servers. Check name, where, status, queue_depth and capabilities.
-2. Reuse ready agent (`idle` or `done`) in workspace unless isolation requested. Otherwise, if authorised, `herdr_spawn` with preferred program, absolute workspace, optional machine and name. Verify readiness via `herdr_targets` or `herdr_read`.
+For project work, use the operator's instructions or saved profile. Machine or absolute project path missing or ambiguous? Ask before choosing an agent or spawning. Never guess or use temporary directories.
+
+1. `herdr_targets`: match both machine and workspace for project work. `include_all:true` includes shells and servers. Check name, where, status, queue_depth and capabilities.
+2. Reuse a matching ready agent (`idle` or `done`) unless isolation requested. Otherwise, if authorised, `herdr_spawn` with preferred program and absolute workspace. Omit machine only for confirmed local work. Verify readiness via `herdr_targets` or `herdr_read`.
 3. `herdr_delegate`: direct owner request only. Unique request key, exact `core:...` target, plain task without delivery instructions. Keep request and job ID. Follow status, reason, persisted, retry and next.
    - `agent_busy` + persisted: queued on bridge. Watching → await `herdr.activity`. Muted → check on demand.
-   - `bridge_offline` + persisted: tell operator. Cloud outbox retries opportunistically until `expiresAt`.
    - `retry:false` → no resubmission. Unconfirmed → recover only with identical key and arguments. No polling, scheduled retries or target swaps.
 4. Gateway job wake → `herdr_result` with `id: data.id`. Match `job.request`. Follow `next_offset` until null. Completed without verified reply → turn ended only.
    - Shared Pi session (`job.user_message`) → `herdr_conversation` with same ID. Read in order. Only `job.answer_message_id` identifies verified answer. Never infer authors.

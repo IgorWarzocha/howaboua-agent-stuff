@@ -1,6 +1,6 @@
 # Agent Bridge relay
 
-The relay connects WhatsApp to your agents and sends signed [MCP Events](https://developers.openai.com/plugins/build/mcp-events) to ChatGPT Dot. WhatsApp works without Discord. Only Dot needs a Site. Keep [shared](../shared/) beside this directory, including its package manifest.
+The relay connects WhatsApp to your agents and sends signed [MCP Events](https://developers.openai.com/plugins/build/mcp-events) to ChatGPT Dot. WhatsApp works without Discord. Dot connects through the [private stdio MCP server](../mcp/) over the OpenAI tunnel. Keep [shared](../shared/) beside this directory, including its package manifest.
 
 For optional [Herdr notifications](../herdr/), run `herdr.ts` separately. It needs no chat configuration.
 
@@ -21,13 +21,13 @@ Configure Discord, WhatsApp or both below. Start the relay with `node service.ts
 
 Upgrading from Python? Stop both old processes first. Keep the same absolute database and state paths, credentials and ports. The Node processes read the existing SQLite databases and watcher JSON files in place. Do not run both versions at once.
 
-Expose only the public listener through an HTTPS reverse proxy. Forward POST bodies and Authorization intact and send Content-Length. For example, route `https://relay.example.org/dot-relay/` to `http://127.0.0.1:8795/`. Strip the proxy prefix, or use the supported `/dot-relay` prefix. Give Site owners the base URL without a trailing slash as `DOT_RELAY_URL`. Do not log bearer headers, message bodies or pairing codes.
+On the same host, set `DOT_RELAY_URL=http://127.0.0.1:8795` for the MCP server and claim helper. For remote clients, expose only the public listener through an HTTPS reverse proxy. Forward POST bodies and Authorization intact and send Content-Length. For example, route `https://relay.example.org/dot-relay/` to `http://127.0.0.1:8795/`. Strip the proxy prefix, or use the supported `/dot-relay` prefix. Give remote clients the base URL without a trailing slash as `DOT_RELAY_URL`. Do not log bearer headers, message bodies or pairing codes.
 
-| Port setting          | Default | Purpose                                                   |
-| --------------------- | ------- | --------------------------------------------------------- |
-| `DOT_PUBLIC_PORT`     | 8795    | Site requests, claims and optional signed Discord webhook |
-| `DOT_RELAY_PORT`      | 8796    | Local bridge and watcher only. Never proxy.               |
-| `DOT_ACTIVATION_PORT` | 8797    | Discord bot’s activation listener. Never proxy.           |
+| Port setting          | Default | Purpose                                                  |
+| --------------------- | ------- | -------------------------------------------------------- |
+| `DOT_PUBLIC_PORT`     | 8795    | MCP requests, claims and optional signed Discord webhook |
+| `DOT_RELAY_PORT`      | 8796    | Local bridge and watcher only. Never proxy.              |
+| `DOT_ACTIVATION_PORT` | 8797    | Discord bot’s activation listener. Never proxy.          |
 
 The default callback host is `connectors.api.openai.com`. The relay verifies webhook challenges, checks public IPs and rejects redirects. Change `DOT_CALLBACK_HOST` only for a verified provider change. Use an exact hostname, not a URL or wildcard.
 
@@ -42,14 +42,14 @@ export DOT_BRIDGE_KEY_FILE="$state/bridge-key"
 test -e "$DOT_BRIDGE_KEY_FILE" || (umask 077; openssl rand -hex 32 > "$DOT_BRIDGE_KEY_FILE")
 ```
 
-4. Set the bot’s `DOT_SETUP_URL` to a public HTTPS guide containing the [Site template](../dot-template/README.md) location, your relay URL and the channel. Never give a user the bridge key. Restart the bot and relay.
-5. Pair with `/connect type:dot label:dot`. The Site helper claims a one-use code within ten minutes. The relay asks the bot to activate the reserved slot before committing the Site token hash. If the result is unclear, check `/status` before trying again. A new pairing does not overwrite an existing link.
+4. Set the bot’s `DOT_SETUP_URL` to a public HTTPS guide containing the [private MCP setup](../mcp/) location, your relay URL and the channel. Never give a user the bridge key. Restart the bot and relay.
+5. Pair with `/connect type:dot label:dot`. The local claim helper claims a one-use code within ten minutes. The relay asks the bot to activate the reserved slot before committing the pairing token hash. If the result is unclear, check `/status` before trying again. A new pairing does not overwrite an existing link.
 
 An existing single-owner signed webhook can instead use `DOT_DISCORD_OWNER`, `DOT_WEBHOOK_SECRET` and `DOT_RELAY_TOKEN` together. Keep them unset for normal pairing. The endpoint is `/discord` below the relay base, accepts the default or `dot` label and checks every request author against that owner. A paired link also supports direct follow-ups from other participants, identified separately in the read result.
 
-Paired Site bearers also authorise POST `/discord/wake_words`, POST `/recipients` with an empty object and POST `/dm` with `recipient_id`, `text` and `request_id`. The relay supplies the pairing ID to the bot over the activation listener. The bot checks the active link and relevant chat or recipient grant. Never expose the activation listener through the HTTPS proxy. ChatGPT tool permissions do not change bearer privileges.
+Paired Discord tokens also authorise POST `/discord/wake_words`, POST `/recipients` with an empty object and POST `/dm` with `recipient_id`, `text` and `request_id`. The relay supplies the pairing ID to the bot over the activation listener. The bot checks the active link and relevant chat or recipient grant. Never expose the activation listener through the HTTPS proxy. ChatGPT tool permissions do not change bearer privileges.
 
-Paired channel reads put supplied history in a separate `conversation` JSON line after the active requests. A paired DM follow-up uses the same event and scoped reply callback as a channel mention. The relay accepts a single human request marked `DM` with a Discord `@me` message link. It forwards neither DM history nor the DM link to the Site.
+Paired channel reads put supplied history in a separate `conversation` JSON line after the active requests. A paired DM follow-up uses the same event and scoped reply callback as a channel mention. The relay accepts a single human request marked `DM` with a Discord `@me` message link. It forwards neither DM history nor the DM link to the MCP server.
 
 ## Optional WhatsApp watcher
 
@@ -57,17 +57,17 @@ Install [wacli](https://wacli.sh) on the relay host. Authenticate a dedicated st
 
 Generate a different secret for each credential with `openssl rand -hex 32`. Store secrets outside the checkout.
 
-| Setting | Used by |
-| --- | --- |
-| `DOT_WHATSAPP_KEY` | Watcher and relay. Authenticates local wake handoffs. |
-| `DOT_WA_WEBHOOK_SECRET` | Watcher and wacli sync. Verifies incoming messages. |
-| `WACLI_STORE_DIR` | Sync, watcher and relay. Absolute path to the linked store. |
-| `DOT_WA_STATE_DIR` | Watcher and relay. Same private directory for `wakes.sqlite` and sent receipts. |
-| `DOT_WA_CHATS` | Watcher and relay. Identical JSON chat permissions, as below. |
-| `DOT_WHATSAPP_TOKEN` | Dot only. Relay and private Dot Connectors Site. Grants WhatsApp reads and replies. |
-| `DOT_WHATSAPP_MANAGEMENT_TOKEN` | Dot only. Relay and private Dot Connectors Site. Grants phrase management, never reads or replies. |
-| `DOT_WA_CONTEXT` | Watcher. Set to `1` to include up to six earlier same-chat messages for all enabled agents. Default: trigger only. |
-| `DOT_WA_QUOTED_REPLIES` | Watcher. Set to `1` to let a direct reply to a confirmed send wake the same agent for 30 minutes. Requires receipt `id` and webhook `ReplyToID`. Off by default. |
+| Setting                         | Used by                                                                                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DOT_WHATSAPP_KEY`              | Watcher and relay. Authenticates local wake handoffs.                                                                                                            |
+| `DOT_WA_WEBHOOK_SECRET`         | Watcher and wacli sync. Verifies incoming messages.                                                                                                              |
+| `WACLI_STORE_DIR`               | Sync, watcher and relay. Absolute path to the linked store.                                                                                                      |
+| `DOT_WA_STATE_DIR`              | Watcher and relay. Same private directory for `wakes.sqlite` and sent receipts.                                                                                  |
+| `DOT_WA_CHATS`                  | Watcher and relay. Identical JSON chat permissions, as below.                                                                                                    |
+| `DOT_WHATSAPP_TOKEN`            | Dot only. Relay and private MCP server. Grants WhatsApp reads and replies.                                                                                       |
+| `DOT_WHATSAPP_MANAGEMENT_TOKEN` | Dot only. Relay and private MCP server. Grants phrase management, never reads or replies.                                                                        |
+| `DOT_WA_CONTEXT`                | Watcher. Set to `1` to include up to six earlier same-chat messages for all enabled agents. Default: trigger only.                                               |
+| `DOT_WA_QUOTED_REPLIES`         | Watcher. Set to `1` to let a direct reply to a confirmed send wake the same agent for 30 minutes. Requires receipt `id` and webhook `ReplyToID`. Off by default. |
 
 ### Choose chats and agents
 
@@ -92,18 +92,18 @@ For agents other than Dot, set `DOT_WA_CALLBACK_BASE_URL` on the relay to its pu
 }
 ```
 
-| Type | Options |
-| --- | --- |
-| `hermes` or `webhook` | HTTPS `url` and signing `secret` |
-| `openclaw` | Gateway `url`, hook `token`, optional `agent_id` |
-| `grokbot-webhook` | Cursor routine `url` and sender `token` |
-| `grokbot` | Mailbox `email`, optional `tag`. Set `RESEND_API_KEY` and `RESEND_FROM` on the relay. |
+| Type                  | Options                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| `hermes` or `webhook` | HTTPS `url` and signing `secret`                                                      |
+| `openclaw`            | Gateway `url`, hook `token`, optional `agent_id`                                      |
+| `grokbot-webhook`     | Cursor routine `url` and sender `token`                                               |
+| `grokbot`             | Mailbox `email`, optional `tag`. Set `RESEND_API_KEY` and `RESEND_FROM` on the relay. |
 
 Restart both processes after changing permissions. Existing Dot installations without `DOT_WA_CHATS` retain the watcher’s comma-separated `DOT_WA_WAKE_WORDS` across supported chats, without managed phrases. With explicit chats those static phrases apply only to Dot’s listed chats. They remain separate from managed phrases. An optional exact `DOT_WA_BOT_JID` on both processes only accepts Dot’s separate `DOT_WA_BOT_PHRASE` on the watcher.
 
 ### Manage wake phrases
 
-Keep each `managementToken` private to its agent. For Dot, configure the [Dot Connectors Site](../dot-template/README.md) and review the `wake_words` permission in ChatGPT. Other agents POST JSON to `/whatsapp/wake_words` with `Authorization: Bearer <managementToken>`. For example:
+Keep each `managementToken` private to its agent. For Dot, configure the [private MCP server](../mcp/) and review the `wake_words` permission in ChatGPT. Other agents POST JSON to `/whatsapp/wake_words` with `Authorization: Bearer <managementToken>`. For example:
 
 ```json
 {"action":"add","chat":"project","phrases":["hey hermes","fact check"]}
@@ -122,7 +122,7 @@ wacli sync --follow --webhook http://127.0.0.1:47991/ --webhook-allow-private \
 
 If changing `DOT_WA_PORT` or `DOT_RELAY_PORT`, update both ends. Keep the host private because the CLI accepts the webhook secret as a process argument. Tell participants which agents can read messages and leave context off unless everyone agrees.
 
-Agents receive redacted text, not chat destinations. Non-Dot agents POST `{"text":"..."}` to the supplied `callback.reply_url`. Dot replies through its Site. Replies quote the trigger and begin with the agent’s name in brackets. Each wake permits one attempt within 30 minutes. Dot also requires its latest awakened chat. All agents share six send attempts per hour, at least 30 seconds apart. Each non-Dot agent can have up to 12 wakes in a 30-minute window. Outgoing text hashes and confirmed receipt IDs suppress echoes.
+Agents receive redacted text, not chat destinations. Non-Dot agents POST `{"text":"..."}` to the supplied `callback.reply_url`. Dot replies through the private MCP server. Replies quote the trigger and begin with the agent’s name in brackets. Each wake permits one attempt within 30 minutes. Dot also requires its latest awakened chat. All agents share six send attempts per hour, at least 30 seconds apart. Each non-Dot agent can have up to 12 wakes in a 30-minute window. Outgoing text hashes and confirmed receipt IDs suppress echoes.
 
 ## Verify and troubleshoot
 

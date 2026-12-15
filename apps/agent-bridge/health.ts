@@ -35,7 +35,7 @@ function portOf(env: Record<string, string>, key: string, fallback: number) {
 	return Number(env[key] ?? fallback);
 }
 
-async function probe(
+async function probeListener(
 	url: string,
 	init: {
 		method: "GET" | "POST";
@@ -44,6 +44,7 @@ async function probe(
 		expectedStatus: number;
 		waitMs?: number;
 	},
+	signal?: AbortSignal,
 ) {
 	const deadline = Date.now() + (init.waitMs ?? 15_000);
 	const headers: Record<string, string> = {};
@@ -59,7 +60,9 @@ async function probe(
 				redirect: "error",
 				headers,
 				body: init.body,
-				signal: AbortSignal.timeout(5000),
+				signal: signal
+					? AbortSignal.any([signal, AbortSignal.timeout(5000)])
+					: AbortSignal.timeout(5000),
 			});
 			const text = await response.text();
 			if (response.status !== init.expectedStatus) {
@@ -83,7 +86,7 @@ async function probe(
 				}
 				throw error;
 			}
-			await delay(200);
+			await delay(200, undefined, { signal });
 		}
 	}
 }
@@ -104,13 +107,12 @@ function hasJsonEntries(value: string | undefined) {
 }
 
 function runHerdrScriptAsync(
-	worker: Worker,
 	args: string[],
 	label: string,
-	options: WorkerOptions,
+	options: SpawnOptions,
 ) {
 	return new Promise<void>((resolvePromise, reject) => {
-		const child = spawn(process.execPath, args, options(worker));
+		const child = spawn(process.execPath, args, options);
 		child.once("error", reject);
 		child.once("close", (code, signal) => {
 			if (code === 0) resolvePromise();
@@ -119,7 +121,7 @@ function runHerdrScriptAsync(
 	});
 }
 
-export function checkLive(workers: Worker[], options: WorkerOptions) {
+export async function checkLive(workers: Worker[], options: WorkerOptions) {
 	for (const worker of workers) {
 		const { name, env } = worker;
 		switch (name) {
@@ -156,17 +158,13 @@ export function checkLive(workers: Worker[], options: WorkerOptions) {
 				console.log("ok: herdr-events preflight");
 				break;
 			case "herdr": {
-				const result = spawnSync(
-					process.execPath,
+				// Let the bounded smoke finish even during shutdown. Its finally
+				// blocks stop both private Core servers and remove fixture state.
+				await runHerdrScriptAsync(
 					["scripts/check-live.mjs"],
+					"check:live",
 					options(worker),
 				);
-				if (result.error) throw result.error;
-				if (result.status !== 0) {
-					throw new Error(
-						`Herdr check:live failed (${result.signal ?? result.status}).`,
-					);
-				}
 				console.log("ok: herdr live preflight");
 				break;
 			}
@@ -174,11 +172,14 @@ export function checkLive(workers: Worker[], options: WorkerOptions) {
 	}
 }
 
-async function checkWorkerConnection(
+export async function checkWorkerConnection(
 	worker: Worker,
 	options: WorkerOptions,
+	signal?: AbortSignal,
 ): Promise<string> {
 	const { name, env } = worker;
+	const probe = (url: string, init: Parameters<typeof probeListener>[1]) =>
+		probeListener(url, init, signal);
 	switch (name) {
 		case "discord": {
 			let checked = 0;
@@ -327,10 +328,9 @@ async function checkWorkerConnection(
 		}
 		case "herdr":
 			await runHerdrScriptAsync(
-				worker,
 				["scripts/check-connection.mjs", "--local"],
 				"check:connection",
-				options,
+				{ ...options(worker), timeout: 90_000, signal },
 			);
 			return "ok: herdr connection verified";
 		default:

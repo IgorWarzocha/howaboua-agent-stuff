@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { object, post } from "./site.ts";
+import { object, post } from "./relay.ts";
 
 const hex = /^[a-f0-9]{64}$/;
 

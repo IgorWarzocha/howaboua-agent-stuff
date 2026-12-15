@@ -2,7 +2,7 @@
 
 Let ChatGPT, Grok Bot or another compatible assistant work with agents running on your own always-on machines, whether that's a home server, a workstation or a VPS.
 
-Install this directory alone with [Herdr Core](https://github.com/herdrdev/herdr-core). Herdr App is optional. You don't need Agent Bridge, a Site, a Discord bot or a second service. From a chat, you can:
+Install this directory alone with [Herdr Core](https://github.com/herdrdev/herdr-core). Herdr App is optional. You don't need Agent Bridge, a Discord bot or a second service. From a chat, you can:
 
 - Find your running agents and see what they are doing.
 - Send a task, wait for it and read the result.

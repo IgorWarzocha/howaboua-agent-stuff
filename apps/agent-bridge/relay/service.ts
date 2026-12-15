@@ -17,7 +17,7 @@ import {
 } from "./protocol.ts";
 import { WhatsAppRelay } from "./whatsapp-relay.ts";
 
-const sitePaths = new Set([
+const inboxPaths = new Set([
 	"/read",
 	"/reply",
 	"/subscribe",
@@ -29,7 +29,7 @@ export class Service {
 	readonly config: Config;
 	private readonly accounts?: Accounts;
 	private readonly queues = Array.from({ length: 64 }, () => new Queue());
-	private readonly legacy = new Queue();
+	private readonly singleAccount = new Queue();
 	private readonly whatsapp?: WhatsAppRelay;
 	constructor(config: Config) {
 		this.config = config;
@@ -111,7 +111,7 @@ export class Service {
 				if (route === "/wake_words") return this.whatsapp.manage(auth, raw);
 				const callback = /^\/reply\/([a-f0-9]{64})$/.exec(route);
 				if (callback) return await this.whatsapp.reply(callback[1], parse(raw));
-				if (!config.wakeToken || !sitePaths.has(route)) return [404, {}];
+				if (!config.wakeToken || !inboxPaths.has(route)) return [404, {}];
 				if (!equal(auth, "Bearer " + config.wakeToken)) return [401, {}];
 				return await this.whatsapp.inbox(route, parse(raw));
 			}
@@ -122,12 +122,12 @@ export class Service {
 				path === "/recipients" ||
 				path === "/discord/wake_words";
 			const webhook = path === "/discord" && !!config.secret;
-			if (!webhook && !action && !sitePaths.has(path)) return [404, {}];
+			if (!webhook && !action && !inboxPaths.has(path)) return [404, {}];
 			if (webhook || (config.token && equal(auth, "Bearer " + config.token))) {
 				if (webhook && !signedWebhook(headers, raw, config.secret))
 					return [401, {}];
 				if (action) return [403, {}];
-				return await this.legacy.run(() =>
+				return await this.singleAccount.run(() =>
 					runInbox(
 						config.db,
 						discord(config.discord),

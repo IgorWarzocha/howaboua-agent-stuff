@@ -1,5 +1,5 @@
 import { id, schema } from "./actions.ts";
-import type { SiteEnv } from "./site.ts";
+import type { PluginEnv } from "./relay.ts";
 
 const issueId = "[A-Za-z0-9-]+/[A-Za-z0-9._-]+#[1-9][0-9]*";
 const catalog = [
@@ -95,11 +95,11 @@ const catalog = [
 	},
 ] as const;
 type Connector = (typeof catalog)[number];
-export const enabled = (env: SiteEnv) =>
+export const enabled = (env: PluginEnv) =>
 	catalog.filter(
 		({ event, base, token }) =>
 			env[token] &&
-			(base === "DOT_RELAY_URL" || env[base]) &&
+			env[base] &&
 			(event !== "github.issue_comment_created" ||
 				env.DOT_GITHUB_COMMENTS === "1"),
 	);

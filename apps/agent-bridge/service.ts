@@ -4,13 +4,19 @@ import {
 	type SpawnOptions,
 	spawnSync,
 } from "node:child_process";
+import { once } from "node:events";
 import { accessSync, constants } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 import { loadConfig, validateWorkers, type Worker } from "./config.ts";
-import { checkConnections, checkLive } from "./health.ts";
+import {
+	checkConnections,
+	checkLive,
+	checkWorkerConnection,
+} from "./health.ts";
 import { initConfig } from "./init.ts";
+import { listenForRestarts, requestRestart } from "./restart.ts";
 
 function options(worker: Worker): Pick<SpawnOptions, "cwd" | "env" | "stdio"> {
 	const {
@@ -38,29 +44,37 @@ function options(worker: Worker): Pick<SpawnOptions, "cwd" | "env" | "stdio"> {
 	};
 }
 
-function supervise(workers: Worker[]) {
-	const children = new Set<ChildProcess>();
-	const retries = new Set<NodeJS.Timeout>();
-	let stopping = false;
+function superviseWorker(initial: Worker) {
+	let worker = initial;
+	let child: ChildProcess | undefined;
+	let retry: NodeJS.Timeout | undefined;
+	const shutdown = new AbortController();
 
-	function stop() {
-		if (stopping) return;
-		stopping = true;
-		for (const timer of retries) clearTimeout(timer);
-		for (const child of children) child.kill("SIGTERM");
-		setTimeout(() => {
-			for (const child of children) child.kill("SIGKILL");
-		}, 45_000).unref();
+	function terminate() {
+		clearTimeout(retry);
+		const current = child;
+		if (!current) return;
+		const closed = new Promise<void>((done) => {
+			const timer = setTimeout(() => current.kill("SIGKILL"), 45_000);
+			current.once("close", () => {
+				clearTimeout(timer);
+				done();
+			});
+		});
+		child = undefined;
+		current.kill("SIGTERM");
+		return closed;
 	}
 
-	function launch(worker: Worker, delay = 1000) {
+	function launch(delay = 1000) {
 		const started = performance.now();
-		const child = spawn(process.execPath, worker.args, options(worker));
-		children.add(child);
-		child.on("error", (error) => console.error(worker.name, error.message));
-		child.once("close", (code, signal) => {
-			children.delete(child);
-			if (stopping) return;
+		const current = spawn(process.execPath, worker.args, options(worker));
+		child = current;
+		current.on("error", (error) => console.error(worker.name, error.message));
+		current.once("close", (code, signal) => {
+			// Intentional stops detach this child before signalling it.
+			if (child !== current) return;
+			child = undefined;
 			const wait = performance.now() - started >= 60_000 ? 1000 : delay;
 			console.error(
 				worker.name,
@@ -70,17 +84,79 @@ function supervise(workers: Worker[]) {
 				wait,
 				"ms",
 			);
-			const timer = setTimeout(() => {
-				retries.delete(timer);
-				launch(worker, Math.min(wait * 2, 30_000));
-			}, wait);
-			retries.add(timer);
+			retry = setTimeout(() => launch(Math.min(wait * 2, 30_000)), wait);
 		});
+		return current;
 	}
 
+	launch();
+	return {
+		get worker() {
+			return worker;
+		},
+		stop() {
+			shutdown.abort();
+			void terminate();
+		},
+		async restart(next: Worker) {
+			accessSync(resolve(next.cwd, next.args[0]), constants.R_OK);
+			validateWorkers([next]);
+			await checkLive([next], options);
+			shutdown.signal.throwIfAborted();
+			await terminate();
+			shutdown.signal.throwIfAborted();
+			worker = next;
+			const replacement = launch();
+			await once(replacement, "spawn");
+			const summary = await checkWorkerConnection(
+				worker,
+				options,
+				shutdown.signal,
+			);
+			if (child !== replacement)
+				throw new Error(worker.name + " exited during restart.");
+			return summary;
+		},
+	};
+}
+
+async function supervise(workers: Worker[], config: string) {
+	const services = new Map<string, ReturnType<typeof superviseWorker>>();
+	const server = await listenForRestarts(config, async (name) => {
+		const service = services.get(name);
+		if (!service) throw new Error("Worker not running: " + name);
+		const next = loadConfig(config).workers;
+		const target = next.find((worker) => worker.name === name);
+		if (
+			!target ||
+			next.length !== services.size ||
+			next.some(
+				(worker) =>
+					worker !== target &&
+					!isDeepStrictEqual(worker, services.get(worker.name)?.worker),
+			)
+		) {
+			throw new Error(
+				"Worker selection or sibling settings changed. Restart the whole service.",
+			);
+		}
+		return service.restart(target);
+	});
+
+	function stop() {
+		server.close();
+		server.closeAllConnections();
+		for (const service of services.values()) service.stop();
+	}
 	process.on("SIGINT", stop);
 	process.on("SIGTERM", stop);
-	for (const worker of workers) launch(worker);
+	try {
+		for (const worker of workers)
+			services.set(worker.name, superviseWorker(worker));
+	} catch (error) {
+		stop();
+		throw error;
+	}
 }
 
 async function main() {
@@ -106,9 +182,12 @@ async function main() {
 	});
 	const [command = "start"] = positionals;
 	if (
-		positionals.length > 1 ||
+		(command === "restart"
+			? positionals.length !== 2
+			: positionals.length > 1) ||
 		![
 			"start",
+			"restart",
 			"init",
 			"check",
 			"check:live",
@@ -117,7 +196,7 @@ async function main() {
 		].includes(command)
 	) {
 		throw new Error(
-			"Usage: node service.ts [start|init|check|check:live|check:connection|install:enabled] [--config PATH] [--enable LIST] [--force]",
+			"Usage: node service.ts [start|restart NAME|init|check|check:live|check:connection|install:enabled] [--config PATH] [--enable LIST] [--force]",
 		);
 	}
 	const envFile = resolve(
@@ -125,6 +204,7 @@ async function main() {
 			values["env-file"] ??
 			join(homedir(), ".config/agent-bridge/.env"),
 	);
+	if (command === "restart") return requestRestart(envFile, positionals[1]);
 	if (command === "init") {
 		initConfig(envFile, { enable: values.enable, force: values.force });
 		return;
@@ -152,7 +232,7 @@ async function main() {
 	if (command === "check") return;
 	if (!workers.length)
 		throw new Error("Enable at least one Agent Bridge worker.");
-	if (command === "start") return supervise(workers);
+	if (command === "start") return supervise(workers, envFile);
 	if (command === "check:live") return checkLive(workers, options);
 	await checkConnections(workers, options);
 }
