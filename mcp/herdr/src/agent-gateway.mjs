@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { isAbsolute, win32 } from 'node:path';
 import { CORE_ADDRESS, LOCAL_MACHINE, selectMachine } from './core-routing.mjs';
 import { BridgeError, exceptionResult } from './errors.mjs';
@@ -78,6 +79,8 @@ async function targets(runner, jobs, body, signal) {
         runtime: pane.agent,
         ...(pane.name ? { name: pane.name } : {}),
         ...(pane.tab_label ? { where: pane.tab_label } : {}),
+        ...(pane.workspace_id ? { workspace_id: pane.workspace_id } : {}),
+        ...(pane.tab_id ? { tab_id: pane.tab_id } : {}),
         queue_depth: depths.get(pane.pane_id) ?? 0,
         capabilities: isAgent ? ['read', 'delegate'] : ['read'],
       };
@@ -123,16 +126,25 @@ async function spawnAgent(runner, body, signal) {
     ...(body.name !== undefined ? { name: body.name } : {}),
     ...(body.keep !== undefined ? { keep: body.keep } : {}),
   };
-  const result = await runner.coreBackend.spawn(spec, signal, selected);
+  const directory = await runner.coreBackend.directory(signal, selected);
+  if (directory.code !== 'ok') throw new BridgeError(directory.code, directory.next);
+  const spaces = new Set(JSON.parse(directory.stdout).panes
+    .filter(pane => pane.state === 'live' && pane.cwd === spec.cwd && pane.workspace_id)
+    .map(pane => pane.workspace_id));
+  const workspaceId = spaces.size === 1 ? spaces.values().next().value : `sp${randomUUID().replaceAll('-', '')}`;
+  const tabId = `tb${randomUUID().replaceAll('-', '')}`;
+  const result = await runner.coreBackend.spawn(spec, signal, selected, undefined, {
+    [GATEWAY_SPAWN_LABEL]: 'gateway', 'herdr.space': workspaceId, 'herdr.tab': tabId,
+  });
   if (result.code !== 'ok') throw new BridgeError(result.code, result.next);
   const pane = JSON.parse(result.stdout);
-  const labeled = await runner.coreBackend.call(['label', pane.address, `${GATEWAY_SPAWN_LABEL}=gateway`], signal);
-  if (labeled.code !== 'ok') throw new BridgeError(labeled.code, labeled.next);
   return {
     target: pane.pane_id,
     machine: pane.machine_name,
     machine_id: pane.machine_id,
     workspace: pane.cwd,
+    workspace_id: workspaceId,
+    tab_id: tabId,
     status: pane.agent_status,
     runtime: pane.agent,
     ...(pane.name ? { name: pane.name } : {}),

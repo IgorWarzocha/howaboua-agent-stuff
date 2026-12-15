@@ -26,19 +26,19 @@ test('agent gateway isolates read, delegate, events and MCP authority and never 
     if (args[1] === 'ls') {
       return { exit_code: 0, stdout: JSON.stringify({ terminals: [
         { ...terminal, agent: 'worker' }, { ...terminal, address: 't2', agent: 'other', state: 'finished' },
-        { ...terminal, address: 't3', agent: 'shell', status: null, name: 'dev-server' },
+        { ...terminal, address: 't3', agent: 'shell', status: null, name: 'dev-server', labels: { 'herdr.space': 'sp1' } },
       ] }), stderr: '' };
     }
     if (args[1] === 'read') {
       return { exit_code: 0, stdout: JSON.stringify({ text: 'hello output', complete: true, how: 'screen' }), stderr: '' };
     }
     if (args[1] === 'run') {
+      for (const [i, flag] of args.entries()) {
+        if (flag !== '--label') continue;
+        const [key, value] = args[i + 1].split('=');
+        labelsByAddress.t9[key] = value;
+      }
       return { exit_code: 0, stdout: JSON.stringify({ address: 't9', state: 'live', turn: 0, agent: 'pi', cwd: '/project', name: 'spawned', status: null }), stderr: '' };
-    }
-    if (args[1] === 'label') {
-      const [key, val] = args[3].split('=');
-      labelsByAddress[args[2]] = { ...(labelsByAddress[args[2]] ?? {}), [key]: val };
-      return { exit_code: 0, stdout: JSON.stringify({ address: args[2], labels: labelsByAddress[args[2]] }), stderr: '' };
     }
     if (args[1] === 'kill') {
       return { exit_code: 0, stdout: JSON.stringify({ ...terminal, address: args[2], state: 'finished', status: { app: 'pi', state: 'idle' } }), stderr: '' };
@@ -92,6 +92,10 @@ test('agent gateway isolates read, delegate, events and MCP authority and never 
   // Spawn tags the terminal; close refuses user-opened panes and closes only gateway-spawned ones.
   const spawned = await (await post('spawn', delegate, { program: 'pi', workspace: '/project', name: 'spawned' })).json();
   assert.equal(spawned.spawned_by, 'gateway');
+  assert.equal(spawned.workspace_id, 'sp1');
+  assert.match(spawned.tab_id, /^tb[a-f0-9]{32}$/);
+  assert.equal(labelsByAddress.t9['herdr.tab'], spawned.tab_id);
+  assert.equal(labelsByAddress.t9['herdr.space'], spawned.workspace_id);
   assert.equal((await post('close', delegate, { target: 'core:t1' })).status, 400);
   assert.equal((await post('close', delegate, { target: 'core:t9' })).status, 200);
 
