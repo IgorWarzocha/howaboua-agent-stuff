@@ -85,9 +85,11 @@ const catalog = [
 					],
 				},
 			}),
-			if: { properties: { outcome: { const: "user_message" } } },
-			then: {
-				properties: { id: { pattern: "^job-" } },
+			not: {
+				properties: {
+					id: { pattern: "^watch-" },
+					outcome: { const: "user_message" },
+				},
 			},
 		},
 	},
