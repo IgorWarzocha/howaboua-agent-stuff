@@ -9,7 +9,6 @@ import {
 	CODEX_DEVELOPER_MESSAGE_TYPE,
 	CUSTOM_DEVELOPER_DETAILS_KEY,
 	isDeveloperMessageRequest,
-	type CodexDeveloperCustomMessage,
 	type CodexDeveloperMessageDetails,
 } from "./contract.js";
 
@@ -31,45 +30,28 @@ export function createDeveloperMessageBroker(
 ) {
 	let currentContext: ExtensionContext | undefined;
 	let registered = true;
-	let inFlightSteers: Array<{
-		id: string;
-		sessionId: string;
-		message: CodexDeveloperCustomMessage;
-	}> = [];
+	const inFlightSteers = new Set<string>();
 	const start = (event: SessionStartEvent, ctx: ExtensionContext) => {
 		if (!registered) return;
 		currentContext = ctx;
-		inFlightSteers = [];
+		inFlightSteers.clear();
 		if (ownsRestore()) restorePendingDeveloperMessages(pi, event, ctx);
 	};
-	const end = (ctx: ExtensionContext) => {
-		if (!registered || inFlightSteers.length === 0) return;
-		const sessionId = ctx.sessionManager.getSessionId();
-		const candidates = inFlightSteers.filter(
-			(item) => item.sessionId === sessionId,
-		);
-		inFlightSteers = [];
-		if (candidates.length === 0) return;
-		const delivered = new Set(
-			ctx.sessionManager
-				.getBranch()
-				.flatMap((entry) =>
-					entry.type === "custom_message" ? [developerMessageId(entry)] : [],
-				),
-		);
-		let preserved = 0;
-		for (const item of candidates) {
-			if (delivered.has(item.id)) continue;
-			pi.sendMessage<object>(item.message, {
-				deliverAs: "nextTurn",
-				triggerTurn: false,
-			});
-			preserved += 1;
+	const settle = (ctx: ExtensionContext) => {
+		if (!registered || !inFlightSteers.size) return;
+		// Pi can drain steers after agent_end or retain them across cancellation.
+		// Absence from history never transfers queue ownership back to Wire.
+		for (const entry of ctx.sessionManager.getBranch()) {
+			if (entry.type !== "custom_message") continue;
+			const id = developerMessageId(entry);
+			if (id) inFlightSteers.delete(id);
 		}
-		if (preserved > 0)
+		const unconfirmed = inFlightSteers.size;
+		inFlightSteers.clear();
+		if (unconfirmed > 0)
 			ctx.ui.notify(
-				`Preserved ${preserved} pending ${preserved === 1 ? "message" : "messages"} from the interrupted turn for your next message.`,
-				"info",
+				`Could not confirm delivery of ${unconfirmed} developer ${unconfirmed === 1 ? "message" : "messages"}. Pi may still deliver ${unconfirmed === 1 ? "it" : "them"} on the next turn.`,
+				"warning",
 			);
 	};
 	const deliver = (value: unknown) => {
@@ -150,18 +132,13 @@ export function createDeveloperMessageBroker(
 					!ctx.isIdle() &&
 					value.options?.triggerTurn !== false &&
 					value.options?.deliverAs !== "followUp";
-				if (steeringActive)
-					inFlightSteers.push({
-						id: metadata.id,
-						sessionId: ctx.sessionManager.getSessionId(),
-						message,
-					});
 				pi.sendMessage<object>(
 					message,
 					deferred
 						? { ...value.options, triggerTurn: false, deliverAs: "nextTurn" }
 						: value.options,
 				);
+				if (steeringActive) inFlightSteers.add(metadata.id);
 			}
 			value.outcome = { ok: true };
 		} catch (error) {
@@ -174,12 +151,12 @@ export function createDeveloperMessageBroker(
 	};
 	return {
 		start,
-		end,
+		settle,
 		deliver,
 		dispose() {
 			registered = false;
 			currentContext = undefined;
-			inFlightSteers = [];
+			inFlightSteers.clear();
 		},
 	};
 }
