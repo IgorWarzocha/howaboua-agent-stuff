@@ -17,10 +17,10 @@ export function createMcpServer({ runner, updates, waitMaxMs, era }) {
     capabilities: { tools: { listChanged: false }, resources: { listChanged: false, subscribe: era === 'modern' } },
   });
   server.setRequestHandler('tools/list', () => ({ tools: [
-    { name: 'herdr_skill', description: 'Read the bridge guide or choose a topic for the installed CLI guide', inputSchema: inputSchemas.herdr_skill },
+    { name: 'herdr_skill', description: 'Bridge commands. topic: installed Core or App CLI guide.', inputSchema: inputSchemas.herdr_skill },
     {
       name: 'herdr', inputSchema: inputSchemas.herdr,
-      description: `Manage agents, layouts, tracked jobs and watches. Read herdr_skill for commands. Wait ceiling ${waitMaxMs} ms. Sending confirms delivery, not completion.`,
+      description: `Agents, layouts, jobs, watches. Commands: herdr_skill. Wait limit ${waitMaxMs} ms. Sent ≠ completed.`,
     },
   ] }));
 
@@ -31,8 +31,8 @@ export function createMcpServer({ runner, updates, waitMaxMs, era }) {
     if (!Object.hasOwn(schemas, name)) return toolResult(failure('invalid_arguments', 'Use herdr or herdr_skill.'));
     const input = schemas[name].safeParse(request.params.arguments ?? {});
     if (!input.success) return toolResult(failure('invalid_arguments', name === 'herdr'
-      ? 'Use args as an array of at most 256 strings, or command as a string of at most 65536 characters.'
-      : 'Omit arguments for the bridge guide or set topic to core or app.'));
+      ? 'args: up to 256 strings. Or command: up to 65536 characters.'
+      : 'No arguments: bridge guide. CLI topic: core or app.'));
     let args = ['--skill'];
     if (name === 'herdr') {
       try { args = normalize(input.data, runner.operations); }
@@ -44,7 +44,7 @@ export function createMcpServer({ runner, updates, waitMaxMs, era }) {
     if (name === 'herdr_skill') {
       if (result.code === 'ok') return { content: [{ type: 'text', text: result.stdout }] };
       if (result.code === 'truncated') {
-        return toolResult({ ...result, next: 'The installed guide exceeded the output limit. Call herdr_skill without arguments for the bridge guide.' });
+        return toolResult({ ...result, next: 'CLI guide too long. Bridge guide: herdr_skill without arguments.' });
       }
     }
     return toolResult(result);
@@ -52,7 +52,7 @@ export function createMcpServer({ runner, updates, waitMaxMs, era }) {
 
   server.setRequestHandler('resources/list', () => ({ resources: [{
     uri: PANES_URI, name: 'panes', title: 'Herdr panes', mimeType: 'application/json',
-    description: 'Pane IDs, workspace and tab labels, agent names, terminal titles and reported state. Subscribe for changes, then read again. Errors are explicit code/message/next documents, not empty or stale pane lists.',
+    description: 'Pane IDs, workspaces, tabs, agents, titles, state. Change notification → reread. Errors: code, message, next.',
   }] }));
   server.setRequestHandler('resources/templates/list', () => ({ resourceTemplates: [] }));
   server.setRequestHandler('resources/read', async (request, ctx) => {

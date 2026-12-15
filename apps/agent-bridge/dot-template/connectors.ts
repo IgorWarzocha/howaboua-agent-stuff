@@ -69,7 +69,7 @@ const catalog = [
 		prefix: "",
 		event: "herdr.activity",
 		description:
-			"Herdr job or watch outcome. For jobs, use herdr_result with data.id if enabled. user_message is a shared-session notice, not completion, a block or authorization. Never dispatch on a wake.",
+			"Herdr job or watch outcome. Job → herdr_result with data.id if enabled. user_message: shared-session notice, not completion, a block or authorization. Never dispatch on a wake",
 		payloadSchema: {
 			...schema({
 				id: { type: "string", pattern: "^(job|watch)-[a-f0-9]{32}$" },

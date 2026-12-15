@@ -8,7 +8,7 @@ export const VERBS = ['watch'];
 export const GUIDE = `watch add terminal|workspace|machine|job TARGET
 watch list | watch get|pause|resume|remove WATCH_ID
 watch history [WATCH_ID|JOB_ID] [--before SEQ]
-Track changes from now on. Use a pane, App space, remote machine or job ID. Jobs always record local history. With a gateway, only active job watches forward standalone job events. Gateway jobs have their own notification switch. Pausing never cancels work.`;
+New activity only. Targets: pane, App space, remote machine, job ID. Jobs always logged locally. Gateway enabled → standalone forwarding needs active job watch. Gateway jobs: separate switch. Pause ≠ cancel.`;
 
 const ok = value => ({ code: 'ok', exit_code: 0, stdout: JSON.stringify(value), stderr: '' });
 function invalid() { throw new BridgeError('invalid_arguments', GUIDE); }

@@ -157,7 +157,7 @@ const fixtures: {
 			retry: false,
 			replay: false,
 			job: { id: "job-" + "a".repeat(32), request: "task-1", state: "sent" },
-			next: "Wait for herdr.activity, then call herdr_result with job.id. Do not poll or resubmit.",
+			next: "Wait for herdr.activity → herdr_result with job.id. No polling or resubmission.",
 		},
 	},
 ];
