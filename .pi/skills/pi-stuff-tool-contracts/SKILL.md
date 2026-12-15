@@ -16,8 +16,8 @@ Choose the actual strength, conditions and authority; do not mechanically capita
 Local conventions:
 
 - Start tool-specific standing guidance with `tool_name: concise guidance`, not "Use tool_name to..." framing.
-- Telegraphic prose: repository `AGENTS.md` and all agent-facing tool descriptions, parameter descriptions, usage guidance and recovery prompts. Applies across Pi extensions, nested tools and MCP servers. Preserve syntax, conditions and authority boundaries. Never rewrite conversation or reply text.
-- Exception: Pi Codex Conversion's own tool descriptions and guidance follow **Compact system prompt** (`prompt.heavySystemPromptOverwrite`). On → telegraphic. Off → plain prose. Independent of model scope and execution mode. Tools exposed through PCC by other extensions keep their own wording.
+- Telegraphic prose by default for repository `AGENTS.md` and all agent-facing tool copy. Preserve syntax, conditions and authority boundaries.
+- Follow explicit prose settings at the source. Wrappers preserve supplied wording. Keep setting names and exceptions in the owning component's guidance.
 - Default to general-purpose assistance and scope coding assumptions to coding tasks. Use tools for agents and one routed slash command by default for users.
 - Pi tool callbacks may need explicit native `Static` annotations.
 
