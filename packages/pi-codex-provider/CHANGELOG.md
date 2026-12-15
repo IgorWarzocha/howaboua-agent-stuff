@@ -1,5 +1,9 @@
 # @howaboua/pi-codex-provider
 
+## 0.1.3
+
+- Updated package dependencies.
+
 ## 0.1.2
 
 - The npm package now ships minified JavaScript to reduce download size.

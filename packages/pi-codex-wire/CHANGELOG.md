@@ -1,5 +1,9 @@
 # @howaboua/pi-codex-wire
 
+## 0.1.1
+
+- Fixed duplicate developer messages that could block a session after an interrupted turn. Pi now warns when delivery is unconfirmed.
+
 ## 0.1.0
 
 - Added `@howaboua/pi-codex-wire/audio` for extensions that send audio alongside text and images in Pi tool results.

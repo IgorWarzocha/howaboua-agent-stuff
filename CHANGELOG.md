@@ -88,12 +88,9 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-chatgpt-sites/CHANGELOG.md)
 
-### @howaboua/pi-codex-conversion — 5.4.2
+### @howaboua/pi-codex-conversion — 5.4.3
 
-- Fixed a startup failure in extensions such as Browser and Sandbox when they load the Code Mode adapter outside Pi’s module loader. The npm package now ships minified JavaScript.
-- Code Mode now saves previews of large nested tool calls and omits images inspected only inside a cell from saved sessions. Live tools still receive the full results, and images returned by `exec` and `wait` remain available after reopening. [Give your agent this prompt to clean up images in older sessions](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/docs/clean-up-code-mode-images.md).
-- In Code mode, `exec` and `wait` can now return early when Pi immediately queues your steering message in an empty queue. The cell and shell commands keep running, and their output stays available. Other nested tools may still need to finish before Pi delivers your message.
-- Auto reasoning now recommends low effort for execution and reconnaissance, higher effort when progress stalls, and a return to your minimum once the path is clear.
+- Updated package dependencies.
 
 [Full changelog](./packages/pi-codex-conversion/CHANGELOG.md)
 
@@ -109,19 +106,9 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-codex-imagegen/CHANGELOG.md)
 
-### @howaboua/pi-codex-provider — 0.1.2
+### @howaboua/pi-codex-provider — 0.1.3
 
-- The npm package now ships minified JavaScript to reduce download size.
-
-  - GPT-6.3 Astra now receives recordings from Pi Live Voice directly in your message, alongside any typed instructions.
-  - When a prompt starts without an open Codex WebSocket, Pi now connects while preparing the prompt. This sends no extra model request.
-  - Fixed Codex V2 compaction repeating earlier messages when an extension edits a new prompt or inserts temporary context between messages, including after you resume a session.
-  - Fixed Pi compaction failures on Responses Lite models such as GPT-6.2 Sol when summary requests omitted the required reasoning context.
-  - Codex V2 compaction now works with Pi’s standard Responses stream on compatible endpoints and keeps the system prompt on both standard and Lite routes.
-  - Custom Responses Lite routes now apply model, thinking-level and request settings in Pi’s usual order, including routing and privacy preferences. They also respect Pi’s cache settings for session headers.
-  - Codex V2 and Both now offer an 8k token budget for **Kept user messages**. The default remains 64k.
-  - Reasoning-drop notices take less space in saved sessions and still report the exact count and distinct reasons.
-  - Codex V2 can now reuse the previous request during compaction when it can verify which messages an extension added temporarily.
+- Updated package dependencies.
 
 [Full changelog](./packages/pi-codex-provider/CHANGELOG.md)
 
@@ -131,32 +118,15 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-codex-web-run/CHANGELOG.md)
 
-### @howaboua/pi-codex-wire — 0.1.0
+### @howaboua/pi-codex-wire — 0.1.1
 
-- Added `@howaboua/pi-codex-wire/audio` for extensions that send audio alongside text and images in Pi tool results.
+- Fixed duplicate developer messages that could block a session after an interrupted turn. Pi now warns when delivery is unconfirmed.
 
 [Full changelog](./packages/pi-codex-wire/CHANGELOG.md)
 
-### @howaboua/pi-extensions — 0.0.119
+### @howaboua/pi-extensions — 0.0.120
 
-- Bundled updates:
-
-  - **@howaboua/pi-github-watch**: GitHub Watch now appears in Code Mode’s tool instructions so agents can follow PR feedback and Actions runs without repeatedly calling the GitHub CLI. Pi loads precompiled, minified JavaScript from npm.
-  - **@howaboua/pi-live-voice**:
-
-    Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
-
-    - Added **Native Audio Dictation** to `/live-voice` and the LAN remote. With GPT-6.3 Astra through Pi Codex Provider, dictation can attach recordings to your draft. Other models still receive text.
-    - Turn on **Send on finish** to send the recording immediately without sending your draft.
-    - Play, transcribe or remove clips before sending. Slow uploads no longer cut into the time available for transcription.
-    - Submitted recordings stay on the Pi host for 7 days by default. Change **Keep recordings (days)** to adjust retention.
-
-  - **@howaboua/pi-shepherdr**:
-
-    Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
-
-    - Shepherdr can read saved Board memberships and child routes in sessions that still contain older `/root` references.
-    - Shepherdr now directs Pi to use Herdr Core for non-Pi agents, including when a message targets one through `agents`.
+- Updated bundled packages.
 
 [Full changelog](./packages/pi-extensions/CHANGELOG.md)
 
@@ -166,14 +136,11 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-github-watch/CHANGELOG.md)
 
-### @howaboua/pi-google-interactions-provider-beta — 0.1.0
+### @howaboua/pi-google-interactions-provider-beta — 0.1.1
 
-- Initial public release of the Google Interactions v1beta provider for Pi on Google AI Studio (`google`) and Google AI Ultra (`google-ai-ultra`), supporting Gemini 4 Hydrogen, Neon, and Carbon.
-- Keeps prompt caching warm across mid-conversation system updates without collapsing them into the first message.
-- Adds `view_media` for inspecting local images, audio, and video directly in Gemini sessions, including inside Code Mode.
-- Replays Google Search steps verbatim, recovers from missing thought signatures and abandoned tool rounds, and honors server-advised 429 retry delays.
+- The npm package now ships minified JavaScript to reduce download size.
 
-- Disabled automatic server-side Google Search grounding on Google AI Studio (`google`) Interactions requests so Gemini 4 implicit prompt caching stays warm across user turns.
+  - Fixed duplicate developer messages after interrupted Gemini turns. Pi now warns when it cannot confirm delivery.
 
 [Full changelog](./packages/pi-google-interactions-provider-beta/CHANGELOG.md)
 
@@ -227,12 +194,9 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-sandbox/CHANGELOG.md)
 
-### @howaboua/pi-shepherdr — 1.1.2
+### @howaboua/pi-shepherdr — 1.1.3
 
-- Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
-
-  - Shepherdr can read saved Board memberships and child routes in sessions that still contain older `/root` references.
-  - Shepherdr now directs Pi to use Herdr Core for non-Pi agents, including when a message targets one through `agents`.
+- Updated package dependencies.
 
 [Full changelog](./packages/pi-shepherdr/CHANGELOG.md)
 
@@ -289,26 +253,9 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./packages/pi-skills/CHANGELOG.md)
 
-### @howaboua/pi-stuff — 0.0.127
+### @howaboua/pi-stuff — 0.0.128
 
-- Bundled updates:
-
-  - **@howaboua/pi-github-watch**: GitHub Watch now appears in Code Mode’s tool instructions so agents can follow PR feedback and Actions runs without repeatedly calling the GitHub CLI. Pi loads precompiled, minified JavaScript from npm.
-  - **@howaboua/pi-live-voice**:
-
-    Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
-
-    - Added **Native Audio Dictation** to `/live-voice` and the LAN remote. With GPT-6.3 Astra through Pi Codex Provider, dictation can attach recordings to your draft. Other models still receive text.
-    - Turn on **Send on finish** to send the recording immediately without sending your draft.
-    - Play, transcribe or remove clips before sending. Slow uploads no longer cut into the time available for transcription.
-    - Submitted recordings stay on the Pi host for 7 days by default. Change **Keep recordings (days)** to adjust retention.
-
-  - **@howaboua/pi-shepherdr**:
-
-    Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
-
-    - Shepherdr can read saved Board memberships and child routes in sessions that still contain older `/root` references.
-    - Shepherdr now directs Pi to use Herdr Core for non-Pi agents, including when a message targets one through `agents`.
+- Updated bundled packages.
 
 [Full changelog](./packages/pi-stuff/CHANGELOG.md)
 
