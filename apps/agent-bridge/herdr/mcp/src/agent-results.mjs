@@ -1,12 +1,15 @@
 import { getAgent } from './agent-dispatch.mjs';
 import { BridgeError } from './errors.mjs';
 import { inspectJob, readAnswer } from './job-reader.mjs';
+import { tracking } from './job-store.mjs';
 
 const captureFailures = new Set(['interleaved', 'incomplete_record', 'missing_reply', 'empty_reply', 'reply_unavailable']);
 
 export function agentReceipt({ id, request, pane_id, machine_id, runtime, workspace, state, reason,
-  created_at, updated_at, baseline_turn, turn, observed_turn, result_mode, capture_reason, cursor }) {
+  created_at, updated_at, baseline_turn, turn, observed_turn, result_mode, capture_reason, cursor, watching }) {
   return { id, request, pane_id, machine_id, runtime, workspace, state, reason,
+    watching: watching !== false && tracking({ state }),
+    ...(state === 'completed' && !capture_reason && cursor?.message ? { answer_message_id: cursor.message } : {}),
     ...(state === 'failed' && captureFailures.has(reason) ? { failure_stage: 'capture' } : {}),
     ...(capture_reason ? { capture_reason } : {}),
     ...(cursor?.userMessage ? { user_message: cursor.userMessage } : {}),
@@ -31,7 +34,7 @@ export async function observeAgent(ctx, job, signal) {
     if (['working', 'blocked', 'error'].includes(status)) {
       // Even an error may be the first observation after a shared prompt.
       // A best-effort live read must not replace Core's outcome.
-      if (job.turn !== undefined && job.result_mode === 'session' && !job.cursor?.userMessage) {
+      if (job.turn !== undefined && job.result_mode === 'session') {
         try {
           job.cursor = (await inspectJob(ctx, job, signal)).cursor;
         } catch (error) {

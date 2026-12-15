@@ -40,6 +40,9 @@ async function inspect({ path, cursor, digest, offset, strict, acknowledged, ful
       return { cursor: { session: header.id, pos: size } };
     }
     const current = { ...cursor, session: header.id, pos: cursor.pos || newline + 1 };
+    // The attribution scan stops at another prompt. The coordinator's view
+    // includes that exchange, but never records appended after observation.
+    if (acknowledged) current.conversationEnd = size;
     function matchesTask(content) {
       const text = typeof content === 'string' ? content :
         content.filter(x => x.type === 'text').map(x => x.text).join('\n');
@@ -118,7 +121,10 @@ async function inspect({ path, cursor, digest, offset, strict, acknowledged, ful
           return { cursor: current, reason: 'interleaved' };
         }
         if (message?.role === 'user') {
-          if (matchesTask(message.content)) current.user = entry.id;
+          if (matchesTask(message.content)) {
+            current.user = entry.id;
+            if (acknowledged) current.conversationStart = current.pos;
+          }
           else if (strict) return { cursor: current, reason: 'interleaved' };
         }
       } else {
@@ -163,8 +169,16 @@ async function inspect({ path, cursor, digest, offset, strict, acknowledged, ful
   } finally { await file?.close(); }
 }
 
-const program = 'const read = ' + inspect.toString() +
-  '; console.log(JSON.stringify(await read(JSON.parse(process.argv[1]))));';
+export async function runRemoteJobReader(ctx, machine, signal, reader, input) {
+  const program = 'const read = ' + reader.toString() +
+    '; console.log(JSON.stringify(await read(JSON.parse(process.argv[1]))));';
+  const result = await ctx.coreBackend.call(['exec', '--on', machine, '--timeout', '20', '--',
+    'node', '--input-type=module', '-e', program, JSON.stringify(input)], signal);
+  if (result.code !== 'ok') throw new BridgeError(result.code);
+  const run = JSON.parse(result.stdout);
+  if (run.timed_out || run.truncated || run.code !== 0) throw Error();
+  return JSON.parse(Buffer.from(run.stdout, 'base64').toString('utf8'));
+}
 
 const REMOTE_PAGE_BYTES = 90000;
 
@@ -181,12 +195,7 @@ export async function inspectJob(ctx, job, signal, offset, remoteFull = false) {
         maxBytes: REMOTE_PAGE_BYTES,
         maxChars: remoteFull ? REMOTE_PAGE_BYTES : 14000,
       };
-      const result = await ctx.coreBackend.call(['exec', '--on', job.machine_id, '--timeout', '20', '--',
-        'node', '--input-type=module', '-e', program, JSON.stringify(remoteInput)], signal);
-      if (result.code !== 'ok') throw new BridgeError(result.code);
-      const run = JSON.parse(result.stdout);
-      if (run.timed_out || run.truncated || run.code !== 0) throw Error();
-      data = JSON.parse(Buffer.from(run.stdout, 'base64').toString('utf8'));
+      data = await runRemoteJobReader(ctx, job.machine_id, signal, inspect, remoteInput);
     }
     if (data.invalid) throw new BridgeError('invalid_arguments', 'The offset exceeds the length of this job result.');
     if (offset === undefined ? !Number.isSafeInteger(data.cursor?.pos) || data.cursor.pos < 0 :

@@ -31,7 +31,7 @@ function validate(body, allowed) {
     target: 128, task: 16000, machine: 256, workspace: 4096, topic: 4,
     request: 80, id: 36, state: 16, source: 16, program: 256, name: 32,
   };
-  const booleans = new Set(['include_all', 'interrupt', 'keep']);
+  const booleans = new Set(['include_all', 'interrupt', 'keep', 'enabled']);
   for (const [key, value] of Object.entries(body)) {
     check(allowed.includes(key));
     if (key === 'offset') check(Number.isSafeInteger(value) && value >= 0);
@@ -184,6 +184,16 @@ export function gatewayRoutes(runner, credentials, token) {
     validate(body, ['id', 'offset', 'request']);
     check(body.id !== undefined || body.request !== undefined);
     return jobs.resultOwned(body, signal);
+  });
+  route('conversation', read, (body, signal) => {
+    validate(body, ['id', 'offset', 'request']);
+    check(body.id !== undefined || body.request !== undefined);
+    return jobs.conversationOwned(body, signal);
+  });
+  route('watch', delegate, body => {
+    validate(body, ['id', 'request', 'enabled']);
+    check((body.id !== undefined || body.request !== undefined) && body.enabled !== undefined);
+    return jobs.watchOwned(body);
   });
   route('delegate', delegate, (body, signal) => {
     validate(body, ['request', 'target', 'task', 'machine', 'workspace']);

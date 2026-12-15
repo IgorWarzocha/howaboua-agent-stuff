@@ -3,6 +3,7 @@ import { agentPage, agentReceipt, observeAgent } from './agent-results.mjs';
 import { CORE_ADDRESS } from './core-routing.mjs';
 import { BridgeError, exceptionResult } from './errors.mjs';
 import { digest, dispatch, observe, prepare } from './job-dispatch.mjs';
+import { readConversation } from './job-conversation.mjs';
 import { inspectJob } from './job-reader.mjs';
 import { openJobs, tracking } from './job-store.mjs';
 
@@ -174,6 +175,24 @@ export function createJobs(ctx) {
     return result(await reconcile(job.id, signal), signal, number(offset));
   }
 
+  async function conversationOwned({ id, request, offset }, signal) {
+    signal = jobSignal(signal);
+    const job = await reconcile(ownedJob({ id, request }).id, signal);
+    const page = { job: receipt(job), available: false };
+    if (job.result_mode !== 'session' || job.turn !== job.baseline_turn ||
+        !job.cursor?.user || !Number.isSafeInteger(job.cursor.conversationStart)) return page;
+    const conversation = await readConversation(ctx, job, signal, number(offset));
+    return { ...page, available: true, ...conversation };
+  }
+
+  function watchOwned({ id, request, enabled }) {
+    if (!store || lifetime.signal.aborted) throw new BridgeError('runtime_unavailable');
+    const job = ownedJob({ id, request });
+    if (typeof enabled !== 'boolean') invalid();
+    store.setWatching(job, enabled);
+    return { job: receipt(job) };
+  }
+
   function listOwned({ state, target, request, offset = 0 } = {}) {
     if (!store || lifetime.signal.aborted) throw new BridgeError('runtime_unavailable');
     const start = number(offset);
@@ -261,7 +280,7 @@ export function createJobs(ctx) {
   }
 
   return {
-    execute, delegateOwned, resultOwned, listOwned, cancelOwned, queueDepths, start, refresh,
+    execute, delegateOwned, resultOwned, conversationOwned, watchOwned, listOwned, cancelOwned, queueDepths, start, refresh,
     active: () => Boolean(store?.active()), get: id => receipt(store?.get(id)),
     stop() { lifetime.abort(); store?.close(); },
   };

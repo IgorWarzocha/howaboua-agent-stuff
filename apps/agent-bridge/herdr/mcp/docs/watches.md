@@ -18,7 +18,9 @@ watch remove WATCH_ID
 
 Use `list` for panes, `app list` for App spaces, `machines` for remote machines and `jobs` for job IDs. A leading `--machine NAME` scopes terminal and App workspace selection. The bridge resolves names once and saves IDs. Adding the same target again returns its existing watch, even when paused. Up to 64 watches can coexist.
 
-Adding or resuming a watch takes a baseline without announcing earlier activity. Pausing stops observation. Removing a watch stops future observations but keeps its history and any queued deliveries. Neither action changes the target. Jobs already publish their own outcomes. A job watch shows the job in `watch list` without sending a second notification. Its history refers to the job's own feed, including activity before the watch was added or while paused. Use the job ID after removing that watch.
+Adding or resuming a watch takes a baseline without announcing earlier activity. Pausing stops observation. Removing a watch stops future observations but keeps its history and any queued deliveries. Neither action changes the target.
+
+Jobs always record local history. Use the job ID to read it, even after removing a watch. Without a gateway the relay forwards all job outcomes. With a gateway, standalone jobs need an active job watch for forwarding. Gateway assignments start with notifications on. Use the [gateway watch switch](agent-gateway.md#http-contract) to mute one assignment independently of MCP watches.
 
 ## What gets reported
 

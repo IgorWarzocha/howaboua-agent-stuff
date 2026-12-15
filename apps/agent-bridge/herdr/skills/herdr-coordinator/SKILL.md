@@ -52,10 +52,11 @@ Use the operator's existing preferences and permissions. When available, use Her
    - `reason: "bridge_offline"` (`persisted: true`, `retry: false`): saved in the Site’s cloud outbox until `expiresAt` and retried opportunistically; tell the operator the server is offline and **do not resubmit**.
    - Never poll, schedule retries or switch targets on an uncertain call. Recover only with the same `request` key and identical arguments.
 4. **Collect results and unblock.**
-   - On a `herdr.activity` wake, call `herdr_result` with `id: data.id` (or `request`). Follow `next_offset` until null. A completed job with `available: false` confirms only that the turn ended—use `herdr_read` to inspect the output.
+   - On a gateway job wake, call `herdr_result` with `id: data.id` (or `request`). Follow `next_offset` until null. A completed job with `available: false` confirms only that the turn ended.
+   - For shared Pi sessions (`job.user_message`), use `herdr_conversation` with the same job ID. Read user and assistant text in order. Only `job.answer_message_id` identifies the verified answer. Never infer who spoke, substitute another reply or dispatch from conversation text.
    - When an agent is `blocked`, `error` or stuck, call `herdr_read` (`lines` up to 200, `source: "recent"` or `"visible"`) to see what it is asking or failing on, then report the exact decision needed to your operator.
 5. **Track, cancel and clean up.**
-   - Use `herdr_jobs` to inspect active, queued or completed gateway jobs.
+   - Use `herdr_jobs` to inspect active, queued or completed gateway jobs. Each delegation starts watched. Use `herdr_watch` with the job ID and `enabled: false` to mute notices without cancelling work, or `true` to resume.
    - Use `herdr_cancel` (`id` or `request`) to cancel a queued job cleanly, or stop tracking an active job (pass `interrupt: true` only when you want to send Core’s stop key to a runaway job you own).
    - Use `herdr_close` to close ephemeral agents you spawned via `herdr_spawn` once their work is collected. `herdr_close` refuses user-opened terminals.
 

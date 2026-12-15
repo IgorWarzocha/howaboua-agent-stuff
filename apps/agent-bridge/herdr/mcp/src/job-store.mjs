@@ -67,17 +67,25 @@ export function openJobs(ctx) {
   }
   function publish(job) {
     if (!job.event) return;
-    ctx.watches.notify(job.event);
+    ctx.watches.notify(job.event, job);
     delete job.event;
     write(job);
+  }
+  function setWatching(job, enabled) {
+    job.watching = enabled;
+    write(job);
+    if (!enabled) ctx.watches.mutePending(job.id);
   }
   function save(job, state, reason, answer) {
     const queued = job.state === 'queued';
     if (state !== 'queued') delete job.task;
     const changed = job.state !== state;
     let outcome = outcomes[state] !== outcomes[job.state] ? outcomes[state] : undefined;
-    if (!outcome && job.owner === 'gateway' && job.cursor?.userMessage && !get(job.id).cursor?.userMessage) {
-      outcome = 'user_message';
+    if (job.owner === 'gateway') {
+      // A coordinator can mute or resume while a dispatch or scan is awaiting Core.
+      const previous = get(job.id);
+      job.watching = previous.watching;
+      if (!outcome && job.cursor?.userMessage && !previous.cursor?.userMessage) outcome = 'user_message';
     }
     if (outcome) {
       job.event = { id: job.id, outcome, key: randomUUID() };
@@ -102,7 +110,7 @@ export function openJobs(ctx) {
     return job;
   }
   return {
-    get, existing, reserve, save, publish,
+    get, existing, reserve, save, publish, setWatching,
     answer: id => parse(db.prepare('SELECT data FROM agent_results WHERE id=?').get(id)),
     list: offset => db.prepare('SELECT data FROM jobs ORDER BY rowid DESC LIMIT 51 OFFSET ?').all(offset).map(parse),
     byRequest: request => db.prepare('SELECT data FROM jobs WHERE request=? ORDER BY rowid').all(request).map(parse),

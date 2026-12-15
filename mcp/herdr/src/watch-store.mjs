@@ -27,9 +27,9 @@ export function openWatches(cfg) {
       throw error;
     }
   }
-  function record({ id, key, outcome }) {
+  function record({ id, key, outcome }, forward = true) {
     db.prepare(`INSERT INTO activity(key,id,outcome,at,delivery) VALUES (?,?,?,?,?)
-      ON CONFLICT(key) DO NOTHING`).run(key, id, outcome, new Date().toISOString(), relay ? 'pending' : 'local');
+      ON CONFLICT(key) DO NOTHING`).run(key, id, outcome, new Date().toISOString(), relay && forward ? 'pending' : 'local');
   }
   function history(id, before) {
     return db.prepare(`SELECT seq,id,outcome,at,delivery FROM activity
@@ -37,6 +37,7 @@ export function openWatches(cfg) {
   }
   return {
     relay, all, save, record, history,
+    mutePending: id => db.prepare("UPDATE activity SET delivery='local' WHERE id=? AND delivery='pending'").run(id),
     remove: id => db.prepare('DELETE FROM watches WHERE id=?').run(id),
     pending: () => db.prepare("SELECT count(*) AS n FROM activity WHERE delivery='pending'").get().n,
     next: () => db.prepare("SELECT key,id,outcome FROM activity WHERE delivery='pending' ORDER BY seq LIMIT 1").get(),
