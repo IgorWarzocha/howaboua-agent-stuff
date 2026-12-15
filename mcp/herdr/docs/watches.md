@@ -23,6 +23,7 @@ Adding or resuming a watch takes a baseline without announcing earlier activity.
 ## What gets reported
 
 - `completed`: a successful process exit, an explicit done status, or an idle terminal with an advanced turn or completion counter. Where no counter exists, a change from working to idle also counts. This reports terminal activity, not proof of task success. Job completion requires the job's own matching result.
+- `user_message`: the bridge saw another user prompt during a tracked [gateway job](agent-gateway.md#what-completion-means). Check the job receipt for timing. The session is shared, not blocked.
 - `blocked` or `failed`: a request for attention or an error, including unsuccessful process exits. Jobs with uncertain delivery report blocked. Inspect the job before deciding what to do.
 - `disconnected` or `recovered`: a remote machine or observed target becomes unavailable or reachable again. Missing rows in a slow Core terminal list never prove exit.
 

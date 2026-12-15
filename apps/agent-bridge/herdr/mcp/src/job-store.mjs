@@ -75,12 +75,15 @@ export function openJobs(ctx) {
     const queued = job.state === 'queued';
     if (state !== 'queued') delete job.task;
     const changed = job.state !== state;
-    const outcome = outcomes[state];
-    if (changed && outcome && outcome !== outcomes[job.state]) {
+    let outcome = outcomes[state] !== outcomes[job.state] ? outcomes[state] : undefined;
+    if (!outcome && job.owner === 'gateway' && job.cursor?.userMessage && !get(job.id).cursor?.userMessage) {
+      outcome = 'user_message';
+    }
+    if (outcome) {
       job.event = { id: job.id, outcome, key: randomUUID() };
     }
     Object.assign(job, { state, reason });
-    if (changed) job.updated_at = new Date().toISOString();
+    if (changed || outcome) job.updated_at = new Date().toISOString();
     if (state === 'completed' && job.owner === 'gateway' && job.result_mode !== 'status' && !job.capture_reason) {
       // A wake may arrive before the delegate response. The immutable answer,
       // its receipt and the pending transition must survive a crash together.

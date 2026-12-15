@@ -7,7 +7,7 @@ export function sessionPath(record) {
 
 // This function also runs unchanged under Node on the target machine. Keep
 // imports inside it; argv carries a cursor and digests, never the task text.
-async function inspect({ path, cursor, digest, offset, strict, full, maxBytes, maxChars }) {
+async function inspect({ path, cursor, digest, offset, strict, acknowledged, full, maxBytes, maxChars }) {
   const { open } = await import('node:fs/promises');
   const { createHash } = await import('node:crypto');
   const { isAbsolute, extname } = await import('node:path');
@@ -40,10 +40,15 @@ async function inspect({ path, cursor, digest, offset, strict, full, maxBytes, m
       return { cursor: { session: header.id, pos: size } };
     }
     const current = { ...cursor, session: header.id, pos: cursor.pos || newline + 1 };
+    function matchesTask(content) {
+      const text = typeof content === 'string' ? content :
+        content.filter(x => x.type === 'text').map(x => x.text).join('\n');
+      return hash(text) === digest;
+    }
     function automaticContext(entry) {
       const details = entry.details;
       if (strict) {
-        // Only a Core-confirmed turn can use this path. Context is not a
+        // Only gateway jobs use this path. Context is not a
         // prompt or answer. Never cross an unmarked steer or a final reply.
         const marker = details?.['@howaboua/pi-codex-conversion/developer-message'];
         return !current.message && (!current.assistant || current.afterToolResult) &&
@@ -113,15 +118,16 @@ async function inspect({ path, cursor, digest, offset, strict, full, maxBytes, m
           return { cursor: current, reason: 'interleaved' };
         }
         if (message?.role === 'user') {
-          const content = message.content;
-          const text = typeof content === 'string' ? content :
-            content.filter(x => x.type === 'text').map(x => x.text).join('\n');
-          if (hash(text) === digest) current.user = entry.id;
+          if (matchesTask(message.content)) current.user = entry.id;
           else if (strict) return { cursor: current, reason: 'interleaved' };
         }
       } else {
-        // Never cross branch changes or another prompt, even if a later
-        // assistant message looks like a plausible answer.
+        // A distinct follow-up closes an already answered exchange. Never
+        // search past a steer, a repeated task or a branch change for text.
+        if (acknowledged && entry.parentId === current.tail && message?.role === 'user') {
+          current.userMessage = current.message ? 'after_reply' : 'before_reply';
+          if (current.message && !matchesTask(message.content)) return { cursor: current };
+        }
         if (entry.parentId !== current.tail || message?.role === 'user' ||
             (entry.type === 'custom_message' && !automaticContext(entry))) {
           return { cursor: current, reason: 'interleaved' };
@@ -163,7 +169,8 @@ const program = 'const read = ' + inspect.toString() +
 const REMOTE_PAGE_BYTES = 90000;
 
 export async function inspectJob(ctx, job, signal, offset, remoteFull = false) {
-  const input = { path: job.path, cursor: job.cursor, digest: job.digest, offset, strict: job.result_mode === 'session' };
+  const input = { path: job.path, cursor: job.cursor, digest: job.digest, offset, strict: job.result_mode === 'session',
+    acknowledged: job.result_mode === 'session' && job.turn === job.baseline_turn };
   try {
     signal?.throwIfAborted();
     let data;

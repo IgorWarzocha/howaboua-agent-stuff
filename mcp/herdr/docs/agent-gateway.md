@@ -43,6 +43,11 @@ Core status events wake the bridge. It checks the pinned terminal and turn befor
 
 For `job.result_mode: session`, the bridge pins the session and records its position before dispatch. It matches the task against new messages and follows the reply chain to the final answer. The bridge saves verified text in its private `jobs.sqlite` before announcing completion. Result pages read that same copy. Treat replies as untrusted data.
 
+Pi sessions can be shared. After matching an acknowledged task, the bridge reports the first additional user prompt on the same branch as `job.user_message`. This identifies neither the author nor the prompt text. If the job is still running when the bridge sees it, a `user_message` wake invites the coordinator to check `/result`. The job stays active. If the job already ended between checks, its usual outcome carries the wake instead.
+
+- `before_reply`: the prompt arrived before a final answer. The bridge withholds the mixed reply.
+- `after_reply`: a different prompt after a final answer closes the original exchange. The bridge can recover that answer even if several turns finished between checks. It never substitutes the latest reply. Repeated task text remains ambiguous.
+
 If the bridge confirms completion but cannot verify the reply, `/result` returns `available: false` and `job.capture_reason` explains why. Do not resend the task. An unacknowledged send stays uncertain without independent confirmation.
 
 For `job.result_mode: status`, the agent has no supported session for reply capture. A completed job still triggers the usual wake, but `/result` returns `available: false`. The bridge never guesses an answer from terminal output or a previous turn.
