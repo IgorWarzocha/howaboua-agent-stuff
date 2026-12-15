@@ -1,5 +1,11 @@
 # @howaboua/pi-google-interactions-provider-beta
 
+## 0.1.1
+
+- The npm package now ships minified JavaScript to reduce download size.
+
+  - Fixed duplicate developer messages after interrupted Gemini turns. Pi now warns when it cannot confirm delivery.
+
 ## 0.1.0
 
 - Initial public release of the Google Interactions v1beta provider for Pi on Google AI Studio (`google`) and Google AI Ultra (`google-ai-ultra`), supporting Gemini 4 Hydrogen, Neon, and Carbon.

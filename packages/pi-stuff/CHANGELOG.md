@@ -1,5 +1,9 @@
 # @howaboua/pi-stuff
 
+## 0.0.128
+
+- Updated bundled packages.
+
 ## 0.0.127
 
 - Bundled updates:
