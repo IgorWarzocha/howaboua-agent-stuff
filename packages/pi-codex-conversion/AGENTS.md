@@ -1,6 +1,6 @@
 - Codex prompts and tools in Pi. Provider transport and native compaction → `../pi-codex-provider`. Both stand alone. Optional collaboration over Pi events only; no provider imports.
 - Nested adapters preserve declared `structuredContent` after protected-output checks. Protected results: opaque receipts, never JS data.
-- Heavy system prompt overwrite off: preserve Pi's scaffold, add PCC guidance in plain prose. On: replace the stock scaffold, use telegraphic PCC prose. Keep behaviour separate from runtime mechanics. Preserve foreign prompts and contributions.
+- Compact system prompt (`prompt.heavySystemPromptOverwrite`): Off → keep Pi's scaffold, add plain PCC guidance. On → replace stock scaffold, use telegraphic PCC guidance. Preserve foreign prompts and contributions. Keep behaviour separate from runtime mechanics.
 - README: foldable, user-facing, no duplicate APIs/developer setup. Contracts: `../../docs/extension-apis.md`.
 - Display execution modes from `EXECUTION_MODE_LABELS`.
 - Run bundled helpers directly. Rebuild checkout, don't patch npm install. Web/image: TS packages. `tools.customRustBinariesDir`: filename-based helper override, not Code host. Incompatibility errors point there, no loader noise.

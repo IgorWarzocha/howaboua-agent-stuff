@@ -16,7 +16,8 @@ Choose the actual strength, conditions and authority; do not mechanically capita
 Local conventions:
 
 - Start tool-specific standing guidance with `tool_name: concise guidance`, not "Use tool_name to..." framing.
-- Use telegraphic prose for repository `AGENTS.md` and compact/GPT-mode guidance; preserve normal-mode prose.
+- Telegraphic prose: repository `AGENTS.md`, Herdr MCP tool descriptions, agent guidance and recovery prompts, including Dot. Preserve command syntax, conditions and authority boundaries. Never rewrite conversation or reply text.
+- Pi Codex Conversion guidance: **Compact system prompt** On → telegraphic. Off → plain prose. Follow `prompt.heavySystemPromptOverwrite`, independent of model scope and execution mode (Code, VM Code, TS Notebook).
 - Default to general-purpose assistance and scope coding assumptions to coding tasks. Use tools for agents and one routed slash command by default for users.
 - Pi tool callbacks may need explicit native `Static` annotations.
 
