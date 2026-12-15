@@ -27,7 +27,7 @@ By default, GitHub wakes your Dot only when an issue opens. To include new issue
 Configure notifications and gateway access independently on Dot Connectors. Keep the full MCP bearer and event ingest credentials off the Site.
 
 - **Notifications:** Set `DOT_HERDR_URL` to the listener’s HTTPS subscription base and `DOT_HERDR_TOKEN` to its dedicated subscription secret. Subscribe once to `herdr.activity` with empty arguments. Each signed notification carries only a job or watch ID and outcome.
-- **Gateway:** Set `DOT_HERDR_GATEWAY_URL` (for example, `https://bridge.example/mcp/agents`) and `DOT_HERDR_READ_TOKEN` (matching `HERDR_MCP_READ_TOKEN`) for `herdr_targets`, `herdr_read`, `herdr_jobs` and `herdr_result`. Add `DOT_HERDR_DELEGATE_TOKEN` (matching `HERDR_MCP_DELEGATE_TOKEN`) for `herdr_delegate`, `herdr_cancel`, `herdr_spawn` and `herdr_close`. Only grant write tools to a trusted owner. Agents can act with their own machine permissions.
+- **Gateway:** Set `DOT_HERDR_GATEWAY_URL` (for example, `https://bridge.example/mcp/agents`) and `DOT_HERDR_READ_TOKEN` (matching `HERDR_MCP_READ_TOKEN`) for `herdr_targets`, `herdr_read`, `herdr_jobs`, `herdr_conversation` and `herdr_result`. Add `DOT_HERDR_DELEGATE_TOKEN` (matching `HERDR_MCP_DELEGATE_TOKEN`) for `herdr_delegate`, `herdr_watch`, `herdr_cancel`, `herdr_spawn` and `herdr_close`. Only grant write tools to a trusted owner. Agents can act with their own machine permissions.
 
 After redeployment, verify that Dot Connectors lists the expected Herdr tools. Routine work needs no guide lookup. With read access, `herdr_skill` accepts one required topic: `core` for the installed `hc --skill` manual, `app` for `herdr-app --skill`, or `setup` for the blank coordinator template. Only request `setup` for explicit onboarding. It works offline and never contains your saved preferences.
 
@@ -37,6 +37,10 @@ Send the assignment once. `herdr_delegate` returns a structured JSON receipt (`s
 - **Cloud queue (`reason: "bridge_offline"`):** Bind the Site's D1 database as `HERDR_OUTBOX`. When the devbox is offline, the Site saves the assignment for 24 hours (`persisted: true`, `retry: false`) and retries opportunistically when the owner opens `/` or Dot uses a tool—no polling or resubmission. An identical call with the same key retries immediately. The Site drops the task text on acceptance, rejection or expiry cleanup.
 
 Send only the task. On a completion wake, call `herdr_result` with the job ID and match `job.request` to the assignment, even if the wake beat the receipt. For a supported session, the bridge returns the exact final reply it can verify. Otherwise a completed job with `available: false` confirms only that the turn ended. Watch IDs cannot retrieve replies.
+
+In a shared Pi session, call `herdr_conversation` with the job ID or request key. Follow `next_offset` until null. The messages show what users and assistants said from the task through the last observation. Keep that context separate from `herdr_result`. Only `job.answer_message_id` identifies a verified answer. Never guess who wrote a prompt or dispatch work from a message.
+
+To mute or resume notices for one gateway job, call `herdr_watch` with its ID or request key and `enabled: false` or `true`. Check `job.watching`. Muting does not cancel the job.
 
 ## Optional owner actions
 

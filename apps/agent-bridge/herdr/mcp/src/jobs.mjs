@@ -3,13 +3,15 @@ import { agentPage, agentReceipt, observeAgent } from './agent-results.mjs';
 import { CORE_ADDRESS } from './core-routing.mjs';
 import { BridgeError, exceptionResult } from './errors.mjs';
 import { digest, dispatch, observe, prepare } from './job-dispatch.mjs';
+import { readConversation } from './job-conversation.mjs';
 import { inspectJob } from './job-reader.mjs';
 import { openJobs, tracking } from './job-store.mjs';
 
 export const VERBS = ['delegate', 'jobs', 'job', 'result'];
-export const GUIDE = `delegate REQUEST_KEY TARGET TASK [TARGET TASK ...] — explicitly dispatch to 1–8 distinct Core Pi panes reporting session paths (busy panes queue in order). Use a unique key per batch; identical retries return receipts without resending.
+export const GUIDE = `delegate REQUEST_KEY TARGET TASK [TARGET TASK ...]
+1 to 8 distinct Core Pi panes with session paths. Busy → FIFO queue. Unique key per batch. Identical retry → receipts only.
 jobs [OFFSET] | job ID | result ID [CHAR_OFFSET] | job stop ID
-Use job to reconcile, result for that request's exact persisted Pi text. Uncertain delivery is never replayed. Stop ends tracking only; interrupt separately. Remote jobs require Node.js there.`;
+job: reconcile. result: exact saved Pi reply. Uncertain delivery → no resend. Stop tracking ≠ interrupt. Remote jobs need Node.js on target.`;
 
 const ok = data => ({ code: 'ok', exit_code: 0, stdout: JSON.stringify(data), stderr: '' });
 function invalid(hint = GUIDE) { throw new BridgeError('invalid_arguments', hint); }
@@ -174,6 +176,29 @@ export function createJobs(ctx) {
     return result(await reconcile(job.id, signal), signal, number(offset));
   }
 
+  async function conversationOwned({ id, request, offset }, signal) {
+    signal = jobSignal(signal);
+    const job = await reconcile(ownedJob({ id, request }).id, signal);
+    const page = { job: receipt(job), available: false };
+    if (job.result_mode !== 'session' || job.turn !== job.baseline_turn ||
+        !job.cursor?.user || !Number.isSafeInteger(job.cursor.conversationStart)) return page;
+    const start = number(offset);
+    const conversation = await readConversation(ctx, job, signal, start);
+    const notice = !start && job.cursor.userMessage
+      ? 'User active. One message: possible suggestion. Ongoing exchange: user may be leading.' +
+        (page.job.watching ? ' Monitoring unnecessary? herdr_watch enabled:false. Work continues.' : '')
+      : undefined;
+    return { job: page.job, available: true, notice, ...conversation };
+  }
+
+  function watchOwned({ id, request, enabled }) {
+    if (!store || lifetime.signal.aborted) throw new BridgeError('runtime_unavailable');
+    const job = ownedJob({ id, request });
+    if (typeof enabled !== 'boolean') invalid();
+    store.setWatching(job, enabled);
+    return { job: receipt(job) };
+  }
+
   function listOwned({ state, target, request, offset = 0 } = {}) {
     if (!store || lifetime.signal.aborted) throw new BridgeError('runtime_unavailable');
     const start = number(offset);
@@ -261,7 +286,7 @@ export function createJobs(ctx) {
   }
 
   return {
-    execute, delegateOwned, resultOwned, listOwned, cancelOwned, queueDepths, start, refresh,
+    execute, delegateOwned, resultOwned, conversationOwned, watchOwned, listOwned, cancelOwned, queueDepths, start, refresh,
     active: () => Boolean(store?.active()), get: id => receipt(store?.get(id)),
     stop() { lifetime.abort(); store?.close(); },
   };

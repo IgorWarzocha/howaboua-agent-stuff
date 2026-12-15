@@ -1,14 +1,18 @@
 import { getAgent } from './agent-dispatch.mjs';
 import { BridgeError } from './errors.mjs';
 import { inspectJob, readAnswer } from './job-reader.mjs';
+import { tracking } from './job-store.mjs';
 
 const captureFailures = new Set(['interleaved', 'incomplete_record', 'missing_reply', 'empty_reply', 'reply_unavailable']);
 
 export function agentReceipt({ id, request, pane_id, machine_id, runtime, workspace, state, reason,
-  created_at, updated_at, baseline_turn, turn, observed_turn, result_mode, capture_reason }) {
+  created_at, updated_at, baseline_turn, turn, observed_turn, result_mode, capture_reason, cursor, watching }) {
   return { id, request, pane_id, machine_id, runtime, workspace, state, reason,
+    watching: watching !== false && tracking({ state }),
+    ...(state === 'completed' && !capture_reason && cursor?.message ? { answer_message_id: cursor.message } : {}),
     ...(state === 'failed' && captureFailures.has(reason) ? { failure_stage: 'capture' } : {}),
     ...(capture_reason ? { capture_reason } : {}),
+    ...(cursor?.userMessage ? { user_message: cursor.userMessage } : {}),
     created_at, updated_at, baseline_turn, turn, observed_turn, result_mode };
 }
 
@@ -18,15 +22,31 @@ export async function observeAgent(ctx, job, signal) {
   const record = await getAgent(ctx, job, signal);
   job.observed_turn = record.turn;
   const status = record.status.state;
-  // Never attribute a later turn to the original dispatch.
+  // A late observation can cover several exchanges. Only a confirmed send
+  // with a pinned session can recover its own answer across that gap.
+  const advanced = record.turn > job.baseline_turn + 1;
   if ((job.turn !== undefined && job.turn !== job.baseline_turn) ||
-      record.turn < job.baseline_turn || record.turn > job.baseline_turn + 1) {
+      record.turn < job.baseline_turn ||
+      (advanced && (job.turn === undefined || job.result_mode !== 'session' || !job.cursor || !job.digest))) {
     return ['failed', 'turn_changed'];
   }
-  if (status === 'error') return ['failed', 'target_error'];
-  if (status === 'blocked') return ['blocked', 'target_blocked'];
-  if (status === 'working') return job.turn === undefined ? ['uncertain', 'unconfirmed_send'] : ['running'];
-  if (status !== 'idle' && status !== 'done') return ['uncertain', 'unknown_status'];
+  if (!advanced) {
+    if (['working', 'blocked', 'error'].includes(status)) {
+      // Even an error may be the first observation after a shared prompt.
+      // A best-effort live read must not replace Core's outcome.
+      if (job.turn !== undefined && job.result_mode === 'session') {
+        try {
+          job.cursor = (await inspectJob(ctx, job, signal)).cursor;
+        } catch (error) {
+          if (!(error instanceof BridgeError) || signal.aborted) throw error;
+        }
+      }
+      if (status === 'error') return ['failed', 'target_error'];
+      if (status === 'blocked') return ['blocked', 'target_blocked'];
+      return job.turn === undefined ? ['uncertain', 'unconfirmed_send'] : ['running'];
+    }
+    if (status !== 'idle' && status !== 'done') return ['uncertain', 'unknown_status'];
+  }
   if (record.turn === job.baseline_turn) {
     if (job.turn === undefined) return ['uncertain', 'unconfirmed_send'];
     return Date.now() - Date.parse(job.dispatch_at ?? job.created_at) > 60000 ? ['uncertain', 'no_turn'] : ['sent'];
@@ -35,9 +55,12 @@ export async function observeAgent(ctx, job, signal) {
     // Without a session there is no independent proof of an unacknowledged send.
     return job.turn === undefined ? ['uncertain', 'unconfirmed_send'] : ['completed'];
   }
-  // Core ended the expected turn. Capture is optional, but an unacknowledged
-  // send still needs independent proof before we can settle it.
+  return captureAnswer(ctx, job, signal, advanced);
+}
+
+async function captureAnswer(ctx, job, signal, advanced) {
   function unavailable(reason) {
+    if (advanced && !job.cursor.userMessage) return ['failed', 'turn_changed'];
     if (job.turn === undefined) return ['uncertain', 'unconfirmed_send'];
     job.capture_reason = reason;
     return ['completed'];

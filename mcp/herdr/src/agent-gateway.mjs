@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { isAbsolute, win32 } from 'node:path';
 import { CORE_ADDRESS, LOCAL_MACHINE, selectMachine } from './core-routing.mjs';
 import { BridgeError, exceptionResult } from './errors.mjs';
@@ -31,7 +32,7 @@ function validate(body, allowed) {
     target: 128, task: 16000, machine: 256, workspace: 4096, topic: 4,
     request: 80, id: 36, state: 16, source: 16, program: 256, name: 32,
   };
-  const booleans = new Set(['include_all', 'interrupt', 'keep']);
+  const booleans = new Set(['include_all', 'interrupt', 'keep', 'enabled']);
   for (const [key, value] of Object.entries(body)) {
     check(allowed.includes(key));
     if (key === 'offset') check(Number.isSafeInteger(value) && value >= 0);
@@ -78,6 +79,8 @@ async function targets(runner, jobs, body, signal) {
         runtime: pane.agent,
         ...(pane.name ? { name: pane.name } : {}),
         ...(pane.tab_label ? { where: pane.tab_label } : {}),
+        ...(pane.workspace_id ? { workspace_id: pane.workspace_id } : {}),
+        ...(pane.tab_id ? { tab_id: pane.tab_id } : {}),
         queue_depth: depths.get(pane.pane_id) ?? 0,
         capabilities: isAgent ? ['read', 'delegate'] : ['read'],
       };
@@ -123,16 +126,25 @@ async function spawnAgent(runner, body, signal) {
     ...(body.name !== undefined ? { name: body.name } : {}),
     ...(body.keep !== undefined ? { keep: body.keep } : {}),
   };
-  const result = await runner.coreBackend.spawn(spec, signal, selected);
+  const directory = await runner.coreBackend.directory(signal, selected);
+  if (directory.code !== 'ok') throw new BridgeError(directory.code, directory.next);
+  const spaces = new Set(JSON.parse(directory.stdout).panes
+    .filter(pane => pane.state === 'live' && pane.cwd === spec.cwd && pane.workspace_id)
+    .map(pane => pane.workspace_id));
+  const workspaceId = spaces.size === 1 ? spaces.values().next().value : `sp${randomUUID().replaceAll('-', '')}`;
+  const tabId = `tb${randomUUID().replaceAll('-', '')}`;
+  const result = await runner.coreBackend.spawn(spec, signal, selected, undefined, {
+    [GATEWAY_SPAWN_LABEL]: 'gateway', 'herdr.space': workspaceId, 'herdr.tab': tabId,
+  });
   if (result.code !== 'ok') throw new BridgeError(result.code, result.next);
   const pane = JSON.parse(result.stdout);
-  const labeled = await runner.coreBackend.call(['label', pane.address, `${GATEWAY_SPAWN_LABEL}=gateway`], signal);
-  if (labeled.code !== 'ok') throw new BridgeError(labeled.code, labeled.next);
   return {
     target: pane.pane_id,
     machine: pane.machine_name,
     machine_id: pane.machine_id,
     workspace: pane.cwd,
+    workspace_id: workspaceId,
+    tab_id: tabId,
     status: pane.agent_status,
     runtime: pane.agent,
     ...(pane.name ? { name: pane.name } : {}),
@@ -184,6 +196,16 @@ export function gatewayRoutes(runner, credentials, token) {
     validate(body, ['id', 'offset', 'request']);
     check(body.id !== undefined || body.request !== undefined);
     return jobs.resultOwned(body, signal);
+  });
+  route('conversation', read, (body, signal) => {
+    validate(body, ['id', 'offset', 'request']);
+    check(body.id !== undefined || body.request !== undefined);
+    return jobs.conversationOwned(body, signal);
+  });
+  route('watch', delegate, body => {
+    validate(body, ['id', 'request', 'enabled']);
+    check((body.id !== undefined || body.request !== undefined) && body.enabled !== undefined);
+    return jobs.watchOwned(body);
   });
   route('delegate', delegate, (body, signal) => {
     validate(body, ['request', 'target', 'task', 'machine', 'workspace']);

@@ -55,7 +55,8 @@ function summary(row, machines = []) {
     optionalString(where));
   return {
     ...corePane(row.address, machines),
-    workspace_id: null, workspace_label: null, tab_id: null, tab_label: where,
+    workspace_id: row.labels?.['herdr.space'] || null, workspace_label: null,
+    tab_id: row.labels?.['herdr.tab'] || null, tab_label: where,
     name: row.name ?? null, terminal_title: null, agent,
     agent_status: statusWord ?? 'unknown', state: row.state,
     state_change_seq: null, completion_seq: row.turn, cwd: row.cwd,
@@ -157,6 +158,12 @@ function toRpc(args) {
       else if (flag === '--no-parent') params.no_parent = true;
       else if (flag === '--no-notify') params.no_notify = true;
       else if (flag === '--keep') params.keep = true;
+      else if (flag === '--label' && i < rest.length) {
+        const pair = rest[i++];
+        const split = pair.indexOf('=');
+        if (split < 1) return;
+        (params.labels ??= {})[pair.slice(0, split)] = pair.slice(split + 1);
+      }
       else if (flag === '--parent' && i < rest.length) params.parent = rest[i++];
       else if (flag === '--on' && i < rest.length) params.on = rest[i++];
       else if (flag === '--name' && i < rest.length) params.name = rest[i++];
@@ -362,7 +369,7 @@ export function createCoreBackend(runner) {
     });
   }
 
-  async function spawn(spec, signal, selected = LOCAL_MACHINE, parent) {
+  async function spawn(spec, signal, selected = LOCAL_MACHINE, parent, labels = {}) {
     return guarded(async () => {
       if (!object(spec) || Object.keys(spec).some(key => !['argv', 'cwd', 'name', 'keep'].includes(key)) ||
           (spec.keep !== undefined && typeof spec.keep !== 'boolean') ||
@@ -372,11 +379,12 @@ export function createCoreBackend(runner) {
       if (parent !== undefined && !CORE_ID.test(parent)) throw new BridgeError('invalid_arguments');
       // Core re-parses launch flags even after "--" for named templates. A task
       // must not be able to override the resolved machine, parent or lifetime.
-      if (spec.argv.slice(1).some(arg => /^--(?:on|parent|no-parent|no-notify|outlive-parent|rm|keep)(?:=|$)/.test(arg))) {
+      if (spec.argv.slice(1).some(arg => /^--(?:on|parent|no-parent|no-notify|outlive-parent|rm|keep|label)(?:=|$)/.test(arg))) {
         throw new BridgeError('invalid_arguments', 'Use the bridge machine, child and keep options, not embedded Core routing flags.');
       }
       const args = ['run', '--bg', ...(parent ? ['--parent', parent, '--no-notify'] : ['--no-parent'])];
       if (spec.keep) args.push('--keep');
+      for (const [key, value] of Object.entries(labels)) args.push('--label', `${key}=${value}`);
       if (selected.id !== 'local') args.push('--on', selected.id);
       for (const key of ['name', 'cwd']) if (spec[key] !== undefined) args.push(`--${key}`, spec[key]);
       args.push('--', ...spec.argv);

@@ -8,7 +8,7 @@ export const VERBS = ['watch'];
 export const GUIDE = `watch add terminal|workspace|machine|job TARGET
 watch list | watch get|pause|resume|remove WATCH_ID
 watch history [WATCH_ID|JOB_ID] [--before SEQ]
-Track changes from now on. Use a pane, App space, remote machine or job ID. Jobs already publish to local history. Pausing a job watch does not stop the job or its automatic notifications.`;
+New activity only. Targets: pane, App space, remote machine, job ID. Jobs always logged locally. Gateway enabled → standalone forwarding needs active job watch. Gateway jobs: separate switch. Pause ≠ cancel.`;
 
 const ok = value => ({ code: 'ok', exit_code: 0, stdout: JSON.stringify(value), stderr: '' });
 function invalid() { throw new BridgeError('invalid_arguments', GUIDE); }
@@ -45,9 +45,13 @@ export function createWatches(ctx) {
     watches.set(watch.id, watch);
     if (running && events?.length) void drain();
   }
-  function notify(event) {
-    store.record(event);
-    if (running) void drain();
+  function notify(event, job) {
+    // The coordinator follows its own delegations. Standalone jobs on a
+    // shared bridge need an explicit job watch to reach the same feed.
+    const forward = job.owner === 'gateway' ? job.watching !== false :
+      !cfg.gateway || [...watches.values()].some(w => w.kind === 'job' && w.target === job.id && !w.paused);
+    store.record(event, forward);
+    if (running && forward) void drain();
   }
   async function sample(watch, read) {
     let current;
@@ -142,7 +146,7 @@ export function createWatches(ctx) {
   }
 
   return {
-    execute, notify, wake,
+    execute, notify, wake, mutePending: store.mutePending,
     start() {
       if (running || signal.aborted) return;
       running = true;

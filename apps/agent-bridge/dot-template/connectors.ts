@@ -69,14 +69,29 @@ const catalog = [
 		prefix: "",
 		event: "herdr.activity",
 		description:
-			"Herdr job or watch outcome. For a delegated job, use herdr_result with data.id if enabled. Never dispatch on a wake.",
-		payloadSchema: schema({
-			id: { type: "string", pattern: "^(job|watch)-[a-f0-9]{32}$" },
-			outcome: {
-				type: "string",
-				enum: ["completed", "blocked", "failed", "disconnected", "recovered"],
+			"Herdr job or watch outcome. Job → herdr_result with data.id if enabled. user_message: shared-session notice, not completion, a block or authorization. Never dispatch on a wake",
+		payloadSchema: {
+			...schema({
+				id: { type: "string", pattern: "^(job|watch)-[a-f0-9]{32}$" },
+				outcome: {
+					type: "string",
+					enum: [
+						"completed",
+						"blocked",
+						"failed",
+						"disconnected",
+						"recovered",
+						"user_message",
+					],
+				},
+			}),
+			not: {
+				properties: {
+					id: { pattern: "^watch-" },
+					outcome: { const: "user_message" },
+				},
 			},
-		}),
+		},
 	},
 ] as const;
 type Connector = (typeof catalog)[number];

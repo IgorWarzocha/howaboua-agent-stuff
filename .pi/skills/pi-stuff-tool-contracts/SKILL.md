@@ -16,7 +16,8 @@ Choose the actual strength, conditions and authority; do not mechanically capita
 Local conventions:
 
 - Start tool-specific standing guidance with `tool_name: concise guidance`, not "Use tool_name to..." framing.
-- Use telegraphic prose for repository `AGENTS.md` and compact/GPT-mode guidance; preserve normal-mode prose.
+- Telegraphic prose by default for repository `AGENTS.md` and all agent-facing tool copy. Preserve syntax, conditions and authority boundaries.
+- Follow explicit prose settings at the source. Wrappers preserve supplied wording. Keep setting names and exceptions in the owning component's guidance.
 - Default to general-purpose assistance and scope coding assumptions to coding tasks. Use tools for agents and one routed slash command by default for users.
 - Pi tool callbacks may need explicit native `Static` annotations.
 

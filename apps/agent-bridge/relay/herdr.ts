@@ -28,7 +28,10 @@ function ingest(data: Data) {
 	if (
 		!transition.test(key) ||
 		!/^(job|watch)-[0-9a-f]{32}$/.test(id) ||
-		!outcomes.has(outcome)
+		!(
+			outcomes.has(outcome) ||
+			(outcome === "user_message" && id.startsWith("job-"))
+		)
 	)
 		throw new TypeError("Invalid Herdr transition");
 	return { id: key, stamp: new Date().toISOString(), payload: { id, outcome } };

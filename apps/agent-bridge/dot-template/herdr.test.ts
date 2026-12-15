@@ -137,7 +137,7 @@ test("one Site routes subscriptions and exact jobs with separate credentials", a
 		reason: "bridge_offline",
 		persisted: false,
 		retry: false,
-		next: "Inform the user that the server is offline and no cloud outbox is configured. Recover later only with the same request key and identical arguments; never switch targets.",
+		next: "Tell the user: server offline, no cloud outbox configured. Recover later only with same request key and identical arguments. Never switch targets.",
 	});
 	assert.equal((await call("herdr_result", page, env)).isError, false);
 	assert.deepEqual(calls, [

@@ -205,7 +205,11 @@ async function handle(request: Request, env: SiteEnv, background?: Background) {
 			capabilities: { tools: {}, events: {} },
 		});
 	const manual = ownerActions(env);
-	const entries = [...eventTools(connectors), ...herdrTools(env), ...manual];
+	const entries: Array<
+		| ReturnType<typeof eventTools>[number]
+		| ReturnType<typeof herdrTools>[number]
+		| (typeof manual)[number]
+	> = [...eventTools(connectors), ...herdrTools(env), ...manual];
 	if (method === "tools/list")
 		return done({ tools: entries.map(({ tool }) => tool) });
 	if (method === "events/list") return done({ events: events(connectors) });
@@ -235,7 +239,8 @@ async function handle(request: Request, env: SiteEnv, background?: Background) {
 				const send = (payload: Fields) =>
 					post(env.DOT_HERDR_GATEWAY_URL, relayPath, payload, token);
 				let response: Response | undefined;
-				if (relayPath === "delegate") {
+				const gatewayPath = entry.path;
+				if (gatewayPath === "delegate") {
 					const requestKey = String(args.request);
 					if (env.HERDR_OUTBOX) {
 						if (
@@ -315,26 +320,20 @@ async function handle(request: Request, env: SiteEnv, background?: Background) {
 					);
 				}
 				if (
-					(relayPath === "result" || relayPath === "cancel") &&
+					(gatewayPath === "result" ||
+						gatewayPath === "conversation" ||
+						gatewayPath === "watch" ||
+						gatewayPath === "cancel") &&
 					args.id === undefined &&
 					args.request === undefined
 				) {
 					return result("Invalid arguments", true);
 				}
-				const otherPath = relayPath as
-					| "skill"
-					| "targets"
-					| "read"
-					| "jobs"
-					| "result"
-					| "cancel"
-					| "spawn"
-					| "close";
 				try {
 					response = await send(args);
 				} catch {
 					return result(
-						JSON.stringify(gatewayUnavailableResponse(otherPath)),
+						JSON.stringify(gatewayUnavailableResponse(gatewayPath)),
 						true,
 					);
 				}
@@ -352,7 +351,10 @@ async function handle(request: Request, env: SiteEnv, background?: Background) {
 					return result(data.text);
 				return response.ok && data
 					? result(JSON.stringify(data))
-					: result(JSON.stringify(gatewayUnavailableResponse(otherPath)), true);
+					: result(
+							JSON.stringify(gatewayUnavailableResponse(gatewayPath)),
+							true,
+						);
 			}
 			if (relayPath === "watches") {
 				const { action, minutes } = args;

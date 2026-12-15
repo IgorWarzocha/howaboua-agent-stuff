@@ -5,13 +5,13 @@ import { requireData, snapshot, stable } from './app-directory.mjs';
 
 export const VERBS = ['app'];
 export const GUIDE = `app status | app list | app ACTION '<JSON object>' (running Herdr App only; never starts it)
-Use workspace (space), tab and pane IDs from app list; terminal means a core: pane_id. --machine scopes list and checks targets.
+app list: space, tab, pane IDs. terminal: Core pane_id. --machine scopes list and checks targets.
 app space.new '{"name":"Review","tab":"Tests","folder":"/repo","argv":["pi"]}' (new workspace on selected machine, default local)
 app tab.new '{"space":"SPACE","name":"Review","argv":["pi"],"task":"Review tests"}' (space ID or unique exact name)
-Both accept folder, argv, task and focus (default false). Launch is not readiness. Use Core spawn for hidden work.
+Both: folder, argv, task, focus (default false). Verify readiness. Hidden work → Core spawn.
 space.select/tab.select/tab.settle/tab.unsettle {id}; space/tab.rename {id,name} or .move {id,index}; pane.focus/zoom {pane}, pane.rename {pane,name}, pane.resize {pane,direction,px}, pane.swap {pane,target}, pane.split {pane,direction:right|down,focus:true,argv?}.
 agent.focus/terminal.peek/terminal.park {terminal} (park removes a pane and disables keep); terminal.pin {terminal,pinned}.
-layout.switch {name}, layout.show/hide/toggle {id}, layout.resize {id,px}, layout.select {stack,child}. Only change the visible window when requested.`;
+layout.switch {name}, layout.show/hide/toggle {id}, layout.resize {id,px}, layout.select {stack,child}. Visible changes only on request.`;
 
 function ok(value) {
   const stdout = JSON.stringify(value);
