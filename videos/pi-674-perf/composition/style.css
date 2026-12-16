@@ -8,26 +8,10 @@
 	src: url(assets/atkinson.ttf);
 	font-weight: 700;
 }
-.logo,
 h1,
 h2 {
 	font: 900 1em/1 G;
 	letter-spacing: -0.045em;
-}
-.logo i,
-i,
-em {
-	font-style: normal;
-	display: inline-block;
-}
-.logo i:nth-child(4n + 2) {
-	color: color-mix(in oklch, var(--blueprint), var(--ink) 35%);
-}
-.logo i:nth-child(4n + 3) {
-	color: color-mix(in oklch, var(--acid), var(--ink) 45%);
-}
-.logo i:nth-child(4n + 4) {
-	color: color-mix(in oklch, var(--rust), var(--ink) 30%);
 }
 * {
 	box-sizing: border-box;
@@ -42,8 +26,7 @@ section {
 }
 main,
 section,
-footer,
-header {
+footer {
 	position: absolute;
 	inset: 0;
 }
@@ -52,26 +35,13 @@ main {
 	font: 700 36px A;
 	color: var(--ink);
 }
-header,
 footer {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	inset: 42px 55px auto;
+	inset: auto auto 50px 55px;
 	color: var(--muted);
 	font-size: 32px;
 }
-.logo {
-	font-size: 47px;
-	color: var(--ink);
-}
-footer {
-	inset: auto 55px 42px;
-	border-top: 2px solid var(--line-strong);
-	padding-top: 19px;
-}
 section {
-	padding: 141px 55px 0;
+	padding: 80px 55px 0;
 }
 h1 {
 	font-size: 87px;
@@ -88,7 +58,7 @@ h2 {
 	grid-template-columns: 1fr 157px 157px 162px;
 	align-items: center;
 	border-bottom: 2px solid var(--line);
-	height: 69px;
+	height: 77px;
 	font-size: 36px;
 }
 .row span {
@@ -137,14 +107,10 @@ h2 {
 	border-bottom: 2px solid var(--line);
 	font-size: 43px;
 }
-.compare span {
-	float: right;
-}
-.compare b {
-	color: var(--blueprint);
-}
-.compare.loss b {
-	color: var(--rust);
+.compare .row {
+	height: 60px;
+	border: none;
+	font-size: 39px;
 }
 .bar {
 	height: 12px;
@@ -167,18 +133,18 @@ h2 {
 }
 #clawa {
 	position: absolute;
-	top: 102px;
-	right: 50px;
-	width: 144px;
-	height: 156px;
+	top: 36px;
+	right: 43px;
+	width: 192px;
+	height: 208px;
 	background: url(clawa.webp) no-repeat;
 }
 .track {
 	position: absolute;
-	bottom: 0;
-	left: 0;
-	width: 100%;
-	height: 7px;
+	bottom: 67px;
+	left: 300px;
+	width: 725px;
+	height: 4px;
 	background: var(--rust);
 	transform-origin: left;
 }

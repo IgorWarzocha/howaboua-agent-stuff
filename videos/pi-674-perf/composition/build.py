@@ -2,13 +2,13 @@ from pathlib import Path
 
 # Each pair is main, PR in milliseconds. Keep sub-ms precision on screen.
 pages = [
-    (0, "Pi performance", "16 packages changed  /  307 files", [
+    (0, "Pi benchmarks", "16 packages changed across 307 files", [
         ("Execution", "Shell, TTY, patches, previews"),
         ("Agent state", "History, Notes, saved sessions"),
         ("Codex", "Usage tracking and tool approvals"),
         ("Observatory", "Live and full session indexing"),
-    ], "Local benchmarks  /  main 79126405 → PR 9116fc83"),
-    (4, "Codex Conversion", "Shell, notebook and rendering latency", [
+    ], "Local timings in milliseconds. Lower is better."),
+    (4, "Codex Conversion", "Shell, notebook and preview timings", [
         ("Shell · 3 idle sessions", "1,008", "4.10"),
         ("Shell · solo", "3.25", "2.98"),
         ("Pipe · 4 MiB", "185.17", "24.81"),
@@ -46,16 +46,15 @@ pages = [
         ("Browser", "Reuse SSH and CDP connections"),
         ("Sandbox", "Poll less and send only new output"),
         ("Live Voice", "Keep tool completions when the connection slows"),
-    ], "Full diff  /  howaboua-agent-stuff  /  PR #674"),
+    ], "github.com/IgorWarzocha/howaboua-agent-stuff/pull/674"),
 ]
 
-logo = ''.join(f'<i>{c}</i>' for c in 'Howaboua')
 film = f'''<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="assets/theme.css"><link rel="stylesheet" href="style.css">
 <script src="assets/gsap.min.js"></script></head><body>
 <main data-composition-id="pi" data-start="0" data-duration="44" data-width="1080" data-height="1080">
 <audio id="music" class="clip" data-track-index="2" data-start="0" data-duration="44" src="assets/mix.wav"></audio>
-<header><div><span class="logo">{logo}</span> / vibe</div>Pi extensions &nbsp; / &nbsp; PR #674</header>'''
+'''
 motion = 'const tl=gsap.timeline({paused:true});window.__timelines={pi:tl};'
 for i, (start, title, sub, rows, note) in enumerate(pages):
     duration = (pages[i+1][0] if i+1<len(pages) else 44)-start
@@ -74,11 +73,11 @@ for i, (start, title, sub, rows, note) in enumerate(pages):
         if len(rows)>3:
             film += f'<div class="row item">{label}<span>{a}</span><span>{b}</span><span>{change}</span></div>'
         else:
-            film += f'<div class="compare item {loss}"><span>{a} → {b} &nbsp; <b>{change}</b></span>{label}'
+            film += f'<div class="compare item {loss}"><div class="row">{label}<span>{a}</span><span>{b}</span><span class="{loss}">{change}</span></div>'
             for value in (x,y):
                 film += f'<div class="bar" style="width:{value/max(x,y)*100}%"></div>'
             film += '</div>'
-    film += f'<div class="note">{note}</div><footer>howaboua.dev<span>0{i+1} &nbsp; / &nbsp; 08</span></footer><div class="track"></div></section>'
+    film += f'<div class="note">{note}</div><footer>howaboua.dev</footer><div class="track"></div></section>'
     motion += f'tl.from("#p{i} .track",{{scaleX:0,duration:{duration},ease:"none"}},{start});'
     if i:
         motion += f'tl.from("#p{i} .item",{{y:16,opacity:0,stagger:.052,duration:.24}},{start});'
@@ -88,7 +87,7 @@ film += '<div id="clawa"></div>'
 
 # Atlas coordinates are absolute so a render worker can seek to any frame.
 def pose(at, row, col):
-    return f'tl.set("#clawa",{{backgroundPosition:"{-144*col}px {-156*row}px"}},{at:.3f});'
+    return f'tl.set("#clawa",{{backgroundPosition:"{-192*col}px {-208*row}px"}},{at:.3f});'
 
 def gesture(at, row, holds):
     frames = ""
