@@ -2,7 +2,12 @@
 export const EXECUTION_MODE_SESSION_ENTRY =
 	"pi-codex-conversion-execution-mode";
 
-export type ExecutionMode = "code" | "ts" | "vm";
+export type ExecutionMode =
+	| "code"
+	| "ts"
+	| "vm"
+	| "psychoscript"
+	| "psychoscript-notebook";
 
 export const DEFAULT_EXECUTION_MODE: ExecutionMode = "vm";
 
@@ -10,7 +15,27 @@ export const EXECUTION_MODE_LABELS = {
 	vm: "VM Code",
 	code: "Code",
 	ts: "TS Notebook",
+	psychoscript: "Psychoscript Code",
+	"psychoscript-notebook": "Psychoscript Notebook",
 } as const satisfies Record<ExecutionMode, string>;
+
+export function isNotebookExecutionMode(
+	mode: ExecutionMode | "inactive" | undefined,
+): mode is "ts" | "psychoscript-notebook" {
+	return mode === "ts" || mode === "psychoscript-notebook";
+}
+
+export function isCodeBindingsExecutionMode(
+	mode: ExecutionMode | "inactive" | undefined,
+): mode is "vm" | "psychoscript" {
+	return mode === "vm" || mode === "psychoscript";
+}
+
+export function isStatefulExecutionMode(
+	mode: ExecutionMode | "inactive" | undefined,
+): mode is Exclude<ExecutionMode, "code"> {
+	return isNotebookExecutionMode(mode) || isCodeBindingsExecutionMode(mode);
+}
 
 export function executionModeFromLabel(label: string): ExecutionMode {
 	for (const mode of Object.keys(EXECUTION_MODE_LABELS) as ExecutionMode[])
@@ -23,7 +48,13 @@ export function normalizeExecutionMode(
 ): ExecutionMode | undefined {
 	if (value === "notebook") return "ts";
 	if (value === "js" || value === "normal") return "vm";
-	return value === "code" || value === "ts" || value === "vm"
+	if (value === "psycho") return "psychoscript";
+	if (value === "psycho-notebook") return "psychoscript-notebook";
+	return value === "code" ||
+		value === "ts" ||
+		value === "vm" ||
+		value === "psychoscript" ||
+		value === "psychoscript-notebook"
 		? value
 		: undefined;
 }

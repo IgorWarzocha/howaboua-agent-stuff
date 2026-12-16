@@ -1,6 +1,7 @@
 import { defineOwnedSection, upsertOpaqueSection } from "./owned-sections.ts";
 import {
 	DEFAULT_EXECUTION_MODE,
+	isNotebookExecutionMode,
 	type ExecutionMode,
 } from "../adapter/activation/execution-mode.ts";
 import { formatRuntimeGuidelines } from "./runtime-guidelines.ts";
@@ -74,7 +75,8 @@ function prepareStructuredSkills(
 	const codexCanReadSkills = () =>
 		options.selectedTools.includes("exec") &&
 		options.selectedTools.includes("wait") &&
-		(executionMode !== "ts" || options.selectedTools.includes("notebook"));
+		(!isNotebookExecutionMode(executionMode) ||
+			options.selectedTools.includes("notebook"));
 	if (sections["skills"] === undefined) {
 		defineOwnedSection(sections, "skills", () =>
 			piWillRenderSkills() &&

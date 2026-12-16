@@ -3,6 +3,11 @@ import {
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { readEffectiveCodexConversionConfig } from "../adapter/activation/config-store.ts";
+import {
+	EXECUTION_MODE_LABELS,
+	isCodeBindingsExecutionMode,
+	isStatefulExecutionMode,
+} from "../adapter/activation/execution-mode.ts";
 import { syncAdapter } from "../adapter/activation/activation.ts";
 import {
 	isAdapterRuntime,
@@ -97,7 +102,7 @@ export function createCodexSessionLifecycle(
 			state.bindingStatus = undefined;
 			clearApplyPatchRenderState();
 			const stateful =
-				(state.executionMode === "ts" || state.executionMode === "vm") &&
+				isStatefulExecutionMode(state.executionMode) &&
 				(state.enabled ||
 					isAdapterRuntime(resolveAdapterRuntimePlanForState(ctx, state)));
 			if (stateful) appendExecutionTreeEpoch(pi);
@@ -112,7 +117,7 @@ export function createCodexSessionLifecycle(
 			prepareExecutionHost(codeMode, ctx, isDisposed);
 			if (stateful) {
 				ctx.ui.notify(
-					`${state.executionMode === "vm" ? "VM Code bindings" : "TS Notebook state"} reset after conversation-tree navigation`,
+					`${EXECUTION_MODE_LABELS[state.executionMode]} ${isCodeBindingsExecutionMode(state.executionMode) ? "bindings" : "state"} reset after conversation-tree navigation`,
 					"info",
 				);
 			}

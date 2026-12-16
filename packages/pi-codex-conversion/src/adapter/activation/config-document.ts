@@ -35,7 +35,18 @@ const settingsDocument = compile(
 	obj(
 		{
 			settingsVersion: values(0, SETTINGS_VERSION),
-			executionMode: values("normal", "code", "ts", "vm", "js", "notebook"),
+			executionMode: values(
+				"normal",
+				"code",
+				"ts",
+				"vm",
+				"js",
+				"notebook",
+				"psychoscript",
+				"psychoscript-notebook",
+				"psycho",
+				"psycho-notebook",
+			),
 			toolkitScope: opt(
 				union([
 					nul(),

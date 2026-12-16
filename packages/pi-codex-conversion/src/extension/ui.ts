@@ -133,7 +133,7 @@ export function registerCodexUi(
 			);
 		},
 	);
-	for (const customType of Object.values(BINDING_STATUS_TYPES))
+	for (const customType of new Set(Object.values(BINDING_STATUS_TYPES)))
 		pi.registerEntryRenderer(
 			customType,
 			(entry, { expanded, keyHint }, theme) => {

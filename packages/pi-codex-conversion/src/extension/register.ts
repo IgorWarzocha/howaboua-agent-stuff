@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { isNotebookExecutionMode } from "../adapter/activation/execution-mode.ts";
 import { registerApplyPatchDisplayBroker } from "../tools/apply-patch/display-broker.ts";
 import { registerCodexCommand } from "../ui/settings/command.ts";
 import { registerCodexCodeMode } from "../adapter/code-mode.ts";
@@ -35,7 +36,7 @@ export async function registerCodexConversion(pi: ExtensionAPI): Promise<void> {
 			if (
 				executionModeChanged ||
 				config.notebook.maxHeapMiB !== previousConfig.notebook.maxHeapMiB ||
-				(runtime.state.bindingStatus?.kind === "ts" &&
+				(isNotebookExecutionMode(runtime.state.bindingStatus?.kind) &&
 					config.notebook.profile !== previousConfig.notebook.profile)
 			)
 				runtime.state.bindingStatus = undefined;

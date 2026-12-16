@@ -8,6 +8,10 @@ import {
 	ResponsesInputCarriers,
 	toResponsesDeveloperItem,
 } from "@howaboua/pi-codex-wire/developer-carriers";
+import {
+	isNotebookExecutionMode,
+	isStatefulExecutionMode,
+} from "../adapter/activation/execution-mode.ts";
 import { syncAdapter } from "../adapter/activation/activation.ts";
 import {
 	isAdapterRuntime,
@@ -75,8 +79,10 @@ export function createCodexTurnLifecycle(
 		messages: readonly AgentMessage[],
 	): Promise<boolean> => {
 		const kind = resolveAdapterRuntimePlanForState(ctx, state).kind;
-		if (kind !== "ts" && kind !== "vm") return Promise.resolve(false);
-		const required = kind === "ts" ? TS_NOTEBOOK_TOOL_NAMES : EXEC_TOOL_NAMES;
+		if (!isStatefulExecutionMode(kind)) return Promise.resolve(false);
+		const required = isNotebookExecutionMode(kind)
+			? TS_NOTEBOOK_TOOL_NAMES
+			: EXEC_TOOL_NAMES;
 		const selectedTools = pi.getActiveTools();
 		if (!required.every((name) => selectedTools.includes(name)))
 			return Promise.resolve(false);
@@ -159,8 +165,9 @@ export function createCodexTurnLifecycle(
 				// Runtime shell state follows the admitted conversation and other notices, never the static prefix.
 				if (shells.recordBriefing(ctx, messages))
 					messages = runtime.projectContextMessages(ctx, event.messages);
-				const required =
-					plan.kind === "ts" ? TS_NOTEBOOK_TOOL_NAMES : EXEC_TOOL_NAMES;
+				const required = isNotebookExecutionMode(plan.kind)
+					? TS_NOTEBOOK_TOOL_NAMES
+					: EXEC_TOOL_NAMES;
 				messages = projectCodeModeMcpSections(
 					messages,
 					catalog &&

@@ -1,7 +1,10 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isPreferredToolkitModel } from "../prompt/model-support.ts";
 import type { CodexConversionConfig } from "./config.ts";
-import type { ExecutionMode } from "./execution-mode.ts";
+import {
+	isNotebookExecutionMode,
+	type ExecutionMode,
+} from "./execution-mode.ts";
 import { getModelScopeOverride } from "./model-scope.ts";
 import type { AdapterState } from "./state.ts";
 import {
@@ -59,7 +62,11 @@ export function resolveAdapterRuntimePlan(
 	return {
 		...base,
 		kind,
-		toolNames: [...(kind === "ts" ? TS_NOTEBOOK_TOOL_NAMES : EXEC_TOOL_NAMES)],
+		toolNames: [
+			...(isNotebookExecutionMode(kind)
+				? TS_NOTEBOOK_TOOL_NAMES
+				: EXEC_TOOL_NAMES),
+		],
 		nestedToolNames: NESTED_ADAPTER_TOOL_NAMES,
 		autoReasoning:
 			config.tools.autoReasoning && model.reasoning && supportsMidConvoEffort,

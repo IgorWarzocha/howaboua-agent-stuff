@@ -11,6 +11,7 @@ import {
 	str,
 	type Static,
 } from "@earendil-works/pi-schema";
+import { isNotebookExecutionMode } from "../../adapter/activation/execution-mode.ts";
 import { hasToolAudioHost } from "@howaboua/pi-codex-wire/audio";
 import { getExperimentalToolSampling } from "../tool-sampling.ts";
 import {
@@ -94,7 +95,7 @@ export function registerPublicCodeModeTools(
 			toolSnippets: Record<string, string>,
 		) => {
 			const kind = runtime.executionKind(context);
-			const notebook = kind === "ts";
+			const notebook = isNotebookExecutionMode(kind);
 			const language = notebook ? "TypeScript" : "JavaScript";
 			const description = execDescription(kind, hasToolAudioHost(pi, context));
 			const executionMode = notebook ? "parallel" : "sequential";

@@ -10,12 +10,17 @@ import {
 	type CodexDeveloperMessageDetails,
 } from "../developer-messages.ts";
 import type { CodeModeRegistration } from "../tools/code-mode/tools.ts";
-import { EXECUTION_MODE_LABELS } from "./activation/execution-mode.ts";
+import {
+	EXECUTION_MODE_LABELS,
+	isCodeBindingsExecutionMode,
+} from "./activation/execution-mode.ts";
 import type { AdapterState } from "./activation/state.ts";
 
 export const BINDING_STATUS_TYPES = {
 	ts: "codex-notebook-status",
 	vm: "vm-binding-status",
+	psychoscript: "vm-binding-status",
+	"psychoscript-notebook": "codex-notebook-status",
 } as const;
 
 export type BindingStatusKind = keyof typeof BINDING_STATUS_TYPES;
@@ -88,10 +93,10 @@ async function sampleBindingStatus(
 	codeMode: Pick<CodeModeRegistration, "notebookStatus" | "vmBindingStatus">,
 ): Promise<Pick<BindingStatus, "title" | "content"> & { reset?: boolean }> {
 	try {
-		if (kind === "vm") {
+		if (isCodeBindingsExecutionMode(kind)) {
 			const status = await codeMode.vmBindingStatus(ctx);
 			return {
-				title: `${EXECUTION_MODE_LABELS.vm} ${status.reset ? "reset" : "bindings"}`,
+				title: `${EXECUTION_MODE_LABELS[kind]} ${status.reset ? "reset" : "bindings"}`,
 				...status,
 			};
 		}
@@ -100,8 +105,9 @@ async function sampleBindingStatus(
 		const content = [status.details["startupNotice"], inventory]
 			.filter((value) => typeof value === "string" && value)
 			.join("\n");
+		const prefix = kind === "psychoscript-notebook" ? "Psychoscript" : "TS";
 		const title = [
-			"TS",
+			prefix,
 			typeof status.details["retainedBindings"] === "number"
 				? `${status.details["retainedBindings"]} retained`
 				: undefined,
@@ -115,13 +121,13 @@ async function sampleBindingStatus(
 	} catch (error) {
 		if (ctx.signal?.aborted) throw error;
 		const reason = error instanceof Error ? error.message : String(error);
-		return kind === "vm"
+		return isCodeBindingsExecutionMode(kind)
 			? {
-					title: `${EXECUTION_MODE_LABELS.vm} bindings unavailable`,
+					title: `${EXECUTION_MODE_LABELS[kind]} bindings unavailable`,
 					content: `exec bindings could not be inspected: ${reason}`,
 				}
 			: {
-					title: "TS status unavailable",
+					title: `${kind === "psychoscript-notebook" ? "Psychoscript" : "TS"} status unavailable`,
 					content: `Notebook status could not be inspected: ${reason}\nUse notebook diagnostics to inspect the failure before relying on retained state`,
 				};
 	}
