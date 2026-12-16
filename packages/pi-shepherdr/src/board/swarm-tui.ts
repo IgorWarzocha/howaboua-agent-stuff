@@ -5,6 +5,8 @@ import {
 	type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
 import { renderBoard } from "./swarm-layout.js";
+import { fit, flat } from "./swarm-frame.js";
+import { swarmMessage, type SendToWorker } from "./swarm-message.js";
 import {
 	boardItems,
 	type BoardRow,
@@ -19,6 +21,8 @@ export function openSwarmBoard(
 	ctx: ExtensionContext,
 	read: () => SwarmData,
 	inspect: (member: SwarmMember) => Promise<string>,
+	send?: SendToWorker,
+	peek?: (worker: SwarmMember, signal: AbortSignal) => Promise<void>,
 ) {
 	const state: BoardState = {
 		pane: "posts",
@@ -33,13 +37,17 @@ export function openSwarmBoard(
 		scroll: 0,
 		maxScroll: 0,
 		page: 1,
+		canMessage: !!send,
+		canPeek: !!peek,
 	};
 	let refresh = () => {},
 		finish = () => {},
 		closed = false;
+	const lifetime = new AbortController();
 	const close = () => {
 		if (!closed) {
 			closed = true;
+			lifetime.abort();
 			finish();
 		}
 	};
@@ -51,7 +59,12 @@ export function openSwarmBoard(
 					if (!closed) tui.requestRender();
 				};
 				let rows: BoardRow[] = [];
+				const message = send && swarmMessage(send, refresh);
+				let opening = false;
+				let error = "";
 				function navigate(key: string) {
+					error = "";
+					if (opening && key !== "escape") return;
 					const s = state;
 					const data = read();
 					const { members, retired, posts, index, member } = boardItems(
@@ -82,12 +95,40 @@ export function openSwarmBoard(
 						else close();
 						return;
 					}
+					const worker = s.inspection?.member ?? member;
+					if (
+						key === "g" &&
+						peek &&
+						worker &&
+						worker !== data.members[0] &&
+						!worker.retired
+					) {
+						opening = true;
+						void peek(worker, lifetime.signal)
+							.catch((cause: unknown) => {
+								error = flat(String(cause));
+							})
+							.finally(() => {
+								opening = false;
+								refresh();
+							});
+						return;
+					}
 					if (s.inspection) {
+						if (key === "m" && !s.inspection.member.retired)
+							message?.start(s.inspection.member);
 						if (move)
 							s.scroll = Math.max(0, Math.min(s.maxScroll, s.scroll + move));
 						return;
 					}
-					if (key === "tab" || key === "shift+tab") {
+					if (
+						key === "m" &&
+						member &&
+						!member.retired &&
+						member !== data.members[0]
+					) {
+						message?.start(member);
+					} else if (key === "tab" || key === "shift+tab") {
 						const panes: Pane[] =
 							s.message && posts.length
 								? ["posts", "message", "roster"]
@@ -154,6 +195,7 @@ export function openSwarmBoard(
 					}
 				}
 				function mouse(e: TuiMouseEvent) {
+					if (message?.editing) return { handled: true };
 					const row = rows[e.y];
 					if (!row) return;
 					if (e.type === "wheel") {
@@ -200,6 +242,10 @@ export function openSwarmBoard(
 					handleMouse: mouse,
 					handleInput(input: string) {
 						if (isKeyRelease(input)) return;
+						if (message?.handleInput(input)) {
+							refresh();
+							return;
+						}
 						const key = parseKey(input);
 						if (key) {
 							navigate(key);
@@ -208,6 +254,11 @@ export function openSwarmBoard(
 					},
 					render(width: number) {
 						rows = renderBoard(read(), state, theme, width, tui.terminal.rows);
+						message?.render(rows, width);
+						if ((error || opening) && rows.length >= 2)
+							rows[rows.length - 2] = {
+								text: fit(error || "Opening worker…", width),
+							};
 						return rows.map((r) => r.text);
 					},
 				};
@@ -219,6 +270,7 @@ export function openSwarmBoard(
 		)
 		.catch((error: unknown) => ctx.ui.notify(String(error), "error"))
 		.finally(() => {
+			lifetime.abort();
 			closed = true;
 		});
 	return { refresh: () => refresh(), close };

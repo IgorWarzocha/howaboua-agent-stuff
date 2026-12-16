@@ -48,6 +48,8 @@ export interface BoardState {
 	scroll: number;
 	maxScroll: number;
 	page: number;
+	canMessage: boolean;
+	canPeek: boolean;
 	inspection?: { member: SwarmMember; text: string };
 }
 export function boardItems(data: SwarmData, state: BoardState) {

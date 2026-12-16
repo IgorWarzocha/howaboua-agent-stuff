@@ -2,14 +2,14 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { hyperlink } from "@earendil-works/pi-tui";
 import type { BoardRuntime } from "@howaboua/pi-agent-comms/runtime";
 import { activityStatus } from "../activity.js";
 import { nativeAgentName } from "../agent-identity.js";
 import { readTerminal, resolvePiAgent, sessionPath } from "../core/agents.js";
 import { coreIdentity } from "../core/registration.js";
 import type { AgentFleet } from "../fleet/index.js";
-import { swarmPublisher } from "./swarm-publisher.js";
+import { attributeAgentPrompt } from "../messages/attribution.js";
+import { workerPeek } from "./swarm-peek.js";
 import {
 	openSwarmBoard,
 	type SwarmData,
@@ -28,13 +28,8 @@ export interface SwarmWorker {
 
 interface Run extends SwarmData {
 	thread: string;
-	startedAt: number;
 	firstSeq: number;
 	members: [SwarmMember, ...SwarmMember[]];
-}
-
-function preview(text: string) {
-	return text.length > 2048 ? text.slice(0, 2047) + "…" : text;
 }
 
 export function registerSwarmDashboard(
@@ -44,7 +39,6 @@ export function registerSwarmDashboard(
 ) {
 	let run: Run | undefined;
 	let overlay: ReturnType<typeof openSwarmBoard> | undefined;
-	let publisher: ReturnType<typeof swarmPublisher> | undefined;
 	let unsubscribe: (() => void) | undefined;
 
 	function render() {
@@ -59,15 +53,9 @@ export function registerSwarmDashboard(
 			worker.status = record ? activityStatus(record.activity) : "unknown";
 		}
 		overlay?.refresh();
-		publisher?.update({
-			...run,
-			task: preview(run.task),
-			members: run.members.map((m) => ({ ...m, task: preview(m.task) })),
-			posts: run.posts.map((p) => ({ ...p, text: preview(p.text) })),
-		});
 	}
 
-	async function inspect(member: SwarmMember) {
+	function workerConnection(member: SwarmMember) {
 		const { client, monitor } = fleet.connected(member.machine);
 		async function liveWorker() {
 			const panel = await resolvePiAgent(client, member.terminal);
@@ -81,6 +69,11 @@ export function registerSwarmDashboard(
 				);
 			return panel;
 		}
+		return { client, monitor, liveWorker };
+	}
+
+	async function inspect(member: SwarmMember) {
+		const { client, monitor, liveWorker } = workerConnection(member);
 		const panel = await liveWorker();
 		const [recent, view] = await Promise.allSettled([
 			readTerminal(client, panel.terminal_id, 40),
@@ -125,15 +118,12 @@ export function registerSwarmDashboard(
 		run.members[0].status = run.question ? "blocked" : "idle";
 		render();
 	});
-	pi.on("session_shutdown", async () => {
+	pi.on("session_shutdown", () => {
 		unsubscribe?.();
 		unsubscribe = undefined;
 		overlay?.close();
 		overlay = undefined;
 		run = undefined;
-		const previous = publisher;
-		publisher = undefined;
-		await previous?.close();
 	});
 	return {
 		open(ctx: ExtensionContext) {
@@ -146,7 +136,31 @@ export function registerSwarmDashboard(
 					"warning",
 				);
 			overlay?.close();
-			overlay = openSwarmBoard(ctx, () => current, inspect);
+			const session = ctx.sessionManager.getSessionId();
+			overlay = openSwarmBoard(
+				ctx,
+				() => current,
+				inspect,
+				async (member, text) => {
+					const { client, monitor, liveWorker } = workerConnection(member);
+					const message = await attributeAgentPrompt(
+						fleet.connected().client,
+						session,
+						text,
+						"message",
+					);
+					const panel = await liveWorker();
+					if (current !== run || ctx.sessionManager.getSessionId() !== session)
+						throw new Error("The coordinator session changed.");
+					await client.sendMessage(panel, message);
+					monitor.noteMessage(panel.pane_id, text);
+				},
+				workerPeek(ctx, fleet, current.members[0].terminal, async (member) => {
+					await workerConnection(member).liveWorker();
+					if (current !== run || ctx.sessionManager.getSessionId() !== session)
+						throw new Error("The coordinator session changed.");
+				}),
+			);
 		},
 		start(ctx: ExtensionContext, thread: string, input: string) {
 			const identity = coreIdentity(ctx);
@@ -155,17 +169,10 @@ export function registerSwarmDashboard(
 			unsubscribe?.();
 			overlay?.close();
 			overlay = undefined;
-			if (identity)
-				publisher ??= swarmPublisher(identity, file, (error) =>
-					ctx.ui.notify("Swarm pane unavailable: " + String(error), "warning"),
-				);
 			const agent = "/" + ctx.sessionManager.getSessionId();
-			const task = input;
-			const startedAt = Date.now();
 			run = {
 				thread,
-				task,
-				startedAt,
+				task: input,
 				ended: false,
 				firstSeq: 1,
 				members: [
@@ -173,20 +180,23 @@ export function registerSwarmDashboard(
 						agent,
 						name: "lead",
 						role: "coordinator",
-						task,
+						task: input,
 						terminal: identity?.terminalId ?? "",
 						sessionFile: file,
 						status: "working",
 					},
 				],
 				posts: [
-					{ id: thread, author: agent, text: task, at: startedAt, notify: [] },
+					{
+						id: thread,
+						author: agent,
+						text: input,
+						at: Date.now(),
+						notify: [],
+					},
 				],
 			};
-			ctx.ui.setStatus(
-				"agents-swarm",
-				identity ? hyperlink("✳ Swarm", "herdr-swarm://open") : "✳ Swarm",
-			);
+			ctx.ui.setStatus("agents-swarm", "Swarm");
 			const offFleet = fleet.subscribe(render);
 			const offBoard = swarm.subscribe((event) => {
 				if (!run || event.thread !== run.thread) return;

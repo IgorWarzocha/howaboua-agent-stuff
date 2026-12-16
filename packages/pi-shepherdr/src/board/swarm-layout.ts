@@ -79,7 +79,10 @@ export function renderBoard(
 				" of " +
 				detail.length +
 				" lines",
-			"up scroll · down scroll · pageUp prev · pageDown next · esc back",
+			"up scroll · down scroll" +
+				(s.canPeek && !m.retired ? " · g peek" : "") +
+				(s.canMessage && !m.retired ? " · m message" : "") +
+				" · esc back",
 		);
 	}
 	drawRoster(frame);
@@ -177,11 +180,14 @@ export function renderBoard(
 				(s.message ? "hide" : "show") +
 				" message · space " +
 				(s.expanded ? "collapse" : "expand");
+	const worker = member && member !== data.members[0] && !member.retired;
 	const keys =
 		"tab switch pane · " +
 		actions +
 		(member ? " · p filter" : "") +
-		(member && member.agent !== data.members[0]?.agent ? " · o open" : "") +
+		(worker ? " · o inspect" : "") +
+		(worker && s.canPeek ? " · g peek" : "") +
+		(worker && s.canMessage ? " · m message" : "") +
 		(s.pane === "posts" ? " · f follow" : "") +
 		" · z " +
 		(s.zoom ? "restore" : "zoom") +
@@ -192,7 +198,7 @@ export function renderBoard(
 			? keys
 			: keys
 					.replace(" switch pane", "")
-					.replace(" message", "")
+					.replace(/(show|hide) message/, "$1")
 					.replace(" next post", " next"),
 	);
 }

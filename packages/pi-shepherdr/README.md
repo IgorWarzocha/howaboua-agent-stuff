@@ -222,7 +222,9 @@ Use Tab to switch between posts, the selected message and the roster. Click a ro
 
 Press **o** on a worker or their post to inspect their assignment, recent terminal output and latest reply. This reads the live worker on demand without sending it a message.
 
-With the optional [Swarm pane](../../apps/herdr-swarm/README.md) installed in Herdr App, Ctrl-click **✳ Swarm** to follow the task beside Pi and open member chats.
+Press **m** on a worker, their post or their inspection view to send a direct message. Enter sends and Esc cancels. The recipient stays fixed while you type, even if the Board follows a newer post. Messages can start a worker turn and don’t appear on the Board. Slash commands aren’t accepted.
+
+Press **g** or click **g peek** to open the worker’s terminal over the board in Herdr App. If multiple machines are connected, choose the one displaying the board. Close the peek to return. No Herdr mod is required.
 
 ## Shared notes and history
 
