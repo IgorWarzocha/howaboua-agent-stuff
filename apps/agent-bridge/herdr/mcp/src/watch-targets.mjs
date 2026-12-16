@@ -56,7 +56,7 @@ export function targets(ctx, signal, { preferDirectory = false } = {}) {
       return { target, state: job.state };
     }
     if (kind === 'machine') {
-      const rows = await (machines ??= ctx.coreBackend.catalogue(signal));
+      const rows = await (machines ??= ctx.coreBackend.catalogue(signal, { fresh: adding }));
       const row = adding ? selectMachine(rows, target) : rows.find(r => r.id === target);
       if (row?.id === 'local') throw new BridgeError('invalid_arguments', 'Choose a remote machine from machines.');
       return { target: row?.id ?? target, state: row?.state === 'connected' ? 'connected' : 'disconnected' };

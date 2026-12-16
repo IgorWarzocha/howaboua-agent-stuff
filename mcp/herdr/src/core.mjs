@@ -228,19 +228,9 @@ export function createCoreBackend(runner) {
 
   async function machine(selector, signal) {
     if (selector === 'local') return LOCAL_MACHINE;
-    const fromCache = Boolean(cachedCatalogue && Date.now() < cachedCatalogue.expiresAt);
-    let rows = await catalogue(signal);
-    let selected;
-    try {
-      selected = selectMachine(rows, selector);
-    } catch (error) {
-      if (fromCache && error instanceof BridgeError && error.code === 'invalid_arguments') {
-        rows = await catalogue(signal, { fresh: true });
-        selected = selectMachine(rows, selector);
-      } else {
-        throw error;
-      }
-    }
+    // A name can move to another machine without ever missing the cache.
+    const knownId = cachedCatalogue?.rows.some(row => row.id === selector);
+    const selected = selectMachine(await catalogue(signal, { fresh: !knownId }), selector);
     requireConnected(selected);
     return selected;
   }

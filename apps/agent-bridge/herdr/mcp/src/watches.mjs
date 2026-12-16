@@ -60,7 +60,7 @@ export function createWatches(ctx) {
   const { signal } = controller;
   const drain = createDelivery(cfg, store, signal);
   const stream = createStream(ctx.core, wake);
-  let running = false, scanning = false, dirty = false, timer, scheduled = false;
+  let running = false, scanning = false, dirty = false, timer, backstop;
   let pendingFull = false;
   const pendingTerminals = new Set();
   const pendingTypes = new Set();
@@ -111,10 +111,7 @@ export function createWatches(ctx) {
     }
     if (!running) return;
     if (scanning) { dirty = true; return; }
-    if (scheduled) return;
-    clearTimeout(timer);
-    scheduled = true;
-    timer = setTimeout(() => scan(false), 200).unref();
+    timer ??= setTimeout(scan, 200).unref();
   }
   function watchAffected(watch, terminals, eventTypes) {
     if (watch.kind === 'terminal') return terminalEventMatches(watch.target, terminals);
@@ -131,10 +128,12 @@ export function createWatches(ctx) {
     }
     return false;
   }
-  async function scan(backstop = false) {
+  async function scan() {
     scanning = true;
-    scheduled = dirty = false;
-    const isFull = backstop || pendingFull || pendingTerminals.size === 0;
+    timer = undefined;
+    dirty = false;
+    const isFull = pendingFull || pendingTerminals.size === 0;
+    if (isFull) clearTimeout(backstop);
     const terminals = isFull ? null : new Set(pendingTerminals);
     const eventTypes = isFull ? null : new Set(pendingTypes);
     pendingFull = false;
@@ -164,12 +163,14 @@ export function createWatches(ctx) {
     } finally {
       scanning = false;
       if (running) {
-        if (dirty) {
-          scheduled = true;
-          timer = setTimeout(() => scan(false), 200).unref();
-        } else {
-          timer = setTimeout(() => scan(true), cfg.watchPollMs ?? 30000).unref();
-        }
+        // Targeted wakes must never postpone reconciliation of unrelated watches.
+        if (isFull) backstop = setTimeout(() => {
+          if (scanning) return wake();
+          clearTimeout(timer);
+          pendingFull = true;
+          void scan();
+        }, cfg.watchPollMs ?? 30000).unref();
+        if (dirty) timer = setTimeout(scan, 200).unref();
       }
     }
   }
@@ -226,6 +227,7 @@ export function createWatches(ctx) {
       if (signal.aborted) return;
       running = false;
       clearTimeout(timer);
+      clearTimeout(backstop);
       controller.abort();
       stream.stop();
       store.close();
