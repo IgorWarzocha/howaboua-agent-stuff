@@ -2,11 +2,11 @@ from pathlib import Path
 
 # Each pair is main, PR in milliseconds. Keep sub-ms precision on screen.
 pages = [
-    (0, "Pi benchmarks", "16 packages changed across 307 files", [
-        ("Execution", "Shell, TTY, patches, previews"),
-        ("Agent state", "History, Notes, saved sessions"),
-        ("Codex", "Usage tracking and tool approvals"),
-        ("Observatory", "Live and full session indexing"),
+    (0, "Faster Pi extensions", "PR #674 · 16 packages updated", [
+        ("Shell", "No waiting on idle sessions"),
+        ("New modes", "Psychoscript Code and Notebook"),
+        ("Agent Comms", "Faster History and Notes searches"),
+        ("Codex", "Prewarm connections as you type"),
     ], ""),
     (4, "Codex Conversion", "Shell, notebook and preview timings", [
         ("Shell · 3 idle sessions", "1,008", "4.10"),
@@ -37,7 +37,7 @@ pages = [
         ("Index one new message", "16.75", "1.18"),
         ("Unchanged rescan", "12.96", "4.86"),
     ], ""),
-    (39, "Pi integrations", "Network and streaming changes", [
+    (39, "Pi extensions", "Network and streaming changes", [
         ("GitHub Watch", "PR polling: 4 requests → 1"),
         ("Browser", "Reuse SSH and CDP connections"),
         ("Sandbox", "Poll less and send only new output"),
