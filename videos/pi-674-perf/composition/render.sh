@@ -11,5 +11,5 @@ uv run --no-project --with numpy --with scipy python sound.py
 python3 build.py
 hf() { bunx hyperframes@0.10.46 "$@"; }
 hf check
-hf snapshot --at 0,6,18,26,31,36,42
+hf snapshot --at 0,6,13,19,24,28,32,36,42
 hf render --quality high --fps 30 --workers 4 --output ../Howaboua-Pi-Performance-Clawa.mp4

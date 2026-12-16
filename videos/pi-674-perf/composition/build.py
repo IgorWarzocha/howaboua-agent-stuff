@@ -17,7 +17,13 @@ pages = [
         ("400 lines · 16 previews", "51.27", "0.61"),
         ("Patch · 15 MB", "137.10", "43.44"),
     ], ""),
-    (14, "Agent Comms", "History, Notes and saved sessions", [
+    (11, "Psychoscript", "Two new Codex Conversion modes", [
+        ("Code", "Run confined JavaScript"),
+        ("Notebook", "Run isolated TS cells in parallel"),
+        ("Checkpoints", "Resume the notebook after restart"),
+        ("Both modes", "Move large idle bindings to disk"),
+    ], ""),
+    (16, "Agent Comms", "History, Notes and saved sessions", [
         ("Literal hit · 4k messages", "30.51", "0.918"),
         ("Ranked hit · 4k messages", "1.28", "0.569"),
         ("Read · 100 × 20 revisions", "17.99", "0.483"),
@@ -25,17 +31,22 @@ pages = [
         ("Index lookup · 5k sessions", "2.51", "0.104"),
         ("Saved search · 2k messages", "36.55", "11.91"),
     ], ""),
-    (23, "Codex Provider", "Local usage tracking", [
+    (22, "Codex Provider", "Local usage tracking", [
         ("10 ledger writes", "277.6", "2.21"),
     ], "WebSocket prewarming can open the Codex connection while you type."),
-    (28, "Codex Guardian", "Argument checks  /  3 regex rules", [
+    (26, "Codex Guardian", "Argument checks  /  3 regex rules", [
         ("First check", "21.39", "21.74"),
         ("Repeat check", "22.30", "0.063"),
         ("20 checks total", "445", "23"),
     ], ""),
-    (34, "Observatory", "1,000 sessions  /  6,000 messages", [
+    (30, "Observatory", "1,000 sessions  /  6,000 messages", [
         ("Index one new message", "16.75", "1.18"),
         ("Unchanged rescan", "12.96", "4.86"),
+    ], ""),
+    (34, "Startup & workers", "8 extensions ship precompiled JS", [
+        ("Pi startup", "Skip TypeScript transpilation"),
+        ("Shepherdr", "Less CPU and I/O per worker check"),
+        ("Reviewer launch", "Git checks no longer block Pi"),
     ], ""),
     (39, "Pi extensions", "Network and streaming changes", [
         ("GitHub Watch", "PR polling: 4 requests → 1"),
@@ -98,7 +109,7 @@ def gesture(at, row, holds):
 for at in (0, 43):
     motion += gesture(at, 3, [140, 130, 140, 160])
     motion += pose(at+.57, 0, 0)
-for at in (1, 8, 18, 25, 31, 36, 40):
+for at in (1, 8, 13, 19, 24, 28, 32, 36, 40):
     motion += gesture(at, 0, [280, 110, 110, 140, 140, 320])
 for at, *_ in pages[1:-1]:
     motion += gesture(at, 8, [150, 140, 150, 140, 140, 220])
