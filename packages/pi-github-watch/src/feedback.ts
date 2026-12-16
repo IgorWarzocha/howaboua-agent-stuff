@@ -82,7 +82,7 @@ const paging = "pageInfo { hasNextPage endCursor }";
 const commentFields = "id updatedAt viewerDidAuthor";
 const reviewCommentFields = `${commentFields} url state`;
 
-export interface PrStateSnapshot {
+interface PrStateSnapshot {
 	state: "open" | "closed" | "merged";
 	headSha: string;
 }
