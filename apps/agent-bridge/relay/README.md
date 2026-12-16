@@ -57,17 +57,17 @@ Install [wacli](https://wacli.sh) on the relay host. Authenticate a dedicated st
 
 Generate a different secret for each credential with `openssl rand -hex 32`. Store secrets outside the checkout.
 
-| Setting                         | Used by                                                                                                                                                          |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DOT_WHATSAPP_KEY`              | Watcher and relay. Authenticates local wake handoffs.                                                                                                            |
-| `DOT_WA_WEBHOOK_SECRET`         | Watcher and wacli sync. Verifies incoming messages.                                                                                                              |
-| `WACLI_STORE_DIR`               | Sync, watcher and relay. Absolute path to the linked store.                                                                                                      |
-| `DOT_WA_STATE_DIR`              | Watcher and relay. Same private directory for `wakes.sqlite` and sent receipts.                                                                                  |
-| `DOT_WA_CHATS`                  | Watcher and relay. Identical JSON chat permissions, as below.                                                                                                    |
-| `DOT_WHATSAPP_TOKEN`            | Dot only. Relay and private MCP server. Grants WhatsApp reads and replies.                                                                                       |
-| `DOT_WHATSAPP_MANAGEMENT_TOKEN` | Dot only. Relay and private MCP server. Grants phrase management, never reads or replies.                                                                        |
-| `DOT_WA_CONTEXT`                | Watcher. Set to `1` to include up to six earlier same-chat messages for all enabled agents. Default: trigger only.                                               |
-| `DOT_WA_QUOTED_REPLIES`         | Watcher. Set to `1` to let a direct reply to a confirmed send wake the same agent for 30 minutes. Requires receipt `id` and webhook `ReplyToID`. Off by default. |
+| Setting                         | Used by                                                                                                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DOT_WHATSAPP_KEY`              | Watcher and relay. Authenticates local wake handoffs.                                                                                                        |
+| `DOT_WA_WEBHOOK_SECRET`         | Watcher and wacli sync. Verifies incoming messages.                                                                                                          |
+| `WACLI_STORE_DIR`               | Sync, watcher and relay. Absolute path to the linked store.                                                                                                  |
+| `DOT_WA_STATE_DIR`              | Watcher and relay. Same private directory for `wakes.sqlite` and sent receipts.                                                                              |
+| `DOT_WA_CHATS`                  | Watcher and relay. Identical JSON chat permissions, as below.                                                                                                |
+| `DOT_WHATSAPP_TOKEN`            | Dot only. Relay and private MCP server. Grants WhatsApp reads and replies.                                                                                   |
+| `DOT_WHATSAPP_MANAGEMENT_TOKEN` | Dot only. Relay and private MCP server. Grants phrase management, never reads or replies.                                                                    |
+| `DOT_WA_CONTEXT`                | Watcher. Set to `1` to include up to six earlier same-chat messages for all enabled agents. Default: trigger only.                                           |
+| `DOT_WA_QUOTED_REPLIES`         | Watcher. By default, quoting a confirmed reply within 30 minutes wakes the same agent. Set to `0` to disable. Requires receipt `id` and webhook `ReplyToID`. |
 
 ### Choose chats and agents
 
