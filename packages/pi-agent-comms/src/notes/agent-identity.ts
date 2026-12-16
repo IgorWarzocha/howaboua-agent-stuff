@@ -1,3 +1,4 @@
+import { hasEntryPrefix } from "./entry-prefix.js";
 import type {
 	ExtensionContext,
 	SessionEntry,
@@ -106,24 +107,14 @@ export function parseContextAgentBinding(input: unknown): ContextAgentBinding {
 	};
 }
 
-let cachedAgentIdentity:
-	| {
-			threadId: string;
-			entries: SessionEntry[];
-			identity: ContextAgentIdentity | undefined;
-	  }
-	| undefined;
-
-function isEntryPrefix(
-	entries: readonly SessionEntry[],
-	cached: readonly SessionEntry[],
-): boolean {
-	if (entries.length < cached.length) return false;
-	for (let i = 0; i < cached.length; i++) {
-		if (entries[i] !== cached[i]) return false;
+const agentIdentities = new WeakMap<
+	SessionEntry,
+	{
+		threadId: string;
+		entries: SessionEntry[];
+		identity: ContextAgentIdentity | undefined;
 	}
-	return true;
-}
+>();
 
 export function contextAgentIdentity(
 	ctx: Pick<ExtensionContext, "sessionManager">,
@@ -131,12 +122,13 @@ export function contextAgentIdentity(
 	const threadId = ctx.sessionManager.getSessionId();
 	const entries = ctx.sessionManager.getEntries();
 	let identity: ContextAgentIdentity | undefined;
-	const cached = cachedAgentIdentity;
+	const first = entries[0];
+	const cached = first && agentIdentities.get(first);
 	// Identity belongs to the session, not its active branch. Forks get a new identity.
 	if (
 		cached &&
 		cached.threadId === threadId &&
-		isEntryPrefix(entries, cached.entries)
+		hasEntryPrefix(entries, cached.entries)
 	) {
 		identity = cached.identity;
 		if (entries.length > cached.entries.length) {
@@ -166,11 +158,12 @@ export function contextAgentIdentity(
 				throw new Error("Conflicting persisted Codex context identities");
 			identity = { ...parseContextAgentBinding(value), threadId };
 		}
-		cachedAgentIdentity = {
-			threadId,
-			entries: entries.slice(),
-			identity,
-		};
+		if (first)
+			agentIdentities.set(first, {
+				threadId,
+				entries: entries.slice(),
+				identity,
+			});
 	}
 	return canonicalContextIdentity(
 		identity ?? {

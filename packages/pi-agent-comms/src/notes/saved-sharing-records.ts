@@ -1,3 +1,4 @@
+import { hasEntryPrefix } from "./entry-prefix.js";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import {
 	arr,
@@ -117,34 +118,25 @@ export type Identity = Static<typeof Identity>;
 
 const identityValidator = compile(Identity);
 
-let cachedSavedIdentity:
-	| {
-			threadId: string;
-			entries: SessionEntry[];
-			found: Identity | undefined;
-	  }
-	| undefined;
-
-function isSavedPrefix(
-	entries: readonly SessionEntry[],
-	cached: readonly SessionEntry[],
-): boolean {
-	if (entries.length < cached.length) return false;
-	for (let i = 0; i < cached.length; i++) {
-		if (entries[i] !== cached[i]) return false;
+const savedIdentities = new WeakMap<
+	SessionEntry,
+	{
+		threadId: string;
+		entries: SessionEntry[];
+		found: Identity | undefined;
 	}
-	return true;
-}
+>();
 
 function findSavedIdentityRecord(
 	session: Pick<SavedNotesSession, "threadId" | "entries">,
 ): Identity | undefined {
 	const { threadId, entries } = session;
-	const cached = cachedSavedIdentity;
+	const first = entries[0];
+	const cached = first && savedIdentities.get(first);
 	if (
 		cached &&
 		cached.threadId === threadId &&
-		isSavedPrefix(entries, cached.entries)
+		hasEntryPrefix(entries, cached.entries)
 	) {
 		let found = cached.found;
 		if (entries.length > cached.entries.length) {
@@ -179,11 +171,12 @@ function findSavedIdentityRecord(
 		if (found) throw new Error("Conflicting saved notes identities");
 		found = entry.data;
 	}
-	cachedSavedIdentity = {
-		threadId,
-		entries: entries.slice(),
-		found,
-	};
+	if (first)
+		savedIdentities.set(first, {
+			threadId,
+			entries: entries.slice(),
+			found,
+		});
 	return found;
 }
 

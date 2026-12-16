@@ -1,3 +1,4 @@
+import { hasEntryPrefix } from "./entry-prefix.js";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -182,24 +183,14 @@ function applyNoteEntry(
 	}
 }
 
-let cachedNotesScan:
-	| {
-			store: Pick<NotesStore, "read">;
-			entries: SessionEntry[];
-			pending: Map<string, PendingNote>;
-	  }
-	| undefined;
-
-function matchesPrefix(
-	entries: readonly SessionEntry[],
-	cached: readonly SessionEntry[],
-): boolean {
-	if (entries.length < cached.length) return false;
-	for (let i = 0; i < cached.length; i++) {
-		if (entries[i] !== cached[i]) return false;
+const notesScans = new WeakMap<
+	SessionEntry,
+	{
+		store: Pick<NotesStore, "read">;
+		entries: SessionEntry[];
+		pending: Map<string, PendingNote>;
 	}
-	return true;
-}
+>();
 
 /** Only selected-branch receipts choose visible revisions. Sibling writes never leak. */
 export function collectNotes(
@@ -207,11 +198,12 @@ export function collectNotes(
 	entries: readonly SessionEntry[],
 ): Map<string, NoteRevision> {
 	let pending: Map<string, PendingNote>;
-	const cached = cachedNotesScan;
+	const first = entries[0];
+	const cached = first && notesScans.get(first);
 	if (
 		cached &&
 		cached.store === store &&
-		matchesPrefix(entries, cached.entries)
+		hasEntryPrefix(entries, cached.entries)
 	) {
 		if (entries.length === cached.entries.length) {
 			pending = cached.pending;
@@ -230,11 +222,12 @@ export function collectNotes(
 		for (let i = 0; i < entries.length; i++) {
 			applyNoteEntry(pending, entries[i]!, store);
 		}
-		cachedNotesScan = {
-			store,
-			entries: entries.slice(),
-			pending,
-		};
+		if (first)
+			notesScans.set(first, {
+				store,
+				entries: entries.slice(),
+				pending,
+			});
 	}
 	const notes = new Map<string, NoteRevision>();
 	for (const [path, item] of pending) {

@@ -44,7 +44,9 @@ export function createCaseFoldMatcher(query: string): CaseFoldMatcher {
 	if (!foldedQuery) {
 		return { foldedQuery, hasNewline: false, matches: () => true };
 	}
-	if (!NON_ASCII.test(foldedQuery)) {
+	const asciiQuery = !NON_ASCII.test(foldedQuery);
+	// Long literal queries can exceed V8's compiled RegExp size limit.
+	if (asciiQuery && foldedQuery.length <= 4096) {
 		// Non-unicode /i only folds ASCII A-Z <-> a-z for ASCII patterns (ECMA-262 Canonicalize).
 		const asciiRegex = new RegExp(foldedQuery.replace(REGEX_META, "\\$&"), "i");
 		return {
@@ -63,7 +65,7 @@ export function createCaseFoldMatcher(query: string): CaseFoldMatcher {
 		foldedQuery,
 		hasNewline,
 		matches(text: string): boolean {
-			if (!NON_ASCII.test(text)) return false;
+			if (!asciiQuery && !NON_ASCII.test(text)) return false;
 			return fastCaseFold(text).includes(foldedQuery);
 		},
 	};

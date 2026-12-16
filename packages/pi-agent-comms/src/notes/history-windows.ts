@@ -1,3 +1,4 @@
+import { hasEntryPrefix } from "./entry-prefix.js";
 import { setImmediate } from "node:timers/promises";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import {
@@ -253,18 +254,8 @@ interface CachedHistorySnapshot {
 	hasDuplicateIds: boolean;
 }
 
-let cachedSnapshot: CachedHistorySnapshot | undefined;
-
-function isExactPrefix(
-	entries: readonly SessionEntry[],
-	cached: readonly SessionEntry[],
-): boolean {
-	if (entries.length < cached.length) return false;
-	for (let i = 0; i < cached.length; i++) {
-		if (entries[i] !== cached[i]) return false;
-	}
-	return true;
-}
+// Saved reads also pass through here. Let the branch go when its owner does.
+const snapshots = new WeakMap<SessionEntry, CachedHistorySnapshot>();
 
 export interface HistoryWindowsResult {
 	windows: Map<string, HistoryItem[]>;
@@ -281,11 +272,13 @@ export async function historyWindows(
 	signal?: AbortSignal,
 ): Promise<HistoryWindowsResult> {
 	signal?.throwIfAborted();
-	const prev = cachedSnapshot;
+	const first = entries[0];
+	const prev = first && snapshots.get(first);
 	if (
+		first &&
 		prev &&
 		prev.sessionId === sessionId &&
-		isExactPrefix(entries, prev.entries)
+		hasEntryPrefix(entries, prev.entries)
 	) {
 		if (entries.length === prev.entries.length) {
 			return {
@@ -398,7 +391,7 @@ export async function historyWindows(
 			for (let i = deltaStart; i < entries.length; i++) {
 				snapshotEntries.push(entries[i]!);
 			}
-			cachedSnapshot = {
+			snapshots.set(first, {
 				sessionId,
 				entries: snapshotEntries,
 				hasWindowBoundary,
@@ -409,7 +402,7 @@ export async function historyWindows(
 				retired,
 				itemsById,
 				hasDuplicateIds,
-			};
+			});
 			return { windows, retired, indexItems, itemsById, hasDuplicateIds };
 		}
 	}
@@ -477,17 +470,18 @@ export async function historyWindows(
 			itemsById.set(item.item_id, item);
 		}
 	}
-	cachedSnapshot = {
-		sessionId,
-		entries: entries.slice(),
-		hasWindowBoundary,
-		currentWindowId: windowId,
-		activeStart,
-		positions,
-		windows,
-		retired,
-		itemsById,
-		hasDuplicateIds,
-	};
+	if (first)
+		snapshots.set(first, {
+			sessionId,
+			entries: entries.slice(),
+			hasWindowBoundary,
+			currentWindowId: windowId,
+			activeStart,
+			positions,
+			windows,
+			retired,
+			itemsById,
+			hasDuplicateIds,
+		});
 	return { windows, retired, indexItems, itemsById, hasDuplicateIds };
 }
