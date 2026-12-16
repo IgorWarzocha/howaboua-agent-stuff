@@ -59,10 +59,9 @@ jobs:
           - os: ubuntu-24.04-arm
             platform_arch: linux-arm64
           - os: macos-latest
-            platform_arch: darwin-x64
+            platform_arch: darwin
+            platforms: darwin-arm64 darwin-x64
             rust_target: x86_64-apple-darwin
-          - os: macos-latest
-            platform_arch: darwin-arm64
           - os: windows-latest
             platform_arch: win32-x64
           - os: windows-11-arm
@@ -82,18 +81,29 @@ jobs:
           cache-key: ${{ matrix.platform_arch }}
       - name: Build bundled tools
         working-directory: packages/pi-codex-conversion
+        shell: bash
         env:
           CMAKE_POLICY_VERSION_MINIMUM: '3.5'
           CODEX_NATIVE_TARGETS: ${{ needs.plan.outputs.targets }}
-          RUST_TARGET: ${{ matrix.rust_target }}
-        run: node scripts/build-changed-native-tool-binaries.mjs
+        run: |
+          node scripts/build-changed-native-tool-binaries.mjs
+          if [[ -n "${{ matrix.rust_target }}" ]]; then
+            RUST_TARGET="${{ matrix.rust_target }}" node scripts/build-changed-native-tool-binaries.mjs
+          fi
+      - name: Prepare platform artifact
+        shell: bash
+        run: |
+          for platform in ${{ matrix.platforms || matrix.platform_arch }}; do
+            for tool in apply-patch view-image exec; do
+              mkdir -p "tool-artifact/$tool/bin"
+              cp -R "packages/pi-codex-conversion/src/tools/$tool/bin/$platform" "tool-artifact/$tool/bin/"
+            done
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: codex-tool-binaries-${{ matrix.platform_arch }}
-          path: |
-            packages/pi-codex-conversion/src/tools/apply-patch/bin/${{ matrix.platform_arch }}/
-            packages/pi-codex-conversion/src/tools/view-image/bin/${{ matrix.platform_arch }}/
-            packages/pi-codex-conversion/src/tools/exec/bin/${{ matrix.platform_arch }}/
+          path: tool-artifact/
+          if-no-files-found: error
 
   bundle:
     name: Commit bundled binaries
