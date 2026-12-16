@@ -60,7 +60,7 @@ for i, (start, title, sub, rows, note) in enumerate(pages):
     duration = (pages[i+1][0] if i+1<len(pages) else 44)-start
     film += f'<section id="p{i}" class="clip" data-track-index="1" data-start="{start}" data-duration="{duration}"><h1>{title}</h1><h2>{sub}</h2>'
     if len(rows[0]) == 3:
-        film += '<div class="row head">Workload<span>main · ms</span><span>PR · ms</span><span>time Δ</span></div>'
+        film += '<div class="row head">Workload<span>main · ms</span><span>PR · ms</span><span>Δ</span></div>'
     for label, *values in rows:
         if len(values)==1:
             film += f'<div class="wide item"><b>{label}</b><span>{values[0]}</span></div>'
@@ -68,8 +68,9 @@ for i, (start, title, sub, rows, note) in enumerate(pages):
         a,b = values
         x,y = [float(n.replace(",","")) for n in values]
         loss = "loss" if y>x else ""
-        delta = (y/x-1)*100
-        change = f'{delta:+.1f}%' if delta<100 else f'{delta:+.0f}%'
+        speedup = x/y
+        decimals = 0 if speedup >= 100 else 1 if speedup >= 2 else 2
+        change = f'{speedup:.{decimals}f}×'
         if len(rows)>3:
             film += f'<div class="row item">{label}<span>{a}</span><span>{b}</span><span>{change}</span></div>'
         else:
