@@ -1,6 +1,4 @@
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
-import { buffer as readBuffer } from "node:stream/consumers";
+import { open, stat } from "node:fs/promises";
 import { extname } from "node:path";
 import { inlineAudioEstimates, MAX_AUDIO_SECONDS } from "./audio/estimates.js";
 import { probeAudio, probeAudioDurationSeconds } from "./audio/duration.js";
@@ -213,12 +211,14 @@ export function prepareInlineAudioDataUrl(
 export async function readLocalAudioDataUrl(
 	filePath: string,
 	maxBytes = MAX_PROMPT_AUDIO_INPUT_BYTES,
+	signal?: AbortSignal | undefined,
 ): Promise<{
 	audioUrl: string;
 	mimeType: Exclude<CanonicalAudioMime, "audio/pcm">;
 	bytes: number;
 	durationSeconds?: number | undefined;
 }> {
+	signal?.throwIfAborted();
 	const mimeType = audioMimeForPath(filePath);
 	if (!mimeType) {
 		throw new Error(
@@ -241,8 +241,37 @@ export async function readLocalAudioDataUrl(
 		throw new Error(`Audio path is not a file: ${filePath}`);
 	}
 	checkSize(info.size);
-	// The file may grow after stat. The stream's end is inclusive.
-	const buffer = await readBuffer(createReadStream(filePath, { end: limit }));
+	// Read up to limit + 1 bytes into a single pre-sized buffer so overflow is
+	// still detected if the file grows after stat.
+	const readCap = limit + 1;
+	let buf = Buffer.allocUnsafe(Math.min(info.size + 1, readCap));
+	let offset = 0;
+	const fh = await open(filePath, "r");
+	try {
+		while (offset < readCap) {
+			signal?.throwIfAborted();
+			if (offset === buf.length) {
+				const nextSize = Math.min(
+					Math.max(buf.length * 2, buf.length + 65536),
+					readCap,
+				);
+				const grown = Buffer.allocUnsafe(nextSize);
+				buf.copy(grown, 0, 0, offset);
+				buf = grown;
+			}
+			const { bytesRead } = await fh.read(
+				buf,
+				offset,
+				buf.length - offset,
+				offset,
+			);
+			if (bytesRead === 0) break;
+			offset += bytesRead;
+		}
+	} finally {
+		await fh.close();
+	}
+	const buffer = offset === buf.length ? buf : buf.subarray(0, offset);
 	if (!buffer.length) throw new Error(`Audio file is empty: ${filePath}`);
 	checkSize(buffer.byteLength);
 	const durationSeconds = probeAudioDurationSeconds(buffer, mimeType);
