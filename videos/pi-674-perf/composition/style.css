@@ -165,6 +165,14 @@ h2 {
 	line-height: 1.42;
 	color: var(--ink);
 }
+#clawa {
+	position: absolute;
+	top: 102px;
+	right: 50px;
+	width: 144px;
+	height: 156px;
+	background: url(clawa.webp) no-repeat;
+}
 .track {
 	position: absolute;
 	bottom: 0;

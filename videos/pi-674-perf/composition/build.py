@@ -84,4 +84,27 @@ for i, (start, title, sub, rows, note) in enumerate(pages):
         motion += f'tl.from("#p{i} .item",{{y:16,opacity:0,stagger:.052,duration:.24}},{start});'
     if 3<=i<=6:
         motion += f'tl.from("#p{i} .bar",{{scaleX:0,duration:.65,stagger:.055,ease:"power2.out"}},{start+.12});'
+film += '<div id="clawa"></div>'
+
+# Atlas coordinates are absolute so a render worker can seek to any frame.
+def pose(at, row, col):
+    return f'tl.set("#clawa",{{backgroundPosition:"{-144*col}px {-156*row}px"}},{at:.3f});'
+
+def gesture(at, row, holds):
+    frames = ""
+    for col, hold in enumerate(holds):
+        frames += pose(at, row, col)
+        at += hold / 1000
+    return frames
+
+for at in (0, 43):
+    motion += gesture(at, 3, [140, 130, 140, 160])
+    motion += pose(at+.57, 0, 0)
+for at in (1, 8, 16, 22, 27, 32, 40):
+    motion += gesture(at, 0, [280, 110, 110, 140, 140, 320])
+for at in (4, 12, 19, 24, 29, 34):
+    motion += gesture(at, 8, [150, 140, 150, 140, 140, 220])
+    motion += pose(at+1, 10, 2)
+motion += gesture(35.5, 5, [120, 120, 130, 140, 140, 150, 150, 340])
+motion += gesture(39, 4, [120, 120, 150, 120, 160])
 Path("index.html").write_text(film+"<script>"+motion+"</script></main></body></html>")
