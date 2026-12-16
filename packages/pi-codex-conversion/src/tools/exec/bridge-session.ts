@@ -73,7 +73,6 @@ export function createBridgeSessionRuntime(
 	binaryPath?: () => string | undefined,
 ): BridgeSessionRuntime {
 	const bridge = createExecBridgeClient(binaryPath);
-	let pollQueue = Promise.resolve();
 	const sessionPollQueues = new WeakMap<BridgeExecSession, Promise<void>>();
 
 	function setClosedExitCode(
@@ -132,23 +131,6 @@ export function createBridgeSessionRuntime(
 		}
 	}
 
-	async function pollBackground(
-		session: BridgeExecSession,
-		hooks: BridgeSessionHooks,
-	): Promise<void> {
-		const previous = pollQueue;
-		let release!: () => void;
-		pollQueue = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		await previous;
-		try {
-			await poll(session, hooks, 250);
-		} finally {
-			release();
-		}
-	}
-
 	async function pollLoop(
 		session: BridgeExecSession,
 		hooks: BridgeSessionHooks,
@@ -158,7 +140,7 @@ export function createBridgeSessionRuntime(
 			(session.exitCode === undefined || session.exitCode === null)
 		) {
 			try {
-				await pollBackground(session, hooks);
+				await poll(session, hooks, 250);
 			} catch (error) {
 				hooks.onOutput(
 					session,

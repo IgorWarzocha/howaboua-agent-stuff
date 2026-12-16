@@ -240,6 +240,7 @@ export function createExecSessionManager(
 		waitMs: number,
 		maxOutputTokens?: number,
 	): UnifiedExecResult {
+		trimSessionBuffer(session);
 		const completed =
 			session.exitCode !== undefined && session.exitCode !== null;
 		const replaySnapshot = completed
@@ -289,6 +290,7 @@ export function createExecSessionManager(
 	): void {
 		if (session.finalized) return;
 		session.finalized = true;
+		trimSessionBuffer(session);
 		for (const listener of exitListeners) {
 			listener(session.id, session.command);
 		}
@@ -322,17 +324,32 @@ export function createExecSessionManager(
 		notifyChanged("start");
 	}
 
+	function maxBufferCharsForSession(session: ExecSession): number {
+		return (
+			configuredMaxSessionBufferChars ??
+			(session.tty
+				? DEFAULT_MAX_TTY_SESSION_BUFFER_CHARS
+				: DEFAULT_MAX_PIPE_SESSION_BUFFER_CHARS)
+		);
+	}
+
+	function trimSessionBuffer(session: ExecSession): void {
+		const maxSessionBufferChars = maxBufferCharsForSession(session);
+		if (session.buffer.length <= maxSessionBufferChars) return;
+		const bounded = truncateToTail(session.buffer, maxSessionBufferChars);
+		session.buffer = bounded.output;
+		session.bufferStartOffset += bounded.removed;
+	}
+
 	function appendOutput(session: ExecSession, text: string): void {
 		if (text.length === 0) return;
 		const output = session.tty ? text : normalizePipeOutput(text);
 		session.buffer += output;
 		session.outputVersion += 1;
-		const maxSessionBufferChars =
-			configuredMaxSessionBufferChars ??
-			(session.tty
-				? DEFAULT_MAX_TTY_SESSION_BUFFER_CHARS
-				: DEFAULT_MAX_PIPE_SESSION_BUFFER_CHARS);
-		if (session.buffer.length > maxSessionBufferChars) {
+		const maxSessionBufferChars = maxBufferCharsForSession(session);
+		const trimThreshold =
+			maxSessionBufferChars + Math.min(maxSessionBufferChars, 1024 * 1024);
+		if (session.buffer.length > trimThreshold) {
 			const bounded = truncateToTail(session.buffer, maxSessionBufferChars);
 			session.buffer = bounded.output;
 			session.bufferStartOffset += bounded.removed;
@@ -449,10 +466,12 @@ export function createExecSessionManager(
 					maxExecWaitMs,
 					signal,
 					onUpdate
-						? (elapsed) =>
+						? (elapsed) => {
+								trimSessionBuffer(session);
 								onUpdate(
 									makeSnapshotResult(session, elapsed, input.max_output_tokens),
-								)
+								);
+							}
 						: undefined,
 				);
 				if (signal?.aborted) {
@@ -534,7 +553,8 @@ export function createExecSessionManager(
 							effectiveYieldMs,
 							signal,
 							onUpdate
-								? (elapsedMs) =>
+								? (elapsedMs) => {
+										trimSessionBuffer(session);
 										onUpdate(
 											makeSnapshotSince(
 												session,
@@ -542,7 +562,8 @@ export function createExecSessionManager(
 												updateBaseline,
 												input.max_output_tokens,
 											),
-										)
+										);
+									}
 								: undefined,
 						)
 					: 0;
@@ -566,6 +587,7 @@ export function createExecSessionManager(
 				if (!session.exposed) continue;
 				if (session.exitCode !== undefined && session.exitCode !== null)
 					continue;
+				trimSessionBuffer(session);
 				snapshotsById.set(session.id, snapshotSession(session, maxOutputChars));
 			}
 			return Array.from(snapshotsById.values()).sort((a, b) => a.id - b.id);
@@ -608,11 +630,14 @@ export function createExecSessionManager(
 						session.exitCode !== null,
 				)
 				.slice(0, 4)
-				.map((session) => ({
-					id: session.id,
-					command: session.command,
-					result: makeSnapshotResult(session, 0, 2_000, true),
-				})),
+				.map((session) => {
+					trimSessionBuffer(session);
+					return {
+						id: session.id,
+						command: session.command,
+						result: makeSnapshotResult(session, 0, 2_000, true),
+					};
+				}),
 		acknowledgeCompletions: (completions) => {
 			for (const { id, result } of completions) {
 				const session = sessions.get(id);

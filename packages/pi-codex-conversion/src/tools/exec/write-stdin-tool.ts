@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { bool, num, obj, opt, str } from "@earendil-works/pi-schema";
-import { Container, Text } from "@earendil-works/pi-tui";
+import { type Component, Container, Text } from "@earendil-works/pi-tui";
 import {
 	renderExecOutcome,
 	renderWriteStdinCall,
@@ -10,7 +10,7 @@ import type {
 	UnifiedExecResult,
 } from "./session-manager.ts";
 import { formatUnifiedExecResult } from "./format.ts";
-import { renderTerminalOutput } from "./output.ts";
+import { renderTerminalOutput, sliceTailLines } from "./output.ts";
 
 const WRITE_STDIN_PARAMETERS = obj(
 	{
@@ -138,6 +138,50 @@ function isUnifiedExecResult(details: unknown): details is UnifiedExecResult {
 	);
 }
 
+const WRITE_STDIN_COLLAPSED_MAX_CHARS = 8_000;
+const WRITE_STDIN_COLLAPSED_PRE_SLICE_CHARS =
+	WRITE_STDIN_COLLAPSED_MAX_CHARS * 2;
+const WRITE_STDIN_COLLAPSED_MAX_LINES = 5;
+
+class WriteStdinText extends Text {
+	readonly padX: number;
+	constructor(text: string, padX: number) {
+		super(text, padX, 0);
+		this.padX = padX;
+	}
+}
+
+function reuseWriteStdinText(
+	lastComponent: Component | undefined,
+	text: string,
+	padX: number,
+): Text {
+	if (lastComponent instanceof WriteStdinText && lastComponent.padX === padX) {
+		lastComponent.setText(text);
+		return lastComponent;
+	}
+	return new WriteStdinText(text, padX);
+}
+
+function sliceWriteStdinCollapsedTail(rawOutput: string): string {
+	let raw = rawOutput.trimEnd();
+	if (raw.length > WRITE_STDIN_COLLAPSED_PRE_SLICE_CHARS) {
+		let start = raw.length - WRITE_STDIN_COLLAPSED_PRE_SLICE_CHARS;
+		const code = raw.charCodeAt(start);
+		if (code >= 0xdc00 && code <= 0xdfff) start += 1;
+		raw = raw.slice(start);
+		const newline = raw.indexOf("\n");
+		if (newline !== -1) raw = raw.slice(newline + 1);
+	}
+	raw = sliceTailLines(raw, WRITE_STDIN_COLLAPSED_MAX_LINES).text;
+	const output = renderTerminalOutput(raw).trimEnd();
+	const bounded =
+		output.length > WRITE_STDIN_COLLAPSED_MAX_CHARS
+			? output.slice(-WRITE_STDIN_COLLAPSED_MAX_CHARS)
+			: output;
+	return sliceTailLines(bounded, WRITE_STDIN_COLLAPSED_MAX_LINES).text;
+}
+
 function createEmptyResultComponent(): Container {
 	return new Container();
 }
@@ -196,63 +240,62 @@ export function createWriteStdinTool(
 				details: result,
 			};
 		},
-		renderCall(args, theme) {
+		renderCall(args, theme, context) {
 			const inputArgs = args as Partial<WriteStdinParams>;
 			const sessionId =
 				typeof inputArgs.session_id === "number" ? inputArgs.session_id : "?";
-			if (inputArgs.terminate === true)
-				return new Text(
-					theme.bold(`Stop background shell #${sessionId}`),
-					0,
-					0,
-				);
-			const input =
-				typeof inputArgs.chars === "string" ? inputArgs.chars : undefined;
-			const command =
-				typeof sessionId === "number"
-					? sessions.getSessionCommand(sessionId)
-					: undefined;
-			return new Text(
-				renderWriteStdinCall(sessionId, input, command, theme),
-				0,
-				0,
-			);
+			let text: string;
+			if (inputArgs.terminate === true) {
+				text = theme.bold(`Stop background shell #${sessionId}`);
+			} else {
+				const input =
+					typeof inputArgs.chars === "string" ? inputArgs.chars : undefined;
+				const command =
+					typeof sessionId === "number"
+						? sessions.getSessionCommand(sessionId)
+						: undefined;
+				text = renderWriteStdinCall(sessionId, input, command, theme);
+			}
+			return reuseWriteStdinText(context?.lastComponent, text, 0);
 		},
-		renderResult(result, { expanded, isPartial }, theme) {
+		renderResult(result, { expanded, isPartial }, theme, context) {
 			if (
 				result.details &&
 				typeof result.details === "object" &&
 				"termination" in result.details
 			) {
 				const content = result.content.find((item) => item.type === "text");
-				return new Text(theme.fg("muted", content?.text ?? ""), 4, 0);
+				return reuseWriteStdinText(
+					context?.lastComponent,
+					theme.fg("muted", content?.text ?? ""),
+					4,
+				);
 			}
 			const state = getResultState(result);
 			if (!expanded) {
 				if (!isPartial) {
 					const exitCode = state.exitCode;
 					return typeof exitCode === "number" && exitCode !== 0
-						? new Text(
+						? reuseWriteStdinText(
+								context?.lastComponent,
 								renderExecOutcome({ kind: "nonzero", exitCode }, theme),
 								4,
-								0,
 							)
 						: createEmptyResultComponent();
 				}
 				if (!options.showOutputWhenCollapsed)
 					return createEmptyResultComponent();
-				const output = renderTerminalOutput(state.output).trimEnd();
-				const tail = output.slice(-8_000).split("\n").slice(-5).join("\n");
+				const tail = sliceWriteStdinCollapsedTail(state.output);
 				const status =
 					state.sessionId === undefined
 						? ""
 						: `Session ${state.sessionId} still running`;
-				return new Text(
+				return reuseWriteStdinText(
+					context?.lastComponent,
 					theme.fg(
 						"dim",
 						[tail, status].filter(Boolean).join("\n") || "Waiting for output",
 					),
-					0,
 					0,
 				);
 			}
@@ -264,7 +307,7 @@ export function createWriteStdinTool(
 			if (state.exitCode !== undefined) {
 				text += `\n${theme.fg("muted", `Exit code: ${state.exitCode}`)}`;
 			}
-			return new Text(text, 0, 0);
+			return reuseWriteStdinText(context?.lastComponent, text, 0);
 		},
 	};
 	return tool;
