@@ -1,4 +1,3 @@
-import { parse as parseJs, type AnyNode } from "acorn";
 import { inspect } from "node:util";
 import { serialize } from "node:v8";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -66,11 +65,10 @@ let cachedToolsConfig: TsWorkerToolsConfig = {
 };
 let cachedLiveToolsObject: Record<string, unknown> | undefined;
 let cachedLiveAllTools: unknown;
-let lastCommittedBytes: Buffer | undefined;
-let lastCommittedSkipped: { name: string; reason: string }[] = [];
-let lastCommittedSkippedNames = new Set<string>();
-let lastCommittedTotalBindingCount = 0;
-let lastCommittedHasExoticNodes = false;
+let lastCheckpointBytes: Buffer | undefined;
+let lastCheckpointSkipped: { name: string; reason: string }[] = [];
+let lastCheckpointHadBindings = false;
+let liveStoreDirty = false;
 let lastLiveBindings: Record<
 	string,
 	import("./portable-state.ts").BindingRecipe
@@ -88,146 +86,6 @@ let activeLiveGeneratedImage: (value: unknown) => void = () => {};
 let activeLiveNotify: (value: unknown) => void = () => {};
 let activeLiveStore: (key: string, value: unknown) => void = () => {};
 let activeLiveLoad: (key: string) => unknown = () => undefined;
-
-const PURE_CALL_IDENTIFIERS = new Set([
-	"text",
-	"load",
-	"String",
-	"Number",
-	"Boolean",
-	"BigInt",
-	"parseInt",
-	"parseFloat",
-	"isNaN",
-	"isFinite",
-	"encodeURIComponent",
-	"decodeURIComponent",
-]);
-const PURE_MEMBER_OBJECTS = new Set(["Math", "Number", "console"]);
-const BLOCKED_READONLY_IDENTIFIERS = new Set([
-	"globalThis",
-	"Reflect",
-	"Proxy",
-	"eval",
-	"Function",
-	"store",
-	"tools",
-	"exit",
-]);
-
-function isProvablyReadOnlyCell(
-	javascript: string,
-	bindings: Record<string, unknown>,
-	skippedNames: ReadonlySet<string>,
-): boolean {
-	// Quick pre-filter: skip AST parse if obviously mutating or empty.
-	if (!javascript.trim()) return true;
-	let program: ReturnType<typeof parseJs>;
-	try {
-		program = parseJs(javascript, {
-			ecmaVersion: "latest",
-			sourceType: "script",
-			allowAwaitOutsideFunction: true,
-		});
-	} catch {
-		return false;
-	}
-	let safe = true;
-	const walk = (node: unknown, parent?: AnyNode): void => {
-		if (!safe || !node || typeof node !== "object") return;
-		if (Array.isArray(node)) {
-			for (let i = 0; i < node.length && safe; i++) walk(node[i], parent);
-			return;
-		}
-		const n = node as AnyNode;
-		switch (n.type) {
-			case "AssignmentExpression":
-			case "UpdateExpression":
-			case "NewExpression":
-			case "AwaitExpression":
-			case "YieldExpression":
-			case "TaggedTemplateExpression":
-			case "WithStatement":
-			case "FunctionDeclaration":
-			case "FunctionExpression":
-			case "ArrowFunctionExpression":
-			case "ClassDeclaration":
-			case "ClassExpression":
-			case "ImportExpression":
-			case "ForInStatement":
-			case "ForOfStatement":
-				safe = false;
-				return;
-			case "UnaryExpression":
-				if (n.operator === "delete") {
-					safe = false;
-					return;
-				}
-				break;
-			case "CallExpression": {
-				const callee = n.callee;
-				if (callee.type === "Identifier") {
-					if (
-						!PURE_CALL_IDENTIFIERS.has(callee.name) ||
-						Object.hasOwn(bindings, callee.name)
-					) {
-						safe = false;
-						return;
-					}
-				} else if (
-					callee.type === "MemberExpression" &&
-					!callee.computed &&
-					callee.object.type === "Identifier" &&
-					callee.property.type === "Identifier"
-				) {
-					const objName = callee.object.name;
-					const propName = callee.property.name;
-					const allowed =
-						(PURE_MEMBER_OBJECTS.has(objName) &&
-							!Object.hasOwn(bindings, objName)) ||
-						(objName === "Array" &&
-							propName === "isArray" &&
-							!Object.hasOwn(bindings, "Array")) ||
-						(objName === "Object" &&
-							propName === "keys" &&
-							!Object.hasOwn(bindings, "Object"));
-					if (!allowed) {
-						safe = false;
-						return;
-					}
-				} else {
-					safe = false;
-					return;
-				}
-				break;
-			}
-			case "Identifier": {
-				const isPropertyName =
-					parent &&
-					parent.type === "MemberExpression" &&
-					!parent.computed &&
-					parent.property === n;
-				if (!isPropertyName) {
-					if (
-						BLOCKED_READONLY_IDENTIFIERS.has(n.name) ||
-						skippedNames.has(n.name)
-					) {
-						safe = false;
-						return;
-					}
-				}
-				break;
-			}
-		}
-		for (const key in n) {
-			if (key === "type" || key === "start" || key === "end") continue;
-			const child = (n as unknown as Record<string, unknown>)[key];
-			if (child && typeof child === "object") walk(child, n);
-		}
-	};
-	walk(program);
-	return safe;
-}
 
 process.on("message", (reply: TsWorkerCommand) => {
 	if ("kind" in reply) {
@@ -578,7 +436,6 @@ async function run(input: TsWorkerInput): Promise<void> {
 		.sort((a, b) => a.name.localeCompare(b.name));
 
 	let storeValues: Record<string, unknown> = live ? liveStore : {};
-	let storeDirty = false;
 	const store = (key: string, value: unknown): void => {
 		const isPrim =
 			value === null ||
@@ -589,7 +446,7 @@ async function run(input: TsWorkerInput): Promise<void> {
 			!Object.hasOwn(storeValues, key) ||
 			!Object.is(storeValues[key], value)
 		) {
-			storeDirty = true;
+			if (live) liveStoreDirty = true;
 		}
 		if (!isPrim && live) liveStoreAllPrimitives = false;
 		if (key === "__proto__") {
@@ -815,49 +672,30 @@ async function run(input: TsWorkerInput): Promise<void> {
 				captureNames.push(name);
 			}
 		}
-		const noNewBindings = totalBindingCount === lastCommittedTotalBindingCount;
+		// Timers can mutate bindings and stored objects between cells. Only a
+		// primitive store with no bindings can be checked without reading the heap.
 		if (
+			input.previousCheckpointCommitted &&
+			lastCheckpointBytes &&
 			!error &&
 			sourceStarted &&
-			!input.captureOnly &&
-			!input.restore &&
-			lastCommittedBytes !== undefined &&
-			noNewBindings &&
-			hookBindings.length === 0
+			!lastCheckpointHadBindings &&
+			totalBindingCount === 0 &&
+			!liveStoreDirty &&
+			liveStoreAllPrimitives
 		) {
-			// Fast path 1: zero bindings (including type bindings) and primitive-only store wasn't modified.
-			if (totalBindingCount === 0 && !storeDirty && liveStoreAllPrimitives) {
-				send({
-					kind: "live-done",
-					state: emptyState(),
-					unchanged: true,
-					sourceStarted,
-					skipped: lastCommittedSkipped,
-				});
-				return;
-			}
-			// Fast path 2: provably read-only cell over already-committed plain portable bindings.
-			if (
-				!storeDirty &&
-				!lastCommittedHasExoticNodes &&
-				!lastCommittedSkippedNames.has("__tsStore") &&
-				isProvablyReadOnlyCell(
-					input.javascript,
-					captureBindings,
-					lastCommittedSkippedNames,
-				)
-			) {
-				send({
-					kind: "live-done",
-					state: emptyState(),
-					unchanged: true,
-					sourceStarted,
-					skipped: lastCommittedSkipped,
-				});
-				return;
-			}
+			send({
+				kind: "live-done",
+				state: emptyState(),
+				unchanged: true,
+				sourceStarted,
+				skipped: lastCheckpointSkipped,
+			});
+			return;
 		}
 		const { values, unreadable } = evaluator.readBindings(captureNames);
+		// Writes during asynchronous checkpoint preparation belong to the next check too.
+		liveStoreDirty = false;
 		for (const _ in storeValues) {
 			values["__tsStore"] = storeValues;
 			break;
@@ -883,51 +721,24 @@ async function run(input: TsWorkerInput): Promise<void> {
 			const hasLostPin = allSkipped.some(({ name }) => pinSet.has(name));
 			const canCommit =
 				!error && !input.captureOnly && !input.restore && !hasLostPin;
-			if (
+			const unchanged =
 				canCommit &&
-				lastCommittedBytes !== undefined &&
-				encodedBytes.equals(lastCommittedBytes)
-			) {
-				lastCommittedSkipped = allSkipped;
-				lastCommittedSkippedNames = new Set(allSkipped.map(({ name }) => name));
-				lastCommittedTotalBindingCount = totalBindingCount;
-				send({
-					kind: "live-done",
-					state: emptyState(),
-					unchanged: true,
-					sourceStarted,
-					skipped: allSkipped,
-				});
-				return;
-			}
-			if (canCommit) {
-				lastCommittedBytes = encodedBytes;
-				lastCommittedSkipped = allSkipped;
-				lastCommittedSkippedNames = new Set(allSkipped.map(({ name }) => name));
-				lastCommittedTotalBindingCount = totalBindingCount;
-				let hasExotic = false;
-				for (const id in capture.state.nodes) {
-					if (!Object.hasOwn(capture.state.nodes, id)) continue;
-					const kind = capture.state.nodes[id]!.kind;
-					if (kind === "recipe" || kind === "checkpoint" || kind === "module") {
-						hasExotic = true;
-						break;
-					}
-				}
-				lastCommittedHasExoticNodes = hasExotic;
-			} else {
-				lastCommittedBytes = undefined;
-			}
+				input.previousCheckpointCommitted &&
+				lastCheckpointBytes !== undefined &&
+				encodedBytes.equals(lastCheckpointBytes);
+			lastCheckpointBytes = canCommit ? encodedBytes : undefined;
+			lastCheckpointSkipped = allSkipped;
+			lastCheckpointHadBindings = totalBindingCount > 0;
 			send({
 				kind: "live-done",
 				state: emptyState(),
-				stateBytes: encodedBytes,
+				...(unchanged ? { unchanged: true } : { stateBytes: encodedBytes }),
 				sourceStarted,
 				skipped: allSkipped,
 				...(error ? { error } : {}),
 			});
 		} catch (cause) {
-			lastCommittedBytes = undefined;
+			lastCheckpointBytes = undefined;
 			send({
 				kind: "live-done",
 				sourceStarted,

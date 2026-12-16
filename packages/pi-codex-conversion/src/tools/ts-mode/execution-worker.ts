@@ -38,6 +38,7 @@ export class TsExecutionWorker {
 	private failure: Error | undefined;
 	private live = false;
 	private liveReady = false;
+	private checkpointCommitted = false;
 	private sentToolsVersion = -1;
 
 	constructor(options: { cwd: string; heapMiB: number }) {
@@ -140,6 +141,10 @@ export class TsExecutionWorker {
 		}
 	}
 
+	acknowledgeCheckpoint(): void {
+		this.checkpointCommitted = true;
+	}
+
 	execute(
 		input: TsWorkerInput,
 		callbacks: WorkerCallbacks,
@@ -164,6 +169,7 @@ export class TsExecutionWorker {
 			!input.captureOnly
 				? {
 						...input,
+						previousCheckpointCommitted: this.checkpointCommitted,
 						state: {
 							...input.state,
 							roots: {},
@@ -172,6 +178,7 @@ export class TsExecutionWorker {
 						},
 					}
 				: input;
+		this.checkpointCommitted = false;
 		if (omitTools && requestInput.tools !== undefined) {
 			const { tools: _omitted, ...rest } = requestInput;
 			requestInput = rest;

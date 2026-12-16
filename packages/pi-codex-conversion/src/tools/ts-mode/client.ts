@@ -412,6 +412,7 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 					return;
 				}
 				if (unchanged && !hasNewImports && start.bindings === bindings) {
+					execution.worker?.acknowledgeCheckpoint();
 					this.kernel.recordOutcome(outcome);
 					if (outcome.skipped.length)
 						cell.emit([
@@ -458,6 +459,7 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 					hasNewImports ? undefined : outcome.stateBytes,
 				);
 				this.durable = candidate;
+				execution.worker?.acknowledgeCheckpoint();
 				if (outcome.kind === "live-done" && outcome.skipped.length)
 					cell.emit([
 						{ type: "input_text", text: formatSkipped(outcome).trimStart() },
