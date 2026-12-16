@@ -1,7 +1,13 @@
+import { statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
+	CONFIG_DIR_NAME,
 	getAgentDir,
 	getShellConfig,
 	SettingsManager,
+	type ExtensionAPI,
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 
@@ -61,11 +67,48 @@ export function getDefaultCodexRuntimeShell(
 	return getCodexRuntimeShell(process.env["SHELL"]);
 }
 
+type PiSettingsSource = Pick<ExtensionAPI, "getSettings">;
+
+const MAX_SHELL_PATH_CACHE_ENTRIES = 16;
+
+interface CachedShellPath {
+	globalStamp: string;
+	projectStamp: string;
+	shellPath: string | undefined;
+}
+
+const shellPathCache = new Map<string, CachedShellPath>();
+
+function normalizeConfiguredPath(
+	value: string | undefined,
+): string | undefined {
+	if (!value) return value;
+	if (value === "~") return homedir();
+	if (
+		value.startsWith("~/") ||
+		(process.platform === "win32" && value.startsWith("~\\"))
+	)
+		return join(homedir(), value.slice(2));
+	if (/^file:\/\//.test(value)) return fileURLToPath(value);
+	return value;
+}
+
+function settingsFileStamp(path: string): string | undefined {
+	try {
+		const stats = statSync(path);
+		return `${stats.mtimeMs}:${stats.size}:${stats.ino}:${stats.ctimeMs}`;
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException | undefined)?.code;
+		if (code === "ENOENT" || code === "ENOTDIR") return "missing";
+		return undefined;
+	}
+}
+
 export function getPiCodexRuntimeShell(
 	ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
-	agentDir: string = getAgentDir(),
+	piOrAgentDir?: PiSettingsSource | string,
 ): string {
-	const configuredShellPath = getPiConfiguredShellPath(ctx, agentDir);
+	const configuredShellPath = getPiConfiguredShellPath(ctx, piOrAgentDir);
 	try {
 		return getDefaultCodexRuntimeShell(configuredShellPath);
 	} catch {
@@ -75,10 +118,50 @@ export function getPiCodexRuntimeShell(
 
 export function getPiConfiguredShellPath(
 	ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
-	agentDir: string = getAgentDir(),
+	piOrAgentDir?: PiSettingsSource | string,
 ): string | undefined {
+	if (
+		typeof piOrAgentDir === "object" &&
+		piOrAgentDir !== null &&
+		typeof piOrAgentDir.getSettings === "function"
+	) {
+		return normalizeConfiguredPath(piOrAgentDir.getSettings().shellPath);
+	}
+	const agentDir =
+		typeof piOrAgentDir === "string" ? piOrAgentDir : getAgentDir();
+	const projectTrusted = ctx.isProjectTrusted();
+	const resolvedAgentDir = resolve(
+		normalizeConfiguredPath(agentDir) ?? agentDir,
+	);
+	const resolvedCwd = resolve(normalizeConfiguredPath(ctx.cwd) ?? ctx.cwd);
+	const globalPath = join(resolvedAgentDir, "settings.json");
+	const projectPath = projectTrusted
+		? join(resolvedCwd, CONFIG_DIR_NAME, "settings.json")
+		: undefined;
+	const globalStamp = settingsFileStamp(globalPath);
+	const projectStamp = projectPath ? settingsFileStamp(projectPath) : "none";
+	const cacheKey = `${globalPath}\0${projectPath ?? ""}\0${projectTrusted ? "1" : "0"}`;
+	if (globalStamp !== undefined && projectStamp !== undefined) {
+		const cached = shellPathCache.get(cacheKey);
+		if (
+			cached &&
+			cached.globalStamp === globalStamp &&
+			cached.projectStamp === projectStamp
+		) {
+			return cached.shellPath;
+		}
+	}
 	const settings = SettingsManager.create(ctx.cwd, agentDir, {
-		projectTrusted: ctx.isProjectTrusted(),
+		projectTrusted,
 	});
-	return settings.getShellPath();
+	const shellPath = settings.getShellPath();
+	if (globalStamp !== undefined && projectStamp !== undefined) {
+		shellPathCache.delete(cacheKey);
+		shellPathCache.set(cacheKey, { globalStamp, projectStamp, shellPath });
+		if (shellPathCache.size > MAX_SHELL_PATH_CACHE_ENTRIES) {
+			const oldest = shellPathCache.keys().next().value;
+			if (oldest !== undefined) shellPathCache.delete(oldest);
+		}
+	}
+	return shellPath;
 }

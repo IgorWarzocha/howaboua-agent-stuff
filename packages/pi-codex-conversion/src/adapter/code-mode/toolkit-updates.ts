@@ -75,7 +75,9 @@ export function recordCodeModeToolkit(
 	ctx: Pick<ExtensionContext, "sessionManager">,
 	messages: readonly AgentMessage[],
 	catalog: readonly CodeModeToolDefinition[],
-	promptCatalog: readonly CodeModeToolDefinition[] = [],
+	promptCatalog:
+		| readonly CodeModeToolDefinition[]
+		| (() => readonly CodeModeToolDefinition[]) = [],
 ): boolean {
 	const visible = messages.flatMap((message) =>
 		message.role === "custom" &&
@@ -154,40 +156,8 @@ export function recordCodeModeToolkit(
 	const callable = new Set(
 		catalog.map((tool) => codeModeGlobalName(tool.name)),
 	);
-	const standingPromoted = new Map(
-		promptCatalog
-			.filter((tool) => "command" in tool && !tool.deferLoading)
-			.map((tool) => [codeModeGlobalName(tool.name), tool]),
-	);
-	const isEmptyDiscovery = (tool: CodeModeToolDefinition) =>
-		"discovery" in tool &&
-		(tool.discovery === "empty" || tool.discovery === "server");
 	const tools: ToolkitTool[] = discoverable
-		.map((tool) => ({
-			name: codeModeGlobalName(tool.name),
-			description: isEmptyDiscovery(tool)
-				? excerpt(
-						`${"disabledReason" in tool && tool.disabledReason ? "Disabled: " : ""}${translateCodeModeToolReferences(
-							tool.description ?? "",
-							tool.name,
-						)}`,
-					)
-				: [
-						translateCodeModeUsage(
-							"discoveryUsage" in tool && tool.discoveryUsage
-								? tool.discoveryUsage
-								: tool.usage,
-							tool.name,
-						),
-						excerpt(
-							`${"disabledReason" in tool && tool.disabledReason ? "Disabled: " : ""}${tool.description || tool.promptSnippet || ""}`,
-						),
-					]
-						.filter(Boolean)
-						.join("\n"),
-			contract: toolContract(tool),
-			namespace: tool.namespace?.name ?? "",
-		}))
+		.map((tool) => toolkitToolEntry(tool))
 		.sort((left, right) => left.name.localeCompare(right.name));
 	const namespaces = Object.fromEntries(
 		discoverable
@@ -205,15 +175,18 @@ export function recordCodeModeToolkit(
 	const unlisted = known
 		.filter((name) => !current.has(name) && callable.has(name))
 		.sort();
-	if (
-		previous &&
-		JSON.stringify([
-			previous.tools,
-			previous.namespaces,
-			previous.unlisted ?? [],
-		]) === JSON.stringify([tools, namespaces, unlisted])
-	)
+	if (previous && sameToolkitSnapshot(previous, tools, namespaces, unlisted))
 		return false;
+	const resolvedPromptCatalog = previous
+		? []
+		: typeof promptCatalog === "function"
+			? promptCatalog()
+			: promptCatalog;
+	const standingPromoted = new Map(
+		resolvedPromptCatalog
+			.filter((tool) => "command" in tool && !tool.deferLoading)
+			.map((tool) => [codeModeGlobalName(tool.name), tool]),
+	);
 	const oldTools = new Map(previous?.tools.map((tool) => [tool.name, tool]));
 	const added = tools.filter((tool) => !oldTools.has(tool.name));
 	const changed = tools.filter((tool) =>
@@ -306,17 +279,99 @@ export function recordCodeModeToolkit(
 		rootId: previous?.rootId ?? id,
 		compactionId,
 		content,
-		tools,
+		tools: tools.map((tool) => ({ ...tool })),
 		namespaces,
 		unlisted,
 	} satisfies ToolkitUpdate);
 	return true;
 }
 
+const toolContractCache = new WeakMap<CodeModeToolDefinition, string>();
+const toolkitToolCache = new WeakMap<CodeModeToolDefinition, ToolkitTool>();
+
+function isEmptyDiscovery(tool: CodeModeToolDefinition): boolean {
+	return (
+		"discovery" in tool &&
+		(tool.discovery === "empty" || tool.discovery === "server")
+	);
+}
+
+function toolkitToolEntry(tool: CodeModeToolDefinition): ToolkitTool {
+	const cached = toolkitToolCache.get(tool);
+	if (cached !== undefined) return cached;
+	const entry: ToolkitTool = {
+		name: codeModeGlobalName(tool.name),
+		description: isEmptyDiscovery(tool)
+			? excerpt(
+					`${"disabledReason" in tool && tool.disabledReason ? "Disabled: " : ""}${translateCodeModeToolReferences(
+						tool.description ?? "",
+						tool.name,
+					)}`,
+				)
+			: [
+					translateCodeModeUsage(
+						"discoveryUsage" in tool && tool.discoveryUsage
+							? tool.discoveryUsage
+							: tool.usage,
+						tool.name,
+					),
+					excerpt(
+						`${"disabledReason" in tool && tool.disabledReason ? "Disabled: " : ""}${tool.description || tool.promptSnippet || ""}`,
+					),
+				]
+					.filter(Boolean)
+					.join("\n"),
+		contract: toolContract(tool),
+		namespace: tool.namespace?.name ?? "",
+	};
+	toolkitToolCache.set(tool, entry);
+	return entry;
+}
+
+function sameToolkitTool(left: ToolkitTool, right: ToolkitTool): boolean {
+	return (
+		left.name === right.name &&
+		left.description === right.description &&
+		left.contract === right.contract &&
+		left.namespace === right.namespace
+	);
+}
+
+function sameToolkitSnapshot(
+	previous: ToolkitUpdate,
+	tools: readonly ToolkitTool[],
+	namespaces: Record<string, string>,
+	unlisted: readonly string[],
+): boolean {
+	if (previous.tools.length !== tools.length) return false;
+	for (let index = 0; index < tools.length; index++) {
+		if (!sameToolkitTool(previous.tools[index]!, tools[index]!)) return false;
+	}
+	const previousUnlisted = previous.unlisted ?? [];
+	if (previousUnlisted.length !== unlisted.length) return false;
+	for (let index = 0; index < unlisted.length; index++) {
+		if (previousUnlisted[index] !== unlisted[index]) return false;
+	}
+	const previousKeys = Object.keys(previous.namespaces);
+	const currentKeys = Object.keys(namespaces);
+	if (previousKeys.length !== currentKeys.length) return false;
+	for (let index = 0; index < currentKeys.length; index++) {
+		const key = currentKeys[index]!;
+		if (
+			previousKeys[index] !== key ||
+			previous.namespaces[key] !== namespaces[key]
+		)
+			return false;
+	}
+	return true;
+}
+
 function toolContract(tool: CodeModeToolDefinition): string {
+	const cached = toolContractCache.get(tool);
+	if (cached !== undefined) return cached;
 	const contract = formatCodeModeToolContract(tool);
 	// Executor changes also invalidate custom-tool contracts without exposing command paths in context.
-	return createHash("sha256")
+	const hash = createHash("sha256")
 		.update(
 			"command" in tool
 				? JSON.stringify([
@@ -332,6 +387,8 @@ function toolContract(tool: CodeModeToolDefinition): string {
 					: contract,
 		)
 		.digest("hex");
+	toolContractCache.set(tool, hash);
+	return hash;
 }
 
 function excerpt(description: string): string {

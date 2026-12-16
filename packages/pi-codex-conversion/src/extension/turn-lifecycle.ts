@@ -105,7 +105,7 @@ export function createCodexTurnLifecycle(
 				state.bindingStatus = undefined;
 			if (!isAdapterRuntime(plan)) return;
 			prepareCodexSystemPrompt(event.systemPromptOptions, {
-				shell: getPiCodexRuntimeShell(ctx),
+				shell: getPiCodexRuntimeShell(ctx, pi),
 				executionMode: plan.kind,
 				heavySystemPromptOverwrite:
 					state.config.prompt.heavySystemPromptOverwrite,
@@ -128,23 +128,17 @@ export function createCodexTurnLifecycle(
 					ctx,
 					findEffectiveNativeCheckpoint(event.messages, ctx),
 				);
-				await recordCodexContextBriefings(
-					pi,
-					ctx,
-					undefined,
-					runtime.projectContextMessages(ctx, event.messages),
-				);
 				let messages = runtime.projectContextMessages(ctx, event.messages);
+				const leafBeforeBriefings = ctx.sessionManager.getLeafId();
+				await recordCodexContextBriefings(pi, ctx, undefined, messages);
+				if (ctx.sessionManager.getLeafId() !== leafBeforeBriefings)
+					messages = runtime.projectContextMessages(ctx, event.messages);
 				const catalog = isAdapterRuntime(plan)
 					? codeMode.getTools(ctx)
 					: undefined;
 				if (
 					catalog &&
-					recordCodeModeToolkit(
-						pi,
-						ctx,
-						messages,
-						catalog,
+					recordCodeModeToolkit(pi, ctx, messages, catalog, () =>
 						codeMode.getPromptTools(ctx),
 					)
 				)

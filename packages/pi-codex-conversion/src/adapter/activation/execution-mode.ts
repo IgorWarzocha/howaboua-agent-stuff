@@ -21,20 +21,35 @@ export const EXECUTION_MODE_LABELS = {
 	ts: "TS Notebook",
 } as const satisfies Record<ExecutionMode, string>;
 
-export function executionModeIssue(mode: ExecutionMode): string | undefined {
-	if (mode !== "psychoscript" && mode !== "psychoscript-notebook") return;
+let psychoscriptIssueResolved = false;
+let cachedPsychoscriptIssue: string | undefined;
+
+function resolvePsychoscriptIssue(): string | undefined {
+	if (psychoscriptIssueResolved) return cachedPsychoscriptIssue;
 	const bun = process.versions["bun"];
 	if (
 		bun
 			? bun.localeCompare("1.4.0", "en", { numeric: true }) < 0
 			: Number.parseInt(process.versions.node, 10) < 24
-	)
-		return "Psychoscript requires Node.js 24+ or Bun 1.4+. Upgrade or choose VM Code in /codex.";
-	try {
-		createRequire(import.meta.url).resolve("psychoscript");
-	} catch {
-		return "Psychoscript is missing. Reinstall Pi Codex Conversion with optional dependencies or choose VM Code in /codex.";
+	) {
+		cachedPsychoscriptIssue =
+			"Psychoscript requires Node.js 24+ or Bun 1.4+. Upgrade or choose VM Code in /codex.";
+	} else {
+		try {
+			createRequire(import.meta.url).resolve("psychoscript");
+			cachedPsychoscriptIssue = undefined;
+		} catch {
+			cachedPsychoscriptIssue =
+				"Psychoscript is missing. Reinstall Pi Codex Conversion with optional dependencies or choose VM Code in /codex.";
+		}
 	}
+	psychoscriptIssueResolved = true;
+	return cachedPsychoscriptIssue;
+}
+
+export function executionModeIssue(mode: ExecutionMode): string | undefined {
+	if (mode !== "psychoscript" && mode !== "psychoscript-notebook") return;
+	return resolvePsychoscriptIssue();
 }
 
 export function isNotebookExecutionMode(

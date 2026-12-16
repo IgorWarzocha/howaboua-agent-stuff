@@ -17,7 +17,6 @@ import { onCodeModeExtensionToolsRefresh } from "../code-mode-extension-tools.ts
 import { maybeWarnLocalCheckoutVersion } from "../adapter/local-version-warning.ts";
 import { clearApplyPatchRenderState } from "../tools/apply-patch/tool.ts";
 import type { CodeModeRegistration } from "../tools/code-mode/tools.ts";
-import { initializeBashParser } from "../shell/bash.ts";
 import { appendExecutionTreeEpoch } from "../tools/code-mode/session-identity.ts";
 import type { CodexExtensionRuntime } from "./runtime.ts";
 import type { CodexUiController } from "./ui.ts";
@@ -69,7 +68,6 @@ export function createCodexSessionLifecycle(
 		start: async (event, ctx) => {
 			activate(ctx);
 			state.bindingStatus = undefined;
-			initializeBashParser();
 			runtime.backgroundWidget.ctx = ctx;
 			state.config = readEffectiveCodexConversionConfig({
 				cwd: ctx.cwd,
@@ -84,7 +82,11 @@ export function createCodexSessionLifecycle(
 			ui.renderBackgroundWidget();
 			syncAdapter(pi, ctx, state);
 			prepareExecutionHost(codeMode, ctx, isDisposed);
-			if (event.reason === "startup") await maybeWarnLocalCheckoutVersion(ctx);
+			if (event.reason === "startup") {
+				void maybeWarnLocalCheckoutVersion(ctx, { isDisposed }).catch(() => {
+					// Ignore background version check errors.
+				});
+			}
 		},
 		modelSelected: async (_event, ctx) => {
 			activate(ctx);
@@ -100,6 +102,7 @@ export function createCodexSessionLifecycle(
 			activate(ctx);
 			// Internal rollover preserves the admission that requested it.
 			state.bindingStatus = undefined;
+			tracker.clear();
 			clearApplyPatchRenderState();
 			const stateful =
 				isStatefulExecutionMode(state.executionMode) &&
