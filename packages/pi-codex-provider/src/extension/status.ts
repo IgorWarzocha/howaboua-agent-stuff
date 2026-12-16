@@ -61,7 +61,7 @@ export function createCodexProviderStatus(state: ProviderState) {
 					if (!window.resetsAt || window.resetsAt * 1000 <= Date.now())
 						return text;
 					counting = true;
-					return `${text} ↻ ${formatResetShort(window.resetsAt)}`;
+					return `${text}, resets in ${formatResetShort(window.resetsAt)}`;
 				};
 				const parts = [
 					...labels,
