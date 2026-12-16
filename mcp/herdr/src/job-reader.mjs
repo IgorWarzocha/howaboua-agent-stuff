@@ -35,9 +35,39 @@ async function inspect({ path, cursor, digest, offset, strict, acknowledged, ful
     const header = JSON.parse(head.subarray(0, newline));
     if (header.type !== 'session' || header.version !== 3 || typeof header.id !== 'string' || !header.id ||
         (cursor?.session && cursor.session !== header.id)) throw Error();
+    const maxLine = 4 * 1024 * 1024;
+    const generation = stat.dev + ':' + stat.ino;
     if (!cursor) {
       if ((await bytes(size - 1, 1))[0] !== 10) throw Error();
-      return { cursor: { session: header.id, pos: size } };
+      if (!strict) return { cursor: { session: header.id, pos: size } };
+      // Pi pruning atomically replaces the file. Keep the last pre-send
+      // entry as a stable boundary, not just its old byte offset.
+      const end = await bytes(Math.max(0, size - maxLine - 2), Math.min(size, maxLine + 2));
+      const start = end.lastIndexOf(10, end.length - 2) + 1;
+      if (!start && size > end.length) throw Error();
+      const anchor = JSON.parse(end.subarray(start)).id;
+      if (typeof anchor !== 'string' || !anchor) throw Error();
+      return { cursor: { session: header.id, pos: size, generation, anchor } };
+    }
+    if (acknowledged && offset === undefined && cursor.anchor && cursor.generation !== generation) {
+      // Replay the normal digest and parent checks from the same boundary.
+      // Never search for a matching prompt beyond an intervening exchange.
+      const base = Math.max(0, size - 16 * 1024 * 1024);
+      const tail = await bytes(base, size - base);
+      let pos;
+      for (let end = tail.lastIndexOf(10); end > 0;) {
+        const start = tail.lastIndexOf(10, end - 1) + 1;
+        if (!start && base) break;
+        if (end - start > maxLine) throw Error();
+        if (JSON.parse(tail.subarray(start, end)).id === cursor.anchor) {
+          pos = base + end + 1;
+          break;
+        }
+        end = start - 1;
+      }
+      if (!pos) throw Error();
+      cursor = { session: header.id, pos, generation, anchor: cursor.anchor,
+        expectedUser: cursor.user ?? cursor.expectedUser };
     }
     const current = { ...cursor, session: header.id, pos: cursor.pos || newline + 1 };
     // The attribution scan stops at another prompt. The coordinator's view
@@ -66,7 +96,6 @@ async function inspect({ path, cursor, digest, offset, strict, acknowledged, ful
         (details.kind === 'window' && details.identity?.windowNumber === 0);
     }
     if (current.pos > size) throw Error();
-    const maxLine = 4 * 1024 * 1024;
     // A completed receipt points directly at its immutable JSONL record.
     if (offset !== undefined) {
       if (!(current.length > 0 && current.length <= maxLine)) throw Error();
@@ -117,11 +146,13 @@ async function inspect({ path, cursor, digest, offset, strict, acknowledged, ful
       // Plain tasks have no unique tag. Never skip a competing prompt or
       // accept the first of multiple answers in the dispatch window.
       if (!current.user) {
-        if (strict && (entry.type === 'custom_message' || message?.role === 'assistant')) {
+        const window = acknowledged && entry.customType === 'notes-compaction:window:v1' &&
+          entry.details?.kind === 'window' && entry.details.protocol === 1 && automaticContext(entry);
+        if (strict && ((entry.type === 'custom_message' && !window) || message?.role === 'assistant')) {
           return { cursor: current, reason: 'interleaved' };
         }
         if (message?.role === 'user') {
-          if (matchesTask(message.content)) {
+          if (matchesTask(message.content) && (!current.expectedUser || current.expectedUser === entry.id)) {
             current.user = entry.id;
             if (acknowledged) current.conversationStart = current.pos;
           }
