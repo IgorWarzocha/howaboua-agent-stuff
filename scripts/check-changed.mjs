@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
@@ -114,7 +114,41 @@ for (const dir of packages) {
 	collectBuildDeps(dir);
 }
 
-const concurrency = Math.min(4, Math.max(1, availableParallelism()));
+function resolveConcurrency() {
+	const raw = process.env.CHECK_CONCURRENCY?.trim();
+	if (raw && /^\d+$/.test(raw)) {
+		const parsed = Number.parseInt(raw, 10);
+		if (parsed >= 1) return parsed;
+	}
+	return Math.min(8, Math.max(1, availableParallelism()));
+}
+
+function orderByDependencyDepth(dirs) {
+	const depthCache = new Map();
+	const visiting = new Set();
+	const depthOf = (dir) => {
+		if (depthCache.has(dir)) return depthCache.get(dir);
+		if (visiting.has(dir)) return 0;
+		visiting.add(dir);
+		const entry = allWorkspaces.get(dir);
+		let maxDepDepth = -1;
+		if (entry) {
+			for (const depDir of internalDeps(entry.pkg)) {
+				maxDepDepth = Math.max(maxDepDepth, depthOf(depDir));
+			}
+		}
+		visiting.delete(dir);
+		const depth = maxDepDepth + 1;
+		depthCache.set(dir, depth);
+		return depth;
+	};
+	return [...dirs].sort((a, b) => {
+		const diff = depthOf(a) - depthOf(b);
+		return diff !== 0 ? diff : a.localeCompare(b);
+	});
+}
+
+const concurrency = resolveConcurrency();
 let failed = false;
 const failedBuilds = new Set();
 
@@ -159,34 +193,83 @@ while (remainingBuilds.size > 0) {
 	});
 }
 
-await runPool(packages, concurrency, async (dir) => {
+const orderedPackages = orderByDependencyDepth(packages);
+const needsArtifactVerification = orderedPackages.some((dir) => {
 	const entry = allWorkspaces.get(dir);
-	if (!entry) return;
-	const { cwd, pkg } = entry;
-	let output = "";
-	if (pkg.scripts?.check) {
-		output += `\n==> ${pkg.name}: check\n`;
-		const result = await runBuffered("bun", ["run", "check"], { cwd });
-		output += result.output;
-		if (result.status !== 0) failed = true;
-	}
-	// Extensions with TypeScript entries compile during artifact staging.
-	if (
+	if (!entry) return false;
+	const { pkg } = entry;
+	return (
 		(!pkg.private || pkg.scripts?.build) &&
 		Array.isArray(pkg.pi?.extensions) &&
 		!failedBuilds.has(dir)
-	) {
-		output += `\n==> ${pkg.name}: extension artifact\n`;
-		const result = await runBuffered("node", [
-			"scripts/verify-pi-extension-artifact.mjs",
-			"--no-build",
-			dir,
-		]);
-		output += result.output;
-		if (result.status !== 0) failed = true;
-	}
-	if (output) process.stdout.write(output);
+	);
 });
+const artifactCacheDir = needsArtifactVerification
+	? mkdtempSync(join(tmpdir(), "pi-extension-artifact-cache-"))
+	: null;
+const cleanupArtifactCache = () => {
+	if (artifactCacheDir) {
+		rmSync(artifactCacheDir, { recursive: true, force: true });
+	}
+};
+const onSigint = () => {
+	cleanupArtifactCache();
+	process.exit(130);
+};
+const onSigterm = () => {
+	cleanupArtifactCache();
+	process.exit(143);
+};
+if (artifactCacheDir) {
+	process.once("SIGINT", onSigint);
+	process.once("SIGTERM", onSigterm);
+}
+
+try {
+	await runPool(orderedPackages, concurrency, async (dir) => {
+		const entry = allWorkspaces.get(dir);
+		if (!entry) return;
+		const { cwd, pkg } = entry;
+		let output = "";
+		let checkPassed = false;
+		if (pkg.scripts?.check) {
+			output += `\n==> ${pkg.name}: check\n`;
+			const result = await runBuffered("bun", ["run", "check"], { cwd });
+			output += result.output;
+			if (result.status !== 0) failed = true;
+			else checkPassed = true;
+		}
+		// Extensions with TypeScript entries compile during artifact staging.
+		if (
+			(!pkg.private || pkg.scripts?.build) &&
+			Array.isArray(pkg.pi?.extensions) &&
+			!failedBuilds.has(dir)
+		) {
+			output += `\n==> ${pkg.name}: extension artifact\n`;
+			const verifyArgs = [
+				"scripts/verify-pi-extension-artifact.mjs",
+				"--no-build",
+			];
+			if (artifactCacheDir) {
+				verifyArgs.push("--artifact-cache", artifactCacheDir);
+			}
+			if (checkPassed) {
+				verifyArgs.push("--no-check");
+			}
+			verifyArgs.push(dir);
+			const result = await runBuffered("node", verifyArgs);
+			output += result.output;
+			if (result.status !== 0) failed = true;
+		}
+		if (output) process.stdout.write(output);
+	});
+} finally {
+	if (artifactCacheDir) {
+		process.off("SIGINT", onSigint);
+		process.off("SIGTERM", onSigterm);
+	}
+	cleanupArtifactCache();
+}
 
 console.log("\n==> knip");
 const knip = spawnSync("bun", ["run", "knip"], { stdio: "inherit" });
