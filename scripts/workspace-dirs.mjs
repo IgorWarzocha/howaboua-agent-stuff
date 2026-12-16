@@ -19,3 +19,55 @@ export function listChangedWorkspaceDirs(root, files) {
 		files.some((file) => file.startsWith(`${dir}/`)),
 	);
 }
+
+export function indexWorkspaces(root) {
+	const allWorkspaces = new Map();
+	const workspaceByName = new Map();
+	for (const dir of listWorkspaceDirs(root)) {
+		const cwd = join(root, dir);
+		const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+		const entry = { dir, cwd, pkg };
+		allWorkspaces.set(dir, entry);
+		if (typeof pkg.name === "string") workspaceByName.set(pkg.name, entry);
+	}
+
+	function internalDeps(pkg) {
+		const deps = new Set();
+		for (const name of [
+			...Object.keys(pkg.dependencies ?? {}),
+			...Object.keys(pkg.devDependencies ?? {}),
+			...Object.keys(pkg.peerDependencies ?? {}),
+		]) {
+			const target = workspaceByName.get(name);
+			if (target && target.pkg.name !== pkg.name) deps.add(target.dir);
+		}
+		return deps;
+	}
+
+	return { allWorkspaces, internalDeps };
+}
+
+export function orderByDependencyDepth(dirs, { allWorkspaces, internalDeps }) {
+	const depthCache = new Map();
+	const visiting = new Set();
+	const depthOf = (dir) => {
+		if (depthCache.has(dir)) return depthCache.get(dir);
+		if (visiting.has(dir)) return 0;
+		visiting.add(dir);
+		const entry = allWorkspaces.get(dir);
+		let maxDepDepth = -1;
+		if (entry) {
+			for (const depDir of internalDeps(entry.pkg)) {
+				maxDepDepth = Math.max(maxDepDepth, depthOf(depDir));
+			}
+		}
+		visiting.delete(dir);
+		const depth = maxDepDepth + 1;
+		depthCache.set(dir, depth);
+		return depth;
+	};
+	return [...dirs].sort((a, b) => {
+		const diff = depthOf(a) - depthOf(b);
+		return diff !== 0 ? diff : a.localeCompare(b);
+	});
+}

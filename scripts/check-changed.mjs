@@ -1,9 +1,18 @@
 #!/usr/bin/env node
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawn, spawnSync } from "node:child_process";
-import { listWorkspaceDirs } from "./workspace-dirs.mjs";
+import { spawnSync } from "node:child_process";
+import {
+	indexWorkspaces,
+	listWorkspaceDirs,
+	orderByDependencyDepth,
+} from "./workspace-dirs.mjs";
+import {
+	resolveConcurrency,
+	runBuffered,
+	runPool,
+} from "./workspace-runner.mjs";
 
 const root = process.cwd();
 const base = process.env.CHANGED_BASE || process.argv[2] || "origin/main";
@@ -32,65 +41,8 @@ if (packages.length === 0) {
 	process.exit(0);
 }
 
-const allWorkspaces = new Map();
-const workspaceByName = new Map();
-for (const dir of listWorkspaceDirs(root)) {
-	const cwd = join(root, dir);
-	const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-	const entry = { dir, cwd, pkg };
-	allWorkspaces.set(dir, entry);
-	if (typeof pkg.name === "string") workspaceByName.set(pkg.name, entry);
-}
-
-function internalDeps(pkg) {
-	const deps = new Set();
-	for (const name of [
-		...Object.keys(pkg.dependencies ?? {}),
-		...Object.keys(pkg.devDependencies ?? {}),
-		...Object.keys(pkg.peerDependencies ?? {}),
-	]) {
-		const target = workspaceByName.get(name);
-		if (target && target.pkg.name !== pkg.name) deps.add(target.dir);
-	}
-	return deps;
-}
-
-function runBuffered(command, args, options = {}) {
-	return new Promise((resolve) => {
-		const chunks = [];
-		const child = spawn(command, args, {
-			cwd: options.cwd ?? root,
-			env: process.env,
-			stdio: ["ignore", "pipe", "pipe"],
-		});
-		child.stdout.on("data", (chunk) => chunks.push(chunk));
-		child.stderr.on("data", (chunk) => chunks.push(chunk));
-		child.on("error", (error) => {
-			chunks.push(Buffer.from(`${error.message}\n`));
-			resolve({ status: 1, output: Buffer.concat(chunks).toString("utf8") });
-		});
-		child.on("close", (code, signal) => {
-			resolve({
-				status: code ?? (signal ? 1 : 0),
-				output: Buffer.concat(chunks).toString("utf8"),
-			});
-		});
-	});
-}
-
-async function runPool(items, concurrency, worker) {
-	let cursor = 0;
-	const runners = Array.from(
-		{ length: Math.min(concurrency, items.length) },
-		async () => {
-			while (cursor < items.length) {
-				const item = items[cursor++];
-				await worker(item);
-			}
-		},
-	);
-	await Promise.all(runners);
-}
+const workspaceIndex = indexWorkspaces(root);
+const { allWorkspaces, internalDeps } = workspaceIndex;
 
 // Build every changed package and any workspace dependency needed by changed extensions
 // in topological order first so parallel checks never race on shared dist/ outputs.
@@ -114,41 +66,7 @@ for (const dir of packages) {
 	collectBuildDeps(dir);
 }
 
-function resolveConcurrency() {
-	const raw = process.env.CHECK_CONCURRENCY?.trim();
-	if (raw && /^\d+$/.test(raw)) {
-		const parsed = Number.parseInt(raw, 10);
-		if (parsed >= 1) return parsed;
-	}
-	return Math.min(8, Math.max(1, availableParallelism()));
-}
-
-function orderByDependencyDepth(dirs) {
-	const depthCache = new Map();
-	const visiting = new Set();
-	const depthOf = (dir) => {
-		if (depthCache.has(dir)) return depthCache.get(dir);
-		if (visiting.has(dir)) return 0;
-		visiting.add(dir);
-		const entry = allWorkspaces.get(dir);
-		let maxDepDepth = -1;
-		if (entry) {
-			for (const depDir of internalDeps(entry.pkg)) {
-				maxDepDepth = Math.max(maxDepDepth, depthOf(depDir));
-			}
-		}
-		visiting.delete(dir);
-		const depth = maxDepDepth + 1;
-		depthCache.set(dir, depth);
-		return depth;
-	};
-	return [...dirs].sort((a, b) => {
-		const diff = depthOf(a) - depthOf(b);
-		return diff !== 0 ? diff : a.localeCompare(b);
-	});
-}
-
-const concurrency = resolveConcurrency();
+const concurrency = resolveConcurrency(process.env.CHECK_CONCURRENCY);
 let failed = false;
 const failedBuilds = new Set();
 
@@ -184,7 +102,7 @@ while (remainingBuilds.size > 0) {
 	for (const dir of batch) remainingBuilds.delete(dir);
 	await runPool(batch, concurrency, async (dir) => {
 		const { cwd, pkg } = allWorkspaces.get(dir);
-		const result = await runBuffered("bun", ["run", "build"], { cwd });
+		const result = await runBuffered("bun", ["run", "build"], cwd);
 		process.stdout.write(`\n==> ${pkg.name}: build\n${result.output}`);
 		if (result.status !== 0) {
 			failed = true;
@@ -193,7 +111,7 @@ while (remainingBuilds.size > 0) {
 	});
 }
 
-const orderedPackages = orderByDependencyDepth(packages);
+const orderedPackages = orderByDependencyDepth(packages, workspaceIndex);
 const needsArtifactVerification = orderedPackages.some((dir) => {
 	const entry = allWorkspaces.get(dir);
 	if (!entry) return false;
@@ -234,7 +152,7 @@ try {
 		let checkPassed = false;
 		if (pkg.scripts?.check) {
 			output += `\n==> ${pkg.name}: check\n`;
-			const result = await runBuffered("bun", ["run", "check"], { cwd });
+			const result = await runBuffered("bun", ["run", "check"], cwd);
 			output += result.output;
 			if (result.status !== 0) failed = true;
 			else checkPassed = true;
@@ -257,7 +175,7 @@ try {
 				verifyArgs.push("--no-check");
 			}
 			verifyArgs.push(dir);
-			const result = await runBuffered("node", verifyArgs);
+			const result = await runBuffered("node", verifyArgs, root);
 			output += result.output;
 			if (result.status !== 0) failed = true;
 		}
