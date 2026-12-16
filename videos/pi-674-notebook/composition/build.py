@@ -35,7 +35,7 @@ film+=scene('restart',17.47,21.83,'''<h2>Checkpoint saved.</h2><h2 class="again"
 film+=scene('ask2',21.83,26.19,prompt('And History search?<br>4,000 messages.')+'''<div class="layer">Pi agent <span>/ next exec cell</span></div><div class="secondcode">'''+source(second)+'''</div><div class="restored">rows <b>94 restored</b></div><div class="noread">No second file read.</div>''')
 film+=scene('answer',26.19,32.74,'''<div class="layer">Pi agent <span>/ result</span></div><h2>One match in<br>4,000 messages.</h2><div class="explain">Pi History · literal search</div>
 <div class="bars"><div>main <b>'''+f"{winner['main']:.2f}"+''' ms</b></div><u></u><div>dev <b>'''+f"{winner['dev']:.2f}"+''' ms</b></div><u></u></div><div class="gain">'''+f"{winner['main']/winner['dev']:.0f}"+'''× faster</div><div class="foot">Local benchmark · Node 26 · median of 21 runs</div>''')
-film+=scene('back',32.74,t,notebook()+'''<div class="finish">New in Pi Codex Conversion</div><h2>Psychoscript<br>Notebook</h2><div class="route">/codex <span>→</span> General</div><div class="site">'''+logo+'''<b>.dev</b></div>''')
+film+=scene('back',32.74,t,notebook()+'''<div class="finish">New in Pi Codex Conversion</div><h2>Psychoscript<br>Notebook</h2><div class="route">/pcc <span>→</span> General</div><div class="site">'''+logo+'''<b>.dev</b></div>''')
 film+=scene('mast',0,32.74,logo+'<span class="vibe"> / vibe</span><span class="pr">Pi &nbsp;/&nbsp; #674</span>',3)
 film+=scene('progress',0,t,'<div></div>',4)
 Path('index.html').write_text(film+'<script>'+Path('motion.js').read_text()+'</script></main></body></html>')

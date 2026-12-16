@@ -185,7 +185,7 @@ export function registerCodexProviderCommand(
 		});
 	}
 
-	pi.registerCommand("codex-provider", {
+	pi.registerCommand("openai-codex", {
 		description: "Configure Codex provider settings",
 		getArgumentCompletions: (prefix) =>
 			[...SETTINGS_TABS.map(({ id }) => id), "usage analyse"]
@@ -201,7 +201,7 @@ export function registerCodexProviderCommand(
 			if (tab) await openSettings(ctx, tab);
 			else
 				ctx.ui.notify(
-					"Usage: /codex-provider [openai|context|usage [analyse]|about]",
+					"Usage: /openai-codex [openai|context|usage [analyse]|about]",
 					"warning",
 				);
 		},

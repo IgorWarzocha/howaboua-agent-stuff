@@ -2,8 +2,9 @@
 "@howaboua/pi-codex-conversion": minor
 ---
 
+- **Breaking:** Use `/pcc` instead of `/codex`. Existing subcommands are unchanged.
 - Added **Psychoscript Code** for confined JavaScript and **Psychoscript Notebook** for TypeScript syntax without type checking. Both require Node.js 24+ or Bun 1.4+ and the optional `psychoscript` package. VM Code remains the default.
-- Compare execution modes in `/codex` → **General**. An unsupported saved mode stays selected but inactive until you upgrade or choose another mode.
+- Compare execution modes in `/pcc` → **General**. An unsupported saved mode stays selected but inactive until you upgrade or choose another mode.
 - Both Psychoscript modes move large idle bindings to disk. The notebook adds checkpoints and concurrent isolated cells. Resetting it leaves shared data on disk for other sessions.
 - If a Psychoscript checkpoint fails to load, execution stops without overwriting it. Reset the notebook or load a working profile or recovery candidate to resume.
 - TS Notebook now captures changes between cells and retries failed checkpoint writes. VM Code no longer leaks worker memory or spins on promises that never settle.

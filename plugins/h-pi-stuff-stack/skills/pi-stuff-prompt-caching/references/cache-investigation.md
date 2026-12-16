@@ -13,7 +13,7 @@ stem=$(basename "$session" .jsonl)
 find "$agent_dir/pi-codex-logs" -maxdepth 1 -type f -name "*$stem.log" -print
 ```
 
-If no exact log exists, do not turn the current status into historical evidence. Ask the user to enable cache diagnostics logging under `/codex` and reproduce the transition. Do not silently change their settings or disturb the original session.
+If no exact log exists, do not turn the current status into historical evidence. Ask the user to enable cache diagnostics logging under `/openai-codex openai` and reproduce the transition. Do not silently change their settings or disturb the original session.
 
 Do not search all stored sessions or dump raw JSONL to find a known live session. Diagnostics are metadata-only. Session records may contain prompts, tool results, voice transcripts, and encrypted provider state.
 
@@ -61,7 +61,7 @@ Mark deliberate cold boundaries first: model, provider, endpoint, reasoning lane
 Avoid two common misclassifications:
 
 - **Start-of-session or new-window miss:** Neither treat it as a catastrophic bug nor shrug it off blindly. Confirm our toolkit caused no avoidable prefix mutation; if the cold start is genuinely warranted (fresh session, new context window, intentional system-prompt or tool change), classify it as an explained cold boundary.
-- **Mid-session total miss (`cache_read === 0`) followed by next-turn recovery:** Never dismiss it as acceptable because the following turn hit cache again. Next-turn recovery only proves the *new* prefix cached; always diagnose what broke the prior prefix (extension rewrite, tool change, system update, retry/error, or idle TTL).
+- **Mid-session total miss (`cache_read === 0`) followed by next-turn recovery:** Never dismiss it as acceptable because the following turn hit cache again. Next-turn recovery only proves the _new_ prefix cached; always diagnose what broke the prior prefix (extension rewrite, tool change, system update, retry/error, or idle TTL).
 
 Follow the diagnostic reason before comparing arbitrary files:
 

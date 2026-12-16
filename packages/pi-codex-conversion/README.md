@@ -32,13 +32,13 @@ pi install npm:@howaboua/pi-codex-conversion
 
 Requires the latest Pi release and Node.js 22.19 or newer. Both [Psychoscript modes](#psychoscript) require Node.js 24+ or Bun 1.4+. Native helpers for macOS, Linux and Windows are bundled for x64 and arm64. TS Notebook has [narrower platform support](#code-mode-and-custom-tools).
 
-Open `/codex` after installation. Scoped models use **VM Code** by default.
+Open `/pcc` after installation. Scoped models use **VM Code** by default.
 
 **My recommended setup:** select **TS Notebook** under **General** and enable **Compact system prompt**. With [Pi Codex Provider](../pi-codex-provider) installed, I also choose **Codex V2** compaction.
 
 ## Upgrading
 
-Provider features that previously lived in this package now require [Pi Codex Provider](../pi-codex-provider). Install it before resuming sessions that depend on an encrypted Codex V2 checkpoint. Open `/codex-provider` for those settings. The tools and prompts stay here.
+Provider features that previously lived in this package now require [Pi Codex Provider](../pi-codex-provider). Install it before resuming sessions that depend on an encrypted Codex V2 checkpoint. Open `/openai-codex` for those settings. The tools and prompts stay here.
 
 Saved **Structured** settings switch to **VM Code** automatically. If your old settings enable Notes, install [Agent Comms](../pi-agent-comms/docs/NOTES.md) or explicitly set `compaction.continuity` to `"compaction"` in the legacy settings file.
 
@@ -50,7 +50,7 @@ Saved **Structured** settings switch to **VM Code** automatically. If your old s
 <details>
 <summary><strong>Modes</strong></summary>
 
-Choose an execution mode under `/codex` → **General**:
+Choose an execution mode under `/pcc` → **General**:
 
 | Mode                      | How the model uses tools                                                                             |
 | ------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -77,7 +77,7 @@ Background shells survive context compaction and Notes rollover. The agent recei
 <details>
 <summary><strong>Settings</strong></summary>
 
-`/codex` saves changes immediately. Changes made during a run apply after it settles.
+`/pcc` saves changes immediately. Changes made during a run apply after it settles.
 
 | Tab     | Covers                                                                             |
 | ------- | ---------------------------------------------------------------------------------- |
@@ -86,7 +86,7 @@ Background shells survive context compaction and Notes rollover. The agent recei
 | Display | Status line, custom tool labels, tool details, background shells                   |
 | About   | GitHub, changelog, Discord, issues                                                 |
 
-Open a tab directly with commands such as `/codex tools` or `/codex display`.
+Open a tab directly with commands such as `/pcc tools` or `/pcc display`.
 
 ### Global or project settings
 
@@ -135,7 +135,7 @@ Both modes run confined JavaScript. Use tools for host operations. Large idle va
 
 Reset clears the current notebook’s bindings. It keeps named profiles and leaves shared data on disk because another live notebook may still need it.
 
-If the Psychoscript modes are missing from `/codex`, run Pi under Node.js 24+ or Bun 1.4+ and reinstall Pi Codex Conversion with optional dependencies enabled. If you already saved a Psychoscript mode, Codex tools stay inactive until you meet those requirements or choose another mode under **General**. Your saved choice is preserved.
+If the Psychoscript modes are missing from `/pcc`, run Pi under Node.js 24+ or Bun 1.4+ and reinstall Pi Codex Conversion with optional dependencies enabled. If you already saved a Psychoscript mode, Codex tools stay inactive until you meet those requirements or choose another mode under **General**. Your saved choice is preserved.
 
 ### TS Notebook
 

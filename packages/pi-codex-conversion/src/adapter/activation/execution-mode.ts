@@ -33,14 +33,14 @@ function resolvePsychoscriptIssue(): string | undefined {
 			: Number.parseInt(process.versions.node, 10) < 24
 	) {
 		cachedPsychoscriptIssue =
-			"Psychoscript requires Node.js 24+ or Bun 1.4+. Upgrade or choose VM Code in /codex.";
+			"Psychoscript requires Node.js 24+ or Bun 1.4+. Upgrade or choose VM Code in /pcc.";
 	} else {
 		try {
 			createRequire(import.meta.url).resolve("psychoscript");
 			cachedPsychoscriptIssue = undefined;
 		} catch {
 			cachedPsychoscriptIssue =
-				"Psychoscript is missing. Reinstall Pi Codex Conversion with optional dependencies or choose VM Code in /codex.";
+				"Psychoscript is missing. Reinstall Pi Codex Conversion with optional dependencies or choose VM Code in /pcc.";
 		}
 	}
 	psychoscriptIssueResolved = true;

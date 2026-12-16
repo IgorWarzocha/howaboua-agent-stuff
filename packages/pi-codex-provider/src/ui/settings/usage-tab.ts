@@ -262,7 +262,7 @@ function formatUsageLines(
 			resetMessage,
 		),
 		"",
-		theme.fg("dim", "  /codex-provider usage analyse"),
+		theme.fg("dim", "  /openai-codex usage analyse"),
 	];
 }
 

@@ -210,7 +210,7 @@ export async function resolveDaybreakAccess(
 				: undefined;
 		if (!cyber)
 			throw new Error(
-				`Daybreak support for model ${modelId} could not be confirmed by the connected server. Turn Daybreak off in /codex-provider OpenAI settings, or choose a compatible model and server.`,
+				`Daybreak support for model ${modelId} could not be confirmed by the connected server. Turn Daybreak off in /openai-codex OpenAI settings, or choose a compatible model and server.`,
 			);
 		return { cyber };
 	}

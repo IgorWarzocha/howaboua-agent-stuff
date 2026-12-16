@@ -8,7 +8,7 @@ Faster cached Codex turns, native encrypted compaction, quota tracking, and Open
 pi install npm:@howaboua/pi-codex-provider
 ```
 
-Requires the latest Pi release and Node.js 22.19 or newer. Select an OpenAI Codex model in Pi and open `/codex-provider` for settings. Uses Pi's existing Codex login.
+Requires the latest Pi release and Node.js 22.19 or newer. Select an OpenAI Codex model in Pi and open `/openai-codex` for settings. Uses Pi's existing Codex login.
 
 For audio, select **GPT-6.3 Astra**. To record a message from your computer or phone, turn on **Native Audio Dictation** in [Pi Live Voice](../pi-live-voice#send-a-recording-to-astra). To ask Astra to listen to an existing file by path, install [Pi Codex Conversion](../pi-codex-conversion).
 
@@ -37,13 +37,13 @@ Choose **Global** or **This project** to edit settings for that scope. Changes a
 
 ## Context management
 
-Choose under `/codex-provider context`:
+Choose under `/openai-codex context`:
 
-| Method | What survives compaction |
-| --- | --- |
-| **Pi summary** | A readable summary. Default. |
-| **Codex V2** | An encrypted OpenAI checkpoint and recent user messages. |
-| **Both** | The checkpoint plus a readable summary, at extra summarisation cost. |
+| Method         | What survives compaction                                             |
+| -------------- | -------------------------------------------------------------------- |
+| **Pi summary** | A readable summary. Default.                                         |
+| **Codex V2**   | An encrypted OpenAI checkpoint and recent user messages.             |
+| **Both**       | The checkpoint plus a readable summary, at extra summarisation cost. |
 
 **Kept user messages** sets a budget of 8k, 16k, 32k or 64k tokens for recent user messages kept verbatim alongside an encrypted checkpoint. The default is 64k. This is not the total context limit.
 
@@ -57,15 +57,15 @@ For notes, history, context-window rollover, and shared agent context, use [Agen
 
 ## Cache and diagnostics
 
-Pi's footer shows cache percentage. Enable **Codex diagnostics** under `/codex-provider openai` for connection status:
+Pi's footer shows cache percentage. Enable **Codex diagnostics** under `/openai-codex openai` for connection status:
 
-| Status | Meaning |
-| --- | --- |
-| `HIT • WS delta` | Cached input reported and only continuation input sent |
-| `HIT • WS full` | A full request was needed, but the prompt cache still hit |
-| `MISS` | No cached input reported |
-| `WS retry` | Retrying the WebSocket connection |
-| `WS → SSE` | Switched to SSE after WebSocket recovery |
+| Status           | Meaning                                                   |
+| ---------------- | --------------------------------------------------------- |
+| `HIT • WS delta` | Cached input reported and only continuation input sent    |
+| `HIT • WS full`  | A full request was needed, but the prompt cache still hit |
+| `MISS`           | No cached input reported                                  |
+| `WS retry`       | Retrying the WebSocket connection                         |
+| `WS → SSE`       | Switched to SSE after WebSocket recovery                  |
 
 **Prompt caching and WebSocket continuation are separate.** A full request can still hit the cache.
 
@@ -75,9 +75,9 @@ Pi's footer shows cache percentage. Enable **Codex diagnostics** under `/codex-p
 
 ## Usage and quota
 
-`/codex-provider usage` shows recorded tokens, API-equivalent spend, Codex limits and reset credits. These dollar values are estimates, not subscription charges. Quota shares are approximate because other apps and devices can use the same allowance. Renamed providers and custom endpoints carry an accuracy warning.
+`/openai-codex usage` shows recorded tokens, API-equivalent spend, Codex limits and reset credits. These dollar values are estimates, not subscription charges. Quota shares are approximate because other apps and devices can use the same allowance. Renamed providers and custom endpoints carry an accuracy warning.
 
-`/codex-provider usage analyse` asks your agent to inspect longer-term trends and reasoning levels. Tracking is local and stores no conversation content. The first view imports available session costs, but cannot recover missing calls or exact historical reset times.
+`/openai-codex usage analyse` asks your agent to inspect longer-term trends and reasoning levels. Tracking is local and stores no conversation content. The first view imports available session costs, but cannot recover missing calls or exact historical reset times.
 
 When ordinary quota runs out, eligible accounts may receive **Luna Reserve**. The extension switches only after backend authorisation and asks you to send `continue`. It does not redeem reset credits automatically. Your original model returns after ordinary quota recovers, unless you choose another model first.
 
@@ -85,7 +85,7 @@ When ordinary quota runs out, eligible accounts may receive **Luna Reserve**. Th
 
 The provider follows Pi's model catalogue. Responses Lite and live reasoning adjustments depend on the selected model and route.
 
-For a compatible custom `openai-responses` model, select it in Pi, then turn on **Codex features (this model)** under `/codex-provider openai`. This enables provider features such as Codex V2 compaction for that model. Turn on **Responses Lite (custom routes)** only if your endpoint supports Lite. Toolkit model scope in `/codex` does not grant these capabilities.
+For a compatible custom `openai-responses` model, select it in Pi, then turn on **Codex features (this model)** under `/openai-codex openai`. This enables provider features such as Codex V2 compaction for that model. Turn on **Responses Lite (custom routes)** only if your endpoint supports Lite. Toolkit model scope in `/pcc` does not grant these capabilities.
 
 ## Upgrading from combined Pi Codex Conversion
 
