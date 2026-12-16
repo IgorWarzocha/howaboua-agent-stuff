@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { caseFold } from "unicode-case-folding";
+import { fastCaseFold } from "./case-fold.ts";
 
 export interface ThreadSummary {
 	thread_id: string;
@@ -139,7 +139,7 @@ export class ThreadSummaries {
 				summary.model,
 				summary.reasoning,
 				summary.text,
-				caseFold(summary.text),
+				fastCaseFold(summary.text),
 				board,
 				summary.thread_id,
 				summary.status_message_id,

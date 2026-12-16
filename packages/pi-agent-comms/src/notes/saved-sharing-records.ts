@@ -1,3 +1,4 @@
+import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import {
 	arr,
 	compile,
@@ -116,39 +117,90 @@ export type Identity = Static<typeof Identity>;
 
 const identityValidator = compile(Identity);
 
+let cachedSavedIdentity:
+	| {
+			threadId: string;
+			entries: SessionEntry[];
+			found: Identity | undefined;
+	  }
+	| undefined;
+
+function isSavedPrefix(
+	entries: readonly SessionEntry[],
+	cached: readonly SessionEntry[],
+): boolean {
+	if (entries.length < cached.length) return false;
+	for (let i = 0; i < cached.length; i++) {
+		if (entries[i] !== cached[i]) return false;
+	}
+	return true;
+}
+
+function findSavedIdentityRecord(
+	session: Pick<SavedNotesSession, "threadId" | "entries">,
+): Identity | undefined {
+	const { threadId, entries } = session;
+	const cached = cachedSavedIdentity;
+	if (
+		cached &&
+		cached.threadId === threadId &&
+		isSavedPrefix(entries, cached.entries)
+	) {
+		let found = cached.found;
+		if (entries.length > cached.entries.length) {
+			for (let i = cached.entries.length; i < entries.length; i++) {
+				const entry = entries[i]!;
+				if (
+					entry.type !== "custom" ||
+					entry.customType !== "codex-context-agent"
+				)
+					continue;
+				if (!identityValidator.check(entry.data))
+					throw new Error("Invalid saved notes identity");
+				if (entry.data.threadId !== threadId) continue;
+				if (found) throw new Error("Conflicting saved notes identities");
+				found = entry.data;
+			}
+			for (let i = cached.entries.length; i < entries.length; i++) {
+				cached.entries.push(entries[i]!);
+			}
+			cached.found = found;
+		}
+		return found;
+	}
+	let found: Identity | undefined;
+	for (let i = 0; i < entries.length; i++) {
+		const entry = entries[i]!;
+		if (entry.type !== "custom" || entry.customType !== "codex-context-agent")
+			continue;
+		if (!identityValidator.check(entry.data))
+			throw new Error("Invalid saved notes identity");
+		if (entry.data.threadId !== threadId) continue;
+		if (found) throw new Error("Conflicting saved notes identities");
+		found = entry.data;
+	}
+	cachedSavedIdentity = {
+		threadId,
+		entries: entries.slice(),
+		found,
+	};
+	return found;
+}
+
 /** Ordinary family membership is immutable, explicit and native-session owned. */
 export function savedFamilyIdentity(
 	session: Pick<SavedNotesSession, "threadId" | "entries">,
 ): Identity | undefined {
-	const identity = savedNotesIdentity(session);
-	if (
-		identity.storage === undefined ||
-		!session.entries.some(
-			(entry) =>
-				entry.type === "custom" &&
-				entry.customType === "codex-context-agent" &&
-				identityValidator.check(entry.data) &&
-				entry.data.threadId === session.threadId,
-		)
-	)
-		return;
-	return identity;
+	const found = findSavedIdentityRecord(session);
+	if (!found || found.storage === undefined) return;
+	return canonicalContextIdentity(found);
 }
 
 /** Persisted sharing is session-scoped. Forks never inherit the source agent's address. */
 export function savedNotesIdentity(
 	session: Pick<SavedNotesSession, "threadId" | "entries">,
 ): Identity {
-	let found: Identity | undefined;
-	for (const entry of session.entries) {
-		if (entry.type !== "custom" || entry.customType !== "codex-context-agent")
-			continue;
-		if (!identityValidator.check(entry.data))
-			throw new Error("Invalid saved notes identity");
-		if (entry.data.threadId !== session.threadId) continue;
-		if (found) throw new Error("Conflicting saved notes identities");
-		found = entry.data;
-	}
+	const found = findSavedIdentityRecord(session);
 	return canonicalContextIdentity(
 		found ?? {
 			protocol: 1,

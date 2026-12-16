@@ -31,9 +31,16 @@ export class WindowCheckpoints {
 	private readonly project: (
 		entries: readonly SessionEntry[],
 	) => SessionEntry[];
+	private readonly firstKept:
+		| ((entries: readonly SessionEntry[]) => string | undefined)
+		| undefined;
 
-	constructor(project: (entries: readonly SessionEntry[]) => SessionEntry[]) {
+	constructor(
+		project: (entries: readonly SessionEntry[]) => SessionEntry[],
+		firstKept?: (entries: readonly SessionEntry[]) => string | undefined,
+	) {
 		this.project = project;
+		this.firstKept = firstKept;
 	}
 
 	draft(entries: readonly SessionEntry[]): CompactionEntryDraft | undefined {
@@ -49,13 +56,22 @@ export class WindowCheckpoints {
 					}
 				: undefined;
 		}
-		const kept = this.project(entries);
-		const first = kept[0];
+		const firstId = this.firstKept
+			? this.firstKept(entries)
+			: this.project(entries)[0]?.id;
 		let firstKeptEntryId: string | undefined;
-		if (first && first.id !== entries[0]?.id) {
-			const previous = entries.findLast((entry) => entry.type === "compaction");
-			if (previous?.firstKeptEntryId !== first.id) {
-				firstKeptEntryId = first.id;
+		if (firstId && firstId !== entries[0]?.id) {
+			let previous: Extract<SessionEntry, { type: "compaction" }> | undefined;
+			for (let i = entries.length - 1; i >= 0; i--) {
+				const entry = entries[i]!;
+				if (entry.type === "compaction") {
+					previous = entry;
+					break;
+				}
+				if (entry.id === firstId) break;
+			}
+			if (previous?.firstKeptEntryId !== firstId) {
+				firstKeptEntryId = firstId;
 			}
 		}
 		this.cachedDraft = { key, firstKeptEntryId };

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { caseFold } from "unicode-case-folding";
+import { fastCaseFold } from "./case-fold.ts";
 import {
 	NOTES_ACTIONS,
 	type NotesAction,
@@ -11,11 +11,12 @@ import {
 import {
 	assertCursorKeys,
 	BROWSE_PAGE_LIMIT,
+	countCodePoints,
 	decodeCursor,
 	encodeCursor,
 	packPage,
 	readCursorInt,
-	sliceCharsToFitBytes,
+	sliceStringToFitBytes,
 } from "./paging.ts";
 import { MAX_BROWSE_BYTES, MAX_READ_BYTES } from "./response.ts";
 import { minuteTimestamp } from "./timestamps.ts";
@@ -539,7 +540,7 @@ export class NotesStore {
 	): { results: NoteSearchHit[]; has_more: boolean; next_cursor?: string } {
 		if (!this.ensureReady() || !this.db)
 			return { results: [], has_more: false };
-		const foldedQuery = caseFold(query.trim());
+		const foldedQuery = fastCaseFold(query.trim());
 		if (!foldedQuery) throw new Error("search query must be nonblank");
 		const filterAgent = resolveAgentFilter(callerRoot, options.agent);
 		const beforeSeq = parseSeqCursor(options.cursor);
@@ -611,8 +612,8 @@ export class NotesStore {
 			| undefined;
 		if (!row) throw new Error(`Note not found: ${target.canonicalPath}`);
 
-		const chars = Array.from(row.content);
-		const start = parseOffsetCursor(options.cursor, chars.length);
+		const totalChars = countCodePoints(row.content);
+		const start = parseOffsetCursor(options.cursor, totalChars);
 		const baseShellBytes = Buffer.byteLength(
 			JSON.stringify({
 				path: row.canonical_path,
@@ -620,12 +621,12 @@ export class NotesStore {
 				updated_at: row.updated_at,
 				content: "",
 				has_more: true,
-				next_cursor: encodeCursor({ o: chars.length }),
+				next_cursor: encodeCursor({ o: totalChars }),
 			}),
 		);
 		const contentBudget = Math.max(512, MAX_READ_BYTES - baseShellBytes - 64);
-		const sliced = sliceCharsToFitBytes(chars, start, contentBudget);
-		const hasMore = sliced.nextOffset < chars.length;
+		const sliced = sliceStringToFitBytes(row.content, start, contentBudget);
+		const hasMore = sliced.hasMore;
 		return {
 			path: row.canonical_path,
 			agent: row.agent,
@@ -653,8 +654,8 @@ export class NotesStore {
 						.get() as { next: number }
 				).next,
 			);
-			const foldedContent = caseFold(content);
-			const foldedPath = caseFold(target.canonicalPath);
+			const foldedContent = fastCaseFold(content);
+			const foldedPath = fastCaseFold(target.canonicalPath);
 			const bytes = Buffer.byteLength(content, "utf8");
 			if (existing) {
 				this.db
@@ -727,8 +728,8 @@ export class NotesStore {
 					? `${existing.content}\n${content}`
 					: `${existing.content}${content}`
 				: content;
-			const foldedContent = caseFold(nextContent);
-			const foldedPath = caseFold(target.canonicalPath);
+			const foldedContent = fastCaseFold(nextContent);
+			const foldedPath = fastCaseFold(target.canonicalPath);
 			const bytes = Buffer.byteLength(nextContent, "utf8");
 			if (existing) {
 				this.db

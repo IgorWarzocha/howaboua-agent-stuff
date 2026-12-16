@@ -1,9 +1,10 @@
-import { caseFold } from "unicode-case-folding";
+import { fastCaseFold } from "./case-fold.ts";
 import { type BoardParams, required } from "./contract.ts";
 import {
 	assertCursorKeys,
 	BROWSE_PAGE_LIMIT,
 	compactPreview,
+	countCodePoints,
 	decodeCursor,
 	encodeCursor,
 	fullPost,
@@ -13,7 +14,7 @@ import {
 	PREVIEW_CHARS,
 	packPage,
 	readCursorInt,
-	sliceCharsToFitBytes,
+	sliceStringToFitBytes,
 } from "./paging.ts";
 import { MAX_BROWSE_BYTES, MAX_READ_BYTES } from "./response.ts";
 import { searchBoard } from "./search.ts";
@@ -160,7 +161,7 @@ function queryList(
 			COALESCE((SELECT substr(created_at,1,16) FROM posts p WHERE p.board_id=c.board_id AND p.channel=c.name ORDER BY seq DESC LIMIT 1),substr(c.created_at,1,16)) DESC,
 			(SELECT MAX(seq) FROM posts p WHERE p.board_id=c.board_id AND p.channel=c.name) DESC,c.name DESC LIMIT ? OFFSET ?`,
 			board,
-			caseFold(params.query ?? ""),
+			fastCaseFold(params.query ?? ""),
 			BROWSE_PAGE_LIMIT + 1,
 			offset,
 		);
@@ -243,7 +244,7 @@ function queryList(
 		args.push(channel.channel_name);
 	}
 	if (params.query !== undefined) {
-		const folded = caseFold(params.query);
+		const folded = fastCaseFold(params.query);
 		if (store.summaries.available) {
 			clauses.push(
 				"(instr(r.body_search,?)>0 OR EXISTS(SELECT 1 FROM thread_summaries s WHERE s.board_id=r.board_id AND s.thread_id=r.id AND instr(s.body_search,?)>0))",
@@ -284,10 +285,10 @@ function sliceMonsterPostPage(
 	charOffset: number,
 	roomBytes: number,
 ) {
-	const chars = Array.from(target.text);
-	if (charOffset >= chars.length) throw new Error("Invalid cursor");
-	const slice = sliceCharsToFitBytes(chars, charOffset, roomBytes);
-	const stillMoreInPost = slice.nextOffset < chars.length;
+	const totalChars = countCodePoints(target.text);
+	if (charOffset >= totalChars) throw new Error("Invalid cursor");
+	const slice = sliceStringToFitBytes(target.text, charOffset, roomBytes);
+	const stillMoreInPost = slice.hasMore;
 	const olderReplies =
 		target.seq === root.seq
 			? replyCount
@@ -316,7 +317,7 @@ function sliceMonsterPostPage(
 				...metadata(target),
 				text: slice.text,
 				offset_chars: charOffset,
-				n_chars: chars.length,
+				n_chars: totalChars,
 				...(stillMoreInPost ? { truncated: true } : {}),
 			},
 		],
@@ -359,7 +360,6 @@ function queryRead(
 			...summaryMeta
 		} = summary;
 		const budgetBytes = MAX_READ_BYTES - 1500;
-		const points = Array.from(text);
 		if (
 			offset === 0 &&
 			Buffer.byteLength(JSON.stringify(text)) <= budgetBytes
@@ -378,9 +378,10 @@ function queryRead(
 				},
 			};
 		}
-		if (offset >= points.length) throw new Error("Invalid cursor");
-		const slice = sliceCharsToFitBytes(points, offset, budgetBytes);
-		const hasMore = slice.nextOffset < points.length;
+		const totalChars = countCodePoints(text);
+		if (offset >= totalChars) throw new Error("Invalid cursor");
+		const slice = sliceStringToFitBytes(text, offset, budgetBytes);
+		const hasMore = slice.hasMore;
 		return {
 			view: "summary",
 			thread_id: root.thread_id,
@@ -393,7 +394,7 @@ function queryRead(
 				...(has_newer_posts ? { has_newer_posts } : {}),
 				text: slice.text,
 				offset_chars: offset,
-				n_chars: points.length,
+				n_chars: totalChars,
 				...(hasMore ? { truncated: true } : {}),
 			},
 			...(hasMore
@@ -437,8 +438,8 @@ function queryRead(
 	if (beforeSeq === undefined) {
 		const rootObj = fullPost(root);
 		if (Buffer.byteLength(JSON.stringify(rootObj)) > MAX_READ_BYTES - 2000) {
-			const chars = Array.from(root.text);
-			const slice = sliceCharsToFitBytes(chars, 0, MAX_READ_BYTES - 2000);
+			const totalChars = countCodePoints(root.text);
+			const slice = sliceStringToFitBytes(root.text, 0, MAX_READ_BYTES - 2000);
 			return {
 				view: "full",
 				thread_id: root.thread_id,
@@ -449,7 +450,7 @@ function queryRead(
 					...metadata(root),
 					text: slice.text,
 					offset_chars: 0,
-					n_chars: chars.length,
+					n_chars: totalChars,
 					truncated: true,
 				},
 				results: [],
@@ -514,8 +515,8 @@ function queryRead(
 			);
 			const room = MAX_READ_BYTES - emptyBytes - 400;
 			if (room >= 4000) {
-				const chars = Array.from(firstReply.text);
-				const slice = sliceCharsToFitBytes(chars, 0, room);
+				const totalChars = countCodePoints(firstReply.text);
+				const slice = sliceStringToFitBytes(firstReply.text, 0, room);
 				const olderCount = replyCount - 1;
 				return {
 					...base,
@@ -524,7 +525,7 @@ function queryRead(
 							...metadata(firstReply),
 							text: slice.text,
 							offset_chars: 0,
-							n_chars: chars.length,
+							n_chars: totalChars,
 							truncated: true,
 						},
 					],
