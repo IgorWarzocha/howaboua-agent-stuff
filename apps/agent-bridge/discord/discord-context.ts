@@ -10,6 +10,13 @@ import {
 import type { ChannelMessage } from "./types.ts";
 
 const PAGE = 100;
+const MAX_HISTORY_PAGES = 8;
+const DISCORD_EPOCH = 1420070400000n;
+const LARGE_GAP_MS = 60 * 60 * 1000;
+
+function snowflakeTimestamp(id: string): number {
+	return Number((BigInt(id) >> 22n) + DISCORD_EPOCH);
+}
 
 export function replyReference(message: Message): string | null {
 	const ref = message.reference;
@@ -48,11 +55,15 @@ async function fetchMessage(
 	channel: TextBasedChannel,
 	id: string,
 ): Promise<Message | null> {
+	const cached = channel.messages.cache.get(id);
+	if (cached && cached.channelId === channel.id && !cached.partial) {
+		return cached;
+	}
 	try {
 		return await channel.messages.fetch({
 			message: id,
-			cache: false,
-			force: true,
+			cache: true,
+			force: false,
 		});
 	} catch (error) {
 		if (
@@ -109,25 +120,36 @@ export async function recentHistory(
 	return prior;
 }
 
-// Discord returns each page newest first, including when paging forward.
-async function* history(
+async function historyBackward(
 	channel: TextBasedChannel,
-	after: string,
+	beforeId: string,
+	stopAtOrBeforeId: string | null,
 	snapshot: number,
-) {
-	while (true) {
+	maxPages: number,
+): Promise<Message[]> {
+	const collected: Message[] = [];
+	const stopFloor = stopAtOrBeforeId ? BigInt(stopAtOrBeforeId) : null;
+	let before = beforeId;
+	for (let pages = 0; pages < maxPages; pages++) {
 		const page = await channel.messages.fetch({
-			after,
+			before,
 			limit: PAGE,
 			cache: false,
 		});
-		for (const item of [...page.values()].reverse()) {
-			if (item.createdTimestamp > snapshot) return;
-			after = item.id;
-			yield item;
+		let reachedFloor = false;
+		for (const item of page.values()) {
+			if (stopFloor !== null && BigInt(item.id) <= stopFloor) {
+				reachedFloor = true;
+				continue;
+			}
+			if (item.createdTimestamp <= snapshot) collected.push(item);
 		}
-		if (page.size < PAGE) return;
+		const oldest = page.last();
+		if (!oldest || reachedFloor || page.size < PAGE) break;
+		before = oldest.id;
 	}
+	collected.sort((a, b) => Number(BigInt(a.id) - BigInt(b.id)));
+	return collected;
 }
 
 export async function fullConversation(
@@ -139,9 +161,19 @@ export async function fullConversation(
 	const channel = anchor.channel;
 	const snapshot = Date.now();
 	const entries = new Map(requests.map((item) => [item.id, item]));
+	const newestId = requests.reduce(
+		(max, item) => (BigInt(item.id) > BigInt(max) ? item.id : max),
+		anchor.id,
+	);
 	if (channel.isThread()) {
-		for await (const item of history(channel, "0", snapshot))
-			entries.set(item.id, item);
+		const recent = await historyBackward(
+			channel,
+			newestId,
+			null,
+			snapshot,
+			MAX_HISTORY_PAGES,
+		);
+		for (const item of recent) entries.set(item.id, item);
 		const existing = entries.get(channel.id);
 		const parent = channel.parent;
 		if (
@@ -164,13 +196,70 @@ export async function fullConversation(
 				if (parent) entries.set(id, parent);
 			}
 		}
+		if (anchor.id !== rootId) {
+			for await (const { id, parent } of replyAncestors(anchor)) {
+				if (parent) entries.set(id, parent);
+				if (id === rootId || id === first) break;
+			}
+		}
 		// Saved IDs bridge gaps left by deleted tracked replies.
 		const members = new Set([first, ...entries.keys(), ...trackedIds]);
-		for await (const item of history(channel, first, snapshot)) {
+		const gapMs = snowflakeTimestamp(newestId) - snowflakeTimestamp(first);
+		const ingestItem = (item: Message) => {
 			const ref = replyReference(item);
 			if (members.has(item.id) || (ref && members.has(ref))) {
 				entries.set(item.id, item);
 				members.add(item.id);
+			}
+		};
+		if (gapMs > LARGE_GAP_MS) {
+			const recent = await historyBackward(
+				channel,
+				newestId,
+				first,
+				snapshot,
+				MAX_HISTORY_PAGES,
+			);
+			for (const item of recent) ingestItem(item);
+		} else {
+			const forwardBudget = Math.floor(MAX_HISTORY_PAGES / 2);
+			let lastSeenId = first;
+			let pagesUsed = 0;
+			let reachedEnd = false;
+			let after = first;
+			while (pagesUsed < forwardBudget) {
+				pagesUsed++;
+				const page = await channel.messages.fetch({
+					after,
+					limit: PAGE,
+					cache: false,
+				});
+				for (const item of [...page.values()].reverse()) {
+					if (item.createdTimestamp > snapshot) {
+						reachedEnd = true;
+						break;
+					}
+					after = item.id;
+					lastSeenId = item.id;
+					ingestItem(item);
+				}
+				if (reachedEnd || page.size < PAGE) {
+					reachedEnd = true;
+					break;
+				}
+			}
+			if (!reachedEnd && BigInt(lastSeenId) < BigInt(newestId)) {
+				const remainingPages = MAX_HISTORY_PAGES - pagesUsed;
+				if (remainingPages > 0) {
+					const recent = await historyBackward(
+						channel,
+						newestId,
+						lastSeenId,
+						snapshot,
+						remainingPages,
+					);
+					for (const item of recent) ingestItem(item);
+				}
 			}
 		}
 	}

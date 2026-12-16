@@ -34,6 +34,7 @@ export class MonitorExtensionMessages {
 	private generation = 0;
 	private panels: PaneInfo[] = [];
 	private key = "";
+	private watchedPaths = new Set<string>();
 	private controller: AbortController | undefined;
 	private unsubscribe: (() => void) | undefined;
 	private refreshTail = Promise.resolve();
@@ -56,6 +57,7 @@ export class MonitorExtensionMessages {
 		this.context = undefined;
 		this.panels = [];
 		this.key = "";
+		this.watchedPaths.clear();
 		this.controller?.abort();
 		this.unsubscribe?.();
 		this.unsubscribe = undefined;
@@ -77,6 +79,7 @@ export class MonitorExtensionMessages {
 				...new Set(this.panels.map((panel) => sessionPath(panel)!)),
 			].sort();
 			const key = JSON.stringify(paths);
+			const addedPaths = paths.filter((path) => !this.watchedPaths.has(path));
 			if (key !== this.key) {
 				this.controller?.abort();
 				this.unsubscribe?.();
@@ -94,6 +97,7 @@ export class MonitorExtensionMessages {
 							if (controller.signal.aborted) return;
 							controller.abort();
 							this.key = "";
+							this.watchedPaths.clear();
 							this.warning(error);
 						},
 						controller.signal,
@@ -106,9 +110,10 @@ export class MonitorExtensionMessages {
 					this.warned = false;
 				}
 				this.key = key;
+				this.watchedPaths = new Set(paths);
 			}
-			// Subscribe before reading to cover changes during setup and restoration.
-			for (const path of paths) this.check(path);
+			// Subscribe before reading newly added paths; fs.watch handles ongoing updates.
+			for (const path of addedPaths) this.check(path);
 		};
 		this.refreshTail = this.refreshTail.then(update, update).catch((error) => {
 			if (generation === this.generation) this.warning(error);
@@ -128,11 +133,28 @@ export class MonitorExtensionMessages {
 		void (async () => {
 			while (check.dirty && generation === this.generation && this.context) {
 				check.dirty = false;
-				for (const panel of this.panels.filter(
-					(panel) => sessionPath(panel) === path,
-				)) {
-					if (!this.options.state.byTerminal(panel.terminal_id)) continue;
-					const current = await getAgent(
+				const matchingPanels = this.panels.filter(
+					(panel) =>
+						sessionPath(panel) === path &&
+						this.options.state.byTerminal(panel.terminal_id),
+				);
+				if (!matchingPanels.length) continue;
+				const view = await this.options.reader.view(path);
+				if (generation !== this.generation || !this.context) return;
+				const messages = view.extensionMessages ?? [];
+				const activeKeys = new Set(messages.map(extensionMessageKey));
+				for (const panel of matchingPanels) {
+					const before = this.options.state.byTerminal(panel.terminal_id);
+					if (!before || before.paneId !== panel.pane_id) continue;
+					const notified = before.notifiedExtensionMessages ?? [];
+					const needsPrune = notified.some((key) => !activeKeys.has(key));
+					const pendingToNotify = messages.filter(
+						(message) =>
+							!message.blocking &&
+							!notified.includes(extensionMessageKey(message)),
+					);
+					if (!needsPrune && !pendingToNotify.length) continue;
+					const after = await getAgent(
 						this.options.client,
 						panel.pane_id,
 					).catch((error: unknown) => {
@@ -140,22 +162,10 @@ export class MonitorExtensionMessages {
 						if (isMissingAgent(error)) return undefined;
 						throw error;
 					});
-					if (!current) continue;
-					if (!sameAgentIdentity(panel, current)) continue;
-					const view = await this.options.reader.view(path);
-					if (generation !== this.generation || !this.context) return;
-					const after = await getAgent(
-						this.options.client,
-						panel.pane_id,
-					).catch((error: unknown) => {
-						if (isMissingAgent(error)) return undefined;
-						throw error;
-					});
 					if (generation !== this.generation || !this.context) return;
 					if (!after || !sameAgentIdentity(panel, after)) continue;
-					const record = this.options.state.byTerminal(current.terminal_id);
-					if (!record || record.paneId !== current.pane_id) continue;
-					const messages = view.extensionMessages ?? [];
+					const record = this.options.state.byTerminal(after.terminal_id);
+					if (!record || record.paneId !== after.pane_id) continue;
 					let changed = this.options.state.retainExtensionNotifications(
 						record.terminalId,
 						messages.map(extensionMessageKey),
@@ -165,7 +175,7 @@ export class MonitorExtensionMessages {
 						if (message.blocking) continue;
 						const key = extensionMessageKey(message);
 						if (record.notifiedExtensionMessages?.includes(key)) continue;
-						this.options.notify(this.context, record, current, message);
+						this.options.notify(this.context, record, after, message);
 						changed =
 							this.options.state.markExtensionMessage(record.terminalId, key) ||
 							changed;

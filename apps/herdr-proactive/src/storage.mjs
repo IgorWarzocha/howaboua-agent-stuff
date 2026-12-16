@@ -37,7 +37,10 @@ export function stateChangePath(coreId, root, env = process.env) {
 
 export async function notifyStateChange(coreId, root, env = process.env) {
 	try {
-		await atomicText(stateChangePath(coreId, root, env), randomUUID());
+		// Change markers only notify observers; durable state lives in SQLite WAL.
+		await atomicText(stateChangePath(coreId, root, env), randomUUID(), {
+			sync: false,
+		});
 	} catch (error) {
 		throw new Error(
 			`State was saved but observers could not be notified: ${error.message}`,
@@ -46,14 +49,14 @@ export async function notifyStateChange(coreId, root, env = process.env) {
 	}
 }
 
-async function atomicText(path, value) {
+async function atomicText(path, value, { sync = true } = {}) {
 	await mkdir(dirname(path), { recursive: true, mode: 0o700 });
 	const temporary = join(dirname(path), `.proactive-${randomUUID()}.tmp`);
 	try {
 		const file = await open(temporary, "wx", 0o600);
 		try {
 			await file.writeFile(value + "\n");
-			await file.sync();
+			if (sync) await file.sync();
 		} finally {
 			await file.close();
 		}
@@ -165,12 +168,20 @@ function validateControl(value, path) {
 	return value;
 }
 
-export async function readControl(coreId, root, env = process.env) {
+export async function readControl(
+	coreId,
+	root,
+	env = process.env,
+	existingDatabase = null,
+) {
 	const path = workspaceDatabasePath(coreId, root, env);
-	const database = openWorkspaceDatabase(path, {
-		readOnly: true,
-		create: false,
-	});
+	const owned = !existingDatabase;
+	const database =
+		existingDatabase ??
+		openWorkspaceDatabase(path, {
+			readOnly: true,
+			create: false,
+		});
 	try {
 		const snapshot = database?.readControl() ?? {
 			value: { version: 1, policies: {}, reset: null },
@@ -178,19 +189,27 @@ export async function readControl(coreId, root, env = process.env) {
 		};
 		return { ...snapshot, value: validateControl(snapshot.value, path), path };
 	} finally {
-		database?.close();
+		if (owned) database?.close();
 	}
 }
 
-export function controlRevision(coreId, root, env = process.env) {
-	const database = openWorkspaceDatabase(
-		workspaceDatabasePath(coreId, root, env),
-		{ readOnly: true, create: false },
-	);
+export function controlRevision(
+	coreId,
+	root,
+	env = process.env,
+	existingDatabase = null,
+) {
+	const owned = !existingDatabase;
+	const database =
+		existingDatabase ??
+		openWorkspaceDatabase(workspaceDatabasePath(coreId, root, env), {
+			readOnly: true,
+			create: false,
+		});
 	try {
 		return database?.readControlRevision() ?? 0;
 	} finally {
-		database?.close();
+		if (owned) database?.close();
 	}
 }
 

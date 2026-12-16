@@ -43,8 +43,12 @@ export async function serve(env = process.env) {
 			observedAt: Date.now(),
 			error: null,
 		};
-		const catalog = new Catalog(core, hello.core.id, env, (space) =>
-			engine.filesChanged(space),
+		const catalog = new Catalog(
+			core,
+			hello.core.id,
+			env,
+			(space) => engine.filesChanged(space),
+			(root) => state.databaseForRoot(root),
 		);
 		engine = new Engine(core, state, catalog, stop);
 		subscription.on("notification", (message) => {

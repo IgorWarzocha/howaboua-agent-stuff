@@ -46,8 +46,8 @@ function sequence(value: unknown): number {
 	return value;
 }
 
-export function response(message: CoreObject): unknown {
-	if (message["jsonrpc"] !== "2.0" || message["id"] !== 1) {
+export function response(message: CoreObject, expectedId = 1): unknown {
+	if (message["jsonrpc"] !== "2.0" || message["id"] !== expectedId) {
 		throw new Error("Invalid Core JSON-RPC response");
 	}
 	if ("error" in message === "result" in message) {

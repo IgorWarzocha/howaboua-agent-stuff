@@ -121,21 +121,70 @@ export async function dispatch(ctx, store, { job, prompt, expected = 'idle', sta
   return store.save(job, refused.includes(result.code) ? 'failed' : 'uncertain', result.code);
 }
 
-export async function observe(ctx, job, signal) {
+const REMOTE_WORKING_INSPECT_MS = 8000;
+const remoteObserveState = new Map();
+
+function noteRemoteObserve(job, turn, status) {
+  if (job.machine_id === 'local') return;
+  if (status !== 'working') {
+    remoteObserveState.delete(job.id);
+    return;
+  }
+  remoteObserveState.set(job.id, { at: Date.now(), turn, status });
+  if (remoteObserveState.size > 256) {
+    const oldest = remoteObserveState.keys().next().value;
+    if (oldest !== undefined) remoteObserveState.delete(oldest);
+  }
+}
+
+export async function observe(ctx, job, signal, { background = false } = {}) {
+  let prefetchedRecord;
+  if (background && job.machine_id !== 'local' && job.state === 'running' && job.cursor?.user) {
+    const previous = remoteObserveState.get(job.id);
+    if (previous && previous.status === 'working' && Date.now() - previous.at < REMOTE_WORKING_INSPECT_MS) {
+      const pane = await ctx.coreBackend.pane(job.pane_id.slice(5), signal);
+      const record = await terminal(ctx, pane, signal);
+      prefetchedRecord = record;
+      job.observed_turn = record.turn;
+      if (record.state === 'live' && record.status?.state === 'working' &&
+          sessionPath(record) === job.path && record.turn === previous.turn) {
+        return ['running'];
+      }
+    }
+  }
   const { cursor, reason } = await inspectJob(ctx, job, signal);
   job.cursor = cursor;
-  if (cursor.message) return ['completed'];
-  if (reason) return ['failed', reason];
-  const pane = await ctx.coreBackend.pane(job.pane_id.slice(5), signal);
-  const record = await terminal(ctx, pane, signal);
+  if (cursor.message) {
+    remoteObserveState.delete(job.id);
+    return ['completed'];
+  }
+  if (reason) {
+    remoteObserveState.delete(job.id);
+    return ['failed', reason];
+  }
+  const record = prefetchedRecord ?? await terminal(ctx, await ctx.coreBackend.pane(job.pane_id.slice(5), signal), signal);
   job.observed_turn = record.turn;
-  if (record.state === 'finished') return ['uncertain', 'terminal_finished'];
-  if (sessionPath(record) !== job.path) return ['uncertain', 'session_changed'];
-  if (record.status.state === 'blocked') return ['blocked', 'target_blocked'];
-  if (record.status.state === 'error') return cursor.retry ? ['failed', 'assistant_error'] : ['uncertain', 'target_error'];
+  if (record.state === 'finished') {
+    remoteObserveState.delete(job.id);
+    return ['uncertain', 'terminal_finished'];
+  }
+  if (sessionPath(record) !== job.path) {
+    remoteObserveState.delete(job.id);
+    return ['uncertain', 'session_changed'];
+  }
+  if (record.status.state === 'blocked') {
+    remoteObserveState.delete(job.id);
+    return ['blocked', 'target_blocked'];
+  }
+  if (record.status.state === 'error') {
+    remoteObserveState.delete(job.id);
+    return cursor.retry ? ['failed', 'assistant_error'] : ['uncertain', 'target_error'];
+  }
   if (cursor.user) {
+    noteRemoteObserve(job, record.turn, record.status.state);
     return record.status.state === 'working' ? ['running'] : ['uncertain', 'no_final_reply'];
   }
+  remoteObserveState.delete(job.id);
   if (job.turn === undefined) return ['uncertain', 'unconfirmed_send'];
   if (record.turn > job.turn || (record.status.state !== 'working' && Date.now() - Date.parse(job.created_at) > 60000)) {
     return ['uncertain', 'no_request_record'];

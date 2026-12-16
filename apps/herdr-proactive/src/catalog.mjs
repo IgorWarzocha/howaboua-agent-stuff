@@ -12,17 +12,25 @@ import {
 import { binding } from "./config.mjs";
 
 export class Catalog {
-	constructor(core, coreId, env = process.env, changed = null) {
+	constructor(
+		core,
+		coreId,
+		env = process.env,
+		changed = null,
+		getDatabase = null,
+	) {
 		this.core = core;
 		this.coreId = coreId;
 		this.env = env;
 		this.changed = changed;
+		this.getDatabase = getDatabase;
 		this.workspaces = [];
 		this.roots = new Map();
 		this.snapshots = new Map();
 		this.watchers = new Map();
 		this.watchErrors = new Map();
 		this.discoveryErrors = [];
+		this.workspaceSignature = null;
 	}
 
 	rootForSpace(space) {
@@ -104,6 +112,15 @@ export class Catalog {
 						failed(error);
 					}
 				}
+		const nextSignature = JSON.stringify({
+			workspaces: this.workspaces
+				.map((item) => [item.id, item.root])
+				.sort(([a], [b]) => a.localeCompare(b)),
+			errors: this.discoveryErrors,
+		});
+		const changed = this.workspaceSignature !== nextSignature;
+		this.workspaceSignature = nextSignature;
+		return changed;
 	}
 
 	async refresh(terminals, space = null, bindNew = false) {
@@ -112,7 +129,12 @@ export class Catalog {
 			if (space && path !== root) continue;
 			try {
 				const files = await readWorkspace(path, workspace.id);
-				let control = await readControl(this.coreId, path, this.env);
+				let control = await readControl(
+					this.coreId,
+					path,
+					this.env,
+					this.getDatabase?.(path) ?? null,
+				);
 				if (bindNew) {
 					const missing = files.policies.filter(
 						(policy) =>
@@ -213,8 +235,12 @@ export class Catalog {
 	current(policy, job = null) {
 		try {
 			if (
-				controlRevision(this.coreId, policy.root, this.env) !==
-				policy.controlRevision
+				controlRevision(
+					this.coreId,
+					policy.root,
+					this.env,
+					this.getDatabase?.(policy.root) ?? null,
+				) !== policy.controlRevision
 			)
 				return false;
 			if (job && fingerprint(readFileSync(job.path, "utf8")) !== job.revision)

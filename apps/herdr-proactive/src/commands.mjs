@@ -14,72 +14,98 @@ import { openWorkspaceDatabase } from "./database.mjs";
 import { processAlive } from "./state.mjs";
 import { activitySummary, emptyActivity } from "./activity.mjs";
 
-export async function openCatalog(core, coreId, env, space = null) {
+export async function openCatalog(
+	core,
+	coreId,
+	env,
+	space = null,
+	getDatabase = null,
+) {
 	const terminals = (await core.call("terminal.list")).terminals.filter(
 		(t) => !t.address.includes("/"),
 	);
-	const catalog = new Catalog(core, coreId, env);
+	const catalog = new Catalog(core, coreId, env, null, getDatabase);
 	await catalog.discover(terminals);
 	await catalog.refresh(terminals, space);
 	return { catalog, terminals };
 }
 
 export async function status(core, coreId, env) {
-	const { catalog, terminals } = await openCatalog(core, coreId, env);
-	const serviceDatabase = openWorkspaceDatabase(
-		serviceDatabasePath(coreId, env),
-		{ readOnly: true, create: false },
-	);
-	let service;
-	try {
-		service = serviceDatabase?.readService().service ?? {};
-	} finally {
-		serviceDatabase?.close();
-	}
-	const runtime = {},
-		activity = {};
-	for (const [root, workspace] of catalog.roots) {
-		const path = workspaceDatabasePath(coreId, root, env);
-		let database;
-		try {
-			database = openWorkspaceDatabase(path, { readOnly: true, create: false });
-			Object.assign(runtime, database?.readRuntime().policies ?? {});
-			const learned = database?.readActivity() ?? emptyActivity();
-			const summary = activitySummary(learned, Date.now());
-			for (const alias of catalog.workspaces.filter(
-				(item) => item.root === root,
-			))
-				activity[alias.id] = summary;
-		} catch (error) {
-			catalog.discoveryErrors.push({
-				space: workspace.id,
-				path,
-				message: error.message,
-			});
-		} finally {
-			database?.close();
+	const opened = new Map();
+	const databaseForRoot = (root) => {
+		if (!opened.has(root)) {
+			opened.set(
+				root,
+				openWorkspaceDatabase(workspaceDatabasePath(coreId, root, env), {
+					readOnly: true,
+					create: false,
+				}),
+			);
 		}
-	}
-	return {
-		service: {
-			running: service.coreId === coreId && processAlive(service.pid),
-			observedAt: service.observedAt ?? null,
-			error: service.error ?? null,
-		},
-		policies: catalog.policies,
-		workspaces: catalog.workspaces,
-		runtime,
-		activity,
-		errors: catalog.errors,
-		terminals: terminals
-			.filter((t) => t.state === "live" && t.reported && t.status)
-			.map((t) => ({
-				address: t.address,
-				name: t.name || t.title || t.address,
-				space: t.labels?.["herdr.space"] ?? null,
-				status: t.status.state,
-			})),
+		return opened.get(root);
 	};
+	try {
+		const { catalog, terminals } = await openCatalog(
+			core,
+			coreId,
+			env,
+			null,
+			databaseForRoot,
+		);
+		const serviceDatabase = openWorkspaceDatabase(
+			serviceDatabasePath(coreId, env),
+			{ readOnly: true, create: false },
+		);
+		let service;
+		try {
+			service = serviceDatabase?.readService().service ?? {};
+		} finally {
+			serviceDatabase?.close();
+		}
+		const runtime = {},
+			activity = {};
+		for (const [root, workspace] of catalog.roots) {
+			const path = workspaceDatabasePath(coreId, root, env);
+			try {
+				const database = databaseForRoot(root);
+				Object.assign(runtime, database?.readRuntime().policies ?? {});
+				const learned = database?.readActivity() ?? emptyActivity();
+				const summary = activitySummary(learned, Date.now());
+				for (const alias of catalog.workspaces.filter(
+					(item) => item.root === root,
+				))
+					activity[alias.id] = summary;
+			} catch (error) {
+				catalog.discoveryErrors.push({
+					space: workspace.id,
+					path,
+					message: error.message,
+				});
+			}
+		}
+		return {
+			service: {
+				running: service.coreId === coreId && processAlive(service.pid),
+				observedAt: service.observedAt ?? null,
+				error: service.error ?? null,
+			},
+			policies: catalog.policies,
+			workspaces: catalog.workspaces,
+			runtime,
+			activity,
+			errors: catalog.errors,
+			terminals: terminals
+				.filter((t) => t.state === "live" && t.reported && t.status)
+				.map((t) => ({
+					address: t.address,
+					name: t.name || t.title || t.address,
+					space: t.labels?.["herdr.space"] ?? null,
+					status: t.status.state,
+				})),
+		};
+	} finally {
+		for (const database of opened.values()) database?.close();
+	}
 }
 
 export async function command(core, coreId, env, action, input) {

@@ -189,9 +189,13 @@ function toRpc(args) {
   }
 }
 
+const CATALOGUE_TTL_MS = 5000;
+
 // The runner owns the pinned session, isolated environment and subprocess slots.
 // This adapter owns only the public-to-Core contract; it never retries mutations.
 export function createCoreBackend(runner) {
+  let cachedCatalogue;
+  function invalidateCatalogue() { cachedCatalogue = undefined; }
   async function call(args, signal, budget) {
     if (typeof runner.rpc === 'function') {
       const mapped = toRpc(args);
@@ -211,15 +215,32 @@ export function createCoreBackend(runner) {
     return { ...result, stdout };
   }
 
-  async function catalogue(signal) {
+  async function catalogue(signal, { fresh = false } = {}) {
+    if (!fresh && cachedCatalogue && Date.now() < cachedCatalogue.expiresAt) {
+      return cachedCatalogue.rows;
+    }
     const result = await call(['machine', 'ls'], signal);
     if (result.code !== 'ok') throw new BridgeError(result.code, result.next);
-    return machineCatalogue(json(result).machines);
+    const rows = machineCatalogue(json(result).machines);
+    cachedCatalogue = { rows, expiresAt: Date.now() + CATALOGUE_TTL_MS };
+    return rows;
   }
 
   async function machine(selector, signal) {
     if (selector === 'local') return LOCAL_MACHINE;
-    const selected = selectMachine(await catalogue(signal), selector);
+    const fromCache = Boolean(cachedCatalogue && Date.now() < cachedCatalogue.expiresAt);
+    let rows = await catalogue(signal);
+    let selected;
+    try {
+      selected = selectMachine(rows, selector);
+    } catch (error) {
+      if (fromCache && error instanceof BridgeError && error.code === 'invalid_arguments') {
+        rows = await catalogue(signal, { fresh: true });
+        selected = selectMachine(rows, selector);
+      } else {
+        throw error;
+      }
+    }
     requireConnected(selected);
     return selected;
   }
@@ -239,16 +260,31 @@ export function createCoreBackend(runner) {
       requireData(data.machines === undefined || Array.isArray(data.machines));
       // `hc ls` deliberately projects machine health without permanent IDs.
       // Only the catalogue can turn its alias-prefixed rows into durable IDs.
-      const machines = data.machines?.length ? await catalogue(signal) : [];
-      const panes = [], ids = new Set();
-      for (const row of data.terminals) {
-        requireData(object(row) && typeof row.address === 'string');
-        const pane = summary(row, machines);
-        requireData(!ids.has(pane.pane_id));
-        ids.add(pane.pane_id);
-        if (!selected || pane.machine_id === selected.id) panes.push(pane);
+      const buildPanes = machines => {
+        const panes = [], ids = new Set();
+        for (const row of data.terminals) {
+          requireData(object(row) && typeof row.address === 'string');
+          const pane = summary(row, machines);
+          requireData(!ids.has(pane.pane_id));
+          ids.add(pane.pane_id);
+          if (!selected || pane.machine_id === selected.id) panes.push(pane);
+        }
+        panes.sort((a, b) => a.pane_id.localeCompare(b.pane_id));
+        return panes;
+      };
+      const fromCache = Boolean(cachedCatalogue && Date.now() < cachedCatalogue.expiresAt);
+      let machines = data.machines?.length ? await catalogue(signal) : [];
+      let panes;
+      try {
+        panes = buildPanes(machines);
+      } catch (error) {
+        if (data.machines?.length && fromCache && error instanceof BridgeError && error.code === 'invalid_arguments') {
+          machines = await catalogue(signal, { fresh: true });
+          panes = buildPanes(machines);
+        } else {
+          throw error;
+        }
       }
-      panes.sort((a, b) => a.pane_id.localeCompare(b.pane_id));
       return output(result, { panes, machines: [LOCAL_MACHINE, ...machines] });
     });
   }
@@ -356,15 +392,27 @@ export function createCoreBackend(runner) {
       const result = await call([verb === 'close' ? 'kill' : 'get', id], signal);
       if (result.code !== 'ok') return { ...result, stdout: '' };
       const data = json(result);
+      const parseRecord = async (data) => {
+        try {
+          return record(data, pane);
+        } catch (error) {
+          if (pane.machine_id !== 'local' && error instanceof BridgeError && error.code === 'invalid_arguments') {
+            const rows = await catalogue(signal, { fresh: true });
+            const current = rows.find(m => m.id === pane.machine_id);
+            if (current) return record(data, { ...pane, machine_name: current.name });
+          }
+          throw error;
+        }
+      };
       if (verb === 'reply') {
         const path = data?.labels?.['pi.session_file'];
         if (data?.status?.app !== 'pi' || typeof path !== 'string' || extname(path) !== '.jsonl') throw new BridgeError('reply_unavailable');
-        const metadata = record(data, pane);
+        const metadata = await parseRecord(data);
         if (pane.machine_id !== 'local') return readRemoteSessionReply(call, pane, path, options, signal, metadata.agent_status);
         if (!isAbsolute(path)) throw new BridgeError('reply_unavailable');
         return readSessionReply(path, pane, options, signal, metadata.agent_status);
       }
-      const metadata = record(data, pane);
+      const metadata = await parseRecord(data);
       return output({ ...result, pane_id: pane.pane_id, state: metadata.agent_status }, metadata);
     });
   }
@@ -404,5 +452,5 @@ export function createCoreBackend(runner) {
         ? { next: 'The program was created, but its template task was not delivered. Inspect this pane before sending input.' } : {}) }, pane);
     });
   }
-  return { directory, execute, spawn, machine, pane, call, catalogue, summary };
+  return { directory, execute, spawn, machine, pane, call, catalogue, invalidateCatalogue, summary };
 }

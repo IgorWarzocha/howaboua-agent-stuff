@@ -14,7 +14,30 @@ const ok = value => ({ code: 'ok', exit_code: 0, stdout: JSON.stringify(value), 
 function invalid() { throw new BridgeError('invalid_arguments', GUIDE); }
 function summary({ members, ...watch }) { return watch; }
 
-function history(store, args) {
+const MACHINE_ID = /^[a-f0-9]{32}$/;
+const WORKSPACE_STRUCTURAL_EVENTS = new Set(['created', 'labels', 'removed']);
+
+export function terminalEventMatches(paneId, terminals) {
+  if (!paneId || !paneId.startsWith('core:')) return false;
+  const addr = paneId.slice(5);
+  const slash = addr.indexOf('/');
+  for (const raw of terminals) {
+    const rawSlash = raw.indexOf('/');
+    if (rawSlash === -1) {
+      if (slash === -1 && addr === raw) return true;
+      continue;
+    }
+    if (slash === -1) continue;
+    const rawMachine = raw.slice(0, rawSlash);
+    const rawLocal = raw.slice(rawSlash + 1);
+    if (addr.slice(slash + 1) !== rawLocal) continue;
+    // Match exact durable machine ID when present, or any remote machine when the event used an alias.
+    if (!MACHINE_ID.test(rawMachine) || addr.slice(0, slash) === rawMachine) return true;
+  }
+  return false;
+}
+
+function history(store, watches, args) {
   const id = args[0] && args[0] !== '--before' ? args.shift() : null;
   if (id !== null && !/^(job|watch)-[a-f0-9]{32}$/.test(id)) invalid();
   let before = Number.MAX_SAFE_INTEGER;
@@ -22,7 +45,7 @@ function history(store, args) {
     if (args.length !== 2 || args[0] !== '--before' || !/^[1-9]\d*$/.test(args[1]) || !Number.isSafeInteger(Number(args[1]))) invalid();
     before = Number(args[1]);
   }
-  const watch = store.all().find(w => w.id === id);
+  const watch = id ? watches.get(id) : undefined;
   const activity = store.history(watch?.kind === 'job' ? watch.target : id, before);
   return ok({ activity, ...(activity.length === 50 ? { next_before: activity.at(-1).seq } : {}) });
 }
@@ -38,6 +61,9 @@ export function createWatches(ctx) {
   const drain = createDelivery(cfg, store, signal);
   const stream = createStream(ctx.core, wake);
   let running = false, scanning = false, dirty = false, timer, scheduled = false;
+  let pendingFull = false;
+  const pendingTerminals = new Set();
+  const pendingTypes = new Set();
   const watches = new Map(store.all().map(w => [w.id, w]));
 
   function save(watch, events) {
@@ -68,24 +94,63 @@ export function createWatches(ctx) {
     const events = transitions(watch, next);
     save({ ...next, updated_at: new Date().toISOString() }, events);
   }
-  function wake() {
-    if (!running || scheduled) return;
+  function wake(hint) {
+    if (hint?.invalidateCatalogue) ctx.coreBackend?.invalidateCatalogue?.();
+    if (!hint || hint.full || typeof hint.terminal !== 'string' || !hint.terminal) {
+      pendingFull = true;
+      pendingTerminals.clear();
+      pendingTypes.clear();
+    } else if (!pendingFull) {
+      pendingTerminals.add(hint.terminal);
+      if (hint.type) pendingTypes.add(hint.type);
+      if (pendingTerminals.size > 32) {
+        pendingFull = true;
+        pendingTerminals.clear();
+        pendingTypes.clear();
+      }
+    }
+    if (!running) return;
     if (scanning) { dirty = true; return; }
+    if (scheduled) return;
     clearTimeout(timer);
     scheduled = true;
-    timer = setTimeout(scan, 200).unref();
+    timer = setTimeout(() => scan(false), 200).unref();
   }
-  async function scan() {
+  function watchAffected(watch, terminals, eventTypes) {
+    if (watch.kind === 'terminal') return terminalEventMatches(watch.target, terminals);
+    if (watch.kind === 'workspace') {
+      if (!watch.members?.length) return true;
+      for (const type of eventTypes) {
+        if (WORKSPACE_STRUCTURAL_EVENTS.has(type)) return true;
+      }
+      return watch.members.some(m => terminalEventMatches(m.id, terminals));
+    }
+    if (watch.kind === 'job') {
+      const job = ctx.jobs.get(watch.target);
+      return !job || terminalEventMatches(job.pane_id, terminals);
+    }
+    return false;
+  }
+  async function scan(backstop = false) {
     scanning = true;
     scheduled = dirty = false;
+    const isFull = backstop || pendingFull || pendingTerminals.size === 0;
+    const terminals = isFull ? null : new Set(pendingTerminals);
+    const eventTypes = isFull ? null : new Set(pendingTypes);
+    pendingFull = false;
+    pendingTerminals.clear();
+    pendingTypes.clear();
     try {
       const active = [...watches.values()].filter(w => !w.paused);
       const jobs = ctx.jobs.active();
       if (jobs || active.some(w => w.kind !== 'job')) stream.start();
       else stream.stop();
-      if (jobs) await ctx.jobs.refresh(signal);
-      const read = targets(ctx, signal);
-      for (const watch of active) {
+      if (jobs) await ctx.jobs.refresh(signal, isFull ? undefined : { terminals, eventTypes });
+      const selected = isFull ? active : active.filter(w => watchAffected(w, terminals, eventTypes));
+      const terminalCount = selected.reduce((n, w) => n + (w.kind === 'terminal' ? 1 : 0), 0);
+      const hasWorkspace = selected.some(w => w.kind === 'workspace');
+      const read = targets(ctx, signal, { preferDirectory: terminalCount > 1 || hasWorkspace });
+      for (const watch of selected) {
         if (signal.aborted) return;
         try { await sample(watch, read); }
         catch (error) {
@@ -99,15 +164,19 @@ export function createWatches(ctx) {
     } finally {
       scanning = false;
       if (running) {
-        if (dirty) wake();
-        else timer = setTimeout(scan, cfg.watchPollMs ?? 30000).unref();
+        if (dirty) {
+          scheduled = true;
+          timer = setTimeout(() => scan(false), 200).unref();
+        } else {
+          timer = setTimeout(() => scan(true), cfg.watchPollMs ?? 30000).unref();
+        }
       }
     }
   }
 
   async function execute([, action, ...args], request, machine) {
     if (machine && action !== 'add') invalid();
-    if (action === 'history') return history(store, args);
+    if (action === 'history') return history(store, watches, args);
     if (action === 'list' && !args.length) return ok({
       watches: [...watches.values()].map(summary), stream: stream.status(), relay: store.relay, pending: store.pending(),
     });
