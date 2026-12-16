@@ -29,7 +29,6 @@ export function drawRoster(frame: BoardFrame) {
 		room,
 		show,
 	} = frame;
-	const compact = height < 36 || s.zoom;
 	const title = "Swarm board  “" + flat(data.task) + "”";
 	const tail =
 		" · " +
@@ -41,21 +40,8 @@ export function drawRoster(frame: BoardFrame) {
 					s.follow ? "success" : "muted",
 					"[follow: " + (s.follow ? "on" : "off") + "]",
 				));
-	const bee = fg("warning", "◖") + fg("muted", "▰") + fg("warning", "◗");
-	const gold = (line: string) => fg("warning", line);
-	const prefix = compact
-		? ""
-		: "  " +
-			gold("█▪██") +
-			muted("█") +
-			gold("██") +
-			muted("█") +
-			gold("▌") +
-			"   ";
-	if (!compact) put("   " + gold("╲╱") + muted(" ▄▀▀▄"));
-	const titleWidth = Math.max(1, width - visibleWidth(prefix + tail));
-	put(prefix + truncateToWidth(title, titleWidth, "…") + tail, { action: "f" });
-	if (!compact) put("   " + gold("▀▀▀") + muted("▀") + gold("▀▀") + muted("▀"));
+	const titleWidth = Math.max(1, width - visibleWidth(tail));
+	put(truncateToWidth(title, titleWidth, "…") + tail, { action: "f" });
 	if (data.question)
 		put(fg("warning", "Needs you · " + flat(data.question)), {
 			action: "escape",
@@ -131,9 +117,6 @@ export function drawRoster(frame: BoardFrame) {
 				? Math.ceil(members.length / cols)
 				: Math.floor(s.member / cols);
 		const first = Math.max(0, Math.min(focus, count - slots));
-		const cards =
-			!compact &&
-			Math.ceil(members.length / cols) * 3 + Number(!!retired.length) <= slots;
 		for (let r = first; r < Math.min(count, first + slots); r++) {
 			if (r * cols >= members.length) {
 				put(
@@ -148,51 +131,20 @@ export function drawRoster(frame: BoardFrame) {
 				);
 			} else {
 				const group = members.slice(r * cols, (r + 1) * cols);
-				for (let line = 0; line < (cards ? 3 : 1); line++)
-					put(
-						group
-							.map((m, j) => {
-								const active = s.pane === "roster" && s.member === r * cols + j;
-								if (cards) {
-									const last = data.posts.findLast((p) => p.author === m.agent);
-									if (line === 0)
-										return fit(
-											(active ? "> " : "  ") +
-												muted(m.status === "working" ? "  ◜◝   " : " z     ") +
-												author(m.agent) +
-												(m === data.members[0] ? gold(" ♛") : ""),
-											cell,
-										);
-									if (line === 1)
-										return fit(
-											"   " +
-												bee +
-												"   " +
-												fg(
-													color(m),
-													(m.status === "working" ? "● " : "○ ") + m.status,
-												),
-											cell,
-										);
-									return fit(
-										"         " +
-											muted(last ? "posted " + clock(last.at) : flat(m.role)),
-										cell,
-									);
-								}
-								return fit(
-									(active ? "> " : "  ") +
-										bee +
-										" " +
-										author(m.agent) +
-										" " +
-										fg(color(m), m.status),
-									cell,
-								);
-							})
-							.join(""),
-						{ pane: "roster", index: r * cols, cell },
+				const cells = group.map((m, j) => {
+					const active = s.pane === "roster" && s.member === r * cols + j;
+					const last = data.posts.findLast((p) => p.author === m.agent);
+					const time = cell >= 29 && last ? clock(last.at) : "";
+					return fit(
+						(active ? "> " : "  ") +
+							fit(author(m.agent), Math.max(1, cell - 19)) +
+							" " +
+							fg(color(m), m.status.padEnd(9)) +
+							muted(time),
+						cell,
 					);
+				});
+				put(cells.join(""), { pane: "roster", index: r * cols, cell });
 			}
 		}
 		if (s.details && s.pane === "roster") {
