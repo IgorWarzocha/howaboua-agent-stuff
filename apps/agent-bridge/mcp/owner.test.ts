@@ -152,10 +152,9 @@ const fixtures: {
 			status: "accepted",
 			reason: "dispatched",
 			persisted: true,
-			retry: false,
 			replay: false,
 			job: { id: "job-" + "a".repeat(32), request: "task-1", state: "sent" },
-			next: "On demand only: herdr_result with job.id. No polling or resubmission.",
+			next: "herdr_result(job.id)",
 		},
 	},
 ];

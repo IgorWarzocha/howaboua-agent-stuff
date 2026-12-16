@@ -6,18 +6,13 @@ type GatewayTool = ReturnType<typeof herdrTools>[number];
 type GatewayPath = GatewayTool["path"];
 
 const refusalAdvice: Record<string, string> = {
-	target_blocked:
-		"Agent blocked on decision. Ask the user to resolve it. Do not resubmit.",
-	target_finished:
-		"Agent exited. Check herdr_targets and confirm new target with the user before submitting a new request.",
-	target_busy:
-		"Agent not ready. Check herdr_targets and notify the user. Do not resubmit.",
-	pane_not_found:
-		"No matching target. Refresh herdr_targets and confirm with the user before submitting a new request.",
-	invalid_arguments:
-		"Bridge rejected arguments. Before new request, check target, workspace, request key and plain-text task.",
-	bridge_unauthorized:
-		"Tell the user: gateway rejected the plugin’s delegation credentials. Do not resubmit.",
+	target_blocked: "Inspect the blocker with herdr_read.",
+	target_finished: "Find a live agent with herdr_targets.",
+	target_busy: "Check agent status with herdr_targets.",
+	pane_not_found: "Refresh herdr_targets.",
+	invalid_arguments: "Check target, workspace, request key and task.",
+	bridge_unauthorized: "Check gateway credentials.",
+	request_conflict: "Use a unique key for each task.",
 };
 
 function delegateGatewayResponse(
@@ -27,25 +22,25 @@ function delegateGatewayResponse(
 	eventsEnabled: boolean,
 ) {
 	const { state } = job;
-	const receipt = { request, persisted: true, retry: false, replay, job };
+	const receipt = { request, persisted: true, replay, job };
 	if (state === "uncertain" || state === "failed" || state === "stopped") {
 		return {
 			...receipt,
 			status: state === "uncertain" ? "unconfirmed" : state,
 			reason: job.reason ?? state,
-			next: "Check herdr_result with job.id. Do not resubmit.",
+			next: "herdr_result(job.id)",
 		};
 	}
 	const next =
 		eventsEnabled && job.watching === true
-			? "Wait for herdr.activity only if this client has an active subscription. Otherwise check on demand. Use herdr_result with job.id. No polling or resubmission."
-			: "On demand only: herdr_result with job.id. No polling or resubmission.";
+			? "herdr_result(job.id) on herdr.activity or on demand"
+			: "herdr_result(job.id)";
 	if (state === "queued") {
 		return {
 			...receipt,
 			status: "queued",
 			reason: "agent_busy",
-			next: "Tell the user: agent busy, assignment queued by bridge. " + next,
+			next,
 		};
 	}
 	if (state === "completed") {
@@ -53,7 +48,7 @@ function delegateGatewayResponse(
 			...receipt,
 			status: "completed",
 			reason: "already_completed",
-			next: "Read reply via herdr_result with job.id. Do not resubmit.",
+			next: "herdr_result(job.id)",
 		};
 	}
 	return {
@@ -69,44 +64,32 @@ function delegateFailureResponse(
 	reason: string,
 	status: "rejected" | "unconfirmed" = "rejected",
 ) {
-	const nextByReason: Record<string, string> = {
-		...refusalAdvice,
-		request_conflict:
-			"Key belongs to another assignment. New task → new key. Check original → repeat identical arguments.",
-		bridge_offline:
-			"Tell the user: assignment unconfirmed. Check herdr_result by request when the bridge returns. Recover later only with same request key and identical arguments. Never switch targets.",
-	};
 	return {
 		request,
 		status,
 		reason,
 		persisted: false,
-		retry: false,
-		next:
-			nextByReason[reason] ??
-			"Assignment unconfirmed by bridge. Notify the user. Recover only with same request key and identical arguments.",
+		next: refusalAdvice[reason] ?? "herdr_result by request key",
 	};
 }
 
 function gatewayUnavailableResponse(path: Exclude<GatewayPath, "delegate">) {
 	const actionByPath: Record<Exclude<GatewayPath, "delegate">, string> = {
-		skill: "installed manual unavailable. No automatic retries.",
-		targets: "active terminal list unavailable. Do not poll.",
-		read: "terminal output unavailable. Do not poll.",
-		jobs: "gateway job list unavailable. Do not poll.",
-		result: "reply unavailable. Do not poll.",
-		conversation: "conversation unavailable. Do not poll.",
-		watch:
-			"notice change unconfirmed. Server back online → check job.watching.",
-		cancel: "cancellation unconfirmed. Server back online → check herdr_jobs.",
-		spawn: "agent launch unconfirmed. Check herdr_targets before retrying.",
-		close: "terminal closure unconfirmed.",
+		skill: "Manual unavailable.",
+		targets: "Terminal list unavailable.",
+		read: "Terminal output unavailable.",
+		jobs: "Job list unavailable.",
+		result: "Reply unavailable.",
+		conversation: "Conversation unavailable.",
+		watch: "Check job.watching.",
+		cancel: "Check herdr_jobs.",
+		spawn: "Check herdr_targets.",
+		close: "Closure unconfirmed.",
 	};
 	return {
 		status: "unavailable",
 		reason: "bridge_offline",
-		retry: false,
-		next: `Tell the user: Herdr server offline, ${actionByPath[path]}`,
+		next: actionByPath[path],
 	};
 }
 

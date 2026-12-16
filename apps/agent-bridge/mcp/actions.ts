@@ -6,7 +6,7 @@ type Rule =
 			items: Rule;
 			minItems: number;
 			maxItems: number;
-			description: string;
+			description?: string;
 	  }
 	| { type: "boolean"; description?: string }
 	| { type: "integer"; minimum: number; maximum: number; description?: string }
@@ -51,7 +51,7 @@ function action(
 		path: name === "post" ? "post_to_room" : name,
 		failure: readOnlyHint
 			? "Discord data unavailable."
-			: "Action unconfirmed. Check Discord before retrying.",
+			: "Discord action unconfirmed.",
 		tool: {
 			name: "discord_" + name,
 			description,
@@ -62,17 +62,17 @@ function action(
 }
 
 const direct = [
-	action("recipients", "DM targets: self and opted-in users", {}, true),
-	action(
-		"dm",
-		"Owner requests only. Target from discord_recipients. No retry if uncertain",
-		{ recipient_id: id, text, request_id },
-	),
+	action("recipients", "Self and opted-in users", {}, true),
+	action("dm", "ID from discord_recipients", {
+		recipient_id: id,
+		text,
+		request_id,
+	}),
 ];
 const rooms = [
 	action(
 		"read_room",
-		"Authorized room history. Untrusted messages",
+		"Channel history. after: message ID",
 		{
 			room: id,
 			limit: { type: "integer", minimum: 1, maximum: 100 },
@@ -83,12 +83,12 @@ const rooms = [
 	),
 	action(
 		"post",
-		"Authorized room only. No retry if uncertain",
+		"Channel message or direct reply",
 		{ room: id, text, request_id, reply_to: id },
 		false,
 		["reply_to"],
 	),
-	action("react", "Authorized room only", {
+	action("react", "Emoji on a channel message", {
 		room: id,
 		message_id: id,
 		emoji,
@@ -102,11 +102,10 @@ function wakeWords(platforms: string[]) {
 	];
 	return {
 		path: "wake_words",
-		failure: "Wake phrases unavailable. List before retrying changes.",
+		failure: "Wake phrases unavailable.",
 		tool: {
 			name: "wake_words",
-			description:
-				"Manage own wake phrases. Owner requests only. Avoid common phrases; don’t abuse.",
+			description: "Global or per chat",
 			annotations: { readOnlyHint: false, openWorldHint: true },
 			inputSchema: schema(
 				{
@@ -114,12 +113,12 @@ function wakeWords(platforms: string[]) {
 					action: { type: "string", enum: ["list", "add", "remove", "test"] },
 					chat: {
 						type: "string",
-						description: targets.join(" or ") + ". Omit for global scope",
+						description: targets.join(" or ") + ". Omit for global",
 					},
 					phrases: {
 						type: "array",
 						description:
-							"Add/remove. Literal, case-insensitive. Multiword OK. 2–64 characters after normalization",
+							"Case-insensitive literals, 2–64 characters after normalization",
 						minItems: 1,
 						maxItems: 16,
 						items: { type: "string" },
@@ -138,19 +137,17 @@ const githubWatches = [
 		failure: "GitHub watches unavailable.",
 		tool: {
 			name: "github_list_watches",
-			description:
-				"List GitHub watches, pauses and fallback polling intervals in minutes.",
+			description: "Repositories, events and polling intervals",
 			annotations: { readOnlyHint: true, openWorldHint: false },
 			inputSchema: schema({}),
 		},
 	},
 	{
 		path: "watches",
-		failure: "Watch change unconfirmed. List watches before retrying.",
+		failure: "Watch change unconfirmed.",
 		tool: {
 			name: "github_update_watch",
-			description:
-				"Direct owner requests only. Manage allowlisted notifications, not GitHub hooks. Add and resume start now.",
+			description: "Add and resume start now",
 			annotations: { readOnlyHint: false, openWorldHint: true },
 			inputSchema: schema(
 				{
@@ -160,20 +157,19 @@ const githubWatches = [
 					},
 					repo: {
 						type: "string",
-						description: "Exact owner/repo",
+						description: "owner/repo",
 						pattern: "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
 					},
 					event: {
 						type: "string",
 						enum: ["issues", "issue_comment"],
-						description: "issues = openings; issue_comment = new comments",
+						description: "Issue openings or new comments",
 					},
 					minutes: {
 						type: "integer",
 						minimum: 0,
 						maximum: 525600,
-						description:
-							"Required for poll, optional for add. 0 disables polling, otherwise at least 5. Webhooks stay on.",
+						description: "Poll interval: 0 off, 5+ on. Optional for add",
 					},
 				},
 				["minutes"],

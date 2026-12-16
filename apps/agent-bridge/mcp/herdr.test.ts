@@ -116,8 +116,7 @@ test("plugin routes subscriptions and exact jobs with separate credentials", asy
 		status: "unconfirmed",
 		reason: "bridge_offline",
 		persisted: false,
-		retry: false,
-		next: "Tell the user: assignment unconfirmed. Check herdr_result by request when the bridge returns. Recover later only with same request key and identical arguments. Never switch targets.",
+		next: "herdr_result by request key",
 	});
 	assert.equal((await call("herdr_result", page, env)).isError, false);
 	assert.deepEqual(calls, [
