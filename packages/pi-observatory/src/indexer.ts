@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { type FSWatcher, watch } from "node:fs";
-import { open, opendir, stat } from "node:fs/promises";
+import { lstat, open, opendir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type Database from "better-sqlite3";
 import { createIngestor } from "./ingest.ts";
@@ -69,7 +69,7 @@ async function mapBounded<T>(
 
 async function statCandidate(full: string): Promise<Candidate | undefined> {
 	try {
-		const info = await stat(full);
+		const info = await lstat(full);
 		if (!info.isFile()) return undefined;
 		return {
 			path: full,

@@ -190,18 +190,6 @@ function readRange(
 		throw new Error("Content was pruned from session history");
 	const state = getReaderState(db);
 	const key = `${file}:${line}:${row.digest}`;
-	const cached = state.cache.get(key);
-	if (
-		cached &&
-		cached.path === row.path &&
-		cached.identity === row.identity &&
-		cached.start === row.start &&
-		cached.length === row.length
-	) {
-		state.cache.delete(key);
-		state.cache.set(key, cached);
-		return cached.record;
-	}
 	const fd = openSync(row.path, "r");
 	let record: unknown;
 	try {
@@ -228,6 +216,19 @@ function readRange(
 		}
 		if (createHash("sha256").update(buffer).digest("hex") !== row.digest)
 			throw new Error("Source record was rewritten");
+		// Cache parsing only: even an unchanged range can disappear or be rewritten.
+		const cached = state.cache.get(key);
+		if (
+			cached &&
+			cached.path === row.path &&
+			cached.identity === row.identity &&
+			cached.start === row.start &&
+			cached.length === row.length
+		) {
+			state.cache.delete(key);
+			state.cache.set(key, cached);
+			return cached.record;
+		}
 		record = JSON.parse(buffer.toString("utf8"));
 	} finally {
 		closeSync(fd);
