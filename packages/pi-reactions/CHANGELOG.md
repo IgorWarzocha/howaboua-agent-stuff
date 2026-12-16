@@ -1,5 +1,9 @@
 # @howaboua/pi-reactions
 
+## 0.0.4
+
+- Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
 ## 0.0.3
 
 - Added optional per-reaction keyboard shortcuts for the latest finished reply. No keys are bound by default.

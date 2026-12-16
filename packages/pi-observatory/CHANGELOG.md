@@ -1,5 +1,12 @@
 # @howaboua/pi-observatory
 
+## 0.0.7
+
+- The npm package now ships minified JavaScript to reduce download size.
+
+  - Session indexing and dashboard queries run faster. Observatory skips symlinked session files.
+  - Recording live telemetry no longer blocks Pi tool calls.
+
 ## 0.0.6
 
 - The investigation guide distinguishes read-only evidence gathering from starting the viewer or collectors.

@@ -1,5 +1,10 @@
 # @howaboua/pi-cache-hit-predictor
 
+## 0.0.2
+
+- Update notices now follow Pi’s `collapseChangelog` setting.
+- Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
 ## 0.0.1
 
 ### Changes

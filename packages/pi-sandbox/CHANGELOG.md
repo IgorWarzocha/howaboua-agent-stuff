@@ -1,5 +1,11 @@
 # @howaboua/pi-sandbox
 
+## 0.1.12
+
+- Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
+
+  - Sandbox commands start faster. Long-running commands need fewer status checks and send only new output.
+
 ## 0.1.11
 
 - Updated Code Mode integration for Codex Conversion 5.3.

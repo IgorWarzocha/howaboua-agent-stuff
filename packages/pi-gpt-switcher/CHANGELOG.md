@@ -1,5 +1,9 @@
 # @howaboua/pi-gpt-switcher
 
+## 0.1.10
+
+- Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
 ## 0.1.9
 
 - `/sol` and `/astra` now report missing models instead of adding them to a custom Codex catalogue.

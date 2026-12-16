@@ -1,5 +1,9 @@
 # @howaboua/pi-google-interactions-provider-beta
 
+## 0.1.2
+
+- Turns use less CPU when the session’s developer messages haven’t changed.
+
 ## 0.1.1
 
 - The npm package now ships minified JavaScript to reduce download size.

@@ -1,5 +1,9 @@
 # @howaboua/pi-chatgpt-sites
 
+## 0.0.11
+
+- Sites reuses its connection across calls in a Pi session. A failed save no longer triggers a retry that could repeat changes already applied.
+
 ## 0.0.10
 
 - The npm package now ships minified JavaScript to reduce download size.

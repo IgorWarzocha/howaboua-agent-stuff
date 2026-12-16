@@ -1,5 +1,55 @@
 # @howaboua/pi-extensions
 
+## 0.0.121
+
+- Bundled updates:
+
+  - **@howaboua/pi-ask**:
+
+    - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
+  - **@howaboua/pi-better-skills-tool**:
+
+    Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
+
+    - Skill discovery and lookup avoid scanning the same package directories repeatedly.
+
+  - **@howaboua/pi-cache-hit-predictor**:
+
+    - Update notices now follow Pi’s `collapseChangelog` setting.
+    - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
+  - **@howaboua/pi-github-watch**:
+
+    - GitHub Watch checks pull request status, comments, reviews and threads in one request instead of four.
+
+  - **@howaboua/pi-gpt-switcher**:
+
+    - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
+  - **@howaboua/pi-live-voice**:
+
+    - LAN voice calls use less CPU while streaming replies. Slow connections no longer lose tool completion events that could leave Pi Pet showing a running tool.
+    - The LAN browser shows a shortened preview of oversized Pi events instead of dropping them.
+    - Gemini, OpenAI dictation and Grok voice sessions use fewer temporary audio buffers.
+
+  - **@howaboua/pi-reactions**:
+
+    - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
+  - **@howaboua/pi-shepherdr**:
+
+    - Monitoring active workers uses less CPU and disk I/O. Worker notices keep arriving when the set of monitored sessions changes.
+    - Starting a reviewer in a large repository no longer blocks Pi while Git checks the working tree.
+
+  - **@howaboua/pi-suggestions**:
+
+    - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
+  - **@howaboua/pi-unicode-charts**:
+
+    - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
 ## 0.0.120
 
 - Updated bundled packages.

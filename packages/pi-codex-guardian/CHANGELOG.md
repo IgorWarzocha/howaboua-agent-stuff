@@ -1,5 +1,11 @@
 # @howaboua/pi-codex-guardian
 
+## 0.0.4
+
+- Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
+
+  - Repeated tool approvals run faster because Guardian reuses its isolated argument checker.
+
 ## 0.0.3
 
 - Count Guardian review tokens in Pi's session totals, including usage reported for unusable reviews. Do not estimate reviewer costs from the chat model's rates.

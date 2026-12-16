@@ -1,5 +1,9 @@
 # @howaboua/pi-ask
 
+## 0.0.26
+
+- Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
 ## 0.0.25
 
 - Load Ask on demand in Code Mode instead of occupying startup prompt space, and match Codex Conversion 5.3 tool discovery.

@@ -1,5 +1,13 @@
 # @howaboua/pi-skills
 
+## 0.0.31
+
+- Bundled updates:
+
+  - **@howaboua/pi-skill-code**:
+
+    - The repository-delivery skill now explains how to publish and verify GitHub PR artifacts against the tested commit, with essential results kept in the PR body.
+
 ## 0.0.30
 
 - Bundled updates:

@@ -1,5 +1,11 @@
 # @howaboua/pi-browser
 
+## 0.0.20
+
+- Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
+
+  - Repeated browser actions run faster, especially when clicking, filling or typing in the same tab or connecting over SSH.
+
 ## 0.0.19
 
 - Load Browser on demand in Code Mode instead of occupying startup prompt space, and match Codex Conversion 5.3 tool discovery.
