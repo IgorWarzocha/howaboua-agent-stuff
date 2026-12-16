@@ -316,7 +316,8 @@ async fn conversation(
         draining: None,
         drains: VecDeque::new(),
     };
-    let mut health = tokio::time::interval(Duration::from_secs(1));
+    let mut health = tokio::time::interval(Duration::from_secs(5));
+    health.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let result = async {
         loop {
             let value = tokio::select! {

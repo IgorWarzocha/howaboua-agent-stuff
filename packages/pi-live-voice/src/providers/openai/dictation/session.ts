@@ -104,7 +104,7 @@ export class CodexDictationSession {
 			(this.state !== "recording" && this.state !== "finishing")
 		)
 			return;
-		this.transcriber.append(Buffer.from(event.audio, "base64"));
+		this.transcriber.appendBase64(event.audio);
 	}
 
 	private fail(error: Error): void {

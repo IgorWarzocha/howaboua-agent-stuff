@@ -1,6 +1,9 @@
 import type { ServerResponse } from "node:http";
 import { type RawData, WebSocket } from "ws";
-import { LanVoiceBrowserConnections } from "./browser-connections.ts";
+import {
+	type LanEventConnectionOptions,
+	LanVoiceBrowserConnections,
+} from "./browser-connections.ts";
 import {
 	type LanVoiceBrowserClientsOptions,
 	LanVoiceBrowserSession,
@@ -28,8 +31,17 @@ export class LanVoiceBrowserClients {
 		this.session = new LanVoiceBrowserSession(options, this.connections);
 	}
 
-	connectEvents(clientId: string, response: ServerResponse): void {
-		this.connections.connectEvents(clientId, response, this.session.closed);
+	connectEvents(
+		clientId: string,
+		response: ServerResponse,
+		options?: LanEventConnectionOptions,
+	): void {
+		this.connections.connectEvents(
+			clientId,
+			response,
+			this.session.closed,
+			options,
+		);
 	}
 
 	connectAudio(clientId: string, socket: WebSocket): void {
@@ -57,6 +69,10 @@ export class LanVoiceBrowserClients {
 		return this.connections.hasEventClients();
 	}
 
+	hasPiEventClients(): boolean {
+		return this.connections.hasPiEventClients();
+	}
+
 	hasAudioClients(): boolean {
 		return this.connections.hasAudioClients();
 	}
@@ -67,6 +83,10 @@ export class LanVoiceBrowserClients {
 
 	broadcastControl(value: unknown): void {
 		this.connections.broadcastControl(value);
+	}
+
+	broadcastPiEventPayload(frame: string): void {
+		this.connections.broadcastPiEventPayload(frame);
 	}
 
 	takeover(token: string): Promise<void> {

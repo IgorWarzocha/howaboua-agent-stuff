@@ -188,6 +188,9 @@ export async function handleLanVoiceHttpRequest(
 			const clientId = boundedString(url.searchParams.get("client"), 128);
 			if (!clientId)
 				throw new LanVoiceRequestError(400, "A browser client ID is required");
+			const includePiEvents =
+				url.searchParams.get("piEvents") !== "0" &&
+				url.searchParams.get("scope") !== "voice";
 			response.writeHead(200, {
 				"cache-control": "no-store",
 				connection: "keep-alive",
@@ -196,7 +199,7 @@ export async function handleLanVoiceHttpRequest(
 			});
 			response.write("event: ready\ndata: {}\n\n");
 			handlers.draft.sync();
-			handlers.clients.connectEvents(clientId, response);
+			handlers.clients.connectEvents(clientId, response, { includePiEvents });
 			if (handlers.takeoverToken)
 				handlers.clients.sendControl(clientId, {
 					type: "ready",
@@ -208,8 +211,10 @@ export async function handleLanVoiceHttpRequest(
 				nativeAudio: handlers.nativeAudio(),
 			});
 			handlers.clients.sendControl(clientId, handlers.activity.snapshot());
-			const session = handlers.sessionSnapshot();
-			if (session) handlers.clients.sendControl(clientId, session);
+			if (includePiEvents) {
+				const session = handlers.sessionSnapshot();
+				if (session) handlers.clients.sendControl(clientId, session);
+			}
 			handlers.clients.sendControl(clientId, {
 				type: "mute",
 				muted: handlers.inputMuted(),

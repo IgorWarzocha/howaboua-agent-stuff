@@ -130,17 +130,24 @@ const MAX_TEXT_BYTES = 8 * 1024;
 const MAX_DEVICE_BYTES = 512;
 const MAX_DEVICES = 128;
 
+const BASE64_CHAR = new Uint8Array(128);
+for (let i = 65; i <= 90; i++) BASE64_CHAR[i] = 1;
+for (let i = 97; i <= 122; i++) BASE64_CHAR[i] = 1;
+for (let i = 48; i <= 57; i++) BASE64_CHAR[i] = 1;
+BASE64_CHAR[43] = 1;
+BASE64_CHAR[47] = 1;
+
 export class BoundedJsonlReader {
 	private readonly chunks: Buffer[] = [];
 	private readonly maxLineBytes: number;
-	private readonly onLine: (line: string) => void;
+	private readonly onLine: (line: string, byteLength: number) => void;
 	private readonly onOversized: () => void;
 	private byteLength = 0;
 	private failed = false;
 
 	constructor(
 		maxLineBytes: number,
-		onLine: (line: string) => void,
+		onLine: (line: string, byteLength: number) => void,
 		onOversized: () => void,
 	) {
 		this.maxLineBytes = maxLineBytes;
@@ -151,8 +158,21 @@ export class BoundedJsonlReader {
 	push(chunk: Buffer): void {
 		if (this.failed) return;
 		let offset = 0;
-		while (offset < chunk.length) {
+		while (offset < chunk.length && !this.failed) {
 			const newline = chunk.indexOf(0x0a, offset);
+			if (newline !== -1 && this.byteLength === 0) {
+				const lineLength = newline - offset;
+				if (lineLength > this.maxLineBytes) {
+					this.failed = true;
+					this.onOversized();
+					return;
+				}
+				const end =
+					lineLength > 0 && chunk[newline - 1] === 0x0d ? newline - 1 : newline;
+				this.onLine(chunk.subarray(offset, end).toString("utf8"), end - offset);
+				offset = newline + 1;
+				continue;
+			}
 			const end = newline === -1 ? chunk.length : newline;
 			if (!this.append(chunk.subarray(offset, end))) return;
 			if (newline === -1) return;
@@ -188,11 +208,14 @@ export class BoundedJsonlReader {
 		this.chunks.length = 0;
 		this.byteLength = 0;
 		if (line.at(-1) === 0x0d) line = line.subarray(0, -1);
-		this.onLine(line.toString("utf8"));
+		this.onLine(line.toString("utf8"), line.byteLength);
 	}
 }
 
-export function parseVoiceHelperEvent(value: unknown): VoiceHelperEvent {
+export function parseVoiceHelperEvent(
+	value: unknown,
+	rawLineBytes?: number,
+): VoiceHelperEvent {
 	if (
 		!value ||
 		typeof value !== "object" ||
@@ -218,7 +241,7 @@ export function parseVoiceHelperEvent(value: unknown): VoiceHelperEvent {
 		return event as VoiceHelperEvent;
 	if (
 		event["type"] === "data" &&
-		boundedJson(event["message"], MAX_DATA_MESSAGE_BYTES)
+		boundedJson(event["message"], MAX_DATA_MESSAGE_BYTES, rawLineBytes)
 	)
 		return event as VoiceHelperEvent;
 	if (event["type"] === "playback_activity")
@@ -272,8 +295,13 @@ function boundedString(value: unknown, maxBytes: number): value is string {
 	return typeof value === "string" && Buffer.byteLength(value) <= maxBytes;
 }
 
-function boundedJson(value: unknown, maxBytes: number): boolean {
+function boundedJson(
+	value: unknown,
+	maxBytes: number,
+	rawLineBytes?: number,
+): boolean {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+	if (rawLineBytes !== undefined && rawLineBytes <= maxBytes) return true;
 	try {
 		return Buffer.byteLength(JSON.stringify(value)) <= maxBytes;
 	} catch {
@@ -282,11 +310,17 @@ function boundedJson(value: unknown, maxBytes: number): boolean {
 }
 
 function validBase64(value: unknown, maxBytes: number): value is string {
-	return (
-		boundedString(value, maxBytes) &&
-		value.length > 0 &&
-		/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-			value,
-		)
-	);
+	if (typeof value !== "string") return false;
+	const len = value.length;
+	if (len === 0 || len > maxBytes || (len & 3) !== 0) return false;
+	let dataEnd = len;
+	if (value.charCodeAt(len - 1) === 61) {
+		dataEnd = len - 1;
+		if (value.charCodeAt(len - 2) === 61) dataEnd = len - 2;
+	}
+	for (let i = 0; i < dataEnd; i++) {
+		const code = value.charCodeAt(i);
+		if (code >= 128 || BASE64_CHAR[code] === 0) return false;
+	}
+	return true;
 }

@@ -5,7 +5,11 @@ const MAX_REMOTE_OBJECT_PROPERTIES = 256;
 const MAX_REMOTE_BINARY_BYTES = 16 * 1024;
 const MAX_REMOTE_DEPTH = 12;
 
-export function remoteJsonValue(value: unknown): unknown {
+type SerializedRemoteJson =
+	| { kind: "json"; json: string }
+	| { kind: "truncated"; preview: string };
+
+function serializeRemoteJson(value: unknown): SerializedRemoteJson {
 	const ancestors: object[] = [];
 	const depths = new WeakMap<object, number>();
 	const propertyCounts = new WeakMap<object, number>();
@@ -60,13 +64,27 @@ export function remoteJsonValue(value: unknown): unknown {
 		}
 		return current;
 	});
-	if (json === undefined) return null;
+	if (json === undefined) return { kind: "json", json: "null" };
 	if (Buffer.byteLength(json) <= MAX_REMOTE_VALUE_BYTES)
-		return JSON.parse(json);
+		return { kind: "json", json };
 	return {
-		truncated: true,
+		kind: "truncated",
 		preview: truncateUtf8(json, MAX_REMOTE_VALUE_BYTES),
 	};
+}
+
+export function remoteJsonString(value: unknown): string {
+	const serialized = serializeRemoteJson(value);
+	return serialized.kind === "json"
+		? serialized.json
+		: JSON.stringify({ truncated: true, preview: serialized.preview });
+}
+
+export function remoteJsonValue(value: unknown): unknown {
+	const serialized = serializeRemoteJson(value);
+	return serialized.kind === "json"
+		? JSON.parse(serialized.json)
+		: { truncated: true, preview: serialized.preview };
 }
 
 function truncateUtf8(value: string, maxBytes: number): string {

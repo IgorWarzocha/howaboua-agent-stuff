@@ -42,7 +42,7 @@ import {
 import { handleLanVoiceHttpRequest } from "./http-handler.ts";
 import { boundedString, isLanVoiceOriginAllowed } from "./http-protocol.ts";
 import { recordLanNativeAudio } from "./native-audio.ts";
-import { remoteJsonValue } from "./remote-json.ts";
+import { remoteJsonString } from "./remote-json.ts";
 import {
 	decodeLanRemoteRpcRequest,
 	invokeLanRemoteRpc,
@@ -823,20 +823,19 @@ export async function startUnifiedLanVoiceServer(options: {
 			if (event === "input") draft.sync();
 			if (transferred || !ownerIsActive() || !clients.hasEventClients()) return;
 			if (event === "model_select") publishNativeAudio();
-			let serialized: unknown;
+			if (!clients.hasPiEventClients()) return;
+			let dataJson: string;
 			try {
-				serialized = remoteJsonValue(data);
+				dataJson = remoteJsonString(data);
 			} catch (error) {
-				serialized = {
+				dataJson = JSON.stringify({
 					serializationError:
 						error instanceof Error ? error.message : String(error),
-				};
+				});
 			}
-			clients.broadcastControl({
-				type: "pi.event",
-				event,
-				data: serialized,
-			});
+			clients.broadcastPiEventPayload(
+				`data: {"type":"pi.event","event":${JSON.stringify(event)},"data":${dataJson}}\n\n`,
+			);
 		},
 		close,
 	};

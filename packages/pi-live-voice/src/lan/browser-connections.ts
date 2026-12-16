@@ -8,7 +8,20 @@ import {
 // Providers can burst several seconds of 24kHz PCM faster than TCP drains over Wi-Fi/SSH.
 // Keep enough socket headroom to avoid mid-phrase frame drops while bounding stalled clients.
 const MAX_SOCKET_AUDIO_BACKLOG = 24_000 * 2 * 16;
+const MAX_SSE_BACKLOG_BYTES = 256 * 1024;
+const MAX_STALLED_SSE_HEARTBEATS = 2;
 const AUDIO_REPORT_INTERVAL_MS = 5_000;
+
+export interface LanEventConnectionOptions {
+	includePiEvents?: boolean | undefined;
+}
+
+interface EventClient {
+	response: ServerResponse;
+	includePiEvents: boolean;
+	draining: boolean;
+	stalledHeartbeats: number;
+}
 
 export type LanPlaybackDiagnostics =
 	| LanSourcePlaybackDiagnostics
@@ -50,7 +63,7 @@ interface AudioConnectionCallbacks {
 }
 
 export class LanVoiceBrowserConnections {
-	private readonly eventResponses = new Map<string, ServerResponse>();
+	private readonly eventResponses = new Map<string, EventClient>();
 	private readonly audioSockets = new Map<string, WebSocket>();
 	private readonly audioReports = new WeakMap<WebSocket, AudioReportState>();
 	private readonly clientIds = new WeakMap<WebSocket, string>();
@@ -67,16 +80,23 @@ export class LanVoiceBrowserConnections {
 		clientId: string,
 		response: ServerResponse,
 		closed: boolean,
+		options?: LanEventConnectionOptions,
 	): void {
 		if (closed) {
 			response.end();
 			return;
 		}
 		const previous = this.eventResponses.get(clientId);
-		this.eventResponses.set(clientId, response);
-		previous?.end();
+		const client: EventClient = {
+			response,
+			includePiEvents: options?.includePiEvents ?? true,
+			draining: false,
+			stalledHeartbeats: 0,
+		};
+		this.eventResponses.set(clientId, client);
+		previous?.response.end();
 		response.once("close", () => {
-			if (this.eventResponses.get(clientId) === response)
+			if (this.eventResponses.get(clientId) === client)
 				this.eventResponses.delete(clientId);
 		});
 	}
@@ -162,17 +182,24 @@ export class LanVoiceBrowserConnections {
 	}
 
 	sendControl(clientId: string, value: unknown): void {
-		const response = this.eventResponses.get(clientId);
-		if (
-			response &&
-			!response.writableEnded &&
-			!response.write(`data: ${JSON.stringify(value)}\n\n`)
-		)
-			response.end();
+		const client = this.eventResponses.get(clientId);
+		if (!client) return;
+		this.writeEvent(
+			clientId,
+			client,
+			`data: ${JSON.stringify(value)}\n\n`,
+			false,
+		);
 	}
 
 	hasEventClients(): boolean {
 		return this.eventResponses.size > 0;
+	}
+
+	hasPiEventClients(): boolean {
+		for (const client of this.eventResponses.values())
+			if (client.includePiEvents) return true;
+		return false;
 	}
 
 	hasAudioClients(): boolean {
@@ -182,8 +209,66 @@ export class LanVoiceBrowserConnections {
 	}
 
 	broadcastControl(value: unknown): void {
-		for (const clientId of this.eventResponses.keys())
-			this.sendControl(clientId, value);
+		if (this.eventResponses.size === 0) return;
+		const frame = `data: ${JSON.stringify(value)}\n\n`;
+		for (const [clientId, client] of this.eventResponses)
+			this.writeEvent(clientId, client, frame, false);
+	}
+
+	broadcastPiEventPayload(frame: string): void {
+		for (const [clientId, client] of this.eventResponses)
+			if (client.includePiEvents)
+				this.writeEvent(clientId, client, frame, true);
+	}
+
+	private writeEvent(
+		clientId: string,
+		client: EventClient,
+		frame: string,
+		droppable: boolean,
+	): void {
+		const { response } = client;
+		if (response.writableEnded || response.destroyed) {
+			if (this.eventResponses.get(clientId) === client)
+				this.eventResponses.delete(clientId);
+			return;
+		}
+		const frameBytes = Buffer.byteLength(frame);
+		if (droppable) {
+			if (
+				client.draining ||
+				response.writableLength + frameBytes > MAX_SSE_BACKLOG_BYTES
+			)
+				return;
+		} else if (response.writableLength + frameBytes > MAX_SSE_BACKLOG_BYTES) {
+			this.closeEventClient(clientId, client);
+			return;
+		}
+		try {
+			if (!response.write(frame)) this.markEventDraining(client);
+		} catch {
+			this.closeEventClient(clientId, client);
+		}
+	}
+
+	private markEventDraining(client: EventClient): void {
+		if (client.draining) return;
+		client.draining = true;
+		client.stalledHeartbeats = 0;
+		client.response.once("drain", () => {
+			client.draining = false;
+			client.stalledHeartbeats = 0;
+		});
+	}
+
+	private closeEventClient(clientId: string, client: EventClient): void {
+		if (this.eventResponses.get(clientId) === client)
+			this.eventResponses.delete(clientId);
+		try {
+			if (!client.response.writableEnded) client.response.end();
+		} catch {
+			/* Ignore cleanup errors on closing sockets. */
+		}
 	}
 
 	sendAudio(socket: WebSocket, pcm: Buffer): void {
@@ -282,9 +367,28 @@ export class LanVoiceBrowserConnections {
 	}
 
 	heartbeat(): void {
-		for (const response of this.eventResponses.values())
-			if (!response.writableEnded && !response.write(": keepalive\n\n"))
-				response.end();
+		for (const [clientId, client] of this.eventResponses) {
+			const { response } = client;
+			if (response.writableEnded || response.destroyed) {
+				this.eventResponses.delete(clientId);
+				continue;
+			}
+			if (client.draining) {
+				client.stalledHeartbeats += 1;
+				if (
+					client.stalledHeartbeats >= MAX_STALLED_SSE_HEARTBEATS ||
+					response.writableLength >= MAX_SSE_BACKLOG_BYTES
+				) {
+					this.closeEventClient(clientId, client);
+				}
+				continue;
+			}
+			try {
+				if (!response.write(": keepalive\n\n")) this.markEventDraining(client);
+			} catch {
+				this.closeEventClient(clientId, client);
+			}
+		}
 	}
 
 	close(failures: unknown[]): void {
@@ -297,9 +401,9 @@ export class LanVoiceBrowserConnections {
 			}
 		}
 		this.audioSockets.clear();
-		for (const response of this.eventResponses.values()) {
+		for (const client of this.eventResponses.values()) {
 			try {
-				response.end();
+				client.response.end();
 			} catch (error) {
 				failures.push(error);
 			}

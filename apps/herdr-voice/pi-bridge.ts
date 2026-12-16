@@ -1,4 +1,5 @@
 // herdr-voice-managed-bridge v1
+import { type FSWatcher, watch } from "node:fs";
 import {
 	mkdir,
 	readdir,
@@ -14,6 +15,7 @@ import {
 	getAgentDir,
 } from "@earendil-works/pi-coding-agent";
 
+const FALLBACK_POLL_MS = 1_000;
 const uuid =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -22,10 +24,24 @@ export default function voiceBridge(pi: ExtensionAPI) {
 	const inbox = join(agentDir, "runtime", "herdr-voice-requests");
 	const receipts = join(agentDir, "runtime", "voice-requests");
 	const { HC_TERMINAL_ID: terminalId } = process.env;
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	let polling: Promise<void> | undefined;
+	let watcher: FSWatcher | undefined;
+	let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+	let draining: Promise<void> | undefined;
+	let drainRequested = false;
+	let generation = 0;
 	let stopped = false;
 	const handled = new Set<string>();
+
+	async function stopWatching() {
+		generation += 1;
+		stopped = true;
+		watcher?.close();
+		watcher = undefined;
+		clearTimeout(fallbackTimer);
+		fallbackTimer = undefined;
+		drainRequested = false;
+		await draining;
+	}
 
 	async function start(
 		provider: string,
@@ -90,11 +106,11 @@ export default function voiceBridge(pi: ExtensionAPI) {
 
 	pi.on("session_start", async (_event, ctx) => {
 		if (!terminalId) return;
-		stopped = true;
-		clearTimeout(timer);
-		await polling;
+		await stopWatching();
+		const currentGen = generation;
 		stopped = false;
 		await mkdir(inbox, { recursive: true, mode: 0o700 });
+		if (currentGen !== generation || stopped) return;
 		const result = await pi.exec("hc", [
 			"label",
 			terminalId,
@@ -103,6 +119,7 @@ export default function voiceBridge(pi: ExtensionAPI) {
 			`herdr.voice.agent-dir=${agentDir}`,
 			`herdr.voice.session=${ctx.sessionManager.getSessionId()}`,
 		]);
+		if (currentGen !== generation || stopped) return;
 		if (result.code !== 0) {
 			ctx.ui.notify(
 				"Herdr could not register this Pi pane. Check hc connectivity, then run /reload.",
@@ -110,9 +127,10 @@ export default function voiceBridge(pi: ExtensionAPI) {
 			);
 			return;
 		}
-		async function poll() {
+		async function drainOnce() {
 			try {
 				for (const name of await readdir(inbox)) {
+					if (currentGen !== generation || stopped) return;
 					if (!name.endsWith(".json") || !uuid.test(name.slice(0, -5)))
 						continue;
 					const path = join(inbox, name);
@@ -131,7 +149,7 @@ export default function voiceBridge(pi: ExtensionAPI) {
 						typeof request.expiresAt === "number" &&
 						request.expiresAt < Date.now()
 					) {
-						await unlink(path);
+						await unlink(path).catch(() => {});
 						continue;
 					}
 					if (
@@ -143,7 +161,11 @@ export default function voiceBridge(pi: ExtensionAPI) {
 						request.terminalId !== terminalId
 					)
 						continue;
-					await unlink(path);
+					try {
+						await unlink(path);
+					} catch {
+						continue;
+					}
 					if (
 						!("expiresAt" in request) ||
 						typeof request.expiresAt !== "number" ||
@@ -159,22 +181,68 @@ export default function voiceBridge(pi: ExtensionAPI) {
 					`Herdr voice request failed: ${error instanceof Error ? error.message : String(error)}`,
 					"error",
 				);
-			} finally {
-				if (!stopped)
-					timer = setTimeout(() => {
-						polling = poll();
-					}, 250);
 			}
 		}
-		timer = setTimeout(() => {
-			polling = poll();
-		}, 250);
+		function scheduleDrain() {
+			if (currentGen !== generation || stopped) return;
+			if (draining) {
+				drainRequested = true;
+				return;
+			}
+			draining = (async () => {
+				try {
+					do {
+						drainRequested = false;
+						await drainOnce();
+					} while (drainRequested && currentGen === generation && !stopped);
+				} finally {
+					draining = undefined;
+				}
+			})();
+		}
+		function startFallbackPolling() {
+			if (currentGen !== generation || stopped || fallbackTimer) return;
+			const scheduleNext = () => {
+				if (currentGen !== generation || stopped) return;
+				fallbackTimer = setTimeout(() => {
+					fallbackTimer = undefined;
+					scheduleDrain();
+					void (draining ?? Promise.resolve()).finally(scheduleNext);
+				}, FALLBACK_POLL_MS);
+				fallbackTimer.unref();
+			};
+			scheduleNext();
+		}
+		try {
+			const nextWatcher = watch(
+				inbox,
+				{ persistent: false },
+				(_eventType, filename) => {
+					if (
+						typeof filename === "string" &&
+						filename.length > 0 &&
+						!filename.endsWith(".json")
+					)
+						return;
+					scheduleDrain();
+				},
+			);
+			nextWatcher.on("error", () => {
+				if (watcher === nextWatcher) {
+					watcher.close();
+					watcher = undefined;
+				}
+				startFallbackPolling();
+			});
+			watcher = nextWatcher;
+		} catch {
+			startFallbackPolling();
+		}
+		scheduleDrain();
 	});
 
 	pi.on("session_shutdown", async () => {
-		stopped = true;
-		clearTimeout(timer);
-		await polling;
+		await stopWatching();
 		if (terminalId)
 			await pi.exec("hc", [
 				"label",

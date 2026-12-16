@@ -35,7 +35,11 @@ export class LanTransferredSession {
 			} else {
 				if (event === "session_info_changed") this.sessionInfo = data;
 				this.updateActivity(event, data);
-				clients.broadcastControl({ type: "pi.event", event, data });
+				if (clients.hasPiEventClients()) {
+					clients.broadcastPiEventPayload(
+						`data: ${JSON.stringify({ type: "pi.event", event, data })}\n\n`,
+					);
+				}
 			}
 		});
 		clients.broadcastControl({ type: "mute", muted: controls.inputMuted });

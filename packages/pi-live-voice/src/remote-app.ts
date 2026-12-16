@@ -355,7 +355,7 @@ export class VoiceRemoteApps implements VoiceRemoteAppsHost {
 		assertProvider(provider);
 		const initial = formatAppMessage(provider, { state: provider.snapshot() });
 		const unsubscribe = provider.subscribe((update) => {
-			if (this.#provider !== provider) return;
+			if (this.#provider !== provider || this.#listeners.size === 0) return;
 			const next = formatAppMessage(provider, update);
 			for (const listener of this.#listeners) listener(next);
 		});

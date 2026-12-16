@@ -14,7 +14,7 @@ async function requestVoiceSettings(options) {
   return result;
 }
 
-const client = GippityRemote.connect();
+const client = GippityRemote.connect({ piEvents: false });
 const composer = createComposer({
   form:document.querySelector('#composer-form'),
   draft:document.querySelector('#draft'),
