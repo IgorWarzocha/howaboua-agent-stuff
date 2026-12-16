@@ -260,10 +260,12 @@ export class NotesStore {
 					}[])
 				: [];
 			const hasBytes = columns.some((column) => column.name === "bytes");
-			const indexCount = hasTable
+			const schemaObjectCount = hasTable
 				? this.db
 						.prepare(
-							"SELECT name FROM sqlite_master WHERE type='index' AND name IN ('notes_agent_seq','notes_seq')",
+							`SELECT name FROM sqlite_master
+							WHERE (type='index' AND name IN ('notes_agent_seq','notes_seq'))
+								OR (type='trigger' AND name='notes_update_bytes')`,
 						)
 						.all().length
 				: 0;
@@ -272,7 +274,13 @@ export class NotesStore {
 					| { journal_mode?: string }
 					| undefined
 			)?.journal_mode?.toLowerCase();
-			if (fresh || !hasTable || !hasBytes || indexCount < 2 || mode !== "wal") {
+			if (
+				fresh ||
+				!hasTable ||
+				!hasBytes ||
+				schemaObjectCount < 3 ||
+				mode !== "wal"
+			) {
 				try {
 					chmodSync(resolved, 0o600);
 				} catch {
@@ -291,6 +299,15 @@ export class NotesStore {
 							"UPDATE notes SET bytes = length(CAST(content AS BLOB)) WHERE bytes IS NULL;",
 						);
 					}
+					// Writers opened before migration still update content without setting bytes.
+					this.db.exec(`
+						CREATE TRIGGER IF NOT EXISTS notes_update_bytes
+						AFTER UPDATE OF content ON notes
+						WHEN NEW.bytes IS NOT octet_length(NEW.content)
+						BEGIN
+							UPDATE notes SET bytes = octet_length(NEW.content) WHERE seq = NEW.seq;
+						END;
+					`);
 					this.db.exec("COMMIT;");
 				} catch (error) {
 					if (this.db.isTransaction) {
