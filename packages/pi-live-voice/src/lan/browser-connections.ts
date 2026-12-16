@@ -250,9 +250,11 @@ export class LanVoiceBrowserConnections {
 			frameBytes = overhead + Buffer.byteLength(json);
 		}
 		const frame = prefix + field + (json ?? "") + suffix;
+		const droppable =
+			event === "message_update" || event === "tool_execution_update";
 		for (const [clientId, client] of this.eventResponses)
 			if (client.includePiEvents)
-				this.writeEvent(clientId, client, frame, true, frameBytes);
+				this.writeEvent(clientId, client, frame, droppable, frameBytes);
 	}
 
 	private writeEvent(
