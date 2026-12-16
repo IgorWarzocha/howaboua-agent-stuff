@@ -7,7 +7,7 @@ pages = [
         ("Agent state", "History, Notes, saved sessions"),
         ("Codex", "Usage tracking and tool approvals"),
         ("Observatory", "Live and full session indexing"),
-    ], "Local timings in milliseconds. Lower is better."),
+    ], ""),
     (4, "Codex Conversion", "Shell, notebook and preview timings", [
         ("Shell · 3 idle sessions", "1,008", "4.10"),
         ("Shell · solo", "3.25", "2.98"),
@@ -16,7 +16,7 @@ pages = [
         ("TS · read retained 1 MiB", "88.95", "1.73"),
         ("400 lines · 16 previews", "51.27", "0.61"),
         ("Patch · 15 MB", "137.10", "43.44"),
-    ], "35 MB patch: fixed a false overflow after a successful edit."),
+    ], ""),
     (12, "Agent Comms", "History, Notes and saved sessions", [
         ("Literal hit · 4k messages", "30.51", "0.918"),
         ("Ranked hit · 4k messages", "1.28", "0.569"),
@@ -24,23 +24,23 @@ pages = [
         ("Search · 2k unique notes", "38.30", "3.76"),
         ("Index lookup · 5k sessions", "2.51", "0.104"),
         ("Saved search · 2k messages", "36.55", "11.91"),
-    ], "Node 26  /  Warm lookups. Saved search includes loading and verifying the session."),
-    (19, "Codex Provider", "Local usage tracking  /  11 paired runs", [
+    ], ""),
+    (19, "Codex Provider", "Local usage tracking", [
         ("10 ledger writes", "277.6", "2.21"),
-    ], "Local median, not model latency.<br><br>Optional WebSocket prewarming connects while you type without sending a prompt."),
+    ], "WebSocket prewarming can open the Codex connection while you type."),
     (24, "Codex Guardian", "Argument checks  /  3 regex rules", [
         ("First check", "21.39", "21.74"),
         ("Repeat check", "22.30", "0.063"),
         ("20 checks total", "445", "23"),
-    ], "Guardian reuses the isolated checker after the first call. Median of 9 runs, excluding model review."),
+    ], ""),
     (29, "Observatory", "1,000 sessions  /  6,000 messages", [
-        ("One new message", "16.75", "1.18"),
+        ("Index one new message", "16.75", "1.18"),
         ("Unchanged rescan", "12.96", "4.86"),
-    ], "SQLite indexer across 20 directories.<br>Median of 21 runs, excluding debounce and dashboard rendering."),
-    (34, "Agent Comms MCP", "Notes search  /  10,000 notes", [
-        ("1% subtree", "2.17", "0.27"),
-        ("50% subtree", "0.41", "3.96"),
-    ], "Same common term. Searching 100 notes got faster.<br>Searching 5,000 took nearly 10× as long."),
+    ], ""),
+    (34, "Agent Comms MCP", "Common term search  /  10,000 notes", [
+        ("Subtree · 100 notes", "2.17", "0.27"),
+        ("Subtree · 5,000 notes", "0.41", "3.96"),
+    ], ""),
     (39, "Pi integrations", "Network and streaming changes", [
         ("GitHub Watch", "PR polling: 4 requests → 1"),
         ("Browser", "Reuse SSH and CDP connections"),
@@ -77,7 +77,9 @@ for i, (start, title, sub, rows, note) in enumerate(pages):
             for value in (x,y):
                 film += f'<div class="bar" style="width:{value/max(x,y)*100}%"></div>'
             film += '</div>'
-    film += f'<div class="note">{note}</div><footer>howaboua.dev</footer><div class="track"></div></section>'
+    if note:
+        film += f'<div class="note">{note}</div>'
+    film += '<footer>howaboua.dev</footer><div class="track"></div></section>'
     motion += f'tl.from("#p{i} .track",{{scaleX:0,duration:{duration},ease:"none"}},{start});'
     if i:
         motion += f'tl.from("#p{i} .item",{{y:16,opacity:0,stagger:.052,duration:.24}},{start});'
