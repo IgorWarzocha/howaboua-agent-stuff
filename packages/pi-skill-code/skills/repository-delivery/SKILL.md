@@ -1,7 +1,7 @@
 ---
 name: repository-delivery
 description: "Read before recording or delivering repository work through commits, GitHub issues, or pull requests."
-last-changed: "2026-08-22"
+last-changed: "2026-12-16"
 ---
 
 Apply repository instructions as local constraints. Read the relevant request, issue, pull request, discussion, and reviews. Explicit user direction resolves genuine conflicts.
@@ -22,7 +22,7 @@ When multiple accounts or contributors are possible, verify GitHub and commit id
 Read only the needed branch:
 
 - Issue creation or update: `references/issues.md`
-- Pull request creation, update, review, stacking, or landing: `references/pull-requests.md`
+- Pull request creation, update, review evidence, artifacts, stacking, or landing: `references/pull-requests.md`
 
 ## Commits
 

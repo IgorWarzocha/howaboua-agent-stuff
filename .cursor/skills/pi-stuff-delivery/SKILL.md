@@ -9,6 +9,8 @@ After a behaviour-preserving module split, run `bun refactor:compare --base <pre
 
 Discover and load an applicable general repository delivery skill before committing or publishing.
 
+For the cumulative source PR, use the repository-delivery PR artifact workflow for substantial review evidence. Group comparisons by feature, not by workspace. Include the baseline, workload and measured results. Keep routine gate outcomes in the PR body. Recheck artifact coverage against the pushed head, not local `dev`.
+
 Treat issue disposition as a PR preflight. Reconcile addressed issues against the final diff: fully resolved issues need `Closes #N` in the actual PR targeting `main`; partial fixes need `Refs #N` and concrete remaining work. Carry resolved topic references into the collector or `dev` → `main` PR. Read back the GitHub PR body before landing, then verify the issues closed after merge.
 
 Do not invent a publication gate for resolved issues. Defer closure until npm publication only when explicitly requested, record that gate in the implementation PR and close the issues after verifying publication. Automated Changesets PRs do not inherit issue references.
