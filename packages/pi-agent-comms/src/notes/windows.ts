@@ -19,7 +19,6 @@ import { isWindowCheckpoint } from "./window-checkpoint.js";
 import {
 	messageWindowDetails,
 	renderTaskBoundaryReminder,
-	taskBoundaryEligible,
 	WINDOW_MESSAGE,
 	type WindowDetails,
 	windowDetails,
@@ -148,7 +147,7 @@ export class Windows {
 			!kind &&
 			taskBoundaryReminder &&
 			!this.reminders.has(`${this.current.currentWindowId}:task-boundary`) &&
-			taskBoundaryEligible(ctx, taskBoundaryReminder)
+			contextWindow - remainingTokens >= taskBoundaryReminder
 		)
 			kind = "task-boundary";
 		if (!kind) return;
@@ -162,7 +161,7 @@ export class Windows {
 				kind === "task-boundary"
 					? renderTaskBoundaryReminder(
 							contextWindow - remainingTokens,
-							taskBoundaryReminder,
+							contextWindow,
 						)
 					: `<context_window_reminder>\n${kind === "urgent" ? "Urgent: " : ""}${remainingPercent}% context left; save checkpoint via notes→new_context ${kind === "urgent" ? "now, before other work" : "before continuing work"}.\n</context_window_reminder>`,
 			display: true,
