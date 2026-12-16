@@ -12,6 +12,7 @@ import type { CodexSettingsScreenOptions } from "../screen.ts";
 import { openCodexConfigInExternalEditor } from "../config-editor.ts";
 import { buildConfigSettings, type ConfigSetting } from "../config-items.ts";
 import type { SettingsTab } from "../tabs.ts";
+import { executionModeDescription } from "../execution-mode-description.ts";
 
 export function createSettingsConfiguration(
 	ctx: ExtensionContext,
@@ -69,8 +70,12 @@ export function createSettingsConfiguration(
 						{
 							item: {
 								id: "executionMode",
-								description:
-									"How the model runs tools in code. VM Code keeps JS state for the conversation. Code runs fresh JS each call. TS Notebook adds persistent TypeScript with checkpoints.",
+								get description() {
+									return executionModeDescription(
+										draft.executionMode,
+										tui.terminal.columns,
+									);
+								},
 								label: "Execution mode",
 								currentValue: EXECUTION_MODE_LABELS[draft.executionMode],
 								values: Object.values(EXECUTION_MODE_LABELS),

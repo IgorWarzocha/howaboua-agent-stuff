@@ -14,9 +14,9 @@ export const DEFAULT_EXECUTION_MODE: ExecutionMode = "vm";
 export const EXECUTION_MODE_LABELS = {
 	vm: "VM Code",
 	code: "Code",
-	ts: "TS Notebook",
 	psychoscript: "Psychoscript Code",
 	"psychoscript-notebook": "Psychoscript Notebook",
+	ts: "TS Notebook",
 } as const satisfies Record<ExecutionMode, string>;
 
 export function isNotebookExecutionMode(
