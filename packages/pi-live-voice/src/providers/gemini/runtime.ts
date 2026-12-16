@@ -60,6 +60,7 @@ export function createGeminiVoiceRuntime(
 	const startDictation = async (ctx: ExtensionContext) => {
 		await controller.startDictation({
 			ctx,
+			config: getConfig(ctx),
 			audio: new NativeAudio(),
 			local: true,
 		});

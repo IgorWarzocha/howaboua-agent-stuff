@@ -131,6 +131,19 @@ function buildGeminiFields(
 			"Enter a BCP-47 code such as pt-BR. Leave blank for en-US voice conditioning.",
 			[{ label: "Google's supported language codes", url: LANGUAGE_CODES_URL }],
 		),
+		choice("smartDictation", "Smart dictation", [
+			[false, "Off"],
+			[true, "On"],
+		]),
+		choice(
+			"customVocabulary",
+			"Custom vocabulary",
+			[
+				[false, "Off"],
+				[true, "On"],
+			],
+			"For calls and dictation, add one term per line to pi-live-voice-vocabulary.txt in the Pi agent directory on the host.",
+		),
 		choice("thinkingLevel", "Thinking level", [
 			["", "Default (Minimal)"],
 			["MINIMAL", "Minimal"],

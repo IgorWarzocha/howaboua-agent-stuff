@@ -264,7 +264,11 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     form.elements.namedItem('grokAutoResume').checked = grok.config.autoResume;
 
     // Gemini settings
-    for (const field of geminiFields) field.value = data.gemini.config[field.dataset.geminiKey] ?? '';
+    for (const field of geminiFields) {
+      const value = data.gemini.config[field.dataset.geminiKey];
+      if (field.type === 'checkbox') field.checked = value === true;
+      else field.value = value ?? '';
+    }
 
     scopeLabel = data.scope || '';
     updateProviderVisibility();
@@ -365,7 +369,8 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
       payload.gemini = Object.fromEntries(
         geminiFields.filter((field) => !field.disabled).map((field) => [
           field.dataset.geminiKey,
-          field.type === 'number' ? (field.value === '' ? null : field.valueAsNumber) : field.value,
+          field.type === 'checkbox' ? field.checked :
+            field.type === 'number' ? (field.value === '' ? null : field.valueAsNumber) : field.value,
         ]),
       );
     }

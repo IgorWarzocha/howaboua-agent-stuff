@@ -385,6 +385,7 @@ export class HostSettings {
 					draft: this.draft,
 					field,
 					choice: renderChoice,
+					check,
 					row,
 				});
 			if (data.provider === "grok")

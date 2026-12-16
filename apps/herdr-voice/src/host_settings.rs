@@ -35,6 +35,8 @@ const GROK_KEYS: &[&str] = &[
     "silenceSeconds",
 ];
 const GEMINI_KEYS: &[&str] = &[
+    "smartDictation",
+    "customVocabulary",
     "voice",
     "contextModel",
     "languageCode",

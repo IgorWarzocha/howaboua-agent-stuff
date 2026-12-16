@@ -331,6 +331,17 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                           </a>
                         </div>
                       </div>
+                      <div class="switch-list">
+                        <label class="switch-row">
+                          <span>Smart dictation</span>
+                          <input class="pi-switch" type="checkbox" role="switch" switch data-gemini-key="smartDictation">
+                        </label>
+                        <label class="switch-row">
+                          <span>Custom vocabulary</span>
+                          <input class="pi-switch" type="checkbox" role="switch" switch data-gemini-key="customVocabulary" aria-describedby="setting-gemini-vocabulary-note">
+                        </label>
+                      </div>
+                      <p class="field-note" id="setting-gemini-vocabulary-note">For calls and dictation, add one term per line to pi-live-voice-vocabulary.txt in the Pi agent directory on the host.</p>
                       <div class="field-row">
                         <div class="field">
                           <label for="setting-gemini-thinking">Thinking level</label>

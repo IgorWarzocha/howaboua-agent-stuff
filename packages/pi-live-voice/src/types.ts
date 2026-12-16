@@ -221,6 +221,8 @@ export const GEMINI_TURN_COVERAGE = [
 ] as const;
 
 export interface GeminiVoiceSection {
+	smartDictation: boolean;
+	customVocabulary: boolean;
 	/** Preset speaker ID. Empty leaves voice selection to Google. */
 	voice: string;
 	languageCode: string;

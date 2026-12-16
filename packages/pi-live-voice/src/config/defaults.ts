@@ -72,6 +72,8 @@ export const DEFAULT_GROK_VOICE_SECTION: GrokVoiceSection = {
 };
 
 export const DEFAULT_GEMINI_VOICE_SECTION: GeminiVoiceSection = {
+	smartDictation: false,
+	customVocabulary: false,
 	voice: "",
 	languageCode: "",
 	thinkingLevel: "",

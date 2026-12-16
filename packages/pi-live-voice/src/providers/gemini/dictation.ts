@@ -1,7 +1,11 @@
 import { isRecord } from "../../shared/handoff-link.ts";
 import { Pcm24To16 } from "../../shared/pcm24-to-16.ts";
-import { GEMINI_TRANSCRIBE_MODEL } from "../../types.ts";
+import {
+	GEMINI_TRANSCRIBE_MODEL,
+	type GeminiVoiceSection,
+} from "../../types.ts";
 import { GeminiLiveConnection } from "./live-connection.ts";
+import { geminiInputTranscription } from "./transcription.ts";
 
 const FINAL_TRANSCRIPT_TIMEOUT_MS = 10_000;
 
@@ -11,21 +15,27 @@ export class GeminiDictation {
 	private readonly final = Promise.withResolvers<string>();
 	private phase: "ready" | "recording" | "finishing" | "closed" = "ready";
 	private finalTimer: ReturnType<typeof setTimeout> | undefined;
-	private segments: string[] = [];
+	private readonly smart: boolean;
+	private transcript = "";
 	private failure: Error | undefined;
 
 	constructor(options: {
 		key: string;
+		config: GeminiVoiceSection;
 		onPartial(text: string): void;
 		onError(error: Error): void;
 	}) {
 		void this.final.promise.catch(() => {});
+		this.smart = options.config.smartDictation;
 		this.connection = new GeminiLiveConnection({
 			key: options.key,
 			setup: {
 				model: "models/" + GEMINI_TRANSCRIBE_MODEL,
 				generationConfig: { responseModalities: ["TEXT"] },
-				inputAudioTranscription: {},
+				inputAudioTranscription: geminiInputTranscription(
+					options.config,
+					"dictation",
+				),
 				realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
 			},
 			onContent: (message) => this.receive(message, options.onPartial),
@@ -42,7 +52,7 @@ export class GeminiDictation {
 	}
 
 	get finalizedText(): string {
-		return this.segments.join(" ");
+		return this.transcript;
 	}
 
 	appendAudio(pcm: Buffer): void {
@@ -91,10 +101,12 @@ export class GeminiDictation {
 		if (isRecord(final)) {
 			const text =
 				typeof final["text"] === "string" ? final["text"].trim() : "";
-			if (text) this.segments.push(text);
+			// SMART final results replace the entire recording, including deletions.
+			if (this.smart) this.transcript = text;
+			else if (text)
+				this.transcript = [this.transcript, text].filter(Boolean).join(" ");
 			onPartial(this.finalizedText);
-			// Transcribe Live does not emit turnComplete. Manual VAD closes the one
-			// utterance; only an authoritative inputTranscription can complete it.
+			// Manual VAD closes one utterance. Wait for an authoritative transcript.
 			if (this.phase === "finishing") {
 				clearTimeout(this.finalTimer);
 				this.final.resolve(this.finalizedText);
@@ -103,8 +115,11 @@ export class GeminiDictation {
 		}
 		const interim = content["interimInputTranscription"];
 		if (isRecord(interim) && typeof interim["text"] === "string") {
+			const preview = interim["text"].trim();
 			onPartial(
-				[this.finalizedText, interim["text"].trim()].filter(Boolean).join(" "),
+				this.smart
+					? preview
+					: [this.finalizedText, preview].filter(Boolean).join(" "),
 			);
 		}
 	}

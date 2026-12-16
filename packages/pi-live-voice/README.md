@@ -12,21 +12,21 @@ Then run `/reload` inside Pi and open `/live-voice`. Earendil's Pi Voice uses it
 
 ## Commands
 
-| Command | Action |
-| --- | --- |
-| `/live-voice` | Open the tabbed settings TUI modal (`Voice`, `Context`, `LAN / Tools`, `Shortcuts`, `Help`) |
-| `/live-voice provider [openai\|grok\|gemini]` | Show or switch the active voice provider |
-| `/live-voice local` (alias: `realtime`) | Start a local microphone/speaker voice call |
-| `/live-voice dictate` (alias: `dictation`) | Start or finish dictation into the draft as text or an audio clip |
-| `/live-voice cancel` | Discard active dictation |
-| `/live-voice mute` | Toggle microphone mute during an active call |
-| `/live-voice stop` | Stop active voice call, dictation, and LAN browser server |
-| `/live-voice server` | Toggle the session-owned unified LAN HTTPS browser control server |
-| `/live-voice server ensure [UUID] [openai\|grok\|gemini]` | Ensure the unified LAN server is running (writes private JSON receipt when UUID is supplied) |
-| `/live-voice server status [UUID] [openai\|grok\|gemini]` | Report LAN server status without starting it or loading any provider |
-| `/live-voice server connect <route> <UUID> [url] [openai\|grok\|gemini]` | Ensure server and start browser voice via `@howaboua/pi-browser` |
-| `/live-voice setup` | Launch the audio setup helper turn (OpenAI provider) |
-| `/live-voice create` | Build a custom static LAN web app against `/api/discovery` |
+| Command                                                                  | Action                                                                                       |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `/live-voice`                                                            | Open the tabbed settings TUI modal (`Voice`, `Context`, `LAN / Tools`, `Shortcuts`, `Help`)  |
+| `/live-voice provider [openai\|grok\|gemini]`                            | Show or switch the active voice provider                                                     |
+| `/live-voice local` (alias: `realtime`)                                  | Start a local microphone/speaker voice call                                                  |
+| `/live-voice dictate` (alias: `dictation`)                               | Start or finish dictation into the draft as text or an audio clip                            |
+| `/live-voice cancel`                                                     | Discard active dictation                                                                     |
+| `/live-voice mute`                                                       | Toggle microphone mute during an active call                                                 |
+| `/live-voice stop`                                                       | Stop active voice call, dictation, and LAN browser server                                    |
+| `/live-voice server`                                                     | Toggle the session-owned unified LAN HTTPS browser control server                            |
+| `/live-voice server ensure [UUID] [openai\|grok\|gemini]`                | Ensure the unified LAN server is running (writes private JSON receipt when UUID is supplied) |
+| `/live-voice server status [UUID] [openai\|grok\|gemini]`                | Report LAN server status without starting it or loading any provider                         |
+| `/live-voice server connect <route> <UUID> [url] [openai\|grok\|gemini]` | Ensure server and start browser voice via `@howaboua/pi-browser`                             |
+| `/live-voice setup`                                                      | Launch the audio setup helper turn (OpenAI provider)                                         |
+| `/live-voice create`                                                     | Build a custom static LAN web app against `/api/discovery`                                   |
 
 ## Default Shortcuts
 
@@ -86,6 +86,8 @@ Save a [Google AI Studio API key](https://aistudio.google.com/app/apikey) in Pi 
 - **Voice**: Listen to presets in [Google AI Studio](https://aistudio.google.com/live?model=gemini-live-1), then paste the preset's [voice ID](https://aistudio.google.com/api-reference/voices) into **Preset voice ID**. Leave it blank for Google's default. For a language or accent, paste a [BCP-47 code](https://aistudio.google.com/docs/live-api/capabilities#supported-languages) such as `pt-BR`, or leave it blank for automatic selection.
 - **Turn taking**: Set thinking level, interruption, turn coverage, and automatic detection sensitivity and timing for the next call. In manual mode, unmute to speak and mute to submit the turn.
 - **Dictation**: `gemini-transcribe-live-1`. Preview appears as you speak. Finish inserts finalized text into the draft without sending it.
+- **Smart dictation** (off by default): Gemini removes filler words and formats the current recording. The live preview can differ from the final text. Pi appends the result without sending your existing draft to Google.
+- **Custom vocabulary** (off by default): Put one term or phrase per line in `pi-live-voice-vocabulary.txt` beside the Pi host’s global `pi-live-voice.json` (normally `~/.pi/agent/`). Enable the switch to send those terms to Google at the start of each Gemini call or dictation. Blank lines and exact duplicates are ignored. An unreadable file or more than 1,000 distinct terms stops startup. Project settings cannot enable this switch.
 - **Audio**: Local calls and dictation use the default system devices. The LAN browser uses its own devices.
 - **Handoff**: Grok and Gemini share the `pcm24` transport. The microphone and speaker stay on the source device. A PCM handoff uses Gemini in the destination Pi session if Gemini is selected there, otherwise Grok.
 - **Call continuity**: Pi reconnects when Google rotates a Live connection. If Google cannot resume the session, Pi starts a new connection with recent context. Pi warns when recent speech or updates may have been missed, without replaying them. Dictation does not reconnect.

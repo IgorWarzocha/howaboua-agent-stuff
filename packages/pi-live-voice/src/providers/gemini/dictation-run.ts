@@ -1,11 +1,13 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { appendDictationToEditor } from "../../shared/dictation-draft.ts";
 import type { RealtimeAudio } from "../../shared/pcm-audio.ts";
+import type { GeminiVoiceSection } from "../../types.ts";
 import { GeminiDictation } from "./dictation.ts";
 import { GEMINI_STATUS, type GeminiModeRun } from "./mode-queue.ts";
 
 export interface GeminiDictationStart {
 	ctx: ExtensionContext;
+	config: GeminiVoiceSection;
 	audio: RealtimeAudio;
 	local: boolean;
 	onPartial?(text: string): void;
@@ -46,6 +48,7 @@ export class GeminiDictationRun implements GeminiModeRun {
 		this.local = local;
 		this.dictation = new GeminiDictation({
 			key,
+			config: options.config,
 			onPartial: (text) => {
 				if (!effects.current(this)) return;
 				if (local)

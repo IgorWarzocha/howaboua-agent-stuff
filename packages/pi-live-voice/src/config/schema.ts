@@ -566,7 +566,10 @@ export function normalizeGeminiVoiceSection(
 	}
 	const result = { ...base };
 	for (const [key, supplied] of Object.entries(value)) {
-		if (key === "voice") {
+		if (key === "smartDictation" || key === "customVocabulary") {
+			if (typeof supplied === "boolean") result[key] = supplied;
+			else if (strict) throw new Error(`${key} must be a boolean`);
+		} else if (key === "voice") {
 			const voice = typeof supplied === "string" ? supplied.trim() : undefined;
 			if (voice !== undefined && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(voice))
 				result.voice = voice;
@@ -804,6 +807,10 @@ function stripGlobalOnlyProjectFields(
 	const next: Record<string, unknown> = { ...document };
 	delete next["shortcuts"];
 	delete next["nativeAudio"];
+	if (isRecord(next["gemini"])) {
+		// A project cannot opt the host's vocabulary file into transmission.
+		next["gemini"] = stripKeys(next["gemini"], new Set(["customVocabulary"]));
+	}
 	if (isRecord(next["openai"])) {
 		const openai: Record<string, unknown> = { ...next["openai"] };
 		delete openai["audioSetupCompleted"];
