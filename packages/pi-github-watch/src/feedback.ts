@@ -257,11 +257,10 @@ async function recordReviewThreads(
 	}
 }
 
-async function fetchPrBundle(
+export async function prPollSnapshot(
 	gh: (args: string[]) => Promise<string>,
 	thread: Thread,
-	includePrState: boolean,
-): Promise<{ pr: PrStateSnapshot | undefined; snapshot: ThreadSnapshot }> {
+): Promise<PrPollSnapshot> {
 	const [owner, name] = thread.repo.split("/");
 	const variables = [
 		"-f",
@@ -278,16 +277,9 @@ async function fetchPrBundle(
 				pullRequest(number:$number) { ${field} }
 			}
 		}`;
-	const query = `query($owner:String!,$name:String!,$number:Int!) {
-		repository(owner:$owner,name:$name) {
-			pullRequest(number:$number) {
-				${includePrState ? "state headRefOid" : ""}
-				comments(first:100) { nodes { ${commentFields} body author { __typename login } } ${paging} }
-				reviews(first:100) { nodes { ${commentFields} state body comments { totalCount } } ${paging} }
-				reviewThreads(first:100) { nodes { id isResolved comments(first:100) { nodes { ${reviewCommentFields} } ${paging} } } ${paging} }
-			}
-		}
-	}`;
+	const query = connection(
+		`state headRefOid ${commentsSelection} ${reviewsSelection} ${reviewThreadsSelection}`,
+	);
 	const value: unknown = JSON.parse(
 		await gh([
 			"api",
@@ -299,9 +291,9 @@ async function fetchPrBundle(
 			".data.repository.pullRequest",
 		]),
 	);
-	const pr = includePrState ? parsePrState(value) : undefined;
+	const pr = parsePrState(value);
 	const snapshot = emptySnapshot();
-	if (pr && pr.state !== "open") {
+	if (pr.state !== "open") {
 		return { pr, snapshot };
 	}
 	if (!value || typeof value !== "object") {
@@ -367,23 +359,10 @@ async function fetchPrBundle(
 	return { pr, snapshot };
 }
 
-export async function prPollSnapshot(
-	gh: (args: string[]) => Promise<string>,
-	thread: Thread,
-): Promise<PrPollSnapshot> {
-	const { pr, snapshot } = await fetchPrBundle(gh, thread, true);
-	if (!pr) throw new Error("Invalid GitHub PR state. Retry the watch.");
-	return { pr, snapshot };
-}
-
-export async function threadSnapshot(
+export async function issueSnapshot(
 	gh: (args: string[]) => Promise<string>,
 	thread: Thread,
 ): Promise<ThreadSnapshot> {
-	if (thread.kind === "pr") {
-		const { snapshot } = await fetchPrBundle(gh, thread, false);
-		return snapshot;
-	}
 	const [owner, name] = thread.repo.split("/");
 	const variables = [
 		"-f",

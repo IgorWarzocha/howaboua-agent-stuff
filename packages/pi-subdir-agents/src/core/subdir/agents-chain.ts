@@ -1,8 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { isInsideRoot } from "./paths.js";
-
 export interface DirProbeEntry {
 	hasAgents: boolean;
 	hasGit: boolean;
@@ -44,19 +42,14 @@ export class DirProbeCache {
 export function findAgentsFilesFromStartDir(
 	startDir: string,
 	cwdAgentsPath: string,
-	cache?: DirProbeCache,
+	cache: DirProbeCache,
 ): string[] {
 	if (!startDir) return [];
-	const now = cache ? Date.now() : 0;
+	const now = Date.now();
 	const found: string[] = [];
 	let dir = startDir;
 	while (true) {
-		const probe = cache
-			? cache.probe(dir, now)
-			: {
-					hasAgents: fs.existsSync(path.join(dir, "AGENTS.md")),
-					hasGit: fs.existsSync(path.join(dir, ".git")),
-				};
+		const probe = cache.probe(dir, now);
 		if (probe.hasAgents) {
 			const candidate = path.join(dir, "AGENTS.md");
 			if (candidate !== cwdAgentsPath) found.push(candidate);
@@ -67,24 +60,4 @@ export function findAgentsFilesFromStartDir(
 		dir = parent;
 	}
 	return found.reverse();
-}
-
-export function findAgentsFiles(
-	filePath: string,
-	rootDir: string,
-	cwdAgentsPath: string,
-): string[] {
-	if (!rootDir) return [];
-	const agentsFiles: string[] = [];
-	let dir = path.dirname(filePath);
-	while (isInsideRoot(rootDir, dir)) {
-		const candidate = path.join(dir, "AGENTS.md");
-		if (candidate !== cwdAgentsPath && fs.existsSync(candidate))
-			agentsFiles.push(candidate);
-		if (dir === rootDir) break;
-		const parent = path.dirname(dir);
-		if (parent === dir) break;
-		dir = parent;
-	}
-	return agentsFiles.reverse();
 }

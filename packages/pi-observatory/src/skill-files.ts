@@ -13,6 +13,20 @@ export interface CachedFileCall {
 	arguments: string;
 }
 
+/** Select bounded call IDs before decoding their source ranges. */
+export function cachedFileCallsSql(selectedIds: string): string {
+	return `
+		SELECT c.id,c.tool,c.project,c.timestamp,
+			source_value(p.arguments_ref,af.path,af.identity,a.start,a.length,a.digest) arguments
+		FROM (${selectedIds}) selected
+		JOIN calls c USING(id)
+		JOIN payload_refs p ON p.call_id=c.id
+		JOIN source_records a ON a.file_id=json_extract(p.arguments_ref,'$.file') AND a.line=json_extract(p.arguments_ref,'$.line')
+		JOIN files af ON af.id=a.file_id
+		ORDER BY c.id
+	`;
+}
+
 export type InMemoryFileCall =
 	| CachedFileCall
 	| {
@@ -79,15 +93,9 @@ export function createSkillFileIngestor(db: Database.Database) {
 		WHERE path=@path OR (substr(path,length(directory)+2)='SKILL.md'
 			AND substr(@path,1,length(directory)+1)=directory||'/')
 		ORDER BY (path=@path) DESC,length(directory) DESC LIMIT 1`);
-	const callInput = db.prepare<[number], CachedFileCall>(`
-		SELECT c.id,c.tool,c.project,c.timestamp,
-			source_value(p.arguments_ref,af.path,af.identity,a.start,a.length,a.digest) arguments
-		FROM calls c
-		JOIN payload_refs p ON p.call_id=c.id
-		JOIN source_records a ON a.file_id=json_extract(p.arguments_ref,'$.file') AND a.line=json_extract(p.arguments_ref,'$.line')
-		JOIN files af ON af.id=a.file_id
-		WHERE c.id=?
-	`);
+	const callInput = db.prepare<[number], CachedFileCall>(
+		cachedFileCallsSql("SELECT ? AS id"),
+	);
 	const payload = db.prepare<[number], { result: string }>(`
 		SELECT source_value(p.result_ref,rf.path,rf.identity,r.start,r.length,r.digest) result
 		FROM payload_refs p

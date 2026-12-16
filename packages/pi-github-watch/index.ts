@@ -94,7 +94,7 @@ export default async function (pi: ExtensionAPI) {
 					}
 					seen = polled.snapshot;
 				} else {
-					seen = await client.snapshot(watch.thread);
+					seen = await client.issueSnapshot(watch.thread);
 					if (watch.controller.signal.aborted) return;
 				}
 				const conversationChanges = [...seen.conversation].filter(
@@ -222,7 +222,7 @@ export default async function (pi: ExtensionAPI) {
 				pr = polled.pr;
 				seen = polled.snapshot;
 			} else if (thread.kind === "issue") {
-				seen = await client.snapshot(thread);
+				seen = await client.issueSnapshot(thread);
 			}
 			if (generation !== epoch || signal?.aborted)
 				throw new Error("Watch setup interrupted. Retry in this session.");

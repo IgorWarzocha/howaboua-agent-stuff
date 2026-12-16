@@ -1,5 +1,9 @@
 import type Database from "better-sqlite3";
-import { type CachedFileCall, createSkillFileIngestor } from "./skill-files.ts";
+import {
+	type CachedFileCall,
+	cachedFileCallsSql,
+	createSkillFileIngestor,
+} from "./skill-files.ts";
 
 /** Prioritise historical Skills results instead of waiting behind unrelated tool calls. */
 export function createSkillResultBackfill(db: Database.Database) {
@@ -13,22 +17,14 @@ export function createSkillResultBackfill(db: Database.Database) {
 	const candidates = db.prepare<
 		{ cursor: number; target: number },
 		CachedFileCall
-	>(`
-		WITH selected AS (
+	>(
+		cachedFileCallsSql(`
 			SELECT id FROM calls INDEXED BY call_tool WHERE tool='skills' AND outcome='ok' AND id>@cursor AND id<=@target
 			UNION ALL
 			SELECT id FROM calls INDEXED BY call_tool WHERE tool='more_skills' AND outcome='ok' AND id>@cursor AND id<=@target
 			ORDER BY id LIMIT 64
-		)
-		SELECT c.id,c.tool,c.project,c.timestamp,
-			source_value(p.arguments_ref,af.path,af.identity,a.start,a.length,a.digest) arguments
-		FROM selected s
-		JOIN calls c USING(id)
-		JOIN payload_refs p ON p.call_id=c.id
-		JOIN source_records a ON a.file_id=json_extract(p.arguments_ref,'$.file') AND a.line=json_extract(p.arguments_ref,'$.line')
-		JOIN files af ON af.id=a.file_id
-		ORDER BY c.id
-	`);
+	`),
+	);
 	const revision = db.prepare(
 		"UPDATE metadata SET value=CAST(value AS INTEGER)+1 WHERE key='revision'",
 	);
@@ -74,35 +70,22 @@ export function createSkillFileBackfill(db: Database.Database) {
 	const candidates = db.prepare<
 		{ cursor: number; target: number; skillDoneTarget: number },
 		CachedFileCall
-	>(`
-		WITH selected AS (
+	>(
+		cachedFileCallsSql(`
 			SELECT id FROM calls
 			WHERE id>@cursor AND id<=@target AND outcome='ok'
 				AND NOT (id<=@skillDoneTarget AND tool IN ('skills','more_skills'))
 			ORDER BY id LIMIT 128
-		)
-		SELECT c.id,c.tool,c.project,c.timestamp,
-			source_value(p.arguments_ref,af.path,af.identity,a.start,a.length,a.digest) arguments
-		FROM selected s
-		JOIN calls c USING(id)
-		JOIN payload_refs p ON p.call_id=c.id
-		JOIN source_records a ON a.file_id=json_extract(p.arguments_ref,'$.file') AND a.line=json_extract(p.arguments_ref,'$.line')
-		JOIN files af ON af.id=a.file_id
-		ORDER BY c.id
-	`);
+	`),
+	);
 	const revision = db.prepare(
 		"UPDATE metadata SET value=CAST(value AS INTEGER)+1 WHERE key='revision'",
 	);
-	const resolved = db.prepare<[], CachedFileCall>(`
-		SELECT c.id,c.tool,c.project,c.timestamp,
-			source_value(p.arguments_ref,af.path,af.identity,a.start,a.length,a.digest) arguments
-		FROM (SELECT call_id FROM skill_file_replay ORDER BY call_id LIMIT 128) r
-		JOIN calls c ON c.id=r.call_id
-		JOIN payload_refs p ON p.call_id=c.id
-		JOIN source_records a ON a.file_id=json_extract(p.arguments_ref,'$.file') AND a.line=json_extract(p.arguments_ref,'$.line')
-		JOIN files af ON af.id=a.file_id
-		ORDER BY c.id
-	`);
+	const resolved = db.prepare<[], CachedFileCall>(
+		cachedFileCallsSql(
+			"SELECT call_id AS id FROM skill_file_replay ORDER BY call_id LIMIT 128",
+		),
+	);
 	const clearResolved = db.prepare(
 		"DELETE FROM skill_file_replay WHERE call_id=?",
 	);
