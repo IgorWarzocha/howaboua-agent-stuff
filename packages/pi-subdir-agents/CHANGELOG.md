@@ -1,5 +1,11 @@
 # @howaboua/pi-subdir-agents
 
+## 0.0.12
+
+- Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.
+
+  - Large searches and file listings check fewer directories for guidance. Pi still detects edits to `AGENTS.md` when the file size and modification time stay the same.
+
 ## 0.0.11
 
 - Nested `AGENTS.md` guidance uses the developer role on supported Pi Codex Provider routes without Pi Codex Conversion installed.

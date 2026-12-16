@@ -1,5 +1,9 @@
 # @howaboua/pi-codex-web-run
 
+## 0.0.15
+
+- Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
 ## 0.0.14
 
 - Shortened Web Run errors for unavailable routes, account access and access challenges.

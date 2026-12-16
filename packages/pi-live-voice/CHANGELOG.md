@@ -1,5 +1,11 @@
 # @howaboua/pi-live-voice
 
+## 0.1.4
+
+- LAN voice calls use less CPU while streaming replies. Slow connections no longer lose tool completion events that could leave Pi Pet showing a running tool.
+- The LAN browser shows a shortened preview of oversized Pi events instead of dropping them.
+- Gemini, OpenAI dictation and Grok voice sessions use fewer temporary audio buffers.
+
 ## 0.1.3
 
 - Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.

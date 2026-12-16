@@ -1,5 +1,9 @@
 # @howaboua/pi-skill-code
 
+## 0.0.6
+
+- The repository-delivery skill now explains how to publish and verify GitHub PR artifacts against the tested commit, with essential results kept in the PR body.
+
 ## 0.0.5
 
 - Narrowed skill activation: `code-review` applies to reviewing changes, and `codebase-hygiene` applies to changing maintained code.

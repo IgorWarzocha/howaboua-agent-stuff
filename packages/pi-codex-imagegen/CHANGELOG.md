@@ -1,5 +1,9 @@
 # @howaboua/pi-codex-imagegen
 
+## 0.0.21
+
+- Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
 ## 0.0.20
 
 - Updated Code Mode integration for Codex Conversion 5.3.

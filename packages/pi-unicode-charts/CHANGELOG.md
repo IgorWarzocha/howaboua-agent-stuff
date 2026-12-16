@@ -1,5 +1,9 @@
 # @howaboua/pi-unicode-charts
 
+## 0.1.7
+
+- Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
 ## 0.1.6
 
 - Chart instructions always use the compact format. Pi Codex Conversion is no longer needed to select it.

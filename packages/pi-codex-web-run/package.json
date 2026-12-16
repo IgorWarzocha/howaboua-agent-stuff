@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-codex-web-run",
-  "version": "0.0.14",
+  "version": "0.0.15",
   "description": "Codex web search and navigation for Pi, Code Mode and Notebook Mode.",
   "type": "module",
   "license": "MIT",
@@ -48,14 +48,14 @@
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=1.10.0",
     "@earendil-works/pi-tui": ">=1.10.0",
-    "@howaboua/pi-codex-conversion": ">=5.4.3"
+    "@howaboua/pi-codex-conversion": ">=5.5.0"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@earendil-works/pi-tui": "1.10.0",
     "@types/node": "26.6.6",
     "typescript": "7.0.2",
-    "@howaboua/pi-codex-conversion": "5.4.3",
+    "@howaboua/pi-codex-conversion": "5.5.0",
     "oxfmt": "0.79.0"
   },
   "pi": {

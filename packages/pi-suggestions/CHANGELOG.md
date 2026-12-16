@@ -1,5 +1,9 @@
 # @howaboua/pi-suggestions
 
+## 0.0.6
+
+- Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
+
 ## 0.0.5
 
 - Count next-prompt suggestion model usage in Pi's session totals, including fallback calls and unused drafts.
