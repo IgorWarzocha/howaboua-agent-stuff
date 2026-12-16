@@ -6,7 +6,7 @@ import type {
 	LanTakeoverPreparation,
 	UnifiedLanControllerHandle,
 } from "../../lan/bridge.ts";
-import { remoteJsonValue } from "../../lan/remote-json.ts";
+import { remoteJsonValue } from "../../shared/remote-json.ts";
 import {
 	decodeLanRemoteRpcRequest,
 	invokeLanRemoteRpc,

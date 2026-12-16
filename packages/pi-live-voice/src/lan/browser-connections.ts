@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { type RawData, WebSocket } from "ws";
+import { remoteJsonPreview, remoteJsonString } from "../shared/remote-json.ts";
 import {
 	type NativePlaybackDiagnostics,
 	nativePlaybackDiagnostics,
@@ -196,7 +197,7 @@ export class LanVoiceBrowserConnections {
 		return this.eventResponses.size > 0;
 	}
 
-	hasPiEventClients(): boolean {
+	private hasPiEventClients(): boolean {
 		for (const client of this.eventResponses.values())
 			if (client.includePiEvents) return true;
 		return false;
@@ -215,10 +216,43 @@ export class LanVoiceBrowserConnections {
 			this.writeEvent(clientId, client, frame, false);
 	}
 
-	broadcastPiEventPayload(frame: string): void {
+	broadcastPiEvent(
+		event: string,
+		data: unknown,
+		source: "local" | "transferred",
+	): void {
+		if (!this.hasPiEventClients()) return;
+		let json: string | undefined;
+		try {
+			// Handoff data already passed through remoteJsonValue at the sender.
+			json = source === "local" ? remoteJsonString(data) : JSON.stringify(data);
+		} catch (error) {
+			json = JSON.stringify({
+				serializationError:
+					error instanceof Error ? error.message : String(error),
+			});
+		}
+		const prefix = `data: {"type":"pi.event","event":${JSON.stringify(event)}`;
+		const suffix = "}\n\n";
+		const field = json === undefined ? "" : ',"data":';
+		const overhead = Buffer.byteLength(prefix) + field.length + suffix.length;
+		const budget = MAX_SSE_BACKLOG_BYTES - overhead;
+		if (budget <= 0) return;
+		let frameBytes = overhead + Buffer.byteLength(json ?? "");
+		if (json !== undefined && frameBytes > MAX_SSE_BACKLOG_BYTES) {
+			json = JSON.stringify(
+				remoteJsonPreview(
+					json,
+					budget,
+					source === "transferred" ? data : undefined,
+				),
+			);
+			frameBytes = overhead + Buffer.byteLength(json);
+		}
+		const frame = prefix + field + (json ?? "") + suffix;
 		for (const [clientId, client] of this.eventResponses)
 			if (client.includePiEvents)
-				this.writeEvent(clientId, client, frame, true);
+				this.writeEvent(clientId, client, frame, true, frameBytes);
 	}
 
 	private writeEvent(
@@ -226,6 +260,7 @@ export class LanVoiceBrowserConnections {
 		client: EventClient,
 		frame: string,
 		droppable: boolean,
+		frameBytes = Buffer.byteLength(frame),
 	): void {
 		const { response } = client;
 		if (response.writableEnded || response.destroyed) {
@@ -233,7 +268,6 @@ export class LanVoiceBrowserConnections {
 				this.eventResponses.delete(clientId);
 			return;
 		}
-		const frameBytes = Buffer.byteLength(frame);
 		if (droppable) {
 			if (
 				client.draining ||

@@ -58,25 +58,6 @@ export function textField(
 	return typeof value[key] === "string" ? value[key] : undefined;
 }
 
-export function isBase64(value: string): boolean {
-	if (value.length % 4) return false;
-	const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
-	for (let index = 0; index < value.length - padding; index++) {
-		const code = value.charCodeAt(index);
-		if (
-			!(
-				(code >= 65 && code <= 90) ||
-				(code >= 97 && code <= 122) ||
-				(code >= 48 && code <= 57) ||
-				code === 43 ||
-				code === 47
-			)
-		)
-			return false;
-	}
-	return true;
-}
-
 export function diagnosticEvent(
 	event: Record<string, unknown>,
 ): Record<string, unknown> {

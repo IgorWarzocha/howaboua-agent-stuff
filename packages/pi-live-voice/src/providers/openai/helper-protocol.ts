@@ -1,3 +1,4 @@
+import { isBase64 } from "../../shared/base64.ts";
 import { MAX_REALTIME_SDP_BYTES } from "./conversation/peer.ts";
 
 export type VoiceHelperCommand =
@@ -129,13 +130,6 @@ const MAX_DATA_MESSAGE_BYTES = 64 * 1024;
 const MAX_TEXT_BYTES = 8 * 1024;
 const MAX_DEVICE_BYTES = 512;
 const MAX_DEVICES = 128;
-
-const BASE64_CHAR = new Uint8Array(128);
-for (let i = 65; i <= 90; i++) BASE64_CHAR[i] = 1;
-for (let i = 97; i <= 122; i++) BASE64_CHAR[i] = 1;
-for (let i = 48; i <= 57; i++) BASE64_CHAR[i] = 1;
-BASE64_CHAR[43] = 1;
-BASE64_CHAR[47] = 1;
 
 export class BoundedJsonlReader {
 	private readonly chunks: Buffer[] = [];
@@ -310,17 +304,10 @@ function boundedJson(
 }
 
 function validBase64(value: unknown, maxBytes: number): value is string {
-	if (typeof value !== "string") return false;
-	const len = value.length;
-	if (len === 0 || len > maxBytes || (len & 3) !== 0) return false;
-	let dataEnd = len;
-	if (value.charCodeAt(len - 1) === 61) {
-		dataEnd = len - 1;
-		if (value.charCodeAt(len - 2) === 61) dataEnd = len - 2;
-	}
-	for (let i = 0; i < dataEnd; i++) {
-		const code = value.charCodeAt(i);
-		if (code >= 128 || BASE64_CHAR[code] === 0) return false;
-	}
-	return true;
+	return (
+		typeof value === "string" &&
+		value.length > 0 &&
+		value.length <= maxBytes &&
+		isBase64(value, "standard")
+	);
 }

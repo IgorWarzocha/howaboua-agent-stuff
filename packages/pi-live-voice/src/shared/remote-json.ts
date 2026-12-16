@@ -5,11 +5,7 @@ const MAX_REMOTE_OBJECT_PROPERTIES = 256;
 const MAX_REMOTE_BINARY_BYTES = 16 * 1024;
 const MAX_REMOTE_DEPTH = 12;
 
-type SerializedRemoteJson =
-	| { kind: "json"; json: string }
-	| { kind: "truncated"; preview: string };
-
-function serializeRemoteJson(value: unknown): SerializedRemoteJson {
+export function remoteJsonString(value: unknown): string {
 	const ancestors: object[] = [];
 	const depths = new WeakMap<object, number>();
 	const propertyCounts = new WeakMap<object, number>();
@@ -64,27 +60,39 @@ function serializeRemoteJson(value: unknown): SerializedRemoteJson {
 		}
 		return current;
 	});
-	if (json === undefined) return { kind: "json", json: "null" };
-	if (Buffer.byteLength(json) <= MAX_REMOTE_VALUE_BYTES)
-		return { kind: "json", json };
-	return {
-		kind: "truncated",
-		preview: truncateUtf8(json, MAX_REMOTE_VALUE_BYTES),
-	};
-}
-
-export function remoteJsonString(value: unknown): string {
-	const serialized = serializeRemoteJson(value);
-	return serialized.kind === "json"
-		? serialized.json
-		: JSON.stringify({ truncated: true, preview: serialized.preview });
+	return json ?? "null";
 }
 
 export function remoteJsonValue(value: unknown): unknown {
-	const serialized = serializeRemoteJson(value);
-	return serialized.kind === "json"
-		? JSON.parse(serialized.json)
-		: { truncated: true, preview: serialized.preview };
+	const json = remoteJsonString(value);
+	return Buffer.byteLength(json) <= MAX_REMOTE_VALUE_BYTES
+		? JSON.parse(json)
+		: { truncated: true, preview: truncateUtf8(json, MAX_REMOTE_VALUE_BYTES) };
+}
+
+const PREVIEW_OVERHEAD = Buffer.byteLength(
+	JSON.stringify({ truncated: true, preview: "" }),
+);
+
+export function remoteJsonPreview(
+	json: string,
+	maxBytes: number,
+	transferred?: unknown,
+) {
+	// Resize the sender's preview, not the JSON wrapper around it.
+	const text =
+		transferred &&
+		typeof transferred === "object" &&
+		"truncated" in transferred &&
+		transferred.truncated === true &&
+		"preview" in transferred &&
+		typeof transferred.preview === "string" &&
+		Object.keys(transferred).length === 2
+			? transferred.preview
+			: json;
+	// JSON text has no raw control characters. Quoting it can at most double its bytes.
+	const previewBytes = Math.floor((maxBytes - PREVIEW_OVERHEAD) / 2);
+	return { truncated: true, preview: truncateUtf8(text, previewBytes) };
 }
 
 function truncateUtf8(value: string, maxBytes: number): string {

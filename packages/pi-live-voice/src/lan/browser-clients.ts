@@ -69,10 +69,6 @@ export class LanVoiceBrowserClients {
 		return this.connections.hasEventClients();
 	}
 
-	hasPiEventClients(): boolean {
-		return this.connections.hasPiEventClients();
-	}
-
 	hasAudioClients(): boolean {
 		return this.connections.hasAudioClients();
 	}
@@ -85,8 +81,12 @@ export class LanVoiceBrowserClients {
 		this.connections.broadcastControl(value);
 	}
 
-	broadcastPiEventPayload(frame: string): void {
-		this.connections.broadcastPiEventPayload(frame);
+	broadcastPiEvent(
+		event: string,
+		data: unknown,
+		source: "local" | "transferred",
+	): void {
+		this.connections.broadcastPiEvent(event, data, source);
 	}
 
 	takeover(token: string): Promise<void> {
