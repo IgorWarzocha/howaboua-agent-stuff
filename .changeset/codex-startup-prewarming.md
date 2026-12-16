@@ -3,3 +3,4 @@
 ---
 
 - Added Intelligent prewarming (off by default). Codex can open a WebSocket at session start while you type, without sending a prompt.
+- Reduced per-turn latency and CPU overhead during streaming, usage recording, session continuity checks, post-compaction replay, and image hashing.

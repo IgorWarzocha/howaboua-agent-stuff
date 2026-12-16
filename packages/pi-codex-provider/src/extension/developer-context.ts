@@ -34,11 +34,16 @@ export function registerDeveloperContextHooks(
 	const prepare = (
 		messages: readonly AgentMessage[],
 		ctx: ExtensionContext,
+		projected?: { leafId: string | null },
 	) => {
 		try {
 			flushCodexReasoningUpdates(pi, ctx);
+			const nextMessages =
+				projected && ctx.sessionManager.getLeafId() === projected.leafId
+					? [...messages]
+					: projectContextMessages(ctx, messages);
 			return state.developerMessages.prepare(
-				projectContextMessages(ctx, messages),
+				nextMessages,
 				supportsDeveloperMessages(ctx.model),
 				ctx.model,
 				ownsRequestSerialization(ctx)
@@ -70,7 +75,7 @@ export function registerDeveloperContextHooks(
 			};
 			if (supportsDeveloperMessages(request.model)) {
 				request.available = true;
-				request.prepare = prepare;
+				request.prepare = (messages, ctx) => prepare(messages, ctx);
 			}
 		},
 	);
@@ -81,6 +86,7 @@ export function registerDeveloperContextHooks(
 	);
 	pi.on("context_with_system", async (event, ctx) => {
 		if (hasToolkitTurnHost(pi)) return undefined;
+		const leafBefore = ctx.sessionManager.getLeafId();
 		let messages: AgentMessage[];
 		try {
 			messages = projectContextMessages(ctx, event.messages);
@@ -89,7 +95,7 @@ export function registerDeveloperContextHooks(
 			ctx.abort();
 			throw error;
 		}
-		return { messages: prepare(messages, ctx) };
+		return { messages: prepare(messages, ctx, { leafId: leafBefore }) };
 	});
 	const record = (
 		ctx: ExtensionContext,

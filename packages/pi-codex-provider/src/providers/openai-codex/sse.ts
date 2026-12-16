@@ -124,6 +124,8 @@ export async function* parseSSE(
 	const reader = response.body.getReader();
 	const decoder = new TextDecoder();
 	let buffer = "";
+	let offset = 0;
+	let pendingCR = false;
 	const onAbort = () => {
 		void reader.cancel().catch(() => {});
 	};
@@ -158,34 +160,88 @@ export async function* parseSSE(
 			if (signal?.aborted) {
 				throw new Error("Request was aborted");
 			}
-			buffer += done
+			let incoming = done
 				? decoder.decode()
 				: decoder.decode(value, { stream: true });
-			const trailingCarriageReturn = !done && buffer.endsWith("\r");
-			const complete = trailingCarriageReturn ? buffer.slice(0, -1) : buffer;
-			buffer =
-				complete.replace(/\r\n/g, "\n").replace(/\r/g, "\n") +
-				(trailingCarriageReturn ? "\r" : "");
-			if (done && buffer.trim()) buffer += "\n\n";
-			let idx = buffer.indexOf("\n\n");
-			while (idx !== -1) {
-				const chunk = buffer.slice(0, idx);
-				buffer = buffer.slice(idx + 2);
-				const dataLines = chunk
-					.split("\n")
-					.filter((line) => line.startsWith("data:"))
-					.map((line) => line.slice(5).trim());
-				if (dataLines.length > 0) {
-					const data = dataLines.join("\n").trim();
-					if (data && data !== "[DONE]") {
-						try {
-							yield JSON.parse(data) as StreamEventShape;
-						} catch {
-							// Codex ignores malformed individual events and keeps the live stream.
-						}
+			if (pendingCR) {
+				if (incoming.length > 0) {
+					incoming =
+						incoming.charCodeAt(0) === 10
+							? `\n${incoming.slice(1)}`
+							: `\n${incoming}`;
+					pendingCR = false;
+				} else if (done) {
+					incoming = "\n";
+					pendingCR = false;
+				}
+			}
+			if (incoming.length > 0) {
+				if (!done && incoming.charCodeAt(incoming.length - 1) === 13) {
+					pendingCR = true;
+					incoming = incoming.slice(0, -1);
+				}
+				if (incoming.includes("\r")) {
+					incoming = incoming.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+				}
+				if (incoming.length > 0) {
+					if (offset > 0 && offset === buffer.length) {
+						buffer = incoming;
+						offset = 0;
+					} else {
+						buffer += incoming;
 					}
 				}
-				idx = buffer.indexOf("\n\n");
+			}
+			if (done) {
+				if (pendingCR) {
+					buffer += "\n";
+					pendingCR = false;
+				}
+				if (offset < buffer.length && buffer.slice(offset).trim()) {
+					buffer += "\n\n";
+				}
+			}
+			let idx = buffer.indexOf("\n\n", offset);
+			while (idx !== -1) {
+				const chunk = buffer.slice(offset, idx);
+				offset = idx + 2;
+				let singleData: string | undefined;
+				let dataLines: string[] | undefined;
+				let lineStart = 0;
+				while (lineStart <= chunk.length) {
+					const lineEnd = chunk.indexOf("\n", lineStart);
+					const end = lineEnd === -1 ? chunk.length : lineEnd;
+					if (end - lineStart >= 5 && chunk.startsWith("data:", lineStart)) {
+						const lineData = chunk.slice(lineStart + 5, end).trim();
+						if (dataLines) {
+							dataLines.push(lineData);
+						} else if (singleData !== undefined) {
+							dataLines = [singleData, lineData];
+						} else {
+							singleData = lineData;
+						}
+					}
+					if (lineEnd === -1) break;
+					lineStart = lineEnd + 1;
+				}
+				const data = dataLines
+					? dataLines.join("\n").trim()
+					: singleData?.trim();
+				if (data && data !== "[DONE]") {
+					try {
+						yield JSON.parse(data) as StreamEventShape;
+					} catch {
+						// Codex ignores malformed individual events and keeps the live stream.
+					}
+				}
+				idx = buffer.indexOf("\n\n", offset);
+			}
+			if (offset === buffer.length) {
+				buffer = "";
+				offset = 0;
+			} else if (offset >= 64 * 1024) {
+				buffer = buffer.slice(offset);
+				offset = 0;
 			}
 			if (done) break;
 		}

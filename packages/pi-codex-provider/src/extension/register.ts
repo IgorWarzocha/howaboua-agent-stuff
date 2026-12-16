@@ -22,6 +22,7 @@ import {
 	rewriteCodexProviderRequest,
 } from "../adapter/provider-request.ts";
 import {
+	flushCodexUsageRecording,
 	recordCodexProxyMessage,
 	recordCodexSpend,
 } from "../codex-usage/ledger-store.ts";
@@ -225,7 +226,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 			)
 				pi.unregisterProvider(provider.id);
 		} finally {
-			await diagnostics.shutdown();
+			await Promise.all([diagnostics.shutdown(), flushCodexUsageRecording()]);
 		}
 	});
 	const beforeStart = async (ctx: ExtensionContext) => {

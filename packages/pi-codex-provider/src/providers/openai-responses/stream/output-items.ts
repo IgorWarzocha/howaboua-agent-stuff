@@ -37,12 +37,18 @@ type ReasoningState = {
 	block: ThinkingBlock;
 	summaryParts: Map<number, { text: string }>;
 	contentParts: Map<number, { text: string }>;
+	maxSummaryIndex: number;
+	maxContentIndex: number;
+	activeSource: "summary" | "content" | null;
+	inSync: boolean;
 };
 type MessageState = {
 	kind: "message";
 	blockIndex: number;
 	block: TextBlock;
 	parts: Map<number, { type: "output_text" | "refusal"; text: string }>;
+	maxPartIndex: number;
+	inSync: boolean;
 };
 type FunctionCallState = {
 	kind: "function_call";
@@ -123,6 +129,10 @@ export function startResponsesOutputItem(
 			block: currentBlock,
 			summaryParts: new Map(),
 			contentParts: new Map(),
+			maxSummaryIndex: -Infinity,
+			maxContentIndex: -Infinity,
+			activeSource: null,
+			inSync: true,
 		});
 		stream.push({
 			type: "thinking_start",
@@ -137,6 +147,8 @@ export function startResponsesOutputItem(
 			blockIndex: blockIndex(),
 			block: currentBlock,
 			parts: new Map(),
+			maxPartIndex: -Infinity,
+			inSync: true,
 		});
 		stream.push({
 			type: "text_start",
@@ -261,6 +273,10 @@ export function finishResponsesOutputItem(
 				block: currentBlock,
 				summaryParts: new Map(),
 				contentParts: new Map(),
+				maxSummaryIndex: -Infinity,
+				maxContentIndex: -Infinity,
+				activeSource: null,
+				inSync: true,
 			};
 			outputStates.set(event.output_index, state);
 			stream.push({
@@ -292,6 +308,8 @@ export function finishResponsesOutputItem(
 				blockIndex: blockIndex(),
 				block: currentBlock,
 				parts: new Map(),
+				maxPartIndex: -Infinity,
+				inSync: true,
 			};
 			outputStates.set(event.output_index, state);
 			stream.push({

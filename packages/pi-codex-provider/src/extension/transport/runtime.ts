@@ -70,6 +70,7 @@ export interface CodexTransportLifecycle {
 }
 
 interface PreparedKeepaliveRequest {
+	token: number;
 	identity: string;
 	baseUrl: string;
 	accountId: string;
@@ -77,6 +78,7 @@ interface PreparedKeepaliveRequest {
 	responsesLite: boolean;
 	headers: OpenAICodexStreamOptions["headers"];
 	clientIdentity: OpenAICodexStreamOptions["identity"];
+	cloned: boolean;
 }
 
 export function createCodexExtensionTransport(
@@ -98,9 +100,25 @@ export function createCodexExtensionTransport(
 	let requestContext: ExtensionContext | undefined;
 	let ordinaryPrewarmPending = false;
 	let requestEpoch = 0;
+	let keepaliveRequestToken = 0;
 	let skipOrdinaryPrewarmAfterTree = false;
 	let preparedKeepaliveRequest: PreparedKeepaliveRequest | undefined;
 	let transportShutdown = false;
+	const materializeKeepaliveRequest = (
+		request: PreparedKeepaliveRequest,
+	): PreparedKeepaliveRequest => {
+		if (request.cloned) return request;
+		const cloned: PreparedKeepaliveRequest = {
+			...request,
+			body: structuredClone(request.body),
+			clientIdentity: request.clientIdentity
+				? structuredClone(request.clientIdentity)
+				: undefined,
+			cloned: true,
+		};
+		if (preparedKeepaliveRequest === request) preparedKeepaliveRequest = cloned;
+		return cloned;
+	};
 	const validateRemoteRequest = async (
 		ctx: ExtensionContext | undefined,
 		model: Model<Api>,
@@ -154,11 +172,7 @@ export function createCodexExtensionTransport(
 		if (!plan) return undefined;
 		const generate = keepaliveStrategy === "generated-current";
 		const { model, config } = plan;
-		const prewarmKey = JSON.stringify({
-			requestKey: preparedRequest.identity,
-			generate,
-			body: preparedRequest.body,
-		});
+		const prewarmKey = `${preparedRequest.token}:${generate ? "1" : "0"}`;
 		if (pendingPrewarmKey === prewarmKey) return prewarmPromise;
 		const manager = ctx.sessionManager;
 		const sessionId = manager.getSessionId();
@@ -234,17 +248,19 @@ export function createCodexExtensionTransport(
 					},
 					...(generate ? { generate: true } : {}),
 				};
-				const preparedBody = structuredClone(preparedRequest.body);
+				const preparedBody: ResponsesBody = {
+					...preparedRequest.body,
+					text: {
+						...preparedRequest.body.text,
+						verbosity: config.openai.verbosity,
+					},
+				};
 				delete preparedBody.service_tier;
 				delete preparedBody.access_programs;
 				if (options.serviceTier)
 					preparedBody.service_tier = options.serviceTier;
 				if (options.accessPrograms)
 					preparedBody.access_programs = options.accessPrograms;
-				preparedBody.text = {
-					...preparedBody.text,
-					verbosity: config.openai.verbosity,
-				};
 				const transportSettlement = prewarmPreparedOpenAICodexWebSocket(
 					requestModel,
 					preparedBody,
@@ -322,7 +338,11 @@ export function createCodexExtensionTransport(
 			captured.identity !== requestIdentity(ctx)
 		)
 			return undefined;
-		return startPrewarm(ctx, keepalivePlan.strategy, captured);
+		return startPrewarm(
+			ctx,
+			keepalivePlan.strategy,
+			materializeKeepaliveRequest(captured),
+		);
 	};
 
 	const keepalive = createCacheKeepaliveScheduler(
@@ -412,21 +432,23 @@ export function createCodexExtensionTransport(
 			}
 			// Preserve every extension's final serialization, not just our own
 			// reconstruction. This prefix deliberately excludes the generated tail.
+			// Defer deep cloning until agent_settled so intermediate tool turns do not
+			// clone full request bodies that will be overwritten before keepalive arms.
 			preparedKeepaliveRequest =
 				plan.codexTransport &&
 				options.apiKey &&
 				!body.previous_response_id &&
 				resolveCodexCacheKeepalivePlan(model.id, state.config.openai)
 					? {
+							token: ++keepaliveRequestToken,
 							identity: requestIdentity(ctx),
 							baseUrl: model.baseUrl.replace(/\/+$/, ""),
 							accountId: extractAccountId(options.apiKey),
-							body: structuredClone(body),
+							body,
 							responsesLite,
 							headers: options.headers ? { ...options.headers } : undefined,
-							clientIdentity: options.identity
-								? structuredClone(options.identity)
-								: undefined,
+							clientIdentity: options.identity,
+							cloned: false,
 						}
 					: undefined;
 			if (!ordinaryPrewarmPending) return;
@@ -494,8 +516,10 @@ export function createCodexExtensionTransport(
 			if (
 				preparedKeepaliveRequest &&
 				preparedKeepaliveRequest.identity === requestIdentity(ctx)
-			)
+			) {
+				materializeKeepaliveRequest(preparedKeepaliveRequest);
 				armCacheKeepalive(ctx);
+			}
 		},
 		cancelCacheKeepalive() {
 			cancelCacheKeepalive();

@@ -89,17 +89,6 @@ export function collectReplayMessages(
 	return messages;
 }
 
-function collectPiReplayMessages(
-	entries: readonly SessionEntry[],
-): AgentMessage[] {
-	const messages: AgentMessage[] = [];
-	for (const entry of entries) {
-		const message = toPiReplayAgentMessage(entry);
-		if (message) messages.push(message);
-	}
-	return messages;
-}
-
 export function createCompactionSummaryAgentMessage(
 	entry: NativeCompactionEntry,
 ): AgentMessage {
@@ -139,14 +128,23 @@ export function createReplayVariants<TApi extends Api>(args: {
 	entries: readonly SessionEntry[];
 	serializationOptions?: SerializeResponsesMessagesOptions | undefined;
 }): ReplayMessageSet[] {
-	const contextMessages = collectReplayMessages(args.entries);
-	const piMessages = collectPiReplayMessages(args.entries);
+	const contextMessages: AgentMessage[] = [];
+	const piMessages: AgentMessage[] = [];
+	let differs = false;
+	for (const entry of args.entries) {
+		const contextMessage = toReplayAgentMessage(entry);
+		const piMessage = toPiReplayAgentMessage(entry);
+		if (contextMessage) contextMessages.push(contextMessage);
+		if (piMessage) piMessages.push(piMessage);
+		if (contextMessage !== piMessage) differs = true;
+	}
 	const contextSet = createReplayMessageSet(
 		args.model,
 		contextMessages,
 		args.serializationOptions,
 	);
-	if (areEquivalentValues(contextMessages, piMessages)) return [contextSet];
+	if (!differs || areEquivalentValues(contextMessages, piMessages))
+		return [contextSet];
 	return [
 		contextSet,
 		createReplayMessageSet(args.model, piMessages, args.serializationOptions),
@@ -172,12 +170,21 @@ export function findReplaySummary(
 	input: readonly unknown[],
 	summary: readonly ResponsesInputItem[],
 ): number {
-	if (!summary.length) return -1;
-	return input.findIndex(
-		(item, index) =>
-			requestItemSource(item) !== "custom" &&
-			areEquivalentValues(input.slice(index, index + summary.length), summary),
-	);
+	const summaryLength = summary.length;
+	if (!summaryLength || input.length < summaryLength) return -1;
+	const limit = input.length - summaryLength;
+	for (let index = 0; index <= limit; index++) {
+		if (requestItemSource(input[index]) === "custom") continue;
+		let matched = true;
+		for (let offset = 0; offset < summaryLength; offset++) {
+			if (!areEquivalentValues(input[index + offset], summary[offset])) {
+				matched = false;
+				break;
+			}
+		}
+		if (matched) return index;
+	}
+	return -1;
 }
 
 export function buildLenientNativeReplayPayload(args: {
@@ -244,26 +251,31 @@ export function findReplayMatch<TApi extends Api>(args: {
 	payloadInput: readonly unknown[];
 	freshPreamble: FreshAuthoritativePreamble;
 	compactionSummaryMessage: AgentMessage;
+	compactionSummaryInput?: readonly ResponsesInputItem[] | undefined;
+	omittedWindow?: ReplayMessageSet | undefined;
 	preCompactionVariants: readonly ReplayMessageSet[];
 	postCompactionEntries: readonly SessionEntry[];
+	postCompactionVariants?: readonly ReplayMessageSet[] | undefined;
 	serializationOptions?: SerializeResponsesMessagesOptions | undefined;
 }): ReplayMatch | undefined {
-	const compactionSummaryInput = serializeMessagesToResponsesInput(
-		args.model,
-		[args.compactionSummaryMessage],
-		args.serializationOptions,
-	);
-	const omittedWindow = createReplayMessageSet(
-		args.model,
-		[],
-		args.serializationOptions,
-	);
+	const compactionSummaryInput =
+		args.compactionSummaryInput ??
+		serializeMessagesToResponsesInput(
+			args.model,
+			[args.compactionSummaryMessage],
+			args.serializationOptions,
+		);
+	const omittedWindow =
+		args.omittedWindow ??
+		createReplayMessageSet(args.model, [], args.serializationOptions);
 	const preCompactionVariants = [...args.preCompactionVariants, omittedWindow];
-	const postCompactionVariants = createReplayVariants({
-		model: args.model,
-		entries: args.postCompactionEntries,
-		serializationOptions: args.serializationOptions,
-	});
+	const postCompactionVariants =
+		args.postCompactionVariants ??
+		createReplayVariants({
+			model: args.model,
+			entries: args.postCompactionEntries,
+			serializationOptions: args.serializationOptions,
+		});
 
 	const { leadingInput, trailingInput } = args.freshPreamble;
 	const tailEnd = args.payloadInput.length - trailingInput.length;

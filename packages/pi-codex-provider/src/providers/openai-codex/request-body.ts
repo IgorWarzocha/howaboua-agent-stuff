@@ -47,6 +47,20 @@ function clampReasoningEffort(modelId: string, effort: string): string {
 	return effort;
 }
 
+function applyCodexSystemMessageOrder(
+	originalContext: TranscriptContext,
+	resolved: TranscriptContext,
+	orderSystemMessage?: ((message: SystemMessage) => SystemMessage) | undefined,
+): TranscriptContext {
+	if (resolved === originalContext || !orderSystemMessage) return resolved;
+	const head = getInitialSystemMessage(resolved.messages);
+	if (!head?.sections?.["runtime_guidelines"]) return resolved;
+	return {
+		...resolved,
+		messages: [orderSystemMessage(head), ...resolved.messages.slice(1)],
+	};
+}
+
 export function resolveCodexTranscript<TApi extends Api>(
 	model: Model<TApi>,
 	context: TranscriptContext,
@@ -59,13 +73,7 @@ export function resolveCodexTranscript<TApi extends Api>(
 		context,
 		compat?.supportsMidConvoSystemMessages,
 	);
-	if (resolved === context || !orderSystemMessage) return resolved;
-	const head = getInitialSystemMessage(resolved.messages);
-	if (!head?.sections?.["runtime_guidelines"]) return resolved;
-	return {
-		...resolved,
-		messages: [orderSystemMessage(head), ...resolved.messages.slice(1)],
-	};
+	return applyCodexSystemMessageOrder(context, resolved, orderSystemMessage);
 }
 
 function resolveCodexRequestedReasoningEffort<TApi extends Api>(
@@ -93,6 +101,7 @@ export function buildRequestBody<TApi extends Api>(
 	model: Model<TApi>,
 	context: TranscriptContext,
 	options?: OpenAICodexStreamOptions,
+	preResolvedContext?: TranscriptContext | undefined,
 ): ResponsesBody {
 	const compat = model.compat as
 		| {
@@ -122,11 +131,13 @@ export function buildRequestBody<TApi extends Api>(
 		emitsOpenAIGrammarTools && !CODEX_TOOL_CALL_PROVIDERS.has(model.provider)
 			? new Set([...CODEX_TOOL_CALL_PROVIDERS, model.provider])
 			: CODEX_TOOL_CALL_PROVIDERS;
-	const normalizedContext = resolveCodexTranscript(
-		model,
-		context,
-		options?.orderSystemMessage,
-	);
+	const normalizedContext = preResolvedContext
+		? applyCodexSystemMessageOrder(
+				context,
+				preResolvedContext,
+				options?.orderSystemMessage,
+			)
+		: resolveCodexTranscript(model, context, options?.orderSystemMessage);
 	// Initial tools stay top-level; only additions after the last removal or
 	// redeclaration are emitted in place by our Responses serializer.
 	const transcriptTools = resolveTranscriptTools(
@@ -147,6 +158,8 @@ export function buildRequestBody<TApi extends Api>(
 			supportsAdditionalTools,
 			supportsToolSearch,
 			toolOptions,
+			normalizedContext,
+			transcriptTools,
 		},
 	);
 	const initialSystemMessage = getInitialSystemMessage(

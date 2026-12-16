@@ -93,8 +93,9 @@ async function prepareCodexRequestBody<TApi extends Api>(
 	context: TranscriptContext,
 	options: OpenAICodexStreamOptions | undefined,
 	responsesLite: boolean,
+	resolvedContext?: TranscriptContext | undefined,
 ): Promise<ResponsesBody> {
-	let body = buildRequestBody(model, context, options);
+	let body = buildRequestBody(model, context, options, resolvedContext);
 	const nextBody = await options?.onPayload?.(body, model);
 	if (nextBody !== undefined) body = nextBody as ResponsesBody;
 	if (responsesLite) {

@@ -133,6 +133,7 @@ export function createCodexTransportStream<TApi extends Api>(
 				reconstructedBody,
 				body: initialBody,
 				canonicalHistory,
+				validatedPrefix,
 				baseSseHeaders,
 				websocketHeaders,
 				websocketBody: initialWebsocketBody,
@@ -214,6 +215,7 @@ export function createCodexTransportStream<TApi extends Api>(
 								reconstructedRequestBody: reconstructedBody,
 								token: canonicalSessionToken,
 								decision: canonicalHistory,
+								validatedPrefix,
 							},
 							(bytes) => {
 								requestBytes = bytes;
@@ -224,11 +226,13 @@ export function createCodexTransportStream<TApi extends Api>(
 						assertSuccessfulCodexOutput(output);
 						timing.finish("completed");
 						recordUsage(diagnostics, lane, "websocket", output);
-						await deps.recordUsage?.(
+						const recordSpend = deps.recordUsage?.(
 							accountId,
 							{ ...model, id: body.model },
 							output.usage,
 						);
+						if (recordSpend)
+							void Promise.resolve(recordSpend).catch(() => undefined);
 						stream.push({
 							type: "done",
 							reason: output.stopReason,
@@ -450,11 +454,13 @@ export function createCodexTransportStream<TApi extends Api>(
 					assertSuccessfulCodexOutput(output);
 					timing?.finish("completed");
 					recordUsage(diagnostics, lane, "sse", output);
-					await deps.recordUsage?.(
+					const recordSpend = deps.recordUsage?.(
 						accountId,
 						{ ...model, id: body.model },
 						output.usage,
 					);
+					if (recordSpend)
+						void Promise.resolve(recordSpend).catch(() => undefined);
 					for (const item of responseItems)
 						effectiveOptions?.onOutputItemDone?.(item);
 					if (!effectiveOptions?.canonicalCompaction)
@@ -466,6 +472,7 @@ export function createCodexTransportStream<TApi extends Api>(
 							reconstructedRequestBody: reconstructedBody,
 							responseItems,
 							token: canonicalSessionToken,
+							validatedPrefix,
 						});
 					stream.push({
 						type: "done",

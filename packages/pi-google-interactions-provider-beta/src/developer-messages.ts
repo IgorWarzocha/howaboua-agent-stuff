@@ -140,6 +140,7 @@ export function registerGoogleDeveloperMessages(pi: ExtensionAPI): void {
 	pi.on("context_with_system", async (event, ctx) => {
 		if (hasToolkitTurnHost(pi) || !supportsMidConvoSystemMessages(ctx.model))
 			return undefined;
+		const leafBefore = ctx.sessionManager.getLeafId();
 		let messages = projectContextMessages(ctx, event.messages);
 		const pending: Promise<void>[] = [];
 		pi.events.emit(BRIEFING_CHANNEL, {
@@ -151,7 +152,8 @@ export function registerGoogleDeveloperMessages(pi: ExtensionAPI): void {
 			pending,
 		});
 		await Promise.all(pending);
-		messages = projectContextMessages(ctx, event.messages);
+		if (ctx.sessionManager.getLeafId() !== leafBefore)
+			messages = projectContextMessages(ctx, event.messages);
 		return { messages: promoteDeveloperMessages(messages) };
 	});
 	pi.on("session_shutdown", () => {

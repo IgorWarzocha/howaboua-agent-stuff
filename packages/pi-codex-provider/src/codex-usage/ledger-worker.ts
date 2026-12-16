@@ -10,7 +10,6 @@ import {
 } from "node:fs/promises";
 import { dirname } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { parentPort, workerData } from "node:worker_threads";
 import {
 	observeWeeklyUsage,
 	recordSpend,
@@ -22,10 +21,24 @@ import {
 	type UsageAccount,
 	type UsageLedger,
 } from "./ledger-schema.ts";
-import { readUsageLedgerFile } from "./ledger-read.ts";
 import { importUsageHistory } from "./history-import.ts";
 import { formatSpendReport, usageReport } from "./spend-report.ts";
 import type { LedgerRequest, LedgerResult } from "./ledger-operations.ts";
+
+async function readUsageLedgerFileAsync(path: string): Promise<UsageLedger> {
+	try {
+		return parseUsageLedger(JSON.parse(await readFile(path, "utf8")));
+	} catch (error) {
+		if (
+			error &&
+			typeof error === "object" &&
+			"code" in error &&
+			error.code === "ENOENT"
+		)
+			return { version: 1, accounts: {} };
+		throw error;
+	}
+}
 
 async function acquireLock(path: string): Promise<FileHandle> {
 	const deadline = Date.now() + 2_000;
@@ -75,24 +88,8 @@ async function updateUsageLedger(
 	const fd = await acquireLock(lock);
 	const temporary = `${path}.${randomUUID()}.tmp`;
 	try {
-		let ledger: UsageLedger;
-		try {
-			ledger = parseUsageLedger(JSON.parse(await readFile(path, "utf8")));
-		} catch (error) {
-			if (
-				!(
-					error &&
-					typeof error === "object" &&
-					"code" in error &&
-					error.code === "ENOENT"
-				)
-			)
-				throw error;
-			ledger = { version: 1, accounts: {} };
-		}
+		const ledger = await readUsageLedgerFileAsync(path);
 		update(usageAccount(ledger, key, at), ledger);
-		parseUsageLedger(ledger);
-		// The worker owns CPU processing and holds the lock through replacement and cleanup.
 		await writeFile(temporary, JSON.stringify(ledger), {
 			mode: 0o600,
 			flag: "wx",
@@ -126,10 +123,12 @@ function historyRange(
 	return { kind: "history", start: account.current.start, to: account.since };
 }
 
-async function execute(request: LedgerRequest): Promise<LedgerResult> {
+export async function executeLedgerOperation(
+	request: LedgerRequest,
+): Promise<LedgerResult> {
 	const { path, key } = request;
 	if (request.operation.kind === "report") {
-		const ledger = readUsageLedgerFile(path),
+		const ledger = await readUsageLedgerFileAsync(path),
 			account = ledger.accounts[key];
 		const lines = account
 			? formatSpendReport(usageReport(account))
@@ -142,7 +141,7 @@ async function execute(request: LedgerRequest): Promise<LedgerResult> {
 	// discover that; eligible reservations are checked again under the lock.
 	if (
 		request.operation.kind === "reserve-history" &&
-		!historyRange(readUsageLedgerFile(path), key)
+		!historyRange(await readUsageLedgerFileAsync(path), key)
 	)
 		return { kind: "updated" };
 	let result: LedgerResult = { kind: "updated" };
@@ -182,7 +181,3 @@ async function execute(request: LedgerRequest): Promise<LedgerResult> {
 	);
 	return result;
 }
-
-// No persistent worker or unawaited writes: the caller settles only after this
-// worker exits, after the transaction's finally block has released its lock.
-parentPort!.postMessage({ result: await execute(workerData as LedgerRequest) });
