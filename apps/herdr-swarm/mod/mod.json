@@ -1,0 +1,13 @@
+{
+	"title": "Swarm",
+	"place": "none",
+	"palette": [
+		{
+			"title": "Open swarm beside chat",
+			"command": "pane.split",
+			"args": { "direction": "right", "mod": "swarm" },
+			"words": "pi agents board"
+		}
+	],
+	"link_handlers": [{ "kind": "url", "pattern": "^herdr-swarm://open/?$" }]
+}

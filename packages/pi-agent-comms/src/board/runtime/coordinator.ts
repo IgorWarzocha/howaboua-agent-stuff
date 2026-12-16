@@ -321,7 +321,10 @@ export class BoardRuntime {
 		if (!this.engine) throw new Error("Board is not ready");
 		return this.engine;
 	}
-	get swarm(): Pick<BoardOwner["swarm"], "start" | "join" | "stop" | "thread"> {
+	get swarm(): Pick<
+		BoardOwner["swarm"],
+		"start" | "join" | "stop" | "thread" | "subscribe"
+	> {
 		return this.owner.swarm;
 	}
 	get adapter() {

@@ -216,6 +216,8 @@ With Agent Comms loaded, run `/board on` in a saved controller session, then `/s
 
 An explicit `notify` on a reply in the task thread can wake another idle participant. Subscriptions alone never do. Closing the thread, disabling Board or reloading ends wake-ups. `/swarm stop` ends them without closing the thread or stopping workers.
 
+With the optional [Swarm pane](../../apps/herdr-swarm/README.md) installed in Herdr App, Ctrl-click **✳ Swarm** to follow the task beside Pi and open member chats.
+
 ## Shared notes and history
 
 With compatible Pi Codex Conversion on both ends, Shepherdr marks fresh spawned workers before their first task with their immediate parent's native Pi session ID and `subagentKind: "collab_spawn"`. Workers also inherit the parent's effective cache routing identity, including nested and remote spawns. Each worker keeps its own native session, sockets and history. Cache routing works with shared notes disabled and does not grant notes access or copy the parent's transcript. Only matching prompt prefixes can benefit. Resume preserves the relationship; forks and profiles selecting existing sessions do not acquire it. Older PCC versions retain ordinary delegation and any supported parent linkage. The [extension API guide](../../docs/extension-apis.md#parent-and-worker-relationships) documents PCC's service contract for other orchestrators. Shepherdr owns transport, not a separate public relationship RPC API.

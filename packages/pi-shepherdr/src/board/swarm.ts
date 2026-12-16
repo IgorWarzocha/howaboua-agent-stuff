@@ -2,6 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { BoardRuntime } from "@howaboua/pi-agent-comms/runtime";
 import type { AgentFleet } from "../fleet/index.js";
 import { binding } from "./records.js";
+import { registerSwarmDashboard, type SwarmWorker } from "./swarm-dashboard.js";
 
 export function registerSwarm(
 	pi: ExtensionAPI,
@@ -10,6 +11,7 @@ export function registerSwarm(
 ) {
 	const swarm = board.swarm;
 	if (!swarm) return;
+	const dashboard = registerSwarmDashboard(pi, fleet, swarm);
 	let starting = false;
 	pi.registerCommand("swarm", {
 		description:
@@ -69,6 +71,7 @@ export function registerSwarm(
 					throw new Error("Board returned no swarm thread.");
 				const thread = post.thread_id;
 				swarm.start(thread);
+				dashboard.start(ctx, thread, task);
 				pi.sendUserMessage(
 					[
 						`Coordinate this task with agents. Give each worker a distinct scope and spawn with board_thread_id="${thread}".`,
@@ -84,4 +87,13 @@ export function registerSwarm(
 			}
 		},
 	});
+	return {
+		get thread() {
+			return swarm.thread;
+		},
+		join(thread: string, worker: SwarmWorker) {
+			swarm.join(thread, worker.agent);
+			dashboard.join(thread, worker);
+		},
+	};
 }

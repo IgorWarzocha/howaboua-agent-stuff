@@ -17,6 +17,7 @@ import {
 	toolResult,
 } from "./agents-work.js";
 import type { AgentBoard } from "./board/host.js";
+import { sessionPath } from "./core/agents.js";
 import type { AgentFleet, ConnectedMachine } from "./fleet/index.js";
 import {
 	resolvePreparationDirectory,
@@ -182,7 +183,15 @@ export async function spawnAgent(
 					);
 					promptAccepted = true;
 					if (boardThreadId && boardShared?.agentName)
-						board.swarm?.join(boardThreadId, boardShared.agentName);
+						board.swarm?.join(boardThreadId, {
+							agent: boardShared.agentName,
+							name,
+							role: profile.name,
+							task: input,
+							terminal: started.agent.terminal_id,
+							machine: runtime.machine,
+							sessionFile: sessionPath(started.agent) ?? "",
+						});
 					try {
 						await recordSpawn(started.agent, agentArgs, agentName, startParams);
 					} catch {
