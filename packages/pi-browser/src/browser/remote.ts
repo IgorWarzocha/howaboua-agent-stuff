@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import { artifactDirectory } from "./artifacts.js";
 import type { BrowserOperation } from "./operation.js";
 import { ensureRemoteHelper, remoteNodeCommand } from "./remote-helper.js";
-import { runProgram } from "./remote-process.js";
+import { runProgram, sshControlArgs } from "./remote-process.js";
 import type { BrowserRoute } from "./routes.js";
 
 const SAFE_REMOTE_FILE = /^\/[A-Za-z0-9_./-]+$/;
@@ -15,6 +15,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 async function copyRemoteArtifact(
 	host: string,
 	remoteFile: string,
+	controlArgs: readonly string[],
 	signal?: AbortSignal,
 ): Promise<string> {
 	if (!SAFE_REMOTE_FILE.test(remoteFile)) {
@@ -29,7 +30,7 @@ async function copyRemoteArtifact(
 	);
 	const copied = await runProgram(
 		"scp",
-		["-q", `${host}:${remoteFile}`, localFile],
+		["-q", ...controlArgs, `${host}:${remoteFile}`, localFile],
 		undefined,
 		signal,
 	);
@@ -41,7 +42,7 @@ async function copyRemoteArtifact(
 	try {
 		const removed = await runProgram(
 			"ssh",
-			[host, `/usr/bin/rm -- ${remoteFile}`],
+			[...controlArgs, host, `/usr/bin/rm -- ${remoteFile}`],
 			undefined,
 			signal,
 		);
@@ -63,6 +64,7 @@ async function localizeScreenshots(
 	host: string,
 	operations: BrowserOperation[],
 	result: Record<string, unknown>,
+	controlArgs: readonly string[],
 	signal?: AbortSignal,
 ): Promise<void> {
 	for (const [index, operation] of operations.entries()) {
@@ -76,7 +78,12 @@ async function localizeScreenshots(
 		if (!isRecord(item) || typeof item["file"] !== "string") {
 			throw new Error(`remote screenshot result ${index} has no file path`);
 		}
-		item["file"] = await copyRemoteArtifact(host, item["file"], signal);
+		item["file"] = await copyRemoteArtifact(
+			host,
+			item["file"],
+			controlArgs,
+			signal,
+		);
 	}
 }
 
@@ -90,9 +97,10 @@ export async function executeRemoteBrowser(
 		throw new Error(`Browser host ${route.name} has no remote command`);
 	}
 	await ensureRemoteHelper(route.name, route.remote, signal);
+	const controlArgs = await sshControlArgs(route.name, signal);
 	const executed = await runProgram(
 		"ssh",
-		[route.name, remoteNodeCommand(route.remote)],
+		[...controlArgs, route.name, remoteNodeCommand(route.remote)],
 		JSON.stringify({ owner_id: ownerId, operations }),
 		signal,
 	);
@@ -114,6 +122,6 @@ export async function executeRemoteBrowser(
 	if (!isRecord(value)) {
 		throw new Error("remote browser result is not an object");
 	}
-	await localizeScreenshots(route.name, operations, value, signal);
+	await localizeScreenshots(route.name, operations, value, controlArgs, signal);
 	return value;
 }

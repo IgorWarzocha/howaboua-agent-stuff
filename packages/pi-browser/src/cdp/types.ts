@@ -12,11 +12,15 @@ export interface CdpConnection {
 		sessionId?: string,
 		signal?: AbortSignal,
 	): Promise<unknown>;
-	onEvent(method: string, handler: (params: unknown) => void): () => void;
+	onEvent(
+		method: string,
+		handler: (params: unknown, sessionId?: string) => void,
+	): () => void;
 	waitForEvent(
 		method: string,
 		timeout?: number,
 		signal?: AbortSignal,
+		sessionId?: string,
 	): CdpEventWait;
 }
 

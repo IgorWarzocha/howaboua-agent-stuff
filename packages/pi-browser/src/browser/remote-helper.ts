@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { abortReason, runProgram } from "./remote-process.js";
+import { abortReason, runProgram, sshControlArgs } from "./remote-process.js";
 import type { BrowserRemoteCommand } from "./routes.js";
 
 const DEPLOY_TIMEOUT_MS = 20_000;
@@ -101,9 +101,11 @@ async function deployRemoteHelper(
 		helperSourcePromise = undefined;
 		throw error;
 	}
+	const controlArgs = await sshControlArgs(host);
 	const deployment = await runProgram(
 		"ssh",
 		[
+			...controlArgs,
 			host,
 			`${command.nodePath} -e ${shellQuote(DEPLOY_SOURCE)} ${shellQuote(REMOTE_HELPER)}`,
 		],

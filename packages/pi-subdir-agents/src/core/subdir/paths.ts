@@ -28,10 +28,10 @@ export function isInsideRoot(rootDir: string, targetPath: string): boolean {
 
 export function contentRootForTarget(targetPath: string): string {
 	try {
-		const startDir =
-			fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory()
-				? targetPath
-				: path.dirname(targetPath);
+		const stat = fs.statSync(targetPath, { throwIfNoEntry: false });
+		const startDir = stat?.isDirectory()
+			? targetPath
+			: path.dirname(targetPath);
 		let dir = startDir;
 		let best = "";
 		while (true) {

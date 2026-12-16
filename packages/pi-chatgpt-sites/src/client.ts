@@ -1,5 +1,11 @@
 const ENDPOINT = "https://chatgpt.com/backend-api/wham/apps";
 const CONNECTOR_ID = "connector_20205bf7d4e99a89d7154bb849718324";
+const RETRYABLE_SESSION_ERROR = Symbol("retryableSessionError");
+
+export interface SitesAuth {
+	token: string;
+	accountId: string;
+}
 
 export interface JsonSchema {
 	[key: string]: unknown;
@@ -9,7 +15,9 @@ export interface JsonSchema {
 
 export interface SitesClientOptions {
 	fetchImpl?: typeof fetch;
-	authProvider: () => Promise<{ token: string; accountId: string }>;
+	authProvider: () => Promise<SitesAuth>;
+	initialAuth?: SitesAuth | undefined;
+	onAuth?: ((auth: SitesAuth) => void) | undefined;
 	signal?: AbortSignal | undefined;
 }
 
@@ -47,76 +55,190 @@ function isJsonSchema(value: unknown): value is JsonSchema {
 export class SitesClient {
 	private fetchImpl: typeof fetch;
 	private authProvider: SitesClientOptions["authProvider"];
+	private pendingAuth: SitesAuth | undefined;
+	private onAuth: SitesClientOptions["onAuth"];
 	private signal: AbortSignal | undefined;
 	private requestId: number;
 	private tools: SitesTool[] | undefined;
 	private headers: Record<string, string> | undefined;
+	private initialized: boolean;
+	private initPromise: Promise<void> | undefined;
+	private toolsPromise: Promise<SitesTool[]> | undefined;
+	private generation: number;
 
-	constructor({ fetchImpl = fetch, authProvider, signal }: SitesClientOptions) {
+	constructor({
+		fetchImpl = fetch,
+		authProvider,
+		initialAuth,
+		onAuth,
+		signal,
+	}: SitesClientOptions) {
 		this.fetchImpl = fetchImpl;
 		this.authProvider = authProvider;
+		this.pendingAuth = initialAuth;
+		this.onAuth = onAuth;
 		this.signal = signal;
 		this.requestId = 0;
 		this.tools = undefined;
 		this.headers = undefined;
+		this.initialized = false;
+		this.initPromise = undefined;
+		this.toolsPromise = undefined;
+		this.generation = 0;
 	}
 
-	async initialize() {
-		if (this.headers) return;
-		const { token, accountId } = await this.authProvider();
-		this.headers = {
-			authorization: `Bearer ${token}`,
-			"chatgpt-account-id": accountId,
-			"x-openai-product-sku": "codex",
-			originator: "pi",
-			accept: "application/json, text/event-stream",
-			"content-type": "application/json",
-		};
-		const initialized = await this.rpc("initialize", {
-			protocolVersion: "2025-03-26",
-			capabilities: {},
-			clientInfo: { name: "pi-chatgpt-sites", version: "0.1.0" },
-		});
-		this.headers["mcp-protocol-version"] =
-			isRecord(initialized) &&
-			typeof initialized["protocolVersion"] === "string"
-				? initialized["protocolVersion"]
-				: "2025-03-26";
-		await this.rpc("notifications/initialized", {}, { notification: true });
+	reset() {
+		this.generation += 1;
+		this.headers = undefined;
+		this.tools = undefined;
+		this.initialized = false;
+		this.initPromise = undefined;
+		this.toolsPromise = undefined;
+		this.pendingAuth = undefined;
 	}
 
-	async listSitesTools() {
-		if (this.tools) return this.tools;
-		await this.initialize();
-		const response = await this.rpc("tools/list", {});
-		const tools: unknown[] =
-			isRecord(response) && Array.isArray(response["tools"])
-				? response["tools"]
-				: [];
-		this.tools = tools.filter((tool) => isSitesTool(tool));
-		if (this.tools.length === 0) {
-			throw new Error("Sites is unavailable for this ChatGPT account");
+	private resetIfGeneration(generation: number) {
+		if (this.generation === generation) {
+			this.reset();
 		}
-		return this.tools;
 	}
 
-	async schema(toolSuffix: string) {
-		const tool = await this.findTool(toolSuffix);
+	private async withReinitRetry<T>(
+		operation: () => Promise<T>,
+		signal?: AbortSignal,
+	): Promise<T> {
+		const generation = this.generation;
+		const hadSession = this.initialized;
+		try {
+			return await operation();
+		} catch (error) {
+			if (
+				!hadSession ||
+				signal?.aborted ||
+				this.signal?.aborted ||
+				!isRetryableSessionError(error)
+			) {
+				throw error;
+			}
+			this.resetIfGeneration(generation);
+			return await operation();
+		}
+	}
+
+	async initialize(signal?: AbortSignal) {
+		if (this.initialized) return;
+		if (!this.initPromise) {
+			const generation = this.generation;
+			const run: Promise<void> = (async () => {
+				try {
+					const auth = this.pendingAuth ?? (await this.authProvider());
+					this.pendingAuth = undefined;
+					this.onAuth?.(auth);
+					const headers: Record<string, string> = {
+						authorization: `Bearer ${auth.token}`,
+						"chatgpt-account-id": auth.accountId,
+						"x-openai-product-sku": "codex",
+						originator: "pi",
+						accept: "application/json, text/event-stream",
+						"content-type": "application/json",
+					};
+					this.headers = headers;
+					const initialized = await this.rpc("initialize", {
+						protocolVersion: "2025-03-26",
+						capabilities: {},
+						clientInfo: { name: "pi-chatgpt-sites", version: "0.1.0" },
+					});
+					headers["mcp-protocol-version"] =
+						isRecord(initialized) &&
+						typeof initialized["protocolVersion"] === "string"
+							? initialized["protocolVersion"]
+							: "2025-03-26";
+					await this.rpc(
+						"notifications/initialized",
+						{},
+						{ notification: true },
+					);
+					if (this.generation === generation) {
+						this.initialized = true;
+					}
+				} catch (error) {
+					if (this.generation === generation) {
+						this.headers = undefined;
+						this.initialized = false;
+					}
+					throw error;
+				} finally {
+					if (this.generation === generation) {
+						this.initPromise = undefined;
+					}
+				}
+			})();
+			this.initPromise = run;
+		}
+		await raceSignal(this.initPromise, signal ?? this.signal);
+	}
+
+	private async listSitesToolsOnce(signal?: AbortSignal): Promise<SitesTool[]> {
+		if (this.tools) return this.tools;
+		if (!this.toolsPromise) {
+			const generation = this.generation;
+			const run: Promise<SitesTool[]> = (async () => {
+				try {
+					await this.initialize();
+					const response = await this.rpc("tools/list", {});
+					const tools: unknown[] =
+						isRecord(response) && Array.isArray(response["tools"])
+							? response["tools"]
+							: [];
+					const filtered = tools.filter((tool) => isSitesTool(tool));
+					if (filtered.length === 0) {
+						throw new Error("Sites is unavailable for this ChatGPT account");
+					}
+					if (this.generation === generation) {
+						this.tools = filtered;
+					}
+					return filtered;
+				} finally {
+					if (this.generation === generation) {
+						this.toolsPromise = undefined;
+					}
+				}
+			})();
+			this.toolsPromise = run;
+		}
+		return await raceSignal(this.toolsPromise, signal ?? this.signal);
+	}
+
+	async listSitesTools(signal?: AbortSignal) {
+		return await this.withReinitRetry(
+			() => this.listSitesToolsOnce(signal),
+			signal,
+		);
+	}
+
+	async schema(toolSuffix: string, signal?: AbortSignal) {
+		const tool = await this.findTool(toolSuffix, signal);
 		return tool.inputSchema;
 	}
 
-	async call(toolSuffix: string, args: unknown) {
-		const tool = await this.findTool(toolSuffix);
-		const response = await this.rpc("tools/call", {
-			name: tool.name,
-			arguments: args,
-		});
-		return decodeToolResult(response);
+	async call(toolSuffix: string, args: unknown, signal?: AbortSignal) {
+		return await this.withReinitRetry(async () => {
+			const tool = await this.findToolOnce(toolSuffix, signal);
+			const response = await this.rpc(
+				"tools/call",
+				{
+					name: tool.name,
+					arguments: args,
+				},
+				{ signal },
+			);
+			return decodeToolResult(response);
+		}, signal);
 	}
 
-	async findTool(toolSuffix: string) {
+	private async findToolOnce(toolSuffix: string, signal?: AbortSignal) {
 		const expected = `sites_${toolSuffix}`.toLowerCase();
-		const tools = await this.listSitesTools();
+		const tools = await this.listSitesToolsOnce(signal);
 		const tool = tools.find((candidate) => {
 			const names = [candidate.name, candidate._meta["resource_name"]]
 				.filter((value) => typeof value === "string")
@@ -127,10 +249,20 @@ export class SitesClient {
 		return tool;
 	}
 
+	async findTool(toolSuffix: string, signal?: AbortSignal) {
+		return await this.withReinitRetry(
+			() => this.findToolOnce(toolSuffix, signal),
+			signal,
+		);
+	}
+
 	async rpc(
 		method: string,
 		params: unknown,
-		{ notification = false }: { notification?: boolean } = {},
+		{
+			notification = false,
+			signal,
+		}: { notification?: boolean; signal?: AbortSignal | undefined } = {},
 	): Promise<unknown> {
 		const payload: {
 			jsonrpc: string;
@@ -139,13 +271,16 @@ export class SitesClient {
 			id?: number;
 		} = { jsonrpc: "2.0", method, params };
 		if (!notification) payload.id = ++this.requestId;
+		const signals: AbortSignal[] = [AbortSignal.timeout(45_000)];
+		if (this.signal) signals.push(this.signal);
+		if (signal && signal !== this.signal) signals.push(signal);
+		const effectiveSignal: AbortSignal =
+			signals.length === 1 ? signals[0]! : AbortSignal.any(signals);
 		const response = await this.fetchImpl(ENDPOINT, {
 			method: "POST",
 			...(this.headers ? { headers: this.headers } : {}),
 			body: JSON.stringify(payload),
-			signal: this.signal
-				? AbortSignal.any([this.signal, AbortSignal.timeout(45_000)])
-				: AbortSignal.timeout(45_000),
+			signal: effectiveSignal,
 		});
 		const sessionId = response.headers.get("mcp-session-id");
 		if (sessionId && this.headers) this.headers["mcp-session-id"] = sessionId;
@@ -158,10 +293,19 @@ export class SitesClient {
 			throw Object.assign(new Error(message), {
 				code: "sites_access_denied",
 				status: response.status,
+				[RETRYABLE_SESSION_ERROR]: true,
 			});
 		}
 		if (notification && response.ok && !body) return undefined;
-		const result = parseRpcBody(body, response.headers.get("content-type"));
+		let result: unknown;
+		try {
+			result = parseRpcBody(body, response.headers.get("content-type"));
+		} catch (error) {
+			if (!response.ok) {
+				throw backendError(response.status, body);
+			}
+			throw error;
+		}
 		const envelope = isRecord(result) ? result : undefined;
 		if (!response.ok || envelope?.["error"]) {
 			throw backendError(
@@ -287,6 +431,63 @@ function backendError(status: number, payload: unknown) {
 			: recovery.code
 				? "access"
 				: undefined,
+		...(isStaleSessionPayload(status, serialized)
+			? { [RETRYABLE_SESSION_ERROR]: true }
+			: undefined),
+	});
+}
+
+function isRetryableSessionError(error: unknown): boolean {
+	return (
+		typeof error === "object" &&
+		error !== null &&
+		(error as Record<PropertyKey, unknown>)[RETRYABLE_SESSION_ERROR] === true
+	);
+}
+
+function isStaleSessionPayload(status: number, serialized: string): boolean {
+	if (status === 404 && !serialized.includes("Action not found")) return true;
+	if (status === 410) return true;
+	const lower = serialized.toLowerCase();
+	return (
+		lower.includes("mcp-session-id") ||
+		lower.includes("session not found") ||
+		lower.includes("invalid session") ||
+		lower.includes("session expired") ||
+		lower.includes("unknown session") ||
+		lower.includes("server not initialized") ||
+		lower.includes("not initialized")
+	);
+}
+
+function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+	if (!signal) return promise;
+	if (signal.aborted) {
+		return Promise.reject(
+			signal.reason instanceof Error
+				? signal.reason
+				: new DOMException("The operation was aborted.", "AbortError"),
+		);
+	}
+	return new Promise<T>((resolve, reject) => {
+		const onAbort = () => {
+			reject(
+				signal.reason instanceof Error
+					? signal.reason
+					: new DOMException("The operation was aborted.", "AbortError"),
+			);
+		};
+		signal.addEventListener("abort", onAbort, { once: true });
+		promise.then(
+			(value) => {
+				signal.removeEventListener("abort", onAbort);
+				resolve(value);
+			},
+			(error) => {
+				signal.removeEventListener("abort", onAbort);
+				reject(error);
+			},
+		);
 	});
 }
 

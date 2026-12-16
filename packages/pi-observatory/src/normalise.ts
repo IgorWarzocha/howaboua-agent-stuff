@@ -41,27 +41,28 @@ export function textContent(value: unknown): string {
 		.join("\n");
 }
 
-export function displayValue(value: unknown): string {
-	const text = JSON.stringify(
-		value ?? null,
-		(_key, item: unknown) => {
-			const part = object(item);
-			if (
-				["image", "input_image", "audio", "input_audio"].includes(
-					string(part["type"]),
-				)
-			) {
-				return {
-					type: part["type"],
-					note: "Binary content omitted from index",
-				};
-			}
-			if (typeof item === "string" && item.length > 131_072)
-				return `${item.slice(0, 131_072)}\n[Index text truncated]`;
-			return item;
-		},
-		2,
-	);
+export function displayValue(value: unknown, compact = false): string {
+	const text =
+		JSON.stringify(
+			value ?? null,
+			(_key, item: unknown) => {
+				const part = object(item);
+				if (
+					["image", "input_image", "audio", "input_audio"].includes(
+						string(part["type"]),
+					)
+				) {
+					return {
+						type: part["type"],
+						note: "Binary content omitted from index",
+					};
+				}
+				if (typeof item === "string" && item.length > 131_072)
+					return `${item.slice(0, 131_072)}\n[Index text truncated]`;
+				return item;
+			},
+			compact ? undefined : 2,
+		) ?? "null";
 	return text.length > 524_288
 		? `${text.slice(0, 524_288)}\n[Index detail truncated]`
 		: text;

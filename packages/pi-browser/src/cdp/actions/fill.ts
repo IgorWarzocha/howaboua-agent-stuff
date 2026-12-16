@@ -1,13 +1,13 @@
 import type { CdpConnection, ElementRefs } from "../types.js";
 import { asRecord } from "../types.js";
-import { clickBackendNode } from "./click.js";
+import { clickObject } from "./click.js";
 import {
-	backendCenter,
+	objectCenter,
 	requireElementRef,
 	withBackendObject,
 } from "./element.js";
 import { pressKey } from "./key.js";
-import { selectorBackendNode } from "./selector.js";
+import { withSelectorObject } from "./selector.js";
 
 // Runs in the element's realm. Native setters bypass framework value trackers;
 // input/change events notify controlled form components of the replacement.
@@ -161,63 +161,48 @@ async function callElement(
 	return asRecord(asRecord(response["result"])["value"], "fill result");
 }
 
-export async function fillElement(
+async function fillObject(
 	cdp: CdpConnection,
 	sessionId: string,
-	elementRefs: ElementRefs,
+	objectId: string,
 	target: { id: number; selector?: never } | { selector: string; id?: never },
 	value: string | boolean,
 	signal?: AbortSignal,
 ): Promise<string> {
-	const backendNodeId =
-		target.id !== undefined
-			? requireElementRef(elementRefs, target.id).backendNodeId
-			: await selectorBackendNode(cdp, sessionId, target.selector, signal);
-	await backendCenter(cdp, sessionId, backendNodeId, true, signal);
-	return withBackendObject(
+	await objectCenter(cdp, sessionId, objectId, true, signal);
+	const prepared = await callElement(
 		cdp,
 		sessionId,
-		backendNodeId,
-		async (objectId) => {
-			const prepared = await callElement(
-				cdp,
-				sessionId,
-				objectId,
-				prepareFill.toString(),
-				value,
-				signal,
-			);
-			if (prepared["kind"] === "checked" && prepared["needsClick"] === true) {
-				await clickBackendNode(cdp, sessionId, backendNodeId, signal);
-			} else if (prepared["kind"] === "contenteditable") {
-				const focused = await callElement(
-					cdp,
-					sessionId,
-					objectId,
-					`function() {
+		objectId,
+		prepareFill.toString(),
+		value,
+		signal,
+	);
+	if (prepared["kind"] === "checked" && prepared["needsClick"] === true) {
+		await clickObject(cdp, sessionId, objectId, signal, false);
+	} else if (prepared["kind"] === "contenteditable") {
+		const focused = await callElement(
+			cdp,
+			sessionId,
+			objectId,
+			`function() {
 					const selection = this.ownerDocument.getSelection();
 					return { ok: this.isConnected && this.getRootNode().activeElement === this &&
 						selection && this.contains(selection.anchorNode) && this.contains(selection.focusNode) };
 				}`,
-					null,
-					signal,
-				);
-				if (focused["ok"] !== true)
-					throw new Error("Focus or selection changed; fill was not sent");
-				if (value === "") await pressKey(cdp, sessionId, "Backspace", signal);
-				else
-					await cdp.send(
-						"Input.insertText",
-						{ text: value },
-						sessionId,
-						signal,
-					);
-			}
-			const verified = await callElement(
-				cdp,
-				sessionId,
-				objectId,
-				`function(expected) {
+			null,
+			signal,
+		);
+		if (focused["ok"] !== true)
+			throw new Error("Focus or selection changed; fill was not sent");
+		if (value === "") await pressKey(cdp, sessionId, "Backspace", signal);
+		else await cdp.send("Input.insertText", { text: value }, sessionId, signal);
+	}
+	const verified = await callElement(
+		cdp,
+		sessionId,
+		objectId,
+		`function(expected) {
 			if (!this.isConnected) return { ok: false };
 			const toggle = this instanceof HTMLInputElement && (this.type === 'checkbox' || this.type === 'radio');
 			// Editable DOM has no value property. Native editing introduces NBSPs
@@ -229,18 +214,42 @@ export async function fillElement(
 			const actual = toggle ? this.checked : this.value;
 			return { ok: actual === expected && (!toggle || !this.indeterminate) };
 		}`,
-				prepared["expected"],
-				signal,
-			);
-			if (verified["ok"] !== true) {
-				throw new Error(
-					"Fill did not retain the requested value; run open to inspect the control before retrying",
-				);
-			}
-			return target.id === undefined
-				? "Filled selected element"
-				: `Filled element ${target.id}`;
-		},
+		prepared["expected"],
+		signal,
+	);
+	if (verified["ok"] !== true) {
+		throw new Error(
+			"Fill did not retain the requested value; run open to inspect the control before retrying",
+		);
+	}
+	return target.id === undefined
+		? "Filled selected element"
+		: `Filled element ${target.id}`;
+}
+
+export async function fillElement(
+	cdp: CdpConnection,
+	sessionId: string,
+	elementRefs: ElementRefs,
+	target: { id: number; selector?: never } | { selector: string; id?: never },
+	value: string | boolean,
+	signal?: AbortSignal,
+): Promise<string> {
+	if (target.id !== undefined) {
+		const { backendNodeId } = requireElementRef(elementRefs, target.id);
+		return withBackendObject(
+			cdp,
+			sessionId,
+			backendNodeId,
+			(objectId) => fillObject(cdp, sessionId, objectId, target, value, signal),
+			signal,
+		);
+	}
+	return withSelectorObject(
+		cdp,
+		sessionId,
+		target.selector,
+		(objectId) => fillObject(cdp, sessionId, objectId, target, value, signal),
 		signal,
 	);
 }

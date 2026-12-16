@@ -25,12 +25,15 @@ interface LocalSession {
 }
 
 const LOCAL_SESSION_IDLE_MS = 20 * 60 * 1_000;
+const ARTIFACT_PRUNE_INTERVAL_MS = 5 * 60 * 1_000;
 
 export class BrowserRuntime {
 	readonly hosts: readonly string[];
 	private readonly defaultOwnerId = randomUUID();
 	private readonly lifetime = new AbortController();
+	private artifactPrune: Promise<void> | undefined;
 	private closing: Promise<void> | undefined;
+	private lastArtifactPrune = 0;
 	private readonly localSessions = new Map<string, LocalSession>();
 	private readonly routes: BrowserRoutes;
 
@@ -52,7 +55,7 @@ export class BrowserRuntime {
 		options.signal?.throwIfAborted();
 		if ("discovery" in request) return browserUsage(this.hosts);
 		await waitForTurn(this.pruneLocalSessions(), options.signal);
-		await pruneArtifacts();
+		this.triggerArtifactPrune();
 		options.signal?.throwIfAborted();
 		const ownerId = options.ownerId ?? this.defaultOwnerId;
 		if (request.host) {
@@ -85,9 +88,31 @@ export class BrowserRuntime {
 		const closing = [...this.localSessions.values()].map((session) =>
 			session.cdp.close(),
 		);
+		if (this.artifactPrune) closing.push(this.artifactPrune);
 		this.localSessions.clear();
 		this.closing = Promise.all(closing).then(() => undefined);
 		return this.closing;
+	}
+
+	private triggerArtifactPrune(now = Date.now()): void {
+		if (this.closing || this.artifactPrune) return;
+		if (now - this.lastArtifactPrune < ARTIFACT_PRUNE_INTERVAL_MS) return;
+		this.lastArtifactPrune = now;
+		const task = pruneArtifacts(now)
+			.then(
+				() => undefined,
+				(error: unknown) => {
+					process.stderr.write(
+						`Browser artifact prune failed: ${
+							error instanceof Error ? error.message : String(error)
+						}\n`,
+					);
+				},
+			)
+			.finally(() => {
+				if (this.artifactPrune === task) this.artifactPrune = undefined;
+			});
+		this.artifactPrune = task;
 	}
 
 	private async executeLocal(

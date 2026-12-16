@@ -72,30 +72,31 @@ interface Observation {
 	line: number;
 	call_id: string;
 	parent_id: string | null;
-	data: string;
 	root: number;
 }
 interface Parent extends StoredCall {
 	file_id: number;
-	tool: string;
-	result: string;
-	arguments: string;
 }
 
 /** Reconcile after session ingestion and cached native receipts, independent of file order. */
 export function createObservedToolBackfill(db: Database.Database) {
 	const store = createCallStore(db);
 	const candidates = db.prepare<[string], Observation>(`
-		SELECT o.*,c.id root FROM tool_observations o
+		SELECT o.key,o.entry_key,o.file_id,o.line,o.call_id,o.parent_id,c.id root FROM observation_refs o
 		JOIN files f ON f.session_id=o.session_id
 		JOIN file_entries e ON e.file_id=f.id AND e.entry_id=o.entry_id
 		JOIN calls c ON c.initiator=e.entry_key AND c.call_id=o.root_id
 		WHERE o.linked_call IS NULL AND o.key>? AND (o.parent_id IS NULL OR c.result_entry IS NOT NULL)
 		GROUP BY o.key ORDER BY o.key LIMIT 64
 	`);
-	const parent = db.prepare<[number], Parent>(
-		"SELECT c.*,p.result,p.arguments FROM calls c JOIN payloads p ON p.call_id=c.id WHERE c.id=?",
-	);
+	const parent = db.prepare<[number], Parent>("SELECT * FROM calls WHERE id=?");
+	const parentResult = db.prepare<[number], { result: string }>(`
+		SELECT source_value(p.result_ref,rf.path,rf.identity,r.start,r.length,r.digest) result
+		FROM payload_refs p
+		LEFT JOIN source_records r ON r.file_id=json_extract(NULLIF(p.result_ref,''),'$.file') AND r.line=json_extract(NULLIF(p.result_ref,''),'$.line')
+		LEFT JOIN files rf ON rf.id=r.file_id
+		WHERE p.call_id=?
+	`);
 	const cell = db.prepare<[number, string], { origin: number }>(
 		"SELECT origin FROM cells WHERE file_id=? AND cell_id=?",
 	);
@@ -129,7 +130,7 @@ export function createObservedToolBackfill(db: Database.Database) {
 				continue;
 			}
 			withSource(db, row.file_id, row.line, original, () => {
-				const data = object(JSON.parse(row.data));
+				const data = object(object(original)["data"]);
 				let root = parent.get(row.root);
 				if (!root) return;
 				if (!row.parent_id) {
@@ -137,9 +138,11 @@ export function createObservedToolBackfill(db: Database.Database) {
 					changed = true;
 					return;
 				}
+				const rootResult = parentResult.get(root.id)?.result;
+				if (!rootResult) return;
 				let result: JsonObject;
 				try {
-					result = object(JSON.parse(root.result));
+					result = object(JSON.parse(rootResult));
 				} catch {
 					return;
 				}
@@ -177,6 +180,7 @@ export function createObservedToolBackfill(db: Database.Database) {
 					return;
 				}
 				const args = string(data["arguments"], "[Arguments not recorded]");
+				const rawArgs = args || "[Arguments not recorded]";
 				const call = store.insertCall(
 					{
 						key,
@@ -195,10 +199,7 @@ export function createObservedToolBackfill(db: Database.Database) {
 					},
 					null,
 				);
-				argumentsUpdate.run(
-					sourceRecipe(db, args || "[Arguments not recorded]", "raw"),
-					call.id,
-				);
+				argumentsUpdate.run(sourceRecipe(db, rawArgs, "raw"), call.id);
 				const raw = string(data["result"]);
 				if (raw) {
 					let observed: JsonObject;
@@ -225,6 +226,8 @@ export function createObservedToolBackfill(db: Database.Database) {
 							dropped: 0,
 							observed: true,
 						},
+						undefined,
+						rawArgs,
 					);
 				}
 				link.run(call.id, row.key);

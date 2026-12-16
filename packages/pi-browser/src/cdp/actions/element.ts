@@ -71,6 +71,25 @@ export async function withBackendObject<T>(
 	}
 }
 
+async function scrollObjectIntoView(
+	cdp: CdpConnection,
+	sessionId: string,
+	objectId: string,
+	signal?: AbortSignal,
+): Promise<void> {
+	await cdp.send(
+		"Runtime.callFunctionOn",
+		{
+			objectId,
+			functionDeclaration:
+				'function() { this.scrollIntoView({block: "center", inline: "center"}); }',
+		},
+		sessionId,
+		signal,
+	);
+	await sleep(50, signal);
+}
+
 export async function scrollBackendIntoView(
 	cdp: CdpConnection,
 	sessionId: string,
@@ -81,42 +100,29 @@ export async function scrollBackendIntoView(
 		cdp,
 		sessionId,
 		backendNodeId,
-		(objectId) =>
-			cdp.send(
-				"Runtime.callFunctionOn",
-				{
-					objectId,
-					functionDeclaration:
-						'function() { this.scrollIntoView({block: "center", inline: "center"}); }',
-				},
-				sessionId,
-				signal,
-			),
+		(objectId) => scrollObjectIntoView(cdp, sessionId, objectId, signal),
 		signal,
 	);
-	await sleep(50, signal);
 }
 
-export async function backendCenter(
+export async function objectCenter(
 	cdp: CdpConnection,
 	sessionId: string,
-	backendNodeId: number,
+	objectId: string,
 	scroll = true,
 	signal?: AbortSignal,
 ): Promise<ElementPoint> {
 	if (scroll) {
-		await scrollBackendIntoView(cdp, sessionId, backendNodeId, signal);
+		await scrollObjectIntoView(cdp, sessionId, objectId, signal);
 	}
-	const response = await withBackendObject(
-		cdp,
-		sessionId,
-		backendNodeId,
-		(objectId) =>
-			cdp.send(
-				"Runtime.callFunctionOn",
-				{
-					objectId,
-					functionDeclaration: `function() {
+	const response = await cdp.send(
+		"Runtime.callFunctionOn",
+		{
+			objectId,
+			functionDeclaration: `function() {
+						if (!this.isConnected) {
+							return { ok: false, error: 'Element is no longer available; run open again' };
+						}
 						const view = this.ownerDocument.defaultView;
 						if (view && (view.innerWidth <= 0 || view.innerHeight <= 0)) {
 							return { ok: false, error: 'Browser viewport is ' + view.innerWidth + 'x' + view.innerHeight + '; restore or resize its window, then retry' };
@@ -149,11 +155,9 @@ export async function backendCenter(
 							text: (this.textContent || '').trim().substring(0, 80)
 						};
 					}`,
-					returnByValue: true,
-				},
-				sessionId,
-				signal,
-			),
+			returnByValue: true,
+		},
+		sessionId,
 		signal,
 	);
 	const result = asRecord(response, "element center response");

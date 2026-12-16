@@ -1,5 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { threadSnapshot } from "./feedback.js";
+import {
+	type PrPollSnapshot,
+	type PrStateSnapshot,
+	prPollSnapshot,
+	threadSnapshot,
+} from "./feedback.js";
 
 export interface Thread {
 	repo: string;
@@ -105,10 +110,10 @@ export function githubClient(
 		snapshot(thread: Thread) {
 			return threadSnapshot(gh, thread);
 		},
-		async prSnapshot(thread: Thread): Promise<{
-			state: "open" | "closed" | "merged";
-			headSha: string;
-		}> {
+		prPoll(thread: Thread): Promise<PrPollSnapshot> {
+			return prPollSnapshot(gh, thread);
+		},
+		async prSnapshot(thread: Thread): Promise<PrStateSnapshot> {
 			const value: unknown = JSON.parse(
 				await gh([
 					"api",

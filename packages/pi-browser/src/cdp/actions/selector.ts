@@ -1,12 +1,13 @@
 import type { CdpConnection } from "../types.js";
 import { asRecord } from "../types.js";
 
-export async function selectorBackendNode(
+export async function withSelectorObject<T>(
 	cdp: CdpConnection,
 	sessionId: string,
 	selector: string,
+	action: (objectId: string) => Promise<T>,
 	signal?: AbortSignal,
-): Promise<number> {
+): Promise<T> {
 	await cdp.send("Runtime.enable", {}, sessionId, signal);
 	const selected = asRecord(
 		await cdp.send(
@@ -46,15 +47,7 @@ export async function selectorBackendNode(
 	}
 	const objectId = result["objectId"];
 	try {
-		const described = asRecord(
-			await cdp.send("DOM.describeNode", { objectId }, sessionId, signal),
-			"DOM.describeNode response",
-		);
-		const node = asRecord(described["node"], "described node");
-		if (typeof node["backendNodeId"] !== "number") {
-			throw new Error(`Element is no longer available: ${selector}`);
-		}
-		return node["backendNodeId"];
+		return await action(objectId);
 	} finally {
 		await cdp
 			.send("Runtime.releaseObject", { objectId }, sessionId, undefined)

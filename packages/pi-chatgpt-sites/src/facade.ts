@@ -75,13 +75,13 @@ export async function call(
 			throw new Error("site.open requires the selected Site's project_id");
 		}
 		const destination = await newCheckoutPath(params["project_dir"], cwd);
-		const credential = await siteSourceCredential(client, projectId);
+		const credential = await siteSourceCredential(client, projectId, signal);
 		return openSource(destination, projectId, credential, signal);
 	}
 
 	const prepared = await prepare(operation, { ...params }, client, cwd, signal);
 	try {
-		const raw = await client.call(prepared.tool, prepared.args);
+		const raw = await client.call(prepared.tool, prepared.args, signal);
 		const completed = await prepared.after(raw);
 		return redact(selectResult(operation, completed));
 	} finally {
@@ -97,7 +97,7 @@ async function prepare(
 	signal?: AbortSignal,
 ) {
 	const tool = selectBackendTool(operation, params);
-	const schema = await client.schema(tool);
+	const schema = await client.schema(tool, signal);
 	const project = await projectContext(params["project_dir"], cwd);
 	delete params["project_dir"];
 	let after = async (value: unknown) => value;
@@ -165,7 +165,7 @@ async function prepare(
 		params["commit_sha"] = commitSha;
 		// Reject invalid inputs before a source push. Both save routes share this owner.
 		validateAgainstSchema(params, schema);
-		const credential = await siteSourceCredential(client, projectId);
+		const credential = await siteSourceCredential(client, projectId, signal);
 		if (recordResult(credential)?.["publish_on_push_accepted"] === true) {
 			throw facadeError(
 				"automatic_publication_unsupported",
@@ -206,9 +206,10 @@ function selectBackendTool(
 async function siteSourceCredential(
 	client: Pick<SitesClient, "call">,
 	projectId: string,
+	signal?: AbortSignal,
 ) {
 	return unwrapResult(
-		await client.call(sourceCredentialTool, { project_id: projectId }),
+		await client.call(sourceCredentialTool, { project_id: projectId }, signal),
 	);
 }
 
@@ -272,6 +273,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function documentation(
 	input = "index",
 	client: Pick<SitesClient, "schema">,
+	signal?: AbortSignal,
 ) {
 	const requested = input.trim() || "index";
 	const topic = requested.replace(/^['"]|['"]$/g, "");
@@ -287,14 +289,21 @@ export async function documentation(
 								client,
 								"deploy_private_site_version",
 								operation,
+								signal,
 							),
 							shared: await liveDocumentationSchema(
 								client,
 								operation.tool,
 								operation,
+								signal,
 							),
 						}
-					: await liveDocumentationSchema(client, operation.tool, operation);
+					: await liveDocumentationSchema(
+							client,
+							operation.tool,
+							operation,
+							signal,
+						);
 		return boundedDocumentation(
 			`${guide}\n\n## Current params schema for ${operation.key}\n\n` +
 				`${operationSchemaNote(operation)}\n\n\`\`\`json\n${JSON.stringify(schemas, null, 2)}\n\`\`\`\n`,
@@ -342,10 +351,11 @@ async function liveDocumentationSchema(
 	client: Pick<SitesClient, "schema">,
 	tool: string,
 	operation: ResolvedOperation,
+	signal?: AbortSignal,
 ) {
 	let schema: JsonSchema | undefined;
 	try {
-		schema = await client.schema(tool);
+		schema = await client.schema(tool, signal);
 	} catch (error) {
 		if (error instanceof SitesOperationUnavailable) return null;
 		throw error;

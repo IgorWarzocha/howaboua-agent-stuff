@@ -13,6 +13,16 @@ export interface CachedFileCall {
 	arguments: string;
 }
 
+export type InMemoryFileCall =
+	| CachedFileCall
+	| {
+			id: number;
+			tool: string;
+			project: string;
+			timestamp: string;
+			parsedArgs: unknown;
+	  };
+
 interface SkillSource {
 	path: string;
 	directory: string;
@@ -69,12 +79,22 @@ export function createSkillFileIngestor(db: Database.Database) {
 		WHERE path=@path OR (substr(path,length(directory)+2)='SKILL.md'
 			AND substr(@path,1,length(directory)+1)=directory||'/')
 		ORDER BY (path=@path) DESC,length(directory) DESC LIMIT 1`);
-	const callInput = db.prepare<[number], CachedFileCall>(
-		"SELECT c.id,c.tool,c.project,c.timestamp,p.arguments FROM calls c JOIN payloads p ON p.call_id=c.id WHERE c.id=?",
-	);
-	const payload = db.prepare<[number], { result: string }>(
-		"SELECT result FROM payloads WHERE call_id=?",
-	);
+	const callInput = db.prepare<[number], CachedFileCall>(`
+		SELECT c.id,c.tool,c.project,c.timestamp,
+			source_value(p.arguments_ref,af.path,af.identity,a.start,a.length,a.digest) arguments
+		FROM calls c
+		JOIN payload_refs p ON p.call_id=c.id
+		JOIN source_records a ON a.file_id=json_extract(p.arguments_ref,'$.file') AND a.line=json_extract(p.arguments_ref,'$.line')
+		JOIN files af ON af.id=a.file_id
+		WHERE c.id=?
+	`);
+	const payload = db.prepare<[number], { result: string }>(`
+		SELECT source_value(p.result_ref,rf.path,rf.identity,r.start,r.length,r.digest) result
+		FROM payload_refs p
+		LEFT JOIN source_records r ON r.file_id=json_extract(NULLIF(p.result_ref,''),'$.file') AND r.line=json_extract(NULLIF(p.result_ref,''),'$.line')
+		LEFT JOIN files rf ON rf.id=r.file_id
+		WHERE p.call_id=?
+	`);
 	const event = db.prepare(`INSERT OR IGNORE INTO usage_events
 		VALUES (@key,NULL,@call,@timestamp,'skill',@name,@path,'','agent',@evidence)`);
 	const gap = db.prepare("INSERT OR REPLACE INTO skill_file_gaps VALUES (?,?)");
@@ -131,14 +151,20 @@ export function createSkillFileIngestor(db: Database.Database) {
 		return source.get({ path });
 	}
 
-	function targets(call: CachedFileCall, result?: JsonObject) {
+	function targets(call: InMemoryFileCall, result?: JsonObject) {
 		let args: unknown;
-		try {
-			args = JSON.parse(call.arguments);
-		} catch (error) {
-			if (!(error instanceof SyntaxError)) throw error;
-			if (/skill/i.test(call.arguments)) gap.run(call.id, "unreadable");
-			return undefined;
+		let rawText: string | undefined;
+		if ("parsedArgs" in call) {
+			args = call.parsedArgs ?? null;
+		} else {
+			rawText = call.arguments;
+			try {
+				args = JSON.parse(call.arguments);
+			} catch (error) {
+				if (!(error instanceof SyntaxError)) throw error;
+				if (/skill/i.test(call.arguments)) gap.run(call.id, "unreadable");
+				return undefined;
+			}
 		}
 		const legacy = call.tool === "skills" || call.tool === "more_skills";
 		const recovered = legacy
@@ -151,7 +177,10 @@ export function createSkillFileIngestor(db: Database.Database) {
 					shell: false,
 				}
 			: detectFileReads(call.tool, args, call.project);
-		if (!legacy) reads.unsupported &&= /skill/i.test(call.arguments);
+		if (!legacy && reads.unsupported) {
+			const text = rawText ?? JSON.stringify(args) ?? "";
+			reads.unsupported = /skill/i.test(text);
+		}
 		clearCandidates.run(call.id);
 		for (const root of recovered?.roots ?? []) register(root.path, root.name);
 		// A multi-file read can establish a root and read its references in either operand order.
@@ -165,19 +194,8 @@ export function createSkillFileIngestor(db: Database.Database) {
 		return reads;
 	}
 
-	function discover(call: CachedFileCall): void {
-		// Discovery precedes replay so references can resolve even when imported before their body reads.
-		if (
-			!/\.md/i.test(call.arguments) ||
-			call.tool === "skills" ||
-			call.tool === "more_skills"
-		)
-			return;
-		for (const path of targets(call)?.paths ?? []) register(path);
-	}
-
 	function observe(
-		call: CachedFileCall,
+		call: Pick<CachedFileCall, "id" | "timestamp">,
 		reads: NonNullable<ReturnType<typeof targets>>,
 		result: JsonObject,
 	): void {
@@ -201,9 +219,14 @@ export function createSkillFileIngestor(db: Database.Database) {
 		}
 	}
 
-	function record(id: number, outcome: Outcome, result: JsonObject): void {
+	function record(
+		id: number,
+		outcome: Outcome,
+		result: JsonObject,
+		inMemory?: InMemoryFileCall,
+	): void {
 		if (outcome !== "ok") return;
-		const call = callInput.get(id);
+		const call = inMemory ?? callInput.get(id);
 		if (!call) return;
 		const reads = targets(call, result);
 		if (reads && (reads.paths.length || reads.unsupported))
@@ -231,7 +254,7 @@ export function createSkillFileIngestor(db: Database.Database) {
 		clearGap.run(call.id);
 		if (reads.paths.length || reads.unsupported) observe(call, reads, result);
 	}
-	return { register, discover, record, replay };
+	return { register, record, replay };
 }
 
 /** Process-start acknowledgements are not completed shell calls. Tool success alone can hide an exit code. */
