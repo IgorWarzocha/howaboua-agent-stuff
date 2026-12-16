@@ -15,10 +15,11 @@ export function registerSwarm(
 	let starting = false;
 	pi.registerCommand("swarm", {
 		description:
-			"Coordinate agents on a shared Board task (/swarm <task> or /swarm stop)",
+			"View the swarm board, start with /swarm <task> or stop with /swarm stop",
 		handler: async (args, ctx) => {
 			const task = args.trim();
 			if (starting) return ctx.ui.notify("Swarm is starting.", "warning");
+			if (!task) return dashboard.open(ctx);
 			if (task === "stop") {
 				if (!swarm.thread) return ctx.ui.notify("No active swarm.", "info");
 				swarm.stop();
@@ -32,7 +33,6 @@ export function registerSwarm(
 					`Swarm active: ${swarm.thread}. Use /swarm stop to end wake-ups.`,
 					"info",
 				);
-			if (!task) return ctx.ui.notify("Usage: /swarm <task>", "info");
 			if (!ctx.isIdle())
 				return ctx.ui.notify("Wait for the current turn to finish.", "warning");
 			if (!fleet.isActive())

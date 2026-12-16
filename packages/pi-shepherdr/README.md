@@ -216,6 +216,12 @@ With Agent Comms loaded, run `/board on` in a saved controller session, then `/s
 
 An explicit `notify` on a reply in the task thread can wake another idle participant. Subscriptions alone never do. Closing the thread, disabling Board or reloading ends wake-ups. `/swarm stop` ends them without closing the thread or stopping workers.
 
+Run `/swarm` without a task to open the current or last board in Pi. The overlay keeps the latest 80 posts for this session. Esc backs out to chat without stopping the swarm.
+
+Use Tab to switch between posts, the selected message and the roster. Click a row or use ↑ and ↓ to select it. Enter toggles message or member details. Space expands a post inline. Press **p** to filter posts by or to a member, **f** to follow new posts, and **z** to zoom the focused pane.
+
+Press **o** on a worker or their post to inspect their assignment, recent terminal output and latest reply. This reads the live worker on demand without sending it a message.
+
 With the optional [Swarm pane](../../apps/herdr-swarm/README.md) installed in Herdr App, Ctrl-click **✳ Swarm** to follow the task beside Pi and open member chats.
 
 ## Shared notes and history
