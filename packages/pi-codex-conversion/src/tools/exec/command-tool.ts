@@ -124,9 +124,8 @@ function isUnifiedExecResult(details: unknown): details is UnifiedExecResult {
 }
 
 const COLLAPSED_OUTPUT_MAX_VISUAL_LINES = 5;
-const COLLAPSED_OUTPUT_MAX_RAW_CHARS = 16_000;
-const COLLAPSED_OUTPUT_MAX_RAW_LINES = 160;
-const COLLAPSED_OUTPUT_RAW_PRE_SLICE_CHARS = COLLAPSED_OUTPUT_MAX_RAW_CHARS * 2;
+const COLLAPSED_OUTPUT_MAX_CHARS = 16_000;
+const COLLAPSED_OUTPUT_MAX_LINES = 160;
 type CollapsedExecOutput = Pick<UnifiedExecResult, "output"> &
 	Partial<Pick<UnifiedExecResult, "session_id" | "wall_time_seconds">>;
 
@@ -148,33 +147,13 @@ function collapsedOutput(
 	result: CollapsedExecOutput,
 	theme: { fg(role: string, text: string): string },
 ): { text: string; truncated: boolean } {
-	const preSlicedChars = sliceTailCharsAtLineBoundary(
-		result.output.trimEnd(),
-		COLLAPSED_OUTPUT_RAW_PRE_SLICE_CHARS,
+	const chars = sliceTailCharsAtLineBoundary(
+		renderTerminalOutput(result.output).trimEnd(),
+		COLLAPSED_OUTPUT_MAX_CHARS,
 	);
-	const preSlicedLines = sliceTailLines(
-		preSlicedChars.text,
-		COLLAPSED_OUTPUT_MAX_RAW_LINES,
-	);
-	let truncated = preSlicedChars.truncated || preSlicedLines.truncated;
-	let output = renderTerminalOutput(preSlicedLines.text).trimEnd();
-	const postSlicedChars = sliceTailCharsAtLineBoundary(
-		output,
-		COLLAPSED_OUTPUT_MAX_RAW_CHARS,
-	);
-	if (postSlicedChars.truncated) {
-		output = postSlicedChars.text;
-		truncated = true;
-	}
-	const postSlicedLines = sliceTailLines(
-		output,
-		COLLAPSED_OUTPUT_MAX_RAW_LINES,
-	);
-	if (postSlicedLines.truncated) {
-		output = postSlicedLines.text;
-		truncated = true;
-	}
-	const parts = [output];
+	const lines = sliceTailLines(chars.text, COLLAPSED_OUTPUT_MAX_LINES);
+	const truncated = chars.truncated || lines.truncated;
+	const parts = [lines.text];
 	if (result.session_id !== undefined)
 		parts.push(
 			theme.fg("accent", `Session ${result.session_id} still running`),
@@ -267,6 +246,11 @@ class ExpandedExecResultText extends Text {
 
 	constructor() {
 		super("", 4, 0);
+	}
+
+	override invalidate(): void {
+		super.invalidate();
+		this.cachedTheme = undefined;
 	}
 
 	update(
@@ -383,7 +367,9 @@ function renderResult(
 			container.outcomeText = undefined;
 		}
 		const collapsed =
-			details ?? (plainText ? { output: plainText } : undefined);
+			details && renderOptions.isPartial
+				? { output: details.output, session_id: details.session_id }
+				: (details ?? (plainText ? { output: plainText } : undefined));
 		if (options.showOutputWhenCollapsed && collapsed) {
 			if (container.collapsedOutput)
 				container.collapsedOutput.update(collapsed, theme, context);

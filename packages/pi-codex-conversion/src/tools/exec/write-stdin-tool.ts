@@ -164,22 +164,18 @@ function reuseWriteStdinText(
 }
 
 function sliceWriteStdinCollapsedTail(rawOutput: string): string {
-	let raw = rawOutput.trimEnd();
-	if (raw.length > WRITE_STDIN_COLLAPSED_PRE_SLICE_CHARS) {
-		let start = raw.length - WRITE_STDIN_COLLAPSED_PRE_SLICE_CHARS;
-		const code = raw.charCodeAt(start);
-		if (code >= 0xdc00 && code <= 0xdfff) start += 1;
-		raw = raw.slice(start);
-		const newline = raw.indexOf("\n");
-		if (newline !== -1) raw = raw.slice(newline + 1);
+	let tail = renderTerminalOutput(rawOutput).trimEnd();
+	if (tail.length > WRITE_STDIN_COLLAPSED_PRE_SLICE_CHARS) {
+		tail = tail.slice(-WRITE_STDIN_COLLAPSED_PRE_SLICE_CHARS);
+		const newline = tail.indexOf("\n");
+		if (newline !== -1) tail = tail.slice(newline + 1);
 	}
-	raw = sliceTailLines(raw, WRITE_STDIN_COLLAPSED_MAX_LINES).text;
-	const output = renderTerminalOutput(raw).trimEnd();
-	const bounded =
-		output.length > WRITE_STDIN_COLLAPSED_MAX_CHARS
-			? output.slice(-WRITE_STDIN_COLLAPSED_MAX_CHARS)
-			: output;
-	return sliceTailLines(bounded, WRITE_STDIN_COLLAPSED_MAX_LINES).text;
+	tail = sliceTailLines(tail, WRITE_STDIN_COLLAPSED_MAX_LINES).text;
+	if (tail.length <= WRITE_STDIN_COLLAPSED_MAX_CHARS) return tail;
+	let start = tail.length - WRITE_STDIN_COLLAPSED_MAX_CHARS;
+	const code = tail.charCodeAt(start);
+	if (code >= 0xdc00 && code <= 0xdfff) start += 1;
+	return tail.slice(start);
 }
 
 function createEmptyResultComponent(): Container {
