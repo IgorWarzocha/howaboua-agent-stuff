@@ -10,6 +10,9 @@ class CodeCallText extends Text {
 	private highlighted:
 		| { code: string; theme: CodeModeRenderTheme; lines: string[] }
 		| undefined;
+	private previewHighlighted:
+		| { code: string; theme: CodeModeRenderTheme; lines: string[] }
+		| undefined;
 
 	highlight(code: string, theme: CodeModeRenderTheme): string[] {
 		if (this.highlighted?.code !== code || this.highlighted.theme !== theme)
@@ -21,8 +24,22 @@ class CodeCallText extends Text {
 		return this.highlighted.lines;
 	}
 
+	highlightPreview(code: string, theme: CodeModeRenderTheme): string[] {
+		if (
+			this.previewHighlighted?.code !== code ||
+			this.previewHighlighted.theme !== theme
+		)
+			this.previewHighlighted = {
+				code,
+				theme,
+				lines: highlightCode(code, "javascript"),
+			};
+		return this.previewHighlighted.lines;
+	}
+
 	override invalidate(): void {
 		this.highlighted = undefined;
+		this.previewHighlighted = undefined;
 		super.invalidate();
 	}
 }
@@ -64,13 +81,16 @@ export function renderExecCall(
 			: status === "yielded"
 				? "Started"
 				: "Ran";
+	const trimmed = code.trim();
 	let text = `${theme.fg("dim", "•")} ${theme.bold(`${verb} code`)}`;
-	if (!context?.expanded && details === "preview" && code.trim())
-		text += `\n${previewCode(component.highlight(code.trim(), theme), theme, context)}`;
+	if (!context?.expanded && details === "preview" && trimmed) {
+		const { head, skippedCount } = extractPreviewCode(trimmed, 3);
+		text += `\n${previewCode(component.highlightPreview(head, theme), skippedCount, theme, context)}`;
+	}
 	const names = customToolNames(code);
 	if (names.length > 0)
 		text += `\n${theme.fg("dim", "  └ ")}${theme.fg("accent", names.join(" · "))}`;
-	if (context?.expanded && code.trim())
+	if (context?.expanded && trimmed)
 		text += `\n\n${component.highlight(code, theme).join("\n")}`;
 	component.setText(text);
 	return component;
@@ -123,8 +143,33 @@ function customToolNames(code: string): string[] {
 	return names;
 }
 
+function extractPreviewCode(
+	trimmed: string,
+	maxLines: number,
+): { head: string; skippedCount: number } {
+	let pos = 0;
+	let linesFound = 0;
+	while (linesFound < maxLines) {
+		const nl = trimmed.indexOf("\n", pos);
+		if (nl === -1) return { head: trimmed, skippedCount: 0 };
+		linesFound += 1;
+		pos = nl + 1;
+	}
+	const head = trimmed.slice(0, pos - 1);
+	let skippedCount = 1;
+	for (
+		let nl = trimmed.indexOf("\n", pos);
+		nl !== -1;
+		nl = trimmed.indexOf("\n", nl + 1)
+	) {
+		skippedCount += 1;
+	}
+	return { head, skippedCount };
+}
+
 function previewCode(
 	highlighted: string[],
+	skippedCount: number,
 	theme: CodeModeRenderTheme,
 	context: CodeModeRenderContext | undefined,
 ): string {
@@ -137,12 +182,12 @@ function previewCode(
 				"\x1b[39m",
 			),
 		);
-	const skippedCount = highlighted.length - lines.length;
-	if (skippedCount > 0)
+	const totalSkipped = skippedCount + (highlighted.length - lines.length);
+	if (totalSkipped > 0)
 		lines.push(
 			theme.fg(
 				"muted",
-				`  ... (${skippedCount} more lines, ${expandHint(context)})`,
+				`  ... (${totalSkipped} more lines, ${expandHint(context)})`,
 			),
 		);
 	return lines.join("\n");
