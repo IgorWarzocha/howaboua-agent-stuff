@@ -302,7 +302,7 @@ async function openInbox(
 						reject();
 						return;
 					}
-					commands.closeIdle(ctx, async (live) => {
+					commands.submitBuiltin(ctx, async (live) => {
 						if (!idle(live)) {
 							reject();
 							return;

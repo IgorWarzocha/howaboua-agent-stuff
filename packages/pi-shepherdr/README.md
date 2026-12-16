@@ -106,7 +106,9 @@ Messages beginning with `/` use the target Pi session's command, skill and promp
 
 Call `agents` with `{ commands: true }` to list this session's available slash commands and descriptions without executing them. Add `target` and optionally `machine` to inspect another session, including a busy one. Current-session discovery also works outside Herdr. `machine` alone is rejected because it does not identify a session. Skills and prompt templates are not included.
 
-These built-in commands are available through agent messages without an allowlist:
+Use the current session's terminal ID or session reference to read its screen or queue a command with `send` and `message`. For example, sending `/reload` to the current terminal reloads Pi after the turn finishes. Only one command can be queued per turn. Aborting the turn cancels it. The session can run its own registered extension commands and the built-ins below except `/quit`. Skills and prompt templates can start a new turn. The session cannot delegate work to itself.
+
+When targeting another session, these built-in commands are available without an allowlist:
 
 | Command                   | Result                                              |
 | ------------------------- | --------------------------------------------------- |
@@ -119,7 +121,7 @@ These built-in commands are available through agent messages without an allowlis
 | `/resume <path>`          | Resume the session at the supplied path             |
 | `/compact [instructions]` | Compact the session with optional instructions      |
 
-Custom extension commands must be both registered in the receiving Pi session and allowed in its global user config. **Settings → Agent commands** shows the actual config path. The file is `pi-shepherdr.json` in Pi's agent directory, normally `~/.pi/agent`. Add `extensionCommands`, preserving any existing fields:
+To run an extension command in another session, that session must register the command and allow it in its global user config. **Settings → Agent commands** shows the actual config path. The file is `pi-shepherdr.json` in Pi's agent directory, normally `~/.pi/agent`. Add `extensionCommands`, preserving any existing fields:
 
 ```json
 {
