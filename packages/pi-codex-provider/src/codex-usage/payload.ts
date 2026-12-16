@@ -24,8 +24,8 @@ export interface CodexUsageSnapshot {
 }
 
 export interface CodexUsageStatus {
-	fiveHourUsageLeft?: number | undefined;
-	weeklyUsageLeft?: number | undefined;
+	fiveHour: CodexUsageWindow | undefined;
+	weekly: CodexUsageWindow | undefined;
 }
 
 export interface CodexRateLimitResetCredit {
@@ -202,17 +202,13 @@ export function codexUsageStatus(
 	snapshot: CodexUsageSnapshot,
 ): CodexUsageStatus {
 	const limit = snapshot.limits.find(({ limitId }) => limitId === "codex");
-	const usageLeft = (minutes: number): number | undefined => {
-		const window = [limit?.primary, limit?.secondary].find(
+	const windowFor = (minutes: number) =>
+		[limit?.primary, limit?.secondary].find(
 			({ windowMinutes }: CodexUsageWindow = {}) => windowMinutes === minutes,
 		);
-		return window?.usedPercent === undefined
-			? undefined
-			: 100 - Math.max(0, Math.min(100, window.usedPercent));
-	};
 	return {
-		fiveHourUsageLeft: usageLeft(FIVE_HOUR_WINDOW_MINUTES),
-		weeklyUsageLeft: usageLeft(WEEKLY_WINDOW_MINUTES),
+		fiveHour: windowFor(FIVE_HOUR_WINDOW_MINUTES),
+		weekly: windowFor(WEEKLY_WINDOW_MINUTES),
 	};
 }
 
