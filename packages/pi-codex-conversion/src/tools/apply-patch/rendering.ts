@@ -1,6 +1,7 @@
 import {
 	buildFilePreviews,
 	buildFileSummaries,
+	type FilePreview,
 	type PreviewLine,
 } from "./patch-preview.ts";
 import { isAbsolute, relative } from "node:path";
@@ -8,23 +9,31 @@ import { renderDiff } from "@earendil-works/pi-coding-agent";
 import { parsePatchActions } from "../../patch/parser.ts";
 import type { ParsedPatchAction } from "../../patch/types.ts";
 
+function previewActions(patchText: string): ParsedPatchAction[] {
+	try {
+		return parsePatchActions({ text: patchText });
+	} catch {
+		return [];
+	}
+}
+
+export function capturePatchPreviews(
+	patchText: string,
+	cwd = process.cwd(),
+	parsedActions?: readonly ParsedPatchAction[],
+): FilePreview[] {
+	return buildFilePreviews(parsedActions ?? previewActions(patchText), cwd);
+}
+
 export function formatApplyPatchSummary(
 	patchText: string,
 	cwd = process.cwd(),
 	parsedActions?: readonly ParsedPatchAction[] | undefined,
+	previews?: readonly FilePreview[],
 ): string {
-	let actions: readonly ParsedPatchAction[];
-	if (parsedActions) {
-		actions = parsedActions;
-	} else {
-		try {
-			actions = parsePatchActions({ text: patchText });
-		} catch {
-			return "";
-		}
-	}
-
-	const files = buildFileSummaries(actions, cwd);
+	const files =
+		previews ??
+		buildFileSummaries(parsedActions ?? previewActions(patchText), cwd);
 	if (files.length === 0) {
 		return "";
 	}
@@ -74,15 +83,8 @@ export function renderCollapsedApplyPatchCall(
 	maxPreviewLines: number,
 	expandHint: string,
 	cwd = process.cwd(),
+	files: readonly FilePreview[] = capturePatchPreviews(patchText, cwd),
 ): string {
-	let actions: ParsedPatchAction[];
-	try {
-		actions = parsePatchActions({ text: patchText });
-	} catch {
-		return "";
-	}
-
-	const files = buildFilePreviews(actions, cwd);
 	if (files.length === 0) {
 		return "";
 	}
@@ -143,15 +145,8 @@ export function renderCollapsedApplyPatchCall(
 export function renderApplyPatchCall(
 	patchText: string,
 	cwd = process.cwd(),
+	files: readonly FilePreview[] = capturePatchPreviews(patchText, cwd),
 ): string {
-	let actions: ParsedPatchAction[];
-	try {
-		actions = parsePatchActions({ text: patchText });
-	} catch {
-		return "";
-	}
-
-	const files = buildFilePreviews(actions, cwd);
 	if (files.length === 0) {
 		return "";
 	}

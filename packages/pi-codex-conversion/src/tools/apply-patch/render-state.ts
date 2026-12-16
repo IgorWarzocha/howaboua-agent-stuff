@@ -3,7 +3,9 @@ import type {
 	ExecutePatchResult,
 	ParsedPatchAction,
 } from "../../patch/types.ts";
+import type { FilePreview } from "./patch-preview.ts";
 import {
+	capturePatchPreviews,
 	collapseApplyPatchDiff,
 	formatApplyPatchSummary,
 	renderApplyPatchCall,
@@ -13,6 +15,7 @@ import {
 interface ApplyPatchRenderState {
 	cwd: string;
 	patchText: string;
+	previews?: readonly FilePreview[] | undefined;
 	collapsed?: string | undefined;
 	collapsedPreview?:
 		| { theme: object; expandHint: string; text: string }
@@ -97,18 +100,23 @@ export function setApplyPatchRenderState(
 	failedTargets?: string[],
 	parsedActions?: readonly ParsedPatchAction[] | undefined,
 ): void {
-	// Capture delete line counts before execution removes the target files;
-	// add/update summaries come purely from patch text and compute lazily.
-	const needsPreDeleteSummary = parsedActions
+	// Execution can follow the first render. Keep its snapshot for the same call.
+	const existing = applyPatchRenderStates.get(toolCallId);
+	const previews =
+		existing?.cwd === cwd && existing.patchText === patchText
+			? existing.previews
+			: undefined;
+	const hasDelete = parsedActions
 		? parsedActions.some((action) => action.type === "delete")
 		: patchText.includes("*** Delete File:");
-	const collapsed = needsPreDeleteSummary
-		? formatApplyPatchSummary(patchText, cwd, parsedActions)
-		: undefined;
 	storeApplyPatchRenderState(toolCallId, {
 		cwd,
 		patchText,
-		collapsed,
+		previews:
+			previews ??
+			(hasDelete
+				? capturePatchPreviews(patchText, cwd, parsedActions)
+				: undefined),
 		status,
 		failedTargets,
 	});
@@ -252,13 +260,26 @@ export function renderApplyPatchCallFromState(
 	}
 	const cwd = context?.cwd ?? cached?.cwd;
 	const effectivePatchText = cached?.patchText ?? patchText;
+	if (
+		cached &&
+		!cached.previews &&
+		(context?.expanded ||
+			context?.showCollapsedDiff ||
+			effectivePatchText.includes("*** Delete File:"))
+	) {
+		cached.previews = capturePatchPreviews(effectivePatchText, cwd);
+	}
 	// Keep styled diff work with its owning call; collapsed hints remain host-derived.
 	let baseText: string;
 	if (context?.expanded) {
 		if (cached?.expanded?.theme === theme) {
 			baseText = cached.expanded.text;
 		} else {
-			baseText = renderApplyPatchCall(effectivePatchText, cwd);
+			baseText = renderApplyPatchCall(
+				effectivePatchText,
+				cwd,
+				cached?.previews,
+			);
 			if (cached && baseText) cached.expanded = { theme, text: baseText };
 		}
 	} else if (context?.showCollapsedDiff) {
@@ -279,6 +300,7 @@ export function renderApplyPatchCallFromState(
 							10,
 							expandHint,
 							cwd,
+							cached?.previews,
 						);
 			if (cached && baseText) {
 				cached.collapsedPreview = { theme, expandHint, text: baseText };
@@ -287,7 +309,12 @@ export function renderApplyPatchCallFromState(
 	} else if (cached?.collapsed !== undefined) {
 		baseText = cached.collapsed;
 	} else {
-		baseText = formatApplyPatchSummary(effectivePatchText, cwd);
+		baseText = formatApplyPatchSummary(
+			effectivePatchText,
+			cwd,
+			undefined,
+			cached?.previews,
+		);
 		if (cached) cached.collapsed = baseText;
 	}
 	if (baseText.trim().length === 0) {
