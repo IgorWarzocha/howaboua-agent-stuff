@@ -14,6 +14,7 @@ import { renderTextWithImages } from "../../ui/tool-rendering/media.ts";
 import { runBundledTool } from "../native/runner.ts";
 import { renderCodexToolCell } from "../../ui/tool-rendering/codex-tool-cell.ts";
 import { supportsViewImageInputs } from "../../adapter/prompt/model-support.ts";
+import { tryLoadFastPathViewImageContent } from "./fast-path.ts";
 import type { DescribeImage } from "./description.ts";
 
 const VIEW_IMAGE_UNSUPPORTED_MESSAGE =
@@ -29,11 +30,9 @@ interface CreateViewImageToolOptions {
 	promptSnippet?: boolean | undefined;
 }
 
-type ViewImageParameters = ReturnType<typeof createViewImageParameters>;
+const VIEW_IMAGE_PARAMETERS = obj({ path: str() }, { open: true });
 
-function createViewImageParameters() {
-	return obj({ path: str() }, { open: true });
-}
+type ViewImageParameters = typeof VIEW_IMAGE_PARAMETERS;
 
 export function parseViewImageParams(params: unknown): ViewImageParams {
 	if (
@@ -118,13 +117,33 @@ async function executeRustViewImageContent(
 	return imageContent;
 }
 
-async function executeRustViewImage(
+async function loadViewImageContent(
+	params: ViewImageParams,
+	cwd: string,
+	signal: AbortSignal | undefined,
+	customRustBinariesDir?: string | undefined,
+): Promise<ViewImageContent> {
+	const fastPath = await tryLoadFastPathViewImageContent(
+		params.path,
+		cwd,
+		signal,
+	);
+	if (fastPath) return fastPath;
+	return executeRustViewImageContent(
+		params,
+		cwd,
+		signal,
+		customRustBinariesDir,
+	);
+}
+
+async function executeViewImage(
 	params: ViewImageParams,
 	cwd: string,
 	signal: AbortSignal | undefined,
 	customRustBinariesDir?: string | undefined,
 ): Promise<AgentToolResult<unknown>> {
-	const imageContent = await executeRustViewImageContent(
+	const imageContent = await loadViewImageContent(
 		params,
 		cwd,
 		signal,
@@ -136,21 +155,19 @@ async function executeRustViewImage(
 export function createViewImageTool(
 	options: CreateViewImageToolOptions = {},
 ): ToolDefinition<ViewImageParameters> {
-	const parameters = createViewImageParameters();
-
 	return {
 		name: "view_image",
 		label: "view_image",
 		description: "View image",
 		...(options.promptSnippet === false ? {} : { promptSnippet: "View image" }),
-		parameters,
+		parameters: VIEW_IMAGE_PARAMETERS,
 		prepareArguments: prepareViewImageArguments,
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			const typedParams = parseViewImageParams(params);
 			if (!supportsViewImageInputs(ctx.model)) {
 				const describe = options.describeForTextModels;
 				if (!describe) throw new Error(VIEW_IMAGE_UNSUPPORTED_MESSAGE);
-				const image = await executeRustViewImageContent(
+				const image = await loadViewImageContent(
 					typedParams,
 					ctx.cwd,
 					signal,
@@ -177,7 +194,7 @@ export function createViewImageTool(
 					},
 				};
 			}
-			return executeRustViewImage(
+			return executeViewImage(
 				typedParams,
 				ctx.cwd,
 				signal,
