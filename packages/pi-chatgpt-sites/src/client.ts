@@ -222,9 +222,9 @@ export class SitesClient {
 	}
 
 	async call(toolSuffix: string, args: unknown, signal?: AbortSignal) {
-		return await this.withReinitRetry(async () => {
+		const response = await this.withReinitRetry(async () => {
 			const tool = await this.findToolOnce(toolSuffix, signal);
-			const response = await this.rpc(
+			return this.rpc(
 				"tools/call",
 				{
 					name: tool.name,
@@ -232,8 +232,9 @@ export class SitesClient {
 				},
 				{ signal },
 			);
-			return decodeToolResult(response);
 		}, signal);
+		// A tool error can follow a successful write. Never replay it as session expiry.
+		return decodeToolResult(response);
 	}
 
 	private async findToolOnce(toolSuffix: string, signal?: AbortSignal) {
@@ -431,7 +432,7 @@ function backendError(status: number, payload: unknown) {
 			: recovery.code
 				? "access"
 				: undefined,
-		...(isStaleSessionPayload(status, serialized)
+		...(!recovery.saved_version_id && isStaleSessionPayload(status, serialized)
 			? { [RETRYABLE_SESSION_ERROR]: true }
 			: undefined),
 	});
@@ -446,8 +447,7 @@ function isRetryableSessionError(error: unknown): boolean {
 }
 
 function isStaleSessionPayload(status: number, serialized: string): boolean {
-	if (status === 404 && !serialized.includes("Action not found")) return true;
-	if (status === 410) return true;
+	if (status === 404 || status === 410) return true;
 	const lower = serialized.toLowerCase();
 	return (
 		lower.includes("mcp-session-id") ||
@@ -456,7 +456,8 @@ function isStaleSessionPayload(status: number, serialized: string): boolean {
 		lower.includes("session expired") ||
 		lower.includes("unknown session") ||
 		lower.includes("server not initialized") ||
-		lower.includes("not initialized")
+		lower.includes("session not initialized") ||
+		/(?:^|")not initialized[.!]?(?:"|$)/.test(lower)
 	);
 }
 
