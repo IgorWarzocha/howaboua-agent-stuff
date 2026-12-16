@@ -120,7 +120,6 @@ fn write_json_result(
             "movedFiles": summary.moved_files,
             "fuzz": if delta.is_exact() { 0 } else { 1 },
         },
-        "changes": summary.changes,
     });
     writeln!(out, "{value}")
 }
@@ -130,7 +129,6 @@ struct DeltaSummary {
     created_files: Vec<String>,
     deleted_files: Vec<String>,
     moved_files: Vec<String>,
-    changes: Vec<serde_json::Value>,
 }
 
 fn summarize_delta(cwd: &PathUri, delta: &AppliedPatchDelta) -> DeltaSummary {
@@ -138,46 +136,31 @@ fn summarize_delta(cwd: &PathUri, delta: &AppliedPatchDelta) -> DeltaSummary {
     let mut created_files = Vec::new();
     let mut deleted_files = Vec::new();
     let mut moved_files = Vec::new();
-    let mut changes = Vec::new();
 
     for change in delta.changes() {
         let path = display_path(cwd, &change.path);
         match &change.change {
             AppliedPatchFileChange::Add {
-                content,
                 overwritten_content,
+                ..
             } => {
                 push_unique(&mut changed_files, path.clone());
                 if overwritten_content.is_none() {
-                    push_unique(&mut created_files, path.clone());
+                    push_unique(&mut created_files, path);
                 }
-                changes.push(json!({
-                    "path": path,
-                    "kind": "add",
-                    "content": content,
-                    "overwrittenContent": overwritten_content,
-                }));
             }
-            AppliedPatchFileChange::Delete { content } => {
+            AppliedPatchFileChange::Delete { .. } => {
                 push_unique(&mut changed_files, path.clone());
-                push_unique(&mut deleted_files, path.clone());
-                changes.push(json!({
-                    "path": path,
-                    "kind": "delete",
-                    "content": content,
-                }));
+                push_unique(&mut deleted_files, path);
             }
             AppliedPatchFileChange::Update {
                 move_path,
-                old_content,
                 overwritten_move_content,
-                new_content,
+                ..
             } => {
                 push_unique(&mut changed_files, path.clone());
-                let move_path_display = move_path
-                    .as_ref()
-                    .map(|move_path| display_path(cwd, move_path));
-                if let Some(move_path) = &move_path_display {
+                if let Some(move_path) = move_path {
+                    let move_path = display_path(cwd, move_path);
                     push_unique(&mut changed_files, move_path.clone());
                     push_unique(&mut deleted_files, path.clone());
                     if overwritten_move_content.is_none() {
@@ -185,14 +168,6 @@ fn summarize_delta(cwd: &PathUri, delta: &AppliedPatchDelta) -> DeltaSummary {
                     }
                     push_unique(&mut moved_files, format!("{path} -> {move_path}"));
                 }
-                changes.push(json!({
-                    "path": path,
-                    "kind": "update",
-                    "movePath": move_path_display,
-                    "oldContent": old_content,
-                    "overwrittenMoveContent": overwritten_move_content,
-                    "newContent": new_content,
-                }));
             }
         }
     }
@@ -202,7 +177,6 @@ fn summarize_delta(cwd: &PathUri, delta: &AppliedPatchDelta) -> DeltaSummary {
         created_files,
         deleted_files,
         moved_files,
-        changes,
     }
 }
 
