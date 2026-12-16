@@ -87,7 +87,6 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 	private sessionKey: string | undefined;
 	private identity: string | undefined;
 	private session: Runtime.Session | undefined;
-	private sessionInitialized = false;
 	private initPromise: Promise<Runtime.Session> | undefined;
 	private trimming: Promise<void> = Promise.resolve();
 	private pinned = new Set<string>();
@@ -255,20 +254,28 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		signal?: AbortSignal,
 	): Promise<NotebookControlResult> {
 		return this.withConversation(context, signal, async () => {
+			switch (request.action) {
+				case "list":
+					return this.handleList(request.query);
+				case "reset":
+					await ensurePsychoscriptWarmup();
+					return this.handleReset();
+				case "load":
+					await ensurePsychoscriptWarmup();
+					return this.handleLoad(request.name);
+				case "restart":
+					return this.handleRestart();
+			}
 			await this.ensureInitialized();
 			switch (request.action) {
 				case "status":
 					return this.handleStatus(request.query);
-				case "list":
-					return this.handleList(request.query);
 				case "diagnostics":
 					return this.handleDiagnostics();
 				case "checkpoint":
 					return this.handleCheckpoint();
 				case "save":
 					return this.handleSave(request.name);
-				case "load":
-					return this.handleLoad(request.name);
 				case "pin":
 					return this.handlePin(
 						request.names,
@@ -281,10 +288,6 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 					return this.handleRelease(request.names);
 				case "prune":
 					return this.handlePrune(request.query);
-				case "restart":
-					return this.handleRestart();
-				case "reset":
-					return this.handleReset();
 			}
 		});
 	}
@@ -306,7 +309,6 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 						await this.saveDurableCheckpoint().catch(() => undefined);
 					}
 					this.session = undefined;
-					this.sessionInitialized = false;
 					this.initPromise = undefined;
 					this.pendingExecutions.clear();
 					this.commandOutputs.clear();
@@ -334,9 +336,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 	}
 
 	private ensureInitialized(): Promise<Runtime.Session> {
-		if (this.session && this.sessionInitialized) {
-			return Promise.resolve(this.session);
-		}
+		if (this.session) return Promise.resolve(this.session);
 		if (!this.initPromise) {
 			const pending = this.initializeSession().finally(() => {
 				if (this.initPromise === pending) this.initPromise = undefined;
@@ -348,45 +348,31 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 
 	private async initializeSession(): Promise<Runtime.Session> {
 		await ensurePsychoscriptWarmup();
-		if (this.session && this.sessionInitialized) return this.session;
+		if (this.session) return this.session;
 		const storage = this.storage!;
-		const sessionKey = this.sessionKey!;
-		const saved = await storage.readCheckpoint(sessionKey);
-		if (saved) {
-			this.pinned = new Set(saved.meta.pinned);
+		const options = { store: storage.blobs, typescript: true };
+		try {
+			const saved = await storage.readCheckpoint(this.sessionKey!);
+			if (!saved) {
+				this.session = this.runtime.experimental.session(options);
+				return this.session;
+			}
+			const session = this.runtime.experimental.restore(saved.bytes, options);
 			this.released = new Set(saved.meta.released);
+			this.lastRestoredCount = this.visibleBindings(session).length;
+			this.pinned = new Set(saved.meta.pinned);
 			this.usedAllTools = saved.meta.usedAllTools === true;
 			this.lastCheckpointBytes = saved.bytes;
 			this.lastCheckpointStoreKeys = saved.meta.storeKeys;
-			try {
-				this.session = this.runtime.experimental.restore(saved.bytes, {
-					store: storage.blobs,
-					typescript: true,
-				});
-				this.lastRestoredCount = this.visibleBindings(this.session).length;
-			} catch {
-				// Snapshot belongs to an older Psychoscript build or incompatible globals; start fresh.
-				this.session = this.runtime.experimental.session({
-					store: storage.blobs,
-					typescript: true,
-				});
-				this.pinned.clear();
-				this.released.clear();
-				this.usedAllTools = false;
-				this.lastRestoredCount = 0;
-			}
-		} else {
-			this.session = this.runtime.experimental.session({
-				store: storage.blobs,
-				typescript: true,
-			});
-			this.pinned.clear();
-			this.released.clear();
-			this.usedAllTools = false;
-			this.lastRestoredCount = 0;
+			this.session = session;
+			return session;
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			throw new Error(
+				`Cannot restore Psychoscript Notebook checkpoint. Use notebook list and load to replace it, or reset to discard it. Cause: ${reason}`,
+				{ cause: error },
+			);
 		}
-		this.sessionInitialized = true;
-		return this.session;
 	}
 
 	private async runLive(execution: Execution): Promise<void> {
@@ -797,36 +783,50 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			);
 		}
 		const snapshot = fromBytes(bytes) as Snapshot;
-		this.session = this.runtime.experimental.restore(snapshot, {
+		const session = this.runtime.experimental.restore(snapshot, {
 			store: this.storage!.blobs,
 			typescript: true,
 		});
 		const metadata = snapshot.header.metadata;
-		this.usedAllTools =
+		const usedAllTools =
 			typeof metadata === "object" &&
 			metadata !== null &&
 			"usedAllTools" in metadata &&
 			metadata["usedAllTools"] === true;
 		const restoredNames = new Set(
-			this.session
+			session
 				.bindings()
 				.filter((b) => b.name !== "globalThis")
 				.map((b) => b.name),
 		);
-		for (const pinnedName of [...this.pinned]) {
-			if (!restoredNames.has(pinnedName)) this.pinned.delete(pinnedName);
-		}
+		const pins = this.session
+			? this.pinned
+			: (await this.storage!.readMeta(this.sessionKey!, "load")).pinned;
+		const pinned = [...pins].filter((name) => restoredNames.has(name)).sort();
+		const storeKeys = [...(snapshot.header.session?.storeKeys ?? [])];
+		await this.storage!.writeCheckpoint(this.sessionKey!, bytes, {
+			pinned,
+			released: [],
+			storeKeys,
+			usedAllTools,
+			updatedAt: new Date().toISOString(),
+		});
+		this.session = session;
+		this.usedAllTools = usedAllTools;
+		this.pinned = new Set(pinned);
 		this.released.clear();
 		this.lastRestoredCount = 0;
-		this.dirty = true;
-		const saved = await this.saveDurableCheckpoint();
+		this.lastCheckpointBytes = bytes;
+		this.lastCheckpointStoreKeys = storeKeys;
+		this.dirty = false;
+		const bindings = restoredNames.size;
 		return {
-			message: `Loaded ${isCandidate ? "candidate" : "profile"} "${name}" (${saved.bindings} bindings active).`,
+			message: `Loaded ${isCandidate ? "candidate" : "profile"} "${name}" (${bindings} bindings active).`,
 			details: {
 				action: "load",
 				name,
 				replaced: true,
-				bindings: saved.bindings,
+				bindings,
 			},
 		};
 	}
@@ -921,34 +921,17 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 
 	private async handleRestart(): Promise<NotebookControlResult> {
 		this.assertIdle("restart");
-		const saved = await this.storage!.readCheckpoint(this.sessionKey!);
-		if (saved) {
-			this.session = this.runtime.experimental.restore(saved.bytes, {
-				store: this.storage!.blobs,
-				typescript: true,
-			});
-			this.pinned = new Set(saved.meta.pinned);
-			this.released = new Set(saved.meta.released);
-			this.usedAllTools = saved.meta.usedAllTools === true;
-			this.lastCheckpointBytes = saved.bytes;
-			this.lastCheckpointStoreKeys = saved.meta.storeKeys;
+		await this.trimming;
+		this.clearSessionState();
+		await this.ensureInitialized();
+		if (this.lastCheckpointBytes) {
+			const count = this.lastRestoredCount;
 			this.lastRestoredCount = 0;
-			this.dirty = false;
-			const count = this.visibleBindings(this.session).length;
 			return {
 				message: `Restarted Psychoscript Notebook from last checkpoint (${count} bindings restored).`,
 				details: { action: "restart", bindings: count },
 			};
 		}
-		this.session = this.runtime.experimental.session({
-			store: this.storage!.blobs,
-			typescript: true,
-		});
-		this.pinned.clear();
-		this.released.clear();
-		this.usedAllTools = false;
-		this.lastRestoredCount = 0;
-		this.dirty = false;
 		return {
 			message:
 				"Restarted Psychoscript Notebook (no prior checkpoint; fresh session).",
@@ -956,12 +939,8 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		};
 	}
 
-	private async handleReset(): Promise<NotebookControlResult> {
-		this.assertIdle("reset");
-		await this.trimming;
-		await this.storage!.clearSession(this.sessionKey!);
-		this.store.clear();
-		this.commandOutputs.clear();
+	private clearSessionState(): void {
+		this.session = undefined;
 		this.pinned.clear();
 		this.released.clear();
 		this.usedAllTools = false;
@@ -969,10 +948,20 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		this.lastCheckpointStoreKeys = [];
 		this.lastRestoredCount = 0;
 		this.dirty = false;
-		this.session = this.runtime.experimental.session({
+	}
+
+	private async handleReset(): Promise<NotebookControlResult> {
+		this.assertIdle("reset");
+		await this.trimming;
+		const session = this.runtime.experimental.session({
 			store: this.storage!.blobs,
 			typescript: true,
 		});
+		await this.storage!.clearSession(this.sessionKey!);
+		this.store.clear();
+		this.commandOutputs.clear();
+		this.clearSessionState();
+		this.session = session;
 		// Other live sessions can have unloaded bindings not yet in any checkpoint.
 		return {
 			message:
@@ -1052,16 +1041,8 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			this.commandOutputs.clear();
 			this.pendingExecutions.clear();
 			this.slots.clear();
-			this.session = undefined;
-			this.sessionInitialized = false;
+			this.clearSessionState();
 			this.initPromise = undefined;
-			this.pinned.clear();
-			this.released.clear();
-			this.usedAllTools = false;
-			this.dirty = false;
-			this.lastCheckpointBytes = undefined;
-			this.lastCheckpointStoreKeys = [];
-			this.lastRestoredCount = 0;
 			this.storage = nextStorage;
 			this.sessionKey = sessionKey;
 		})();

@@ -49,7 +49,8 @@ export class DiskSessionStore implements SessionStore {
 			await this.ensureDir(this.dir);
 			try {
 				await stat(filePath);
-			} catch {
+			} catch (error) {
+				if (!isMissing(error)) throw error;
 				await atomicWriteBytes(filePath, bytes);
 				this.writes++;
 				this.bytesWritten += bytes.byteLength;
@@ -140,23 +141,23 @@ export class PsychoscriptNotebookStorage {
 	async readCheckpoint(
 		sessionKey: string,
 	): Promise<{ bytes: Uint8Array; meta: NotebookMeta } | undefined> {
-		const snapPath = this.sessionCheckpointPath(sessionKey);
-		let bytes: Uint8Array;
-		try {
-			const buf = await readFile(snapPath);
-			bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-		} catch {
-			return undefined;
-		}
+		const bytes = await readSnapshot(this.sessionCheckpointPath(sessionKey));
+		if (!bytes) return undefined;
 		const meta = await this.readMeta(sessionKey);
 		return { bytes, meta };
 	}
 
-	async readMeta(sessionKey: string): Promise<NotebookMeta> {
+	async readMeta(
+		sessionKey: string,
+		action: "restore" | "load" = "restore",
+	): Promise<NotebookMeta> {
 		try {
 			const raw = JSON.parse(
 				await readFile(this.sessionMetaPath(sessionKey), "utf8"),
 			) as Partial<NotebookMeta>;
+			if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+				throw new SyntaxError("Invalid Psychoscript checkpoint metadata");
+			}
 			return {
 				pinned: Array.isArray(raw.pinned)
 					? raw.pinned.filter((v): v is string => typeof v === "string")
@@ -173,7 +174,12 @@ export class PsychoscriptNotebookStorage {
 						? raw.updatedAt
 						: new Date().toISOString(),
 			};
-		} catch {
+		} catch (error) {
+			if (
+				!isMissing(error) &&
+				!(action === "load" && error instanceof SyntaxError)
+			)
+				throw error;
 			return {
 				pinned: [],
 				released: [],
@@ -188,13 +194,12 @@ export class PsychoscriptNotebookStorage {
 		bytes: Uint8Array,
 		meta: NotebookMeta,
 	): Promise<void> {
-		await Promise.all([
-			atomicWriteBytes(this.sessionCheckpointPath(sessionKey), bytes),
-			atomicWriteBytes(
-				this.sessionMetaPath(sessionKey),
-				Buffer.from(JSON.stringify(meta, null, 2)),
-			),
-		]);
+		// Commit the snapshot last so a metadata write failure cannot replace it.
+		await atomicWriteBytes(
+			this.sessionMetaPath(sessionKey),
+			Buffer.from(JSON.stringify(meta, null, 2)),
+		);
+		await atomicWriteBytes(this.sessionCheckpointPath(sessionKey), bytes);
 	}
 
 	async clearSession(sessionKey: string): Promise<void> {
@@ -209,12 +214,7 @@ export class PsychoscriptNotebookStorage {
 	}
 
 	async readProfile(name: string): Promise<Uint8Array | undefined> {
-		try {
-			const buf = await readFile(this.profilePath(name));
-			return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-		} catch {
-			return undefined;
-		}
+		return readSnapshot(this.profilePath(name));
 	}
 
 	async writeCandidate(name: string, bytes: Uint8Array): Promise<void> {
@@ -222,12 +222,7 @@ export class PsychoscriptNotebookStorage {
 	}
 
 	async readCandidate(name: string): Promise<Uint8Array | undefined> {
-		try {
-			const buf = await readFile(this.candidatePath(name));
-			return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-		} catch {
-			return undefined;
-		}
+		return readSnapshot(this.candidatePath(name));
 	}
 
 	async listProfiles(): Promise<string[]> {
@@ -257,6 +252,20 @@ function assertSafeName(name: string, label: string): void {
 	}
 }
 
+function isMissing(error: unknown): boolean {
+	return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+async function readSnapshot(path: string): Promise<Uint8Array | undefined> {
+	try {
+		const buf = await readFile(path);
+		return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+	} catch (error) {
+		if (!isMissing(error)) throw error;
+		return undefined;
+	}
+}
+
 async function listSnapNames(dir: string): Promise<string[]> {
 	try {
 		const entries = await readdir(dir);
@@ -264,7 +273,8 @@ async function listSnapNames(dir: string): Promise<string[]> {
 			.filter((entry) => entry.endsWith(".snap"))
 			.map((entry) => entry.slice(0, -5))
 			.sort();
-	} catch {
+	} catch (error) {
+		if (!isMissing(error)) throw error;
 		return [];
 	}
 }
