@@ -8,14 +8,13 @@ import { normalizeGeminiVoiceSection } from "../../config/schema.ts";
 import {
 	GEMINI_LIVE_MODEL,
 	GEMINI_TRANSCRIBE_MODEL,
+	GEMINI_VOICE_AUDITION_URL,
 	type GeminiVoiceSection,
 	type ProviderSettingField,
 	type ProviderSettingsContext,
 	type ProviderSettingsDescriptor,
 } from "../../types.ts";
 
-const VOICE_AUDITION_URL =
-	"https://aistudio.google.com/live?model=gemini-4-live";
 const VOICE_IDS_URL = "https://aistudio.google.com/api-reference/voices";
 const LANGUAGE_CODES_URL =
 	"https://aistudio.google.com/docs/live-api/capabilities#supported-languages";
@@ -120,7 +119,7 @@ function buildGeminiFields(
 			[
 				{
 					label: "Audition voices in Google AI Studio",
-					url: VOICE_AUDITION_URL,
+					url: GEMINI_VOICE_AUDITION_URL,
 				},
 				{ label: "Look up preset voice IDs", url: VOICE_IDS_URL },
 			],

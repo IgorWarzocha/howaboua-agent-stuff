@@ -186,8 +186,9 @@ export interface GrokVoiceSection {
 	speaker: string;
 }
 
-export const GEMINI_LIVE_MODEL = "gemini-4-live";
-export const GEMINI_TRANSCRIBE_MODEL = "gemini-3.5-transcribe-live";
+export const GEMINI_LIVE_MODEL = "gemini-live-1";
+export const GEMINI_TRANSCRIBE_MODEL = "gemini-transcribe-live-1";
+export const GEMINI_VOICE_AUDITION_URL = `https://aistudio.google.com/live?model=${GEMINI_LIVE_MODEL}`;
 
 export const GEMINI_THINKING_LEVELS = [
 	"",

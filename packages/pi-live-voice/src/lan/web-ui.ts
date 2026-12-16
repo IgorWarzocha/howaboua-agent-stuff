@@ -1,4 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { GEMINI_VOICE_AUDITION_URL } from "../types.ts";
 import { LAN_VOICE_APP_NAME } from "./app-assets.ts";
 import { LAN_VOICE_BROWSER_SCRIPT } from "./browser-script.ts";
 import { LAN_VOICE_BROWSER_SETTINGS_SCRIPT } from "./browser-settings-script.ts";
@@ -312,7 +313,7 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                         <label for="setting-gemini-voice">Preset voice ID</label>
                         <div class="input-with-actions">
                           <input id="setting-gemini-voice" list="gemini-voice-list" name="geminiVoice" data-gemini-key="voice" type="text" placeholder="Default (Zephyr)" autocomplete="off" autocapitalize="none" spellcheck="false">
-                          <a class="icon-btn" href="https://aistudio.google.com/live?model=gemini-4-live" target="_blank" rel="noopener noreferrer" title="Audition voices in Google AI Studio" aria-label="Audition voices in Google AI Studio">
+                          <a class="icon-btn" href="${GEMINI_VOICE_AUDITION_URL}" target="_blank" rel="noopener noreferrer" title="Audition voices in Google AI Studio" aria-label="Audition voices in Google AI Studio">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
                           </a>
                           <a class="icon-btn" href="https://aistudio.google.com/api-reference/voices" target="_blank" rel="noopener noreferrer" title="Preset voice ID reference" aria-label="Preset voice ID reference">

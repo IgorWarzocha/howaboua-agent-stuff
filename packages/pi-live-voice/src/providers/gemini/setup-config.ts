@@ -1,6 +1,6 @@
 import type { GeminiVoiceSection } from "../../types.ts";
 
-/** Only Gemini 4 Live conversation settings. Dictation has its own manual turn protocol. */
+/** Gemini Live conversation settings. Dictation has its own manual turn protocol. */
 export function geminiConversationConfig(config: GeminiVoiceSection) {
 	const {
 		voice,
