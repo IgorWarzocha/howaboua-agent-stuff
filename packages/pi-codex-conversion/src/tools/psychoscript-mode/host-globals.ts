@@ -217,9 +217,7 @@ export function createPsychoscriptRuntime(
 							const slot = resolveSlot(call.key);
 							if (slot.exited) return undefined;
 							const reqNum = ++slot.nextCallSeq;
-							const blockerId = `psy-${reqNum}`;
 							slot.inflight++;
-							slot.cell.setBlocked(blockerId, true);
 							try {
 								const result = await host.delegate.invokeDirect(
 									slot.cell.id,
@@ -246,7 +244,6 @@ export function createPsychoscriptRuntime(
 								return result;
 							} finally {
 								slot.inflight--;
-								slot.cell.setBlocked(blockerId, false);
 							}
 						},
 						{ type: "async" },

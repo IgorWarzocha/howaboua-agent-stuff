@@ -40,7 +40,7 @@ interface Execution {
 }
 
 const STALL =
-	"Psychoscript stopped a stalled script. Prior bindings remain intact.";
+	"Psychoscript stopped a stalled script. Earlier mutations may remain.";
 const CANCELLED = "Psychoscript execution was cancelled.";
 const TERMINATED = "Psychoscript cell terminated.";
 const AUTO_TRIM_MIN_BYTES = 64 * 1024;
@@ -63,6 +63,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 	private session: Runtime.Session | undefined;
 	private diskStore: DiskSessionStore | undefined;
 	private active: Execution | undefined;
+	private readonly pendingExecutions = new Map<string, Execution>();
 	private identity: string | undefined;
 	private usedAllTools = false;
 	private trimming: Promise<void> = Promise.resolve();
@@ -111,11 +112,6 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 		signal: AbortSignal | undefined,
 		tools: CodeModeToolDefinition[],
 	): Promise<RuntimeResponse> {
-		if (this.active?.slot.cell.isCompleted()) {
-			this.delegate.closeCell(this.active.slot.cell.id);
-			this.slots.delete(this.active.slot.cell.id);
-			this.active = undefined;
-		}
 		if (this.active) {
 			throw new Error(
 				"An exec cell is still running; wait for it or terminate it",
@@ -143,6 +139,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 			done: Promise.resolve(),
 		};
 		this.active = execution;
+		this.pendingExecutions.set(cell.id, execution);
 		this.delegate.bindCell(
 			cell.id,
 			cell.context,
@@ -175,8 +172,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 		context: ToolExecutionContext,
 		signal?: AbortSignal,
 	): Promise<RuntimeResponse> {
-		const execution =
-			this.active?.slot.cell.id === id ? this.active : undefined;
+		const execution = this.pendingExecutions.get(id);
 		if (!execution) {
 			return {
 				kind: "result",
@@ -200,8 +196,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 		signal?: AbortSignal,
 	): Promise<RuntimeResponse> {
 		return this.withConversation(context, signal, async () => {
-			const execution =
-				this.active?.slot.cell.id === id ? this.active : undefined;
+			const execution = this.pendingExecutions.get(id);
 			if (!execution) {
 				return {
 					kind: "terminated",
@@ -273,7 +268,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 		if (!this.closing) {
 			this.closing = this.switching
 				.then(async () => {
-					if (this.active && !this.active.slot.cell.isCompleted()) {
+					if (this.active) {
 						await this.stop(this.active, TERMINATED);
 					}
 					await this.drop();
@@ -354,6 +349,8 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 		} finally {
 			this.delegate.cancelCell(cell.id);
 			cell.markCompleted();
+			// Completion frees the execution slot, not the unread result.
+			if (this.active === execution) this.active = undefined;
 		}
 	}
 
@@ -417,7 +414,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 			executionSessionIdentity(context.extensionContext),
 		]);
 		if (this.identity === identity) return;
-		if (this.active && !this.active.slot.cell.isCompleted()) {
+		if (this.active) {
 			throw new Error(
 				"Psychoscript Code session changed; terminate the running exec before starting this conversation",
 			);
@@ -433,7 +430,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 		this.store.clear();
 		this.commandOutputs.clear();
 		this.usedAllTools = false;
-		this.active = undefined;
+		this.pendingExecutions.clear();
 		this.slots.clear();
 		this.session = undefined;
 		const store = this.diskStore;
@@ -492,7 +489,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 			return await this.observe(execution, ms, signal);
 		} catch (error) {
 			if (execution.stopping) await execution.stopping;
-			if (this.active === execution) this.active = undefined;
+			this.pendingExecutions.delete(execution.slot.cell.id);
 			this.slots.delete(execution.slot.cell.id);
 			this.delegate.closeCell(execution.slot.cell.id);
 			throw error;
@@ -529,7 +526,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 				: {}),
 		});
 		if (kind !== "yielded") {
-			if (this.active === execution) this.active = undefined;
+			this.pendingExecutions.delete(cell.id);
 			this.slots.delete(cell.id);
 			this.delegate.closeCell(cell.id);
 		}

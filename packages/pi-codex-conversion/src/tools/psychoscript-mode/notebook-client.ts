@@ -44,13 +44,25 @@ interface Execution {
 }
 
 const STALL =
-	"Psychoscript Notebook stopped a stalled cell. Prior bindings remain intact.";
+	"Psychoscript Notebook stopped a stalled cell. Earlier mutations may remain.";
 const CANCELLED = "Psychoscript Notebook cell was cancelled.";
 const TERMINATED = "Psychoscript Notebook cell terminated.";
 const AUTO_TRIM_MIN_BYTES = 64 * 1024;
 const AUTO_TRIM_IDLE_CELLS = 2;
 const CHECKPOINT_TRIM_MIN_BYTES = 32 * 1024;
+const CANDIDATE_PREFIX = "candidate-";
 const VALID_IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+function namedSnapshot(
+	session: Runtime.Session,
+	usedAllTools: boolean,
+): Uint8Array {
+	const snapshot = session.save();
+	return toBytes({
+		...snapshot,
+		header: { ...snapshot.header, metadata: { usedAllTools } },
+	});
+}
 
 /**
  * Full-featured Psychoscript Notebook client using every experimental session API:
@@ -65,7 +77,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 	private readonly delegate: CodeModeDelegateRuntime;
 	private readonly store = new VmStore();
 	private readonly slots = new Map<string, PsychoscriptCellSlot>();
-	private readonly activeExecutions = new Map<string, Execution>();
+	private readonly pendingExecutions = new Map<string, Execution>();
 	private readonly commandOutputs = new Map<string, boolean>();
 	private readonly runtime: Runtime.Runtime;
 	private readonly agentDir: string;
@@ -101,16 +113,20 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			options.prepareToolInput,
 			renderStore,
 		);
-		this.runtime = createPsychoscriptRuntime(
+		this.runtime = this.createRuntime(this.store);
+		void ensurePsychoscriptWarmup().catch(() => undefined);
+	}
+
+	private createRuntime(store: VmStore): Runtime.Runtime {
+		return createPsychoscriptRuntime(
 			{
 				slots: this.slots,
 				delegate: this.delegate,
-				store: this.store,
+				store,
 				currentTools: () => this.cachedCatalog,
 			},
 			{ typescript: true, commandOutputs: this.commandOutputs },
 		);
-		void ensurePsychoscriptWarmup().catch(() => undefined);
 	}
 
 	async execute(
@@ -130,7 +146,6 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		signal: AbortSignal | undefined,
 		tools: CodeModeToolDefinition[],
 	): Promise<RuntimeResponse> {
-		this.reapCompleted();
 		const parsed = parseExecSource(source, { allowIsolated: true });
 		const catalog = this.getToolCatalog(tools);
 		const cell = new RuntimeCell({
@@ -150,7 +165,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			isolated: parsed.isolated,
 			done: Promise.resolve(),
 		};
-		this.activeExecutions.set(cell.id, execution);
+		this.pendingExecutions.set(cell.id, execution);
 		this.delegate.bindCell(
 			cell.id,
 			cell.context,
@@ -185,7 +200,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		context: ToolExecutionContext,
 		signal?: AbortSignal,
 	): Promise<RuntimeResponse> {
-		const execution = this.activeExecutions.get(id);
+		const execution = this.pendingExecutions.get(id);
 		if (!execution) {
 			return {
 				kind: "result",
@@ -209,7 +224,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		signal?: AbortSignal,
 	): Promise<RuntimeResponse> {
 		return this.withConversation(context, signal, async () => {
-			const execution = this.activeExecutions.get(id);
+			const execution = this.pendingExecutions.get(id);
 			if (!execution) {
 				return {
 					kind: "terminated",
@@ -282,7 +297,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		if (!this.closing) {
 			this.closing = this.switching
 				.then(async () => {
-					const running = [...this.activeExecutions.values()].filter(
+					const running = [...this.pendingExecutions.values()].filter(
 						(ex) => !ex.slot.cell.isCompleted(),
 					);
 					await Promise.all(running.map((ex) => this.stop(ex, TERMINATED)));
@@ -293,7 +308,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 					this.session = undefined;
 					this.sessionInitialized = false;
 					this.initPromise = undefined;
-					this.activeExecutions.clear();
+					this.pendingExecutions.clear();
 					this.commandOutputs.clear();
 				})
 				.finally(() => {
@@ -442,6 +457,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		const { cell } = slot;
 		let isolatedSession: Runtime.Session | undefined;
 		let shouldSaveCandidate = false;
+		let passAllTools = false;
 		try {
 			await this.ensureInitialized();
 			await this.trimming;
@@ -452,17 +468,17 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				const snap = this.session.save();
 				baseBytes = toBytes(snap);
 			}
+			const isolatedRuntime = this.createRuntime(new VmStore());
 			isolatedSession = baseBytes
-				? this.runtime.experimental.restore(baseBytes, {
+				? isolatedRuntime.experimental.restore(baseBytes, {
 						store: storage.blobs,
 						typescript: true,
 					})
-				: this.runtime.experimental.session({
+				: isolatedRuntime.experimental.session({
 						store: storage.blobs,
 						typescript: true,
 					});
-			const passAllTools =
-				this.usedAllTools || cell.source.includes("ALL_TOOLS");
+			passAllTools = this.usedAllTools || cell.source.includes("ALL_TOOLS");
 			const result = await isolatedSession.eval(cell.source, {
 				runId: cell.id,
 				signal: slot.abortController.signal,
@@ -488,8 +504,8 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 					await isolatedSession
 						.trim({ idleCells: 0, minBytes: CHECKPOINT_TRIM_MIN_BYTES })
 						.catch(() => undefined);
-					const candidateName = `candidate-${randomBytes(4).toString("hex")}`;
-					const candidateBytes = toBytes(isolatedSession.save());
+					const candidateName = `${CANDIDATE_PREFIX}${randomBytes(4).toString("hex")}`;
+					const candidateBytes = namedSnapshot(isolatedSession, passAllTools);
 					await this.storage.writeCandidate(candidateName, candidateBytes);
 					cell.emit([
 						{
@@ -607,7 +623,6 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 	}
 
 	private assertIdle(action: string): void {
-		this.reapCompleted();
 		if (this.hasLiveCells()) {
 			throw new Error(
 				`notebook ${action} requires idle cells; wait for or terminate running cells first`,
@@ -616,21 +631,21 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 	}
 
 	private hasAnyActiveCells(): boolean {
-		for (const ex of this.activeExecutions.values()) {
+		for (const ex of this.pendingExecutions.values()) {
 			if (!ex.slot.cell.isCompleted()) return true;
 		}
 		return false;
 	}
 
 	private hasLiveCells(): boolean {
-		for (const ex of this.activeExecutions.values()) {
+		for (const ex of this.pendingExecutions.values()) {
 			if (!ex.isolated && !ex.slot.cell.isCompleted()) return true;
 		}
 		return false;
 	}
 
 	private hasOtherLiveCells(excludeId: string): boolean {
-		for (const ex of this.activeExecutions.values()) {
+		for (const ex of this.pendingExecutions.values()) {
 			if (
 				!ex.isolated &&
 				ex.slot.cell.id !== excludeId &&
@@ -642,23 +657,13 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		return false;
 	}
 
-	private reapCompleted(): void {
-		for (const [id, ex] of this.activeExecutions) {
-			if (ex.slot.cell.isCompleted()) {
-				this.activeExecutions.delete(id);
-				this.slots.delete(id);
-				this.delegate.closeCell(id);
-			}
-		}
-	}
-
 	private handleStatus(query?: string): NotebookControlResult {
 		const session = this.session!;
 		const all = this.visibleBindings(session);
 		const filtered = query ? all.filter((b) => matchGlob(query, b.name)) : all;
 		const offloaded = all.filter((b) => !b.loaded).length;
 		const pinnedCount = all.filter((b) => this.pinned.has(b.name)).length;
-		const active = [...this.activeExecutions.values()]
+		const active = [...this.pendingExecutions.values()]
 			.filter((ex) => !ex.slot.cell.isCompleted())
 			.map((ex) => ex.slot.cell.id);
 		const lines = filtered.map((b) => {
@@ -757,6 +762,11 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 
 	private async handleSave(name: string): Promise<NotebookControlResult> {
 		this.assertIdle("save");
+		if (name.startsWith(CANDIDATE_PREFIX)) {
+			throw new Error(
+				'Profile names cannot start with "candidate-". Choose another name.',
+			);
+		}
 		const session = this.session!;
 		await this.runSerializedTrim(
 			session,
@@ -767,8 +777,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				}),
 			undefined,
 		);
-		const snap = session.save();
-		const bytes = toBytes(snap);
+		const bytes = namedSnapshot(session, this.usedAllTools);
 		await this.storage!.writeProfile(name, bytes);
 		return {
 			message: `Saved Psychoscript profile "${name}" (${this.visibleBindings(session).length} bindings, ${bytes.byteLength} bytes).`,
@@ -778,7 +787,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 
 	private async handleLoad(name: string): Promise<NotebookControlResult> {
 		this.assertIdle("load");
-		const isCandidate = name.startsWith("candidate-");
+		const isCandidate = name.startsWith(CANDIDATE_PREFIX);
 		const bytes = isCandidate
 			? await this.storage!.readCandidate(name)
 			: await this.storage!.readProfile(name);
@@ -787,10 +796,17 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				`${isCandidate ? "Candidate" : "Profile"} "${name}" not found`,
 			);
 		}
-		this.session = this.runtime.experimental.restore(bytes, {
+		const snapshot = fromBytes(bytes) as Snapshot;
+		this.session = this.runtime.experimental.restore(snapshot, {
 			store: this.storage!.blobs,
 			typescript: true,
 		});
+		const metadata = snapshot.header.metadata;
+		this.usedAllTools =
+			typeof metadata === "object" &&
+			metadata !== null &&
+			"usedAllTools" in metadata &&
+			metadata["usedAllTools"] === true;
 		const restoredNames = new Set(
 			this.session
 				.bindings()
@@ -957,42 +973,12 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			store: this.storage!.blobs,
 			typescript: true,
 		});
-		// Keep blobs referenced by any other sessions, saved named profiles, or candidates.
-		const keep = await this.collectSavedBlobKeys();
-		const removedBlobs = await this.storage!.blobs.gc(keep);
+		// Other live sessions can have unloaded bindings not yet in any checkpoint.
 		return {
-			message: `Psychoscript Notebook reset. Session bindings cleared (${removedBlobs} unreferenced disk blobs removed; named profiles preserved).`,
-			details: { action: "reset", removedBlobs },
+			message:
+				"Psychoscript Notebook reset. Session bindings cleared; named profiles preserved.",
+			details: { action: "reset", removedBlobs: 0 },
 		};
-	}
-
-	private async collectSavedBlobKeys(): Promise<Set<string>> {
-		const keep = new Set<string>(this.lastCheckpointStoreKeys);
-		const readSnapKeys = (bytes: Uint8Array): readonly string[] => {
-			try {
-				const snap = fromBytes(bytes) as Snapshot;
-				return snap.header?.session?.storeKeys ?? [];
-			} catch {
-				return [];
-			}
-		};
-		const [sessionKeys, profiles, candidates] = await Promise.all([
-			this.storage!.listAllSessionStoreKeys(readSnapKeys),
-			this.storage!.listProfiles(),
-			this.storage!.listCandidates(),
-		]);
-		for (const key of sessionKeys) keep.add(key);
-		for (const name of profiles) {
-			const bytes = await this.storage!.readProfile(name);
-			if (!bytes) continue;
-			for (const key of readSnapKeys(bytes)) keep.add(key);
-		}
-		for (const name of candidates) {
-			const bytes = await this.storage!.readCandidate(name);
-			if (!bytes) continue;
-			for (const key of readSnapKeys(bytes)) keep.add(key);
-		}
-		return keep;
 	}
 
 	private async withConversation<T>(
@@ -1064,7 +1050,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			this.delegate.clear();
 			this.store.clear();
 			this.commandOutputs.clear();
-			this.activeExecutions.clear();
+			this.pendingExecutions.clear();
 			this.slots.clear();
 			this.session = undefined;
 			this.sessionInitialized = false;
@@ -1110,7 +1096,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			return await this.observe(execution, ms, signal);
 		} catch (error) {
 			if (execution.stopping) await execution.stopping;
-			this.activeExecutions.delete(execution.slot.cell.id);
+			this.pendingExecutions.delete(execution.slot.cell.id);
 			this.slots.delete(execution.slot.cell.id);
 			this.delegate.closeCell(execution.slot.cell.id);
 			throw error;
@@ -1147,7 +1133,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				: {}),
 		});
 		if (kind !== "yielded") {
-			this.activeExecutions.delete(cell.id);
+			this.pendingExecutions.delete(cell.id);
 			this.slots.delete(cell.id);
 			this.delegate.closeCell(cell.id);
 		}

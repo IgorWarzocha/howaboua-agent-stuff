@@ -69,27 +69,6 @@ export class DiskSessionStore implements SessionStore {
 		return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
 	}
 
-	async gc(keepKeys: ReadonlySet<string>): Promise<number> {
-		let removed = 0;
-		let entries: string[];
-		try {
-			entries = await readdir(this.dir);
-		} catch {
-			return 0;
-		}
-		await Promise.all(
-			entries.map(async (entry) => {
-				if (!entry.endsWith(".bin")) return;
-				const key = entry.slice(0, -4);
-				if (keepKeys.has(key)) return;
-				this.knownKeys.delete(key);
-				await rm(join(this.dir, entry), { force: true });
-				removed++;
-			}),
-		);
-		return removed;
-	}
-
 	async clear(): Promise<void> {
 		this.knownKeys.clear();
 		this.createdDirs.clear();
@@ -257,51 +236,6 @@ export class PsychoscriptNotebookStorage {
 
 	async listCandidates(): Promise<string[]> {
 		return listSnapNames(this.candidatesDir);
-	}
-
-	async listAllSessionStoreKeys(
-		readKeysFromSnapshot: (bytes: Uint8Array) => readonly string[],
-	): Promise<string[]> {
-		const keys = new Set<string>();
-		let entries: string[];
-		try {
-			entries = await readdir(this.sessionsDir);
-		} catch {
-			return [];
-		}
-		await Promise.all(
-			entries.map(async (entry) => {
-				const dir = join(this.sessionsDir, entry);
-				let foundInMeta = false;
-				try {
-					const raw = JSON.parse(
-						await readFile(join(dir, "meta.json"), "utf8"),
-					) as Partial<NotebookMeta>;
-					if (Array.isArray(raw.storeKeys)) {
-						for (const k of raw.storeKeys) {
-							if (typeof k === "string") keys.add(k);
-						}
-						foundInMeta = true;
-					}
-				} catch {
-					// Fall back to reading snapshot header below.
-				}
-				if (!foundInMeta) {
-					try {
-						const buf = await readFile(join(dir, "checkpoint.snap"));
-						const bytes = new Uint8Array(
-							buf.buffer,
-							buf.byteOffset,
-							buf.byteLength,
-						);
-						for (const k of readKeysFromSnapshot(bytes)) keys.add(k);
-					} catch {
-						// Ignore missing or unreadable checkpoint.
-					}
-				}
-			}),
-		);
-		return [...keys];
 	}
 }
 

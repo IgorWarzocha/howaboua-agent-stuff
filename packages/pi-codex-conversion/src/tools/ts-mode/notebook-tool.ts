@@ -109,7 +109,7 @@ release names:string[]→clear and unload unpinned bindings
 prune query:string→clear and unload unpinned glob matches
 restart→restore last durable checkpoint; later unsaved changes LOST
 diagnostics→runtime health, resident/offloaded counts, disk blob stats
-reset→discard session state and GC unreferenced blobs; named profiles survive
+reset→discard session state; named profiles survive
 query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells. Inside exec ONLY: status(no query), list, diagnostics.
 Normal cells share bindings/closures/classes/TypedArrays; cold large bindings offload to disk and fault back on access. Isolated cells→checkpoint copy→saved candidate; live state unchanged UNTIL explicit candidate load REPLACES live session`;
 
