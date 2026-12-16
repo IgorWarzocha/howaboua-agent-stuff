@@ -13,7 +13,7 @@ import type {
 import { isStandardCodexSubscriptionModel } from "../adapter/model-identity.ts";
 import { extractAccountId } from "../providers/openai-codex/headers.ts";
 import type { LedgerOperation, LedgerResult } from "./ledger-operations.ts";
-import { executeLedgerOperation } from "./ledger-worker.ts";
+import { executeLedgerOperation } from "./ledger-transaction.ts";
 import type { CodexUsageSnapshot } from "./payload.ts";
 
 let lastWriteError: string | undefined;

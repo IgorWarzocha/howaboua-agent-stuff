@@ -365,8 +365,6 @@ export class ArgumentMatcher {
 	}
 }
 
-const defaultArgumentMatcher = new ArgumentMatcher();
-
 export function createArgumentMatcher(): ArgumentMatcher {
 	return new ArgumentMatcher();
 }
@@ -377,7 +375,7 @@ export function decideAction(
 	input: unknown,
 	rules: Rule[],
 	signal: AbortSignal,
-	matcher: ArgumentMatcher = defaultArgumentMatcher,
+	matcher: ArgumentMatcher,
 ): Decision | Promise<Decision> {
 	const candidates: CandidateRule[] = [];
 	let totalBytes = 0;

@@ -17,35 +17,12 @@ import {
 	convertResponsesMessages,
 	convertResponsesTools,
 } from "../openai-responses/shared.ts";
-import { OPENAI_PROMPT_CACHE_KEY_MAX_LENGTH } from "./constants.ts";
+import {
+	clampCodexReasoningEffort,
+	clampOpenAIPromptCacheKey,
+} from "./request-limits.ts";
 import { codexCacheSessionId } from "./cache-session.ts";
 import type { OpenAICodexStreamOptions, ResponsesBody } from "./types.ts";
-
-function clampOpenAIPromptCacheKey(
-	key: string | undefined,
-): string | undefined {
-	if (key === undefined) return undefined;
-	const chars = Array.from(key);
-	if (chars.length <= OPENAI_PROMPT_CACHE_KEY_MAX_LENGTH) return key;
-	return chars.slice(0, OPENAI_PROMPT_CACHE_KEY_MAX_LENGTH).join("");
-}
-
-function clampReasoningEffort(modelId: string, effort: string): string {
-	if (effort === "none") return effort;
-	const id = modelId.includes("/")
-		? (modelId.split("/").pop() ?? modelId)
-		: modelId;
-	const gpt5MinorMatch = /^gpt-5\.(\d+)/.exec(id);
-	const gpt5Minor = gpt5MinorMatch
-		? Number.parseInt(gpt5MinorMatch[1]!, 10)
-		: undefined;
-	if (gpt5Minor !== undefined && gpt5Minor >= 2 && effort === "minimal")
-		return "low";
-	if (id === "gpt-5.1" && effort === "xhigh") return "high";
-	if (id === "gpt-5.1-codex-mini")
-		return effort === "high" || effort === "xhigh" ? "high" : "medium";
-	return effort;
-}
 
 function applyCodexSystemMessageOrder(
 	originalContext: TranscriptContext,
@@ -94,7 +71,10 @@ function resolveCodexRequestedReasoningEffort<TApi extends Api>(
 	const level = reasoningEffort === "none" ? "off" : reasoningEffort;
 	const mappedEffort = thinkingLevelMap?.[level];
 	if (mappedEffort === null) return undefined;
-	return clampReasoningEffort(model.id, mappedEffort ?? reasoningEffort);
+	const effort = mappedEffort ?? reasoningEffort;
+	return effort === "none"
+		? effort
+		: clampCodexReasoningEffort(model.id, effort);
 }
 
 export function buildRequestBody<TApi extends Api>(
@@ -188,7 +168,10 @@ export function buildRequestBody<TApi extends Api>(
 			)?.textVerbosity ?? "low") as string,
 		},
 		include: ["reasoning.encrypted_content"],
-		prompt_cache_key: clampOpenAIPromptCacheKey(cacheSessionId),
+		prompt_cache_key:
+			cacheSessionId === undefined
+				? undefined
+				: clampOpenAIPromptCacheKey(cacheSessionId),
 		tool_choice: options?.toolChoice ?? "auto",
 		parallel_tool_calls: true,
 		...(cacheSessionId

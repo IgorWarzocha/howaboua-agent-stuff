@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import {
 	mkdir,
 	open,
-	readFile,
 	rename,
 	rm,
 	writeFile,
@@ -16,29 +15,11 @@ import {
 	usageAccount,
 	WEEK_MS,
 } from "./ledger.ts";
-import {
-	parseUsageLedger,
-	type UsageAccount,
-	type UsageLedger,
-} from "./ledger-schema.ts";
+import type { UsageAccount, UsageLedger } from "./ledger-schema.ts";
+import { readUsageLedgerFile } from "./ledger-read.ts";
 import { importUsageHistory } from "./history-import.ts";
 import { formatSpendReport, usageReport } from "./spend-report.ts";
 import type { LedgerRequest, LedgerResult } from "./ledger-operations.ts";
-
-async function readUsageLedgerFileAsync(path: string): Promise<UsageLedger> {
-	try {
-		return parseUsageLedger(JSON.parse(await readFile(path, "utf8")));
-	} catch (error) {
-		if (
-			error &&
-			typeof error === "object" &&
-			"code" in error &&
-			error.code === "ENOENT"
-		)
-			return { version: 1, accounts: {} };
-		throw error;
-	}
-}
 
 async function acquireLock(path: string): Promise<FileHandle> {
 	const deadline = Date.now() + 2_000;
@@ -88,7 +69,7 @@ async function updateUsageLedger(
 	const fd = await acquireLock(lock);
 	const temporary = `${path}.${randomUUID()}.tmp`;
 	try {
-		const ledger = await readUsageLedgerFileAsync(path);
+		const ledger = await readUsageLedgerFile(path);
 		update(usageAccount(ledger, key, at), ledger);
 		await writeFile(temporary, JSON.stringify(ledger), {
 			mode: 0o600,
@@ -128,7 +109,7 @@ export async function executeLedgerOperation(
 ): Promise<LedgerResult> {
 	const { path, key } = request;
 	if (request.operation.kind === "report") {
-		const ledger = await readUsageLedgerFileAsync(path),
+		const ledger = await readUsageLedgerFile(path),
 			account = ledger.accounts[key];
 		const lines = account
 			? formatSpendReport(usageReport(account))
@@ -141,7 +122,7 @@ export async function executeLedgerOperation(
 	// discover that; eligible reservations are checked again under the lock.
 	if (
 		request.operation.kind === "reserve-history" &&
-		!historyRange(await readUsageLedgerFileAsync(path), key)
+		!historyRange(await readUsageLedgerFile(path), key)
 	)
 		return { kind: "updated" };
 	let result: LedgerResult = { kind: "updated" };
