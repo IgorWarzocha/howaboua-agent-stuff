@@ -53,6 +53,7 @@ interface ExecCommandParams {
 }
 
 interface ExecCommandToolOptions {
+	compact?: boolean;
 	customRendering?: boolean | undefined;
 	promptSnippet?: boolean | undefined;
 	showOutputWhenCollapsed?: boolean | undefined;
@@ -435,7 +436,10 @@ export function createExecCommandTool(
 			};
 			const toToolResult = (partial: UnifiedExecResult) => ({
 				content: [
-					{ type: "text" as const, text: formatUnifiedExecResult(partial) },
+					{
+						type: "text" as const,
+						text: formatUnifiedExecResult(partial, options.compact),
+					},
 				],
 				details: partial,
 			});

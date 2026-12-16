@@ -159,7 +159,13 @@ export function createCodexTurnLifecycle(
 				)
 					messages = runtime.projectContextMessages(ctx, event.messages);
 				// Runtime shell state follows the admitted conversation and other notices, never the static prefix.
-				if (shells.recordBriefing(ctx, messages))
+				if (
+					shells.recordBriefing(
+						ctx,
+						messages,
+						state.config.prompt.heavySystemPromptOverwrite,
+					)
+				)
 					messages = runtime.projectContextMessages(ctx, event.messages);
 				const required = isNotebookExecutionMode(plan.kind)
 					? TS_NOTEBOOK_TOOL_NAMES

@@ -62,7 +62,13 @@ function parseFormattedExecTranscript(text: string): FormattedExecTranscript {
 					/^(?:Process exited with code |Exit code: )(-?\d+)(?=\n|$)/,
 				);
 	return {
-		output,
+		output:
+			markerIndex === -1 &&
+			/^Session \d+ running\. Exit (?:auto-reported|is reported automatically)/.test(
+				text,
+			)
+				? ""
+				: output,
 		sessionId: sessionMatch ? Number(sessionMatch[1]!) : undefined,
 		exitCode: exitCodeMatch ? Number(exitCodeMatch[1]!) : undefined,
 	};
@@ -185,6 +191,7 @@ function createEmptyResultComponent(): Container {
 export function createWriteStdinTool(
 	sessions: ExecSessionManager,
 	options: {
+		compact?: boolean;
 		promptSnippet?: boolean | undefined;
 		showOutputWhenCollapsed?: boolean | undefined;
 	} = {},
@@ -218,7 +225,10 @@ export function createWriteStdinTool(
 				}
 				const toToolResult = (partial: UnifiedExecResult) => ({
 					content: [
-						{ type: "text" as const, text: formatUnifiedExecResult(partial) },
+						{
+							type: "text" as const,
+							text: formatUnifiedExecResult(partial, options.compact),
+						},
 					],
 					details: partial,
 				});
@@ -232,7 +242,12 @@ export function createWriteStdinTool(
 				throw new Error(`write_stdin failed: ${message}`);
 			}
 			return {
-				content: [{ type: "text", text: formatUnifiedExecResult(result) }],
+				content: [
+					{
+						type: "text",
+						text: formatUnifiedExecResult(result, options.compact),
+					},
+				],
 				details: result,
 			};
 		},
