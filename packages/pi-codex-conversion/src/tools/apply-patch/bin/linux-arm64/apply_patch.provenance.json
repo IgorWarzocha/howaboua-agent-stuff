@@ -6,7 +6,7 @@
     "inputsSha256": "660cc9fe242b7e144da449c7277477057bfd0c377db10b7610ab1c5b08fda3e8"
   },
   "binary": {
-    "sha256": "986e28cb7effab0f83fe1753338f0833818ad02cac61514737d22796cfbd8c6d"
+    "sha256": "aaf3222e305b0fb3e9a037202269d6aa5cdca6926f3cf0087f1ea6425a30f73e"
   },
   "build": {
     "target": "aarch64-unknown-linux-gnu",
