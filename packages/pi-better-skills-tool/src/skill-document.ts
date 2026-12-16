@@ -2,7 +2,9 @@ const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 
 export interface SkillDocument {
-	frontmatter: Partial<Record<"name" | "description", string>>;
+	frontmatter: Partial<Record<"name" | "description", string>> & {
+		disableModelInvocation?: boolean;
+	};
 	body: string;
 }
 
@@ -83,6 +85,12 @@ export function parseSkillDocument(
 	const fields: SkillDocument["frontmatter"] = {};
 	for (let index = 1; index < end; index += 1) {
 		const line = lines[index] ?? "";
+		const disableMatch = /^\s*disable-model-invocation:\s*(.*)$/.exec(line);
+		if (disableMatch) {
+			const cleaned = (disableMatch[1] ?? "").replace(/#.*$/, "").trim();
+			if (/^true$/i.test(cleaned)) fields.disableModelInvocation = true;
+			continue;
+		}
 		const match = /^(\s*)(name|description):\s*(.*)$/.exec(line);
 		if (!match) continue;
 		const whitespace = match[1] ?? "";

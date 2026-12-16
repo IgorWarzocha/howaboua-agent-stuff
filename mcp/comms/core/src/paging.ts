@@ -144,26 +144,31 @@ export function packPage<T>(
 ) {
 	const capped = items.slice(0, maxItems);
 	const results: T[] = [];
+	let itemsBytes = 0;
 	for (const item of capped) {
-		const next = [...results, item];
-		const extraRows = hasMoreRows || next.length < items.length;
-		const rem = remainingCount && extraRows ? remainingCount(next.length) : 0;
-		const candidate = {
-			results: next,
-			n_returned: next.length,
+		const nextCount = results.length + 1;
+		const itemBytes = Buffer.byteLength(JSON.stringify(item));
+		const nextItemsBytes =
+			itemsBytes + (results.length > 0 ? 1 : 0) + itemBytes;
+		const extraRows = hasMoreRows || nextCount < items.length;
+		const rem = remainingCount && extraRows ? remainingCount(nextCount) : 0;
+		const shell = {
+			results: [],
+			n_returned: nextCount,
 			...(rem > 0 ? { remaining: rem } : {}),
 			...(extraRows
 				? {
 						has_more: true,
-						next_cursor: encodeCursor(makeCursor(next.length, item)),
+						next_cursor: encodeCursor(makeCursor(nextCount, item)),
 					}
 				: {}),
 		};
 		if (
 			results.length > 0 &&
-			Buffer.byteLength(JSON.stringify(candidate)) > maxBytes
+			Buffer.byteLength(JSON.stringify(shell)) + nextItemsBytes > maxBytes
 		)
 			break;
+		itemsBytes = nextItemsBytes;
 		results.push(item);
 	}
 	const has_more = hasMoreRows || results.length < items.length;

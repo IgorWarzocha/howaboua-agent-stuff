@@ -102,13 +102,9 @@ async function drainClosureQueue(
 	shutdown?: AbortSignal,
 ) {
 	shutdown?.throwIfAborted();
+	const store = new BoardStore(path, true, [], board);
 	function change<T>(operation: (queue: ClosureQueue) => T) {
-		const store = new BoardStore(path, true, [], board);
-		try {
-			return operation(store.queue);
-		} finally {
-			store.close();
-		}
+		return operation(store.queue);
 	}
 	try {
 		while (!shutdown?.aborted) {
@@ -127,6 +123,8 @@ async function drainClosureQueue(
 		}
 	} catch (error) {
 		if (!shutdown?.aborted) throw error;
+	} finally {
+		store.close();
 	}
 }
 

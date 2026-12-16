@@ -6,19 +6,20 @@ import {
 	type ServerResponse,
 } from "node:http";
 import {
-	boardSessionDelivery,
 	type CommsServerConfig,
+	executeBoardSessionDelivery,
 	isLoopbackHost,
-	NotesStore,
 } from "@howaboua/agent-comms-core";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createCommsClient, listBoardSummaryModels } from "./api.ts";
 import { resolveCommsArchivePaths } from "./archive-paths.ts";
 import { createCommsMcpServer } from "./mcp.ts";
 import { ServerClosureRunner } from "./queue-worker.ts";
+import { CommsStorePool } from "./store-pool.ts";
 import {
 	executeLocalViewerMutation,
 	executeLocalViewerQuery,
+	getViewerQueryEtag,
 	type LocalViewerContext,
 	VIEWER_MUTATION_ROUTES,
 	VIEWER_QUERY_PATHS,
@@ -81,8 +82,16 @@ class HttpError extends Error {
 	}
 }
 
-function writeJson(res: ServerResponse, status: number, value: unknown): void {
-	res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+function writeJson(
+	res: ServerResponse,
+	status: number,
+	value: unknown,
+	headers?: Record<string, string>,
+): void {
+	res.writeHead(status, {
+		"Content-Type": "application/json; charset=utf-8",
+		...headers,
+	});
 	res.end(JSON.stringify(value));
 }
 
@@ -133,6 +142,7 @@ export async function startCommsHttpServer(config: CommsServerConfig) {
 		config.archivePath,
 		config.notesPath,
 	);
+	const pool = new CommsStorePool(archivePath, notesPath);
 	const runner = new ServerClosureRunner(archivePath);
 	const abortAll = new AbortController();
 
@@ -148,6 +158,7 @@ export async function startCommsHttpServer(config: CommsServerConfig) {
 			...(options?.sessionRef ? { sessionRef: options.sessionRef } : {}),
 			...(options?.model ? { summary: { model: options.model } } : {}),
 			useSavedSettings: true,
+			stores: pool,
 			onClosureQueued: (queuedBoard) => runner.kick(queuedBoard),
 		});
 	}
@@ -185,6 +196,10 @@ export async function startCommsHttpServer(config: CommsServerConfig) {
 		defaultBoardId: config.defaultBoardId,
 		clientFor,
 		listModels: listBoardSummaryModels,
+		getArchiveReader: () => pool.getArchiveReader(),
+		tryGetArchiveReader: () => pool.tryGetArchiveReader(),
+		getBoardWriter: () => pool.getBoardWriter(),
+		getNotesReader: () => pool.getNotesReader(),
 	};
 
 	function requestSignal(res: ServerResponse, timeoutMs?: number): AbortSignal {
@@ -265,6 +280,12 @@ export async function startCommsHttpServer(config: CommsServerConfig) {
 		}
 
 		if (req.method === "GET" && QUERY_PATHS.has(url.pathname)) {
+			const etag = getViewerQueryEtag(viewerContext, url.pathname);
+			if (etag && req.headers["if-none-match"] === etag) {
+				res.writeHead(304, { ETag: etag });
+				res.end();
+				return;
+			}
 			const timeoutMs = url.pathname === "/api/models" ? 15_000 : undefined;
 			const result = await executeLocalViewerQuery(
 				viewerContext,
@@ -272,7 +293,14 @@ export async function startCommsHttpServer(config: CommsServerConfig) {
 				url.searchParams,
 				requestSignal(res, timeoutMs),
 			);
-			writeJson(res, 200, result);
+			const responseEtag =
+				etag ?? getViewerQueryEtag(viewerContext, url.pathname);
+			writeJson(
+				res,
+				200,
+				result,
+				responseEtag ? { ETag: responseEtag } : undefined,
+			);
 			return;
 		}
 
@@ -334,21 +362,21 @@ export async function startCommsHttpServer(config: CommsServerConfig) {
 				throw new HttpError(400, "board_id is required for session delivery");
 			const includeNotes = payload["include_notes"] === true;
 			const { board_id: _ignored, ...request } = payload;
-			const delivery = boardSessionDelivery(archivePath, boardId, request);
+			const delivery = executeBoardSessionDelivery(
+				pool.getBoardWriter(boardId),
+				boardId,
+				request,
+			);
 			if (
 				includeNotes &&
 				"session_ref" in delivery &&
 				typeof delivery.session_ref === "string"
 			) {
-				const store = new NotesStore(notesPath, false);
-				try {
-					const recent_notes = store
-						.recentNotes(delivery.session_ref, 5)
-						.map((note) => note.path);
-					writeJson(res, 200, { ...delivery, recent_notes });
-				} finally {
-					store.close();
-				}
+				const recent_notes = pool
+					.getNotesReader()
+					.recentNotes(delivery.session_ref, 5)
+					.map((note) => note.path);
+				writeJson(res, 200, { ...delivery, recent_notes });
 				return;
 			}
 			writeJson(res, 200, delivery);
@@ -382,6 +410,7 @@ export async function startCommsHttpServer(config: CommsServerConfig) {
 		async close() {
 			abortAll.abort();
 			await runner.stop();
+			pool.close();
 			server.close();
 			server.closeAllConnections();
 		},

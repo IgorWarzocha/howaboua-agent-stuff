@@ -63,10 +63,21 @@ export function searchBoard(
 		BROWSE_PAGE_LIMIT + 1,
 		offset,
 	);
-	const items = rows.slice(0, BROWSE_PAGE_LIMIT).map((row) => {
-		const status = store.publicThreadStatus(board, row.thread_id);
+	const visibleRows = rows.slice(0, BROWSE_PAGE_LIMIT);
+	const threadIds = [...new Set(visibleRows.map((row) => row.thread_id))];
+	const statuses = store.threadStatuses(board, threadIds);
+	const summaryThreadIds = [
+		...new Set(
+			visibleRows
+				.filter((row) => row.kind === "summary")
+				.map((row) => row.thread_id),
+		),
+	];
+	const summaries = store.summaries.getMany(board, summaryThreadIds);
+	const items = visibleRows.map((row) => {
+		const status = statuses.get(row.thread_id) ?? { status: "open" as const };
 		if (row.kind === "summary") {
-			const summary = store.summaries.get(board, row.thread_id);
+			const summary = summaries.get(row.thread_id);
 			if (!summary)
 				throw new Error(
 					"Thread summary is no longer available; repeat the search",

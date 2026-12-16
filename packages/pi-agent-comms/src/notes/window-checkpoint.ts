@@ -25,6 +25,9 @@ export function isWindowCheckpoint(entry: SessionEntry): boolean {
 /** Persist one complete native cut, never a partially edited conversation. */
 export class WindowCheckpoints {
 	private pending: { session: string; firstKeptEntryId: string } | undefined;
+	private cachedDraft:
+		| { key: string; firstKeptEntryId: string | undefined }
+		| undefined;
 	private readonly project: (
 		entries: readonly SessionEntry[],
 	) => SessionEntry[];
@@ -34,17 +37,36 @@ export class WindowCheckpoints {
 	}
 
 	draft(entries: readonly SessionEntry[]): CompactionEntryDraft | undefined {
+		const key = `${entries.length}:${entries[0]?.id ?? ""}:${entries.at(-1)?.id ?? ""}`;
+		if (this.cachedDraft?.key === key) {
+			const firstKeptEntryId = this.cachedDraft.firstKeptEntryId;
+			return firstKeptEntryId
+				? {
+						type: "compaction",
+						summary: "",
+						firstKeptEntryId,
+						details: { [MARKER]: 1 },
+					}
+				: undefined;
+		}
 		const kept = this.project(entries);
 		const first = kept[0];
-		if (!first || first.id === entries[0]?.id) return;
-		const previous = entries.findLast((entry) => entry.type === "compaction");
-		if (previous?.firstKeptEntryId === first.id) return;
-		return {
-			type: "compaction",
-			summary: "",
-			firstKeptEntryId: first.id,
-			details: { [MARKER]: 1 },
-		};
+		let firstKeptEntryId: string | undefined;
+		if (first && first.id !== entries[0]?.id) {
+			const previous = entries.findLast((entry) => entry.type === "compaction");
+			if (previous?.firstKeptEntryId !== first.id) {
+				firstKeptEntryId = first.id;
+			}
+		}
+		this.cachedDraft = { key, firstKeptEntryId };
+		return firstKeptEntryId
+			? {
+					type: "compaction",
+					summary: "",
+					firstKeptEntryId,
+					details: { [MARKER]: 1 },
+				}
+			: undefined;
 	}
 
 	prepare(

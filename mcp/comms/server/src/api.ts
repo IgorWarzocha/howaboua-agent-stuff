@@ -22,6 +22,7 @@ import {
 } from "@howaboua/agent-comms-core";
 import { closeArchiveThread } from "./archive-closure.ts";
 import { resolveCommsArchivePaths } from "./archive-paths.ts";
+import type { CommsStoreHandles } from "./store-pool.ts";
 import {
 	executeLocalViewerMutation,
 	executeLocalViewerQuery,
@@ -41,6 +42,8 @@ export interface CommsClientOptions {
 	/** Load local summary defaults for the selected board. */
 	useSavedSettings?: boolean;
 	onClosureQueued?: (boardId: string) => void;
+	/** Optional long-lived store pool owned by a host server. */
+	stores?: CommsStoreHandles;
 	summary?: {
 		/** Pi provider and model ID, separated by the first slash. */
 		model?: string;
@@ -150,6 +153,7 @@ export function createCommsClient(options: CommsClientOptions) {
 		summary,
 		sessionRef,
 		onClosureQueued,
+		stores,
 	} = options;
 	if (boardId !== undefined && !BOARD_ID_PATTERN.test(boardId))
 		throw new Error('Invalid board ID. Copy it from list(of="boards").');
@@ -222,6 +226,43 @@ export function createCommsClient(options: CommsClientOptions) {
 		};
 	}
 
+	function withBoardReader<T>(fn: (store: BoardStore) => T): T {
+		if (stores) return fn(stores.getBoardReader());
+		const store = new BoardStore(path, false);
+		try {
+			return fn(store);
+		} finally {
+			store.close();
+		}
+	}
+
+	function withBoardWriter<T>(
+		targetBoard: string,
+		fn: (store: BoardStore) => T,
+	): T {
+		if (stores) return fn(stores.getBoardWriter(targetBoard));
+		const store = new BoardStore(path, true, [], targetBoard);
+		try {
+			return fn(store);
+		} finally {
+			store.close();
+		}
+	}
+
+	function withNotesStore<T>(
+		writable: boolean,
+		fn: (store: NotesStore) => T,
+	): T {
+		if (stores)
+			return fn(writable ? stores.getNotesWriter() : stores.getNotesReader());
+		const store = new NotesStore(notesArchivePath, writable);
+		try {
+			return fn(store);
+		} finally {
+			store.close();
+		}
+	}
+
 	async function call(
 		request: unknown = {},
 		invocationId?: unknown,
@@ -235,19 +276,19 @@ export function createCommsClient(options: CommsClientOptions) {
 			sessionRef,
 		);
 		request = inner;
-		if (SESSION_REF.test(actor)) {
-			if (boardId === undefined)
-				throw new Error("Select a board to bind a session");
-			const reader = new BoardStore(path, false);
-			try {
-				if (!reader.sessions.hasSession(boardId, actor))
-					throw new Error("Session not registered in this board");
-			} finally {
-				reader.close();
-			}
-		}
+		const needsSessionCheck = SESSION_REF.test(actor);
+		if (needsSessionCheck && boardId === undefined)
+			throw new Error("Select a board to bind a session");
 		const params = parseBoardRequest(request, piOnlyFields);
-		if (params.action === undefined) return describeActions(surface, actor);
+		if (params.action === undefined) {
+			if (needsSessionCheck && boardId !== undefined) {
+				withBoardReader((store) => {
+					if (!store.hasRegisteredSession(boardId, actor))
+						throw new Error("Session not registered in this board");
+				});
+			}
+			return describeActions(surface, actor);
+		}
 		if (params.board !== undefined)
 			throw new Error(
 				"Select the board in client settings, not board in a request",
@@ -259,23 +300,19 @@ export function createCommsClient(options: CommsClientOptions) {
 				throw new Error(
 					'Select a board in client settings, or use list(of="boards")',
 				);
-			const store = new BoardStore(path, false);
-			try {
-				return store.read(undefined, params, false).value;
-			} finally {
-				store.close();
-			}
+			return withBoardReader(
+				(store) => store.read(undefined, params, false).value,
+			);
 		}
 		if (params.author !== undefined && !params.author.startsWith("/"))
 			throw new Error("Copy the full author reference from a post");
 
 		if (!MUTATIONS.has(params.action)) {
-			const store = new BoardStore(path, false);
-			try {
+			return withBoardReader((store) => {
+				if (needsSessionCheck && !store.hasRegisteredSession(boardId, actor))
+					throw new Error("Session not registered in this board");
 				return store.read(boardId, params, true).value;
-			} finally {
-				store.close();
-			}
+			});
 		}
 
 		validateMutation(params);
@@ -291,8 +328,9 @@ export function createCommsClient(options: CommsClientOptions) {
 			typeof invocationId === "string" && invocationId
 				? invocationId
 				: randomUUID();
-		const store = new BoardStore(path, true, [], boardId);
-		try {
+		return withBoardWriter(boardId, (store) => {
+			if (needsSessionCheck && !store.hasRegisteredSession(boardId, actor))
+				throw new Error("Session not registered in this board");
 			if (params.action !== "status")
 				return store.execute(scope, params, requestId).value;
 			const result = store.executeArchiveStatus(
@@ -304,9 +342,7 @@ export function createCommsClient(options: CommsClientOptions) {
 			if ("queued" in result && result.queued === true)
 				onClosureQueued?.(boardId);
 			return result;
-		} finally {
-			store.close();
-		}
+		});
 	}
 
 	async function admin(
@@ -330,38 +366,28 @@ export function createCommsClient(options: CommsClientOptions) {
 				? invocationId
 				: randomUUID();
 		if (operation.op === "delete_thread") {
-			const store = new BoardStore(path, true, [], boardId);
-			try {
-				return store.adminDeleteThread(scope, operation.thread_id, requestId);
-			} finally {
-				store.close();
-			}
+			return withBoardWriter(boardId, (store) =>
+				store.adminDeleteThread(scope, operation.thread_id, requestId),
+			);
 		}
 		if (operation.op === "cancel_queue") {
-			const store = new BoardStore(path, true, [], boardId);
-			try {
-				return store.adminCancelQueue(boardId, operation.thread_id);
-			} finally {
-				store.close();
-			}
+			return withBoardWriter(boardId, (store) =>
+				store.adminCancelQueue(boardId, operation.thread_id),
+			);
 		}
 		if (operation.op === "retry_queue") {
-			const store = new BoardStore(path, true, [], boardId);
-			try {
+			return withBoardWriter(boardId, (store) => {
 				const result = store.adminRetryQueue(boardId, operation.thread_id);
 				onClosureQueued?.(boardId);
 				return result;
-			} finally {
-				store.close();
-			}
+			});
 		}
 		if (operation.op === "queue_thread") {
 			if (!selected)
 				throw new Error("Queueing a thread requires a summary model");
 			if (!operation.comment.trim())
 				throw new Error("Closing a thread requires nonblank text");
-			const store = new BoardStore(path, true, [], boardId);
-			try {
+			return withBoardWriter(boardId, (store) => {
 				const result = store.enqueueArchiveClosure(
 					scope,
 					{
@@ -374,28 +400,25 @@ export function createCommsClient(options: CommsClientOptions) {
 				);
 				onClosureQueued?.(boardId);
 				return result;
-			} finally {
-				store.close();
-			}
+			});
 		}
 		if (!operation.comment.trim())
 			throw new Error("A nonblank status comment is required");
 		if (operation.status === "open") {
-			const store = new BoardStore(path, true, [], boardId);
-			try {
-				return store.execute(
-					scope,
-					{
-						action: "status",
-						thread: operation.thread_id,
-						status: "open",
-						text: operation.comment,
-					},
-					requestId,
-				).value;
-			} finally {
-				store.close();
-			}
+			return withBoardWriter(
+				boardId,
+				(store) =>
+					store.execute(
+						scope,
+						{
+							action: "status",
+							thread: operation.thread_id,
+							status: "open",
+							text: operation.comment,
+						},
+						requestId,
+					).value,
+			);
 		}
 		return closeArchiveThread(
 			path,
@@ -433,12 +456,7 @@ export function createCommsClient(options: CommsClientOptions) {
 		const params = parseNotesRequest(inner);
 		if (params.action === undefined) return describeNotesActions(actor);
 		const writable = NOTES_MUTATIONS.has(params.action);
-		const store = new NotesStore(notesArchivePath, writable);
-		try {
-			return store.execute(actor, params);
-		} finally {
-			store.close();
-		}
+		return withNotesStore(writable, (store) => store.execute(actor, params));
 	}
 
 	const viewerContext: LocalViewerContext = {

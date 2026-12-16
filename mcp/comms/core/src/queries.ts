@@ -22,50 +22,89 @@ import { summaryPreview } from "./summaries.ts";
 
 type PostWithSeq = PostRecord & { seq: number };
 
-function formatThreadCard(store: BoardStore, board: string, root: PostRecord) {
-	const summary = store.summaries.get(board, root.thread_id);
-	const reply = summary
-		? undefined
-		: store.one<PostRecord>(
-				`SELECT ${POST_COLUMNS} FROM posts WHERE board_id=? AND root=? AND id<>root ORDER BY seq DESC LIMIT 1`,
-				board,
-				root.message_id,
-			);
-	const count =
-		store.one<{ n: number }>(
-			"SELECT COUNT(*) AS n FROM posts WHERE board_id=? AND root=? AND id<>root",
-			board,
-			root.message_id,
-		)?.n ?? 0;
-	const latestActivity =
-		store.one<{ created_at: string }>(
-			"SELECT created_at FROM posts WHERE board_id=? AND root=? ORDER BY seq DESC LIMIT 1",
-			board,
-			root.message_id,
-		)?.created_at ?? root.created_at;
-	return {
-		thread_id: root.message_id,
-		channel_name: root.channel_name,
-		...store.publicThreadStatus(board, root.message_id),
-		...(summary
-			? { summary: summaryPreview(summary, PREVIEW_CHARS) }
-			: {
-					root_post: compactPreview(root, PREVIEW_CHARS, [
-						"channel_name",
-						"thread_id",
-					]),
-				}),
-		reply_count: count,
-		last_activity_at: latestActivity,
-		...(summary || !reply
-			? {}
-			: {
-					latest_reply: compactPreview(reply, PREVIEW_CHARS, [
-						"channel_name",
-						"thread_id",
-					]),
-				}),
-	};
+function formatThreadCards(
+	store: BoardStore,
+	board: string,
+	roots: readonly PostRecord[],
+) {
+	if (!roots.length) return [];
+	const threadIds = roots.map((root) => root.message_id);
+	const placeholders = threadIds.map(() => "?").join(",");
+	const summaries = store.summaries.getMany(board, threadIds);
+	const statuses = store.threadStatuses(board, threadIds);
+	const statsRows = store.db
+		.prepare(
+			`SELECT root,
+			COUNT(CASE WHEN id<>root THEN 1 END) AS reply_count,
+			MAX(seq) AS latest_seq,
+			MAX(CASE WHEN id<>root THEN seq END) AS latest_reply_seq
+			FROM posts WHERE board_id=? AND root IN (${placeholders}) GROUP BY root`,
+		)
+		.all(board, ...threadIds) as {
+		root: string;
+		reply_count: number;
+		latest_seq: number | null;
+		latest_reply_seq: number | null;
+	}[];
+	const statsByRoot = new Map(statsRows.map((row) => [row.root, row]));
+	const seqsToFetch = new Set<number>();
+	for (const root of roots) {
+		const stats = statsByRoot.get(root.message_id);
+		if (!stats) continue;
+		if (stats.latest_seq !== null) seqsToFetch.add(stats.latest_seq);
+		if (!summaries.has(root.message_id) && stats.latest_reply_seq !== null)
+			seqsToFetch.add(stats.latest_reply_seq);
+	}
+	const postsBySeq = new Map<number, PostWithSeq>();
+	if (seqsToFetch.size > 0) {
+		const seqList = [...seqsToFetch];
+		const seqPlaceholders = seqList.map(() => "?").join(",");
+		const fetched = store.db
+			.prepare(
+				`SELECT seq,${POST_COLUMNS} FROM posts WHERE seq IN (${seqPlaceholders})`,
+			)
+			.all(...seqList) as unknown as PostWithSeq[];
+		for (const post of fetched) postsBySeq.set(post.seq, post);
+	}
+	return roots.map((root) => {
+		const summary = summaries.get(root.thread_id);
+		const stats = statsByRoot.get(root.message_id);
+		const reply =
+			!summary &&
+			stats?.latest_reply_seq !== null &&
+			stats?.latest_reply_seq !== undefined
+				? postsBySeq.get(stats.latest_reply_seq)
+				: undefined;
+		const count = stats?.reply_count ?? 0;
+		const latestActivity =
+			(stats?.latest_seq !== null && stats?.latest_seq !== undefined
+				? postsBySeq.get(stats.latest_seq)?.created_at
+				: undefined) ?? root.created_at;
+		const status = statuses.get(root.message_id) ?? { status: "open" as const };
+		return {
+			thread_id: root.message_id,
+			channel_name: root.channel_name,
+			...status,
+			...(summary
+				? { summary: summaryPreview(summary, PREVIEW_CHARS) }
+				: {
+						root_post: compactPreview(root, PREVIEW_CHARS, [
+							"channel_name",
+							"thread_id",
+						]),
+					}),
+			reply_count: count,
+			last_activity_at: latestActivity,
+			...(summary || !reply
+				? {}
+				: {
+						latest_reply: compactPreview(reply, PREVIEW_CHARS, [
+							"channel_name",
+							"thread_id",
+						]),
+					}),
+		};
+	});
 }
 
 function queryList(
@@ -107,19 +146,26 @@ function queryList(
 
 	const board = required(params.board ?? ownBoard, "board");
 	if (params.of === "channels") {
-		const rows = store.all<{ name: string }>(
-			`SELECT name FROM channels c WHERE board_id=? AND instr(name_search,?)>0 ORDER BY
+		const rows = store.all<{
+			channel_name: string;
+			created_at: string;
+			created_by: string;
+			message_count: number;
+			last_message_id: string | null;
+		}>(
+			`SELECT c.name AS channel_name,c.created_at,c.author AS created_by,
+			(SELECT COUNT(*) FROM posts p WHERE p.board_id=c.board_id AND p.channel=c.name) AS message_count,
+			(SELECT id FROM posts p WHERE p.board_id=c.board_id AND p.channel=c.name ORDER BY seq DESC LIMIT 1) AS last_message_id
+			FROM channels c WHERE c.board_id=? AND instr(c.name_search,?)>0 ORDER BY
 			COALESCE((SELECT substr(created_at,1,16) FROM posts p WHERE p.board_id=c.board_id AND p.channel=c.name ORDER BY seq DESC LIMIT 1),substr(c.created_at,1,16)) DESC,
-			(SELECT MAX(seq) FROM posts p WHERE p.board_id=c.board_id AND p.channel=c.name) DESC,name DESC LIMIT ? OFFSET ?`,
+			(SELECT MAX(seq) FROM posts p WHERE p.board_id=c.board_id AND p.channel=c.name) DESC,c.name DESC LIMIT ? OFFSET ?`,
 			board,
 			caseFold(params.query ?? ""),
 			BROWSE_PAGE_LIMIT + 1,
 			offset,
 		);
 		return packPage(
-			rows
-				.slice(0, BROWSE_PAGE_LIMIT)
-				.map(({ name }) => store.channel(board, name)),
+			rows.slice(0, BROWSE_PAGE_LIMIT),
 			BROWSE_PAGE_LIMIT,
 			rows.length > BROWSE_PAGE_LIMIT,
 			MAX_BROWSE_BYTES,
@@ -150,28 +196,30 @@ function queryList(
 			ORDER BY (SELECT MAX(seq) FROM posts p WHERE p.board_id=r.board_id AND p.root=r.id) DESC,r.seq DESC LIMIT 17`,
 			board,
 		);
-		const cards = rootRows
-			.slice(0, 16)
-			.map((root) => formatThreadCard(store, board, root));
+		const cards = formatThreadCards(store, board, rootRows.slice(0, 16));
 		const threads: typeof cards = [];
+		const baseShellBytes = Buffer.byteLength(
+			JSON.stringify({ channels: channelRows, threads: [] }),
+		);
+		const moreKeyPrefixBytes = Buffer.byteLength(
+			',"has_more":true,"next_cursor":""',
+		);
+		let threadsBytes = 0;
 		for (const card of cards) {
-			const next = [...threads, card];
-			const more = rootRows.length > 16 || next.length < cards.length;
-			const candidate = {
-				channels: channelRows,
-				threads: next,
-				...(more
-					? {
-							has_more: true,
-							next_cursor: encodeCursor({ offset: next.length }),
-						}
-					: {}),
-			};
+			const nextCount = threads.length + 1;
+			const cardBytes = Buffer.byteLength(JSON.stringify(card));
+			const nextThreadsBytes =
+				threadsBytes + (threads.length > 0 ? 1 : 0) + cardBytes;
+			const more = rootRows.length > 16 || nextCount < cards.length;
+			const extraBytes = more
+				? moreKeyPrefixBytes + encodeCursor({ offset: nextCount }).length
+				: 0;
 			if (
 				threads.length > 0 &&
-				Buffer.byteLength(JSON.stringify(candidate)) > MAX_BROWSE_BYTES
+				baseShellBytes + nextThreadsBytes + extraBytes > MAX_BROWSE_BYTES
 			)
 				break;
+			threadsBytes = nextThreadsBytes;
 			threads.push(card);
 		}
 		const has_more = rootRows.length > 16 || threads.length < cards.length;
@@ -213,9 +261,11 @@ function queryList(
 		BROWSE_PAGE_LIMIT + 1,
 		offset,
 	);
-	const cards = roots
-		.slice(0, BROWSE_PAGE_LIMIT)
-		.map((root) => formatThreadCard(store, board, root));
+	const cards = formatThreadCards(
+		store,
+		board,
+		roots.slice(0, BROWSE_PAGE_LIMIT),
+	);
 	return packPage(
 		cards,
 		BROWSE_PAGE_LIMIT,
@@ -426,18 +476,27 @@ function queryRead(
 			root_post: rootObj,
 		};
 		const includedDesc: PostWithSeq[] = [];
-		for (const reply of replies) {
-			const candidate = {
+		const formattedDesc: ReturnType<typeof fullPost>[] = [];
+		const baseEmptyBytes = Buffer.byteLength(
+			JSON.stringify({
 				...base,
-				results: [...includedDesc, reply]
-					.reverse()
-					.map((item) => fullPost(item, ["channel_name", "thread_id"])),
+				results: [],
 				remaining_replies: replyCount,
 				has_more: true,
-				next_cursor: encodeCursor({ before_seq: reply.seq }),
-			};
-			if (Buffer.byteLength(JSON.stringify(candidate)) > MAX_READ_BYTES) break;
+				next_cursor: "",
+			}),
+		);
+		let resultsBytes = 0;
+		for (const reply of replies) {
+			const formatted = fullPost(reply, ["channel_name", "thread_id"]);
+			const itemBytes = Buffer.byteLength(JSON.stringify(formatted));
+			const nextResultsBytes =
+				resultsBytes + (includedDesc.length > 0 ? 1 : 0) + itemBytes;
+			const cursorLen = encodeCursor({ before_seq: reply.seq }).length;
+			if (baseEmptyBytes + cursorLen + nextResultsBytes > MAX_READ_BYTES) break;
+			resultsBytes = nextResultsBytes;
 			includedDesc.push(reply);
+			formattedDesc.push(formatted);
 		}
 		if (includedDesc.length === 0 && replies.length > 0) {
 			const firstReply = replies[0]!;
@@ -498,9 +557,7 @@ function queryRead(
 				: 0;
 		return {
 			...base,
-			results: included.map((item) =>
-				fullPost(item, ["channel_name", "thread_id"]),
-			),
+			results: formattedDesc.reverse(),
 			...(olderCount > 0
 				? {
 						remaining_replies: olderCount,
@@ -525,18 +582,27 @@ function queryRead(
 		reply_count: replyCount,
 	};
 	const includedDesc: PostWithSeq[] = [];
-	for (const reply of replies) {
-		const candidate = {
+	const formattedDesc: ReturnType<typeof fullPost>[] = [];
+	const baseEmptyBytes = Buffer.byteLength(
+		JSON.stringify({
 			...base,
-			results: [...includedDesc, reply]
-				.reverse()
-				.map((item) => fullPost(item, ["channel_name", "thread_id"])),
+			results: [],
 			remaining_replies: replyCount,
 			has_more: true,
-			next_cursor: encodeCursor({ before_seq: reply.seq }),
-		};
-		if (Buffer.byteLength(JSON.stringify(candidate)) > MAX_READ_BYTES) break;
+			next_cursor: "",
+		}),
+	);
+	let resultsBytes = 0;
+	for (const reply of replies) {
+		const formatted = fullPost(reply, ["channel_name", "thread_id"]);
+		const itemBytes = Buffer.byteLength(JSON.stringify(formatted));
+		const nextResultsBytes =
+			resultsBytes + (includedDesc.length > 0 ? 1 : 0) + itemBytes;
+		const cursorLen = encodeCursor({ before_seq: reply.seq }).length;
+		if (baseEmptyBytes + cursorLen + nextResultsBytes > MAX_READ_BYTES) break;
+		resultsBytes = nextResultsBytes;
 		includedDesc.push(reply);
+		formattedDesc.push(formatted);
 	}
 	if (includedDesc.length === 0 && replies.length > 0) {
 		return sliceMonsterPostPage(
@@ -562,9 +628,7 @@ function queryRead(
 			: 0;
 	return {
 		...base,
-		results: included.map((item) =>
-			fullPost(item, ["channel_name", "thread_id"]),
-		),
+		results: formattedDesc.reverse(),
 		...(olderCount > 0
 			? {
 					remaining_replies: olderCount,

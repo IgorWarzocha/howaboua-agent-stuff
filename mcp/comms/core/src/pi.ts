@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import type { SQLInputValue } from "node:sqlite";
 import { agentPath, MUTATIONS, type PiBoardParams } from "./contract.ts";
 import { checkMutationBudget, emptyBoardResult } from "./response.ts";
 import { SESSION_REF } from "./session-inbox.ts";
@@ -15,6 +16,8 @@ export interface PiBoardBinding {
 	databasePath: string;
 }
 
+const MAX_INLINE_IN = 200;
+
 export function readPiSubscribedUpdates(
 	caller: PiBoardBinding,
 	seen: string[],
@@ -23,31 +26,95 @@ export function readPiSubscribedUpdates(
 	if (!existsSync(caller.databasePath)) return [];
 	const store = new BoardStore(caller.databasePath, false, aliases);
 	try {
-		const identities = JSON.stringify(store.agentIdentities(caller.agentName));
+		const identities = store.agentIdentities(caller.agentName);
+		const idPlaceholders = identities.map(() => "?").join(",");
+		const subRows = store.db
+			.prepare(
+				`SELECT target,agent,enabled FROM subscriptions WHERE board_id=? AND agent IN (${idPlaceholders})`,
+			)
+			.all(caller.boardId, ...identities) as {
+			target: string;
+			agent: string;
+			enabled: number;
+		}[];
+		const canonicalState = new Map<string, boolean>();
+		for (const row of subRows) {
+			if (row.agent === caller.agentName)
+				canonicalState.set(row.target, row.enabled === 1);
+		}
+		const channels = new Set<string>();
+		const threads = new Set<string>();
+		for (const row of subRows) {
+			const enabled =
+				canonicalState.get(row.target) ??
+				(row.agent !== caller.agentName && row.enabled === 1);
+			if (!enabled) continue;
+			if (row.target.startsWith("channel:")) channels.add(row.target.slice(8));
+			else if (row.target.startsWith("thread:"))
+				threads.add(row.target.slice(7));
+		}
 		const nativeDirects = store.piDelivery.available;
-		return store.all<{ message_id: string; thread_id: string }>(
-			`SELECT p.id AS message_id,p.root AS thread_id FROM posts p
-			WHERE p.board_id=? AND p.author NOT IN (SELECT value FROM json_each(?)) AND NOT EXISTS
-			(SELECT 1 FROM json_each(?) WHERE value=p.id) AND (EXISTS
-			(SELECT 1 FROM subscriptions s WHERE s.board_id=p.board_id
-			AND s.agent IN (SELECT value FROM json_each(?)) AND s.enabled=1
-			AND (s.agent=? OR NOT EXISTS (SELECT 1 FROM subscriptions n WHERE n.board_id=s.board_id AND n.target=s.target AND n.agent=?))
-			AND s.target=CASE WHEN p.id=p.root THEN 'channel:'||p.channel ELSE 'thread:'||p.root END)
-			${
-				nativeDirects
-					? `OR EXISTS (SELECT 1 FROM board_pi_delivery d WHERE d.board_id=p.board_id
-			AND d.post_seq=p.seq AND d.target_ref=? AND d.direct=1)`
-					: ""
-			})
-			ORDER BY p.seq ASC LIMIT 50`,
-			caller.boardId,
-			identities,
-			JSON.stringify(seen),
-			identities,
-			caller.agentName,
-			caller.agentName,
-			...(nativeDirects ? [caller.agentName] : []),
-		);
+		if (!channels.size && !threads.size && !nativeDirects) return [];
+
+		const authorClause =
+			identities.length === 1
+				? "p.author<>?"
+				: `p.author NOT IN (${idPlaceholders})`;
+		const branches: string[] = [];
+		const args: SQLInputValue[] = [];
+
+		if (channels.size > 0) {
+			const list = [...channels];
+			if (list.length <= MAX_INLINE_IN) {
+				branches.push(
+					`SELECT p.seq,p.id AS message_id,p.root AS thread_id FROM posts p
+					WHERE p.board_id=? AND p.id=p.root AND p.channel IN (${list.map(() => "?").join(",")}) AND ${authorClause}`,
+				);
+				args.push(caller.boardId, ...list, ...identities);
+			} else {
+				branches.push(
+					`SELECT p.seq,p.id AS message_id,p.root AS thread_id FROM posts p
+					WHERE p.board_id=? AND p.id=p.root AND p.channel IN (SELECT value FROM json_each(?)) AND ${authorClause}`,
+				);
+				args.push(caller.boardId, JSON.stringify(list), ...identities);
+			}
+		}
+		if (threads.size > 0) {
+			const list = [...threads];
+			if (list.length <= MAX_INLINE_IN) {
+				branches.push(
+					`SELECT p.seq,p.id AS message_id,p.root AS thread_id FROM posts p
+					WHERE p.board_id=? AND p.id<>p.root AND p.root IN (${list.map(() => "?").join(",")}) AND ${authorClause}`,
+				);
+				args.push(caller.boardId, ...list, ...identities);
+			} else {
+				branches.push(
+					`SELECT p.seq,p.id AS message_id,p.root AS thread_id FROM posts p
+					WHERE p.board_id=? AND p.id<>p.root AND p.root IN (SELECT value FROM json_each(?)) AND ${authorClause}`,
+				);
+				args.push(caller.boardId, JSON.stringify(list), ...identities);
+			}
+		}
+		if (nativeDirects) {
+			branches.push(
+				`SELECT p.seq,p.id AS message_id,p.root AS thread_id FROM board_pi_delivery d
+				JOIN posts p ON p.seq=d.post_seq AND p.board_id=d.board_id
+				WHERE d.board_id=? AND d.target_ref=? AND d.direct=1 AND ${authorClause}`,
+			);
+			args.push(caller.boardId, caller.agentName, ...identities);
+		}
+
+		const unionSql = branches.join(" UNION ");
+		const seenClause =
+			seen.length > 0
+				? " WHERE message_id NOT IN (SELECT value FROM json_each(?))"
+				: "";
+		if (seen.length > 0) args.push(JSON.stringify(seen));
+		return store.db
+			.prepare(
+				`SELECT message_id,thread_id FROM (${unionSql})${seenClause} ORDER BY seq ASC LIMIT 50`,
+			)
+			.all(...args) as { message_id: string; thread_id: string }[];
 	} finally {
 		store.close();
 	}
@@ -124,6 +191,35 @@ export function readPiExternalNotices(
 	} finally {
 		store.close();
 	}
+}
+
+/** Reusable read-only poller for long-lived Pi Board notice watchers. */
+export function openPiExternalNotices(caller: PiBoardBinding) {
+	requirePiRoot(caller);
+	let store: BoardStore | undefined;
+	let closed = false;
+	return {
+		poll(afterSeq: number) {
+			if (closed) return { nextCursor: afterSeq, notices: [] };
+			if (!Number.isSafeInteger(afterSeq) || afterSeq < 0)
+				throw new Error("Invalid Pi Board delivery position");
+			if (!store) {
+				if (!existsSync(caller.databasePath))
+					return { nextCursor: afterSeq, notices: [] };
+				store = new BoardStore(caller.databasePath, false);
+			}
+			return store.pollPiExternalNotices(
+				caller.boardId,
+				caller.rootSessionId,
+				afterSeq,
+			);
+		},
+		close() {
+			closed = true;
+			store?.close();
+			store = undefined;
+		},
+	};
 }
 
 /** Native-only capabilities; these bindings never come from public Board tool arguments. */

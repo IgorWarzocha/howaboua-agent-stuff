@@ -1,4 +1,4 @@
-export { openBoardArchive } from "./archive.ts";
+export { BoardArchiveReader, openBoardArchive } from "./archive.ts";
 export type {
 	BoardDetail,
 	BoardSummary,
@@ -49,7 +49,10 @@ export {
 	piBoardHelp,
 	required,
 } from "./contract.ts";
-export { boardSessionDelivery } from "./delivery.ts";
+export {
+	boardSessionDelivery,
+	executeBoardSessionDelivery,
+} from "./delivery.ts";
 export {
 	NOTES_ACTIONS,
 	NOTES_MUTATIONS,
@@ -78,6 +81,7 @@ export {
 } from "./notes-store.ts";
 export {
 	executePiBoard,
+	openPiExternalNotices,
 	type PiBoardBinding,
 	readPiExternalNotices,
 	readPiSubscribedUpdates,

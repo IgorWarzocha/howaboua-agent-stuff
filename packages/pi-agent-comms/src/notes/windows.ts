@@ -33,7 +33,15 @@ export {
 } from "./window-message.js";
 
 export class Windows {
-	current: WindowIdentity | undefined;
+	private _current: WindowIdentity | undefined;
+	private restoredKey: string | undefined;
+	get current(): WindowIdentity | undefined {
+		return this._current;
+	}
+	set current(value: WindowIdentity | undefined) {
+		this._current = value;
+		this.restoredKey = undefined;
+	}
 	private identityEntry:
 		| Extract<SessionEntry, { type: "custom_message" }>
 		| undefined;
@@ -49,7 +57,9 @@ export class Windows {
 	private nativeKeptEntry: string | undefined;
 	private reminders = new Set<string>();
 	restore(entries: readonly SessionEntry[]): void {
-		this.current = undefined;
+		const key = `${entries.length}:${entries[0]?.id ?? ""}:${entries.at(-1)?.id ?? ""}`;
+		if (this.restoredKey === key) return;
+		this._current = undefined;
 		this.identityEntry = undefined;
 		this.compactedSinceBoundary = false;
 		this.nativeKeptEntry = undefined;
@@ -62,7 +72,7 @@ export class Windows {
 			)
 				this.identityEntry = entry;
 			if (details?.kind === "window") {
-				this.current = details.identity;
+				this._current = details.identity;
 				if (details.trim) {
 					this.compactedSinceBoundary = false;
 					this.nativeKeptEntry = undefined;
@@ -86,6 +96,7 @@ export class Windows {
 			if (entry.type === "compaction" && isWindowCheckpoint(entry))
 				this.nativeKeptEntry = entry.firstKeptEntryId;
 		}
+		this.restoredKey = key;
 	}
 	next(): WindowIdentity {
 		const id = randomUUID();
@@ -154,6 +165,7 @@ export class Windows {
 		this.reminders.add(`${this.current.currentWindowId}:${kind}`);
 		if (kind === "urgent")
 			this.reminders.add(`${this.current.currentWindowId}:reminder`);
+		this.restoredKey = undefined;
 		return {
 			type: "custom_message",
 			customType: WINDOW_MESSAGE,
