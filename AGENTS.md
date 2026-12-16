@@ -16,7 +16,7 @@ Defects need supported exposure, not synthetic repro/interleaving alone. Consequ
 
 `dev` in place. Prior dev PR merged→verify publication→align dev with main, never merge main in. Preserve dirty/unpublished work. One source PR unless explicit split/deferral. Provisional edits local; batch validated pushes. Human/bot comments pre/post push→fix concrete in-scope findings. Push ≠ merge.
 
-“Push to PR” means validate, commit and push the whole current `dev` checkout to its PR, including earlier local work and new files, unless explicitly narrowed. Surface blockers instead of silently omitting work.
+Opening or updating the PR: include the whole current `dev` checkout, including earlier local work and new files. Separate independent changes by commit, not by PR. Validate and push the complete set. If anything blocks inclusion, surface it before pushing.
 
 Install repo hooks with `bun run hooks:install`. Push a clean checkout. Branch pushes run `changeset:check` against fresh `origin/main` and `check:all` across every workspace, packed extension and native bundle. Let the hook run once. Only for a required remote rebuild, use `NATIVE_BUILD_PENDING=codex` or `grok` on the source push. Pull the generated commit and run `bun run check:all` before merging.
 
