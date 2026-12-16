@@ -20,9 +20,21 @@ export function toolResultFromValue(value: unknown): RuntimeToolResult {
 }
 
 export function cloneTrace(trace: RuntimeToolTrace): RuntimeToolTrace {
-	return sanitizeValue(trace, {
-		remaining: Number.MAX_SAFE_INTEGER,
-	}) as RuntimeToolTrace;
+	return {
+		...trace,
+		...(trace.nativeCallIds ? { nativeCallIds: [...trace.nativeCallIds] } : {}),
+		...(trace.emittedImages
+			? { emittedImages: trace.emittedImages.map((img) => ({ ...img })) }
+			: {}),
+		...(trace.result
+			? {
+					result: {
+						...trace.result,
+						content: trace.result.content.map((item) => ({ ...item })),
+					},
+				}
+			: {}),
+	};
 }
 
 export function boundRuntimeToolResult(

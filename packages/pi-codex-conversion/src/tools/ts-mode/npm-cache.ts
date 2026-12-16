@@ -7,10 +7,14 @@ import { acquireDirectoryLock } from "./directory-lock.ts";
 
 export const runImportCommand = promisify(execFile);
 
+const verifiedNpmInstalls = new Map<string, string>();
+let cachedWindowsNpmCli: string | undefined;
+
 async function resolveWindowsNpmCli({
 	execPath,
 	env,
 }: Pick<NodeJS.Process, "execPath" | "env">): Promise<string> {
+	if (cachedWindowsNpmCli) return cachedWindowsNpmCli;
 	const fromNpm = env["npm_execpath"];
 	const candidates =
 		fromNpm &&
@@ -34,7 +38,10 @@ async function resolveWindowsNpmCli({
 		const info = await stat(candidate).catch((error: NodeJS.ErrnoException) => {
 			if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
 		});
-		if (info?.isFile()) return candidate;
+		if (info?.isFile()) {
+			cachedWindowsNpmCli = candidate;
+			return candidate;
+		}
 	}
 	throw new Error(
 		"npm not found. Install npm with Node.js or add its directory to PATH, then retry.",
@@ -54,6 +61,34 @@ function parseExactNpmImport(specifier: string): {
 	return { name: match[1]!, version: match[2]!, subpath: match[3] ?? "" };
 }
 
+async function isAlreadyInstalled(
+	cwd: string,
+	name: string,
+	version: string,
+	identity: string,
+): Promise<boolean> {
+	const manifest = join(cwd, "node_modules", name, "package.json");
+	const completed = join(cwd, ".installed");
+	try {
+		const [manifestText, marker] = await Promise.all([
+			readFile(manifest, "utf8"),
+			readFile(completed, "utf8"),
+		]);
+		if (marker !== identity) return false;
+		const value: unknown = JSON.parse(manifestText);
+		return (
+			!!value &&
+			typeof value === "object" &&
+			"version" in value &&
+			value.version === version
+		);
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT")
+			return false;
+		throw error;
+	}
+}
+
 /** Approval belongs to the existing user/agent import contract, not an invented install-time prompt. */
 export async function cacheExactNpmImport(
 	specifier: string,
@@ -64,10 +99,20 @@ export async function cacheExactNpmImport(
 	signal?.throwIfAborted();
 	const { name, version, subpath } = parseExactNpmImport(specifier);
 	const identity = `${name}@${version}`;
+	const cacheKey = `${cacheDir}\0${identity}`;
+	const cachedCwd = verifiedNpmInstalls.get(cacheKey);
+	if (cachedCwd) return { cwd: cachedCwd, bare: `${name}${subpath}` };
+
 	const cwd = join(
 		cacheDir,
 		createHash("sha256").update(identity).digest("hex"),
 	);
+	// Exact-version installs are immutable once .installed is written; lock-free fast path.
+	if (await isAlreadyInstalled(cwd, name, version, identity)) {
+		verifiedNpmInstalls.set(cacheKey, cwd);
+		return { cwd, bare: `${name}${subpath}` };
+	}
+
 	await mkdir(cwd, { recursive: true, mode: 0o700 });
 	const lock = await acquireDirectoryLock(`${cwd}.lock`, {
 		waitMs: 180_000,
@@ -76,24 +121,10 @@ export async function cacheExactNpmImport(
 		signal,
 	});
 	try {
-		const manifest = join(cwd, "node_modules", name, "package.json");
-		const completed = join(cwd, ".installed");
-		let installed = false;
-		try {
-			const value: unknown = JSON.parse(await readFile(manifest, "utf8"));
-			installed =
-				!!value &&
-				typeof value === "object" &&
-				"version" in value &&
-				value.version === version &&
-				(await readFile(completed, "utf8")) === identity;
-		} catch (error) {
-			if (
-				!(error instanceof Error && "code" in error && error.code === "ENOENT")
-			)
-				throw error;
-		}
+		const installed = await isAlreadyInstalled(cwd, name, version, identity);
 		if (!installed) {
+			const manifest = join(cwd, "node_modules", name, "package.json");
+			const completed = join(cwd, ".installed");
 			await writeFile(
 				join(cwd, "package.json"),
 				JSON.stringify({
@@ -138,8 +169,9 @@ export async function cacheExactNpmImport(
 				throw new Error(`Installed version does not match ${identity}`);
 			await writeFile(completed, identity, { mode: 0o600 });
 		}
+		verifiedNpmInstalls.set(cacheKey, cwd);
 		return { cwd, bare: `${name}${subpath}` };
 	} finally {
-		lock.release();
+		await lock.release();
 	}
 }

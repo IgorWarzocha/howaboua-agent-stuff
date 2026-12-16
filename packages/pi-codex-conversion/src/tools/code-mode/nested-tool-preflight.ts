@@ -52,8 +52,9 @@ export function registerCodeModePreflightBroker(
 		completions.clear();
 	});
 	announce();
-	return {
-		async complete(call) {
+	const complete = Object.assign(
+		async (call: Parameters<CodeModeToolCompletion>[0]) => {
+			if (completions.size === 0) return;
 			for (const completion of [...completions]) {
 				if (!active) break;
 				try {
@@ -69,7 +70,14 @@ export function registerCodeModePreflightBroker(
 				}
 			}
 		},
+		{
+			hasSubscribers: () => active && completions.size > 0,
+		},
+	);
+	return {
+		complete,
 		async run(call) {
+			if (preflights.size === 0) return;
 			for (const preflight of [...preflights]) {
 				call.signal.throwIfAborted();
 				const pending = Promise.resolve().then(() =>

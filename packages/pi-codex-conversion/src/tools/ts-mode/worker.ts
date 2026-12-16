@@ -1,21 +1,26 @@
+import { parse as parseJs, type AnyNode } from "acorn";
 import { inspect } from "node:util";
 import { serialize } from "node:v8";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
 	CheckpointRestoreError,
 	checkpointRoots,
+	emptyState,
 	PortableGraph,
 } from "./portable-state.ts";
 import { LiveEvaluator } from "./live-evaluator.ts";
+import { formatCommandOutput } from "../code-mode/command-output.ts";
 import {
 	createAudioOutput,
 	createContentOutput,
 } from "../code-mode/content-output.ts";
+import type { RuntimeContentItem } from "../code-mode/types.ts";
 import type {
 	TsWorkerCommand,
 	TsWorkerEnvelope,
 	TsWorkerInput,
 	TsWorkerMessage,
+	TsWorkerToolsConfig,
 } from "./worker-protocol.ts";
 
 if (!process.send) throw new Error("TS execution requires a worker channel");
@@ -53,6 +58,177 @@ const liveToolResults = new WeakMap<object, string>();
 let liveConsoleOutput: (text: string) => void = () => {};
 let restoreFailure: string | undefined;
 let failedRestoreBindings: string[] = [];
+let cachedToolsVersion = -1;
+let cachedToolsConfig: TsWorkerToolsConfig = {
+	toolNames: {},
+	toolMetadata: [],
+	outputHints: {},
+};
+let cachedLiveToolsObject: Record<string, unknown> | undefined;
+let cachedLiveAllTools: unknown;
+let lastCommittedBytes: Buffer | undefined;
+let lastCommittedSkipped: { name: string; reason: string }[] = [];
+let lastCommittedSkippedNames = new Set<string>();
+let lastCommittedTotalBindingCount = 0;
+let lastCommittedHasExoticNodes = false;
+let lastLiveBindings: Record<
+	string,
+	import("./portable-state.ts").BindingRecipe
+> = {};
+let liveStoreAllPrimitives = true;
+let activeLiveDispatchHooks: (
+	type: "startup" | "tool_result",
+	event: unknown,
+) => Promise<void> = async () => {};
+let activeLiveText: (value: unknown) => void = () => {};
+let activeLiveImage: (value: unknown, detail?: unknown) => void = () => {};
+let activeLiveAudio: (value: unknown) => void = () => {};
+let activeLiveContent: (value: unknown) => void = () => {};
+let activeLiveGeneratedImage: (value: unknown) => void = () => {};
+let activeLiveNotify: (value: unknown) => void = () => {};
+let activeLiveStore: (key: string, value: unknown) => void = () => {};
+let activeLiveLoad: (key: string) => unknown = () => undefined;
+
+const PURE_CALL_IDENTIFIERS = new Set([
+	"text",
+	"load",
+	"String",
+	"Number",
+	"Boolean",
+	"BigInt",
+	"parseInt",
+	"parseFloat",
+	"isNaN",
+	"isFinite",
+	"encodeURIComponent",
+	"decodeURIComponent",
+]);
+const PURE_MEMBER_OBJECTS = new Set(["Math", "Number", "console"]);
+const BLOCKED_READONLY_IDENTIFIERS = new Set([
+	"globalThis",
+	"Reflect",
+	"Proxy",
+	"eval",
+	"Function",
+	"store",
+	"tools",
+	"exit",
+]);
+
+function isProvablyReadOnlyCell(
+	javascript: string,
+	bindings: Record<string, unknown>,
+	skippedNames: ReadonlySet<string>,
+): boolean {
+	// Quick pre-filter: skip AST parse if obviously mutating or empty.
+	if (!javascript.trim()) return true;
+	let program: ReturnType<typeof parseJs>;
+	try {
+		program = parseJs(javascript, {
+			ecmaVersion: "latest",
+			sourceType: "script",
+			allowAwaitOutsideFunction: true,
+		});
+	} catch {
+		return false;
+	}
+	let safe = true;
+	const walk = (node: unknown, parent?: AnyNode): void => {
+		if (!safe || !node || typeof node !== "object") return;
+		if (Array.isArray(node)) {
+			for (let i = 0; i < node.length && safe; i++) walk(node[i], parent);
+			return;
+		}
+		const n = node as AnyNode;
+		switch (n.type) {
+			case "AssignmentExpression":
+			case "UpdateExpression":
+			case "NewExpression":
+			case "AwaitExpression":
+			case "YieldExpression":
+			case "TaggedTemplateExpression":
+			case "WithStatement":
+			case "FunctionDeclaration":
+			case "FunctionExpression":
+			case "ArrowFunctionExpression":
+			case "ClassDeclaration":
+			case "ClassExpression":
+			case "ImportExpression":
+			case "ForInStatement":
+			case "ForOfStatement":
+				safe = false;
+				return;
+			case "UnaryExpression":
+				if (n.operator === "delete") {
+					safe = false;
+					return;
+				}
+				break;
+			case "CallExpression": {
+				const callee = n.callee;
+				if (callee.type === "Identifier") {
+					if (
+						!PURE_CALL_IDENTIFIERS.has(callee.name) ||
+						Object.hasOwn(bindings, callee.name)
+					) {
+						safe = false;
+						return;
+					}
+				} else if (
+					callee.type === "MemberExpression" &&
+					!callee.computed &&
+					callee.object.type === "Identifier" &&
+					callee.property.type === "Identifier"
+				) {
+					const objName = callee.object.name;
+					const propName = callee.property.name;
+					const allowed =
+						(PURE_MEMBER_OBJECTS.has(objName) &&
+							!Object.hasOwn(bindings, objName)) ||
+						(objName === "Array" &&
+							propName === "isArray" &&
+							!Object.hasOwn(bindings, "Array")) ||
+						(objName === "Object" &&
+							propName === "keys" &&
+							!Object.hasOwn(bindings, "Object"));
+					if (!allowed) {
+						safe = false;
+						return;
+					}
+				} else {
+					safe = false;
+					return;
+				}
+				break;
+			}
+			case "Identifier": {
+				const isPropertyName =
+					parent &&
+					parent.type === "MemberExpression" &&
+					!parent.computed &&
+					parent.property === n;
+				if (!isPropertyName) {
+					if (
+						BLOCKED_READONLY_IDENTIFIERS.has(n.name) ||
+						skippedNames.has(n.name)
+					) {
+						safe = false;
+						return;
+					}
+				}
+				break;
+			}
+		}
+		for (const key in n) {
+			if (key === "type" || key === "start" || key === "end") continue;
+			const child = (n as unknown as Record<string, unknown>)[key];
+			if (child && typeof child === "object") walk(child, n);
+		}
+	};
+	walk(program);
+	return safe;
+}
+
 process.on("message", (reply: TsWorkerCommand) => {
 	if ("kind" in reply) {
 		if (activeRun !== undefined || (started && reply.input.mode !== "live"))
@@ -103,19 +279,67 @@ function request(
 function stringify(value: unknown): string {
 	if (typeof value === "string") return value;
 	try {
-		return (
-			JSON.stringify(
-				value,
-				(_key, item: unknown) => (typeof item === "bigint" ? `${item}n` : item),
-				2,
-			) ?? String(value)
-		);
+		return JSON.stringify(value, null, 2) ?? String(value);
 	} catch {
-		return inspect(value, { depth: 8, maxArrayLength: 1000 });
+		try {
+			return (
+				JSON.stringify(
+					value,
+					(_key, item: unknown) =>
+						typeof item === "bigint" ? `${item}n` : item,
+					2,
+				) ?? String(value)
+			);
+		} catch {
+			return inspect(value, { depth: 8, maxArrayLength: 1000 });
+		}
 	}
 }
 function record(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function buildToolsProxy(
+	toolNames: Record<string, string>,
+	live: boolean,
+	toolResults: WeakMap<object, string>,
+	dispatch: (type: "startup" | "tool_result", event: unknown) => Promise<void>,
+): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	for (const [exposed, name] of Object.entries(toolNames)) {
+		out[exposed] = async (...args: unknown[]) => {
+			const toolInput = args.length <= 1 ? args[0] : args;
+			let value: unknown;
+			try {
+				if (hookContext.getStore() === "startup")
+					throw new Error(
+						"Tools are unavailable in startup hooks. Run tool-dependent work in a normal cell after startup",
+					);
+				value = await request("tool", name, toolInput);
+				if (live && evaluator) value = evaluator.values.clone(value);
+			} catch (cause) {
+				await dispatch("tool_result", {
+					type: "tool_result",
+					toolName: name,
+					input: toolInput,
+					status: "error",
+					error: cause instanceof Error ? cause.message : String(cause),
+				});
+				throw live && evaluator ? evaluator.values.error(cause) : cause;
+			}
+			if (typeof value === "object" && value !== null)
+				toolResults.set(value, name);
+			await dispatch("tool_result", {
+				type: "tool_result",
+				toolName: name,
+				input: toolInput,
+				status: "success",
+				result: value,
+			});
+			return value;
+		};
+	}
+	return out;
 }
 
 async function run(input: TsWorkerInput): Promise<void> {
@@ -131,29 +355,34 @@ async function run(input: TsWorkerInput): Promise<void> {
 		});
 		return;
 	}
+	const toolsChanged =
+		input.tools !== undefined && input.toolsVersion !== cachedToolsVersion;
+	if (input.tools !== undefined) {
+		cachedToolsConfig = input.tools;
+		cachedToolsVersion = input.toolsVersion;
+	}
+	const toolsConfig = cachedToolsConfig;
+
 	const graph = live ? liveGraph : new PortableGraph();
-	const initialGlobals = new Set(Reflect.ownKeys(globalThis));
 	let outputChars = 0;
 	let outputItems = 0;
 	let outputTruncated = false;
-	const emit = (
-		items: import("../code-mode/types.ts").RuntimeContentItem[],
-	): void => {
-		if (outputTruncated) return;
-		for (const item of items) {
+	const emit = (items: RuntimeContentItem[]): void => {
+		if (outputTruncated || items.length === 0) return;
+		const batch: RuntimeContentItem[] = [];
+		for (let i = 0; i < items.length; i++) {
+			const item = items[i]!;
 			const size = item.text?.length ?? item.image_url?.length ?? 0;
 			if (outputChars + size > 32 * 1024 * 1024 || outputItems >= 10000) {
 				outputTruncated = true;
-				send({
-					kind: "output",
-					items: [{ type: "input_text", text: "[TS cell output truncated]" }],
-				});
+				batch.push({ type: "input_text", text: "[TS cell output truncated]" });
 				break;
 			}
 			outputChars += size;
 			outputItems++;
-			send({ kind: "output", items: [item] });
+			batch.push(item);
 		}
+		if (batch.length > 0) send({ kind: "output", items: batch });
 	};
 	if (live)
 		liveConsoleOutput = (text) => {
@@ -161,24 +390,21 @@ async function run(input: TsWorkerInput): Promise<void> {
 				emit([{ type: "input_text", text }]);
 		};
 	const toolResults = live ? liveToolResults : new WeakMap<object, string>();
-	const formatCommand: (
-		value: Record<string, unknown>,
-		plain: boolean,
-		// oxlint-disable-next-line typescript/no-implied-eval -- The TS execution worker intentionally evaluates compiled cells.
-	) => string = new Function(`return (${input.commandFormatter});`)();
 	const moduleCache = live ? liveModuleCache : new Map<string, unknown>();
 	const moduleBindings = live ? liveModuleBindings : new Map<string, unknown>();
 	const importModule = async (
 		specifier: string,
 		options?: ImportCallOptions,
 	): Promise<unknown> => {
-		const bindingKey = JSON.stringify([specifier, options]);
+		const bindingKey = options
+			? JSON.stringify([specifier, options])
+			: specifier;
 		const bound = moduleBindings.get(bindingKey);
 		if (bound) return bound;
 		const resolved = await request("import", specifier, undefined);
 		if (typeof resolved !== "string")
 			throw new Error("TS import resolution did not return a module URL");
-		const key = JSON.stringify([resolved, options]);
+		const key = options ? JSON.stringify([resolved, options]) : resolved;
 		const module: unknown =
 			moduleCache.get(key) ?? (await import(resolved, options));
 		moduleCache.set(key, module);
@@ -196,10 +422,10 @@ async function run(input: TsWorkerInput): Promise<void> {
 	};
 	const text = (value: unknown): void => {
 		const toolName = record(value) ? toolResults.get(value) : undefined;
-		const hint = toolName ? input.outputHints[toolName] : undefined;
+		const hint = toolName ? toolsConfig.outputHints[toolName] : undefined;
 		const output =
 			hint && record(value) && typeof value["output"] === "string"
-				? formatCommand(value, hint === "plain-command")
+				? formatCommandOutput(value, hint === "plain-command")
 				: stringify(value);
 		emit([{ type: "input_text", text: output }]);
 	};
@@ -264,14 +490,19 @@ async function run(input: TsWorkerInput): Promise<void> {
 		event: unknown,
 	): Promise<void> => {
 		if (hookContext.getStore()) return;
-		const selected = (live ? liveHooks : hooks).filter(
-			(hook) => hook.type === type,
-		);
+		const activeList = live ? liveHooks : hooks;
+		if (
+			activeList.length === 0 &&
+			!(type === "startup" && live && startupFailure)
+		)
+			return;
+		const selected = activeList.filter((hook) => hook.type === type);
 		if (type === "startup" && live && startupFailure) {
 			if (selected.some((hook) => hook.name === startupFailure?.name))
 				throw new Error(startupFailure.message);
 			startupFailure = undefined;
 		}
+		if (selected.length === 0) return;
 		await hookContext.run(type, async () => {
 			for (const hook of selected) {
 				if (type === "startup" && live && completedStartupHooks.has(hook.name))
@@ -296,210 +527,220 @@ async function run(input: TsWorkerInput): Promise<void> {
 			}
 		});
 	};
-	const tools = Object.fromEntries(
-		Object.entries(input.toolNames).map(([exposed, name]) => [
-			exposed,
-			async (...args: unknown[]) => {
-				const toolInput = args.length <= 1 ? args[0] : args;
-				let value: unknown;
-				try {
-					if (hookContext.getStore() === "startup")
-						throw new Error(
-							"Tools are unavailable in startup hooks. Run tool-dependent work in a normal cell after startup",
-						);
-					value = await request("tool", name, toolInput);
-					if (live && evaluator) value = evaluator.values.clone(value);
-				} catch (cause) {
-					await dispatchHooks("tool_result", {
-						type: "tool_result",
-						toolName: name,
-						input: toolInput,
-						status: "error",
-						error: cause instanceof Error ? cause.message : String(cause),
-					});
-					throw live && evaluator ? evaluator.values.error(cause) : cause;
-				}
-				if (typeof value === "object" && value !== null)
-					toolResults.set(value, name);
-				await dispatchHooks("tool_result", {
-					type: "tool_result",
-					toolName: name,
-					input: toolInput,
-					status: "success",
-					result: value,
-				});
-				return value;
-			},
-		]),
-	);
-	const restore =
-		input.restore ?? (!live || !evaluator ? input.state : undefined);
-	const restoredState = restore ?? {
-		...input.state,
-		bindings: {},
-		roots: {},
-		nodes: {},
-	};
-	const recipes: Record<string, unknown> = {};
-	for (const binding of Object.values(restoredState.bindings)) {
-		if (!binding.module) continue;
-		const module = await importModule(
-			binding.module.specifier,
-			binding.module.attributes
-				? { with: binding.module.attributes }
-				: undefined,
-		);
+	if (live) activeLiveDispatchHooks = dispatchHooks;
+
+	const resolveModuleNode = (
+		node: Extract<
+			import("./portable-state.ts").PortableNode,
+			{ kind: "module" }
+		>,
+	): unknown => {
+		const key = node.attributes
+			? JSON.stringify([node.specifier, { with: node.attributes }])
+			: node.specifier;
+		const module = moduleBindings.get(key);
 		if (typeof module !== "object" || module === null)
-			throw new Error(`Cannot restore module binding ${binding.name}`);
-		recipes[binding.name] =
-			binding.module.imported === "*"
-				? module
-				: Reflect.get(module, binding.module.imported);
-	}
-	for (const node of Object.values(restoredState.nodes))
-		if (node.kind === "module")
-			await importModule(
-				node.specifier,
-				node.attributes ? { with: node.attributes } : undefined,
+			throw new Error(`Cannot restore module ${node.specifier}`);
+		return node.imported === "*" ? module : Reflect.get(module, node.imported);
+	};
+
+	const prepareRestoredModules = async (
+		restoredState: import("./portable-state.ts").PortableState,
+	): Promise<Record<string, unknown>> => {
+		const recipes: Record<string, unknown> = {};
+		for (const binding of Object.values(restoredState.bindings)) {
+			if (!binding.module) continue;
+			const module = await importModule(
+				binding.module.specifier,
+				binding.module.attributes
+					? { with: binding.module.attributes }
+					: undefined,
 			);
-	const retained = Object.values(restoredState.bindings).filter(
-		(binding) => binding.kind !== "type",
-	);
-	// Data is decoded after all recipe functions exist; functions close over these real lexical bindings.
-	const lexicalPrelude = retained
-		.filter((binding) => binding.source)
-		.map((binding) => {
-			const recipe = `__recipes[${JSON.stringify(binding.name)}]`;
-			return `${recipe} = __tsPrepareRecipe(${JSON.stringify(binding.name)}, ${binding.source}, ${binding.kind === "function"});`;
-		})
-		.join("\n");
-	const deferred = new Set(checkpointRoots(restoredState));
-	const declarations = (late: boolean): string =>
-		retained
-			.filter((binding) => deferred.has(binding.name) === late)
-			.map(
-				(binding) =>
-					`${binding.kind === "const" || binding.kind === "import" ? "const" : "let"} ${binding.name} = __values[${JSON.stringify(binding.name)}];`,
-			)
-			.join("\n");
-	const dataPrelude = declarations(false);
-	const checkpointPrelude = declarations(true);
-	// Older notebooks may already own this name; preserve their value and closures.
-	const contentPrelude = retained.some((binding) => binding.name === "content")
-		? ""
-		: "const content = __tsContent;\n";
-	const names = Object.keys(input.bindings).filter(
-		(name) => input.bindings[name]?.kind !== "type",
-	);
+			if (typeof module !== "object" || module === null)
+				throw new Error(`Cannot restore module binding ${binding.name}`);
+			recipes[binding.name] =
+				binding.module.imported === "*"
+					? module
+					: Reflect.get(module, binding.module.imported);
+		}
+		for (const node of Object.values(restoredState.nodes))
+			if (node.kind === "module")
+				await importModule(
+					node.specifier,
+					node.attributes ? { with: node.attributes } : undefined,
+				);
+		return recipes;
+	};
+
+	const pinSet = new Set(input.state.pins);
 	const hookBindings = Object.values(input.bindings)
-		.filter(
-			(binding) => binding.hook && input.state.pins.includes(binding.name),
-		)
+		.filter((binding) => binding.hook && pinSet.has(binding.name))
 		.sort((a, b) => a.name.localeCompare(b.name));
-	const body = `"use strict";\n${contentPrelude}${lexicalPrelude}\nconst __decoded = __decode(__recipes); const __values = __decoded.values;\n${dataPrelude}\nawait __decoded.restoreCheckpoints(name => eval(name));\n${checkpointPrelude}\nawait __tsInitializeHooks({${hookBindings.map((binding) => binding.name).join(",")}});\n${input.javascript}\nreturn {${names.join(",")}};`;
-	const AsyncFunction: new (
-		...parameters: string[]
-	) => (...args: unknown[]) => Promise<Record<string, unknown>> =
-		Object.getPrototypeOf(async function () {}).constructor;
-	let storeValues: Record<string, unknown> = {};
+
+	let storeValues: Record<string, unknown> = live ? liveStore : {};
+	let storeDirty = false;
 	const store = (key: string, value: unknown): void => {
-		Object.defineProperty(storeValues, key, {
-			value,
-			enumerable: true,
-			writable: true,
-			configurable: true,
-		});
+		const isPrim =
+			value === null ||
+			value === undefined ||
+			(typeof value !== "object" && typeof value !== "function");
+		if (
+			!isPrim ||
+			!Object.hasOwn(storeValues, key) ||
+			!Object.is(storeValues[key], value)
+		) {
+			storeDirty = true;
+		}
+		if (!isPrim && live) liveStoreAllPrimitives = false;
+		if (key === "__proto__") {
+			Object.defineProperty(storeValues, key, {
+				value,
+				enumerable: true,
+				writable: true,
+				configurable: true,
+			});
+		} else {
+			storeValues[key] = value;
+		}
 	};
 	const load = (key: string): unknown =>
 		Object.hasOwn(storeValues, key) ? storeValues[key] : undefined;
+
 	if (live) {
-		storeValues = liveStore;
-		const decode = (
-			resolved: Record<string, unknown>,
-		): ReturnType<PortableGraph["decode"]> => {
-			const decoded = graph.decode(
-				restoredState,
-				(name) => resolved[name],
-				(node) => {
-					const module = moduleBindings.get(
-						JSON.stringify([
-							node.specifier,
-							node.attributes ? { with: node.attributes } : undefined,
-						]),
-					);
-					if (typeof module !== "object" || module === null)
-						throw new Error(`Cannot restore module ${node.specifier}`);
-					return node.imported === "*"
-						? module
-						: Reflect.get(module, node.imported);
-				},
-			);
-			if (record(decoded.values["__tsStore"]))
-				storeValues = decoded.values["__tsStore"];
-			return decoded;
-		};
+		const restore = input.restore ?? (!evaluator ? input.state : undefined);
+		const firstInit = !evaluator;
 		if (!evaluator) {
-			evaluator = new LiveEvaluator((text) => liveConsoleOutput(text));
+			evaluator = new LiveEvaluator((chunk) => liveConsoleOutput(chunk));
 			graph.registerRealm(evaluator.intrinsics);
 		}
-		evaluator.install({
-			__recipes: recipes,
-			__tsImport: async (specifier: string, options?: ImportCallOptions) => {
-				try {
-					return await importModule(specifier, options);
-				} catch (cause) {
-					throw evaluator?.values.error(cause);
-				}
-			},
-			__tsPrepareRecipe: (name: string, value: unknown, forceName: boolean) => {
-				if (typeof value === "function" && (forceName || !value.name))
-					Object.defineProperty(value, "name", {
-						value: name,
-						configurable: true,
-					});
-				return value;
-			},
-			__tsRegisterRecipe: (name: string, value: unknown) => {
-				if (typeof value === "function" && !value.name)
-					Object.defineProperty(value, "name", {
-						value: name,
-						configurable: true,
-					});
-				graph.registerRecipe(value, name);
-				return value;
-			},
-			tools,
-			ALL_TOOLS: evaluator.values.clone(input.toolMetadata),
-			text,
-			image,
-			audio,
-			content,
-			generatedImage,
-			notify: (value: unknown) =>
-				send({ kind: "notify", text: stringify(value) }),
-			exit: () => {
-				throw new Error("TS cell exited; earlier live mutations remain");
-			},
-			store,
-			load,
-		});
+		activeLiveText = text;
+		activeLiveImage = image;
+		activeLiveAudio = audio;
+		activeLiveContent = content;
+		activeLiveGeneratedImage = generatedImage;
+		activeLiveNotify = (value: unknown) =>
+			send({ kind: "notify", text: stringify(value) });
+		activeLiveStore = store;
+		activeLiveLoad = load;
+		const needToolsInstall = toolsChanged || !cachedLiveToolsObject;
+		if (needToolsInstall) {
+			cachedLiveToolsObject = buildToolsProxy(
+				toolsConfig.toolNames,
+				true,
+				toolResults,
+				(type, event) => activeLiveDispatchHooks(type, event),
+			);
+			cachedLiveAllTools = evaluator.values.clone(toolsConfig.toolMetadata);
+		}
+		let recipes: Record<string, unknown> = {};
+		if (restore) {
+			recipes = await prepareRestoredModules(restore);
+		}
+		if (firstInit) {
+			evaluator.install({
+				...(restore ? { __recipes: recipes } : {}),
+				__tsImport: async (specifier: string, options?: ImportCallOptions) => {
+					try {
+						return await importModule(specifier, options);
+					} catch (cause) {
+						throw evaluator?.values.error(cause);
+					}
+				},
+				__tsPrepareRecipe: (
+					name: string,
+					value: unknown,
+					forceName: boolean,
+				) => {
+					if (typeof value === "function" && (forceName || !value.name))
+						Object.defineProperty(value, "name", {
+							value: name,
+							configurable: true,
+						});
+					return value;
+				},
+				__tsRegisterRecipe: (name: string, value: unknown) => {
+					if (typeof value === "function" && !value.name)
+						Object.defineProperty(value, "name", {
+							value: name,
+							configurable: true,
+						});
+					graph.registerRecipe(value, name);
+					return value;
+				},
+				exit: () => {
+					throw new Error("TS cell exited; earlier live mutations remain");
+				},
+				tools: cachedLiveToolsObject,
+				ALL_TOOLS: cachedLiveAllTools,
+				text: (value: unknown) => activeLiveText(value),
+				image: (value: unknown, detail?: unknown) =>
+					activeLiveImage(value, detail),
+				audio: (value: unknown) => activeLiveAudio(value),
+				content: (value: unknown) => activeLiveContent(value),
+				generatedImage: (value: unknown) => activeLiveGeneratedImage(value),
+				notify: (value: unknown) => activeLiveNotify(value),
+				store: (key: string, value: unknown) => activeLiveStore(key, value),
+				load: (key: string) => activeLiveLoad(key),
+			});
+		} else if (restore || needToolsInstall) {
+			evaluator.install({
+				...(restore ? { __recipes: recipes } : {}),
+				...(needToolsInstall
+					? {
+							tools: cachedLiveToolsObject,
+							ALL_TOOLS: cachedLiveAllTools,
+						}
+					: {}),
+			});
+		}
 		let error: string | undefined;
 		let sourceStarted = false;
 		try {
 			if (restore) {
+				const retained = Object.values(restore.bindings).filter(
+					(binding) => binding.kind !== "type",
+				);
+				const deferred = new Set(checkpointRoots(restore));
 				try {
+					const lexicalPrelude = retained
+						.filter((binding) => binding.source)
+						.map(
+							(binding) =>
+								`__recipes[${JSON.stringify(binding.name)}] = __tsPrepareRecipe(${JSON.stringify(binding.name)}, ${binding.source}, ${binding.kind === "function"});`,
+						)
+						.join("\n");
 					if (lexicalPrelude) await evaluator.evaluate(lexicalPrelude);
-					const decoded = decode(recipes);
+					const decoded = graph.decode(
+						restore,
+						(name) => recipes[name],
+						resolveModuleNode,
+					);
+					if (record(decoded.values["__tsStore"])) {
+						storeValues = decoded.values["__tsStore"];
+						liveStoreAllPrimitives = Object.values(storeValues).every(
+							(val) =>
+								val === null ||
+								val === undefined ||
+								(typeof val !== "object" && typeof val !== "function"),
+						);
+					}
 					evaluator.install({ __restoredValues: decoded.values });
-					if (dataPrelude)
-						await evaluator.evaluate(
-							dataPrelude.replaceAll("__values[", "__restoredValues["),
-						);
+					const buildDecls = (late: boolean): string =>
+						retained
+							.filter((binding) => deferred.has(binding.name) === late)
+							.map(
+								(binding) =>
+									`${binding.kind === "const" || binding.kind === "import" ? "const" : "let"} ${binding.name} = __restoredValues[${JSON.stringify(binding.name)}];`,
+							)
+							.join("\n");
+					const dataPrelude = buildDecls(false);
+					if (dataPrelude) await evaluator.evaluate(dataPrelude);
 					await decoded.restoreCheckpoints((name) => recipes[name]);
-					if (checkpointPrelude)
-						await evaluator.evaluate(
-							checkpointPrelude.replaceAll("__values[", "__restoredValues["),
-						);
+					const checkpointPrelude = buildDecls(true);
+					if (checkpointPrelude) await evaluator.evaluate(checkpointPrelude);
+					lastLiveBindings = input.restore
+						? { ...lastLiveBindings, ...restore.bindings }
+						: restore.bindings;
 				} catch (cause) {
 					const message = `TS checkpoint restoration failed: ${cause instanceof Error ? cause.message : String(cause)}. The cell body did not run and the saved checkpoint was preserved. Unpin the affected checkpoint binding or reset before retrying`;
 					if (!input.restore) {
@@ -512,21 +753,27 @@ async function run(input: TsWorkerInput): Promise<void> {
 					throw new Error(message);
 				}
 			}
-			for (const binding of hookBindings) {
-				const invoke: unknown = await evaluator.evaluate(binding.name);
-				if (typeof invoke === "function" && binding.hook)
-					hooks.push({
-						name: binding.name,
-						type: binding.hook,
-						invoke: (event) => invoke(event),
-					});
+			if (hookBindings.length > 0) {
+				const hookNames = hookBindings.map((binding) => binding.name);
+				const readHooks = evaluator.readBindings(hookNames);
+				for (const binding of hookBindings) {
+					const invoke: unknown = readHooks.values[binding.name];
+					if (typeof invoke === "function" && binding.hook)
+						hooks.push({
+							name: binding.name,
+							type: binding.hook,
+							invoke: (event) => invoke(event),
+						});
+				}
 			}
 			if (!input.captureOnly && !startupFinished) {
-				await dispatchHooks("startup", { type: "startup" });
+				if (hooks.length > 0 || startupFailure)
+					await dispatchHooks("startup", { type: "startup" });
 				startupFinished = true;
 			}
 			if (!input.captureOnly) {
 				sourceStarted = true;
+				lastLiveBindings = input.bindings;
 				await evaluator.evaluate(input.javascript);
 			}
 		} catch (cause) {
@@ -553,25 +800,68 @@ async function run(input: TsWorkerInput): Promise<void> {
 			return;
 		}
 		liveStore = storeValues;
-		const values: Record<string, unknown> = {};
-		const unreadable: { name: string; reason: string }[] = [];
 		const captureBindings =
 			sourceStarted || input.captureOnly
 				? input.bindings
-				: input.state.bindings;
-		for (const name of names.filter((name) =>
-			Object.hasOwn(captureBindings, name),
-		)) {
-			try {
-				values[name] = await evaluator.evaluate(name);
-			} catch (cause) {
-				unreadable.push({
-					name,
-					reason: cause instanceof Error ? cause.message : String(cause),
-				});
+				: Object.keys(input.state.bindings).length > 0
+					? input.state.bindings
+					: lastLiveBindings;
+		const captureNames: string[] = [];
+		let totalBindingCount = 0;
+		for (const name in captureBindings) {
+			if (!Object.hasOwn(captureBindings, name)) continue;
+			totalBindingCount++;
+			if (captureBindings[name]?.kind !== "type") {
+				captureNames.push(name);
 			}
 		}
-		if (Object.keys(storeValues).length) values["__tsStore"] = storeValues;
+		const noNewBindings = totalBindingCount === lastCommittedTotalBindingCount;
+		if (
+			!error &&
+			sourceStarted &&
+			!input.captureOnly &&
+			!input.restore &&
+			lastCommittedBytes !== undefined &&
+			noNewBindings &&
+			hookBindings.length === 0
+		) {
+			// Fast path 1: zero bindings (including type bindings) and primitive-only store wasn't modified.
+			if (totalBindingCount === 0 && !storeDirty && liveStoreAllPrimitives) {
+				send({
+					kind: "live-done",
+					state: emptyState(),
+					unchanged: true,
+					sourceStarted,
+					skipped: lastCommittedSkipped,
+				});
+				return;
+			}
+			// Fast path 2: provably read-only cell over already-committed plain portable bindings.
+			if (
+				!storeDirty &&
+				!lastCommittedHasExoticNodes &&
+				!lastCommittedSkippedNames.has("__tsStore") &&
+				isProvablyReadOnlyCell(
+					input.javascript,
+					captureBindings,
+					lastCommittedSkippedNames,
+				)
+			) {
+				send({
+					kind: "live-done",
+					state: emptyState(),
+					unchanged: true,
+					sourceStarted,
+					skipped: lastCommittedSkipped,
+				});
+				return;
+			}
+		}
+		const { values, unreadable } = evaluator.readBindings(captureNames);
+		for (const _ in storeValues) {
+			values["__tsStore"] = storeValues;
+			break;
+		}
 		try {
 			await graph.prepareCheckpoints(values, captureBindings);
 			const capture = graph.capture(
@@ -580,22 +870,64 @@ async function run(input: TsWorkerInput): Promise<void> {
 				input.state.pins,
 				input.state.imports,
 			);
-			if (serialize(capture.state).byteLength > input.maxStateBytes)
+			const encodedBytes = serialize(capture.state);
+			if (encodedBytes.byteLength > input.maxStateBytes)
 				throw new Error(
 					"Notebook checkpoint exceeds the storage limit; release large bindings or retain less data before checkpointing",
 				);
 			const unreadableNames = new Set(unreadable.map(({ name }) => name));
+			const allSkipped = [
+				...unreadable,
+				...capture.skipped.filter(({ name }) => !unreadableNames.has(name)),
+			];
+			const hasLostPin = allSkipped.some(({ name }) => pinSet.has(name));
+			const canCommit =
+				!error && !input.captureOnly && !input.restore && !hasLostPin;
+			if (
+				canCommit &&
+				lastCommittedBytes !== undefined &&
+				encodedBytes.equals(lastCommittedBytes)
+			) {
+				lastCommittedSkipped = allSkipped;
+				lastCommittedSkippedNames = new Set(allSkipped.map(({ name }) => name));
+				lastCommittedTotalBindingCount = totalBindingCount;
+				send({
+					kind: "live-done",
+					state: emptyState(),
+					unchanged: true,
+					sourceStarted,
+					skipped: allSkipped,
+				});
+				return;
+			}
+			if (canCommit) {
+				lastCommittedBytes = encodedBytes;
+				lastCommittedSkipped = allSkipped;
+				lastCommittedSkippedNames = new Set(allSkipped.map(({ name }) => name));
+				lastCommittedTotalBindingCount = totalBindingCount;
+				let hasExotic = false;
+				for (const id in capture.state.nodes) {
+					if (!Object.hasOwn(capture.state.nodes, id)) continue;
+					const kind = capture.state.nodes[id]!.kind;
+					if (kind === "recipe" || kind === "checkpoint" || kind === "module") {
+						hasExotic = true;
+						break;
+					}
+				}
+				lastCommittedHasExoticNodes = hasExotic;
+			} else {
+				lastCommittedBytes = undefined;
+			}
 			send({
 				kind: "live-done",
-				...capture,
+				state: emptyState(),
+				stateBytes: encodedBytes,
 				sourceStarted,
-				skipped: [
-					...unreadable,
-					...capture.skipped.filter(({ name }) => !unreadableNames.has(name)),
-				],
+				skipped: allSkipped,
 				...(error ? { error } : {}),
 			});
 		} catch (cause) {
+			lastCommittedBytes = undefined;
 			send({
 				kind: "live-done",
 				sourceStarted,
@@ -614,6 +946,50 @@ async function run(input: TsWorkerInput): Promise<void> {
 		}
 		return;
 	}
+
+	// Isolated execution mode (disposable worker)
+	const initialGlobals = new Set(Reflect.ownKeys(globalThis));
+	const tools = buildToolsProxy(
+		toolsConfig.toolNames,
+		false,
+		toolResults,
+		dispatchHooks,
+	);
+	const recipes = await prepareRestoredModules(input.state);
+	const retained = Object.values(input.state.bindings).filter(
+		(binding) => binding.kind !== "type",
+	);
+	// Data is decoded after all recipe functions exist; functions close over these real lexical bindings.
+	const lexicalPrelude = retained
+		.filter((binding) => binding.source)
+		.map((binding) => {
+			const recipe = `__recipes[${JSON.stringify(binding.name)}]`;
+			return `${recipe} = __tsPrepareRecipe(${JSON.stringify(binding.name)}, ${binding.source}, ${binding.kind === "function"});`;
+		})
+		.join("\n");
+	const deferred = new Set(checkpointRoots(input.state));
+	const declarations = (late: boolean): string =>
+		retained
+			.filter((binding) => deferred.has(binding.name) === late)
+			.map(
+				(binding) =>
+					`${binding.kind === "const" || binding.kind === "import" ? "const" : "let"} ${binding.name} = __values[${JSON.stringify(binding.name)}];`,
+			)
+			.join("\n");
+	const dataPrelude = declarations(false);
+	const checkpointPrelude = declarations(true);
+	// Older notebooks may already own this name; preserve their value and closures.
+	const contentPrelude = retained.some((binding) => binding.name === "content")
+		? ""
+		: "const content = __tsContent;\n";
+	const names = Object.keys(input.bindings).filter(
+		(name) => input.bindings[name]?.kind !== "type",
+	);
+	const body = `"use strict";\n${contentPrelude}${lexicalPrelude}\nconst __decoded = __decode(__recipes); const __values = __decoded.values;\n${dataPrelude}\nawait __decoded.restoreCheckpoints(name => eval(name));\n${checkpointPrelude}\nawait __tsInitializeHooks({${hookBindings.map((binding) => binding.name).join(",")}});\n${input.javascript}\nreturn {${names.join(",")}};`;
+	const AsyncFunction: new (
+		...parameters: string[]
+	) => (...args: unknown[]) => Promise<Record<string, unknown>> =
+		Object.getPrototypeOf(async function () {}).constructor;
 	const fn = new AsyncFunction(
 		"__recipes",
 		"__decode",
@@ -640,19 +1016,7 @@ async function run(input: TsWorkerInput): Promise<void> {
 			const decoded = graph.decode(
 				input.state,
 				(name) => resolved[name],
-				(node) => {
-					const module = moduleBindings.get(
-						JSON.stringify([
-							node.specifier,
-							node.attributes ? { with: node.attributes } : undefined,
-						]),
-					);
-					if (typeof module !== "object" || module === null)
-						throw new Error(`Cannot restore module ${node.specifier}`);
-					return node.imported === "*"
-						? module
-						: Reflect.get(module, node.imported);
-				},
+				resolveModuleNode,
 			);
 			const stored = decoded.values["__tsStore"];
 			if (record(stored)) storeValues = stored;
@@ -676,9 +1040,9 @@ async function run(input: TsWorkerInput): Promise<void> {
 				});
 			return value;
 		},
-		async (values: Record<string, unknown>) => {
+		async (hookValues: Record<string, unknown>) => {
 			for (const binding of hookBindings) {
-				const invoke = values[binding.name];
+				const invoke = hookValues[binding.name];
 				if (typeof invoke === "function" && binding.hook)
 					hooks.push({
 						name: binding.name,
@@ -689,7 +1053,7 @@ async function run(input: TsWorkerInput): Promise<void> {
 			await dispatchHooks("startup", { type: "startup" });
 		},
 		tools,
-		input.toolMetadata,
+		toolsConfig.toolMetadata,
 		text,
 		image,
 		audio,
@@ -725,9 +1089,10 @@ async function run(input: TsWorkerInput): Promise<void> {
 		input.state.pins,
 		input.state.imports,
 	);
-	if (serialize(candidate).byteLength > input.maxStateBytes)
+	const encodedBytes = serialize(candidate);
+	if (encodedBytes.byteLength > input.maxStateBytes)
 		throw new Error(
 			"Notebook retained state exceeds the storage limit; release large bindings or retain less data",
 		);
-	send({ kind: "done", state: candidate });
+	send({ kind: "done", state: emptyState(), stateBytes: encodedBytes });
 }
