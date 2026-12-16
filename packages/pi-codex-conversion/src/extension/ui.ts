@@ -162,12 +162,10 @@ export function registerCodexUi(
 		)
 			return;
 		if (reason === "output") {
-			if (runtime.backgroundWidget.folded) return;
 			if (renderTimer) return;
 			const generation = backgroundWidgetGeneration;
 			renderTimer = setTimeout(() => {
 				renderTimer = undefined;
-				if (runtime.backgroundWidget.folded) return;
 				renderBackgroundWidget(generation, true);
 			}, 250);
 			return;

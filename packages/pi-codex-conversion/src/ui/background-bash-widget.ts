@@ -28,7 +28,7 @@ export interface BackgroundBashWidgetState {
 
 interface BackgroundBashWidgetRenderCache {
 	ctx: ExtensionContext;
-	theme: ExtensionContext["ui"]["theme"];
+	palette: string;
 	folded: boolean;
 	lines: readonly string[] | undefined;
 	activeSessionId: number | undefined;
@@ -118,6 +118,15 @@ export function renderBackgroundBashWidget(
 	if (ctx.mode !== "tui") return;
 	const cache = renderCaches.get(state);
 	const theme = ctx.ui.theme;
+	// Pi keeps the theme proxy stable across palette changes.
+	const palette = (
+		["accent", "warning", "success", "error", "dim", "muted"] as const
+	)
+		.map((tone) => theme.fg(tone, " "))
+		.join("");
+	const samePalette = cache?.ctx === ctx && cache.palette === palette;
+	if (options?.outputOnly && state.folded && samePalette && cache.folded)
+		return;
 	const snapshots = sessions.listSessions(state.folded ? 0 : OUTPUT_TAIL_CHARS);
 	if (snapshots.length === 0) {
 		state.activeSessionId = undefined;
@@ -125,7 +134,7 @@ export function renderBackgroundBashWidget(
 		if (!cache || cache.ctx !== ctx || cache.lines !== undefined) {
 			renderCaches.set(state, {
 				ctx,
-				theme,
+				palette,
 				folded: true,
 				lines: undefined,
 				activeSessionId: undefined,
@@ -143,9 +152,7 @@ export function renderBackgroundBashWidget(
 		snapshots[0]!;
 	if (
 		options?.outputOnly &&
-		cache &&
-		cache.ctx === ctx &&
-		cache.theme === theme &&
+		samePalette &&
 		cache.folded === state.folded &&
 		cache.lines !== undefined &&
 		cache.activeSessionId === active.id &&
@@ -188,7 +195,7 @@ export function renderBackgroundBashWidget(
 	const unchanged = cache?.ctx === ctx && sameLines(cache.lines, lines);
 	renderCaches.set(state, {
 		ctx,
-		theme,
+		palette,
 		folded: state.folded,
 		lines,
 		activeSessionId: active.id,

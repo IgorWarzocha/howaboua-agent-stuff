@@ -134,9 +134,11 @@ function renderTrace(
 		cached.error === trace.error &&
 		cached.toolCallId === toolCallId &&
 		cached.programmatic === programmatic &&
-		Object.is(cached.input, rendererInput) &&
+		cached.inputRevision === captured.inputRevision &&
 		Object.is(cached.traceInput, trace.input) &&
-		sameRuntimeToolResult(cached.result, rendererResult) &&
+		(rendererResult
+			? sameRuntimeToolResult(cached.result?.deref(), rendererResult)
+			: !cached.result) &&
 		cached.expanded === options.expanded &&
 		cached.isPartial === options.isPartial &&
 		cached.showImages === showImages &&
@@ -289,9 +291,9 @@ function renderTrace(
 		error: trace.error,
 		toolCallId,
 		programmatic,
-		input: rendererInput,
+		inputRevision: captured.inputRevision,
 		traceInput: trace.input,
-		result: rendererResult,
+		result: rendererResult && new WeakRef(rendererResult),
 		expanded: options.expanded,
 		isPartial: options.isPartial,
 		showImages,

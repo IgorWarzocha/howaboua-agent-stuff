@@ -19,9 +19,9 @@ export interface RenderedTraceEntry {
 	error: string | undefined;
 	toolCallId: string;
 	programmatic: ProgrammaticCodeModeToolDefinition | undefined;
-	input: unknown;
+	inputRevision: symbol | undefined;
 	traceInput: unknown;
-	result: RuntimeToolResult | undefined;
+	result: WeakRef<RuntimeToolResult> | undefined;
 	expanded: boolean;
 	isPartial: boolean;
 	showImages: boolean;
@@ -49,6 +49,7 @@ export interface NestedRenderState {
 
 interface CapturedRenderValues {
 	input?: unknown;
+	inputRevision?: symbol;
 	result?: RuntimeToolTrace["result"];
 }
 
@@ -90,6 +91,7 @@ export class CodeModeNestedRenderStore {
 	captureInput(traceId: string, input: unknown): void {
 		const state = this.ensure(traceId);
 		state.input = input;
+		state.inputRevision = Symbol();
 		this.rebalance(traceId);
 	}
 

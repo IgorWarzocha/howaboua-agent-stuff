@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import {
 	type KeybindingHints,
 	truncateToVisualLines,
@@ -39,18 +40,19 @@ export function previewText(
 		);
 	}
 	if (isWhitespaceOnly(text)) return "";
-	const bounded = boundPreviewTail(text);
-	const preview = isWhitespaceOnly(bounded.tail)
-		? {
-				visualLines: Array.from({ length: PREVIEW_MAX_LINES }, () =>
-					" ".repeat(PREVIEW_WIDTH),
-				),
-				skippedCount: 0,
-			}
-		: truncateToVisualLines(bounded.tail, PREVIEW_MAX_LINES, PREVIEW_WIDTH, 0);
-	const skippedCount = bounded.skippedLines + preview.skippedCount;
-	if (skippedCount <= 0) return preview.visualLines.join("\n");
-	return `${theme.fg("muted", `... (${skippedCount} more lines, ${expandHint(hints)})`)}\n${preview.visualLines.join("\n")}`;
+	const { tail, clipped } = boundPreviewTail(text);
+	const { visualLines, skippedCount } = truncateToVisualLines(
+		tail,
+		PREVIEW_MAX_LINES,
+		PREVIEW_WIDTH,
+		0,
+	);
+	const body = visualLines.join("\n");
+	if (!clipped && !skippedCount) return body;
+	const hidden = clipped
+		? "more output"
+		: `${skippedCount} more ${skippedCount === 1 ? "line" : "lines"}`;
+	return `${theme.fg("muted", `... (${hidden}, ${expandHint(hints)})`)}\n${body}`;
 }
 
 function isWhitespaceOnly(text: string): boolean {
@@ -72,20 +74,15 @@ function isWhitespaceOnly(text: string): boolean {
 	return true;
 }
 
-function countNewlinesRange(text: string, start: number, end: number): number {
-	let count = 0;
-	let pos = start;
-	while (pos < end) {
-		const nl = text.indexOf("\n", pos);
-		if (nl === -1 || nl >= end) break;
-		count += 1;
-		pos = nl + 1;
-	}
-	return count;
-}
-
 function countLogicalLines(text: string): number {
-	return countNewlinesRange(text, 0, text.length) + 1;
+	let count = 1;
+	for (
+		let pos = text.indexOf("\n");
+		pos !== -1;
+		pos = text.indexOf("\n", pos + 1)
+	)
+		count++;
+	return count;
 }
 
 function sgrEndAt(text: string, start: number, limit: number): number {
@@ -143,48 +140,31 @@ function leadingAnsiPrefix(text: string, sliceStart: number): string {
 	return prefix;
 }
 
-function boundPreviewTail(text: string): {
-	tail: string;
-	skippedLines: number;
-} {
-	let pos = text.length;
-	let foundNewlines = 0;
-	while (foundNewlines < PREVIEW_MAX_LINES && pos > 0) {
-		const nl = text.lastIndexOf("\n", pos - 1);
-		if (nl === -1) break;
-		foundNewlines += 1;
-		pos = nl;
+function boundPreviewTail(text: string): { tail: string; clipped: boolean } {
+	let limit = PREVIEW_MAX_TAIL_CHARS;
+	if (text.length > limit && text.includes("\x1b")) {
+		// Allow extra space for colour codes. If even that window is mostly
+		// escapes, keep the text rather than clipping visible characters.
+		if (
+			text.length > PREVIEW_ANSI_SCAN_LIMIT &&
+			stripVTControlCharacters(text.slice(-PREVIEW_ANSI_SCAN_LIMIT)).length <
+				limit
+		)
+			text = stripVTControlCharacters(text);
+		else limit = PREVIEW_ANSI_SCAN_LIMIT;
 	}
-	let sliceStart = 0;
-	let skippedLines = 0;
-	if (foundNewlines === PREVIEW_MAX_LINES) {
-		sliceStart = pos + 1;
-		skippedLines = countNewlinesRange(text, 0, pos) + 1;
+	if (text.length <= limit) return { tail: text, clipped: false };
+	let cut = text.length - limit;
+	const code = text.charCodeAt(cut);
+	if (code >= 0xdc00 && code <= 0xdfff) cut += 1;
+	const prevEsc = text.lastIndexOf(ESC_CSI, cut);
+	if (prevEsc !== -1 && cut - prevEsc < 32) {
+		const end = sgrEndAt(text, prevEsc, text.length);
+		if (end > cut) cut = end;
 	}
-	if (text.length - sliceStart > PREVIEW_MAX_TAIL_CHARS) {
-		let cut = text.length - PREVIEW_MAX_TAIL_CHARS;
-		const code = text.charCodeAt(cut);
-		if (code >= 0xdc00 && code <= 0xdfff && cut + 1 < text.length) cut += 1;
-		const prevEsc = text.lastIndexOf(ESC_CSI, cut);
-		if (prevEsc !== -1 && cut - prevEsc < 32) {
-			const end = sgrEndAt(text, prevEsc, text.length);
-			if (end !== -1 && end > cut) cut = end;
-		}
-		if (cut > sliceStart) {
-			const droppedChars = cut - sliceStart;
-			const droppedNewlines = countNewlinesRange(text, sliceStart, cut);
-			skippedLines += Math.max(
-				droppedNewlines,
-				Math.ceil(droppedChars / PREVIEW_WIDTH),
-			);
-			sliceStart = cut;
-		}
-	}
-	if (sliceStart === 0) return { tail: text, skippedLines: 0 };
-	const prefix = leadingAnsiPrefix(text, sliceStart);
 	return {
-		tail: `${prefix}${text.slice(sliceStart)}`,
-		skippedLines,
+		tail: leadingAnsiPrefix(text, cut) + text.slice(cut),
+		clipped: true,
 	};
 }
 
