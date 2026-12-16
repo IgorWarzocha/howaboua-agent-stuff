@@ -1,0 +1,8 @@
+.hyperframes/
+*.hf-transaction-*/
+work-*/
+*.mp4
+**/composition/index.html
+**/assets/mix.wav
+**/assets/music.mp3
+**/assets/gsap.min.js
