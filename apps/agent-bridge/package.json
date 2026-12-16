@@ -12,6 +12,7 @@
     "check": "tsc --noEmit",
     "check:live": "node service.ts check:live",
     "check:connection": "node service.ts check:connection",
+    "restart:worker": "node service.ts restart",
     "restart": "systemctl --user reload agent-bridge.service && systemctl --user restart agent-bridge.service"
   },
   "devDependencies": {

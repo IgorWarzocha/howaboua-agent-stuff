@@ -75,6 +75,7 @@ export interface CodexTransportRecoveryDependencies {
 		context: TranscriptContext,
 		options: OpenAICodexStreamOptions | undefined,
 		responsesLite: boolean,
+		resolvedContext?: TranscriptContext | undefined,
 	) => Promise<ResponsesBody>;
 }
 
@@ -193,6 +194,20 @@ export class CodexTransportRequest<TApi extends Api> {
 		const websocketRequestId =
 			effectiveOptions?.sessionId || createCodexRequestId();
 
+		// Start model-catalog discovery in parallel with WS preconnect and body preparation.
+		const initialDiscoveryHeaders = effectiveOptions.headers;
+		const daybreakPrefetch = runtimeConfig
+			? resolveDaybreakAccess(
+					model,
+					effectiveOptions,
+					runtimeConfig.openai.daybreak,
+					model.id,
+				).then(
+					(value) => ({ ok: true as const, value }),
+					(error: unknown) => ({ ok: false as const, error }),
+				)
+			: undefined;
+
 		// Claim only the handshake. Warmup still waits for the final body.
 		if (
 			effectiveTransport !== "sse" &&
@@ -252,16 +267,24 @@ export class CodexTransportRequest<TApi extends Api> {
 			this.context,
 			effectiveOptions,
 			responsesLite,
+			this.resolvedContext,
 		);
-		const { body: preparedBody, canonicalHistory } =
-			effectiveOptions.canonicalCompaction
-				? { body: reconstructedBody, canonicalHistory: "compaction" as const }
-				: resolveCanonicalSessionRequest(
-						effectiveOptions.sessionId,
-						resolveCodexWebSocketUrl(model.baseUrl),
-						accountId,
-						reconstructedBody,
-					);
+		const {
+			body: preparedBody,
+			canonicalHistory,
+			validatedPrefix,
+		} = effectiveOptions.canonicalCompaction
+			? {
+					body: reconstructedBody,
+					canonicalHistory: "compaction" as const,
+					validatedPrefix: undefined,
+				}
+			: resolveCanonicalSessionRequest(
+					effectiveOptions.sessionId,
+					resolveCodexWebSocketUrl(model.baseUrl),
+					accountId,
+					reconstructedBody,
+				);
 		const body =
 			effectiveOptions.audioRecovery?.resume(preparedBody) ?? preparedBody;
 		if (hasRemoteCompactionV2Input(body.input))
@@ -304,12 +327,23 @@ export class CodexTransportRequest<TApi extends Api> {
 			}
 		}
 		if (runtimeConfig) {
-			const accessPrograms = await resolveDaybreakAccess(
-				model,
-				effectiveOptions,
-				runtimeConfig.openai.daybreak,
-				body.model,
-			);
+			let accessPrograms: Awaited<ReturnType<typeof resolveDaybreakAccess>>;
+			if (
+				daybreakPrefetch &&
+				effectiveOptions.headers === initialDiscoveryHeaders &&
+				body.model === model.id
+			) {
+				const prefetched = await daybreakPrefetch;
+				if (!prefetched.ok) throw prefetched.error;
+				accessPrograms = prefetched.value;
+			} else {
+				accessPrograms = await resolveDaybreakAccess(
+					model,
+					effectiveOptions,
+					runtimeConfig.openai.daybreak,
+					body.model,
+				);
+			}
 			delete body.access_programs;
 			if (accessPrograms) body.access_programs = accessPrograms;
 		}
@@ -351,6 +385,7 @@ export class CodexTransportRequest<TApi extends Api> {
 			reconstructedBody,
 			body,
 			canonicalHistory,
+			validatedPrefix,
 			baseSseHeaders,
 			websocketHeaders,
 			websocketBody,

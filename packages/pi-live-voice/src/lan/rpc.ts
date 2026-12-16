@@ -2,7 +2,7 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { remoteJsonValue } from "./remote-json.ts";
+import { remoteJsonValue } from "../shared/remote-json.ts";
 
 export interface LanRemoteRpcRequest {
 	id?: string | number | null;

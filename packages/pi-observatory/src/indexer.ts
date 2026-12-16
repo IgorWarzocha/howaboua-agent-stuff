@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { open, opendir, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { type FSWatcher, watch } from "node:fs";
+import { lstat, open, opendir, stat } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import type Database from "better-sqlite3";
 import { createIngestor } from "./ingest.ts";
 import { object } from "./normalise.ts";
@@ -12,6 +13,9 @@ import { withSource } from "./source-records.ts";
 const CHUNK_BYTES = 256 * 1024;
 const BATCH_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 32 * 1024 * 1024;
+const STAT_CONCURRENCY = 16;
+const PRIORITY_REFRESH_MS = 10_000;
+const DIR_CACHE_SAFETY_MS = 1_000;
 
 interface FileState {
 	id: number;
@@ -35,47 +39,110 @@ interface Candidate {
 	mtime: number;
 }
 
-async function discover(root: string, optional = false): Promise<Candidate[]> {
+interface CachedDirectory {
+	mtime: number;
+	subdirs: string[];
+	files: string[];
+}
+
+function isEnoent(error: unknown): boolean {
+	return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+async function mapBounded<T>(
+	items: readonly T[],
+	limit: number,
+	run: (item: T) => Promise<void>,
+): Promise<void> {
+	if (!items.length) return;
+	let cursor = 0;
+	const workers = Math.min(limit, items.length);
+	await Promise.all(
+		Array.from({ length: workers }, async () => {
+			while (cursor < items.length) {
+				const item = items[cursor++];
+				if (item !== undefined) await run(item);
+			}
+		}),
+	);
+}
+
+async function statCandidate(full: string): Promise<Candidate | undefined> {
+	try {
+		const info = await lstat(full);
+		if (!info.isFile()) return undefined;
+		return {
+			path: full,
+			identity: `${info.dev}:${info.ino}`,
+			size: info.size,
+			mtime: info.mtimeMs,
+		};
+	} catch (error) {
+		if (isEnoent(error)) return undefined;
+		throw error;
+	}
+}
+
+async function discover(
+	root: string,
+	optional = false,
+	dirCache?: Map<string, CachedDirectory>,
+	seenDirs?: Set<string>,
+): Promise<Candidate[]> {
 	const files: Candidate[] = [];
 	async function walk(path: string): Promise<void> {
-		let directory: Awaited<ReturnType<typeof opendir>>;
-		try {
-			directory = await opendir(path);
-		} catch (error) {
-			if (
-				optional &&
-				path === root &&
-				error instanceof Error &&
-				"code" in error &&
-				error.code === "ENOENT"
-			)
-				return;
-			throw error;
-		}
-		for await (const entry of directory) {
-			const full = join(path, entry.name);
-			if (entry.isDirectory()) await walk(full);
-			else if (entry.isFile() && entry.name.endsWith(".jsonl")) {
-				try {
-					const info = await stat(full);
-					files.push({
-						path: full,
-						identity: `${info.dev}:${info.ino}`,
-						size: info.size,
-						mtime: info.mtimeMs,
-					});
-				} catch (error) {
-					if (
-						!(
-							error instanceof Error &&
-							"code" in error &&
-							error.code === "ENOENT"
-						)
-					)
-						throw error;
+		let dirMtime: number | undefined;
+		if (dirCache) {
+			try {
+				const info = await stat(path);
+				dirMtime = info.mtimeMs;
+			} catch (error) {
+				if (isEnoent(error)) {
+					dirCache.delete(path);
+					if ((optional && path === root) || path !== root) return;
 				}
+				throw error;
 			}
 		}
+		seenDirs?.add(path);
+		let subdirs: string[];
+		let jsonlFiles: string[];
+		const cached = dirMtime !== undefined ? dirCache?.get(path) : undefined;
+		if (
+			cached &&
+			dirMtime !== undefined &&
+			cached.mtime === dirMtime &&
+			Date.now() - dirMtime > DIR_CACHE_SAFETY_MS
+		) {
+			subdirs = cached.subdirs;
+			jsonlFiles = cached.files;
+		} else {
+			let directory: Awaited<ReturnType<typeof opendir>>;
+			try {
+				directory = await opendir(path);
+			} catch (error) {
+				if (isEnoent(error)) {
+					dirCache?.delete(path);
+					if ((optional && path === root) || path !== root) return;
+				}
+				throw error;
+			}
+			subdirs = [];
+			jsonlFiles = [];
+			for await (const entry of directory) {
+				const full = join(path, entry.name);
+				if (entry.isDirectory()) subdirs.push(full);
+				else if (entry.isFile() && entry.name.endsWith(".jsonl"))
+					jsonlFiles.push(full);
+			}
+			if (dirCache && dirMtime !== undefined)
+				dirCache.set(path, { mtime: dirMtime, subdirs, files: jsonlFiles });
+		}
+		await mapBounded(jsonlFiles, STAT_CONCURRENCY, async (full) => {
+			const candidate = await statCandidate(full);
+			if (candidate) files.push(candidate);
+		});
+		for (const subdir of subdirs) await walk(subdir);
 	}
 	await walk(root);
 	return files.sort(
@@ -140,6 +207,90 @@ export function createIndexer(
 	let stopped = false;
 	let lastScan: string | null = null;
 	let progressAt = 0;
+	const dirCache = new Map<string, CachedDirectory>();
+	const watchers = new Map<string, FSWatcher>();
+	const dirtyFiles = new Set<string>();
+	const dirtyDirs = new Set<string>();
+	let observationsParentWatcher: FSWatcher | undefined;
+	let watching = false;
+	let watchersHealthy = false;
+	let onWatchChange: (() => void) | undefined;
+
+	function watchDirectory(dir: string): void {
+		if (!watching || watchers.has(dir)) return;
+		try {
+			const watcher = watch(
+				dir,
+				{ persistent: false },
+				(_eventType, filename) => {
+					dirCache.delete(dir);
+					if (typeof filename === "string" && filename.endsWith(".jsonl"))
+						dirtyFiles.add(join(dir, filename));
+					else dirtyDirs.add(dir);
+					onWatchChange?.();
+				},
+			);
+			watcher.on("error", () => {
+				watcher.close();
+				watchers.delete(dir);
+				dirCache.delete(dir);
+				watchersHealthy = false;
+				dirtyDirs.add(root);
+				if (observationsRoot) dirtyDirs.add(observationsRoot);
+				onWatchChange?.();
+			});
+			watchers.set(dir, watcher);
+		} catch {
+			watchersHealthy = false;
+		}
+	}
+
+	function watchObservationsParent(): void {
+		if (!watching || !observationsRoot || observationsParentWatcher) return;
+		if (watchers.has(observationsRoot)) return;
+		const parentDir = dirname(observationsRoot);
+		const targetName = basename(observationsRoot);
+		try {
+			const watcher = watch(
+				parentDir,
+				{ persistent: false },
+				(_eventType, filename) => {
+					if (!filename || filename === targetName) {
+						dirtyDirs.add(observationsRoot);
+						onWatchChange?.();
+					}
+				},
+			);
+			watcher.on("error", () => {
+				watcher.close();
+				observationsParentWatcher = undefined;
+				watchersHealthy = false;
+				dirtyDirs.add(observationsRoot);
+				onWatchChange?.();
+			});
+			observationsParentWatcher = watcher;
+		} catch {
+			watchersHealthy = false;
+		}
+	}
+
+	function startWatch(listener: () => void): void {
+		watching = true;
+		onWatchChange = listener;
+		watchersHealthy = true;
+	}
+
+	function stopWatch(): void {
+		watching = false;
+		watchersHealthy = false;
+		onWatchChange = undefined;
+		for (const watcher of watchers.values()) watcher.close();
+		watchers.clear();
+		observationsParentWatcher?.close();
+		observationsParentWatcher = undefined;
+		dirtyFiles.clear();
+		dirtyDirs.clear();
+	}
 
 	async function recoverHeaders(keepGoing: () => boolean): Promise<void> {
 		let cursor = 0;
@@ -212,15 +363,7 @@ export function createIndexer(
 		}
 	}
 
-	async function changedFiles(): Promise<Candidate[]> {
-		const files = (
-			await Promise.all([
-				discover(root),
-				observationsRoot ? discover(observationsRoot, true) : [],
-			])
-		)
-			.flat()
-			.sort((a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path));
+	function filterCandidates(files: Candidate[]): Candidate[] {
 		const known = new Map(cursors.all().map((file) => [file.path, file]));
 		return files.filter((candidate) => {
 			const file = known.get(candidate.path);
@@ -232,6 +375,75 @@ export function createIndexer(
 						(file.offset > 0 && file.mtime !== candidate.mtime)))
 			);
 		});
+	}
+
+	async function changedFiles(incremental = false): Promise<Candidate[]> {
+		if (incremental && watching && watchersHealthy) {
+			const pendingFiles = [...dirtyFiles];
+			const pendingDirs = [...dirtyDirs];
+			dirtyFiles.clear();
+			dirtyDirs.clear();
+			if (!pendingFiles.length && !pendingDirs.length) return [];
+			const byPath = new Map<string, Candidate>();
+			await mapBounded(pendingFiles, STAT_CONCURRENCY, async (full) => {
+				const candidate = await statCandidate(full);
+				if (candidate) byPath.set(candidate.path, candidate);
+			});
+			const seenDirs = new Set<string>();
+			for (const dir of pendingDirs) {
+				const found = await discover(
+					dir,
+					dir === observationsRoot || dir !== root,
+					dirCache,
+					seenDirs,
+				);
+				for (const candidate of found) byPath.set(candidate.path, candidate);
+			}
+			for (const dir of seenDirs) watchDirectory(dir);
+			if (observationsRoot && watchers.has(observationsRoot)) {
+				observationsParentWatcher?.close();
+				observationsParentWatcher = undefined;
+			}
+			const sorted = [...byPath.values()].sort(
+				(a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path),
+			);
+			return filterCandidates(sorted);
+		}
+		dirtyFiles.clear();
+		dirtyDirs.clear();
+		const seenDirs = new Set<string>();
+		const files = (
+			await Promise.all([
+				discover(root, false, dirCache, seenDirs),
+				observationsRoot
+					? discover(observationsRoot, true, dirCache, seenDirs)
+					: [],
+			])
+		)
+			.flat()
+			.sort((a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path));
+		for (const cachedDir of dirCache.keys()) {
+			if (!seenDirs.has(cachedDir)) dirCache.delete(cachedDir);
+		}
+		if (watching) {
+			watchersHealthy = true;
+			for (const [dir, watcher] of watchers) {
+				if (!seenDirs.has(dir)) {
+					watcher.close();
+					watchers.delete(dir);
+				}
+			}
+			for (const dir of seenDirs) watchDirectory(dir);
+			if (observationsRoot) {
+				if (watchers.has(observationsRoot)) {
+					observationsParentWatcher?.close();
+					observationsParentWatcher = undefined;
+				} else {
+					watchObservationsParent();
+				}
+			}
+		}
+		return filterCandidates(files);
 	}
 
 	function progress(phase: string, error: string | null = null): void {
@@ -417,10 +629,13 @@ export function createIndexer(
 		}
 	}
 
-	async function scan(keepGoing: () => boolean = () => true): Promise<void> {
+	async function scan(
+		keepGoing: () => boolean = () => true,
+		options?: { incremental?: boolean },
+	): Promise<void> {
 		try {
 			await recoverHeaders(keepGoing);
-			let candidates = await changedFiles();
+			let candidates = await changedFiles(options?.incremental === true);
 			await ownership.replay(() => !stopped && keepGoing());
 			if (!candidates.length) return;
 			progress("indexing");
@@ -442,10 +657,26 @@ export function createIndexer(
 					else throw error;
 				}
 				// New files and active tails must not wait behind the entire historical backfill.
-				if (Date.now() - refreshedAt >= 2000) {
-					candidates = await changedFiles();
+				if (Date.now() - refreshedAt >= PRIORITY_REFRESH_MS) {
+					candidates = await changedFiles(false);
 					position = 0;
 					refreshedAt = Date.now();
+				} else if (
+					watching &&
+					watchersHealthy &&
+					(dirtyFiles.size > 0 || dirtyDirs.size > 0)
+				) {
+					const urgent = await changedFiles(true);
+					if (urgent.length) {
+						const seen = new Set(urgent.map((item) => item.path));
+						candidates = [
+							...urgent,
+							...candidates
+								.slice(position)
+								.filter((item) => !seen.has(item.path)),
+						];
+						position = 0;
+					}
 				}
 			}
 			await ownership.replay(() => !stopped && keepGoing());
@@ -457,8 +688,13 @@ export function createIndexer(
 	}
 	return {
 		scan,
+		startWatch,
+		stopWatch,
+		isWatchHealthy: () => watching && watchersHealthy,
+		hasDirty: () => dirtyFiles.size > 0 || dirtyDirs.size > 0,
 		stop: () => {
 			stopped = true;
+			stopWatch();
 		},
 	};
 }

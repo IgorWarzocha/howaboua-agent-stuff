@@ -48,18 +48,47 @@ export function sanitizeSurrogates(text: string): string {
 	);
 }
 
+type ProjectedImageSource = {
+	source: ImageContent;
+	mimeType: string;
+	data: string;
+	imageUrl: string;
+};
+
+const projectedImageSources = new WeakMap<object, ProjectedImageSource>();
+
+export function propagateProjectedImageSource(from: object, to: object): void {
+	const provenance = projectedImageSources.get(from);
+	if (provenance) projectedImageSources.set(to, provenance);
+}
+
+export function getProjectedImageSource(
+	item: object,
+): ProjectedImageSource | undefined {
+	return projectedImageSources.get(item);
+}
+
 export function projectInputBlock(
 	block: InputBlock | CodexToolAudioItem,
 	allowAudio: boolean,
 ): InputPart {
 	if (block.type === "text")
 		return { type: "input_text", text: sanitizeSurrogates(block.text) };
-	if (block.type === "image")
-		return {
+	if (block.type === "image") {
+		const imageUrl = `data:${block.mimeType};base64,${block.data}`;
+		const part: InputPart = {
 			type: "input_image",
 			detail: imageDetailForResponses(block),
-			image_url: `data:${block.mimeType};base64,${block.data}`,
+			image_url: imageUrl,
 		};
+		projectedImageSources.set(part, {
+			source: block,
+			mimeType: block.mimeType,
+			data: block.data,
+			imageUrl,
+		});
+		return part;
+	}
 	if (!allowAudio)
 		return { type: "input_text", text: UNSUPPORTED_AUDIO_INPUT_PLACEHOLDER };
 	if (block.type === "input_audio") return toResponsesInputAudioItem(block);

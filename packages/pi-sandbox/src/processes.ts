@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 import type { VM } from "@earendil-works/gondolin";
 import { z } from "zod";
-import { checked, guestExists } from "./guest.ts";
-import { shellQuote as q } from "./storage.ts";
+import { directChecked, directExec, guestExists } from "./guest.ts";
 
-const root = "/var/lib/pi-sandbox/commands";
+const stateRoot = "/var/lib/pi-sandbox";
+const root = `${stateRoot}/commands`;
+const workerPath = `${stateRoot}/worker.py`;
+const outputCapBytes = 65536;
 const completedLimit = 128;
 const outcome = z.strictObject({
 	exitCode: z.number().int(),
@@ -83,14 +85,80 @@ export class GuestProcesses {
 		{
 			path: string;
 			offset: number;
+			truncated: boolean;
 			decoder: StringDecoder;
 			final?: { exitCode: number; truncated: boolean };
 			cursor: Promise<unknown>;
 		}
 	>();
 	private vm: VM;
+	private workerReady: Promise<void> | undefined;
 	constructor(vm: VM) {
 		this.vm = vm;
+	}
+	private ensureWorker(): Promise<void> {
+		if (!this.workerReady) {
+			let ready: Promise<void> | undefined;
+			ready = (async () => {
+				try {
+					await this.vm.fs.mkdir(stateRoot, {
+						recursive: true,
+						signal: AbortSignal.timeout(5000),
+					});
+					await this.vm.fs.writeFile(workerPath, worker, {
+						signal: AbortSignal.timeout(5000),
+					});
+				} catch (error) {
+					if (this.workerReady === ready) this.workerReady = undefined;
+					throw error;
+				}
+			})();
+			this.workerReady = ready;
+		}
+		return this.workerReady;
+	}
+	private async removeCommandDir(path: string): Promise<void> {
+		await this.vm.fs.deleteFile(path, {
+			recursive: true,
+			force: true,
+			signal: AbortSignal.timeout(5000),
+		});
+	}
+	private async readOutputDelta(
+		outputPath: string,
+		offset: number,
+	): Promise<{ chunk: Buffer; nextOffset: number }> {
+		if (offset >= outputCapBytes) {
+			return { chunk: Buffer.alloc(0), nextOffset: offset };
+		}
+		if (offset > 0) {
+			const tail = await directExec(
+				this.vm,
+				[
+					"/bin/sh",
+					"-c",
+					'if [ -f "$1" ]; then exec tail -c "+$2" "$1"; fi',
+					"sh",
+					outputPath,
+					String(offset + 1),
+				],
+				5000,
+			);
+			if (!tail.signal && tail.exitCode === 0) {
+				const chunk = tail.stdoutBuffer;
+				return { chunk, nextOffset: offset + chunk.length };
+			}
+		}
+		const bytes = (await guestExists(this.vm, outputPath))
+			? Buffer.from(await this.vm.fs.readFile(outputPath))
+			: Buffer.alloc(0);
+		if (bytes.length <= offset) {
+			return { chunk: Buffer.alloc(0), nextOffset: offset };
+		}
+		return {
+			chunk: bytes.subarray(offset),
+			nextOffset: bytes.length,
+		};
 	}
 	async launch(
 		cmd: string,
@@ -100,13 +168,30 @@ export class GuestProcesses {
 	): Promise<string> {
 		const handle = randomUUID();
 		const path = `${root}/${handle}`;
-		await checked(this.vm, `mkdir -p ${q(path)}; chmod 700 ${q(path)}`);
-		await this.vm.fs.writeFile(`${path}/worker.py`, worker);
-		await checked(
+		await this.ensureWorker();
+		await this.vm.fs.mkdir(path, {
+			recursive: true,
+			mode: 0o700,
+			signal: AbortSignal.timeout(5000),
+		});
+		await directChecked(
 			this.vm,
-			`python3 -c ${q("import subprocess,sys; subprocess.Popen(sys.argv[1:],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)")} python3 ${q(`${path}/worker.py`)} ${q(cmd)} ${q(cwd)} ${q(path)} ${q(String(cleanup))} ${q(String(deadlineSeconds))}`,
+			[
+				"/bin/sh",
+				"-c",
+				'command -v python3 >/dev/null || { echo "Python 3 not found in guest image" >&2; exit 127; }; setsid python3 "$@" </dev/null >/dev/null 2>&1 &',
+				"sh",
+				workerPath,
+				cmd,
+				cwd,
+				path,
+				String(cleanup),
+				String(deadlineSeconds),
+			],
+			10000,
 		);
 		const deadline = Date.now() + 5000;
+		let startupDelayMs = 15;
 		while (!(await guestExists(this.vm, `${path}/pid`))) {
 			if (await guestExists(this.vm, `${path}/done`)) {
 				// A short command can finish between the two probes. The worker
@@ -115,14 +200,18 @@ export class GuestProcesses {
 				const output = await this.vm.fs.readFile(`${path}/output`, {
 					encoding: "utf8",
 				});
-				await checked(this.vm, `rm -rf ${q(path)}`);
+				await this.removeCommandDir(path);
 				throw new Error(`Guest command could not start: ${output}`);
 			}
-			if (Date.now() >= deadline)
+			const remaining = deadline - Date.now();
+			if (remaining <= 0)
 				throw new Error(
 					"Guest command did not start. Check cwd and image Python 3",
 				);
-			await new Promise((accept) => setTimeout(accept, 50));
+			await new Promise((accept) =>
+				setTimeout(accept, Math.min(startupDelayMs, remaining)),
+			);
+			startupDelayMs = Math.min(startupDelayMs * 2, 100);
 		}
 		z.number()
 			.int()
@@ -133,6 +222,7 @@ export class GuestProcesses {
 		this.commands.set(handle, {
 			path,
 			offset: 0,
+			truncated: false,
 			decoder: new StringDecoder("utf8"),
 			cursor: Promise.resolve(),
 		});
@@ -150,7 +240,7 @@ export class GuestProcesses {
 			)) {
 				const command = this.commands.get(id)!;
 				await command.cursor.catch(() => {});
-				await checked(this.vm, `rm -rf ${q(command.path)}`);
+				await this.removeCommandDir(command.path);
 				this.commands.delete(id);
 			}
 		}
@@ -175,6 +265,7 @@ export class GuestProcesses {
 		if (command.final)
 			return { pid, running: false, output: "", ...command.final };
 		const deadline = Date.now() + timeoutMs;
+		let pollDelayMs = 25;
 		while (true) {
 			if (this.commands.get(pid) !== command)
 				throw new Error(
@@ -188,8 +279,13 @@ export class GuestProcesses {
 						(await guestExists(this.vm, `${command.path}/done`)),
 				);
 			command.cursor = probe;
-			if ((await probe) || Date.now() >= deadline) break;
-			await new Promise((accept) => setTimeout(accept, 100));
+			if (await probe) break;
+			const remaining = deadline - Date.now();
+			if (remaining <= 0) break;
+			await new Promise((accept) =>
+				setTimeout(accept, Math.min(pollDelayMs, remaining)),
+			);
+			pollDelayMs = Math.min(pollDelayMs * 2, 250);
 		}
 		const consume = command.cursor
 			.catch(() => {})
@@ -209,17 +305,15 @@ export class GuestProcesses {
 							),
 						)
 					: undefined;
-				const bytes = (await guestExists(this.vm, `${command.path}/output`))
-					? Buffer.from(await this.vm.fs.readFile(`${command.path}/output`))
-					: Buffer.alloc(0);
-				let output =
-					bytes.length > command.offset
-						? command.decoder.write(bytes.subarray(command.offset))
-						: "";
-				command.offset = Math.max(command.offset, bytes.length);
+				const { chunk, nextOffset } = await this.readOutputDelta(
+					`${command.path}/output`,
+					command.offset,
+				);
+				let output = chunk.length > 0 ? command.decoder.write(chunk) : "";
+				command.offset = Math.max(command.offset, nextOffset);
 				if (done) {
 					output += command.decoder.end();
-					await checked(this.vm, `rm -rf ${q(command.path)}`);
+					await this.removeCommandDir(command.path);
 					command.final = done;
 					const completed = [...this.commands].filter(
 						([, value]) => value.final,
@@ -229,14 +323,17 @@ export class GuestProcesses {
 						Math.max(0, completed.length - completedLimit),
 					))
 						this.commands.delete(handle);
+				} else if (!command.truncated && command.offset >= outputCapBytes) {
+					command.truncated = await guestExists(
+						this.vm,
+						`${command.path}/truncated`,
+					);
 				}
 				return {
 					pid,
 					running: !done,
 					output,
-					truncated:
-						done?.truncated ??
-						(await guestExists(this.vm, `${command.path}/truncated`)),
+					truncated: done?.truncated ?? command.truncated,
 					...(done ?? {}),
 				};
 			});

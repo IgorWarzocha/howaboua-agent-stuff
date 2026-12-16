@@ -106,16 +106,23 @@ type SessionPage = {
 
 export class BoardSessionInbox {
 	private readonly db: DatabaseSync;
+	private tablePresent: boolean | undefined;
 	constructor(db: DatabaseSync) {
 		this.db = db;
 	}
 
+	resetTableCache() {
+		if (this.tablePresent === false) this.tablePresent = undefined;
+	}
+
 	private get available() {
-		return !!this.db
+		if (this.tablePresent !== undefined) return this.tablePresent;
+		this.tablePresent = !!this.db
 			.prepare(
 				"SELECT 1 FROM sqlite_master WHERE type='table' AND name='board_delivery_sessions'",
 			)
 			.get();
+		return this.tablePresent;
 	}
 
 	hasSession(board: string, ref: string) {
@@ -166,7 +173,10 @@ export class BoardSessionInbox {
 	}
 
 	enroll(board: string, ref: string, host: string) {
-		if (!this.available) this.db.exec(SCHEMA);
+		if (!this.available) {
+			this.db.exec(SCHEMA);
+			this.tablePresent = true;
+		}
 		this.db
 			.prepare(
 				`INSERT INTO board_delivery_sessions (board_id,session_ref,host,created_at)

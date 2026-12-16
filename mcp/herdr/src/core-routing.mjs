@@ -10,8 +10,26 @@ export async function terminal(ctx, pane, signal) {
   const response = await ctx.coreBackend.call(['get', pane.address], signal);
   if (response.code !== 'ok') throw new BridgeError(response.code, response.next);
   const record = JSON.parse(response.stdout);
-  const machines = [{ name: pane.machine_name, id: pane.machine_id }];
-  if (corePane(record.address, machines).pane_id !== pane.pane_id ||
+  let machines = [{ name: pane.machine_name, id: pane.machine_id }];
+  let resolved;
+  try {
+    resolved = corePane(record.address, machines);
+  } catch (error) {
+    if (pane.machine_id !== 'local' && error instanceof BridgeError && error.code === 'invalid_arguments' &&
+        typeof ctx.coreBackend?.catalogue === 'function') {
+      const fresh = await ctx.coreBackend.catalogue(signal, { fresh: true });
+      const current = fresh.find(m => m.id === pane.machine_id);
+      if (current) {
+        machines = [{ name: current.name, id: current.id }];
+        resolved = corePane(record.address, machines);
+      } else {
+        throw error;
+      }
+    } else {
+      throw error;
+    }
+  }
+  if (resolved.pane_id !== pane.pane_id ||
       !Number.isSafeInteger(record.turn) || record.turn < 0) throw new BridgeError('bridge_error');
   return record;
 }

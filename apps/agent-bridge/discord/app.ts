@@ -49,7 +49,7 @@ export function createBridge(settings: Settings, db: DatabaseSync) {
 		allowedMentions: { parse: [], repliedUser: false },
 		makeCache: Options.cacheWithLimits({
 			...Options.DefaultMakeCacheSettings,
-			MessageManager: 0,
+			MessageManager: 200,
 		}),
 	});
 	client.on(Events.Error, () => console.error("Discord client error."));

@@ -76,6 +76,46 @@ export async function checked(
 		);
 	return result.output;
 }
+export async function directExec(
+	vm: VM,
+	argv: string[],
+	timeoutMs = 5000,
+	cwd = "/",
+): Promise<{
+	exitCode: number;
+	stdout: string;
+	stdoutBuffer: Buffer;
+	stderr: string;
+	signal?: number | undefined;
+}> {
+	const result = await vm.exec(argv, {
+		cwd,
+		signal: AbortSignal.timeout(timeoutMs),
+		stdout: "buffer",
+		stderr: "buffer",
+	});
+	return {
+		exitCode: result.exitCode,
+		stdout: result.stdout,
+		stdoutBuffer: result.stdoutBuffer,
+		stderr: result.stderr,
+		signal: result.signal,
+	};
+}
+export async function directChecked(
+	vm: VM,
+	argv: string[],
+	timeoutMs = 10000,
+	cwd = "/",
+): Promise<string> {
+	const result = await directExec(vm, argv, timeoutMs, cwd);
+	if (!result.signal && result.exitCode === 0) return result.stdout;
+	const reason =
+		result.stderr.trim() ||
+		result.stdout.trim() ||
+		(result.signal ? `signal ${result.signal}` : `exit ${result.exitCode}`);
+	throw new Error(`Guest command failed: ${reason}`);
+}
 export async function guestExists(vm: VM, path: string): Promise<boolean> {
 	// This short builtin cannot leave a process tree behind. Keep it out of the
 	// command watchdog and login shell, especially for completion polling.
@@ -96,23 +136,35 @@ export async function guestExists(vm: VM, path: string): Promise<boolean> {
 }
 export const serviceRoot = "/var/lib/pi-sandbox/services";
 export async function serviceRunning(vm: VM, name: string): Promise<boolean> {
-	const result = await execute(
-		vm,
-		`test -f ${q(`${serviceRoot}/${name}.pid`)} && pid=$(cat ${q(`${serviceRoot}/${name}.pid`)}) && kill -0 "$pid" 2>/dev/null && test "$(cut -d ' ' -f 3 "/proc/$pid/stat")" != Z`,
-		"/",
-		3000,
+	const result = await vm.exec(
+		[
+			"/bin/sh",
+			"-c",
+			'test -f "$1" && pid=$(cat "$1") && kill -0 "$pid" 2>/dev/null && test "$(cut -d \' \' -f 3 "/proc/$pid/stat")" != Z',
+			"sh",
+			`${serviceRoot}/${name}.pid`,
+		],
+		{
+			cwd: "/",
+			signal: AbortSignal.timeout(3000),
+			stdout: "ignore",
+			stderr: "ignore",
+		},
 	);
-	return result.exitCode === 0;
+	return !result.signal && result.exitCode === 0;
 }
 export async function stopService(vm: VM, name: string): Promise<void> {
 	const path = `${serviceRoot}/${name}.pid`;
-	await checked(
+	await directChecked(
 		vm,
-		`if test -f ${q(path)}; then
-pid=$(cat ${q(path)})
+		[
+			"/bin/sh",
+			"-c",
+			`if test -f "$1"; then
+pid=$(cat "$1")
 case "$pid" in ''|*[!0-9]*) echo 'Invalid service process identity'; exit 1;; esac
-if test -d "/proc/$pid" && ! tr '\\000' '\\n' < "/proc/$pid/cmdline" | grep -Fx ${q(`${serviceRoot}/${name}.sh`)} >/dev/null; then
-  rm -f ${q(path)}; exit 0
+if test -d "/proc/$pid" && ! tr '\\000' '\\n' < "/proc/$pid/cmdline" | grep -Fx "$2" >/dev/null; then
+  rm -f "$1"; exit 0
 fi
 kill -TERM "-$pid" 2>/dev/null || true
 attempt=0
@@ -121,8 +173,13 @@ while kill -0 "-$pid" 2>/dev/null; do
   if test "$attempt" -ge 20; then kill -KILL "-$pid" 2>/dev/null || true; break; fi
   sleep 0.1
 done
-rm -f ${q(path)}
+rm -f "$1"
 fi`,
+			"sh",
+			path,
+			`${serviceRoot}/${name}.sh`,
+		],
+		10000,
 	);
 }
 export async function startService(
@@ -155,10 +212,22 @@ export async function startService(
 		"done",
 		"",
 	].join("\n");
-	await checked(vm, `mkdir -p ${q(serviceRoot)}`);
+	await vm.fs.mkdir(serviceRoot, {
+		recursive: true,
+		signal: AbortSignal.timeout(5000),
+	});
 	await vm.fs.writeFile(script, content);
-	await checked(
+	await directChecked(
 		vm,
-		`setsid /bin/sh ${q(script)} </dev/null >>${q(log)} 2>&1 & echo $! > ${q(`${serviceRoot}/${name}.pid`)}`,
+		[
+			"/bin/sh",
+			"-c",
+			'setsid /bin/sh "$1" </dev/null >>"$2" 2>&1 & echo $! > "$3"',
+			"sh",
+			script,
+			log,
+			`${serviceRoot}/${name}.pid`,
+		],
+		5000,
 	);
 }

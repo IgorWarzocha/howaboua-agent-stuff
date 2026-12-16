@@ -138,34 +138,98 @@ impl Diagnostics {
     }
 }
 
+const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
+
+struct LogPaths {
+    directory: std::path::PathBuf,
+    current: std::path::PathBuf,
+    previous: std::path::PathBuf,
+}
+
+impl LogPaths {
+    fn resolve() -> Result<Self> {
+        let directory = dirs::data_local_dir()
+            .ok_or_else(|| anyhow::anyhow!("Cannot locate local diagnostic storage"))?
+            .join("herdr-voice");
+        Ok(Self {
+            current: directory.join("audio-diagnostics.jsonl"),
+            previous: directory.join("audio-diagnostics.previous.jsonl"),
+            directory,
+        })
+    }
+}
+
 /// Always-on local receipt, including servers without diagnostics support.
 /// Two bounded files; no audio, device names, URLs, transcripts or credentials.
-async fn persist(report: &Value) -> Result<()> {
-    use tokio::{fs, io::AsyncWriteExt};
-    let directory = dirs::data_local_dir()
-        .ok_or_else(|| anyhow::anyhow!("Cannot locate local diagnostic storage"))?
-        .join("herdr-voice");
-    fs::create_dir_all(&directory).await?;
-    let path = directory.join("audio-diagnostics.jsonl");
-    if fs::metadata(&path)
-        .await
-        .is_ok_and(|m| m.len() >= 2 * 1024 * 1024)
-    {
-        let previous = directory.join("audio-diagnostics.previous.jsonl");
-        match fs::remove_file(&previous).await {
+struct LogWriter {
+    paths: Option<LogPaths>,
+    file: Option<tokio::fs::File>,
+    written: u64,
+}
+
+impl LogWriter {
+    fn new() -> Self {
+        Self {
+            paths: None,
+            file: None,
+            written: 0,
+        }
+    }
+
+    async fn rotate(current: &std::path::Path, previous: &std::path::Path) -> Result<()> {
+        use tokio::fs;
+        match fs::remove_file(previous).await {
             Ok(()) => (),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
             Err(error) => return Err(error.into()),
         }
-        fs::rename(&path, previous).await?;
+        fs::rename(current, previous).await?;
+        Ok(())
     }
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .await?;
-    file.write_all(format!("{report}\n").as_bytes()).await?;
-    Ok(())
+
+    async fn write(&mut self, report: &Value) -> Result<()> {
+        use tokio::{fs, io::AsyncWriteExt};
+        let paths = match &self.paths {
+            Some(paths) => paths,
+            None => self.paths.insert(LogPaths::resolve()?),
+        };
+        if self.file.is_some() && self.written >= MAX_LOG_BYTES {
+            // Close before renaming so rotation works on platforms that lock open files.
+            self.file = None;
+            Self::rotate(&paths.current, &paths.previous).await?;
+            self.written = 0;
+        }
+        if self.file.is_none() {
+            fs::create_dir_all(&paths.directory).await?;
+            match fs::metadata(&paths.current).await {
+                Ok(meta) if meta.len() >= MAX_LOG_BYTES => {
+                    Self::rotate(&paths.current, &paths.previous).await?;
+                    self.written = 0;
+                }
+                Ok(meta) => self.written = meta.len(),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    self.written = 0;
+                }
+                Err(error) => return Err(error.into()),
+            }
+            let file = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&paths.current)
+                .await?;
+            self.file = Some(file);
+        }
+        let line = format!("{report}\n");
+        let bytes = line.as_bytes();
+        if let Some(file) = self.file.as_mut() {
+            if let Err(error) = file.write_all(bytes).await {
+                self.file = None;
+                return Err(error.into());
+            }
+            self.written = self.written.saturating_add(bytes.len() as u64);
+        }
+        Ok(())
+    }
 }
 
 /// Disk I/O never blocks the audio pump. A full log queue is counted, not hidden.
@@ -179,8 +243,9 @@ impl Log {
     pub fn new() -> Self {
         let (sender, mut receiver) = tokio::sync::mpsc::channel::<Value>(8);
         let worker = tokio::spawn(async move {
+            let mut writer = LogWriter::new();
             while let Some(report) = receiver.recv().await {
-                if let Err(error) = persist(&report).await {
+                if let Err(error) = writer.write(&report).await {
                     eprintln!("Speaker diagnostics could not be saved locally: {error}");
                 }
             }

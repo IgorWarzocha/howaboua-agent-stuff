@@ -117,7 +117,8 @@ ${LAN_REMOTE_AUDIO_SCRIPT}  function connect(options = {}) {
       emit('draft', { ...draft });
     };
     client.audio = createAudio(client, assertOpen);
-    eventSource = new EventSource('/api/events?client=' + encodeURIComponent(clientId));
+    const eventsUrl = '/api/events?client=' + encodeURIComponent(clientId) + (options.piEvents === false ? '&piEvents=0' : '');
+    eventSource = new EventSource(eventsUrl);
     const connectionState = (state) => {
       const command = { type:'connection', state };
       client.audio._serverCommand(command); emit('connection', command);

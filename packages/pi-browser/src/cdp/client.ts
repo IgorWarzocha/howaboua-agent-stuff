@@ -14,9 +14,10 @@ interface PendingCommand {
 	timer: ReturnType<typeof setTimeout>;
 	abort?: (() => void) | undefined;
 	signal?: AbortSignal | undefined;
+	sessionId?: string | undefined;
 }
 
-type EventHandler = (params: unknown) => void;
+type EventHandler = (params: unknown, sessionId?: string) => void;
 
 class CdpTimeoutError extends Error {}
 
@@ -116,6 +117,7 @@ export class CdpClient implements CdpConnection {
 		method: string,
 		timeout = CDP_TIMEOUT_MS,
 		signal?: AbortSignal,
+		sessionId?: string,
 	): CdpEventWait {
 		if (signal?.aborted) {
 			return {
@@ -128,30 +130,48 @@ export class CdpClient implements CdpConnection {
 		let settled = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let off: (() => void) | undefined;
+		let offClose: (() => void) | undefined;
+		let offDetached: (() => void) | undefined;
 		let abort: (() => void) | undefined;
 		const cleanup = () => {
 			if (timer) clearTimeout(timer);
 			off?.();
+			offClose?.();
+			offDetached?.();
 			if (abort) signal?.removeEventListener("abort", abort);
 		};
 		const promise = new Promise<unknown>((resolveValue, reject) => {
-			off = this.onEvent(method, (params) => {
+			const fail = (error: unknown) => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				reject(error);
+			};
+			off = this.onEvent(method, (params, eventSessionId) => {
+				if (sessionId !== undefined && eventSessionId !== sessionId) return;
 				if (settled) return;
 				settled = true;
 				cleanup();
 				resolveValue(params);
 			});
+			offClose = this.onClose(() => fail(new Error("Chrome disconnected")));
+			if (sessionId !== undefined) {
+				offDetached = this.onEvent("Target.detachedFromTarget", (params) => {
+					if (
+						typeof params === "object" &&
+						params !== null &&
+						!Array.isArray(params) &&
+						(params as Record<string, unknown>)["sessionId"] === sessionId
+					) {
+						fail(new Error("Tab session detached"));
+					}
+				});
+			}
 			timer = setTimeout(() => {
-				if (settled) return;
-				settled = true;
-				cleanup();
-				reject(new Error(`Timeout waiting for event: ${method}`));
+				fail(new Error(`Timeout waiting for event: ${method}`));
 			}, timeout);
 			abort = () => {
-				if (settled) return;
-				settled = true;
-				cleanup();
-				reject(signal?.reason ?? new Error("Operation aborted"));
+				fail(signal?.reason ?? new Error("Operation aborted"));
 			};
 			signal?.addEventListener("abort", abort, { once: true });
 		});
@@ -205,6 +225,7 @@ export class CdpClient implements CdpConnection {
 				reject,
 				timer,
 				...(signal ? { signal, abort } : {}),
+				...(sessionId ? { sessionId } : {}),
 			});
 			signal?.addEventListener("abort", abort, { once: true });
 			try {
@@ -251,8 +272,36 @@ export class CdpClient implements CdpConnection {
 		}
 		const method = message["method"];
 		if (typeof method !== "string") return;
-		for (const handler of this.eventHandlers.get(method) ?? []) {
-			handler(message["params"] ?? {});
+		const params = message["params"] ?? {};
+		const eventSessionId =
+			typeof message["sessionId"] === "string"
+				? message["sessionId"]
+				: undefined;
+		if (
+			method === "Target.detachedFromTarget" &&
+			typeof params === "object" &&
+			params !== null &&
+			!Array.isArray(params)
+		) {
+			const detachedSessionId = (params as Record<string, unknown>)[
+				"sessionId"
+			];
+			if (typeof detachedSessionId === "string") {
+				this.rejectPendingForSession(
+					detachedSessionId,
+					new Error("Tab session detached"),
+				);
+			}
+		}
+		for (const handler of [...(this.eventHandlers.get(method) ?? [])]) {
+			handler(params, eventSessionId);
+		}
+	}
+
+	private rejectPendingForSession(sessionId: string, error: Error): void {
+		for (const [id, pending] of [...this.pending]) {
+			if (pending.sessionId !== sessionId) continue;
+			this.finishPending(id)?.reject(error);
 		}
 	}
 
@@ -273,7 +322,7 @@ export class CdpClient implements CdpConnection {
 			this.finishPending(id);
 			pending.reject(new Error("Chrome disconnected"));
 		}
-		for (const handler of this.closeHandlers) {
+		for (const handler of [...this.closeHandlers]) {
 			try {
 				handler();
 			} catch (error) {

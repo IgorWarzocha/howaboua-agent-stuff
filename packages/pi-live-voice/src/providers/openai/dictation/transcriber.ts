@@ -106,11 +106,19 @@ export class CodexDictationTranscriber {
 	append(pcm: Buffer): void {
 		if (this.state !== "recording" || !this.socket || pcm.byteLength === 0)
 			return;
-		this.audioBytes += pcm.byteLength;
+		this.appendBase64(pcm.toString("base64"), pcm.byteLength);
+	}
+
+	appendBase64(audio: string, byteLength?: number): void {
+		if (this.state !== "recording" || !this.socket || audio.length === 0)
+			return;
+		const decodedBytes = byteLength ?? base64DecodedByteLength(audio);
+		if (decodedBytes <= 0) return;
+		this.audioBytes += decodedBytes;
 		this.socket.send(
 			JSON.stringify({
 				type: "input_audio_buffer.append",
-				audio: pcm.toString("base64"),
+				audio,
 			}),
 		);
 	}
@@ -250,6 +258,18 @@ export class CodexDictationTranscriber {
 		this.socket = undefined;
 		this.callbacks.onError(error);
 	}
+}
+
+function base64DecodedByteLength(audio: string): number {
+	const len = audio.length;
+	if (len === 0) return 0;
+	const padding =
+		audio.charCodeAt(len - 1) === 61
+			? len >= 2 && audio.charCodeAt(len - 2) === 61
+				? 2
+				: 1
+			: 0;
+	return Math.floor((len * 3) / 4) - padding;
 }
 
 function buildDictationSessionUpdate(): Record<string, unknown> {

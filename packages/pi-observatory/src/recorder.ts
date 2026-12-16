@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	CustomEditor,
@@ -18,10 +18,19 @@ type EditorFactory = NonNullable<
 >;
 type Command = Pick<SlashCommandInfo, "name" | "source" | "sourceInfo">;
 
+const MAX_RECORD_BYTES = 1024 * 1024;
+const MAX_PENDING_BYTES = 8 * 1024 * 1024;
+
 interface ObservationFile {
 	path: string;
+	header: string;
+	created: boolean;
 	inventory: string;
 	covered: boolean;
+	pending: string[];
+	pendingBytes: number;
+	flushing: Promise<void> | null;
+	lastContext: ExtensionContext;
 }
 
 // Pi's public inventory scopes recording to extensions, skills and templates.
@@ -33,6 +42,9 @@ export function recordObservations(pi: ExtensionAPI): void {
 	let currentContext: ExtensionContext;
 	let attached = false;
 	let reportedWriteError = false;
+	let directoryReady: Promise<void> | null = null;
+	let cachedCommands: Command[] | undefined;
+	let inventoryDirty = true;
 
 	function notifyFailure(ctx: ExtensionContext): void {
 		if (reportedWriteError) return;
@@ -41,6 +53,64 @@ export function recordObservations(pi: ExtensionAPI): void {
 			"Observatory could not save an observation. Your session will continue. Check free space and Observatory storage permissions.",
 			"warning",
 		);
+	}
+
+	function ensureDirectory(): Promise<void> {
+		if (!directoryReady) {
+			const directory = join(stateDirectory(), "events");
+			directoryReady = mkdir(directory, { recursive: true, mode: 0o700 })
+				.then(() => undefined)
+				.catch((error) => {
+					directoryReady = null;
+					throw error;
+				});
+		}
+		return directoryReady;
+	}
+
+	function scheduleFlush(file: ObservationFile): void {
+		if (file.flushing) return;
+		file.flushing = Promise.resolve().then(async () => {
+			try {
+				while (file.pending.length > 0) {
+					const batch = file.pending.join("");
+					file.pending = [];
+					file.pendingBytes = 0;
+					if (!file.created) {
+						await ensureDirectory();
+						await appendFile(file.path, `${file.header}${batch}`, {
+							flag: "wx",
+							mode: 0o600,
+						});
+						file.created = true;
+					} else {
+						await appendFile(file.path, batch, { mode: 0o600 });
+					}
+					reportedWriteError = false;
+				}
+			} catch {
+				if (!file.created) {
+					file.covered = false;
+					file.inventory = "";
+				}
+				notifyFailure(file.lastContext);
+			} finally {
+				file.flushing = null;
+				if (file.pending.length > 0) scheduleFlush(file);
+			}
+		});
+	}
+
+	async function flushAll(): Promise<void> {
+		for (;;) {
+			const active: Promise<void>[] = [];
+			for (const file of files.values()) {
+				if (file.pending.length > 0 && !file.flushing) scheduleFlush(file);
+				if (file.flushing) active.push(file.flushing);
+			}
+			if (!active.length) return;
+			await Promise.allSettled(active);
+		}
 	}
 
 	function append(
@@ -59,33 +129,38 @@ export function recordObservations(pi: ExtensionAPI): void {
 				customType,
 				data,
 			})}\n`;
-			// Bound each synchronous write; never let telemetry write unbounded data.
-			if (Buffer.byteLength(record) > 1024 * 1024)
+			const bytes = Buffer.byteLength(record);
+			// Bound each record and buffered queue; never let telemetry retain unbounded data.
+			if (bytes > MAX_RECORD_BYTES)
 				throw new Error("Observation exceeds the write limit");
 			let file = files.get(sessionId);
 			if (!file) {
 				const directory = join(stateDirectory(), "events");
-				mkdirSync(directory, { recursive: true, mode: 0o700 });
 				file = {
 					path: join(directory, `${randomUUID()}.jsonl`),
-					inventory: "",
-					covered: false,
-				};
-				appendFileSync(
-					file.path,
-					`${JSON.stringify({
+					header: `${JSON.stringify({
 						type: "session",
 						version: 3,
 						id: sessionId,
 						cwd: origin?.cwd ?? ctx.sessionManager.getCwd(),
 						timestamp,
 					})}\n`,
-					{ flag: "wx", mode: 0o600 },
-				);
+					created: false,
+					inventory: "",
+					covered: false,
+					pending: [],
+					pendingBytes: 0,
+					flushing: null,
+					lastContext: ctx,
+				};
 				files.set(sessionId, file);
 			}
-			appendFileSync(file.path, record, { mode: 0o600 });
-			reportedWriteError = false;
+			if (file.pendingBytes + bytes > MAX_PENDING_BYTES)
+				throw new Error("Observation queue exceeds the buffer limit");
+			file.lastContext = ctx;
+			file.pending.push(record);
+			file.pendingBytes += bytes;
+			scheduleFlush(file);
 			return true;
 		} catch {
 			notifyFailure(ctx);
@@ -112,6 +187,7 @@ export function recordObservations(pi: ExtensionAPI): void {
 			.getCommands()
 			.filter(({ sourceInfo }) => sourceInfo.source !== "builtin")
 			.map(({ name, source, sourceInfo }) => ({ name, source, sourceInfo }));
+		cachedCommands = commands;
 		const signature = JSON.stringify(commands);
 		const file = files.get(ctx.sessionManager.getSessionId());
 		if (
@@ -128,7 +204,14 @@ export function recordObservations(pi: ExtensionAPI): void {
 		const name = /^\/([^\s]+)(?=\s|$)/u.exec(text.trim())?.[1];
 		if (!name) return;
 		coverage(ctx);
-		const command = inventory(ctx).find((item) => item.name === name);
+		let command =
+			!inventoryDirty && cachedCommands
+				? cachedCommands.find((item) => item.name === name)
+				: undefined;
+		if (!command) {
+			command = inventory(ctx).find((item) => item.name === name);
+			inventoryDirty = false;
+		}
 		if (!command) return;
 		append(ctx, "pi-observatory:command_submission", {
 			version: 1,
@@ -139,13 +222,16 @@ export function recordObservations(pi: ExtensionAPI): void {
 		});
 	}
 
-	function attach(ctx: ExtensionContext): void {
+	function attach(ctx: ExtensionContext, refreshInventory: boolean): void {
 		if (!ctx.hasUI) return;
 		currentContext = ctx;
 		if (factory && ctx.ui.getEditorComponent() === factory) {
 			try {
 				coverage(ctx);
-				inventory(ctx);
+				if (refreshInventory || inventoryDirty) {
+					inventory(ctx);
+					inventoryDirty = false;
+				}
 			} catch {
 				notifyFailure(ctx);
 			}
@@ -185,6 +271,7 @@ export function recordObservations(pi: ExtensionAPI): void {
 				coverage(currentContext);
 				try {
 					inventory(currentContext);
+					inventoryDirty = false;
 				} catch {
 					notifyFailure(ctx);
 				}
@@ -205,7 +292,27 @@ export function recordObservations(pi: ExtensionAPI): void {
 	}
 
 	recordToolObservations(pi, append, notifyFailure);
-	pi.on("session_start", (_event, ctx) => attach(ctx));
-	pi.on("before_agent_start", (_event, ctx) => attach(ctx));
-	pi.on("session_shutdown", () => detach?.());
+	pi.on("session_start", (_event, ctx) => {
+		inventoryDirty = true;
+		attach(ctx, true);
+	});
+	pi.on("resources_discover", (_event, ctx) => {
+		inventoryDirty = true;
+		cachedCommands = undefined;
+		if (!ctx.hasUI) return;
+		currentContext = ctx;
+		try {
+			coverage(ctx);
+			inventory(ctx);
+		} catch {
+			notifyFailure(ctx);
+		}
+	});
+	pi.on("before_agent_start", (_event, ctx) => attach(ctx, false));
+	pi.on("session_shutdown", async () => {
+		detach?.();
+		cachedCommands = undefined;
+		inventoryDirty = true;
+		await flushAll();
+	});
 }

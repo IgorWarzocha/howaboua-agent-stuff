@@ -82,6 +82,11 @@ const paging = "pageInfo { hasNextPage endCursor }";
 const commentFields = "id updatedAt viewerDidAuthor";
 const reviewCommentFields = `${commentFields} url state`;
 
+interface PrStateSnapshot {
+	state: "open" | "closed" | "merged";
+	headSha: string;
+}
+
 export interface ThreadSnapshot {
 	conversation: Map<string, string>;
 	userNotices: Map<string, string>;
@@ -92,6 +97,11 @@ export interface ThreadSnapshot {
 			url: string;
 		}
 	>;
+}
+
+export interface PrPollSnapshot {
+	pr: PrStateSnapshot;
+	snapshot: ThreadSnapshot;
 }
 
 function isReviewQuotaNotice(item: Static<typeof comment>): boolean {
@@ -117,20 +127,69 @@ function isReviewQuotaNotice(item: Static<typeof comment>): boolean {
 	}
 }
 
-export async function threadSnapshot(
-	gh: (args: string[]) => Promise<string>,
-	thread: Thread,
-): Promise<ThreadSnapshot> {
-	const [owner, name] = thread.repo.split("/");
-	const variables = [
-		"-f",
-		`owner=${owner}`,
-		"-f",
-		`name=${name}`,
-		"-F",
-		`number=${thread.number}`,
-	];
-	async function* pages<T>(
+const commentsSelection = `comments(first:100,after:$cursor) { nodes { ${commentFields} body author { __typename login } } ${paging} }`;
+const reviewsSelection = `reviews(first:100,after:$cursor) { nodes { ${commentFields} state body comments { totalCount } } ${paging} }`;
+const reviewThreadsSelection = `reviewThreads(first:100,after:$cursor) { nodes { id isResolved comments(first:100) { nodes { ${reviewCommentFields} } ${paging} } } ${paging} }`;
+
+function emptySnapshot(): ThreadSnapshot {
+	return {
+		conversation: new Map(),
+		userNotices: new Map(),
+		unresolved: new Map(),
+	};
+}
+
+function parsePrState(value: unknown): PrStateSnapshot {
+	if (
+		value &&
+		typeof value === "object" &&
+		"state" in value &&
+		typeof value.state === "string" &&
+		"headRefOid" in value &&
+		typeof value.headRefOid === "string" &&
+		/^[0-9a-f]{40}$/.test(value.headRefOid)
+	) {
+		if (value.state === "OPEN")
+			return { state: "open", headSha: value.headRefOid };
+		if (value.state === "CLOSED")
+			return { state: "closed", headSha: value.headRefOid };
+		if (value.state === "MERGED")
+			return { state: "merged", headSha: value.headRefOid };
+	}
+	throw new Error("Invalid GitHub PR state. Retry the watch.");
+}
+
+function recordComments(
+	snapshot: ThreadSnapshot,
+	nodes: Static<typeof comment>[],
+) {
+	for (const item of nodes) {
+		if (item.viewerDidAuthor) continue;
+		const audience = isReviewQuotaNotice(item)
+			? snapshot.userNotices
+			: snapshot.conversation;
+		audience.set(item.id, item.updatedAt);
+	}
+}
+
+function recordReviews(
+	snapshot: ThreadSnapshot,
+	nodes: Static<typeof review>[],
+) {
+	for (const item of nodes) {
+		// Inline review receipts duplicate the threads below; keep standalone feedback and verdicts.
+		if (item.viewerDidAuthor || item.state === "PENDING") continue;
+		if (
+			item.state === "COMMENTED" &&
+			(item.comments.totalCount > 0 || !item.body.trim())
+		)
+			continue;
+		snapshot.conversation.set(item.id, `${item.updatedAt}:${item.state}`);
+	}
+}
+
+function createPager(gh: (args: string[]) => Promise<string>) {
+	return async function* pages<T>(
 		query: string,
 		select: string,
 		args: string[],
@@ -161,93 +220,172 @@ export async function threadSnapshot(
 				);
 			cursor = next.endCursor;
 		} while (cursor);
+	};
+}
+
+async function recordReviewThreads(
+	pages: ReturnType<typeof createPager>,
+	snapshot: ThreadSnapshot,
+	nodes: Static<typeof reviewThread>[],
+) {
+	for (const item of nodes) {
+		if (item.isResolved) continue;
+		const comments: Static<typeof reviewComment>[] = [...item.comments.nodes];
+		if (item.comments.pageInfo.hasNextPage) {
+			if (!item.comments.pageInfo.endCursor)
+				throw new Error("Incomplete GitHub review comments. Retry the watch.");
+			for await (const more of pages(
+				`query($id:ID!,$cursor:String) { node(id:$id) { ... on PullRequestReviewThread { comments(first:100,after:$cursor) { nodes { ${reviewCommentFields} } ${paging} } } } }`,
+				".data.node.comments",
+				["-f", `id=${item.id}`],
+				reviewCommentPage,
+				item.comments.pageInfo.endCursor,
+			))
+				comments.push(...more);
+		}
+		const submitted = comments.filter((entry) => entry.state !== "PENDING");
+		const first = submitted[0];
+		if (!first) continue;
+		snapshot.unresolved.set(item.id, {
+			url: first.url,
+			version: JSON.stringify(
+				submitted
+					.filter((entry) => !entry.viewerDidAuthor)
+					.map((entry) => [entry.id, entry.updatedAt]),
+			),
+		});
 	}
-	function connection(field: string) {
-		return `query($owner:String!,$name:String!,$number:Int!,$cursor:String) {
+}
+
+export async function prPollSnapshot(
+	gh: (args: string[]) => Promise<string>,
+	thread: Thread,
+): Promise<PrPollSnapshot> {
+	const [owner, name] = thread.repo.split("/");
+	const variables = [
+		"-f",
+		`owner=${owner}`,
+		"-f",
+		`name=${name}`,
+		"-F",
+		`number=${thread.number}`,
+	];
+	const pages = createPager(gh);
+	const connection = (field: string) =>
+		`query($owner:String!,$name:String!,$number:Int!,$cursor:String) {
 			repository(owner:$owner,name:$name) {
-				${thread.kind === "pr" ? "pullRequest" : "issue"}(number:$number) { ${field} }
+				pullRequest(number:$number) { ${field} }
 			}
 		}`;
+	const query = connection(
+		`state headRefOid ${commentsSelection} ${reviewsSelection} ${reviewThreadsSelection}`,
+	);
+	const value: unknown = JSON.parse(
+		await gh([
+			"api",
+			"graphql",
+			"-f",
+			`query=${query}`,
+			...variables,
+			"--jq",
+			".data.repository.pullRequest",
+		]),
+	);
+	const pr = parsePrState(value);
+	const snapshot = emptySnapshot();
+	if (pr.state !== "open") {
+		return { pr, snapshot };
 	}
-	const path = `.data.repository.${thread.kind === "pr" ? "pullRequest" : "issue"}`;
-	const snapshot: ThreadSnapshot = {
-		conversation: new Map(),
-		userNotices: new Map(),
-		unresolved: new Map(),
-	};
+	if (!value || typeof value !== "object") {
+		throw new Error("Invalid GitHub feedback metadata. Retry the watch.");
+	}
+	const record = value as Record<string, unknown>;
+	const firstComments = record["comments"];
+	const firstReviews = record["reviews"];
+	const firstReviewThreads = record["reviewThreads"];
+	if (
+		!commentPage.check(firstComments) ||
+		!reviewPage.check(firstReviews) ||
+		!reviewThreadPage.check(firstReviewThreads)
+	) {
+		throw new Error("Invalid GitHub feedback metadata. Retry the watch.");
+	}
+
+	recordComments(snapshot, firstComments.nodes);
+	if (firstComments.pageInfo.hasNextPage) {
+		if (!firstComments.pageInfo.endCursor)
+			throw new Error("Incomplete GitHub feedback metadata. Retry the watch.");
+		for await (const nodes of pages(
+			connection(commentsSelection),
+			".data.repository.pullRequest.comments",
+			variables,
+			commentPage,
+			firstComments.pageInfo.endCursor,
+		)) {
+			recordComments(snapshot, nodes);
+		}
+	}
+
+	recordReviews(snapshot, firstReviews.nodes);
+	if (firstReviews.pageInfo.hasNextPage) {
+		if (!firstReviews.pageInfo.endCursor)
+			throw new Error("Incomplete GitHub feedback metadata. Retry the watch.");
+		for await (const nodes of pages(
+			connection(reviewsSelection),
+			".data.repository.pullRequest.reviews",
+			variables,
+			reviewPage,
+			firstReviews.pageInfo.endCursor,
+		)) {
+			recordReviews(snapshot, nodes);
+		}
+	}
+
+	await recordReviewThreads(pages, snapshot, firstReviewThreads.nodes);
+	if (firstReviewThreads.pageInfo.hasNextPage) {
+		if (!firstReviewThreads.pageInfo.endCursor)
+			throw new Error("Incomplete GitHub feedback metadata. Retry the watch.");
+		for await (const nodes of pages(
+			connection(reviewThreadsSelection),
+			".data.repository.pullRequest.reviewThreads",
+			variables,
+			reviewThreadPage,
+			firstReviewThreads.pageInfo.endCursor,
+		)) {
+			await recordReviewThreads(pages, snapshot, nodes);
+		}
+	}
+
+	return { pr, snapshot };
+}
+
+export async function issueSnapshot(
+	gh: (args: string[]) => Promise<string>,
+	thread: Thread,
+): Promise<ThreadSnapshot> {
+	const [owner, name] = thread.repo.split("/");
+	const variables = [
+		"-f",
+		`owner=${owner}`,
+		"-f",
+		`name=${name}`,
+		"-F",
+		`number=${thread.number}`,
+	];
+	const pages = createPager(gh);
+	const snapshot = emptySnapshot();
+	const query = `query($owner:String!,$name:String!,$number:Int!,$cursor:String) {
+		repository(owner:$owner,name:$name) {
+			issue(number:$number) { ${commentsSelection} }
+		}
+	}`;
 	for await (const nodes of pages(
-		connection(
-			`comments(first:100,after:$cursor) { nodes { ${commentFields} body author { __typename login } } ${paging} }`,
-		),
-		`${path}.comments`,
+		query,
+		".data.repository.issue.comments",
 		variables,
 		commentPage,
 	)) {
-		for (const item of nodes) {
-			if (item.viewerDidAuthor) continue;
-			const audience = isReviewQuotaNotice(item)
-				? snapshot.userNotices
-				: snapshot.conversation;
-			audience.set(item.id, item.updatedAt);
-		}
-	}
-	if (thread.kind === "issue") return snapshot;
-	for await (const nodes of pages(
-		connection(
-			`reviews(first:100,after:$cursor) { nodes { ${commentFields} state body comments { totalCount } } ${paging} }`,
-		),
-		`${path}.reviews`,
-		variables,
-		reviewPage,
-	)) {
-		for (const item of nodes) {
-			// Inline review receipts duplicate the threads below; keep standalone feedback and verdicts.
-			if (item.viewerDidAuthor || item.state === "PENDING") continue;
-			if (
-				item.state === "COMMENTED" &&
-				(item.comments.totalCount > 0 || !item.body.trim())
-			)
-				continue;
-			snapshot.conversation.set(item.id, `${item.updatedAt}:${item.state}`);
-		}
-	}
-	for await (const nodes of pages(
-		connection(
-			`reviewThreads(first:100,after:$cursor) { nodes { id isResolved comments(first:100) { nodes { ${reviewCommentFields} } ${paging} } } ${paging} }`,
-		),
-		`${path}.reviewThreads`,
-		variables,
-		reviewThreadPage,
-	)) {
-		for (const item of nodes) {
-			if (item.isResolved) continue;
-			const comments: Static<typeof reviewComment>[] = [...item.comments.nodes];
-			if (item.comments.pageInfo.hasNextPage) {
-				if (!item.comments.pageInfo.endCursor)
-					throw new Error(
-						"Incomplete GitHub review comments. Retry the watch.",
-					);
-				for await (const more of pages(
-					`query($id:ID!,$cursor:String) { node(id:$id) { ... on PullRequestReviewThread { comments(first:100,after:$cursor) { nodes { ${reviewCommentFields} } ${paging} } } } }`,
-					".data.node.comments",
-					["-f", `id=${item.id}`],
-					reviewCommentPage,
-					item.comments.pageInfo.endCursor,
-				))
-					comments.push(...more);
-			}
-			const submitted = comments.filter((entry) => entry.state !== "PENDING");
-			const first = submitted[0];
-			if (!first) continue;
-			snapshot.unresolved.set(item.id, {
-				url: first.url,
-				version: JSON.stringify(
-					submitted
-						.filter((entry) => !entry.viewerDidAuthor)
-						.map((entry) => [entry.id, entry.updatedAt]),
-				),
-			});
-		}
+		recordComments(snapshot, nodes);
 	}
 	return snapshot;
 }

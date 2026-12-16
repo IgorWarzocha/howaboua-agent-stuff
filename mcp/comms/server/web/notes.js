@@ -7,13 +7,25 @@ export function createNotesController() {
 		query: "",
 		note: null,
 		nextCursor: undefined,
+		agents: null,
+		listItems: null,
+		listQuery: "",
 	};
 
-	async function loadAgents() {
-		const data = await api("/api/notes/agents");
-		const agents = Array.isArray(data.agents) ? data.agents : [];
+	function renderAgents(agents) {
+		const select = $("notes-agent");
 		const current = state.agent;
-		$("notes-agent").replaceChildren(
+		if (
+			state.agents !== null &&
+			select.options.length > 0 &&
+			same(agents, state.agents)
+		) {
+			if (current && agents.some((item) => item.agent === current))
+				select.value = current;
+			return;
+		}
+		state.agents = agents;
+		select.replaceChildren(
 			node("option", "", "All sessions"),
 			...agents.map((entry) => {
 				const option = node(
@@ -26,12 +38,24 @@ export function createNotesController() {
 				return option;
 			}),
 		);
-		$("notes-agent").firstChild.value = "";
+		select.firstChild.value = "";
 		if (current && agents.some((item) => item.agent === current))
-			$("notes-agent").value = current;
+			select.value = current;
 	}
 
 	function renderList(items, append) {
+		if (!append) {
+			if (
+				state.listItems !== null &&
+				state.listQuery === state.query &&
+				same(items, state.listItems)
+			)
+				return;
+			state.listItems = items;
+			state.listQuery = state.query;
+		} else {
+			state.listItems = null;
+		}
 		if (!append && !items.length) {
 			empty(
 				$("notes-list"),
@@ -126,27 +150,52 @@ export function createNotesController() {
 	}
 
 	async function loadList({ cursor, notePath } = {}) {
-		await loadAgents();
-		const data = await api("/api/notes/list", {
-			agent: state.agent,
-			q: state.query,
-			cursor: cursor ?? "",
-		});
-		state.nextCursor = data.has_more ? data.next_cursor : undefined;
+		if (cursor) {
+			const data = await api("/api/notes/list", {
+				agent: state.agent,
+				q: state.query,
+				cursor,
+			});
+			state.nextCursor = data.has_more ? data.next_cursor : undefined;
+			$("notes-more").hidden = !state.nextCursor;
+			const items = Array.isArray(data.results) ? data.results : [];
+			renderList(items, true);
+			return;
+		}
+		const selectedPath = notePath || state.note?.path || "";
+		const [agentsData, listData, noteResult] = await Promise.all([
+			api("/api/notes/agents"),
+			api("/api/notes/list", {
+				agent: state.agent,
+				q: state.query,
+				cursor: "",
+			}),
+			selectedPath
+				? api("/api/notes/read", { path: selectedPath }).then(
+						(value) => ({ ok: true, value }),
+						(error) => ({ ok: false, error }),
+					)
+				: Promise.resolve(null),
+		]);
+		const agents = Array.isArray(agentsData.agents) ? agentsData.agents : [];
+		renderAgents(agents);
+		state.nextCursor = listData.has_more ? listData.next_cursor : undefined;
 		$("notes-more").hidden = !state.nextCursor;
-		const items = Array.isArray(data.results) ? data.results : [];
-		renderList(items, Boolean(cursor));
-		if (cursor) return;
+		const items = Array.isArray(listData.results) ? listData.results : [];
+		renderList(items, false);
 		if (notePath) {
-			await openNote(notePath);
-		} else if (state.note) {
-			// The selected note can be off-page. Re-read it by path, not by list membership.
-			const path = state.note.path;
-			try {
-				renderNote(await api("/api/notes/read", { path }));
-			} catch (error) {
-				if (error?.message !== `Note not found: ${path}`) throw error;
+			if (!noteResult.ok) throw noteResult.error;
+			renderNote(noteResult.value);
+			document.body.classList.add("detail-open");
+		} else if (state.note && noteResult) {
+			if (noteResult.ok) {
+				renderNote(noteResult.value);
+			} else if (
+				noteResult.error?.message === `Note not found: ${selectedPath}`
+			) {
 				renderNote(null);
+			} else {
+				throw noteResult.error;
 			}
 		} else if (items[0]) {
 			await openNote(items[0].path);

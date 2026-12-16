@@ -1,7 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import {
+	DatabaseSync,
+	type SQLInputValue,
+	type StatementSync,
+} from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { caseFold } from "unicode-case-folding";
 import { BOARD_ID_PATTERN } from "./client-config.ts";
@@ -22,7 +26,11 @@ import { PiBoardDelivery, type PiTarget } from "./pi-delivery.ts";
 import { queryBoard } from "./queries.ts";
 import { serializeBoardResult } from "./response.ts";
 import { BoardSessionInbox, SESSION_REF } from "./session-inbox.ts";
-import { type GeneratedThreadSummary, ThreadSummaries } from "./summaries.ts";
+import {
+	type GeneratedThreadSummary,
+	THREAD_SUMMARIES_SCHEMA,
+	ThreadSummaries,
+} from "./summaries.ts";
 import type { SummaryModelSelection } from "./summary-model.ts";
 import { deleteThread, deletionReceipt } from "./thread-deletion.ts";
 import { minuteTimestamp } from "./timestamps.ts";
@@ -49,6 +57,12 @@ interface ClosureSnapshot extends ClosureVersion {
 	commentTimestamp: string;
 	content: string;
 }
+const POSTS_INDEXES_SCHEMA = `
+CREATE INDEX IF NOT EXISTS posts_board_seq ON posts(board_id,seq DESC);
+CREATE INDEX IF NOT EXISTS posts_board_root_seq ON posts(board_id,root,seq DESC);
+CREATE INDEX IF NOT EXISTS posts_board_channel_seq ON posts(board_id,channel,seq DESC);
+CREATE INDEX IF NOT EXISTS posts_board_author_seq ON posts(board_id,author,seq DESC);
+CREATE INDEX IF NOT EXISTS posts_board_roots_seq ON posts(board_id,seq DESC) WHERE id=root;`;
 const SCHEMA = `
 CREATE TABLE boards (board_id TEXT PRIMARY KEY, root_session_id TEXT NOT NULL, owner_folder TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE channels (board_id TEXT NOT NULL, name TEXT NOT NULL, name_search TEXT NOT NULL, created_at TEXT NOT NULL, author TEXT NOT NULL, PRIMARY KEY(board_id,name));
@@ -56,22 +70,36 @@ CREATE TABLE posts (seq INTEGER PRIMARY KEY AUTOINCREMENT,board_id TEXT NOT NULL
 CREATE INDEX posts_channel ON posts(board_id,channel,created_at,seq);
 CREATE INDEX posts_root ON posts(board_id,root,created_at,seq);
 CREATE INDEX posts_order ON posts(board_id,created_at,seq);
+${POSTS_INDEXES_SCHEMA}
 CREATE TABLE subscriptions (board_id TEXT NOT NULL,target TEXT NOT NULL,agent TEXT NOT NULL,enabled INTEGER NOT NULL,PRIMARY KEY(board_id,target,agent));
 PRAGMA user_version=1;`;
 const THREAD_STATUS_SCHEMA = `CREATE TABLE IF NOT EXISTS thread_statuses (
 board_id TEXT NOT NULL, thread_id TEXT NOT NULL,
 status TEXT NOT NULL CHECK(status IN ('open','completed','abandoned')),
 message_id TEXT NOT NULL, PRIMARY KEY(board_id,thread_id));`;
+const WRITABLE_SCHEMA_OBJECTS = [
+	"thread_statuses",
+	"thread_summaries",
+	"posts_board_seq",
+	"posts_board_root_seq",
+	"posts_board_channel_seq",
+	"posts_board_author_seq",
+	"posts_board_roots_seq",
+] as const;
+const MAX_CACHED_STATEMENTS = 128;
 
-/** One transaction/connection per call. Reads never create a file, schema or board. */
+/** Reads never create a file, schema or board. Long-lived callers may reuse a connection across transactions. */
 export class BoardStore {
 	readonly db: DatabaseSync;
 	readonly summaries: ThreadSummaries;
 	readonly queue: ClosureQueue;
 	readonly sessions: BoardSessionInbox;
 	readonly piDelivery: PiBoardDelivery;
-	private readonly hasThreadStatuses: boolean;
+	private hasThreadStatuses: boolean;
 	private readonly aliases: Map<string, string>;
+	private readonly tables = new Map<string, boolean>();
+	private readonly stmtCache = new Map<string, StatementSync>();
+	private schemaVersion: number;
 	constructor(
 		path: string,
 		write: boolean,
@@ -102,36 +130,130 @@ export class BoardStore {
 					throw new Error("Unsupported board archive schema");
 				this.requireBoard(archivedBoard);
 			}
-			if (write) {
-				if (fresh) chmodSync(path, 0o600);
-				this.db.exec("PRAGMA journal_mode=WAL; BEGIN IMMEDIATE");
-			}
-			const version = this.one<{ user_version: number }>(
+			const initialVersion = this.one<{ user_version: number }>(
 				"PRAGMA user_version",
 			)?.user_version;
-			if (
-				version === 0 &&
-				write &&
-				archivedBoard === undefined &&
-				this.all("SELECT name FROM sqlite_master WHERE type='table'").length ===
-					0
-			)
-				this.db.exec(SCHEMA);
-			else if (version !== 1)
-				throw new Error("Unsupported board archive schema");
-			if (write) this.db.exec(THREAD_STATUS_SCHEMA);
-			this.hasThreadStatuses = !!this.one(
-				"SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_statuses'",
+			let hasSummaries = false;
+			if (write) {
+				const needsInit =
+					fresh ||
+					initialVersion !== 1 ||
+					this.all(
+						`SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name IN (${WRITABLE_SCHEMA_OBJECTS.map(() => "?").join(",")})`,
+						...WRITABLE_SCHEMA_OBJECTS,
+					).length !== WRITABLE_SCHEMA_OBJECTS.length ||
+					this.one<{ journal_mode: string }>(
+						"PRAGMA journal_mode",
+					)?.journal_mode?.toLowerCase() !== "wal";
+				if (needsInit) {
+					if (fresh) chmodSync(path, 0o600);
+					if (
+						this.one<{ journal_mode: string }>(
+							"PRAGMA journal_mode",
+						)?.journal_mode?.toLowerCase() !== "wal"
+					)
+						this.db.exec("PRAGMA journal_mode=WAL");
+					this.db.exec("BEGIN IMMEDIATE");
+					const version = this.one<{ user_version: number }>(
+						"PRAGMA user_version",
+					)?.user_version;
+					if (
+						version === 0 &&
+						archivedBoard === undefined &&
+						this.all("SELECT name FROM sqlite_master WHERE type='table'")
+							.length === 0
+					)
+						this.db.exec(SCHEMA);
+					else if (version !== 1)
+						throw new Error("Unsupported board archive schema");
+					this.db.exec(THREAD_STATUS_SCHEMA);
+					this.db.exec(POSTS_INDEXES_SCHEMA);
+					this.db.exec(THREAD_SUMMARIES_SCHEMA);
+					this.db.exec("COMMIT");
+				}
+				this.hasThreadStatuses = true;
+				hasSummaries = true;
+				this.tables.set("thread_statuses", true);
+				this.tables.set("thread_summaries", true);
+			} else {
+				if (initialVersion !== 1)
+					throw new Error("Unsupported board archive schema");
+				const existingTables = new Set(
+					this.all<{ name: string }>(
+						"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('thread_statuses','thread_summaries','thread_deletion_receipts')",
+					).map((row) => row.name),
+				);
+				this.hasThreadStatuses = existingTables.has("thread_statuses");
+				hasSummaries = existingTables.has("thread_summaries");
+				this.tables.set("thread_statuses", this.hasThreadStatuses);
+				this.tables.set("thread_summaries", hasSummaries);
+				this.tables.set(
+					"thread_deletion_receipts",
+					existingTables.has("thread_deletion_receipts"),
+				);
+			}
+			this.schemaVersion = Number(
+				this.one<{ schema_version: number }>("PRAGMA schema_version")
+					?.schema_version ?? 0,
 			);
-			this.summaries = new ThreadSummaries(this.db, write);
+			this.summaries = new ThreadSummaries(this.db, false, hasSummaries);
 			this.queue = new ClosureQueue(this.db);
 			this.sessions = new BoardSessionInbox(this.db);
 			this.piDelivery = new PiBoardDelivery(this.db);
-			if (write) this.db.exec("COMMIT");
 		} catch (error) {
+			if (this.db.isTransaction) {
+				try {
+					this.db.exec("ROLLBACK");
+				} catch {
+					// Ignore rollback errors during failed open cleanup.
+				}
+			}
 			this.db.close();
 			throw error;
 		}
+	}
+	private syncSchemaCache() {
+		const current = Number(
+			this.one<{ schema_version: number }>("PRAGMA schema_version")
+				?.schema_version ?? 0,
+		);
+		if (current === this.schemaVersion) return;
+		this.schemaVersion = current;
+		for (const [name, present] of this.tables) {
+			if (!present) this.tables.delete(name);
+		}
+		if (!this.hasThreadStatuses) {
+			this.hasThreadStatuses = this.hasTable("thread_statuses");
+		}
+		this.summaries.refreshAvailability();
+		this.queue.resetTableCache();
+		this.sessions.resetTableCache();
+		this.piDelivery.resetTableCache();
+	}
+	hasTable(name: string): boolean {
+		const cached = this.tables.get(name);
+		if (cached !== undefined) return cached;
+		const present = Boolean(
+			this.one(
+				"SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+				name,
+			),
+		);
+		this.tables.set(name, present);
+		return present;
+	}
+	markTablePresent(name: string): void {
+		this.tables.set(name, true);
+		if (name === "thread_statuses") this.hasThreadStatuses = true;
+	}
+	private prepare(sql: string): StatementSync {
+		let stmt = this.stmtCache.get(sql);
+		if (!stmt) {
+			if (this.stmtCache.size >= MAX_CACHED_STATEMENTS) this.stmtCache.clear();
+			stmt = this.db.prepare(sql);
+			this.stmtCache.set(sql, stmt);
+		}
+		return stmt;
 	}
 	canonicalAgent(value: string) {
 		return this.aliases.get(value) ?? value;
@@ -146,13 +268,13 @@ export class BoardStore {
 		];
 	}
 	one<T>(sql: string, ...args: SQLInputValue[]): T | undefined {
-		return this.db.prepare(sql).get(...args) as T | undefined;
+		return this.prepare(sql).get(...args) as T | undefined;
 	}
 	all<T>(sql: string, ...args: SQLInputValue[]): T[] {
-		return this.db.prepare(sql).all(...args) as T[];
+		return this.prepare(sql).all(...args) as T[];
 	}
 	run(sql: string, ...args: SQLInputValue[]) {
-		return this.db.prepare(sql).run(...args);
+		return this.prepare(sql).run(...args);
 	}
 	post(board: string, id: string): PostRecord {
 		const post = this.one<PostRecord>(
@@ -232,6 +354,35 @@ export class BoardStore {
 			...(status_message_id === null ? {} : { status_message_id }),
 		};
 	}
+	threadStatuses(
+		board: string,
+		threadIds: readonly string[],
+	): Map<string, { status: ThreadStatus; status_message_id?: string }> {
+		const map = new Map<
+			string,
+			{ status: ThreadStatus; status_message_id?: string }
+		>();
+		if (!this.hasThreadStatuses || !threadIds.length) return map;
+		const placeholders = threadIds.map(() => "?").join(",");
+		const rows = this.db
+			.prepare(
+				`SELECT thread_id,status,message_id AS status_message_id FROM thread_statuses WHERE board_id=? AND thread_id IN (${placeholders})`,
+			)
+			.all(board, ...threadIds) as {
+			thread_id: string;
+			status: ThreadStatus;
+			status_message_id: string | null;
+		}[];
+		for (const row of rows) {
+			map.set(row.thread_id, {
+				status: row.status,
+				...(row.status_message_id === null
+					? {}
+					: { status_message_id: row.status_message_id }),
+			});
+		}
+		return map;
+	}
 	channel(board: string, name: string) {
 		const channel = this.one<{
 			channel_name: string;
@@ -286,6 +437,17 @@ export class BoardStore {
 			return this.piDelivery.reconcile(board, targets);
 		});
 	}
+	pollPiExternalNotices(
+		board: string,
+		rootSessionId: string,
+		afterSeq: number,
+	) {
+		return this.transaction(false, () =>
+			this.hasPiBoard(board, rootSessionId)
+				? this.piDelivery.poll(board, afterSeq)
+				: { nextCursor: afterSeq, notices: [] },
+		);
+	}
 	readSessionDelivery(board: string, ref: string) {
 		return this.transaction(false, () => {
 			this.requireBoard(board);
@@ -302,10 +464,21 @@ export class BoardStore {
 		});
 	}
 	claimSessionDelivery(board: string, ref: string, host: string) {
+		const idle = this.transaction(false, () => {
+			this.requireBoard(board);
+			const page = this.sessions.read(board, ref);
+			return page && !page.announcement_pending && page.results.length === 0
+				? page
+				: undefined;
+		});
+		if (idle) return idle;
 		return this.transaction(true, () => {
 			this.requireBoard(board);
 			return this.sessions.claim(board, ref, host);
 		});
+	}
+	hasRegisteredSession(board: string, ref: string) {
+		return this.transaction(false, () => this.sessions.hasSession(board, ref));
 	}
 	acknowledgeSession(
 		board: string,
@@ -661,6 +834,7 @@ export class BoardStore {
 	private transaction<T>(write: boolean, execute: () => T): T {
 		this.db.exec(write ? "BEGIN IMMEDIATE" : "BEGIN");
 		try {
+			this.syncSchemaCache();
 			const result = execute();
 			this.db.exec("COMMIT");
 			return result;
@@ -670,6 +844,7 @@ export class BoardStore {
 		}
 	}
 	close() {
+		this.stmtCache.clear();
 		this.db.close();
 	}
 	private ensureBoard(scope: BoardScope, now: string) {

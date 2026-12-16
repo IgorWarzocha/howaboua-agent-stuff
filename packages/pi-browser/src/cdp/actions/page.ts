@@ -118,6 +118,7 @@ export async function navigate(
 		"Page.loadEventFired",
 		NAVIGATION_TIMEOUT_MS,
 		signal,
+		sessionId,
 	);
 	let responseValue: unknown;
 	try {

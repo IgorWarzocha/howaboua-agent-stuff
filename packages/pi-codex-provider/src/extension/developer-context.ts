@@ -12,16 +12,14 @@ import {
 	supportsCodexReasoningUpdates,
 } from "../adapter/reasoning-updates.ts";
 import {
-	recordProviderContextBriefings,
+	hasToolkitTurnHost,
+	recordCodexContextBriefings,
+	registerDeveloperMessagePreparation,
 	registerProviderContextBriefingHost,
-} from "./context-briefings.ts";
+} from "@howaboua/pi-codex-wire/developer-context";
 import type { CodexProviderRuntime } from "./runtime.ts";
 
-export function hasToolkitTurnHost(pi: ExtensionAPI): boolean {
-	const host = { protocol: 1, available: false };
-	pi.events.emit("pi-codex-conversion:context-host:v1", host);
-	return host.available;
-}
+export { hasToolkitTurnHost };
 
 export function registerDeveloperContextHooks(
 	pi: ExtensionAPI,
@@ -34,11 +32,16 @@ export function registerDeveloperContextHooks(
 	const prepare = (
 		messages: readonly AgentMessage[],
 		ctx: ExtensionContext,
+		projected?: { leafId: string | null },
 	) => {
 		try {
 			flushCodexReasoningUpdates(pi, ctx);
+			const nextMessages =
+				projected && ctx.sessionManager.getLeafId() === projected.leafId
+					? [...messages]
+					: projectContextMessages(ctx, messages);
 			return state.developerMessages.prepare(
-				projectContextMessages(ctx, messages),
+				nextMessages,
 				supportsDeveloperMessages(ctx.model),
 				ctx.model,
 				ownsRequestSerialization(ctx)
@@ -52,44 +55,27 @@ export function registerDeveloperContextHooks(
 	};
 	// When the toolkit is present, use its context hook after its chronological
 	// notices are ready. Otherwise we own the normal Pi context hook directly.
-	const off = pi.events.on(
-		"pi-codex-provider:developer-messages:v1",
-		(value) => {
-			if (
-				!value ||
-				typeof value !== "object" ||
-				!("protocol" in value) ||
-				value.protocol !== 1 ||
-				!("model" in value)
-			)
-				return;
-			const request = value as {
-				model: ExtensionContext["model"];
-				available?: boolean;
-				prepare?: typeof prepare;
-			};
-			if (supportsDeveloperMessages(request.model)) {
-				request.available = true;
-				request.prepare = prepare;
-			}
-		},
+	const off = registerDeveloperMessagePreparation(
+		pi,
+		supportsDeveloperMessages,
+		(messages, ctx) => prepare(messages, ctx),
 	);
 	const stopBriefings = registerProviderContextBriefingHost(
 		pi,
-		() => hasToolkitTurnHost(pi),
 		createPersistentContext(pi, ownsTransport),
 	);
 	pi.on("context_with_system", async (event, ctx) => {
 		if (hasToolkitTurnHost(pi)) return undefined;
+		const leafBefore = ctx.sessionManager.getLeafId();
 		let messages: AgentMessage[];
 		try {
 			messages = projectContextMessages(ctx, event.messages);
-			await recordProviderContextBriefings(pi, ctx, messages);
+			await recordCodexContextBriefings(pi, ctx, undefined, messages);
 		} catch (error) {
 			ctx.abort();
 			throw error;
 		}
-		return { messages: prepare(messages, ctx) };
+		return { messages: prepare(messages, ctx, { leafId: leafBefore }) };
 	});
 	const record = (
 		ctx: ExtensionContext,

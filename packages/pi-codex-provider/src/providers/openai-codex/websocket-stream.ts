@@ -14,7 +14,10 @@ import {
 	webSocketDiagnosticId,
 } from "./websocket-connection.ts";
 import { normalizeTimeoutMs } from "./sse.ts";
-import { buildCachedWebSocketRequestBody } from "./websocket-continuation.ts";
+import {
+	buildCachedWebSocketRequestBody,
+	type ValidatedCanonicalPrefix,
+} from "./websocket-continuation.ts";
 import { serializeCodexRequest } from "./request-serialization.ts";
 import {
 	acquireWebSocket,
@@ -87,6 +90,7 @@ export async function processWebSocketStream<TApi extends Api>(
 				reconstructedRequestBody: ResponsesBody;
 				token?: CanonicalSessionToken | undefined;
 				decision?: CanonicalHistoryDecision | undefined;
+				validatedPrefix?: ValidatedCanonicalPrefix | undefined;
 		  }
 		| undefined,
 	onRequestBytes?: (bytes: number) => void,
@@ -126,7 +130,11 @@ export async function processWebSocketStream<TApi extends Api>(
 	const fullBody = body;
 	const cachedRequest: CachedWebSocketRequestBodyResult =
 		useCachedContext && entry && !options?.audioRecovery?.retried
-			? buildCachedWebSocketRequestBody(entry.continuation, fullBody)
+			? buildCachedWebSocketRequestBody(
+					entry.continuation,
+					fullBody,
+					canonical?.validatedPrefix,
+				)
 			: {
 					body: fullBody,
 					decision:
@@ -254,6 +262,7 @@ export async function processWebSocketStream<TApi extends Api>(
 					reconstructedRequestBody: canonical?.reconstructedRequestBody,
 					responseItems,
 					token: canonical?.token,
+					validatedPrefix: canonical?.validatedPrefix,
 				});
 				if (useCachedContext && output.responseId) {
 					// Share the detached canonical snapshot instead of retaining both

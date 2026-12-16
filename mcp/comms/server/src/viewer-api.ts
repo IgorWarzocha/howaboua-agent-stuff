@@ -1,10 +1,15 @@
 import {
+	BOARD_ID_PATTERN,
+	type BoardArchiveReader,
+	type BoardStore,
 	ensureArchiveBoard,
 	NotesStore,
 	openBoardArchive,
 	readBoardSettings,
 	writeBoardSettings,
 } from "@howaboua/agent-comms-core";
+import { randomUUID } from "node:crypto";
+import { dirname, resolve } from "node:path";
 
 export const VIEWER_QUERY_PATHS = [
 	"/api/status",
@@ -89,6 +94,10 @@ export interface LocalViewerContext {
 		options?: { author?: string; sessionRef?: string; model?: string },
 	) => ViewerTargetClient;
 	listModels: (signal?: AbortSignal) => Promise<unknown>;
+	getArchiveReader?: () => BoardArchiveReader;
+	tryGetArchiveReader?: () => BoardArchiveReader | undefined;
+	getBoardWriter?: () => BoardStore;
+	getNotesReader?: () => NotesStore;
 }
 
 function parseObject(value: unknown): Record<string, unknown> {
@@ -116,6 +125,56 @@ function toSearchParams(
 	return search;
 }
 
+function withArchiveReader<T>(
+	ctx: LocalViewerContext,
+	fn: (reader: BoardArchiveReader) => T,
+): T {
+	if (ctx.getArchiveReader) return fn(ctx.getArchiveReader());
+	const reader = openBoardArchive(ctx.archivePath);
+	try {
+		return fn(reader);
+	} finally {
+		reader.close();
+	}
+}
+
+function withNotesReader<T>(
+	ctx: LocalViewerContext,
+	fn: (store: NotesStore) => T,
+): T {
+	if (ctx.getNotesReader) return fn(ctx.getNotesReader());
+	const store = new NotesStore(ctx.notesPath, false);
+	try {
+		return fn(store);
+	} finally {
+		store.close();
+	}
+}
+
+export function getViewerQueryEtag(
+	ctx: LocalViewerContext,
+	rawPath: string,
+): string | undefined {
+	switch (rawPath) {
+		case "/api/status":
+		case "/api/boards":
+		case "/api/board":
+		case "/api/threads":
+		case "/api/thread": {
+			const reader = ctx.tryGetArchiveReader?.();
+			return reader ? `W/"b-${reader.versionToken()}"` : undefined;
+		}
+		case "/api/notes/agents":
+		case "/api/notes/list":
+		case "/api/notes/read": {
+			const store = ctx.getNotesReader?.();
+			return store ? `W/"n-${store.versionToken()}"` : undefined;
+		}
+		default:
+			return undefined;
+	}
+}
+
 export async function executeLocalViewerQuery(
 	ctx: LocalViewerContext,
 	rawPath: string,
@@ -127,74 +186,42 @@ export async function executeLocalViewerQuery(
 	const params = toSearchParams(rawParams);
 
 	switch (path) {
-		case "/api/status": {
-			const reader = openBoardArchive(ctx.archivePath);
-			try {
-				return {
-					protocol: ctx.protocol,
-					defaultBoardId: ctx.defaultBoardId ?? null,
-					...(ctx.defaultAuthor ? { defaultAuthor: ctx.defaultAuthor } : {}),
-					boards: reader.index(),
-				};
-			} finally {
-				reader.close();
-			}
-		}
-		case "/api/boards": {
-			const reader = openBoardArchive(ctx.archivePath);
-			try {
-				return reader.index();
-			} finally {
-				reader.close();
-			}
-		}
+		case "/api/status":
+			return withArchiveReader(ctx, (reader) => ({
+				protocol: ctx.protocol,
+				defaultBoardId: ctx.defaultBoardId ?? null,
+				...(ctx.defaultAuthor ? { defaultAuthor: ctx.defaultAuthor } : {}),
+				boards: reader.index(),
+			}));
+		case "/api/boards":
+			return withArchiveReader(ctx, (reader) => reader.index());
 		case "/api/board": {
 			const board = params.get("boardId") ?? ctx.defaultBoardId ?? "";
-			const reader = openBoardArchive(ctx.archivePath);
-			try {
-				return reader.detail(board);
-			} finally {
-				reader.close();
-			}
+			return withArchiveReader(ctx, (reader) => reader.detail(board));
 		}
 		case "/api/threads": {
 			const board = params.get("boardId") ?? ctx.defaultBoardId ?? "";
-			const reader = openBoardArchive(ctx.archivePath);
-			try {
-				return reader.threads(board, params);
-			} finally {
-				reader.close();
-			}
+			return withArchiveReader(ctx, (reader) => reader.threads(board, params));
 		}
 		case "/api/thread": {
 			const board = params.get("boardId") ?? ctx.defaultBoardId ?? "";
 			const id = params.get("id") ?? "";
-			const reader = openBoardArchive(ctx.archivePath);
-			try {
-				return reader.thread(board, id, params);
-			} finally {
-				reader.close();
-			}
+			return withArchiveReader(ctx, (reader) =>
+				reader.thread(board, id, params),
+			);
 		}
 		case "/api/models":
 			return await ctx.listModels(signal);
 		case "/api/settings":
 			return readBoardSettings();
-		case "/api/notes/agents": {
-			const store = new NotesStore(ctx.notesPath, false);
-			try {
-				return { agents: store.listAgents() };
-			} finally {
-				store.close();
-			}
-		}
+		case "/api/notes/agents":
+			return withNotesReader(ctx, (store) => ({ agents: store.listAgents() }));
 		case "/api/notes/list": {
 			const agent = params.get("agent") || undefined;
 			const cursor = params.get("cursor") || undefined;
 			const query = params.get("q")?.trim() || undefined;
-			const store = new NotesStore(ctx.notesPath, false);
-			try {
-				return query
+			return withNotesReader(ctx, (store) =>
+				query
 					? store.search("/", query, {
 							...(agent ? { agent } : {}),
 							...(cursor ? { cursor } : {}),
@@ -202,22 +229,17 @@ export async function executeLocalViewerQuery(
 					: store.list("/", {
 							...(agent ? { agent } : {}),
 							...(cursor ? { cursor } : {}),
-						});
-			} finally {
-				store.close();
-			}
+						}),
+			);
 		}
 		case "/api/notes/read": {
 			const notePath = params.get("path") ?? "";
 			if (!notePath) throw new ViewerApiError(400, "path is required");
-			const store = new NotesStore(ctx.notesPath, false);
-			try {
+			return withNotesReader(ctx, (store) => {
 				const note = store.getFullNote(notePath);
 				if (!note) throw new ViewerApiError(404, `Note not found: ${notePath}`);
 				return note;
-			} finally {
-				store.close();
-			}
+			});
 		}
 	}
 }
@@ -240,6 +262,15 @@ export async function executeLocalViewerMutation(
 				payload["owner_folder"],
 				"owner_folder",
 			);
+			if (ctx.getBoardWriter) {
+				if (boardId !== undefined && !BOARD_ID_PATTERN.test(boardId))
+					throw new Error("Invalid Board ID");
+				const id = boardId ?? randomUUID();
+				const created = ctx
+					.getBoardWriter()
+					.ensureBoardRow(id, ownerFolder ?? dirname(resolve(ctx.archivePath)));
+				return { board_id: id, created };
+			}
 			return ensureArchiveBoard(ctx.archivePath, boardId, ownerFolder);
 		}
 		case "/api/settings":

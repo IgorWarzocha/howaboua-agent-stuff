@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { caseFold } from "unicode-case-folding";
+import { fastCaseFold } from "./case-fold.ts";
 
 export interface ThreadSummary {
 	thread_id: string;
@@ -32,30 +32,50 @@ export function validateSummary(summary: GeneratedThreadSummary) {
 		throw new Error("Summary model metadata is required");
 }
 
-/** Derived closure snapshots, separate from posts and their activity/subscriptions. */
-export class ThreadSummaries {
-	readonly available: boolean;
-	private readonly db: DatabaseSync;
-	constructor(db: DatabaseSync, write: boolean) {
-		this.db = db;
-		if (write)
-			db.exec(`CREATE TABLE IF NOT EXISTS thread_summaries (
+export const THREAD_SUMMARIES_SCHEMA = `CREATE TABLE IF NOT EXISTS thread_summaries (
 			board_id TEXT NOT NULL, thread_id TEXT NOT NULL,
 			status_message_id TEXT NOT NULL, through_message_id TEXT NOT NULL,
 			created_at TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL,
 			reasoning TEXT NOT NULL, text TEXT NOT NULL, body_search TEXT NOT NULL,
-			PRIMARY KEY(board_id,thread_id));`);
-		this.available = !!db
-			.prepare(
-				"SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_summaries'",
-			)
-			.get();
+			PRIMARY KEY(board_id,thread_id));`;
+
+/** Derived closure snapshots, separate from posts and their activity/subscriptions. */
+export class ThreadSummaries {
+	private _available: boolean;
+	private readonly db: DatabaseSync;
+	constructor(db: DatabaseSync, write: boolean, knownAvailable?: boolean) {
+		this.db = db;
+		if (knownAvailable !== undefined) {
+			this._available = knownAvailable;
+		} else {
+			if (write) db.exec(THREAD_SUMMARIES_SCHEMA);
+			this._available = write
+				? true
+				: !!db
+						.prepare(
+							"SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_summaries'",
+						)
+						.get();
+		}
+	}
+	get available(): boolean {
+		return this._available;
+	}
+	refreshAvailability(known?: boolean): void {
+		if (this._available) return;
+		this._available =
+			known ??
+			!!this.db
+				.prepare(
+					"SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_summaries'",
+				)
+				.get();
 	}
 	get(
 		board: string,
 		thread: string,
 	): (ThreadSummary & { has_newer_posts: boolean }) | undefined {
-		if (!this.available) return undefined;
+		if (!this._available) return undefined;
 		const row = this.db
 			.prepare(
 				`SELECT thread_id,status_message_id,through_message_id,created_at,provider,model,reasoning,text,
@@ -69,6 +89,30 @@ export class ThreadSummaries {
 		return row
 			? { ...row, has_newer_posts: row.has_newer_posts === 1 }
 			: undefined;
+	}
+	getMany(
+		board: string,
+		threadIds: readonly string[],
+	): Map<string, ThreadSummary & { has_newer_posts: boolean }> {
+		const map = new Map<string, ThreadSummary & { has_newer_posts: boolean }>();
+		if (!this._available || !threadIds.length) return map;
+		const placeholders = threadIds.map(() => "?").join(",");
+		const rows = this.db
+			.prepare(
+				`SELECT thread_id,status_message_id,through_message_id,created_at,provider,model,reasoning,text,
+			EXISTS(SELECT 1 FROM posts p WHERE p.board_id=s.board_id AND p.root=s.thread_id
+			AND p.seq>(SELECT seq FROM posts WHERE board_id=s.board_id AND id=s.through_message_id)) AS has_newer_posts
+			FROM thread_summaries s WHERE board_id=? AND thread_id IN (${placeholders})`,
+			)
+			.all(board, ...threadIds) as unknown as (ThreadSummary & {
+			has_newer_posts: number;
+		})[];
+		for (const row of rows)
+			map.set(row.thread_id, {
+				...row,
+				has_newer_posts: row.has_newer_posts === 1,
+			});
+		return map;
 	}
 	/** A late completion cannot restore a reopened/reclosed or changed snapshot. */
 	save(board: string, summary: ThreadSummary): boolean {
@@ -95,7 +139,7 @@ export class ThreadSummaries {
 				summary.model,
 				summary.reasoning,
 				summary.text,
-				caseFold(summary.text),
+				fastCaseFold(summary.text),
 				board,
 				summary.thread_id,
 				summary.status_message_id,

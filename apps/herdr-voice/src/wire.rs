@@ -12,6 +12,7 @@ pub struct Transport {
 pub struct Events {
     stream: HttpStream,
     buffered: Vec<u8>,
+    cursor: usize,
 }
 
 impl Transport {
@@ -19,9 +20,10 @@ impl Transport {
         // Registration must precede audio: the server checks the client identity.
         let mut events = Events {
             stream: connection
-                .request(&format!("/api/events?client={client}"), None)
+                .request(&format!("/api/events?client={client}&piEvents=0"), None)
                 .await?,
             buffered: Vec::new(),
+            cursor: 0,
         };
         if let Some(token) = token {
             loop {
@@ -76,13 +78,35 @@ impl Transport {
 impl Events {
     pub async fn next(&mut self) -> Result<Value> {
         loop {
-            if let Some(end) = self.buffered.iter().position(|b| *b == b'\n') {
-                let line: Vec<_> = self.buffered.drain(..=end).collect();
-                let line = std::str::from_utf8(&line)?.trim_end_matches(['\r', '\n']);
-                if let Some(data) = line.strip_prefix("data:") {
-                    return serde_json::from_str(data.trim()).context("Invalid voice server event");
+            if let Some(rel_end) = self.buffered[self.cursor..]
+                .iter()
+                .position(|b| *b == b'\n')
+            {
+                let line_start = self.cursor;
+                let line_end = self.cursor + rel_end;
+                self.cursor = line_end + 1;
+                let line = std::str::from_utf8(&self.buffered[line_start..line_end])?
+                    .trim_end_matches('\r');
+                let parsed = line.strip_prefix("data:").map(|data| {
+                    serde_json::from_str(data.trim()).context("Invalid voice server event")
+                });
+                if self.cursor == self.buffered.len() {
+                    self.buffered.clear();
+                    self.cursor = 0;
+                } else if self.cursor >= 4096 && self.cursor * 2 >= self.buffered.len() {
+                    self.buffered.copy_within(self.cursor.., 0);
+                    self.buffered.truncate(self.buffered.len() - self.cursor);
+                    self.cursor = 0;
+                }
+                if let Some(result) = parsed {
+                    return result;
                 }
                 continue;
+            }
+            if self.cursor > 0 {
+                self.buffered.copy_within(self.cursor.., 0);
+                self.buffered.truncate(self.buffered.len() - self.cursor);
+                self.cursor = 0;
             }
             let bytes = self
                 .stream

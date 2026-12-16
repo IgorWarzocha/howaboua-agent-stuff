@@ -21,10 +21,27 @@ function group(panes) {
 
 // Share inventory reads only within one reconciliation pass. Exact Core get
 // also covers retained exits, which are absent from ordinary list snapshots.
-export function targets(ctx, signal) {
+export function targets(ctx, signal, { preferDirectory = false } = {}) {
   let machines, app, directory;
+  function loadDirectory() {
+    return (directory ??= ctx.coreBackend.directory(signal).then(result => {
+      const inventory = data(result);
+      return { machines: inventory.machines, panes: new Map(inventory.panes.map(p => [p.pane_id, p])) };
+    }));
+  }
   async function read(kind, target, machine, adding = false) {
     if (kind === 'terminal') {
+      if (preferDirectory && !adding && !machine && target.startsWith('core:') && ctx.coreBackend?.directory) {
+        const inventory = await loadDirectory();
+        const live = inventory.panes.get(target);
+        if (live && live.state === 'live') {
+          const owner = inventory.machines.find(m => m.id === live.machine_id);
+          if (owner && owner.state !== 'connected') {
+            return { target: live.pane_id, state: 'disconnected' };
+          }
+          return { target: live.pane_id, ...group([live]) };
+        }
+      }
       const args = [...(machine ? ['--machine', machine.id] : []), 'get', target];
       const pane = data(await ctx.execute(args, signal));
       if (['holder_lost', 'server_stop', 'host_shutdown', 'stopped_by_restart'].includes(pane.reason)) {
@@ -39,7 +56,7 @@ export function targets(ctx, signal) {
       return { target, state: job.state };
     }
     if (kind === 'machine') {
-      const rows = await (machines ??= ctx.coreBackend.catalogue(signal));
+      const rows = await (machines ??= ctx.coreBackend.catalogue(signal, { fresh: adding }));
       const row = adding ? selectMachine(rows, target) : rows.find(r => r.id === target);
       if (row?.id === 'local') throw new BridgeError('invalid_arguments', 'Choose a remote machine from machines.');
       return { target: row?.id ?? target, state: row?.state === 'connected' ? 'connected' : 'disconnected' };
@@ -51,11 +68,7 @@ export function targets(ctx, signal) {
     const panes = space.tabs.flatMap(tab => tab.terminals);
     // App merges error into blocked and derives done from unread state.
     // Prefer actual Core status and turn, never infer exit from a slow list.
-    directory ??= ctx.coreBackend.directory(signal).then(result => {
-      const inventory = data(result);
-      return { machines: inventory.machines, panes: new Map(inventory.panes.map(p => [p.pane_id, p])) };
-    });
-    const inventory = await directory;
+    const inventory = await loadDirectory();
     const owner = inventory.machines.find(m => m.id === space.machine_id);
     if (owner && owner.state !== 'connected') return { target: space.id, state: 'disconnected' };
     return { target: space.id, ...group(panes.map(p => inventory.panes.get(p.pane_id) ?? p)) };

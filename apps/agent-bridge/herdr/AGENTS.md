@@ -4,4 +4,4 @@ The committed `mcp/` directory is the self-contained Agent Bridge distribution o
 
 Use the parent Agent Bridge service for the bundled worker. The standalone unit and restart command are for an independent installation only.
 
-`bun run herdr:sync` also embeds the blank `skills/herdr-coordinator/SKILL.md` setup template in the standalone Site checkout. Never put an operator's completed profile in the shared template or edit the generated module.
+`bun run herdr:sync` also embeds the blank `skills/herdr-coordinator/SKILL.md` setup template in `../mcp/coordinator-guide.ts`. Never put an operator's completed profile in the shared template or edit the generated module.

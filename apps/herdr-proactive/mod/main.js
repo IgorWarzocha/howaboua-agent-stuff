@@ -39,7 +39,7 @@ export default class Proactive extends View {
 			options.workspace ??
 			(target.machine === this.machine ? target.space : "");
 		this.target = target;
-		this.focusKey = JSON.stringify(target);
+		this.focusKey = this.focusRefreshKey(target);
 		this.changed = JSON.stringify(shared("proactive.changed"));
 		this.status = null;
 		this.loadedAt = null;
@@ -316,6 +316,12 @@ export default class Proactive extends View {
 		});
 	}
 
+	focusRefreshKey(target) {
+		return this.compact
+			? JSON.stringify([target.machine, target.space])
+			: JSON.stringify([target.machine]);
+	}
+
 	observeFocus(cx) {
 		const changed = shared("proactive.changed");
 		const revision = JSON.stringify(changed);
@@ -325,10 +331,10 @@ export default class Proactive extends View {
 		}
 		const target = focusTarget();
 		if (!target.space) return;
-		const key = JSON.stringify(target);
+		this.target = target;
+		const key = this.focusRefreshKey(target);
 		if (key === this.focusKey) return;
 		this.focusKey = key;
-		this.target = target;
 		if (this.compact) {
 			this.machine = target.machine;
 			this.workspace = target.space;

@@ -17,14 +17,51 @@ export function metadata({ text: _text, ...value }: PostRecord) {
 	return value;
 }
 
+function slicePrefixCodePoints(
+	text: string,
+	maxChars: number,
+): { prefix: string; totalChars: number } {
+	const limit = Math.max(0, maxChars);
+	let totalChars = 0;
+	let cut = -1;
+	for (let i = 0; i < text.length; i++) {
+		if (totalChars === limit) cut = i;
+		const code = text.charCodeAt(i);
+		if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+			const next = text.charCodeAt(i + 1);
+			if (next >= 0xdc00 && next <= 0xdfff) i++;
+		}
+		totalChars++;
+	}
+	return {
+		prefix: cut < 0 ? text : text.slice(0, cut),
+		totalChars,
+	};
+}
+
+export function countCodePoints(text: string): number {
+	let count = text.length;
+	for (let i = 0; i < text.length; i++) {
+		const code = text.charCodeAt(i);
+		if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+			const next = text.charCodeAt(i + 1);
+			if (next >= 0xdc00 && next <= 0xdfff) {
+				count--;
+				i++;
+			}
+		}
+	}
+	return count;
+}
+
 /** Required by Pi NoticeSchema (`truncated` is always present). */
 export function preview(post: PostRecord, chars: number) {
-	const text = Array.from(post.text);
+	const { prefix, totalChars } = slicePrefixCodePoints(post.text, chars);
 	return {
 		...metadata(post),
-		text_preview: text.slice(0, chars).join(""),
-		n_chars: text.length,
-		truncated: text.length > chars,
+		text_preview: prefix,
+		n_chars: totalChars,
+		truncated: totalChars > chars,
 	};
 }
 
@@ -33,7 +70,7 @@ export function compactPreview(
 	chars: number,
 	omit?: readonly ("channel_name" | "thread_id")[],
 ) {
-	const text = Array.from(post.text);
+	const { prefix, totalChars } = slicePrefixCodePoints(post.text, chars);
 	const base = metadata(post);
 	return {
 		message_id: base.message_id,
@@ -43,9 +80,9 @@ export function compactPreview(
 		author: base.author,
 		...(omit?.includes("thread_id") ? {} : { thread_id: base.thread_id }),
 		created_at: base.created_at,
-		text_preview: text.slice(0, chars).join(""),
-		n_chars: text.length,
-		...(text.length > chars ? { truncated: true } : {}),
+		text_preview: prefix,
+		n_chars: totalChars,
+		...(totalChars > chars ? { truncated: true } : {}),
 	};
 }
 
@@ -109,28 +146,101 @@ export function assertCursorKeys(
 	}
 }
 
+function jsonEncodedCharBytes(code: number, isSurrogatePair: boolean): number {
+	if (code < 0x80) {
+		if (code >= 0x20) return code === 0x22 || code === 0x5c ? 2 : 1;
+		return code === 0x08 ||
+			code === 0x09 ||
+			code === 0x0a ||
+			code === 0x0c ||
+			code === 0x0d
+			? 2
+			: 6;
+	}
+	if (code < 0x800) return 2;
+	if (code >= 0xd800 && code <= 0xdfff) return isSurrogatePair ? 4 : 6;
+	return 3;
+}
+
+export function sliceStringToFitBytes(
+	text: string,
+	start: number,
+	maxBytes: number,
+	startHint?: { offset: number; codeUnit: number },
+): {
+	text: string;
+	nextOffset: number;
+	nextCodeUnit: number;
+	hasMore: boolean;
+} {
+	let unit = 0;
+	let offset = 0;
+	if (start > 0) {
+		if (startHint && startHint.offset <= start) {
+			offset = startHint.offset;
+			unit = startHint.codeUnit;
+		}
+		while (offset < start && unit < text.length) {
+			const code = text.charCodeAt(unit);
+			if (code >= 0xd800 && code <= 0xdbff && unit + 1 < text.length) {
+				const next = text.charCodeAt(unit + 1);
+				if (next >= 0xdc00 && next <= 0xdfff) unit += 2;
+				else unit += 1;
+			} else {
+				unit += 1;
+			}
+			offset++;
+		}
+	}
+	if (unit >= text.length) {
+		return {
+			text: "",
+			nextOffset: start,
+			nextCodeUnit: text.length,
+			hasMore: false,
+		};
+	}
+	const startUnit = unit;
+	let bytes = 2; // enclosing JSON quotes
+	while (unit < text.length) {
+		const code = text.charCodeAt(unit);
+		let isPair = false;
+		if (code >= 0xd800 && code <= 0xdbff && unit + 1 < text.length) {
+			const next = text.charCodeAt(unit + 1);
+			if (next >= 0xdc00 && next <= 0xdfff) isPair = true;
+		}
+		const charBytes = jsonEncodedCharBytes(code, isPair);
+		if (offset > start && bytes + charBytes > maxBytes) break;
+		bytes += charBytes;
+		unit += isPair ? 2 : 1;
+		offset++;
+	}
+	return {
+		text: text.slice(startUnit, unit),
+		nextOffset: offset,
+		nextCodeUnit: unit,
+		hasMore: unit < text.length,
+	};
+}
+
 export function sliceCharsToFitBytes(
 	chars: readonly string[],
 	start: number,
 	maxBytes: number,
 ): { text: string; nextOffset: number } {
 	if (start >= chars.length) return { text: "", nextOffset: start };
-	let low = start + 1;
-	let high = chars.length;
-	let bestEnd = low;
-	while (low <= high) {
-		const mid = Math.floor((low + high) / 2);
-		const candidate = chars.slice(start, mid).join("");
-		if (Buffer.byteLength(JSON.stringify(candidate)) <= maxBytes) {
-			bestEnd = mid;
-			low = mid + 1;
-		} else {
-			high = mid - 1;
-		}
+	let bytes = 2;
+	let end = start;
+	while (end < chars.length) {
+		const ch = chars[end]!;
+		const charBytes = jsonEncodedCharBytes(ch.charCodeAt(0), ch.length > 1);
+		if (end > start && bytes + charBytes > maxBytes) break;
+		bytes += charBytes;
+		end++;
 	}
 	return {
-		text: chars.slice(start, bestEnd).join(""),
-		nextOffset: bestEnd,
+		text: chars.slice(start, end).join(""),
+		nextOffset: end,
 	};
 }
 
@@ -144,26 +254,31 @@ export function packPage<T>(
 ) {
 	const capped = items.slice(0, maxItems);
 	const results: T[] = [];
+	let itemsBytes = 0;
 	for (const item of capped) {
-		const next = [...results, item];
-		const extraRows = hasMoreRows || next.length < items.length;
-		const rem = remainingCount && extraRows ? remainingCount(next.length) : 0;
-		const candidate = {
-			results: next,
-			n_returned: next.length,
+		const nextCount = results.length + 1;
+		const itemBytes = Buffer.byteLength(JSON.stringify(item));
+		const nextItemsBytes =
+			itemsBytes + (results.length > 0 ? 1 : 0) + itemBytes;
+		const extraRows = hasMoreRows || nextCount < items.length;
+		const rem = remainingCount && extraRows ? remainingCount(nextCount) : 0;
+		const shell = {
+			results: [],
+			n_returned: nextCount,
 			...(rem > 0 ? { remaining: rem } : {}),
 			...(extraRows
 				? {
 						has_more: true,
-						next_cursor: encodeCursor(makeCursor(next.length, item)),
+						next_cursor: encodeCursor(makeCursor(nextCount, item)),
 					}
 				: {}),
 		};
 		if (
 			results.length > 0 &&
-			Buffer.byteLength(JSON.stringify(candidate)) > maxBytes
+			Buffer.byteLength(JSON.stringify(shell)) + nextItemsBytes > maxBytes
 		)
 			break;
+		itemsBytes = nextItemsBytes;
 		results.push(item);
 	}
 	const has_more = hasMoreRows || results.length < items.length;

@@ -20,16 +20,23 @@ END;`;
 /** Cross-host delivery edges only. Pi membership remains authoritative outside SQLite. */
 export class PiBoardDelivery {
 	private readonly db: DatabaseSync;
+	private tablePresent: boolean | undefined;
 	constructor(db: DatabaseSync) {
 		this.db = db;
 	}
 
+	resetTableCache() {
+		if (this.tablePresent === false) this.tablePresent = undefined;
+	}
+
 	get available() {
-		return !!this.db
+		if (this.tablePresent !== undefined) return this.tablePresent;
+		this.tablePresent = !!this.db
 			.prepare(
 				"SELECT 1 FROM sqlite_master WHERE type='table' AND name='board_pi_members'",
 			)
 			.get();
+		return this.tablePresent;
 	}
 
 	hasTarget(board: string, target: string) {
@@ -70,7 +77,10 @@ export class PiBoardDelivery {
 	}
 
 	reconcile(board: string, targets: readonly PiTarget[]) {
-		if (!this.available) this.db.exec(SCHEMA);
+		if (!this.available) {
+			this.db.exec(SCHEMA);
+			this.tablePresent = true;
+		}
 		const upsert = this.db.prepare(
 			`INSERT INTO board_pi_members (board_id,target_ref,aliases,created_at)
 			VALUES(?,?,?,?) ON CONFLICT (board_id,target_ref) DO UPDATE SET aliases=excluded.aliases`,

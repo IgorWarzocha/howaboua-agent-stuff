@@ -55,6 +55,7 @@ export function watchConfiguration(env: NodeJS.ProcessEnv) {
 
 export class Watches {
 	private readonly db: DatabaseSync;
+	private readonly ownsDb: boolean;
 	private readonly repos: Set<string>;
 	private readonly comments: boolean;
 	private readonly commentPolling: boolean;
@@ -62,7 +63,7 @@ export class Watches {
 	private rows: Watch[] = [];
 
 	constructor(
-		file: string,
+		fileOrDb: string | DatabaseSync,
 		{ repo, repos, commentPolling }: ReturnType<typeof watchConfiguration>,
 		since: number,
 		comments: boolean,
@@ -71,7 +72,18 @@ export class Watches {
 		this.comments = comments;
 		this.commentPolling = commentPolling;
 		this.since = since;
-		this.db = new DatabaseSync(file);
+		if (typeof fileOrDb === "string") {
+			this.db = new DatabaseSync(fileOrDb);
+			this.ownsDb = true;
+			this.db.exec(`
+				PRAGMA busy_timeout=5000;
+				PRAGMA journal_mode=WAL;
+				PRAGMA synchronous=NORMAL;
+			`);
+		} else {
+			this.db = fileOrDb;
+			this.ownsDb = false;
+		}
 		this.db.exec(
 			"CREATE TABLE IF NOT EXISTS github_watches(id INTEGER PRIMARY KEY, watches TEXT NOT NULL)",
 		);
@@ -203,7 +215,7 @@ export class Watches {
 		void tick();
 		return () => {
 			stopped = true;
-			this.db.close();
+			if (this.ownsDb) this.db.close();
 		};
 	}
 }

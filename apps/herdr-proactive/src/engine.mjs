@@ -25,6 +25,8 @@ const relevant = new Set([
 	"foreground",
 ]);
 
+const ATTENTION_PERSIST_MS = 1000;
+
 export class Engine {
 	constructor(core, state, catalog, fatal) {
 		this.core = core;
@@ -35,6 +37,8 @@ export class Engine {
 		this.seen = new Map();
 		this.policies = [];
 		this.timer = null;
+		this.attentionTimer = null;
+		this.attentionDirty = false;
 		this.closed = false;
 		this.chain = Promise.resolve();
 		this.pending = 0;
@@ -116,8 +120,9 @@ export class Engine {
 			)
 				runtime.pendingUnseen = false;
 		}
-		await this.state.flush(true);
-		await this.state.save();
+		this.clearAttentionTimer();
+		this.attentionDirty = false;
+		await this.state.persistAll(true);
 		await this.reconcile(
 			space ? new Set([this.catalog.activitySpace(space)]) : null,
 		);
@@ -138,8 +143,10 @@ export class Engine {
 		this.seq = event.seq;
 		if (event.type === "doc") {
 			if (!event.machine && event.data.name === "herdr-app") {
-				await this.catalog.discover([...this.terminals.values()]);
-				await this.configure();
+				const changed = await this.catalog.discover([
+					...this.terminals.values(),
+				]);
+				if (changed) await this.configure();
 			}
 			return;
 		}
@@ -234,9 +241,29 @@ export class Engine {
 			)
 				runtime.pendingUnseen = false;
 		}
-		await this.state.flush(true);
-		await this.state.save();
+		this.scheduleAttentionPersist();
 		return true;
+	}
+
+	clearAttentionTimer() {
+		if (this.attentionTimer) {
+			clearTimeout(this.attentionTimer);
+			this.attentionTimer = null;
+		}
+	}
+
+	scheduleAttentionPersist() {
+		this.attentionDirty = true;
+		if (this.closed || this.attentionTimer) return;
+		this.attentionTimer = setTimeout(() => {
+			this.attentionTimer = null;
+			this.enqueue(async () => {
+				if (!this.attentionDirty) return;
+				this.attentionDirty = false;
+				await this.state.persistAll(true);
+			});
+		}, ATTENTION_PERSIST_MS);
+		this.attentionTimer.unref();
 	}
 
 	eligible(policy, runtime, now) {
@@ -417,9 +444,11 @@ export class Engine {
 	async close() {
 		this.closed = true;
 		clearTimeout(this.timer);
+		this.clearAttentionTimer();
 		this.catalog.close();
 		await this.chain;
 		this.state.coverage(Date.now());
-		await this.state.flush(true);
+		this.attentionDirty = false;
+		await this.state.persistAll(true);
 	}
 }

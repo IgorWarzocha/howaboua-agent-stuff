@@ -35,4 +35,4 @@ Up to eight subscription streams share the existing authenticated endpoint. Clie
 
 For persistent activity without a connected client, use [local watches](watches.md). They use Core events and periodic reconciliation, independently of this directory resource. Read `watch history` after reconnecting.
 
-ChatGPT's [MCP Events integration](https://developers.openai.com/plugins/build/mcp-events) is separate. The optional [Agent Bridge listener](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/apps/agent-bridge/herdr) signs outbound webhooks for a private event Site. Do not give the Site your MCP control token. A successful MCP connection or webhook receipt does not establish an actual Dot wake.
+ChatGPT's [MCP Events integration](https://developers.openai.com/plugins/build/mcp-events) is separate. The optional [Agent Bridge listener](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/apps/agent-bridge/herdr) signs outbound webhooks for Dot through a private MCP subscription. Do not give the listener or the subscribing client your MCP control token. A successful MCP connection or webhook receipt does not establish an actual Dot wake.

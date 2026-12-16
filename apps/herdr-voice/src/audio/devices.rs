@@ -133,6 +133,9 @@ impl Routing {
             speaker: speaker.into(),
             directory: None,
         };
+        if microphone.is_empty() && speaker.is_empty() {
+            return Ok(routing);
+        }
         let selections = [
             (microphone, "microphones", "herdr_voice_input"),
             (speaker, "speakers", "herdr_voice_output"),

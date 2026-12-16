@@ -3,13 +3,18 @@ import { join, posix } from "node:path";
 import type { VM } from "@earendil-works/gondolin";
 import { z } from "zod";
 import type { Service } from "./contracts.ts";
-import { checked, serviceRunning, startService, stopService } from "./guest.ts";
+import {
+	directChecked,
+	serviceRunning,
+	startService,
+	stopService,
+} from "./guest.ts";
 import { openPortal } from "./portals.ts";
 import {
 	ServiceDeclarations,
 	serviceReference,
 } from "./service-declarations.ts";
-import { existsError, shellQuote as q, saveJson } from "./storage.ts";
+import { existsError, saveJson } from "./storage.ts";
 
 type Links = Service["previews"];
 type Entry = {
@@ -77,9 +82,15 @@ export class GuestServices {
 			];
 			port = Number(
 				(
-					await checked(
+					await directChecked(
 						this.vm,
-						`python3 -c ${q("import json,socket,sys; reserved=json.loads(sys.argv[1]); s=socket.socket(); s.bind(('127.0.0.1',0)); port=s.getsockname()[1];\nwhile port in reserved:\n s.close(); s=socket.socket(); s.bind(('127.0.0.1',0)); port=s.getsockname()[1]\nprint(port)")} ${q(JSON.stringify(reserved))}`,
+						[
+							"python3",
+							"-c",
+							"import json,socket,sys; reserved=json.loads(sys.argv[1]); s=socket.socket(); s.bind(('127.0.0.1',0)); port=s.getsockname()[1];\nwhile port in reserved:\n s.close(); s=socket.socket(); s.bind(('127.0.0.1',0)); port=s.getsockname()[1]\nprint(port)",
+							JSON.stringify(reserved),
+						],
+						5000,
 					)
 				).trim(),
 			);
@@ -179,9 +190,15 @@ export class GuestServices {
 	private async healthy(name: string, entry: Entry): Promise<boolean> {
 		if (entry.service.health === "process")
 			return serviceRunning(this.vm, name);
-		const listening = await checked(
+		const listening = await directChecked(
 			this.vm,
-			`python3 -c ${q("import socket,sys; s=socket.socket(); s.settimeout(1); print(s.connect_ex(('127.0.0.1',int(sys.argv[1])))==0); s.close()")} ${entry.port}`,
+			[
+				"python3",
+				"-c",
+				"import socket,sys; s=socket.socket(); s.settimeout(1); print(s.connect_ex(('127.0.0.1',int(sys.argv[1])))==0); s.close()",
+				String(entry.port),
+			],
+			5000,
 		);
 		if (listening.trim() !== "True") return false;
 		if (!entry.service.health) return true;
@@ -226,12 +243,17 @@ export class GuestServices {
 			entry.portal?.url,
 		);
 		const deadline = Date.now() + timeoutMs;
+		let healthDelayMs = 50;
 		while (!(await this.healthy(name, entry))) {
-			if (Date.now() >= deadline)
+			const remaining = deadline - Date.now();
+			if (remaining <= 0)
 				throw new Error(
 					`Service ${name} started but not responding. Links do not confirm readiness. Read logs, then restart or stop`,
 				);
-			await new Promise((accept) => setTimeout(accept, 200));
+			await new Promise((accept) =>
+				setTimeout(accept, Math.min(healthDelayMs, remaining)),
+			);
+			healthDelayMs = Math.min(healthDelayMs * 2, 200);
 		}
 	}
 	async operate(

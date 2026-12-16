@@ -14,7 +14,10 @@ export class CodeModeHostProcess {
 	private readonly onMessage: (message: unknown) => void;
 	private readonly onFailure: (error: Error) => void;
 	private child: ChildProcessWithoutNullStreams | undefined;
-	private buffer = Buffer.alloc(0);
+	private chunks: Buffer[] = [];
+	private chunkHead = 0;
+	private chunkOffset = 0;
+	private bufferedBytes = 0;
 	private stderr = "";
 	private queuedWriteBytes = 0;
 
@@ -34,7 +37,7 @@ export class CodeModeHostProcess {
 			shell: false,
 		});
 		this.child = child;
-		this.buffer = Buffer.alloc(0);
+		this.resetReadBuffer();
 		this.stderr = "";
 		child.stdout.on("data", (chunk: Buffer) => {
 			if (this.child === child) this.onData(chunk);
@@ -60,47 +63,124 @@ export class CodeModeHostProcess {
 		const child = this.child;
 		if (!child?.stdin.writable)
 			throw new Error("Code-mode host is not running");
-		const payload = Buffer.from(JSON.stringify(message));
-		if (payload.length > MAX_FRAME_BYTES)
+		const json = JSON.stringify(message);
+		const byteLength = Buffer.byteLength(json, "utf8");
+		if (byteLength > MAX_FRAME_BYTES)
 			throw new Error(`Code-mode frame exceeds ${MAX_FRAME_BYTES} bytes`);
-		const header = Buffer.allocUnsafe(4);
-		header.writeUInt32LE(payload.length);
-		const frame = Buffer.concat([header, payload]);
-		if (this.queuedWriteBytes + frame.length > MAX_QUEUED_WRITE_BYTES)
+		const frameLength = 4 + byteLength;
+		if (this.queuedWriteBytes + frameLength > MAX_QUEUED_WRITE_BYTES)
 			throw new Error(
 				`Code-mode write queue exceeds ${MAX_QUEUED_WRITE_BYTES} bytes`,
 			);
-		this.queuedWriteBytes += frame.length;
+		const frame = Buffer.allocUnsafe(frameLength);
+		frame.writeUInt32LE(byteLength, 0);
+		frame.write(json, 4, byteLength, "utf8");
+		this.queuedWriteBytes += frameLength;
 		child.stdin.write(frame, (error) => {
 			if (this.child !== child) return;
-			this.queuedWriteBytes = Math.max(0, this.queuedWriteBytes - frame.length);
+			this.queuedWriteBytes = Math.max(0, this.queuedWriteBytes - frameLength);
 			if (error) this.onFailure(error);
 		});
 	}
 
 	kill(): void {
 		this.queuedWriteBytes = 0;
-		this.buffer = Buffer.alloc(0);
+		this.resetReadBuffer();
 		const child = this.child;
 		this.child = undefined;
 		if (child && !child.killed) child.kill();
 	}
 
+	private resetReadBuffer(): void {
+		this.chunks = [];
+		this.chunkHead = 0;
+		this.chunkOffset = 0;
+		this.bufferedBytes = 0;
+	}
+
+	private peekUInt32LE(): number {
+		const first = this.chunks[this.chunkHead]!;
+		const available = first.length - this.chunkOffset;
+		if (available >= 4) return first.readUInt32LE(this.chunkOffset);
+		let value = 0;
+		let shift = 0;
+		let idx = this.chunkHead;
+		let off = this.chunkOffset;
+		for (let i = 0; i < 4; i++) {
+			const buf = this.chunks[idx]!;
+			value |= (buf[off]! << shift) >>> 0;
+			shift += 8;
+			off++;
+			if (off === buf.length) {
+				idx++;
+				off = 0;
+			}
+		}
+		return value >>> 0;
+	}
+
+	private consumeBytes(count: number): Buffer {
+		if (count === 0) return Buffer.alloc(0);
+		const first = this.chunks[this.chunkHead]!;
+		const available = first.length - this.chunkOffset;
+		this.bufferedBytes -= count;
+		if (available >= count) {
+			const slice = first.subarray(this.chunkOffset, this.chunkOffset + count);
+			this.chunkOffset += count;
+			if (this.chunkOffset === first.length) {
+				this.chunkHead++;
+				this.chunkOffset = 0;
+				this.compactChunks();
+			}
+			return slice;
+		}
+		const out = Buffer.allocUnsafe(count);
+		let written = 0;
+		while (written < count) {
+			const buf = this.chunks[this.chunkHead]!;
+			const take = Math.min(buf.length - this.chunkOffset, count - written);
+			buf.copy(out, written, this.chunkOffset, this.chunkOffset + take);
+			written += take;
+			this.chunkOffset += take;
+			if (this.chunkOffset === buf.length) {
+				this.chunkHead++;
+				this.chunkOffset = 0;
+			}
+		}
+		this.compactChunks();
+		return out;
+	}
+
+	private compactChunks(): void {
+		if (this.chunkHead === this.chunks.length) {
+			this.chunks = [];
+			this.chunkHead = 0;
+			this.chunkOffset = 0;
+		} else if (
+			this.chunkHead >= 32 &&
+			this.chunkHead * 2 >= this.chunks.length
+		) {
+			this.chunks = this.chunks.slice(this.chunkHead);
+			this.chunkHead = 0;
+		}
+	}
+
 	private onData(chunk: Buffer): void {
 		const child = this.child;
-		if (!child) return;
-		this.buffer = Buffer.concat([this.buffer, chunk]);
-		while (this.child === child && this.buffer.length >= 4) {
-			const length = this.buffer.readUInt32LE(0);
+		if (!child || chunk.length === 0) return;
+		this.chunks.push(chunk);
+		this.bufferedBytes += chunk.length;
+		while (this.child === child && this.bufferedBytes >= 4) {
+			const length = this.peekUInt32LE();
 			if (length > MAX_FRAME_BYTES) {
 				this.onFailure(
 					new Error(`Code-mode frame exceeds ${MAX_FRAME_BYTES} bytes`),
 				);
 				return;
 			}
-			if (this.buffer.length < length + 4) return;
-			const payload = this.buffer.subarray(4, length + 4);
-			this.buffer = this.buffer.subarray(length + 4);
+			if (this.bufferedBytes < length + 4) return;
+			this.consumeBytes(4);
+			const payload = this.consumeBytes(length);
 			try {
 				this.onMessage(JSON.parse(payload.toString("utf8")));
 			} catch (error) {

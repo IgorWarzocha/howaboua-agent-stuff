@@ -11,22 +11,28 @@ import { combineAbortSignals } from "./sse.ts";
 import type { AccessPrograms, OpenAICodexStreamOptions } from "./types.ts";
 
 type Catalog = Map<string, string[]>;
-const catalogs = new Map<
-	string,
-	{ expires: number; catalog: Catalog | undefined }
->();
+type CachedCatalog = { expires: number; catalog: Catalog | undefined };
+type InFlightCatalog = {
+	fetchFn: typeof fetch;
+	controller: AbortController;
+	waiters: number;
+	promise: Promise<CachedCatalog>;
+};
+const catalogs = new Map<string, CachedCatalog>();
+const inFlightCatalogs = new Map<string, InFlightCatalog>();
 const MAX_CATALOG_BYTES = 2 * 1024 * 1024;
 
 async function discover(
 	url: string,
 	headers: Headers,
-	options: OpenAICodexStreamOptions,
+	fetchFn: typeof fetch,
+	signal: AbortSignal,
 ): Promise<Catalog> {
 	const controller = new AbortController();
 	const timeout = setTimeout(() => controller.abort(), 5000);
-	const combined = combineAbortSignals([options.signal, controller.signal]);
+	const combined = combineAbortSignals([signal, controller.signal]);
 	try {
-		const response = await (options.fetch ?? fetch)(url, {
+		const response = await fetchFn(url, {
 			headers,
 			signal: combined.signal,
 		});
@@ -78,6 +84,92 @@ async function discover(
 	}
 }
 
+function awaitWithAbort<T>(
+	promise: Promise<T>,
+	signal: AbortSignal | undefined,
+	onAbort: () => void,
+): Promise<T> {
+	if (!signal) return promise;
+	if (signal.aborted) {
+		onAbort();
+		return Promise.reject(new Error("Request was aborted"));
+	}
+	return new Promise<T>((resolve, reject) => {
+		const handleAbort = () => {
+			onAbort();
+			reject(new Error("Request was aborted"));
+		};
+		signal.addEventListener("abort", handleAbort, { once: true });
+		promise.then(
+			(value) => {
+				signal.removeEventListener("abort", handleAbort);
+				resolve(value);
+			},
+			(error) => {
+				signal.removeEventListener("abort", handleAbort);
+				reject(error);
+			},
+		);
+	});
+}
+
+function loadCatalog(
+	key: string,
+	url: string,
+	headers: Headers,
+	options: OpenAICodexStreamOptions,
+): Promise<CachedCatalog> {
+	const fetchFn = options.fetch ?? fetch;
+	const existing = inFlightCatalogs.get(key);
+	let entry: InFlightCatalog;
+	if (existing && existing.fetchFn === fetchFn) {
+		entry = existing;
+	} else {
+		const controller = new AbortController();
+		const created: InFlightCatalog = {
+			fetchFn,
+			controller,
+			waiters: 0,
+			promise: (async () => {
+				let catalog: Catalog | undefined;
+				try {
+					catalog = await discover(url, headers, fetchFn, controller.signal);
+				} catch {
+					if (controller.signal.aborted) throw new Error("Request was aborted");
+				}
+				const result: CachedCatalog = {
+					catalog,
+					expires: Date.now() + (catalog ? 300_000 : 30_000),
+				};
+				catalogs.delete(key);
+				if (catalogs.size >= 8) catalogs.delete(catalogs.keys().next().value!);
+				catalogs.set(key, result);
+				return result;
+			})().finally(() => {
+				if (inFlightCatalogs.get(key) === created) inFlightCatalogs.delete(key);
+			}),
+		};
+		// Suppress unhandled rejection if all waiters abort before settlement.
+		void created.promise.catch(() => undefined);
+		inFlightCatalogs.set(key, created);
+		entry = created;
+	}
+	entry.waiters++;
+	let released = false;
+	const releaseWaiter = (aborted: boolean) => {
+		if (released) return;
+		released = true;
+		entry.waiters--;
+		if (aborted && entry.waiters === 0) {
+			if (inFlightCatalogs.get(key) === entry) inFlightCatalogs.delete(key);
+			entry.controller.abort();
+		}
+	};
+	return awaitWithAbort(entry.promise, options.signal, () =>
+		releaseWaiter(true),
+	).finally(() => releaseWaiter(false));
+}
+
 // Discovery uses the same resolved route, credentials and headers as the turn.
 // Neither aliases nor model names establish caller eligibility.
 export async function resolveDaybreakAccess(
@@ -106,16 +198,7 @@ export async function resolveDaybreakAccess(
 		.digest("hex");
 	let cached = catalogs.get(key);
 	if (!cached || cached.expires <= Date.now()) {
-		let catalog: Catalog | undefined;
-		try {
-			catalog = await discover(url.toString(), headers, options);
-		} catch {
-			if (options.signal?.aborted) throw new Error("Request was aborted");
-		}
-		cached = { catalog, expires: Date.now() + (catalog ? 300_000 : 30_000) };
-		catalogs.delete(key);
-		if (catalogs.size >= 8) catalogs.delete(catalogs.keys().next().value!);
-		catalogs.set(key, cached);
+		cached = await loadCatalog(key, url.toString(), headers, options);
 	}
 	if (options.signal?.aborted) throw new Error("Request was aborted");
 	const programs = cached.catalog?.get(modelId);
@@ -127,7 +210,7 @@ export async function resolveDaybreakAccess(
 				: undefined;
 		if (!cyber)
 			throw new Error(
-				`Daybreak support for model ${modelId} could not be confirmed by the connected server. Turn Daybreak off in /codex-provider OpenAI settings, or choose a compatible model and server.`,
+				`Daybreak support for model ${modelId} could not be confirmed by the connected server. Turn Daybreak off in /openai-codex OpenAI settings, or choose a compatible model and server.`,
 			);
 		return { cyber };
 	}

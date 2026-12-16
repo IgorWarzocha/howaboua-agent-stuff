@@ -4,6 +4,7 @@ use crate::{
     machine_core::Core,
 };
 use anyhow::{Context, Result, bail};
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
@@ -281,25 +282,43 @@ async fn select_url(urls: &[String], local: bool) -> Result<String> {
             "Cannot inspect local networks; trying Pi's advertised voice addresses in order: {error}"
         ),
     }
-    for url in candidates {
-        let Some(host) = url.host_str() else {
-            continue;
-        };
-        if matches!(host, "localhost" | "127.0.0.1" | "[::1]") {
-            continue;
-        }
-        let Some(port) = url.port_or_known_default() else {
-            continue;
-        };
-        if matches!(
-            tokio::time::timeout(
-                Duration::from_secs(2),
-                tokio::net::TcpStream::connect((host.trim_matches(['[', ']']), port))
-            )
-            .await,
-            Ok(Ok(_))
-        ) {
-            return Ok(url.to_string());
+    let targets: Vec<_> = candidates
+        .into_iter()
+        .filter_map(|url| {
+            let host = url.host_str()?;
+            if matches!(host, "localhost" | "127.0.0.1" | "[::1]") {
+                return None;
+            }
+            let port = url.port_or_known_default()?;
+            let connect_host = host.trim_matches(['[', ']']).to_owned();
+            Some((url.to_string(), connect_host, port))
+        })
+        .collect();
+    let mut probes = FuturesUnordered::new();
+    for (index, (_, host, port)) in targets.iter().enumerate() {
+        let host = host.clone();
+        let port = *port;
+        probes.push(async move {
+            let reachable = matches!(
+                tokio::time::timeout(
+                    Duration::from_secs(2),
+                    tokio::net::TcpStream::connect((host.as_str(), port)),
+                )
+                .await,
+                Ok(Ok(_))
+            );
+            (index, reachable)
+        });
+    }
+    let mut outcomes = vec![None; targets.len()];
+    while let Some((index, reachable)) = probes.next().await {
+        outcomes[index] = Some(reachable);
+        for (priority, outcome) in outcomes.iter().enumerate() {
+            match outcome {
+                Some(true) => return Ok(targets[priority].0.clone()),
+                Some(false) => continue,
+                None => break,
+            }
         }
     }
     bail!(

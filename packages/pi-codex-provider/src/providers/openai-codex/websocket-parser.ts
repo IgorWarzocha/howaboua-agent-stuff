@@ -8,23 +8,31 @@ import {
 import { WebSocketMessageTooBigError } from "./websocket-size.ts";
 import { extractCodexTurnStateFromWebSocketEvent } from "./turn-state.ts";
 
-export async function decodeWebSocketData(
-	data: unknown,
-): Promise<string | null> {
+const utf8Decoder = new TextDecoder();
+
+function decodeWebSocketDataSync(data: unknown): string | undefined {
 	if (typeof data === "string") return data;
 	if (data instanceof ArrayBuffer) {
-		return new TextDecoder().decode(new Uint8Array(data));
+		return utf8Decoder.decode(new Uint8Array(data));
 	}
 	if (ArrayBuffer.isView(data)) {
-		return new TextDecoder().decode(
+		return utf8Decoder.decode(
 			new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
 		);
 	}
+	return undefined;
+}
+
+export async function decodeWebSocketData(
+	data: unknown,
+): Promise<string | null> {
+	const sync = decodeWebSocketDataSync(data);
+	if (sync !== undefined) return sync;
 	if (data && typeof data === "object" && "arrayBuffer" in data) {
 		const arrayBuffer = await (
 			data as { arrayBuffer: () => Promise<ArrayBuffer> }
 		).arrayBuffer();
-		return new TextDecoder().decode(new Uint8Array(arrayBuffer));
+		return utf8Decoder.decode(new Uint8Array(arrayBuffer));
 	}
 	return null;
 }
@@ -36,6 +44,7 @@ export async function* parseWebSocket(
 	onTurnState?: (value: string) => void,
 ): AsyncIterable<StreamEventShape> {
 	const queue: StreamEventShape[] = [];
+	let queueHead = 0;
 	let pending: (() => void) | null = null;
 	let done = false;
 	let failed: Error | null = null;
@@ -55,36 +64,52 @@ export async function* parseWebSocket(
 		resolve();
 	};
 
+	const processTextFrame = (text: string) => {
+		if (!text) return;
+		let parsed: StreamEventShape;
+		try {
+			parsed = JSON.parse(text) as StreamEventShape;
+		} catch {
+			// Codex ignores malformed individual events and keeps the live stream.
+			return;
+		}
+		const turnState = extractCodexTurnStateFromWebSocketEvent(parsed);
+		if (turnState && !signal?.aborted) onTurnState?.(turnState);
+		const type = typeof parsed.type === "string" ? parsed.type : "";
+		if (
+			type === "response.completed" ||
+			type === "response.done" ||
+			type === "response.incomplete"
+		) {
+			sawCompletion = true;
+			closeError = null;
+			done = true;
+		}
+		queue.push(parsed);
+	};
+
 	const onMessage = (event: unknown) => {
 		if (!event || typeof event !== "object" || !("data" in event)) return;
 		const { data } = event;
 		if (typeof data === "string") receivedTextFrame = true;
+		if (pendingMessages === 0) {
+			const text = decodeWebSocketDataSync(data);
+			if (text !== undefined) {
+				try {
+					processTextFrame(text);
+				} catch (error: unknown) {
+					failed = error instanceof Error ? error : new Error(String(error));
+					done = true;
+				}
+				wake();
+				return;
+			}
+		}
 		pendingMessages++;
-		wake();
 		messageChain = messageChain
 			.then(async () => {
 				const text = await decodeWebSocketData(data);
-				if (!text) return;
-				let parsed: StreamEventShape;
-				try {
-					parsed = JSON.parse(text) as StreamEventShape;
-				} catch {
-					// Codex ignores malformed individual events and keeps the live stream.
-					return;
-				}
-				const turnState = extractCodexTurnStateFromWebSocketEvent(parsed);
-				if (turnState && !signal?.aborted) onTurnState?.(turnState);
-				const type = typeof parsed.type === "string" ? parsed.type : "";
-				if (
-					type === "response.completed" ||
-					type === "response.done" ||
-					type === "response.incomplete"
-				) {
-					sawCompletion = true;
-					closeError = null;
-					done = true;
-				}
-				queue.push(parsed);
+				if (text) processTextFrame(text);
 			})
 			.catch((error: unknown) => {
 				failed = error instanceof Error ? error : new Error(String(error));
@@ -146,8 +171,13 @@ export async function* parseWebSocket(
 			if (signal?.aborted) {
 				throw new Error("Request was aborted");
 			}
-			if (queue.length > 0) {
-				yield queue.shift() as StreamEventShape;
+			if (queueHead < queue.length) {
+				const next = queue[queueHead++] as StreamEventShape;
+				if (queueHead === queue.length) {
+					queue.length = 0;
+					queueHead = 0;
+				}
+				yield next;
 				continue;
 			}
 			if (failed && (pendingMessages === 0 || idleTimedOut)) break;

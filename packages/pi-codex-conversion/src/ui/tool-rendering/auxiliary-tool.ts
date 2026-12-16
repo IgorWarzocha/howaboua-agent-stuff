@@ -42,8 +42,12 @@ export function auxiliaryToolRenderers(
 			const summary = context.isError ? undefined : view.summary;
 			const warning = context.isError ? undefined : view.warning;
 			const hint = context.keyHint("app.tools.expand", "to expand");
+			let cachedWidth: number | undefined;
+			let cachedLines: ReturnType<Text["render"]> | undefined;
 			return {
 				render(width) {
+					if (cachedLines !== undefined && cachedWidth === width)
+						return cachedLines;
 					const lines: string[] = [];
 					if (summary) lines.push(theme.fg("muted", summary));
 					if (warning) lines.push(theme.fg("warning", warning));
@@ -67,9 +71,14 @@ export function auxiliaryToolRenderers(
 					} else if (body && body !== summary)
 						lines.push(theme.fg("dim", hint));
 					const text = lines.filter(Boolean).join("\n");
-					return new Text(text, text ? 2 : 0, 0).render(width);
+					cachedWidth = width;
+					cachedLines = new Text(text, text ? 2 : 0, 0).render(width);
+					return cachedLines;
 				},
-				invalidate() {},
+				invalidate() {
+					cachedWidth = undefined;
+					cachedLines = undefined;
+				},
 			};
 		},
 	};

@@ -24,11 +24,11 @@ function exportTargets(value) {
 	);
 }
 
-function emitModules(source, work) {
+function emitModules(source, work, { noCheck = false } = {}) {
 	// Generated aggregates have no project. Emit their one entry without
 	// compiling linked dependency sources under the aggregate's rootDir.
 	const project = existsSync(join(source, "tsconfig.json"))
-		? ["-p", "tsconfig.json"]
+		? ["-p", "tsconfig.json", ...(noCheck ? ["--noCheck"] : [])]
 		: [
 				"--ignoreConfig",
 				"--module",
@@ -125,13 +125,13 @@ function stageFiles(source, output, work, compile) {
 	return modules;
 }
 
-function stage(source, output, work) {
+function stage(source, output, work, options) {
 	const pkg = JSON.parse(readFileSync(join(source, "package.json"), "utf8"));
 	// Browser already emits the lazy Pi entry alongside its public API.
 	if (pkg.name === "@howaboua/pi-browser")
 		pkg.pi.extensions = ["./dist/extension.js"];
 	const compile = pkg.pi.extensions.some((entry) => entry.endsWith(".ts"));
-	if (compile) emitModules(source, work);
+	if (compile) emitModules(source, work, options);
 	const modules = stageFiles(source, output, work, compile);
 	minify(
 		output,
@@ -159,14 +159,14 @@ function stage(source, output, work) {
 }
 
 // Call after package-specific builds have prepared dist and native assets.
-export async function buildPiExtension(sourceDir, outputDir) {
+export async function buildPiExtension(sourceDir, outputDir, options = {}) {
 	const output = resolve(outputDir);
 	mkdirSync(output, { recursive: true });
 	if (readdirSync(output).length)
 		throw new Error("Expected empty output directory: " + output);
 	const work = mkdtempSync(join(tmpdir(), "pi-extension-"));
 	try {
-		stage(resolve(sourceDir), output, work);
+		stage(resolve(sourceDir), output, work, options);
 	} finally {
 		rmSync(work, { recursive: true, force: true });
 	}

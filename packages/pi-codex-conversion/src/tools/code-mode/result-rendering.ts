@@ -34,6 +34,41 @@ interface CodeModeResultDetails {
 class CodeModeResult extends Container {
 	// UI instances belong to this row, not the evictable capture store shared by history.
 	readonly traces = new Map<string, NestedRenderState>();
+	lastMode: ToolDetailsMode | undefined;
+	private invalidatingTraceId: string | undefined;
+
+	readonly invalidateTrace = (
+		traceId: string,
+		propagate?: () => void,
+	): void => {
+		const state = this.traces.get(traceId);
+		if (state) state.rendered = undefined;
+		if (!propagate) return;
+		const previous = this.invalidatingTraceId;
+		this.invalidatingTraceId = traceId;
+		try {
+			propagate();
+		} finally {
+			this.invalidatingTraceId = previous;
+		}
+	};
+
+	clearRenderedTraces(): void {
+		for (const state of this.traces.values()) {
+			state.rendered = undefined;
+		}
+	}
+
+	override invalidate(): void {
+		if (this.invalidatingTraceId === undefined) {
+			this.clearRenderedTraces();
+			super.invalidate();
+			return;
+		}
+		const state = this.traces.get(this.invalidatingTraceId);
+		state?.callComponent?.invalidate();
+		state?.resultComponent?.invalidate();
+	}
 }
 
 export function renderTrackedCodeModeResult(
@@ -57,9 +92,21 @@ export function renderTrackedCodeModeResult(
 			details.status === "yielded" ? "yielded" : "done",
 		);
 	}
-	const retained = new Set(details.traces?.map((trace) => trace.id));
-	for (const id of component.traces.keys()) {
-		if (!retained.has(id)) component.traces.delete(id);
+	if (component.lastMode !== mode) {
+		component.clearRenderedTraces();
+		component.lastMode = mode;
+	}
+	if (component.traces.size > 0) {
+		const traces = details.traces;
+		if (!traces || traces.length === 0) {
+			component.traces.clear();
+		} else {
+			const retained = new Set<string>();
+			for (const trace of traces) retained.add(trace.id);
+			for (const id of component.traces.keys()) {
+				if (!retained.has(id)) component.traces.delete(id);
+			}
+		}
 	}
 	component.clear();
 	component.addChild(
@@ -72,6 +119,7 @@ export function renderTrackedCodeModeResult(
 			renderStore,
 			mode,
 			component.traces,
+			component.invalidateTrace,
 		),
 	);
 	return component;
@@ -86,6 +134,7 @@ function renderCodeModeResult(
 	renderStore: CodeModeNestedRenderStore,
 	mode: ToolDetailsMode,
 	traceStates: Map<string, NestedRenderState>,
+	onTraceInvalidate: (traceId: string, propagate?: () => void) => void,
 ): Component {
 	const details = asDetails(result.details);
 	// Older results always carried a leading status block. Never strip user output from new results.
@@ -162,6 +211,7 @@ function renderCodeModeResult(
 		images,
 		renderStore,
 		traceStates,
+		onTraceInvalidate,
 	);
 }
 

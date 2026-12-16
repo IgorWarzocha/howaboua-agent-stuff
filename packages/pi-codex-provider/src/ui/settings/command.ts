@@ -185,7 +185,7 @@ export function registerCodexProviderCommand(
 		});
 	}
 
-	pi.registerCommand("codex-provider", {
+	pi.registerCommand("openai-codex", {
 		description: "Configure Codex provider settings",
 		getArgumentCompletions: (prefix) =>
 			[...SETTINGS_TABS.map(({ id }) => id), "usage analyse"]
@@ -201,7 +201,7 @@ export function registerCodexProviderCommand(
 			if (tab) await openSettings(ctx, tab);
 			else
 				ctx.ui.notify(
-					"Usage: /codex-provider [openai|context|usage [analyse]|about]",
+					"Usage: /openai-codex [openai|context|usage [analyse]|about]",
 					"warning",
 				);
 		},
@@ -281,5 +281,5 @@ function formatProviderSettings(config: ProviderConfig): string {
 				`${family} ${config.openai.fast[family] === "ultrafast" ? "ultrafast" : config.openai.fast[family] ? "on" : "off"}`,
 		),
 	].join(", ");
-	return `Codex provider: compaction ${COMPACTION_METHOD_LABELS[config.compaction.method]}, kept user messages ${config.compaction.v2UserMessageRetention}k, Luna keepalive ${config.openai.lunaCacheKeepaliveMinutes === 0 ? "off" : `${config.openai.lunaCacheKeepaliveMinutes} mins at ${config.openai.lunaCacheKeepaliveIntervalMinutes} mins intervals`}, Astra/Sol/Terra keepalive ${config.openai.cacheKeepalive ? `${config.openai.cacheKeepaliveIntervalMinutes} mins intervals` : "off"}, diagnostics ${config.openai.cacheDiagnostics}, Daybreak ${config.openai.daybreak ? "on" : "off"}, Fast Mode ${fast}, verbosity ${config.openai.verbosity}, Responses Lite (custom routes) ${config.openai.proxyResponsesLite ? "on" : "off"}, status line ${config.ui.statusLine ? "on" : "off"}`;
+	return `Codex provider: compaction ${COMPACTION_METHOD_LABELS[config.compaction.method]}, kept user messages ${config.compaction.v2UserMessageRetention}k, Intelligent prewarming ${config.openai.intelligentPrewarming ? "on" : "off"}, Luna keepalive ${config.openai.lunaCacheKeepaliveMinutes === 0 ? "off" : `${config.openai.lunaCacheKeepaliveMinutes} mins at ${config.openai.lunaCacheKeepaliveIntervalMinutes} mins intervals`}, Astra/Sol/Terra keepalive ${config.openai.cacheKeepalive ? `${config.openai.cacheKeepaliveIntervalMinutes} mins intervals` : "off"}, diagnostics ${config.openai.cacheDiagnostics}, Daybreak ${config.openai.daybreak ? "on" : "off"}, Fast Mode ${fast}, verbosity ${config.openai.verbosity}, Responses Lite (custom routes) ${config.openai.proxyResponsesLite ? "on" : "off"}, status line ${config.ui.statusLine ? "on" : "off"}`;
 }

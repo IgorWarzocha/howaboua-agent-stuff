@@ -5,11 +5,14 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { findAgentsFiles } from "./subdir/agents-chain.js";
+import {
+	DirProbeCache,
+	findAgentsFilesFromStartDir,
+} from "./subdir/agents-chain.js";
 import { appendAgentsContext } from "./subdir/appendix.js";
 import { collectBranchFingerprints } from "./subdir/branch-state.js";
 import { fingerprint, mergePersistedContextDetails } from "./subdir/details.js";
-import { contentRootForTarget, resolvePath } from "./subdir/paths.js";
+import { resolvePath } from "./subdir/paths.js";
 import {
 	isContentSearchShellCommand,
 	isDiscoveryShellCommand,
@@ -39,8 +42,11 @@ interface ContextDeliveryRequest {
 		| { ok: false; reason: "unavailable" | "delivery"; error: string };
 }
 
+const READ_ONLY_DISCOVERY_TOOLS = new Set(["read", "grep", "find", "ls"]);
+
 export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 	let fingerprints = new Map<string, string>();
+	const dirProbeCache = new DirProbeCache();
 	let currentCwd = "";
 	let cwdAgentsPath = "";
 
@@ -55,9 +61,13 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 		currentCwd = resolvePath(ctx.cwd, process.cwd());
 		cwdAgentsPath = path.join(currentCwd, "AGENTS.md");
 		fingerprints = collectBranchFingerprints(ctx, currentCwd, cwdAgentsPath);
+		dirProbeCache.clear();
 	}
 
-	function targetsForEvent(event: DiscoveryEvent): string[] {
+	function targetsForEvent(
+		event: DiscoveryEvent,
+		knownFiles?: Set<string>,
+	): string[] {
 		const isRead = event.toolName === "read";
 		const isPathDiscoveryTool = ["grep", "find", "ls"].includes(event.toolName);
 		const workdir = ["workdir", "cwd", "working_directory"]
@@ -89,13 +99,13 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 		if (isPathDiscoveryTool) {
 			const base = pathInput ? resolvePath(pathInput, eventCwd) : eventCwd;
 			return event.toolName === "grep"
-				? [base, ...pathsFromToolText(event.content, base)]
+				? [base, ...pathsFromToolText(event.content, base, knownFiles)]
 				: [base];
 		}
 		if (!shellInput) return [];
 		const base = shellOutputBase(shellInput, eventCwd);
 		const outputPaths = isContentSearchShellCommand(shellInput)
-			? pathsFromToolText(event.content, base)
+			? pathsFromToolText(event.content, base, knownFiles)
 			: [];
 		return [...shellTargets(shellInput, eventCwd), ...outputPaths];
 	}
@@ -103,24 +113,34 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 	function pathsFromToolText(
 		content: Array<{ type: string; text?: string }>,
 		base: string,
+		knownFiles?: Set<string>,
 	): string[] {
 		const maxLines = 250;
-		return content.flatMap((item) => {
-			if (item.type !== "text" || !item.text) return [];
-			return item.text
-				.split(/\r?\n/)
-				.slice(0, maxLines)
-				.map((line) => outputPathCandidate(line.trim()))
-				.filter((line) => line && looksPathLike(line))
-				.map((line) => resolvePath(line, base))
-				.filter((candidate) => {
-					try {
-						return fs.statSync(candidate).isFile();
-					} catch {
-						return false;
+		const seenRaw = new Set<string>();
+		const seenResolved = new Set<string>();
+		const results: string[] = [];
+		for (const item of content) {
+			if (item.type !== "text" || !item.text) continue;
+			const lines = item.text.split(/\r?\n/, maxLines);
+			for (const rawLine of lines) {
+				const candidate = outputPathCandidate(rawLine.trim());
+				if (!candidate || !looksPathLike(candidate)) continue;
+				if (seenRaw.has(candidate)) continue;
+				seenRaw.add(candidate);
+				const resolved = resolvePath(candidate, base);
+				if (seenResolved.has(resolved)) continue;
+				seenResolved.add(resolved);
+				try {
+					if (fs.statSync(resolved).isFile()) {
+						results.push(resolved);
+						knownFiles?.add(resolved);
 					}
-				});
-		});
+				} catch {
+					// Ignore non-existent or inaccessible paths.
+				}
+			}
+		}
+		return results;
 	}
 
 	function outputPathCandidate(line: string): string {
@@ -134,21 +154,35 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 		return Boolean(value) && !value.includes("\0") && !value.startsWith("<");
 	}
 
-	function agentsForTargets(targets: string[]): string[] {
+	function agentsForTargets(
+		targets: string[],
+		knownFiles?: ReadonlySet<string>,
+	): string[] {
 		const paths = new Set<string>();
+		const seenTargets = new Set<string>();
+		const seenStartDirs = new Set<string>();
 		for (const target of targets) {
-			const searchRoot = contentRootForTarget(target);
-			if (!searchRoot) continue;
+			if (seenTargets.has(target)) continue;
+			seenTargets.add(target);
 			if (path.basename(target) === "AGENTS.md") continue;
-			let probe = target;
-			try {
-				if (fs.existsSync(target) && fs.statSync(target).isDirectory()) {
-					probe = path.join(target, "__probe__");
+			let startDir: string;
+			if (knownFiles?.has(target)) {
+				startDir = path.dirname(target);
+			} else {
+				try {
+					const stat = fs.statSync(target, { throwIfNoEntry: false });
+					startDir = stat?.isDirectory() ? target : path.dirname(target);
+				} catch {
+					continue;
 				}
-			} catch {
-				continue;
 			}
-			for (const file of findAgentsFiles(probe, searchRoot, cwdAgentsPath)) {
+			if (seenStartDirs.has(startDir)) continue;
+			seenStartDirs.add(startDir);
+			for (const file of findAgentsFilesFromStartDir(
+				startDir,
+				cwdAgentsPath,
+				dirProbeCache,
+			)) {
 				paths.add(file);
 			}
 		}
@@ -167,8 +201,8 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 
 		for (const agentsPath of agentFiles) {
 			try {
-				const content = await fs.promises.readFile(agentsPath, "utf-8");
 				const previous = fingerprints.get(agentsPath);
+				const content = await fs.promises.readFile(agentsPath, "utf-8");
 				const sha256 = fingerprint(content);
 				if (previous === sha256) continue;
 				const rel = relativePath(agentsPath);
@@ -208,6 +242,9 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 
 	pi.on("tool_result", async (event, ctx) => {
 		if (!currentCwd) restoreSession(ctx);
+		if (!READ_ONLY_DISCOVERY_TOOLS.has(event.toolName)) {
+			dirProbeCache.clear();
+		}
 
 		// A native read exposes its result directly. A Code trace does not
 		// prove the cell printed the file, and a partial read is not delivery.
@@ -238,10 +275,13 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 
 		const discoveryEvents = codeModeDiscoveryEvents(event);
 		if (event.isError) discoveryEvents.shift();
-		const targets = discoveryEvents.flatMap(targetsForEvent);
+		const knownFiles = new Set<string>();
+		const targets = discoveryEvents.flatMap((item) =>
+			targetsForEvent(item, knownFiles),
+		);
 		if (!targets.length) return undefined;
 
-		const agentFiles = agentsForTargets(targets);
+		const agentFiles = agentsForTargets(targets, knownFiles);
 		if (!agentFiles.length) return undefined;
 
 		const result = await readAppendixFiles(agentFiles);

@@ -25,6 +25,9 @@ type Inbox =
 	  };
 
 const schema = `
+	PRAGMA busy_timeout=5000;
+	PRAGMA journal_mode=WAL;
+	PRAGMA synchronous=NORMAL;
 	PRAGMA foreign_keys=ON;
 	CREATE TABLE IF NOT EXISTS principal(owner TEXT PRIMARY KEY);
 	CREATE TABLE IF NOT EXISTS subscriptions(
@@ -32,6 +35,7 @@ const schema = `
 		verified INTEGER, old_key BLOB, rotate_until INTEGER);
 	CREATE TABLE IF NOT EXISTS messages(
 		id TEXT PRIMARY KEY, text TEXT, reply TEXT, received INTEGER, reserved INTEGER DEFAULT 0);
+	CREATE INDEX IF NOT EXISTS messages_received ON messages(received);
 	CREATE TABLE IF NOT EXISTS pending(
 		mid TEXT REFERENCES messages(id) ON DELETE CASCADE,
 		sid TEXT REFERENCES subscriptions(id) ON DELETE CASCADE,
@@ -47,29 +51,66 @@ function subscriptionId(owner: string, url: string, event: string) {
 	return createHash("sha256").update(identity).digest("hex");
 }
 
-const connections = new Map<string, DatabaseSync>();
+const CLEANUP_INTERVAL_MS = 60_000;
 
-function openInbox(file: string, secureDelete: boolean) {
+interface InboxHandle {
+	db: DatabaseSync;
+	retention: number | null;
+	timer: NodeJS.Timeout | null;
+}
+
+const connections = new Map<string, InboxHandle>();
+
+function runCleanup(db: DatabaseSync, time: number, retention: number | null) {
+	transaction(db, () => {
+		if (retention !== null) {
+			db.prepare("DELETE FROM messages WHERE received<=?").run(
+				time - retention,
+			);
+		}
+		db.prepare("DELETE FROM subscriptions WHERE expires<=?").run(time);
+		db.prepare(
+			"UPDATE subscriptions SET old_key=NULL WHERE rotate_until<=? AND old_key IS NOT NULL",
+		).run(time);
+	});
+}
+
+function ensureCleanupTimer(handle: InboxHandle) {
+	if (handle.timer) return;
+	handle.timer = setInterval(() => {
+		try {
+			runCleanup(handle.db, now(), handle.retention);
+		} catch {
+			// Best-effort periodic cleanup; explicit /cleanup remains available.
+		}
+	}, CLEANUP_INTERVAL_MS);
+	handle.timer.unref();
+}
+
+export function openInbox(file: string, secureDelete = false): DatabaseSync {
 	const existing = connections.get(file);
-	if (existing) return existing;
+	if (existing) return existing.db;
 	const db = new DatabaseSync(file);
 	db.exec(schema);
 	if (secureDelete) db.exec("PRAGMA secure_delete=ON");
-	connections.set(file, db);
+	const handle: InboxHandle = { db, retention: null, timer: null };
+	connections.set(file, handle);
 	return db;
 }
 
 export function closeInbox(file: string) {
-	const db = connections.get(file);
-	if (!db) return;
+	const handle = connections.get(file);
+	if (!handle) return;
+	if (handle.timer) clearInterval(handle.timer);
 	connections.delete(file);
-	db.close();
+	handle.db.close();
 }
 
 process.once("exit", () => {
-	for (const db of connections.values()) {
+	for (const handle of connections.values()) {
+		if (handle.timer) clearInterval(handle.timer);
 		try {
-			db.close();
+			handle.db.close();
 		} catch {
 			// Best-effort cleanup on process exit.
 		}
@@ -85,6 +126,12 @@ export async function runInbox(
 	data: Data,
 ): Promise<Result> {
 	const db = openInbox(file, connector.event === "whatsapp.wake");
+	const handle = connections.get(file);
+	const retention = "retention" in connector ? connector.retention : null;
+	if (handle) {
+		if (retention !== null) handle.retention = retention;
+		ensureCleanupTimer(handle);
+	}
 	const time = now();
 	if (path === "/status") {
 		return [
@@ -97,15 +144,10 @@ export async function runInbox(
 		];
 	}
 	// Notification keys must outlive upstream retries.
-	if ("retention" in connector)
-		db.prepare("DELETE FROM messages WHERE received<=?").run(
-			time - connector.retention,
-		);
-	if (path === "/cleanup") return [200, {}];
-	db.prepare("DELETE FROM subscriptions WHERE expires<=?").run(time);
-	db.prepare(
-		"UPDATE subscriptions SET old_key=NULL WHERE rotate_until<=? AND old_key IS NOT NULL",
-	).run(time);
+	if (path === "/cleanup") {
+		runCleanup(db, time, retention);
+		return [200, {}];
+	}
 	switch (path) {
 		case "/subscribe":
 		case "/unsubscribe":
@@ -113,7 +155,7 @@ export async function runInbox(
 		case "/read":
 		case "/reply":
 			if (!("send" in connector)) return [404, {}];
-			return await message(db, connector, path, data);
+			return await message(db, connector, path, data, time);
 		case "/ingest":
 			return await ingest(db, host, connector, data, time);
 		default:
@@ -146,9 +188,11 @@ async function subscription(
 		secret !== "whsec_" + key.toString("base64")
 	)
 		return [400, {}];
-	const row = db
+	const existingRow = db
 		.prepare("SELECT * FROM subscriptions WHERE url=?")
 		.get(url) as unknown as Subscription | undefined;
+	const row =
+		existingRow && existingRow.expires > time ? existingRow : undefined;
 	const id = subscriptionId(owner, url, event);
 	let verified = row?.verified ?? 0;
 	if (time - verified >= 300) {
@@ -157,6 +201,7 @@ async function subscription(
 		verified = time;
 	}
 	const rotate = row && !key.equals(row.key);
+	const keepOldKey = row && row.rotate_until > time ? row.old_key : null;
 	const expires = time + 86400;
 	transaction(db, () => {
 		db.prepare("INSERT OR IGNORE INTO principal VALUES (?)").run(owner);
@@ -168,8 +213,8 @@ async function subscription(
 			key,
 			expires,
 			verified,
-			rotate ? row.key : (row?.old_key ?? null),
-			rotate ? time + 300 : (row?.rotate_until ?? 0),
+			rotate ? row.key : keepOldKey,
+			rotate ? time + 300 : keepOldKey ? (row?.rotate_until ?? 0) : 0,
 		);
 	});
 	return [
@@ -206,7 +251,10 @@ async function ingest(
 		if (!chat || !connector.eligible(chat.target)) return [403, {}];
 		message = chat;
 	}
-	if (!db.prepare("SELECT 1 FROM subscriptions").get()) return [503, {}];
+	if (
+		!db.prepare("SELECT 1 FROM subscriptions WHERE expires>? LIMIT 1").get(time)
+	)
+		return [503, {}];
 	const { id, text, target, stamp } = message;
 	const activity = connector.event === "herdr.activity";
 	transaction(db, () => {
@@ -214,23 +262,25 @@ async function ingest(
 		// Keep its original timestamp on retries while the subscription survives.
 		if (activity)
 			db.prepare(`DELETE FROM messages WHERE id=? AND received IS NULL
-				AND NOT EXISTS (SELECT 1 FROM pending WHERE mid=?)`).run(id, id);
+				AND NOT EXISTS (
+					SELECT 1 FROM pending JOIN subscriptions ON sid=subscriptions.id
+					WHERE mid=? AND subscriptions.expires>?
+				)`).run(id, id, time);
 		const insert = db
 			.prepare(
 				"INSERT OR IGNORE INTO messages(id,text,reply,received) VALUES (?,?,?,?)",
 			)
 			.run(id, text, target, activity ? null : time);
 		if (insert.changes)
-			db.prepare("INSERT INTO pending SELECT ?,id,? FROM subscriptions").run(
-				id,
-				stamp,
-			);
+			db.prepare(
+				"INSERT INTO pending SELECT ?,id,? FROM subscriptions WHERE expires>?",
+			).run(id, stamp, time);
 	});
 	const rows = db
 		.prepare(
-			"SELECT subscriptions.*,stamp FROM pending JOIN subscriptions ON sid=subscriptions.id WHERE mid=?",
+			"SELECT subscriptions.*,stamp FROM pending JOIN subscriptions ON sid=subscriptions.id WHERE mid=? AND subscriptions.expires>?",
 		)
-		.all(id) as unknown as (Subscription & { stamp: string })[];
+		.all(id, time) as unknown as (Subscription & { stamp: string })[];
 	const name = connector.event;
 	let failed = false;
 	for (const row of rows) {
@@ -261,10 +311,19 @@ async function message(
 	connector: Connector,
 	path: string,
 	data: Data,
+	time: number,
 ): Promise<Result> {
 	const id = field(data, "id");
-	const row = db.prepare("SELECT text,reply FROM messages WHERE id=?").get(id);
-	if (!row || typeof row.reply !== "string" || !connector.eligible(row.reply))
+	const row = db
+		.prepare("SELECT text,reply,received FROM messages WHERE id=?")
+		.get(id);
+	if (
+		!row ||
+		typeof row.reply !== "string" ||
+		(typeof row.received === "number" &&
+			row.received <= time - connector.retention) ||
+		!connector.eligible(row.reply)
+	)
 		return [404, {}];
 	if (path === "/read") return [200, { id, text: row.text }];
 	const text = field(data, "text");

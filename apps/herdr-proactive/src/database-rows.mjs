@@ -67,13 +67,38 @@ export function columns(spec) {
 	);
 }
 
+const preparedStatements = new WeakMap();
+
+function cachedStatement(db, key, sql) {
+	let cache = preparedStatements.get(db);
+	if (!cache) {
+		cache = new Map();
+		preparedStatements.set(db, cache);
+	}
+	let stmt = cache.get(key);
+	if (!stmt) {
+		stmt = db.prepare(sql);
+		cache.set(key, stmt);
+	}
+	return stmt;
+}
+
 export function upsert(db, table, keys, row) {
 	const names = Object.keys(row),
 		values = names.map((key) => row[key]);
-	const updates = names.filter((key) => !keys.includes(key));
-	db.prepare(
-		`INSERT INTO ${table} (${names.join(",")}) VALUES (${names.map(() => "?").join(",")}) ON CONFLICT (${keys.join(",")}) DO UPDATE SET ${updates.map((key) => `${key}=excluded.${key}`).join(",")} WHERE ${updates.map((key) => `${table}.${key} IS NOT excluded.${key}`).join(" OR ")}`,
-	).run(...values);
+	const key = `upsert:${table}:${keys.join(",")}:${names.join(",")}`;
+	const stmt = cachedStatement(
+		db,
+		key,
+		`INSERT INTO ${table} (${names.join(",")}) VALUES (${names.map(() => "?").join(",")}) ON CONFLICT (${keys.join(",")}) DO UPDATE SET ${names
+			.filter((name) => !keys.includes(name))
+			.map((name) => `${name}=excluded.${name}`)
+			.join(",")} WHERE ${names
+			.filter((name) => !keys.includes(name))
+			.map((name) => `${table}.${name} IS NOT excluded.${name}`)
+			.join(" OR ")}`,
+	);
+	stmt.run(...values);
 }
 
 export function pruneRows(db, table, keys, desired, where = "", args = []) {
@@ -82,12 +107,17 @@ export function pruneRows(db, table, keys, desired, where = "", args = []) {
 	const wanted = new Set(
 		desired.map((row) => JSON.stringify(keys.map((key) => row[key]))),
 	);
-	const remove = db.prepare(
+	const remove = cachedStatement(
+		db,
+		`delete:${table}:${keys.join(",")}`,
 		`DELETE FROM ${table} WHERE ${keys.map((key) => `${key}=?`).join(" AND ")}`,
 	);
-	for (const row of db
-		.prepare(`SELECT ${keys.join(",")} FROM ${table} ${where}`)
-		.all(...args)) {
+	const select = cachedStatement(
+		db,
+		`select:${table}:${keys.join(",")}:${where}`,
+		`SELECT ${keys.join(",")} FROM ${table} ${where}`,
+	);
+	for (const row of select.all(...args)) {
 		if (!wanted.has(JSON.stringify(keys.map((key) => row[key]))))
 			remove.run(...keys.map((key) => row[key]));
 	}

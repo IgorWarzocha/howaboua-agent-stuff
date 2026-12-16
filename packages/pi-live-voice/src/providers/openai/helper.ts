@@ -68,9 +68,9 @@ export class VoiceHelperClient {
 		});
 		const lines = new BoundedJsonlReader(
 			MAX_HELPER_LINE_BYTES,
-			(line) => {
+			(line, lineBytes) => {
 				try {
-					const event = parseVoiceHelperEvent(JSON.parse(line));
+					const event = parseVoiceHelperEvent(JSON.parse(line), lineBytes);
 					if (event.type === "ready") {
 						if (
 							event.version === 2 ||

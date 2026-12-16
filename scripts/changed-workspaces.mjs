@@ -49,6 +49,7 @@ const sharedChecks = new Set([
 	"scripts/changed-workspaces.mjs",
 	"scripts/check-changed.mjs",
 	"scripts/workspace-dirs.mjs",
+	"scripts/workspace-runner.mjs",
 	"scripts/workspaces.mjs",
 ]);
 const dirs = files.some((file) => sharedChecks.has(file))

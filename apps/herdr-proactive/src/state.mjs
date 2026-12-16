@@ -43,6 +43,7 @@ export class State {
 		this.activities = new Map();
 		this.observedSpaces = new Set();
 		this.dirty = new Set();
+		this.pendingNotifications = new Set();
 		this.coveredAt = Date.now();
 		this.savedHour = Math.floor(this.coveredAt / 3600000);
 		this.value = { version: 1, service: {}, policies: {}, resets: {} };
@@ -172,7 +173,21 @@ export class State {
 		this.coveredAt = now;
 	}
 
-	async writeChanged(store, kind, value) {
+	databaseForRoot(root) {
+		const directory = workspaceDirectory(this.coreId, root, this.env);
+		return this.workspaces.get(directory)?.database ?? null;
+	}
+
+	async notifyPending() {
+		if (!this.pendingNotifications.size) return;
+		const roots = [...this.pendingNotifications];
+		this.pendingNotifications.clear();
+		for (const root of roots) {
+			await notifyStateChange(this.coreId, root, this.env);
+		}
+	}
+
+	async writeChanged(store, kind, value, { deferNotify = false } = {}) {
 		const key = kind === "service" ? store.path : `${store.path}:${kind}`;
 		const serialized = JSON.stringify(value);
 		if (this.serialized.get(key) === serialized) return;
@@ -181,11 +196,13 @@ export class State {
 		else if (kind === "runtime") store.database.writeRuntime(value);
 		else store.database.writeActivity(value);
 		this.serialized.set(key, serialized);
-		if (kind !== "service")
-			await notifyStateChange(this.coreId, store.root, this.env);
+		if (kind !== "service") {
+			if (deferNotify) this.pendingNotifications.add(store.root);
+			else await notifyStateChange(this.coreId, store.root, this.env);
+		}
 	}
 
-	async flush(force = false) {
+	async flush(force = false, options = {}) {
 		const now = Date.now();
 		const hour = Math.floor(now / 3600000);
 		if (!force && hour === this.savedHour) return;
@@ -194,7 +211,7 @@ export class State {
 			const activity = this.activities.get(space);
 			if (!workspace || !activity) continue;
 			pruneActivity(activity, now);
-			await this.writeChanged(workspace, "activity", activity);
+			await this.writeChanged(workspace, "activity", activity, options);
 			// Explicit reset replaces the activity object in the public map.
 			workspace.activity = activity;
 			for (const alias of workspace.spaces)
@@ -204,7 +221,7 @@ export class State {
 		this.savedHour = hour;
 	}
 
-	async save() {
+	async save(options = {}) {
 		this.value.service.observedAt = Date.now();
 		await this.writeChanged(this.serviceStore, "service", {
 			service: this.value.service,
@@ -223,12 +240,24 @@ export class State {
 						this.value.resets[alias] = token;
 				}
 			}
-			await this.writeChanged(workspace, "runtime", {
-				version: 1,
-				policies,
-				reset: workspace.reset,
-			});
+			await this.writeChanged(
+				workspace,
+				"runtime",
+				{
+					version: 1,
+					policies,
+					reset: workspace.reset,
+				},
+				options,
+			);
 		}
+		if (!options.deferNotify) await this.notifyPending();
+	}
+
+	async persistAll(forceActivity = true) {
+		await this.flush(forceActivity, { deferNotify: true });
+		await this.save({ deferNotify: true });
+		await this.notifyPending();
 	}
 
 	close() {

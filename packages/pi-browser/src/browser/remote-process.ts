@@ -1,7 +1,15 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmod, lstat, mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { artifactDirectory } from "./artifacts.js";
 
 const OUTPUT_LIMIT_BYTES = 8 * 1_024 * 1_024;
+const SSH_CONTROL_PERSIST_SECONDS = "300";
+// Leave room for OpenSSH's temporary bind suffix within macOS's 104-byte SUN_LEN.
+const SSH_CONTROL_PATH_MAX_BYTES = 84;
+const IS_WINDOWS = process.platform === "win32";
 
 export interface ProcessResult {
 	code: number;
@@ -13,6 +21,53 @@ export function abortReason(signal: AbortSignal): Error {
 	return signal.reason instanceof Error
 		? signal.reason
 		: new Error("Remote browser operation aborted");
+}
+
+async function ensureSshControlDirectory(): Promise<string | undefined> {
+	if (IS_WINDOWS) return undefined;
+	const directory = join(artifactDirectory(), "ssh");
+	try {
+		await mkdir(directory, { recursive: true, mode: 0o700 });
+		const info = await lstat(directory);
+		const uid = process.getuid?.();
+		if (
+			info.isSymbolicLink() ||
+			!info.isDirectory() ||
+			uid === undefined ||
+			info.uid !== uid
+		) {
+			return undefined;
+		}
+		if ((info.mode & 0o077) !== 0) await chmod(directory, 0o700);
+		return directory;
+	} catch {
+		return undefined;
+	}
+}
+
+export async function sshControlArgs(
+	host: string,
+	signal?: AbortSignal,
+): Promise<string[]> {
+	if (signal?.aborted) throw abortReason(signal);
+	const directory = await ensureSshControlDirectory();
+	if (!directory) return [];
+	const hash = createHash("sha256").update(host).digest("hex").slice(0, 16);
+	const controlPath = join(directory, `c-${hash}`);
+	if (
+		/[\s"'%]/.test(controlPath) ||
+		Buffer.byteLength(controlPath) > SSH_CONTROL_PATH_MAX_BYTES
+	) {
+		return [];
+	}
+	return [
+		"-o",
+		"ControlMaster=auto",
+		"-o",
+		`ControlPersist=${SSH_CONTROL_PERSIST_SECONDS}`,
+		"-o",
+		`ControlPath=${controlPath}`,
+	];
 }
 
 export function runProgram(

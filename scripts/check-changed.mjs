@@ -1,9 +1,18 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawn, spawnSync } from "node:child_process";
-import { listWorkspaceDirs } from "./workspace-dirs.mjs";
+import { spawnSync } from "node:child_process";
+import {
+	indexWorkspaces,
+	listWorkspaceDirs,
+	orderByDependencyDepth,
+} from "./workspace-dirs.mjs";
+import {
+	resolveConcurrency,
+	runBuffered,
+	runPool,
+} from "./workspace-runner.mjs";
 
 const root = process.cwd();
 const base = process.env.CHANGED_BASE || process.argv[2] || "origin/main";
@@ -32,65 +41,8 @@ if (packages.length === 0) {
 	process.exit(0);
 }
 
-const allWorkspaces = new Map();
-const workspaceByName = new Map();
-for (const dir of listWorkspaceDirs(root)) {
-	const cwd = join(root, dir);
-	const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-	const entry = { dir, cwd, pkg };
-	allWorkspaces.set(dir, entry);
-	if (typeof pkg.name === "string") workspaceByName.set(pkg.name, entry);
-}
-
-function internalDeps(pkg) {
-	const deps = new Set();
-	for (const name of [
-		...Object.keys(pkg.dependencies ?? {}),
-		...Object.keys(pkg.devDependencies ?? {}),
-		...Object.keys(pkg.peerDependencies ?? {}),
-	]) {
-		const target = workspaceByName.get(name);
-		if (target && target.pkg.name !== pkg.name) deps.add(target.dir);
-	}
-	return deps;
-}
-
-function runBuffered(command, args, options = {}) {
-	return new Promise((resolve) => {
-		const chunks = [];
-		const child = spawn(command, args, {
-			cwd: options.cwd ?? root,
-			env: process.env,
-			stdio: ["ignore", "pipe", "pipe"],
-		});
-		child.stdout.on("data", (chunk) => chunks.push(chunk));
-		child.stderr.on("data", (chunk) => chunks.push(chunk));
-		child.on("error", (error) => {
-			chunks.push(Buffer.from(`${error.message}\n`));
-			resolve({ status: 1, output: Buffer.concat(chunks).toString("utf8") });
-		});
-		child.on("close", (code, signal) => {
-			resolve({
-				status: code ?? (signal ? 1 : 0),
-				output: Buffer.concat(chunks).toString("utf8"),
-			});
-		});
-	});
-}
-
-async function runPool(items, concurrency, worker) {
-	let cursor = 0;
-	const runners = Array.from(
-		{ length: Math.min(concurrency, items.length) },
-		async () => {
-			while (cursor < items.length) {
-				const item = items[cursor++];
-				await worker(item);
-			}
-		},
-	);
-	await Promise.all(runners);
-}
+const workspaceIndex = indexWorkspaces(root);
+const { allWorkspaces, internalDeps } = workspaceIndex;
 
 // Build every changed package and any workspace dependency needed by changed extensions
 // in topological order first so parallel checks never race on shared dist/ outputs.
@@ -114,7 +66,7 @@ for (const dir of packages) {
 	collectBuildDeps(dir);
 }
 
-const concurrency = Math.min(4, Math.max(1, availableParallelism()));
+const concurrency = resolveConcurrency(process.env.CHECK_CONCURRENCY);
 let failed = false;
 const failedBuilds = new Set();
 
@@ -150,7 +102,7 @@ while (remainingBuilds.size > 0) {
 	for (const dir of batch) remainingBuilds.delete(dir);
 	await runPool(batch, concurrency, async (dir) => {
 		const { cwd, pkg } = allWorkspaces.get(dir);
-		const result = await runBuffered("bun", ["run", "build"], { cwd });
+		const result = await runBuffered("bun", ["run", "build"], cwd);
 		process.stdout.write(`\n==> ${pkg.name}: build\n${result.output}`);
 		if (result.status !== 0) {
 			failed = true;
@@ -159,34 +111,83 @@ while (remainingBuilds.size > 0) {
 	});
 }
 
-await runPool(packages, concurrency, async (dir) => {
+const orderedPackages = orderByDependencyDepth(packages, workspaceIndex);
+const needsArtifactVerification = orderedPackages.some((dir) => {
 	const entry = allWorkspaces.get(dir);
-	if (!entry) return;
-	const { cwd, pkg } = entry;
-	let output = "";
-	if (pkg.scripts?.check) {
-		output += `\n==> ${pkg.name}: check\n`;
-		const result = await runBuffered("bun", ["run", "check"], { cwd });
-		output += result.output;
-		if (result.status !== 0) failed = true;
-	}
-	// Extensions with TypeScript entries compile during artifact staging.
-	if (
+	if (!entry) return false;
+	const { pkg } = entry;
+	return (
 		(!pkg.private || pkg.scripts?.build) &&
 		Array.isArray(pkg.pi?.extensions) &&
 		!failedBuilds.has(dir)
-	) {
-		output += `\n==> ${pkg.name}: extension artifact\n`;
-		const result = await runBuffered("node", [
-			"scripts/verify-pi-extension-artifact.mjs",
-			"--no-build",
-			dir,
-		]);
-		output += result.output;
-		if (result.status !== 0) failed = true;
-	}
-	if (output) process.stdout.write(output);
+	);
 });
+const artifactCacheDir = needsArtifactVerification
+	? mkdtempSync(join(tmpdir(), "pi-extension-artifact-cache-"))
+	: null;
+const cleanupArtifactCache = () => {
+	if (artifactCacheDir) {
+		rmSync(artifactCacheDir, { recursive: true, force: true });
+	}
+};
+const onSigint = () => {
+	cleanupArtifactCache();
+	process.exit(130);
+};
+const onSigterm = () => {
+	cleanupArtifactCache();
+	process.exit(143);
+};
+if (artifactCacheDir) {
+	process.once("SIGINT", onSigint);
+	process.once("SIGTERM", onSigterm);
+}
+
+try {
+	await runPool(orderedPackages, concurrency, async (dir) => {
+		const entry = allWorkspaces.get(dir);
+		if (!entry) return;
+		const { cwd, pkg } = entry;
+		let output = "";
+		let checkPassed = false;
+		if (pkg.scripts?.check) {
+			output += `\n==> ${pkg.name}: check\n`;
+			const result = await runBuffered("bun", ["run", "check"], cwd);
+			output += result.output;
+			if (result.status !== 0) failed = true;
+			else checkPassed = true;
+		}
+		// Extensions with TypeScript entries compile during artifact staging.
+		if (
+			(!pkg.private || pkg.scripts?.build) &&
+			Array.isArray(pkg.pi?.extensions) &&
+			!failedBuilds.has(dir)
+		) {
+			output += `\n==> ${pkg.name}: extension artifact\n`;
+			const verifyArgs = [
+				"scripts/verify-pi-extension-artifact.mjs",
+				"--no-build",
+			];
+			if (artifactCacheDir) {
+				verifyArgs.push("--artifact-cache", artifactCacheDir);
+			}
+			if (checkPassed) {
+				verifyArgs.push("--no-check");
+			}
+			verifyArgs.push(dir);
+			const result = await runBuffered("node", verifyArgs, root);
+			output += result.output;
+			if (result.status !== 0) failed = true;
+		}
+		if (output) process.stdout.write(output);
+	});
+} finally {
+	if (artifactCacheDir) {
+		process.off("SIGINT", onSigint);
+		process.off("SIGTERM", onSigterm);
+	}
+	cleanupArtifactCache();
+}
 
 console.log("\n==> knip");
 const knip = spawnSync("bun", ["run", "knip"], { stdio: "inherit" });

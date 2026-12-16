@@ -14,7 +14,7 @@ Requires Node 22.18 or newer. Add this bundle's absolute directory to `tabs` in 
 
 Restart the viewer and reload the browser. Select **PCC cache** in the navigation. Responses are selected by default. Compaction and All types are also available. The dashboard's session, project and date filters apply, alongside this tab's model and scope selectors. Scope appears only when there is a choice. Cache result filters only the request table.
 
-Logs come from `pi-codex-logs` under `PI_CODING_AGENT_DIR`, or `~/.pi/agent` by default. PCC diagnostics must already be enabled to have data. To record future requests, use PCC's **Status + log** controls under `/codex openai`. This tab never enables logging for you and cannot reconstruct requests that were not logged.
+Logs come from `pi-codex-logs` under `PI_CODING_AGENT_DIR`, or `~/.pi/agent` by default. Codex Provider diagnostics must already be enabled to have data. To record future requests, use Pi Codex Provider’s **Status + log** controls under `/openai-codex openai`. This tab never enables logging for you and cannot reconstruct requests that were not logged.
 
 For another log directory, copy the bundle to a directory you own and change its manifest command:
 

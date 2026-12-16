@@ -119,7 +119,7 @@ async function main(): Promise<void> {
 			);
 		if (!values.file) throw new Error(`${action} requires --file. Use --help.`);
 		const path = values.file;
-		const ledger = readUsageLedgerFile(path);
+		const ledger = await readUsageLedgerFile(path);
 		if (values.account && !Object.hasOwn(ledger.accounts, values.account))
 			throw new Error("Account not found in the ledger.");
 		result = {

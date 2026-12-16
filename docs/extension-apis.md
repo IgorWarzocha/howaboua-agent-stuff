@@ -56,6 +56,7 @@ When switching to Agent Comms, update Shepherdr in controllers and workers toget
 | `@howaboua/pi-codex-conversion/code-mode` | Custom nested-tool registration | [`code-mode.ts`](../packages/pi-codex-conversion/src/code-mode.ts) |
 | `@howaboua/pi-codex-conversion/code-mode-hooks` | Nested-call preflight and completion | [`code-mode-hooks.ts`](../packages/pi-codex-conversion/src/code-mode-hooks.ts) |
 | `@howaboua/pi-codex-conversion/code-mode-preflight` | Supported older preflight import | [`code-mode-preflight.ts`](../packages/pi-codex-conversion/src/code-mode-preflight.ts) |
+| `@howaboua/pi-codex-wire/developer-context` | Context briefings, toolkit discovery and provider preparation | [`developer-context.ts`](../packages/pi-codex-wire/src/developer-context.ts) |
 | `@howaboua/pi-codex-conversion/developer-messages` | Developer delivery, reminder annotation and context briefings | [`developer-messages.ts`](../packages/pi-codex-conversion/src/developer-messages.ts) |
 | `@howaboua/pi-codex-conversion/apply-patch-display` | Custom patch presentation | [`apply-patch-display.ts`](../packages/pi-codex-conversion/src/apply-patch-display.ts) |
 | `pi-codex-conversion:background-shells:query:v1` / `changed:v1` | Read-only live running background shell count per native Pi session ID | [`shell-lifecycle.ts`](../packages/pi-codex-conversion/src/extension/shell-lifecycle.ts) |
@@ -503,7 +504,9 @@ Completion observes; it cannot rewrite the result or enlarge agent-visible outpu
 
 ## Developer messages and context briefings
 
-Use the `developer-messages` subpath for these functions:
+For briefings alone, import `registerCodexContextBriefing` and `hasCodexContextBriefingHost` from `@howaboua/pi-codex-wire/developer-context`. This needs no Pi Codex Conversion installation. A host must still be active to record briefings.
+
+`@howaboua/pi-codex-conversion/developer-messages` exports the same briefing helpers alongside its delivery functions:
 
 | Function | Contract |
 |---|---|

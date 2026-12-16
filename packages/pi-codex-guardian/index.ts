@@ -13,7 +13,12 @@ import {
 	reviewAction,
 	serializeAction,
 } from "./src/review.js";
-import { decideAction, loadScope, type ScopePolicy } from "./src/scope.js";
+import {
+	createArgumentMatcher,
+	decideAction,
+	loadScope,
+	type ScopePolicy,
+} from "./src/scope.js";
 
 const SETTING_ENTRY = "codex-guardian-setting";
 const PARENT_REQUIRED =
@@ -44,6 +49,7 @@ export default async function guardian(
 	let preflight: CodeModeToolPreflightRegistration | undefined;
 	const parents = new ParentBindings();
 	const reviews = new Set<AbortController>();
+	const argumentMatcher = createArgumentMatcher();
 
 	const invalidate = () => {
 		revision++;
@@ -116,6 +122,7 @@ export default async function guardian(
 	pi.on("session_shutdown", () => {
 		sessionLifetime++;
 		invalidate();
+		argumentMatcher.dispose();
 		preflight?.dispose();
 	});
 
@@ -203,6 +210,7 @@ export default async function guardian(
 				action.input,
 				scope.rules,
 				matchingSignal,
+				argumentMatcher,
 			);
 			decision = typeof result === "string" ? result : await result;
 		} catch (error) {

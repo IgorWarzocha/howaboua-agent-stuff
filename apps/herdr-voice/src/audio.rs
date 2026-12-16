@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, bail};
 use std::{path::PathBuf, process::Stdio, time::Duration};
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
     sync::mpsc,
     task::JoinHandle,
@@ -19,6 +19,7 @@ pub struct Frame {
 pub struct Audio {
     child: Child,
     input: ChildStdin,
+    write_buf: Vec<u8>,
     frames: mpsc::Receiver<Result<Frame>>,
     reader: JoinHandle<()>,
     muted: bool,
@@ -55,7 +56,7 @@ impl Audio {
         let output = child.stdout.take().context("Missing audio output")?;
         let (sender, frames) = mpsc::channel(64);
         let reader = tokio::spawn(async move {
-            let mut output = output;
+            let mut output = BufReader::new(output);
             loop {
                 let frame = read_frame(&mut output).await;
                 let failed = frame.is_err();
@@ -67,6 +68,7 @@ impl Audio {
         let mut audio = Self {
             child,
             input,
+            write_buf: Vec::with_capacity(1024),
             frames,
             reader,
             muted: false,
@@ -97,9 +99,12 @@ impl Audio {
 
     pub async fn send(&mut self, tag: u8, bytes: &[u8]) -> Result<()> {
         let size = u32::try_from(bytes.len()).context("Audio frame exceeds IPC representation")?;
-        self.input.write_u8(tag).await?;
-        self.input.write_u32_le(size).await?;
-        self.input.write_all(bytes).await?;
+        self.write_buf.clear();
+        self.write_buf.reserve(5 + bytes.len());
+        self.write_buf.push(tag);
+        self.write_buf.extend_from_slice(&size.to_le_bytes());
+        self.write_buf.extend_from_slice(bytes);
+        self.input.write_all(&self.write_buf).await?;
         self.input.flush().await?;
         Ok(())
     }
@@ -110,8 +115,9 @@ impl Audio {
         }
         self.muted = muted;
         self.epoch = self.epoch.wrapping_add(1);
-        let mut bytes = self.epoch.to_le_bytes().to_vec();
-        bytes.push(u8::from(muted));
+        let mut bytes = [0u8; 5];
+        bytes[..4].copy_from_slice(&self.epoch.to_le_bytes());
+        bytes[4] = u8::from(muted);
         self.send(b'M', &bytes).await
     }
 
@@ -135,12 +141,14 @@ impl Drop for Audio {
     }
 }
 
-async fn read_frame(output: &mut ChildStdout) -> Result<Frame> {
-    let tag = output
-        .read_u8()
+async fn read_frame(output: &mut BufReader<ChildStdout>) -> Result<Frame> {
+    let mut header = [0u8; 5];
+    output
+        .read_exact(&mut header)
         .await
         .context("Audio helper stopped; check system devices")?;
-    let size = output.read_u32_le().await? as usize;
+    let tag = header[0];
+    let size = u32::from_le_bytes([header[1], header[2], header[3], header[4]]) as usize;
     if !matches!(
         (tag, size),
         (b'R', 0) | (b'A', 964) | (b'D', 4) | (b'J', 1..=8192)

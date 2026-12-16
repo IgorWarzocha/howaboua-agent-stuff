@@ -22,6 +22,8 @@ interface Session {
 }
 
 const MAX_FRAME_PCM = 0xfffffffe;
+const MAX_STDERR_CHARS = 8_192;
+const EMPTY_BUFFER = Buffer.alloc(0);
 
 /** Local full-duplex 24kHz mono signed i16 LE audio; transport-independent. */
 export class NativeAudio {
@@ -79,7 +81,7 @@ export class NativeAudio {
 			rejectStart,
 			exited,
 			resolveExit,
-			buffer: Buffer.alloc(0),
+			buffer: EMPTY_BUFFER,
 			stderr: "",
 			errorReported: false,
 		};
@@ -95,7 +97,9 @@ export class NativeAudio {
 			}
 		});
 		child.stderr.on("data", (chunk: Buffer) => {
-			session.stderr = session.stderr + chunk.toString("utf8");
+			session.stderr = `${session.stderr}${chunk.toString("utf8")}`.slice(
+				-MAX_STDERR_CHARS,
+			);
 		});
 		child.on("error", (error) => this.fail(session, error));
 		child.stdin.on("error", (error) => this.fail(session, error));
@@ -219,7 +223,10 @@ export class NativeAudio {
 	private receive(session: Session, chunk: Buffer): void {
 		if (session.phase === "closing") return;
 
-		session.buffer = Buffer.concat([session.buffer, chunk]);
+		session.buffer =
+			session.buffer.length === 0
+				? chunk
+				: Buffer.concat([session.buffer, chunk]);
 		while (session.buffer.length >= 5) {
 			const tag = session.buffer[0];
 			const length = session.buffer.readUInt32LE(1);
@@ -235,7 +242,9 @@ export class NativeAudio {
 			}
 			if (session.buffer.length < length + 5) return;
 			const payload = session.buffer.subarray(5, length + 5);
-			session.buffer = session.buffer.subarray(length + 5);
+			const remaining = session.buffer.length - (length + 5);
+			session.buffer =
+				remaining === 0 ? EMPTY_BUFFER : session.buffer.subarray(length + 5);
 			if (tag === 68) {
 				if (session.drain?.id === payload.readUInt32LE(0))
 					this.finishDrain(session);
@@ -254,7 +263,8 @@ export class NativeAudio {
 				payload.readUInt32LE(0) === this.epoch
 			) {
 				try {
-					session.callbacks.onAudio(Buffer.from(payload.subarray(4)));
+					const pcm = payload.subarray(4);
+					session.callbacks.onAudio(remaining === 0 ? pcm : Buffer.from(pcm));
 				} catch (error) {
 					this.fail(
 						session,

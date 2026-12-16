@@ -1,11 +1,12 @@
 import { sleep } from "../discovery.js";
 import type { CdpConnection, ElementRefs } from "../types.js";
 import {
-	backendCenter,
 	type ElementPoint,
+	objectCenter,
 	requireElementRef,
+	withBackendObject,
 } from "./element.js";
-import { selectorBackendNode } from "./selector.js";
+import { withSelectorObject } from "./selector.js";
 
 function dispatchMouse(
 	cdp: CdpConnection,
@@ -55,29 +56,33 @@ async function pressAndRelease(
 	}
 }
 
-export async function clickBackendNode(
+export async function clickObject(
+	cdp: CdpConnection,
+	sessionId: string,
+	objectId: string,
+	signal?: AbortSignal,
+	scroll = true,
+): Promise<ElementPoint> {
+	const initial = await objectCenter(cdp, sessionId, objectId, scroll, signal);
+	await dispatchMouse(cdp, sessionId, "mouseMoved", initial, signal);
+	const point = await objectCenter(cdp, sessionId, objectId, false, signal);
+	await pressAndRelease(cdp, sessionId, point, signal);
+	return point;
+}
+
+async function clickBackendNode(
 	cdp: CdpConnection,
 	sessionId: string,
 	backendNodeId: number,
 	signal?: AbortSignal,
 ): Promise<ElementPoint> {
-	const initial = await backendCenter(
+	return withBackendObject(
 		cdp,
 		sessionId,
 		backendNodeId,
-		true,
+		(objectId) => clickObject(cdp, sessionId, objectId, signal),
 		signal,
 	);
-	await dispatchMouse(cdp, sessionId, "mouseMoved", initial, signal);
-	const point = await backendCenter(
-		cdp,
-		sessionId,
-		backendNodeId,
-		false,
-		signal,
-	);
-	await pressAndRelease(cdp, sessionId, point, signal);
-	return point;
 }
 
 export async function clickSelector(
@@ -87,13 +92,13 @@ export async function clickSelector(
 	signal?: AbortSignal,
 ): Promise<string> {
 	if (!selector) throw new Error("CSS selector required");
-	const backendNodeId = await selectorBackendNode(
+	const point = await withSelectorObject(
 		cdp,
 		sessionId,
 		selector,
+		(objectId) => clickObject(cdp, sessionId, objectId, signal),
 		signal,
 	);
-	const point = await clickBackendNode(cdp, sessionId, backendNodeId, signal);
 	return `Clicked <${point.tag}> "${point.text}"`;
 }
 

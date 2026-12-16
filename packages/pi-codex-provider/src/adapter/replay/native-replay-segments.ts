@@ -12,6 +12,8 @@ import {
 import {
 	cloneOpaqueCompactedWindow,
 	cloneResponsesInputSlice,
+	isPreambleRole,
+	isResponsesInputMessageItem,
 } from "./payload-structured.ts";
 import { extractFreshAuthoritativePreamble } from "./payload-preamble.ts";
 import {
@@ -21,6 +23,7 @@ import {
 	createReplaySlice,
 	createReplayVariants,
 	findReplayMatch,
+	type ReplayMessageSet,
 	type SerializedReplaySlice,
 } from "./native-replay-matching.ts";
 import { CODEX_REASONING_UPDATE_TYPE } from "../reasoning-updates.ts";
@@ -91,6 +94,204 @@ export function findCompactionBoundaryIndex(
 	return boundaryIndex >= 0 ? boundaryIndex : undefined;
 }
 
+const COMPACTION_ARTIFACT_CACHE_LIMIT = 16;
+
+type CachedCompactionSummaryEntry = {
+	compactionEntry: NativeCompactionEntry;
+	summary: string;
+	tokensBefore: number;
+	timestamp: string;
+	transcriptBaseline: SerializeResponsesMessagesOptions["transcriptBaseline"];
+	input: ResponsesInputItem[];
+};
+
+type CachedCompactionArtifacts = {
+	compactionEntry: NativeCompactionEntry;
+	summary: string;
+	tokensBefore: number;
+	timestamp: string;
+	sourceCompactedWindow: readonly unknown[] | undefined;
+	transcriptBaseline: SerializeResponsesMessagesOptions["transcriptBaseline"];
+	preCompactionEntries: readonly SessionEntry[];
+	compactionSummaryInput: ResponsesInputItem[];
+	preCompactionVariants: ReplayMessageSet[];
+	preCompactionPreambleItems: ResponsesInputItem[];
+	omittedWindow: ReplayMessageSet;
+	compactedWindow: unknown[] | undefined;
+};
+
+const compactionSummaryCache = new Map<string, CachedCompactionSummaryEntry>();
+const compactionArtifactCache = new Map<string, CachedCompactionArtifacts>();
+
+function compactionCacheKey<TApi extends Api>(
+	model: Model<TApi>,
+	compactionEntry: NativeCompactionEntry,
+	options: SerializeResponsesMessagesOptions | undefined,
+): string {
+	const compat = model.compat as
+		| {
+				supportsStrictMode?: boolean | undefined;
+				supportsOpenAIGrammarTools?: boolean | undefined;
+				supportsMidConvoSystemMessages?: boolean | undefined;
+				supportsAdditionalTools?: boolean | undefined;
+				supportsToolSearch?: boolean | undefined;
+				supportsDeveloperRole?: boolean | undefined;
+		  }
+		| undefined;
+	return JSON.stringify([
+		compactionEntry.id,
+		compactionEntry.firstKeptEntryId,
+		compactionEntry.timestamp,
+		model.provider,
+		model.api,
+		model.id,
+		model.baseUrl,
+		model.reasoning,
+		compat?.supportsStrictMode ?? null,
+		compat?.supportsOpenAIGrammarTools ?? null,
+		compat?.supportsMidConvoSystemMessages ?? null,
+		compat?.supportsAdditionalTools ?? null,
+		compat?.supportsToolSearch ?? null,
+		compat?.supportsDeveloperRole ?? null,
+		options?.includeInstructionsInInput ?? null,
+		options?.instructions ?? null,
+		options?.blockImages ?? null,
+		options?.responsesLite ?? null,
+		options?.hiddenToolNames ?? null,
+	]);
+}
+
+function setBoundedCache<T>(
+	cache: Map<string, T>,
+	key: string,
+	value: T,
+): void {
+	cache.delete(key);
+	if (cache.size >= COMPACTION_ARTIFACT_CACHE_LIMIT) {
+		const oldest = cache.keys().next();
+		if (!oldest.done) cache.delete(oldest.value);
+	}
+	cache.set(key, value);
+}
+
+function extractPreambleItems(
+	items: readonly ResponsesInputItem[],
+): ResponsesInputItem[] {
+	const result: ResponsesInputItem[] = [];
+	for (const item of items) {
+		if (isResponsesInputMessageItem(item) && isPreambleRole(item.role)) {
+			result.push(item);
+		}
+	}
+	return result;
+}
+
+function sameEntryReferences(
+	left: readonly SessionEntry[],
+	right: readonly SessionEntry[],
+): boolean {
+	if (left.length !== right.length) return false;
+	for (let index = 0; index < left.length; index++) {
+		if (left[index] !== right[index]) return false;
+	}
+	return true;
+}
+
+export function getCachedCompactionSummaryInput<TApi extends Api>(
+	model: Model<TApi>,
+	compactionEntry: NativeCompactionEntry,
+	serializationOptions?: SerializeResponsesMessagesOptions | undefined,
+): ResponsesInputItem[] {
+	const key = compactionCacheKey(model, compactionEntry, serializationOptions);
+	const cached = compactionSummaryCache.get(key);
+	if (
+		cached &&
+		cached.compactionEntry === compactionEntry &&
+		cached.summary === compactionEntry.summary &&
+		cached.tokensBefore === compactionEntry.tokensBefore &&
+		cached.timestamp === compactionEntry.timestamp &&
+		cached.transcriptBaseline === serializationOptions?.transcriptBaseline
+	) {
+		compactionSummaryCache.delete(key);
+		compactionSummaryCache.set(key, cached);
+		return cached.input;
+	}
+	const input = serializeMessagesToResponsesInput(
+		model,
+		[createCompactionSummaryAgentMessage(compactionEntry)],
+		serializationOptions,
+	);
+	setBoundedCache(compactionSummaryCache, key, {
+		compactionEntry,
+		summary: compactionEntry.summary,
+		tokensBefore: compactionEntry.tokensBefore,
+		timestamp: compactionEntry.timestamp,
+		transcriptBaseline: serializationOptions?.transcriptBaseline,
+		input,
+	});
+	return input;
+}
+
+function getCompactionArtifacts<TApi extends Api>(
+	model: Model<TApi>,
+	compactionEntry: NativeCompactionEntry,
+	preCompactionEntries: readonly SessionEntry[],
+	serializationOptions: SerializeResponsesMessagesOptions,
+): CachedCompactionArtifacts {
+	const key = compactionCacheKey(model, compactionEntry, serializationOptions);
+	const cached = compactionArtifactCache.get(key);
+	if (
+		cached &&
+		cached.compactionEntry === compactionEntry &&
+		cached.summary === compactionEntry.summary &&
+		cached.tokensBefore === compactionEntry.tokensBefore &&
+		cached.timestamp === compactionEntry.timestamp &&
+		cached.sourceCompactedWindow === compactionEntry.details?.compactedWindow &&
+		cached.transcriptBaseline === serializationOptions.transcriptBaseline &&
+		sameEntryReferences(cached.preCompactionEntries, preCompactionEntries)
+	) {
+		compactionArtifactCache.delete(key);
+		compactionArtifactCache.set(key, cached);
+		return cached;
+	}
+	const compactionSummaryInput = getCachedCompactionSummaryInput(
+		model,
+		compactionEntry,
+		serializationOptions,
+	);
+	const preCompactionVariants = createReplayVariants({
+		model,
+		entries: preCompactionEntries,
+		serializationOptions,
+	});
+	const preCompactionPreambleItems = extractPreambleItems(
+		preCompactionVariants[0]?.input ?? [],
+	);
+	const omittedWindow: ReplayMessageSet = {
+		messages: [],
+		input: serializeMessagesToResponsesInput(model, [], serializationOptions),
+	};
+	const compactedWindow = cloneOpaqueCompactedWindow(
+		compactionEntry.details?.compactedWindow ?? [],
+	);
+	const entry: CachedCompactionArtifacts = {
+		compactionEntry,
+		summary: compactionEntry.summary,
+		tokensBefore: compactionEntry.tokensBefore,
+		timestamp: compactionEntry.timestamp,
+		sourceCompactedWindow: compactionEntry.details?.compactedWindow,
+		transcriptBaseline: serializationOptions.transcriptBaseline,
+		preCompactionEntries,
+		compactionSummaryInput,
+		preCompactionVariants,
+		preCompactionPreambleItems,
+		omittedWindow,
+		compactedWindow,
+	};
+	setBoundedCache(compactionArtifactCache, key, entry);
+	return entry;
+}
+
 export function serializeLiveTailToResponsesInput<TApi extends Api>(args: {
 	model: Model<TApi>;
 	entries: readonly SessionEntry[];
@@ -151,15 +352,28 @@ function buildNativeReplaySegmentsInternal<TApi extends Api>(args: {
 				entry.customType !== CODEX_REASONING_UPDATE_TYPE,
 		);
 	const postCompactionEntries = args.branchEntries.slice(boundaryIndex + 1);
-	// Window markers and persisted developer updates belong to history, not the fresh prompt envelope.
-	const persistedInput = serializeMessagesToResponsesInput(
+	const artifacts = getCompactionArtifacts(
 		args.model,
-		collectReplayMessages([...preCompactionEntries, ...postCompactionEntries]),
+		args.compactionEntry,
+		preCompactionEntries,
 		serializationOptions,
 	);
+	// Serialize post-compaction entries once per turn and reuse for both
+	// preamble detection (combined with memoized pre-compaction preamble items)
+	// and replay matching.
+	const postCompactionVariants = createReplayVariants({
+		model: args.model,
+		entries: postCompactionEntries,
+		serializationOptions,
+	});
+	const persistedPreambleItems = [
+		...artifacts.preCompactionPreambleItems,
+		...extractPreambleItems(postCompactionVariants[0]?.input ?? []),
+	];
+	// Window markers and persisted developer updates belong to history, not the fresh prompt envelope.
 	const freshPreamble = extractFreshAuthoritativePreamble(
 		args.payload,
-		persistedInput,
+		persistedPreambleItems,
 	);
 	if (!freshPreamble) {
 		return {
@@ -168,50 +382,42 @@ function buildNativeReplaySegmentsInternal<TApi extends Api>(args: {
 		};
 	}
 
-	const compactedWindow = cloneOpaqueCompactedWindow(
-		args.compactionEntry.details?.compactedWindow ?? [],
-	);
-	if (!compactedWindow) {
+	if (!artifacts.compactedWindow) {
 		return {
 			ok: false,
 			reason: "invalid-compacted-window",
 		};
 	}
+	const compactedWindow = structuredClone(artifacts.compactedWindow);
 
-	const newerCompactionEntry = args.branchEntries
-		.slice(boundaryIndex + 1)
-		.some((entry) => entry.type === "compaction");
+	const newerCompactionEntry = postCompactionEntries.some(
+		(entry) => entry.type === "compaction",
+	);
 	if (newerCompactionEntry) {
 		return { ok: false, reason: "unexpected-compaction-after-boundary" };
 	}
 
-	const contextPostCompactionTailMessages = collectReplayMessages(
-		postCompactionEntries,
-	);
+	const contextPostCompactionTailMessages =
+		postCompactionVariants[0]?.messages ?? [];
 	const compactionSummaryMessage = createCompactionSummaryAgentMessage(
 		args.compactionEntry,
 	);
-	const preCompactionVariants = createReplayVariants({
-		model: args.model,
-		entries: preCompactionEntries,
-		serializationOptions,
-	});
+	const { compactionSummaryInput, preCompactionVariants, omittedWindow } =
+		artifacts;
 	const replayMatch = findReplayMatch({
 		model: args.model,
 		payloadInput: args.payload.input,
 		freshPreamble,
 		compactionSummaryMessage,
+		compactionSummaryInput,
+		omittedWindow,
 		preCompactionVariants,
 		postCompactionEntries,
+		postCompactionVariants,
 		serializationOptions,
 	});
 
 	if (!replayMatch) {
-		const compactionSummaryInput = serializeMessagesToResponsesInput(
-			args.model,
-			[compactionSummaryMessage],
-			serializationOptions,
-		);
 		const lenientReplay = buildLenientNativeReplayPayload({
 			payload: args.payload,
 			freshPreamble,
@@ -228,7 +434,7 @@ function buildNativeReplaySegmentsInternal<TApi extends Api>(args: {
 					instructions: freshPreamble.instructions,
 					freshPreamble: freshPreamble.leadingInput,
 					trailingPreamble: freshPreamble.trailingInput,
-					compactionSummary: compactionSummaryInput,
+					compactionSummary: structuredClone(compactionSummaryInput),
 					preCompactionKeptWindow: createReplaySlice(
 						preCompactionEntries,
 						lenientReplay.preCompactionKept.messages,
@@ -256,16 +462,8 @@ function buildNativeReplaySegmentsInternal<TApi extends Api>(args: {
 		const expectedInput = [
 			...freshPreamble.leadingInput,
 			...compactionSummaryInput,
-			...serializeMessagesToResponsesInput(
-				args.model,
-				collectReplayMessages(preCompactionEntries),
-				serializationOptions,
-			),
-			...serializeMessagesToResponsesInput(
-				args.model,
-				collectReplayMessages(postCompactionEntries),
-				serializationOptions,
-			),
+			...(preCompactionVariants[0]?.input ?? []),
+			...(postCompactionVariants[0]?.input ?? []),
 			...freshPreamble.trailingInput,
 		];
 		const parity = compareResponsesInputParity(
@@ -284,11 +482,7 @@ function buildNativeReplaySegmentsInternal<TApi extends Api>(args: {
 	}
 
 	const freshPreambleCount = freshPreamble.leadingInput.length;
-	const compactionSummaryCount = serializeMessagesToResponsesInput(
-		args.model,
-		[compactionSummaryMessage],
-		serializationOptions,
-	).length;
+	const compactionSummaryCount = compactionSummaryInput.length;
 	const preCompactionKeptCount = replayMatch.preCompactionKept.input.length;
 	const actualCompactionSummary = cloneResponsesInputSlice(
 		args.payload.input.slice(

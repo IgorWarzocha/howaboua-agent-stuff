@@ -59,7 +59,7 @@ async function recent(jid: string) {
 
 function quoted(jid: string, quote: unknown) {
 	if (
-		env.DOT_WA_QUOTED_REPLIES !== "1" ||
+		(env.DOT_WA_QUOTED_REPLIES ?? "1") !== "1" ||
 		jid.endsWith("@bot") ||
 		typeof quote !== "string" ||
 		!quote

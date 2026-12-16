@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { assess, type JsonObject } from "./normalise.ts";
 import { createProvenance } from "./provenance.ts";
+import type { InMemoryFileCall } from "./skill-files.ts";
 import { sourceRecipe } from "./source-records.ts";
 import { createUsageIngestor } from "./usage.ts";
 
@@ -14,15 +15,19 @@ export interface StoredCall {
 	key: string;
 	provider: string;
 	model: string;
+	tool: string;
 	timestamp: string;
 	project: string;
 	outcome: string;
 	result_entry: string | null;
 }
 
+const MAX_RECENT_ARGS = 256;
+
 export function createCallStore(db: Database.Database) {
 	const usage = createUsageIngestor(db);
 	const provenance = createProvenance(db);
+	const recentArgs = new Map<number, unknown>();
 	const putCall = db.prepare(`INSERT OR IGNORE INTO calls
 		(key,call_id,initiator,file_id,line,timestamp,provider,model,tool,scope,outcome,project,parent_call_id,unpaired)
 		VALUES (@key,@callId,@initiator,@file,@line,@timestamp,@provider,@model,@tool,@scope,'incomplete',@project,@parent,@unpaired)`);
@@ -67,12 +72,41 @@ export function createCallStore(db: Database.Database) {
 		putCall.run({ ...params, project: "unknown" });
 		const stored = findCall.get(params.key);
 		if (!stored) throw new Error("Indexed call was not persisted");
-		putPayload.run(stored.id, sourceRecipe(db, args));
+		if (putPayload.run(stored.id, sourceRecipe(db, args)).changes > 0) {
+			if (recentArgs.size >= MAX_RECENT_ARGS) {
+				const oldest = recentArgs.keys().next().value;
+				if (oldest !== undefined) recentArgs.delete(oldest);
+			}
+			recentArgs.set(stored.id, args);
+		}
 		linkCall.run(params.file, stored.id);
 		if (params.parent !== null) inheritFiles.run(stored.id, params.parent);
 		else linkChildren.run(params.file, stored.id);
 		stored.project = provenance.refresh(stored.id);
 		return stored;
+	}
+
+	function inMemoryCall(
+		call: StoredCall,
+		rawArguments?: string,
+	): InMemoryFileCall | undefined {
+		if (rawArguments !== undefined) {
+			return {
+				id: call.id,
+				tool: call.tool,
+				project: call.project,
+				timestamp: call.timestamp,
+				arguments: rawArguments,
+			};
+		}
+		if (!recentArgs.has(call.id)) return undefined;
+		return {
+			id: call.id,
+			tool: call.tool,
+			project: call.project,
+			timestamp: call.timestamp,
+			parsedArgs: recentArgs.get(call.id),
+		};
 	}
 
 	function recordResult(
@@ -87,6 +121,7 @@ export function createCallStore(db: Database.Database) {
 			observed?: boolean;
 		},
 		traceStatus?: string,
+		rawArguments?: string,
 	): void {
 		linkCall.run(context.file, call.id);
 		usage.skillReads(call.id, result);
@@ -97,13 +132,25 @@ export function createCallStore(db: Database.Database) {
 			call.result_entry !== null &&
 			call.outcome !== "incomplete"
 		) {
-			usage.fileReads(call.id, assessment.outcome, result);
+			usage.fileReads(
+				call.id,
+				assessment.outcome,
+				result,
+				inMemoryCall(call, rawArguments),
+			);
+			if (assessment.outcome !== "incomplete") recentArgs.delete(call.id);
 			return;
 		}
 		setResult.run({ ...assessment, ...context, id: call.id });
 		resultPayload.run(sourceRecipe(db, result), call.id);
-		provenance.refresh(call.id);
-		usage.fileReads(call.id, assessment.outcome, result);
+		call.project = provenance.refresh(call.id);
+		usage.fileReads(
+			call.id,
+			assessment.outcome,
+			result,
+			inMemoryCall(call, rawArguments),
+		);
+		if (assessment.outcome !== "incomplete") recentArgs.delete(call.id);
 	}
 	return { insertCall, recordResult };
 }

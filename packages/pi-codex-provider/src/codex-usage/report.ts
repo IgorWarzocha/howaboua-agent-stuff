@@ -5,6 +5,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { backfillUsage, usageSessionRoot } from "./backfill.ts";
 import {
+	flushCodexUsageRecording,
 	runLedgerOperation,
 	recordCodexQuota,
 	usageLedgerPath,
@@ -27,6 +28,7 @@ export async function startUsageAnalysis(
 		await ctx.waitForIdle();
 	} while (!ctx.isIdle());
 	if (ctx.sessionManager.getSessionId() !== session) return;
+	await flushCodexUsageRecording();
 	const script = shellQuote(
 		fileURLToPath(
 			new URL(

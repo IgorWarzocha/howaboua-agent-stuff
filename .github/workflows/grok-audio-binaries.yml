@@ -65,10 +65,9 @@ jobs:
           - os: ubuntu-24.04-arm
             platform_arch: linux-arm64
           - os: macos-latest
-            platform_arch: darwin-x64
+            platform_arch: darwin
+            platforms: darwin-arm64 darwin-x64
             rust_target: x86_64-apple-darwin
-          - os: macos-latest
-            platform_arch: darwin-arm64
           - os: windows-latest
             platform_arch: win32-x64
           - os: windows-11-arm
@@ -91,31 +90,33 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Build audio helper
         working-directory: packages/pi-live-voice
-        env:
-          RUST_TARGET: ${{ matrix.rust_target }}
-        run: node scripts/build-grok-audio-helper.mjs
-      - name: Check audio helper without devices
+        shell: bash
+        run: |
+          node scripts/build-grok-audio-helper.mjs
+          if [[ -n "${{ matrix.rust_target }}" ]]; then
+            RUST_TARGET="${{ matrix.rust_target }}" node scripts/build-grok-audio-helper.mjs
+          fi
+      - name: Check audio helpers without devices
         timeout-minutes: 1
         shell: bash
         working-directory: packages/pi-live-voice
-        env:
-          RUST_TARGET: ${{ matrix.rust_target }}
         run: |
-          bin="src/providers/grok/audio/bin/${{ matrix.platform_arch }}/grok-audio${{ runner.os == 'Windows' && '.exe' || '' }}"
-          if [ -n "$RUST_TARGET" ]; then
-            file "$bin" | grep -q 'x86_64'
-            if arch -x86_64 /usr/bin/true 2>/dev/null; then
-              "$bin" --check
+          for platform in ${{ matrix.platforms || matrix.platform_arch }}; do
+            bin="src/providers/grok/audio/bin/$platform/grok-audio${{ runner.os == 'Windows' && '.exe' || '' }}"
+            if [[ "$platform" == darwin-x64 ]]; then
+              file "$bin" | grep -q 'x86_64'
+              if ! arch -x86_64 /usr/bin/true 2>/dev/null; then continue; fi
             fi
-          else
             "$bin" --check
-          fi
+          done
       - name: Prepare platform artifact
         shell: bash
         run: |
-          mkdir -p audio-artifact/${{ matrix.platform_arch }}
-          cp packages/pi-live-voice/src/providers/grok/audio/bin/${{ matrix.platform_arch }}/grok-audio${{ runner.os == 'Windows' && '.exe' || '' }} audio-artifact/${{ matrix.platform_arch }}/
-          cp packages/pi-live-voice/src/providers/grok/audio/bin/${{ matrix.platform_arch }}/LICENSES.txt audio-artifact/${{ matrix.platform_arch }}/
+          for platform in ${{ matrix.platforms || matrix.platform_arch }}; do
+            src="packages/pi-live-voice/src/providers/grok/audio/bin/$platform"
+            mkdir -p "audio-artifact/$platform"
+            cp "$src/grok-audio${{ runner.os == 'Windows' && '.exe' || '' }}" "$src/LICENSES.txt" "audio-artifact/$platform/"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: grok-audio-${{ matrix.platform_arch }}

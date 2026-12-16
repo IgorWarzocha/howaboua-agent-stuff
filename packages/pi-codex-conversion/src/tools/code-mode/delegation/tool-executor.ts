@@ -156,7 +156,6 @@ export class DelegateToolExecutor {
 				if (captureRendererValues)
 					this.renderStore.captureResult(trace.id, result);
 				trace.result = this.traces.captureResult(cellId, trace, result);
-				emitTrace();
 			},
 			reportNestedFailure: (error) => {
 				if (this.cells.context(cellId))

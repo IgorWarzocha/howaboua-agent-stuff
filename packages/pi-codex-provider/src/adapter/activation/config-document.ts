@@ -57,6 +57,7 @@ const settingsDocument = compile(
 					]),
 				),
 				daybreak: flag,
+				intelligentPrewarming: flag,
 				verbosity: values("low", "medium", "high"),
 				verbosityScope: values(...RESPONSES_VERBOSITY_SCOPES),
 				lunaCacheKeepaliveMinutes: values(0, 5, 10, 15),

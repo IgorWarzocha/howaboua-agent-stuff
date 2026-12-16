@@ -1,0 +1,150 @@
+@font-face {
+	font-family: G;
+	src: url(assets/gabarito.ttf);
+	font-weight: 900;
+}
+@font-face {
+	font-family: A;
+	src: url(assets/atkinson.ttf);
+	font-weight: 700;
+}
+h1,
+h2 {
+	font: 900 1em/1 G;
+	letter-spacing: -0.045em;
+}
+* {
+	box-sizing: border-box;
+	margin: 0;
+}
+body,
+main,
+section {
+	width: 1080px;
+	height: 1080px;
+	overflow: hidden;
+}
+main,
+section,
+footer {
+	position: absolute;
+	inset: 0;
+}
+main {
+	background: linear-gradient(#0d120a, #1b2119 63%);
+	font: 700 36px A;
+	color: var(--ink);
+}
+footer {
+	inset: auto auto 50px 55px;
+	color: var(--muted);
+	font-size: 32px;
+}
+section {
+	padding: 80px 55px 0;
+}
+h1 {
+	font-size: 87px;
+	margin-bottom: 18px;
+}
+h2 {
+	font-size: 47px;
+	color: var(--rust);
+	margin-bottom: 42px;
+	letter-spacing: -0.025em;
+}
+.row {
+	display: grid;
+	grid-template-columns: 1fr 157px 157px 162px;
+	align-items: center;
+	border-bottom: 2px solid var(--line);
+	height: 77px;
+	font-size: 36px;
+}
+.row span {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.row span:first-of-type,
+.note,
+.head {
+	color: var(--muted);
+}
+.row span:last-child {
+	color: var(--blueprint);
+}
+.row .loss:last-child {
+	color: var(--rust);
+}
+.head {
+	height: 55px;
+	font-size: 30px;
+	border-color: var(--line-strong);
+}
+.note {
+	margin-top: 26px;
+	font-size: 32px;
+	line-height: 1.32;
+}
+.wide {
+	display: grid;
+	grid-template-columns: 310px 1fr;
+	align-items: center;
+	border-bottom: 2px solid var(--line);
+	height: 110px;
+	font-size: 38px;
+}
+.wide b {
+	color: var(--blueprint);
+}
+.wide span {
+	padding-left: 10px;
+}
+.compare {
+	position: relative;
+	height: 180px;
+	padding-top: 36px;
+	border-bottom: 2px solid var(--line);
+	font-size: 43px;
+}
+.compare .row {
+	height: 60px;
+	border: none;
+	font-size: 39px;
+}
+.bar {
+	height: 12px;
+	margin-top: 15px;
+	background: var(--muted);
+	transform-origin: left;
+}
+.bar + .bar {
+	background: var(--blueprint);
+	margin-top: 9px;
+}
+.loss .bar + .bar {
+	background: var(--rust);
+}
+.compare + .note {
+	font-size: 36px;
+	margin-top: 32px;
+	line-height: 1.42;
+	color: var(--ink);
+}
+#clawa {
+	position: absolute;
+	top: 36px;
+	right: 43px;
+	width: 192px;
+	height: 208px;
+	background: url(clawa.webp) no-repeat;
+}
+.track {
+	position: absolute;
+	bottom: 67px;
+	left: 300px;
+	width: 725px;
+	height: 4px;
+	background: var(--rust);
+	transform-origin: left;
+}

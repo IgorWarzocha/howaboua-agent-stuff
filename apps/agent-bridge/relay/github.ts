@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import { type Event, watchConfiguration, Watches } from "./github-watches.ts";
-import { runInbox } from "./inbox.ts";
+import { closeInbox, openInbox, runInbox } from "./inbox.ts";
 import { listen } from "./loopback.ts";
 import {
 	type Data,
@@ -121,7 +121,8 @@ export function github(env: NodeJS.ProcessEnv) {
 	} = githubConfiguration(env);
 	mkdirSync(dirname(db), { recursive: true, mode: 0o700 });
 	const queue = new Queue();
-	const watches = new Watches(db, watch, since, comments);
+	const sharedDb = openInbox(db, false);
+	const watches = new Watches(sharedDb, watch, since, comments);
 	function inbox(
 		event: Event,
 		path: string,
@@ -181,7 +182,11 @@ export function github(env: NodeJS.ProcessEnv) {
 		const [status] = await inbox(event, "/ingest", data, current);
 		if (status >= 300) throw new Error("Delivery incomplete");
 	});
-	server.once("close", stop);
+	server.once("close", () => {
+		stop();
+		closeInbox(db);
+		if (comments) closeInbox(db + ".comments");
+	});
 	return server;
 }
 

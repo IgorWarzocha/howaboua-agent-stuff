@@ -17,9 +17,78 @@ interface PendingConnection<T> {
 	value?: T;
 }
 
+interface CachedTarget {
+	targetId: string;
+	displayRefId: string;
+	owned: boolean;
+}
+
+interface PagesCache {
+	targetIds: string[];
+	byTargetId: Map<string, CachedTarget>;
+	refToTargetId: Map<string, string>;
+}
+
 interface BrowserConnection {
 	cdp: CdpClient;
 	tabs: BrowserTabs;
+	pagesCache: PagesCache | undefined;
+	pagesGeneration: number;
+}
+
+function asEventRecord(value: unknown): Record<string, unknown> | undefined {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		return undefined;
+	}
+	return value as Record<string, unknown>;
+}
+
+function buildPagesCache(pages: PageInfo[]): PagesCache {
+	const targetIds = pages.map((page) => page.targetId);
+	const prefixLength = getDisplayPrefixLength(targetIds);
+	const byTargetId = new Map<string, CachedTarget>();
+	const refToTargetId = new Map<string, string>();
+	for (const page of pages) {
+		const displayRefId = page.targetId.slice(0, prefixLength);
+		byTargetId.set(page.targetId, {
+			targetId: page.targetId,
+			displayRefId,
+			owned: page.owned === true,
+		});
+		refToTargetId.set(displayRefId.toUpperCase(), page.targetId);
+		refToTargetId.set(page.targetId.toUpperCase(), page.targetId);
+	}
+	return { targetIds, byTargetId, refToTargetId };
+}
+
+function resolveCachedTarget(
+	cache: PagesCache,
+	refId: string,
+	missingHint: string,
+): CachedTarget {
+	const key = refId.toUpperCase();
+	const directId = cache.refToTargetId.get(key);
+	if (directId !== undefined) {
+		const target = cache.byTargetId.get(directId);
+		if (target) return target;
+	}
+	const targetId = resolvePrefix(refId, cache.targetIds, "target", missingHint);
+	cache.refToTargetId.set(key, targetId);
+	const target = cache.byTargetId.get(targetId);
+	if (!target) throw new Error("Tab disappeared; run tabs again");
+	return target;
+}
+
+function tryResolveCachedTarget(
+	cache: PagesCache,
+	refId: string,
+	missingHint: string,
+): CachedTarget | undefined {
+	try {
+		return resolveCachedTarget(cache, refId, missingHint);
+	} catch {
+		return undefined;
+	}
 }
 
 export class BrowserCdpSession {
@@ -40,7 +109,8 @@ export class BrowserCdpSession {
 	}
 
 	async pages(signal?: AbortSignal): Promise<PageInfo[]> {
-		return (await this.rootConnection(signal)).tabs.list(signal);
+		const root = await this.rootConnection(signal);
+		return this.refreshPages(root, signal);
 	}
 
 	async open(
@@ -49,25 +119,49 @@ export class BrowserCdpSession {
 	): Promise<{
 		refId: string;
 	}> {
-		return (await this.rootConnection(signal)).tabs.open(url, signal);
+		const root = await this.rootConnection(signal);
+		this.invalidatePagesCache(root);
+		try {
+			return await root.tabs.open(url, signal);
+		} finally {
+			this.invalidatePagesCache(root);
+		}
 	}
 
 	async show(refId: string, signal?: AbortSignal): Promise<string> {
-		return (await this.rootConnection(signal)).tabs.show(refId, signal);
+		const root = await this.rootConnection(signal);
+		const target = await this.resolveTarget(root, refId, signal, "Run tabs.");
+		try {
+			await root.cdp.send(
+				"Target.activateTarget",
+				{ targetId: target.targetId },
+				undefined,
+				signal,
+			);
+		} catch (error) {
+			this.invalidatePagesCache(root);
+			throw error;
+		}
+		return target.displayRefId;
 	}
 
 	async closeTab(refId: string, signal?: AbortSignal): Promise<string> {
 		const root = await this.rootConnection(signal);
+		this.invalidatePagesCache(root);
 		const resolved = await root.tabs.resolve(refId, signal);
 		const targetId = resolved.page.targetId;
 		this.stopPendingTab(targetId, "Tab is closing");
 		const bridge = this.tabs.get(targetId);
-		const close = () => root.tabs.close(targetId, signal);
-		const closed = bridge
-			? await bridge.run(resolved.refId, signal, close)
-			: await close();
-		bridge?.close(false);
-		return closed.refId;
+		const close = () => root.tabs.closeTarget(targetId, resolved.refId, signal);
+		try {
+			const closed = bridge
+				? await bridge.run(resolved.refId, signal, close)
+				: await close();
+			bridge?.close(false);
+			return closed.refId;
+		} finally {
+			this.invalidatePagesCache(root);
+		}
 	}
 
 	async withTab<T>(
@@ -76,19 +170,15 @@ export class BrowserCdpSession {
 		action: (tab: ActiveTab) => Promise<T>,
 		rendering: "background" | "foreground" = "background",
 	): Promise<T> {
-		const pages = await this.pages(signal);
-		const targetId = resolvePrefix(
-			refId,
-			pages.map((page) => page.targetId),
-			"target",
-			"Run tabs.",
-		);
+		const root = await this.rootConnection(signal);
+		const target = await this.resolveTarget(root, refId, signal, "Run tabs.");
+		const targetId = target.targetId;
 		let bridge = this.tabs.get(targetId);
 		if (!bridge) {
 			let pending = this.tabPromises.get(targetId);
 			if (!pending) {
 				const controller = new AbortController();
-				const promise = this.connectTab(targetId, controller.signal);
+				const promise = this.connectTab(root, targetId, controller.signal);
 				pending = { controller, promise };
 				this.tabPromises.set(targetId, pending);
 				void promise.then(
@@ -116,18 +206,12 @@ export class BrowserCdpSession {
 				connected.close();
 			}
 		}
-		const prefixLength = getDisplayPrefixLength(
-			pages.map((page) => page.targetId),
-		);
-		const owned = pages.some(
-			(page) => page.targetId === targetId && page.owned === true,
-		);
 		const current = bridge;
-		return current.run(targetId.slice(0, prefixLength), signal, async (tab) => {
+		return current.run(target.displayRefId, signal, async (tab) => {
 			// Surface screenshots need a visible tab with real focus. Focus
 			// emulation alone can leave capture waiting indefinitely on Chrome.
 			await current.setBackgroundRendering(
-				owned && rendering === "background",
+				target.owned && rendering === "background",
 				signal,
 			);
 			if (rendering === "foreground") {
@@ -151,12 +235,9 @@ export class BrowserCdpSession {
 			this.tabs.clear();
 			return;
 		}
-		const pages = await this.pages();
-		const targetId = resolvePrefix(
-			refId,
-			pages.map((page) => page.targetId),
-			"target",
-		);
+		const root = await this.rootConnection();
+		const target = await this.resolveTarget(root, refId, undefined, "");
+		const targetId = target.targetId;
 		this.stopPendingTab(targetId, "Tab bridge " + refId + " was stopped");
 		this.tabs.get(targetId)?.close();
 		this.tabs.delete(targetId);
@@ -165,9 +246,9 @@ export class BrowserCdpSession {
 	close(): Promise<void> {
 		if (this.closing) return this.closing;
 		for (const targetId of this.tabPromises.keys()) {
-			this.stopPendingTab(targetId, "Browser session closed");
+			this.stopPendingTab(targetId, "Browser session closed", false);
 		}
-		for (const bridge of this.tabs.values()) bridge.close();
+		for (const bridge of this.tabs.values()) bridge.close(false);
 		this.tabs.clear();
 		const rootPending = this.rootPending;
 		this.rootPending = undefined;
@@ -186,6 +267,39 @@ export class BrowserCdpSession {
 			}
 		})();
 		return this.closing;
+	}
+
+	private invalidatePagesCache(connection: BrowserConnection): void {
+		connection.pagesGeneration++;
+		connection.pagesCache = undefined;
+	}
+
+	private async refreshPages(
+		root: BrowserConnection,
+		signal?: AbortSignal,
+	): Promise<PageInfo[]> {
+		const generation = root.pagesGeneration;
+		const pages = await root.tabs.list(signal);
+		if (this.root === root && root.pagesGeneration === generation) {
+			root.pagesCache = buildPagesCache(pages);
+		}
+		return pages;
+	}
+
+	private async resolveTarget(
+		root: BrowserConnection,
+		refId: string,
+		signal: AbortSignal | undefined,
+		missingHint: string,
+	): Promise<CachedTarget> {
+		const cached = root.pagesCache;
+		if (cached) {
+			const match = tryResolveCachedTarget(cached, refId, missingHint);
+			if (match) return match;
+		}
+		const pages = await this.refreshPages(root, signal);
+		const fresh = buildPagesCache(pages);
+		return resolveCachedTarget(fresh, refId, missingHint);
 	}
 
 	private async rootConnection(
@@ -213,33 +327,44 @@ export class BrowserCdpSession {
 	}
 
 	private async connectTab(
+		root: BrowserConnection,
 		targetId: string,
 		signal?: AbortSignal,
 	): Promise<TabBridge> {
 		let bridge: TabBridge | undefined;
-		bridge = await TabBridge.connect(
-			targetId,
-			() => {
-				if (bridge && this.tabs.get(targetId) === bridge) {
-					this.tabs.delete(targetId);
-				}
-				const pending = this.tabPromises.get(targetId);
-				if (bridge && pending?.value === bridge) {
-					this.tabPromises.delete(targetId);
-				}
-			},
-			signal,
-		);
-		return bridge;
+		try {
+			bridge = await TabBridge.attach(
+				root.cdp,
+				targetId,
+				() => {
+					if (bridge && this.tabs.get(targetId) === bridge) {
+						this.tabs.delete(targetId);
+					}
+					const pending = this.tabPromises.get(targetId);
+					if (bridge && pending?.value === bridge) {
+						this.tabPromises.delete(targetId);
+					}
+				},
+				signal,
+			);
+			return bridge;
+		} catch (error) {
+			this.invalidatePagesCache(root);
+			throw error;
+		}
 	}
 
-	private stopPendingTab(targetId: string, message: string): void {
+	private stopPendingTab(
+		targetId: string,
+		message: string,
+		detach = true,
+	): void {
 		const pending = this.tabPromises.get(targetId);
 		if (!pending) return;
 		this.tabPromises.delete(targetId);
 		pending.controller.abort(new Error(message));
 		void pending.promise.then(
-			(bridge) => bridge.close(),
+			(bridge) => bridge.close(detach),
 			() => undefined,
 		);
 	}
@@ -249,16 +374,60 @@ export class BrowserCdpSession {
 		const url = await getWebSocketUrl();
 		try {
 			await client.connect(url, signal);
+			await client.send(
+				"Target.setDiscoverTargets",
+				{ discover: true },
+				undefined,
+				signal,
+			);
 			signal.throwIfAborted();
 			if (this.closing) throw new Error("Browser session closed");
 		} catch (error) {
 			client.close();
 			throw error;
 		}
-		const connection = {
+		const connection: BrowserConnection = {
 			cdp: client,
 			tabs: new BrowserTabs(client, this.ownerId, this.ownershipDirectory, url),
+			pagesCache: undefined,
+			pagesGeneration: 0,
 		};
+		client.onEvent("Target.targetCreated", (value) => {
+			const targetInfo = asEventRecord(asEventRecord(value)?.["targetInfo"]);
+			const type = targetInfo?.["type"];
+			if (type === undefined || type === "page") {
+				this.invalidatePagesCache(connection);
+			}
+		});
+		client.onEvent("Target.targetDestroyed", (value) => {
+			const targetId = asEventRecord(value)?.["targetId"];
+			if (
+				!connection.pagesCache ||
+				typeof targetId !== "string" ||
+				connection.pagesCache.byTargetId.has(targetId)
+			) {
+				this.invalidatePagesCache(connection);
+			}
+		});
+		client.onEvent("Target.targetInfoChanged", (value) => {
+			const targetInfo = asEventRecord(asEventRecord(value)?.["targetInfo"]);
+			if (!targetInfo) return;
+			const type = targetInfo["type"];
+			if (type !== undefined && type !== "page") return;
+			const cache = connection.pagesCache;
+			if (!cache) return;
+			const targetId = targetInfo["targetId"];
+			const targetUrl = targetInfo["url"];
+			if (typeof targetId !== "string" || typeof targetUrl !== "string") {
+				this.invalidatePagesCache(connection);
+				return;
+			}
+			const wasDisplayed = cache.byTargetId.has(targetId);
+			const isDisplayed = !targetUrl.startsWith("chrome://");
+			if (wasDisplayed !== isDisplayed) {
+				this.invalidatePagesCache(connection);
+			}
+		});
 		this.root = connection;
 		client.onClose(() => {
 			if (this.root !== connection) return;

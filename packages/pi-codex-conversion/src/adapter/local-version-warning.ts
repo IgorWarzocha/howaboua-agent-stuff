@@ -5,7 +5,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const PACKAGE_NAME = "@howaboua/pi-codex-conversion";
 const NPM_REGISTRY_URL =
-	"https://registry.npmjs.org/@howaboua%2Fpi-codex-conversion";
+	"https://registry.npmjs.org/@howaboua%2Fpi-codex-conversion/latest";
 const PACKAGE_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
 interface PackageJsonLike {
@@ -13,8 +13,8 @@ interface PackageJsonLike {
 	version?: string | undefined;
 }
 
-interface NpmRegistryPackageLike {
-	"dist-tags"?: { latest?: string | undefined } | undefined;
+interface NpmRegistryLatestLike {
+	version?: string | undefined;
 }
 
 export function isLocalCheckoutPath(path: string): boolean {
@@ -66,8 +66,8 @@ async function fetchLatestNpmVersion(
 		signal: AbortSignal.timeout(2_000),
 	});
 	if (!response.ok) return undefined;
-	const json = (await response.json()) as NpmRegistryPackageLike;
-	return json["dist-tags"]?.latest;
+	const json = (await response.json()) as NpmRegistryLatestLike;
+	return json.version;
 }
 
 export async function maybeWarnLocalCheckoutVersion(
@@ -75,6 +75,7 @@ export async function maybeWarnLocalCheckoutVersion(
 	options: {
 		packageRoot?: string | undefined;
 		fetchImpl?: typeof fetch | undefined;
+		isDisposed?: (() => boolean) | undefined;
 	} = {},
 ): Promise<void> {
 	const packageRoot = options.packageRoot ?? PACKAGE_ROOT;
@@ -84,6 +85,7 @@ export async function maybeWarnLocalCheckoutVersion(
 	try {
 		const latestVersion = await fetchLatestNpmVersion(options.fetchImpl);
 		if (
+			options.isDisposed?.() ||
 			!latestVersion ||
 			compareSemverLike(packageJson.version, latestVersion) >= 0
 		)

@@ -34,6 +34,17 @@ export function formatUsageTable(
 	);
 }
 
+export function formatResetShort(timestampSeconds: number | undefined): string {
+	if (!timestampSeconds) return "?";
+	const minutes = Math.max(
+		0,
+		Math.round((timestampSeconds * 1000 - Date.now()) / 60000),
+	);
+	if (minutes < 90) return `${minutes}m`;
+	if (minutes < 60 * 48) return `${Math.round(minutes / 60)}h`;
+	return `${Math.round(minutes / 1440)}d`;
+}
+
 function formatReset(timestampSeconds: number | undefined): string {
 	if (!timestampSeconds) return "reset unknown";
 	const ms = timestampSeconds * 1000;

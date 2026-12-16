@@ -17,17 +17,15 @@ import {
 } from "@howaboua/pi-codex-wire/developer-history";
 import { supportsMidConvoSystemMessages } from "./model.ts";
 
-const DEVELOPER_MESSAGES_CHANNEL = "pi-codex-provider:developer-messages:v1";
-const CONTEXT_HOST_CHANNEL = "pi-codex-conversion:context-host:v1";
-const BRIEFING_CHANNEL = "@howaboua/pi-codex-conversion/context-briefings/v1";
+import {
+	hasToolkitTurnHost,
+	recordCodexContextBriefings,
+	registerDeveloperMessagePreparation,
+	registerProviderContextBriefingHost,
+} from "@howaboua/pi-codex-wire/developer-context";
+
 const CODEX_REMOTE_DELIVERY_TYPE = "codex-remote-delivery";
 const CODEX_REASONING_UPDATE_TYPE = "codex-reasoning-update";
-
-function hasToolkitTurnHost(pi: ExtensionAPI): boolean {
-	const host = { protocol: 1, available: false };
-	pi.events.emit(CONTEXT_HOST_CHANNEL, host);
-	return host.available;
-}
 
 function extractTextContent(
 	content: Extract<AgentMessage, { role: "custom" }>["content"],
@@ -101,57 +99,20 @@ export function registerGoogleDeveloperMessages(pi: ExtensionAPI): void {
 		kind: "provider",
 		isActive: (ctx) => supportsMidConvoSystemMessages(ctx.model),
 	});
-	const stopProviderPrepare = pi.events.on(
-		DEVELOPER_MESSAGES_CHANNEL,
-		(value) => {
-			if (
-				!value ||
-				typeof value !== "object" ||
-				!("protocol" in value) ||
-				value.protocol !== 1 ||
-				!("model" in value)
-			)
-				return;
-			const request = value as {
-				model: ExtensionContext["model"];
-				available?: boolean;
-				prepare?: (
-					messages: readonly AgentMessage[],
-					ctx: ExtensionContext,
-				) => AgentMessage[];
-			};
-			if (supportsMidConvoSystemMessages(request.model)) {
-				request.available = true;
-				request.prepare = (messages) => promoteDeveloperMessages(messages);
-			}
-		},
+	const stopProviderPrepare = registerDeveloperMessagePreparation(
+		pi,
+		supportsMidConvoSystemMessages,
+		promoteDeveloperMessages,
 	);
-	const stopBriefings = pi.events.on(BRIEFING_CHANNEL, (value) => {
-		const request = value as
-			| { protocol?: unknown; action?: unknown; available?: boolean }
-			| undefined;
-		if (
-			request?.protocol === 1 &&
-			request.action === "available" &&
-			!hasToolkitTurnHost(pi)
-		)
-			request.available = true;
-	});
+	const stopBriefings = registerProviderContextBriefingHost(pi);
 	pi.on("context_with_system", async (event, ctx) => {
 		if (hasToolkitTurnHost(pi) || !supportsMidConvoSystemMessages(ctx.model))
 			return undefined;
+		const leafBefore = ctx.sessionManager.getLeafId();
 		let messages = projectContextMessages(ctx, event.messages);
-		const pending: Promise<void>[] = [];
-		pi.events.emit(BRIEFING_CHANNEL, {
-			protocol: 1,
-			action: "record",
-			ctx,
-			windowId: undefined,
-			messages,
-			pending,
-		});
-		await Promise.all(pending);
-		messages = projectContextMessages(ctx, event.messages);
+		await recordCodexContextBriefings(pi, ctx, undefined, messages);
+		if (ctx.sessionManager.getLeafId() !== leafBefore)
+			messages = projectContextMessages(ctx, event.messages);
 		return { messages: promoteDeveloperMessages(messages) };
 	});
 	pi.on("session_shutdown", () => {

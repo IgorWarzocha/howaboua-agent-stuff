@@ -1,0 +1,16 @@
+[Unit]
+Description=Agent Bridge MCP tunnel
+After=network-online.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/share/agent-bridge/tunnel
+EnvironmentFile=%h/.local/share/agent-bridge/tunnel/control.env
+ExecStart=%h/.local/share/agent-bridge/tunnel/tunnel-client run --profile-dir %h/.local/share/agent-bridge/tunnel --profile agent-bridge
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

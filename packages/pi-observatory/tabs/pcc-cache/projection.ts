@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { CacheSnapshot } from "./contracts.ts";
+import { hasIndexedRecordColumns } from "./index-store.ts";
 import type { IngestionCoverage } from "./ingestion.ts";
 
 /** Collection publishes availability; indexed history is served by read-only queries. */
@@ -20,14 +21,25 @@ export function project(
 		if (cached.revision === revision)
 			return { ...cached, coverage: { ...cached.coverage, ...ingestion } };
 	}
+	const indexed = hasIndexedRecordColumns(db);
 	const range = db
-		.prepare(`SELECT min(day) AS first, max(day) AS last,
-		coalesce(sum(json_extract(data, '$.row.correlation')='legacy'), 0) AS legacy
-		FROM records`)
+		.prepare(
+			indexed
+				? `SELECT min(day) AS first, max(day) AS last,
+					coalesce(sum(correlation='legacy'), 0) AS legacy
+					FROM records`
+				: `SELECT min(day) AS first, max(day) AS last,
+					coalesce(sum(json_extract(data, '$.row.correlation')='legacy'), 0) AS legacy
+					FROM records`,
+		)
 		.get();
 	const facets = db
-		.prepare(`SELECT DISTINCT json_extract(data, '$.row.model') AS model,
-		json_extract(data, '$.row.scope') AS scope FROM records`)
+		.prepare(
+			indexed
+				? `SELECT DISTINCT model, scope FROM records`
+				: `SELECT DISTINCT json_extract(data, '$.row.model') AS model,
+					json_extract(data, '$.row.scope') AS scope FROM records`,
+		)
 		.all();
 	const values = (key: string) =>
 		[

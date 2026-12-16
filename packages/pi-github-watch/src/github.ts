@@ -1,5 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { threadSnapshot } from "./feedback.js";
+import {
+	type PrPollSnapshot,
+	prPollSnapshot,
+	issueSnapshot,
+} from "./feedback.js";
 
 export interface Thread {
 	repo: string;
@@ -102,40 +106,11 @@ export function githubClient(
 				url: `https://github.com/${repo}/${kindText === "pr" ? "pull" : "issues"}/${number}`,
 			};
 		},
-		snapshot(thread: Thread) {
-			return threadSnapshot(gh, thread);
+		issueSnapshot(thread: Thread) {
+			return issueSnapshot(gh, thread);
 		},
-		async prSnapshot(thread: Thread): Promise<{
-			state: "open" | "closed" | "merged";
-			headSha: string;
-		}> {
-			const value: unknown = JSON.parse(
-				await gh([
-					"api",
-					`repos/${thread.repo}/pulls/${thread.number}`,
-					"--jq",
-					"{state, merged, headSha: .head.sha}",
-				]),
-			);
-			if (
-				value &&
-				typeof value === "object" &&
-				"state" in value &&
-				"merged" in value &&
-				typeof value.merged === "boolean" &&
-				"headSha" in value &&
-				typeof value.headSha === "string" &&
-				/^[0-9a-f]{40}$/.test(value.headSha)
-			) {
-				if (value.state === "closed")
-					return {
-						state: value.merged ? "merged" : "closed",
-						headSha: value.headSha,
-					};
-				if (value.state === "open" && !value.merged)
-					return { state: "open", headSha: value.headSha };
-			}
-			throw new Error("Invalid GitHub PR state. Retry the watch.");
+		prPoll(thread: Thread): Promise<PrPollSnapshot> {
+			return prPollSnapshot(gh, thread);
 		},
 		async runSnapshot(run: WorkflowRun): Promise<RunSnapshot> {
 			const snapshot: unknown = JSON.parse(

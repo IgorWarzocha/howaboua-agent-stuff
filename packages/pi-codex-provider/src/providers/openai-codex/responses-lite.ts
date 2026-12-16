@@ -5,6 +5,10 @@ import {
 	namespaceResponsesLiteInputTools,
 	namespaceResponsesLiteTools,
 } from "./responses-lite-tools.ts";
+import {
+	getProjectedImageSource,
+	propagateProjectedImageSource,
+} from "../openai-responses/input-content.ts";
 
 export { RESPONSES_LITE_HEADER } from "./constants.ts";
 
@@ -63,6 +67,47 @@ class PreparedImages {
 }
 
 const preparedImagesBySession = new Map<string, PreparedImages>();
+const imageSourceDigests = new WeakMap<
+	object,
+	{ mimeType: string; data: string; digest: string }
+>();
+
+function hashDataImageUrl(imageUrl: string): string {
+	// Exact input includes MIME type and base64 spelling. Hash bounded chunks so
+	// a single string-to-bytes conversion never allocates a second full-size copy.
+	const hash = createHash("sha256");
+	const chunkSize = 64 * 1024;
+	for (let start = 0; start < imageUrl.length; start += chunkSize)
+		hash.update(imageUrl.slice(start, start + chunkSize), "utf16le");
+	return hash.digest("base64url");
+}
+
+function digestForImageItem(imageUrl: string, item?: object): string {
+	const provenance = item ? getProjectedImageSource(item) : undefined;
+	if (
+		provenance &&
+		provenance.imageUrl === imageUrl &&
+		provenance.source.mimeType === provenance.mimeType &&
+		provenance.source.data === provenance.data
+	) {
+		const cached = imageSourceDigests.get(provenance.source);
+		if (
+			cached &&
+			cached.mimeType === provenance.mimeType &&
+			cached.data === provenance.data
+		) {
+			return cached.digest;
+		}
+		const digest = hashDataImageUrl(imageUrl);
+		imageSourceDigests.set(provenance.source, {
+			mimeType: provenance.mimeType,
+			data: provenance.data,
+			digest,
+		});
+		return digest;
+	}
+	return hashDataImageUrl(imageUrl);
+}
 function clearResponsesLiteImageCache(sessionId?: string): void {
 	if (sessionId) preparedImagesBySession.delete(sessionId);
 	else preparedImagesBySession.clear();
@@ -130,6 +175,7 @@ function prepareLiteContent(content: unknown): unknown {
 			};
 		}
 		const { detail: _detail, ...image } = item;
+		propagateProjectedImageSource(item, image);
 		return image;
 	});
 }
@@ -237,20 +283,14 @@ function imagePreparer(sessionId?: string) {
 		);
 		return prepared;
 	};
-	return (imageUrl: string): Promise<string | undefined> => {
+	return (imageUrl: string, item?: object): Promise<string | undefined> => {
 		const existing = preparedThisRequest.get(imageUrl);
 		if (existing) return existing;
 		const prepared = (async () => {
 			if (!sessionId) return resizeSerially(imageUrl);
 			// Exact input includes MIME type and base64 spelling. Reuse the final
 			// successful conversion without retaining the unprocessed URL.
-			const hash = createHash("sha256");
-			// Hash bounded chunks; a single string-to-bytes conversion can allocate
-			// another full-size copy of a large data URL.
-			const chunkSize = 64 * 1024;
-			for (let start = 0; start < imageUrl.length; start += chunkSize)
-				hash.update(imageUrl.slice(start, start + chunkSize), "utf16le");
-			const key = hash.digest("base64url");
+			const key = digestForImageItem(imageUrl, item);
 			const cache = (cachedImages ??= preparedImagesForSession(sessionId));
 			const cached = cache.get(key);
 			if (cached !== undefined) return cached === true ? imageUrl : cached;
@@ -278,7 +318,7 @@ async function prepareLiteImageContent(
 			)
 				return item;
 			if (!/^data:/i.test(item["image_url"])) return item;
-			const imageUrl = await prepareImage(item["image_url"]);
+			const imageUrl = await prepareImage(item["image_url"], item);
 			return imageUrl
 				? { ...item, image_url: imageUrl }
 				: { type: "input_text", text: IMAGE_PROCESSING_PLACEHOLDER };

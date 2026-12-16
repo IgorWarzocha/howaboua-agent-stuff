@@ -52,29 +52,45 @@ const RECEIPT_SCHEMA = `CREATE TABLE IF NOT EXISTS board_closure_receipts (
 /** Operations are synchronous; owners supply the transaction for multi-step changes. */
 export class ClosureQueue {
 	private readonly db: DatabaseSync;
+	private queueTablePresent: boolean | undefined;
+	private receiptsTablePresent: boolean | undefined;
 	constructor(db: DatabaseSync) {
 		this.db = db;
 	}
 
+	resetTableCache() {
+		if (this.queueTablePresent === false) this.queueTablePresent = undefined;
+		if (this.receiptsTablePresent === false)
+			this.receiptsTablePresent = undefined;
+	}
+
 	private hasQueue() {
-		return Boolean(
+		if (this.queueTablePresent !== undefined) return this.queueTablePresent;
+		this.queueTablePresent = Boolean(
 			this.db
 				.prepare(
 					"SELECT 1 FROM sqlite_master WHERE type='table' AND name='board_closure_queue'",
 				)
 				.get(),
 		);
+		return this.queueTablePresent;
 	}
 
-	receipt(board: string, key: string) {
-		if (
-			!this.db
+	private hasReceipts() {
+		if (this.receiptsTablePresent !== undefined)
+			return this.receiptsTablePresent;
+		this.receiptsTablePresent = Boolean(
+			this.db
 				.prepare(
 					"SELECT 1 FROM sqlite_master WHERE type='table' AND name='board_closure_receipts'",
 				)
-				.get()
-		)
-			return undefined;
+				.get(),
+		);
+		return this.receiptsTablePresent;
+	}
+
+	receipt(board: string, key: string) {
+		if (!this.hasReceipts()) return undefined;
 		return this.db
 			.prepare(
 				"SELECT thread_id,request_hash FROM board_closure_receipts WHERE board_id=? AND request_id=?",
@@ -91,7 +107,10 @@ export class ClosureQueue {
 		thread: string,
 		requestHash: string,
 	) {
-		this.db.exec(RECEIPT_SCHEMA);
+		if (!this.hasReceipts()) {
+			this.db.exec(RECEIPT_SCHEMA);
+			this.receiptsTablePresent = true;
+		}
 		this.db
 			.prepare("INSERT INTO board_closure_receipts VALUES(?,?,?,?)")
 			.run(board, key, thread, requestHash);
@@ -105,6 +124,25 @@ export class ClosureQueue {
 			)
 			.get(board, thread) as ThreadQueueStatus | undefined;
 		return status ? { ...status } : null;
+	}
+
+	statuses(
+		board: string,
+		threadIds: readonly string[],
+	): Map<string, ThreadQueueStatus> {
+		const map = new Map<string, ThreadQueueStatus>();
+		if (!threadIds.length || !this.hasQueue()) return map;
+		const placeholders = threadIds.map(() => "?").join(",");
+		const rows = this.db
+			.prepare(
+				`SELECT thread_id,state,status,error FROM board_closure_queue WHERE board_id=? AND thread_id IN (${placeholders})`,
+			)
+			.all(board, ...threadIds) as unknown as (ThreadQueueStatus & {
+			thread_id: string;
+		})[];
+		for (const { thread_id, state, status, error } of rows)
+			map.set(thread_id, { state, status, error });
+		return map;
 	}
 
 	list(board: string, limit: number, offset: number) {
@@ -128,7 +166,10 @@ export class ClosureQueue {
 		model: SummaryModelSelection,
 		version: ClosureVersion,
 	) {
-		this.db.exec(SCHEMA);
+		if (!this.hasQueue()) {
+			this.db.exec(SCHEMA);
+			this.queueTablePresent = true;
+		}
 		const result = this.db
 			.prepare(
 				`INSERT INTO board_closure_queue

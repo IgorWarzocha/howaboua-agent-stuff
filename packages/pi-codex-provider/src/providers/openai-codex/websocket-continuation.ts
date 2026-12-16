@@ -24,16 +24,35 @@ export function requestBodyForWebSocketContinuationComparison(
 	return rest as ResponsesBody;
 }
 
+export type ValidatedCanonicalPrefix = {
+	input: readonly unknown[];
+	baselineRequestInput: readonly unknown[];
+	baselineResponseItems: readonly unknown[];
+	prefixLength: number;
+};
+
+export function responseInputSlicesEqual(
+	a: readonly unknown[],
+	aStart: number,
+	b: readonly unknown[],
+	bStart: number,
+	length: number,
+): boolean {
+	for (let index = 0; index < length; index++) {
+		if (!responsesValuesEqual(a[aStart + index], b[bStart + index]))
+			return false;
+	}
+	return true;
+}
+
 export function responseInputsEqual(
 	a: readonly unknown[] | undefined,
 	b: readonly unknown[] | undefined,
 ): boolean {
 	const left = a ?? [];
 	const right = b ?? [];
-	return (
-		left.length === right.length &&
-		left.every((item, index) => responsesValuesEqual(item, right[index]))
-	);
+	if (left.length !== right.length) return false;
+	return responseInputSlicesEqual(left, 0, right, 0, left.length);
 }
 
 function comparableResponseField(
@@ -89,22 +108,26 @@ function responsesValuesEqual(
 	}
 	const left = a as Record<string, unknown>;
 	const right = b as Record<string, unknown>;
-	const keys = Object.keys(left).filter((key) =>
-		comparableResponseField(left, key),
-	);
-	if (
-		keys.length !==
-		Object.keys(right).filter((key) => comparableResponseField(right, key))
-			.length
-	)
-		return false;
-	// Compare in place: canonical copies and JSON strings amplify large tool/image inputs.
-	return keys.every(
-		(key) =>
-			Object.hasOwn(right, key) &&
-			comparableResponseField(right, key) &&
-			responsesValuesEqual(left[key], right[key]),
-	);
+	// Compare in place without allocating key arrays: canonical copies and JSON strings amplify large tool/image inputs.
+	let leftCount = 0;
+	for (const key in left) {
+		if (!Object.hasOwn(left, key) || !comparableResponseField(left, key))
+			continue;
+		leftCount++;
+		if (
+			!Object.hasOwn(right, key) ||
+			!comparableResponseField(right, key) ||
+			!responsesValuesEqual(left[key], right[key])
+		)
+			return false;
+	}
+	let rightCount = 0;
+	for (const key in right) {
+		if (!Object.hasOwn(right, key) || !comparableResponseField(right, key))
+			continue;
+		if (++rightCount > leftCount) return false;
+	}
+	return rightCount === leftCount;
 }
 
 function requestBodyMismatch(
@@ -170,6 +193,7 @@ function getPendingToolOutputDelta(
 function getCachedWebSocketInputDelta(
 	body: ResponsesBody,
 	continuation: CachedWebSocketContinuationState,
+	validatedPrefix?: ValidatedCanonicalPrefix | undefined,
 ): {
 	delta?: unknown[] | undefined;
 	decision: WebSocketContinuationDecision;
@@ -182,6 +206,16 @@ function getCachedWebSocketInputDelta(
 	const requestInput = continuation.lastRequestBody.input ?? [];
 	const responseItems = continuation.lastResponseItems;
 	const baselineLength = requestInput.length + responseItems.length;
+	if (
+		validatedPrefix &&
+		validatedPrefix.input === currentInput &&
+		validatedPrefix.baselineRequestInput === requestInput &&
+		validatedPrefix.baselineResponseItems === responseItems &&
+		validatedPrefix.prefixLength === baselineLength &&
+		currentInput.length >= baselineLength
+	) {
+		return { delta: currentInput.slice(baselineLength), decision: "delta" };
+	}
 	const baselineItem = (index: number) =>
 		index < requestInput.length
 			? requestInput[index]
@@ -224,6 +258,7 @@ function getCachedWebSocketInputDelta(
 export function buildCachedWebSocketRequestBody(
 	continuation: CachedWebSocketContinuationState | undefined,
 	body: ResponsesBody,
+	validatedPrefix?: ValidatedCanonicalPrefix | undefined,
 ): CachedWebSocketRequestBodyResult {
 	if (!continuation) {
 		return { body, decision: "no_continuation" };
@@ -232,6 +267,7 @@ export function buildCachedWebSocketRequestBody(
 	const { delta, decision, mismatch } = getCachedWebSocketInputDelta(
 		body,
 		continuation,
+		validatedPrefix,
 	);
 	if (!delta) {
 		return { body, decision, ...(mismatch ? { mismatch } : {}) };

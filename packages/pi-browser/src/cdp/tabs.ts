@@ -213,7 +213,14 @@ export class BrowserTabs {
 		signal?: AbortSignal,
 	): Promise<{ targetId: string; refId: string }> {
 		const resolved = await this.resolve(refId, signal);
-		const targetId = resolved.page.targetId;
+		return this.closeTarget(resolved.page.targetId, resolved.refId, signal);
+	}
+
+	async closeTarget(
+		targetId: string,
+		refId: string,
+		signal?: AbortSignal,
+	): Promise<{ targetId: string; refId: string }> {
 		const response = asRecord(
 			await this.cdp.send(
 				"Target.closeTarget",
@@ -226,7 +233,7 @@ export class BrowserTabs {
 		if (response["success"] !== true)
 			throw new Error("Chrome did not close the tab; run tabs to inspect it");
 		await this.forget(targetId);
-		return { targetId, refId: resolved.refId };
+		return { targetId, refId };
 	}
 
 	private targetPath(targetId: string): string {

@@ -29,10 +29,9 @@ jobs:
           - os: ubuntu-24.04-arm
             platform_arch: linux-arm64
           - os: macos-latest
-            platform_arch: darwin-x64
+            platform_arch: darwin
+            platforms: darwin-arm64 darwin-x64
             rust_target: x86_64-apple-darwin
-          - os: macos-latest
-            platform_arch: darwin-arm64
           - os: windows-latest
             platform_arch: win32-x64
           - os: windows-11-arm
@@ -55,15 +54,22 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Build OpenAI voice helper
         working-directory: packages/pi-live-voice
+        shell: bash
         env:
           CMAKE_POLICY_VERSION_MINIMUM: '3.5'
-          RUST_TARGET: ${{ matrix.rust_target }}
-        run: node scripts/build-openai-voice-helper.mjs
+        run: |
+          node scripts/build-openai-voice-helper.mjs
+          if [[ -n "${{ matrix.rust_target }}" ]]; then
+            RUST_TARGET="${{ matrix.rust_target }}" node scripts/build-openai-voice-helper.mjs
+          fi
       - name: Prepare platform artifact
         shell: bash
         run: |
-          mkdir -p voice-artifact/${{ matrix.platform_arch }}
-          cp packages/pi-live-voice/src/providers/openai/bin/${{ matrix.platform_arch }}/pi-codex-voice${{ runner.os == 'Windows' && '.exe' || '' }} voice-artifact/${{ matrix.platform_arch }}/
+          for platform in ${{ matrix.platforms || matrix.platform_arch }}; do
+            src="packages/pi-live-voice/src/providers/openai/bin/$platform"
+            mkdir -p "voice-artifact/$platform"
+            cp "$src/pi-codex-voice${{ runner.os == 'Windows' && '.exe' || '' }}" "voice-artifact/$platform/"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: openai-voice-${{ matrix.platform_arch }}

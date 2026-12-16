@@ -9,20 +9,15 @@ import {
 	resolveNativeCompactionEnvironment,
 	type ResponsesCompatibleRequestPayload,
 } from "./compaction-runtime.ts";
-import {
-	serializeMessagesToResponsesInput,
-	type ResponsesInputItem,
-} from "./serializer.ts";
+import type { ResponsesInputItem } from "./serializer.ts";
 import {
 	hasPortableNativeCompactionSummary,
 	type NativeCompactionEntry,
 } from "./types.ts";
 import { resolveProviderPolicy } from "../provider-policy.ts";
 import type { ProviderState } from "../state.ts";
-import {
-	createCompactionSummaryAgentMessage,
-	findReplaySummary,
-} from "../replay/native-replay-matching.ts";
+import { findReplaySummary } from "../replay/native-replay-matching.ts";
+import { getCachedCompactionSummaryInput } from "../replay/native-replay-segments.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return !!value && typeof value === "object" && !Array.isArray(value);
@@ -148,9 +143,10 @@ export async function rewriteCodexCompactedProviderRequest(
 	if (!runtime.payload) return undefined;
 	// A context transform may retire the checkpoint without changing stored history.
 	// Only replace a summary still present in the actual provider request.
-	const summary = serializeMessagesToResponsesInput(runtime.currentModel, [
-		createCompactionSummaryAgentMessage(latest.entry),
-	]);
+	const summary = getCachedCompactionSummaryInput(
+		runtime.currentModel,
+		latest.entry,
+	);
 	if (findReplaySummary(runtime.payload.input, summary) < 0) return undefined;
 	const rewrite = rewriteResponsesPayloadWithNativeReplay({
 		model: runtime.currentModel,

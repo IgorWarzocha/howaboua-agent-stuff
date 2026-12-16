@@ -18,31 +18,23 @@ export async function snapshotData(
 ): Promise<SnapshotResult> {
 	const lineno = positiveInteger(options.lineno ?? 1, "line cursor");
 	const responseLength = snapshotResponseLength(options.responseLength);
-	const response = asRecord(
-		await cdp.send(
-			"Accessibility.getFullAXTree",
-			{},
-			sessionId,
-			options.signal,
-		),
-		"Accessibility response",
-	);
-	if (!Array.isArray(response["nodes"])) {
-		throw new Error("Accessibility response has no nodes");
-	}
-	const { lines, elements } = renderSnapshotTree(
-		response["nodes"],
-		elementRefs,
-	);
-
-	const metadata = asRecord(
-		await evaluate(
+	const [axResponse, metadataValue] = await Promise.all([
+		cdp.send("Accessibility.getFullAXTree", {}, sessionId, options.signal),
+		evaluate(
 			cdp,
 			sessionId,
 			"({title: document.title, url: location.href})",
 			options.signal,
 		),
-		"page metadata",
+	]);
+	const response = asRecord(axResponse, "Accessibility response");
+	if (!Array.isArray(response["nodes"])) {
+		throw new Error("Accessibility response has no nodes");
+	}
+	const metadata = asRecord(metadataValue, "page metadata");
+	const { lines, elements } = renderSnapshotTree(
+		response["nodes"],
+		elementRefs,
 	);
 	const pattern = options.pattern?.toLowerCase();
 	const matching = pattern

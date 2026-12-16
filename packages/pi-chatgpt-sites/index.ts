@@ -1,4 +1,8 @@
-import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+	defineTool,
+	type ExtensionAPI,
+	type ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import {
 	map,
 	obj,
@@ -66,6 +70,52 @@ const SitesParameters = obj(
 const GuideParameters = obj({ topic: opt(str()) }, { open: false });
 
 export default async function sitesExtension(pi: ExtensionAPI) {
+	let cachedClient: { key: string; client: SitesClient } | undefined;
+	let latestCtx: ExtensionContext | undefined;
+	const clearSessionClient = () => {
+		cachedClient?.client.reset();
+		cachedClient = undefined;
+		latestCtx = undefined;
+	};
+	pi.on("session_start", clearSessionClient);
+	pi.on("session_shutdown", clearSessionClient);
+
+	const getSessionClient = (
+		ctx: ExtensionContext,
+	): Pick<SitesClient, "schema" | "call"> => {
+		latestCtx = ctx;
+		const resolveClient = async () => {
+			latestCtx = ctx;
+			const auth = await getSitesAuth(ctx);
+			const key = `${auth.accountId}\0${auth.token}`;
+			if (cachedClient?.key === key) {
+				return cachedClient.client;
+			}
+			const client = new SitesClient({
+				authProvider: () => getSitesAuth(latestCtx ?? ctx),
+				initialAuth: auth,
+				onAuth: (nextAuth) => {
+					const nextKey = `${nextAuth.accountId}\0${nextAuth.token}`;
+					if (cachedClient?.client === client) {
+						cachedClient.key = nextKey;
+					}
+				},
+			});
+			cachedClient = { key, client };
+			return client;
+		};
+		return {
+			async schema(toolSuffix: string, callSignal?: AbortSignal) {
+				const client = await resolveClient();
+				return await client.schema(toolSuffix, callSignal);
+			},
+			async call(toolSuffix: string, args: unknown, callSignal?: AbortSignal) {
+				const client = await resolveClient();
+				return await client.call(toolSuffix, args, callSignal);
+			},
+		};
+	};
+
 	const sites = defineTool({
 		name: "sites",
 		label: "Sites",
@@ -78,13 +128,10 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 			_onUpdate,
 			ctx,
 		) {
-			const client = new SitesClient({
-				authProvider: () => getSitesAuth(ctx),
-				signal,
-			});
+			const client = getSessionClient(ctx);
 			return result(() =>
 				Object.keys(args).length === 0
-					? documentation("index", client)
+					? documentation("index", client, signal)
 					: call(args, client, ctx.cwd, signal),
 			);
 		},
@@ -102,12 +149,8 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 			_onUpdate,
 			ctx,
 		) {
-			return result(() =>
-				documentation(
-					args.topic,
-					new SitesClient({ authProvider: () => getSitesAuth(ctx), signal }),
-				),
-			);
+			const client = getSessionClient(ctx);
+			return result(() => documentation(args.topic, client, signal));
 		},
 	});
 	const tools = [sites, guide];

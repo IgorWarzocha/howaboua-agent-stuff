@@ -1,6 +1,7 @@
+import { isBase64 } from "../../../shared/base64.ts";
 import { performance } from "node:perf_hooks";
 import type { GrokSessionCallbacks } from "../session.ts";
-import { isBase64, textField } from "./wire.ts";
+import { textField } from "./wire.ts";
 
 /** Tracks submitted PCM and render drains; turn retirement remains with the session. */
 export class GrokSessionPlayback {
@@ -42,7 +43,7 @@ export class GrokSessionPlayback {
 			const responseId = textField(event, "response_id");
 			if (speechActive || retired(responseId)) return;
 			const delta = textField(event, "delta");
-			if (!delta || !isBase64(delta))
+			if (!delta || !isBase64(delta, "standard"))
 				throw new Error("Invalid Grok voice audio");
 			const pcm = Buffer.from(delta, "base64");
 			if (pcm.length % 2) throw new Error("Incomplete Grok PCM sample");

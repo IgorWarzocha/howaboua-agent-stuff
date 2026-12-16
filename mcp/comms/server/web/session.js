@@ -123,7 +123,7 @@ export function threadParams() {
 }
 
 export function same(a, b) {
-	return JSON.stringify(a) === JSON.stringify(b);
+	return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 export function setChanged(value) {

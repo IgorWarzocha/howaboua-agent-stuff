@@ -1,3 +1,4 @@
+import { hasEntryPrefix } from "./entry-prefix.js";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -98,57 +99,70 @@ function snapshotNotes(data: unknown, id: string): NoteRevision[] | undefined {
 	return notes;
 }
 
-/** Only selected-branch receipts choose visible revisions. Sibling writes never leak. */
-export function collectNotes(
+type PendingNote =
+	| { kind: "resolved"; revision: NoteRevision }
+	| { kind: "receipt"; revision: NoteRevision };
+
+function applyNoteEntry(
+	pending: Map<string, PendingNote>,
+	entry: SessionEntry,
 	store: Pick<NotesStore, "read">,
-	entries: readonly SessionEntry[],
-): Map<string, NoteRevision> {
-	const notes = new Map<string, NoteRevision>();
-	for (const entry of entries) {
+): void {
+	if (
+		entry.type === "branch_summary" &&
+		entry.details &&
+		typeof entry.details === "object" &&
+		"codexContextNoteHandoff" in entry.details
+	) {
+		for (const note of snapshotNotes(
+			entry.details.codexContextNoteHandoff,
+			entry.id,
+		) ?? [])
+			pending.set(note.path, { kind: "resolved", revision: note });
+		return;
+	}
+	if (entry.type !== "custom") return;
+	if (entry.customType === NOTE_RECEIPT) {
+		const receipt = noteReceipt(entry.data);
+		if (!receipt)
+			throw new Error(
+				"A saved note could not be read. Open an intact session branch to recover it.",
+			);
+		if (receipt.revision.mode === "delete")
+			pending.delete(receipt.revision.path);
+		else
+			pending.set(receipt.revision.path, {
+				kind: "receipt",
+				revision: receipt.revision,
+			});
+	} else if (entry.customType === "codex-context-note") {
+		const data = entry.data as
+			| {
+					protocol?: unknown;
+					path?: unknown;
+					text?: unknown;
+					action?: unknown;
+					timestamp?: unknown;
+			  }
+			| undefined;
 		if (
-			entry.type === "branch_summary" &&
-			entry.details &&
-			typeof entry.details === "object" &&
-			"codexContextNoteHandoff" in entry.details
-		) {
-			for (const note of snapshotNotes(
-				entry.details.codexContextNoteHandoff,
-				entry.id,
-			) ?? [])
-				notes.set(note.path, note);
-			continue;
-		}
-		if (entry.type !== "custom") continue;
-		if (entry.customType === NOTE_RECEIPT) {
-			const receipt = noteReceipt(entry.data);
-			if (!receipt)
-				throw new Error(
-					"A saved note could not be read. Open an intact session branch to recover it.",
-				);
-			const revision = store.read(receipt.revision.id) ?? receipt.revision;
-			if (revision.mode === "delete") notes.delete(revision.path);
-			else notes.set(revision.path, revision);
-		} else if (entry.customType === "codex-context-note") {
-			const data = entry.data as
-				| {
-						protocol?: unknown;
-						path?: unknown;
-						text?: unknown;
-						action?: unknown;
-						timestamp?: unknown;
-				  }
-				| undefined;
-			if (
-				data?.protocol !== 1 ||
-				typeof data.path !== "string" ||
-				typeof data.text !== "string" ||
-				(data.action !== "write" && data.action !== "append")
-			)
-				continue;
-			const path = relativeLegacyPath(data.path);
-			const previous = notes.get(path);
-			const time = typeof data.timestamp === "number" ? data.timestamp : 0;
-			notes.set(path, {
+			data?.protocol !== 1 ||
+			typeof data.path !== "string" ||
+			typeof data.text !== "string" ||
+			(data.action !== "write" && data.action !== "append")
+		)
+			return;
+		const path = relativeLegacyPath(data.path);
+		const prevPending = pending.get(path);
+		const previous = prevPending
+			? prevPending.kind === "receipt"
+				? (store.read(prevPending.revision.id) ?? prevPending.revision)
+				: prevPending.revision
+			: undefined;
+		const time = typeof data.timestamp === "number" ? data.timestamp : 0;
+		pending.set(path, {
+			kind: "resolved",
+			revision: {
 				id: entry.id,
 				path,
 				text:
@@ -158,13 +172,71 @@ export function collectNotes(
 				mode: "replace",
 				createdAt: previous?.createdAt ?? time,
 				updatedAt: time,
-			});
-		} else if (entry.customType === "codex-context-note-snapshot") {
-			const snapshot = snapshotNotes(entry.data, entry.id);
-			if (!snapshot) continue;
-			notes.clear();
-			for (const note of snapshot) notes.set(note.path, note);
+			},
+		});
+	} else if (entry.customType === "codex-context-note-snapshot") {
+		const snapshot = snapshotNotes(entry.data, entry.id);
+		if (!snapshot) return;
+		pending.clear();
+		for (const note of snapshot)
+			pending.set(note.path, { kind: "resolved", revision: note });
+	}
+}
+
+const notesScans = new WeakMap<
+	SessionEntry,
+	{
+		store: Pick<NotesStore, "read">;
+		entries: SessionEntry[];
+		pending: Map<string, PendingNote>;
+	}
+>();
+
+/** Only selected-branch receipts choose visible revisions. Sibling writes never leak. */
+export function collectNotes(
+	store: Pick<NotesStore, "read">,
+	entries: readonly SessionEntry[],
+): Map<string, NoteRevision> {
+	let pending: Map<string, PendingNote>;
+	const first = entries[0];
+	const cached = first && notesScans.get(first);
+	if (
+		cached &&
+		cached.store === store &&
+		hasEntryPrefix(entries, cached.entries)
+	) {
+		if (entries.length === cached.entries.length) {
+			pending = cached.pending;
+		} else {
+			pending = new Map(cached.pending);
+			for (let i = cached.entries.length; i < entries.length; i++) {
+				applyNoteEntry(pending, entries[i]!, store);
+			}
+			for (let i = cached.entries.length; i < entries.length; i++) {
+				cached.entries.push(entries[i]!);
+			}
+			cached.pending = pending;
 		}
+	} else {
+		pending = new Map<string, PendingNote>();
+		for (let i = 0; i < entries.length; i++) {
+			applyNoteEntry(pending, entries[i]!, store);
+		}
+		if (first)
+			notesScans.set(first, {
+				store,
+				entries: entries.slice(),
+				pending,
+			});
+	}
+	const notes = new Map<string, NoteRevision>();
+	for (const [path, item] of pending) {
+		if (item.kind === "resolved") {
+			notes.set(path, item.revision);
+			continue;
+		}
+		const revision = store.read(item.revision.id) ?? item.revision;
+		if (revision.mode !== "delete") notes.set(revision.path, revision);
 	}
 	return notes;
 }

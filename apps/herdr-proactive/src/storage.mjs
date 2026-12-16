@@ -37,7 +37,10 @@ export function stateChangePath(coreId, root, env = process.env) {
 
 export async function notifyStateChange(coreId, root, env = process.env) {
 	try {
-		await atomicText(stateChangePath(coreId, root, env), randomUUID());
+		// Change markers only notify observers; durable state lives in SQLite WAL.
+		await atomicText(stateChangePath(coreId, root, env), randomUUID(), {
+			sync: false,
+		});
 	} catch (error) {
 		throw new Error(
 			`State was saved but observers could not be notified: ${error.message}`,
@@ -46,14 +49,14 @@ export async function notifyStateChange(coreId, root, env = process.env) {
 	}
 }
 
-async function atomicText(path, value) {
+async function atomicText(path, value, { sync = true } = {}) {
 	await mkdir(dirname(path), { recursive: true, mode: 0o700 });
 	const temporary = join(dirname(path), `.proactive-${randomUUID()}.tmp`);
 	try {
 		const file = await open(temporary, "wx", 0o600);
 		try {
 			await file.writeFile(value + "\n");
-			await file.sync();
+			if (sync) await file.sync();
 		} finally {
 			await file.close();
 		}
@@ -165,33 +168,46 @@ function validateControl(value, path) {
 	return value;
 }
 
-export async function readControl(coreId, root, env = process.env) {
-	const path = workspaceDatabasePath(coreId, root, env);
+function withControlReader(path, existingDatabase, read) {
+	if (existingDatabase) return read(existingDatabase);
 	const database = openWorkspaceDatabase(path, {
 		readOnly: true,
 		create: false,
 	});
 	try {
-		const snapshot = database?.readControl() ?? {
-			value: { version: 1, policies: {}, reset: null },
-			revision: 0,
-		};
-		return { ...snapshot, value: validateControl(snapshot.value, path), path };
+		return read(database);
 	} finally {
 		database?.close();
 	}
 }
 
-export function controlRevision(coreId, root, env = process.env) {
-	const database = openWorkspaceDatabase(
-		workspaceDatabasePath(coreId, root, env),
-		{ readOnly: true, create: false },
+export async function readControl(
+	coreId,
+	root,
+	env = process.env,
+	existingDatabase = null,
+) {
+	const path = workspaceDatabasePath(coreId, root, env);
+	return withControlReader(path, existingDatabase, (database) => {
+		const snapshot = database?.readControl() ?? {
+			value: { version: 1, policies: {}, reset: null },
+			revision: 0,
+		};
+		return { ...snapshot, value: validateControl(snapshot.value, path), path };
+	});
+}
+
+export function controlRevision(
+	coreId,
+	root,
+	env = process.env,
+	existingDatabase = null,
+) {
+	return withControlReader(
+		existingDatabase ? null : workspaceDatabasePath(coreId, root, env),
+		existingDatabase,
+		(database) => database?.readControlRevision() ?? 0,
 	);
-	try {
-		return database?.readControlRevision() ?? 0;
-	} finally {
-		database?.close();
-	}
 }
 
 export async function editControl(coreId, root, edit, env = process.env) {

@@ -59,24 +59,29 @@ export async function pruneArtifacts(now = Date.now()): Promise<number> {
 		if (isMissing(error)) return 0;
 		throw error;
 	}
-	let removed = 0;
-	for (const name of names.filter((candidate) =>
+	const candidates = names.filter((candidate) =>
 		/^(?:result-[a-f0-9-]{36}\.(?:txt|utf16le)|browser-.*\.png)$/.test(
 			candidate,
 		),
-	)) {
-		const path = join(artifactDirectory(), name);
-		try {
-			const maxAge = name.startsWith("result-")
-				? RESULT_TTL_MS
-				: SCREENSHOT_TTL_MS;
-			if (now - (await stat(path)).mtimeMs > maxAge) {
-				await rm(path, { force: true });
-				removed++;
-			}
-		} catch (error) {
-			if (!isMissing(error)) throw error;
-		}
+	);
+	let removed = 0;
+	for (let index = 0; index < candidates.length; index += 16) {
+		await Promise.all(
+			candidates.slice(index, index + 16).map(async (name) => {
+				const path = join(artifactDirectory(), name);
+				try {
+					const maxAge = name.startsWith("result-")
+						? RESULT_TTL_MS
+						: SCREENSHOT_TTL_MS;
+					if (now - (await stat(path)).mtimeMs > maxAge) {
+						await rm(path, { force: true });
+						removed++;
+					}
+				} catch (error) {
+					if (!isMissing(error)) throw error;
+				}
+			}),
+		);
 	}
 	return removed;
 }

@@ -89,7 +89,7 @@ export function herdr(env: NodeJS.ProcessEnv) {
 		}
 	}
 
-	const site = listen(port, (path, headers, raw) => {
+	const plugin = listen(port, (path, headers, raw) => {
 		const route = /^(?:\/herdr-dot)?\/(subscribe|unsubscribe|status)$/.exec(
 			path,
 		);
@@ -98,7 +98,7 @@ export function herdr(env: NodeJS.ProcessEnv) {
 	const events = listen(ingestPort, (path, headers, raw) =>
 		path === "/ingest" ? handle(path, headers, raw) : [404, {}],
 	);
-	return { site, events };
+	return { plugin, events };
 }
 
 if (process.argv[1] === import.meta.filename) {

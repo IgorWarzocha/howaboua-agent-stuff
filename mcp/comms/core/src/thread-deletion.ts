@@ -5,12 +5,7 @@ const RECEIPT_SCHEMA = `CREATE TABLE IF NOT EXISTS thread_deletion_receipts (
 	is_delete INTEGER NOT NULL CHECK(is_delete IN (0,1)), PRIMARY KEY(board_id,request_id));`;
 
 export function deletionReceipt(store: BoardStore, board: string, key: string) {
-	if (
-		!store.one(
-			"SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_deletion_receipts'",
-		)
-	)
-		return undefined;
+	if (!store.hasTable("thread_deletion_receipts")) return undefined;
 	return store.one<{ thread_id: string; is_delete: number }>(
 		"SELECT thread_id,is_delete FROM thread_deletion_receipts WHERE board_id=? AND request_id=?",
 		board,
@@ -42,7 +37,10 @@ export function deleteThread(
 	)
 		throw new Error("Invocation ID already used for a different Board action");
 	store.root(board, thread);
-	store.db.exec(RECEIPT_SCHEMA);
+	if (!store.hasTable("thread_deletion_receipts")) {
+		store.db.exec(RECEIPT_SCHEMA);
+		store.markTablePresent("thread_deletion_receipts");
+	}
 	store.run(
 		`INSERT INTO thread_deletion_receipts(board_id,request_id,thread_id,is_delete)
 		SELECT board_id,request_id,root,0 FROM posts WHERE board_id=? AND root=?

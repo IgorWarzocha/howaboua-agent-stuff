@@ -6,6 +6,26 @@ import {
 } from "./session-inbox.ts";
 import { BoardStore } from "./store.ts";
 
+/** Execute session delivery against an already-open writable BoardStore. */
+export function executeBoardSessionDelivery(
+	store: BoardStore,
+	board: string,
+	input: unknown,
+) {
+	if (!BOARD_ID_PATTERN.test(board)) throw new Error("Invalid Board ID");
+	const { host, session_id, claim, ack, announcement, deregister } =
+		parseSessionDeliveryRequest(input);
+	const ref = boardSessionRef(board, host, session_id);
+	if (deregister) return store.deregisterSession(board, ref);
+	if (claim) return store.claimSessionDelivery(board, ref, host);
+	if (ack === undefined) {
+		const known = store.readSessionDelivery(board, ref);
+		if (known) return known;
+		return store.enrollSession(board, ref, host);
+	}
+	return store.acknowledgeSession(board, ref, ack, announcement === true);
+}
+
 /** Host lifecycle boundary. Selected archive and board must already exist. */
 export function boardSessionDelivery(
 	archivePath: string,
@@ -26,6 +46,14 @@ export function boardSessionDelivery(
 		}
 	}
 	if (claim) {
+		const reader = new BoardStore(archive, false);
+		try {
+			const known = reader.readSessionDelivery(board, ref);
+			if (known && !known.announcement_pending && known.results.length === 0)
+				return known;
+		} finally {
+			reader.close();
+		}
 		const writer = new BoardStore(archive, true, [], board);
 		try {
 			return writer.claimSessionDelivery(board, ref, host);

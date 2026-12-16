@@ -48,6 +48,16 @@ Focused layer: state the direct-parent change, dependency, and stack position. U
 
 Before publishing or updating, compare title and body with the final diff. Correct stale scope, evidence, links, risks, and review focus. Use `Closes #123` only for full resolution and `Refs #123` otherwise. Pass multiline Markdown with `--body-file`.
 
+## GitHub PR artifacts
+
+Default to PR artifacts for substantial review evidence when opening or updating a GitHub PR: before/after comparisons, benchmarks, traces and visual walkthroughs. Skip artifacts for routine check summaries. Keep conclusions, risks and essential results in the PR itself.
+
+If the artifact link opens the PR overview, check **Feature preview → Pull Request Artifacts**. HTML may open as source. Inspect it before selecting **Preview**; previewing can run code.
+
+1. Verify the publishing account and remote PR head. Use the full SHA actually tested, not an unpushed checkout. Remove secrets, private paths and unrelated data.
+2. With GitHub’s `github/gh-pr-artifact` extension, check `gh pr-artifact list PR_URL --commit all`. Publish `gh pr-artifact publish PR_URL "report.html#Review evidence" --commit FULL_SHA` or use a Markdown file with `--attach` for referenced media. Choose a descriptive, stable name. Reusing your name and format creates a new version.
+3. Read back `gh pr-artifact view PR_URL NUMBER --json url,creator,commitOid,type,body`. Verify the author, revision and content before sharing the URL. After a push, refresh evidence for the new head only after revalidation. If unavailable, report the limitation and use the PR body.
+
 ## Release and finish
 
 Follow the repository's release system. Create only expected artifacts. Never invent version bumps, changelog history, or funding metadata. Ask when release intent is unclear.

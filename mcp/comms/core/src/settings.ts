@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import {
 	compile,
 	nul,
@@ -36,6 +37,22 @@ const Settings = obj(
 export type BoardSettings = Static<typeof Settings>;
 const validator = compile(Settings);
 
+let cachedSettings:
+	| {
+			file: string;
+			exists: boolean;
+			mtimeMs: number;
+			size: number;
+			settings: BoardSettings;
+	  }
+	| undefined;
+
+function cloneSettings(settings: BoardSettings): BoardSettings {
+	return {
+		summary: settings.summary ? { ...settings.summary } : null,
+	};
+}
+
 function parseSettings(value: unknown): BoardSettings {
 	const result = validator.validate(value);
 	if (!result.ok)
@@ -50,9 +67,38 @@ function parseSettings(value: unknown): BoardSettings {
 export function readBoardSettings(): BoardSettings {
 	const file = agentCommsConfigPath("settings.json");
 	try {
-		const raw = readOptionalJsonFile(file);
-		return raw === undefined ? { summary: null } : parseSettings(raw);
+		let exists = true;
+		let mtimeMs = 0;
+		let size = 0;
+		try {
+			const stat = statSync(file);
+			mtimeMs = stat.mtimeMs;
+			size = stat.size;
+		} catch (error) {
+			if (
+				error instanceof Error &&
+				"code" in error &&
+				error.code === "ENOENT"
+			) {
+				exists = false;
+			} else {
+				throw error;
+			}
+		}
+		if (
+			cachedSettings &&
+			cachedSettings.file === file &&
+			cachedSettings.exists === exists &&
+			cachedSettings.mtimeMs === mtimeMs &&
+			cachedSettings.size === size
+		)
+			return cloneSettings(cachedSettings.settings);
+		const raw = exists ? readOptionalJsonFile(file) : undefined;
+		const settings = raw === undefined ? { summary: null } : parseSettings(raw);
+		cachedSettings = { file, exists, mtimeMs, size, settings };
+		return cloneSettings(settings);
 	} catch (error) {
+		cachedSettings = undefined;
 		const message = error instanceof Error ? error.message : String(error);
 		throw new Error(`Cannot read Comms settings at ${file}: ${message}`, {
 			cause: error,
@@ -63,6 +109,19 @@ export function readBoardSettings(): BoardSettings {
 /** Validate and atomically replace the complete standalone settings document. */
 export function writeBoardSettings(value: unknown): BoardSettings {
 	const settings = parseSettings(value);
-	writeAtomicJsonFile(agentCommsConfigPath("settings.json"), settings);
+	const file = agentCommsConfigPath("settings.json");
+	writeAtomicJsonFile(file, settings);
+	try {
+		const stat = statSync(file);
+		cachedSettings = {
+			file,
+			exists: true,
+			mtimeMs: stat.mtimeMs,
+			size: stat.size,
+			settings: cloneSettings(settings),
+		};
+	} catch {
+		cachedSettings = undefined;
+	}
 	return settings;
 }

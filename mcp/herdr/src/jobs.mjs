@@ -6,6 +6,7 @@ import { digest, dispatch, observe, prepare } from './job-dispatch.mjs';
 import { readConversation } from './job-conversation.mjs';
 import { inspectJob } from './job-reader.mjs';
 import { openJobs, tracking } from './job-store.mjs';
+import { terminalEventMatches } from './watches.mjs';
 
 export const VERBS = ['delegate', 'jobs', 'job', 'result'];
 export const GUIDE = `delegate REQUEST_KEY TARGET TASK [TARGET TASK ...]
@@ -56,7 +57,7 @@ export function createJobs(ctx) {
     if (store.active()) ctx.watches.wake();
   }
 
-  async function reconcile(id, signal) {
+  async function reconcile(id, signal, options) {
     if (pending.has(id)) return pending.get(id);
     const job = store.get(id);
     store.publish(job);
@@ -64,7 +65,7 @@ export function createJobs(ctx) {
     const work = (async () => {
       let transition;
       const inspect = job.owner === 'gateway' ? observeAgent : observe;
-      try { transition = await inspect(ctx, job, signal); }
+      try { transition = await inspect(ctx, job, signal, options); }
       catch (error) {
         const code = exceptionResult(error).code;
         if (signal.aborted || code === 'busy') return store.get(id);
@@ -82,12 +83,21 @@ export function createJobs(ctx) {
     try { return await work; } finally { pending.delete(id); }
   }
 
-  function refresh(signal) {
+  function refresh(signal, scope) {
     if (!store || lifetime.signal.aborted) return;
     signal = jobSignal(signal);
-    refreshing ??= pool(store.pending(), job => reconcile(job.id, signal))
+    if (refreshing) return refreshing;
+    const terminals = scope?.terminals;
+    const pendingJobs = terminals
+      ? store.pending().filter(job => job.event || terminalEventMatches(job.pane_id, terminals))
+      : store.pending();
+    refreshing = pool(pendingJobs, job => reconcile(job.id, signal, { background: true }))
       .then(() => {
-        if (!signal.aborted) return pool(store.heads(), job =>
+        if (signal.aborted) return;
+        const queuedHeads = terminals
+          ? store.heads().filter(job => terminalEventMatches(job.pane_id, terminals))
+          : store.heads();
+        return pool(queuedHeads, job =>
           (job.owner === 'gateway' ? dispatchAgent : dispatch)(ctx, store, { job }, signal));
       })
       .finally(() => { refreshing = undefined; });
@@ -202,16 +212,9 @@ export function createJobs(ctx) {
   function listOwned({ state, target, request, offset = 0 } = {}) {
     if (!store || lifetime.signal.aborted) throw new BridgeError('runtime_unavailable');
     const start = number(offset);
-    let rows = (request !== undefined ? store.byRequest(request) : store.all())
-      .filter(job => job.owner === 'gateway');
-    if (target !== undefined) rows = rows.filter(job => job.pane_id === target);
-    if (state !== undefined && state !== 'all') {
-      rows = state === 'active'
-        ? rows.filter(job => tracking(job))
-        : rows.filter(job => job.state === state);
-    }
-    const page = rows.slice(start, start + 50).map(receipt);
-    return { jobs: page, next_offset: rows.length > start + 50 ? start + 50 : null };
+    const rows = store.listOwned({ owner: 'gateway', state, target, request, offset: start });
+    const page = rows.slice(0, 50).map(receipt);
+    return { jobs: page, next_offset: rows.length > 50 ? start + 50 : null };
   }
 
   async function cancelOwned({ id, request, interrupt = false }, signal) {

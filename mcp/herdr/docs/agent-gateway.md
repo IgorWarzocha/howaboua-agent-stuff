@@ -1,23 +1,23 @@
 # Owner-only agent gateway
 
-The gateway lets one trusted Site inspect terminals, launch programs, assign tasks and retrieve exact replies when available. Restrict these tools to the Site owner. Terminal output can contain private data, and delegated agents may run programs or access files.
+The gateway lets a private MCP server inspect terminals, launch programs, assign tasks and retrieve exact replies when available. Only the owner should have access to that server through the OpenAI tunnel. Terminal output can contain private data, and delegated agents may run programs or access files.
 
-## Connect the Site
+## Connect the private MCP server
 
 For the gateway alone, set `HERDR_MCP_ENABLED=0` and both keys below. Only the agent routes are available. The server does not read an MCP token file or start OAuth. Keep the same `/mcp/agents` prefix.
 
 Omit the switch or set it to `1` to serve full MCP on the same listener. Use the standalone token file or set `HERDR_MCP_TOKEN` to 64 lowercase hex characters in private service configuration. The environment value takes precedence, including for OAuth administration, doctor and connection checks. Run only one process per state directory. Under Agent Bridge, use its supervisor instead of starting a second standalone service.
 
-The routes are disabled by default. Generate two independent random 32-byte hex keys. Set each on both sides, in private service configuration and Site secrets:
+The routes are disabled by default. Generate two independent random 32-byte hex keys. Set each on both sides, in the service configuration and the private MCP server’s environment:
 
-| Service | Site | Access |
-| --- | --- | --- |
-| `HERDR_MCP_READ_TOKEN` | `DOT_HERDR_READ_TOKEN` | Read CLI guides, live terminals and gateway-owned jobs |
+| Service                    | Private MCP server         | Access                                                                |
+| -------------------------- | -------------------------- | --------------------------------------------------------------------- |
+| `HERDR_MCP_READ_TOKEN`     | `DOT_HERDR_READ_TOKEN`     | Read CLI guides, live terminals and gateway-owned jobs                |
 | `HERDR_MCP_DELEGATE_TOKEN` | `DOT_HERDR_DELEGATE_TOKEN` | Launch programs, close gateway terminals, assign work and cancel jobs |
 
 Do not reuse the MCP bearer or event signing key. The service rejects missing partners, duplicate keys and keys shorter than 32 printable non-space ASCII characters. The read key covers **all jobs owned by this gateway**, not an individual user or browser. Do not share it across tenants.
 
-Set `DOT_HERDR_GATEWAY_URL` to the existing public HTTPS MCP URL with `/agents` appended, for example `https://host.example/herdr-mcp/agents` when the proxy forwards that prefix to `/mcp/agents`. Preserve suffixes. Use the [normal restart gate](development.md). Keep the existing activity subscription and notification key. A wake identifies a job, never authorises a new assignment and contains no answer text.
+Set `DOT_HERDR_GATEWAY_URL` to `http://127.0.0.1:8792/mcp/agents` on the same host. Adjust the port to match the service. For a remote gateway, use HTTPS and preserve the route suffixes. Use the [normal restart gate](development.md). Keep the existing activity subscription and notification key. A wake identifies a job, never authorises a new assignment and contains no answer text.
 
 ## HTTP contract
 

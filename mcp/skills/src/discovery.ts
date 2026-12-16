@@ -24,6 +24,7 @@ export interface CatalogSkill {
 	path: string;
 	// Pi can supply metadata without loading the body.
 	body?: string;
+	standalone?: boolean;
 }
 
 export function directoryEntries(directory: string): Dirent[] {
@@ -57,43 +58,175 @@ export function isWithin(root: string, path: string): boolean {
 	);
 }
 
+interface DirStat {
+	path: string;
+	mtimeMs: number;
+	ino: number;
+	dev: number;
+}
+
+interface FileStat extends DirStat {
+	size: number;
+}
+
+interface CachedParsedSkill {
+	stat: FileStat;
+	standalone: boolean;
+	skill: Omit<
+		CatalogSkill,
+		"packageName" | "category" | "directory" | "path"
+	> | null;
+}
+
+interface CachedDirectoryDiscovery {
+	watchedDirs: DirStat[];
+	watchedFiles: FileStat[];
+	skills: CatalogSkill[];
+}
+
+const parsedSkillCache = new Map<string, CachedParsedSkill>();
+const directoryDiscoveryCache = new Map<string, CachedDirectoryDiscovery>();
+const MAX_PARSED_SKILL_CACHE = 512;
+const MAX_DIRECTORY_CACHE = 32;
+
+function statDir(path: string): DirStat | undefined {
+	try {
+		const info = statSync(path);
+		if (!info.isDirectory()) return undefined;
+		return { path, mtimeMs: info.mtimeMs, ino: info.ino, dev: info.dev };
+	} catch {
+		return undefined;
+	}
+}
+
+function statFile(path: string): FileStat | undefined {
+	try {
+		const info = statSync(path);
+		if (!info.isFile()) return undefined;
+		return {
+			path,
+			mtimeMs: info.mtimeMs,
+			size: info.size,
+			ino: info.ino,
+			dev: info.dev,
+		};
+	} catch {
+		return undefined;
+	}
+}
+
+function sameDirStat(a: DirStat, b: DirStat | undefined): boolean {
+	return (
+		b !== undefined &&
+		a.mtimeMs === b.mtimeMs &&
+		a.ino === b.ino &&
+		a.dev === b.dev
+	);
+}
+
+function sameFileStat(a: FileStat, b: FileStat | undefined): boolean {
+	return (
+		b !== undefined &&
+		a.mtimeMs === b.mtimeMs &&
+		a.size === b.size &&
+		a.ino === b.ino &&
+		a.dev === b.dev
+	);
+}
+
+function isDiscoveryCacheFresh(cached: CachedDirectoryDiscovery): boolean {
+	for (const dir of cached.watchedDirs) {
+		if (!sameDirStat(dir, statDir(dir.path))) return false;
+	}
+	for (const file of cached.watchedFiles) {
+		if (!sameFileStat(file, statFile(file.path))) return false;
+	}
+	return true;
+}
+
 function loadSkill(
 	directory: string,
 	packageName: string,
 	category: SkillCategory,
 	hiddenPaths: ReadonlySet<string> | undefined,
+	watchedFiles: FileStat[],
 ): CatalogSkill | null | undefined {
 	const path = join(directory, "SKILL.md");
 	if (!existsSync(path)) return undefined;
 	const label = basename(directory);
-	let document;
-	if (!hiddenPaths) {
+	const resolvedDir = resolve(directory);
+	const resolvedPath = resolve(path);
+	const standalone = !hiddenPaths;
+
+	let readTarget = resolvedPath;
+	if (standalone) {
 		const realPath = realpathSync(path);
-		if (
-			!isWithin(realpathSync(directory), realPath) ||
-			!statSync(realPath).isFile()
-		)
-			return null;
-		document = parseStandaloneSkillDocument(
-			readFileSync(realPath, "utf8"),
-			packageName,
-		);
-		if (!document) return null;
-	} else {
-		if (hiddenPaths.has(resolve(path))) return null;
-		document = parseSkillDocument(readFileSync(path, "utf8"), packageName);
+		if (!isWithin(realpathSync(directory), realPath)) return null;
+		readTarget = realPath;
+	} else if (hiddenPaths.has(resolvedPath)) {
+		return null;
 	}
-	const skill = {
-		name: document.frontmatter.name || label,
-		description: document.frontmatter.description ?? "",
+
+	const fileStat = statFile(readTarget);
+	if (!fileStat) return standalone ? null : undefined;
+	// Watch the catalog path so retargeting an intermediate link invalidates discovery.
+	watchedFiles.push({ ...fileStat, path: resolvedPath });
+
+	const cacheKey = `${standalone ? "s" : "p"}:${readTarget}:${label}:${packageName}`;
+	const cached = parsedSkillCache.get(cacheKey);
+	if (
+		cached &&
+		cached.standalone === standalone &&
+		sameFileStat(cached.stat, fileStat)
+	) {
+		if (!cached.skill) return null;
+		return {
+			name: cached.skill.name,
+			description: cached.skill.description,
+			packageName,
+			category,
+			directory: resolvedDir,
+			path: resolvedPath,
+			standalone,
+		};
+	}
+
+	const document = standalone
+		? parseStandaloneSkillDocument(
+				readFileSync(readTarget, "utf8"),
+				packageName,
+			)
+		: parseSkillDocument(readFileSync(readTarget, "utf8"), packageName);
+	if (!document) {
+		if (parsedSkillCache.size >= MAX_PARSED_SKILL_CACHE)
+			parsedSkillCache.clear();
+		parsedSkillCache.set(cacheKey, { stat: fileStat, standalone, skill: null });
+		return null;
+	}
+	const name = document.frontmatter.name || label;
+	const description = document.frontmatter.description ?? "";
+	validateSkill({
+		name,
+		description,
+		packageName,
+		body: document.body,
+	});
+	if (parsedSkillCache.size >= MAX_PARSED_SKILL_CACHE) parsedSkillCache.clear();
+	parsedSkillCache.set(cacheKey, {
+		stat: fileStat,
+		standalone,
+		skill: { name, description },
+	});
+	// Omit body from catalog metadata; readSkillPackage loads bodies lazily on read.
+	return {
+		name,
+		description,
 		packageName,
 		category,
-		directory: resolve(directory),
-		path: resolve(path),
-		body: document.body,
+		directory: resolvedDir,
+		path: resolvedPath,
+		standalone,
 	};
-	validateSkill(skill);
-	return skill;
 }
 
 function categoryRank(category: SkillCategory): number {
@@ -126,9 +259,31 @@ export function discoverDirectorySkills(
 	hiddenPaths?: ReadonlySet<string>,
 ): CatalogSkill[] {
 	if (hiddenPaths && !existsSync(root)) return [];
+	const resolvedRoot = resolve(root);
+	const cacheKey = hiddenPaths
+		? `${resolvedRoot}\0${[...hiddenPaths].sort().join("\0")}`
+		: resolvedRoot;
+	const cached = directoryDiscoveryCache.get(cacheKey);
+	if (cached && isDiscoveryCacheFresh(cached)) {
+		return cached.skills.map((skill) => ({ ...skill }));
+	}
+
+	const watchedDirs: DirStat[] = [];
+	const watchedFiles: FileStat[] = [];
+	const rootStat = statDir(resolvedRoot);
+	if (rootStat) watchedDirs.push(rootStat);
+
 	const skills: CatalogSkill[] = [];
 	for (const { name, directory } of memberDirectories(root)) {
-		const directSkill = loadSkill(directory, name, undefined, hiddenPaths);
+		const memberStat = statDir(directory);
+		if (memberStat) watchedDirs.push(memberStat);
+		const directSkill = loadSkill(
+			directory,
+			name,
+			undefined,
+			hiddenPaths,
+			watchedFiles,
+		);
 		if (directSkill !== undefined) {
 			if (directSkill) skills.push(directSkill);
 			continue;
@@ -139,11 +294,14 @@ export function discoverDirectorySkills(
 			);
 		}
 		for (const child of memberDirectories(directory)) {
+			const childStat = statDir(child.directory);
+			if (childStat) watchedDirs.push(childStat);
 			const skill = loadSkill(
 				child.directory,
 				`${name}/${child.name}`,
 				name,
 				hiddenPaths,
+				watchedFiles,
 			);
 			if (skill) skills.push(skill);
 		}
@@ -159,5 +317,13 @@ export function discoverDirectorySkills(
 		}
 		names.set(skill.name, skill.packageName);
 	}
-	return sortSkills(skills);
+	const sorted = sortSkills(skills);
+	if (directoryDiscoveryCache.size >= MAX_DIRECTORY_CACHE)
+		directoryDiscoveryCache.clear();
+	directoryDiscoveryCache.set(cacheKey, {
+		watchedDirs,
+		watchedFiles,
+		skills: sorted,
+	});
+	return sorted.map((skill) => ({ ...skill }));
 }

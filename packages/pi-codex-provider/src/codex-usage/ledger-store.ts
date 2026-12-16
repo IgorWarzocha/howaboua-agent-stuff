@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { Worker } from "node:worker_threads";
 import {
 	getAgentDir,
 	type ModelRegistry,
@@ -14,10 +13,25 @@ import type {
 import { isStandardCodexSubscriptionModel } from "../adapter/model-identity.ts";
 import { extractAccountId } from "../providers/openai-codex/headers.ts";
 import type { LedgerOperation, LedgerResult } from "./ledger-operations.ts";
+import { executeLedgerOperation } from "./ledger-transaction.ts";
 import type { CodexUsageSnapshot } from "./payload.ts";
 
 let lastWriteError: string | undefined;
 const pendingGaps = new Map<string, number>();
+let operationQueue: Promise<void> = Promise.resolve();
+
+function enqueueLedgerTask<T>(task: () => Promise<T>): Promise<T> {
+	const next = operationQueue.then(task, task);
+	operationQueue = next.then(
+		() => undefined,
+		() => undefined,
+	);
+	return next;
+}
+
+export function flushCodexUsageRecording(): Promise<void> {
+	return operationQueue;
+}
 
 export function usageLedgerPath(): string {
 	return join(getAgentDir(), "codex-usage.json");
@@ -33,30 +47,9 @@ export function runLedgerOperation(
 	path = usageLedgerPath(),
 	gaps = 0,
 ): Promise<LedgerResult> {
-	return new Promise((resolve, reject) => {
-		const worker = new Worker(
-			import.meta.url.endsWith(".ts")
-				? new URL("./ledger-worker.ts", import.meta.url)
-				: new URL("./ledger-worker.js", import.meta.url),
-			{
-				workerData: { key, at, operation, path, gaps },
-			},
-		);
-		let result: LedgerResult | undefined;
-		let failure: unknown;
-		worker.once("message", (message: { result: LedgerResult }) => {
-			result = message.result;
-		});
-		worker.once("error", (error) => {
-			failure = error;
-		});
-		worker.once("exit", (code) => {
-			if (failure) reject(failure);
-			else if (code !== 0 || !result)
-				reject(new Error(`Usage ledger operation did not complete (${code}).`));
-			else resolve(result);
-		});
-	});
+	return enqueueLedgerTask(() =>
+		executeLedgerOperation({ key, at, operation, path, gaps }),
+	);
 }
 
 export function usageRecordingError(): string | undefined {
@@ -69,38 +62,41 @@ function reportRecordingError(error: unknown): void {
 	lastWriteError = message;
 }
 
-async function recordSafely(
+function recordSafely(
 	key: string,
 	at: number,
 	operation: LedgerOperation,
 	recordsSpend = false,
 ): Promise<void> {
-	// Claim gaps before yielding so simultaneous writes never recover the same gap twice.
-	const recoveredGaps = pendingGaps.get(key) ?? 0;
-	pendingGaps.delete(key);
-	try {
-		await runLedgerOperation(
-			key,
-			at,
-			operation,
-			usageLedgerPath(),
-			recoveredGaps,
-		);
-		lastWriteError = undefined;
-	} catch (error) {
-		const gaps = recoveredGaps + (recordsSpend ? 1 : 0);
-		if (gaps) pendingGaps.set(key, (pendingGaps.get(key) ?? 0) + gaps);
-		reportRecordingError(error);
-	}
+	return enqueueLedgerTask(async () => {
+		// Claim gaps inside the serialized queue so failed writes feed directly
+		// into the next queued write without double-recovering gaps.
+		const recoveredGaps = pendingGaps.get(key) ?? 0;
+		pendingGaps.delete(key);
+		try {
+			await executeLedgerOperation({
+				key,
+				at,
+				operation,
+				path: usageLedgerPath(),
+				gaps: recoveredGaps,
+			});
+			lastWriteError = undefined;
+		} catch (error) {
+			const gaps = recoveredGaps + (recordsSpend ? 1 : 0);
+			if (gaps) pendingGaps.set(key, (pendingGaps.get(key) ?? 0) + gaps);
+			reportRecordingError(error);
+		}
+	});
 }
 
-export async function recordCodexSpend(
+export function recordCodexSpend(
 	accountId: string,
 	model: Model<Api>,
 	usage: Usage,
 	at = Date.now(),
 ): Promise<void> {
-	await recordSafely(
+	return recordSafely(
 		usageAccountKey(accountId),
 		at,
 		{

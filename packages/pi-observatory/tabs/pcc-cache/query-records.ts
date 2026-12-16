@@ -5,6 +5,7 @@ import type {
 	CacheQueryResult,
 	CacheTotals,
 } from "./contracts.ts";
+import { hasIndexedRecordColumns } from "./index-store.ts";
 import type { RequestRecord } from "./requests.ts";
 
 const TEXT_FILTERS = [
@@ -66,7 +67,29 @@ export function validateQuery(value: unknown): CacheQuery {
 	return query;
 }
 
-const AGGREGATES = {
+const INDEXED_AGGREGATES = {
+	records: "count(*)",
+	requestStarts: "sum(request_seen=1)",
+	measuredRequests: "sum(measurement!='unknown')",
+	hits: "sum(measurement='hit')",
+	misses: "sum(measurement='miss')",
+	unknownUsage: "sum(measurement='unknown')",
+	inputTokens: "sum(input_tokens)",
+	cachedTokens: "sum(cached_tokens)",
+	outputTokens: "sum(output_tokens)",
+	retries: "sum(retries)",
+	failures: "sum(status IN ('failed', 'aborted'))",
+	fallbacks: "sum(fallbacks)",
+	delta: "sum(request_seen=1 AND continuation='delta')",
+	full: "sum(request_seen=1 AND (transport='sse' OR continuation!='delta'))",
+	rebillMisses: "sum(rebill_tokens>0)",
+	rebillTokens: "sum(rebill_tokens)",
+	rebillCost: "sum(rebill_cost)",
+	unpricedRebillMisses: "sum(rebill_tokens>0 AND rebill_cost IS NULL)",
+	unclassifiedMisses: "sum(rebill_unclassified=1)",
+} satisfies Record<keyof CacheTotals, string>;
+
+const LEGACY_AGGREGATES = {
 	records: "count(*)",
 	requestStarts: "sum(json_extract(data, '$.requestSeen')=1)",
 	measuredRequests: "sum(json_extract(data, '$.row.measurement')!='unknown')",
@@ -91,9 +114,13 @@ const AGGREGATES = {
 		"sum(json_extract(data, '$.row.rebill.tokens')>0 AND json_extract(data, '$.row.rebill.cost') IS NULL)",
 	unclassifiedMisses: "sum(json_extract(data, '$.rebillUnclassified')=1)",
 } satisfies Record<keyof CacheTotals, string>;
-const TOTAL_KEYS = Object.keys(AGGREGATES) as (keyof CacheTotals)[];
-const SELECT_TOTALS = TOTAL_KEYS.map(
-	(key) => `coalesce(${AGGREGATES[key]}, 0) AS ${key}`,
+
+const TOTAL_KEYS = Object.keys(INDEXED_AGGREGATES) as (keyof CacheTotals)[];
+const SELECT_INDEXED_TOTALS = TOTAL_KEYS.map(
+	(key) => `coalesce(${INDEXED_AGGREGATES[key]}, 0) AS ${key}`,
+).join(", ");
+const SELECT_LEGACY_TOTALS = TOTAL_KEYS.map(
+	(key) => `coalesce(${LEGACY_AGGREGATES[key]}, 0) AS ${key}`,
 ).join(", ");
 
 function emptyTotals(): CacheTotals {
@@ -125,17 +152,20 @@ export function queryRecords(
 	db: DatabaseSync,
 	query: CacheQuery,
 ): CacheQueryResult {
+	const indexed = hasIndexedRecordColumns(db);
 	const predicates: string[] = [];
 	const parameters: SQLInputValue[] = [];
-	for (const [key, field] of [
-		["session", "sessionId"],
-		["project", "project"],
-		["model", "model"],
-		["lane", "lane"],
-		["scope", "scope"],
+	for (const [key, field, column] of [
+		["session", "sessionId", "session_id"],
+		["project", "project", "project"],
+		["model", "model", "model"],
+		["lane", "lane", "lane"],
+		["scope", "scope", "scope"],
 	] as const) {
 		if (!query[key]) continue;
-		predicates.push(`json_extract(data, '$.row.${field}')=?`);
+		predicates.push(
+			indexed ? `${column}=?` : `json_extract(data, '$.row.${field}')=?`,
+		);
 		parameters.push(query[key]);
 	}
 	if (query.since) {
@@ -147,12 +177,13 @@ export function queryRecords(
 		parameters.push(query.until);
 	}
 	const where = predicates.length ? `WHERE ${predicates.join(" AND ")}` : "";
+	const selectTotals = indexed ? SELECT_INDEXED_TOTALS : SELECT_LEGACY_TOTALS;
 	db.exec("BEGIN");
 	try {
 		const totals = emptyTotals();
 		const days: CacheDay[] = db
 			.prepare(
-				`SELECT day, ${SELECT_TOTALS} FROM records ${where} GROUP BY day ORDER BY day`,
+				`SELECT day, ${selectTotals} FROM records ${where} GROUP BY day ORDER BY day`,
 			)
 			.all(...parameters)
 			.map((row) => {
@@ -170,7 +201,9 @@ export function queryRecords(
 			});
 		// The result selector deliberately narrows only the table, not the metrics.
 		if (query.result) {
-			predicates.push("json_extract(data, '$.row.measurement')=?");
+			predicates.push(
+				indexed ? "measurement=?" : "json_extract(data, '$.row.measurement')=?",
+			);
 			parameters.push(query.result);
 		}
 		const tableWhere = predicates.length

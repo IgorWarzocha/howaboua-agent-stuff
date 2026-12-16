@@ -99,20 +99,42 @@ function activityRows(activity) {
 }
 
 export function activityStore(db, transaction) {
+	const readStateStmt = db.prepare(
+		"SELECT lastEngagementAt,observedThrough,asOf FROM activity_state WHERE id=1",
+	);
+	const readBucketsStmt = db.prepare(
+		"SELECT * FROM activity_bucket ORDER BY resolution,bucket",
+	);
+	const readHoursStmt = db.prepare(
+		"SELECT * FROM activity_hour ORDER BY resolution,bucket,hour",
+	);
+	// Track last committed bucket/hour values on this connection so incremental
+	// updates only touch changed buckets/hours instead of rewriting ~1,200 rows.
+	let synced = false;
+	const writtenBuckets = new Map();
+
+	function snapshotBucket(
+		engagements,
+		observedMs,
+		hourlyEngagements,
+		hourlyObservedMs,
+	) {
+		return {
+			engagements,
+			observedMs,
+			hourlyEngagements: hourlyEngagements.slice(),
+			hourlyObservedMs: hourlyObservedMs.slice(),
+		};
+	}
+
 	return {
 		readActivity: () =>
 			transaction(() => {
 				const activity = emptyActivity();
-				const state = db
-					.prepare(
-						"SELECT lastEngagementAt,observedThrough,asOf FROM activity_state WHERE id=1",
-					)
-					.get();
+				const state = readStateStmt.get();
 				if (state) Object.assign(activity, state);
 				const records = new Map();
-				for (const row of db
-					.prepare("SELECT * FROM activity_bucket ORDER BY resolution,bucket")
-					.all()) {
+				for (const row of readBucketsStmt.all()) {
 					const record = {
 						[row.resolution]: row.bucket,
 						engagements: row.engagements,
@@ -123,26 +145,115 @@ export function activityStore(db, transaction) {
 					activity[row.resolution === "day" ? "days" : "months"].push(record);
 					records.set(`${row.resolution}:${row.bucket}`, record);
 				}
-				for (const row of db
-					.prepare(
-						"SELECT * FROM activity_hour ORDER BY resolution,bucket,hour",
-					)
-					.all()) {
+				for (const row of readHoursStmt.all()) {
 					const record = records.get(`${row.resolution}:${row.bucket}`);
 					record.hourlyEngagements[row.hour] = row.engagements;
 					record.hourlyObservedMs[row.hour] = row.observedMs;
 				}
+				writtenBuckets.clear();
+				for (const [key, record] of records) {
+					writtenBuckets.set(
+						key,
+						snapshotBucket(
+							record.engagements,
+							record.observedMs,
+							record.hourlyEngagements,
+							record.hourlyObservedMs,
+						),
+					);
+				}
+				synced = true;
 				return activity;
 			}, false),
-		writeActivity: (activity) =>
-			transaction(() => {
-				const { state, buckets, hours } = activityRows(activity);
-				upsert(db, "activity_state", ["id"], state);
-				for (const row of buckets)
-					upsert(db, "activity_bucket", ["resolution", "bucket"], row);
-				for (const row of hours)
-					upsert(db, "activity_hour", ["resolution", "bucket", "hour"], row);
-				pruneRows(db, "activity_bucket", ["resolution", "bucket"], buckets);
-			}),
+		writeActivity: (activity) => {
+			const nextBuckets = new Map();
+			try {
+				transaction(() => {
+					const { state, buckets, hours } = activityRows(activity);
+					upsert(db, "activity_state", ["id"], state);
+					const hoursByBucket = new Map();
+					for (const hourRow of hours) {
+						const bucketKey = `${hourRow.resolution}:${hourRow.bucket}`;
+						let list = hoursByBucket.get(bucketKey);
+						if (!list) {
+							list = [];
+							hoursByBucket.set(bucketKey, list);
+						}
+						list.push(hourRow);
+					}
+					for (const row of buckets) {
+						const bucketKey = `${row.resolution}:${row.bucket}`;
+						const bucketHours = hoursByBucket.get(bucketKey) ?? [];
+						const prev = synced ? writtenBuckets.get(bucketKey) : undefined;
+						const nextHourlyEng = Array(24).fill(0);
+						const nextHourlyObs = Array(24).fill(0);
+						let hoursChanged = !prev;
+						for (const hourRow of bucketHours) {
+							nextHourlyEng[hourRow.hour] = hourRow.engagements;
+							nextHourlyObs[hourRow.hour] = hourRow.observedMs;
+							if (
+								prev &&
+								(prev.hourlyEngagements[hourRow.hour] !== hourRow.engagements ||
+									prev.hourlyObservedMs[hourRow.hour] !== hourRow.observedMs)
+							) {
+								hoursChanged = true;
+							}
+						}
+						const bucketChanged =
+							!prev ||
+							prev.engagements !== row.engagements ||
+							prev.observedMs !== row.observedMs;
+						if (bucketChanged) {
+							upsert(db, "activity_bucket", ["resolution", "bucket"], row);
+						}
+						if (hoursChanged) {
+							for (const hourRow of bucketHours) {
+								if (
+									!prev ||
+									prev.hourlyEngagements[hourRow.hour] !==
+										hourRow.engagements ||
+									prev.hourlyObservedMs[hourRow.hour] !== hourRow.observedMs
+								) {
+									upsert(
+										db,
+										"activity_hour",
+										["resolution", "bucket", "hour"],
+										hourRow,
+									);
+								}
+							}
+						}
+						nextBuckets.set(
+							bucketKey,
+							snapshotBucket(
+								row.engagements,
+								row.observedMs,
+								nextHourlyEng,
+								nextHourlyObs,
+							),
+						);
+					}
+					let needsPrune = !synced;
+					if (!needsPrune) {
+						for (const key of writtenBuckets.keys()) {
+							if (!nextBuckets.has(key)) {
+								needsPrune = true;
+								break;
+							}
+						}
+					}
+					if (needsPrune) {
+						pruneRows(db, "activity_bucket", ["resolution", "bucket"], buckets);
+					}
+				});
+				writtenBuckets.clear();
+				for (const [key, value] of nextBuckets) writtenBuckets.set(key, value);
+				synced = true;
+			} catch (error) {
+				synced = false;
+				writtenBuckets.clear();
+				throw error;
+			}
+		},
 	};
 }

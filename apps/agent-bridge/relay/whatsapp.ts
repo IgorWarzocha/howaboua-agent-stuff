@@ -1,12 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-	existsSync,
-	readFileSync,
-	renameSync,
-	statSync,
-	writeFileSync,
-} from "node:fs";
+import { readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -36,14 +30,58 @@ export function stateDir() {
 }
 
 type StateName = "state" | "sent";
+const stateCache = new Map<
+	string,
+	{ mtimeMs: number; size: number; ino: number; value: unknown }
+>();
+
 export function readState(name: StateName): unknown {
 	const path = join(stateDir(), `${name}.json`);
-	return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
+	let meta;
+	try {
+		meta = statSync(path);
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+			stateCache.delete(path);
+			return undefined;
+		}
+		throw error;
+	}
+	const cached = stateCache.get(path);
+	if (
+		cached &&
+		cached.mtimeMs === meta.mtimeMs &&
+		cached.size === meta.size &&
+		cached.ino === meta.ino
+	) {
+		return structuredClone(cached.value);
+	}
+	const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+	stateCache.set(path, {
+		mtimeMs: meta.mtimeMs,
+		size: meta.size,
+		ino: meta.ino,
+		value,
+	});
+	return structuredClone(value);
 }
+
 export function saveState(name: StateName, value: unknown) {
+	const path = join(stateDir(), `${name}.json`);
 	const tmp = join(stateDir(), `${name}.tmp`);
 	writeFileSync(tmp, JSON.stringify(value), { mode: 0o600 });
-	renameSync(tmp, join(stateDir(), `${name}.json`));
+	renameSync(tmp, path);
+	try {
+		const meta = statSync(path);
+		stateCache.set(path, {
+			mtimeMs: meta.mtimeMs,
+			size: meta.size,
+			ino: meta.ino,
+			value: structuredClone(value),
+		});
+	} catch {
+		stateCache.delete(path);
+	}
 }
 
 export function eligible(target: string): boolean {

@@ -23,11 +23,16 @@ interface Started extends ObservationOrigin {
 	sourceInfo: unknown;
 }
 
+const MAX_OBSERVATION_BYTES = 128 * 1024;
+const SAFE_UTF16_LENGTH = Math.floor(MAX_OBSERVATION_BYTES / 3);
+
 function bounded(value: unknown): string {
-	const bytes = Buffer.from(displayValue(value));
-	return bytes.length <= 128 * 1024
-		? bytes.toString()
-		: `${bytes.subarray(0, 128 * 1024).toString()}\n[Observation truncated]`;
+	const text = displayValue(value, true);
+	if (text.length <= SAFE_UTF16_LENGTH) return text;
+	const bytes = Buffer.from(text);
+	return bytes.length <= MAX_OBSERVATION_BYTES
+		? text
+		: `${bytes.subarray(0, MAX_OBSERVATION_BYTES).toString()}\n[Observation truncated]`;
 }
 
 /** Public events retain nested results that Pi's session receipts omit. */
@@ -37,8 +42,36 @@ export function recordToolObservations(
 	onError: (ctx: ExtensionContext) => void,
 ): void {
 	const started = new Map<string, Started>();
-	pi.on("session_start", () => started.clear());
-	pi.on("session_shutdown", () => started.clear());
+	let toolSources: Map<string, unknown> | undefined;
+
+	function populateToolSources(): Map<string, unknown> {
+		const map = new Map<string, unknown>();
+		for (const tool of pi.getAllTools())
+			map.set(tool.name, tool.sourceInfo ?? null);
+		toolSources = map;
+		return map;
+	}
+
+	function sourceInfoFor(toolName: string): unknown {
+		const map = toolSources ?? populateToolSources();
+		if (map.has(toolName)) return map.get(toolName);
+		const refreshed = populateToolSources();
+		if (refreshed.has(toolName)) return refreshed.get(toolName);
+		refreshed.set(toolName, null);
+		return null;
+	}
+
+	pi.on("session_start", () => {
+		started.clear();
+		toolSources = undefined;
+	});
+	pi.on("resources_discover", () => {
+		toolSources = undefined;
+	});
+	pi.on("session_shutdown", () => {
+		started.clear();
+		toolSources = undefined;
+	});
 	pi.on("tool_execution_start", (event, ctx) => {
 		try {
 			const parent = event.parentToolCallId
@@ -62,9 +95,7 @@ export function recordToolObservations(
 				rootId: parent?.rootId ?? event.toolCallId,
 				parentId: event.parentToolCallId,
 				arguments: event.parentToolCallId ? bounded(event.args) : "",
-				sourceInfo:
-					pi.getAllTools().find((tool) => tool.name === event.toolName)
-						?.sourceInfo ?? null,
+				sourceInfo: sourceInfoFor(event.toolName),
 			};
 			started.set(event.toolCallId, origin);
 			append(

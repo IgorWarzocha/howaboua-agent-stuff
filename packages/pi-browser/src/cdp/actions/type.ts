@@ -2,7 +2,7 @@ import { evaluate } from "../evaluate.js";
 import type { CdpConnection, ElementRefs } from "../types.js";
 import { asRecord } from "../types.js";
 import {
-	backendCenter,
+	objectCenter,
 	requireElementRef,
 	withBackendObject,
 } from "./element.js";
@@ -102,12 +102,12 @@ export async function typeRef(
 ): Promise<string> {
 	if (!text) throw new Error("text required");
 	const ref = requireElementRef(elementRefs, id);
-	await backendCenter(cdp, sessionId, ref.backendNodeId, true, signal);
 	return withBackendObject(
 		cdp,
 		sessionId,
 		ref.backendNodeId,
 		async (objectId) => {
+			await objectCenter(cdp, sessionId, objectId, true, signal);
 			const focused = asRecord(
 				await cdp.send(
 					"Runtime.callFunctionOn",
@@ -152,30 +152,6 @@ export async function typeRef(
 						? focusState["error"]
 						: "Element is not editable",
 				);
-			}
-			const activeResponse = asRecord(
-				await cdp.send(
-					"Runtime.callFunctionOn",
-					{
-						objectId,
-						functionDeclaration: `function() {
-							const root = this.getRootNode();
-							return root.activeElement === this ||
-								this.ownerDocument.activeElement === this;
-						}`,
-						returnByValue: true,
-					},
-					sessionId,
-					signal,
-				),
-				"active element response",
-			);
-			const activeResult = asRecord(
-				activeResponse["result"],
-				"active element result",
-			);
-			if (activeResult["value"] !== true) {
-				throw new Error("Focus changed before typing; input was not sent");
 			}
 			await cdp.send("Input.insertText", { text }, sessionId, signal);
 			const afterResponse = asRecord(

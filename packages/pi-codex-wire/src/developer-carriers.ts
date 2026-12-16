@@ -2,6 +2,10 @@ import { createHmac, randomBytes } from "node:crypto";
 
 type InputItem = Record<string, unknown>;
 
+const CARRIER_PREFIX = "<pi-codex-developer-carrier:";
+// HMAC-SHA256 base64url digest is always 43 characters.
+const CARRIER_LENGTH = CARRIER_PREFIX.length + 43 + 1;
+
 /** Carries trusted values across Pi's custom-message-to-user conversion. */
 export class ResponsesInputCarriers<T> {
 	private readonly secret = randomBytes(32);
@@ -11,13 +15,14 @@ export class ResponsesInputCarriers<T> {
 		const signature = createHmac("sha256", this.secret)
 			.update(id)
 			.digest("base64url");
-		const marker = "<pi-codex-developer-carrier:" + signature + ">";
+		const marker = CARRIER_PREFIX + signature + ">";
 		if (seen.has(marker))
 			throw new Error("Duplicate persisted Codex developer message");
 		seen.add(marker);
 		const existing = this.carriers.get(marker);
 		if (
 			existing !== undefined &&
+			existing !== value &&
 			JSON.stringify(existing) !== JSON.stringify(value)
 		)
 			throw new Error("Persisted Codex developer message changed content");
@@ -40,7 +45,12 @@ export class ResponsesInputCarriers<T> {
 		const input = payload["input"].flatMap((item: unknown) => {
 			if (!isRecord(item)) return [item];
 			const marker = readCarrierMarker(item);
-			if (!marker) return [item];
+			if (
+				!marker ||
+				marker.length !== CARRIER_LENGTH ||
+				!marker.startsWith(CARRIER_PREFIX)
+			)
+				return [item];
 			const carrier = this.carriers.get(marker);
 			if (carrier === undefined) return [item];
 			if (matched.has(marker))
@@ -64,13 +74,26 @@ export class ResponsesInputCarriers<T> {
 	}
 
 	private containsCarrier(value: unknown): boolean {
-		if (typeof value === "string") return this.carriers.has(value);
-		if (Array.isArray(value))
-			return value.some((item) => this.containsCarrier(item));
-		return (
-			isRecord(value) &&
-			Object.values(value).some((item) => this.containsCarrier(item))
-		);
+		if (typeof value === "string") {
+			return (
+				value.length === CARRIER_LENGTH &&
+				value.startsWith(CARRIER_PREFIX) &&
+				this.carriers.has(value)
+			);
+		}
+		if (Array.isArray(value)) {
+			for (let index = 0; index < value.length; index++) {
+				if (this.containsCarrier(value[index])) return true;
+			}
+			return false;
+		}
+		if (isRecord(value)) {
+			for (const key in value) {
+				if (Object.hasOwn(value, key) && this.containsCarrier(value[key]))
+					return true;
+			}
+		}
+		return false;
 	}
 }
 

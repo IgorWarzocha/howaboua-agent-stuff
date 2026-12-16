@@ -1,0 +1,2 @@
+{"source":"const file = await tools.exec_command({\n  cmd: \"cat comparison.csv\"\n})\nconst rows = file.output.trim().split(\"\\n\").slice(1).map(line => {\n  const [name, main, dev] = line.split(\",\")\n  return {name, main:+main, dev:+dev}\n})\ntext(rows.filter(r => r.dev < r.main).length)\ntext(rows.filter(r => r.dev > r.main).length)","calls":1,"output":["78","16"]}
+{"source":"const hit = rows.find(r =>\n  r.name === \"history/4000/literalHit\"\n)\ntext(hit)","calls":0,"output":["{\"name\":\"history/4000/literalHit\",\"main\":30.50674,\"dev\":0.91812}"]}

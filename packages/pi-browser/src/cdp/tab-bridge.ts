@@ -1,16 +1,22 @@
-import { CdpClient } from "./client.js";
-import { getWebSocketUrl } from "./discovery.js";
+import type { CdpClient } from "./client.js";
 import { waitForTurn } from "./serial.js";
-import type { ElementRefs } from "./types.js";
+import type { CdpConnection, ElementRefs } from "./types.js";
 import { asRecord } from "./types.js";
 
 const TAB_IDLE_MS = 20 * 60 * 1_000;
 
 export interface ActiveTab {
-	cdp: CdpClient;
+	cdp: CdpConnection;
 	sessionId: string;
 	elementRefs: ElementRefs;
 	refId: string;
+}
+
+function recordField(value: unknown, key: string): unknown {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		return undefined;
+	}
+	return (value as Record<string, unknown>)[key];
 }
 
 export class TabBridge {
@@ -18,10 +24,14 @@ export class TabBridge {
 	readonly targetId: string;
 	readonly cdp: CdpClient;
 	readonly sessionId: string;
+	private readonly tabCdp: CdpConnection;
 	private tail = Promise.resolve();
 	private idleTimer: ReturnType<typeof setTimeout> | undefined;
 	private closed = false;
 	private backgroundRendering: boolean | undefined = false;
+	private readonly offDestroyed: () => void;
+	private readonly offDetached: () => void;
+	private readonly offClose: () => void;
 	private readonly onClose: () => void;
 
 	private constructor(
@@ -34,43 +44,60 @@ export class TabBridge {
 		this.cdp = cdp;
 		this.sessionId = sessionId;
 		this.onClose = onClose;
+		this.tabCdp = {
+			send: (method, params, commandSessionId, signal) =>
+				cdp.send(method, params, commandSessionId, signal),
+			onEvent: (method, handler) =>
+				cdp.onEvent(method, (params, eventSessionId) => {
+					if (eventSessionId === sessionId) handler(params, eventSessionId);
+				}),
+			waitForEvent: (method, timeout, signal, eventSessionId) =>
+				cdp.waitForEvent(method, timeout, signal, eventSessionId ?? sessionId),
+		};
 		this.resetIdle();
-		cdp.onEvent("Target.targetDestroyed", (value) => {
-			const event = asRecord(value, "target destroyed event");
-			if (event["targetId"] === targetId) this.close(false);
+		this.offDestroyed = cdp.onEvent("Target.targetDestroyed", (value) => {
+			if (recordField(value, "targetId") === targetId) this.close(false);
 		});
-		cdp.onEvent("Target.detachedFromTarget", (value) => {
-			const event = asRecord(value, "target detached event");
-			if (event["sessionId"] === sessionId) this.close(false);
+		this.offDetached = cdp.onEvent("Target.detachedFromTarget", (value) => {
+			if (recordField(value, "sessionId") === sessionId) this.close(false);
 		});
-		cdp.onClose(() => this.close(false));
+		this.offClose = cdp.onClose(() => this.close(false));
 	}
 
-	static async connect(
+	static async attach(
+		cdp: CdpClient,
 		targetId: string,
 		onClose: () => void,
 		signal?: AbortSignal,
 	): Promise<TabBridge> {
-		const cdp = new CdpClient();
-		try {
-			await cdp.connect(await getWebSocketUrl(), signal);
-			const response = asRecord(
-				await cdp.send(
-					"Target.attachToTarget",
-					{ targetId, flatten: true },
-					undefined,
-					signal,
-				),
-				"Target.attachToTarget response",
-			);
-			if (typeof response["sessionId"] !== "string") {
-				throw new Error("Chrome did not return a tab session");
-			}
-			return new TabBridge(targetId, cdp, response["sessionId"], onClose);
-		} catch (error) {
-			cdp.close();
-			throw error;
+		signal?.throwIfAborted();
+		const attach = cdp
+			.send(
+				"Target.attachToTarget",
+				{ targetId, flatten: true },
+				undefined,
+				undefined,
+			)
+			.then((result) => {
+				if (signal?.aborted) {
+					const sessionId = recordField(result, "sessionId");
+					if (typeof sessionId === "string") {
+						void cdp
+							.send("Target.detachFromTarget", { sessionId })
+							.catch(() => undefined);
+					}
+				}
+				return result;
+			});
+		void attach.catch(() => undefined);
+		const response = asRecord(
+			await waitForTurn(attach, signal),
+			"Target.attachToTarget response",
+		);
+		if (typeof response["sessionId"] !== "string") {
+			throw new Error("Chrome did not return a tab session");
 		}
+		return new TabBridge(targetId, cdp, response["sessionId"], onClose);
 	}
 
 	async run<T>(
@@ -93,7 +120,7 @@ export class TabBridge {
 			if (this.closed) throw new Error("Tab bridge is closed");
 			this.resetIdle();
 			return await action({
-				cdp: this.cdp,
+				cdp: this.tabCdp,
 				sessionId: this.sessionId,
 				elementRefs: this.elementRefs,
 				refId,
@@ -124,6 +151,9 @@ export class TabBridge {
 		if (this.closed) return;
 		this.closed = true;
 		if (this.idleTimer) clearTimeout(this.idleTimer);
+		this.offDestroyed();
+		this.offDetached();
+		this.offClose();
 		this.elementRefs.clear();
 		if (detach) {
 			void this.cdp
@@ -133,10 +163,7 @@ export class TabBridge {
 					undefined,
 					undefined,
 				)
-				.catch(() => undefined)
-				.finally(() => this.cdp.close());
-		} else {
-			this.cdp.close();
+				.catch(() => undefined);
 		}
 		this.onClose();
 	}

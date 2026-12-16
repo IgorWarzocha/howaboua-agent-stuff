@@ -1,9 +1,13 @@
+import { isDeepStrictEqual } from "node:util";
 import {
 	requestItemSource,
 	retainReplayProvenance,
 } from "../../adapter/replay/request-provenance.ts";
 import type { CanonicalHistoryDecision, ResponsesBody } from "./types.ts";
-import { responseInputsEqual } from "./websocket-continuation.ts";
+import {
+	responseInputSlicesEqual,
+	type ValidatedCanonicalPrefix,
+} from "./websocket-continuation.ts";
 import type { CodexCompactionReplayDecision } from "../../adapter/compaction/diagnostics.ts";
 
 export type CanonicalSessionToken = {
@@ -91,22 +95,23 @@ function validateCanonicalInput(
 		return "input_shorter_than_baseline";
 	}
 	if (
-		!responseInputsEqual(
-			preparedInput.slice(0, reconstructedRequestInput.length),
+		!responseInputSlicesEqual(
+			preparedInput,
+			0,
 			reconstructedRequestInput,
+			0,
+			reconstructedRequestInput.length,
 		)
 	) {
 		return "request_prefix_mismatch";
 	}
-	const reconstructedResponseEnd =
-		reconstructedRequestInput.length + state.responseItems.length;
 	if (
-		!responseInputsEqual(
-			preparedInput.slice(
-				reconstructedRequestInput.length,
-				reconstructedResponseEnd,
-			),
+		!responseInputSlicesEqual(
+			preparedInput,
+			reconstructedRequestInput.length,
 			state.responseItems,
+			0,
+			state.responseItems.length,
 		)
 	) {
 		return "response_prefix_mismatch";
@@ -135,6 +140,30 @@ function replayCanonicalInput(
 	};
 }
 
+function compactionRequestInputFromMapped(
+	rawInput: readonly unknown[],
+	clonedInput: readonly unknown[],
+): unknown[] {
+	const first = rawInput[0];
+	const toolsPrefix =
+		first &&
+		typeof first === "object" &&
+		(first as { type?: unknown }).type === "additional_tools"
+			? 1
+			: 0;
+	const result: unknown[] = [];
+	for (let index = toolsPrefix; index < rawInput.length; index++) {
+		const source = requestItemSource(rawInput[index]);
+		if (
+			source !== "custom" &&
+			!(index === toolsPrefix && source === "instructions")
+		) {
+			result.push(clonedInput[index]);
+		}
+	}
+	return result;
+}
+
 export function recordCanonicalSessionResponse(args: {
 	sessionId?: string | undefined;
 	url: string;
@@ -143,6 +172,7 @@ export function recordCanonicalSessionResponse(args: {
 	reconstructedRequestBody?: ResponsesBody | undefined;
 	responseItems: readonly unknown[];
 	token?: CanonicalSessionToken | undefined;
+	validatedPrefix?: ValidatedCanonicalPrefix | undefined;
 }): CanonicalSessionState | undefined {
 	if (!args.sessionId) return;
 	if (args.token && !canonicalSessionTokenMatches(args.sessionId, args.token))
@@ -150,6 +180,76 @@ export function recordCanonicalSessionResponse(args: {
 	const reconstructedRequestInput = (
 		args.reconstructedRequestBody ?? args.requestBody
 	).input;
+	const previous = canonicalSessions.get(args.sessionId);
+	const prefix = args.validatedPrefix;
+	if (
+		previous &&
+		prefix &&
+		matchesLane(previous, args.url, args.accountId, args.requestBody.model) &&
+		reconstructedRequestInput === args.requestBody.input &&
+		previous.requestBody.input === previous.reconstructedRequestInput &&
+		prefix.input === args.requestBody.input &&
+		prefix.baselineRequestInput === previous.requestBody.input &&
+		prefix.baselineResponseItems === previous.responseItems &&
+		prefix.prefixLength ===
+			previous.requestBody.input.length + previous.responseItems.length &&
+		args.requestBody.input.length >= prefix.prefixLength
+	) {
+		// Reuse already-detached prefix items from the previous canonical snapshot
+		// and clone only newly appended tail items, response items, and body metadata.
+		const previousRequestLen = previous.requestBody.input.length;
+		const clonedInput: unknown[] = [];
+		for (let index = 0; index < prefix.prefixLength; index++) {
+			const rawItem = args.requestBody.input[index];
+			const reused =
+				index < previousRequestLen
+					? previous.requestBody.input[index]
+					: previous.responseItems[index - previousRequestLen];
+			// Continuation ignores some response fields. Replay must match the full request.
+			if (
+				requestItemSource(rawItem) === requestItemSource(reused) &&
+				isDeepStrictEqual(rawItem, reused)
+			) {
+				clonedInput.push(reused);
+			} else {
+				clonedInput.push(
+					retainReplayProvenance(rawItem, structuredClone(rawItem)),
+				);
+			}
+		}
+		if (args.requestBody.input.length > prefix.prefixLength) {
+			const clonedTail = structuredClone(
+				args.requestBody.input.slice(prefix.prefixLength),
+			);
+			for (let index = 0; index < clonedTail.length; index++) {
+				const rawIndex = prefix.prefixLength + index;
+				clonedInput.push(
+					retainReplayProvenance(
+						args.requestBody.input[rawIndex],
+						clonedTail[index],
+					),
+				);
+			}
+		}
+		const { input: _input, ...bodyWithoutInput } = args.requestBody;
+		const clonedBody = {
+			...structuredClone(bodyWithoutInput),
+			input: clonedInput,
+		} as ResponsesBody;
+		const snapshot: CanonicalSessionState = {
+			accountId: args.accountId,
+			url: args.url,
+			requestBody: clonedBody,
+			reconstructedRequestInput: clonedInput,
+			compactionRequestInput: compactionRequestInputFromMapped(
+				args.requestBody.input,
+				clonedInput,
+			),
+			responseItems: structuredClone(args.responseItems),
+		};
+		canonicalSessions.set(args.sessionId, snapshot);
+		return snapshot;
+	}
 	const snapshot = {
 		accountId: args.accountId,
 		url: args.url,
@@ -197,7 +297,11 @@ export function resolveCanonicalSessionRequest(
 	url: string,
 	accountId: string,
 	preparedBody: ResponsesBody,
-): { body: ResponsesBody; canonicalHistory?: CanonicalHistoryDecision } {
+): {
+	body: ResponsesBody;
+	canonicalHistory?: CanonicalHistoryDecision;
+	validatedPrefix?: ValidatedCanonicalPrefix;
+} {
 	const state = sessionId ? canonicalSessions.get(sessionId) : undefined;
 	if (!state) return { body: preparedBody };
 	if (!matchesLane(state, url, accountId, preparedBody.model)) {
@@ -205,24 +309,31 @@ export function resolveCanonicalSessionRequest(
 	}
 
 	const canonicalHistory = validateCanonicalInput(state, preparedBody.input);
+	if (canonicalHistory !== "validated" || preparedBody.previous_response_id) {
+		return { body: preparedBody, canonicalHistory };
+	}
 	// Pi still owns the original recordings. Carry forward the accepted audio
 	// edits only for an exact extension of that reconstruction and response.
 	// For unedited requests the two snapshot arrays share identity.
-	if (
-		canonicalHistory !== "validated" ||
-		preparedBody.previous_response_id ||
+	const body =
 		state.requestBody.input === state.reconstructedRequestInput
-	)
-		return { body: preparedBody, canonicalHistory };
+			? preparedBody
+			: {
+					...preparedBody,
+					input: [
+						...state.requestBody.input,
+						...preparedBody.input.slice(state.reconstructedRequestInput.length),
+					],
+				};
 	return {
-		body: {
-			...preparedBody,
-			input: [
-				...state.requestBody.input,
-				...preparedBody.input.slice(state.reconstructedRequestInput.length),
-			],
-		},
+		body,
 		canonicalHistory,
+		validatedPrefix: {
+			input: body.input,
+			baselineRequestInput: state.requestBody.input,
+			baselineResponseItems: state.responseItems,
+			prefixLength: state.requestBody.input.length + state.responseItems.length,
+		},
 	};
 }
 

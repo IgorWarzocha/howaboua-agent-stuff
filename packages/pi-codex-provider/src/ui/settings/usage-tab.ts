@@ -3,6 +3,7 @@ import { matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
 	CODEX_RESERVE_USAGE_NOTE,
 	codexUsageLimitName,
+	formatResetShort,
 	formatUsageTable,
 	NONSTANDARD_CODEX_USAGE_WARNING,
 } from "../../codex-usage/format.ts";
@@ -261,7 +262,7 @@ function formatUsageLines(
 			resetMessage,
 		),
 		"",
-		theme.fg("dim", "  /codex-provider usage analyse"),
+		theme.fg("dim", "  /openai-codex usage analyse"),
 	];
 }
 
@@ -367,15 +368,4 @@ function usageBar(percent: number | undefined): string {
 	if (percent === undefined) return "░░░░░░░░░░";
 	const filled = Math.max(0, Math.min(10, Math.round(percent / 10)));
 	return "█".repeat(filled) + "░".repeat(10 - filled);
-}
-
-function formatResetShort(timestampSeconds: number | undefined): string {
-	if (!timestampSeconds) return "?";
-	const minutes = Math.max(
-		0,
-		Math.round((timestampSeconds * 1000 - Date.now()) / 60000),
-	);
-	if (minutes < 90) return `${minutes}m`;
-	if (minutes < 60 * 48) return `${Math.round(minutes / 60)}h`;
-	return `${Math.round(minutes / 1440)}d`;
 }

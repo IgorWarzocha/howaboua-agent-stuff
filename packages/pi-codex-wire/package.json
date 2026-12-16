@@ -26,6 +26,10 @@
       "types": "./dist/developer-carriers.d.ts",
       "default": "./dist/developer-carriers.js"
     },
+    "./developer-context": {
+      "types": "./dist/developer-context.d.ts",
+      "default": "./dist/developer-context.js"
+    },
     "./developer-delivery": {
       "types": "./dist/developer-delivery.d.ts",
       "default": "./dist/developer-delivery.js"

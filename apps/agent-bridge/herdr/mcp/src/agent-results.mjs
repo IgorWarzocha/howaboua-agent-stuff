@@ -1,9 +1,17 @@
 import { getAgent } from './agent-dispatch.mjs';
 import { BridgeError } from './errors.mjs';
 import { inspectJob, readAnswer } from './job-reader.mjs';
+import { remoteWorkingCache } from './remote-working-cache.mjs';
 import { tracking } from './job-store.mjs';
 
 const captureFailures = new Set(['interleaved', 'incomplete_record', 'missing_reply', 'empty_reply', 'reply_unavailable']);
+const remoteInspectState = remoteWorkingCache();
+
+function shouldThrottleRemoteWorkingInspect(job, turn, status, background) {
+  if (!background || status !== 'working' || job.machine_id === 'local') return false;
+  const previous = remoteInspectState.recent(job.id);
+  return previous !== undefined && previous.turn === turn;
+}
 
 export function agentReceipt({ id, request, pane_id, machine_id, runtime, workspace, state, reason,
   created_at, updated_at, baseline_turn, turn, observed_turn, result_mode, capture_reason, cursor, watching }) {
@@ -16,7 +24,7 @@ export function agentReceipt({ id, request, pane_id, machine_id, runtime, worksp
     created_at, updated_at, baseline_turn, turn, observed_turn, result_mode };
 }
 
-export async function observeAgent(ctx, job, signal) {
+export async function observeAgent(ctx, job, signal, { background = false } = {}) {
   // Older in-flight requests have no native session watermark.
   job.result_mode ??= 'status';
   const record = await getAgent(ctx, job, signal);
@@ -28,25 +36,35 @@ export async function observeAgent(ctx, job, signal) {
   if ((job.turn !== undefined && job.turn !== job.baseline_turn) ||
       record.turn < job.baseline_turn ||
       (advanced && (job.turn === undefined || job.result_mode !== 'session' || !job.cursor || !job.digest))) {
+    remoteInspectState.delete(job.id);
     return ['failed', 'turn_changed'];
   }
   if (!advanced) {
     if (['working', 'blocked', 'error'].includes(status)) {
       // Even an error may be the first observation after a shared prompt.
       // A best-effort live read must not replace Core's outcome.
-      if (job.turn !== undefined && job.result_mode === 'session') {
+      if (job.turn !== undefined && job.result_mode === 'session' &&
+          !shouldThrottleRemoteWorkingInspect(job, record.turn, status, background)) {
         try {
           job.cursor = (await inspectJob(ctx, job, signal)).cursor;
+          remoteInspectState.note(job, record.turn, status);
         } catch (error) {
           if (!(error instanceof BridgeError) || signal.aborted) throw error;
         }
       }
-      if (status === 'error') return ['failed', 'target_error'];
-      if (status === 'blocked') return ['blocked', 'target_blocked'];
+      if (status === 'error') {
+        remoteInspectState.delete(job.id);
+        return ['failed', 'target_error'];
+      }
+      if (status === 'blocked') {
+        remoteInspectState.delete(job.id);
+        return ['blocked', 'target_blocked'];
+      }
       return job.turn === undefined ? ['uncertain', 'unconfirmed_send'] : ['running'];
     }
     if (status !== 'idle' && status !== 'done') return ['uncertain', 'unknown_status'];
   }
+  remoteInspectState.delete(job.id);
   if (record.turn === job.baseline_turn) {
     if (job.turn === undefined) return ['uncertain', 'unconfirmed_send'];
     return Date.now() - Date.parse(job.dispatch_at ?? job.created_at) > 60000 ? ['uncertain', 'no_turn'] : ['sent'];

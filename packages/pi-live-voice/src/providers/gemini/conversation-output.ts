@@ -1,3 +1,4 @@
+import { isBase64 } from "../../shared/base64.ts";
 import { isRecord } from "../../shared/handoff-link.ts";
 
 interface GeminiOutputEffects {
@@ -105,14 +106,15 @@ export class GeminiConversationOutput {
 				typeof data["data"] !== "string"
 			)
 				throw new Error("Invalid Gemini audio part");
-			const pcm = Buffer.from(data["data"], "base64");
-			if (pcm.toString("base64") !== data["data"] || pcm.length % 2)
+			const encoded = data["data"];
+			if (!isBase64(encoded, "canonical"))
 				throw new Error("Invalid Gemini PCM payload");
-			if (pcm.length) {
-				this.generating = true;
-				this.effects.play(pcm);
-				this.effects.status("speaking");
-			}
+			if (encoded.length === 0) continue;
+			const pcm = Buffer.from(encoded, "base64");
+			if (pcm.length % 2) throw new Error("Invalid Gemini PCM payload");
+			this.generating = true;
+			this.effects.play(pcm);
+			this.effects.status("speaking");
 		}
 	}
 }
