@@ -1,0 +1,21 @@
+:root {
+	color-scheme: dark;
+	background: #1b2119;
+	--page-background: #1b2119;
+	--paper: oklch(17% 0.018 132);
+	--paper-deep: oklch(13% 0.016 132);
+	--ink: oklch(91% 0.026 104);
+	--muted: oklch(72% 0.026 112);
+	--dim: oklch(62% 0.024 118);
+	--line: oklch(31% 0.026 132);
+	--line-strong: oklch(62% 0.042 112);
+	--acid: oklch(84% 0.16 122);
+	--rust: oklch(74% 0.105 52);
+	--blueprint: oklch(76% 0.075 224);
+	--grid-opacity: 0.22;
+	--grid-line-x: oklch(82% 0.06 118 / 0.055);
+	--grid-line-y: oklch(82% 0.06 118 / 0.045);
+	--grid-mask-end: 72%;
+	--selection-ink: var(--paper-deep);
+	--brand-mark-width: 8.1ch;
+}
