@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
 	requestItemSource,
 	retainReplayProvenance,
@@ -204,7 +205,11 @@ export function recordCanonicalSessionResponse(args: {
 				index < previousRequestLen
 					? previous.requestBody.input[index]
 					: previous.responseItems[index - previousRequestLen];
-			if (requestItemSource(rawItem) === requestItemSource(reused)) {
+			// Continuation ignores some response fields. Replay must match the full request.
+			if (
+				requestItemSource(rawItem) === requestItemSource(reused) &&
+				isDeepStrictEqual(rawItem, reused)
+			) {
 				clonedInput.push(reused);
 			} else {
 				clonedInput.push(
