@@ -83,6 +83,7 @@ export interface ExecCommandTracker {
 	recordEnd(toolCallId: string): void;
 	recordSessionFinished(sessionId: number): void;
 	resetExplorationGroup(): void;
+	resetTreeRenderState(): void;
 	clear(): void;
 }
 
@@ -375,6 +376,17 @@ export function createExecCommandTracker(): ExecCommandTracker {
 		resetExplorationGroup() {
 			clearGroupInvalidateIfIdle(activeExplorationGroupId);
 			activeExplorationGroupId = undefined;
+		},
+		resetTreeRenderState() {
+			// Tree navigation replaces rows, not the processes behind them.
+			activeExplorationGroupId = undefined;
+			groupsById.clear();
+			for (const entry of entriesByToolCallId.values()) {
+				entry.groupId = undefined;
+				entry.hidden = false;
+				entry.invalidate = undefined;
+			}
+			pruneTrackedHistory();
 		},
 		clear() {
 			commandByToolCallId.clear();

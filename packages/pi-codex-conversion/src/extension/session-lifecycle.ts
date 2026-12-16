@@ -102,7 +102,7 @@ export function createCodexSessionLifecycle(
 			activate(ctx);
 			// Internal rollover preserves the admission that requested it.
 			state.bindingStatus = undefined;
-			tracker.clear();
+			tracker.resetTreeRenderState();
 			clearApplyPatchRenderState();
 			const stateful =
 				isStatefulExecutionMode(state.executionMode) &&

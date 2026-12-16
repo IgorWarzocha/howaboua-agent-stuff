@@ -19,10 +19,10 @@ const ALLOWED_PUNCTUATION = new Set(["&&", "||", ";", "|", '"', "'"]);
 let parser: Parser | undefined;
 let parserPromise: Promise<void> | undefined;
 
-export function initializeBashParser(): void {
-	parserPromise ??= createBashParser().then((created) => {
+export function initializeBashParser(): Promise<void> {
+	return (parserPromise ??= createBashParser().then((created) => {
 		parser = created;
-	});
+	}));
 }
 
 export function extractBashCommand(
@@ -38,7 +38,7 @@ export function extractBashCommand(
 }
 
 export function tryParseShell(shellLcArg: string): Tree | undefined {
-	if (!parser) initializeBashParser();
+	if (!parser) void initializeBashParser();
 	return parser?.parse(shellLcArg) ?? undefined;
 }
 

@@ -29,6 +29,7 @@ import {
 	TS_NOTEBOOK_TOOL_NAMES,
 } from "../adapter/activation/tool-set.ts";
 import { getPiCodexRuntimeShell } from "../adapter/prompt/runtime-shell.ts";
+import { initializeBashParser } from "../shell/bash.ts";
 import type { CodeModeRegistration } from "../tools/code-mode/tools.ts";
 import { mcpServerBindingLookup } from "../tools/code-mode/mcp-server-tools.ts";
 import type { CodexExtensionRuntime } from "./runtime.ts";
@@ -104,8 +105,9 @@ export function createCodexTurnLifecycle(
 			if (plan.kind !== state.bindingStatus?.kind)
 				state.bindingStatus = undefined;
 			if (!isAdapterRuntime(plan)) return;
+			await initializeBashParser();
 			prepareCodexSystemPrompt(event.systemPromptOptions, {
-				shell: getPiCodexRuntimeShell(ctx, pi),
+				shell: getPiCodexRuntimeShell(ctx),
 				executionMode: plan.kind,
 				heavySystemPromptOverwrite:
 					state.config.prompt.heavySystemPromptOverwrite,

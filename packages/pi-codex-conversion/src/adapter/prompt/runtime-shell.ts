@@ -7,7 +7,6 @@ import {
 	getAgentDir,
 	getShellConfig,
 	SettingsManager,
-	type ExtensionAPI,
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 
@@ -67,8 +66,6 @@ export function getDefaultCodexRuntimeShell(
 	return getCodexRuntimeShell(process.env["SHELL"]);
 }
 
-type PiSettingsSource = Pick<ExtensionAPI, "getSettings">;
-
 const MAX_SHELL_PATH_CACHE_ENTRIES = 16;
 
 interface CachedShellPath {
@@ -106,9 +103,9 @@ function settingsFileStamp(path: string): string | undefined {
 
 export function getPiCodexRuntimeShell(
 	ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
-	piOrAgentDir?: PiSettingsSource | string,
+	agentDir?: string,
 ): string {
-	const configuredShellPath = getPiConfiguredShellPath(ctx, piOrAgentDir);
+	const configuredShellPath = getPiConfiguredShellPath(ctx, agentDir);
 	try {
 		return getDefaultCodexRuntimeShell(configuredShellPath);
 	} catch {
@@ -118,17 +115,8 @@ export function getPiCodexRuntimeShell(
 
 export function getPiConfiguredShellPath(
 	ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
-	piOrAgentDir?: PiSettingsSource | string,
+	agentDir = getAgentDir(),
 ): string | undefined {
-	if (
-		typeof piOrAgentDir === "object" &&
-		piOrAgentDir !== null &&
-		typeof piOrAgentDir.getSettings === "function"
-	) {
-		return normalizeConfiguredPath(piOrAgentDir.getSettings().shellPath);
-	}
-	const agentDir =
-		typeof piOrAgentDir === "string" ? piOrAgentDir : getAgentDir();
 	const projectTrusted = ctx.isProjectTrusted();
 	const resolvedAgentDir = resolve(
 		normalizeConfiguredPath(agentDir) ?? agentDir,
@@ -155,6 +143,7 @@ export function getPiConfiguredShellPath(
 		projectTrusted,
 	});
 	const shellPath = settings.getShellPath();
+	if (settings.drainErrors().length > 0) return shellPath;
 	if (globalStamp !== undefined && projectStamp !== undefined) {
 		shellPathCache.delete(cacheKey);
 		shellPathCache.set(cacheKey, { globalStamp, projectStamp, shellPath });

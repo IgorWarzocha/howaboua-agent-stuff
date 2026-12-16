@@ -157,7 +157,7 @@ export function recordCodeModeToolkit(
 		catalog.map((tool) => codeModeGlobalName(tool.name)),
 	);
 	const tools: ToolkitTool[] = discoverable
-		.map((tool) => toolkitToolEntry(tool))
+		.map(toolkitToolEntry)
 		.sort((left, right) => left.name.localeCompare(right.name));
 	const namespaces = Object.fromEntries(
 		discoverable
@@ -279,15 +279,12 @@ export function recordCodeModeToolkit(
 		rootId: previous?.rootId ?? id,
 		compactionId,
 		content,
-		tools: tools.map((tool) => ({ ...tool })),
+		tools,
 		namespaces,
 		unlisted,
 	} satisfies ToolkitUpdate);
 	return true;
 }
-
-const toolContractCache = new WeakMap<CodeModeToolDefinition, string>();
-const toolkitToolCache = new WeakMap<CodeModeToolDefinition, ToolkitTool>();
 
 function isEmptyDiscovery(tool: CodeModeToolDefinition): boolean {
 	return (
@@ -297,9 +294,8 @@ function isEmptyDiscovery(tool: CodeModeToolDefinition): boolean {
 }
 
 function toolkitToolEntry(tool: CodeModeToolDefinition): ToolkitTool {
-	const cached = toolkitToolCache.get(tool);
-	if (cached !== undefined) return cached;
-	const entry: ToolkitTool = {
+	// A refresh can mutate a definition in place. Snapshot its current values.
+	return {
 		name: codeModeGlobalName(tool.name),
 		description: isEmptyDiscovery(tool)
 			? excerpt(
@@ -324,8 +320,6 @@ function toolkitToolEntry(tool: CodeModeToolDefinition): ToolkitTool {
 		contract: toolContract(tool),
 		namespace: tool.namespace?.name ?? "",
 	};
-	toolkitToolCache.set(tool, entry);
-	return entry;
 }
 
 function sameToolkitTool(left: ToolkitTool, right: ToolkitTool): boolean {
@@ -367,11 +361,9 @@ function sameToolkitSnapshot(
 }
 
 function toolContract(tool: CodeModeToolDefinition): string {
-	const cached = toolContractCache.get(tool);
-	if (cached !== undefined) return cached;
 	const contract = formatCodeModeToolContract(tool);
 	// Executor changes also invalidate custom-tool contracts without exposing command paths in context.
-	const hash = createHash("sha256")
+	return createHash("sha256")
 		.update(
 			"command" in tool
 				? JSON.stringify([
@@ -387,8 +379,6 @@ function toolContract(tool: CodeModeToolDefinition): string {
 					: contract,
 		)
 		.digest("hex");
-	toolContractCache.set(tool, hash);
-	return hash;
 }
 
 function excerpt(description: string): string {
