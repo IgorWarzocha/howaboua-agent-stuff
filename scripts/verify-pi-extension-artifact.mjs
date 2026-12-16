@@ -480,6 +480,8 @@ async function installRuntimeDependencies(packageRoot, isolatedRoot) {
 	const collect = (pkg) => {
 		const optionalPeers = pkg.peerDependenciesMeta ?? {};
 		for (const [name, range] of [
+			// loadLazyLocalModules exercises optional runtimes too.
+			...Object.entries(pkg.optionalDependencies ?? {}),
 			...Object.entries(pkg.dependencies ?? {}),
 			...Object.entries(pkg.peerDependencies ?? {}).filter(
 				([name]) =>

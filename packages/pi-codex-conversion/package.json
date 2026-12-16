@@ -128,10 +128,12 @@
     "@howaboua/pi-codex-wire": "0.1.1",
     "acorn": "8.19.0",
     "proxy-from-env": "2.1.0",
-    "psychoscript": "0.20.0",
     "smol-toml": "1.9.1",
     "undici": "8.14.0",
     "web-tree-sitter": "0.27.2"
+  },
+  "optionalDependencies": {
+    "psychoscript": "0.20.0"
   },
   "engines": {
     "node": ">=22.19.0"

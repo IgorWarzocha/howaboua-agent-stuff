@@ -1,4 +1,7 @@
-import type { ExecutionMode } from "../../adapter/activation/execution-mode.ts";
+import {
+	executionModeIssue,
+	type ExecutionMode,
+} from "../../adapter/activation/execution-mode.ts";
 
 type Rating = 1 | 2 | 3 | 4 | 5;
 
@@ -63,6 +66,8 @@ export function executionModeDescription(
 	mode: ExecutionMode,
 	width: number,
 ): string {
+	const issue = executionModeIssue(mode);
+	if (issue) return issue;
 	const ratings = modes[mode];
 	const stacked = width < 46;
 	const row = (left: string, first: Rating, right: string, second: Rating) =>

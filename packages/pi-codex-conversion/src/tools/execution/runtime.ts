@@ -1,4 +1,5 @@
 import {
+	executionModeIssue,
 	isCodeBindingsExecutionMode,
 	isNotebookExecutionMode,
 } from "../../adapter/activation/execution-mode.ts";
@@ -363,6 +364,8 @@ export class SharedCodeModeRuntime {
 		ctx: unknown,
 		kind: Exclude<CodeModeExecutionKind, "code">,
 	): Promise<CodeModeExecutionClient> {
+		const issue = executionModeIssue(kind);
+		if (issue) return Promise.reject(new Error(issue));
 		const options = this.activeProviders(ctx)
 			.find((provider) => provider.executionClientOptions)
 			?.executionClientOptions?.(ctx);

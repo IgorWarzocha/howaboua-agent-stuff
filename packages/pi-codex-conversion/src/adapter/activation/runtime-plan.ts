@@ -2,6 +2,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isPreferredToolkitModel } from "../prompt/model-support.ts";
 import type { CodexConversionConfig } from "./config.ts";
 import {
+	executionModeIssue,
 	isNotebookExecutionMode,
 	type ExecutionMode,
 } from "./execution-mode.ts";
@@ -22,6 +23,7 @@ interface RuntimePlanBase {
 export interface InactiveRuntimePlan extends RuntimePlanBase {
 	kind: "inactive";
 	missingToolNames?: string[];
+	modeIssue?: string;
 	toolNames: [];
 	autoReasoning: false;
 }
@@ -55,6 +57,15 @@ export function resolveAdapterRuntimePlan(
 	const base = { ownedToolNames: ALL_CODEX_ADAPTER_TOOL_NAMES };
 	if (!active)
 		return { ...base, kind: "inactive", toolNames: [], autoReasoning: false };
+	const modeIssue = executionModeIssue(kind);
+	if (modeIssue)
+		return {
+			...base,
+			kind: "inactive",
+			toolNames: [],
+			autoReasoning: false,
+			modeIssue,
+		};
 	const supportsMidConvoEffort = Boolean(
 		(model.compat as { supportsMidConvoEffort?: boolean } | undefined)
 			?.supportsMidConvoEffort,

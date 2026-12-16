@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+
 // Retained only so old session entries remain display-only during replay.
 export const EXECUTION_MODE_SESSION_ENTRY =
 	"pi-codex-conversion-execution-mode";
@@ -18,6 +20,22 @@ export const EXECUTION_MODE_LABELS = {
 	"psychoscript-notebook": "Psychoscript Notebook",
 	ts: "TS Notebook",
 } as const satisfies Record<ExecutionMode, string>;
+
+export function executionModeIssue(mode: ExecutionMode): string | undefined {
+	if (mode !== "psychoscript" && mode !== "psychoscript-notebook") return;
+	const bun = process.versions["bun"];
+	if (
+		bun
+			? bun.localeCompare("1.4.0", "en", { numeric: true }) < 0
+			: Number.parseInt(process.versions.node, 10) < 24
+	)
+		return "Psychoscript requires Node.js 24+ or Bun 1.4+. Upgrade or choose VM Code in /codex.";
+	try {
+		createRequire(import.meta.url).resolve("psychoscript");
+	} catch {
+		return "Psychoscript is missing. Reinstall Pi Codex Conversion with optional dependencies or choose VM Code in /codex.";
+	}
+}
 
 export function isNotebookExecutionMode(
 	mode: ExecutionMode | "inactive" | undefined,

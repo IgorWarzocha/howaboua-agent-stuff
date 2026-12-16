@@ -7,6 +7,7 @@ import type { CodexConversionConfig } from "../../../adapter/activation/config.t
 import {
 	EXECUTION_MODE_LABELS,
 	executionModeFromLabel,
+	executionModeIssue,
 } from "../../../adapter/activation/execution-mode.ts";
 import type { CodexSettingsScreenOptions } from "../screen.ts";
 import { openCodexConfigInExternalEditor } from "../config-editor.ts";
@@ -78,7 +79,9 @@ export function createSettingsConfiguration(
 								},
 								label: "Execution mode",
 								currentValue: EXECUTION_MODE_LABELS[draft.executionMode],
-								values: Object.values(EXECUTION_MODE_LABELS),
+								values: Object.values(EXECUTION_MODE_LABELS).filter(
+									(label) => !executionModeIssue(executionModeFromLabel(label)),
+								),
 							},
 							update: (value: string, current: CodexConversionConfig) => ({
 								...current,

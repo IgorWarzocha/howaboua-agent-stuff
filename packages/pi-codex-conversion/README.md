@@ -9,7 +9,7 @@ For the argument and token numbers, read [How I gave Pi 17 tools without loading
 ## What you get
 
 - Codex-shaped shell, patch and image tools
-- tools composed in one-shot JavaScript, conversation-local VM Code or a persistent TypeScript notebook
+- tools composed in JavaScript cells or persistent notebooks, with optional strict TypeScript checks
 - foreground, background and interactive shell sessions with resumable output
 - optional image descriptions for text-only models using a vision model you choose
 - compact Pi-native rendering, status and background-shell controls
@@ -30,7 +30,7 @@ Install [Pi Live Voice](../pi-live-voice) for realtime voice, dictation and remo
 pi install npm:@howaboua/pi-codex-conversion
 ```
 
-Requires the latest Pi release and Node.js 22.19 or newer. Native helpers for macOS, Linux and Windows are bundled for x64 and arm64. TS Notebook has [narrower platform support](#code-mode-and-custom-tools).
+Requires the latest Pi release and Node.js 22.19 or newer. Both [Psychoscript modes](#psychoscript) require Node.js 24+ or Bun 1.4+. Native helpers for macOS, Linux and Windows are bundled for x64 and arm64. TS Notebook has [narrower platform support](#code-mode-and-custom-tools).
 
 Open `/codex` after installation. Scoped models use **VM Code** by default.
 
@@ -52,17 +52,19 @@ Saved **Structured** settings switch to **VM Code** automatically. If your old s
 
 Choose an execution mode under `/codex` → **General**:
 
-| Mode | How the model uses tools |
-| --- | --- |
-| **VM Code** | Composes tools in one JavaScript context kept for the conversation. |
-| **Code** | Composes tools in one-shot JavaScript cells through `exec`, with `wait` for longer work. |
-| **TS Notebook** | Uses a persistent TypeScript notebook with strict checking before execution and Node APIs. |
+| Mode                      | How the model uses tools                                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **VM Code**               | Composes tools in one JavaScript context kept for the conversation.                                  |
+| **Code**                  | Composes tools in one-shot JavaScript cells through `exec`, with `wait` for longer work.             |
+| **Psychoscript Code**     | Reuses JavaScript bindings between calls and moves large idle values to disk.                        |
+| **Psychoscript Notebook** | Accepts TypeScript syntax without type checking. Supports checkpoints and concurrent isolated cells. |
+| **TS Notebook**           | Uses a persistent TypeScript notebook with strict checking before execution and Node APIs.           |
 
 Code starts fresh for each cell. VM Code keeps `let`, `const`, `function` and `class` bindings for the conversation, without notebook controls or a saved heap. TS Notebook retains state between cells and provides notebook management controls. See [execution modes](#code-mode-and-custom-tools) below.
 
 Under **Model scope**, choose **Automatic (Codex and GPT)**, **All providers**, or **Selected models**. Use **Current model** to turn Codex tools **On** or **Off** for the model selected in Pi. **Default** follows the scope. With **Selected models**, only models with an **On** rule use Codex tools. Other models keep Pi's default tool behaviour.
 
-Pi tool allowlists and exclusions still apply. VM Code and Code require `exec` and `wait`. TS Notebook also requires `notebook`. If a required tool is unavailable, Codex tools stay inactive.
+Pi tool allowlists and exclusions still apply. All modes require `exec` and `wait`. Both notebooks also require `notebook`. If a required tool is unavailable, Codex tools stay inactive.
 
 The Codex toolset reads files through the shell and edits with `apply_patch`. If a replacement is unavailable, the corresponding selected Pi tools remain available inside `exec`.
 
@@ -77,12 +79,12 @@ Background shells survive context compaction and Notes rollover. The agent recei
 
 `/codex` saves changes immediately. Changes made during a run apply after it settles.
 
-| Tab | Covers |
-| --- | --- |
+| Tab     | Covers                                                                             |
+| ------- | ---------------------------------------------------------------------------------- |
 | General | Settings scope, execution mode, model scope, compact system prompt, time reminders |
-| Tools | Auto reasoning, image description fallback and model |
-| Display | Status line, custom tool labels, tool details, background shells |
-| About | GitHub, changelog, Discord, issues |
+| Tools   | Auto reasoning, image description fallback and model                               |
+| Display | Status line, custom tool labels, tool details, background shells                   |
+| About   | GitHub, changelog, Discord, issues                                                 |
 
 Open a tab directly with commands such as `/codex tools` or `/codex display`.
 
@@ -127,6 +129,14 @@ In TS Notebook, ask your agent to inspect, save, load or clean up notebook state
 
 If you used Deno Notebook, follow the [recovery and cleanup guide](../../docs/deno-to-ts-notebook.md). The old mode setting now selects TS Notebook, but Deno notebooks and profiles are not imported or deleted.
 
+### Psychoscript
+
+Both modes run confined JavaScript. Use tools for host operations. Large idle values move to disk in either mode. Choose **Psychoscript Notebook** to save and restore checkpoints or run isolated cells. Choose **TS Notebook** instead if you need type checking or Node APIs.
+
+Reset clears the current notebook’s bindings. It keeps named profiles and leaves shared data on disk because another live notebook may still need it.
+
+If the Psychoscript modes are missing from `/codex`, run Pi under Node.js 24+ or Bun 1.4+ and reinstall Pi Codex Conversion with optional dependencies enabled. If you already saved a Psychoscript mode, Codex tools stay inactive until you meet those requirements or choose another mode under **General**. Your saved choice is preserved.
+
 ### TS Notebook
 
 Select **TS Notebook** for strict TypeScript checking, retained type declarations, Node and Web APIs, and imports from local files or packages. Invalid code and tool arguments are rejected before execution. New npm dependencies require user approval.
@@ -160,7 +170,7 @@ Existing QuickJS Code settings (`js`) select VM Code automatically. Use **Code**
 
 ### Extension tools and MCP
 
-Installed Pi tools and enabled MCP servers are available inside Code, VM Code and TS Notebook. Configure MCP servers through Pi. Existing permissions, tool restrictions and disabled servers still apply.
+Installed Pi tools and enabled MCP servers are available in all execution modes. Configure MCP servers through Pi. Existing permissions, tool restrictions and disabled servers still apply.
 
 Each MCP server has one binding. For a server named `github`, `tools.mcp__github()` lists its tools. Pass `{tool}` to see a tool's arguments, or `{tool, args}` to call it. Use `args: {}` for a call with no arguments.
 
