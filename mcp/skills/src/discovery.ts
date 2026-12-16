@@ -24,6 +24,7 @@ export interface CatalogSkill {
 	path: string;
 	// Pi can supply metadata without loading the body.
 	body?: string;
+	standalone?: boolean;
 }
 
 export function directoryEntries(directory: string): Dirent[] {
@@ -168,7 +169,8 @@ function loadSkill(
 
 	const fileStat = statFile(readTarget);
 	if (!fileStat) return standalone ? null : undefined;
-	watchedFiles.push(fileStat);
+	// Watch the catalog path so retargeting an intermediate link invalidates discovery.
+	watchedFiles.push({ ...fileStat, path: resolvedPath });
 
 	const cacheKey = `${standalone ? "s" : "p"}:${readTarget}:${label}:${packageName}`;
 	const cached = parsedSkillCache.get(cacheKey);
@@ -185,6 +187,7 @@ function loadSkill(
 			category,
 			directory: resolvedDir,
 			path: resolvedPath,
+			standalone,
 		};
 	}
 
@@ -222,6 +225,7 @@ function loadSkill(
 		category,
 		directory: resolvedDir,
 		path: resolvedPath,
+		standalone,
 	};
 }
 

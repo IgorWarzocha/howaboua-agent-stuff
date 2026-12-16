@@ -258,32 +258,17 @@ function mightContainReference(skill: CatalogSkill, name: string): boolean {
 	const skillRelative = stripPathPrefix(normalized, `${skill.name}/`);
 	if (!skillRelative || skillRelative.split("/").some((seg) => seg === ".."))
 		return false;
-	const hasMdExt = /\.md$/i.test(skillRelative);
-	const stem = withoutMarkdownSuffix(skillRelative);
-	const explicitRefs = skillRelative.toLowerCase().startsWith("references/");
-	const refRel = explicitRefs
-		? skillRelative.slice("references/".length)
-		: skillRelative;
-	const refStem = withoutMarkdownSuffix(refRel);
-	const candidates = explicitRefs
-		? hasMdExt
-			? [join(skill.directory, "references", refRel)]
-			: [
-					join(skill.directory, "references", `${refStem}.md`),
-					join(skill.directory, "references", `${refStem}.MD`),
-				]
-		: hasMdExt
-			? [
-					join(skill.directory, "references", refRel),
-					join(skill.directory, skillRelative),
-				]
-			: [
-					join(skill.directory, "references", `${refStem}.md`),
-					join(skill.directory, "references", `${refStem}.MD`),
-					join(skill.directory, `${stem}.md`),
-					join(skill.directory, `${stem}.MD`),
-				];
-	return candidates.some((candidate) => existsSync(candidate));
+	for (const stem of referenceCandidates(name, skill)) {
+		for (const extension of [".md", ".MD", ".Md", ".mD"]) {
+			const file = stem + extension;
+			if (
+				existsSync(join(skill.directory, file)) ||
+				existsSync(join(skill.directory, "references", file))
+			)
+				return true;
+		}
+	}
+	return false;
 }
 
 function unknownReferenceForSkill(name: string, skill: CatalogSkill): never {

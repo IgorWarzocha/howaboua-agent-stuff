@@ -7,7 +7,11 @@ import {
 	entryKind,
 	isWithin,
 } from "./discovery.js";
-import { parseSkillDocument, validateSkill } from "./skill-document.js";
+import {
+	parseSkillDocument,
+	parseStandaloneSkillDocument,
+	validateSkill,
+} from "./skill-document.js";
 
 function withoutMarkdownSuffix(name: string): string {
 	return name.replace(/\.md$/i, "");
@@ -258,32 +262,17 @@ function mightContainReference(skill: CatalogSkill, name: string): boolean {
 	const skillRelative = stripPathPrefix(normalized, `${skill.name}/`);
 	if (!skillRelative || skillRelative.split("/").some((seg) => seg === ".."))
 		return false;
-	const hasMdExt = /\.md$/i.test(skillRelative);
-	const stem = withoutMarkdownSuffix(skillRelative);
-	const explicitRefs = skillRelative.toLowerCase().startsWith("references/");
-	const refRel = explicitRefs
-		? skillRelative.slice("references/".length)
-		: skillRelative;
-	const refStem = withoutMarkdownSuffix(refRel);
-	const candidates = explicitRefs
-		? hasMdExt
-			? [join(skill.directory, "references", refRel)]
-			: [
-					join(skill.directory, "references", `${refStem}.md`),
-					join(skill.directory, "references", `${refStem}.MD`),
-				]
-		: hasMdExt
-			? [
-					join(skill.directory, "references", refRel),
-					join(skill.directory, skillRelative),
-				]
-			: [
-					join(skill.directory, "references", `${refStem}.md`),
-					join(skill.directory, "references", `${refStem}.MD`),
-					join(skill.directory, `${stem}.md`),
-					join(skill.directory, `${stem}.MD`),
-				];
-	return candidates.some((candidate) => existsSync(candidate));
+	for (const stem of referenceCandidates(name, skill)) {
+		for (const extension of [".md", ".MD", ".Md", ".mD"]) {
+			const file = stem + extension;
+			if (
+				existsSync(join(skill.directory, file)) ||
+				existsSync(join(skill.directory, "references", file))
+			)
+				return true;
+		}
+	}
+	return false;
 }
 
 function unknownReferenceForSkill(name: string, skill: CatalogSkill): never {
@@ -405,12 +394,19 @@ export interface SkillReadOutput {
 
 function readSkillBody(skill: CatalogSkill): string {
 	if (skill.body !== undefined) return skill.body;
-	const { body } = parseSkillDocument(
-		readFileSync(skill.path, "utf8"),
-		skill.packageName,
-	);
-	validateSkill({ ...skill, body });
-	return body;
+	const target = realpathSync(skill.path);
+	if (skill.standalone && !isWithin(realpathSync(skill.directory), target))
+		throw new Error(
+			`${skill.packageName}: skill document is outside the skill directory`,
+		);
+	const parse = skill.standalone
+		? parseStandaloneSkillDocument
+		: parseSkillDocument;
+	const document = parse(readFileSync(target, "utf8"), skill.packageName);
+	if (!document)
+		throw new Error(`${skill.packageName}: model invocation is disabled`);
+	validateSkill({ ...skill, body: document.body });
+	return document.body;
 }
 
 function formatSelections(
