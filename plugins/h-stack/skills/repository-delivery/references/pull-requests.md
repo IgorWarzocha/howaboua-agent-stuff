@@ -50,7 +50,9 @@ Before publishing or updating, compare title and body with the final diff. Corre
 
 ## GitHub PR artifacts
 
-When publishing a PR or update, use a PR artifact for evidence reviewers can inspect better outside the body: a before/after comparison, benchmark, trace or visual walkthrough. Skip routine check summaries. Keep conclusions, risks and essential results in the PR itself. The Artifacts tab may require **Feature preview → Pull Request Artifacts**.
+Default to PR artifacts for substantial review evidence when opening or updating a GitHub PR: before/after comparisons, benchmarks, traces and visual walkthroughs. Skip artifacts for routine check summaries. Keep conclusions, risks and essential results in the PR itself.
+
+If the artifact link opens the PR overview, check **Feature preview → Pull Request Artifacts**. HTML may open as source. Inspect it before selecting **Preview**; previewing can run code.
 
 1. Verify the publishing account and remote PR head. Use the full SHA actually tested, not an unpushed checkout. Remove secrets, private paths and unrelated data.
 2. With GitHub’s `github/gh-pr-artifact` extension, check `gh pr-artifact list PR_URL --commit all`. Publish `gh pr-artifact publish PR_URL "report.html#Review evidence" --commit FULL_SHA` or use a Markdown file with `--attach` for referenced media. Choose a descriptive, stable name. Reusing your name and format creates a new version.
