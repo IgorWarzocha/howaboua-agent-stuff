@@ -6,11 +6,11 @@
     "inputsSha256": "660cc9fe242b7e144da449c7277477057bfd0c377db10b7610ab1c5b08fda3e8"
   },
   "binary": {
-    "sha256": "cd7abb265d23ae3ff7f1175aa470938de67974d59e8fb81cf5c616e793ee0e9a"
+    "sha256": "cd7fe84bbd935d680065d7f063e6a425f25386b9275cc464c9d05bdf36868a5c"
   },
   "build": {
     "target": "x86_64-unknown-linux-gnu",
-    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)",
-    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05) (Arch Linux rust 1:1.100.1-1)"
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
   }
 }

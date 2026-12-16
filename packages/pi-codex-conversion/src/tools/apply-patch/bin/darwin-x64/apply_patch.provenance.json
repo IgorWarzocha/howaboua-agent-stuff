@@ -3,10 +3,10 @@
   "source": {
     "repository": "openai/codex",
     "revision": "83086188ae0614bd882818ff1aa23f3194962012",
-    "inputsSha256": "35c2a982b114384b33a76710de3769327cf191fd761bdf68b202568825f2ae4c"
+    "inputsSha256": "660cc9fe242b7e144da449c7277477057bfd0c377db10b7610ab1c5b08fda3e8"
   },
   "binary": {
-    "sha256": "ed74d1700dac7f9f4f6f994ce5ca7ed71aa2aa6852417b0257ff7bde5daeb583"
+    "sha256": "db02ee6f1e0b0d1f1764a470e514ea9a8530c162afe24369706f0fe30dd4519c"
   },
   "build": {
     "target": "x86_64-apple-darwin",
