@@ -2,6 +2,6 @@
 "@howaboua/pi-codex-provider": patch
 ---
 
-- Added Intelligent prewarming (off by default). Codex can open a WebSocket at session start while you type, without sending a prompt.
-- Reduced per-turn latency and CPU overhead during streaming, usage recording, session continuity checks, post-compaction replay, and image hashing.
-- The status line now shows time until each usage limit resets in days, hours or minutes.
+- **Intelligent prewarming** can open a Codex connection while you type, without sending a prompt. It’s off by default.
+- The status line shows how long until each quota resets, in days, hours or minutes.
+- Codex uses less CPU while streaming replies and recording usage. Replayed requests no longer bring back fields removed since the previous response.

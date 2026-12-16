@@ -2,4 +2,5 @@
 "@howaboua/agent-comms-core": patch
 ---
 
-- Added sequence-ordered SQLite indexes, batched thread metadata queries, indexed agent-subtree notes queries, metadata-only notes listings, linear-time page packing, and single-pass UTF-8 page slicing and case folding to cut query, read, and polling latency.
+- Large Notes and Board archives load pages faster. Notes listings no longer read every note’s contents, and byte counts stay accurate when older clients edit notes.
+- Filtering Notes to a small agent subtree is faster. Searches that match many notes in a broad subtree can take longer.

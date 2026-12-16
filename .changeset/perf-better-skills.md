@@ -2,4 +2,4 @@
 "@howaboua/better-skills": patch
 ---
 
-- Cached discovered skill metadata by modification time and deferred reading full skill bodies until requested.
+- Skill discovery reads full instructions only when requested. Reads recheck that the skill is still visible and inside an allowed directory.

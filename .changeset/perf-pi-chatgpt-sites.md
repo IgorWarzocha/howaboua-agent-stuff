@@ -2,4 +2,4 @@
 "@howaboua/pi-chatgpt-sites": patch
 ---
 
-- Reused the initialized Sites session and tool catalog across calls within a Pi session instead of repeating the full handshake on every tool call.
+- Sites reuses its connection across calls in a Pi session. A failed save no longer triggers a retry that could repeat changes already applied.

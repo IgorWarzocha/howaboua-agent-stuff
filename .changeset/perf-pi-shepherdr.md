@@ -2,6 +2,5 @@
 "@howaboua/pi-shepherdr": patch
 ---
 
-- Reduced CPU, disk, and RPC overhead when monitoring active worker sessions by using bounded prefix verification, persistent framed Core connections, and filtered event subscriptions.
-- Worker notices still arrive when the set of monitored sessions changes. Core requests keep their original timeout across connection setup and protocol fallback.
-- Replaced blocking synchronous Git calls during reviewer launches with parallel async checks so Pi stays responsive on large repositories.
+- Monitoring active workers uses less CPU and disk I/O. Worker notices keep arriving when the set of monitored sessions changes.
+- Starting a reviewer in a large repository no longer blocks Pi while Git checks the working tree.

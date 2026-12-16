@@ -2,4 +2,4 @@
 "@howaboua/pi-google-interactions-provider-beta": patch
 ---
 
-- Reduced per-turn overhead by skipping duplicate developer-history projection when session context is unchanged.
+- Turns use less CPU when the session’s developer messages haven’t changed.

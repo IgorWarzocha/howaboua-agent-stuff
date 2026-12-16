@@ -2,4 +2,4 @@
 "@howaboua/agent-comms": patch
 ---
 
-- Reused persistent SQLite connections across requests and added conditional `304 Not Modified` polling with Notes UI diffing to reduce CPU, disk, and browser churn.
+- The Notes viewer skips unchanged responses and updates only the entries that changed. Repeated requests reuse database connections.
