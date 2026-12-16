@@ -6,6 +6,7 @@ export interface ExecOutputSessionState {
 	buffer: string;
 	bufferStartOffset: number;
 	emittedOffset: number;
+	unreadGapOffset?: number | undefined;
 }
 
 function maxCharsForTokens(
@@ -163,7 +164,7 @@ export function generateChunkId(): string {
 export function truncateOutput(
 	text: string,
 	maxOutputTokens?: number,
-	originalCharCount = text.length,
+	originalCharCount: number | null = text.length,
 ): {
 	output: string;
 	original_token_count?: number | undefined;
@@ -171,14 +172,15 @@ export function truncateOutput(
 } {
 	if (text.length === 0 && originalCharCount === 0) return { output: "" };
 	const maxChars = maxCharsForTokens(maxOutputTokens);
-	const originalTokenCount = Math.ceil(
-		Math.max(text.length, originalCharCount) / 4,
-	);
 	const output =
 		text.length <= maxChars ? text : truncateToTail(text, maxChars).output;
+	// The native ring reports missing chunks, not their byte lengths.
+	if (originalCharCount === null) return { output, truncated: true };
 	return {
 		output,
-		original_token_count: originalTokenCount,
+		original_token_count: Math.ceil(
+			Math.max(text.length, originalCharCount) / 4,
+		),
 		...(output.length < originalCharCount ? { truncated: true } : {}),
 	};
 }
@@ -186,13 +188,15 @@ export function truncateOutput(
 function outputSince(
 	session: ExecOutputSessionState,
 	offset: number,
-): { text: string; originalCharCount: number; endOffset: number } {
+): { text: string; originalCharCount: number | null } {
 	const endOffset = session.bufferStartOffset + session.buffer.length;
 	const startOffset = Math.max(offset, session.bufferStartOffset);
 	return {
 		text: session.buffer.slice(startOffset - session.bufferStartOffset),
-		originalCharCount: Math.max(0, endOffset - offset),
-		endOffset,
+		originalCharCount:
+			session.unreadGapOffset !== undefined && session.unreadGapOffset >= offset
+				? null
+				: Math.max(0, endOffset - offset),
 	};
 }
 
@@ -200,17 +204,17 @@ export function consumeOutput(
 	session: ExecOutputSessionState,
 	maxOutputTokens?: number,
 ): ReturnType<typeof truncateOutput> {
-	const output = outputSince(session, session.emittedOffset);
-	session.emittedOffset = output.endOffset;
-	return truncateOutput(output.text, maxOutputTokens, output.originalCharCount);
+	const result = peekUnconsumedOutput(session, maxOutputTokens);
+	session.emittedOffset = session.bufferStartOffset + session.buffer.length;
+	session.unreadGapOffset = undefined;
+	return result;
 }
 
 export function peekUnconsumedOutput(
 	session: ExecOutputSessionState,
 	maxOutputTokens?: number,
 ): ReturnType<typeof truncateOutput> {
-	const output = outputSince(session, session.emittedOffset);
-	return truncateOutput(output.text, maxOutputTokens, output.originalCharCount);
+	return peekOutputSince(session, session.emittedOffset, maxOutputTokens);
 }
 
 export function peekOutputSince(
