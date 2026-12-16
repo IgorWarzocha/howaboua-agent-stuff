@@ -1,3 +1,25 @@
+export const HEADER_BYTES = 9;
+
+export function encodeFrame(
+	channel: number,
+	kind: number,
+	payload: Buffer,
+): Buffer {
+	const header = Buffer.allocUnsafe(HEADER_BYTES);
+	header.writeUInt32LE(channel, 0);
+	header.writeUInt8(kind, 4);
+	header.writeUInt32LE(payload.length, 5);
+	return Buffer.concat([header, payload]);
+}
+
+export function decodeFrameHeader(header: Buffer) {
+	return {
+		channel: header.readUInt32LE(0),
+		kind: header.readUInt8(4),
+		length: header.readUInt32LE(5),
+	};
+}
+
 export type CoreObject = Record<string, unknown>;
 
 export interface CoreSnapshot {

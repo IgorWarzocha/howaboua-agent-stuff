@@ -2,6 +2,9 @@ import { Socket } from "node:net";
 import {
 	type CoreNotification,
 	type CoreObject,
+	decodeFrameHeader,
+	encodeFrame,
+	HEADER_BYTES,
 	notification,
 	object,
 	response,
@@ -51,16 +54,7 @@ function timedOut(): Error {
 }
 
 const MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
-const HEADER_BYTES = 9;
 const HANDSHAKE_MAX_BYTES = 64 * 1024;
-
-function encodeFrame(channel: number, kind: number, payload: Buffer): Buffer {
-	const header = Buffer.allocUnsafe(HEADER_BYTES);
-	header.writeUInt32LE(channel, 0);
-	header.writeUInt8(kind, 4);
-	header.writeUInt32LE(payload.length, 5);
-	return Buffer.concat([header, payload]);
-}
 
 function aborted(signal?: AbortSignal): Error {
 	const error = new Error("Core connection cancelled", {
@@ -403,10 +397,7 @@ class FramedConnection {
 				this.resolveReady();
 			}
 			while (this.bufferedBytes >= HEADER_BYTES && !this.ended) {
-				const header = this.peekHeader();
-				const channel = header.readUInt32LE(0);
-				const kind = header.readUInt8(4);
-				const length = header.readUInt32LE(5);
+				const { channel, kind, length } = decodeFrameHeader(this.peekHeader());
 				if (length > MAX_MESSAGE_BYTES) {
 					throw new Error("Core JSON-RPC message exceeds 32 MiB");
 				}

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { BridgeError, exceptionResult } from './errors.mjs';
 import { terminal } from './core-routing.mjs';
 import { inspectJob, sessionPath } from './job-reader.mjs';
+import { remoteWorkingCache } from './remote-working-cache.mjs';
 
 export const digest = text => createHash('sha256').update(text).digest('hex');
 
@@ -121,27 +122,13 @@ export async function dispatch(ctx, store, { job, prompt, expected = 'idle', sta
   return store.save(job, refused.includes(result.code) ? 'failed' : 'uncertain', result.code);
 }
 
-const REMOTE_WORKING_INSPECT_MS = 8000;
-const remoteObserveState = new Map();
-
-function noteRemoteObserve(job, turn, status) {
-  if (job.machine_id === 'local') return;
-  if (status !== 'working') {
-    remoteObserveState.delete(job.id);
-    return;
-  }
-  remoteObserveState.set(job.id, { at: Date.now(), turn, status });
-  if (remoteObserveState.size > 256) {
-    const oldest = remoteObserveState.keys().next().value;
-    if (oldest !== undefined) remoteObserveState.delete(oldest);
-  }
-}
+const remoteObserveState = remoteWorkingCache();
 
 export async function observe(ctx, job, signal, { background = false } = {}) {
   let prefetchedRecord;
   if (background && job.machine_id !== 'local' && job.state === 'running' && job.cursor?.user) {
-    const previous = remoteObserveState.get(job.id);
-    if (previous && previous.status === 'working' && Date.now() - previous.at < REMOTE_WORKING_INSPECT_MS) {
+    const previous = remoteObserveState.recent(job.id);
+    if (previous) {
       const pane = await ctx.coreBackend.pane(job.pane_id.slice(5), signal);
       const record = await terminal(ctx, pane, signal);
       prefetchedRecord = record;
@@ -181,7 +168,7 @@ export async function observe(ctx, job, signal, { background = false } = {}) {
     return cursor.retry ? ['failed', 'assistant_error'] : ['uncertain', 'target_error'];
   }
   if (cursor.user) {
-    noteRemoteObserve(job, record.turn, record.status.state);
+    remoteObserveState.note(job, record.turn, record.status.state);
     return record.status.state === 'working' ? ['running'] : ['uncertain', 'no_final_reply'];
   }
   remoteObserveState.delete(job.id);

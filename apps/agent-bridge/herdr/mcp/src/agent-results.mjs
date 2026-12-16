@@ -1,31 +1,16 @@
 import { getAgent } from './agent-dispatch.mjs';
 import { BridgeError } from './errors.mjs';
 import { inspectJob, readAnswer } from './job-reader.mjs';
+import { remoteWorkingCache } from './remote-working-cache.mjs';
 import { tracking } from './job-store.mjs';
 
 const captureFailures = new Set(['interleaved', 'incomplete_record', 'missing_reply', 'empty_reply', 'reply_unavailable']);
-const REMOTE_WORKING_INSPECT_MS = 8000;
-const remoteInspectState = new Map();
+const remoteInspectState = remoteWorkingCache();
 
 function shouldThrottleRemoteWorkingInspect(job, turn, status, background) {
   if (!background || status !== 'working' || job.machine_id === 'local') return false;
-  const previous = remoteInspectState.get(job.id);
-  if (!previous) return false;
-  if (previous.turn !== turn || previous.status !== status) return false;
-  return Date.now() - previous.at < REMOTE_WORKING_INSPECT_MS;
-}
-
-function noteRemoteInspect(job, turn, status) {
-  if (job.machine_id === 'local') return;
-  if (status !== 'working') {
-    remoteInspectState.delete(job.id);
-    return;
-  }
-  remoteInspectState.set(job.id, { at: Date.now(), turn, status });
-  if (remoteInspectState.size > 256) {
-    const oldest = remoteInspectState.keys().next().value;
-    if (oldest !== undefined) remoteInspectState.delete(oldest);
-  }
+  const previous = remoteInspectState.recent(job.id);
+  return previous !== undefined && previous.turn === turn;
 }
 
 export function agentReceipt({ id, request, pane_id, machine_id, runtime, workspace, state, reason,
@@ -62,7 +47,7 @@ export async function observeAgent(ctx, job, signal, { background = false } = {}
           !shouldThrottleRemoteWorkingInspect(job, record.turn, status, background)) {
         try {
           job.cursor = (await inspectJob(ctx, job, signal)).cursor;
-          noteRemoteInspect(job, record.turn, status);
+          remoteInspectState.note(job, record.turn, status);
         } catch (error) {
           if (!(error instanceof BridgeError) || signal.aborted) throw error;
         }

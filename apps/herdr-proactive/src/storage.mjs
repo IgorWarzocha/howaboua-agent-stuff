@@ -168,6 +168,19 @@ function validateControl(value, path) {
 	return value;
 }
 
+function withControlReader(path, existingDatabase, read) {
+	if (existingDatabase) return read(existingDatabase);
+	const database = openWorkspaceDatabase(path, {
+		readOnly: true,
+		create: false,
+	});
+	try {
+		return read(database);
+	} finally {
+		database?.close();
+	}
+}
+
 export async function readControl(
 	coreId,
 	root,
@@ -175,22 +188,13 @@ export async function readControl(
 	existingDatabase = null,
 ) {
 	const path = workspaceDatabasePath(coreId, root, env);
-	const owned = !existingDatabase;
-	const database =
-		existingDatabase ??
-		openWorkspaceDatabase(path, {
-			readOnly: true,
-			create: false,
-		});
-	try {
+	return withControlReader(path, existingDatabase, (database) => {
 		const snapshot = database?.readControl() ?? {
 			value: { version: 1, policies: {}, reset: null },
 			revision: 0,
 		};
 		return { ...snapshot, value: validateControl(snapshot.value, path), path };
-	} finally {
-		if (owned) database?.close();
-	}
+	});
 }
 
 export function controlRevision(
@@ -199,18 +203,11 @@ export function controlRevision(
 	env = process.env,
 	existingDatabase = null,
 ) {
-	const owned = !existingDatabase;
-	const database =
-		existingDatabase ??
-		openWorkspaceDatabase(workspaceDatabasePath(coreId, root, env), {
-			readOnly: true,
-			create: false,
-		});
-	try {
-		return database?.readControlRevision() ?? 0;
-	} finally {
-		if (owned) database?.close();
-	}
+	return withControlReader(
+		existingDatabase ? null : workspaceDatabasePath(coreId, root, env),
+		existingDatabase,
+		(database) => database?.readControlRevision() ?? 0,
+	);
 }
 
 export async function editControl(coreId, root, edit, env = process.env) {
