@@ -56,7 +56,10 @@ export class BoardRuntime {
 		);
 		this.routing = new BoardRouting(
 			pi,
-			{ deliver: (request) => this.engine?.turns.deliver(request) ?? false },
+			{
+				deliver: (ctx, request) =>
+					this.engine?.turns.deliver(ctx, request) ?? false,
+			},
 			this.owner,
 			(ctx) => this.refresh(ctx),
 			availability,
@@ -67,6 +70,7 @@ export class BoardRuntime {
 			return this.refresh(ctx);
 		});
 		pi.on("session_shutdown", async () => {
+			this.owner.swarm.refresh();
 			this.engine?.summarizer.resetSession();
 			await this.owner.stopExternal();
 		});
@@ -176,6 +180,7 @@ export class BoardRuntime {
 	async refresh(ctx: ExtensionContext) {
 		const { binding: own, mode, setting } = resolveBoardIdentity(ctx);
 		const activeMode = mode !== "off";
+		this.owner.swarm.refresh(own);
 		if (activeMode) await this.ensureEngine();
 		// Native Pi also needs projection of saved briefings while Board is off.
 		if (
@@ -315,6 +320,9 @@ export class BoardRuntime {
 	private requireEngine() {
 		if (!this.engine) throw new Error("Board is not ready");
 		return this.engine;
+	}
+	get swarm(): Pick<BoardOwner["swarm"], "start" | "join" | "stop" | "thread"> {
+		return this.owner.swarm;
 	}
 	get adapter() {
 		return this.routing.adapter;

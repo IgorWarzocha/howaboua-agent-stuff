@@ -111,6 +111,9 @@ export async function spawnAgent(
 			attributedMessage.context = [
 				attributedMessage.context,
 				`Task context: board({action:"read",thread:${JSON.stringify(boardThreadId)}}). Subscribe to the thread to follow replies.`,
+				board.swarm?.thread === boardThreadId
+					? "Swarm: share decisions and blockers in that thread. Explicit notify wakes idle participants; use it only for needed action."
+					: undefined,
 			]
 				.filter(Boolean)
 				.join("\n\n");
@@ -178,6 +181,8 @@ export async function spawnAgent(
 						attributedMessage,
 					);
 					promptAccepted = true;
+					if (boardThreadId && boardShared?.agentName)
+						board.swarm?.join(boardThreadId, boardShared.agentName);
 					try {
 						await recordSpawn(started.agent, agentArgs, agentName, startParams);
 					} catch {

@@ -19,8 +19,48 @@ import type { BoardTurns } from "./turns.js";
 
 type Notice = Extract<BoardEnvelope, { operation: "board-notify" }>["notice"];
 
+class BoardSwarm {
+	private readonly participants = new Set<string>();
+	private root: string | undefined;
+	private task: string | undefined;
+	refresh(own?: BoardBinding) {
+		const root =
+			own?.enabled && !own.upstream && own.sessionId === own.rootSessionId
+				? own.agentName
+				: undefined;
+		if (root !== this.root) this.stop();
+		this.root = root;
+	}
+	get thread() {
+		return this.task;
+	}
+	start(thread: string) {
+		if (!this.root) throw new Error("Swarm requires a native Board owner");
+		this.stop();
+		this.participants.add(this.root);
+		this.task = thread;
+	}
+	join(thread: string, agent: string) {
+		if (thread === this.task) this.participants.add(agent);
+	}
+	stop() {
+		this.task = undefined;
+		this.participants.clear();
+	}
+	canWake(notice: Notice, target: string, notify: readonly string[]) {
+		return (
+			this.task === notice.thread_id &&
+			this.participants.has(notice.author) &&
+			this.participants.has(target) &&
+			(notify.includes(target) ||
+				(target === this.root && notify.includes("/root")))
+		);
+	}
+}
+
 /** Owner execution begins at membership validation; archive commit precedes delivery. */
 export class BoardOwner {
+	readonly swarm = new BoardSwarm();
 	private readonly getTurns: () => BoardTurns;
 	private readonly getSummarizer: () => BoardSummarizer;
 	private readonly adapter: () => BoardAdapter;
@@ -156,13 +196,15 @@ export class BoardOwner {
 			if (params.action === "status") {
 				if (params.status === "open")
 					this.getSummarizer().cancel(own.boardId, result.notice.thread_id);
-				else
+				else {
+					if (this.swarm.thread === result.notice.thread_id) this.swarm.stop();
 					this.getSummarizer().start(
 						ctx,
 						own,
 						result.notice.thread_id,
 						result.notice.message_id,
 					);
+				}
 			}
 			await this.dispatchNotice(
 				ctx,
@@ -171,6 +213,8 @@ export class BoardOwner {
 				active,
 				result.notice,
 				result.recipients,
+				undefined,
+				params.action === "reply" ? params.notify : undefined,
 			);
 		}
 		return result.value;
@@ -184,17 +228,19 @@ export class BoardOwner {
 		notice: Notice,
 		recipients: readonly string[],
 		signal?: AbortSignal,
+		notify?: readonly string[],
 	) {
 		for (let start = 0; start < recipients.length; start += 16) {
 			if (signal?.aborted) return;
 			await Promise.all(
 				recipients.slice(start, start + 16).map(async (target) => {
 					const turn = active.get(target);
-					if (!turn) return;
+					if (!turn && !(notify && this.swarm.canWake(notice, target, notify)))
+						return;
 					const route: string[] = [];
-					let member = directory.find(
-						(entry) => entry.sessionId === turn.sessionId,
-					);
+					let member = directory.find((entry) => entry.agentName === target);
+					if (!member) return;
+					const sessionId = member.sessionId;
 					while (
 						member &&
 						member.sessionId !== own.sessionId &&
@@ -214,7 +260,8 @@ export class BoardOwner {
 								boardId: own.boardId,
 								target,
 								route,
-								...turn,
+								sessionId,
+								turnId: turn?.turnId ?? null,
 								notice,
 							},
 							signal

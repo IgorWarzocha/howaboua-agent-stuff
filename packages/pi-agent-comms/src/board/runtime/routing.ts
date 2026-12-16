@@ -85,7 +85,8 @@ export class BoardRouting {
 		}
 		if (request.operation === "board-notify") {
 			if (!own.enabled || request.boardId !== own.boardId) return false;
-			if (request.target === own.agentName) return this.turns.deliver(request);
+			if (request.target === own.agentName)
+				return this.turns.deliver(ctx, request);
 			return this.routeNotice(ctx, request, signal);
 		}
 		return this.toOwner(ctx, request, signal);

@@ -67,11 +67,16 @@ export class BoardTurns {
 			await stop();
 			this.active.clear();
 		});
-		this.deliver = (request) => {
+		this.deliver = (ctx, request) => {
 			const current = this.current;
-			if (!current || current.turnId !== request.turnId || current.ctx.isIdle())
+			const wake = request.turnId === null;
+			if (
+				wake
+					? current || !ctx.isIdle() || externalNotice(request.notice)
+					: !current || current.turnId !== request.turnId || ctx.isIdle()
+			)
 				return false;
-			const own = binding(current.ctx);
+			const own = binding(ctx);
 			if (
 				!own.enabled ||
 				own.boardId !== request.boardId ||
@@ -81,7 +86,7 @@ export class BoardTurns {
 				return false;
 			if (externalNotice(request.notice))
 				return (
-					readSeen(current.ctx).includes(request.notice.message_id) ||
+					readSeen(ctx).includes(request.notice.message_id) ||
 					this.external.stage(request.notice)
 				);
 			const {
@@ -92,7 +97,7 @@ export class BoardTurns {
 				text_preview,
 				truncated,
 			} = request.notice;
-			// No await between running-turn check and steering. Never use the idle kickoff.
+			// No await between the idle/turn check and delivery.
 			sendPolicyMessage(
 				pi,
 				{
@@ -100,13 +105,13 @@ export class BoardTurns {
 					content: `Board post ${JSON.stringify({ message_id, channel_name, author, thread_id, text_preview, truncated })}`,
 					display: true,
 				},
-				{ deliverAs: "steer" },
+				wake ? { triggerTurn: true } : { deliverAs: "steer" },
 			);
-			seen(current.ctx, [request.notice.message_id]);
+			seen(ctx, [request.notice.message_id]);
 			return true;
 		};
 	}
-	readonly deliver: (request: NoticeEnvelope) => boolean;
+	readonly deliver: (ctx: ExtensionContext, request: NoticeEnvelope) => boolean;
 	deliverIdleExternal(ctx: ExtensionContext, notice: NoticeEnvelope["notice"]) {
 		this.external.deliverIdle(ctx, notice);
 	}

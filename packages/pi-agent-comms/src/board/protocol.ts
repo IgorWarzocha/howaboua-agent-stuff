@@ -92,7 +92,7 @@ const Protocol = union([
 			target: str(),
 			route: opt(arr(str())),
 			sessionId: str(),
-			turnId: str(),
+			turnId: union([str(), nul()]),
 			notice: NoticeSchema,
 		},
 		{ open: true },

@@ -46,7 +46,7 @@ The agent tool is always available in Pi, Code Mode and Notebook Mode. Run Pi in
 
 Run `/herdr close-idle` to close idle child sessions spawned by the current session branch. Attached or assigned existing sessions are never included. Busy, blocked, unavailable or unverified children stay open. Children spawned before this feature was installed have no ownership receipt and stay open too. Pi shuts down gracefully before its Core terminal closes.
 
-`/herdr` is Shepherdr's only slash command. Without arguments, it reports status in non-interactive Pi. An orchestration change records one visible guidance message without triggering a turn. Resumed sessions restore their last mode; new sessions start with normal guidance. The current guidance returns when a new model context no longer contains it, including turns started by worker messages. Tool availability and monitoring do not depend on this mode.
+Without arguments, `/herdr` reports status in non-interactive Pi. An orchestration change records one visible guidance message without triggering a turn. Resumed sessions restore their last mode; new sessions start with normal guidance. The current guidance returns when a new model context no longer contains it, including turns started by worker messages. Tool availability and monitoring do not depend on this mode.
 
 Under **Connections**, enter an SSH target or alias, a machine name and an optional Core session. The panel runs `hc machine add <target> --name <name>` with `--session <session>` when supplied. Core owns installation approvals and the catalogue. OpenSSH owns authentication; Shepherdr does not store credentials or maintain another catalogue.
 
@@ -207,6 +207,12 @@ Agent Comms owns the `board` tool, settings and read-only browser viewer. Shephe
 Shepherdr supplies family membership, attachments and remote routing. Children spawned while the board is enabled inherit its location and board ID even with another working directory. The spawn result's `agent` is their Pi session reference for subscriptions, notifications and shared notes. The `sharing` flags report which memberships are active. Independently started agents and children spawned while Board is off do not join automatically. Use `sharing` with `operation: "attach"` to join an existing agent. Board identity is independent of orchestration mode, shared notes and `share_context`.
 
 Child board calls use the owning Pi sessions and Core connections, not a separately provisioned service. The root and intermediate controllers must be running as processes, but need not be in an active model turn. If sharing stops after a disconnect, resume the owner if needed and select **Refresh and reconnect** in its Pi `/herdr` panel under **Status**. Future root sessions can browse the archive even when the old owner is offline. A fork starts a new independent identity. For an existing session, attach sharing before sending the task.
+
+### Swarms
+
+With Agent Comms loaded, run `/board on` in a saved controller session, then `/swarm <task>`. The command posts the task to the `swarm` channel and asks the controller to divide the work. Only workers the controller spawns directly with that thread ID join the swarm.
+
+An explicit `notify` on a reply in the task thread can wake another idle participant. Subscriptions alone never do. Closing the thread, disabling Board or reloading ends wake-ups. `/swarm stop` ends them without closing the thread or stopping workers.
 
 ## Shared notes and history
 

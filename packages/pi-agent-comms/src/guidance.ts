@@ -23,7 +23,7 @@ function communicationGuidance(notes: boolean, board: boolean): string {
 			: "known recipient access";
 	return [
 		board
-			? "Board→only findings/decisions/ownership/blockers that change peer work. Peers read directly, no parent relay. Posts can interrupt active subscribers; idle peers stay idle."
+			? "Board→only findings/decisions/ownership/blockers that change peer work. Peers read directly, no parent relay. Posts can interrupt active subscribers. Only explicit notify between swarm participants on task-thread replies can wake idle peers."
 			: "",
 		notes
 			? `Notes writes don't wake peers.${board ? " Notes→recovery; link Board evidence." : ""}`
