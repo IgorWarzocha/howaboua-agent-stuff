@@ -143,8 +143,8 @@ export function renderGeminiSettings({ editable, draft, field, choice, row }) {
 				linkedField(
 					"voice",
 					field("voice", "Preset voice name or ID"),
-					"Audition Gemini 4 Live voices in Google AI Studio",
-					"https://aistudio.google.com/live?model=gemini-4-live",
+					"Audition Gemini Live 1 voices in Google AI Studio",
+					"https://aistudio.google.com/live?model=gemini-live-1",
 				),
 			),
 		)
