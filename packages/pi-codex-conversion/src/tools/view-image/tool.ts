@@ -14,7 +14,6 @@ import { renderTextWithImages } from "../../ui/tool-rendering/media.ts";
 import { runBundledTool } from "../native/runner.ts";
 import { renderCodexToolCell } from "../../ui/tool-rendering/codex-tool-cell.ts";
 import { supportsViewImageInputs } from "../../adapter/prompt/model-support.ts";
-import { tryLoadFastPathViewImageContent } from "./fast-path.ts";
 import type { DescribeImage } from "./description.ts";
 
 const VIEW_IMAGE_UNSUPPORTED_MESSAGE =
@@ -80,7 +79,7 @@ function prepareViewImageArguments(args: unknown): Record<string, unknown> {
 	return prepared;
 }
 
-async function executeRustViewImageContent(
+async function loadViewImageContent(
 	params: ViewImageParams,
 	cwd: string,
 	signal: AbortSignal | undefined,
@@ -115,26 +114,6 @@ async function executeRustViewImageContent(
 		);
 	}
 	return imageContent;
-}
-
-async function loadViewImageContent(
-	params: ViewImageParams,
-	cwd: string,
-	signal: AbortSignal | undefined,
-	customRustBinariesDir?: string | undefined,
-): Promise<ViewImageContent> {
-	const fastPath = await tryLoadFastPathViewImageContent(
-		params.path,
-		cwd,
-		signal,
-	);
-	if (fastPath) return fastPath;
-	return executeRustViewImageContent(
-		params,
-		cwd,
-		signal,
-		customRustBinariesDir,
-	);
 }
 
 async function executeViewImage(

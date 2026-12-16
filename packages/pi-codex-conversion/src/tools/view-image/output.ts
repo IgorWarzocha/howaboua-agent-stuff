@@ -48,34 +48,10 @@ function imageContentFromJson(json: string): ViewImageContent | undefined {
 		(detail !== "high" && detail !== "original")
 	)
 		return undefined;
-	const parsedDataUrl = parseBase64DataUrl(imageUrl);
-	return parsedDataUrl
-		? {
-				type: "image",
-				mimeType: parsedDataUrl.mimeType,
-				data: parsedDataUrl.data,
-				detail,
-			}
+	const match = imageUrl.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/);
+	return match
+		? { type: "image", mimeType: match[1]!, data: match[2]!, detail }
 		: undefined;
-}
-
-const DATA_URL_PREFIX = "data:";
-const BASE64_SEPARATOR = ";base64,";
-
-function parseBase64DataUrl(
-	imageUrl: string,
-): { mimeType: string; data: string } | undefined {
-	if (!imageUrl.startsWith(DATA_URL_PREFIX)) return undefined;
-	const separatorIndex = imageUrl.indexOf(
-		BASE64_SEPARATOR,
-		DATA_URL_PREFIX.length,
-	);
-	if (separatorIndex <= DATA_URL_PREFIX.length) return undefined;
-	const mimeType = imageUrl.slice(DATA_URL_PREFIX.length, separatorIndex);
-	if (mimeType.includes(";") || mimeType.includes(",")) return undefined;
-	const data = imageUrl.slice(separatorIndex + BASE64_SEPARATOR.length);
-	if (data.length === 0) return undefined;
-	return { mimeType, data };
 }
 
 function isViewImageContent(value: unknown): value is ViewImageContent {
