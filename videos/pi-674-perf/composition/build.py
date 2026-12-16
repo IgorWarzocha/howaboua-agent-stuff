@@ -17,7 +17,7 @@ pages = [
         ("400 lines · 16 previews", "51.27", "0.61"),
         ("Patch · 15 MB", "137.10", "43.44"),
     ], ""),
-    (12, "Agent Comms", "History, Notes and saved sessions", [
+    (14, "Agent Comms", "History, Notes and saved sessions", [
         ("Literal hit · 4k messages", "30.51", "0.918"),
         ("Ranked hit · 4k messages", "1.28", "0.569"),
         ("Read · 100 × 20 revisions", "17.99", "0.483"),
@@ -25,21 +25,17 @@ pages = [
         ("Index lookup · 5k sessions", "2.51", "0.104"),
         ("Saved search · 2k messages", "36.55", "11.91"),
     ], ""),
-    (19, "Codex Provider", "Local usage tracking", [
+    (23, "Codex Provider", "Local usage tracking", [
         ("10 ledger writes", "277.6", "2.21"),
     ], "WebSocket prewarming can open the Codex connection while you type."),
-    (24, "Codex Guardian", "Argument checks  /  3 regex rules", [
+    (28, "Codex Guardian", "Argument checks  /  3 regex rules", [
         ("First check", "21.39", "21.74"),
         ("Repeat check", "22.30", "0.063"),
         ("20 checks total", "445", "23"),
     ], ""),
-    (29, "Observatory", "1,000 sessions  /  6,000 messages", [
+    (34, "Observatory", "1,000 sessions  /  6,000 messages", [
         ("Index one new message", "16.75", "1.18"),
         ("Unchanged rescan", "12.96", "4.86"),
-    ], ""),
-    (34, "Agent Comms MCP", "Common term search  /  10,000 notes", [
-        ("Subtree · 100 notes", "2.17", "0.27"),
-        ("Subtree · 5,000 notes", "0.41", "3.96"),
     ], ""),
     (39, "Pi integrations", "Network and streaming changes", [
         ("GitHub Watch", "PR polling: 4 requests → 1"),
@@ -84,7 +80,7 @@ for i, (start, title, sub, rows, note) in enumerate(pages):
     motion += f'tl.from("#p{i} .track",{{scaleX:0,duration:{duration},ease:"none"}},{start});'
     if i:
         motion += f'tl.from("#p{i} .item",{{y:16,opacity:0,stagger:.052,duration:.24}},{start});'
-    if 3<=i<=6:
+    if len(rows[0]) == 3 and len(rows) <= 3:
         motion += f'tl.from("#p{i} .bar",{{scaleX:0,duration:.65,stagger:.055,ease:"power2.out"}},{start+.12});'
 film += '<div id="clawa"></div>'
 
@@ -102,11 +98,10 @@ def gesture(at, row, holds):
 for at in (0, 43):
     motion += gesture(at, 3, [140, 130, 140, 160])
     motion += pose(at+.57, 0, 0)
-for at in (1, 8, 16, 22, 27, 32, 40):
+for at in (1, 8, 18, 25, 31, 36, 40):
     motion += gesture(at, 0, [280, 110, 110, 140, 140, 320])
-for at in (4, 12, 19, 24, 29, 34):
+for at, *_ in pages[1:-1]:
     motion += gesture(at, 8, [150, 140, 150, 140, 140, 220])
     motion += pose(at+1, 10, 2)
-motion += gesture(35.5, 5, [120, 120, 130, 140, 140, 150, 150, 340])
 motion += gesture(39, 4, [120, 120, 150, 120, 160])
 Path("index.html").write_text(film+"<script>"+motion+"</script></main></body></html>")
