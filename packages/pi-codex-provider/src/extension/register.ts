@@ -140,6 +140,8 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 		const previous = state.config;
 		state.config = config;
 		overlay.applyConfig(config, ctx.modelRegistry);
+		if (!config.openai.intelligentPrewarming)
+			transport.promptHandshake.cancelStartup();
 		if (transportConfigChanged(previous, config)) {
 			transport.resetTransport(ctx.sessionManager.getSessionId());
 		} else if (
@@ -184,6 +186,11 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 			pi.setThinkingLevel("off");
 		state.developerMessages.clear();
 		await runtime.configureDiagnostics(ctx);
+		if (
+			state.config.openai.intelligentPrewarming &&
+			ownsActiveCodexTransport(ctx)
+		)
+			transport.promptHandshake.start(ctx, "startup");
 		void status.refresh(ctx);
 	});
 	registerDeveloperMessageHost(pi, {
@@ -254,7 +261,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 		// Pi has admitted the run and already marked it busy. Queued input
 		// does not reach this hook until it starts its own run.
 		if (event.messageType === "user" && ownsActiveCodexTransport(ctx))
-			transport.promptHandshake.start(ctx);
+			transport.promptHandshake.start(ctx, "prompt");
 		else transport.promptHandshake.cancel();
 		return hasToolkitTurnHost(pi) ? undefined : beforeStart(ctx);
 	});

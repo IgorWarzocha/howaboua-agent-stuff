@@ -62,6 +62,7 @@ export function normalizeProviderConfig(
 		openai: {
 			fast: normalizeFastMode(openai["fast"]),
 			daybreak: openai["daybreak"] === true,
+			intelligentPrewarming: openai["intelligentPrewarming"] === true,
 			verbosity:
 				normalizeCodexVerbosity(openai["verbosity"]) ??
 				DEFAULT_PROVIDER_CONFIG.openai.verbosity,

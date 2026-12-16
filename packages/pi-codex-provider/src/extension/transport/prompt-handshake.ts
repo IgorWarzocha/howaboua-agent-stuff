@@ -16,6 +16,7 @@ import {
 import {
 	buildWebSocketHeaders,
 	extractAccountId,
+	osInfoReady,
 	resolveCodexWebSocketUrl,
 } from "../../providers/openai-codex/headers.ts";
 import { resolveCodexUserAgent } from "../../providers/openai-codex/user-agent.ts";
@@ -25,6 +26,8 @@ import {
 } from "../../providers/openai-codex/websocket-session-cache.ts";
 import { withRemoteCompactionV2Feature } from "../../providers/openai-responses/compaction-v2-feature.ts";
 
+const STARTUP_HANDSHAKE_TTL_MS = 2 * 60_000;
+
 export function createPromptHandshake(
 	pi: ExtensionAPI,
 	state: ProviderState,
@@ -33,6 +36,7 @@ export function createPromptHandshake(
 	let controller: AbortController | undefined;
 	let pending: ReturnType<typeof preconnectWebSocket>;
 	let owner: string | undefined;
+	let startup: { timeout: number | undefined } | undefined;
 	let expiry: ReturnType<typeof setTimeout> | undefined;
 	const cancel = () => {
 		clearTimeout(expiry);
@@ -40,31 +44,55 @@ export function createPromptHandshake(
 		controller = undefined;
 		pending = undefined;
 		owner = undefined;
+		startup = undefined;
 	};
-	const start = async (ctx: ExtensionContext) => {
-		cancel();
+	const start = async (ctx: ExtensionContext, phase: "startup" | "prompt") => {
 		const model = ctx.model;
 		const sessionId = ctx.sessionManager.getSessionId();
+		const { transport, websocketConnectTimeoutMs } = pi.getSettings();
+		const timeout =
+			websocketConnectTimeoutMs === "disabled" ? 0 : websocketConnectTimeoutMs;
+		if (!model || ctx.signal?.aborted || transport === "sse") return cancel();
+		// Keep the private socket through admission. The real request still
+		// verifies credentials, route, model and tier before publishing it.
 		if (
-			!model ||
-			ctx.signal?.aborted ||
-			pi.getSettings().transport === "sse" ||
-			!canPreconnectWebSocket(sessionId)
-		)
+			phase === "prompt" &&
+			startup &&
+			startup.timeout === timeout &&
+			owner === sessionId &&
+			controller &&
+			pending
+		) {
+			startup = undefined;
+			ctx.signal?.addEventListener("abort", cancel, {
+				once: true,
+				signal: controller.signal,
+			});
+			clearTimeout(expiry);
+			expiry = setTimeout(cancel, DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS);
+			expiry.unref();
 			return;
+		}
+		cancel();
+		if (!canPreconnectWebSocket(sessionId)) return;
 		controller = new AbortController();
 		owner = sessionId;
-		const timeout = pi.getSettings().websocketConnectTimeoutMs;
+		if (phase === "startup") startup = { timeout };
 		// Pi may fail to prepare the starting messages without emitting agent_settled.
 		// Once claimed, only the actual stream's cancellation and timeout apply.
-		expiry = setTimeout(cancel, DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS);
+		expiry = setTimeout(
+			cancel,
+			startup ? STARTUP_HANDSHAKE_TTL_MS : DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS,
+		);
 		expiry.unref();
 		const signal = ctx.signal
 			? AbortSignal.any([controller.signal, ctx.signal])
 			: controller.signal;
 		const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
+		await osInfoReady;
 		if (
 			signal.aborted ||
+			sessionId !== ctx.sessionManager.getSessionId() ||
 			!auth.ok ||
 			!auth.apiKey ||
 			pi.getSettings().transport === "sse"
@@ -96,7 +124,7 @@ export function createPromptHandshake(
 			sessionId,
 			accountId,
 			signal,
-			timeout === "disabled" ? 0 : timeout,
+			timeout,
 			auth.env,
 			(error) =>
 				sink?.({
@@ -109,12 +137,15 @@ export function createPromptHandshake(
 		);
 	};
 	return {
-		start(ctx: ExtensionContext) {
+		start(ctx: ExtensionContext, phase: "startup" | "prompt") {
 			// Authentication errors belong to the real stream, not admission.
-			void start(ctx).catch(() => undefined);
+			void start(ctx, phase).catch(() => undefined);
+		},
+		cancelStartup() {
+			if (startup) cancel();
 		},
 		take(sessionId: string, signal: AbortSignal | undefined) {
-			if (owner !== sessionId || !controller) return;
+			if (startup || owner !== sessionId || !controller) return;
 			const handshake = pending;
 			if (!handshake || signal?.aborted) {
 				// Never delay the real request waiting for a second auth lookup.

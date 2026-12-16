@@ -37,6 +37,7 @@ export interface ProviderConfig {
 	openai: {
 		fast: FastModeConfig;
 		daybreak: boolean;
+		intelligentPrewarming: boolean;
 		verbosity: CodexVerbosity;
 		verbosityScope: ResponsesVerbosityScope;
 		lunaCacheKeepaliveMinutes: LunaCacheKeepaliveMinutes;
@@ -55,6 +56,7 @@ export const DEFAULT_PROVIDER_CONFIG: ProviderConfig = {
 	openai: {
 		fast: { astra: false, sol: false, terra: false, luna: false, other: false },
 		daybreak: false,
+		intelligentPrewarming: false,
 		verbosity: "low",
 		verbosityScope: "automatic",
 		lunaCacheKeepaliveMinutes: 0,

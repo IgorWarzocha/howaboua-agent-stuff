@@ -39,6 +39,16 @@ export function buildOpenAISettings(
 			"Show Codex provider and usage status in Pi.",
 		),
 		toggle(
+			"intelligentPrewarming",
+			"Intelligent prewarming",
+			config.openai.intelligentPrewarming,
+			(enabled, current) => ({
+				...current,
+				openai: { ...current.openai, intelligentPrewarming: enabled },
+			}),
+			"Best if you stay on OpenAI Codex. Opens a WebSocket at session start for up to 2 minutes without sending a prompt. Switching models discards it. Supports openai-codex-responses, including proxies, but not ordinary Responses or SSE.",
+		),
+		toggle(
 			"daybreak",
 			"Daybreak",
 			config.openai.daybreak,
