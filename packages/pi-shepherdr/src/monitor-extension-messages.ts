@@ -34,7 +34,6 @@ export class MonitorExtensionMessages {
 	private generation = 0;
 	private panels: PaneInfo[] = [];
 	private key = "";
-	private watchedPaths = new Set<string>();
 	private controller: AbortController | undefined;
 	private unsubscribe: (() => void) | undefined;
 	private refreshTail = Promise.resolve();
@@ -57,7 +56,6 @@ export class MonitorExtensionMessages {
 		this.context = undefined;
 		this.panels = [];
 		this.key = "";
-		this.watchedPaths.clear();
 		this.controller?.abort();
 		this.unsubscribe?.();
 		this.unsubscribe = undefined;
@@ -79,7 +77,6 @@ export class MonitorExtensionMessages {
 				...new Set(this.panels.map((panel) => sessionPath(panel)!)),
 			].sort();
 			const key = JSON.stringify(paths);
-			const addedPaths = paths.filter((path) => !this.watchedPaths.has(path));
 			if (key !== this.key) {
 				this.controller?.abort();
 				this.unsubscribe?.();
@@ -97,7 +94,6 @@ export class MonitorExtensionMessages {
 							if (controller.signal.aborted) return;
 							controller.abort();
 							this.key = "";
-							this.watchedPaths.clear();
 							this.warning(error);
 						},
 						controller.signal,
@@ -110,10 +106,9 @@ export class MonitorExtensionMessages {
 					this.warned = false;
 				}
 				this.key = key;
-				this.watchedPaths = new Set(paths);
+				// Closing the previous watch cancels debounced notices even for retained paths.
+				for (const path of paths) this.check(path);
 			}
-			// Subscribe before reading newly added paths; fs.watch handles ongoing updates.
-			for (const path of addedPaths) this.check(path);
 		};
 		this.refreshTail = this.refreshTail.then(update, update).catch((error) => {
 			if (generation === this.generation) this.warning(error);

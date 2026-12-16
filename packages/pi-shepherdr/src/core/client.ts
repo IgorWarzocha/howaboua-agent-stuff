@@ -53,6 +53,12 @@ function timedOut(): Error {
 	return error;
 }
 
+function remainingMs(deadline: number): number {
+	const remaining = Math.ceil(deadline - performance.now());
+	if (remaining <= 0) throw timedOut();
+	return remaining;
+}
+
 const MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
 const HANDSHAKE_MAX_BYTES = 64 * 1024;
 
@@ -220,13 +226,13 @@ class FramedConnection {
 		method: string,
 		params: CoreObject,
 		options: CoreRequestOptions,
+		deadline: number,
 	): Promise<unknown> {
-		const ms = timeout(options.timeoutMs ?? 30_000);
 		if (options.signal?.aborted) throw aborted(options.signal);
 		if (this.ended) throw new Error("Core connection closed");
 
 		if (!this.framed) {
-			await this.waitReady(ms, options.signal);
+			await this.waitReady(remainingMs(deadline), options.signal);
 		}
 		if (options.signal?.aborted) throw aborted(options.signal);
 		if (this.ended) throw new Error("Core connection closed");
@@ -247,7 +253,10 @@ class FramedConnection {
 				fn();
 			};
 			const onAbort = () => finish(() => reject(aborted(options.signal)));
-			const timer = setTimeout(() => finish(() => reject(timedOut())), ms);
+			const timer = setTimeout(
+				() => finish(() => reject(timedOut())),
+				remainingMs(deadline),
+			);
 			const entry: PendingRpc = {
 				resolve: (result) => finish(() => resolve(result)),
 				reject: (error) => finish(() => reject(error)),
@@ -449,14 +458,22 @@ export class CoreClient {
 		}
 		if (this.ended) throw new Error("Core client is closed");
 		if (method !== "hello" && !this.framedUnsupported) {
+			const deadline = performance.now() + timeout(options.timeoutMs ?? 30_000);
 			try {
-				return await this.getFramed().request(method, params, options);
+				return await this.getFramed().request(
+					method,
+					params,
+					options,
+					deadline,
+				);
 			} catch (error) {
-				if (error instanceof FramedUnsupportedError) {
-					this.framedUnsupported = true;
-				} else {
-					throw error;
-				}
+				// Only a rejected handshake proves the request was never sent.
+				if (!(error instanceof FramedUnsupportedError)) throw error;
+				this.framedUnsupported = true;
+				return this.requestPlain(method, params, {
+					...options,
+					timeoutMs: remainingMs(deadline),
+				});
 			}
 		}
 		return this.requestPlain(method, params, options);
