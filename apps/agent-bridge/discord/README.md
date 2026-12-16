@@ -70,9 +70,11 @@ Discord tag, wake phrase or tracked reply
 
 ### Pair ChatGPT Dot
 
-Run `/connect type:dot label:dot` to use `@bot dot`. Omit the label for an empty default slot. Pairing never replaces a saved link. Open the setup guide in the private response and give the one-use code to your agent privately. Never post it in a channel. It expires after ten minutes. A new code for the same slot cancels the previous one.
+Run `/connect type:dot label:dot` to use `@bot dot`. Omit the label for an empty default slot. Pairing never replaces a saved link. A new code for the same slot cancels the previous one.
 
-Check `/status` after the agent claims the code. Use `/disconnect label:dot` to remove that link or cancel its pending code. For the default use `/disconnect only_default:true`. Local removal stops new handoffs even if relay revocation cannot be confirmed.
+Follow the [private MCP setup](../mcp/). Set `DOT_RELAY_URL` and run `node setup.ts` locally from the MCP directory within ten minutes. Pass a JSON object with `code` (the one-use code from Discord) and `token` (32 random bytes in lowercase hex) on private stdin. Keep both out of chat. Use the same token as `DOT_RELAY_TOKEN` for the plugin.
+
+Check `/status` before requesting another code if pairing was not confirmed. Use `/disconnect label:dot` to remove that link or cancel its pending code. For the default use `/disconnect only_default:true`. Local removal stops new handoffs even if relay revocation cannot be confirmed.
 
 Operators: configure `CALLBACK_BASE_URL` and point `DOT_BRIDGE_KEY_FILE` to the private 32-byte lowercase hex key shared with the local relay. Set `DOT_SETUP_URL` to your public HTTPS setup guide. Link to the [private MCP setup](../mcp/) and give users the `DOT_RELAY_URL` for both the MCP server and claim helper. Use `http://127.0.0.1:8795` on the relay host or a verified HTTPS base from another machine. Never put credentials in either URL.
 

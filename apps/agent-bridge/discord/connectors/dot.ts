@@ -108,8 +108,9 @@ export class DotConnector implements Connector {
 		if (!registry.pairingPending(pairingId))
 			throw new InvalidConfig("Dot pairing cancelled, superseded or expired.");
 		return (
-			`Pair Dot (${label ?? "default"}) within 10 minutes. Give this one-use code privately ` +
-			`to your agent, never in public chat.\nSetup: <${this.#settings.setupUrl}>\n\`${code}\``
+			`Pair Dot (${label ?? "default"}) within 10 minutes. Run \`node setup.ts\` locally. ` +
+			"Pass a JSON object with `code` and `token` on private stdin. Keep both out of chat.\n" +
+			`Setup: <${this.#settings.setupUrl}>\nOne-use code: \`${code}\``
 		);
 	}
 

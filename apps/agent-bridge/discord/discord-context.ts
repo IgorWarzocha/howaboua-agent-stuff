@@ -122,14 +122,14 @@ export async function recentHistory(
 
 async function historyBackward(
 	channel: TextBasedChannel,
-	beforeId: string,
 	stopAtOrBeforeId: string | null,
 	snapshot: number,
 	maxPages: number,
 ): Promise<Message[]> {
 	const collected: Message[] = [];
 	const stopFloor = stopAtOrBeforeId ? BigInt(stopAtOrBeforeId) : null;
-	let before = beforeId;
+	// Discord's before cursor is exclusive. Include the entire dispatch millisecond.
+	let before = ((BigInt(snapshot + 1) - DISCORD_EPOCH) << 22n).toString();
 	for (let pages = 0; pages < maxPages; pages++) {
 		const page = await channel.messages.fetch({
 			before,
@@ -168,7 +168,6 @@ export async function fullConversation(
 	if (channel.isThread()) {
 		const recent = await historyBackward(
 			channel,
-			newestId,
 			null,
 			snapshot,
 			MAX_HISTORY_PAGES,
@@ -215,7 +214,6 @@ export async function fullConversation(
 		if (gapMs > LARGE_GAP_MS) {
 			const recent = await historyBackward(
 				channel,
-				newestId,
 				first,
 				snapshot,
 				MAX_HISTORY_PAGES,
@@ -248,12 +246,11 @@ export async function fullConversation(
 					break;
 				}
 			}
-			if (!reachedEnd && BigInt(lastSeenId) < BigInt(newestId)) {
+			if (!reachedEnd) {
 				const remainingPages = MAX_HISTORY_PAGES - pagesUsed;
 				if (remainingPages > 0) {
 					const recent = await historyBackward(
 						channel,
-						newestId,
 						lastSeenId,
 						snapshot,
 						remainingPages,
