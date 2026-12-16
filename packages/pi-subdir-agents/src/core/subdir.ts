@@ -42,16 +42,10 @@ interface ContextDeliveryRequest {
 		| { ok: false; reason: "unavailable" | "delivery"; error: string };
 }
 
-interface FingerprintEntry {
-	sha256: string;
-	mtimeMs?: number;
-	size?: number;
-}
-
 const READ_ONLY_DISCOVERY_TOOLS = new Set(["read", "grep", "find", "ls"]);
 
 export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
-	let fingerprints = new Map<string, FingerprintEntry>();
+	let fingerprints = new Map<string, string>();
 	const dirProbeCache = new DirProbeCache();
 	let currentCwd = "";
 	let cwdAgentsPath = "";
@@ -66,11 +60,7 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 	function restoreSession(ctx: ExtensionContext): void {
 		currentCwd = resolvePath(ctx.cwd, process.cwd());
 		cwdAgentsPath = path.join(currentCwd, "AGENTS.md");
-		const restored = collectBranchFingerprints(ctx, currentCwd, cwdAgentsPath);
-		fingerprints = new Map<string, FingerprintEntry>();
-		for (const [agentsPath, sha256] of restored) {
-			fingerprints.set(agentsPath, { sha256 });
-		}
+		fingerprints = collectBranchFingerprints(ctx, currentCwd, cwdAgentsPath);
 		dirProbeCache.clear();
 	}
 
@@ -206,37 +196,21 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 			path: string;
 			content: string;
 			sha256: string;
-			mtimeMs: number;
-			size: number;
 		}> = [];
 		const failedFiles: Array<{ agentsPath: string; error: Error }> = [];
 
 		for (const agentsPath of agentFiles) {
 			try {
 				const previous = fingerprints.get(agentsPath);
-				const stat = await fs.promises.stat(agentsPath);
-				if (
-					previous &&
-					previous.mtimeMs === stat.mtimeMs &&
-					previous.size === stat.size
-				) {
-					continue;
-				}
 				const content = await fs.promises.readFile(agentsPath, "utf-8");
 				const sha256 = fingerprint(content);
-				if (previous?.sha256 === sha256) {
-					previous.mtimeMs = stat.mtimeMs;
-					previous.size = stat.size;
-					continue;
-				}
+				if (previous === sha256) continue;
 				const rel = relativePath(agentsPath);
 				appendixFiles.push({
 					absolute: agentsPath,
 					path: rel,
 					content,
 					sha256,
-					mtimeMs: stat.mtimeMs,
-					size: stat.size,
 				});
 				if (!previous) loadedNow.push(rel);
 			} catch (error) {
@@ -284,16 +258,12 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 				event.content.length === 1 &&
 				item?.type === "text"
 			) {
-				const [stat, content] = await Promise.all([
-					fs.promises.stat(target).catch(() => undefined),
-					fs.promises.readFile(target, "utf8").catch(() => undefined),
-				]);
+				const content = await fs.promises
+					.readFile(target, "utf8")
+					.catch(() => undefined);
 				if (content !== undefined && content === item.text) {
 					const sha256 = fingerprint(content);
-					fingerprints.set(target, {
-						sha256,
-						...(stat ? { mtimeMs: stat.mtimeMs, size: stat.size } : undefined),
-					});
+					fingerprints.set(target, sha256);
 					return {
 						details: mergePersistedContextDetails(event.details, [
 							{ path: relativePath(target), sha256 },
@@ -348,8 +318,8 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 			throw new Error(request.outcome.error);
 
 		// Commit only after delivery; failed sends must remain retryable.
-		for (const { absolute, sha256, mtimeMs, size } of result.appendixFiles)
-			fingerprints.set(absolute, { sha256, mtimeMs, size });
+		for (const { absolute, sha256 } of result.appendixFiles)
+			fingerprints.set(absolute, sha256);
 		if (request.outcome?.ok === true) return undefined;
 		notifyLoaded(ctx, result.loadedNow);
 		return {
