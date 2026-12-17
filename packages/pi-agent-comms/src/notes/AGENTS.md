@@ -22,4 +22,6 @@ Cuts survive deactivation/untrimmed init; real compaction can supersede. Keep co
 
 Prune: preserve JSONL order/count/IDs. Sparse cleanup after owner exit only, never shutdown/reload/fork. Keep roots/leaves/branchpoints/physical last/structured targets. Skip live registered owners; FD check insufficient. Observatory rebase via header `notesPruning`, not tail receipts. No await validation→rename, live mutation or foreign writer coordination. No redelivery from removing delivered carriers. Coalesce only proven complete leaf snapshots; unknown protocols may be deltas. Keep Notes revisions/monitor snapshots/Board routes/notebook epochs, not old model text.
 
+Inference: only `context_with_system` sees chronological system updates. Pi shares one context per `emitContext`; project once there or at the first host via `pi-notes-compaction:context:v1`. Never reapply the cut to prepared messages. Check both load orders with `node --test packages/pi-agent-comms/tests/window-context.test.mjs` from root.
+
 Role: explicit Notes window selection only. Read unpersisted kickoff, carry ID forward. Prep outgoing provider before execution settings, recheck session/window after async→normal kickoff. In-run compaction restores guidance before summary.

@@ -4,6 +4,21 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 
+export function projectNotesContext(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+	messages: AgentMessage[],
+): AgentMessage[] {
+	const request: {
+		project?: (
+			ctx: ExtensionContext,
+			messages: AgentMessage[],
+		) => AgentMessage[];
+	} = {};
+	pi.events.emit("pi-notes-compaction:context:v1", request);
+	return request.project?.(ctx, messages) ?? messages;
+}
+
 export const CODEX_CONTEXT_BRIEFING_TYPE = "codex-context-briefing";
 const BRIEFING_CHANNEL = "@howaboua/pi-codex-conversion/context-briefings/v1";
 

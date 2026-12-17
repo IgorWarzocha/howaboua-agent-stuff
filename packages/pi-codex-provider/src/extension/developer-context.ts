@@ -13,6 +13,7 @@ import {
 } from "../adapter/reasoning-updates.ts";
 import {
 	hasToolkitTurnHost,
+	projectNotesContext,
 	recordCodexContextBriefings,
 	registerDeveloperMessagePreparation,
 	registerProviderContextBriefingHost,
@@ -69,7 +70,8 @@ export function registerDeveloperContextHooks(
 		const leafBefore = ctx.sessionManager.getLeafId();
 		let messages: AgentMessage[];
 		try {
-			messages = projectContextMessages(ctx, event.messages);
+			const selected = projectNotesContext(pi, ctx, event.messages);
+			messages = projectContextMessages(ctx, selected);
 			await recordCodexContextBriefings(pi, ctx, undefined, messages);
 		} catch (error) {
 			ctx.abort();
