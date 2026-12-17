@@ -8,6 +8,7 @@ import type {
 	ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { obj, str } from "@earendil-works/pi-schema";
+import { getCapabilities, Image, Text } from "@earendil-works/pi-tui";
 import { isInteractionsModel } from "./model.ts";
 
 const name = "view_media";
@@ -42,7 +43,7 @@ export type NativeMedia = {
 	mime_type: string;
 	data: string;
 };
-type MediaEntry = { media: NativeMedia; bytes: number };
+type MediaEntry = { media: NativeMedia; bytes: number; preview?: Image };
 
 export function registerViewMedia(pi: ExtensionAPI) {
 	const cache = new Map<string, MediaEntry>();
@@ -130,6 +131,32 @@ export function registerViewMedia(pi: ExtensionAPI) {
 		parameters: obj({ path: str() }),
 		annotations: { readOnlyHint: true },
 		defaultActive: false,
+		renderResult(result, { isPartial }, theme, ctx) {
+			const ref = asObject(result.details)?.["googleInteractionsMedia"];
+			const entry = typeof ref === "string" ? cache.get(ref) : undefined;
+			if (
+				!isPartial &&
+				!ctx.isError &&
+				ctx.showImages &&
+				entry?.media.type === "image" &&
+				!pi.getSettings().images?.blockImages &&
+				getCapabilities().images
+			) {
+				// Keep the preview out of tool content: Gemini already gets the original via resolveMedia.
+				return (entry.preview ??= new Image(
+					entry.media.data,
+					entry.media.mime_type,
+					{ fallbackColor: (value) => theme.fg("dim", value) },
+					{ maxWidthCells: 60 },
+				));
+			}
+			const label = result.content.find((item) => item.type === "text");
+			return new Text(
+				theme.fg(ctx.isError ? "error" : "dim", label?.text ?? ""),
+				0,
+				0,
+			);
+		},
 		prepareLoadout({ declared }) {
 			if (
 				!isInteractionsModel(context?.model) ||
