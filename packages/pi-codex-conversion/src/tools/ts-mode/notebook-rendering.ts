@@ -10,6 +10,18 @@ const TITLES: Record<string, { active: string; complete: string }> = {
 		complete: "Listed notebook controls",
 	},
 	status: { active: "Checking notebook", complete: "Checked notebook" },
+	books: { active: "Listing notebooks", complete: "Listed notebooks" },
+	open: { active: "Opening notebook", complete: "Opened notebook" },
+	close: { active: "Closing notebook", complete: "Closed notebook" },
+	history: { active: "Listing revisions", complete: "Listed revisions" },
+	refresh: { active: "Refreshing notebook", complete: "Refreshed notebook" },
+	fork: { active: "Forking notebook", complete: "Forked notebook" },
+	cells: { active: "Listing cells", complete: "Listed cells" },
+	cell: { active: "Reading cell", complete: "Read cell" },
+	edit: {
+		active: "Appending cell revision",
+		complete: "Appended cell revision",
+	},
 	list: {
 		active: "Listing notebook profiles",
 		complete: "Listed notebook profiles",
@@ -67,6 +79,9 @@ export const notebookRenderers = auxiliaryToolRenderers(
 		};
 		const target = inlineToolText(
 			args["name"] ??
+				(typeof args["number"] === "number"
+					? `#${args["number"]}`
+					: undefined) ??
 				(Array.isArray(args["names"])
 					? args["names"].join(", ")
 					: args["query"]),
@@ -89,6 +104,16 @@ export const notebookRenderers = auxiliaryToolRenderers(
 		}
 		if (action === "list" && Array.isArray(details["profiles"]))
 			count(details["profiles"].length, "saved profile");
+		if (typeof details["warning"] === "string" && details["warning"])
+			warnings.push(details["warning"]);
+		if (typeof details["revision"] === "string") {
+			facts.push(details["revision"]);
+			if (details["conflict"])
+				warnings.push("Head unchanged · saved as a candidate");
+		}
+		if (Array.isArray(details["liveOnly"]) && details["liveOnly"].length)
+			warnings.push("Live-only: " + details["liveOnly"].join(", "));
+		count(details["total"], "cell");
 		if (action === "reset")
 			warnings.push("Session checkpoint discarded · profiles preserved");
 		return {

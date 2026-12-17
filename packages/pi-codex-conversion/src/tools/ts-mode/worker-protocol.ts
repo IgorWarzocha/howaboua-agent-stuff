@@ -8,6 +8,7 @@ export interface TsWorkerToolsConfig {
 }
 
 export interface TsWorkerInput {
+	namedNotebook?: boolean;
 	previousCheckpointCommitted?: boolean;
 	mode?: "live" | "isolated";
 	/** Empty source captures the current heap without replaying or replacing it. */

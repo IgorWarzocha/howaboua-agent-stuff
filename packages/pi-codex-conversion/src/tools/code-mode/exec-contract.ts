@@ -41,12 +41,17 @@ export function execDescription(
 Optional // @exec: {"yield_time_ms": 10000, "max_output_tokens": 1000}; defaults=30000ms/10000tokens
 All tools.* are async and MUST be awaited; bare values discarded→emit with text(value) (or content(value) for {type} blocks);${confined ? "" : " notify(value)→emit;"} globals: ${globals}` +
 		(notebook
-			? '\nConcurrent isolated: // @exec: {"isolated":true}; last checkpoint; shared vars unchanged'
+			? '\nPrivate session only: // @exec: {"isolated":true}; concurrent from last checkpoint; shared vars unchanged. Named notebook: // notebook:run 1 alone reruns cell 1'
 			: "")
 	);
 }
 
 export const WAIT_DESCRIPTION = "Resume or terminate a yielded exec cell";
+
+export function notebookRerun(source: string) {
+	const match = /^\/\/ notebook:run ([1-9]\d*)$/.exec(source.trim());
+	return match ? Number(match[1]) : undefined;
+}
 
 export function parseExecSource(
 	source: string,

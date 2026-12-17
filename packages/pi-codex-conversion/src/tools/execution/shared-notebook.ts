@@ -1,19 +1,22 @@
 import { executionSessionIdentity } from "../code-mode/session-identity.ts";
-import { parseExecSource } from "../code-mode/exec-contract.ts";
 import type {
-	RuntimeResponse,
+	NotebookControlResult,
 	ToolExecutionContext,
+	RuntimeResponse,
 } from "../code-mode/types.ts";
 import type {
 	CodeModeExecutionClient,
 	NotebookClientOptions,
 } from "./runtime.ts";
-import { openRevisions, type SavedCell } from "./notebook-revisions.ts";
+import { openRevisions, listNotebooks } from "./notebook-revisions.ts";
+import { notebookCells } from "./notebook-cells.ts";
 import type { CodeModeNestedRenderStore } from "../code-mode/trace-render-state.ts";
 
-export async function openWorkshop(
-	kind: "ts" | "psychoscript-notebook",
-	name: string,
+type Kind = "ts" | "psychoscript-notebook";
+type Book = Awaited<ReturnType<typeof openRevisions>>;
+
+export async function notebookClient(
+	kind: Kind,
 	options: NotebookClientOptions,
 	renderStore: CodeModeNestedRenderStore,
 ) {
@@ -22,211 +25,345 @@ export async function openWorkshop(
 			? (await import("../ts-mode/client.ts")).TsNotebookClient
 			: (await import("../psychoscript-mode/notebook-client.ts"))
 					.PsychoscriptNotebookClient;
-	return sharedNotebook(
-		kind,
-		name,
-		options,
-		(opts) => new Client(opts, renderStore),
-	);
+	return sharedNotebook(kind, options, (opts) => new Client(opts, renderStore));
+}
+
+function identity(ctx: ToolExecutionContext) {
+	if (!ctx.extensionContext) throw new Error("Notebook requires Pi");
+	return JSON.stringify([
+		ctx.cwd,
+		executionSessionIdentity(ctx.extensionContext),
+	]);
+}
+
+function report(
+	details: Record<string, unknown>,
+	message = JSON.stringify(details),
+): NotebookControlResult {
+	return { message, details };
 }
 
 export function sharedNotebook(
-	kind: "ts" | "psychoscript-notebook",
-	name: string,
+	kind: Kind,
 	options: NotebookClientOptions,
 	create: (options: NotebookClientOptions) => CodeModeExecutionClient,
 ): CodeModeExecutionClient {
-	type Book = Awaited<ReturnType<typeof openRevisions>>;
-	let opening: Promise<Book> | undefined;
-	let client: CodeModeExecutionClient | undefined;
-	let owner: string | undefined;
+	let ordinary: CodeModeExecutionClient | undefined;
+	const privateClient = () => (ordinary ??= create(options));
+	let active: ReturnType<typeof attach> | undefined;
 	let busy = false;
-	let pending: { id: string; cell: SavedCell } | undefined;
-	const open = async (ctx: ToolExecutionContext) => {
-		if (!ctx.extensionContext) throw new Error("Notebook requires Pi");
-		const id = JSON.stringify([
-			ctx.cwd,
-			executionSessionIdentity(ctx.extensionContext),
-		]);
-		if (owner && owner !== id)
-			throw new Error(
-				"Open this notebook in a fresh Pi process after changing sessions",
-			);
-		owner = id;
-		const book = await (opening ??= openRevisions(
-			options.agentDir,
-			ctx.cwd,
-			kind,
-			name,
-		));
-		client ??= create({
-			...options,
-			profile: undefined,
-			workshopDir: book.scratch,
-		});
-		return { book, engine: client };
-	};
-	async function exclusive<T>(action: () => Promise<T>) {
+	let ordinaryCalls = 0;
+	const yielded = new Set<string>();
+
+	function attach(book: Book, ctx: ToolExecutionContext) {
+		return {
+			book,
+			owner: identity(ctx),
+			cells: notebookCells(book),
+			engine: create({
+				...options,
+				profile: undefined,
+				namedNotebookDir: book.scratch,
+			}),
+			dirty: false,
+			liveOnly: [] as string[],
+		};
+	}
+	async function detach() {
+		const previous = active;
+		active = undefined;
+		if (!previous) return;
+		try {
+			await previous.engine.shutdown();
+		} finally {
+			await previous.book.close();
+		}
+	}
+	async function exclusive<T>(
+		ctx: ToolExecutionContext,
+		action: () => Promise<T>,
+	) {
 		if (busy) throw new Error("Notebook is busy");
 		busy = true;
 		try {
+			if (active && active.owner !== identity(ctx))
+				throw new Error(
+					"Notebook belongs to a different session. Reload Pi and reopen it.",
+				);
 			return await action();
 		} finally {
 			busy = false;
 		}
 	}
-	function finish(cell: SavedCell, response: RuntimeResponse) {
-		if (
-			response.opaqueOutputs?.length ||
-			response.opaqueDeliveryId ||
-			cell.output === "[protected output omitted]"
-		)
-			cell.output = "[protected output omitted]";
-		else
-			for (const item of response.contentItems) {
-				if (cell.output.length >= 4096) break;
-				if (item.type === "input_text" && item.text)
-					cell.output += item.text.slice(0, 4096 - cell.output.length);
-			}
-		if (response.kind === "yielded") pending = { id: response.cellId, cell };
-		else {
-			pending = undefined;
-			cell.state =
-				response.kind === "terminated" || response.missingCell
-					? "terminated"
-					: response.errorText
-						? "error"
-						: "done";
+
+	async function ordinaryCell(
+		call: (engine: CodeModeExecutionClient) => Promise<RuntimeResponse>,
+		id?: string,
+	) {
+		if (busy) throw new Error("Notebook is switching");
+		ordinaryCalls++;
+		try {
+			const response = await call(privateClient());
+			if (id) yielded.delete(id);
+			if (response.kind === "yielded") yielded.add(response.cellId);
+			return response;
+		} finally {
+			ordinaryCalls--;
 		}
-		return response;
+	}
+
+	function requireActive() {
+		if (!active) throw new Error("Open a named notebook first");
+		return active;
 	}
 	return {
 		execute(source, ctx, signal, tools) {
-			return exclusive(async () => {
-				if (pending) throw new Error("Collect the running cell first");
-				const { book, engine } = await open(ctx);
-				const command =
-					/^\/\/ notebook:(run|edit) ([1-9]\d*)(?:\r?\n([\s\S]*))?$/.exec(
-						source.trim(),
-					);
-				const cell: SavedCell = { source, output: "", state: "running" };
-				if (command) {
-					cell.from = Number(command[2]);
-					const prior = book.cells[cell.from - 1];
-					if (!prior) throw new Error("Unknown notebook cell");
-					if (command[1] === "run" && command[3])
-						throw new Error("Use notebook:edit for replacement source");
-					cell.source =
-						command[1] === "run" ? prior.source : (command[3] ?? "");
-				}
-				if (parseExecSource(cell.source, { allowIsolated: true }).isolated)
-					throw new Error("Use a separate session for isolated workshop cells");
-				book.cells.push(cell);
+			if (!active)
+				return ordinaryCell((engine) =>
+					engine.execute(source, ctx, signal, tools),
+				);
+			return exclusive(ctx, async () => {
+				const current = requireActive();
+				current.cells.assertIdle();
+				const cell = current.cells.start(source);
+				current.dirty = true;
 				try {
-					return finish(
+					return current.cells.finish(
 						cell,
-						await engine.execute(cell.source, ctx, signal, tools),
+						await current.engine.execute(cell.source, ctx, signal, tools),
 					);
 				} catch (error) {
-					cell.state = signal?.aborted ? "terminated" : "error";
+					await current.cells.failed(cell, !!signal?.aborted);
 					throw error;
 				}
 			});
 		},
 		wait(id, ms, ctx, signal) {
-			return exclusive(async () => {
-				if (!pending || pending.id !== id)
-					throw new Error("Unknown notebook cell");
-				const { engine } = await open(ctx);
-				const cell = pending.cell;
+			if (!active)
+				return ordinaryCell((engine) => engine.wait(id, ms, ctx, signal), id);
+			return exclusive(ctx, async () => {
+				const { cells, engine } = requireActive();
+				const cell = cells.running(id);
 				try {
-					return finish(cell, await engine.wait(id, ms, ctx, signal));
+					return cells.finish(cell, await engine.wait(id, ms, ctx, signal));
 				} catch (error) {
 					if (signal?.aborted) {
-						// A pre-aborted wait may not have reached the engine yet.
 						await engine.terminate(id, ctx);
-						cell.state = "terminated";
-						pending = undefined;
+						await cells.failed(cell, true);
 					}
 					throw error;
 				}
 			});
 		},
 		terminate(id, ctx, signal) {
-			return exclusive(async () => {
-				if (!pending || pending.id !== id)
-					throw new Error("Unknown notebook cell");
-				const { engine } = await open(ctx);
-				return finish(pending.cell, await engine.terminate(id, ctx, signal));
+			if (!active)
+				return ordinaryCell((engine) => engine.terminate(id, ctx, signal), id);
+			return exclusive(ctx, async () => {
+				const { cells, engine } = requireActive();
+				return cells.finish(
+					cells.running(id),
+					await engine.terminate(id, ctx, signal),
+				);
 			});
 		},
 		async controlNotebook(request, ctx, signal) {
-			const { book, engine } = await open(ctx);
+			if (request.action === "books")
+				return report({
+					books: await listNotebooks(options.agentDir, ctx.cwd, kind),
+					active: active?.book.name,
+				});
 			if (
-				request.action === "status" &&
-				request.query &&
-				/^(cells(?::[1-9]\d*)?|cell:[1-9]\d*)$/.test(request.query)
+				active &&
+				(request.action === "status" || request.action === "diagnostics")
 			) {
-				const info = await book.info();
-				const start = Number(request.query.split(":")[1] ?? 1) - 1;
-				const cells = request.query.startsWith("cells")
-					? book.cells.slice(start, start + 50).map((c, i) => ({
-							n: start + i + 1,
-							state: c.state,
-							source: c.source.slice(0, 96),
-							from: c.from,
-						}))
-					: book.cells[start];
-				if (!cells) throw new Error("Unknown notebook cell");
-				return {
-					message: JSON.stringify({ ...info, total: book.cells.length, cells }),
-					details: info,
-				};
-			}
-			const control = () => engine.controlNotebook!(request, ctx, signal);
-			if (request.action === "status" || request.action === "diagnostics")
-				return control();
-			return exclusive(async () => {
-				if (pending) throw new Error("Collect the running cell first");
-				if (
-					request.action === "save" ||
-					request.action === "load" ||
-					request.action === "list"
-				)
-					throw new Error(
-						"Workshop: use checkpoint and status query cells, not profiles",
-					);
-				if (request.action === "pin" && (request.hook || request.checkpoint))
-					throw new Error(
-						"Custom restore hooks are disabled in shared notebooks",
-					);
-				const result = await control();
-				if (request.action !== "checkpoint") return result;
-				const saved = await book.publish();
-				return {
-					message:
-						(book.warning ? book.warning + "; detached.\n" : "") +
-						result.message +
+				const current = active;
+				if (current.owner !== identity(ctx))
+					throw new Error("Notebook belongs to a different session");
+				const result = await current.engine.controlNotebook!(
+					request,
+					ctx,
+					signal,
+				);
+				if (request.action === "diagnostics") return result;
+				return report(
+					{
+						...result.details,
+						notebook: current.book.name,
+						dirty: current.dirty,
+					},
+					current.book.name +
+						(current.dirty ? " (unpublished)" : "") +
 						"\n" +
-						(saved.conflict
-							? "Conflict: head unchanged. Reopen with PI_WORKSHOP_REVISION="
-							: "Published ") +
-						saved.revision,
-					details: { ...result.details, ...saved },
-				};
+						result.message,
+				);
+			}
+			if (!active && request.action !== "open") {
+				switch (request.action) {
+					case "history":
+					case "refresh":
+					case "close":
+					case "fork":
+					case "cells":
+					case "cell":
+					case "edit":
+						throw new Error("Open a named notebook first");
+					default:
+						return privateClient().controlNotebook!(request, ctx, signal);
+				}
+			}
+			return exclusive(ctx, async () => {
+				signal?.throwIfAborted();
+				active?.cells.assertIdle();
+				if (
+					request.action === "open" ||
+					request.action === "close" ||
+					request.action === "refresh"
+				) {
+					if (ordinaryCalls || yielded.size)
+						throw new Error("Collect running cells before opening a notebook");
+					if (
+						active &&
+						!request.discard &&
+						(active.dirty || active.liveOnly.length)
+					)
+						throw new Error(
+							"Checkpoint or fork first. Drafts contain cells, not live values. Pass discard:true to leave without saving live state." +
+								(active.liveOnly.length
+									? " Live-only: " + active.liveOnly.join(", ")
+									: ""),
+						);
+					if (request.action === "close") {
+						await detach();
+						return report({ closed: true }, "Returned to the private notebook");
+					}
+					const name =
+						request.action === "open"
+							? request.name
+							: requireActive().book.name;
+					const revision =
+						request.action === "open" ? request.revision : undefined;
+					const book = await openRevisions(
+						options.agentDir,
+						ctx.cwd,
+						kind,
+						name,
+						{ revision },
+					);
+					try {
+						const info = await book.info();
+						const next = attach(book, ctx);
+						await detach();
+						active = next;
+						const warning = info.omitted?.length
+							? [
+									info.warning,
+									"Live-only values not restored: " + info.omitted.join(", "),
+								]
+									.filter(Boolean)
+									.join(" ")
+							: info.warning;
+						return report({ ...info, warning, total: book.cells.length });
+					} catch (error) {
+						await book.close();
+						throw error;
+					}
+				}
+				const current = requireActive();
+				const { book, cells, engine } = current;
+				switch (request.action) {
+					case "history":
+						return report({
+							...(await book.info()),
+							dirty: current.dirty,
+							total: book.cells.length,
+						});
+					case "cells":
+						return report({
+							total: book.cells.length,
+							cells: cells.page(request.start),
+						});
+					case "cell":
+						return report({
+							number: request.number,
+							...cells.read(request.number),
+						});
+					case "edit": {
+						current.dirty = true;
+						const number = await cells.edit(request.number, request.source);
+						return report(
+							{ number },
+							"Appended cell " +
+								number +
+								" without running it. Use // notebook:run " +
+								number,
+						);
+					}
+					case "load":
+					case "save":
+					case "list":
+						throw new Error(
+							"Profiles belong to the private notebook. Use history, checkpoint or fork here.",
+						);
+					case "pin":
+						if (request.hook || request.checkpoint)
+							throw new Error("Restore hooks are disabled in named notebooks");
+						break;
+				}
+				if (request.action === "checkpoint" || request.action === "fork") {
+					const result = await engine.controlNotebook!(
+						{ action: "checkpoint" },
+						ctx,
+						signal,
+					);
+					const skipped = result.details["liveOnly"];
+					current.liveOnly = Array.isArray(skipped) ? skipped.map(String) : [];
+					if (request.action === "fork") {
+						const fork = await book.fork(request.name, current.liveOnly);
+						current.dirty = false;
+						try {
+							return report(
+								{ ...result.details, ...(await fork.info()) },
+								result.message +
+									"\nCreated " +
+									request.name +
+									". Still in " +
+									book.name +
+									".",
+							);
+						} finally {
+							await fork.close();
+						}
+					}
+					const saved = await book.publish(current.liveOnly);
+					current.dirty = false;
+					return report(
+						{ ...result.details, ...saved },
+						result.message +
+							"\n" +
+							(saved.conflict
+								? "Head unchanged. Recover with open revision "
+								: "Published ") +
+							saved.revision,
+					);
+				}
+				const result = await engine.controlNotebook!(request, ctx, signal);
+				current.dirty = true;
+				return result;
 			});
 		},
 		async checkpoint() {
-			await client?.checkpoint?.();
+			await ordinary?.checkpoint?.();
+			await active?.engine.checkpoint?.();
 		},
 		clearOpaqueResults() {
-			client?.clearOpaqueResults?.();
+			ordinary?.clearOpaqueResults?.();
+			active?.engine.clearOpaqueResults?.();
 		},
 		async shutdown() {
 			try {
-				await client?.shutdown();
+				await detach();
 			} finally {
-				await (await opening)?.close();
+				await ordinary?.shutdown();
 			}
 		},
 	};

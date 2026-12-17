@@ -129,6 +129,16 @@ In TS Notebook, ask your agent to inspect, save, load or clean up notebook state
 
 If you used Deno Notebook, follow the [recovery and cleanup guide](../../docs/deno-to-ts-notebook.md). The old mode setting now selects TS Notebook, but Deno notebooks and profiles are not imported or deleted.
 
+### Named notebooks
+
+In **TS Notebook** or **Psychoscript Notebook**, try asking: “Open a notebook called `analysis`, run the comparison and checkpoint it.” In another Pi session, ask to open `analysis` and inspect its cells. Each session runs its own kernel. Opening a checkpoint restores supported state without rerunning cells or importing modules. Editing appends a new cell without running it. An explicit rerun can repeat external effects.
+
+Names belong to one Git worktree, execution mode and Pi agent directory. Pi stores source and up to 4,096 characters of text output per completed cell outside the repository. Protected output is omitted. **Drafts recover cells, not live values.** Checkpoint before leaving and check which values stayed live-only.
+
+If another session publishes first, your checkpoint becomes a separate candidate. Ask for the notebook’s history, open the candidate and fork it under a new name, or refresh to pick up the latest published revision. A fork saves a copy and leaves you in the original. Each notebook keeps the latest 10 published revisions, 10 candidates and 10 drafts.
+
+Close the named notebook to return to your private session. Profiles, custom restore hooks and concurrent isolated cells stay there. Keep reusable helpers in ordinary project files and load them explicitly.
+
 ### Psychoscript
 
 Both modes run confined JavaScript. Use tools for host operations. Large idle values move to disk in either mode. Choose **Psychoscript Notebook** to save and restore checkpoints or run isolated cells. Choose **TS Notebook** instead if you need type checking or Node APIs.

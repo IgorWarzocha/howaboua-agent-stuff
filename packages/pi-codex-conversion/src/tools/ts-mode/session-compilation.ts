@@ -7,7 +7,7 @@ import {
 } from "../code-mode/execution-prompt.ts";
 import { codeModeGlobalName } from "../code-mode/tool-identity.ts";
 import type { CodeModeToolDefinition } from "../code-mode/types.ts";
-import type { ExecutionClientOptions } from "../execution/runtime.ts";
+import type { NotebookClientOptions } from "../execution/runtime.ts";
 import { TsCompiler } from "./compiler.ts";
 import { loadTsRuntime, type TsRuntime } from "./runtime.ts";
 import {
@@ -39,7 +39,7 @@ const RESERVED_BINDINGS = new Set([
 
 /** Session compiler and import authority; resetting the heap does not close the compiler. */
 export class TsSessionCompilation {
-	private readonly options: ExecutionClientOptions;
+	private readonly options: NotebookClientOptions;
 	private readonly importOptions: TsImportOptions;
 	private readonly liveSourceModules = new Map<string, string>();
 	private compiler: TsCompiler | undefined;
@@ -60,7 +60,7 @@ export class TsSessionCompilation {
 		| undefined;
 	private nextToolsVersion = 0;
 
-	constructor(options: ExecutionClientOptions) {
+	constructor(options: NotebookClientOptions) {
 		this.options = options;
 		this.importOptions = {
 			cwd: process.cwd(),
@@ -267,6 +267,7 @@ export class TsSessionCompilation {
 		const { version, config } = this.getToolsConfig(tools);
 		return {
 			mode: "live",
+			...(this.options.namedNotebookDir ? { namedNotebook: true } : {}),
 			state,
 			javascript: "",
 			bindings,

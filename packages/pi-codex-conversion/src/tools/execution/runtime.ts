@@ -23,7 +23,7 @@ import {
 } from "../vm-mode/binding-inventory.ts";
 import type {
 	CodeModeToolDefinition,
-	NotebookControlRequest,
+	NotebookToolRequest,
 	NotebookControlResult,
 	RuntimeResponse,
 	ToolExecutionContext,
@@ -60,7 +60,7 @@ export interface CodeModeClientOptions {
 
 export interface NotebookClientOptions extends CodeModeClientOptions {
 	profile?: string | undefined;
-	workshopDir?: string;
+	namedNotebookDir?: string;
 }
 
 export interface CodeModeExecutionClient {
@@ -84,7 +84,7 @@ export interface CodeModeExecutionClient {
 	checkpoint?(): Promise<void>;
 	bindingInventory?(context: ToolExecutionContext): Promise<VmBindingInventory>;
 	controlNotebook?(
-		request: NotebookControlRequest,
+		request: NotebookToolRequest,
 		context: ToolExecutionContext,
 		signal?: AbortSignal,
 	): Promise<NotebookControlResult>;
@@ -397,37 +397,20 @@ export class SharedCodeModeRuntime {
 					...options,
 					prepareToolInput: prepareCodeModeToolInput,
 				};
-				const name = process.env["PI_WORKSHOP_NOTEBOOK"];
 				const pending =
-					name && isNotebookExecutionMode(kind)
-						? import("./shared-notebook.ts").then(({ openWorkshop }) =>
-								openWorkshop(kind, name, clientOptions, this.renderStore),
+					kind === "vm"
+						? import("../vm-mode/client.ts").then(
+								({ VmCodeClient }) =>
+									new VmCodeClient(clientOptions, this.renderStore),
 							)
-						: kind === "vm"
-							? import("../vm-mode/client.ts").then(
-									({ VmCodeClient }) =>
-										new VmCodeClient(clientOptions, this.renderStore),
+						: kind === "psychoscript"
+							? import("../psychoscript-mode/client.ts").then(
+									({ PsychoscriptCodeClient }) =>
+										new PsychoscriptCodeClient(clientOptions, this.renderStore),
 								)
-							: kind === "ts"
-								? import("../ts-mode/client.ts").then(
-										({ TsNotebookClient }) =>
-											new TsNotebookClient(clientOptions, this.renderStore),
-									)
-								: kind === "psychoscript"
-									? import("../psychoscript-mode/client.ts").then(
-											({ PsychoscriptCodeClient }) =>
-												new PsychoscriptCodeClient(
-													clientOptions,
-													this.renderStore,
-												),
-										)
-									: import("../psychoscript-mode/notebook-client.ts").then(
-											({ PsychoscriptNotebookClient }) =>
-												new PsychoscriptNotebookClient(
-													clientOptions,
-													this.renderStore,
-												),
-										);
+							: import("./shared-notebook.ts").then(({ notebookClient }) =>
+									notebookClient(kind, clientOptions, this.renderStore),
+								);
 				this.runtimeClientPromise = pending;
 				this.runtimeClientOptionsKey = key;
 				void pending.catch(() => {
@@ -476,7 +459,7 @@ export class SharedCodeModeRuntime {
 	}
 
 	async controlNotebook(
-		request: NotebookControlRequest,
+		request: NotebookToolRequest,
 		context: ToolExecutionContext,
 		signal?: AbortSignal,
 	): Promise<NotebookControlResult> {

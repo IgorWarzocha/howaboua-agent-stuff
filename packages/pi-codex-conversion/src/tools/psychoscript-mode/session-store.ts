@@ -70,6 +70,29 @@ export class DiskSessionStore implements SessionStore {
 		return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
 	}
 
+	/** Only safe in a named kernel's private scratch, after committing its sole snapshot. */
+	async retainSnapshot(keys: readonly string[]): Promise<void> {
+		const keep = new Set(keys);
+		let files: string[];
+		try {
+			files = await readdir(this.dir);
+		} catch (error) {
+			if (!isMissing(error)) throw error;
+			files = [];
+		}
+		for (const file of files) {
+			if (!/^[a-f0-9]{32}\.bin$/.test(file)) continue;
+			const key = file.slice(0, -4);
+			if (keep.delete(key)) continue;
+			await rm(this.blobPath(key));
+			this.knownKeys.delete(key);
+		}
+		if (keep.size)
+			throw new Error(
+				"Missing offloaded Psychoscript data; cannot publish this checkpoint.",
+			);
+	}
+
 	async clear(): Promise<void> {
 		this.knownKeys.clear();
 		this.createdDirs.clear();
