@@ -27,3 +27,9 @@ On PR creation or push, start or confirm `github_watch` for the PR and separatel
 Amend latest unpublished commit ONLY tiny immediate behaviour-preserving fix; behaviour/approach changes or later fixes→new commit.
 
 `main` merge→Changesets→npm. Major ONLY on Igor's explicit instruction, including breaks/release. One changeset per extension with published behaviour/payload delta. Net user outcomes, breaks/migrations first. Explicit deferral→`.changesets-pending`. None for ordinary docs/tests/dependency-only. CI owns aggregates.
+
+## Agent Bridge
+
+The running service loads this checkout at startup. Unless explicitly asked to keep changes local, finish runtime fixes by deploying and verifying them. From `apps/agent-bridge`, follow `RESTART.md`: use `npm run restart:worker -- <worker>` for the affected worker only. Restart the whole service only for supervisor or shared changes. Never bypass a failed preflight.
+
+For Herdr, edit `mcp/herdr`, run `bun run herdr:sync` at the root and test before restarting the bundled `herdr` worker through Agent Bridge, never the standalone unit. Verify the replacement runs this checkout and passes its connection check. Check the changed behaviour with a harmless live case where possible; report fixture-only evidence separately.
