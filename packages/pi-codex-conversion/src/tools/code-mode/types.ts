@@ -74,6 +74,8 @@ export interface ProgrammaticCodeModeToolDefinition extends CodeModeToolMetadata
 		theme: CodeModeRenderTheme,
 		context: CodeModeNestedRenderContext,
 	): Component;
+	/** The successful custom result represents the entire text block, even when collapsed. */
+	rendererOwnsText?: boolean;
 	renderResult?(
 		result: RuntimeToolResult,
 		options: { expanded: boolean; isPartial: boolean },

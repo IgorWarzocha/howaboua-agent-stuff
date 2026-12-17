@@ -232,6 +232,10 @@ function renderTrace(
 			renderState.resultComponent = resultComponent;
 			components.push(resultComponent);
 			customResultRendered = true;
+			if (programmatic.rendererOwnsText && trace.status === "done") {
+				const text = traceResultText(rendererResult);
+				if (text) localVisibleText.add(text);
+			}
 			// Shell renderers show the complete output and exit status in a Text;
 			// a hidden exec_command result instead returns an empty Container.
 			if (

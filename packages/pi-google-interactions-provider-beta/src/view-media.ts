@@ -253,9 +253,12 @@ export function registerViewMedia(pi: ExtensionAPI) {
 			codeModeRegistration = registerCodeModeExtensionTools(
 				pi,
 				() => [
-					adaptToolForCodeMode(viewMediaTool, {
-						usage: "tools.view_media({ path: string })",
-					}),
+					{
+						...adaptToolForCodeMode(viewMediaTool, {
+							usage: "tools.view_media({ path: string })",
+						}),
+						rendererOwnsText: true,
+					},
 				],
 				{ isActive: (ctx) => isInteractionsModel(ctx?.model) },
 			);
