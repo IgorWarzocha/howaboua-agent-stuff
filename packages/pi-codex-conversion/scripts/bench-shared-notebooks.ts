@@ -1,6 +1,8 @@
-// node --import tsx scripts/bench-shared-notebooks.ts direct|shared [ts|psychoscript-notebook]
-import { execFileSync } from "node:child_process";
-import { readdirSync, statSync } from "node:fs";
+// Run in the package: node --import tsx scripts/bench-shared-notebooks.ts ordinary|shared [ts|psychoscript-notebook]
+// For a pre-feature comparison copy this file to the same path at the baseline revision and run with "direct".
+// Set TMPDIR to a disk-backed directory for representative journal and save timings.
+import { execFileSync, fork } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +18,8 @@ import { TsNotebookClient } from "../src/tools/ts-mode/client.ts";
 import { PsychoscriptNotebookClient } from "../src/tools/psychoscript-mode/notebook-client.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 const CALLS = Number(process.env["BENCH_CALLS"] ?? 500);
+if (!Number.isSafeInteger(CALLS) || CALLS < 1)
+	throw new Error("Invalid BENCH_CALLS");
 const WARMUP = 3;
 
 // Same repeatable store/load cell as bench-code-modes.ts.
@@ -25,13 +29,13 @@ const SOURCE = `store("held", await Promise.resolve((() => {
 })()));
 text(String(load("held")).length);`;
 
-function executionContext(cwd: string): ToolExecutionContext {
+function executionContext(cwd: string, session: string): ToolExecutionContext {
 	return {
 		cwd,
 		toolCallId: "bench",
 		extensionContext: {
 			cwd,
-			sessionManager: { getSessionId: () => "bench", getBranch: () => [] },
+			sessionManager: { getSessionId: () => session, getBranch: () => [] },
 		} as unknown as ExtensionContext,
 	};
 }
@@ -53,23 +57,101 @@ function bytes(dir: string): number {
 }
 
 const mode = process.argv[2];
-if (mode !== "direct" && mode !== "shared")
-	throw new Error("Specify direct or shared");
+if (mode !== "direct" && mode !== "ordinary" && mode !== "shared")
+	throw new Error("Specify direct, ordinary or shared");
 const args = [...process.execArgv, fileURLToPath(import.meta.url), mode];
 const shared =
-	mode === "shared"
+	mode !== "direct"
 		? (await import("../src/tools/execution/shared-notebook.ts")).sharedNotebook
 		: undefined;
 
-async function trial(
-	kind: "ts" | "psychoscript-notebook",
+type Kind = "ts" | "psychoscript-notebook";
+
+// Sample outside cell timings, including the TS compiler and kernel, not just Node.
+function treeKiB(pid = process.pid): number | undefined {
+	if (process.platform !== "linux") return undefined;
+	const dir = "/proc/" + pid;
+	const status = readFileSync(join(dir, "status"), "utf8");
+	let total = Number(/VmRSS:\s+(\d+)/.exec(status)?.[1] ?? 0);
+	for (const child of readFileSync(
+		join(dir, "task", String(pid), "children"),
+		"utf8",
+	).match(/\d+/g) ?? []) {
+		total += treeKiB(Number(child)) ?? 0;
+	}
+	return total;
+}
+
+async function warm(cell: (source: string) => Promise<void>, sample = true) {
+	const times = [];
+	let peak = 0;
+	for (let i = 0; i < CALLS; i++) {
+		const t = performance.now();
+		await cell(SOURCE);
+		times.push(performance.now() - t);
+		if (sample && (i % 50 === 0 || i === CALLS - 1))
+			peak = Math.max(peak, treeKiB() ?? 0);
+	}
+	return {
+		calls: CALLS,
+		p50Ms: percentile(times, 0.5),
+		p95Ms: percentile(times, 0.95),
+		callsPerSecond: (CALLS * 1000) / times.reduce((sum, t) => sum + t, 0),
+		sampledPeakTreeMiB: peak ? peak / 1024 : undefined,
+	};
+}
+
+// Another Pi process, same worktree and agent directory but a separate notebook.
+async function withWriter(
+	kind: Kind,
 	root: string,
-	restoreBytes?: number,
+	cell: (source: string) => Promise<void>,
 ) {
+	const writer = fork(fileURLToPath(import.meta.url), [
+		mode!,
+		kind,
+		root,
+		"writer",
+	]);
+	let saves = 0;
+	const ready = Promise.withResolvers<void>();
+	writer.on("message", (message) => {
+		if (message === "ready") ready.resolve();
+		if (typeof message === "number") saves = message;
+	});
+	const closed = new Promise<void>((resolve) => {
+		writer.once("error", ready.reject);
+		writer.once("close", (code) => {
+			if (code !== 0) saves = 0;
+			ready.reject(new Error("Writer failed to start"));
+			resolve();
+		});
+	});
+	let result;
+	try {
+		await ready.promise;
+		result = await warm(cell, false);
+	} finally {
+		if (writer.connected) writer.send("stop");
+		await closed;
+	}
+	if (!saves) throw new Error("No concurrent saves");
+	return { ...result, saves };
+}
+
+async function trial(kind: Kind, root: string, task?: string) {
 	const cwd = join(root, "repo");
-	const context = executionContext(cwd);
+	const session = task === "writer" ? "writer" : "bench";
+	const context = executionContext(cwd, session);
 	const options = {
-		agentDir: join(root, restoreBytes === 100000 ? "small" : "agent"),
+		agentDir: join(
+			root,
+			task === "100000"
+				? "small"
+				: task === "writer" || task === "pressure"
+					? "pressure"
+					: "agent",
+		),
 		maxHeapMiB: 256,
 		prepareToolInput: prepareCodeModeToolInput,
 	};
@@ -77,11 +159,26 @@ async function trial(
 		kind === "ts"
 			? new TsNotebookClient(opts)
 			: new PsychoscriptNotebookClient(opts);
-	const open = (): CodeModeExecutionClient =>
-		shared ? shared(kind, "bench", options, create) : create(options);
+	async function open(): Promise<CodeModeExecutionClient> {
+		const notebook: CodeModeExecutionClient = shared
+			? shared(kind, options, create)
+			: create(options);
+		if (mode === "shared") {
+			try {
+				await notebook.controlNotebook!(
+					{ action: "open", name: session },
+					context,
+				);
+			} catch (error) {
+				await notebook.shutdown();
+				throw error;
+			}
+		}
+		return notebook;
+	}
 	const read = "text(String(load('held')).length)";
 	const start = performance.now();
-	let client = open();
+	let client = await open();
 	async function cell(source: string, length = 100000) {
 		const response = await client.execute(source, context);
 		if (
@@ -94,14 +191,21 @@ async function trial(
 		)
 			throw new Error(JSON.stringify(response).slice(0, 500));
 	}
-	async function checkpoint(cells: number, bindingBytes: number) {
+	async function save() {
 		if (!client.controlNotebook) throw new Error("Missing notebook controls");
-		const t = performance.now();
 		await client.controlNotebook({ action: "checkpoint" }, context);
+	}
+	async function checkpoint(cells: number, bindingBytes: number) {
+		const beforeBytes = existsSync(options.agentDir)
+			? bytes(options.agentDir)
+			: 0;
+		const t = performance.now();
+		await save();
 		return {
 			cells,
 			bindingBytes,
 			ms: performance.now() - t,
+			beforeBytes,
 			agentBytes: bytes(options.agentDir),
 		};
 	}
@@ -109,14 +213,17 @@ async function trial(
 		await cell(SOURCE);
 		const coldMs = performance.now() - start;
 		for (let i = 1; i < WARMUP; i++) await cell(SOURCE);
-		// Psychoscript's store is live-only. Measure durable data via a binding on both engines.
+		// Private Psychoscript stores are live-only. Use a durable binding on both engines.
 		await cell('let payload = String(load("held"));' + read);
 		const small = await checkpoint(WARMUP + 1, 100000);
 		return { coldMs, small };
 	}
 	const readPayload = "text(payload.length)";
+	const update =
+		'payload = (payload[0] === "x" ? "y" : "x").repeat(1000000);' + readPayload;
 	async function reopen(length: number) {
 		await client.shutdown();
+		const closedBytes = bytes(options.agentDir);
 		const freshReopenMs = Number(
 			execFileSync(process.execPath, [...args, kind, root, String(length)], {
 				encoding: "utf8",
@@ -124,44 +231,83 @@ async function trial(
 		);
 		if (!(freshReopenMs > 0)) throw new Error("Missing fresh reopen timing");
 		const t = performance.now();
-		client = open();
+		client = await open();
 		await cell(readPayload, length);
-		return { reopenMs: performance.now() - t, freshReopenMs };
+		return { reopenMs: performance.now() - t, freshReopenMs, closedBytes };
 	}
 	try {
-		if (restoreBytes !== undefined) {
-			await cell(readPayload, restoreBytes);
+		if (task === "writer") {
+			let stop = false;
+			process.on("message", () => {
+				stop = true;
+			});
+			process.on("disconnect", () => {
+				stop = true;
+			});
+			await cell('let payload = "x".repeat(1000000);' + readPayload, 1000000);
+			await save();
+			process.send!("ready");
+			let saves = 0;
+			while (!stop) {
+				await cell(update, 1000000);
+				await save();
+				saves++;
+			}
+			if (process.connected) process.send!(saves);
+			if (process.connected) process.disconnect?.();
+			return;
+		}
+		if (task === "pressure") {
+			await seed();
+			console.log(JSON.stringify(await withWriter(kind, root, cell)));
+			return;
+		}
+		if (task !== undefined) {
+			await cell(readPayload, Number(task));
 			console.log(performance.now() - start);
 			return;
 		}
 		const { coldMs, small } = await seed();
-		const times = [];
-		const warm = performance.now();
-		for (let i = 0; i < CALLS; i++) {
-			const t = performance.now();
-			await cell(SOURCE);
-			times.push(performance.now() - t);
-		}
-		const callsPerSecond = (CALLS * 1000) / (performance.now() - warm);
-		await cell('payload="y".repeat(1000000);' + readPayload, 1000000);
+		const idle = await warm(cell);
+		const afterWarmBytes = bytes(options.agentDir);
+		// Avoid an extra 100k of saved store data for named vs private Psychoscript.
+		await cell(
+			'store("held", "");payload="y".repeat(1000000);' + readPayload,
+			1000000,
+		);
 		const large = await checkpoint(WARMUP + CALLS + 2, 1000000);
 		const largeReopen = await reopen(1000000);
-		// Repeat the short history separately so the warm run keeps its original session.
+		const growth = [];
+		for (let i = 1; i <= 24; i++) {
+			await cell(update, 1000000);
+			await save();
+			if (i % 8 === 0)
+				growth.push({ extraSaves: i, agentBytes: bytes(options.agentDir) });
+		}
 		await client.shutdown();
+		const retainedBytes = bytes(options.agentDir);
+		// Repeat the short history separately so the warm run keeps its original session.
 		options.agentDir = join(root, "small");
-		client = open();
+		client = await open();
 		await seed();
 		const smallReopen = await reopen(100000);
+		const concurrent = JSON.parse(
+			execFileSync(process.execPath, [...args, kind, root, "pressure"], {
+				encoding: "utf8",
+			}),
+		);
 		console.log(
 			JSON.stringify({
 				mode,
 				kind,
 				coldMs,
 				small: { ...small, ...smallReopen },
-				calls: CALLS,
-				p50Ms: percentile(times, 0.5),
-				p95Ms: percentile(times, 0.95),
-				callsPerSecond,
+				...idle,
+				afterWarmBytes,
+				growth,
+				retainedBytes,
+				concurrent,
+				peakHostMiB: process.resourceUsage().maxRSS / 1024,
 				large: { ...large, ...largeReopen },
 			}),
 		);
@@ -173,7 +319,7 @@ async function trial(
 const kind = process.argv[3];
 if (kind === "ts" || kind === "psychoscript-notebook") {
 	const existing = process.argv[4];
-	if (existing) await trial(kind, existing, Number(process.argv[5]));
+	if (existing) await trial(kind, existing, process.argv[5]);
 	else {
 		const root = await mkdtemp(join(tmpdir(), "bench-notebook-"));
 		try {
