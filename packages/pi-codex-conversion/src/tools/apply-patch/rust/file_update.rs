@@ -20,6 +20,76 @@ pub(crate) struct AppliedPatch {
     pub(crate) new_contents: String,
 }
 
+// Pi also accepts unified hunk headers inside Update File. The parser already
+// separates the body, so ranges never determine how many lines we consume.
+fn numbered_header(context: &str) -> Option<(usize, usize)> {
+    fn range(token: &str, sign: char) -> Option<(usize, usize)> {
+        let token = token.strip_prefix(sign)?;
+        let (start, count) = token.split_once(',').unwrap_or((token, "1"));
+        if !start
+            .bytes()
+            .chain(count.bytes())
+            .all(|b| b.is_ascii_digit())
+        {
+            return None;
+        }
+        Some((start.parse().ok()?, count.parse().ok()?))
+    }
+    let mut tokens = context.split_ascii_whitespace();
+    let old = range(tokens.next()?, '-')?;
+    range(tokens.next()?, '+')?;
+    (tokens.next()? == "@@").then_some(old)
+}
+
+fn numbered_position(
+    lines: &[String],
+    chunk: &UpdateFileChunk,
+    (start, count): (usize, usize),
+    cursor: usize,
+    path: &str,
+) -> Result<usize, ApplyPatchError> {
+    let old = &chunk.old_lines;
+    if old.is_empty() {
+        // A zero-length range names the line *before* the insertion.
+        if count == 0
+            && (cursor..=lines.len()).contains(&start)
+            && (!chunk.is_end_of_file || start == lines.len())
+        {
+            return Ok(start);
+        }
+        return Err(ApplyPatchError::ComputeReplacements(format!(
+            "Invalid insertion in {path}: use -N,0 after line N or include unchanged context"
+        )));
+    }
+    if count == 0 || start <= cursor {
+        return Err(ApplyPatchError::ComputeReplacements(format!(
+            "Invalid old range in {path}: expected a nonempty hunk after line {cursor}"
+        )));
+    }
+    let matches = |i: usize| {
+        lines.get(i..).is_some_and(|tail| {
+            (!chunk.is_end_of_file || tail.len() == old.len()) && tail.starts_with(old)
+        })
+    };
+    if matches(start - 1) {
+        return Ok(start - 1);
+    }
+    // A stale location is safe to relocate only when the body is unambiguous.
+    let mut locations = (0..lines.len()).filter(|&i| matches(i));
+    let Some(i) = locations.next() else {
+        return Err(ApplyPatchError::ComputeReplacements(format!(
+            "Failed to find expected lines in {path}:\n{}",
+            old.join("\n")
+        )));
+    };
+    if i < cursor || locations.next().is_some() {
+        return Err(ApplyPatchError::ComputeReplacements(format!(
+            "Ambiguous or overlapping hunk in {path}: check line {start} or include more context"
+        )));
+    }
+    Ok(i)
+}
+
 /// Return *only* the new file contents (joined into a single `String`) after
 /// applying the chunks to the file at `path`.
 pub(crate) async fn derive_new_contents_from_chunks(
@@ -68,7 +138,13 @@ fn compute_replacements(
     for chunk in chunks {
         // If a chunk has a `change_context`, we use seek_sequence to find it, then
         // adjust our `line_index` to continue from there.
-        if let Some(ctx_line) = &chunk.change_context {
+        if let Some(range) = chunk.change_context.as_deref().and_then(numbered_header) {
+            line_index = numbered_position(original_lines, chunk, range, line_index, path)?;
+            if chunk.old_lines.is_empty() {
+                replacements.push((line_index, 0, chunk.new_lines.clone()));
+                continue;
+            }
+        } else if let Some(ctx_line) = &chunk.change_context {
             if let Some(idx) = seek_sequence::seek_sequence(
                 original_lines,
                 std::slice::from_ref(ctx_line),
