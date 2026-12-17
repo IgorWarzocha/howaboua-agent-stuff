@@ -41,7 +41,6 @@ export class DirProbeCache {
 
 export function findAgentsFilesFromStartDir(
 	startDir: string,
-	cwdAgentsPath: string,
 	cache: DirProbeCache,
 ): string[] {
 	if (!startDir) return [];
@@ -50,10 +49,7 @@ export function findAgentsFilesFromStartDir(
 	let dir = startDir;
 	while (true) {
 		const probe = cache.probe(dir, now);
-		if (probe.hasAgents) {
-			const candidate = path.join(dir, "AGENTS.md");
-			if (candidate !== cwdAgentsPath) found.push(candidate);
-		}
+		if (probe.hasAgents) found.push(path.join(dir, "AGENTS.md"));
 		if (probe.hasGit) break;
 		const parent = path.dirname(dir);
 		if (parent === dir) break;
