@@ -14,6 +14,7 @@ export interface VmInput {
 }
 
 export type VmCommand =
+	| { kind: "cancel"; run: number }
 	| { kind: "run"; run: number; input: VmInput }
 	| { kind: "reply"; run: number; id: number; json?: string; error?: string }
 	| { kind: "bindings"; id: number }

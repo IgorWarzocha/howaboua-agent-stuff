@@ -283,13 +283,23 @@ export class VmCodeClient implements CodeModeExecutionClient {
 			execution.kernel.storeSynced = true;
 			execution.kernel.toolsVersion = toolsVersion;
 			const outcome = await execution.kernel.execute(input, {
-				output: (items) => cell.emit(items),
-				notify: (text) => this.delegate.notifyDirect(cell.id, text),
-				store: (key, json) => this.store.set(key, json),
+				output: (items) => {
+					if (!cell.terminated) cell.emit(items);
+				},
+				notify: (text) => {
+					if (!cell.terminated) this.delegate.notifyDirect(cell.id, text);
+				},
+				store: (key, json) => {
+					// A busy guest may write before it receives cancellation.
+					// Fail that kernel rather than reuse a divergent store.
+					cell.controller.signal.throwIfAborted();
+					this.store.set(key, json);
+				},
 				cancel: () => {
 					this.delegate.cancelCell(cell.id);
 				},
 				request: async (id, name, value) => {
+					cell.controller.signal.throwIfAborted();
 					execution.inflight++;
 					cell.setBlocked(`vm-${id}`, true);
 					try {
@@ -307,8 +317,8 @@ export class VmCodeClient implements CodeModeExecutionClient {
 				);
 			cell.errorText = outcome.error;
 		} catch (error) {
-			if (execution.kernel?.failed || execution.stopping) {
-				await this.drop();
+			if (execution.kernel?.failed) {
+				await this.stopKernel();
 			}
 			cell.errorText ??= error instanceof Error ? error.message : String(error);
 		} finally {
@@ -390,18 +400,35 @@ export class VmCodeClient implements CodeModeExecutionClient {
 		};
 	}
 
-	private async stop(execution: Execution, reason: string): Promise<void> {
-		if (execution.cell.isCompleted() && execution.stopping) return;
-		execution.stopping ??= (async () => {
-			execution.cell.terminated = true;
-			execution.cell.controller.abort();
-			this.delegate.cancelCell(execution.cell.id);
-			await execution.kernel?.stop();
+	private stop(execution: Execution, resetReason?: string): Promise<void> {
+		execution.stopping ??= this.stopCell(execution, resetReason);
+		return execution.stopping;
+	}
+
+	private async stopCell(
+		execution: Execution,
+		resetReason?: string,
+	): Promise<void> {
+		const { cell, kernel } = execution;
+		cell.terminated = true;
+		cell.controller.abort();
+		this.delegate.cancelCell(cell.id);
+		if (resetReason) {
+			await this.stopKernel();
 			await execution.done;
-			execution.cell.errorText = reason;
-			await this.drop();
-		})();
-		await execution.stopping;
+			cell.errorText = resetReason;
+			return;
+		}
+		if (!kernel || cell.isCompleted()) return;
+		// A synchronous loop (including a guest finally block) cannot
+		// receive IPC. Bound the grace period without waiting on host tools.
+		const timeout = setTimeout(() => void kernel.stop(), 250);
+		try {
+			kernel.cancel();
+			await execution.done;
+		} finally {
+			clearTimeout(timeout);
+		}
 	}
 
 	private async observeWithAbort(
@@ -410,10 +437,7 @@ export class VmCodeClient implements CodeModeExecutionClient {
 		signal?: AbortSignal,
 	): Promise<RuntimeResponse> {
 		const abort = () => {
-			void this.stop(
-				execution,
-				"VM Code was cancelled and dropped conversation bindings. The next exec starts fresh",
-			);
+			void this.stop(execution);
 		};
 		if (signal?.aborted) abort();
 		else signal?.addEventListener("abort", abort, { once: true });

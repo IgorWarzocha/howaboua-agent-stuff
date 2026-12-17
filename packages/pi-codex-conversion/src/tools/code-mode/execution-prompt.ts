@@ -172,8 +172,8 @@ export function buildCodeModeToolsPrompt(
 	const sections = [
 		executionKind === "vm"
 			? prose(
-					"exec uses one JavaScript context for the conversation. Top-level declarations persist across cells and retain their values. Node, imports, fetch, and timers are unavailable. A stall, cancellation, memory limit, or termination clears bindings.",
-					"exec=one JS context per conversation; top-level declarations and values persist across cells; no Node/imports/fetch/timers; stall/cancel/memory limit/termination clears bindings",
+					"exec uses one JavaScript context for the conversation. Top-level declarations persist across cells. Node, imports, fetch, and timers are unavailable. Cancellation does not roll back changes. A stall, forced stop, memory limit, or termination clears bindings but keeps stored JSON.",
+					"exec=one JS context per conversation; top-level declarations persist; no Node/imports/fetch/timers; cancel doesn't roll back; stall/forced stop/memory limit/termination clears bindings, keeps stored JSON",
 				)
 			: executionKind === "ts"
 				? prose(
