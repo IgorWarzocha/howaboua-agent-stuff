@@ -81,6 +81,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 	private readonly commandOutputs = new Map<string, boolean>();
 	private readonly runtime: Runtime.Runtime;
 	private readonly agentDir: string;
+	private readonly workshopDir: string | undefined;
 	private readonly profile?: string | undefined;
 
 	private storage: PsychoscriptNotebookStorage | undefined;
@@ -106,6 +107,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		renderStore?: CodeModeNestedRenderStore,
 	) {
 		this.agentDir = options.agentDir;
+		this.workshopDir = options.workshopDir;
 		this.profile = options.profile;
 		this.delegate = new CodeModeDelegateRuntime(
 			() => {},
@@ -998,7 +1000,10 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				"Psychoscript Notebook requires an extension session context",
 			);
 		}
-		const sessionKey = executionSessionIdentity(context.extensionContext);
+		// The shared wrapper already checked session and tree epoch for this private kernel.
+		const sessionKey = this.workshopDir
+			? "private"
+			: executionSessionIdentity(context.extensionContext);
 		const identity = JSON.stringify([
 			context.cwd,
 			sessionKey,
@@ -1016,8 +1021,8 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		const prevSessionKey = this.sessionKey;
 		const prevMeta = this.buildMeta(this.lastCheckpointStoreKeys);
 		const nextStorage = new PsychoscriptNotebookStorage(
-			this.agentDir,
-			context.cwd,
+			this.workshopDir ?? this.agentDir,
+			this.workshopDir ? "workshop" : context.cwd,
 			this.profile,
 		);
 		this.identity = identity;

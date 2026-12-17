@@ -323,9 +323,10 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 			if (this.identity === id) return;
 			await this.stopSession();
 			this.compilation.beginSession(context.cwd);
+			const scratch = this.options.workshopDir;
 			const storage = new TsStateStorage(
-				this.options.agentDir,
-				context.cwd,
+				scratch ?? this.options.agentDir,
+				scratch ? "workshop" : context.cwd,
 				id,
 				(this.options.maxHeapMiB * 1024 * 1024) / 8,
 			);
@@ -349,6 +350,8 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 	private contextKey(context: ToolExecutionContext): string {
 		if (!context.extensionContext)
 			throw new Error("TS execution requires an extension session context");
+		// The shared wrapper already checked session and tree epoch for this private kernel.
+		if (this.options.workshopDir) return "private";
 		return JSON.stringify([
 			context.cwd,
 			executionSessionIdentity(context.extensionContext),
@@ -567,6 +570,17 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 		next: PortableState,
 		action?: NotebookControlRequest["action"] | "adopt",
 	): Promise<string | undefined> {
+		// A different cwd could resolve a module differently or run its initializer again.
+		if (
+			this.options.workshopDir &&
+			action === "checkpoint" &&
+			(Object.values(next.bindings).some((binding) => binding.module) ||
+				Object.values(next.nodes).some((node) => node.kind === "module"))
+		) {
+			throw new Error(
+				"Shared notebooks cannot restore imported modules. Release module bindings before publishing.",
+			);
+		}
 		await this.compilation.validateDeclarations(next);
 		if (action === "adopt" || action === "release" || action === "prune")
 			await this.resetKernel(next);

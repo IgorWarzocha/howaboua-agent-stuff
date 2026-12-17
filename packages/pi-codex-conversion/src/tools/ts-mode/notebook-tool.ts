@@ -113,6 +113,16 @@ reset→discard session state; named profiles survive
 query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells. Inside exec ONLY: status(no query), list, diagnostics.
 Normal cells share bindings/closures/classes/TypedArrays; cold large bindings offload to disk and fault back on access. Isolated cells→checkpoint copy→saved candidate; live state unchanged UNTIL explicit candidate load REPLACES live session`;
 
+function notebookUsage(ps: boolean) {
+	if (!process.env["PI_WORKSHOP_NOTEBOOK"])
+		return ps ? PSYCHOSCRIPT_NOTEBOOK_USAGE : NOTEBOOK_USAGE;
+	return `Named workshop notebook: private kernel, shared revisions. Native {"input":"<JSON action object>"}.
+status → live bindings; status query "cells" → history and revisions (50 at a time, "cells:51" for more); "cell:1" → source and text preview.
+checkpoint → publish cells and supported bindings. Stale saves become candidates. Unpublished work disappears on exit.
+exec // notebook:run 1 alone reruns cell 1. // notebook:edit 1 followed by newline and code runs a revision. Both append; side effects repeat. Release conflicting declarations first.
+restart and reset affect private engine state only. No isolated cells, profiles or restore hooks.`;
+}
+
 type NotebookToolParameters = {
 	action: string;
 	query?: string | undefined;
@@ -186,10 +196,9 @@ export function registerNotebookTool(
 					content: [
 						{
 							type: "text",
-							text:
-								runtime.executionKind(ctx) === "psychoscript-notebook"
-									? PSYCHOSCRIPT_NOTEBOOK_USAGE
-									: NOTEBOOK_USAGE,
+							text: notebookUsage(
+								runtime.executionKind(ctx) === "psychoscript-notebook",
+							),
 						},
 					],
 					details: { action: "discovery" },
@@ -227,11 +236,10 @@ export function createNotebookControlProxy(
 		async invoke(input, context, signal) {
 			if (input === undefined || notebookDiscovery.check(input))
 				return {
-					message:
+					message: notebookUsage(
 						runtime.executionKind(context.extensionContext) ===
-						"psychoscript-notebook"
-							? PSYCHOSCRIPT_NOTEBOOK_USAGE
-							: NOTEBOOK_USAGE,
+							"psychoscript-notebook",
+					),
 					details: { action: "discovery" },
 				};
 			const request = parseNotebookRequest(input, "tools.notebook()");
