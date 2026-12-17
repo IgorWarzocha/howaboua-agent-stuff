@@ -39,7 +39,7 @@ const send = (message: TsWorkerMessage): void => {
 let started = false;
 let activeRun: number | undefined;
 let evaluator: LiveEvaluator | undefined;
-const liveGraph = new PortableGraph();
+let liveGraph: PortableGraph | undefined;
 const liveModuleCache = new Map<string, unknown>();
 const liveModuleBindings = new Map<string, unknown>();
 let liveStore: Record<string, unknown> = {};
@@ -221,7 +221,9 @@ async function run(input: TsWorkerInput): Promise<void> {
 	}
 	const toolsConfig = cachedToolsConfig;
 
-	const graph = live ? liveGraph : new PortableGraph();
+	const graph = live
+		? (liveGraph ??= new PortableGraph(input.namedNotebook))
+		: new PortableGraph(input.namedNotebook);
 	let outputChars = 0;
 	let outputItems = 0;
 	let outputTruncated = false;
@@ -657,6 +659,17 @@ async function run(input: TsWorkerInput): Promise<void> {
 			return;
 		}
 		liveStore = storeValues;
+		// Named notebooks journal cell results, not an implicit snapshot of the heap.
+		if (input.namedNotebook && !input.captureOnly) {
+			send({
+				kind: "live-done",
+				state: emptyState(),
+				sourceStarted,
+				skipped: [],
+				...(error ? { error } : {}),
+			});
+			return;
+		}
 		const captureBindings =
 			sourceStarted || input.captureOnly
 				? input.bindings

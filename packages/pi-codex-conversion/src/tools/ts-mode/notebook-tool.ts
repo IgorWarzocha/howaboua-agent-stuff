@@ -5,7 +5,9 @@ import type {
 import { StringEnum } from "../string-enum.ts";
 import {
 	arr,
+	bool,
 	compile,
+	int,
 	lit,
 	obj,
 	opt,
@@ -19,6 +21,7 @@ import type { SharedCodeModeRuntime } from "../execution/runtime.ts";
 import { notebookRenderers } from "./notebook-rendering.ts";
 import type {
 	NotebookControlRequest,
+	NotebookToolRequest,
 	ProgrammaticCodeModeToolDefinition,
 } from "../code-mode/types.ts";
 
@@ -65,6 +68,31 @@ const NOTEBOOK_ACTION_PARAMETERS = union([
 ]);
 const notebookActions = compile(NOTEBOOK_ACTION_PARAMETERS);
 
+const cellNumber = int({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
+const bookName = str({ minLength: 1 });
+const discard = opt(bool());
+const NAMED_NOTEBOOK_PARAMETERS = union([
+	obj({ action: lit("books") }),
+	obj({
+		action: lit("open"),
+		name: bookName,
+		revision: opt(str({ minLength: 1 })),
+		discard,
+	}),
+	obj({ action: lit("close"), discard }),
+	obj({ action: lit("history") }),
+	obj({ action: lit("refresh"), discard }),
+	obj({ action: lit("fork"), name: bookName }),
+	obj({ action: lit("cells"), start: opt(cellNumber) }),
+	obj({ action: lit("cell"), number: cellNumber }),
+	obj({
+		action: lit("edit"),
+		number: cellNumber,
+		source: str({ minLength: 1 }),
+	}),
+]);
+const namedNotebookActions = compile(NAMED_NOTEBOOK_PARAMETERS);
+
 const NOTEBOOK_PARAMETERS = obj({
 	input: opt(
 		str({
@@ -78,8 +106,9 @@ const notebookArguments = compile(NOTEBOOK_PARAMETERS);
 const NOTEBOOK_DISCOVERY_PARAMETERS = obj({});
 const notebookDiscovery = compile(NOTEBOOK_DISCOVERY_PARAMETERS);
 
-const NOTEBOOK_DESCRIPTION = "Manage persistent notebook state";
-const NOTEBOOK_USAGE = `Native {"input":"<JSON action object>"}; nested tools.notebook({action,...})
+const NOTEBOOK_DESCRIPTION =
+	"Manage private state and named worktree notebooks. Call notebook({}) for controls.";
+const NOTEBOOK_USAGE = `Private TS session:
 status query?:string→live bindings/active cells
 list query?:string→profiles/isolated candidates
 checkpoint→durable snapshot; report live-only values
@@ -92,12 +121,12 @@ prune query:string→remove unpinned glob matches
 restart→last durable checkpoint; live-only values/later changes LOST
 diagnostics→state/runtime health
 reset→discard session state; project pins/named profiles survive
-query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells. Inside exec ONLY: status(no query), list, diagnostics. Release/prune rebuild session→reusable names; live-only values LOST
+query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells. Release/prune rebuild session→reusable names; live-only values LOST
 Hooks=fn(event); dependencies MUST be restorable. startup→once/fresh restored session including isolated cells, NOT on pin; NO tools. tool_result→AFTER nested tools settle: {type,toolName,input,status,result?,error?}; hook tools NEVER retrigger
 checkpoint registration: ONE binding, NO hook; named durable helpers snapshot(value)→portable current data, restore(data)→rebuilt value; either async. Restorers ALSO for profiles/isolated cells; reconnect can cause external effects. Restore failure→block execution, preserve checkpoint; recovery→unpin reported names
 Normal cells share bindings/closures/modules. Snapshots retain supported data/helper definitions, report skipped live-only values. Live errors can leave mutations; external effects including tools/files NEVER roll back. Isolated cells→checkpoint copy→saved candidate; live state unchanged UNTIL explicit candidate load REPLACES live session`;
 
-const PSYCHOSCRIPT_NOTEBOOK_USAGE = `Native {"input":"<JSON action object>"}; nested tools.notebook({action,...})
+const PSYCHOSCRIPT_NOTEBOOK_USAGE = `Private Psychoscript session:
 status query?:string→live bindings (resident/offloaded)/active cells
 list query?:string→profiles/isolated candidates
 checkpoint→trim cold large bindings to disk + durable snapshot
@@ -110,8 +139,25 @@ prune query:string→clear and unload unpinned glob matches
 restart→restore last durable checkpoint; later unsaved changes LOST
 diagnostics→runtime health, resident/offloaded counts, disk blob stats
 reset→discard session state; named profiles survive
-query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells. Inside exec ONLY: status(no query), list, diagnostics.
+query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells.
 Normal cells share bindings/closures/classes/TypedArrays; cold large bindings offload to disk and fault back on access. Isolated cells→checkpoint copy→saved candidate; live state unchanged UNTIL explicit candidate load REPLACES live session`;
+
+function notebookUsage(ps: boolean) {
+	return `Native {"input":"<JSON action object>"} e.g. {"input":"{\\"action\\":\\"books\\"}"}. Inside exec: tools.notebook({action,...}) ONLY status(no query), list, diagnostics.
+Named notebooks (native, idle only): private kernels, revisions shared within this worktree and engine.
+books→list notebooks
+open name:string revision?:string→open or create; specify a revision from history to recover. No cell replay or module initialization
+history→revisions, conflict candidates and unpublished drafts
+cells start?:number→page from cell 1 or start
+cell number:number→source and output preview
+edit number:number source:string→append an unexecuted revision. To rerun, send ONLY // notebook:run 1 to exec (replace 1 with the desired cell number). Appends a result; side effects repeat
+Completed cells journal source/output, NOT bindings. checkpoint→publish cells + supported state; stale saves become separate candidates. Live-only values do not survive reopen
+fork name:string→save a separate copy; stay in the original
+refresh→reopen latest published state; close→return to private session
+open/refresh/close refuse dirty work. Checkpoint or fork first; discard:true leaves live-only values behind. No profiles, hooks or isolated cells in named notebooks. Keep reusable helpers in ordinary files.
+
+${ps ? PSYCHOSCRIPT_NOTEBOOK_USAGE : NOTEBOOK_USAGE}`;
+}
 
 type NotebookToolParameters = {
 	action: string;
@@ -186,10 +232,9 @@ export function registerNotebookTool(
 					content: [
 						{
 							type: "text",
-							text:
-								runtime.executionKind(ctx) === "psychoscript-notebook"
-									? PSYCHOSCRIPT_NOTEBOOK_USAGE
-									: NOTEBOOK_USAGE,
+							text: notebookUsage(
+								runtime.executionKind(ctx) === "psychoscript-notebook",
+							),
 						},
 					],
 					details: { action: "discovery" },
@@ -223,15 +268,15 @@ export function createNotebookControlProxy(
 		inputSchema: union([
 			NOTEBOOK_DISCOVERY_PARAMETERS,
 			NOTEBOOK_ACTION_PARAMETERS,
+			NAMED_NOTEBOOK_PARAMETERS,
 		]),
 		async invoke(input, context, signal) {
 			if (input === undefined || notebookDiscovery.check(input))
 				return {
-					message:
+					message: notebookUsage(
 						runtime.executionKind(context.extensionContext) ===
-						"psychoscript-notebook"
-							? PSYCHOSCRIPT_NOTEBOOK_USAGE
-							: NOTEBOOK_USAGE,
+							"psychoscript-notebook",
+					),
 					details: { action: "discovery" },
 				};
 			const request = parseNotebookRequest(input, "tools.notebook()");
@@ -248,7 +293,8 @@ export function createNotebookControlProxy(
 function parseNotebookRequest(
 	input: unknown,
 	discoveryCall: string,
-): NotebookControlRequest {
+): NotebookToolRequest {
+	if (namedNotebookActions.check(input)) return input;
 	if (!notebookActions.check(input))
 		throw new Error(
 			`Invalid notebook action; call ${discoveryCall} to list controls`,
@@ -257,7 +303,7 @@ function parseNotebookRequest(
 }
 
 function canExecuteNotebookControlInsideExec(
-	request: NotebookControlRequest,
+	request: NotebookToolRequest,
 ): boolean {
 	return (
 		request.action === "list" ||

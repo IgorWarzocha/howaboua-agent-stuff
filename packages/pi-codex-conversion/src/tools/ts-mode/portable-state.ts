@@ -212,6 +212,11 @@ function hasExtraArrayProperties(value: unknown[]): boolean {
 
 /** IDs survive worker restoration so a mutation of an aliased object has one merge owner. */
 export class PortableGraph {
+	private readonly namedNotebook: boolean;
+	constructor(namedNotebook = false) {
+		this.namedNotebook = namedNotebook;
+	}
+
 	private readonly realmPrototypes = new Map<string, Set<object>>();
 	private readonly realmConstructors = new Map<string, Function>();
 	private readonly idPrefix = randomBytes(6).toString("base64url");
@@ -332,7 +337,12 @@ export class PortableGraph {
 	): PortableCapture {
 		const skipped = new Map<string, string>();
 		for (const [name, binding] of Object.entries(bindings))
-			if (binding.kind !== "type" && !Object.hasOwn(values, name))
+			if (this.namedNotebook && binding.module)
+				skipped.set(
+					name,
+					"import would run a module initializer on reopen; import explicitly in a new cell",
+				);
+			else if (binding.kind !== "type" && !Object.hasOwn(values, name))
 				skipped.set(name, "runtime value unavailable for capture");
 		const hint = this.liveOnlyHint;
 		this.liveOnlyHint = undefined;
@@ -371,6 +381,7 @@ export class PortableGraph {
 		const rootNames = Object.keys(values);
 		for (let i = 0; i < rootNames.length; i++) {
 			const name = rootNames[i]!;
+			if (skipped.has(name)) continue;
 			if (hintedFailure?.name === name) {
 				skipped.set(name, hintedFailure.reason);
 				this.liveOnlyHint ??= name;
@@ -434,6 +445,21 @@ export class PortableGraph {
 					changed = true;
 					droppedAfterEncode = true;
 				}
+			}
+		}
+		if (
+			this.namedNotebook &&
+			hasRecipeOrCheckpointNodes &&
+			Object.hasOwn(state.roots, "__tsStore")
+		) {
+			const reason = findSkippedNodeDependency(
+				state.roots["__tsStore"],
+				state.nodes,
+				skipped,
+			);
+			if (reason) {
+				skipped.set("__tsStore", reason);
+				droppedAfterEncode = true;
 			}
 		}
 		const retainedBindings: Record<string, BindingRecipe> = {};
@@ -572,6 +598,10 @@ export class PortableGraph {
 			}
 			const module = this.hasAnyModule ? this.modules.get(obj) : undefined;
 			if (module) {
+				if (this.namedNotebook)
+					throw new Error(
+						`${path}: module value requires a fresh import on reopen`,
+					);
 				recordNode(id, module);
 				return { ref: id };
 			}

@@ -17,6 +17,7 @@ import { getExperimentalToolSampling } from "../tool-sampling.ts";
 import {
 	DEFAULT_EXEC_OUTPUT_TOKENS,
 	execDescription,
+	notebookRerun,
 	MAX_EXEC_OUTPUT_TOKENS,
 	WAIT_DESCRIPTION,
 } from "./exec-contract.ts";
@@ -144,7 +145,10 @@ function createExecTool(
 		reachesTools: ({ code }) => {
 			// Pi waits for named MCP servers before this cell snapshots its tools.
 			if (typeof code !== "string") return [];
-			return /\bALL_TOOLS\b/.test(code) ? "all" : (code.match(/\w+/g) ?? []);
+			// A rerun refers to saved source, not the directive's own tokens.
+			return /\bALL_TOOLS\b/.test(code) || notebookRerun(code) !== undefined
+				? "all"
+				: (code.match(/\w+/g) ?? []);
 		},
 		async execute(
 			id,
