@@ -1,4 +1,5 @@
 import type { ExtensionAPI, Skill } from "@earendil-works/pi-coding-agent";
+import { catalogUpdate } from "./src/catalog-updates.js";
 import { createSkillsTool, prepareSkillsCodeModeInput } from "./src/tool.js";
 
 export { createSkillsTool, prepareSkillsCodeModeInput } from "./src/tool.js";
@@ -18,7 +19,7 @@ export default async function skillsExtension(pi: ExtensionAPI): Promise<void> {
 	sharedState[REGISTRATION_KEY] = owner;
 
 	let loadedSkills: readonly Skill[] = [];
-	pi.on("before_agent_start", (event) => {
+	pi.on("before_agent_start", (event, ctx) => {
 		const options = event.systemPromptOptions;
 		loadedSkills = [...options.skills];
 		// Native /skill: expansion uses Pi's loader, not these prompt fields.
@@ -32,6 +33,7 @@ export default async function skillsExtension(pi: ExtensionAPI): Promise<void> {
 				"",
 			);
 		}
+		return catalogUpdate(pi, ctx, loadedSkills);
 	});
 	const tool = createSkillsTool({
 		getLoadedSkills: () => loadedSkills,
