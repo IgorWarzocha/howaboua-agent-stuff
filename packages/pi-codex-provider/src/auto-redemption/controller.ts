@@ -1,6 +1,8 @@
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
 	getAgentDir,
+	getPackageDir,
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { resetPreferences, watchResetPreferences } from "./preferences.ts";
@@ -84,7 +86,11 @@ export function createResetController() {
 		if (!unlock) return;
 		try {
 			const previous = readJob(dir, id);
-			const systemWorker = JSON.stringify([process.execPath, worker]);
+			// Managed extensions don't install Pi peers. A standalone job needs the host entry point.
+			const piEntry = pathToFileURL(
+				createRequire(import.meta.url).resolve(getPackageDir()),
+			).href;
+			const systemWorker = JSON.stringify([process.execPath, worker, piEntry]);
 			if (
 				previous?.systemWorker === systemWorker &&
 				previous.dueAt === job.dueAt &&
@@ -96,6 +102,7 @@ export function createResetController() {
 				worker,
 				dir,
 				id,
+				piEntry,
 			]);
 			const current = resetPreferences(dir);
 			if (

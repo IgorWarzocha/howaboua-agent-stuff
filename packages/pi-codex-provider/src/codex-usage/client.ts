@@ -158,8 +158,7 @@ export function storedCodexUsageRequest(auth: unknown) {
 	if (
 		!isRecord(entry) ||
 		entry["type"] !== "oauth" ||
-		typeof entry["expires"] !== "number" ||
-		entry["expires"] <= Date.now()
+		typeof entry["expires"] !== "number"
 	)
 		return;
 	const token = stringValue(entry["access"]);
@@ -170,10 +169,14 @@ export function storedCodexUsageRequest(auth: unknown) {
 		(entry["accountId"] !== undefined && entry["accountId"] !== accountId)
 	)
 		return;
+	const accountKey = createHash("sha256").update(accountId).digest("hex");
+	if (entry["expires"] <= Date.now())
+		return { accountKey, expired: true as const };
 	const headers = new Headers();
 	setUsageHeaders(headers, token, accountId);
 	return {
-		accountKey: createHash("sha256").update(accountId).digest("hex"),
+		accountKey,
+		expired: false as const,
 		headers,
 		baseUrl: DEFAULT_CODEX_BASE_URL,
 		nonstandard: false,
