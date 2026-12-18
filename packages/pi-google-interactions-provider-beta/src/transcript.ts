@@ -21,6 +21,7 @@ import {
 } from "@earendil-works/pi-ai/api/constrained-sampling";
 import { transformMessages } from "@earendil-works/pi-ai/api/transform-messages";
 import { sanitizeSurrogates } from "@earendil-works/pi-ai/utils/sanitize-unicode";
+import { heliumModelId } from "./model.ts";
 import {
 	isJsonValue,
 	isPlainRecord,
@@ -108,10 +109,9 @@ function replayToInputSteps(replay: readonly ReplayStep[]): InputStep[] {
 	for (const step of replay) {
 		if (step.type === "thought") {
 			const signature = step["signature"];
-			if (typeof signature === "string" && signature) {
-				hasSignature = true;
-				steps.push({ type: "thought", signature });
-			}
+			if (typeof signature === "string" && signature) hasSignature = true;
+			// Agentic video replay retains the complete thought alongside processing steps.
+			steps.push(step);
 		} else if (step.type === "model_output") {
 			const content = sanitizeReplayContent(step["content"]);
 			if (content.length)
@@ -267,7 +267,12 @@ function convertWithUpdates(
 				...(message.isError && { is_error: true }),
 				result: [
 					...toContent(message.content),
-					...(resolveMedia?.(message, includedMedia) ?? []),
+					// Direct REST calls default to static sampling even on Helium.
+					...(resolveMedia?.(message, includedMedia) ?? []).map((part) =>
+						model.id === heliumModelId && part.type === "video"
+							? { ...part, processing: "auto" }
+							: part,
+					),
 				],
 			});
 			toolContinuation = true;

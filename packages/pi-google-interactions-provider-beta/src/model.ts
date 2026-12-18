@@ -4,9 +4,11 @@ export const googleProviderId = "google";
 export const googleAiUltraProviderId = "google-ai-ultra";
 export const interactionsApi = "google-interactions";
 export const generateContentApi = "google-generative-ai";
+export const heliumModelId = "gemini-helium";
 const interactionsBaseUrl = "https://generativelanguage.googleapis.com/v1beta";
 
 const interactionsModelIds = new Set([
+	heliumModelId,
 	"gemini-4-hydrogen",
 	"gemini-4-neon",
 	"gemini-4-carbon",
@@ -33,8 +35,8 @@ export function isInteractionsModel(model: Model<Api> | undefined): boolean {
 	return isGoogleApiInteractionsModel(model) || isGoogleAiUltraModel(model);
 }
 
-// Google's v1beta system_input is only supported on Gemini 4 Hydrogen, Neon
-// and Carbon; other Ultra models (e.g. gemini-3.5-flash-lite) return HTTP 400.
+// Google's mid-conversation instructions allowlist also gates AI Studio
+// routing above. Other Ultra models reject system_input with HTTP 400.
 export function supportsMidConvoSystemMessages(
 	model: Model<Api> | undefined,
 ): boolean {

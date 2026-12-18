@@ -11,7 +11,9 @@ pi --model google-ai-ultra/gemini-4-hydrogen
 
 Requires the latest Pi release and either a saved Google API key (`GEMINI_API_KEY`) or `/login google-ai-ultra`.
 
-Select models under Pi’s usual `google` or `google-ai-ultra` providers. Pi still owns the live catalogs and credentials (including Google AI Ultra PKCE + DPoP OAuth). On `google`, Hydrogen, Neon and Carbon use `/interactions`; other Google models and custom endpoints keep using Pi’s normal API. On `google-ai-ultra`, Interactions models use `/interactions:createPerUserQuota` with Pi’s quota/allowance error classification (mid-conversation `system_input` is enabled for Gemini 4 Hydrogen, Neon and Carbon; other Ultra models such as `gemini-3.5-flash-lite` collapse system updates per Google’s API). Vertex AI is unchanged. Interactions requests replay the active transcript with `store: false`.
+Select models under Pi’s usual `google` or `google-ai-ultra` providers. Pi owns the model catalogs and credentials, including Google AI Ultra PKCE + DPoP OAuth. If `pi --list-models helium` returns nothing, [add the model to Pi’s catalog](https://pi.dev/docs/models) using the ID `gemini-helium`, not `gemini-4-helium`.
+
+Gemini Helium and Gemini 4 Hydrogen, Neon and Carbon support mid-conversation `system_input`. On `google`, these models use `/interactions`; other models and custom endpoints keep Pi’s normal API. On `google-ai-ultra`, Interactions models use `/interactions:createPerUserQuota` with Pi’s quota and allowance handling. Other Ultra models such as `gemini-3.5-flash-lite` collapse system updates. Vertex AI is unchanged. Interactions requests replay the active transcript with `store: false`, including Helium’s automatic video processing steps.
 
 ## View media
 
@@ -27,6 +29,6 @@ Server-side Google Search grounding is currently disabled on both `google` and `
 
 Interactions requests with an explicit `none` or `any` tool choice omit Google Search.
 
-Explicit Google `thinking` options use GenerateContent, including on Hydrogen, Neon and Carbon. Pi sends both full-stream and simple-stream calls through the same extension hook. On the GenerateContent route, a raw SDK call that omits thinking options gets Pi’s simple-stream thinking default rather than Google’s server default. Ordinary Pi chat already uses the simple-stream path.
+Explicit Google `thinking` options use GenerateContent, including on Helium, Hydrogen, Neon and Carbon. Pi sends both full-stream and simple-stream calls through the same extension hook. On the GenerateContent route, a raw SDK call that omits thinking options gets Pi’s simple-stream thinking default rather than Google’s server default. Ordinary Pi chat already uses the simple-stream path.
 
 See [NOTICE](NOTICE) for upstream attribution.
