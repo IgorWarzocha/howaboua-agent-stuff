@@ -224,6 +224,10 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                           <select id="setting-live-alternate-voice" name="liveAlternateVoice"></select>
                         </div>
                       </div>
+                      <div class="field" data-api-live-voice hidden>
+                        <label for="setting-speech-eagerness">Speech eagerness</label>
+                        <select id="setting-speech-eagerness" name="speechEagerness"></select>
+                      </div>
                       <div class="field-row" data-realtime-voice hidden>
                         <div class="field">
                           <label for="setting-realtime-voice">Primary voice</label>

@@ -37,6 +37,7 @@ export function handleOpenAIHostSettings(options: {
 		config: { ...full.openai.config, nativeAudio: current.nativeAudio },
 		voices: full.openai.voices,
 		liveVoices: full.openai.liveVoices,
+		speechEagernessLevels: full.openai.speechEagernessLevels,
 		voiceModels: full.openai.voiceModels,
 		realtimeVoices: full.openai.realtimeVoices,
 		contextModels: full.contextModels,

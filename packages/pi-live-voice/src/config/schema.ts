@@ -10,6 +10,7 @@ import {
 	type NativeAudioSection,
 	OPENAI_LIVE_VOICES,
 	OPENAI_REALTIME_VOICES,
+	OPENAI_SPEECH_EAGERNESS_LEVELS,
 	OPENAI_V3_VOICES,
 	OPENAI_VOICE_MODELS,
 	type OpenAIContextModelSetting,
@@ -402,6 +403,9 @@ function normalizeOpenAIVoiceSection(
 		model: read("model", normalizeOpenAIVoiceModel),
 		apiProvider: read("apiProvider", normalizeVoiceApiProvider, ""),
 		liveVoice: read("liveVoice", normalizeOpenAILiveVoice),
+		speechEagerness: read("speechEagerness", (value) =>
+			OPENAI_SPEECH_EAGERNESS_LEVELS.find((level) => level === value),
+		),
 		liveAlternateVoice: read("liveAlternateVoice", normalizeOpenAILiveVoice),
 		realtimeVoice: read("realtimeVoice", normalizeOpenAIRealtimeVoice),
 		realtimeAlternateVoice: read(

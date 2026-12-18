@@ -45,7 +45,7 @@ export function buildCodexLiveCallRequest(
 
 export function buildApiLiveCallRequest(
 	sdp: string,
-	voice: string,
+	config: OpenAIProviderConfig,
 	instructions: string,
 	initialItems?: RealtimeInitialMessageItem[],
 ) {
@@ -53,7 +53,8 @@ export function buildApiLiveCallRequest(
 		session: {
 			model: API_LIVE_MODEL,
 			instructions,
-			audio: { output: { voice } },
+			speech_eagerness: config.voice.speechEagerness,
+			audio: { output: { voice: config.voice.liveVoice } },
 			delegation: { type: "client" },
 			...(initialItems?.length ? { input: initialItems } : {}),
 		},

@@ -13,6 +13,7 @@ import {
 } from "../../settings/text-model-picker.ts";
 import { collectVoiceTools } from "../../tools.ts";
 import {
+	OPENAI_SPEECH_EAGERNESS_LEVELS,
 	OPENAI_VOICE_CHOICES,
 	OPENAI_VOICE_MODEL_OPTIONS,
 	OPENAI_VOICE_MODELS,
@@ -180,6 +181,29 @@ export function createOpenAISettingsDescriptor(): ProviderSettingsDescriptor {
 						openai: { ...current.openai, autoResumeRealtime: value === "on" },
 					}),
 				},
+				...(kind === "live"
+					? [
+							{
+								tab: "Voice" as const,
+								id: "openai-speech-eagerness",
+								label: "Speech eagerness",
+								description:
+									"Low waits longer during pauses. High replies sooner. Applies on the next call.",
+								currentValue: openai.speechEagerness,
+								values: [...OPENAI_SPEECH_EAGERNESS_LEVELS],
+								apply: (value: string, current: VoiceConfig) => ({
+									...current,
+									openai: {
+										...current.openai,
+										speechEagerness:
+											OPENAI_SPEECH_EAGERNESS_LEVELS.find(
+												(level) => level === value,
+											) ?? current.openai.speechEagerness,
+									},
+								}),
+							},
+						]
+					: []),
 				...(kind === "codex"
 					? [
 							{

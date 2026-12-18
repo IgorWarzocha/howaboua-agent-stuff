@@ -239,6 +239,7 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     const openai = data.openai;
     fillSelect('model', openai.voiceModels.map((model) => ({ value:model, label:voiceModels[model].label })), openai.config.model);
     form.elements.namedItem('apiProvider').value = openai.config.apiProvider;
+    fillSelect('speechEagerness', openai.speechEagernessLevels.map((level) => ({ value:level, label:level })), openai.config.speechEagerness);
     const voices = { codex: openai.voices, live: openai.liveVoices, realtime: openai.realtimeVoices };
     for (const [kind, fields] of Object.entries(voiceFields)) {
       const options = voices[kind].map((voice) => ({ value:voice, label:voice }));
@@ -351,6 +352,7 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
         openaiPatch.delegationAcknowledgements = form.elements.namedItem('delegationAcknowledgements').checked;
       } else {
         openaiPatch.apiProvider = form.elements.namedItem('apiProvider').value;
+        if (kind === 'live') openaiPatch.speechEagerness = form.elements.namedItem('speechEagerness').value;
         if (kind === 'realtime') openaiPatch.webSearch = form.elements.namedItem('webSearch').checked;
       }
       payload.openai = openaiPatch;

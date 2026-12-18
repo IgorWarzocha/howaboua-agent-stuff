@@ -101,6 +101,11 @@ export const OPENAI_LIVE_VOICES = [
 	"yomna",
 ] as const;
 export type OpenAILiveVoice = (typeof OPENAI_LIVE_VOICES)[number];
+export const OPENAI_SPEECH_EAGERNESS_LEVELS = [
+	"low",
+	"medium",
+	"high",
+] as const;
 
 export const OPENAI_REALTIME_VOICES = [
 	"alloy",
@@ -126,6 +131,7 @@ export const OPENAI_V3_VOICES = [
 	"arbor",
 	"sol",
 	"cove",
+	"marin",
 	"aube",
 	"bubbie",
 	"haetsal",
@@ -134,9 +140,11 @@ export const OPENAI_V3_VOICES = [
 	"leher",
 	"miko",
 	"neer",
+	"porto",
 	"rindo",
 	"rio",
 	"rivage",
+	"selva",
 	"sonna",
 	"tinta",
 	"viola",
@@ -192,6 +200,7 @@ export interface OpenAIVoiceSection {
 	model: OpenAIVoiceModel;
 	apiProvider: string;
 	liveVoice: OpenAILiveVoice;
+	speechEagerness: (typeof OPENAI_SPEECH_EAGERNESS_LEVELS)[number];
 	liveAlternateVoice: OpenAILiveVoice;
 	realtimeVoice: OpenAIRealtimeVoice;
 	realtimeAlternateVoice: OpenAIRealtimeVoice;

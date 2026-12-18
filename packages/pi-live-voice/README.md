@@ -65,8 +65,9 @@ All providers share one session-owned HTTPS/WSS server (`lan.port`, default `431
 
 ### OpenAI (`provider: "openai"`)
 
-- **Codex Live**: Choose from 23 voices with `gpt-live-1.2-codex` via `openai-codex` OAuth. The saved `codex-live-1.1` setting stays valid.
+- **Codex Live**: Choose from all 26 Codex voices with `gpt-live-1.2-codex` via `openai-codex` OAuth. The saved `codex-live-1.1` setting stays valid.
 - **GPT Live (API)**: The saved `api-live-1.1` selection now requests `gpt-live-1.2`. Choose from [38 voices](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). `liveVoice` and `liveAlternateVoice` default to `gleam` and `meridian`.
+- **Speech eagerness (GPT Live API)**: Choose `low` to wait longer through pauses, `medium` (default), or `high` to reply sooner. Changes apply on the next call.
 - **Realtime (API)**: `realtime-2.1` and `realtime-2.1-mini` keep their own voice settings. Both API families use the configured `apiProvider` (default `openai`).
 - **Dictation**: OpenAI Realtime transcription (`gpt-4o-mini-transcribe`) via `openai-codex` OAuth.
 - **System prompt**: `<agentDir>/REALTIME-SYSTEM-PROMPT.md` + optional `<cwd>/.pi/REALTIME-SYSTEM-PROMPT.md`.

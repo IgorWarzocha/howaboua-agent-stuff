@@ -20,6 +20,7 @@ import {
 	type GrokVoiceSection,
 	OPENAI_LIVE_VOICES,
 	OPENAI_REALTIME_VOICES,
+	OPENAI_SPEECH_EAGERNESS_LEVELS,
 	OPENAI_V3_VOICES,
 	OPENAI_VOICE_MODELS,
 	type OpenAIVoiceSection,
@@ -105,6 +106,15 @@ function applyOpenAIPatch(
 			if (!model)
 				throw new LanVoiceSettingsError("Choose a listed voice model");
 			patch.model = model;
+		} else if (key === "speechEagerness") {
+			const level = OPENAI_SPEECH_EAGERNESS_LEVELS.find(
+				(entry) => entry === value,
+			);
+			if (!level)
+				throw new LanVoiceSettingsError(
+					"Choose a listed speech eagerness level",
+				);
+			patch.speechEagerness = level;
 		} else if (key === "liveVoice" || key === "liveAlternateVoice") {
 			const voice = OPENAI_LIVE_VOICES.find((entry) => entry === value);
 			if (!voice) throw new LanVoiceSettingsError("Choose a listed Live voice");
@@ -216,6 +226,7 @@ export function createUnifiedLanSettings(
 					apiProvider: openai.apiProvider,
 					liveVoice: openai.liveVoice,
 					liveAlternateVoice: openai.liveAlternateVoice,
+					speechEagerness: openai.speechEagerness,
 					realtimeVoice: openai.realtimeVoice,
 					realtimeAlternateVoice: openai.realtimeAlternateVoice,
 					v3Voice: openai.v3Voice,
@@ -233,6 +244,7 @@ export function createUnifiedLanSettings(
 				},
 				voices: OPENAI_V3_VOICES,
 				liveVoices: OPENAI_LIVE_VOICES,
+				speechEagernessLevels: OPENAI_SPEECH_EAGERNESS_LEVELS,
 				voiceModels: OPENAI_VOICE_MODELS,
 				realtimeVoices: OPENAI_REALTIME_VOICES,
 				contextReasoningLevels: VOICE_CONTEXT_REASONING_LEVELS,

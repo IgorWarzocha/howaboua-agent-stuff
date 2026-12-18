@@ -19,6 +19,7 @@ const labels = {
 	model: "Voice model",
 	liveVoice: "Primary voice",
 	liveAlternateVoice: "Alternate voice",
+	speechEagerness: "Speech eagerness",
 	realtimeVoice: "Primary voice",
 	realtimeAlternateVoice: "Alternate voice",
 	v3Voice: "Primary voice",
@@ -54,6 +55,12 @@ const isPiModelKey = (key) =>
 	key === "contextModel" || key === "taskDelegationModel";
 const rewritesTasks = (model) =>
 	model === "codex-live-1.1" || model === "api-live-1.1";
+const canSetSpeechEagerness = (data, model) =>
+	data.provider === "openai" &&
+	model === "api-live-1.1" &&
+	data.editableKeys.includes("speechEagerness") &&
+	Array.isArray(data.catalogs.speechEagernessLevels) &&
+	data.catalogs.speechEagernessLevels.length > 0;
 const sameTarget = (a, b) =>
 	a && b && a.provider === b.provider && a.machine === b.machine;
 
@@ -190,6 +197,11 @@ export class HostSettings {
 		const patch = {};
 		const gemini = this.loaded.provider === "gemini";
 		for (const key of this.loaded.editableKeys) {
+			if (
+				key === "speechEagerness" &&
+				!canSetSpeechEagerness(this.loaded, this.draft.model)
+			)
+				continue;
 			if (
 				(key === "taskDelegationModel" || key === "taskDelegationReasoning") &&
 				!rewritesTasks(this.draft.model)
@@ -470,6 +482,9 @@ export class HostSettings {
 							),
 					)
 					.child(voiceFields())
+					.when(canSetSpeechEagerness(data, this.draft.model), (el) =>
+						el.child(choice("speechEagerness", "speechEagernessLevels")),
+					)
 					.when(data.provider === "grok", (el) =>
 						el
 							.child(

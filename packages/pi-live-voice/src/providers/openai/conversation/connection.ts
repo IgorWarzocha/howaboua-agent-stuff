@@ -115,12 +115,7 @@ export class ConversationSetup {
 			requestBody = form;
 		} else if (apiLive)
 			requestBody = JSON.stringify(
-				buildApiLiveCallRequest(
-					sdp,
-					config.voice.liveVoice,
-					instructions,
-					initialItems,
-				),
+				buildApiLiveCallRequest(sdp, config, instructions, initialItems),
 			);
 		else
 			requestBody = JSON.stringify(
