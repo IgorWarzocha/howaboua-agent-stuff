@@ -73,6 +73,8 @@ All providers share one session-owned HTTPS/WSS server (`lan.port`, default `431
 - **System prompt**: `<agentDir>/REALTIME-SYSTEM-PROMPT.md` + optional `<cwd>/.pi/REALTIME-SYSTEM-PROMPT.md`.
 - **Handoff transport**: `webrtc`.
 
+Calls are audio-only. See the [live video investigation](docs/live-video-investigation.md) for the Codex OAuth test and proposed API comparison.
+
 ### Grok (`provider: "grok"`)
 
 - **Access**: Pi's active `xai` OAuth login or API key (`access: "oauth" | "api_key"`).
