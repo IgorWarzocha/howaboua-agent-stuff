@@ -44,6 +44,8 @@ export const DEFAULT_VOICE_CONTEXT_SECTION: VoiceContextSection = {
 export const DEFAULT_OPENAI_VOICE_SECTION: OpenAIVoiceSection = {
 	model: "codex-live-1.1",
 	apiProvider: "openai",
+	liveVoice: "gleam",
+	liveAlternateVoice: "meridian",
 	realtimeVoice: "marin",
 	realtimeAlternateVoice: "cedar",
 	webSearch: false,

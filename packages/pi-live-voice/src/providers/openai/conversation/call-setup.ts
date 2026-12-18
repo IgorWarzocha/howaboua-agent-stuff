@@ -9,9 +9,9 @@ import { resolveWebSocketProxyForTarget } from "../openai/websocket-connection.t
 import type { RealtimeInitialMessageItem } from "../context.ts";
 import { MAX_REALTIME_SDP_BYTES } from "./peer.ts";
 
-// The saved codex-live-1.1 selection is shared with Herdr Voice, not a wire ID.
+// The saved Live selections are shared with Herdr Voice, not wire IDs.
 const CODEX_LIVE_MODEL = "gpt-live-1.2-codex";
-const API_LIVE_MODEL = "gpt-live-1.1";
+const API_LIVE_MODEL = "gpt-live-1.2";
 
 type RealtimeCallResult = { status: number; answer: string };
 export type RealtimeCallSetup = (

@@ -7,6 +7,8 @@ use std::time::Duration;
 const OPENAI_KEYS: &[&str] = &[
     "model",
     "apiProvider",
+    "liveVoice",
+    "liveAlternateVoice",
     "realtimeVoice",
     "realtimeAlternateVoice",
     "v3Voice",
@@ -178,6 +180,7 @@ fn normalize(loaded: &Loaded, snapshot: Value) -> Result<Value> {
         Provider::Openai => &[
             "voices",
             "voiceModels",
+            "liveVoices",
             "realtimeVoices",
             "contextModels",
             "contextReasoningLevels",

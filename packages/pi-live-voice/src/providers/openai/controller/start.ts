@@ -298,6 +298,7 @@ async function startConversation(
 					voice: {
 						...options.config.voice,
 						v3Voice: options.config.voice.v3AlternateVoice,
+						liveVoice: options.config.voice.liveAlternateVoice,
 						realtimeVoice: options.config.voice.realtimeAlternateVoice,
 					},
 				}

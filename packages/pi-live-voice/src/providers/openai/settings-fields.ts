@@ -1,9 +1,6 @@
 import { CONFIG_DIR_NAME } from "@earendil-works/pi-coding-agent";
 import { normalizeTaskDelegationModel } from "../../config/model-reference.ts";
-import {
-	normalizeOpenAIV3Voice,
-	normalizeVoiceContextReasoning,
-} from "../../config/schema.ts";
+import { normalizeVoiceContextReasoning } from "../../config/schema.ts";
 import { createAudioDevicePicker } from "../../shared/device-picker.ts";
 import {
 	getRealtimeSystemPromptPath,
@@ -16,8 +13,7 @@ import {
 } from "../../settings/text-model-picker.ts";
 import { collectVoiceTools } from "../../tools.ts";
 import {
-	OPENAI_REALTIME_VOICES,
-	OPENAI_V3_VOICES,
+	OPENAI_VOICE_CHOICES,
 	OPENAI_VOICE_MODEL_OPTIONS,
 	OPENAI_VOICE_MODELS,
 	type ProviderSettingField,
@@ -101,11 +97,8 @@ export function createOpenAISettingsDescriptor(): ProviderSettingsDescriptor {
 					: []),
 				...(["primary", "alternate"] as const).map(
 					(role): ProviderSettingField => {
-						const codexKey =
-							role === "primary" ? "v3Voice" : "v3AlternateVoice";
-						const realtimeKey =
-							role === "primary" ? "realtimeVoice" : "realtimeAlternateVoice";
-						const key = apiModel ? realtimeKey : codexKey;
+						const choices = OPENAI_VOICE_CHOICES[kind];
+						const key = choices[role];
 						return {
 							tab: "Voice",
 							id:
@@ -114,28 +107,15 @@ export function createOpenAISettingsDescriptor(): ProviderSettingsDescriptor {
 							description:
 								"Applies on the next call. Session voice transfers alternate between these voices.",
 							currentValue: formatVoiceName(openai[key]),
-							values: (apiModel
-								? OPENAI_REALTIME_VOICES
-								: OPENAI_V3_VOICES
-							).map(formatVoiceName),
+							values: choices.voices.map(formatVoiceName),
 							apply: (value, current) => {
-								const name = value.toLowerCase();
+								const name = choices.voices.find(
+									(voice) => voice === value.toLowerCase(),
+								);
+								if (!name) return current;
 								return {
 									...current,
-									openai: apiModel
-										? {
-												...current.openai,
-												[realtimeKey]:
-													OPENAI_REALTIME_VOICES.find(
-														(voice) => voice === name,
-													) ?? current.openai[realtimeKey],
-											}
-										: {
-												...current.openai,
-												[codexKey]:
-													normalizeOpenAIV3Voice(name) ??
-													current.openai[codexKey],
-											},
+									openai: { ...current.openai, [key]: name },
 								};
 							},
 						};
@@ -303,7 +283,7 @@ export function createOpenAISettingsDescriptor(): ProviderSettingsDescriptor {
 		},
 		buildHelpLines(): string[] {
 			return [
-				"OpenAI voice models: Codex Live 1.2 (legacy /login openai-codex), api-live-1.1, realtime-2.1, realtime-2.1-mini (API key).",
+				"OpenAI voice models: Codex Live 1.2 (legacy /login openai-codex), GPT Live 1.2, realtime-2.1, realtime-2.1-mini (API key).",
 				"Dictation uses /login openai-codex independently of the selected voice model.",
 				`Realtime prompt: ${getRealtimeSystemPromptPath()}`,
 				`Project prompt append: ${CONFIG_DIR_NAME}/${REALTIME_SYSTEM_PROMPT_BASENAME}`,

@@ -17,6 +17,8 @@ import {
 
 const labels = {
 	model: "Voice model",
+	liveVoice: "Primary voice",
+	liveAlternateVoice: "Alternate voice",
 	realtimeVoice: "Primary voice",
 	realtimeAlternateVoice: "Alternate voice",
 	v3Voice: "Primary voice",
@@ -299,8 +301,8 @@ export class HostSettings {
 		const options = (key, values) => {
 			if (!Array.isArray(values)) return [];
 			const modelLabels = {
-				"codex-live-1.1": "Codex Live (OAuth)",
-				"api-live-1.1": "GPT Live 1.1 (API)",
+				"codex-live-1.1": "Codex Live 1.2 (OAuth)",
+				"api-live-1.1": "GPT Live 1.2 (API)",
 				"realtime-2.1": "GPT Realtime 2.1 (API)",
 				"realtime-2.1-mini": "GPT Realtime 2.1 Mini (API)",
 			};
@@ -392,6 +394,14 @@ export class HostSettings {
 				return row(
 					choice("voice", "voices"),
 					choice("alternateVoice", "voices"),
+				);
+			if (
+				this.draft.model === "api-live-1.1" &&
+				data.editableKeys.includes("liveVoice")
+			)
+				return row(
+					choice("liveVoice", "liveVoices"),
+					choice("liveAlternateVoice", "liveVoices"),
 				);
 			return codex
 				? row(choice("v3Voice", "voices"), choice("v3AlternateVoice", "voices"))

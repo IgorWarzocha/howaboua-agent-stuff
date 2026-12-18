@@ -117,7 +117,7 @@ export class ConversationSetup {
 			requestBody = JSON.stringify(
 				buildApiLiveCallRequest(
 					sdp,
-					config.voice.realtimeVoice,
+					config.voice.liveVoice,
 					instructions,
 					initialItems,
 				),

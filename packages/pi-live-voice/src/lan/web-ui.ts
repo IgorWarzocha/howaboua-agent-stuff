@@ -210,11 +210,21 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                           <select id="setting-alternate-voice" name="v3AlternateVoice"></select>
                         </div>
                       </div>
-                      <div class="field" data-api-live-voice hidden>
+                      <div class="field" data-api-provider hidden>
                         <label for="setting-api-provider">API provider</label>
                         <input id="setting-api-provider" name="apiProvider" type="text" maxlength="512" autocomplete="off" autocapitalize="none" spellcheck="false">
                       </div>
                       <div class="field-row" data-api-live-voice hidden>
+                        <div class="field">
+                          <label for="setting-live-voice">Primary voice</label>
+                          <select id="setting-live-voice" name="liveVoice"></select>
+                        </div>
+                        <div class="field">
+                          <label for="setting-live-alternate-voice">Alternate voice</label>
+                          <select id="setting-live-alternate-voice" name="liveAlternateVoice"></select>
+                        </div>
+                      </div>
+                      <div class="field-row" data-realtime-voice hidden>
                         <div class="field">
                           <label for="setting-realtime-voice">Primary voice</label>
                           <select id="setting-realtime-voice" name="realtimeVoice"></select>

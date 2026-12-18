@@ -4,6 +4,10 @@ import type {
 } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { registerContextWindowPreparation } from "../../shared/pcc-bridges.ts";
+import {
+	OPENAI_VOICE_CHOICES,
+	OPENAI_VOICE_MODEL_OPTIONS,
+} from "../../types.ts";
 import type {
 	RealtimeVoicePromptReport,
 	VoiceConfig,
@@ -303,7 +307,9 @@ export function createOpenAIVoiceRuntime(
 		},
 		formatStatus(config: VoiceConfig) {
 			const server = deps.lan.status();
-			return `Voice (OpenAI): model ${config.openai.model}, voice ${config.openai.v3Voice}, dictation ${config.shortcuts.dictationMode}, server ${server.running ? server.urls.join(", ") : "off"}`;
+			const { label, kind } = OPENAI_VOICE_MODEL_OPTIONS[config.openai.model];
+			const primary = OPENAI_VOICE_CHOICES[kind].primary;
+			return `Voice (OpenAI): model ${label}, voice ${config.openai[primary]}, dictation ${config.shortcuts.dictationMode}, server ${server.running ? server.urls.join(", ") : "off"}`;
 		},
 		async dispose() {
 			unregisterWindowPrep();

@@ -8,6 +8,7 @@ import {
 	type GeminiVoiceSection,
 	type GrokVoiceSection,
 	type NativeAudioSection,
+	OPENAI_LIVE_VOICES,
 	OPENAI_REALTIME_VOICES,
 	OPENAI_V3_VOICES,
 	OPENAI_VOICE_MODELS,
@@ -110,6 +111,10 @@ function normalizeOpenAIVoiceModel(
 	value: unknown,
 ): OpenAIVoiceModel | undefined {
 	return OPENAI_VOICE_MODELS.find((model) => model === value);
+}
+
+function normalizeOpenAILiveVoice(value: unknown) {
+	return OPENAI_LIVE_VOICES.find((voice) => voice === value);
 }
 
 function normalizeOpenAIRealtimeVoice(
@@ -396,6 +401,8 @@ function normalizeOpenAIVoiceSection(
 	return {
 		model: read("model", normalizeOpenAIVoiceModel),
 		apiProvider: read("apiProvider", normalizeVoiceApiProvider, ""),
+		liveVoice: read("liveVoice", normalizeOpenAILiveVoice),
+		liveAlternateVoice: read("liveAlternateVoice", normalizeOpenAILiveVoice),
 		realtimeVoice: read("realtimeVoice", normalizeOpenAIRealtimeVoice),
 		realtimeAlternateVoice: read(
 			"realtimeAlternateVoice",

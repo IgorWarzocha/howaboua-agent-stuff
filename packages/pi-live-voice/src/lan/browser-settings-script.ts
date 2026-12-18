@@ -1,4 +1,8 @@
-import { OPENAI_VOICE_MODEL_OPTIONS, VOICE_PROVIDER_LABELS } from "../types.ts";
+import {
+	OPENAI_VOICE_CHOICES,
+	OPENAI_VOICE_MODEL_OPTIONS,
+	VOICE_PROVIDER_LABELS,
+} from "../types.ts";
 import { LAN_VOICE_PROVIDER_ICONS } from "./web-ui-icons.ts";
 
 export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
@@ -33,6 +37,7 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
   const sendOnFinishInput = form.elements.namedItem('nativeAudioSendOnFinish');
   const retentionInput = form.elements.namedItem('nativeAudioRetentionDays');
   const voiceModels = ${JSON.stringify(OPENAI_VOICE_MODEL_OPTIONS)};
+  const voiceFields = ${JSON.stringify(Object.fromEntries(Object.entries(OPENAI_VOICE_CHOICES).map(([kind, { primary, alternate }]) => [kind, [primary, alternate]])))};
   const providerLabels = ${JSON.stringify(VOICE_PROVIDER_LABELS)};
   const providerIcons = ${JSON.stringify(LAN_VOICE_PROVIDER_ICONS)};
 
@@ -86,7 +91,7 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
       voice = data.grok.config.voice || '';
     } else if (provider === 'openai') {
       const kind = voiceModels[data.openai.config.model]?.kind || 'codex';
-      voice = kind === 'codex' ? data.openai.config.v3Voice : data.openai.config.realtimeVoice;
+      voice = data.openai.config[voiceFields[kind][0]];
     }
     chipIcon.innerHTML = Object.hasOwn(providerIcons, provider) ? providerIcons[provider] : '';
     chipLabel.textContent = voice ? label + ' · ' + voice : label;
@@ -116,7 +121,8 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     const kind = voiceModels[selected]?.kind || 'codex';
     const apiModel = kind !== 'codex';
     for (const element of form.querySelectorAll('[data-codex-voice]')) element.hidden = apiModel;
-    for (const element of form.querySelectorAll('[data-api-live-voice]')) element.hidden = !apiModel;
+    for (const element of form.querySelectorAll('[data-api-provider]')) element.hidden = !apiModel;
+    for (const element of form.querySelectorAll('[data-api-live-voice]')) element.hidden = kind !== 'live';
     for (const element of form.querySelectorAll('[data-realtime-voice]')) element.hidden = kind !== 'realtime';
     for (const element of form.querySelectorAll('[data-task-delegation]')) element.hidden = kind === 'realtime';
     openaiAuthNote.classList.toggle('ok', !apiModel);
@@ -233,14 +239,15 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     const openai = data.openai;
     fillSelect('model', openai.voiceModels.map((model) => ({ value:model, label:voiceModels[model].label })), openai.config.model);
     form.elements.namedItem('apiProvider').value = openai.config.apiProvider;
-    fillSelect('realtimeVoice', openai.realtimeVoices.map((voice) => ({ value:voice, label:voice })), openai.config.realtimeVoice);
-    fillSelect('realtimeAlternateVoice', openai.realtimeVoices.map((voice) => ({ value:voice, label:voice })), openai.config.realtimeAlternateVoice);
+    const voices = { codex: openai.voices, live: openai.liveVoices, realtime: openai.realtimeVoices };
+    for (const [kind, fields] of Object.entries(voiceFields)) {
+      const options = voices[kind].map((voice) => ({ value:voice, label:voice }));
+      for (const field of fields) fillSelect(field, options, openai.config[field]);
+    }
     form.elements.namedItem('webSearch').checked = openai.config.webSearch;
     document.querySelector('#setting-web-search-requirement').textContent = data.webSearchAvailable === false
       ? 'Web Run is not loaded in Pi.'
       : 'Requires the Web Run extension in Pi.';
-    fillSelect('v3Voice', openai.voices.map((voice) => ({ value:voice, label:voice })), openai.config.v3Voice);
-    fillSelect('v3AlternateVoice', openai.voices.map((voice) => ({ value:voice, label:voice })), openai.config.v3AlternateVoice);
     fillSelect('taskDelegationModel', [{ value: 'default', label: 'Default' }, { value: 'current', label: 'Current Pi model' }, ...textModels], openai.config.taskDelegationModel);
     fillSelect('taskDelegationReasoning', openai.contextReasoningLevels.map((level) => ({ value:level, label:level })), openai.config.taskDelegationReasoning);
     form.elements.namedItem('autoResumeRealtime').checked = openai.config.autoResumeRealtime;
@@ -335,17 +342,14 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
         autoResumeRealtime: form.elements.namedItem('autoResumeRealtime').checked,
       };
       const kind = voiceModels[openaiPatch.model].kind;
+      for (const field of voiceFields[kind]) openaiPatch[field] = form.elements.namedItem(field).value;
       if (kind !== 'realtime') {
         openaiPatch.taskDelegationModel = form.elements.namedItem('taskDelegationModel').value;
         openaiPatch.taskDelegationReasoning = form.elements.namedItem('taskDelegationReasoning').value;
       }
       if (kind === 'codex') {
         openaiPatch.delegationAcknowledgements = form.elements.namedItem('delegationAcknowledgements').checked;
-        openaiPatch.v3Voice = form.elements.namedItem('v3Voice').value;
-        openaiPatch.v3AlternateVoice = form.elements.namedItem('v3AlternateVoice').value;
       } else {
-        openaiPatch.realtimeVoice = form.elements.namedItem('realtimeVoice').value;
-        openaiPatch.realtimeAlternateVoice = form.elements.namedItem('realtimeAlternateVoice').value;
         openaiPatch.apiProvider = form.elements.namedItem('apiProvider').value;
         if (kind === 'realtime') openaiPatch.webSearch = form.elements.namedItem('webSearch').checked;
       }

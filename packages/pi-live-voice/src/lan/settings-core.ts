@@ -18,6 +18,7 @@ import {
 	GROK_SPEEDS,
 	GROK_VOICES,
 	type GrokVoiceSection,
+	OPENAI_LIVE_VOICES,
 	OPENAI_REALTIME_VOICES,
 	OPENAI_V3_VOICES,
 	OPENAI_VOICE_MODELS,
@@ -104,6 +105,10 @@ function applyOpenAIPatch(
 			if (!model)
 				throw new LanVoiceSettingsError("Choose a listed voice model");
 			patch.model = model;
+		} else if (key === "liveVoice" || key === "liveAlternateVoice") {
+			const voice = OPENAI_LIVE_VOICES.find((entry) => entry === value);
+			if (!voice) throw new LanVoiceSettingsError("Choose a listed Live voice");
+			patch[key] = voice;
 		} else if (key === "realtimeVoice" || key === "realtimeAlternateVoice") {
 			const voice = OPENAI_REALTIME_VOICES.find((entry) => entry === value);
 			if (!voice)
@@ -209,6 +214,8 @@ export function createUnifiedLanSettings(
 				config: {
 					model: openai.model,
 					apiProvider: openai.apiProvider,
+					liveVoice: openai.liveVoice,
+					liveAlternateVoice: openai.liveAlternateVoice,
 					realtimeVoice: openai.realtimeVoice,
 					realtimeAlternateVoice: openai.realtimeAlternateVoice,
 					v3Voice: openai.v3Voice,
@@ -225,6 +232,7 @@ export function createUnifiedLanSettings(
 					),
 				},
 				voices: OPENAI_V3_VOICES,
+				liveVoices: OPENAI_LIVE_VOICES,
 				voiceModels: OPENAI_VOICE_MODELS,
 				realtimeVoices: OPENAI_REALTIME_VOICES,
 				contextReasoningLevels: VOICE_CONTEXT_REASONING_LEVELS,
