@@ -130,17 +130,53 @@ async function resolveCodexUsageRequest(
 		if (value === null) headers.delete(name);
 		else headers.set(name, value);
 	}
-	headers.set("authorization", `Bearer ${token}`);
-	headers.set("chatgpt-account-id", accountId);
-	headers.set("accept", "application/json");
-	headers.set("OAI-Language", "en");
-	headers.set("originator", "pi");
+	setUsageHeaders(headers, token, accountId);
 	return {
 		headers,
 		baseUrl,
 		nonstandard:
 			!isStandardCodexSubscriptionModel(model) ||
 			!isCanonicalCodexBaseUrl(baseUrl),
+	};
+}
+
+function setUsageHeaders(
+	headers: Headers,
+	token: string,
+	accountId: string,
+): void {
+	headers.set("authorization", `Bearer ${token}`);
+	headers.set("chatgpt-account-id", accountId);
+	headers.set("accept", "application/json");
+	headers.set("OAI-Language", "en");
+	headers.set("originator", "pi");
+}
+
+export function storedCodexUsageRequest(auth: unknown) {
+	if (!isRecord(auth)) return;
+	const entry = auth["openai-codex"];
+	if (
+		!isRecord(entry) ||
+		entry["type"] !== "oauth" ||
+		typeof entry["expires"] !== "number" ||
+		entry["expires"] <= Date.now()
+	)
+		return;
+	const token = stringValue(entry["access"]);
+	if (!token) return;
+	const { accountId } = extractIdentity(token);
+	if (
+		!accountId ||
+		(entry["accountId"] !== undefined && entry["accountId"] !== accountId)
+	)
+		return;
+	const headers = new Headers();
+	setUsageHeaders(headers, token, accountId);
+	return {
+		accountKey: createHash("sha256").update(accountId).digest("hex"),
+		headers,
+		baseUrl: DEFAULT_CODEX_BASE_URL,
+		nonstandard: false,
 	};
 }
 
@@ -151,7 +187,7 @@ function usageCacheKey(request: CodexUsageRequest): string {
 	]);
 }
 
-async function fetchCodexRateLimitResetCredits(
+export async function fetchCodexRateLimitResetCredits(
 	request: CodexUsageRequest,
 	signal?: AbortSignal | undefined,
 ): Promise<CodexRateLimitResetCredits | undefined> {
@@ -182,6 +218,17 @@ async function fetchCodexRateLimitResetCredits(
 		promise,
 	};
 	return promise;
+}
+
+const usageObservers = new Set<(snapshot: CodexUsageSnapshot) => void>();
+
+export function observeCodexUsage(
+	observer: (snapshot: CodexUsageSnapshot) => void,
+) {
+	usageObservers.add(observer);
+	return () => {
+		usageObservers.delete(observer);
+	};
 }
 
 async function fetchCodexUsageRequest(
@@ -218,6 +265,8 @@ async function fetchCodexUsageRequest(
 			// Detailed reset-credit metadata is additive; usage still renders if this endpoint fails.
 		}
 	}
+	if (!request.nonstandard && snapshot.resetCredits)
+		for (const observer of usageObservers) observer(snapshot);
 	return snapshot;
 }
 
@@ -338,6 +387,15 @@ export async function consumeCodexRateLimitResetCredit(
 	const model = ctx.model;
 	if (!model) throw new Error("No active model selected.");
 	const request = await resolveCodexUsageRequest(ctx, model);
+	return consumeResetCredit(request, redeemRequestId, ctx.signal);
+}
+
+export async function consumeResetCredit(
+	request: CodexUsageRequest,
+	redeemRequestId: string,
+	signal: AbortSignal | undefined,
+	creditId?: string,
+): Promise<CodexRateLimitResetConsumeResult> {
 	const { headers } = request;
 	headers.set("content-type", "application/json");
 	resetCreditsCache = undefined;
@@ -346,8 +404,11 @@ export async function consumeCodexRateLimitResetCredit(
 		{
 			method: "POST",
 			headers,
-			body: JSON.stringify({ redeem_request_id: redeemRequestId }),
-			...(ctx.signal ? { signal: ctx.signal } : {}),
+			body: JSON.stringify({
+				redeem_request_id: redeemRequestId,
+				credit_id: creditId,
+			}),
+			...(signal ? { signal } : {}),
 		},
 	);
 	const text = await response.text();

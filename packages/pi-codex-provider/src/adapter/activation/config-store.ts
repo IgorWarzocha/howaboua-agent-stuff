@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { readCodexCacheEnvironment } from "./cache-environment.ts";
 import {
 	DEFAULT_PROVIDER_CONFIG,
+	PROVIDER_CONFIG_BASENAME,
 	normalizeProviderConfig,
 	type CacheKeepaliveIntervalMinutes,
 	type LunaCacheKeepaliveIntervalMinutes,
@@ -23,7 +24,6 @@ import {
 	withModelScopeOverride,
 } from "./model-scope.ts";
 
-const PROVIDER_CONFIG_BASENAME = "pi-codex-provider.json";
 const LEGACY_CONFIG_BASENAME = "pi-codex-conversion.json";
 
 export interface EffectiveProviderConfigOptions {
@@ -131,6 +131,8 @@ function scopedLayer(document: Document, scope: ProviderConfigScope): Document {
 	} else {
 		delete openai["lunaCacheKeepaliveMinutes"];
 		delete openai["lunaCacheKeepaliveIntervalMinutes"];
+		delete openai["autoRedeemResets"];
+		delete openai["redeemBeforeExpiryMinutes"];
 	}
 	// Old scalar Fast Mode applies to every family, even when a new sparse
 	// layer overrides only one family.
@@ -150,6 +152,9 @@ export function readLayeredProviderConfig(
 		migrateLegacyProviderDocument(rawLegacyGlobal),
 		"global",
 	);
+	// Only the provider's own global file can opt into account-wide redemption.
+	delete section(legacyGlobal, "openai")["autoRedeemResets"];
+	delete section(legacyGlobal, "openai")["redeemBeforeExpiryMinutes"];
 	let combined = mergeConfigDocument(
 		legacyGlobal,
 		scopedLayer(readLayer(globalPath), "global"),

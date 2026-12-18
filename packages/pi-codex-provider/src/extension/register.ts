@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { createResetController } from "../auto-redemption/controller.ts";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -94,6 +95,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 			policy(ctx.model).responsesFormat === "responses-lite" &&
 			overlay.handlesApi(ctx.model.provider, "openai-responses"));
 	const status = createCodexProviderStatus(state);
+	const resets = createResetController();
 	const reserve = createCodexReserveController(
 		pi,
 		(model) => policy(model).codexTransport,
@@ -140,6 +142,12 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 	const applyConfig = (config: ProviderConfig, ctx: ExtensionContext) => {
 		const previous = state.config;
 		state.config = config;
+		if (
+			previous.openai.autoRedeemResets !== config.openai.autoRedeemResets ||
+			previous.openai.redeemBeforeExpiryMinutes !==
+				config.openai.redeemBeforeExpiryMinutes
+		)
+			resets.configure(ctx);
 		overlay.applyConfig(config, ctx.modelRegistry);
 		if (!config.openai.intelligentPrewarming)
 			transport.promptHandshake.cancelStartup();
@@ -176,6 +184,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 	};
 	pi.on("session_start", async (_event, ctx) => {
 		activate(ctx);
+		resets.configure(ctx);
 		// Pi can restore the selector before our registration replaces model metadata.
 		if (
 			ctx.model?.reasoning &&
@@ -226,7 +235,11 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 			)
 				pi.unregisterProvider(provider.id);
 		} finally {
-			await Promise.all([diagnostics.shutdown(), flushCodexUsageRecording()]);
+			await Promise.all([
+				diagnostics.shutdown(),
+				flushCodexUsageRecording(),
+				resets.close(),
+			]);
 		}
 	});
 	const beforeStart = async (ctx: ExtensionContext) => {

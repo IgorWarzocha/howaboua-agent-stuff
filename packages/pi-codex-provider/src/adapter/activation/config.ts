@@ -3,6 +3,8 @@ import {
 	DEFAULT_PROVIDER_CONFIG,
 	LUNA_CACHE_KEEPALIVE_MINUTES_OPTIONS,
 	type ProviderConfig,
+	AUTO_REDEEM_RESET_MODES,
+	REDEEM_BEFORE_EXPIRY_MINUTES,
 	RESPONSES_VERBOSITY_SCOPES,
 	type ResponsesVerbosityScope,
 	V2_USER_MESSAGE_RETENTION_OPTIONS,
@@ -61,6 +63,14 @@ export function normalizeProviderConfig(
 		},
 		openai: {
 			fast: normalizeFastMode(openai["fast"]),
+			autoRedeemResets:
+				AUTO_REDEEM_RESET_MODES.find(
+					(mode) => mode === openai["autoRedeemResets"],
+				) ?? DEFAULT_PROVIDER_CONFIG.openai.autoRedeemResets,
+			redeemBeforeExpiryMinutes:
+				REDEEM_BEFORE_EXPIRY_MINUTES.find(
+					(minutes) => minutes === openai["redeemBeforeExpiryMinutes"],
+				) ?? DEFAULT_PROVIDER_CONFIG.openai.redeemBeforeExpiryMinutes,
 			daybreak: openai["daybreak"] === true,
 			intelligentPrewarming: openai["intelligentPrewarming"] === true,
 			verbosity:
