@@ -20,6 +20,7 @@ import {
 } from "./types.ts";
 import { serializeLiveTailToResponsesInput } from "../replay/payload-rewrite.ts";
 import type { OpenAICodexStreamOptions } from "../../providers/openai-codex/types.ts";
+import { omitSummaryVoiceAttachments } from "../../providers/openai-codex/voice-attachments.ts";
 
 const REASONING_LEVELS: readonly NonNullable<
 	SimpleStreamOptions["reasoning"]
@@ -116,7 +117,7 @@ export async function summarizeNativeCompactionBranch(
 			]).filter((item) => item["type"] !== "configuration_update");
 			return {
 				...payload,
-				input,
+				input: omitSummaryVoiceAttachments(input),
 			};
 		},
 	} satisfies OpenAICodexStreamOptions;
