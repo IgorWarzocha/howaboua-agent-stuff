@@ -2,6 +2,7 @@
 "@howaboua/pi-live-voice": patch
 ---
 
+- Codex Live and GPT Live (API) now send requests and both speakers’ transcripts straight to Pi. The task model and reasoning settings are removed. Use Stop to end these calls; a spoken goodbye no longer closes them. Startup summaries and Realtime (API) hang-up controls are unchanged.
 - GPT Live (API) now uses 1.2 and has 38 voices. Choose its primary and alternate voices separately from Realtime. They start at Gleam and Meridian; your Realtime selections are unchanged.
 - Adjust **Speech eagerness** on GPT Live (API) to give yourself more time to finish speaking or get earlier replies.
 - Codex Live now requests GPT-Live 1.2 through your existing Codex login. Choose from all 26 Codex voices, including 17 additions. Your existing voice settings stay in place.

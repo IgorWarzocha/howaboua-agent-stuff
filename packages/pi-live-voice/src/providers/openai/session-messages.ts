@@ -31,7 +31,7 @@ import {
 	VOICE_CONTEXT_MESSAGE_TYPE,
 } from "./ui.ts";
 
-const REALTIME_VOICE_TAIL_CONTEXT_TYPE = "codex-realtime-voice-tail";
+const REALTIME_TRANSCRIPT_CONTEXT_TYPE = "codex-realtime-voice-tail";
 
 export interface CodexVoiceSessionMessageCallbacks {
 	canDelegate(): boolean;
@@ -171,12 +171,36 @@ export class CodexVoiceSessionMessages {
 		this.compactionBarrier = undefined;
 	}
 
+	retainTranscriptChunk(transcript: string): boolean {
+		// While streaming Pi defers non-triggering messages until after the turn.
+		// Keep speech in the next handoff instead, so steering cannot overtake it.
+		if (
+			!this.context?.isIdle() ||
+			this.piTurnActive ||
+			this.pendingDelegations.size ||
+			this.compactionBarrier ||
+			this.refreshBarriers.size ||
+			!this.callbacks.canDelegate()
+		)
+			return false;
+		this.pi.sendMessage(
+			{
+				customType: REALTIME_TRANSCRIPT_CONTEXT_TYPE,
+				content: renderRealtimeUserInput("", transcript),
+				display: false,
+				details: {},
+			},
+			{ triggerTurn: false },
+		);
+		return true;
+	}
+
 	retainTranscriptTail(transcriptDelta: string): void {
 		const piTurnActive =
 			this.piTurnActive || (this.context ? !this.context.isIdle() : false);
 		this.pi.sendMessage(
 			{
-				customType: REALTIME_VOICE_TAIL_CONTEXT_TYPE,
+				customType: REALTIME_TRANSCRIPT_CONTEXT_TYPE,
 				content: renderRealtimeTranscriptTail(transcriptDelta),
 				display: false,
 				details: {},

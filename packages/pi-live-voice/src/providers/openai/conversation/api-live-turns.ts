@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { CANCELLED, interruptible } from "../cancellation.ts";
 import { MAX_REALTIME_VOICE_INPUT_BYTES } from "../prompts.ts";
-import type { RealtimeVoiceTurn } from "../turns.ts";
 import {
 	ApiLiveSpeech,
 	TRANSCRIPT_GRACE_MS,
@@ -17,18 +16,9 @@ import { RealtimePlayback } from "./playback.ts";
 import type { ConversationCallbacks } from "./session.ts";
 import { remoteError, utf8Chunks } from "./wire.ts";
 
-const PREPARATION_TIMEOUT_MS = 45_000;
 const CONTEXT_APPEND_CHUNK_BYTES = 500; // At most 500 tokens, even with byte fallback.
 const MAX_PENDING_DELEGATIONS = 8;
 const MAX_SEEN_EVENTS = 65_536;
-
-interface Delegation {
-	id: string;
-	after: number;
-	at: number;
-	timer?: ReturnType<typeof setTimeout>;
-	lateInput?: true;
-}
 
 function record(value: unknown): Record<string, unknown> | undefined {
 	return value && typeof value === "object" && !Array.isArray(value)
@@ -60,9 +50,8 @@ export class ApiLiveTurns {
 	private readonly abort = new AbortController();
 	private readonly seenEvents = new Set<string>();
 	private readonly seenDelegations = new Set<string>();
-	private readonly pending = new Map<string, Delegation>();
+	private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
 	private idle = Promise.withResolvers<void>();
-	private preparation = Promise.resolve();
 	private finishing = false;
 	private readonly callbacks: ConversationCallbacks;
 	private readonly peer: RealtimePeer;
@@ -90,10 +79,6 @@ export class ApiLiveTurns {
 			isActive: () => this.isActive(),
 			signal: this.abort.signal,
 			onFailure: (error) => this.onFailure(error),
-			onUserSpeech: () => {
-				for (const delegation of this.pending.values())
-					if (!delegation.timer) delegation.lateInput = true;
-			},
 		});
 		this.handoff = new RealtimeDelegationHandoff({
 			isActive: () => this.isActive() && !this.abort.signal.aborted,
@@ -207,123 +192,42 @@ export class ApiLiveTurns {
 				id,
 				at <= after
 					? "The request did not have a new speech interval."
-					: "Too many voice requests are still being prepared.",
+					: "Too many voice requests are pending.",
 			);
 			return;
 		}
-		const delegation = { id, after, at };
 		if (!this.pending.size) this.idle = Promise.withResolvers<void>();
-		this.pending.set(id, delegation);
-		this.collect(delegation);
-	}
-
-	private collect(delegation: Delegation): void {
-		delegation.timer = setTimeout(() => {
-			delete delegation.timer;
-			if (this.discardStaleRequest(delegation)) return;
-			const { id, after, at } = delegation;
-			const captured = this.speech.captureInterval(after, at);
-			if ("reason" in captured) {
-				this.settled(id);
-				this.unsent(id, captured.reason);
+		const timer = setTimeout(() => {
+			if (this.abort.signal.aborted || (!this.isActive() && !this.finishing))
 				return;
-			}
-			const { input, context, markHandled } = captured;
-			const turn: RealtimeVoiceTurn = {
-				input,
-				delegationId: id,
-				...(context ? { transcriptDelta: context } : {}),
-			};
-			this.preparation = this.preparation.then(() =>
-				this.prepare(delegation, turn, markHandled),
-			);
-			void this.preparation.catch((error: unknown) => {
+			this.pending.delete(id);
+			if (!this.pending.size) this.idle.resolve();
+			try {
+				if (this.speech.hasInputAtOrAfter(at)) {
+					this.unsent(
+						id,
+						"More user speech arrived before the request could be sent.",
+					);
+					return;
+				}
+				const captured = this.speech.captureInterval(after, at);
+				if ("reason" in captured) {
+					this.unsent(id, captured.reason);
+					return;
+				}
+				const { input, context, markHandled } = captured;
+				this.speech.finishInput(at);
+				this.callbacks.onTurn({
+					input,
+					delegationId: id,
+					...(context ? { transcriptDelta: context } : {}),
+				});
+				markHandled();
+			} catch (error) {
 				if (!this.abort.signal.aborted) this.onFailure(asError(error));
-			});
-		}, TRANSCRIPT_GRACE_MS);
-	}
-
-	private async prepare(
-		delegation: Delegation,
-		turn: RealtimeVoiceTurn,
-		markHandled: () => void,
-	): Promise<void> {
-		const { id, at } = delegation;
-		if (this.abort.signal.aborted || (!this.isActive() && !this.finishing))
-			return;
-		if (this.discardStaleRequest(delegation)) return;
-		const signal = AbortSignal.any([
-			this.abort.signal,
-			AbortSignal.timeout(PREPARATION_TIMEOUT_MS),
-		]);
-		let prepared: Awaited<
-			ReturnType<NonNullable<ConversationCallbacks["rewriteDelegation"]>>
-		>;
-		try {
-			if (!this.callbacks.rewriteDelegation)
-				throw new Error("Voice task preparation is unavailable.");
-			const result = await interruptible(
-				this.callbacks.rewriteDelegation(turn, signal),
-				signal,
-			);
-			if (result === CANCELLED) signal.throwIfAborted();
-			if (result === CANCELLED) return;
-			if (!result.input && !result.endCall)
-				throw new Error("Voice task preparation returned no request.");
-			if (Buffer.byteLength(result.input) > MAX_REALTIME_VOICE_INPUT_BYTES)
-				throw new Error("The prepared request was too long to send intact.");
-			prepared = result;
-		} catch (error) {
-			if (!this.abort.signal.aborted) {
-				if (this.discardStaleRequest(delegation)) return;
-				this.settled(id);
-				this.unsent(
-					id,
-					signal.aborted
-						? "Voice task preparation timed out."
-						: asError(error).message,
-				);
 			}
-			return;
-		}
-		if (this.abort.signal.aborted || (!this.isActive() && !this.finishing))
-			return;
-		if (this.discardStaleRequest(delegation)) return;
-		this.settled(id);
-		this.speech.finishInput(at);
-		const endCall =
-			prepared.endCall && this.isActive() && !this.speech.hasInputAtOrAfter(at);
-		if (endCall)
-			this.callbacks.onEndCall?.(false, prepared.input ? id : undefined);
-		// Submission is not a delivery receipt. Don't retry if the callback fails.
-		if (prepared.input) {
-			this.callbacks.onTurn({ input: prepared.input, delegationId: id });
-			markHandled();
-		} else if (endCall) {
-			this.sendContext(
-				{ type: "delegation", id },
-				"speakable",
-				"The user wants to end the call. Say a brief farewell.",
-			);
-		}
-	}
-
-	private settled(id: string): void {
-		this.pending.delete(id);
-		if (!this.pending.size) this.idle.resolve();
-	}
-
-	private discardStaleRequest(delegation: Delegation): boolean {
-		// Later speech can correct this request. Before capture, in-interval
-		// fragments can still be included; after capture the snapshot is fixed.
-		if (!delegation.lateInput && !this.speech.hasInputAtOrAfter(delegation.at))
-			return false;
-		this.settled(delegation.id);
-		this.unsent(
-			delegation.id,
-			"More user speech arrived before the request could be sent.",
-		);
-		return true;
+		}, TRANSCRIPT_GRACE_MS);
+		this.pending.set(id, timer);
 	}
 
 	private unsent(id: string, reason: string): void {
@@ -397,7 +301,7 @@ export class ApiLiveTurns {
 		if (this.abort.signal.aborted) return;
 		this.abort.abort();
 		const unsent = this.pending.size;
-		for (const { timer } of this.pending.values()) clearTimeout(timer);
+		for (const timer of this.pending.values()) clearTimeout(timer);
 		this.pending.clear();
 		this.idle.resolve();
 		const tail = this.speech.drain();

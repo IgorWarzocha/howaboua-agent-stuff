@@ -210,8 +210,6 @@ export interface OpenAIVoiceSection {
 	autoResumeRealtime: boolean;
 	audioSetupCompleted: boolean;
 	delegationAcknowledgements: boolean;
-	taskDelegationModel: string;
-	taskDelegationReasoning: VoiceContextReasoning;
 	inputDevice?: string | undefined;
 	outputDevice?: string | undefined;
 	customRustBinariesDir?: string | undefined;

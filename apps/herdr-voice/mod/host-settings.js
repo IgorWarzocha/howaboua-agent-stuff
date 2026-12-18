@@ -29,8 +29,6 @@ const labels = {
 	apiProvider: "Pi API provider",
 	contextModel: "Context summary model",
 	contextReasoning: "Summary reasoning",
-	taskDelegationModel: "Task rewrite model",
-	taskDelegationReasoning: "Task reasoning",
 	reasoning: "Voice reasoning",
 	speed: "Speech speed",
 	language: "Transcription language",
@@ -51,10 +49,6 @@ const textKeys = [
 	...Object.keys(geminiPlaceholders),
 ];
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const isPiModelKey = (key) =>
-	key === "contextModel" || key === "taskDelegationModel";
-const rewritesTasks = (model) =>
-	model === "codex-live-1.1" || model === "api-live-1.1";
 const canSetSpeechEagerness = (data, model) =>
 	data.provider === "openai" &&
 	model === "api-live-1.1" &&
@@ -106,8 +100,8 @@ function parseSnapshot(data, target) {
 	}
 	for (const key of data.editableKeys) {
 		const value = data.config[key];
-		if (isPiModelKey(key)) {
-			if (readModelReference(key, data) === null)
+		if (key === "contextModel") {
+			if (readModelReference(data) === null)
 				throw new Error(
 					"The host returned an invalid value for " + labels[key] + ".",
 				);
@@ -132,14 +126,13 @@ export class HostSettings {
 		this.error = this.message = null;
 		this.choices = {};
 		this.inputs = {};
-		this.models = {};
 		const changed = (cx) => {
 			this.message = null;
 			cx.notify();
 		};
 		for (const [key, label] of Object.entries(labels)) {
-			if (isPiModelKey(key))
-				this.models[key] = new ModelChoice(key, label, cx, changed);
+			if (key === "contextModel")
+				this.contextModel = new ModelChoice(label, cx, changed);
 			else this.choices[key] = new Choice("voice-host-" + key, label, cx);
 		}
 		for (const key of textKeys) {
@@ -203,19 +196,13 @@ export class HostSettings {
 			)
 				continue;
 			if (
-				(key === "taskDelegationModel" || key === "taskDelegationReasoning") &&
-				!rewritesTasks(this.draft.model)
-			)
-				continue;
-			if (
 				gemini &&
 				this.draft.activityDetection === "manual" &&
 				automaticOnly(key)
 			)
 				continue;
-			let value = isPiModelKey(key)
-				? this.models[key].value()
-				: this.draft[key];
+			let value =
+				key === "contextModel" ? this.contextModel.value() : this.draft[key];
 			if (gemini) value = geminiPatchValue(key, value);
 			if (key === "speed" || key === "silenceSeconds") {
 				value = String(value).trim() === "" ? NaN : Number(value);
@@ -280,9 +267,8 @@ export class HostSettings {
 				if (sameTarget(target, hostTarget())) {
 					this.loaded = data;
 					this.draft = { ...data.config };
-					for (const key of data.editableKeys) {
-						if (isPiModelKey(key)) this.models[key].load(data);
-					}
+					if (data.editableKeys.includes("contextModel"))
+						this.contextModel.load(data);
 					for (const key of textKeys)
 						this.inputs[key].set_value(String(data.config[key] ?? ""));
 					this.message = save
@@ -347,8 +333,6 @@ export class HostSettings {
 			!data.editableKeys.includes(key)
 				? div()
 				: inputField(this.inputs[key], label, locked);
-		const modelChoice = (key) =>
-			data.editableKeys.includes(key) ? this.models[key].render(locked) : div();
 		const check = (key) =>
 			Checkbox.new("voice-host-" + key)
 				.accessibility_label(labels[key])
@@ -496,16 +480,11 @@ export class HostSettings {
 					.when(data.provider !== "gemini", (el) =>
 						el.child(section("Pi context")),
 					)
-					.child(modelChoice("contextModel"))
+					.when(data.editableKeys.includes("contextModel"), (el) =>
+						el.child(this.contextModel.render(locked)),
+					)
 					.when(data.provider !== "gemini", (el) =>
 						el.child(choice("contextReasoning", "contextReasoningLevels")),
-					)
-					.when(rewritesTasks(this.draft.model), (el) =>
-						el
-							.child(modelChoice("taskDelegationModel"))
-							.child(
-								choice("taskDelegationReasoning", "contextReasoningLevels"),
-							),
 					)
 					.when(data.provider !== "gemini", (el) =>
 						el.child(section("Behaviour")).child(

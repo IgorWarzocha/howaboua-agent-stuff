@@ -32,13 +32,3 @@ export function normalizeTextContextModel(value: unknown): string | undefined {
 		return model;
 	return undefined;
 }
-
-export function normalizeTaskDelegationModel(
-	value: unknown,
-): string | undefined {
-	if (typeof value !== "string") return undefined;
-	const model = value.trim();
-	if (model === "default" || model === "current" || parseModelReference(model))
-		return model;
-	return undefined;
-}

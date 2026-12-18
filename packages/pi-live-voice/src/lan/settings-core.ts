@@ -1,14 +1,10 @@
-import {
-	modelReference,
-	normalizeTaskDelegationModel,
-} from "../config/model-reference.ts";
+import { modelReference } from "../config/model-reference.ts";
 import {
 	normalizeGeminiVoiceSection,
 	normalizeGrokVoiceSection,
 	normalizeNativeAudioSection,
 	normalizeOpenAIV3Voice,
 	normalizeVoiceApiProvider,
-	normalizeVoiceContextReasoning,
 	normalizeVoiceContextSection,
 	normalizeVoiceProvider,
 } from "../config/schema.ts";
@@ -128,20 +124,6 @@ function applyOpenAIPatch(
 			const voice = normalizeOpenAIV3Voice(value);
 			if (!voice) throw new LanVoiceSettingsError("Choose a listed voice");
 			patch[key] = voice;
-		} else if (key === "taskDelegationReasoning") {
-			if (
-				typeof value !== "string" ||
-				!(VOICE_CONTEXT_REASONING_LEVELS as readonly string[]).includes(value)
-			)
-				throw new LanVoiceSettingsError("Choose a listed reasoning level");
-			patch[key] = normalizeVoiceContextReasoning(value);
-		} else if (key === "taskDelegationModel") {
-			const selected = normalizeTaskDelegationModel(value);
-			if (!selected)
-				throw new LanVoiceSettingsError(
-					"Choose Default, Current Pi model, or a provider/modelId",
-				);
-			patch.taskDelegationModel = selected;
 		} else {
 			const booleanKey = OPENAI_BOOLEAN_SETTINGS.find((field) => field === key);
 			if (!booleanKey) throw new LanVoiceSettingsError("Unknown voice setting");
@@ -236,8 +218,6 @@ export function createUnifiedLanSettings(
 					refreshRealtimeAfterCompaction:
 						openaiContextModel !== null && context.refreshAfterCompaction,
 					forwardReasoningSummaries: context.forwardReasoningSummaries,
-					taskDelegationModel: openai.taskDelegationModel,
-					taskDelegationReasoning: openai.taskDelegationReasoning,
 					...Object.fromEntries(
 						OPENAI_BOOLEAN_SETTINGS.map((key) => [key, openai[key]]),
 					),

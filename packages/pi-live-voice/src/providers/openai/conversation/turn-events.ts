@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { CANCELLED, interruptible } from "../cancellation.ts";
-import type { RealtimeVoiceTurn } from "../turns.ts";
 import { RealtimeVoiceTurnTracker } from "../turns.ts";
 import {
 	RealtimeDelegationHandoff,
@@ -22,12 +20,6 @@ const CONTEXT_APPEND_CHUNK_BYTES = 500;
 
 /** Owns transcript/delegation turns, spoken interruption and context framing for one peer. */
 export class ConversationTurns {
-	private readonly delegationAbort = new AbortController();
-	private finishing = false;
-	private completedOutputs = 0;
-	private inputGeneration = 0;
-	private delegationTail: Promise<void> = Promise.resolve();
-	private readonly pendingDelegations = new Set<RealtimeVoiceTurn>();
 	private readonly turnTracker = new RealtimeVoiceTurnTracker(true);
 	readonly handoff: RealtimeDelegationHandoff;
 	readonly playback: RealtimePlayback;
@@ -75,7 +67,6 @@ export class ConversationTurns {
 				"role" in turn &&
 				turn.role === "user"
 			) {
-				this.inputGeneration++;
 				this.turnTracker.inputStarted();
 			}
 		}
@@ -91,8 +82,8 @@ export class ConversationTurns {
 			return;
 		}
 		if (event["type"] === "input_transcript.added") {
-			const input = transcriptText(transcriptItemText(event["item"]));
-			if (input) {
+			const input = transcriptItemText(event["item"]);
+			if (typeof input === "string" && input) {
 				this.playback.inputStarted(this.speakableResponsePending);
 				this.callbacks.onEvent?.(
 					realtimeEventDetails(this.callId, event, input, true),
@@ -102,8 +93,8 @@ export class ConversationTurns {
 			return;
 		}
 		if (event["type"] === "output_transcript.added") {
-			const output = transcriptText(transcriptItemText(event["item"]));
-			if (output) {
+			const output = transcriptItemText(event["item"]);
+			if (typeof output === "string" && output) {
 				this.playback.outputAdded();
 				this.turnTracker.outputAdded(output);
 				this.speakableResponsePending = true;
@@ -116,6 +107,10 @@ export class ConversationTurns {
 				realtimeEventDetails(this.callId, event, undefined, true),
 			);
 			this.handleCompletedTurn(event["turn"]);
+			if (this.callbacks.onTranscriptChunk)
+				this.turnTracker.flushCompletedTranscript(
+					this.callbacks.onTranscriptChunk,
+				);
 			return;
 		}
 		if (event["type"] !== "delegation.created" || !this.isActive()) return;
@@ -157,75 +152,7 @@ export class ConversationTurns {
 		);
 		if (!delegated) return;
 		if (delegated.displayInput) this.callbacks.onUserTranscript(input);
-		this.enqueueDelegation(delegated.turn);
-	}
-
-	private enqueueDelegation(turn: RealtimeVoiceTurn): void {
-		this.pendingDelegations.add(turn);
-		const outputsAtDelegation = this.completedOutputs;
-		const inputAtDelegation = this.inputGeneration;
-		this.delegationTail = this.delegationTail
-			.then(async () => {
-				const signal = this.delegationAbort.signal;
-				if (signal.aborted || (!this.isActive() && !this.finishing)) return;
-				try {
-					if (!this.callbacks.rewriteDelegation)
-						throw new Error(
-							"Voice task preparation is unavailable; restart voice",
-						);
-					const prepared = await this.callbacks.rewriteDelegation(turn, signal);
-					const { input } = prepared;
-					if (
-						prepared.endCall &&
-						this.isActive() &&
-						this.inputGeneration === inputAtDelegation
-					)
-						this.callbacks.onEndCall?.(
-							this.completedOutputs > outputsAtDelegation,
-							input ? turn.delegationId : undefined,
-						);
-					if (!input && turn.delegationId)
-						this.turnTracker.delegationSettled(turn.delegationId);
-					if (!signal.aborted && (this.isActive() || this.finishing) && input) {
-						const { transcriptDelta: _transcriptDelta, ...delegation } = turn;
-						this.callbacks.onTurn({ ...delegation, input });
-					}
-				} catch (error) {
-					if (signal.aborted || (!this.isActive() && !this.finishing)) return;
-					const failure =
-						error instanceof Error ? error : new Error(String(error));
-					this.sendContext(
-						{ type: "session" },
-						"speakable",
-						`The voice request could not be prepared and was not sent to Pi. Tell the user explicitly that it failed and they can try again. ${failure.message}`,
-					);
-					this.callbacks.onDelegationError?.(failure);
-					if (turn.delegationId)
-						this.turnTracker.delegationSettled(turn.delegationId);
-				} finally {
-					this.pendingDelegations.delete(turn);
-				}
-			})
-			.catch((error: unknown) => {
-				if (!this.delegationAbort.signal.aborted)
-					this.callbacks.onDelegationError?.(
-						error instanceof Error ? error : new Error(String(error)),
-					);
-			});
-	}
-
-	async finishDelegations(): Promise<void> {
-		this.finishing = true;
-		await this.delegationTail;
-	}
-
-	async waitForDelegations(signal: AbortSignal): Promise<void> {
-		let pending: Promise<void>;
-		do {
-			pending = this.delegationTail;
-			if ((await interruptible(pending, signal)) === CANCELLED)
-				signal.throwIfAborted();
-		} while (pending !== this.delegationTail);
+		this.callbacks.onTurn(delegated.turn);
 	}
 
 	private handleCompletedTurn(turn: unknown): void {
@@ -243,7 +170,6 @@ export class ConversationTurns {
 			return;
 		}
 		if (record["role"] !== "assistant") return;
-		this.completedOutputs++;
 		this.playback.outputFinished();
 		const completed = this.turnTracker.assistantFinished(
 			transcriptText(record["transcript"]),
@@ -285,15 +211,6 @@ export class ConversationTurns {
 	}
 
 	drainConversation(): void {
-		this.delegationAbort.abort();
-		for (const turn of this.pendingDelegations) {
-			this.callbacks.onDelegationError?.(
-				new Error(
-					`Voice stopped before this request was sent to Pi: ${turn.input}. Please repeat the request when voice is available.`,
-				),
-			);
-		}
-		this.pendingDelegations.clear();
 		for (const turn of this.turnTracker.drainConversationTurns())
 			this.callbacks.onTurn(turn);
 		const transcriptTail = this.turnTracker.takeTranscriptTail();

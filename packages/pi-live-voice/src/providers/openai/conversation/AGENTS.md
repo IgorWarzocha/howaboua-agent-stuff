@@ -2,5 +2,5 @@
 - `turn.done` closes output; don't wait to append final speakable context. Pi progress via session speakable context extends speech; final reply/unsent tail stays with delegation.
 - VAD/interruption here, not manual dictation. `playback.ts` owns spoken-interruption generations; typed input never changes speaker suppression. Quiet turns accept audio before captions.
 - Request-local waits only. Tools, agent, compaction, prewarm and settlement never block independent speech.
-- End intent from public `end_call` or Codex task sidecar, never settlement. Arm answer-before-end at delegated custom `message_start`, not submission (queued steering can outlive prior answer). Close only on its successful final result. Replacement/failure keeps call. Graceful audio close preserves accepted prep/delivery; explicit Stop cancels.
-- Codex output finishes before sidecar → reuse observed final, no second goodbye. Peer quiet heuristic ≠ speaker-drain acknowledgement.
+- Public Realtime owns native `end_call` and farewell playback. Codex Live and GPT Live API do not infer hangup from transcript text. Graceful close finishes accepted input; explicit Stop cancels.
+- GPT Live API uses timestamped transcript intervals, not Codex turn IDs. Keep the caption grace period. A fragment belongs to the interval containing its start, including boundary overlaps. Do not replay earlier handled speech.

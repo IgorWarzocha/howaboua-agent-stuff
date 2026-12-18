@@ -11,7 +11,6 @@ import type { RealtimePeer } from "../conversation/peer.ts";
 import type { RealtimeConversation } from "../conversation/session.ts";
 import type { RealtimeVoiceEventDetails } from "../conversation/wire.ts";
 import type { CodexDictationSession } from "../dictation/session.ts";
-import { rewriteTaskDelegation } from "../task-delegation.ts";
 import type { RealtimeVoiceTurn } from "../turns.ts";
 import { realtimeRequestModel } from "../openai/constants.ts";
 import { observeOpenAIVoiceUsage } from "../usage.ts";
@@ -30,6 +29,7 @@ interface RealtimeSessionLifecycle extends SessionLifecycle<RealtimeConversation
 	onDrop(session: RealtimeConversation, error: Error): void;
 	onTurn(session: RealtimeConversation, turn: RealtimeVoiceTurn): void;
 	onUserTranscript(transcript: string): void;
+	onTranscriptChunk(transcript: string): boolean;
 	onTranscriptTail(transcript: string): void;
 	onAudioDiagnostics(diagnostics: VoiceAudioDiagnostics): void;
 	onEvent(event: RealtimeVoiceEventDetails): void;
@@ -78,16 +78,9 @@ export async function startControllerConversation(options: {
 			onEndCall: () => options.lifecycle.onEndCall(session),
 			onTurn: (turn) => options.lifecycle.onTurn(session, turn),
 			onUserTranscript: options.lifecycle.onUserTranscript,
+			onTranscriptChunk: options.lifecycle.onTranscriptChunk,
 			onTranscriptTail: options.lifecycle.onTranscriptTail,
 			onAudioDiagnostics: options.lifecycle.onAudioDiagnostics,
-			rewriteDelegation: (turn, signal) =>
-				rewriteTaskDelegation(
-					options.ctx,
-					options.config.voice,
-					turn,
-					signal,
-					record,
-				),
 			onDelegationError: (error) =>
 				options.ctx.ui.notify(error.message, "error"),
 			onEvent: options.lifecycle.onEvent,

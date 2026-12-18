@@ -33,14 +33,12 @@ import {
 	DEFAULT_GROK_VOICE_SECTION,
 	DEFAULT_NATIVE_AUDIO_SECTION,
 	DEFAULT_OPENAI_VOICE_SECTION,
-	DEFAULT_VOICE_CONTEXT_REASONING,
 	DEFAULT_VOICE_CONTEXT_SECTION,
 	DEFAULT_VOICE_LAN_SECTION,
 	DEFAULT_VOICE_SHORTCUTS,
 } from "./defaults.ts";
 import {
 	modelReference,
-	normalizeTaskDelegationModel,
 	normalizeTextContextModel,
 	parseModelReference,
 } from "./model-reference.ts";
@@ -134,13 +132,6 @@ function parseVoiceContextReasoning(
 	value: unknown,
 ): VoiceContextReasoning | undefined {
 	return VOICE_CONTEXT_REASONING_LEVELS.find((level) => level === value);
-}
-
-export function normalizeVoiceContextReasoning(
-	value: unknown,
-	fallback: VoiceContextReasoning = DEFAULT_VOICE_CONTEXT_REASONING,
-): VoiceContextReasoning {
-	return parseVoiceContextReasoning(value) ?? fallback;
 }
 
 export function normalizeShortcut(value: string): string {
@@ -420,14 +411,6 @@ function normalizeOpenAIVoiceSection(
 		delegationAcknowledgements: read(
 			"delegationAcknowledgements",
 			booleanValue,
-		),
-		taskDelegationModel: read(
-			"taskDelegationModel",
-			normalizeTaskDelegationModel,
-		),
-		taskDelegationReasoning: read(
-			"taskDelegationReasoning",
-			parseVoiceContextReasoning,
 		),
 		...(inputDevice ? { inputDevice } : {}),
 		...(outputDevice ? { outputDevice } : {}),

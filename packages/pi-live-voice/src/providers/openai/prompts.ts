@@ -21,15 +21,16 @@ export function realtimeContextTransition(
 			: "Conversation context is being condensed. Briefly tell the caller in your own words.";
 }
 
-// Public Realtime supplies conversation context alongside its task. Codex Live's
-// rewritten task is already self-contained and is delivered byte-for-byte.
+// Keep the delegated request distinct from quoted speech, including markup
+// spoken by either participant. An empty input records context without a task.
 export function renderRealtimeUserInput(
 	input: string,
 	transcriptDelta?: string,
 ): string {
-	return transcriptDelta
-		? `${input}\n\n<transcript_delta>${escapeXml(transcriptDelta)}</transcript_delta>`
-		: input;
+	const transcript = transcriptDelta
+		? `\n  <transcript_delta>${escapeXml(transcriptDelta)}</transcript_delta>`
+		: "";
+	return `<realtime_delegation>\n  <input>${escapeXml(input)}</input>${transcript}\n</realtime_delegation>`;
 }
 
 export function renderRealtimeTranscriptTail(transcriptDelta: string): string {

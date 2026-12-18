@@ -24,7 +24,6 @@ interface ApiLiveSpeechOptions {
 	isActive(): boolean;
 	signal: AbortSignal;
 	onFailure(error: Error): void;
-	onUserSpeech(): void;
 }
 
 type Role = "user" | "assistant";
@@ -98,7 +97,6 @@ export class ApiLiveSpeech {
 			const newSpeech = start >= Math.max(lastYield, this.latestInputStart);
 			this.latestInputStart = Math.max(this.latestInputStart, start);
 			if (newSpeech) this.options.lifecycle.onInputStarted?.();
-			this.options.onUserSpeech();
 		}
 		const wasPending = this.hasPendingInput;
 		this.inputCaption.push(fragment);
@@ -172,36 +170,26 @@ export class ApiLiveSpeech {
 	}
 
 	captureInterval(after: number, at: number) {
-		const window = this.fragments.filter(
-			({ start, end }) => start < at && (start >= after || end > after),
-		);
-		// The timestamps are approximate. Assign each user fragment whole
-		// to the interval where it starts; its end is not a word boundary.
-		const interval = window.filter(
-			({ role, start, end }) =>
-				start >= after && (role === "user" || end <= at),
-		);
+		// Offsets are approximate, not word boundaries. Keep crossing fragments
+		// whole in their starting interval, even when deltas arrive out of order.
+		const interval = this.fragments
+			.filter(({ start }) => start >= after && start < at)
+			.sort((left, right) => left.start - right.start);
 		const user = interval.filter(({ role }) => role === "user");
 		let burstStart = 0;
 		for (let i = 1; i < user.length; i++)
 			if (user[i]!.start - user[i - 1]!.end > TRANSCRIPT_GRACE_MS)
 				burstStart = i;
-		const latest = new Set(user.slice(burstStart));
-		const input = Array.from(latest, ({ text }) => text).join("");
+		const input = user
+			.slice(burstStart)
+			.map(({ text }) => text)
+			.join("");
 		if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(input)) {
 			return { reason: "No new user speech could be matched to this request." };
 		}
-		const context = this.preparationContext(
-			after,
-			at,
-			window,
-			interval.filter((fragment) => !latest.has(fragment)),
-			user.some(({ end }) => end > at),
-		);
-		if (
-			Buffer.byteLength(input) + Buffer.byteLength(context) >
-			MAX_REALTIME_VOICE_INPUT_BYTES
-		) {
+		const context = render(interval);
+		// The latest burst also appears in the transcript. Count it only once.
+		if (Buffer.byteLength(context) > MAX_REALTIME_VOICE_INPUT_BYTES) {
 			return { reason: "The request transcript was too long to send intact." };
 		}
 		return {
@@ -211,57 +199,6 @@ export class ApiLiveSpeech {
 				for (const fragment of interval) fragment.handled = true;
 			},
 		};
-	}
-
-	private preparationContext(
-		after: number,
-		at: number,
-		window: Fragment[],
-		preceding: Fragment[],
-		userOverlap: boolean,
-	): string {
-		// A short lookback resolves replies like "yes"; it must not authorize
-		// previously handled or unmatched speech as a fresh instruction.
-		const prior: Fragment[] = [];
-		let bytes = 0;
-		for (
-			let index = this.fragments.length - 1;
-			index >= 0 && prior.length < 64;
-			index--
-		) {
-			const fragment = this.fragments[index]!;
-			if (
-				fragment.role === "user"
-					? fragment.start >= after
-					: fragment.end > after
-			)
-				continue;
-			bytes += Buffer.byteLength(fragment.text) + 16;
-			if (bytes > 4096) break;
-			prior.push(fragment);
-		}
-		const earlier = render(prior.reverse());
-		const dialogue = render(preceding);
-		const overlap = render(
-			window.filter(
-				({ role, start, end }) =>
-					role === "assistant" && (start < after || end > at),
-			),
-		);
-		return [
-			earlier ? `Earlier voice context, not a new request:\n${earlier}` : "",
-			dialogue
-				? `Other speech in this interval; may overlap the latest user speech:\n${dialogue}`
-				: "",
-			overlap
-				? `Assistant speech crossing a request boundary; may overlap another interval:\n${overlap}`
-				: "",
-			userOverlap
-				? "A user fragment spans the approximate delegation time and is included intact. Preserve corrections and uncertainty; do not infer separate requests or missing confirmations from that timing."
-				: "",
-		]
-			.filter(Boolean)
-			.join("\n");
 	}
 
 	private boundTranscript(): void {

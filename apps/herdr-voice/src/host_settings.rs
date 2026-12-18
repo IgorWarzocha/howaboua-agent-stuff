@@ -16,8 +16,6 @@ const OPENAI_KEYS: &[&str] = &[
     "v3AlternateVoice",
     "contextModel",
     "contextReasoning",
-    "taskDelegationModel",
-    "taskDelegationReasoning",
     "webSearch",
     "autoResumeRealtime",
     "refreshRealtimeAfterCompaction",

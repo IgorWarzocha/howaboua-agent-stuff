@@ -351,6 +351,8 @@ async function startConversation(
 				options.messages.userTranscript(transcript),
 			onAudioDiagnostics: (diagnostics) =>
 				options.messages.audioDiagnostics(diagnostics),
+			onTranscriptChunk: (transcript) =>
+				options.messages.retainTranscriptChunk(transcript),
 			onTranscriptTail: (transcript) =>
 				options.messages.retainTranscriptTail(transcript),
 		},

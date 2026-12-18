@@ -1,16 +1,9 @@
 import { CONFIG_DIR_NAME } from "@earendil-works/pi-coding-agent";
-import { normalizeTaskDelegationModel } from "../../config/model-reference.ts";
-import { normalizeVoiceContextReasoning } from "../../config/schema.ts";
 import { createAudioDevicePicker } from "../../shared/device-picker.ts";
 import {
 	getRealtimeSystemPromptPath,
 	REALTIME_SYSTEM_PROMPT_BASENAME,
 } from "../../shared/realtime-prompt-paths.ts";
-import {
-	CURRENT_PI_MODEL,
-	DEFAULT_MODEL,
-	textModelPicker,
-} from "../../settings/text-model-picker.ts";
 import { collectVoiceTools } from "../../tools.ts";
 import {
 	OPENAI_SPEECH_EAGERNESS_LEVELS,
@@ -20,7 +13,6 @@ import {
 	type ProviderSettingField,
 	type ProviderSettingsContext,
 	type ProviderSettingsDescriptor,
-	VOICE_CONTEXT_REASONING_LEVELS,
 	type VoiceConfig,
 } from "../../types.ts";
 import { ApiProviderPicker } from "./api-provider-picker.ts";
@@ -217,47 +209,6 @@ export function createOpenAISettingsDescriptor(): ProviderSettingsDescriptor {
 									openai: {
 										...current.openai,
 										delegationAcknowledgements: value === "on",
-									},
-								}),
-							},
-						]
-					: []),
-				// Context tab (provider-specific delegation fields)
-				...(kind !== "realtime"
-					? [
-							{
-								tab: "Context" as const,
-								id: "openai-task-delegation-model",
-								label: "Task delegation model",
-								currentValue: openai.taskDelegationModel,
-								submenu: textModelPicker(context, "Task delegation model", [
-									DEFAULT_MODEL,
-									CURRENT_PI_MODEL,
-								]),
-								apply: (value: string, current: VoiceConfig) => {
-									const selected = normalizeTaskDelegationModel(value);
-									if (!selected) return undefined;
-									return {
-										...current,
-										openai: {
-											...current.openai,
-											taskDelegationModel: selected,
-										},
-									};
-								},
-							},
-							{
-								tab: "Context" as const,
-								id: "openai-task-delegation-reasoning",
-								label: "Task delegation reasoning",
-								currentValue: openai.taskDelegationReasoning,
-								values: [...VOICE_CONTEXT_REASONING_LEVELS],
-								apply: (value: string, current: VoiceConfig) => ({
-									...current,
-									openai: {
-										...current.openai,
-										taskDelegationReasoning:
-											normalizeVoiceContextReasoning(value),
 									},
 								}),
 							},

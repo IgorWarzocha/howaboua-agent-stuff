@@ -15,7 +15,7 @@ export const VOICE_CONFIG_BASENAME = "pi-live-voice.json";
 
 export const DEFAULT_VOICE_LAN_PORT = 43_120;
 
-export const DEFAULT_VOICE_CONTEXT_REASONING: VoiceContextReasoning = "high";
+const DEFAULT_VOICE_CONTEXT_REASONING: VoiceContextReasoning = "high";
 export const DEFAULT_OPENAI_CONTEXT_MODEL: VoiceContextModel = {
 	provider: "openai-codex",
 	modelId: "gpt-6-luna",
@@ -55,8 +55,6 @@ export const DEFAULT_OPENAI_VOICE_SECTION: OpenAIVoiceSection = {
 	autoResumeRealtime: true,
 	audioSetupCompleted: false,
 	delegationAcknowledgements: true,
-	taskDelegationModel: "default",
-	taskDelegationReasoning: "low",
 };
 
 export const DEFAULT_GROK_VOICE_SECTION: GrokVoiceSection = {

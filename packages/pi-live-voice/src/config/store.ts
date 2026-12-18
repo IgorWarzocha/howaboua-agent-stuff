@@ -55,6 +55,8 @@ function clearAbsentOwnedOptionals(
 		]) {
 			if (!(key in ownedOpenai)) delete openai[key];
 		}
+		delete openai["taskDelegationModel"];
+		delete openai["taskDelegationReasoning"];
 		// Clean up superseded per-provider fields now owned by top-level lan/context.
 		delete openai["lan"];
 		delete openai["contextModel"];
@@ -109,15 +111,13 @@ export function readVoiceConfig(
 
 function readProjectOverrideDocument(
 	cwd: string,
-	projectTrusted: boolean,
 	projectDirName = ".pi",
-): { document: Record<string, unknown>; legacy: boolean } | undefined {
-	if (!projectTrusted) return undefined;
+): Record<string, unknown> | undefined {
 	const projectPath = getProjectVoiceConfigPath(cwd, projectDirName);
 	if (existsSync(projectPath)) {
 		try {
 			const parsed: unknown = JSON.parse(readFileSync(projectPath, "utf8"));
-			return isRecord(parsed) ? { document: parsed, legacy: false } : undefined;
+			return isRecord(parsed) ? parsed : undefined;
 		} catch (error) {
 			console.warn(
 				`[pi-live-voice] Failed to read project config ${projectPath}: ${error instanceof Error ? error.message : String(error)}`,
@@ -125,8 +125,7 @@ function readProjectOverrideDocument(
 			return undefined;
 		}
 	}
-	const document = readLegacyProjectVoiceOverride(cwd, projectDirName);
-	return document ? { document, legacy: true } : undefined;
+	return readLegacyProjectVoiceOverride(cwd, projectDirName);
 }
 
 export function readEffectiveVoiceConfig(options: {
@@ -135,33 +134,13 @@ export function readEffectiveVoiceConfig(options: {
 	projectTrusted?: boolean | undefined;
 	projectDirName?: string | undefined;
 }): VoiceConfig {
-	if (!options.cwd || !options.projectTrusted)
-		return readVoiceConfig(options.globalConfigPath);
-	const legacyGlobal = !existsSync(options.globalConfigPath);
-	const globalConfig = legacyGlobal
-		? seedLegacyGlobalVoiceConfig(dirname(options.globalConfigPath), true)
-		: readVoiceConfig(options.globalConfigPath);
+	const globalConfig = readVoiceConfig(options.globalConfigPath);
+	if (!options.cwd || !options.projectTrusted) return globalConfig;
 	const project = readProjectOverrideDocument(
 		options.cwd,
-		true,
 		options.projectDirName,
 	);
-	const config = resolveEffectiveVoiceConfig(globalConfig, project?.document);
-	if (config.openai.model === "api-live-1.1") {
-		// API Live never used the separate extensions' task model. Only a new
-		// settings file can opt into a different rewrite model for this mode.
-		const openai = project?.document["openai"];
-		const explicit =
-			!project?.legacy &&
-			isRecord(openai) &&
-			Object.hasOwn(openai, "taskDelegationModel");
-		if (legacyGlobal && !explicit)
-			config.openai.taskDelegationModel = "default";
-		else if (project?.legacy)
-			config.openai.taskDelegationModel =
-				globalConfig.openai.taskDelegationModel;
-	}
-	return config;
+	return resolveEffectiveVoiceConfig(globalConfig, project);
 }
 
 export function hasProjectVoiceOverride(options: {
@@ -171,7 +150,7 @@ export function hasProjectVoiceOverride(options: {
 }): boolean {
 	if (!options.cwd || !options.projectTrusted) return false;
 	return (
-		readProjectOverrideDocument(options.cwd, true, options.projectDirName) !==
+		readProjectOverrideDocument(options.cwd, options.projectDirName) !==
 		undefined
 	);
 }

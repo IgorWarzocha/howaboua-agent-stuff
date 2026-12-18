@@ -124,7 +124,6 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     for (const element of form.querySelectorAll('[data-api-provider]')) element.hidden = !apiModel;
     for (const element of form.querySelectorAll('[data-api-live-voice]')) element.hidden = kind !== 'live';
     for (const element of form.querySelectorAll('[data-realtime-voice]')) element.hidden = kind !== 'realtime';
-    for (const element of form.querySelectorAll('[data-task-delegation]')) element.hidden = kind === 'realtime';
     openaiAuthNote.classList.toggle('ok', !apiModel);
     document.querySelector('#setting-model-requirement').textContent = apiModel
       ? 'Requires the named Pi provider\'s API key (billed separately; ChatGPT login does not cover API usage).'
@@ -249,8 +248,6 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
     document.querySelector('#setting-web-search-requirement').textContent = data.webSearchAvailable === false
       ? 'Web Run is not loaded in Pi.'
       : 'Requires the Web Run extension in Pi.';
-    fillSelect('taskDelegationModel', [{ value: 'default', label: 'Default' }, { value: 'current', label: 'Current Pi model' }, ...textModels], openai.config.taskDelegationModel);
-    fillSelect('taskDelegationReasoning', openai.contextReasoningLevels.map((level) => ({ value:level, label:level })), openai.config.taskDelegationReasoning);
     form.elements.namedItem('autoResumeRealtime').checked = openai.config.autoResumeRealtime;
     form.elements.namedItem('delegationAcknowledgements').checked = openai.config.delegationAcknowledgements;
 
@@ -344,10 +341,6 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
       };
       const kind = voiceModels[openaiPatch.model].kind;
       for (const field of voiceFields[kind]) openaiPatch[field] = form.elements.namedItem(field).value;
-      if (kind !== 'realtime') {
-        openaiPatch.taskDelegationModel = form.elements.namedItem('taskDelegationModel').value;
-        openaiPatch.taskDelegationReasoning = form.elements.namedItem('taskDelegationReasoning').value;
-      }
       if (kind === 'codex') {
         openaiPatch.delegationAcknowledgements = form.elements.namedItem('delegationAcknowledgements').checked;
       } else {

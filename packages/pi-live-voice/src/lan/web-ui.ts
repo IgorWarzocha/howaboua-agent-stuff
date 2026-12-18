@@ -238,16 +238,6 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                           <select id="setting-realtime-alternate-voice" name="realtimeAlternateVoice"></select>
                         </div>
                       </div>
-                      <div class="field-row" data-task-delegation>
-                        <div class="field">
-                          <label for="setting-task-delegation-model">Task delegation model</label>
-                          <select id="setting-task-delegation-model" name="taskDelegationModel"></select>
-                        </div>
-                        <div class="field">
-                          <label for="setting-task-delegation-reasoning">Delegation reasoning</label>
-                          <select id="setting-task-delegation-reasoning" name="taskDelegationReasoning"></select>
-                        </div>
-                      </div>
                       <div class="switch-list">
                         <label class="switch-row" data-realtime-voice hidden>
                           <span>Realtime web search</span>

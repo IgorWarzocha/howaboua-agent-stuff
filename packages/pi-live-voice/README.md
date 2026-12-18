@@ -73,6 +73,8 @@ All providers share one session-owned HTTPS/WSS server (`lan.port`, default `431
 - **System prompt**: `<agentDir>/REALTIME-SYSTEM-PROMPT.md` + optional `<cwd>/.pi/REALTIME-SYSTEM-PROMPT.md`.
 - **Handoff transport**: `webrtc`.
 
+Codex Live and GPT Live (API) send the request and both sides of the conversation directly to Pi, without a separate model rewriting the task. Use Stop to end these calls. Realtime (API) still supports spoken hang-up through `end_call`. The startup context summary is independent of task delivery.
+
 Calls are audio-only. See the [live video investigation](docs/live-video-investigation.md) for the Codex OAuth test and proposed API comparison.
 
 ### Grok (`provider: "grok"`)
@@ -99,7 +101,7 @@ Save a [Google AI Studio API key](https://aistudio.google.com/app/apikey) in Pi 
 
 ## Pi session usage
 
-Pi includes usage reported by voice context summaries and task preparation. OpenAI Realtime also adds token counts from `response.done` and token-metered transcription completions, with no cost estimate. Duration-based usage and other providers' live audio usage are not included. Work delegated to Pi is counted by Pi as usual.
+Pi includes usage reported by voice context summaries. OpenAI Realtime also adds token counts from `response.done` and token-metered transcription completions, with no cost estimate. Duration-based usage and other providers' live audio usage are not included. Work delegated to Pi is counted by Pi as usual.
 
 ## Configuration & Migration
 
