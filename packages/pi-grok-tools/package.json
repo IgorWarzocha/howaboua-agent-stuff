@@ -30,8 +30,8 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@earendil-works/pi-tui": "1.10.0",
-    "@types/node": "26.6.11",
-    "tsrs": "7.1.0-beta.tsrs7",
+    "@types/node": "26.6.12",
+    "tsrs": "7.1.0",
     "typescript": "7.0.2"
   },
   "repository": {
