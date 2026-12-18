@@ -100,7 +100,7 @@ export const OPENAI_LIVE_VOICES = [
 	"yaz",
 	"yomna",
 ] as const;
-export type OpenAILiveVoice = (typeof OPENAI_LIVE_VOICES)[number];
+type OpenAILiveVoice = (typeof OPENAI_LIVE_VOICES)[number];
 export const OPENAI_SPEECH_EAGERNESS_LEVELS = [
 	"low",
 	"medium",
