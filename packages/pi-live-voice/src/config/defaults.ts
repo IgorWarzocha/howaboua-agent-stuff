@@ -90,6 +90,7 @@ export const DEFAULT_GEMINI_VOICE_SECTION: GeminiVoiceSection = {
 export const DEFAULT_NATIVE_AUDIO_SECTION: NativeAudioSection = {
 	enabled: false,
 	sendOnFinish: false,
+	liveDelegation: false,
 	retentionDays: 7,
 };
 

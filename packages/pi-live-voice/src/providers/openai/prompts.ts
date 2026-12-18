@@ -1,3 +1,5 @@
+import { withoutAudioMarkers } from "../../native-audio/token.ts";
+
 export const MAX_REALTIME_VOICE_INPUT_BYTES = 32 * 1024;
 
 export function realtimeGreeting(
@@ -46,7 +48,7 @@ export function renderPiSteer(input: unknown): string | undefined {
 }
 
 function escapeXml(value: string): string {
-	return value
+	return withoutAudioMarkers(value)
 		.replaceAll("&", "&amp;")
 		.replaceAll("<", "&lt;")
 		.replaceAll(">", "&gt;");

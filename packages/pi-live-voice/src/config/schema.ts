@@ -658,14 +658,17 @@ export function normalizeNativeAudioSection(
 ): NativeAudioSection {
 	const result = { ...base };
 	if (!isRecord(value)) {
-		if (strict) throw new Error("Invalid Native Audio Dictation settings");
+		if (strict) throw new Error("Invalid Native Audio settings");
 		return result;
 	}
 	for (const [key, supplied] of Object.entries(value)) {
-		if (key === "enabled" || key === "sendOnFinish") {
+		if (
+			key === "enabled" ||
+			key === "sendOnFinish" ||
+			key === "liveDelegation"
+		) {
 			if (typeof supplied === "boolean") result[key] = supplied;
-			else if (strict)
-				throw new Error(`Native Audio Dictation ${key} must be a boolean`);
+			else if (strict) throw new Error(`Native Audio ${key} must be a boolean`);
 		} else if (key === "retentionDays") {
 			if (
 				typeof supplied === "number" &&
@@ -678,7 +681,7 @@ export function normalizeNativeAudioSection(
 				throw new Error("Enter a whole number of days from 1 to 365");
 			}
 		} else if (strict) {
-			throw new Error(`Unknown Native Audio Dictation setting: ${key}`);
+			throw new Error(`Unknown Native Audio setting: ${key}`);
 		}
 	}
 	return result;

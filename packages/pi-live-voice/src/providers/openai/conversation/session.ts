@@ -51,6 +51,7 @@ export class RealtimeConversation {
 	private state: ConversationState = "idle";
 	private closePromise: Promise<void> | undefined;
 	private inputMuted = false;
+	private liveDelegation = false;
 	finishingAcceptedWork = false;
 	private readonly closing = new AbortController();
 	private established = false;
@@ -132,6 +133,7 @@ export class RealtimeConversation {
 		inputMuted = false,
 	): Promise<void> {
 		this.state = "starting";
+		this.liveDelegation = config.liveDelegation;
 		if (this.turns instanceof PublicRealtimeTurns) {
 			if (!auth.realtime)
 				throw new Error(
@@ -306,7 +308,10 @@ export class RealtimeConversation {
 					this.turns.cancelEndCall();
 			}
 			if (signal === "output-finished") this.playback.recordOutputFinished();
-			this.turns.receive(event.message);
+			this.turns.receive(
+				event.message,
+				this.liveDelegation && !this.inputMuted ? event.callerAudio : undefined,
+			);
 			this.noteInputChanged();
 		}
 		if (event.type === "state") this.handleHelperState(event.state);

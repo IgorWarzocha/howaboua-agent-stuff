@@ -1,5 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { VoiceRemoteAppMessage, VoiceRemoteAppRoute } from "../types.ts";
+import type {
+	NativeAudioSection,
+	VoiceRemoteAppMessage,
+	VoiceRemoteAppRoute,
+} from "../types.ts";
 import type { LanVoiceActivity } from "./activity.ts";
 import { getLanVoiceAppAsset } from "./app-assets.ts";
 import type { LanVoiceBrowserClients } from "./browser-clients.ts";
@@ -35,12 +39,7 @@ interface LanRemoteWebAppState {
 export interface LanVoiceHttpHandlers {
 	takeoverToken?: string | undefined;
 	settings(): unknown;
-	nativeAudio(): {
-		enabled: boolean;
-		sendOnFinish: boolean;
-		supported: boolean;
-		retentionDays: number;
-	};
+	nativeAudio(): NativeAudioSection & { supported: boolean };
 	configureSettings(body: Record<string, unknown>): unknown;
 	activity: LanVoiceActivity;
 	clients: LanVoiceBrowserClients;

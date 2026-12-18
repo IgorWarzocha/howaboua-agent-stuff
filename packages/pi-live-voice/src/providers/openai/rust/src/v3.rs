@@ -13,6 +13,7 @@ use webrtc::peer_connection::{
 };
 
 use crate::audio::{self, Capture, Playback, SpeakerState};
+use crate::delegation_audio::DelegationAudio;
 use crate::protocol::Event;
 use crate::v3_media::{
     BRIDGE_RATE, DeviceEncoder, InputControl, OutputSink, create_audio_sender,
@@ -43,6 +44,7 @@ impl V3Session {
     pub async fn create_devices(
         microphone: Option<String>,
         speaker: Option<String>,
+        capture_delegation_audio: bool,
         events: mpsc::Sender<Event>,
     ) -> Result<(Self, String)> {
         let capture = audio::capture(microphone.as_deref())?;
@@ -51,12 +53,31 @@ impl V3Session {
             samples: Arc::clone(&playback.samples),
             sample_rate: playback.sample_rate,
         };
-        Self::create(output, events, Some(capture), Some(playback), None).await
+        Self::create(
+            output,
+            events,
+            Some(capture),
+            Some(playback),
+            None,
+            capture_delegation_audio,
+        )
+        .await
     }
 
-    pub async fn create_bridge(events: mpsc::Sender<Event>) -> Result<(Self, String)> {
+    pub async fn create_bridge(
+        capture_delegation_audio: bool,
+        events: mpsc::Sender<Event>,
+    ) -> Result<(Self, String)> {
         let input = Arc::new(ArrayQueue::new(BRIDGE_RATE as usize * BRIDGE_INPUT_SECONDS));
-        Self::create(OutputSink::Bridge, events, None, None, Some(input)).await
+        Self::create(
+            OutputSink::Bridge,
+            events,
+            None,
+            None,
+            Some(input),
+            capture_delegation_audio,
+        )
+        .await
     }
 
     async fn create(
@@ -65,6 +86,7 @@ impl V3Session {
         capture: Option<Capture>,
         playback: Option<Playback>,
         bridge_input: Option<Arc<ArrayQueue<f32>>>,
+        capture_delegation_audio: bool,
     ) -> Result<(Self, String)> {
         let speaker = playback
             .as_ref()
@@ -122,9 +144,11 @@ impl V3Session {
             }
         };
         let input_enabled = Arc::new(AtomicBool::new(false));
+        let delegation_audio = DelegationAudio::new(capture_delegation_audio);
         workers.lock().await.spawn(receive_data(
             Arc::clone(&data_channel),
             Arc::clone(&input_enabled),
+            delegation_audio.clone(),
             events.clone(),
         ));
 
@@ -146,6 +170,7 @@ impl V3Session {
                     speaker: Arc::clone(&speaker),
                 },
                 input_enabled,
+                delegation_audio,
                 events,
             )
         } else {
@@ -157,6 +182,7 @@ impl V3Session {
                 Arc::clone(bridge_input),
                 Arc::new(AtomicU64::new(0)),
                 input_enabled,
+                delegation_audio,
                 events,
             )
         };
@@ -223,10 +249,14 @@ impl V3Session {
         if self.input.muted() {
             return Ok(());
         }
+        let mut dropped = false;
         for bytes in pcm.as_chunks::<2>().0 {
             let sample = i16::from_le_bytes([bytes[0], bytes[1]]);
             let normalized = sample as f32 / if sample < 0 { 32_768.0 } else { 32_767.0 };
-            audio::push_latest(input, normalized);
+            dropped |= audio::push_latest(input, normalized);
+        }
+        if dropped {
+            self.input.delegation_audio.bridge_gap();
         }
         Ok(())
     }
@@ -235,6 +265,7 @@ impl V3Session {
         self.closing.store(true, Ordering::Release);
         self.encoder_task.abort();
         let _ = self.encoder_task.await;
+        self.input.delegation_audio.clear();
         // An orderly peer close ends remote tracks. Stop consumers first so
         // that lifecycle event cannot be reported as an audio failure.
         let mut workers = self.workers.lock().await;

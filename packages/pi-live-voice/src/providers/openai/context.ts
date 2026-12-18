@@ -174,23 +174,9 @@ async function createVoiceContextSummary(
 			pi,
 			ctx,
 			model,
-			context: {
-				systemPrompt: VOICE_CONTEXT_SYSTEM_PROMPT,
-				messages: [
-					{
-						role: "user",
-						content: [
-							{
-								type: "text",
-								text: conversation
-									? `## Conversation History\n\n${conversation}\n\n${request}`
-									: request,
-							},
-						],
-						timestamp: Date.now(),
-					},
-				],
-			},
+			text: conversation
+				? `## Conversation History\n\n${conversation}\n\n${request}`
+				: request,
 			reasoning,
 			signal,
 		}),

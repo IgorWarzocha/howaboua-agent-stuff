@@ -9,7 +9,7 @@ export async function startRealtimeOffer(
 	mode: "native" | "bridge",
 ): Promise<string> {
 	await helper.start(config.tools.customRustBinariesDir);
-	if (helper.protocolVersion !== 8) {
+	if (helper.protocolVersion !== 9) {
 		await helper.close();
 		throw new Error(
 			"Voice could not start because its helper does not match this package. Rebuild or remove any voice-helper override in openai.customRustBinariesDir, or reinstall the package, then try starting voice again.",
@@ -25,11 +25,13 @@ export async function startRealtimeOffer(
 		() => offer.reject(new Error("Codex voice helper did not create an offer")),
 		OFFER_TIMEOUT_MS,
 	);
+	const capture = { capture_delegation_audio: config.liveDelegation };
 	helper.send(
 		mode === "bridge"
-			? { type: "start_v3_bridge" }
+			? { type: "start_v3_bridge", ...capture }
 			: {
 					type: "start_v3",
+					...capture,
 					...(config.voice.inputDevice
 						? { microphone: config.voice.inputDevice }
 						: {}),

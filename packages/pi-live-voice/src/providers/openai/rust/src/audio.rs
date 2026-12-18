@@ -146,11 +146,13 @@ fn validate_config(config: &SupportedStreamConfig) -> Result<()> {
     Ok(())
 }
 
-pub fn push_latest<T>(queue: &ArrayQueue<T>, value: T) {
+pub fn push_latest<T>(queue: &ArrayQueue<T>, value: T) -> bool {
     if let Err(value) = queue.push(value) {
         let _ = queue.pop();
         let _ = queue.push(value);
+        return true;
     }
+    false
 }
 
 pub fn clear<T>(queue: &ArrayQueue<T>) {

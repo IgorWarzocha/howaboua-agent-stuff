@@ -38,6 +38,7 @@ const labels = {
 	autoResumeRealtime: "Resume dropped calls",
 	refreshRealtimeAfterCompaction: "Refresh voice after compaction",
 	delegationAcknowledgements: "Acknowledge delegated tasks",
+	liveDelegation: "Send the latest spoken turn to Astra (up to 5 minutes)",
 	forwardReasoningSummaries: "Forward reasoning summaries",
 	...geminiLabels,
 };
@@ -49,6 +50,9 @@ const textKeys = [
 	...Object.keys(geminiPlaceholders),
 ];
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const canDelegateAudio = (data, model) =>
+	data.provider === "openai" &&
+	(model === "codex-live-1.1" || model === "api-live-1.1");
 const canSetSpeechEagerness = (data, model) =>
 	data.provider === "openai" &&
 	model === "api-live-1.1" &&
@@ -190,6 +194,11 @@ export class HostSettings {
 		const patch = {};
 		const gemini = this.loaded.provider === "gemini";
 		for (const key of this.loaded.editableKeys) {
+			if (
+				key === "liveDelegation" &&
+				!canDelegateAudio(this.loaded, this.draft.model)
+			)
+				continue;
 			if (
 				key === "speechEagerness" &&
 				!canSetSpeechEagerness(this.loaded, this.draft.model)
@@ -495,6 +504,8 @@ export class HostSettings {
 										.filter(
 											(key) =>
 												typeof this.draft[key] === "boolean" &&
+												(key !== "liveDelegation" ||
+													canDelegateAudio(data, this.draft.model)) &&
 												(key !== "webSearch" || !codex),
 										)
 										.map(check),

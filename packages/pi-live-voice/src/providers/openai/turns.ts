@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 export interface RealtimeVoiceTurn {
 	input: string;
 	transcriptDelta?: string;
+	callerAudio?: Buffer | undefined;
 	delegationId?: string;
 }
 

@@ -12,6 +12,7 @@ use sonora::config::{AdaptiveDigital, EchoCanceller, GainController2, NoiseSuppr
 use sonora::{AudioProcessing, StreamConfig};
 
 use super::buffers::Frame;
+use crate::delegation_audio::{DelegationAudio, Pending};
 
 type Result<T> = std::result::Result<T, &'static str>;
 const BLOCK: usize = 480;
@@ -19,6 +20,7 @@ pub(crate) const MAX_PROCESSING_DELAY: Duration = Duration::from_millis(500);
 pub(crate) const PROCESSING_LATE: &str = "voice processing fell behind";
 
 pub(crate) struct EncodedAudio {
+    pub(crate) caller_audio: Option<Pending>,
     pub(crate) data: Vec<u8>,
     pub(crate) at: Instant,
 }
@@ -171,6 +173,7 @@ impl Processor {
         &mut self,
         frame: &Frame,
         now: impl Fn() -> Instant,
+        audio: &DelegationAudio,
     ) -> Result<Vec<EncodedAudio>> {
         if frame.at < self.cutoff {
             return Ok(Vec::new());
@@ -181,6 +184,7 @@ impl Processor {
             .is_some_and(|end| frame.at.saturating_duration_since(end) > Duration::from_millis(20))
         {
             let cutoff = self.cutoff;
+            audio.clear();
             self.reset()?;
             self.cutoff = cutoff;
         }
@@ -210,7 +214,7 @@ impl Processor {
             }
             self.pending.extend(output);
             if self.pending.len() == 960 {
-                encoded.push(self.encode_pending()?);
+                encoded.push(self.encode_pending(audio.prepare(&self.pending))?);
             }
         }
         Ok(encoded)
@@ -220,10 +224,10 @@ impl Processor {
         self.pending.clear();
         self.pending.resize(960, 0.0);
         self.at = at;
-        self.encode_pending()
+        self.encode_pending(None)
     }
 
-    fn encode_pending(&mut self) -> Result<EncodedAudio> {
+    fn encode_pending(&mut self, caller_audio: Option<Pending>) -> Result<EncodedAudio> {
         let mut data = vec![0; 1275];
         let len = self
             .encoder
@@ -231,6 +235,10 @@ impl Processor {
             .map_err(|_| "failed to encode voice audio")?;
         data.truncate(len);
         self.pending.clear();
-        Ok(EncodedAudio { data, at: self.at })
+        Ok(EncodedAudio {
+            data,
+            at: self.at,
+            caller_audio,
+        })
     }
 }

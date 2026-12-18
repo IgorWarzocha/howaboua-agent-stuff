@@ -164,16 +164,7 @@ export async function prepareContext(
 		pi,
 		ctx,
 		model,
-		context: {
-			systemPrompt: VOICE_CONTEXT_SYSTEM_PROMPT,
-			messages: [
-				{
-					role: "user",
-					content: [{ type: "text", text: history }],
-					timestamp: Date.now(),
-				},
-			],
-		},
+		text: history,
 		reasoning: config.contextReasoning,
 		signal,
 	});

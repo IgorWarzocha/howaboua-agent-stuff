@@ -3,6 +3,7 @@ import { formatNativeBinaryError } from "./native-binary-error.ts";
 import { resolveVoiceHelperBinary } from "./binary.ts";
 import {
 	BoundedJsonlReader,
+	MAX_HELPER_LINE_BYTES,
 	parseVoiceHelperEvent,
 	type VoiceHelperCommand,
 	type VoiceHelperEvent,
@@ -13,7 +14,6 @@ export type {
 	VoiceHelperEvent,
 } from "./helper-protocol.ts";
 
-const MAX_HELPER_LINE_BYTES = 512 * 1024;
 const READY_TIMEOUT_MS = 5_000;
 const STOP_TIMEOUT_MS = 2_000;
 const MAX_HELPER_STDIN_BYTES = 512 * 1024;
@@ -79,7 +79,8 @@ export class VoiceHelperClient {
 							event.version === 5 ||
 							event.version === 6 ||
 							event.version === 7 ||
-							event.version === 8
+							event.version === 8 ||
+							event.version === 9
 						) {
 							this.helperProtocolVersion = event.version;
 							ready.resolve();

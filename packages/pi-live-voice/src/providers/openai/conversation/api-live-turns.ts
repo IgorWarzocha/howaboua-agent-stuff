@@ -11,6 +11,7 @@ import {
 	type RealtimeHandoffChannel,
 	type RealtimeHandoffTarget,
 } from "./handoff.ts";
+import { callerAudioInterval } from "./caller-audio.ts";
 import type { RealtimePeer } from "./peer.ts";
 import { RealtimePlayback } from "./playback.ts";
 import type { ConversationCallbacks } from "./session.ts";
@@ -105,7 +106,7 @@ export class ApiLiveTurns {
 		this.speech.audioActivity();
 	}
 
-	receive(value: unknown): void {
+	receive(value: unknown, callerAudio?: Buffer): void {
 		const event = record(value);
 		if (!event || this.abort.signal.aborted) return;
 		const type = event["type"];
@@ -129,7 +130,8 @@ export class ApiLiveTurns {
 			return;
 		}
 		this.seenEvents.add(id);
-		if (type === "session.delegation.created") this.receiveDelegation(event);
+		if (type === "session.delegation.created")
+			this.receiveDelegation(event, callerAudio);
 		else
 			this.receiveFragment(
 				type === "session.input_transcript.delta" ? "user" : "assistant",
@@ -161,7 +163,10 @@ export class ApiLiveTurns {
 		this.speech.receiveFragment(role, text, start, end, this.lastYield);
 	}
 
-	private receiveDelegation(event: Record<string, unknown>): void {
+	private receiveDelegation(
+		event: Record<string, unknown>,
+		callerAudio?: Buffer,
+	): void {
 		const metadata = record(event["delegation"]);
 		if (
 			metadata?.["target"] === "responses" ||
@@ -220,6 +225,12 @@ export class ApiLiveTurns {
 				this.callbacks.onTurn({
 					input,
 					delegationId: id,
+					callerAudio: callerAudioInterval(
+						callerAudio,
+						at,
+						captured.start,
+						captured.end,
+					),
 					...(context ? { transcriptDelta: context } : {}),
 				});
 				markHandled();

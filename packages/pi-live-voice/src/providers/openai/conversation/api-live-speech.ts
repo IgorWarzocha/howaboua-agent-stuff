@@ -195,6 +195,8 @@ export class ApiLiveSpeech {
 		return {
 			input,
 			context,
+			start: user[burstStart]!.start,
+			end: user.at(-1)!.end,
 			markHandled() {
 				for (const fragment of interval) fragment.handled = true;
 			},

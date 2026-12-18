@@ -6,5 +6,6 @@
 - GPT Live (API) now uses 1.2 and has 38 voices. Choose its primary and alternate voices separately from Realtime. They start at Gleam and Meridian; your Realtime selections are unchanged.
 - Adjust **Speech eagerness** on GPT Live (API) to give yourself more time to finish speaking or get earlier replies.
 - Codex Live now requests GPT-Live 1.2 through your existing Codex login. Choose from all 26 Codex voices, including 17 additions. Your existing voice settings stay in place.
+- Turn on **Live handoff audio** to send Astra your latest spoken turn alongside the transcript when Codex Live or GPT Live (API) hands a task to Pi. Clips are limited to five minutes and follow your recording retention setting. Off by default.
 - Gemini now uses `gemini-live-1` for conversations and `gemini-transcribe-live-1` for dictation.
 - Turn on **Smart dictation** to clean up and format new recordings. **Custom vocabulary** helps Gemini recognise names and phrases in calls and dictation. Add one term per line to `pi-live-voice-vocabulary.txt` in the Pi agent directory. Both options start off.

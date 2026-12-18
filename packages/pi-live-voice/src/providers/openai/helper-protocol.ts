@@ -1,10 +1,16 @@
 import { isBase64 } from "../../shared/base64.ts";
+import { MAX_CALLER_AUDIO_MS } from "./conversation/caller-audio.ts";
 import { MAX_REALTIME_SDP_BYTES } from "./conversation/peer.ts";
 
 export type VoiceHelperCommand =
 	| { type: "list_devices" }
-	| { type: "start_v3"; microphone?: string; speaker?: string }
-	| { type: "start_v3_bridge" }
+	| {
+			type: "start_v3";
+			capture_delegation_audio?: boolean;
+			microphone?: string;
+			speaker?: string;
+	  }
+	| { type: "start_v3_bridge"; capture_delegation_audio?: boolean }
 	| { type: "set_input_muted"; muted: boolean }
 	| { type: "set_speaker_suppressed"; suppressed: boolean; epoch: number }
 	| { type: "apply_answer"; sdp: string }
@@ -19,7 +25,7 @@ export type VoiceHelperEvent =
 	| { type: "devices"; inputs: VoiceDevice[]; outputs: VoiceDevice[] }
 	| { type: "offer"; sdp: string }
 	| { type: "state"; state: string }
-	| { type: "data"; message: unknown }
+	| { type: "data"; message: unknown; callerAudio?: Buffer }
 	| {
 			type: "pcm";
 			audio: string;
@@ -125,6 +131,10 @@ function validAudioDiagnostics(value: unknown): value is VoiceAudioDiagnostics {
 	);
 }
 
+// Mono 24 kHz PCM16, separate from provider JSON.
+const MAX_CALLER_AUDIO_BYTES = MAX_CALLER_AUDIO_MS * 48;
+export const MAX_HELPER_LINE_BYTES =
+	512 * 1024 + (MAX_CALLER_AUDIO_BYTES * 4) / 3;
 const MAX_PCM_BYTES = 64 * 1024;
 const MAX_DATA_MESSAGE_BYTES = 64 * 1024;
 const MAX_TEXT_BYTES = 8 * 1024;
@@ -236,8 +246,16 @@ export function parseVoiceHelperEvent(
 	if (
 		event["type"] === "data" &&
 		boundedJson(event["message"], MAX_DATA_MESSAGE_BYTES, rawLineBytes)
-	)
-		return event as VoiceHelperEvent;
+	) {
+		const message = event["message"];
+		const encoded = event["caller_audio"];
+		if (validBase64(encoded, (MAX_CALLER_AUDIO_BYTES * 4) / 3)) {
+			const callerAudio = Buffer.from(encoded, "base64");
+			if (callerAudio.length && callerAudio.length % 2 === 0)
+				return { type: "data", message, callerAudio };
+		}
+		return { type: "data", message };
+	}
 	if (event["type"] === "playback_activity")
 		return { type: "playback_activity" };
 	if (

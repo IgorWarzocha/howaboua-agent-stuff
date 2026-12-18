@@ -2,6 +2,7 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { supportsNativeAudio } from "../../../native-audio/submission.ts";
 import { voiceUsageSink } from "../../../shared/usage.ts";
 import type { VoiceAudioDiagnostics } from "../helper-protocol.ts";
 import type { OpenAIProviderConfig } from "../config-adapter.ts";
@@ -113,9 +114,14 @@ export async function startControllerConversation(options: {
 	};
 	options.signal?.addEventListener("abort", closeOnAbort, { once: true });
 	try {
+		const liveDelegation =
+			options.config.liveDelegation &&
+			(options.config.voice.model === "codex-live-1.1" ||
+				options.config.voice.model === "api-live-1.1") &&
+			supportsNativeAudio(options.pi, options.ctx);
 		await session.start(
 			options.auth,
-			options.config,
+			{ ...options.config, liveDelegation },
 			options.instructions,
 			options.initialItems,
 			options.inputMuted,

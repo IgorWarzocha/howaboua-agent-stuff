@@ -10,6 +10,7 @@ import type {
 	ExtensionContext,
 	SessionEntry,
 } from "@earendil-works/pi-coding-agent";
+import { withoutAudioMarkers } from "../native-audio/token.ts";
 import { recordVoiceCompletion, voiceUsageSink } from "./usage.ts";
 
 export const VOICE_CONTEXT_SYSTEM_PROMPT =
@@ -84,11 +85,21 @@ export async function completeContextSummary(args: {
 	pi: ExtensionAPI;
 	ctx: ExtensionContext;
 	model: Model<Api>;
-	context: Context;
+	text: string;
 	reasoning: SimpleStreamOptions["reasoning"] | "off";
 	signal?: AbortSignal | undefined;
 }): Promise<string> {
-	const { ctx, model, context, reasoning, signal } = args;
+	const { ctx, model, reasoning, signal } = args;
+	const context: Context = {
+		systemPrompt: VOICE_CONTEXT_SYSTEM_PROMPT,
+		messages: [
+			{
+				role: "user",
+				content: [{ type: "text", text: withoutAudioMarkers(args.text) }],
+				timestamp: Date.now(),
+			},
+		],
+	};
 	const record = voiceUsageSink(args.pi, ctx);
 	return runAbortableSummary(signal, async () => {
 		let output = "";

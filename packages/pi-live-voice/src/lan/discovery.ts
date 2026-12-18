@@ -102,7 +102,7 @@ export function createLanRemoteDiscovery(options: {
 				"{ type: 'connection', state: 'connected' | 'reconnecting' } (browser client only)",
 			draft: "{ type: 'draft', text, revision, sourceClientId?, reason? }",
 			nativeAudio:
-				"{ type: 'nativeAudio', nativeAudio: { enabled, supported, sendOnFinish, retentionDays } }",
+				"{ type: 'nativeAudio', nativeAudio: { enabled, supported, sendOnFinish, liveDelegation, retentionDays } }",
 			activity:
 				"{ type: 'activity', state: 'idle' | 'working' | 'waiting' | 'settled', text? }",
 			voice: [

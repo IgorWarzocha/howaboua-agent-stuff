@@ -34,6 +34,19 @@ export function nativeAudioFields(
 		},
 		{
 			tab: "Voice",
+			id: "nativeAudio.liveDelegation",
+			label: "Live handoff audio",
+			description:
+				"Send your latest spoken turn (up to 5 minutes) to Astra with Codex Live or GPT Live (API) tasks. Applies to new calls.",
+			currentValue: nativeAudio.liveDelegation ? "on" : "off",
+			values: ["off", "on"],
+			apply: (value, config) => ({
+				...config,
+				nativeAudio: { ...config.nativeAudio, liveDelegation: value === "on" },
+			}),
+		},
+		{
+			tab: "Voice",
 			id: "nativeAudio.retentionDays",
 			label: "Keep recordings (days)",
 			description:

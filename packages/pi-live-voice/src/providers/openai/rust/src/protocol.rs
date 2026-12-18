@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL_VERSION: u8 = 8;
+pub const PROTOCOL_VERSION: u8 = 9;
 pub const MAX_SDP_BYTES: usize = 256 * 1024;
 pub const MAX_DATA_MESSAGE_BYTES: usize = 64 * 1024;
 pub const MAX_PCM_BYTES: usize = 64 * 1024;
@@ -20,8 +20,8 @@ pub fn parse_command(input: &str) -> anyhow::Result<Command> {
         .ok_or_else(|| anyhow::anyhow!("voice helper command requires a string type"))?;
     let allowed: &[&str] = match command_type {
         "list_devices" | "stop" | "shutdown" => &["type"],
-        "start_v3" => &["type", "microphone", "speaker"],
-        "start_v3_bridge" => &["type"],
+        "start_v3" => &["type", "microphone", "speaker", "capture_delegation_audio"],
+        "start_v3_bridge" => &["type", "capture_delegation_audio"],
         "set_input_muted" => &["type", "muted"],
         "set_speaker_suppressed" => &["type", "suppressed", "epoch"],
         "apply_answer" => &["type", "sdp"],
@@ -43,8 +43,13 @@ pub enum Command {
     StartV3 {
         microphone: Option<String>,
         speaker: Option<String>,
+        #[serde(default)]
+        capture_delegation_audio: bool,
     },
-    StartV3Bridge,
+    StartV3Bridge {
+        #[serde(default)]
+        capture_delegation_audio: bool,
+    },
     SetInputMuted {
         muted: bool,
     },
@@ -88,6 +93,8 @@ pub enum Event {
     },
     Data {
         message: Value,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        caller_audio: Option<crate::delegation_audio::Snapshot>,
     },
     Pcm {
         audio: String,
@@ -158,6 +165,7 @@ impl Command {
             Self::StartV3 {
                 microphone,
                 speaker,
+                ..
             } if microphone
                 .as_ref()
                 .is_some_and(|value| value.len() > MAX_DEVICE_BYTES)

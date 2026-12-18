@@ -185,11 +185,16 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                         <input class="pi-switch" type="checkbox" role="switch" switch name="nativeAudioSendOnFinish">
                       </label>
                     </div>
+                    <p id="native-audio-requirement" class="field-note">Record clips instead of dictating text on GPT-6.3 Astra through Codex.</p>
+                    <label class="switch-row">
+                      <span>Live handoff audio</span>
+                      <input class="pi-switch" type="checkbox" role="switch" switch name="nativeAudioLiveDelegation" aria-describedby="live-handoff-audio">
+                    </label>
+                    <p id="live-handoff-audio" class="field-note">Send your latest spoken turn (up to 5 minutes) to Astra with Codex Live or GPT Live (API) tasks. Applies to new calls.</p>
                     <div class="field">
                       <label for="audio-retention">Keep recordings (days)</label>
                       <input id="audio-retention" name="nativeAudioRetentionDays" type="number" min="1" max="365" required>
                     </div>
-                    <p id="native-audio-requirement" class="field-note">Record clips instead of dictating text on GPT-6.3 Astra through Codex.</p>
 
                     <div class="provider-fields" data-provider-section="openai">
                       <div class="field">

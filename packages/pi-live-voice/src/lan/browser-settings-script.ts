@@ -35,6 +35,7 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
   const refreshCompactionInput = form.elements.namedItem('refreshAfterCompaction');
   const nativeAudioInput = form.elements.namedItem('nativeAudio');
   const sendOnFinishInput = form.elements.namedItem('nativeAudioSendOnFinish');
+  const liveDelegationInput = form.elements.namedItem('nativeAudioLiveDelegation');
   const retentionInput = form.elements.namedItem('nativeAudioRetentionDays');
   const voiceModels = ${JSON.stringify(OPENAI_VOICE_MODEL_OPTIONS)};
   const voiceFields = ${JSON.stringify(Object.fromEntries(Object.entries(OPENAI_VOICE_CHOICES).map(([kind, { primary, alternate }]) => [kind, [primary, alternate]])))};
@@ -199,10 +200,11 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
   const displayNativeAudio = (settings) => {
     nativeAudioInput.checked = nativeAudioInput.defaultChecked = settings.enabled;
     sendOnFinishInput.checked = sendOnFinishInput.defaultChecked = settings.sendOnFinish === true;
+    liveDelegationInput.checked = liveDelegationInput.defaultChecked = settings.liveDelegation === true;
     retentionInput.value = retentionInput.defaultValue = String(settings.retentionDays);
   };
   client.on('nativeAudio', ({nativeAudio}) => {
-    if (nativeAudioInput.checked === nativeAudioInput.defaultChecked && sendOnFinishInput.checked === sendOnFinishInput.defaultChecked && retentionInput.value === retentionInput.defaultValue) {
+    if (nativeAudioInput.checked === nativeAudioInput.defaultChecked && sendOnFinishInput.checked === sendOnFinishInput.defaultChecked && liveDelegationInput.checked === liveDelegationInput.defaultChecked && retentionInput.value === retentionInput.defaultValue) {
       displayNativeAudio(nativeAudio);
     }
   });
@@ -325,6 +327,7 @@ export const LAN_VOICE_BROWSER_SETTINGS_SCRIPT = String.raw`
       nativeAudio: {
         enabled: nativeAudioInput.checked !== nativeAudioInput.defaultChecked ? nativeAudioInput.checked : undefined,
         sendOnFinish: sendOnFinishInput.checked !== sendOnFinishInput.defaultChecked ? sendOnFinishInput.checked : undefined,
+        liveDelegation: liveDelegationInput.checked !== liveDelegationInput.defaultChecked ? liveDelegationInput.checked : undefined,
         retentionDays: retentionInput.value !== retentionInput.defaultValue ? retentionInput.valueAsNumber : undefined,
       },
       context: {

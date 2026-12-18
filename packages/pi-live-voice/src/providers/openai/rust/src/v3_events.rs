@@ -11,6 +11,7 @@ use webrtc::peer_connection::{
 };
 
 use crate::audio::{SpeakerControl, SpeakerState};
+use crate::delegation_audio::{DelegationAudio, DelegationTiming};
 use crate::protocol::{Event, MAX_DATA_MESSAGE_BYTES};
 use crate::v3_media::{OutputSink, play_remote_track};
 
@@ -63,8 +64,10 @@ impl PeerConnectionEventHandler for PeerEvents {
 pub(super) async fn receive_data(
     channel: Arc<dyn DataChannel>,
     enabled: Arc<AtomicBool>,
+    audio: DelegationAudio,
     events: mpsc::Sender<Event>,
 ) {
+    let mut timing = DelegationTiming::default();
     while let Some(event) = channel.poll().await {
         match event {
             DataChannelEvent::OnOpen => {
@@ -79,7 +82,10 @@ pub(super) async fn receive_data(
                     break;
                 }
                 let event = match serde_json::from_slice::<Value>(&message.data) {
-                    Ok(message) => Event::Data { message },
+                    Ok(message) => Event::Data {
+                        caller_audio: audio.snapshot(&message, &mut timing),
+                        message,
+                    },
                     Err(error) => Event::Error {
                         message: format!("invalid realtime data event: {error}"),
                     },
@@ -93,4 +99,5 @@ pub(super) async fn receive_data(
         }
     }
     enabled.store(false, Ordering::Release);
+    audio.clear();
 }

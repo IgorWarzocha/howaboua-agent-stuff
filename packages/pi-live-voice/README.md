@@ -52,6 +52,8 @@ Press `ctrl+alt+a` with a clip in the editor to play it, remove it or transcribe
 
 The remote and Pi editor share drafts containing audio when the other editor is empty or already showing the same draft. Unrelated drafts stay separate. Recordings stay on the original host during a voice handoff.
 
+To let Astra hear you during calls, turn on **Live handoff audio** under **Voice** before starting Codex Live or GPT Live (API). This setting is off by default and works independently of dictation. When the call sends a task to Pi, Astra gets the transcript and a recording of your latest spoken turn, up to five minutes. The clip ends no later than the handoff and excludes the assistant’s playback. If Pi can’t identify the turn or you switch away from Astra, it sends just the text.
+
 The Pi host stores recordings in `<agentDir>/native-audio/`. Unsent clips expire after 24 hours. Submitted recordings expire after 7 days by default. Set **Keep recordings (days)** to a value from 1 to 365. Expired recordings are unavailable on replay. Cleanup runs when a session starts and when you change retention.
 
 ## Unified LAN Browser Remote

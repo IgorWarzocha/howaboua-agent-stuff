@@ -5,6 +5,7 @@ import {
 	type RealtimeHandoffChannel,
 	type RealtimeHandoffTarget,
 } from "./handoff.ts";
+import { CodexCallerAudio } from "./caller-audio.ts";
 import type { RealtimePeer } from "./peer.ts";
 import { RealtimePlayback } from "./playback.ts";
 import type { ConversationCallbacks } from "./session.ts";
@@ -20,6 +21,7 @@ const CONTEXT_APPEND_CHUNK_BYTES = 500;
 
 /** Owns transcript/delegation turns, spoken interruption and context framing for one peer. */
 export class ConversationTurns {
+	private readonly caller = new CodexCallerAudio();
 	private readonly turnTracker = new RealtimeVoiceTurnTracker(true);
 	readonly handoff: RealtimeDelegationHandoff;
 	readonly playback: RealtimePlayback;
@@ -52,7 +54,7 @@ export class ConversationTurns {
 	get hasPendingInput(): boolean {
 		return this.turnTracker.hasPendingInput;
 	}
-	receive(value: unknown): void {
+	receive(value: unknown, callerAudio?: Buffer): void {
 		if (!value || typeof value !== "object") return;
 		const event = value as Record<string, unknown>;
 		if (event["type"] === "error") {
@@ -76,9 +78,9 @@ export class ConversationTurns {
 			event["type"] === "delegation.context.appended" ||
 			event["type"] === "session.context.appended"
 		) {
-			this.callbacks.onEvent?.(
-				realtimeEventDetails(this.callId, event, undefined, true),
-			);
+			const details = realtimeEventDetails(this.callId, event, undefined, true);
+			this.caller.observe(details);
+			this.callbacks.onEvent?.(details);
 			return;
 		}
 		if (event["type"] === "input_transcript.added") {
@@ -103,9 +105,9 @@ export class ConversationTurns {
 			return;
 		}
 		if (event["type"] === "turn.done") {
-			this.callbacks.onEvent?.(
-				realtimeEventDetails(this.callId, event, undefined, true),
-			);
+			const details = realtimeEventDetails(this.callId, event, undefined, true);
+			this.caller.observe(details);
+			this.callbacks.onEvent?.(details);
 			this.handleCompletedTurn(event["turn"]);
 			if (this.callbacks.onTranscriptChunk)
 				this.turnTracker.flushCompletedTranscript(
@@ -147,12 +149,19 @@ export class ConversationTurns {
 				? record["user_bidi_turn_id"]
 				: undefined,
 		);
-		this.callbacks.onEvent?.(
-			realtimeEventDetails(this.callId, event, input, Boolean(delegated)),
+		const details = realtimeEventDetails(
+			this.callId,
+			event,
+			input,
+			Boolean(delegated),
 		);
+		this.callbacks.onEvent?.(details);
 		if (!delegated) return;
 		if (delegated.displayInput) this.callbacks.onUserTranscript(input);
-		this.callbacks.onTurn(delegated.turn);
+		this.callbacks.onTurn({
+			...delegated.turn,
+			callerAudio: this.caller.select(details, callerAudio),
+		});
 	}
 
 	private handleCompletedTurn(turn: unknown): void {
