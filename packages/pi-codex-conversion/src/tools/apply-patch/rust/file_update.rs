@@ -66,9 +66,22 @@ fn numbered_position(
             "Invalid old range in {path}: expected a nonempty hunk after line {cursor}"
         )));
     }
+    // A final blank context row can stand for the line terminator. Accept
+    // that shorter match only at physical EOF, never as an empty anchor.
+    // compute_replacements removes the sentinel from both sides below.
+    let eof_body = old.split_last().and_then(|(last, body)| {
+        (last.is_empty()
+            && !body.is_empty()
+            && chunk
+                .context_line_indices
+                .last()
+                .is_some_and(|&(i, j)| i == body.len() && j + 1 == chunk.new_lines.len()))
+        .then_some(body)
+    });
     let matches = |i: usize| {
         lines.get(i..).is_some_and(|tail| {
-            (!chunk.is_end_of_file || tail.len() == old.len()) && tail.starts_with(old)
+            ((!chunk.is_end_of_file || tail.len() == old.len()) && tail.starts_with(old))
+                || eof_body == Some(tail)
         })
     };
     if matches(start - 1) {
