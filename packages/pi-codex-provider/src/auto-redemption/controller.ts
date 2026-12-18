@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
 	getAgentDir,
 	getPackageDir,
+	ModelRuntime,
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { resetPreferences, watchResetPreferences } from "./preferences.ts";
@@ -48,7 +49,7 @@ export function createResetController() {
 	}
 
 	async function redeem(id: string, mode: "pi" | "system") {
-		const outcome = await runJob(dir, id, mode);
+		const outcome = await runJob(dir, id, mode, ModelRuntime);
 		if (outcome === "reset" && context?.hasUI)
 			context.ui.notify("Redeemed an expiring Codex reset.", "info");
 		if (outcome === "failed" || outcome === "unknown")

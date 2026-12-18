@@ -38,7 +38,7 @@ export async function runJob(
 	agentDir: string,
 	id: string,
 	mode: "pi" | "system",
-	piEntry?: string,
+	host: typeof import("@earendil-works/pi-coding-agent").ModelRuntime | string,
 ): Promise<string> {
 	let unlock: (() => void) | undefined;
 	try {
@@ -67,10 +67,9 @@ export async function runJob(
 			if (!request || request.accountKey !== job.accountKey) return "failed";
 			if (request.expired) {
 				if (renewed) return "failed";
-				const pi: typeof import("@earendil-works/pi-coding-agent") = piEntry
-					? await import(piEntry)
-					: await import("@earendil-works/pi-coding-agent");
-				const runtime = await pi.ModelRuntime.create({
+				const Runtime: typeof import("@earendil-works/pi-coding-agent").ModelRuntime =
+					typeof host === "string" ? (await import(host)).ModelRuntime : host;
+				const runtime = await Runtime.create({
 					authPath: join(agentDir, "auth.json"),
 					modelsPath: null,
 					refreshOnCreate: false,
@@ -105,7 +104,7 @@ export async function runJob(
 
 if (import.meta.main) {
 	const [, , agentDir, id, piEntry] = process.argv;
-	if (!agentDir || !id) process.exitCode = 1;
+	if (!agentDir || !id || !piEntry) process.exitCode = 1;
 	else
 		void runJob(agentDir, id, "system", piEntry).then((outcome) => {
 			if (outcome === "failed" || outcome === "unknown") process.exitCode = 1;
