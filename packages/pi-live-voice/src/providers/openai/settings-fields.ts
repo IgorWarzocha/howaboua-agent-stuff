@@ -303,7 +303,7 @@ export function createOpenAISettingsDescriptor(): ProviderSettingsDescriptor {
 		},
 		buildHelpLines(): string[] {
 			return [
-				"OpenAI voice models: codex-live-1.1 (legacy /login openai-codex), api-live-1.1, realtime-2.1, realtime-2.1-mini (API key).",
+				"OpenAI voice models: Codex Live 1.2 (legacy /login openai-codex), api-live-1.1, realtime-2.1, realtime-2.1-mini (API key).",
 				"Dictation uses /login openai-codex independently of the selected voice model.",
 				`Realtime prompt: ${getRealtimeSystemPromptPath()}`,
 				`Project prompt append: ${CONFIG_DIR_NAME}/${REALTIME_SYSTEM_PROMPT_BASENAME}`,

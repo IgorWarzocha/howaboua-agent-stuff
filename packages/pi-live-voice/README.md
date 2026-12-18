@@ -65,7 +65,8 @@ All providers share one session-owned HTTPS/WSS server (`lan.port`, default `431
 
 ### OpenAI (`provider: "openai"`)
 
-- **Models**: `codex-live-1.1` (OAuth via `openai-codex`), `api-live-1.1`, `realtime-2.1`, `realtime-2.1-mini` (API key via configured `apiProvider`, default `openai`).
+- **Codex Live**: Uses `gpt-live-1.2-codex` via `openai-codex` OAuth. The saved `codex-live-1.1` setting stays valid.
+- **API key models**: `api-live-1.1`, `realtime-2.1`, `realtime-2.1-mini` via the configured `apiProvider` (default `openai`).
 - **Dictation**: OpenAI Realtime transcription (`gpt-4o-mini-transcribe`) via `openai-codex` OAuth.
 - **System prompt**: `<agentDir>/REALTIME-SYSTEM-PROMPT.md` + optional `<cwd>/.pi/REALTIME-SYSTEM-PROMPT.md`.
 - **Handoff transport**: `webrtc`.

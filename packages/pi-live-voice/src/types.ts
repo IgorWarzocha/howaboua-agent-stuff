@@ -46,7 +46,7 @@ export const OPENAI_VOICE_MODELS = [
 export type OpenAIVoiceModel = (typeof OPENAI_VOICE_MODELS)[number];
 
 export const OPENAI_VOICE_MODEL_OPTIONS = {
-	"codex-live-1.1": { label: "Codex Live (OAuth)", kind: "codex" },
+	"codex-live-1.1": { label: "Codex Live 1.2 (OAuth)", kind: "codex" },
 	"api-live-1.1": { label: "GPT Live 1.1 (API)", kind: "live" },
 	"realtime-2.1": { label: "GPT-Realtime-2.1 (API)", kind: "realtime" },
 	"realtime-2.1-mini": {
