@@ -9,6 +9,7 @@ Last compared on 2026-12-15. Each Codex revision covers the named area, not the 
 | Area | Reference |
 | --- | --- |
 | Pi SDK and stock transport | Published Pi `1.10.0`, `pi-ai/dist/api/openai-codex-responses.js` |
+| Reset credits | Codex [`137c8858bf`](https://github.com/openai/codex/blob/137c8858bf/codex-rs/app-server/tests/suite/v2/rate_limit_reset_credits.rs) forwards a selected `credit_id` and maps its idempotency key to `redeem_request_id`. Pi adds opt-in deadline scheduling and derives the key from the account and credit, independent of host. |
 | Startup prewarming | Codex [`d6c8ee3f93`](https://github.com/openai/codex/tree/d6c8ee3f93/codex-rs), `core/src/session/startup_prewarm.rs`. [#67074](https://github.com/openai/codex/pull/67074) lets a turn claim an in-flight handshake and skip an uncommitted empty warmup. Stock Pi connects on request. Our opt-in startup path opens only the socket for up to 2 minutes. The first prompt can claim it mid-handshake. Ordinary non-generating warmup still uses the exact request after Pi finishes all prompt and provider hooks. |
 | Models and audio | Codex [`47d18eb490`](https://github.com/openai/codex/tree/47d18eb490/codex-rs), `models-manager/models.json`, `core/src/compact_audio.rs` and its retry module |
 | Persistent | Codex [`rust-v0.177.1`](https://github.com/openai/codex/tree/rust-v0.177.1/codex-rs) at `68bee04c62`, `protocol/src/openai_models/reasoning_effort.rs`, `core/src/session/time_reminder.rs`, `core/src/context/world_state/persistent_mode.rs` and `core/src/tools/handlers/sleep.rs` |

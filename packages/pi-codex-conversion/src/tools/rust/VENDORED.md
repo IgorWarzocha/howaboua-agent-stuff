@@ -9,7 +9,10 @@ Local compatibility changes for the current registry dependencies are:
 - `../apply-patch/rust/invocation.rs` uses Tree-sitter 0.27's
   `QueryMatch::captures()` accessor.
 - `../apply-patch/rust/file_update.rs` selects Similar 3's `RawMyers` to
-  preserve the previous minimal-diff algorithm.
+  preserve the previous minimal-diff algorithm. It also handles numbered
+  update headers inside Codex patches. Match the old text at the given
+  position or at a unique exact match. A zero-length old range places an
+  insertion after the specified line.
 - `crates/codex-utils-path-uri/{lib,api_path_string}.rs` use Schemars 1's
   public schema types and borrowed schema names. Both path wrappers still
   describe JSON strings.

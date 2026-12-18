@@ -1,5 +1,7 @@
 import type { ModelScopeOverrides } from "./model-scope.ts";
 
+export const PROVIDER_CONFIG_BASENAME = "pi-codex-provider.json";
+
 export type CodexVerbosity = "low" | "medium" | "high";
 export const RESPONSES_VERBOSITY_SCOPES = [
 	"automatic",
@@ -15,6 +17,8 @@ export type FastModeConfig = Record<
 	boolean | "ultrafast"
 >;
 export type CacheDiagnosticsMode = "off" | "status" | "status-and-log";
+export const AUTO_REDEEM_RESET_MODES = ["off", "pi", "system"] as const;
+export const REDEEM_BEFORE_EXPIRY_MINUTES = [60, 30, 15, 5] as const;
 export type LunaCacheKeepaliveMinutes = 0 | 5 | 10 | 15;
 export type LunaCacheKeepaliveIntervalMinutes = 2.5 | 4.5;
 export type CacheKeepaliveIntervalMinutes = 25 | 55;
@@ -46,6 +50,8 @@ export interface ProviderConfig {
 		cacheKeepaliveIntervalMinutes: CacheKeepaliveIntervalMinutes;
 		proxyResponsesLite: boolean;
 		cacheDiagnostics: CacheDiagnosticsMode;
+		autoRedeemResets: (typeof AUTO_REDEEM_RESET_MODES)[number];
+		redeemBeforeExpiryMinutes: (typeof REDEEM_BEFORE_EXPIRY_MINUTES)[number];
 	};
 }
 
@@ -65,5 +71,7 @@ export const DEFAULT_PROVIDER_CONFIG: ProviderConfig = {
 		cacheKeepaliveIntervalMinutes: 25,
 		proxyResponsesLite: false,
 		cacheDiagnostics: "off",
+		autoRedeemResets: "off",
+		redeemBeforeExpiryMinutes: 15,
 	},
 };

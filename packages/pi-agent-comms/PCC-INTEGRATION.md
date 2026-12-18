@@ -12,7 +12,9 @@ PCC's public `developer-messages` export annotates returned kickoff messages. Pi
 
 Notes and History read local Pi SQLite/JSONL, shared family sessions, or (for `notes` when `storage = "server"`) the configured `@howaboua/agent-comms` server. Both return ordinary plaintext results in native mode as well as Code Mode and Notebook.
 
-The optional `pi-notes-compaction:owner:v1` discovery channel exposes Notes identity, sharing and projection to consumers such as Suggestions. It does not transfer tool registration or session authority. PCC may check this channel for Notes availability during upgrade admission. Normal turn context delivery uses ordinary Pi context hooks.
+The optional `pi-notes-compaction:owner:v1` discovery channel exposes Notes identity, sharing and projection to consumers such as Suggestions. It does not transfer tool registration or session authority. PCC may check this channel for Notes availability during upgrade admission.
+
+Notes projects the active window in `context_with_system` so instruction updates after the cut keep their position. Hosts that run first request the same projection through `pi-notes-compaction:context:v1` before reading the conversation. Notes applies the cut once per Pi context, preserving later edits by other extensions.
 
 Notes always registers its native Pi compaction hook and listens for the shared compaction preparation and branch projection events. Provider and PCC coordinate with those listeners through Pi, even when installed in a different scope. No provider or toolkit import is needed for Notes compaction.
 

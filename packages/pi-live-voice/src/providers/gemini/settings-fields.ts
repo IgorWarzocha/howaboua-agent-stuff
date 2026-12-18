@@ -8,14 +8,13 @@ import { normalizeGeminiVoiceSection } from "../../config/schema.ts";
 import {
 	GEMINI_LIVE_MODEL,
 	GEMINI_TRANSCRIBE_MODEL,
+	GEMINI_VOICE_AUDITION_URL,
 	type GeminiVoiceSection,
 	type ProviderSettingField,
 	type ProviderSettingsContext,
 	type ProviderSettingsDescriptor,
 } from "../../types.ts";
 
-const VOICE_AUDITION_URL =
-	"https://aistudio.google.com/live?model=gemini-4-live";
 const VOICE_IDS_URL = "https://aistudio.google.com/api-reference/voices";
 const LANGUAGE_CODES_URL =
 	"https://aistudio.google.com/docs/live-api/capabilities#supported-languages";
@@ -120,7 +119,7 @@ function buildGeminiFields(
 			[
 				{
 					label: "Audition voices in Google AI Studio",
-					url: VOICE_AUDITION_URL,
+					url: GEMINI_VOICE_AUDITION_URL,
 				},
 				{ label: "Look up preset voice IDs", url: VOICE_IDS_URL },
 			],
@@ -131,6 +130,19 @@ function buildGeminiFields(
 			"Default (en-US)",
 			"Enter a BCP-47 code such as pt-BR. Leave blank for en-US voice conditioning.",
 			[{ label: "Google's supported language codes", url: LANGUAGE_CODES_URL }],
+		),
+		choice("smartDictation", "Smart dictation", [
+			[false, "Off"],
+			[true, "On"],
+		]),
+		choice(
+			"customVocabulary",
+			"Custom vocabulary",
+			[
+				[false, "Off"],
+				[true, "On"],
+			],
+			"For calls and dictation, add one term per line to pi-live-voice-vocabulary.txt in the Pi agent directory on the host.",
 		),
 		choice("thinkingLevel", "Thinking level", [
 			["", "Default (Minimal)"],

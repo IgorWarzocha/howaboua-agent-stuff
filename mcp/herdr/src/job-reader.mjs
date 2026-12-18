@@ -78,14 +78,17 @@ async function inspect({ path, cursor, digest, offset, strict, acknowledged, ful
         content.filter(x => x.type === 'text').map(x => x.text).join('\n');
       return hash(text) === digest;
     }
+    function markedDeveloperMessage(entry) {
+      const marker = entry.details?.['@howaboua/pi-codex-conversion/developer-message'];
+      return marker?.protocol === 1 && typeof marker.id === 'string' && marker.id.length > 0;
+    }
     function automaticContext(entry) {
       const details = entry.details;
       if (strict) {
         // Only gateway jobs use this path. Context is not a
         // prompt or answer. Never cross an unmarked steer or a final reply.
-        const marker = details?.['@howaboua/pi-codex-conversion/developer-message'];
-        return !current.message && (!current.assistant || current.afterToolResult) &&
-          marker?.protocol === 1 && typeof marker.id === 'string' && marker.id.length > 0;
+        return entry.customType !== 'github-watch' && !current.message &&
+          (!current.assistant || current.afterToolResult) && markedDeveloperMessage(entry);
       }
       // Standalone jobs scan while the turn is live, without Core confirmation.
       if (current.assistant) return false;
@@ -161,9 +164,15 @@ async function inspect({ path, cursor, digest, offset, strict, acknowledged, ful
       } else {
         // A distinct follow-up closes an already answered exchange. Never
         // search past a steer, a repeated task or a branch change for text.
-        if (acknowledged && entry.parentId === current.tail && message?.role === 'user') {
-          current.userMessage = current.message ? 'after_reply' : 'before_reply';
-          if (current.message && !matchesTask(message.content)) return { cursor: current };
+        if (acknowledged && entry.parentId === current.tail) {
+          if (message?.role === 'user') {
+            current.userMessage = current.message ? 'after_reply' : 'before_reply';
+            if (current.message && !matchesTask(message.content)) return { cursor: current };
+          }
+          // GitHub watch starts a separate follow-up turn. Stop before it;
+          // never scan its assistant reply as part of the dispatched task.
+          if (current.message && entry.type === 'custom_message' &&
+              entry.customType === 'github-watch' && markedDeveloperMessage(entry)) return { cursor: current };
         }
         if (entry.parentId !== current.tail || message?.role === 'user' ||
             (entry.type === 'custom_message' && !automaticContext(entry))) {

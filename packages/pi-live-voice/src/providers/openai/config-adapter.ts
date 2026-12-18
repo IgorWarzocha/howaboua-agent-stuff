@@ -27,6 +27,7 @@ interface OpenAIProviderVoiceConfig extends OpenAIVoiceSection {
 }
 
 export interface OpenAIProviderConfig {
+	liveDelegation: boolean;
 	lan: VoiceLanSection;
 	voice: OpenAIProviderVoiceConfig;
 	shortcuts: VoiceShortcutsConfig;
@@ -49,6 +50,7 @@ export function toOpenAIProviderConfig(
 	const contextModel = contextModelToOpenAISetting(config.context.model);
 	return {
 		lan: config.lan,
+		liveDelegation: config.nativeAudio.liveDelegation,
 		voice: {
 			...config.openai,
 			contextModel,

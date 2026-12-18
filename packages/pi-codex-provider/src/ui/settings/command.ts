@@ -144,8 +144,12 @@ export function registerCodexProviderCommand(
 					id === "fast-all"
 						? { openai: { fast: next.openai.fast } }
 						: changedSettings(next, previous);
+				const target =
+					id === "autoRedeemResets" || id === "redeemBeforeExpiryMinutes"
+						? "global"
+						: scope;
 				return finishSave(
-					writeProviderConfigPatch(configLocation(ctx), scope, patch),
+					writeProviderConfigPatch(configLocation(ctx), target, patch),
 				);
 			},
 			onGlobalLunaCacheKeepalive: (change) =>

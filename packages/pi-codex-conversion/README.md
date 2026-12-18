@@ -164,7 +164,9 @@ Top-level `await` works, and `const`, `var` and function hoisting stay the same 
 
 VM Code is not an isolation boundary for untrusted code.
 
-A script error keeps the bindings. A stall, cancellation, memory limit, `terminate` or conversation change drops them, and the next `exec` starts fresh.
+Press Esc to cancel a running tool. If the cell can finish handling cancellation, its variables and functions remain available. Cancellation does not undo changes the cell already made.
+
+If JavaScript cannot stop, VM Code replaces the evaluator. That clears bindings, as do a stall, a memory limit or explicit `terminate`. Values saved with `store()` survive evaluator resets but not a conversation change.
 
 Existing QuickJS Code settings (`js`) select VM Code automatically. Use **Code** if you need fresh JavaScript for every cell. Old JS Notebook files are neither loaded nor deleted.
 

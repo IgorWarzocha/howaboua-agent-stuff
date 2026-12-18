@@ -17,7 +17,7 @@ await build({
 				build.onResolve(
 					{
 						filter:
-							/^(?:@earendil-works\/(?:pi-ai(?:\/compat)?|pi-coding-agent|pi-schema)|@howaboua\/pi-codex-conversion\/code-mode)$/,
+							/^(?:@earendil-works\/(?:pi-ai(?:\/compat)?|pi-coding-agent|pi-schema|pi-tui)|@howaboua\/pi-codex-conversion\/code-mode)$/,
 					},
 					({ path }) => ({ path, external: true }),
 				);

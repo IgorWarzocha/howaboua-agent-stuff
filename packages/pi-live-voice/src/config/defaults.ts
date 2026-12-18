@@ -15,7 +15,7 @@ export const VOICE_CONFIG_BASENAME = "pi-live-voice.json";
 
 export const DEFAULT_VOICE_LAN_PORT = 43_120;
 
-export const DEFAULT_VOICE_CONTEXT_REASONING: VoiceContextReasoning = "high";
+const DEFAULT_VOICE_CONTEXT_REASONING: VoiceContextReasoning = "high";
 export const DEFAULT_OPENAI_CONTEXT_MODEL: VoiceContextModel = {
 	provider: "openai-codex",
 	modelId: "gpt-6-luna",
@@ -44,6 +44,9 @@ export const DEFAULT_VOICE_CONTEXT_SECTION: VoiceContextSection = {
 export const DEFAULT_OPENAI_VOICE_SECTION: OpenAIVoiceSection = {
 	model: "codex-live-1.1",
 	apiProvider: "openai",
+	liveVoice: "gleam",
+	speechEagerness: "medium",
+	liveAlternateVoice: "meridian",
 	realtimeVoice: "marin",
 	realtimeAlternateVoice: "cedar",
 	webSearch: false,
@@ -52,8 +55,6 @@ export const DEFAULT_OPENAI_VOICE_SECTION: OpenAIVoiceSection = {
 	autoResumeRealtime: true,
 	audioSetupCompleted: false,
 	delegationAcknowledgements: true,
-	taskDelegationModel: "default",
-	taskDelegationReasoning: "low",
 };
 
 export const DEFAULT_GROK_VOICE_SECTION: GrokVoiceSection = {
@@ -72,6 +73,8 @@ export const DEFAULT_GROK_VOICE_SECTION: GrokVoiceSection = {
 };
 
 export const DEFAULT_GEMINI_VOICE_SECTION: GeminiVoiceSection = {
+	smartDictation: false,
+	customVocabulary: false,
 	voice: "",
 	languageCode: "",
 	thinkingLevel: "",
@@ -87,6 +90,7 @@ export const DEFAULT_GEMINI_VOICE_SECTION: GeminiVoiceSection = {
 export const DEFAULT_NATIVE_AUDIO_SECTION: NativeAudioSection = {
 	enabled: false,
 	sendOnFinish: false,
+	liveDelegation: false,
 	retentionDays: 7,
 };
 

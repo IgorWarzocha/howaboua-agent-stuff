@@ -66,7 +66,7 @@ export function createAgentsTool(
 				return toolResult(await describeAgentsActions(board.enabled(ctx)));
 			}
 			if (params.commands && params.target === undefined)
-				return toolResult({ commands: commands.available() });
+				return toolResult({ commands: commands.available("local") });
 			const machine = await fleet.prepareSelectedMachine(
 				params.machine,
 				executionSignal,
@@ -182,17 +182,30 @@ export function createAgentsTool(
 			}
 
 			const panel =
-				owned?.panel ??
-				(await resolvePiAgent(
-					runtime.client,
-					target,
-					runtime.local ? process.env["HC_TERMINAL_ID"] : "",
-				));
+				owned?.panel ?? (await resolvePiAgent(runtime.client, target));
+			const current =
+				runtime.local && panel.terminal_id === process.env["HC_TERMINAL_ID"];
+			if (current && !params.commands && params.action !== "read") {
+				if (!outgoing || outgoing.delegate || !outgoing.text.startsWith("/"))
+					throw new Error(
+						"Self accepts reads and slash commands via message, not tasks or supervision",
+					);
+				executionSignal.throwIfAborted();
+				commands.queueSelf(outgoing.text, ctx);
+				return toolResult({
+					target: panel.terminal_id,
+					machine: runtime.machine,
+					status: "queued",
+					next: "Runs after this turn unless aborted",
+				});
+			}
 			if (params.commands) {
 				return toolResult({
 					machine: runtime.machine,
 					target: panel.pane_id,
-					commands: await runtime.client.commands(panel),
+					commands: current
+						? commands.available("local")
+						: await runtime.client.commands(panel),
 				});
 			}
 			if (params.action === "sharing") {

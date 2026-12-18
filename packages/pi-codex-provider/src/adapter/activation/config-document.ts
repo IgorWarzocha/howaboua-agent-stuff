@@ -19,6 +19,8 @@ import {
 	union,
 } from "@earendil-works/pi-schema";
 import {
+	AUTO_REDEEM_RESET_MODES,
+	REDEEM_BEFORE_EXPIRY_MINUTES,
 	RESPONSES_VERBOSITY_SCOPES,
 	V2_USER_MESSAGE_RETENTION_OPTIONS,
 } from "./config-contract.ts";
@@ -56,6 +58,8 @@ const settingsDocument = compile(
 						),
 					]),
 				),
+				autoRedeemResets: values(...AUTO_REDEEM_RESET_MODES),
+				redeemBeforeExpiryMinutes: values(...REDEEM_BEFORE_EXPIRY_MINUTES),
 				daybreak: flag,
 				intelligentPrewarming: flag,
 				verbosity: values("low", "medium", "high"),

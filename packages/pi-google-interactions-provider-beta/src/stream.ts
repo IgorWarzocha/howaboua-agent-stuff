@@ -28,6 +28,7 @@ import {
 	type PublishGroundingLinks,
 } from "./google-search.ts";
 import {
+	heliumModelId,
 	interactionsApi,
 	interactionsEndpointUrl,
 	isGoogleAiUltraModel,
@@ -380,7 +381,7 @@ function buildParams(
 		stream: true,
 		store: false,
 		generation_config: {
-			temperature: options.temperature,
+			temperature: model.id === heliumModelId ? undefined : options.temperature,
 			max_output_tokens: options.maxTokens,
 			thinking_level: options.thinkingLevel,
 			thinking_summaries: options.includeThoughts ? "auto" : undefined,

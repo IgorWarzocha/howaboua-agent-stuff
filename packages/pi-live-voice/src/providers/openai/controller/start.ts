@@ -298,6 +298,7 @@ async function startConversation(
 					voice: {
 						...options.config.voice,
 						v3Voice: options.config.voice.v3AlternateVoice,
+						liveVoice: options.config.voice.liveAlternateVoice,
 						realtimeVoice: options.config.voice.realtimeAlternateVoice,
 					},
 				}
@@ -350,6 +351,8 @@ async function startConversation(
 				options.messages.userTranscript(transcript),
 			onAudioDiagnostics: (diagnostics) =>
 				options.messages.audioDiagnostics(diagnostics),
+			onTranscriptChunk: (transcript) =>
+				options.messages.retainTranscriptChunk(transcript),
 			onTranscriptTail: (transcript) =>
 				options.messages.retainTranscriptTail(transcript),
 		},

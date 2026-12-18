@@ -41,7 +41,7 @@ const APPLY_PATCH_PARAMETERS = obj(
 	{
 		input: str({
 			description:
-				"*** Begin Patch / *** End Patch; Add (+ on every line)/Update/Delete File sections. *** Move to: path immediately follows its Update File header; requires a nonempty @@ hunk (one unchanged context line for pure moves). Hunks MUST follow file order and MUST NOT overlap, including context; merge overlapping hunks. Indentation is literal",
+				"*** Begin Patch / *** End Patch; Add (+ on every line)/Update/Delete File sections. *** Move to: path immediately follows its Update File header; requires a nonempty @@ hunk (one unchanged context line for pure moves). Headers: @@, @@ <exact code line> or @@ -5,6 +5,7 @@. Hunks MUST follow file order and MUST NOT overlap, including context; merge overlapping hunks. Indentation is literal",
 		}),
 	},
 	{ open: true },

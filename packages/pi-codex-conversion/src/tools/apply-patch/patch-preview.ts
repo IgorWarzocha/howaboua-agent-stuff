@@ -232,7 +232,20 @@ function buildUpdatePreview(
 		}
 
 		let sectionStart = searchStart;
-		if (oldSequence.length > 0) {
+		const range = /^@@ \s*-(\d+)(?:,(\d+))?\s+\+\d+(?:,\d+)?\s+@@(?:\s|$)/.exec(
+			line,
+		);
+		const start = Number(range?.[1]) - (oldSequence.length ? 1 : 0);
+		if (
+			range &&
+			start >= searchStart &&
+			start <= originalLines.length &&
+			(oldSequence.length
+				? oldSequence.every((text, i) => originalLines[start + i] === text)
+				: Number(range[2]) === 0)
+		) {
+			sectionStart = start;
+		} else if (oldSequence.length > 0) {
 			const exact = findExactSequence(originalLines, oldSequence, searchStart);
 			if (exact !== -1) {
 				sectionStart = exact;
@@ -396,7 +409,7 @@ function splitFileLines(text: string): string[] {
 	if (text.length === 0) {
 		return [];
 	}
-	const lines = text.split("\n");
+	const lines = text.split(/\r\n?|\n/);
 	if (lines.at(-1) === "") {
 		lines.pop();
 	}

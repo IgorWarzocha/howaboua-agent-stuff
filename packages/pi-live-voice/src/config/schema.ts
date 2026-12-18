@@ -8,7 +8,9 @@ import {
 	type GeminiVoiceSection,
 	type GrokVoiceSection,
 	type NativeAudioSection,
+	OPENAI_LIVE_VOICES,
 	OPENAI_REALTIME_VOICES,
+	OPENAI_SPEECH_EAGERNESS_LEVELS,
 	OPENAI_V3_VOICES,
 	OPENAI_VOICE_MODELS,
 	type OpenAIContextModelSetting,
@@ -31,14 +33,12 @@ import {
 	DEFAULT_GROK_VOICE_SECTION,
 	DEFAULT_NATIVE_AUDIO_SECTION,
 	DEFAULT_OPENAI_VOICE_SECTION,
-	DEFAULT_VOICE_CONTEXT_REASONING,
 	DEFAULT_VOICE_CONTEXT_SECTION,
 	DEFAULT_VOICE_LAN_SECTION,
 	DEFAULT_VOICE_SHORTCUTS,
 } from "./defaults.ts";
 import {
 	modelReference,
-	normalizeTaskDelegationModel,
 	normalizeTextContextModel,
 	parseModelReference,
 } from "./model-reference.ts";
@@ -112,6 +112,10 @@ function normalizeOpenAIVoiceModel(
 	return OPENAI_VOICE_MODELS.find((model) => model === value);
 }
 
+function normalizeOpenAILiveVoice(value: unknown) {
+	return OPENAI_LIVE_VOICES.find((voice) => voice === value);
+}
+
 function normalizeOpenAIRealtimeVoice(
 	value: unknown,
 ): OpenAIRealtimeVoice | undefined {
@@ -128,13 +132,6 @@ function parseVoiceContextReasoning(
 	value: unknown,
 ): VoiceContextReasoning | undefined {
 	return VOICE_CONTEXT_REASONING_LEVELS.find((level) => level === value);
-}
-
-export function normalizeVoiceContextReasoning(
-	value: unknown,
-	fallback: VoiceContextReasoning = DEFAULT_VOICE_CONTEXT_REASONING,
-): VoiceContextReasoning {
-	return parseVoiceContextReasoning(value) ?? fallback;
 }
 
 export function normalizeShortcut(value: string): string {
@@ -396,6 +393,11 @@ function normalizeOpenAIVoiceSection(
 	return {
 		model: read("model", normalizeOpenAIVoiceModel),
 		apiProvider: read("apiProvider", normalizeVoiceApiProvider, ""),
+		liveVoice: read("liveVoice", normalizeOpenAILiveVoice),
+		speechEagerness: read("speechEagerness", (value) =>
+			OPENAI_SPEECH_EAGERNESS_LEVELS.find((level) => level === value),
+		),
+		liveAlternateVoice: read("liveAlternateVoice", normalizeOpenAILiveVoice),
 		realtimeVoice: read("realtimeVoice", normalizeOpenAIRealtimeVoice),
 		realtimeAlternateVoice: read(
 			"realtimeAlternateVoice",
@@ -409,14 +411,6 @@ function normalizeOpenAIVoiceSection(
 		delegationAcknowledgements: read(
 			"delegationAcknowledgements",
 			booleanValue,
-		),
-		taskDelegationModel: read(
-			"taskDelegationModel",
-			normalizeTaskDelegationModel,
-		),
-		taskDelegationReasoning: read(
-			"taskDelegationReasoning",
-			parseVoiceContextReasoning,
 		),
 		...(inputDevice ? { inputDevice } : {}),
 		...(outputDevice ? { outputDevice } : {}),
@@ -566,7 +560,10 @@ export function normalizeGeminiVoiceSection(
 	}
 	const result = { ...base };
 	for (const [key, supplied] of Object.entries(value)) {
-		if (key === "voice") {
+		if (key === "smartDictation" || key === "customVocabulary") {
+			if (typeof supplied === "boolean") result[key] = supplied;
+			else if (strict) throw new Error(`${key} must be a boolean`);
+		} else if (key === "voice") {
 			const voice = typeof supplied === "string" ? supplied.trim() : undefined;
 			if (voice !== undefined && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(voice))
 				result.voice = voice;
@@ -661,14 +658,17 @@ export function normalizeNativeAudioSection(
 ): NativeAudioSection {
 	const result = { ...base };
 	if (!isRecord(value)) {
-		if (strict) throw new Error("Invalid Native Audio Dictation settings");
+		if (strict) throw new Error("Invalid Native Audio settings");
 		return result;
 	}
 	for (const [key, supplied] of Object.entries(value)) {
-		if (key === "enabled" || key === "sendOnFinish") {
+		if (
+			key === "enabled" ||
+			key === "sendOnFinish" ||
+			key === "liveDelegation"
+		) {
 			if (typeof supplied === "boolean") result[key] = supplied;
-			else if (strict)
-				throw new Error(`Native Audio Dictation ${key} must be a boolean`);
+			else if (strict) throw new Error(`Native Audio ${key} must be a boolean`);
 		} else if (key === "retentionDays") {
 			if (
 				typeof supplied === "number" &&
@@ -681,7 +681,7 @@ export function normalizeNativeAudioSection(
 				throw new Error("Enter a whole number of days from 1 to 365");
 			}
 		} else if (strict) {
-			throw new Error(`Unknown Native Audio Dictation setting: ${key}`);
+			throw new Error(`Unknown Native Audio setting: ${key}`);
 		}
 	}
 	return result;
@@ -804,6 +804,10 @@ function stripGlobalOnlyProjectFields(
 	const next: Record<string, unknown> = { ...document };
 	delete next["shortcuts"];
 	delete next["nativeAudio"];
+	if (isRecord(next["gemini"])) {
+		// A project cannot opt the host's vocabulary file into transmission.
+		next["gemini"] = stripKeys(next["gemini"], new Set(["customVocabulary"]));
+	}
 	if (isRecord(next["openai"])) {
 		const openai: Record<string, unknown> = { ...next["openai"] };
 		delete openai["audioSetupCompleted"];

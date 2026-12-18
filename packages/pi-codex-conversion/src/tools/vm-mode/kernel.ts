@@ -73,6 +73,11 @@ export class VmKernel {
 		});
 	}
 
+	cancel(): void {
+		if (this.active && !this.failed)
+			this.endpoint.postMessage({ kind: "cancel", run: this.active.run });
+	}
+
 	bindings(): Promise<BindingsSample> {
 		if (this.failure || this.stopping)
 			return Promise.reject(this.failure ?? new Error("VM Code is stopping"));

@@ -12,21 +12,21 @@ Then run `/reload` inside Pi and open `/live-voice`. Earendil's Pi Voice uses it
 
 ## Commands
 
-| Command | Action |
-| --- | --- |
-| `/live-voice` | Open the tabbed settings TUI modal (`Voice`, `Context`, `LAN / Tools`, `Shortcuts`, `Help`) |
-| `/live-voice provider [openai\|grok\|gemini]` | Show or switch the active voice provider |
-| `/live-voice local` (alias: `realtime`) | Start a local microphone/speaker voice call |
-| `/live-voice dictate` (alias: `dictation`) | Start or finish dictation into the draft as text or an audio clip |
-| `/live-voice cancel` | Discard active dictation |
-| `/live-voice mute` | Toggle microphone mute during an active call |
-| `/live-voice stop` | Stop active voice call, dictation, and LAN browser server |
-| `/live-voice server` | Toggle the session-owned unified LAN HTTPS browser control server |
-| `/live-voice server ensure [UUID] [openai\|grok\|gemini]` | Ensure the unified LAN server is running (writes private JSON receipt when UUID is supplied) |
-| `/live-voice server status [UUID] [openai\|grok\|gemini]` | Report LAN server status without starting it or loading any provider |
-| `/live-voice server connect <route> <UUID> [url] [openai\|grok\|gemini]` | Ensure server and start browser voice via `@howaboua/pi-browser` |
-| `/live-voice setup` | Launch the audio setup helper turn (OpenAI provider) |
-| `/live-voice create` | Build a custom static LAN web app against `/api/discovery` |
+| Command                                                                  | Action                                                                                       |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `/live-voice`                                                            | Open the tabbed settings TUI modal (`Voice`, `Context`, `LAN / Tools`, `Shortcuts`, `Help`)  |
+| `/live-voice provider [openai\|grok\|gemini]`                            | Show or switch the active voice provider                                                     |
+| `/live-voice local` (alias: `realtime`)                                  | Start a local microphone/speaker voice call                                                  |
+| `/live-voice dictate` (alias: `dictation`)                               | Start or finish dictation into the draft as text or an audio clip                            |
+| `/live-voice cancel`                                                     | Discard active dictation                                                                     |
+| `/live-voice mute`                                                       | Toggle microphone mute during an active call                                                 |
+| `/live-voice stop`                                                       | Stop active voice call, dictation, and LAN browser server                                    |
+| `/live-voice server`                                                     | Toggle the session-owned unified LAN HTTPS browser control server                            |
+| `/live-voice server ensure [UUID] [openai\|grok\|gemini]`                | Ensure the unified LAN server is running (writes private JSON receipt when UUID is supplied) |
+| `/live-voice server status [UUID] [openai\|grok\|gemini]`                | Report LAN server status without starting it or loading any provider                         |
+| `/live-voice server connect <route> <UUID> [url] [openai\|grok\|gemini]` | Ensure server and start browser voice via `@howaboua/pi-browser`                             |
+| `/live-voice setup`                                                      | Launch the audio setup helper turn (OpenAI provider)                                         |
+| `/live-voice create`                                                     | Build a custom static LAN web app against `/api/discovery`                                   |
 
 ## Default Shortcuts
 
@@ -52,6 +52,8 @@ Press `ctrl+alt+a` with a clip in the editor to play it, remove it or transcribe
 
 The remote and Pi editor share drafts containing audio when the other editor is empty or already showing the same draft. Unrelated drafts stay separate. Recordings stay on the original host during a voice handoff.
 
+To let Astra hear you during calls, turn on **Live handoff audio** under **Voice** before starting Codex Live or GPT Live (API). This setting is off by default and works independently of dictation. When the call sends a task to Pi, Astra gets the transcript and a recording of your latest spoken turn, up to five minutes. The clip ends no later than the handoff and excludes the assistant’s playback. If Pi can’t identify the turn or you switch away from Astra, it sends just the text.
+
 The Pi host stores recordings in `<agentDir>/native-audio/`. Unsent clips expire after 24 hours. Submitted recordings expire after 7 days by default. Set **Keep recordings (days)** to a value from 1 to 365. Expired recordings are unavailable on replay. Cleanup runs when a session starts and when you change retention.
 
 ## Unified LAN Browser Remote
@@ -65,10 +67,17 @@ All providers share one session-owned HTTPS/WSS server (`lan.port`, default `431
 
 ### OpenAI (`provider: "openai"`)
 
-- **Models**: `codex-live-1.1` (OAuth via `openai-codex`), `api-live-1.1`, `realtime-2.1`, `realtime-2.1-mini` (API key via configured `apiProvider`, default `openai`).
+- **Codex Live**: Choose from all 26 Codex voices with `gpt-live-1.2-codex` via `openai-codex` OAuth. The saved `codex-live-1.1` setting stays valid.
+- **GPT Live (API)**: The saved `api-live-1.1` selection now requests `gpt-live-1.2`. Choose from [38 voices](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). `liveVoice` and `liveAlternateVoice` default to `gleam` and `meridian`.
+- **Speech eagerness (GPT Live API)**: Choose `low` to wait longer through pauses, `medium` (default), or `high` to reply sooner. Changes apply on the next call.
+- **Realtime (API)**: `realtime-2.1` and `realtime-2.1-mini` keep their own voice settings. Both API families use the configured `apiProvider` (default `openai`).
 - **Dictation**: OpenAI Realtime transcription (`gpt-4o-mini-transcribe`) via `openai-codex` OAuth.
 - **System prompt**: `<agentDir>/REALTIME-SYSTEM-PROMPT.md` + optional `<cwd>/.pi/REALTIME-SYSTEM-PROMPT.md`.
 - **Handoff transport**: `webrtc`.
+
+Codex Live and GPT Live (API) send the request and both sides of the conversation directly to Pi, without a separate model rewriting the task. Use Stop to end these calls. Realtime (API) still supports spoken hang-up through `end_call`. The startup context summary is independent of task delivery.
+
+Calls are audio-only. See the [live video investigation](docs/live-video-investigation.md) for the Codex OAuth test and proposed API comparison.
 
 ### Grok (`provider: "grok"`)
 
@@ -82,17 +91,19 @@ All providers share one session-owned HTTPS/WSS server (`lan.port`, default `431
 
 Save a [Google AI Studio API key](https://aistudio.google.com/app/apikey) in Pi with `/login google`, then run `/live-voice provider gemini`. On the Pi host, `GOOGLE_API_KEY` takes precedence over `GEMINI_API_KEY`, and either overrides the saved key. Google OAuth and Vertex AI credentials are not supported. Browser clients use the Pi host's connection and never receive the key.
 
-- **Conversation**: `gemini-4-live`, with Pi task delegation and custom voice tools. The Context tab lets you choose any Pi text model for the startup summary or turn it off.
-- **Voice**: Listen to presets in [Google AI Studio](https://aistudio.google.com/live?model=gemini-4-live), then paste the preset's [voice ID](https://aistudio.google.com/api-reference/voices) into **Preset voice ID**. Leave it blank for Google's default. For a language or accent, paste a [BCP-47 code](https://aistudio.google.com/docs/live-api/capabilities#supported-languages) such as `pt-BR`, or leave it blank for automatic selection.
+- **Conversation**: `gemini-live-1`, with Pi task delegation and custom voice tools. The Context tab lets you choose any Pi text model for the startup summary or turn it off.
+- **Voice**: Listen to presets in [Google AI Studio](https://aistudio.google.com/live?model=gemini-live-1), then paste the preset's [voice ID](https://aistudio.google.com/api-reference/voices) into **Preset voice ID**. Leave it blank for Google's default. For a language or accent, paste a [BCP-47 code](https://aistudio.google.com/docs/live-api/capabilities#supported-languages) such as `pt-BR`, or leave it blank for automatic selection.
 - **Turn taking**: Set thinking level, interruption, turn coverage, and automatic detection sensitivity and timing for the next call. In manual mode, unmute to speak and mute to submit the turn.
-- **Dictation**: `gemini-3.5-transcribe-live`. Preview appears as you speak. Finish inserts finalized text into the draft without sending it.
+- **Dictation**: `gemini-transcribe-live-1`. Preview appears as you speak. Finish inserts finalized text into the draft without sending it.
+- **Smart dictation** (off by default): Gemini removes filler words and formats the current recording. The live preview can differ from the final text. Pi appends the result without sending your existing draft to Google.
+- **Custom vocabulary** (off by default): Put one term or phrase per line in `pi-live-voice-vocabulary.txt` beside the Pi host’s global `pi-live-voice.json` (normally `~/.pi/agent/`). Enable the switch to send those terms to Google at the start of each Gemini call or dictation. Blank lines and exact duplicates are ignored. An unreadable file or more than 1,000 distinct terms stops startup. Project settings cannot enable this switch.
 - **Audio**: Local calls and dictation use the default system devices. The LAN browser uses its own devices.
 - **Handoff**: Grok and Gemini share the `pcm24` transport. The microphone and speaker stay on the source device. A PCM handoff uses Gemini in the destination Pi session if Gemini is selected there, otherwise Grok.
 - **Call continuity**: Pi reconnects when Google rotates a Live connection. If Google cannot resume the session, Pi starts a new connection with recent context. Pi warns when recent speech or updates may have been missed, without replaying them. Dictation does not reconnect.
 
 ## Pi session usage
 
-Pi includes usage reported by voice context summaries and task preparation. OpenAI Realtime also adds token counts from `response.done` and token-metered transcription completions, with no cost estimate. Duration-based usage and other providers' live audio usage are not included. Work delegated to Pi is counted by Pi as usual.
+Pi includes usage reported by voice context summaries. OpenAI Realtime also adds token counts from `response.done` and token-metered transcription completions, with no cost estimate. Duration-based usage and other providers' live audio usage are not included. Work delegated to Pi is counted by Pi as usual.
 
 ## Configuration & Migration
 

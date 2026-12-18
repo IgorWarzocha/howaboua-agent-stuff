@@ -20,8 +20,6 @@ import {
 	terminalRealtimeTransportError,
 } from "./wire.ts";
 
-import type { PreparedVoiceTask } from "./end-call.ts";
-
 type ConversationState = "idle" | "starting" | "active" | "failed" | "closed";
 
 export interface ConversationCallbacks {
@@ -30,13 +28,10 @@ export interface ConversationCallbacks {
 	onStatus(status: string): void;
 	onAudioDiagnostics?(diagnostics: VoiceAudioDiagnostics): void;
 	onTurn(turn: RealtimeVoiceTurn): void;
-	rewriteDelegation?(
-		turn: RealtimeVoiceTurn,
-		signal: AbortSignal,
-	): Promise<PreparedVoiceTask>;
-	onEndCall?(finalOutputObserved?: boolean, resultDelegationId?: string): void;
+	onEndCall?(): void;
 	onDelegationError?(error: Error): void;
 	onUserTranscript(transcript: string): void;
+	onTranscriptChunk?(transcript: string): boolean;
 	onTranscriptTail(transcriptDelta: string): void;
 	onEvent?(event: RealtimeVoiceEventDetails): void;
 	onUsageEvent?(message: unknown): void;
@@ -56,6 +51,7 @@ export class RealtimeConversation {
 	private state: ConversationState = "idle";
 	private closePromise: Promise<void> | undefined;
 	private inputMuted = false;
+	private liveDelegation = false;
 	finishingAcceptedWork = false;
 	private readonly closing = new AbortController();
 	private established = false;
@@ -82,8 +78,7 @@ export class RealtimeConversation {
 		);
 		const turnCallbacks: ConversationCallbacks = {
 			...callbacks,
-			onEndCall: (finalOutputObserved, resultDelegationId) =>
-				this.agentTurn.requestEnd(finalOutputObserved, resultDelegationId),
+			onEndCall: () => this.agentTurn.requestEnd(),
 		};
 		const active = () => this.state === "active";
 		const fail = (error: Error) => this.fail(error);
@@ -121,8 +116,6 @@ export class RealtimeConversation {
 						)
 					: new ConversationTurns(turnCallbacks, peer, active, fail);
 		this.agentTurn = new ConversationAgentTurn(this.turns.handoff, {
-			sendContext: (channel, text) =>
-				this.turns.sendContext({ type: "session" }, channel, text),
 			completedOutputs: () => this.playback.completedOutputs,
 			hasPendingOutput: () => this.turns.speakableResponsePending,
 			onListening: () => this.callbacks.onStatus("listening"),
@@ -140,6 +133,7 @@ export class RealtimeConversation {
 		inputMuted = false,
 	): Promise<void> {
 		this.state = "starting";
+		this.liveDelegation = config.liveDelegation;
 		if (this.turns instanceof PublicRealtimeTurns) {
 			if (!auth.realtime)
 				throw new Error(
@@ -242,10 +236,7 @@ export class RealtimeConversation {
 				)
 					signal.throwIfAborted();
 			}
-			if (
-				this.turns instanceof ConversationTurns ||
-				this.turns instanceof ApiLiveTurns
-			)
+			if (this.turns instanceof ApiLiveTurns)
 				await this.turns.waitForDelegations(signal);
 		} while (this.state === "active" && this.turns.hasPendingInput);
 	}
@@ -262,9 +253,7 @@ export class RealtimeConversation {
 		this.inputMuted = false;
 		this.setup.finish();
 		const accepted =
-			this.finishingAcceptedWork &&
-			(this.turns instanceof ConversationTurns ||
-				this.turns instanceof ApiLiveTurns)
+			this.finishingAcceptedWork && this.turns instanceof ApiLiveTurns
 				? this.turns.finishDelegations()
 				: undefined;
 		await this.apiLive?.finalize();
@@ -319,7 +308,10 @@ export class RealtimeConversation {
 					this.turns.cancelEndCall();
 			}
 			if (signal === "output-finished") this.playback.recordOutputFinished();
-			this.turns.receive(event.message);
+			this.turns.receive(
+				event.message,
+				this.liveDelegation && !this.inputMuted ? event.callerAudio : undefined,
+			);
 			this.noteInputChanged();
 		}
 		if (event.type === "state") this.handleHelperState(event.state);

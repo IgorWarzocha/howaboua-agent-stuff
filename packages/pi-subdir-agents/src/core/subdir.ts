@@ -48,7 +48,7 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 	let fingerprints = new Map<string, string>();
 	const dirProbeCache = new DirProbeCache();
 	let currentCwd = "";
-	let cwdAgentsPath = "";
+	const promptFiles = new Set<string>();
 
 	function relativePath(absolutePath: string): string {
 		const relative = currentCwd
@@ -59,8 +59,7 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 
 	function restoreSession(ctx: ExtensionContext): void {
 		currentCwd = resolvePath(ctx.cwd, process.cwd());
-		cwdAgentsPath = path.join(currentCwd, "AGENTS.md");
-		fingerprints = collectBranchFingerprints(ctx, currentCwd, cwdAgentsPath);
+		fingerprints = collectBranchFingerprints(ctx, currentCwd);
 		dirProbeCache.clear();
 	}
 
@@ -157,8 +156,8 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 	function agentsForTargets(
 		targets: string[],
 		knownFiles?: ReadonlySet<string>,
-	): string[] {
-		const paths = new Set<string>();
+	): Map<string, string> {
+		const paths = new Map<string, string>();
 		const seenTargets = new Set<string>();
 		const seenStartDirs = new Set<string>();
 		for (const target of targets) {
@@ -178,18 +177,16 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 			}
 			if (seenStartDirs.has(startDir)) continue;
 			seenStartDirs.add(startDir);
-			for (const file of findAgentsFilesFromStartDir(
-				startDir,
-				cwdAgentsPath,
-				dirProbeCache,
-			)) {
-				paths.add(file);
+			for (const file of findAgentsFilesFromStartDir(startDir, dirProbeCache)) {
+				const absolute = resolvePath(file, currentCwd);
+				if (!promptFiles.has(absolute) && !paths.has(absolute))
+					paths.set(absolute, file);
 			}
 		}
-		return [...paths];
+		return paths;
 	}
 
-	async function readAppendixFiles(agentFiles: string[]) {
+	async function readAppendixFiles(agentFiles: ReadonlyMap<string, string>) {
 		const loadedNow: string[] = [];
 		const appendixFiles: Array<{
 			absolute: string;
@@ -199,15 +196,15 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 		}> = [];
 		const failedFiles: Array<{ agentsPath: string; error: Error }> = [];
 
-		for (const agentsPath of agentFiles) {
+		for (const [absolute, agentsPath] of agentFiles) {
 			try {
-				const previous = fingerprints.get(agentsPath);
-				const content = await fs.promises.readFile(agentsPath, "utf-8");
+				const previous = fingerprints.get(absolute);
+				const content = await fs.promises.readFile(absolute, "utf-8");
 				const sha256 = fingerprint(content);
 				if (previous === sha256) continue;
 				const rel = relativePath(agentsPath);
 				appendixFiles.push({
-					absolute: agentsPath,
+					absolute,
 					path: rel,
 					content,
 					sha256,
@@ -239,6 +236,11 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 
 	pi.on("session_start", handleSessionChange);
 	pi.on("session_tree", handleSessionChange);
+	pi.on("before_agent_start", (event, ctx) => {
+		promptFiles.clear();
+		for (const file of event.systemPromptOptions.contextFiles)
+			promptFiles.add(resolvePath(file.path, ctx.cwd));
+	});
 
 	pi.on("tool_result", async (event, ctx) => {
 		if (!currentCwd) restoreSession(ctx);
@@ -251,10 +253,18 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 		if (!event.isError && event.toolName === "read") {
 			const [target] = targetsForEvent(event);
 			const [item] = event.content;
+			const inputPath = event.input["path"];
+			const requested =
+				typeof inputPath === "string"
+					? path.resolve(currentCwd, inputPath.replace(/^@/, ""))
+					: "";
+			const guidance =
+				path.basename(requested) === "AGENTS.md" ? requested : target;
 			if (
 				target &&
-				target !== cwdAgentsPath &&
-				path.basename(target) === "AGENTS.md" &&
+				guidance &&
+				!promptFiles.has(target) &&
+				path.basename(guidance) === "AGENTS.md" &&
 				event.content.length === 1 &&
 				item?.type === "text"
 			) {
@@ -266,7 +276,7 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 					fingerprints.set(target, sha256);
 					return {
 						details: mergePersistedContextDetails(event.details, [
-							{ path: relativePath(target), sha256 },
+							{ path: relativePath(guidance), sha256 },
 						]),
 					};
 				}
@@ -282,7 +292,7 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 		if (!targets.length) return undefined;
 
 		const agentFiles = agentsForTargets(targets, knownFiles);
-		if (!agentFiles.length) return undefined;
+		if (!agentFiles.size) return undefined;
 
 		const result = await readAppendixFiles(agentFiles);
 		if (ctx.hasUI) {

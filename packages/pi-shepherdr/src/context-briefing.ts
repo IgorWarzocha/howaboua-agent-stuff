@@ -10,6 +10,7 @@ import type {
 	CodexContextBriefing,
 	CodexContextBriefingHandler,
 } from "@howaboua/pi-codex-conversion/developer-messages";
+import { projectNotesContext } from "@howaboua/pi-codex-wire/developer-context";
 import { registerInferenceBriefing } from "./delivery.js";
 
 // Conversion projects this durable protocol in inference, compaction and native replay.
@@ -23,8 +24,9 @@ export function registerContextBriefing(
 	pi.on("context_with_system", async (event, ctx) => {
 		if (hosted.hosted()) return;
 		try {
-			await record(ctx, undefined, event.messages);
-			return { messages: projectNative(ctx, event.messages) };
+			const messages = projectNotesContext(pi, ctx, event.messages);
+			await record(ctx, undefined, messages);
+			return { messages: projectNative(ctx, messages) };
 		} catch (error) {
 			ctx.abort();
 			throw error;

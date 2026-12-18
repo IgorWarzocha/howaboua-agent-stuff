@@ -16,6 +16,7 @@ use super::{
 use crate::audio::{self, SpeakerState};
 use crate::codex_audio::buffers::Frame;
 use crate::codex_audio::processing::{self, EncodedAudio, Processor};
+use crate::delegation_audio::DelegationAudio;
 use crate::protocol::Event;
 use crate::resample::LinearResampler;
 
@@ -25,6 +26,7 @@ struct InputTransition {
 }
 
 pub(crate) struct InputControl {
+    pub(crate) delegation_audio: DelegationAudio,
     generation: Arc<AtomicU64>,
     transitions: mpsc::Sender<InputTransition>,
 }
@@ -51,6 +53,7 @@ impl InputControl {
             .checked_add(1)
             .context("microphone generation exhausted")?;
         self.generation.store(next, Ordering::Release);
+        self.delegation_audio.clear();
         let (done, completed) = oneshot::channel();
         self.transitions
             .send(InputTransition {
@@ -73,6 +76,7 @@ pub(crate) fn spawn_device_encoder(
     track: Arc<AudioSender>,
     device: DeviceEncoder,
     enabled: Arc<AtomicBool>,
+    delegation_audio: DelegationAudio,
     events: mpsc::Sender<Event>,
 ) -> (InputControl, tokio::task::JoinHandle<()>) {
     let DeviceEncoder {
@@ -88,6 +92,7 @@ pub(crate) fn spawn_device_encoder(
     } = device;
     let (transitions, mut transition_rx) = mpsc::channel::<InputTransition>(4);
     let input = InputControl {
+        delegation_audio: delegation_audio.clone(),
         generation: Arc::clone(&generation),
         transitions,
     };
@@ -113,6 +118,7 @@ pub(crate) fn spawn_device_encoder(
                         return;
                     }
                     audio::clear(&frames);
+                    delegation_audio.clear();
                     pending.clear();
                     if let Err(error) = processor.reset() {
                         report_terminal_error(&events, error).await;
@@ -148,6 +154,7 @@ pub(crate) fn spawn_device_encoder(
                     }
                     let is_enabled = enabled.load(Ordering::Acquire);
                     if !is_enabled {
+                        if was_enabled { delegation_audio.clear(); }
                         audio::clear(&frames);
                         pending.clear();
                         if was_enabled && processor.reset().is_err() {
@@ -169,12 +176,13 @@ pub(crate) fn spawn_device_encoder(
                                 return;
                             }
                         };
-                        if write_encoded(&track, silence, &events).await.is_err() {
+                        if write_encoded(&track, silence, &events, &delegation_audio).await.is_err() {
                             return;
                         }
                         continue;
                     }
                     if dropped.swap(false, Ordering::AcqRel) {
+                        delegation_audio.clear();
                         audio::clear(&frames);
                         pending.clear();
                         if let Err(error) = processor.reset() {
@@ -190,11 +198,12 @@ pub(crate) fn spawn_device_encoder(
                             if frame.generation != current {
                                 continue;
                             }
-                            match processor.capture(&frame, Instant::now) {
+                            match processor.capture(&frame, Instant::now, &delegation_audio) {
                                 Ok(encoded) => {
                                     pending.extend(encoded.into_iter().map(|audio| (current, audio)));
                                 }
                                 Err(processing::PROCESSING_LATE) => {
+                                    delegation_audio.clear();
                                     pending.clear();
                                     if let Err(error) = processor.reset() {
                                         report_terminal_error(&events, error).await;
@@ -218,6 +227,7 @@ pub(crate) fn spawn_device_encoder(
                     if Instant::now().saturating_duration_since(packet.at)
                         > processing::MAX_PROCESSING_DELAY
                     {
+                        delegation_audio.clear();
                         pending.clear();
                         if let Err(error) = processor.reset() {
                             report_terminal_error(&events, error).await;
@@ -225,7 +235,7 @@ pub(crate) fn spawn_device_encoder(
                         }
                         continue;
                     }
-                    if write_encoded(&track, packet, &events).await.is_err() {
+                    if write_encoded(&track, packet, &events, &delegation_audio).await.is_err() {
                         return;
                     }
                 }
@@ -240,10 +250,12 @@ pub(crate) fn spawn_bridge_encoder(
     samples: Arc<ArrayQueue<f32>>,
     generation: Arc<AtomicU64>,
     enabled: Arc<AtomicBool>,
+    delegation_audio: DelegationAudio,
     events: mpsc::Sender<Event>,
 ) -> (InputControl, tokio::task::JoinHandle<()>) {
     let (transitions, mut transition_rx) = mpsc::channel::<InputTransition>(4);
     let input = InputControl {
+        delegation_audio: delegation_audio.clone(),
         generation: Arc::clone(&generation),
         transitions,
     };
@@ -264,6 +276,7 @@ pub(crate) fn spawn_bridge_encoder(
         };
         let mut pending = Vec::new();
         let mut source = Vec::new();
+        let mut last_source = None::<Instant>;
         let mut packet = vec![0_u8; 4_000];
         let mut ticker = tokio::time::interval(Duration::from_millis(20));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -276,6 +289,8 @@ pub(crate) fn spawn_bridge_encoder(
                         return;
                     }
                     audio::clear(&samples);
+                    delegation_audio.clear();
+                    last_source = None;
                     pending.clear();
                     resampler.reset();
                     match new_opus_encoder() {
@@ -301,6 +316,13 @@ pub(crate) fn spawn_bridge_encoder(
                         pending.clear();
                         pending.resize(OPUS_FRAME_SAMPLES, 0.0);
                     } else {
+                        if last_source.is_some_and(|at| at.elapsed() > processing::MAX_PROCESSING_DELAY) {
+                            delegation_audio.bridge_gap();
+                            last_source = None;
+                        }
+                        if !source.is_empty() {
+                            last_source = Some(Instant::now());
+                        }
                         resampler.process(&source, &mut pending);
                     }
                     while pending.len() >= OPUS_FRAME_SAMPLES {
@@ -320,10 +342,15 @@ pub(crate) fn spawn_bridge_encoder(
                             }
                         };
                         let encoded = EncodedAudio {
+                            caller_audio: if current.is_multiple_of(2) { delegation_audio.prepare(&frame) } else { None },
                             data: packet[..size].to_vec(),
                             at: Instant::now(),
                         };
-                        if write_encoded(&track, encoded, &events).await.is_err() {
+                        if encoded.caller_audio.is_some() && current != generation.load(Ordering::Acquire) {
+                            pending.clear();
+                            break;
+                        }
+                        if write_encoded(&track, encoded, &events, &delegation_audio).await.is_err() {
                             return;
                         }
                     }
@@ -343,6 +370,7 @@ async fn write_encoded(
     track: &AudioSender,
     packet: EncodedAudio,
     events: &mpsc::Sender<Event>,
+    delegation_audio: &DelegationAudio,
 ) -> Result<()> {
     let sample = MediaSample {
         data: Bytes::from(packet.data),
@@ -351,10 +379,14 @@ async fn write_encoded(
     };
     let send = track.write_sample(&sample);
     let failure = match with_send_deadline(send).await {
-        Ok(Ok(())) => return Ok(()),
+        Ok(Ok(())) => {
+            delegation_audio.sent(packet.caller_audio);
+            return Ok(());
+        }
         Ok(Err(error)) => format!("realtime microphone stream failed: {error}"),
         Err(_) => "realtime microphone stream stalled".to_owned(),
     };
+    delegation_audio.clear();
     report_terminal_error(events, &failure).await;
     anyhow::bail!(failure)
 }

@@ -46,7 +46,7 @@ The agent tool is always available in Pi, Code Mode and Notebook Mode. Run Pi in
 
 Run `/herdr close-idle` to close idle child sessions spawned by the current session branch. Attached or assigned existing sessions are never included. Busy, blocked, unavailable or unverified children stay open. Children spawned before this feature was installed have no ownership receipt and stay open too. Pi shuts down gracefully before its Core terminal closes.
 
-`/herdr` is Shepherdr's only slash command. Without arguments, it reports status in non-interactive Pi. An orchestration change records one visible guidance message without triggering a turn. Resumed sessions restore their last mode; new sessions start with normal guidance. The current guidance returns when a new model context no longer contains it, including turns started by worker messages. Tool availability and monitoring do not depend on this mode.
+Without arguments, `/herdr` reports status in non-interactive Pi. An orchestration change records one visible guidance message without triggering a turn. Resumed sessions restore their last mode; new sessions start with normal guidance. The current guidance returns when a new model context no longer contains it, including turns started by worker messages. Tool availability and monitoring do not depend on this mode.
 
 Under **Connections**, enter an SSH target or alias, a machine name and an optional Core session. The panel runs `hc machine add <target> --name <name>` with `--session <session>` when supplied. Core owns installation approvals and the catalogue. OpenSSH owns authentication; Shepherdr does not store credentials or maintain another catalogue.
 
@@ -106,7 +106,9 @@ Messages beginning with `/` use the target Pi session's command, skill and promp
 
 Call `agents` with `{ commands: true }` to list this session's available slash commands and descriptions without executing them. Add `target` and optionally `machine` to inspect another session, including a busy one. Current-session discovery also works outside Herdr. `machine` alone is rejected because it does not identify a session. Skills and prompt templates are not included.
 
-These built-in commands are available through agent messages without an allowlist:
+Use the current session's terminal ID or session reference to read its screen or queue a command with `send` and `message`. For example, sending `/reload` to the current terminal reloads Pi after the turn finishes. Only one command can be queued per turn. Aborting the turn cancels it. The session can run its own registered extension commands and the built-ins below except `/quit`. Skills and prompt templates can start a new turn. The session cannot delegate work to itself.
+
+When targeting another session, these built-in commands are available without an allowlist:
 
 | Command                   | Result                                              |
 | ------------------------- | --------------------------------------------------- |
@@ -119,7 +121,7 @@ These built-in commands are available through agent messages without an allowlis
 | `/resume <path>`          | Resume the session at the supplied path             |
 | `/compact [instructions]` | Compact the session with optional instructions      |
 
-Custom extension commands must be both registered in the receiving Pi session and allowed in its global user config. **Settings → Agent commands** shows the actual config path. The file is `pi-shepherdr.json` in Pi's agent directory, normally `~/.pi/agent`. Add `extensionCommands`, preserving any existing fields:
+To run an extension command in another session, that session must register the command and allow it in its global user config. **Settings → Agent commands** shows the actual config path. The file is `pi-shepherdr.json` in Pi's agent directory, normally `~/.pi/agent`. Add `extensionCommands`, preserving any existing fields:
 
 ```json
 {
@@ -207,6 +209,22 @@ Agent Comms owns the `board` tool, settings and read-only browser viewer. Shephe
 Shepherdr supplies family membership, attachments and remote routing. Children spawned while the board is enabled inherit its location and board ID even with another working directory. The spawn result's `agent` is their Pi session reference for subscriptions, notifications and shared notes. The `sharing` flags report which memberships are active. Independently started agents and children spawned while Board is off do not join automatically. Use `sharing` with `operation: "attach"` to join an existing agent. Board identity is independent of orchestration mode, shared notes and `share_context`.
 
 Child board calls use the owning Pi sessions and Core connections, not a separately provisioned service. The root and intermediate controllers must be running as processes, but need not be in an active model turn. If sharing stops after a disconnect, resume the owner if needed and select **Refresh and reconnect** in its Pi `/herdr` panel under **Status**. Future root sessions can browse the archive even when the old owner is offline. A fork starts a new independent identity. For an existing session, attach sharing before sending the task.
+
+### Swarms
+
+With Agent Comms loaded, run `/board on` in a saved controller session, then `/swarm <task>`. The command posts the task to the `swarm` channel and asks the controller to divide the work. Only workers the controller spawns directly with that thread ID join the swarm.
+
+An explicit `notify` on a reply in the task thread can wake another idle participant. Subscriptions alone never do. Closing the thread, disabling Board or reloading ends wake-ups. `/swarm stop` ends them without closing the thread or stopping workers.
+
+Run `/swarm` without a task to open the current or last board in Pi. The overlay keeps the latest 80 posts for this session. Esc backs out to chat without stopping the swarm.
+
+Use Tab to switch between posts, the selected message and the roster. Click a row or use ↑ and ↓ to select it. Enter toggles message or member details. Space expands a post inline. Press **p** to filter posts by or to a member, **f** to follow new posts, and **z** to zoom the focused pane.
+
+Press **o** on a worker or their post to inspect their assignment, recent terminal output and latest reply. This reads the live worker on demand without sending it a message.
+
+Press **m** on a worker, their post or their inspection view to send a direct message. Enter sends and Esc cancels. The recipient stays fixed while you type, even if the Board follows a newer post. Messages can start a worker turn and don’t appear on the Board. Slash commands aren’t accepted.
+
+Press **g** or click **g peek** to open the worker’s terminal over the board in Herdr App. If multiple machines are connected, choose the one displaying the board. Close the peek to return. No Herdr mod is required.
 
 ## Shared notes and history
 

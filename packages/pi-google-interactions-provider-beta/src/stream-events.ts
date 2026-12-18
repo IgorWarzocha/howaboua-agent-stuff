@@ -27,15 +27,19 @@ type ActiveStep = {
 	contentIndex: number;
 	argumentsText: string;
 };
-type ActiveSearchStep = {
-	searchType: SearchStep;
+type ActiveServerStep = {
+	serverType: ServerStep;
 	step: ReplayStep;
 };
 type StreamedEntry =
 	| { kind: "block"; block: Block }
-	| { kind: "search"; step: ReplayStep };
+	| { kind: "server"; step: ReplayStep };
 type Grounding = ReturnType<typeof collectGroundingLinks>;
-type SearchStep = "google_search_call" | "google_search_result";
+type ServerStep =
+	| "google_search_call"
+	| "google_search_result"
+	| "processing_call"
+	| "processing_result";
 
 export function record(value: unknown): WireRecord {
 	if (typeof value !== "object" || value === null || Array.isArray(value))
@@ -140,7 +144,7 @@ function interactionEvents(
 	model: Model<Api>,
 	grounding: Grounding,
 ) {
-	const active = new Map<number, ActiveStep | ActiveSearchStep>();
+	const active = new Map<number, ActiveStep | ActiveServerStep>();
 	const stepsByIndex = new Map<number, StreamedEntry>();
 	const seen = new Set<number>();
 	const callIds = new Set<string>();
@@ -161,15 +165,17 @@ function interactionEvents(
 				const step = record(event["step"]);
 				let block: Block;
 				switch (step["type"]) {
+					case "processing_call":
+					case "processing_result":
 					case "google_search_call":
 					case "google_search_result": {
-						const searchType = step["type"];
-						const recorded = sanitizeJsonStep(step, searchType);
+						const serverType = step["type"];
+						const recorded = sanitizeJsonStep(step, serverType);
 						if (!recorded)
-							throw new Error(`Invalid Gemini Interactions ${searchType}`);
-						active.set(index, { searchType, step: recorded });
-						stepsByIndex.set(index, { kind: "search", step: recorded });
-						if (searchType === "google_search_result")
+							throw new Error(`Invalid Gemini Interactions ${serverType}`);
+						active.set(index, { serverType, step: recorded });
+						stepsByIndex.set(index, { kind: "server", step: recorded });
+						if (serverType === "google_search_result")
 							grounding.addSuggestions(step["result"]);
 						return;
 					}
@@ -225,11 +231,13 @@ function interactionEvents(
 				if (!step) throw new Error("Gemini Interactions step was not started");
 				if (event["event_type"] === "step.delta") {
 					const payload = record(event["delta"]);
-					if ("searchType" in step) {
-						if (payload["type"] !== step.searchType)
-							throw new Error("Mismatched Gemini Interactions search delta");
-						mergeSearchDelta(step.step, payload);
-						if (step.searchType === "google_search_result")
+					if ("serverType" in step) {
+						if (payload["type"] !== step.serverType)
+							throw new Error(
+								"Mismatched Gemini Interactions server step delta",
+							);
+						mergeServerDelta(step.step, payload);
+						if (step.serverType === "google_search_result")
 							grounding.addSuggestions(payload["result"]);
 					} else if (
 						step.block.type === "text" &&
@@ -241,7 +249,7 @@ function interactionEvents(
 					}
 				} else {
 					active.delete(index);
-					if (!("searchType" in step)) finish(step, stream, partial);
+					if (!("serverType" in step)) finish(step, stream, partial);
 				}
 				return;
 			}
@@ -324,11 +332,21 @@ function stepSignature(step: WireRecord): string | undefined {
 	return undefined;
 }
 
-function mergeSearchDelta(target: ReplayStep, payload: WireRecord): void {
+function mergeServerDelta(target: ReplayStep, payload: WireRecord): void {
 	for (const [key, value] of Object.entries(payload)) {
 		if (key === "type" || value === undefined || !isJsonValue(value)) continue;
 		const existing = target[key];
-		if (key === "result" && Array.isArray(existing) && Array.isArray(value)) {
+		if (
+			key === "signature" &&
+			typeof existing === "string" &&
+			typeof value === "string"
+		) {
+			target[key] = existing + value;
+		} else if (
+			key === "result" &&
+			Array.isArray(existing) &&
+			Array.isArray(value)
+		) {
 			existing.push(...value.map((item) => cloneJsonValue(item)));
 		} else if (
 			key === "arguments" &&
@@ -345,14 +363,30 @@ function mergeSearchDelta(target: ReplayStep, payload: WireRecord): void {
 	}
 }
 
-function isSearchStepType(type: unknown): type is SearchStep {
-	return type === "google_search_call" || type === "google_search_result";
+function isServerStepType(type: unknown): type is ServerStep {
+	return (
+		type === "processing_call" ||
+		type === "processing_result" ||
+		type === "google_search_call" ||
+		type === "google_search_result"
+	);
 }
 
-function streamEntryToReplayStep(entry: StreamedEntry): ReplayStep | undefined {
-	if (entry.kind === "search") return cloneJsonValue(entry.step);
+function streamEntryToReplayStep(
+	entry: StreamedEntry,
+	preserveThoughts: boolean,
+): ReplayStep | undefined {
+	if (entry.kind === "server") return cloneJsonValue(entry.step);
 	const block = entry.block;
 	if (block.type === "thinking") {
+		if (preserveThoughts)
+			return {
+				type: "thought",
+				...(block.thinkingSignature && { signature: block.thinkingSignature }),
+				...(block.thinking && {
+					summary: [{ type: "text", text: block.thinking }],
+				}),
+			};
 		return block.thinkingSignature
 			? { type: "thought", signature: block.thinkingSignature }
 			: undefined;
@@ -380,38 +414,34 @@ function buildReplaySteps(
 	const streamedEntries = [...stepsByIndex.entries()]
 		.sort((left, right) => left[0] - right[0])
 		.map(([, entry]) => entry);
-	const hasStreamedSearch = streamedEntries.some(
-		(entry) => entry.kind === "search",
-	);
-	const hasCompletedSearch =
-		completedSteps?.some(
-			(item) => isPlainRecord(item) && isSearchStepType(item["type"]),
-		) ?? false;
-	if (!hasStreamedSearch && !hasCompletedSearch) return undefined;
-
+	const streamedServerSteps = streamedEntries
+		.filter((entry) => entry.kind === "server")
+		.map((entry) => entry.step);
+	const serverTypes = new Set(streamedServerSteps.map((step) => step.type));
+	for (const item of completedSteps ?? []) {
+		if (isPlainRecord(item) && isServerStepType(item["type"]))
+			serverTypes.add(item["type"]);
+	}
+	if (!serverTypes.size) return undefined;
+	const preserveThoughts =
+		serverTypes.has("processing_call") || serverTypes.has("processing_result");
 	const streamedSteps = streamedEntries
-		.map(streamEntryToReplayStep)
+		.map((entry) => streamEntryToReplayStep(entry, preserveThoughts))
 		.filter((step): step is ReplayStep => step !== undefined);
 	if (!completedSteps?.length)
 		return streamedSteps.length ? streamedSteps : undefined;
 
-	const streamedSearch = streamedEntries
-		.filter(
-			(entry): entry is Extract<StreamedEntry, { kind: "search" }> =>
-				entry.kind === "search",
-		)
-		.map((entry) => entry.step);
 	const streamedCalls = new Map<string, ToolCall>();
 	for (const entry of streamedEntries) {
 		if (entry.kind === "block" && entry.block.type === "toolCall")
 			streamedCalls.set(entry.block.id, entry.block);
 	}
-	let searchCursor = 0;
+	let serverCursor = 0;
 	const normalized: ReplayStep[] = [];
 	for (const item of completedSteps) {
 		if (!isPlainRecord(item) || typeof item["type"] !== "string") continue;
 		const type = item["type"];
-		if (type === "thought") {
+		if (type === "thought" && !preserveThoughts) {
 			const signature = stepSignature(item);
 			if (signature) normalized.push({ type: "thought", signature });
 		} else if (type === "model_output") {
@@ -444,17 +474,17 @@ function buildReplaySteps(
 		} else {
 			const step = sanitizeJsonStep(item, type);
 			if (!step) continue;
-			if (isSearchStepType(type)) {
+			if (isServerStepType(type)) {
 				const fallback =
-					findMatchingSearchStep(streamedSearch, step, searchCursor) ??
-					streamedSearch[searchCursor];
-				if (fallback) {
+					findMatchingServerStep(streamedServerSteps, step, serverCursor) ??
+					streamedServerSteps[serverCursor];
+				if (fallback?.type === type) {
 					for (const [key, value] of Object.entries(fallback)) {
 						if (key !== "type" && step[key] === undefined)
 							step[key] = cloneJsonValue(value);
 					}
 				}
-				searchCursor++;
+				serverCursor++;
 			}
 			normalized.push(step);
 		}
@@ -466,7 +496,7 @@ function buildReplaySteps(
 			: undefined;
 }
 
-function findMatchingSearchStep(
+function findMatchingServerStep(
 	streamed: readonly ReplayStep[],
 	target: ReplayStep,
 	startIndex: number,

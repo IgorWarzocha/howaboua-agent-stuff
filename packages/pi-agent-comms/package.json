@@ -40,7 +40,7 @@
   },
   "scripts": {
     "build": "node scripts/build-viewer.mjs",
-    "check": "bun run lint && bun run typecheck",
+    "check": "bun run lint && bun run typecheck && node --test tests/window-context.test.mjs",
     "lint": "bun run format:check && oxlint --type-aware",
     "format": "oxfmt --write '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
     "typecheck": "tsrs --noEmit --fast",
@@ -52,8 +52,8 @@
     "@earendil-works/pi-schema": "1.10.0",
     "@howaboua/agent-comms-core": "0.0.4",
     "better-sqlite3": "13.2.0",
-    "dompurify": "3.5.0",
-    "marked": "18.2.1",
+    "dompurify": "3.5.1",
+    "marked": "18.4.2",
     "unicode-case-folding": "1.1.2"
   },
   "devDependencies": {

@@ -30,6 +30,7 @@
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.10.0",
     "@earendil-works/pi-coding-agent": ">=1.10.0",
+    "@earendil-works/pi-tui": ">=1.10.0",
     "@howaboua/pi-codex-conversion": ">=5.5.0"
   },
   "peerDependenciesMeta": {
@@ -41,10 +42,11 @@
     "@earendil-works/pi-agent-core": "1.10.0",
     "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0",
     "@howaboua/pi-codex-conversion": "5.5.0",
     "@howaboua/pi-codex-wire": "0.2.0",
-    "@types/node": "26.6.11",
-    "tsrs": "7.1.0-beta.tsrs7",
+    "@types/node": "26.6.12",
+    "tsrs": "7.1.0",
     "typescript": "7.0.2"
   },
   "repository": {

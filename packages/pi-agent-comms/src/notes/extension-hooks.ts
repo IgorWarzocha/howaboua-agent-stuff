@@ -1,9 +1,14 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import type { NotesActivation } from "./activation.js";
 import type { NotesOwner } from "./bridge.js";
 import { NESTED_NOTE_OUTCOME, type NestedNoteOutcome } from "./fresh-notes.js";
 import { registerNotesCompactionIntegration } from "./integrations.js";
 import type { NotesLifecycle } from "./lifecycle.js";
+import { restoreRoleGuidance } from "./model-roles.js";
 import type { registerNoteSaveMarkers } from "./note-save-marker.js";
 import { isNoteSave } from "./query-input.js";
 import type { WindowCheckpoints } from "./window-checkpoint.js";
@@ -137,19 +142,37 @@ export function registerNotesHooks(
 				}
 			: undefined;
 	});
-	pi.on("context", (event, ctx) => {
+	// Pi shares one context per emitContext. The first host or Notes itself
+	// projects once; later handlers must keep intervening edits, not replay the cut.
+	const projected = new WeakSet<ExtensionContext>();
+	const project = (ctx: ExtensionContext, messages: AgentMessage[]) => {
+		if (projected.has(ctx)) return messages;
 		try {
 			if (lifecycle.active)
 				markers.bookmark(ctx, lifecycle.windows.current?.currentWindowId);
 			const branch = ctx.sessionManager.getBranch();
-			return {
-				messages: owner.projectMessages(event.messages, branch),
-			};
+			const result = owner.projectMessages(
+				lifecycle.active ? restoreRoleGuidance(messages, branch) : messages,
+				branch,
+			);
+			projected.add(ctx);
+			return result;
 		} catch (error) {
 			ctx.abort();
 			throw error;
 		}
-	});
+	};
+	const stopProjection = pi.events.on(
+		"pi-notes-compaction:context:v1",
+		(request) => {
+			if (request && typeof request === "object")
+				Object.assign(request, { project });
+		},
+	);
+	pi.on("session_shutdown", () => stopProjection());
+	pi.on("context_with_system", (event, ctx) => ({
+		messages: project(ctx, event.messages),
+	}));
 	const prepareContextWindow = registerNotesCompactionIntegration(
 		pi,
 		activation,

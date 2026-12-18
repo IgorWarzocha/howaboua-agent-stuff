@@ -19,6 +19,7 @@ import { GeminiHangup } from "./hangup.ts";
 import { GeminiHostUpdates } from "./host-updates.ts";
 import { GeminiLiveSession, type RecoveryLoss } from "./live-session.ts";
 import { geminiConversationConfig } from "./setup-config.ts";
+import { geminiInputTranscription } from "./transcription.ts";
 
 interface ConversationEffects {
 	status(status: "listening" | "speaking" | "reconnecting"): void;
@@ -171,6 +172,10 @@ export class GeminiConversation {
 			reply: (message) => this.session?.reply(message),
 			fail: this.effects.fail,
 		});
+		const inputAudioTranscription = geminiInputTranscription(
+			this.config,
+			"conversation",
+		);
 		const session = new GeminiLiveSession({
 			key,
 			manualActivity: this.config.activityDetection === "manual",
@@ -182,7 +187,7 @@ export class GeminiConversation {
 					summary,
 					Boolean(recovering && !handle),
 				),
-				inputAudioTranscription: {},
+				inputAudioTranscription,
 				outputAudioTranscription: {},
 				contextWindowCompression: { slidingWindow: {} },
 				tools: [{ functionDeclarations: functionDeclarations(tools) }],

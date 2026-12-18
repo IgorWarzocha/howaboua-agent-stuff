@@ -79,7 +79,15 @@ Pi's footer shows cache percentage. Enable **Codex diagnostics** under `/openai-
 
 `/openai-codex usage analyse` asks your agent to inspect longer-term trends and reasoning levels. Tracking is local and stores no conversation content. The first view imports available session costs, but cannot recover missing calls or exact historical reset times.
 
-When ordinary quota runs out, eligible accounts may receive **Luna Reserve**. The extension switches only after backend authorisation and asks you to send `continue`. It does not redeem reset credits automatically. Your original model returns after ordinary quota recovers, unless you choose another model first.
+When ordinary quota runs out, eligible accounts may receive **Luna Reserve**. The extension switches only after backend authorisation and asks you to send `continue`. Reserve never spends a reset credit. Your original model returns after ordinary quota recovers, unless you choose another model first.
+
+### Expiring reset credits
+
+In `/openai-codex openai`, set **Auto-redeem resets** globally. **Off** (default) cancels scheduled resets. **Pi** needs Pi to stay open. **System** schedules a job that can run after Pi closes. Set **Before expiry** to 1 hour, 30 minutes, 15 minutes (default) or 5 minutes. If you enable it inside that window, Pi attempts redemption immediately, regardless of quota left.
+
+Pi discovers credits at startup, when you enable scheduling and through usage updates. It doesn't poll while closed. Each job targets one credit on the original account. If the saved OpenAI Codex access token has expired, the job asks Pi to refresh it, even when Pi is closed. A failed refresh, a sleeping machine or a stopped scheduler can cause a missed reset.
+
+System uses a Linux systemd user timer, a macOS launchd calendar job (rounded up to the next minute) or Windows Task Scheduler. The user scheduler must be running. Reopen Pi after a reboot, logout or moving the extension to restore missing jobs. Switch to Off before uninstalling.
 
 ## Models and providers
 

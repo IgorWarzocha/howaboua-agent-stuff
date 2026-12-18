@@ -1,3 +1,4 @@
+import { projectNotesContext } from "@howaboua/pi-codex-wire/developer-context";
 import type {
 	CompactionEntry,
 	ExtensionAPI,
@@ -135,18 +136,17 @@ export function createCodexCompactionLifecycle(
 	});
 	pi.on("context_with_system", async (event, ctx) => {
 		try {
-			await captureNativeCompactionContext(
-				event.messages,
-				ctx,
-				state,
-				(entry) => canReplay(ctx, entry),
+			const messages = projectNotesContext(pi, ctx, event.messages);
+			await captureNativeCompactionContext(messages, ctx, state, (entry) =>
+				canReplay(ctx, entry),
 			);
-			if (event.messages.some(isProviderContextExcludedMessage))
+			if (messages.some(isProviderContextExcludedMessage))
 				return {
-					messages: event.messages.filter(
+					messages: messages.filter(
 						(message) => !isProviderContextExcludedMessage(message),
 					),
 				};
+			return { messages };
 		} catch (error) {
 			ctx.abort();
 			throw error;

@@ -14,7 +14,7 @@ Requires the latest Pi release and Node.js 22.19 or newer. Install `@howaboua/pi
 
 Start Pi without `--no-skills`. Better Skills hides catalog advertising from the system prompt while preserving Pi's native `/skill:<name>` commands. The model discovers and reads the loaded catalog on demand through `skills`.
 
-Remove `--no-skills` from an existing wrapper or alias. An additional catalog-clearing `before_agent_start` hook is no longer needed.
+The first turn records the available skill names without sending the catalog to the model. Add a skill to your Pi skills directory or a trusted project's skill directories and the agent can read it on the next turn. No reload needed. Codex gets a developer message announcing the addition without changing the original prompt or loading the skill instructions.
 
 ## Use
 

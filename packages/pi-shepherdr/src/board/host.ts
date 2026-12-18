@@ -19,12 +19,14 @@ import {
 	saveBinding,
 	saveChild,
 } from "./records.js";
+import { registerSwarm } from "./swarm.js";
 
 /** Private fleet adapter: spawning and attachment policy never enters the shared engine. */
 export class AgentBoard {
 	readonly membership: BoardMembership;
 	private readonly pi: ExtensionAPI;
 	private runtime: BoardRuntime | undefined;
+	private activeSwarm: ReturnType<typeof registerSwarm>;
 	private failure: Error | undefined;
 	private context: ExtensionContext | undefined;
 	private constructor(pi: ExtensionAPI, fleet: AgentFleet) {
@@ -100,6 +102,7 @@ export class AgentBoard {
 					},
 				});
 				this.runtime = runtime;
+				this.activeSwarm = registerSwarm(pi, fleet, runtime);
 				this.failure = undefined;
 			},
 			(error) => {
@@ -121,6 +124,9 @@ export class AgentBoard {
 	}
 	requireAvailable() {
 		this.owner();
+	}
+	get swarm() {
+		return this.activeSwarm;
 	}
 	enabled(ctx: ExtensionContext | undefined) {
 		return this.runtime?.enabled(ctx) ?? false;

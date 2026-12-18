@@ -19,6 +19,7 @@ import { supportsMidConvoSystemMessages } from "./model.ts";
 
 import {
 	hasToolkitTurnHost,
+	projectNotesContext,
 	recordCodexContextBriefings,
 	registerDeveloperMessagePreparation,
 	registerProviderContextBriefingHost,
@@ -108,12 +109,18 @@ export function registerGoogleDeveloperMessages(pi: ExtensionAPI): void {
 	pi.on("context_with_system", async (event, ctx) => {
 		if (hasToolkitTurnHost(pi) || !supportsMidConvoSystemMessages(ctx.model))
 			return undefined;
-		const leafBefore = ctx.sessionManager.getLeafId();
-		let messages = projectContextMessages(ctx, event.messages);
-		await recordCodexContextBriefings(pi, ctx, undefined, messages);
-		if (ctx.sessionManager.getLeafId() !== leafBefore)
-			messages = projectContextMessages(ctx, event.messages);
-		return { messages: promoteDeveloperMessages(messages) };
+		try {
+			const selected = projectNotesContext(pi, ctx, event.messages);
+			const leafBefore = ctx.sessionManager.getLeafId();
+			let messages = projectContextMessages(ctx, selected);
+			await recordCodexContextBriefings(pi, ctx, undefined, messages);
+			if (ctx.sessionManager.getLeafId() !== leafBefore)
+				messages = projectContextMessages(ctx, selected);
+			return { messages: promoteDeveloperMessages(messages) };
+		} catch (error) {
+			ctx.abort();
+			throw error;
+		}
 	});
 	pi.on("session_shutdown", () => {
 		stopHost();

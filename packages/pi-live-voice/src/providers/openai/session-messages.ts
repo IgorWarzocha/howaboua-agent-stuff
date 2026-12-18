@@ -3,6 +3,13 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { supportsNativeAudio } from "../../native-audio/submission.ts";
+import {
+	removeNativeAudio,
+	retainNativeAudio,
+	saveNativeAudio,
+} from "../../native-audio/storage.ts";
+import { nativeAudioWav } from "../../native-audio/wav.ts";
 import type { LanPlaybackDiagnostics } from "../../lan/bridge.ts";
 import { trySendCodexDeveloperCustomMessage } from "../../shared/pcc-bridges.ts";
 import { CANCELLED, interruptible } from "./cancellation.ts";
@@ -31,7 +38,7 @@ import {
 	VOICE_CONTEXT_MESSAGE_TYPE,
 } from "./ui.ts";
 
-const REALTIME_VOICE_TAIL_CONTEXT_TYPE = "codex-realtime-voice-tail";
+const REALTIME_TRANSCRIPT_CONTEXT_TYPE = "codex-realtime-voice-tail";
 
 export interface CodexVoiceSessionMessageCallbacks {
 	canDelegate(): boolean;
@@ -171,12 +178,36 @@ export class CodexVoiceSessionMessages {
 		this.compactionBarrier = undefined;
 	}
 
+	retainTranscriptChunk(transcript: string): boolean {
+		// While streaming Pi defers non-triggering messages until after the turn.
+		// Keep speech in the next handoff instead, so steering cannot overtake it.
+		if (
+			!this.context?.isIdle() ||
+			this.piTurnActive ||
+			this.pendingDelegations.size ||
+			this.compactionBarrier ||
+			this.refreshBarriers.size ||
+			!this.callbacks.canDelegate()
+		)
+			return false;
+		this.pi.sendMessage(
+			{
+				customType: REALTIME_TRANSCRIPT_CONTEXT_TYPE,
+				content: renderRealtimeUserInput("", transcript),
+				display: false,
+				details: {},
+			},
+			{ triggerTurn: false },
+		);
+		return true;
+	}
+
 	retainTranscriptTail(transcriptDelta: string): void {
 		const piTurnActive =
 			this.piTurnActive || (this.context ? !this.context.isIdle() : false);
 		this.pi.sendMessage(
 			{
-				customType: REALTIME_VOICE_TAIL_CONTEXT_TYPE,
+				customType: REALTIME_TRANSCRIPT_CONTEXT_TYPE,
 				content: renderRealtimeTranscriptTail(transcriptDelta),
 				display: false,
 				details: {},
@@ -274,7 +305,25 @@ export class CodexVoiceSessionMessages {
 		}
 		const signal = this.delegationAbortController.signal;
 		let deliveryStarted = false;
+		let clip: Awaited<ReturnType<typeof saveNativeAudio>> | undefined;
 		try {
+			signal.throwIfAborted();
+			// Stage before admission. Saving a clip must not create an await between
+			// admission and steering, nor stop the transcript when storage fails.
+			if (turn.callerAudio && supportsNativeAudio(this.pi, ctx)) {
+				try {
+					clip = await saveNativeAudio(nativeAudioWav(turn.callerAudio));
+				} catch {
+					signal.throwIfAborted();
+					ctx.ui.notify(
+						"Could not save live audio. Sending the transcript only.",
+						"warning",
+					);
+				}
+				signal.throwIfAborted();
+				if (generation !== this.contextGeneration || this.context !== ctx)
+					return;
+			}
 			for (;;) {
 				const barrier =
 					this.compactionBarrier?.promise ??
@@ -291,11 +340,24 @@ export class CodexVoiceSessionMessages {
 				signal.throwIfAborted();
 			signal.throwIfAborted();
 			if (generation !== this.contextGeneration || this.context !== ctx) return;
+			let content = renderRealtimeUserInput(turn.input, turn.transcriptDelta);
+			if (clip && supportsNativeAudio(this.pi, ctx)) {
+				try {
+					retainNativeAudio(clip.id);
+					content += "\n" + clip.token;
+					clip = undefined;
+				} catch {
+					ctx.ui.notify(
+						"Could not retain live audio. Sending the transcript only.",
+						"warning",
+					);
+				}
+			}
 			deliveryStarted = true;
-			const id = turn.delegationId;
+			const { delegationId: id, input } = turn;
 			// Pi consumes queued steering at message_start, after the previous answer.
 			this.pendingDelegations.set(id, () =>
-				this.callbacks.onDelegation(id, turn.input, source),
+				this.callbacks.onDelegation(id, input, source),
 			);
 			this.piTurnActive = true;
 			this.callbacks.onWorking();
@@ -303,7 +365,7 @@ export class CodexVoiceSessionMessages {
 			this.pi.sendMessage(
 				{
 					customType: REALTIME_DELEGATION_MESSAGE_TYPE,
-					content: renderRealtimeUserInput(turn.input, turn.transcriptDelta),
+					content,
 					display: false,
 					details: {
 						input: turn.input,
@@ -346,6 +408,8 @@ export class CodexVoiceSessionMessages {
 				);
 			} catch {}
 			return;
+		} finally {
+			if (clip) await removeNativeAudio(clip.id).catch(() => {});
 		}
 		this.pi.appendEntry<RealtimeVoiceMessageDetails>(
 			REALTIME_DELEGATION_MESSAGE_TYPE,

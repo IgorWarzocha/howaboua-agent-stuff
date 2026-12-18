@@ -17,6 +17,9 @@ import {
 
 const labels = {
 	model: "Voice model",
+	liveVoice: "Primary voice",
+	liveAlternateVoice: "Alternate voice",
+	speechEagerness: "Speech eagerness",
 	realtimeVoice: "Primary voice",
 	realtimeAlternateVoice: "Alternate voice",
 	v3Voice: "Primary voice",
@@ -26,8 +29,6 @@ const labels = {
 	apiProvider: "Pi API provider",
 	contextModel: "Context summary model",
 	contextReasoning: "Summary reasoning",
-	taskDelegationModel: "Task rewrite model",
-	taskDelegationReasoning: "Task reasoning",
 	reasoning: "Voice reasoning",
 	speed: "Speech speed",
 	language: "Transcription language",
@@ -37,6 +38,7 @@ const labels = {
 	autoResumeRealtime: "Resume dropped calls",
 	refreshRealtimeAfterCompaction: "Refresh voice after compaction",
 	delegationAcknowledgements: "Acknowledge delegated tasks",
+	liveDelegation: "Send the latest spoken turn to Astra (up to 5 minutes)",
 	forwardReasoningSummaries: "Forward reasoning summaries",
 	...geminiLabels,
 };
@@ -48,10 +50,15 @@ const textKeys = [
 	...Object.keys(geminiPlaceholders),
 ];
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const isPiModelKey = (key) =>
-	key === "contextModel" || key === "taskDelegationModel";
-const rewritesTasks = (model) =>
-	model === "codex-live-1.1" || model === "api-live-1.1";
+const canDelegateAudio = (data, model) =>
+	data.provider === "openai" &&
+	(model === "codex-live-1.1" || model === "api-live-1.1");
+const canSetSpeechEagerness = (data, model) =>
+	data.provider === "openai" &&
+	model === "api-live-1.1" &&
+	data.editableKeys.includes("speechEagerness") &&
+	Array.isArray(data.catalogs.speechEagernessLevels) &&
+	data.catalogs.speechEagernessLevels.length > 0;
 const sameTarget = (a, b) =>
 	a && b && a.provider === b.provider && a.machine === b.machine;
 
@@ -97,8 +104,8 @@ function parseSnapshot(data, target) {
 	}
 	for (const key of data.editableKeys) {
 		const value = data.config[key];
-		if (isPiModelKey(key)) {
-			if (readModelReference(key, data) === null)
+		if (key === "contextModel") {
+			if (readModelReference(data) === null)
 				throw new Error(
 					"The host returned an invalid value for " + labels[key] + ".",
 				);
@@ -123,14 +130,13 @@ export class HostSettings {
 		this.error = this.message = null;
 		this.choices = {};
 		this.inputs = {};
-		this.models = {};
 		const changed = (cx) => {
 			this.message = null;
 			cx.notify();
 		};
 		for (const [key, label] of Object.entries(labels)) {
-			if (isPiModelKey(key))
-				this.models[key] = new ModelChoice(key, label, cx, changed);
+			if (key === "contextModel")
+				this.contextModel = new ModelChoice(label, cx, changed);
 			else this.choices[key] = new Choice("voice-host-" + key, label, cx);
 		}
 		for (const key of textKeys) {
@@ -189,8 +195,13 @@ export class HostSettings {
 		const gemini = this.loaded.provider === "gemini";
 		for (const key of this.loaded.editableKeys) {
 			if (
-				(key === "taskDelegationModel" || key === "taskDelegationReasoning") &&
-				!rewritesTasks(this.draft.model)
+				key === "liveDelegation" &&
+				!canDelegateAudio(this.loaded, this.draft.model)
+			)
+				continue;
+			if (
+				key === "speechEagerness" &&
+				!canSetSpeechEagerness(this.loaded, this.draft.model)
 			)
 				continue;
 			if (
@@ -199,9 +210,8 @@ export class HostSettings {
 				automaticOnly(key)
 			)
 				continue;
-			let value = isPiModelKey(key)
-				? this.models[key].value()
-				: this.draft[key];
+			let value =
+				key === "contextModel" ? this.contextModel.value() : this.draft[key];
 			if (gemini) value = geminiPatchValue(key, value);
 			if (key === "speed" || key === "silenceSeconds") {
 				value = String(value).trim() === "" ? NaN : Number(value);
@@ -266,9 +276,8 @@ export class HostSettings {
 				if (sameTarget(target, hostTarget())) {
 					this.loaded = data;
 					this.draft = { ...data.config };
-					for (const key of data.editableKeys) {
-						if (isPiModelKey(key)) this.models[key].load(data);
-					}
+					if (data.editableKeys.includes("contextModel"))
+						this.contextModel.load(data);
 					for (const key of textKeys)
 						this.inputs[key].set_value(String(data.config[key] ?? ""));
 					this.message = save
@@ -299,8 +308,8 @@ export class HostSettings {
 		const options = (key, values) => {
 			if (!Array.isArray(values)) return [];
 			const modelLabels = {
-				"codex-live-1.1": "Codex Live (OAuth)",
-				"api-live-1.1": "GPT Live 1.1 (API)",
+				"codex-live-1.1": "Codex Live 1.2 (OAuth)",
+				"api-live-1.1": "GPT Live 1.2 (API)",
 				"realtime-2.1": "GPT Realtime 2.1 (API)",
 				"realtime-2.1-mini": "GPT Realtime 2.1 Mini (API)",
 			};
@@ -333,8 +342,6 @@ export class HostSettings {
 			!data.editableKeys.includes(key)
 				? div()
 				: inputField(this.inputs[key], label, locked);
-		const modelChoice = (key) =>
-			data.editableKeys.includes(key) ? this.models[key].render(locked) : div();
 		const check = (key) =>
 			Checkbox.new("voice-host-" + key)
 				.accessibility_label(labels[key])
@@ -385,12 +392,21 @@ export class HostSettings {
 					draft: this.draft,
 					field,
 					choice: renderChoice,
+					check,
 					row,
 				});
 			if (data.provider === "grok")
 				return row(
 					choice("voice", "voices"),
 					choice("alternateVoice", "voices"),
+				);
+			if (
+				this.draft.model === "api-live-1.1" &&
+				data.editableKeys.includes("liveVoice")
+			)
+				return row(
+					choice("liveVoice", "liveVoices"),
+					choice("liveAlternateVoice", "liveVoices"),
 				);
 			return codex
 				? row(choice("v3Voice", "voices"), choice("v3AlternateVoice", "voices"))
@@ -459,6 +475,9 @@ export class HostSettings {
 							),
 					)
 					.child(voiceFields())
+					.when(canSetSpeechEagerness(data, this.draft.model), (el) =>
+						el.child(choice("speechEagerness", "speechEagernessLevels")),
+					)
 					.when(data.provider === "grok", (el) =>
 						el
 							.child(
@@ -470,16 +489,11 @@ export class HostSettings {
 					.when(data.provider !== "gemini", (el) =>
 						el.child(section("Pi context")),
 					)
-					.child(modelChoice("contextModel"))
+					.when(data.editableKeys.includes("contextModel"), (el) =>
+						el.child(this.contextModel.render(locked)),
+					)
 					.when(data.provider !== "gemini", (el) =>
 						el.child(choice("contextReasoning", "contextReasoningLevels")),
-					)
-					.when(rewritesTasks(this.draft.model), (el) =>
-						el
-							.child(modelChoice("taskDelegationModel"))
-							.child(
-								choice("taskDelegationReasoning", "contextReasoningLevels"),
-							),
 					)
 					.when(data.provider !== "gemini", (el) =>
 						el.child(section("Behaviour")).child(
@@ -490,6 +504,8 @@ export class HostSettings {
 										.filter(
 											(key) =>
 												typeof this.draft[key] === "boolean" &&
+												(key !== "liveDelegation" ||
+													canDelegateAudio(data, this.draft.model)) &&
 												(key !== "webSearch" || !codex),
 										)
 										.map(check),

@@ -516,6 +516,17 @@ parentPort?.on("message", (message: VmCommand) => {
 		send({ kind: "heapSample", heapUsedBytes: process.memoryUsage().heapUsed });
 		return;
 	}
+	if (message.kind === "cancel") {
+		if (active !== message.run || closing) return;
+		// Unblock the host wait and reject the guest promises. Let quiescent
+		// drain catch/finally before reusing the context; refuse new effects.
+		closing = true;
+		control.fail("VM Code cancelled");
+		for (const call of resolvers.values()) call.resolve();
+		resolvers.clear();
+		calls.clear();
+		return;
+	}
 	if (message.kind === "run")
 		void run(message).catch((error) => finish({ error: scriptError(error) }));
 	else reply(message);

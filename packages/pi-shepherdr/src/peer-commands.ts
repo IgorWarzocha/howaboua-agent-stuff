@@ -25,9 +25,26 @@ export function createPeerCommands(pi: ExtensionAPI) {
 			run: (ctx: ExtensionCommandContext) => Promise<void>;
 		}
 	>();
-	pi.on("session_shutdown", () => pending.clear());
-	const available = (configured?: Record<string, string>) => {
-		let allowed: Record<string, string>;
+	let afterTurn: (() => void) | undefined;
+	pi.on("session_shutdown", () => {
+		afterTurn = undefined;
+		pending.clear();
+	});
+	pi.on("agent_settled", ({ aborted }) => {
+		const submit = afterTurn;
+		afterTurn = undefined;
+		if (!aborted) submit?.();
+	});
+	function submitBuiltin(
+		ctx: ExtensionContext,
+		run: (ctx: ExtensionCommandContext) => Promise<void>,
+	) {
+		const token = randomUUID();
+		pending.set(token, { session: ctx.sessionManager.getSessionFile(), run });
+		pi.sendUserMessage(`/herdr ${token}`, { expandPromptTemplates: true });
+	}
+	const available = (configured?: Record<string, string> | "local") => {
+		let allowed: Record<string, string> | "local";
 		try {
 			allowed = configured ?? readExtensionCommands();
 		} catch {
@@ -36,14 +53,19 @@ export function createPeerCommands(pi: ExtensionAPI) {
 			);
 		}
 		return Object.entries(builtins)
+			.filter(([name]) => allowed !== "local" || name !== "quit")
 			.map(([name, description]) => ({ name, description }))
 			.concat(
 				pi.getCommands().flatMap((entry) => {
+					if (
+						entry.source !== "extension" ||
+						Object.hasOwn(builtins, entry.name)
+					)
+						return [];
+					if (allowed === "local")
+						return [{ name: entry.name, description: entry.description ?? "" }];
 					const description = allowed[entry.name];
-					return entry.source === "extension" &&
-						Object.hasOwn(allowed, entry.name) &&
-						description !== undefined &&
-						!Object.hasOwn(builtins, entry.name)
+					return Object.hasOwn(allowed, entry.name) && description !== undefined
 						? [{ name: entry.name, description }]
 						: [];
 				}),
@@ -51,16 +73,22 @@ export function createPeerCommands(pi: ExtensionAPI) {
 	};
 	return {
 		available,
-		closeIdle(
-			ctx: ExtensionContext,
-			run: (ctx: ExtensionCommandContext) => Promise<void>,
-		): void {
-			const token = randomUUID();
-			pending.set(token, {
-				session: ctx.sessionManager.getSessionFile(),
-				run,
-			});
-			pi.sendUserMessage(`/herdr ${token}`, { expandPromptTemplates: true });
+		submitBuiltin,
+		queueSelf(text: string, ctx: ExtensionContext) {
+			const [name, args] = parseCommand(text);
+			if (name === "quit")
+				throw new Error("Cannot quit the current Pi session");
+			if (afterTurn)
+				throw new Error("A command is already queued for this turn");
+			if (Object.hasOwn(builtins, name)) {
+				const run = prepareBuiltin(pi, name, args, ctx);
+				afterTurn = () => submitBuiltin(ctx, run);
+			} else {
+				if (!pi.getCommands().some((entry) => entry.name === name))
+					throw new Error("Unknown session command, skill or prompt template");
+				afterTurn = () =>
+					pi.sendUserMessage(text, { expandPromptTemplates: true });
+			}
 		},
 		async handle(args: string, ctx: ExtensionCommandContext): Promise<boolean> {
 			const intent = pending.get(args);
@@ -75,25 +103,14 @@ export function createPeerCommands(pi: ExtensionAPI) {
 			text: string,
 			ctx: ExtensionContext,
 		): { command: boolean; submit: () => void } {
-			const space = text.indexOf(" ");
-			const name = text.slice(1, space < 0 ? undefined : space);
-			const args = space < 0 ? "" : text.slice(space + 1).trim();
+			const [name, args] = parseCommand(text);
 			if (Object.hasOwn(builtins, name)) {
 				if (name !== "quit" && !ctx.isIdle())
 					throw new Error("Target is busy; retry after it settles");
 				const run = prepareBuiltin(pi, name, args, ctx);
 				return {
 					command: true,
-					submit: () => {
-						const token = randomUUID();
-						pending.set(token, {
-							session: ctx.sessionManager.getSessionFile(),
-							run,
-						});
-						pi.sendUserMessage(`/herdr ${token}`, {
-							expandPromptTemplates: true,
-						});
-					},
+					submit: () => submitBuiltin(ctx, run),
 				};
 			}
 			const commands = pi.getCommands();
@@ -126,6 +143,14 @@ export function createPeerCommands(pi: ExtensionAPI) {
 			};
 		},
 	};
+}
+
+function parseCommand(text: string) {
+	const space = text.indexOf(" ");
+	return [
+		text.slice(1, space < 0 ? undefined : space),
+		space < 0 ? "" : text.slice(space + 1).trim(),
+	] as const;
 }
 
 function prepareBuiltin(

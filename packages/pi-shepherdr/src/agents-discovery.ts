@@ -77,7 +77,7 @@ export async function describeAgentsActions(
 			watch:
 				"Spawn, delegate or enabled:true → report subsequent work until disabled or closed. enabled:false → stop reports, not work",
 			slash:
-				"Leading / runs a target command without waiting for task completion. Close a finished worker with send /quit",
+				"Leading / runs a target command. Own terminal: read or send one slash message per turn, runs after settlement unless aborted; no /quit. Close a finished worker with send /quit",
 			reuse:
 				"Keep each agent until task verified complete; corrections→same agent; next phase (e.g. exploration→implementation)→MAY ask same worker to switch roles via new_context({role}) in place to keep its notes/history instead of /quit+respawn. Unrelated task→new agent; reviews independent",
 			...(profiles.has("general")

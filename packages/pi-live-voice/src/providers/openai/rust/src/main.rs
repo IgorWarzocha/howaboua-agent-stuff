@@ -1,5 +1,6 @@
 mod audio;
 mod codex_audio;
+mod delegation_audio;
 mod playout;
 mod protocol;
 mod resample;
@@ -30,7 +31,18 @@ async fn main() -> Result<()> {
     let writer_task = tokio::spawn(async move {
         let mut stdout = tokio::io::stdout();
         while let Some(event) = events_rx.recv().await {
-            let mut line = match serde_json::to_vec(&event) {
+            let encoded = if matches!(
+                event,
+                Event::Data {
+                    caller_audio: Some(_),
+                    ..
+                }
+            ) {
+                tokio::task::spawn_blocking(move || serde_json::to_vec(&event)).await?
+            } else {
+                serde_json::to_vec(&event)
+            };
+            let mut line = match encoded {
                 Ok(line) => line,
                 Err(error) => {
                     eprintln!("voice event encoding failed: {error}");
@@ -42,6 +54,7 @@ async fn main() -> Result<()> {
                 break;
             }
         }
+        Ok::<_, tokio::task::JoinError>(())
     });
     events_tx
         .send(Event::Ready {
@@ -63,6 +76,26 @@ async fn main() -> Result<()> {
                 Command::StartV3 {
                     microphone,
                     speaker,
+                    capture_delegation_audio,
+                } => {
+                    stop(&mut session).await?;
+                    events_tx
+                        .send(Event::State {
+                            state: "connecting",
+                        })
+                        .await?;
+                    let (created, sdp) = v3::V3Session::create_devices(
+                        microphone,
+                        speaker,
+                        capture_delegation_audio,
+                        events_tx.clone(),
+                    )
+                    .await?;
+                    session = Session::V3(Box::new(created));
+                    events_tx.send(Event::Offer { sdp }).await?;
+                }
+                Command::StartV3Bridge {
+                    capture_delegation_audio,
                 } => {
                     stop(&mut session).await?;
                     events_tx
@@ -71,19 +104,8 @@ async fn main() -> Result<()> {
                         })
                         .await?;
                     let (created, sdp) =
-                        v3::V3Session::create_devices(microphone, speaker, events_tx.clone())
+                        v3::V3Session::create_bridge(capture_delegation_audio, events_tx.clone())
                             .await?;
-                    session = Session::V3(Box::new(created));
-                    events_tx.send(Event::Offer { sdp }).await?;
-                }
-                Command::StartV3Bridge => {
-                    stop(&mut session).await?;
-                    events_tx
-                        .send(Event::State {
-                            state: "connecting",
-                        })
-                        .await?;
-                    let (created, sdp) = v3::V3Session::create_bridge(events_tx.clone()).await?;
                     session = Session::V3(Box::new(created));
                     events_tx.send(Event::Offer { sdp }).await?;
                 }
@@ -222,7 +244,7 @@ async fn main() -> Result<()> {
     }
     stop(&mut session).await?;
     drop(events_tx);
-    writer_task.await?;
+    writer_task.await??;
     Ok(())
 }
 

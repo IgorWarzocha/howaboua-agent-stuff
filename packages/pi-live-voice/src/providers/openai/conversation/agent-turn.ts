@@ -1,24 +1,21 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type {
 	RealtimeDelegationHandoff,
-	RealtimeHandoffChannel,
 	RealtimePiInputBehavior,
 } from "./handoff.ts";
 
 interface AgentTurnCallbacks {
-	sendContext(channel: RealtimeHandoffChannel, text: string): void;
 	completedOutputs(): number;
 	hasPendingOutput(): boolean;
 	onListening(): void;
 	onEndCall(): void;
 }
 
-/** Routes Pi output and owns end intent tied to a delegated result. */
+/** Routes Pi output and owns public Realtime end-of-call playback. */
 export class ConversationAgentTurn {
 	private readonly handoff: RealtimeDelegationHandoff;
 	private readonly callbacks: AgentTurnCallbacks;
 	private ending = false;
-	private endAfterResult: { id: string; active: boolean } | undefined;
 	private endingOutput = 0;
 
 	constructor(
@@ -37,26 +34,20 @@ export class ConversationAgentTurn {
 		return this.endingOutput;
 	}
 
-	requestEnd(finalOutputObserved = false, resultDelegationId?: string): void {
-		if (resultDelegationId) {
-			this.endAfterResult = { id: resultDelegationId, active: false };
-			this.callbacks.sendContext(
-				"commentary",
-				"The user wants the requested answer before ending the call. When its result arrives, speak the answer and a brief farewell.",
-			);
-		} else this.beginEnding(finalOutputObserved);
+	requestEnd(): void {
+		if (this.ending) return;
+		this.ending = true;
+		this.endingOutput = this.callbacks.completedOutputs() + 1;
+		this.handoff.clear();
+		this.callbacks.onEndCall();
 	}
 
 	interruptEnding(): void {
 		this.ending = false;
-		this.endAfterResult = undefined;
 	}
 
 	activateDelegation(id: string): void {
-		if (this.endAfterResult?.active && this.endAfterResult.id !== id)
-			this.endAfterResult = undefined;
 		this.handoff.activate(id);
-		if (this.endAfterResult?.id === id) this.endAfterResult.active = true;
 	}
 
 	agentStarted(): void {
@@ -67,16 +58,11 @@ export class ConversationAgentTurn {
 		input: unknown,
 		streamingBehavior?: RealtimePiInputBehavior,
 	): boolean {
-		const routed = this.handoff.piInput(input, streamingBehavior);
-		if (routed && streamingBehavior === undefined)
-			this.endAfterResult = undefined;
-		return routed;
+		return this.handoff.piInput(input, streamingBehavior);
 	}
 
 	piUserMessage(message: unknown): boolean {
-		const consumed = this.handoff.piUserMessage(message);
-		if (consumed) this.endAfterResult = undefined;
-		return consumed;
+		return this.handoff.piUserMessage(message);
 	}
 
 	streamAgentDelta(delta: string): void {
@@ -98,40 +84,17 @@ export class ConversationAgentTurn {
 		if (this.ending) return;
 		if (stopReason !== "stop") {
 			this.handoff.progress(content);
-			this.failDeferredEnding();
 			return;
 		}
 		this.handoff.result(content);
-		if (this.endAfterResult?.active && content.trim()) this.beginEnding(false);
 	}
 
 	settleAgentTurn(): void {
-		this.failDeferredEnding();
 		if (this.ending) {
 			this.handoff.clear();
 			return;
 		}
 		this.handoff.settle();
 		if (!this.callbacks.hasPendingOutput()) this.callbacks.onListening();
-	}
-
-	private failDeferredEnding(): void {
-		if (this.endAfterResult?.active) {
-			this.endAfterResult = undefined;
-			this.callbacks.sendContext(
-				"speakable",
-				"The requested answer did not complete. Tell the user it could not be finished and the call remains open; they can retry or stop the call.",
-			);
-		}
-	}
-
-	private beginEnding(finalOutputObserved: boolean): void {
-		if (this.ending) return;
-		this.endAfterResult = undefined;
-		this.ending = true;
-		this.endingOutput =
-			this.callbacks.completedOutputs() + (finalOutputObserved ? 0 : 1);
-		this.handoff.clear();
-		this.callbacks.onEndCall();
 	}
 }

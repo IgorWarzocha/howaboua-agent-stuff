@@ -38,11 +38,9 @@ export async function focusAgent(
 	const sessionFile = sessionPath(source);
 	if (!sessionFile)
 		throw new Error("Focus return needs a saved source session");
-	const panel = await resolvePiAgent(
-		runtime.client,
-		target,
-		runtime.local ? source.pane_id : "",
-	);
+	const panel = await resolvePiAgent(runtime.client, target);
+	if (runtime.local && panel.terminal_id === source.terminal_id)
+		throw new Error("Already in this Pi session");
 	if (
 		!sessionPath(panel) ||
 		panel.launch_pending ||

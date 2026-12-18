@@ -7,18 +7,20 @@ use std::time::Duration;
 const OPENAI_KEYS: &[&str] = &[
     "model",
     "apiProvider",
+    "liveVoice",
+    "liveAlternateVoice",
+    "speechEagerness",
     "realtimeVoice",
     "realtimeAlternateVoice",
     "v3Voice",
     "v3AlternateVoice",
     "contextModel",
     "contextReasoning",
-    "taskDelegationModel",
-    "taskDelegationReasoning",
     "webSearch",
     "autoResumeRealtime",
     "refreshRealtimeAfterCompaction",
     "delegationAcknowledgements",
+    "liveDelegation",
     "forwardReasoningSummaries",
 ];
 const GROK_KEYS: &[&str] = &[
@@ -35,6 +37,8 @@ const GROK_KEYS: &[&str] = &[
     "silenceSeconds",
 ];
 const GEMINI_KEYS: &[&str] = &[
+    "smartDictation",
+    "customVocabulary",
     "voice",
     "contextModel",
     "languageCode",
@@ -106,7 +110,12 @@ pub async fn save(loaded: &Loaded, request: Save) -> Result<Value> {
         request.patch.keys().all(|key| keys.contains(&key.as_str())),
         "This patch contains unsupported host settings; reload settings and use the available controls"
     );
-    let snapshot = exchange(&target, Some(loaded), Some(Value::Object(request.patch)))
+    let mut patch = request.patch;
+    if let Some(value) = patch.remove("liveDelegation") {
+        ensure!(value.is_boolean(), "Expected a live delegation toggle");
+        patch.insert("nativeAudio".into(), json!({ "liveDelegation": value }));
+    }
+    let snapshot = exchange(&target, Some(loaded), Some(Value::Object(patch)))
         .await
         .context("Host settings save was not confirmed; reload settings before retrying")?;
     normalize(loaded, snapshot)
@@ -148,7 +157,6 @@ fn normalize(loaded: &Loaded, snapshot: Value) -> Result<Value> {
     let source = snapshot["config"].as_object().context(
         "The selected host did not return a settings config; update its voice extension",
     )?;
-    let keys = editable(provider);
     if provider == Provider::Gemini {
         ensure!(
             source.get("voice").is_some_and(Value::is_string)
@@ -161,21 +169,30 @@ fn normalize(loaded: &Loaded, snapshot: Value) -> Result<Value> {
             "The selected host did not report a voice model; update its voice extension and reload settings"
         );
     }
-    let keys: Vec<_> = keys
-        .iter()
-        .copied()
-        .filter(|key| source.contains_key(*key))
-        .collect();
-    let config: Map<String, Value> = keys
-        .iter()
-        .map(|key| ((*key).to_owned(), source[*key].clone()))
-        .collect();
+    // Project only the editable toggle, never the rest of the global audio settings.
+    let mut config = Map::new();
+    let mut keys = Vec::new();
+    for &key in editable(provider) {
+        let value = if key == "liveDelegation" {
+            snapshot["config"]["nativeAudio"]
+                .get(key)
+                .filter(|v| v.is_boolean())
+        } else {
+            source.get(key)
+        };
+        if let Some(value) = value {
+            keys.push(key);
+            config.insert(key.to_owned(), value.clone());
+        }
+    }
     let names: &[&str] = match provider {
         Provider::Grok => &["voices", "models", "contextModels", "speeds"],
         Provider::Gemini => &["contextModels"],
         Provider::Openai => &[
             "voices",
             "voiceModels",
+            "liveVoices",
+            "speechEagernessLevels",
             "realtimeVoices",
             "contextModels",
             "contextReasoningLevels",

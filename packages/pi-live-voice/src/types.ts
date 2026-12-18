@@ -46,8 +46,8 @@ export const OPENAI_VOICE_MODELS = [
 export type OpenAIVoiceModel = (typeof OPENAI_VOICE_MODELS)[number];
 
 export const OPENAI_VOICE_MODEL_OPTIONS = {
-	"codex-live-1.1": { label: "Codex Live (OAuth)", kind: "codex" },
-	"api-live-1.1": { label: "GPT Live 1.1 (API)", kind: "live" },
+	"codex-live-1.1": { label: "Codex Live 1.2 (OAuth)", kind: "codex" },
+	"api-live-1.1": { label: "GPT Live 1.2 (API)", kind: "live" },
 	"realtime-2.1": { label: "GPT-Realtime-2.1 (API)", kind: "realtime" },
 	"realtime-2.1-mini": {
 		label: "GPT-Realtime-2.1 Mini (API)",
@@ -57,6 +57,55 @@ export const OPENAI_VOICE_MODEL_OPTIONS = {
 	OpenAIVoiceModel,
 	{ label: string; kind: "codex" | "live" | "realtime" }
 >;
+
+// GPT-Live and Realtime have separate catalogs, even with the same API key.
+// https://developers.openai.com/api/docs/guides/live-conversations#voice-options
+export const OPENAI_LIVE_VOICES = [
+	"aabha",
+	"bailin",
+	"beacon",
+	"bossa",
+	"brise",
+	"calandria",
+	"cinder",
+	"compas",
+	"delta",
+	"destello",
+	"flitz",
+	"gleam",
+	"halo",
+	"harema",
+	"hornero",
+	"juni",
+	"lino",
+	"luciernaga",
+	"meridian",
+	"nader",
+	"nira",
+	"noeul",
+	"nuri",
+	"orkun",
+	"pearl",
+	"quartz",
+	"ripple",
+	"sandeul",
+	"senda",
+	"shida",
+	"sillage",
+	"stone",
+	"tanyang",
+	"tempo",
+	"vesper",
+	"willow",
+	"yaz",
+	"yomna",
+] as const;
+type OpenAILiveVoice = (typeof OPENAI_LIVE_VOICES)[number];
+export const OPENAI_SPEECH_EAGERNESS_LEVELS = [
+	"low",
+	"medium",
+	"high",
+] as const;
 
 export const OPENAI_REALTIME_VOICES = [
 	"alloy",
@@ -82,8 +131,43 @@ export const OPENAI_V3_VOICES = [
 	"arbor",
 	"sol",
 	"cove",
+	"marin",
+	"aube",
+	"bubbie",
+	"haetsal",
+	"hanul",
+	"himari",
+	"leher",
+	"miko",
+	"neer",
+	"porto",
+	"rindo",
+	"rio",
+	"rivage",
+	"selva",
+	"sonna",
+	"tinta",
+	"viola",
 ] as const;
 export type OpenAIV3Voice = (typeof OPENAI_V3_VOICES)[number];
+
+export const OPENAI_VOICE_CHOICES = {
+	codex: {
+		primary: "v3Voice",
+		alternate: "v3AlternateVoice",
+		voices: OPENAI_V3_VOICES,
+	},
+	live: {
+		primary: "liveVoice",
+		alternate: "liveAlternateVoice",
+		voices: OPENAI_LIVE_VOICES,
+	},
+	realtime: {
+		primary: "realtimeVoice",
+		alternate: "realtimeAlternateVoice",
+		voices: OPENAI_REALTIME_VOICES,
+	},
+} as const;
 
 export const VOICE_CONTEXT_REASONING_LEVELS = [
 	"off",
@@ -115,6 +199,9 @@ export type OpenAIContextModelSetting = VoiceContextModel | "current" | null;
 export interface OpenAIVoiceSection {
 	model: OpenAIVoiceModel;
 	apiProvider: string;
+	liveVoice: OpenAILiveVoice;
+	speechEagerness: (typeof OPENAI_SPEECH_EAGERNESS_LEVELS)[number];
+	liveAlternateVoice: OpenAILiveVoice;
 	realtimeVoice: OpenAIRealtimeVoice;
 	realtimeAlternateVoice: OpenAIRealtimeVoice;
 	webSearch: boolean;
@@ -123,8 +210,6 @@ export interface OpenAIVoiceSection {
 	autoResumeRealtime: boolean;
 	audioSetupCompleted: boolean;
 	delegationAcknowledgements: boolean;
-	taskDelegationModel: string;
-	taskDelegationReasoning: VoiceContextReasoning;
 	inputDevice?: string | undefined;
 	outputDevice?: string | undefined;
 	customRustBinariesDir?: string | undefined;
@@ -186,8 +271,9 @@ export interface GrokVoiceSection {
 	speaker: string;
 }
 
-export const GEMINI_LIVE_MODEL = "gemini-4-live";
-export const GEMINI_TRANSCRIBE_MODEL = "gemini-3.5-transcribe-live";
+export const GEMINI_LIVE_MODEL = "gemini-live-1";
+export const GEMINI_TRANSCRIBE_MODEL = "gemini-transcribe-live-1";
+export const GEMINI_VOICE_AUDITION_URL = `https://aistudio.google.com/live?model=${GEMINI_LIVE_MODEL}`;
 
 export const GEMINI_THINKING_LEVELS = [
 	"",
@@ -220,6 +306,8 @@ export const GEMINI_TURN_COVERAGE = [
 ] as const;
 
 export interface GeminiVoiceSection {
+	smartDictation: boolean;
+	customVocabulary: boolean;
 	/** Preset speaker ID. Empty leaves voice selection to Google. */
 	voice: string;
 	languageCode: string;
@@ -236,6 +324,7 @@ export interface GeminiVoiceSection {
 export interface NativeAudioSection {
 	enabled: boolean;
 	sendOnFinish: boolean;
+	liveDelegation: boolean;
 	retentionDays: number;
 }
 

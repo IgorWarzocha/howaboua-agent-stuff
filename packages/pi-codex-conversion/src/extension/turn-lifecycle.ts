@@ -1,3 +1,4 @@
+import { projectNotesContext } from "@howaboua/pi-codex-wire/developer-context";
 import type { createCodexSessionLifecycle } from "./session-lifecycle.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
@@ -125,16 +126,17 @@ export function createCodexTurnLifecycle(
 		contextWithSystem: async (event, ctx) => {
 			const plan = resolveAdapterRuntimePlanForState(ctx, state);
 			try {
+				const selected = projectNotesContext(pi, ctx, event.messages);
 				await assertOpaqueCheckpointRoute(
 					pi,
 					ctx,
-					findEffectiveNativeCheckpoint(event.messages, ctx),
+					findEffectiveNativeCheckpoint(selected, ctx),
 				);
-				let messages = runtime.projectContextMessages(ctx, event.messages);
+				let messages = runtime.projectContextMessages(ctx, selected);
 				const leafBeforeBriefings = ctx.sessionManager.getLeafId();
 				await recordCodexContextBriefings(pi, ctx, undefined, messages);
 				if (ctx.sessionManager.getLeafId() !== leafBeforeBriefings)
-					messages = runtime.projectContextMessages(ctx, event.messages);
+					messages = runtime.projectContextMessages(ctx, selected);
 				const catalog = isAdapterRuntime(plan)
 					? codeMode.getTools(ctx)
 					: undefined;
@@ -144,10 +146,10 @@ export function createCodexTurnLifecycle(
 						codeMode.getPromptTools(ctx),
 					)
 				)
-					messages = runtime.projectContextMessages(ctx, event.messages);
+					messages = runtime.projectContextMessages(ctx, selected);
 				// Keep the stable toolkit before each new inventory without relocating sent history.
 				if (await refreshBindingStatus(ctx, messages))
-					messages = runtime.projectContextMessages(ctx, event.messages);
+					messages = runtime.projectContextMessages(ctx, selected);
 				if (
 					isAdapterRuntime(plan) &&
 					recordCurrentTimeReminder(
@@ -157,7 +159,7 @@ export function createCodexTurnLifecycle(
 						state.config.prompt.currentTimeReminderMinutes,
 					)
 				)
-					messages = runtime.projectContextMessages(ctx, event.messages);
+					messages = runtime.projectContextMessages(ctx, selected);
 				// Runtime shell state follows the admitted conversation and other notices, never the static prefix.
 				if (
 					shells.recordBriefing(
@@ -166,7 +168,7 @@ export function createCodexTurnLifecycle(
 						state.config.prompt.heavySystemPromptOverwrite,
 					)
 				)
-					messages = runtime.projectContextMessages(ctx, event.messages);
+					messages = runtime.projectContextMessages(ctx, selected);
 				const required = isNotebookExecutionMode(plan.kind)
 					? TS_NOTEBOOK_TOOL_NAMES
 					: EXEC_TOOL_NAMES;

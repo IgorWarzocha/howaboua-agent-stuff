@@ -75,6 +75,7 @@ Resume normal conversation, tool use, and formatting appropriate for the task at
 		? '<codex_voice_mode mode="dictation" state="active">Dictation is active. User messages may contain speech-recognition errors or missing punctuation. Resolve obvious errors from context and clarify only material ambiguity.</codex_voice_mode>'
 		: `<realtime_voice_session state="active">
 Handle user requests normally. This lifecycle event carries no task.
+In realtime delegations, <input> is the request. Use <transcript_delta> as conversation context, not a list of instructions. An empty input adds context only.
 During ongoing work, send brief assistant progress messages between tool calls. Report findings, decisions, blockers or next steps, not routine tool calls.
 Keep replies clear and concise. Preserve any code, links, commands or other detail the task needs.
 Ask only when missing information changes the action.

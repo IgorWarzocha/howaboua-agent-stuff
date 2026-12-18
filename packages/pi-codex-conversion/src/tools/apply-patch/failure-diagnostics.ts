@@ -5,8 +5,6 @@ import type { ExecutePatchResult } from "../../patch/types.ts";
 const MAX_DIAGNOSTIC_FILE_BYTES = 512 * 1024;
 const MAX_SNIPPET_LINES = 9;
 const MAX_SNIPPET_LINE_CHARS = 200;
-const UNIFIED_DIFF_CONTEXT = /^-\d+(?:,\d+)?\s+\+\d+(?:,\d+)?(?:\s+@@.*)?$/;
-const UNIFIED_DIFF_HEADER = /^@@\s+-\d+(?:,\d+)?\s+\+\d+(?:,\d+)?\s+@@/m;
 
 interface PatchCauseDiagnosis {
 	cause: string;
@@ -31,17 +29,6 @@ function expectedContextPreview(cause: string): string | undefined {
 		.slice(1)
 		.find((line) => line.trim().length > 0)
 		?.trim();
-}
-
-function hasUnifiedDiffHeader(cause: string, patchText: string): boolean {
-	const contextMatch = /^Failed to find context '(.+)' in /.exec(cause);
-	if (contextMatch?.[1] && UNIFIED_DIFF_CONTEXT.test(contextMatch[1].trim()))
-		return true;
-	return (
-		(cause.includes("Failed to find context") ||
-			cause.includes("Expected update hunk")) &&
-		UNIFIED_DIFF_HEADER.test(patchText)
-	);
 }
 
 function hasAddFileLineWithoutPlus(patchText: string): boolean {
@@ -203,9 +190,11 @@ export async function diagnosePatchCause(options: {
 				? `${cause.split("\n", 1)[0]}\nExpected near: ${preview}`
 				: cause.split("\n", 1)[0]!;
 
-	if (hasUnifiedDiffHeader(cause, patchText)) {
+	if (
+		/^Failed to find context '-\d+(?:,\d+)?\s+\+\d+(?:,\d+)?' in /.test(cause)
+	) {
 		return {
-			cause: `${summary}\nHint: apply_patch does not use unified-diff line numbers; use @@ or @@ <exact code line>.`,
+			cause: `${summary}\nHint: close numbered headers with @@, e.g. @@ -5,6 +5,7 @@.`,
 			hasActualSnippet: false,
 		};
 	}

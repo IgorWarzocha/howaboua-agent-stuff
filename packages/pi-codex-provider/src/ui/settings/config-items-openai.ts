@@ -1,4 +1,6 @@
 import {
+	AUTO_REDEEM_RESET_MODES,
+	REDEEM_BEFORE_EXPIRY_MINUTES,
 	type ProviderConfig,
 	type ResponsesVerbosityScope,
 	DEFAULT_PROVIDER_CONFIG,
@@ -23,6 +25,10 @@ import {
 	toggle,
 } from "./config-items-shared.ts";
 
+const RESET_MODE_LABELS = { off: "Off", pi: "Pi", system: "System" };
+const expiryLabel = (minutes: number) =>
+	minutes === 60 ? "1 hour" : `${minutes} min`;
+
 export function buildOpenAISettings(
 	config: ProviderConfig,
 	model: ExtensionContext["model"],
@@ -37,6 +43,45 @@ export function buildOpenAISettings(
 			config.ui.statusLine,
 			(statusLine, current) => ({ ...current, ui: { statusLine } }),
 			"Show Codex provider and usage status in Pi.",
+		),
+		setting(
+			{
+				id: "autoRedeemResets",
+				label: "Auto-redeem resets",
+				description:
+					"Global. Redeem expiring Codex resets while Pi is running (Pi) or even when Pi is closed (System).",
+				currentValue: RESET_MODE_LABELS[config.openai.autoRedeemResets],
+				values: AUTO_REDEEM_RESET_MODES.map((mode) => RESET_MODE_LABELS[mode]),
+			},
+			(value, current) => ({
+				...current,
+				openai: {
+					...current.openai,
+					autoRedeemResets:
+						AUTO_REDEEM_RESET_MODES.find(
+							(mode) => RESET_MODE_LABELS[mode] === value,
+						) ?? "off",
+				},
+			}),
+		),
+		setting(
+			{
+				id: "redeemBeforeExpiryMinutes",
+				label: "Before expiry",
+				description: "Global. How early to redeem a reset before it expires.",
+				currentValue: expiryLabel(config.openai.redeemBeforeExpiryMinutes),
+				values: REDEEM_BEFORE_EXPIRY_MINUTES.map(expiryLabel),
+			},
+			(value, current) => ({
+				...current,
+				openai: {
+					...current.openai,
+					redeemBeforeExpiryMinutes:
+						REDEEM_BEFORE_EXPIRY_MINUTES.find(
+							(minutes) => expiryLabel(minutes) === value,
+						) ?? DEFAULT_PROVIDER_CONFIG.openai.redeemBeforeExpiryMinutes,
+				},
+			}),
 		),
 		toggle(
 			"intelligentPrewarming",

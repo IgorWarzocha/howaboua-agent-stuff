@@ -17,6 +17,7 @@ import {
 	toolResult,
 } from "./agents-work.js";
 import type { AgentBoard } from "./board/host.js";
+import { sessionPath } from "./core/agents.js";
 import type { AgentFleet, ConnectedMachine } from "./fleet/index.js";
 import {
 	resolvePreparationDirectory,
@@ -111,6 +112,9 @@ export async function spawnAgent(
 			attributedMessage.context = [
 				attributedMessage.context,
 				`Task context: board({action:"read",thread:${JSON.stringify(boardThreadId)}}). Subscribe to the thread to follow replies.`,
+				board.swarm?.thread === boardThreadId
+					? "Swarm: share decisions and blockers in that thread. Explicit notify wakes idle participants; use it only for needed action."
+					: undefined,
 			]
 				.filter(Boolean)
 				.join("\n\n");
@@ -178,6 +182,16 @@ export async function spawnAgent(
 						attributedMessage,
 					);
 					promptAccepted = true;
+					if (boardThreadId && boardShared?.agentName)
+						board.swarm?.join(boardThreadId, {
+							agent: boardShared.agentName,
+							name,
+							role: profile.name,
+							task: input,
+							terminal: started.agent.terminal_id,
+							machine: runtime.machine,
+							sessionFile: sessionPath(started.agent) ?? "",
+						});
 					try {
 						await recordSpawn(started.agent, agentArgs, agentName, startParams);
 					} catch {

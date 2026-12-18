@@ -73,6 +73,47 @@ function voiceClip(
 	};
 }
 
+const voiceMarker = /\[audio:([a-f0-9]{32})\]/g;
+
+function replaceVoiceMarkers<T>(
+	input: T[],
+	split: (text: string) => Part[] | undefined,
+): T[] {
+	let projected = input;
+	for (const [index, item] of input.entries()) {
+		if (!record(item) || item["role"] !== "user") continue;
+		const content = item["content"];
+		if (!Array.isArray(content)) continue;
+		let next: unknown[] | undefined;
+		for (const [i, part] of content.entries()) {
+			const replacement =
+				record(part) &&
+				part["type"] === "input_text" &&
+				typeof part["text"] === "string" &&
+				part["text"].includes("[audio:")
+					? split(part["text"])
+					: undefined;
+			if (replacement) {
+				next ??= content.slice(0, i);
+				for (const block of replacement) next.push(block);
+			} else next?.push(part);
+		}
+		if (!next) continue;
+		if (projected === input) projected = input.slice();
+		projected[index] = { ...item, content: next };
+	}
+	return projected;
+}
+
+export function omitSummaryVoiceAttachments<T>(input: T[]): T[] {
+	return replaceVoiceMarkers(input, (text) => {
+		const omitted = text.replace(voiceMarker, "[Audio attachment omitted]");
+		return omitted === text
+			? undefined
+			: [{ type: "input_text", text: omitted }];
+	});
+}
+
 // Project only after historical replay has matched Pi's token-bearing text.
 // V2 retains real user messages, so reverse the projection before saving them.
 export function projectVoiceAttachments<T>(
@@ -89,7 +130,7 @@ export function projectVoiceAttachments<T>(
 	function split(text: string): Part[] | undefined {
 		const parts: Part[] = [];
 		let offset = 0;
-		for (const match of text.matchAll(/\[audio:([a-f0-9]{32})\]/g)) {
+		for (const match of text.matchAll(voiceMarker)) {
 			const id = match[1]!;
 			if (offset < match.index)
 				parts.push({
@@ -119,29 +160,7 @@ export function projectVoiceAttachments<T>(
 			parts.push({ type: "input_text", text: text.slice(offset) });
 		return parts;
 	}
-	let projected = input;
-	for (const [index, item] of input.entries()) {
-		if (!record(item) || item["role"] !== "user") continue;
-		const content = item["content"];
-		if (!Array.isArray(content)) continue;
-		let next: unknown[] | undefined;
-		for (const [i, part] of content.entries()) {
-			const replacement =
-				record(part) &&
-				part["type"] === "input_text" &&
-				typeof part["text"] === "string" &&
-				part["text"].includes("[audio:")
-					? split(part["text"])
-					: undefined;
-			if (replacement) {
-				next ??= content.slice(0, i);
-				for (const block of replacement) next.push(block);
-			} else next?.push(part);
-		}
-		if (!next) continue;
-		if (projected === input) projected = input.slice();
-		projected[index] = { ...item, content: next };
-	}
+	const projected = replaceVoiceMarkers(input, split);
 	let admitted: T[] = [];
 	return {
 		prepare(kind?: "response" | "compaction") {

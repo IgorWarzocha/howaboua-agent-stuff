@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 export interface RealtimeVoiceTurn {
 	input: string;
 	transcriptDelta?: string;
+	callerAudio?: Buffer | undefined;
 	delegationId?: string;
 }
 
@@ -44,7 +45,7 @@ class RealtimeTranscriptBuffer {
 		startsTurn = false,
 	): void {
 		const text = this.preserveInterval ? transcript : transcript.trim();
-		if (!text.trim()) return;
+		if (!text && !(this.preserveInterval && startsTurn)) return;
 		const current = this.active.get(role);
 		if (current && !startsTurn) current.text += text;
 		else {
@@ -92,27 +93,25 @@ class RealtimeTranscriptBuffer {
 		return transcript || undefined;
 	}
 
-	takeInterval(
-		input: string,
-		currentUser?: TranscriptEntry,
-	): { text?: string } {
-		const user = currentUser ?? this.active.get("user");
-		// A delegation may contain only a suffix. Keep captured speech unless
-		// the payload already repeats the complete utterance.
-		const interval = this.entries.filter(
-			(entry) => entry !== user || entry.text.trim() !== input.trim(),
-		);
-		const text = this.render(interval);
-		// Keep in-flight assistant boundaries for late finals.
-		this.entries = interval.filter(
-			(entry) => !entry.final && entry.role === "assistant",
-		);
-		this.active.clear();
+	flushCompleted(record: (text: string) => boolean): void {
+		// Never move a completed utterance ahead of an unfinished speaker.
+		const pending = this.entries.findIndex((entry) => !entry.final);
+		const count = pending < 0 ? this.entries.length : pending;
+		if (!count) return;
+		const text = this.render(this.entries.slice(0, count));
+		if (Buffer.byteLength(text) > 4096 && record(text))
+			this.entries.splice(0, count);
+	}
+
+	takeInterval(): string | undefined {
+		// Delegation input describes the task, not necessarily what was said.
+		const text = this.render();
+		// Late finals can extend either speaker's already delivered caption.
+		this.entries = this.entries.filter((entry) => !entry.final);
 		for (const entry of this.entries) {
 			entry.consumedText = entry.text;
-			this.active.set(entry.role, entry);
 		}
-		return text ? { text } : {};
+		return text || undefined;
 	}
 
 	takeFinalized(): string | undefined {
@@ -195,12 +194,16 @@ export class RealtimeVoiceTurnTracker {
 			this.recentlyAnsweredUserInput = undefined;
 			this.activeUserTurn = {};
 			this.unfinishedUserTurns.push(this.activeUserTurn);
+			// Reserve the FIFO slot even if delegation precedes the first delta.
+			if (this.preserveInterval) this.transcript.append("user", "", true);
 		}
 	}
 
 	inputAdded(input: string): void {
-		const startsTurn = !this.activeUserTurn;
-		this.inputStarted();
+		const startsTurn = !this.preserveInterval && !this.activeUserTurn;
+		// Without a new turn.created, deltas still belong to the unfinished turn.
+		if (!this.preserveInterval || !this.unfinishedUserTurns.length)
+			this.inputStarted();
 		this.transcript.append("user", input, startsTurn);
 	}
 
@@ -215,8 +218,8 @@ export class RealtimeVoiceTurnTracker {
 		}
 		const turn = this.unfinishedUserTurns.shift();
 		if (this.activeUserTurn === turn) this.activeUserTurn = undefined;
-		if (turn && this.delegatedUserTurns.delete(turn)) return false;
 		const transcript = this.transcript.finish("user", input);
+		if (turn && this.delegatedUserTurns.delete(turn)) return false;
 		this.pendingUserInputs.push({ input, transcript });
 		return true;
 	}
@@ -298,6 +301,10 @@ export class RealtimeVoiceTurnTracker {
 		return output ? { input: output } : undefined;
 	}
 
+	flushCompletedTranscript(record: (text: string) => boolean): void {
+		this.transcript.flushCompleted(record);
+	}
+
 	takeTranscriptTail(): string | undefined {
 		return this.transcript.take();
 	}
@@ -330,11 +337,8 @@ export class RealtimeVoiceTurnTracker {
 		delegation: PendingDelegation,
 		currentUser?: TranscriptEntry,
 	): RealtimeVoiceTurn {
-		const interval = this.preserveInterval
-			? this.transcript.takeInterval(delegation.input, currentUser)
-			: undefined;
-		const transcriptDelta = interval
-			? interval.text
+		const transcriptDelta = this.preserveInterval
+			? this.transcript.takeInterval()
 			: currentUser
 				? this.transcript.takeHistoryBefore(currentUser)
 				: this.transcript.takeFinalized();

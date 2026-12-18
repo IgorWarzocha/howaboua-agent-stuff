@@ -64,6 +64,7 @@ export function createGeminiLanBridge(
 			const audio = new LanPcmAudio();
 			const run = await controller.startDictation({
 				ctx,
+				config: getConfig(ctx),
 				audio,
 				local: false,
 				onError,

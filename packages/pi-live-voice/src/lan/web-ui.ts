@@ -1,4 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { GEMINI_VOICE_AUDITION_URL } from "../types.ts";
 import { LAN_VOICE_APP_NAME } from "./app-assets.ts";
 import { LAN_VOICE_BROWSER_SCRIPT } from "./browser-script.ts";
 import { LAN_VOICE_BROWSER_SETTINGS_SCRIPT } from "./browser-settings-script.ts";
@@ -184,11 +185,16 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                         <input class="pi-switch" type="checkbox" role="switch" switch name="nativeAudioSendOnFinish">
                       </label>
                     </div>
+                    <p id="native-audio-requirement" class="field-note">Record clips instead of dictating text on GPT-6.3 Astra through Codex.</p>
+                    <label class="switch-row">
+                      <span>Live handoff audio</span>
+                      <input class="pi-switch" type="checkbox" role="switch" switch name="nativeAudioLiveDelegation" aria-describedby="live-handoff-audio">
+                    </label>
+                    <p id="live-handoff-audio" class="field-note">Send your latest spoken turn (up to 5 minutes) to Astra with Codex Live or GPT Live (API) tasks. Applies to new calls.</p>
                     <div class="field">
                       <label for="audio-retention">Keep recordings (days)</label>
                       <input id="audio-retention" name="nativeAudioRetentionDays" type="number" min="1" max="365" required>
                     </div>
-                    <p id="native-audio-requirement" class="field-note">Record clips instead of dictating text on GPT-6.3 Astra through Codex.</p>
 
                     <div class="provider-fields" data-provider-section="openai">
                       <div class="field">
@@ -209,11 +215,25 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                           <select id="setting-alternate-voice" name="v3AlternateVoice"></select>
                         </div>
                       </div>
-                      <div class="field" data-api-live-voice hidden>
+                      <div class="field" data-api-provider hidden>
                         <label for="setting-api-provider">API provider</label>
                         <input id="setting-api-provider" name="apiProvider" type="text" maxlength="512" autocomplete="off" autocapitalize="none" spellcheck="false">
                       </div>
                       <div class="field-row" data-api-live-voice hidden>
+                        <div class="field">
+                          <label for="setting-live-voice">Primary voice</label>
+                          <select id="setting-live-voice" name="liveVoice"></select>
+                        </div>
+                        <div class="field">
+                          <label for="setting-live-alternate-voice">Alternate voice</label>
+                          <select id="setting-live-alternate-voice" name="liveAlternateVoice"></select>
+                        </div>
+                      </div>
+                      <div class="field" data-api-live-voice hidden>
+                        <label for="setting-speech-eagerness">Speech eagerness</label>
+                        <select id="setting-speech-eagerness" name="speechEagerness"></select>
+                      </div>
+                      <div class="field-row" data-realtime-voice hidden>
                         <div class="field">
                           <label for="setting-realtime-voice">Primary voice</label>
                           <select id="setting-realtime-voice" name="realtimeVoice"></select>
@@ -221,16 +241,6 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                         <div class="field">
                           <label for="setting-realtime-alternate-voice">Alternate voice</label>
                           <select id="setting-realtime-alternate-voice" name="realtimeAlternateVoice"></select>
-                        </div>
-                      </div>
-                      <div class="field-row" data-task-delegation>
-                        <div class="field">
-                          <label for="setting-task-delegation-model">Task delegation model</label>
-                          <select id="setting-task-delegation-model" name="taskDelegationModel"></select>
-                        </div>
-                        <div class="field">
-                          <label for="setting-task-delegation-reasoning">Delegation reasoning</label>
-                          <select id="setting-task-delegation-reasoning" name="taskDelegationReasoning"></select>
                         </div>
                       </div>
                       <div class="switch-list">
@@ -312,7 +322,7 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                         <label for="setting-gemini-voice">Preset voice ID</label>
                         <div class="input-with-actions">
                           <input id="setting-gemini-voice" list="gemini-voice-list" name="geminiVoice" data-gemini-key="voice" type="text" placeholder="Default (Zephyr)" autocomplete="off" autocapitalize="none" spellcheck="false">
-                          <a class="icon-btn" href="https://aistudio.google.com/live?model=gemini-4-live" target="_blank" rel="noopener noreferrer" title="Audition voices in Google AI Studio" aria-label="Audition voices in Google AI Studio">
+                          <a class="icon-btn" href="${GEMINI_VOICE_AUDITION_URL}" target="_blank" rel="noopener noreferrer" title="Audition voices in Google AI Studio" aria-label="Audition voices in Google AI Studio">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
                           </a>
                           <a class="icon-btn" href="https://aistudio.google.com/api-reference/voices" target="_blank" rel="noopener noreferrer" title="Preset voice ID reference" aria-label="Preset voice ID reference">
@@ -330,6 +340,17 @@ export function createLanVoiceWebUi(piTheme: Theme): string {
                           </a>
                         </div>
                       </div>
+                      <div class="switch-list">
+                        <label class="switch-row">
+                          <span>Smart dictation</span>
+                          <input class="pi-switch" type="checkbox" role="switch" switch data-gemini-key="smartDictation">
+                        </label>
+                        <label class="switch-row">
+                          <span>Custom vocabulary</span>
+                          <input class="pi-switch" type="checkbox" role="switch" switch data-gemini-key="customVocabulary" aria-describedby="setting-gemini-vocabulary-note">
+                        </label>
+                      </div>
+                      <p class="field-note" id="setting-gemini-vocabulary-note">For calls and dictation, add one term per line to pi-live-voice-vocabulary.txt in the Pi agent directory on the host.</p>
                       <div class="field-row">
                         <div class="field">
                           <label for="setting-gemini-thinking">Thinking level</label>

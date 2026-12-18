@@ -73,11 +73,7 @@ export class WorkerResumer {
 				? [exact]
 				: snapshot.agents.filter((panel) => panel.name === target);
 			if (live.length) {
-				const panel = await resolvePiAgent(
-					runtime.client,
-					target,
-					runtime.local ? process.env["HC_TERMINAL_ID"] : "",
-				);
+				const panel = await resolvePiAgent(runtime.client, target);
 				const machineId = runtime.local
 					? this.fleet.localMachine()
 					: runtime.machine;

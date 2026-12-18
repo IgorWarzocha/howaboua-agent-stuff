@@ -1,5 +1,11 @@
 export const NATIVE_AUDIO_TOKEN_PATTERN = /\[audio:([0-9a-f]{32})\]/g;
 
+// Only explicit, locally issued attachments should resolve to a recording.
+// Text copied from transcripts and history is not an attachment request.
+export function withoutAudioMarkers(text: string): string {
+	return text.replace(NATIVE_AUDIO_TOKEN_PATTERN, "[audio omitted]");
+}
+
 export function isNativeAudioId(id: unknown): id is string {
 	return typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
 }

@@ -13,7 +13,6 @@ import type { ProviderSettingsContext } from "../types.ts";
 
 export const CURRENT_PI_MODEL = { value: "current", label: "Current Pi model" };
 export const CONTEXT_OFF = { value: "off", label: "Off" };
-export const DEFAULT_MODEL = { value: "default", label: "Default" };
 
 export function textModelPicker(
 	context: ProviderSettingsContext,

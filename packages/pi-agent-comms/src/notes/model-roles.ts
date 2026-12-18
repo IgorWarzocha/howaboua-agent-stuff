@@ -1,8 +1,10 @@
+import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
 	CustomMessageEntryDraft,
 	ExtensionAPI,
 	ExtensionCommandContext,
 	ExtensionContext,
+	SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 import type { NotesActivation } from "./activation.js";
 import type { NotesLifecycle } from "./lifecycle.js";
@@ -85,42 +87,6 @@ export function createModelRoles(
 			details: {},
 		};
 		return { message: lifecycle.prepareReminder?.(message) ?? message };
-	});
-	pi.on("context", (event, ctx) => {
-		if (
-			!lifecycle.active ||
-			event.messages.some(
-				(message) =>
-					message.role === "custom" && message.customType === GUIDANCE_TYPE,
-			)
-		)
-			return;
-		const summary = event.messages.findIndex(
-			(message) => message.role === "compactionSummary",
-		);
-		if (summary < 0) return;
-		const previous = ctx.sessionManager
-			.getBranch()
-			.findLast(
-				(entry) =>
-					entry.type === "custom_message" && entry.customType === GUIDANCE_TYPE,
-			);
-		if (previous?.type !== "custom_message") return;
-		// In-run compaction has no new kickoff. Restore the owned entry before its summary.
-		return {
-			messages: [
-				...event.messages.slice(0, summary),
-				{
-					role: "custom" as const,
-					customType: previous.customType,
-					content: previous.content,
-					display: false,
-					details: previous.details,
-					timestamp: Date.parse(previous.timestamp),
-				},
-				...event.messages.slice(summary),
-			],
-		};
 	});
 
 	async function prepare(
@@ -206,4 +172,39 @@ export function createModelRoles(
 			roleIdsChanged = listener;
 		},
 	};
+}
+
+export function restoreRoleGuidance(
+	messages: AgentMessage[],
+	branch: readonly SessionEntry[],
+): AgentMessage[] {
+	if (
+		messages.some(
+			(message) =>
+				message.role === "custom" && message.customType === GUIDANCE_TYPE,
+		)
+	)
+		return messages;
+	const summary = messages.findIndex(
+		(message) => message.role === "compactionSummary",
+	);
+	if (summary < 0) return messages;
+	const previous = branch.findLast(
+		(entry) =>
+			entry.type === "custom_message" && entry.customType === GUIDANCE_TYPE,
+	);
+	if (previous?.type !== "custom_message") return messages;
+	// In-run compaction has no new kickoff. Restore the owned entry before its summary.
+	return [
+		...messages.slice(0, summary),
+		{
+			role: "custom" as const,
+			customType: previous.customType,
+			content: previous.content,
+			display: false,
+			details: previous.details,
+			timestamp: Date.parse(previous.timestamp),
+		},
+		...messages.slice(summary),
+	];
 }

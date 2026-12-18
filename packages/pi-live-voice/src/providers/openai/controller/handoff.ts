@@ -140,7 +140,8 @@ export class ControllerHandoff {
 					).NativeRealtimePeer()
 				);
 			},
-			start: (peer) => peer.start(config),
+			// Audio attachment consent is local; never forward a mic snapshot over the handoff link.
+			start: (peer) => peer.start({ ...config, liveDelegation: false }),
 			bindControls,
 			transferred: (peer, controls) => {
 				bindControls(controls);

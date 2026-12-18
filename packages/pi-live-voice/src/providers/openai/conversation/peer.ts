@@ -5,7 +5,7 @@ export const MAX_REALTIME_SDP_BYTES = 256 * 1024;
 
 export type RealtimePeerEvent =
 	| { type: "state"; state: string }
-	| { type: "data"; message: unknown }
+	| { type: "data"; message: unknown; callerAudio?: Buffer }
 	| { type: "playback_activity" }
 	| { type: "audio_diagnostics"; diagnostics: VoiceAudioDiagnostics }
 	| { type: "error"; message: string };

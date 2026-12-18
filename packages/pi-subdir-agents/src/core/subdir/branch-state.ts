@@ -7,7 +7,6 @@ import { resolvePath } from "./paths.js";
 export function collectBranchFingerprints(
 	ctx: ExtensionContext,
 	currentCwd: string,
-	cwdAgentsPath: string,
 ): Map<string, string> {
 	const out = new Map<string, string>();
 	const branchEntries = ctx.sessionManager.getBranch();
@@ -26,7 +25,10 @@ export function collectBranchFingerprints(
 		if (!persisted) continue;
 		for (const file of persisted.files) {
 			const absolute = resolvePath(file.path, currentCwd);
-			if (path.basename(absolute) !== "AGENTS.md" || absolute === cwdAgentsPath)
+			if (
+				path.basename(file.path) !== "AGENTS.md" &&
+				path.basename(absolute) !== "AGENTS.md"
+			)
 				continue;
 			out.set(
 				absolute,

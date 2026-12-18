@@ -9,7 +9,7 @@ type Rating = 1 | 2 | 3 | 4 | 5;
 const modes = {
 	vm: {
 		description:
-			"Fast JavaScript. Reuse variables and functions across calls until a stall or cancellation clears them.",
+			"Fast JavaScript. Reuse variables and functions across calls, even after interrupting a tool.",
 		toolSpeed: 5,
 		compute: 5,
 		memoryEfficiency: 5,

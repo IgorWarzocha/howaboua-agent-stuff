@@ -1,2 +1,2 @@
-- Pi-loaded skills authoritative. Hide catalogues without breaking slash expansion. Fallback respects `disableModelInvocation` and Pi project trust. Exclude global `~/.agents/skills` from Better Skills only.
+- Pi-loaded skills win name collisions. Supplement them with live local additions at turn start; notices and tool reads share that catalog. Keep the initial catalog out of the prompt and leave native slash expansion to Pi. Respect `disableModelInvocation`, project trust and the global `~/.agents/skills` exclusion.
 - Confine reference symlinks to skill root. Reference-only reads omit body.

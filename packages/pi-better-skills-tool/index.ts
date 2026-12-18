@@ -1,4 +1,6 @@
 import type { ExtensionAPI, Skill } from "@earendil-works/pi-coding-agent";
+import { catalogUpdate } from "./src/catalog-updates.js";
+import { liveSkills } from "./src/live-skills.js";
 import { createSkillsTool, prepareSkillsCodeModeInput } from "./src/tool.js";
 
 export { createSkillsTool, prepareSkillsCodeModeInput } from "./src/tool.js";
@@ -18,9 +20,9 @@ export default async function skillsExtension(pi: ExtensionAPI): Promise<void> {
 	sharedState[REGISTRATION_KEY] = owner;
 
 	let loadedSkills: readonly Skill[] = [];
-	pi.on("before_agent_start", (event) => {
+	pi.on("before_agent_start", async (event, ctx) => {
 		const options = event.systemPromptOptions;
-		loadedSkills = [...options.skills];
+		const initial = options.skills;
 		// Native /skill: expansion uses Pi's loader, not these prompt fields.
 		options.skills = [];
 		delete options.sections["skills"];
@@ -32,6 +34,18 @@ export default async function skillsExtension(pi: ExtensionAPI): Promise<void> {
 				"",
 			);
 		}
+		// A discovery failure must not expose the catalog or erase the baseline.
+		loadedSkills = initial;
+		try {
+			loadedSkills = await liveSkills(
+				initial,
+				ctx,
+				pi.getSettings().skills ?? [],
+			);
+		} catch {
+			return;
+		}
+		return catalogUpdate(pi, ctx, loadedSkills);
 	});
 	const tool = createSkillsTool({
 		getLoadedSkills: () => loadedSkills,
