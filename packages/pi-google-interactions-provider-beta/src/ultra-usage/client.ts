@@ -21,6 +21,50 @@ function clampPercent(value: number): number {
 	return Math.max(0, Math.min(100, value));
 }
 
+function extractBearerToken(
+	apiKey: string | undefined,
+	headers: Record<string, string | null | undefined> | undefined,
+): string | undefined {
+	if (apiKey?.trim()) {
+		return (
+			apiKey
+				.trim()
+				.replace(/^(?:Bearer|DPoP)\s+/i, "")
+				.trim() || undefined
+		);
+	}
+	if (!headers) return undefined;
+	for (const [key, value] of Object.entries(headers)) {
+		if (key.toLowerCase() !== "authorization" || typeof value !== "string")
+			continue;
+		const token = value
+			.trim()
+			.replace(/^(?:Bearer|DPoP)\s+/i, "")
+			.trim();
+		if (token) return token;
+	}
+	return undefined;
+}
+
+async function resolveUltraAccessToken(
+	ctx: ExtensionContext,
+): Promise<string | undefined> {
+	const ultraModel = ctx.modelRegistry
+		.getAll()
+		.find((model) => model.provider === googleAiUltraProviderId);
+	if (ultraModel) {
+		const auth = await ctx.modelRegistry.getApiKeyAndHeaders(ultraModel);
+		if (auth.ok) {
+			const token = extractBearerToken(auth.apiKey, auth.headers);
+			if (token) return token;
+		}
+	}
+	const fallback = await ctx.modelRegistry.getApiKeyForProvider(
+		googleAiUltraProviderId,
+	);
+	return extractBearerToken(fallback, undefined);
+}
+
 function parseUltraUsagePayload(
 	payload: unknown,
 	fetchedAtMs = Date.now(),
@@ -81,9 +125,7 @@ export async function fetchUltraUsage(
 	ctx: ExtensionContext,
 	options: { signal?: AbortSignal; fetchFn?: typeof fetch } = {},
 ): Promise<UltraUsageSnapshot> {
-	const token = await ctx.modelRegistry.getApiKeyForProvider(
-		googleAiUltraProviderId,
-	);
+	const token = await resolveUltraAccessToken(ctx);
 	if (!token) {
 		throw new Error(
 			"Not signed in to Google AI Ultra. Run /login google-ai-ultra first.",
