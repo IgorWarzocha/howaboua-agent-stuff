@@ -4,6 +4,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { recordCodexReasoningUpdate } from "../adapter/reasoning-updates.ts";
 import type { CodexProviderRuntime } from "../extension/runtime.ts";
+import { registerPersistentRoleLock } from "./role-lock.ts";
 import { registerPersistentSleep } from "./sleep.ts";
 import {
 	persistentSelected,
@@ -19,6 +20,7 @@ export function registerPersistentCommand(
 	ownsTransport: (ctx: ExtensionContext) => boolean,
 ): void {
 	const refreshSleep = registerPersistentSleep(pi);
+	const disposeRoleLock = registerPersistentRoleLock(pi, ownsTransport);
 	const supported = (ctx: ExtensionContext) =>
 		supportsPersistent(ctx.model) && ownsTransport(ctx);
 	const refresh = (ctx: ExtensionContext) => {
@@ -40,6 +42,7 @@ export function registerPersistentCommand(
 	pi.on("model_select", (_, ctx) => refresh(ctx));
 	pi.on("session_tree", (_, ctx) => refresh(ctx));
 	pi.on("session_shutdown", (_, ctx) => {
+		disposeRoleLock();
 		if (ctx.hasUI) ctx.ui.setStatus(STATUS, undefined);
 	});
 	pi.registerCommand("persistent", {
