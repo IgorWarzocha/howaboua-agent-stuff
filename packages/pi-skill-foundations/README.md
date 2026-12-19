@@ -4,6 +4,7 @@ Give Pi reusable guidance for writing, reviewing non-code work, reporting findin
 
 - `agents-md` keeps repository guidance scoped and separate from user documentation.
 - `communication` calibrates conversational voice, reports investigation findings, and teaches worked lessons.
+- `learn` tightens unclear or broken guidance, prompts, and skills in place after a recurring task snag.
 - `non-code-review` identifies what matters in a document, plan, proposal, or design.
 - `skill-creator` turns durable lessons into reusable skills without baking in one-off instructions.
 - `writing` covers prose, interface copy, technical documentation, and telegraphic instructions.
