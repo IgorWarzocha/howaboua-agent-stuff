@@ -2,6 +2,7 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import type { startUnifiedLanVoiceServer } from "./server.ts";
 import type {
 	TransferredVoiceControls,
 	VoiceConfig,
@@ -128,6 +129,7 @@ export interface UnifiedLanControllerHandle {
 
 export interface UnifiedLanControllerDeps {
 	pi: ExtensionAPI;
+	startServer: typeof startUnifiedLanVoiceServer;
 	agentDir: string;
 	configPath: string;
 	remoteApps: VoiceRemoteAppsHost;

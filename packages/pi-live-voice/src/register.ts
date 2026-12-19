@@ -80,6 +80,12 @@ export function registerVoiceExtension(pi: ExtensionAPI): void {
 	const lanProxy = createLazyVoiceLanController(
 		() => ({
 			pi,
+			// Keep this import in Pi's loader. The standalone LAN controller
+			// can run as native ESM, which cannot resolve the server's Pi peers.
+			async startServer(options) {
+				const { startUnifiedLanVoiceServer } = await import("./lan/server.ts");
+				return startUnifiedLanVoiceServer(options);
+			},
 			agentDir: getAgentDir(),
 			configPath: getConfigPath(),
 			remoteApps,

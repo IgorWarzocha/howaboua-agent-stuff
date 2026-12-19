@@ -251,8 +251,7 @@ class UnifiedLanServerController implements UnifiedLanControllerHandle {
 						}
 						const takeoverProvider =
 							this.deps.getActiveVoiceProvider() ?? this.getTargetProvider();
-						const { startUnifiedLanVoiceServer } = await import("./server.ts");
-						const server = await startUnifiedLanVoiceServer({
+						const server = await this.deps.startServer({
 							ctx,
 							pi: this.deps.pi,
 							getGlobalConfig: this.deps.getGlobalConfig,
@@ -444,8 +443,7 @@ class UnifiedLanServerController implements UnifiedLanControllerHandle {
 		const sessionId = ctx.sessionManager.getSessionId();
 		if (this.server?.ownerSessionId === sessionId) return this.status();
 		await this.stopCurrent(ctx);
-		const { startUnifiedLanVoiceServer } = await import("./server.ts");
-		const server = await startUnifiedLanVoiceServer({
+		const server = await this.deps.startServer({
 			ctx,
 			pi: this.deps.pi,
 			getGlobalConfig: this.deps.getGlobalConfig,
