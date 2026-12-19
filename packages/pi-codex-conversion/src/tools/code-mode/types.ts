@@ -201,6 +201,24 @@ export type NotebookControlRequest =
 	| { action: "diagnostics" }
 	| { action: "reset" };
 
+export type NamedNotebookRequest =
+	| { action: "books" }
+	| {
+			action: "open";
+			name: string;
+			revision?: string | undefined;
+			discard?: boolean | undefined;
+	  }
+	| { action: "close"; discard?: boolean | undefined }
+	| { action: "history" }
+	| { action: "refresh"; discard?: boolean | undefined }
+	| { action: "fork"; name: string }
+	| { action: "cells"; start?: number | undefined }
+	| { action: "cell"; number: number }
+	| { action: "edit"; number: number; source: string };
+
+export type NotebookToolRequest = NotebookControlRequest | NamedNotebookRequest;
+
 export interface NotebookControlResult {
 	message: string;
 	details: Record<string, unknown>;

@@ -61,8 +61,8 @@ export function formatRuntimeGuidelines(
 		);
 		if (notebook) {
 			add(
-				"Use notebook({}) to manage state. Clean up retained bindings when the task is done.",
-				"State→notebook({}); task done→clean up bindings",
+				"Use notebook({}) for private state and named worktree notebooks. Clean up temporary bindings when the task is done.",
+				"Private state/named worktree notebooks→notebook({}); task done→clean up temporary bindings",
 			);
 			if (config.nestedTools.includes("exec_command"))
 				add(

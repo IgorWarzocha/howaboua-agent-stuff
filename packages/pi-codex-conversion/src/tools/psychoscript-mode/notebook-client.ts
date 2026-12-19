@@ -81,6 +81,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 	private readonly commandOutputs = new Map<string, boolean>();
 	private readonly runtime: Runtime.Runtime;
 	private readonly agentDir: string;
+	private readonly namedNotebookDir: string | undefined;
 	private readonly profile?: string | undefined;
 
 	private storage: PsychoscriptNotebookStorage | undefined;
@@ -106,6 +107,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		renderStore?: CodeModeNestedRenderStore,
 	) {
 		this.agentDir = options.agentDir;
+		this.namedNotebookDir = options.namedNotebookDir;
 		this.profile = options.profile;
 		this.delegate = new CodeModeDelegateRuntime(
 			() => {},
@@ -238,6 +240,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 	}
 
 	async checkpoint(): Promise<void> {
+		if (this.namedNotebookDir) return;
 		await this.switching;
 		await this.trimming;
 		if (this.closing || !this.storage || !this.sessionKey || !this.session) {
@@ -304,7 +307,12 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 						(ex) => !ex.slot.cell.isCompleted(),
 					);
 					await Promise.all(running.map((ex) => this.stop(ex, TERMINATED)));
-					if (this.dirty && this.session && !this.hasLiveCells()) {
+					if (
+						!this.namedNotebookDir &&
+						this.dirty &&
+						this.session &&
+						!this.hasLiveCells()
+					) {
 						await this.trimming;
 						await this.saveDurableCheckpoint().catch(() => undefined);
 					}
@@ -357,7 +365,27 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				this.session = this.runtime.experimental.session(options);
 				return this.session;
 			}
-			const session = this.runtime.experimental.restore(saved.bytes, options);
+			const snapshot = this.namedNotebookDir
+				? (fromBytes(saved.bytes) as Snapshot)
+				: undefined;
+			const session = this.runtime.experimental.restore(
+				snapshot ?? saved.bytes,
+				options,
+			);
+			if (snapshot) {
+				const metadata = snapshot.header.metadata;
+				if (!metadata || typeof metadata !== "object" || !("store" in metadata))
+					throw new Error("Missing named notebook store");
+				const entries = metadata["store"];
+				if (!entries || typeof entries !== "object" || Array.isArray(entries))
+					throw new Error("Invalid named notebook store");
+				this.store.clear();
+				for (const [key, value] of Object.entries(entries)) {
+					if (typeof value !== "string")
+						throw new Error("Invalid stored value");
+					this.store.set(key, value);
+				}
+			}
 			this.released = new Set(saved.meta.released);
 			this.lastRestoredCount = this.visibleBindings(session).length;
 			this.pinned = new Set(saved.meta.pinned);
@@ -369,7 +397,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : String(error);
 			throw new Error(
-				`Cannot restore Psychoscript Notebook checkpoint. Use notebook list and load to replace it, or reset to discard it. Cause: ${reason}`,
+				`Cannot restore Psychoscript Notebook checkpoint. ${this.namedNotebookDir ? "Open another revision or reset the private kernel." : "Use notebook list and load to replace it, or reset to discard it."} Cause: ${reason}`,
 				{ cause: error },
 			);
 		}
@@ -571,7 +599,25 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			{ unloaded: [], skipped: [], reloads: 0 },
 		);
 		const snapshot = session.save();
-		const bytes = toBytes(snapshot);
+		// Idle session.save() is permissive: lost placeholders throw only after restore.
+		if (
+			this.namedNotebookDir &&
+			snapshot.records.some(({ t }) => t === "Lost" || t === "LostNative")
+		)
+			throw new Error(
+				"Checkpoint not saved: live-only Psychoscript values or host functions cannot be restored. Release them or replace them with data and retry.",
+			);
+		const bytes = toBytes(
+			this.namedNotebookDir
+				? {
+						...snapshot,
+						header: {
+							...snapshot.header,
+							metadata: { store: this.store.snapshot() },
+						},
+					}
+				: snapshot,
+		);
 		const storeKeys = [...(snapshot.header.session?.storeKeys ?? [])];
 		await this.storage!.writeCheckpoint(
 			this.sessionKey!,
@@ -581,6 +627,8 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		this.lastCheckpointBytes = bytes;
 		this.lastCheckpointStoreKeys = storeKeys;
 		this.dirty = false;
+		if (this.namedNotebookDir)
+			await this.storage!.blobs.retainSnapshot(storeKeys);
 		return {
 			bytes: bytes.byteLength,
 			unloaded: trimResult.unloaded.length,
@@ -742,7 +790,11 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		const saved = await this.saveDurableCheckpoint();
 		return {
 			message: `Checkpoint saved (${saved.bindings} bindings, ${saved.bytes} bytes, ${saved.unloaded} groups offloaded to disk).`,
-			details: { action: "checkpoint", ...saved },
+			details: {
+				action: "checkpoint",
+				...saved,
+				...(this.namedNotebookDir ? { liveOnly: [] } : {}),
+			},
 		};
 	}
 
@@ -923,18 +975,23 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		this.assertIdle("restart");
 		await this.trimming;
 		this.clearSessionState();
+		if (this.namedNotebookDir) this.store.clear();
 		await this.ensureInitialized();
+		const notice = this.namedNotebookDir
+			? " Later changes and live-only values discarded."
+			: "";
 		if (this.lastCheckpointBytes) {
 			const count = this.lastRestoredCount;
 			this.lastRestoredCount = 0;
 			return {
-				message: `Restarted Psychoscript Notebook from last checkpoint (${count} bindings restored).`,
+				message: `Restarted Psychoscript Notebook from last checkpoint (${count} bindings restored).${notice}`,
 				details: { action: "restart", bindings: count },
 			};
 		}
 		return {
 			message:
-				"Restarted Psychoscript Notebook (no prior checkpoint; fresh session).",
+				"Restarted Psychoscript Notebook (no prior checkpoint; fresh session)." +
+				notice,
 			details: { action: "restart", bindings: 0 },
 		};
 	}
@@ -964,8 +1021,9 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		this.session = session;
 		// Other live sessions can have unloaded bindings not yet in any checkpoint.
 		return {
-			message:
-				"Psychoscript Notebook reset. Session bindings cleared; named profiles preserved.",
+			message: this.namedNotebookDir
+				? "Private Psychoscript kernel reset. All bindings and stored values discarded; published revisions unchanged."
+				: "Psychoscript Notebook reset. Session bindings cleared; named profiles preserved.",
 			details: { action: "reset", removedBlobs: 0 },
 		};
 	}
@@ -998,7 +1056,10 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				"Psychoscript Notebook requires an extension session context",
 			);
 		}
-		const sessionKey = executionSessionIdentity(context.extensionContext);
+		// The shared wrapper already checked session and tree epoch for this private kernel.
+		const sessionKey = this.namedNotebookDir
+			? "private"
+			: executionSessionIdentity(context.extensionContext);
 		const identity = JSON.stringify([
 			context.cwd,
 			sessionKey,
@@ -1016,14 +1077,20 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		const prevSessionKey = this.sessionKey;
 		const prevMeta = this.buildMeta(this.lastCheckpointStoreKeys);
 		const nextStorage = new PsychoscriptNotebookStorage(
-			this.agentDir,
-			context.cwd,
+			this.namedNotebookDir ?? this.agentDir,
+			this.namedNotebookDir ? "workshop" : context.cwd,
 			this.profile,
 		);
 		this.identity = identity;
 		this.switching = (async () => {
 			await this.trimming;
-			if (prevDirty && prevSession && prevStorage && prevSessionKey) {
+			if (
+				!this.namedNotebookDir &&
+				prevDirty &&
+				prevSession &&
+				prevStorage &&
+				prevSessionKey
+			) {
 				try {
 					const snap = prevSession.save();
 					const bytes = toBytes(snap);

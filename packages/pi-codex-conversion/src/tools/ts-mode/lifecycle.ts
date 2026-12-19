@@ -130,7 +130,10 @@ export class TsStateLifecycle {
 			const notice = await this.host.commit(capture.state, "checkpoint");
 			return {
 				message: `TS durable state saved${skippedNotice}${notice ? `\n${notice}` : ""}`,
-				details: { skipped: capture.skipped },
+				details: {
+					skipped: capture.skipped,
+					liveOnly: capture.skipped.map(({ name }) => name),
+				},
 			};
 		}
 		let next: PortableState = clonePortableStateShallow(capture.state);

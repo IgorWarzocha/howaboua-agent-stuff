@@ -41,6 +41,20 @@ import {
 	type TsExecution,
 } from "./session-kernel.ts";
 
+function assertNamedNotebookState(state: PortableState): void {
+	if (
+		Object.values(state.bindings).some(
+			(binding) => binding.module || binding.hook || binding.checkpoint,
+		) ||
+		Object.values(state.nodes).some(
+			(node) => node.kind === "module" || node.kind === "checkpoint",
+		)
+	)
+		throw new Error(
+			"Named notebooks cannot restore module initializers, hooks or custom checkpoint helpers. Open another revision.",
+		);
+}
+
 export class TsNotebookClient implements CodeModeExecutionClient {
 	private readonly options: NotebookClientOptions;
 	private readonly delegate: CodeModeDelegateRuntime;
@@ -110,12 +124,15 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 				await this.resetKernel(this.durable);
 			},
 			reset: async () => {
-				const project = await this.requireStorage().readProject();
+				const project = this.options.namedNotebookDir
+					? emptyState()
+					: await this.requireStorage().readProject();
 				await this.requireStorage().write(project);
 				await this.resetKernel(project);
 				this.durable = project;
 				this.observedProject = project;
-				await this.requireStorage().write(project, "observed-project");
+				if (!this.options.namedNotebookDir)
+					await this.requireStorage().write(project, "observed-project");
 			},
 		});
 	}
@@ -230,6 +247,7 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 	}
 
 	async checkpoint(): Promise<void> {
+		if (this.options.namedNotebookDir) return;
 		await this.liveQueue;
 		await this.transaction(async () => {
 			if (!this.storage || this.kernel.unavailable) return;
@@ -259,7 +277,11 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 			try {
 				if (request.action === "unpin" && this.kernel.failedRestores)
 					return await this.recoverRestore(request.names);
-				return await this.lifecycle.control(request);
+				const result = await this.lifecycle.control(request);
+				if (this.options.namedNotebookDir && request.action === "reset")
+					result.message =
+						"Private TS kernel reset. All bindings and stored values discarded; published revisions unchanged.";
+				return result;
 			} finally {
 				this.controlRequest = undefined;
 			}
@@ -323,14 +345,19 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 			if (this.identity === id) return;
 			await this.stopSession();
 			this.compilation.beginSession(context.cwd);
+			const scratch = this.options.namedNotebookDir;
 			const storage = new TsStateStorage(
-				this.options.agentDir,
-				context.cwd,
+				scratch ?? this.options.agentDir,
+				scratch ? "workshop" : context.cwd,
 				id,
 				(this.options.maxHeapMiB * 1024 * 1024) / 8,
 			);
-			const initial = await storage.initial();
+			const initial = scratch
+				? { state: await storage.read(), observedProject: emptyState() }
+				: await storage.initial();
+			if (scratch) assertNamedNotebookState(initial.state);
 			if (
+				!scratch &&
 				this.options.profile &&
 				Object.keys(initial.state.bindings).length === 0
 			)
@@ -349,6 +376,8 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 	private contextKey(context: ToolExecutionContext): string {
 		if (!context.extensionContext)
 			throw new Error("TS execution requires an extension session context");
+		// The shared wrapper already checked session and tree epoch for this private kernel.
+		if (this.options.namedNotebookDir) return "private";
 		return JSON.stringify([
 			context.cwd,
 			executionSessionIdentity(context.extensionContext),
@@ -409,6 +438,17 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 							text: `Isolated result saved as ${name}. Live notebook unchanged. Loading the candidate replaces the live session and discards live-only values and later changes.`,
 						},
 					]);
+					return;
+				}
+				if (this.options.namedNotebookDir && outcome.kind === "live-done") {
+					this.kernel.recordOutcome(outcome);
+					if (outcome.sourceStarted)
+						this.state = {
+							...start,
+							bindings,
+							imports: mergedImports ?? start.imports,
+						};
+					if (outcome.error) throw new Error(outcome.error);
 					return;
 				}
 				if (unchanged && !hasNewImports && start.bindings === bindings) {
@@ -512,6 +552,14 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 			bindings,
 			(name) => this.compilation.resolveImport(name),
 		);
+		if (this.options.namedNotebookDir) {
+			// The host store is a single graph root; skipping it would discard unrelated keys.
+			const store = result.skipped.find(({ name }) => name === "__tsStore");
+			if (store)
+				throw new Error(
+					`Checkpoint not saved: store() contains a live-only value (${store.reason}). Replace it with data or clear it with store(key, undefined) and retry.`,
+				);
+		}
 		if (!bindings)
 			this.state = {
 				...result.state,
@@ -567,6 +615,7 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 		next: PortableState,
 		action?: NotebookControlRequest["action"] | "adopt",
 	): Promise<string | undefined> {
+		if (this.options.namedNotebookDir) assertNamedNotebookState(next);
 		await this.compilation.validateDeclarations(next);
 		if (action === "adopt" || action === "release" || action === "prune")
 			await this.resetKernel(next);
@@ -624,7 +673,7 @@ export class TsNotebookClient implements CodeModeExecutionClient {
 	}
 
 	private async syncProject(): Promise<string | undefined> {
-		if (!this.storage) return undefined;
+		if (!this.storage || this.options.namedNotebookDir) return undefined;
 		if (
 			this.durable.pins.length === 0 &&
 			this.observedProject.pins.length === 0
