@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import {
 	isObject,
 	normalizeProviderConfig,
@@ -106,7 +107,16 @@ if (import.meta.main) {
 	const [, , agentDir, id, piEntry] = process.argv;
 	if (!agentDir || !id || !piEntry) process.exitCode = 1;
 	else
-		void runJob(agentDir, id, "system", piEntry).then((outcome) => {
+		void (async () => {
+			const retryDelaysMs = [15_000, 45_000];
+			let outcome = await runJob(agentDir, id, "system", piEntry);
+			for (const waitMs of retryDelaysMs) {
+				if (outcome !== "failed" && outcome !== "unknown") break;
+				const job = readJob(agentDir, id);
+				if (!job || Date.now() + waitMs >= job.expiresAt) break;
+				await delay(waitMs);
+				outcome = await runJob(agentDir, id, "system", piEntry);
+			}
 			if (outcome === "failed" || outcome === "unknown") process.exitCode = 1;
-		});
+		})();
 }

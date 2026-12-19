@@ -137,6 +137,7 @@ function parseTarget(value: unknown, label: string): ModeTarget {
 function parseTargetMap(
 	value: unknown,
 	label: string,
+	options: { allowContextWindow?: boolean } = {},
 ): Record<string, ModeTarget> {
 	if (!isObject(value)) {
 		throw new Error(`${label} must be an object`);
@@ -145,7 +146,16 @@ function parseTargetMap(
 	for (const [key, entry] of Object.entries(value)) {
 		const trimmed = key.trim();
 		if (!trimmed) throw new Error(`${label} contains an empty key`);
-		entries.push([trimmed, parseTarget(entry, `${label}.${trimmed}`)]);
+		const target = parseTarget(entry, `${label}.${trimmed}`);
+		if (
+			options.allowContextWindow === false &&
+			target.contextWindow !== undefined
+		) {
+			throw new Error(
+				`${label}.${trimmed}.contextWindow is not supported for spawned profiles; set contextWindow on main or roles instead`,
+			);
+		}
+		entries.push([trimmed, target]);
 	}
 	return Object.fromEntries(entries);
 }
@@ -168,7 +178,11 @@ function parseModeDefinition(value: unknown, name: string): ModeDefinition {
 		mode.main = parseTarget(value["main"], `modes.${name}.main`);
 	}
 	if (value["profiles"] !== undefined) {
-		mode.profiles = parseTargetMap(value["profiles"], `modes.${name}.profiles`);
+		mode.profiles = parseTargetMap(
+			value["profiles"],
+			`modes.${name}.profiles`,
+			{ allowContextWindow: false },
+		);
 	}
 	if (value["roles"] !== undefined) {
 		mode.roles = parseTargetMap(value["roles"], `modes.${name}.roles`);
