@@ -64,12 +64,17 @@ export function registerPersistentCommand(
 			const choice = arg.toLowerCase();
 			const selected = persistentSelected(ctx);
 			const enabled = arg ? choice !== "off" : !selected;
+			let switchedToAstra = false;
 			if (enabled && !supported(ctx)) {
-				ctx.ui.notify(
-					"Select GPT-6.3 Astra on OpenAI Codex for Persistent mode.",
-					"warning",
-				);
-				return;
+				const astra = ctx.modelRegistry.find("openai-codex", "gpt-6.3-astra");
+				if (!astra || !(await pi.setModel(astra)) || !supported(ctx)) {
+					ctx.ui.notify(
+						"Select GPT-6.3 Astra on OpenAI Codex for Persistent mode.",
+						"warning",
+					);
+					return;
+				}
+				switchedToAstra = true;
 			}
 			if (enabled !== selected) {
 				transport.cancelCacheKeepalive();
@@ -78,7 +83,14 @@ export function registerPersistentCommand(
 					recordCodexReasoningUpdate(pi, ctx, projectContextMessages(ctx));
 				refresh(ctx);
 			}
-			ctx.ui.notify(enabled ? "Persistent on" : "Persistent off", "info");
+			ctx.ui.notify(
+				enabled
+					? switchedToAstra
+						? "Switched to GPT-6.3 Astra · Persistent on"
+						: "Persistent on"
+					: "Persistent off",
+				"info",
+			);
 			if (arg && choice !== "on" && choice !== "off") pi.sendUserMessage(arg);
 		},
 	});

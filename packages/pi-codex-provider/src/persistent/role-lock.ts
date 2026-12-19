@@ -6,6 +6,7 @@ import { isPersistent, supportsPersistent } from "./state.ts";
 
 const MODEL_ROLES_AVAILABLE = "pi-notes-compaction:model-roles:available";
 const MODEL_ROLES_REQUEST = "pi-notes-compaction:model-roles:request";
+const MODE_SESSION_LOCK = "pi-shepherdr:mode-session-lock:v1";
 
 interface RoleDescriptor {
 	id: string;
@@ -82,10 +83,45 @@ export function registerPersistentRoleLock(
 		boundBroker = value;
 		unregisterConstraint = value.registerConstraint(constraint);
 	});
+	const stopModeLock = pi.events.on(MODE_SESSION_LOCK, (value) => {
+		if (!value || typeof value !== "object") return;
+		const request = value as {
+			protocol?: unknown;
+			ctx?: ExtensionContext;
+			target?: { provider?: unknown; model?: unknown };
+			lock?: { reason: string };
+		};
+		if (
+			request.protocol !== 1 ||
+			!request.ctx ||
+			!request.target ||
+			typeof request.target.provider !== "string" ||
+			typeof request.target.model !== "string"
+		) {
+			return;
+		}
+		if (!isPersistent(request.ctx) || !ownsTransport(request.ctx)) return;
+		if (
+			roleKeepsPersistent(
+				{
+					id: "main",
+					provider: request.target.provider,
+					model: request.target.model,
+				},
+				request.ctx,
+			)
+		) {
+			return;
+		}
+		request.lock = {
+			reason: "Persistent mode keeps this session on GPT-6.3 Astra",
+		};
+	});
 	pi.events.emit(MODEL_ROLES_REQUEST, { protocol: 1 });
 
 	return () => {
 		stopAvailable();
+		stopModeLock();
 		unregisterConstraint?.();
 		unregisterConstraint = undefined;
 		boundBroker = undefined;

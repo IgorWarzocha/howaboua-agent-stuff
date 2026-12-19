@@ -183,31 +183,49 @@ async function applySelectedMode(
 
 	const summaryParts: string[] = [];
 	if (main) {
-		const baseModel = ctx.modelRegistry.find(main.provider, main.model);
-		if (!baseModel) {
-			throw new Error(`Model unavailable: ${main.provider}/${main.model}`);
-		}
-		const selectedModel =
-			main.contextWindow !== undefined
-				? { ...baseModel, contextWindow: main.contextWindow }
-				: baseModel;
-		const alreadySelected =
-			ctx.model?.provider === selectedModel.provider &&
-			ctx.model.id === selectedModel.id &&
-			ctx.model.contextWindow === selectedModel.contextWindow;
-		if (!alreadySelected) {
-			const switched = await pi.setModel(selectedModel);
-			if (!switched) {
-				throw new Error(
-					`Could not switch to ${selectedModel.provider}/${selectedModel.id}: no credentials`,
-				);
+		const lockQuery: {
+			protocol: 1;
+			ctx: ExtensionContext;
+			target: { provider: string; model: string };
+			lock?: { reason: string };
+		} = {
+			protocol: 1,
+			ctx,
+			target: { provider: main.provider, model: main.model },
+		};
+		pi.events.emit("pi-shepherdr:mode-session-lock:v1", lockQuery);
+		if (lockQuery.lock) {
+			writeDefaultModelSettings(main);
+			summaryParts.push(
+				`session kept on ${ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : "current model"} (${lockQuery.lock.reason})`,
+			);
+		} else {
+			const baseModel = ctx.modelRegistry.find(main.provider, main.model);
+			if (!baseModel) {
+				throw new Error(`Model unavailable: ${main.provider}/${main.model}`);
 			}
+			const selectedModel =
+				main.contextWindow !== undefined
+					? { ...baseModel, contextWindow: main.contextWindow }
+					: baseModel;
+			const alreadySelected =
+				ctx.model?.provider === selectedModel.provider &&
+				ctx.model.id === selectedModel.id &&
+				ctx.model.contextWindow === selectedModel.contextWindow;
+			if (!alreadySelected) {
+				const switched = await pi.setModel(selectedModel);
+				if (!switched) {
+					throw new Error(
+						`Could not switch to ${selectedModel.provider}/${selectedModel.id}: no credentials`,
+					);
+				}
+			}
+			pi.setThinkingLevel(main.reasoning);
+			writeDefaultModelSettings(main);
+			summaryParts.push(
+				`${selectedModel.provider}/${selectedModel.id} (${pi.getThinkingLevel()})`,
+			);
 		}
-		pi.setThinkingLevel(main.reasoning);
-		writeDefaultModelSettings(main);
-		summaryParts.push(
-			`${selectedModel.provider}/${selectedModel.id} (${pi.getThinkingLevel()})`,
-		);
 	}
 
 	writeActiveModeState({
