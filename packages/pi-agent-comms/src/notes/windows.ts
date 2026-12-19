@@ -56,6 +56,7 @@ export class Windows {
 	private compactedSinceBoundary = false;
 	private nativeKeptEntry: string | undefined;
 	private reminders = new Set<string>();
+	private taskBoundaryThresholds = new Map<string, number>();
 	restore(entries: readonly SessionEntry[]): void {
 		const key = `${entries.length}:${entries[0]?.id ?? ""}:${entries.at(-1)?.id ?? ""}`;
 		if (this.restoredKey === key) return;
@@ -64,6 +65,7 @@ export class Windows {
 		this.compactedSinceBoundary = false;
 		this.nativeKeptEntry = undefined;
 		this.reminders.clear();
+		this.taskBoundaryThresholds.clear();
 		let seenCompaction = false;
 		for (let i = entries.length - 1; i >= 0; i--) {
 			const entry = entries[i]!;
@@ -89,10 +91,14 @@ export class Windows {
 			if (details.kind === "window") {
 				if (!this._current) this._current = details.identity;
 				if (details.trim) break;
+			} else if (details.kind === "task-boundary") {
+				const winId = details.identity.currentWindowId;
+				const mark = details.threshold ?? 1;
+				const previous = this.taskBoundaryThresholds.get(winId) ?? 0;
+				if (mark > previous) this.taskBoundaryThresholds.set(winId, mark);
 			} else if (
-				details.kind === "task-boundary" ||
-				(!seenCompaction &&
-					(details.kind === "reminder" || details.kind === "urgent"))
+				!seenCompaction &&
+				(details.kind === "reminder" || details.kind === "urgent")
 			) {
 				this.reminders.add(
 					`${details.identity.currentWindowId}:${details.kind}`,
@@ -148,6 +154,7 @@ export class Windows {
 		)
 			return;
 		const used = 100 * (1 - remainingTokens / contextWindow);
+		const usedTokens = contextWindow - remainingTokens;
 		let kind: WindowDetails["kind"] | undefined = checkpointReminder
 			? used >= 90
 				? "urgent"
@@ -157,15 +164,29 @@ export class Windows {
 			: undefined;
 		if (kind && this.reminders.has(`${this.current.currentWindowId}:${kind}`))
 			kind = undefined;
-		if (
-			!kind &&
-			taskBoundaryReminder &&
-			!this.reminders.has(`${this.current.currentWindowId}:task-boundary`) &&
-			contextWindow - remainingTokens >= taskBoundaryReminder
-		)
-			kind = "task-boundary";
+		let taskBoundaryThreshold: number | undefined;
+		if (!kind && taskBoundaryReminder && usedTokens >= taskBoundaryReminder) {
+			const milestone =
+				Math.floor(usedTokens / taskBoundaryReminder) * taskBoundaryReminder;
+			const lastMark =
+				this.taskBoundaryThresholds.get(this.current.currentWindowId) ?? 0;
+			const alreadyReminded =
+				lastMark >= milestone ||
+				(lastMark === 1 && milestone === taskBoundaryReminder);
+			if (!alreadyReminded) {
+				kind = "task-boundary";
+				taskBoundaryThreshold = milestone;
+			}
+		}
 		if (!kind) return;
-		this.reminders.add(`${this.current.currentWindowId}:${kind}`);
+		if (kind === "task-boundary" && taskBoundaryThreshold !== undefined) {
+			this.taskBoundaryThresholds.set(
+				this.current.currentWindowId,
+				taskBoundaryThreshold,
+			);
+		} else {
+			this.reminders.add(`${this.current.currentWindowId}:${kind}`);
+		}
 		if (kind === "urgent")
 			this.reminders.add(`${this.current.currentWindowId}:reminder`);
 		this.restoredKey = undefined;
@@ -174,10 +195,7 @@ export class Windows {
 			customType: WINDOW_MESSAGE,
 			content:
 				kind === "task-boundary"
-					? renderTaskBoundaryReminder(
-							contextWindow - remainingTokens,
-							contextWindow,
-						)
+					? renderTaskBoundaryReminder(usedTokens, contextWindow)
 					: `<context_window_reminder>\n${kind === "urgent" ? "Urgent: " : ""}${remainingPercent}% context left; save checkpoint via notes→new_context ${kind === "urgent" ? "now, before other work" : "before continuing work"}.\n</context_window_reminder>`,
 			display: true,
 			details: {
@@ -185,6 +203,9 @@ export class Windows {
 				kind,
 				identity: this.current,
 				trim: false,
+				...(taskBoundaryThreshold !== undefined
+					? { threshold: taskBoundaryThreshold }
+					: {}),
 			} satisfies WindowDetails,
 		};
 	}

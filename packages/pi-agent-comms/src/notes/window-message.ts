@@ -16,6 +16,7 @@ export interface WindowDetails {
 	trim: boolean;
 	role?: string | undefined;
 	tail?: RolloverTail;
+	threshold?: number | undefined;
 }
 const GUIDANCE = `<context_window_guidance>
 MUST maintain a short current checkpoint per substantive task/topic. Use relative paths; reuse notes, avoid duplicate state. Keep only current goal, task constraints/exceptions, decisions/status, next action, evidence/history links. Omit harness/tool instructions and skill-read state.
@@ -153,6 +154,11 @@ function parseWindowDetails(value: unknown): WindowDetails | undefined {
 		...(typeof details.role === "string" &&
 		/^[a-z][a-z0-9-]*$/.test(details.role)
 			? { role: details.role }
+			: {}),
+		...(typeof details.threshold === "number" &&
+		Number.isSafeInteger(details.threshold) &&
+		details.threshold > 0
+			? { threshold: details.threshold }
 			: {}),
 	};
 }

@@ -129,7 +129,7 @@ export function createNotesSettingsControls(
 				id: "taskBoundaryReminder",
 				label: "Task-boundary reminder",
 				description:
-					"At this token count, remind the agent to save notes and start a fresh window when switching focus or finishing work. Set taskBoundaryReminder in the notes settings JSON for a custom token count (0 disables).",
+					"Every N tokens, remind the agent to save notes and start a fresh window when switching focus or finishing work. Set taskBoundaryReminder in the notes settings JSON for a custom token count (0 disables).",
 				currentValue: taskBoundaryLabel(settings.taskBoundaryReminder),
 				values: TASK_BOUNDARY_PRESETS.map(taskBoundaryLabel),
 			},
