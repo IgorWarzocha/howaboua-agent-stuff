@@ -172,7 +172,13 @@ function parseModeDefinition(value: unknown, name: string): ModeDefinition {
 		);
 	}
 	if (value["all"] !== undefined) {
-		mode.all = parseTarget(value["all"], `modes.${name}.all`);
+		const allTarget = parseTarget(value["all"], `modes.${name}.all`);
+		if (allTarget.contextWindow !== undefined) {
+			throw new Error(
+				`modes.${name}.all.contextWindow is not supported because all applies to spawned profiles; set contextWindow on main or roles instead`,
+			);
+		}
+		mode.all = allTarget;
 	}
 	if (value["main"] !== undefined) {
 		mode.main = parseTarget(value["main"], `modes.${name}.main`);
