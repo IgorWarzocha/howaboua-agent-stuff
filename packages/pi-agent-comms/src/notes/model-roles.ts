@@ -8,12 +8,12 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { NotesActivation } from "./activation.js";
 import type { NotesLifecycle } from "./lifecycle.js";
-import {
-	type RoleConfig,
-	readRoleConfig,
-	roleConfigPath,
-} from "./model-role-config.js";
+import { readRoleConfig, roleConfigPath } from "./model-role-config.js";
 import { openModelRoleScreen } from "./model-role-screen.js";
+import type {
+	EffectiveModelRole,
+	ModelRoleBroker,
+} from "./model-roles-broker.js";
 import { modelIsActive } from "./settings.js";
 import { selectedWindowRole } from "./window-message.js";
 import { windowDetails } from "./windows.js";
@@ -29,19 +29,27 @@ export function createModelRoles(
 	pi: ExtensionAPI,
 	activation: NotesActivation,
 	lifecycle: NotesLifecycle,
+	broker?: ModelRoleBroker,
 ) {
-	let config: RoleConfig = { roles: [] };
+	let roles: EffectiveModelRole[] = [];
+	let activeModeLabel: string | undefined;
 	let configError: string | undefined;
 	let roleIdsChanged: ((ids: string[]) => void) | undefined;
 	const load = () => {
 		try {
-			config = readRoleConfig();
+			const base = readRoleConfig();
+			const resolved = broker
+				? broker.applyOverrides(base.roles)
+				: { roles: base.roles, activeLabel: undefined };
+			roles = resolved.roles;
+			activeModeLabel = resolved.activeLabel;
 			configError = undefined;
 		} catch (error) {
-			config = { roles: [] };
+			roles = [];
+			activeModeLabel = undefined;
 			configError = error instanceof Error ? error.message : String(error);
 		}
-		roleIdsChanged?.(config.roles.map((role) => role.id).sort());
+		roleIdsChanged?.(roles.map((role) => role.id).sort());
 	};
 	pi.on("before_agent_start", (event, ctx) => {
 		activation.refreshActivation(ctx);
@@ -63,16 +71,32 @@ export function createModelRoles(
 		const selected =
 			startingWindow?.role ??
 			selectedWindowRole(ctx.sessionManager.getBranch());
-		if (!config.roles.length && !previous && !selected) return;
-		const current = config.roles.find((role) => role.id === selected);
+		if (!roles.length && !previous && !selected) return;
+		const current = roles.find((role) => role.id === selected);
 		const heading = `Current role: ${current?.id ?? (selected ? `${selected} (no longer configured)` : "none")}`;
-		const content = config.roles.length
-			? [
-					heading,
-					'Roles set focus and clean cross-model handoffs, not permissions. No approval needed to switch or continue in-scope work. Substantial next phase fits another role better→SHOULD switch via new_context({role:"name"}) before starting; subagents MAY also switch roles in place on request. Small remainder/brief detour→MAY stay. MUST save decisions, evidence paths and next step before new_context({role:"name"}). Omit role→keep role.',
-					...config.roles.map((role) => `- ${role.id}: ${role.description}`),
-				].join("\n")
-			: `${heading}\nNo roles available. Call new_context without role.`;
+		const { allowed, blocked, guidance } = broker
+			? broker.partitionForContext(roles, ctx)
+			: { allowed: roles, blocked: [], guidance: [] };
+		const content = !roles.length
+			? `${heading}\nNo roles available. Call new_context without role.`
+			: blocked.length === 0
+				? [
+						heading,
+						'Roles set focus and clean cross-model handoffs, not permissions. No approval needed to switch or continue in-scope work. Substantial next phase fits another role better→SHOULD switch via new_context({role:"name"}) before starting; subagents MAY also switch roles in place on request. Small remainder/brief detour→MAY stay. MUST save decisions, evidence paths and next step before new_context({role:"name"}). Omit role→keep role.',
+						...allowed.map((role) => `- ${role.id}: ${role.description}`),
+					].join("\n")
+				: [
+						heading,
+						...guidance,
+						...(allowed.length
+							? [
+									"Compatible in-session roles (omit role to keep current session model):",
+									...allowed.map((role) => `- ${role.id}: ${role.description}`),
+								]
+							: [
+									"Call new_context without role to stay on this session model.",
+								]),
+					].join("\n");
 		if (
 			startingWindow?.kind !== "window" &&
 			previous?.type === "custom_message" &&
@@ -96,16 +120,22 @@ export function createModelRoles(
 		load();
 		if (configError)
 			throw new Error("Roles unavailable. Ask the user to check /roles.");
-		const role = config.roles.find((candidate) => candidate.id === id);
+		const role = roles.find((candidate) => candidate.id === id);
 		if (!role)
 			throw new Error(
 				`Unknown role ${JSON.stringify(id)}. Use a configured ID or omit role.`,
 			);
+		const blocked = broker?.blockReason(role, ctx);
+		if (blocked) throw new Error(blocked);
 		const model = ctx.modelRegistry.find(role.provider, role.model);
 		if (!model)
 			throw new Error(
 				`Role ${id} unavailable. Ask the user to check its model in /roles.`,
 			);
+		const selectedModel =
+			role.contextWindow !== undefined
+				? { ...model, contextWindow: role.contextWindow }
+				: model;
 		if (!lifecycle.active || !modelIsActive(activation.settings, model))
 			throw new Error(
 				`Notes must be active here and for role ${id}. Ask the user to check /notes.`,
@@ -132,8 +162,12 @@ export function createModelRoles(
 					throw new Error(
 						"Session or model changed. Request the role again if still needed.",
 					);
-				if (source?.provider !== model.provider || source?.id !== model.id) {
-					if (!(await pi.setModel(model)))
+				if (
+					source?.provider !== selectedModel.provider ||
+					source?.id !== selectedModel.id ||
+					source?.contextWindow !== selectedModel.contextWindow
+				) {
+					if (!(await pi.setModel(selectedModel)))
 						throw new Error(
 							`Could not start role ${id}. Check provider access in /roles and retry.`,
 						);
@@ -158,9 +192,10 @@ export function createModelRoles(
 		load();
 		return (await openModelRoleScreen(
 			ctx,
-			config.roles,
+			roles,
 			roleConfigPath(),
 			configError,
+			activeModeLabel,
 		)) === "notes-tab"
 			? ("notes" as const)
 			: undefined;

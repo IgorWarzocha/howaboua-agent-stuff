@@ -8,6 +8,7 @@ import type { CommsFeature } from "../guidance.js";
 import type { OpenSettings } from "../settings-navigation.js";
 import { commsSettingsPath } from "../settings-file.js";
 import type { NotesRuntime } from "./index.js";
+import { createModelRoleBroker } from "./model-roles-broker.js";
 import {
 	admitSessionCleanup,
 	previousCleanupFailure,
@@ -59,6 +60,7 @@ export function createNotesFeature(
 	let closed = false;
 	let staleOpening = false;
 	let releaseCleanupOwner: (() => void) | undefined;
+	const roleBroker = createModelRoleBroker(pi);
 	const admit = async (ctx: ExtensionContext) => {
 		if (releaseCleanupOwner) return !staleOpening;
 		let reason: string | undefined;
@@ -109,7 +111,7 @@ export function createNotesFeature(
 				ensureStore(),
 			]);
 			if (closed) throw new Error("Session changed; reopen Notes settings");
-			runtime = await createNotesRuntime(pi, openedStore);
+			runtime = await createNotesRuntime(pi, openedStore, roleBroker);
 			if (closed) throw new Error("Session changed; reopen Notes settings");
 			await runtime.start(ctx, settings);
 			return runtime;
@@ -193,6 +195,7 @@ export function createNotesFeature(
 	});
 	pi.on("session_shutdown", (event) => {
 		closed = true;
+		roleBroker.dispose();
 		if (event.reason !== "quit") {
 			releaseCleanupOwner?.();
 			releaseCleanupOwner = undefined;

@@ -13,6 +13,7 @@ import { HistorySearch } from "./history-search.js";
 import { registerNotesToolIntegrations } from "./integrations.js";
 import { NotesLifecycle } from "./lifecycle.js";
 import { createModelRoles } from "./model-roles.js";
+import type { ModelRoleBroker } from "./model-roles-broker.js";
 import { registerNoteSaveMarkers } from "./note-save-marker.js";
 import { SessionPruning } from "./session-pruning.js";
 import type { NotesSettings } from "./settings.js";
@@ -21,7 +22,11 @@ import { createTools } from "./tools.js";
 import { WindowCheckpoints } from "./window-checkpoint.js";
 import { registerWindowRenderer } from "./windows.js";
 
-export async function createNotesRuntime(pi: ExtensionAPI, store: NotesStore) {
+export async function createNotesRuntime(
+	pi: ExtensionAPI,
+	store: NotesStore,
+	roleBroker?: ModelRoleBroker,
+) {
 	registerWindowRenderer(pi);
 	registerCheckpointRenderer(pi);
 	const dir = join(getAgentDir(), "notes-compaction");
@@ -60,7 +65,7 @@ export async function createNotesRuntime(pi: ExtensionAPI, store: NotesStore) {
 			if (rollover) request.preparation = rollover;
 		},
 	);
-	const roles = createModelRoles(pi, activation, lifecycle);
+	const roles = createModelRoles(pi, activation, lifecycle, roleBroker);
 	const toolRegistration = createTools(pi, store, lifecycle, search, roles);
 	const { tools } = toolRegistration;
 	refreshTools = toolRegistration.refresh;

@@ -23,6 +23,7 @@ export function openModelRoleScreen(
 	roles: ModelRole[],
 	configPath: string,
 	error?: string,
+	activeModeLabel?: string,
 ) {
 	return ctx.ui.custom<"notes-tab" | undefined>((tui, theme, _kb, done) => {
 		const byId = new Map(roles.map((role) => [role.id, role]));
@@ -77,6 +78,11 @@ export function openModelRoleScreen(
 							]
 						: []),
 					"",
+					...(activeModeLabel
+						? wrap(`Active mode: ${singleLine(activeModeLabel)}`).map((line) =>
+								theme.fg("accent", line),
+							)
+						: []),
 					...wrap(`Configuration: ${singleLine(configPath)}`).map((line) =>
 						theme.fg("dim", line),
 					),
