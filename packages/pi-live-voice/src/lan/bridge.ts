@@ -1,14 +1,8 @@
-import type {
-	ExtensionAPI,
-	ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
-import type { startUnifiedLanVoiceServer } from "./server.ts";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type {
 	TransferredVoiceControls,
-	VoiceConfig,
 	VoicePiEventName,
 	VoiceProviderId,
-	VoiceRemoteAppsHost,
 } from "../types.ts";
 
 export interface LanPlaybackDiagnostics {
@@ -125,25 +119,4 @@ export interface UnifiedLanControllerHandle {
 	uiPromptEnded(working: boolean): void;
 	stop(ctx?: ExtensionContext): Promise<void>;
 	dispose(): Promise<void>;
-}
-
-export interface UnifiedLanControllerDeps {
-	pi: ExtensionAPI;
-	startServer: typeof startUnifiedLanVoiceServer;
-	agentDir: string;
-	configPath: string;
-	remoteApps: VoiceRemoteAppsHost;
-	getGlobalConfig(): VoiceConfig;
-	getEffectiveConfig(ctx?: ExtensionContext): VoiceConfig;
-	writeGlobalConfig(
-		config: VoiceConfig,
-	): { ok: true } | { ok: false; error: string };
-	onConfigChanged?(config: VoiceConfig): void;
-	isAnyVoiceActive(): boolean;
-	getActiveVoiceProvider(): VoiceProviderId | undefined;
-	getProviderBridge(provider: VoiceProviderId): Promise<LanVoiceProviderBridge>;
-	getProviderBridgeIfLoaded(
-		provider: VoiceProviderId,
-	): LanVoiceProviderBridge | undefined;
-	sendUserMessage(text: string, ctx: ExtensionContext): void | Promise<void>;
 }

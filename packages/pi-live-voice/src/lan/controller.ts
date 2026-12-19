@@ -1,16 +1,48 @@
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { VoicePiEventName, VoiceProviderId } from "../types.ts";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import type {
+	VoiceConfig,
+	VoicePiEventName,
+	VoiceProviderId,
+	VoiceRemoteAppsHost,
+} from "../types.ts";
 import { boundedAssistantText } from "./activity.ts";
 import type {
 	LanTakeoverOffer,
 	LanTakeoverPreparation,
-	UnifiedLanControllerDeps,
+	LanVoiceProviderBridge,
 	UnifiedLanControllerHandle,
 	UnifiedLanStatus,
 } from "./bridge.ts";
 import type { BrowserReceipt } from "./connect.ts";
 import type { LanReceipt } from "./receipt.ts";
-import type { UnifiedLanVoiceServer } from "./server.ts";
+import type {
+	startUnifiedLanVoiceServer,
+	UnifiedLanVoiceServer,
+} from "./server.ts";
+
+export interface UnifiedLanControllerDeps {
+	pi: ExtensionAPI;
+	startServer: typeof startUnifiedLanVoiceServer;
+	agentDir: string;
+	configPath: string;
+	remoteApps: VoiceRemoteAppsHost;
+	getGlobalConfig(): VoiceConfig;
+	getEffectiveConfig(ctx?: ExtensionContext): VoiceConfig;
+	writeGlobalConfig(
+		config: VoiceConfig,
+	): { ok: true } | { ok: false; error: string };
+	onConfigChanged?(config: VoiceConfig): void;
+	isAnyVoiceActive(): boolean;
+	getActiveVoiceProvider(): VoiceProviderId | undefined;
+	getProviderBridge(provider: VoiceProviderId): Promise<LanVoiceProviderBridge>;
+	getProviderBridgeIfLoaded(
+		provider: VoiceProviderId,
+	): LanVoiceProviderBridge | undefined;
+	sendUserMessage(text: string, ctx: ExtensionContext): void | Promise<void>;
+}
 
 // Never evict a connect: forgetting it would permit a second browser start.
 const MAX_REQUESTS = 256;

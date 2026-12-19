@@ -1,10 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { VoicePiEventName, VoiceProviderId } from "../types.ts";
-import type {
-	UnifiedLanControllerDeps,
-	UnifiedLanControllerHandle,
-	UnifiedLanStatus,
-} from "./bridge.ts";
+import type { UnifiedLanControllerHandle, UnifiedLanStatus } from "./bridge.ts";
+import type { UnifiedLanControllerDeps } from "./controller.ts";
 
 interface LazyVoiceLanController extends UnifiedLanControllerHandle {
 	forwardPiEvent(
