@@ -1,6 +1,7 @@
 import type { SettingItem } from "@earendil-works/pi-tui";
 import { commandConfigPath } from "../command-config.js";
 import type { AgentFleet } from "../fleet/index.js";
+import { modesConfigPath } from "../modes/config.js";
 import { type SshSetupDraft, sshSetupItems } from "../ssh-setup.js";
 
 export const PANEL_TABS = ["Settings", "Status", "Connections"] as const;
@@ -8,6 +9,8 @@ export type PanelTab = (typeof PANEL_TABS)[number];
 export interface PanelOwners {
 	fleet: AgentFleet;
 	orchestration: () => boolean;
+	activeMode: () => string | undefined;
+	availableModes: () => string[];
 }
 
 export function buildPanelItems(
@@ -48,7 +51,19 @@ export function buildPanelItems(
 					.join("\n"),
 			})),
 		];
+	const availableModes = options.availableModes();
 	return [
+		...(availableModes.length > 0
+			? [
+					{
+						id: "mode",
+						label: "Model mode",
+						currentValue: options.activeMode() ?? "off",
+						values: ["off", ...availableModes],
+						description: `Global mode for session, defaults, profiles, and Agent Comms roles.\nConfig: ${modesConfigPath()}`,
+					},
+				]
+			: []),
 		{
 			id: "agent-commands",
 			label: "Agent commands",

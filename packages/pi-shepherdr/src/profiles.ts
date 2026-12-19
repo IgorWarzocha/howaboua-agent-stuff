@@ -13,6 +13,7 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { applyActiveModeToProfile, resolveActiveMode } from "./modes/state.js";
 
 const PROFILE_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 const AGENT_DIRECTORY =
@@ -392,7 +393,15 @@ export async function installAgentProfiles(): Promise<void> {
 	}
 }
 
-export async function loadAgentProfiles(): Promise<Map<string, AgentProfile>> {
+export async function loadAgentProfiles(
+	options: {
+		includeModeOverlay?: boolean;
+	} = {},
+): Promise<Map<string, AgentProfile>> {
+	const includeModeOverlay = options.includeModeOverlay ?? true;
+	const activeMode = includeModeOverlay
+		? resolveActiveMode(AGENT_DIRECTORY)
+		: undefined;
 	const profiles = new Map<string, AgentProfile>();
 	let entries;
 	try {
@@ -408,9 +417,15 @@ export async function loadAgentProfiles(): Promise<Map<string, AgentProfile>> {
 		if (!PROFILE_NAME.test(entry.name)) {
 			throw new Error(`invalid agent profile directory: ${entry.name}`);
 		}
+		const loaded = await readProfile(
+			entry.name,
+			join(PROFILES_DIRECTORY, entry.name),
+		);
 		profiles.set(
 			entry.name,
-			await readProfile(entry.name, join(PROFILES_DIRECTORY, entry.name)),
+			includeModeOverlay
+				? applyActiveModeToProfile(loaded, activeMode)
+				: loaded,
 		);
 	}
 	return profiles;

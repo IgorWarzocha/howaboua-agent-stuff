@@ -8,6 +8,7 @@ import { registerCoreStatus } from "./src/core/status.js";
 import { registerDeveloperDelivery } from "./src/delivery.js";
 import { AgentFleet } from "./src/fleet/index.js";
 import { registerAgentEventRenderer } from "./src/messages/render.js";
+import { registerModeController } from "./src/modes/command.js";
 import { createPeerCommands } from "./src/peer-commands.js";
 import { registerPeerInbox } from "./src/peer-inbox.js";
 import { installAgentProfiles } from "./src/profiles.js";
@@ -48,7 +49,8 @@ export default async function shepherdrExtension(
 	registerAgentEventRenderer(pi);
 	pi.registerTool(tool);
 	await registerAgentsInCodeMode(pi, tool);
-	registerAgentController(pi, fleet, peerCommands);
+	const modes = registerModeController(pi);
+	registerAgentController(pi, fleet, peerCommands, modes);
 }
 
 async function registerAgentsInCodeMode(

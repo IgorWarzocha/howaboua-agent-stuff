@@ -280,6 +280,26 @@ Optional profile settings:
 
 Call `agents` with `{}` or `{ action: "list" }` to see each profile's description and configured settings. Profile names carry no blocking policy. The bundled reviewer profile sets `"blocking": true`; change it to `false` to force asynchronous review, or remove it to choose per call. Existing installed profiles are never overwritten. An existing reviewer without `blocking` now respects the call like any other profile.
 
+## Model modes
+
+Define global model presets in `~/.pi/agent/shepherdr/modes.json` and switch with `/mode [name|off|status]` or the **Model mode** setting in `/herdr`.
+
+```json
+{
+  "providers": { "alt": "provider-id" },
+  "modes": {
+    "uniform": { "description": "One model everywhere", "all": "provider/model:low" },
+    "split": {
+      "main": "provider/model:low",
+      "profiles": { "reviewer": "$alt/model-b:high", "*": "$alt/model-a:high" },
+      "roles": { "orchestrator": "$alt/model-b:high", "*": "provider/model:low" }
+    }
+  }
+}
+```
+
+Targets accept `"provider/model:reasoning"` strings or `{ provider, model, reasoning, contextWindow? }` objects, with optional `$alias` provider variables (overridable per switch via `/mode <name> alias=provider`) and `"*"` wildcards. Active selection is stored in `~/.pi/agent/shepherdr/active-mode.json` and overlays profiles and Agent Comms roles (when loaded) at runtime without mutating `profile.json` or `model-roles.json`.
+
 ## Advanced Herdr control
 
 Use `agents` for Pi peers. For other agents, including sending them messages, and for Core terminal operations, run `hc --skill`. For window operations, use `herdr-app --skill`.

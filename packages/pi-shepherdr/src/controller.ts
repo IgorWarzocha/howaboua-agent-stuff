@@ -17,6 +17,7 @@ import {
 	activeAgentsBriefing,
 	orchestrationGuidance,
 } from "./messages/guidance.js";
+import type { ModeController } from "./modes/command.js";
 import type { createPeerCommands } from "./peer-commands.js";
 import { loadAgentProfiles } from "./profiles.js";
 
@@ -26,6 +27,7 @@ export function registerAgentController(
 	pi: ExtensionAPI,
 	fleet: AgentFleet,
 	peerCommands: ReturnType<typeof createPeerCommands>,
+	modes: ModeController,
 ): void {
 	let orchestrationEnabled = false;
 	const panels = new Set<Promise<void>>();
@@ -142,8 +144,14 @@ export function registerAgentController(
 			const options = {
 				fleet,
 				orchestration: () => orchestrationEnabled,
+				activeMode: () => modes.activeMode(),
+				availableModes: () => modes.availableModes(),
 				setOrchestration: (enabled: boolean, signal: AbortSignal) =>
 					setOrchestration(ctx, enabled, signal),
+				setMode: async (mode: string | undefined, signal: AbortSignal) => {
+					signal.throwIfAborted();
+					return modes.setMode(ctx, mode);
+				},
 				reconnect: (machine: string | undefined, signal: AbortSignal) =>
 					reconnect(ctx, machine, signal),
 				signal: commandSignal,
@@ -181,7 +189,8 @@ export function registerAgentController(
 async function orchestrationMessage(enabled: boolean): Promise<string> {
 	return orchestrationGuidance(
 		enabled,
-		enabled && (await loadAgentProfiles()).has("general"),
+		enabled &&
+			(await loadAgentProfiles({ includeModeOverlay: false })).has("general"),
 	);
 }
 

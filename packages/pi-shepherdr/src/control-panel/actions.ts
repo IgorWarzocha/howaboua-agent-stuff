@@ -3,6 +3,7 @@ import type { PanelOwners } from "./items.js";
 
 export interface PanelOptions extends PanelOwners {
 	setOrchestration: (enabled: boolean, signal: AbortSignal) => Promise<void>;
+	setMode: (mode: string | undefined, signal: AbortSignal) => Promise<string>;
 	reconnect: (
 		machine: string | undefined,
 		signal: AbortSignal,
@@ -55,7 +56,12 @@ export class PanelActions {
 			return;
 		}
 		this.run(async () => {
-			if (id === "orchestration") {
+			if (id === "mode") {
+				this.message = await this.options.setMode(
+					value === "off" ? undefined : value,
+					this.signal,
+				);
+			} else if (id === "orchestration") {
 				await this.options.setOrchestration(value === "on", this.signal);
 				this.message = "Guidance saved for this session.";
 			} else if (id === "connect" || id.startsWith("machine:"))
