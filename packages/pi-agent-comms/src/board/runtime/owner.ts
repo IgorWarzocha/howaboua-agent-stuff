@@ -284,9 +284,12 @@ export class BoardOwner {
 			if (signal?.aborted) return;
 			await Promise.all(
 				recipients.slice(start, start + 16).map(async (target) => {
-					const turn = active.get(target);
-					if (!turn && !(notify && this.swarm.canWake(notice, target, notify)))
-						return;
+					let turn = active.get(target);
+					if (!turn) {
+						if (!notify || !this.swarm.canWake(notice, target, notify)) return;
+						// An idle participant may have started a turn during an earlier batch.
+						turn = this.getTurns().active.get(target);
+					}
 					const route: string[] = [];
 					let member = directory.find((entry) => entry.agentName === target);
 					if (!member) return;
