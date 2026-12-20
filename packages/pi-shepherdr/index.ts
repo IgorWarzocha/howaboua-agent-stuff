@@ -62,7 +62,7 @@ async function registerAgentsInCodeMode(
 			await import("@howaboua/pi-codex-conversion/code-mode");
 		const registration = registerCodeModeExtensionTools(pi, () => [
 			adaptToolForCodeMode(
-				{ ...tool, description: "Delegate to persistent agents" },
+				{ ...tool, description: "Delegate to persistent agents; returns text" },
 				{
 					prepareInput: (input) => (input === undefined ? {} : input),
 					blocking: isBlockingAgentsCall,

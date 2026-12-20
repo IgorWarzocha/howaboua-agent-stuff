@@ -55,7 +55,8 @@ export async function activateBoard(pi: ExtensionAPI, runtime: BoardRuntime) {
 				adaptToolForCodeMode(
 					{
 						...tool,
-						description: "Shared discussions and saved board history",
+						description:
+							"Shared discussions and saved board history; returns text",
 						parameters: BoardNestedParameters,
 					},
 					{
