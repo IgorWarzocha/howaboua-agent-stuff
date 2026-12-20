@@ -1,7 +1,8 @@
 import type { ToolDetailsMode } from "../../adapter/activation/config-contract.ts";
 import { type Component, Container } from "@earendil-works/pi-tui";
 import {
-	previewText,
+	hiddenOutputHint,
+	renderOutputPreview,
 	renderTextAndImages,
 	type RenderedToolContent,
 } from "./render-content.js";
@@ -181,23 +182,25 @@ function renderCodeModeResult(
 			.join("\n");
 		const outputText = [text, status].filter(Boolean).join("\n");
 		if (!nestedFailure && !outputText) return undefined;
-		const renderedText = theme.fg(tone, outputText);
+		const failureText = nestedFailure ? theme.fg("error", nestedFailure) : "";
+		// Keep the full failure summary outside the width-limited output preview.
+		if (!hidePreview && !options.expanded && !options.isPartial) {
+			const preview = renderOutputPreview(outputText, theme, tone, context);
+			if (!failureText) return preview;
+			const output = new Container();
+			output.addChild(renderTextAndImages(failureText, [], theme));
+			if (preview) output.addChild(preview);
+			return output;
+		}
 		const body = hidePreview
 			? [
-					previewText(text ? theme.fg(tone, text) : "", theme, true, context),
+					hiddenOutputHint(text, theme, context),
 					status ? theme.fg(tone, status) : "",
 				]
 					.filter(Boolean)
 					.join("\n")
-			: options.expanded || options.isPartial
-				? renderedText
-				: previewText(renderedText, theme, false, context);
-		const displayText = [
-			nestedFailure ? theme.fg("error", nestedFailure) : "",
-			body,
-		]
-			.filter(Boolean)
-			.join("\n");
+			: outputText && theme.fg(tone, outputText);
+		const displayText = [failureText, body].filter(Boolean).join("\n");
 		return renderTextAndImages(displayText, [], theme);
 	};
 	return renderTraceAndOutput(

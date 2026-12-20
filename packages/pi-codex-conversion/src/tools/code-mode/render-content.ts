@@ -3,7 +3,7 @@ import {
 	type KeybindingHints,
 	truncateToVisualLines,
 } from "@earendil-works/pi-coding-agent";
-import type { Container, Text } from "@earendil-works/pi-tui";
+import { type Component, Text } from "@earendil-works/pi-tui";
 import {
 	type RenderedImage,
 	renderTextWithImages,
@@ -20,39 +20,66 @@ export interface RenderedToolContent {
 }
 
 const PREVIEW_MAX_LINES = 5;
-const PREVIEW_WIDTH = 100;
+/** Horizontal padding shared by code mode text and previews. */
+const OUTPUT_PADDING_X = 4;
 const PREVIEW_MAX_TAIL_CHARS = 4_000;
 const PREVIEW_ANSI_SCAN_LIMIT = 16_384;
 const ESC_CSI = "\x1b[";
 
-export function previewText(
+/** Summarize cell output when the display mode hides its body. */
+export function hiddenOutputHint(
 	text: string,
 	theme: CodeModeRenderTheme,
-	hideBody = false,
 	hints?: Partial<KeybindingHints>,
 ): string {
 	if (!text) return "";
-	if (hideBody) {
-		const lines = isWhitespaceOnly(text) ? 0 : countLogicalLines(text);
-		return theme.fg(
-			"muted",
-			`... (${lines} ${lines === 1 ? "line" : "lines"}, ${expandHint(hints)})`,
-		);
-	}
-	if (isWhitespaceOnly(text)) return "";
-	const { tail, clipped } = boundPreviewTail(text);
-	const { visualLines, skippedCount } = truncateToVisualLines(
-		tail,
-		PREVIEW_MAX_LINES,
-		PREVIEW_WIDTH,
-		0,
+	const lines = isWhitespaceOnly(text) ? 0 : countLogicalLines(text);
+	return theme.fg(
+		"muted",
+		`... (${lines} ${lines === 1 ? "line" : "lines"}, ${expandHint(hints)})`,
 	);
-	const body = visualLines.join("\n");
-	if (!clipped && !skippedCount) return body;
-	const hidden = clipped
-		? "more output"
-		: `${skippedCount} more ${skippedCount === 1 ? "line" : "lines"}`;
-	return `${theme.fg("muted", `... (${hidden}, ${expandHint(hints)})`)}\n${body}`;
+}
+
+/** Show the last few wrapped output rows and account for hidden output. */
+export function renderOutputPreview(
+	text: string,
+	theme: CodeModeRenderTheme,
+	tone: string,
+	hints?: Partial<KeybindingHints>,
+): Component | undefined {
+	// Skip blank output before the theme can give it a nonempty ANSI representation.
+	if (isWhitespaceOnly(text)) return undefined;
+	// Bound the text before layout so resizing never wraps the entire result.
+	const { tail, clipped } = boundPreviewTail(theme.fg(tone, text));
+	let cached: { width: number; lines: readonly string[] } | undefined;
+	return {
+		render(width) {
+			if (cached?.width === width) return cached.lines;
+			// Return Pi's padded rows directly at the available width.
+			const { visualLines, skippedCount } = truncateToVisualLines(
+				tail,
+				PREVIEW_MAX_LINES,
+				width,
+				OUTPUT_PADDING_X,
+			);
+			let lines = visualLines;
+			if (clipped || skippedCount > 0) {
+				const hidden = clipped
+					? "more output"
+					: `${skippedCount} more ${skippedCount === 1 ? "line" : "lines"}`;
+				const hint = theme.fg("muted", `... (${hidden}, ${expandHint(hints)})`);
+				lines = [
+					...new Text(hint, OUTPUT_PADDING_X, 0).render(width),
+					...visualLines,
+				];
+			}
+			cached = { width, lines };
+			return lines;
+		},
+		invalidate() {
+			cached = undefined;
+		},
+	};
 }
 
 function isWhitespaceOnly(text: string): boolean {
@@ -174,14 +201,15 @@ export function expandHint(hints?: Partial<KeybindingHints>): string {
 	);
 }
 
+/** Lay out code mode text or a width-aware preview above its images. */
 export function renderTextAndImages(
-	text: string,
+	text: string | Component | undefined,
 	images: Array<RenderedToolContent & { data: string; mimeType: string }>,
 	theme: CodeModeRenderTheme,
 	imageCache: RenderedImage[] = [],
-): Text | Container {
+): Component {
 	return renderTextWithImages(text, images, theme, {
-		paddingX: text ? 4 : 0,
+		paddingX: OUTPUT_PADDING_X,
 		maxHeightCells: 20,
 		imageCache,
 	});

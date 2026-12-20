@@ -36,8 +36,9 @@ function isImageContent(item: ToolContentLike): item is ImageContentLike {
 	);
 }
 
+/** Compose a text body and image previews without reflowing an existing text component. */
 export function renderTextWithImages(
-	text: string,
+	text: string | Component | undefined,
 	content: ToolContentLike[],
 	theme: { fg(role: string, text: string): string },
 	options: {
@@ -47,20 +48,26 @@ export function renderTextWithImages(
 		imageCache?: RenderedImage[] | undefined;
 		lastComponent?: Component | undefined;
 	} = {},
-): Text | Container {
+): Component {
+	const body =
+		typeof text === "string"
+			? text
+				? new Text(text, options.paddingX ?? 0, 0)
+				: undefined
+			: text;
 	const images = content.filter(isImageContent);
-	if (!images.length) return new Text(text, options.paddingX ?? 0, 0);
+	if (!images.length) return body ?? new Text("", 0, 0);
 	const box =
 		options.lastComponent instanceof MediaResult
 			? options.lastComponent
 			: new MediaResult();
 	const cache = options.imageCache ?? box.images;
 	box.clear();
-	if (text) box.addChild(new Text(text, options.paddingX ?? 0, 0));
+	if (body) box.addChild(body);
 	// Keep hidden images detached but cached so show/hide does not discard their image IDs.
 	if (options.showImages === false) return box;
 	for (const [index, image] of images.entries()) {
-		if (text || index > 0) box.addChild(new Spacer(1));
+		if (body || index > 0) box.addChild(new Spacer(1));
 		const previous = cache[index];
 		const component =
 			previous?.data === image.data && previous.mimeType === image.mimeType

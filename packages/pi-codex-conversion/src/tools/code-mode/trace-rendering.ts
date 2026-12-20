@@ -4,7 +4,7 @@ import {
 	Spacer,
 	Text,
 } from "@earendil-works/pi-tui";
-import { previewText, renderTextAndImages } from "./render-content.js";
+import { renderOutputPreview, renderTextAndImages } from "./render-content.js";
 import { renderTerminalOutput } from "../exec/output.ts";
 import {
 	matchEmittedImages,
@@ -440,9 +440,11 @@ function renderGenericTraceResult(
 						typeof item.data === "string" &&
 						typeof item.mimeType === "string",
 				);
-	const renderedText = theme.fg("dim", text);
+	// An image-only result has no text body or spacer above its first image.
 	return renderTextAndImages(
-		full ? renderedText : previewText(renderedText, theme, false, context),
+		full
+			? text && theme.fg("dim", text)
+			: renderOutputPreview(text, theme, "dim", context),
 		images,
 		theme,
 		(renderState.images ??= []),
