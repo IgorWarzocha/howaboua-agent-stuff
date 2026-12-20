@@ -73,12 +73,6 @@ function parseUltraUsagePayload(
 		throw new Error("Unexpected Google AI Ultra usage response.");
 	}
 	const data = payload as Record<string, unknown>;
-	const remaining = data["remainingPercentage"];
-	if (typeof remaining !== "number" || !Number.isFinite(remaining)) {
-		throw new Error(
-			"Google AI Ultra usage response is missing remainingPercentage.",
-		);
-	}
 	const rawReset = data["resetTime"];
 	const resetTime =
 		typeof rawReset === "string" && rawReset.trim().length > 0
@@ -86,6 +80,15 @@ function parseUltraUsagePayload(
 			: undefined;
 	const parsedResetMs = resetTime ? Date.parse(resetTime) : Number.NaN;
 	const resetAtMs = Number.isFinite(parsedResetMs) ? parsedResetMs : undefined;
+	// Proto3 JSON can omit the zero percentage on an exhausted allowance.
+	const {
+		remainingPercentage: remaining = resetAtMs !== undefined ? 0 : undefined,
+	} = data;
+	if (typeof remaining !== "number" || !Number.isFinite(remaining)) {
+		throw new Error(
+			"Google AI Ultra usage response is missing remainingPercentage.",
+		);
+	}
 
 	const modelUsages: UltraModelUsage[] = [];
 	if (Array.isArray(data["modelUsages"])) {
