@@ -262,6 +262,8 @@ export async function replaceRealtimeContext({
 		prepared,
 		signal,
 	);
+	if (replacement && !signal.aborted)
+		replacement.announceContextTransition("refreshed");
 	if (!replacement && !signal.aborted && runtime.state.type === "reconnecting")
 		callbacks.fail(
 			new Error("Codex realtime voice could not refresh"),

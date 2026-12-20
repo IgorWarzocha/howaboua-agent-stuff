@@ -165,7 +165,7 @@ export class RealtimeConversation {
 	}
 
 	announceContextTransition(
-		reason: "threshold" | "overflow" | "rollover",
+		reason: "threshold" | "overflow" | "rollover" | "refreshed",
 	): void {
 		if (this.state !== "active") return;
 		this.appendVoiceInstruction(realtimeContextTransition(reason));

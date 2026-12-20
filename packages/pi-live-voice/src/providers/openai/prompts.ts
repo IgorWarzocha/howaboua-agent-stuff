@@ -14,10 +14,12 @@ export function realtimeGreeting(
 }
 
 export function realtimeContextTransition(
-	reason: "threshold" | "overflow" | "rollover",
+	reason: "threshold" | "overflow" | "rollover" | "refreshed",
 ): string {
+	if (reason === "refreshed")
+		return "Speak now. In one short sentence, tell the caller the context refresh is complete and name the work we were doing. Continue the conversation without a greeting, recap or question.";
 	return reason === "rollover"
-		? "The conversation is moving to a fresh context window with its context preserved. Briefly tell the caller in your own words."
+		? "Tell the caller now, in one short sentence, that we’re switching context windows and there may be a brief pause. Do not wait for the caller to reply."
 		: reason === "overflow"
 			? "The conversation exceeded its context limit. Context is being condensed and the interrupted work will resume automatically. Briefly tell the caller in your own words."
 			: "Conversation context is being condensed. Briefly tell the caller in your own words.";

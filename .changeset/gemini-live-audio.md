@@ -2,6 +2,7 @@
 "@howaboua/pi-live-voice": patch
 ---
 
+- OpenAI voice calls now announce when a context refresh finishes so you don’t have to say hello again.
 - `/live-voice server` works again when Pi is installed globally through npm.
 - Codex Live and GPT Live (API) now send requests and both speakers’ transcripts straight to Pi. The task model and reasoning settings are removed. Use Stop to end these calls; a spoken goodbye no longer closes them. Startup summaries and Realtime (API) hang-up controls are unchanged.
 - GPT Live (API) now uses 1.2 and has 38 voices. Choose its primary and alternate voices separately from Realtime. They start at Gleam and Meridian; your Realtime selections are unchanged.
