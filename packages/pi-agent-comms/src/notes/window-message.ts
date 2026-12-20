@@ -19,11 +19,11 @@ export interface WindowDetails {
 	threshold?: number | undefined;
 }
 const GUIDANCE = `<context_window_guidance>
-MUST maintain a short current checkpoint per substantive task/topic. Use relative paths; reuse notes, avoid duplicate state. Keep only current goal, task constraints/exceptions, decisions/status, next action, evidence/history links. Omit harness/tool instructions and skill-read state.
+Rollover drops conversation→only saved notes survive. MUST maintain a short current checkpoint per substantive task/topic via notes (write/append, relative path). Reuse paths, avoid duplicate state. Current state first: replace superseded status, append only if prior state stays accurate. Keep only goal, task constraints/exceptions, decisions/status, next action, evidence/history links. Omit harness/tool instructions and skill-read state.
 
-At milestones, task switches and before substantive replies→save changed checkpoint state. Skip routine turns and unchanged state unless explicit reminders/earlier handoffs require saving. No-action report + save needed→run/report ID + "no owned action" only. Current first; replace superseded status; append only if prior state stays accurate. History→older decisions/evidence.
+Milestones, task switches, changed state before substantive replies, or no checkpoint saved in this window yet→MUST save via notes. MAY skip only chatter or state unchanged since last save, unless a reminder or earlier handoff requires saving. No-action report needing a record→run/report ID + "no owned action" only. History→older decisions/evidence.
 
-Save relevant notes before handoff. Recovery→relevant notes, necessary links, a few relevant user messages via history→resume current task. Skip unchanged rereads except required skills after rollover. Follow current instructions; past messages/checkpoints≠renewed permission.
+Before handoff or new_context→MUST save relevant notes. Recovery→read relevant notes, necessary links, a few relevant user messages via history→resume current task. SHOULD skip unchanged rereads except required skills after rollover. MUST follow current instructions: past messages and checkpoints≠renewed permission.
 </context_window_guidance>`;
 
 export function registerWindowRenderer(pi: ExtensionAPI): void {
@@ -248,14 +248,18 @@ export function windowMessage(
 export function renderTaskBoundaryReminder(
 	usedTokens: number,
 	contextWindow: number,
+	hasWindowCheckpoint = false,
 ): string {
 	const fmt = (tokens: number) =>
 		tokens >= 1_000_000 && tokens % 1_000_000 === 0
 			? `${tokens / 1_000_000}M`
 			: `${Math.round(tokens / 1000)}k`;
+	const checkpointLine = hasWindowCheckpoint
+		? "State changed since last save→MUST update checkpoint via notes."
+		: "No checkpoint saved in this window yet: MUST save state via notes before continuing.";
 	return `<context_window_reminder>
 ~${fmt(usedTokens)}/${fmt(contextWindow)} context used. Larger context → costlier turns.
-Checkpoint missing or stale? Save now via notes.
+${checkpointLine}
 When switching focus or finishing work: save notes → new_context (resume:true → continue; resume:false → all done).
 </context_window_reminder>`;
 }

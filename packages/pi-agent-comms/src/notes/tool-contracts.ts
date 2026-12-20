@@ -27,7 +27,7 @@ const HISTORY_ROLES = ["user", "assistant", "tool", "developer"] as const;
 export const NOTES_DESCRIPTION =
 	"Session notes across compactions and peers. {}→actions+args";
 export const NOTES_ROUTING_GUIDELINE =
-	"notes: Virtual paths only; save scratchpads, plans, findings. Never store repo deliverables.";
+	"notes: Required checkpoint store. Save active task state before substantive replies via write/append (relative path, content); {} for other actions. Virtual paths only; never store repo deliverables.";
 export const NEW_CONTEXT_DESCRIPTION =
 	"Start fresh context window. Write or append notes first if preserving active work.";
 

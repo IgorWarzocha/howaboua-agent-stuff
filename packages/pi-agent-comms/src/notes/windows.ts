@@ -8,7 +8,9 @@ import {
 	type SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 import type { NotesBridge, WindowIdentity } from "./bridge.js";
+import { NOTE_RECEIPT, noteReceipt } from "./notes.js";
 import {
+	branchBackwards,
 	completeTailCalls,
 	projectTailEntry,
 	projectTailMessage,
@@ -31,6 +33,26 @@ export {
 	windowDetails,
 	windowMessage,
 } from "./window-message.js";
+
+function hasWindowNote(
+	manager: ExtensionContext["sessionManager"],
+	windowId: string,
+): boolean {
+	for (const entry of branchBackwards(manager)) {
+		if (entry.type === "custom" && entry.customType === NOTE_RECEIPT) {
+			const receipt = noteReceipt(entry.data);
+			if (
+				receipt &&
+				receipt.origin !== "routed" &&
+				receipt.revision.mode !== "delete" &&
+				receipt.windowId === windowId
+			)
+				return true;
+		}
+		if (windowDetails(entry)?.trim) break;
+	}
+	return false;
+}
 
 export class Windows {
 	private _current: WindowIdentity | undefined;
@@ -195,7 +217,11 @@ export class Windows {
 			customType: WINDOW_MESSAGE,
 			content:
 				kind === "task-boundary"
-					? renderTaskBoundaryReminder(usedTokens, contextWindow)
+					? renderTaskBoundaryReminder(
+							usedTokens,
+							contextWindow,
+							hasWindowNote(ctx.sessionManager, this.current.currentWindowId),
+						)
 					: `<context_window_reminder>\n${kind === "urgent" ? "Urgent: " : ""}${remainingPercent}% context left; save checkpoint via notes→new_context ${kind === "urgent" ? "now, before other work" : "before continuing work"}.\n</context_window_reminder>`,
 			display: true,
 			details: {
