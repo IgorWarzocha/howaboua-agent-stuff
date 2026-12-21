@@ -20,13 +20,26 @@ export class ExecutionMetadata {
 		);
 	}
 
-	start(name: string, input: JsonObject, envId?: string, cwd?: string) {
+	start(
+		name: string,
+		input: JsonObject,
+		{
+			envId,
+			cwd,
+			cellName,
+		}: {
+			envId?: string | undefined;
+			cwd?: string | undefined;
+			cellName?: string;
+		} = {},
+	) {
 		if (this.#calls.length >= 32) {
 			this.#omitted++;
 			return () => {};
 		}
 		const started = performance.now();
 		const call: JsonObject = { name };
+		if (cellName && cellName !== name) call.cellName = cellName;
 		this.#calls.push(call);
 		return (result: unknown, failed: boolean, subject?: JsonObject) => {
 			call.durationMs = Math.round(performance.now() - started);

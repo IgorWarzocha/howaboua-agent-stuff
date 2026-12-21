@@ -10,19 +10,21 @@ Bundled Codex conversion plugin for Pi Roam (without `nested-agents-md`, which s
 - `change_reasoning` (auto reasoning): lets models with `compat.supportsMidConvoEffort` raise effort mid-run via Durable's `AgentDoc.thinkingLevel` (preserving prompt cache through pi-ai's mid-conversation effort updates), never lowering below the starting level, honoring manual mid-run changes, and restoring the baseline in `GenerationTask.onRunEnd` (persisted via `AutoReasoningDoc` across restarts and plugin reloads).
 - In-scope models get concise Roam instructions and built-in tool descriptions. **Compact system prompt** switches from plain English to shorthand, even with execution off. User instructions, other plugins’ text and unrecognised versions of Roam’s instructions stay unchanged.
 - Model scope (`all`, `automatic`, `selected`) and per-model `provider/modelId` overrides.
-- Periodic current-time reminder hook (`GenerationTask.afterTools`, append-only entries so the system prompt stays cache-stable; resets across compaction and checks persisted history after restart).
+- **Current time reminders**: before inference, PCC saves a due UTC timestamp in history and includes it in the request, even without tool calls. Retries reuse the saved timestamp. Compaction resets the interval.
 
 ## Calling Roam tools
+
+In Code and Notebook, pass a patch string directly to `tools.apply_patch(patch)`. Call `await tools.models({})` to list configured classifiers and image generators. Use the returned provider/model ID with `classify` or `generate_images`. These requests send the supplied inputs to that provider and may incur charges.
 
 For an in-scope model with access to the PCC controls, `exec` replaces Roam Code Mode. Model-only tools stay direct. With execution off, outside scope or without all required controls, Roam keeps its native interface.
 
 PCC reads the conversation’s callable registrations for each cell. Use the signatures in the prompt directly. For other tools, inspect only what you need:
 
 - `text(api())` lists names.
-- `text(api("browser"))` lists the group’s action signatures. An ellipsis means the full schema is needed. For a standalone tool, `api(name)` returns its contract.
-- `text(api("browser", "navigate"))` returns just that action’s contract. Call it with `await tools.browser({action: "navigate", url})`.
+- `text(api("docs"))` lists the group’s action signatures. An ellipsis means the full schema is needed. For a standalone tool such as `browser`, `api(name)` returns its contract.
+- `text(api("docs", "list"))` returns just that action’s contract. Call it with `await tools.docs({action: "list"})`.
 
-Discovery never runs a tool. For structured data, `ALL_TOOLS` contains the full catalog and `await tools.browser({})` returns the group’s action and argument list. An empty call to a standalone tool still runs it.
+Discovery never runs a tool. For structured data, `ALL_TOOLS` contains the full catalog and `await tools.docs({})` returns the group’s action and argument list. An empty call to a standalone tool still runs it.
 
 Names include enough of the namespace to distinguish tools, such as `coding_tools`, `coding_project_make`, `mcp_server` and `mcp_files`. Tools that already take an `action` argument stay separate, so `mcp_resources` receives its original arguments. You can also call the original qualified Roam names directly.
 
@@ -74,11 +76,10 @@ Use `await tools.write_stdin({session_id, chars: "yes\n"})` to send input or omi
 
 ## Settings
 
-- **General**: execution mode, model scope, compact system prompt, current time reminders (`Off` / `30 min` / `60 min`, custom values preserved).
-- **Execution**: allow `exec_command` and `write_stdin` inside Psychoscript, cell yield timeout (`5 s`–`120 s`, custom values preserved).
-- **Tools**: `apply_patch`, runtime guidelines, auto reasoning, `view_media`. Runtime guidelines control the extra workflow and shell instructions, not Roam’s system prompt style.
-- **Media**: block image reading, custom `ffmpeg` and `ffprobe` binary paths (Enter to save; blank uses `PATH`).
+- **General**: execution mode, model scope, compact system prompt, shell permission, auto reasoning and current time reminders (`Off` / `30 min` / `60 min`, custom values preserved).
 - **Model overrides**: per-`provider/modelId` On/Off overrides (remove to follow model scope).
+- **Image description model**: off by default. Enter an exact Roam `provider/modelId` and press Enter. Clear the field to turn it off. For text-only models, PCC sends still images to that model in a separate uncached request that may incur charges.
+- **Tool details**: choose minimal, compact (default) or preview for inline cell activity. **Custom tool labels** is on by default. Neither setting changes Roam’s Steps display.
 
 ## Intentionally separate
 

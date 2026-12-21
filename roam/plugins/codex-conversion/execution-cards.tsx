@@ -1,5 +1,11 @@
-import { agentTool, type FacetSelf } from "@earendil-works/pi-roam/v1";
-import { useMessages, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { agentTool, idOf, type FacetSelf } from "@earendil-works/pi-roam/v1";
+import {
+	useMessages,
+	useThings,
+	useThing,
+	useWatch,
+	useRegistry,
+} from "@earendil-works/pi-roam/v1/web";
 import {
 	toolCard,
 	ToolCards,
@@ -36,7 +42,8 @@ const activity: ToolCard = {
 		Boolean(
 			object(call.details)?.yielded ||
 			callsOf(call).length ||
-			mixedOutput(call),
+			call.output.trim() ||
+			arg(call, "code"),
 		),
 	result: Activity,
 };
@@ -115,6 +122,18 @@ export function registerExecutionCards(self: FacetSelf) {
 // results use the registered card's subject, never the tool's raw arguments.
 function Activity({ call, inline }: { call: ToolCall; inline: boolean }) {
 	const { t } = useMessages(messages);
+	const listed = useThings(call.session, { kind: PccSettingsKind });
+	const row = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
+	const settings = useThing(
+		PccSettingsKind,
+		call.session,
+		row && idOf(PccSettingsKind, row),
+		[] as const,
+	);
+	const display =
+		settings.kind === "ready" ? settings.held.can.display : undefined;
+	const mode = useWatch(display?.toolDetails) ?? "compact";
+	const rename = useWatch(display?.toolRenaming) ?? true;
 	const cards = useRegistry(ToolCards);
 	const calls = callsOf(call);
 	const details = object(call.details);
@@ -142,8 +161,19 @@ function Activity({ call, inline }: { call: ToolCall; inline: boolean }) {
 			card?.standalone === true ||
 			(typeof card?.standalone === "function" && card.standalone(nested.args));
 		const Result = item ? card?.item : card?.result;
-		const title =
-			name === "write_stdin" && typeof entry.sessionId === "number"
+		// Web's compact result already identifies the sources. Keep the timing in Steps.
+		if (
+			inline &&
+			name === "howaboua__web__settings__run" &&
+			!entry.failed &&
+			Result &&
+			card?.hasResult?.(nested)
+		) {
+			return <Result key={nested.toolCall} call={nested} inline={inline} />;
+		}
+		const title = !rename
+			? name
+			: name === "write_stdin" && typeof entry.sessionId === "number"
 				? t(entry.terminate ? "shellStop" : "shell", entry.sessionId)
 				: subjectLine(entry);
 		const state = entry.failed
@@ -168,7 +198,8 @@ function Activity({ call, inline }: { call: ToolCall; inline: boolean }) {
 					)}
 				</div>
 				{patch?.exact === false && t("incomplete")}
-				{subject &&
+				{(!inline || mode === "preview") &&
+				subject &&
 				!entry.failed &&
 				Result &&
 				Result !== Activity &&
@@ -183,6 +214,9 @@ function Activity({ call, inline }: { call: ToolCall; inline: boolean }) {
 			{details?.yielded && typeof details.cellId === "string" ? (
 				<div>{t("yielded", details.cellId)}</div>
 			) : null}
+			{inline && mode === "preview" && arg(call, "code") ? (
+				<pre>{arg(call, "code").slice(0, 800)}</pre>
+			) : null}
 			{rows.length > 3 ? (
 				<details>
 					<summary>{t("calls", rows.length, failures)}</summary>
@@ -192,6 +226,9 @@ function Activity({ call, inline }: { call: ToolCall; inline: boolean }) {
 				rows
 			)}
 			{typeof omitted === "number" && omitted > 0 ? t("more", omitted) : null}
+			{inline && mode !== "minimal" && call.output.trim() ? (
+				<pre>{call.output.slice(0, 320)}</pre>
+			) : null}
 			{mixedOutput(call) ? (
 				<details>
 					<summary>{t("output")}</summary>

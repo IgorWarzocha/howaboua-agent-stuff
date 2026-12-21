@@ -1,5 +1,5 @@
 {
-  "name": "@howaboua/pi-roam-pcc",
+  "name": "@howaboua/pi-roam-codex-conversion",
   "version": "0.1.0",
   "description": "Codex conversion bundle for Pi Roam: apply_patch, view_media, Psychoscript Code/Notebook execution, auto reasoning, static guidelines, model scope, and time reminders.",
   "license": "MIT",
@@ -31,6 +31,11 @@
   "peerDependencies": {
     "@earendil-works/pi-roam": "^1.10.0"
   },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-roam": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@earendil-works/elanor-react": "0.3.0",
     "@types/node": "22.19.19",
@@ -44,7 +49,9 @@
     "lint": "bun run format:check && oxlint --type-aware .",
     "typecheck": "tsrs --noEmit --fast",
     "check:plugin": "pi-roam plugin check .",
-    "check": "bun run lint && bun run typecheck && bun run check:plugin",
-    "pack:dry": "bun pm pack --ignore-scripts --dry-run"
+    "sync:shared": "node ../../scripts/prepare-shared.mjs",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
+    "prepack": "bun run sync:shared",
+    "pack:dry": "bun pm pack --dry-run"
   }
 }

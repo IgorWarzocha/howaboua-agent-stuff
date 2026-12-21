@@ -21,6 +21,7 @@ import { shellContracts } from "./shell/command.ts";
 import type { ShellSessions } from "./shell/sessions.ts";
 import {
 	translate,
+	patchToolName,
 	contract,
 	resolveCall,
 	actionTool,
@@ -198,7 +199,12 @@ export class CellTools {
 		signal.throwIfAborted();
 		context.abortSignal?.throwIfAborted();
 		// A saved function or a cell resumed after a permission change must use this invocation's catalog.
-		const input = args.length === 0 ? {} : args[0];
+		const route = this.#catalog.get(name);
+		const argument = args.length === 0 ? {} : args[0];
+		const input =
+			typeof argument === "string" && route?.members[0]?.name === patchToolName
+				? { input: argument }
+				: argument;
 		if (args.length > 1 || !isArguments(input))
 			throw Host.fail("TypeError", name + " expects one argument object");
 		const activeSignal = context.abortSignal
@@ -209,7 +215,10 @@ export class CellTools {
 			notebook ||
 			(this.#allowShell() && shellContracts.some((t) => t.name === name))
 		) {
-			const end = this.activity.start(name, input, api.env?.id, api.env?.cwd);
+			const end = this.activity.start(name, input, {
+				envId: api.env?.id,
+				cwd: api.env?.cwd,
+			});
 			const call = notebook
 				? inspectNotebook(
 						input,
@@ -233,11 +242,14 @@ export class CellTools {
 				pending.delete(call);
 			}
 		}
-		const route = this.#catalog.get(name);
 		if (!route) throw Host.fail("Error", "Unavailable tool: " + name);
 		const resolved = resolveCall(route, input);
 		if ("discovery" in resolved) return resolved.discovery;
-		const end = this.activity.start(resolved.target, resolved.input);
+		const end = this.activity.start(
+			resolved.target,
+			resolved.input,
+			route.grouped ? {} : { cellName: name },
+		);
 		const call = api.executeTool(
 			resolved.target,
 			resolved.input,

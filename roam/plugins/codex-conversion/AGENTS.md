@@ -1,0 +1,4 @@
+- Keep Roam execution modes limited to Psychoscript Code, Psychoscript Notebook and Off. Match TUI behaviour without porting its other execution engines.
+- Compare activation with TUI `src/adapter/activation/runtime-plan.ts` and `src/adapter/code-mode.ts`. Check what the model sees as well as what executes: direct tools, cell discovery and call guards are separate paths.
+- Preserve native Code Mode when PCC cannot supply all execution controls. Keep model-only tools direct. Never let a saved alias resolve to a different registration.
+- Restore temporary reasoning only on the original model if the applied level still holds. A manual change wins.

@@ -1,6 +1,4 @@
-// Public contract of howaboua.pcc: settings kind controlling `apply_patch`, `view_media`,
-// Psychoscript Code/Notebook execution, auto reasoning, static runtime guidelines, model scope,
-// and periodic time reminders.
+// Public settings and time reminder contract for howaboua.pcc.
 
 import {
 	admin,
@@ -10,16 +8,20 @@ import {
 	int,
 	map,
 	method,
-	nul,
 	nullable,
 	obj,
 	oneOf,
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { EXECUTION_MODES, MODEL_SCOPE_MODES } from "./model-scope.ts";
 import { pccPlugin } from "./plugin.ts";
+
+export const TimeReminderEntry = pccPlugin.entry<{ observedAt: number }>(
+	"time-reminder",
+);
 
 export { messages } from "./messages.ts";
 
@@ -29,28 +31,31 @@ const ModelOverridesSchema = map(bool());
 
 /** PCC settings thing kind (`howaboua.pcc.settings`), overridable per workspace/session. */
 export const PccSettingsKind = pccPlugin.thing("settings", {
+	implements: AgentTools,
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	state: {
-		applyPatch: bool(),
-		guidelines: bool(),
+		viewImageFallback: bool(),
+		imageDescriptionModel: str(),
+		toolDetails: oneOf("minimal", "compact", "preview"),
+		toolRenaming: bool(),
 		compactGuidelines: bool(),
 		autoReasoning: bool(),
 		timeReminderMinutes: int({ min: 0, max: 1440 }),
 		modelScope: ModelScopeSchema,
 		modelOverrides: ModelOverridesSchema,
-		viewMedia: bool(),
-		blockImages: bool(),
-		ffmpegPath: str(),
-		ffprobePath: str(),
 		executionMode: ExecutionModeSchema,
 		allowShell: bool(),
-		yieldMs: int({ min: 1000, max: 300_000 }),
 	},
 	methods: {
-		setApplyPatch: method(obj({ enabled: bool() }), bool()),
-		setGuidelines: method(obj({ enabled: bool() }), bool()),
+		setViewImageFallback: method(obj({ value: bool() }), bool()),
+		setImageDescriptionModel: method(obj({ value: str() }), str()),
+		setToolDetails: method(
+			obj({ value: oneOf("minimal", "compact", "preview") }),
+			oneOf("minimal", "compact", "preview"),
+		),
+		setToolRenaming: method(obj({ value: bool() }), bool()),
 		setCompactGuidelines: method(obj({ enabled: bool() }), bool()),
 		setAutoReasoning: method(obj({ enabled: bool() }), bool()),
 		setTimeReminderMinutes: method(
@@ -62,75 +67,63 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 			obj({ key: str(), enabled: nullable(bool()) }),
 			ModelOverridesSchema,
 		),
-		setViewMedia: method(obj({ enabled: bool() }), bool()),
-		setBlockImages: method(obj({ blocked: bool() }), bool()),
-		setMediaBinaries: method(
-			obj({ ffmpegPath: str({ max: 1024 }), ffprobePath: str({ max: 1024 }) }),
-			nul(),
-		),
 		setExecutionMode: method(
 			obj({ mode: ExecutionModeSchema }),
 			ExecutionModeSchema,
 		),
 		setAllowShell: method(obj({ enabled: bool() }), bool()),
-		setYieldMs: method(
-			obj({ yieldMs: int({ min: 1000, max: 300_000 }) }),
-			int({ min: 1000, max: 300_000 }),
-		),
 	},
 	ticks: {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
 			gives: [
-				"applyPatch",
-				"guidelines",
+				"viewImageFallback",
+				"imageDescriptionModel",
+				"toolDetails",
+				"toolRenaming",
 				"compactGuidelines",
 				"autoReasoning",
 				"timeReminderMinutes",
 				"modelScope",
 				"modelOverrides",
-				"viewMedia",
-				"blockImages",
-				"ffmpegPath",
-				"ffprobePath",
 				"executionMode",
 				"allowShell",
-				"yieldMs",
 			],
+			atLeast: viewer,
+		},
+		display: {
+			label: messages.message("toolDetails"),
+			for: "people",
+			gives: ["toolDetails", "toolRenaming"],
 			atLeast: viewer,
 		},
 		configure: {
 			label: messages.message("tickConfigure"),
 			for: "people",
 			gives: [
-				"applyPatch",
-				"guidelines",
+				"viewImageFallback",
+				"imageDescriptionModel",
+				"toolDetails",
+				"toolRenaming",
 				"compactGuidelines",
 				"autoReasoning",
 				"timeReminderMinutes",
 				"modelScope",
 				"modelOverrides",
-				"viewMedia",
-				"blockImages",
-				"ffmpegPath",
-				"ffprobePath",
 				"executionMode",
 				"allowShell",
-				"yieldMs",
-				"setApplyPatch",
-				"setGuidelines",
+				"setViewImageFallback",
+				"setImageDescriptionModel",
+				"setToolDetails",
+				"setToolRenaming",
 				"setCompactGuidelines",
 				"setAutoReasoning",
 				"setTimeReminderMinutes",
 				"setModelScope",
 				"setModelOverride",
-				"setViewMedia",
-				"setBlockImages",
-				"setMediaBinaries",
 				"setExecutionMode",
 				"setAllowShell",
-				"setYieldMs",
 			],
 			atLeast: editor,
 		},

@@ -1,13 +1,13 @@
-// Server facet of howaboua.pcc: persists `PccSettingsKind` configuration (v2 with v1 migration).
+// Server facet of howaboua.pcc: persists PCC settings.
 
 import {
+	str,
 	bool,
 	defineFacet,
 	int,
 	map,
 	obj,
 	oneOf,
-	str,
 } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { PccSettingsKind } from "./contract.ts";
@@ -23,74 +23,78 @@ import { serveNotebooks } from "./notebook-named-server.ts";
 import { serveTerminals } from "./shell/terminal-server.ts";
 
 type StoredSettings = {
-	applyPatch: boolean;
-	guidelines: boolean;
+	viewImageFallback: boolean;
+	imageDescriptionModel: string;
+	toolDetails: "minimal" | "compact" | "preview";
+	toolRenaming: boolean;
 	compactGuidelines: boolean;
 	autoReasoning: boolean;
 	timeReminderMinutes: number;
 	modelScope: ModelScopeMode;
 	modelOverrides: Record<string, boolean>;
-	viewMedia: boolean;
-	blockImages: boolean;
-	ffmpegPath: string;
-	ffprobePath: string;
 	executionMode: ExecutionMode;
 	allowShell: boolean;
-	yieldMs: number;
 };
 
 const EMPTY_SETTINGS: StoredSettings = {
-	applyPatch: true,
-	guidelines: true,
+	viewImageFallback: false,
+	imageDescriptionModel: "",
+	toolDetails: "compact",
+	toolRenaming: true,
 	compactGuidelines: false,
 	autoReasoning: false,
 	timeReminderMinutes: 0,
 	modelScope: "all",
 	modelOverrides: {},
-	viewMedia: true,
-	blockImages: false,
-	ffmpegPath: "",
-	ffprobePath: "",
 	executionMode: "psychoscript-code",
 	allowShell: true,
-	yieldMs: 10_000,
 };
 
 const SettingsValue = pccPlugin.thingValue<
 	typeof PccSettingsKind,
 	StoredSettings
 >(PccSettingsKind, "config", {
-	version: 2,
+	version: 4,
 	schema: obj({
-		applyPatch: bool(),
-		guidelines: bool(),
+		viewImageFallback: bool(),
+		imageDescriptionModel: str(),
+		toolDetails: oneOf("minimal", "compact", "preview"),
+		toolRenaming: bool(),
 		compactGuidelines: bool(),
 		autoReasoning: bool(),
 		timeReminderMinutes: int({ min: 0, max: 1440 }),
 		modelScope: oneOf(...MODEL_SCOPE_MODES),
 		modelOverrides: map(bool()),
-		viewMedia: bool(),
-		blockImages: bool(),
-		ffmpegPath: str(),
-		ffprobePath: str(),
 		executionMode: oneOf(...EXECUTION_MODES),
 		allowShell: bool(),
-		yieldMs: int({ min: 1000, max: 300_000 }),
 	}),
 	empty: EMPTY_SETTINGS,
 	migrate: (old, from) => {
+		if ((from === 2 || from === 3) && typeof old === "object" && old !== null) {
+			const {
+				compactGuidelines,
+				autoReasoning,
+				timeReminderMinutes,
+				modelScope,
+				modelOverrides,
+				executionMode,
+				allowShell,
+			} = old as StoredSettings;
+			return {
+				...EMPTY_SETTINGS,
+				compactGuidelines,
+				autoReasoning,
+				timeReminderMinutes,
+				modelScope,
+				modelOverrides,
+				executionMode,
+				allowShell,
+			};
+		}
 		if (from === 1 && typeof old === "object" && old !== null) {
 			const v1 = old as Partial<StoredSettings>;
 			return {
 				...EMPTY_SETTINGS,
-				applyPatch:
-					typeof v1.applyPatch === "boolean"
-						? v1.applyPatch
-						: EMPTY_SETTINGS.applyPatch,
-				guidelines:
-					typeof v1.guidelines === "boolean"
-						? v1.guidelines
-						: EMPTY_SETTINGS.guidelines,
 				compactGuidelines:
 					typeof v1.compactGuidelines === "boolean"
 						? v1.compactGuidelines
@@ -121,8 +125,45 @@ export default defineFacet((host, _self) => {
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);
 			return {
-				applyPatch: () => self.derive([settings.value], ([s]) => s.applyPatch),
-				guidelines: () => self.derive([settings.value], ([s]) => s.guidelines),
+				viewImageFallback: () =>
+					self.derive([settings.value], ([s]) => s.viewImageFallback),
+				setViewImageFallback: async ({ value }, ctx) => {
+					await settings.update((draft) => {
+						draft.viewImageFallback = value;
+						return draft;
+					}, ctx);
+					return value;
+				},
+				imageDescriptionModel: () =>
+					self.derive([settings.value], ([s]) => s.imageDescriptionModel),
+				setImageDescriptionModel: async ({ value }, ctx) => {
+					value = value.trim();
+					if (value && !normalizeModelOverrideKey(value))
+						throw new Error("Expected provider/modelId");
+					await settings.update((draft) => {
+						draft.imageDescriptionModel = value;
+						return draft;
+					}, ctx);
+					return value;
+				},
+				toolDetails: () =>
+					self.derive([settings.value], ([s]) => s.toolDetails),
+				setToolDetails: async ({ value }, ctx) => {
+					await settings.update((draft) => {
+						draft.toolDetails = value;
+						return draft;
+					}, ctx);
+					return value;
+				},
+				toolRenaming: () =>
+					self.derive([settings.value], ([s]) => s.toolRenaming),
+				setToolRenaming: async ({ value }, ctx) => {
+					await settings.update((draft) => {
+						draft.toolRenaming = value;
+						return draft;
+					}, ctx);
+					return value;
+				},
 				compactGuidelines: () =>
 					self.derive([settings.value], ([s]) => s.compactGuidelines),
 				autoReasoning: () =>
@@ -132,30 +173,9 @@ export default defineFacet((host, _self) => {
 				modelScope: () => self.derive([settings.value], ([s]) => s.modelScope),
 				modelOverrides: () =>
 					self.derive([settings.value], ([s]) => s.modelOverrides),
-				viewMedia: () => self.derive([settings.value], ([s]) => s.viewMedia),
-				blockImages: () =>
-					self.derive([settings.value], ([s]) => s.blockImages),
-				ffmpegPath: () => self.derive([settings.value], ([s]) => s.ffmpegPath),
-				ffprobePath: () =>
-					self.derive([settings.value], ([s]) => s.ffprobePath),
 				executionMode: () =>
 					self.derive([settings.value], ([s]) => s.executionMode),
 				allowShell: () => self.derive([settings.value], ([s]) => s.allowShell),
-				yieldMs: () => self.derive([settings.value], ([s]) => s.yieldMs),
-				setApplyPatch: async ({ enabled }, ctx) => {
-					await settings.update((draft) => {
-						draft.applyPatch = enabled;
-						return draft;
-					}, ctx);
-					return enabled;
-				},
-				setGuidelines: async ({ enabled }, ctx) => {
-					await settings.update((draft) => {
-						draft.guidelines = enabled;
-						return draft;
-					}, ctx);
-					return enabled;
-				},
 				setCompactGuidelines: async ({ enabled }, ctx) => {
 					await settings.update((draft) => {
 						draft.compactGuidelines = enabled;
@@ -203,28 +223,6 @@ export default defineFacet((host, _self) => {
 					}, ctx);
 					return next;
 				},
-				setViewMedia: async ({ enabled }, ctx) => {
-					await settings.update((draft) => {
-						draft.viewMedia = enabled;
-						return draft;
-					}, ctx);
-					return enabled;
-				},
-				setBlockImages: async ({ blocked }, ctx) => {
-					await settings.update((draft) => {
-						draft.blockImages = blocked;
-						return draft;
-					}, ctx);
-					return blocked;
-				},
-				setMediaBinaries: async ({ ffmpegPath, ffprobePath }, ctx) => {
-					await settings.update((draft) => {
-						draft.ffmpegPath = ffmpegPath.trim();
-						draft.ffprobePath = ffprobePath.trim();
-						return draft;
-					}, ctx);
-					return null;
-				},
 				setExecutionMode: async ({ mode }, ctx) => {
 					await settings.update((draft) => {
 						draft.executionMode = mode;
@@ -238,13 +236,6 @@ export default defineFacet((host, _self) => {
 						return draft;
 					}, ctx);
 					return enabled;
-				},
-				setYieldMs: async ({ yieldMs }, ctx) => {
-					await settings.update((draft) => {
-						draft.yieldMs = yieldMs;
-						return draft;
-					}, ctx);
-					return yieldMs;
 				},
 			};
 		},

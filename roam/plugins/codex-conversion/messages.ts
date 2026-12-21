@@ -5,6 +5,7 @@ import { pccPlugin } from "./plugin.ts";
 export const messages = pccPlugin.messages({
 	en: {
 		kindTitle: "PCC",
+		timeNotice: (time: string) => "Time reminder · " + time + " UTC",
 		ranCell: "Ran a cell",
 		ranCells: (count: number, place: "first" | "later") =>
 			(place === "first" ? "Ran " : "ran ") +
@@ -47,9 +48,6 @@ export const messages = pccPlugin.messages({
 		tickUse: "Use",
 		tickConfigure: "Configure",
 		groupGeneral: "General",
-		groupExecution: "Execution",
-		groupTools: "Tools",
-		groupMedia: "Media",
 		groupOverrides: "Model overrides",
 		executionMode: "Execution mode",
 		executionModeLine:
@@ -60,43 +58,36 @@ export const messages = pccPlugin.messages({
 		allowShell: "Allow shell tools",
 		allowShellLine:
 			"Run exec_command and write_stdin on the conversation’s machine in Code and Notebook.",
-		yieldMs: "Cell yield timeout",
-		yieldMsLine:
-			"How long exec waits before returning a running cell ID for wait.",
-		yieldSecondsValue: (seconds: number) => `${seconds} s`,
-		yieldMsValue: (ms: number) => `${ms} ms`,
 		modelScope: "Model scope",
 		modelScopeLine:
 			"Choose which models receive PCC tools and guidelines. Automatic covers Codex and GPT models.",
 		modelScopeAll: "All providers",
 		modelScopeAutomatic: "Automatic (Codex and GPT)",
 		modelScopeSelected: "Selected models",
-		applyPatch: "Enable apply_patch",
-		applyPatchLine:
-			"Codex-style patch tool for targeted file additions, updates, moves, and deletions.",
-		guidelines: "Runtime guidelines",
-		guidelinesLine:
-			"Add static Codex workflow, execution mode, and shell formatting guidance referencing view_media.",
 		compactGuidelines: "Compact system prompt",
 		compactGuidelinesLine:
 			"Use shorthand instead of plain English for Roam instructions, built-in tools and PCC guidance, even when execution is off.",
 		autoReasoning: "Auto reasoning",
 		autoReasoningLine:
 			"Let models with mid-conversation effort support raise reasoning mid-task without breaking prompt cache, never below the starting level, then restore it when the run ends.",
-		viewMedia: "Enable view_media",
-		viewMediaLine:
-			"Inspect local images, audio recordings, and videos using ffmpeg/ffprobe and image fitting.",
-		blockImages: "Block image reading",
-		blockImagesLine:
-			"Replace image payloads and video frames from view_media with a text notice.",
-		ffmpegPath: "ffmpeg path",
-		ffmpegPathLine: "Custom ffmpeg binary path (leave blank to use PATH).",
-		ffprobePath: "ffprobe path",
-		ffprobePathLine: "Custom ffprobe binary path (leave blank to use PATH).",
-		defaultBinary: "PATH default",
+		toolDetails: "Tool details",
+		toolDetailsLine:
+			"Inline cells show calls in Minimal, short output in Compact, and code too in Preview. Open Steps for full details.",
+		minimal: "Minimal",
+		compact: "Compact",
+		preview: "Preview",
+		toolRenaming: "Custom tool labels",
+		toolRenamingLine:
+			"Show command and file names instead of registered tool names in cell activity.",
+		viewImageFallback: "Image description fallback",
+		viewImageFallbackLine:
+			"For text-only models, send still images to the selected provider for description. Charges may apply.",
+		imageDescriptionModel: "Image description model",
+		imageDescriptionHint:
+			"Enter provider/modelId and press Enter to save. Submit an empty value to clear.",
 		timeReminder: "Current time reminders",
 		timeReminderLine:
-			"Append periodic UTC time notices during active tool work (never starts a turn on its own).",
+			"Append periodic UTC time notices before model requests (never starts a turn on its own).",
 		timeReminderOff: "Off",
 		timeReminderMinutesValue: (minutes: number) => `${minutes} min`,
 		overridesNote:

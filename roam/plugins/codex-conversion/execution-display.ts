@@ -37,13 +37,16 @@ export function callsOf(call: ToolCall) {
 }
 
 export function subjectLine(entry: JsonObject) {
+	if (entry.name === "howaboua__web__settings__run") return "Codex Web Run";
 	const subject = object(entry.subject);
 	const title = entry.cmd ?? patchLine(object(subject?.patch)) ?? subject?.path;
 	if (typeof title === "string") return title;
+	if (typeof entry.cellName === "string") return entry.cellName;
 	const [owner, plugin, ...rest] = String(entry.name).split("__");
 	const action = rest.at(-1);
 	if (!plugin || !action) return String(entry.name);
-	return plugin === action || (owner === "howaboua" && plugin === "pcc")
+	return plugin === action ||
+		(owner === "howaboua" && (plugin === "pcc" || plugin === "comms"))
 		? action
 		: plugin + "." + action;
 }

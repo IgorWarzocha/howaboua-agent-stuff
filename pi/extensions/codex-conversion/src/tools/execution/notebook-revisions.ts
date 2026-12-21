@@ -1,5 +1,12 @@
+import {
+	REVISION_LIMIT,
+	publishRevision,
+	draftWarning,
+	revisionWarning,
+	restoreFailure,
+} from "../../shared/notebook-revisions.ts";
 import { execFile } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
 	lstat,
@@ -25,7 +32,6 @@ import {
 export type { SavedCell } from "./notebook-snapshots.ts";
 
 const NAME = /^[\w-]{1,64}$/;
-const KEEP = 10;
 type Kind = "ts" | "psychoscript-notebook";
 type Options = { revision?: string | undefined };
 
@@ -98,7 +104,7 @@ async function history(dir: string) {
 }
 
 async function prune(dir: string, ids: string[]) {
-	for (const id of ids.slice(KEEP))
+	for (const id of ids.slice(REVISION_LIMIT))
 		await rm(join(dir, id), { recursive: true, force: true });
 }
 
@@ -126,8 +132,7 @@ async function recover(dir: string, scratch: string, selected?: string) {
 	};
 	if (selected !== undefined && drafts.includes(selected)) {
 		const draft = await readDraft(join(dir, selected));
-		let warning =
-			"Detached draft: recovered cells only; changes after the checkpoint are not in memory. Fork to publish.";
+		let warning = draftWarning();
 		let checkpoint = draft.base;
 		let omitted: string[] = [];
 		if (checkpoint !== "new") {
@@ -135,10 +140,7 @@ async function recover(dir: string, scratch: string, selected?: string) {
 				({ omitted } = await restoreSnapshot(join(dir, checkpoint), scratch));
 			} catch {
 				await empty();
-				warning +=
-					" Checkpoint " +
-					checkpoint +
-					" unavailable; starting with empty engine state.";
+				warning = draftWarning(checkpoint);
 				checkpoint = "new";
 			}
 		}
@@ -154,24 +156,13 @@ async function recover(dir: string, scratch: string, selected?: string) {
 	for (const id of selected ? [selected] : versions) {
 		try {
 			const { cells, omitted } = await restoreSnapshot(join(dir, id), scratch);
-			const warning =
-				!selected && id !== head
-					? "Recovered " + id + " after damaged " + head + ". Fork to publish."
-					: id !== head
-						? "Detached revision; fork to publish."
-						: "";
+			const warning = revisionWarning(id, head, Boolean(selected));
 			return { base: id, checkpoint: id, cells, warning, omitted };
 		} catch (error) {
 			if (selected || id === versions.at(-1)) {
-				const alternatives = [...candidates, ...drafts];
-				throw new Error(
-					"Cannot restore " +
-						(selected ?? "any published revision") +
-						(alternatives.length
-							? "; try opening revision: " + alternatives.join(", ")
-							: "; no candidates or drafts found"),
-					{ cause: error },
-				);
+				throw new Error(restoreFailure(selected, candidates, drafts), {
+					cause: error,
+				});
 			}
 			await empty();
 		}
@@ -242,10 +233,7 @@ async function openBook(
 			await stageSnapshot(stage, scratch, base, cells, names);
 			return await withLock(dir, async () => {
 				const { head, versions, candidates } = await history(dir);
-				const conflict = base !== head;
-				const revision = conflict
-					? "candidate-" + randomUUID()
-					: "v" + ((Number(head.slice(1)) || 0) + 1);
+				const { revision, conflict } = publishRevision(base, head);
 				await rename(stage, join(dir, revision));
 				base = checkpoint = revision;
 				omitted = [...names];

@@ -5,15 +5,22 @@ import { signature } from "./signature.ts";
 type Native = Agent["callable"][number];
 export const replaced = new Set(["read", "write", "edit", "bash"]);
 // Roam observes a one-shot subagent's reply only as a top-level result.
-export function cellRegistrations(callable: Agent["callable"]) {
+export function cellRegistrations(
+	callable: Agent["callable"],
+	reasoningAvailable: boolean,
+) {
 	return callable.filter(
 		(t) =>
+			(reasoningAvailable || t.name !== reasoningToolName) &&
 			!replaced.has(t.name) &&
 			(t.name !== "reply" ||
 				t.description !==
 					"Gives your result to the agent that started you, in the shape it asked for, and ends your work after this step. Call it once, when you are done."),
 	);
 }
+export const reasoningToolName = "howaboua__pcc__settings__change_reasoning";
+export const patchToolName = "howaboua__pcc__settings__apply_patch";
+export const mediaToolName = "howaboua__pcc__settings__view_media";
 export type Route = {
 	name: string;
 	members: readonly Native[];
@@ -36,7 +43,7 @@ const leaf = (name: string) => name.split("__").at(-1) ?? name;
 const identifier = (name: string) => /^[A-Za-z_$][\w$]*$/.test(name);
 const aliases = new Map([
 	["howaboua__sites__settings__documentation", "sites_documentation"],
-	["howaboua__web__settings__run", "web"],
+	["howaboua__web__settings__run", "web__run"],
 	["howaboua__nested_agents_md__settings__discover", "nested_agents_md"],
 ]);
 
@@ -186,6 +193,11 @@ export function memberContract(route: Route, t: Native) {
 
 export function contract(route: Route) {
 	const members = route.members.map((t) => memberContract(route, t));
+	if (!route.grouped && members[0]?.registeredName === patchToolName) {
+		const parameters = route.members[0]!.parameters as JsonObject;
+		const properties = parameters.properties as JsonObject;
+		return { ...members[0], name: route.name, parameters: properties.input };
+	}
 	return {
 		name: route.name,
 		description: route.grouped

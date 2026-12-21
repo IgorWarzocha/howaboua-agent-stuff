@@ -1,11 +1,7 @@
-// Host-owned JSON key-value store retained across Psychoscript resets and persisted in a Durable doc.
+import { BoundedJsonStore } from "./shared/json-store.ts";
 
-const PSYCHOSCRIPT_STORE_VALUE_MAX = 256 * 1024;
-const PSYCHOSCRIPT_STORE_TOTAL_MAX = 1024 * 1024;
-
-export class PsychoscriptStore {
-	private readonly values = new Map<string, string>();
-	private totalBytes = 0;
+// Durable writes acknowledge only the revision they persisted.
+export class PsychoscriptStore extends BoundedJsonStore {
 	private dirtyValue = false;
 
 	get dirty(): boolean {
@@ -23,62 +19,21 @@ export class PsychoscriptStore {
 		this.dirtyValue = false;
 	}
 
-	snapshot(): Record<string, string> {
-		return Object.fromEntries(this.values);
-	}
-
 	hydrate(entries: Readonly<Record<string, string>>): void {
-		this.values.clear();
-		this.totalBytes = 0;
-		for (const [key, value] of Object.entries(entries)) {
-			this.values.set(key, value);
-			this.totalBytes += key.length + value.length;
-		}
+		this.restore(entries);
 		this.dirtyValue = false;
 	}
-
-	get(key: string): string | undefined {
-		return this.values.get(key);
-	}
-
-	set(key: string, json?: string): void {
-		if (json !== undefined && json.length > PSYCHOSCRIPT_STORE_VALUE_MAX) {
-			throw new Error("Stored value is too large; store less data");
-		}
-		const previous = this.values.get(key);
-		const previousSize =
-			previous === undefined ? 0 : key.length + previous.length;
-		const nextSize = json === undefined ? 0 : key.length + json.length;
-		const nextTotal = this.totalBytes - previousSize + nextSize;
-		if (nextTotal > PSYCHOSCRIPT_STORE_TOTAL_MAX) {
-			throw new Error("Store is full; delete keys with store(key, undefined)");
-		}
-		this.totalBytes = nextTotal;
-		if (previous !== json) this.version++;
-		if (json === undefined) {
-			if (this.values.delete(key)) this.dirtyValue = true;
-		} else {
-			if (previous !== json) this.dirtyValue = true;
-			this.values.set(key, json);
+	override set(key: string, json?: string): void {
+		const previous = this.get(key);
+		super.set(key, json);
+		if (previous !== json) {
+			this.version++;
+			this.dirtyValue = true;
 		}
 	}
-
-	clear(): void {
+	override clear(): void {
 		this.version++;
-		this.values.clear();
-		this.totalBytes = 0;
+		super.clear();
 		this.dirtyValue = true;
-	}
-
-	describeRetainedKeys(): string {
-		if (!this.values.size) return "No stored values.";
-		const shown: string[] = [];
-		for (const key of this.values.keys()) {
-			if (shown.length === 8) break;
-			if (key.length <= 80) shown.push(JSON.stringify(key));
-		}
-		const omitted = this.values.size - shown.length;
-		if (omitted) shown.push(`${omitted} more`);
-		return `Stored keys kept: ${shown.join(", ")}. Use load("key").`;
 	}
 }

@@ -1,4 +1,11 @@
-import { createHash, randomUUID } from "node:crypto";
+import {
+	REVISION_LIMIT,
+	publishRevision,
+	draftWarning,
+	revisionWarning,
+	restoreFailure,
+} from "./shared/notebook-revisions.ts";
+import { createHash } from "node:crypto";
 import { arr, bool, obj, str, type Static } from "@earendil-works/pi-roam/v1";
 import {
 	checkJournal,
@@ -7,7 +14,6 @@ import {
 	type Reply,
 } from "./notebook-named-contract.ts";
 
-const KEEP = 10;
 const Saved = obj({
 	id: str(),
 	parent: str(),
@@ -66,14 +72,10 @@ export function recover(book: Book, selected?: string): Reply {
 	const draft = book.drafts.find((d) => d.id === selected);
 	if (draft) {
 		if (!intact(draft)) throw new Error("Damaged notebook journal");
-		let warning =
-			"Detached draft: recovered cells only; changes after the checkpoint are not in memory. Fork to publish.";
 		const saved = snapshots.find((v) => v.id === draft.parent && intact(v));
-		if (!saved && draft.parent !== "new")
-			warning +=
-				" Checkpoint " +
-				draft.parent +
-				" unavailable; starting with empty engine state.";
+		const warning = draftWarning(
+			!saved && draft.parent !== "new" ? draft.parent : undefined,
+		);
 		return {
 			...info,
 			revision: draft.id,
@@ -100,25 +102,9 @@ export function recover(book: Book, selected?: string): Reply {
 	if (!saved && selected !== undefined)
 		throw new Error("Unknown notebook revision");
 	if (!saved || (selected !== undefined && !intact(saved))) {
-		const alternatives = [...info.candidates, ...info.drafts];
-		throw new Error(
-			"Cannot restore " +
-				(selected ?? "any published revision") +
-				(alternatives.length
-					? "; try opening revision: " + alternatives.join(", ")
-					: "; no candidates or drafts found"),
-		);
+		throw new Error(restoreFailure(selected, info.candidates, info.drafts));
 	}
-	const warning =
-		saved.id === info.head
-			? ""
-			: selected === undefined
-				? "Recovered " +
-					saved.id +
-					" after damaged " +
-					info.head +
-					". Fork to publish."
-				: "Detached revision; fork to publish.";
+	const warning = revisionWarning(saved.id, info.head, selected !== undefined);
 	return {
 		...info,
 		revision: saved.id,
@@ -146,13 +132,10 @@ export function commitBook(book: Book, op: Mutation): Reply {
 	if (op.action === "draft" && !/^draft-[a-f0-9-]{36}$/.test(op.id))
 		throw new Error("Invalid draft identifier");
 	const head = book.versions[0]?.id ?? "new";
-	const conflict = op.action === "publish" && op.base !== head;
-	const id =
+	const { revision: id, conflict } =
 		op.action === "draft"
-			? op.id
-			: conflict
-				? "candidate-" + randomUUID()
-				: "v" + ((Number(head.slice(1)) || 0) + 1);
+			? { revision: op.id, conflict: false }
+			: publishRevision(op.action === "publish" ? op.base : head, head);
 	const row = {
 		id,
 		parent: op.base,
@@ -175,6 +158,6 @@ export function commitBook(book: Book, op: Mutation): Reply {
 	const index = book.drafts.findIndex((v) => v.id === old);
 	if (index !== -1) book.drafts.splice(index, 1);
 	destination.unshift({ ...row, digest: checksum(row) });
-	if (destination.length > KEEP) destination.splice(KEEP);
+	if (destination.length > REVISION_LIMIT) destination.splice(REVISION_LIMIT);
 	return { ...history(book), revision: id, conflict };
 }

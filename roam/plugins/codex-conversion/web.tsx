@@ -18,10 +18,12 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
+import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import { registerExecutionCards } from "./execution-cards.tsx";
 import { registerNotebook } from "./notebook-pane.tsx";
-import { PccSettingsKind } from "./contract.ts";
+import { PccSettingsKind, TimeReminderEntry } from "./contract.ts";
+import styles from "./execution.module.css";
 import { messages } from "./messages.ts";
 import {
 	type ExecutionMode,
@@ -31,6 +33,19 @@ import {
 
 export default defineFacet((_host, self) => {
 	registerExecutionCards(self);
+	entryRenderer(self, TimeReminderEntry, function TimeNotice({ entry }) {
+		const { t } = useMessages(messages);
+		const stamp = new Date(entry.data.observedAt).toISOString();
+		return (
+			<time
+				className={styles.activity}
+				dateTime={stamp}
+				title={stamp.slice(0, 10)}
+			>
+				{t("timeNotice", stamp.slice(11, 16))}
+			</time>
+		);
+	});
 	registerNotebook(self);
 	thingPage(self, PccSettingsKind, {
 		title: messages.message("kindTitle"),
@@ -43,19 +58,8 @@ export default defineFacet((_host, self) => {
 });
 
 const STANDARD_REMINDER_MINUTES = [0, 30, 60] as const;
-const STANDARD_YIELD_MS = [5_000, 10_000, 30_000, 60_000, 120_000] as const;
 
 type OverrideChoice = "on" | "off" | "remove";
-
-function useDraft<T>(saved: T) {
-	const [baseline, setBaseline] = useState(saved);
-	const [draft, setDraft] = useState(saved);
-	if (saved !== baseline) {
-		setBaseline(saved);
-		setDraft(saved);
-	}
-	return [draft, setDraft] as const;
-}
 
 function PccSettings({
 	held,
@@ -65,44 +69,37 @@ function PccSettings({
 	// Watch values directly so inherited (read-only) settings panels still display current configuration.
 	const readable = held.can.configure;
 	const configure = readOnly ? undefined : readable;
-	const applyPatch = useWatch(readable?.applyPatch);
-	const guidelines = useWatch(readable?.guidelines);
+	const viewImageFallback = useWatch(readable?.viewImageFallback);
+	const imageDescriptionModel = useWatch(readable?.imageDescriptionModel);
+	const toolDetails = useWatch(readable?.toolDetails);
+	const toolRenaming = useWatch(readable?.toolRenaming);
+	const [imageDraft, setImageDraft] = useState<string>();
 	const compactGuidelines = useWatch(readable?.compactGuidelines);
 	const autoReasoning = useWatch(readable?.autoReasoning);
 	const timeReminderMinutes = useWatch(readable?.timeReminderMinutes);
 	const modelScope = useWatch(readable?.modelScope);
 	const modelOverrides = useWatch(readable?.modelOverrides);
-	const viewMedia = useWatch(readable?.viewMedia);
-	const blockImages = useWatch(readable?.blockImages);
-	const ffmpegPath = useWatch(readable?.ffmpegPath);
-	const ffprobePath = useWatch(readable?.ffprobePath);
 	const executionMode = useWatch(readable?.executionMode);
 	const allowShell = useWatch(readable?.allowShell);
-	const yieldMs = useWatch(readable?.yieldMs);
 	const action = useAction(held);
 	const [draftOverride, setDraftOverride] = useState("");
 	const [overrideError, setOverrideError] = useState<string | undefined>(
 		undefined,
 	);
-	const [ffmpegDraft, setFfmpegDraft] = useDraft(ffmpegPath ?? "");
-	const [ffprobeDraft, setFfprobeDraft] = useDraft(ffprobePath ?? "");
 
 	if (
 		!readable ||
-		applyPatch === undefined ||
-		guidelines === undefined ||
+		viewImageFallback === undefined ||
+		imageDescriptionModel === undefined ||
+		toolDetails === undefined ||
+		toolRenaming === undefined ||
 		compactGuidelines === undefined ||
 		autoReasoning === undefined ||
 		timeReminderMinutes === undefined ||
 		modelScope === undefined ||
 		modelOverrides === undefined ||
-		viewMedia === undefined ||
-		blockImages === undefined ||
-		ffmpegPath === undefined ||
-		ffprobePath === undefined ||
 		executionMode === undefined ||
-		allowShell === undefined ||
-		yieldMs === undefined
+		allowShell === undefined
 	) {
 		return null;
 	}
@@ -133,20 +130,6 @@ function PccSettings({
 				: t("timeReminderMinutesValue", minutes),
 	}));
 
-	const yieldValues: number[] = STANDARD_YIELD_MS.includes(
-		yieldMs as (typeof STANDARD_YIELD_MS)[number],
-	)
-		? [...STANDARD_YIELD_MS]
-		: [...STANDARD_YIELD_MS, yieldMs].sort((a, b) => a - b);
-
-	const yieldOptions = yieldValues.map((ms) => ({
-		value: String(ms),
-		label:
-			ms % 1000 === 0
-				? t("yieldSecondsValue", ms / 1000)
-				: t("yieldMsValue", ms),
-	}));
-
 	const overrideEntries = Object.entries(modelOverrides).sort(([a], [b]) =>
 		a.localeCompare(b),
 	);
@@ -167,16 +150,6 @@ function PccSettings({
 		setDraftOverride("");
 		void action.run((ctx) =>
 			configure.setModelOverride({ key: normalized, enabled: true }, ctx),
-		);
-	};
-
-	const saveBinaries = (nextFfmpeg: string, nextFfprobe: string) => {
-		if (!configure) return;
-		void action.run((ctx) =>
-			configure.setMediaBinaries(
-				{ ffmpegPath: nextFfmpeg, ffprobePath: nextFfprobe },
-				ctx,
-			),
 		);
 	};
 
@@ -227,6 +200,73 @@ function PccSettings({
 						}
 					/>
 					<PickRow
+						label={t("toolDetails")}
+						description={t("toolDetailsLine")}
+						value={toolDetails}
+						options={(["minimal", "compact", "preview"] as const).map(
+							(value) => ({ value, label: t(value) }),
+						)}
+						onPick={
+							configure
+								? (value) =>
+										void action.run((ctx) =>
+											configure.setToolDetails({ value }, ctx),
+										)
+								: undefined
+						}
+					/>
+					<SwitchRow
+						label={t("toolRenaming")}
+						description={t("toolRenamingLine")}
+						checked={toolRenaming}
+						onChange={
+							configure
+								? (value) =>
+										void action.run((ctx) =>
+											configure.setToolRenaming({ value }, ctx),
+										)
+								: undefined
+						}
+					/>
+					<SwitchRow
+						label={t("viewImageFallback")}
+						description={t("viewImageFallbackLine")}
+						checked={viewImageFallback}
+						onChange={
+							configure
+								? (value) =>
+										void action.run((ctx) =>
+											configure.setViewImageFallback({ value }, ctx),
+										)
+								: undefined
+						}
+					/>
+					{configure ? (
+						<>
+							<InputRow
+								label={t("imageDescriptionModel")}
+								value={imageDraft ?? imageDescriptionModel}
+								placeholder={t("overrideAddPlaceholder")}
+								onChange={setImageDraft}
+								onSubmit={() =>
+									void action.run(async (ctx) => {
+										await configure.setImageDescriptionModel(
+											{ value: imageDraft ?? imageDescriptionModel },
+											ctx,
+										);
+										setImageDraft(undefined);
+									})
+								}
+							/>
+							<RowNote>{t("imageDescriptionHint")}</RowNote>
+						</>
+					) : (
+						<ValueRow
+							label={t("imageDescriptionModel")}
+							value={imageDescriptionModel}
+						/>
+					)}
+					<PickRow
 						description={t("timeReminderLine")}
 						label={t("timeReminder")}
 						onPick={
@@ -242,11 +282,6 @@ function PccSettings({
 						options={reminderOptions}
 						value={String(timeReminderMinutes)}
 					/>
-				</RowList>
-			</Stack>
-			<Stack gap="small">
-				<RowHeading>{t("groupExecution")}</RowHeading>
-				<RowList>
 					<SwitchRow
 						checked={allowShell}
 						description={t("allowShellLine")}
@@ -256,53 +291,6 @@ function PccSettings({
 								? (enabled) =>
 										void action.run((ctx) =>
 											configure.setAllowShell({ enabled }, ctx),
-										)
-								: undefined
-						}
-					/>
-					<PickRow
-						description={t("yieldMsLine")}
-						label={t("yieldMs")}
-						onPick={
-							configure
-								? (value) => {
-										const ms = Number(value);
-										void action.run((ctx) =>
-											configure.setYieldMs({ yieldMs: ms }, ctx),
-										);
-									}
-								: undefined
-						}
-						options={yieldOptions}
-						value={String(yieldMs)}
-					/>
-				</RowList>
-			</Stack>
-			<Stack gap="small">
-				<RowHeading>{t("groupTools")}</RowHeading>
-				<RowList>
-					<SwitchRow
-						checked={applyPatch}
-						description={t("applyPatchLine")}
-						label={t("applyPatch")}
-						onChange={
-							configure
-								? (enabled) =>
-										void action.run((ctx) =>
-											configure.setApplyPatch({ enabled }, ctx),
-										)
-								: undefined
-						}
-					/>
-					<SwitchRow
-						checked={guidelines}
-						description={t("guidelinesLine")}
-						label={t("guidelines")}
-						onChange={
-							configure
-								? (enabled) =>
-										void action.run((ctx) =>
-											configure.setGuidelines({ enabled }, ctx),
 										)
 								: undefined
 						}
@@ -320,69 +308,6 @@ function PccSettings({
 								: undefined
 						}
 					/>
-					<SwitchRow
-						checked={viewMedia}
-						description={t("viewMediaLine")}
-						label={t("viewMedia")}
-						onChange={
-							configure
-								? (enabled) =>
-										void action.run((ctx) =>
-											configure.setViewMedia({ enabled }, ctx),
-										)
-								: undefined
-						}
-					/>
-				</RowList>
-			</Stack>
-			<Stack gap="small">
-				<RowHeading>{t("groupMedia")}</RowHeading>
-				<RowList>
-					<SwitchRow
-						checked={blockImages}
-						description={t("blockImagesLine")}
-						label={t("blockImages")}
-						onChange={
-							configure
-								? (blocked) =>
-										void action.run((ctx) =>
-											configure.setBlockImages({ blocked }, ctx),
-										)
-								: undefined
-						}
-					/>
-					{configure ? (
-						<InputRow
-							description={t("ffmpegPathLine")}
-							label={t("ffmpegPath")}
-							onChange={setFfmpegDraft}
-							onSubmit={() => saveBinaries(ffmpegDraft, ffprobePath)}
-							placeholder={t("defaultBinary")}
-							value={ffmpegDraft}
-						/>
-					) : (
-						<ValueRow
-							description={t("ffmpegPathLine")}
-							label={t("ffmpegPath")}
-							value={ffmpegPath || t("defaultBinary")}
-						/>
-					)}
-					{configure ? (
-						<InputRow
-							description={t("ffprobePathLine")}
-							label={t("ffprobePath")}
-							onChange={setFfprobeDraft}
-							onSubmit={() => saveBinaries(ffmpegPath, ffprobeDraft)}
-							placeholder={t("defaultBinary")}
-							value={ffprobeDraft}
-						/>
-					) : (
-						<ValueRow
-							description={t("ffprobePathLine")}
-							label={t("ffprobePath")}
-							value={ffprobePath || t("defaultBinary")}
-						/>
-					)}
 				</RowList>
 			</Stack>
 			<Stack gap="small">

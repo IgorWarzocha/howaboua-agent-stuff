@@ -18,12 +18,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
-	AgentDoc,
 	CompactionEntry,
 	CompactionTask,
 	type Conversation,
-	type ConversationId,
-	defineEntry,
 	defineExtension,
 	GenerationTask,
 	hook,
@@ -48,12 +45,13 @@ import {
 	createAutoReasoningController,
 	PLAIN_AUTO_REASONING_GUIDANCE,
 } from "./auto-reasoning.ts";
-import { PccSettingsKind } from "./contract.ts";
+import { PccSettingsKind, TimeReminderEntry } from "./contract.ts";
 import { executePatch } from "./executor.ts";
 import { describeFailure } from "./failure-diagnostics.ts";
 import { createViewMediaTool } from "./media.ts";
 import {
 	type ExecutionMode,
+	isAutoReasoningSupported,
 	isModelInScope,
 	type ModelScopeMode,
 } from "./model-scope.ts";
@@ -62,16 +60,18 @@ import { pccPlugin } from "./plugin.ts";
 import { createPsychoscriptController } from "./psychoscript.ts";
 import { notebookProjection } from "./notebook-worker.ts";
 import { discovery } from "./exposure.ts";
-import { cellRegistrations, replaced } from "./translation.ts";
+import {
+	cellRegistrations,
+	mediaToolName,
+	patchToolName,
+	reasoningToolName,
+	replaced,
+} from "./translation.ts";
 import { tailorSection } from "./roam-scaffold.ts";
 import { tailorDescription } from "./roam-descriptions.ts";
 
 const PATCH_SYNTAX =
 	"*** Begin Patch / *** End Patch. Actions: *** Add File: path (+ on every line) | *** Update File: path | *** Delete File: path. *** Move to: path immediately follows its Update File header; include a nonempty @@ hunk (one unchanged context line for a pure move). Headers: @@, @@ <exact code line> or @@ -5,6 +5,7 @@. Hunks MUST follow file order and MUST NOT overlap, including context; merge overlapping hunks. Copy exact context and indentation";
-
-const TimeReminderEntry = defineEntry<{ observedAt: number }>(
-	"howaboua.pcc.time-reminder",
-);
 
 const patchParameters = obj({
 	input: described(str(), PATCH_SYNTAX),
@@ -100,21 +100,15 @@ const OUT_OF_SCOPE_PATCH_MESSAGE =
 
 function buildGuidelines(options: {
 	compact: boolean;
-	applyPatch: boolean;
-	viewMedia: boolean;
 	executionMode: ExecutionMode;
 	allowShell: boolean;
 }): string {
 	const lines: string[] = [];
 	if (options.compact) {
-		if (options.applyPatch) {
-			lines.push(
-				"apply_patch→targeted edits; reread changed files before patching; one patch/file; batch independent files; finish patches before formatting",
-			);
-		}
-		if (options.viewMedia) {
-			lines.push("view_media→inspect local images, audio, videos");
-		}
+		lines.push(
+			"apply_patch→targeted edits; reread changed files before patching; one patch/file; batch independent files; finish patches before formatting",
+		);
+		lines.push("view_media→inspect local images, audio, videos");
 		if (options.executionMode === "psychoscript-code") {
 			lines.push(
 				options.allowShell
@@ -137,19 +131,15 @@ function buildGuidelines(options: {
 		return lines.join("\n");
 	}
 
-	if (options.applyPatch) {
-		lines.push(
-			"Use apply_patch for targeted file additions, updates, moves, and deletions. Reread changed files before patching.",
-		);
-		lines.push(
-			"Keep one patch per file; split oversized patches serially. Batch independent files with Promise.allSettled. Finish related patches before running formatters.",
-		);
-	}
-	if (options.viewMedia) {
-		lines.push(
-			"Use view_media to inspect local images, audio recordings, and videos.",
-		);
-	}
+	lines.push(
+		"Use apply_patch for targeted file additions, updates, moves, and deletions. Reread changed files before patching.",
+	);
+	lines.push(
+		"Keep one patch per file; split oversized patches serially. Batch independent files with Promise.allSettled. Finish related patches before running formatters.",
+	);
+	lines.push(
+		"Use view_media to inspect local images, audio recordings, and videos.",
+	);
 	if (options.executionMode === "psychoscript-code") {
 		lines.push(
 			options.allowShell
@@ -172,39 +162,70 @@ function buildGuidelines(options: {
 	return lines.join("\n");
 }
 
-async function readLastReminderTime(
+// Durable freezes the request cut before hooks run. Persist first, then project
+// the same entry into attempts whose cut predates it (including recovery).
+export async function admitReminder(
 	conv: Conversation,
 	context: Context,
-): Promise<number> {
-	const page = await conv.entries({}, 100, undefined, context);
-	for (const entry of page.items) {
-		if (CompactionEntry.is(entry)) return 0;
-		if (TimeReminderEntry.is(entry)) return entry.data.observedAt;
+	minutes: number,
+	now: number,
+) {
+	let page = await conv.entries({}, 100, undefined, context);
+	let advanced = false;
+	scan: for (;;) {
+		for (const entry of page.items) {
+			if (CompactionEntry.is(entry)) break scan;
+			if (TimeReminderEntry.is(entry)) {
+				if (!advanced) return entry.model?.[0];
+				if (now - entry.data.observedAt < minutes * 60000) return;
+				break scan;
+			}
+			if (
+				entry.model?.some(
+					(m) =>
+						m.role === "user" ||
+						(m.role === "assistant" &&
+							m.stopReason !== "error" &&
+							m.stopReason !== "aborted"),
+				)
+			)
+				advanced = true;
+		}
+		if (!page.next) break;
+		page = await conv.entries({}, 100, page.next, context);
 	}
-	return 0;
+	const message = {
+		role: "system" as const,
+		content:
+			"Current UTC time: " + new Date(now).toISOString().slice(0, 16) + "Z.",
+		timestamp: now,
+	};
+	await conv.commit(async (tx) => {
+		await tx.appendEntry(TimeReminderEntry, conv.id, {
+			data: { observedAt: now },
+			model: [message],
+		});
+	}, context);
+	return message;
 }
 
 export default defineFacet((host, self) => {
 	let activeConfig: {
+		viewImageFallback: boolean;
+		imageDescriptionModel: string;
 		autoReasoning: boolean;
 		timeReminderMinutes: number;
 		modelScope: ModelScopeMode;
 		modelOverrides: Readonly<Record<string, boolean>>;
-		blockImages: boolean;
-		ffmpegPath: string;
-		ffprobePath: string;
 		allowShell: boolean;
-		yieldMs: number;
 	} = {
+		viewImageFallback: false,
+		imageDescriptionModel: "",
 		autoReasoning: false,
 		timeReminderMinutes: 0,
 		modelScope: "all",
 		modelOverrides: {},
-		blockImages: false,
-		ffmpegPath: "",
-		ffprobePath: "",
 		allowShell: false,
-		yieldMs: 10_000,
 	};
 	let currentHarness: OpenHarness | undefined;
 	let mode: ExecutionMode = "off";
@@ -213,8 +234,6 @@ export default defineFacet((host, self) => {
 	const audioProviders = new Set<string>();
 	const getProviderType = (providerId: string): string | undefined =>
 		providerTypes.get(providerId);
-	const lastReminderByConv = new Map<ConversationId, number>();
-	const checkedReminderByConv = new Set<ConversationId>();
 
 	const autoReasoning = createAutoReasoningController({
 		getConfig: () => activeConfig,
@@ -277,19 +296,48 @@ export default defineFacet((host, self) => {
 							[...controls].every((name) =>
 								agent.tools.some((t) => t.name === name),
 							);
-						const callable = cellRegistrations(agent.callable);
+						const reasoningAvailable =
+							scoped && !!model && isAutoReasoningSupported(model);
+						const callable = cellRegistrations(
+							agent.callable,
+							reasoningAvailable,
+						);
 						const native = new Set(callable.map((t) => t.name));
 						const keep = (name: string) =>
-							execution
+							(scoped || (name !== patchToolName && name !== mediaToolName)) &&
+							(reasoningAvailable || name !== reasoningToolName) &&
+							(execution
 								? name !== "codemode" &&
 									!replaced.has(name) &&
 									!native.has(name)
-								: mode === "off" || !controls.has(name);
+								: mode === "off" || !controls.has(name));
 						const prompt = execution
 							? discovery(callable, activeConfig.allowShell)
 							: undefined;
+						let history = messages;
+						const minutes = activeConfig.timeReminderMinutes;
+						const open = currentHarness;
+						if (scoped && minutes > 0 && open && !open.closing) {
+							const conv = await open.durable.conversation(
+								api.conversationId,
+								context,
+							);
+							const reminder =
+								conv &&
+								(await admitReminder(conv, context, minutes, api.now()));
+							if (
+								reminder?.role === "system" &&
+								!messages.some(
+									(m) =>
+										m.role === "system" &&
+										m.timestamp === reminder.timestamp &&
+										m.content === reminder.content,
+								)
+							)
+								history = [...messages, reminder];
+						}
 						return {
-							messages: messages.map((m, i) => {
+							messages: history.map((m, i) => {
 								if (m.role !== "system") return m;
 								const sections = { ...m.sections };
 								if (scoped)
@@ -317,75 +365,6 @@ export default defineFacet((host, self) => {
 							}),
 						};
 					},
-					async afterTools(_assistant, _results, api, context) {
-						const minutes = activeConfig.timeReminderMinutes;
-						if (minutes <= 0) return;
-						const open = currentHarness;
-						if (!open || open.closing) return;
-						const conv = await open.durable.conversation(
-							api.conversationId,
-							context,
-						);
-						if (!conv) return;
-
-						const agentDoc = await api.snapshot(
-							AgentDoc,
-							api.conversationId,
-							context,
-						);
-						const model = agentDoc?.model
-							? api.models.getModel(
-									agentDoc.model.provider,
-									agentDoc.model.modelId,
-								)
-							: undefined;
-						if (
-							!isModelInScope(
-								model
-									? {
-											provider: model.provider,
-											providerType: getProviderType(model.provider),
-											api: model.api,
-											id: model.id,
-										}
-									: agentDoc?.model
-										? {
-												provider: agentDoc.model.provider,
-												providerType: getProviderType(agentDoc.model.provider),
-												id: agentDoc.model.modelId,
-											}
-										: undefined,
-								activeConfig.modelScope,
-								activeConfig.modelOverrides,
-							)
-						) {
-							return;
-						}
-
-						if (!checkedReminderByConv.has(api.conversationId)) {
-							const persisted = await readLastReminderTime(conv, context);
-							lastReminderByConv.set(api.conversationId, persisted);
-							checkedReminderByConv.add(api.conversationId);
-						}
-
-						const now = Date.now();
-						const last = lastReminderByConv.get(api.conversationId) ?? 0;
-						if (now - last < minutes * 60_000) return;
-						lastReminderByConv.set(api.conversationId, now);
-						const stamp = new Date(now).toISOString().slice(0, 16);
-						await conv.commit(async (tx) => {
-							await tx.appendEntry(TimeReminderEntry, api.conversationId, {
-								data: { observedAt: now },
-								model: [
-									{
-										role: "system",
-										content: `Current UTC time: ${stamp}Z.`,
-										timestamp: now,
-									},
-								],
-							});
-						}, context);
-					},
 					async onRunEnd(_end, api, context) {
 						await autoReasoning.settle(api.conversationId, api.models, context);
 					},
@@ -401,8 +380,6 @@ export default defineFacet((host, self) => {
 			const next = snap.kind === "value" ? snap.value : undefined;
 			if (currentHarness && next !== currentHarness) {
 				void psychoscript.stop();
-				lastReminderByConv.clear();
-				checkedReminderByConv.clear();
 			}
 			currentHarness = next;
 		});
@@ -465,6 +442,8 @@ export default defineFacet((host, self) => {
 				mode = "off";
 				activeConfig = {
 					...activeConfig,
+					viewImageFallback: false,
+					imageDescriptionModel: "",
 					autoReasoning: false,
 					timeReminderMinutes: 0,
 					allowShell: false,
@@ -483,134 +462,115 @@ export default defineFacet((host, self) => {
 				void psychoscript.stop();
 			mode = executionMode;
 			activeConfig = {
+				viewImageFallback: use.viewImageFallback.value,
+				imageDescriptionModel: use.imageDescriptionModel.value,
 				autoReasoning: use.autoReasoning.value,
 				timeReminderMinutes: use.timeReminderMinutes.value,
 				modelScope: scope,
 				modelOverrides: overrides,
-				blockImages: use.blockImages.value,
-				ffmpegPath: use.ffmpegPath.value,
-				ffprobePath: use.ffprobePath.value,
 				allowShell: use.allowShell.value,
-				yieldMs: use.yieldMs.value,
 			};
 
 			const again = againAll(
-				againWhen([use.applyPatch], (v) => v),
-				againWhen([use.guidelines], (v) => v),
 				againWhen([use.compactGuidelines], (v) => v),
+				againWhen([use.viewImageFallback], (v) => v),
+				againWhen([use.imageDescriptionModel], (v) => v),
 				againWhen([use.autoReasoning], (v) => v),
 				againWhen([use.timeReminderMinutes], (v) => v),
 				againWhen([use.modelScope], (v) => v),
 				againWhen([use.modelOverrides], (v) => v),
-				againWhen([use.viewMedia], (v) => v),
-				againWhen([use.blockImages], (v) => v),
-				againWhen([use.ffmpegPath], (v) => v),
-				againWhen([use.ffprobePath], (v) => v),
 				againWhen([use.executionMode], (v) => v),
 				againWhen([use.allowShell], (v) => v),
-				againWhen([use.yieldMs], (v) => v),
 			);
 
 			const tools: HarnessTool[] = [];
-			if (use.applyPatch.value) {
-				tools.push(
-					defineTool({
-						name: agentTool(PccSettingsKind.name, "apply_patch"),
-						description: "Patch files using Codex Begin/End Patch syntax.",
-						parameters: patchParameters,
-						subject: (_args, outcome) => ({ patch: outcome?.details ?? null }),
-						structuredOutputSchema: unknown(),
-						executionMode: "sequential",
-						replay: "unsafe",
-						async execute(args, api, context) {
-							const agent = await api.agent(context);
-							const model = agent.model
-								? api.models.getModel(agent.model.provider, agent.model.modelId)
-								: undefined;
-							if (
-								!isModelInScope(
-									model
+			tools.push(
+				defineTool({
+					name: agentTool(PccSettingsKind.name, "apply_patch"),
+					description: "Patch files using Codex Begin/End Patch syntax.",
+					parameters: patchParameters,
+					subject: (_args, outcome) => ({ patch: outcome?.details ?? null }),
+					structuredOutputSchema: unknown(),
+					executionMode: "sequential",
+					replay: "unsafe",
+					async execute(args, api, context) {
+						const agent = await api.agent(context);
+						const model = agent.model
+							? api.models.getModel(agent.model.provider, agent.model.modelId)
+							: undefined;
+						if (
+							!isModelInScope(
+								model
+									? {
+											provider: model.provider,
+											providerType: getProviderType(model.provider),
+											api: model.api,
+											id: model.id,
+										}
+									: agent.model
 										? {
-												provider: model.provider,
-												providerType: getProviderType(model.provider),
-												api: model.api,
-												id: model.id,
+												provider: agent.model.provider,
+												providerType: getProviderType(agent.model.provider),
+												id: agent.model.modelId,
 											}
-										: agent.model
-											? {
-													provider: agent.model.provider,
-													providerType: getProviderType(agent.model.provider),
-													id: agent.model.modelId,
-												}
-											: undefined,
-									activeConfig.modelScope,
-									activeConfig.modelOverrides,
-								)
-							) {
-								throw new Error(OUT_OF_SCOPE_PATCH_MESSAGE);
+										: undefined,
+								activeConfig.modelScope,
+								activeConfig.modelOverrides,
+							)
+						) {
+							throw new Error(OUT_OF_SCOPE_PATCH_MESSAGE);
+						}
+						if (!api.env)
+							throw new Error("apply_patch requires an execution environment");
+						try {
+							const outcome = await executePatch(api.env, args.input, context);
+							return {
+								details: patchDetails(outcome),
+								output: [
+									{
+										type: "text" as const,
+										text: outcome.exact
+											? "OK"
+											: "Applied patch. Change details may be incomplete. Inspect the affected paths",
+									},
+								],
+								structuredOutput: {
+									status: "success",
+									exact: outcome.exact,
+									changes: outcome.changes.length,
+								} as JsonValue,
+								diagnostics: (outcome.serializationWarnings ?? []).map(
+									(message) => ({
+										severity: "warn" as const,
+										message,
+									}),
+								),
+							};
+						} catch (error) {
+							if (!(error instanceof ExecutePatchError)) throw error;
+							const { message, failedTargets } = describeFailure(
+								api.env,
+								error,
+							);
+							for (const warning of error.outcome.serializationWarnings ?? []) {
+								api.diagnostic({ severity: "warn", message: warning });
 							}
-							if (!api.env)
-								throw new Error(
-									"apply_patch requires an execution environment",
-								);
-							try {
-								const outcome = await executePatch(
-									api.env,
-									args.input,
-									context,
-								);
-								return {
-									details: patchDetails(outcome),
-									output: [
-										{
-											type: "text" as const,
-											text: outcome.exact
-												? "OK"
-												: "Applied patch. Change details may be incomplete. Inspect the affected paths",
-										},
-									],
-									structuredOutput: {
-										status: "success",
-										exact: outcome.exact,
-										changes: outcome.changes.length,
-									} as JsonValue,
-									diagnostics: (outcome.serializationWarnings ?? []).map(
-										(message) => ({
-											severity: "warn" as const,
-											message,
-										}),
-									),
-								};
-							} catch (error) {
-								if (!(error instanceof ExecutePatchError)) throw error;
-								const { message, failedTargets } = describeFailure(
-									api.env,
-									error,
-								);
-								for (const warning of error.outcome.serializationWarnings ??
-									[]) {
-									api.diagnostic({ severity: "warn", message: warning });
-								}
-								if (!error.hasPartialSuccess())
-									throw new Error(message, { cause: error });
-								return {
-									details: patchDetails(error.outcome),
-									output: [{ type: "text" as const, text: message }],
-									isError: true,
-									structuredOutput: {
-										status: "partial_failure",
-										failedTargets,
-									} as JsonValue,
-								};
-							}
-						},
-					}),
-				);
-			}
-
-			if (use.viewMedia.value) {
-				tools.push(viewMediaTool);
-			}
+							if (!error.hasPartialSuccess())
+								throw new Error(message, { cause: error });
+							return {
+								details: patchDetails(error.outcome),
+								output: [{ type: "text" as const, text: message }],
+								isError: true,
+								structuredOutput: {
+									status: "partial_failure",
+									failedTargets,
+								} as JsonValue,
+							};
+						}
+					},
+				}),
+			);
+			tools.push(viewMediaTool);
 
 			if (executionMode === "psychoscript-code") {
 				tools.push(...psychoscript.codeTools());
@@ -650,36 +610,32 @@ export default defineFacet((host, self) => {
 			}
 
 			const prompt: NonNullable<HarnessPart["prompt"]>[number][] = [];
-			if (use.guidelines.value) {
-				const text = buildGuidelines({
-					compact: use.compactGuidelines.value,
-					applyPatch: use.applyPatch.value,
-					viewMedia: use.viewMedia.value,
-					executionMode,
-					allowShell: use.allowShell.value,
-				});
-				prompt.push(
-					section("pcc-guidelines", (input) => {
-						const ref = input.agent.model;
-						if (
-							!isModelInScope(
-								ref
-									? {
-											provider: ref.provider,
-											providerType: getProviderType(ref.provider),
-											id: ref.modelId,
-										}
-									: undefined,
-								scope,
-								overrides,
-							)
-						) {
-							return undefined;
-						}
-						return text;
-					}),
-				);
-			}
+			const text = buildGuidelines({
+				compact: use.compactGuidelines.value,
+				executionMode,
+				allowShell: use.allowShell.value,
+			});
+			prompt.push(
+				section("pcc-guidelines", (input) => {
+					const ref = input.agent.model;
+					if (
+						!isModelInScope(
+							ref
+								? {
+										provider: ref.provider,
+										providerType: getProviderType(ref.provider),
+										id: ref.modelId,
+									}
+								: undefined,
+							scope,
+							overrides,
+						)
+					) {
+						return undefined;
+					}
+					return text;
+				}),
+			);
 
 			return {
 				description:

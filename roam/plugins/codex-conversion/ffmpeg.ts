@@ -4,8 +4,6 @@ import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 export type FfmpegConfig = {
 	env: ExecutionEnv;
 	context: Context;
-	ffmpegPath?: string;
-	ffprobePath?: string;
 };
 
 export type VideoMetadata = {
@@ -110,8 +108,7 @@ export async function probeVideo(
 	input: string,
 	options: FfmpegConfig,
 ): Promise<VideoMetadata | undefined> {
-	const { ffprobePath: ffprobe = "ffprobe" } = options;
-	const { stdout } = await runBinary(options, ffprobe, [
+	const { stdout } = await runBinary(options, "ffprobe", [
 		"-v",
 		"error",
 		"-print_format",
@@ -179,7 +176,7 @@ export async function sampleVideoWindow(
 	},
 	options: FfmpegConfig,
 ): Promise<SampledVideoWindow> {
-	const { env, context, ffmpegPath: ffmpeg = "ffmpeg" } = options;
+	const { env, context } = options;
 	const { startSeconds, endSeconds, fps, maxDim, includeFrames, includeAudio } =
 		params;
 	const windowDuration = Math.max(0.05, endSeconds - startSeconds);
@@ -199,7 +196,7 @@ export async function sampleVideoWindow(
 			);
 			unwrap(await env.createDir(framesDir, {}, context));
 			const vf = `fps=${fps}:round=up,scale='min(${maxDim},iw)':'min(${maxDim},ih)':force_original_aspect_ratio=decrease`;
-			await runBinary(options, ffmpeg, [
+			await runBinary(options, "ffmpeg", [
 				"-hide_banner",
 				"-loglevel",
 				"error",
@@ -261,7 +258,7 @@ export async function sampleVideoWindow(
 					await env.joinPath([dir, `audio-${chunkIndex}${targetExt}`], context),
 				);
 				chunkIndex++;
-				await runBinary(options, ffmpeg, [
+				await runBinary(options, "ffmpeg", [
 					"-hide_banner",
 					"-loglevel",
 					"error",
@@ -305,7 +302,7 @@ export async function sliceAudio(
 	},
 	options: FfmpegConfig,
 ): Promise<{ bytes: Uint8Array; mimeType: "audio/wav" | "audio/mpeg" }> {
-	const { env, context, ffmpegPath: ffmpeg = "ffmpeg" } = options;
+	const { env, context } = options;
 	const outExt = params.targetMime === "audio/mpeg" ? ".mp3" : ".wav";
 	const codecArgs =
 		params.targetMime === "audio/mpeg"
@@ -330,7 +327,7 @@ export async function sliceAudio(
 			"-y",
 			output,
 		);
-		await runBinary(options, ffmpeg, args);
+		await runBinary(options, "ffmpeg", args);
 		const encoded = unwrap(await env.readBinaryFile(output, context));
 		if (encoded.byteLength === 0) {
 			throw new Error("Audio slice produced an empty file");
@@ -349,10 +346,10 @@ export async function convertHeicToPng(
 	input: string,
 	options: FfmpegConfig,
 ): Promise<Uint8Array> {
-	const { env, context, ffmpegPath: ffmpeg = "ffmpeg" } = options;
+	const { env, context } = options;
 	return withTempDir(options, async (dir) => {
 		const output = unwrap(await env.joinPath([dir, "output.png"], context));
-		await runBinary(options, ffmpeg, [
+		await runBinary(options, "ffmpeg", [
 			"-hide_banner",
 			"-loglevel",
 			"error",

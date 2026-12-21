@@ -42,7 +42,7 @@ type Options = {
 	getRuntime: () => WorkerRuntime;
 	getHarness: () => OpenHarness | undefined;
 	acquireShell: () => () => void;
-	getConfig: () => { allowShell: boolean; yieldMs: number };
+	getConfig: () => { allowShell: boolean };
 	publish: (id: ConversationId, view: NotebookView | null) => void;
 	authorize: (
 		api: ToolExecutionApi,
@@ -207,7 +207,7 @@ export function notebookTools(options: Options) {
 							state.named.engine.execute(
 								code,
 								isolated,
-								args.yieldMs ?? options.getConfig().yieldMs,
+								args.yieldMs ?? 10_000,
 								api,
 								context,
 							),

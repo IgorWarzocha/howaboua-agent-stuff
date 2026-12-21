@@ -37,7 +37,6 @@ import { isModelInScope, type ModelScopeMode } from "./model-scope.ts";
 
 type MediaResolution = "low" | "medium" | "high" | "original";
 
-const IMAGE_BLOCKED_TEXT = "Image reading is disabled.";
 const AUDIO_SLICE_LIMIT_BYTES = 128 * 1024 * 1024;
 const VIDEO_INPUT_LIMIT_BYTES = 256 * 1024 * 1024;
 const AUDIO_OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
@@ -116,9 +115,8 @@ export interface MediaToolOptions {
 	readonly getRuntime: () => WorkerRuntime;
 	readonly getProviderType: (providerId: string) => string | undefined;
 	readonly getConfig: () => {
-		blockImages: boolean;
-		ffmpegPath: string;
-		ffprobePath: string;
+		viewImageFallback: boolean;
+		imageDescriptionModel: string;
 		modelScope: ModelScopeMode;
 		modelOverrides: Readonly<Record<string, boolean>>;
 	};
@@ -166,6 +164,7 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 		description:
 			"Inspect local images, audio recordings, and videos. For videos, call once for an overview then zoom in with start, end, fps, and resolution (low, medium, high, original).",
 		parameters: mediaParameters,
+		replay: "unsafe",
 		structuredOutputSchema: unknown(),
 
 		async execute(args, api, context: Context) {
@@ -208,12 +207,32 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 			const ffmpegConfig: FfmpegConfig = {
 				env: api.env,
 				context,
-				...(config.ffmpegPath ? { ffmpegPath: config.ffmpegPath } : {}),
-				...(config.ffprobePath ? { ffprobePath: config.ffprobePath } : {}),
 			};
-			if (IMAGE_EXTS.has(ext) && config.blockImages)
-				return mediaResult([{ type: "text", text: IMAGE_BLOCKED_TEXT }]);
-			const limits = imageLimits(model);
+			const destination = config.imageDescriptionModel;
+			const slash = destination.indexOf("/");
+			const needsDescription =
+				IMAGE_EXTS.has(ext) && model && !model.input.includes("image");
+			if (needsDescription && !config.viewImageFallback)
+				throw new Error(
+					"This model cannot read images. Image description fallback is off.",
+				);
+			const vision =
+				needsDescription && slash > 0
+					? api.models.getModel(
+							destination.slice(0, slash),
+							destination.slice(slash + 1),
+						)
+					: undefined;
+			if (
+				needsDescription &&
+				(!vision ||
+					vision.api === "pi-virtual" ||
+					!vision.input.includes("image"))
+			)
+				throw new Error(
+					"Select an available vision model in Image description model.",
+				);
+			const limits = imageLimits(vision ?? model);
 			const prepare = async (bytes: Uint8Array, mimeType: string) => {
 				context.abortSignal?.throwIfAborted();
 				const prepared = await options
@@ -250,6 +269,59 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 				}
 				const prepared = await prepare(sourceBytes, mimeType);
 				const { data: finalData, mimeType: finalMime } = prepared;
+				if (vision) {
+					context.abortSignal?.throwIfAborted();
+					const current = options.getConfig();
+					if (
+						!current.viewImageFallback ||
+						current.imageDescriptionModel !== destination
+					)
+						throw new Error("Image description settings changed.");
+					const response = await api.models.completeSimple(
+						vision,
+						{
+							systemPrompt:
+								"Describe this image in detail. Output only the image description, no other commentary.",
+							messages: [
+								{
+									role: "user",
+									content: [
+										{ type: "text", text: "Describe the image" },
+										{ type: "image", data: finalData, mimeType: finalMime },
+									],
+									timestamp: Date.now(),
+								},
+							],
+						},
+						{
+							...(context.abortSignal ? { signal: context.abortSignal } : {}),
+							cacheRetention: "none",
+							disableContinuation: true,
+						},
+					);
+					context.abortSignal?.throwIfAborted();
+					if (response.stopReason === "aborted")
+						throw new Error("Image description cancelled");
+					if (response.stopReason !== "stop")
+						throw new Error(
+							"Image description failed on " +
+								destination +
+								". Check the model and its credentials.",
+						);
+					const description = response.content
+						.filter((b) => b.type === "text")
+						.map((b) => b.text)
+						.join("\n")
+						.trim();
+					if (!description)
+						throw new Error(
+							"Image description returned no text from " + destination,
+						);
+					return {
+						...mediaResult([{ type: "text", text: description }]),
+						details: { destination, usage: { ...response.usage } },
+					};
+				}
 				const note = prepared.resized
 					? `Image ${name} (${prepared.resized.from.width}x${prepared.resized.from.height} -> ${prepared.resized.to.width}x${prepared.resized.to.height}, ${finalMime}).`
 					: `Image ${name} (${finalMime}, ${Math.round(sourceBytes.byteLength / 1024)} KB).`;
@@ -305,8 +377,7 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 			const fps = Math.max(0.02, Math.min(4, args.fps ?? defaultFps));
 			const modalities =
 				args.modalities ?? (meta.hasAudio ? ["frames", "audio"] : ["frames"]);
-			const includeFrames =
-				modalities.includes("frames") && !config.blockImages;
+			const includeFrames = modalities.includes("frames");
 			const includeAudio = modalities.includes("audio") && meta.hasAudio;
 			const sampled = await sampleVideoWindow(
 				input,
@@ -323,7 +394,7 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 			const output: (TextContent | ImageContent)[] = [
 				{
 					type: "text",
-					text: `${modalities.includes("frames") && config.blockImages ? IMAGE_BLOCKED_TEXT + " " : ""}Video ${name}: ${formatDuration(meta.durationSeconds)} (${meta.width}x${meta.height}, ${meta.sourceFps ?? "?"} fps, audio=${meta.hasAudio}). Window ${startSeconds.toFixed(1)}s..${endSeconds.toFixed(1)}s @ ${fps.toFixed(2)} fps -> ${sampled.frames.length} frame(s), ${sampled.audioChunks.length} audio chunk(s) (max ${MAX_VIDEO_FRAMES} frames).`,
+					text: `Video ${name}: ${formatDuration(meta.durationSeconds)} (${meta.width}x${meta.height}, ${meta.sourceFps ?? "?"} fps, audio=${meta.hasAudio}). Window ${startSeconds.toFixed(1)}s..${endSeconds.toFixed(1)}s @ ${fps.toFixed(2)} fps -> ${sampled.frames.length} frame(s), ${sampled.audioChunks.length} audio chunk(s) (max ${MAX_VIDEO_FRAMES} frames).`,
 				},
 			];
 			for (const frame of sampled.frames) {

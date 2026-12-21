@@ -29,9 +29,7 @@ function isPreferredToolkitModel(model: ScopedModelDescriptor): boolean {
 	const isCopilotGpt =
 		(provider.includes("copilot") || api.includes("copilot")) &&
 		id.includes("gpt");
-	const isOpenAiGpt =
-		(provider.includes("openai") || api.includes("openai")) &&
-		id.includes("gpt");
+	const isOpenAiGpt = provider.includes("openai") && id.includes("gpt");
 	return (
 		provider.includes("codex") ||
 		api.includes("codex") ||
@@ -56,7 +54,7 @@ export function isModelInScope(
 	scope: ModelScopeMode,
 	overrides: Readonly<Record<string, boolean>>,
 ): boolean {
-	if (!model) return scope === "all";
+	if (!model) return false;
 	// Match both the provider ThingId and resolved providerType so human-readable overrides work in Pi Roam.
 	if (model.providerType && model.providerType !== model.provider) {
 		const typedKey = `${model.providerType}/${model.id}`;

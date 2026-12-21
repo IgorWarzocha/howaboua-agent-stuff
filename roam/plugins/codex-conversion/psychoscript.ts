@@ -35,12 +35,17 @@ import {
 	waitForCell,
 	cellRuntime,
 } from "./psychoscript-cell.ts";
+import { modelsTool } from "./models-tool.ts";
 import { notebookTools } from "./notebook-tools.ts";
 import type { NotebookView } from "./notebook-contract.ts";
 import { ShellSessions } from "./shell/sessions.ts";
 import { cellRegistrations } from "./translation.ts";
 import { PccSettingsKind } from "./contract.ts";
-import { isModelInScope, type ModelScopeMode } from "./model-scope.ts";
+import {
+	isAutoReasoningSupported,
+	isModelInScope,
+	type ModelScopeMode,
+} from "./model-scope.ts";
 import { PsychoscriptStore } from "./psychoscript-store.ts";
 
 const RESET_RE = /^\/\/\s*@exec:\s*\{\s*"reset"\s*:\s*true\s*\}$/;
@@ -74,7 +79,6 @@ type ConvState = {
 
 export interface PsychoscriptControllerConfig {
 	readonly allowShell: boolean;
-	readonly yieldMs: number;
 	readonly modelScope: ModelScopeMode;
 	readonly modelOverrides: Readonly<Record<string, boolean>>;
 }
@@ -128,7 +132,10 @@ async function assertInScope(
 	const id = model?.id ?? agent.model?.modelId ?? "";
 
 	return {
-		callable: cellRegistrations(agent.callable),
+		callable: cellRegistrations(
+			agent.callable,
+			!!model && isAutoReasoningSupported(model),
+		),
 		allowAudio:
 			!!agent.model &&
 			isAudioProvider(agent.model.provider) &&
@@ -148,11 +155,9 @@ export function createPsychoscriptController(
 ): PsychoscriptController {
 	let warmed = false;
 	const codeStates = new Map<ConversationId, ConvState>();
-	const notebooks = notebookTools({
-		...options,
-		authorize: (api, context) =>
-			assertInScope(api, context, options.getConfig(), options),
-	});
+	const authorize = (api: ToolExecutionApi, context: Context) =>
+		assertInScope(api, context, options.getConfig(), options);
+	const notebooks = notebookTools({ ...options, authorize });
 
 	const ensureWarm = async () => {
 		if (!warmed) {
@@ -339,7 +344,7 @@ export function createPsychoscriptController(
 
 	let closing = Promise.resolve();
 	return {
-		notebookTools: notebooks.tools,
+		notebookTools: () => [...notebooks.tools(), modelsTool(authorize)],
 		checkpoint: notebooks.checkpoint,
 		stop() {
 			const draining = [closing, notebooks.stop()];
@@ -410,7 +415,7 @@ export function createPsychoscriptController(
 						state,
 						slot,
 						code: args.code,
-						yieldMs: args.yieldMs ?? config.yieldMs,
+						yieldMs: args.yieldMs ?? 10_000,
 						api,
 						context,
 					});
@@ -445,7 +450,7 @@ export function createPsychoscriptController(
 				},
 			});
 
-			return [execTool, buildWaitTool(), bindingsTool];
+			return [execTool, buildWaitTool(), bindingsTool, modelsTool(authorize)];
 		},
 	};
 }
