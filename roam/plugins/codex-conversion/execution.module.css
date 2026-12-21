@@ -13,25 +13,3 @@
 	max-height: 18rem;
 	overflow: auto;
 }
-.line {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0 8px;
-	padding-block: 3px;
-}
-.line code {
-	flex: 1;
-	min-width: min(10em, 100%);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--semantic-color-text-primary);
-}
-.line span {
-	white-space: nowrap;
-	font-variant-numeric: tabular-nums;
-}
-.line [data-failed="true"] {
-	color: var(--semantic-color-text-negative);
-}

@@ -47,24 +47,92 @@ export function cellOutput(call: ToolCall) {
 		: call.output;
 }
 
-export function subjectLine(entry: JsonObject, showSubject = true) {
-	if (entry.name === "howaboua__web__settings__run") return "Codex Web Run";
+// Native tools without a transcript card. Never replace a plugin's own registration.
+export const nativeActions = new Map<string, string>([
+	["pi__docs__tools__read", "Read documentation"],
+	["pi__docs__tools__list", "Listed documentation"],
+	["pi__things__workspace__things", "Listed things"],
+	["pi__things__workspace__workspaces", "Listed workspaces"],
+	["pi__things__workspace__open", "Opened thing"],
+	["pi__things__workspace__rename", "Renamed item"],
+	["pi__markdown_documents__document__make", "Created document"],
+	["pi__html_widgets__widget__make", "Created widget"],
+]);
+const actions = new Map<string, string>([
+	...nativeActions,
+	["pi__subagents__tools__spawn", "Started subagent"],
+	["pi__subagents__tools__send", "Messaged subagent"],
+	["pi__subagents__tools__answer", "Read subagent reply"],
+	["pi__subagents__tools__list", "Listed subagents"],
+	["pi__subagents__tools__stop", "Stopped subagent"],
+	["pi__subagents__tools__update", "Updated subagent"],
+	["pi__agent_to_agent__messages__send", "Messaged agent"],
+	["pi__canvas__board__make", "Created board"],
+	["pi__control__plugins__apply", "Applied plugin changes"],
+	["pi__control__plugins__errors", "Checked plugin errors"],
+	["pi__control__plugins__list", "Listed plugins"],
+	["howaboua__web__settings__run", "Browsed the web"],
+	["howaboua__pcc__settings__change_reasoning", "Changed reasoning effort"],
+	[
+		"howaboua__comms__settings__get_context_remaining",
+		"Checked remaining context",
+	],
+	["howaboua__comms__settings__history", "Checked conversation history"],
+	["howaboua__comms__settings__notes", "Used session notes"],
+	["howaboua__skills__settings__skills", "Consulted skills"],
+]);
+
+function action(entry: JsonObject) {
 	const subject = object(entry.subject);
-	const title = entry.cmd ?? patchLine(object(subject?.patch)) ?? subject?.path;
-	if (showSubject && typeof title === "string") return title;
-	if (typeof entry.cellName === "string") return entry.cellName;
-	const [owner, plugin, ...rest] = String(entry.name).split("__");
-	const action = rest.at(-1);
-	if (!plugin || !action) return String(entry.name);
-	return plugin === action ||
-		(owner === "howaboua" && (plugin === "pcc" || plugin === "comms"))
-		? action
-		: plugin + "." + action;
+	switch (entry.name) {
+		case "exec_command":
+			return typeof entry.cmd === "string"
+				? "Ran " + entry.cmd
+				: "Ran shell command";
+		case "write_stdin":
+			return entry.terminate
+				? "Requested command stop"
+				: "Interacted with command";
+		case "howaboua__pcc__settings__apply_patch": {
+			const patch = object(subject?.patch);
+			const files = patchLine(patch);
+			return (
+				(files ? "Edited " + files : "Applied patch") +
+				(patch?.exact === false ? " (partial list)" : "")
+			);
+		}
+		case "howaboua__pcc__settings__view_media": {
+			const path = entry.path ?? subject?.path;
+			if (typeof path !== "string") return "Viewed media";
+			const verb = /[.](mp4|webm|mov|mkv)$/i.test(path)
+				? "Viewed video"
+				: /[.](wav|mp3|ogg|flac|m4a)$/i.test(path)
+					? "Inspected audio"
+					: /[.](png|jpe?g|webp|gif|avif|bmp)$/i.test(path)
+						? "Viewed image"
+						: "Viewed media";
+			return verb + " · " + path;
+		}
+	}
+	const name = String(entry.name);
+	const known = actions.get(name);
+	if (known) return known;
+	const [, plugin, , tool] = name.split("__");
+	const words =
+		plugin && tool
+			? plugin === tool
+				? plugin
+				: plugin + " · " + tool
+			: String(entry.cellName ?? name);
+	return "Used " + words.replaceAll("_", " ");
 }
 
-export function failedCall(entry: JsonObject) {
-	return (
-		entry.failed === true ||
-		(typeof entry.exitCode === "number" && entry.exitCode !== 0)
-	);
+export function subjectLine(entry: JsonObject) {
+	const title = action(entry);
+	if (entry.failed) return title + " (failed)";
+	if (typeof entry.exitCode === "number" && entry.exitCode !== 0)
+		return title + " (exit " + entry.exitCode + ")";
+	if (entry.name === "exec_command" && typeof entry.sessionId === "number")
+		return title + " (background)";
+	return title;
 }

@@ -52,7 +52,7 @@ Use `cells` to browse entries and `cell` to read one by number. An `edit` append
 
 ## Execution cards
 
-Open an activity in **Steps** to see the cell source, output or error, and elapsed time. The transcript lists nested calls in dispatch order, including command exit codes and changed files. It keeps up to 32 calls per step. Expand longer lists to see individual calls.
+Roam’s **Transcript → Detail level** controls how calls appear. Open **Steps** for source, output, errors and elapsed time. PCC summarises nested calls in dispatch order, including failed commands and changed files. Results such as web sources and generated files can still appear in the conversation.
 
 Command summaries and automatic guidance discovery use only commands and working directories that appear verbatim in quotes in the cell source. PCC omits runtime expansions from the summary. The source itself stays visible, so keep credentials out of it.
 
@@ -68,7 +68,9 @@ GPT-6.3 Astra with Howaboua Codex can also hear clips. Use `content(await tools.
 
 ## Shell sessions
 
-Code and Notebook omit Roam’s `read`, `write`, `edit` and `bash` tools. Use `tools.apply_patch` for targeted edits and `await tools.exec_command({cmd: "pwd"})` to run a command on the conversation’s machine. Disabling **Allow shell tools** removes both shell calls. Outside PCC execution, Roam keeps its native tools.
+Code and Notebook omit Roam’s `read`, `write`, `edit` and `bash` tools. Use `tools.apply_patch` for targeted edits and `await tools.exec_command({cmd: "pwd"})` to run a command on the conversation’s machine.
+
+Turn off **Allow shell commands** to use Code and Notebook without direct shell access. This resets the PCC runtime, closes active PCC shells and removes `tools.exec_command` and `tools.write_stdin`. Other tools, including file editing, remain available. This setting does not restrict what those tools can do or change Roam’s native tools outside PCC.
 
 `exec_command` accepts `workdir`, `shell`, `login`, `tty`, `yield_time_ms` and `max_output_tokens`. It returns output with an exit code or a running `session_id`. Use `tty: true` for input. Interactive commands require Roam’s native terminal service and the agent’s Work grant. They never fall back to another machine.
 
@@ -79,7 +81,6 @@ Use `await tools.write_stdin({session_id, chars: "yes\n"})` to send input or omi
 - **General**: execution mode, model scope, compact system prompt, shell permission, auto reasoning and current time reminders (`Off` / `30 min` / `60 min`, custom values preserved).
 - **Model overrides**: per-`provider/modelId` On/Off overrides (remove to follow model scope).
 - **Image description model**: off by default. Enter an exact Roam `provider/modelId` and press Enter. Clear the field to turn it off. For text-only models, PCC sends still images to that model in a separate uncached request that may incur charges.
-- **Tool details**: choose minimal, compact (default) or preview for inline cell activity. **Custom tool labels** is on by default. Neither setting changes Roam’s Steps display.
 
 ## Intentionally separate
 

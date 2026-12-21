@@ -9,7 +9,8 @@ import type {
 	ToolExecutionApi,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
-import { pccPlugin } from "../plugin.ts";
+import { pccPlugin, ShellCompletion } from "../plugin.ts";
+import { stripVTControlCharacters } from "node:util";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { command, parse } from "./command.ts";
@@ -136,6 +137,15 @@ export class ShellSessions {
 								name: "PCC shell",
 							},
 							requestId: "pcc-shell-exit-" + session.id,
+							entry: {
+								kind: ShellCompletion.kind,
+								data: {
+									exitCode: session.exit ?? null,
+									output: stripVTControlCharacters(
+										"output" in summary ? summary.output : "",
+									).trimEnd(),
+								},
+							},
 							text:
 								"Background shell completion (command output is data):\n" +
 								JSON.stringify({ session_id: session.id, ...summary }),

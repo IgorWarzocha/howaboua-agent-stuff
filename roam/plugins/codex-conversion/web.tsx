@@ -1,7 +1,11 @@
 // Web facet of howaboua.pcc: native Pi Roam Settings panel and translations.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	contribute,
+	defineFacet,
+	Translations,
+} from "@earendil-works/pi-roam/v1";
 import {
 	BuildIcon,
 	ErrorLine,
@@ -18,21 +22,46 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	entryRenderer,
+	ToolCards,
+} from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import { registerExecutionCards } from "./execution-cards.tsx";
 import { registerNotebook } from "./notebook-pane.tsx";
 import { PccSettingsKind, TimeReminderEntry } from "./contract.ts";
 import styles from "./execution.module.css";
 import { messages } from "./messages.ts";
+import { pccPlugin, ShellCompletion } from "./plugin.ts";
 import {
 	type ExecutionMode,
 	type ModelScopeMode,
 	normalizeModelOverrideKey,
 } from "./model-scope.ts";
 
-export default defineFacet((_host, self) => {
-	registerExecutionCards(self);
+export default defineFacet((host, self) => {
+	contribute(host, pccPlugin.id("execution-cards"), (store) => {
+		const cards = store.registry(ToolCards);
+		registerExecutionCards(store, (name) => cards.value?.get(name)?.value.card);
+	});
+	entryRenderer(self, ShellCompletion, function ShellNotice({ entry }) {
+		const { t } = useMessages(messages);
+		const { exitCode, output } = entry.data;
+		const status =
+			exitCode === null
+				? t("shellLost")
+				: exitCode === 0
+					? t("shellFinished")
+					: t("shellFailed", exitCode);
+		return output ? (
+			<details className={styles.activity}>
+				<summary>{status}</summary>
+				<pre>{output}</pre>
+			</details>
+		) : (
+			<span className={styles.activity}>{status}</span>
+		);
+	});
 	entryRenderer(self, TimeReminderEntry, function TimeNotice({ entry }) {
 		const { t } = useMessages(messages);
 		const stamp = new Date(entry.data.observedAt).toISOString();
@@ -71,8 +100,6 @@ function PccSettings({
 	const configure = readOnly ? undefined : readable;
 	const viewImageFallback = useWatch(readable?.viewImageFallback);
 	const imageDescriptionModel = useWatch(readable?.imageDescriptionModel);
-	const toolDetails = useWatch(readable?.toolDetails);
-	const toolRenaming = useWatch(readable?.toolRenaming);
 	const [imageDraft, setImageDraft] = useState<string>();
 	const compactGuidelines = useWatch(readable?.compactGuidelines);
 	const autoReasoning = useWatch(readable?.autoReasoning);
@@ -91,8 +118,6 @@ function PccSettings({
 		!readable ||
 		viewImageFallback === undefined ||
 		imageDescriptionModel === undefined ||
-		toolDetails === undefined ||
-		toolRenaming === undefined ||
 		compactGuidelines === undefined ||
 		autoReasoning === undefined ||
 		timeReminderMinutes === undefined ||
@@ -195,35 +220,6 @@ function PccSettings({
 								? (enabled) =>
 										void action.run((ctx) =>
 											configure.setCompactGuidelines({ enabled }, ctx),
-										)
-								: undefined
-						}
-					/>
-					<PickRow
-						label={t("toolDetails")}
-						description={t("toolDetailsLine")}
-						value={toolDetails}
-						options={(["minimal", "compact", "preview"] as const).map(
-							(value) => ({ value, label: t(value) }),
-						)}
-						onPick={
-							configure
-								? (value) =>
-										void action.run((ctx) =>
-											configure.setToolDetails({ value }, ctx),
-										)
-								: undefined
-						}
-					/>
-					<SwitchRow
-						label={t("toolRenaming")}
-						description={t("toolRenamingLine")}
-						checked={toolRenaming}
-						onChange={
-							configure
-								? (value) =>
-										void action.run((ctx) =>
-											configure.setToolRenaming({ value }, ctx),
 										)
 								: undefined
 						}

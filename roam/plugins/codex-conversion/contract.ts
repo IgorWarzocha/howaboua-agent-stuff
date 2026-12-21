@@ -38,8 +38,6 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 	state: {
 		viewImageFallback: bool(),
 		imageDescriptionModel: str(),
-		toolDetails: oneOf("minimal", "compact", "preview"),
-		toolRenaming: bool(),
 		compactGuidelines: bool(),
 		autoReasoning: bool(),
 		timeReminderMinutes: int({ min: 0, max: 1440 }),
@@ -51,11 +49,6 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 	methods: {
 		setViewImageFallback: method(obj({ value: bool() }), bool()),
 		setImageDescriptionModel: method(obj({ value: str() }), str()),
-		setToolDetails: method(
-			obj({ value: oneOf("minimal", "compact", "preview") }),
-			oneOf("minimal", "compact", "preview"),
-		),
-		setToolRenaming: method(obj({ value: bool() }), bool()),
 		setCompactGuidelines: method(obj({ enabled: bool() }), bool()),
 		setAutoReasoning: method(obj({ enabled: bool() }), bool()),
 		setTimeReminderMinutes: method(
@@ -80,8 +73,6 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 			gives: [
 				"viewImageFallback",
 				"imageDescriptionModel",
-				"toolDetails",
-				"toolRenaming",
 				"compactGuidelines",
 				"autoReasoning",
 				"timeReminderMinutes",
@@ -92,20 +83,12 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 			],
 			atLeast: viewer,
 		},
-		display: {
-			label: messages.message("toolDetails"),
-			for: "people",
-			gives: ["toolDetails", "toolRenaming"],
-			atLeast: viewer,
-		},
 		configure: {
 			label: messages.message("tickConfigure"),
 			for: "people",
 			gives: [
 				"viewImageFallback",
 				"imageDescriptionModel",
-				"toolDetails",
-				"toolRenaming",
 				"compactGuidelines",
 				"autoReasoning",
 				"timeReminderMinutes",
@@ -115,8 +98,6 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 				"allowShell",
 				"setViewImageFallback",
 				"setImageDescriptionModel",
-				"setToolDetails",
-				"setToolRenaming",
 				"setCompactGuidelines",
 				"setAutoReasoning",
 				"setTimeReminderMinutes",

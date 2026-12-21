@@ -1,14 +1,11 @@
-import { agentTool, idOf, type FacetSelf } from "@earendil-works/pi-roam/v1";
 import {
-	useMessages,
-	useThings,
-	useThing,
-	useWatch,
-	useRegistry,
-} from "@earendil-works/pi-roam/v1/web";
+	agentTool,
+	type FacetSelf,
+	type JsonObject,
+} from "@earendil-works/pi-roam/v1";
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
 	toolCard,
-	ToolCards,
 	type ToolCall,
 	type ToolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -22,35 +19,75 @@ import {
 	callsOf,
 	cellOutput,
 	subjectLine,
-	failedCall,
+	nativeActions,
 } from "./execution-display.ts";
 
-function description(call: ToolCall) {
+type Lookup = (name: string) => ToolCard | undefined;
+
+// Only the tool's published subject survives a cell. Do not reconstruct arguments.
+function nestedCall(
+	call: ToolCall,
+	entry: JsonObject,
+	index: number,
+): ToolCall {
+	return {
+		name: String(entry.name),
+		session: call.session,
+		toolCall: call.toolCall + "/c" + index,
+		status: entry.failed ? "error" : "done",
+		args: { kind: "cut", text: "" },
+		subject: object(entry.subject) ?? null,
+		images: [],
+		diagnostics: [],
+		output: "",
+	};
+}
+
+function description(call: ToolCall, lookup: Lookup) {
 	const details = object(call.details);
-	if (details?.yielded) return messages.message("cellRunning");
 	if (call.status === "error") return;
 	const calls = callsOf(call);
 	const first = calls[0];
-	if (first?.name === "write_stdin")
-		return messages.message(first.terminate ? "shellStop" : "shell");
-	if (first?.name === "exec_command" && !first.cmd)
-		return messages.message("shell");
-	if (first) return subjectLine(first);
-	if (typeof details?.notebook === "string") return details.notebook;
-	return undefined;
+	if (!first)
+		return details?.yielded
+			? messages.message("cellRunning")
+			: typeof details?.notebook === "string"
+				? details.notebook
+				: undefined;
+	if (
+		calls.length === 1 &&
+		!first.failed &&
+		!details?.yielded &&
+		!first.path &&
+		!object(first.subject)?.patch
+	) {
+		const nested = nestedCall(call, first, 0);
+		const label = lookup(nested.name)?.describe?.(nested);
+		if (label && !label.object) return label.verb;
+	}
+	const lines = calls.map(subjectLine);
+	if (typeof details?.omitted === "number" && details.omitted > 0)
+		lines.push("+" + details.omitted + " more");
+	if (details?.yielded) lines.push("Still running");
+	return lines.join(" · ");
 }
 
-const activity: ToolCard = {
-	description,
-	hasResult: (call) =>
-		Boolean(
-			object(call.details)?.yielded ||
-			callsOf(call).length ||
-			cellOutput(call).trim() ||
-			arg(call, "code"),
-		),
-	result: Activity,
-};
+// Ask the registered card before splitting a run. Code, logs and exit status belong in Steps.
+function results(call: ToolCall, lookup: Lookup) {
+	return callsOf(call).flatMap((entry, index) => {
+		if (entry.failed || !object(entry.subject)) return [];
+		const nested = nestedCall(call, entry, index);
+		const card = lookup(nested.name);
+		if (!card || nested.name === "exec" || nested.name === "wait") return [];
+		const item =
+			card.standalone === true ||
+			(typeof card.standalone === "function" && card.standalone(nested.args));
+		const Result = item ? card.item : card.result;
+		return Result && (item || card.hasResult?.(nested) !== false)
+			? [{ nested, Result }]
+			: [];
+	});
+}
 
 // Roam's default image step omits accompanying text for successful calls.
 function mixedOutput(call: ToolCall) {
@@ -61,7 +98,47 @@ function mixedOutput(call: ToolCall) {
 	);
 }
 
-export function registerExecutionCards(self: FacetSelf) {
+export function registerExecutionCards(self: FacetSelf, lookup: Lookup) {
+	for (const [name, action] of nativeActions) {
+		toolCard(self, name, {
+			describe: () => ({
+				kind: "tool",
+				verb: messages.message("nativeAction", action),
+			}),
+		});
+	}
+	const activity: ToolCard = {
+		description: (call) => description(call, lookup),
+		hasResult: (call) => mixedOutput(call) || results(call, lookup).length > 0,
+		result: function Results({ call, inline }) {
+			const { t } = useMessages(messages);
+			return (
+				<div className={styles.activity}>
+					{results(call, lookup).map(({ nested, Result }) => (
+						<Result key={nested.toolCall} call={nested} inline={inline} />
+					))}
+					{mixedOutput(call) ? (
+						<details>
+							<summary>{t("output")}</summary>
+							<pre>{cellOutput(call)}</pre>
+						</details>
+					) : null}
+				</div>
+			);
+		},
+	};
+	toolCard(self, agentTool(PccSettingsKind.name, "view_media"), {
+		describe: () => ({ kind: "file", verb: messages.message("viewedMedia") }),
+		running: () => ({ kind: "file", verb: messages.message("viewingMedia") }),
+		file: (call) => arg(call, "path") || undefined,
+		description: (call) => arg(call, "path"),
+	});
+	toolCard(self, agentTool(PccSettingsKind.name, "change_reasoning"), {
+		describe: () => ({
+			kind: "tool",
+			verb: messages.message("changedReasoning"),
+		}),
+	});
 	toolCard(self, "exec", {
 		...activity,
 		summary: (count, place) => ({
@@ -122,124 +199,4 @@ export function registerExecutionCards(self: FacetSelf) {
 		description: (call) => patchLine(object(call.details)),
 		input: (call) => ({ code: arg(call, "input"), language: "diff" }),
 	});
-}
-
-// Leave source, output, images, errors and the step clock to Roam. Nested
-// results use the registered card's subject, never the tool's raw arguments.
-function Activity({ call, inline }: { call: ToolCall; inline: boolean }) {
-	const { t } = useMessages(messages);
-	const listed = useThings(call.session, { kind: PccSettingsKind });
-	const row = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
-	const settings = useThing(
-		PccSettingsKind,
-		call.session,
-		row && idOf(PccSettingsKind, row),
-		[] as const,
-	);
-	const display =
-		settings.kind === "ready" ? settings.held.can.display : undefined;
-	const mode = useWatch(display?.toolDetails) ?? "compact";
-	const rename = useWatch(display?.toolRenaming) ?? true;
-	const cards = useRegistry(ToolCards);
-	const calls = callsOf(call);
-	const details = object(call.details);
-	const omitted = details?.omitted;
-	const failures = calls.filter(failedCall).length;
-	const rows = calls.map((entry, index) => {
-		const name = String(entry.name);
-		const subject = object(entry.subject);
-		const card = cards?.get(name)?.value.card;
-		const nested: ToolCall = {
-			name,
-			session: call.session,
-			toolCall: call.toolCall + "/c" + index,
-			status: entry.failed ? "error" : "done",
-			args: { kind: "cut", text: "" },
-			...(typeof entry.durationMs === "number"
-				? { durationMs: entry.durationMs }
-				: {}),
-			subject: subject ?? null,
-			images: [],
-			diagnostics: [],
-			output: "",
-		};
-		const item =
-			card?.standalone === true ||
-			(typeof card?.standalone === "function" && card.standalone(nested.args));
-		const Result = item ? card?.item : card?.result;
-		// Web's compact result already identifies the sources. Keep the timing in Steps.
-		if (
-			inline &&
-			name === "howaboua__web__settings__run" &&
-			!entry.failed &&
-			Result &&
-			card?.hasResult?.(nested)
-		) {
-			return <Result key={nested.toolCall} call={nested} inline={inline} />;
-		}
-		const title =
-			name === "write_stdin"
-				? t(entry.terminate ? "shellStop" : "shell")
-				: name === "exec_command" && (!rename || !entry.cmd)
-					? t("shell")
-					: subjectLine(entry, rename);
-		const state = entry.failed
-			? t("failed")
-			: typeof entry.exitCode === "number"
-				? t("exit", entry.exitCode)
-				: typeof entry.sessionId === "number" && name === "exec_command"
-					? t("shellRunning")
-					: undefined;
-		const patch = object(subject?.patch);
-		return (
-			<div key={nested.toolCall}>
-				<div className={styles.line}>
-					<code title={title}>{title}</code>
-					{state && <span data-failed={failedCall(entry)}>{state}</span>}
-					{nested.durationMs !== undefined && (
-						<span>
-							{nested.durationMs < 1000
-								? nested.durationMs + " ms"
-								: (nested.durationMs / 1000).toFixed(1) + " s"}
-						</span>
-					)}
-				</div>
-				{patch?.exact === false && t("incomplete")}
-				{(!inline || mode === "preview") &&
-				subject &&
-				!entry.failed &&
-				Result &&
-				Result !== Activity &&
-				(item || card?.hasResult?.(nested) !== false) ? (
-					<Result call={nested} inline={inline} />
-				) : null}
-			</div>
-		);
-	});
-	return (
-		<div className={styles.activity}>
-			{details?.yielded ? <div>{t("cellRunning")}</div> : null}
-			{inline && mode === "preview" && arg(call, "code") ? (
-				<pre>{arg(call, "code").slice(0, 800)}</pre>
-			) : null}
-			{rows.length > 3 ? (
-				<details>
-					<summary>{t("calls", rows.length, failures)}</summary>
-					{rows}
-				</details>
-			) : (
-				rows
-			)}
-			{typeof omitted === "number" && omitted > 0 ? t("more", omitted) : null}
-			{inline && mode !== "minimal" && cellOutput(call).trim() ? (
-				<pre>{cellOutput(call).slice(0, 320)}</pre>
-			) : null}
-			{mixedOutput(call) ? (
-				<details>
-					<summary>{t("output")}</summary>
-					<pre>{cellOutput(call)}</pre>
-				</details>
-			) : null}
-		</div>
-	);
 }

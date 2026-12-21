@@ -40,6 +40,13 @@ export class ExecutionMetadata {
 		const started = performance.now();
 		const call: JsonObject = { name };
 		if (cellName && cellName !== name) call.cellName = cellName;
+		if (
+			name === "howaboua__pcc__settings__view_media" &&
+			typeof input.path === "string" &&
+			input.path.length <= 1024 &&
+			this.#visible(input.path)
+		)
+			call.path = input.path;
 		this.#calls.push(call);
 		return (result: unknown, failed: boolean, subject?: JsonObject) => {
 			call.durationMs = Math.round(performance.now() - started);

@@ -25,8 +25,6 @@ import { serveTerminals } from "./shell/terminal-server.ts";
 type StoredSettings = {
 	viewImageFallback: boolean;
 	imageDescriptionModel: string;
-	toolDetails: "minimal" | "compact" | "preview";
-	toolRenaming: boolean;
 	compactGuidelines: boolean;
 	autoReasoning: boolean;
 	timeReminderMinutes: number;
@@ -39,8 +37,6 @@ type StoredSettings = {
 const EMPTY_SETTINGS: StoredSettings = {
 	viewImageFallback: false,
 	imageDescriptionModel: "",
-	toolDetails: "compact",
-	toolRenaming: true,
 	compactGuidelines: false,
 	autoReasoning: false,
 	timeReminderMinutes: 0,
@@ -54,12 +50,10 @@ const SettingsValue = pccPlugin.thingValue<
 	typeof PccSettingsKind,
 	StoredSettings
 >(PccSettingsKind, "config", {
-	version: 4,
+	version: 5,
 	schema: obj({
 		viewImageFallback: bool(),
 		imageDescriptionModel: str(),
-		toolDetails: oneOf("minimal", "compact", "preview"),
-		toolRenaming: bool(),
 		compactGuidelines: bool(),
 		autoReasoning: bool(),
 		timeReminderMinutes: int({ min: 0, max: 1440 }),
@@ -70,6 +64,17 @@ const SettingsValue = pccPlugin.thingValue<
 	}),
 	empty: EMPTY_SETTINGS,
 	migrate: (old, from) => {
+		if (from === 4 && typeof old === "object" && old !== null) {
+			const {
+				toolDetails: _details,
+				toolRenaming: _renaming,
+				...settings
+			} = old as StoredSettings & {
+				toolDetails: string;
+				toolRenaming: boolean;
+			};
+			return settings;
+		}
 		if ((from === 2 || from === 3) && typeof old === "object" && old !== null) {
 			const {
 				compactGuidelines,
@@ -142,24 +147,6 @@ export default defineFacet((host, _self) => {
 						throw new Error("Expected provider/modelId");
 					await settings.update((draft) => {
 						draft.imageDescriptionModel = value;
-						return draft;
-					}, ctx);
-					return value;
-				},
-				toolDetails: () =>
-					self.derive([settings.value], ([s]) => s.toolDetails),
-				setToolDetails: async ({ value }, ctx) => {
-					await settings.update((draft) => {
-						draft.toolDetails = value;
-						return draft;
-					}, ctx);
-					return value;
-				},
-				toolRenaming: () =>
-					self.derive([settings.value], ([s]) => s.toolRenaming),
-				setToolRenaming: async ({ value }, ctx) => {
-					await settings.update((draft) => {
-						draft.toolRenaming = value;
 						return draft;
 					}, ctx);
 					return value;
