@@ -62,7 +62,7 @@ export function deliver(pi: ExtensionAPI, content: string) {
 		protocol: 1,
 		content,
 		message: { customType: "github-watch", content, display: true },
-		options: { deliverAs: "followUp", triggerTurn: true },
+		options: { deliverAs: "steer", triggerTurn: true },
 	};
 	pi.events.emit(
 		"@howaboua/pi-codex-conversion.developer-custom-message/v1",
@@ -72,5 +72,5 @@ export function deliver(pi: ExtensionAPI, content: string) {
 	if (request.outcome?.reason === "delivery")
 		throw new Error(request.outcome.error);
 	// Native user messages stay chronological and traverse before_agent_start on idle wake.
-	pi.sendUserMessage(content, { deliverAs: "followUp" });
+	pi.sendUserMessage(content, { deliverAs: "steer" });
 }

@@ -1,5 +1,9 @@
 # Roam parity gaps and missing hooks
 
+## GitHub Watch: developer messages
+
+The TUI can deliver updates as developer messages through PCC. Roam's `OpenHarness.submit` accepts user input with a plugin author. Steering changes when the agent receives it, not its role. The transcript shows a summary while the agent receives the full update.
+
 ## Provider: subscription models and account controls
 
 - **Daybreak Blue and Red** are additional Codex subscription models. A catalog entry does not establish account access. The Daybreak switch requests access on the selected model; it does not select Blue or Red.

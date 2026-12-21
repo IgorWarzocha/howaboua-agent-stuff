@@ -35,12 +35,14 @@ const Request = obj({
 });
 export type Request = Static<typeof Request>;
 export const GitHubReader = githubWatchPlugin.remote("reader", {
-	version: 2,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: {
-		deliver: method(obj({ input: Request, text: str(), requestId: str() })),
+		deliver: method(
+			obj({ input: Request, text: str(), summary: str(), requestId: str() }),
+		),
 		check: method(
 			Request,
 			union([
@@ -48,7 +50,7 @@ export const GitHubReader = githubWatchPlugin.remote("reader", {
 					target: TargetSchema,
 					pin: Pin,
 					snapshot: Snapshot,
-					terminal: opt(str()),
+					terminal: opt(obj({ text: str(), summary: str() })),
 				}),
 				obj({ retry: lit(true) }),
 			]),

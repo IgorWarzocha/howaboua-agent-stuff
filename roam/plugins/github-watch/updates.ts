@@ -26,13 +26,16 @@ export async function poll(
 	};
 	const remote = () =>
 		ctx.get(GitHubReader, { session }, { readyTimeout: 30000 });
-	async function send(text: string, kind: "update" | "pause") {
+	const label =
+		target.kind === "pr" ? "PR" : target.kind === "issue" ? "Issue" : "Run";
+	async function send(text: string, event: string, kind: "update" | "pause") {
 		const reader = await remote();
 		job.abortSignal?.throwIfAborted();
 		await reader.deliver(
 			{
 				input: kind === "update" ? { ...input, pin } : input,
 				text,
+				summary: `GitHub Watch · ${target.repo} · ${label} #${target.number} · ${event}`,
 				requestId: `ghw-${w.id}-${w.nextCheckAt}-${kind}`,
 			},
 			withAbortSignal(
@@ -62,12 +65,13 @@ export async function poll(
 			? { ...w.snapshot, unresolved: [] }
 			: w.snapshot;
 		const text = terminal
-			? terminal + " Watch stopped."
+			? terminal.text + " Watch stopped."
 			: feedback(target, before, snapshot);
 		if (text) {
 			failure =
 				"Delivery failed. Check the conversation for an update before retrying.";
-			await send(text, "update");
+			const event = terminal?.summary ?? updateSummary(before, snapshot);
+			await send(text, event, "update");
 		}
 		return { snapshot, done: !!terminal };
 	} catch {
@@ -75,7 +79,11 @@ export async function poll(
 		const error = failure + " Watch the URL again to resume.";
 		await pause(error);
 		try {
-			await send("GitHub watch paused: " + target.url + ". " + error, "pause");
+			await send(
+				"GitHub watch paused: " + target.url + ". " + error,
+				"Watch paused",
+				"pause",
+			);
 		} catch {
 			job.abortSignal?.throwIfAborted();
 			await pause(error + " Pause notification could not be delivered.");
@@ -90,6 +98,19 @@ function changes(
 ) {
 	const versions = new Map(before.map((item) => [item.id, item.version]));
 	return after.filter((item) => versions.get(item.id) !== item.version).length;
+}
+
+function updateSummary(before: Snapshot, after: Snapshot) {
+	const updates = [];
+	if (before.headSha !== after.headSha) updates.push("PR updated");
+	if (changes(before.conversation, after.conversation))
+		updates.push("New feedback");
+	const count = after.unresolved.length;
+	if (count)
+		updates.push(
+			count + (count === 1 ? " open review thread" : " open review threads"),
+		);
+	return updates.join(" · ");
 }
 
 function feedback(target: Target, before: Snapshot, after: Snapshot) {

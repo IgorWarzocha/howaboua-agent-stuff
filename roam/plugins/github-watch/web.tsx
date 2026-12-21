@@ -17,15 +17,20 @@ import {
 	VisibilityIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import {
+	entryRenderer,
 	SessionParts,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import { DEFAULT_GH_HOST, GitHubWatchSettingsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { WatchNotice } from "./plugin.ts";
 import { WatchPane } from "./watch-pane.tsx";
 
 export default defineFacet((_host, self) => {
+	entryRenderer(self, WatchNotice, function Notice({ entry }) {
+		return <small>{entry.data.summary}</small>;
+	});
 	self.contribute(SessionParts, [
 		sidePart({
 			token: plugin("howaboua.github-watch").sidePart<undefined>("pane"),

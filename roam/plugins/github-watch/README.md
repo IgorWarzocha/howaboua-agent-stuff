@@ -2,7 +2,7 @@
 
 Ask the agent to watch a pull request, issue or Actions run. Give it a URL, `owner/repo#123` or a local issue or PR number. Supply a separate URL for each Actions run. The conversation's machine needs an authenticated `gh` CLI and a Roam Work grant.
 
-Updates go to the conversation that started the watch, after any active response. The server keeps the watches across restarts. It never runs `gh` in place of an unavailable machine.
+Updates go to the conversation that started the watch. The transcript shows a short summary. A working agent receives the details at its next step. The server keeps the watches across restarts. It never runs `gh` in place of an unavailable machine.
 
 In PCC, call `github_watch({})` for usage. Use `action: "watch"` with a `thread`, `action: "status"` to list watches or `action: "cancel"` with a target. Omitting the target or passing a blank one cancels all watches in the conversation.
 

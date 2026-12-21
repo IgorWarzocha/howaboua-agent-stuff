@@ -224,7 +224,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 							? 60000 * input.prInitialDelayMinutes
 							: interval(pollIntervalMinutes));
 				let result = terminal
-					? terminal + " No watch started."
+					? terminal.text + " No watch started."
 					: target.url +
 						": watching. First check " +
 						new Date(nextCheckAt).toISOString().slice(0, 16) +

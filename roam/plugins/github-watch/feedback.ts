@@ -169,7 +169,10 @@ function graph(gh: Gh, target: Target) {
 export async function inspect(
 	gh: Gh,
 	target: Target,
-): Promise<{ snapshot: Snapshot; terminal?: string }> {
+): Promise<{
+	snapshot: Snapshot;
+	terminal?: { text: string; summary: string };
+}> {
 	const snapshot: Snapshot = {
 		headSha: "",
 		conversation: [],
@@ -200,7 +203,10 @@ export async function inspect(
 			throw new Error("Invalid run status");
 		return {
 			snapshot,
-			terminal: `GitHub Actions: ${target.url} ${data.conclusion} (attempt ${data.run_attempt}).`,
+			terminal: {
+				text: `GitHub Actions: ${target.url} ${data.conclusion} (attempt ${data.run_attempt}).`,
+				summary: data.conclusion.replaceAll("_", " "),
+			},
 		};
 	}
 	const { query, rest } = graph(gh, target);
@@ -215,7 +221,10 @@ export async function inspect(
 		if (data.state !== "OPEN")
 			return {
 				snapshot,
-				terminal: `${target.url}: PR ${data.state.toLowerCase()}.`,
+				terminal: {
+					text: `${target.url}: PR ${data.state.toLowerCase()}.`,
+					summary: data.state.toLowerCase(),
+				},
 			};
 		if (!/^[0-9a-f]{40}$/.test(data.headRefOid))
 			throw new Error("Invalid head SHA");

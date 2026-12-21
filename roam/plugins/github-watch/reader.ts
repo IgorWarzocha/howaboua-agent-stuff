@@ -17,7 +17,7 @@ import {
 	type OpenHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { githubWatchPlugin } from "./plugin.ts";
+import { githubWatchPlugin, WatchNotice } from "./plugin.ts";
 import { GitHubReader, type Request } from "./protocol.ts";
 import { inspect } from "./feedback.ts";
 import {
@@ -171,7 +171,7 @@ export function serveReader(
 				return opened;
 			};
 			return {
-				deliver: async ({ input, text, requestId }, ctx) => {
+				deliver: async ({ input, text, summary, requestId }, ctx) => {
 					const opened = await open(ctx);
 					const { settings, host, pin, conversation } = input;
 					const { repo } = parseTarget(input.thread, host);
@@ -196,7 +196,8 @@ export function serveReader(
 								plugin: githubWatchPlugin.name,
 								name: "GitHub Watch",
 							},
-							whenBusy: "followUp",
+							entry: { kind: WatchNotice.kind, data: { summary } },
+							whenBusy: "steer",
 						},
 						ctx,
 					);
