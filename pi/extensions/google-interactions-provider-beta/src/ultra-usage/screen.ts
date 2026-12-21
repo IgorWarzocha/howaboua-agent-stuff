@@ -15,9 +15,7 @@ function formatPercent(value: number): string {
 function formatResetShort(resetAtMs: number | undefined): string {
 	if (resetAtMs === undefined) return "?";
 	const minutes = Math.max(0, Math.round((resetAtMs - Date.now()) / 60_000));
-	if (minutes < 90) return `${minutes}m`;
-	if (minutes < 60 * 48) return `${Math.round(minutes / 60)}h`;
-	return `${Math.round(minutes / 1440)}d`;
+	return `${minutes}m`;
 }
 
 function formatResetLocal(
