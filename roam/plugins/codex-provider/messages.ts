@@ -1,13 +1,13 @@
 // Texts people read in howaboua.openai-responses (Howaboua Codex).
 
-import { usageEnglish } from "./usage-report.ts";
 import { quotaEnglish } from "./quota-contract.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 
 export const messages = openaiResponsesPlugin.messages({
 	en: {
 		...quotaEnglish,
-		...usageEnglish,
+		dashboard: "Codex dashboard",
+		logTitle: "Codex log",
 		persistent: "Persistent",
 		persistentPaused: "Persistent paused",
 		persistentFailed:

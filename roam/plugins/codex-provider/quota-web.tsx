@@ -63,7 +63,13 @@ export function QuotaSettings({
 					<ValueRow
 						key={i}
 						label={
-							minutes ? name + " · " + minutes + " " + t("quotaMinutes") : name
+							minutes === 10080
+								? name + " · Weekly"
+								: minutes === 300
+									? name + " · 5h"
+									: minutes
+										? name + " · " + minutes + " " + t("quotaMinutes")
+										: name
 						}
 						value={
 							[

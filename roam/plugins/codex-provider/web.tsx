@@ -36,10 +36,10 @@ import type {
 	VerbosityScope,
 } from "./contract.ts";
 import { OpenAIResponsesKind } from "./contract.ts";
-import { usagePane } from "./usage-pane.tsx";
+import { dashboardPane } from "./dashboard.tsx";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { QuotaSettings } from "./quota-web.tsx";
-import { registerDiagnostics } from "./diagnostic-web.tsx";
+import { logPane } from "./diagnostic-web.tsx";
 import { persistentControl } from "./persistent-web.tsx";
 import { messages } from "./messages.ts";
 
@@ -47,9 +47,8 @@ const FLOW = flowOf(OpenAIResponsesKind);
 const PROVIDER_NAME = "Howaboua Codex";
 
 export default defineFacet((_host, self) => {
-	registerDiagnostics(self);
 	persistentControl(self);
-	self.contribute(SessionParts, [usagePane]);
+	self.contribute(SessionParts, [dashboardPane, logPane]);
 	thingPage(self, OpenAIResponsesKind, {
 		title: messages.message("kindTitle"),
 		icon: BoltIcon,

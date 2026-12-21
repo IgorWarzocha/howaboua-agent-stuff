@@ -32,7 +32,7 @@ Roam chooses which recent entries to keep before asking plugins for a text summa
 
 Daybreak Blue and Red appear in the Codex catalog, not Direct. Selecting one does not grant account access. The separate Daybreak switch keeps the current model selected.
 
-Open **Codex usage** for this conversation’s tokens and estimated costs by model. The ledger combines Direct and subscription traffic across all accounts using the `openai-codex` provider ID. In provider settings, **Check Codex usage** reads subscription limits, reset credits and expiry dates. A Luna Reserve allowance does not enable automatic switching.
+Open **Codex dashboard** for the selected provider’s model and settings. With quota access, you can see remaining subscription limits, reset times and credit expiry dates. A Luna Reserve allowance does not enable automatic switching.
 
 **Auto-redeem resets** is off by default. Administrators can choose 5, 15, 30 or 60 minutes before expiry. Enabling it within that window can spend a credit immediately, even if quota remains.
 
@@ -46,6 +46,6 @@ Persistent sets reasoning effort to disabled and gives the agent interruptible s
 
 ## Codex diagnostics
 
-Choose **Status** for the last response’s cache status or **Status + log** to let session readers download recent records from the footer. The worker keeps up to 100 records per conversation in memory for up to 256 conversations. Switching to Status or Off clears the log after the next completed generation.
+Open **Codex log** to inspect this conversation’s cache activity. Choose **Status** for the last response or **Status + log** to let session readers inspect and download recent requests as JSONL. The worker keeps up to 100 records per conversation in memory for up to 256 conversations. Switching to Status or Off clears the log after the next completed generation.
 
 Records include timing, route, token counts and observed transport or HTTP status, not prompts, credentials, tool arguments or media. They cannot distinguish full requests from continuation deltas or show internal WebSocket retries. Diagnostics do not send idle keepalive requests.
