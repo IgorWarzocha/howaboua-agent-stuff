@@ -5,13 +5,14 @@ import {
 	codexProviderFailure,
 } from "./codex-runtime/auth-diagnostics.js";
 import type { CodexToolRouteConfig } from "./codex-runtime/config.js";
+import type { WebSearchToolOptions } from "./contract.js";
 import {
+	buildWebSearchRequest,
+	normalizeSearchResponse,
 	DEFAULT_WEB_SEARCH_MODEL,
 	WEB_SEARCH_MAX_RESPONSE_BYTES,
 	type WebRunOutput,
-	type WebSearchToolOptions,
-} from "./contract.js";
-import { buildWebSearchRequest, normalizeSearchResponse } from "./request.js";
+} from "./shared/request.js";
 
 export interface WebRunExecutionResult {
 	text: string;

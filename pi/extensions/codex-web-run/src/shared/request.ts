@@ -1,4 +1,11 @@
-import { WEB_SEARCH_MAX_OUTPUT_TOKENS, type WebRunOutput } from "./contract.js";
+export const DEFAULT_WEB_SEARCH_MODEL = "gpt-6-luna";
+const WEB_SEARCH_MAX_OUTPUT_TOKENS = 2_500;
+export const WEB_SEARCH_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+
+export type WebRunOutput = Record<string, unknown> & {
+	output_text?: string;
+	search_results?: unknown[];
+};
 
 export function buildWebSearchRequest(
 	params: Record<string, unknown>,

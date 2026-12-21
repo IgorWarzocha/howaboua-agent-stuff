@@ -3,9 +3,6 @@ import { arr, lit, num, obj, opt, str, union } from "@earendil-works/pi-schema";
 import type { CodexToolProvider } from "./codex-runtime/types.js";
 
 export const WEB_SEARCH_TOOL_NAME = "web_run";
-export const DEFAULT_WEB_SEARCH_MODEL = "gpt-6-luna";
-export const WEB_SEARCH_MAX_OUTPUT_TOKENS = 2_500;
-export const WEB_SEARCH_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
 const SearchQueryParameters = obj(
 	{
@@ -58,11 +55,6 @@ export const WEB_SEARCH_PARAMETERS = obj(
 	},
 	{ open: true },
 );
-
-export type WebRunOutput = Record<string, unknown> & {
-	output_text?: string;
-	search_results?: unknown[];
-};
 
 export type CodexToolProviderResolver = (
 	ctx: ExtensionContext,

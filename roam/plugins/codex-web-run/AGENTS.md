@@ -1,0 +1,3 @@
+- Keep the Codex search ID stable within a conversation for follow-up references. Send only explicit commands and settings, never transcript history.
+- Use a live, granted Codex OAuth provider. Keep cookies scoped to the account and redact credentials before storing text, structured results or card details.
+- Check protocol changes against the paired extension’s UPSTREAM_SYNC.md. Keep provider authorization and source cards native to Roam.
