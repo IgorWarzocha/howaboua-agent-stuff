@@ -14,13 +14,14 @@ import {
 	readHosting,
 	resolveProjectId,
 } from "./local-project.js";
-import type { ResolvedOperation } from "./operations.js";
+import type { ResolvedOperation } from "./shared/operations.js";
 import {
 	facadeError,
 	operationForTopic,
+	operationSchemaNote,
 	resolveOperation,
-} from "./operations.js";
-import { redact } from "./redact.js";
+} from "./shared/operations.js";
+import { redact } from "./shared/redact.js";
 import {
 	newCheckoutPath,
 	openSource,
@@ -332,19 +333,6 @@ export async function documentation(
 		);
 	}
 	return readTopic(topic);
-}
-
-function operationSchemaNote(operation: ResolvedOperation) {
-	if (operation.local === "open") {
-		return "Pass the selected Site's exact ID and a new local directory in `params`.";
-	}
-	if (operation.local === "save") {
-		return "Set `project_dir` to the clean Site repository. This pushes HEAD. Omit `commit_sha` and `archive`.";
-	}
-	if (operation.local === "deploy") {
-		return 'Set `visibility: "private" | "shared"` to select the matching schema. A null schema means that route is unavailable.';
-	}
-	return "Pass these fields in `params`. Omit `project_id` when `.openai/hosting.json` supplies it.";
 }
 
 async function liveDocumentationSchema(

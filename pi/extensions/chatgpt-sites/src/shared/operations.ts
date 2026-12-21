@@ -9,6 +9,18 @@ export interface ResolvedOperation extends Operation {
 	action: string;
 	key: string;
 }
+export function operationSchemaNote(operation: ResolvedOperation) {
+	if (operation.local === "open") {
+		return "Pass the selected Site's exact ID and a new local directory in `params`.";
+	}
+	if (operation.local === "save") {
+		return "Set `project_dir` to the clean Site repository. This pushes HEAD. Omit `commit_sha` and `archive`.";
+	}
+	if (operation.local === "deploy") {
+		return 'Set `visibility: "private" | "shared"` to select the matching schema. A null schema means that route is unavailable.';
+	}
+	return "Pass these fields in `params`. Omit `project_id` when `.openai/hosting.json` supplies it.";
+}
 const OPERATIONS: Readonly<
 	Record<string, Readonly<Record<string, Operation>>>
 > = Object.freeze({

@@ -14,7 +14,7 @@ import {
 import { getSitesAuth } from "./src/auth.js";
 import { SitesClient } from "./src/client.js";
 import { call, documentation } from "./src/facade.js";
-import { boundedJson, redact } from "./src/redact.js";
+import { boundedJson, redact } from "./src/shared/redact.js";
 
 async function result(run: () => Promise<unknown>) {
 	try {
