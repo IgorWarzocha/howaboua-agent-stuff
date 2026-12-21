@@ -1,0 +1,64 @@
+import {
+	admin,
+	bool,
+	editor,
+	type IdOf,
+	method,
+	obj,
+	opt,
+	str,
+	viewer,
+} from "@earendil-works/pi-roam/v1";
+import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
+import { messages } from "./messages.ts";
+import { askPlugin } from "./plugin.ts";
+
+export { messages } from "./messages.ts";
+
+export const OTHER_OPTION_LABEL = "Other/rephrase";
+export const HANDOFF_CHOICES = ["Done", "Could not complete"] as const;
+
+/** Ask settings kind (`howaboua.ask.settings`). */
+export const AskSettingsKind = askPlugin.thing("settings", {
+	implements: AgentTools,
+	version: 2,
+	make: { atLeast: { people: editor, agents: admin } },
+	override: true,
+	state: {
+		enabled: bool(),
+		grill: bool(),
+		fold: bool(),
+	},
+	methods: {
+		setEnabled: method(obj({ enabled: bool() }), bool()),
+		setConfig: method(
+			obj({
+				grill: opt(bool()),
+				fold: opt(bool()),
+			}),
+			obj({
+				grill: bool(),
+				fold: bool(),
+			}),
+		),
+	},
+	ticks: {
+		use: {
+			label: messages.message("tickUse"),
+			for: "agents",
+			gives: ["enabled", "grill", "fold"],
+			atLeast: viewer,
+		},
+		configure: {
+			label: messages.message("tickConfigure"),
+			for: "people",
+			gives: ["enabled", "grill", "fold", "setEnabled", "setConfig"],
+			atLeast: editor,
+		},
+	},
+	input: obj({}),
+	seed: { name: "Ask", input: {} },
+});
+
+export type AskSettingsId = IdOf<typeof AskSettingsKind>;
+export const AskSettingsId = str<AskSettingsId>();
