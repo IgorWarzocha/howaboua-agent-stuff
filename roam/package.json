@@ -12,6 +12,7 @@
     "node": ">=26.15.1"
   },
   "scripts": {
+    "tokens": "node scripts/tokens.mjs",
     "setup:roam": "node scripts/sdk.mjs && node scripts/prepare-pcc.mjs",
     "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
     "format": "oxfmt --write '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
@@ -24,6 +25,7 @@
     "pack:dry": "bun run --filter './plugins/*' pack:dry"
   },
   "devDependencies": {
+    "js-tiktoken": "1.0.21",
     "knip": "6.49.0",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
