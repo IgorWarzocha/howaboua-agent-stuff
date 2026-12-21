@@ -1,4 +1,7 @@
-import { isReviewQuotaNotice } from "./shared/review-quota.js";
+import {
+	isCodexReviewSummary,
+	isReviewQuotaNotice,
+} from "./shared/review-quota.js";
 import {
 	arr,
 	bool,
@@ -142,7 +145,7 @@ function recordComments(
 	nodes: Static<typeof comment>[],
 ) {
 	for (const item of nodes) {
-		if (item.viewerDidAuthor) continue;
+		if (item.viewerDidAuthor || isCodexReviewSummary(item)) continue;
 		const audience = isReviewQuotaNotice(item)
 			? snapshot.userNotices
 			: snapshot.conversation;

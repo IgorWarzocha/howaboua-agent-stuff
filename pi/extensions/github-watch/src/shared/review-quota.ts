@@ -1,3 +1,16 @@
+export function isCodexReviewSummary(item: {
+	author: { __typename: string; login: string } | null;
+	body: string;
+}): boolean {
+	return (
+		item.author?.__typename === "Bot" &&
+		item.author.login === "chatgpt-codex-connector" &&
+		item.body
+			.trimStart()
+			.startsWith("<!-- codex-pull-request-review-summary -->")
+	);
+}
+
 export function isReviewQuotaNotice(item: {
 	author: { __typename: string; login: string } | null;
 	body: string;

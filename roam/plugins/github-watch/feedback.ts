@@ -1,4 +1,7 @@
-import { isReviewQuotaNotice } from "./shared/review-quota.ts";
+import {
+	isCodexReviewSummary,
+	isReviewQuotaNotice,
+} from "./shared/review-quota.ts";
 import {
 	arr,
 	bool,
@@ -250,7 +253,7 @@ export async function inspect(
 	const first =
 		data?.comments ?? read(issue, await query(selection.comments)).comments;
 	for await (const item of all(first, rest("comments", comments))) {
-		if (item.viewerDidAuthor) continue;
+		if (item.viewerDidAuthor || isCodexReviewSummary(item)) continue;
 		if (isReviewQuotaNotice(item)) snapshot.reviewQuota = true;
 		else snapshot.conversation.push({ id: item.id, version: item.updatedAt });
 	}
