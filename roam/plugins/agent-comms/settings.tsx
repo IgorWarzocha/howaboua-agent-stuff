@@ -55,7 +55,9 @@ const DESCS: Readonly<
 	board: "toolBoardLine",
 };
 
-const REMINDER_PRESETS = [0, 30_000, 60_000, 120_000, 200_000] as const;
+const REMINDER_PRESETS = [
+	0, 64_000, 128_000, 250_000, 500_000, 750_000,
+] as const;
 
 type Fields = {
 	readonly disabled: CommsSwitch[];
@@ -63,6 +65,7 @@ type Fields = {
 	readonly idleRolloverMinutes: number;
 	readonly rolloverTail: RolloverTailMode;
 	readonly newWindowRequests: NewWindowRequests;
+	readonly normalCompaction: boolean;
 	readonly taskCompletionRollover: boolean;
 	readonly rankedHistorySearch: boolean;
 	readonly noteSaveMarkers: boolean;
@@ -75,6 +78,7 @@ const FIRST: Fields = {
 	idleRolloverMinutes: DEFAULT_IDLE_ROLLOVER_MINUTES,
 	rolloverTail: "off",
 	newWindowRequests: "unrestricted",
+	normalCompaction: false,
 	taskCompletionRollover: false,
 	rankedHistorySearch: false,
 	noteSaveMarkers: false,
@@ -87,6 +91,7 @@ const READ = [
 	"idleRolloverMinutes",
 	"rolloverTail",
 	"newWindowRequests",
+	"normalCompaction",
 	"taskCompletionRollover",
 	"rankedHistorySearch",
 	"noteSaveMarkers",
@@ -116,6 +121,7 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 			idleRolloverMinutes: data.idleRolloverMinutes,
 			rolloverTail: data.rolloverTail,
 			newWindowRequests: data.newWindowRequests,
+			normalCompaction: data.normalCompaction,
 			taskCompletionRollover: data.taskCompletionRollover,
 			rankedHistorySearch: data.rankedHistorySearch,
 			noteSaveMarkers: data.noteSaveMarkers,
@@ -143,6 +149,7 @@ function MakeForm({
 				idleRolloverMinutes: fields.idleRolloverMinutes,
 				rolloverTail: fields.rolloverTail,
 				newWindowRequests: fields.newWindowRequests,
+				normalCompaction: fields.normalCompaction,
 				taskCompletionRollover: fields.taskCompletionRollover,
 				rankedHistorySearch: fields.rankedHistorySearch,
 				noteSaveMarkers: fields.noteSaveMarkers,
@@ -183,6 +190,7 @@ export function CommsSettingsPanel({
 	const idleRolloverMinutes = useWatch(held.can.read?.idleRolloverMinutes);
 	const rolloverTail = useWatch(held.can.read?.rolloverTail);
 	const newWindowRequests = useWatch(held.can.read?.newWindowRequests);
+	const normalCompaction = useWatch(held.can.read?.normalCompaction);
 	const taskCompletionRollover = useWatch(
 		held.can.read?.taskCompletionRollover,
 	);
@@ -197,6 +205,7 @@ export function CommsSettingsPanel({
 		idleRolloverMinutes === undefined ||
 		rolloverTail === undefined ||
 		newWindowRequests === undefined ||
+		normalCompaction === undefined ||
 		taskCompletionRollover === undefined ||
 		rankedHistorySearch === undefined ||
 		noteSaveMarkers === undefined ||
@@ -214,6 +223,7 @@ export function CommsSettingsPanel({
 					idleRolloverMinutes,
 					rolloverTail,
 					newWindowRequests,
+					normalCompaction,
 					taskCompletionRollover,
 					rankedHistorySearch,
 					noteSaveMarkers,
@@ -277,13 +287,22 @@ function CommsRows({
 								? undefined
 								: (val) => onChange({ taskBoundaryReminderTokens: Number(val) })
 						}
-						options={REMINDER_PRESETS.map((tokens) => ({
-							value: String(tokens),
-							label:
-								tokens === 0
-									? t("minutesOff")
-									: `${Math.round(tokens / 1000)}k`,
-						}))}
+						options={[
+							...new Set([
+								...REMINDER_PRESETS,
+								fields.taskBoundaryReminderTokens,
+							]),
+						]
+							.sort((a, b) => a - b)
+							.map((tokens) => ({
+								value: String(tokens),
+								label:
+									tokens === 0
+										? t("minutesOff")
+										: tokens % 1000 === 0
+											? `${tokens / 1000}k`
+											: String(tokens),
+							}))}
 						presentation="dropdown"
 						value={String(fields.taskBoundaryReminderTokens)}
 					/>
@@ -335,6 +354,16 @@ function CommsRows({
 						]}
 						presentation="dropdown"
 						value={fields.newWindowRequests}
+					/>
+					<Row
+						checked={fields.normalCompaction}
+						description={t("normalCompactionLine")}
+						label={t("normalCompaction")}
+						onChange={
+							onChange === undefined
+								? undefined
+								: (normalCompaction) => onChange({ normalCompaction })
+						}
 					/>
 					<Row
 						checked={fields.taskCompletionRollover}

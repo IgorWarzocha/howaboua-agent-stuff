@@ -13,6 +13,7 @@ import {
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
+import { AdvisoryEntry } from "./notices.ts";
 import {
 	type Conversation,
 	type ConversationId,
@@ -24,12 +25,14 @@ import {
 	GenerationTask,
 	type Harness,
 	hook,
+	LiveDoc,
 	section,
 	type TaskId,
 	ToolTask,
 	type ToolTaskInput,
 	UserEntry,
 	type Tx,
+	type Usage,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	defineTool,
@@ -44,9 +47,14 @@ import {
 } from "./contract.ts";
 import { entryRole, entryText, MAX_READ_CHARS } from "./history.ts";
 import { jsonResult } from "./result.ts";
+import { appendNoteText, compareNotesForBrowse } from "./shared/notes.ts";
 
 /** Code Mode tool name for `notes`. */
 export const NOTES_TOOL = agentTool(CommsSettingsKind.name, "notes");
+export const REMAINING_TOOL = agentTool(
+	CommsSettingsKind.name,
+	"get_context_remaining",
+);
 /** Direct model tool name for `new_context`. */
 export const NEW_CONTEXT_TOOL = "new_context";
 
@@ -109,8 +117,11 @@ export const WindowState = defineDoc<{
 	window?: WindowIdentity;
 	headMarker?: EntryId;
 	idleAnswer?: EntryId;
+	savedAnswer?: EntryId;
+	completion?: { first: EntryId; task: TaskId; summary?: string };
 
 	taskBoundaryMilestone?: number;
+	checkpointLevel?: number;
 }>({
 	kind: "howaboua.context.window-state",
 	version: 1,
@@ -120,13 +131,6 @@ export const WindowState = defineDoc<{
 	fork: "initial",
 	initial: () => ({}),
 });
-
-const AdvisoryEntry = defineEntry<{
-	windowId: string;
-	level: number;
-	threshold?: number;
-	observedAt: number;
-}>("howaboua.context.advisory");
 
 const NoteSaveMarkerEntry = defineEntry<{
 	windowId: string;
@@ -170,14 +174,6 @@ function lineCount(text: string): number {
 	return text === "" ? 0 : text.split("\n").length;
 }
 
-function appendNoteText(previous: string, chunk: string): string {
-	const separator =
-		previous && chunk && !previous.endsWith("\n") && !chunk.startsWith("\n")
-			? "\n"
-			: "";
-	return previous + separator + chunk;
-}
-
 /** Adopt a new window only after Durable commits the handoff or compaction.
  * A rejected or interrupted tool control must not invalidate a checkpoint. */
 export async function ensureWindow(
@@ -198,6 +194,8 @@ export async function ensureWindow(
 		if (marker === undefined) delete state.headMarker;
 		else state.headMarker = marker;
 		delete state.taskBoundaryMilestone;
+		delete state.checkpointLevel;
+		delete state.savedAnswer;
 	}
 	return state.window;
 }
@@ -224,7 +222,7 @@ async function latestUserEntry(
 
 /** Follow the actual tool task, including nested Code and Notebook calls.
  * A stored write alone is not proof its call finished before cancellation. */
-async function checkpointRound(
+export async function checkpointRound(
 	tx: Tx,
 	id: ConversationId,
 	window: WindowIdentity,
@@ -238,24 +236,77 @@ async function checkpointRound(
 	)
 		return;
 	if (saved.userEntry !== (await latestUserEntry(tx, id))) return;
-	let task = await tx.task(saved.taskId);
+	const task = await tx.task(saved.taskId);
 	if (
 		task?.state.status !== "terminal" ||
 		task.state.outcome.status !== "completed"
 	)
 		return;
+	const round = await callingRound(tx, id, task);
+	if (!round) return;
+	const marker = await tx.latestHeadMarker(id);
+	if (!marker || marker.id < round) return round;
+}
+
+async function callingRound(
+	tx: Tx,
+	id: ConversationId,
+	task: Awaited<ReturnType<Tx["task"]>>,
+) {
 	while (
 		task?.kind === ToolTask.definition.name &&
 		task.conversationId === id
 	) {
 		const input = task.input as ToolTaskInput;
-		if (input.kind === "model") {
-			const marker = await tx.latestHeadMarker(id);
-			if (!marker || marker.id < input.assistant) return input.assistant;
-			return;
-		}
+		if (input.kind === "model") return input.assistant;
 		task = await tx.task(input.parent);
 	}
+}
+
+function usedTokens(usage: Usage) {
+	return usage.input + usage.cacheRead + usage.cacheWrite + usage.output;
+}
+
+export function createContextRemainingTool(): HarnessTool {
+	return defineTool({
+		name: REMAINING_TOOL,
+		description:
+			"Remaining context tokens as of the calling assistant message.",
+		parameters: obj({}),
+		structuredOutputSchema: unknown(),
+		replay: "safe",
+		execute: async (_args, api, context) => {
+			const message = await api.commit(async (tx) => {
+				const round = await callingRound(
+					tx,
+					api.conversationId,
+					await tx.task(api.taskId),
+				);
+				return round ? (await tx.entry(round))?.model?.[0] : undefined;
+			}, context);
+			const assistant = message?.role === "assistant" ? message : undefined;
+			const ref = assistant
+				? { provider: assistant.provider, modelId: assistant.model }
+				: (await api.agent(context)).model;
+			const contextWindow = ref
+				? (api.models.getModel(ref.provider, ref.modelId)?.contextWindow ?? 0)
+				: 0;
+			const usage = assistant?.usage;
+			const used = usage ? usedTokens(usage) : 0;
+			const remainingTokens =
+				contextWindow > 0 && Number.isFinite(used) && used > 0
+					? Math.max(0, contextWindow - used)
+					: null;
+			return jsonResult({
+				contextWindow,
+				remainingTokens,
+				remainingPercent:
+					remainingTokens === null
+						? null
+						: Math.round((remainingTokens / contextWindow) * 1000) / 10,
+			});
+		},
+	});
 }
 
 export async function freshForRequest(
@@ -468,10 +519,7 @@ export function createNotesTool(
 					switch (action) {
 						case "list": {
 							const files = [...catalog.files]
-								.sort(
-									(a, b) =>
-										b.updatedAt - a.updatedAt || a.path.localeCompare(b.path),
-								)
+								.sort(compareNotesForBrowse)
 								.slice(args.offset ?? 0, (args.offset ?? 0) + BROWSE_LIMIT)
 								.map(toSummary);
 							return {
@@ -596,32 +644,57 @@ export async function handoffText(
 ) {
 	const tailLines: string[] = [];
 	if (tail !== "off") {
-		const marker = await tx.latestHeadMarker(id);
+		const round = await checkpointRound(tx, id, window, catalog);
+		if (!round) throw new Error("The checkpoint is no longer available.");
 		const page = await tx.scanEntries(
-			{
-				conversationId: id,
-				order: "descending",
-				...(marker ? { minEntryId: marker.head } : {}),
-			},
-			24,
+			{ conversationId: id, order: "descending", minEntryId: round },
+			64,
 		);
-		const excerptLimit = tail === "full" ? 1200 : 320;
-		const maxItems = tail === "full" ? 10 : 6;
+		// Durable handoffs accept text, not transcript entries. Only describe calls
+		// with a complete result group; never copy private reasoning or binary data.
+		const entries = [...page.items].reverse();
 		const picked: string[] = [];
-		for (const entry of page.items) {
+		const add = (role: string, text: string) => {
+			if (!text.trim()) return;
+			const limit = tail === "full" ? 1200 : 320;
+			const clipped = text.length > limit ? text.slice(0, limit) + "…" : text;
+			picked.push("- **" + role + "**: " + clipped.replace(/\n+/g, " "));
+		};
+		for (const [index, entry] of entries.entries()) {
 			const role = entryRole(entry);
-			if (!role) continue;
-			const text = entryText(entry).trim();
-			if (!text) continue;
-			const clipped =
-				text.length > excerptLimit ? `${text.slice(0, excerptLimit)}…` : text;
-			picked.push(`- **${role}**: ${clipped.replace(/\n+/g, " ")}`);
-			if (picked.length >= maxItems) break;
+			if (role) add(role, entryText(entry));
+			const assistant = entry.model?.[0];
+			if (tail !== "full" || assistant?.role !== "assistant") continue;
+			const calls = assistant.content.filter(
+				(part) => part.type === "toolCall",
+			);
+			if (!calls.length) continue;
+			const results = new Map<string, string>();
+			for (const next of entries.slice(index + 1)) {
+				if (entryRole(next)) break;
+				const result = next.model?.[0];
+				if (
+					result?.role === "toolResult" &&
+					calls.some(
+						(call) =>
+							call.id === result.toolCallId && call.name === result.toolName,
+					)
+				)
+					results.set(result.toolCallId, entryText(next));
+			}
+			if (results.size === calls.length)
+				for (const call of calls)
+					add(
+						call.name,
+						JSON.stringify(call.arguments) + " → " + results.get(call.id),
+					);
 		}
-		if (picked.length > 0) {
-			picked.reverse();
-			tailLines.push("", "## Recent context", ...picked);
-		}
+		if (picked.length)
+			tailLines.push(
+				"",
+				"## Recent context",
+				...picked.slice(tail === "full" ? -10 : -6),
+			);
 	}
 	const nextNumber = window.number + 1;
 
@@ -649,9 +722,11 @@ export function createNewContextTool(
 	getOptions: () => {
 		rolloverTail: RolloverTailMode;
 		newWindowRequests: NewWindowRequests;
+		taskCompletionRollover: boolean;
 	} = () => ({
 		rolloverTail: "off",
 		newWindowRequests: "unrestricted",
+		taskCompletionRollover: false,
 	}),
 ): HarnessTool {
 	return defineTool({
@@ -659,7 +734,7 @@ export function createNewContextTool(
 		direct: true,
 		callers: ["model"],
 		description:
-			"Roll over to a fresh context window after saving current state via notes. Keeps Pi Roam's Markdown handoff viewer intact. Pass summary text and optional resume:false when the entire request is complete. Call directly, not from Code Mode.",
+			"Start a fresh context after saving notes. Call directly, not from Code Mode. Resume immediately unless task-completion rollover is enabled and you pass resume:false.",
 		parameters: obj({
 			summary: opt(str({ max: 50_000 })),
 			resume: opt(bool()),
@@ -680,6 +755,22 @@ export function createNewContextTool(
 						"Save current state via notes in this or the immediately preceding tool round before new_context.",
 					);
 				}
+				if (args.resume === false) {
+					if (!opts.taskCompletionRollover)
+						throw new Error(
+							"Task-completion rollover is disabled in Comms settings.",
+						);
+					const first = (await tx.doc(LiveDoc, api.conversationId)).run?.first;
+					if (!first)
+						throw new Error("No active run for task-completion rollover.");
+					const state = await tx.doc(WindowState, api.conversationId);
+					state.completion = {
+						first,
+						task: api.taskId,
+						...(args.summary ? { summary: args.summary } : {}),
+					};
+					return;
+				}
 				return handoffText(
 					tx,
 					api.conversationId,
@@ -689,17 +780,15 @@ export function createNewContextTool(
 					args.summary,
 				);
 			}, context);
-			if (args.resume === false) {
+			if (seed === undefined)
 				return {
 					output: [
 						{
 							type: "text",
-							text: "Checkpoint verified. Handing off and waiting for the next turn.",
+							text: "Finish your reply now. Context will roll over after your answer.",
 						},
 					],
-					control: { handoff: seed, terminate: true },
 				};
-			}
 			return {
 				output: [
 					{
@@ -733,7 +822,7 @@ export function createNotesSection(
 			context,
 		);
 		const recent = [...(catalog?.files ?? [])]
-			.sort((a, b) => b.updatedAt - a.updatedAt || a.path.localeCompare(b.path))
+			.sort(compareNotesForBrowse)
 			.slice(0, 5)
 			.map((f) => `- ${f.path} (${f.lines} lines, ${f.bytes} bytes)`);
 		const lines = [
@@ -743,9 +832,9 @@ export function createNotesSection(
 						"Before new_context, save via notes in the same or immediately preceding tool round. Wait for the write to succeed.",
 					]
 				: []),
-			...(opts.taskCompletionRollover
+			...(opts.manual && opts.taskCompletionRollover
 				? [
-						"After an answer with a fresh checkpoint, context rolls over automatically.",
+						"When the entire request is complete, you may call new_context({resume:false}) before your final reply to start the next turn in a fresh window.",
 					]
 				: []),
 			...(opts.shareSubagentContext
@@ -759,7 +848,7 @@ export function createNotesSection(
 	});
 }
 
-/** Repeating N-token task-boundary reminder hook. */
+/** Checkpoint pressure and repeating task-boundary reminders. */
 export function createReminderHook(
 	getThreshold: () => number,
 	getEnabled: () => boolean,
@@ -772,35 +861,46 @@ export function createReminderHook(
 	return hook(GenerationTask, {
 		async afterTools(assistant, _results, api, context) {
 			const threshold = getThreshold();
-			if (!getEnabled() || threshold <= 0) return;
+			if (!getEnabled()) return;
 			const conv = await getConversation(api.conversationId, context);
 			if (!conv) return;
 			await conv.commit(async (tx) => {
 				const msg = (await tx.entry(assistant))?.model?.[0];
-				const used =
-					msg && msg.role === "assistant"
-						? msg.usage.input +
-							msg.usage.cacheRead +
-							msg.usage.cacheWrite +
-							msg.usage.output
-						: 0;
-				if (used < threshold) return;
+				if (msg?.role !== "assistant") return;
+				const used = usedTokens(msg.usage);
+				const size =
+					api.models.getModel(msg.provider, msg.model)?.contextWindow ?? 0;
+				const percent = size > 0 ? (used / size) * 100 : 0;
+				const level = percent >= 90 ? 90 : percent >= 85 ? 85 : 0;
+				const milestone =
+					threshold > 0 ? Math.floor(used / threshold) * threshold : 0;
+				if (!level && !milestone) return;
 				const window = await ensureWindow(tx, api.conversationId, now());
 				const state = await tx.doc(WindowState, api.conversationId);
-				const milestone = Math.floor(used / threshold) * threshold;
 				const catalog = await tx.doc(NotesState, api.conversationId);
-				if (await checkpointRound(tx, api.conversationId, window, catalog))
-					return;
-				const last = state.taskBoundaryMilestone ?? 0;
-				if (last >= milestone) return;
-				state.taskBoundaryMilestone = milestone;
-				const fmt = (n: number) => `${Math.round(n / 1000)}k`;
-				const text = `~${fmt(used)} tokens used without a current checkpoint. Save current state via notes before continuing or calling new_context.`;
+				const pressure =
+					level > (state.checkpointLevel ?? 0) &&
+					!(await freshForRequest(tx, api.conversationId, window, catalog));
+				let text: string;
+				if (pressure) {
+					state.checkpointLevel = level;
+					text =
+						(level === 90 ? "Urgent: " : "") +
+						Math.max(0, Math.round((100 - percent) * 10) / 10) +
+						"% context left. Save a checkpoint via notes and call new_context before continuing.";
+				} else {
+					if (milestone <= (state.taskBoundaryMilestone ?? 0)) return;
+					state.taskBoundaryMilestone = milestone;
+					text =
+						"~" +
+						Math.round(used / 1000) +
+						"k tokens used. Save changed state via notes. At a task boundary, call new_context after saving.";
+				}
 				await tx.appendEntry(AdvisoryEntry, api.conversationId, {
 					data: {
 						windowId: window.id,
-						level: 0,
-						threshold: milestone,
+						level: pressure ? level : 0,
+						...(pressure ? {} : { threshold: milestone }),
 						observedAt: now(),
 					},
 					model: [{ role: "user", content: text, timestamp: now() }],

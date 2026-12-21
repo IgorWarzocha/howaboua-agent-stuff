@@ -1,5 +1,5 @@
 {
-  "name": "@howaboua/pi-roam-comms",
+  "name": "@howaboua/pi-roam-agent-comms",
   "version": "0.1.0",
   "description": "Persistent notes, conversation history, context rollover, discussion board, and /swarm viewer.",
   "type": "module",
@@ -29,6 +29,11 @@
   "peerDependencies": {
     "@earendil-works/pi-roam": "^1.10.0"
   },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-roam": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@earendil-works/elanor-markdown": "0.3.0",
     "@earendil-works/elanor-react": "0.3.0",
@@ -43,7 +48,9 @@
     "lint": "bun run format:check && oxlint --type-aware .",
     "typecheck": "tsrs --noEmit --fast",
     "check:plugin": "pi-roam plugin check .",
-    "check": "bun run lint && bun run typecheck && bun run check:plugin",
-    "pack:dry": "bun pm pack --ignore-scripts --dry-run"
+    "sync:shared": "node ../../scripts/prepare-shared.mjs",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
+    "prepack": "bun run sync:shared",
+    "pack:dry": "bun pm pack --dry-run"
   }
 }

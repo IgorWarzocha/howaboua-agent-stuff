@@ -4,6 +4,8 @@ import { commsPlugin } from "./plugin.ts";
 
 export const messages = commsPlugin.messages({
 	en: {
+		checkpointNotice: "Checkpoint reminder",
+		boardNotice: "Board update",
 		channels: "All channels",
 		channel: "Channel",
 		newThread: "New thread",
@@ -37,16 +39,17 @@ export const messages = commsPlugin.messages({
 		slashTitle: "Comms",
 		swarmSlashHint: "Start swarm mode with the Swarm viewer",
 		toolNotes: "Notes",
-		toolNotesLine: "Virtual /notes/ checkpoints stored in SQLite.",
+		toolNotesLine: "Save and read checkpoints in /notes/.",
 		toolHistory: "History",
 		toolHistoryLine: "Search and read earlier conversation messages.",
 		toolNewContext: "Context rollover",
-		toolNewContextLine: "Checkpoint-gated new_context handoff.",
+		toolNewContextLine:
+			"Start a fresh context from saved Notes with new_context.",
 		toolBoard: "Board",
 		toolBoardLine: "Channels, threads, and passive notifications.",
-		reminderTokens: "Reminder interval (tokens)",
+		reminderTokens: "Task-boundary reminder (tokens)",
 		reminderTokensLine: "0 disables repeating task-boundary reminders.",
-		idleRollover: "Idle rollover (minutes)",
+		idleRollover: "Idle rollover",
 		idleRolloverLine: "0 disables automatic idle rollover.",
 		minutesOff: "Off",
 		minutesValue: (m: number) => `${m} min`,
@@ -59,15 +62,19 @@ export const messages = commsPlugin.messages({
 		newWindowRequests: "New window requests",
 		newWindowUnrestricted: "Unrestricted",
 		newWindowOff: "Off",
+		normalCompaction: "Normal compaction",
+		normalCompactionLine:
+			"Use Roam’s summarizer for /compact and automatic compaction. When off, /compact requires a fresh Notes save and keeps Roam’s recent history. Overflow recovery always uses Roam.",
 		taskCompletionRollover: "Task-completion rollover",
 		taskCompletionRolloverLine:
-			"Start a new context after each answer with a fresh checkpoint.",
+			"Allow the agent to request a fresh context after its final reply.",
 		rankedHistorySearch: "Ranked history search",
 		rankedHistorySearchLine:
 			"Use Roam’s index to search messages before the current context.",
-		noteSaveMarkers: "Note save markers",
+		noteSaveMarkers: "Note-save markers",
 		noteSaveMarkersLine:
-			"Record a marker entry when a note is written or appended.",
+			"Mark the latest completed answer with a saved checkpoint.",
+		notesSaved: "Notes saved",
 		shareSubagentContext: "Share subagent context",
 		shareSubagentContextLine:
 			"Let the main agent and active subagents read each other’s notes and history.",
@@ -129,6 +136,8 @@ export const messages = commsPlugin.messages({
 		errorLabel: "Error",
 	},
 	de: {
+		checkpointNotice: "Erinnerung an den Speicherstand",
+		boardNotice: "Board-Aktualisierung",
 		channels: "Alle Kanäle",
 		channel: "Kanal",
 		newThread: "Neues Thema",
@@ -163,16 +172,17 @@ export const messages = commsPlugin.messages({
 		slashTitle: "Comms",
 		swarmSlashHint: "Swarm-Modus mit dem Swarm-Viewer starten",
 		toolNotes: "Notizen",
-		toolNotesLine: "Virtuelle /notes/-Checkpoints in SQLite.",
+		toolNotesLine: "Checkpoints in /notes/ speichern und lesen.",
 		toolHistory: "Verlauf",
 		toolHistoryLine: "Frühere Nachrichten durchsuchen und lesen.",
 		toolNewContext: "Kontext-Rollover",
-		toolNewContextLine: "Checkpoint-gesicherter new_context-Übergang.",
+		toolNewContextLine:
+			"Mit new_context einen neuen Kontext aus gespeicherten Notizen starten.",
 		toolBoard: "Board",
 		toolBoardLine: "Kanäle, Threads und passive Benachrichtigungen.",
-		reminderTokens: "Erinnerungsintervall (Tokens)",
+		reminderTokens: "Erinnerung zum Aufgabenwechsel (Tokens)",
 		reminderTokensLine: "0 deaktiviert wiederkehrende Erinnerungen.",
-		idleRollover: "Leerlauf-Rollover (Minuten)",
+		idleRollover: "Leerlauf-Rollover",
 		idleRolloverLine: "0 deaktiviert automatisches Leerlauf-Rollover.",
 		minutesOff: "Aus",
 		minutesValue: (m: number) => `${m} Min.`,
@@ -185,15 +195,19 @@ export const messages = commsPlugin.messages({
 		newWindowRequests: "Neue-Fenster-Anfragen",
 		newWindowUnrestricted: "Uneingeschränkt",
 		newWindowOff: "Aus",
+		normalCompaction: "Normale Komprimierung",
+		normalCompactionLine:
+			"Roams Zusammenfassung für /compact und automatische Komprimierung verwenden. Sonst erfordert /compact eine aktuelle Notiz und behält den jüngsten Verlauf bei. Bei Kontextüberlauf greift immer Roam ein.",
 		taskCompletionRollover: "Rollover nach Aufgabenabschluss",
 		taskCompletionRolloverLine:
-			"Nach jeder Antwort mit aktuellem Speicherstand einen neuen Kontext starten.",
+			"Dem Agenten erlauben, für die Zeit nach seiner abschließenden Antwort einen neuen Kontext anzufordern.",
 		rankedHistorySearch: "Sortierte Verlaufssuche",
 		rankedHistorySearchLine:
 			"Nachrichten vor dem aktuellen Kontext über den Roam-Index durchsuchen.",
 		noteSaveMarkers: "Notiz-Speichermarkierungen",
 		noteSaveMarkersLine:
-			"Beim Schreiben oder Anhängen von Notizen eine Markierung erfassen.",
+			"Die letzte abgeschlossene Antwort mit gespeichertem Stand markieren.",
+		notesSaved: "Notizen gespeichert",
 		shareSubagentContext: "Subagent-Kontext teilen",
 		shareSubagentContextLine:
 			"Hauptagent und aktive Subagenten dürfen gegenseitig ihre Notizen und Verläufe lesen.",

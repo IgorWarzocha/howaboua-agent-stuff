@@ -21,7 +21,10 @@ import {
 	viewer,
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import {
+	AgentTools,
+	ConversationKey,
+} from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { commsPlugin } from "./plugin.ts";
 
@@ -45,7 +48,7 @@ export type CommsSwitch = (typeof COMMS_SWITCHES)[number];
 export const CommsDisabled = arr(CommsSwitch);
 
 /** Default repeating task-boundary reminder interval in tokens. */
-export const DEFAULT_REMINDER_TOKENS = 60_000;
+export const DEFAULT_REMINDER_TOKENS = 0;
 
 /** Default idle rollover interval in minutes (`0`: off). */
 export const DEFAULT_IDLE_ROLLOVER_MINUTES = 0;
@@ -69,6 +72,7 @@ export const COMMS_FIELDS = {
 	idleRolloverMinutes: int({ min: 0 }),
 	rolloverTail: RolloverTailMode,
 	newWindowRequests: NewWindowRequests,
+	normalCompaction: bool(),
 	taskCompletionRollover: bool(),
 	rankedHistorySearch: bool(),
 	noteSaveMarkers: bool(),
@@ -85,6 +89,7 @@ export const CommsChange = obj({
 	idleRolloverMinutes: opt(int({ min: 0 })),
 	rolloverTail: opt(RolloverTailMode),
 	newWindowRequests: opt(NewWindowRequests),
+	normalCompaction: opt(bool()),
 	taskCompletionRollover: opt(bool()),
 	rankedHistorySearch: opt(bool()),
 	noteSaveMarkers: opt(bool()),
@@ -96,7 +101,8 @@ export type CommsChange = Static<typeof CommsChange>;
 
 /** Comms settings thing kind (`howaboua.comms.settings`), overridable per workspace/session. */
 export const CommsSettingsKind = commsPlugin.thing("settings", {
-	version: 2,
+	implements: AgentTools,
+	version: 3,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	state: {
@@ -116,6 +122,7 @@ export const CommsSettingsKind = commsPlugin.thing("settings", {
 				"idleRolloverMinutes",
 				"rolloverTail",
 				"newWindowRequests",
+				"normalCompaction",
 				"taskCompletionRollover",
 				"rankedHistorySearch",
 				"noteSaveMarkers",
@@ -141,6 +148,7 @@ export const CommsSettingsKind = commsPlugin.thing("settings", {
 		idleRolloverMinutes: opt(int({ min: 0 })),
 		rolloverTail: opt(RolloverTailMode),
 		newWindowRequests: opt(NewWindowRequests),
+		normalCompaction: opt(bool()),
 		taskCompletionRollover: opt(bool()),
 		rankedHistorySearch: opt(bool()),
 		noteSaveMarkers: opt(bool()),
@@ -397,6 +405,10 @@ export const CommsSession = commsPlugin.remote("session", {
 	},
 	methods: {
 		listNotes: method(obj({ conversation: ConversationKey }), arr(NoteSummary)),
+		savedAnswerTime: method(
+			obj({ conversation: ConversationKey }),
+			union([int(), nul()]),
+		),
 		boardSnapshot: method(
 			obj({ thread: opt(str({ max: 64 })) }),
 			BoardSnapshotSchema,
@@ -465,6 +477,7 @@ export const CommsSession = commsPlugin.remote("session", {
 				"revision",
 				"swarmActive",
 				"listNotes",
+				"savedAnswerTime",
 				"boardSnapshot",
 				"boardSeen",
 				"readNote",

@@ -16,6 +16,7 @@ import {
 	MAX_BROWSE_BYTES,
 	MAX_READ_BYTES,
 } from "@howaboua/agent-comms-core/response";
+import { compareNotesForBrowse } from "../shared/notes.js";
 import { minuteTimestamp } from "../timestamps.js";
 import {
 	type CaseFoldMatcher,
@@ -180,9 +181,7 @@ export function readNotes(
 		for (const note of notes.values()) {
 			if (!prefix || note.path.startsWith(prefix)) matching.push(note);
 		}
-		matching.sort(
-			(a, b) => b.updatedAt - a.updatedAt || a.path.localeCompare(b.path),
-		);
+		matching.sort(compareNotesForBrowse);
 		const start = offsetCursor(params["cursor"], matching.length, "i");
 		const page = matching.slice(start, start + BROWSE_PAGE_LIMIT + 1);
 		const mapped = page.slice(0, BROWSE_PAGE_LIMIT).map((note) => ({
@@ -218,9 +217,7 @@ export function readNotes(
 	for (const note of notes.values()) {
 		if (!prefix || note.path.startsWith(prefix)) sorted.push(note);
 	}
-	sorted.sort(
-		(a, b) => b.updatedAt - a.updatedAt || a.path.localeCompare(b.path),
-	);
+	sorted.sort(compareNotesForBrowse);
 	const needed = start + BROWSE_PAGE_LIMIT + 1;
 	const hits = [];
 	for (const note of sorted) {

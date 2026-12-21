@@ -1,3 +1,4 @@
+import { appendNoteText } from "../shared/notes.js";
 import { hasEntryPrefix } from "./entry-prefix.js";
 import type {
 	ExtensionAPI,
@@ -317,13 +318,6 @@ export function appendNoteReceipt(
 			`Stored ${root}${note.path} but did not attach it to this session. Reread before retrying.`,
 		);
 	}
-}
-
-function appendNoteText(previous: string | undefined, chunk: string): string {
-	if (!previous) return chunk;
-	return !previous.endsWith("\n") && chunk && !chunk.startsWith("\n")
-		? `${previous}\n${chunk}`
-		: `${previous}${chunk}`;
 }
 
 export function planNoteMutation(

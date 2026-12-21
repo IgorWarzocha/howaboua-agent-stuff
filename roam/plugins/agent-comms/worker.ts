@@ -49,6 +49,8 @@ import {
 } from "./contract.ts";
 import { createHistoryTool, HISTORY_TOOL } from "./history.ts";
 import {
+	createContextRemainingTool,
+	REMAINING_TOOL,
 	createNewContextTool,
 	createNotesSection,
 	createNotesTool,
@@ -58,6 +60,9 @@ import {
 	NEW_CONTEXT_TOOL,
 	NOTES_TOOL,
 	readSavedNote,
+	WindowState,
+	NotesState,
+	checkpointRound,
 	writeSavedNote,
 } from "./notes-engine.ts";
 import { commsPlugin } from "./plugin.ts";
@@ -78,6 +83,7 @@ type Held = HeldThing<typeof CommsSettingsKind>;
 
 const SWITCH_OF: Readonly<Record<string, CommsSwitch>> = {
 	[NOTES_TOOL]: "notes",
+	[REMAINING_TOOL]: "notes",
 	[HISTORY_TOOL]: "history",
 	[NEW_CONTEXT_TOOL]: "new-context",
 	[BOARD_TOOL]: "board",
@@ -125,28 +131,54 @@ export default defineFacet((host, self) => {
 		return sessionBoardId(currentSession);
 	};
 
-	const auto = automaticRollover(() => {
+	const showMarkers = () => {
 		const use = settings();
-		return {
-			enabled:
-				!!use &&
-				!use.disabled.value.includes("notes") &&
-				!use.disabled.value.includes("new-context"),
-			afterAnswer: use?.taskCompletionRollover.value ?? false,
-			idleMinutes: use?.idleRolloverMinutes.value ?? 0,
-			tail: use?.rolloverTail.value ?? "off",
-		};
-	}, getConversation);
+		return (
+			!!use &&
+			use.noteSaveMarkers.value &&
+			!use.disabled.value.includes("notes")
+		);
+	};
+	const auto = automaticRollover(
+		() => {
+			const use = settings();
+			return {
+				noteSaveMarkers: showMarkers(),
+				normalCompaction: use?.normalCompaction.value ?? false,
+				enabled:
+					!!use &&
+					!use.disabled.value.includes("notes") &&
+					!use.disabled.value.includes("new-context"),
+				taskCompletionRollover:
+					!!use &&
+					use.taskCompletionRollover.value &&
+					use.newWindowRequests.value !== "off",
+				idleMinutes: use?.idleRolloverMinutes.value ?? 0,
+				tail: use?.rolloverTail.value ?? "off",
+			};
+		},
+		getConversation,
+		bumpRevision,
+	);
 	// Lifecycle hooks only (NO tools, NO swarm prompt section).
 	const makeHooks = (sessionId: string) =>
 		defineExtension({
 			name: "howaboua.comms.hooks",
 			tasks: [auto.idle],
 			hooks: [
+				auto.compact,
 				auto.after,
 				createReminderHook(
 					() => settings()?.taskBoundaryReminderTokens.value ?? 0,
-					() => settings()?.disabled.value.includes("notes") === false,
+					() => {
+						const use = settings();
+						return (
+							!!use &&
+							!use.disabled.value.includes("notes") &&
+							!use.disabled.value.includes("new-context") &&
+							use.newWindowRequests.value !== "off"
+						);
+					},
 					getConversation,
 					Date.now,
 				),
@@ -165,10 +197,11 @@ export default defineFacet((host, self) => {
 	// Reusable tool instances (guarded per held settings thing).
 	const sharedAgents = () =>
 		(settings()?.shareSubagentContext.value ?? false) ? agents : undefined;
+	const remainingTool = createContextRemainingTool();
 	const notesTool = createNotesTool(
 		() => bumpRevision(),
 		Date.now,
-		() => settings()?.noteSaveMarkers.value ?? false,
+		showMarkers,
 		sharedAgents,
 	);
 	const historyTool = createHistoryTool(
@@ -178,6 +211,7 @@ export default defineFacet((host, self) => {
 	const newContextTool = createNewContextTool(Date.now, () => ({
 		rolloverTail: settings()?.rolloverTail.value ?? "off",
 		newWindowRequests: settings()?.newWindowRequests.value ?? "off",
+		taskCompletionRollover: settings()?.taskCompletionRollover.value ?? false,
 	}));
 	const swarmStateTool = createSwarmStateTool(() => bumpRevision(), agents);
 	const notesSection = createNotesSection(() => {
@@ -253,6 +287,7 @@ export default defineFacet((host, self) => {
 		const disabled = use.disabled.value;
 		const baseTools: HarnessTool[] = [
 			notesTool,
+			remainingTool,
 			historyTool,
 			...(use.newWindowRequests.value !== "off" && !disabled.includes("notes")
 				? [newContextTool]
@@ -295,6 +330,7 @@ export default defineFacet((host, self) => {
 			again: (refresh) => {
 				const stop = watchSettings(refresh);
 				effective = nearest;
+				bumpRevision();
 				refreshHarness = refresh;
 				return () => {
 					if (refreshHarness === refresh) {
@@ -422,6 +458,31 @@ export default defineFacet((host, self) => {
 						conversationId(conversation),
 						ctx,
 					);
+				},
+				savedAnswerTime: async ({ conversation }, ctx) => {
+					if (!showMarkers()) return null;
+					const open = await openHarness(ctx);
+					const id = conversationId(conversation);
+					return open.durable.commit(async (tx) => {
+						const state = await tx.doc(WindowState, id);
+						if (
+							!state.savedAnswer ||
+							!state.window ||
+							state.savedAnswer !== (await tx.latestEntryId(id))
+						)
+							return null;
+						if (
+							!(await checkpointRound(
+								tx,
+								id,
+								state.window,
+								await tx.doc(NotesState, id),
+							))
+						)
+							return null;
+						const message = (await tx.entry(state.savedAnswer))?.model?.[0];
+						return message?.role === "assistant" ? message.timestamp : null;
+					}, ctx);
 				},
 				readNote: async ({ conversation, path }, ctx) => {
 					const open = await openHarness(ctx);

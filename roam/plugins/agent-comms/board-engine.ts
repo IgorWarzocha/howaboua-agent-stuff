@@ -20,7 +20,6 @@ import {
 	type ConversationId,
 	defineDoc,
 	defineDocFamily,
-	defineEntry,
 	GenerationTask,
 	type Harness,
 	hook,
@@ -34,6 +33,7 @@ import {
 	type HarnessTool,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { CommsSettingsKind } from "./contract.ts";
+import { BoardNoticeEntry } from "./notices.ts";
 import { jsonResult } from "./result.ts";
 
 /** Code Mode tool name for `board`. */
@@ -173,8 +173,6 @@ const BoardMembers = defineDoc<{
 	checkpointWhen: (_value, _ops, { deltasSinceBase }) => deltasSinceBase >= 64,
 	initial: () => ({ members: {} }),
 });
-
-const BoardNoticeEntry = defineEntry("howaboua.agents.board.notice");
 
 /** Default session board id derived from a session id. */
 export function sessionBoardId(sessionId: string): string {

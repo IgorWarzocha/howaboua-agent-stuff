@@ -21,6 +21,7 @@ const defaults: Static<typeof Settings> = {
 	idleRolloverMinutes: DEFAULT_IDLE_ROLLOVER_MINUTES,
 	rolloverTail: "off",
 	newWindowRequests: "unrestricted",
+	normalCompaction: false,
 	taskCompletionRollover: false,
 	rankedHistorySearch: false,
 	noteSaveMarkers: false,
@@ -28,13 +29,18 @@ const defaults: Static<typeof Settings> = {
 };
 
 const CommsSettingsValue = commsPlugin.thingValue(CommsSettingsKind, "values", {
-	version: 2,
+	version: 3,
 	schema: Settings,
 	empty: defaults,
 	// Version 1 shipped with two fingerprints. Preserve every supplied option
 	// from either shape; Chord validates the migrated document against Settings.
 	migrate(old, from) {
-		if (from !== 1 || !old || typeof old !== "object" || Array.isArray(old))
+		if (
+			(from !== 1 && from !== 2) ||
+			!old ||
+			typeof old !== "object" ||
+			Array.isArray(old)
+		)
 			throw new Error("Invalid Comms settings migration");
 		return {
 			...defaults,
@@ -71,6 +77,8 @@ export default defineFacet((host) => {
 					self.derive([stored.value], ([s]) => s.rolloverTail),
 				newWindowRequests: () =>
 					self.derive([stored.value], ([s]) => s.newWindowRequests),
+				normalCompaction: () =>
+					self.derive([stored.value], ([s]) => s.normalCompaction),
 				taskCompletionRollover: () =>
 					self.derive([stored.value], ([s]) => s.taskCompletionRollover),
 				rankedHistorySearch: () =>

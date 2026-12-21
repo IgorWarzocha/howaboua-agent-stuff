@@ -1,0 +1,2 @@
+- A local checkpoint qualifies a rollover; it never requests one. Task-completion rollover permits explicit `new_context({resume:false})`. Let the agent reply, then reset only after that run answers successfully. Never carry the request into a retry or successor.
+- Keep idle admission separate. Recheck the latest answer, live run, compactions and inbox in the transaction that appends the reset. A queued input wins.
