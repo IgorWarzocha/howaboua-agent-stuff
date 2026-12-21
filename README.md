@@ -4,7 +4,7 @@ Tools and skills for working with coding agents, from Pi extensions to Herdr app
 
 ## Pi Roam
 
-[PCC and Howaboua Codex](./roam/) bring Psychoscript Code and Notebook, patch and media tools, and a Codex or OpenAI Responses provider to Pi Roam.
+[Pi Roam plugins](./roam/) add Psychoscript Code and Notebook, a Codex or OpenAI Responses provider, and shared notes and discussion boards for agents.
 
 ## Pi
 

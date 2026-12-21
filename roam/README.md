@@ -4,6 +4,7 @@
 | --- | --- |
 | [PCC](./plugins/codex-conversion/) | Psychoscript Code and Notebook, patching, media inspection and reasoning controls |
 | [Howaboua Codex](./plugins/codex-provider/) | ChatGPT sign-in or OpenAI API keys, processing tiers, verbosity and prompt caching |
+| [Comms](./plugins/agent-comms/) | Notes, searchable conversation history, context rollover, Board and `/swarm` |
 
 These are independent Roam plugins. Installing a Pi terminal extension won't load them.
 
