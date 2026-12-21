@@ -1,4 +1,4 @@
 {
-	"extends": "../packages/pi-browser/tsconfig.build.json",
-	"include": ["../packages/pi-browser/src/browser/voice-start.ts"]
+	"extends": "../pi/extensions/browser/tsconfig.build.json",
+	"include": ["../pi/extensions/browser/src/browser/voice-start.ts"]
 }

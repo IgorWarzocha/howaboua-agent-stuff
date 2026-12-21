@@ -1,0 +1,41 @@
+{
+  "name": "@howaboua/pi-skill-omarchy-help",
+  "version": "0.0.6",
+  "description": "Portable Pi skill for Omarchy Quattro workstations",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-skill",
+    "skill",
+    "omarchy-help"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "omarchy-help",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "skills": [
+      "./omarchy-help"
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "skills/omarchy-help"
+  },
+  "homepage": "https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/skills/omarchy-help#readme",
+  "bugs": {
+    "url": "https://github.com/IgorWarzocha/howaboua-agent-stuff/issues"
+  },
+  "scripts": {
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "lint": "bun run format:check && oxlint --type-aware --no-error-on-unmatched-pattern",
+    "check": "bun run lint"
+  }
+}

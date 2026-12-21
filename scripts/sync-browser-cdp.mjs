@@ -4,13 +4,10 @@ import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const source = resolve(
-	root,
-	"packages/pi-skill-chrome-cdp/skills/chrome-cdp/scripts/cdp-lib",
-);
+const source = resolve(root, "skills/chrome-cdp/chrome-cdp/scripts/cdp-lib");
 const target = resolve(
 	root,
-	"packages/pi-codex-conversion/examples/custom-tools/browser/cdp-lib",
+	"pi/extensions/codex-conversion/examples/custom-tools/browser/cdp-lib",
 );
 const mode = process.argv[2];
 

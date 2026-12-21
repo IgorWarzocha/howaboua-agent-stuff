@@ -1,0 +1,41 @@
+{
+  "name": "@howaboua/pi-skill-chrome-cdp",
+  "version": "0.0.6",
+  "description": "Pi skill package for chrome-cdp.",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-skill",
+    "skill",
+    "chrome-cdp"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "chrome-cdp",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "skills": [
+      "./chrome-cdp"
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "skills/chrome-cdp"
+  },
+  "homepage": "https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/skills/chrome-cdp#readme",
+  "bugs": {
+    "url": "https://github.com/IgorWarzocha/howaboua-agent-stuff/issues"
+  },
+  "scripts": {
+    "check": "bun run lint && node ../../scripts/sync-browser-cdp.mjs --check",
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "lint": "bun run format:check && oxlint --type-aware"
+  }
+}

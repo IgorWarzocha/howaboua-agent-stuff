@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "inputs": "44d1d4aa1aa6b458f1995fc92d36a3914532261aaa1ec9015ca297a73ac44999",
+  "binaries": {
+    "linux-x64/grok-audio": "9e0876281dcbf1f49b1b396b73e27abd105a4ca453eabe2911f5a5200f3169f6",
+    "linux-x64/LICENSES.txt": "ff25635e747be000ed953b400181ed429505aeff880ef75c9739749f8d0ee07f",
+    "linux-arm64/grok-audio": "a3880a2f8d6668886ebe790ee6eb5f438cb69720888e62ec2d3ef012358164a7",
+    "linux-arm64/LICENSES.txt": "611c0f925141d473789a3081065c74ac88d5b423b5598eb9eceed5db25f8a7cb",
+    "darwin-x64/grok-audio": "dd066a434b9009abbbc06e0f71f26e4b5784dacd8099eed6fd945d4faa96de9a",
+    "darwin-x64/LICENSES.txt": "35d625833986a29ecaf9d92cafb56853b37dd624d873fcc0d2d4b1d193416ed6",
+    "darwin-arm64/grok-audio": "503b5f9d52fa586f78ce3b4437c503a56080560bfc84ea1008da82043cb98dc2",
+    "darwin-arm64/LICENSES.txt": "6f335ff7af62148978d9435b881c6d0667530c33aedc2a14000b96dfd3d8d82b",
+    "win32-x64/grok-audio.exe": "cc1cccd4fd77af2564ef0b0b7e27acdbaa87e57e91abd65ac72e99d48c885f89",
+    "win32-x64/LICENSES.txt": "316e10f958519e5ba670d6a1e73d7189128e299d0b33f6259f1a81d46847c6ca",
+    "win32-arm64/grok-audio.exe": "fe6cf04f7b569b2cab2174c324d9101247e87132226363cb0da665732ed65739",
+    "win32-arm64/LICENSES.txt": "c0c534bf841d9ea37c3795491475efd27cd96f9f558bd36a611821526aedd5a9"
+  }
+}

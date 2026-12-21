@@ -8,7 +8,7 @@ on:
       - 'apps/herdr-voice/Cargo.*'
       - 'apps/herdr-voice/pi-bridge.ts'
       - 'apps/herdr-voice/build.mjs'
-      - 'packages/pi-live-voice/src/providers/grok/audio/bin/**'
+      - 'pi/extensions/live-voice/src/providers/grok/audio/bin/**'
   workflow_dispatch:
 
 concurrency:

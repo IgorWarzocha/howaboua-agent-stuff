@@ -49,7 +49,7 @@
 			}
 		},
 		{
-			"files": ["packages/pi-pet/**"],
+			"files": ["pi/extensions/pet/**"],
 			"rules": {
 				"no-eval": "error",
 				"no-implied-eval": "error",
@@ -90,7 +90,7 @@
 			}
 		},
 		{
-			"files": ["packages/pi-pet/**/*.ts", "packages/pi-pet/**/*.tsx"],
+			"files": ["pi/extensions/pet/**/*.ts", "pi/extensions/pet/**/*.tsx"],
 			"rules": {
 				"typescript/no-unsafe-assignment": "error",
 				"typescript/no-unsafe-argument": "error",
@@ -102,9 +102,9 @@
 		},
 		{
 			"files": [
-				"packages/pi-pet/**/*.test.ts",
-				"packages/pi-pet/**/*.spec.ts",
-				"packages/pi-pet/src/test/**"
+				"pi/extensions/pet/**/*.test.ts",
+				"pi/extensions/pet/**/*.spec.ts",
+				"pi/extensions/pet/src/test/**"
 			],
 			"rules": {
 				"typescript/no-explicit-any": "off"

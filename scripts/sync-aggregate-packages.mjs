@@ -3,16 +3,13 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
-import { bundleExcludedPackages } from "./aggregate-package-policy.mjs";
+import {
+	aggregateDirs,
+	bundleExcludedPackages,
+} from "./aggregate-package-policy.mjs";
 import { piPeerDependencies } from "./pi-sdk-policy.mjs";
 
 const root = process.cwd();
-const packagesDir = join(root, "packages");
-const aggregateDirs = new Set([
-	"packages/pi-stuff",
-	"packages/pi-skills",
-	"packages/pi-extensions",
-]);
 const packages = listWorkspaceDirs(root)
 	.filter((dir) => !aggregateDirs.has(dir))
 	.map((dir) => ({
@@ -46,7 +43,7 @@ function safeIdentifier(packageName) {
 }
 
 function writeExtensionAggregate(dir, filter) {
-	rmSync(join(packagesDir, dir, "extensions"), {
+	rmSync(join(root, dir, "extensions"), {
 		recursive: true,
 		force: true,
 	});
@@ -61,32 +58,29 @@ function writeExtensionAggregate(dir, filter) {
 		(entry) => `\tawait ${safeIdentifier(entry.pkg.name)}(pi);`,
 	);
 	writeFileSync(
-		join(packagesDir, dir, "index.ts"),
+		join(root, dir, "index.ts"),
 		`import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";\n${imports.join("\n")}\n\nexport default async function (pi: ExtensionAPI) {\n${calls.join("\n")}\n}\n`,
 	);
 	return ["./index.ts"];
 }
 
-function dependencyResourcePath(dependencyName, resource) {
-	const cleanedResource = resource.replace(/^\.\//, "");
-	return posix.join(
-		"..",
-		dependencyName.replace(/^@howaboua\//, ""),
-		cleanedResource,
-	);
-}
-
 function skillPaths(filter) {
 	const paths = [];
-	for (const entry of packages.filter(filter)) {
-		for (const resource of entry.pkg.pi?.skills ?? [])
-			paths.push(dependencyResourcePath(entry.pkg.name, resource));
+	for (const { pkg } of packages.filter(filter)) {
+		// Pi ignores missing manifest paths. Bun links workspace dependencies
+		// locally; npm normally hoists them beside the aggregate.
+		for (const resource of pkg.pi?.skills ?? []) {
+			paths.push(
+				posix.join("node_modules", pkg.name, resource),
+				posix.join("..", pkg.name.replace(/^@howaboua\//, ""), resource),
+			);
+		}
 	}
 	return paths;
 }
 
 function updateAggregate(dir, filter, includeExtensions, includeSkills) {
-	const file = join(packagesDir, dir, "package.json");
+	const file = join(root, dir, "package.json");
 	const pkg = JSON.parse(readFileSync(file, "utf8"));
 	pkg.dependencies = dependencyMap(filter);
 	delete pkg.bundledDependencies;
@@ -115,14 +109,19 @@ function updateAggregate(dir, filter, includeExtensions, includeSkills) {
 	writeFileSync(file, JSON.stringify(pkg, null, "\t") + "\n");
 }
 
-updateAggregate("pi-stuff", () => true, true, true);
+updateAggregate("pi/bundles/stuff", () => true, true, true);
 updateAggregate(
-	"pi-extensions",
+	"pi/bundles/extensions",
 	(entry) => has("extensions", entry),
 	true,
 	false,
 );
-updateAggregate("pi-skills", (entry) => has("skills", entry), false, true);
+updateAggregate(
+	"pi/bundles/skills",
+	(entry) => has("skills", entry),
+	false,
+	true,
+);
 execFileSync(
 	"bun",
 	[

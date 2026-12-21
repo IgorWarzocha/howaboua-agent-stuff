@@ -29,43 +29,41 @@ function readJson(path) {
 	return JSON.parse(readFileSync(path, "utf8"));
 }
 
-function bundleVersionBase(path, version) {
-	if (process.env.AGGREGATE_BASE) return process.env.AGGREGATE_BASE;
-	// Keep removals pending until versioning records them, even across other
-	// merges. A publish tag would still be absent on the first run after versioning.
-	const base = execFileSync(
-		"git",
-		[
+function git(...args) {
+	return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+}
+
+function previousBundle(dir, path, version) {
+	const paths = [path, `packages/pi-${dir}/package.json`];
+	// A move can look like another version introduction. Use the first one
+	// across both layouts so pending removals survive until versioning.
+	const base =
+		process.env.AGGREGATE_BASE ||
+		git(
 			"log",
 			"--first-parent",
-			"-1",
+			"--reverse",
 			"--format=%H",
 			"-S",
 			`"version": ${JSON.stringify(version)}`,
 			"HEAD",
 			"--",
-			path,
-		],
-		{ cwd: root, encoding: "utf8" },
-	).trim();
+			...paths,
+		).split("\n")[0];
 	if (!base) throw new Error(`Cannot find the version commit for ${path}`);
-	return base;
+	const manifest = git("ls-tree", "--name-only", base, "--", ...paths);
+	if (!manifest) throw new Error(`Cannot find ${path} at ${base}`);
+	return JSON.parse(git("show", `${base}:${manifest}`));
 }
 
 function removedBundledPackageChanges(publishedNames) {
 	return [
-		["pi-extensions", "extension"],
-		["pi-skills", "skill"],
+		["extensions", "extension"],
+		["skills", "skill"],
 	].flatMap(([dir, kind]) => {
-		const path = `packages/${dir}/package.json`;
+		const path = `pi/bundles/${dir}/package.json`;
 		const current = readJson(join(root, path));
-		const base = bundleVersionBase(path, current.version);
-		const previous = JSON.parse(
-			execFileSync("git", ["show", `${base}:${path}`], {
-				cwd: root,
-				encoding: "utf8",
-			}),
-		);
+		const previous = previousBundle(dir, path, current.version);
 		return Object.keys(previous.dependencies ?? {})
 			.filter(
 				(name) =>

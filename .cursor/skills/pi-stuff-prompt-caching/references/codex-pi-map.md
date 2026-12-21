@@ -20,12 +20,12 @@ Confirm the active lifecycle rather than assuming an old hook order. Inspect sys
 
 ## Pi Codex Conversion
 
-- `packages/pi-codex-conversion/src/adapter/activation/runtime-plan.ts` selects toolkit activation and execution mode.
+- `pi/extensions/codex-conversion/src/adapter/activation/runtime-plan.ts` selects toolkit activation and execution mode.
 - `src/extension/events.ts` maps Pi lifecycle hooks to prompt, context and toolkit owners. The toolkit advertises its tool layout through Pi events, without changing provider payloads.
 
 ## Pi Codex Provider
 
-Paths below are relative to `packages/pi-codex-provider/`.
+Paths below are relative to `pi/extensions/codex-provider/`.
 
 - `src/adapter/provider-policy.ts` selects Codex and configured Responses features independently of toolkit scope.
 - `src/extension/transport/runtime.ts` owns prewarm identity and lifecycle. A prewarm request must match the next real request it prepares.
@@ -39,8 +39,8 @@ The toolkit changes the prompt and tool layout. The provider changes the wire fo
 
 ## Other local cache surfaces
 
-- `packages/pi-google-interactions-provider-beta/src/transcript.ts` replays Gemini Interactions transcripts append-only, preserving KV prompt caching across mid-conversation `system_input` updates on Gemini 4 (Hydrogen, Neon, Carbon) while collapsing system updates on models that require it.
-- `packages/pi-agent-comms/src/notes/` owns context-window rollovers, cut boundaries, and task-boundary reminders.
+- `pi/extensions/google-interactions-provider-beta/src/transcript.ts` replays Gemini Interactions transcripts append-only, preserving KV prompt caching across mid-conversation `system_input` updates on Gemini 4 (Hydrogen, Neon, Carbon) while collapsing system updates on models that require it.
+- `pi/extensions/agent-comms/src/notes/` owns context-window rollovers, cut boundaries, and task-boundary reminders.
 - `pi-unicode-charts/src/index.ts` appends chart instructions when the session has a UI.
 - `pi-live-voice/src/register.ts` filters provider-visible voice messages in `context`.
 - `pi-subdir-agents/src/core/subdir.ts` appends nested `AGENTS.md` guidance to relevant tool results rather than changing the system prompt.

@@ -3,14 +3,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
+import { aggregateDirs } from "./aggregate-package-policy.mjs";
 
 const root = process.cwd();
 const packageDirs = listWorkspaceDirs(root);
-const aggregateDirs = new Set([
-	"packages/pi-stuff",
-	"packages/pi-skills",
-	"packages/pi-extensions",
-]);
 
 function removeDependencyBlocks(markdown, dependencyOnlyCopy) {
 	return markdown

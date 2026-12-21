@@ -2,7 +2,7 @@ node_modules
 .DS_Store
 *.tgz
 .afreet/
-pulses/
+/pulses/
 vault/
 /memory/
 .pi/*

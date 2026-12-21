@@ -8,19 +8,19 @@ Extensions and skills for longer, more useful Pi sessions. Install a general-pur
 
 | Extension                                                | What it adds                                                              |
 | -------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [Pi Codex Conversion](./packages/pi-codex-conversion)    | Codex-shaped tools and prompt handling for GPT/Codex models               |
-| [Pi Codex Provider](./packages/pi-codex-provider)        | Codex transport, native compaction and OpenAI controls                    |
-| [Pi Google Interactions (Beta)](./packages/pi-google-interactions-provider-beta) | Gemini 4 Interactions provider with cached mid-conversation updates and `view_media` |
-| [Pi Grok Tools](./packages/pi-grok-tools)                | Hosted web search, page browsing and image generation for Grok            |
-| [Better Skills Tool](./packages/pi-better-skills-tool)   | Progressive discovery of skills and their references                      |
-| [Unicode Charts](./packages/pi-unicode-charts)           | Terminal-native charts in Pi conversations                                |
-| [Cache Hit Predictor](./packages/pi-cache-hit-predictor) | Estimated prompt-cache reuse when switching models or reasoning levels    |
-| [Pi Browser](./packages/pi-browser)                      | Control a logged-in browser locally or over SSH                           |
-| [Shepherdr](./packages/pi-shepherdr)                     | Coordinate Pi agents across a Herdr fleet                                 |
-| [Agent Comms](./packages/pi-agent-comms)                 | Session notes, context rollover and shared agent boards                   |
-| [Pi Ask](./packages/pi-ask)                              | Interactive questions, decisions and human handoffs                       |
-| [Pi Live Voice](./packages/pi-live-voice)                          | Realtime voice (OpenAI and Grok), dictation and LAN remote control for Pi |
-| [Pi Sandbox](./packages/pi-sandbox)                      | Persistent local VMs and app previews                                     |
+| [Pi Codex Conversion](./pi/extensions/codex-conversion)    | Codex-shaped tools and prompt handling for GPT/Codex models               |
+| [Pi Codex Provider](./pi/extensions/codex-provider)        | Codex transport, native compaction and OpenAI controls                    |
+| [Pi Google Interactions (Beta)](./pi/extensions/google-interactions-provider-beta) | Gemini 4 Interactions provider with cached mid-conversation updates and `view_media` |
+| [Pi Grok Tools](./pi/extensions/grok-tools)                | Hosted web search, page browsing and image generation for Grok            |
+| [Better Skills Tool](./pi/extensions/better-skills-tool)   | Progressive discovery of skills and their references                      |
+| [Unicode Charts](./pi/extensions/unicode-charts)           | Terminal-native charts in Pi conversations                                |
+| [Cache Hit Predictor](./pi/extensions/cache-hit-predictor) | Estimated prompt-cache reuse when switching models or reasoning levels    |
+| [Pi Browser](./pi/extensions/browser)                      | Control a logged-in browser locally or over SSH                           |
+| [Shepherdr](./pi/extensions/shepherdr)                     | Coordinate Pi agents across a Herdr fleet                                 |
+| [Agent Comms](./pi/extensions/agent-comms)                 | Session notes, context rollover and shared agent boards                   |
+| [Pi Ask](./pi/extensions/ask)                              | Interactive questions, decisions and human handoffs                       |
+| [Pi Live Voice](./pi/extensions/live-voice)                          | Realtime voice (OpenAI and Grok), dictation and LAN remote control for Pi |
+| [Pi Sandbox](./pi/extensions/sandbox)                      | Persistent local VMs and app previews                                     |
 
 [Browse the Pi packages and installation options](./docs/pi.md). Pi packages run with your local permissions, so read the source before installing them.
 
@@ -49,9 +49,9 @@ Apps that run alongside Herdr. Each README covers requirements, installation and
 
 ## Cursor
 
-[h-stack](./plugins/h-stack) provides portable skills for code, agent harnesses and writing, plus a command to tune a repository's voice. Its README explains how to try it locally and the status of its Marketplace listing.
+[h-stack](./cursor/plugins/h-stack) provides portable skills for code, agent harnesses and writing, plus a command to tune a repository's voice. Its README explains how to try it locally and the status of its Marketplace listing.
 
-[h-pi-stuff-stack](./plugins/h-pi-stuff-stack) contains repository-specific skills for agents working on this project. It is not listed in the public Marketplace.
+[h-pi-stuff-stack](./cursor/plugins/h-pi-stuff-stack) contains repository-specific skills for agents working on this project. It is not listed in the public Marketplace.
 
 ## Build an integration
 

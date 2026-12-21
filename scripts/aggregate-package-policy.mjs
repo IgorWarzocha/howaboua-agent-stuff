@@ -1,3 +1,9 @@
+export const aggregateDirs = new Set([
+	"pi/bundles/stuff",
+	"pi/bundles/skills",
+	"pi/bundles/extensions",
+]);
+
 export const bundleExcludedPackages = new Set([
 	"@howaboua/pi-agent-comms",
 	"@howaboua/pi-browser",

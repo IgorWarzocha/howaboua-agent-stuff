@@ -8,7 +8,9 @@ on:
       - '.changeset/*.md'
       - '.changesets-pending/*.md'
       # Include package removals: aggregate changesets are generated on main.
-      - 'packages/*/package.json'
+      - 'pi/extensions/*/package.json'
+      - 'pi/bundles/*/package.json'
+      - 'skills/*/package.json'
       - 'mcp/**/package.json'
 
 concurrency:
@@ -47,7 +49,9 @@ jobs:
             echo "mode=publish" >> "$GITHUB_OUTPUT"
           else
             # Aggregate-only version PRs can bump versions without deleting a note.
-            versions=$(git diff --no-renames --diff-filter=M --name-only -G '^  "version":' "$BEFORE" HEAD -- 'packages/*/package.json' 'mcp/*/package.json')
+            versions=$(git diff --no-renames --diff-filter=M --name-only -G '^  "version":' "$BEFORE" HEAD -- \
+              ':(glob)pi/extensions/*/package.json' ':(glob)pi/bundles/*/package.json' \
+              ':(glob)skills/*/package.json' 'mcp/*/package.json')
             if [ -n "$versions" ]; then echo "mode=publish" >> "$GITHUB_OUTPUT"; fi
           fi
       - name: Install versioning tools without builds

@@ -97,7 +97,67 @@
         "yaml": "2.9.1",
       },
     },
-    "packages/pi-agent-comms": {
+    "pi/bundles/extensions": {
+      "name": "@howaboua/pi-extensions",
+      "version": "0.0.121",
+      "dependencies": {
+        "@howaboua/pi-ask": "0.0.26",
+        "@howaboua/pi-better-skills-tool": "0.0.19",
+        "@howaboua/pi-cache-hit-predictor": "0.0.2",
+        "@howaboua/pi-github-watch": "0.0.14",
+        "@howaboua/pi-gpt-switcher": "0.1.10",
+        "@howaboua/pi-live-voice": "0.1.4",
+        "@howaboua/pi-reactions": "0.0.4",
+        "@howaboua/pi-shepherdr": "1.1.4",
+        "@howaboua/pi-suggestions": "0.0.6",
+        "@howaboua/pi-unicode-charts": "0.1.7",
+      },
+      "devDependencies": {
+        "@earendil-works/pi-coding-agent": "1.10.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-coding-agent": ">=1.10.0",
+        "@earendil-works/pi-tui": ">=1.10.0",
+      },
+    },
+    "pi/bundles/skills": {
+      "name": "@howaboua/pi-skills",
+      "version": "0.0.31",
+      "dependencies": {
+        "@howaboua/pi-skill-chrome-cdp": "0.0.6",
+        "@howaboua/pi-skill-code": "0.0.6",
+        "@howaboua/pi-skill-foundations": "0.0.5",
+        "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.11",
+      },
+    },
+    "pi/bundles/stuff": {
+      "name": "@howaboua/pi-stuff",
+      "version": "0.0.129",
+      "dependencies": {
+        "@howaboua/pi-ask": "0.0.26",
+        "@howaboua/pi-better-skills-tool": "0.0.19",
+        "@howaboua/pi-cache-hit-predictor": "0.0.2",
+        "@howaboua/pi-github-watch": "0.0.14",
+        "@howaboua/pi-gpt-switcher": "0.1.10",
+        "@howaboua/pi-live-voice": "0.1.4",
+        "@howaboua/pi-reactions": "0.0.4",
+        "@howaboua/pi-shepherdr": "1.1.4",
+        "@howaboua/pi-skill-chrome-cdp": "0.0.6",
+        "@howaboua/pi-skill-code": "0.0.6",
+        "@howaboua/pi-skill-foundations": "0.0.5",
+        "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.11",
+        "@howaboua/pi-suggestions": "0.0.6",
+        "@howaboua/pi-unicode-charts": "0.1.7",
+      },
+      "devDependencies": {
+        "@earendil-works/pi-coding-agent": "1.10.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-coding-agent": ">=1.10.0",
+        "@earendil-works/pi-tui": ">=1.10.0",
+      },
+    },
+    "pi/extensions/agent-comms": {
       "name": "@howaboua/pi-agent-comms",
       "version": "0.2.2",
       "dependencies": {
@@ -123,7 +183,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-ask": {
+    "pi/extensions/ask": {
       "name": "@howaboua/pi-ask",
       "version": "0.0.26",
       "dependencies": {
@@ -147,7 +207,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-better-skills-tool": {
+    "pi/extensions/better-skills-tool": {
       "name": "@howaboua/pi-better-skills-tool",
       "version": "0.0.19",
       "dependencies": {
@@ -170,7 +230,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-browser": {
+    "pi/extensions/browser": {
       "name": "@howaboua/pi-browser",
       "version": "0.0.20",
       "bin": {
@@ -197,7 +257,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-cache-hit-predictor": {
+    "pi/extensions/cache-hit-predictor": {
       "name": "@howaboua/pi-cache-hit-predictor",
       "version": "0.0.2",
       "devDependencies": {
@@ -210,7 +270,7 @@
         "@earendil-works/pi-tui": ">=1.10.0",
       },
     },
-    "packages/pi-chatgpt-sites": {
+    "pi/extensions/chatgpt-sites": {
       "name": "@howaboua/pi-chatgpt-sites",
       "version": "0.0.11",
       "dependencies": {
@@ -228,7 +288,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-chill": {
+    "pi/extensions/chill": {
       "name": "@howaboua/pi-chill",
       "version": "0.0.0",
       "devDependencies": {
@@ -243,7 +303,7 @@
         "@earendil-works/pi-tui": ">=1.10.0",
       },
     },
-    "packages/pi-codex-conversion": {
+    "pi/extensions/codex-conversion": {
       "name": "@howaboua/pi-codex-conversion",
       "version": "5.5.0",
       "dependencies": {
@@ -274,7 +334,7 @@
         "@earendil-works/pi-tui": ">=1.10.0",
       },
     },
-    "packages/pi-codex-guardian": {
+    "pi/extensions/codex-guardian": {
       "name": "@howaboua/pi-codex-guardian",
       "version": "0.0.4",
       "devDependencies": {
@@ -295,7 +355,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-codex-imagegen": {
+    "pi/extensions/codex-imagegen": {
       "name": "@howaboua/pi-codex-imagegen",
       "version": "0.0.21",
       "dependencies": {
@@ -320,7 +380,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-codex-provider": {
+    "pi/extensions/codex-provider": {
       "name": "@howaboua/pi-codex-provider",
       "version": "0.1.4",
       "dependencies": {
@@ -347,7 +407,7 @@
         "@earendil-works/pi-tui": ">=1.10.0",
       },
     },
-    "packages/pi-codex-web-run": {
+    "pi/extensions/codex-web-run": {
       "name": "@howaboua/pi-codex-web-run",
       "version": "0.0.15",
       "dependencies": {
@@ -372,7 +432,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-codex-wire": {
+    "pi/extensions/codex-wire": {
       "name": "@howaboua/pi-codex-wire",
       "version": "0.2.0",
       "devDependencies": {
@@ -389,30 +449,7 @@
         "@earendil-works/pi-coding-agent": ">=1.10.0",
       },
     },
-    "packages/pi-extensions": {
-      "name": "@howaboua/pi-extensions",
-      "version": "0.0.121",
-      "dependencies": {
-        "@howaboua/pi-ask": "0.0.26",
-        "@howaboua/pi-better-skills-tool": "0.0.19",
-        "@howaboua/pi-cache-hit-predictor": "0.0.2",
-        "@howaboua/pi-github-watch": "0.0.14",
-        "@howaboua/pi-gpt-switcher": "0.1.10",
-        "@howaboua/pi-live-voice": "0.1.4",
-        "@howaboua/pi-reactions": "0.0.4",
-        "@howaboua/pi-shepherdr": "1.1.4",
-        "@howaboua/pi-suggestions": "0.0.6",
-        "@howaboua/pi-unicode-charts": "0.1.7",
-      },
-      "devDependencies": {
-        "@earendil-works/pi-coding-agent": "1.10.0",
-      },
-      "peerDependencies": {
-        "@earendil-works/pi-coding-agent": ">=1.10.0",
-        "@earendil-works/pi-tui": ">=1.10.0",
-      },
-    },
-    "packages/pi-github-watch": {
+    "pi/extensions/github-watch": {
       "name": "@howaboua/pi-github-watch",
       "version": "0.0.14",
       "dependencies": {
@@ -436,7 +473,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-google-interactions-provider-beta": {
+    "pi/extensions/google-interactions-provider-beta": {
       "name": "@howaboua/pi-google-interactions-provider-beta",
       "version": "0.1.2",
       "dependencies": {
@@ -463,7 +500,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-gpt-switcher": {
+    "pi/extensions/gpt-switcher": {
       "name": "@howaboua/pi-gpt-switcher",
       "version": "0.1.10",
       "devDependencies": {
@@ -476,7 +513,7 @@
         "@earendil-works/pi-tui": ">=1.10.0",
       },
     },
-    "packages/pi-grok-tools": {
+    "pi/extensions/grok-tools": {
       "name": "@howaboua/pi-grok-tools",
       "version": "0.0.2",
       "devDependencies": {
@@ -491,7 +528,7 @@
         "@earendil-works/pi-tui": ">=1.10.0",
       },
     },
-    "packages/pi-live-voice": {
+    "pi/extensions/live-voice": {
       "name": "@howaboua/pi-live-voice",
       "version": "0.1.4",
       "dependencies": {
@@ -517,7 +554,7 @@
         "@earendil-works/pi-tui": ">=1.10.0",
       },
     },
-    "packages/pi-observatory": {
+    "pi/extensions/observatory": {
       "name": "@howaboua/pi-observatory",
       "version": "0.0.7",
       "bin": {
@@ -535,7 +572,7 @@
         "@earendil-works/pi-tui": ">=1.10.0",
       },
     },
-    "packages/pi-pet": {
+    "pi/extensions/pet": {
       "name": "@howaboua/pi-pet",
       "version": "0.1.14",
       "dependencies": {
@@ -567,7 +604,7 @@
         "@howaboua/pi-live-voice",
       ],
     },
-    "packages/pi-pulses": {
+    "pi/extensions/pulses": {
       "name": "@howaboua/pi-pulses",
       "version": "0.0.0",
       "dependencies": {
@@ -583,7 +620,7 @@
         "@howaboua/pi-shepherdr",
       ],
     },
-    "packages/pi-reactions": {
+    "pi/extensions/reactions": {
       "name": "@howaboua/pi-reactions",
       "version": "0.0.4",
       "dependencies": {
@@ -603,7 +640,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-sandbox": {
+    "pi/extensions/sandbox": {
       "name": "@howaboua/pi-sandbox",
       "version": "0.1.12",
       "dependencies": {
@@ -628,7 +665,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-shepherdr": {
+    "pi/extensions/shepherdr": {
       "name": "@howaboua/pi-shepherdr",
       "version": "1.1.4",
       "dependencies": {
@@ -655,64 +692,7 @@
         "@howaboua/pi-codex-conversion",
       ],
     },
-    "packages/pi-skill-chrome-cdp": {
-      "name": "@howaboua/pi-skill-chrome-cdp",
-      "version": "0.0.6",
-    },
-    "packages/pi-skill-code": {
-      "name": "@howaboua/pi-skill-code",
-      "version": "0.0.6",
-    },
-    "packages/pi-skill-foundations": {
-      "name": "@howaboua/pi-skill-foundations",
-      "version": "0.0.5",
-    },
-    "packages/pi-skill-harness-and-agent-engineering": {
-      "name": "@howaboua/pi-skill-harness-and-agent-engineering",
-      "version": "0.0.11",
-    },
-    "packages/pi-skill-omarchy-help": {
-      "name": "@howaboua/pi-skill-omarchy-help",
-      "version": "0.0.6",
-    },
-    "packages/pi-skills": {
-      "name": "@howaboua/pi-skills",
-      "version": "0.0.31",
-      "dependencies": {
-        "@howaboua/pi-skill-chrome-cdp": "0.0.6",
-        "@howaboua/pi-skill-code": "0.0.6",
-        "@howaboua/pi-skill-foundations": "0.0.5",
-        "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.11",
-      },
-    },
-    "packages/pi-stuff": {
-      "name": "@howaboua/pi-stuff",
-      "version": "0.0.129",
-      "dependencies": {
-        "@howaboua/pi-ask": "0.0.26",
-        "@howaboua/pi-better-skills-tool": "0.0.19",
-        "@howaboua/pi-cache-hit-predictor": "0.0.2",
-        "@howaboua/pi-github-watch": "0.0.14",
-        "@howaboua/pi-gpt-switcher": "0.1.10",
-        "@howaboua/pi-live-voice": "0.1.4",
-        "@howaboua/pi-reactions": "0.0.4",
-        "@howaboua/pi-shepherdr": "1.1.4",
-        "@howaboua/pi-skill-chrome-cdp": "0.0.6",
-        "@howaboua/pi-skill-code": "0.0.6",
-        "@howaboua/pi-skill-foundations": "0.0.5",
-        "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.11",
-        "@howaboua/pi-suggestions": "0.0.6",
-        "@howaboua/pi-unicode-charts": "0.1.7",
-      },
-      "devDependencies": {
-        "@earendil-works/pi-coding-agent": "1.10.0",
-      },
-      "peerDependencies": {
-        "@earendil-works/pi-coding-agent": ">=1.10.0",
-        "@earendil-works/pi-tui": ">=1.10.0",
-      },
-    },
-    "packages/pi-subdir-agents": {
+    "pi/extensions/subdir-agents": {
       "name": "@howaboua/pi-subdir-agents",
       "version": "0.0.12",
       "devDependencies": {
@@ -725,7 +705,7 @@
         "@earendil-works/pi-tui": ">=1.10.0",
       },
     },
-    "packages/pi-suggestions": {
+    "pi/extensions/suggestions": {
       "name": "@howaboua/pi-suggestions",
       "version": "0.0.6",
       "peerDependencies": {
@@ -734,7 +714,7 @@
         "@earendil-works/pi-tui": ">=1.10.0",
       },
     },
-    "packages/pi-unicode-charts": {
+    "pi/extensions/unicode-charts": {
       "name": "@howaboua/pi-unicode-charts",
       "version": "0.1.7",
       "devDependencies": {
@@ -747,6 +727,26 @@
         "@earendil-works/pi-coding-agent": ">=1.10.0",
         "@earendil-works/pi-tui": ">=1.10.0",
       },
+    },
+    "skills/chrome-cdp": {
+      "name": "@howaboua/pi-skill-chrome-cdp",
+      "version": "0.0.6",
+    },
+    "skills/code": {
+      "name": "@howaboua/pi-skill-code",
+      "version": "0.0.6",
+    },
+    "skills/foundations": {
+      "name": "@howaboua/pi-skill-foundations",
+      "version": "0.0.5",
+    },
+    "skills/harness-and-agent-engineering": {
+      "name": "@howaboua/pi-skill-harness-and-agent-engineering",
+      "version": "0.0.11",
+    },
+    "skills/omarchy-help": {
+      "name": "@howaboua/pi-skill-omarchy-help",
+      "version": "0.0.6",
     },
   },
   "packages": {
@@ -952,75 +952,75 @@
 
     "@howaboua/comms-viewer": ["@howaboua/comms-viewer@workspace:mcp/comms/viewer"],
 
-    "@howaboua/pi-agent-comms": ["@howaboua/pi-agent-comms@workspace:packages/pi-agent-comms"],
+    "@howaboua/pi-agent-comms": ["@howaboua/pi-agent-comms@workspace:pi/extensions/agent-comms"],
 
-    "@howaboua/pi-ask": ["@howaboua/pi-ask@workspace:packages/pi-ask"],
+    "@howaboua/pi-ask": ["@howaboua/pi-ask@workspace:pi/extensions/ask"],
 
-    "@howaboua/pi-better-skills-tool": ["@howaboua/pi-better-skills-tool@workspace:packages/pi-better-skills-tool"],
+    "@howaboua/pi-better-skills-tool": ["@howaboua/pi-better-skills-tool@workspace:pi/extensions/better-skills-tool"],
 
-    "@howaboua/pi-browser": ["@howaboua/pi-browser@workspace:packages/pi-browser"],
+    "@howaboua/pi-browser": ["@howaboua/pi-browser@workspace:pi/extensions/browser"],
 
-    "@howaboua/pi-cache-hit-predictor": ["@howaboua/pi-cache-hit-predictor@workspace:packages/pi-cache-hit-predictor"],
+    "@howaboua/pi-cache-hit-predictor": ["@howaboua/pi-cache-hit-predictor@workspace:pi/extensions/cache-hit-predictor"],
 
-    "@howaboua/pi-chatgpt-sites": ["@howaboua/pi-chatgpt-sites@workspace:packages/pi-chatgpt-sites"],
+    "@howaboua/pi-chatgpt-sites": ["@howaboua/pi-chatgpt-sites@workspace:pi/extensions/chatgpt-sites"],
 
-    "@howaboua/pi-chill": ["@howaboua/pi-chill@workspace:packages/pi-chill"],
+    "@howaboua/pi-chill": ["@howaboua/pi-chill@workspace:pi/extensions/chill"],
 
-    "@howaboua/pi-codex-conversion": ["@howaboua/pi-codex-conversion@workspace:packages/pi-codex-conversion"],
+    "@howaboua/pi-codex-conversion": ["@howaboua/pi-codex-conversion@workspace:pi/extensions/codex-conversion"],
 
-    "@howaboua/pi-codex-guardian": ["@howaboua/pi-codex-guardian@workspace:packages/pi-codex-guardian"],
+    "@howaboua/pi-codex-guardian": ["@howaboua/pi-codex-guardian@workspace:pi/extensions/codex-guardian"],
 
-    "@howaboua/pi-codex-imagegen": ["@howaboua/pi-codex-imagegen@workspace:packages/pi-codex-imagegen"],
+    "@howaboua/pi-codex-imagegen": ["@howaboua/pi-codex-imagegen@workspace:pi/extensions/codex-imagegen"],
 
-    "@howaboua/pi-codex-provider": ["@howaboua/pi-codex-provider@workspace:packages/pi-codex-provider"],
+    "@howaboua/pi-codex-provider": ["@howaboua/pi-codex-provider@workspace:pi/extensions/codex-provider"],
 
-    "@howaboua/pi-codex-web-run": ["@howaboua/pi-codex-web-run@workspace:packages/pi-codex-web-run"],
+    "@howaboua/pi-codex-web-run": ["@howaboua/pi-codex-web-run@workspace:pi/extensions/codex-web-run"],
 
-    "@howaboua/pi-codex-wire": ["@howaboua/pi-codex-wire@workspace:packages/pi-codex-wire"],
+    "@howaboua/pi-codex-wire": ["@howaboua/pi-codex-wire@workspace:pi/extensions/codex-wire"],
 
-    "@howaboua/pi-extensions": ["@howaboua/pi-extensions@workspace:packages/pi-extensions"],
+    "@howaboua/pi-extensions": ["@howaboua/pi-extensions@workspace:pi/bundles/extensions"],
 
-    "@howaboua/pi-github-watch": ["@howaboua/pi-github-watch@workspace:packages/pi-github-watch"],
+    "@howaboua/pi-github-watch": ["@howaboua/pi-github-watch@workspace:pi/extensions/github-watch"],
 
-    "@howaboua/pi-google-interactions-provider-beta": ["@howaboua/pi-google-interactions-provider-beta@workspace:packages/pi-google-interactions-provider-beta"],
+    "@howaboua/pi-google-interactions-provider-beta": ["@howaboua/pi-google-interactions-provider-beta@workspace:pi/extensions/google-interactions-provider-beta"],
 
-    "@howaboua/pi-gpt-switcher": ["@howaboua/pi-gpt-switcher@workspace:packages/pi-gpt-switcher"],
+    "@howaboua/pi-gpt-switcher": ["@howaboua/pi-gpt-switcher@workspace:pi/extensions/gpt-switcher"],
 
-    "@howaboua/pi-grok-tools": ["@howaboua/pi-grok-tools@workspace:packages/pi-grok-tools"],
+    "@howaboua/pi-grok-tools": ["@howaboua/pi-grok-tools@workspace:pi/extensions/grok-tools"],
 
-    "@howaboua/pi-live-voice": ["@howaboua/pi-live-voice@workspace:packages/pi-live-voice"],
+    "@howaboua/pi-live-voice": ["@howaboua/pi-live-voice@workspace:pi/extensions/live-voice"],
 
-    "@howaboua/pi-observatory": ["@howaboua/pi-observatory@workspace:packages/pi-observatory"],
+    "@howaboua/pi-observatory": ["@howaboua/pi-observatory@workspace:pi/extensions/observatory"],
 
-    "@howaboua/pi-pet": ["@howaboua/pi-pet@workspace:packages/pi-pet"],
+    "@howaboua/pi-pet": ["@howaboua/pi-pet@workspace:pi/extensions/pet"],
 
-    "@howaboua/pi-pulses": ["@howaboua/pi-pulses@workspace:packages/pi-pulses"],
+    "@howaboua/pi-pulses": ["@howaboua/pi-pulses@workspace:pi/extensions/pulses"],
 
-    "@howaboua/pi-reactions": ["@howaboua/pi-reactions@workspace:packages/pi-reactions"],
+    "@howaboua/pi-reactions": ["@howaboua/pi-reactions@workspace:pi/extensions/reactions"],
 
-    "@howaboua/pi-sandbox": ["@howaboua/pi-sandbox@workspace:packages/pi-sandbox"],
+    "@howaboua/pi-sandbox": ["@howaboua/pi-sandbox@workspace:pi/extensions/sandbox"],
 
-    "@howaboua/pi-shepherdr": ["@howaboua/pi-shepherdr@workspace:packages/pi-shepherdr"],
+    "@howaboua/pi-shepherdr": ["@howaboua/pi-shepherdr@workspace:pi/extensions/shepherdr"],
 
-    "@howaboua/pi-skill-chrome-cdp": ["@howaboua/pi-skill-chrome-cdp@workspace:packages/pi-skill-chrome-cdp"],
+    "@howaboua/pi-skill-chrome-cdp": ["@howaboua/pi-skill-chrome-cdp@workspace:skills/chrome-cdp"],
 
-    "@howaboua/pi-skill-code": ["@howaboua/pi-skill-code@workspace:packages/pi-skill-code"],
+    "@howaboua/pi-skill-code": ["@howaboua/pi-skill-code@workspace:skills/code"],
 
-    "@howaboua/pi-skill-foundations": ["@howaboua/pi-skill-foundations@workspace:packages/pi-skill-foundations"],
+    "@howaboua/pi-skill-foundations": ["@howaboua/pi-skill-foundations@workspace:skills/foundations"],
 
-    "@howaboua/pi-skill-harness-and-agent-engineering": ["@howaboua/pi-skill-harness-and-agent-engineering@workspace:packages/pi-skill-harness-and-agent-engineering"],
+    "@howaboua/pi-skill-harness-and-agent-engineering": ["@howaboua/pi-skill-harness-and-agent-engineering@workspace:skills/harness-and-agent-engineering"],
 
-    "@howaboua/pi-skill-omarchy-help": ["@howaboua/pi-skill-omarchy-help@workspace:packages/pi-skill-omarchy-help"],
+    "@howaboua/pi-skill-omarchy-help": ["@howaboua/pi-skill-omarchy-help@workspace:skills/omarchy-help"],
 
-    "@howaboua/pi-skills": ["@howaboua/pi-skills@workspace:packages/pi-skills"],
+    "@howaboua/pi-skills": ["@howaboua/pi-skills@workspace:pi/bundles/skills"],
 
-    "@howaboua/pi-stuff": ["@howaboua/pi-stuff@workspace:packages/pi-stuff"],
+    "@howaboua/pi-stuff": ["@howaboua/pi-stuff@workspace:pi/bundles/stuff"],
 
-    "@howaboua/pi-subdir-agents": ["@howaboua/pi-subdir-agents@workspace:packages/pi-subdir-agents"],
+    "@howaboua/pi-subdir-agents": ["@howaboua/pi-subdir-agents@workspace:pi/extensions/subdir-agents"],
 
-    "@howaboua/pi-suggestions": ["@howaboua/pi-suggestions@workspace:packages/pi-suggestions"],
+    "@howaboua/pi-suggestions": ["@howaboua/pi-suggestions@workspace:pi/extensions/suggestions"],
 
-    "@howaboua/pi-unicode-charts": ["@howaboua/pi-unicode-charts@workspace:packages/pi-unicode-charts"],
+    "@howaboua/pi-unicode-charts": ["@howaboua/pi-unicode-charts@workspace:pi/extensions/unicode-charts"],
 
     "@html-validate/stylish": ["@html-validate/stylish@6.1.0", "", {}, "sha512-ceNvF6/5hgvw/OrxXtdl2KurRVLN/Q/OkD/qminRRY/IIERmVaqJOpDF1nhRZMrOG/vyKKW0+Nxw6lSoHUP4Ow=="],
 

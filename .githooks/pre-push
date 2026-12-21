@@ -23,13 +23,13 @@ git fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main
 if [ "${SKIP_CHANGESET_CHECK:-}" != "1" ]; then
   bun run changeset:check
 fi
-codex=packages/pi-codex-conversion
+codex=pi/extensions/codex-conversion
 if ! git diff --quiet origin/main...HEAD -- "$codex/src/tools/code-mode/host-assets.ts" "$codex/scripts/code-mode"; then
   bun run --cwd "$codex" verify:code-mode-host-assets
 fi
 if [ "$allow_native_build" = true ] && [ -n "${NATIVE_BUILD_PENDING:-}" ]; then
   case "$NATIVE_BUILD_PENDING" in
-    codex) node packages/pi-live-voice/scripts/plan-grok-audio-binaries.mjs --check ;;
+    codex) node pi/extensions/live-voice/scripts/plan-grok-audio-binaries.mjs --check ;;
     grok) bun run --cwd "$codex" verify:codex-tool-binaries ;;
     *) echo "Expected NATIVE_BUILD_PENDING=codex or grok" >&2; exit 1 ;;
   esac

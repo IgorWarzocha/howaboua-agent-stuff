@@ -3,14 +3,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
+import { aggregateDirs } from "./aggregate-package-policy.mjs";
 
 const root = process.cwd();
 const base = process.env.CHANGED_BASE || process.argv[2] || "HEAD~1";
-const aggregatePackageDirs = new Set([
-	"packages/pi-stuff",
-	"packages/pi-skills",
-	"packages/pi-extensions",
-]);
 const diff = spawnSync(
 	"git",
 	["diff", "--name-only", "--no-renames", "-z", `${base}...HEAD`],
@@ -41,7 +37,7 @@ if (diff.status !== 0) {
 const files = diff.stdout.split("\0").filter(Boolean);
 const packageChanged = listWorkspaceDirs(root).some((dir) => {
 	if (
-		aggregatePackageDirs.has(dir) ||
+		aggregateDirs.has(dir) ||
 		!files.some(
 			(file) => file.startsWith(`${dir}/`) && file !== `${dir}/CHANGELOG.md`,
 		)

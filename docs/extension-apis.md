@@ -10,14 +10,14 @@ The examples are integration fragments, not a replacement orchestrator. Your ext
 
 | What you want | Load | What your extension supplies |
 |---|---|---|
-| A board in one Pi session | [Agent Comms Board](../packages/pi-agent-comms/docs/BOARD.md) | Nothing |
+| A board in one Pi session | [Agent Comms Board](../pi/extensions/agent-comms/docs/BOARD.md) | Nothing |
 | A board shared by your subagents | Agent Comms in each participating session with Board enabled | A `BoardAdapter`, member admission and authenticated routes |
-| Local notes, history and context rollover | [Agent Comms Notes](../packages/pi-agent-comms/docs/NOTES.md) | Nothing |
+| Local notes, history and context rollover | [Agent Comms Notes](../pi/extensions/agent-comms/docs/NOTES.md) | Nothing |
 | Shared notes | Agent Comms in the participants with Notes active | Notes context-sharing discovery, child binding and an authenticated family router |
 | A Pi tool usable from Code or Notebook | A normal Pi tool, with PCC present | Usually no extra registration. Use the Code Mode API for custom behavior |
-| Separate Pi workers with saved-session reuse | [Shepherdr](../packages/pi-shepherdr/README.md#worker-api) | A caller scope, worker keys, task request IDs and lifetime policy |
-| A local tool callable by realtime voice | [Pi Live Voice](../packages/pi-live-voice/README.md) | A `VoiceToolDefinition` |
-| A miniapp in Pi Live Voice's browser UI | [Pi Live Voice](../packages/pi-live-voice/README.md) | A static app and a state/event provider |
+| Separate Pi workers with saved-session reuse | [Shepherdr](../pi/extensions/shepherdr/README.md#worker-api) | A caller scope, worker keys, task request IDs and lifetime policy |
+| A local tool callable by realtime voice | [Pi Live Voice](../pi/extensions/live-voice/README.md) | A `VoiceToolDefinition` |
+| A miniapp in Pi Live Voice's browser UI | [Pi Live Voice](../pi/extensions/live-voice/README.md) | A static app and a state/event provider |
 
 **Without Shepherdr does not mean without an orchestrator.** Board and Notes do not find arbitrary agents, launch processes, invent membership or authenticate another extension's transport. Shepherdr is one consumer of these APIs, not a required process manager.
 
@@ -44,28 +44,28 @@ When switching to Agent Comms, update Shepherdr in controllers and workers toget
 
 | Import or protocol | Purpose | Contract |
 |---|---|---|
-| `@howaboua/pi-agent-comms/runtime` | Discover the loaded Board owner | [`runtime/index.ts`](../packages/pi-agent-comms/src/board/runtime/index.ts) |
-| `@howaboua/pi-agent-comms/integration` | Host adapter, envelopes, bindings and briefing helpers | [`integration.ts`](../packages/pi-agent-comms/src/board/integration.ts) |
-| `pi-notes-compaction:owner:v1` | Optional Notes projection discovery | [`bridge.ts`](../packages/pi-agent-comms/src/notes/bridge.ts) |
-| `@howaboua/pi-agent-comms/context-sharing` | Family identity, binding and routed notes/history | [`context-sharing.ts`](../packages/pi-agent-comms/src/notes/context-sharing.ts) |
-| `@howaboua/pi-agent-comms/saved-session` | Node-only saved-session reader | [`saved-session.mjs`](../packages/pi-agent-comms/src/notes/saved-session.mjs) |
-| `@howaboua/pi-agent-comms/saved-session-index` | Saved-session index helpers | [`saved-session-index.mjs`](../packages/pi-agent-comms/src/notes/saved-session-index.mjs) |
-| `@howaboua/pi-codex-wire/agent-relationship` | Typed Codex parent linkage and cache affinity discovery for subagent extensions | [`agent-relationship.ts`](../packages/pi-codex-wire/src/agent-relationship.ts) |
-| `@howaboua/pi-codex-conversion/agent-relationship` | Backwards-compatible re-export of `@howaboua/pi-codex-wire/agent-relationship` | [`agent-relationship.ts`](../packages/pi-codex-conversion/src/agent-relationship.ts) |
-| `@howaboua/pi-codex-conversion/compaction` | Context projection and ordered provider-compaction preparation | [`compaction.ts`](../packages/pi-codex-conversion/src/compaction.ts) |
-| `@howaboua/pi-codex-conversion/code-mode` | Custom nested-tool registration | [`code-mode.ts`](../packages/pi-codex-conversion/src/code-mode.ts) |
-| `@howaboua/pi-codex-conversion/code-mode-hooks` | Nested-call preflight and completion | [`code-mode-hooks.ts`](../packages/pi-codex-conversion/src/code-mode-hooks.ts) |
-| `@howaboua/pi-codex-conversion/code-mode-preflight` | Supported older preflight import | [`code-mode-preflight.ts`](../packages/pi-codex-conversion/src/code-mode-preflight.ts) |
-| `@howaboua/pi-codex-wire/developer-context` | Context briefings, toolkit discovery and provider preparation | [`developer-context.ts`](../packages/pi-codex-wire/src/developer-context.ts) |
-| `@howaboua/pi-codex-conversion/developer-messages` | Developer delivery, reminder annotation and context briefings | [`developer-messages.ts`](../packages/pi-codex-conversion/src/developer-messages.ts) |
-| `@howaboua/pi-codex-conversion/apply-patch-display` | Custom patch presentation | [`apply-patch-display.ts`](../packages/pi-codex-conversion/src/apply-patch-display.ts) |
-| `pi-codex-conversion:background-shells:query:v1` / `changed:v1` | Read-only live running background shell count per native Pi session ID | [`shell-lifecycle.ts`](../packages/pi-codex-conversion/src/extension/shell-lifecycle.ts) |
-| `@howaboua/pi-codex-provider/compaction` | The same compaction and projection protocol without the toolkit | [`compaction.ts`](../packages/pi-codex-provider/src/compaction.ts) |
-| `@howaboua/pi-pulses/runner/v1` | Source-only detached-worker protocol, not an npm import | [`integration.ts`](../packages/pi-pulses/integration.ts) |
-| `@howaboua/pi-live-voice/tools` | Register local voice tools (OpenAI Realtime and Grok) | [`tools.ts`](../packages/pi-live-voice/src/tools.ts) |
-| `@howaboua/pi-live-voice/realtime-voice` | Voice announcements | [`realtime-voice.ts`](../packages/pi-live-voice/src/realtime-voice.ts) |
-| `@howaboua/pi-live-voice/remote-app` | Register a browser miniapp | [`remote-app.ts`](../packages/pi-live-voice/src/remote-app.ts) |
-| `@howaboua/pi-live-voice/lan-service` | Request the session's LAN service | [`lan-service.ts`](../packages/pi-live-voice/src/lan-service.ts) |
+| `@howaboua/pi-agent-comms/runtime` | Discover the loaded Board owner | [`runtime/index.ts`](../pi/extensions/agent-comms/src/board/runtime/index.ts) |
+| `@howaboua/pi-agent-comms/integration` | Host adapter, envelopes, bindings and briefing helpers | [`integration.ts`](../pi/extensions/agent-comms/src/board/integration.ts) |
+| `pi-notes-compaction:owner:v1` | Optional Notes projection discovery | [`bridge.ts`](../pi/extensions/agent-comms/src/notes/bridge.ts) |
+| `@howaboua/pi-agent-comms/context-sharing` | Family identity, binding and routed notes/history | [`context-sharing.ts`](../pi/extensions/agent-comms/src/notes/context-sharing.ts) |
+| `@howaboua/pi-agent-comms/saved-session` | Node-only saved-session reader | [`saved-session.mjs`](../pi/extensions/agent-comms/src/notes/saved-session.mjs) |
+| `@howaboua/pi-agent-comms/saved-session-index` | Saved-session index helpers | [`saved-session-index.mjs`](../pi/extensions/agent-comms/src/notes/saved-session-index.mjs) |
+| `@howaboua/pi-codex-wire/agent-relationship` | Typed Codex parent linkage and cache affinity discovery for subagent extensions | [`agent-relationship.ts`](../pi/extensions/codex-wire/src/agent-relationship.ts) |
+| `@howaboua/pi-codex-conversion/agent-relationship` | Backwards-compatible re-export of `@howaboua/pi-codex-wire/agent-relationship` | [`agent-relationship.ts`](../pi/extensions/codex-conversion/src/agent-relationship.ts) |
+| `@howaboua/pi-codex-conversion/compaction` | Context projection and ordered provider-compaction preparation | [`compaction.ts`](../pi/extensions/codex-conversion/src/compaction.ts) |
+| `@howaboua/pi-codex-conversion/code-mode` | Custom nested-tool registration | [`code-mode.ts`](../pi/extensions/codex-conversion/src/code-mode.ts) |
+| `@howaboua/pi-codex-conversion/code-mode-hooks` | Nested-call preflight and completion | [`code-mode-hooks.ts`](../pi/extensions/codex-conversion/src/code-mode-hooks.ts) |
+| `@howaboua/pi-codex-conversion/code-mode-preflight` | Supported older preflight import | [`code-mode-preflight.ts`](../pi/extensions/codex-conversion/src/code-mode-preflight.ts) |
+| `@howaboua/pi-codex-wire/developer-context` | Context briefings, toolkit discovery and provider preparation | [`developer-context.ts`](../pi/extensions/codex-wire/src/developer-context.ts) |
+| `@howaboua/pi-codex-conversion/developer-messages` | Developer delivery, reminder annotation and context briefings | [`developer-messages.ts`](../pi/extensions/codex-conversion/src/developer-messages.ts) |
+| `@howaboua/pi-codex-conversion/apply-patch-display` | Custom patch presentation | [`apply-patch-display.ts`](../pi/extensions/codex-conversion/src/apply-patch-display.ts) |
+| `pi-codex-conversion:background-shells:query:v1` / `changed:v1` | Read-only live running background shell count per native Pi session ID | [`shell-lifecycle.ts`](../pi/extensions/codex-conversion/src/extension/shell-lifecycle.ts) |
+| `@howaboua/pi-codex-provider/compaction` | The same compaction and projection protocol without the toolkit | [`compaction.ts`](../pi/extensions/codex-provider/src/compaction.ts) |
+| `@howaboua/pi-pulses/runner/v1` | Source-only detached-worker protocol, not an npm import | [`integration.ts`](../pi/extensions/pulses/integration.ts) |
+| `@howaboua/pi-live-voice/tools` | Register local voice tools (OpenAI Realtime and Grok) | [`tools.ts`](../pi/extensions/live-voice/src/tools.ts) |
+| `@howaboua/pi-live-voice/realtime-voice` | Voice announcements | [`realtime-voice.ts`](../pi/extensions/live-voice/src/realtime-voice.ts) |
+| `@howaboua/pi-live-voice/remote-app` | Register a browser miniapp | [`remote-app.ts`](../pi/extensions/live-voice/src/remote-app.ts) |
+| `@howaboua/pi-live-voice/lan-service` | Request the session's LAN service | [`lan-service.ts`](../pi/extensions/live-voice/src/lan-service.ts) |
 
 The Pi Live Voice root also exports its local voice tool, remote-app, LAN-service and realtime-announcement helpers. PCC's root has additional [tool and tool-selection helpers](#additional-pcc-root-exports).
 
@@ -146,7 +146,7 @@ Use `runtime.execute(ctx, input, requestId)` for local Board operations. It retu
 
 The integration module exports `BindingSchema`, `parseBinding`, `binding`, `members`, `children`, `saveBinding`, `saveMember`, `removeMember`, `saveChild` and `rootBoardSetting`. These operate on Pi-owned session entries. They do not authenticate a peer or create a process.
 
-The [`BoardEnvelope` union](../packages/pi-agent-comms/src/board/protocol.ts) contains these operations:
+The [`BoardEnvelope` union](../pi/extensions/agent-comms/src/board/protocol.ts) contains these operations:
 
 | Operation | Fields beyond `operation` | Purpose |
 |---|---|---|
@@ -171,9 +171,9 @@ Archives live at `<owner folder>/.pi/agent-message-board.sqlite`. Existing `shep
 
 The browser viewer is read-only. It is not a membership, transport or posting API. A missing route must remain an explicit failure rather than opening another archive with a similar path.
 
-The integration module also exports `registerContextBriefing`, `recordContextBriefing`, `contextBriefingWindow` and `hasContextRollover`. These support Board's durable guidance across context windows. Their signatures and persistence rules live in [`context-briefing.ts`](../packages/pi-agent-comms/src/board/context-briefing.ts).
+The integration module also exports `registerContextBriefing`, `recordContextBriefing`, `contextBriefingWindow` and `hasContextRollover`. These support Board's durable guidance across context windows. Their signatures and persistence rules live in [`context-briefing.ts`](../pi/extensions/agent-comms/src/board/context-briefing.ts).
 
-See the package's [host integration reference](../packages/pi-agent-comms/INTEGRATION.md). Shepherdr's [`board` adapter](../packages/pi-shepherdr/src/board) is a concrete consumer, not a module another orchestrator needs to import.
+See the package's [host integration reference](../pi/extensions/agent-comms/INTEGRATION.md). Shepherdr's [`board` adapter](../pi/extensions/shepherdr/src/board) is a concrete consumer, not a module another orchestrator needs to import.
 
 ## Notes
 
@@ -252,7 +252,7 @@ Local replacements supersede remote reads of the same path. An append overlay re
 
 A cached result is valid for its recorded query and source. Do not expand an encrypted listing into searches that were never cached. In Code and Notebook, JavaScript receives receipts for protected results while the model receives the corresponding current-call encrypted output. Do not unwrap that output or reuse a previous call ID.
 
-The full provider adaptation contract is [PCC-INTEGRATION.md](../packages/pi-agent-comms/PCC-INTEGRATION.md).
+The full provider adaptation contract is [PCC-INTEGRATION.md](../pi/extensions/agent-comms/PCC-INTEGRATION.md).
 
 ## Connecting an ordinary subagent extension through Notes
 
@@ -260,7 +260,7 @@ Notes' `context-sharing` API does not depend on Shepherdr. It supplies family id
 
 ### Migrating from PCC's context-sharing API
 
-PCC 4.0.5 removed `@howaboua/pi-codex-conversion/context-sharing`. Update integrations to use the independent services below. Shared notes and history use Agent Comms Notes. Older Notes releases used the same `context-sharing` suffix under `@howaboua/pi-notes-compaction`. Native parent linkage and cache affinity now require [Pi Codex Provider](../packages/pi-codex-provider); the connector import remains in PCC.
+PCC 4.0.5 removed `@howaboua/pi-codex-conversion/context-sharing`. Update integrations to use the independent services below. Shared notes and history use Agent Comms Notes. Older Notes releases used the same `context-sharing` suffix under `@howaboua/pi-notes-compaction`. Native parent linkage and cache affinity now require [Pi Codex Provider](../pi/extensions/codex-provider); the connector import remains in PCC.
 
 | Previous API | Replacement |
 |---|---|
@@ -449,7 +449,7 @@ export function registerNestedExample(pi: ExtensionAPI, tool: ToolDefinition) {
 }
 ```
 
-This fragment assumes a tool name that is a JavaScript identifier. Use PCC's namespace support and documented translation for other names. A complete existing example is in [code-mode-extension](../packages/pi-codex-conversion/examples/code-mode-extension).
+This fragment assumes a tool name that is a JavaScript identifier. Use PCC's namespace support and documented translation for other names. A complete existing example is in [code-mode-extension](../pi/extensions/codex-conversion/examples/code-mode-extension).
 
 `registerCodeModeExtensionTools(pi, provider, options?)` returns `refresh()` and `unregister()`. The provider receives an optional `ExtensionContext` and returns definitions. `options.isActive(ctx)` gates availability. Keep returning the definitions when inactive, then call `refresh()` when the gate changes. Activation is also sampled at preparation boundaries; do not rewrite the prompt midway through an active run.
 
@@ -530,7 +530,7 @@ A `CodexContextBriefing` is `{ protocol: 1, id, owner, key, content }`, persiste
 
 ## Shepherdr workers
 
-The public [`WorkerService`](../packages/pi-shepherdr/worker-api.ts) contract is exported from `@howaboua/pi-shepherdr/worker-api`. Discover it synchronously through `@howaboua/pi-shepherdr/workers/v1/request`, emitting `{ protocol: "@howaboua/pi-shepherdr/workers/v1", accept(service) }`. No answer means unavailable. Use a type-only import when Shepherdr is optional, and discover again after reload.
+The public [`WorkerService`](../pi/extensions/shepherdr/worker-api.ts) contract is exported from `@howaboua/pi-shepherdr/worker-api`. Discover it synchronously through `@howaboua/pi-shepherdr/workers/v1/request`, emitting `{ protocol: "@howaboua/pi-shepherdr/workers/v1", accept(service) }`. No answer means unavailable. Use a type-only import when Shepherdr is optional, and discover again after reload.
 
 The service exposes `protocol`, a provider `id` and these methods:
 
@@ -547,7 +547,7 @@ Start and inspect require the caller's active TUI session after resource discove
 
 ### Pulses consumer
 
-[Pulses](../packages/pi-pulses/README.md) is private and source-only. Its [`connectPulseRunner(pi)`](../packages/pi-pulses/integration.ts) adapts this generic service. Pulses maps task and run IDs to worker keys and request IDs, chooses detached lifetime, and schedules only in non-worker TUI sessions. These policies belong to Pulses, not Shepherdr. Without a compatible service, Pulses retains definition authoring but cannot execute work. Old runner receipts require explicit manual recovery rather than automatic replay.
+[Pulses](../pi/extensions/pulses/README.md) is private and source-only. Its [`connectPulseRunner(pi)`](../pi/extensions/pulses/integration.ts) adapts this generic service. Pulses maps task and run IDs to worker keys and request IDs, chooses detached lifetime, and schedules only in non-worker TUI sessions. These policies belong to Pulses, not Shepherdr. Without a compatible service, Pulses retains definition authoring but cannot execute work. Old runner receipts require explicit manual recovery rather than automatic replay.
 
 ## Voice and browser integrations
 
@@ -559,7 +559,7 @@ These tools belong to the realtime voice model (OpenAI Realtime or Grok), not Pi
 
 Definitions are collected once at call start. Reloads or registration changes apply to the next call. Duplicate and reserved names fail collection. For OpenAI Realtime, `send_task` and `end_call` are reserved; for Grok, `send_task`, `end_the_call` and `work_landed` are reserved. A local `web_search` cannot coexist with enabled provider-native web search.
 
-See [local voice tools](../packages/pi-live-voice/docs/tools.md) for the exact schema and cancellation contract and its small clock example.
+See [local voice tools](../pi/extensions/live-voice/docs/tools.md) for the exact schema and cancellation contract and its small clock example.
 
 ### Realtime announcements
 
@@ -589,7 +589,7 @@ Pi Live Voice supports one active miniapp provider per session. Registering anot
 
 Pi Live Voice serves the app at `/_gippity/apps/<id>/` alongside the hosted `/_gippity/client.js` (`window.GippityRemote`) mini-SDK. State snapshots are replayed to reconnecting browsers; events are transient. Use the existing remote mini-SDK and server. Do not add a parallel web server to publish the same app.
 
-`ensureVoiceLan(pi, ctx)` (also exported as `ensureGippityLan`) from `@howaboua/pi-live-voice/lan-service` returns `Promise<{ running, urls }>` or throws if the service cannot provide a display URL. It requests the session-owned LAN service and is not merely a status read. [Pi Pet](../packages/pi-pet) is an existing consumer of these APIs.
+`ensureVoiceLan(pi, ctx)` (also exported as `ensureGippityLan`) from `@howaboua/pi-live-voice/lan-service` returns `Promise<{ running, urls }>` or throws if the service cannot provide a display URL. It requests the session-owned LAN service and is not merely a status read. [Pi Pet](../pi/extensions/pet) is an existing consumer of these APIs.
 
 ## Patch presentation and root helpers
 
@@ -599,7 +599,7 @@ Pi Live Voice serves the app at `/_gippity/apps/<id>/` alongside the hosted `/_g
 
 ### Additional PCC root exports
 
-The [root declaration](../packages/pi-codex-conversion/types/index.d.ts) also exports:
+The [root declaration](../pi/extensions/codex-conversion/types/index.d.ts) also exports:
 
 | Function | Purpose |
 |---|---|

@@ -5,13 +5,13 @@ on:
   push:
     branches-ignore: [main]
     paths:
-      - 'packages/pi-codex-conversion/src/tools/**/rust/**'
-      - 'packages/pi-codex-conversion/src/tools/rust/**'
-      - 'packages/pi-codex-conversion/src/tools/Cargo.toml'
-      - 'packages/pi-codex-conversion/src/tools/Cargo.lock'
-      - 'packages/pi-codex-conversion/scripts/build-apply-patch-binary.mjs'
-      - 'packages/pi-codex-conversion/scripts/build-changed-native-tool-binaries.mjs'
-      - 'packages/pi-codex-conversion/scripts/build-native-tool-binary.mjs'
+      - 'pi/extensions/codex-conversion/src/tools/**/rust/**'
+      - 'pi/extensions/codex-conversion/src/tools/rust/**'
+      - 'pi/extensions/codex-conversion/src/tools/Cargo.toml'
+      - 'pi/extensions/codex-conversion/src/tools/Cargo.lock'
+      - 'pi/extensions/codex-conversion/scripts/build-apply-patch-binary.mjs'
+      - 'pi/extensions/codex-conversion/scripts/build-changed-native-tool-binaries.mjs'
+      - 'pi/extensions/codex-conversion/scripts/build-native-tool-binary.mjs'
       - '.github/workflows/codex-tool-binaries.yml'
 
 concurrency:
@@ -37,7 +37,7 @@ jobs:
           node-version-file: .node-version
       - name: Select targets before starting platform runners
         id: targets
-        working-directory: packages/pi-codex-conversion
+        working-directory: pi/extensions/codex-conversion
         env:
           FALLBACK_BASE_REF: origin/${{ github.event.repository.default_branch }}
           FORCE_ALL_CODEX_TOOL_BUILDS: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
@@ -77,10 +77,10 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           target: ${{ matrix.rust_target }}
-          cache-workspaces: packages/pi-codex-conversion/src/tools
+          cache-workspaces: pi/extensions/codex-conversion/src/tools
           cache-key: ${{ matrix.platform_arch }}
       - name: Build bundled tools
-        working-directory: packages/pi-codex-conversion
+        working-directory: pi/extensions/codex-conversion
         shell: bash
         env:
           CMAKE_POLICY_VERSION_MINIMUM: '3.5'
@@ -96,7 +96,7 @@ jobs:
           for platform in ${{ matrix.platforms || matrix.platform_arch }}; do
             for tool in apply-patch view-image exec; do
               mkdir -p "tool-artifact/$tool/bin"
-              cp -R "packages/pi-codex-conversion/src/tools/$tool/bin/$platform" "tool-artifact/$tool/bin/"
+              cp -R "pi/extensions/codex-conversion/src/tools/$tool/bin/$platform" "tool-artifact/$tool/bin/"
             done
           done
       - uses: actions/upload-artifact@v7
@@ -122,7 +122,7 @@ jobs:
         with:
           pattern: codex-tool-binaries-*
           merge-multiple: true
-          path: packages/pi-codex-conversion/src/tools
+          path: pi/extensions/codex-conversion/src/tools
       - name: Commit bundled binaries
         env:
           BUILT_SHA: ${{ github.sha }}
@@ -133,7 +133,7 @@ jobs:
               echo "::error::Branch history changed during the native build; rerun on the current head."
               exit 1
             fi
-            targets=$(cd packages/pi-codex-conversion && BASE_SHA="$BUILT_SHA" HEAD_SHA="$1" node scripts/build-changed-native-tool-binaries.mjs --list)
+            targets=$(cd pi/extensions/codex-conversion && BASE_SHA="$BUILT_SHA" HEAD_SHA="$1" node scripts/build-changed-native-tool-binaries.mjs --list)
             if [ "$targets" != '[]' ]; then
               echo "::error::Native sources changed during the build; refusing to bundle stale binaries."
               exit 1
@@ -142,8 +142,8 @@ jobs:
           check_fresh HEAD
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          find packages/pi-codex-conversion/src/tools -path '*/bin/*' -type f ! -name '*.exe' ! -name '*.provenance.json' -exec chmod 755 {} +
-          git add packages/pi-codex-conversion/src/tools/*/bin
+          find pi/extensions/codex-conversion/src/tools -path '*/bin/*' -type f ! -name '*.exe' ! -name '*.provenance.json' -exec chmod 755 {} +
+          git add pi/extensions/codex-conversion/src/tools/*/bin
           if git diff --cached --quiet; then
             echo "No bundled binary changes."
             exit 0

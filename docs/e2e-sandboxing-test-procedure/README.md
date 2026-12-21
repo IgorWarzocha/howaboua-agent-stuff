@@ -4,10 +4,10 @@ Our E2E reviews pair an implementing agent with a dedicated sandbox reviewer. Th
 
 Two Pi extensions provide the machinery:
 
-- **[Pi Sandbox](../../packages/pi-sandbox/README.md)** (`@howaboua/pi-sandbox`) gives the reviewer the `sandbox` tool to create, start and stop VMs, run guest commands, read and write files, and inspect logs. It is built on Gondolin's QEMU microVMs. The reviewer controls it from the host.
-- **[Shepherdr](../../packages/pi-shepherdr/README.md)** (`@howaboua/pi-shepherdr`) gives the implementer the `agents` tool to spawn the `sandbox-reviewer` profile in Herdr, exchange messages and receive completion reports. The reviewer is another Pi agent, not a feature built into the VM.
+- **[Pi Sandbox](../../pi/extensions/sandbox/README.md)** (`@howaboua/pi-sandbox`) gives the reviewer the `sandbox` tool to create, start and stop VMs, run guest commands, read and write files, and inspect logs. It is built on Gondolin's QEMU microVMs. The reviewer controls it from the host.
+- **[Shepherdr](../../pi/extensions/shepherdr/README.md)** (`@howaboua/pi-shepherdr`) gives the implementer the `agents` tool to spawn the `sandbox-reviewer` profile in Herdr, exchange messages and receive completion reports. The reviewer is another Pi agent, not a feature built into the VM.
 
-[Agent Comms](../../packages/pi-agent-comms/README.md) provides both: [Board](../../packages/pi-agent-comms/docs/BOARD.md) holds shared findings and retest discussions, and [Notes](../../packages/pi-agent-comms/docs/NOTES.md) keeps resumable checkpoints as agents move through context windows.
+[Agent Comms](../../pi/extensions/agent-comms/README.md) provides both: [Board](../../pi/extensions/agent-comms/docs/BOARD.md) holds shared findings and retest discussions, and [Notes](../../pi/extensions/agent-comms/docs/NOTES.md) keeps resumable checkpoints as agents move through context windows.
 
 The review is driven by the branch diff. We do not have a fixed E2E suite that every change runs through. The reviewer builds scenarios and small probes around the changed workflows, then works with the implementer to reproduce failures and retest fixes.
 
@@ -74,7 +74,7 @@ Use the generated `pi-stuff-review/pi` launcher for guest agents. It preserves t
 
 The guest is not a live mirror. After a host fix, the reviewer stops its test agents, runs setup again and starts fresh processes against the replacement candidate. The VM's separate agent directory and test evidence survive candidate replacement.
 
-Image provisioning and prerequisites belong in [Pi Sandbox's repository-review guide](../../packages/pi-sandbox/README.md#review-this-repository). We do not bundle an image. Release acceptance must use the candidate's bundled native helpers without overrides. Check guest compatibility first and replace incompatible disposable guests rather than rebuilding helpers around them. Setup's authenticated response is a readiness check, not interactive acceptance.
+Image provisioning and prerequisites belong in [Pi Sandbox's repository-review guide](../../pi/extensions/sandbox/README.md#review-this-repository). We do not bundle an image. Release acceptance must use the candidate's bundled native helpers without overrides. Check guest compatibility first and replace incompatible disposable guests rather than rebuilding helpers around them. Setup's authenticated response is a readiness check, not interactive acceptance.
 
 ## How we drive the application
 
