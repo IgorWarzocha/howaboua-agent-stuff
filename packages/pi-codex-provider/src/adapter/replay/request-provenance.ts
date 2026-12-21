@@ -5,10 +5,14 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 
 // Pi converts custom messages to user messages but passes array blocks through.
 // Use fresh objects, never content or timestamps, as proof of their origin.
-const customBlocks = new WeakMap<object, string>();
+type CustomSource = "custom" | "branch-custom";
+const customBlocks = new WeakMap<
+	object,
+	{ source: CustomSource; text: string }
+>();
 const wireBlocks = new WeakMap<
 	object,
-	{ source: "custom" | "instructions"; text: string }
+	{ source: CustomSource | "instructions"; text: string }
 >();
 
 // Mixed persisted/transient custom types are ambiguous after context hooks.
@@ -25,8 +29,9 @@ export function persistedCustomTypes(
 	return persisted;
 }
 
-export function prepareRequestOnlyCustomMessage(
+export function prepareCustomMessage(
 	message: Extract<AgentMessage, { role: "custom" }>,
+	source: CustomSource,
 ): AgentMessage {
 	const content = message.content;
 	const text =
@@ -41,13 +46,13 @@ export function prepareRequestOnlyCustomMessage(
 		type: "text",
 		text,
 	};
-	customBlocks.set(block, text);
+	customBlocks.set(block, { source, text });
 	return { ...message, content: [block] };
 }
 
 export function recordCustomProjection(block: object, projected: object) {
-	const text = customBlocks.get(block);
-	if (text !== undefined) wireBlocks.set(projected, { source: "custom", text });
+	const proof = customBlocks.get(block);
+	if (proof) wireBlocks.set(projected, proof);
 }
 
 export function standingInstructionBlock(text: string) {
@@ -80,7 +85,7 @@ export function requestItemSource(item: unknown) {
 	if (!proof) return;
 	const content = [{ type: "input_text", text: proof.text }];
 	const expected =
-		proof.source === "custom"
+		proof.source !== "instructions"
 			? { role: "user", content }
 			: { type: "message", role: "developer", content };
 	return isDeepStrictEqual(item, expected) ? proof.source : undefined;

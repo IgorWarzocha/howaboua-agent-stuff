@@ -242,7 +242,7 @@ export function serializeMessagesToResponsesInput<TApi extends Api>(
 ): ResponsesInputItem[] {
 	const developerMessages = new CodexDeveloperMessageBridge();
 	const llmMessages = applyBlockImages(
-		convertToLlm(developerMessages.prepare(messages, true, model)),
+		convertToLlm(developerMessages.prepare(messages, true, model, "branch")),
 		options.blockImages ?? readBlockImagesSetting(),
 	);
 	const transcriptMessages: Message[] = [

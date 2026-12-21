@@ -157,7 +157,7 @@ function retainedRealUserMessage(
 		!isRecord(item) ||
 		(item["type"] !== undefined && item["type"] !== "message") ||
 		item["role"] !== "user" ||
-		requestItemSource(item) === "custom" ||
+		requestItemSource(item) !== undefined ||
 		!Array.isArray(item["content"])
 	)
 		return undefined;
