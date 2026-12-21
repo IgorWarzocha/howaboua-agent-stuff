@@ -1,0 +1,41 @@
+// Only account-level summaries cross the provider's admin boundary.
+import {
+	arr,
+	bool,
+	int,
+	num,
+	obj,
+	oneOf,
+	str,
+	type Static,
+} from "@earendil-works/pi-roam/v1";
+export const ResetSettings = obj({
+	signIn: str(),
+	revision: int(),
+	enabled: bool(),
+	minutes: oneOf("5", "15", "30", "60"),
+});
+export type ResetSettings = Static<typeof ResetSettings>;
+export const QuotaSummary = obj({
+	plan: str(),
+	windows: arr(obj({ name: str(), minutes: num(), used: num(), reset: num() })),
+	available: int(),
+	expires: arr(num()),
+});
+export type QuotaSummary = Static<typeof QuotaSummary>;
+export const quotaEnglish = {
+	refreshUsage: "Check Codex usage",
+	quotaPlan: "Plan",
+	quotaResets: "Reset credits",
+	quotaExpires: "Expires",
+	quotaUnknown: "Unavailable",
+	quotaUsed: "used",
+	quotaReset: "Resets",
+	quotaMinutes: "min",
+	autoRedeem: "Auto-redeem resets",
+	autoRedeemLine:
+		"While the Roam server is running, redeem each expiring reset credit even if quota remains. Enabling this inside the selected window can spend a credit immediately.",
+	beforeExpiry: "Before expiry",
+	quotaUnavailable:
+		"Could not check Codex usage. Check your subscription sign-in and try again.",
+} as const;

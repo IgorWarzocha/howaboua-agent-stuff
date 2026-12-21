@@ -1,26 +1,42 @@
 // Texts people read in howaboua.openai-responses (Howaboua Codex).
 
+import { usageEnglish } from "./usage-report.ts";
+import { quotaEnglish } from "./quota-contract.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 
 export const messages = openaiResponsesPlugin.messages({
 	en: {
+		...quotaEnglish,
+		...usageEnglish,
+		persistent: "Persistent",
+		persistentPaused: "Persistent paused",
+		persistentFailed:
+			"Could not change Persistent mode. Stop the turn and select GPT-6.3 Astra on Codex.",
+		manageUsage: "Manage quota and resets",
+		diagnostics: "Codex diagnostics",
+		downloadDiagnostics: "Download Codex diagnostics",
+		status: "Status",
+		statusLog: "Status + log",
 		kindTitle: "Howaboua Codex",
 		tickRead: "Read",
 		tickUse: "Use",
 		tickManage: "Manage",
 		tickEdit: "Edit",
-		oauthLabel: "OpenAI (ChatGPT Plus/Pro)",
+		oauthLabel: "Sign in with ChatGPT",
 		apiKeyLabel: "OpenAI API key",
 		finishSignIn: "Finish signing in first.",
 		signInAgainAction: "Sign in again",
 		models: "Models",
 		mode: "Mode",
-		modeCodex: "Codex (subscription / WebSocket)",
+		modeCodex: "Codex (ChatGPT subscription)",
 		modeDirect: "Direct OpenAI Responses",
 		subagentHeaders: "Codex subagent headers",
 		subagentHeadersLine:
 			"Send subagent relationship and cache affinity headers while preserving session identity.",
 		openaiControls: "OpenAI controls",
+		daybreak: "Daybreak",
+		daybreakLine:
+			"Use Daybreak without changing models. Requests stop if your Codex account cannot confirm access for the selected model.",
 		verbosity: "Verbosity",
 		verbosityLine:
 			"Preferred answer detail sent without changing reasoning effort.",

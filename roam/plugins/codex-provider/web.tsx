@@ -36,12 +36,20 @@ import type {
 	VerbosityScope,
 } from "./contract.ts";
 import { OpenAIResponsesKind } from "./contract.ts";
+import { usagePane } from "./usage-pane.tsx";
+import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import { QuotaSettings } from "./quota-web.tsx";
+import { registerDiagnostics } from "./diagnostic-web.tsx";
+import { persistentControl } from "./persistent-web.tsx";
 import { messages } from "./messages.ts";
 
 const FLOW = flowOf(OpenAIResponsesKind);
 const PROVIDER_NAME = "Howaboua Codex";
 
 export default defineFacet((_host, self) => {
+	registerDiagnostics(self);
+	persistentControl(self);
+	self.contribute(SessionParts, [usagePane]);
 	thingPage(self, OpenAIResponsesKind, {
 		title: messages.message("kindTitle"),
 		icon: BoltIcon,
@@ -101,6 +109,9 @@ function ResponsesSettings({
 	const action = useAction(held);
 
 	if (!info) return null;
+	const direct = mode === "direct";
+	const codexLike =
+		mode === "codex" || (direct && options?.codexFeatures === true);
 
 	const modeOptions: readonly { value: ResponsesMode; label: string }[] = [
 		{ value: "codex", label: t("modeCodex") },
@@ -148,7 +159,7 @@ function ResponsesSettings({
 				{models ? (
 					<ModelsRow models={models.rows} providerName={info.providerName} />
 				) : null}
-				{subagentHeaders !== undefined ? (
+				{codexLike && subagentHeaders !== undefined ? (
 					<SwitchRow
 						checked={subagentHeaders}
 						description={t("subagentHeadersLine")}
@@ -164,10 +175,51 @@ function ResponsesSettings({
 					/>
 				) : null}
 			</RowList>
+			{mode === "codex" &&
+			info.method === "oauth" &&
+			info.status === "signedIn" ? (
+				<QuotaSettings held={held} readOnly={readOnly} />
+			) : null}
 			{options ? (
 				<>
 					<RowHeading>{t("openaiControls")}</RowHeading>
 					<RowList>
+						<PickRow
+							label={t("diagnostics")}
+							options={
+								[
+									{ value: "off", label: t("fastOff") },
+									{ value: "status", label: t("status") },
+									{ value: "status-and-log", label: t("statusLog") },
+								] as const
+							}
+							value={options.cacheDiagnostics}
+							pending={action.pending}
+							presentation="dropdown"
+							onPick={
+								edit
+									? (level) =>
+											void action.run((ctx) =>
+												edit.setDiagnostics({ level }, ctx),
+											)
+									: undefined
+							}
+						/>
+						{mode === "codex" ? (
+							<SwitchRow
+								checked={options.daybreak}
+								description={t("daybreakLine")}
+								label={t("daybreak")}
+								onChange={
+									edit
+										? (enabled) =>
+												void action.run((ctx) =>
+													edit.setDaybreak({ enabled }, ctx),
+												)
+										: undefined
+								}
+							/>
+						) : null}
 						<PickRow
 							description={t("verbosityLine")}
 							label={t("verbosity")}
@@ -184,128 +236,138 @@ function ResponsesSettings({
 							presentation="dropdown"
 							value={options.verbosity}
 						/>
-						<PickRow
-							description={t("verbosityScopeLine")}
-							label={t("verbosityScope")}
-							onPick={
-								edit
-									? (scope) =>
-											void action.run((ctx) =>
-												edit.setVerbosityScope({ scope }, ctx),
-											)
-									: undefined
-							}
-							options={scopeOptions}
-							pending={action.pending}
-							presentation="dropdown"
-							value={options.verbosityScope}
-						/>
-						<SwitchRow
-							checked={options.codexFeatures}
-							description={t("codexFeaturesLine")}
-							label={t("codexFeatures")}
-							onChange={
-								edit
-									? (enabled) =>
-											void action.run((ctx) =>
-												edit.setCodexFeatures({ enabled }, ctx),
-											)
-									: undefined
-							}
-						/>
-						<SwitchRow
-							checked={options.proxyResponsesLite}
-							description={t("proxyResponsesLiteLine")}
-							label={t("proxyResponsesLite")}
-							onChange={
-								edit
-									? (enabled) =>
-											void action.run((ctx) =>
-												edit.setProxyResponsesLite({ enabled }, ctx),
-											)
-									: undefined
-							}
-						/>
+						{direct && !options.codexFeatures ? (
+							<PickRow
+								description={t("verbosityScopeLine")}
+								label={t("verbosityScope")}
+								onPick={
+									edit
+										? (scope) =>
+												void action.run((ctx) =>
+													edit.setVerbosityScope({ scope }, ctx),
+												)
+										: undefined
+								}
+								options={scopeOptions}
+								pending={action.pending}
+								presentation="dropdown"
+								value={options.verbosityScope}
+							/>
+						) : null}
+						{direct ? (
+							<SwitchRow
+								checked={options.codexFeatures}
+								description={t("codexFeaturesLine")}
+								label={t("codexFeatures")}
+								onChange={
+									edit
+										? (enabled) =>
+												void action.run((ctx) =>
+													edit.setCodexFeatures({ enabled }, ctx),
+												)
+										: undefined
+								}
+							/>
+						) : null}
+						{direct && options.codexFeatures ? (
+							<SwitchRow
+								checked={options.proxyResponsesLite}
+								description={t("proxyResponsesLiteLine")}
+								label={t("proxyResponsesLite")}
+								onChange={
+									edit
+										? (enabled) =>
+												void action.run((ctx) =>
+													edit.setProxyResponsesLite({ enabled }, ctx),
+												)
+										: undefined
+								}
+							/>
+						) : null}
 					</RowList>
-					<RowHeading>{t("fastMode")}</RowHeading>
-					<RowList>
-						<PickRow
-							description={t("fastAstraLine")}
-							label={t("fastAstra")}
-							onPick={
-								edit
-									? (tier) =>
-											void action.run((ctx) =>
-												edit.setFast({ family: "astra", tier }, ctx),
-											)
-									: undefined
-							}
-							options={fastOptions}
-							pending={action.pending}
-							presentation="dropdown"
-							value={options.fast.astra}
-						/>
-						<PickRow
-							label={t("fastSol")}
-							onPick={
-								edit
-									? (tier) =>
-											void action.run((ctx) =>
-												edit.setFast({ family: "sol", tier }, ctx),
-											)
-									: undefined
-							}
-							options={fastOptions}
-							pending={action.pending}
-							presentation="dropdown"
-							value={options.fast.sol}
-						/>
-						<PickRow
-							label={t("fastTerra")}
-							onPick={
-								edit
-									? (tier) =>
-											void action.run((ctx) =>
-												edit.setFast({ family: "terra", tier }, ctx),
-											)
-									: undefined
-							}
-							options={fastOptions}
-							pending={action.pending}
-							presentation="dropdown"
-							value={options.fast.terra}
-						/>
-						<PickRow
-							label={t("fastLuna")}
-							onPick={
-								edit
-									? (tier) =>
-											void action.run((ctx) =>
-												edit.setFast({ family: "luna", tier }, ctx),
-											)
-									: undefined
-							}
-							options={fastOptions}
-							pending={action.pending}
-							presentation="dropdown"
-							value={options.fast.luna}
-						/>
-						<PickRow
-							label={t("fastOther")}
-							onPick={
-								edit
-									? (tier) =>
-											void action.run((ctx) =>
-												edit.setFast({ family: "other", tier }, ctx),
-											)
-									: undefined
-							}
-							options={fastOptions}
-							pending={action.pending}
-							presentation="dropdown"
-							value={options.fast.other}
-						/>
-					</RowList>
+					{codexLike ? (
+						<>
+							<RowHeading>{t("fastMode")}</RowHeading>
+							<RowList>
+								<PickRow
+									description={t("fastAstraLine")}
+									label={t("fastAstra")}
+									onPick={
+										edit
+											? (tier) =>
+													void action.run((ctx) =>
+														edit.setFast({ family: "astra", tier }, ctx),
+													)
+											: undefined
+									}
+									options={fastOptions}
+									pending={action.pending}
+									presentation="dropdown"
+									value={options.fast.astra}
+								/>
+								<PickRow
+									label={t("fastSol")}
+									onPick={
+										edit
+											? (tier) =>
+													void action.run((ctx) =>
+														edit.setFast({ family: "sol", tier }, ctx),
+													)
+											: undefined
+									}
+									options={fastOptions}
+									pending={action.pending}
+									presentation="dropdown"
+									value={options.fast.sol}
+								/>
+								<PickRow
+									label={t("fastTerra")}
+									onPick={
+										edit
+											? (tier) =>
+													void action.run((ctx) =>
+														edit.setFast({ family: "terra", tier }, ctx),
+													)
+											: undefined
+									}
+									options={fastOptions}
+									pending={action.pending}
+									presentation="dropdown"
+									value={options.fast.terra}
+								/>
+								<PickRow
+									label={t("fastLuna")}
+									onPick={
+										edit
+											? (tier) =>
+													void action.run((ctx) =>
+														edit.setFast({ family: "luna", tier }, ctx),
+													)
+											: undefined
+									}
+									options={fastOptions}
+									pending={action.pending}
+									presentation="dropdown"
+									value={options.fast.luna}
+								/>
+								<PickRow
+									label={t("fastOther")}
+									onPick={
+										edit
+											? (tier) =>
+													void action.run((ctx) =>
+														edit.setFast({ family: "other", tier }, ctx),
+													)
+											: undefined
+									}
+									options={fastOptions}
+									pending={action.pending}
+									presentation="dropdown"
+									value={options.fast.other}
+								/>
+							</RowList>
+						</>
+					) : null}
 				</>
 			) : null}
 			{manage ? (

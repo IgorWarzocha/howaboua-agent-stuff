@@ -9,9 +9,12 @@ import {
 	oneOf,
 	type Static,
 	str,
+	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { CacheDiagnostics } from "./diagnostic-contract.ts";
+import { ResetSettings, QuotaSummary } from "./quota-contract.ts";
 import { messages } from "./messages.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 
@@ -55,6 +58,8 @@ export type FastModeConfig = Static<typeof FastModeConfig>;
 
 /** Request options persisted separately from `StoredConfig` v2. */
 export const OpenAIOptions = obj({
+	daybreak: bool(),
+	cacheDiagnostics: CacheDiagnostics,
 	verbosity: CodexVerbosity,
 	verbosityScope: VerbosityScope,
 	fast: FastModeConfig,
@@ -75,9 +80,14 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 		mode: ResponsesMode,
 		subagentHeaders: bool(),
 		options: OpenAIOptions,
+		resets: ResetSettings,
 	},
 	methods: {
+		setResets: method(ResetSettings, ResetSettings),
+		refreshUsage: method(obj({}), QuotaSummary),
+		setDiagnostics: method(obj({ level: CacheDiagnostics }), CacheDiagnostics),
 		setMode: method(obj({ mode: ResponsesMode }), ResponsesMode),
+		setDaybreak: method(obj({ enabled: bool() }), bool()),
 		setSubagentHeaders: method(obj({ enabled: bool() }), bool()),
 		setVerbosity: method(obj({ verbosity: CodexVerbosity }), CodexVerbosity),
 		setVerbosityScope: method(obj({ scope: VerbosityScope }), VerbosityScope),
@@ -92,6 +102,17 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 		setProxyResponsesLite: method(obj({ enabled: bool() }), bool()),
 	},
 	ticks: {
+		route: {
+			label: messages.message("tickRead"),
+			for: "agents",
+			atLeast: viewer,
+			gives: ["mode"],
+		},
+		manageUsage: {
+			label: messages.message("manageUsage"),
+			for: "people",
+			gives: ["resets", "setResets", "refreshUsage"],
+		},
 		edit: {
 			label: messages.message("tickEdit"),
 			atLeast: editor,
@@ -100,6 +121,8 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 				"subagentHeaders",
 				"options",
 				"setMode",
+				"setDaybreak",
+				"setDiagnostics",
 				"setSubagentHeaders",
 				"setVerbosity",
 				"setVerbosityScope",

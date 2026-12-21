@@ -22,4 +22,3 @@ export const CODEX_RESPONSE_STATUSES = new Set([
 	"in_progress",
 ]);
 export const WEBSOCKET_MESSAGE_TOO_BIG_CLOSE_CODE = 1009;
-export const OPENAI_PROMPT_CACHE_KEY_MAX_LENGTH = 64;

@@ -15,6 +15,7 @@ import {
 	obj,
 	oneOf,
 	type PiRoamPrincipal,
+	type Self,
 	str,
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
@@ -55,6 +56,14 @@ import {
 	OpenAIResponsesKind,
 	ResponsesMode,
 } from "./contract.ts";
+import { subscriptionModels } from "./daybreak-models.ts";
+import {
+	QuotaRegistry,
+	QuotaRunner,
+	serveQuota,
+	runQuota,
+	currentResets,
+} from "./quota-server.ts";
 import { messages } from "./messages.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 
@@ -107,9 +116,24 @@ const OptionsValue = openaiResponsesPlugin.thingValue(
 	OpenAIResponsesKind,
 	"options",
 	{
-		version: 1,
+		version: 3,
 		schema: OpenAIOptions,
 		empty: DEFAULT_OPENAI_OPTIONS,
+		migrate(old, from) {
+			if (
+				(from !== 1 && from !== 2) ||
+				!old ||
+				typeof old !== "object" ||
+				Array.isArray(old)
+			)
+				throw new Error("Invalid Codex options migration");
+			return {
+				...DEFAULT_OPENAI_OPTIONS,
+				...old,
+				...(from === 1 ? { daybreak: false } : {}),
+				cacheDiagnostics: "off" as const,
+			};
+		},
 	},
 );
 
@@ -167,7 +191,120 @@ async function adoptAndSave(
 	return { secretToken, method, mode };
 }
 
+function providerAccess(
+	objSelf: Self<PiRoamPrincipal>,
+	thing: OpenAIResponsesId,
+) {
+	const config = StoredConfig.at(objSelf, thing);
+	const options = OptionsValue.at(objSelf, thing);
+	const runtime = objSelf.registry(ServerRuntime);
+	const secrets = objSelf.get(Secrets, {});
+	const authorize = async (ctx: Ctx<PiRoamPrincipal>) => {
+		const cfg = config.value.value;
+		if (!cfg.secretToken)
+			throw invalid("args", messages.message("signInAgain").key);
+		const pi = await loadProvider(stockIdForMode(cfg.mode));
+		if (!pi)
+			throw new Error(
+				`howaboua.openai-responses: missing pi-ai provider ${stockIdForMode(cfg.mode)}`,
+			);
+		const row: CredentialRow = {
+			secrets,
+			host: runtime.value.host,
+			async step<T>(
+				decide: (current: StoredCredential | undefined) => {
+					readonly answer: T;
+					readonly change?: CredentialChange;
+				},
+				context: Parameters<CredentialRow["step"]>[1],
+			) {
+				let answer!: T;
+				await row.host.root(
+					(stepCtx) =>
+						config.update((draft) => {
+							const decision = decide({
+								thing,
+								token: draft.secretToken,
+								method: draft.method,
+								failedAt: draft.failedAt as EpochMs,
+								holder: draft.holder,
+							});
+							answer = decision.answer;
+							if (decision.change) {
+								if (decision.change.method !== undefined)
+									draft.method = decision.change.method;
+								if (decision.change.holder !== undefined)
+									draft.holder = decision.change.holder;
+								if (decision.change.failedAt !== undefined)
+									draft.failedAt = decision.change.failedAt;
+							}
+							return draft;
+						}, stepCtx),
+					context,
+				);
+				return answer;
+			},
+			settleLater: (token, change) =>
+				row.host.root(
+					async (background) =>
+						(await background.get(RefreshSettlement, { thing })).settle(
+							{ token, change },
+							background,
+						),
+					BACKGROUND_CONTEXT,
+				),
+			models: async () =>
+				cfg.mode === "codex" ? subscriptionModels(pi) : pi.getModels(),
+		};
+		const res = await authorizeStored(
+			{
+				thing,
+				token: cfg.secretToken,
+				method: cfg.method,
+				failedAt: cfg.failedAt as EpochMs,
+				holder: cfg.holder,
+			},
+			pi,
+			row,
+			ctx,
+		);
+		const opts = options.value.value;
+		return {
+			...res,
+			auth: {
+				...res.auth,
+				headers: {
+					...res.auth.headers,
+					"x-howaboua-openai-mode": cfg.mode,
+					"x-howaboua-openai-diagnostics": opts.cacheDiagnostics,
+					"x-howaboua-openai-daybreak":
+						opts.daybreak && cfg.mode === "codex" ? "1" : "0",
+					"x-howaboua-openai-subagent": cfg.subagentHeaders ? "1" : "0",
+					"x-howaboua-openai-verbosity": opts.verbosity,
+					"x-howaboua-openai-verbosity-scope": opts.verbosityScope,
+					"x-howaboua-openai-fast": encodeFastHeader(opts.fast),
+					"x-howaboua-openai-codex-features": opts.codexFeatures ? "1" : "0",
+					"x-howaboua-openai-responses-lite": opts.proxyResponsesLite
+						? "1"
+						: "0",
+				},
+			},
+		};
+	};
+
+	return { config, options, authorize };
+}
 export default defineFacet((host, self) => {
+	serveQuota(host);
+	host.serve(QuotaRunner, ({ thing }, localSelf) => {
+		const { config, authorize } = providerAccess(localSelf, thing);
+		return runQuota(
+			localSelf,
+			thing,
+			config.value,
+			async (ctx) => (await authorize(ctx)).auth.apiKey,
+		);
+	});
 	host.serve(RefreshSettlement, ({ thing }, localSelf) => {
 		const config = StoredConfig.at(localSelf, thing);
 		return {
@@ -194,7 +331,11 @@ export default defineFacet((host, self) => {
 		const load = async (mode: ResponsesMode) => {
 			modeByThing.set(provider, mode);
 			const stock = await loadProvider(stockIdForMode(mode));
-			stockModels.set((stock?.getModels() ?? []).map((m) => modelInfo(m)));
+			const models =
+				stock && mode === "codex"
+					? subscriptionModels(stock)
+					: stock?.getModels();
+			stockModels.set((models ?? []).map((m) => modelInfo(m)));
 		};
 		localSelf.open(
 			() => load(modeByThing.get(provider) ?? "codex"),
@@ -262,7 +403,11 @@ export default defineFacet((host, self) => {
 				const primary = stockIdForMode(modeByThing.get(provider) ?? "codex");
 				const fallback = primary === "openai-codex" ? "openai" : "openai-codex";
 				const stock = await loadProvider(primary);
-				const found = stock?.getModels().find((m) => m.id === modelId);
+				const models =
+					stock && primary === "openai-codex"
+						? subscriptionModels(stock)
+						: stock?.getModels();
+				const found = models?.find((m) => m.id === modelId);
 				if (found) return modelDefinition(found);
 				const other = await loadProvider(fallback);
 				const otherFound = other?.getModels().find((m) => m.id === modelId);
@@ -294,21 +439,34 @@ export default defineFacet((host, self) => {
 		},
 		deleted: async (thing, ctx) => {
 			modeByThing.delete(thing);
+			await (await ctx.get(QuotaRegistry, {})).remove({ thing }, ctx);
 			const secrets = await ctx.get(Secrets, {});
 			await secrets.keepOnly({ thing, tokens: [] }, ctx);
 		},
 		implement: ({ thing, caller, self: objSelf }) => {
-			const config = StoredConfig.at(objSelf, thing);
+			const { config, options, authorize } = providerAccess(objSelf, thing);
 			const promptCache = PromptCacheValue.at(objSelf, thing);
-			const options = OptionsValue.at(objSelf, thing);
-			const runtime = objSelf.registry(ServerRuntime);
-			const secrets = objSelf.get(Secrets, {});
+			const registry = objSelf.get(QuotaRegistry, {});
+			const runner = objSelf.get(QuotaRunner, { thing });
 			const offered = objSelf.get(OpenAIModelsOffered, { provider: thing });
 			objSelf.open(
 				(ctx) => offered.setMode({ mode: config.value.value.mode }, ctx),
 				() => {},
 			);
 			return {
+				resets: () =>
+					objSelf.derive([config.value, registry.settings], ([cfg, settings]) =>
+						currentResets(thing, cfg, settings),
+					),
+				setResets: (settings, ctx) => runner.configure(settings, ctx),
+				refreshUsage: (_, ctx) => runner.refresh({}, ctx),
+				setDiagnostics: async ({ level }, ctx) => {
+					await options.update((draft) => {
+						draft.cacheDiagnostics = level;
+						return draft;
+					}, ctx);
+					return level;
+				},
 				info: objSelf.derive([config.value], ([cfg]): ModelProviderInfo => ({
 					providerType: stockIdForMode(cfg.mode) as ProviderTypeId,
 					providerName: PROVIDER_NAME,
@@ -337,6 +495,13 @@ export default defineFacet((host, self) => {
 					}, ctx);
 					await offered.setMode({ mode }, ctx);
 					return mode;
+				},
+				setDaybreak: async ({ enabled }, ctx) => {
+					await options.update((draft) => {
+						draft.daybreak = enabled;
+						return draft;
+					}, ctx);
+					return enabled;
 				},
 				setSubagentHeaders: async ({ enabled }, ctx) => {
 					await config.update((draft) => {
@@ -383,96 +548,7 @@ export default defineFacet((host, self) => {
 					}, ctx);
 					return enabled;
 				},
-				authorize: async (_args, ctx) => {
-					const cfg = config.value.value;
-					if (!cfg.secretToken)
-						throw invalid("args", messages.message("signInAgain").key);
-					const pi = await loadProvider(stockIdForMode(cfg.mode));
-					if (!pi)
-						throw new Error(
-							`howaboua.openai-responses: missing pi-ai provider ${stockIdForMode(cfg.mode)}`,
-						);
-					const row: CredentialRow = {
-						secrets,
-						host: runtime.value.host,
-						async step<T>(
-							decide: (current: StoredCredential | undefined) => {
-								readonly answer: T;
-								readonly change?: CredentialChange;
-							},
-							context: Parameters<CredentialRow["step"]>[1],
-						) {
-							let answer!: T;
-							await row.host.root(
-								(stepCtx) =>
-									config.update((draft) => {
-										const decision = decide({
-											thing,
-											token: draft.secretToken,
-											method: draft.method,
-											failedAt: draft.failedAt as EpochMs,
-											holder: draft.holder,
-										});
-										answer = decision.answer;
-										if (decision.change) {
-											if (decision.change.method !== undefined)
-												draft.method = decision.change.method;
-											if (decision.change.holder !== undefined)
-												draft.holder = decision.change.holder;
-											if (decision.change.failedAt !== undefined)
-												draft.failedAt = decision.change.failedAt;
-										}
-										return draft;
-									}, stepCtx),
-								context,
-							);
-							return answer;
-						},
-						settleLater: (token, change) =>
-							row.host.root(
-								async (background) =>
-									(await background.get(RefreshSettlement, { thing })).settle(
-										{ token, change },
-										background,
-									),
-								BACKGROUND_CONTEXT,
-							),
-						models: async () => pi.getModels(),
-					};
-					const res = await authorizeStored(
-						{
-							thing,
-							token: cfg.secretToken,
-							method: cfg.method,
-							failedAt: cfg.failedAt as EpochMs,
-							holder: cfg.holder,
-						},
-						pi,
-						row,
-						ctx,
-					);
-					const opts = options.value.value;
-					return {
-						...res,
-						auth: {
-							...res.auth,
-							headers: {
-								...res.auth.headers,
-								"x-howaboua-openai-mode": cfg.mode,
-								"x-howaboua-openai-subagent": cfg.subagentHeaders ? "1" : "0",
-								"x-howaboua-openai-verbosity": opts.verbosity,
-								"x-howaboua-openai-verbosity-scope": opts.verbosityScope,
-								"x-howaboua-openai-fast": encodeFastHeader(opts.fast),
-								"x-howaboua-openai-codex-features": opts.codexFeatures
-									? "1"
-									: "0",
-								"x-howaboua-openai-responses-lite": opts.proxyResponsesLite
-									? "1"
-									: "0",
-							},
-						},
-					};
-				},
+				authorize: (_args, ctx) => authorize(ctx),
 				signInAgain: async ({ attempt }, ctx) => {
 					const saved = await adoptAndSave(thing, caller, attempt, ctx);
 					let previous = "";

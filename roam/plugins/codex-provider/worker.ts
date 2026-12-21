@@ -18,7 +18,6 @@ import {
 import {
 	HarnessPlugins,
 	SessionSettings,
-	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import {
@@ -32,6 +31,7 @@ import {
 	resolveFastModeServiceTier,
 	shouldApplyVerbosity,
 	supportsProxyResponsesLite,
+	supportsSubscriptionResponsesLite,
 } from "./codex-helpers.ts";
 import type {
 	CodexVerbosity,
@@ -40,10 +40,16 @@ import type {
 } from "./contract.ts";
 import { OpenAIResponsesKind, type ResponsesMode } from "./contract.ts";
 import { projectToolAudio } from "./tool-audio.ts";
+import { createDiagnostics } from "./diagnostics.ts";
+import type { CacheDiagnostics } from "./diagnostic-contract.ts";
+import { installPersistent } from "./persistent.ts";
+import { applyDaybreakAccess } from "./daybreak.ts";
+import { subscriptionModels } from "./daybreak-models.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 
 const MAX_RELATIONSHIPS = 256;
 const MODE_HEADER = "x-howaboua-openai-mode";
+const DAYBREAK_HEADER = "x-howaboua-openai-daybreak";
 const SUBAGENT_HEADER = "x-howaboua-openai-subagent";
 const VERBOSITY_HEADER = "x-howaboua-openai-verbosity";
 const VERBOSITY_SCOPE_HEADER = "x-howaboua-openai-verbosity-scope";
@@ -52,6 +58,8 @@ const CODEX_FEATURES_HEADER = "x-howaboua-openai-codex-features";
 const RESPONSES_LITE_HEADER = "x-howaboua-openai-responses-lite";
 
 type StreamFlags = {
+	daybreak: boolean;
+	cacheDiagnostics: CacheDiagnostics;
 	mode: ResponsesMode;
 	subagentHeadersEnabled: boolean;
 	verbosity: CodexVerbosity;
@@ -64,6 +72,8 @@ type StreamFlags = {
 
 function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 	const flags: StreamFlags = {
+		daybreak: false,
+		cacheDiagnostics: "off",
 		mode: "codex",
 		subagentHeadersEnabled: true,
 		verbosity: DEFAULT_OPENAI_OPTIONS.verbosity,
@@ -79,6 +89,11 @@ function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 		const lower = key.toLowerCase();
 		if (lower === MODE_HEADER) {
 			flags.mode = value === "direct" ? "direct" : "codex";
+		} else if (lower === "x-howaboua-openai-diagnostics") {
+			flags.cacheDiagnostics =
+				value === "status" || value === "status-and-log" ? value : "off";
+		} else if (lower === DAYBREAK_HEADER) {
+			flags.daybreak = value === "1";
 		} else if (lower === SUBAGENT_HEADER) {
 			flags.subagentHeadersEnabled = value !== "0";
 		} else if (lower === VERBOSITY_HEADER) {
@@ -118,7 +133,8 @@ export default defineFacet((host, self) => {
 		relationshipBySessionId.set(sessionId, rel);
 	};
 
-	thingHarness(self, OpenAIResponsesKind);
+	installPersistent(host, self);
+	const diagnostics = createDiagnostics(host);
 
 	contribute(host, openaiResponsesPlugin.id("worker"), (object) => {
 		const settings = object.registry(SessionSettings);
@@ -128,6 +144,9 @@ export default defineFacet((host, self) => {
 				name: openaiResponsesPlugin.id("codex-relationship"),
 				hooks: [
 					hook(GenerationTask, {
+						afterResponse(message, api) {
+							diagnostics.afterResponse(api.conversationId, message);
+						},
 						// Both transports need the relationship before stream setup, not in onPayload.
 						async beforeRequest(_args, api, context) {
 							const current = settings.value;
@@ -215,11 +234,12 @@ export default defineFacet((host, self) => {
 						model.id,
 					);
 					const responsesLite =
-						flags.mode === "direct" &&
-						flags.codexFeatures &&
-						flags.proxyResponsesLite &&
-						model.api === "openai-responses" &&
-						supportsProxyResponsesLite(model.id);
+						flags.mode === "codex"
+							? supportsSubscriptionResponsesLite(model.id)
+							: flags.codexFeatures &&
+								flags.proxyResponsesLite &&
+								model.api === "openai-responses" &&
+								supportsProxyResponsesLite(model.id);
 					const nextHeaders = codexLike
 						? applyCodexHeaders(
 								flags.headers,
@@ -244,7 +264,7 @@ export default defineFacet((host, self) => {
 							const next = origOnPayload
 								? await origOnPayload(payload, currentModel)
 								: payload;
-							return applyCodexBody(
+							const body = applyCodexBody(
 								projectToolAudio(
 									next === undefined ? payload : next,
 									model.id,
@@ -258,29 +278,62 @@ export default defineFacet((host, self) => {
 									serviceTier,
 									applyRelationship: codexLike,
 									responsesLite,
+									subscriptionWebSocket:
+										flags.mode === "codex" && options?.transport !== "sse",
 								},
 							);
+							return flags.mode === "codex"
+								? applyDaybreakAccess(
+										body,
+										model.baseUrl,
+										options,
+										flags.daybreak,
+									)
+								: body;
 						},
 					};
-					return { stock, prepared };
+					const diagnostic = diagnostics.request(
+						flags.cacheDiagnostics,
+						flags.mode,
+						options,
+					);
+					return {
+						stock,
+						prepared: { ...prepared, ...diagnostic.callbacks },
+						diagnostic,
+					};
 				};
 
 				return {
 					...codex,
+					getModels: () => subscriptionModels(codex),
+					getAllModels: () => subscriptionModels(codex),
 					stream: (model, context, options) => {
-						const { stock, prepared } = prepare(model, context, options);
+						const { stock, prepared, diagnostic } = prepare(
+							model,
+							context,
+							options,
+						);
 						// Only common stream fields change; retain the API-specific options.
-						return stock.stream(model, context, {
-							...options,
-							...prepared,
-						} as typeof options);
+						return diagnostic.observe(
+							stock.stream(model, context, {
+								...options,
+								...prepared,
+							} as typeof options),
+						);
 					},
 					streamSimple: (model, context, options) => {
-						const { stock, prepared } = prepare(model, context, options);
-						return stock.streamSimple(model, context, {
-							...options,
-							...prepared,
-						});
+						const { stock, prepared, diagnostic } = prepare(
+							model,
+							context,
+							options,
+						);
+						return diagnostic.observe(
+							stock.streamSimple(model, context, {
+								...options,
+								...prepared,
+							}),
+						);
 					},
 				};
 			},

@@ -1,3 +1,4 @@
+import { clampOpenAIPromptCacheKey } from "../../shared/prompt-cache-key.ts";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -30,10 +31,7 @@ import type { ProviderState } from "../state.ts";
 import type { ToolkitToolLayout } from "../../extension/tool-layout.ts";
 import { resolveFastModeServiceTier } from "../activation/fast-mode.ts";
 import { getCompactionTools } from "./tool-declarations.ts";
-import {
-	clampCodexReasoningEffort,
-	clampOpenAIPromptCacheKey,
-} from "../../providers/openai-codex/request-limits.ts";
+import { clampCodexReasoningEffort } from "../../providers/openai-codex/request-limits.ts";
 import {
 	hasCanonicalSession,
 	resolveCanonicalCompactionPromptInput,

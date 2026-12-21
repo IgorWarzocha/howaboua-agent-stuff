@@ -63,49 +63,63 @@ export function projectToolAudio(
 	if (!messages.size) return payload;
 	let remaining = maxEncoded;
 	// A full history must not permanently starve the newest clips.
-	const input = payload.input.toReversed().map((item: unknown) => {
-		if (
-			!record(item) ||
-			(item.type !== "function_call_output" &&
-				item.type !== "custom_tool_call_output") ||
-			typeof item.call_id !== "string"
-		)
-			return item;
-		const result = messages.get(item.call_id);
-		if (!result) return item;
-		const parts: unknown[] = Array.isArray(item.output)
-			? item.output
-			: [{ type: "input_text", text: item.output }];
-		const [first, ...images] = parts;
-		const { content, clips } = result;
-		if (
-			!record(first) ||
-			first.type !== "input_text" ||
-			first.text !==
-				content
-					.filter((b) => b.type === "text")
-					.map((b) => b.text)
-					.join("\n") ||
-			images.length !== content.filter((b) => b.type === "image").length ||
-			images.some((i) => !record(i) || i.type !== "input_image")
-		)
-			return item;
-		const slots = new Map(clips.map((c) => [c.contentIndex, c.audio_url]));
-		let image = 0;
-		const output = content.map((b, index) => {
-			if (b.type === "image") return images[image++];
-			const url = slots.get(index);
-			if (b.text !== marker || !url)
-				return { type: "input_text", text: b.text };
-			if (url.length > remaining)
-				return {
-					type: "input_text",
-					text: "[Audio omitted: combined audio limit reached.]",
-				};
-			remaining -= url.length;
-			return { type: "input_audio", audio_url: url };
+	let firstEviction = payload.input.length;
+	const input = payload.input
+		.toReversed()
+		.map((item: unknown, reverseIndex, items) => {
+			if (
+				!record(item) ||
+				(item.type !== "function_call_output" &&
+					item.type !== "custom_tool_call_output") ||
+				typeof item.call_id !== "string"
+			)
+				return item;
+			const result = messages.get(item.call_id);
+			if (!result) return item;
+			const parts: unknown[] = Array.isArray(item.output)
+				? item.output
+				: [{ type: "input_text", text: item.output }];
+			const [first, ...images] = parts;
+			const { content, clips } = result;
+			if (
+				!record(first) ||
+				first.type !== "input_text" ||
+				first.text !==
+					content
+						.filter((b) => b.type === "text")
+						.map((b) => b.text)
+						.join("\n") ||
+				images.length !== content.filter((b) => b.type === "image").length ||
+				images.some((i) => !record(i) || i.type !== "input_image")
+			)
+				return item;
+			const slots = new Map(clips.map((c) => [c.contentIndex, c.audio_url]));
+			let image = 0;
+			const output = content.map((b, index) => {
+				if (b.type === "image") return images[image++];
+				const url = slots.get(index);
+				if (b.text !== marker || !url)
+					return { type: "input_text", text: b.text };
+				if (url.length > remaining) {
+					firstEviction = items.length - reverseIndex - 1;
+					return {
+						type: "input_text",
+						text: "[Audio omitted: combined audio limit reached.]",
+					};
+				}
+				remaining -= url.length;
+				return { type: "input_audio", audio_url: url };
+			});
+			return { ...item, output };
 		});
-		return { ...item, output };
-	});
-	return { ...payload, input: input.reverse() };
+	input.reverse();
+	// Reasoning after a dropped clip was generated against a different prefix.
+	if (firstEviction === input.length) return { ...payload, input };
+	return {
+		...payload,
+		input: input.filter(
+			(item, index) =>
+				index <= firstEviction || !record(item) || item.type !== "reasoning",
+		),
+	};
 }

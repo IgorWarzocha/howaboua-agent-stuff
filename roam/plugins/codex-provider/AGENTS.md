@@ -1,0 +1,2 @@
+- Distinguish Codex subscription from Direct with Codex features. Check both routes before changing request shaping; toolkit model scope grants no provider capabilities.
+- A shared prompt cache key does not share conversation identity or WebSocket continuation. Keep subagent request IDs separate and verify the request prefix before reusing a response.

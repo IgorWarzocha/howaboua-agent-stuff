@@ -1,3 +1,4 @@
+import { clampOpenAIPromptCacheKey } from "../../shared/prompt-cache-key.ts";
 import { standingInstructionBlock } from "../../adapter/replay/request-provenance.ts";
 import {
 	clampThinkingLevel,
@@ -17,10 +18,7 @@ import {
 	convertResponsesMessages,
 	convertResponsesTools,
 } from "../openai-responses/shared.ts";
-import {
-	clampCodexReasoningEffort,
-	clampOpenAIPromptCacheKey,
-} from "./request-limits.ts";
+import { clampCodexReasoningEffort } from "./request-limits.ts";
 import { codexCacheSessionId } from "./cache-session.ts";
 import type { OpenAICodexStreamOptions, ResponsesBody } from "./types.ts";
 

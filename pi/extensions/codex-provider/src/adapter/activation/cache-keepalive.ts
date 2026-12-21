@@ -1,5 +1,5 @@
 import type { ProviderConfig } from "./config.ts";
-import { resolveCodexModelFamily } from "./fast-mode.ts";
+import { resolveCodexModelFamily } from "../../shared/fast-mode.ts";
 
 export type CodexCacheKeepaliveStrategy = "generated-current";
 

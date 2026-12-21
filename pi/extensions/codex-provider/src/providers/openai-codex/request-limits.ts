@@ -1,5 +1,3 @@
-import { OPENAI_PROMPT_CACHE_KEY_MAX_LENGTH } from "./constants.ts";
-
 export function clampCodexReasoningEffort(
 	modelId: string,
 	effort: string,
@@ -17,10 +15,4 @@ export function clampCodexReasoningEffort(
 	if (id === "gpt-5.1-codex-mini")
 		return effort === "high" || effort === "xhigh" ? "high" : "medium";
 	return effort;
-}
-
-export function clampOpenAIPromptCacheKey(key: string): string {
-	const chars = Array.from(key);
-	if (chars.length <= OPENAI_PROMPT_CACHE_KEY_MAX_LENGTH) return key;
-	return chars.slice(0, OPENAI_PROMPT_CACHE_KEY_MAX_LENGTH).join("");
 }

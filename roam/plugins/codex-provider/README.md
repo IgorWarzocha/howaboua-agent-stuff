@@ -1,10 +1,10 @@
 # Howaboua Codex
 
-OpenAI and Codex Responses model provider plugin for Pi Roam with ChatGPT Plus/Pro OAuth and API key authentication.
+Sign in with ChatGPT for Codex or use an OpenAI API key for Direct OpenAI Responses.
 
 ## Features
 
-- Supports `codex` (ChatGPT subscription / WebSocket) and `direct` (OpenAI Responses API) modes.
+- Supports `codex` (ChatGPT subscription) and `direct` (OpenAI Responses API) modes.
 - Sends PCC Code and Notebook audio to GPT-6.3 Astra in either mode. The combined audio limit is 50 MiB per request. Other models receive a text notice instead.
 - Codex reuses a WebSocket response when the conversation continues from the same request prefix. Otherwise it sends the full history.
 - Subagents keep their own `session-id` and `x-client-request-id` on Codex and Direct. With caching and Codex subagent headers enabled, they share the main conversation’s prompt cache key. Direct also requires Codex features for this sharing.
@@ -12,9 +12,10 @@ OpenAI and Codex Responses model provider plugin for Pi Roam with ChatGPT Plus/P
 
 ## Settings
 
-Request options are stored separately from the provider credential record so existing sign-ins remain intact across upgrades.
+Settings follow the active route. Switching routes preserves hidden preferences and existing sign-ins. Codex subscriptions use Responses Lite automatically on supported models. Direct routes require both Codex features and the Responses Lite switch.
 
 - **Mode**: Switch between Codex subscription and Direct OpenAI Responses catalogs and routing.
+- **Daybreak** (Codex only, off by default): Use Daybreak on the selected model. If the account catalog does not confirm access for that model, the request stops. Turn Daybreak off to resume ordinary requests.
 - **Codex subagent headers**: Send the parent thread and subagent name and enable shared prompt cache keys.
 - **Verbosity**: Set `text.verbosity` (`low`, `medium`, or `high`) without changing reasoning effort.
 - **Verbosity outside Codex**: Scope verbosity overrides on Direct routes to `automatic`, `all`, or `selected` (Codex features only).
@@ -23,4 +24,28 @@ Request options are stored separately from the provider credential record so exi
 - **Fast mode**: Configure processing tier (`off`, `priority`, or `ultrafast`) independently for Astra, Sol, Terra, Luna, and other models. GPT-6.3 Astra maps `ultrafast` to `priority`.
 - **Prompt cache**: Pi Roam shows retention and warming controls for models that advertise cache tiers.
 
-Pi-CLI-only features from `pi-codex-provider` (V2 encrypted compaction hooks, OS-scheduled reset credit redemption, idle cache keepalive timers, Daybreak account probing, and footer cache diagnostics) are not exposed because Pi Roam's provider contract does not host those subsystems.
+## Compaction
+
+Roam chooses which recent entries to keep before asking plugins for a text summary. The public hook cannot store and replay a separate encrypted Codex checkpoint. **Codex V2**, **Both** and the **Kept user messages** budget (8k–64k tokens alongside that checkpoint) are therefore unavailable. Neither the model context window nor an Agent Comms Notes handoff sets that budget.
+
+## Subscription models and usage
+
+Daybreak Blue and Red appear in the Codex catalog, not Direct. Selecting one does not grant account access. The separate Daybreak switch keeps the current model selected.
+
+Open **Codex usage** for this conversation’s tokens and estimated costs by model. The ledger combines Direct and subscription traffic across all accounts using the `openai-codex` provider ID. In provider settings, **Check Codex usage** reads subscription limits, reset credits and expiry dates. A Luna Reserve allowance does not enable automatic switching.
+
+**Auto-redeem resets** is off by default. Administrators can choose 5, 15, 30 or 60 minutes before expiry. Enabling it within that window can spend a credit immediately, even if quota remains.
+
+The server checks for new credits every 15 minutes and schedules known credits by expiry. It does not install a system job. After a new sign-in, enable it again if needed. If a redemption is interrupted, check usage manually. The server records the attempt before sending it and does not replay it.
+
+## Persistent mode
+
+Select GPT-6.3 Astra on Codex in the main conversation. Between turns, use **Persistent** in the composer, then send the task. The setting stays with the session. Switching to an unsupported model or route pauses it.
+
+Persistent sets reasoning effort to disabled and gives the agent interruptible sleep and a 24-hour working budget that renews after 12 hours. A final answer still ends the turn. Persistent does not start a background job.
+
+## Codex diagnostics
+
+Choose **Status** for the last response’s cache status or **Status + log** to let session readers download recent records from the footer. The worker keeps up to 100 records per conversation in memory for up to 256 conversations. Switching to Status or Off clears the log after the next completed generation.
+
+Records include timing, route, token counts and observed transport or HTTP status, not prompts, credentials, tool arguments or media. They cannot distinguish full requests from continuation deltas or show internal WebSocket retries. Diagnostics do not send idle keepalive requests.

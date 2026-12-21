@@ -3,8 +3,8 @@ import { registerSessionResourceCleanup } from "@earendil-works/pi-ai";
 import { resizeImage } from "@earendil-works/pi-coding-agent";
 import {
 	namespaceResponsesLiteInputTools,
-	namespaceResponsesLiteTools,
-} from "./responses-lite-tools.ts";
+	responsesLitePrefix,
+} from "../../shared/responses-lite-tools.ts";
 import {
 	getProjectedImageSource,
 	propagateProjectedImageSource,
@@ -409,22 +409,7 @@ export function applyResponsesLiteRequest<
 		};
 	const instructions = body.instructions;
 	const tools = [...(body.tools ?? [])];
-	const prefix: unknown[] = [
-		{
-			type: "additional_tools",
-			role: "developer",
-			tools: namespaceResponsesLiteTools(tools),
-		},
-		...(instructions !== undefined && instructions.length > 0
-			? [
-					{
-						type: "message",
-						role: "developer",
-						content: [{ type: "input_text", text: instructions }],
-					},
-				]
-			: []),
-	];
+	const prefix = responsesLitePrefix(tools, instructions);
 	const { instructions: _instructions, tools: _tools, ...rest } = body;
 	return {
 		...rest,

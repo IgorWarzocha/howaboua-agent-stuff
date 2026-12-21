@@ -1,3 +1,12 @@
+import {
+	resolveCodexModelFamily,
+	supportsUltrafastModel,
+} from "./shared/fast-mode.ts";
+import { clampOpenAIPromptCacheKey } from "./shared/prompt-cache-key.ts";
+import {
+	namespaceResponsesLiteInputTools,
+	responsesLitePrefix,
+} from "./shared/responses-lite-tools.ts";
 // Pure-TS Codex relationship, cache affinity, fast mode, verbosity, Responses Lite, and stream exclusion helpers.
 // Strictly preserves ProviderDoc.sessionId (never mutates or overrides sessionId).
 
@@ -16,8 +25,6 @@ const EXCLUDE_HEADER = "x-codex-exclude";
 const EXCLUDE_FIELDS_HEADER = "x-codex-exclude-stream-fields";
 const ROUTING_HINT_HEADER = "x-codex-routing-hint";
 const RESPONSES_LITE_HEADER = "x-openai-internal-codex-responses-lite";
-const DEFAULT_TOOL_NAMESPACE = "functions";
-const PROMPT_CACHE_KEY_MAX = 64;
 
 export type CodexAgentRelationship = {
 	readonly parentThreadId?: string;
@@ -25,9 +32,9 @@ export type CodexAgentRelationship = {
 	readonly cacheAffinityId?: string;
 };
 
-type FastModeFamily = "astra" | "sol" | "terra" | "luna";
-
 export const DEFAULT_OPENAI_OPTIONS: OpenAIOptions = {
+	daybreak: false,
+	cacheDiagnostics: "off",
 	verbosity: "low",
 	verbosityScope: "automatic",
 	fast: { astra: "off", sol: "off", terra: "off", luna: "off", other: "off" },
@@ -72,30 +79,6 @@ function mergeTurnMetadata(
 	});
 }
 
-function clampPromptCacheKey(key: string): string {
-	const chars = Array.from(key);
-	return chars.length <= PROMPT_CACHE_KEY_MAX
-		? key
-		: chars.slice(0, PROMPT_CACHE_KEY_MAX).join("");
-}
-
-/** Resolves a model ID to a Codex fast-mode family name when recognized. */
-function resolveCodexModelFamily(
-	modelId: string | undefined,
-): FastModeFamily | undefined {
-	const id = modelId?.split("/").at(-1)?.trim().toLowerCase();
-	if (id === "gpt-reserve") return "luna";
-	const family = /^gpt-\d+(?:\.\d+)*-(astra|sol|terra|luna)(?:-|$)/.exec(
-		id ?? "",
-	)?.[1];
-	return family === "astra" ||
-		family === "sol" ||
-		family === "terra" ||
-		family === "luna"
-		? family
-		: undefined;
-}
-
 /** Resolves the effective Responses `service_tier` for a model ID from per-family fast mode settings. */
 export function resolveFastModeServiceTier(
 	fast: FastModeConfig,
@@ -103,13 +86,8 @@ export function resolveFastModeServiceTier(
 ): "priority" | "ultrafast" | undefined {
 	const value: FastTier = fast[resolveCodexModelFamily(modelId) ?? "other"];
 	if (value === "off") return undefined;
-	if (value === "ultrafast") {
-		const leaf = modelId?.split("/").at(-1)?.trim().toLowerCase();
-		// GPT-6.3 Astra supports Fast (priority) mode, not Ultrafast mode.
-		return leaf && /^gpt-6\.3-astra(?:$|[-@])/.test(leaf)
-			? "priority"
-			: "ultrafast";
-	}
+	if (value === "ultrafast")
+		return supportsUltrafastModel(modelId) ? "ultrafast" : "priority";
 	return "priority";
 }
 
@@ -131,14 +109,26 @@ function prefersResponsesVerbosityOverride(
 	);
 }
 
+const gpt6Lite =
+	/^gpt-6(?:-(?:astra|sol|luna)|\.1-(?:sol|terra)|\.2-(?:sol|astra)|\.3-astra)$/i;
+
+export function supportsSubscriptionResponsesLite(modelId: string): boolean {
+	const leaf = modelId.split("/").at(-1) ?? "";
+	return (
+		gpt6Lite.test(leaf) ||
+		/^(?:gpt-5\.6-(?:luna|terra|sol)|gpt-daybreak-(?:blue|red)-latest)$/i.test(
+			leaf,
+		)
+	);
+}
+
 /** True when a direct/custom model ID supports Codex Responses Lite framing. */
 export function supportsProxyResponsesLite(
 	modelId: string | undefined,
 ): boolean {
-	const leaf = modelId?.split("/").at(-1)?.trim().toLowerCase() ?? "";
+	const leaf = modelId?.split("/").at(-1) ?? "";
 	return (
-		/^gpt-6(?:[.-]|$)/i.test(leaf) ||
-		/^gpt-5\.6(?:-(?:luna|terra|sol))?$/i.test(leaf)
+		gpt6Lite.test(leaf) || /^gpt-5\.6(?:-(?:luna|terra|sol))?$/i.test(leaf)
 	);
 }
 
@@ -203,58 +193,6 @@ export function decodeVerbosityScope(
 	raw: string | null | undefined,
 ): VerbosityScope {
 	return raw === "all" || raw === "selected" ? raw : "automatic";
-}
-
-function namespaceResponsesLiteTools(tools: readonly unknown[]): unknown[] {
-	const children: unknown[] = [];
-	const output: unknown[] = [];
-	let insertionIndex: number | undefined;
-	let description = "";
-
-	for (const tool of tools) {
-		if (
-			isObject(tool) &&
-			(tool.type === "function" || tool.type === "custom")
-		) {
-			insertionIndex ??= output.length;
-			children.push(tool);
-			continue;
-		}
-		if (
-			isObject(tool) &&
-			tool.type === "namespace" &&
-			tool.name === DEFAULT_TOOL_NAMESPACE &&
-			Array.isArray(tool.tools)
-		) {
-			insertionIndex ??= output.length;
-			children.push(...tool.tools);
-			if (typeof tool.description === "string" && tool.description.trim()) {
-				description = tool.description;
-			}
-			continue;
-		}
-		output.push(tool);
-	}
-
-	if (children.length === 0) return output;
-	output.splice(insertionIndex ?? output.length, 0, {
-		type: "namespace",
-		name: DEFAULT_TOOL_NAMESPACE,
-		description,
-		tools: children,
-	});
-	return output;
-}
-
-function namespaceResponsesLiteInputTools(
-	input: readonly unknown[],
-): unknown[] {
-	return input.map((item) => {
-		if (!isObject(item) || !Array.isArray(item.tools)) return item;
-		if (item.type !== "additional_tools" && item.type !== "tool_search_output")
-			return item;
-		return { ...item, tools: namespaceResponsesLiteTools(item.tools) };
-	});
 }
 
 function prepareLiteContent(content: unknown): unknown {
@@ -339,22 +277,7 @@ function applyResponsesLiteRequest(payload: unknown): unknown {
 	const instructions =
 		typeof payload.instructions === "string" ? payload.instructions : undefined;
 	const tools = Array.isArray(payload.tools) ? payload.tools : [];
-	const prefix: unknown[] = [
-		{
-			type: "additional_tools",
-			role: "developer",
-			tools: namespaceResponsesLiteTools(tools),
-		},
-		...(instructions && instructions.length > 0
-			? [
-					{
-						type: "message",
-						role: "developer",
-						content: [{ type: "input_text", text: instructions }],
-					},
-				]
-			: []),
-	];
+	const prefix = responsesLitePrefix(tools, instructions);
 	const { instructions: _instructions, tools: _tools, ...rest } = payload;
 	return {
 		...rest,
@@ -421,6 +344,7 @@ export function applyCodexBody(
 		readonly serviceTier: "priority" | "ultrafast" | undefined;
 		readonly applyRelationship: boolean;
 		readonly responsesLite: boolean;
+		readonly subscriptionWebSocket: boolean;
 	},
 ): unknown {
 	if (!isObject(payload)) return payload;
@@ -440,6 +364,16 @@ export function applyCodexBody(
 	if (requestOptions?.responsesLite) {
 		const rewritten = applyResponsesLiteRequest(next);
 		if (isObject(rewritten)) next = rewritten;
+		if (requestOptions.subscriptionWebSocket) {
+			// A reused socket doesn't repeat its upgrade headers on each response.create.
+			next = {
+				...next,
+				client_metadata: {
+					...(isObject(next.client_metadata) ? next.client_metadata : {}),
+					ws_request_header_x_openai_internal_codex_responses_lite: "true",
+				},
+			};
+		}
 	}
 	const includeRel =
 		(requestOptions?.applyRelationship ?? true) &&
@@ -467,7 +401,9 @@ export function applyCodexBody(
 		relationship.cacheAffinityId !== undefined &&
 		typeof result.prompt_cache_key === "string"
 	) {
-		result.prompt_cache_key = clampPromptCacheKey(relationship.cacheAffinityId);
+		result.prompt_cache_key = clampOpenAIPromptCacheKey(
+			relationship.cacheAffinityId,
+		);
 	}
 	return result;
 }

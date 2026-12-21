@@ -15,9 +15,7 @@ function isDefaultNamespace(
 	);
 }
 
-export function namespaceResponsesLiteTools(
-	tools: readonly unknown[],
-): unknown[] {
+function namespaceResponsesLiteTools(tools: readonly unknown[]): unknown[] {
 	const children: unknown[] = [];
 	const output: unknown[] = [];
 	let insertionIndex: number | undefined;
@@ -68,4 +66,26 @@ export function namespaceResponsesLiteInputTools(
 			return item;
 		return { ...item, tools: namespaceResponsesLiteTools(item["tools"]) };
 	});
+}
+
+export function responsesLitePrefix(
+	tools: readonly unknown[],
+	instructions: string | undefined,
+): unknown[] {
+	return [
+		{
+			type: "additional_tools",
+			role: "developer",
+			tools: namespaceResponsesLiteTools(tools),
+		},
+		...(instructions !== undefined && instructions.length > 0
+			? [
+					{
+						type: "message",
+						role: "developer",
+						content: [{ type: "input_text", text: instructions }],
+					},
+				]
+			: []),
+	];
 }
