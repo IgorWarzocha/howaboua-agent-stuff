@@ -16,6 +16,7 @@
     "install:ci": "bun install --frozen-lockfile --ignore-scripts && tsc -p scripts/tsconfig.browser-voice-start.json && bun install --frozen-lockfile --force && bun run --cwd pi/extensions/browser build",
     "check": "bun run lint:root && bun run scripts/workspaces.mjs check && bun run knip",
     "typecheck": "bun run scripts/workspaces.mjs typecheck",
+    "check:roam": "bun run --cwd roam install:ci && bun run --cwd roam check",
     "pack:dry": "bun run scripts/workspaces.mjs pack:dry",
     "changeset": "node scripts/add-patch-changeset.mjs",
     "changeset:raw": "changeset",
@@ -40,7 +41,7 @@
     "format:check:root": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}' '!pi/**' '!skills/**' '!mcp/**'",
     "lint": "bun run lint:root && bun run scripts/workspaces.mjs lint",
     "herdr:sync": "node scripts/sync-herdr-mcp.mjs --write",
-    "lint:root": "node scripts/pi-sdk-policy.mjs && node scripts/sync-herdr-mcp.mjs && bun run format:check:root && oxlint --type-aware . --ignore-pattern 'pi/**' --ignore-pattern 'skills/**' --ignore-pattern 'mcp/**'"
+    "lint:root": "node scripts/pi-sdk-policy.mjs && node scripts/sync-herdr-mcp.mjs && bun run format:check:root && oxlint --type-aware . --ignore-pattern 'pi/**' --ignore-pattern 'skills/**' --ignore-pattern 'mcp/**' --ignore-pattern 'roam/**'"
   },
   "devDependencies": {
     "@changesets/changelog-github": "1.0.1",

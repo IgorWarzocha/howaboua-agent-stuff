@@ -1,0 +1,16 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"workspaces": {
+		".": {
+			// Oxlint discovers tsrs-lint on PATH for type-aware rules.
+			// The workspace supplies the CLI and declarations for the plugins' host peer.
+			"ignoreDependencies": ["tsrs", "@earendil-works/pi-roam"],
+			"entry": ["scripts/*.mjs"],
+			"project": ["scripts/**/*.mjs"],
+		},
+		"plugins/*": {
+			"entry": ["plugin.ts", "server.ts", "worker.ts", "web.tsx"],
+			"project": ["**/*.{ts,tsx}"],
+		},
+	},
+}

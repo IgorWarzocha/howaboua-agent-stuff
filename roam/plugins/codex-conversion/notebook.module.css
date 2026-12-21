@@ -1,0 +1,101 @@
+.pane,
+.empty {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+	height: 100%;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+.empty {
+	justify-content: center;
+	align-items: center;
+	color: var(--semantic-color-text-secondary);
+	padding: 16px;
+}
+.bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 7px 12px 7px 18px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+}
+.bar strong {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.scroll,
+.bindings {
+	margin: 0;
+	min-height: 0;
+	overflow: auto;
+	flex: 1;
+	padding: 18px 16px 32px;
+}
+.cell + .cell {
+	margin-top: 24px;
+}
+.cell pre,
+.bindings {
+	font: var(--semantic-typography-code-secondary);
+	overflow-wrap: anywhere;
+}
+.cell pre {
+	margin: 0;
+	white-space: pre-wrap;
+	tab-size: 2;
+	max-height: 24rem;
+	overflow: auto;
+}
+.source {
+	padding: 12px 14px;
+	border-radius: 8px;
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-text-primary) 5%,
+		transparent
+	);
+}
+.result {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin-top: 10px;
+	padding-inline: 10px;
+	color: var(--semantic-color-text-secondary);
+}
+.result svg {
+	flex: none;
+	margin-top: 1px;
+}
+.result pre {
+	min-width: 0;
+	color: var(--semantic-color-text-primary);
+}
+.cell[data-status="error"] .result,
+.cell[data-status="error"] .result pre {
+	color: var(--semantic-color-text-negative);
+}
+.bindings > div {
+	display: flex;
+	gap: 12px;
+	align-items: baseline;
+	padding: 8px 0;
+}
+.bindings dd {
+	margin: 0 0 0 auto;
+	text-align: right;
+}
+.bindings dd,
+.bindings dt span {
+	color: var(--semantic-color-text-secondary);
+}
+.bindings dt svg {
+	vertical-align: middle;
+	color: var(--semantic-color-icon-information);
+}

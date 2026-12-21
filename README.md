@@ -2,6 +2,10 @@
 
 Tools and skills for working with coding agents, from Pi extensions to Herdr apps and Cursor plugins. Pick what fits your setup. Revolutionary stuff. A table.
 
+## Pi Roam
+
+[PCC and Howaboua Codex](./roam/) bring Psychoscript Code and Notebook, patch and media tools, and a Codex or OpenAI Responses provider to Pi Roam.
+
 ## Pi
 
 Extensions and skills for longer, more useful Pi sessions. Install a general-purpose bundle or choose individual packages for voice, browser control, agent coordination, sandboxes and more.

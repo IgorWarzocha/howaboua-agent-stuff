@@ -1,0 +1,118 @@
+// Public contract of howaboua.openai-responses (Howaboua Codex) with native `pi.auth`.
+
+import {
+	bool,
+	editor,
+	type IdOf,
+	method,
+	obj,
+	oneOf,
+	type Static,
+	str,
+} from "@earendil-works/pi-roam/v1";
+import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { messages } from "./messages.ts";
+import { openaiResponsesPlugin } from "./plugin.ts";
+
+export { messages } from "./messages.ts";
+
+/** Operating mode for Howaboua Codex. */
+export const ResponsesMode = oneOf("codex", "direct");
+
+/** Operating mode (see `ResponsesMode`). */
+export type ResponsesMode = Static<typeof ResponsesMode>;
+
+/** Preferred answer verbosity sent in `text.verbosity`. */
+export const CodexVerbosity = oneOf("low", "medium", "high");
+
+/** Preferred answer verbosity (see `CodexVerbosity`). */
+export type CodexVerbosity = Static<typeof CodexVerbosity>;
+
+/** Models that receive verbosity outside Codex transport. */
+export const VerbosityScope = oneOf("automatic", "all", "selected");
+
+/** Verbosity scope (see `VerbosityScope`). */
+export type VerbosityScope = Static<typeof VerbosityScope>;
+
+/** Processing tier override for a Codex model family. */
+export const FastTier = oneOf("off", "priority", "ultrafast");
+
+/** Processing tier override (see `FastTier`). */
+export type FastTier = Static<typeof FastTier>;
+
+/** Per-family fast mode configuration matching `pi-codex-provider`. */
+export const FastModeConfig = obj({
+	astra: FastTier,
+	sol: FastTier,
+	terra: FastTier,
+	luna: FastTier,
+	other: FastTier,
+});
+
+/** Per-family fast mode configuration (see `FastModeConfig`). */
+export type FastModeConfig = Static<typeof FastModeConfig>;
+
+/** Request options persisted separately from `StoredConfig` v2. */
+export const OpenAIOptions = obj({
+	verbosity: CodexVerbosity,
+	verbosityScope: VerbosityScope,
+	fast: FastModeConfig,
+	codexFeatures: bool(),
+	proxyResponsesLite: bool(),
+});
+
+/** Request options (see `OpenAIOptions`). */
+export type OpenAIOptions = Static<typeof OpenAIOptions>;
+
+/** Howaboua Codex model provider kind (`howaboua.openai-responses.provider`). */
+export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
+	implements: ModelProvider,
+	version: 1,
+	make: { atLeast: editor, for: "people" },
+	input: obj({ attempt: AttemptId }),
+	state: {
+		mode: ResponsesMode,
+		subagentHeaders: bool(),
+		options: OpenAIOptions,
+	},
+	methods: {
+		setMode: method(obj({ mode: ResponsesMode }), ResponsesMode),
+		setSubagentHeaders: method(obj({ enabled: bool() }), bool()),
+		setVerbosity: method(obj({ verbosity: CodexVerbosity }), CodexVerbosity),
+		setVerbosityScope: method(obj({ scope: VerbosityScope }), VerbosityScope),
+		setFast: method(
+			obj({
+				family: oneOf("astra", "sol", "terra", "luna", "other"),
+				tier: FastTier,
+			}),
+			FastModeConfig,
+		),
+		setCodexFeatures: method(obj({ enabled: bool() }), bool()),
+		setProxyResponsesLite: method(obj({ enabled: bool() }), bool()),
+	},
+	ticks: {
+		edit: {
+			label: messages.message("tickEdit"),
+			atLeast: editor,
+			gives: [
+				"mode",
+				"subagentHeaders",
+				"options",
+				"setMode",
+				"setSubagentHeaders",
+				"setVerbosity",
+				"setVerbosityScope",
+				"setFast",
+				"setCodexFeatures",
+				"setProxyResponsesLite",
+			],
+		},
+	},
+});
+
+/** A Howaboua Codex provider thing's id. */
+export type OpenAIResponsesId = IdOf<typeof OpenAIResponsesKind>;
+
+/** A Howaboua Codex provider thing's id schema. */
+export const OpenAIResponsesId = str<OpenAIResponsesId>();

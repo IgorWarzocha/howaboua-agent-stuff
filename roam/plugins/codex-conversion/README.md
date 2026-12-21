@@ -1,0 +1,85 @@
+# PCC
+
+Bundled Codex conversion plugin for Pi Roam (without `nested-agents-md`, which stays in `howaboua.nested-agents-md`):
+
+- `apply_patch`: Codex-format file patch tool (`*** Begin Patch / *** End Patch`) using `ExecutionEnv` and `pi-schema`.
+- `view_media`: inspect images and sample video frames on the conversation’s machine. HEIC/HEIF conversion and audio processing require `ffmpeg`. Video also requires `ffprobe`.
+- Psychoscript execution modes (`psychoscript-code`, `psychoscript-notebook`, or `off`):
+  - **Psychoscript Code** (`exec`, `wait`): persistent in-process JavaScript cells with Durable-backed `store`/`load`, reset pragma (`// @exec: {"reset":true}`). List bindings with `await tools.bindings({})`.
+  - **Psychoscript Notebook** (`exec`, `wait`, `notebook`): a private erasable-TypeScript session with checkpoints, isolated experiments and named notebooks shared in a Git worktree.
+- `change_reasoning` (auto reasoning): lets models with `compat.supportsMidConvoEffort` raise effort mid-run via Durable's `AgentDoc.thinkingLevel` (preserving prompt cache through pi-ai's mid-conversation effort updates), never lowering below the starting level, honoring manual mid-run changes, and restoring the baseline in `GenerationTask.onRunEnd` (persisted via `AutoReasoningDoc` across restarts and plugin reloads).
+- In-scope models get concise Roam instructions and built-in tool descriptions. **Compact system prompt** switches from plain English to shorthand, even with execution off. User instructions, other plugins’ text and unrecognised versions of Roam’s instructions stay unchanged.
+- Model scope (`all`, `automatic`, `selected`) and per-model `provider/modelId` overrides.
+- Periodic current-time reminder hook (`GenerationTask.afterTools`, append-only entries so the system prompt stays cache-stable; resets across compaction and checks persisted history after restart).
+
+## Calling Roam tools
+
+For an in-scope model with access to the PCC controls, `exec` replaces Roam Code Mode. Model-only tools stay direct. With execution off, outside scope or without all required controls, Roam keeps its native interface.
+
+PCC reads the conversation’s callable registrations for each cell. Use the signatures in the prompt directly. For other tools, inspect only what you need:
+
+- `text(api())` lists names.
+- `text(api("browser"))` lists the group’s action signatures. An ellipsis means the full schema is needed. For a standalone tool, `api(name)` returns its contract.
+- `text(api("browser", "navigate"))` returns just that action’s contract. Call it with `await tools.browser({action: "navigate", url})`.
+
+Discovery never runs a tool. For structured data, `ALL_TOOLS` contains the full catalog and `await tools.browser({})` returns the group’s action and argument list. An empty call to a standalone tool still runs it.
+
+Names include enough of the namespace to distinguish tools, such as `coding_tools`, `coding_project_make`, `mcp_server` and `mcp_files`. Tools that already take an `action` argument stay separate, so `mcp_resources` receives its original arguments. You can also call the original qualified Roam names directly.
+
+Every call goes through Roam’s native checks. A saved alias cannot silently switch targets. If its registration changes, use the registered name or reset the session. After a yield, `wait` returns only new output.
+
+## Psychoscript Notebook
+
+The Notebook pane shows the agent’s cells, results and bindings. The agent runs cells with `exec` and manages state with `notebook`. Call `notebook({})` for controls. Pass an action as a JSON string, for example `notebook({input: '{"action":"status"}'})`. Inside a cell, `await tools.notebook({action: "status"})` takes an object and returns `{message, details}`. Only unfiltered `status`, `list` and `diagnostics` run inside cells. Finish or terminate running cells before changing state.
+
+### Private session
+
+Cells share bindings. Use `status` to see which are in memory or offloaded, `pin` to protect names from `release` and `prune`, and `unpin` to remove that protection. Queries support case-insensitive `*` and `?` patterns. A `checkpoint` saves supported state. A `restart` restores the last checkpoint without rerunning cells. A `reset` clears the session but keeps saved profiles.
+
+Use `save` with a name to keep a profile. For an experiment, checkpoint the state you want to start from, then pass `isolated: true` to `exec`. The cell runs on a copy and saves a candidate instead of changing live bindings. Isolation doesn’t undo tool calls or file changes.
+
+Use `list` to find profiles and candidates for the current folder. **Loading either replaces all live bindings.** Save anything you want to keep first. The conversation’s JSON values saved with `store(k, v)` stay separate: loading a profile or candidate leaves them unchanged.
+
+### Named notebooks
+
+Use `books` to list notebooks in the conversation’s Git worktree. Use `open` with a name to open or create one. Each agent has its own live kernel. Completed cells record source and output previews. Use `checkpoint` to publish the journal and supported bindings together. If another agent published first, your checkpoint becomes a separate candidate and the published version stays intact.
+
+Use `history` to find revisions, conflict candidates and unpublished drafts. Pass a revision to `open` to recover it without replay. Draft cells can be newer than the saved bindings. Use `fork` to save a separate copy without switching to it. Use `refresh` to reopen the published version or `close` to return to the private session. Before switching, checkpoint or fork your changes, or pass `discard: true` to leave them behind. Profiles and isolated cells belong to the private session.
+
+Use `cells` to browse entries and `cell` to read one by number. An `edit` appends a new cell without running it. To run cell 3, send only `// notebook:run 3` to `exec`. This appends a result and repeats any external effects.
+
+## Execution cards
+
+Open an activity in **Steps** to see the cell source, output or error, and elapsed time. The transcript lists nested calls in dispatch order, including command exit codes and changed files. It keeps up to 32 calls per step. Expand longer lists to see individual calls.
+
+Command summaries and automatic guidance discovery use only commands and working directories that appear verbatim in quotes in the cell source. PCC omits runtime expansions from the summary. The source itself stays visible, so keep credentials out of it.
+
+A yielded cell has a `cellId` for `wait`. A running command has a separate `session_id` for `write_stdin`. These labels describe the state when the step returned. A command can keep running after its cell finishes.
+
+## Media in Code and Notebook
+
+Use `content(await tools.view_media({path: "clip.mp4", start: 2, end: 5, fps: 1}))` to send the model a summary and timestamped frames. For a still image, pass just `path`. A cell only sends what it emits. Printing the result with `text()` omits embedded media URLs.
+
+`content()` accepts a string, a typed content block or a list of blocks. `image()` accepts a base64 image data URI, an object with `image_url`, or a typed image block. `generatedImage()` also prints the optional `output_hint`. To inspect a saved Imagegen result, use `content(await tools.view_media({path: result.images[0].absolute_path}))`.
+
+GPT-6.3 Astra with Howaboua Codex can also hear clips. Use `content(await tools.view_media({path: "call.wav", start: 5, end: 15}))` or pass a base64 audio data URI, `{audio_url}` or a typed audio block to `audio()`. Other models receive a notice instead of the recording. For silent video inspection, set `modalities: ["frames"]`.
+
+## Shell sessions
+
+Code and Notebook omit Roam’s `read`, `write`, `edit` and `bash` tools. Use `tools.apply_patch` for targeted edits and `await tools.exec_command({cmd: "pwd"})` to run a command on the conversation’s machine. Disabling **Allow shell tools** removes both shell calls. Outside PCC execution, Roam keeps its native tools.
+
+`exec_command` accepts `workdir`, `shell`, `login`, `tty`, `yield_time_ms` and `max_output_tokens`. It returns output with an exit code or a running `session_id`. Use `tty: true` for input. Interactive commands require Roam’s native terminal service and the agent’s Work grant. They never fall back to another machine.
+
+Use `await tools.write_stdin({session_id, chars: "yes\n"})` to send input or omit `chars` to read. To stop a command, pass only `session_id` and `terminate: true`. Shell IDs belong to the conversation, not to `wait`. They don’t survive a worker restart. Unattended exits notify the owning conversation and can start a model turn while idle.
+
+## Settings
+
+- **General**: execution mode, model scope, compact system prompt, current time reminders (`Off` / `30 min` / `60 min`, custom values preserved).
+- **Execution**: allow `exec_command` and `write_stdin` inside Psychoscript, cell yield timeout (`5 s`–`120 s`, custom values preserved).
+- **Tools**: `apply_patch`, runtime guidelines, auto reasoning, `view_media`. Runtime guidelines control the extra workflow and shell instructions, not Roam’s system prompt style.
+- **Media**: block image reading, custom `ffmpeg` and `ffprobe` binary paths (Enter to save; blank uses `PATH`).
+- **Model overrides**: per-`provider/modelId` On/Off overrides (remove to follow model scope).
+
+## Intentionally separate
+
+- Nested `AGENTS.md` discovery lives in `howaboua.nested-agents-md`.

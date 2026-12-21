@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.openai-responses",
+	"version": "0.1.0",
+	"title": "Howaboua Codex",
+	"description": "OpenAI and Codex Responses provider with ChatGPT Plus/Pro OAuth, fast mode tiers, verbosity controls, Responses Lite framing, subagent headers, and cache affinity.",
+	"icon": "bolt",
+	"requires": ["pi.auth", "pi.providers", "pi.secrets"]
+}

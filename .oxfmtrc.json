@@ -12,6 +12,7 @@
   "sortPackageJson": false,
   "embeddedLanguageFormatting": "off",
   "ignorePatterns": [
+    "roam/",
     "apps/agent-bridge/herdr/mcp/",
     "**/node_modules/",
     "**/dist/",

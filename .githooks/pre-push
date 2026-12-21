@@ -20,6 +20,9 @@ done
 
 [ "$check_artifacts" = true ] || exit 0
 git fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main
+if ! git diff --quiet origin/main...HEAD -- roam; then
+  bun run check:roam
+fi
 if [ "${SKIP_CHANGESET_CHECK:-}" != "1" ]; then
   bun run changeset:check
 fi
