@@ -2,27 +2,20 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	renameSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
-import manifest from "../package.json" with { type: "json" };
+import { dirname, join, relative } from "node:path";
 import release from "./release.json" with { type: "json" };
 
 const root = join(import.meta.dirname, "../.sdk");
 const target = join(root, release.build);
 const platform = process.platform + "-" + process.arch;
-const sdk = "@earendil-works/pi-roam";
-if (
-	manifest.devDependencies[sdk] !==
-	`link:.sdk/${release.build}/node_modules/${sdk}`
-)
-	throw new Error(
-		"Roam SDK link and release manifest must name the same build.",
-	);
 
 async function unpack(piece, directory) {
 	if (!piece) throw new Error("Unsupported Roam build platform: " + platform);
@@ -57,4 +50,16 @@ if (!existsSync(target)) {
 	} finally {
 		rmSync(stage, { recursive: true, force: true });
 	}
+}
+
+// The host peer isn't on npm. Resolve declarations and CLI from one release.
+for (const [name, source] of [
+	["@earendil-works/pi-roam", "node_modules/@earendil-works/pi-roam"],
+	[".bin/pi-roam", "bin/pi-roam"],
+]) {
+	const link = join(import.meta.dirname, "../node_modules", name);
+	mkdirSync(dirname(link), { recursive: true });
+	if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink())
+		rmSync(link);
+	symlinkSync(relative(dirname(link), join(target, source)), link);
 }

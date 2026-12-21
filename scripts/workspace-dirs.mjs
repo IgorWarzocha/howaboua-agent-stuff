@@ -6,8 +6,11 @@ export function listWorkspaceDirs(root) {
 		readFileSync(join(root, "package.json"), "utf8"),
 	);
 	// Git paths and generated repository links use forward slashes.
+	// Roam shares the install, but has its own SDK checks and release process.
 	return globSync(
-		workspaces.map((pattern) => `${pattern}/package.json`),
+		workspaces
+			.filter((pattern) => pattern !== "roam" && !pattern.startsWith("roam/"))
+			.map((pattern) => `${pattern}/package.json`),
 		{ cwd: root },
 	)
 		.map((manifest) => dirname(manifest).split(sep).join("/"))

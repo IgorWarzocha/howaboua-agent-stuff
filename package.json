@@ -2,13 +2,15 @@
   "name": "@howaboua/pi-stuff-monorepo",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "workspaces": [
     "pi/extensions/*",
     "pi/bundles/*",
     "skills/*",
     "mcp/*",
-    "mcp/*/*"
+    "mcp/*/*",
+    "roam",
+    "roam/plugins/*"
   ],
   "scripts": {
     "prepare": "bun run build:codex",
@@ -16,7 +18,7 @@
     "install:ci": "bun install --frozen-lockfile --ignore-scripts && tsc -p scripts/tsconfig.browser-voice-start.json && bun install --frozen-lockfile --force && bun run --cwd pi/extensions/browser build",
     "check": "bun run lint:root && bun run scripts/workspaces.mjs check && bun run knip",
     "typecheck": "bun run scripts/workspaces.mjs typecheck",
-    "check:roam": "bun run --cwd roam install:ci && bun run --cwd roam check",
+    "check:roam": "bun run --cwd roam setup:roam && bun run --cwd roam check",
     "pack:dry": "bun run scripts/workspaces.mjs pack:dry",
     "changeset": "node scripts/add-patch-changeset.mjs",
     "changeset:raw": "changeset",

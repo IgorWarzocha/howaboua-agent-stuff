@@ -1,0 +1,53 @@
+# Roam parity gaps and missing hooks
+
+## Provider: subscription models and account controls
+
+- **Daybreak Blue and Red** are additional Codex subscription models. A catalog entry does not establish account access. The Daybreak switch requests access on the selected model; it does not select Blue or Red.
+- **Luna Reserve.** An allowance may appear in usage. Switching requires backend authorization, a private conversation-only model override and safe restoration. Roam requires a listed model, and changing the main conversation’s selection also changes the session default. The failure hook can observe a failure but cannot redirect the request. Roam does not switch to Reserve or spend a reset credit as a substitute.
+- **Usage.** The conversation ledger groups models under `openai-codex` across Direct and subscription routes and all accounts sharing that ID. It cannot separate accounts. Estimated costs are not subscription charges. Account limits and expiring reset credits come from a separate subscription check.
+- **Persistent mode** uses the main conversation’s composer, not a slash command. It does not switch models or lock roles. The working budget guides an active turn. A final answer ends it.
+- **Auto-redeem resets** is opt-in and runs on the Roam server. It checks for new credits every 15 minutes instead of relying on terminal usage events. No system job runs while the server is stopped. Credits can expire during downtime. An interrupted redemption is not retried automatically.
+- **Codex diagnostics** use a footer and an optional download of up to 100 recent records per conversation. The worker keeps these in memory, not in a durable log file.
+
+## Provider: encrypted compaction and Kept user messages
+
+Codex V2 and Both require an encrypted compaction result and control over which user messages survive. The stock stream does not expose the raw encrypted result. Durable chooses the retained suffix before the hook and accepts a text summary, not a replacement message sequence. Neither the model context window nor Comms rollover tail implements the TUI's 8k–64k retained-user-message budget.
+
+**Needed:** a provider-native compaction result that can be stored and replayed intact, plus control over retained messages before the cut.
+
+## Provider: idle keepalive and intelligent prewarming
+
+The stock Codex models do not advertise cache lifetimes. Sending an idle request can consume quota and replace the active WebSocket continuation. A shared cache key does not preserve that continuation.
+
+**Needed:** a connection-only prewarm operation and a way to refresh the cache without replacing the conversation's continuation. Verify the next real turn still uses the correct conversation and prefix.
+
+## Comms: rollover, sharing and activation
+
+- **New context.** Conversation carries dialogue from the checkpoint round. Full also carries completed tool groups. Both use bounded text excerpts. Images, attachments and native tool messages are not replayed. The original transcript remains available. Exact replay needs a handoff that accepts native message groups and attachment references.
+- **Sharing.** Main and active subagents can read each other's Notes and history. Writes remain local. This does not provide the TUI's remote Notes backend or remote session lookup.
+- **Activation.** Roam does not implement the TUI's Notes model whitelist, role switching or Pi-specific eligibility checks. These are product differences, not established hook limitations.
+
+## Other host differences
+
+- **PCC:** image descriptions require an explicit model. Tool labels and detail settings affect inline activity, not Roam’s Steps display. Inside Code and Notebook, PCC runs shell commands directly. A host tool hook sees the cell, not a separate shell invocation. Command metadata after execution supports discovery, not pre-execution approval.
+- **Ask:** replies use Inbox, not TUI panels, Herdr blocking or Shepherdr. /grill and /fold are model instructions, not composer completions.
+- **Skills:** discovery uses the conversation environment, not Pi's loaded package catalog and filters. PCC takes a command object rather than a bare string.
+- **Subdir Agents:** only literal command paths trigger discovery. Paths inferred from shell output do not.
+- **Web Run and Imagegen:** granted providers replace terminal credential configuration. Workers use native tool calls and networking rather than Pi's service bus and proxy dispatcher. Imagegen stores session Image Things rather than project files unless explicitly exported.
+
+## Comms: control the manual compaction cut
+
+With **Normal compaction** off, manual `/compact` differs from the TUI in two ways:
+
+- **Missing or stale checkpoint.** The TUI asks the agent to save a checkpoint first, using any instructions after `/compact` to guide the save. Roam Comms declines without changing the context or starting a turn. Roam shows “Nothing to compact yet”, the same message it uses for a short history. Ask the agent to save a checkpoint, wait for its reply, then retry `/compact`. Instructions on the successful retry go into the handoff, not a checkpoint request.
+- **History kept after a successful cut.** With **Rollover tail** off, the TUI carries no prior conversation into the next model request. Roam keeps recent messages and tool results even with the tail off. Durable uses its recent-token budget to choose the first entry to keep (`firstKept`) before calling `CompactionTask.beforeCompact`. Comms replaces the older history with a Notes index instead of a generated summary, but cannot move that boundary. Neither host deletes the original transcript.
+
+**Needed:** a manual compaction handler before range selection that can request a checkpoint, then atomically reset the context with a chosen tail and wait for user input. Keep overflow recovery native.
+
+## PCC: persist a reminder before inference
+
+The TUI checks **Current time reminders** when it admits a request for inference. If a reminder is due, it appends the UTC timestamp to conversation history before the model sees the request. Retries reuse the timestamp.
+
+Roam freezes the request history before `GenerationTask.beforeRequest`. PCC saves a due timestamp and adds it to that request if absent. This works on tool-free turns and retries reuse the saved timestamp.
+
+**Missing:** atomic persistence and request admission. Cancellation after the save can leave a reminder in history that no model has seen.

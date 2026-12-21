@@ -3,12 +3,13 @@
 	"workspaces": {
 		".": {
 			// Oxlint discovers tsrs-lint on PATH for type-aware rules.
-			// The workspace supplies the CLI and declarations for the plugins' host peer.
-			"ignoreDependencies": ["tsrs", "@earendil-works/pi-roam"],
+			"ignoreDependencies": ["tsrs"],
 			"entry": ["scripts/*.mjs"],
 			"project": ["scripts/**/*.mjs"],
 		},
 		"plugins/*": {
+			// Optional for Bun resolution, required and supplied by the host.
+			"ignoreDependencies": ["@earendil-works/pi-roam"],
 			"entry": ["plugin.ts", "server.ts", "worker.ts", "web.tsx"],
 			"project": ["**/*.{ts,tsx}"],
 		},
