@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.nested-agents-md",
+	"version": "0.1.0",
+	"title": "Nested AGENTS.md",
+	"description": "Lazily discovers ancestor AGENTS.md files and appends them chronologically to keep prompt caching intact.",
+	"icon": "description",
+	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
+}

@@ -1,0 +1,50 @@
+{
+  "name": "@howaboua/pi-roam-subdir-agents",
+  "version": "0.1.0",
+  "description": "Lazy scoped AGENTS.md discovery plugin for Pi Roam that appends guidance chronologically to preserve prompt caching.",
+  "license": "MIT",
+  "author": "Howaboua",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "roam/plugins/subdir-agents"
+  },
+  "keywords": [
+    "pi-roam",
+    "pi-roam-plugin",
+    "agents-md",
+    "context",
+    "prompt-cache"
+  ],
+  "type": "module",
+  "exports": {
+    "./contract": "./contract.ts"
+  },
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.10.0"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-roam": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@earendil-works/elanor-react": "0.3.0",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "react": "19.3.0",
+    "tsrs": "7.1.0"
+  },
+  "scripts": {
+    "format": "oxfmt --write '**/*.{ts,tsx,json,css}'",
+    "format:check": "oxfmt --check '**/*.{ts,tsx,json,css}'",
+    "lint": "bun run format:check && oxlint --type-aware .",
+    "typecheck": "tsrs --noEmit --fast",
+    "check:plugin": "pi-roam plugin check .",
+    "check": "bun run lint && bun run typecheck && bun run check:plugin",
+    "pack:dry": "bun pm pack --ignore-scripts --dry-run"
+  }
+}

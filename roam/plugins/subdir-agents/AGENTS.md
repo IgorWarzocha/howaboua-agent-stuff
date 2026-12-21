@@ -1,0 +1,2 @@
+- Roam owns guidance at and above the conversation folder. Append nested guidance chronologically, outermost first. Deduplicate revisions per conversation, execution environment and path, not globally.
+- Treat PCC shell traces as evidence of literal paths only. Never evaluate shell expressions or infer paths from command output. Keep explicit discovery available for missed paths.
