@@ -1,0 +1,99 @@
+/*
+ * Theme-respecting Settings screen for howaboua.skills.
+ * Uses Elanor semantic design tokens only (no hardcoded colors).
+ */
+
+.notice {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+.root summary,
+.notice summary {
+	cursor: pointer;
+}
+
+.root {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.field {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.card {
+	padding: var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-medium);
+	border: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.list {
+	margin: 0;
+	padding-inline-start: 1.25rem;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.comparison {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+@media (width < 48rem) {
+	.comparison {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.block {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.blockHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.blockLabel {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.snippet {
+	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
+	min-inline-size: 0;
+	font: var(--semantic-typography-code-secondary);
+	tab-size: 2;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.snippet code {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
