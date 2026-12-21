@@ -20,17 +20,21 @@ import {
 	arg,
 	patchLine,
 	callsOf,
+	cellOutput,
 	subjectLine,
 	failedCall,
 } from "./execution-display.ts";
 
 function description(call: ToolCall) {
 	const details = object(call.details);
-	if (details?.yielded && typeof details.cellId === "string")
-		return messages.message("yielded", details.cellId);
+	if (details?.yielded) return messages.message("cellRunning");
 	if (call.status === "error") return;
 	const calls = callsOf(call);
 	const first = calls[0];
+	if (first?.name === "write_stdin")
+		return messages.message(first.terminate ? "shellStop" : "shell");
+	if (first?.name === "exec_command" && !first.cmd)
+		return messages.message("shell");
 	if (first) return subjectLine(first);
 	if (typeof details?.notebook === "string") return details.notebook;
 	return undefined;
@@ -42,7 +46,7 @@ const activity: ToolCard = {
 		Boolean(
 			object(call.details)?.yielded ||
 			callsOf(call).length ||
-			call.output.trim() ||
+			cellOutput(call).trim() ||
 			arg(call, "code"),
 		),
 	result: Activity,
@@ -53,7 +57,7 @@ function mixedOutput(call: ToolCall) {
 	return (
 		call.status === "done" &&
 		call.images.length > 0 &&
-		call.output.trim() !== ""
+		cellOutput(call).trim() !== ""
 	);
 }
 
@@ -87,12 +91,14 @@ export function registerExecutionCards(self: FacetSelf) {
 					? "stopCell"
 					: "waited",
 			),
-			object: arg(call, "cellId"),
 		}),
 		running: (call) => ({
 			kind: "script",
-			verb: messages.message("waiting"),
-			object: arg(call, "cellId"),
+			verb: messages.message(
+				call.args.kind === "object" && call.args.value.terminate
+					? "stoppingCell"
+					: "waiting",
+			),
 		}),
 		input: () => null,
 	});
@@ -171,17 +177,18 @@ function Activity({ call, inline }: { call: ToolCall; inline: boolean }) {
 		) {
 			return <Result key={nested.toolCall} call={nested} inline={inline} />;
 		}
-		const title = !rename
-			? name
-			: name === "write_stdin" && typeof entry.sessionId === "number"
-				? t(entry.terminate ? "shellStop" : "shell", entry.sessionId)
-				: subjectLine(entry);
+		const title =
+			name === "write_stdin"
+				? t(entry.terminate ? "shellStop" : "shell")
+				: name === "exec_command" && (!rename || !entry.cmd)
+					? t("shell")
+					: subjectLine(entry, rename);
 		const state = entry.failed
 			? t("failed")
 			: typeof entry.exitCode === "number"
 				? t("exit", entry.exitCode)
 				: typeof entry.sessionId === "number" && name === "exec_command"
-					? t("shellRunning", entry.sessionId)
+					? t("shellRunning")
 					: undefined;
 		const patch = object(subject?.patch);
 		return (
@@ -211,9 +218,7 @@ function Activity({ call, inline }: { call: ToolCall; inline: boolean }) {
 	});
 	return (
 		<div className={styles.activity}>
-			{details?.yielded && typeof details.cellId === "string" ? (
-				<div>{t("yielded", details.cellId)}</div>
-			) : null}
+			{details?.yielded ? <div>{t("cellRunning")}</div> : null}
 			{inline && mode === "preview" && arg(call, "code") ? (
 				<pre>{arg(call, "code").slice(0, 800)}</pre>
 			) : null}
@@ -226,13 +231,13 @@ function Activity({ call, inline }: { call: ToolCall; inline: boolean }) {
 				rows
 			)}
 			{typeof omitted === "number" && omitted > 0 ? t("more", omitted) : null}
-			{inline && mode !== "minimal" && call.output.trim() ? (
-				<pre>{call.output.slice(0, 320)}</pre>
+			{inline && mode !== "minimal" && cellOutput(call).trim() ? (
+				<pre>{cellOutput(call).slice(0, 320)}</pre>
 			) : null}
 			{mixedOutput(call) ? (
 				<details>
 					<summary>{t("output")}</summary>
-					<pre>{call.output}</pre>
+					<pre>{cellOutput(call)}</pre>
 				</details>
 			) : null}
 		</div>

@@ -36,11 +36,22 @@ export function callsOf(call: ToolCall) {
 		: [];
 }
 
-export function subjectLine(entry: JsonObject) {
+// The trailing wait instruction belongs to the model. Preserve cell output verbatim.
+export function cellOutput(call: ToolCall) {
+	const details = object(call.details);
+	if (!details?.yielded || typeof details.cellId !== "string")
+		return call.output;
+	const suffix = "Still running (" + details.cellId + "). Call wait.";
+	return call.output.endsWith(suffix)
+		? call.output.slice(0, -suffix.length).replace(/\n$/, "")
+		: call.output;
+}
+
+export function subjectLine(entry: JsonObject, showSubject = true) {
 	if (entry.name === "howaboua__web__settings__run") return "Codex Web Run";
 	const subject = object(entry.subject);
 	const title = entry.cmd ?? patchLine(object(subject?.patch)) ?? subject?.path;
-	if (typeof title === "string") return title;
+	if (showSubject && typeof title === "string") return title;
 	if (typeof entry.cellName === "string") return entry.cellName;
 	const [owner, plugin, ...rest] = String(entry.name).split("__");
 	const action = rest.at(-1);
