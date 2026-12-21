@@ -1,8 +1,10 @@
 # Browser
 
-Open **Browser** from the session’s + menu. It connects to the agent’s machine or, if only one machine is available, to that machine. Otherwise, choose a machine. If the agent has no tab and you have control permission, Browser opens a blank tab without pausing the agent. Reopening the pane reuses your unused blank tab. Other Chromium tabs stay out of the pane unless the agent uses one.
+Open **Browser** from the session’s + menu. Its tab strip combines session tabs across machines. Select **+** and choose a machine to open a blank tab with the address bar focused. With just one machine, **+** opens the tab directly.
 
-Browser follows the agent’s tab. A glow around the page and a cursor with a spark near the edge show when the agent navigates or reads. When the agent uses the mouse, the cursor moves to the actual target. Interacting with the page or switching tabs takes control and pauses the agent’s access to that browser. Return control to let the agent continue.
+The pane shows tabs opened here, tabs opened by the agent and existing tabs the agent uses. Listing or searching tabs doesn’t add them. The agent can work in another tab without changing your selection. A glow and cursor show activity on the page you’re watching.
+
+Opening a tab, interacting with a page or choosing **Take control** reserves that tab for you. Switching tabs doesn’t change who controls them. Choose **Return control** to let the agent continue on that tab. Closing the pane releases all your tabs. An exclamation mark flags a tab where the agent needs control or your input.
 
 The page fits the pane without resizing the desktop window. When several people watch the same tab, the first pane with control permission sets the page size. Other panes show the whole page at that size, scaled to fit. Closing the last pane with control permission restores the tab’s normal size.
 
@@ -10,13 +12,15 @@ Call `browser({})` to list actions and available machines. Pass a machine ID or 
 
 The browser machine is independent of where code runs. Roam handles SSH and permissions. The selected machine needs Node 22.4 or later on PATH and an accessible CDP endpoint. There’s no fallback to the worker’s browser. `start` checks the endpoint and launches the configured browser if needed. `stop` clears element IDs without closing tabs. Each agent operation disconnects when it finishes.
 
-The session agent needs Work on the machine. Watching requires Read on both session and machine. Taking control requires session Send and machine Use. Only one person can control a browser at a time within the session.
+The session agent needs Work on the machine. Watching requires Read on both session and machine. Taking control requires session Send and machine Use. Only one person can control a given tab at a time within the session.
 
-Use `tabs` to find a tab or `open` with an HTTP(S) URL to create one in the background. Pass its `ref_id` to `open` for an accessibility snapshot, `find` to search it, `show` to bring the tab forward, or `close` to close it. Ownership identifies tabs opened by this conversation on the current connection, not permission to close someone else’s tab.
+Use `tabs` to list session tabs. Supply a specific `query` to search all browser tabs by title or URL. Matches appear in the tool result. Use `open` with an HTTP(S) URL to create one in the background. Pass its `ref_id` to `open` for an accessibility snapshot, `find` to search it, `show` to bring the tab forward, or `close` to close it. Ownership identifies tabs opened by this conversation on the current connection, not permission to close someone else’s tab.
+
+For help on a session tab, call `browser({action:"request_input", ref_id:"…"})` separately and explain in chat what the person should do.
 
 Use the latest snapshot’s element IDs with `click`, `fill`, `type`, `html` or `screenshot`. Use `press` for shortcuts and `wait` for a selector, text or a URL change. `navigate` changes an existing tab. `evaluate` runs JavaScript, and `network` reads the document’s resource timings.
 
-Continue snapshots with `next_lineno` and tab lists with `next_offset`. For oversized results, call `read_result` with the returned handle and next offset, join the JSON chunks, then call `discard_result`. The worker keeps up to 8 MB per conversation and browser machine. Restarting it or changing the configuration clears handles, element IDs and ownership.
+Continue snapshots with `next_lineno` and tab lists with `next_offset`. For oversized results, call `read_result` with the returned handle and next offset, join the JSON chunks, then call `discard_result`. The worker keeps up to 8 MB per conversation and browser machine. Restarting it or changing the configuration clears the session tab list, handles, element IDs and ownership.
 
 Use `load_all` to click a selector repeatedly until it disappears, or `raw` for a CDP method on the tab. Screenshots return a JPEG image rather than a path on the machine.
 

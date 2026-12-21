@@ -9,12 +9,10 @@ import type { ElementRefs } from "./shared/cdp/types.ts";
 import { sleep } from "./shared/cdp/timing.ts";
 import { assertHttpUrl } from "./shared/cdp/url.ts";
 
+import type { PaneTabs } from "./pane-tabs.ts";
 export type Endpoint = {
 	machine: BrowserMachine;
-	focus: (tab: string, client: CdpClient) => void;
-	finished: (client: CdpClient) => void;
-	closed: (tab: string) => void;
-	agentAllowed: () => void;
+	pane: PaneTabs;
 	url: string;
 	timeoutMs: number;
 	launch: CdpLaunchOptions;
@@ -27,12 +25,7 @@ export class Tabs {
 	readonly #endpoint: Endpoint;
 	#lifetime = new AbortController();
 	#tail = Promise.resolve();
-	#pending = 0;
-
-	get pending() {
-		return this.#pending ? this.#tail : undefined;
-	}
-
+	#operations = new Map<AbortController, string>();
 	constructor(endpoint: Endpoint) {
 		this.#endpoint = endpoint;
 	}
@@ -46,21 +39,30 @@ export class Tabs {
 		this.#lifetime.abort();
 	}
 
-	interrupt() {
-		this.stop();
-		this.#lifetime = new AbortController();
+	interrupt(id: string) {
+		for (const [controller, ref] of this.#operations)
+			if (id === ref)
+				controller.abort(
+					new Error(
+						"A person took control of this tab. Check the result before retrying.",
+					),
+				);
 	}
-
 	async run<T>(
+		ref: string | undefined,
 		operation: (client: CdpClient, signal: AbortSignal) => Promise<T>,
 		abort?: AbortSignal,
 	) {
-		const signal = abort
-			? AbortSignal.any([abort, this.#lifetime.signal])
-			: this.#lifetime.signal;
+		const controller = new AbortController();
+		const signal = AbortSignal.any([
+			this.#lifetime.signal,
+			controller.signal,
+			...(abort ? [abort] : []),
+		]);
 		signal.throwIfAborted();
+		if (ref) this.#operations.set(controller, ref);
 		const previous = this.#tail;
-		this.#pending++;
+
 		const turn = Promise.withResolvers<void>();
 		this.#tail = previous.then(() => turn.promise);
 		const ready = Promise.withResolvers<void>();
@@ -70,7 +72,8 @@ export class Tabs {
 		try {
 			await ready.promise;
 			signal.throwIfAborted();
-			this.#endpoint.agentAllowed();
+			this.#endpoint.machine.check();
+			if (ref) this.#endpoint.pane.allowed(ref);
 			const client = new CdpClient(this.#endpoint.url, this.#endpoint.machine);
 			client.setLaunchOptions(this.#endpoint.launch);
 			client.setTimeoutMs(this.#endpoint.timeoutMs);
@@ -78,27 +81,36 @@ export class Tabs {
 				return await operation(client, signal);
 			} finally {
 				client.disconnect();
-				this.#endpoint.finished(client);
+				this.#endpoint.pane.finished(client);
 			}
 		} finally {
 			signal.removeEventListener("abort", cancel);
-			this.#pending--;
+			this.#operations.delete(controller);
 			turn.resolve();
 		}
 	}
 
-	async list(client: CdpClient, signal: AbortSignal) {
+	requestInput(id: string) {
+		this.#endpoint.pane.requestInput(id);
+	}
+	async list(client: CdpClient, signal: AbortSignal, query?: string) {
 		const targets = await client.ensureRunning(signal);
 		const live = new Set(targets.map((t) => t.id));
 		for (const id of this.#owned) if (!live.has(id)) this.#owned.delete(id);
 		for (const id of this.#elements.keys())
 			if (!live.has(id)) this.#elements.delete(id);
-		return targets.map(({ id, title, url }) => ({
-			ref_id: id,
-			title,
-			url,
-			owned: this.#owned.has(id),
-		}));
+		return targets
+			.filter((t) =>
+				query
+					? (t.title + "\n" + t.url).toLowerCase().includes(query)
+					: this.#endpoint.pane.has(t.id),
+			)
+			.map(({ id, title, url }) => ({
+				ref_id: id,
+				title,
+				url,
+				owned: this.#owned.has(id),
+			}));
 	}
 
 	async open(client: CdpClient, url: string, signal: AbortSignal) {
@@ -106,18 +118,15 @@ export class Tabs {
 		await client.ensureRunning(signal);
 		const ref_id = await client.createBackgroundTab(url, signal);
 		this.#owned.add(ref_id);
-		let focused = false;
+		this.#endpoint.machine.check();
+		this.#endpoint.pane.focus({ id: ref_id, url, title: "" }, client);
 		const deadline = Date.now() + this.#endpoint.timeoutMs;
 		try {
 			while (Date.now() < deadline) {
-				const target = (await client.listTargets(signal)).find(
-					(t) => t.id === ref_id,
+				const target = (await this.#endpoint.pane.refresh(client, signal)).get(
+					ref_id,
 				);
 				signal.throwIfAborted();
-				if (target && !focused) {
-					this.#endpoint.focus(ref_id, client);
-					focused = true;
-				}
 				if (target?.url && target.url !== "about:blank") {
 					return { ref_id, url: target.url, owned: true };
 				}
@@ -136,7 +145,7 @@ export class Tabs {
 		ref: string,
 		signal: AbortSignal,
 	): Promise<CdpTarget> {
-		const target = (await client.listTargets(signal)).find((t) => t.id === ref);
+		const target = (await this.#endpoint.pane.refresh(client, signal)).get(ref);
 		if (!target) throw new Error("Unknown tab; run tabs for a current ref_id");
 		return target;
 	}
@@ -144,7 +153,8 @@ export class Tabs {
 	async close(client: CdpClient, ref: string, signal: AbortSignal) {
 		await this.target(client, ref, signal);
 		await client.closeTab(ref, signal);
-		this.#endpoint.closed(ref);
+		this.#endpoint.machine.check();
+		this.#endpoint.pane.closed(ref);
 		this.#elements.delete(ref);
 		this.#owned.delete(ref);
 		return { closed: ref };
@@ -156,9 +166,10 @@ export class Tabs {
 		signal: AbortSignal,
 		render = false,
 	) {
-		await client.attach(await this.target(client, ref, signal), signal);
+		const target = await this.target(client, ref, signal);
+		await client.attach(target, signal);
 		signal.throwIfAborted();
-		this.#endpoint.focus(ref, client);
+		this.#endpoint.pane.focus(target, client);
 		if (render && this.#owned.has(ref))
 			await client.send(
 				"Emulation.setFocusEmulationEnabled",

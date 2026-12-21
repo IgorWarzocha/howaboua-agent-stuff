@@ -199,19 +199,6 @@ export class CdpClient {
 		return all.filter((t) => t.type === "page");
 	}
 
-	async newTab(url = "about:blank", signal?: AbortSignal): Promise<CdpTarget> {
-		const res = await this.#machine.fetch(
-			`${this.#baseUrl}/json/new?${encodeURIComponent(url)}`,
-			{
-				method: "PUT",
-				redirect: "error",
-				signal: this.#requestSignal(signal),
-			},
-		);
-		if (!res.ok) throw new Error(`CDP /json/new failed: HTTP ${res.status}`);
-		return (await res.json()) as CdpTarget;
-	}
-
 	async closeTab(tabId: string, signal?: AbortSignal): Promise<void> {
 		const response = await this.#machine.fetch(
 			`${this.#baseUrl}/json/close/${encodeURIComponent(tabId)}`,

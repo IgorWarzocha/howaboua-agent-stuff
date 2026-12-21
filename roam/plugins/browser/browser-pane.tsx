@@ -2,22 +2,19 @@ import { Button } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import {
 	type Access,
-	AutoAwesomeIcon,
-	CheckIcon,
-	ComputerIcon,
 	ErrorLine,
-	Menu,
+	useHeldEach,
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { TabStrip } from "./tab-strip.tsx";
 import { Toolbar } from "./browser-toolbar.tsx";
 import styles from "./browser.module.css";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { BrowserSession, BrowserFocus } from "./contract.ts";
+import { BrowserSession, type BrowserTab } from "./contract.ts";
 import type { BrowserSpot } from "./contract.web.ts";
 import { Viewport } from "./viewport.tsx";
 import { messages } from "./messages.ts";
@@ -30,225 +27,161 @@ export type PaneControls = {
 	run: (action: () => Promise<unknown>) => void;
 };
 
-const READ = [
-	"status",
-	"manual",
-	"occupied",
-	"agentTab",
-	"activity",
-	"currentUrl",
-	"error",
-	"tabs",
-	"frame",
-] as const;
+type Session = SidePartProps<BrowserSpot>["session"];
+export type SessionTab = {
+	key: string;
+	tab: BrowserTab;
+	machine: MachineId;
+	name: string;
+	control: PaneControls["control"];
+};
+const tabKey = (machine: MachineId, id: string) =>
+	JSON.stringify([machine, id]);
 
 export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
 	const { t } = useMessages(messages);
 	const list = useMachines(session);
-	const focus = useHeld(BrowserFocus, { session }, ["machine"] as const);
-	const agent = focus.kind === "ready" ? focus.held.data.machine : undefined;
-	const [selected, select] = useState<MachineId>();
 	const choices =
 		list.kind === "ready"
 			? list.rows.filter((row) => row.access !== "none" && row.agentsWork)
 			: [];
-	const agentDevice = choices.find((row) => row.machine === agent);
-	const machine =
-		choices.length === 1
-			? choices[0]?.machine
-			: (choices.find((row) => row.machine === selected)?.machine ??
-				agentDevice?.machine);
-	const devices =
-		choices.length > 1 ? (
-			<>
-				<Menu.Item icon={<AutoAwesomeIcon />} onClick={() => select(undefined)}>
-					{agentDevice ? t("follow") + " · " + agentDevice.name : t("follow")}
-				</Menu.Item>
-				{choices.map((row) => (
-					<Menu.Item
-						icon={selected === row.machine ? <CheckIcon /> : <ComputerIcon />}
-						key={row.machine}
-						onClick={() => select(row.machine)}
-					>
-						{row.name}
-					</Menu.Item>
-				))}
-			</>
-		) : null;
+	const holds = useHeldEach(
+		BrowserSession,
+		choices.map(({ machine }) => ({ session, machine, view })),
+		["tabs"],
+	);
+	const [selected, select] = useState<string>();
+	const [failed, setFailed] = useState(false);
+	const run: PaneControls["run"] = (action) => {
+		setFailed(false);
+		void action().catch(() => setFailed(true));
+	};
+	const tabs: SessionTab[] = [];
+	const devices = choices.flatMap(({ machine, name }, i) => {
+		const hold = holds[i];
+		if (hold?.kind !== "ready") return [];
+		const control = hold.held.can.control;
+		for (const tab of hold.held.data.tabs)
+			tabs.push({
+				key: tabKey(machine, tab.id),
+				machine,
+				name,
+				tab,
+				control: tab.control === "occupied" ? undefined : control,
+			});
+		if (!control) return [];
+		return [
+			{
+				machine,
+				name,
+				open: () =>
+					run(async () => {
+						const id = await control.newTab({}, BACKGROUND_CONTEXT);
+						select(tabKey(machine, id));
+					}),
+			},
+		];
+	});
+	tabs.sort((a, b) => a.tab.order - b.tab.order);
+	const active = tabs.find((row) => row.key === selected) ?? tabs[0];
+	const loading =
+		list.kind === "loading" || holds.some((h) => h.kind === "loading");
 	return (
 		<div className={styles.pane} data-main-foot="">
-			{machine ? (
-				<MachineView
-					key={JSON.stringify([session, machine])}
-					session={session}
-					machine={machine}
-					devices={devices}
-					select={select}
-					follow={agentDevice ? () => select(undefined) : undefined}
-				/>
-			) : (
-				<div className={styles.empty}>
-					<DevicePicker>{devices}</DevicePicker>
-					{list.kind === "failed" && t("devicesFailed")}
-					{(list.kind === "unavailable" ||
-						(list.kind === "ready" && !choices.length)) &&
-						t("unavailable")}
-				</div>
-			)}
-		</div>
-	);
-}
-
-function DevicePicker({ children }: { children: ReactNode }) {
-	const { t } = useMessages(messages);
-	if (!children) return null;
-	return (
-		<Menu.Root>
-			<Menu.Trigger render={<Button iconStart={<ComputerIcon />} />}>
-				{t("chooseMachine")}
-			</Menu.Trigger>
-			<Menu.Portal>
-				<Menu.Positioner sideOffset={4}>
-					<Menu.Popup>{children}</Menu.Popup>
-				</Menu.Positioner>
-			</Menu.Portal>
-		</Menu.Root>
-	);
-}
-
-function MachineView({
-	devices,
-	session,
-	machine,
-	select,
-	follow,
-}: {
-	session: SidePartProps<BrowserSpot>["session"];
-	machine: MachineId;
-	select: (machine?: MachineId) => void;
-	devices: ReactNode;
-	follow: (() => void) | undefined;
-}) {
-	const { t } = useMessages(messages);
-	const hold = useHeld(BrowserSession, { session, machine, view }, READ);
-	const read = hold.kind === "ready" ? hold.held.data : undefined;
-	const permitted = hold.kind === "ready" ? hold.held.can.control : undefined;
-	const manual = read?.manual ?? false;
-	const occupied = read?.occupied;
-	const agentTab = read?.agentTab;
-
-	const control = occupied ? undefined : permitted;
-	const status = read?.status ?? "disconnected";
-	const currentUrl =
-		read?.currentUrl === "about:blank" ? "" : (read?.currentUrl ?? "");
-	const error = read?.error ?? "";
-	const tabs = read?.tabs ?? [];
-	const frame = read?.frame ?? null;
-	const activeTab = tabs.find((tab) => tab.active)?.id;
-	const [failed, setFailed] = useState(false);
-	const opened = useRef(false);
-	const [opening, setOpening] = useState(false);
-
-	const connect = () => {
-		if (!control) return;
-		void control
-			.connect({}, BACKGROUND_CONTEXT)
-			.catch(() => setFailed(true))
-			.finally(() => setOpening(false));
-	};
-	useEffect(() => {
-		if (!control || opened.current) return;
-		opened.current = true;
-		if (status === "disconnected") connect();
-	});
-	useEffect(() => {
-		if (manual && status === "connected") select(machine);
-	}, [manual, status, machine, select]);
-
-	if (hold.kind !== "ready" || !hold.held.can.read) {
-		if (hold.kind === "loading") return null;
-		return (
-			<div className={styles.empty}>
-				<DevicePicker>{devices}</DevicePicker>
-				{hold.kind === "failed" ? t("browserFailed") : t("browserUnavailable")}
-			</div>
-		);
-	}
-
-	const run = (fn: () => Promise<unknown>) => {
-		setFailed(false);
-		void fn().catch(() => setFailed(true));
-	};
-
-	if (status !== "connected") {
-		return (
-			<div className={styles.empty}>
-				<DevicePicker>{devices}</DevicePicker>
-				{control ? (
-					<Button
-						disabled={opening || status === "connecting"}
-						onClick={() => {
-							setFailed(false);
-							setOpening(true);
-							connect();
-						}}
-					>
-						{opening || status === "connecting"
-							? t("connecting")
-							: t("connect")}
-					</Button>
-				) : occupied ? (
-					t("occupied")
-				) : (
-					t("noControl")
-				)}
-				<ErrorLine
-					text={
-						failed || error || status === "error"
-							? t("connectionFailed")
-							: undefined
-					}
-				/>
-			</div>
-		);
-	}
-
-	const transfer = () => {
-		if (!control) return;
-		run(async () => {
-			await control.takeover({ manual: !manual }, BACKGROUND_CONTEXT);
-			if (manual) follow?.();
-		});
-	};
-	return (
-		<>
 			<TabStrip
 				tabs={tabs}
-				agentTab={agentTab}
-				activeTab={activeTab}
-				control={control}
-				run={run}
-			/>
-			<Toolbar
-				key={activeTab}
-				currentUrl={currentUrl}
-				tabId={frame?.tabId}
-				manual={manual}
-				browsing={!!read?.activity}
-				control={control}
-				run={run}
-				transfer={transfer}
+				activeTab={active?.key}
+				select={select}
 				devices={devices}
+				run={run}
 			/>
-			{failed || error ? (
+			{active ? (
+				<TabView key={active.key} session={session} active={active} run={run} />
+			) : (
+				<div className={styles.empty}>
+					{list.kind === "failed"
+						? t("devicesFailed")
+						: loading
+							? t("connecting")
+							: !choices.length
+								? t("unavailable")
+								: holds.every((h) => h.kind !== "ready")
+									? t("browserFailed")
+									: devices.length
+										? t("openTab")
+										: t("noTabs")}
+				</div>
+			)}
+			{failed ? (
 				<div className={styles.problem}>
 					<ErrorLine text={t("actionFailed")} />
 				</div>
 			) : null}
+		</div>
+	);
+}
+
+function TabView({
+	session,
+	active,
+	run,
+}: {
+	session: Session;
+	active: SessionTab;
+	run: PaneControls["run"];
+}) {
+	const { t } = useMessages(messages);
+	const { machine, tab, control } = active;
+	const tabId = tab.id;
+	const hold = useHeld(BrowserSession, { session, machine, view }, [
+		"status",
+		"selected",
+		"frame",
+		"activity",
+	]);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	const data = hold.kind === "ready" ? hold.held.data : undefined;
+	const [attempt, retry] = useState(0);
+	const [failed, setFailed] = useState(false);
+	useEffect(() => {
+		if (!read) return;
+		let live = true;
+		void read.selectTab({ tabId }, BACKGROUND_CONTEXT).catch(() => {
+			if (live) setFailed(true);
+		});
+		return () => {
+			live = false;
+			void read.selectTab({ tabId: "" }, BACKGROUND_CONTEXT).catch(() => {});
+		};
+	}, [read, tabId, attempt]);
+	if (
+		failed ||
+		hold.kind === "failed" ||
+		(data?.selected === tabId && data.status === "error")
+	)
+		return (
+			<div className={styles.empty}>
+				<ErrorLine text={t("connectionFailed")} />
+				<Button
+					onClick={() => {
+						setFailed(false);
+						retry((n) => n + 1);
+					}}
+				>
+					{t("connect")}
+				</Button>
+			</div>
+		);
+	if (!data || data.selected !== tabId || data.status !== "connected")
+		return <div className={styles.empty}>{t("connecting")}</div>;
+	const currentUrl = tab.url === "about:blank" ? "" : tab.url;
+	return (
+		<>
+			<Toolbar tab={tab} currentUrl={currentUrl} control={control} run={run} />
 			<Viewport
-				activity={manual ? null : (read?.activity ?? null)}
+				activity={tab.control === "agent" ? data.activity : null}
 				control={control}
-				frame={frame}
+				frame={data.frame?.tabId === tabId ? data.frame : null}
 				currentUrl={currentUrl}
 				run={run}
 			/>

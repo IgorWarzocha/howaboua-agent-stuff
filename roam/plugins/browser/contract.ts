@@ -40,7 +40,10 @@ export const BrowserTab = obj({
 	id: str(),
 	title: str(),
 	url: str(),
-	active: bool(),
+	order: int(),
+	control: oneOf("agent", "manual", "occupied"),
+	request: oneOf("none", "control", "input"),
+	browsing: bool(),
 });
 export type BrowserTab = Static<typeof BrowserTab>;
 
@@ -148,18 +151,9 @@ export const BrowserAccess = browserPlugin.remote("access", {
 	state: { access: arr(obj({ machine: str(), grant: MachineAccess })) },
 });
 
-export const BrowserFocus = browserPlugin.remote("focus", {
-	version: 1,
-	params: { session: SessionId },
-	hostAddress: ({ session }) => Session({ session }),
-	admission: obj({}),
-	state: { machine: whileFollowed(union([MachineId, nul()])) },
-	ticks: { read: { gives: ["machine"] } },
-});
-
 /** Worker-served live CDP browser session with screencast frame stream and input forwarding. */
 export const BrowserSession = browserPlugin.remote("session", {
-	version: 4,
+	version: 5,
 	params: {
 		session: SessionId,
 		machine: MachineId,
@@ -169,26 +163,22 @@ export const BrowserSession = browserPlugin.remote("session", {
 	admission: obj({}),
 	state: {
 		status: whileFollowed(BrowserStatus),
-		manual: whileFollowed(bool()),
-		occupied: whileFollowed(bool()),
-		agentTab: whileFollowed(str()),
+		selected: whileFollowed(str()),
 		activity: whileFollowed(union([BrowserActivity, nul()])),
-		currentUrl: whileFollowed(str()),
-		title: whileFollowed(str()),
-		error: whileFollowed(str()),
 		tabs: whileFollowed(arr(BrowserTab)),
 		frame: whileFollowed(union([BrowserFrame, nul()])),
 	},
 	methods: {
-		connect: method(obj({}), nul()),
-		takeover: method(obj({ manual: bool() }), nul()),
-		disconnect: method(obj({}), nul()),
-		navigate: method(obj({ url: str({ min: 1, max: 4096 }) }), nul()),
-		back: method(obj({}), nul()),
-		forward: method(obj({}), nul()),
-		reload: method(obj({}), nul()),
+		takeover: method(obj({ tabId: str(), manual: bool() }), nul()),
+		navigate: method(
+			obj({ tabId: str(), url: str({ min: 1, max: 4096 }) }),
+			nul(),
+		),
+		back: method(obj({ tabId: str() }), nul()),
+		forward: method(obj({ tabId: str() }), nul()),
+		reload: method(obj({ tabId: str() }), nul()),
 		selectTab: method(obj({ tabId: str() }), nul()),
-		newTab: method(obj({ url: opt(str()) }), nul()),
+		newTab: method(obj({}), str()),
 		closeTab: method(obj({ tabId: str() }), nul()),
 		resize: method(
 			obj({
@@ -227,30 +217,16 @@ export const BrowserSession = browserPlugin.remote("session", {
 	},
 	ticks: {
 		read: {
-			gives: [
-				"status",
-				"manual",
-				"occupied",
-				"agentTab",
-				"activity",
-				"currentUrl",
-				"title",
-				"error",
-				"tabs",
-				"frame",
-			],
+			gives: ["status", "selected", "selectTab", "activity", "tabs", "frame"],
 		},
 		control: {
 			gives: [
 				"read",
-				"connect",
 				"takeover",
-				"disconnect",
 				"navigate",
 				"back",
 				"forward",
 				"reload",
-				"selectTab",
 				"newTab",
 				"closeTab",
 				"resize",

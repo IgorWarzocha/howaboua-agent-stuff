@@ -1,156 +1,126 @@
-import { IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
-	AutoAwesomeIcon,
 	CloseIcon,
 	KeyboardIcon,
-	Menu,
-	MoreHorizIcon,
-	PersonIcon,
 	RefreshIcon,
 	SubdirectoryArrowRightIcon,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import {
-	type ReactNode,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { BrowserTab } from "./contract.ts";
 import type { PaneControls } from "./browser-pane.tsx";
 import styles from "./browser.module.css";
 import { messages } from "./messages.ts";
 
 export function Toolbar({
-	tabId,
+	tab,
 	currentUrl,
-	manual,
-	browsing,
 	control,
 	run,
-	transfer,
-	devices,
-}: PaneControls & {
-	tabId: string | undefined;
-	currentUrl: string;
-	manual: boolean;
-	browsing: boolean;
-	transfer: () => void;
-	devices: ReactNode;
-}) {
+}: PaneControls & { tab: BrowserTab; currentUrl: string }) {
 	const { t } = useMessages(messages);
-	const [typingTab, setTypingTab] = useState<string>();
-	const handoff = manual ? t("release") : t("takeover");
-	const showHandoff = control && (manual || browsing);
-	const typing = tabId && control && typingTab === tabId;
+	const [typing, setTyping] = useState(false);
+	const tabId = tab.id;
+	const manual = tab.control === "manual";
+	const status = manual
+		? t("manual")
+		: tab.control === "occupied"
+			? t("occupied")
+			: t("agent");
 	return (
-		<div className={styles.toolbar}>
-			{typing ? (
-				<Typing
-					onClose={() => setTypingTab(undefined)}
-					onSend={(text) => {
-						run(() =>
-							text
-								? control.type({ tabId, text }, BACKGROUND_CONTEXT)
-								: control.pressKey({ tabId, key: "Enter" }, BACKGROUND_CONTEXT),
-						);
-					}}
-				/>
-			) : (
-				<>
-					<div className={styles.navigation}>
-						{(["back", "forward", "reload"] as const).map((action) => (
-							<IconButton
-								key={action}
-								aria-label={t(action)}
-								title={t(action)}
-								disabled={!control}
-								onClick={() =>
-									control && run(() => control[action]({}, BACKGROUND_CONTEXT))
-								}
-							>
-								{action === "reload" ? (
-									<RefreshIcon />
-								) : (
-									<ArrowBackIcon
-										className={
-											action === "forward" ? styles.forward : undefined
-										}
-									/>
-								)}
-							</IconButton>
-						))}
-					</div>
-					<Address
-						currentUrl={currentUrl}
-						readOnly={!control}
-						navigate={(url) =>
-							control &&
-							run(() => control.navigate({ url }, BACKGROUND_CONTEXT))
-						}
+		<>
+			<div className={styles.toolbar}>
+				{typing && control ? (
+					<Typing
+						onClose={() => setTyping(false)}
+						onSend={(text) => {
+							run(() =>
+								text
+									? control.type({ tabId, text }, BACKGROUND_CONTEXT)
+									: control.pressKey(
+											{ tabId, key: "Enter" },
+											BACKGROUND_CONTEXT,
+										),
+							);
+						}}
 					/>
-					<div className={styles.actions}>
-						{showHandoff ? (
-							<IconButton
-								title={handoff}
-								aria-label={handoff}
-								onClick={transfer}
-							>
-								{manual ? <AutoAwesomeIcon /> : <PersonIcon />}
-							</IconButton>
-						) : null}
-						{control || devices ? (
-							<Menu.Root>
-								<Menu.Trigger
-									render={
-										<IconButton title={t("more")} aria-label={t("more")} />
+				) : (
+					<>
+						<div className={styles.navigation}>
+							{(["back", "forward", "reload"] as const).map((action) => (
+								<IconButton
+									key={action}
+									aria-label={t(action)}
+									title={t(action)}
+									disabled={!control}
+									onClick={() =>
+										control &&
+										run(() => control[action]({ tabId }, BACKGROUND_CONTEXT))
 									}
 								>
-									<MoreHorizIcon />
-								</Menu.Trigger>
-								<Menu.Portal>
-									<Menu.Positioner align="end" sideOffset={4}>
-										<Menu.Popup>
-											{control && tabId ? (
-												<Menu.Item
-													icon={<KeyboardIcon />}
-													onClick={() => setTypingTab(tabId)}
-												>
-													{t("keyboard")}
-												</Menu.Item>
-											) : null}
-											{control && !showHandoff ? (
-												<Menu.Item icon={<PersonIcon />} onClick={transfer}>
-													{handoff}
-												</Menu.Item>
-											) : null}
-											{devices}
-											{control ? (
-												<Menu.Item
-													icon={<CloseIcon />}
-													onClick={() =>
-														run(() =>
-															control.disconnect({}, BACKGROUND_CONTEXT),
-														)
-													}
-												>
-													{t("disconnect")}
-												</Menu.Item>
-											) : null}
-										</Menu.Popup>
-									</Menu.Positioner>
-								</Menu.Portal>
-							</Menu.Root>
-						) : null}
-					</div>
-				</>
-			)}
-		</div>
+									{action === "reload" ? (
+										<RefreshIcon />
+									) : (
+										<ArrowBackIcon
+											className={
+												action === "forward" ? styles.forward : undefined
+											}
+										/>
+									)}
+								</IconButton>
+							))}
+						</div>
+						<Address
+							currentUrl={currentUrl}
+							readOnly={!control}
+							navigate={(url) =>
+								control &&
+								run(() => control.navigate({ tabId, url }, BACKGROUND_CONTEXT))
+							}
+						/>
+						<div className={styles.actions}>
+							{control ? (
+								<IconButton
+									aria-label={t("keyboard")}
+									title={t("keyboard")}
+									onClick={() => setTyping(true)}
+								>
+									<KeyboardIcon />
+								</IconButton>
+							) : null}
+						</div>
+					</>
+				)}
+			</div>
+			<div className={styles.handoff}>
+				<output>
+					{status}
+					{tab.request !== "none" ? (
+						<strong>
+							{tab.request === "control" ? t("needsControl") : t("needsInput")}
+						</strong>
+					) : null}
+				</output>
+				{control ? (
+					<Button
+						onClick={() =>
+							run(() =>
+								control.takeover(
+									{ tabId, manual: !manual },
+									BACKGROUND_CONTEXT,
+								),
+							)
+						}
+					>
+						{manual ? t("release") : t("takeover")}
+					</Button>
+				) : null}
+			</div>
+		</>
 	);
 }
-
 function displayHost(url: string) {
 	const parsed = URL.parse(url);
 	return parsed && (parsed.protocol === "http:" || parsed.protocol === "https:")
@@ -171,6 +141,9 @@ function Address({
 	const [draft, setDraft] = useState<string>();
 	const input = useRef<HTMLInputElement>(null);
 	const editing = draft !== undefined;
+	useEffect(() => {
+		if (!currentUrl && !readOnly) input.current?.focus();
+	}, [currentUrl, readOnly]);
 	useLayoutEffect(() => {
 		if (editing) input.current?.select();
 	}, [editing]);
@@ -235,7 +208,7 @@ function Typing({
 			<input
 				ref={field}
 				aria-label={t("keyboard")}
-				placeholder={t("keyboard")}
+				placeholder={t("typeText")}
 				autoComplete="off"
 				value={input}
 				onChange={(e) => setInput(e.target.value)}

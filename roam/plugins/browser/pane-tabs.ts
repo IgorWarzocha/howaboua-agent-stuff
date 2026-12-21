@@ -1,110 +1,163 @@
-import {
-	method,
-	nul,
-	obj,
-	str,
-	type PersonId,
-	type FacetHost,
-	type PiRoamPrincipal,
-} from "@earendil-works/pi-roam/v1";
-import { browserPlugin } from "./plugin.ts";
-import { CdpClient, type CdpTarget } from "./cdp-client.ts";
-import type { BrowserMachine } from "./machine.ts";
-import type { Config } from "./routing.ts";
+import type { BrowserTab, BrowserActivity } from "./contract.ts";
+import type { CdpClient, CdpTarget } from "./cdp-client.ts";
 
-// A document navigation can restart the session worker while Chromium
-// survives. Only reclaim an exact target we opened that is still blank.
-const BlankTab = browserPlugin.document("blank-tab", {
-	schema: obj({ id: str() }),
-	version: 1,
-	keyed: true,
-	persist: true,
-	initial: () => ({ id: "" }),
-	checkpointWhen: () => true,
-});
+export const ACTIVITY_HOLD_MS = 2000;
+type Page = Pick<CdpTarget, "id" | "title" | "url">;
+type Tab = {
+	page: Page;
+	order: number;
+	owner?: symbol;
+	request: BrowserTab["request"];
+	actions: Map<CdpClient, BrowserActivity>;
+	finishedAt?: number;
+};
 
-export const BlankTabs = browserPlugin.local("blank-tabs", {
-	version: 1,
-	params: {},
-	members: {
-		previous: method(obj({ key: str() }), str()),
-		remember: method(obj({ key: str(), id: str() }), nul()),
-	},
-});
-
-export function serveBlankTabs(host: FacetHost<PiRoamPrincipal>) {
-	host.serve(BlankTabs, (_, self) => {
-		const tabs = self.document(BlankTab);
-		return {
-			previous: async ({ key }, ctx) => (await tabs.get(key, ctx))?.id ?? "",
-			remember: async ({ key, id }, ctx) => {
-				await tabs.change(
-					key,
-					(draft) => {
-						draft.id = id;
-					},
-					ctx,
-				);
-				return null;
-			},
+// One registry per session machine. Discovery may refresh metadata, never add a tab.
+export class PaneTabs {
+	readonly #tabs = new Map<string, Tab>();
+	readonly #observers = new Set<() => void>();
+	readonly #order: () => number;
+	readonly #interrupt: (id: string) => void;
+	constructor(order: () => number, interrupt: (id: string) => void) {
+		this.#order = order;
+		this.#interrupt = interrupt;
+	}
+	watch(observer: () => void) {
+		this.#observers.add(observer);
+		return () => {
+			this.#observers.delete(observer);
 		};
-	});
-}
-
-// Keep other pane tabs in memory, never across people or machine routes.
-const panes = new WeakMap<BrowserMachine, Map<PersonId, PaneTabs>>();
-
-export function paneTabs(machine: BrowserMachine, person: PersonId) {
-	let people = panes.get(machine);
-	if (!people) panes.set(machine, (people = new Map()));
-	let tabs = people.get(person);
-	if (!tabs) people.set(person, (tabs = new PaneTabs()));
-	return tabs;
-}
-
-class PaneTabs {
-	readonly ids = new Set<string>();
-	#opening: Promise<CdpTarget> | undefined;
-
-	prune(list: CdpTarget[]) {
-		const live = new Set(list.map((tab) => tab.id));
-		for (const id of this.ids) if (!live.has(id)) this.ids.delete(id);
 	}
-
-	async blank(
-		machine: BrowserMachine,
-		config: Config,
-		list: CdpTarget[],
-		previous: string,
-	) {
-		if (this.#opening) return this.#opening;
-		const reusable = list.find(
-			(t) =>
-				(this.ids.has(t.id) || t.id === previous) && t.url === "about:blank",
+	#notify() {
+		for (const notify of this.#observers) notify();
+	}
+	snapshot(key: symbol): BrowserTab[] {
+		return [...this.#tabs.values()].map(
+			({ page: { id, title, url }, owner, order, request, actions }) => ({
+				id,
+				title,
+				url,
+				order,
+				request,
+				browsing: actions.size > 0,
+				control: !owner ? "agent" : owner === key ? "manual" : "occupied",
+			}),
 		);
-		if (reusable) {
-			this.ids.add(reusable.id);
-			return reusable;
-		}
-
-		// Once dispatched, finish recording the new target even if its initiating
-		// view unmounts. A replacement view joins this request.
-		const creator = new CdpClient(config.url, machine);
-		creator.setTimeoutMs(config.timeoutMs);
-		this.#opening = this.#create(creator);
-		try {
-			return await this.#opening;
-		} finally {
-			this.#opening = undefined;
-			creator.disconnect();
-		}
 	}
-
-	async #create(creator: CdpClient) {
-		const id = await creator.createBackgroundTab("about:blank");
-		this.ids.add(id);
-		const target = (await creator.listTargets()).find((t) => t.id === id);
-		if (!target) throw new Error("New browser tab no longer available");
-		return target;
+	has(id: string) {
+		return this.#tabs.has(id);
+	}
+	#require(id: string) {
+		const tab = this.#tabs.get(id);
+		if (!tab) throw new Error("Tab no longer available");
+		return tab;
+	}
+	add(page: Page, owner?: symbol) {
+		let tab = this.#tabs.get(page.id);
+		if (!tab) {
+			tab = {
+				page,
+				order: this.#order(),
+				owner,
+				request: "none",
+				actions: new Map(),
+			};
+			this.#tabs.set(page.id, tab);
+		} else tab.page = page;
+		this.#notify();
+		return tab;
+	}
+	// Only prune targets known before the discovery request started.
+	async refresh(client: CdpClient, signal?: AbortSignal) {
+		const known = [...this.#tabs.values()];
+		const pages = new Map(
+			(await client.listTargets(signal)).map((page) => [page.id, page]),
+		);
+		let changed = false;
+		for (const tab of known) {
+			const { id, title, url } = tab.page;
+			if (this.#tabs.get(id) !== tab) continue;
+			const page = pages.get(id);
+			if (!page) this.#tabs.delete(id);
+			else if (page.title !== title || page.url !== url) tab.page = page;
+			else continue;
+			changed = true;
+		}
+		if (changed) this.#notify();
+		return pages;
+	}
+	closed(id: string) {
+		if (this.#tabs.delete(id)) this.#notify();
+	}
+	clear() {
+		this.#tabs.clear();
+		this.#notify();
+	}
+	allowed(id: string) {
+		const tab = this.#tabs.get(id);
+		if (!tab?.owner) return;
+		if (tab.request !== "input") {
+			tab.request = "control";
+			this.#notify();
+		}
+		throw new Error(
+			"A person controls this tab. Wait for them to return control. Other tabs are available.",
+		);
+	}
+	requestInput(id: string) {
+		const tab = this.#require(id);
+		tab.request = "input";
+		this.#notify();
+	}
+	takeover(id: string, key: symbol, take: boolean) {
+		const tab = this.#require(id);
+		if (tab.owner && tab.owner !== key)
+			throw new Error("Another person controls this tab");
+		if (take) {
+			if (tab.owner) return;
+			tab.owner = key;
+			tab.actions.clear();
+			tab.finishedAt = undefined;
+			this.#interrupt(id);
+		} else {
+			tab.owner = undefined;
+			tab.request = "none";
+		}
+		this.#notify();
+	}
+	release(key: symbol) {
+		for (const [id, tab] of this.#tabs)
+			if (tab.owner === key) this.takeover(id, key, false);
+	}
+	activity(id: string) {
+		const actions = this.#tabs.get(id)?.actions;
+		return actions?.values().next().value ?? null;
+	}
+	recent(id: string) {
+		const finished = this.#tabs.get(id)?.finishedAt;
+		return (
+			finished !== undefined && performance.now() - finished < ACTIVITY_HOLD_MS
+		);
+	}
+	focus(page: Page, client: CdpClient) {
+		this.allowed(page.id);
+		const tab = this.add(page);
+		tab.actions.set(client, { pointer: null });
+		client.setHandlers({
+			onPointer: (x, y) => {
+				if (!tab.actions.has(client)) return;
+				tab.actions.set(client, { pointer: { x, y } });
+				this.#notify();
+			},
+		});
+		this.#notify();
+	}
+	finished(client: CdpClient) {
+		for (const tab of this.#tabs.values())
+			if (tab.actions.delete(client)) {
+				tab.finishedAt = performance.now();
+				this.#notify();
+				break;
+			}
 	}
 }

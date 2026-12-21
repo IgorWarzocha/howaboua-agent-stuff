@@ -14,6 +14,7 @@ import {
 	parseBrowserRequest,
 	prepareBrowserInput,
 } from "./shared/browser/request.ts";
+import { isRecordValue } from "./shared/browser/parse-operation.ts";
 import type { BrowserOperation } from "./shared/browser/operation.ts";
 import { browserUsage } from "./shared/browser/usage.ts";
 import {
@@ -44,14 +45,39 @@ import type { CdpClient } from "./cdp-client.ts";
 import { screenshot, Results } from "./results.ts";
 import type { Tabs } from "./tabs.ts";
 
+// A handoff is a single session action, not a CDP command or a batch step.
+function parseRequest(input: unknown) {
+	let value = input;
+	if (typeof value === "object" && value && "command" in value)
+		value = prepareBrowserInput(value).command;
+	if (typeof value === "string") value = JSON.parse(value);
+	if (!isRecordValue(value) || value.action !== "request_input")
+		return parseBrowserRequest(value);
+	const { host, ref_id, ...rest } = value;
+	if (
+		Object.keys(rest).length !== 1 ||
+		typeof ref_id !== "string" ||
+		!ref_id.trim()
+	)
+		throw new Error("request_input expects ref_id and optional host");
+	if (host !== undefined && (typeof host !== "string" || !host.trim()))
+		throw new Error("host must be a non-empty string");
+	return {
+		host: host?.trim(),
+		operations: [{ action: "request_input" as const, ref_id: ref_id.trim() }],
+	};
+}
 async function execute(
-	op: BrowserOperation,
+	op: BrowserOperation | { action: "request_input"; ref_id: string },
 	tabs: Tabs,
 	client: CdpClient,
 	signal: AbortSignal,
 ) {
 	const output = (value: object) => tabs.results.output(value);
 	switch (op.action) {
+		case "request_input":
+			tabs.requestInput(op.ref_id);
+			return output({ requested: op.ref_id });
 		case "start":
 			await client.ensureRunning(signal);
 			return output({ result: "Browser ready" });
@@ -64,11 +90,8 @@ async function execute(
 			return tabs.results.discard(op.handle);
 		case "tabs": {
 			const query = op.query?.toLowerCase();
-			const list = (await tabs.list(client, signal)).filter(
-				(tab) =>
-					(!op.owned_only || tab.owned) &&
-					(!query ||
-						(tab.title + "\n" + tab.url).toLowerCase().includes(query)),
+			const list = (await tabs.list(client, signal, query)).filter(
+				(tab) => !op.owned_only || tab.owned,
 			);
 			const offset = op.offset;
 			if (offset > list.length) throw new Error("Offset exceeds tab count");
@@ -194,7 +217,7 @@ export function browserTools(
 			outputLimits: { maxBytes: 36000, maxLines: 1000 },
 			async execute(input, api, { abortSignal }) {
 				abortSignal?.throwIfAborted();
-				const request = parseBrowserRequest(prepareBrowserInput(input).command);
+				const request = parseRequest(input);
 				const machines = available();
 				if ("discovery" in request) {
 					const usage = browserUsage();
@@ -202,6 +225,9 @@ export function browserTools(
 						...usage,
 						actions: {
 							...usage.actions,
+							tabs: "offset? owned_only? -> session tabs; query searches all titles and URLs without sharing tabs in the pane",
+							request_input:
+								"ref_id; flag session tab for human input, then explain what to do in chat. Single action only",
 							screenshot: "ref_id id?|selector? -> JPEG image_url",
 							stop: "ref_id?; clear element IDs without closing tabs",
 						},
@@ -224,6 +250,11 @@ export function browserTools(
 				for (const [index, op] of request.operations.entries()) {
 					try {
 						const response = await tabs.run(
+							"ref_id" in op &&
+								op.action !== "stop" &&
+								op.action !== "request_input"
+								? op.ref_id
+								: undefined,
 							(client, signal) => execute(op, tabs, client, signal),
 							abortSignal,
 						);
