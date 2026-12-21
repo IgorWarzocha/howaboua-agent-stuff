@@ -2,6 +2,7 @@ import {
 	type ImagegenOutput,
 	imageContentsFromImagegenOutput,
 } from "./output.js";
+import { imagegenPreview } from "./shared/preview.js";
 
 interface ResultContent {
 	type: string;
@@ -41,12 +42,5 @@ export function imagegenCodeModeResult(result: {
 		image = imageContentsFromImagegenOutput(
 			result.details as ImagegenOutput,
 		)[0];
-	const outputHint = resultText(result.content);
-	if (!image || typeof image.data !== "string" || !image.mimeType)
-		return outputHint || "(no output)";
-	return {
-		image_url: "data:" + image.mimeType + ";base64," + image.data,
-		detail: image.detail ?? "high",
-		...(outputHint ? { output_hint: outputHint } : {}),
-	};
+	return imagegenPreview(image, resultText(result.content));
 }

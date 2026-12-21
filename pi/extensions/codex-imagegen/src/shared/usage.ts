@@ -1,6 +1,4 @@
-import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
-
-export type ImagegenUsage = NonNullable<AgentToolResult["usage"]>;
+export type ImagegenUsage = NonNullable<ReturnType<typeof imagegenUsage>>;
 
 function record(value: unknown): Record<string, unknown> | undefined {
 	return value && typeof value === "object" && !Array.isArray(value)
@@ -25,10 +23,7 @@ function tokenUsage(value: unknown) {
 	return { data, input, output, total };
 }
 
-export function imagegenUsage(
-	response: unknown,
-	openAIModel?: string,
-): ImagegenUsage | undefined {
+export function imagegenUsage(response: unknown, openAIModel?: string) {
 	const data = record(response);
 	if (!data) return undefined;
 	const image = tokenUsage(data["usage"]);

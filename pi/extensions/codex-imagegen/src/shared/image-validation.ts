@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 const PNG_SIGNATURE = Uint8Array.of(
 	0x89,
 	0x50,

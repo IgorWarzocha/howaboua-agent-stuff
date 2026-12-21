@@ -1,7 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import { IMAGE_MODEL, type ImagegenArgs, MAX_EDIT_IMAGES } from "./contract.js";
-import { validatedImageMime } from "./image-validation.js";
+import { validatedImageMime } from "./shared/image-validation.js";
 
 const MAX_IMAGE_BYTES = 1024 * 1024 * 1024;
 

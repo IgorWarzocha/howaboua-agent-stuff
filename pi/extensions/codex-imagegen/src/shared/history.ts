@@ -1,7 +1,5 @@
-import type { SessionProjection } from "@earendil-works/pi-coding-agent";
-
 export function recentConversationImageUrls(
-	messages: Readonly<SessionProjection["messages"]>,
+	messages: readonly object[],
 	count: number,
 ): string[] {
 	const images: string[] = [];

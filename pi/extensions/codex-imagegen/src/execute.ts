@@ -12,11 +12,11 @@ import {
 	type ImagegenArgs,
 	type ImageResponse,
 } from "./contract.js";
-import { recentConversationImageUrls } from "./history.js";
+import { recentConversationImageUrls } from "./shared/history.js";
 import type { ImagegenOutput } from "./output.js";
 import { buildImageGenerationRequest } from "./request.js";
 import { readImagegenSettings } from "./settings.js";
-import { imagegenUsage, type ImagegenUsage } from "./usage.js";
+import { imagegenUsage, type ImagegenUsage } from "./shared/usage.js";
 
 function parseImageResponse(text: string): unknown {
 	try {

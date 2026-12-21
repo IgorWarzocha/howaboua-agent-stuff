@@ -11,15 +11,15 @@ import {
 	union,
 } from "@earendil-works/pi-schema";
 import type { CodexToolProvider } from "./codex-runtime/types.js";
+import { MAX_EDIT_IMAGES, OUTPUT_FORMATS } from "./shared/image-options.js";
+
+export { IMAGE_MODEL, MAX_EDIT_IMAGES } from "./shared/image-options.js";
 
 export const IMAGE_GENERATION_TOOL_NAME = "imagegen";
 const SELECTOR_GUIDANCE =
 	"Stateless: omit selectors to generate. For edits, supply either local paths or a recent image count";
 export const IMAGE_GENERATION_UNSUPPORTED_MESSAGE =
 	"imagegen requires an image-capable OpenAI Codex-compatible Responses provider";
-export const IMAGE_MODEL = "gpt-image-2.5";
-export const MAX_EDIT_IMAGES = 5;
-const OUTPUT_FORMATS = ["png", "jpeg", "webp", "gif", "svg"] as const;
 export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 
 const IMAGE_GENERATION_PROPERTIES = {

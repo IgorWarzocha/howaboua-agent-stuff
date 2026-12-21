@@ -3,7 +3,7 @@ import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { convertToPng } from "@earendil-works/pi-coding-agent";
 import type { ImageResponse, OutputFormat } from "./contract.js";
-import { validatedImageMime } from "./image-validation.js";
+import { validatedImageMime } from "./shared/image-validation.js";
 import type { ImageContent, ImagegenOutput } from "./output.js";
 
 const IMAGE_DIRECTORY = ".pi/openai-codex-images";
