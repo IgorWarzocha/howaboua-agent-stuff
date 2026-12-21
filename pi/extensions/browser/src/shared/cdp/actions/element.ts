@@ -1,7 +1,7 @@
-import { sleep } from "../discovery.js";
-import { positiveInteger } from "../snapshot-contract.js";
-import type { CdpConnection, ElementRefs } from "../types.js";
-import { asRecord } from "../types.js";
+import { sleep } from "../timing.ts";
+import { positiveInteger } from "../snapshot-contract.ts";
+import type { CdpConnection, ElementRefs } from "../types.ts";
+import { asRecord } from "../types.ts";
 
 export interface ElementPoint {
 	x: number;

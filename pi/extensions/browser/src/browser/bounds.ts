@@ -3,8 +3,8 @@ import { getDisplayPrefixLength } from "../cdp/discovery.js";
 import type {
 	SnapshotElement,
 	SnapshotResult,
-} from "../cdp/snapshot-contract.js";
-import type { PageInfo } from "../cdp/types.js";
+} from "../shared/cdp/snapshot-contract.js";
+import type { PageInfo } from "../shared/cdp/types.js";
 
 const OUTPUT_BUDGET_BYTES = 38_000;
 const SNAPSHOT_TITLE_BYTES = 1_000;

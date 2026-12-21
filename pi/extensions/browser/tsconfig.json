@@ -1,6 +1,7 @@
 {
 	"extends": "../../../tsconfig.base.json",
 	"compilerOptions": {
+		"rewriteRelativeImportExtensions": true,
 		"lib": ["ESNext", "DOM"]
 	},
 	"include": ["index.ts", "extension.ts", "remote-worker.ts", "src/**/*.ts"]

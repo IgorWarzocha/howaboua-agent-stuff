@@ -2,10 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { asRecord, asString, errorMessage } from "./types.js";
+import { asRecord, asString, errorMessage } from "../shared/cdp/types.js";
 
 export const CDP_TIMEOUT_MS = 15_000;
-export const NAVIGATION_TIMEOUT_MS = 30_000;
 const MIN_TARGET_PREFIX_LENGTH = 8;
 const IS_WINDOWS = process.platform === "win32";
 
@@ -139,25 +138,6 @@ export async function getWebSocketUrl(
 			`CDP HTTP discovery failed and no DevToolsActivePort found. ${recovery} Tried: ${host}:${port} ${errorMessage(error)}`,
 		);
 	}
-}
-
-export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-	if (signal?.aborted) {
-		return Promise.reject(signal.reason ?? new Error("Operation aborted"));
-	}
-	return new Promise((resolveValue, reject) => {
-		const cleanup = () => signal?.removeEventListener("abort", abort);
-		const timer = setTimeout(() => {
-			cleanup();
-			resolveValue();
-		}, ms);
-		const abort = () => {
-			clearTimeout(timer);
-			cleanup();
-			reject(signal?.reason ?? new Error("Operation aborted"));
-		};
-		signal?.addEventListener("abort", abort, { once: true });
-	});
 }
 
 export function resolvePrefix(

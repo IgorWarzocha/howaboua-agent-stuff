@@ -1,14 +1,14 @@
-import { evaluate } from "./evaluate.js";
+import { evaluate } from "./evaluate.ts";
 import {
 	positiveInteger,
 	SNAPSHOT_LIMITS,
 	type SnapshotOptions,
 	type SnapshotResult,
 	snapshotResponseLength,
-} from "./snapshot-contract.js";
-import { renderSnapshotTree } from "./snapshot-tree.js";
-import type { CdpConnection, ElementRefs } from "./types.js";
-import { asRecord } from "./types.js";
+} from "./snapshot-contract.ts";
+import { renderSnapshotTree } from "./snapshot-tree.ts";
+import type { CdpConnection, ElementRefs } from "./types.ts";
+import { asRecord } from "./types.ts";
 
 export async function snapshotData(
 	cdp: CdpConnection,

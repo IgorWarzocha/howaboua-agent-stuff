@@ -1,11 +1,11 @@
-import { evaluate } from "../evaluate.js";
-import type { CdpConnection, ElementRefs } from "../types.js";
-import { asRecord } from "../types.js";
+import { evaluate } from "../evaluate.ts";
+import type { CdpConnection, ElementRefs } from "../types.ts";
+import { asRecord } from "../types.ts";
 import {
 	objectCenter,
 	requireElementRef,
 	withBackendObject,
-} from "./element.js";
+} from "./element.ts";
 
 export async function typeAtFocus(
 	cdp: CdpConnection,

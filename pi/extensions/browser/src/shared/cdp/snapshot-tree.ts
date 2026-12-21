@@ -1,6 +1,6 @@
-import type { SnapshotElement, SnapshotLine } from "./snapshot-contract.js";
-import type { ElementRefs } from "./types.js";
-import { asRecord } from "./types.js";
+import type { SnapshotElement, SnapshotLine } from "./snapshot-contract.ts";
+import type { ElementRefs } from "./types.ts";
+import { asRecord } from "./types.ts";
 
 interface AxValue {
 	value?: unknown;

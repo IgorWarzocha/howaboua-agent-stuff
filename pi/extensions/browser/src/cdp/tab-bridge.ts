@@ -1,7 +1,7 @@
 import type { CdpClient } from "./client.js";
 import { waitForTurn } from "./serial.js";
-import type { CdpConnection, ElementRefs } from "./types.js";
-import { asRecord } from "./types.js";
+import type { CdpConnection, ElementRefs } from "../shared/cdp/types.js";
+import { asRecord } from "../shared/cdp/types.js";
 
 const TAB_IDLE_MS = 20 * 60 * 1_000;
 

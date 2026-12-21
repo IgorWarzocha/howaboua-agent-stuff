@@ -1,7 +1,8 @@
+import { sleep } from "../shared/cdp/timing.js";
 import { spawn } from "node:child_process";
 import { isAbsolute } from "node:path";
-import { probeDebugPort, sleep } from "../cdp/discovery.js";
-import { asRecord } from "../cdp/types.js";
+import { probeDebugPort } from "../cdp/discovery.js";
+import { asRecord } from "../shared/cdp/types.js";
 import { resolveDefaultBrowser } from "./default-browser.js";
 
 const BROWSER_START_TIMEOUT_MS = 10_000;

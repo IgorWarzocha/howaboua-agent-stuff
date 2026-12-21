@@ -1,7 +1,7 @@
 import { mkdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { artifactDirectory } from "./artifacts.js";
-import type { BrowserOperation } from "./operation.js";
+import type { BrowserOperation } from "../shared/browser/operation.js";
 import { ensureRemoteHelper, remoteNodeCommand } from "./remote-helper.js";
 import { runProgram, sshControlArgs } from "./remote-process.js";
 import type { BrowserRoute } from "./routes.js";

@@ -1,7 +1,7 @@
-import { sleep } from "../cdp/discovery.js";
-import { asRecord, errorMessage } from "../cdp/types.js";
-import { assertHttpUrl } from "../cdp/url.js";
-import type { BrowserOperation } from "./operation.js";
+import { sleep } from "../shared/cdp/timing.js";
+import { asRecord, errorMessage } from "../shared/cdp/types.js";
+import { assertHttpUrl } from "../shared/cdp/url.js";
+import type { BrowserOperation } from "../shared/browser/operation.js";
 import { BrowserRuntime } from "./runtime.js";
 
 const VOICE_PAGE_PROVIDERS = ["openai", "grok", "gemini"] as const;

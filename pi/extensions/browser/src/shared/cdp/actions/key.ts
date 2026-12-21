@@ -1,4 +1,4 @@
-import type { CdpConnection } from "../types.js";
+import type { CdpConnection } from "../types.ts";
 
 const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 } as const;
 type Modifier = keyof typeof MODIFIERS;

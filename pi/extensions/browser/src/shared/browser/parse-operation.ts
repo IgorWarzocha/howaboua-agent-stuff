@@ -1,10 +1,10 @@
-import { parseKeyChord } from "../cdp/actions/key.js";
-import type { SnapshotResponseLength } from "../cdp/snapshot-contract.js";
+import { parseKeyChord } from "../cdp/actions/key.ts";
+import type { SnapshotResponseLength } from "../cdp/snapshot-contract.ts";
 import {
 	BROWSER_ACTIONS,
 	type BrowserAction,
 	type BrowserOperation,
-} from "./operation.js";
+} from "./operation.ts";
 
 const fields = (...names: string[]) =>
 	new Set(["action", "response_length", ...names]);

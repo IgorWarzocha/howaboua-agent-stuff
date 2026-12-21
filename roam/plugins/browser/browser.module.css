@@ -1,0 +1,359 @@
+.pane {
+	--surface: color-mix(
+		in srgb,
+		var(--semantic-color-text-primary) 8%,
+		var(--semantic-color-background-canvas)
+	);
+	--chrome: color-mix(
+		in srgb,
+		var(--semantic-color-text-primary) 3%,
+		var(--semantic-color-background-canvas)
+	);
+	--button: 32px;
+	--tab: 28px;
+	position: relative;
+	min-width: 0;
+	min-height: 0;
+	flex: 1;
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	background: var(--chrome);
+	color: var(--semantic-color-text-primary);
+	overflow: hidden;
+}
+
+.strip,
+.tabs,
+.tabGroup,
+.tab,
+.toolbar,
+.navigation,
+.typing,
+.actions {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+.strip,
+.toolbar {
+	padding: 6px 8px;
+	flex-shrink: 0;
+	gap: 6px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+}
+
+.tabs {
+	gap: 4px;
+	overflow: auto hidden;
+	scrollbar-width: none;
+}
+
+.tabGroup {
+	flex: 0 1 216px;
+	min-width: 108px;
+	max-width: 216px;
+	width: 34cqw;
+	height: var(--tab);
+	border-radius: 9px;
+	color: var(--semantic-color-text-secondary);
+	padding-inline-end: 2px;
+}
+.tabGroup[data-active="true"] {
+	color: var(--semantic-color-text-primary);
+	background: var(--surface);
+}
+
+.tab {
+	flex: 1;
+	align-self: stretch;
+	padding: 0 6px 0 9px;
+	border: none;
+	border-radius: inherit;
+	gap: 6px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 12px;
+	text-align: start;
+	cursor: pointer;
+}
+.tab span:first-child {
+	display: flex;
+	color: var(--semantic-color-icon-information);
+}
+.tab svg {
+	width: 15px;
+	height: 15px;
+	flex: none;
+}
+.tabTitle {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.strip button:not(.tab),
+.toolbar button {
+	width: var(--button);
+	height: var(--button);
+	flex: none;
+	border-radius: 50%;
+	color: inherit;
+}
+.strip button:not(.tab) {
+	width: var(--tab);
+	height: var(--tab);
+}
+.tabGroup button:not(.tab) {
+	width: calc(var(--tab) - 6px);
+	height: calc(var(--tab) - 6px);
+	color: var(--semantic-color-text-secondary);
+}
+.tabGroup button:not(.tab) svg {
+	width: 14px;
+	height: 14px;
+}
+
+.toolbar {
+	justify-content: space-between;
+	gap: 8px;
+}
+.navigation,
+.actions {
+	flex: none;
+}
+.navigation,
+.actions button,
+.typing button,
+.toolbar input {
+	background: var(--surface);
+	border-radius: 999px;
+}
+.navigation button:last-child {
+	position: relative;
+}
+.navigation button:last-child::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	height: 45%;
+	border-left: 1px solid var(--semantic-color-border-secondary);
+}
+.forward {
+	transform: rotate(180deg);
+}
+.actions {
+	min-width: calc(3 * var(--button));
+	gap: 5px;
+	justify-content: flex-end;
+}
+.address,
+.typing {
+	flex: 1;
+	margin: 0;
+	min-width: 0;
+}
+.typing {
+	gap: 6px;
+}
+.toolbar input {
+	width: 100%;
+	height: var(--button);
+	min-width: 0;
+	box-sizing: border-box;
+	border: 0;
+	padding-inline: 14px;
+	font: inherit;
+	font-size: 13px;
+	color: inherit;
+	outline: none;
+}
+.address input:not(:focus) {
+	text-align: center;
+	text-overflow: ellipsis;
+}
+.toolbar input:focus {
+	box-shadow: inset 0 0 0 1px var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+.toolbar input::placeholder {
+	color: var(--semantic-color-text-secondary);
+}
+@media (hover: hover) {
+	.tabGroup:not([data-active="true"]):hover,
+	.actions button:hover,
+	.typing button:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.viewport {
+	position: relative;
+	min-height: 0;
+	min-width: 0;
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	padding: 0;
+	border: none;
+	outline: none;
+	background: var(--semantic-color-background-canvas);
+	touch-action: none;
+}
+.viewport:focus-visible {
+	outline: 2px solid var(--semantic-color-border-secondary);
+	outline-offset: -2px;
+}
+.screen {
+	--agent: var(--semantic-color-background-fill-primary-information);
+	--agent-glow: color-mix(in srgb, var(--agent) 68%, transparent);
+	position: relative;
+	display: block;
+	flex-shrink: 0;
+	max-width: 100%;
+	max-height: 100%;
+	overflow: hidden;
+}
+.frame {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+.screen[data-browsing="true"]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	box-shadow:
+		inset 0 0 10px 2px var(--agent-glow),
+		inset 0 0 26px 4px color-mix(in srgb, var(--agent) 35%, transparent);
+}
+
+.screen[data-browsing="true"]::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+	padding: 3px;
+	background: linear-gradient(
+		115deg,
+		var(--semantic-color-border-information),
+		var(--agent),
+		var(--semantic-color-icon-information),
+		var(--semantic-color-border-information),
+		var(--agent)
+	);
+	background-size: 300% 100%;
+	mask:
+		linear-gradient(currentColor 0 0) content-box,
+		linear-gradient(currentColor 0 0);
+	mask-composite: exclude;
+}
+
+.cursor {
+	position: absolute;
+	z-index: 2;
+	width: 24px;
+	height: 24px;
+	transform: translate(-2px, -2px);
+	fill: var(--agent);
+	stroke: var(--semantic-color-text-on-primary-fill);
+	filter: drop-shadow(0 2px 3px var(--agent-glow));
+	pointer-events: none;
+}
+
+.cursor[data-observing="true"] {
+	right: 14px;
+	top: 24%;
+	width: 36px;
+	height: 36px;
+	transform: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.screen[data-browsing="true"]::after {
+		animation: shimmer 2.8s linear infinite alternate;
+	}
+	.cursor {
+		transition:
+			left 120ms ease-out,
+			top 120ms ease-out;
+	}
+}
+
+@keyframes shimmer {
+	to {
+		background-position: 100% 0;
+	}
+}
+
+.problem {
+	position: absolute;
+	z-index: 2;
+	inset-inline: 8px;
+	bottom: 8px;
+	background: var(--chrome);
+	border-radius: 8px;
+	padding: 6px 10px;
+	pointer-events: none;
+}
+.empty {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 12px;
+	overflow-wrap: anywhere;
+	overflow: auto;
+}
+
+.placeholder {
+	color: var(--semantic-color-text-secondary);
+	font-size: 13px;
+}
+
+@container (max-width: 480px) {
+	.actions {
+		min-width: 0;
+	}
+	.toolbar,
+	.strip {
+		padding: 5px 6px;
+		gap: 5px;
+	}
+	.toolbar input {
+		font-size: 14px;
+		padding-inline: 10px;
+	}
+	.tabGroup {
+		width: 40cqw;
+	}
+	.address:focus-within {
+		position: absolute;
+		inset-inline: 6px;
+		z-index: 2;
+	}
+	.address:focus-within input {
+		font-size: 16px;
+	}
+}
+@media (pointer: coarse) {
+	.strip,
+	.toolbar {
+		--button: 36px;
+		--tab: 34px;
+	}
+}
+@container (max-width: 325px) {
+	.toolbar {
+		--button: 28px;
+	}
+}

@@ -8,9 +8,9 @@ import {
 	waitForOpenedTarget,
 } from "./pages.js";
 import { waitForTurn } from "./serial.js";
-import type { CdpConnection, PageInfo } from "./types.js";
-import { asRecord, errorMessage } from "./types.js";
-import { assertHttpUrl } from "./url.js";
+import type { CdpConnection, PageInfo } from "../shared/cdp/types.js";
+import { asRecord, errorMessage } from "../shared/cdp/types.js";
+import { assertHttpUrl } from "../shared/cdp/url.js";
 
 const TARGET_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const SCOPE_ID = /^[a-f0-9]{64}$/;

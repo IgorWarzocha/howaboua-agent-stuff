@@ -1,16 +1,15 @@
-import { writeFileSync } from "node:fs";
-import { evaluate } from "../evaluate.js";
-import type { CdpConnection, ElementRefs } from "../types.js";
-import { asRecord, asString } from "../types.js";
+import { evaluate } from "../evaluate.ts";
+import type { CdpConnection, ElementRefs } from "../types.ts";
+import { asRecord, asString } from "../types.ts";
 import {
 	requireElementRef,
 	type ScreenshotClip,
 	scrollBackendIntoView,
 	visibleElementClip,
-} from "./element.js";
+} from "./element.ts";
 
 export interface ScreenshotCapture {
-	file: string;
+	data: string;
 	dpr: number;
 	width?: number | undefined;
 	height?: number | undefined;
@@ -38,7 +37,7 @@ async function devicePixelRatio(
 async function capture(
 	cdp: CdpConnection,
 	sessionId: string,
-	file: string,
+	format: "jpeg" | "png",
 	clip: ScreenshotClip | undefined,
 	signal?: AbortSignal,
 ): Promise<ScreenshotCapture> {
@@ -46,7 +45,8 @@ async function capture(
 		await cdp.send(
 			"Page.captureScreenshot",
 			{
-				format: "png",
+				format,
+				...(format === "jpeg" ? { quality: 70 } : {}),
 				...(clip ? { clip, captureBeyondViewport: false } : {}),
 			},
 			sessionId,
@@ -55,9 +55,8 @@ async function capture(
 		"screenshot response",
 	);
 	const data = asString(response["data"], "screenshot data");
-	writeFileSync(file, Buffer.from(data, "base64"));
 	return {
-		file,
+		data,
 		dpr: await devicePixelRatio(cdp, sessionId, signal),
 		...(clip ? { width: clip.width, height: clip.height } : {}),
 	};
@@ -66,17 +65,17 @@ async function capture(
 export function captureViewport(
 	cdp: CdpConnection,
 	sessionId: string,
-	file: string,
+	format: "jpeg" | "png",
 	signal?: AbortSignal,
 ): Promise<ScreenshotCapture> {
-	return capture(cdp, sessionId, file, undefined, signal);
+	return capture(cdp, sessionId, format, undefined, signal);
 }
 
 export async function captureSelector(
 	cdp: CdpConnection,
 	sessionId: string,
 	selector: string,
-	file: string,
+	format: "jpeg" | "png",
 	signal?: AbortSignal,
 ): Promise<ScreenshotCapture> {
 	if (!selector) throw new Error("CSS selector required");
@@ -141,7 +140,7 @@ export async function captureSelector(
 		height,
 		scale: 1,
 	};
-	return capture(cdp, sessionId, file, clip, signal);
+	return capture(cdp, sessionId, format, clip, signal);
 }
 
 export async function captureRef(
@@ -149,7 +148,7 @@ export async function captureRef(
 	sessionId: string,
 	elementRefs: ElementRefs,
 	id: number | string,
-	file: string,
+	format: "jpeg" | "png",
 	signal?: AbortSignal,
 ): Promise<ScreenshotCapture> {
 	const ref = requireElementRef(elementRefs, id);
@@ -172,5 +171,5 @@ export async function captureRef(
 		throw new Error("Element has no screenshot box");
 	}
 	const clip = await visibleElementClip(cdp, sessionId, border, 10, signal);
-	return capture(cdp, sessionId, file, clip, signal);
+	return capture(cdp, sessionId, format, clip, signal);
 }

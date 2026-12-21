@@ -1,10 +1,10 @@
-import { NAVIGATION_TIMEOUT_MS, sleep } from "../discovery.js";
-import { evaluate, evaluateText } from "../evaluate.js";
-import type { CdpConnection, ElementRefs } from "../types.js";
-import { asRecord } from "../types.js";
-import { assertHttpUrl } from "../url.js";
-import { clickSelector } from "./click.js";
-import { requireElementRef, withBackendObject } from "./element.js";
+import { NAVIGATION_TIMEOUT_MS, sleep } from "../timing.ts";
+import { evaluate, evaluateText } from "../evaluate.ts";
+import type { CdpConnection, ElementRefs } from "../types.ts";
+import { asRecord } from "../types.ts";
+import { assertHttpUrl } from "../url.ts";
+import { clickSelector } from "./click.ts";
+import { requireElementRef, withBackendObject } from "./element.ts";
 
 export async function html(
 	cdp: CdpConnection,

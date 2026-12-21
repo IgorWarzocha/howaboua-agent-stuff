@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { waitForTurn } from "../cdp/serial.js";
 import { BrowserCdpSession } from "../cdp/session.js";
 import { artifactDirectory, pruneArtifacts } from "./artifacts.js";
-import { browserUsage } from "./usage.js";
-import type { BrowserOperation } from "./operation.js";
+import { browserUsage } from "../shared/browser/usage.js";
+import type { BrowserOperation } from "../shared/browser/operation.js";
 import { BrowserOperationExecutor } from "./operation-executor.js";
 import { executeRemoteBrowser } from "./remote.js";
-import type { BrowserRequest } from "./request.js";
+import type { BrowserRequest } from "../shared/browser/request.js";
 import { BrowserRoutes, loadBrowserRoutes } from "./routes.js";
 
 export interface BrowserExecutionOptions {

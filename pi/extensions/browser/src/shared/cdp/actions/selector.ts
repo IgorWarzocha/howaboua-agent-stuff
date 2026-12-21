@@ -1,5 +1,5 @@
-import type { CdpConnection } from "../types.js";
-import { asRecord } from "../types.js";
+import type { CdpConnection } from "../types.ts";
+import { asRecord } from "../types.ts";
 
 export async function withSelectorObject<T>(
 	cdp: CdpConnection,

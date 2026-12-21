@@ -1,6 +1,4 @@
-export function browserUsage(
-	hosts: readonly string[] = [],
-): Record<string, unknown> {
+export function browserUsage(hosts: readonly string[] = []) {
 	const routed = hosts.length > 0;
 	return {
 		input: "{action,...fields}",

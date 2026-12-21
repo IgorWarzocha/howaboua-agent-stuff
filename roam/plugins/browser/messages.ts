@@ -1,0 +1,55 @@
+// Texts people read in howaboua.browser.
+
+import { browserPlugin } from "./plugin.ts";
+
+export const messages = browserPlugin.messages({
+	en: {
+		kindTitle: "Browser",
+		paneTitle: "Browser",
+		tickUse: "Use",
+		tickConfigure: "Configure",
+		enabled: "Enable Browser tools",
+		enabledLine:
+			"Control a Chromium browser over CDP and preview it in the Browser side pane.",
+		cdpUrl: "CDP HTTP endpoint",
+		launchCommand: "Launch command",
+		profileDirectory: "Profile directory",
+		headless: "Headless launch",
+		headlessLine:
+			"Start the configured launch command with --headless=new when CDP is not running.",
+		timeoutMs: "Timeout (ms)",
+		screencastFps: "Screencast max FPS",
+		back: "Back",
+		forward: "Forward",
+		reload: "Reload",
+		connect: "Connect to browser",
+		connecting: "Connecting…",
+		occupied: "Someone else is controlling this browser.",
+		actionFailed: "Couldn’t complete the browser action.",
+		address: "Address",
+		chooseMachine: "Choose a device",
+		unavailable: "No devices available",
+		devicesFailed: "Couldn’t load devices.",
+		browserFailed: "Couldn’t load the browser on this device.",
+		browserUnavailable: "Browser access is unavailable on this device.",
+		connectionFailed:
+			"Couldn’t connect. Check your browser settings and try again.",
+		noControl: "You don’t have permission to connect.",
+		disconnect: "Disconnect",
+		newTab: "New tab",
+		closeTab: "Close tab",
+		more: "Browser options",
+		urlPlaceholder: "Enter address",
+		noFrame: "Loading…",
+		follow: "Follow agent",
+		takeover: "Take control",
+		release: "Return control to agent",
+		keyboard: "Type into focused field",
+		closeKeyboard: "Close keyboard",
+		send: "Insert text",
+		agentTab: "Agent tab",
+		save: "Save",
+		invalidTimeout: "Timeout must be between 1000 and 120000 ms",
+		invalidFps: "FPS must be between 1 and 10",
+	},
+});

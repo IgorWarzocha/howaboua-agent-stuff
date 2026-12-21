@@ -4,8 +4,11 @@ import { createConnection, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import type { BrowserOperation } from "./operation.js";
-import { isRecordValue, parseBrowserOperation } from "./parse-operation.js";
+import type { BrowserOperation } from "../shared/browser/operation.js";
+import {
+	isRecordValue,
+	parseBrowserOperation,
+} from "../shared/browser/parse-operation.js";
 import { BrowserRoutes } from "./routes.js";
 import { BrowserRuntime } from "./runtime.js";
 

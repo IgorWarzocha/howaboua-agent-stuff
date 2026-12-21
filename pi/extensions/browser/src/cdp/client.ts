@@ -1,6 +1,11 @@
-import { CDP_TIMEOUT_MS, sleep } from "./discovery.js";
-import type { CdpConnection, CdpEventWait, CdpParams } from "./types.js";
-import { asRecord, errorMessage } from "./types.js";
+import { sleep } from "../shared/cdp/timing.js";
+import { CDP_TIMEOUT_MS } from "./discovery.js";
+import type {
+	CdpConnection,
+	CdpEventWait,
+	CdpParams,
+} from "../shared/cdp/types.js";
+import { asRecord, errorMessage } from "../shared/cdp/types.js";
 
 const RETRYABLE_TIMEOUT_METHODS = new Set([
 	"Accessibility.getFullAXTree",

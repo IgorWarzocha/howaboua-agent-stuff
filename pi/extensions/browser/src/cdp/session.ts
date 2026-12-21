@@ -7,7 +7,7 @@ import {
 import { waitForTurn } from "./serial.js";
 import { type ActiveTab, TabBridge } from "./tab-bridge.js";
 import { BrowserTabs } from "./tabs.js";
-import type { PageInfo } from "./types.js";
+import type { PageInfo } from "../shared/cdp/types.js";
 
 export type { ActiveTab } from "./tab-bridge.js";
 

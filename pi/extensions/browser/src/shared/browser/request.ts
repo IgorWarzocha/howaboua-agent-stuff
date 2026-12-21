@@ -1,5 +1,5 @@
-import { BROWSER_ACTIONS, type BrowserOperation } from "./operation.js";
-import { isRecordValue, parseBrowserOperation } from "./parse-operation.js";
+import { BROWSER_ACTIONS, type BrowserOperation } from "./operation.ts";
+import { isRecordValue, parseBrowserOperation } from "./parse-operation.ts";
 
 export type BrowserRequest =
 	| { discovery: true }
@@ -84,4 +84,21 @@ export function parseBrowserRequest(input: unknown): BrowserRequest {
 		);
 	}
 	return { operations, ...(host ? { host } : {}) };
+}
+
+export function prepareBrowserInput(input: unknown): { command?: string } {
+	if (input === undefined) return {};
+	if (typeof input === "string") return { command: input };
+	if (!isRecordValue(input)) {
+		throw new Error("browser input must be a command envelope or JSON request");
+	}
+	if (Object.hasOwn(input, "command")) {
+		if (typeof input["command"] !== "string") {
+			throw new Error("browser command must be a JSON request string");
+		}
+		return { ...input, command: input["command"] };
+	}
+	// Resume old object calls without changing their stored history representation.
+	parseBrowserRequest(input);
+	return { command: JSON.stringify(input) };
 }

@@ -1,10 +1,11 @@
+import { writeFileSync } from "node:fs";
 import {
 	clickCoordinates,
 	clickRef,
 	clickSelector,
-} from "../cdp/actions/click.js";
-import { fillElement } from "../cdp/actions/fill.js";
-import { pressKey } from "../cdp/actions/key.js";
+} from "../shared/cdp/actions/click.js";
+import { fillElement } from "../shared/cdp/actions/fill.js";
+import { pressKey } from "../shared/cdp/actions/key.js";
 import {
 	html,
 	htmlRef,
@@ -12,17 +13,17 @@ import {
 	navigate,
 	networkEntries,
 	rawCommand,
-} from "../cdp/actions/page.js";
+} from "../shared/cdp/actions/page.js";
 import {
 	captureRef,
 	captureSelector,
 	captureViewport,
-} from "../cdp/actions/screenshot.js";
-import { typeAtFocus, typeRef } from "../cdp/actions/type.js";
-import { waitForCondition } from "../cdp/actions/wait.js";
-import { evaluateText } from "../cdp/evaluate.js";
+} from "../shared/cdp/actions/screenshot.js";
+import { typeAtFocus, typeRef } from "../shared/cdp/actions/type.js";
+import { waitForCondition } from "../shared/cdp/actions/wait.js";
+import { evaluateText } from "../shared/cdp/evaluate.js";
 import { type ActiveTab, BrowserCdpSession } from "../cdp/session.js";
-import { snapshotData } from "../cdp/snapshot.js";
+import { snapshotData } from "../shared/cdp/snapshot.js";
 import {
 	discardCachedResult,
 	limitedText,
@@ -31,7 +32,7 @@ import {
 } from "./artifacts.js";
 import { boundSnapshot, boundTabs } from "./bounds.js";
 import { startBrowser } from "./launcher.js";
-import type { BrowserOperation } from "./operation.js";
+import type { BrowserOperation } from "../shared/browser/operation.js";
 
 export class BrowserOperationExecutor {
 	private readonly cdp: BrowserCdpSession;
@@ -252,7 +253,7 @@ export class BrowserOperationExecutor {
 								tab.sessionId,
 								tab.elementRefs,
 								operation.id,
-								file,
+								"png",
 								signal,
 							)
 						: operation.selector
@@ -260,15 +261,16 @@ export class BrowserOperationExecutor {
 									tab.cdp,
 									tab.sessionId,
 									operation.selector,
-									file,
+									"png",
 									signal,
 								)
-							: await captureViewport(tab.cdp, tab.sessionId, file, signal);
+							: await captureViewport(tab.cdp, tab.sessionId, "png", signal);
+				writeFileSync(file, Buffer.from(capture.data, "base64"));
 				return {
 					ref_id: tab.refId,
 					...(operation.id === undefined ? {} : { id: operation.id }),
 					...(operation.selector ? { selector: operation.selector } : {}),
-					file: capture.file,
+					file,
 					dpr: capture.dpr,
 					coordinates: "CSS pixels; screenshot pixels / DPR",
 				};

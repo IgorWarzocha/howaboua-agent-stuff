@@ -1,6 +1,6 @@
-import { sleep } from "./discovery.js";
-import type { CdpConnection, PageInfo } from "./types.js";
-import { asRecord, asString } from "./types.js";
+import { sleep } from "../shared/cdp/timing.js";
+import type { CdpConnection, PageInfo } from "../shared/cdp/types.js";
+import { asRecord, asString } from "../shared/cdp/types.js";
 
 function pageInfo(value: unknown): PageInfo {
 	const record = asRecord(value, "CDP target");

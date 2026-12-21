@@ -1,13 +1,13 @@
-import type { CdpConnection, ElementRefs } from "../types.js";
-import { asRecord } from "../types.js";
-import { clickObject } from "./click.js";
+import type { CdpConnection, ElementRefs } from "../types.ts";
+import { asRecord } from "../types.ts";
+import { clickObject } from "./click.ts";
 import {
 	objectCenter,
 	requireElementRef,
 	withBackendObject,
-} from "./element.js";
-import { pressKey } from "./key.js";
-import { withSelectorObject } from "./selector.js";
+} from "./element.ts";
+import { pressKey } from "./key.ts";
+import { withSelectorObject } from "./selector.ts";
 
 // Runs in the element's realm. Native setters bypass framework value trackers;
 // input/change events notify controlled form components of the replacement.

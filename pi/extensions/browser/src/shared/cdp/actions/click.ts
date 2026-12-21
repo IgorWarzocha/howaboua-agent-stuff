@@ -1,18 +1,22 @@
-import { sleep } from "../discovery.js";
-import type { CdpConnection, ElementRefs } from "../types.js";
+import { sleep } from "../timing.ts";
+import type { CdpConnection, ElementRefs } from "../types.ts";
 import {
 	type ElementPoint,
 	objectCenter,
 	requireElementRef,
 	withBackendObject,
-} from "./element.js";
-import { withSelectorObject } from "./selector.js";
+} from "./element.ts";
+import { withSelectorObject } from "./selector.ts";
+
+type Pointer = Pick<ElementPoint, "x" | "y"> & {
+	button?: "left" | "middle" | "right";
+};
 
 function dispatchMouse(
 	cdp: CdpConnection,
 	sessionId: string,
 	type: "mouseMoved" | "mousePressed" | "mouseReleased",
-	point: Pick<ElementPoint, "x" | "y">,
+	point: Pointer,
 	signal?: AbortSignal,
 ): Promise<unknown> {
 	return cdp.send(
@@ -20,7 +24,7 @@ function dispatchMouse(
 		{
 			x: point.x,
 			y: point.y,
-			button: "left",
+			button: point.button ?? "left",
 			clickCount: 1,
 			modifiers: 0,
 			type,
@@ -33,16 +37,17 @@ function dispatchMouse(
 async function pressAndRelease(
 	cdp: CdpConnection,
 	sessionId: string,
-	point: Pick<ElementPoint, "x" | "y">,
+	point: Pointer,
 	signal?: AbortSignal,
 ): Promise<void> {
-	let pressed = false;
+	signal?.throwIfAborted();
+	let pressed = true;
 	try {
 		await dispatchMouse(cdp, sessionId, "mousePressed", point, signal);
-		pressed = true;
 		await sleep(50, signal);
-		await dispatchMouse(cdp, sessionId, "mouseReleased", point, signal);
 		pressed = false;
+		await dispatchMouse(cdp, sessionId, "mouseReleased", point);
+		signal?.throwIfAborted();
 	} finally {
 		if (pressed) {
 			await dispatchMouse(
@@ -120,11 +125,12 @@ export async function clickCoordinates(
 	x: number,
 	y: number,
 	signal?: AbortSignal,
+	button: "left" | "middle" | "right" = "left",
 ): Promise<string> {
 	if (!Number.isFinite(x) || !Number.isFinite(y)) {
 		throw new Error("x and y must be finite CSS-pixel numbers");
 	}
-	const point = { x, y };
+	const point = { x, y, button };
 	await dispatchMouse(cdp, sessionId, "mouseMoved", point, signal);
 	await pressAndRelease(cdp, sessionId, point, signal);
 	return `Clicked at CSS (${x}, ${y})`;

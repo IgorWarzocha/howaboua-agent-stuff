@@ -1,7 +1,7 @@
-import { sleep } from "../discovery.js";
-import { evaluate } from "../evaluate.js";
-import type { CdpConnection } from "../types.js";
-import { errorMessage } from "../types.js";
+import { sleep } from "../timing.ts";
+import { evaluate } from "../evaluate.ts";
+import type { CdpConnection } from "../types.ts";
+import { errorMessage } from "../types.ts";
 
 export type WaitCondition =
 	| { selector: string }

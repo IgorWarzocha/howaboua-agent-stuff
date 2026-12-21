@@ -1,5 +1,5 @@
-import type { WaitCondition } from "../cdp/actions/wait.js";
-import type { SnapshotResponseLength } from "../cdp/snapshot-contract.js";
+import type { WaitCondition } from "../cdp/actions/wait.ts";
+import type { SnapshotResponseLength } from "../cdp/snapshot-contract.ts";
 
 export const BROWSER_ACTIONS = [
 	"start",
