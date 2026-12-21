@@ -1,0 +1,57 @@
+import {
+	int,
+	lit,
+	method,
+	obj,
+	oneOf,
+	opt,
+	Session,
+	SessionId,
+	str,
+	union,
+	type Static,
+} from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { GitHubWatchSettingsId } from "./contract.ts";
+import { Snapshot } from "./feedback.ts";
+import { githubWatchPlugin } from "./plugin.ts";
+
+export const Pin = obj({ machine: MachineId, account: str() });
+export const TargetSchema = obj({
+	repo: str(),
+	number: int(),
+	url: str(),
+	kind: oneOf("pr", "issue", "run"),
+});
+const Request = obj({
+	conversation: ConversationKey,
+	host: str(),
+	timeoutSeconds: int(),
+	settings: GitHubWatchSettingsId,
+	thread: str(),
+	pin: opt(Pin),
+	environment: opt(str()),
+});
+export type Request = Static<typeof Request>;
+export const GitHubReader = githubWatchPlugin.remote("reader", {
+	version: 2,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: {
+		deliver: method(obj({ input: Request, text: str(), requestId: str() })),
+		check: method(
+			Request,
+			union([
+				obj({
+					target: TargetSchema,
+					pin: Pin,
+					snapshot: Snapshot,
+					terminal: opt(str()),
+				}),
+				obj({ retry: lit(true) }),
+			]),
+		),
+	},
+});
