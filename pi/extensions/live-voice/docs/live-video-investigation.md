@@ -6,7 +6,7 @@ Codex OAuth accepted an H.264 video track and the remote peer confirmed packet r
 
 ## What we tested
 
-A temporary WebRTC client used Pi Live Voice’s [Codex call builder](../src/providers/openai/conversation/call-setup.ts) and normal OAuth [call route](../src/providers/openai/conversation/connection.ts). It requested `gpt-live-1.2-codex` with client delegation. It did not use a camera, capture a desktop or send a paid public API request.
+A temporary WebRTC client used Pi Live Voice’s [Codex call builder](https://github.com/IgorWarzocha/howaboua-agent-stuff/blob/main/shared/live-voice/openai/call-setup.ts) and normal OAuth [call route](../src/providers/openai/conversation/connection.ts). It requested `gpt-live-1.2-codex` with client delegation. It did not use a camera, capture a desktop or send a paid public API request.
 
 1. Offer audio, a send-only H.264 video transceiver and the `oai-events` data channel. The server returned HTTP 201 and a receive-only H.264 answer.
 2. After `session.started`, attach a synthetic 640 × 360 video with a large word or four digits and a moving marker. Ask a question using synthesized speech. Keep the answer out of the prompt, speech and tool context.

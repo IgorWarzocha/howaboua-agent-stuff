@@ -1,4 +1,4 @@
-import { renderPiSteer } from "../prompts.ts";
+import { renderPiSteer } from "./prompts.ts";
 
 export type RealtimeHandoffChannel = "commentary" | "speakable";
 export type RealtimePiInputBehavior = "steer" | "followUp";

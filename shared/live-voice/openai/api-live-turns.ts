@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CANCELLED, interruptible } from "../cancellation.ts";
+import { CANCELLED, interruptible } from "./cancellation.ts";
 import {
 	ApiLiveSpeech,
 	TRANSCRIPT_GRACE_MS,
@@ -10,15 +10,14 @@ import {
 	type RealtimeHandoffChannel,
 	type RealtimeHandoffTarget,
 } from "./handoff.ts";
-import { callerAudioInterval } from "../../../voice-core/openai/caller-audio.ts";
-import type { RealtimePeer } from "./peer.ts";
-import { RealtimePlayback } from "../../../voice-core/openai/playback.ts";
-import type { ConversationCallbacks } from "./session.ts";
+import { callerAudioInterval } from "./caller-audio.ts";
+import { RealtimePlayback } from "./playback.ts";
+import type { TurnCallbacks, TurnPeer } from "./turns.ts";
 import {
 	MAX_REALTIME_VOICE_INPUT_BYTES,
 	remoteError,
 	utf8Chunks,
-} from "../../../voice-core/openai/wire.ts";
+} from "./wire.ts";
 
 const CONTEXT_APPEND_CHUNK_BYTES = 500; // At most 500 tokens, even with byte fallback.
 const MAX_PENDING_DELEGATIONS = 8;
@@ -57,14 +56,14 @@ export class ApiLiveTurns {
 	private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
 	private idle = Promise.withResolvers<void>();
 	private finishing = false;
-	private readonly callbacks: ConversationCallbacks;
-	private readonly peer: RealtimePeer;
+	private readonly callbacks: TurnCallbacks;
+	private readonly peer: TurnPeer;
 	private readonly isActive: () => boolean;
 	private readonly onFailure: (error: Error) => void;
 
 	constructor(
-		callbacks: ConversationCallbacks,
-		peer: RealtimePeer,
+		callbacks: TurnCallbacks,
+		peer: TurnPeer,
 		isActive: () => boolean,
 		onFailure: (error: Error) => void,
 		lifecycle: ApiLiveLifecycle = {},

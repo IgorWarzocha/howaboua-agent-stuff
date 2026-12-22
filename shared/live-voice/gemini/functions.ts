@@ -1,7 +1,14 @@
-import { isRecord } from "../../voice-core/handoff-link.ts";
-import type { VoiceToolRegistry } from "../../tools.ts";
+import { isRecord } from "../handoff-link.ts";
 
-export function functionDeclarations(tools: VoiceToolRegistry) {
+export interface GeminiToolDefinition {
+	name: string;
+	description: string;
+	parameters: object;
+}
+
+export function functionDeclarations(
+	definitions: readonly GeminiToolDefinition[],
+) {
 	return [
 		{
 			name: "send_task",
@@ -26,7 +33,7 @@ export function functionDeclarations(tools: VoiceToolRegistry) {
 			},
 			behavior: "NON_BLOCKING",
 		},
-		...tools.definitions.map(({ name, description, parameters }) => ({
+		...definitions.map(({ name, description, parameters }) => ({
 			name,
 			description,
 			parametersJsonSchema: parameters,

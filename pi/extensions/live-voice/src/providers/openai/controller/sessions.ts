@@ -5,17 +5,17 @@ import type {
 import { supportsNativeAudio } from "../../../native-audio/submission.ts";
 import { voiceUsageSink } from "../../../shared/usage.ts";
 import type { VoiceAudioDiagnostics } from "../../../voice-core/openai/helper-protocol.ts";
-import {
-	type OpenAIProviderConfig,
-	realtimeRequestModel,
-} from "../config-adapter.ts";
+import { type OpenAIProviderConfig } from "../config-adapter.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
-import type { RealtimeInitialMessageItem } from "../context.ts";
+import {
+	realtimeRequestModel,
+	type RealtimeInitialMessageItem,
+} from "../../../voice-core/openai/call-setup.ts";
 import type { RealtimePeer } from "../conversation/peer.ts";
 import type { RealtimeConversation } from "../conversation/session.ts";
 import type { RealtimeVoiceEventDetails } from "../../../voice-core/openai/wire.ts";
 import type { CodexDictationSession } from "../dictation/session.ts";
-import type { RealtimeVoiceTurn } from "../turns.ts";
+import type { RealtimeVoiceTurn } from "../../../voice-core/openai/turns.ts";
 import { observeOpenAIVoiceUsage } from "../usage.ts";
 
 interface SessionLifecycle<T> {

@@ -1,6 +1,6 @@
-import { MAX_REALTIME_VOICE_INPUT_BYTES } from "../../../voice-core/openai/wire.ts";
-import type { RealtimePlayback } from "../../../voice-core/openai/playback.ts";
-import type { ConversationCallbacks } from "./session.ts";
+import { MAX_REALTIME_VOICE_INPUT_BYTES } from "./wire.ts";
+import type { RealtimePlayback } from "./playback.ts";
+import type { TurnCallbacks } from "./turns.ts";
 
 export const TRANSCRIPT_GRACE_MS = 800;
 const OUTPUT_QUIET_MS = 500;
@@ -15,10 +15,7 @@ export interface ApiLiveLifecycle {
 }
 
 interface ApiLiveSpeechOptions {
-	callbacks: Pick<
-		ConversationCallbacks,
-		"onUserTranscript" | "onTurn" | "onStatus"
-	>;
+	callbacks: Pick<TurnCallbacks, "onUserTranscript" | "onTurn" | "onStatus">;
 	playback: RealtimePlayback;
 	lifecycle: ApiLiveLifecycle;
 	isActive(): boolean;

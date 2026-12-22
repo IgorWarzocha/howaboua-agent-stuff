@@ -5,7 +5,7 @@ import {
 	readMarkdownPrompt,
 	seedPromptTemplate,
 } from "../../shared/prompt-markdown.ts";
-import { VOICE_PROMPT } from "./prompt.ts";
+import { VOICE_PROMPT } from "../../voice-core/grok/prompt.ts";
 
 const BASENAME = "GROK-REALTIME-SYSTEM-PROMPT.md";
 

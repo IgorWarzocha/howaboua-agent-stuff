@@ -2,7 +2,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type {
 	RealtimeDelegationHandoff,
 	RealtimePiInputBehavior,
-} from "./handoff.ts";
+} from "../../../voice-core/openai/handoff.ts";
 
 interface AgentTurnCallbacks {
 	completedOutputs(): number;

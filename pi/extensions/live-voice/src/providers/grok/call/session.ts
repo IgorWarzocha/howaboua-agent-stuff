@@ -3,7 +3,7 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import type { RealtimeAudio } from "../../../voice-core/pcm-audio.ts";
-import { GrokSession } from "../session.ts";
+import { GrokSession } from "../../../voice-core/grok/session.ts";
 import type { collectGrokTools } from "../tools.ts";
 import type { GrokCall } from "./lifecycle.ts";
 export interface GrokCallEffects {

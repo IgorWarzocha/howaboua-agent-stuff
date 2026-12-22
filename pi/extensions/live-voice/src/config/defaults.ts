@@ -1,21 +1,28 @@
 import type {
-	GeminiVoiceSection,
-	GrokVoiceSection,
-	NativeAudioSection,
-	OpenAIVoiceSection,
 	VoiceConfig,
 	VoiceContextModel,
-	VoiceContextReasoning,
-	VoiceContextSection,
 	VoiceLanSection,
 	VoiceShortcutsConfig,
 } from "../types.ts";
+import {
+	DEFAULT_VOICE_CONTEXT_SECTION,
+	DEFAULT_OPENAI_VOICE_SECTION,
+	DEFAULT_GROK_VOICE_SECTION,
+	DEFAULT_GEMINI_VOICE_SECTION,
+	DEFAULT_NATIVE_AUDIO_SECTION,
+} from "../voice-core/settings.ts";
+export {
+	DEFAULT_VOICE_CONTEXT_SECTION,
+	DEFAULT_OPENAI_VOICE_SECTION,
+	DEFAULT_GROK_VOICE_SECTION,
+	DEFAULT_GEMINI_VOICE_SECTION,
+	DEFAULT_NATIVE_AUDIO_SECTION,
+};
 
 export const VOICE_CONFIG_BASENAME = "pi-live-voice.json";
 
 export const DEFAULT_VOICE_LAN_PORT = 43_120;
 
-const DEFAULT_VOICE_CONTEXT_REASONING: VoiceContextReasoning = "high";
 export const DEFAULT_OPENAI_CONTEXT_MODEL: VoiceContextModel = {
 	provider: "openai-codex",
 	modelId: "gpt-6-luna",
@@ -32,66 +39,6 @@ export const DEFAULT_VOICE_SHORTCUTS: VoiceShortcutsConfig = {
 
 export const DEFAULT_VOICE_LAN_SECTION: VoiceLanSection = {
 	customWebApp: false,
-};
-
-export const DEFAULT_VOICE_CONTEXT_SECTION: VoiceContextSection = {
-	model: "current",
-	reasoning: DEFAULT_VOICE_CONTEXT_REASONING,
-	forwardReasoningSummaries: true,
-	refreshAfterCompaction: true,
-};
-
-export const DEFAULT_OPENAI_VOICE_SECTION: OpenAIVoiceSection = {
-	model: "codex-live-1.1",
-	apiProvider: "openai",
-	liveVoice: "gleam",
-	speechEagerness: "medium",
-	liveAlternateVoice: "meridian",
-	realtimeVoice: "marin",
-	realtimeAlternateVoice: "cedar",
-	webSearch: false,
-	v3Voice: "cove",
-	v3AlternateVoice: "ember",
-	autoResumeRealtime: true,
-	audioSetupCompleted: false,
-	delegationAcknowledgements: true,
-};
-
-export const DEFAULT_GROK_VOICE_SECTION: GrokVoiceSection = {
-	access: "oauth",
-	voice: "eve",
-	alternateVoice: "ara",
-	model: "grok-voice-latest",
-	speed: 1,
-	silenceSeconds: 0,
-	language: "auto",
-	reasoning: "high",
-	webSearch: false,
-	autoResume: true,
-	microphone: "",
-	speaker: "",
-};
-
-export const DEFAULT_GEMINI_VOICE_SECTION: GeminiVoiceSection = {
-	smartDictation: false,
-	customVocabulary: false,
-	voice: "",
-	languageCode: "",
-	thinkingLevel: "",
-	activityDetection: "automatic",
-	startOfSpeechSensitivity: "",
-	endOfSpeechSensitivity: "",
-	prefixPaddingMs: null,
-	silenceDurationMs: null,
-	activityHandling: "",
-	turnCoverage: "",
-};
-
-export const DEFAULT_NATIVE_AUDIO_SECTION: NativeAudioSection = {
-	enabled: false,
-	sendOnFinish: false,
-	liveDelegation: false,
-	retentionDays: 7,
 };
 
 const DEFAULT_VOICE_CONFIG: VoiceConfig = {

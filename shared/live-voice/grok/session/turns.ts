@@ -1,19 +1,15 @@
-import type { GrokRealtimeConfig } from "../config.ts";
 import type { GrokSessionCallbacks } from "../session.ts";
-import type { GrokToolWireDefinition } from "../tools.ts";
 import {
+	type GrokSessionConfig,
+	type GrokFunction,
 	effectiveSessionConfiguration,
 	sessionConfiguration,
 } from "./configuration.ts";
-import { GrokSessionPlayback } from "../../../voice-core/grok/playback.ts";
+import { GrokSessionPlayback } from "../playback.ts";
 import { GrokQuietInterval } from "./quiet.ts";
-import { GrokSessionSocket } from "../../../voice-core/grok/socket.ts";
+import { GrokSessionSocket } from "../socket.ts";
 import { GrokSessionTools } from "./tools.ts";
-import {
-	diagnosticEvent,
-	record,
-	textField,
-} from "../../../voice-core/grok/wire.ts";
+import { diagnosticEvent, record, textField } from "../wire.ts";
 
 /** One xAI socket. Function outputs are receipts; Pi outcomes are later context. */
 export class GrokTurnSequencer {
@@ -71,8 +67,8 @@ export class GrokTurnSequencer {
 	}
 
 	configure(
-		config: GrokRealtimeConfig,
-		tools: readonly GrokToolWireDefinition[],
+		config: GrokSessionConfig,
+		tools: readonly GrokFunction[],
 		instructions: string,
 	): void {
 		this.silenceSeconds = config.silenceSeconds;

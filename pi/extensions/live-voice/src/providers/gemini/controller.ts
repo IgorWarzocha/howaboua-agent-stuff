@@ -197,11 +197,7 @@ export class GeminiController implements HandoffController {
 					run.started = true;
 					run.status = "listening";
 					this.publishCall(run);
-					run.conversation.greet(
-						options.prepared
-							? "The caller has joined this Pi session by voice. Welcome them briefly without recapping prior work."
-							: "The call has connected. Greet the caller briefly without recapping prior context.",
-					);
+					run.conversation.greet(Boolean(options.prepared));
 					this.pi.appendEntry("voice-pcm-lifecycle", { state: "started" });
 					return run;
 				} finally {

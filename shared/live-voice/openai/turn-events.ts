@@ -1,21 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { RealtimeVoiceTurnTracker } from "../turns.ts";
+import {
+	RealtimeVoiceTurnTracker,
+	type TurnCallbacks,
+	type TurnPeer,
+} from "./turns.ts";
 import {
 	RealtimeDelegationHandoff,
 	type RealtimeHandoffChannel,
 	type RealtimeHandoffTarget,
 } from "./handoff.ts";
-import { CodexCallerAudio } from "../../../voice-core/openai/caller-audio.ts";
-import type { RealtimePeer } from "./peer.ts";
-import { RealtimePlayback } from "../../../voice-core/openai/playback.ts";
-import type { ConversationCallbacks } from "./session.ts";
+import { CodexCallerAudio } from "./caller-audio.ts";
+import { RealtimePlayback } from "./playback.ts";
 import {
 	realtimeEventDetails,
 	realtimeEventIdentity,
 	remoteError,
 	transcriptItemText,
 	utf8Chunks,
-} from "../../../voice-core/openai/wire.ts";
+} from "./wire.ts";
 
 const CONTEXT_APPEND_CHUNK_BYTES = 500;
 
@@ -27,13 +29,13 @@ export class ConversationTurns {
 	readonly playback: RealtimePlayback;
 	speakableResponsePending = false;
 	private readonly callId = randomUUID();
-	private readonly callbacks: ConversationCallbacks;
-	private readonly peer: RealtimePeer;
+	private readonly callbacks: TurnCallbacks;
+	private readonly peer: TurnPeer;
 	private readonly isActive: () => boolean;
 	private readonly onFailure: (error: Error) => void;
 	constructor(
-		callbacks: ConversationCallbacks,
-		peer: RealtimePeer,
+		callbacks: TurnCallbacks,
+		peer: TurnPeer,
 		isActive: () => boolean,
 		onFailure: (error: Error) => void,
 	) {

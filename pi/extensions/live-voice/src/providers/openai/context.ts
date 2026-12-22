@@ -22,24 +22,17 @@ import {
 } from "./config-adapter.ts";
 import { REALTIME_DELEGATION_MESSAGE_TYPE } from "./ui.ts";
 
+import {
+	renderVoiceStartupContext,
+	type RealtimeInitialMessageItem,
+} from "../../voice-core/openai/call-setup.ts";
 const VOICE_CONTEXT_REQUEST = "Create the voice continuity summary now.";
-const VOICE_STARTUP_CONTEXT_HEADER =
-	"Earlier Pi conversation, possibly summarized. Use as background; do not repeat unless relevant.";
 const SUMMARIZABLE_CUSTOM_TYPES = new Set([
 	REALTIME_DELEGATION_MESSAGE_TYPE,
 	"codex-realtime-voice-tail",
 ]);
 const SUMMARY_CACHE_LIMIT = 32;
 const summaryCache = new Map<string, string>();
-
-export interface RealtimeInitialMessageItem {
-	type: "message";
-	role: "developer" | "user" | "assistant";
-	content: Array<{
-		type: "input_text" | "output_text";
-		text: string;
-	}>;
-}
 
 export async function buildRealtimeInitialItems(args: {
 	pi: ExtensionAPI;
@@ -125,10 +118,6 @@ export async function buildRealtimeInitialItems(args: {
 		}
 	}
 	return initialItems.length > 0 ? initialItems : undefined;
-}
-
-function renderVoiceStartupContext(summary: string): string {
-	return `${VOICE_STARTUP_CONTEXT_HEADER}\n<startup_context>\n${summary}\n</startup_context>`;
 }
 
 async function createVoiceContextSummary(

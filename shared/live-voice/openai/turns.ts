@@ -1,4 +1,21 @@
 import { createHash } from "node:crypto";
+import type { RealtimeVoiceEventDetails } from "./wire.ts";
+
+export interface TurnPeer {
+	sendData(message: unknown): void;
+	setSpeakerSuppressed(suppressed: boolean): void;
+}
+
+export interface TurnCallbacks {
+	onStatus(status: string): void;
+	onTurn(turn: RealtimeVoiceTurn): void;
+	onEndCall?(): void;
+	onDelegationError?(error: Error): void;
+	onUserTranscript(transcript: string): void;
+	onTranscriptChunk?(transcript: string): boolean;
+	onTranscriptTail(transcriptDelta: string): void;
+	onEvent?(event: RealtimeVoiceEventDetails): void;
+}
 
 export interface RealtimeVoiceTurn {
 	input: string;

@@ -12,7 +12,10 @@ import {
 import { nativeAudioWav } from "../../voice-core/clips/wav.ts";
 import type { LanPlaybackDiagnostics } from "../../lan/bridge.ts";
 import { trySendCodexDeveloperCustomMessage } from "../../shared/pcc-bridges.ts";
-import { CANCELLED, interruptible } from "./cancellation.ts";
+import {
+	CANCELLED,
+	interruptible,
+} from "../../voice-core/openai/cancellation.ts";
 import { isVoiceContextExcludedMessage } from "./context-visibility.ts";
 import type { RealtimeConversation } from "./conversation/session.ts";
 import type { RealtimeVoiceEventDetails } from "../../voice-core/openai/wire.ts";
@@ -22,8 +25,8 @@ import { REALTIME_EVENT_ENTRY_TYPE } from "./message-types.ts";
 import {
 	renderRealtimeTranscriptTail,
 	renderRealtimeUserInput,
-} from "./prompts.ts";
-import type { RealtimeVoiceTurn } from "./turns.ts";
+} from "../../voice-core/openai/prompts.ts";
+import type { RealtimeVoiceTurn } from "../../voice-core/openai/turns.ts";
 import {
 	CODEX_VOICE_MODE_MESSAGE_TYPE,
 	type CodexVoiceMode,

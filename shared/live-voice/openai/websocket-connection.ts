@@ -1,4 +1,5 @@
 import { getProxyForUrl } from "proxy-from-env";
+import { ProxyAgent, WebSocket as UndiciWebSocket } from "undici";
 
 export interface WebSocketLike {
 	readyState?: number | undefined;
@@ -36,10 +37,10 @@ const PROXY_ENV_KEYS = new Set([
 type GetProxyForUrl = typeof getProxyForUrl;
 
 let _cachedWebSocket: WebSocketConstructorLike | null = null;
-async function getWebSocketConstructor(
+function getWebSocketConstructor(
 	url: string,
 	env?: ProviderEnv,
-): Promise<WebSocketConstructorLike | null> {
+): WebSocketConstructorLike | null {
 	if (typeof process !== "undefined" && process.versions["bun"]!) {
 		if (!env && _cachedWebSocket) return _cachedWebSocket;
 		const WebSocketWithProxy = class extends WebSocket {
@@ -75,7 +76,6 @@ async function getWebSocketConstructor(
 		return typeof ctor === "function" ? ctor : null;
 	}
 	const proxyUrl = proxy;
-	const { ProxyAgent, WebSocket: UndiciWebSocket } = await import("undici");
 	const WebSocketWithProxy = class extends UndiciWebSocket {
 		constructor(
 			socketUrl: string,
@@ -260,7 +260,7 @@ export async function connectWebSocket(
 	connectTimeoutMs = DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS,
 	env?: ProviderEnv,
 ): Promise<WebSocketLike> {
-	const WebSocketCtor = await getWebSocketConstructor(url, env);
+	const WebSocketCtor = getWebSocketConstructor(url, env);
 	if (!WebSocketCtor) {
 		throw new Error("WebSocket transport is not available in this runtime");
 	}

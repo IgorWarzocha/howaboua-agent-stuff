@@ -1,3 +1,4 @@
+import type { RealtimeInitialMessageItem } from "../../../voice-core/openai/call-setup.ts";
 import { resolveRealtimeVoiceAuth } from "../realtime-auth.ts";
 import type {
 	ExtensionAPI,
@@ -5,15 +6,15 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { OpenAIProviderConfig } from "../config-adapter.ts";
 import { resolveCodexVoiceAuth } from "../auth.ts";
-import { CANCELLED, interruptible } from "../cancellation.ts";
+import {
+	CANCELLED,
+	interruptible,
+} from "../../../voice-core/openai/cancellation.ts";
 import {
 	priorVoiceCallHistory,
 	type VoiceCallContext,
 } from "../call-context.ts";
-import {
-	buildRealtimeInitialItems,
-	type RealtimeInitialMessageItem,
-} from "../context.ts";
+import { buildRealtimeInitialItems } from "../context.ts";
 import {
 	startControllerConversation,
 	startControllerDictation,

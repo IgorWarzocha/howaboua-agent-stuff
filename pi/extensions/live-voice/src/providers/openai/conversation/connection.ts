@@ -1,25 +1,14 @@
-import { TRANSCRIPTION_MODEL } from "../../../voice-core/openai/transcriber.ts";
-import { FormData } from "undici";
-import {
-	type OpenAIProviderConfig,
-	realtimeRequestModel,
-} from "../config-adapter.ts";
+import type { OpenAIProviderConfig } from "../config-adapter.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
-import type { RealtimeInitialMessageItem } from "../context.ts";
-import {
-	buildApiLiveCallRequest,
-	buildCodexLiveCallRequest,
-	parseApiLiveAnswer,
-	type RealtimeCallSetup,
-	setupRealtimeCall,
-} from "./call-setup.ts";
 import type { RealtimePeer } from "./peer.ts";
 import {
-	PUBLIC_REALTIME_INSTRUCTIONS,
-	SEND_TASK_TOOL,
-} from "./public-turns.ts";
-
-import { END_CALL_TOOL } from "./end-call.ts";
+	type RealtimeInitialMessageItem,
+	type RealtimeCallSetup,
+	buildCallRequest,
+	parseApiLiveAnswer,
+	sendRealtimeContext,
+	setupRealtimeCall,
+} from "../../../voice-core/openai/call-setup.ts";
 
 const PEER_READY_TIMEOUT_MS = 15_000;
 
@@ -66,61 +55,17 @@ export class ConversationSetup {
 	): Promise<void> {
 		const sdp = await this.peer.start(config);
 		if (!this.isStarting()) return;
-		const headers = new Headers(auth.headers);
-		const apiLive = config.voice.model === "api-live-1.1";
-		const publicRealtime = config.voice.model !== "codex-live-1.1" && !apiLive;
-		if (!publicRealtime) {
-			headers.delete("openai-alpha");
-			if (!apiLive) headers.set("openai-alpha", "quicksilver=v2");
-			headers.set("content-type", "application/json");
-		} else {
-			headers.delete("content-type");
-			headers.delete("openai-alpha");
-		}
-		const baseUrl = auth.baseUrl.replace(/\/+$/, "");
-		const endpoint = apiLive
-			? `${baseUrl}/live/sessions`
-			: `${baseUrl}/realtime/calls${publicRealtime ? "" : "?intent=quicksilver&architecture=avas"}`;
+		const { endpoint, headers, requestBody, apiLive, publicRealtime } =
+			buildCallRequest(
+				auth,
+				sdp,
+				config,
+				instructions,
+				initialItems,
+				auth.realtime?.tools.definitions,
+			);
 		const setupAbortController = new AbortController();
 		this.setupAbortController = setupAbortController;
-		let requestBody: string | FormData;
-		if (publicRealtime) {
-			const form = new FormData();
-			form.set("sdp", sdp);
-			form.set(
-				"session",
-				JSON.stringify({
-					type: "realtime",
-					model: realtimeRequestModel(config.voice.model),
-					instructions,
-					audio: {
-						input: {
-							transcription: { model: TRANSCRIPTION_MODEL },
-							turn_detection: {
-								type: "server_vad",
-								create_response: true,
-								interrupt_response: true,
-							},
-						},
-						output: { voice: config.voice.realtimeVoice },
-					},
-					tools: [
-						SEND_TASK_TOOL,
-						END_CALL_TOOL,
-						...(auth.realtime?.tools.definitions ?? []),
-					],
-					tool_choice: "auto",
-				}),
-			);
-			requestBody = form;
-		} else if (apiLive)
-			requestBody = JSON.stringify(
-				buildApiLiveCallRequest(sdp, config, instructions, initialItems),
-			);
-		else
-			requestBody = JSON.stringify(
-				buildCodexLiveCallRequest(sdp, config, instructions, initialItems),
-			);
 		let status: number;
 		let answer: string;
 		try {
@@ -171,28 +116,10 @@ export class ConversationSetup {
 				this.isActive() &&
 				!setupAbortController.signal.aborted
 			) {
-				for (const item of initialItems ?? [])
-					this.peer.sendData({
-						type: "conversation.item.create",
-						item: {
-							type: "message",
-							role: item.role === "developer" ? "system" : item.role,
-							content: item.content.map((part) => ({
-								type: item.role === "assistant" ? "text" : "input_text",
-								text: part.text,
-							})),
-						},
-					});
-				this.peer.sendData({
-					type: "conversation.item.create",
-					item: {
-						type: "message",
-						role: "system",
-						content: [
-							{ type: "input_text", text: PUBLIC_REALTIME_INSTRUCTIONS },
-						],
-					},
-				});
+				sendRealtimeContext(
+					(message) => this.peer.sendData(message),
+					initialItems,
+				);
 			}
 		} finally {
 			if (timeout) clearTimeout(timeout);

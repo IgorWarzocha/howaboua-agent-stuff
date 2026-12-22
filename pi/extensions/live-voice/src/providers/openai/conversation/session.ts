@@ -1,20 +1,25 @@
 import type { OpenAIProviderConfig } from "../config-adapter.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
 import type { VoiceAudioDiagnostics } from "../../../voice-core/openai/helper-protocol.ts";
-import { CANCELLED, interruptible } from "../cancellation.ts";
-import type { RealtimeInitialMessageItem } from "../context.ts";
-import { realtimeContextTransition, realtimeGreeting } from "../prompts.ts";
-import type { RealtimeVoiceTurn } from "../turns.ts";
+import {
+	CANCELLED,
+	interruptible,
+} from "../../../voice-core/openai/cancellation.ts";
+import type { RealtimeInitialMessageItem } from "../../../voice-core/openai/call-setup.ts";
+import {
+	realtimeContextTransition,
+	realtimeGreeting,
+} from "../../../voice-core/openai/prompts.ts";
+import type { TurnCallbacks } from "../../../voice-core/openai/turns.ts";
 import { ConversationSetup } from "./connection.ts";
 import { ConversationAgentTurn } from "./agent-turn.ts";
 import { ApiLiveSessionHandshake } from "./api-live-session-handshake.ts";
-import { ApiLiveTurns } from "./api-live-turns.ts";
+import { ApiLiveTurns } from "../../../voice-core/openai/api-live-turns.ts";
 import type { RealtimePeer, RealtimePeerEvent } from "./peer.ts";
 import { PlaybackSettlement } from "../../../voice-core/openai/playback-settlement.ts";
-import { PublicRealtimeTurns } from "./public-turns.ts";
-import { ConversationTurns } from "./turn-events.ts";
+import { PublicRealtimeTurns } from "../../../voice-core/openai/public-turns.ts";
+import { ConversationTurns } from "../../../voice-core/openai/turn-events.ts";
 import {
-	type RealtimeVoiceEventDetails,
 	realtimeCallSignal,
 	realtimePeerStateFailure,
 	terminalRealtimeTransportError,
@@ -22,18 +27,10 @@ import {
 
 type ConversationState = "idle" | "starting" | "active" | "failed" | "closed";
 
-export interface ConversationCallbacks {
+export interface ConversationCallbacks extends TurnCallbacks {
 	onError(error: Error): void;
 	onDrop(error: Error): void;
-	onStatus(status: string): void;
 	onAudioDiagnostics?(diagnostics: VoiceAudioDiagnostics): void;
-	onTurn(turn: RealtimeVoiceTurn): void;
-	onEndCall?(): void;
-	onDelegationError?(error: Error): void;
-	onUserTranscript(transcript: string): void;
-	onTranscriptChunk?(transcript: string): boolean;
-	onTranscriptTail(transcriptDelta: string): void;
-	onEvent?(event: RealtimeVoiceEventDetails): void;
 	onUsageEvent?(message: unknown): void;
 }
 
@@ -139,7 +136,10 @@ export class RealtimeConversation {
 				throw new Error(
 					"Realtime API credentials are unavailable; restart voice",
 				);
-			this.turns.configure(auth.realtime);
+			const { tools, ctx } = auth.realtime;
+			this.turns.configure((name, args, options) =>
+				tools.execute(name, args, { ctx, ...options }),
+			);
 		}
 		return this.setup.start(
 			auth,

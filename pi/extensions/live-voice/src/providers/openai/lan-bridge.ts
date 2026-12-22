@@ -9,7 +9,10 @@ import type {
 } from "../../lan/bridge.ts";
 import type { TransferredVoiceControls } from "../../types.ts";
 import { resolveCodexVoiceAuth } from "./auth.ts";
-import { CANCELLED, interruptible } from "./cancellation.ts";
+import {
+	CANCELLED,
+	interruptible,
+} from "../../voice-core/openai/cancellation.ts";
 import type { OpenAIProviderConfig } from "./config-adapter.ts";
 import type {
 	PreparedRealtimeContext,

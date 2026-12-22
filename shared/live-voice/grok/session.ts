@@ -1,15 +1,17 @@
-import type { GrokPlaybackCallbacks } from "../../voice-core/grok/playback.ts";
-import type { GrokRealtimeConfig } from "./config.ts";
+import type { GrokPlaybackCallbacks } from "./playback.ts";
 import { VOICE_PROMPT } from "./prompt.ts";
-import { GrokSessionSocket } from "../../voice-core/grok/socket.ts";
+import { GrokSessionSocket } from "./socket.ts";
 import { GrokTurnSequencer } from "./session/turns.ts";
-import type { GrokToolWireDefinition } from "./tools.ts";
+import type {
+	GrokSessionConfig,
+	GrokFunction,
+} from "./session/configuration.ts";
 
 export interface GrokSessionCallbacks extends GrokPlaybackCallbacks {
 	interrupt(): void;
 	endCall(): void;
 	transcript(role: "user" | "assistant", text: string): void;
-	task(callId: string, request: string): void;
+	task(callId: string, request: string): void | Promise<string>;
 	nativeTool?(
 		callId: string,
 		name: string,
@@ -38,10 +40,10 @@ export class GrokSession {
 			protocols: string[];
 			headers: Record<string, string>;
 		},
-		config: GrokRealtimeConfig,
+		config: GrokSessionConfig,
 		context: string,
 		signal: AbortSignal,
-		tools: readonly GrokToolWireDefinition[] = [],
+		tools: readonly GrokFunction[] = [],
 		instructions = VOICE_PROMPT,
 		resumed = false,
 	): Promise<void> {

@@ -10,7 +10,7 @@ import type { GrokRealtimeConfig } from "../config.ts";
 import { prepareContext } from "../../../shared/pcm-context.ts";
 import type { PreparedVoice } from "../controller.ts";
 import { resolveConnection } from "../credentials.ts";
-import type { GrokSession } from "../session.ts";
+import type { GrokSession } from "../../../voice-core/grok/session.ts";
 import { loadVoicePrompt } from "../system-prompt.ts";
 import type { collectGrokTools, GrokToolWireDefinition } from "../tools.ts";
 import { createCallSession, type GrokCallEffects } from "./session.ts";

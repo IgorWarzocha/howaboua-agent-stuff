@@ -5,7 +5,10 @@ import {
 	type RealtimePeerEvent,
 } from "./conversation/peer.ts";
 import type { TransferredVoiceControls } from "../../voice-core/handoff-contract.ts";
-import { CANCELLED, interruptible } from "./cancellation.ts";
+import {
+	CANCELLED,
+	interruptible,
+} from "../../voice-core/openai/cancellation.ts";
 import {
 	type HandoffNotification,
 	asError,

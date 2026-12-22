@@ -1,5 +1,5 @@
 import type { GrokSessionCallbacks } from "../session.ts";
-import { record, textField } from "../../../voice-core/grok/wire.ts";
+import { record, textField } from "../wire.ts";
 
 /** Deduplicates provider calls and owns in-flight local tools and their receipts. */
 export class GrokSessionTools {
@@ -79,7 +79,9 @@ export class GrokSessionTools {
 				const request = textField(args, "request")?.trim();
 				if (!request || Object.keys(args).some((key) => key !== "request"))
 					throw new Error("send_task takes one nonempty request");
-				this.callbacks.task(callId, request);
+				// TUI admission is synchronous; Roam confirms submission remotely.
+				const admission = this.callbacks.task(callId, request);
+				if (admission) await admission;
 				output = { accepted: true };
 			} else {
 				const name = textField(event, "name");

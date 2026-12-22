@@ -4,7 +4,6 @@ import { normalizeVoiceApiProvider } from "../../config/schema.ts";
 import {
 	OPENAI_VOICE_MODEL_OPTIONS,
 	type OpenAIContextModelSetting,
-	type OpenAIVoiceModel,
 	type OpenAIVoiceSection,
 	type VoiceConfig,
 	type VoiceContextModel,
@@ -35,12 +34,6 @@ export interface OpenAIProviderConfig {
 	tools: {
 		customRustBinariesDir?: string | undefined;
 	};
-}
-
-export function realtimeRequestModel(model: OpenAIVoiceModel): string {
-	return model === "realtime-2.1-mini"
-		? "gpt-realtime-2.1-mini"
-		: "gpt-realtime-2.1";
 }
 
 export function contextModelToOpenAISetting(

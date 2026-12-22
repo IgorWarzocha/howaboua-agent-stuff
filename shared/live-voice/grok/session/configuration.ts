@@ -1,9 +1,21 @@
-import type { GrokRealtimeConfig } from "../config.ts";
+import type { GrokVoiceSection } from "../../settings.ts";
 import { VOICE_TOOLS } from "../prompt.ts";
-import type { GrokToolWireDefinition } from "../tools.ts";
+
+export type GrokSessionConfig = Pick<
+	GrokVoiceSection,
+	"voice" | "speed" | "language" | "reasoning" | "silenceSeconds" | "webSearch"
+>;
+
+export interface GrokFunction {
+	type: "function";
+	name: string;
+	description: string;
+	parameters: unknown;
+}
+
 export function sessionConfiguration(
-	config: GrokRealtimeConfig,
-	tools: readonly GrokToolWireDefinition[],
+	config: GrokSessionConfig,
+	tools: readonly GrokFunction[],
 	instructions: string,
 ): Record<string, unknown> {
 	return {

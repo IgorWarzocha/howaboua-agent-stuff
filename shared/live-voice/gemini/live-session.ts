@@ -16,6 +16,7 @@ export interface RecoveryLoss {
 }
 interface SessionOptions {
 	key: string;
+	refreshKey?(): Promise<string>;
 	manualActivity: boolean;
 	setup(handle?: string, recovering?: boolean): Record<string, unknown>;
 	onMessage(message: Record<string, unknown>): void;
@@ -72,7 +73,7 @@ export class GeminiLiveSession {
 	}
 
 	async start(): Promise<void> {
-		await this.connect();
+		await this.connect(this.options.key);
 		if (this.isClosed()) throw new Error("Gemini Live session cancelled");
 		this.phase = "open";
 	}
@@ -154,10 +155,14 @@ export class GeminiLiveSession {
 		await this.connection?.close();
 	}
 
-	private async connect(handle?: string, recovering = false): Promise<void> {
+	private async connect(
+		key: string,
+		handle?: string,
+		recovering = false,
+	): Promise<void> {
 		let activationError: Error | undefined;
 		const connection = new GeminiLiveConnection({
-			key: this.options.key,
+			key,
 			setup: {
 				...this.options.setup(handle, recovering),
 				sessionResumption: handle ? { handle } : {},
@@ -258,8 +263,12 @@ export class GeminiLiveSession {
 		this.options.onReconnect(!handle);
 		await this.connection?.close();
 		if (this.isClosed()) return;
+		const key = this.options.refreshKey
+			? await this.options.refreshKey()
+			: this.options.key;
+		if (this.isClosed()) return;
 		try {
-			await this.connect(handle, true);
+			await this.connect(key, handle, true);
 		} catch (error) {
 			if (this.isClosed()) return;
 			if (!handle) throw error;
@@ -267,7 +276,7 @@ export class GeminiLiveSession {
 			await this.connection?.close();
 			if (this.isClosed()) return;
 			this.options.onReconnect(true);
-			await this.connect(undefined, true);
+			await this.connect(key, undefined, true);
 		}
 		if (this.isClosed()) return;
 		this.phase = "open";

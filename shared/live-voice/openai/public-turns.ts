@@ -1,14 +1,21 @@
-import { MAX_REALTIME_VOICE_INPUT_BYTES } from "../../../voice-core/openai/wire.ts";
-import type { PublicRealtimeAccess } from "../realtime-auth.ts";
-import { RealtimeVoiceTurnTracker } from "../turns.ts";
+import { MAX_REALTIME_VOICE_INPUT_BYTES } from "./wire.ts";
+import {
+	RealtimeVoiceTurnTracker,
+	type TurnCallbacks,
+	type TurnPeer,
+} from "./turns.ts";
 import {
 	RealtimeDelegationHandoff,
 	type RealtimeHandoffChannel,
 	type RealtimeHandoffTarget,
 } from "./handoff.ts";
-import type { RealtimePeer } from "./peer.ts";
-import { RealtimePlayback } from "../../../voice-core/openai/playback.ts";
-import type { ConversationCallbacks } from "./session.ts";
+import { RealtimePlayback } from "./playback.ts";
+
+type ExecuteTool = (
+	name: string,
+	args: Record<string, unknown>,
+	options: { signal: AbortSignal; callId: string },
+) => Promise<unknown>;
 
 export const SEND_TASK_TOOL = {
 	type: "function",
@@ -54,7 +61,7 @@ export class PublicRealtimeTurns {
 	speakableResponsePending = false;
 	private readonly tracker = new RealtimeVoiceTurnTracker();
 	private readonly abort = new AbortController();
-	private access: PublicRealtimeAccess | undefined;
+	private executeTool: ExecuteTool | undefined;
 	private readonly calls = new Set<string>();
 	private readonly retired = new Set<string>();
 	private activeResponse: string | undefined;
@@ -67,14 +74,14 @@ export class PublicRealtimeTurns {
 	private continuation = false;
 	private quietUntil = 0;
 	private timer: ReturnType<typeof setTimeout> | undefined;
-	private readonly callbacks: ConversationCallbacks;
-	private readonly peer: RealtimePeer;
+	private readonly callbacks: TurnCallbacks;
+	private readonly peer: TurnPeer;
 	private readonly isActive: () => boolean;
 	private readonly onFailure: (error: Error) => void;
 	private readonly onOutputChanged: () => void;
 	constructor(
-		callbacks: ConversationCallbacks,
-		peer: RealtimePeer,
+		callbacks: TurnCallbacks,
+		peer: TurnPeer,
 		isActive: () => boolean,
 		onFailure: (error: Error) => void,
 		onOutputChanged: () => void,
@@ -103,8 +110,8 @@ export class PublicRealtimeTurns {
 	cancelEndCall(): void {
 		this.ending = false;
 	}
-	configure(access: PublicRealtimeAccess): void {
-		this.access = access;
+	configure(executeTool: ExecuteTool): void {
+		this.executeTool = executeTool;
 	}
 	get hasPendingInput(): boolean {
 		return this.speech;
@@ -287,10 +294,9 @@ export class PublicRealtimeTurns {
 					output = { accepted: Boolean(delegated) };
 				}
 			} else {
-				if (!this.access)
+				if (!this.executeTool)
 					throw new Error("Voice tool is unavailable; restart the call");
-				output = await this.access.tools.execute(name, args, {
-					ctx: this.access.ctx,
+				output = await this.executeTool(name, args, {
 					signal: this.abort.signal,
 					callId: id,
 				});
