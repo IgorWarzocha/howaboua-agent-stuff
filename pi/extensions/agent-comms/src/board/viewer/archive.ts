@@ -1,3 +1,4 @@
+import { minuteTimestamp } from "@howaboua/agent-comms-core/response";
 import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import {
@@ -35,7 +36,7 @@ function count(row: Row, key: string): number {
 	return value;
 }
 function timestamp(row: Row, key: string): string {
-	return new Date(text(row, key)).toISOString().slice(0, 16) + "Z";
+	return minuteTimestamp(text(row, key));
 }
 function nullableTimestamp(row: Row, key: string): string | null {
 	return row[key] === null ? null : timestamp(row, key);

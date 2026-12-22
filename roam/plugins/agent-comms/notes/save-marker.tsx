@@ -19,10 +19,10 @@ import {
 	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useSyncExternalStore } from "react";
-import { CommsSession } from "./contract.ts";
-import { messages } from "./messages.ts";
-import { commsPlugin } from "./plugin.ts";
-import styles from "./notices.module.css";
+import { CommsSession } from "../contract.ts";
+import { messages } from "../messages.ts";
+import { commsPlugin } from "../plugin.ts";
+import styles from "../notices.module.css";
 
 // AnswerFoot has no conversation ID. The session composer supplies it once per
 // conversation. Main and subagent composers can share a session area.

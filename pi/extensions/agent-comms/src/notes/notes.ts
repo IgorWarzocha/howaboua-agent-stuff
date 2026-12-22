@@ -5,7 +5,7 @@ import type {
 	ExtensionContext,
 	SessionEntry,
 } from "@earendil-works/pi-coding-agent";
-import { minuteTimestamp } from "../timestamps.js";
+import { minuteTimestamp } from "@howaboua/agent-comms-core/response";
 import { isContextAgentName } from "./agent-identity.js";
 import type { NoteSnapshotData } from "./bridge.js";
 import { canonicalPath } from "./note-query.js";

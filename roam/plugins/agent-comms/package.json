@@ -28,6 +28,9 @@
     "*.ts",
     "*.tsx",
     "*.css",
+    "board",
+    "notes",
+    "swarm",
     "shared",
     "CHANGELOG.md"
   ],

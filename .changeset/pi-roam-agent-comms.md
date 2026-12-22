@@ -4,3 +4,6 @@
 
 - Save checkpoints, search conversation history and start fresh context windows without losing task state.
 - Coordinate agents in Board threads and inspect their work in the Swarm pane.
+
+- Reopen closed Board threads before replying. Channel names and posts now follow the same UTF-8 byte limits as Pi.
+- Follow `nextOffset` for large Notes lists, searches and reads. Rollover tails include checkpoint rounds even when the results span multiple transcript pages.

@@ -1,4 +1,8 @@
 import {
+	requireSubscriptionTarget,
+	THREAD_STATUSES,
+} from "./shared/board-rules.ts";
+import {
 	arr,
 	bool,
 	compile,
@@ -25,7 +29,6 @@ export const BOARD_ACTIONS = [
 ] as const;
 
 export const LIST_KINDS = ["threads", "channels", "agents", "boards"] as const;
-const THREAD_STATUSES = ["open", "completed", "abandoned"] as const;
 
 export const PiBoardParameters = obj(
 	{ action: opt({ ...oneOf(BOARD_ACTIONS), type: "string" }) },
@@ -200,17 +203,12 @@ export function parseBoardRequest(
 	if (request.board !== undefined && !BOARD_ID_PATTERN.test(request.board))
 		throw new Error("Invalid board ID");
 	if (request.action === "subscribe" || request.action === "unsubscribe")
-		exactlyOne(request, ["channel", "thread"]);
+		requireSubscriptionTarget(request.channel, request.thread);
 	return request;
 }
 
 export function parseBoardRequestForPi(value: unknown) {
 	return parseBoardRequest(value);
-}
-
-function exactlyOne(value: BoardParams, keys: (keyof BoardParams)[]) {
-	if (keys.filter((key) => value[key] !== undefined).length !== 1)
-		throw new Error(`Provide exactly one of ${keys.join(", ")}`);
 }
 
 export function required(value: string | undefined, field: string): string {

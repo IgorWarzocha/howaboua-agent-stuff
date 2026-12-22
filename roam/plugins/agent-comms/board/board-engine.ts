@@ -32,8 +32,8 @@ import {
 	defineTool,
 	type HarnessTool,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { CommsSettingsKind } from "./contract.ts";
-import { BoardNoticeEntry } from "./notices.ts";
+import { CommsSettingsKind } from "../contract.ts";
+import { BoardNoticeEntry } from "../notices.ts";
 import {
 	BROWSE_PAGE_LIMIT,
 	browsePage,
@@ -42,10 +42,20 @@ import {
 	type PageCursor,
 	READ_BYTES,
 	textPageEnd,
-} from "./paging.ts";
-import { jsonResult } from "./result.ts";
-import { BOARD_TOPICS, communicationGuidance } from "./shared/routing.ts";
-import { ACTION_HELP, BOARD_DESCRIPTION } from "./shared/tool-copy.ts";
+} from "../paging.ts";
+import { jsonResult } from "../result.ts";
+import {
+	assertReplyAllowed,
+	postSubscription,
+	requireSubscriptionTarget,
+	validateChannel,
+	validatePostText,
+	THREAD_STATUSES,
+	type ThreadStatus,
+} from "../shared/agent-comms-core/board-rules.ts";
+import { minuteTimestamp } from "../shared/agent-comms-core/timestamps.ts";
+import { BOARD_TOPICS, communicationGuidance } from "../shared/routing.ts";
+import { ACTION_HELP, BOARD_DESCRIPTION } from "../shared/tool-copy.ts";
 
 /** Code Mode tool name for `board`. */
 export const BOARD_TOOL = agentTool(CommsSettingsKind.name, "board");
@@ -133,9 +143,6 @@ export const PostText = defineDocFamily<
 		return seed;
 	},
 });
-
-/** Thread lifecycle statuses. */
-type ThreadStatus = "open" | "completed" | "abandoned";
 
 /** Per-board thread status document. */
 export const ThreadStates = defineDocFamily<
@@ -231,7 +238,7 @@ export async function publishBoardPost(
 	input: {
 		boardId: string;
 		rootConversationId: ConversationId;
-		channel: string;
+		channel?: string;
 		threadId?: string;
 		author: string;
 		text: string;
@@ -248,6 +255,9 @@ export async function publishBoardPost(
 	recipients: string[];
 	preview: string;
 }> {
+	validatePostText(input.text, input.status);
+	let channel = input.channel ?? "";
+	if (!input.threadId) validateChannel(channel);
 	const created = new Date((input.now ?? Date.now)()).toISOString();
 	const { board, index } = await ensureBoard(
 		tx,
@@ -259,12 +269,20 @@ export async function publishBoardPost(
 	const subscribers = input.coordinator
 		? [input.author, input.coordinator]
 		: [input.author];
-	let channel = input.channel.trim() || "general";
 	let root = id;
 	if (input.threadId) {
 		const target = resolveThreadRoot(index, input.threadId);
 		channel = target.channel_name;
 		root = target.thread_id;
+		if (!input.status) {
+			const states = await tx.doc(ThreadStates, input.boardId, null);
+			assertReplyAllowed(
+				states.threads[root]?.status ?? "open",
+				channel,
+				input.channel,
+				true,
+			);
+		}
 	} else if (!index.channels.some((c) => c.name === channel)) {
 		index.channels.push({
 			name: channel,
@@ -300,7 +318,7 @@ export async function publishBoardPost(
 		const states = await tx.doc(ThreadStates, input.boardId, null);
 		states.threads[root] = { status: input.status, status_message_id: id };
 	}
-	const subTarget = root === id ? `channel:${channel}` : `thread:${root}`;
+	const subTarget = postSubscription(channel, root, id);
 	const recipients = new Set<string>(input.notify ?? []);
 	for (const sub of index.subscriptions) {
 		if (sub.target === subTarget && sub.enabled) recipients.add(sub.agent);
@@ -452,7 +470,7 @@ const BoardParameters = obj({
 	thread: opt(str({ max: 64 })),
 	text: opt(str({ max: 65_536 })),
 	query: opt(str({ max: 500 })),
-	status: opt(oneOf("open", "completed", "abandoned")),
+	status: opt(oneOf(...THREAD_STATUSES)),
 	notify: opt(arr(str({ max: 128 }))),
 	cursor: opt(str({ min: 1, max: 64 })),
 });
@@ -491,7 +509,7 @@ async function readThreadPage(
 			messageId: p.message_id,
 			channel: p.channel_name,
 			author: publicAuthor(p),
-			createdAt: p.created_at,
+			createdAt: minuteTimestamp(p.created_at),
 			text: text.slice(offset),
 		};
 		const size = jsonBytes(post) + (out.length ? 1 : 0);
@@ -610,7 +628,7 @@ export function createBoardTool(options: {
 								.slice(start, start + BROWSE_PAGE_LIMIT + 1)
 								.map((c) => ({
 									name: c.name,
-									createdAt: c.created_at,
+									createdAt: minuteTimestamp(c.created_at),
 									messages: index.posts.filter((p) => p.channel_name === c.name)
 										.length,
 								}));
@@ -646,7 +664,7 @@ export function createBoardTool(options: {
 									status: states.threads[tid]?.status ?? "open",
 									replies: posts.length - 1,
 									preview: body.text.slice(0, 140),
-									lastActivityAt: posts.at(-1)!.created_at,
+									lastActivityAt: minuteTimestamp(posts.at(-1)!.created_at),
 								});
 							}
 							return browsePage(threads, cursor, "threads", listingPosition);
@@ -737,7 +755,9 @@ export function createBoardTool(options: {
 							const published = await publishBoardPost(tx, {
 								boardId,
 								rootConversationId: api.conversationId,
-								channel: args.channel ?? "general",
+								...(args.channel !== undefined
+									? { channel: args.channel }
+									: {}),
 								...(args.thread ? { threadId: args.thread } : {}),
 								author: agentName,
 								text: args.text?.trim() || "Status: open",
@@ -789,13 +809,7 @@ export function createBoardTool(options: {
 						case "subscribe":
 						case "unsubscribe": {
 							if (!hasBoard) throw new Error("Board has no posts yet");
-							if (
-								Boolean(args.channel?.trim()) === Boolean(args.thread?.trim())
-							) {
-								throw new Error(
-									`board ${args.action} requires exactly one channel or thread`,
-								);
-							}
+							requireSubscriptionTarget(args.channel, args.thread);
 							const index = await tx.doc(BoardIndex, boardId, null);
 							const target = args.thread
 								? `thread:${resolveThreadRoot(index, args.thread).thread_id}`

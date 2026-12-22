@@ -45,8 +45,8 @@ import {
 	registerBoardMember,
 	sessionBoardId,
 	textKey,
-} from "./board-engine.ts";
-import { reader } from "./board-view.ts";
+} from "../board/board-engine.ts";
+import { reader } from "../board/board-view.ts";
 import {
 	CommsSettingsKind,
 	type SwarmAttentionKind,
@@ -58,7 +58,7 @@ import {
 	type SwarmSnapshotMember,
 	type SwarmSnapshotPost,
 	type SwarmWorkstreamState,
-} from "./contract.ts";
+} from "../contract.ts";
 
 /** Reference pointing to a board post sequence or member name. */
 type SwarmRef = { seq?: number; member?: string };

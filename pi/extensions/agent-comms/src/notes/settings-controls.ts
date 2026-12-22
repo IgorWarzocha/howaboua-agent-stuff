@@ -1,13 +1,16 @@
 import { getSettingsListTheme } from "@earendil-works/pi-coding-agent";
 import { SettingsList } from "@earendil-works/pi-tui";
 import {
-	IDLE_MINUTES,
 	NEW_WINDOW_REQUESTS,
 	NOTES_STORAGE_MODES,
 	type NotesSettings,
-	ROLLOVER_TAILS,
 } from "./settings.js";
-import { TASK_BOUNDARY_PRESETS, taskBoundaryLabel } from "./window-message.js";
+import {
+	TASK_BOUNDARY_PRESETS,
+	IDLE_MINUTES,
+	ROLLOVER_TAILS,
+} from "../shared/settings.js";
+import { taskBoundaryLabel } from "./window-message.js";
 
 export type NotesSettingsAction =
 	| "close"

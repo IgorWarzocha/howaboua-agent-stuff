@@ -1,8 +1,9 @@
 import type { BoardParams } from "./contract.ts";
-import { minuteTimestamp } from "./timestamps.ts";
+import { MAX_READ_BYTES } from "./shared/paging.ts";
+import { minuteTimestamp } from "./shared/timestamps.ts";
 
-export const MAX_BROWSE_BYTES = 16_000;
-export const MAX_READ_BYTES = 28_000;
+export { MAX_BROWSE_BYTES, MAX_READ_BYTES } from "./shared/paging.ts";
+export { minuteTimestamp };
 export const MAX_MUTATION_BYTES = 8_000;
 
 const MUTATION_BUDGET_ERROR =

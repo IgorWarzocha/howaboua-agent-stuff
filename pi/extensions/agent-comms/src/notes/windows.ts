@@ -10,7 +10,8 @@ import {
 import {
 	renderPressureReminder,
 	renderTaskBoundaryReminder,
-	taskBoundaryMilestone,
+	nextReminder,
+	reminderProgress,
 } from "../shared/reminders.js";
 import type { NotesBridge, WindowIdentity } from "./bridge.js";
 import { NOTE_RECEIPT, noteReceipt } from "./notes.js";
@@ -180,41 +181,33 @@ export class Windows {
 			remainingPercent === undefined
 		)
 			return;
-		const used = 100 * (1 - remainingTokens / contextWindow);
 		const usedTokens = contextWindow - remainingTokens;
-		let kind: WindowDetails["kind"] | undefined = checkpointReminder
-			? used >= 90
-				? "urgent"
-				: used >= 85
-					? "reminder"
-					: undefined
-			: undefined;
-		if (kind && this.reminders.has(`${this.current.currentWindowId}:${kind}`))
-			kind = undefined;
-		let taskBoundaryThreshold: number | undefined;
-		if (!kind && taskBoundaryReminder && usedTokens >= taskBoundaryReminder) {
-			const milestone = taskBoundaryMilestone(usedTokens, taskBoundaryReminder);
-			const lastMark =
-				this.taskBoundaryThresholds.get(this.current.currentWindowId) ?? 0;
-			const alreadyReminded =
-				lastMark >= milestone ||
-				(lastMark === 1 && milestone === taskBoundaryReminder);
-			if (!alreadyReminded) {
-				kind = "task-boundary";
-				taskBoundaryThreshold = milestone;
-			}
-		}
-		if (!kind) return;
-		if (kind === "task-boundary" && taskBoundaryThreshold !== undefined) {
-			this.taskBoundaryThresholds.set(
-				this.current.currentWindowId,
-				taskBoundaryThreshold,
-			);
-		} else {
-			this.reminders.add(`${this.current.currentWindowId}:${kind}`);
-		}
-		if (kind === "urgent")
-			this.reminders.add(`${this.current.currentWindowId}:reminder`);
+		const windowId = this.current.currentWindowId;
+		const progress = reminderProgress(
+			usedTokens,
+			contextWindow,
+			taskBoundaryReminder,
+		);
+		const level =
+			!checkpointReminder || this.reminders.has(windowId + ":urgent")
+				? 90
+				: this.reminders.has(windowId + ":reminder")
+					? 85
+					: 0;
+		const lastMark = this.taskBoundaryThresholds.get(windowId) ?? 0;
+		// A legacy threshold-less receipt represented the first interval.
+		const next = nextReminder(
+			progress,
+			level,
+			lastMark === 1 ? taskBoundaryReminder : lastMark,
+		);
+		if (!next) return;
+		const { kind } = next;
+		const taskBoundaryThreshold =
+			next.kind === "task-boundary" ? next.milestone : undefined;
+		if (taskBoundaryThreshold !== undefined)
+			this.taskBoundaryThresholds.set(windowId, taskBoundaryThreshold);
+		else this.reminders.add(windowId + ":" + kind);
 		this.restoredKey = undefined;
 		return {
 			type: "custom_message",

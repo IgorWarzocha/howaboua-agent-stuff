@@ -39,15 +39,21 @@ import {
 	notifySubscribers,
 	publishBoardPost,
 	sessionBoardId,
-} from "./board-engine.ts";
-import { reader, snapshot, markSeen, follow, publish } from "./board-view.ts";
+} from "./board/board-engine.ts";
+import {
+	reader,
+	snapshot,
+	markSeen,
+	follow,
+	publish,
+} from "./board/board-view.ts";
 import {
 	COMMS_SWITCHES,
 	CommsSession,
 	CommsSettingsKind,
 	type CommsSwitch,
 } from "./contract.ts";
-import { createHistoryTool, HISTORY_TOOL } from "./history.ts";
+import { createHistoryTool, HISTORY_TOOL } from "./notes/history.ts";
 import {
 	createWindowHook,
 	createNewContextTool,
@@ -63,9 +69,9 @@ import {
 	NotesState,
 	checkpointRound,
 	writeSavedNote,
-} from "./notes-engine.ts";
+} from "./notes/notes-engine.ts";
 import { commsPlugin } from "./plugin.ts";
-import { automaticRollover } from "./rollover.ts";
+import { automaticRollover } from "./notes/rollover.ts";
 import {
 	createSwarmDetectHook,
 	createSwarmSection,
@@ -76,7 +82,7 @@ import {
 	SwarmDoc,
 	startSwarmInTx,
 	stopSwarmInTx,
-} from "./swarm-engine.ts";
+} from "./swarm/swarm-engine.ts";
 import { PccToolPresentation } from "./shared/tool-presentation.ts";
 
 type Held = HeldThing<typeof CommsSettingsKind>;

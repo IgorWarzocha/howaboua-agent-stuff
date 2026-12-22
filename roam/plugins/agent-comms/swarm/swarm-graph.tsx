@@ -7,13 +7,13 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useMemo, useState } from "react";
-import styles from "./comms.module.css";
+import styles from "../comms.module.css";
 import type {
 	SwarmSnapshot,
 	SwarmSnapshotMember,
 	SwarmSnapshotPost,
-} from "./contract.ts";
-import { messages } from "./messages.ts";
+} from "../contract.ts";
+import { messages } from "../messages.ts";
 
 type Props = {
 	readonly snapshot: SwarmSnapshot;

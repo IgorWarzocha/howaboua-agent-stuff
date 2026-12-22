@@ -6,8 +6,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState, useRef, useLayoutEffect } from "react";
-import type { BoardSnapshot } from "./contract.ts";
-import { messages } from "./messages.ts";
+import type { BoardSnapshot } from "../contract.ts";
+import { messages } from "../messages.ts";
 import css from "./board.module.css";
 
 export function Timestamp({ at }: { at: string }) {
@@ -15,7 +15,13 @@ export function Timestamp({ at }: { at: string }) {
 	const [day] = useState(() => new Date().toDateString());
 	const today = date.toDateString() === day;
 	return (
-		<time title={date.toLocaleString()} dateTime={at}>
+		<time
+			title={date.toLocaleString(undefined, {
+				dateStyle: "short",
+				timeStyle: "short",
+			})}
+			dateTime={at}
+		>
 			{today
 				? date.toLocaleTimeString(undefined, {
 						hour: "2-digit",

@@ -1,3 +1,4 @@
+import { IDLE_MINUTES, ROLLOVER_TAILS } from "../shared/settings.js";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import {
@@ -7,8 +8,6 @@ import {
 	writeSettingsFile,
 } from "../settings-file.js";
 
-// Hour presets store their effective duration, with five minutes of headroom.
-export const IDLE_MINUTES = [0, 25, 55, 115, 355, 715] as const;
 export type IdleMinutes = (typeof IDLE_MINUTES)[number] | 5 | 15;
 export const NEW_WINDOW_REQUESTS = [
 	"off",
@@ -16,7 +15,6 @@ export const NEW_WINDOW_REQUESTS = [
 	"unrestricted",
 ] as const;
 export type NewWindowRequests = (typeof NEW_WINDOW_REQUESTS)[number];
-export const ROLLOVER_TAILS = ["off", "conversation", "full"] as const;
 export type RolloverTailMode = (typeof ROLLOVER_TAILS)[number];
 export const NOTES_STORAGE_MODES = ["local", "server"] as const;
 export type NotesStorageMode = (typeof NOTES_STORAGE_MODES)[number];

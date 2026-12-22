@@ -1,6 +1,6 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { compile } from "@earendil-works/pi-schema";
-import { minuteTimestamp } from "../timestamps.js";
+import { minuteTimestamp } from "@howaboua/agent-comms-core/response";
 import { contextStorageAgentName } from "./agent-identity.js";
 import type { SavedSessionLocator } from "./context-sharing.js";
 import { useHistory } from "./history.js";

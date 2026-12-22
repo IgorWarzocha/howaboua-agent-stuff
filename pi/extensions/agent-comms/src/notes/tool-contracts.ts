@@ -25,8 +25,7 @@ const HISTORY_ACTIONS = ["list", "read", "search"] as const;
 const HISTORY_LIST_KINDS = ["items", "windows"] as const;
 const HISTORY_ROLES = ["user", "assistant", "tool", "developer"] as const;
 
-export const NOTES_ROUTING_GUIDELINE =
-	"notes: Required checkpoint store. Save active task state before substantive replies via write/append (relative path, content); {} for other actions. Virtual paths only; never store repo deliverables";
+export { NOTES_ROUTING_GUIDELINE } from "../shared/notes-guidance.js";
 export const NEW_CONTEXT_DESCRIPTION =
 	"Start fresh window. To preserve active work, write or append notes first";
 

@@ -27,7 +27,7 @@ import {
 	defineTool,
 	type HarnessTool,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { CommsSettingsKind } from "./contract.ts";
+import { CommsSettingsKind } from "../contract.ts";
 import {
 	BROWSE_PAGE_LIMIT,
 	READ_BYTES,
@@ -35,9 +35,9 @@ import {
 	pageCursor,
 	jsonBytes,
 	textPageEnd,
-} from "./paging.ts";
-import { jsonResult } from "./result.ts";
-import { ACTION_HELP, HISTORY_DESCRIPTION } from "./shared/tool-copy.ts";
+} from "../paging.ts";
+import { jsonResult } from "../result.ts";
+import { ACTION_HELP, HISTORY_DESCRIPTION } from "../shared/tool-copy.ts";
 
 type HistoryItem = {
 	entryId: number;

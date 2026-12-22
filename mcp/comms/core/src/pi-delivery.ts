@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { type PostRecord, preview } from "./paging.ts";
-import { minuteTimestamp } from "./timestamps.ts";
+import { minuteTimestamp } from "./shared/timestamps.ts";
 
 export type PiTarget = { ref: string; aliases: string[] };
 type ExternalPost = PostRecord & { seq: number; targets: string };

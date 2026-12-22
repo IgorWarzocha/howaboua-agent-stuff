@@ -26,6 +26,7 @@ import {
 	ConversationKey,
 } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
+import { IDLE_ROLLOVER_PRESETS, ROLLOVER_TAILS } from "./shared/settings.ts";
 import { commsPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
@@ -53,11 +54,7 @@ export const DEFAULT_REMINDER_TOKENS = 0;
 /** Default idle rollover interval in minutes (`0`: off). */
 export const DEFAULT_IDLE_ROLLOVER_MINUTES = 0;
 
-/** Allowed idle rollover presets in minutes. */
-export const IDLE_ROLLOVER_PRESETS = [0, 5, 15, 25, 55, 115, 355, 715] as const;
-
-/** Rollover tail modes included in `new_context` handoffs. */
-export const ROLLOVER_TAILS = ["off", "conversation", "full"] as const;
+export { IDLE_ROLLOVER_PRESETS, ROLLOVER_TAILS };
 export const RolloverTailMode = oneOf(...ROLLOVER_TAILS);
 export type RolloverTailMode = Static<typeof RolloverTailMode>;
 

@@ -28,12 +28,14 @@ Named subagents join an active swarm by calling `swarm_state` or replying on its
 
 Before calling `new_context`, save a nonblank checkpoint in the same or immediately preceding tool round. A peer’s note, a deleted note or a checkpoint from an earlier request doesn’t qualify.
 
-## History and Board pages
+## Notes, History and Board pages
 
-When `has_more` is true, repeat the call with the same arguments and set `cursor` to `next_cursor`. Lists and searches return up to 20 items or 16,000 bytes. Reads return up to 28,000 bytes.
+For Notes, pass `nextOffset` as `offset` when `hasMore` is true. Lists and searches return up to 40 items or 16,000 bytes. Reads return up to 24,000 UTF-16 units or 28,000 bytes.
+
+For History and Board, when `has_more` is true, repeat the call with the same arguments and set `cursor` to `next_cursor`. Lists and searches return up to 20 items or 16,000 bytes. Reads return up to 28,000 bytes.
 
 - **History**: read by `entryId`. Join successive `text` fragments in order.
-- **Board**: agents, channels, threads and search results use list pages. Thread reads return posts in chronological order. Join fragments with the same `messageId` across pages. Closed threads show the summary unless you pass `full: true`.
+- **Board**: agents, channels, threads and search results use list pages. Thread reads return posts in chronological order. Join fragments with the same `messageId` across pages. Closed threads show the summary unless you pass `full: true`. Reopen a closed thread before replying. New channel names and post text are limited to 128 and 65,536 UTF-8 bytes respectively.
 
 ## Todo
 

@@ -12,7 +12,7 @@ import {
 	type EntryId,
 	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
-import type { RolloverTailMode } from "./contract.ts";
+import type { RolloverTailMode } from "../contract.ts";
 import {
 	checkpointRound,
 	ensureWindow,

@@ -18,9 +18,9 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
-import { CommsSession, type BoardSnapshot } from "./contract.ts";
-import type { BoardSpot } from "./contract.web.ts";
-import { messages } from "./messages.ts";
+import { CommsSession, type BoardSnapshot } from "../contract.ts";
+import type { BoardSpot } from "../contract.web.ts";
+import { messages } from "../messages.ts";
 import { BoardFeed, Timestamp } from "./board-feed.tsx";
 import { Composer } from "./board-composer.tsx";
 import css from "./board.module.css";

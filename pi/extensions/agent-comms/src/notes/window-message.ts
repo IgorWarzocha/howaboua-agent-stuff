@@ -1,3 +1,5 @@
+import { WINDOW_GUIDANCE } from "../shared/notes-guidance.js";
+import { TASK_BOUNDARY_PRESETS } from "../shared/settings.js";
 import type {
 	CustomMessageEntryDraft,
 	ExtensionAPI,
@@ -18,14 +20,6 @@ export interface WindowDetails {
 	tail?: RolloverTail;
 	threshold?: number | undefined;
 }
-const GUIDANCE = `<context_window_guidance>
-Rollover drops conversation→only saved notes survive. MUST maintain a short current checkpoint per substantive task/topic via notes (write/append, relative path). Reuse paths, avoid duplicate state. Current state first: replace superseded status, append only if prior state stays accurate. Keep only goal, task constraints/exceptions, decisions/status, next action, evidence/history links. Omit harness/tool instructions and skill-read state.
-
-Milestones, task switches, changed state before substantive replies, or no checkpoint saved in this window yet→MUST save via notes. MAY skip only chatter or state unchanged since last save, unless a reminder or earlier handoff requires saving. No-action report needing a record→run/report ID + "no owned action" only. History→older decisions/evidence.
-
-Before handoff or new_context→MUST save relevant notes. Recovery→read relevant notes, necessary links, a few relevant user messages via history→resume current task. SHOULD skip unchanged rereads except required skills after rollover. MUST follow current instructions: past messages and checkpoints≠renewed permission.
-</context_window_guidance>`;
-
 export function registerWindowRenderer(pi: ExtensionAPI): void {
 	const views = new WeakMap<object, { expanded: boolean; open: boolean }>();
 	pi.registerMessageRenderer(
@@ -232,7 +226,7 @@ export function windowMessage(
 	return {
 		type: "custom_message",
 		customType: WINDOW_MESSAGE,
-		content: `${GUIDANCE}\n\n<context_window>\n${lines.join("\n")}\n</context_window>`,
+		content: `${WINDOW_GUIDANCE}\n\n<context_window>\n${lines.join("\n")}\n</context_window>`,
 		display: true,
 		details: {
 			protocol: 1,
@@ -245,9 +239,6 @@ export function windowMessage(
 	};
 }
 
-export const TASK_BOUNDARY_PRESETS = [
-	0, 64_000, 128_000, 250_000, 500_000, 750_000,
-] as const;
 export function taskBoundaryLabel(tokens: number): string {
 	return tokens === 0
 		? "off"

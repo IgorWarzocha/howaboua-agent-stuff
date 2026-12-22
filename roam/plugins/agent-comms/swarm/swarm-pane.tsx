@@ -29,15 +29,15 @@ import {
 	useRef,
 	useState,
 } from "react";
-import styles from "./comms.module.css";
+import styles from "../comms.module.css";
 import {
 	CommsSession,
 	type SwarmSnapshot,
 	type SwarmSnapshotMember,
 	type SwarmSnapshotPost,
-} from "./contract.ts";
-import type { SwarmSpot, SwarmTab } from "./contract.web.ts";
-import { messages } from "./messages.ts";
+} from "../contract.ts";
+import type { SwarmSpot, SwarmTab } from "../contract.web.ts";
+import { messages } from "../messages.ts";
 import { SwarmGraphView } from "./swarm-graph.tsx";
 
 const COMMS_READ = ["revision", "swarmActive"] as const;

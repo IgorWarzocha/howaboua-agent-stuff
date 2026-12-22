@@ -24,10 +24,14 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import styles from "./comms.module.css";
-import { CommsSession, type NoteDetail, type NoteSummary } from "./contract.ts";
-import type { NotesSpot } from "./contract.web.ts";
-import { messages } from "./messages.ts";
+import styles from "../comms.module.css";
+import {
+	CommsSession,
+	type NoteDetail,
+	type NoteSummary,
+} from "../contract.ts";
+import type { NotesSpot } from "../contract.web.ts";
+import { messages } from "../messages.ts";
 
 const COMMS_READ = ["revision"] as const;
 const NO_CONV_READ = [] as const;

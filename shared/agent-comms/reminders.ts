@@ -1,5 +1,26 @@
-export function taskBoundaryMilestone(used: number, interval: number): number {
-	return interval > 0 ? Math.floor(used / interval) * interval : 0;
+/** Pressure takes precedence. An urgent reminder also covers the lower threshold. */
+export function reminderProgress(
+	used: number,
+	contextWindow: number,
+	interval: number,
+) {
+	const percent = (used / contextWindow) * 100;
+	return {
+		level: percent >= 90 ? 90 : percent >= 85 ? 85 : 0,
+		milestone: interval > 0 ? Math.floor(used / interval) * interval : 0,
+	};
+}
+
+export function nextReminder(
+	progress: ReturnType<typeof reminderProgress>,
+	previousLevel: number,
+	previousMilestone: number,
+) {
+	const { level, milestone } = progress;
+	if (level > previousLevel)
+		return { kind: level === 90 ? "urgent" : "reminder", level } as const;
+	if (milestone > previousMilestone)
+		return { kind: "task-boundary", level: 0, milestone } as const;
 }
 
 function tokenLabel(tokens: number): string {

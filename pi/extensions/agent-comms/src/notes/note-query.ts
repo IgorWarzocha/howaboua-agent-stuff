@@ -1,4 +1,5 @@
 import {
+	buildSearchSnippets,
 	normalizeRelativeNotePath,
 	parseCanonicalNotePath,
 } from "@howaboua/agent-comms-core/notes-store";
@@ -15,18 +16,11 @@ import {
 import {
 	MAX_BROWSE_BYTES,
 	MAX_READ_BYTES,
+	minuteTimestamp,
 } from "@howaboua/agent-comms-core/response";
 import { compareNotesForBrowse } from "../shared/notes.js";
-import { minuteTimestamp } from "../timestamps.js";
-import {
-	type CaseFoldMatcher,
-	createCaseFoldMatcher,
-	fastCaseFold,
-} from "./case-fold.js";
+import { createCaseFoldMatcher, fastCaseFold } from "./case-fold.js";
 import type { NoteRevision } from "./store.js";
-
-const SNIPPET_RADIUS = 80;
-const MAX_SNIPPETS = 3;
 
 export function canonicalPath(
 	path: unknown,
@@ -82,44 +76,6 @@ export function normalizeNoteParams(
 			raw === `${agent}/notes` ? "" : canonicalPath(raw, agent, false);
 	}
 	return result;
-}
-
-function buildSnippets(
-	content: string,
-	matcher: CaseFoldMatcher,
-): { match_count: number; snippets: string[] } {
-	if (!matcher.matches(content)) return { match_count: 0, snippets: [] };
-	const foldedQuery = matcher.foldedQuery;
-	const foldedContent = fastCaseFold(content);
-	let count = 0;
-	let pos = 0;
-	const snippets: string[] = [];
-	const sameLength = foldedContent.length === content.length;
-	while (true) {
-		const idx = foldedContent.indexOf(foldedQuery, pos);
-		if (idx === -1) break;
-		count++;
-		if (snippets.length < MAX_SNIPPETS && sameLength) {
-			const start = Math.max(0, idx - SNIPPET_RADIUS);
-			const end = Math.min(
-				content.length,
-				idx + foldedQuery.length + SNIPPET_RADIUS,
-			);
-			snippets.push(
-				`${start > 0 ? "…" : ""}${content.slice(start, end).replace(/\s+/g, " ").trim()}${end < content.length ? "…" : ""}`,
-			);
-		}
-		pos = idx + Math.max(1, foldedQuery.length);
-	}
-	if (count > 0 && snippets.length === 0) {
-		const collapsed = content.replace(/\s+/g, " ").trim();
-		snippets.push(
-			collapsed.length > SNIPPET_RADIUS * 2
-				? `${collapsed.slice(0, SNIPPET_RADIUS * 2)}…`
-				: collapsed,
-		);
-	}
-	return { match_count: count, snippets };
 }
 
 function offsetCursor(raw: unknown, max: number, key: "i" | "o"): number {
@@ -222,7 +178,13 @@ export function readNotes(
 	const hits = [];
 	for (const note of sorted) {
 		const canonical = `${root}${note.path}`;
-		const contentHit = buildSnippets(note.text, matcher);
+		const contentHit = matcher.matches(note.text)
+			? buildSearchSnippets(
+					note.text,
+					fastCaseFold(note.text),
+					matcher.foldedQuery,
+				)
+			: { match_count: 0, snippets: [] };
 		const pathMatch = matcher.matches(canonical);
 		if (contentHit.match_count === 0 && !pathMatch) continue;
 		hits.push({

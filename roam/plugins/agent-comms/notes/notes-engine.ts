@@ -13,7 +13,7 @@ import {
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
-import { AdvisoryEntry, WindowEntry } from "./notices.ts";
+import { AdvisoryEntry, WindowEntry } from "../notices.ts";
 import {
 	type Conversation,
 	type ConversationId,
@@ -44,20 +44,34 @@ import {
 	type NoteDetail,
 	type NoteSummary,
 	type RolloverTailMode,
-} from "./contract.ts";
+} from "../contract.ts";
 import { entryRole, entryText } from "./history.ts";
-import { jsonResult } from "./result.ts";
-import { appendNoteText, compareNotesForBrowse } from "./shared/notes.ts";
+import { jsonResult } from "../result.ts";
+import { appendNoteText, compareNotesForBrowse } from "../shared/notes.ts";
 import {
 	renderPressureReminder,
 	renderTaskBoundaryReminder,
-	taskBoundaryMilestone,
-} from "./shared/reminders.ts";
+	reminderProgress,
+	nextReminder,
+} from "../shared/reminders.ts";
 import {
 	ACTION_HELP,
 	CHECKPOINT_DESCRIPTION,
 	RESUME_DESCRIPTION,
-} from "./shared/tool-copy.ts";
+} from "../shared/tool-copy.ts";
+
+import { NOTES_ROUTING_GUIDELINE } from "../shared/notes-guidance.ts";
+import {
+	buildSearchSnippets,
+	normalizeRelativeNotePath,
+} from "../shared/agent-comms-core/note-paths.ts";
+import {
+	MAX_BROWSE_BYTES,
+	MAX_READ_BYTES,
+	jsonBytes,
+	pageCount,
+	textPage,
+} from "../shared/agent-comms-core/paging.ts";
 
 /** Code Mode tool name for `notes`. */
 export const NOTES_TOOL = agentTool(CommsSettingsKind.name, "notes");
@@ -148,7 +162,7 @@ const NoteSaveMarkerEntry = defineEntry<{
 }>("howaboua.context.note-marker");
 
 const BROWSE_LIMIT = 40;
-const MAX_READ_CHARS = 24_000;
+const MAX_READ_UNITS = 24_000;
 
 /** Validates and normalizes a virtual note path to `/notes/<relative>`. */
 function normalizeNotePath(raw: string): string {
@@ -161,20 +175,9 @@ function normalizeNotePath(raw: string): string {
 	if (trimmed.startsWith("/") && !trimmed.startsWith("/notes/")) {
 		throw new Error("Note paths must be relative or start with /notes/");
 	}
-	const cleaned = relative.replace(/^\/+|\/+$/g, "");
-	if (
-		!cleaned ||
-		Buffer.byteLength(cleaned, "utf8") > 4096 ||
-		/\p{Cc}/u.test(cleaned) ||
-		cleaned
-			.split("/")
-			.some(
-				(part) =>
-					!part || part === "." || part === ".." || part.trim() !== part,
-			)
-	) {
-		throw new Error(`Invalid note path: ${JSON.stringify(raw)}`);
-	}
+	const cleaned = normalizeRelativeNotePath(relative);
+	if (Buffer.byteLength(cleaned) > 4096)
+		throw new Error("Note path exceeds 4096 bytes");
 	return `/notes/${cleaned}`;
 }
 
@@ -229,11 +232,9 @@ async function latestUserEntry(
 	return null;
 }
 
-/** Follow the actual tool task, including nested Code and Notebook calls.
- * A stored write alone is not proof its call finished before cancellation. */
-export async function checkpointRound(
+// Reminders concern this entire window. Only rollover needs a save for the latest input.
+async function completedWindowSave(
 	tx: Tx,
-	id: ConversationId,
 	window: WindowIdentity,
 	catalog: NotesCatalog,
 ) {
@@ -244,14 +245,27 @@ export async function checkpointRound(
 		!catalog.files.some((f) => f.path === saved.path && f.bytes > 0)
 	)
 		return;
-	if (saved.userEntry !== (await latestUserEntry(tx, id))) return;
 	const task = await tx.task(saved.taskId);
 	if (
 		task?.state.status !== "terminal" ||
 		task.state.outcome.status !== "completed"
 	)
 		return;
-	const round = await callingRound(tx, id, task);
+	return { saved, task };
+}
+
+/** Follow the actual tool task, including nested Code and Notebook calls.
+ * A stored write alone is not proof its call finished before cancellation. */
+export async function checkpointRound(
+	tx: Tx,
+	id: ConversationId,
+	window: WindowIdentity,
+	catalog: NotesCatalog,
+) {
+	const proof = await completedWindowSave(tx, window, catalog);
+	if (!proof || proof.saved.userEntry !== (await latestUserEntry(tx, id)))
+		return;
+	const round = await callingRound(tx, id, proof.task);
 	if (!round) return;
 	const marker = await tx.latestHeadMarker(id);
 	if (!marker || marker.id < round) return round;
@@ -422,6 +436,35 @@ export async function deleteSavedNote(
 	}, context);
 }
 
+function notePage(
+	key: "files" | "hits",
+	items: Record<string, JsonValue>[],
+	offset: number,
+	metadata?: { total: number; totalBytes: number },
+): Record<string, JsonValue> {
+	const envelope = jsonBytes({
+		[key]: [],
+		...(metadata ?? { total: BROWSE_LIMIT }),
+		hasMore: true,
+		nextOffset: Number.MAX_SAFE_INTEGER,
+	});
+	const count = pageCount(
+		items,
+		BROWSE_LIMIT,
+		MAX_BROWSE_BYTES,
+		() => envelope,
+	);
+	if (!count && items.length)
+		throw new Error("Note metadata exceeds page budget");
+	return {
+		[key]: items.slice(0, count),
+		...(metadata ?? { total: count }),
+		...(count < items.length
+			? { hasMore: true, nextOffset: offset + count }
+			: {}),
+	};
+}
+
 /** Creates the `notes` tool. */
 export function createNotesTool(
 	onChange: () => void,
@@ -484,15 +527,15 @@ export function createNotesTool(
 					const catalog = await tx.doc(NotesState, owner);
 					switch (action) {
 						case "list": {
+							const offset = args.offset ?? 0;
 							const files = [...catalog.files]
 								.sort(compareNotesForBrowse)
-								.slice(args.offset ?? 0, (args.offset ?? 0) + BROWSE_LIMIT)
+								.slice(offset, offset + BROWSE_LIMIT + 1)
 								.map(toSummary);
-							return {
-								files,
+							return notePage("files", files, offset, {
 								total: catalog.files.length,
 								totalBytes: catalog.totalBytes,
-							};
+							});
 						}
 						case "read": {
 							if (!args.path) throw new Error("notes read requires path");
@@ -501,8 +544,21 @@ export function createNotesTool(
 							if (!meta) throw new Error(`Note not found: ${path}`);
 							const text = (await tx.doc(NoteFile, owner, path, null)).text;
 							const offset = args.offset ?? 0;
-							const slice = text.slice(offset, offset + MAX_READ_CHARS);
-							const hasMore = offset + slice.length < text.length;
+							const envelope = jsonBytes({
+								...toSummary(meta),
+								content: "",
+								hasMore: false,
+								nextOffset: Number.MAX_SAFE_INTEGER,
+							});
+							let { end } = textPage(text, offset, MAX_READ_BYTES - envelope);
+							if (end > offset + MAX_READ_UNITS) {
+								end = offset + MAX_READ_UNITS;
+								if ((text.codePointAt(end - 1) ?? 0) > 0xffff) end--;
+							}
+							if (end === offset && end < text.length)
+								throw new Error("Note metadata exceeds page budget");
+							const slice = text.slice(offset, end);
+							const hasMore = end < text.length;
 							return {
 								...toSummary(meta),
 								content: slice,
@@ -514,27 +570,25 @@ export function createNotesTool(
 							const needle = args.query?.trim().toLowerCase() ?? "";
 							if (!needle) throw new Error("notes search requires query");
 							const hits: Record<string, JsonValue>[] = [];
+							const offset = args.offset ?? 0;
+							let skipped = 0;
 							for (const file of catalog.files) {
 								const text = (await tx.doc(NoteFile, owner, file.path, null))
 									.text;
 								const folded = text.toLowerCase();
-								const idx = folded.indexOf(needle);
-								const pathHit = file.path.toLowerCase().includes(needle);
-								if (idx < 0 && !pathHit) continue;
+								if (
+									!folded.includes(needle) &&
+									!file.path.toLowerCase().includes(needle)
+								)
+									continue;
+								if (skipped++ < offset) continue;
 								const snippet =
-									idx < 0
-										? text.slice(0, 140).replace(/\s+/g, " ").trim()
-										: text
-												.slice(
-													Math.max(0, idx - 60),
-													Math.min(text.length, idx + needle.length + 80),
-												)
-												.replace(/\s+/g, " ")
-												.trim();
+									buildSearchSnippets(text, folded, needle).snippets[0] ??
+									text.slice(0, 140).replace(/\s+/g, " ").trim();
 								hits.push({ ...toSummary(file), snippet });
-								if (hits.length >= BROWSE_LIMIT) break;
+								if (hits.length > BROWSE_LIMIT) break;
 							}
-							return { hits, total: hits.length };
+							return notePage("hits", hits, offset);
 						}
 						case "write":
 						case "append": {
@@ -612,13 +666,21 @@ export async function handoffText(
 	if (tail !== "off") {
 		const round = await checkpointRound(tx, id, window, catalog);
 		if (!round) throw new Error("The checkpoint is no longer available.");
-		const page = await tx.scanEntries(
-			{ conversationId: id, order: "descending", minEntryId: round },
-			64,
-		);
+		const entries: Awaited<ReturnType<Tx["scanEntries"]>>["items"][number][] =
+			[];
+		let cursor: Cursor | undefined;
+		do {
+			const page = await tx.scanEntries(
+				{ conversationId: id, order: "descending", minEntryId: round },
+				64,
+				cursor,
+			);
+			entries.push(...page.items);
+			cursor = page.next;
+		} while (cursor !== undefined);
 		// Durable handoffs accept text, not transcript entries. Only describe calls
 		// with a complete result group; never copy private reasoning or binary data.
-		const entries = [...page.items].reverse();
+		entries.reverse();
 		const picked: string[] = [];
 		const add = (role: string, text: string) => {
 			if (!text.trim()) return;
@@ -844,7 +906,8 @@ export function createNotesSection(
 	return section("notes", () => {
 		const opts = getOptions();
 		const lines = [
-			"notes: Required checkpoint store. Rollover drops conversation; only saved /notes/ survive. Save active task state before substantive replies via write/append (relative path, content). Virtual paths only; never store repo deliverables there",
+			NOTES_ROUTING_GUIDELINE,
+			"Rollover drops conversation; only saved /notes/ survive",
 			...(opts.manual
 				? [
 						"Before new_context, save via notes in the same or immediately preceding tool round. Wait for successful write",
@@ -890,10 +953,8 @@ export function createReminderHook(
 				api.models.getModel(msg.provider, msg.model)?.contextWindow ?? 0;
 			const used = Math.min(size, usedTokens(msg.usage));
 			if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(used)) return;
-			const percent = (used / size) * 100;
-			const level = percent >= 90 ? 90 : percent >= 85 ? 85 : 0;
-			const milestone = taskBoundaryMilestone(used, options.interval);
-			if (!level && !milestone) return;
+			const progress = reminderProgress(used, size, options.interval);
+			if (!progress.level && !progress.milestone) return;
 			const agent = await api.agent(context);
 			if (
 				!agent.tools.some((tool) => tool.name === NEW_CONTEXT_TOOL) ||
@@ -907,30 +968,37 @@ export function createReminderHook(
 			await conv.commit(async (tx) => {
 				const window = await ensureWindow(tx, api.conversationId, now());
 				const state = await tx.doc(WindowState, api.conversationId);
-				const pressure = level > (state.checkpointLevel ?? 0);
+				const reminder = nextReminder(
+					progress,
+					state.checkpointLevel ?? 0,
+					state.taskBoundaryMilestone ?? 0,
+				);
+				if (!reminder) return;
+				const { level } = reminder;
 				let text: string;
-				if (pressure) {
+				if (reminder.kind !== "task-boundary") {
 					state.checkpointLevel = level;
 					text = renderPressureReminder(
 						Math.round(((size - used) / size) * 1000) / 10,
 						level === 90,
 					);
 				} else {
-					if (milestone <= (state.taskBoundaryMilestone ?? 0)) return;
-					state.taskBoundaryMilestone = milestone;
+					state.taskBoundaryMilestone = reminder.milestone;
 					const catalog = await tx.doc(NotesState, api.conversationId);
 					text = renderTaskBoundaryReminder(
 						used,
 						size,
-						catalog.lastWrite?.windowId === window.id,
+						Boolean(await completedWindowSave(tx, window, catalog)),
 						options.taskCompletionRollover,
 					);
 				}
 				await tx.appendEntry(AdvisoryEntry, api.conversationId, {
 					data: {
 						windowId: window.id,
-						level: pressure ? level : 0,
-						...(pressure ? {} : { threshold: milestone }),
+						level,
+						...(reminder.kind === "task-boundary"
+							? { threshold: reminder.milestone }
+							: {}),
 						observedAt: now(),
 					},
 					model: [{ role: "system", content: text, timestamp: now() }],

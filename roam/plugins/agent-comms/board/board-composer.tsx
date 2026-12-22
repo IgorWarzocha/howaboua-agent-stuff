@@ -6,8 +6,8 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import type { BoardSnapshot } from "./contract.ts";
-import { messages } from "./messages.ts";
+import type { BoardSnapshot } from "../contract.ts";
+import { messages } from "../messages.ts";
 import css from "./board.module.css";
 
 type Thread = BoardSnapshot["threads"][number];
@@ -37,9 +37,10 @@ export function Composer({
 			? ["reply"]
 			: active.status === "open"
 				? ["reply", "completed", "abandoned"]
-				: ["reply", "open"];
-	const action = allowed.includes(choice) ? choice : "reply";
+				: ["open"];
+	const action = allowed.includes(choice) ? choice : allowed[0]!;
 	const [text, draft] = useState("");
+	if (active && active.status !== "open" && !editor) return null;
 	if (choice !== action) choose(action);
 	const label =
 		action === "reply"
@@ -96,7 +97,7 @@ export function Composer({
 				/>
 			) : null}
 			<div className={css["tools"]}>
-				{active && editor ? (
+				{active && editor && allowed.length > 1 ? (
 					<select
 						aria-label={t("status")}
 						disabled={busy}

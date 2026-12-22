@@ -1,3 +1,5 @@
+import type { ThreadStatus } from "./shared/board-rules.ts";
+
 export interface BoardSummary {
 	id: string;
 	rootSessionId: string;
@@ -71,7 +73,7 @@ export interface ThreadDetail {
 	nextCursor: string | null;
 }
 
-export type ThreadStatus = "open" | "completed" | "abandoned";
+export type { ThreadStatus } from "./shared/board-rules.ts";
 
 export interface ThreadQueueStatus {
 	state: "queued" | "running" | "failed";

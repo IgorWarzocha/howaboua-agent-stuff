@@ -27,14 +27,14 @@ import {
 	swarmRoute,
 } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { BoardPaneView } from "./board-pane.tsx";
-import { NotesPaneView } from "./notes-pane.tsx";
+import { BoardPaneView } from "./board/board-pane.tsx";
+import { NotesPaneView } from "./notes/notes-pane.tsx";
 import { AdvisoryEntry, BoardNoticeEntry, WindowEntry } from "./notices.ts";
 import styles from "./notices.module.css";
 import { commsPlugin } from "./plugin.ts";
 import { CommsSettingsMake, CommsSettingsPanel } from "./settings.tsx";
-import { SwarmPaneView } from "./swarm-pane.tsx";
-import { registerSaveMarker } from "./save-marker.tsx";
+import { SwarmPaneView } from "./swarm/swarm-pane.tsx";
+import { registerSaveMarker } from "./notes/save-marker.tsx";
 
 export default defineFacet((_host, self) => {
 	registerSaveMarker(self);

@@ -19,7 +19,13 @@ import {
 	sliceStringToFitBytes,
 } from "./paging.ts";
 import { MAX_BROWSE_BYTES, MAX_READ_BYTES } from "./response.ts";
-import { minuteTimestamp } from "./timestamps.ts";
+import {
+	buildSearchSnippets,
+	normalizeRelativeNotePath,
+} from "./shared/note-paths.ts";
+import { minuteTimestamp } from "./shared/timestamps.ts";
+
+export { buildSearchSnippets, normalizeRelativeNotePath };
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS notes (
@@ -39,8 +45,6 @@ CREATE INDEX IF NOT EXISTS notes_seq ON notes(seq DESC);
 
 const AGENT_ROOT_PATTERN = /^\/[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_-]+)*$/;
 const AGENT_SUBTREE_FILTER = "(agent = ? OR (agent >= ? AND agent < ?))";
-const SNIPPET_RADIUS = 80;
-const MAX_SNIPPETS = 3;
 
 function agentSubtreeParams(agent: string): [string, string, string] {
 	return [agent, `${agent}/`, `${agent}0`];
@@ -127,20 +131,6 @@ export function validateAgentRoot(agent: string): string {
 	return agent;
 }
 
-export function normalizeRelativeNotePath(raw: string): string {
-	const cleaned = raw.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
-	if (!cleaned || /\p{Cc}/u.test(cleaned))
-		throw new Error(`Invalid note path ${JSON.stringify(raw)}`);
-	const segments = cleaned.split("/");
-	if (
-		segments.some(
-			(seg) => !seg || seg === "." || seg === ".." || seg.trim() !== seg,
-		)
-	)
-		throw new Error(`Invalid note path ${JSON.stringify(raw)}`);
-	return segments.join("/");
-}
-
 export function parseCanonicalNotePath(
 	raw: string,
 ): { agent: string; relPath: string; canonicalPath: string } | undefined {
@@ -172,49 +162,6 @@ export function resolveOwnedNotePath(
 		relPath,
 		canonicalPath: `${owner}/notes/${relPath}`,
 	};
-}
-
-function buildSearchSnippets(
-	content: string,
-	foldedContent: string,
-	foldedQuery: string,
-): {
-	match_count: number;
-	snippets: string[];
-} {
-	if (!foldedQuery) return { match_count: 0, snippets: [] };
-	let count = 0;
-	let pos = 0;
-	const snippets: string[] = [];
-	// Locate matches using character-by-character alignment via original lowercase/slice fallback when lengths match
-	const useExactIndices = foldedContent.length === content.length;
-	while (true) {
-		const idx = foldedContent.indexOf(foldedQuery, pos);
-		if (idx === -1) break;
-		count++;
-		if (snippets.length < MAX_SNIPPETS && useExactIndices) {
-			const start = Math.max(0, idx - SNIPPET_RADIUS);
-			const end = Math.min(
-				content.length,
-				idx + foldedQuery.length + SNIPPET_RADIUS,
-			);
-			const prefix = start > 0 ? "…" : "";
-			const suffix = end < content.length ? "…" : "";
-			snippets.push(
-				`${prefix}${content.slice(start, end).replace(/\s+/g, " ").trim()}${suffix}`,
-			);
-		}
-		pos = idx + Math.max(1, foldedQuery.length);
-	}
-	if (count > 0 && snippets.length === 0) {
-		const collapsed = content.replace(/\s+/g, " ").trim();
-		snippets.push(
-			collapsed.length > SNIPPET_RADIUS * 2
-				? `${collapsed.slice(0, SNIPPET_RADIUS * 2)}…`
-				: collapsed,
-		);
-	}
-	return { match_count: count, snippets };
 }
 
 export class NotesStore {

@@ -1,3 +1,9 @@
+import {
+	assertReplyAllowed,
+	postSubscription,
+	validateChannel,
+	validatePostText,
+} from "./shared/board-rules.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -33,7 +39,7 @@ import {
 } from "./summaries.ts";
 import type { SummaryModelSelection } from "./summary-model.ts";
 import { deleteThread, deletionReceipt } from "./thread-deletion.ts";
-import { minuteTimestamp } from "./timestamps.ts";
+import { minuteTimestamp } from "./shared/timestamps.ts";
 
 export type PostWithSeq = PostRecord & { seq: number };
 
@@ -1008,18 +1014,14 @@ export class BoardStore {
 		let channelCreated = false;
 		if (params.action === "reply") {
 			const post = this.resolveRoot(board, required(params.thread, "thread"));
-			if (params.channel !== undefined && params.channel !== post.channel_name)
-				throw new Error(
-					`Thread belongs to channel ${JSON.stringify(post.channel_name)}, not ${JSON.stringify(params.channel)}`,
-				);
 			channel = post.channel_name;
 			root = post.thread_id;
-			if (this.threadStatus(board, root).status !== "open")
-				throw new Error(
-					scope.source === "pi"
-						? "Thread closed. Parent must reopen it before replies."
-						: "Thread closed. Reopen it before replying.",
-				);
+			assertReplyAllowed(
+				this.threadStatus(board, root).status,
+				channel,
+				params.channel,
+				scope.source === "pi",
+			);
 		} else if (params.action === "status") {
 			const post = this.resolveRoot(board, required(params.thread, "thread"));
 			channel = post.channel_name;
@@ -1039,7 +1041,7 @@ export class BoardStore {
 				channelCreated = true;
 			}
 		}
-		const target = root === id ? `channel:${channel}` : `thread:${root}`;
+		const target = postSubscription(channel, root, id);
 		for (const { agent } of this.all<{ agent: string }>(
 			`SELECT s.agent FROM subscriptions s WHERE s.board_id=? AND s.target=? AND s.enabled=1`,
 			board,
@@ -1180,31 +1182,9 @@ function archiveClosureParams(closure: ClosureInput): BoardParams {
 }
 
 export function validateMutation(params: BoardParams) {
-	if (params.action === "post") {
-		const name = required(params.channel, "channel");
-		if (
-			!name ||
-			!name.isWellFormed() ||
-			Buffer.byteLength(name) > 128 ||
-			name.trim() !== name ||
-			/\p{Cc}/u.test(name)
-		)
-			throw new Error(
-				"Channel must be 1-128 UTF-8 bytes without edge whitespace/control characters",
-			);
-	}
-	if (params.action === "post" || params.action === "reply") {
-		const text = required(params.text, "text");
-		if (!text || !text.isWellFormed() || Buffer.byteLength(text) > 65536)
-			throw new Error("Text must be 1-65536 UTF-8 bytes");
-	}
-	if (params.action === "status") {
-		if (params.status !== "open" && !params.text?.trim())
-			throw new Error("Closing a thread requires nonblank text");
-		if (
-			params.text !== undefined &&
-			(!params.text.isWellFormed() || Buffer.byteLength(params.text) > 65536)
-		)
-			throw new Error("Text must be 1-65536 UTF-8 bytes");
-	}
+	if (params.action === "post")
+		validateChannel(required(params.channel, "channel"));
+	if (params.action === "post" || params.action === "reply")
+		validatePostText(required(params.text, "text"));
+	if (params.action === "status") validatePostText(params.text, params.status);
 }

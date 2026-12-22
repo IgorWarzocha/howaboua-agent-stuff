@@ -5,7 +5,7 @@ import {
 	type ExtensionContext,
 	estimateTokens,
 } from "@earendil-works/pi-coding-agent";
-import { minuteTimestamp } from "../timestamps.js";
+import { minuteTimestamp } from "@howaboua/agent-comms-core/response";
 import { readBoardSummaryConfig, resolveBoardSummaryModel } from "./config.js";
 import type { BoardBinding } from "./identity.js";
 

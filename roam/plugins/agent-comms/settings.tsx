@@ -29,6 +29,7 @@ import {
 	type NewWindowRequests,
 	type RolloverTailMode,
 } from "./contract.ts";
+import { TASK_BOUNDARY_PRESETS } from "./shared/settings.ts";
 import { messages } from "./messages.ts";
 
 const LABELS: Readonly<
@@ -54,10 +55,6 @@ const DESCS: Readonly<
 	"new-context": "toolNewContextLine",
 	board: "toolBoardLine",
 };
-
-const REMINDER_PRESETS = [
-	0, 64_000, 128_000, 250_000, 500_000, 750_000,
-] as const;
 
 type Fields = {
 	readonly disabled: CommsSwitch[];
@@ -288,7 +285,7 @@ function CommsRows({
 						})}
 						options={[
 							...new Set([
-								...REMINDER_PRESETS,
+								...TASK_BOUNDARY_PRESETS,
 								fields.taskBoundaryReminderTokens,
 							]),
 						]

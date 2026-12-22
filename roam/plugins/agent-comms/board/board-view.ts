@@ -18,7 +18,7 @@ import {
 	publishBoardPost,
 	notifySubscribers,
 } from "./board-engine.ts";
-import type { BoardSnapshot } from "./contract.ts";
+import type { BoardSnapshot } from "../contract.ts";
 
 const ReadThrough = defineDocFamily<{ threads: Record<string, number> }, null>({
 	kind: "howaboua.board.read-through",
@@ -195,8 +195,7 @@ export async function publish(
 	const post = await publishBoardPost(tx, {
 		boardId,
 		rootConversationId: main,
-		channel,
-		...("thread" in target ? { threadId: target.thread } : {}),
+		...("thread" in target ? { threadId: target.thread } : { channel }),
 		...person,
 		...(status ? { status } : {}),
 		text: text.trim() || "Status: open",
