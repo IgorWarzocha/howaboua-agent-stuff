@@ -2,19 +2,12 @@
 
 import { Stack, Tabs } from "@earendil-works/elanor-react";
 import styles from "./panels.module.css";
-import {
-	defineFacet,
-	idOf,
-	type InputOf,
-	Translations,
-} from "@earendil-works/pi-roam/v1";
-import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
+import { defineFacet, idOf, Translations } from "@earendil-works/pi-roam/v1";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BoltIcon,
 	ErrorLine,
-	type MakeProps,
 	PickRow,
 	RowHeading,
 	RowList,
@@ -23,7 +16,6 @@ import {
 	type ThingSettingsProps,
 	thingPage,
 	useAction,
-	useMakeState,
 	useMessages,
 	useWatch,
 	useThing,
@@ -31,7 +23,7 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { SignInForm, SignInResume } from "@earendil-works/pi-roam/v1/web/auth";
+import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
 import {
 	ModelPicker,
 	ModelsRow,
@@ -55,9 +47,12 @@ import { QuotaSettings } from "./quota/web.tsx";
 import { logPane } from "./diagnostics/web.tsx";
 import { persistentControl } from "./persistent/web.tsx";
 import { messages } from "./messages.ts";
-
-const FLOW = flowOf(OpenAIResponsesKind);
-const PROVIDER_NAME = "Howaboua Codex";
+import {
+	FLOW,
+	PROVIDER_NAME,
+	NativeSignInRow,
+	ResponsesMake,
+} from "./sign-in.tsx";
 
 export default defineFacet((_host, self) => {
 	persistentControl(self);
@@ -79,35 +74,6 @@ export default defineFacet((_host, self) => {
 	});
 	self.contribute(Translations, messages.translations);
 });
-
-function ResponsesMake({
-	onState,
-	blocked,
-}: MakeProps<InputOf<typeof OpenAIResponsesKind>>) {
-	const { t } = useMessages(messages);
-	const [done, setDone] = useState<AttemptId | undefined>(undefined);
-	useMakeState(
-		onState,
-		() =>
-			done === undefined
-				? { kind: "missing", line: t("finishSignIn") }
-				: { kind: "ready", input: { attempt: done } },
-		[done, t],
-	);
-	return (
-		<div inert={blocked}>
-			<SignInResume value="started-here">
-				<SignInForm
-					flow={FLOW}
-					name={PROVIDER_NAME}
-					onDone={setDone}
-					onUndone={() => setDone(undefined)}
-					press="choices"
-				/>
-			</SignInResume>
-		</div>
-	);
-}
 
 function VerbosityRow({
 	value,
@@ -475,6 +441,9 @@ function ResponsesSettings({
 	const info = useWatch(read?.info);
 	const models = useWatch(read?.models);
 	const mode = useWatch(readableEdit?.mode);
+	const native = useWatch(
+		readableEdit?.nativeSignIn ?? held.can.manageUsage?.nativeSignIn,
+	);
 	const subagentHeaders = useWatch(readableEdit?.subagentHeaders);
 	const options = useWatch(readableEdit?.options);
 	const promptCache = useWatch(read?.promptCache);
@@ -502,7 +471,9 @@ function ResponsesSettings({
 					<Tabs.List aria-label={t("kindTitle")}>
 						<Tabs.Tab value="general">{t("general")}</Tabs.Tab>
 						<Tabs.Tab value="models">{t("models")}</Tabs.Tab>
-						<Tabs.Tab value="usage">{t("usage")}</Tabs.Tab>
+						{native === null ? (
+							<Tabs.Tab value="usage">{t("usage")}</Tabs.Tab>
+						) : null}
 						<Tabs.Tab value="diagnostics">{t("diagnosticsTab")}</Tabs.Tab>
 						<Tabs.Indicator />
 					</Tabs.List>
@@ -513,7 +484,7 @@ function ResponsesSettings({
 							{mode !== undefined ? (
 								<PickRow
 									label={t("mode")}
-									{...(edit
+									{...(edit && native === null
 										? {
 												onPick: (next: ResponsesMode) =>
 													void action.run((ctx) =>
@@ -527,12 +498,18 @@ function ResponsesSettings({
 									value={mode}
 								/>
 							) : null}
-							<ValueRow
-								label={t("signInAgainAction")}
-								value={
-									info.status === "signedIn" ? t("signedIn") : t("signInAgain")
-								}
-							/>
+							{native ? (
+								<NativeSignInRow workspace={workspace} native={native} />
+							) : (
+								<ValueRow
+									label={t("signInSource")}
+									value={
+										info.status === "signedIn"
+											? t("signedIn")
+											: t("signInAgain")
+									}
+								/>
+							)}
 							{models ? (
 								<ModelsRow
 									models={models.rows}
@@ -651,7 +628,7 @@ function ResponsesSettings({
 								) : null}
 							</>
 						) : null}
-						{manage ? (
+						{manage && native === null ? (
 							<RowList>
 								<SignInForm
 									flow={FLOW}
@@ -684,19 +661,21 @@ function ResponsesSettings({
 						<WorkspaceModels workspace={workspace} readOnly={readOnly} />
 					)}
 				</Tabs.Panel>
-				<Tabs.Panel value="usage" keepMounted>
-					{mode === "codex" &&
-					info.method === "oauth" &&
-					info.status === "signedIn" &&
-					held.can.manageUsage &&
-					!readOnly ? (
-						<Stack gap="small">
-							<QuotaSettings held={held} readOnly={readOnly} />
-						</Stack>
-					) : (
-						<RowNote>{t("usageRequirements")}</RowNote>
-					)}
-				</Tabs.Panel>
+				{native === null ? (
+					<Tabs.Panel value="usage" keepMounted>
+						{mode === "codex" &&
+						info.method === "oauth" &&
+						info.status === "signedIn" &&
+						held.can.manageUsage &&
+						!readOnly ? (
+							<Stack gap="small">
+								<QuotaSettings held={held} readOnly={readOnly} />
+							</Stack>
+						) : (
+							<RowNote>{t("usageRequirements")}</RowNote>
+						)}
+					</Tabs.Panel>
+				) : null}
 				<Tabs.Panel value="diagnostics">
 					{options ? (
 						<Stack gap="small">

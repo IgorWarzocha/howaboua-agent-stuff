@@ -1,6 +1,10 @@
 # Howaboua Codex
 
-Sign in with ChatGPT for Codex or use an OpenAI API key for Direct OpenAI Responses.
+Add **Howaboua Codex** and choose an existing Roam sign-in. **OpenAI Codex** uses the subscription transport. **OpenAI → Sign in with ChatGPT** uses Direct OpenAI Responses with Codex features enabled. Select the new **Codex** or **Direct** entry in the model picker. Rename it to distinguish accounts.
+
+The session needs **Use** on both providers. Each request uses the linked sign-in without copying credentials. Manage that sign-in on the original provider. A provider with custom connection or model settings cannot supply a linked sign-in.
+
+Choose **Sign in separately** for independent ChatGPT access with quota and reset controls, or to use an OpenAI API key. Existing accounts keep their sign-ins and names.
 
 ## Use an existing proxy
 
@@ -24,7 +28,7 @@ Enable **Responses Lite (custom routes)** only if your proxy accepts that reques
 
 Settings follow the active route. Switching routes preserves hidden preferences and existing sign-ins. Codex subscriptions use Responses Lite automatically on supported models. Direct routes require both Codex features and the Responses Lite switch.
 
-- **Mode**: Switch between Codex subscription and Direct OpenAI Responses catalogs and routing.
+- **Mode**: Linked providers follow the original sign-in. For separate sign-ins, switch between Codex subscription and Direct OpenAI Responses catalogs and routing.
 - **Daybreak** (Codex only, off by default): Use Daybreak on the selected model. If the account catalog does not confirm access for that model, the request stops. Turn Daybreak off to resume ordinary requests.
 - **Codex subagent headers**: Send the parent thread and subagent name and enable shared cache routing.
 - **Verbosity**: Set `text.verbosity` (`low`, `medium`, or `high`) without changing reasoning effort.

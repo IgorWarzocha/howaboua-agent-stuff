@@ -54,6 +54,7 @@ function Dashboard({ session, conversation }: SidePartProps<undefined>) {
 	const options = useWatch(held?.can.edit?.options);
 	const manage = held?.can.manageUsage;
 	const settings = useWatch(manage?.resets);
+	const native = useWatch(held?.can.edit?.nativeSignIn ?? manage?.nativeSignIn);
 	for (const source of [choice, list, hold])
 		if (source.kind === "failed") return <ErrorLine text={source.error} />;
 	if (list.kind === "loading" || choice.kind === "loading") return null;
@@ -63,7 +64,7 @@ function Dashboard({ session, conversation }: SidePartProps<undefined>) {
 				Select a Howaboua Codex model in this conversation to see its dashboard.
 			</div>
 		);
-	const subscription = mode === "codex" && info?.method === "oauth";
+	const subscription = mode === "codex" && info?.method === "oauth" && !native;
 	return (
 		<div className={styles["pane"]}>
 			<RowHeading>{row.name}</RowHeading>
@@ -72,7 +73,13 @@ function Dashboard({ session, conversation }: SidePartProps<undefined>) {
 				{info && (
 					<ValueRow
 						label={mode === "direct" ? "Direct" : "Codex"}
-						value={info.status === "signedIn" ? "Connected" : "Sign in again"}
+						value={
+							native
+								? "Linked"
+								: info.status === "signedIn"
+									? "Connected"
+									: "Sign in again"
+						}
 					/>
 				)}
 				{options && (mode === "codex" || options.codexFeatures) && (

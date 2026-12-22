@@ -115,7 +115,7 @@ function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 			flags.codexFeatures = value === "1";
 		} else if (lower === RESPONSES_LITE_HEADER) {
 			flags.proxyResponsesLite = value === "1";
-		} else {
+		} else if (!lower.startsWith("x-howaboua-openai-")) {
 			continue;
 		}
 		next ??= { ...headers };
@@ -232,11 +232,18 @@ export default defineFacet((host, self) => {
 					...[model, context, options]: Parameters<Provider["stream"]>
 				) => {
 					const flags = readAndStripFlags(options?.headers);
-					if (
-						flags.mode === "direct" &&
-						flags.provider &&
-						model.api === "openai-responses"
-					)
+					// Never pair a credential with the other route's definition during a catalog change.
+					const matches =
+						flags.mode === "direct"
+							? model.api === "openai-responses" &&
+								model.baseUrl === "https://api.openai.com/v1"
+							: model.api === "openai-codex-responses" &&
+								model.baseUrl === "https://chatgpt.com/backend-api";
+					if (!matches)
+						throw new Error(
+							"The model does not match this OpenAI sign-in. Select the model again.",
+						);
+					if (flags.mode === "direct" && flags.provider)
 						Object.assign(flags, routes.override(flags.provider, model.id));
 					const known = options?.sessionId
 						? relationshipBySessionId.get(options.sessionId)

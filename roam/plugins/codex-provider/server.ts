@@ -11,6 +11,7 @@ import {
 	invalid,
 	type JsonValue,
 	method,
+	nullable,
 	obj,
 	oneOf,
 	str,
@@ -23,6 +24,7 @@ import {
 	type ModelProviderInfo,
 	PromptCache,
 	type ProviderTypeId,
+	type RequestAuth,
 } from "@earendil-works/pi-roam/v1/providers";
 import {
 	loadProvider,
@@ -53,6 +55,7 @@ import {
 import {
 	CustomRoutes,
 	CustomRoutesKind,
+	NativeSignIn,
 	OpenAIOptions,
 	type OpenAIResponsesId,
 	OpenAIResponsesKind,
@@ -73,8 +76,17 @@ import {
 	type RoamFacetHost,
 	type RoamSelf,
 } from "./plugin.ts";
+import { authorizeNative } from "./native-sign-in.ts";
 
-const PROVIDER_NAME = "Howaboua Codex";
+const NativeSource = openaiResponsesPlugin.thingValue(
+	OpenAIResponsesKind,
+	"native-sign-in",
+	{
+		version: 1,
+		schema: nullable(NativeSignIn),
+		empty: null,
+	},
+);
 const FLOW = flowOf(OpenAIResponsesKind);
 
 const defaultRoutes: CustomRoutes = {
@@ -269,7 +281,7 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 	const options = OptionsValue.at(objSelf, thing);
 	const runtime = objSelf.registry(ServerRuntime);
 	const secrets = objSelf.get(Secrets, {});
-	const authorize = async (ctx: RoamContext) => {
+	const authorizeStoredLogin = async (ctx: RoamContext) => {
 		const cfg = config.value.value;
 		if (!cfg.secretToken)
 			throw invalid("args", messages.message("signInAgain").key);
@@ -326,7 +338,7 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 			models: async () =>
 				cfg.mode === "codex" ? subscriptionModels(pi) : pi.getModels(),
 		};
-		const res = await authorizeStored(
+		return authorizeStored(
 			{
 				thing,
 				token: cfg.secretToken,
@@ -338,6 +350,13 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 			row,
 			ctx,
 		);
+	};
+	const authorize = async (
+		ctx: RoamContext,
+		linked?: () => Promise<RequestAuth>,
+	) => {
+		const cfg = config.value.value;
+		const res = await (linked ? linked() : authorizeStoredLogin(ctx));
 		const opts = options.value.value;
 		return {
 			...res,
@@ -492,9 +511,20 @@ export default defineFacet((host, self) => {
 
 	thingServer(host, OpenAIResponsesKind, {
 		policy: { restrict: {} },
-		values: [StoredConfig, PromptCacheValue, OptionsValue],
+		values: [StoredConfig, PromptCacheValue, OptionsValue, NativeSource],
 		making: async ({ thing, input, by }, ctx) => {
-			const saved = await adoptAndSave(thing, by, input.attempt, ctx);
+			if ("native" in input && "attempt" in input)
+				throw invalid("args", "Choose one sign-in.");
+			const native = "native" in input ? input.native : null;
+			const saved =
+				"attempt" in input
+					? await adoptAndSave(thing, by, input.attempt, ctx)
+					: {
+							secretToken: "",
+							method: "oauth" as const,
+							mode: input.native.mode,
+						};
+			await NativeSource.start(thing, native, ctx);
 			modeByThing.set(thing, saved.mode);
 			await StoredConfig.start(
 				thing,
@@ -509,7 +539,13 @@ export default defineFacet((host, self) => {
 				ctx,
 			);
 			await PromptCacheValue.start(thing, DEFAULT_PROMPT_CACHE, ctx);
-			await OptionsValue.start(thing, DEFAULT_OPENAI_OPTIONS, ctx);
+			await OptionsValue.start(
+				thing,
+				native?.mode === "direct"
+					? { ...DEFAULT_OPENAI_OPTIONS, codexFeatures: true }
+					: DEFAULT_OPENAI_OPTIONS,
+				ctx,
+			);
 		},
 		deleted: async (thing, ctx) => {
 			modeByThing.delete(thing);
@@ -517,7 +553,8 @@ export default defineFacet((host, self) => {
 			const secrets = await ctx.get(Secrets, {});
 			await secrets.keepOnly({ thing, tokens: [] }, ctx);
 		},
-		implement: ({ thing, caller, self: objSelf }) => {
+		implement: ({ thing, workspace, caller, self: objSelf }) => {
+			const source = NativeSource.at(objSelf, thing).value;
 			const { config, options, authorize } = providerAccess(objSelf, thing);
 			const promptCache = PromptCacheValue.at(objSelf, thing);
 			const registry = objSelf.get(QuotaRegistry, {});
@@ -541,14 +578,20 @@ export default defineFacet((host, self) => {
 					}, ctx);
 					return level;
 				},
-				info: objSelf.derive([config.value], ([cfg]): ModelProviderInfo => ({
-					providerType: stockIdForMode(cfg.mode) as ProviderTypeId,
-					providerName: PROVIDER_NAME,
-					method: cfg.method,
-					status:
-						cfg.secretToken && cfg.failedAt === 0 ? "signedIn" : "signInAgain",
-					catalog: { kind: "listed" },
-				})),
+				nativeSignIn: () => source,
+				info: objSelf.derive(
+					[config.value, source],
+					([cfg, native]): ModelProviderInfo => ({
+						providerType: stockIdForMode(cfg.mode) as ProviderTypeId,
+						providerName: cfg.mode === "codex" ? "Codex" : "Direct",
+						method: cfg.method,
+						status:
+							native || (cfg.secretToken && cfg.failedAt === 0)
+								? "signedIn"
+								: "signInAgain",
+						catalog: { kind: "listed" },
+					}),
+				),
 				models: objSelf.list("models", offered.rows).value,
 				modelsRefreshedAt: objSelf.derive([], () => ({
 					kind: "none" as const,
@@ -563,6 +606,8 @@ export default defineFacet((host, self) => {
 					objSelf.derive([config.value], ([cfg]) => cfg.subagentHeaders),
 				options: () => objSelf.derive([options.value], ([opts]) => opts),
 				setMode: async ({ mode }, ctx) => {
+					if (source.value)
+						throw new Error("The linked provider determines the mode.");
 					await config.update((draft) => {
 						draft.mode = mode;
 						return draft;
@@ -622,8 +667,16 @@ export default defineFacet((host, self) => {
 					}, ctx);
 					return enabled;
 				},
-				authorize: (_args, ctx) => authorize(ctx),
+				authorize: (_args, ctx) => {
+					const native = source.value;
+					return authorize(
+						ctx,
+						native ? () => authorizeNative(native, workspace, ctx) : undefined,
+					);
+				},
 				signInAgain: async ({ attempt }, ctx) => {
+					if (source.value)
+						throw new Error("Sign in again on the linked provider.");
 					const saved = await adoptAndSave(thing, caller, attempt, ctx);
 					let previous = "";
 					await config.update((draft) => {

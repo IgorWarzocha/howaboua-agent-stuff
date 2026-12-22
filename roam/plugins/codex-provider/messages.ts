@@ -64,6 +64,15 @@ export const messages = openaiResponsesPlugin.messages({
 		oauthLabel: "Sign in with ChatGPT",
 		apiKeyLabel: "OpenAI API key",
 		finishSignIn: "Finish signing in first.",
+		signInSource: "Sign-in",
+		chooseSignIn: "Choose a sign-in",
+		separateSignIn: "Sign in separately",
+		manageSignIn: "Manage this sign-in on the linked provider.",
+		restoreSignIn:
+			"Check access and sign in with ChatGPT on the linked provider.",
+		missingSignIn: "Provider unavailable",
+		linkedAccess:
+			"Sessions need access to both providers. Manage the sign-in on the original provider.",
 		signInAgainAction: "Sign in again",
 		models: "Models",
 		mode: "Mode",

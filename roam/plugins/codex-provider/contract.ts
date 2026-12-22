@@ -11,11 +11,15 @@ import {
 	oneOf,
 	type Static,
 	str,
+	union,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
-import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import {
+	ModelProvider,
+	ProviderId,
+} from "@earendil-works/pi-roam/v1/providers";
 import { CacheDiagnostics } from "./diagnostics/contract.ts";
 import { ResetSettings, QuotaSummary } from "./quota/contract.ts";
 import { messages } from "./messages.ts";
@@ -28,6 +32,9 @@ export const ResponsesMode = oneOf("codex", "direct");
 
 /** Operating mode (see `ResponsesMode`). */
 export type ResponsesMode = Static<typeof ResponsesMode>;
+
+export const NativeSignIn = obj({ provider: ProviderId, mode: ResponsesMode });
+export type NativeSignIn = Static<typeof NativeSignIn>;
 
 /** Preferred answer verbosity sent in `text.verbosity`. */
 export const CodexVerbosity = oneOf("low", "medium", "high");
@@ -133,8 +140,9 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 	implements: ModelProvider,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
-	input: obj({ attempt: AttemptId }),
+	input: union([obj({ attempt: AttemptId }), obj({ native: NativeSignIn })]),
 	state: {
+		nativeSignIn: nullable(NativeSignIn),
 		mode: ResponsesMode,
 		subagentHeaders: bool(),
 		options: OpenAIOptions,
@@ -163,12 +171,13 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 		manageUsage: {
 			label: messages.message("manageUsage"),
 			for: "people",
-			gives: ["resets", "setResets", "refreshUsage"],
+			gives: ["nativeSignIn", "resets", "setResets", "refreshUsage"],
 		},
 		edit: {
 			label: messages.message("tickEdit"),
 			atLeast: editor,
 			gives: [
+				"nativeSignIn",
 				"mode",
 				"subagentHeaders",
 				"options",
