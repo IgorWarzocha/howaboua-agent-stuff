@@ -7,6 +7,7 @@ import {
 	Components,
 	componentOf,
 	DraftIcon,
+	plugin,
 	useHeld,
 	useMessages,
 	useWatch,
@@ -70,6 +71,12 @@ function MarkerSource({
 	}, [area, conversation, read, revision, source]);
 	return null;
 }
+// AnswerFoot accepts one replacement. Let Reactions add its action to our row
+// when installed, leaving the built-in pieces untouched otherwise.
+const ReactionAction =
+	plugin("howaboua.reactions").component<Pick<AnswerFootProps, "time">>(
+		"answer-action",
+	);
 function SavedAnswerFoot(props: AnswerFootProps) {
 	const area = useSessionSide()?.area;
 	const { t } = useMessages(messages);
@@ -86,6 +93,12 @@ function SavedAnswerFoot(props: AnswerFootProps) {
 	return (
 		<props.BuiltIn
 			{...props}
+			quoteButton={
+				<>
+					{props.quoteButton}
+					<ReactionAction time={props.time} />
+				</>
+			}
 			timeNode={
 				saved ? (
 					<>

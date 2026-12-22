@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.reactions",
+	"version": "0.1.0",
+	"title": "Reactions",
+	"description": "React to a finished reply and send feedback to the agent.",
+	"icon": "how_to_vote",
+	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
+}

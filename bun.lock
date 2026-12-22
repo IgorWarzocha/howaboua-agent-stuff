@@ -932,6 +932,21 @@
         "@earendil-works/pi-roam": "^1.11.0",
       },
     },
+    "roam/plugins/reactions": {
+      "name": "@howaboua/pi-roam-reactions",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/elanor-react": "0.3.0",
+        "@earendil-works/pi-roam": "1.11.0",
+        "@types/node": "26.6.12",
+        "@types/react": "19.2.14",
+        "react": "19.3.0",
+        "tsrs": "7.1.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+    },
     "roam/plugins/subdir-agents": {
       "name": "@howaboua/pi-roam-subdir-agents",
       "version": "0.1.0",
@@ -1298,6 +1313,8 @@
     "@howaboua/pi-roam-grok-tools": ["@howaboua/pi-roam-grok-tools@workspace:roam/plugins/grok-tools"],
 
     "@howaboua/pi-roam-plugins-workspace": ["@howaboua/pi-roam-plugins-workspace@workspace:roam"],
+
+    "@howaboua/pi-roam-reactions": ["@howaboua/pi-roam-reactions@workspace:roam/plugins/reactions"],
 
     "@howaboua/pi-roam-subdir-agents": ["@howaboua/pi-roam-subdir-agents@workspace:roam/plugins/subdir-agents"],
 

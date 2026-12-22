@@ -10,3 +10,4 @@
 - Get checkpoint reminders at 85% and 90% even when a provider reports a different backend name. Final answers skip the reminder if the run saved a checkpoint.
 - Browse Board threads by latest activity.
 - Notify named subagents on Board before they post for the first time. Existing conversation IDs still work.
+- Show the Reactions picker alongside the saved checkpoint marker when both plugins are installed.

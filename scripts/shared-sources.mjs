@@ -12,6 +12,7 @@ const paired = [
 	"github-watch",
 	"google-interactions-provider-beta",
 	"grok-tools",
+	"reactions",
 	"subdir-agents",
 ];
 
@@ -44,10 +45,6 @@ for (const name of paired) {
 		sharedSources.set(host + "/" + name, sources);
 	}
 }
-sharedSources.set(
-	"pi/extensions/reactions",
-	new Map([["shared/reactions", ""]]),
-);
 sharedSources.set("mcp/comms/core", new Map([["shared/agent-comms-core", ""]]));
 sharedSources.set(
 	"pi/extensions/codex-wire",

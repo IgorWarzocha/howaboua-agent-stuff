@@ -6,7 +6,7 @@ import {
 	opt,
 	str,
 	type Static,
-} from "@earendil-works/pi-schema";
+} from "../reaction-schema.ts";
 
 const reaction = obj({
 	id: str({ pattern: "^[a-zA-Z0-9_-]+$" }),

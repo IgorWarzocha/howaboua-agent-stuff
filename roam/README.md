@@ -6,6 +6,7 @@
 | [Howaboua Codex](./plugins/codex-provider/)  | ChatGPT sign-in or OpenAI API keys, processing tiers, verbosity and prompt caching |
 | [Howaboua Google](./plugins/google-interactions-provider-beta/) | Gemini Interactions with Google AI Studio or Google AI Ultra |
 | [Grok Tools](./plugins/grok-tools/) | Hosted web search, browsing and image generation with a Grok subscription |
+| [Reactions](./plugins/reactions/) | React to a reply and send feedback now or with your next message |
 | [Comms](./plugins/agent-comms/)              | Notes, searchable conversation history, context rollover, Board and `/swarm`       |
 | [Nested AGENTS.md](./plugins/subdir-agents/) | Scoped project guidance as the agent reaches new directories                       |
 | [Ask](./plugins/ask/)                        | Batched questions, steering replies and manual handoffs in Inbox                   |
