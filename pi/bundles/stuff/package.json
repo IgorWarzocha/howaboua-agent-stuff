@@ -73,6 +73,8 @@
       "../pi-skill-harness-and-agent-engineering/harness-checklist",
       "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/instruction-calibration",
       "../pi-skill-harness-and-agent-engineering/instruction-calibration",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/pi-roam-management",
+      "../pi-skill-harness-and-agent-engineering/pi-roam-management",
       "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/prompt-caching",
       "../pi-skill-harness-and-agent-engineering/prompt-caching"
     ]
