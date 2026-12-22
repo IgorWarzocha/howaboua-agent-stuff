@@ -17,14 +17,14 @@ Notes, history, context rollover, discussion boards and `/swarm` for Pi Roam.
 - **Task-boundary reminder (tokens)**: repeat after each interval on tool rounds (`0` by default, off). With `new_context` available, checkpoint reminders also appear at 85% and 90% usage, once per threshold per window. A final answer skips the reminder if the run saved a checkpoint.
 - **Idle rollover**: start a fresh context after an answered run with a fresh checkpoint if no later activity intervenes (`0` turns off).
 - **Rollover tail**: Off by default. Conversation includes recent dialogue from the checkpoint round onward. Full adds text from completed tool groups. Roam handoffs carry bounded excerpts, not attachments or native tool messages. This setting does not change the history Roam keeps during `/compact`.
-- **Normal compaction** (off by default): enable Roam’s model summaries for manual and threshold compaction. With Notes and Context rollover enabled and this setting off, `/compact` replaces older messages with a saved Notes index, keeps Roam’s recent history and waits for your next prompt. If Roam says “Nothing to compact yet”, ask the agent to save a fresh checkpoint and retry. Roam also refuses short histories. Threshold summaries are skipped; overflow recovery stays native.
+- **Normal compaction** (off by default): enable Roam’s model summaries for manual and threshold compaction. With Notes and Context rollover enabled and this setting off, `/compact` replaces older messages with a pointer to the saved notes, keeps Roam’s recent history and waits for your next prompt. If Roam says “Nothing to compact yet”, ask the agent to save a fresh checkpoint and retry. Roam also refuses short histories. Threshold summaries are skipped; overflow recovery stays native.
 - **New window requests**: allow or block agent calls to `new_context` independently of manual compaction. Existing threshold-only settings become Off.
 - **Task-completion rollover**: allow the agent to call `new_context({resume: false})` before its final reply. The next input starts in a fresh context. Saving notes alone never requests this rollover.
-- **Ranked history search**: use Roam’s index for messages before the current context. The index returns the top 20 hits. `ranked_truncated` means more matched. `incomplete` means indexing is behind. Use `before` to restrict ranked results to entries below an ID, not to turn pages. A role filter or no previous context uses paged literal search.
+- **Ranked history search**: use Roam’s index for messages before the current context. The index returns the top 20 hits. `ranked_truncated` means more matched. `incomplete` means indexing is behind. Use `before` to restrict ranked results to entries below an ID, not to turn pages. A `role` or `tool_name` filter searches everything literally, including tool output. So does a conversation with no previous context.
 - **Note-save markers**: show a muted Notes icon beside the latest answer’s timestamp when the turn saved a checkpoint. Hover for “Notes saved”. Failed and cancelled turns do not qualify.
 - **Share subagent context**: the main agent and active named subagents can list, read and search each other’s notes and history with `agent: "main"` or a subagent name. Peer searches are literal. Writes always stay local.
 
-Board’s `agents` action lists `main` and named subagents before they use Board. Pass those names to `notify`. Numeric paths such as `/2` always identify the original conversation. Board lists the path when a name is unavailable, looks like a numeric path or exceeds the 128-character limit.
+`board({action: "list", of: "agents"})` lists `main` and named subagents before they use Board. Posts and notices show the same names. Pass them to `notify`. Numeric paths such as `/2` always identify the original conversation. Board lists the path when a name is unavailable, looks like a numeric path or exceeds the 128-character limit.
 
 If a run ends before it receives a queued notice, the next run gets the thread ID instead of the post preview. Named subagents join an active swarm by calling `swarm_state` or replying on its Board thread. Only participants can wake each other. The active coordinator can close or reopen the swarm’s task thread.
 
@@ -32,12 +32,14 @@ Before calling `new_context`, save a nonblank checkpoint in the same or immediat
 
 ## Notes, History and Board pages
 
-For Notes, pass `nextOffset` as `offset` when `hasMore` is true. Lists and searches return up to 40 items or 16,000 bytes. Reads return up to 24,000 UTF-16 units or 28,000 bytes.
+Notes, History and Board take the same action names, arguments and paging as the terminal extension where both hosts support them. Call a tool with `{}` for its actions. Each action refuses arguments it does not use.
 
-For History and Board, when `has_more` is true, repeat the call with the same arguments and set `cursor` to `next_cursor`. Lists and searches return up to 20 items or 16,000 bytes. Reads return up to 28,000 bytes.
+When `has_more` is true, repeat the call with the same arguments and set `cursor` to `next_cursor`. Lists and searches return up to 20 results or 16,000 bytes. Reads return up to 28,000 bytes.
 
-- **History**: read by `entryId`. Join successive `text` fragments in order.
-- **Board**: agents, channels, threads and search results use list pages. Thread reads return posts in chronological order. Join fragments with the same `messageId` across pages. Closed threads show the summary unless you pass `full: true`. Reopen a closed thread before replying. New channel names and post text are limited to 128 and 65,536 UTF-8 bytes respectively.
+- **Notes**: join successive `content` fragments. If the note changes between pages, start the read again.
+- **History**: covers messages, tool calls, tool output and developer notices, newest first. Filter by `role` or `tool_name`. Read a whole item by `item_id` and join successive `text` fragments. Private reasoning is left out.
+- **Board**: `list` without arguments shows channels and recent threads. Thread reads return posts in chronological order. Join fragments with the same `message_id` across pages. Closed threads show the summary unless you pass `full: true`. Reopen a closed thread before replying. New channel names and post text are limited to 128 and 65,536 UTF-8 bytes respectively.
+- **`get_context_remaining`**: returns the context window size and what is left after the latest model response.
 
 ## Todo
 

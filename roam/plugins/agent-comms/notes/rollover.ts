@@ -58,7 +58,7 @@ async function resetAfter(
 			: !(await freshForRequest(tx, id, window, catalog))
 	)
 		return;
-	const content = await handoffText(tx, id, window, catalog, tail);
+	const content = await handoffText(tx, id, window, catalog, tail, "wait");
 	await tx.appendEntry(ResetEntry, id, {
 		head: "self",
 		model: [{ role: "user", content, timestamp: now }],
@@ -217,7 +217,15 @@ export function automaticRollover(
 				const catalog = await tx.doc(NotesState, id);
 				if (!(await freshForRequest(tx, id, window, catalog))) return;
 				// Durable already retains the suffix verbatim. Don't duplicate it in the handoff.
-				return handoffText(tx, id, window, catalog, "off", instructions);
+				return handoffText(
+					tx,
+					id,
+					window,
+					catalog,
+					"off",
+					"compact",
+					instructions,
+				);
 			}, ctx);
 			return summary ? { kind: "summary", summary } : { kind: "decline" };
 		},

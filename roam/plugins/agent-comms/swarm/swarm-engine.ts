@@ -800,7 +800,6 @@ export function createSwarmStateTool(
 			return {
 				output: [{ type: "text" as const, text: JSON.stringify(result) }],
 				structuredOutput: result as JsonValue,
-				details: result,
 			};
 		},
 	});

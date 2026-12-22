@@ -4,7 +4,6 @@ import {
 	agentTool,
 	bool,
 	type Context,
-	int,
 	type JsonValue,
 	obj,
 	oneOf,
@@ -13,7 +12,9 @@ import {
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
-import { AdvisoryEntry, WindowEntry } from "../notices.ts";
+import { AdvisoryEntry, BoardWakeEntry, WindowEntry } from "../notices.ts";
+import { callingTool } from "./calls.ts";
+import { contextUsage } from "./context-remaining.ts";
 import {
 	type Conversation,
 	type ConversationId,
@@ -29,11 +30,8 @@ import {
 	LiveDoc,
 	section,
 	type TaskId,
-	ToolTask,
-	type ToolTaskInput,
 	UserEntry,
 	type Tx,
-	type Usage,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	defineTool,
@@ -70,12 +68,28 @@ import {
 	normalizeRelativeNotePath,
 } from "../shared/agent-comms-core/note-paths.ts";
 import {
-	MAX_BROWSE_BYTES,
-	MAX_READ_BYTES,
+	allActionHelp,
+	NOTES_CONTRACT,
+	requireAction,
+} from "../shared/agent-comms-core/actions.ts";
+import { minuteTimestamp } from "../shared/agent-comms-core/timestamps.ts";
+import {
+	BROWSE_PAGE_LIMIT,
+	browsePage,
 	jsonBytes,
-	pageCount,
-	textPage,
-} from "../shared/agent-comms-core/paging.ts";
+	pageCursor,
+	READ_BYTES,
+	textPageEnd,
+} from "../paging.ts";
+
+const NOTES_ACTIONS = [
+	"list",
+	"read",
+	"search",
+	"write",
+	"append",
+	"delete",
+] as const;
 
 /** Code Mode tool name for `notes`. */
 export const NOTES_TOOL = agentTool(CommsSettingsKind.name, "notes");
@@ -167,9 +181,6 @@ const NoteSaveMarkerEntry = defineEntry<{
 	updatedAt: number;
 }>("howaboua.context.note-marker");
 
-const BROWSE_LIMIT = 40;
-const MAX_READ_UNITS = 24_000;
-
 /** Validates and normalizes a virtual note path to `/notes/<relative>`. */
 function normalizeNotePath(raw: string): string {
 	const trimmed = raw.trim().replaceAll("\\", "/");
@@ -218,6 +229,11 @@ export async function ensureWindow(
 	return state.window;
 }
 
+const startsRequest = (kind: string) =>
+	kind === UserEntry.kind ||
+	kind === INPUT_ENTRY ||
+	kind === BoardWakeEntry.kind;
+
 async function latestUserEntry(
 	tx: Tx,
 	conversationId: ConversationId,
@@ -229,9 +245,7 @@ async function latestUserEntry(
 			64,
 			cursor,
 		);
-		const entry = page.items.find(
-			(item) => item.kind === UserEntry.kind || item.kind === INPUT_ENTRY,
-		);
+		const entry = page.items.find((item) => startsRequest(item.kind));
 		if (entry) return entry.id;
 		cursor = page.next;
 	} while (cursor !== undefined);
@@ -271,29 +285,10 @@ export async function checkpointRound(
 	const proof = await completedWindowSave(tx, window, catalog);
 	if (!proof || proof.saved.userEntry !== (await latestUserEntry(tx, id)))
 		return;
-	const round = await callingRound(tx, id, proof.task);
+	const round = (await callingTool(tx, id, proof.saved.taskId))?.round;
 	if (!round) return;
 	const marker = await tx.latestHeadMarker(id);
 	if (!marker || marker.id < round) return round;
-}
-
-async function callingRound(
-	tx: Tx,
-	id: ConversationId,
-	task: Awaited<ReturnType<Tx["task"]>>,
-) {
-	while (
-		task?.kind === ToolTask.definition.name &&
-		task.conversationId === id
-	) {
-		const input = task.input as ToolTaskInput;
-		if (input.kind === "model") return input.assistant;
-		task = await tx.task(input.parent);
-	}
-}
-
-function usedTokens(usage: Usage) {
-	return usage.input + usage.cacheRead + usage.cacheWrite + usage.output;
 }
 
 export async function freshForRequest(
@@ -315,40 +310,11 @@ export async function freshForRequest(
 		for (const entry of page.items) {
 			if (entry.id === round) return true;
 			if (entry.model?.[0]?.role === "assistant" && ++rounds > 1) return false;
-			if (entry.kind === INPUT_ENTRY || entry.kind === UserEntry.kind)
-				return false;
+			if (startsRequest(entry.kind)) return false;
 		}
 		cursor = page.next;
 	} while (cursor !== undefined);
 	return false;
-}
-
-/** The model's own call behind `taskId`, through any cells between them. */
-async function callingTool(tx: Tx, id: ConversationId, taskId: TaskId) {
-	let task = await tx.task(taskId);
-	let nested = false;
-	while (
-		task?.kind === ToolTask.definition.name &&
-		task.conversationId === id
-	) {
-		const input = task.input as ToolTaskInput;
-		if (input.kind === "model") {
-			const message = (await tx.entry(input.assistant))?.model?.[0];
-			const call =
-				message?.role === "assistant"
-					? message.content.find(
-							(part) => part.type === "toolCall" && part.id === input.callId,
-						)
-					: undefined;
-			return {
-				nested,
-				task: task.id,
-				name: call?.type === "toolCall" ? call.name : undefined,
-			};
-		}
-		nested = true;
-		task = await tx.task(input.parent);
-	}
 }
 
 function toSummary(meta: NoteMetadata): NoteSummary {
@@ -359,6 +325,10 @@ function toSummary(meta: NoteMetadata): NoteSummary {
 		createdAt: meta.createdAt,
 		updatedAt: meta.updatedAt,
 	};
+}
+
+function noteResult({ path, bytes, updatedAt }: NoteMetadata) {
+	return { path, updated_at: minuteTimestamp(updatedAt), bytes };
 }
 
 /** Lists all saved notes for a conversation (sorted by path). */
@@ -470,35 +440,6 @@ export async function deleteSavedNote(
 	}, context);
 }
 
-function notePage(
-	key: "files" | "hits",
-	items: Record<string, JsonValue>[],
-	offset: number,
-	metadata: { total: number; totalBytes?: number },
-): Record<string, JsonValue> {
-	const envelope = jsonBytes({
-		[key]: [],
-		...metadata,
-		hasMore: true,
-		nextOffset: Number.MAX_SAFE_INTEGER,
-	});
-	const count = pageCount(
-		items,
-		BROWSE_LIMIT,
-		MAX_BROWSE_BYTES,
-		() => envelope,
-	);
-	if (!count && items.length)
-		throw new Error("Note metadata exceeds page budget");
-	return {
-		[key]: items.slice(0, count),
-		...metadata,
-		...(count < items.length
-			? { hasMore: true, nextOffset: offset + count }
-			: {}),
-	};
-}
-
 /** Creates the `notes` tool. */
 export function createNotesTool(
 	onChange: () => void,
@@ -511,47 +452,39 @@ export function createNotesTool(
 		name: NOTES_TOOL,
 		description: `${CHECKPOINT_DESCRIPTION} under /notes/. ${ACTION_HELP}`,
 		parameters: obj({
-			action: opt(oneOf("list", "read", "search", "write", "append", "delete")),
+			action: opt(oneOf(...NOTES_ACTIONS)),
 			agent: opt(str({ min: 1, max: 200 })),
 			path: opt(str({ max: 4096 })),
 			content: opt(str({ max: 200_000 })),
 			query: opt(str({ max: 500 })),
-			offset: opt(int({ min: 0 })),
+			cursor: opt(str({ min: 1, max: 64 })),
 		}),
 		structuredOutputSchema: unknown(),
 		replay: "unsafe",
 		executionMode: "sequential",
 		execute: async (args, api, context) => {
-			const action = args.action;
+			const action = requireAction("notes", NOTES_CONTRACT, args);
 			const family = sharedAgents();
 			const canShare =
 				family && [...family.values()].includes(api.conversationId);
-			if (!action) {
-				const help: Record<string, JsonValue> = {
-					actions: {
-						list: "List saved notes and sizes",
-						read: "Read note by path (optional offset)",
-						search: "Case-insensitive search across note paths and text",
-						write: "Write/replace note at relative path or /notes/<path>",
-						append: "Append text to note",
-						delete: "Delete note by path",
+			if (!action)
+				return jsonResult({
+					actions: allActionHelp(NOTES_CONTRACT),
+					rules: {
+						...(canShare
+							? {
+									agents: [...family.keys()],
+									sharing: "agent→list, read or search peer notes",
+								}
+							: {}),
+						ownership: "write, append, delete→own notes only",
+						read: "Whole note. has_more→pass next_cursor",
+						search: "Case-insensitive, paths and text",
 					},
-					note: "Virtual /notes/ paths survive rollover",
-					...(canShare
-						? {
-								agents: [...family.keys()],
-								sharing:
-									"agent→list, read or search peer notes. Local writes only",
-							}
-						: {}),
-				};
-				return jsonResult(help);
-			}
+				});
 			const run = api.commit(async (tx): Promise<Record<string, JsonValue>> => {
 				let owner = api.conversationId;
 				if (args.agent !== undefined) {
-					if (action !== "list" && action !== "read" && action !== "search")
-						throw new Error("Shared notes are read-only");
 					const peer = canShare ? family.get(args.agent) : undefined;
 					if (peer === undefined || !(await tx.conversation(peer)))
 						throw new Error("No such shared agent");
@@ -560,74 +493,87 @@ export function createNotesTool(
 				const catalog = await tx.doc(NotesState, owner);
 				switch (action) {
 					case "list": {
-						const offset = args.offset ?? 0;
-						const files = [...catalog.files]
+						const cursor = pageCursor(["notes", owner, action], args.cursor);
+						const start = (cursor.position ?? 1) - 1;
+						const results = [...catalog.files]
 							.sort(compareNotesForBrowse)
-							.slice(offset, offset + BROWSE_LIMIT + 1)
-							.map(toSummary);
-						return notePage("files", files, offset, {
-							total: catalog.files.length,
-							totalBytes: catalog.totalBytes,
-						});
+							.slice(start, start + BROWSE_PAGE_LIMIT + 1)
+							.map(noteResult);
+						return browsePage(
+							results,
+							cursor,
+							"results",
+							(_, index) => start + index + 1,
+						);
 					}
 					case "read": {
-						if (!args.path) throw new Error("notes read requires path");
-						const path = normalizeNotePath(args.path);
+						const path = normalizeNotePath(args.path!);
 						const meta = catalog.files.find((f) => f.path === path);
 						if (!meta) throw new Error(`Note not found: ${path}`);
 						const text = (await tx.doc(NoteFile, owner, path, null)).text;
-						const offset = args.offset ?? 0;
-						const envelope = jsonBytes({
-							...toSummary(meta),
-							content: "",
-							hasMore: false,
-							nextOffset: Number.MAX_SAFE_INTEGER,
-						});
-						let { end } = textPage(text, offset, MAX_READ_BYTES - envelope);
-						if (end > offset + MAX_READ_UNITS) {
-							end = offset + MAX_READ_UNITS;
-							if ((text.codePointAt(end - 1) ?? 0) > 0xffff) end--;
-						}
-						if (end === offset && end < text.length)
+						// An edit between pages would join two versions of the note.
+						const cursor = pageCursor(
+							["notes", owner, action, path, meta.updatedAt],
+							args.cursor,
+						);
+						const start = cursor.position ?? 0;
+						const { bytes: _bytes, ...head } = noteResult(meta);
+						const available =
+							READ_BYTES -
+							jsonBytes({
+								...head,
+								content: "",
+								...cursor.page(Math.max(1, text.length)),
+							});
+						const end = textPageEnd(text, start, available);
+						if (end === start && end < text.length)
 							throw new Error("Note metadata exceeds page budget");
-						const slice = text.slice(offset, end);
-						const hasMore = end < text.length;
 						return {
-							...toSummary(meta),
-							content: slice,
-							hasMore,
-							...(hasMore ? { nextOffset: offset + slice.length } : {}),
+							...head,
+							content: text.slice(start, end),
+							...cursor.page(end < text.length ? end : undefined),
 						};
 					}
 					case "search": {
-						const needle = args.query?.trim().toLowerCase() ?? "";
-						if (!needle) throw new Error("notes search requires query");
-						const hits: Record<string, JsonValue>[] = [];
-						const offset = args.offset ?? 0;
-						let total = 0;
+						const needle = args.query!.trim().toLowerCase();
+						if (!needle) throw new Error("search query must be nonblank");
+						const cursor = pageCursor(
+							["notes", owner, action, needle],
+							args.cursor,
+						);
+						const start = (cursor.position ?? 1) - 1;
+						const results: Record<string, JsonValue>[] = [];
+						let found = 0;
 						for (const file of [...catalog.files].sort(compareNotesForBrowse)) {
 							const text = (await tx.doc(NoteFile, owner, file.path, null))
 								.text;
-							const folded = text.toLowerCase();
-							if (
-								!folded.includes(needle) &&
-								!file.path.toLowerCase().includes(needle)
-							)
-								continue;
-							if (total++ < offset || hits.length > BROWSE_LIMIT) continue;
-							const snippet =
-								buildSearchSnippets(text, folded, needle).snippets[0] ??
-								text.slice(0, 140).replace(/\s+/g, " ").trim();
-							hits.push({ ...toSummary(file), snippet });
+							const { match_count, snippets } = buildSearchSnippets(
+								text,
+								text.toLowerCase(),
+								needle,
+							);
+							const named = file.path.toLowerCase().includes(needle);
+							if (!match_count && !named) continue;
+							if (found++ < start) continue;
+							results.push({
+								...noteResult(file),
+								match_count: match_count + (named ? 1 : 0),
+								snippets,
+							});
+							if (results.length > BROWSE_PAGE_LIMIT) break;
 						}
-						return notePage("hits", hits, offset, { total });
+						return browsePage(
+							results,
+							cursor,
+							"results",
+							(_, index) => start + index + 1,
+						);
 					}
 					case "write":
 					case "append": {
 						const window = await ensureWindow(tx, api.conversationId, now());
-						if (!args.path) throw new Error(`notes ${action} requires path`);
-						const path = normalizeNotePath(args.path);
-						const content = args.content ?? "";
+						const path = normalizeNotePath(args.path!);
+						const content = args.content!;
 						const body = await tx.doc(NoteFile, api.conversationId, path, null);
 						const text =
 							action === "append"
@@ -655,15 +601,10 @@ export function createNotesTool(
 								data: { windowId: window.id, path, action, bytes, updatedAt },
 							});
 						}
-						return {
-							...toSummary(meta),
-							created,
-							...(marked ? { marker: true } : {}),
-						};
+						return { ...noteResult(meta), created };
 					}
 					case "delete": {
-						if (!args.path) throw new Error("notes delete requires path");
-						const path = normalizeNotePath(args.path);
+						const path = normalizeNotePath(args.path!);
 						return {
 							path,
 							deleted: await removeNote(tx, owner, catalog, path),
@@ -696,7 +637,8 @@ export async function handoffText(
 	window: WindowIdentity,
 	catalog: NotesCatalog,
 	tail: RolloverTailMode,
-	compactionInstructions?: string,
+	reason: "continue" | "wait" | "compact",
+	instructions?: string,
 ) {
 	const tailLines: string[] = [];
 	if (tail !== "off") {
@@ -760,24 +702,19 @@ export async function handoffText(
 				...picked.slice(tail === "full" ? -10 : -6),
 			);
 	}
-	const nextNumber = window.number + 1;
-
-	const noteList = [...catalog.files]
-		.sort((a, b) => b.updatedAt - a.updatedAt)
-		.map((f) => `- \`${f.path}\` (${f.lines} lines, ${f.bytes} bytes)`);
-	const lines = [
-		`# Context Rollover #${nextNumber}`,
-		"",
-		compactionInstructions?.trim() ||
-			"Continuing from saved notes in the fresh context window.",
-		"",
-		"## Saved notes",
-		...(noteList.length > 0 ? noteList : ["- (none)"]),
+	return [
+		{
+			continue: "New context window after a saved checkpoint.",
+			wait: "New context window. The previous request was answered.",
+			compact: "Older messages were removed after a saved checkpoint.",
+		}[reason],
+		...(instructions?.trim() ? ["", instructions.trim()] : []),
 		...tailLines,
 		"",
-		'Read relevant notes via `notes` (`action: "read"`) and earlier messages via `history` if needed.',
-	];
-	return lines.join("\n");
+		reason === "wait"
+			? "Read relevant notes before continuing earlier work. Use history for earlier messages."
+			: "Read relevant notes, then resume any unfinished task. Use history for earlier messages. Follow current instructions.",
+	].join("\n");
 }
 
 /** Creates the checkpoint-gated `new_context` tool using Durable's `control.handoff`. */
@@ -799,7 +736,7 @@ export function createNewContextTool(
 		direct: true,
 		// Cells may call it too. PCC leaves it out of their listings, as the TUI does.
 		description:
-			"Start fresh window after saving notes. Call directly, not from Code Mode",
+			"Start fresh window. To preserve active work, write or append notes first",
 		parameters: obj({
 			...(completion
 				? { resume: opt({ ...bool(), description: RESUME_DESCRIPTION }) }
@@ -858,6 +795,7 @@ export function createNewContextTool(
 					window,
 					catalog,
 					opts.rolloverTail,
+					"continue",
 				);
 			}, context);
 			if (seed === undefined)
@@ -865,7 +803,7 @@ export function createNewContextTool(
 					output: [
 						{
 							type: "text",
-							text: "Finish your reply now. Context will roll over after your answer.",
+							text: "Finish your reply. A fresh context window starts after it.",
 						},
 					],
 				};
@@ -873,7 +811,7 @@ export function createNewContextTool(
 				output: [
 					{
 						type: "text",
-						text: "Rolling over to a fresh context window with saved note paths.",
+						text: "Starting a fresh context window.",
 					},
 				],
 				...(nested
@@ -1011,18 +949,10 @@ export function createReminderHook(
 			["error", "length", "aborted"].includes(msg.stopReason)
 		)
 			return;
-		// Roam registers models under a provider Thing ID. The assistant
-		// message may instead carry the transport's pi-ai provider name.
 		const agent = await api.agent(context);
-		const selected = agent.model;
-		const model =
-			selected?.modelId === msg.model
-				? selected
-				: { provider: msg.provider, modelId: msg.model };
-		const size =
-			api.models.getModel(model.provider, model.modelId)?.contextWindow ?? 0;
-		const used = Math.min(size, usedTokens(msg.usage));
-		if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(used)) return;
+		const usage = contextUsage(msg, agent, api.models);
+		if (!usage) return;
+		const { size, used } = usage;
 		const progress = reminderProgress(
 			used,
 			size,

@@ -11,4 +11,16 @@ export const AdvisoryEntry = plugin("howaboua.context").entry<{
 	threshold?: number;
 	observedAt: number;
 }>("advisory");
-export const BoardNoticeEntry = plugin("howaboua.agents.board").entry("notice");
+export type BoardNoticePost = {
+	author: string;
+	channel: string;
+	preview: string;
+};
+/** Entries saved before posts were recorded have no data. */
+export const BoardNoticeEntry = plugin("howaboua.agents.board").entry<{
+	posts: BoardNoticePost[];
+} | null>("notice");
+/** A participant asked an idle swarm member to act. */
+export const BoardWakeEntry = plugin("howaboua.agents.board").entry<{
+	posts: BoardNoticePost[];
+}>("wake");

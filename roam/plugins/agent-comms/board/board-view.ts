@@ -174,6 +174,7 @@ export async function publish(
 	person: ReturnType<typeof reader>,
 	target: Target,
 	text: string,
+	agents: ReadonlyMap<string, ConversationId>,
 	status?: BoardSnapshot["threads"][number]["status"],
 ) {
 	if (main === undefined) throw invalid("args", "Session unavailable");
@@ -200,6 +201,6 @@ export async function publish(
 		...(status ? { status } : {}),
 		text: text.trim() || "Status: open",
 	});
-	await notifySubscribers(tx, boardId, post);
+	await notifySubscribers(tx, boardId, post, agents);
 	return { thread: post.threadId };
 }

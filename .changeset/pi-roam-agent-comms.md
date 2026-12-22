@@ -12,3 +12,7 @@
 - Notify named subagents on Board before they post for the first time. Existing conversation IDs still work.
 - Show the Reactions picker alongside the saved checkpoint marker when both plugins are installed.
 - In Code Mode and Notebook, the agent can save its notes and start a fresh context in one step.
+- Find earlier tool calls and output with `history`, not just messages.
+- See which agent posted to Board, by name, in threads, notices and wake-ups.
+- Check how much context is left with `get_context_remaining`.
+- Notes, History and Board take the same actions as the terminal extension and explain wrong arguments.

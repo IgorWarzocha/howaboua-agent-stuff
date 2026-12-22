@@ -3,6 +3,11 @@ import {
 	THREAD_STATUSES,
 } from "./shared/board-rules.ts";
 import {
+	actionHelp,
+	BOARD_CONTRACT,
+	BOARD_LIST_KINDS,
+} from "./shared/actions.ts";
+import {
 	arr,
 	bool,
 	compile,
@@ -28,7 +33,7 @@ export const BOARD_ACTIONS = [
 	"unsubscribe",
 ] as const;
 
-export const LIST_KINDS = ["threads", "channels", "agents", "boards"] as const;
+export const LIST_KINDS = [...BOARD_LIST_KINDS, "boards"] as const;
 
 export const PiBoardParameters = obj(
 	{ action: opt({ ...oneOf(BOARD_ACTIONS), type: "string" }) },
@@ -71,33 +76,21 @@ export const MUTATIONS = new Set<BoardAction>([
 	"unsubscribe",
 ]);
 
-const reads = ["board"];
-const fields: Record<BoardAction, readonly string[]> = {
-	list: ["of", "channel", "query", "cursor", ...reads],
-	read: ["thread", "full", "cursor", ...reads],
-	search: ["query", "channel", "author", "full", "cursor", ...reads],
-	post: ["channel", "text", "notify"],
-	reply: ["thread", "text", "notify", "channel"],
-	status: ["thread", "status", "text"],
-	subscribe: ["channel", "thread", "agent"],
-	unsubscribe: ["channel", "thread", "agent"],
+const contract = {
+	...BOARD_CONTRACT,
+	fields: {
+		...BOARD_CONTRACT.fields,
+		list: [...BOARD_CONTRACT.fields.list, "board"],
+		read: [...BOARD_CONTRACT.fields.read, "board"],
+		search: [...BOARD_CONTRACT.fields.search, "board"],
+		subscribe: [...BOARD_CONTRACT.fields.subscribe, "agent"],
+		unsubscribe: [...BOARD_CONTRACT.fields.unsubscribe, "agent"],
+	},
+	choices: { ...BOARD_CONTRACT.choices, of: LIST_KINDS },
 };
-
-const hiddenHelpFields: Partial<Record<BoardAction, readonly string[]>> = {
-	reply: ["channel"],
-};
-
-const requiredFields: Partial<Record<BoardAction, readonly string[]>> = {
-	read: ["thread"],
-	post: ["channel", "text"],
-	reply: ["thread", "text"],
-	status: ["thread", "status"],
-};
-
-const fieldChoices: Record<string, readonly string[]> = {
-	of: LIST_KINDS,
-	status: THREAD_STATUSES,
-};
+const fields: Record<BoardAction, readonly string[]> = contract.fields;
+const requiredFields: Partial<Record<BoardAction, readonly string[]>> =
+	contract.required;
 
 const requestValidator = compile(Request);
 
@@ -105,15 +98,7 @@ export function boardActionHelp(
 	action: BoardAction,
 	exclude: readonly string[] = [],
 ) {
-	const hidden = hiddenHelpFields[action] ?? [];
-	return fields[action]
-		.filter((field) => !exclude.includes(field) && !hidden.includes(field))
-		.map((field) => {
-			const choices = fieldChoices[field];
-			const name = choices ? `${field}=${choices.join("|")}` : field;
-			return `${name}${requiredFields[action]?.includes(field) ? "" : "?"}`;
-		})
-		.join(" ");
+	return actionHelp(contract, action, exclude);
 }
 
 function normalizeBoardRequest(value: unknown): unknown {

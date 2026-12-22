@@ -12,7 +12,11 @@ import {
 	untilAborted,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import {
+	conversationId,
+	conversationKey,
+	inputDraft,
+} from "@earendil-works/pi-roam/v1/harness";
 import {
 	admitBySessionAccess,
 	type Conversation,
@@ -54,6 +58,10 @@ import {
 	CommsSettingsKind,
 	type CommsSwitch,
 } from "./contract.ts";
+import {
+	CONTEXT_REMAINING_TOOL,
+	createContextRemainingTool,
+} from "./notes/context-remaining.ts";
 import { createHistoryTool, HISTORY_TOOL } from "./notes/history.ts";
 import {
 	createWindowHook,
@@ -92,6 +100,7 @@ const SWITCH_OF: Readonly<Record<string, CommsSwitch>> = {
 	[NOTES_TOOL]: "notes",
 	[HISTORY_TOOL]: "history",
 	[NEW_CONTEXT_TOOL]: "new-context",
+	[CONTEXT_REMAINING_TOOL]: "notes",
 	[BOARD_TOOL]: "board",
 };
 
@@ -223,12 +232,14 @@ export default defineFacet((host, self) => {
 		() => settings()?.rankedHistorySearch.value ?? false,
 		sharedAgents,
 	);
+	const contextRemainingTool = createContextRemainingTool();
 	const swarmStateTool = createSwarmStateTool(() => bumpRevision(), agents);
 	contribute(host, commsPlugin.id("pcc-tools"), (part) => {
 		part.contribute(PccToolPresentation, {
 			[NOTES_TOOL]: { alias: "notes", exposure: "direct" },
 			[HISTORY_TOOL]: { alias: "history" },
 			[BOARD_TOOL]: { alias: "board" },
+			[CONTEXT_REMAINING_TOOL]: { alias: "get_context_remaining" },
 			[swarmStateTool.name]: { alias: "swarm_state" },
 		});
 	});
@@ -256,6 +267,15 @@ export default defineFacet((host, self) => {
 		getHarness: () => currentHarness?.durable,
 		participants: (tx, board, thread, joining) =>
 			swarmParticipants(tx, board, thread, agents, joining),
+		author: (id) => {
+			const name = [...agents].find(([, agent]) => agent === id)?.[0];
+			return {
+				kind: "conversation",
+				conversation: conversationKey(id),
+				name: name ?? `/${id}`,
+				...(id === mainConversation ? { main: true as const } : {}),
+			};
+		},
 		onChange: bumpRevision,
 	});
 
@@ -312,6 +332,7 @@ export default defineFacet((host, self) => {
 		const baseTools: HarnessTool[] = [
 			notesTool,
 			historyTool,
+			contextRemainingTool,
 			...(use.newWindowRequests.value !== "off" && !disabled.includes("notes")
 				? [
 						createNewContextTool(Date.now, () => ({
@@ -355,7 +376,7 @@ export default defineFacet((host, self) => {
 
 		return {
 			description:
-				"Durable-native virtual notes, conversation history, discussion board, and swarm viewer state.",
+				"Notes that survive a context rollover, conversation history, a shared Board and /swarm state",
 			tools,
 			prompt,
 			again: (refresh) => {
@@ -458,6 +479,7 @@ export default defineFacet((host, self) => {
 								reader(ctx.principal),
 								target,
 								text,
+								agents,
 							),
 						ctx,
 					);
@@ -475,6 +497,7 @@ export default defineFacet((host, self) => {
 								reader(ctx.principal),
 								{ thread },
 								text,
+								agents,
 								status,
 							),
 						ctx,
@@ -632,7 +655,7 @@ export default defineFacet((host, self) => {
 							...reader(ctx.principal),
 							text,
 						});
-						await notifySubscribers(tx, boardId, posted);
+						await notifySubscribers(tx, boardId, posted, agents);
 						return { seq: posted.seq, messageId: posted.messageId };
 					}, ctx);
 					bumpRevision();
@@ -650,6 +673,7 @@ function guarded(
 	inEffect: (thing: string) => boolean,
 ): HarnessTool {
 	const key = SWITCH_OF[tool.name];
+	const name = tool.name.split("__").at(-1);
 	return {
 		...tool,
 		execute: async (args, api, context) => {
@@ -662,21 +686,20 @@ function guarded(
 			}
 			if (!inEffect(held.thing)) {
 				throw forbidden(
-					`comms: ${tool.name} comes from settings no longer in effect`,
+					`${name} comes from Comms settings no longer in effect`,
 				);
 			}
 			const use =
 				held.ref.state.value.kind === "live"
 					? withTicks(held.ref, "use")
 					: undefined;
-			if (use === undefined)
-				throw forbidden(`comms: ${tool.name} is no longer available`);
+			if (use === undefined) throw forbidden(`${name} is no longer available`);
 			if (
 				key !== undefined &&
 				(use.disabled.value.includes(key) ||
 					(key === "new-context" && use.disabled.value.includes("notes")))
 			)
-				throw forbidden(`comms: ${tool.name} is switched off here`);
+				throw forbidden(`${name} is switched off in Comms settings`);
 			return tool.execute(args, api, context);
 		},
 	} as HarnessTool;

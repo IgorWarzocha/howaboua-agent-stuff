@@ -22,6 +22,7 @@ import {
 	type ConversationId,
 	type Cursor,
 	type EntryId,
+	type Message,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	defineTool,
@@ -37,26 +38,33 @@ import {
 	textPageEnd,
 } from "../paging.ts";
 import { jsonResult } from "../result.ts";
+import { callingTool } from "./calls.ts";
+import {
+	allActionHelp,
+	requireAction,
+} from "../shared/agent-comms-core/actions.ts";
 import { ACTION_HELP, HISTORY_DESCRIPTION } from "../shared/tool-copy.ts";
 
-type HistoryItem = {
-	entryId: number;
-	role: "user" | "assistant";
-	snippet: string;
-};
+const HISTORY_CONTRACT = {
+	fields: {
+		list: ["role", "tool_name", "agent", "before", "cursor"],
+		read: ["item_id", "agent", "cursor"],
+		search: ["query", "role", "tool_name", "agent", "before", "cursor"],
+	},
+	required: { read: ["item_id"], search: ["query"] },
+	choices: { role: ["user", "assistant", "tool", "developer"] },
+} as const;
 
-const fields = {
-	list: ["role"],
-	read: ["entryId"],
-	search: ["query", "role", "before"],
-};
+const PREVIEW_CHARS = 1000;
+const itemId = int({ min: 1, max: Number.MAX_SAFE_INTEGER });
 const HistoryParameters = obj({
 	action: opt(oneOf("list", "read", "search")),
 	agent: opt(str({ min: 1, max: 200 })),
-	entryId: opt(int({ min: 1, max: Number.MAX_SAFE_INTEGER })),
+	item_id: opt(itemId),
 	query: opt(str({ max: 500 })),
-	role: opt(oneOf("user", "assistant")),
-	before: opt(int({ min: 1, max: Number.MAX_SAFE_INTEGER })),
+	role: opt(oneOf(...HISTORY_CONTRACT.choices.role)),
+	tool_name: opt(str({ min: 1, max: 200 })),
+	before: opt(itemId),
 	cursor: opt(str({ min: 1, max: 64 })),
 });
 
@@ -116,33 +124,30 @@ export function createHistoryTool(
 						? family.get(args.agent)
 						: undefined;
 			if (owner === undefined) throw new Error("No such shared agent");
-			const action =
-				args.action ?? (args.query === undefined ? undefined : "search");
-			if (!action && Object.keys(args).length)
-				throw new Error("Supply history action or query. {}→actions+args");
-			if (!action) {
-				return jsonResult({
-					...(canShare
-						? {
-								agents: [...family.keys()],
-								sharing: "agent→list, read or search peer conversation",
-							}
-						: {}),
-					actions: {
-						list: "Recent user/assistant entries. Optional role",
-						read: "One entry by entryId",
-						search:
-							"query. Ranked→top 20 before current context. Optional before: exclusive entry ID. Role filter, peer or no prior context→paged literal search",
-					},
-					paging: "has_more→same args + cursor:next_cursor",
-				});
-			}
-			const unexpected = Object.keys(args).find(
-				(key) =>
-					!["action", "agent", "cursor", ...fields[action]].includes(key),
+			const action = requireAction(
+				"history",
+				HISTORY_CONTRACT,
+				args.action === undefined && args.query !== undefined
+					? { ...args, action: "search" }
+					: args,
 			);
-			if (unexpected)
-				throw new Error("history " + action + " does not accept " + unexpected);
+			if (!action)
+				return jsonResult({
+					actions: allActionHelp(HISTORY_CONTRACT),
+					rules: {
+						...(canShare
+							? {
+									agents: [...family.keys()],
+									sharing: "agent→list, read or search peer conversation",
+								}
+							: {}),
+						list: "Newest first. before→items older than that item_id",
+						read: "Whole item. has_more→pass next_cursor",
+						search: getRanked()
+							? "Relevance-ranked messages from before this window, top 20. role or tool_name→literal search of everything, including tool calls and output"
+							: "query alone→search. Literal, including tool calls and output",
+					},
+				});
 			const query = action === "search" ? (args.query?.trim() ?? "") : "";
 			const scope = [
 				"history",
@@ -150,15 +155,17 @@ export function createHistoryTool(
 				action,
 				query,
 				args.role,
-				args.entryId,
+				args.tool_name,
+				args.item_id,
 				args.before,
 			];
 			if (action === "search" && !query)
-				throw new Error("history search requires query");
+				throw new Error("search query must be nonblank");
 			if (
 				action === "search" &&
 				getRanked() &&
 				!args.role &&
+				!args.tool_name &&
 				owner === api.conversationId
 			) {
 				const bounds = await api.commit(async (tx) => {
@@ -186,31 +193,31 @@ export function createHistoryTool(
 						bounds.before,
 						context,
 					);
-					const items = matches.hits.map(({ entry, role, snippet }) => ({
-						entryId: entry,
+					const results = matches.hits.map(({ entry, role, snippet }) => ({
+						item_id: entry,
 						role,
-						snippet,
+						preview: snippet,
 					}));
 					// SearchHistory ranks at most 20 hits. Its before bound cannot advance rank.
 					const cursor = pageCursor(
-						[...scope, bounds.before, items.map((item) => item.entryId)],
+						[...scope, bounds.before, results.map((item) => item.item_id)],
 						args.cursor,
 					);
 					const start =
 						cursor.position === undefined
 							? 0
-							: items.findIndex((item) => item.entryId === cursor.position);
+							: results.findIndex((item) => item.item_id === cursor.position);
 					if (start < 0) throw new Error("Invalid ranked history cursor");
 					return jsonResult(
 						browsePage(
-							items.slice(start),
+							results.slice(start),
 							cursor,
-							"items",
-							(item) => item.entryId,
+							"results",
+							(item) => item.item_id,
 							{
 								ranked_truncated: matches.more,
 								...(matches.more
-									? { hint: "Top 20 only. Set role for paged literal search" }
+									? { hint: "Top 20 only. Set role for literal search" }
 									: {}),
 								incomplete: matches.indexedThrough < bounds.through,
 								before: bounds.before,
@@ -219,25 +226,18 @@ export function createHistoryTool(
 					);
 				}
 			}
-			if (args.before !== undefined)
-				throw new Error(
-					"before requires ranked history search. Use cursor for pagination",
-				);
 			const page = pageCursor(scope, args.cursor);
 			const result = await api.commit(
 				async (tx): Promise<Record<string, JsonValue>> => {
 					if (action === "read") {
-						if (args.entryId === undefined)
-							throw new Error("history read requires entryId");
-						const entry = await tx.entry(args.entryId as EntryId);
-						if (!entry || entry.conversationId !== owner) {
-							throw new Error(`Entry not found: ${args.entryId}`);
-						}
-						const body = entryText(entry);
+						const entry = await tx.entry(args.item_id as EntryId);
+						if (!entry || entry.conversationId !== owner)
+							throw new Error(`Item not found: ${args.item_id}`);
+						const body = historyText(entry);
 						const offset = page.position ?? 0;
 						if (offset && offset >= body.length)
 							throw new Error("Invalid history read cursor");
-						const meta = { entryId: entry.id, kind: entry.kind };
+						const meta = { item_id: entry.id, ...historyMeta(entry) };
 						const available =
 							READ_BYTES -
 							jsonBytes({ ...meta, text: "", ...page.page(body.length) });
@@ -251,40 +251,53 @@ export function createHistoryTool(
 						};
 					}
 					const needle = query.toLowerCase();
-					const items: HistoryItem[] = [];
+					const items: Record<string, JsonValue>[] = [];
+					// The call asking is not history yet, and would match its own query.
+					const asking =
+						owner === api.conversationId
+							? (await callingTool(tx, owner, api.taskId))?.round
+							: undefined;
+					const newest = [
+						args.before && args.before - 1,
+						asking && asking - 1,
+						page.position,
+					].filter((id) => id !== undefined);
 					let cursor: Cursor | undefined;
 					do {
 						const batch = await tx.scanEntries(
 							{
 								conversationId: owner,
 								order: "descending",
-								...(page.position === undefined
-									? {}
-									: { maxEntryId: page.position as EntryId }),
+								...(newest.length
+									? { maxEntryId: Math.min(...newest) as EntryId }
+									: {}),
 							},
 							64,
 							cursor,
 						);
 						for (const entry of batch.items) {
 							if (entry.conversationId !== owner) continue;
-							const role = entryRole(entry);
-							if (!role) continue;
-							if (args.role && role !== args.role) continue;
-							const text = entryText(entry);
+							const meta = historyMeta(entry);
+							if (!meta) continue;
+							if (args.role && meta.role !== args.role) continue;
+							if (args.tool_name && meta.tool_name !== args.tool_name) continue;
+							const text = historyText(entry);
 							if (!text) continue;
 							if (needle && !text.toLowerCase().includes(needle)) continue;
-
 							items.push({
-								entryId: entry.id,
-								role,
-								snippet: snippetOf(text, needle),
+								item_id: entry.id,
+								...meta,
+								preview: previewOf(text, needle),
+								content_chars: text.length,
 							});
 							if (items.length > BROWSE_PAGE_LIMIT) break;
 						}
 						if (items.length > BROWSE_PAGE_LIMIT) break;
 						cursor = batch.next;
 					} while (cursor !== undefined);
-					return browsePage(items, page, "items", (item) => item.entryId);
+					return browsePage(items, page, "results", (item) =>
+						Number(item["item_id"]),
+					);
 				},
 				context,
 			);
@@ -330,13 +343,60 @@ export function entryText(entry: {
 		.join("\n");
 }
 
-function snippetOf(text: string, needle: string): string {
-	const compact = text.replace(/\s+/g, " ").trim();
-	if (!needle)
-		return compact.length > 200 ? `${compact.slice(0, 200)}…` : compact;
-	const idx = compact.toLowerCase().indexOf(needle);
-	if (idx < 0) return compact.slice(0, 200);
-	const start = Math.max(0, idx - 60);
-	const end = Math.min(compact.length, idx + needle.length + 120);
-	return `${start > 0 ? "…" : ""}${compact.slice(start, end)}${end < compact.length ? "…" : ""}`;
+type Recorded = {
+	kind: string;
+	model?: readonly Message[];
+};
+
+/** Everything a model saw or did, except its private reasoning. */
+function historyMeta(entry: Recorded) {
+	const message = entry.model?.[0];
+	switch (message?.role) {
+		case "user":
+			return { role: "user" };
+		case "assistant": {
+			const call = message.content.find((part) => part.type === "toolCall");
+			return {
+				role: "assistant",
+				...(call ? { tool_name: call.name } : {}),
+			};
+		}
+		case "toolResult":
+			return { role: "tool", tool_name: message.toolName };
+		case "system":
+			// Prompt sections and tool declarations are state, not conversation.
+			return message.content ? { role: "developer" } : undefined;
+		default:
+			return undefined;
+	}
+}
+
+function historyText(entry: Recorded) {
+	const content = entry.model?.[0]?.content;
+	if (content === undefined || typeof content === "string")
+		return content ?? "";
+	return content
+		.flatMap((part) => {
+			switch (part.type) {
+				case "text":
+					return part.text;
+				case "toolCall":
+					return JSON.stringify({ tool: part.name, arguments: part.arguments });
+				case "image":
+					return `[image ${part.mimeType}]`;
+				default:
+					return [];
+			}
+		})
+		.join("\n");
+}
+
+/** The start of an item, or the text around a match. */
+function previewOf(text: string, needle: string) {
+	const at = needle ? text.toLowerCase().indexOf(needle) : 0;
+	const start = Math.max(0, at - PREVIEW_CHARS / 4);
+	const end = Math.min(text.length, start + PREVIEW_CHARS);
+	return (
+		(start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "")
+	);
 }

@@ -29,7 +29,13 @@ import {
 import { messages } from "./messages.ts";
 import { BoardPaneView } from "./board/board-pane.tsx";
 import { NotesPaneView } from "./notes/notes-pane.tsx";
-import { AdvisoryEntry, BoardNoticeEntry, WindowEntry } from "./notices.ts";
+import {
+	AdvisoryEntry,
+	BoardNoticeEntry,
+	type BoardNoticePost,
+	BoardWakeEntry,
+	WindowEntry,
+} from "./notices.ts";
 import styles from "./notices.module.css";
 import { commsPlugin } from "./plugin.ts";
 import { CommsSettingsMake, CommsSettingsPanel } from "./settings.tsx";
@@ -58,19 +64,12 @@ export default defineFacet((_host, self) => {
 			</details>
 		);
 	});
-	entryRenderer(self, BoardNoticeEntry, function BoardNotice({ committed }) {
-		const { t } = useMessages(messages);
-		const content = committed?.model?.[0]?.content;
-		if (typeof content !== "string") return null;
-		return (
-			<details className={styles["notice"]}>
-				<summary>
-					{t("boardNotice")} · {content.split(": ", 1)[0]}
-				</summary>
-				{content}
-			</details>
-		);
-	});
+	entryRenderer(self, BoardNoticeEntry, ({ entry }) => (
+		<BoardPosts posts={entry.data?.posts ?? []} />
+	));
+	entryRenderer(self, BoardWakeEntry, ({ entry }) => (
+		<BoardPosts posts={entry.data.posts} />
+	));
 	thingPage(self, CommsSettingsKind, {
 		title: messages.message("kindTitle"),
 		icon: ForumIcon,
@@ -127,6 +126,24 @@ export default defineFacet((_host, self) => {
 
 	self.contribute(Translations, messages.translations);
 });
+
+function BoardPosts({ posts }: { readonly posts: readonly BoardNoticePost[] }) {
+	const { t } = useMessages(messages);
+	const summary = [
+		t("boardNotice"),
+		...new Set(posts.map((post) => post.author + " in #" + post.channel)),
+	].join(" · ");
+	if (!posts.length)
+		return <span className={styles["notice"]}>{t("boardNotice")}</span>;
+	return (
+		<details className={styles["notice"]}>
+			<summary>{summary}</summary>
+			{posts.map((post, at) => (
+				<p key={at}>{post.preview}</p>
+			))}
+		</details>
+	);
+}
 
 function SwarmSlashSource({ query, report }: TextSourceProps) {
 	const { t } = useMessages(messages);
