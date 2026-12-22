@@ -38,8 +38,8 @@ import { ASK_DESCRIPTION, ASK_USAGE } from "./shared/tool-copy.ts";
 
 const instructions = {
 	grill:
-		"/grill: investigate first. Use `ask` only for decisions the user must make. Research between rounds until dismissed. After each round update docs/<short-name>.md: goal, decisions, tradeoffs, rationale, open questions, next steps. On dismissal summarize agreement + link plan. No implementation without explicit approval.",
-	fold: "/fold: supplied material or latest long report/list→one ask call only. One prompt per independent decision; group coupled points. Short titles, evidence, consequences, recommendations, natural choices (findings default: Fix, Defer, Reject). Summarize dispositions briefly; act only within existing authorization.",
+		"/grill: investigate first. Ask only for decisions the user must make. Repeat `ask` until dismissed, researching between rounds as needed. After each round save a usable plan, not a transcript, to docs/<short-name>.md: goal, agreed decisions, tradeoffs, user reasoning, open questions, next steps. On dismissal summarize agreement + link plan by path. MUST NOT implement without explicit approval.",
+	fold: "/fold: present supplied material or latest long report/list only in one `ask` call. One prompt per independent decision; group coupled points. Explanations are context, not decisions. Short titles; preserve concrete evidence, consequences and recommendations in the body. Natural choices (findings default: Fix, Defer, Reject). After responses summarize dispositions briefly; act only within existing authorization.",
 };
 
 const command = /^\/(grill|fold)(?:\s|$)/;

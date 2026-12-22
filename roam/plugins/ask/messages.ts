@@ -8,6 +8,8 @@ export const messages = askPlugin.messages({
 		instructions: (commands: string) => "Loaded instructions for " + commands,
 		answer: "Answer",
 		open: "Review questions",
+		openHandoff: "Review handoff",
+		resume: "Resume agent",
 		comment: "Comment",
 		requestRephrase: "Request a rephrase",
 		rephrase: "Leave blank to request a rephrase",

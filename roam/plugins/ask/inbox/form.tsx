@@ -193,7 +193,12 @@ export function AskForm({
 			</Stack>
 		);
 	}
-	if (compact) return <Button onClick={openSheet}>{t("open")}</Button>;
+	if (compact)
+		return (
+			<Button onClick={openSheet}>
+				{input.handoff ? t("openHandoff") : t("open")}
+			</Button>
+		);
 	const responses: Response[] =
 		draft?.responses ?? input.prompts.map(() => ({ selections: [] }));
 	const valid = !answerBatchProblem(input.prompts, responses, input.allowOther);
@@ -230,7 +235,7 @@ export function AskForm({
 						{t("decline")}
 					</Button>
 					<Button type="submit" disabled={!valid || pending} pending={pending}>
-						{t("submit")}
+						{input.handoff ? t("resume") : t("submit")}
 					</Button>
 				</Stack>
 			</Stack>
