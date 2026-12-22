@@ -1,5 +1,5 @@
 import { Button, Stack } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet } from "@earendil-works/pi-roam/v1";
 import {
 	DrawIcon,
 	ErrorLine,
@@ -14,18 +14,13 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
 import { registerSettings } from "./grok-settings.tsx";
-import {
-	HostedResultsEntry,
-	ImageKind,
-	ImageView,
-	resultsMessages,
-} from "./images.ts";
+import { HostedResultsEntry, ImageKind, ImageView } from "./images.ts";
+import { messages } from "./messages.ts";
 import { sourceUrl } from "./shared/results.ts";
 
 export default defineFacet((_host, self) => {
 	registerSettings(self);
-	self.contribute(Translations, resultsMessages.translations);
-	const title = resultsMessages.message("image");
+	const title = messages.message("image");
 	thingPage(self, ImageKind, {
 		title,
 		icon: DrawIcon,
@@ -41,7 +36,7 @@ export default defineFacet((_host, self) => {
 	});
 	entryRenderer(self, HostedResultsEntry, function Results({ entry }) {
 		const side = useSessionSide();
-		const { t } = useMessages(resultsMessages);
+		const { t } = useMessages(messages);
 		const sources = entry.data.sources
 			.map(sourceUrl)
 			.filter((url) => url !== undefined);
@@ -80,7 +75,7 @@ export default defineFacet((_host, self) => {
 	});
 });
 function ImageScreen({ held, thing }: ThingViewProps<typeof ImageKind>) {
-	const { t } = useMessages(resultsMessages);
+	const { t } = useMessages(messages);
 	const read = held.can.read;
 	const { overlap, error } = useAction(held);
 	const [original, setOriginal] = useState<{

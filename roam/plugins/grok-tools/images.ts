@@ -9,16 +9,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { grokPlugin } from "./plugin.ts";
 import type { HostedResults } from "./shared/results.ts";
-export const resultsMessages = grokPlugin.messages({
-	en: {
-		image: "Grok image",
-		read: "Read image",
-		download: "Download original",
-		sources: "Sources",
-		open: "Open image",
-		failed: "Could not display this image.",
-	},
-});
+import { messages } from "./messages.ts";
 export const ImageView = grokPlugin.view("image");
 export const ImageData = obj({
 	format: oneOf("jpg", "png", "webp"),
@@ -32,7 +23,7 @@ export const ImageKind = grokPlugin.thing("image", {
 	methods: { readImage: method(obj({}), ImageData) },
 	ticks: {
 		read: {
-			label: resultsMessages.message("read"),
+			label: messages.message("read"),
 			gives: ["readImage"],
 			atLeast: viewer,
 		},

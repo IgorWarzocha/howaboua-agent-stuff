@@ -10,5 +10,11 @@ export const messages = grokPlugin.messages({
 		signInAgainAction: "Sign in again",
 		signedIn: "Signed in · subscription",
 		status: "Status",
+		image: "Grok image",
+		read: "Read image",
+		download: "Download original",
+		sources: "Sources",
+		open: "Open image",
+		failed: "Could not display this image.",
 	},
 });
