@@ -21,6 +21,7 @@
     "extension-design",
     "harness-checklist",
     "instruction-calibration",
+    "pi-roam-management",
     "prompt-caching",
     "README.md",
     "LICENSE"
@@ -32,6 +33,7 @@
       "./extension-design",
       "./harness-checklist",
       "./instruction-calibration",
+      "./pi-roam-management",
       "./prompt-caching"
     ]
   },

@@ -15,6 +15,7 @@ Pi discovers these skills after installation:
 - `extension-design` chooses the smallest useful Pi surface.
 - `harness-checklist` audits the complete working environment without rebuilding native capabilities.
 - `instruction-calibration` compares instruction changes with visible agent behavior.
+- `pi-roam-management` locates the Pi Roam setting that controls a feature and checks its effect on people and agents.
 - `prompt-caching` traces rendered request prefixes, cache lanes, and compaction boundaries.
 
 Install it when you build or investigate an agent harness.
