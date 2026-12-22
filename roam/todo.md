@@ -17,6 +17,12 @@ Compare the active code paths, not just the settings screens. For each differenc
 - [ ] **Sites:** check local project operations and remote management separately. Verify account changes and expired discovery sessions.
 - [ ] **GitHub Watch:** check live transient failures, resuming paused watches, notice delivery and concurrent feedback without duplicate wakes.
 
+- [ ] **MCP:** try it with a real server that signs in, from an HTTPS page and from this device, and with PCC in Code and Notebook. Then decide what to do about the gaps below.
+  - Servers' prompts aren't offered. The terminal has them as commands.
+  - Agents can't ask for a sign-in; the built-in MCP servers can.
+  - Device policy can't restrict which servers these reach, as it can for the built-in ones.
+  - Servers in `mcp.json` stay with the built-in plugin.
+
 ## Agent-facing text pass, both hosts
 
 - [x] **Stop telling agents what harness they run in.** They don't care. Go through everything a model reads: tool descriptions and errors, prompt sections, notices, handoffs, summaries and voice prompts, in `shared/`, `roam/plugins/*` and `pi/extensions/*`. Say "you" first. Drop Pi, Roam, Durable and plugin names, and Code or Notebook Mode where the agent can't act on it. Known spots: the voice prompts and progress updates ("connected Pi agent", "Pi progress", "Pi has it too"), the voice context summary prompt ("the current Pi conversation") and Shepherdr's tool text.

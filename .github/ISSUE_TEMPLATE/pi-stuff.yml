@@ -31,6 +31,7 @@ body:
         - pi-codex-imagegen
         - pi-codex-web-run
         - pi-github-watch
+        - pi-mcp
         - pi-gpt-switcher
         - pi-agent-comms
         - pi-pet

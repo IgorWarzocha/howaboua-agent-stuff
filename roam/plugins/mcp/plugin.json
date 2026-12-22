@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.mcp",
+	"version": "0.1.0",
+	"title": "MCP",
+	"description": "MCP servers with tasks, events, skills, apps and questions for you.",
+	"icon": "lan",
+	"requires": ["pi.harness", "pi.sessions", "pi.secrets"]
+}

@@ -23,6 +23,7 @@ Extensions and skills for longer, more useful Pi sessions. Install a general-pur
 | [Shepherdr](./pi/extensions/shepherdr)                     | Coordinate Pi agents across a Herdr fleet                                 |
 | [Agent Comms](./pi/extensions/agent-comms)                 | Session notes, context rollover and shared agent boards                   |
 | [Pi Ask](./pi/extensions/ask)                              | Interactive questions, decisions and human handoffs                       |
+| [Pi MCP](./pi/extensions/mcp)                              | Current MCP in Pi: tasks, events, skills, apps and questions from servers |
 | [Pi Live Voice](./pi/extensions/live-voice)                          | Realtime voice (OpenAI and Grok), dictation and LAN remote control for Pi |
 | [Pi Sandbox](./pi/extensions/sandbox)                      | Persistent local VMs and app previews                                     |
 

@@ -15,6 +15,7 @@
 | [Codex Web Run](./plugins/codex-web-run/)    | Search the web and images, open pages, follow links and find text with Codex       |
 | [ChatGPT Sites](./plugins/chatgpt-sites/)    | Manage and deploy ChatGPT Sites from local Git projects                            |
 | [Browser](./plugins/browser/)                | Control Chromium and follow the agent’s tab in a live pane                         |
+| [MCP](./plugins/mcp/)                        | MCP servers with questions, background tasks, events, skills and inline apps       |
 | [GitHub Watch](./plugins/github-watch/)      | Track pull requests, issues and Actions runs from the conversation                 |
 | [Imagegen](./plugins/codex-imagegen/)        | Generate and edit images with Codex OAuth or the OpenAI Images API                 |
 

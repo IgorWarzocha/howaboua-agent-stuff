@@ -26,6 +26,7 @@ vault/
 /pi/extensions/github-watch/src/shared/
 /pi/extensions/google-interactions-provider-beta/src/shared/
 /pi/extensions/grok-tools/src/shared/
+/pi/extensions/mcp/src/shared/
 /pi/extensions/reactions/src/shared/
 /pi/extensions/subdir-agents/src/shared/
 /pi/extensions/codex-wire/src/shared/

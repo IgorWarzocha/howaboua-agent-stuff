@@ -13,6 +13,7 @@ const paired = [
 	"google-interactions-provider-beta",
 	"grok-tools",
 	"live-voice",
+	"mcp",
 	"reactions",
 	"subdir-agents",
 ];
@@ -76,5 +77,7 @@ const terminalVoice = new Set([
 export function stageSharedPath(workspace, path) {
 	// Roam ships the Codex transport as one bundle, built from this source.
 	if (workspace === "roam/plugins/codex-provider") return path !== "transport";
+	// Roam doesn’t offer MCP servers’ prompts yet.
+	if (workspace === "roam/plugins/mcp") return path !== "prompts.ts";
 	return workspace !== "roam/plugins/live-voice" || !terminalVoice.has(path);
 }

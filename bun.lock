@@ -10,6 +10,7 @@
         "@earendil-works/pi-agent-core": "1.11.0",
         "@earendil-works/pi-ai": "1.11.0",
         "@earendil-works/pi-coding-agent": "1.11.0",
+        "@earendil-works/pi-mcp": "1.11.0",
         "@earendil-works/pi-roam": "1.11.0",
         "@earendil-works/pi-schema": "1.11.0",
         "@earendil-works/pi-tui": "1.11.0",
@@ -555,6 +556,33 @@
         "@earendil-works/pi-tui": ">=1.11.0",
       },
     },
+    "pi/extensions/mcp": {
+      "name": "@howaboua/pi-mcp",
+      "version": "0.0.0",
+      "dependencies": {
+        "@earendil-works/pi-mcp": "1.11.0",
+        "@earendil-works/pi-schema": "1.11.0",
+        "yaml": "2.9.1",
+      },
+      "devDependencies": {
+        "@earendil-works/pi-ai": "1.11.0",
+        "@earendil-works/pi-coding-agent": "1.11.0",
+        "@earendil-works/pi-tui": "1.11.0",
+        "@howaboua/pi-codex-conversion": "5.5.0",
+        "@types/node": "26.6.12",
+        "oxfmt": "0.79.0",
+        "typescript": "7.0.2",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-ai": ">=1.11.0",
+        "@earendil-works/pi-coding-agent": ">=1.11.0",
+        "@earendil-works/pi-tui": ">=1.11.0",
+        "@howaboua/pi-codex-conversion": ">=5.5.0",
+      },
+      "optionalPeers": [
+        "@howaboua/pi-codex-conversion",
+      ],
+    },
     "pi/extensions/observatory": {
       "name": "@howaboua/pi-observatory",
       "version": "0.0.7",
@@ -953,6 +981,25 @@
         "@earendil-works/pi-roam": "^1.11.0",
       },
     },
+    "roam/plugins/mcp": {
+      "name": "@howaboua/pi-roam-mcp",
+      "version": "0.1.0",
+      "dependencies": {
+        "yaml": "2.9.1",
+      },
+      "devDependencies": {
+        "@earendil-works/elanor-react": "0.3.0",
+        "@earendil-works/pi-mcp": "1.11.0",
+        "@earendil-works/pi-roam": "1.11.0",
+        "@types/node": "26.6.12",
+        "@types/react": "19.2.14",
+        "react": "19.3.0",
+        "tsrs": "7.1.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+    },
     "roam/plugins/reactions": {
       "name": "@howaboua/pi-roam-reactions",
       "version": "0.1.0",
@@ -1301,6 +1348,8 @@
 
     "@howaboua/pi-live-voice": ["@howaboua/pi-live-voice@workspace:pi/extensions/live-voice"],
 
+    "@howaboua/pi-mcp": ["@howaboua/pi-mcp@workspace:pi/extensions/mcp"],
+
     "@howaboua/pi-observatory": ["@howaboua/pi-observatory@workspace:pi/extensions/observatory"],
 
     "@howaboua/pi-pet": ["@howaboua/pi-pet@workspace:pi/extensions/pet"],
@@ -1334,6 +1383,8 @@
     "@howaboua/pi-roam-grok-tools": ["@howaboua/pi-roam-grok-tools@workspace:roam/plugins/grok-tools"],
 
     "@howaboua/pi-roam-live-voice": ["@howaboua/pi-roam-live-voice@workspace:roam/plugins/live-voice"],
+
+    "@howaboua/pi-roam-mcp": ["@howaboua/pi-roam-mcp@workspace:roam/plugins/mcp"],
 
     "@howaboua/pi-roam-plugins-workspace": ["@howaboua/pi-roam-plugins-workspace@workspace:roam"],
 

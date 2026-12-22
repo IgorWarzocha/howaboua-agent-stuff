@@ -49,6 +49,7 @@ Install `pi-codex-guardian` separately for tool-call approval reviews. It requir
 | [`pi-google-interactions-provider-beta`](../pi/extensions/google-interactions-provider-beta) | Google AI Studio and Google AI Ultra Interactions provider for Gemini 4 with `view_media` and cached system updates |
 | [`pi-grok-tools`](../pi/extensions/grok-tools) | Web browsing, image understanding and image generation with a Grok subscription |
 | [`pi-github-watch`](../pi/extensions/github-watch) | Opt-in notifications when GitHub issue or pull request comments arrive |
+| [`pi-mcp`](../pi/extensions/mcp) | Current MCP in Pi: tasks, events, skills, apps and questions from servers |
 | [`pi-gpt-switcher`](../pi/extensions/gpt-switcher) | `/sol`, `/terra`, `/luna` and `/astra` shortcuts for Codex models with configurable reasoning defaults |
 | [`pi-codex-imagegen`](../pi/extensions/codex-imagegen) | Codex image generation and editing in normal Pi, Code Mode, and Notebook Mode |
 | [`pi-observatory`](../pi/extensions/observatory) | Local session usage and outcome dashboard, custom collectors and on-demand agent investigations |

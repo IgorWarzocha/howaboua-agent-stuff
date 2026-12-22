@@ -1,0 +1,8 @@
+- Pi's exported `createMcpExtension` owns `mcp.json`, OAuth, exposure, `/mcp` and tool registration. Don't rebuild any of it here. `src/transport.ts` is the seam: Pi sees a plain 2025-11-25 server, the shared connection speaks to the real one.
+- `src/mcp-client.ts` gives the shared code its MCP client; Roam's plugin gives it the running Pi's.
+- Pi bundles its own copy of pi-mcp, so `instanceof` never matches across the seam. Let errors of Pi's auth provider reject `send()` untouched: they are how Pi learns a sign-in is needed. Handle every other transport failure in `shared/mcp/connection.ts`.
+- Register session handlers before `createMcpExtension`: its `session_start` connects the servers.
+- Pi gives up on a silent tool call. The transport reports progress while one runs; the connection keeps the real time limit and stops it while the person answers.
+- Text from servers reaches the agent tagged with the server's configured name, never as developer or system instructions.
+- The app page, the sandbox and each server's apps need different origins. Don't merge their listeners.
+- Protocol behaviour belongs in `shared/mcp`. Check it against the published spec and the official SDK's server, over HTTP and stdio.
