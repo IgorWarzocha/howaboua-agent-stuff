@@ -31,9 +31,8 @@ export default defineFacet((_host, self) => {
 		...preferences.translations,
 	]);
 	for (const item of Object.values(commands)) command(self, item);
-	// On phones the other slots can move into More, which unmounts on pick.
 	composerPart(self, {
-		slot: "below",
+		slot: "controls",
 		part: voicePlugin.id("controls"),
 		component: VoiceComposer,
 	});

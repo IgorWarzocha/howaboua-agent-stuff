@@ -6,7 +6,7 @@ Talk to Pi or dictate text into the Roam composer. Open Roam over HTTPS or on lo
 pi-roam plugin install npm:@howaboua/pi-roam-live-voice
 ~~~
 
-Select the provider beside **Dictate** to open **Live Voice** settings. Each person has their own preferences. Changes apply the next time you start.
+Select the gear beside the microphone to open **Live Voice** settings. Each person has their own preferences. Changes apply the next time you start.
 
 | Provider | Calls | Dictation |
 | --- | --- | --- |
@@ -18,13 +18,13 @@ The session’s agent needs permission to use a matching provider in Roam. Use a
 
 ## Speak to Pi
 
-Choose **Voice call** or press **Ctrl+Alt+Space**. The call shares recent conversation text by default. Turn off **Share recent conversation** before starting if you want to omit it. When you ask Pi to do work, the voice assistant can send a task as you to this conversation and speak the answer. Ending the call stops audio, not work Pi has already accepted.
+Select the waveform beside Send or press **Ctrl+Alt+Space**. The call shares recent conversation text by default. Turn off **Share recent conversation** before starting if you want to omit it. When you ask Pi to do work, the voice assistant can send a task as you to this conversation and speak the answer. Ending the call stops audio, not work Pi has already accepted.
 
 Use **Ctrl+Alt+M** to mute or unmute. With Gemini’s manual activity detection, unmute to speak and mute to submit your turn. **Silence speaker** stops playback without muting the microphone. Use **End call** to hang up.
 
 ## Dictate a draft
 
-Choose **Dictate**, speak, then choose **Finish**. Or hold **Ctrl+Alt+D** and release it to finish. Switch to **Press to start and stop** in Live Voice settings to use the shortcut as a toggle. Roam’s keyboard shortcut settings let you change the keys.
+Select the microphone, speak, then select the checkmark to finish. Or hold **Ctrl+Alt+D** and release it to finish. Switch to **Press to start and stop** in Live Voice settings to use the shortcut as a toggle. Roam’s keyboard shortcut settings let you change the keys.
 
 Finishing inserts text without sending the draft. **Cancel** discards the recording. Dictation does not share conversation history or the existing draft. With Gemini you can enable **Smart dictation** for cleanup or add a custom vocabulary for names and phrases.
 

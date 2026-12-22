@@ -1,8 +1,11 @@
-import { Button, ButtonLink } from "@earendil-works/elanor-react";
+import { AudioIcon, VoiceButton } from "./icons.tsx";
 import {
 	type Access,
 	ErrorLine,
 	SettingsIcon,
+	CheckIcon,
+	CloseIcon,
+	StopCircleIcon,
 	useAction,
 	useCommand,
 	useCommandKeys,
@@ -156,38 +159,42 @@ export function VoiceControls({
 	);
 
 	if (idle) {
-		const provider = VOICE_PROVIDER_LABELS[settings.provider];
+		const settingsLabel = t(
+			"settings",
+			VOICE_PROVIDER_LABELS[settings.provider],
+		);
 		return (
 			<>
-				<Button
-					hierarchy="tertiary"
-					density="compact"
-					title={voiceKey ?? undefined}
-					onClick={call}
+				{error && (
+					<span className={styles["detail"]}>
+						<ErrorLine text={error} />
+					</span>
+				)}
+				<VoiceButton
+					label={settingsLabel}
+					nativeButton={false}
+					render={
+						<a
+							aria-label={settingsLabel}
+							href={href(
+								MeModalRoute,
+								meRoute.format({ kind: "section", name: "live-voice" }),
+							)}
+						/>
+					}
 				>
-					{t("call")}
-				</Button>
-				<Button
-					hierarchy="tertiary"
-					density="compact"
-					title={dictateKey ?? undefined}
+					<SettingsIcon />
+				</VoiceButton>
+				<VoiceButton
+					label={t("dictate")}
+					shortcut={dictateKey}
 					onClick={dictate}
 				>
-					{t("dictate")}
-				</Button>
-				<ButtonLink
-					hierarchy="tertiary"
-					density="compact"
-					aria-label={t("settings", provider)}
-					iconStart={<SettingsIcon />}
-					href={href(
-						MeModalRoute,
-						meRoute.format({ kind: "section", name: "live-voice" }),
-					)}
-				>
-					{provider}
-				</ButtonLink>
-				{error && <ErrorLine text={error} />}
+					<AudioIcon kind="mic" />
+				</VoiceButton>
+				<VoiceButton label={t("call")} shortcut={voiceKey} onClick={call}>
+					<AudioIcon kind="waveform" />
+				</VoiceButton>
 			</>
 		);
 	}
@@ -200,56 +207,68 @@ export function VoiceControls({
 	} as const;
 	return (
 		<>
-			<output className={styles["status"]}>{t(status[phase])}</output>
+			{(notice || preview) && (
+				<div ref={previewBox} className={styles["detail"]} dir="auto">
+					{preview || notice}
+				</div>
+			)}
+			<output
+				className={styles["indicator"]}
+				data-state={muted ? "muted" : phase}
+				aria-label={t(status[phase])}
+				title={t(status[phase])}
+			/>
 			{paused && phase !== "finishing" && (
-				<Button density="compact" onClick={() => active.current?.resume()}>
-					{t("resume")}
-				</Button>
+				<VoiceButton
+					label={t("resume")}
+					semantic="information"
+					onClick={() => active.current?.resume()}
+				>
+					<AudioIcon kind="resume" />
+				</VoiceButton>
 			)}
 			{phase === "call" ? (
 				<>
-					<Button
-						hierarchy="secondary"
-						density="compact"
-						title={muteKey ?? undefined}
+					<VoiceButton
+						label={t(muted ? "unmuteMic" : "muteMic")}
+						shortcut={muteKey}
+						aria-pressed={muted}
 						onClick={mute}
 					>
-						{t(muted ? "unmuteMic" : "muteMic")}
-					</Button>
-					<Button hierarchy="tertiary" density="compact" onClick={silence}>
-						{t(silenced ? "sound" : "silence")}
-					</Button>
-					<Button
-						hierarchy="secondary"
+						<AudioIcon kind="mic" off={muted} />
+					</VoiceButton>
+					<VoiceButton
+						label={t(silenced ? "sound" : "silence")}
+						aria-pressed={silenced}
+						onClick={silence}
+					>
+						<AudioIcon kind="speaker" off={silenced} />
+					</VoiceButton>
+					<VoiceButton
+						label={t("stop")}
 						semantic="negative"
-						density="compact"
-						title={voiceKey ?? undefined}
+						shortcut={voiceKey}
 						onClick={stop}
 					>
-						{t("stop")}
-					</Button>
+						<StopCircleIcon />
+					</VoiceButton>
 				</>
 			) : (
 				<>
+					<VoiceButton label={t("abort")} onClick={stop}>
+						<CloseIcon />
+					</VoiceButton>
 					{dictating && (
-						<Button
-							density="compact"
-							title={dictateKey ?? undefined}
+						<VoiceButton
+							label={t("finish")}
+							shortcut={dictateKey}
+							semantic="positive"
 							onClick={finish}
 						>
-							{t("finish")}
-						</Button>
+							<CheckIcon />
+						</VoiceButton>
 					)}
-					<Button hierarchy="tertiary" density="compact" onClick={stop}>
-						{t("abort")}
-					</Button>
 				</>
-			)}
-			{notice && <output className={styles["detail"]}>{notice}</output>}
-			{preview && (
-				<div ref={previewBox} className={styles["detail"]} dir="auto">
-					{preview}
-				</div>
 			)}
 		</>
 	);
