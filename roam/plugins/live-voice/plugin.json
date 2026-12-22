@@ -1,0 +1,15 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.live-voice",
+	"version": "0.1.0",
+	"title": "Live Voice",
+	"description": "Talk to Pi or dictate into the composer with OpenAI, Grok or Gemini.",
+	"icon": "forum",
+	"requires": [
+		"pi.harness",
+		"pi.sessions",
+		"pi.preferences",
+		"pi.transcript",
+		"pi.providers"
+	]
+}

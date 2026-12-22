@@ -1,0 +1,105 @@
+import {
+	AssistantEntry,
+	type Context,
+	uuidv7,
+} from "@earendil-works/pi-roam/v1";
+import {
+	type ConversationKey,
+	INPUT_ENTRY,
+	inputAuthor,
+	type InputAuthor,
+	saidParts,
+} from "@earendil-works/pi-roam/v1/harness";
+import type {
+	Conversation,
+	EntryRecord,
+	SubmissionId,
+} from "@earendil-works/pi-roam/v1/worker";
+import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import type { VoiceSession } from "./provider.ts";
+
+function reply(entry: EntryRecord | undefined) {
+	if (!entry || !AssistantEntry.is(entry)) return "";
+	const message = entry.model?.[0];
+	if (
+		message?.role !== "assistant" ||
+		(message.stopReason !== "stop" && message.stopReason !== "length")
+	)
+		return "";
+	return message.content
+		.map((part) => (part.type === "text" ? part.text : ""))
+		.join("")
+		.trim();
+}
+
+// Only what people said and Pi answered. Never expand mentions, tools or thinking.
+export async function recentConversation(target: Conversation, ctx: Context) {
+	return target.commit(async (tx) => {
+		const { items } = await tx.scanEntries(
+			{ conversationId: target.id, order: "descending" },
+			32,
+		);
+		const parts: string[] = [];
+		for (const entry of items) {
+			if (entry.kind === "pi.reset") break;
+			const answer = reply(entry);
+			if (answer) parts.push("Pi: " + answer.slice(0, 2000));
+			else if (
+				entry.kind === INPUT_ENTRY &&
+				inputAuthor(entry)?.kind === "person"
+			) {
+				const message = entry.model?.[0];
+				if (message?.role !== "user" || !Array.isArray(message.content))
+					continue;
+				const text = saidParts(message.content, entry)
+					.map((part) => (part.type === "text" ? part.text : ""))
+					.join("")
+					.trim();
+				if (text) parts.push("Person: " + text.slice(0, 2000));
+			}
+			if (parts.length === 8) break;
+		}
+		return parts.reverse().join("\n").slice(-6000);
+	}, ctx);
+}
+
+async function answerFor(open: OpenHarness, id: SubmissionId, ctx: Context) {
+	const handle = await open.durable.submission(id, ctx);
+	const result = await handle?.wait(ctx);
+	if (result?.type !== "input" || result.status !== "done")
+		return "Pi did not complete the request. Check the conversation.";
+	const text = await open.durable.commit(
+		async (tx) => reply(await tx.entry(result.answer)),
+		ctx,
+	);
+	return text || "Pi finished without a text answer. Check the conversation.";
+}
+
+export function taskDelivery(
+	open: OpenHarness,
+	conversation: ConversationKey,
+	author: InputAuthor,
+	ctx: Context,
+	active: () => VoiceSession | undefined,
+) {
+	let pending = 0;
+	return async (text: string, delegationId?: string) => {
+		if (!active() || !text.trim() || text.length > 100000)
+			throw new Error("Voice task unavailable");
+		const id = await open.submit(
+			conversation,
+			{ author, text, requestId: uuidv7() },
+			ctx,
+		);
+		// The submission belongs to the conversation even if the caller hangs up.
+		// Cancel only our wait. Correlate by submission, never the latest reply.
+		if (++pending === 1) active()?.busy?.(true);
+		void answerFor(open, id, ctx)
+			.catch(() => "Check the conversation for Pi’s answer.")
+			.then((answer) => {
+				if (--pending === 0) active()?.busy?.(false);
+				active()?.outcome?.(answer, delegationId);
+			});
+		return "Pi accepted the request.";
+	};
+}

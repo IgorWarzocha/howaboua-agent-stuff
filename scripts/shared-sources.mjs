@@ -12,6 +12,7 @@ const paired = [
 	"github-watch",
 	"google-interactions-provider-beta",
 	"grok-tools",
+	"live-voice",
 	"reactions",
 	"subdir-agents",
 ];
@@ -42,6 +43,8 @@ for (const name of paired) {
 			sources.set("shared/agent-comms-core", "agent-comms-core");
 		if (host === "roam/plugins" && name === "codex-provider")
 			sources.set("shared/codex-audio", "codex-audio");
+		if (host === "roam/plugins" && name === "live-voice")
+			sources.set("shared/codex-auth", "codex-auth");
 		sharedSources.set(host + "/" + name, sources);
 	}
 }
@@ -50,13 +53,27 @@ sharedSources.set(
 	"pi/extensions/codex-wire",
 	new Map([["shared/codex-audio", ""]]),
 );
-sharedSources.set(
-	"pi/extensions/live-voice",
-	new Map([["shared/live-voice", ""]]),
-);
 
 export function sharedTarget(dir) {
 	// Live Voice's src/shared contains authored Pi adapters, never staging output.
 	if (dir === "pi/extensions/live-voice") return "src/voice-core";
 	return dir.startsWith("roam/plugins/") ? "shared" : "src/shared";
+}
+
+// Roam owns browser media directly. The terminal's LAN relay, native clips,
+// device helpers and cross-host transfers are not part of its plugin.
+const terminalVoice = new Set([
+	"browser/microphone-buffer-worklet.ts",
+	"browser/playback-drain.ts",
+	"clips/wav.ts",
+	"microphone-level.ts",
+	"native-audio.ts",
+	"openai/handoff-wire.ts",
+	"openai/helper-protocol.ts",
+	"openai/playback-settlement.ts",
+	"pcm-handoff",
+]);
+
+export function stageSharedPath(workspace, path) {
+	return workspace !== "roam/plugins/live-voice" || !terminalVoice.has(path);
 }

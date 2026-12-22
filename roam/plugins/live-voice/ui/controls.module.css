@@ -1,0 +1,13 @@
+.status,
+.detail {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	align-self: center;
+}
+.detail {
+	flex-basis: 100%;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	max-block-size: 4.5em;
+	overflow: auto;
+}

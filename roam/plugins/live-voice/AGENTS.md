@@ -1,0 +1,3 @@
+- Give each recording a fresh VoiceChannel. A Chord hold can outlive the composer. Never restart a provider or resubmit a task on reattachment.
+- The session worker owns provider credentials. Keep authorization and reconnects on the same held provider. Only the browser owns device access.
+- Match spoken outcomes by Durable submission and, for Live models, delegation ID. Ending a call cancels the wait, not the accepted submission.

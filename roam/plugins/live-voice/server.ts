@@ -1,0 +1,28 @@
+import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { Http } from "@earendil-works/pi-roam/v1/server";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { audioWorkletPath } from "./plugin.ts";
+import { LAN_VOICE_AUDIO_WORKLET } from "./shared/browser/audio-worklet.ts";
+import { LiveVoicePreference } from "./settings.ts";
+
+export default defineFacet((_host, self) => {
+	self.contribute(Preferences, [LiveVoicePreference]);
+	// Roam's CSP disallows blob scripts. Allow only this immutable program,
+	// never a path prefix or content supplied by a caller.
+	const source = new TextEncoder().encode(LAN_VOICE_AUDIO_WORKLET);
+	self.contribute(Http, {
+		scripts: [audioWorkletPath],
+		routes: {
+			["GET " + audioWorkletPath]: {
+				public: true,
+				handler: async () => ({
+					kind: "bytes",
+					mime: "text/javascript",
+					size: source.length,
+					read: async (offset, length) =>
+						source.subarray(offset, offset + length),
+				}),
+			},
+		},
+	});
+});
