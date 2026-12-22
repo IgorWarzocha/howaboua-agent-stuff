@@ -4,7 +4,7 @@
 
 - Codex now uses the active Notes window for developer messages and compaction, even when the provider loads before Agent Comms.
 - Branch summaries no longer resend recordings referenced in the conversation to Astra.
-- Codex reports a stalled tool call after 30 seconds without argument progress. It does not run or replay the incomplete call.
+- Codex stops waiting after 30 seconds without tool progress, including when the call arrives but the response never finishes. An interrupted proposal is not replayed.
 - Codex V2 still reads custom text notes during compaction, but they no longer take space reserved for verbatim user messages.
 - Automatically redeem expiring Codex reset credits 5, 15, 30 or 60 minutes before expiry. Choose Pi while it's running or System to schedule jobs that can run after Pi closes. Off by default.
 - While Persistent mode is active on a GPT-6.3 Astra session, incompatible Agent Comms `new_context({ role })` handoffs are filtered and blocked and `/mode` switches keep the live Persistent session on Astra. Running `/persistent` from another model switches the session to GPT-6.3 Astra automatically.

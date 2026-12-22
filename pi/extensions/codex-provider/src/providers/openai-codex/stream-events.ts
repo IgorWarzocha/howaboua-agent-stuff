@@ -413,18 +413,20 @@ export async function* guardToolArgumentProgress(
 	const pending = new Set<number>();
 	function progressed(event: StreamEventShape): boolean {
 		const index = event["output_index"];
+		const tool =
+			event.item?.type === "function_call" ||
+			event.item?.type === "custom_tool_call";
+		// Some endpoints send the complete item without a preceding added event.
+		if (event.type === "response.output_item.done" && tool) {
+			if (typeof index === "number") pending.delete(index);
+			return true;
+		}
 		if (typeof index !== "number") return false;
 		switch (event.type) {
 			case "response.output_item.added":
-				if (
-					event.item?.type !== "function_call" &&
-					event.item?.type !== "custom_tool_call"
-				)
-					return false;
+				if (!tool) return false;
 				pending.add(index);
 				return true;
-			case "response.output_item.done":
-				return pending.delete(index);
 			case "response.function_call_arguments.delta":
 			case "response.custom_tool_call_input.delta":
 				return (
@@ -442,14 +444,24 @@ export async function* guardToolArgumentProgress(
 		for await (const event of read(signal)) {
 			if (progressed(event)) {
 				clearTimeout(timer);
-				if (pending.size) timer = setTimeout(() => stalled.abort(), limit);
+				// item.done finalises the arguments, not the generation. Durable
+				// still cannot execute the proposal until response.completed.
+				timer = setTimeout(() => stalled.abort(), limit);
+			} else if (
+				!pending.size &&
+				event.type === "response.output_item.added" &&
+				(event.item?.type === "reasoning" || event.item?.type === "message")
+			) {
+				clearTimeout(timer);
 			}
 			yield event;
 		}
 	} catch (error) {
 		if (stalled.signal.aborted && !caller?.aborted)
 			throw new CodexProtocolError(
-				"The model stopped sending tool arguments for " +
+				(pending.size
+					? "The model stopped sending tool arguments for "
+					: "The model did not finish its tool response for ") +
 					limit / 1000 +
 					" seconds. The incomplete call was not run or replayed.",
 			);

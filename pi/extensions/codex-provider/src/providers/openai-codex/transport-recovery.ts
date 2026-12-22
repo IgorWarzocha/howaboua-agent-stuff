@@ -97,6 +97,15 @@ export function createCodexTransportStream<TApi extends Api>(
 	const request = new CodexTransportRequest(model, context, options, deps);
 	const { preferredTransport, effectiveTransport, effectiveOptions } = request;
 	const stream = createAssistantMessageEventStream();
+	// The consumer retains partial tool calls while we retry. A new attempt
+	// cannot retract those proposals and would restart the idle deadline.
+	let proposedTool = false;
+	const progress: Pick<AssistantMessageEventStream, "push"> = {
+		push(event) {
+			if (event.type === "toolcall_start") proposedTool = true;
+			stream.push(event);
+		},
+	};
 
 	// The returned event stream owns completion and error delivery.
 	void (async () => {
@@ -127,6 +136,18 @@ export function createCodexTransportStream<TApi extends Api>(
 				failure: codexDiagnosticsFailure(error),
 			});
 		};
+		function checkToolInterruption(
+			transport: "websocket" | "sse",
+			error: unknown,
+		) {
+			if (!proposedTool) return;
+			recordFailure(transport, error);
+			if (error instanceof CodexProtocolError) throw error;
+			throw new NonRetryableProviderError(
+				"Codex stopped before the tool response finished. No tool was run or replayed.",
+				{ cause: error },
+			);
+		}
 		try {
 			const {
 				accountId,
@@ -189,7 +210,7 @@ export function createCodexTransportStream<TApi extends Api>(
 							{
 								push(event) {
 									websocketOutputEmitted = true;
-									stream.push(event);
+									progress.push(event);
 								},
 							},
 							model,
@@ -243,6 +264,7 @@ export function createCodexTransportStream<TApi extends Api>(
 					} catch (error) {
 						timing.finish(callerSignal?.aborted ? "aborted" : "failed");
 						if (callerSignal?.aborted) throw error;
+						checkToolInterruption("websocket", error);
 						if (audio && (await retryAudio(error, "websocket"))) continue;
 						const messageTooBig = error instanceof WebSocketMessageTooBigError;
 						if (
@@ -440,7 +462,7 @@ export function createCodexTransportStream<TApi extends Api>(
 							sseIdleTimeoutMs,
 						),
 						output,
-						stream,
+						progress,
 						model,
 						{
 							...effectiveOptions,
@@ -488,6 +510,7 @@ export function createCodexTransportStream<TApi extends Api>(
 				} catch (error) {
 					timing?.finish(callerSignal?.aborted ? "aborted" : "failed");
 					if (callerSignal?.aborted) throw error;
+					checkToolInterruption("sse", error);
 					if (audio && (await retryAudio(error, "sse"))) {
 						sseBody = encodeCodexSSE(body, baseSseHeaders);
 						continue;

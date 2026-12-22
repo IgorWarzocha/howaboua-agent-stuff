@@ -6,14 +6,14 @@ Compare the released Pi provider with OpenAI Codex before changing the adapter. 
 
 Last compared on 2026-12-15. Each Codex revision covers the named area, not the whole client.
 
-| Area | Reference |
-| --- | --- |
-| Pi SDK and stock transport | Published Pi `1.10.0`, `pi-ai/dist/api/openai-codex-responses.js` |
-| Reset credits | Codex [`137c8858bf`](https://github.com/openai/codex/blob/137c8858bf/codex-rs/app-server/tests/suite/v2/rate_limit_reset_credits.rs) forwards a selected `credit_id` and maps its idempotency key to `redeem_request_id`. Pi adds opt-in deadline scheduling and derives the key from the account and credit, independent of host. |
-| Startup prewarming | Codex [`d6c8ee3f93`](https://github.com/openai/codex/tree/d6c8ee3f93/codex-rs), `core/src/session/startup_prewarm.rs`. [#67074](https://github.com/openai/codex/pull/67074) lets a turn claim an in-flight handshake and skip an uncommitted empty warmup. Stock Pi connects on request. Our opt-in startup path opens only the socket for up to 2 minutes. The first prompt can claim it mid-handshake. Ordinary non-generating warmup still uses the exact request after Pi finishes all prompt and provider hooks. |
-| Models and audio | Codex [`47d18eb490`](https://github.com/openai/codex/tree/47d18eb490/codex-rs), `models-manager/models.json`, `core/src/compact_audio.rs` and its retry module |
-| Persistent | Codex [`rust-v0.177.1`](https://github.com/openai/codex/tree/rust-v0.177.1/codex-rs) at `68bee04c62`, `protocol/src/openai_models/reasoning_effort.rs`, `core/src/session/time_reminder.rs`, `core/src/context/world_state/persistent_mode.rs` and `core/src/tools/handlers/sleep.rs` |
-| Transport recovery | Codex [`68a2a735ea`](https://github.com/openai/codex/tree/68a2a735ea/codex-rs), `core/src/{client,responses_retry}.rs`, `protocol/src/error.rs`, `codex-api/src/{api_bridge,sse/responses_error}.rs` |
+| Area                       | Reference                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pi SDK and stock transport | Published Pi `1.10.0`, `pi-ai/dist/api/openai-codex-responses.js`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Reset credits              | Codex [`137c8858bf`](https://github.com/openai/codex/blob/137c8858bf/codex-rs/app-server/tests/suite/v2/rate_limit_reset_credits.rs) forwards a selected `credit_id` and maps its idempotency key to `redeem_request_id`. Pi adds opt-in deadline scheduling and derives the key from the account and credit, independent of host.                                                                                                                                                                                    |
+| Startup prewarming         | Codex [`d6c8ee3f93`](https://github.com/openai/codex/tree/d6c8ee3f93/codex-rs), `core/src/session/startup_prewarm.rs`. [#67074](https://github.com/openai/codex/pull/67074) lets a turn claim an in-flight handshake and skip an uncommitted empty warmup. Stock Pi connects on request. Our opt-in startup path opens only the socket for up to 2 minutes. The first prompt can claim it mid-handshake. Ordinary non-generating warmup still uses the exact request after Pi finishes all prompt and provider hooks. |
+| Models and audio           | Codex [`47d18eb490`](https://github.com/openai/codex/tree/47d18eb490/codex-rs), `models-manager/models.json`, `core/src/compact_audio.rs` and its retry module                                                                                                                                                                                                                                                                                                                                                        |
+| Persistent                 | Codex [`rust-v0.177.1`](https://github.com/openai/codex/tree/rust-v0.177.1/codex-rs) at `68bee04c62`, `protocol/src/openai_models/reasoning_effort.rs`, `core/src/session/time_reminder.rs`, `core/src/context/world_state/persistent_mode.rs` and `core/src/tools/handlers/sleep.rs`                                                                                                                                                                                                                                 |
+| Transport recovery         | Codex [`68a2a735ea`](https://github.com/openai/codex/tree/68a2a735ea/codex-rs), `core/src/{client,responses_retry}.rs`, `protocol/src/error.rs`, `codex-api/src/{api_bridge,sse/responses_error}.rs`                                                                                                                                                                                                                                                                                                                  |
 
 On each sync, compare [our provider](src/providers/openai-codex-custom-provider.ts) with stock Pi for request shape, headers, reasoning, service tiers, retries and stream termination. Check the relevant Codex changes since the corresponding revision. Only adopt behaviour that Pi can support.
 
@@ -37,11 +37,11 @@ Pi handles `sleep` locally for up to 12 hours. Accepted input and cancellation i
 
 Put nonempty base instructions in a leading developer input item. Do not insert a fallback prompt. Keep later instructions and tool additions in transcript order. The ChatGPT route rejects `max_output_tokens`, including on branch summaries.
 
-| Field | Standard Responses | Responses Lite |
-| --- | --- | --- |
-| Tools | Flat | Namespace input before base instructions, default namespace `functions` |
-| `reasoning.context` | Omitted | `all_turns` |
-| `parallel_tool_calls` | Enabled | Disabled, required by the backend |
+| Field                 | Standard Responses | Responses Lite                                                          |
+| --------------------- | ------------------ | ----------------------------------------------------------------------- |
+| Tools                 | Flat               | Namespace input before base instructions, default namespace `functions` |
+| `reasoning.context`   | Omitted            | `all_turns`                                                             |
+| `parallel_tool_calls` | Enabled            | Disabled, required by the backend                                       |
 
 Lite uses `x-openai-internal-codex-responses-lite: true` on HTTP and `ws_request_header_x_openai_internal_codex_responses_lite: "true"` in WebSocket `client_metadata`. Check Codex's request builder and `tools/src/responses_api.rs` before changing either shape.
 
@@ -72,7 +72,7 @@ Pi lacks Codex history sequence numbers. Use assistant answers and tool calls to
 
 ### Retry and fallback
 
-Pi 1.11.0 and Codex at `b758c4ec54` use transport-level idle limits. Our WebSocket and SSE streams also stop after 30 seconds without argument progress while a tool call is open, or sooner for a shorter positive idle limit. Heartbeats do not extend this deadline. Drop unfinished calls and report the stall without retry or fallback.
+Pi 1.11.0 and Codex at `b758c4ec54` use transport-level idle limits. Our WebSocket and SSE streams also stop after 30 seconds without tool progress, or sooner for a shorter positive idle limit. An item can finish before the response does. Keep the deadline through that gap, including a complete item sent without an opening event. Heartbeats do not extend it. Once the consumer sees a tool proposal, report an interruption without retry or fallback. A new attempt cannot withdraw the visible partial call.
 
 Stock Pi stops WebSocket attempts on the first pre-start error and defaults SSE retries to zero. The adapter follows [Codex recovery policy](src/providers/openai-codex/transport/recovery-budget.ts):
 
