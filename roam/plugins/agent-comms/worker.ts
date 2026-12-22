@@ -12,10 +12,11 @@ import {
 	untilAborted,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import {
 	admitBySessionAccess,
 	type Conversation,
+	ConversationBusy,
 	type ConversationId,
 	defineExtension,
 	WorkerRuntime,
@@ -102,6 +103,7 @@ export default defineFacet((host, self) => {
 	let currentHarness: OpenHarness | undefined;
 	let rev = 0;
 	let isSwarmActive = false;
+	let swarmToolsActive = false;
 	const stateListeners = new Set<() => void>();
 	let refreshHarness: (() => void) | undefined;
 	let effective: Held | undefined;
@@ -117,11 +119,15 @@ export default defineFacet((host, self) => {
 		rev += 1;
 		notifyState();
 	};
+	const setSwarmTools = (active: boolean) => {
+		if (swarmToolsActive === active) return;
+		swarmToolsActive = active;
+		refreshHarness?.();
+	};
 	const setSwarm = (active: boolean) => {
-		const changed = isSwarmActive !== active;
 		isSwarmActive = active;
+		setSwarmTools(active);
 		notifyState();
-		if (changed) refreshHarness?.();
 	};
 
 	const getConversation = async (
@@ -328,7 +334,7 @@ export default defineFacet((host, self) => {
 		];
 
 		// ONLY expose `swarm_state` and `SWARM_GUIDANCE` when `/swarm` is active.
-		if (isSwarmActive) {
+		if (swarmToolsActive) {
 			tools.push(guarded(swarmStateTool, nearest, inEffect));
 			prompt.push(swarmSection);
 		}
@@ -546,19 +552,50 @@ export default defineFacet((host, self) => {
 					return readSwarmSnapshot(open.durable, boardIdOf(), ctx);
 				},
 				startSwarm: async ({ conversation, title, task }, ctx) => {
+					const principal = ctx.principal;
+					if (principal?.kind !== "person")
+						throw forbidden("Only people can start a swarm");
 					const open = await openHarness(ctx);
-					const boardId = boardIdOf();
-					await open.durable.commit(
-						(tx) =>
-							startSwarmInTx(tx, {
-								boardId,
-								person: reader(ctx.principal),
-								conversationId: conversationId(conversation),
-								title,
-								task,
-							}),
+					await open.ready(ctx);
+					const coordinator = await open.durable.conversation(
+						conversationId(conversation),
 						ctx,
 					);
+					if (!coordinator) throw invalid("args", "Unknown swarm coordinator");
+					const boardId = boardIdOf();
+					let admitted = false;
+					try {
+						await coordinator.commit(async (tx) => {
+							if ((await tx.doc(SwarmDoc)).swarms[boardId]?.active)
+								throw invalid("args", "A swarm is already active");
+							await startSwarmInTx(tx, {
+								boardId,
+								person: reader(principal),
+								conversationId: coordinator.id,
+								title,
+								task,
+							});
+							// Only the pane needs a new input. /swarm is already a user turn.
+							const draft = inputDraft(
+								{
+									kind: "person",
+									person: principal.person,
+									name: principal.name,
+								},
+								task,
+								[],
+							);
+							await coordinator.admit(tx, { ...draft, whenBusy: "reject" });
+							// Durable can schedule the first generation before commit resolves.
+							admitted = true;
+							setSwarmTools(true);
+						}, ctx);
+					} catch (error) {
+						if (admitted) setSwarmTools(isSwarmActive);
+						if (error instanceof ConversationBusy)
+							throw invalid("args", "Wait for the current turn to finish");
+						throw error;
+					}
 					setSwarm(true);
 					bumpRevision();
 					const snap = await readSwarmSnapshot(open.durable, boardId, ctx);
