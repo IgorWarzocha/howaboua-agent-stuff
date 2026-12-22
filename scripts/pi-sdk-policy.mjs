@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { globSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
 
@@ -33,9 +33,12 @@ export function piPeerDependencies(peers = {}) {
 	);
 }
 
-function syncWorkspaceSdks(write) {
+function syncPackageSdks(write) {
 	const mismatches = [];
-	for (const dir of listWorkspaceDirs(root)) {
+	const examples = globSync("pi/extensions/*/examples/*/package.json", {
+		cwd: root,
+	});
+	for (const dir of [...listWorkspaceDirs(root), ...examples.map(dirname)]) {
 		const path = join(root, dir, "package.json");
 		const pkg = readManifest(path);
 		let changed = false;
@@ -71,9 +74,11 @@ if (import.meta.main) {
 		throw new Error(
 			"Usage: node scripts/pi-sdk-policy.mjs [--write | --latest]",
 		);
-	syncWorkspaceSdks(option === "--write");
+	syncPackageSdks(option === "--write");
 	if (option === "--latest") {
-		for (const name of [codingAgent, roam]) {
+		for (const name of Object.keys(sdkVersions).filter((key) =>
+			key.startsWith(sdkPrefix),
+		)) {
 			const pinned = sdkVersion(name);
 			const latest = JSON.parse(
 				execFileSync("npm", ["view", `${name}@latest`, "version", "--json"], {
