@@ -336,7 +336,6 @@ export default defineFacet((host, self) => {
 			...(use.newWindowRequests.value !== "off" && !disabled.includes("notes")
 				? [
 						createNewContextTool(Date.now, () => ({
-							rolloverTail: use.rolloverTail.value,
 							newWindowRequests: use.newWindowRequests.value,
 							taskCompletionRollover: use.taskCompletionRollover.value,
 						})),

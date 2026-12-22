@@ -6,6 +6,7 @@ export const messages = commsPlugin.messages({
 	en: {
 		windowNotice: (n: number) => "Context window " + n + " · Notes and history",
 		checkpointNotice: "Checkpoint reminder",
+		checkpointRequest: "Saving notes before compacting",
 		boardNotice: "Board update",
 		channels: "All channels",
 		channel: "Channel",
@@ -56,6 +57,8 @@ export const messages = commsPlugin.messages({
 		headingTools: "Tools",
 		headingRollover: "Notes and rollover",
 		rolloverTail: "Rollover tail",
+		rolloverTailLine:
+			"What stays after /compact or idle rollover, from the last saved notes on. Conversation keeps messages and attachments. Full keeps tool activity too.",
 		rolloverTailOff: "Off",
 		rolloverTailConversation: "Conversation",
 		rolloverTailFull: "Full",

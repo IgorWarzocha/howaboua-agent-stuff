@@ -12,9 +12,15 @@ import {
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
-import { AdvisoryEntry, BoardWakeEntry, WindowEntry } from "../notices.ts";
+import {
+	AdvisoryEntry,
+	BoardWakeEntry,
+	CheckpointRequestEntry,
+	WindowEntry,
+} from "../notices.ts";
 import { callingTool } from "./calls.ts";
 import { contextUsage } from "./context-remaining.ts";
+import { savedTail } from "./tail.ts";
 import {
 	type Conversation,
 	type ConversationId,
@@ -28,6 +34,7 @@ import {
 	type Harness,
 	hook,
 	LiveDoc,
+	type Message,
 	section,
 	type TaskId,
 	UserEntry,
@@ -44,7 +51,6 @@ import {
 	type NoteSummary,
 	type RolloverTailMode,
 } from "../contract.ts";
-import { entryRole, entryText } from "./history.ts";
 import { jsonResult } from "../result.ts";
 import { appendNoteText, compareNotesForBrowse } from "../shared/notes.ts";
 import {
@@ -232,7 +238,8 @@ export async function ensureWindow(
 const startsRequest = (kind: string) =>
 	kind === UserEntry.kind ||
 	kind === INPUT_ENTRY ||
-	kind === BoardWakeEntry.kind;
+	kind === BoardWakeEntry.kind ||
+	kind === CheckpointRequestEntry.kind;
 
 async function latestUserEntry(
 	tx: Tx,
@@ -631,77 +638,10 @@ export function createNotesTool(
 	});
 }
 
-export async function handoffText(
-	tx: Tx,
-	id: ConversationId,
-	window: WindowIdentity,
-	catalog: NotesCatalog,
-	tail: RolloverTailMode,
+export function handoffText(
 	reason: "continue" | "wait" | "compact",
 	instructions?: string,
 ) {
-	const tailLines: string[] = [];
-	if (tail !== "off") {
-		const round = await checkpointRound(tx, id, window, catalog);
-		if (!round) throw new Error("The checkpoint is no longer available.");
-		const entries: Awaited<ReturnType<Tx["scanEntries"]>>["items"][number][] =
-			[];
-		let cursor: Cursor | undefined;
-		do {
-			const page = await tx.scanEntries(
-				{ conversationId: id, order: "descending", minEntryId: round },
-				64,
-				cursor,
-			);
-			entries.push(...page.items);
-			cursor = page.next;
-		} while (cursor !== undefined);
-		// Durable handoffs accept text, not transcript entries. Only describe calls
-		// with a complete result group; never copy private reasoning or binary data.
-		entries.reverse();
-		const picked: string[] = [];
-		const add = (role: string, text: string) => {
-			if (!text.trim()) return;
-			const limit = tail === "full" ? 1200 : 320;
-			const clipped = text.length > limit ? text.slice(0, limit) + "…" : text;
-			picked.push("- **" + role + "**: " + clipped.replace(/\n+/g, " "));
-		};
-		for (const [index, entry] of entries.entries()) {
-			const role = entryRole(entry);
-			if (role) add(role, entryText(entry));
-			const assistant = entry.model?.[0];
-			if (tail !== "full" || assistant?.role !== "assistant") continue;
-			const calls = assistant.content.filter(
-				(part) => part.type === "toolCall",
-			);
-			if (!calls.length) continue;
-			const results = new Map<string, string>();
-			for (const next of entries.slice(index + 1)) {
-				if (entryRole(next)) break;
-				const result = next.model?.[0];
-				if (
-					result?.role === "toolResult" &&
-					calls.some(
-						(call) =>
-							call.id === result.toolCallId && call.name === result.toolName,
-					)
-				)
-					results.set(result.toolCallId, entryText(next));
-			}
-			if (results.size === calls.length)
-				for (const call of calls)
-					add(
-						call.name,
-						JSON.stringify(call.arguments) + " → " + results.get(call.id),
-					);
-		}
-		if (picked.length)
-			tailLines.push(
-				"",
-				"## Recent context",
-				...picked.slice(tail === "full" ? -10 : -6),
-			);
-	}
 	return [
 		{
 			continue: "New context window after a saved checkpoint.",
@@ -709,7 +649,6 @@ export async function handoffText(
 			compact: "Older messages were removed after a saved checkpoint.",
 		}[reason],
 		...(instructions?.trim() ? ["", instructions.trim()] : []),
-		...tailLines,
 		"",
 		reason === "wait"
 			? "Read relevant notes before continuing earlier work. Use history for earlier messages."
@@ -717,15 +656,31 @@ export async function handoffText(
 	].join("\n");
 }
 
+/**
+ * What a rollover may carry over. Undefined: the notes don't cover the work yet.
+ * Off needs a save for the latest request. A tail holds everything since its save.
+ */
+export async function rolloverMessages(
+	tx: Tx,
+	id: ConversationId,
+	window: WindowIdentity,
+	catalog: NotesCatalog,
+	mode: RolloverTailMode,
+): Promise<Message[] | undefined> {
+	if (mode === "off")
+		return (await checkpointRound(tx, id, window, catalog)) ? [] : undefined;
+	const proof = await completedWindowSave(tx, window, catalog);
+	const round = proof && (await callingTool(tx, id, proof.saved.taskId))?.round;
+	return round ? savedTail(tx, id, round, mode) : undefined;
+}
+
 /** Creates the checkpoint-gated `new_context` tool using Durable's `control.handoff`. */
 export function createNewContextTool(
 	now: () => number = Date.now,
 	getOptions: () => {
-		rolloverTail: RolloverTailMode;
 		newWindowRequests: NewWindowRequests;
 		taskCompletionRollover: boolean;
 	} = () => ({
-		rolloverTail: "off",
 		newWindowRequests: "unrestricted",
 		taskCompletionRollover: false,
 	}),
@@ -789,14 +744,7 @@ export function createNewContextTool(
 					state.completion = { first, task: api.taskId };
 					return;
 				}
-				return handoffText(
-					tx,
-					api.conversationId,
-					window,
-					catalog,
-					opts.rolloverTail,
-					"continue",
-				);
+				return handoffText("continue");
 			}, context);
 			if (seed === undefined)
 				return {

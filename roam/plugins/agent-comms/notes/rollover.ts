@@ -1,4 +1,7 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
+import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { CheckpointRequestEntry } from "../notices.ts";
+import { commsPlugin } from "../plugin.ts";
 import {
 	CompactionTask,
 	defineTask,
@@ -8,8 +11,10 @@ import {
 	LiveDoc,
 	ResetEntry,
 	type Conversation,
+	ConversationBusy,
 	type ConversationId,
 	type EntryId,
+	type TaskId,
 	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { RolloverTailMode } from "../contract.ts";
@@ -19,8 +24,10 @@ import {
 	freshForRequest,
 	handoffText,
 	NotesState,
+	rolloverMessages,
 	WindowState,
 } from "./notes-engine.ts";
+import { keepOnlyTail } from "./tail.ts";
 
 type Policy = {
 	normalCompaction: boolean;
@@ -39,7 +46,6 @@ async function resetAfter(
 	answer: EntryId,
 	tail: RolloverTailMode,
 	now: number,
-	reason: "idle" | "completion",
 ) {
 	if ((await tx.latestEntryId(id)) !== answer) return;
 	const live = await tx.doc(LiveDoc, id);
@@ -51,18 +57,54 @@ async function resetAfter(
 		return;
 	const window = await ensureWindow(tx, id, now);
 	const catalog = await tx.doc(NotesState, id);
-	// The explicit request already proved round freshness before the final answer.
-	if (
-		reason === "completion"
-			? !(await checkpointRound(tx, id, window, catalog))
-			: !(await freshForRequest(tx, id, window, catalog))
-	)
-		return;
-	const content = await handoffText(tx, id, window, catalog, tail, "wait");
+	const messages = await rolloverMessages(tx, id, window, catalog, tail);
+	if (!messages) return;
 	await tx.appendEntry(ResetEntry, id, {
 		head: "self",
-		model: [{ role: "user", content, timestamp: now }],
+		model: [
+			{ role: "user", content: handoffText("wait"), timestamp: now },
+			...messages,
+		],
 	});
+}
+
+/** Ask for the notes `/compact` needs and wait for the reply, as the terminal does. */
+async function requestCheckpoint(
+	conv: Conversation,
+	task: TaskId,
+	instructions: string | undefined,
+	ctx: Context,
+) {
+	const guidance = instructions?.trim();
+	const request = [
+		"<context_window_reminder>",
+		"Save task state in notes, then finish reply. Older messages are removed after your reply; do not call new_context.",
+		"</context_window_reminder>",
+		...(guidance ? ["", "Checkpoint guidance:", guidance] : []),
+	].join("\n");
+	try {
+		const submission = await conv.submit(
+			{
+				...inputDraft(
+					{ kind: "plugin", plugin: commsPlugin.name, name: "Comms" },
+					request,
+					[],
+					{
+						kind: CheckpointRequestEntry.kind,
+						data: guidance ? { instructions: guidance } : {},
+					},
+				),
+				whenBusy: "reject",
+				// A restart asks the hook again. Wait for the same reply.
+				requestId: "compact:" + task,
+			},
+			ctx,
+		);
+		await submission.wait(ctx);
+	} catch (error) {
+		// Someone wrote first. Their message matters more than compacting.
+		if (!(error instanceof ConversationBusy)) throw error;
+	}
 }
 
 export function automaticRollover(
@@ -90,7 +132,6 @@ export function automaticRollover(
 							task.input.answer,
 							current.tail,
 							runtime.now(),
-							"idle",
 						);
 					return {
 						status: "terminal",
@@ -157,10 +198,9 @@ export function automaticRollover(
 				await resetAfter(
 					tx,
 					id,
-					end.answer,
-					settings.tail,
+					end.answer, // Asked for by the agent, so nothing is carried, as in the terminal.
+					"off",
 					api.now(),
-					"completion",
 				);
 			}, ctx);
 			if (policy().noteSaveMarkers) refreshMarkers();
@@ -184,11 +224,12 @@ export function automaticRollover(
 				if (
 					state.idleAnswer === run.answer ||
 					!state.window ||
-					!(await freshForRequest(
+					!(await rolloverMessages(
 						tx,
 						api.conversationId,
 						state.window,
 						catalog,
+						settings.tail,
 					))
 				)
 					return;
@@ -204,7 +245,7 @@ export function automaticRollover(
 		},
 	});
 	const compact = hook(CompactionTask, {
-		async beforeCompact({ reason, instructions }, api, ctx) {
+		async beforeCompact({ reason, instructions, firstKept }, api, ctx) {
 			const current = policy();
 			if (!current.enabled || current.normalCompaction || reason === "overflow")
 				return;
@@ -212,21 +253,38 @@ export function automaticRollover(
 			const id = api.conversationId;
 			const conv = await conversation(id, ctx);
 			if (!conv) return { kind: "decline" };
-			const summary = await conv.commit(async (tx) => {
-				const window = await ensureWindow(tx, id, api.now());
-				const catalog = await tx.doc(NotesState, id);
-				if (!(await freshForRequest(tx, id, window, catalog))) return;
-				// Durable already retains the suffix verbatim. Don't duplicate it in the handoff.
-				return handoffText(
-					tx,
-					id,
-					window,
-					catalog,
-					"off",
-					"compact",
-					instructions,
-				);
-			}, ctx);
+			const cut = (guidance?: string) =>
+				conv.commit(async (tx) => {
+					const window = await ensureWindow(tx, id, api.now());
+					const catalog = await tx.doc(NotesState, id);
+					const { run } = await tx.doc(LiveDoc, id);
+					// Mid-run, later rounds may hold work the notes don't cover.
+					// A run keeps its place for a moment after it answers.
+					if (run && !run.afterRun)
+						return {
+							working: true,
+							summary: (await freshForRequest(tx, id, window, catalog))
+								? handoffText("compact", guidance)
+								: undefined,
+						};
+					const tail = await rolloverMessages(
+						tx,
+						id,
+						window,
+						catalog,
+						current.tail,
+					);
+					if (tail) await keepOnlyTail(tx, id, firstKept, tail);
+					return {
+						working: false,
+						summary: tail && handoffText("compact", guidance),
+					};
+				}, ctx);
+			let { summary, working } = await cut(instructions);
+			if (!summary && !working) {
+				await requestCheckpoint(conv, api.taskId, instructions, ctx);
+				summary = (await cut()).summary;
+			}
 			return summary ? { kind: "summary", summary } : { kind: "decline" };
 		},
 	});

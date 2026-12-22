@@ -71,12 +71,13 @@ Roam's native Code Mode cannot pass a handoff on. Comms refuses the call there a
 
 ## Comms: control the manual compaction cut
 
-With **Normal compaction** off, manual `/compact` differs from the TUI in two ways:
+With **Normal compaction** off, `/compact` asks for notes when it needs them and applies **Rollover tail** as the TUI does. Durable picks the first entry to keep before it calls `CompactionTask.beforeCompact`, so Comms uses context edits to put its own tail there. Edits change what the model reads, not the transcript.
 
-- **Missing or stale checkpoint.** The TUI asks the agent to save a checkpoint first, using any instructions after `/compact` to guide the save. Roam Comms declines without changing the context or starting a turn. Roam shows “Nothing to compact yet”, the same message it uses for a short history. Ask the agent to save a checkpoint, wait for its reply, then retry `/compact`. Instructions on the successful retry go into the handoff, not a checkpoint request.
-- **History kept after a successful cut.** With **Rollover tail** off, the TUI carries no prior conversation into the next model request. Roam keeps recent messages and tool results even with the tail off. Durable uses its recent-token budget to choose the first entry to keep (`firstKept`) before calling `CompactionTask.beforeCompact`. Comms replaces the older history with a Notes index instead of a generated summary, but cannot move that boundary. Neither host deletes the original transcript.
+- **Short conversations.** Durable does not call the hook until there is more than its recent-token budget to remove. Roam then says “Nothing to compact yet”, whatever the notes hold. It says the same if the agent saves nothing.
+- **During a turn.** `/compact` needs notes from the step just before it and keeps Roam's recent history.
+- **Developer notices.** A Full tail leaves them out. Kept there, one would take the place of the next system prompt.
 
-**Needed:** a manual compaction handler before range selection that can request a checkpoint, then atomically reset the context with a chosen tail and wait for user input. Keep overflow recovery native.
+**Needed:** a manual compaction handler before range selection. Keep overflow recovery native.
 
 ## PCC: persist a reminder before inference
 

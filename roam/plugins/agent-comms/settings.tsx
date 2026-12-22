@@ -317,6 +317,7 @@ function CommsRows({
 					/>
 					<PickRow
 						label={t("rolloverTail")}
+						description={t("rolloverTailLine")}
 						{...(onChange && {
 							onPick: (val: RolloverTailMode) =>
 								onChange({ rolloverTail: val }),

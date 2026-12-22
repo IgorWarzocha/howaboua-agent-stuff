@@ -20,6 +20,13 @@ export type BoardNoticePost = {
 export const BoardNoticeEntry = plugin("howaboua.agents.board").entry<{
 	posts: BoardNoticePost[];
 } | null>("notice");
+/** What `/compact` leaves in the agent's context. Never drawn. */
+export const CompactionTailEntry =
+	plugin("howaboua.context").entry<never>("compaction-tail");
+/** `/compact` found no recent notes, so Comms asked the agent to save some. */
+export const CheckpointRequestEntry = plugin("howaboua.context").entry<{
+	instructions?: string;
+}>("checkpoint-request");
 /** A participant asked an idle swarm member to act. */
 export const BoardWakeEntry = plugin("howaboua.agents.board").entry<{
 	posts: BoardNoticePost[];

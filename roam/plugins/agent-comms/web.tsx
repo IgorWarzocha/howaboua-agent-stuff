@@ -34,6 +34,7 @@ import {
 	BoardNoticeEntry,
 	type BoardNoticePost,
 	BoardWakeEntry,
+	CheckpointRequestEntry,
 	WindowEntry,
 } from "./notices.ts";
 import styles from "./notices.module.css";
@@ -64,6 +65,20 @@ export default defineFacet((_host, self) => {
 			</details>
 		);
 	});
+	entryRenderer(
+		self,
+		CheckpointRequestEntry,
+		function CheckpointRequest({ entry }) {
+			const { t } = useMessages(messages);
+			return (
+				<span className={styles["notice"]}>
+					{[t("checkpointRequest"), entry.data.instructions]
+						.filter(Boolean)
+						.join(" · ")}
+				</span>
+			);
+		},
+	);
 	entryRenderer(self, BoardNoticeEntry, ({ entry }) => (
 		<BoardPosts posts={entry.data?.posts ?? []} />
 	));

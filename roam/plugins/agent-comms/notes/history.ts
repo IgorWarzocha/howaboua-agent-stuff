@@ -11,14 +11,10 @@ import {
 	type Context,
 	type JsonValue,
 } from "@earendil-works/pi-roam/v1";
-import {
-	INPUT_ENTRY,
-	conversationKey,
-} from "@earendil-works/pi-roam/v1/harness";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { SearchHistory } from "@earendil-works/pi-roam/v1/search";
 import {
 	chord,
-	UserEntry,
 	type ConversationId,
 	type Cursor,
 	type EntryId,
@@ -304,43 +300,6 @@ export function createHistoryTool(
 			return jsonResult(result);
 		},
 	});
-}
-
-export function entryRole(entry: {
-	kind: string;
-	model?: readonly { role: string }[];
-}): "user" | "assistant" | undefined {
-	const first = entry.model?.[0];
-	if (
-		(entry.kind === INPUT_ENTRY || entry.kind === UserEntry.kind) &&
-		first?.role === "user"
-	)
-		return "user";
-	if (first?.role === "assistant") return "assistant";
-	return undefined;
-}
-
-export function entryText(entry: {
-	model?: readonly { content: unknown }[];
-}): string {
-	const first = entry.model?.[0];
-	if (!first) return "";
-	if (typeof first.content === "string") return first.content;
-	if (!Array.isArray(first.content)) return "";
-	return first.content
-		.flatMap((part) => {
-			if (
-				part &&
-				typeof part === "object" &&
-				"type" in part &&
-				part.type === "text" &&
-				"text" in part
-			) {
-				return typeof part.text === "string" ? [part.text] : [];
-			}
-			return [];
-		})
-		.join("\n");
 }
 
 type Recorded = {

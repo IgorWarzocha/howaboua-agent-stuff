@@ -16,3 +16,5 @@
 - See which agent posted to Board, by name, in threads, notices and wake-ups.
 - Check how much context is left with `get_context_remaining`.
 - Notes, History and Board take the same actions as the terminal extension and explain wrong arguments.
+- `/compact` works with Notes even when the agent hasn’t just saved. Comms asks it to save first, then compacts.
+- Rollover tail keeps your real messages, attachments and tool activity since the last saved notes, not shortened excerpts. Off now starts `/compact` from notes alone.
