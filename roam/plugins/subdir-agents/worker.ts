@@ -1,15 +1,7 @@
 // Worker facet of howaboua.nested-agents-md: lazy scoped AGENTS.md discovery without busting prompt cache.
 
 import { createHash } from "node:crypto";
-import {
-	agentTool,
-	arr,
-	contribute,
-	defineFacet,
-	obj,
-	str,
-	withTicks,
-} from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, withTicks } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	defineDoc,
@@ -20,13 +12,12 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againWhen,
-	defineTool,
 	HarnessPlugins,
 	type OpenHarness,
 	SessionHarness,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { NestedAgentsEntry, NestedAgentsMdSettingsKind } from "./contract.ts";
+import { NestedAgentsMdSettingsKind } from "./contract.ts";
 import { commandTargets, shellTargets } from "./shell.ts";
 import { nestedAgentsPlugin } from "./plugin.ts";
 
@@ -41,10 +32,18 @@ const ScopesDoc = defineDoc<{ environments: Revisions }>({
 	initial: () => ({ environments: {} }),
 });
 
-const discoverName = agentTool(NestedAgentsMdSettingsKind.name, "discover");
-
 type Context = Parameters<ExecutionEnv["joinPath"]>[1];
 type Guidance = { path: string; text: string };
+
+// Nested results belong to the calling program, not the model. Carry guidance
+// up the task tree without changing what a cell reads from its tools.
+const NestedGuidance = defineDoc<{ files: Guidance[] }>({
+	kind: "howaboua.nested-agents-md.pending",
+	version: 1,
+	scope: "task",
+	checkpointWhen: () => true,
+	initial: () => ({ files: [] }),
+});
 
 async function ancestors(
 	env: ExecutionEnv,
@@ -109,8 +108,7 @@ function render(files: Guidance[]) {
 	return files.map((f) => "## " + f.path + "\n" + f.text).join("\n\n");
 }
 
-// Compare and record in the delivery transaction. Concurrent discoveries can
-// read the same file, but only one can deliver that revision per conversation.
+// Claim each revision once, even when parallel calls discover the same file.
 function changed(
 	environments: Revisions,
 	env: ExecutionEnv,
@@ -138,7 +136,12 @@ export default defineFacet((host, self) => {
 			hooks: [
 				hook(ToolTask, {
 					async afterTool(call, result, api, context) {
-						if (!enabled || call.name === discoverName) return;
+						if (!enabled) return;
+						const nested = await api.snapshot(
+							NestedGuidance,
+							api.taskId,
+							context,
+						);
 						const shell = call.name === "exec" || call.name === "wait";
 						const path = call.arguments?.path ?? call.arguments?.file_path;
 						const direct =
@@ -149,7 +152,7 @@ export default defineFacet((host, self) => {
 							typeof call.arguments?.command === "string"
 								? call.arguments.command
 								: "";
-						if (!shell && !direct && !command) return;
+						if (!shell && !direct && !command && !nested) return;
 						const open = currentHarness;
 						if (!open || open.closing) return;
 						const location = await open.location(
@@ -164,30 +167,44 @@ export default defineFacet((host, self) => {
 							: command
 								? commandTargets(command, env.cwd)
 								: direct;
-						if (typeof targets !== "string" && !targets.size) return;
-						const discovered = await discover(env, targets, context);
+						const discovered = [...(nested?.files ?? [])];
+						if (typeof targets === "string" ? targets.length : targets.size)
+							discovered.push(...(await discover(env, targets, context)));
 						if (!discovered.length) return;
 						const conv = await open.durable.conversation(
 							api.conversationId,
 							context,
 						);
 						if (!conv) return;
-						await conv.commit(async (tx) => {
+						const parent = call.parent;
+						if (parent) {
+							await conv.commit(async (tx) => {
+								const pending = await tx.doc(NestedGuidance, parent.taskId);
+								pending.files.push(...discovered);
+							}, context);
+							return;
+						}
+						const files = await conv.commit(async (tx) => {
 							const doc = await tx.doc(ScopesDoc, api.conversationId);
-							const files = changed(doc.environments, env, discovered);
-							if (!files.length) return;
-							await tx.appendEntry(NestedAgentsEntry, api.conversationId, {
-								data: { paths: files.map((f) => f.path) },
-								model: [
-									{
-										role: "system",
-										content:
-											"Scoped project guidance discovered:\n\n" + render(files),
-										timestamp: api.now(),
-									},
-								],
-							});
+							return changed(doc.environments, env, discovered);
 						}, context);
+						if (!files.length) return;
+						// Durable appends diagnostics after bounding the tool's own output.
+						return {
+							...result,
+							diagnostics: [
+								...(result.diagnostics ?? []),
+								...files.map((file) => ({
+									severity: "info" as const,
+									code: "nested_agents_md",
+									message:
+										"Loaded " +
+										file.path.split(/[\\/]/).slice(-2).join("/") +
+										"\n\n" +
+										render([file]),
+								})),
+							],
+						};
 					},
 				}),
 			],
@@ -210,41 +227,8 @@ export default defineFacet((host, self) => {
 				return {};
 			}
 			enabled = use.enabled.value;
-			const again = againWhen([use.enabled], (v) => v);
-			if (!use.enabled.value) return { again };
-
-			const discoverTool = defineTool({
-				name: discoverName,
-				description:
-					"Read new or changed ancestor AGENTS.md guidance for a path",
-				parameters: obj({ path: str() }),
-				structuredOutputSchema: obj({
-					files: arr(obj({ path: str(), text: str() })),
-				}),
-				async execute(args, api, context) {
-					if (!api.env)
-						throw new Error(
-							"nested-agents-md requires an execution environment",
-						);
-					const env = api.env;
-					const discovered = await discover(env, args.path, context);
-					const files = await api.commit(async (tx) => {
-						const doc = await tx.doc(ScopesDoc, api.conversationId);
-						return changed(doc.environments, env, discovered);
-					}, context);
-					const text = render(files) || "No new AGENTS.md files found.";
-					return {
-						output: [{ type: "text" as const, text }],
-						structuredOutput: { files },
-					};
-				},
-			});
-
 			return {
-				description:
-					"Lazy scoped AGENTS.md discovery (cache-safe append-only entries).",
-				tools: [discoverTool],
-				again,
+				again: againWhen([use.enabled], (v) => v),
 			};
 		});
 	});

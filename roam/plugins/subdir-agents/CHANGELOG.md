@@ -1,5 +1,5 @@
+# Changelog
+
 ## [0.1.0]
 
-### Added
-
-- Initial Pi Roam plugin for lazy scoped `AGENTS.md` discovery with append-only entries and configurable filename filtering.
+- Load new guidance when the agent reaches a directory with an `AGENTS.md` file.
