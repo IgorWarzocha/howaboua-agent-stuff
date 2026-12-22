@@ -81,7 +81,7 @@ export const CustomRoutesKind = openaiResponsesPlugin.thing("custom-routes", {
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	input: obj({}),
-	seed: { name: "Codex features (custom routes)", input: {} },
+	seed: { name: "Codex model settings", input: {} },
 	state: routeFields,
 	methods: {
 		setRule: method(obj({ ...target, enabled: nullable(bool()) }), Rules),

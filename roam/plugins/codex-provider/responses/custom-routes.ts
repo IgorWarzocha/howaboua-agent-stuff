@@ -12,12 +12,46 @@ import {
 	type CustomRoutes,
 } from "../contract.ts";
 import { prepareLiteImages } from "../shared/codex-transport.js";
-import { isResponsesLiteCompatibleBody } from "../shared/responses-lite.ts";
+import {
+	isResponsesLiteCompatibleBody,
+	type ResponsesLiteCompatibleBody,
+} from "../shared/responses-lite.ts";
 import {
 	applyCodexBody,
 	resolveFastModeServiceTier,
 	supportsProxyResponsesLite,
 } from "./request.ts";
+
+// pi-ai emits the standing developer prompt as a string. Match the Lite
+// overlay's typed message without re-rendering history or changing roles.
+function proxyLiteBody(payload: ResponsesLiteCompatibleBody) {
+	const first = payload.input[0];
+	let input = payload.input;
+	if (
+		first &&
+		typeof first === "object" &&
+		!("type" in first) &&
+		"role" in first &&
+		first.role === "developer" &&
+		"content" in first &&
+		typeof first.content === "string"
+	) {
+		input = [
+			{
+				...first,
+				type: "message",
+				content: [{ type: "input_text", text: first.content }],
+			},
+			...input.slice(1),
+		];
+	}
+	return {
+		include: ["reasoning.encrypted_content"],
+		tool_choice: "auto",
+		...payload,
+		input,
+	};
+}
 
 export function customRoutes(self: FacetSelf, images: () => ImageProcessor) {
 	let settings: () => CustomRoutes | undefined = () => undefined;
@@ -73,13 +107,18 @@ export function customRoutes(self: FacetSelf, images: () => ImageProcessor) {
 				return;
 			const responsesLite =
 				route.proxyResponsesLite && supportsProxyResponsesLite(model.id);
-			const body = applyCodexBody(payload, undefined, false, {
-				applyVerbosity: true,
-				verbosity: route.verbosity,
-				serviceTier: resolveFastModeServiceTier(route.fast, model.id),
-				applyRelationship: false,
-				responsesLite,
-			});
+			const body = applyCodexBody(
+				responsesLite ? proxyLiteBody(payload) : payload,
+				undefined,
+				false,
+				{
+					applyVerbosity: true,
+					verbosity: route.verbosity,
+					serviceTier: resolveFastModeServiceTier(route.fast, model.id),
+					applyRelationship: false,
+					responsesLite,
+				},
+			);
 			const key = payload["prompt_cache_key"];
 			return {
 				payload: responsesLite

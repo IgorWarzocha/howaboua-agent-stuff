@@ -4,9 +4,11 @@ Sign in with ChatGPT for Codex or use an OpenAI API key for Direct OpenAI Respon
 
 ## Use an existing proxy
 
-Open **Codex features (custom routes)** in Roam settings. Choose the model on your existing provider and select **On**. No additional sign-in is needed. The rule applies to that provider and model only. It changes neither the endpoint nor the credentials.
+Open **Codex model settings** in Roam settings. Under **Add model**, choose a model on an existing provider to turn on Codex features for it. Repeat for any number of providers and models. If two providers offer the same model, enabling one leaves the other unchanged. Each provider keeps its endpoint and credentials.
 
-Set **Verbosity** and **Fast mode** for the models you enabled. Turn on **Responses Lite (custom routes)** only if your proxy accepts that format. Roam applies these settings to OpenAI Responses requests, not to ChatGPT subscriptions or other APIs. **Off** suppresses Howaboua Direct defaults for that model. **Provider default** removes the rule.
+Each provider has its own list of saved models. Choose **Off** to suppress Codex features for a model even if Howaboua Direct enables them by default. **Remove (provider default)** deletes that rule. Enabled models share verbosity, Fast mode tiers and the Responses Lite switch. These controls apply to OpenAI Responses requests, not ChatGPT subscriptions or other APIs.
+
+Enable **Responses Lite (custom routes)** only if your proxy accepts that request format. Roam can change another provider’s request body but not its headers. If the proxy requires `x-openai-internal-codex-responses-lite: true`, configure that header on the existing provider only when all requests using that header support it.
 
 ## Features
 
