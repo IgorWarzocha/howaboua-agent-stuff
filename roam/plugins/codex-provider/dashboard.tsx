@@ -167,14 +167,7 @@ function Limits({
 			)}
 			{quota?.windows.map(({ name, minutes, used, reset }, i) => {
 				const left = used < 0 ? undefined : Math.max(0, 100 - used);
-				const period =
-					minutes === 10080
-						? "Weekly"
-						: minutes === 300
-							? "5h"
-							: minutes
-								? minutes + " min"
-								: "";
+				const period = minutes ? minutes + " min" : "";
 				return (
 					<section key={i} className={styles["row"]}>
 						<div className={styles["line"]}>
@@ -237,15 +230,6 @@ function deadline(at: number, now: number) {
 		" " +
 		clockTime(at) +
 		" · " +
-		(min <= 0
-			? "expired"
-			: "in " +
-				[
-					min >= 1440 ? Math.floor(min / 1440) + "d" : "",
-					min >= 60 ? Math.floor((min % 1440) / 60) + "h" : "",
-					min % 60 ? (min % 60) + "m" : "",
-				]
-					.filter(Boolean)
-					.join(" "))
+		(min <= 0 ? "expired" : "in " + min + " min")
 	);
 }
