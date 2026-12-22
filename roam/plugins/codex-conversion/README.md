@@ -77,6 +77,8 @@ Turn off **Allow shell commands** to use Code and Notebook without direct shell 
 
 Use `await tools.write_stdin({session_id, chars: "yes\n"})` to send input or omit `chars` to read. To stop a command, pass only `session_id` and `terminate: true`. Shell IDs belong to the conversation, not to `wait`. They don’t survive a worker restart. Unattended exits notify the owning conversation and can start a model turn while idle.
 
+After a context rollover, Code and Notebook list running commands and exits with uncollected output. Exit notices include the command. If the notice truncates the output, read it with `tools.write_stdin` using the original `session_id`.
+
 ## Settings
 
 - **General**: execution mode, model scope, compact system prompt, shell permission, auto reasoning and current time reminders (`Off` / `30 min` / `60 min`, custom values preserved).

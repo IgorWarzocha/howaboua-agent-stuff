@@ -40,6 +40,10 @@ import { modelsTool } from "../models-tool.ts";
 import { notebookTools } from "../notebook/tools.ts";
 import type { NotebookView } from "../notebook/contract.ts";
 import { ShellSessions } from "../shell/sessions.ts";
+import {
+	createDeliverShellExit,
+	type DeliverShellExit,
+} from "../shell/completion.ts";
 import { cellRegistrations } from "../catalog/translation.ts";
 import { bindingStatus } from "../notebook/binding-status.ts";
 import {
@@ -84,6 +88,7 @@ export interface PsychoscriptControllerConfig extends CellToolSettings {
 }
 
 export interface PsychoscriptController {
+	deliverShellExit: DeliverShellExit;
 	bindings: ReturnType<typeof bindingStatus>;
 	checkpoint(id: ConversationId): Promise<void>;
 	stop(): Promise<void>;
@@ -155,10 +160,17 @@ export function createPsychoscriptController(
 	const codeStates = new Map<ConversationId, ConvState>();
 	const authorize = (api: ToolExecutionApi, context: Context) =>
 		assertInScope(api, context, options.getConfig(), options);
-	const notebooks = notebookTools({ ...options, authorize });
+	function shells(id: ConversationId): ShellSessions | undefined {
+		return codeStates.get(id)?.shells ?? notebooks.shells(id);
+	}
+	const deliverShellExit = createDeliverShellExit((id, session) =>
+		shells(id)?.acknowledge(session),
+	);
+	const notebooks = notebookTools({ ...options, authorize, deliverShellExit });
 	const bindings = bindingStatus(
 		(id) => codeStates.get(id)?.slot.session?.bindings() ?? [],
 		notebooks.status,
+		shells,
 	);
 
 	const ensureWarm = async () => {
@@ -176,6 +188,7 @@ export function createPsychoscriptController(
 					options.getHarness,
 					options.getRuntime,
 					options.acquireShell,
+					deliverShellExit,
 				),
 				store: new PsychoscriptStore(),
 				stopped: false,
@@ -350,6 +363,7 @@ export function createPsychoscriptController(
 	let closing = Promise.resolve();
 	return {
 		bindings,
+		deliverShellExit,
 		notebookTools: () => [...notebooks.tools(), modelsTool(authorize)],
 		checkpoint: notebooks.checkpoint,
 		stop() {

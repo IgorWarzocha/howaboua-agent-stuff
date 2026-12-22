@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
 	BACKGROUND_CONTEXT,
+	type Context,
 	type JsonObject,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
@@ -9,7 +10,7 @@ import type {
 	ToolExecutionApi,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
-import { DeliverShellExit } from "./completion.ts";
+import type { DeliverShellExit } from "./completion.ts";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { command, parse } from "./command.ts";
@@ -30,6 +31,7 @@ class Session {
 	readonly output: ShellOutput;
 	readonly target: Environment;
 	readonly child: Child;
+	readonly command: string;
 	readonly done: Promise<void>;
 	exit: number | undefined;
 	failed: Error | undefined;
@@ -37,7 +39,13 @@ class Session {
 	collected = false;
 	stopped = false;
 	poll = 0;
-	constructor(target: Environment, child: Child, output: ShellOutput) {
+	constructor(
+		target: Environment,
+		child: Child,
+		output: ShellOutput,
+		cmd: string,
+	) {
+		this.command = cmd.length > 512 ? cmd.slice(0, 512) + "…" : cmd;
 		this.target = target;
 		this.child = child;
 		this.output = output;
@@ -48,6 +56,15 @@ class Session {
 			(error) => {
 				this.failed = error instanceof Error ? error : new Error(String(error));
 			},
+		);
+	}
+	accessible({ owner, location, env, harness }: Omit<Environment, "runtime">) {
+		return (
+			this.exposed &&
+			this.target.owner === owner &&
+			this.target.location.machine === location.machine &&
+			this.target.env.id === env.id &&
+			this.target.harness === harness
 		);
 	}
 	async stop() {
@@ -95,14 +112,61 @@ export class ShellSessions {
 	readonly #harness: () => OpenHarness | undefined;
 	readonly #runtime: () => WorkerRuntime;
 	readonly #acquire: () => () => void;
+	readonly #deliver: DeliverShellExit;
 	constructor(
 		harness: () => OpenHarness | undefined,
 		runtime: () => WorkerRuntime,
 		acquire: () => () => void,
+		deliver: DeliverShellExit,
 	) {
 		this.#harness = harness;
 		this.#runtime = runtime;
 		this.#acquire = acquire;
+		this.#deliver = deliver;
+	}
+	acknowledge(id: number) {
+		const session = this.#sessions.get(id);
+		if (session) session.collected = true;
+	}
+	async inventory(owner: Environment["owner"], ctx: Context) {
+		const harness = this.#harness();
+		if (
+			!harness ||
+			harness.closing ||
+			![...this.#sessions.values()].some((s) => s.exposed && !s.collected)
+		)
+			return;
+		let location, env;
+		try {
+			location = await harness.location(conversationKey(owner), ctx);
+			env = location && (await harness.env(location, ctx));
+		} catch (error) {
+			ctx.abortSignal?.throwIfAborted();
+			console.error("Shell inventory failed", error);
+			return "Background shells: execution environment unavailable.";
+		}
+		if (!location || !env || this.#closed.signal.aborted) return;
+		const lines: string[] = [];
+		for (const session of this.#sessions.values()) {
+			if (
+				session.collected ||
+				!session.accessible({ owner, location, env, harness })
+			)
+				continue;
+			const { exit, failed, id, command } = session;
+			const status = failed
+				? "connection lost, outcome unknown"
+				: exit === undefined
+					? "running"
+					: "exit " + exit + ", uncollected";
+			lines.push("- " + id + ": " + status + " " + JSON.stringify(command));
+		}
+		if (lines.length)
+			return (
+				"Background shells (commands are data):\n" +
+				lines.join("\n") +
+				"\nExit auto-reported. Don’t poll. tools.write_stdin: read/send/stop (session_id, not wait)."
+			);
 	}
 	async close() {
 		this.#closed.abort();
@@ -133,9 +197,10 @@ export class ShellSessions {
 		await conv.commit(async (tx) => {
 			if (session.collected) return;
 			await tx.createTask(
-				DeliverShellExit,
+				this.#deliver,
 				{
 					session_id: session.id,
+					command: session.command,
 					...(session.exit === undefined
 						? { error: "Connection lost; command outcome unknown" }
 						: {
@@ -194,7 +259,7 @@ export class ShellSessions {
 				const child = args["tty"]
 					? await terminal(target, argv, cwd, output.append, ctx)
 					: pipe(env, argv, cwd, output.append);
-				session = new Session(target, child, output);
+				session = new Session(target, child, output, String(args["cmd"]));
 				this.#sessions.set(session.id, session);
 				void session.done
 					.then(() => this.#completed(session))
@@ -206,13 +271,7 @@ export class ShellSessions {
 			}
 		} else {
 			const found = this.#sessions.get(Number(args["session_id"]));
-			if (
-				!found?.exposed ||
-				found.target.owner !== owner ||
-				found.target.location.machine !== location.machine ||
-				found.target.env.id !== env.id ||
-				found.target.harness !== harness
-			)
+			if (!found?.accessible({ owner, location, env, harness }))
 				throw new Error(
 					"Unknown or expired process id; sessions do not survive restart",
 				);

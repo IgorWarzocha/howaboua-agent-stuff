@@ -16,6 +16,8 @@ export const messages = pccPlugin.messages({
 		notebooks: (count: number, place: "first" | "later") =>
 			(place === "first" ? "Used " : "used ") +
 			(count === 1 ? "a notebook" : "notebook controls " + count + " times"),
+		preparingCell: "Preparing a cell",
+		interruptedCell: "Cell interrupted",
 		runningCell: "Running a cell",
 		waited: "Waited for code cell",
 		waiting: "Waiting for code cell",

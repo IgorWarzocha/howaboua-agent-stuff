@@ -41,12 +41,14 @@ import { notebookProfiles } from "./profiles.ts";
 import { NotebookStorage } from "./storage.ts";
 import { projectNotebook } from "./worker.ts";
 import { ShellSessions } from "../shell/sessions.ts";
+import type { DeliverShellExit } from "../shell/completion.ts";
 import type { CellToolSettings } from "../runtime/cell-tools.ts";
 
 type Options = {
 	getRuntime: () => WorkerRuntime;
 	getHarness: () => OpenHarness | undefined;
 	acquireShell: () => () => void;
+	deliverShellExit: DeliverShellExit;
 	getConfig: () => CellToolSettings;
 	publish: (id: ConversationId, view: NotebookView | null) => void;
 	authorize: (
@@ -75,6 +77,7 @@ function workshop(options: Options, id: ConversationId, identity: string) {
 		options.getHarness,
 		options.getRuntime,
 		options.acquireShell,
+		options.deliverShellExit,
 	);
 	const storage = new NotebookStorage(open.durable, id, identity);
 	const profiles = notebookProfiles(runtime, options.getHarness);
@@ -112,6 +115,7 @@ function workshop(options: Options, id: ConversationId, identity: string) {
 	});
 	return {
 		identity,
+		shells,
 		named,
 		busy: () => locked || named.engine.busy(),
 		async exclusive<T>(run: () => Promise<T>) {
@@ -270,6 +274,7 @@ export function notebookTools(options: Options) {
 	];
 	return {
 		tools,
+		shells: (id: ConversationId) => states.get(id)?.shells,
 		async status(id: ConversationId, context: Context) {
 			const generation = epoch;
 			const open = options.getHarness();

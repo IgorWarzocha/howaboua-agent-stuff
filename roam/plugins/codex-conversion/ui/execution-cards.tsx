@@ -142,8 +142,18 @@ export function registerExecutionCards(self: FacetSelf, lookup: Lookup) {
 			message: messages.message("ranCells", count, place),
 			count,
 		}),
-		describe: () => ({ kind: "script", verb: messages.message("ranCell") }),
-		running: () => ({ kind: "script", verb: messages.message("runningCell") }),
+		describe: (call) => ({
+			kind: "script",
+			verb: messages.message(
+				call.status === "interrupted" ? "interruptedCell" : "ranCell",
+			),
+		}),
+		running: (call) => ({
+			kind: "script",
+			verb: messages.message(
+				call.status === "pending" ? "preparingCell" : "runningCell",
+			),
+		}),
 		input: (call) => ({
 			code: arg(call, "code"),
 			language:
