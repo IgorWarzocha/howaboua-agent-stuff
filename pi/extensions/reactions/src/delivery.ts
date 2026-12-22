@@ -3,11 +3,11 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import type { CodexDeveloperMessageRequest } from "@howaboua/pi-codex-conversion/developer-messages";
-import type { projectReactions } from "./reactions.js";
+import type { branchReactions } from "./reactions.js";
 
 export function registerReactionDelivery(
 	pi: ExtensionAPI,
-	read: (ctx: ExtensionContext) => ReturnType<typeof projectReactions>,
+	read: (ctx: ExtensionContext) => ReturnType<typeof branchReactions>,
 ): (ctx: ExtensionContext, replyId: string) => Promise<void> {
 	let interactiveSession: string | undefined;
 	let currentContext: ExtensionContext | undefined;
@@ -67,12 +67,11 @@ export function registerReactionDelivery(
 			pi.events.emit("pi-notes-compaction:custom-turn-admission:v1", request);
 			if (request.preparation) await request.preparation;
 			if (!isCurrent() || !ctx.isIdle()) return;
-			const pending = read(ctx).messageFor(replyId);
-			if (
-				pending &&
-				pending.details.selectionIds[0] === message.details.selectionIds[0]
-			)
-				pi.sendMessage(pending, { triggerTurn: true });
+			const pending = read(ctx).messageFor(
+				replyId,
+				message.details.selectionIds[0],
+			);
+			if (pending) pi.sendMessage(pending, { triggerTurn: true });
 		} catch (error) {
 			if (isCurrent())
 				ctx.ui.notify(

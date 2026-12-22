@@ -1,6 +1,6 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { MouseRegion, visibleWidth } from "@earendil-works/pi-tui";
-import type { Reaction } from "./config.js";
+import type { Reaction } from "./shared/settings.ts";
 
 const PICKER_ICON = "🫥";
 

@@ -18,8 +18,9 @@
     ]
   },
   "scripts": {
-    "check": "bun run lint && bun run typecheck",
-    "lint": "bun run format:check && oxlint --type-aware",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
     "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
     "typecheck": "tsrs --noEmit --fast",
     "prepack": "bun run check"

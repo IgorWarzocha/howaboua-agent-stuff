@@ -2,13 +2,13 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { readReplyId } from "./shared/reactions.ts";
 import { loadReactions } from "./config.js";
 import { registerReactionDelivery } from "./delivery.js";
 import { reactionRow } from "./reaction-row.js";
 import {
 	isFinishedReply,
-	projectReactions,
-	readReplyId,
+	branchReactions,
 	REACTION_ENTRY,
 	REPLY_ROW,
 } from "./reactions.js";
@@ -22,7 +22,7 @@ export default function reactions(pi: ExtensionAPI): void {
 		| {
 				manager: ExtensionContext["sessionManager"];
 				leaf: string | null;
-				value: ReturnType<typeof projectReactions>;
+				value: ReturnType<typeof branchReactions>;
 		  }
 		| undefined;
 
@@ -33,7 +33,7 @@ export default function reactions(pi: ExtensionAPI): void {
 			cached = {
 				manager,
 				leaf,
-				value: projectReactions(manager.getBranch(), byId),
+				value: branchReactions(manager.getBranch(), byId),
 			};
 		return cached.value;
 	};
@@ -50,14 +50,9 @@ export default function reactions(pi: ExtensionAPI): void {
 		}
 		if (!ctx.sessionManager.getBranch().some((entry) => entry.id === replyId))
 			return false;
-		const active = read(ctx).selected.get(replyId);
-		const reaction =
-			active?.id === reactionId ? undefined : byId.get(reactionId);
-		pi.appendEntry(REACTION_ENTRY, {
-			replyId,
-			reaction: reaction?.id ?? null,
-		});
-		if (reaction?.startTurn) void startReaction(ctx, replyId);
+		const { data, startTurn } = read(ctx).toggle(replyId, reactionId);
+		pi.appendEntry(REACTION_ENTRY, data);
+		if (startTurn) void startReaction(ctx, replyId);
 		return true;
 	};
 
