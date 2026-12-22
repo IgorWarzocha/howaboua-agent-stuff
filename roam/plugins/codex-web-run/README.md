@@ -1,6 +1,6 @@
 # Codex Web Run
 
-Search the web and images, open pages, follow links and find text with Codex Web Run. In Roam PCC Code and Notebook, call `tools.web_run`.
+Search the web and images, open pages, follow links and find text with Codex Web Run. In Roam PCC Code and Notebook, call `tools.web__run`.
 
 Sign in to OpenAI Codex or Howaboua Codex in Pi Roam and enable Codex Web Run for the session. Ask the agent to search for a topic and cite the sources. Follow-up requests can use the references returned in that conversation.
 

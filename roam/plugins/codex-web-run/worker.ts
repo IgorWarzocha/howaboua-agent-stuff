@@ -34,6 +34,7 @@ import { ChatGptCloudflareCookieStore } from "./shared/codex-http/cloudflare-coo
 import { search } from "./search.ts";
 import { WEB_SEARCH_MAX_RESPONSE_BYTES } from "./shared/request.ts";
 import { sources } from "./sources/links.ts";
+import { activity } from "./sources/activity.ts";
 
 const query = obj(
 	{
@@ -70,7 +71,9 @@ const parameters = obj(
 export default defineFacet((host) => {
 	const name = agentTool(WebSettingsKind.name, "run");
 	contribute(host, webPlugin.id("pcc-tools"), (part) => {
-		part.contribute(PccToolPresentation, { [name]: { alias: "web_run" } });
+		part.contribute(PccToolPresentation, {
+			[name]: { alias: "web__run", exposure: "direct" },
+		});
 	});
 	contribute(host, webPlugin.id("worker"), (object) => {
 		const jars = new Map<string, ChatGptCloudflareCookieStore>();
@@ -89,14 +92,16 @@ export default defineFacet((host) => {
 			const tool = defineTool({
 				name,
 				description: WEB_DESCRIPTION,
-				subject: (_args, result) => {
+				subject: (args, result) => {
 					const data = result?.structuredOutput;
+					const summary = activity(args);
 					return {
+						...summary,
 						sources: sources(
 							data && typeof data === "object" && !Array.isArray(data)
 								? data["search_results"]
 								: undefined,
-							1024,
+							1024 - JSON.stringify(summary).length,
 						),
 					};
 				},

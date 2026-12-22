@@ -9,6 +9,15 @@ import {
 import { codexToolProviderHeaders } from "./shared/codex-http/auth.ts";
 import { searchResult } from "./shared/response.ts";
 
+// Never relay arbitrary fetch errors: they can include URLs or credentials.
+const safeErrors = new Set([
+	"Codex tool response exceeded " + WEB_SEARCH_MAX_RESPONSE_BYTES + " bytes",
+	"Codex tool request refused an invalid or insecure redirect",
+	"Codex tool request refused redirect outside ChatGPT",
+	"Codex tool request refused cross-origin body redirect",
+	"Codex tool request exceeded 10 redirects",
+]);
+
 export async function search(
 	params: Record<string, unknown>,
 	id: string,
@@ -33,12 +42,24 @@ export async function search(
 		});
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
-		const limitMessage =
-			"Codex tool response exceeded " +
-			WEB_SEARCH_MAX_RESPONSE_BYTES +
-			" bytes";
-		if (error instanceof Error && error.message === limitMessage)
-			throw new Error(limitMessage);
+		if (error instanceof Error && safeErrors.has(error.message))
+			throw new Error(error.message);
+		const cause = error instanceof Error ? (error.cause ?? error) : error;
+		if (cause && typeof cause === "object" && "code" in cause) {
+			switch (cause.code) {
+				case "ENOTFOUND":
+				case "EAI_AGAIN":
+					throw new Error("Web search failed: DNS lookup failed.");
+				case "ETIMEDOUT":
+				case "UND_ERR_CONNECT_TIMEOUT":
+				case "UND_ERR_HEADERS_TIMEOUT":
+				case "UND_ERR_BODY_TIMEOUT":
+					throw new Error("Web search timed out.");
+				case "ECONNREFUSED":
+				case "ECONNRESET":
+					throw new Error("Web search connection failed: " + cause.code);
+			}
+		}
 		throw new Error("web_run search request failed or was interrupted.");
 	}
 	context.abortSignal?.throwIfAborted();

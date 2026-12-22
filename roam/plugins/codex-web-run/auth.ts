@@ -30,20 +30,24 @@ export async function authorizeCodex(
 		providers[0];
 	const use = target && withTicks(target.ref, "use");
 	if (!use) throw new Error("Connect an OpenAI Codex provider in Settings.");
+	let authorization;
 	try {
-		const { auth } = await use.authorize({}, context);
-		const searchUrl = resolveCodexSearchUrl(
-			resolveCodexApiProviderBaseUrl(auth.baseUrl),
-		);
-		const token = auth.apiKey || bearerToken(auth.headers);
-		if (!token) throw new Error();
-		const accountId = accountIdFromAuth(token, auth.headers);
-		if (!accountId) throw new Error();
-		return { token, accountId, searchUrl, providerId: target.thing };
+		authorization = await use.authorize({}, context);
 	} catch {
 		context.abortSignal?.throwIfAborted();
 		throw new Error(
-			"A ChatGPT Codex OAuth sign-in is required. Check the provider in Settings.",
+			"Codex authorization failed. Check the provider in Settings.",
 		);
 	}
+	const { auth } = authorization;
+	const searchUrl = resolveCodexSearchUrl(
+		resolveCodexApiProviderBaseUrl(auth.baseUrl),
+	);
+	const token = auth.apiKey || bearerToken(auth.headers);
+	if (!token)
+		throw new Error("Missing Codex OAuth token. Sign in again in Settings.");
+	const accountId = accountIdFromAuth(token, auth.headers);
+	if (!accountId)
+		throw new Error("Missing ChatGPT account ID. Sign in again in Settings.");
+	return { token, accountId, searchUrl, providerId: target.thing };
 }

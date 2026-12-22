@@ -9,6 +9,7 @@ import {
 import { WebSettingsKind } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { sources } from "./links.ts";
+import { activity } from "./activity.ts";
 import styles from "./sources.module.css";
 
 function links(call: ToolCall) {
@@ -26,29 +27,49 @@ function links(call: ToolCall) {
 	);
 }
 
-function label(call: CardCall, key: "searched" | "searching"): Label {
-	const args = call.args.kind === "object" ? call.args.value : undefined;
-	const queries = args?.["search_query"] ?? args?.["image_query"];
-	const first = Array.isArray(queries) ? queries[0] : undefined;
-	const query =
-		first && typeof first === "object" && !Array.isArray(first)
-			? first["q"]
-			: undefined;
+function label(call: CardCall, running: boolean): Label {
+	const summary =
+		call.args.kind === "object" ? activity(call.args.value) : call.subject;
+	const command = summary?.["command"];
+	const target = summary?.["target"];
+	const count = summary?.["count"];
+	let verb;
+	switch (command) {
+		case "search_query":
+			verb = messages.message(running ? "searching" : "searched");
+			break;
+		case "image_query":
+			verb = messages.message(running ? "searchingImages" : "searchedImages");
+			break;
+		case "open":
+		case "click":
+			verb = messages.message(running ? "opening" : "opened");
+			break;
+		case "find":
+			verb = messages.message(running ? "searchingFor" : "searchedFor");
+			break;
+		default:
+			verb = messages.message(running ? "browsing" : "browsed");
+	}
 	return {
 		kind: "search",
-		verb: args?.["find"]
-			? messages.message(key === "searched" ? "foundText" : "findingText")
-			: args?.["open"] || args?.["click"]
-				? messages.message(key === "searched" ? "opened" : "opening")
-				: messages.message(key),
-		...(typeof query === "string" ? { object: query } : {}),
+		verb,
+		...(typeof target === "string" && target ? { object: target } : {}),
+		...(typeof count === "number" && count > 1
+			? {
+					extra:
+						command === "mixed"
+							? messages.message("actions", count)
+							: messages.message("more", count - 1),
+				}
+			: {}),
 	};
 }
 
 export function registerCards(self: FacetSelf) {
 	toolCard(self, agentTool(WebSettingsKind.name, "run"), {
-		describe: (call) => label(call, "searched"),
-		running: (call) => label(call, "searching"),
+		describe: (call) => label(call, false),
+		running: (call) => label(call, true),
 		hasResult: (call) => links(call).length > 0,
 		result: WebSources,
 	});
