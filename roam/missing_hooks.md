@@ -13,6 +13,10 @@ The TUI can deliver updates as developer messages through PCC. Roam's `OpenHarne
 - **Auto-redeem resets** is opt-in and runs on the Roam server. It checks for new credits every 15 minutes instead of relying on terminal usage events. No system job runs while the server is stopped. Credits can expire during downtime. An interrupted redemption is not retried automatically.
 - **Codex diagnostics** appear in the **Codex log** side pane. Download up to 100 recent records per conversation. The worker keeps them in memory, so restarting it clears the log.
 
+## Provider: custom routes
+
+Roam can change the request body for a model on another provider. It cannot add transport headers through that hook. Native cache warming skips the hook, so a warmed prefix can differ from the next Responses Lite request. Custom routes do not enable encrypted compaction.
+
 ## Provider: encrypted compaction and Kept user messages
 
 Codex V2 and Both require an encrypted compaction result and control over which user messages survive. The bundled Codex transport can observe raw output items, but Durable chooses the retained suffix before `CompactionTask.beforeCompact` and accepts a text summary, not a replacement message sequence. Neither the model context window nor Comms rollover tail implements the TUI's retained-user-message budget.
@@ -45,6 +49,8 @@ Roam and Durable 1.10 and 1.11 preserve `callers: ["model"]`. Nested `executeToo
 **Needed:** a way for an authorised cell to request rollover through the direct tool's permission checks and hooks, without granting access to other tools. The host must let PCC stop the cell and return the handoff through the active `exec` or `wait` call.
 
 ## Other host differences
+
+- **Voice:** Ask’s TUI wait and handoff announcements require an active Live Voice receiver. Roam 1.11 has no such receiver. Inbox delivery still works. The TUI Browser’s voice-only setting controls startup, not spoken notices.
 
 - **PCC model scope:** prompt sections and the tool catalogue receive the provider type and model ID, but not the model API. If Automatic misses a third-party provider, add a `provider/modelId` override.
 - **PCC:** Roam controls the Steps display. Inside Code and Notebook, PCC runs shell commands directly. A host tool hook sees the cell, not a separate shell invocation. Command metadata after execution supports discovery, not pre-execution approval.

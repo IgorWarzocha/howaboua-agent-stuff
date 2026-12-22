@@ -1,0 +1,1 @@
+- TUI `voiceOnly` leaves browser startup to Live Voice. It does not control announcements. Keep Roam's `enabled` setting and `request_input` takeover independent of voice. Roam has no Live Voice startup bridge.

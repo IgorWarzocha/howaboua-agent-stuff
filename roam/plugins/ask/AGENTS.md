@@ -1,3 +1,4 @@
 - Keep Ask distinct from Roam’s built-in workspace question tool. Route structured questions through the native Inbox request, not a chat reply or a PCC-specific adapter.
 - Wait owns its request receipt. Resume from that receipt, withdraw on cancellation. Steer belongs to the conversation: admit the reply and finish its task in one commit. Handoffs always wait.
 - Validate answers in the request contract as well as the form. Absent Other means unselected; explicitly blank Other requests a rephrase. Keep responses in prompt order.
+- TUI Live Voice gets a generic notice when a wait or handoff becomes active and a clear when it ends. Never forward question text or announce steer. Roam has no Live Voice receiver. Keep Inbox delivery independent of speech.

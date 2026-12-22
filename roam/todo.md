@@ -13,6 +13,17 @@ Compare the active code paths, not just the settings screens. For each differenc
 - [ ] **Web:** verify live Codex OAuth, follow-up references, cancellation and source cards in Code and Notebook. Compare native and Howaboua Codex accounts.
 - [ ] **Imagegen:** verify generated previews, saved paths and recent-image edits on both billing routes before claiming live parity.
 
+- [ ] **Browser:** verify popup ownership and background screenshots in Chrome. Compare automatic CDP discovery, launch defaults and remote Node selection with Roam Machines.
+- [ ] **Sites:** check local project operations and remote management separately. Verify account changes and expired discovery sessions.
+- [ ] **GitHub Watch:** check live transient failures, resuming paused watches, notice delivery and concurrent feedback without duplicate wakes.
+
+## Remaining feature gaps from the settings audit
+
+- **PCC:** command-backed TOML tools, Notebook startup profiles, heap and output limits, saved previews for text-only models and shell controls outside the conversation.
+- **Comms:** remaining-context queries, Notes prefix filters, session pruning, generated Board summaries, consolidation, cross-board search and viewer or archive workflows.
+- **Codex Provider:** context window overrides, historical usage and backfill, reasoning changes during WebSocket continuation, bulk Fast mode and full versus delta diagnostics.
+- **Web Run and Imagegen:** check provider-specific aliases and renamed transports. **Nested AGENTS.md:** compare trace limits and notice behaviour when guidance cannot be read.
+
 ## UI questions
 
 - [ ] **PCC activity labels.** Can a single-operation cell show what it did instead of “Ran a cell”? Keep model-facing tool names unchanged.
