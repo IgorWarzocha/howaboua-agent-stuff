@@ -16,7 +16,14 @@ import { command, parse } from "./command.ts";
 import { ShellOutput } from "./output.ts";
 import { type Environment, pipe, terminal } from "./process.ts";
 
-const maxWait = 1_800_000;
+import {
+	DEFAULT_EXEC_YIELD_TIME_MS,
+	DEFAULT_WRITE_YIELD_TIME_MS,
+	MAX_EXEC_YIELD_TIME_MS,
+	clampExecYieldTime,
+	clampWriteYieldTime,
+	growEmptyPollYield,
+} from "../shared/shell-wait.ts";
 type Child = Awaited<ReturnType<typeof terminal>> | ReturnType<typeof pipe>;
 class Session {
 	readonly id = randomBytes(6).readUIntBE(0, 6);
@@ -52,7 +59,7 @@ class Session {
 		await this.done;
 	}
 	async read(ms: number, tokens: number, signal: AbortSignal, extend: boolean) {
-		const end = Date.now() + (extend ? maxWait : ms);
+		const end = Date.now() + (extend ? MAX_EXEC_YIELD_TIME_MS : ms);
 		const timer = new AbortController();
 		try {
 			while (this.exit === undefined && !this.failed) {
@@ -228,20 +235,21 @@ export class ShellSessions {
 				await session.child.write(String(args["chars"]), ctx);
 			}
 			const empty = !starting && !args["chars"];
-			const min =
-				starting && !args["tty"]
-					? 5000
-					: empty
-						? Math.max(30000, session.poll)
-						: 250;
-			const ms = Math.min(
-				starting || empty ? maxWait : 30000,
-				Math.max(
-					min,
-					Number(args["yield_time_ms"] ?? (starting ? 10000 : 250)),
-				),
-			);
-			session.poll = empty || starting ? Math.min(ms * 2, maxWait) : 0;
+			const requested =
+				typeof args["yield_time_ms"] === "number"
+					? args["yield_time_ms"]
+					: undefined;
+			const ms = starting
+				? clampExecYieldTime(
+						requested,
+						DEFAULT_EXEC_YIELD_TIME_MS,
+						args["tty"] === true,
+					)
+				: Math.max(
+						empty ? session.poll : 0,
+						clampWriteYieldTime(requested, DEFAULT_WRITE_YIELD_TIME_MS, empty),
+					);
+			session.poll = empty || starting ? growEmptyPollYield(ms) : 0;
 			const result = await session.read(
 				ms,
 				Number(args["max_output_tokens"] ?? 10000),

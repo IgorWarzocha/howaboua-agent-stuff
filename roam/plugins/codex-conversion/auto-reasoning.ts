@@ -22,26 +22,12 @@ import {
 	type ModelScopeMode,
 } from "./model-scope.ts";
 
-export const AUTO_REASONING_TARGET_LEVELS = [
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-	"max",
-] as const;
-
-type AutoReasoningTargetLevel = (typeof AUTO_REASONING_TARGET_LEVELS)[number];
-
-const THINKING_LEVEL_ORDER: readonly ModelThinkingLevel[] = [
-	"off",
-	"minimal",
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-	"max",
-];
-
+import {
+	adjustReasoning,
+	REASONING_UNAVAILABLE,
+	type AutoReasoningTargetLevel,
+} from "./shared/auto-reasoning.ts";
+export { AUTO_REASONING_TARGET_LEVELS } from "./shared/auto-reasoning.ts";
 type ActiveAutoReasoning = {
 	provider: string;
 	api: string;
@@ -84,9 +70,6 @@ export interface AutoReasoningController {
 	): Promise<void>;
 }
 
-const UNAVAILABLE_MESSAGE =
-	"Reasoning adjustment is unavailable in this session. Continue with the current reasoning level. Other tools remain available";
-
 function sameModelLane(
 	active: ActiveAutoReasoning,
 	provider: string,
@@ -112,14 +95,14 @@ export function createAutoReasoningController(options: {
 	return {
 		async adjust(target, api, context) {
 			const config = options.getConfig();
-			if (!config.autoReasoning) throw new Error(UNAVAILABLE_MESSAGE);
+			if (!config.autoReasoning) throw new Error(REASONING_UNAVAILABLE);
 
 			const agent = await api.agent(context);
 			const modelRef = agent.model;
 			const model = modelRef
 				? api.models.getModel(modelRef.provider, modelRef.modelId)
 				: undefined;
-			if (!model) throw new Error(UNAVAILABLE_MESSAGE);
+			if (!model) throw new Error(REASONING_UNAVAILABLE);
 			if (
 				!isModelInScope(
 					{
@@ -132,7 +115,7 @@ export function createAutoReasoningController(options: {
 					config.modelOverrides,
 				)
 			) {
-				throw new Error(UNAVAILABLE_MESSAGE);
+				throw new Error(REASONING_UNAVAILABLE);
 			}
 			if (!isAutoReasoningSupported(model)) {
 				throw new Error(
@@ -146,30 +129,15 @@ export function createAutoReasoningController(options: {
 				const previous: ModelThinkingLevel = agentDoc.thinkingLevel ?? "off";
 				const existing = stateDoc.active;
 
-				let baseline: ModelThinkingLevel;
-				if (
+				const { floor: baseline, level: effective } = adjustReasoning(
+					previous,
+					target,
 					existing &&
-					sameModelLane(existing, model.provider, model.api, model.id)
-				) {
-					// A manual selector change mid-run supersedes the tool's last applied level.
-					baseline =
-						previous !== existing.applied ? previous : existing.baseline;
-				} else {
-					baseline = previous;
-				}
-
-				const floorIndex = THINKING_LEVEL_ORDER.indexOf(baseline);
-				const requestedIndex = THINKING_LEVEL_ORDER.indexOf(target);
-				const flooredTarget: ModelThinkingLevel =
-					requestedIndex < floorIndex ? baseline : target;
-				let effective: ModelThinkingLevel =
-					flooredTarget === baseline
-						? baseline
-						: clampThinkingLevel(model, flooredTarget);
-				if (THINKING_LEVEL_ORDER.indexOf(effective) < floorIndex) {
-					effective = baseline;
-				}
-
+						sameModelLane(existing, model.provider, model.api, model.id)
+						? existing
+						: undefined,
+					(level) => clampThinkingLevel(model, level),
+				);
 				if (effective !== previous) {
 					await configure(tx, api.conversationId, { thinkingLevel: effective });
 				}

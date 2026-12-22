@@ -1,4 +1,9 @@
 import {
+	AUTO_REASONING_TARGET_LEVELS,
+	REASONING_UNAVAILABLE,
+	adjustReasoning,
+} from "../shared/auto-reasoning.ts";
+import {
 	PLAIN_AUTO_REASONING_GUIDANCE,
 	COMPACT_AUTO_REASONING_GUIDANCE,
 } from "../shared/tool-copy.ts";
@@ -24,17 +29,8 @@ const reasoningLane = ({
 	JSON.stringify([provider, api, id]);
 
 type Level = ReturnType<ExtensionAPI["getThinkingLevel"]>;
-const levels: readonly Level[] = [
-	"off",
-	"minimal",
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-	"max",
-];
 const PARAMETERS = obj(
-	{ level: StringEnum(["low", "medium", "high", "xhigh", "max"] as const) },
+	{ level: StringEnum(AUTO_REASONING_TARGET_LEVELS) },
 	{ open: true },
 );
 interface AutoReasoning {
@@ -121,22 +117,19 @@ export function createAutoReasoning(
 				ctx: ExtensionContext,
 			) {
 				if (!resolveAdapterRuntimePlanForState(ctx, state).autoReasoning)
-					throw new Error(
-						"Reasoning adjustment is unavailable in this session. Continue with the current reasoning level. Other tools remain available",
-					);
+					throw new Error(REASONING_UNAVAILABLE);
 				begin(ctx);
-				if (!baseline)
-					throw new Error(
-						"Reasoning adjustment is unavailable in this session. Continue with the current reasoning level. Other tools remain available",
-					);
+				if (!baseline) throw new Error(REASONING_UNAVAILABLE);
 				const previous = pi.getThinkingLevel();
-				// A user selector change supersedes the tool's last selection.
-				if (previous !== (applied ?? baseline.level)) baseline.level = previous;
-				const effective =
-					levels.indexOf(params.level) < levels.indexOf(baseline.level)
-						? baseline.level
-						: params.level;
-				pi.setThinkingLevel(effective);
+				const { floor, level } = adjustReasoning(
+					previous,
+					params.level,
+					applied === undefined
+						? undefined
+						: { baseline: baseline.level, applied },
+				);
+				baseline.level = floor;
+				pi.setThinkingLevel(level);
 				applied = pi.getThinkingLevel();
 				const details = { level: applied, floor: baseline.level };
 				return {

@@ -16,10 +16,9 @@ import {
 	clampWriteYieldTime,
 	normalizeMinEmptyWriteYieldTime,
 	normalizeMinNonInteractiveExecYieldTime,
-	resolveExecution,
-	resolveShell,
-	resolveWorkdir,
-} from "./shell.ts";
+	growEmptyPollYield,
+} from "../../shared/shell-wait.ts";
+import { resolveExecution, resolveShell, resolveWorkdir } from "./shell.ts";
 import { registerAbortHandler, waitForExitOrInactivity } from "./wait.ts";
 import {
 	makeExecResult,
@@ -719,8 +718,4 @@ export function createExecSessionManager(
 				}
 			})()),
 	};
-}
-
-function growEmptyPollYield(currentMs: number, maximumMs: number): number {
-	return Math.min(maximumMs, currentMs * 2);
 }

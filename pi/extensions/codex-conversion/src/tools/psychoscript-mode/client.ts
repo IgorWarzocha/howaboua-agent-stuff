@@ -132,7 +132,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 			...context,
 			setBlocked: (id, blocked) => cell.setBlocked(id, blocked),
 		};
-		const slot = createCellSlot(cell, catalog, this.commandOutputs);
+		const slot = createCellSlot(cell, catalog);
 		this.slots.set(cell.id, slot);
 		const execution: Execution = {
 			slot,

@@ -10,11 +10,12 @@ import {
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Runtime } from "psychoscript";
+import {
+	assertProfileName,
+	MAX_BLOB_BYTES,
+} from "../../shared/notebook-checkpoint.ts";
 
 type SessionStore = Runtime.SessionStore;
-
-const MAX_BLOB_BYTES = 128 * 1024 * 1024;
-const SAFE_NAME_RE = /^[a-zA-Z0-9._-]{1,80}$/;
 
 export interface NotebookMeta {
 	pinned: string[];
@@ -152,12 +153,12 @@ export class PsychoscriptNotebookStorage {
 	}
 
 	profilePath(name: string): string {
-		assertSafeName(name, "profile");
+		assertProfileName(name, "profile");
 		return join(this.profilesDir, `${name}.snap`);
 	}
 
 	candidatePath(name: string): string {
-		assertSafeName(name, "candidate");
+		assertProfileName(name, "candidate");
 		return join(this.candidatesDir, `${name}.snap`);
 	}
 
@@ -257,22 +258,8 @@ export class PsychoscriptNotebookStorage {
 	}
 }
 
-export function matchGlob(pattern: string, value: string): boolean {
-	const escaped = pattern
-		.replace(/[.+^${}()|[\]\\]/g, "\\$&")
-		.replace(/\*/g, ".*")
-		.replace(/\?/g, ".");
-	return new RegExp(`^${escaped}$`, "i").test(value);
-}
-
 function safeKey(key: string): string {
 	return createHash("sha256").update(key).digest("hex").slice(0, 24);
-}
-
-function assertSafeName(name: string, label: string): void {
-	if (!SAFE_NAME_RE.test(name) || name === "." || name === "..") {
-		throw new Error(`Invalid ${label} name: ${name}`);
-	}
 }
 
 function isMissing(error: unknown): boolean {

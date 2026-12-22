@@ -1,6 +1,7 @@
 import { isObject } from "./config-values.ts";
 
-export type ModelScopeMode = "automatic" | "all" | "selected";
+import type { ModelScopeMode } from "../../shared/model-scope.ts";
+export type { ModelScopeMode };
 
 export function normalizeModelScopeMode(
 	value: unknown,

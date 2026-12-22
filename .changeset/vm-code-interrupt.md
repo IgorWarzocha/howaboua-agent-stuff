@@ -9,3 +9,5 @@
 - `apply_patch` now accepts numbered hunk headers such as `@@ -5,6 +5,7 @@` inside `*** Update File:` alongside plain `@@` and exact-line anchors.
 - TS Notebook and Psychoscript Notebook now share named checkpoints across Pi sessions in the same Git worktree. Inspect, edit or rerun saved cells, recover unpublished drafts and fork conflicting saves without overwriting another session’s work.
 - Code Mode and Notebook syntax errors now point to the failing character and show the line and column without repeating the error label.
+- Psychoscript cells now reject unsupported media types and oversized output. Keep encoded images under 4.5 MiB each and 32 MiB per cell, audio under 62 MiB and total media blocks at 128 or fewer. Printed text and traces omit embedded image data.
+- Psychoscript Notebook now reports failed binding releases instead of claiming success. Wildcard searches no longer stall on repeated wildcards.

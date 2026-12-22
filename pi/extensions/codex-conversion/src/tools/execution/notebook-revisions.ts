@@ -28,10 +28,13 @@ import {
 	stageSnapshot,
 	type SavedCell,
 } from "./notebook-snapshots.ts";
+import {
+	assertNotebookName,
+	NOTEBOOK_NAME,
+} from "../../shared/notebook-checkpoint.ts";
 
 export type { SavedCell } from "./notebook-snapshots.ts";
 
-const NAME = /^[\w-]{1,64}$/;
 type Kind = "ts" | "psychoscript-notebook";
 type Options = { revision?: string | undefined };
 
@@ -57,14 +60,9 @@ export async function listNotebooks(agentDir: string, cwd: string, kind: Kind) {
 		withFileTypes: true,
 	});
 	return entries
-		.filter((e) => e.isDirectory() && NAME.test(e.name))
+		.filter((e) => e.isDirectory() && NOTEBOOK_NAME.test(e.name))
 		.map((e) => e.name)
 		.sort();
-}
-
-function checkName(name: string) {
-	if (!NAME.test(name))
-		throw new Error("Use a short notebook name: letters, digits, _ or -");
 }
 
 async function withLock<T>(dir: string, fn: () => Promise<T>) {
@@ -183,7 +181,7 @@ export async function openRevisions(
 	name: string,
 	options: Options = {},
 ) {
-	checkName(name);
+	assertNotebookName(name);
 	const root = await shelf(agentDir, cwd, kind);
 	return openBook(root, kind, name, options);
 }
@@ -255,7 +253,7 @@ async function openBook(
 		target: string,
 		names: string[] = [],
 	): Promise<RevisionBook> {
-		checkName(target);
+		assertNotebookName(target);
 		const destination = join(root, target);
 		const stage = await mkdtemp(join(dir, ".fork-" + process.pid + "-"));
 		try {

@@ -6,7 +6,7 @@ import type {
 	RuntimeToolTrace,
 	ToolExecutionContext,
 } from "../types.ts";
-import { omitAudioUrls } from "../content-output.ts";
+import { visibleText } from "../../../shared/psychoscript-runtime.ts";
 import type { CodeModeTraceStore } from "../trace-store.ts";
 
 const MAX_NOTIFICATION_CHARS = 16_384;
@@ -112,7 +112,7 @@ export class DelegateCellResults {
 	): void {
 		if (!context) throw new Error("Code-mode notification cell is unavailable");
 		const notifications = this.notifications.get(cellId) ?? [];
-		const text = omitAudioUrls(value).slice(0, MAX_NOTIFICATION_CHARS);
+		const text = visibleText(value).slice(0, MAX_NOTIFICATION_CHARS);
 		notifications.push(text);
 		if (notifications.length > MAX_NOTIFICATIONS_PER_CELL)
 			notifications.splice(
@@ -133,7 +133,7 @@ export class DelegateCellResults {
 		trace?: RuntimeToolTrace,
 	): void {
 		const failure = this.failures.get(cellId) ?? { groups: [], omitted: 0 };
-		const message = omitAudioUrls(
+		const message = visibleText(
 			cause instanceof Error ? cause.message : String(cause),
 		);
 		const error =

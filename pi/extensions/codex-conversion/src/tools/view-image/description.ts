@@ -1,4 +1,9 @@
-import type { Api, Model, Usage } from "@earendil-works/pi-ai";
+import {
+	describeImage,
+	isImageDescriptionModel,
+	type ImageDescriptionResult,
+} from "../../shared/image-description.ts";
+export { isImageDescriptionModel };
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -7,25 +12,13 @@ import type {
 	CodexConversionConfig,
 	ImageDescriptionModel,
 } from "../../adapter/activation/config.ts";
-import { supportsViewImageInputs } from "../../adapter/prompt/model-support.ts";
 import type { ViewImageContent } from "./output.ts";
-
-type ImageDescriptionResult =
-	| { description: string; usage: Usage }
-	| { error: string; usage: Usage };
 
 export type DescribeImage = (
 	image: ViewImageContent,
 	ctx: ExtensionContext,
 	signal?: AbortSignal,
 ) => Promise<ImageDescriptionResult>;
-
-export function isImageDescriptionModel(
-	model: Model<Api> | undefined,
-): model is Model<Api> {
-	// Pi virtual models can choose another provider at request time.
-	return model?.api !== "pi-virtual" && supportsViewImageInputs(model);
-}
 
 async function describeWithSelectedModel(
 	selection: ImageDescriptionModel,
@@ -39,49 +32,9 @@ async function describeWithSelectedModel(
 		throw new Error(
 			`Image description model ${destination} is unavailable or cannot take images. Ask the user to configure a vision model.`,
 		);
-	const response = await ctx.modelRegistry
-		.streamSimple(
-			model,
-			{
-				systemPrompt:
-					"Describe this image in detail. Output only the image description, no other commentary.",
-				messages: [
-					{
-						role: "user",
-						content: [
-							{ type: "text", text: "Describe the image" },
-							{ type: "image", data: image.data, mimeType: image.mimeType },
-						],
-						timestamp: Date.now(),
-					},
-				],
-			},
-			{
-				...(signal ? { signal } : {}),
-				cacheRetention: "none",
-				disableContinuation: true,
-			},
-		)
-		.result();
-	const { usage } = response;
-	if (response.stopReason === "aborted")
-		return { error: "Image description cancelled", usage };
-	if (response.stopReason !== "stop")
-		return {
-			error: `Image description failed on ${destination}. Check the model and its credentials.`,
-			usage,
-		};
-	const description = response.content
-		.filter((block) => block.type === "text")
-		.map((block) => block.text)
-		.join("\n")
-		.trim();
-	return description
-		? { description, usage }
-		: {
-				error: `Image description returned no text from ${destination}`,
-				usage,
-			};
+	return describeImage(image, destination, signal, (input, options) =>
+		ctx.modelRegistry.streamSimple(model, input, options).result(),
+	);
 }
 
 export function createImageDescription(

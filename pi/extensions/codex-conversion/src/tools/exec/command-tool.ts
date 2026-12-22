@@ -25,23 +25,13 @@ import type {
 	ExecSessionManager,
 	UnifiedExecResult,
 } from "./session-manager.ts";
-import { MAX_EXEC_YIELD_TIME_MS } from "./shell.ts";
+import { MAX_EXEC_YIELD_TIME_MS } from "../../shared/shell-wait.ts";
+import {
+	execParameters,
+	normalizeExecArguments,
+} from "../../shared/shell-contract.ts";
 
-const EXEC_COMMAND_PARAMETERS = obj(
-	{
-		cmd: str({ description: "Shell source. Do not quote as a whole" }),
-		workdir: opt(str({ description: "Cwd" })),
-		shell: opt(str()),
-		tty: opt(
-			bool({ description: "Keep stdin open for input or interruption" }),
-		),
-		yield_time_ms: opt(num({ description: "Wait before returning, ms" })),
-		max_output_tokens: opt(num({ description: "Truncate longer output" })),
-		login: opt(bool()),
-	},
-	{ open: true },
-);
-
+const EXEC_COMMAND_PARAMETERS = execParameters({ bool, num, obj, opt, str });
 interface ExecCommandParams {
 	cmd: string;
 	workdir?: string | undefined;
@@ -67,19 +57,11 @@ interface ExecCommandRenderContextLike extends Partial<KeybindingHints> {
 	lastComponent?: Component | undefined;
 }
 
-function prepareExecCommandArguments(args: unknown): ExecCommandParams {
-	if (!args || typeof args !== "object") return args as ExecCommandParams;
-	const prepared = { ...(args as Record<string, unknown>) };
-	if (!("cmd" in prepared) && "command" in prepared)
-		prepared["cmd"] = prepared["command"]!;
-	if (!("workdir" in prepared)) {
-		if ("cwd" in prepared) prepared["workdir"] = prepared["cwd"]!;
-		else if ("working_directory" in prepared)
-			prepared["workdir"] = prepared["working_directory"]!;
-	}
-	return prepared as unknown as ExecCommandParams;
+function prepareExecCommandArguments(args: unknown) {
+	return args && typeof args === "object"
+		? normalizeExecArguments({ ...args })
+		: args;
 }
-
 function parseExecCommandParams(params: unknown): ExecCommandParams {
 	if (!params || typeof params !== "object")
 		throw new Error("exec_command requires an object parameter");

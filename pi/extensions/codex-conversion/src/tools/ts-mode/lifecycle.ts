@@ -1,3 +1,4 @@
+import { globMatcher } from "../../shared/notebook-bindings.ts";
 import type {
 	NotebookControlRequest,
 	NotebookControlResult,
@@ -283,15 +284,6 @@ export class TsStateLifecycle {
 			},
 		};
 	}
-}
-
-function globMatcher(glob: string): (value: string) => boolean {
-	const escaped = glob
-		.replace(/[.+^${}()|[\]\\]/g, "\\$&")
-		.replace(/\*/g, ".*")
-		.replace(/\?/g, ".");
-	const expression = new RegExp(`^${escaped}$`, "i");
-	return (value) => expression.test(value);
 }
 
 export function formatSkipped(capture: PortableCapture): string {

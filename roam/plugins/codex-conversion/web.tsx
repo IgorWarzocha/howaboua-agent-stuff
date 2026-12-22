@@ -26,15 +26,15 @@ import {
 	ToolCards,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
-import { registerExecutionCards } from "./execution-cards.tsx";
-import { registerNotebook } from "./notebook-pane.tsx";
-import { ToolExposureSettings } from "./tool-exposure-settings.tsx";
+import { registerExecutionCards } from "./ui/execution-cards.tsx";
+import { registerNotebook } from "./notebook/pane.tsx";
+import { ToolExposureSettings } from "./ui/tool-exposure-settings.tsx";
 import {
 	BindingStatusEntry,
 	PccSettingsKind,
 	TimeReminderEntry,
 } from "./contract.ts";
-import styles from "./execution.module.css";
+import styles from "./ui/execution.module.css";
 import { messages } from "./messages.ts";
 import { pccPlugin, ShellCompletion } from "./plugin.ts";
 import {

@@ -64,33 +64,33 @@ import {
 	type ToolExposure,
 } from "./contract.ts";
 import { DeliverShellExit } from "./shell/completion.ts";
-import { executePatch } from "./executor.ts";
-import { describeFailure } from "./failure-diagnostics.ts";
-import { createViewMediaTool } from "./media.ts";
+import { executePatch } from "./patch/executor.ts";
+import { describeFailure } from "./patch/failure-diagnostics.ts";
+import { createViewMediaTool } from "./media/media.ts";
 import {
 	type ExecutionMode,
 	isAutoReasoningSupported,
 	isModelInScope,
 	type ModelScopeMode,
 } from "./model-scope.ts";
-import { ExecutePatchError, type PatchOutcome } from "./patch-outcome.ts";
+import { ExecutePatchError, type PatchOutcome } from "./patch/patch-outcome.ts";
 import { pccPlugin } from "./plugin.ts";
 import {
 	PccToolPresentation,
 	type ToolPresentations,
 } from "./tool-presentation.ts";
-import { createPsychoscriptController } from "./psychoscript.ts";
-import { notebookProjection } from "./notebook-worker.ts";
-import { advertised, discovery, toolCatalogue } from "./exposure.ts";
+import { createPsychoscriptController } from "./runtime/psychoscript.ts";
+import { notebookProjection } from "./notebook/worker.ts";
+import { advertised, discovery, toolCatalogue } from "./catalog/exposure.ts";
 import {
 	cellRegistrations,
 	mediaToolName,
 	patchToolName,
 	reasoningToolName,
 	replaced,
-} from "./translation.ts";
-import { tailorSection } from "./roam-scaffold.ts";
-import { tailorDescription } from "./roam-descriptions.ts";
+} from "./catalog/translation.ts";
+import { tailorSection } from "./catalog/roam-scaffold.ts";
+import { tailorDescription } from "./catalog/roam-descriptions.ts";
 
 const patchParameters = obj({
 	input: described(str(), PATCH_SYNTAX),

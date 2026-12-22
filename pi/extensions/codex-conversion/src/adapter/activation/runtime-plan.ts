@@ -1,5 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { isPreferredToolkitModel } from "../prompt/model-support.ts";
+import { toolkitInScope } from "../../shared/model-scope.ts";
+import { isAutoReasoningSupported } from "../../shared/auto-reasoning.ts";
 import type { CodexConversionConfig } from "./config.ts";
 import {
 	executionModeIssue,
@@ -51,9 +52,7 @@ export function resolveAdapterRuntimePlan(
 	const { model } = ctx;
 	const active =
 		model &&
-		(getModelScopeOverride(modelOverrides, model) ??
-			(mode === "all" ||
-				(mode === "automatic" && isPreferredToolkitModel(model))));
+		toolkitInScope(model, mode, getModelScopeOverride(modelOverrides, model));
 	const base = { ownedToolNames: ALL_CODEX_ADAPTER_TOOL_NAMES };
 	if (!active)
 		return { ...base, kind: "inactive", toolNames: [], autoReasoning: false };
@@ -66,10 +65,6 @@ export function resolveAdapterRuntimePlan(
 			autoReasoning: false,
 			modeIssue,
 		};
-	const supportsMidConvoEffort = Boolean(
-		(model.compat as { supportsMidConvoEffort?: boolean } | undefined)
-			?.supportsMidConvoEffort,
-	);
 	return {
 		...base,
 		kind,
@@ -80,7 +75,7 @@ export function resolveAdapterRuntimePlan(
 		],
 		nestedToolNames: NESTED_ADAPTER_TOOL_NAMES,
 		autoReasoning:
-			config.tools.autoReasoning && model.reasoning && supportsMidConvoEffort,
+			config.tools.autoReasoning && isAutoReasoningSupported(model),
 	};
 }
 

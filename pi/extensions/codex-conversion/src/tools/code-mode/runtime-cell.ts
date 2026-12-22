@@ -1,4 +1,4 @@
-import { omitAudioUrls } from "./content-output.ts";
+import { visibleText } from "../../shared/psychoscript-runtime.ts";
 import type { RuntimeContentItem, ToolExecutionContext } from "./types.ts";
 
 const MAX_CELL_OUTPUT_CHARS = 32 * 1024 * 1024;
@@ -128,7 +128,7 @@ export class RuntimeCell {
 		> = [];
 		for (const item of accepted) {
 			if (item.type === "input_text" && item.text) {
-				content.push({ type: "text", text: omitAudioUrls(item.text) });
+				content.push({ type: "text", text: visibleText(item.text) });
 				continue;
 			}
 			const match =

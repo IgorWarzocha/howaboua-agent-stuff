@@ -31,7 +31,19 @@ import {
 	type PsychoscriptToolCatalog,
 } from "./host-globals.ts";
 import {
-	matchGlob,
+	bindingStatus,
+	changeBindings,
+	listProfiles,
+	notebookDiagnostics,
+	visibleBindings,
+} from "../../shared/notebook-bindings.ts";
+import {
+	assertRestorable,
+	AUTO_TRIM_MIN_BYTES,
+	CHECKPOINT_TRIM_MIN_BYTES,
+	AUTO_TRIM_IDLE_CELLS,
+} from "../../shared/notebook-checkpoint.ts";
+import {
 	PsychoscriptNotebookStorage,
 	type NotebookMeta,
 } from "./session-store.ts";
@@ -47,12 +59,7 @@ const STALL =
 	"Psychoscript Notebook stopped a stalled cell. Earlier mutations may remain.";
 const CANCELLED = "Psychoscript Notebook cell was cancelled.";
 const TERMINATED = "Psychoscript Notebook cell terminated.";
-const AUTO_TRIM_MIN_BYTES = 64 * 1024;
-const AUTO_TRIM_IDLE_CELLS = 2;
-const CHECKPOINT_TRIM_MIN_BYTES = 32 * 1024;
 const CANDIDATE_PREFIX = "candidate-";
-const VALID_IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-
 function namedSnapshot(
 	session: Runtime.Session,
 	usedAllTools: boolean,
@@ -159,7 +166,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			...context,
 			setBlocked: (id, blocked) => cell.setBlocked(id, blocked),
 		};
-		const slot = createCellSlot(cell, catalog, this.commandOutputs);
+		const slot = createCellSlot(cell, catalog);
 		this.slots.set(cell.id, slot);
 		const execution: Execution = {
 			slot,
@@ -269,7 +276,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				case "restart":
 					return this.handleRestart();
 			}
-			await this.ensureInitialized();
+			const session = await this.ensureInitialized();
 			switch (request.action) {
 				case "status":
 					return this.handleStatus(request.query);
@@ -280,17 +287,26 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				case "save":
 					return this.handleSave(request.name);
 				case "pin":
-					return this.handlePin(
-						request.names,
-						request.hook,
-						request.checkpoint,
-					);
 				case "unpin":
-					return this.handleUnpin(request.names);
 				case "release":
-					return this.handleRelease(request.names);
 				case "prune":
-					return this.handlePrune(request.query);
+					this.assertIdle(request.action);
+					await this.trimming;
+					return changeBindings(request, {
+						session,
+						pinned: this.pinned,
+						released: this.released,
+						save: async (unload) => {
+							this.dirty = true;
+							if (unload)
+								await this.runSerializedTrim(
+									session,
+									() => session.unload(unload),
+									undefined,
+								);
+							await this.saveDurableCheckpoint();
+						},
+					});
 			}
 		});
 	}
@@ -599,14 +615,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			{ unloaded: [], skipped: [], reloads: 0 },
 		);
 		const snapshot = session.save();
-		// Idle session.save() is permissive: lost placeholders throw only after restore.
-		if (
-			this.namedNotebookDir &&
-			snapshot.records.some(({ t }) => t === "Lost" || t === "LostNative")
-		)
-			throw new Error(
-				"Checkpoint not saved: live-only Psychoscript values or host functions cannot be restored. Release them or replace them with data and retry.",
-			);
+		if (this.namedNotebookDir) assertRestorable(snapshot);
 		const bytes = toBytes(
 			this.namedNotebookDir
 				? {
@@ -646,16 +655,9 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		};
 	}
 
-	private visibleBindings(session: Runtime.Session): Runtime.SessionBinding[] {
-		return session
-			.bindings()
-			.filter(
-				(b) =>
-					b.name !== "globalThis" &&
-					!(this.released.has(b.name) && b.type === "undefined"),
-			);
+	private visibleBindings(session: Runtime.Session) {
+		return visibleBindings(session, this.released);
 	}
-
 	private assertIdle(action: string): void {
 		if (this.hasLiveCells()) {
 			throw new Error(
@@ -692,43 +694,18 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 	}
 
 	private handleStatus(query?: string): NotebookControlResult {
-		const session = this.session!;
-		const all = this.visibleBindings(session);
-		const filtered = query ? all.filter((b) => matchGlob(query, b.name)) : all;
-		const offloaded = all.filter((b) => !b.loaded).length;
-		const pinnedCount = all.filter((b) => this.pinned.has(b.name)).length;
 		const active = [...this.pendingExecutions.values()]
 			.filter((ex) => !ex.slot.cell.isCompleted())
 			.map((ex) => ex.slot.cell.id);
-		const lines = filtered.map((b) => {
-			const tags: string[] = [b.kind, b.type];
-			if (b.sizeHint > 0) tags.push(`size=${b.sizeHint}`);
-			if (!b.loaded) tags.push("offloaded");
-			if (this.pinned.has(b.name)) tags.push("pinned");
-			return `- ${b.name} (${tags.join(", ")}): ${b.preview}`;
-		});
-		const header = `Psychoscript Notebook: ${all.length} bindings (${pinnedCount} pinned, ${offloaded} offloaded to disk)${active.length ? `, ${active.length} active cells` : ""}`;
-		const startupStatus =
-			all.length === 0
-				? "Psychoscript Notebook bindings: none"
-				: `Psychoscript Notebook bindings: ${all.map((b) => `${b.name}${!b.loaded ? " [disk]" : ""}${this.pinned.has(b.name) ? " [pin]" : ""}`).join(", ")}`;
-		const restoredNotice =
-			this.lastRestoredCount > 0
-				? `Restored ${this.lastRestoredCount} Psychoscript bindings from checkpoint`
-				: undefined;
+		const result = bindingStatus(
+			this.visibleBindings(this.session!),
+			this.pinned,
+			active,
+			this.lastRestoredCount,
+			query,
+		);
 		this.lastRestoredCount = 0;
-		return {
-			message: lines.length ? `${header}\n${lines.join("\n")}` : header,
-			details: {
-				action: "status",
-				retainedBindings: all.length,
-				pinnedBindings: pinnedCount,
-				offloadedBindings: offloaded,
-				activeCells: active,
-				startupStatus,
-				...(restoredNotice ? { startupNotice: restoredNotice } : {}),
-			},
-		};
+		return result;
 	}
 
 	private async handleList(query?: string): Promise<NotebookControlResult> {
@@ -736,53 +713,17 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			this.storage!.listProfiles(),
 			this.storage!.listCandidates(),
 		]);
-		const match = (name: string) => !query || matchGlob(query, name);
-		const matchedProfiles = profiles.filter(match);
-		const matchedCandidates = candidates.filter(match);
-		const lines: string[] = [];
-		lines.push(
-			matchedProfiles.length
-				? `Profiles: ${matchedProfiles.join(", ")}`
-				: "Profiles: none",
-		);
-		lines.push(
-			matchedCandidates.length
-				? `Candidates: ${matchedCandidates.join(", ")}`
-				: "Candidates: none",
-		);
-		return {
-			message: lines.join("\n"),
-			details: {
-				action: "list",
-				profiles: matchedProfiles,
-				candidates: matchedCandidates,
-			},
-		};
+		return listProfiles(profiles, candidates, query);
 	}
 
 	private handleDiagnostics(): NotebookControlResult {
-		const bindings = this.session ? this.visibleBindings(this.session) : [];
-		const offloaded = bindings.filter((b) => !b.loaded).length;
-		const blobStats = this.storage!.blobs.stats();
-		const mem = process.memoryUsage();
-		const info = {
-			runtime: "psychoscript",
-			typescript: "erasable",
-			bindings: bindings.length,
-			residentBindings: bindings.length - offloaded,
-			offloadedBindings: offloaded,
+		return notebookDiagnostics(this.visibleBindings(this.session!), {
 			pinned: this.pinned.size,
 			dirty: this.dirty,
 			checkpointBytes: this.lastCheckpointBytes?.byteLength ?? 0,
 			checkpointStoreKeys: this.lastCheckpointStoreKeys.length,
-			blobStore: blobStats,
-			heapUsedMiB: Math.round((mem.heapUsed / 1048576) * 10) / 10,
-			rssMiB: Math.round((mem.rss / 1048576) * 10) / 10,
-		};
-		return {
-			message: `Psychoscript Notebook diagnostics:\n${JSON.stringify(info, null, 2)}`,
-			details: { action: "diagnostics", ...info },
-		};
+			blobStore: this.storage!.blobs.stats(),
+		});
 	}
 
 	private async handleCheckpoint(): Promise<NotebookControlResult> {
@@ -881,94 +822,6 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				bindings,
 			},
 		};
-	}
-
-	private async handlePin(
-		names: string[],
-		hook?: string | false,
-		checkpoint?: { snapshot: string; restore: string },
-	): Promise<NotebookControlResult> {
-		this.assertIdle("pin");
-		if (hook !== undefined || checkpoint !== undefined) {
-			throw new Error(
-				"Psychoscript Notebook does not support pin hooks or custom checkpoint helpers; supported bindings snapshot automatically.",
-			);
-		}
-		const existing = new Set(
-			this.visibleBindings(this.session!).map((b) => b.name),
-		);
-		const missing = names.filter((n) => !existing.has(n));
-		if (missing.length) {
-			throw new Error(`Cannot pin unknown bindings: ${missing.join(", ")}`);
-		}
-		for (const name of names) this.pinned.add(name);
-		await this.saveDurableCheckpoint();
-		return {
-			message: `Pinned: ${names.join(", ")}.`,
-			details: { action: "pin", names, pinned: [...this.pinned].sort() },
-		};
-	}
-
-	private async handleUnpin(names: string[]): Promise<NotebookControlResult> {
-		this.assertIdle("unpin");
-		for (const name of names) this.pinned.delete(name);
-		await this.saveDurableCheckpoint();
-		return {
-			message: `Unpinned: ${names.join(", ")}.`,
-			details: { action: "unpin", names, pinned: [...this.pinned].sort() },
-		};
-	}
-
-	private async handleRelease(names: string[]): Promise<NotebookControlResult> {
-		this.assertIdle("release");
-		const pinnedBlocked = names.filter((n) => this.pinned.has(n));
-		if (pinnedBlocked.length) {
-			throw new Error(
-				`Cannot release pinned bindings: ${pinnedBlocked.join(", ")}. Unpin first.`,
-			);
-		}
-		const releasedNow = await this.releaseBindings(names);
-		return {
-			message: releasedNow.length
-				? `Released: ${releasedNow.join(", ")}.`
-				: "No matching bindings to release.",
-			details: { action: "release", released: releasedNow },
-		};
-	}
-
-	private async handlePrune(query: string): Promise<NotebookControlResult> {
-		this.assertIdle("prune");
-		const targets = this.visibleBindings(this.session!)
-			.map((b) => b.name)
-			.filter((name) => !this.pinned.has(name) && matchGlob(query, name));
-		const releasedNow = await this.releaseBindings(targets);
-		return {
-			message: releasedNow.length
-				? `Pruned ${releasedNow.length} bindings: ${releasedNow.join(", ")}.`
-				: `No unpinned bindings matched "${query}".`,
-			details: { action: "prune", query, released: releasedNow },
-		};
-	}
-
-	private async releaseBindings(names: string[]): Promise<string[]> {
-		const session = this.session!;
-		const existing = new Set(this.visibleBindings(session).map((b) => b.name));
-		const targets = names.filter(
-			(n) => existing.has(n) && VALID_IDENTIFIER_RE.test(n),
-		);
-		if (targets.length === 0) return [];
-		await this.trimming;
-		const clearCode = targets.map((n) => `var ${n} = undefined;`).join("\n");
-		await session.eval(clearCode, { typescript: true });
-		for (const name of targets) this.released.add(name);
-		await this.runSerializedTrim(
-			session,
-			() => session.unload(targets).catch(() => undefined),
-			undefined,
-		);
-		this.dirty = true;
-		await this.saveDurableCheckpoint();
-		return targets;
 	}
 
 	private async handleRestart(): Promise<NotebookControlResult> {

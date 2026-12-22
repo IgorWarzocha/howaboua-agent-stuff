@@ -54,11 +54,7 @@ export function scriptErrorStatus(message: string) {
 		: "Script error: " + message;
 }
 
-export function notebookRerun(source: string) {
-	const match = /^\/\/ notebook:run ([1-9]\d*)$/.exec(source.trim());
-	return match ? Number(match[1]) : undefined;
-}
-
+export { notebookRerun } from "../../shared/notebook-cells.ts";
 export function parseExecSource(
 	source: string,
 	features: { allowIsolated?: boolean } = {},

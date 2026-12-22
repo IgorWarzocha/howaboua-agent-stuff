@@ -23,10 +23,10 @@ import {
 import { formatPatchTarget } from "./rendering.ts";
 import { executePatchWithRust } from "./executor.ts";
 import {
-	addContextRecovery,
 	buildPartialFailureMessage,
-	diagnosePatchCause,
-} from "./failure-diagnostics.ts";
+	buildPatchFailureMessage,
+} from "../../shared/patch-diagnostics.ts";
+import { diagnosePatchCause } from "./failure-diagnostics.ts";
 import {
 	isApplyPatchToolDetails,
 	markApplyPatchFailure,
@@ -306,7 +306,7 @@ export function createApplyPatchTool(
 					const partial = error.hasPartialSuccess();
 					const failedTargets = describeFailedActions(error, ctx.cwd);
 					const failedTargetSummary = failedTargets.join(", ");
-					const { cause, hasActualSnippet } = await diagnosePatchCause({
+					const { cause, recovery } = await diagnosePatchCause({
 						cwd: ctx.cwd,
 						patchText: typedParams.patchText,
 						cause: error.message,
@@ -336,14 +336,10 @@ export function createApplyPatchTool(
 							details,
 						};
 					}
-					const rawMessage = failedTargetSummary
-						? `apply_patch failed while patching ${failedTargetSummary}: ${cause}`
-						: `apply_patch failed: ${cause}`;
-					const message = addContextRecovery(
-						rawMessage,
-						error.message,
-						failedTargets,
-						hasActualSnippet,
+					const message = buildPatchFailureMessage(
+						cause,
+						failedTargetSummary,
+						recovery,
 					);
 					markApplyPatchFailure(toolCallId, "failed", failedTargets);
 					recordApplyPatchDisplayOutcome(toolCallId, {

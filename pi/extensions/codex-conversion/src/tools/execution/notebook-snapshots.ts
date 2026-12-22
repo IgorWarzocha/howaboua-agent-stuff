@@ -9,13 +9,9 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import type { SavedCell } from "../../shared/notebook-cells.ts";
 
-export interface SavedCell {
-	source: string;
-	output: string;
-	state: "running" | "done" | "error" | "terminated" | "edited";
-	from?: number;
-}
+export type { SavedCell } from "../../shared/notebook-cells.ts";
 
 function parseCells(value: unknown): SavedCell[] {
 	if (

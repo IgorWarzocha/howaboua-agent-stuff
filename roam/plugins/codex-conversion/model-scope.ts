@@ -1,4 +1,13 @@
-// Model scope matching and mid-conversation reasoning capability checks for howaboua.pcc.
+import {
+	toolkitInScope,
+	type ModelScopeMode,
+	type ScopedModelDescriptor,
+} from "./shared/model-scope.ts";
+export {
+	MODEL_SCOPE_MODES,
+	type ModelScopeMode,
+} from "./shared/model-scope.ts";
+export { isAutoReasoningSupported } from "./shared/auto-reasoning.ts";
 
 export const EXECUTION_MODES = [
 	"psychoscript-code",
@@ -7,37 +16,6 @@ export const EXECUTION_MODES = [
 ] as const;
 
 export type ExecutionMode = (typeof EXECUTION_MODES)[number];
-
-export const MODEL_SCOPE_MODES = ["all", "automatic", "selected"] as const;
-
-export type ModelScopeMode = (typeof MODEL_SCOPE_MODES)[number];
-
-export interface ScopedModelDescriptor {
-	/** Pi Roam provider ThingId (or raw provider id). */
-	readonly provider: string;
-	/** Resolved pi-ai provider type (e.g. `"openai"`, `"openai-codex"`, `"anthropic"`), when known. */
-	readonly providerType?: string | undefined;
-	readonly api?: string | undefined;
-	readonly id: string;
-}
-
-/** Matches Codex and GPT models when `modelScope` is `"automatic"`. */
-function isPreferredToolkitModel(model: ScopedModelDescriptor): boolean {
-	const provider = (model.providerType ?? model.provider).toLowerCase();
-	const api = (model.api ?? "").toLowerCase();
-	const id = model.id.toLowerCase();
-	const isCopilotGpt =
-		(provider.includes("copilot") || api.includes("copilot")) &&
-		id.includes("gpt");
-	const isOpenAiGpt = provider.includes("openai") && id.includes("gpt");
-	return (
-		provider.includes("codex") ||
-		api.includes("codex") ||
-		id.includes("codex") ||
-		isOpenAiGpt ||
-		isCopilotGpt
-	);
-}
 
 /** Validates and normalizes a `"provider/modelId"` override key. */
 export function normalizeModelOverrideKey(raw: string): string | undefined {
@@ -58,28 +36,13 @@ export function isModelInScope(
 	// Match both the provider ThingId and resolved providerType so human-readable overrides work in Pi Roam.
 	if (model.providerType && model.providerType !== model.provider) {
 		const typedKey = `${model.providerType}/${model.id}`;
-		if (Object.hasOwn(overrides, typedKey)) return overrides[typedKey] === true;
+		if (Object.hasOwn(overrides, typedKey))
+			return toolkitInScope(model, scope, overrides[typedKey]);
 	}
 	const key = `${model.provider}/${model.id}`;
-	if (Object.hasOwn(overrides, key)) return overrides[key] === true;
-	if (scope === "all") return true;
-	if (scope === "automatic") return isPreferredToolkitModel(model);
-	return false;
-}
-
-/** Returns whether `model` supports cache-preserving mid-conversation reasoning changes. */
-export function isAutoReasoningSupported(model: {
-	readonly reasoning: boolean;
-	readonly compat?: object;
-}): boolean {
-	if (
-		!model.reasoning ||
-		typeof model.compat !== "object" ||
-		model.compat === null
-	)
-		return false;
-	return (
-		"supportsMidConvoEffort" in model.compat &&
-		model.compat.supportsMidConvoEffort === true
+	return toolkitInScope(
+		model,
+		scope,
+		Object.hasOwn(overrides, key) ? overrides[key] : undefined,
 	);
 }

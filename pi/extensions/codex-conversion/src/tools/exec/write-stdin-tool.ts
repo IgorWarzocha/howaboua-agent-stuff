@@ -12,27 +12,11 @@ import type {
 import { formatUnifiedExecResult } from "./format.ts";
 import { renderTerminalOutput, sliceTailLines } from "./output.ts";
 
-const WRITE_STDIN_PARAMETERS = obj(
-	{
-		session_id: num(),
-		chars: opt(
-			str({
-				description:
-					"Nonempty input requires tty=true on exec_command. Omit to read output",
-			}),
-		),
-		yield_time_ms: opt(num({ description: "Wait before returning, ms" })),
-		max_output_tokens: opt(num({ description: "Truncate longer output" })),
-		terminate: opt(
-			bool({
-				description:
-					"Stop your process. Pass only session_id and terminate:true",
-			}),
-		),
-	},
-	{ open: true },
-);
-
+import {
+	stdinParameters,
+	checkTermination,
+} from "../../shared/shell-contract.ts";
+const WRITE_STDIN_PARAMETERS = stdinParameters({ bool, num, obj, opt, str });
 interface WriteStdinParams {
 	session_id: number;
 	chars?: string | undefined;
@@ -108,15 +92,7 @@ function parseWriteStdinParams(params: unknown): WriteStdinParams {
 		throw new Error("write_stdin requires numeric 'session_id'");
 	}
 	const terminate = "terminate" in params && params.terminate === true;
-	if (
-		terminate &&
-		Object.keys(params).some(
-			(key) => key !== "session_id" && key !== "terminate",
-		)
-	)
-		throw new Error(
-			"Pass only session_id and terminate: true to stop a process",
-		);
+	checkTermination(params);
 	const chars =
 		"chars" in params && typeof params.chars === "string"
 			? params.chars

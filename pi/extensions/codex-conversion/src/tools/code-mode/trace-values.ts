@@ -1,4 +1,4 @@
-import { omitAudioUrls } from "./content-output.ts";
+import { visibleText } from "../../shared/psychoscript-runtime.ts";
 import type { RuntimeToolResult, RuntimeToolTrace } from "./types.js";
 
 const MAX_TRACE_TEXT_CHARS = 32_768;
@@ -87,7 +87,7 @@ export function boundRuntimeToolResult(
 
 export function truncateTraceText(text: string, remaining: number): string {
 	if (remaining <= 0) return "";
-	text = omitAudioUrls(text);
+	text = visibleText(text);
 	if (text.length <= remaining) return text;
 	const marker = "\n[Trace output truncated]";
 	return `${text.slice(0, Math.max(0, remaining - marker.length))}${marker}`;
@@ -123,7 +123,7 @@ function sanitizeValue(value: unknown, budget: SerializationBudget): unknown {
 	)
 		return sanitizeValue(String(value), budget);
 	if (typeof value === "string") {
-		const text = omitAudioUrls(value);
+		const text = visibleText(value);
 		const available = Math.max(0, budget.remaining);
 		budget.remaining -= Math.min(text.length, available);
 		return text.length <= available

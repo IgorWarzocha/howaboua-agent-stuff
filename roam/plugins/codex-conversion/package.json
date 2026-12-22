@@ -25,9 +25,14 @@
     "plugin.json",
     "*.ts",
     "*.tsx",
-    "*.css",
+    "catalog",
+    "media",
+    "notebook",
+    "patch",
+    "runtime",
     "shell",
     "shared",
+    "ui",
     "CHANGELOG.md"
   ],
   "engines": {
@@ -40,7 +45,9 @@
     "@earendil-works/pi-roam": "^1.11.0"
   },
   "devDependencies": {
+    "@earendil-works/pi-ai": "1.11.0",
     "@earendil-works/pi-roam": "1.11.0",
+    "@earendil-works/pi-schema": "1.11.0",
     "@earendil-works/elanor-react": "0.3.0",
     "@types/node": "26.6.12",
     "@types/react": "19.2.14",

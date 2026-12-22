@@ -4,7 +4,7 @@ import {
 	MAX_EXEC_OUTPUT_TOKENS,
 	scriptErrorStatus,
 } from "./exec-contract.ts";
-import { omitAudioUrls } from "./content-output.ts";
+import { visibleText } from "../../shared/psychoscript-runtime.ts";
 import { budgetOutput } from "./output-budget.ts";
 import { referenceEmittedTraceImages } from "./trace-images.js";
 import { serializableTraces } from "./trace-store.js";
@@ -27,7 +27,7 @@ export function toCodeModeToolResult(
 	const scriptError =
 		response.kind === "result"
 			? withScriptErrorRecovery(
-					response.errorText && omitAudioUrls(response.errorText),
+					response.errorText && visibleText(response.errorText),
 				)
 			: undefined;
 	const status = scriptError
@@ -204,7 +204,7 @@ function toPiContent(item: RuntimeContentItem):
 	  }
 	| undefined {
 	if (item.type === "input_text" && typeof item.text === "string")
-		return { type: "text", text: omitAudioUrls(item.text) };
+		return { type: "text", text: visibleText(item.text) };
 	if (item.type === "input_image" && typeof item.image_url === "string") {
 		const match = item.image_url.match(/^data:([^;,]+);base64,(.+)$/s);
 		if (match)

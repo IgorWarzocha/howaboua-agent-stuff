@@ -1,11 +1,15 @@
 import { inspect } from "node:util";
 import { Host, Runtime, type Json } from "psychoscript";
 import { formatCommandOutput } from "../code-mode/command-output.ts";
+import { createAudioOutput } from "../code-mode/content-output.ts";
 import {
-	createAudioOutput,
-	createContentOutput,
-	omitAudioUrls,
-} from "../code-mode/content-output.ts";
+	CellMedia,
+	cellRuntimeOptions,
+	outputGlobals,
+	printable,
+	visibleJson,
+	visibleText,
+} from "../../shared/psychoscript-runtime.ts";
 import type { CodeModeDelegateRuntime } from "../code-mode/delegate-runtime.ts";
 import {
 	formatCodeModeToolContract,
@@ -13,10 +17,7 @@ import {
 } from "../code-mode/execution-prompt.ts";
 import type { RuntimeCell } from "../code-mode/runtime-cell.ts";
 import { codeModeGlobalName } from "../code-mode/tool-identity.ts";
-import type {
-	CodeModeToolDefinition,
-	RuntimeContentItem,
-} from "../code-mode/types.ts";
+import type { CodeModeToolDefinition } from "../code-mode/types.ts";
 import type { VmStore } from "../vm-mode/store.ts";
 
 let warmupPromise: Promise<void> | undefined;
@@ -37,15 +38,12 @@ export interface PsychoscriptCellSlot {
 	readonly cell: RuntimeCell;
 	readonly abortController: AbortController;
 	readonly tools: PsychoscriptToolCatalog;
-	readonly emitAudio: (value: unknown) => void;
-	readonly emitContent: (value: unknown) => void;
+	readonly media: CellMedia;
 	exited: boolean;
 	inflight: number;
 	nextCallSeq: number;
 }
 
-const IMAGE_DATA_URI_RE =
-	/^data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i;
 const MAX_COMMAND_OUTPUT_HINTS = 64;
 
 export interface PsychoscriptRuntimeHost {
@@ -94,30 +92,23 @@ export function buildToolCatalog(
 export function createCellSlot(
 	cell: RuntimeCell,
 	tools: PsychoscriptToolCatalog,
-	commandOutputs: Map<string, boolean>,
 ): PsychoscriptCellSlot {
-	const emitText = (value: unknown): void => {
-		cell.emit([
-			{
-				type: "input_text",
-				text: formatCellTextValue(value, commandOutputs),
-			},
-		]);
-	};
-	const emitImage = (value: unknown, detail?: unknown): void => {
-		cell.emit([normalizeImageItem(value, detail)]);
-	};
-	const emitAudio = createAudioOutput(
-		(url) => cell.emit([{ type: "input_audio", audio_url: url }]),
-		(msg) => cell.emit([{ type: "input_text", text: msg }]),
-	);
-	const emitContent = createContentOutput(emitText, emitImage, emitAudio);
+	const media = new CellMedia({
+		host: "pi",
+		text: (value) =>
+			cell.emit([{ type: "input_text", text: visibleText(value) }]),
+		image: ({ url, detail }) =>
+			cell.emit([{ type: "input_image", image_url: url, detail }]),
+		audio: createAudioOutput(
+			(url) => cell.emit([{ type: "input_audio", audio_url: url }]),
+			(text) => cell.emit([{ type: "input_text", text }]),
+		),
+	});
 	return {
 		cell,
 		abortController: new AbortController(),
 		tools,
-		emitAudio,
-		emitContent,
+		media,
 		exited: false,
 		inflight: 0,
 		nextCallSeq: 0,
@@ -180,15 +171,7 @@ export function createPsychoscriptRuntime(
 
 	return Runtime.make({
 		typescript: options.typescript,
-		globalObject: { name: "globalThis" },
-		translate: {
-			functions: "drop",
-			promises: "await",
-			arrayBuffers: "preserve",
-		},
-		limits: {
-			maxValueDepth: 64,
-		},
+		...cellRuntimeOptions,
 		globals: () => ({
 			tools: Host.namespace({
 				keys: (path) => {
@@ -253,39 +236,9 @@ export function createPsychoscriptRuntime(
 			text: Host.fn((args, call) => {
 				emitTextArgs(resolveSlot(call.key), args);
 			}),
-			image: Host.fn((args, call) => {
-				const slot = resolveSlot(call.key);
-				if (slot.exited) return;
-				slot.cell.emit([normalizeImageItem(args[0], args[1])]);
-			}),
-			audio: Host.fn((args, call) => {
-				const slot = resolveSlot(call.key);
-				if (slot.exited) return;
-				slot.emitAudio(args[0]);
-			}),
-			content: Host.fn((args, call) => {
-				const slot = resolveSlot(call.key);
-				if (slot.exited) return;
-				slot.emitContent(args[0]);
-			}),
-			generatedImage: Host.fn((args, call) => {
-				const slot = resolveSlot(call.key);
-				if (slot.exited) return;
-				const value = args[0];
-				const obj =
-					value !== null && typeof value === "object" && !Array.isArray(value)
-						? (value as Record<string, unknown>)
-						: undefined;
-				const hint = obj?.["output_hint"];
-				if (hint !== undefined && typeof hint !== "string") {
-					throw new TypeError(
-						"generatedImage expects an image result with an optional string output_hint",
-					);
-				}
-				slot.cell.emit([normalizeImageItem(value, args[1])]);
-				if (hint !== undefined) {
-					slot.cell.emit([{ type: "input_text", text: omitAudioUrls(hint) }]);
-				}
+			...outputGlobals(Host, (key) => {
+				const slot = resolveSlot(key);
+				return slot.exited ? undefined : slot.media;
 			}),
 			notify: Host.fn((args, call) => {
 				const slot = resolveSlot(call.key);
@@ -389,20 +342,20 @@ function formatCellTextValue(
 	value: unknown,
 	commandOutputs: Map<string, boolean>,
 ): string {
-	if (typeof value === "string") return omitAudioUrls(value);
+	if (typeof value === "string") return visibleText(value);
 	if (value !== null && typeof value === "object") {
 		if (commandOutputs.size > 0 && !Array.isArray(value)) {
 			const key = commandOutputKey(value as Record<string, unknown>);
 			const plain = key !== undefined ? commandOutputs.get(key) : undefined;
 			if (plain !== undefined) {
-				return omitAudioUrls(
+				return visibleText(
 					formatCommandOutput(value as Record<string, unknown>, plain),
 				);
 			}
 		}
 		try {
-			const encoded = JSON.stringify(value);
-			if (encoded !== undefined) return omitAudioUrls(encoded);
+			const encoded = visibleJson(value);
+			if (encoded !== undefined) return visibleText(encoded);
 		} catch {
 			// Fall back to util.inspect below.
 		}
@@ -416,65 +369,11 @@ function formatCellTextValue(
 	) {
 		return String(value);
 	}
-	return omitAudioUrls(inspect(value, { depth: 4, breakLength: Infinity }));
-}
-
-function normalizeImageItem(
-	value: unknown,
-	explicitDetail?: unknown,
-): RuntimeContentItem {
-	const obj =
-		value !== null && typeof value === "object" && !Array.isArray(value)
-			? (value as Record<string, unknown>)
-			: undefined;
-	let url: string | undefined;
-	let detailInput = explicitDetail;
-	if (typeof value === "string") {
-		url = value;
-	} else if (obj && typeof obj["image_url"] === "string") {
-		url = obj["image_url"];
-		if (detailInput === undefined) detailInput = obj["detail"];
-	} else if (
-		obj &&
-		obj["type"] === "image" &&
-		typeof obj["data"] === "string"
-	) {
-		const data = obj["data"];
-		const mime =
-			obj["mimeType"] ?? obj["mime_type"] ?? "application/octet-stream";
-		if (typeof mime !== "string") {
-			throw new TypeError("image expects a string mimeType");
-		}
-		url = /^data:/i.test(data) ? data : `data:${mime};base64,${data}`;
-		if (detailInput === undefined) {
-			const meta =
-				obj["_meta"] !== null &&
-				typeof obj["_meta"] === "object" &&
-				!Array.isArray(obj["_meta"])
-					? (obj["_meta"] as Record<string, unknown>)
-					: undefined;
-			detailInput = meta?.["codex/imageDetail"];
-		}
-	}
-	if (!url || !IMAGE_DATA_URI_RE.test(url)) {
-		throw new TypeError(
-			"image expects a base64 data URI string, { image_url, detail? }, or { type: 'image', data, mimeType }",
-		);
-	}
-	if (
-		detailInput !== undefined &&
-		detailInput !== "auto" &&
-		detailInput !== "low" &&
-		detailInput !== "high" &&
-		detailInput !== "original"
-	) {
-		throw new TypeError(
-			'image detail must be "auto", "low", "high", or "original"',
-		);
-	}
-	return {
-		type: "input_image",
-		image_url: url,
-		detail: detailInput ?? "high",
-	};
+	return visibleText(
+		inspect(printable(value), {
+			depth: 4,
+			maxArrayLength: 50,
+			breakLength: Infinity,
+		}),
+	);
 }

@@ -19,7 +19,7 @@ import {
 	normalizeModelOverrideKey,
 } from "./model-scope.ts";
 import { pccPlugin } from "./plugin.ts";
-import { serveNotebooks } from "./notebook-named-server.ts";
+import { serveNotebooks } from "./notebook/named-server.ts";
 import { serveTerminals } from "./shell/terminal-server.ts";
 
 type StoredSettings = {

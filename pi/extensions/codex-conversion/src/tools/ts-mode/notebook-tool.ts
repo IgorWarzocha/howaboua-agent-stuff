@@ -1,4 +1,10 @@
 import {
+	namedNotebookActions as namedActionsSchema,
+	normalizeNotebookRequest,
+	parseNotebookInput,
+	retryAfterExec,
+} from "../../shared/notebook-controls.ts";
+import {
 	NOTEBOOK_DESCRIPTION,
 	NOTEBOOK_INPUT,
 } from "../../shared/tool-copy.ts";
@@ -24,7 +30,6 @@ import { isNotebookExecutionMode } from "../../adapter/activation/execution-mode
 import type { SharedCodeModeRuntime } from "../execution/runtime.ts";
 import { notebookRenderers } from "./notebook-rendering.ts";
 import type {
-	NotebookControlRequest,
 	NotebookToolRequest,
 	ProgrammaticCodeModeToolDefinition,
 } from "../code-mode/types.ts";
@@ -35,7 +40,7 @@ const PIN_FIELDS = {
 	hook: opt(
 		union(
 			[
-				StringEnum(["startup", "tool_result"]),
+				StringEnum(["startup", "tool_result"] as const),
 				{ ...lit(false), type: "boolean" },
 			],
 			{
@@ -72,29 +77,15 @@ const NOTEBOOK_ACTION_PARAMETERS = union([
 ]);
 const notebookActions = compile(NOTEBOOK_ACTION_PARAMETERS);
 
-const cellNumber = int({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
-const bookName = str({ minLength: 1 });
-const discard = opt(bool());
-const NAMED_NOTEBOOK_PARAMETERS = union([
-	obj({ action: lit("books") }),
-	obj({
-		action: lit("open"),
-		name: bookName,
-		revision: opt(str({ minLength: 1 })),
-		discard,
-	}),
-	obj({ action: lit("close"), discard }),
-	obj({ action: lit("history") }),
-	obj({ action: lit("refresh"), discard }),
-	obj({ action: lit("fork"), name: bookName }),
-	obj({ action: lit("cells"), start: opt(cellNumber) }),
-	obj({ action: lit("cell"), number: cellNumber }),
-	obj({
-		action: lit("edit"),
-		number: cellNumber,
-		source: str({ minLength: 1 }),
-	}),
-]);
+const NAMED_NOTEBOOK_PARAMETERS = namedActionsSchema({
+	bool,
+	obj,
+	opt,
+	union,
+	lit,
+	cellNumber: int({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
+	nonempty: str({ minLength: 1 }),
+});
 const namedNotebookActions = compile(NAMED_NOTEBOOK_PARAMETERS);
 
 const NOTEBOOK_PARAMETERS = obj({
@@ -160,15 +151,6 @@ open/refresh/close refuse dirty work. Checkpoint or fork first; discard:true lea
 ${ps ? PSYCHOSCRIPT_NOTEBOOK_USAGE : NOTEBOOK_USAGE}`;
 }
 
-type NotebookToolParameters = {
-	action: string;
-	query?: string | undefined;
-	name?: string | undefined;
-	names?: string[] | undefined;
-	hook?: string | false | undefined;
-	checkpoint?: { snapshot: string; restore: string } | undefined;
-};
-
 export function registerNotebookTool(
 	pi: ExtensionAPI,
 	runtime: SharedCodeModeRuntime,
@@ -217,17 +199,7 @@ export function registerNotebookTool(
 				throw new Error(
 					"Notebook controls require TS Notebook or Psychoscript Notebook",
 				);
-			let action: unknown;
-			if (params.input !== undefined) {
-				try {
-					action = JSON.parse(params.input);
-				} catch (error) {
-					throw new Error(
-						"notebook input must be a JSON action object; call notebook({}) to list controls",
-						{ cause: error },
-					);
-				}
-			}
+			const action = parseNotebookInput(params.input);
 			if (action === undefined || notebookDiscovery.check(action))
 				return {
 					content: [
@@ -281,11 +253,8 @@ export function createNotebookControlProxy(
 					details: { action: "discovery" },
 				};
 			const request = parseNotebookRequest(input, "tools.notebook()");
-			if (!canExecuteNotebookControlInsideExec(request))
-				return {
-					message: `Notebook ${request.action} not run. After exec finishes, call notebook with ${JSON.stringify({ input: JSON.stringify(request) })}.`,
-					details: { notRun: true, action: request.action, retry: request },
-				};
+			const retry = retryAfterExec(request);
+			if (retry) return retry;
 			return runtime.controlNotebook(request, context, signal);
 		},
 	};
@@ -301,109 +270,4 @@ function parseNotebookRequest(
 			`Invalid notebook action; call ${discoveryCall} to list controls`,
 		);
 	return normalizeNotebookRequest(input);
-}
-
-function canExecuteNotebookControlInsideExec(
-	request: NotebookToolRequest,
-): boolean {
-	return (
-		request.action === "list" ||
-		request.action === "diagnostics" ||
-		(request.action === "status" && request.query === undefined)
-	);
-}
-
-function normalizeNotebookRequest(
-	params: NotebookToolParameters,
-): NotebookControlRequest {
-	params = {
-		action: params.action,
-		...(params.query == null ? {} : { query: params.query }),
-		...(params.name == null ? {} : { name: params.name }),
-		...(params.names == null ? {} : { names: params.names }),
-		...(params.hook == null ? {} : { hook: params.hook }),
-		...(params.checkpoint === undefined
-			? {}
-			: { checkpoint: params.checkpoint }),
-	};
-	if (
-		params.checkpoint !== undefined &&
-		(params.action !== "pin" ||
-			params.names?.length !== 1 ||
-			params.hook !== undefined ||
-			!params.checkpoint ||
-			typeof params.checkpoint.snapshot !== "string" ||
-			typeof params.checkpoint.restore !== "string")
-	)
-		throw new Error(
-			"TS checkpoint requires pin, one binding, named snapshot and restore helpers, and no hook",
-		);
-	if (
-		params.hook !== undefined &&
-		(params.action !== "pin" ||
-			(params.hook !== false &&
-				params.hook !== "startup" &&
-				params.hook !== "tool_result"))
-	) {
-		throw new Error(
-			"notebook hook requires pin and startup, tool_result, or false",
-		);
-	}
-	if (params.action === "status" || params.action === "list") {
-		if (params.name !== undefined || params.names !== undefined)
-			throw new Error(`notebook ${params.action} accepts query only`);
-		return {
-			action: params.action,
-			...(params.query === undefined ? {} : { query: params.query }),
-		};
-	}
-	if (params.action === "save" || params.action === "load") {
-		if (params.query !== undefined || params.names !== undefined)
-			throw new Error(`notebook ${params.action} accepts name only`);
-		if (!params.name)
-			throw new Error(`notebook ${params.action} requires name`);
-		return { action: params.action, name: params.name };
-	}
-	if (
-		params.action === "release" ||
-		params.action === "pin" ||
-		params.action === "unpin"
-	) {
-		if (params.query !== undefined || params.name !== undefined)
-			throw new Error(`notebook ${params.action} accepts names only`);
-		if (!params.names?.length)
-			throw new Error(`notebook ${params.action} requires at least one name`);
-		return {
-			action: params.action,
-			names: [...new Set(params.names)],
-			...(params.action === "pin" && params.hook !== undefined
-				? { hook: params.hook }
-				: {}),
-			...(params.action === "pin" && params.checkpoint
-				? { checkpoint: params.checkpoint }
-				: {}),
-		};
-	}
-	if (params.action === "prune") {
-		if (params.name !== undefined || params.names !== undefined)
-			throw new Error("notebook prune accepts query only");
-		if (!params.query) throw new Error("notebook prune requires query");
-		return { action: "prune", query: params.query };
-	}
-	if (
-		params.action !== "checkpoint" &&
-		params.action !== "restart" &&
-		params.action !== "diagnostics" &&
-		params.action !== "reset"
-	) {
-		throw new Error(`Unsupported notebook action: ${params.action}`);
-	}
-	if (
-		params.query !== undefined ||
-		params.name !== undefined ||
-		params.names !== undefined
-	) {
-		throw new Error(`notebook ${params.action} accepts only action`);
-	}
-	return { action: params.action };
 }
