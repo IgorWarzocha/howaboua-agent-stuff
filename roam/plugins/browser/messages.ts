@@ -10,13 +10,13 @@ export const messages = browserPlugin.messages({
 		tickConfigure: "Configure",
 		enabled: "Enable Browser tools",
 		enabledLine:
-			"Control a Chromium browser over CDP and preview it in the Browser side pane.",
+			"Let the agent use your Chromium browser. Watch or take over in the Browser pane.",
 		cdpUrl: "CDP HTTP endpoint",
 		launchCommand: "Launch command",
 		profileDirectory: "Profile directory",
 		headless: "Headless launch",
 		headlessLine:
-			"Start the configured launch command with --headless=new when CDP is not running.",
+			"When the agent has to start the browser itself, start it without a window.",
 		timeoutMs: "Timeout (ms)",
 		screencastFps: "Screencast max FPS",
 		back: "Back",

@@ -80,35 +80,34 @@ export const messages = openaiResponsesPlugin.messages({
 		modeDirect: "Direct OpenAI Responses",
 		subagentHeaders: "Codex subagent headers",
 		subagentHeadersLine:
-			"Send subagent relationship and cache affinity headers while preserving session identity.",
+			"Tell OpenAI which subagents belong to the same conversation, so they can reuse its cached context.",
 		openaiControls: "OpenAI controls",
 		daybreak: "Daybreak",
 		daybreakLine:
 			"Use Daybreak without changing models. Requests stop if your Codex account cannot confirm access for the selected model.",
 		verbosity: "Verbosity",
-		verbosityLine:
-			"Preferred answer detail sent without changing reasoning effort.",
+		verbosityLine: "How detailed answers are. Reasoning effort stays the same.",
 		verbosityLow: "Low",
 		verbosityMedium: "Medium",
 		verbosityHigh: "High",
 		verbosityScope: "Verbosity outside Codex",
-		verbosityScopeLine:
-			"Choose which Direct OpenAI Responses models receive the verbosity override.",
+		verbosityScopeLine: "Choose which Direct models use this verbosity.",
 		scopeAutomatic: "Automatic",
 		scopeAll: "All Responses models",
 		scopeSelected: "Codex features only",
 		codexFeatures: "Codex features in Direct mode",
 		codexFeaturesLine:
-			"Apply Codex routing headers, fast mode tiers, and relationship metadata on Direct routes.",
+			"Use Fast mode and other Codex features with your OpenAI API key.",
 		proxyResponsesLite: "Responses Lite (Direct routes)",
 		proxyResponsesLiteLine:
-			"Use Codex Responses Lite request framing on supported GPT-6 and GPT-5.6 Direct routes when Codex features are enabled.",
+			"Use the lighter Codex request format with GPT-6 and GPT-5.6 models that support it. Requires Codex features in Direct mode.",
 		fastMode: "Fast mode",
 		fastOff: "Off",
 		fastPriority: "Priority",
 		fastUltrafast: "Ultrafast",
 		fastAstra: "Astra",
-		fastAstraLine: "GPT-6.3 Astra maps Ultrafast to Priority processing.",
+		fastAstraLine:
+			"GPT-6.3 Astra has no Ultrafast tier. It uses Priority instead.",
 		fastSol: "Sol",
 		fastTerra: "Terra",
 		fastLuna: "Luna",

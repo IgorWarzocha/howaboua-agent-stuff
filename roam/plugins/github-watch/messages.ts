@@ -32,7 +32,7 @@ export const messages = githubWatchPlugin.messages({
 		tickConfigure: "Configure",
 		enabled: "Enable GitHub Watch",
 		enabledLine:
-			"Poll watched GitHub PRs, issues, and Actions runs and deliver updates to the session.",
+			"Let the agent watch pull requests, issues and Actions runs, and hear about changes in the conversation.",
 		repoFilter: "Repository filter",
 		ghHost: "GitHub host",
 		save: "Save",

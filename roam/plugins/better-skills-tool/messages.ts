@@ -12,7 +12,7 @@ export const messages = skillsPlugin.messages({
 		settingsDiscoveryHeading: "Discovery",
 		enabled: "Enable progressive skills",
 		enabledLine:
-			"Expose the on-demand skills tool for listing categories, reading skills, and loading references.",
+			"Let the agent look up skills when it needs them instead of loading the whole list at the start.",
 		includeProjectSkills: "Include repo-level skills",
 		includeProjectSkillsLine:
 			"Read skills from the repo-level directory and ancestor .agents/skills directories up to the Git root.",
@@ -20,7 +20,7 @@ export const messages = skillsPlugin.messages({
 		excludeUserAgentsSkillsLine:
 			"Skip the user directory shared with other agents.",
 		nativeCatalogNote:
-			"Keep Roam’s built-in Skills settings on for mentions. Progressive discovery hides the flat prompt catalog while the tool is available. Choose which directories to search below.",
+			"Keep Roam’s built-in Skills settings on so you can still mention skills. The agent finds them through this plugin instead. Choose which directories to search below.",
 		settingsPathsHeading: "Skill directories",
 		globalRoot: "Global skills",
 		globalRootHint:
@@ -33,7 +33,7 @@ export const messages = skillsPlugin.messages({
 		overviewBody:
 			"The agent lists categories and reads individual skills on demand instead of receiving the entire catalog in its prompt.",
 		overviewPointCache:
-			"New skills appear in a separate notice instead of changing the system prompt.",
+			"The agent hears about new skills during a conversation, without starting over.",
 		overviewPointTree:
 			"Categorized folders: group skills under <category>/<skill>/SKILL.md so the model can list one domain at a time (for example: list code visual).",
 		overviewPointRefs:

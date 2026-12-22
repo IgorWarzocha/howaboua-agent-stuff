@@ -26,7 +26,7 @@ export const messages = imagegenPlugin.messages({
 			"Generate and edit images from prompts, local files, or recent conversation images.",
 		access: "Access",
 		accessLine:
-			"Separate routes with no fallback between Codex OAuth and OpenAI API billing.",
+			"Choose who pays for images: your ChatGPT subscription or your OpenAI API account. Imagegen never switches between them.",
 		accessCodex: "Codex OAuth",
 		accessOpenai: "OpenAI API",
 		codexModel: "Codex model alias",
