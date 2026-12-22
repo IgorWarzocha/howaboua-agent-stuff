@@ -9,3 +9,4 @@
 - Ask to be passed to another session or subagent and carry on talking there.
 - Turn on **Dictate recordings** to let GPT-6.3 Astra hear your voice through Howaboua Codex.
 - Plugins can add functions for the voice assistant with `VoiceTools`.
+- An empty request from Codex Live no longer ends the call. The voice assistant asks you to repeat it.

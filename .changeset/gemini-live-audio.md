@@ -13,3 +13,4 @@
 - Turn on **Smart dictation** to clean up and format new recordings. **Custom vocabulary** helps Gemini recognise names and phrases in calls and dictation. Add one term per line to `pi-live-voice-vocabulary.txt` in the Pi agent directory. Both options start off.
 - Grok calls now use your main voice prompt, `REALTIME-SYSTEM-PROMPT.md`, like OpenAI and Gemini. `GROK-REALTIME-SYSTEM-PROMPT.md` still adds Grok-only instructions.
 - The voice assistant is now told about “your agent” instead of Pi, so it is less likely to mention Pi to you. If you customised `REALTIME-SYSTEM-PROMPT.md`, see schema 6 in its changelog.
+- An empty request from Codex Live no longer ends the call. The voice assistant asks you to repeat it.

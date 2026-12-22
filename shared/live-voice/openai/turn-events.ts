@@ -141,7 +141,18 @@ export class ConversationTurns {
 			.join("")
 			.trim();
 		if (!input) {
-			this.onFailure(new Error("Codex voice delegation was empty"));
+			// The call itself is fine. Let the caller say it again.
+			this.callbacks.onEvent?.(
+				realtimeEventDetails(this.callId, event, undefined, false),
+			);
+			this.callbacks.onDelegationError?.(
+				new Error("Voice sent an empty request. Please repeat it."),
+			);
+			this.sendContext(
+				{ type: "delegation", id: delegationId },
+				"speakable",
+				"The request was empty and was not sent. Ask the user to repeat it. Do not retry it automatically.",
+			);
 			return;
 		}
 		const delegated = this.turnTracker.delegated(
