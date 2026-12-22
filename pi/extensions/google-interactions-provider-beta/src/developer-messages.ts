@@ -15,7 +15,7 @@ import {
 	isChronologicalDeveloperEntryType,
 	projectDeveloperHistory,
 } from "@howaboua/pi-codex-wire/developer-history";
-import { supportsMidConvoSystemMessages } from "./model.ts";
+import { supportsMidConvoSystemMessages } from "./shared/model.ts";
 
 import {
 	hasToolkitTurnHost,

@@ -9,14 +9,14 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { obj, str } from "@earendil-works/pi-schema";
 import { getCapabilities, Image, Text } from "@earendil-works/pi-tui";
-import { isInteractionsModel } from "./model.ts";
+import { isInteractionsModel } from "./shared/model.ts";
+import { imageBlockedText, type NativeMedia } from "./shared/media.ts";
 
 const name = "view_media";
 const oldName = "view_image";
 const replacementEntry = "google-interactions:view-image-replacement";
 const CODE_MODE_PACKAGE = "@howaboua/pi-codex-conversion";
 const CODE_MODE_MODULE = `${CODE_MODE_PACKAGE}/code-mode`;
-export const imageBlockedText = "Image reading is disabled.";
 const fileLimit = 16 * 1024 * 1024;
 const cacheLimit = 32 * 1024 * 1024;
 const formats = {
@@ -38,11 +38,6 @@ const formats = {
 	".mpeg": ["video", "video/mpeg"],
 } as const;
 
-export type NativeMedia = {
-	type: "image" | "audio" | "video";
-	mime_type: string;
-	data: string;
-};
 type MediaEntry = { media: NativeMedia; bytes: number; preview?: Image };
 
 export function registerViewMedia(pi: ExtensionAPI) {
@@ -269,8 +264,6 @@ export function registerViewMedia(pi: ExtensionAPI) {
 	};
 	return { resolveMedia, registerCodeMode };
 }
-
-export type ResolveMedia = ReturnType<typeof registerViewMedia>["resolveMedia"];
 
 function isMissingCodeModeExtension(error: unknown): boolean {
 	if (

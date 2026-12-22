@@ -10,7 +10,7 @@ import {
 	type ToolCall,
 } from "@earendil-works/pi-ai";
 import { SseDecoder } from "@earendil-works/pi-ai/utils/sse";
-import type { collectGroundingLinks } from "./google-search.ts";
+import type { collectGroundingLinks } from "./grounding.ts";
 import {
 	attachReplaySteps,
 	cloneJsonValue,

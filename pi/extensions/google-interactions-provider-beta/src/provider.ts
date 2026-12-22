@@ -1,7 +1,7 @@
 import type { FetchFunction } from "@earendil-works/pi-ai";
 import { googleGenerativeAIApi } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { PublishGroundingLinks } from "./google-search.ts";
+import type { PublishGroundingLinks } from "./shared/grounding.ts";
 import {
 	generateContentApi,
 	googleAiUltraProviderId,
@@ -9,9 +9,9 @@ import {
 	interactionsApi,
 	interactionsWireModel,
 	isGoogleApiInteractionsModel,
-} from "./model.ts";
-import { createInteractionsApi } from "./stream.ts";
-import type { ResolveMedia } from "./view-media.ts";
+} from "./shared/model.ts";
+import { createInteractionsApi } from "./shared/stream.ts";
+import type { ResolveMedia } from "./shared/media.ts";
 
 export function registerGoogleInteractionsProvider(
 	pi: ExtensionAPI,

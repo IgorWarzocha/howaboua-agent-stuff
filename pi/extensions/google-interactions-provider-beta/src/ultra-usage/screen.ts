@@ -5,7 +5,8 @@ import {
 	truncateToWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import { fetchUltraUsage, type UltraUsageSnapshot } from "./client.ts";
+import type { UltraUsageSnapshot } from "../shared/ultra-usage.ts";
+import { fetchUltraUsage } from "./client.ts";
 
 function formatPercent(value: number): string {
 	const rounded = Math.round(value * 10) / 10;

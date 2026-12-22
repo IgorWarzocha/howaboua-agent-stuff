@@ -28,7 +28,7 @@ import {
 	type ReplayStep,
 	readReplaySteps,
 } from "./replay.ts";
-import type { NativeMedia, ResolveMedia } from "./view-media.ts";
+import type { NativeMedia, ResolveMedia } from "./media.ts";
 
 type InteractionContent =
 	| { type: "text"; text: string }

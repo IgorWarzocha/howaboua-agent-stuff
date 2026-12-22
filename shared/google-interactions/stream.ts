@@ -26,7 +26,7 @@ import { retryProviderRequest } from "@earendil-works/pi-ai/utils/provider-retry
 import {
 	collectGroundingLinks,
 	type PublishGroundingLinks,
-} from "./google-search.ts";
+} from "./grounding.ts";
 import {
 	heliumModelId,
 	interactionsApi,
@@ -43,7 +43,7 @@ import {
 } from "./retry-after.ts";
 import { consumeInteraction, record } from "./stream-events.ts";
 import { convertTranscript } from "./transcript.ts";
-import { imageBlockedText, type ResolveMedia } from "./view-media.ts";
+import { imageBlockedText, type ResolveMedia } from "./media.ts";
 
 type InteractionModel = Model<Api>;
 type GoogleOptions = StreamOptions & {
