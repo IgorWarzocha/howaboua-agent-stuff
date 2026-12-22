@@ -1,6 +1,4 @@
-function isObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isObject } from "./responses.ts";
 
 function nonNegativeInt(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isFinite(value) && value >= 0

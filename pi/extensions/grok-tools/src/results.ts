@@ -13,129 +13,20 @@ import {
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import { normalizeXaiContextUsage } from "./usage.ts";
+import type { GeneratedImage } from "./shared/images.ts";
+import {
+	createHostedResults,
+	type HostedResults,
+	sourceUrl,
+} from "./shared/results.ts";
 
 const RESULT_MESSAGE = "xai-hosted-results";
-const FALLBACK_SEARCH_SOURCES = 10;
+type SavedImage = { path: string };
 
-type ImageResult = { path: string } | { error: string };
-
-interface HostedResults {
-	images: ImageResult[];
-	sources: string[];
-}
-
-interface HostedTurn {
-	images: Map<string, ImageResult>;
-	citations: Set<string>;
-	openedUrls: Set<string>;
-	searchSources: Set<string>;
-	seenSearchCalls: Set<string>;
-}
-
-interface HostedRun {
-	citations: Set<string>;
-	openedUrls: Set<string>;
-	searchSources: Set<string>;
-}
-
-function emptyTurn(): HostedTurn {
-	return {
-		images: new Map(),
-		citations: new Set(),
-		openedUrls: new Set(),
-		searchSources: new Set(),
-		seenSearchCalls: new Set(),
-	};
-}
-
-function emptyRun(): HostedRun {
-	return {
-		citations: new Set(),
-		openedUrls: new Set(),
-		searchSources: new Set(),
-	};
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function sourceUrl(value: unknown): string | undefined {
-	if (typeof value !== "string" || !/^https?:\/\//i.test(value)) return;
-	if (/\p{Cc}/u.test(value)) return;
-	const url = URL.parse(value);
-	if (url && !url.username && !url.password) return url.href;
-}
-
-function collectSource(value: unknown, sources: Set<string>): void {
-	const url = sourceUrl(value);
-	if (url) sources.add(url);
-}
-
-function collectAnnotation(value: unknown, sources: Set<string>): void {
-	if (isObject(value) && value["type"] === "url_citation") {
-		collectSource(value["url"], sources);
-	}
-}
-
-function collectTextPart(value: unknown, sources: Set<string>): void {
-	if (
-		isObject(value) &&
-		value["type"] === "output_text" &&
-		Array.isArray(value["annotations"])
-	) {
-		for (const annotation of value["annotations"])
-			collectAnnotation(annotation, sources);
-	}
-}
-
-function detectImageExtension(
-	bytes: Buffer,
-): "jpg" | "png" | "webp" | undefined {
-	if (
-		bytes.length >= 5 &&
-		bytes[0] === 0xff &&
-		bytes[1] === 0xd8 &&
-		bytes[2] === 0xff &&
-		bytes.at(-2) === 0xff &&
-		bytes.at(-1) === 0xd9
-	)
-		return "jpg";
-	if (
-		bytes.length >= 8 &&
-		bytes[0] === 0x89 &&
-		bytes[1] === 0x50 &&
-		bytes[2] === 0x4e &&
-		bytes[3] === 0x47 &&
-		bytes[4] === 0x0d &&
-		bytes[5] === 0x0a &&
-		bytes[6] === 0x1a &&
-		bytes[7] === 0x0a
-	)
-		return "png";
-	if (
-		bytes.length >= 12 &&
-		bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
-		bytes.subarray(8, 12).toString("ascii") === "WEBP"
-	)
-		return "webp";
-	return undefined;
-}
-
-// xAI supplies raw base64 image bytes (JPEG by default) in image_generation_call.result.
-async function saveImage(result: unknown): Promise<ImageResult> {
-	const cleaned = typeof result === "string" ? result.replace(/\s+/g, "") : "";
-	if (
-		!cleaned ||
-		cleaned.length % 4 !== 0 ||
-		!/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned)
-	)
-		return { error: "Grok returned invalid image data." };
-	const bytes = Buffer.from(cleaned, "base64");
-	const extension = detectImageExtension(bytes);
-	if (!extension)
-		return { error: "Grok did not return a supported image format." };
+async function saveImage({
+	bytes,
+	extension,
+}: GeneratedImage): Promise<SavedImage | { error: string }> {
 	const directory = join(getAgentDir(), "xai-hosted-images");
 	const path = join(directory, `${randomUUID()}.${extension}`);
 	try {
@@ -147,93 +38,6 @@ async function saveImage(result: unknown): Promise<ImageResult> {
 			error: "Could not save the Grok image to the Pi image directory.",
 		};
 	}
-}
-
-function collectWebSearchCall(
-	value: Record<string, unknown>,
-	turn: HostedTurn,
-): void {
-	const id = value["id"];
-	if (typeof id === "string" && id) {
-		if (turn.seenSearchCalls.has(id)) return;
-		turn.seenSearchCalls.add(id);
-	}
-	const action = value["action"];
-	if (!isObject(action)) return;
-	const actionType = action["type"];
-	if (actionType === "open_page" || actionType === "find_in_page") {
-		collectSource(action["url"], turn.openedUrls);
-		return;
-	}
-	if (actionType === "search" && Array.isArray(action["sources"])) {
-		for (const entry of action["sources"]) {
-			if (isObject(entry)) collectSource(entry["url"], turn.searchSources);
-			else collectSource(entry, turn.searchSources);
-		}
-	}
-}
-
-async function collectItem(value: unknown, turn: HostedTurn): Promise<void> {
-	if (!isObject(value)) return;
-	if (value["type"] === "message" && Array.isArray(value["content"])) {
-		for (const part of value["content"]) collectTextPart(part, turn.citations);
-		return;
-	}
-	if (value["type"] === "web_search_call") {
-		collectWebSearchCall(value, turn);
-		return;
-	}
-	if (value["type"] !== "image_generation_call") return;
-	const id = value["id"];
-	if (typeof id !== "string" || !id || turn.images.has(id)) return;
-	if (value["status"] === "failed") {
-		turn.images.set(id, { error: "Grok image generation failed." });
-		return;
-	}
-	if (value["status"] !== "completed") return;
-	turn.images.set(id, await saveImage(value["result"]));
-}
-
-async function collectStreamEvent(
-	data: Record<string, unknown>,
-	turn: HostedTurn,
-): Promise<void> {
-	switch (data["type"]) {
-		case "response.output_text.annotation.added":
-			collectAnnotation(data["annotation"], turn.citations);
-			break;
-		case "response.content_part.done":
-			collectTextPart(data["part"], turn.citations);
-			break;
-		case "response.output_item.done":
-			await collectItem(data["item"], turn);
-			break;
-		case "response.completed":
-		case "response.incomplete": {
-			const response = data["response"];
-			if (!isObject(response)) break;
-			if (Array.isArray(response["output"])) {
-				for (const item of response["output"]) await collectItem(item, turn);
-			}
-			if (Array.isArray(response["citations"])) {
-				for (const url of response["citations"])
-					collectSource(url, turn.citations);
-			}
-			break;
-		}
-	}
-}
-
-function resolveSources(run: HostedRun): string[] {
-	const primary = new Set<string>([...run.citations, ...run.openedUrls]);
-	if (primary.size > 0) return [...primary];
-	return [...run.searchSources].slice(0, FALLBACK_SEARCH_SOURCES);
-}
-
-function mergeSources(target: HostedRun, source: HostedTurn): void {
-	for (const url of source.citations) target.citations.add(url);
-	for (const url of source.openedUrls) target.openedUrls.add(url);
-	for (const url of source.searchSources) target.searchSources.add(url);
 }
 
 function styledLink(label: string, url: string, theme: Theme): string {
@@ -255,7 +59,7 @@ function wrapIndented(text: string, width: number, indent: number): string[] {
 }
 
 function registerResultsRenderer(pi: ExtensionAPI): void {
-	pi.registerMessageRenderer<HostedResults>(
+	pi.registerMessageRenderer<HostedResults<SavedImage>>(
 		RESULT_MESSAGE,
 		({ details }, { expanded, outputPad }, theme) => {
 			if (!details) return;
@@ -345,7 +149,7 @@ function registerResultsRenderer(pi: ExtensionAPI): void {
 	);
 }
 
-function resultsText({ images, sources }: HostedResults): string {
+function resultsText({ images, sources }: HostedResults<SavedImage>): string {
 	return [
 		"Grok hosted results:",
 		...images.map((image) =>
@@ -359,23 +163,14 @@ function resultsText({ images, sources }: HostedResults): string {
 
 export function registerHostedResults(pi: ExtensionAPI): void {
 	registerResultsRenderer(pi);
-	let turn: HostedTurn | undefined;
-	let run = emptyRun();
-
-	const resetAll = () => {
-		turn = undefined;
-		run = emptyRun();
-	};
-
-	pi.on("session_start", resetAll);
-	pi.on("session_tree", resetAll);
-	pi.on("model_select", resetAll);
-	pi.on("agent_start", resetAll);
-	pi.on("agent_end", resetAll);
-	pi.on("session_shutdown", resetAll);
-	pi.on("turn_start", () => {
-		turn = emptyTurn();
-	});
+	const results = createHostedResults<SavedImage>(saveImage);
+	pi.on("session_start", results.reset);
+	pi.on("session_tree", results.reset);
+	pi.on("model_select", results.reset);
+	pi.on("agent_start", results.reset);
+	pi.on("agent_end", results.reset);
+	pi.on("session_shutdown", results.reset);
+	pi.on("turn_start", results.startTurn);
 	pi.on("provider_stream_event", async (event, ctx) => {
 		const model = ctx.model;
 		if (
@@ -384,40 +179,16 @@ export function registerHostedResults(pi: ExtensionAPI): void {
 			model?.provider !== event.provider ||
 			model.api !== event.api ||
 			model.id !== event.model ||
-			!ctx.modelRegistry.isUsingOAuth(model) ||
-			!isObject(event.data)
+			!ctx.modelRegistry.isUsingOAuth(model)
 		)
 			return;
-		// Normalize cumulative multi-iteration server-tool usage before Pi reads it.
-		normalizeXaiContextUsage(event.data);
-		if (!turn) return;
-		if (event.data["type"] === "response.created") {
-			// Reset per-response state so retried attempts never bleed partial results.
-			turn = emptyTurn();
-			return;
-		}
-		await collectStreamEvent(event.data, turn);
+		await results.collect(event.data);
 	});
 	pi.on("turn_end", ({ entries, message }) => {
-		const result = turn;
-		turn = undefined;
-		if (!result) return;
-		const stopReason =
-			message.role === "assistant" ? message.stopReason : undefined;
-		if (stopReason === "error" || stopReason === "aborted") {
-			run = emptyRun();
-			return;
-		}
-		mergeSources(run, result);
-		const images = [...result.images.values()];
-		if (stopReason === "toolUse" && images.length === 0) return;
-		const sources = resolveSources(run);
-		run = emptyRun();
-		if (!images.length && !sources.length) return;
-		const details: HostedResults = {
-			images,
-			sources,
-		};
+		const details = results.endTurn(
+			message.role === "assistant" ? message.stopReason : undefined,
+		);
+		if (!details) return;
 		return {
 			entries: [
 				...entries,

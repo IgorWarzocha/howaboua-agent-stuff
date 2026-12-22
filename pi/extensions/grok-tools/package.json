@@ -16,9 +16,11 @@
     ]
   },
   "scripts": {
-    "build": "bun build ./src/index.ts --target=node --format=esm --packages=external --outfile=dist/index.js",
-    "check": "bun run lint && bun run typecheck",
-    "lint": "oxfmt --check package.json tsconfig.json src && oxlint --type-aware",
+    "build": "bun run sync:shared && bun build ./src/index.ts --target=node --format=esm --packages=external --outfile=dist/index.js",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
+    "format:check": "oxfmt --check package.json tsconfig.json src",
     "typecheck": "tsrs --noEmit --fast",
     "prepack": "bun run build",
     "pack:dry": "npm pack --dry-run"
