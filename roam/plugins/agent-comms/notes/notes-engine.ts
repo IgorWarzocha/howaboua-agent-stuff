@@ -959,8 +959,16 @@ export function createReminderHook(
 			["error", "length", "aborted"].includes(msg.stopReason)
 		)
 			return;
+		// Roam registers models under a provider Thing ID. The assistant
+		// message may instead carry the transport's pi-ai provider name.
+		const agent = await api.agent(context);
+		const selected = agent.model;
+		const model =
+			selected?.modelId === msg.model
+				? selected
+				: { provider: msg.provider, modelId: msg.model };
 		const size =
-			api.models.getModel(msg.provider, msg.model)?.contextWindow ?? 0;
+			api.models.getModel(model.provider, model.modelId)?.contextWindow ?? 0;
 		const used = Math.min(size, usedTokens(msg.usage));
 		if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(used)) return;
 		const progress = reminderProgress(
@@ -969,7 +977,6 @@ export function createReminderHook(
 			answeredRunFirst === undefined ? options.interval : 0,
 		);
 		if (!progress.level && !progress.milestone) return;
-		const agent = await api.agent(context);
 		if (
 			!agent.tools.some((tool) => tool.name === NEW_CONTEXT_TOOL) ||
 			![...agent.tools, ...agent.callable].some(
