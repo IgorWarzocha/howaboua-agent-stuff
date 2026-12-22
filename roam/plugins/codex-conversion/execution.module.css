@@ -5,19 +5,14 @@
 .activity {
 	min-width: 0;
 	width: 100%;
-}
-.activity,
-.shellNotice {
 	overflow-wrap: anywhere;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
-.activity summary,
-.shellNotice summary {
+.activity summary {
 	cursor: pointer;
 }
-.activity pre,
-.shellNotice pre {
+.activity pre {
 	white-space: pre-wrap;
 	max-height: 18rem;
 	overflow: auto;

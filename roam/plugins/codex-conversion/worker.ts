@@ -63,6 +63,7 @@ import {
 	ToolCatalogue,
 	type ToolExposure,
 } from "./contract.ts";
+import { DeliverShellExit } from "./shell/completion.ts";
 import { executePatch } from "./executor.ts";
 import { describeFailure } from "./failure-diagnostics.ts";
 import { createViewMediaTool } from "./media.ts";
@@ -365,6 +366,7 @@ export default defineFacet((host, self) => {
 	self.contribute(HarnessPlugins, [
 		defineExtension({
 			name: pccPlugin.id("hooks"),
+			tasks: [DeliverShellExit],
 			wraps: [
 				"identity",
 				"where",

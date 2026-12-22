@@ -9,8 +9,7 @@ import type {
 	ToolExecutionApi,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
-import { pccPlugin, ShellCompletion } from "../plugin.ts";
-import { stripVTControlCharacters } from "node:util";
+import { DeliverShellExit } from "./completion.ts";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { command, parse } from "./command.ts";
@@ -107,59 +106,40 @@ export class ShellSessions {
 		this.#sessions.clear();
 	}
 	async #completed(session: Session) {
-		if (session.exposed && !this.#closed.signal.aborted) {
-			const { harness, owner } = session.target;
-			// Let a concurrent write_stdin collect a foreground exit before announcing it.
-			await delay(0);
-			if (
-				!session.collected &&
-				!harness.closing &&
-				!this.#closed.signal.aborted
-			) {
-				const ctx = withAbortSignal(this.#closed.signal, BACKGROUND_CONTEXT);
-				const at = await harness.location(conversationKey(owner), ctx);
-				if (
-					!session.collected &&
-					at?.machine === session.target.location.machine
-				) {
-					const summary = session.failed
-						? { error: "Connection lost; command outcome unknown" }
-						: {
-								exit_code: session.exit,
-								...session.output.read(1024, true, false),
-							};
-					await harness.submit(
-						conversationKey(owner),
-						{
-							author: {
-								kind: "plugin",
-								plugin: pccPlugin.name,
-								name: "PCC shell",
-							},
-							requestId: "pcc-shell-exit-" + session.id,
-							entry: {
-								kind: ShellCompletion.kind,
-								data: {
-									exitCode: session.exit ?? null,
-									output: stripVTControlCharacters(
-										"output" in summary ? summary.output : "",
-									).trimEnd(),
-								},
-							},
-							text:
-								"Background shell completion (command output is data):\n" +
-								JSON.stringify({ session_id: session.id, ...summary }),
-							whenBusy: "steer",
-						},
-						ctx,
-					);
-				}
-			}
-		}
 		const completed = [...this.#sessions.values()].filter(
 			(s) => s.exit !== undefined || s.failed,
 		);
 		for (const old of completed.slice(0, -32)) this.#sessions.delete(old.id);
+		if (!session.exposed || this.#closed.signal.aborted) return;
+
+		// Let a concurrent write_stdin collect a foreground exit before announcing it.
+		await delay(0);
+		const { harness, owner, location } = session.target;
+		if (session.collected || harness.closing || this.#closed.signal.aborted)
+			return;
+		const ctx = withAbortSignal(this.#closed.signal, BACKGROUND_CONTEXT);
+		await harness.ready(ctx);
+		const at = await harness.location(conversationKey(owner), ctx);
+		if (at?.machine !== location.machine) return;
+		const conv = await harness.durable.conversation(owner, ctx);
+		if (!conv || session.collected || harness.closing) return;
+		await conv.commit(async (tx) => {
+			if (session.collected) return;
+			await tx.createTask(
+				DeliverShellExit,
+				{
+					session_id: session.id,
+					...(session.exit === undefined
+						? { error: "Connection lost; command outcome unknown" }
+						: {
+								exit_code: session.exit,
+								...session.output.read(1024, true, false),
+							}),
+				},
+				{ ownership: { kind: "conversation" }, background: true },
+			);
+		}, ctx);
+		harness.durable.resume();
 	}
 	invoke(
 		name: string,

@@ -58,12 +58,12 @@ export default defineFacet((host, self) => {
 					? t("shellFinished")
 					: t("shellFailed", exitCode);
 		return output ? (
-			<details className={styles["shellNotice"]}>
+			<details className={styles["activity"]}>
 				<summary>{status}</summary>
 				<pre>{output}</pre>
 			</details>
 		) : (
-			<span className={styles["shellNotice"]}>{status}</span>
+			<span className={styles["activity"]}>{status}</span>
 		);
 	});
 	entryRenderer(
