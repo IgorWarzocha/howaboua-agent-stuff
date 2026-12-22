@@ -12,7 +12,7 @@ In PCC, call `github_watch({})` for usage. Use `action: "watch"` with a `thread`
 - **Issues:** New or edited comments. Closing the issue leaves the watch active.
 - **Actions:** The latest attempt finishes. A completed run returns its result immediately.
 
-The watcher ignores the authenticated account's replies, pending reviews and duplicate inline review receipts. The Watch pane and agent status count review bot quota notices without waking the agent. Updates contain links, hashes, counts or conclusions. Ask the agent to read the details with `gh`.
+The watcher ignores the authenticated account's replies, pending reviews and duplicate inline review receipts. New or edited review bot quota notices appear in the transcript without waking the agent. The Watch pane and agent status show the count. Updates contain links, hashes, counts or conclusions. Ask the agent to read the details with `gh`.
 
 ## Manage watches
 

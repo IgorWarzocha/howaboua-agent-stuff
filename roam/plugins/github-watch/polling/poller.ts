@@ -54,7 +54,7 @@ export async function checkDue(
 			if (!item || paused(item) || active.signal.aborted) return;
 			if ("retry" in outcome) {
 				const retries = item.retries ?? 0;
-				item.nextCheckAt = Date.now() + 60_000 * 2 ** retries;
+				item.nextCheckAt = Date.now() + outcome.retry;
 				item.retries = retries + 1;
 			} else if (outcome.done) items.splice(index, 1);
 			else {

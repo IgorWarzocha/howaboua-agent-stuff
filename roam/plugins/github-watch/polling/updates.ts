@@ -1,5 +1,6 @@
 import type { RoamContext } from "../plugin.ts";
-import { feedback } from "../shared/notifications.ts";
+import { retryDelay } from "../shared/retries.ts";
+import { changes, feedback } from "../shared/notifications.ts";
 
 import { type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { GitHubReader } from "../protocol.ts";
@@ -24,13 +25,18 @@ export async function poll(
 		ctx.get(GitHubReader, { session }, { readyTimeout: 30000 });
 	const label =
 		target.kind === "pr" ? "PR" : target.kind === "issue" ? "Issue" : "Run";
-	async function send(text: string, event: string, kind: "update" | "pause") {
+	async function send(
+		text: string,
+		event: string,
+		kind: "update" | "pause" | "quota",
+	) {
 		const reader = await remote();
 		job.abortSignal?.throwIfAborted();
 		await reader.deliver(
 			{
-				input: kind === "update" ? { ...input, pin } : input,
+				input: kind !== "pause" ? { ...input, pin } : input,
 				text,
+				...(kind === "quota" && { noticeOnly: true as const }),
 				summary: `${target.repo} · ${label} #${target.number} · ${event}`,
 				requestId: `ghw-${w.id}-${w.nextCheckAt}-${kind}`,
 			},
@@ -51,7 +57,8 @@ export async function poll(
 		const result = await reader.check({ ...input, pin }, read);
 		job.abortSignal?.throwIfAborted();
 		if ("retry" in result) {
-			if ((w.retries ?? 0) < 4) return result;
+			const retry = retryDelay(w.retries ?? 0);
+			if (retry !== undefined) return { retry };
 			failure = "GitHub unavailable or rate limited after repeated checks.";
 			throw new Error(failure);
 		}
@@ -61,14 +68,20 @@ export async function poll(
 			? { ...w.snapshot, unresolved: [] }
 			: w.snapshot;
 		const update = terminal ?? feedback(target, before, snapshot);
-		if (update) {
+		const previous = before.reviewQuota;
+		const quota =
+			previous !== true && changes(previous || [], snapshot.reviewQuota) > 0;
+		if (update || quota) {
 			failure =
 				"Delivery failed. Check the conversation for an update before retrying.";
-			await send(
-				terminal ? terminal.text + " Watch stopped." : update.text,
-				update.summary,
-				"update",
-			);
+			const warning = "Review bot quota reached";
+			if (update)
+				await send(
+					terminal ? terminal.text + " Watch stopped." : update.text,
+					quota ? update.summary + " · " + warning : update.summary,
+					"update",
+				);
+			else await send("", warning, "quota");
 		}
 		return { snapshot, done: !!terminal };
 	} catch {

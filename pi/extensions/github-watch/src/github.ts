@@ -9,6 +9,7 @@ import {
 	str,
 } from "@earendil-works/pi-schema";
 import { inspect } from "./shared/feedback.js";
+import { temporaryFailure, TemporaryGitHubFailure } from "./shared/retries.js";
 import { githubResponses } from "./shared/responses.js";
 import {
 	githubHost,
@@ -39,6 +40,8 @@ export function githubClient(
 			...(signal ? { signal } : {}),
 			timeout: 30_000,
 		});
+		if (result.code !== 0 && temporaryFailure(result.stderr))
+			throw new TemporaryGitHubFailure();
 		if (result.code !== 0)
 			throw new Error(
 				"GitHub request failed. Check gh auth status and target access before retrying.",

@@ -13,6 +13,7 @@ import {
 import type { Snapshot } from "./src/shared/feedback.js";
 import { changes, feedback } from "./src/shared/notifications.js";
 import type { Target } from "./src/shared/targets.js";
+import { retryDelay, TemporaryGitHubFailure } from "./src/shared/retries.js";
 import { githubClient } from "./src/github.js";
 
 const WatchParameters = obj({
@@ -47,7 +48,12 @@ export default async function (pi: ExtensionAPI) {
 	pi.on("session_start", clear);
 	pi.on("session_shutdown", clear);
 
-	function schedule(watch: Watch, ctx: ExtensionContext, delay: number) {
+	function schedule(
+		watch: Watch,
+		ctx: ExtensionContext,
+		delay: number,
+		retries = 0,
+	) {
 		watch.nextCheck = Date.now() + delay;
 		// oxlint-disable-next-line typescript/no-misused-promises -- Polling catches failures, pauses the watch and reports recovery instructions.
 		watch.timer = setTimeout(async () => {
@@ -70,21 +76,30 @@ export default async function (pi: ExtensionAPI) {
 				if (update) deliver(pi, update.text);
 				watch.seen = snapshot;
 				schedule(watch, ctx, MINUTE);
-			} catch {
+			} catch (error) {
 				if (watch.controller.signal.aborted) return;
+				const temporary = error instanceof TemporaryGitHubFailure;
+				const retry = temporary ? retryDelay(retries) : undefined;
+				if (retry !== undefined) {
+					schedule(watch, ctx, retry, retries + 1);
+					return;
+				}
 				watch.state = "paused";
+				const reason = temporary
+					? "GitHub unavailable or rate limited after repeated checks."
+					: "Check or delivery failed. Check gh auth status and URL access.";
+				const message =
+					"GitHub watch paused: " +
+					watch.thread.url +
+					". " +
+					reason +
+					" Watch again to resume.";
 				try {
-					deliver(
-						pi,
-						`GitHub watch paused: ${watch.thread.url}. Check or delivery failed. Check gh auth status and URL access. Resume: github_watch watch`,
-					);
+					deliver(pi, message);
 				} catch {
 					/* UI remains available when turn delivery fails. */
 				}
-				ctx.ui.notify(
-					`GitHub watch paused: ${watch.thread.url}. Check gh auth status and access to the watched URL, then watch again.`,
-					"error",
-				);
+				ctx.ui.notify(message, "error");
 			}
 		}, delay);
 		watch.timer.unref();
@@ -110,7 +125,7 @@ export default async function (pi: ExtensionAPI) {
 					);
 				return result(
 					WATCH_USAGE +
-						"\nScope: current session. Session exit stops all watches. Failed check → paused",
+						"\nScope: current session. Session exit stops all watches. Rate limits and server errors retry after 1, 2, 4 and 8 minutes before pausing",
 				);
 			}
 			if (action === "status") {
@@ -152,6 +167,8 @@ export default async function (pi: ExtensionAPI) {
 				throw new Error("Watch setup interrupted. Retry in this session.");
 			if (watches.get(thread.url)?.state === "watching")
 				return result(`${thread.url}: already watching`);
+			if (watches.get(thread.url) !== previous)
+				throw new Error("Watch changed during setup. Check status.");
 			previous?.controller.abort();
 			if (terminal) {
 				watches.delete(thread.url);
@@ -166,7 +183,11 @@ export default async function (pi: ExtensionAPI) {
 				nextCheck: 0,
 			};
 			watches.set(thread.url, watch);
-			schedule(watch, ctx, thread.kind === "pr" ? 7 * MINUTE : MINUTE);
+			schedule(
+				watch,
+				ctx,
+				previous ? 0 : thread.kind === "pr" ? 7 * MINUTE : MINUTE,
+			);
 			return result(
 				`${thread.url}: watching; first check ${new Date(watch.nextCheck).toISOString().slice(0, 16)}Z`,
 			);

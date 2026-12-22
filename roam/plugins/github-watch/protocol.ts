@@ -44,13 +44,19 @@ const Request = obj({
 });
 export type Request = Static<typeof Request>;
 export const GitHubReader = githubWatchPlugin.remote("reader", {
-	version: 4,
+	version: 5,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: {
 		deliver: method(
-			obj({ input: Request, text: str(), summary: str(), requestId: str() }),
+			obj({
+				input: Request,
+				text: str(),
+				summary: str(),
+				requestId: str(),
+				noticeOnly: opt(lit(true)),
+			}),
 		),
 		check: method(
 			Request,

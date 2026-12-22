@@ -38,6 +38,6 @@ Runs are checked every minute. A watch follows the run's latest attempt and stop
 
 ## Lifetime and recovery
 
-Watches survive ordinary compaction but end on cancellation, session switch, reload or process shutdown. They are not restored when reopening a session. Failed checks pause the affected watch and show an error. Start the watch again after checking authentication and access to the watched URL.
+Watches survive ordinary compaction but end on cancellation, session switch, reload or process shutdown. They are not restored when reopening a session. For rate limits and GitHub server errors, the watcher retries after 1, 2, 4 and 8 minutes. Other failures or exhausted retries pause the affected watch and show an error. Start the watch again after checking authentication and access to the watched URL. Resuming checks for changes immediately.
 
 Notifications arrive chronologically through the existing Codex Conversion delivery integration when available, otherwise as native Pi user messages. They reach a working agent at its next step and start a turn when idle. No system prompt changes are used.

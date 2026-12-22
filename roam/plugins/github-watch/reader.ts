@@ -22,13 +22,18 @@ import {
 	SessionHarness,
 	type OpenHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+import { conversationId } from "@earendil-works/pi-roam/v1/harness";
+import {
+	defineDoc,
+	type ExecutionEnv,
+} from "@earendil-works/pi-roam/v1/worker";
 import {
 	type RoamFacetHost,
 	githubWatchPlugin,
 	WatchNotice,
 } from "./plugin.ts";
 import { GitHubReader, type Request } from "./protocol.ts";
+import { temporaryFailure, TemporaryGitHubFailure } from "./shared/retries.ts";
 import { inspect } from "./shared/feedback.ts";
 import { githubResponses } from "./shared/responses.ts";
 import {
@@ -61,7 +66,15 @@ function requireRepo(repo: string, filter: string) {
 		throw new Error("Repository excluded by the GitHub Watch filter");
 }
 
-class TemporaryFailure extends Error {}
+const quotaReceipts = defineDoc<{ latest: Record<string, string> }>({
+	kind: "howaboua.github-watch.quota-receipts",
+	version: 1,
+	scope: "conversation",
+	checkpointWhen: (_value, _ops, { deltasSinceBase }) => deltasSinceBase >= 64,
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ latest: {} }),
+});
 
 export function github(
 	starter: MachineProcessStarter,
@@ -100,13 +113,8 @@ export function github(
 			else child.closeStdin();
 			const code = await child.exited;
 			signal?.throwIfAborted();
-			if (
-				code !== 0 &&
-				/\(HTTP (?:429|5\d\d)\)|\b(?:secondary|API) rate limit exceeded\b/i.test(
-					diagnostic,
-				)
-			)
-				throw new TemporaryFailure("GitHub unavailable or rate limited.");
+			if (code !== 0 && temporaryFailure(diagnostic))
+				throw new TemporaryGitHubFailure();
 			if (code !== 0 || size > 8 * 1024 * 1024)
 				throw new Error(
 					"GitHub request failed. Check gh authentication and access.",
@@ -202,7 +210,10 @@ export function serveReader(host: RoamFacetHost, authority: Authority) {
 				return opened;
 			};
 			return {
-				deliver: async ({ input, text, summary, requestId }, ctx) => {
+				deliver: async (
+					{ input, text, summary, requestId, noticeOnly },
+					ctx,
+				) => {
 					const opened = await open(ctx);
 					const { settings, host, pin, conversation } = input;
 					const { repo } = parseTarget(input.thread, host);
@@ -217,6 +228,16 @@ export function serveReader(host: RoamFacetHost, authority: Authority) {
 					}
 					requireRepo(repo, authority(settings, host));
 					ctx.abortSignal?.throwIfAborted();
+					if (noticeOnly) {
+						const id = conversationId(conversation);
+						await opened.durable.commit(async (tx) => {
+							const receipts = await tx.doc(quotaReceipts, id);
+							if (receipts.latest[input.thread] === requestId) return;
+							await tx.appendEntry(WatchNotice, id, { data: { summary } });
+							receipts.latest[input.thread] = requestId;
+						}, ctx);
+						return null;
+					}
 					await opened.submit(
 						conversation,
 						{
@@ -239,7 +260,7 @@ export function serveReader(host: RoamFacetHost, authority: Authority) {
 					try {
 						return await check(opened, processes.value, input, authority, ctx);
 					} catch (error) {
-						if (error instanceof TemporaryFailure)
+						if (error instanceof TemporaryGitHubFailure)
 							return { retry: true as const };
 						throw error;
 					}
