@@ -8,19 +8,26 @@ export interface SitesAuth {
 	accountId: string;
 }
 
+export class SitesProtocol {
+	requestId = 0;
+	readonly headers: Record<string, string> = {};
+}
+
 export class SitesRpc {
 	private readonly headers: Record<string, string>;
 	private readonly fetchImpl: typeof fetch;
 	private readonly signal: AbortSignal;
 	private readonly login: string;
-	private requestId = 0;
+	readonly protocol: SitesProtocol;
 
 	constructor(
 		auth: SitesAuth,
 		signal: AbortSignal,
 		login: string,
 		fetchImpl = fetch,
+		protocol = new SitesProtocol(),
 	) {
+		this.protocol = protocol;
 		this.signal = signal;
 		this.fetchImpl = fetchImpl;
 		this.login = login;
@@ -40,7 +47,7 @@ export class SitesRpc {
 			capabilities: {},
 			clientInfo: { name: "pi-chatgpt-sites", version: "0.1.0" },
 		});
-		this.headers["mcp-protocol-version"] =
+		this.protocol.headers["mcp-protocol-version"] =
 			isRecord(initialized) &&
 			typeof initialized["protocolVersion"] === "string"
 				? initialized["protocolVersion"]
@@ -59,7 +66,7 @@ export class SitesRpc {
 		signal?: AbortSignal,
 	): Promise<unknown> {
 		const notification = method === "notifications/initialized";
-		const id = notification ? undefined : ++this.requestId;
+		const id = notification ? undefined : ++this.protocol.requestId;
 		const body = JSON.stringify({ jsonrpc: "2.0", method, params, id });
 		const signals = [this.signal, AbortSignal.timeout(45_000)];
 		if (signal) signals.push(signal);
@@ -70,7 +77,7 @@ export class SitesRpc {
 		try {
 			response = await this.fetchImpl(ENDPOINT, {
 				method: "POST",
-				headers: this.headers,
+				headers: { ...this.headers, ...this.protocol.headers },
 				body,
 				signal: effectiveSignal,
 				redirect: "error",
@@ -87,7 +94,7 @@ export class SitesRpc {
 
 		const result = decodeReply(method, id, response, text, this.login);
 		const sessionId = response.headers.get("mcp-session-id");
-		if (sessionId) this.headers["mcp-session-id"] = sessionId;
+		if (sessionId) this.protocol.headers["mcp-session-id"] = sessionId;
 		return result;
 	}
 }

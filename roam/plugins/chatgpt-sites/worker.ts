@@ -32,7 +32,7 @@ import {
 	NodeExecutionEnv,
 	type ToolExecutionApi,
 } from "@earendil-works/pi-roam/v1/worker";
-import { SitesClient } from "./shared/client.ts";
+import { SitesClient, type SitesDiscoveryCache } from "./shared/client.ts";
 import { documentation } from "./shared/documentation.ts";
 import guidesByTopic from "./shared/docs.json" with { type: "json" };
 import { call } from "./shared/facade.ts";
@@ -75,8 +75,10 @@ export default defineFacet((host) => {
 			const again = againWhen([use.enabled], (v) => v);
 			if (!use.enabled.value) return { again };
 
+			const discovery: SitesDiscoveryCache = {};
 			const clientFor = (api: ToolExecutionApi, context: Context) =>
 				new SitesClient({
+					discovery,
 					login:
 						"Sites rejected the Codex OAuth login. Check the provider in Settings.",
 					authProvider: () => authorizeCodex(providers, api, context),
@@ -110,9 +112,9 @@ export default defineFacet((host) => {
 							!(api.env instanceof NodeExecutionEnv) ||
 							api.env.id !== "node:local"
 						)
-							throw new Error(
-								"ChatGPT Sites requires a local Node execution environment.",
-							);
+							return call(args, client, undefined, {
+								signal: context.abortSignal,
+							});
 						return call(args, client, api.env.cwd, {
 							run: gitForContext(api.env, context),
 							signal: context.abortSignal,

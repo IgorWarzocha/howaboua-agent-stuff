@@ -1,4 +1,5 @@
-import { SitesRpc, type SitesAuth } from "./rpc.ts";
+import { createHash } from "node:crypto";
+import { SitesRpc, type SitesAuth, type SitesProtocol } from "./rpc.ts";
 import {
 	decodeToolResult,
 	isRetryableSessionError,
@@ -15,6 +16,7 @@ export interface JsonSchema {
 }
 
 interface SitesClientOptions {
+	discovery?: SitesDiscoveryCache;
 	login: string;
 	fetchImpl?: typeof fetch;
 	authProvider: () => Promise<SitesAuth>;
@@ -32,6 +34,11 @@ interface SitesTool {
 interface Session {
 	rpc: SitesRpc;
 	tools: SitesTool[];
+}
+
+// Share completed MCP discovery, never a caller's OAuth headers, signal or pending work.
+export interface SitesDiscoveryCache {
+	current?: { key: string; protocol: SitesProtocol; tools: SitesTool[] };
 }
 
 function isJsonSchema(value: unknown): value is JsonSchema {
@@ -75,12 +82,22 @@ export class SitesClient {
 			);
 		this.accountId = auth.accountId;
 		this.options.onAuth?.(auth);
+		const cache = this.options.discovery;
+		const key =
+			cache &&
+			createHash("sha256")
+				.update(JSON.stringify([auth.accountId, auth.token]))
+				.digest("hex");
+		const cached = cache?.current;
+		const reuse = cached?.key === key ? cached : undefined;
 		const rpc = new SitesRpc(
 			auth,
 			this.signal,
 			this.options.login,
 			this.options.fetchImpl,
+			reuse?.protocol,
 		);
+		if (reuse) return { rpc, tools: reuse.tools };
 		const response = await rpc.initialize();
 		const tools: unknown[] =
 			isRecord(response) && Array.isArray(response["tools"])
@@ -89,6 +106,8 @@ export class SitesClient {
 		const filtered = tools.filter(isSitesTool);
 		if (!filtered.length)
 			throw new Error("Sites is unavailable for this ChatGPT account");
+		if (cache && key)
+			cache.current = { key, protocol: rpc.protocol, tools: filtered };
 		return { rpc, tools: filtered };
 	}
 
@@ -121,9 +140,11 @@ export class SitesClient {
 		use: (tool: SitesTool, rpc: SitesRpc) => T | Promise<T>,
 	) {
 		let discovery: Promise<Session> | undefined;
+		let protocol: SitesProtocol | undefined;
 		try {
 			const current = await this.resolve(suffix, signal);
 			discovery = current.discovery;
+			protocol = current.rpc.protocol;
 			return await use(current.tool, current.rpc);
 		} catch (error) {
 			if (
@@ -133,6 +154,9 @@ export class SitesClient {
 			)
 				throw error;
 			// Concurrent calls may have replaced an expired session already.
+			const cache = this.options.discovery;
+			if (cache?.current && cache.current.protocol === protocol)
+				delete cache.current;
 			if (this.session === discovery) this.session = undefined;
 			const { rpc, tool } = await this.resolve(suffix, signal);
 			return use(tool, rpc);

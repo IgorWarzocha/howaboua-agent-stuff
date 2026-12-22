@@ -29,8 +29,9 @@ const sourceCredentialTool = "create_source_repository_write_credential";
 export async function call(
 	request: unknown,
 	client: Connector,
-	cwd: string,
-	options: GitOptions,
+	...[cwd, options]:
+		| [string, GitOptions]
+		| [undefined, Pick<GitOptions, "signal">]
 ) {
 	const { signal } = options;
 	signal?.throwIfAborted();
@@ -58,7 +59,16 @@ export async function call(
 		"publish_on_push is not supported; use explicit save/deploy",
 	);
 
-	if (operation.local === "open") {
+	if (
+		cwd === undefined &&
+		("project_dir" in params ||
+			(operation.local && operation.local !== "deploy"))
+	)
+		throw new Error(
+			"ChatGPT Sites project operations require a local Node execution environment.",
+		);
+
+	if (cwd !== undefined && operation.local === "open") {
 		validateAgainstSchema(params, openSchema);
 		requireGitWorktreeEnvironment();
 		const projectId = params["project_id"];
@@ -72,22 +82,37 @@ export async function call(
 
 	const tool = selectBackendTool(operation, params);
 	const schema = await client.schema(tool, signal);
-	const project = await projectContext(params["project_dir"], cwd, options);
-	delete params["project_dir"];
-	signal?.throwIfAborted();
-	if (operation.local === "create") {
-		validateAgainstSchema(params, schema);
-		return createSite(project, () => client.call(tool, params, signal), signal);
+	const needsProjectId =
+		schema?.properties?.["project_id"] && !params["project_id"];
+	if (cwd !== undefined) {
+		const project = await projectContext(params["project_dir"], cwd, options);
+		delete params["project_dir"];
+		signal?.throwIfAborted();
+		if (operation.local === "create") {
+			validateAgainstSchema(params, schema);
+			return createSite(
+				project,
+				() => client.call(tool, params, signal),
+				signal,
+			);
+		}
+		if (operation.local === "save")
+			return saveVersion(project, params, tool, schema, client, options);
+		if (needsProjectId)
+			params["project_id"] = resolveProjectId(
+				params,
+				await readHosting(project),
+			);
+	} else if (needsProjectId) {
+		throw new Error(
+			"Supply project_id outside a local Node execution environment.",
+		);
 	}
-	if (operation.local === "save")
-		return saveVersion(project, params, tool, schema, client, options);
 	if (
 		(tool === "list_sites" || tool === "list_site_versions") &&
 		params["limit"] === undefined
 	)
 		params["limit"] = 20;
-	if (schema?.properties?.["project_id"] && !params["project_id"])
-		params["project_id"] = resolveProjectId(params, await readHosting(project));
 	validateAgainstSchema(params, schema);
 	return selectResult(operation, await client.call(tool, params, signal));
 }
