@@ -3,7 +3,7 @@
 ---
 
 - Start a voice call or dictate into the Roam composer with OpenAI, Grok or Gemini. Keep talking across panes and steer work in the original conversation.
-- Use the sidebar’s bottom row to mute or end calls. In Global settings under Live Voice, edit each provider’s full prompt, choose a context summary model and control spoken progress updates.
+- Use the sidebar’s bottom row to mute or end calls. In Global settings under Live Voice, edit one voice prompt for every provider, choose a context summary model and control spoken progress updates.
 - Hear when a subagent finishes, fails or messages Pi. Ask the voice assistant what any of them is doing.
 - See what was said on a call in the conversation. Later calls remember it.
 - Ask to be passed to another session or subagent and carry on talking there.

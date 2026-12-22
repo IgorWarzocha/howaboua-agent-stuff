@@ -21,8 +21,8 @@ export const messages = voicePlugin.messages(
 			systemPrompt: "Voice system prompt",
 			general: "General",
 			restore: "Restore default",
-			promptNote: (provider: string) =>
-				"What " + provider + " is told at the start of each call.",
+			promptNote:
+				"Who the voice assistant is and how it talks, whichever provider you use.",
 			outdated:
 				"The default prompt has changed since you saved yours. Restore the default to see it. Nothing changes until you save.",
 			speakProgress: "Speak reasoning summaries",

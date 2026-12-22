@@ -39,16 +39,13 @@ const id = str({
 	max: 512,
 	pattern: String.raw`^[^\s\p{Cc}](?:[^\p{Cc}]*[^\s\p{Cc}])?$`,
 });
-const prompt = opt(
-	nullable(
-		obj({ version: int({ min: 1 }), text: str({ min: 1, max: 40000 }) }),
-	),
-);
 const ms = nullable(int({ min: 0, max: 2_147_483_647 }));
 export const schema = obj({
 	provider: oneOf(...VOICE_PROVIDERS),
-	systemPrompt: str({ max: 32000 }),
-	prompts: opt(obj({ openai: prompt, grok: prompt, gemini: prompt })),
+	/** Null: the default prompt. */
+	prompt: nullable(
+		obj({ version: int({ min: 1 }), text: str({ min: 1, max: 40000 }) }),
+	),
 	context: obj({
 		forwardReasoningSummaries: opt(bool()),
 		refreshAfterCompaction: opt(bool()),
@@ -122,7 +119,7 @@ function createDefaultVoiceSettings(): VoiceSettings {
 	const grok = DEFAULT_GROK_VOICE_SECTION;
 	return {
 		provider: "openai",
-		systemPrompt: "",
+		prompt: null,
 		context: {
 			model: "current",
 			forwardReasoningSummaries:

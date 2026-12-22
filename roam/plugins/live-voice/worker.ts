@@ -55,7 +55,7 @@ import {
 import { liveCalls, TRANSFER_TOOL, transferTool } from "./transfer.ts";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { summarizeVoiceContext } from "./summary.ts";
-import { promptInstructions, voicePrompt } from "./prompt.ts";
+import { callInstructions } from "./prompt.ts";
 import { followVoiceProgress } from "./progress.ts";
 
 import { start as openai } from "./openai.ts";
@@ -347,11 +347,7 @@ export default defineFacet((host, self) => {
 						working: () => tasks.pending > 0,
 						spent: (model, usage) =>
 							void record.spent(auth.providerId + "/" + model, usage),
-						instructions:
-							mode === "call"
-								? promptInstructions(voicePrompt(settings).text) +
-									"\n\nYou can have the caller passed to another session or agent when they ask. Delegate it like any other request."
-								: "",
+						instructions: mode === "call" ? callInstructions(settings) : "",
 						arrived: !!arrival,
 						tools: toolbox(voiceTools.value ?? [], settings.provider, {
 							session,

@@ -84,7 +84,7 @@ Calls are audio-only. See the [live video investigation](docs/live-video-investi
 - **Access**: Pi's active `xai` OAuth login or API key (`access: "oauth" | "api_key"`).
 - **Models & Voices**: `grok-voice-latest`, `grok-voice-think-fast-2.0`, 28 preset voices + custom IDs, alternate voice for handoff, speech speed, quiet-mode follow-up (`silenceSeconds`), language, reasoning (`high`/`none`), and optional xAI native web search.
 - **Dictation**: Streaming xAI STT (`wss://api.x.ai/v1/stt`) with live partial preview widget and `/live-voice cancel`.
-- **System prompt**: `<agentDir>/GROK-REALTIME-SYSTEM-PROMPT.md` + optional `<cwd>/.pi/GROK-REALTIME-SYSTEM-PROMPT.md`.
+- **System prompt**: `<agentDir>/REALTIME-SYSTEM-PROMPT.md`, shared by all providers. Add Grok-only instructions in `<agentDir>/GROK-REALTIME-SYSTEM-PROMPT.md` or `<cwd>/.pi/GROK-REALTIME-SYSTEM-PROMPT.md`.
 - **Handoff transport**: `pcm24`.
 
 ### Gemini (`provider: "gemini"`)

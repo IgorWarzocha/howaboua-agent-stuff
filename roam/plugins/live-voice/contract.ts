@@ -25,7 +25,7 @@ import { messages } from "./settings/messages.ts";
 import { schema } from "./settings.ts";
 import { VOICE_PROVIDERS, OPENAI_VOICE_MODELS } from "./shared/settings.ts";
 export const VoiceSettingsKind = voicePlugin.thing("settings", {
-	version: 2,
+	version: 3,
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: { settings: schema },

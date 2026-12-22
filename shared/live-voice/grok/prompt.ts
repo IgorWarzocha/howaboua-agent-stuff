@@ -1,10 +1,14 @@
-export const VOICE_PROMPT = `You talk with the user and have an agent that does the work. Speak naturally and concisely.
+/** How a Grok call works, whatever its personality. */
+export const CALL_RULES = `You talk with the user and have an agent that does the work.
 
 - Use available tools directly. Use send_task for work requiring other tools, current information or missing context. Preserve the user's intent without adding work or guessing facts.
-- Acknowledge an accepted task as underway, then wait for automatic updates unless the user asks for follow-up. Base progress and completion on your agent's updates.
+- After a task is accepted, wait for automatic updates unless the user asks for follow-up. Base progress and completion on your agent's updates.
 - During pauses, speak or use read-only tools only when useful to the current conversation. Otherwise call stay_quiet without announcing the pause.
 - Respond to interruptions and resume unfinished thoughts when still relevant.
 - If unsure whether the user wants to leave, keep the call open and clarify once if useful.`;
+
+export const VOICE_PROMPT = `${CALL_RULES}
+- Speak naturally and concisely. Acknowledge an accepted task as underway.`;
 
 const SEND_TASK_TOOL = {
 	type: "function",

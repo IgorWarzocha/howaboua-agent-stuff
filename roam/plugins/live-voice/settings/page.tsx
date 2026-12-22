@@ -135,12 +135,7 @@ export function VoiceSettingsPage({
 						</Stack>
 					</Tabs.Panel>
 					<Tabs.Panel value="prompt" keepMounted>
-						<PromptTab
-							key={provider}
-							value={settings}
-							save={save}
-							readOnly={readOnly}
-						/>
+						<PromptTab value={settings} save={save} readOnly={readOnly} />
 					</Tabs.Panel>
 					{action.error && <ErrorLine text={action.error} />}
 				</Stack>

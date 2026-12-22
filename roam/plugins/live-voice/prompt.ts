@@ -1,5 +1,5 @@
 import { CALL_INSTRUCTIONS } from "./shared/gemini/conversation-context.ts";
-import { VOICE_PROMPT } from "./shared/grok/prompt.ts";
+import { CALL_RULES } from "./shared/grok/prompt.ts";
 import {
 	CONNECTED_AGENT_CONTRACT,
 	readCodexVoicePromptSchemaVersion,
@@ -10,33 +10,32 @@ import type { VoiceSettings } from "./settings.ts";
 
 const version = readCodexVoicePromptSchemaVersion(CODEX_VOICE_TEMPLATE);
 if (!version)
-	throw new Error("The bundled OpenAI voice prompt needs a schema marker.");
-export const voicePrompts = {
-	openai: {
-		version,
-		text:
-			CONNECTED_AGENT_CONTRACT +
-			"\n\n" +
-			stripMarkdownComments(CODEX_VOICE_TEMPLATE),
-	},
-	grok: { version: 2, text: VOICE_PROMPT },
-	gemini: { version: 2, text: CALL_INSTRUCTIONS },
+	throw new Error("The bundled voice prompt needs a schema marker.");
+
+/** One prompt for every provider. */
+export const defaultPrompt = {
+	version,
+	text: stripMarkdownComments(CODEX_VOICE_TEMPLATE),
 };
-export function voicePrompt({
-	provider,
-	prompts,
-	systemPrompt,
-}: VoiceSettings) {
-	const template = voicePrompts[provider];
-	const override = prompts?.[provider];
-	// Previously a single field appended instructions to all three providers.
-	if (override === undefined && systemPrompt.trim())
-		return { ...template, text: template.text + "\n\n" + systemPrompt.trim() };
-	return override ?? template;
-}
-export function promptInstructions(text: string) {
-	const instructions = stripMarkdownComments(text);
-	if (!instructions)
+
+/** How each provider's calls work. Not editable: calls break without it. */
+const callRules = {
+	openai: CONNECTED_AGENT_CONTRACT,
+	grok: CALL_RULES,
+	gemini: CALL_INSTRUCTIONS,
+};
+
+export function promptText(text: string) {
+	const prompt = stripMarkdownComments(text);
+	if (!prompt)
 		throw new Error("Enter voice instructions or restore the default prompt.");
-	return instructions;
+	return prompt;
+}
+
+export function callInstructions({ provider, prompt }: VoiceSettings) {
+	return [
+		callRules[provider],
+		promptText((prompt ?? defaultPrompt).text),
+		"You can have the caller passed to another session or agent when they ask. Delegate it like any other request.",
+	].join("\n\n");
 }

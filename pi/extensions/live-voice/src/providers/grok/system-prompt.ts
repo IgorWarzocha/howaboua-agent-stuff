@@ -5,7 +5,8 @@ import {
 	readMarkdownPrompt,
 	seedPromptTemplate,
 } from "../../shared/prompt-markdown.ts";
-import { VOICE_PROMPT } from "../../voice-core/grok/prompt.ts";
+import { CALL_RULES, VOICE_PROMPT } from "../../voice-core/grok/prompt.ts";
+import { getRealtimeSystemPromptPath } from "../../shared/realtime-prompt-paths.ts";
 
 const BASENAME = "GROK-REALTIME-SYSTEM-PROMPT.md";
 
@@ -24,8 +25,16 @@ export function loadVoicePrompt(cwd: string, agentDir = getAgentDir()): string {
 			"Grok voice instructions",
 			true,
 		) ?? "";
+	// The voice prompt every provider shares. This provider's own file adds to it.
+	const shared =
+		readMarkdownPrompt(
+			getRealtimeSystemPromptPath(agentDir),
+			"realtime voice instructions",
+			true,
+		) ?? "";
 	return [
-		VOICE_PROMPT,
+		shared ? CALL_RULES : VOICE_PROMPT,
+		shared,
 		global && `# User instructions\n\n${global}`,
 		project && `# Project level instructions\n\n${project}`,
 	]

@@ -16,7 +16,7 @@ Open **Settings → Global → Live Voice** to choose a provider, set the **Voic
 
 The session’s agent needs permission to use a matching provider in Roam. Use a standard sign-in without endpoint overrides. The worker handles authorization. Your browser connects directly to OpenAI for call audio over WebRTC. Other audio passes through the session worker.
 
-In the **Voice system prompt** tab, edit the full prompt for the selected provider. **Restore default** loads the current template into the editor. Choose **Save** to use it. The editor shows the template’s schema version and warns when a saved prompt uses an older version. Existing extra instructions appear after the default text.
+The **Voice system prompt** tab sets who the voice assistant is and how it talks. One prompt covers every provider. Each provider’s call rules are added for you. **Restore default** loads the current template into the editor. Choose **Save** to use it. The editor tells you when the default has changed since you saved.
 
 ## Speak to Pi
 
