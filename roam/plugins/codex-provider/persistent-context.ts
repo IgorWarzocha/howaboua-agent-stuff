@@ -8,6 +8,7 @@ import {
 	LiveDoc,
 } from "@earendil-works/pi-roam/v1/worker";
 import { openaiResponsesPlugin } from "./plugin.ts";
+import { PersistentReminderEntry } from "./persistent-contract.ts";
 
 const BUDGET_MS = 24 * 60 * 60 * 1000;
 const RENEW_AFTER_MS = BUDGET_MS / 2;
@@ -37,9 +38,6 @@ export const PersistentDoc = defineDoc<{
 	initial: () => ({ enabled: false }),
 	checkpointWhen: () => true,
 });
-const Reminder = openaiResponsesPlugin.entry<{ time: number }>(
-	"persistent-reminder",
-);
 const minute = (time: number) =>
 	new Date(time).toISOString().slice(0, 16) + "Z";
 
@@ -102,7 +100,7 @@ export async function persistentMessages(
 			content: pieces.join("\n\n"),
 			timestamp: now,
 		};
-		await tx.appendEntry(Reminder, api.conversationId, {
+		await tx.appendEntry(PersistentReminderEntry, api.conversationId, {
 			data: { time: now },
 			model: [message],
 		});

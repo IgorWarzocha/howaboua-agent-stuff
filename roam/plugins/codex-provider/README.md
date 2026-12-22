@@ -44,6 +44,8 @@ Select GPT-6.3 Astra on Codex in the main conversation. Between turns, use **Per
 
 Persistent sets reasoning effort to disabled and gives the agent interruptible sleep and a 24-hour working budget that renews after 12 hours. A final answer still ends the turn. Persistent does not start a background job.
 
+The transcript shows when Persistent starts, stops or renews its deadline. Expand a status row for details. Clock reminders show the current UTC time. Codex receives these notices as developer messages.
+
 ## Codex diagnostics
 
 Open **Codex log** to inspect this conversation’s cache activity. Choose **Status** for the last response or **Status + log** to let session readers inspect and download recent requests as JSONL. The worker keeps up to 100 records per conversation in memory for up to 256 conversations. Switching to Status or Off clears the log after the next completed generation.

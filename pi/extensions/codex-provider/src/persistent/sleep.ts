@@ -10,9 +10,15 @@ import {
 	DEVELOPER_MESSAGE_CHANNEL,
 	isDeveloperMessageRequest,
 } from "@howaboua/pi-codex-wire/developer-delivery";
+import {
+	MAX_SLEEP_SECONDS,
+	SLEEP_DESCRIPTION,
+	SLEEP_RANGE_ERROR,
+} from "../shared/sleep-contract.ts";
 
-const maxSeconds = 12 * 60 * 60;
-const parameters = obj({ seconds: int({ minimum: 1, maximum: maxSeconds }) });
+const parameters = obj({
+	seconds: int({ minimum: 1, maximum: MAX_SLEEP_SECONDS }),
+});
 const request = compile(parameters);
 
 export function registerPersistentSleep(
@@ -120,15 +126,14 @@ function createSleepTool(getRun: () => SleepRun | undefined) {
 	return defineTool({
 		name: "sleep",
 		label: "Sleep",
-		description: "Wait until the timer expires or new input arrives",
+		description: SLEEP_DESCRIPTION,
 		// Keep the timer outside Code, VM and TS cells and their yield limits.
 		exposure: "model-only",
 		defaultActive: false,
 		parameters,
 		prepareArguments(input) {
 			// Pi's integer coercion truncates fractions, including above the limit.
-			if (!request.check(input))
-				throw new Error(`Expected integer seconds from 1 to ${maxSeconds}`);
+			if (!request.check(input)) throw new Error(SLEEP_RANGE_ERROR);
 			return input;
 		},
 		async execute(

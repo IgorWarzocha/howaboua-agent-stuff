@@ -1,20 +1,24 @@
 import { int, obj } from "@earendil-works/pi-roam/v1";
 import { InboxDoc } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	MAX_SLEEP_SECONDS,
+	SLEEP_DESCRIPTION,
+	SLEEP_RANGE_ERROR,
+} from "./shared/sleep-contract.ts";
 
-const maxSeconds = 12 * 60 * 60;
 export function persistentSleep(
 	active: () => boolean,
 	listeners: Set<() => void>,
 ) {
 	return defineTool({
 		name: "sleep",
-		description: "Wait until the timer expires or new input arrives",
+		description: SLEEP_DESCRIPTION,
 		direct: true,
 		scope: "main",
 		callers: ["model"],
 		replay: "unsafe",
-		parameters: obj({ seconds: int({ min: 1, max: maxSeconds }) }),
+		parameters: obj({ seconds: int({ min: 1, max: MAX_SLEEP_SECONDS }) }),
 		// Durable otherwise coerces fractional seconds before execution.
 		prepareArguments(input) {
 			if (
@@ -24,9 +28,9 @@ export function persistentSleep(
 				typeof input.seconds !== "number" ||
 				!Number.isInteger(input.seconds) ||
 				input.seconds < 1 ||
-				input.seconds > maxSeconds
+				input.seconds > MAX_SLEEP_SECONDS
 			)
-				throw new Error("Expected integer seconds from 1 to 43200");
+				throw new Error(SLEEP_RANGE_ERROR);
 			return { ...input, seconds: input.seconds };
 		},
 		async execute({ seconds }, api, ctx) {
