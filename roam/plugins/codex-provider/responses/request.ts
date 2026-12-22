@@ -43,6 +43,7 @@ export const DEFAULT_OPENAI_OPTIONS: OpenAIOptions = {
 	fast: { astra: "off", sol: "off", terra: "off", luna: "off", other: "off" },
 	codexFeatures: false,
 	proxyResponsesLite: false,
+	keepalive: { standard: "off", luna: "off", lunaInterval: "2.5" },
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {

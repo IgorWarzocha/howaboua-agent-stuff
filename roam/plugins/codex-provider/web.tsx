@@ -32,6 +32,10 @@ import {
 } from "@earendil-works/pi-roam/v1/web/providers";
 import { Fragment, type ReactElement, useState } from "react";
 import type {
+	CacheKeepalive,
+	Keepalive,
+	LunaKeepalive,
+	LunaKeepaliveInterval,
 	CodexVerbosity,
 	CustomRoutes,
 	FastModeConfig,
@@ -142,6 +146,69 @@ function FastRows({
 						value={fast[family]}
 					/>
 				))}
+			</RowList>
+		</>
+	);
+}
+
+function KeepaliveRows({
+	value,
+	pending,
+	set,
+}: {
+	value: Keepalive;
+	pending: boolean;
+	set: ((value: Keepalive) => void) | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const row = { pending, presentation: "dropdown" as const };
+	return (
+		<>
+			<RowHeading>{t("keepalive")}</RowHeading>
+			<RowList>
+				<PickRow
+					{...row}
+					label={t("keepaliveStandard")}
+					description={t("keepaliveStandardLine")}
+					options={(["off", "25", "55"] as const).map((minutes) => ({
+						value: minutes,
+						label:
+							minutes === "off" ? t("fastOff") : t("keepaliveEvery", minutes),
+					}))}
+					value={value.standard}
+					{...(set && {
+						onPick: (standard: CacheKeepalive) => set({ ...value, standard }),
+					})}
+				/>
+				<PickRow
+					{...row}
+					label={t("keepaliveLuna")}
+					description={t("keepaliveLunaLine")}
+					options={(["off", "5", "10", "15"] as const).map((minutes) => ({
+						value: minutes,
+						label:
+							minutes === "off" ? t("fastOff") : t("keepaliveFor", minutes),
+					}))}
+					value={value.luna}
+					{...(set && {
+						onPick: (luna: LunaKeepalive) => set({ ...value, luna }),
+					})}
+				/>
+				{value.luna === "off" ? null : (
+					<PickRow
+						{...row}
+						label={t("keepaliveLunaInterval")}
+						options={(["2.5", "4.5"] as const).map((minutes) => ({
+							value: minutes,
+							label: t("keepaliveEvery", minutes),
+						}))}
+						value={value.lunaInterval}
+						{...(set && {
+							onPick: (lunaInterval: LunaKeepaliveInterval) =>
+								set({ ...value, lunaInterval }),
+						})}
+					/>
+				)}
 			</RowList>
 		</>
 	);
@@ -642,6 +709,18 @@ function ResponsesSettings({
 									press="row"
 								/>
 							</RowList>
+						) : null}
+						{options && mode === "codex" ? (
+							<KeepaliveRows
+								value={options.keepalive}
+								pending={action.pending}
+								set={
+									edit
+										? (next) =>
+												void action.run((ctx) => edit.setKeepalive(next, ctx))
+										: undefined
+								}
+							/>
 						) : null}
 						{promptCache ? (
 							<PromptCacheSettings

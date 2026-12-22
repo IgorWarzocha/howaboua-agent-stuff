@@ -101,6 +101,15 @@ export const messages = openaiResponsesPlugin.messages({
 		proxyResponsesLite: "Responses Lite (Direct routes)",
 		proxyResponsesLiteLine:
 			"Use the lighter Codex request format with GPT-6 and GPT-5.6 models that support it. Requires Codex features in Direct mode.",
+		keepalive: "Keep the cache warm",
+		keepaliveStandard: "Astra, Sol and Terra",
+		keepaliveStandardLine:
+			"Send a small request while you’re away so your next message is faster and cheaper. Uses quota. Stops after 240 minutes.",
+		keepaliveEvery: (minutes: string) => "Every " + minutes + " min",
+		keepaliveLuna: "Luna",
+		keepaliveLunaLine: "How long to keep it warm after a reply. Uses quota.",
+		keepaliveFor: (minutes: string) => "For " + minutes + " min",
+		keepaliveLunaInterval: "Luna request interval",
 		fastMode: "Fast mode",
 		fastOff: "Off",
 		fastPriority: "Priority",

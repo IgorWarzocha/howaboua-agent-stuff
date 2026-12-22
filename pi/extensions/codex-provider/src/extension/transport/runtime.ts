@@ -21,8 +21,8 @@ import { rewriteCodexProviderHeaders } from "../../adapter/provider-request.ts";
 import {
 	closeOpenAICodexKeepaliveWebSocketSession,
 	closeOpenAICodexWebSocketSessions,
-	prewarmPreparedOpenAICodexWebSocket,
 } from "../../providers/openai-codex-custom-provider.ts";
+import { prewarmPreparedOpenAICodexWebSocket } from "../../providers/openai-codex/prewarm.ts";
 import {
 	resetOpenAICodexWebSocketBranch,
 	resetOpenAICodexWebSocketSessions,

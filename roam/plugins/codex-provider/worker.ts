@@ -1,5 +1,6 @@
 import {
 	beginCodexRun,
+	refreshCodexCache,
 	codexTransport,
 	prepareLiteImages,
 } from "./shared/codex-transport.js";
@@ -13,14 +14,18 @@ import {
 	defineExtension,
 	GenerationTask,
 	LiveDoc,
+	WorkerBusy,
 	WorkerRuntime,
+	createAssistantMessageEventStream,
 	hook,
 	loadProvider,
 	ProviderDoc,
 	type ProviderHeaders,
+	type Usage,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	HarnessPlugins,
+	SessionHarness,
 	SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
@@ -49,6 +54,13 @@ import type { CacheDiagnostics } from "./diagnostics/contract.ts";
 import { installPersistent } from "./persistent/worker.ts";
 import { applyDaybreakAccess } from "./daybreak/access.ts";
 import { subscriptionModels } from "./daybreak/models.ts";
+import { cacheKeepalive } from "./cache/keepalive.ts";
+import {
+	KEEPALIVE_HEADER,
+	type KeepalivePlan,
+	keepalivePlan,
+	REFRESH_HEADER,
+} from "./cache/plan.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 import { customRoutes } from "./responses/custom-routes.ts";
 
@@ -74,12 +86,16 @@ type StreamFlags = {
 	fast: FastModeConfig;
 	codexFeatures: boolean;
 	proxyResponsesLite: boolean;
+	keepalive: string | null | undefined;
+	refresh: boolean;
 	headers: ProviderHeaders | undefined;
 };
 
 function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 	const flags: StreamFlags = {
 		daybreak: false,
+		keepalive: undefined,
+		refresh: false,
 		cacheDiagnostics: "off",
 		mode: "codex",
 		subagentHeadersEnabled: true,
@@ -101,6 +117,10 @@ function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 		} else if (lower === "x-howaboua-openai-diagnostics") {
 			flags.cacheDiagnostics =
 				value === "status" || value === "status-and-log" ? value : "off";
+		} else if (lower === KEEPALIVE_HEADER) {
+			flags.keepalive = value;
+		} else if (lower === REFRESH_HEADER) {
+			flags.refresh = value === "1";
 		} else if (lower === DAYBREAK_HEADER) {
 			flags.daybreak = value === "1";
 		} else if (lower === SUBAGENT_HEADER) {
@@ -124,6 +144,15 @@ function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 	flags.headers = next ?? headers;
 	return flags;
 }
+
+const noUsage = (): Usage => ({
+	input: 0,
+	output: 0,
+	cacheRead: 0,
+	cacheWrite: 0,
+	totalTokens: 0,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+});
 
 export default defineFacet((host, self) => {
 	type RememberedRelationship = Required<CodexAgentRelationship>;
@@ -149,16 +178,42 @@ export default defineFacet((host, self) => {
 		throw new Error("Codex worker is not running");
 	};
 	const routes = customRoutes(self, () => images());
+	/** Each session's keepalive, as its last request was allowed it. */
+	const plans = new Map<string, KeepalivePlan>();
 
 	contribute(host, openaiResponsesPlugin.id("worker"), (object) => {
 		const settings = object.registry(SessionSettings);
 		const runtime = object.registry(WorkerRuntime);
 		images = () => runtime.value.images;
+		const harness = object.registry(SessionHarness);
+		const busy = object.writable(0);
+		object.contribute(WorkerBusy, busy);
+		let live = true;
+		const keepalive = cacheKeepalive({
+			main: () =>
+				settings.value?.known && !settings.value.ended
+					? conversationId(settings.value.main)
+					: undefined,
+			conversation: async (id, ctx) =>
+				harness.value?.durable.conversation(id, ctx),
+			plan: (sessionId) => plans.get(sessionId),
+			busy: (delta) => {
+				if (live) busy.set(busy.value + delta);
+			},
+		});
+		object.open(
+			async () => {},
+			() => {
+				live = false;
+				keepalive.cancel();
+			},
+		);
 
 		object.contribute(HarnessPlugins, [
 			defineExtension({
 				name: openaiResponsesPlugin.id("codex-relationship"),
 				hooks: [
+					...keepalive.hooks,
 					routes.externalHook,
 					hook(GenerationTask, {
 						afterResponse(message, api) {
@@ -243,6 +298,15 @@ export default defineFacet((host, self) => {
 						throw new Error(
 							"The model does not match this OpenAI sign-in. Select the model again.",
 						);
+					if (options?.sessionId && flags.mode === "codex") {
+						const plan = keepalivePlan(flags.keepalive, model.id);
+						plans.delete(options.sessionId);
+						if (plan) plans.set(options.sessionId, plan);
+						if (plans.size > MAX_RELATIONSHIPS) {
+							const oldest = plans.keys().next();
+							if (!oldest.done) plans.delete(oldest.value);
+						}
+					}
 					if (flags.mode === "direct" && flags.provider)
 						Object.assign(flags, routes.override(flags.provider, model.id));
 					const known = options?.sessionId
@@ -346,6 +410,68 @@ export default defineFacet((host, self) => {
 					};
 				};
 
+				// Settings may have changed since the request this repeats.
+				const refreshStream = (
+					...[model, options]: [
+						Parameters<Provider["streamSimple"]>[0],
+						NonNullable<Parameters<Provider["streamSimple"]>[2]>,
+					]
+				) => {
+					const stream = createAssistantMessageEventStream();
+					const flags = readAndStripFlags(options.headers);
+					const message = (usage: Usage, errorMessage?: string) => ({
+						role: "assistant" as const,
+						content: [],
+						api: model.api,
+						provider: model.provider,
+						model: model.id,
+						usage,
+						stopReason: errorMessage ? ("error" as const) : ("stop" as const),
+						...(errorMessage ? { errorMessage } : {}),
+						timestamp: Date.now(),
+					});
+					void (async () => {
+						const allowed =
+							flags.mode === "codex" &&
+							model.api === "openai-codex-responses" &&
+							keepalivePlan(flags.keepalive, model.id);
+						const usage = allowed
+							? await refreshCodexCache(model, options, async (body) => {
+									const { service_tier: _tier, ...rest } = body;
+									const tier = resolveFastModeServiceTier(flags.fast, model.id);
+									return (await applyDaybreakAccess(
+										{
+											...rest,
+											text: {
+												...(body["text"] as object | undefined),
+												verbosity: flags.verbosity,
+											},
+											...(tier ? { service_tier: tier } : {}),
+										},
+										model.baseUrl,
+										options,
+										flags.daybreak,
+									)) as Record<string, unknown>;
+								})
+							: undefined;
+						const done = message(usage ?? noUsage());
+						stream.push({ type: "done", reason: "stop", message: done });
+						stream.end(done);
+					})().catch((error: unknown) => {
+						const failed = message(
+							noUsage(),
+							error instanceof Error ? error.message : String(error),
+						);
+						stream.push({
+							type: "error",
+							reason: "error",
+							error: failed as never,
+						});
+						stream.end(failed);
+					});
+					return stream;
+				};
+
 				return {
 					...codex,
 					getModels: () => subscriptionModels(codex),
@@ -364,6 +490,8 @@ export default defineFacet((host, self) => {
 						);
 					},
 					streamSimple: (model, context, options) => {
+						if (options?.headers?.[REFRESH_HEADER])
+							return refreshStream(model, options);
 						const { transcript, transport, prepared, diagnostic } = prepare(
 							model,
 							context,

@@ -27,15 +27,17 @@ A tool wrapper could hide tools before Roam stores them, but it applies to every
 
 ## Provider: encrypted compaction and Kept user messages
 
-Codex V2 and Both require an encrypted compaction result and control over which user messages survive. The bundled Codex transport can observe raw output items, but Durable chooses the retained suffix before `CompactionTask.beforeCompact` and accepts a text summary, not a replacement message sequence. Neither the model context window nor Comms rollover tail implements the TUI's retained-user-message budget.
+**Not ported yet.** Codex V2, Both and the Kept user messages budget are missing.
 
-**Needed:** a provider-native compaction result that can be stored and replayed intact, plus control over retained messages before the cut.
+Durable's `CompactionTask.beforeCompact` accepts only a text summary and picks the recent entries to keep first. That does not rule the feature out: the provider builds the final Codex request itself. It could store the encrypted checkpoint in its own document, put a marker in the summary and swap the checkpoint and kept user messages back in before sending. Another provider would see only the text around the marker, as with the TUI's encrypted-only checkpoints.
 
-## Provider: idle keepalive and intelligent prewarming
+**To decide:** what other models should read in place of a V2 checkpoint, and how the budget combines with the entries Roam keeps.
 
-The stock Codex models do not advertise cache lifetimes. Sending an idle request can consume quota and replace the active WebSocket continuation. A shared cache key does not preserve that continuation.
+## Provider: idle keepalive and prewarming
 
-**Needed:** a host hook to schedule the bundled transport’s `preconnectWebSocket` for the right conversation and a way to refresh the cache without replacing its continuation. Verify the next real turn still uses the correct conversation and prefix.
+Both work as in the TUI, over the same bundled transport. Each turn's first request is prewarmed. Idle refreshes use a separate WebSocket, so the conversation keeps its continuation.
+
+Two differences: a Roam server never closes, so Astra, Sol and Terra refreshes stop after 240 minutes without a reply, and a failed refresh ends them. Restarting the worker ends them too. Only the main conversation is refreshed.
 
 ## Comms: rollover, sharing and activation
 

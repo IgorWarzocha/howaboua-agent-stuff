@@ -12,6 +12,10 @@ import type {
 	OpenAICodexStreamOptions,
 	ResponsesBody,
 } from "../../pi/extensions/codex-provider/src/providers/openai-codex/types.ts";
+import { prewarmPreparedOpenAICodexWebSocket } from "../../pi/extensions/codex-provider/src/providers/openai-codex/prewarm.ts";
+import { codexCacheKeepaliveSocketSessionId } from "../../pi/extensions/codex-provider/src/providers/openai-codex/websocket-stream.ts";
+import { extractAccountId } from "../../pi/extensions/codex-provider/src/providers/openai-codex/headers.ts";
+import { priceGeneratedPrewarm } from "../../pi/extensions/codex-provider/src/providers/openai-codex/usage.ts";
 import { createCodexTurnState } from "../../pi/extensions/codex-provider/src/providers/openai-codex/turn-state.ts";
 import { normalizeResponsesToolHistory } from "../../pi/extensions/codex-provider/src/providers/openai-responses/tool-history.ts";
 import {
@@ -33,11 +37,32 @@ export { isWebSocketSseFallbackActive };
 const MAX_TRACKED_RUNS = 256;
 const turns = new Map<
 	string,
-	{ first: EntryId; state: ReturnType<typeof createCodexTurnState> }
+	{
+		first: EntryId;
+		state: ReturnType<typeof createCodexTurnState>;
+		prewarmed: boolean;
+	}
 >();
+type SentRequest = {
+	model: Parameters<Provider["stream"]>[0];
+	body: ResponsesBody;
+	responsesLite: boolean;
+	headers: OpenAICodexStreamOptions["headers"];
+	accountId: string;
+};
+/** Each session's last full request, for a refresh while it is idle. */
+const sent = new Map<string, SentRequest>();
 registerSessionResourceCleanup((sessionId) => {
-	if (sessionId) turns.delete(sessionId);
-	else turns.clear();
+	if (sessionId) {
+		turns.delete(sessionId);
+		sent.delete(sessionId);
+		closeOpenAICodexWebSocketSessions(
+			codexCacheKeepaliveSocketSessionId(sessionId),
+		);
+	} else {
+		turns.clear();
+		sent.clear();
+	}
 	closeOpenAICodexWebSocketSessions(sessionId);
 });
 
@@ -48,12 +73,97 @@ export function beginCodexRun(sessionId: string, first: EntryId) {
 		sessionId,
 		current?.first === first
 			? current
-			: { first, state: createCodexTurnState() },
+			: { first, state: createCodexTurnState(), prewarmed: false },
 	);
 	if (turns.size > MAX_TRACKED_RUNS) {
 		const oldest = turns.keys().next();
 		if (!oldest.done) turns.delete(oldest.value);
 	}
+}
+
+/** Warm a new turn's prompt, as Codex does, and remember what was sent. */
+async function beforeRequestSend(
+	model: SentRequest["model"],
+	body: ResponsesBody,
+	options: OpenAICodexStreamOptions | undefined,
+	responsesLite: boolean,
+) {
+	const { sessionId, apiKey } = options ?? {};
+	if (!options || !sessionId || !apiKey || options.cacheRetention === "none")
+		return;
+	sent.delete(sessionId);
+	if (!body.previous_response_id)
+		sent.set(sessionId, {
+			model,
+			body,
+			responsesLite,
+			headers: options.headers ? { ...options.headers } : undefined,
+			accountId: extractAccountId(apiKey),
+		});
+	if (sent.size > MAX_TRACKED_RUNS) {
+		const oldest = sent.keys().next();
+		if (!oldest.done) sent.delete(oldest.value);
+	}
+	const turn = turns.get(sessionId);
+	if (!turn || turn.prewarmed) return;
+	turn.prewarmed = true;
+	try {
+		await prewarmPreparedOpenAICodexWebSocket(
+			model,
+			body,
+			options,
+			responsesLite,
+			{ turnState: turn.state },
+		);
+	} catch (error) {
+		// The request itself still runs, with its own retries and fallback.
+		if (!options.signal?.aborted) console.error("Codex prewarm failed", error);
+	}
+}
+
+/** The run ended: keep its request from later mutation until a refresh needs it. */
+export function holdCodexRequest(sessionId: string) {
+	const request = sent.get(sessionId);
+	if (request)
+		sent.set(sessionId, { ...request, body: structuredClone(request.body) });
+	return !!request;
+}
+
+/**
+ * Repeats a session's last request on a socket of its own, so the conversation's
+ * response chain stays as it was. Undefined: nothing to repeat for this account.
+ */
+export async function refreshCodexCache(
+	model: SentRequest["model"],
+	options: OpenAICodexStreamOptions,
+	rewrite: (body: ResponsesBody) => Promise<ResponsesBody>,
+) {
+	const { sessionId, apiKey } = options;
+	const request = sessionId ? sent.get(sessionId) : undefined;
+	if (
+		!request ||
+		!apiKey ||
+		request.model.id !== model.id ||
+		request.model.baseUrl !== model.baseUrl ||
+		request.accountId !== extractAccountId(apiKey)
+	)
+		return;
+	const body = await rewrite(request.body);
+	const result = await prewarmPreparedOpenAICodexWebSocket(
+		model,
+		body,
+		{ ...options, ...(request.headers ? { headers: request.headers } : {}) },
+		request.responsesLite,
+		{ preserveContinuation: true, generate: true },
+	);
+	return (
+		result?.usage &&
+		priceGeneratedPrewarm(
+			model,
+			result.usage,
+			body.service_tier as Parameters<typeof priceGeneratedPrewarm>[2],
+		)
+	);
 }
 
 export async function prepareLiteImages(
@@ -109,6 +219,8 @@ export function codexTransport(
 			turnState: options?.sessionId
 				? turns.get(options.sessionId)?.state
 				: undefined,
+			beforeRequestSend: (model, _context, body, options, lite) =>
+				beforeRequestSend(model, body, options, lite),
 			getDiagnostics: () =>
 				diagnostics
 					? (event) => {

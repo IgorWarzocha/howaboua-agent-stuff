@@ -61,6 +61,7 @@ import {
 	OpenAIResponsesKind,
 	ResponsesMode,
 } from "./contract.ts";
+import { encodeKeepalive, KEEPALIVE_HEADER } from "./cache/plan.ts";
 import { subscriptionModels } from "./daybreak/models.ts";
 import {
 	QuotaRegistry,
@@ -201,12 +202,12 @@ const OptionsValue = openaiResponsesPlugin.thingValue(
 	OpenAIResponsesKind,
 	"options",
 	{
-		version: 3,
+		version: 4,
 		schema: OpenAIOptions,
 		empty: DEFAULT_OPENAI_OPTIONS,
 		migrate(old, from) {
 			if (
-				(from !== 1 && from !== 2) ||
+				![1, 2, 3].includes(from) ||
 				!old ||
 				typeof old !== "object" ||
 				Array.isArray(old)
@@ -216,7 +217,7 @@ const OptionsValue = openaiResponsesPlugin.thingValue(
 				...DEFAULT_OPENAI_OPTIONS,
 				...old,
 				...(from === 1 ? { daybreak: false } : {}),
-				cacheDiagnostics: "off" as const,
+				...(from < 3 ? { cacheDiagnostics: "off" as const } : {}),
 			};
 		},
 	},
@@ -376,6 +377,7 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 					"x-howaboua-openai-verbosity-scope": opts.verbosityScope,
 					"x-howaboua-openai-fast": encodeFastHeader(opts.fast),
 					"x-howaboua-openai-codex-features": opts.codexFeatures ? "1" : "0",
+					[KEEPALIVE_HEADER]: encodeKeepalive(opts.keepalive),
 					"x-howaboua-openai-responses-lite": opts.proxyResponsesLite
 						? "1"
 						: "0",
@@ -666,6 +668,10 @@ export default defineFacet((host, self) => {
 						return draft;
 					}, ctx);
 					return enabled;
+				},
+				setKeepalive: async (keepalive, ctx) => {
+					await options.update((draft) => ({ ...draft, keepalive }), ctx);
+					return keepalive;
 				},
 				authorize: (_args, ctx) => {
 					const native = source.value;

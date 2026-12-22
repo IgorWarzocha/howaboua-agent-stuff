@@ -36,11 +36,12 @@ Settings follow the active route. Switching routes preserves hidden preferences 
 - **Codex features in Direct mode**: Enable Codex routing headers, fast mode tiers, and relationship metadata on Direct routes.
 - **Responses Lite (Direct routes)**: Apply Responses Lite framing (`additional_tools`, `functions` namespace, `context: all_turns`, `parallel_tool_calls: false`) on supported GPT-6 and GPT-5.6 Direct routes when Codex features are enabled.
 - **Fast mode**: Configure processing tier (`off`, `priority`, or `ultrafast`) independently for Astra, Sol, Terra, Luna, and other models. GPT-6.3 Astra maps `ultrafast` to `priority`.
+- **Keep the cache warm** (Codex only, off by default): Send a small request while the main conversation waits for you. Astra, Sol and Terra refresh every 25 or 55 minutes and stop after 240 minutes. Luna refreshes every 2.5 or 4.5 minutes for 5, 10 or 15 minutes. Refreshes use quota and count towards the conversation’s usage. They stop when you reply or a refresh fails, and do not guarantee cache retention.
 - **Prompt cache**: Pi Roam shows retention and warming controls for models that advertise cache tiers.
 
 ## Compaction
 
-Roam chooses which recent entries to keep before asking plugins for a text summary. The public hook cannot store and replay a separate encrypted Codex checkpoint. **Codex V2**, **Both** and the **Kept user messages** budget (8k–64k tokens alongside that checkpoint) are therefore unavailable. Neither the model context window nor an Agent Comms Notes handoff sets that budget.
+Roam writes a text summary. **Codex V2**, **Both** and **Kept user messages** from the terminal extension are not available yet.
 
 ## Subscription models and usage
 
@@ -64,4 +65,4 @@ The transcript shows when Persistent starts, stops or renews its deadline. Expan
 
 Open **Codex log** to inspect this conversation’s cache activity. Choose **Status** for the last response or **Status + log** to let session readers inspect and download recent requests as JSONL. The worker keeps up to 100 records per conversation in memory for up to 256 conversations. Switching to Status or Off clears the log after the next completed generation.
 
-Records include timing, route, token counts and observed transport or HTTP status, not prompts, credentials, tool arguments or media. Codex also reports retries and whether WebSocket fallback is active. The log cannot distinguish full requests from continuation deltas. Diagnostics do not send idle keepalive requests.
+Records include timing, route, token counts and observed transport or HTTP status, not prompts, credentials, tool arguments or media. Codex also reports retries and whether WebSocket fallback is active. The log cannot distinguish full requests from continuation deltas.

@@ -7,14 +7,7 @@ import {
 	type SystemMessage,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import {
-	addCodexCacheAffinity,
-	extractAccountId,
-	buildWebSocketHeaders,
-	resolveCodexWebSocketUrl,
-} from "./openai-codex/headers.ts";
-import { resolveCodexUserAgent } from "./openai-codex/user-agent.ts";
-import { noThrowCodexDiagnosticsSink } from "./openai-codex/diagnostic-failure.ts";
+import { addCodexCacheAffinity } from "./openai-codex/headers.ts";
 import { buildRequestBody } from "./openai-codex/request-body.ts";
 import { codexCacheSessionId } from "./openai-codex/cache-session.ts";
 import {
@@ -27,44 +20,23 @@ import { CODEX_RESERVE_MODEL } from "../codex-usage/reserve-policy.ts";
 import { DEFAULT_CODEX_BASE_URL } from "./openai-codex/constants.ts";
 import {
 	applyResponsesLiteRequest,
-	applyResponsesLiteWebSocketMetadata,
 	prepareResponsesLiteRequestImages,
 } from "./openai-codex/responses-lite.ts";
 import type {
 	BeforeCodexRequestSend,
 	CodexDiagnosticsSink,
-	CodexPrewarmDiagnostics,
-	CodexPrewarmResult,
 	CodexUsageRecorder,
 	OpenAICodexStreamOptions,
 	ResponsesBody,
 } from "./openai-codex/types.ts";
-import {
-	closeOpenAICodexWebSocketSessions,
-	recordWebSocketSseFallback,
-} from "./openai-codex/websocket.ts";
-import { isWebSocketUpgradeRequiredError } from "./openai-codex/websocket-connection.ts";
-import { WebSocketMessageTooBigError } from "./openai-codex/websocket-size.ts";
-import {
-	codexCacheKeepaliveSocketSessionId,
-	prewarmWebSocket,
-} from "./openai-codex/websocket-stream.ts";
+import { closeOpenAICodexWebSocketSessions } from "./openai-codex/websocket.ts";
+import { codexCacheKeepaliveSocketSessionId } from "./openai-codex/websocket-stream.ts";
 import { openaiCodexNativeOAuthProvider } from "./openai-codex/oauth.ts";
-import { CodexProtocolError } from "./openai-codex/stream-events.ts";
-import {
-	type CodexTurnState,
-	withCodexTurnState,
-} from "./openai-codex/turn-state.ts";
-import {
-	hasRemoteCompactionV2Input,
-	withRemoteCompactionV2Feature,
-} from "./openai-responses/compaction-v2-feature.ts";
+import { type CodexTurnState } from "./openai-codex/turn-state.ts";
 import { normalizeResponsesToolHistory } from "./openai-responses/tool-history.ts";
-import { assertRemoteDeliveryPairs } from "../adapter/protected-delivery/protected-delivery-protocol.ts";
 import { projectVoiceAttachments } from "./openai-codex/voice-attachments.ts";
 import { createCodexTransportStream } from "./openai-codex/transport-recovery.ts";
 import {
-	getEffectiveCodexTransport,
 	type CodexProviderRuntimeConfig,
 	type CodexTransportRecoveryDependencies,
 } from "./openai-codex/transport/request.ts";
@@ -122,103 +94,6 @@ async function prepareCodexRequestBody<TApi extends Api>(
 		body,
 		supportsCodexReasoningUpdates(model),
 	);
-}
-
-export async function prewarmPreparedOpenAICodexWebSocket<TApi extends Api>(
-	model: Model<TApi>,
-	body: ResponsesBody,
-	options: OpenAICodexStreamOptions,
-	responsesLite: boolean,
-	deps: {
-		turnState?: CodexTurnState | undefined;
-		getDiagnostics?: (() => CodexDiagnosticsSink | undefined) | undefined;
-		preserveContinuation?: boolean | undefined;
-		generate?: boolean | undefined;
-		prewarmDiagnostics?: CodexPrewarmDiagnostics | undefined;
-		validateRequest?:
-			| ((body: ResponsesBody, responsesLite: boolean) => Promise<void>)
-			| undefined;
-	},
-): Promise<CodexPrewarmResult | undefined> {
-	const cacheSessionId = codexCacheSessionId(options);
-	if (!options.apiKey || !cacheSessionId) return;
-	const transport = getEffectiveCodexTransport(
-		options.transport,
-		cacheSessionId,
-	);
-	if (
-		transport === "sse" ||
-		(transport === "websocket" && !deps.preserveContinuation)
-	)
-		return;
-	if (assertRemoteDeliveryPairs(body.input) > 0 && !deps.validateRequest)
-		throw new Error(
-			"Remote delivery requires its session validation before prewarm",
-		);
-	await deps.validateRequest?.(body, responsesLite);
-	const accountId = extractAccountId(options.apiKey);
-
-	const requestHeaders = hasRemoteCompactionV2Input(body.input)
-		? withRemoteCompactionV2Feature(options.headers)
-		: options.headers;
-	const headers = buildWebSocketHeaders(
-		model.headers,
-		requestHeaders,
-		accountId,
-		options.apiKey,
-		cacheSessionId,
-		body,
-		resolveCodexUserAgent(options.identity),
-	);
-	const turnState = deps.preserveContinuation ? undefined : deps.turnState;
-	const websocketBody = withCodexTurnState(
-		responsesLite ? applyResponsesLiteWebSocketMetadata(body) : body,
-		turnState,
-	);
-	const sink = noThrowCodexDiagnosticsSink(deps.getDiagnostics?.());
-	let localRequestId: string | undefined;
-	const diagnostics: CodexDiagnosticsSink | undefined = sink
-		? (event) => {
-				localRequestId = event.requestId;
-				sink(event);
-			}
-		: undefined;
-	try {
-		return await prewarmWebSocket(
-			model,
-			resolveCodexWebSocketUrl(model.baseUrl),
-			websocketBody,
-			headers,
-			accountId,
-			options,
-			turnState,
-			diagnostics,
-			deps.preserveContinuation,
-			deps.prewarmDiagnostics,
-			deps.generate,
-		);
-	} catch (error) {
-		if (
-			!options.signal?.aborted &&
-			!(error instanceof CodexProtocolError) &&
-			(isWebSocketUpgradeRequiredError(error) ||
-				error instanceof WebSocketMessageTooBigError)
-		) {
-			recordWebSocketSseFallback(cacheSessionId);
-			diagnostics?.({
-				type: "fallback",
-				lane: "prewarm",
-				requestId: localRequestId,
-				from: "websocket",
-				to: "sse",
-				reason: isWebSocketUpgradeRequiredError(error)
-					? "upgrade_required"
-					: "message_too_big",
-			});
-			return;
-		}
-		throw error;
-	}
 }
 
 export function registerOpenAICodexCustomProvider(

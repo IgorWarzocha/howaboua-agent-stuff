@@ -45,16 +45,18 @@ const build = await Bun.build({
 });
 if (!build.success || build.outputs.length !== 1)
 	throw new AggregateError(build.logs, "Could not bundle Codex transport");
-await writeFile(
-	join(output, "codex-transport.js"),
-	await build.outputs[0].text(),
-);
+const bundle = await build.outputs[0].text();
+// Roam refuses this at load. It means an import reached the terminal app.
+if (bundle.includes("import.meta.url"))
+	throw new Error("The Codex transport bundle includes terminal-only code");
+await writeFile(join(output, "codex-transport.js"), bundle);
 await writeFile(
 	join(output, "codex-transport.d.ts"),
 	`import type { Provider } from "@earendil-works/pi-roam/v1";
 import type {
 	ImageProcessor,
 	EntryId,
+	Usage,
 } from "@earendil-works/pi-roam/v1/worker";
 export declare function prepareRequestAudioInput<T>(
 	input: readonly T[],
@@ -66,6 +68,12 @@ export declare function prepareLiteImages(
 	sessionId: string | undefined,
 ): Promise<unknown>;
 export declare function beginCodexRun(sessionId: string, first: EntryId): void;
+export declare function holdCodexRequest(sessionId: string): boolean;
+export declare function refreshCodexCache(
+	model: Parameters<Provider["stream"]>[0],
+	options: NonNullable<Parameters<Provider["stream"]>[2]>,
+	rewrite: (body: Record<string, unknown>) => Promise<Record<string, unknown>>,
+): Promise<Usage | undefined>;
 export declare function isWebSocketSseFallbackActive(
 	sessionId: string | undefined,
 ): boolean;

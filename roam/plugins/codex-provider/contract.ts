@@ -121,6 +121,21 @@ export const CustomRoutesKind = openaiResponsesPlugin.thing("custom-routes", {
 	},
 });
 
+/** Minutes between idle requests that keep Astra, Sol and Terra prompts cached. */
+export const CacheKeepalive = oneOf("off", "25", "55");
+export type CacheKeepalive = Static<typeof CacheKeepalive>;
+/** How many minutes Luna prompts are kept cached. */
+export const LunaKeepalive = oneOf("off", "5", "10", "15");
+export type LunaKeepalive = Static<typeof LunaKeepalive>;
+export const LunaKeepaliveInterval = oneOf("2.5", "4.5");
+export type LunaKeepaliveInterval = Static<typeof LunaKeepaliveInterval>;
+export const Keepalive = obj({
+	standard: CacheKeepalive,
+	luna: LunaKeepalive,
+	lunaInterval: LunaKeepaliveInterval,
+});
+export type Keepalive = Static<typeof Keepalive>;
+
 /** Request options persisted separately from `StoredConfig` v2. */
 export const OpenAIOptions = obj({
 	daybreak: bool(),
@@ -130,6 +145,7 @@ export const OpenAIOptions = obj({
 	fast: FastModeConfig,
 	codexFeatures: bool(),
 	proxyResponsesLite: bool(),
+	keepalive: Keepalive,
 });
 
 /** Request options (see `OpenAIOptions`). */
@@ -160,6 +176,7 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 		setFast: method(FastChoice, FastModeConfig),
 		setCodexFeatures: method(obj({ enabled: bool() }), bool()),
 		setProxyResponsesLite: method(obj({ enabled: bool() }), bool()),
+		setKeepalive: method(Keepalive, Keepalive),
 	},
 	ticks: {
 		route: {
@@ -190,6 +207,7 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 				"setFast",
 				"setCodexFeatures",
 				"setProxyResponsesLite",
+				"setKeepalive",
 			],
 		},
 	},

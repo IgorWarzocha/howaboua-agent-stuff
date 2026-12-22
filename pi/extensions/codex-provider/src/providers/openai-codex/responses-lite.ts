@@ -8,7 +8,6 @@ import {
 export {
 	type ResponsesLiteCompatibleBody,
 	isResponsesLiteCompatibleBody,
-	applyResponsesLiteWebSocketMetadata,
 } from "../../shared/responses-lite.ts";
 import { propagateProjectedImageSource } from "../openai-responses/input-content.ts";
 

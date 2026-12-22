@@ -12,3 +12,5 @@
 - Open **Howaboua Codex → Models** to add existing OpenAI Responses models without signing in again. Manage each provider’s models separately and share verbosity, Fast mode and optional Responses Lite settings across enabled models.
 - Switch between General, Models, Usage and Diagnostics without leaving provider settings.
 - Codex stops waiting after 30 seconds without tool progress, including when the call arrives but the response never finishes. An interrupted proposal is not replayed.
+- Keep the Codex prompt cache warm while you’re away. Off by default, because it uses quota.
+- Prepare each turn’s prompt with Codex before the first response.
