@@ -1,4 +1,4 @@
-import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
+import { INPUT_ENTRY, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type ConversationId,
 	type Cursor,
@@ -33,8 +33,10 @@ async function entriesFrom(tx: Tx, id: ConversationId, first: EntryId) {
 	return entries;
 }
 
-const isPerson = ({ kind }: Entry) =>
-	kind === INPUT_ENTRY || kind === UserEntry.kind;
+const isPerson = (entry: Entry) =>
+	entry.kind === INPUT_ENTRY ||
+	entry.kind === UserEntry.kind ||
+	inputAuthor(entry)?.kind === "person";
 
 /** The new window brings its own identity, and a reminder is not conversation. */
 const outgoing = new Set<string>([

@@ -11,13 +11,8 @@ import {
 	str,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
-import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
-import {
-	AdvisoryEntry,
-	BoardWakeEntry,
-	CheckpointRequestEntry,
-	WindowEntry,
-} from "../notices.ts";
+import { drawnInput, INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
+import { AdvisoryEntry, WindowEntry } from "../notices.ts";
 import { callingTool } from "./calls.ts";
 import { contextUsage } from "./context-remaining.ts";
 import { savedTail } from "./tail.ts";
@@ -29,6 +24,7 @@ import {
 	defineDocFamily,
 	defineEntry,
 	type EntryId,
+	type EntryRecord,
 	GenerationTask,
 	type HookApi,
 	type Harness,
@@ -235,11 +231,11 @@ export async function ensureWindow(
 	return state.window;
 }
 
-const startsRequest = (kind: string) =>
-	kind === UserEntry.kind ||
-	kind === INPUT_ENTRY ||
-	kind === BoardWakeEntry.kind ||
-	kind === CheckpointRequestEntry.kind;
+// Voice, GitHub Watch and Board draw their own inputs. They ask for work all the same.
+const startsRequest = (entry: EntryRecord) =>
+	entry.kind === UserEntry.kind ||
+	entry.kind === INPUT_ENTRY ||
+	drawnInput(entry) !== undefined;
 
 async function latestUserEntry(
 	tx: Tx,
@@ -252,7 +248,7 @@ async function latestUserEntry(
 			64,
 			cursor,
 		);
-		const entry = page.items.find((item) => startsRequest(item.kind));
+		const entry = page.items.find((item) => startsRequest(item));
 		if (entry) return entry.id;
 		cursor = page.next;
 	} while (cursor !== undefined);
@@ -317,7 +313,7 @@ export async function freshForRequest(
 		for (const entry of page.items) {
 			if (entry.id === round) return true;
 			if (entry.model?.[0]?.role === "assistant" && ++rounds > 1) return false;
-			if (startsRequest(entry.kind)) return false;
+			if (startsRequest(entry)) return false;
 		}
 		cursor = page.next;
 	} while (cursor !== undefined);
