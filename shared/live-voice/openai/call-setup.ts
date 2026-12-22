@@ -186,7 +186,13 @@ export function buildCallRequest(
 	instructions: string,
 	initialItems?: RealtimeInitialMessageItem[],
 	tools: readonly object[] = [],
-) {
+): {
+	endpoint: string;
+	headers: Headers;
+	requestBody: string | FormData;
+	apiLive: boolean;
+	publicRealtime: boolean;
+} {
 	const headers = new Headers(auth.headers);
 	const apiLive = config.voice.model === "api-live-1.1";
 	const publicRealtime = config.voice.model !== "codex-live-1.1" && !apiLive;
