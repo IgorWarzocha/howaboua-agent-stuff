@@ -19,10 +19,17 @@ const prompt = obj({
 	multiple: opt(bool()),
 	choices: opt(arr(choice)),
 });
+const response = obj({
+	selections: arr(str()),
+	other: opt(str()),
+	comment: opt(str()),
+});
 export const askParameters = obj({
 	prompts: opt(arr(prompt, { min: 1 })),
 	delivery: opt(oneOf("wait", "steer")),
 	handoff: opt(bool()),
+	pending: opt(bool()),
+	reply: opt(obj({ id: str({ min: 1 }), responses: arr(response) })),
 });
 
 const requestInput = obj({
@@ -78,11 +85,6 @@ export function prepare(args: Static<typeof askParameters>): AskInput {
 	return { handoff, allowOther: true, prompts };
 }
 
-const response = obj({
-	selections: arr(str()),
-	other: opt(str()),
-	comment: opt(str()),
-});
 export type Response = Static<typeof response>;
 export const askAnswer = obj({ responses: arr(response) });
 export type Answer = Static<typeof askAnswer>;
@@ -107,6 +109,17 @@ export function validResponse(
 	);
 }
 
+export function validateAnswer(
+	{ prompts, allowOther }: AskInput,
+	{ responses }: Answer,
+) {
+	if (
+		responses.length !== prompts.length ||
+		!prompts.every((p, i) => validResponse(p, allowOther, responses[i]!))
+	)
+		throw invalid("args", "Answer each prompt with a valid selection.");
+}
+
 export const AskRequest = askPlugin.request("questions", {
 	version: 1,
 	input: requestInput,
@@ -120,11 +133,5 @@ export const AskRequest = askPlugin.request("questions", {
 		(handoff ? "Human action needed: " : "") +
 		prompts[0]!.title +
 		(prompts.length > 1 ? " (+" + (prompts.length - 1) + ")" : ""),
-	validateAnswer: ({ prompts, allowOther }, { responses }) => {
-		if (
-			responses.length !== prompts.length ||
-			!prompts.every((p, i) => validResponse(p, allowOther, responses[i]!))
-		)
-			throw invalid("args", "Answer each prompt with a valid selection.");
-	},
+	validateAnswer,
 });

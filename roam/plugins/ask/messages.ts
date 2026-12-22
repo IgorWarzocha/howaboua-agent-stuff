@@ -5,6 +5,7 @@ import { askPlugin } from "./plugin.ts";
 export const messages = askPlugin.messages({
 	en: {
 		kindTitle: "Ask",
+		instructions: (commands: string) => "Loaded instructions for " + commands,
 		answer: "Answer",
 		open: "Review questions",
 		comment: "Comment",

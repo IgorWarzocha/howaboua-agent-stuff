@@ -1,4 +1,5 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
+import { ASK_DESCRIPTION, ASK_USAGE } from "../src/shared/tool-copy.js";
 import { compile, type Static } from "@earendil-works/pi-schema";
 import { Text } from "@earendil-works/pi-tui";
 import { AskParameters, type AskPrompt } from "./contracts.js";
@@ -50,7 +51,7 @@ export function createAskRuntime({
 	const tool = defineTool({
 		name: "ask",
 		label: "Ask",
-		description: "Request user input or action",
+		description: ASK_DESCRIPTION,
 		parameters: AskParameters,
 		executionMode: "sequential",
 		prepareArguments(input) {
@@ -70,16 +71,7 @@ export function createAskRuntime({
 		) {
 			if (isAskDiscoveryInput(params)) {
 				return {
-					content: [
-						textContent(
-							[
-								'ask({prompts:[{title,body?,multiple?,choices?:[{label,description?}]}],delivery?:"wait"|"steer",handoff?:boolean})',
-								"wait default; steer only while reversible work can continue. Handoff requires wait; state action+completion signal",
-								"Each review finding MUST go directly into a prompt with disposition choices",
-								"Auto Other/rephrase; no choices=free text; blank Other/rephrase→rephrase/follow up",
-							].join("\n"),
-						),
-					],
+					content: [textContent(ASK_USAGE)],
 					details: { kind: "discovery" },
 				};
 			}

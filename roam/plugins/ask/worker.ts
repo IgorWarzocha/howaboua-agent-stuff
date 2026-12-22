@@ -5,33 +5,121 @@ import {
 	unknown,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { defineExtension, section } from "@earendil-works/pi-roam/v1/worker";
+import {
+	INPUT_ENTRY,
+	inputAuthor,
+	saidParts,
+} from "@earendil-works/pi-roam/v1/harness";
+import {
+	defineExtension,
+	GenerationTask,
+	hook,
+	type Message,
+	type Tx,
+	type ConversationId,
+} from "@earendil-works/pi-roam/v1/worker";
 import {
 	againAll,
 	againWhen,
 	answered,
 	defineTool,
 	HarnessPlugins,
+	type OpenHarness,
+	SessionHarness,
+	SessionSettings,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { AskSettingsKind } from "./contract.ts";
+import { AskSettingsKind, CommandInstructions } from "./contract.ts";
 import { Steering, steer, waitForAnswer, withdraw } from "./delivery.ts";
 import { askPlugin } from "./plugin.ts";
 import { askParameters, prepare } from "./request.ts";
+import { supervise, supervisor } from "./supervision.ts";
+import { ASK_DESCRIPTION, ASK_USAGE } from "./shared/tool-copy.ts";
 
-const GRILL_SECTION = section(
-	"ask-grill",
-	() =>
-		"For `/grill` or a request to grill an idea into a plan, investigate first. Use `ask` for decisions only the user can make. Research between rounds until dismissed. After each round update docs/<short-name>.md with the goal, decisions, tradeoffs, rationale, open questions and next steps. On dismissal summarize the agreement and link the plan. Do not implement without explicit approval.",
-);
+const instructions = {
+	grill:
+		"/grill: investigate first. Use `ask` only for decisions the user must make. Research between rounds until dismissed. After each round update docs/<short-name>.md: goal, decisions, tradeoffs, rationale, open questions, next steps. On dismissal summarize agreement + link plan. No implementation without explicit approval.",
+	fold: "/fold: supplied material or latest long report/list→one ask call only. One prompt per independent decision; group coupled points. Short titles, evidence, consequences, recommendations, natural choices (findings default: Fix, Defer, Reject). Summarize dispositions briefly; act only within existing authorization.",
+};
 
-const FOLD_SECTION = section(
-	"ask-fold",
-	() =>
-		"For `/fold` or a request to fold material into `ask`, default to the latest long report or list. Present it only in one `ask` call. Group coupled points into one prompt per independent decision. Use short titles, evidence, consequences, recommendations and natural choices (default Fix, Defer, Reject for findings). Summarize dispositions briefly and act only within existing authorization.",
-);
+const command = /^\/(grill|fold)(?:\s|$)/;
+
+// Avoid a history read on ordinary requests. Only the stored input below
+// establishes authorship and separates the person's words from chat and mentions.
+function hasCandidate(messages: readonly Message[]) {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const message = messages[i];
+		if (message?.role === "assistant") break;
+		if (
+			message?.role === "user" &&
+			Array.isArray(message.content) &&
+			message.content.some(
+				(part) => part.type === "text" && command.test(part.text),
+			)
+		)
+			return true;
+	}
+	return false;
+}
+
+async function admitCommands(
+	tx: Tx,
+	conversationId: ConversationId,
+	enabled: Record<keyof typeof instructions, boolean>,
+	timestamp: number,
+) {
+	const commands = new Set<keyof typeof instructions>();
+	let page = await tx.scanEntries({ conversationId }, 32);
+	scan: for (;;) {
+		for (const entry of page.items) {
+			if (CommandInstructions.is(entry)) {
+				if (!commands.size) return entry.model?.[0];
+				break scan;
+			}
+			const message = entry.model?.[0];
+			if (entry.head || message?.role === "assistant") break scan;
+			if (
+				entry.kind !== INPUT_ENTRY ||
+				inputAuthor(entry)?.kind !== "person" ||
+				message?.role !== "user" ||
+				!Array.isArray(message.content)
+			)
+				continue;
+			const [said] = saidParts(message.content, entry);
+			const name = said?.type === "text" && command.exec(said.text)?.[1];
+			if ((name === "grill" || name === "fold") && enabled[name])
+				commands.add(name);
+		}
+		if (!page.next) break;
+		page = await tx.scanEntries({ conversationId }, 32, page.next);
+	}
+	if (!commands.size) return;
+	const ordered = [...commands].reverse();
+	const message = {
+		role: "system" as const,
+		content: ordered.map((name) => instructions[name]).join("\n"),
+		timestamp,
+	};
+	await tx.appendEntry(CommandInstructions, conversationId, {
+		data: { commands: ordered },
+		model: [message],
+	});
+	return message;
+}
 
 export default defineFacet((host, _self) => {
+	let open: OpenHarness | undefined;
+	let settings: SessionSettings | undefined;
+	// Keep SessionHarness out of the object contributing HarnessPlugins.
+	contribute(host, askPlugin.id("harness-watch"), (part) => {
+		part.on(part.registry(SessionSettings), (snap) => {
+			settings = snap.value ?? undefined;
+		});
+		const harness = part.registry(SessionHarness);
+		part.on(harness, (snap) => {
+			open = snap.kind === "value" ? snap.value : undefined;
+		});
+	});
 	contribute(host, askPlugin.id("worker"), (object) => {
 		object.contribute(HarnessPlugins, [
 			defineExtension({ name: askPlugin.id("tasks"), tasks: [Steering] }),
@@ -49,8 +137,7 @@ export default defineFacet((host, _self) => {
 
 			const askTool = defineTool({
 				name: agentTool(AskSettingsKind.name, "ask"),
-				description:
-					"Ask people for independent decisions or actions in Inbox. Wait by default; steer only while reversible work continues. Handoffs require wait.",
+				description: `${ASK_DESCRIPTION} via Inbox. Subagent questions also reach main. {} for usage`,
 				parameters: askParameters,
 				structuredOutputSchema: unknown(),
 				executionMode: "sequential",
@@ -58,25 +145,48 @@ export default defineFacet((host, _self) => {
 				async execute(args, api, context) {
 					if (!Object.keys(args).length)
 						return answered(
-							"ask({prompts:[{title,body?,multiple?,choices?:[{label,description?}]}],delivery?:'wait'|'steer',handoff?:boolean}). Wait by default. Steer only while reversible work continues. Handoffs require wait; state action and completion signal. One prompt with disposition choices per review finding. No choices: free text. Other/rephrase is automatic; blank means rephrase or follow up.",
+							ASK_USAGE +
+								"\nMain only: ask({pending:true}) or ask({reply:{id,responses:[{selections,other?,comment?}]}}). Prompt order, exact labels. Leave human decisions in Inbox",
 						);
+					if (args.pending !== undefined || args.reply)
+						return supervise(args, settings, api, context);
 					const input = await api.memo("questions", prepare(args), context);
+					const route = supervisor(settings, api.conversationId);
 					return args.delivery === "steer"
-						? steer(input, api, context)
-						: waitForAnswer(input, api, context);
+						? steer(input, api, context, route)
+						: waitForAnswer(input, api, context, route, open);
 				},
 				cancel: (_args, api, context) => withdraw(api, context),
 			});
-			const prompt = [
-				...(use.grill.value ? [GRILL_SECTION] : []),
-				...(use.fold.value ? [FOLD_SECTION] : []),
-			];
+			const enabled = { grill: use.grill.value, fold: use.fold.value };
+			const commands = hook(GenerationTask, {
+				async beforeRequest({ messages }, api, context) {
+					if (!open || open.closing || !hasCandidate(messages)) return;
+					// Durable fixed this attempt's cut before hooks. Include the committed
+					// instructions here too, unless recovery already included them.
+					const notice = await open.durable.commit(
+						(tx) => admitCommands(tx, api.conversationId, enabled, api.now()),
+						context,
+					);
+					if (
+						notice?.role !== "system" ||
+						messages.some(
+							(m) =>
+								m.role === "system" &&
+								m.timestamp === notice.timestamp &&
+								m.content === notice.content,
+						)
+					)
+						return;
+					return { messages: [...messages, notice] };
+				},
+			});
 
 			return {
 				description:
 					"Structured user questions and handoffs via Pi Roam's native Inbox.",
 				tools: [askTool],
-				prompt,
+				hooks: enabled.grill || enabled.fold ? [commands] : [],
 				again,
 			};
 		});

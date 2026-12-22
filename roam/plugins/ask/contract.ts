@@ -18,6 +18,10 @@ export { messages } from "./messages.ts";
 export const OTHER_OPTION_LABEL = "Other/rephrase";
 export const HANDOFF_CHOICES = ["Done", "Could not complete"] as const;
 
+export const CommandInstructions = askPlugin.entry<{
+	commands: ("grill" | "fold")[];
+}>("command-instructions");
+
 /** Ask settings kind (`howaboua.ask.settings`). */
 export const AskSettingsKind = askPlugin.thing("settings", {
 	implements: AgentTools,

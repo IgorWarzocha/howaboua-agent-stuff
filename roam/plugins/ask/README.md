@@ -10,9 +10,15 @@ In PCC Code and Notebook modes, use `tools.ask({ prompts })` when listed by `api
 - **Steer** (`delivery: "steer"`): the agent can keep working. Your answers reach the same conversation at its next turn boundary, even after the worker restarts.
 - **Handoff** (`handoff: true`): the agent waits for you to confirm a manual step. Without custom choices, it offers **Done** and **Could not complete**. A handoff cannot use steer.
 
+## Subagent questions
+
+When a named subagent uses Ask, you get the Inbox request and the main agent gets a notice with the questions. Wait reports a blocker. Steer says the subagent is continuing. If the main agent is itself waiting for the subagent, it may see the notice only after you answer.
+
+The main agent can list open requests with `tools.ask({ pending: true })` and answer within its authority using the reply template in the notice. An ordinary message doesn’t settle the request. An agent reply withdraws the Inbox request and reaches the subagent marked `answeredBy: "main"`. If you already answered or declined, your decision stands. Only a person can confirm a handoff.
+
 ## Settings
 
-**Enable Ask tool** makes `ask` available. The **/grill** and **/fold** switches tell the agent how to handle those commands when you type them. They do not register composer completions.
+**Enable Ask tool** makes `ask` available. Type `/` at the start of a message to see enabled commands under **Ask**. The **/grill** and **/fold** switches control which commands appear. Instructions load only when you send the command. A Roam prompt template with the same name expands first.
 
 - `/grill <idea>` asks focused questions and updates a plan in `docs/` after each round.
 - `/fold <report>` turns independent decisions into Inbox questions.

@@ -22,7 +22,16 @@ import {
 	type ToolExecutionApi,
 	withRequestInvocation,
 } from "@earendil-works/pi-roam/v1/worker";
-import { answered } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	answered,
+	type OpenHarness,
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	forget,
+	notify,
+	type Supervisor,
+	SupervisorReply,
+} from "./supervision.ts";
 import { askPlugin } from "./plugin.ts";
 import {
 	type Answer,
@@ -35,6 +44,7 @@ function result(
 	input: AskInput,
 	id: RequestId,
 	value: RequestSettledValue,
+	fromMain = false,
 ): JsonObject {
 	const kind = input.handoff ? "handoff" : "prompt";
 	if (value.status !== "resolved")
@@ -55,18 +65,48 @@ function result(
 					? selections
 					: [
 							...selections,
-							other.trim() || "User asked for rephrase, split, or follow-up.",
+							other.trim() ||
+								(fromMain ? "Main agent" : "User") +
+									" asked for rephrase, split, or follow-up.",
 						],
 			...(comment?.trim() ? { comment: comment.trim() } : {}),
 		}),
 	);
-	return { kind, id, responses };
+	return { kind, id, responses, ...(fromMain ? { answeredBy: "main" } : {}) };
+}
+
+async function settlement(
+	input: AskInput,
+	request: RequestId,
+	owner: Pick<ToolExecutionApi, "readSignal">,
+	context: Context,
+) {
+	const native = await owner.readSignal(RequestSettled, request, context);
+	if (native?.kind === "value" && native.value.status !== "closed")
+		return result(input, request, native.value);
+	const reply = await owner.readSignal(SupervisorReply, request, context);
+	if (reply?.kind === "value") {
+		// The server arbitrates with Inbox. If a person won, park for their actual answer.
+		if (
+			native?.kind === "value" ||
+			(await withdrawRequest(request, context)).status === "closed"
+		)
+			return result(
+				input,
+				request,
+				{ status: "resolved", result: reply.value },
+				true,
+			);
+	} else if (native?.kind === "value")
+		return result(input, request, native.value);
 }
 
 export async function waitForAnswer(
 	input: AskInput,
 	api: ToolExecutionApi,
 	context: Context,
+	route: Supervisor | undefined,
+	open: OpenHarness | undefined,
 ) {
 	const request =
 		typeof api.checkpoint === "string"
@@ -74,14 +114,38 @@ export async function waitForAnswer(
 			: (await raiseAsAgents(AskRequest, { input, why: "" }, context)).request;
 	// Hand the receipt to Durable before another cancellable operation. An
 	// answer that arrived before the park wakes it as soon as it commits.
+	if (api.checkpoint === undefined && route)
+		return { kind: "sleep" as const, until: api.now(), checkpoint: request };
+	let notified = false;
 	if (api.checkpoint !== undefined) {
-		const signal = await api.readSignal(RequestSettled, request, context);
-		if (signal?.kind === "value")
-			return answered(result(input, request, signal.value));
+		const answer = await settlement(input, request, api, context);
+		if (answer) {
+			await api.commit((tx) => forget(tx, request), context);
+			return answered(answer);
+		}
+		if (route && api.wake?.reason === "time") {
+			const main = await open?.durable.conversation(route.main, context);
+			if (main) {
+				await api.commit(
+					(tx) =>
+						notify(tx, main, {
+							agent: route.agent,
+							id: request,
+							task: api.taskId,
+							input,
+							delivery: "wait",
+						}),
+					context,
+				);
+				notified = true;
+			}
+		}
 	}
 	return {
 		kind: "sleep" as const,
-		signals: [RequestSettled.key(request)],
+		signals: notified
+			? [RequestSettled.key(request), SupervisorReply.key(request)]
+			: [RequestSettled.key(request)],
 		checkpoint: request,
 	};
 }
@@ -89,14 +153,19 @@ export async function waitForAnswer(
 export async function withdraw(api: ToolExecutionApi, context: Context) {
 	if (typeof api.checkpoint !== "string") return;
 	const request = api.checkpoint as RequestId;
-	await chord(async (ctx) => {
+	await api.commit((tx) => forget(tx, request), context);
+	await withdrawRequest(request, context);
+}
+
+async function withdrawRequest(request: RequestId, context: Context) {
+	return chord(async (ctx) => {
 		const worker = ctx.principal;
 		if (worker?.kind !== "worker")
 			throw new Error("Only the asking worker can withdraw.");
 		const writes = await ctx.get(SessionRequestWrites, {
 			session: worker.session,
 		});
-		await writes.withdraw({ request }, ctx);
+		return writes.withdraw({ request }, ctx);
 	}, context);
 }
 
@@ -108,6 +177,7 @@ const Raised = defineSignal({
 	schema: union([SessionRequestReceipt, obj({ error: str() })]),
 });
 type SteeringInput = {
+	route?: Supervisor;
 	input: AskInput;
 	caller: TaskId;
 	conversationId: ConversationId;
@@ -122,7 +192,7 @@ export const Steering = defineTask<SteeringInput, SteeringState, null>({
 	initial: () => ({ phase: "raise" }),
 	phases: {
 		raise: async (
-			{ input: { input, caller, conversationId, callId } },
+			{ input: { input, caller, conversationId, callId, route } },
 			runtime,
 			context,
 		) => {
@@ -146,8 +216,15 @@ export const Steering = defineTask<SteeringInput, SteeringState, null>({
 					};
 				}, context);
 			}
+			// Signal and admission each require a fresh transaction. Save the
+			// receipt first, then notify main on entry to the reply phase.
 			return runtime.commit(async (tx) => {
 				await tx.signal(caller, Raised, "receipt", receipt);
+				if (route)
+					return {
+						status: "running",
+						checkpoint: { phase: "reply", request: receipt.request },
+					};
 				return {
 					status: "sleeping",
 					signals: [RequestSettled.key(receipt.request)],
@@ -157,17 +234,40 @@ export const Steering = defineTask<SteeringInput, SteeringState, null>({
 		},
 		reply: async (task, runtime, context) => {
 			const { request } = task.state.checkpoint;
-			const signal = await runtime.readSignal(RequestSettled, request, context);
-			if (signal?.kind !== "value") throw new Error("Missing Ask settlement.");
-			const { input, conversationId } = task.input;
+			const { input, conversationId, route } = task.input;
+			const answer = await settlement(input, request, runtime, context);
+			if (!answer) {
+				const main =
+					route &&
+					!task.state.wake &&
+					(await runtime.conversation(route.main, context));
+				return runtime.commit(async (tx) => {
+					if (main && route)
+						await notify(tx, main, {
+							id: request,
+							agent: route.agent,
+							task: runtime.taskId,
+							input,
+							delivery: "steer",
+						});
+					return {
+						status: "sleeping",
+						signals: main
+							? [RequestSettled.key(request), SupervisorReply.key(request)]
+							: [RequestSettled.key(request)],
+						checkpoint: task.state.checkpoint,
+					};
+				}, context);
+			}
 			const target = await runtime.conversation(conversationId, context);
 			const text =
 				"Ask reply (JSON): " +
 				JSON.stringify({
-					...result(input, request, signal.value),
+					...answer,
 					titles: input.prompts.map((p) => p.title),
 				});
 			return runtime.commit(async (tx) => {
+				await forget(tx, request);
 				await target?.admit(tx, {
 					...inputDraft(
 						{ kind: "plugin", plugin: askPlugin.name, name: "Ask" },
@@ -184,17 +284,21 @@ export const Steering = defineTask<SteeringInput, SteeringState, null>({
 			}, context);
 		},
 	},
-	abort: (_task, runtime, context) =>
-		runtime.commit(
-			() => ({ status: "terminal", outcome: { status: "aborted" } }),
-			context,
-		),
+	abort: async (task, runtime, context) => {
+		const state = task.state.checkpoint;
+		if (state.phase === "reply") await withdrawRequest(state.request, context);
+		return runtime.commit(async (tx) => {
+			if (state.phase === "reply") await forget(tx, state.request);
+			return { status: "terminal", outcome: { status: "aborted" } };
+		}, context);
+	},
 });
 
 export async function steer(
 	input: AskInput,
 	api: ToolExecutionApi,
 	context: Context,
+	route: Supervisor | undefined,
 ) {
 	const signal = await api.readSignal(Raised, "receipt", context);
 	if (signal?.kind === "value") {
@@ -210,6 +314,7 @@ export async function steer(
 		{
 			input,
 			caller: api.taskId,
+			...(route ? { route } : {}),
 			conversationId: api.conversationId,
 			callId: api.callId,
 		},
