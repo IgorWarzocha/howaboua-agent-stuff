@@ -1,0 +1,16 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.grok-tools",
+	"version": "0.1.0",
+	"title": "Grok Tools",
+	"description": "Hosted search, browsing and image generation for Grok subscriptions.",
+	"icon": "search",
+	"requires": [
+		"pi.auth",
+		"pi.secrets",
+		"pi.harness",
+		"pi.sessions",
+		"pi.transcript",
+		"pi.providers"
+	]
+}

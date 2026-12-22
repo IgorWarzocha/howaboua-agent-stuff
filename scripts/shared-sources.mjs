@@ -10,13 +10,19 @@ const paired = [
 	"codex-provider",
 	"codex-web-run",
 	"github-watch",
+	"google-interactions-provider-beta",
+	"grok-tools",
 	"subdir-agents",
 ];
 
 export const sharedSources = new Map();
 for (const name of paired) {
 	for (const host of ["pi/extensions", "roam/plugins"]) {
-		const sources = new Map([["shared/" + name, ""]]);
+		const source =
+			name === "google-interactions-provider-beta"
+				? "google-interactions"
+				: name;
+		const sources = new Map([["shared/" + source, ""]]);
 		if (
 			[
 				"chatgpt-sites",
@@ -38,19 +44,9 @@ for (const name of paired) {
 		sharedSources.set(host + "/" + name, sources);
 	}
 }
-for (const [extension, source] of [
-	["google-interactions-provider-beta", "google-interactions"],
-	["grok-tools", "grok-tools"],
-	["reactions", "reactions"],
-]) {
-	sharedSources.set(
-		"pi/extensions/" + extension,
-		new Map([["shared/" + source, ""]]),
-	);
-}
 sharedSources.set(
-	"roam/plugins/google-interactions-provider-beta",
-	new Map([["shared/google-interactions", ""]]),
+	"pi/extensions/reactions",
+	new Map([["shared/reactions", ""]]),
 );
 sharedSources.set("mcp/comms/core", new Map([["shared/agent-comms-core", ""]]));
 sharedSources.set(
