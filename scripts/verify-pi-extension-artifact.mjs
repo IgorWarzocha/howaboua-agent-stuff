@@ -457,7 +457,6 @@ function runNpmInstall(cwd) {
 			"--no-audit",
 			"--no-fund",
 			"--package-lock=false",
-			"--prefer-offline",
 		],
 		{
 			cwd,

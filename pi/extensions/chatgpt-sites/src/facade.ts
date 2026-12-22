@@ -29,7 +29,7 @@ import {
 	requireGitWorktreeEnvironment,
 } from "./source-git.js";
 
-const docsDir = join(dirname(fileURLToPath(import.meta.url)), "docs");
+const docsDir = join(dirname(fileURLToPath(import.meta.url)), "shared", "docs");
 const sourceCredentialTool = "create_source_repository_write_credential";
 const openSchema = {
 	type: "object",

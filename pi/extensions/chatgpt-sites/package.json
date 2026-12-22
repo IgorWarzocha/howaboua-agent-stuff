@@ -32,17 +32,18 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "check": "bun run lint && bun run typecheck",
+    "build": "bun run sync:shared && node scripts/build.mjs",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck",
     "lint": "bun run format:check && oxlint --type-aware",
     "typecheck": "tsrs --noEmit --fast",
     "prepack": "bun run check && bun run build",
     "pack:dry": "npm pack --dry-run",
-    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'"
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.10.0",
-    "@earendil-works/pi-tui": ">=1.10.0",
+    "@earendil-works/pi-coding-agent": ">=1.11.0",
+    "@earendil-works/pi-tui": ">=1.11.0",
     "@howaboua/pi-codex-conversion": ">=5.5.0"
   },
   "publishConfig": {
@@ -57,6 +58,6 @@
     "@howaboua/pi-codex-conversion": "5.5.0"
   },
   "dependencies": {
-    "@earendil-works/pi-schema": "1.10.0"
+    "@earendil-works/pi-schema": "1.11.0"
   }
 }

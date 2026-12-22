@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-roam-codex-conversion",
   "version": "0.1.0",
-  "description": "Codex conversion bundle for Pi Roam: apply_patch, view_media, Psychoscript Code/Notebook execution, auto reasoning, static guidelines, model scope, and time reminders.",
+  "description": "Code Mode, Notebook, shell commands, patching, media inspection, reasoning controls and time reminders for Pi Roam.",
   "license": "MIT",
   "author": "Howaboua",
   "repository": {
@@ -15,13 +15,21 @@
     "codex",
     "apply-patch",
     "view-media",
-    "psychoscript",
     "auto-reasoning"
   ],
   "type": "module",
   "exports": {
     "./contract": "./contract.ts"
   },
+  "files": [
+    "plugin.json",
+    "*.ts",
+    "*.tsx",
+    "*.css",
+    "shell",
+    "shared",
+    "CHANGELOG.md"
+  ],
   "engines": {
     "node": ">=26.15.1"
   },
@@ -29,14 +37,10 @@
     "psychoscript": "0.20.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-roam": "^1.10.0"
-  },
-  "peerDependenciesMeta": {
-    "@earendil-works/pi-roam": {
-      "optional": true
-    }
+    "@earendil-works/pi-roam": "^1.11.0"
   },
   "devDependencies": {
+    "@earendil-works/pi-roam": "1.11.0",
     "@earendil-works/elanor-react": "0.3.0",
     "@types/node": "22.19.19",
     "@types/react": "19.2.14",
@@ -48,10 +52,13 @@
     "format:check": "oxfmt --check '**/*.{ts,tsx,json,css}'",
     "lint": "bun run format:check && oxlint --type-aware .",
     "typecheck": "tsrs --noEmit --fast",
-    "check:plugin": "pi-roam plugin check .",
-    "sync:shared": "node ../../scripts/prepare-shared.mjs",
+    "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
     "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
     "prepack": "bun run sync:shared",
     "pack:dry": "bun pm pack --dry-run"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

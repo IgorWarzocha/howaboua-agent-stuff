@@ -36,19 +36,20 @@
     "tsconfig.json"
   ],
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && bun build remote-worker.ts --target=node --format=esm --outfile=dist/remote-worker.js --banner='// @howaboua/pi-browser managed worker'",
-    "check": "bun run lint && bun run typecheck",
+    "build": "bun run sync:shared && node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && bun build remote-worker.ts --target=node --format=esm --outfile=dist/remote-worker.js --banner='// @howaboua/pi-browser managed worker'",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck",
     "prepack": "bun run check && bun run build",
     "typecheck": "tsrs --noEmit --fast",
     "lint": "bun run format:check && oxlint --type-aware",
     "pack:dry": "npm pack --dry-run",
-    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'"
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs"
   },
   "peerDependencies": {
     "@howaboua/pi-codex-conversion": ">=5.5.0",
-    "@earendil-works/pi-ai": ">=1.10.0",
-    "@earendil-works/pi-coding-agent": ">=1.10.0",
-    "@earendil-works/pi-tui": ">=1.10.0"
+    "@earendil-works/pi-ai": ">=1.11.0",
+    "@earendil-works/pi-coding-agent": ">=1.11.0",
+    "@earendil-works/pi-tui": ">=1.11.0"
   },
   "peerDependenciesMeta": {
     "@howaboua/pi-codex-conversion": {
@@ -57,8 +58,8 @@
   },
   "devDependencies": {
     "@howaboua/pi-codex-conversion": "5.5.0",
-    "@earendil-works/pi-ai": "1.10.0",
-    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
     "@types/node": "26.6.12",
     "typescript": "7.0.2",
     "oxfmt": "0.79.0"
@@ -90,6 +91,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@earendil-works/pi-schema": "1.10.0"
+    "@earendil-works/pi-schema": "1.11.0"
   }
 }

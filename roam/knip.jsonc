@@ -3,14 +3,16 @@
 	"workspaces": {
 		".": {
 			// Oxlint discovers tsrs-lint on PATH for type-aware rules.
-			// The token fixture resolves pi-ai from the pinned Roam SDK.
-			"ignoreDependencies": ["tsrs", "@earendil-works/pi-ai"],
+			// Token fixture uses root SDK pins.
+			"ignoreDependencies": [
+				"tsrs",
+				"@earendil-works/pi-ai",
+				"@earendil-works/pi-roam",
+			],
 			"entry": ["scripts/*.mjs"],
 			"project": ["scripts/**/*.mjs"],
 		},
 		"plugins/*": {
-			// Optional for Bun resolution, required and supplied by the host.
-			"ignoreDependencies": ["@earendil-works/pi-roam"],
 			"entry": ["plugin.ts", "server.ts", "worker.ts", "web.tsx"],
 			"project": ["**/*.{ts,tsx}"],
 		},

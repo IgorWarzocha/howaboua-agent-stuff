@@ -8,6 +8,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const readManifest = (path) => JSON.parse(readFileSync(path, "utf8"));
 const sdkPrefix = "@earendil-works/pi-";
 const codingAgent = sdkPrefix + "coding-agent";
+const roam = sdkPrefix + "roam";
 const sdkVersions = readManifest(join(root, "package.json")).devDependencies;
 
 function sdkVersion(name) {
@@ -19,11 +20,15 @@ function sdkVersion(name) {
 	return version;
 }
 
+function peerRange(name) {
+	return (name === roam ? "^" : ">=") + sdkVersion(name);
+}
+
 export function piPeerDependencies(peers = {}) {
 	return Object.fromEntries(
 		Object.entries(peers).map(([name, range]) => [
 			name,
-			name.startsWith(sdkPrefix) ? `>=${sdkVersion(name)}` : range,
+			name.startsWith(sdkPrefix) ? peerRange(name) : range,
 		]),
 	);
 }
@@ -42,9 +47,8 @@ function syncWorkspaceSdks(write) {
 		]) {
 			for (const [name, current] of Object.entries(pkg[field] ?? {})) {
 				if (!name.startsWith(sdkPrefix)) continue;
-				const version = sdkVersion(name);
 				const expected =
-					field === "peerDependencies" ? `>=${version}` : version;
+					field === "peerDependencies" ? peerRange(name) : sdkVersion(name);
 				if (current === expected) continue;
 				changed = true;
 				pkg[field][name] = expected;
@@ -68,21 +72,21 @@ if (import.meta.main) {
 			"Usage: node scripts/pi-sdk-policy.mjs [--write | --latest]",
 		);
 	syncWorkspaceSdks(option === "--write");
-	const pinned = sdkVersion(codingAgent);
 	if (option === "--latest") {
-		const latest = JSON.parse(
-			execFileSync(
-				"npm",
-				["view", `${codingAgent}@latest`, "version", "--json"],
-				{
+		for (const name of [codingAgent, roam]) {
+			const pinned = sdkVersion(name);
+			const latest = JSON.parse(
+				execFileSync("npm", ["view", `${name}@latest`, "version", "--json"], {
 					encoding: "utf8",
-				},
-			),
-		);
-		if (pinned !== latest)
-			throw new Error(
-				`Release requires Pi ${latest}; the root pins ${pinned}. Update the root Pi SDK pins, run bun run pi:sdk:sync, then refresh bun.lock.`,
+				}),
 			);
+			if (pinned !== latest)
+				throw new Error(
+					`Release requires ${name}@${latest}; the root pins ${pinned}. Update the root Pi SDK pins, run bun run pi:sdk:sync, then refresh bun.lock.`,
+				);
+		}
 	}
-	console.log(`Pi SDK manifests match the root pins (Pi ${pinned}).`);
+	console.log(
+		`Pi SDK manifests match the root pins (Pi ${sdkVersion(codingAgent)}, Roam ${sdkVersion(roam)}).`,
+	);
 }

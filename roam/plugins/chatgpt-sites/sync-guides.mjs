@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const directory = "../../../pi/extensions/chatgpt-sites/src/docs";
+const directory = "shared/docs";
 const guides = {};
 for (const file of readdirSync(directory).sort()) {
 	if (file.endsWith(".md"))

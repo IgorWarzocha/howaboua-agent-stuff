@@ -51,6 +51,7 @@ const sharedChecks = new Set([
 	"scripts/workspace-dirs.mjs",
 	"scripts/workspace-runner.mjs",
 	"scripts/workspaces.mjs",
+	"scripts/sync-shared.mjs",
 ]);
 const dirs = files.some((file) => sharedChecks.has(file))
 	? listWorkspaceDirs(root)

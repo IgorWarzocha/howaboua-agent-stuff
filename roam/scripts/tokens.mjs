@@ -17,9 +17,20 @@ const count = (value) =>
 
 function measure({ messages }, rendered) {
 	const system = messages?.filter((m) => m.role === "system");
-	if (system?.length !== 1 || messages[0] !== system[0]) {
+	if (
+		!system?.length ||
+		messages[0] !== system[0] ||
+		system
+			.slice(1)
+			.some(
+				(m) =>
+					m.toolsAdded?.length ||
+					m.toolsRemoved?.length ||
+					Object.keys(m.sections ?? {}).length,
+			)
+	) {
 		throw new Error(
-			"Expected a first pi-ai request with a single leading system message",
+			"Expected a leading system message followed only by plain system notices and conversation",
 		);
 	}
 	const { content, sections = {}, toolsAdded = [] } = system[0];
@@ -41,6 +52,9 @@ function measure({ messages }, rendered) {
 	const schemaArray = count(toolsAdded);
 	return {
 		standing: promptTokens + schemaArray,
+		chronological: system
+			.slice(1)
+			.reduce((sum, m) => sum + count(m.content), 0),
 		prompt: promptTokens,
 		base: count(base),
 		sections: Object.fromEntries(
@@ -74,7 +88,7 @@ if (values.request) {
 				LANG: "C.UTF-8",
 				PATH: process.env.PATH,
 			},
-			execArgv: ["--experimental-import-meta-resolve"],
+			execArgv: [],
 		});
 		const captures = [];
 		child.on("message", (capture) => captures.push(capture));

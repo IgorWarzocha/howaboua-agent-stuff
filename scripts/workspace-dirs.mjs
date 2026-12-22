@@ -6,10 +6,10 @@ export function listWorkspaceDirs(root) {
 		readFileSync(join(root, "package.json"), "utf8"),
 	);
 	// Git paths and generated repository links use forward slashes.
-	// Roam shares the install, but has its own SDK checks and release process.
+	// The private Roam workspace runs its plugins' scripts, not a second target.
 	return globSync(
 		workspaces
-			.filter((pattern) => pattern !== "roam" && !pattern.startsWith("roam/"))
+			.filter((pattern) => pattern !== "roam")
 			.map((pattern) => `${pattern}/package.json`),
 		{ cwd: root },
 	)
@@ -18,9 +18,26 @@ export function listWorkspaceDirs(root) {
 }
 
 export function listChangedWorkspaceDirs(root, files) {
-	return listWorkspaceDirs(root).filter((dir) =>
-		files.some((file) => file.startsWith(`${dir}/`)),
+	const shared = new Set(
+		files
+			.filter((file) => file.startsWith("shared/"))
+			.map((file) => file.split("/")[1]),
 	);
+	const presentation = files.includes(
+		"roam/plugins/codex-conversion/tool-presentation.ts",
+	);
+	return listWorkspaceDirs(root).filter((dir) => {
+		if (files.some((file) => file.startsWith(dir + "/"))) return true;
+		const roam = dir.startsWith("roam/plugins/");
+		if (!roam && !dir.startsWith("pi/extensions/")) return false;
+		if (shared.has(dir.split("/")[2])) return true;
+		if (!presentation || !roam) return false;
+		// Opt-in plugins also ship PCC's registry contract in their generated copy.
+		const pkg = JSON.parse(
+			readFileSync(join(root, dir, "package.json"), "utf8"),
+		);
+		return pkg.scripts?.["sync:shared"]?.split(/\s+/).includes("pcc-tools");
+	});
 }
 
 export function indexWorkspaces(root) {

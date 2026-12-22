@@ -1,29 +1,28 @@
 // Runs in a subprocess with an empty home and no provider credentials.
-import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
-
-const repo = dirname(import.meta.dirname);
-const anchor = pathToFileURL(
-	realpathSync(join(repo, "node_modules/@earendil-works/pi-roam/package.json")),
-);
-const sdk = (path = "") =>
-	import(import.meta.resolve("@earendil-works/pi-roam/v1" + path, anchor));
-const { BACKGROUND_CONTEXT: ctx, until, PI_WORKSPACE } = await sdk();
-const {
+import { getSystemMessageText } from "@earendil-works/pi-ai";
+import {
+	BACKGROUND_CONTEXT as ctx,
+	until,
+	PI_WORKSPACE,
+} from "@earendil-works/pi-roam/v1";
+import {
 	testServer,
 	testHarness,
 	TEST_MODEL_PROVIDER,
 	ids,
 	within,
 	builtInPlugin,
-} = await sdk("/testing");
-const { ThisDevice } = await sdk("/environments");
-const { OneThing, ThingKinds } = await sdk("/server");
-const { fauxAssistantMessage, fauxToolCall } = await sdk("/worker");
-const { getSystemMessageText } = await import(
-	import.meta.resolve("@earendil-works/pi-ai", anchor)
-);
+} from "@earendil-works/pi-roam/v1/testing";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { OneThing, ThingKinds } from "@earendil-works/pi-roam/v1/server";
+import {
+	fauxAssistantMessage,
+	fauxToolCall,
+} from "@earendil-works/pi-roam/v1/worker";
+
+const repo = dirname(import.meta.dirname);
 const builtinsDir = dirname(builtInPlugin("harness"));
 const builtins = readdirSync(builtinsDir)
 	.filter(
@@ -129,10 +128,26 @@ async function capture(server, plugins, label) {
 			() => fauxAssistantMessage("OK"),
 		]);
 		const result = await worker.ask("Say OK.", ctx);
-		if (result.status !== "done" || !capture || worker.errors.length)
-			throw new Error(
-				"Synthetic request failed: " + JSON.stringify(worker.errors),
+		// The native baseline deliberately omits the provider of this optional
+		// registry. Keep its diagnostic visible, and reject every other error.
+		const unserved = new Set();
+		const errors = worker.errors.filter((error) => {
+			if (
+				label !== "native" ||
+				error.kind !== "registry_undeclared" ||
+				error.registry !== "howaboua.pcc.tool-presentation"
+			)
+				return true;
+			for (const plugin of error.plugins) unserved.add(plugin);
+			return false;
+		});
+		if (unserved.size)
+			console.error(
+				"Native baseline: PCC registry not installed for " +
+					[...unserved].join(", "),
 			);
+		if (result.status !== "done" || !capture || errors.length)
+			throw new Error("Synthetic request failed: " + JSON.stringify(errors));
 		const results = worker.results();
 		process.send({
 			...capture,

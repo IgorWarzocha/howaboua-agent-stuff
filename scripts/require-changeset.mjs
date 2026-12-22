@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { listWorkspaceDirs } from "./workspace-dirs.mjs";
+import { listChangedWorkspaceDirs } from "./workspace-dirs.mjs";
 import { aggregateDirs } from "./aggregate-package-policy.mjs";
 
 const root = process.cwd();
@@ -35,14 +35,11 @@ if (diff.status !== 0) {
 }
 
 const files = diff.stdout.split("\0").filter(Boolean);
-const packageChanged = listWorkspaceDirs(root).some((dir) => {
-	if (
-		aggregateDirs.has(dir) ||
-		!files.some(
-			(file) => file.startsWith(`${dir}/`) && file !== `${dir}/CHANGELOG.md`,
-		)
-	)
-		return false;
+const packageChanged = listChangedWorkspaceDirs(
+	root,
+	files.filter((file) => !file.endsWith("/CHANGELOG.md")),
+).some((dir) => {
+	if (aggregateDirs.has(dir)) return false;
 	const manifest = join(root, dir, "package.json");
 	return JSON.parse(readFileSync(manifest, "utf8")).private !== true;
 });
