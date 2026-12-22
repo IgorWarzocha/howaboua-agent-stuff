@@ -17,7 +17,7 @@ import {
 	SessionHarness,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { NestedAgentsMdSettingsKind } from "./contract.ts";
+import { NestedAgentsEntry, NestedAgentsMdSettingsKind } from "./contract.ts";
 import { shellDiscovery } from "./shared/shell-commands.ts";
 import { pccShellTargets } from "./shell.ts";
 import { nestedAgentsPlugin } from "./plugin.ts";
@@ -34,7 +34,7 @@ const ScopesDoc = defineDoc<{ environments: Revisions }>({
 });
 
 type Context = Parameters<ExecutionEnv["joinPath"]>[1];
-type Guidance = { path: string; text: string };
+type Guidance = { path: string; text: string; alreadyRead?: boolean };
 
 // Nested results belong to the calling program, not the model. Carry guidance
 // up the task tree without changing what a cell reads from its tools.
@@ -51,12 +51,17 @@ async function ancestors(
 	start: string,
 	seen: Set<string>,
 	context: Context,
+	stopAtRepo: boolean,
 ) {
 	const chain: string[] = [];
 	let dir = start;
 	while (!seen.has(dir)) {
 		seen.add(dir);
 		chain.push(dir);
+		if (stopAtRepo) {
+			const git = await env.joinPath([dir, ".git"], context);
+			if (git.ok && (await env.fileInfo(git.value, context)).ok) break;
+		}
 		const parent = await env.joinPath([dir, ".."], context);
 		if (!parent.ok) break;
 		dir = parent.value;
@@ -68,16 +73,29 @@ async function discover(
 	env: ExecutionEnv,
 	targets: string | Set<string>,
 	context: Context,
+	readText?: string,
 ) {
 	const dirs: string[] = [];
 	const files: Guidance[] = [];
 	// Roam owns AGENTS.md at and above the conversation folder, including
 	// switches that deliberately hide those instructions.
 	const seen = new Set<string>();
-	await ancestors(env, env.cwd, seen, context);
+	const cwd = await env.canonicalPath(env.cwd, context);
+	if (!cwd.ok) return files;
+	await ancestors(env, cwd.value, seen, context, false);
 	for (const target of typeof targets === "string" ? [targets] : targets) {
-		const absolute = await env.absolutePath(target, context);
+		const real = await env.canonicalPath(target, context);
+		const absolute = real.ok ? real : await env.absolutePath(target, context);
 		if (!absolute.ok || seen.has(absolute.value)) continue;
+		if (
+			readText !== undefined &&
+			real.ok &&
+			[target, real.value].some((path) => /(?:^|[\\/])AGENTS\.md$/.test(path))
+		) {
+			const file = await env.readTextFile(real.value, context);
+			if (file.ok && file.value === readText)
+				return [{ path: real.value, text: readText.trim(), alreadyRead: true }];
+		}
 		const info = await env.fileInfo(absolute.value, context);
 		// An explicit path can name a planned file. Shell arguments, on the
 		// other hand, are only candidates until the environment confirms them.
@@ -91,16 +109,27 @@ async function discover(
 				? absolute
 				: await env.joinPath([absolute.value, ".."], context);
 		if (!start.ok) continue;
-		dirs.push(...(await ancestors(env, start.value, seen, context)));
+		const dir = real.ok ? start : await env.canonicalPath(start.value, context);
+		dirs.push(
+			...(await ancestors(
+				env,
+				dir.ok ? dir.value : start.value,
+				seen,
+				context,
+				true,
+			)),
+		);
 	}
 	for (const dir of dirs) {
 		const path = await env.joinPath([dir, "AGENTS.md"], context);
 		if (!path.ok) continue;
-		const info = await env.fileInfo(path.value, context);
+		const real = await env.canonicalPath(path.value, context);
+		if (!real.ok) continue;
+		const info = await env.fileInfo(real.value, context);
 		if (!info.ok || info.value.kind !== "file") continue;
-		const file = await env.readTextFile(path.value, context);
+		const file = await env.readTextFile(real.value, context);
 		if (file.ok && file.value.trim())
-			files.push({ path: path.value, text: file.value.trim() });
+			files.push({ path: real.value, text: file.value.trim() });
 	}
 	return files;
 }
@@ -119,11 +148,11 @@ function changed(
 	environments[key] ??= {};
 	// Re-read the document draft: the object assigned above is copied on write.
 	const saved = environments[key];
-	return files.filter(({ path, text }) => {
+	return files.filter(({ path, text, alreadyRead }) => {
 		const revision = createHash("sha256").update(text).digest("hex");
 		if (saved[path] === revision) return false;
 		saved[path] = revision;
-		return true;
+		return !alreadyRead;
 	});
 }
 
@@ -170,8 +199,18 @@ export default defineFacet((host, self) => {
 								? shellDiscovery(command, env.cwd).targets
 								: direct;
 						const discovered = [...(nested?.files ?? [])];
+						const output = result.output;
+						const readText =
+							!call.parent &&
+							call.name === "read" &&
+							output?.length === 1 &&
+							output[0]?.type === "text"
+								? output[0].text
+								: undefined;
 						if (typeof targets === "string" ? targets.length : targets.size)
-							discovered.push(...(await discover(env, targets, context)));
+							discovered.push(
+								...(await discover(env, targets, context, readText)),
+							);
 						if (!discovered.length) return;
 						const conv = await open.durable.conversation(
 							api.conversationId,
@@ -188,7 +227,13 @@ export default defineFacet((host, self) => {
 						}
 						const files = await conv.commit(async (tx) => {
 							const doc = await tx.doc(ScopesDoc, api.conversationId);
-							return changed(doc.environments, env, discovered);
+							const files = changed(doc.environments, env, discovered);
+							// PCC already shows the diagnostics in its Steps description.
+							if (files.length && !shell)
+								await tx.appendEntry(NestedAgentsEntry, api.conversationId, {
+									data: { paths: files.map((file) => file.path) },
+								});
+							return files;
 						}, context);
 						if (!files.length) return;
 						// Durable appends diagnostics after bounding the tool's own output.
