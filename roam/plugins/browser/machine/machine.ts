@@ -125,6 +125,31 @@ export class BrowserMachine {
 		}
 	}
 
+	/** Runs a short Node script on the machine and collects what it prints. */
+	async run(script: string, args: string[], signal: AbortSignal) {
+		const decoder = new TextDecoder();
+		let output = "";
+		const child = await this.start(
+			{
+				argv: ["node", "--input-type=module", "-e", script, "--", ...args],
+				onStdout: (bytes) => {
+					output += decoder.decode(bytes, { stream: true });
+				},
+			},
+			signal,
+		);
+		const abort = () => child.close();
+		signal.addEventListener("abort", abort, { once: true });
+		try {
+			if (signal.aborted) abort();
+			const code = await child.exited;
+			signal.throwIfAborted();
+			return { code, output };
+		} finally {
+			signal.removeEventListener("abort", abort);
+		}
+	}
+
 	async start(options: MachineProcessOptions, abort: AbortSignal) {
 		this.check();
 		const signal = AbortSignal.any([abort, this.#lifetime.signal]);

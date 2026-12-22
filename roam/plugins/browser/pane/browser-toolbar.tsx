@@ -9,17 +9,30 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { BrowserTab } from "../contract.ts";
+import type { AgentPresence, BrowserTab } from "../contract.ts";
 import type { PaneControls } from "./browser-pane.tsx";
 import styles from "./browser.module.css";
 import { messages } from "../messages.ts";
 
+const WHERE = {
+	agent: "inAgentBrowser",
+	private: "inPrivateBrowser",
+	user: "inUserBrowser",
+} as const;
+
 export function Toolbar({
 	tab,
+	machine,
+	agents,
 	currentUrl,
 	control,
 	run,
-}: PaneControls & { tab: BrowserTab; currentUrl: string }) {
+}: PaneControls & {
+	tab: BrowserTab;
+	machine: string;
+	agents: readonly AgentPresence[];
+	currentUrl: string;
+}) {
 	const { t } = useMessages(messages);
 	const [typing, setTyping] = useState(false);
 	const tabId = tab.id;
@@ -27,8 +40,12 @@ export function Toolbar({
 	const status = manual
 		? t("manual")
 		: tab.control === "occupied"
-			? t("occupied")
-			: t("agent");
+			? t("occupied", tab.controller)
+			: agents.length
+				? agents
+						.map(({ name, action }) => (name || t("agent")) + " " + t(action))
+						.join(" · ")
+				: t(WHERE[tab.profile], machine);
 	return (
 		<>
 			<div className={styles["toolbar"]}>
@@ -95,7 +112,7 @@ export function Toolbar({
 				)}
 			</div>
 			<div className={styles["handoff"]}>
-				<output>
+				<output data-present={agents.length > 0}>
 					{status}
 					{tab.request !== "none" ? (
 						<strong>
@@ -114,7 +131,11 @@ export function Toolbar({
 							)
 						}
 					>
-						{manual ? t("release") : t("takeover")}
+						{!manual
+							? t("takeover")
+							: tab.request === "none"
+								? t("release")
+								: t("handBack")}
 					</Button>
 				) : null}
 			</div>

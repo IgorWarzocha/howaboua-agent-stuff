@@ -2,6 +2,9 @@
 "@howaboua/pi-roam-browser": patch
 ---
 
-- Control Chromium on a permitted machine. Follow the agent’s tab in the Browser pane and take control when you need to.
+- Browse together with your agents. The Browser pane opens beside the chat when an agent starts browsing and follows it until you pick another tab.
+- Agents have their own browser that stays signed in, plus private tabs that are forgotten when closed. They use your logged-in browser only when you ask or a login is needed, and you can turn that off.
+- See where each agent is and what it’s doing. The page glows while an agent is there, and its cursor glides between actions and shows clicks.
+- Take over a tab at any time. When an agent asks for help, hand the tab back and it carries on by itself.
 - Open blank tabs with `about:blank`. Continue long tab lists and snapshots with the returned cursor.
-- Screenshots bring the target tab to the foreground. Changing the screencast frame rate keeps open tabs and saved results.
+- Tabs come back after Roam restarts while the browser is still running.

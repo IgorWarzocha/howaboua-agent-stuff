@@ -14,7 +14,7 @@ import { Toolbar } from "./browser-toolbar.tsx";
 import styles from "./browser.module.css";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { BrowserSession, type BrowserTab } from "../contract.ts";
+import { BrowserSession, type BrowserTab, type Profile } from "../contract.ts";
 import type { BrowserSpot } from "../contract.web.ts";
 import { Viewport } from "./viewport.tsx";
 import { messages } from "../messages.ts";
@@ -38,8 +38,8 @@ export type SessionTab = {
 const tabKey = (machine: MachineId, id: string) =>
 	JSON.stringify([machine, id]);
 
-export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
-	const { t } = useMessages(messages);
+/** The session's tabs on every machine this person can see. */
+function useSessionTabs(session: Session, viewer: string) {
 	const list = useMachines(session);
 	const choices =
 		list.kind === "ready"
@@ -47,10 +47,30 @@ export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
 			: [];
 	const holds = useHeldEach(
 		BrowserSession,
-		choices.map(({ machine }) => ({ session, machine, view })),
+		choices.map(({ machine }) => ({ session, machine, view: viewer })),
 		["tabs"],
 	);
-	const [selected, select] = useState<string>();
+	return { list, choices, holds };
+}
+
+/** When the latest agent came to the browser. Grows; 0 without one. */
+export function useArrival(session: Session) {
+	// Not the pane's own view: that one has to end when the pane closes.
+	const { holds } = useSessionTabs(session, view + "-arrivals");
+	return Math.max(
+		0,
+		...holds.flatMap((hold) =>
+			hold.kind === "ready"
+				? hold.held.data.tabs.map(({ arrived }) => arrived)
+				: [],
+		),
+	);
+}
+
+export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
+	const { t } = useMessages(messages);
+	const { list, choices, holds } = useSessionTabs(session, view);
+	const [picked, pick] = useState<string>();
 	const [failed, setFailed] = useState(false);
 	const run: PaneControls["run"] = (action) => {
 		setFailed(false);
@@ -74,16 +94,27 @@ export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
 			{
 				machine,
 				name,
-				open: () =>
+				open: (profile: Profile) =>
 					run(async () => {
-						const id = await control.newTab({}, BACKGROUND_CONTEXT);
-						select(tabKey(machine, id));
+						const id = await control.newTab({ profile }, BACKGROUND_CONTEXT);
+						pick(tabKey(machine, id));
 					}),
 			},
 		];
 	});
 	tabs.sort((a, b) => a.tab.order - b.tab.order);
-	const active = tabs.find((row) => row.key === selected) ?? tabs[0];
+	const latest = (rows: SessionTab[]) =>
+		rows.reduce<SessionTab | undefined>(
+			(best, row) => (best && best.tab.visited >= row.tab.visited ? best : row),
+			undefined,
+		);
+	// Follow the agent, until the person picks a tab or is using one.
+	const agents = latest(tabs.filter(({ tab }) => tab.agents.length));
+	const active =
+		tabs.find((row) => row.key === picked) ??
+		tabs.find(({ tab }) => tab.control === "manual") ??
+		agents ??
+		latest(tabs);
 	const loading =
 		list.kind === "loading" || holds.some((h) => h.kind === "loading");
 	return (
@@ -91,7 +122,7 @@ export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
 			<TabStrip
 				tabs={tabs}
 				activeTab={active?.key}
-				select={select}
+				select={(key) => pick(key === agents?.key ? undefined : key)}
 				devices={devices}
 				run={run}
 			/>
@@ -131,13 +162,13 @@ function TabView({
 	run: PaneControls["run"];
 }) {
 	const { t } = useMessages(messages);
-	const { machine, tab, control } = active;
+	const { machine, name, tab, control } = active;
 	const tabId = tab.id;
 	const hold = useHeld(BrowserSession, { session, machine, view }, [
 		"status",
 		"selected",
 		"frame",
-		"activity",
+		"agents",
 	]);
 	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
 	const data = hold.kind === "ready" ? hold.held.data : undefined;
@@ -177,9 +208,16 @@ function TabView({
 	const currentUrl = tab.url === "about:blank" ? "" : tab.url;
 	return (
 		<>
-			<Toolbar tab={tab} currentUrl={currentUrl} control={control} run={run} />
+			<Toolbar
+				tab={tab}
+				machine={name}
+				agents={data.agents}
+				currentUrl={currentUrl}
+				control={control}
+				run={run}
+			/>
 			<Viewport
-				activity={tab.control === "agent" ? data.activity : null}
+				agents={data.agents}
 				control={control}
 				frame={data.frame?.tabId === tabId ? data.frame : null}
 				currentUrl={currentUrl}

@@ -2,7 +2,7 @@ import { BACKGROUND_CONTEXT, type WithTicks } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type {
-	BrowserActivity,
+	AgentPresence,
 	BrowserSession,
 	BrowserFrame,
 } from "../contract.ts";
@@ -10,13 +10,13 @@ import { messages } from "../messages.ts";
 import styles from "./browser.module.css";
 
 export function Viewport({
-	activity,
+	agents,
 	control,
 	frame,
 	currentUrl,
 	run,
 }: {
-	activity: BrowserActivity | null;
+	agents: readonly AgentPresence[];
 	control:
 		| Pick<
 				WithTicks<typeof BrowserSession, ["control"]>,
@@ -184,7 +184,9 @@ export function Viewport({
 			{frame ? (
 				<span
 					className={styles["screen"]}
-					data-browsing={!!activity}
+					data-agent={
+						agents.length ? (agents.some(isActing) ? "acting" : "here") : "away"
+					}
 					style={{
 						aspectRatio: frame.width / frame.height,
 						width: size
@@ -197,36 +199,54 @@ export function Viewport({
 						className={styles["frame"]}
 						src={frame.dataUrl}
 					/>
-					{activity ? (
-						<svg
-							className={styles["cursor"]}
-							aria-hidden="true"
-							key={activity.pointer ? "pointer" : "observer"}
-							data-observing={!activity.pointer}
-							viewBox={activity.pointer ? "0 0 24 24" : "0 -7 32 32"}
-							style={
-								activity.pointer
-									? {
-											left: `${(100 * activity.pointer.x) / frame.width}%`,
-											top: `${(100 * activity.pointer.y) / frame.height}%`,
-										}
-									: undefined
-							}
-							strokeLinejoin="round"
-						>
-							<path d="M2 2 21 12 13 14 9 22Z" strokeWidth="1.6" />
-							{!activity.pointer && (
-								<path
-									d="M23 -6 Q24 0 30 1 Q24 2 23 8 Q22 2 16 1 Q22 0 23 -6Z"
-									strokeWidth="1.4"
-								/>
-							)}
-						</svg>
-					) : null}
+					{agents.map((agent, at) => (
+						<Cursor key={agent.id} agent={agent} frame={frame} tone={at % 3} />
+					))}
 				</span>
 			) : (
 				<span className={styles["placeholder"]}>{t("noFrame")}</span>
 			)}
 		</button>
+	);
+}
+
+const isActing = ({ action }: AgentPresence) => action !== "thinking";
+
+// One element for as long as the agent is here, so every move is a glide.
+function Cursor({
+	agent: { name, action, pointer, clicks },
+	frame,
+	tone,
+}: {
+	agent: AgentPresence;
+	frame: BrowserFrame;
+	tone: number;
+}) {
+	const { t } = useMessages(messages);
+	const x = pointer ? pointer.x / frame.width : 0.5;
+	const y = pointer ? pointer.y / frame.height : 0.45;
+	return (
+		<span
+			className={styles["cursor"]}
+			aria-hidden="true"
+			data-resting={!pointer}
+			data-tone={tone}
+			// Keep the label on the page near its right and bottom edges.
+			data-flip={x > 0.7}
+			data-above={y > 0.85}
+			style={{
+				left: Math.min(100, Math.max(0, 100 * x)) + "%",
+				top: Math.min(100, Math.max(0, 100 * y)) + "%",
+			}}
+		>
+			{clicks > 0 && <i key={clicks} />}
+			<svg viewBox="0 0 24 24" strokeLinejoin="round">
+				<path d="M2 2 21 12 13 14 9 22Z" strokeWidth="1.6" />
+			</svg>
+			<b>
+				{name || t("agent")}
+				<em>{t(action)}</em>
+			</b>
+		</span>
 	);
 }

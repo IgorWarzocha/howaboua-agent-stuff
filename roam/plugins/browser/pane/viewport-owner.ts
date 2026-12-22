@@ -1,6 +1,6 @@
 import { CdpClient, type CdpTarget } from "../machine/cdp-client.ts";
 import type { BrowserMachine } from "../machine/machine.ts";
-import type { Config } from "../machine/routing.ts";
+import type { Browser } from "../machine/browsers.ts";
 
 type Size = { width: number; height: number; deviceScaleFactor: number };
 type View = { client: CdpClient; size?: Size; failed: (err: unknown) => void };
@@ -32,7 +32,7 @@ const machines = new WeakMap<BrowserMachine, Map<string, Viewport>>();
 // session keeps that layout stable when control passes between viewers.
 export function joinViewport(
 	machine: BrowserMachine,
-	config: Config,
+	browser: Browser,
 	target: CdpTarget,
 	client: CdpClient,
 	failed: View["failed"],
@@ -41,8 +41,7 @@ export function joinViewport(
 	if (!tabs) machines.set(machine, (tabs = new Map()));
 	let viewport = tabs.get(target.id);
 	if (!viewport) {
-		const metrics = new CdpClient(config.url, machine);
-		metrics.setTimeoutMs(config.timeoutMs);
+		const metrics = new CdpClient(browser, machine);
 		viewport = new Viewport(metrics, target);
 		tabs.set(target.id, viewport);
 	}

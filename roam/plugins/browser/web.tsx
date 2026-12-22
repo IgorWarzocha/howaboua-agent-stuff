@@ -6,6 +6,7 @@ import {
 	ComputerIcon,
 	ErrorLine,
 	InputRow,
+	RowHeading,
 	RowList,
 	SwitchRow,
 	type ThingSettingsProps,
@@ -17,17 +18,13 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	SessionParts,
+	type SideCommandsProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useState } from "react";
-import { BrowserPaneView } from "./pane/browser-pane.tsx";
-import {
-	BrowserSettingsKind,
-	DEFAULT_CDP_URL,
-	DEFAULT_SCREENCAST_FPS,
-	DEFAULT_TIMEOUT_MS,
-} from "./contract.ts";
-import { BrowserPane, browserRoute } from "./contract.web.ts";
+import { useEffect, useState } from "react";
+import { BrowserPaneView, useArrival } from "./pane/browser-pane.tsx";
+import { BrowserSettingsKind, DEFAULT_CDP_URL } from "./contract.ts";
+import { BrowserPane, browserRoute, type BrowserSpot } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
 export default defineFacet((_host, self) => {
@@ -48,19 +45,23 @@ export default defineFacet((_host, self) => {
 			opens: "menu",
 			tabs: "one",
 			keepMounted: false,
+			commands: Arrivals,
 		}),
 	]);
 	self.contribute(Translations, messages.translations);
 });
 
-function useDraft<T>(saved: T) {
-	const [baseline, setBaseline] = useState(saved);
-	const [draft, setDraft] = useState(saved);
-	if (saved !== baseline) {
-		setBaseline(saved);
-		setDraft(saved);
-	}
-	return [draft, setDraft] as const;
+/** Opens the pane beside the chat when an agent comes to the browser. */
+const greeted = new Map<string, number>();
+function Arrivals({ session, open }: SideCommandsProps<BrowserSpot>) {
+	const arrived = useArrival(session);
+	useEffect(() => {
+		// Someone who closed the pane keeps it closed for the rest of this visit.
+		if (!arrived || arrived === greeted.get(session)) return;
+		greeted.set(session, arrived);
+		open(undefined, { focus: false });
+	}, [arrived, session, open]);
+	return null;
 }
 
 function BrowserSettings({
@@ -71,67 +72,26 @@ function BrowserSettings({
 	const readable = held.can.configure;
 	const configure = readOnly ? undefined : readable;
 	const enabled = useWatch(readable?.enabled);
-	const cdpUrl = useWatch(readable?.cdpUrl);
-	const launchCommand = useWatch(readable?.launchCommand);
-	const profileDirectory = useWatch(readable?.profileDirectory);
-	const headless = useWatch(readable?.headless);
-	const timeoutMs = useWatch(readable?.timeoutMs);
-	const screencastFps = useWatch(readable?.screencastFps);
+	const allowUser = useWatch(readable?.allowUser);
+	const saved = {
+		cdpUrl: useWatch(readable?.cdpUrl) ?? "",
+		launchCommand: useWatch(readable?.launchCommand) ?? "",
+		profileDirectory: useWatch(readable?.profileDirectory) ?? "",
+	};
+	const [draft, setDraft] = useState<Partial<typeof saved>>({});
 	const action = useAction(held);
-
-	const [urlDraft, setUrlDraft] = useDraft(cdpUrl ?? DEFAULT_CDP_URL);
-	const [launchDraft, setLaunchDraft] = useDraft(launchCommand ?? "");
-	const [profileDraft, setProfileDraft] = useDraft(profileDirectory ?? "");
-	const [timeoutDraft, setTimeoutDraft] = useDraft(
-		String(timeoutMs ?? DEFAULT_TIMEOUT_MS),
-	);
-	const [fpsDraft, setFpsDraft] = useDraft(
-		String(screencastFps ?? DEFAULT_SCREENCAST_FPS),
-	);
-	const [localError, setLocalError] = useState<string>();
-
-	if (enabled === undefined || headless === undefined) return null;
-
+	if (enabled === undefined || allowUser === undefined) return null;
 	const save = () => {
 		if (!configure) return;
-		const parsedTimeout = Math.trunc(Number(timeoutDraft));
-		if (
-			!Number.isFinite(parsedTimeout) ||
-			parsedTimeout < 1000 ||
-			parsedTimeout > 120_000
-		) {
-			setLocalError(t("invalidTimeout"));
-			return;
-		}
-		const parsedFps = Math.trunc(Number(fpsDraft));
-		if (!Number.isFinite(parsedFps) || parsedFps < 1 || parsedFps > 10) {
-			setLocalError(t("invalidFps"));
-			return;
-		}
-		setLocalError(undefined);
-		void action.run((ctx) =>
-			configure.setConfig(
-				{
-					cdpUrl: urlDraft.trim() || DEFAULT_CDP_URL,
-					launchCommand: launchDraft.trim(),
-					profileDirectory: profileDraft.trim(),
-					headless,
-					timeoutMs: parsedTimeout,
-					screencastFps: parsedFps,
-				},
-				ctx,
-			),
-		);
+		void action
+			.run((ctx) => configure.setConfig(draft, ctx))
+			.then(({ kind }) => {
+				if (kind === "done") setDraft({});
+			});
 	};
-
-	const error = localError ?? action.error;
-	const dirty =
-		urlDraft !== (cdpUrl ?? DEFAULT_CDP_URL) ||
-		launchDraft !== (launchCommand ?? "") ||
-		profileDraft !== (profileDirectory ?? "") ||
-		timeoutDraft !== String(timeoutMs ?? DEFAULT_TIMEOUT_MS) ||
-		fpsDraft !== String(screencastFps ?? DEFAULT_SCREENCAST_FPS);
-
+	const dirty = FIELDS.some(
+		({ key }) => draft[key] !== undefined && draft[key] !== saved[key],
+	);
 	return (
 		<Stack gap="small">
 			<RowList>
@@ -146,86 +106,40 @@ function BrowserSettings({
 							),
 					})}
 				/>
-				{configure ? (
-					<>
-						<InputRow
-							label={t("cdpUrl")}
-							onChange={setUrlDraft}
-							onSubmit={save}
-							placeholder={DEFAULT_CDP_URL}
-							value={urlDraft}
-						/>
-						<InputRow
-							label={t("launchCommand")}
-							onChange={setLaunchDraft}
-							onSubmit={save}
-							placeholder="chromium"
-							value={launchDraft}
-						/>
-						<InputRow
-							label={t("profileDirectory")}
-							onChange={setProfileDraft}
-							onSubmit={save}
-							placeholder="Default"
-							value={profileDraft}
-						/>
-					</>
-				) : (
-					<>
-						<ValueRow label={t("cdpUrl")} value={cdpUrl ?? DEFAULT_CDP_URL} />
-						<ValueRow label={t("launchCommand")} value={launchCommand || "—"} />
-						<ValueRow
-							label={t("profileDirectory")}
-							value={profileDirectory || "—"}
-						/>
-					</>
-				)}
 				<SwitchRow
-					checked={headless}
-					description={t("headlessLine")}
-					label={t("headless")}
+					checked={allowUser}
+					description={t("allowUserLine")}
+					label={t("allowUser")}
 					{...(configure && {
 						onChange: (next) =>
 							void action.run((ctx) =>
-								configure.setConfig(
-									{
-										cdpUrl: cdpUrl ?? DEFAULT_CDP_URL,
-										screencastFps: screencastFps ?? DEFAULT_SCREENCAST_FPS,
-										headless: next,
-									},
-									ctx,
-								),
+								configure.setConfig({ allowUser: next }, ctx),
 							),
 					})}
 				/>
-				{configure ? (
-					<>
+			</RowList>
+			<RowHeading>{t("yours")}</RowHeading>
+			<RowList>
+				{FIELDS.map(({ key, line, placeholder }) =>
+					configure ? (
 						<InputRow
-							label={t("timeoutMs")}
-							onChange={setTimeoutDraft}
+							key={key}
+							label={t(key)}
+							{...(line && { description: t(line) })}
+							onChange={(value) =>
+								setDraft((prior) => ({ ...prior, [key]: value }))
+							}
 							onSubmit={save}
-							placeholder={String(DEFAULT_TIMEOUT_MS)}
-							value={timeoutDraft}
+							placeholder={placeholder}
+							value={draft[key] ?? saved[key]}
 						/>
-						<InputRow
-							label={t("screencastFps")}
-							onChange={setFpsDraft}
-							onSubmit={save}
-							placeholder={String(DEFAULT_SCREENCAST_FPS)}
-							value={fpsDraft}
-						/>
-					</>
-				) : (
-					<>
+					) : (
 						<ValueRow
-							label={t("timeoutMs")}
-							value={String(timeoutMs ?? DEFAULT_TIMEOUT_MS)}
+							key={key}
+							label={t(key)}
+							value={saved[key] || t("notSet")}
 						/>
-						<ValueRow
-							label={t("screencastFps")}
-							value={String(screencastFps ?? DEFAULT_SCREENCAST_FPS)}
-						/>
-					</>
+					),
 				)}
 			</RowList>
 			{configure && dirty ? (
@@ -233,7 +147,16 @@ function BrowserSettings({
 					{t("save")}
 				</Button>
 			) : null}
-			{error !== undefined && <ErrorLine text={error} />}
+			{action.error !== undefined && <ErrorLine text={action.error} />}
 		</Stack>
 	);
 }
+const FIELDS = [
+	{ key: "cdpUrl", line: "cdpUrlLine", placeholder: DEFAULT_CDP_URL },
+	{
+		key: "launchCommand",
+		line: "launchCommandLine",
+		placeholder: "chromium",
+	},
+	{ key: "profileDirectory", line: undefined, placeholder: "Default" },
+] as const;

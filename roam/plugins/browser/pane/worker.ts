@@ -1,4 +1,5 @@
 import {
+	ChordError,
 	allow,
 	constant,
 	deny,
@@ -9,20 +10,23 @@ import { WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
 	BrowserSession,
+	type AgentPresence,
 	BrowserAccess,
 	type BrowserFrame,
-	type BrowserActivity,
 	type BrowserStatus,
 	type BrowserTab,
 } from "../contract.ts";
-import { CdpClient } from "../machine/cdp-client.ts";
+import type { CdpClient } from "../machine/cdp-client.ts";
+import type { Viewer } from "./registry.ts";
 import { joinViewport } from "./viewport-owner.ts";
 import { assertHttpUrl } from "../shared/cdp/url.ts";
 import { pressKey } from "../shared/cdp/actions/key.ts";
 import { clickCoordinates } from "../shared/cdp/actions/click.ts";
 import type { Routing } from "../machine/routing.ts";
-import { ACTIVITY_HOLD_MS } from "./registry.ts";
 
+const FPS = 8;
+/** Someone who clicked and wandered off shouldn't keep the agent waiting. */
+const HAND_BACK_MS = 120_000;
 const CONTROL = allow({ granted: ["read", "control"] as const });
 const READ = allow({ granted: ["read"] as const });
 const DENIED = deny("Browser machine not available here");
@@ -37,57 +41,37 @@ export function servePane(
 			if (principal.kind !== "person") throw new Error("Person required");
 			const harness = self.registry(SessionHarness);
 			const pane = routing.pane(machine);
-			const key = Symbol();
+			const key: Viewer = { name: principal.name };
 			const selected = self.writable("");
 			const status = self.writable<BrowserStatus>("disconnected");
 			const tabs = self.writable<BrowserTab[]>(pane.snapshot(key));
 			const frame = self.writable<BrowserFrame | null>(null);
-			const activity = self.writable<BrowserActivity | null>(null);
+			const agents = self.writable<AgentPresence[]>([]);
 			let client: CdpClient | undefined;
 			let viewport: ReturnType<typeof joinViewport> | undefined;
 			let disposed = false;
 			let timer: ReturnType<typeof setTimeout> | undefined;
-			let fade: ReturnType<typeof setTimeout> | undefined;
+			let leave: (() => void) | undefined;
+			let handBack: ReturnType<typeof setTimeout> | undefined;
 
-			// Keep presentation separate from the live action used by viewport
-			// and input arbitration. A fast read can finish before the first frame.
-			const showActivity = () => {
-				const tab = selected.value;
-				if (!tab || !client) {
-					clearTimeout(fade);
-					fade = undefined;
-					activity.set(null);
-					return;
-				}
-				const live = pane.activity(tab);
-				if (live) {
-					clearTimeout(fade);
-					fade = undefined;
-					activity.set(live);
-				} else if (
-					!fade &&
-					activity.value &&
-					status.value === "connected" &&
-					frame.value
-				) {
-					fade = setTimeout(() => {
-						fade = undefined;
-						activity.set(null);
-					}, ACTIVITY_HOLD_MS);
-				}
+			const showAgents = () => {
+				const next = selected.value ? pane.agents(selected.value) : [];
+				if (next.length || agents.value.length) agents.set(next);
 			};
 
 			const drop = () => {
 				clearTimeout(timer);
-				clearTimeout(fade);
-				fade = undefined;
+				leave?.();
+				leave = undefined;
 				viewport?.leave();
 				viewport = undefined;
 				client?.setHandlers({});
 				client?.disconnect();
 				client = undefined;
+				// A closed pane has nothing left to show.
+				if (disposed) return;
 				selected.set("");
-				activity.set(null);
+				agents.set([]);
 				frame.set(null);
 				status.set("disconnected");
 			};
@@ -117,40 +101,28 @@ export function servePane(
 				drop();
 				if (!tabId) return null;
 				const route = routing.resolve(machine);
-				const cdp = new CdpClient(
-					route.config.url,
-					route.machine,
-					route.config,
-				);
+				const profile = pane.profile(tabId) ?? "agent";
+				const cdp = routing.client(machine, profile, { fps: FPS });
 				client = cdp;
 				selected.set(tabId);
 				status.set("connecting");
-				showActivity();
-				if (!activity.value && pane.recent(tabId))
-					activity.set({ pointer: null });
+				leave = pane.view(tabId);
+				showAgents();
 				try {
-					cdp.setTimeoutMs(route.config.timeoutMs);
 					const target = (await pane.refresh(cdp)).get(tabId);
 					if (client !== cdp || !target || !pane.has(tabId)) return null;
 					viewport = joinViewport(
 						route.machine,
-						route.config,
+						cdp.browser,
 						target,
 						cdp,
 						failed,
 					);
-					viewport.agent(!!pane.activity(tabId));
+					viewport.agent(pane.acting(tabId));
 					cdp.setHandlers({
 						onFrame: (next) => {
 							if (!viewport?.accept(next)) return;
-							const prior = frame.value;
 							frame.set({ ...next, tabId: target.id });
-							if (!prior) showActivity();
-							else if (
-								activity.value?.pointer &&
-								(prior.width !== next.width || prior.height !== next.height)
-							)
-								activity.set({ pointer: null });
 						},
 						onClose: () => {
 							if (client !== cdp) return;
@@ -161,7 +133,6 @@ export function servePane(
 					await cdp.attach(target);
 					if (client !== cdp) return null;
 					status.set("connected");
-					showActivity();
 					poll(cdp);
 				} catch {
 					if (client === cdp) failed();
@@ -178,19 +149,43 @@ export function servePane(
 							drop();
 							return;
 						}
-						viewport?.agent(!!pane.activity(tab));
-						showActivity();
+						viewport?.agent(pane.acting(tab));
+						showAgents();
 					};
 					sync();
-					return pane.watch(sync);
+					return pane.watch(() => {
+						try {
+							sync();
+						} catch (error) {
+							// This pane is closing too. Let the other one finish its cleanup.
+							if (!(error instanceof ChordError && error.code === "released"))
+								throw error;
+						}
+					});
 				},
 				(stop) => {
 					disposed = true;
 					stop();
+					clearTimeout(handBack);
 					drop();
 					pane.release(key);
 				},
 			);
+			/** Using a page takes control of it, for as long as someone is using it. */
+			const touched = (tabId: string) => {
+				const mine = pane
+					.snapshot(key)
+					.some((tab) => tab.id === tabId && tab.control === "manual");
+				pane.takeover(tabId, key, true);
+				// Someone who chose to take control decides when to give it back.
+				if (mine && !handBack) return;
+				clearTimeout(handBack);
+				handBack = setTimeout(() => {
+					handBack = undefined;
+					if (pane.has(tabId)) pane.takeover(tabId, key, false);
+				}, HAND_BACK_MS);
+				handBack.unref();
+			};
 			const edit = async (
 				fn: (cdp: CdpClient) => Promise<unknown>,
 				tabId: string,
@@ -214,7 +209,7 @@ export function servePane(
 					throw new Error("Browser viewport changed");
 				const end = point && viewport?.input(point.width, point.height);
 				try {
-					pane.takeover(tabId, key, true);
+					touched(tabId);
 					await fn(cdp);
 				} finally {
 					end?.();
@@ -231,10 +226,12 @@ export function servePane(
 				selected: () => self.derive([selected], ([v]) => v),
 				tabs: () => self.derive([tabs], ([v]) => v),
 				frame: () => self.derive([frame], ([v]) => v),
-				activity: () => self.derive([activity], ([v]) => v),
+				agents: () => self.derive([agents], ([v]) => v),
 				selectTab: ({ tabId }) => selectTab(tabId),
 				takeover: async ({ tabId, manual }) => {
 					routing.resolve(machine);
+					clearTimeout(handBack);
+					handBack = undefined;
 					pane.takeover(tabId, key, manual);
 					return null;
 				},
@@ -247,7 +244,7 @@ export function servePane(
 				back: ({ tabId }) => navigate(tabId, "history.back()"),
 				forward: ({ tabId }) => navigate(tabId, "history.forward()"),
 				reload: ({ tabId }) => edit((cdp) => cdp.send("Page.reload"), tabId),
-				newTab: async (_, ctx) => {
+				newTab: async ({ profile }, ctx) => {
 					const open = await until(
 						harness,
 						(value) => value !== undefined,
@@ -255,16 +252,19 @@ export function servePane(
 					);
 					await open?.ready(ctx);
 					const route = routing.resolve(machine);
-					const cdp = new CdpClient(route.config.url, route.machine);
-					cdp.setTimeoutMs(route.config.timeoutMs);
-					cdp.setLaunchOptions(route.config.launch);
+					const cdp = routing.client(machine, profile);
 					try {
 						await cdp.ensureRunning();
 						if (disposed) throw new Error("Pane closed");
-						const id = await cdp.createBackgroundTab("about:blank");
+						const { id, context } = await cdp.createBackgroundTab(
+							"about:blank",
+							undefined,
+							profile === "private" ? { context: pane.context() } : undefined,
+						);
 						route.machine.check();
 						pane.add(
 							{ id, url: "about:blank", title: "" },
+							{ profile, context },
 							disposed ? undefined : key,
 						);
 						return id;
@@ -274,8 +274,7 @@ export function servePane(
 				},
 				closeTab: async ({ tabId }) => {
 					const route = routing.resolve(machine);
-					const cdp = new CdpClient(route.config.url, route.machine);
-					cdp.setTimeoutMs(route.config.timeoutMs);
+					const cdp = routing.client(machine, pane.profile(tabId) ?? "agent");
 					try {
 						pane.takeover(tabId, key, true);
 						await cdp.closeTab(tabId);

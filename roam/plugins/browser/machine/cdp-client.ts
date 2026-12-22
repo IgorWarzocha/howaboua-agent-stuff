@@ -3,6 +3,7 @@
 import { pageInfo } from "../shared/cdp/pages.ts";
 import { CdpTransport } from "../shared/cdp/transport.ts";
 import { asRecord, asString } from "../shared/cdp/types.ts";
+import type { Browser } from "./browsers.ts";
 import type { BrowserMachine } from "./machine.ts";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -15,14 +16,8 @@ export type CdpTarget = {
 	readonly webSocketDebuggerUrl?: string;
 };
 
-export type CdpLaunchOptions = {
-	readonly command: string;
-	readonly profileDirectory: string;
-	readonly headless: boolean;
-};
-
 export class CdpClient {
-	#baseUrl: string;
+	readonly browser: Browser;
 	#transport: CdpTransport | undefined;
 	readonly #machine: BrowserMachine;
 	#lifetime = new AbortController();
@@ -31,11 +26,6 @@ export class CdpClient {
 	#trailing: ReturnType<typeof setTimeout> | undefined;
 	readonly #screencast: { fps: number } | undefined;
 	#timeoutMs = 15_000;
-	#launch: CdpLaunchOptions = {
-		command: "",
-		profileDirectory: "",
-		headless: false,
-	};
 	#onFrame:
 		| ((frame: {
 				dataUrl: string;
@@ -45,16 +35,16 @@ export class CdpClient {
 		  }) => void)
 		| undefined;
 	#onClose: (() => void) | undefined;
-	#onPointer: ((x: number, y: number) => void) | undefined;
+	#onPointer: ((x: number, y: number, pressed: boolean) => void) | undefined;
 
 	constructor(
-		baseUrl: string,
+		browser: Browser,
 		machine: BrowserMachine,
 		screencast?: { fps: number },
 	) {
 		this.#screencast = screencast;
 		this.#machine = machine;
-		this.#baseUrl = baseUrl.replace(/\/+$/, "");
+		this.browser = browser;
 	}
 
 	get connection(): CdpTransport {
@@ -74,10 +64,6 @@ export class CdpClient {
 		this.#timeoutMs = Math.max(1000, Math.min(120_000, Math.trunc(timeoutMs)));
 	}
 
-	setLaunchOptions(options: CdpLaunchOptions): void {
-		this.#launch = options;
-	}
-
 	setHandlers(handlers: {
 		onFrame?: (frame: {
 			dataUrl: string;
@@ -86,7 +72,7 @@ export class CdpClient {
 			timestamp: number;
 		}) => void;
 		onClose?: () => void;
-		onPointer?: (x: number, y: number) => void;
+		onPointer?: (x: number, y: number, pressed: boolean) => void;
 	}): void {
 		this.#onFrame = handlers.onFrame;
 		this.#onClose = handlers.onClose;
@@ -105,59 +91,25 @@ export class CdpClient {
 		const startup = this.#requestSignal(signal);
 		try {
 			return await this.listTargets(startup);
-		} catch (probeErr) {
+		} catch {
 			startup.throwIfAborted();
-			const command = this.#launch.command.trim();
-			if (!command) throw probeErr;
-			const parsed = URL.parse(this.#baseUrl);
-			if (
-				!parsed ||
-				!["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname)
-			) {
-				throw new Error("Browser auto-launch requires a loopback CDP endpoint");
-			}
-			const args = [
-				"--remote-debugging-address=" + parsed.hostname,
-				"--remote-debugging-port=" + (parsed.port || "9222"),
-			];
-			if (this.#launch.profileDirectory.trim())
-				args.push(
-					"--profile-directory=" + this.#launch.profileDirectory.trim(),
-				);
-			if (this.#launch.headless) args.push("--headless=new");
-			const child = await this.#machine.start(
-				{ argv: [command, ...args], onStdout: () => {} },
-				startup,
-			);
-			let failure: Error | undefined;
-			void child.exited.then(
-				(code) => {
-					failure = new Error("Chromium exited with code " + code);
-				},
-				(error) => {
-					failure = new Error(String(error));
-				},
-			);
-			try {
-				for (;;) {
+			await this.browser.start(startup);
+			for (;;) {
+				try {
+					return await this.listTargets(startup);
+				} catch {
+					startup.throwIfAborted();
 					await delay(150, undefined, { signal: startup });
-					if (failure) throw failure;
-					try {
-						return await this.listTargets(startup);
-					} catch {
-						startup.throwIfAborted();
-					}
 				}
-			} catch (error) {
-				child.close();
-				throw error;
 			}
 		}
 	}
 
 	async listTargets(signal?: AbortSignal): Promise<CdpTarget[]> {
-		const res = await this.#machine.fetch(`${this.#baseUrl}/json/list`, {
-			signal: this.#requestSignal(signal),
+		const limit = this.#requestSignal(signal);
+		const url = await this.browser.url(limit);
+		const res = await this.#machine.fetch(`${url}/json/list`, {
+			signal: limit,
 			redirect: "error",
 		});
 		if (!res.ok) throw new Error(`CDP /json/list failed: HTTP ${res.status}`);
@@ -182,10 +134,12 @@ export class CdpClient {
 	}
 
 	async closeTab(tabId: string, signal?: AbortSignal): Promise<void> {
+		const limit = this.#requestSignal(signal);
+		const url = await this.browser.url(limit);
 		const response = await this.#machine.fetch(
-			`${this.#baseUrl}/json/close/${encodeURIComponent(tabId)}`,
+			`${url}/json/close/${encodeURIComponent(tabId)}`,
 			{
-				signal: this.#requestSignal(signal),
+				signal: limit,
 				redirect: "error",
 			},
 		);
@@ -193,16 +147,12 @@ export class CdpClient {
 			throw new Error(`CDP /json/close failed: HTTP ${response.status}`);
 	}
 
-	async createBackgroundTab(
-		url: string,
-		signal?: AbortSignal,
-	): Promise<string> {
+	/** Connects to the browser itself rather than one of its tabs. */
+	async #attachBrowser(signal?: AbortSignal) {
+		const limit = this.#requestSignal(signal);
 		const response = await this.#machine.fetch(
-			this.#baseUrl + "/json/version",
-			{
-				signal: this.#requestSignal(signal),
-				redirect: "error",
-			},
+			(await this.browser.url(limit)) + "/json/version",
+			{ signal: limit, redirect: "error" },
 		);
 		if (!response.ok)
 			throw new Error("CDP browser discovery failed: HTTP " + response.status);
@@ -211,24 +161,42 @@ export class CdpClient {
 			"CDP browser endpoint",
 		);
 		await this.attach(
-			{
-				type: "browser",
-				id: "",
-				url: "",
-				title: "",
-				webSocketDebuggerUrl,
-			},
+			{ type: "browser", id: "", url: "", title: "", webSocketDebuggerUrl },
 			signal,
 		);
 		signal?.throwIfAborted();
+	}
+
+	/** A private tab opens in `context`, or in a new private space. */
+	async createBackgroundTab(
+		url: string,
+		signal?: AbortSignal,
+		space?: { context: string | undefined },
+	): Promise<{ id: string; context?: string }> {
+		await this.#attachBrowser(signal);
+		let context = space?.context;
+		if (space && !context)
+			context = asString(
+				(await this.send("Target.createBrowserContext"))["browserContextId"],
+				"private space",
+			);
 		// Finish recording ownership once creation has been dispatched.
 		const { targetId } = await this.send("Target.createTarget", {
 			url,
 			background: true,
+			...(context && { browserContextId: context }),
 		});
 		if (typeof targetId !== "string")
 			throw new Error("Missing tab id after open; check tabs before retrying");
-		return targetId;
+		return { id: targetId, ...(context && { context }) };
+	}
+
+	/** Forgets everything a private space holds. */
+	async disposeContext(context: string) {
+		await this.#attachBrowser();
+		await this.send("Target.disposeBrowserContext", {
+			browserContextId: context,
+		});
 	}
 
 	async attach(chosen: CdpTarget, signal?: AbortSignal): Promise<CdpTarget> {
@@ -263,7 +231,11 @@ export class CdpClient {
 						typeof params["x"] === "number" &&
 						typeof params["y"] === "number"
 					)
-						this.#onPointer?.(params["x"], params["y"]);
+						this.#onPointer?.(
+							params["x"],
+							params["y"],
+							params["type"] === "mousePressed",
+						);
 				},
 			});
 			this.#transport = transport;
@@ -351,7 +323,7 @@ export class CdpClient {
 				timestamp: now,
 			});
 		};
-		const interval = Math.round(1000 / (this.#screencast?.fps ?? 4));
+		const interval = Math.round(1000 / (this.#screencast?.fps ?? 8));
 		const remaining = interval - (now - this.#lastFrameAt);
 		if (remaining <= 0) publish();
 		else this.#trailing = setTimeout(publish, remaining);

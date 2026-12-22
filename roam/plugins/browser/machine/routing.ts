@@ -1,26 +1,44 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { MachineEnvironment } from "@earendil-works/pi-roam/v1/worker/environments";
+import type { Profile } from "../contract.ts";
+import {
+	type Browser,
+	ownBrowser,
+	userBrowser,
+	type UserBrowserConfig,
+} from "./browsers.ts";
+import { CdpClient } from "./cdp-client.ts";
 import { BrowserMachine, permitted, type Machine } from "./machine.ts";
 import { Tabs } from "../automation/tabs.ts";
-import type { CdpLaunchOptions } from "./cdp-client.ts";
-import { PaneTabs } from "../pane/registry.ts";
-export type Config = {
-	url: string;
-	timeoutMs: number;
-	launch: CdpLaunchOptions;
-	fps: number;
+import { PaneTabs, type SavedTab } from "../pane/registry.ts";
+
+export type Config = UserBrowserConfig & {
+	/** Whether agents may use the person's own browser. */
+	allowUser: boolean;
 };
+export type SavedTabs = Record<string, SavedTab[]>;
+type Route = { machine: BrowserMachine; own: Browser; user: Browser };
+
 export class Routing {
 	#machines: readonly Machine[] = [];
 	#entry: (machine: Machine) => MachineEnvironment | undefined = () =>
 		undefined;
 	#config: Config | undefined;
-	#routes = new Map<MachineId, BrowserMachine>();
+	#routes = new Map<MachineId, Route>();
 	#tabs = new Map<MachineId, Map<string, Tabs>>();
 	#panes = new Map<MachineId, PaneTabs>();
 	#order = 0;
 	#context: Context | undefined;
+	/** Tabs from before a restart, until their machine is there to check them. */
+	#saved: SavedTabs = {};
+	/** An agent waited for a tab and a person handed it back. */
+	returned: (
+		conversation: string,
+		tab: { id: string; url: string },
+		by: string,
+	) => void = () => {};
+	changed: (tabs: SavedTabs) => void = () => {};
 
 	configure(config?: Config) {
 		const current = this.#config;
@@ -28,14 +46,15 @@ export class Routing {
 			current &&
 			config &&
 			current.url === config.url &&
-			JSON.stringify(current.launch) === JSON.stringify(config.launch)
+			current.command === config.command &&
+			current.profileDirectory === config.profileDirectory
 		) {
-			current.fps = config.fps;
-			current.timeoutMs = config.timeoutMs;
+			current.allowUser = config.allowUser;
 			return;
 		}
 		this.reset();
 		this.#config = config;
+		this.#restore();
 	}
 
 	machines(
@@ -46,16 +65,17 @@ export class Routing {
 		this.#context = context;
 		this.#machines = machines;
 		this.#entry = entry;
-		for (const [id, route] of this.#routes) {
+		for (const [id, { machine }] of this.#routes) {
 			const held = machines.find((m) => m.thing === id);
 			if (
 				!held ||
-				held.ref !== route.machine.ref ||
+				held.ref !== machine.machine.ref ||
 				!permitted(held) ||
-				entry(held) !== route.entry
+				entry(held) !== machine.entry
 			)
 				this.#remove(id);
 		}
+		this.#restore();
 	}
 
 	list() {
@@ -73,52 +93,156 @@ export class Routing {
 			);
 		const entry = this.#entry(held);
 		if (!entry) throw new Error("Browser machine transport unavailable");
-		let machine = this.#routes.get(id);
-		if (machine && machine.entry !== entry) {
+		let route = this.#routes.get(id);
+		if (route && route.machine.entry !== entry) {
 			this.#remove(id);
-			machine = undefined;
+			route = undefined;
 		}
-		if (!machine) {
-			machine = new BrowserMachine(held, entry, this.#context);
-			this.#routes.set(id, machine);
+		if (!route) {
+			const machine = new BrowserMachine(held, entry, this.#context);
+			route = {
+				machine,
+				own: ownBrowser(machine, config.command),
+				user: userBrowser(machine, config),
+			};
+			this.#routes.set(id, route);
 		}
-		machine.check();
-		return { machine, config };
+		route.machine.check();
+		return { ...route, config };
 	}
 
-	tabs(id: MachineId, conversation: string) {
-		const { machine, config } = this.resolve(id);
-		const pane = this.pane(id);
+	/** The browser a tab of `profile` lives in. */
+	browser(id: MachineId, profile: Profile) {
+		const route = this.resolve(id);
+		return profile === "user" ? route.user : route.own;
+	}
+
+	client(id: MachineId, profile: Profile, screencast?: { fps: number }) {
+		return new CdpClient(
+			this.browser(id, profile),
+			this.resolve(id).machine,
+			screencast,
+		);
+	}
+
+	tabs(id: MachineId, conversation: string, name: string) {
+		this.resolve(id);
 		let conversations = this.#tabs.get(id);
 		if (!conversations) this.#tabs.set(id, (conversations = new Map()));
 		let tabs = conversations.get(conversation);
 		if (!tabs) {
-			tabs = new Tabs({ config, machine, pane });
+			tabs = new Tabs({
+				check: () => this.resolve(id).machine.check(),
+				client: (profile) => this.client(id, profile),
+				allowUser: () => this.resolve(id).config.allowUser,
+				pane: this.pane(id),
+				conversation,
+			});
 			conversations.set(conversation, tabs);
 		}
+		tabs.name = name;
 		return tabs;
+	}
+
+	/** An agent's run ended, so it is no longer in any browser. */
+	leave(conversation: string) {
+		for (const pane of this.#panes.values()) pane.leave(conversation);
 	}
 
 	pane(id: MachineId) {
 		let pane = this.#panes.get(id);
 		if (!pane) {
-			pane = new PaneTabs(
-				() => ++this.#order,
-				(tab) => {
+			pane = new PaneTabs(() => ++this.#order, {
+				interrupt: (tab, by) => {
 					for (const tabs of this.#tabs.get(id)?.values() ?? [])
-						tabs.interrupt(tab);
+						tabs.interrupt(tab, by);
 				},
-			);
+				returned: (conversation, page, by) =>
+					this.returned(conversation, page, by),
+				emptied: (context) => {
+					void this.#forget(id, context);
+				},
+			});
 			this.#panes.set(id, pane);
+			pane.watch(() => this.#save());
 		}
 		return pane;
 	}
+
+	async #forget(id: MachineId, context: string) {
+		let client: CdpClient | undefined;
+		try {
+			client = this.client(id, "private");
+			await client.disposeContext(context);
+		} catch {
+			// The browser already closed, and the private space went with it.
+		} finally {
+			client?.disconnect();
+		}
+	}
+
+	#save() {
+		const tabs: SavedTabs = { ...this.#saved };
+		for (const [id, pane] of this.#panes) {
+			const saved = pane.saved();
+			if (saved.length) tabs[id] = [...(this.#saved[id] ?? []), ...saved];
+		}
+		this.changed(tabs);
+	}
+
+	restore(saved: SavedTabs) {
+		this.#saved = saved;
+		this.#restore();
+	}
+
+	#restore() {
+		if (!this.#config) return;
+		for (const id of Object.keys(this.#saved) as MachineId[]) {
+			if (!this.list().some(({ machine }) => machine === id)) continue;
+			const tabs = this.#saved[id] ?? [];
+			delete this.#saved[id];
+			void this.#reopen(id, tabs);
+		}
+	}
+
+	/** Brings back the tabs that are still open, in order. Never starts a browser. */
+	async #reopen(id: MachineId, tabs: SavedTab[]) {
+		const lists = await Promise.all(
+			(["agent", "user"] as const).map(async (profile) => {
+				const mine = tabs.some(
+					(tab) => (tab.profile === "user") === (profile === "user"),
+				);
+				if (!mine) return [];
+				let client: CdpClient | undefined;
+				try {
+					client = this.client(id, profile);
+					return await client.listTargets();
+				} catch {
+					// The browser closed meanwhile.
+					return [];
+				} finally {
+					client?.disconnect();
+				}
+			}),
+		);
+		const open = new Map(lists.flat().map((page) => [page.id, page]));
+		for (const tab of tabs) {
+			const page = open.get(tab.id);
+			if (page) this.pane(id).add(page, tab);
+		}
+	}
+
 	#remove(id: MachineId) {
 		for (const tabs of this.#tabs.get(id)?.values() ?? []) tabs.stop();
 		this.#tabs.delete(id);
-		this.#routes.get(id)?.close();
+		this.#routes.get(id)?.machine.close();
 		this.#routes.delete(id);
-		this.#panes.get(id)?.clear();
+		const pane = this.#panes.get(id);
+		if (!pane) return;
+		// The tabs stay open. Remember them for when the machine is back.
+		const saved = pane.saved();
+		if (saved.length) this.#saved[id] = saved;
+		pane.clear();
 	}
 
 	reset() {

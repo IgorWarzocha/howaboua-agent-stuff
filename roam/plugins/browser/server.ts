@@ -1,12 +1,8 @@
 // Server facet of howaboua.browser: persists `BrowserSettingsKind` configuration.
 
 import {
-	bool,
 	defineFacet,
-	int,
 	obj,
-	opt,
-	str,
 	forbidden,
 	callerKeyOf,
 } from "@earendil-works/pi-roam/v1";
@@ -20,31 +16,31 @@ import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import {
 	BrowserSettingsKind,
 	BrowserAccess,
+	BROWSER_SETTINGS,
 	DEFAULT_CDP_URL,
-	DEFAULT_SCREENCAST_FPS,
-	DEFAULT_TIMEOUT_MS,
 } from "./contract.ts";
 import { browserPlugin } from "./plugin.ts";
 
+const DEFAULTS = {
+	enabled: true,
+	allowUser: true,
+	cdpUrl: DEFAULT_CDP_URL,
+	launchCommand: "",
+	profileDirectory: "",
+};
 const SettingsValue = browserPlugin.thingValue(BrowserSettingsKind, "config", {
-	version: 1,
-	schema: obj({
-		enabled: bool(),
-		cdpUrl: str(),
-		launchCommand: opt(str()),
-		profileDirectory: opt(str()),
-		headless: opt(bool()),
-		timeoutMs: opt(int({ min: 1000, max: 120_000 })),
-		screencastFps: int({ min: 1, max: 10 }),
-	}),
-	empty: {
-		enabled: true,
-		cdpUrl: DEFAULT_CDP_URL,
-		launchCommand: "",
-		profileDirectory: "",
-		headless: false,
-		timeoutMs: DEFAULT_TIMEOUT_MS,
-		screencastFps: DEFAULT_SCREENCAST_FPS,
+	version: 2,
+	schema: obj(BROWSER_SETTINGS),
+	empty: DEFAULTS,
+	migrate(old) {
+		const saved = old as Partial<typeof DEFAULTS>;
+		return {
+			enabled: saved.enabled ?? true,
+			allowUser: true,
+			cdpUrl: saved.cdpUrl || DEFAULT_CDP_URL,
+			launchCommand: saved.launchCommand ?? "",
+			profileDirectory: saved.profileDirectory ?? "",
+		};
 	},
 });
 
@@ -93,77 +89,37 @@ export default defineFacet((host, _self) => {
 	thingServer(host, BrowserSettingsKind, {
 		values: [SettingsValue],
 		making: async ({ thing }, ctx) => {
-			await SettingsValue.start(
-				thing,
-				{
-					enabled: true,
-					cdpUrl: DEFAULT_CDP_URL,
-					launchCommand: "",
-					profileDirectory: "",
-					headless: false,
-					timeoutMs: DEFAULT_TIMEOUT_MS,
-					screencastFps: DEFAULT_SCREENCAST_FPS,
-				},
-				ctx,
-			);
+			await SettingsValue.start(thing, DEFAULTS, ctx);
 		},
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);
+			const read = <K extends keyof typeof DEFAULTS>(key: K) =>
+				self.derive([settings.value], ([value]) => value[key]);
 			return {
-				enabled: () => self.derive([settings.value], ([s]) => s.enabled),
-				cdpUrl: () => self.derive([settings.value], ([s]) => s.cdpUrl),
-				launchCommand: () =>
-					self.derive([settings.value], ([s]) => s.launchCommand ?? ""),
-				profileDirectory: () =>
-					self.derive([settings.value], ([s]) => s.profileDirectory ?? ""),
-				headless: () =>
-					self.derive([settings.value], ([s]) => s.headless ?? false),
-				timeoutMs: () =>
-					self.derive(
-						[settings.value],
-						([s]) => s.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-					),
-				screencastFps: () =>
-					self.derive([settings.value], ([s]) => s.screencastFps),
+				enabled: () => read("enabled"),
+				allowUser: () => read("allowUser"),
+				cdpUrl: () => read("cdpUrl"),
+				launchCommand: () => read("launchCommand"),
+				profileDirectory: () => read("profileDirectory"),
 				setEnabled: async ({ enabled }, ctx) => {
-					await settings.update((draft) => {
-						draft.enabled = enabled;
-						return draft;
-					}, ctx);
+					await settings.update((value) => ({ ...value, enabled }), ctx);
 					return enabled;
 				},
-				setConfig: async (input, ctx) => {
-					const clean =
-						input.cdpUrl.trim().replace(/\/+$/, "") || DEFAULT_CDP_URL;
-					let saved = {
-						cdpUrl: clean,
-						screencastFps: input.screencastFps,
-						launchCommand: "",
-						profileDirectory: "",
-						headless: false,
-						timeoutMs: DEFAULT_TIMEOUT_MS,
-					};
-					await settings.update((draft) => {
-						draft.cdpUrl = clean;
-						draft.screencastFps = input.screencastFps;
-						if (input.launchCommand !== undefined)
-							draft.launchCommand = input.launchCommand.trim();
-						if (input.profileDirectory !== undefined)
-							draft.profileDirectory = input.profileDirectory.trim();
-						if (input.headless !== undefined) draft.headless = input.headless;
-						if (input.timeoutMs !== undefined)
-							draft.timeoutMs = input.timeoutMs;
-						saved = {
-							cdpUrl: draft.cdpUrl,
-							screencastFps: draft.screencastFps,
-							launchCommand: draft.launchCommand ?? "",
-							profileDirectory: draft.profileDirectory ?? "",
-							headless: draft.headless ?? false,
-							timeoutMs: draft.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-						};
-						return draft;
-					}, ctx);
-					return saved;
+				setConfig: async (change, ctx) => {
+					const url = change.cdpUrl?.trim().replace(/\/+$/, "");
+					await settings.update(
+						(value) => ({
+							...value,
+							allowUser: change.allowUser ?? value.allowUser,
+							cdpUrl: url === undefined ? value.cdpUrl : url || DEFAULT_CDP_URL,
+							launchCommand:
+								change.launchCommand?.trim() ?? value.launchCommand,
+							profileDirectory:
+								change.profileDirectory?.trim() ?? value.profileDirectory,
+						}),
+						ctx,
+					);
+					return null;
 				},
 			};
 		},

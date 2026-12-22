@@ -3,20 +3,30 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	Menu,
-	ComputerIcon,
 	PersonIcon,
 	AutoAwesomeIcon,
 	CloseIcon,
 	PublicIcon,
+	VisibilityOffIcon,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect, useRef } from "react";
 
 import type { PaneControls, SessionTab } from "./browser-pane.tsx";
+import type { Profile } from "../contract.ts";
 import styles from "./browser.module.css";
 import { messages } from "../messages.ts";
 
-type Device = { machine: string; name: string; open: () => void };
+type Device = {
+	machine: string;
+	name: string;
+	open: (profile: Profile) => void;
+};
+const PROFILES = [
+	{ profile: "agent", label: "agentBrowser", Icon: AutoAwesomeIcon },
+	{ profile: "private", label: "privateBrowser", Icon: VisibilityOffIcon },
+	{ profile: "user", label: "userBrowser", Icon: PersonIcon },
+] as const;
 export function TabStrip({
 	tabs,
 	activeTab,
@@ -35,7 +45,6 @@ export function TabStrip({
 	useLayoutEffect(() => {
 		active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
 	}, [activeTab]);
-	const first = devices[0];
 	return (
 		<div className={styles["strip"]}>
 			<div className={styles["tabs"]}>
@@ -44,6 +53,10 @@ export function TabStrip({
 						tab.url === "about:blank"
 							? t("newTab")
 							: tab.title || tab.url || t("newTab");
+					const where = t(
+						PROFILES.find(({ profile }) => profile === tab.profile)?.label ??
+							"agentBrowser",
+					);
 					const request =
 						tab.request === "input"
 							? t("needsInput")
@@ -75,14 +88,19 @@ export function TabStrip({
 									</span>
 								) : tab.control !== "agent" ? (
 									<PersonIcon />
-								) : tab.browsing ? (
-									<AutoAwesomeIcon />
+								) : tab.agents.length ? (
+									<span
+										className={styles["present"]}
+										aria-label={t("agentHere")}
+									/>
 								) : (
 									<PublicIcon />
 								)}
 								<span className={styles["tabLabel"]}>
 									<span>{title}</span>
-									<small>{name}</small>
+									<small>
+										{devices.length > 1 ? where + " · " + name : where}
+									</small>
 								</span>
 							</button>
 							{control ? (
@@ -102,42 +120,36 @@ export function TabStrip({
 					);
 				})}
 			</div>
-			{devices.length > 1 ? (
+			{devices.length ? (
 				<Menu.Root>
 					<Menu.Trigger
-						render={
-							<IconButton title={t("newTabOn")} aria-label={t("newTabOn")} />
-						}
+						render={<IconButton title={t("newTab")} aria-label={t("newTab")} />}
 					>
 						<AddIcon />
 					</Menu.Trigger>
 					<Menu.Portal>
 						<Menu.Positioner sideOffset={4}>
 							<Menu.Popup>
-								<Menu.Group>
-									<Menu.GroupLabel>{t("newTabOn")}</Menu.GroupLabel>
-									{devices.map((device) => (
-										<Menu.Item
-											key={device.machine}
-											icon={<ComputerIcon />}
-											onClick={device.open}
-										>
-											{device.name}
-										</Menu.Item>
-									))}
-								</Menu.Group>
+								{devices.map((device) => (
+									<Menu.Group key={device.machine}>
+										<Menu.GroupLabel>
+											{devices.length > 1 ? device.name : t("newTabIn")}
+										</Menu.GroupLabel>
+										{PROFILES.map(({ profile, label, Icon }) => (
+											<Menu.Item
+												key={profile}
+												icon={<Icon />}
+												onClick={() => device.open(profile)}
+											>
+												{t(label)}
+											</Menu.Item>
+										))}
+									</Menu.Group>
+								))}
 							</Menu.Popup>
 						</Menu.Positioner>
 					</Menu.Portal>
 				</Menu.Root>
-			) : first ? (
-				<IconButton
-					aria-label={t("newTab")}
-					title={t("newTab")}
-					onClick={first.open}
-				>
-					<AddIcon />
-				</IconButton>
 			) : null}
 		</div>
 	);

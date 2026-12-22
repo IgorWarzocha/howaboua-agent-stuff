@@ -1,4 +1,4 @@
-import { BROWSER_COMMAND, BROWSER_DESCRIPTION } from "../shared/tool-copy.ts";
+import { BROWSER_COMMAND } from "../shared/tool-copy.ts";
 import {
 	agentTool,
 	described,
@@ -21,9 +21,82 @@ import type { BrowserOperation } from "../shared/browser/operation.ts";
 import { browserUsage } from "../shared/browser/usage.ts";
 import { executeBrowserOperation } from "../shared/browser/execute-operation.ts";
 import { executeBrowserBatch } from "../shared/browser/batch.ts";
+import type { AgentPresence, Profile } from "../contract.ts";
 import type { CdpClient } from "../machine/cdp-client.ts";
+import {
+	objectCenter,
+	requireElementRef,
+	withBackendObject,
+} from "../shared/cdp/actions/element.ts";
+import { sleep } from "../shared/cdp/timing.ts";
+import type { CdpConnection, ElementRefs } from "../shared/cdp/types.ts";
 import { screenshot, Results } from "./results.ts";
 import type { Tabs } from "./tabs.ts";
+
+// What people see beside the agent's cursor.
+const DOING = {
+	open: "reading",
+	find: "reading",
+	html: "reading",
+	network: "reading",
+	screenshot: "looking",
+	click: "clicking",
+	type: "typing",
+	fill: "typing",
+	press: "typing",
+	navigate: "opening",
+	wait: "waiting",
+	evaluate: "working",
+	raw: "working",
+	load_all: "working",
+} as const satisfies Record<string, AgentPresence["action"]>;
+
+/** As long as the cursor takes to glide in the pane. */
+const GLIDE_MS = 420;
+
+/** Lets a watched cursor arrive before it clicks. */
+function unhurried(cdp: CdpConnection): CdpConnection {
+	return {
+		onEvent: cdp.onEvent.bind(cdp),
+		waitForEvent: cdp.waitForEvent.bind(cdp),
+		async send(method, params, sessionId, signal) {
+			const result = await cdp.send(method, params, sessionId, signal);
+			if (
+				method === "Input.dispatchMouseEvent" &&
+				params?.["type"] === "mouseMoved"
+			)
+				await sleep(GLIDE_MS, signal);
+			return result;
+		},
+	};
+}
+
+/** Typing moves no mouse, so take the cursor to the field first. */
+async function pointAtField(
+	cdp: CdpConnection,
+	tab: string,
+	refs: ElementRefs,
+	op: BrowserOperation,
+	tabs: Tabs,
+	signal: AbortSignal,
+) {
+	if ((op.action !== "type" && op.action !== "fill") || op.id === undefined)
+		return;
+	try {
+		const { x, y } = await withBackendObject(
+			cdp,
+			tab,
+			requireElementRef(refs, op.id).backendNodeId,
+			(object) => objectCenter(cdp, tab, object, false, signal),
+			signal,
+		);
+		tabs.point(x, y);
+		await sleep(GLIDE_MS, signal);
+	} catch {
+		// The action itself reports what is wrong with the field.
+		signal.throwIfAborted();
+	}
+}
 
 // A handoff is a single session action, not a CDP command or a batch step.
 function parseRequest(input: unknown) {
@@ -31,9 +104,21 @@ function parseRequest(input: unknown) {
 	if (typeof value === "object" && value && "command" in value)
 		value = prepareBrowserInput(value).command;
 	value = decodeBrowserInput(value);
-	if (!isRecordValue(value) || value["action"] !== "request_input")
-		return parseBrowserRequest(value);
-	const { host, ref_id, ...rest } = value;
+	if (value === undefined) return { discovery: true as const };
+	if (!isRecordValue(value)) throw new Error("input must be a JSON object");
+	const { profile = "agent", ...request } = value;
+	if (profile !== "agent" && profile !== "private" && profile !== "user")
+		throw new Error("profile must be agent, private or user");
+	if (request["action"] !== "request_input") {
+		// The call that lists actions has no other field.
+		const parsed = parseBrowserRequest(
+			Object.keys(value).length ? request : value,
+		);
+		return "discovery" in parsed
+			? parsed
+			: { ...parsed, profile: profile as Profile };
+	}
+	const { host, ref_id, ...rest } = request;
 	if (
 		Object.keys(rest).length !== 1 ||
 		typeof ref_id !== "string" ||
@@ -43,6 +128,7 @@ function parseRequest(input: unknown) {
 	if (host !== undefined && (typeof host !== "string" || !host.trim()))
 		throw new Error("host must be a non-empty string");
 	return {
+		profile: profile as Profile,
 		host: host?.trim(),
 		operations: [{ action: "request_input" as const, ref_id: ref_id.trim() }],
 	};
@@ -51,16 +137,20 @@ async function execute(
 	op: BrowserOperation | { action: "request_input"; ref_id: string },
 	tabs: Tabs,
 	client: CdpClient,
+	profile: Profile,
 	signal: AbortSignal,
 ) {
 	const output = (value: Record<string, unknown>) => {
 		if (op.action === "tabs" && Array.isArray(value["tabs"]))
-			tabs.rememberListed(value["tabs"]);
+			tabs.rememberListed(value["tabs"], profile);
 		return tabs.results.output(value);
 	};
 	if (op.action === "request_input") {
 		tabs.requestInput(op.ref_id);
-		return output({ requested: op.ref_id });
+		return output({
+			requested: op.ref_id,
+			next: "Tell the user what to do and end your turn. You’ll get a message when they hand the tab back.",
+		});
 	}
 	return executeBrowserOperation<
 		ReturnType<typeof output> | ReturnType<typeof screenshot>
@@ -76,10 +166,10 @@ async function execute(
 				return ref ?? "all tabs";
 			},
 			list: (query) => tabs.list(client, signal, !!query),
-			open: (url) => tabs.open(client, url, signal),
+			open: (url) => tabs.open(client, url, profile, signal),
 			close: (ref) => tabs.close(client, ref, signal),
 			show: async (ref) => {
-				await tabs.attach(client, ref, signal);
+				await tabs.attach(client, ref, signal, "working");
 				await client.send("Page.bringToFront", {}, signal);
 				return ref;
 			},
@@ -88,11 +178,27 @@ async function execute(
 				const render = ["click", "fill", "type", "press", "load_all"].includes(
 					operation.action,
 				);
-				const elementRefs = await tabs.attach(client, ref, signal, render);
+				const elementRefs = await tabs.attach(
+					client,
+					ref,
+					signal,
+					DOING[operation.action],
+					render,
+				);
 				if (operation.action === "screenshot")
 					await client.send("Page.bringToFront", {}, signal);
+				const watched = tabs.viewed(ref);
+				if (watched)
+					await pointAtField(
+						client.connection,
+						ref,
+						elementRefs,
+						operation,
+						tabs,
+						signal,
+					);
 				return run({
-					cdp: client.connection,
+					cdp: watched ? unhurried(client.connection) : client.connection,
 					refId: ref,
 					sessionId: ref,
 					elementRefs,
@@ -116,7 +222,8 @@ export function browserTools(
 	return [
 		defineTool({
 			name: agentTool(BrowserSettingsKind.name, "browser"),
-			description: BROWSER_DESCRIPTION,
+			description:
+				"Browse the web in your own Chromium tabs, which the user can watch and take over",
 			parameters: obj(
 				{
 					command: opt(
@@ -139,13 +246,16 @@ export function browserTools(
 						...usage,
 						actions: {
 							...usage.actions,
-							tabs: "query? offset? owned_only?→session tabs; query searches all titles and URLs without sharing tabs in pane",
+							tabs: "query? offset? owned_only?→session tabs; query searches all titles and URLs in the profile's browser",
+							show: "ref_id; bring tab to the user's attention",
 							request_input:
-								"ref_id; flag session tab for human input, then explain steps in chat. Single action only",
+								"ref_id; ask the user to do something in the tab, such as sign in, then explain in chat. Single action only",
 							screenshot:
 								"ref_id id?|selector?; brings tab to foreground → JPEG image_url",
 							stop: "ref_id?; clear element IDs without closing tabs",
 						},
+						profile:
+							"With open url, start or tabs. agent (default): your own browser, stays signed in. private: forgotten when its tabs close. user: the user's logged-in browser, only when they ask or their login is needed. Refs remember theirs",
 						machines,
 						host: "Machine ID or unique name; required with multiple machines. Refs and handles stay on same machine",
 						continue: usage.continue + "; read_result: join JSON chunks",
@@ -177,13 +287,17 @@ export function browserTools(
 							"ref_id" in operation && operation.ref_id
 								? { ...operation, ref_id: tabs.resolveRef(operation.ref_id) }
 								: operation;
-						return tabs.run(
+						const ref =
 							"ref_id" in op &&
-								op.action !== "stop" &&
-								op.action !== "request_input"
+							op.action !== "stop" &&
+							op.action !== "request_input"
 								? op.ref_id
-								: undefined,
-							(client, signal) => execute(op, tabs, client, signal),
+								: undefined;
+						const profile = ref ? tabs.profile(ref) : request.profile;
+						return tabs.run(
+							profile,
+							ref,
+							(client, signal) => execute(op, tabs, client, profile, signal),
 							abortSignal,
 						);
 					},

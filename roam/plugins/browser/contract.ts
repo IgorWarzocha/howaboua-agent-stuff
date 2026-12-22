@@ -33,8 +33,33 @@ import { browserPlugin } from "./plugin.ts";
 export { messages } from "./messages.ts";
 
 export const DEFAULT_CDP_URL = "http://127.0.0.1:9222";
-export const DEFAULT_TIMEOUT_MS = 15_000;
-export const DEFAULT_SCREENCAST_FPS = 4;
+
+/**
+ * Whose browser a tab lives in: the agents' own, which stays signed in, a private
+ * space forgotten with its last tab, or the person's everyday browser.
+ */
+export const Profile = oneOf("agent", "private", "user");
+export type Profile = Static<typeof Profile>;
+
+/** An agent in a tab, from when it comes until its run ends. */
+export const AgentPresence = obj({
+	id: str(),
+	/** Empty: the main agent. */
+	name: str(),
+	action: oneOf(
+		"thinking",
+		"opening",
+		"reading",
+		"looking",
+		"clicking",
+		"typing",
+		"waiting",
+		"working",
+	),
+	pointer: union([obj({ x: num(), y: num() }), nul()]),
+	clicks: int(),
+});
+export type AgentPresence = Static<typeof AgentPresence>;
 
 export const BrowserTab = obj({
 	id: str(),
@@ -42,8 +67,16 @@ export const BrowserTab = obj({
 	url: str(),
 	order: int(),
 	control: oneOf("agent", "manual", "occupied"),
+	/** Name of the person controlling it; empty while the agent may use it. */
+	controller: str(),
 	request: oneOf("none", "control", "input"),
-	browsing: bool(),
+	profile: Profile,
+	/** Names of the agents in it. */
+	agents: arr(str()),
+	/** When its latest agent came to the browser. Grows; 0 without one. */
+	arrived: int(),
+	/** When an agent last came to this tab or asked for help in it. */
+	visited: int(),
 });
 export type BrowserTab = Static<typeof BrowserTab>;
 
@@ -56,11 +89,6 @@ export const BrowserFrame = obj({
 });
 export type BrowserFrame = Static<typeof BrowserFrame>;
 
-export const BrowserActivity = obj({
-	pointer: union([obj({ x: num(), y: num() }), nul()]),
-});
-export type BrowserActivity = Static<typeof BrowserActivity>;
-
 export const BrowserStatus = oneOf(
 	"disconnected",
 	"connecting",
@@ -69,70 +97,52 @@ export const BrowserStatus = oneOf(
 );
 export type BrowserStatus = Static<typeof BrowserStatus>;
 
+/** What the settings hold. All but `enabled` are about the person's own browser. */
+export const BROWSER_SETTINGS = {
+	enabled: bool(),
+	/** Whether agents may use the person's browser. */
+	allowUser: bool(),
+	cdpUrl: str(),
+	launchCommand: str(),
+	profileDirectory: str(),
+};
+const SETTINGS_READ = [
+	"enabled",
+	"allowUser",
+	"cdpUrl",
+	"launchCommand",
+	"profileDirectory",
+] as const;
+
 /** Browser settings kind (`howaboua.browser.settings`). */
 export const BrowserSettingsKind = browserPlugin.thing("settings", {
-	version: 1,
+	version: 2,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
-	state: {
-		enabled: bool(),
-		cdpUrl: str(),
-		launchCommand: str(),
-		profileDirectory: str(),
-		headless: bool(),
-		timeoutMs: int({ min: 1000, max: 120_000 }),
-		screencastFps: int({ min: 1, max: 10 }),
-	},
+	state: BROWSER_SETTINGS,
 	methods: {
 		setEnabled: method(obj({ enabled: bool() }), bool()),
 		setConfig: method(
 			obj({
-				cdpUrl: str({ min: 1, max: 1024 }),
-				screencastFps: int({ min: 1, max: 10 }),
+				allowUser: opt(bool()),
+				cdpUrl: opt(str({ max: 1024 })),
 				launchCommand: opt(str({ max: 1024 })),
 				profileDirectory: opt(str({ max: 256 })),
-				headless: opt(bool()),
-				timeoutMs: opt(int({ min: 1000, max: 120_000 })),
 			}),
-			obj({
-				cdpUrl: str(),
-				screencastFps: int(),
-				launchCommand: str(),
-				profileDirectory: str(),
-				headless: bool(),
-				timeoutMs: int(),
-			}),
+			nul(),
 		),
 	},
 	ticks: {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: [
-				"enabled",
-				"cdpUrl",
-				"launchCommand",
-				"profileDirectory",
-				"headless",
-				"timeoutMs",
-				"screencastFps",
-			],
+			gives: SETTINGS_READ,
 			atLeast: viewer,
 		},
 		configure: {
 			label: messages.message("tickConfigure"),
 			for: "people",
-			gives: [
-				"enabled",
-				"cdpUrl",
-				"launchCommand",
-				"profileDirectory",
-				"headless",
-				"timeoutMs",
-				"screencastFps",
-				"setEnabled",
-				"setConfig",
-			],
+			gives: [...SETTINGS_READ, "setEnabled", "setConfig"],
 			atLeast: editor,
 		},
 	},
@@ -153,7 +163,7 @@ export const BrowserAccess = browserPlugin.remote("access", {
 
 /** Worker-served live CDP browser session with screencast frame stream and input forwarding. */
 export const BrowserSession = browserPlugin.remote("session", {
-	version: 5,
+	version: 6,
 	params: {
 		session: SessionId,
 		machine: MachineId,
@@ -164,7 +174,7 @@ export const BrowserSession = browserPlugin.remote("session", {
 	state: {
 		status: whileFollowed(BrowserStatus),
 		selected: whileFollowed(str()),
-		activity: whileFollowed(union([BrowserActivity, nul()])),
+		agents: whileFollowed(arr(AgentPresence)),
 		tabs: whileFollowed(arr(BrowserTab)),
 		frame: whileFollowed(union([BrowserFrame, nul()])),
 	},
@@ -178,7 +188,7 @@ export const BrowserSession = browserPlugin.remote("session", {
 		forward: method(obj({ tabId: str() }), nul()),
 		reload: method(obj({ tabId: str() }), nul()),
 		selectTab: method(obj({ tabId: str() }), nul()),
-		newTab: method(obj({}), str()),
+		newTab: method(obj({ profile: Profile }), str()),
 		closeTab: method(obj({ tabId: str() }), nul()),
 		resize: method(
 			obj({
@@ -217,7 +227,7 @@ export const BrowserSession = browserPlugin.remote("session", {
 	},
 	ticks: {
 		read: {
-			gives: ["status", "selected", "selectTab", "activity", "tabs", "frame"],
+			gives: ["status", "selected", "selectTab", "agents", "tabs", "frame"],
 		},
 		control: {
 			gives: [
