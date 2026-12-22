@@ -11,7 +11,7 @@ const declarations = [
 
 const HOSTED_TOOLS_SECTION = "xai_hosted_tools";
 const HOSTED_TOOLS_PROMPT =
-	"Hosted web search, page browsing, and image generation are native Grok provider tools; invoke them directly, not via exec or tools.*.";
+	"Grok web search, page browsing and image generation: call directly, not via exec or tools.*";
 
 function isObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

@@ -24,7 +24,8 @@ export async function registerPulseControls(
 	const tool = defineTool({
 		name: "pulses",
 		label: "Pulses",
-		description: "Run a saved routine",
+		description:
+			"{} lists saved routines; run: filename without .md or skill:true for authoring guide",
 		parameters: PulseParameters,
 		async execute(_id, args, _signal, _update, ctx) {
 			if (!checkParameters(args))

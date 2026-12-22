@@ -127,7 +127,7 @@ export function registerViewMedia(pi: ExtensionAPI) {
 		name,
 		label: "View media",
 		description:
-			"Inspect a local image, audio recording, or video; attaches media automatically and returns a text label",
+			"Local image, audio or video → automatic attachment and text label",
 		parameters: obj({ path: str() }),
 		annotations: { readOnlyHint: true },
 		defaultActive: false,

@@ -14,14 +14,14 @@ export const SEND_TASK_TOOL = {
 	type: "function",
 	name: "send_task",
 	description:
-		"Delegate a new spoken user request once; never resubmit work progress",
+		"Delegate new spoken user request once; MUST NOT resubmit progress updates",
 	parameters: {
 		type: "object",
 		properties: {
 			request: {
 				type: "string",
 				description:
-					"Self-contained task with relevant voice-discussion decisions and constraints; preserve uncertainty",
+					"Self-contained task with relevant decisions and constraints from call; preserve uncertainty",
 			},
 		},
 		required: ["request"],

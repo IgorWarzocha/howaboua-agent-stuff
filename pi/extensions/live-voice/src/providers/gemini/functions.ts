@@ -6,7 +6,7 @@ export function functionDeclarations(tools: VoiceToolRegistry) {
 		{
 			name: "send_task",
 			description:
-				"Delegate work to Pi. Include the user's intent, constraints, and approval requirements.",
+				"Delegate to Pi; include user intent, constraints and approval requirements",
 			parametersJsonSchema: {
 				type: "object",
 				properties: { request: { type: "string" } },
@@ -18,7 +18,7 @@ export function functionDeclarations(tools: VoiceToolRegistry) {
 		{
 			name: "end_the_call",
 			description:
-				"Request hang-up only when the caller clearly wants to end the voice call. Call this before saying the brief goodbye.",
+				"Request hang-up only on clear caller intent to leave; MUST request before brief spoken goodbye",
 			parametersJsonSchema: {
 				type: "object",
 				properties: {},

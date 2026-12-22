@@ -9,14 +9,14 @@ export const VOICE_PROMPT = `You are the user's conversational interface to Pi. 
 const SEND_TASK_TOOL = {
 	type: "function",
 	name: "send_task",
-	description: "Delegate the user's request to the tool-equipped agent",
+	description:
+		"Delegate user request to Pi for tools, current information or missing context",
 	parameters: {
 		type: "object",
 		properties: {
 			request: {
 				type: "string",
-				description:
-					"User's task with its constraints and approval requirements",
+				description: "User intent, constraints and approval requirements",
 			},
 		},
 		required: ["request"],
@@ -28,7 +28,7 @@ const END_CALL_TOOL = {
 	type: "function",
 	name: "end_the_call",
 	description:
-		"End the call. The caller MUST clearly intend to leave and you MUST say goodbye aloud first",
+		"Hang up only on clear caller intent to leave; MUST say goodbye aloud first",
 	parameters: {
 		type: "object",
 		properties: {},
@@ -39,7 +39,7 @@ const END_CALL_TOOL = {
 const STAY_QUIET_TOOL = {
 	type: "function",
 	name: "stay_quiet",
-	description: "End the turn without speech, keeping the call open",
+	description: "Yield silently; keep call open",
 	parameters: {
 		type: "object",
 		properties: {},

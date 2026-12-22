@@ -14,9 +14,9 @@ export default async function sandbox(pi: ExtensionAPI): Promise<void> {
 	const tool = {
 		name: "sandbox",
 		label: "Sandbox",
-		description: "Persistent local sandboxes and app previews",
+		description: "Manage persistent local VMs and app previews",
 		parameters: obj({
-			input: opt(str({ description: "JSON action object. Omit for usage" })),
+			input: opt(str({ description: "JSON action object; omit for usage" })),
 		}),
 		prepareArguments: prepareSandboxInput,
 		async execute(

@@ -44,7 +44,7 @@ async function resolvePublicRealtimeAuth(
 					{
 						type: "function",
 						name: "web_search",
-						description: "Search the web",
+						description: "Look up current information online",
 						parameters: {
 							type: "object",
 							properties: { query: { type: "string" } },

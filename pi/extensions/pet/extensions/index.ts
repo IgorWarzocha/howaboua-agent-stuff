@@ -15,7 +15,7 @@ const PetParameters = obj(
       str({
         minLength: 1,
         maxLength: 64,
-        description: 'Reaction name, or "list" to return available names',
+        description: 'Reaction name; omit or pass "list" for names',
       }),
     ),
     note: opt(str({ minLength: 1, maxLength: 280, description: "Short visible context" })),
@@ -60,7 +60,7 @@ function registerPetRuntime(pi: ExtensionAPI, runtime: PetRuntime) {
   const tool = defineTool({
     name: "pet_show",
     label: "Pet",
-    description: "Show a named reaction on the connected Pi Pet",
+    description: "Trigger named reaction on connected Pi Pet",
     promptGuidelines: ["pet_show: sparingly; routine task activity animates automatically"],
     parameters: PetParameters,
     async execute(_toolCallId, params) {
