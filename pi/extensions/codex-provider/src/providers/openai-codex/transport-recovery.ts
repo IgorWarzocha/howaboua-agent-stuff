@@ -29,6 +29,7 @@ import {
 	codexAudioRejection,
 	CodexProtocolError,
 	codexStreamRetryAfterDeadline,
+	guardToolArgumentProgress,
 	isCodexApiError,
 	isRetryableCodexStreamError,
 	processCodexResponsesStream,
@@ -433,7 +434,11 @@ export function createCodexTransportStream<TApi extends Api>(
 						stream.push({ type: "start", partial: output });
 					}
 					await processCodexResponsesStream(
-						parseSSE(response, effectiveOptions?.signal, sseIdleTimeoutMs),
+						guardToolArgumentProgress(
+							(signal) => parseSSE(response, signal, sseIdleTimeoutMs),
+							effectiveOptions?.signal,
+							sseIdleTimeoutMs,
+						),
 						output,
 						stream,
 						model,

@@ -398,6 +398,67 @@ function extractCodexEventError(
 	};
 }
 
+// Interrupt the pending transport read, not the caller's signal. Otherwise a
+// stalled model looks like a user cancellation or a retryable disconnect.
+export async function* guardToolArgumentProgress(
+	read: (signal: AbortSignal) => AsyncIterable<StreamEventShape>,
+	caller: AbortSignal | undefined,
+	idleTimeoutMs: number | undefined,
+): AsyncIterable<StreamEventShape> {
+	const limit = Math.min(30_000, idleTimeoutMs || Infinity);
+	const stalled = new AbortController();
+	const signal = caller
+		? AbortSignal.any([caller, stalled.signal])
+		: stalled.signal;
+	const pending = new Set<number>();
+	function progressed(event: StreamEventShape): boolean {
+		const index = event["output_index"];
+		if (typeof index !== "number") return false;
+		switch (event.type) {
+			case "response.output_item.added":
+				if (
+					event.item?.type !== "function_call" &&
+					event.item?.type !== "custom_tool_call"
+				)
+					return false;
+				pending.add(index);
+				return true;
+			case "response.output_item.done":
+				return pending.delete(index);
+			case "response.function_call_arguments.delta":
+			case "response.custom_tool_call_input.delta":
+				return (
+					pending.has(index) &&
+					typeof event["delta"] === "string" &&
+					event["delta"].length > 0
+				);
+			default:
+				return false;
+		}
+	}
+
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		for await (const event of read(signal)) {
+			if (progressed(event)) {
+				clearTimeout(timer);
+				if (pending.size) timer = setTimeout(() => stalled.abort(), limit);
+			}
+			yield event;
+		}
+	} catch (error) {
+		if (stalled.signal.aborted && !caller?.aborted)
+			throw new CodexProtocolError(
+				"The model stopped sending tool arguments for " +
+					limit / 1000 +
+					" seconds. The incomplete call was not run or replayed.",
+			);
+		throw error;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 export async function* mapCodexEvents(
 	events: AsyncIterable<StreamEventShape>,
 	output?: AssistantMessage,
