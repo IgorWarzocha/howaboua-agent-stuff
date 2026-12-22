@@ -39,7 +39,7 @@ async function resetAfter(
 	answer: EntryId,
 	tail: RolloverTailMode,
 	now: number,
-	completion?: { summary?: string },
+	reason: "idle" | "completion",
 ) {
 	if ((await tx.latestEntryId(id)) !== answer) return;
 	const live = await tx.doc(LiveDoc, id);
@@ -53,19 +53,12 @@ async function resetAfter(
 	const catalog = await tx.doc(NotesState, id);
 	// The explicit request already proved round freshness before the final answer.
 	if (
-		completion
+		reason === "completion"
 			? !(await checkpointRound(tx, id, window, catalog))
 			: !(await freshForRequest(tx, id, window, catalog))
 	)
 		return;
-	const content = await handoffText(
-		tx,
-		id,
-		window,
-		catalog,
-		tail,
-		completion?.summary,
-	);
+	const content = await handoffText(tx, id, window, catalog, tail);
 	await tx.appendEntry(ResetEntry, id, {
 		head: "self",
 		model: [{ role: "user", content, timestamp: now }],
@@ -97,6 +90,7 @@ export function automaticRollover(
 							task.input.answer,
 							current.tail,
 							runtime.now(),
+							"idle",
 						);
 					return {
 						status: "terminal",
@@ -160,7 +154,14 @@ export function automaticRollover(
 					task.state.outcome.status !== "completed"
 				)
 					return;
-				await resetAfter(tx, id, end.answer, settings.tail, api.now(), pending);
+				await resetAfter(
+					tx,
+					id,
+					end.answer,
+					settings.tail,
+					api.now(),
+					"completion",
+				);
 			}, ctx);
 			if (policy().noteSaveMarkers) refreshMarkers();
 		},

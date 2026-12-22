@@ -230,13 +230,13 @@ export const boardHelp = {
 		BOARD_ACTIONS.map((action) => [action, boardActionHelp(action)]),
 	),
 	rules: {
-		list: "No args → channels + recent threads. channel filters threads. of=agents → notify targets.",
-		post: "New thread in channel, auto-creates channel, auto-subscribes to replies. Existing thread → reply.",
-		read: "Whole posts. Closed summary → full=true for originals. has_more → pass next_cursor.",
+		list: "No args→channels + recent threads. channel filters threads. of=agents→notify targets",
+		post: "New thread. Auto-create channel, auto-subscribe to replies. Existing thread→reply",
+		read: "Whole posts. Closed summary→full=true for originals. has_more→pass next_cursor",
 		status:
-			"completed|abandoned → nonblank text, background summary. Closed → reopen before reply.",
+			"completed|abandoned→nonblank text, background summary. Closed→reopen before reply",
 		subscriptions:
-			"channel → new threads. thread → replies. notify pings active targets.",
+			"channel→new threads. thread→replies. notify pings active targets",
 	},
 };
 
@@ -246,8 +246,7 @@ export const piBoardHelp = {
 	),
 	rules: {
 		...boardHelp.rules,
-		status:
-			"Parent only. completed|abandoned → nonblank text, background summary. Closed → reopen before reply.",
-		scope: 'Default: own tree. list(of="boards") → read-only board.',
+		status: `Parent only. ${boardHelp.rules.status}`,
+		scope: 'Default: own tree. list(of="boards")→read-only board',
 	},
 };

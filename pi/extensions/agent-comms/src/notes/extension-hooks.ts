@@ -130,6 +130,7 @@ export function registerNotesHooks(
 				? lifecycle.taskBoundaryReminder
 				: 0,
 			!lifecycle.fresh(ctx, lifecycle.runId),
+			lifecycle.taskCompletionRollover,
 		);
 		return reminder || checkpoint
 			? {

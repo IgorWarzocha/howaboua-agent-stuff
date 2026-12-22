@@ -5,8 +5,8 @@ import {
 	agentTool,
 	arr,
 	bool,
+	checkValue,
 	type Context,
-	int,
 	type JsonValue,
 	obj,
 	oneOf,
@@ -34,7 +34,18 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { CommsSettingsKind } from "./contract.ts";
 import { BoardNoticeEntry } from "./notices.ts";
+import {
+	BROWSE_PAGE_LIMIT,
+	browsePage,
+	jsonBytes,
+	pageCursor,
+	type PageCursor,
+	READ_BYTES,
+	textPageEnd,
+} from "./paging.ts";
 import { jsonResult } from "./result.ts";
+import { BOARD_TOPICS, communicationGuidance } from "./shared/routing.ts";
+import { ACTION_HELP, BOARD_DESCRIPTION } from "./shared/tool-copy.ts";
 
 /** Code Mode tool name for `board`. */
 export const BOARD_TOOL = agentTool(CommsSettingsKind.name, "board");
@@ -338,12 +349,13 @@ export async function registerBoardMember(
 	registry.members[agentName] = { conversationId, agentName };
 }
 
-/** Passive board section reminding agents of the discussion board. */
-export function createBoardSection() {
-	return section(
-		"board",
-		() =>
-			"board: Session discussion board for channels, threads, and passive notifications. Pass {} to inspect actions.",
+export function createBoardSection(notes: boolean) {
+	return section("board", () =>
+		[
+			communicationGuidance(notes, true),
+			"Read relevant threads. Include thread ID in assignments. " +
+				BOARD_TOPICS,
+		].join("\n"),
 	);
 }
 
@@ -420,6 +432,84 @@ function noticeText(post: Awaited<ReturnType<typeof publishBoardPost>>) {
 	return `Board post #${post.seq} (${post.threadId}): ${post.preview}`;
 }
 
+const BoardParameters = obj({
+	action: opt(
+		oneOf(
+			"channels",
+			"agents",
+			"threads",
+			"read",
+			"search",
+			"post",
+			"reply",
+			"status",
+			"subscribe",
+			"unsubscribe",
+		),
+	),
+	channel: opt(str({ max: 128 })),
+	full: opt(bool()),
+	thread: opt(str({ max: 64 })),
+	text: opt(str({ max: 65_536 })),
+	query: opt(str({ max: 500 })),
+	status: opt(oneOf("open", "completed", "abandoned")),
+	notify: opt(arr(str({ max: 128 }))),
+	cursor: opt(str({ min: 1, max: 64 })),
+});
+
+async function readThreadPage(
+	tx: Tx,
+	boardId: string,
+	posts: PostIndex[],
+	metadata: { threadId: string; channel: string; status: ThreadStatus },
+	cursor: PageCursor,
+) {
+	const out: Record<string, JsonValue>[] = [];
+	const page = { ...metadata, posts: out };
+	let remaining =
+		READ_BYTES -
+		jsonBytes({
+			...page,
+			...cursor.page(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
+		});
+	const start =
+		cursor.position === undefined
+			? 0
+			: posts.findIndex((p) => p.seq === cursor.position);
+	if (start < 0) throw new Error("Invalid or stale Board read cursor");
+	for (const p of posts.slice(start)) {
+		const { text } = await tx.doc(
+			PostText,
+			textKey(boardId, p.message_id),
+			null,
+		);
+		const offset = out.length ? 0 : cursor.offset;
+		if (offset && offset >= text.length)
+			throw new Error("Invalid Board read cursor");
+		const post = {
+			seq: p.seq,
+			messageId: p.message_id,
+			channel: p.channel_name,
+			author: publicAuthor(p),
+			createdAt: p.created_at,
+			text: text.slice(offset),
+		};
+		const size = jsonBytes(post) + (out.length ? 1 : 0);
+		if (size > remaining) {
+			// Keep whole posts together unless one cannot fit even on an empty page.
+			if (out.length) return { ...page, ...cursor.page(p.seq) };
+			const available = remaining - jsonBytes({ ...post, text: "" });
+			const end = textPageEnd(text, offset, available);
+			if (end <= offset) throw new Error("Post metadata exceeds page budget");
+			out.push({ ...post, text: text.slice(offset, end) });
+			return { ...page, ...cursor.page(p.seq, end) };
+		}
+		remaining -= size;
+		out.push(post);
+	}
+	return { ...page, ...cursor.page() };
+}
+
 /** Creates the `board` tool with passive non-swarm notices and swarm-only explicit `notify` wakes. */
 export function createBoardTool(options: {
 	boardId: () => string;
@@ -437,56 +527,60 @@ export function createBoardTool(options: {
 	const now = options.now ?? Date.now;
 	return defineTool({
 		name: BOARD_TOOL,
-		description:
-			"Session discussion board: channels, threads, read, search, post, reply, status, subscribe, unsubscribe. Pass {} for help. Outside active /swarm threads, notifications are passive only.",
-		parameters: obj({
-			action: opt(
-				oneOf(
-					"channels",
-					"agents",
-					"threads",
-					"read",
-					"search",
-					"post",
-					"reply",
-					"status",
-					"subscribe",
-					"unsubscribe",
-				),
-			),
-			channel: opt(str({ max: 128 })),
-			full: opt(bool()),
-			thread: opt(str({ max: 64 })),
-			text: opt(str({ max: 65_536 })),
-			query: opt(str({ max: 500 })),
-			status: opt(oneOf("open", "completed", "abandoned")),
-			notify: opt(arr(str({ max: 128 }))),
-			limit: opt(int({ min: 1, max: 100 })),
-		}),
+		description: `${BOARD_DESCRIPTION}. Passive notifications outside active /swarm threads. ${ACTION_HELP}`,
+		parameters: BoardParameters,
 		structuredOutputSchema: unknown(),
 		replay: "unsafe",
 		executionMode: "sequential",
 		execute: async (args, api, context) => {
+			if (checkValue(BoardParameters, args) !== undefined)
+				throw new Error("Invalid Board arguments. {}→actions+args");
 			const boardId = options.boardId();
 			const action = args.action;
+			if (
+				args.cursor !== undefined &&
+				(!action ||
+					!["agents", "channels", "threads", "read", "search"].includes(action))
+			)
+				throw new Error(
+					"cursor requires agents, channels, threads, read or search",
+				);
 			if (!action) {
 				return jsonResult({
 					boardId,
+					paging:
+						"has_more→same args + cursor:next_cursor. Read: join text by messageId",
 					actions: {
-						channels: "List channels",
-						agents: "List Board participants for notify",
-						threads: "List threads (optional channel)",
-						read: "Read a thread. Closed threads show their summary unless full:true.",
-						search: "Search posts (optional channel, query)",
-						post: "Start a thread in channel",
-						reply: "Reply to thread (optional notify on active /swarm threads)",
+						channels: "Names, creation times and post counts",
+						agents: "Board participants for notify, not all active agents",
+						threads: "Previews, status and reply counts. Optional channel",
+						read: "Closed thread→summary unless full:true",
+						search: "Recent posts. Optional channel, query",
+						post: "channel + text→new thread",
+						reply: "thread + text. Optional notify on active /swarm threads",
 						status:
-							"Main agent only. Close with completed|abandoned and a text summary, or reopen with open.",
-						subscribe: "Subscribe to channel or thread",
-						unsubscribe: "Unsubscribe from channel or thread",
+							"Main agent only. completed|abandoned + text summary→close. open→reopen",
+						subscribe: "channel→new threads, thread→replies",
+						unsubscribe: "channel or thread",
 					},
 				});
 			}
+			const cursor = pageCursor(
+				[
+					"board",
+					boardId,
+					action,
+					args.channel,
+					args.thread,
+					args.full,
+					args.query,
+				],
+				args.cursor,
+			);
+			// Listings append in insertion order. Search runs newest first, so anchor it by post sequence instead.
+			const start = (cursor.position ?? 1) - 1;
+			const listingPosition = (_: JsonValue, index: number) =>
+				start + index + 1;
 			const agentName = `/${api.conversationId}`;
 			const wakeTargets: {
 				conversationId: ConversationId;
@@ -500,24 +594,30 @@ export function createBoardTool(options: {
 					const catalog = await tx.doc(BoardCatalog);
 					const hasBoard = catalog.boards.some((b) => b.board_id === boardId);
 					switch (action) {
-						case "agents":
-							return {
-								agents: Object.keys((await tx.doc(BoardMembers)).members),
-							};
+						case "agents": {
+							const agents = Object.keys((await tx.doc(BoardMembers)).members);
+							return browsePage(
+								agents.slice(start),
+								cursor,
+								"agents",
+								listingPosition,
+							);
+						}
 						case "channels": {
-							if (!hasBoard) return { channels: [] };
+							if (!hasBoard) return { channels: [], ...cursor.page() };
 							const index = await tx.doc(BoardIndex, boardId, null);
-							return {
-								channels: index.channels.map((c) => ({
+							const channels = index.channels
+								.slice(start, start + BROWSE_PAGE_LIMIT + 1)
+								.map((c) => ({
 									name: c.name,
 									createdAt: c.created_at,
 									messages: index.posts.filter((p) => p.channel_name === c.name)
 										.length,
-								})),
-							};
+								}));
+							return browsePage(channels, cursor, "channels", listingPosition);
 						}
 						case "threads": {
-							if (!hasBoard) return { threads: [] };
+							if (!hasBoard) return { threads: [], ...cursor.page() };
 							const index = await tx.doc(BoardIndex, boardId, null);
 							const states = await tx.doc(ThreadStates, boardId, null);
 							const roots = new Map<string, PostIndex[]>();
@@ -529,7 +629,10 @@ export function createBoardTool(options: {
 								else roots.set(post.thread_id, [post]);
 							}
 							const threads: Record<string, JsonValue>[] = [];
-							for (const [tid, posts] of roots) {
+							for (const [tid, posts] of [...roots].slice(
+								start,
+								start + BROWSE_PAGE_LIMIT + 1,
+							)) {
 								const root = posts[0]!;
 								const body = await tx.doc(
 									PostText,
@@ -546,7 +649,7 @@ export function createBoardTool(options: {
 									lastActivityAt: posts.at(-1)!.created_at,
 								});
 							}
-							return { threads };
+							return browsePage(threads, cursor, "threads", listingPosition);
 						}
 						case "read": {
 							if (!args.thread) throw new Error("board read requires thread");
@@ -566,36 +669,28 @@ export function createBoardTool(options: {
 										p.message_id === state.status_message_id,
 								)
 								.sort((a, b) => a.seq - b.seq);
-							const out: Record<string, JsonValue>[] = [];
-							for (const p of posts) {
-								const body = await tx.doc(
-									PostText,
-									textKey(boardId, p.message_id),
-									null,
-								);
-								out.push({
-									seq: p.seq,
-									messageId: p.message_id,
-									channel: p.channel_name,
-									author: publicAuthor(p),
-									createdAt: p.created_at,
-									text: body.text,
-								});
-							}
-							return {
-								threadId: root.thread_id,
-								channel: root.channel_name,
-								status: state?.status ?? "open",
-								posts: out,
-							};
+							return readThreadPage(
+								tx,
+								boardId,
+								posts,
+								{
+									threadId: root.thread_id,
+									channel: root.channel_name,
+									status: state?.status ?? "open",
+								},
+								cursor,
+							);
 						}
 						case "search": {
-							if (!hasBoard) return { results: [] };
+							if (!hasBoard) return { results: [], ...cursor.page() };
 							const index = await tx.doc(BoardIndex, boardId, null);
 							const needle = args.query?.trim().toLowerCase() ?? "";
-							const limit = args.limit ?? 20;
-							const results: Record<string, JsonValue>[] = [];
+
+							const results: (Record<string, JsonValue> & { seq: number })[] =
+								[];
 							for (const p of [...index.posts].sort((a, b) => b.seq - a.seq)) {
+								if (cursor.position !== undefined && p.seq > cursor.position)
+									continue;
 								if (args.channel && p.channel_name !== args.channel) continue;
 								const body = await tx.doc(
 									PostText,
@@ -611,9 +706,9 @@ export function createBoardTool(options: {
 									author: publicAuthor(p),
 									text: body.text.slice(0, 240),
 								});
-								if (results.length >= limit) break;
+								if (results.length > BROWSE_PAGE_LIMIT) break;
 							}
-							return { results };
+							return browsePage(results, cursor, "results", (item) => item.seq);
 						}
 						case "post":
 						case "status":

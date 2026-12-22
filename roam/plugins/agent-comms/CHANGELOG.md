@@ -1,5 +1,5 @@
+# Changelog
+
 ## [0.1.0]
 
-### Added
-
-- First version.
+- Save notes, browse history, roll over context and coordinate agents on a session Board.

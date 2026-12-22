@@ -7,6 +7,11 @@ import {
 	type ExtensionContext,
 	type SessionEntry,
 } from "@earendil-works/pi-coding-agent";
+import {
+	renderPressureReminder,
+	renderTaskBoundaryReminder,
+	taskBoundaryMilestone,
+} from "../shared/reminders.js";
 import type { NotesBridge, WindowIdentity } from "./bridge.js";
 import { NOTE_RECEIPT, noteReceipt } from "./notes.js";
 import {
@@ -20,7 +25,6 @@ import { isWindowCheckpoint } from "./window-checkpoint.js";
 
 import {
 	messageWindowDetails,
-	renderTaskBoundaryReminder,
 	WINDOW_MESSAGE,
 	type WindowDetails,
 	windowDetails,
@@ -166,6 +170,7 @@ export class Windows {
 		ctx: ExtensionContext,
 		taskBoundaryReminder = 0,
 		checkpointReminder = true,
+		taskCompletionRollover = false,
 	): CustomMessageEntryDraft | undefined {
 		const { remainingTokens, contextWindow, remainingPercent } =
 			this.remaining(ctx);
@@ -188,8 +193,7 @@ export class Windows {
 			kind = undefined;
 		let taskBoundaryThreshold: number | undefined;
 		if (!kind && taskBoundaryReminder && usedTokens >= taskBoundaryReminder) {
-			const milestone =
-				Math.floor(usedTokens / taskBoundaryReminder) * taskBoundaryReminder;
+			const milestone = taskBoundaryMilestone(usedTokens, taskBoundaryReminder);
 			const lastMark =
 				this.taskBoundaryThresholds.get(this.current.currentWindowId) ?? 0;
 			const alreadyReminded =
@@ -221,8 +225,9 @@ export class Windows {
 							usedTokens,
 							contextWindow,
 							hasWindowNote(ctx.sessionManager, this.current.currentWindowId),
+							taskCompletionRollover,
 						)
-					: `<context_window_reminder>\n${kind === "urgent" ? "Urgent: " : ""}${remainingPercent}% context left; save checkpoint via notes→new_context ${kind === "urgent" ? "now, before other work" : "before continuing work"}.\n</context_window_reminder>`,
+					: renderPressureReminder(remainingPercent, kind === "urgent"),
 			display: true,
 			details: {
 				protocol: 1,

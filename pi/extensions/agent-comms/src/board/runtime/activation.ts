@@ -7,13 +7,14 @@ import {
 	BoardParameters,
 	parseBoardRequest,
 } from "../contract.js";
+import { ACTION_HELP, BOARD_DESCRIPTION } from "../../shared/tool-copy.js";
 import type { BoardRuntime } from "./coordinator.js";
 
 function createBoardTool(board: BoardRuntime) {
 	return defineTool({
 		name: "board",
 		label: "Message board",
-		description: "Shared discussions and saved board history; {}→actions+args",
+		description: `${BOARD_DESCRIPTION}. ${ACTION_HELP}`,
 		parameters: BoardParameters,
 		outputSchema: { ...obj({}, { open: true }), additionalProperties: true },
 		prepareArguments: parseBoardRequest,
@@ -55,8 +56,7 @@ export async function activateBoard(pi: ExtensionAPI, runtime: BoardRuntime) {
 				adaptToolForCodeMode(
 					{
 						...tool,
-						description:
-							"Shared discussions and saved board history; returns text",
+						description: BOARD_DESCRIPTION,
 						parameters: BoardNestedParameters,
 					},
 					{

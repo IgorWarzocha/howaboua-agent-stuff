@@ -7,6 +7,7 @@ import {
 	contextBriefingWindow,
 	recordContextBriefing,
 } from "./context-briefing.js";
+import { BOARD_TOPICS } from "../shared/routing.js";
 import { resolvePiBoardServer } from "./config.js";
 import { binding, boardMode } from "./identity.js";
 import type { BoardAdapter } from "./integration.js";
@@ -22,11 +23,7 @@ function boardBriefing(
 			: population === "empty"
 				? "Shared board available; posts=none."
 				: "Shared board status unavailable; board {}→retry read when available.";
-	return [
-		state,
-		member ? "Follow your assigned scope." : "",
-		"Channels=workstreams; threads=focused topics, not catch-alls. Reuse matching threads/channels; distinct topics→separate threads, distinct coordination needs→new channels, not task/results. Read≠subscribe; threads→replies, channels→new threads",
-	]
+	return [state, member ? "Follow your assigned scope." : "", BOARD_TOPICS]
 		.filter(Boolean)
 		.join(" ");
 }

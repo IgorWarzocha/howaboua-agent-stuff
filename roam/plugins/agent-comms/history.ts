@@ -1,5 +1,6 @@
 import {
 	agentTool,
+	checkValue,
 	int,
 	obj,
 	oneOf,
@@ -27,15 +28,42 @@ import {
 	type HarnessTool,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { CommsSettingsKind } from "./contract.ts";
+import {
+	BROWSE_PAGE_LIMIT,
+	READ_BYTES,
+	browsePage,
+	pageCursor,
+	jsonBytes,
+	textPageEnd,
+} from "./paging.ts";
 import { jsonResult } from "./result.ts";
+import { ACTION_HELP, HISTORY_DESCRIPTION } from "./shared/tool-copy.ts";
 
-export const MAX_READ_CHARS = 24_000;
+type HistoryItem = {
+	entryId: number;
+	role: "user" | "assistant";
+	snippet: string;
+};
+
+const fields = {
+	list: ["role"],
+	read: ["entryId"],
+	search: ["query", "role", "before"],
+};
+const HistoryParameters = obj({
+	action: opt(oneOf("list", "read", "search")),
+	agent: opt(str({ min: 1, max: 200 })),
+	entryId: opt(int({ min: 1, max: Number.MAX_SAFE_INTEGER })),
+	query: opt(str({ max: 500 })),
+	role: opt(oneOf("user", "assistant")),
+	before: opt(int({ min: 1, max: Number.MAX_SAFE_INTEGER })),
+	cursor: opt(str({ min: 1, max: 64 })),
+});
 
 async function rankedSearch(
 	id: ConversationId,
 	query: string,
 	before: EntryId,
-	limit: number,
 	context: Context,
 ) {
 	const bounded = withCancel(context);
@@ -47,7 +75,12 @@ async function rankedSearch(
 		return await chord(
 			async (ctx) =>
 				(await ctx.get(SearchHistory, {})).search(
-					{ conversation: conversationKey(id), query, before, limit },
+					{
+						conversation: conversationKey(id),
+						query,
+						before,
+						limit: BROWSE_PAGE_LIMIT,
+					},
 					ctx,
 				),
 			bounded.context,
@@ -66,21 +99,13 @@ export function createHistoryTool(
 ): HarnessTool {
 	return defineTool({
 		name: HISTORY_TOOL,
-		description:
-			"List, read, or search earlier conversation entries (including before compaction or handoff). Pass {} for help.",
-		parameters: obj({
-			action: opt(oneOf("list", "read", "search")),
-			agent: opt(str({ min: 1, max: 200 })),
-			entryId: opt(int({ min: 1 })),
-			offset: opt(int({ min: 0 })),
-			query: opt(str({ max: 500 })),
-			role: opt(oneOf("user", "assistant")),
-			limit: opt(int({ min: 1, max: 50 })),
-			before: opt(int({ min: 1 })),
-		}),
+		description: `${HISTORY_DESCRIPTION}, including before compaction or handoff. ${ACTION_HELP}`,
+		parameters: HistoryParameters,
 		structuredOutputSchema: unknown(),
 		replay: "safe",
 		execute: async (args, api, context) => {
+			if (checkValue(HistoryParameters, args) !== undefined)
+				throw new Error("Invalid history arguments. {}→actions+args");
 			const family = sharedAgents();
 			const canShare =
 				family && [...family.values()].includes(api.conversationId);
@@ -93,25 +118,41 @@ export function createHistoryTool(
 			if (owner === undefined) throw new Error("No such shared agent");
 			const action =
 				args.action ?? (args.query === undefined ? undefined : "search");
+			if (!action && Object.keys(args).length)
+				throw new Error("Supply history action or query. {}→actions+args");
 			if (!action) {
 				return jsonResult({
 					...(canShare
 						? {
 								agents: [...family.keys()],
-								sharing:
-									"Pass agent to read or search peer conversation history.",
+								sharing: "agent→list, read or search peer conversation",
 							}
 						: {}),
 					actions: {
-						list: "List recent user/assistant entries (optional role, limit, before)",
-						read: "Read one entry by entryId; continue with offset: nextOffset",
+						list: "Recent user/assistant entries. Optional role",
+						read: "One entry by entryId",
 						search:
-							"Literal search (role, limit, before). Ranked mode searches indexed history before the current context, max 20 hits. A role filter or no prior context uses literal search.",
+							"query. Ranked→top 20 before current context. Optional before: exclusive entry ID. Role filter, peer or no prior context→paged literal search",
 					},
+					paging: "has_more→same args + cursor:next_cursor",
 				});
 			}
-			const limit = args.limit ?? 15;
+			const unexpected = Object.keys(args).find(
+				(key) =>
+					!["action", "agent", "cursor", ...fields[action]].includes(key),
+			);
+			if (unexpected)
+				throw new Error("history " + action + " does not accept " + unexpected);
 			const query = action === "search" ? (args.query?.trim() ?? "") : "";
+			const scope = [
+				"history",
+				owner,
+				action,
+				query,
+				args.role,
+				args.entryId,
+				args.before,
+			];
 			if (action === "search" && !query)
 				throw new Error("history search requires query");
 			if (
@@ -143,21 +184,46 @@ export function createHistoryTool(
 						owner,
 						query,
 						bounds.before,
-						Math.min(limit, 20),
 						context,
 					);
-					return jsonResult({
-						items: matches.hits.map(({ entry, role, snippet }) => ({
-							entryId: entry,
-							role,
-							snippet,
-						})),
-						more: matches.more,
-						incomplete: matches.indexedThrough < bounds.through,
-						before: bounds.before,
-					});
+					const items = matches.hits.map(({ entry, role, snippet }) => ({
+						entryId: entry,
+						role,
+						snippet,
+					}));
+					// SearchHistory ranks at most 20 hits. Its before bound cannot advance rank.
+					const cursor = pageCursor(
+						[...scope, bounds.before, items.map((item) => item.entryId)],
+						args.cursor,
+					);
+					const start =
+						cursor.position === undefined
+							? 0
+							: items.findIndex((item) => item.entryId === cursor.position);
+					if (start < 0) throw new Error("Invalid ranked history cursor");
+					return jsonResult(
+						browsePage(
+							items.slice(start),
+							cursor,
+							"items",
+							(item) => item.entryId,
+							{
+								ranked_truncated: matches.more,
+								...(matches.more
+									? { hint: "Top 20 only. Set role for paged literal search" }
+									: {}),
+								incomplete: matches.indexedThrough < bounds.through,
+								before: bounds.before,
+							},
+						),
+					);
 				}
 			}
+			if (args.before !== undefined)
+				throw new Error(
+					"before requires ranked history search. Use cursor for pagination",
+				);
+			const page = pageCursor(scope, args.cursor);
 			const result = await api.commit(
 				async (tx): Promise<Record<string, JsonValue>> => {
 					if (action === "read") {
@@ -167,37 +233,39 @@ export function createHistoryTool(
 						if (!entry || entry.conversationId !== owner) {
 							throw new Error(`Entry not found: ${args.entryId}`);
 						}
-						const offset = args.offset ?? 0;
 						const body = entryText(entry);
-						const text = body.slice(offset, offset + MAX_READ_CHARS);
-						const nextOffset = offset + text.length;
+						const offset = page.position ?? 0;
+						if (offset && offset >= body.length)
+							throw new Error("Invalid history read cursor");
+						const meta = { entryId: entry.id, kind: entry.kind };
+						const available =
+							READ_BYTES -
+							jsonBytes({ ...meta, text: "", ...page.page(body.length) });
+						const end = textPageEnd(body, offset, available);
+						if (end === offset && offset < body.length)
+							throw new Error("History entry exceeds page budget");
 						return {
-							entryId: entry.id,
-							kind: entry.kind,
-							text,
-							...(nextOffset < body.length ? { nextOffset } : {}),
+							...meta,
+							text: body.slice(offset, end),
+							...page.page(end < body.length ? end : undefined),
 						};
 					}
 					const needle = query.toLowerCase();
-					const items: {
-						entryId: number;
-						role: "user" | "assistant";
-						snippet: string;
-					}[] = [];
+					const items: HistoryItem[] = [];
 					let cursor: Cursor | undefined;
 					do {
-						const page = await tx.scanEntries(
+						const batch = await tx.scanEntries(
 							{
 								conversationId: owner,
 								order: "descending",
-								...(args.before === undefined
+								...(page.position === undefined
 									? {}
-									: { maxEntryId: (args.before - 1) as EntryId }),
+									: { maxEntryId: page.position as EntryId }),
 							},
 							64,
 							cursor,
 						);
-						for (const entry of page.items) {
+						for (const entry of batch.items) {
 							if (entry.conversationId !== owner) continue;
 							const role = entryRole(entry);
 							if (!role) continue;
@@ -211,12 +279,12 @@ export function createHistoryTool(
 								role,
 								snippet: snippetOf(text, needle),
 							});
-							if (items.length >= limit) break;
+							if (items.length > BROWSE_PAGE_LIMIT) break;
 						}
-						if (items.length >= limit) break;
-						cursor = page.next;
+						if (items.length > BROWSE_PAGE_LIMIT) break;
+						cursor = batch.next;
 					} while (cursor !== undefined);
-					return { items };
+					return browsePage(items, page, "items", (item) => item.entryId);
 				},
 				context,
 			);

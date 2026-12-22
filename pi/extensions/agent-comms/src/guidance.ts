@@ -7,32 +7,11 @@ import {
 	recordContextBriefing,
 	registerContextBriefing,
 } from "./board/context-briefing.js";
+import { communicationGuidance } from "./shared/routing.js";
 import type { FeatureSettings } from "./settings-navigation.js";
 
 export interface CommsFeature extends FeatureSettings {
 	enabled(ctx: ExtensionContext): boolean;
-}
-
-/** Routing belongs here; feature carriers retain identity, recovery and navigation. */
-function communicationGuidance(notes: boolean, board: boolean): string {
-	if (!notes && !board) return "";
-	const surfaces = notes && board ? "Notes/Board" : notes ? "Notes" : "Board";
-	const recipientAccess =
-		notes && board
-			? "known recipient access to the linked surface"
-			: "known recipient access";
-	return [
-		board
-			? "Board→only findings/decisions/ownership/blockers that change peer work. Peers read directly, no parent relay. Posts can interrupt active subscribers. Only explicit notify between swarm participants on task-thread replies can wake idle peers."
-			: "",
-		notes
-			? `Notes writes don't wake peers.${board ? " Notes→recovery; link Board evidence." : ""}`
-			: "",
-		`${surfaces} access here≠recipient access. Link only with ${recipientAccess}${notes ? "; add only brief outcome/blocker; recipient reads source" : "; don't repeat"}. Otherwise self-contained actions/findings/unresolved state.`,
-		"Direct messages→assignments or urgent action only.",
-	]
-		.filter(Boolean)
-		.join(" ");
 }
 
 export function registerCommunicationGuidance(

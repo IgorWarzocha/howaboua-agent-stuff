@@ -13,7 +13,7 @@ import {
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
-import { AdvisoryEntry } from "./notices.ts";
+import { AdvisoryEntry, WindowEntry } from "./notices.ts";
 import {
 	type Conversation,
 	type ConversationId,
@@ -45,16 +45,22 @@ import {
 	type NoteSummary,
 	type RolloverTailMode,
 } from "./contract.ts";
-import { entryRole, entryText, MAX_READ_CHARS } from "./history.ts";
+import { entryRole, entryText } from "./history.ts";
 import { jsonResult } from "./result.ts";
 import { appendNoteText, compareNotesForBrowse } from "./shared/notes.ts";
+import {
+	renderPressureReminder,
+	renderTaskBoundaryReminder,
+	taskBoundaryMilestone,
+} from "./shared/reminders.ts";
+import {
+	ACTION_HELP,
+	CHECKPOINT_DESCRIPTION,
+	RESUME_DESCRIPTION,
+} from "./shared/tool-copy.ts";
 
 /** Code Mode tool name for `notes`. */
 export const NOTES_TOOL = agentTool(CommsSettingsKind.name, "notes");
-export const REMAINING_TOOL = agentTool(
-	CommsSettingsKind.name,
-	"get_context_remaining",
-);
 /** Direct model tool name for `new_context`. */
 export const NEW_CONTEXT_TOOL = "new_context";
 
@@ -116,9 +122,10 @@ const NoteFile = defineDocFamily<{ text: string }, null>({
 export const WindowState = defineDoc<{
 	window?: WindowIdentity;
 	headMarker?: EntryId;
+	startup?: EntryId;
 	idleAnswer?: EntryId;
 	savedAnswer?: EntryId;
-	completion?: { first: EntryId; task: TaskId; summary?: string };
+	completion?: { first: EntryId; task: TaskId };
 
 	taskBoundaryMilestone?: number;
 	checkpointLevel?: number;
@@ -141,6 +148,7 @@ const NoteSaveMarkerEntry = defineEntry<{
 }>("howaboua.context.note-marker");
 
 const BROWSE_LIMIT = 40;
+const MAX_READ_CHARS = 24_000;
 
 /** Validates and normalizes a virtual note path to `/notes/<relative>`. */
 function normalizeNotePath(raw: string): string {
@@ -194,6 +202,7 @@ export async function ensureWindow(
 		if (marker === undefined) delete state.headMarker;
 		else state.headMarker = marker;
 		delete state.taskBoundaryMilestone;
+		delete state.startup;
 		delete state.checkpointLevel;
 		delete state.savedAnswer;
 	}
@@ -265,48 +274,6 @@ async function callingRound(
 
 function usedTokens(usage: Usage) {
 	return usage.input + usage.cacheRead + usage.cacheWrite + usage.output;
-}
-
-export function createContextRemainingTool(): HarnessTool {
-	return defineTool({
-		name: REMAINING_TOOL,
-		description:
-			"Remaining context tokens as of the calling assistant message.",
-		parameters: obj({}),
-		structuredOutputSchema: unknown(),
-		replay: "safe",
-		execute: async (_args, api, context) => {
-			const message = await api.commit(async (tx) => {
-				const round = await callingRound(
-					tx,
-					api.conversationId,
-					await tx.task(api.taskId),
-				);
-				return round ? (await tx.entry(round))?.model?.[0] : undefined;
-			}, context);
-			const assistant = message?.role === "assistant" ? message : undefined;
-			const ref = assistant
-				? { provider: assistant.provider, modelId: assistant.model }
-				: (await api.agent(context)).model;
-			const contextWindow = ref
-				? (api.models.getModel(ref.provider, ref.modelId)?.contextWindow ?? 0)
-				: 0;
-			const usage = assistant?.usage;
-			const used = usage ? usedTokens(usage) : 0;
-			const remainingTokens =
-				contextWindow > 0 && Number.isFinite(used) && used > 0
-					? Math.max(0, contextWindow - used)
-					: null;
-			return jsonResult({
-				contextWindow,
-				remainingTokens,
-				remainingPercent:
-					remainingTokens === null
-						? null
-						: Math.round((remainingTokens / contextWindow) * 1000) / 10,
-			});
-		},
-	});
 }
 
 export async function freshForRequest(
@@ -465,8 +432,7 @@ export function createNotesTool(
 ): HarnessTool {
 	return defineTool({
 		name: NOTES_TOOL,
-		description:
-			"Persistent virtual /notes/ checkpoint store in SQLite. Actions: list, read, search, write, append, delete. Pass {} for action help.",
+		description: `${CHECKPOINT_DESCRIPTION} under /notes/. ${ACTION_HELP}`,
 		parameters: obj({
 			action: opt(oneOf("list", "read", "search", "write", "append", "delete")),
 			agent: opt(str({ min: 1, max: 200 })),
@@ -493,12 +459,12 @@ export function createNotesTool(
 						append: "Append text to note",
 						delete: "Delete note by path",
 					},
-					note: "Virtual /notes/ paths live in SQLite and survive context rollover.",
+					note: "Virtual /notes/ paths survive rollover",
 					...(canShare
 						? {
 								agents: [...family.keys()],
 								sharing:
-									"Pass agent to list, read or search peer notes. Writes are local.",
+									"agent→list, read or search peer notes. Local writes only",
 							}
 						: {}),
 				};
@@ -640,7 +606,7 @@ export async function handoffText(
 	window: WindowIdentity,
 	catalog: NotesCatalog,
 	tail: RolloverTailMode,
-	summary?: string,
+	compactionInstructions?: string,
 ) {
 	const tailLines: string[] = [];
 	if (tail !== "off") {
@@ -704,7 +670,7 @@ export async function handoffText(
 	const lines = [
 		`# Context Rollover #${nextNumber}`,
 		"",
-		summary?.trim() ||
+		compactionInstructions?.trim() ||
 			"Continuing from saved notes in the fresh context window.",
 		"",
 		"## Saved notes",
@@ -729,15 +695,17 @@ export function createNewContextTool(
 		taskCompletionRollover: false,
 	}),
 ): HarnessTool {
+	const completion = getOptions().taskCompletionRollover;
 	return defineTool({
 		name: NEW_CONTEXT_TOOL,
 		direct: true,
 		callers: ["model"],
 		description:
-			"Start a fresh context after saving notes. Call directly, not from Code Mode. Resume immediately unless task-completion rollover is enabled and you pass resume:false.",
+			"Start fresh window after saving notes. Call directly, not from Code Mode",
 		parameters: obj({
-			summary: opt(str({ max: 50_000 })),
-			resume: opt(bool()),
+			...(completion
+				? { resume: opt({ ...bool(), description: RESUME_DESCRIPTION }) }
+				: {}),
 		}),
 		replay: "unsafe",
 		execute: async (args, api, context) => {
@@ -764,11 +732,7 @@ export function createNewContextTool(
 					if (!first)
 						throw new Error("No active run for task-completion rollover.");
 					const state = await tx.doc(WindowState, api.conversationId);
-					state.completion = {
-						first,
-						task: api.taskId,
-						...(args.summary ? { summary: args.summary } : {}),
-					};
+					state.completion = { first, task: api.taskId };
 					return;
 				}
 				return handoffText(
@@ -777,7 +741,6 @@ export function createNewContextTool(
 					window,
 					catalog,
 					opts.rolloverTail,
-					args.summary,
 				);
 			}, context);
 			if (seed === undefined)
@@ -802,7 +765,71 @@ export function createNewContextTool(
 	});
 }
 
-/** Strengthened Notes guidance prompt section. */
+// Durable takes the request cut before hooks. Persist once per window and
+// project the same message into any attempt whose cut predates the entry.
+export function createWindowHook(
+	getConversation: (
+		id: ConversationId,
+		context: Context,
+	) => Promise<Conversation | undefined>,
+	nameOf: (id: ConversationId) => string | undefined,
+) {
+	return hook(GenerationTask, {
+		async beforeRequest(request, api, context) {
+			const agent = await api.agent(context);
+			if (
+				![...agent.callable, ...agent.tools].some(
+					(tool) => tool.name === NOTES_TOOL,
+				)
+			)
+				return;
+			const id = api.conversationId;
+			const conv = await getConversation(id, context);
+			if (!conv) return;
+			const message = await conv.commit(async (tx) => {
+				const now = api.now();
+				const window = await ensureWindow(tx, id, now);
+				const state = await tx.doc(WindowState, id);
+				if (state.startup !== undefined)
+					return (await tx.entry(state.startup))?.model?.[0];
+				const { files } = await tx.doc(NotesState, id);
+				const paths = [...files]
+					.sort(compareNotesForBrowse)
+					.slice(0, 5)
+					.map((f) => f.path);
+				const name = nameOf(id);
+				const content = [
+					"<context_window>",
+					"Context window " + window.number,
+					...(name ? ["Agent name: " + name] : []),
+					paths.length
+						? "Recent notes at startup: " + paths.join(", ").slice(0, 4000)
+						: "No saved notes at startup.",
+					"</context_window>",
+				].join("\n");
+				const startup = { role: "system" as const, content, timestamp: now };
+				const entry = await tx.appendEntry(WindowEntry, id, {
+					data: { number: window.number },
+					model: [startup],
+				});
+				state.startup = entry.id;
+				return startup;
+			}, context);
+			if (
+				message?.role === "system" &&
+				!request.messages.some(
+					(m) =>
+						m.role === "system" &&
+						m.timestamp === message.timestamp &&
+						m.content === message.content,
+				)
+			)
+				return { messages: [...request.messages, message] };
+		},
+	});
+}
+
+/** Stable Notes guidance, independent of the changing file catalogue. */
 export function createNotesSection(
 	getOptions: () => {
 		manual: boolean;
@@ -814,35 +841,25 @@ export function createNotesSection(
 		shareSubagentContext: false,
 	}),
 ) {
-	return section("notes", async (input, context) => {
+	return section("notes", () => {
 		const opts = getOptions();
-		const catalog = await input.read.snapshot(
-			NotesState,
-			input.conversationId,
-			context,
-		);
-		const recent = [...(catalog?.files ?? [])]
-			.sort(compareNotesForBrowse)
-			.slice(0, 5)
-			.map((f) => `- ${f.path} (${f.lines} lines, ${f.bytes} bytes)`);
 		const lines = [
-			"notes: Required checkpoint store. Rollover drops conversation; only saved /notes/ survive. Save active task state before substantive replies via write/append (relative path, content). Virtual paths only; never store repo deliverables there.",
+			"notes: Required checkpoint store. Rollover drops conversation; only saved /notes/ survive. Save active task state before substantive replies via write/append (relative path, content). Virtual paths only; never store repo deliverables there",
 			...(opts.manual
 				? [
-						"Before new_context, save via notes in the same or immediately preceding tool round. Wait for the write to succeed.",
+						"Before new_context, save via notes in the same or immediately preceding tool round. Wait for successful write",
 					]
 				: []),
 			...(opts.manual && opts.taskCompletionRollover
 				? [
-						"When the entire request is complete, you may call new_context({resume:false}) before your final reply to start the next turn in a fresh window.",
+						"Entire request complete→optional new_context({resume:false}) before final reply. Next turn starts fresh",
 					]
 				: []),
 			...(opts.shareSubagentContext
 				? [
-						"Shared notes and history: list/read/search with agent: main or an active subagent name. Writes are local.",
+						"Shared notes and history: list/read/search with agent: main or active subagent name. Local writes only",
 					]
 				: []),
-			...(recent.length > 0 ? ["Recent notes:", ...recent] : []),
 		];
 		return lines.join("\n");
 	});
@@ -850,8 +867,9 @@ export function createNotesSection(
 
 /** Checkpoint pressure and repeating task-boundary reminders. */
 export function createReminderHook(
-	getThreshold: () => number,
-	getEnabled: () => boolean,
+	getOptions: () =>
+		| { interval: number; taskCompletionRollover: boolean }
+		| undefined,
 	getConversation: (
 		id: ConversationId,
 		context: Context,
@@ -859,42 +877,54 @@ export function createReminderHook(
 	now: () => number = Date.now,
 ) {
 	return hook(GenerationTask, {
-		async afterTools(assistant, _results, api, context) {
-			const threshold = getThreshold();
-			if (!getEnabled()) return;
+		async afterTools(assistant, results, api, context) {
+			const options = getOptions();
+			if (!options || !results.length || context.abortSignal?.aborted) return;
+			const msg = (await api.entry(assistant, context))?.model?.[0];
+			if (
+				msg?.role !== "assistant" ||
+				["error", "length", "aborted"].includes(msg.stopReason)
+			)
+				return;
+			const size =
+				api.models.getModel(msg.provider, msg.model)?.contextWindow ?? 0;
+			const used = Math.min(size, usedTokens(msg.usage));
+			if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(used)) return;
+			const percent = (used / size) * 100;
+			const level = percent >= 90 ? 90 : percent >= 85 ? 85 : 0;
+			const milestone = taskBoundaryMilestone(used, options.interval);
+			if (!level && !milestone) return;
+			const agent = await api.agent(context);
+			if (
+				!agent.tools.some((tool) => tool.name === NEW_CONTEXT_TOOL) ||
+				![...agent.tools, ...agent.callable].some(
+					(tool) => tool.name === NOTES_TOOL,
+				)
+			)
+				return;
 			const conv = await getConversation(api.conversationId, context);
 			if (!conv) return;
 			await conv.commit(async (tx) => {
-				const msg = (await tx.entry(assistant))?.model?.[0];
-				if (msg?.role !== "assistant") return;
-				const used = usedTokens(msg.usage);
-				const size =
-					api.models.getModel(msg.provider, msg.model)?.contextWindow ?? 0;
-				const percent = size > 0 ? (used / size) * 100 : 0;
-				const level = percent >= 90 ? 90 : percent >= 85 ? 85 : 0;
-				const milestone =
-					threshold > 0 ? Math.floor(used / threshold) * threshold : 0;
-				if (!level && !milestone) return;
 				const window = await ensureWindow(tx, api.conversationId, now());
 				const state = await tx.doc(WindowState, api.conversationId);
-				const catalog = await tx.doc(NotesState, api.conversationId);
-				const pressure =
-					level > (state.checkpointLevel ?? 0) &&
-					!(await freshForRequest(tx, api.conversationId, window, catalog));
+				const pressure = level > (state.checkpointLevel ?? 0);
 				let text: string;
 				if (pressure) {
 					state.checkpointLevel = level;
-					text =
-						(level === 90 ? "Urgent: " : "") +
-						Math.max(0, Math.round((100 - percent) * 10) / 10) +
-						"% context left. Save a checkpoint via notes and call new_context before continuing.";
+					text = renderPressureReminder(
+						Math.round(((size - used) / size) * 1000) / 10,
+						level === 90,
+					);
 				} else {
 					if (milestone <= (state.taskBoundaryMilestone ?? 0)) return;
 					state.taskBoundaryMilestone = milestone;
-					text =
-						"~" +
-						Math.round(used / 1000) +
-						"k tokens used. Save changed state via notes. At a task boundary, call new_context after saving.";
+					const catalog = await tx.doc(NotesState, api.conversationId);
+					text = renderTaskBoundaryReminder(
+						used,
+						size,
+						catalog.lastWrite?.windowId === window.id,
+						options.taskCompletionRollover,
+					);
 				}
 				await tx.appendEntry(AdvisoryEntry, api.conversationId, {
 					data: {
@@ -903,7 +933,7 @@ export function createReminderHook(
 						...(pressure ? {} : { threshold: milestone }),
 						observedAt: now(),
 					},
-					model: [{ role: "user", content: text, timestamp: now() }],
+					model: [{ role: "system", content: text, timestamp: now() }],
 				});
 			}, context);
 		},

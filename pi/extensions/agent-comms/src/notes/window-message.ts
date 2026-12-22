@@ -245,25 +245,6 @@ export function windowMessage(
 	};
 }
 
-export function renderTaskBoundaryReminder(
-	usedTokens: number,
-	contextWindow: number,
-	hasWindowCheckpoint = false,
-): string {
-	const fmt = (tokens: number) =>
-		tokens >= 1_000_000 && tokens % 1_000_000 === 0
-			? `${tokens / 1_000_000}M`
-			: `${Math.round(tokens / 1000)}k`;
-	const checkpointLine = hasWindowCheckpoint
-		? "State changed since last save→MUST update checkpoint via notes."
-		: "No checkpoint saved in this window yet: MUST save state via notes before continuing.";
-	return `<context_window_reminder>
-~${fmt(usedTokens)}/${fmt(contextWindow)} context used. Larger context → costlier turns.
-${checkpointLine}
-When switching focus or finishing work: save notes → new_context (resume:true → continue; resume:false → all done).
-</context_window_reminder>`;
-}
-
 export const TASK_BOUNDARY_PRESETS = [
 	0, 64_000, 128_000, 250_000, 500_000, 750_000,
 ] as const;

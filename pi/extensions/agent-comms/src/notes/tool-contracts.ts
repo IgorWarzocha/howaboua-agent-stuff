@@ -16,6 +16,7 @@ import {
 	str,
 	type Validator,
 } from "@earendil-works/pi-schema";
+import { RESUME_DESCRIPTION } from "../shared/tool-copy.js";
 import type { LookupQuery } from "./bridge.js";
 import { noteResult } from "./note-result.js";
 import { internalQueryArguments, normalizeQueryInput } from "./query-input.js";
@@ -24,12 +25,10 @@ const HISTORY_ACTIONS = ["list", "read", "search"] as const;
 const HISTORY_LIST_KINDS = ["items", "windows"] as const;
 const HISTORY_ROLES = ["user", "assistant", "tool", "developer"] as const;
 
-export const NOTES_DESCRIPTION =
-	"Session notes across compactions and peers. {}→actions+args";
 export const NOTES_ROUTING_GUIDELINE =
-	"notes: Required checkpoint store. Save active task state before substantive replies via write/append (relative path, content); {} for other actions. Virtual paths only; never store repo deliverables.";
+	"notes: Required checkpoint store. Save active task state before substantive replies via write/append (relative path, content); {} for other actions. Virtual paths only; never store repo deliverables";
 export const NEW_CONTEXT_DESCRIPTION =
-	"Start fresh context window. Write or append notes first if preserving active work.";
+	"Start fresh window. To preserve active work, write or append notes first";
 
 export const NOTES_SCHEMA = NotesParameters;
 export const NOTES_NESTED_SCHEMA = NotesNestedParameters;
@@ -81,7 +80,7 @@ export function newContextSchema(
 						role: opt({
 							...oneOf(roleIds),
 							type: "string",
-							description: "Your next role in this session",
+							description: "Next role in this session",
 						}),
 					}
 				: {}),
@@ -90,8 +89,7 @@ export function newContextSchema(
 						resume: opt(
 							bool({
 								default: true,
-								description:
-									"False: entire user request complete; finish reply, then wait in fresh context. True (default): continue immediately",
+								description: RESUME_DESCRIPTION,
 							}),
 						),
 					}
@@ -239,8 +237,8 @@ export function queryHelp(
 				HISTORY_ACTIONS.map((action) => [action, historyActionHelp(action)]),
 			),
 			rules: {
-				read: "Whole item by default; window_id optional. has_more → pass next_cursor.",
-				query: "query alone → search. Copy exact IDs.",
+				read: "Whole item by default. Optional window_id. has_more→pass next_cursor",
+				query: "query alone→search. Copy exact IDs",
 			},
 		});
 	}

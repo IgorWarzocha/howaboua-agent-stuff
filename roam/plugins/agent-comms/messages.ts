@@ -4,6 +4,7 @@ import { commsPlugin } from "./plugin.ts";
 
 export const messages = commsPlugin.messages({
 	en: {
+		windowNotice: (n: number) => "Context window " + n + " · Notes and history",
 		checkpointNotice: "Checkpoint reminder",
 		boardNotice: "Board update",
 		channels: "All channels",
@@ -41,7 +42,8 @@ export const messages = commsPlugin.messages({
 		toolNotes: "Notes",
 		toolNotesLine: "Save and read checkpoints in /notes/.",
 		toolHistory: "History",
-		toolHistoryLine: "Search and read earlier conversation messages.",
+		toolHistoryLine:
+			"Search and read earlier messages. If you use Comms for history and context rollover, you can turn off Roam’s Context tools plugin.",
 		toolNewContext: "Context rollover",
 		toolNewContextLine:
 			"Start a fresh context from saved Notes with new_context.",
@@ -70,7 +72,7 @@ export const messages = commsPlugin.messages({
 			"Allow the agent to request a fresh context after its final reply.",
 		rankedHistorySearch: "Ranked history search",
 		rankedHistorySearchLine:
-			"Use Roam’s index to search messages before the current context.",
+			"Search messages before the current context by relevance. Requires Roam’s Session search plugin. Literal search works without it.",
 		noteSaveMarkers: "Note-save markers",
 		noteSaveMarkersLine:
 			"Mark the latest completed answer with a saved checkpoint.",
@@ -136,6 +138,8 @@ export const messages = commsPlugin.messages({
 		errorLabel: "Error",
 	},
 	de: {
+		windowNotice: (n: number) =>
+			"Kontextfenster " + n + " · Notizen und Verlauf",
 		checkpointNotice: "Erinnerung an den Speicherstand",
 		boardNotice: "Board-Aktualisierung",
 		channels: "Alle Kanäle",
@@ -174,7 +178,8 @@ export const messages = commsPlugin.messages({
 		toolNotes: "Notizen",
 		toolNotesLine: "Checkpoints in /notes/ speichern und lesen.",
 		toolHistory: "Verlauf",
-		toolHistoryLine: "Frühere Nachrichten durchsuchen und lesen.",
+		toolHistoryLine:
+			"Frühere Nachrichten durchsuchen und lesen. Wenn Comms Verlauf und Kontextwechsel übernimmt, kannst du Roams Plugin „Context tools“ deaktivieren.",
 		toolNewContext: "Kontext-Rollover",
 		toolNewContextLine:
 			"Mit new_context einen neuen Kontext aus gespeicherten Notizen starten.",
@@ -203,7 +208,7 @@ export const messages = commsPlugin.messages({
 			"Dem Agenten erlauben, für die Zeit nach seiner abschließenden Antwort einen neuen Kontext anzufordern.",
 		rankedHistorySearch: "Sortierte Verlaufssuche",
 		rankedHistorySearchLine:
-			"Nachrichten vor dem aktuellen Kontext über den Roam-Index durchsuchen.",
+			"Treffer aus früheren Kontexten nach Relevanz sortieren. Dafür ist Roams Plugin „Session search“ erforderlich. Die wörtliche Suche funktioniert auch ohne das Plugin.",
 		noteSaveMarkers: "Notiz-Speichermarkierungen",
 		noteSaveMarkersLine:
 			"Die letzte abgeschlossene Antwort mit gespeichertem Stand markieren.",

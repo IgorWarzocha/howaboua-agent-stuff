@@ -31,6 +31,16 @@ The stock Codex models do not advertise cache lifetimes. Sending an idle request
 - **Sharing.** Main and active subagents can read each other's Notes and history. Writes remain local. This does not provide the TUI's remote Notes backend or remote session lookup.
 - **Activation.** Roam does not implement the TUI's Notes model whitelist, role switching or Pi-specific eligibility checks. These are product differences, not established hook limitations.
 
+## Comms: nested `new_context` in Code and Notebook
+
+In Roam, save a checkpoint with `notes`, wait for success, then call `new_context` directly. With **Task-completion rollover** enabled, `resume: false` lets the agent answer first. Only a successful answer in that run qualifies.
+
+The TUI also accepts an unadvertised `tools.new_context()` inside a cell. The original `exec` call ID links the cell to its `wait` calls. All local writes in that cell must have succeeded. If the cell attempted none, the TUI checks completed predecessors in the original round or, if there were none, the preceding tool round. Immediate rollover propagates termination through PCC. `resume: false` leaves the run active for the final reply.
+
+Roam and Durable 1.10 and 1.11 preserve `callers: ["model"]`. Nested `executeTool()` resolves only `agent.callable`, which excludes `new_context`. Durable also discards nested `control.handoff` and `control.terminate`. Adding a hidden alias cannot change either rule.
+
+**Needed:** a way for an authorised cell to request rollover through the direct tool's permission checks and hooks, without granting access to other tools. The host must let PCC stop the cell and return the handoff through the active `exec` or `wait` call.
+
 ## Other host differences
 
 - **PCC:** image descriptions require an explicit model. Tool labels and detail settings affect inline activity, not Roam’s Steps display. Inside Code and Notebook, PCC runs shell commands directly. A host tool hook sees the cell, not a separate shell invocation. Command metadata after execution supports discovery, not pre-execution approval.

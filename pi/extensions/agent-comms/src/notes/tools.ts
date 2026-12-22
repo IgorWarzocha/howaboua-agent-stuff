@@ -5,6 +5,11 @@ import type {
 	ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { obj } from "@earendil-works/pi-schema";
+import {
+	ACTION_HELP,
+	CHECKPOINT_DESCRIPTION,
+	HISTORY_DESCRIPTION,
+} from "../shared/tool-copy.js";
 import type { LookupQuery, SharedNotesDetails } from "./bridge.js";
 import type { HistorySearch } from "./history-search.js";
 import type { NotesLifecycle } from "./lifecycle.js";
@@ -15,7 +20,6 @@ import type { NotesStore } from "./store.js";
 import {
 	HISTORY_SCHEMA,
 	NEW_CONTEXT_DESCRIPTION,
-	NOTES_DESCRIPTION,
 	NOTES_ROUTING_GUIDELINE,
 	NOTES_SCHEMA,
 	newContextSchema,
@@ -102,7 +106,7 @@ export function createTools(
 		{
 			name: "notes",
 			label: "notes",
-			description: NOTES_DESCRIPTION,
+			description: `${CHECKPOINT_DESCRIPTION} across compactions and peers. ${ACTION_HELP}`,
 			promptGuidelines: [NOTES_ROUTING_GUIDELINE],
 			parameters: NOTES_SCHEMA,
 			outputSchema: NOTES_OUTPUT_SCHEMA,
@@ -114,7 +118,7 @@ export function createTools(
 		{
 			name: "history",
 			label: "history",
-			description: "Search or read past conversation. {}→actions+args",
+			description: `${HISTORY_DESCRIPTION}. ${ACTION_HELP}`,
 			parameters: HISTORY_SCHEMA,
 			prepareArguments(args) {
 				return prepareHistoryArguments(args);
@@ -136,7 +140,7 @@ export function createTools(
 		{
 			name: "get_context_remaining",
 			label: "get_context_remaining",
-			description: "Remaining context tokens",
+			description: "Window size, tokens and percentage left",
 			parameters: obj({}, { open: false }),
 			async execute(_id, _input, _signal, _update, ctx) {
 				assertActive();

@@ -103,9 +103,9 @@ export const SwarmDoc = defineDoc<{ swarms: Record<string, SwarmRecord> }>({
 
 /** Guidance injected ONLY when `/swarm` is active. */
 const SWARM_GUIDANCE = [
-	"Swarm mode is active for this session.",
-	"The `swarm_state` tool is available and callable here to drive the Swarm viewer (Overview, outcome-grouped threads, workstreams, attention queue, milestones, risks, and member status/activity). Group Overview threads by outcome, never by agent.",
-	"Coordinate decisions, handoffs, and blockers on the active swarm Board thread. Explicit `notify` wakes idle swarm members; use it only when action is required.",
+	"Swarm mode active",
+	"swarm_state: Update Swarm viewer. Group Overview threads by outcome, never by agent",
+	"board: Coordinate decisions, handoffs and blockers on active swarm thread. Explicit notify wakes idle members. Only when action required",
 ].join("\n\n");
 
 const ATTENTION_RANK: Record<SwarmAttentionKind, number> = {
@@ -606,7 +606,7 @@ export function createSwarmStateTool(
 	return defineTool({
 		name: SWARM_STATE_TOOL,
 		description:
-			"Update live swarm Overview, outcome threads, workstreams, attention items, milestones, risks, and member activity for the Swarm viewer.",
+			"Read or update live Overview, outcome threads, workstreams, attention items, milestones, risks and member activity",
 		parameters: SwarmStateParameters,
 		structuredOutputSchema: unknown(),
 		replay: "unsafe",

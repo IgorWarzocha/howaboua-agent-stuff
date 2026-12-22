@@ -49,8 +49,7 @@ import {
 } from "./contract.ts";
 import { createHistoryTool, HISTORY_TOOL } from "./history.ts";
 import {
-	createContextRemainingTool,
-	REMAINING_TOOL,
+	createWindowHook,
 	createNewContextTool,
 	createNotesSection,
 	createNotesTool,
@@ -78,12 +77,12 @@ import {
 	startSwarmInTx,
 	stopSwarmInTx,
 } from "./swarm-engine.ts";
+import { PccToolPresentation } from "./shared/tool-presentation.ts";
 
 type Held = HeldThing<typeof CommsSettingsKind>;
 
 const SWITCH_OF: Readonly<Record<string, CommsSwitch>> = {
 	[NOTES_TOOL]: "notes",
-	[REMAINING_TOOL]: "notes",
 	[HISTORY_TOOL]: "history",
 	[NEW_CONTEXT_TOOL]: "new-context",
 	[BOARD_TOOL]: "board",
@@ -168,20 +167,25 @@ export default defineFacet((host, self) => {
 			hooks: [
 				auto.compact,
 				auto.after,
-				createReminderHook(
-					() => settings()?.taskBoundaryReminderTokens.value ?? 0,
-					() => {
-						const use = settings();
-						return (
-							!!use &&
-							!use.disabled.value.includes("notes") &&
-							!use.disabled.value.includes("new-context") &&
-							use.newWindowRequests.value !== "off"
-						);
-					},
+				createWindowHook(
 					getConversation,
-					Date.now,
+					(id) =>
+						[...agents].find(([, conversation]) => conversation === id)?.[0],
 				),
+				createReminderHook(() => {
+					const use = settings();
+					if (
+						!use ||
+						use.disabled.value.includes("notes") ||
+						use.disabled.value.includes("new-context") ||
+						use.newWindowRequests.value === "off"
+					)
+						return;
+					return {
+						interval: use.taskBoundaryReminderTokens.value,
+						taskCompletionRollover: use.taskCompletionRollover.value,
+					};
+				}, getConversation),
 				createBoardNoticeHook(getConversation),
 				createSwarmDetectHook({
 					sessionId,
@@ -197,7 +201,6 @@ export default defineFacet((host, self) => {
 	// Reusable tool instances (guarded per held settings thing).
 	const sharedAgents = () =>
 		(settings()?.shareSubagentContext.value ?? false) ? agents : undefined;
-	const remainingTool = createContextRemainingTool();
 	const notesTool = createNotesTool(
 		() => bumpRevision(),
 		Date.now,
@@ -208,12 +211,15 @@ export default defineFacet((host, self) => {
 		() => settings()?.rankedHistorySearch.value ?? false,
 		sharedAgents,
 	);
-	const newContextTool = createNewContextTool(Date.now, () => ({
-		rolloverTail: settings()?.rolloverTail.value ?? "off",
-		newWindowRequests: settings()?.newWindowRequests.value ?? "off",
-		taskCompletionRollover: settings()?.taskCompletionRollover.value ?? false,
-	}));
 	const swarmStateTool = createSwarmStateTool(() => bumpRevision(), agents);
+	contribute(host, commsPlugin.id("pcc-tools"), (part) => {
+		part.contribute(PccToolPresentation, {
+			[NOTES_TOOL]: { alias: "notes", exposure: "direct" },
+			[HISTORY_TOOL]: { alias: "history" },
+			[BOARD_TOOL]: { alias: "board" },
+			[swarmStateTool.name]: { alias: "swarm_state" },
+		});
+	});
 	const notesSection = createNotesSection(() => {
 		const use = settings();
 		const rollover = !!use && !use.disabled.value.includes("new-context");
@@ -223,7 +229,6 @@ export default defineFacet((host, self) => {
 			shareSubagentContext: use?.shareSubagentContext.value ?? false,
 		};
 	});
-	const boardSection = createBoardSection();
 	const swarmSection = createSwarmSection();
 
 	const boardTool = createBoardTool({
@@ -287,10 +292,15 @@ export default defineFacet((host, self) => {
 		const disabled = use.disabled.value;
 		const baseTools: HarnessTool[] = [
 			notesTool,
-			remainingTool,
 			historyTool,
 			...(use.newWindowRequests.value !== "off" && !disabled.includes("notes")
-				? [newContextTool]
+				? [
+						createNewContextTool(Date.now, () => ({
+							rolloverTail: use.rolloverTail.value,
+							newWindowRequests: use.newWindowRequests.value,
+							taskCompletionRollover: use.taskCompletionRollover.value,
+						})),
+					]
 				: []),
 			boardTool,
 		].filter((tool) => !disabled.includes(SWITCH_OF[tool.name]!));
@@ -299,7 +309,9 @@ export default defineFacet((host, self) => {
 		);
 		const prompt = [
 			...(!disabled.includes("notes") ? [notesSection] : []),
-			...(!disabled.includes("board") ? [boardSection] : []),
+			...(!disabled.includes("board")
+				? [createBoardSection(!disabled.includes("notes"))]
+				: []),
 		];
 
 		// ONLY expose `swarm_state` and `SWARM_GUIDANCE` when `/swarm` is active.

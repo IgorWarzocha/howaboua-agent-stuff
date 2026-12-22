@@ -3,6 +3,10 @@ import type {
 	ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
 import { annotateDeveloperMessage } from "../developer-message-metadata.js";
+import {
+	CHECKPOINT_DESCRIPTION,
+	HISTORY_DESCRIPTION,
+} from "../shared/tool-copy.js";
 import type { NotesActivation } from "./activation.js";
 import { registerNotesCompactionProtocol } from "./compaction-protocol.js";
 import type { NotesLifecycle } from "./lifecycle.js";
@@ -71,8 +75,8 @@ export async function registerNotesToolIntegrations(
 									...tool,
 									description:
 										tool.name === "notes"
-											? "Session notes across compactions and peers"
-											: "Search or read past conversation",
+											? `${CHECKPOINT_DESCRIPTION} across compactions and peers`
+											: HISTORY_DESCRIPTION,
 								},
 								{
 									discovery: "empty",
