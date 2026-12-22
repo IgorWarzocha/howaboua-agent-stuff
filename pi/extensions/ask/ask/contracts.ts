@@ -1,3 +1,4 @@
+import type { Prompt } from "../src/shared/prompts.js";
 import {
 	arr,
 	bool,
@@ -18,7 +19,7 @@ const ChoiceSchema = obj(
 	{ open: true },
 );
 
-const PromptSchema = obj(
+export const PromptSchema = obj(
 	{
 		title: str(),
 		body: opt(str()),
@@ -37,14 +38,16 @@ export const AskParameters = obj(
 	{ open: true },
 );
 
+export const AnswerFields = {
+	selections: opt(arr(str())),
+	other: opt(str()),
+	comment: opt(str()),
+};
+
 export type PromptChoice = Static<typeof ChoiceSchema>;
 
-export interface AskPrompt {
+export interface AskPrompt extends Prompt {
 	id: string;
-	title: string;
-	body?: string;
-	multiple: boolean;
-	choices: PromptChoice[];
 }
 
 export interface PendingAsk {

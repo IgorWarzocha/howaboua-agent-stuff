@@ -1,5 +1,6 @@
-import { HANDOFF_CHOICES, OTHER_OPTION_LABEL } from "./constants.js";
-import type { AskPrompt, AskResponse, PromptChoice } from "./contracts.js";
+import { arr, compile, obj, opt, str, union } from "@earendil-works/pi-schema";
+import type { Answer } from "../src/shared/answers.js";
+import { AnswerFields, type AskPrompt, type AskResponse } from "./contracts.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
@@ -7,41 +8,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function textContent(text: string): { type: "text"; text: string } {
 	return { type: "text", text };
-}
-
-function normalizePromptChoice(choice: unknown): PromptChoice | null {
-	if (!isRecord(choice)) return null;
-	const label =
-		typeof choice["label"] === "string" ? choice["label"].trim() : "";
-	if (!label || label === OTHER_OPTION_LABEL) return null;
-	const description =
-		typeof choice["description"] === "string"
-			? choice["description"].trim()
-			: "";
-	return { label, ...(description ? { description } : {}) };
-}
-
-function normalizePrompt(
-	input: unknown,
-	index: number,
-	handoff = false,
-): AskPrompt | null {
-	if (!isRecord(input)) return null;
-	const title = typeof input["title"] === "string" ? input["title"].trim() : "";
-	if (!title) return null;
-	const body = typeof input["body"] === "string" ? input["body"].trim() : "";
-	const choices = Array.isArray(input["choices"])
-		? input["choices"]
-				.map(normalizePromptChoice)
-				.filter((choice) => choice !== null)
-		: [];
-	return {
-		id: `p${index + 1}`,
-		title,
-		...(body ? { body } : {}),
-		multiple: input["multiple"] === true,
-		choices: handoff && choices.length === 0 ? [...HANDOFF_CHOICES] : choices,
-	};
 }
 
 const ASK_FIELDS = ["handoff", "prompts", "delivery"];
@@ -99,50 +65,39 @@ export function isAskDiscoveryInput(input: unknown): boolean {
 	);
 }
 
-export function normalizeAskInput(params: unknown): {
-	delivery: "wait" | "steer";
-	handoff: boolean;
-	prompts: AskPrompt[];
-} {
-	const input = isRecord(params) ? params : {};
-	const handoff = input["handoff"] === true;
-	const prompts = Array.isArray(input["prompts"])
-		? input["prompts"]
-				.map((prompt, index) => normalizePrompt(prompt, index, handoff))
-				.filter((prompt) => prompt !== null)
-		: [];
-	return {
-		delivery: input["delivery"] === "steer" ? "steer" : "wait",
-		handoff,
-		prompts,
-	};
-}
+const composerAnswers = compile(
+	arr(union([arr(str()), obj({ id: opt(str()), ...AnswerFields })])),
+);
 
-export function normalizeResponses(
+// The public composer callback also accepts arrays of text instead of objects.
+export function readComposerAnswers(
 	prompts: AskPrompt[],
-	responses: unknown,
-): AskResponse[] | null {
-	if (!Array.isArray(responses)) return null;
-	return prompts.map((prompt, index) => {
-		const response: unknown = responses[index];
-		const rawSelections = Array.isArray(response)
-			? response
-			: isRecord(response) && Array.isArray(response["selections"])
-				? response["selections"]
-				: [];
-		const selections = rawSelections.filter(
-			(selection): selection is string => {
-				return typeof selection === "string";
-			},
-		);
-		const comment =
-			isRecord(response) && typeof response["comment"] === "string"
-				? response["comment"].trim()
-				: "";
+	value: unknown,
+): Answer[] | null {
+	if (value === null || value === undefined) return null;
+	if (!composerAnswers.check(value))
+		throw new Error("Invalid Ask composer answers.");
+	return value.map((item, index) => {
+		const prompt = prompts[index];
+		const answer = Array.isArray(item) ? { selections: item } : item;
+		if (answer.id !== undefined && answer.id !== prompt?.id)
+			throw new Error("Provide answers in prompt order.");
+		const { selections = [], other, comment } = answer;
+		if (
+			prompt &&
+			!prompt.choices.length &&
+			selections.length === 1 &&
+			other === undefined
+		)
+			return {
+				selections: [],
+				other: selections[0]!,
+				...(comment !== undefined && { comment }),
+			};
 		return {
-			id: prompt.id,
 			selections,
-			...(comment ? { comment } : {}),
+			...(other !== undefined && { other }),
+			...(comment !== undefined && { comment }),
 		};
 	});
 }

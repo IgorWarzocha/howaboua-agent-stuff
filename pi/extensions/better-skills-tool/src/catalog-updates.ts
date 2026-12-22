@@ -30,14 +30,14 @@ function previousNames(ctx: ExtensionContext): Set<string> | undefined {
 		return new Set(names);
 }
 
-export function catalogUpdate(
+export async function catalogUpdate(
 	pi: ExtensionAPI,
 	ctx: ExtensionContext,
 	loadedSkills: readonly Skill[],
 ) {
 	let names: string[];
 	try {
-		const skills = discoverVisibleSkills({
+		const skills = await discoverVisibleSkills({
 			loadedSkills,
 			projectCwd: ctx.isProjectTrusted() ? ctx.cwd : undefined,
 		});

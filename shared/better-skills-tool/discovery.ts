@@ -1,16 +1,5 @@
-// Progressive flat + categorized skill discovery across global and project roots.
-
-import {
-	isValidSkillIdentifier,
-	parseSkillDocument,
-	validateSkill,
-} from "./frontmatter.ts";
-import {
-	expandHomePath,
-	relative,
-	resolveEnvHome,
-	type SkillFiles,
-} from "./skill-files.ts";
+import { relative, visibleEntries, type SkillFiles } from "./skill-files.ts";
+import { validateSkill } from "./skill-validation.ts";
 
 const SKILL_FILENAME = "SKILL.md";
 
@@ -24,17 +13,6 @@ export interface CatalogSkill {
 	readonly body?: string;
 }
 
-export interface DiscoveryOptions {
-	/** Custom global root path inside the conversation's execution environment; empty = auto-default. */
-	readonly globalRoot?: string;
-	/** Custom repo-level skills directory inside the conversation's execution environment; empty = `<cwd>/.pi/skills`. */
-	readonly sessionRoot?: string;
-	/** Include trusted repo-level skills (`.pi/skills` and ancestor `.agents/skills` up to `.git`). */
-	readonly includeProjectSkills: boolean;
-	/** Exclude user-level `~/.agents/skills` because other coding agents share it. */
-	readonly excludeUserAgentsSkills: boolean;
-}
-
 interface DirectoryCatalog {
 	readonly skills: CatalogSkill[];
 	readonly hiddenNames: Set<string>;
@@ -46,7 +24,7 @@ function categoryRank(category: string | undefined): number {
 	return 2;
 }
 
-function sortSkills(skills: CatalogSkill[]): CatalogSkill[] {
+export function sortSkills(skills: CatalogSkill[]): CatalogSkill[] {
 	return skills.sort(
 		(a, b) =>
 			categoryRank(a.category) - categoryRank(b.category) ||
@@ -61,10 +39,11 @@ async function loadSkill(
 	packageName: string,
 	category: string | undefined,
 	hiddenNames: Set<string>,
+	requireMatchingFolder: boolean,
 ): Promise<CatalogSkill | null | undefined> {
 	const path = await files.join(directory, SKILL_FILENAME);
 	if (!(await files.exists(path))) return undefined;
-	const document = parseSkillDocument(await files.text(path), packageName);
+	const document = await files.document(path, packageName);
 	const folder = packageName.split("/").at(-1) ?? "";
 	const name = document.frontmatter.name || folder;
 	if (document.frontmatter.disableModelInvocation) {
@@ -80,19 +59,20 @@ async function loadSkill(
 		path,
 		body: document.body,
 	};
-	validateSkill(skill, folder);
+	validateSkill(skill, requireMatchingFolder ? folder : undefined);
 	return skill;
 }
 
 async function discoverDirectoryCatalog(
 	files: SkillFiles,
 	root: string,
+	{ requireMatchingFolder, isValidCategory }: SkillRoots,
 ): Promise<DirectoryCatalog> {
 	if (!(await files.exists(root)))
 		return { skills: [], hiddenNames: new Set() };
 	const hiddenNames = new Set<string>();
 	const skills: CatalogSkill[] = [];
-	for (const entry of await files.entries(root)) {
+	for (const entry of await visibleEntries(files, root)) {
 		const directory = await files.join(root, entry.name);
 		if ((await files.kind(entry, directory)) !== "directory") continue;
 		const direct = await loadSkill(
@@ -101,17 +81,18 @@ async function discoverDirectoryCatalog(
 			entry.name,
 			undefined,
 			hiddenNames,
+			requireMatchingFolder,
 		);
 		if (direct !== undefined) {
 			if (direct) skills.push(direct);
 			continue;
 		}
-		if (!isValidSkillIdentifier(entry.name)) {
+		if (!isValidCategory(entry.name)) {
 			throw new Error(
 				`${entry.name}: category names must contain only lowercase letters, numbers, and single hyphens`,
 			);
 		}
-		for (const child of await files.entries(directory)) {
+		for (const child of await visibleEntries(files, directory)) {
 			const childDirectory = await files.join(directory, child.name);
 			if ((await files.kind(child, childDirectory)) !== "directory") continue;
 			const skill = await loadSkill(
@@ -120,6 +101,7 @@ async function discoverDirectoryCatalog(
 				`${entry.name}/${child.name}`,
 				entry.name,
 				hiddenNames,
+				requireMatchingFolder,
 			);
 			if (skill) skills.push(skill);
 		}
@@ -155,12 +137,13 @@ async function discoverProjectAgentsCatalog(
 			folder,
 			"session",
 			hiddenNames,
+			true,
 		);
 		if (skill !== undefined) {
 			if (skill) skills.push(skill);
 			return;
 		}
-		for (const entry of await files.entries(directory)) {
+		for (const entry of await visibleEntries(files, directory)) {
 			if (entry.name === "node_modules") continue;
 			const path = await files.join(directory, entry.name);
 			if ((await files.kind(entry, path)) === "directory")
@@ -196,69 +179,19 @@ async function projectAgentsSkillDirs(
 	}
 }
 
-async function resolveGlobalRoots(
-	files: SkillFiles,
-	configured: string | undefined,
-	home: string | undefined,
-	userAgentsRoot: string | undefined,
-	excludeUserAgentsSkills: boolean,
-): Promise<string[]> {
-	const trimmed = configured?.trim();
-	if (trimmed) {
-		const expanded = await expandHomePath(
-			files.env,
-			trimmed,
-			home,
-			files.context,
-		);
-		return expanded ? [await files.absolute(expanded)] : [];
-	}
-	if (!home) return [];
-	const configRoot = await files.absolute(
-		await files.join(home, ".config", "pi", "skills"),
-	);
-	const agentRoot = await files.absolute(
-		await files.join(home, ".pi", "agent", "skills"),
-	);
-	const roots: string[] = [];
-	if (await files.exists(configRoot)) roots.push(configRoot);
-	else if (await files.exists(agentRoot)) roots.push(agentRoot);
-	if (
-		!excludeUserAgentsSkills &&
-		userAgentsRoot &&
-		(await files.exists(userAgentsRoot))
-	) {
-		roots.push(userAgentsRoot);
-	}
-	return roots;
+interface SkillRoots {
+	sessionRoot: string | undefined;
+	projectCwd: string | undefined;
+	excludedAgentsRoot: string | undefined;
+	globalRoots: { root: string; recursive?: boolean }[];
+	requireMatchingFolder: boolean;
+	isValidCategory: (name: string) => boolean;
+	// Pi supplies its native ignore rules and standalone project Markdown files.
+	loadProjectSkills?: (cwd: string, roots: string[]) => DirectoryCatalog;
 }
 
-/** Discover visible skills across project and global roots, respecting precedence and hidden flags. */
-export async function discoverVisibleSkills(
-	files: SkillFiles,
-	options: DiscoveryOptions,
-): Promise<CatalogSkill[]> {
-	const home = await resolveEnvHome(files.env, files.context);
-	const cwd = await files.absolute(files.env.cwd);
-	const userAgentsRoot = home
-		? await files.absolute(await files.join(home, ".agents", "skills"))
-		: undefined;
-
-	const sessionRootRaw = options.sessionRoot?.trim();
-	const sessionRoot = options.includeProjectSkills
-		? sessionRootRaw
-			? await (async () => {
-					const expanded = await expandHomePath(
-						files.env,
-						sessionRootRaw,
-						home,
-						files.context,
-					);
-					return expanded ? files.absolute(expanded) : undefined;
-				})()
-			: await files.join(cwd, ".pi", "skills")
-		: undefined;
-
+export async function discoverCatalog(files: SkillFiles, options: SkillRoots) {
+	const { sessionRoot, projectCwd, excludedAgentsRoot, globalRoots } = options;
 	const byName = new Set<string>();
 	const byPath = new Set<string>();
 	const skills: CatalogSkill[] = [];
@@ -272,50 +205,49 @@ export async function discoverVisibleSkills(
 	};
 
 	if (sessionRoot) {
-		const sessionCatalog = await discoverDirectoryCatalog(files, sessionRoot);
+		const sessionCatalog = await discoverDirectoryCatalog(
+			files,
+			sessionRoot,
+			options,
+		);
 		for (const skill of sessionCatalog.skills)
 			await add({ ...skill, category: "session" });
 		for (const name of sessionCatalog.hiddenNames) byName.add(name);
 	}
 
-	if (options.includeProjectSkills) {
+	if (projectCwd) {
 		const roots = await projectAgentsSkillDirs(
 			files,
-			cwd,
-			options.excludeUserAgentsSkills ? userAgentsRoot : undefined,
+			projectCwd,
+			excludedAgentsRoot,
 		);
-		for (const root of roots) {
-			if (!(await files.exists(root))) continue;
-			const hiddenNames = new Set<string>();
-			for (const skill of await discoverProjectAgentsCatalog(
-				files,
-				root,
-				hiddenNames,
-			)) {
-				await add(skill);
+		if (options.loadProjectSkills) {
+			const catalog = options.loadProjectSkills(projectCwd, roots);
+			for (const skill of catalog.skills)
+				await add({ ...skill, category: "session" });
+			for (const name of catalog.hiddenNames) byName.add(name);
+		} else {
+			for (const root of roots) {
+				if (!(await files.exists(root))) continue;
+				const hiddenNames = new Set<string>();
+				for (const skill of await discoverProjectAgentsCatalog(
+					files,
+					root,
+					hiddenNames,
+				)) {
+					await add(skill);
+				}
+				// A disabled local skill also shadows less specific ancestor roots.
+				for (const name of hiddenNames) byName.add(name);
 			}
-			// A disabled local skill also shadows less specific ancestor roots.
-			for (const name of hiddenNames) byName.add(name);
 		}
 	}
-
-	const globalRoots = await resolveGlobalRoots(
-		files,
-		options.globalRoot,
-		home,
-		userAgentsRoot,
-		options.excludeUserAgentsSkills,
-	);
-	for (const root of globalRoots) {
-		const isUserAgents =
-			userAgentsRoot !== undefined && relative(userAgentsRoot, root) === "";
-		const catalog = isUserAgents
+	for (const { root, recursive } of globalRoots) {
+		const catalog = recursive
 			? await discoverProjectAgentsCatalog(files, root, new Set())
-			: (await discoverDirectoryCatalog(files, root)).skills;
-		for (const skill of catalog) {
-			await add(isUserAgents ? { ...skill, category: undefined } : skill);
-		}
+			: (await discoverDirectoryCatalog(files, root, options)).skills;
+		for (const skill of catalog)
+			await add(recursive ? { ...skill, category: undefined } : skill);
 	}
-
 	return sortSkills(skills);
 }

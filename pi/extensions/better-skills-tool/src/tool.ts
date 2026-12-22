@@ -1,7 +1,13 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { compile, obj, opt, type Static, str } from "@earendil-works/pi-schema";
-import { type LoadedSkill, runSkills } from "./catalog.js";
-import { SKILLS_COMMAND, SKILLS_DESCRIPTION } from "./shared/tool-copy.js";
+import { type LoadedSkill, discoverVisibleSkills } from "./discovery.js";
+import { localSkillFiles } from "./skill-files.js";
+import { runSkills } from "./shared/command.js";
+import {
+	SKILLS_USAGE,
+	SKILLS_COMMAND,
+	SKILLS_DESCRIPTION,
+} from "./shared/tool-copy.js";
 
 const SkillsParameters = obj({
 	command: opt(str({ description: SKILLS_COMMAND })),
@@ -39,16 +45,26 @@ export function createSkillsTool(options: SkillsToolOptions = {}) {
 			"skills: Empty call at session start. SHOULD read always-applicable and task-relevant skills before work",
 		],
 		parameters: SkillsParameters,
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			if (!checkParameters(params))
 				throw new Error(
 					"Invalid arguments. Call skills({}) to see the catalog and usage.",
 				);
-			const { output, skillReads } = runSkills(params.command ?? "", {
-				...(options.globalRoot ? { globalRoot: options.globalRoot } : {}),
-				projectCwd: ctx.isProjectTrusted() ? ctx.cwd : undefined,
-				loadedSkills: options.getLoadedSkills?.() ?? [],
-			});
+			const files = localSkillFiles(signal);
+			const { output, skillReads } = await runSkills(
+				params.command ?? "",
+				files,
+				() =>
+					discoverVisibleSkills(
+						{
+							...(options.globalRoot ? { globalRoot: options.globalRoot } : {}),
+							projectCwd: ctx.isProjectTrusted() ? ctx.cwd : undefined,
+							loadedSkills: options.getLoadedSkills?.() ?? [],
+						},
+						files,
+					),
+				SKILLS_USAGE + '\nJS: tools.skills("read <skill>")',
+			);
 			return {
 				content: [{ type: "text", text: output }],
 				details: { skillReads },

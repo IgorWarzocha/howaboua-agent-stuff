@@ -1,8 +1,13 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
+import { preparePrompts } from "../src/shared/prompts.js";
 import { ASK_DESCRIPTION, ASK_USAGE } from "../src/shared/tool-copy.js";
 import { compile, type Static } from "@earendil-works/pi-schema";
 import { Text } from "@earendil-works/pi-tui";
-import { AskParameters, type AskPrompt } from "./contracts.js";
+import {
+	AskParameters,
+	type AskPrompt,
+	type AskResponse,
+} from "./contracts.js";
 import {
 	type AskCoordinatorOptions,
 	createAskCoordinator,
@@ -11,8 +16,6 @@ import {
 	askInputProblem,
 	isAskDiscoveryInput,
 	isSteeringAskInput,
-	normalizeAskInput,
-	normalizeResponses,
 	summarizeResponses,
 	textContent,
 } from "./normalize.js";
@@ -75,16 +78,15 @@ export function createAskRuntime({
 					details: { kind: "discovery" },
 				};
 			}
-			const { delivery, handoff, prompts } = normalizeAskInput(params);
-			if (prompts.length === 0) {
-				throw new Error(
-					"At least one prompt needs a non-empty title. Call ask({}) for usage.",
-				);
-			}
+			const prepared = preparePrompts(params);
+			if ("error" in prepared) throw new Error(prepared.error);
+			const { delivery, handoff } = prepared;
+			const prompts = prepared.prompts.map((prompt, i) => ({
+				id: "p" + (i + 1),
+				...prompt,
+			}));
 			if (!askInComposer && !ctx.hasUI)
 				throw new Error("ask requires an interactive UI.");
-			if (handoff && delivery === "steer")
-				throw new Error("ask handoffs require delivery wait.");
 			if (delivery === "steer") {
 				if (!coordinator.canSteer)
 					throw new Error("ask steering delivery is unavailable.");
@@ -113,9 +115,9 @@ export function createAskRuntime({
 			const presentationSignal = signal
 				? AbortSignal.any([signal, coordinator.sessionSignal])
 				: coordinator.sessionSignal;
-			let rawResponses: unknown;
+			let responses: AskResponse[] | null;
 			try {
-				rawResponses = await coordinator.present(ctx, prompts, {
+				responses = await coordinator.present(ctx, prompts, {
 					id: toolCallId,
 					handoff,
 					signal: presentationSignal,
@@ -127,7 +129,6 @@ export function createAskRuntime({
 				coordinator.complete(toolCallId, String(error));
 				throw error;
 			}
-			const responses = normalizeResponses(prompts, rawResponses);
 			if (!responses) {
 				return {
 					content: [

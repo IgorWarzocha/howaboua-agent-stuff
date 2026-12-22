@@ -1,6 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Editor, truncateToWidth } from "@earendil-works/pi-tui";
-import type { AskPrompt, AskResponse } from "./contracts.js";
+import type { Answer } from "../src/shared/answers.js";
+import type { AskPrompt } from "./contracts.js";
 import {
 	clearCustomSelection,
 	createPromptState,
@@ -32,12 +33,12 @@ export async function askInTui(
 		steering = false,
 		signal,
 	}: { handoff?: boolean; steering?: boolean; signal?: AbortSignal } = {},
-): Promise<AskResponse[] | null> {
+): Promise<Answer[] | null> {
 	if (!ctx.hasUI || signal?.aborted) return null;
-	return await ctx.ui.custom<AskResponse[] | null>(
+	return await ctx.ui.custom<Answer[] | null>(
 		(tui, theme, kb, done) => {
 			let settled = false;
-			const finish = (result: AskResponse[] | null) => {
+			const finish = (result: Answer[] | null) => {
 				if (settled) return;
 				settled = true;
 				signal?.removeEventListener("abort", abort);
@@ -150,7 +151,6 @@ export async function askInTui(
 						isReview,
 						keybindings: kb,
 						promptStates,
-						prompts,
 						setTab,
 						state,
 					})

@@ -1,12 +1,8 @@
 // Command parser, catalog formatter, and UTF-8 bounded pagination for progressive skills.
 
 import { Buffer } from "node:buffer";
-import { REFERENCE_USAGE, SKILLS_USAGE } from "./shared/tool-copy.ts";
-import {
-	type CatalogSkill,
-	type DiscoveryOptions,
-	discoverVisibleSkills,
-} from "./discovery.ts";
+import { REFERENCE_USAGE } from "./tool-copy.ts";
+import type { CatalogSkill } from "./discovery.ts";
 import type { SkillFiles } from "./skill-files.ts";
 import {
 	readSkillPackage,
@@ -25,6 +21,7 @@ type SkillRequest =
 
 interface SkillsRequest {
 	readonly commands: SkillRequest[];
+	readonly normalized: string;
 	readonly offset: number;
 }
 
@@ -79,10 +76,12 @@ function parseRequest(input: unknown): SkillsRequest {
 		throw new Error("Empty command group. Separate read/list commands with ;");
 	}
 	const commands = groups.map(parseCommand);
-	if (Buffer.byteLength(formatCommand(commands)) > MAX_COMMAND_BYTES) {
+	// The original command must fit in the footer. The offset is not part of its budget.
+	const normalized = formatCommand(commands);
+	if (Buffer.byteLength(normalized) > MAX_COMMAND_BYTES) {
 		throw new Error(`skills command exceeds ${MAX_COMMAND_BYTES} bytes`);
 	}
-	return { commands, offset };
+	return { commands, normalized, offset };
 }
 
 function formatSkillList(
@@ -162,14 +161,9 @@ function boundedOutput(result: SkillReadOutput, request: SkillsRequest) {
 			bytes.length,
 		);
 	}
-	const command = formatCommand(request.commands);
-	const fullFooter = (end: number) =>
+	const command = request.normalized;
+	const footer = (end: number) =>
 		`\n\n---\nIncomplete: bytes ${offset}-${end} of ${bytes.length}. Continue:\n${command ? `${command} ` : ""}--offset ${end}`;
-	const footer =
-		Buffer.byteLength(fullFooter(bytes.length)) + 4 <= MAX_OUTPUT_BYTES
-			? fullFooter
-			: (end: number) =>
-					`\n\n---\nIncomplete. Append to the original command: --offset ${end}`;
 	let end = offset + MAX_OUTPUT_BYTES - Buffer.byteLength(footer(bytes.length));
 	while (end > offset && ((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
 	return page(bytes.subarray(offset, end).toString("utf8") + footer(end), end);
@@ -179,10 +173,12 @@ function boundedOutput(result: SkillReadOutput, request: SkillsRequest) {
 export async function runSkills(
 	input: unknown,
 	files: SkillFiles,
-	options: DiscoveryOptions,
+	discover: () => Promise<CatalogSkill[]>,
+	usage: string,
 ) {
 	const request = parseRequest(input);
-	const skills = await discoverVisibleSkills(files, options);
+	files.check();
+	const skills = await discover();
 	const result: SkillReadOutput = { output: "", reads: [] };
 	for (const [index, command] of request.commands.entries()) {
 		files.check();
@@ -206,7 +202,7 @@ export async function runSkills(
 		} else {
 			result.output +=
 				command.action === "discover"
-					? `command: ${SKILLS_USAGE}\nSeparate full commands with semicolons. ${REFERENCE_USAGE}\n\n${formatSkillList(skills)}`
+					? `${usage}\nSeparate full commands with semicolons. ${REFERENCE_USAGE}\n\n${formatSkillList(skills)}`
 					: `${REFERENCE_USAGE}\n\n${formatSkillList(skills, command.categories)}`;
 		}
 	}

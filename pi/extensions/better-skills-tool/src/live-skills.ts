@@ -8,7 +8,7 @@ import {
 	type ExtensionContext,
 	type Skill,
 } from "@earendil-works/pi-coding-agent";
-import { isWithin } from "./discovery.js";
+import { isWithin } from "./shared/skill-files.js";
 
 /** Refresh local additions without reloading extensions or resolving installed packages. */
 export async function liveSkills(

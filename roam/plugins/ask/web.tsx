@@ -24,10 +24,10 @@ import {
 import { useEffect } from "react";
 import { AskSettingsKind, CommandInstructions } from "./contract.ts";
 import styles from "./commands.module.css";
-import { AskForm } from "./form.tsx";
+import { AskForm } from "./inbox/form.tsx";
 import { messages } from "./messages.ts";
 import { askPlugin } from "./plugin.ts";
-import { AskRequest } from "./request.ts";
+import { AskRequest } from "./inbox/request.ts";
 
 export default defineFacet((_host, self) => {
 	composerPart(self, {

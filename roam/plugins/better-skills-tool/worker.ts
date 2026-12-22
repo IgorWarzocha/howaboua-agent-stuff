@@ -17,6 +17,7 @@ import {
 	newSkillsNotice,
 	SKILLS_COMMAND,
 	SKILLS_DESCRIPTION,
+	SKILLS_USAGE,
 } from "./shared/tool-copy.ts";
 import {
 	defineDoc,
@@ -36,16 +37,16 @@ import {
 	SessionHarness,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { MAX_OUTPUT_BYTES, runSkills } from "./catalog.ts";
+import { MAX_OUTPUT_BYTES, runSkills } from "./shared/command.ts";
 import {
 	CatalogNoticeEntry,
 	DEFAULT_SKILLS_CONFIG,
 	SKILLS_TOOL_NAME,
 	SkillsSettingsKind,
 } from "./contract.ts";
-import { discoverVisibleSkills } from "./discovery.ts";
+import { discoverVisibleSkills } from "./catalog/discovery.ts";
 import { skillsPlugin } from "./plugin.ts";
-import { SkillFiles } from "./skill-files.ts";
+import { EnvironmentSkills } from "./catalog/environment.ts";
 
 const CatalogDoc = defineDoc<{ names: string[] | null }>({
 	kind: "howaboua.skills.catalog",
@@ -113,7 +114,7 @@ export default defineFacet((host, self) => {
 
 						let names: string[];
 						try {
-							const files = new SkillFiles(env, context);
+							const files = new EnvironmentSkills(env, context);
 							const discovered = await discoverVisibleSkills(files, config);
 							names = [...new Set(discovered.map((s) => s.name))].sort();
 						} catch {
@@ -229,11 +230,12 @@ export default defineFacet((host, self) => {
 							"skills requires the conversation's filesystem environment",
 						);
 					}
-					const files = new SkillFiles(api.env, context);
+					const files = new EnvironmentSkills(api.env, context);
 					const { output, skillReads } = await runSkills(
 						args.command ?? "",
 						files,
-						snapshot,
+						() => discoverVisibleSkills(files, snapshot),
+						"command: " + SKILLS_USAGE,
 					);
 					return {
 						output: [{ type: "text" as const, text: output }],

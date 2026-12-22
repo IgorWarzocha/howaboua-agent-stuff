@@ -1,5 +1,10 @@
-import type { AskPrompt, AskResponse } from "./contracts.js";
-import { customSelectionFor } from "./state.js";
+import { AnswerFields, type AskPrompt, type AskResponse } from "./contracts.js";
+import { arr, compile, obj } from "@earendil-works/pi-schema";
+import {
+	type Answer,
+	responsesForAgent,
+	answerBatchProblem,
+} from "../src/shared/answers.js";
 
 export interface AskRequest {
 	id: string;
@@ -18,10 +23,22 @@ interface OpenRequest {
 	request: AskRequest;
 	controller: AbortController;
 	selected: boolean;
-	resolve: (response: unknown) => void;
+	resolve: (response: AskResponse[] | null) => void;
 	finish: (result: Completion) => void;
 	completion: Promise<Completion>;
 }
+
+function validatedAnswers(
+	prompts: AskPrompt[],
+	answers: Answer[],
+	source: "User" | "Main agent",
+): AskResponse[] {
+	const problem = answerBatchProblem(prompts, answers, true);
+	if (problem) throw new Error(problem);
+	return responsesForAgent(answers, source);
+}
+
+const remoteAnswers = compile(arr(obj(AnswerFields)));
 
 function parseAnswers(prompts: AskPrompt[], text: string): AskResponse[] {
 	let input: unknown;
@@ -30,54 +47,15 @@ function parseAnswers(prompts: AskPrompt[], text: string): AskResponse[] {
 	} catch {
 		throw new Error("Reply must be a JSON array of answers in prompt order");
 	}
-	if (!Array.isArray(input) || input.length !== prompts.length)
+	if (!remoteAnswers.check(input))
 		throw new Error(
-			`Provide exactly ${prompts.length} answers in prompt order`,
+			"Use answers with selections (choice labels), other or comment.",
 		);
-	return prompts.map((prompt, index) => {
-		const value: unknown = input[index];
-		if (!value || typeof value !== "object" || Array.isArray(value))
-			throw new Error(`Answer ${index + 1} must be an object`);
-		const answer = value as Record<string, unknown>;
-		if (
-			Object.keys(answer).some(
-				(key) => !["selections", "other", "comment"].includes(key),
-			) ||
-			(answer["other"] !== undefined && typeof answer["other"] !== "string") ||
-			(answer["comment"] !== undefined && typeof answer["comment"] !== "string")
-		)
-			throw new Error(`Answer ${index + 1}: use selections, other or comment`);
-		const selections = answer["selections"] ?? [];
-		if (
-			!Array.isArray(selections) ||
-			!selections.every(
-				(value): value is string =>
-					typeof value === "string" &&
-					prompt.choices.some((choice) => choice.label === value),
-			)
-		)
-			throw new Error(
-				`Answer ${index + 1}: selections must match choice labels`,
-			);
-		const selected = [...new Set(selections)];
-		if (typeof answer["other"] === "string")
-			selected.push(customSelectionFor(answer["other"]));
-		const comment =
-			typeof answer["comment"] === "string" ? answer["comment"].trim() : "";
-		if (!selected.length && !comment)
-			throw new Error(
-				`Answer ${index + 1}: supply a selection, other or comment`,
-			);
-		if (!prompt.multiple && selected.length > 1)
-			throw new Error(
-				`Answer ${index + 1} accepts only one selection or other`,
-			);
-		return {
-			id: prompt.id,
-			selections: selected,
-			...(comment ? { comment } : {}),
-		};
-	});
+	return validatedAnswers(
+		prompts,
+		input.map(({ selections = [], ...rest }) => ({ selections, ...rest })),
+		"Main agent",
+	);
 }
 
 /** Owns the race between the human panel, remote replies and session cancellation. */
@@ -92,17 +70,17 @@ export class AskRequests {
 		request: AskRequest,
 		signal?: AbortSignal,
 	): {
-		response: Promise<unknown>;
+		response: Promise<AskResponse[] | null>;
 		signal: AbortSignal;
-		select(value: unknown): void;
+		select(value: Answer[] | null): void;
 		fail(error: unknown): void;
 	} {
 		if (this.requests.has(request.id))
 			throw new Error("Ask is already pending");
-		let resolve!: (response: unknown) => void;
+		let resolve!: (response: AskResponse[] | null) => void;
 		let reject!: (error: unknown) => void;
 		let finish!: (result: Completion) => void;
-		const response = new Promise<unknown>((done, fail) => {
+		const response = new Promise<AskResponse[] | null>((done, fail) => {
 			resolve = done;
 			reject = fail;
 		});
@@ -117,10 +95,11 @@ export class AskRequests {
 			finish,
 			completion,
 		};
-		const select = (value: unknown) => {
+		const select = (value: Answer[] | null) => {
 			if (entry.selected) return;
+			const answers = value && validatedAnswers(request.prompts, value, "User");
 			entry.selected = true;
-			resolve(value);
+			resolve(answers);
 			entry.controller.abort();
 		};
 		const abort = () => select(null);

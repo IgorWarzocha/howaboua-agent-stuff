@@ -1,3 +1,5 @@
+import { isValidSkillIdentifier } from "./skill-validation.ts";
+
 export const SKILLS_DESCRIPTION = "Load skill instructions and references";
 export const SKILLS_COMMAND = "list | read <skill>";
 export const SKILLS_USAGE =
@@ -7,10 +9,7 @@ export const REFERENCE_USAGE =
 
 // Malformed frontmatter and bulk installs never enter developer instructions inline.
 export function newSkillsNotice(added: readonly string[]) {
-	return added.length <= 12 &&
-		added.every(
-			(name) => name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name),
-		)
+	return added.length <= 12 && added.every(isValidSkillIdentifier)
 		? "New skills: " + added.join(", ")
 		: "New skills available. Empty call for updated catalog";
 }

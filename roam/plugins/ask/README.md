@@ -4,7 +4,7 @@ Ask collects independent answers in one Pi Roam Inbox request. Each prompt has a
 
 Eligible participants can answer. The first answer settles the request. Anyone who can read the conversation may see the reply.
 
-In PCC Code and Notebook modes, use `tools.ask({ prompts })` when listed by `api()`. If another tool shares the short name, use `tools.howaboua__ask__settings__ask({ prompts })`. Each choice has a `label` and an optional `description`. For a single question that needs only a written reply or one choice, Roam’s built-in `pi__things__workspace__ask` returns a receipt immediately.
+In PCC Code and Notebook modes, use `tools.ask({ prompts })` when listed by `api()`. If another tool shares the short name, use `tools.howaboua__ask__settings__ask({ prompts })`. Each choice has a `label` and an optional `description`. Titles and labels must be nonblank. Use distinct labels within each prompt and leave `Other/rephrase` to Ask. For a single question that needs only a written reply or one choice, Roam’s built-in `pi__things__workspace__ask` returns a receipt immediately.
 
 - **Wait** (default): the tool returns your answers in prompt order. Declining dismisses the request. Stopping a waiting call withdraws its open request. A native Roam wait can resume after a worker restart. PCC Code and Notebook cells cannot replay safely, so a restart abandons their nested waits.
 - **Steer** (`delivery: "steer"`): the agent can keep working. Your answers reach the same conversation at its next turn boundary, even after the worker restarts.

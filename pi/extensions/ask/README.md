@@ -22,6 +22,8 @@ When [Pi Codex](https://www.npmjs.com/package/@howaboua/pi-codex-conversion) 5.3
 
 The agent can present several independently decidable prompts in one tabbed panel. Each prompt supports a short title, supporting evidence, one or more choices, free text, and an optional comment. Review findings become one prompt each, so you can fix, defer, or reject them without translating a wall of prose back into instructions.
 
+Each prompt needs a nonblank title. Give choices distinct nonblank labels and leave `Other/rephrase` to Ask. Answer every prompt with a choice, a written response, a rephrase request or a comment.
+
 Questions wait for your response by default. When the agent can continue useful reversible work, it can use `delivery: "steer"` instead. The tool then returns immediately, keeps the same panel open, and delivers your eventual response as steering at the next safe boundary. An active Pi Codex Responses adapter sends the answer with the developer role; other setups receive an ordinary user steering message. Pending steering questions survive session reloads.
 
 For work only you can complete, such as sign-in, authorization, hardware access, or another manual step, the agent can open a handoff and wait until you mark it done or unable to complete.
@@ -54,7 +56,7 @@ The panel uses Pi's active keybindings. The defaults are:
 
 - `Up` / `Down`: move through choices, free text, and comments
 - `Enter`: choose or edit the focused item, or save an edit
-- `Left` / `Right`: move between prompts and the review tab
+- `Left` / `Right`: move between prompts and the review tab. Submitting an incomplete review returns to the first unanswered prompt
 - `Tab`: advance, using `Other/rephrase` when the current prompt is unanswered
 - `Esc`: dismiss the panel
 

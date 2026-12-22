@@ -32,13 +32,19 @@ import {
 	type Supervisor,
 	SupervisorReply,
 } from "./supervision.ts";
-import { askPlugin } from "./plugin.ts";
+import { responsesForAgent } from "../shared/answers.ts";
+import { askPlugin } from "../plugin.ts";
 import {
 	type Answer,
 	askAnswer,
 	type AskInput,
 	AskRequest,
+	validateAnswer,
 } from "./request.ts";
+
+function isAnswer(value: unknown): value is Answer {
+	return checkValue(askAnswer, value) === undefined;
+}
 
 function result(
 	input: AskInput,
@@ -54,23 +60,11 @@ function result(
 			status: value.status,
 			dismissed: value.status === "declined",
 		};
-	if (checkValue(askAnswer, value.result) !== undefined)
-		throw new Error("Invalid Ask settlement.");
-	const answer = value.result as Answer;
-	const responses = answer.responses.map(
-		({ selections, other, comment }, index) => ({
-			id: "p" + (index + 1),
-			selections:
-				other === undefined
-					? selections
-					: [
-							...selections,
-							other.trim() ||
-								(fromMain ? "Main agent" : "User") +
-									" asked for rephrase, split, or follow-up.",
-						],
-			...(comment?.trim() ? { comment: comment.trim() } : {}),
-		}),
+	if (!isAnswer(value.result)) throw new Error("Invalid Ask settlement.");
+	validateAnswer(input, value.result);
+	const responses = responsesForAgent(
+		value.result.responses,
+		fromMain ? "Main agent" : "User",
 	);
 	return { kind, id, responses, ...(fromMain ? { answeredBy: "main" } : {}) };
 }

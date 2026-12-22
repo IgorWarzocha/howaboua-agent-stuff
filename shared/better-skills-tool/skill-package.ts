@@ -1,14 +1,12 @@
-// Skill package inventory, scoped reference resolution, and read receipt tracking.
-
 import { Buffer } from "node:buffer";
 import type { CatalogSkill } from "./discovery.ts";
-import { parseSkillDocument, validateSkill } from "./frontmatter.ts";
+import { validateSkill } from "./skill-validation.ts";
+import { isAbsolute, isWithin, type SkillFiles } from "./skill-files.ts";
 import {
-	isAbsolute,
-	isWithin,
-	relative,
-	type SkillFiles,
-} from "./skill-files.ts";
+	inventory,
+	type ReferenceEntry,
+	type PackageFileCache,
+} from "./skill-inventory.ts";
 
 export type SkillRead = {
 	readonly name: string;
@@ -22,26 +20,13 @@ export interface SkillReadOutput {
 	reads: { read: SkillRead; start: number; end: number }[];
 }
 
-interface ReferenceEntry {
-	readonly reference: string;
-	readonly qualified: string;
-	readonly path: string;
-}
-
-interface SkillReferenceIndex {
-	readonly byQualified: Map<string, ReferenceEntry>;
-	readonly byShort: Map<string, ReferenceEntry>;
-}
-
+type ReferenceSelection = ReferenceEntry & {
+	readonly kind: "reference";
+	readonly skill: CatalogSkill;
+};
 type ReadSelection =
 	| { readonly kind: "skill"; readonly skill: CatalogSkill }
-	| ({
-			readonly kind: "reference";
-			readonly skill: CatalogSkill;
-	  } & ReferenceEntry);
-
-type PackageFileCache = Map<CatalogSkill, string[]>;
-type ReferenceCatalog = Map<CatalogSkill, SkillReferenceIndex>;
+	| ReferenceSelection;
 
 function withoutMarkdownSuffix(name: string): string {
 	return name.replace(/\.md$/i, "");
@@ -96,124 +81,14 @@ async function isOwnSkillDocument(
 	);
 }
 
-async function getPackageFiles(
-	skill: CatalogSkill,
-	files: SkillFiles,
-	cache: PackageFileCache,
-): Promise<string[]> {
-	const cached = cache.get(skill);
-	if (cached) return cached;
-	const root = await files.canonical(skill.directory);
-	const paths: string[] = [];
-	const visited = new Set<string>();
-
-	async function listAssetEntries(directory: string): Promise<void> {
-		for (const entry of await files.entries(directory)) {
-			const path = await files.join(directory, entry.name);
-			if (!(await files.kind(entry, path))) continue;
-			const realPath = await files.optionalCanonical(path);
-			if (realPath && isWithin(root, realPath)) paths.push(path);
-		}
-	}
-
-	async function visit(directory: string): Promise<void> {
-		const realDirectory = await files.canonical(directory);
-		if (!isWithin(root, realDirectory) || visited.has(realDirectory)) return;
-		visited.add(realDirectory);
-		for (const entry of await files.entries(directory)) {
-			const path = await files.join(directory, entry.name);
-			const kind = await files.kind(entry, path);
-			if (!kind) continue;
-			const realPath = await files.optionalCanonical(path);
-			if (!realPath || !isWithin(root, realPath)) continue;
-			if (kind === "directory") {
-				if (entry.name === "node_modules") continue;
-				if (directory === skill.directory && entry.name === "assets")
-					await listAssetEntries(path);
-				else await visit(path);
-			} else {
-				paths.push(path);
-			}
-		}
-	}
-
-	await visit(skill.directory);
-	paths.sort((a, b) =>
-		a === skill.path ? -1 : b === skill.path ? 1 : a.localeCompare(b),
-	);
-	cache.set(skill, paths);
-	return paths;
-}
-
-async function referencesForSkill(
-	skill: CatalogSkill,
-	files: SkillFiles,
-	catalog: ReferenceCatalog,
-	cache: PackageFileCache,
-): Promise<SkillReferenceIndex> {
-	const existing = catalog.get(skill);
-	if (existing) return existing;
-	const referencesRoot = await files.join(skill.directory, "references");
-	const byQualified = new Map<string, ReferenceEntry>();
-	const byShort = new Map<string, ReferenceEntry>();
-	const pkgFiles = await getPackageFiles(skill, files, cache);
-	const refFiles: string[] = [];
-	for (const path of pkgFiles) {
-		if (path === skill.path || !path.toLowerCase().endsWith(".md")) continue;
-		const real = await files.optionalCanonical(path);
-		if (!real) continue;
-		const info = await files.env.fileInfo(real, files.context);
-		files.check();
-		if (info.ok && info.value.kind === "file") refFiles.push(path);
-	}
-	const inReferences = refFiles.filter((path) =>
-		isWithin(referencesRoot, path),
-	);
-	const outsideReferences = refFiles.filter(
-		(path) => !isWithin(referencesRoot, path),
-	);
-	for (const path of inReferences) {
-		const reference = relative(referencesRoot, path).replace(/\.md$/i, "");
-		const entry: ReferenceEntry = {
-			reference,
-			qualified: `references/${reference}`,
-			path,
-		};
-		byQualified.set(entry.qualified, entry);
-		byShort.set(entry.reference, entry);
-	}
-	for (const path of outsideReferences) {
-		const reference = relative(skill.directory, path).replace(/\.md$/i, "");
-		const entry: ReferenceEntry = { reference, qualified: reference, path };
-		byQualified.set(entry.qualified, entry);
-		// Keep references/ precedence when a root Markdown file shares the same shorthand.
-		if (!byShort.has(entry.reference)) byShort.set(entry.reference, entry);
-	}
-	const index: SkillReferenceIndex = { byQualified, byShort };
-	catalog.set(skill, index);
-	return index;
-}
-
 async function findReference(
 	skill: CatalogSkill,
 	name: string,
 	files: SkillFiles,
-	catalog: ReferenceCatalog,
 	cache: PackageFileCache,
 	preferQualified = false,
-): Promise<
-	| (ReferenceEntry & {
-			readonly kind: "reference";
-			readonly skill: CatalogSkill;
-	  })
-	| undefined
-> {
-	const { byQualified, byShort } = await referencesForSkill(
-		skill,
-		files,
-		catalog,
-		cache,
-	);
+): Promise<ReferenceSelection | undefined> {
+	const { byQualified, byShort } = await inventory(skill, files, cache);
 	if (isAbsolute(name)) {
 		const requested = await files.absolute(name);
 		const matched = [...byQualified.values()].find(
@@ -283,7 +158,6 @@ async function resolveExplicitSelection(
 	skills: CatalogSkill[],
 	name: string,
 	files: SkillFiles,
-	catalog: ReferenceCatalog,
 	cache: PackageFileCache,
 ): Promise<ReadSelection | undefined> {
 	const normalized = stripPathPrefix(normalizedPath(name), "./");
@@ -293,14 +167,7 @@ async function resolveExplicitSelection(
 		if (!lowered.startsWith(prefix)) continue;
 		const requested = normalized.slice(prefix.length);
 		if (requested.toLowerCase() === "skill.md") return { kind: "skill", skill };
-		const matched = await findReference(
-			skill,
-			requested,
-			files,
-			catalog,
-			cache,
-			true,
-		);
+		const matched = await findReference(skill, requested, files, cache, true);
 		if (matched) return matched;
 		const missingName = requested.toLowerCase().startsWith("references/")
 			? requested.slice("references/".length)
@@ -313,13 +180,7 @@ async function resolveExplicitSelection(
 	for (const skill of skills) {
 		if (requestedPath === skill.path) return { kind: "skill", skill };
 		if (!isWithin(skill.directory, requestedPath)) continue;
-		const reference = await findReference(
-			skill,
-			requestedPath,
-			files,
-			catalog,
-			cache,
-		);
+		const reference = await findReference(skill, requestedPath, files, cache);
 		if (reference) return reference;
 	}
 	return undefined;
@@ -329,18 +190,11 @@ async function resolvePrimarySelection(
 	skills: CatalogSkill[],
 	name: string,
 	files: SkillFiles,
-	catalog: ReferenceCatalog,
 	cache: PackageFileCache,
 ): Promise<ReadSelection> {
 	const direct = findSkillByName(skills, name);
 	if (direct) return { kind: "skill", skill: direct };
-	const explicit = await resolveExplicitSelection(
-		skills,
-		name,
-		files,
-		catalog,
-		cache,
-	);
+	const explicit = await resolveExplicitSelection(skills, name, files, cache);
 	if (explicit) return explicit;
 	throw new Error(
 		`Unknown skill "${name}". Available: ${skills.map((skill) => skill.name).join(", ") || "none"}`,
@@ -352,7 +206,6 @@ async function resolveAdditionalSelection(
 	name: string,
 	selectedSkill: CatalogSkill,
 	files: SkillFiles,
-	catalog: ReferenceCatalog,
 	cache: PackageFileCache,
 ): Promise<ReadSelection> {
 	const exactSkill = skills.find((skill) => skill.name === name);
@@ -362,29 +215,20 @@ async function resolveAdditionalSelection(
 		(skill) => normalized === `${skill.name.toLowerCase()}/skill.md`,
 	);
 	if (explicitSkillDoc) return { kind: "skill", skill: explicitSkillDoc };
-	const local = await findReference(selectedSkill, name, files, catalog, cache);
+	const local = await findReference(selectedSkill, name, files, cache);
 	if (local) return local;
-	const explicit = await resolveExplicitSelection(
-		skills,
-		name,
-		files,
-		catalog,
-		cache,
-	);
+	const explicit = await resolveExplicitSelection(skills, name, files, cache);
 	if (explicit) return explicit;
 	if (!isAbsolute(name)) {
-		const matches: (ReferenceEntry & {
-			readonly kind: "reference";
-			readonly skill: CatalogSkill;
-		})[] = [];
+		const matches: ReferenceSelection[] = [];
 		for (const skill of skills) {
 			if (skill === selectedSkill) continue;
 			if (
-				!catalog.has(skill) &&
+				!cache.has(skill) &&
 				!(await mightContainReference(skill, name, files))
 			)
 				continue;
-			const reference = await findReference(skill, name, files, catalog, cache);
+			const reference = await findReference(skill, name, files, cache);
 			if (reference) matches.push(reference);
 		}
 		if (matches.length === 1 && matches[0]) return matches[0];
@@ -419,15 +263,8 @@ export async function readSkillPackage(
 	selectors: string[],
 	files: SkillFiles,
 ): Promise<SkillReadOutput> {
-	const catalog: ReferenceCatalog = new Map();
 	const cache: PackageFileCache = new Map();
-	const primary = await resolvePrimarySelection(
-		skills,
-		name,
-		files,
-		catalog,
-		cache,
-	);
+	const primary = await resolvePrimarySelection(skills, name, files, cache);
 	let selectedSkill = primary.skill;
 	const additional: ReadSelection[] = [];
 	for (const selector of selectors) {
@@ -437,7 +274,6 @@ export async function readSkillPackage(
 			selector,
 			selectedSkill,
 			files,
-			catalog,
 			cache,
 		);
 		additional.push(selection);
@@ -450,6 +286,14 @@ export async function readSkillPackage(
 			? additional
 			: [primary, ...additional],
 	);
+	return formatSelections(selections, files, cache);
+}
+
+async function formatSelections(
+	selections: ReadSelection[],
+	files: SkillFiles,
+	cache: PackageFileCache,
+): Promise<SkillReadOutput> {
 	const referencesOnly = selections.every((s) => s.kind === "reference");
 	const oneSkill = new Set(selections.map((s) => s.skill.name)).size === 1;
 	const uniqueShortRefs =
@@ -465,9 +309,8 @@ export async function readSkillPackage(
 		const path = kind === "skill" ? skill.path : selection.path;
 		const body =
 			kind === "skill"
-				? (skill.body ??
-					parseSkillDocument(await files.text(path), skill.packageName).body)
-				: (await files.text(path)).trim();
+				? (skill.body ?? (await files.document(path, skill.packageName)).body)
+				: (await files.text(selection.canonical)).trim();
 		if (kind === "skill") validateSkill({ ...skill, body });
 		if (selections.length > 1) {
 			const label =
@@ -488,7 +331,7 @@ export async function readSkillPackage(
 			end: Buffer.byteLength(result.output),
 		});
 		if (kind === "skill") {
-			const pkgPaths = await getPackageFiles(skill, files, cache);
+			const { paths: pkgPaths } = await inventory(skill, files, cache);
 			result.output += `\n\n---\nSkill paths (${pkgPaths.length}):\n${pkgPaths.map((p) => `- ${p}`).join("\n")}`;
 		} else {
 			sources.push(`- ${path}`);

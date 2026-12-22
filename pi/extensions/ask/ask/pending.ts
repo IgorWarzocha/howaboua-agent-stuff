@@ -1,6 +1,13 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import type { AskPrompt, AskResponse, PendingAsk } from "./contracts.js";
-import { normalizeAskInput } from "./normalize.js";
+import { arr, compile } from "@earendil-works/pi-schema";
+import {
+	type AskPrompt,
+	type AskResponse,
+	type PendingAsk,
+	PromptSchema,
+} from "./contracts.js";
+
+const savedPrompts = compile(arr(PromptSchema, { minItems: 1 }));
 
 export const PENDING_ASK_ENTRY_TYPE = "pi-ask-pending";
 
@@ -24,8 +31,23 @@ function parsePendingAskUpdate(value: unknown): PendingAskUpdate | undefined {
 	if (!id) return undefined;
 	if (value["state"] === "closed") return { version: 1, state: "closed", id };
 	if (value["state"] !== "pending") return undefined;
-	const { prompts } = normalizeAskInput({ prompts: value["prompts"] });
-	if (prompts.length === 0) return undefined;
+	// Stored v1 prompts already contain their choices. Don't reapply new tool
+	// defaults to pending questions created by an earlier session.
+	const saved = value["prompts"];
+	if (
+		!savedPrompts.check(saved) ||
+		saved.some((prompt) => !prompt.title.trim())
+	)
+		return undefined;
+	const prompts = saved.map(
+		({ title, body, multiple = false, choices = [] }, index) => ({
+			id: "p" + (index + 1),
+			title,
+			...(body ? { body } : {}),
+			multiple,
+			choices,
+		}),
+	);
 	return { version: 1, state: "pending", id, prompts };
 }
 

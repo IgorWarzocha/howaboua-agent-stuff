@@ -15,8 +15,7 @@ import { askPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
 
-export const OTHER_OPTION_LABEL = "Other/rephrase";
-export const HANDOFF_CHOICES = ["Done", "Could not complete"] as const;
+export { OTHER_OPTION_LABEL, HANDOFF_CHOICES } from "./shared/prompts.ts";
 
 export const CommandInstructions = askPlugin.entry<{
 	commands: ("grill" | "fold")[];

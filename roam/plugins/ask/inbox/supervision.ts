@@ -19,7 +19,7 @@ import {
 	answered,
 	type SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { askPlugin } from "./plugin.ts";
+import { askPlugin } from "../plugin.ts";
 import {
 	askAnswer,
 	type AskInput,

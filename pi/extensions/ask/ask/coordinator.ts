@@ -1,6 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AskPrompt, AskResponse, PendingAsk } from "./contracts.js";
-import { normalizeResponses, summarizeResponses } from "./normalize.js";
+import { readComposerAnswers, summarizeResponses } from "./normalize.js";
 import type { PendingAskUpdate } from "./pending.js";
 import { askWithPiUi } from "./pi-ui.js";
 import { AskRequests, type RequestChange } from "./requests.js";
@@ -26,10 +26,12 @@ interface PresentAskOptions {
 	signal?: AbortSignal;
 }
 
-function steerResponse(prompts: AskPrompt[], responses: unknown): string {
-	const normalized = normalizeResponses(prompts, responses);
-	return normalized
-		? `Earlier ask response:\n${summarizeResponses(prompts, normalized)}`
+function steerResponse(
+	prompts: AskPrompt[],
+	responses: AskResponse[] | null,
+): string {
+	return responses
+		? `Earlier ask response:\n${summarizeResponses(prompts, responses)}`
 		: `User dismissed earlier ask: ${prompts.map((prompt) => prompt.title).join("; ")}`;
 }
 
@@ -55,14 +57,17 @@ export function createAskCoordinator({
 			signal,
 			onActiveChange,
 		}: PresentAskOptions,
-	): Promise<unknown> => {
+	): Promise<AskResponse[] | null> => {
 		const request = requests.open({ id, prompts, handoff, steering }, signal);
 		const run = async () => {
 			if (request.signal.aborted) return;
 			try {
 				onActiveChange?.(true);
 				const response = askInComposer
-					? await askInComposer(prompts, request.signal)
+					? readComposerAnswers(
+							prompts,
+							await askInComposer(prompts, request.signal),
+						)
 					: ctx.mode === "tui"
 						? await askInTui(ctx, prompts, {
 								handoff,
@@ -151,11 +156,7 @@ export function createAskCoordinator({
 					if (requestGeneration !== generation || sessionAbort.signal.aborted)
 						return;
 					if (deliver(ctx, steerResponse(request.prompts, responses))) {
-						const saved = close(
-							ctx,
-							request.id,
-							normalizeResponses(request.prompts, responses) ?? undefined,
-						);
+						const saved = close(ctx, request.id, responses ?? undefined);
 						requests.complete(
 							request.id,
 							saved

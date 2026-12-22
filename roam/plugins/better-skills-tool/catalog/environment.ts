@@ -1,52 +1,20 @@
 // ExecutionEnv-backed filesystem helpers for howaboua.skills. No host filesystem escape.
 
-import { posix, win32 } from "node:path";
+import type { SkillEntry, SkillFiles } from "../shared/skill-files.ts";
+import { parseSkillDocument } from "./frontmatter.ts";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 
-type UnwrapOk<T> = T extends { readonly ok: true; readonly value: infer V }
-	? V
-	: never;
 type UnwrapErr<T> = T extends { readonly ok: false; readonly error: infer E }
 	? E
 	: never;
 type ListDirResult = Awaited<ReturnType<ExecutionEnv["listDir"]>>;
-type FileInfo = UnwrapOk<ListDirResult>[number];
 type FileError = UnwrapErr<ListDirResult>;
 type EnvResult<T> =
 	| { readonly ok: true; readonly value: T }
 	| { readonly ok: false; readonly error: FileError };
 
 const homeCache = new WeakMap<ExecutionEnv, string>();
-
-function unwrap<T>(result: EnvResult<T>, context: Context): T {
-	context.abortSignal?.throwIfAborted();
-	if (!result.ok) throw result.error;
-	return result.value;
-}
-
-/** Lexically inspect whether `path` is absolute (POSIX or Windows). */
-export function isAbsolute(path: string): boolean {
-	return posix.isAbsolute(path) || win32.isAbsolute(path);
-}
-
-function pathStyle(path: string) {
-	return /^[A-Za-z]:[\\/]|^\\\\/.test(path) ? win32 : posix;
-}
-
-/** Relative path from `root` to `path` with forward slashes. */
-export function relative(root: string, path: string): string {
-	return pathStyle(root).relative(root, path).replaceAll("\\", "/");
-}
-
-/** Whether `path` lies inside (or equals) `root`. */
-export function isWithin(root: string, path: string): boolean {
-	const child = relative(root, path);
-	return (
-		child === "" ||
-		(child !== ".." && !child.startsWith("../") && !isAbsolute(child))
-	);
-}
 
 /** Resolve the user's home directory inside `env` (cached weakly per `env`). Never escapes to host `homedir()`. */
 export async function resolveEnvHome(
@@ -82,25 +50,8 @@ export async function resolveEnvHome(
 	return undefined;
 }
 
-/** Expand a leading `~` or `~/` path inside `env`'s namespace. */
-export async function expandHomePath(
-	env: ExecutionEnv,
-	rawPath: string,
-	home: string | undefined,
-	context: Context,
-): Promise<string | undefined> {
-	if (rawPath === "~") return home;
-	if (rawPath.startsWith("~/") || rawPath.startsWith("~\\")) {
-		if (!home) return undefined;
-		const rest = rawPath.slice(2);
-		const joined = await env.joinPath([home, rest], context);
-		return joined.ok ? joined.value : undefined;
-	}
-	return rawPath;
-}
-
 /** Thin wrapper scoping all file operations to a single `ExecutionEnv` and cancellation `Context`. */
-export class SkillFiles {
+export class EnvironmentSkills implements SkillFiles {
 	readonly env: ExecutionEnv;
 	readonly context: Context;
 
@@ -113,44 +64,62 @@ export class SkillFiles {
 		this.context.abortSignal?.throwIfAborted();
 	}
 
-	unwrap<T>(result: EnvResult<T>): T {
-		return unwrap(result, this.context);
+	#unwrap<T>(result: EnvResult<T>): T {
+		this.check();
+		if (!result.ok) throw result.error;
+		return result.value;
+	}
+
+	async configuredRoot(path: string, home: string | undefined) {
+		if (path === "~") return home ? this.absolute(home) : undefined;
+		if (path.startsWith("~/") || path.startsWith("~\\")) {
+			if (!home) return undefined;
+			const joined = await this.env.joinPath(
+				[home, path.slice(2)],
+				this.context,
+			);
+			this.check();
+			return joined.ok ? this.absolute(joined.value) : undefined;
+		}
+		return this.absolute(path);
 	}
 
 	async absolute(path: string): Promise<string> {
 		this.check();
-		return this.unwrap(await this.env.absolutePath(path, this.context));
+		return this.#unwrap(await this.env.absolutePath(path, this.context));
 	}
 
 	async join(...parts: string[]): Promise<string> {
 		this.check();
-		return this.unwrap(await this.env.joinPath(parts, this.context));
+		return this.#unwrap(await this.env.joinPath(parts, this.context));
 	}
 
 	async text(path: string): Promise<string> {
 		this.check();
-		return this.unwrap(await this.env.readTextFile(path, this.context));
+		return this.#unwrap(await this.env.readTextFile(path, this.context));
 	}
 
 	async exists(path: string): Promise<boolean> {
 		this.check();
-		return this.unwrap(await this.env.exists(path, this.context));
+		return this.#unwrap(await this.env.exists(path, this.context));
 	}
 
 	async canonical(path: string): Promise<string> {
 		this.check();
-		return this.unwrap(await this.env.canonicalPath(path, this.context));
+		return this.#unwrap(await this.env.canonicalPath(path, this.context));
 	}
 
-	async entries(path: string): Promise<FileInfo[]> {
+	async document(path: string, label: string) {
+		return parseSkillDocument(await this.text(path), label);
+	}
+
+	async entries(path: string): Promise<SkillEntry[]> {
 		this.check();
-		return this.unwrap(await this.env.listDir(path, this.context))
-			.sort((a, b) => a.name.localeCompare(b.name))
-			.filter((entry) => !entry.name.startsWith("."));
+		return this.#unwrap(await this.env.listDir(path, this.context));
 	}
 
 	async kind(
-		entry: FileInfo,
+		entry: SkillEntry,
 		path: string,
 	): Promise<"file" | "directory" | undefined> {
 		if (entry.kind !== "symlink") return entry.kind;

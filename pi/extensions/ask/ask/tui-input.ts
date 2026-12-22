@@ -1,12 +1,8 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import type { Editor } from "@earendil-works/pi-tui";
-import type {
-	AskPrompt,
-	AskResponse,
-	PromptChoice,
-	PromptState,
-} from "./contracts.js";
-import { promptStatesToResponses } from "./state.js";
+import type { PromptChoice, PromptState } from "./contracts.js";
+import type { Answer } from "../src/shared/answers.js";
+import { promptAnswer, promptStateResponded } from "./state.js";
 
 export type EditingKind = "other" | "comment";
 
@@ -104,11 +100,10 @@ export function handleAskPromptInput(
 }
 
 interface NavigationInputOptions {
-	done: (responses: AskResponse[] | null) => void;
+	done: (responses: Answer[] | null) => void;
 	isReview: () => boolean;
 	keybindings: KeybindingsManager;
 	promptStates: PromptState[];
-	prompts: AskPrompt[];
 	setTab: (next: number) => void;
 	state: AskUiState;
 }
@@ -120,7 +115,6 @@ export function handleAskNavigationInput(
 		isReview,
 		keybindings,
 		promptStates,
-		prompts,
 		setTab,
 		state,
 	}: NavigationInputOptions,
@@ -139,7 +133,11 @@ export function handleAskNavigationInput(
 	}
 	if (!isReview()) return false;
 	if (keybindings.matches(data, "tui.select.confirm")) {
-		done(promptStatesToResponses(prompts, promptStates));
+		const missing = promptStates.findIndex(
+			(state) => !promptStateResponded(state),
+		);
+		if (missing !== -1) setTab(missing);
+		else done(promptStates.map(promptAnswer));
 	}
 	return true;
 }

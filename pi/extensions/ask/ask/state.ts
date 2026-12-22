@@ -1,15 +1,5 @@
-import { REPHRASE_REQUEST_RESPONSE } from "./constants.js";
-import type {
-	AskPrompt,
-	AskResponse,
-	PromptChoice,
-	PromptState,
-} from "./contracts.js";
-
-export function customSelectionFor(value: unknown): string {
-	const trimmed = typeof value === "string" ? value.trim() : "";
-	return trimmed || REPHRASE_REQUEST_RESPONSE;
-}
+import type { Answer } from "../src/shared/answers.js";
+import type { AskPrompt, PromptChoice, PromptState } from "./contracts.js";
 
 export function createPromptState(): PromptState {
 	return { selections: [], customText: "", customEnabled: false, comment: "" };
@@ -25,18 +15,12 @@ export function promptStateResponded(
 	);
 }
 
-export function promptStatesToResponses(
-	prompts: Array<Pick<AskPrompt, "id">>,
-	promptStates: PromptState[],
-): AskResponse[] {
-	return promptStates.map((promptState, index) => {
-		const comment = promptState.comment.trim();
-		return {
-			id: prompts[index]?.id ?? `p${index + 1}`,
-			selections: promptState.selections,
-			...(comment ? { comment } : {}),
-		};
-	});
+export function promptAnswer(state: PromptState): Answer {
+	return {
+		selections: state.selections,
+		...(state.customEnabled && { other: state.customText }),
+		...(state.comment.trim() && { comment: state.comment.trim() }),
+	};
 }
 
 export function saveComment(
@@ -51,33 +35,13 @@ export function saveCustomSelection(
 	promptState: PromptState,
 	submittedText: unknown,
 ): void {
-	const previous = promptState.customEnabled
-		? customSelectionFor(promptState.customText)
-		: null;
-	const value = typeof submittedText === "string" ? submittedText : "";
-	const next = customSelectionFor(value);
-
-	promptState.customText = value;
+	promptState.customText =
+		typeof submittedText === "string" ? submittedText : "";
 	promptState.customEnabled = true;
-
-	if (prompt?.multiple) {
-		promptState.selections = [
-			...promptState.selections.filter(
-				(item) => item !== next && item !== previous,
-			),
-			next,
-		];
-	} else {
-		promptState.selections = [next];
-	}
+	if (!prompt?.multiple) promptState.selections = [];
 }
 
 export function clearCustomSelection(promptState: PromptState): void {
-	if (!promptState.customEnabled) return;
-	const customSelection = customSelectionFor(promptState.customText);
-	promptState.selections = promptState.selections.filter(
-		(item) => item !== customSelection,
-	);
 	promptState.customText = "";
 	promptState.customEnabled = false;
 }

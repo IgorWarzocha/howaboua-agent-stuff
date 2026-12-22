@@ -15,14 +15,14 @@ import {
 	type RequestFormProps,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { OTHER_OPTION_LABEL } from "./contract.ts";
-import { messages } from "./messages.ts";
+import { OTHER_OPTION_LABEL } from "../shared/prompts.ts";
+import { answerBatchProblem } from "../shared/answers.ts";
+import { messages } from "../messages.ts";
 import {
 	type Answer,
 	type AskInput,
 	type Prompt,
 	type Response,
-	validResponse,
 } from "./request.ts";
 
 function Question({
@@ -196,9 +196,7 @@ export function AskForm({
 	if (compact) return <Button onClick={openSheet}>{t("open")}</Button>;
 	const responses: Response[] =
 		draft?.responses ?? input.prompts.map(() => ({ selections: [] }));
-	const valid = input.prompts.every((p, i) =>
-		validResponse(p, input.allowOther, responses[i]!),
-	);
+	const valid = !answerBatchProblem(input.prompts, responses, input.allowOther);
 	return (
 		<Form
 			onFormSubmit={() => {

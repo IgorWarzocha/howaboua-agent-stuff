@@ -30,10 +30,10 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { AskSettingsKind, CommandInstructions } from "./contract.ts";
-import { Steering, steer, waitForAnswer, withdraw } from "./delivery.ts";
+import { Steering, steer, waitForAnswer, withdraw } from "./inbox/delivery.ts";
 import { askPlugin } from "./plugin.ts";
-import { askParameters, prepare } from "./request.ts";
-import { supervise, supervisor } from "./supervision.ts";
+import { askParameters, prepare } from "./inbox/request.ts";
+import { supervise, supervisor } from "./inbox/supervision.ts";
 import { ASK_DESCRIPTION, ASK_USAGE } from "./shared/tool-copy.ts";
 
 const instructions = {

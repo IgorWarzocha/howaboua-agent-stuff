@@ -5,7 +5,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { AskSettingsKind } from "./contract.ts";
 import { askPlugin } from "./plugin.ts";
-import { AskRequest } from "./request.ts";
+import { AskRequest } from "./inbox/request.ts";
 
 const SettingsValue = askPlugin.thingValue(AskSettingsKind, "config", {
 	version: 2,

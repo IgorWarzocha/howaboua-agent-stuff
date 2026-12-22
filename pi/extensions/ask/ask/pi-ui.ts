@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { OTHER_OPTION_LABEL } from "./constants.js";
-import type { AskPrompt, AskResponse } from "./contracts.js";
-import { customSelectionFor } from "./state.js";
+import { OTHER_OPTION_LABEL } from "../src/shared/prompts.js";
+import type { AskPrompt } from "./contracts.js";
+import type { Answer } from "../src/shared/answers.js";
 
 function dialogOptions(
 	signal?: AbortSignal,
@@ -19,7 +19,7 @@ async function askOther(
 		"Alternative; blank = rephrase",
 		dialogOptions(signal),
 	);
-	return value === undefined ? null : customSelectionFor(value);
+	return value ?? null;
 }
 
 function promptText(
@@ -63,7 +63,7 @@ async function askSingleWithPiUi(
 	handoff: boolean,
 	steering: boolean,
 	signal?: AbortSignal,
-): Promise<string[] | null> {
+): Promise<Answer | null> {
 	const choices = prompt.choices.map((choice) => choice.label);
 	const picked =
 		choices.length > 0
@@ -78,10 +78,10 @@ async function askSingleWithPiUi(
 					dialogOptions(signal),
 				);
 	if (picked === undefined) return null;
-	if (choices.length === 0) return [customSelectionFor(picked)];
-	if (picked !== OTHER_OPTION_LABEL) return [picked];
+	if (choices.length === 0) return { selections: [], other: picked };
+	if (picked !== OTHER_OPTION_LABEL) return { selections: [picked] };
 	const other = await askOther(ctx, prompt, signal);
-	return other === null ? null : [other];
+	return other === null ? null : { selections: [], other };
 }
 
 async function askMultipleWithPiUi(
@@ -90,28 +90,28 @@ async function askMultipleWithPiUi(
 	handoff: boolean,
 	steering: boolean,
 	signal?: AbortSignal,
-): Promise<string[] | null> {
+): Promise<Answer | null> {
 	const choices = prompt.choices.map((choice) => choice.label);
 	const finishSelectionLabel = finishSelectionLabelFor(choices);
-	const picked: string[] = [];
+	const answer: Answer = { selections: [] };
 	while (true) {
 		const next = await ctx.ui.select(
 			promptText(prompt, handoff, steering),
 			[
-				...choices.filter((choice) => !picked.includes(choice)),
-				OTHER_OPTION_LABEL,
+				...choices.filter((choice) => !answer.selections.includes(choice)),
+				...(answer.other === undefined ? [OTHER_OPTION_LABEL] : []),
 				finishSelectionLabel,
 			],
 			dialogOptions(signal),
 		);
 		if (next === undefined) return null;
-		if (next === finishSelectionLabel) return picked;
+		if (next === finishSelectionLabel) return answer;
 		if (next === OTHER_OPTION_LABEL) {
 			const other = await askOther(ctx, prompt, signal);
 			if (other === null) return null;
-			picked.push(other);
+			answer.other = other;
 		} else {
-			picked.push(next);
+			answer.selections.push(next);
 		}
 	}
 }
@@ -124,21 +124,23 @@ export async function askWithPiUi(
 		steering = false,
 		signal,
 	}: { handoff?: boolean; steering?: boolean; signal?: AbortSignal } = {},
-): Promise<AskResponse[] | null> {
+): Promise<Answer[] | null> {
 	if (!ctx.hasUI || signal?.aborted) return null;
-	const responses: AskResponse[] = [];
+	const responses: Answer[] = [];
 	for (const prompt of prompts) {
-		const selections = prompt.multiple
-			? await askMultipleWithPiUi(ctx, prompt, handoff, steering, signal)
-			: await askSingleWithPiUi(ctx, prompt, handoff, steering, signal);
-		if (!selections) return null;
-		const comment = await askComment(ctx, prompt, signal);
-		if (comment === null || signal?.aborted) return null;
-		responses.push({
-			id: prompt.id,
-			selections,
-			...(comment ? { comment } : {}),
-		});
+		while (!signal?.aborted) {
+			const answer =
+				prompt.multiple && prompt.choices.length
+					? await askMultipleWithPiUi(ctx, prompt, handoff, steering, signal)
+					: await askSingleWithPiUi(ctx, prompt, handoff, steering, signal);
+			if (!answer || signal?.aborted) return null;
+			const comment = await askComment(ctx, prompt, signal);
+			if (comment === null || signal?.aborted) return null;
+			if (!answer.selections.length && answer.other === undefined && !comment)
+				continue;
+			responses.push({ ...answer, ...(comment ? { comment } : {}) });
+			break;
+		}
 	}
 	return responses;
 }

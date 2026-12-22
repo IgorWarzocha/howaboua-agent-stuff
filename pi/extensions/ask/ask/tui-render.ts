@@ -3,7 +3,9 @@ import {
 	type KeybindingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { Editor, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { OTHER_OPTION_LABEL } from "./constants.js";
+import { OTHER_OPTION_LABEL } from "../src/shared/prompts.js";
+import { answerSelections } from "../src/shared/answers.js";
+import { promptAnswer } from "./state.js";
 import type { AskPrompt, PromptChoice, PromptState } from "./contracts.js";
 import type { AskUiState, EditingKind } from "./tui-input.js";
 
@@ -113,7 +115,9 @@ export function renderAskReview({
 	add();
 	prompts.forEach((prompt, index) => {
 		const promptState = promptStates[index];
-		const selections = promptState?.selections ?? [];
+		const selections = promptState
+			? answerSelections(promptAnswer(promptState), "User")
+			: [];
 		addWrapped(
 			add,
 			theme.fg("muted", `${index + 1}. ${prompt.title}`),
