@@ -18,6 +18,7 @@ import { EditRow, type SettingsRows } from "./fields.tsx";
 import { messages } from "./messages.ts";
 
 export function OpenAIRows({
+	readOnly,
 	value: config,
 	save,
 }: SettingsRows<OpenAIVoiceSection>) {
@@ -26,7 +27,7 @@ export function OpenAIRows({
 	const { primary, voices } = OPENAI_VOICE_CHOICES[kind];
 	return (
 		<RowList>
-			<PickRow
+			<PickRow<typeof config.model>
 				label={t("voiceModel")}
 				description={t("modelNote")}
 				value={config.model}
@@ -34,10 +35,11 @@ export function OpenAIRows({
 					value,
 					label: OPENAI_VOICE_MODEL_OPTIONS[value].label,
 				}))}
-				onPick={(model) => void save({ model })}
+				{...(!readOnly && { onPick: (model) => void save({ model }) })}
 			/>
 			{kind !== "codex" && (
 				<EditRow
+					readOnly={readOnly}
 					label={t("api")}
 					description={t("apiNote")}
 					value={config.apiProvider}
@@ -46,7 +48,7 @@ export function OpenAIRows({
 					}
 				/>
 			)}
-			<PickRow
+			<PickRow<(typeof voices)[number]>
 				key={kind}
 				label={t("voice")}
 				value={config[primary]}
@@ -54,10 +56,12 @@ export function OpenAIRows({
 					value,
 					label: value.slice(0, 1).toUpperCase() + value.slice(1),
 				}))}
-				onPick={(voice) => void save({ [primary]: voice })}
+				{...(!readOnly && {
+					onPick: (voice) => void save({ [primary]: voice }),
+				})}
 			/>
 			{kind === "live" && (
-				<PickRow
+				<PickRow<typeof config.speechEagerness>
 					label={t("eagerness")}
 					description={t("eagernessNote")}
 					value={config.speechEagerness}
@@ -65,11 +69,14 @@ export function OpenAIRows({
 						value,
 						label: t(value),
 					}))}
-					onPick={(speechEagerness) => void save({ speechEagerness })}
+					{...(!readOnly && {
+						onPick: (speechEagerness) => void save({ speechEagerness }),
+					})}
 				/>
 			)}
 			{kind === "codex" && (
 				<SwitchRow
+					disabled={readOnly}
 					label={t("ack")}
 					checked={config.delegationAcknowledgements}
 					onChange={(delegationAcknowledgements) =>
@@ -82,6 +89,7 @@ export function OpenAIRows({
 }
 
 export function GrokRows({
+	readOnly,
 	value: config,
 	save,
 }: SettingsRows<GrokVoiceSection>) {
@@ -91,7 +99,7 @@ export function GrokRows({
 			text ? save({ [field]: text }) : t("required");
 	return (
 		<RowList>
-			<PickRow
+			<PickRow<typeof config.access>
 				label={t("access")}
 				description={t("accessNote")}
 				value={config.access}
@@ -99,30 +107,33 @@ export function GrokRows({
 					{ value: "oauth", label: t("oauth") },
 					{ value: "api_key", label: t("key") },
 				]}
-				onPick={(access) => void save({ access })}
+				{...(!readOnly && { onPick: (access) => void save({ access }) })}
 			/>
 			<EditRow
+				readOnly={readOnly}
 				label={t("model")}
 				value={config.model}
 				options={GROK_MODELS}
 				save={required("model")}
 			/>
 			<EditRow
+				readOnly={readOnly}
 				label={t("voice")}
 				value={config.voice}
 				options={GROK_VOICES}
 				save={required("voice")}
 			/>
-			<PickRow
+			<PickRow<typeof config.reasoning>
 				label={t("reasoning")}
 				value={config.reasoning}
 				options={[
 					{ value: "high", label: t("high") },
 					{ value: "none", label: t("none") },
 				]}
-				onPick={(reasoning) => void save({ reasoning })}
+				{...(!readOnly && { onPick: (reasoning) => void save({ reasoning }) })}
 			/>
 			<EditRow
+				readOnly={readOnly}
 				label={t("speed")}
 				options={GROK_SPEEDS.map(String)}
 				value={String(config.speed)}
@@ -134,12 +145,14 @@ export function GrokRows({
 				}}
 			/>
 			<EditRow
+				readOnly={readOnly}
 				label={t("language")}
 				description={t("languageNote")}
 				value={config.language}
 				save={required("language")}
 			/>
 			<EditRow
+				readOnly={readOnly}
 				label={t("silence")}
 				description={t("silenceNote")}
 				value={String(config.silenceSeconds)}
@@ -153,12 +166,14 @@ export function GrokRows({
 				}}
 			/>
 			<SwitchRow
+				disabled={readOnly}
 				label={t("resume")}
 				description={t("resumeNote")}
 				checked={config.autoResume}
 				onChange={(autoResume) => void save({ autoResume })}
 			/>
 			<SwitchRow
+				disabled={readOnly}
 				label={t("search")}
 				description={t("searchNote")}
 				checked={config.webSearch}

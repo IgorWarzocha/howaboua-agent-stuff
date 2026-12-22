@@ -1,6 +1,5 @@
 import type {
 	VoiceConfig,
-	VoiceContextModel,
 	VoiceLanSection,
 	VoiceShortcutsConfig,
 } from "../types.ts";
@@ -23,10 +22,7 @@ export const VOICE_CONFIG_BASENAME = "pi-live-voice.json";
 
 export const DEFAULT_VOICE_LAN_PORT = 43_120;
 
-export const DEFAULT_OPENAI_CONTEXT_MODEL: VoiceContextModel = {
-	provider: "openai-codex",
-	modelId: "gpt-6-luna",
-};
+export { DEFAULT_OPENAI_CONTEXT_MODEL } from "../voice-core/settings.ts";
 
 export const DEFAULT_VOICE_SHORTCUTS: VoiceShortcutsConfig = {
 	clips: "ctrl+alt+a",

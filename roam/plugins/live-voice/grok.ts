@@ -11,7 +11,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 	const closed = new AbortController();
 	let muted = false;
 	let busy = false;
-	const outcomes: string[] = [];
+	const pending: { text: string; speak: boolean }[] = [];
 	let playback = 0;
 	let connecting = false;
 	let session: GrokSession;
@@ -107,7 +107,8 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 				resumed,
 			);
 			signal.throwIfAborted();
-			for (const text of outcomes.splice(0)) session.context(text);
+			for (const { text, speak } of pending.splice(0))
+				session.context(text, speak);
 		} catch (error) {
 			session.close();
 			if (timeout.aborted) throw new Error("Grok voice connection timed out");
@@ -125,6 +126,10 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 		close();
 		throw error;
 	}
+	function update(text: string, speak: boolean) {
+		if (connecting) pending.push({ text, speak });
+		else session.context(text, speak);
+	}
 	return {
 		audio: (pcm) => session.appendAudio(pcm),
 		mute(value) {
@@ -135,10 +140,8 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 			busy = value;
 			session.setPiBusy(value);
 		},
-		outcome(text) {
-			if (connecting) outcomes.push(text);
-			else session.context(text);
-		},
+		background: (text) => update(text, false),
+		outcome: (text) => update(text, true),
 		close,
 	};
 }

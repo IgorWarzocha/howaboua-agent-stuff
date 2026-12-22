@@ -73,6 +73,7 @@ function conversation(
 	let closed = false;
 	let farewell: ReturnType<typeof setTimeout> | undefined;
 	let apiStartup: ReturnType<typeof setTimeout> | undefined;
+	const pendingBackground: string[] = [];
 	const active = () => !closed && !signal.aborted;
 	const peer: TurnPeer = {
 		sendData(message) {
@@ -131,6 +132,11 @@ function conversation(
 			sendRealtimeContext(peer.sendData, initial);
 		turns.sendContext({ type: "session" }, "speakable", greeting);
 	}
+	function background(text: string) {
+		if (!active() || farewell) return;
+		if (apiStartup) pendingBackground.push(text);
+		else turns.sendContext({ type: "session" }, "commentary", text);
+	}
 	function outcome(text: string, delegationId?: string) {
 		if (!active() || farewell) return;
 		if (delegationId) turns.handoff.activate(delegationId);
@@ -153,6 +159,7 @@ function conversation(
 				clearTimeout(apiStartup);
 				apiStartup = undefined;
 				turns.sendInstructions(greeting);
+				for (const text of pendingBackground.splice(0)) background(text);
 			}
 		}
 		if (kind === "interrupt" && turns instanceof PublicRealtimeTurns) {
@@ -179,5 +186,5 @@ function conversation(
 		turns.drainConversation();
 	}
 	signal.addEventListener("abort", close, { once: true });
-	return { audio() {}, data, outcome, close };
+	return { audio() {}, data, background, outcome, close };
 }

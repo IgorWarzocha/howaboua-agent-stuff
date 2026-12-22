@@ -3,17 +3,28 @@ export const messages = voicePlugin.messages(
 	{
 		en: {
 			title: "Live Voice",
-			loading: "Loading Live Voice settings...",
+			tickUse: "Use",
+			tickConfigure: "Configure",
 			unavailable:
 				"Live Voice settings are unavailable. Reconnect and try again.",
-			intro: "Changes apply to your next call or dictation.",
+			intro:
+				"Changes apply to the next call or dictation for everyone using these settings.",
 			provider: "Provider",
 			dictationMode: "Dictation shortcut",
 			push: "Hold to dictate",
 			toggle: "Press to start and stop",
-			share: "Share recent conversation",
-			shareNote:
-				"Send recent conversation text to the voice provider when you start a call. Dictation never includes it.",
+			systemPrompt: "Voice system prompt",
+			systemPromptNote:
+				"Give the voice assistant extra instructions for calls. Dictation does not use them.",
+			promptTooLong: "Use up to 32,000 characters.",
+			contextModel: "Context summary model",
+			contextNote:
+				"Calls share a summary and live conversation updates with the voice provider. Choose Off to share only answers to spoken requests.",
+			current: "Current Pi model",
+			codexDefault: "Codex default",
+			off: "Off",
+			contextReasoning: "Context summary reasoning",
+			modelsUnavailable: "Could not load models for this workspace.",
 			voiceModel: "Voice model",
 			modelNote:
 				"Codex Live and dictation use your Codex login. API calls require an API key and are billed separately.",
@@ -86,5 +97,5 @@ export const messages = voicePlugin.messages(
 			tooMany: "Use up to 1,000 distinct terms.",
 		},
 	},
-	"preferences",
+	"settings",
 );

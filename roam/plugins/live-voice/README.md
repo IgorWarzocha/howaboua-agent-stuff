@@ -6,7 +6,7 @@ Talk to Pi or dictate text into the Roam composer. Open Roam over HTTPS or on lo
 pi-roam plugin install npm:@howaboua/pi-roam-live-voice
 ~~~
 
-Select the gear beside the microphone to open **Live Voice** settings. Each person has their own preferences. Changes apply the next time you start.
+Open **Settings → Global → Live Voice** to choose a provider, set the **Voice system prompt** and configure conversation summaries. Changes apply to everyone using these settings on their next call or dictation. If you used the earlier personal preferences, re-enter any custom settings here.
 
 | Provider | Calls | Dictation |
 | --- | --- | --- |
@@ -18,7 +18,11 @@ The session’s agent needs permission to use a matching provider in Roam. Use a
 
 ## Speak to Pi
 
-Select the waveform beside Send or press **Ctrl+Alt+Space**. The call shares recent conversation text by default. Turn off **Share recent conversation** before starting if you want to omit it. When you ask Pi to do work, the voice assistant can send a task as you to this conversation and speak the answer. Ending the call stops audio, not work Pi has already accepted.
+Select the waveform beside Send or press **Ctrl+Alt+Space**. The call stays connected when you switch panes. The title bar shows call controls and when Pi is working. Spoken requests stay in the conversation where you started the call. If Pi is busy, it receives your request at its next step.
+
+By default, a text model summarises the conversation for the voice provider before you connect. Codex Live and OpenAI Realtime default to the Codex summary model. Other calls default to the current Pi model. Choose a different **Context summary model** and **Context summary reasoning** to change this. Summary requests can incur provider charges. During a call, voice also receives new text input and Pi’s public progress updates. Choose **Off** to skip the summary and live updates.
+
+When you ask Pi to do work, the voice assistant can send a task as you to this conversation and speak the answer. Ending the call stops audio, not work Pi has already accepted.
 
 Use **Ctrl+Alt+M** to mute or unmute. With Gemini’s manual activity detection, unmute to speak and mute to submit your turn. **Silence speaker** stops playback without muting the microphone. Use **End call** to hang up.
 
@@ -28,4 +32,4 @@ Select the microphone, speak, then select the checkmark to finish. Or hold **Ctr
 
 Finishing inserts text without sending the draft. **Cancel** discards the recording. Dictation does not share conversation history or the existing draft. With Gemini you can enable **Smart dictation** for cleanup or add a custom vocabulary for names and phrases.
 
-The browser replaces the terminal extension’s audio helpers and LAN remote. Roam uses text drafts, not native recording attachments. Calls use recent messages rather than a separate summary model.
+The browser replaces the terminal extension’s audio helpers and LAN remote. Roam uses text drafts, not native recording attachments.

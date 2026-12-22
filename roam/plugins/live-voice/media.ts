@@ -6,11 +6,11 @@ import {
 import type { Access, Action } from "@earendil-works/pi-roam/v1/web";
 import type {
 	VoiceChannel,
+	VoiceControlsSettings,
 	VoiceEvent,
 	VoiceInput,
 	VoiceMode,
 } from "./contract.ts";
-import { serializeVoiceSettings, type VoiceSettings } from "./settings.ts";
 import { PcmAudio } from "./media/pcm.ts";
 import { RealtimePeer } from "./media/rtc.ts";
 
@@ -32,7 +32,7 @@ export interface MediaLink {
 export function startVoice(
 	ref: Channel,
 	action: Action,
-	settings: VoiceSettings,
+	settings: VoiceControlsSettings,
 	mode: VoiceMode,
 	onEvent: (event: VoiceEvent) => void,
 ): VoiceHandle {
@@ -79,7 +79,7 @@ class BrowserCall implements VoiceHandle, MediaLink {
 		this.mode = mode;
 	}
 
-	async run(parent: Context, settings: VoiceSettings) {
+	async run(parent: Context, settings: VoiceControlsSettings) {
 		const signal = this.lifetime.signal;
 		const ctx = (this.context = withAbortSignal(signal, parent));
 		window.addEventListener("pagehide", () => this.end({ type: "ended" }), {
@@ -94,18 +94,18 @@ class BrowserCall implements VoiceHandle, MediaLink {
 			this.muted =
 				this.mode === "call" &&
 				settings.provider === "gemini" &&
-				settings.gemini.activityDetection === "manual";
+				settings.manual;
 			if (openai)
 				this.rtc = new RealtimePeer(
 					this,
-					settings.openai.model === "api-live-1.1",
+					settings.openaiModel === "api-live-1.1",
 				);
 			else this.pcm = new PcmAudio(this);
 			await awaitWithContext(this.microphone(), ctx);
 			signal.throwIfAborted();
 			this.deadline = window.setTimeout(
 				() => this.fail(new Error("Voice did not connect in time.")),
-				60_000,
+				this.mode === "call" ? 180_000 : 60_000,
 			);
 			const offer =
 				this.rtc && this.stream
@@ -121,7 +121,6 @@ class BrowserCall implements VoiceHandle, MediaLink {
 			await this.ref.start(
 				{
 					mode: this.mode,
-					settings: serializeVoiceSettings(settings),
 					...(offer ? { offer } : {}),
 				},
 				ctx,
@@ -152,13 +151,13 @@ class BrowserCall implements VoiceHandle, MediaLink {
 		}
 		this.stream = stream;
 		for (const track of stream.getAudioTracks()) {
-			track.enabled = !this.rtc && !this.muted;
+			track.enabled = this.mode === "dictation";
 			track.onended = () =>
 				this.fail(new Error("The microphone disconnected."));
 		}
 		if (this.pcm) {
 			await this.pcm.connect(stream);
-			if (this.muted) this.pcm.mute(true);
+			if (this.mode === "call") this.pcm.mute(true);
 			this.silence(this.silenced);
 		}
 	}
@@ -232,9 +231,11 @@ class BrowserCall implements VoiceHandle, MediaLink {
 		window.clearTimeout(this.deadline);
 		// WebRTC sends directly to OpenAI. Gate its track until we can also receive
 		// events, matching the native peer's data-channel-open boundary.
-		if (this.rtc)
+		if (this.mode === "call") {
+			this.pcm?.mute(this.muted);
 			for (const track of this.stream?.getAudioTracks() ?? [])
 				track.enabled = !this.muted;
+		}
 		this.pcm?.ready();
 		if (this.finishing) this.submit();
 		else this.onEvent({ type: "ready" });

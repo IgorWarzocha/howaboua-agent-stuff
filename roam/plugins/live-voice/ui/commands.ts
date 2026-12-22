@@ -15,8 +15,13 @@ export const messages = voicePlugin.messages(
 			cancel: "Cancel dictation",
 			call: "Voice call",
 			dictate: "Dictate",
-			settings: (provider: string) => "Live Voice settings: " + provider,
+			working: (count: number) =>
+				count === 1
+					? "Pi is working"
+					: "Pi is working on " + count + " requests",
 			connecting: "Connecting",
+			lost: "Voice connection lost.",
+			dismiss: "Dismiss",
 			live: "On call",
 			muted: "Mic muted",
 			recording: "Dictating",

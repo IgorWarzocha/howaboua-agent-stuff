@@ -1,7 +1,6 @@
 import {
 	arr,
 	bool,
-	checkValue,
 	int,
 	nullable,
 	num,
@@ -9,10 +8,12 @@ import {
 	oneOf,
 	type Static,
 	str,
+	union,
 } from "@earendil-works/pi-roam/v1";
-import { voicePlugin } from "./plugin.ts";
+import type { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import {
 	VOICE_PROVIDERS,
+	VOICE_CONTEXT_REASONING_LEVELS,
 	OPENAI_VOICE_MODELS,
 	OPENAI_V3_VOICES,
 	OPENAI_LIVE_VOICES,
@@ -24,14 +25,12 @@ import {
 	GEMINI_SPEECH_START_SENSITIVITIES,
 	GEMINI_SPEECH_END_SENSITIVITIES,
 	GEMINI_TURN_COVERAGE,
+	DEFAULT_VOICE_CONTEXT_SECTION,
 	DEFAULT_GEMINI_VOICE_SECTION,
 	DEFAULT_GROK_VOICE_SECTION,
 	DEFAULT_OPENAI_VOICE_SECTION,
 } from "./shared/settings.ts";
-export {
-	GEMINI_TRANSCRIBE_MODEL,
-	VOICE_PROVIDER_LABELS,
-} from "./shared/settings.ts";
+export { GEMINI_TRANSCRIBE_MODEL } from "./shared/settings.ts";
 
 const id = str({
 	min: 1,
@@ -39,9 +38,19 @@ const id = str({
 	pattern: String.raw`^[^\s\p{Cc}](?:[^\p{Cc}]*[^\s\p{Cc}])?$`,
 });
 const ms = nullable(int({ min: 0, max: 2_147_483_647 }));
-const schema = obj({
+export const schema = obj({
 	provider: oneOf(...VOICE_PROVIDERS),
-	shareContext: bool(),
+	systemPrompt: str({ max: 32000 }),
+	context: obj({
+		model: union([
+			oneOf("current", "off"),
+			obj({
+				provider: str<ProviderId>({ min: 1, max: 200 }),
+				modelId: str<ModelId>({ min: 1, max: 200 }),
+			}),
+		]),
+		reasoning: oneOf(...VOICE_CONTEXT_REASONING_LEVELS),
+	}),
 	dictationMode: oneOf("push", "toggle"),
 	openai: obj({
 		model: oneOf(...OPENAI_VOICE_MODELS),
@@ -96,7 +105,11 @@ function createDefaultVoiceSettings(): VoiceSettings {
 	const grok = DEFAULT_GROK_VOICE_SECTION;
 	return {
 		provider: "openai",
-		shareContext: true,
+		systemPrompt: "",
+		context: {
+			model: "current",
+			reasoning: DEFAULT_VOICE_CONTEXT_SECTION.reasoning,
+		},
 		dictationMode: "push",
 		openai: {
 			model,
@@ -121,18 +134,8 @@ function createDefaultVoiceSettings(): VoiceSettings {
 		gemini: { ...DEFAULT_GEMINI_VOICE_SECTION, vocabulary: [] },
 	};
 }
-export const LiveVoicePreference = voicePlugin.preference<VoiceSettings>(
-	"settings",
-	{ version: 1, schema, default: createDefaultVoiceSettings() },
-);
-
-function validate(value: unknown): asserts value is VoiceSettings {
-	const issue = checkValue(schema, value);
-	if (issue) throw new Error("Invalid Live Voice settings at " + issue);
-}
-export function parseVoiceSettings(input: unknown): VoiceSettings {
-	const value: unknown = typeof input === "string" ? JSON.parse(input) : input;
-	validate(value);
+export const defaultVoiceSettings = createDefaultVoiceSettings();
+export function normalizeVoiceSettings(value: VoiceSettings): VoiceSettings {
 	const { gemini } = value;
 	let languageCode = "";
 	if (gemini.languageCode) {
@@ -143,14 +146,10 @@ export function parseVoiceSettings(input: unknown): VoiceSettings {
 		}
 	}
 	if (JSON.stringify(value).length > 131072)
-		throw new Error("Shorten the custom vocabulary before saving.");
+		throw new Error(
+			"Shorten the voice prompt or custom vocabulary before saving.",
+		);
 	return { ...value, gemini: { ...gemini, languageCode } };
-}
-export function serializeVoiceSettings(settings: VoiceSettings): string {
-	const { gemini } = settings;
-	if (settings.provider === "gemini" && gemini.customVocabulary)
-		return JSON.stringify(settings);
-	return JSON.stringify({ ...settings, gemini: { ...gemini, vocabulary: [] } });
 }
 export function geminiInputTranscription(
 	config: GeminiVoiceSection,

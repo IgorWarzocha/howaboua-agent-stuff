@@ -163,6 +163,11 @@ export interface VoiceContextModel {
 	modelId: string;
 }
 
+export const DEFAULT_OPENAI_CONTEXT_MODEL: VoiceContextModel = {
+	provider: "openai-codex",
+	modelId: "gpt-6-luna",
+};
+
 export type OpenAIContextModelSetting = VoiceContextModel | "current" | null;
 
 export interface OpenAIVoiceSection {

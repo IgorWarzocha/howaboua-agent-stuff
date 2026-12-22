@@ -11,6 +11,7 @@ import { EditRow, type SettingsRows } from "./fields.tsx";
 import { messages } from "./messages.ts";
 
 export function GeminiRows({
+	readOnly,
 	value: config,
 	save,
 }: SettingsRows<GeminiVoiceSection>) {
@@ -28,6 +29,7 @@ export function GeminiRows({
 	return (
 		<RowList>
 			<EditRow
+				readOnly={readOnly}
 				label={t("voiceId")}
 				description={t("voiceNote")}
 				value={config.voice}
@@ -36,6 +38,7 @@ export function GeminiRows({
 			/>
 			<ActionRow label={t("audition")} href={GEMINI_VOICE_AUDITION_URL} />
 			<EditRow
+				readOnly={readOnly}
 				label={t("languageCode")}
 				description={t("languageCodeNote")}
 				value={config.languageCode}
@@ -43,11 +46,13 @@ export function GeminiRows({
 				save={(languageCode) => save({ languageCode })}
 			/>
 			<SwitchRow
+				disabled={readOnly}
 				label={t("smart")}
 				checked={config.smartDictation}
 				onChange={(smartDictation) => void save({ smartDictation })}
 			/>
 			<SwitchRow
+				disabled={readOnly}
 				label={t("vocab")}
 				description={t("vocabNote")}
 				checked={config.customVocabulary}
@@ -55,6 +60,7 @@ export function GeminiRows({
 			/>
 			{config.customVocabulary && (
 				<EditRow
+					readOnly={readOnly}
 					label={t("terms")}
 					description={t("termsNote")}
 					display={t("termsCount", config.vocabulary.length)}
@@ -75,7 +81,7 @@ export function GeminiRows({
 					}}
 				/>
 			)}
-			<PickRow
+			<PickRow<typeof config.thinkingLevel>
 				label={t("thinking")}
 				value={config.thinkingLevel}
 				options={[
@@ -85,9 +91,11 @@ export function GeminiRows({
 					{ value: "MEDIUM", label: t("medium") },
 					{ value: "HIGH", label: t("high") },
 				]}
-				onPick={(thinkingLevel) => void save({ thinkingLevel })}
+				{...(!readOnly && {
+					onPick: (thinkingLevel) => void save({ thinkingLevel }),
+				})}
 			/>
-			<PickRow
+			<PickRow<typeof config.activityDetection>
 				label={t("detection")}
 				description={
 					config.activityDetection === "manual" ? t("manualNote") : undefined
@@ -97,11 +105,13 @@ export function GeminiRows({
 					{ value: "automatic", label: t("automatic") },
 					{ value: "manual", label: t("manual") },
 				]}
-				onPick={(activityDetection) => void save({ activityDetection })}
+				{...(!readOnly && {
+					onPick: (activityDetection) => void save({ activityDetection }),
+				})}
 			/>
 			{config.activityDetection === "automatic" && (
 				<>
-					<PickRow
+					<PickRow<typeof config.startOfSpeechSensitivity>
 						label={t("start")}
 						value={config.startOfSpeechSensitivity}
 						options={[
@@ -109,11 +119,12 @@ export function GeminiRows({
 							{ value: "START_SENSITIVITY_HIGH", label: t("high") },
 							{ value: "START_SENSITIVITY_LOW", label: t("low") },
 						]}
-						onPick={(startOfSpeechSensitivity) =>
-							void save({ startOfSpeechSensitivity })
-						}
+						{...(!readOnly && {
+							onPick: (startOfSpeechSensitivity) =>
+								void save({ startOfSpeechSensitivity }),
+						})}
 					/>
-					<PickRow
+					<PickRow<typeof config.endOfSpeechSensitivity>
 						label={t("end")}
 						value={config.endOfSpeechSensitivity}
 						options={[
@@ -121,17 +132,20 @@ export function GeminiRows({
 							{ value: "END_SENSITIVITY_HIGH", label: t("high") },
 							{ value: "END_SENSITIVITY_LOW", label: t("low") },
 						]}
-						onPick={(endOfSpeechSensitivity) =>
-							void save({ endOfSpeechSensitivity })
-						}
+						{...(!readOnly && {
+							onPick: (endOfSpeechSensitivity) =>
+								void save({ endOfSpeechSensitivity }),
+						})}
 					/>
 					<EditRow
+						readOnly={readOnly}
 						label={t("padding")}
 						value={String(config.prefixPaddingMs ?? "")}
 						display={String(config.prefixPaddingMs ?? t("default"))}
 						save={milliseconds("prefixPaddingMs")}
 					/>
 					<EditRow
+						readOnly={readOnly}
 						label={t("duration")}
 						description={t("durationNote")}
 						value={String(config.silenceDurationMs ?? "")}
@@ -140,7 +154,7 @@ export function GeminiRows({
 					/>
 				</>
 			)}
-			<PickRow
+			<PickRow<typeof config.activityHandling>
 				label={t("interrupt")}
 				value={config.activityHandling}
 				options={[
@@ -148,9 +162,11 @@ export function GeminiRows({
 					{ value: "START_OF_ACTIVITY_INTERRUPTS", label: t("yes") },
 					{ value: "NO_INTERRUPTION", label: t("no") },
 				]}
-				onPick={(activityHandling) => void save({ activityHandling })}
+				{...(!readOnly && {
+					onPick: (activityHandling) => void save({ activityHandling }),
+				})}
 			/>
-			<PickRow
+			<PickRow<typeof config.turnCoverage>
 				label={t("coverage")}
 				value={config.turnCoverage}
 				options={[
@@ -162,7 +178,9 @@ export function GeminiRows({
 						label: t("video"),
 					},
 				]}
-				onPick={(turnCoverage) => void save({ turnCoverage })}
+				{...(!readOnly && {
+					onPick: (turnCoverage) => void save({ turnCoverage }),
+				})}
 			/>
 		</RowList>
 	);

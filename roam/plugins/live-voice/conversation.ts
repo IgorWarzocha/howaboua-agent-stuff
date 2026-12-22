@@ -33,33 +33,50 @@ function reply(entry: EntryRecord | undefined) {
 }
 
 // Only what people said and Pi answered. Never expand mentions, tools or thinking.
-export async function recentConversation(target: Conversation, ctx: Context) {
+export async function voiceHistory(target: Conversation, ctx: Context) {
 	return target.commit(async (tx) => {
-		const { items } = await tx.scanEntries(
-			{ conversationId: target.id, order: "descending" },
-			32,
-		);
+		const query = { conversationId: target.id, order: "descending" as const };
+		let page = await tx.scanEntries(query, 100);
 		const parts: string[] = [];
-		for (const entry of items) {
-			if (entry.kind === "pi.reset") break;
-			const answer = reply(entry);
-			if (answer) parts.push("Pi: " + answer.slice(0, 2000));
-			else if (
-				entry.kind === INPUT_ENTRY &&
-				inputAuthor(entry)?.kind === "person"
-			) {
-				const message = entry.model?.[0];
-				if (message?.role !== "user" || !Array.isArray(message.content))
+		history: for (;;) {
+			for (const entry of page.items) {
+				if (entry.kind === "pi.reset" || entry.kind === "pi.compaction") {
+					const msg = entry.model?.[0];
+					if (msg?.role === "user") {
+						const text =
+							typeof msg.content === "string"
+								? msg.content
+								: msg.content
+										.map((part) => (part.type === "text" ? part.text : ""))
+										.join("");
+						if (text.trim()) {
+							parts.push("Earlier context: " + text);
+							break history;
+						}
+					}
+					if (entry.kind === "pi.reset") break history;
 					continue;
-				const text = saidParts(message.content, entry)
-					.map((part) => (part.type === "text" ? part.text : ""))
-					.join("")
-					.trim();
-				if (text) parts.push("Person: " + text.slice(0, 2000));
+				}
+				const answer = reply(entry);
+				if (answer) parts.push("Pi: " + answer);
+				else if (
+					entry.kind === INPUT_ENTRY &&
+					inputAuthor(entry)?.kind === "person"
+				) {
+					const message = entry.model?.[0];
+					if (message?.role !== "user" || !Array.isArray(message.content))
+						continue;
+					const text = saidParts(message.content, entry)
+						.map((part) => (part.type === "text" ? part.text : ""))
+						.join("")
+						.trim();
+					if (text) parts.push("Person: " + text);
+				}
 			}
-			if (parts.length === 8) break;
+			if (!page.next) break;
+			page = await tx.scanEntries(query, 100, page.next);
 		}
-		return parts.reverse().join("\n").slice(-6000);
+		return parts.reverse().join("\n");
 	}, ctx);
 }
 
@@ -81,6 +98,7 @@ export function taskDelivery(
 	author: InputAuthor,
 	ctx: Context,
 	active: () => VoiceSession | undefined,
+	report: (pending: number) => void,
 ) {
 	let pending = 0;
 	return async (text: string, delegationId?: string) => {
@@ -88,16 +106,18 @@ export function taskDelivery(
 			throw new Error("Voice task unavailable");
 		const id = await open.submit(
 			conversation,
-			{ author, text, requestId: uuidv7() },
+			{ author, text, requestId: uuidv7(), whenBusy: "steer" },
 			ctx,
 		);
 		// The submission belongs to the conversation even if the caller hangs up.
 		// Cancel only our wait. Correlate by submission, never the latest reply.
 		if (++pending === 1) active()?.busy?.(true);
+		report(pending);
 		void answerFor(open, id, ctx)
 			.catch(() => "Check the conversation for Pi’s answer.")
 			.then((answer) => {
 				if (--pending === 0) active()?.busy?.(false);
+				report(pending);
 				active()?.outcome?.(answer, delegationId);
 			});
 		return "Pi accepted the request.";

@@ -1,12 +1,37 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { Http } from "@earendil-works/pi-roam/v1/server";
-import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
-import { audioWorkletPath } from "./plugin.ts";
+import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { VoiceSettingsKind } from "./contract.ts";
+import { audioWorkletPath, voicePlugin } from "./plugin.ts";
 import { LAN_VOICE_AUDIO_WORKLET } from "./shared/browser/audio-worklet.ts";
-import { LiveVoicePreference } from "./settings.ts";
+import {
+	defaultVoiceSettings,
+	schema,
+	normalizeVoiceSettings,
+} from "./settings.ts";
 
-export default defineFacet((_host, self) => {
-	self.contribute(Preferences, [LiveVoicePreference]);
+const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
+	version: 1,
+	schema,
+	empty: defaultVoiceSettings,
+});
+export default defineFacet((host, self) => {
+	thingServer(host, VoiceSettingsKind, {
+		values: [settings],
+		making: async ({ thing }, ctx) => {
+			await settings.start(thing, defaultVoiceSettings, ctx);
+		},
+		implement: ({ thing, self }) => {
+			const config = settings.at(self, thing);
+			return {
+				settings: () => config.value,
+				setSettings: async (input, ctx) => {
+					const saved = normalizeVoiceSettings(input);
+					await config.update(() => saved, ctx);
+					return saved;
+				},
+			};
+		},
+	});
 	// Roam's CSP disallows blob scripts. Allow only this immutable program,
 	// never a path prefix or content supplied by a caller.
 	const source = new TextEncoder().encode(LAN_VOICE_AUDIO_WORKLET);

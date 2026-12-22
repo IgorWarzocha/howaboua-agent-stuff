@@ -1,40 +1,34 @@
+import { startCall } from "./call.tsx";
 import { AudioIcon, VoiceButton } from "./icons.tsx";
 import {
 	type Access,
 	ErrorLine,
-	SettingsIcon,
 	CheckIcon,
 	CloseIcon,
-	StopCircleIcon,
 	useAction,
 	useCommand,
 	useCommandKeys,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { MeModalRoute, meRoute } from "@earendil-works/pi-roam/v1/web/chrome";
-import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { VoiceChannel, VoiceEvent, VoiceMode } from "../contract.ts";
+import type {
+	VoiceControlsSettings,
+	VoiceChannel,
+	VoiceEvent,
+} from "../contract.ts";
 import { startVoice } from "../media.ts";
-import { VOICE_PROVIDER_LABELS, type VoiceSettings } from "../settings.ts";
 import { commands, messages, useDictationCommand } from "./commands.ts";
 import styles from "./controls.module.css";
 
 type Props = Pick<ComposerButtonProps, "insert" | "focus"> & {
 	send: Access<typeof VoiceChannel, "send">;
-	settings: VoiceSettings;
+	settings: VoiceControlsSettings;
 	error: string | undefined;
 	onEnd: (error?: string) => void;
 };
 
-type Phase =
-	| "idle"
-	| "connecting"
-	| "startingDictation"
-	| "call"
-	| "dictation"
-	| "finishing";
+type Phase = "idle" | "startingDictation" | "dictation" | "finishing";
 
 export function VoiceControls({
 	send,
@@ -46,19 +40,16 @@ export function VoiceControls({
 }: Props) {
 	const { t } = useMessages(messages);
 	const action = useAction(send);
-	const href = useModalRouteHref();
+
 	const voiceKey = useCommandKeys(commands.voice);
 	const dictateKey = useCommandKeys(commands.dictation);
-	const muteKey = useCommandKeys(commands.mute);
 	const active = useRef<ReturnType<typeof startVoice>>(undefined);
 	const [phase, setPhase] = useState<Phase>("idle");
-	const [muted, setMuted] = useState(false);
-	const [silenced, setSilenced] = useState(false);
 	const [paused, setPaused] = useState(false);
 	const [notice, setNotice] = useState("");
 	const [preview, setPreview] = useState("");
 	const idle = phase === "idle";
-	const previewBox = useRef<HTMLDivElement>(null);
+	const previewBox = useRef<HTMLOutputElement>(null);
 	useLayoutEffect(() => {
 		const box = previewBox.current;
 		if (box) box.scrollTop = box.scrollHeight;
@@ -84,19 +75,14 @@ export function VoiceControls({
 		onEnd(message);
 	}
 
-	function start(mode: VoiceMode) {
+	function dictate() {
 		if (active.current) return;
-		const manual =
-			mode === "call" &&
-			settings.provider === "gemini" &&
-			settings.gemini.activityDetection === "manual";
-		setMuted(manual);
-		setPhase(mode === "call" ? "connecting" : "startingDictation");
+		setPhase("startingDictation");
 		function receive(event: VoiceEvent) {
 			if (!active.current) return;
 			switch (event.type) {
 				case "ready":
-					setPhase(mode);
+					setPhase("dictation");
 					break;
 				case "preview":
 					setPreview(event.text);
@@ -119,7 +105,7 @@ export function VoiceControls({
 			}
 		}
 		try {
-			active.current = startVoice(send, action, settings, mode, receive);
+			active.current = startVoice(send, action, settings, "dictation", receive);
 		} catch (reason) {
 			end(reason instanceof Error ? reason.message : t("failed"));
 		}
@@ -131,23 +117,10 @@ export function VoiceControls({
 		setPhase("finishing");
 		active.current?.finish();
 	}
-	function mute() {
-		active.current?.mute(!muted);
-		setMuted(!muted);
-	}
-	function silence() {
-		active.current?.silence(!silenced);
-		setSilenced(!silenced);
-	}
 	const stop = () => end();
-	const call = () => start("call");
-	const dictate = () => start("dictation");
+	const call = () => startCall(send, action, settings);
 	const dictating = phase === "dictation" || phase === "startingDictation";
-	useCommand(
-		commands.voice,
-		idle ? call : phase === "call" || phase === "connecting" ? stop : undefined,
-	);
-	useCommand(commands.mute, phase === "call" ? mute : undefined);
+	useCommand(commands.voice, idle ? call : undefined);
 	useCommand(
 		commands.cancel,
 		dictating || phase === "finishing" ? stop : undefined,
@@ -159,10 +132,6 @@ export function VoiceControls({
 	);
 
 	if (idle) {
-		const settingsLabel = t(
-			"settings",
-			VOICE_PROVIDER_LABELS[settings.provider],
-		);
 		return (
 			<>
 				{error && (
@@ -170,21 +139,7 @@ export function VoiceControls({
 						<ErrorLine text={error} />
 					</span>
 				)}
-				<VoiceButton
-					label={settingsLabel}
-					nativeButton={false}
-					render={
-						<a
-							aria-label={settingsLabel}
-							href={href(
-								MeModalRoute,
-								meRoute.format({ kind: "section", name: "live-voice" }),
-							)}
-						/>
-					}
-				>
-					<SettingsIcon />
-				</VoiceButton>
+
 				<VoiceButton
 					label={t("dictate")}
 					shortcut={dictateKey}
@@ -198,23 +153,22 @@ export function VoiceControls({
 			</>
 		);
 	}
+	const detail = preview || notice;
 	const status = {
-		connecting: "connecting",
 		startingDictation: "connecting",
-		call: muted ? "muted" : "live",
 		dictation: "recording",
 		finishing: "finishing",
 	} as const;
 	return (
 		<>
-			{(notice || preview) && (
-				<div ref={previewBox} className={styles["detail"]} dir="auto">
-					{preview || notice}
-				</div>
+			{detail && (
+				<output ref={previewBox} className={styles["detail"]} dir="auto">
+					{detail}
+				</output>
 			)}
 			<output
 				className={styles["indicator"]}
-				data-state={muted ? "muted" : phase}
+				data-state={phase}
 				aria-label={t(status[phase])}
 				title={t(status[phase])}
 			/>
@@ -227,48 +181,18 @@ export function VoiceControls({
 					<AudioIcon kind="resume" />
 				</VoiceButton>
 			)}
-			{phase === "call" ? (
-				<>
-					<VoiceButton
-						label={t(muted ? "unmuteMic" : "muteMic")}
-						shortcut={muteKey}
-						aria-pressed={muted}
-						onClick={mute}
-					>
-						<AudioIcon kind="mic" off={muted} />
-					</VoiceButton>
-					<VoiceButton
-						label={t(silenced ? "sound" : "silence")}
-						aria-pressed={silenced}
-						onClick={silence}
-					>
-						<AudioIcon kind="speaker" off={silenced} />
-					</VoiceButton>
-					<VoiceButton
-						label={t("stop")}
-						semantic="negative"
-						shortcut={voiceKey}
-						onClick={stop}
-					>
-						<StopCircleIcon />
-					</VoiceButton>
-				</>
-			) : (
-				<>
-					<VoiceButton label={t("abort")} onClick={stop}>
-						<CloseIcon />
-					</VoiceButton>
-					{dictating && (
-						<VoiceButton
-							label={t("finish")}
-							shortcut={dictateKey}
-							semantic="positive"
-							onClick={finish}
-						>
-							<CheckIcon />
-						</VoiceButton>
-					)}
-				</>
+			<VoiceButton label={t("abort")} onClick={stop}>
+				<CloseIcon />
+			</VoiceButton>
+			{dictating && (
+				<VoiceButton
+					label={t("finish")}
+					shortcut={dictateKey}
+					semantic="positive"
+					onClick={finish}
+				>
+					<CheckIcon />
+				</VoiceButton>
 			)}
 		</>
 	);

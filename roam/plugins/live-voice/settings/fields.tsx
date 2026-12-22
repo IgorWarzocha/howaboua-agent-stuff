@@ -15,11 +15,13 @@ import { useState } from "react";
 import { messages } from "./messages.ts";
 
 export type SettingsRows<T> = {
+	readOnly: boolean;
 	value: T;
 	save: (change: Partial<T>) => Promise<string | undefined>;
 };
 
 type EditProps = {
+	readOnly: boolean;
 	label: string;
 	value: string;
 	description?: string;
@@ -37,16 +39,27 @@ export function EditRow(props: EditProps) {
 				label={label}
 				description={description}
 				value={display ?? value}
-				onChoose={() => setOpen(true)}
+				{...((!props.readOnly || props.multiline) && {
+					onChoose: () => setOpen(true),
+				})}
 			/>
-			{open && (
+			{open && (!props.readOnly || props.multiline) && (
 				<RowSheet
 					title={label}
 					Icon={EditIcon}
 					line={null}
 					onClose={() => setOpen(false)}
 				>
-					{({ close }) => <Editor {...props} close={close} />}
+					{({ close }) =>
+						props.readOnly ? (
+							<Field.Root>
+								<Field.Label>{label}</Field.Label>
+								<TextArea readOnly value={value} rows={8} />
+							</Field.Root>
+						) : (
+							<Editor {...props} close={close} />
+						)
+					}
 				</RowSheet>
 			)}
 		</>

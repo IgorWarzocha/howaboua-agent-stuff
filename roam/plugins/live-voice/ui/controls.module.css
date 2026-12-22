@@ -32,3 +32,17 @@
 	max-block-size: 4.5em;
 	overflow: auto;
 }
+
+.bar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.callDetail {
+	max-inline-size: min(32vw, 16rem);
+	overflow: auto;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	max-block-size: 2.6em;
+	overflow-wrap: anywhere;
+}

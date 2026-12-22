@@ -5,7 +5,10 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
+	pageHold,
 	command,
+	thingPage,
+	ForumIcon,
 	ErrorLine,
 	PageConnection,
 	useHeld,
@@ -16,19 +19,26 @@ import {
 	type ComposerButtonProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
-import { VoiceChannel } from "./contract.ts";
+import { VoiceChannel, VoiceSettingsKind } from "./contract.ts";
 import { voicePlugin } from "./plugin.ts";
-import { registerPreferences, useVoiceSettings } from "./preferences.tsx";
-import type { VoiceSettings } from "./settings.ts";
-import { messages as preferences } from "./settings/messages.ts";
+import { VoiceSettingsPage } from "./settings/page.tsx";
+import { messages as settingsMessages } from "./settings/messages.ts";
 import { commands, messages } from "./ui/commands.ts";
+import { CallBar, useCalling } from "./ui/call.tsx";
 import { VoiceControls } from "./ui/controls.tsx";
 
 export default defineFacet((_host, self) => {
-	registerPreferences(self);
+	pageHold(self, CallBar);
+	thingPage(self, VoiceSettingsKind, {
+		title: settingsMessages.message("title"),
+		icon: ForumIcon,
+		views: [],
+		configuration: true,
+		settings: { component: VoiceSettingsPage },
+	});
 	self.contribute(Translations, [
 		...messages.translations,
-		...preferences.translations,
+		...settingsMessages.translations,
 	]);
 	for (const item of Object.values(commands)) command(self, item);
 	composerPart(self, {
@@ -41,14 +51,14 @@ export default defineFacet((_host, self) => {
 function VoiceComposer({ where, insert, focus }: ComposerButtonProps) {
 	const { session, conversation } = where;
 	const connection = useRegistry(PageConnection);
-	const settings = useVoiceSettings();
-	if (!settings || !session || !conversation || connection !== "connected")
+
+	const calling = useCalling();
+	if (calling || !session || !conversation || connection !== "connected")
 		return null;
 	return (
 		<VoiceChannelControls
 			key={session + "/" + conversation}
 			session={session}
-			settings={settings}
 			conversation={conversation}
 			insert={insert}
 			focus={focus}
@@ -62,18 +72,19 @@ function VoiceChannelControls({
 	conversation,
 	insert,
 	focus,
-	settings,
 }: Pick<ComposerButtonProps, "insert" | "focus"> & {
 	session: SessionId;
 	conversation: ConversationKey;
-	settings: VoiceSettings;
 }) {
 	const [call, setCall] = useState(channelId);
 	const [error, setError] = useState<string>();
-	const channel = useHeld(VoiceChannel, { session, conversation, call }, []);
+	const channel = useHeld(VoiceChannel, { session, conversation, call }, [
+		"controls",
+	]);
 	if (channel.kind === "failed") return <ErrorLine text={channel.error} />;
 	const send = channel.kind === "ready" ? channel.held.can.send : undefined;
-	if (!send) return null;
+	const settings = channel.kind === "ready" ? channel.held.data.controls : null;
+	if (!send || !settings) return null;
 	return (
 		<VoiceControls
 			key={call}

@@ -61,6 +61,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 			if (next && !muted) call.pauseAudio();
 			muted = next;
 		},
+		background: (text) => call.background(text),
 		outcome: (text) => call.outcome(text),
 		close,
 	};
