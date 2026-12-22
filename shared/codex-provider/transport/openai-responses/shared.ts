@@ -99,6 +99,13 @@ interface ConvertResponsesToolsOptions {
 	toolSearchResult?: boolean | undefined;
 }
 
+/**
+ * Codex's own notice before tools it adds partway through. Without it, GPT-6.3 Astra
+ * can take the addition for its whole tool set.
+ */
+const TOOL_UPDATE_HINT =
+	"This is an incremental tools update. Previously declared tools remain available for direct calls unless explicitly marked unavailable. If a tool is redefined here, its latest definition replaces the earlier one.";
+
 export const CODEX_TOOL_CALL_PROVIDERS = new Set([
 	"openai",
 	"openai-codex",
@@ -188,6 +195,7 @@ export function convertResponsesMessages<TApi extends Api>(
 		for (const tool of message.toolsAdded ?? [])
 			anchoredToolNames.add(tool.name);
 	}
+	let toolsDeclared = transcriptTools.requestTools.length > 0;
 	const appendSystemToolAdditions = (
 		message: SystemMessage,
 		seed: string,
@@ -195,6 +203,13 @@ export function convertResponsesMessages<TApi extends Api>(
 		const tools = message.toolsAdded ?? [];
 		if (tools.length === 0) return;
 		if (options?.supportsAdditionalTools) {
+			if (toolsDeclared)
+				messages.push({
+					type: "message",
+					role: "developer",
+					content: [{ type: "input_text", text: TOOL_UPDATE_HINT }],
+				} satisfies ResponseInputItem);
+			toolsDeclared = true;
 			messages.push({
 				type: "additional_tools",
 				role: "developer",

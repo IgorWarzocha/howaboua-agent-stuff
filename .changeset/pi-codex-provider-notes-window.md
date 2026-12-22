@@ -8,3 +8,4 @@
 - Codex V2 still reads custom text notes during compaction, but they no longer take space reserved for verbatim user messages.
 - Automatically redeem expiring Codex reset credits 5, 15, 30 or 60 minutes before expiry. Choose Pi while it's running or System to schedule jobs that can run after Pi closes. Off by default.
 - While Persistent mode is active on a GPT-6.3 Astra session, incompatible Agent Comms `new_context({ role })` handoffs are filtered and blocked and `/mode` switches keep the live Persistent session on Astra. Running `/persistent` from another model switches the session to GPT-6.3 Astra automatically.
+- GPT-6.3 Astra no longer loses `bash`, `read` and its other tools when something adds a tool mid-session, such as turning on Persistent mode. Thanks to @tmustier for finding the cause and the fix.

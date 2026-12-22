@@ -16,3 +16,4 @@
 - Prepare each turn’s prompt with Codex before the first response.
 - Compact long Codex conversations into an encrypted checkpoint, a readable summary or both. Choose how many of your older messages to keep word for word.
 - GPT-6.3 Astra can hear recordings you dictate with Live Voice.
+- GPT-6.3 Astra keeps its earlier tools when a tool is added mid-session, such as by turning on Persistent mode.

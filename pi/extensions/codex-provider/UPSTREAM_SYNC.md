@@ -35,7 +35,7 @@ Pi handles `sleep` locally for up to 12 hours. Accepted input and cancellation i
 
 ## Request and replay
 
-Put nonempty base instructions in a leading developer input item. Do not insert a fallback prompt. Keep later instructions and tool additions in transcript order. The ChatGPT route rejects `max_output_tokens`, including on branch summaries.
+Put nonempty base instructions in a leading developer input item. Do not insert a fallback prompt. Keep later instructions and tool additions in transcript order. Put Codex's `tool_update_hint` ([wording](https://github.com/openai/codex/blob/main/codex-rs/prompts/src/model_messages/incremental_tools.rs)) before each later `additional_tools` item. Without it, GPT-6.3 Astra can take the addition for its whole tool set, for example when Persistent adds `sleep`. The ChatGPT route rejects `max_output_tokens`, including on branch summaries.
 
 | Field                 | Standard Responses | Responses Lite                                                          |
 | --------------------- | ------------------ | ----------------------------------------------------------------------- |
