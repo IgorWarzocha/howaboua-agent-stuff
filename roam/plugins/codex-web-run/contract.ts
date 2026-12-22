@@ -13,24 +13,30 @@ import { messages } from "./messages.ts";
 import { webPlugin } from "./plugin.ts";
 export { messages } from "./messages.ts";
 
+/** The Codex model that runs searches. */
+export const SearchModel = str({ min: 1, max: 200, pattern: "^\\S+$" });
+
 export const WebSettingsKind = webPlugin.thing("settings", {
 	implements: AgentTools,
-	version: 2,
+	version: 3,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
-	state: { enabled: bool() },
-	methods: { setEnabled: method(obj({ enabled: bool() }), bool()) },
+	state: { enabled: bool(), model: SearchModel },
+	methods: {
+		setEnabled: method(obj({ enabled: bool() }), bool()),
+		setModel: method(obj({ model: SearchModel }), SearchModel),
+	},
 	ticks: {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["enabled"],
+			gives: ["enabled", "model"],
 			atLeast: viewer,
 		},
 		configure: {
 			label: messages.message("tickConfigure"),
 			for: "people",
-			gives: ["enabled", "setEnabled"],
+			gives: ["enabled", "model", "setEnabled", "setModel"],
 			atLeast: editor,
 		},
 	},

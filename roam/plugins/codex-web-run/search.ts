@@ -3,7 +3,6 @@ import type { ChatGptCloudflareCookieStore } from "./shared/codex-http/cloudflar
 import { fetchCodexTool } from "./shared/codex-http/http.ts";
 import {
 	buildWebSearchRequest,
-	DEFAULT_WEB_SEARCH_MODEL,
 	WEB_SEARCH_MAX_RESPONSE_BYTES,
 } from "./shared/request.ts";
 import { codexToolProviderHeaders } from "./shared/codex-http/auth.ts";
@@ -21,6 +20,7 @@ const safeErrors = new Set([
 export async function search(
 	params: Record<string, unknown>,
 	id: string,
+	model: string,
 	provider: { token: string; accountId: string; searchUrl: string },
 	cookieStore: ChatGptCloudflareCookieStore,
 	context: Context,
@@ -28,7 +28,7 @@ export async function search(
 	context.abortSignal?.throwIfAborted();
 	const body = buildWebSearchRequest(params, {
 		id,
-		model: process.env["PI_CODEX_MODEL"]?.trim() || DEFAULT_WEB_SEARCH_MODEL,
+		model,
 	});
 	let response;
 	try {

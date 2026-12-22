@@ -1,12 +1,15 @@
 import { bool, defineFacet, obj } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { WebSettingsKind } from "./contract.ts";
+import { SearchModel, WebSettingsKind } from "./contract.ts";
 import { webPlugin } from "./plugin.ts";
+import { DEFAULT_WEB_SEARCH_MODEL } from "./shared/request.ts";
+
+const DEFAULTS = { enabled: true, model: DEFAULT_WEB_SEARCH_MODEL };
 
 const SettingsValue = webPlugin.thingValue(WebSettingsKind, "config", {
-	version: 2,
-	schema: obj({ enabled: bool() }),
-	empty: { enabled: true },
+	version: 3,
+	schema: obj({ enabled: bool(), model: SearchModel }),
+	empty: DEFAULTS,
 	migrate(old) {
 		if (
 			!old ||
@@ -15,7 +18,7 @@ const SettingsValue = webPlugin.thingValue(WebSettingsKind, "config", {
 			typeof old["enabled"] !== "boolean"
 		)
 			throw new Error("Invalid Web settings");
-		return { enabled: old["enabled"] };
+		return { ...DEFAULTS, enabled: old["enabled"] };
 	},
 });
 
@@ -23,15 +26,20 @@ export default defineFacet((host) => {
 	thingServer(host, WebSettingsKind, {
 		values: [SettingsValue],
 		making: async ({ thing }, ctx) => {
-			await SettingsValue.start(thing, { enabled: true }, ctx);
+			await SettingsValue.start(thing, DEFAULTS, ctx);
 		},
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);
 			return {
 				enabled: () => self.derive([settings.value], ([s]) => s.enabled),
 				setEnabled: async ({ enabled }, ctx) => {
-					await settings.update(() => ({ enabled }), ctx);
+					await settings.update((value) => ({ ...value, enabled }), ctx);
 					return enabled;
+				},
+				model: () => self.derive([settings.value], ([s]) => s.model),
+				setModel: async ({ model }, ctx) => {
+					await settings.update((value) => ({ ...value, model }), ctx);
+					return model;
 				},
 			};
 		},

@@ -140,6 +140,7 @@ export default defineFacet((host) => {
 					const { text, details } = await search(
 						args,
 						sessionId,
+						use.model.value,
 						provider,
 						jar,
 						context,
