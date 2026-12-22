@@ -4,19 +4,16 @@ import {
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { compile, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
-import { deliver, feedbackMessage } from "./src/delivery.js";
+import { deliver } from "./src/delivery.js";
 import {
 	WATCH_DESCRIPTION,
 	WATCH_PR_GUIDANCE,
 	WATCH_USAGE,
 } from "./src/shared/tool-copy.js";
-import type { ThreadSnapshot } from "./src/feedback.js";
-import {
-	githubClient,
-	type RunSnapshot,
-	type WatchTarget,
-	type WorkflowRun,
-} from "./src/github.js";
+import type { Snapshot } from "./src/shared/feedback.js";
+import { changes, feedback } from "./src/shared/notifications.js";
+import type { Target } from "./src/shared/targets.js";
+import { githubClient } from "./src/github.js";
 
 const WatchParameters = obj({
 	action: opt({
@@ -27,27 +24,14 @@ const WatchParameters = obj({
 });
 const checkParameters = compile(WatchParameters).check;
 interface Watch {
-	thread: WatchTarget;
-	seen: ThreadSnapshot;
-	headSha: string | undefined;
+	thread: Target;
+	seen: Snapshot;
 	controller: AbortController;
 	timer?: ReturnType<typeof setTimeout>;
 	state: "watching" | "paused";
 	nextCheck: number;
 }
 const MINUTE = 60000;
-
-function runResult(
-	run: WorkflowRun,
-	snapshot: Extract<
-		RunSnapshot,
-		{
-			completed: true;
-		}
-	>,
-): string {
-	return `GitHub Actions: ${run.url} ${snapshot.conclusion} (attempt ${snapshot.attempt}). Details: gh run view ${run.number} --repo ${run.repo}`;
-}
 
 export default async function (pi: ExtensionAPI) {
 	const watches = new Map<string, Watch>();
@@ -69,69 +53,22 @@ export default async function (pi: ExtensionAPI) {
 		watch.timer = setTimeout(async () => {
 			try {
 				const client = githubClient(pi, ctx.cwd, watch.controller.signal);
-				if (watch.thread.kind === "run") {
-					const snapshot = await client.runSnapshot(watch.thread);
-					if (watch.controller.signal.aborted) return;
-					if (snapshot.completed) {
-						deliver(pi, runResult(watch.thread, snapshot));
-						watches.delete(watch.thread.url);
-						watch.controller.abort();
-						return;
-					}
-					schedule(watch, ctx, MINUTE);
+				const { snapshot, terminal } = await client.inspect(watch.thread);
+				if (watch.controller.signal.aborted) return;
+				if (terminal) {
+					deliver(pi, terminal.text + " Watch stopped.");
+					watches.delete(watch.thread.url);
+					watch.controller.abort();
 					return;
 				}
-				let pr:
-					| { state: "open" | "closed" | "merged"; headSha: string }
-					| undefined;
-				let seen: ThreadSnapshot;
-				if (watch.thread.kind === "pr") {
-					const polled = await client.prPoll(watch.thread);
-					if (watch.controller.signal.aborted) return;
-					pr = polled.pr;
-					if (pr.state !== "open") {
-						deliver(pi, `${watch.thread.url}: PR ${pr.state}. Watch stopped.`);
-						watches.delete(watch.thread.url);
-						watch.controller.abort();
-						return;
-					}
-					seen = polled.snapshot;
-				} else {
-					seen = await client.issueSnapshot(watch.thread);
-					if (watch.controller.signal.aborted) return;
-				}
-				const conversationChanges = [...seen.conversation].filter(
-					([id, version]) => watch.seen.conversation.get(id) !== version,
-				).length;
-				if (
-					[...seen.userNotices].some(
-						([id, version]) => watch.seen.userNotices.get(id) !== version,
-					)
-				)
+				if (changes(watch.seen.reviewQuota, snapshot.reviewQuota))
 					ctx.ui.notify(
 						`Automated review reached a usage limit: ${watch.thread.url}`,
 						"warning",
 					);
-				const reviewChanged = [...seen.unresolved].some(
-					([id, item]) =>
-						watch.seen.unresolved.get(id)?.version !== item.version,
-				);
-				const headChange =
-					pr && watch.headSha && pr.headSha !== watch.headSha
-						? { before: watch.headSha, after: pr.headSha }
-						: undefined;
-				if (conversationChanges || reviewChanged || headChange)
-					deliver(
-						pi,
-						feedbackMessage(
-							watch.thread,
-							seen,
-							conversationChanges,
-							headChange,
-						),
-					);
-				watch.seen = seen;
-				watch.headSha = pr?.headSha;
+				const update = feedback(watch.thread, watch.seen, snapshot);
+				if (update) deliver(pi, update.text);
+				watch.seen = snapshot;
 				schedule(watch, ctx, MINUTE);
 			} catch {
 				if (watch.controller.signal.aborted) return;
@@ -210,45 +147,20 @@ export default async function (pi: ExtensionAPI) {
 			}
 			if (previous?.state === "watching")
 				return result(`${thread.url}: already watching`);
-			let seen: ThreadSnapshot = {
-				conversation: new Map(),
-				userNotices: new Map(),
-				unresolved: new Map(),
-			};
-			const runSnapshot =
-				thread.kind === "run" ? await client.runSnapshot(thread) : undefined;
-			let pr:
-				| { state: "open" | "closed" | "merged"; headSha: string }
-				| undefined;
-			if (thread.kind === "pr") {
-				const polled = await client.prPoll(thread);
-				pr = polled.pr;
-				seen = polled.snapshot;
-			} else if (thread.kind === "issue") {
-				seen = await client.issueSnapshot(thread);
-			}
+			const { snapshot, terminal } = await client.inspect(thread);
 			if (generation !== epoch || signal?.aborted)
 				throw new Error("Watch setup interrupted. Retry in this session.");
 			if (watches.get(thread.url)?.state === "watching")
 				return result(`${thread.url}: already watching`);
 			previous?.controller.abort();
-			if (pr && pr.state !== "open") {
+			if (terminal) {
 				watches.delete(thread.url);
-				return result(`${thread.url}: PR ${pr.state}. No watch started.`);
-			}
-			if (thread.kind === "run" && runSnapshot?.completed) {
-				watches.delete(thread.url);
-				return result(`No watch started. ${runResult(thread, runSnapshot)}`);
+				return result(terminal.text + " No watch started.");
 			}
 			const watch: Watch = {
 				thread,
-				headSha: previous?.headSha ?? pr?.headSha,
-				// Baseline conversation history, but surface existing unresolved threads on the first check.
-				seen: previous?.seen ?? {
-					conversation: seen.conversation,
-					userNotices: seen.userNotices,
-					unresolved: new Map(),
-				},
+				// Existing unresolved threads surface once, unlike conversation history.
+				seen: previous?.seen ?? { ...snapshot, unresolved: [] },
 				controller: new AbortController(),
 				state: "watching",
 				nextCheck: 0,

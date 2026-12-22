@@ -1,11 +1,32 @@
-import type { Gh, Target } from "./feedback.ts";
+export type Gh = (args: string[]) => Promise<string>;
+export type Target = {
+	repo: string;
+	number: number;
+	kind: "pr" | "issue" | "run";
+	url: string;
+};
+
+// A configured GH_HOST, never a hostname chosen by a tool argument.
+export function githubHost(host: string) {
+	const name = host.trim().toLowerCase();
+	if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d{1,5})?$/.test(name))
+		throw new Error(
+			"Invalid GitHub host. Supply a hostname without a scheme or path.",
+		);
+	return name;
+}
+
+export function ghRepository(target: Target) {
+	const { host } = new URL(target.url);
+	return host === "github.com" ? target.repo : host + "/" + target.repo;
+}
 
 const repoPattern = /^[\w.-]+\/[\w.-]+$/;
 export function parseTarget(input: string, host: string) {
 	const value = input.trim();
 	const qualified = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(value);
-	const prefix = "https://" + host + "/";
-	const fromUrl = value.startsWith(prefix)
+	const prefix = "https://" + githubHost(host) + "/";
+	const fromUrl = value.toLowerCase().startsWith(prefix)
 		? /^([\w.-]+\/[\w.-]+)\/(actions\/runs|issues|pull)\/(\d+)(?:[/?#].*)?$/.exec(
 				value.slice(prefix.length),
 			)
@@ -44,16 +65,6 @@ export async function resolveRepo(gh: Gh, repo?: string) {
 	)
 		throw new Error("Supply owner/repo#123.");
 	return name;
-}
-
-export function requireRepo(repo: string, filter: string) {
-	const allowed = filter
-		.toLowerCase()
-		.split(",")
-		.map((x) => x.trim())
-		.filter(Boolean);
-	if (allowed.length && !allowed.includes(repo))
-		throw new Error("Repository excluded by the GitHub Watch filter");
 }
 
 export async function resolveTarget(

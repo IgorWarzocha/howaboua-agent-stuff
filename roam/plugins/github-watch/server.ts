@@ -22,9 +22,10 @@ import {
 	DEFAULT_TIMEOUT_SECONDS,
 	GitHubWatchSettingsKind,
 } from "./contract.ts";
-import { serveStore, WatchStore } from "./store.ts";
+import { serveStore, WatchStore } from "./polling/store.ts";
 import { type RoamContext, githubWatchPlugin } from "./plugin.ts";
-import { serveWebhook, webhookConfigured } from "./webhook.ts";
+import { serveWebhook, webhookConfigured } from "./webhook/webhook.ts";
+import { githubHost } from "./shared/targets.ts";
 
 const defaults = {
 	enabled: true,
@@ -144,7 +145,7 @@ export default defineFacet((host, self) => {
 						if (input.repoFilter !== undefined)
 							draft.repoFilter = input.repoFilter.trim();
 						if (input.ghHost !== undefined)
-							draft.ghHost = input.ghHost.trim() || DEFAULT_GH_HOST;
+							draft.ghHost = githubHost(input.ghHost.trim() || DEFAULT_GH_HOST);
 						saved = {
 							repoFilter: draft.repoFilter,
 							ghHost: draft.ghHost,

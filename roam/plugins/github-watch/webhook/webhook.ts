@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { contribute } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRoute } from "@earendil-works/pi-roam/v1/server";
-import { type RoamFacetHost, githubWatchPlugin } from "./plugin.ts";
+import { type RoamFacetHost, githubWatchPlugin } from "../plugin.ts";
 import { webhookSecret } from "./webhook-secret.ts";
 
 export type WebhookEvent =

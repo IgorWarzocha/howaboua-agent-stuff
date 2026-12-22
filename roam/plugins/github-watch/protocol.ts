@@ -1,4 +1,5 @@
 import {
+	arr,
 	int,
 	lit,
 	method,
@@ -14,8 +15,16 @@ import {
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { GitHubWatchSettingsId } from "./contract.ts";
-import { Snapshot } from "./feedback.ts";
 import { githubWatchPlugin } from "./plugin.ts";
+
+const revision = { id: str(), version: str() };
+export const SnapshotFields = {
+	ci: opt(str()),
+	headSha: str(),
+	conversation: arr(obj(revision)),
+	reviewQuota: arr(obj(revision)),
+	unresolved: arr(obj({ ...revision, url: str() })),
+};
 
 export const Pin = obj({ machine: MachineId, account: str() });
 export const TargetSchema = obj({
@@ -35,7 +44,7 @@ const Request = obj({
 });
 export type Request = Static<typeof Request>;
 export const GitHubReader = githubWatchPlugin.remote("reader", {
-	version: 3,
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -49,7 +58,7 @@ export const GitHubReader = githubWatchPlugin.remote("reader", {
 				obj({
 					target: TargetSchema,
 					pin: Pin,
-					snapshot: Snapshot,
+					snapshot: obj(SnapshotFields),
 					terminal: opt(obj({ text: str(), summary: str() })),
 				}),
 				obj({ retry: lit(true) }),

@@ -12,7 +12,7 @@ In PCC, call `github_watch({})` for usage. Use `action: "watch"` with a `thread`
 - **Issues:** New or edited comments. Closing the issue leaves the watch active.
 - **Actions:** The latest attempt finishes. A completed run returns its result immediately.
 
-The watcher ignores the authenticated account's replies, pending reviews and duplicate inline review receipts. Known review bot quota notices appear in the Watch pane and agent status without waking the agent. Updates contain links, hashes, counts or conclusions. Ask the agent to read the details with `gh`.
+The watcher ignores the authenticated account's replies, pending reviews and duplicate inline review receipts. The Watch pane and agent status count review bot quota notices without waking the agent. Updates contain links, hashes, counts or conclusions. Ask the agent to read the details with `gh`.
 
 ## Manage watches
 
@@ -30,7 +30,7 @@ Check the conversation for a possible delivery before retrying. Restore the orig
 
 Checks run every minute for issues and Actions runs. PRs get an immediate baseline, then wait seven minutes for the first check and one minute between subsequent checks.
 
-The GitHub host defaults to `github.com`. The repository filter accepts comma-separated `owner/repo` names. Leave it empty to allow any repository. Disabling GitHub Watch hides the tool and blocks further checks. A watch that comes due while disabled pauses until you enable the tool and resume it.
+The GitHub host defaults to `github.com`. To use GitHub Enterprise, enter the hostname without a scheme or path and supply URLs on that host. The repository filter accepts comma-separated `owner/repo` names. Leave it empty to allow any repository. Disabling GitHub Watch hides the tool and blocks further checks. A watch that comes due while disabled pauses until you enable the tool and resume it.
 
 ## Optional GitHub App
 

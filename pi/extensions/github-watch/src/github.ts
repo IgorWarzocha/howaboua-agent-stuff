@@ -1,29 +1,32 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
-	type PrPollSnapshot,
-	prPollSnapshot,
-	issueSnapshot,
-} from "./feedback.js";
+	arr,
+	bool,
+	compile,
+	int,
+	nullable,
+	obj,
+	str,
+} from "@earendil-works/pi-schema";
+import { inspect } from "./shared/feedback.js";
+import { githubResponses } from "./shared/responses.js";
+import {
+	githubHost,
+	parseTarget,
+	resolveRepo,
+	resolveTarget,
+	type Target,
+} from "./shared/targets.js";
 
-export interface Thread {
-	repo: string;
-	number: number;
-	kind: "issue" | "pr";
-	url: string;
-}
-
-export interface WorkflowRun {
-	repo: string;
-	number: number;
-	kind: "run";
-	url: string;
-}
-
-export type WatchTarget = Thread | WorkflowRun;
-
-export type RunSnapshot =
-	| { completed: false }
-	| { completed: true; conclusion: string; attempt: number };
+const responses = githubResponses({
+	arr,
+	bool,
+	nullable,
+	obj,
+	str,
+	count: int({ minimum: 0 }),
+	check: (schema) => compile(schema).check,
+});
 
 export function githubClient(
 	pi: ExtensionAPI,
@@ -42,109 +45,17 @@ export function githubClient(
 			);
 		return result.stdout.trim();
 	};
+	const host = githubHost(process.env["GH_HOST"] || "github.com");
 	return {
-		async resolve(input: string): Promise<WatchTarget> {
-			const value = input.trim();
-			const run =
-				/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/(\d+)\/?(?:[?#].*)?$/.exec(
-					value,
-				);
-			if (run) {
-				const number = Number(run[2]);
-				if (!Number.isSafeInteger(number) || number < 1)
-					throw new Error("Run ID must be a positive safe integer.");
-				const repo = run[1]!.toLowerCase();
-				return {
-					repo,
-					number,
-					kind: "run",
-					url: `https://github.com/${repo}/actions/runs/${number}`,
-				};
-			}
-			const url =
-				/^https:\/\/github\.com\/([^/]+\/[^/]+)\/(issues|pull)\/(\d+)(?:[/?#].*)?$/.exec(
-					value,
-				);
-			const qualified = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(value);
-			const numberText =
-				url?.[3] ??
-				qualified?.[2] ??
-				(/^#?\d+$/.test(value) ? value.replace(/^#/, "") : undefined);
-			if (!numberText)
-				throw new Error(
-					"Use a GitHub issue/PR or Actions run URL, owner/repo#123, or issue/PR number in this repo.",
-				);
-			const number = Number(numberText);
-			if (!Number.isSafeInteger(number) || number < 1)
-				throw new Error("Thread number must be a positive safe integer.");
-			const repo = (
-				url?.[1] ??
-				qualified?.[1] ??
-				(await gh([
-					"repo",
-					"view",
-					"--json",
-					"nameWithOwner",
-					"--jq",
-					".nameWithOwner",
-				]))
-			).toLowerCase();
-			if (!/^[\w.-]+\/[\w.-]+$/.test(repo))
-				throw new Error("No GitHub origin. Supply owner/repo#123.");
-			const kindText = await gh([
-				"api",
-				`repos/${repo}/issues/${number}`,
-				"--jq",
-				'if has("pull_request") then "pr" else "issue" end',
-			]);
-			if (kindText !== "pr" && kindText !== "issue")
-				throw new Error("Invalid GitHub thread type. Retry the watch.");
-			return {
-				repo,
-				number,
-				kind: kindText,
-				url: `https://github.com/${repo}/${kindText === "pr" ? "pull" : "issues"}/${number}`,
-			};
+		async resolve(input: string) {
+			const parsed = parseTarget(input, host);
+			const repo = await resolveRepo(gh, parsed.repo);
+			return resolveTarget(gh, host, repo, parsed.number, parsed.run);
 		},
-		issueSnapshot(thread: Thread) {
-			return issueSnapshot(gh, thread);
-		},
-		prPoll(thread: Thread): Promise<PrPollSnapshot> {
-			return prPollSnapshot(gh, thread);
-		},
-		async runSnapshot(run: WorkflowRun): Promise<RunSnapshot> {
-			const snapshot: unknown = JSON.parse(
-				await gh([
-					"api",
-					`repos/${run.repo}/actions/runs/${run.number}`,
-					"--jq",
-					"{status, conclusion, run_attempt}",
-				]),
-			);
-			if (snapshot && typeof snapshot === "object" && "status" in snapshot) {
-				if (
-					["queued", "in_progress", "waiting", "pending", "requested"].includes(
-						String(snapshot.status),
-					)
-				)
-					return { completed: false };
-				if (
-					snapshot.status === "completed" &&
-					"conclusion" in snapshot &&
-					typeof snapshot.conclusion === "string" &&
-					/^[a-z_]+$/.test(snapshot.conclusion) &&
-					"run_attempt" in snapshot &&
-					typeof snapshot.run_attempt === "number" &&
-					Number.isSafeInteger(snapshot.run_attempt) &&
-					snapshot.run_attempt > 0
-				)
-					return {
-						completed: true,
-						conclusion: snapshot.conclusion,
-						attempt: snapshot.run_attempt,
-					};
-			}
-			throw new Error("Invalid GitHub run metadata. Retry the watch.");
+		inspect(target: Target) {
+			if (!target.url.startsWith("https://" + host + "/"))
+				throw new Error("GitHub host changed");
+			return inspect(gh, target, responses);
 		},
 	};
 }

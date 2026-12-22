@@ -38,6 +38,7 @@ const summary = {
 	unresolved: int(),
 	error: opt(str()),
 	reviewQuota: bool(),
+	reviewQuotaCount: opt(int()),
 };
 export const WatchSummary = obj(summary);
 export type WatchSummary = Static<typeof WatchSummary>;
@@ -58,7 +59,7 @@ export type Dashboard = Static<typeof Dashboard>;
 
 /** GitHub Watch settings kind (`howaboua.github-watch.settings`). */
 export const GitHubWatchSettingsKind = githubWatchPlugin.thing("settings", {
-	version: 5,
+	version: 6,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	state: {

@@ -1,81 +1,16 @@
-import {
-	isCodexReviewSummary,
-	isReviewQuotaNotice,
-} from "./shared/review-quota.ts";
-import {
-	arr,
-	bool,
-	checkValue,
-	int,
-	nul,
-	obj,
-	oneOf,
-	opt,
-	str,
-	union,
-	type Schema,
-	type Static,
-} from "@earendil-works/pi-roam/v1";
+import { isCodexReviewSummary, isReviewQuotaNotice } from "./review-quota.ts";
+import type { Responses } from "./responses.ts";
+import { ghRepository, type Gh, type Target } from "./targets.ts";
 
-export type Gh = (args: string[]) => Promise<string>;
-export type Target = {
-	repo: string;
-	number: number;
-	kind: "pr" | "issue" | "run";
-	url: string;
+type Revision = { id: string; version: string };
+export type Snapshot = {
+	ci?: string;
+	headSha: string;
+	conversation: Revision[];
+	reviewQuota: Revision[];
+	unresolved: (Revision & { url: string })[];
 };
 
-const version = { id: str(), version: str() };
-export const Snapshot = obj({
-	ci: opt(str()),
-	headSha: str(),
-	conversation: arr(obj(version)),
-	reviewQuota: bool(),
-	unresolved: arr(obj({ ...version, url: str() })),
-});
-export type Snapshot = Static<typeof Snapshot>;
-
-function read<T>(schema: Schema<T>, raw: string): T {
-	const data: unknown = JSON.parse(raw);
-	if (checkValue(schema, data) !== undefined)
-		throw new Error("Invalid GitHub response");
-	return data as T;
-}
-
-const pageInfo = obj({ hasNextPage: bool(), endCursor: union([str(), nul()]) });
-function page<T>(item: Schema<T>) {
-	return obj({ nodes: arr(item), pageInfo });
-}
-const base = { id: str(), updatedAt: str(), viewerDidAuthor: bool() };
-const comment = obj({
-	...base,
-	body: str(),
-	author: union([obj({ __typename: str(), login: str() }), nul()]),
-});
-const review = obj({
-	...base,
-	body: str(),
-	state: str(),
-	comments: obj({ totalCount: int({ min: 0 }) }),
-});
-const inline = obj({ ...base, url: str(), state: str() });
-const thread = obj({ id: str(), isResolved: bool(), comments: page(inline) });
-const comments = page(comment);
-const reviews = page(review);
-const threads = page(thread);
-const pull = obj({
-	state: oneOf("OPEN", "CLOSED", "MERGED"),
-	headRefOid: str(),
-	comments,
-	reviews,
-	reviewThreads: threads,
-});
-const issue = obj({ comments });
-const run = obj({
-	status: str(),
-	conclusion: union([str(), nul()]),
-	run_attempt: int({ min: 1 }),
-});
 const paging = "pageInfo { hasNextPage endCursor }";
 const fields = "id updatedAt viewerDidAuthor";
 const inlineFields = fields + " url state";
@@ -85,7 +20,10 @@ const selection = {
 	reviewThreads: `reviewThreads(first:100,after:$cursor){ nodes { id isResolved comments(first:100){ nodes { ${inlineFields} } ${paging} } } ${paging} }`,
 };
 
-type Page<T> = { nodes: T[]; pageInfo: Static<typeof pageInfo> };
+type Page<T> = {
+	nodes: T[];
+	pageInfo: ReturnType<Responses["comments"]>["pageInfo"];
+};
 async function* all<T>(
 	first: Page<T>,
 	next: (cursor: string) => Promise<Page<T>>,
@@ -106,13 +44,13 @@ async function* all<T>(
 async function recordThread(
 	gh: Gh,
 	snapshot: Snapshot,
-	item: Static<typeof thread>,
+	item: ReturnType<Responses["reviewThreads"]>["nodes"][number],
+	read: Responses,
 ) {
 	if (item.isResolved) return;
 	const submitted = [];
 	for await (const entry of all(item.comments, async (cursor) =>
-		read(
-			page(inline),
+		read.inline(
 			await gh([
 				"api",
 				"graphql",
@@ -162,66 +100,78 @@ function graph(gh: Gh, target: Target) {
 			".data.repository." + field + (key ? "." + key : ""),
 		]);
 	}
-	function rest<T>(key: keyof typeof selection, schema: Schema<Page<T>>) {
+	function rest<T>(
+		key: keyof typeof selection,
+		decode: (raw: string) => Page<T>,
+	) {
 		return async (cursor: string) =>
-			read(schema, await query(selection[key], key, cursor));
+			decode(await query(selection[key], key, cursor));
 	}
 	return { query, rest };
+}
+
+type Poll = {
+	snapshot: Snapshot;
+	terminal?: { text: string; summary: string };
+};
+async function inspectRun(
+	gh: Gh,
+	target: Target,
+	read: Responses,
+	snapshot: Snapshot,
+): Promise<Poll> {
+	const data = read.run(
+		await gh([
+			"api",
+			`repos/${target.repo}/actions/runs/${target.number}`,
+			"--jq",
+			"{status,conclusion,run_attempt}",
+		]),
+	);
+	if (!Number.isSafeInteger(data.run_attempt) || data.run_attempt < 1)
+		throw new Error("Invalid run attempt");
+	if (
+		["queued", "in_progress", "waiting", "pending", "requested"].includes(
+			data.status,
+		)
+	)
+		return { snapshot: { ...snapshot, ci: data.status } };
+	if (
+		data.status !== "completed" ||
+		!data.conclusion ||
+		!/^[a-z_]+$/.test(data.conclusion)
+	)
+		throw new Error("Invalid run status");
+	return {
+		snapshot,
+		terminal: {
+			text: `GitHub Actions: ${target.url} ${data.conclusion} (attempt ${data.run_attempt}). Details: gh run view ${target.number} --repo ${ghRepository(target)}`,
+			summary: data.conclusion.replaceAll("_", " "),
+		},
+	};
 }
 
 export async function inspect(
 	gh: Gh,
 	target: Target,
-): Promise<{
-	snapshot: Snapshot;
-	terminal?: { text: string; summary: string };
-}> {
+	read: Responses,
+): Promise<Poll> {
 	const snapshot: Snapshot = {
 		headSha: "",
 		conversation: [],
-		reviewQuota: false,
+		reviewQuota: [],
 		unresolved: [],
 	};
-	if (target.kind === "run") {
-		const data = read(
-			run,
-			await gh([
-				"api",
-				`repos/${target.repo}/actions/runs/${target.number}`,
-				"--jq",
-				"{status,conclusion,run_attempt}",
-			]),
-		);
-		if (
-			["queued", "in_progress", "waiting", "pending", "requested"].includes(
-				data.status,
-			)
-		)
-			return { snapshot: { ...snapshot, ci: data.status } };
-		if (
-			data.status !== "completed" ||
-			!data.conclusion ||
-			!/^[a-z_]+$/.test(data.conclusion)
-		)
-			throw new Error("Invalid run status");
-		return {
-			snapshot,
-			terminal: {
-				text: `GitHub Actions: ${target.url} ${data.conclusion} (attempt ${data.run_attempt}).`,
-				summary: data.conclusion.replaceAll("_", " "),
-			},
-		};
-	}
+	if (target.kind === "run") return inspectRun(gh, target, read, snapshot);
 	const { query, rest } = graph(gh, target);
 	const data =
 		target.kind === "pr"
-			? read(
-					pull,
+			? read.pull(
 					await query("state headRefOid " + Object.values(selection).join(" ")),
 				)
 			: undefined;
 	if (data) {
-		if (data.state !== "OPEN")
+		if (data.state === "CLOSED" || data.state === "MERGED")
 			return {
 				snapshot,
 				terminal: {
@@ -229,10 +179,11 @@ export async function inspect(
 					summary: data.state.toLowerCase(),
 				},
 			};
+		if (data.state !== "OPEN") throw new Error("Invalid GitHub PR state");
 		if (!/^[0-9a-f]{40}$/.test(data.headRefOid))
 			throw new Error("Invalid head SHA");
 		snapshot.headSha = data.headRefOid;
-		for await (const item of all(data.reviews, rest("reviews", reviews))) {
+		for await (const item of all(data.reviews, rest("reviews", read.reviews))) {
 			if (item.viewerDidAuthor || item.state === "PENDING") continue;
 			if (
 				item.state === "COMMENTED" &&
@@ -246,16 +197,18 @@ export async function inspect(
 		}
 		for await (const item of all(
 			data.reviewThreads,
-			rest("reviewThreads", threads),
+			rest("reviewThreads", read.reviewThreads),
 		))
-			await recordThread(gh, snapshot, item);
+			await recordThread(gh, snapshot, item, read);
 	}
 	const first =
-		data?.comments ?? read(issue, await query(selection.comments)).comments;
-	for await (const item of all(first, rest("comments", comments))) {
+		data?.comments ?? read.issue(await query(selection.comments)).comments;
+	for await (const item of all(first, rest("comments", read.comments))) {
 		if (item.viewerDidAuthor || isCodexReviewSummary(item)) continue;
-		if (isReviewQuotaNotice(item)) snapshot.reviewQuota = true;
-		else snapshot.conversation.push({ id: item.id, version: item.updatedAt });
+		const audience = isReviewQuotaNotice(item)
+			? snapshot.reviewQuota
+			: snapshot.conversation;
+		audience.push({ id: item.id, version: item.updatedAt });
 	}
 	return { snapshot };
 }

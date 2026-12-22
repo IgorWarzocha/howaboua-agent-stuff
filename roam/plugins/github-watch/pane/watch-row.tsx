@@ -7,8 +7,8 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState, type ReactNode } from "react";
-import type { Dashboard } from "./contract.ts";
-import { messages } from "./messages.ts";
+import type { Dashboard } from "../contract.ts";
+import { messages } from "../messages.ts";
 import styles from "./watch.module.css";
 
 type Watch = Dashboard["watches"][number];
@@ -131,7 +131,14 @@ export function WatchRow({
 					</span>
 				)}
 			</div>
-			{w.reviewQuota && <span>{t("reviewQuota")}</span>}
+			{w.reviewQuota && (
+				<span>
+					{t("reviewQuota")}
+					{w.reviewQuotaCount && w.reviewQuotaCount > 1
+						? " · " + w.reviewQuotaCount
+						: ""}
+				</span>
+			)}
 			{w.error !== undefined && <ErrorLine text={w.error} />}
 		</article>
 	);

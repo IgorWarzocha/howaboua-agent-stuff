@@ -24,7 +24,9 @@
     "plugin.json",
     "*.ts",
     "*.tsx",
-    "*.css",
+    "pane",
+    "polling",
+    "webhook",
     "shared",
     "CHANGELOG.md"
   ],
@@ -36,6 +38,7 @@
   },
   "devDependencies": {
     "@earendil-works/pi-roam": "1.11.0",
+    "@earendil-works/pi-schema": "1.11.0",
     "@earendil-works/elanor-react": "0.3.0",
     "@types/node": "26.6.12",
     "@types/react": "19.2.14",

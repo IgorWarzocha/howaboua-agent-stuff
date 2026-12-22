@@ -25,8 +25,8 @@ import { useState } from "react";
 import { DEFAULT_GH_HOST, GitHubWatchSettingsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { WatchNotice } from "./plugin.ts";
-import { WatchPane } from "./watch-pane.tsx";
-import styles from "./watch.module.css";
+import { WatchPane } from "./pane/watch-pane.tsx";
+import styles from "./pane/watch.module.css";
 
 export default defineFacet((_host, self) => {
 	entryRenderer(self, WatchNotice, function Notice({ entry }) {

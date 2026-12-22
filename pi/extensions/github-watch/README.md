@@ -16,6 +16,8 @@ Ask the agent to watch a worthwhile thread, such as an issue awaiting an answer 
 
 The `github_watch` tool accepts a GitHub URL in its `thread` field, `owner/repo#123`, or a bare issue/PR number resolved through `gh repo view` in the current working directory. Call it with `{}` to see usage for `watch`, `status` and `cancel`.
 
+Set `GH_HOST` before starting Pi to watch a GitHub Enterprise host instead of `github.com`. Use URLs on that host.
+
 Issues are checked every minute. PRs take an initial snapshot immediately, wait seven minutes before the first check, then check every minute.
 
 PR watches notify when the head commit changes, even without a new comment or review. The initial commit is baselined; unchanged commits stay quiet.
@@ -23,6 +25,8 @@ PR watches notify when the head commit changes, even without a new comment or re
 The first PR check surfaces all unresolved review threads, including ones that existed before the watch. Later checks notify when a thread appears, reopens or receives changed feedback, showing the current unresolved list. Unchanged threads and resolution alone do not wake the session. Resolved threads are excluded, but outdated threads remain visible until resolved.
 
 Conversation comments and standalone reviews have no resolved state. Existing entries are baselined, then new or edited entries trigger notifications. Pending reviews and duplicate inline-review receipts are ignored. Replies by the authenticated `gh` account do not trigger notifications, although its unresolved threads remain in the list. Posts made through another account are treated as another participant's feedback.
+
+Known review bot quota notices warn you without waking the agent. Edits to the Codex bot’s running review summary stay quiet.
 
 Notifications encourage the agent to read the discussion, reply with a fix or reasoned disposition, and resolve addressed review threads. The watcher does not post replies or resolve threads itself. Watches continue after feedback notifications. A PR watch stops with a final notice when a check finds the PR closed or merged. Already-closed PRs return their state without starting a watch. To watch a reopened PR, start a new watch. Issue watches continue until cancelled or the session ends.
 
@@ -36,4 +40,4 @@ Runs are checked every minute. A watch follows the run's latest attempt and stop
 
 Watches survive ordinary compaction but end on cancellation, session switch, reload or process shutdown. They are not restored when reopening a session. Failed checks pause the affected watch and show an error. Start the watch again after checking authentication and access to the watched URL.
 
-Notifications arrive chronologically through the existing Codex Conversion delivery integration when available, otherwise as native Pi user messages. They queue behind an active response and start a turn when idle. No system prompt changes are used.
+Notifications arrive chronologically through the existing Codex Conversion delivery integration when available, otherwise as native Pi user messages. They reach a working agent at its next step and start a turn when idle. No system prompt changes are used.

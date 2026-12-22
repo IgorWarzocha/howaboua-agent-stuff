@@ -1,9 +1,9 @@
-import type { RoamContext } from "./plugin.ts";
+import type { RoamContext } from "../plugin.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type Stored, paused, nextCheck } from "./schedule.ts";
 import { poll } from "./updates.ts";
-import { webhookConfigured } from "./webhook.ts";
+import { webhookConfigured } from "../webhook/webhook.ts";
 
 type Change = (apply: (items: Stored[]) => void) => Promise<void>;
 const concurrency = 8;

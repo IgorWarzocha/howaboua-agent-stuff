@@ -1,5 +1,6 @@
 import {
 	bool,
+	union,
 	int,
 	obj,
 	opt,
@@ -12,10 +13,9 @@ import {
 	type Dashboard,
 	GitHubWatchSettingsId,
 	type WatchSummary,
-} from "./contract.ts";
-import { Snapshot } from "./feedback.ts";
-import { Pin, TargetSchema } from "./protocol.ts";
-import type { WebhookEvent } from "./webhook.ts";
+} from "../contract.ts";
+import { Pin, TargetSchema, SnapshotFields } from "../protocol.ts";
+import type { WebhookEvent } from "../webhook/webhook.ts";
 
 export const scope = { session: SessionId, settings: GitHubWatchSettingsId };
 export const owner = { session: SessionId, conversation: ConversationKey };
@@ -32,7 +32,11 @@ export const Stored = obj({
 	target: TargetSchema,
 	pin: Pin,
 	nextCheckAt: int(),
-	snapshot: Snapshot,
+	snapshot: obj({
+		...SnapshotFields,
+		// V3 stored only presence. Preserve it until the first successful refresh.
+		reviewQuota: union([SnapshotFields.reviewQuota, bool()]),
+	}),
 	firstCheck: bool(),
 	manualPause: opt(bool()),
 	error: opt(str()),
@@ -89,6 +93,7 @@ export function nudge(w: Stored, event: WebhookEvent, now: number) {
 }
 
 export function summary(w: Stored): WatchSummary {
+	const quota = w.snapshot.reviewQuota;
 	return {
 		...w.target,
 		nextCheckAt: w.nextCheckAt,
@@ -96,7 +101,8 @@ export function summary(w: Stored): WatchSummary {
 		...(w.error ? { error: w.error } : {}),
 		...(w.snapshot.headSha ? { headSha: w.snapshot.headSha } : {}),
 		unresolved: w.snapshot.unresolved.length,
-		reviewQuota: w.snapshot.reviewQuota,
+		reviewQuota: typeof quota === "boolean" ? quota : quota.length > 0,
+		...(Array.isArray(quota) && { reviewQuotaCount: quota.length }),
 	};
 }
 export function row(w: Stored): Dashboard["watches"][number] {

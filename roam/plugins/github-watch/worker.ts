@@ -12,7 +12,7 @@ import {
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { MachineProcesses } from "@earendil-works/pi-roam/v1/worker/environments";
 import { serveReader, github } from "./reader.ts";
-import { resolveRepo } from "./targets.ts";
+import { resolveRepo } from "./shared/targets.ts";
 import {
 	WorkerRuntime,
 	type ExecutionEnv,
@@ -120,7 +120,12 @@ export default defineFacet((host, _self) => {
 											: "; watching; next check " +
 												new Date(w.nextCheckAt).toISOString().slice(0, 16) +
 												"Z") +
-										(w.reviewQuota ? "; review bot usage limit" : ""),
+										(w.reviewQuota
+											? "; review bot usage limit" +
+												(w.reviewQuotaCount && w.reviewQuotaCount > 1
+													? " (" + w.reviewQuotaCount + " notices)"
+													: "")
+											: ""),
 								)
 								.join("\n") || "No active watches.",
 						);

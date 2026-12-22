@@ -15,7 +15,7 @@ import {
 	str,
 } from "@earendil-works/pi-roam/v1";
 
-import { Dashboard, WatchSummary } from "./contract.ts";
+import { Dashboard, WatchSummary } from "../contract.ts";
 import {
 	config,
 	owner,
@@ -28,20 +28,23 @@ import {
 	paused,
 } from "./schedule.ts";
 
-import { type RoamFacetHost, githubWatchPlugin } from "./plugin.ts";
-import { GitHubReader } from "./protocol.ts";
-import { parseTarget } from "./targets.ts";
+import { type RoamFacetHost, githubWatchPlugin } from "../plugin.ts";
+import { GitHubReader } from "../protocol.ts";
+import { parseTarget } from "../shared/targets.ts";
 import { checkDue, due, reconcile, dispatch } from "./poller.ts";
 
 const bucket = obj({ items: arr(Stored) });
 const Watches = githubWatchPlugin.document("watches", {
 	schema: bucket,
-	version: 3,
+	version: 4,
 	keyed: true,
 	persist: true,
 	initial: (): Static<typeof bucket> => ({ items: [] }),
 	migrate(old, from) {
-		if ((from !== 1 && from !== 2) || !Array.isArray(old["items"]))
+		if (
+			(from !== 1 && from !== 2 && from !== 3) ||
+			!Array.isArray(old["items"])
+		)
 			throw new Error("Invalid GitHub Watch document migration");
 		// Early v1 rows have no conversation, machine or account. Never guess
 		// an owner. Chord validates the retained pinned rows against Stored.
@@ -49,7 +52,7 @@ const Watches = githubWatchPlugin.document("watches", {
 			items: old["items"].filter((item): item is Stored => {
 				if (!item || typeof item !== "object" || Array.isArray(item))
 					throw new Error("Invalid GitHub watch");
-				return from === 2 || "pin" in item;
+				return from !== 1 || "pin" in item;
 			}),
 		};
 	},
@@ -57,7 +60,7 @@ const Watches = githubWatchPlugin.document("watches", {
 });
 
 export const WatchStore = githubWatchPlugin.local("store", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
 		poll: method(obj({ restart: opt(bool()) }), int()),

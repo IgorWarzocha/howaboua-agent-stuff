@@ -15,8 +15,8 @@ import { Action, type Control, WatchRow } from "./watch-row.tsx";
 import {
 	type Dashboard,
 	GitHubWatchSettingsKind as Settings,
-} from "./contract.ts";
-import { messages } from "./messages.ts";
+} from "../contract.ts";
+import { messages } from "../messages.ts";
 import styles from "./watch.module.css";
 
 const NO_READ = [] as const;

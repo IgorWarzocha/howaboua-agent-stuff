@@ -1,5 +1,13 @@
 import {
 	allow,
+	arr,
+	bool,
+	checkValue,
+	int,
+	nullable,
+	obj,
+	str,
+	type Schema,
 	constant,
 	deny,
 	until,
@@ -21,13 +29,37 @@ import {
 	WatchNotice,
 } from "./plugin.ts";
 import { GitHubReader, type Request } from "./protocol.ts";
-import { inspect } from "./feedback.ts";
+import { inspect } from "./shared/feedback.ts";
+import { githubResponses } from "./shared/responses.ts";
 import {
 	parseTarget,
 	resolveRepo,
 	resolveTarget,
-	requireRepo,
-} from "./targets.ts";
+	githubHost,
+} from "./shared/targets.ts";
+
+const responses = githubResponses({
+	arr,
+	bool,
+	nullable,
+	obj,
+	str,
+	count: int({ min: 0 }),
+	check<T>(schema: Schema<T>) {
+		return (value: unknown): value is T =>
+			checkValue(schema, value) === undefined;
+	},
+});
+
+function requireRepo(repo: string, filter: string) {
+	const allowed = filter
+		.toLowerCase()
+		.split(",")
+		.map((x) => x.trim())
+		.filter(Boolean);
+	if (allowed.length && !allowed.includes(repo))
+		throw new Error("Repository excluded by the GitHub Watch filter");
+}
 
 class TemporaryFailure extends Error {}
 
@@ -48,7 +80,7 @@ export function github(
 			env,
 			{
 				argv: ["gh", ...args],
-				env: { GH_HOST: host, GH_PROMPT_DISABLED: "1" },
+				env: { GH_HOST: githubHost(host), GH_PROMPT_DISABLED: "1" },
 				onStderr(bytes) {
 					if (diagnostic.length < 2048)
 						diagnostic += Buffer.from(bytes.subarray(0, 2048)).toString("utf8");
@@ -139,7 +171,7 @@ async function check(
 	const target = pin
 		? targetFromUrl(input.thread, repo, parsed)
 		: await resolveTarget(gh, host, repo, parsed.number, parsed.run);
-	const result = await inspect(gh, target);
+	const result = await inspect(gh, target, responses);
 	if (
 		(await identity()) !== account ||
 		(await harness.location(conversation, ctx))?.machine !== at.machine
