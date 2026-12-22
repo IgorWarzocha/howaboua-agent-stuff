@@ -104,7 +104,7 @@
     "build:native-tool": "node scripts/build-native-tool-binary.mjs",
     "verify:code-mode-host-assets": "node scripts/code-mode/verify-host-assets.mjs",
     "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
-    "lint": "bun run format:check && oxlint --type-aware",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
     "sync:shared": "node ../../../scripts/sync-shared.mjs"
   },
   "publishConfig": {

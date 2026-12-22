@@ -12,7 +12,6 @@
   "sortPackageJson": false,
   "embeddedLanguageFormatting": "off",
   "ignorePatterns": [
-    "roam/",
     "apps/agent-bridge/herdr/mcp/",
     "**/node_modules/",
     "**/dist/",
@@ -33,6 +32,8 @@
     {
       "files": [
         "package.json",
+        "roam/package.json",
+        "roam/plugins/*/package.json",
         ".oxfmtrc.json",
         "tsconfig.base.json",
         "pi/extensions/codex-conversion/*.json"

@@ -34,7 +34,7 @@
   "scripts": {
     "build": "bun run sync:shared && node scripts/build.mjs",
     "check": "bun run sync:shared && bun run lint && bun run typecheck",
-    "lint": "bun run format:check && oxlint --type-aware",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
     "typecheck": "tsrs --noEmit --fast",
     "prepack": "bun run check && bun run build",
     "pack:dry": "npm pack --dry-run",

@@ -18,18 +18,13 @@
     "lint": "bun run format:check && oxlint --type-aware .",
     "typecheck": "bun run --filter './plugins/*' typecheck",
     "check:plugins": "bun run --filter './plugins/*' check:plugin",
-    "knip": "knip --no-progress --include files,dependencies,unlisted,unresolved,cycles,exports,nsExports,types,nsTypes,enumMembers,namespaceMembers,duplicates",
+    "knip": "cd .. && bun run knip",
     "sync:shared": "bun run --filter './plugins/*' sync:shared",
-    "check": "node scripts/prepare-pcc.mjs && bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugins && bun run knip",
+    "check": "bun run lint:root && bun run --filter './plugins/*' check && bun run knip",
     "pack:dry": "bun run --filter './plugins/*' pack:dry",
-    "lint:root": "oxfmt --check '*.json' '*.jsonc' 'scripts/*.mjs' && oxlint --type-aware scripts"
+    "lint:root": "oxfmt --check '*.json' 'scripts/*.mjs' && oxlint --type-aware scripts"
   },
   "devDependencies": {
-    "js-tiktoken": "1.0.21",
-    "knip": "6.49.0",
-    "oxfmt": "0.79.0",
-    "oxlint": "1.94.0",
-    "tsrs": "7.1.0",
-    "typescript": "7.0.2"
+    "js-tiktoken": "1.0.21"
   }
 }

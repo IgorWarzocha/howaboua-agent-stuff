@@ -1,6 +1,17 @@
 {
 	"$schema": "https://unpkg.com/knip@6/schema.json",
+	// Include gitignored shared copies without analysing compiled declarations.
+	"ignore": ["**/dist/**/*.d.ts"],
+	"preprocessor": "./scripts/knip-shared.mjs",
 	"workspaces": {
+		"roam": {
+			"entry": ["scripts/*.mjs"],
+			"project": ["scripts/**/*.mjs"],
+		},
+		"roam/plugins/*": {
+			"entry": ["plugin.ts", "server.ts", "worker.ts", "web.tsx"],
+			"project": ["**/*.{ts,tsx}"],
+		},
 		"mcp/comms/core": {
 			"project": ["src/**/*.ts"],
 		},

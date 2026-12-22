@@ -18,6 +18,9 @@ export function listWorkspaceDirs(root) {
 }
 
 export function listChangedWorkspaceDirs(root, files) {
+	const roamChecks = files.some(
+		(file) => file.startsWith("roam/") && !file.startsWith("roam/plugins/"),
+	);
 	const shared = new Set(
 		files
 			.filter((file) => file.startsWith("shared/"))
@@ -29,6 +32,7 @@ export function listChangedWorkspaceDirs(root, files) {
 	return listWorkspaceDirs(root).filter((dir) => {
 		if (files.some((file) => file.startsWith(dir + "/"))) return true;
 		const roam = dir.startsWith("roam/plugins/");
+		if (roam && roamChecks) return true;
 		if (!roam && !dir.startsWith("pi/extensions/")) return false;
 		if (shared.has(dir.split("/")[2])) return true;
 		if (!presentation || !roam) return false;

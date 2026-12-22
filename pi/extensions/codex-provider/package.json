@@ -50,7 +50,7 @@
     "check": "bun run sync:shared && bun run lint && bun run typecheck",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
-    "lint": "bun run format:check && oxlint --type-aware",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
     "prepack": "node ../../../scripts/build-codex-pack.mjs && bun run check",
     "prepublishOnly": "bun run build && bun run verify:extension-artifact",
     "verify:extension-artifact": "node ../../../scripts/verify-pi-extension-artifact.mjs --no-build pi/extensions/codex-provider",
