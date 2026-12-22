@@ -1,10 +1,4 @@
-import {
-	Button,
-	IconButton,
-	Stack,
-	Text,
-	TextArea,
-} from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import {
 	contribute,
 	defineFacet,
@@ -18,13 +12,11 @@ import {
 	HowToVoteIcon,
 	Menu,
 	plugin,
-	type ThingSettingsProps,
 	thingPage,
 	useAction,
 	useCommandTakes,
 	useHeld,
 	useMessages,
-	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	AnswerFoot,
@@ -35,16 +27,17 @@ import {
 	type SessionPartProps,
 	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
 	ImmediateReaction,
-	normalizeShortcut,
 	ReactionDelivery,
 	ReactionSession,
 	ReactionsSettingsKind,
 	type ReactionView,
 } from "./contract.ts";
-import { messages } from "./messages.ts";
+import { messages, settingsMessages } from "./messages.ts";
+import { ReactionSettings } from "./settings.tsx";
+import { shortcutFromKey } from "./shortcut.tsx";
 import { reactionsPlugin } from "./plugin.ts";
 import styles from "./reactions.module.css";
 
@@ -58,11 +51,6 @@ const webMessages = reactionsPlugin.messages(
 			failed:
 				"Could not change the reaction. Wait for Pi to finish and try again.",
 			noReply: "No finished reply to react to.",
-			config: "Reactions (JSON)",
-			help: "Each reaction needs a unique id, a single icon and a label. Use [] to disable reactions.",
-			options:
-				'By default, reactions go with your next message. Set "startTurn": true to send one immediately when idle. Add a shortcut such as "alt+shift+v" for the latest reply while typing.',
-			save: "Save reactions",
 		},
 	},
 	"web",
@@ -77,6 +65,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Translations, [
 		...messages.translations,
 		...webMessages.translations,
+		...settingsMessages.translations,
 	]);
 	thingPage(self, ReactionsSettingsKind, {
 		title: messages.message("kindTitle"),
@@ -158,21 +147,7 @@ function shortcutOf(event: KeyboardEvent, anchor: HTMLElement | null) {
 			?.nextElementSibling?.contains(anchor)
 	)
 		return;
-	// Option on macOS can turn the letter into a symbol or a dead key.
-	let key = event.key === " " ? "space" : event.key;
-	if (event.altKey && /^Key[A-Z]$/u.test(event.code) && !/^[a-z]$/iu.test(key))
-		key = event.code.slice(3);
-	return normalizeShortcut(
-		[
-			event.ctrlKey && "ctrl",
-			event.shiftKey && "shift",
-			event.altKey && "alt",
-			event.metaKey && "super",
-			key,
-		]
-			.filter(Boolean)
-			.join("+"),
-	);
+	return shortcutFromKey(event);
 }
 
 function Replies({ session, conversation }: SessionPartProps) {
@@ -295,48 +270,5 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 				</Menu.Positioner>
 			</Menu.Portal>
 		</Menu.Root>
-	);
-}
-
-function ReactionSettings({
-	held,
-	readOnly,
-}: ThingSettingsProps<typeof ReactionsSettingsKind>) {
-	const { t } = useMessages(webMessages);
-	const configure = held.can.configure;
-	const saved = useWatch(configure?.reactions);
-	const action = useAction(held);
-	const [draft, setDraft] = useState<string>();
-	if (!configure || saved === undefined) return null;
-	async function save() {
-		if (readOnly || !configure || draft === undefined) return;
-		const result = await action.run((ctx) =>
-			configure.setReactions({ reactions: draft }, ctx),
-		);
-		if (result.kind === "done") setDraft(undefined);
-	}
-	return (
-		<Stack gap="small">
-			<Text>{t("help")}</Text>
-			<Text>{t("options")}</Text>
-			<TextArea
-				aria-label={t("config")}
-				monospace
-				rows={14}
-				readOnly={readOnly || action.pending}
-				value={readOnly ? saved : (draft ?? saved)}
-				onValueChange={setDraft}
-			/>
-			{action.error && <ErrorLine text={action.error} />}
-			{!readOnly && (
-				<Button
-					hierarchy="primary"
-					disabled={action.pending || draft === undefined || draft === saved}
-					onClick={() => void save()}
-				>
-					{t("save")}
-				</Button>
-			)}
-		</Stack>
 	);
 }

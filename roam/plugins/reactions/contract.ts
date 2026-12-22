@@ -1,5 +1,4 @@
 import {
-	admin,
 	arr,
 	bool,
 	editor,
@@ -15,10 +14,7 @@ import {
 	viewer,
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
-import {
-	AgentTools,
-	ConversationKey,
-} from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { reactionsPlugin } from "./plugin.ts";
 import { parseReactions } from "./shared/settings.ts";
@@ -75,9 +71,8 @@ export function readReactions(source: string) {
 }
 
 export const ReactionsSettingsKind = reactionsPlugin.thing("settings", {
-	implements: AgentTools,
 	version: 1,
-	make: { atLeast: { people: editor, agents: admin } },
+	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: { reactions: str() },
 	methods: { setReactions: method(obj({ reactions: str() }), str()) },
