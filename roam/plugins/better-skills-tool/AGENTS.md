@@ -1,3 +1,4 @@
 - Wrap only the native `skills` prompt section. Preserve Roam’s mention search and expansion. Fall back to the native section without a usable progressive tool.
 - Discovery, reads and new-skill notices use the conversation’s execution environment. Never resolve paths against the worker host. Keep references inside the canonical skill directory.
+- Match TUI skill visibility with full YAML parsing. Quoted keys count. Only boolean `true` hides a skill, not the string `"true"`. Roam’s native prompt parser reads a subset.
 - Record the first catalog silently. Announce additions chronologically, never by putting changing skill names into the standing prompt.

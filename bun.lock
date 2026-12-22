@@ -770,6 +770,9 @@
     "roam/plugins/better-skills-tool": {
       "name": "@howaboua/pi-roam-better-skills-tool",
       "version": "0.1.0",
+      "dependencies": {
+        "yaml": "2.9.1",
+      },
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
