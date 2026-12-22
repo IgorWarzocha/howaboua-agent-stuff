@@ -39,7 +39,6 @@ async function loadSkill(
 	packageName: string,
 	category: string | undefined,
 	hiddenNames: Set<string>,
-	requireMatchingFolder: boolean,
 ): Promise<CatalogSkill | null | undefined> {
 	const path = await files.join(directory, SKILL_FILENAME);
 	if (!(await files.exists(path))) return undefined;
@@ -59,14 +58,14 @@ async function loadSkill(
 		path,
 		body: document.body,
 	};
-	validateSkill(skill, requireMatchingFolder ? folder : undefined);
+	validateSkill(skill);
 	return skill;
 }
 
 async function discoverDirectoryCatalog(
 	files: SkillFiles,
 	root: string,
-	{ requireMatchingFolder, isValidCategory }: SkillRoots,
+	{ isValidCategory }: SkillRoots,
 ): Promise<DirectoryCatalog> {
 	if (!(await files.exists(root)))
 		return { skills: [], hiddenNames: new Set() };
@@ -81,7 +80,6 @@ async function discoverDirectoryCatalog(
 			entry.name,
 			undefined,
 			hiddenNames,
-			requireMatchingFolder,
 		);
 		if (direct !== undefined) {
 			if (direct) skills.push(direct);
@@ -101,7 +99,6 @@ async function discoverDirectoryCatalog(
 				`${entry.name}/${child.name}`,
 				entry.name,
 				hiddenNames,
-				requireMatchingFolder,
 			);
 			if (skill) skills.push(skill);
 		}
@@ -137,7 +134,6 @@ async function discoverProjectAgentsCatalog(
 			folder,
 			"session",
 			hiddenNames,
-			true,
 		);
 		if (skill !== undefined) {
 			if (skill) skills.push(skill);
@@ -184,7 +180,6 @@ interface SkillRoots {
 	projectCwd: string | undefined;
 	excludedAgentsRoot: string | undefined;
 	globalRoots: { root: string; recursive?: boolean }[];
-	requireMatchingFolder: boolean;
 	isValidCategory: (name: string) => boolean;
 	// Pi supplies its native ignore rules and standalone project Markdown files.
 	loadProjectSkills?: (cwd: string, roots: string[]) => DirectoryCatalog;

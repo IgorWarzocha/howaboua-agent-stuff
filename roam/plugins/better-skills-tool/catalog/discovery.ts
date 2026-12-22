@@ -1,5 +1,5 @@
 import { discoverCatalog, type CatalogSkill } from "../shared/discovery.ts";
-import { relative } from "../shared/skill-files.ts";
+import { isWithin, relative, visibleEntries } from "../shared/skill-files.ts";
 import { isValidSkillIdentifier } from "../shared/skill-validation.ts";
 import { resolveEnvHome, type EnvironmentSkills } from "./environment.ts";
 
@@ -24,7 +24,14 @@ async function resolveGlobalRoots(
 	const trimmed = configured?.trim();
 	if (trimmed) {
 		const expanded = await files.configuredRoot(trimmed, home);
-		return expanded ? [expanded] : [];
+		if (
+			!expanded ||
+			(excludeUserAgentsSkills &&
+				userAgentsRoot &&
+				isWithin(userAgentsRoot, expanded))
+		)
+			return [];
+		return [expanded];
 	}
 	if (!home) return [];
 	const configRoot = await files.absolute(
@@ -34,7 +41,11 @@ async function resolveGlobalRoots(
 		await files.join(home, ".pi", "agent", "skills"),
 	);
 	const roots: string[] = [];
-	if (await files.exists(configRoot)) roots.push(configRoot);
+	if (
+		(await files.exists(configRoot)) &&
+		(await visibleEntries(files, configRoot)).length > 0
+	)
+		roots.push(configRoot);
 	else if (await files.exists(agentRoot)) roots.push(agentRoot);
 	if (
 		!excludeUserAgentsSkills &&
@@ -83,7 +94,6 @@ export async function discoverVisibleSkills(
 			recursive:
 				userAgentsRoot !== undefined && relative(userAgentsRoot, root) === "",
 		})),
-		requireMatchingFolder: true,
 		isValidCategory: isValidSkillIdentifier,
 	});
 }

@@ -38,19 +38,14 @@ export function parseSkillDocument(
 
 	const name = textField("name");
 	const description = textField("description")?.trim();
-	const compatibility = textField("compatibility");
-	if (
-		compatibility !== undefined &&
-		(!compatibility.trim() || compatibility.length > 500)
-	) {
-		throw new Error(`${label}: compatibility must be 1-500 characters`);
-	}
 
 	const disableRaw = rawFields.get("disable-model-invocation");
 	const disableValue = disableRaw
-		? fieldValue(disableRaw.first, disableRaw.under).trim()
-		: undefined;
-	const disableModelInvocation = disableValue === "true";
+		? [disableRaw.first, ...disableRaw.under].join(" ").trim()
+		: "";
+	const disableModelInvocation = /^(?:true|True|TRUE)(?:\s+#.*)?$/.test(
+		disableValue,
+	);
 
 	return {
 		frontmatter: {

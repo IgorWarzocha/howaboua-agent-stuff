@@ -28,7 +28,7 @@ export function isValidSkillIdentifier(name: string): boolean {
 }
 
 /** Validate required skill fields and kebab-case naming rules. */
-export function validateSkill(skill: SkillFields, folder?: string): void {
+export function validateSkill(skill: SkillFields): void {
 	const errors: string[] = [];
 	if (!skill.name) errors.push("name is required");
 	else {
@@ -38,9 +38,6 @@ export function validateSkill(skill: SkillFields, folder?: string): void {
 			errors.push(
 				"name must contain only lowercase letters, numbers, and single hyphens",
 			);
-		}
-		if (folder !== undefined && skill.name !== folder) {
-			errors.push(`name must match the skill directory (${folder})`);
 		}
 	}
 	if (!skill.description?.trim()) errors.push("description is required");

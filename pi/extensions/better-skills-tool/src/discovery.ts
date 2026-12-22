@@ -90,7 +90,6 @@ export async function discoverVisibleSkills(
 		projectCwd: projectCwd ? resolve(projectCwd) : undefined,
 		excludedAgentsRoot: userAgentsRoot,
 		globalRoots: [{ root: resolve(globalRoot) }],
-		requireMatchingFolder: false,
 		isValidCategory: isKebabCase,
 		loadProjectSkills(cwd, roots) {
 			const { skills } = loadSkills({
