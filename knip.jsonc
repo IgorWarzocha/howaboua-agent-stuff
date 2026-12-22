@@ -81,6 +81,9 @@
 			"entry": ["index.ts", "scripts/*.mjs"],
 			"project": ["src/**/*.ts", "scripts/*.mjs"],
 		},
+		"pi/extensions/reactions": {
+			"project": ["src/**/*.ts"],
+		},
 		"pi/extensions/grok-tools": {
 			"entry": ["src/index.ts"],
 			"project": ["src/**/*.ts"],

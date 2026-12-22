@@ -24,6 +24,9 @@ vault/
 /pi/extensions/codex-provider/src/shared/
 /pi/extensions/codex-web-run/src/shared/
 /pi/extensions/github-watch/src/shared/
+/pi/extensions/google-interactions-provider-beta/src/shared/
+/pi/extensions/grok-tools/src/shared/
+/pi/extensions/reactions/src/shared/
 /pi/extensions/subdir-agents/src/shared/
 /pi/extensions/codex-wire/src/shared/
 /mcp/comms/core/src/shared/

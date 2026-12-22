@@ -38,6 +38,16 @@ for (const name of paired) {
 		sharedSources.set(host + "/" + name, sources);
 	}
 }
+for (const [extension, source] of [
+	["google-interactions-provider-beta", "google-interactions"],
+	["grok-tools", "grok-tools"],
+	["reactions", "reactions"],
+]) {
+	sharedSources.set(
+		"pi/extensions/" + extension,
+		new Map([["shared/" + source, ""]]),
+	);
+}
 sharedSources.set("mcp/comms/core", new Map([["shared/agent-comms-core", ""]]));
 sharedSources.set(
 	"pi/extensions/codex-wire",
