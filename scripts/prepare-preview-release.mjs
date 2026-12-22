@@ -76,7 +76,10 @@ if (args.includes("--write")) {
 	const preview = { ...pkg, version };
 	writeFileSync(manifest, `${JSON.stringify(preview, null, "\t")}\n`);
 	plan.publishDirectory = directory;
-	if (pkg.pi?.extensions?.length) {
+	if (directory.startsWith("roam/plugins/")) {
+		const { syncRoamVersion } = await import("./sync-roam-version.mjs");
+		await syncRoamVersion(directory, version);
+	} else if (pkg.pi?.extensions?.length) {
 		const { preparePublishDirectory } =
 			await import("./prepare-publish-directory.mjs");
 		const staging = mkdtempSync(

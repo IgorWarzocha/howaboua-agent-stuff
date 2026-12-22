@@ -2,7 +2,7 @@
 
 | Plugin                                       | What it adds                                                                       |
 | -------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [PCC](./plugins/codex-conversion/)           | Psychoscript Code and Notebook, patching, media inspection and reasoning controls  |
+| [PCC](./plugins/codex-conversion/)           | Code Mode and Notebook, patching, media inspection and reasoning controls  |
 | [Howaboua Codex](./plugins/codex-provider/)  | ChatGPT sign-in or OpenAI API keys, processing tiers, verbosity and prompt caching |
 | [Comms](./plugins/agent-comms/)              | Notes, searchable conversation history, context rollover, Board and `/swarm`       |
 | [Nested AGENTS.md](./plugins/subdir-agents/) | Scoped project guidance as the agent reaches new directories                       |
@@ -14,30 +14,56 @@
 | [GitHub Watch](./plugins/github-watch/)      | Track pull requests, issues and Actions runs from the conversation                 |
 | [Imagegen](./plugins/codex-imagegen/)        | Generate and edit images with Codex OAuth or the OpenAI Images API                 |
 
-These are independent Roam plugins. Installing a Pi terminal extension won't load them.
+Install each plugin separately on Pi Roam 1.11 or later. For example, to get Inbox questions:
+
+```sh
+pi-roam plugin install npm:@howaboua/pi-roam-ask
+```
+
+In the Plugins page, **Add plugin** accepts the same `npm:` source. Replace `ask` with the linked directory name from the table. Pi terminal bundles do not include Roam plugins.
 
 ## Check a checkout
 
-Use Bun 1.5.0, Node 26.15.1 or newer and tar on Linux or macOS. Run both commands from the repository root:
+Use Bun 1.5.0 and Node 26.15.1. From the repository root:
 
 ```sh
 bun install --frozen-lockfile
 bun run check:roam
 ```
 
-The root install covers both terminal extensions and Roam plugins without downloading Roam. The first `check:roam` downloads the stable build pinned in [the release manifest](./scripts/release.json), verifies each archive and unpacks it under `roam/.sdk/`. TypeScript and the plugin checker use that same build. The check doesn't start a server, sign in or change installed plugins.
-
-After setup, run `bun run check` inside `roam/` to repeat the checks without installing dependencies.
+The root lockfile pins the npm SDK for both hosts. The checks run the Roam plugin checker and verify the files npm would pack. They do not start a server or change any installed plugins. See [Publishing a new Roam plugin](./RELEASING.md) for the first release and npm trust setup.
 
 ## Change logic used by both hosts
 
-Edit `pi/extensions/<name>/src/shared/`. Keep terminal and Roam APIs, storage and UI outside that directory. Chord builds each plugin in isolation, so Roam checks and packing copy the source into `roam/plugins/<name>/shared/`. Don't edit that generated copy. Run `bun run sync:shared` inside `roam/` to refresh it without running checks.
+Edit `shared/<name>/` at the repository root. Keep host APIs, storage and UI in their respective packages. Run `bun run sync:shared` at the root to refresh both copies after an edit. Installation, package checks and packing also refresh them.
+
+Treat `pi/extensions/<name>/src/shared/` and `roam/plugins/<name>/shared/` as generated for these pairs. Both packages ship independently, with no imports back into the checkout.
+
+## Optional PCC tool presentation
+
+Register each tool once with Roam. To opt into a different name, grouping or exposure, pass `pcc-tools` to `scripts/sync-shared.mjs` in the plugin’s `sync:shared` script. This bundles the registry contract from `plugins/codex-conversion/tool-presentation.ts`. Contribute from the worker facet, without adding PCC to `requires`:
+
+```ts
+import { contribute } from "@earendil-works/pi-roam/v1";
+import { PccToolPresentation } from "./shared/tool-presentation.ts";
+
+// Use the plugin's own id so PCC can check which tool names belong to it.
+contribute(host, catalogPlugin.id("pcc-tools"), (part) => {
+  part.contribute(PccToolPresentation, {
+    [SEARCH_TOOL]: { alias: "search_catalog", exposure: "direct" },
+  });
+});
+```
+
+An alias requests a standalone call. PCC resolves collisions and uses the original registration for permissions and saved overrides. Exposure can be `direct`, `deferred` or `hidden`. A saved choice wins. Contributions cannot add callable tools or enable tools the session lacks. With PCC absent, Chord reports the unserved registry and ignores its contributions. The native tools still work.
 
 ## Measure the prompt and tool discovery
 
 After setup, run `bun run tokens` inside `roam/`. It starts isolated Roam sessions with a local fake provider. The `native` baseline loads all workspace plugins except PCC. Compare it with normal and compact Code, Notebook and `off` rows. Turning execution off keeps native Code Mode and applies PCC’s prompt style. The `out-of-scope` row keeps PCC installed but excludes the fake model from its scope.
 
 `standing` adds the rendered system prompt and the JSON array of direct tool schemas, counted with `o200k_base`. It excludes user input and provider framing. Generated IDs and paths can shift totals slightly. `schemas` lists direct tools by name and token count. `signatures` shows the tool signatures printed in the PCC prompt.
+
+`chronological` counts the text of later system notices in the first request, such as the context window and binding inventory. It is separate from `standing`.
 
 Each row’s `inventory` points to a runtime probe in `inventories`. Native sessions list the keys of `tools`. PCC sessions list `ALL_TOOLS` names verified against those keys and put additional keys, including qualified names, in `otherKeys`. Identical inventories share one entry.
 

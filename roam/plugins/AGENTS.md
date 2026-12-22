@@ -2,4 +2,4 @@
 - Start with the TUI settings. Keep implementation limits and default tool behaviour out of Settings. Add a Roam-only control only for a concrete host difference, such as permission to read project skills.
 - Match the TUI’s model-facing tool names exactly in PCC Code and Notebook. Trained call patterns depend on them. Map Roam’s required registration namespaces at the PCC boundary; verify discovery and dispatch together.
 - For a paired port, compare settings against the active path in `pi/extensions/<same-name>`, including defaults, eligibility, timing and cancellation. Verify both hosts on the same case. Flag intentional host differences explicitly; matching labels alone prove nothing.
-- Edit shared logic in `pi/extensions/<same-name>/src/shared/`. `prepare-shared.mjs` deletes and replaces the plugin's `shared/`. Keep the copy self-contained: standalone plugins cannot import the checkout.
+- Edit `shared/<name>/` at the repo root. Both hosts replace generated copies on sync. Share agent-facing copy unless the host contract differs. Use TUI wording by default. Keep descriptions and arguments telegraphic except for PCC’s plain variant.
