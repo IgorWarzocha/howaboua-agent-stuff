@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { REFERENCE_USAGE, SKILLS_USAGE } from "./shared/tool-copy.js";
 import {
 	type CatalogSkill,
 	discoverVisibleSkills,
@@ -15,8 +16,6 @@ export type { LoadedSkill } from "./discovery.js";
 const MAX_OUTPUT_BYTES = 48 * 1024;
 // Leave room for an exact continuation command inside the output budget.
 const MAX_COMMAND_BYTES = 4 * 1024;
-const REFERENCE_USAGE =
-	"Reference-only selectors skip first skill body. Both: read skill; read other/references/topic";
 
 type SkillRequest =
 	| { action: "discover" }
@@ -197,7 +196,7 @@ export function runSkills(input: unknown, options?: SkillDiscoveryOptions) {
 		} else {
 			result.output +=
 				command.action === "discover"
-					? `list [category...] | read <skill> [skill-or-reference...]\nJS: tools.skills("read <skill>")\nSeparate full commands with semicolons. ${REFERENCE_USAGE}\n\n${formatSkillList(skills)}`
+					? `${SKILLS_USAGE}\nJS: tools.skills("read <skill>")\nSeparate full commands with semicolons. ${REFERENCE_USAGE}\n\n${formatSkillList(skills)}`
 					: `${REFERENCE_USAGE}\n\n${formatSkillList(skills, command.categories)}`;
 		}
 	}

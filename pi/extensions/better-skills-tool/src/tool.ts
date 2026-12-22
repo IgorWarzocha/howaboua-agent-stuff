@@ -1,9 +1,10 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { compile, obj, opt, type Static, str } from "@earendil-works/pi-schema";
 import { type LoadedSkill, runSkills } from "./catalog.js";
+import { SKILLS_COMMAND, SKILLS_DESCRIPTION } from "./shared/tool-copy.js";
 
 const SkillsParameters = obj({
-	command: opt(str({ description: "list or read" })),
+	command: opt(str({ description: SKILLS_COMMAND })),
 });
 const checkParameters = compile(SkillsParameters).check;
 type SkillsParameters = Static<typeof SkillsParameters>;
@@ -33,9 +34,9 @@ export function createSkillsTool(options: SkillsToolOptions = {}) {
 	return defineTool({
 		name: "skills",
 		label: "Skills",
-		description: "Load skill instructions and references",
+		description: SKILLS_DESCRIPTION,
 		promptGuidelines: [
-			"skills: Empty call once/session start; SHOULD read always-applicable and task-relevant skills before work",
+			"skills: Empty call at session start. SHOULD read always-applicable and task-relevant skills before work",
 		],
 		parameters: SkillsParameters,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {

@@ -1,3 +1,5 @@
+import { BROWSER_SAFETY } from "../tool-copy.ts";
+
 export function browserUsage(hosts: readonly string[] = []) {
 	const routed = hosts.length > 0;
 	return {
@@ -8,8 +10,7 @@ export function browserUsage(hosts: readonly string[] = []) {
 				}
 			: {}),
 		refs: "tabs→open; ref_id/id/cursors stay with result",
-		safety:
-			"MUST ask before unfamiliar low-trust navigation or consequential action unless authorised. MUST NOT close shared browser",
+		safety: BROWSER_SAFETY,
 		batch:
 			"Independent only: {action_name:[{...fields}],...}; nonempty arrays; root host/response_length; omit item action",
 		actions: {

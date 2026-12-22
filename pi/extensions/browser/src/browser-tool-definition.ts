@@ -1,3 +1,4 @@
+import { BROWSER_COMMAND, BROWSER_DESCRIPTION } from "./shared/tool-copy.js";
 import type { defineTool as definePiTool } from "@earendil-works/pi-coding-agent";
 import type {
 	Static,
@@ -28,14 +29,14 @@ export function createBrowserTool(
 ) {
 	const parameters = obj(
 		{
-			command: opt(str({ description: "JSON request; omit for usage" })),
+			command: opt(str({ description: BROWSER_COMMAND })),
 		},
 		{ open: false },
 	);
 	return defineTool({
 		name: "browser",
 		label: "Browser",
-		description: "Control logged-in browser",
+		description: BROWSER_DESCRIPTION,
 		parameters,
 		prepareArguments: prepareBrowserInput,
 		async execute(

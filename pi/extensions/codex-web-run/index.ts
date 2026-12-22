@@ -1,3 +1,4 @@
+import { WEB_REFS } from "./src/shared/tool-copy.js";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { webRunCodeModeResult } from "./src/code-mode.js";
 import { resolveHostedCodexToolProvider } from "./src/codex-runtime/policy.js";
@@ -41,7 +42,8 @@ async function registerWebRunInCodeMode(
 		return registerCodeModeExtensionTools(pi, () => [
 			adaptToolForCodeMode(tool, {
 				usage:
-					'tools.web__run({search_query?:[{q:string,recency?:number,domains?:string[]}],image_query?:[{q:string}],open?:[{ref_id:string,lineno?:number}],click?:[{ref_id:string,id:number}],find?:[{ref_id:string,pattern:string}],response_length?:"short"|"medium"|"long",settings?:{search_context_size?:"low"|"medium"|"high"}}) // navigation→returned ref_ids (open: URLs too); cite only Markdown result links',
+					'tools.web__run({search_query?:[{q:string,recency?:number,domains?:string[]}],image_query?:[{q:string}],open?:[{ref_id:string,lineno?:number}],click?:[{ref_id:string,id:number}],find?:[{ref_id:string,pattern:string}],response_length?:"short"|"medium"|"long",settings?:{search_context_size?:"low"|"medium"|"high"}}) // recency in days; open accepts URLs too. ' +
+					WEB_REFS,
 				promptMetadata: false,
 				toolName: { namespace: "web", name: "run" },
 				resultValue: webRunCodeModeResult,

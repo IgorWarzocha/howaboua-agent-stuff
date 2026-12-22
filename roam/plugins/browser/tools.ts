@@ -1,3 +1,4 @@
+import { BROWSER_COMMAND, BROWSER_DESCRIPTION } from "./shared/tool-copy.ts";
 import {
 	agentTool,
 	described,
@@ -205,10 +206,13 @@ export function browserTools(
 	return [
 		defineTool({
 			name: agentTool(BrowserSettingsKind.name, "browser"),
-			description:
-				"Control logged-in browser. Omit arguments for actions and permitted machines.",
+			description: BROWSER_DESCRIPTION,
 			parameters: obj(
-				{ command: opt(described(str(), "JSON request; omit for usage")) },
+				{
+					command: opt(
+						described(str(), BROWSER_COMMAND + " and permitted machines"),
+					),
+				},
 				{ open: true },
 			),
 			structuredOutputSchema: unknown(),
@@ -225,15 +229,15 @@ export function browserTools(
 						...usage,
 						actions: {
 							...usage.actions,
-							tabs: "offset? owned_only? -> session tabs; query searches all titles and URLs without sharing tabs in the pane",
+							tabs: "query? offset? owned_only?→session tabs; query searches all titles and URLs without sharing tabs in pane",
 							request_input:
-								"ref_id; flag session tab for human input, then explain what to do in chat. Single action only",
-							screenshot: "ref_id id?|selector? -> JPEG image_url",
+								"ref_id; flag session tab for human input, then explain steps in chat. Single action only",
+							screenshot: "ref_id id?|selector?→JPEG image_url",
 							stop: "ref_id?; clear element IDs without closing tabs",
 						},
 						machines,
-						host: "Machine ID or unique name; required when multiple machines are available. Keep refs and handles on the same machine.",
-						continue: usage.continue + "; read_result: join json chunks",
+						host: "Machine ID or unique name; required with multiple machines. Refs and handles stay on same machine",
+						continue: usage.continue + "; read_result: join JSON chunks",
 					});
 				}
 				const matches = machines.filter((m) => m.machine === request.host);

@@ -1,3 +1,4 @@
+import { WEB_DESCRIPTION, WEB_REFS } from "./shared/tool-copy.js";
 import { randomUUID } from "node:crypto";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Static } from "@earendil-works/pi-schema";
@@ -22,13 +23,11 @@ export function createWebSearchTool(
 	return {
 		name,
 		label: name,
-		description: "Search/open web",
+		description: WEB_DESCRIPTION,
 		...(toolOptions.promptSnippet === false
 			? {}
 			: { promptSnippet: "Explicit args" }),
-		promptGuidelines: [
-			"web_run: navigation→returned ref_ids; cite only Markdown links to result URLs",
-		],
+		promptGuidelines: [name + ": " + WEB_REFS],
 		parameters: WEB_SEARCH_PARAMETERS,
 		prepareArguments: (args) =>
 			args && typeof args === "object" ? (args as Record<string, unknown>) : {},

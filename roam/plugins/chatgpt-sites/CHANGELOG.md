@@ -2,7 +2,4 @@
 
 ## [0.1.0]
 
-### Added
-
-- Local `.openai/hosting.json` inspection, Sites documentation guides, and HTTP health checks.
-- Settings for API base URL, default project directory, health check timeout, and HTTP check method.
+- Manage sites and deployments from local Git projects and consult the built-in Sites guides.

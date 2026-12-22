@@ -1,3 +1,4 @@
+import { BROWSER_SAFETY } from "./shared/tool-copy.ts";
 import {
 	BACKGROUND_CONTEXT,
 	contribute,
@@ -81,8 +82,7 @@ export default defineFacet((host) => {
 				},
 			});
 			return {
-				description:
-					"Control Chromium on a permitted machine. Ask before unfamiliar low-trust navigation or consequential actions unless authorised. Never close a shared browser.",
+				description: "Chromium on permitted machine. " + BROWSER_SAFETY,
 				tools: browserTools(
 					(api, id) => routing.tabs(id, String(api.conversationId)),
 					() => routing.list(),

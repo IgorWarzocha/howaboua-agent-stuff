@@ -3,6 +3,7 @@
 import {
 	contribute,
 	defineFacet,
+	described,
 	type JsonValue,
 	obj,
 	opt,
@@ -11,6 +12,12 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { PccToolPresentation } from "./shared/tool-presentation.ts";
+import {
+	newSkillsNotice,
+	SKILLS_COMMAND,
+	SKILLS_DESCRIPTION,
+} from "./shared/tool-copy.ts";
 import {
 	defineDoc,
 	wrapSection,
@@ -37,7 +44,6 @@ import {
 	SkillsSettingsKind,
 } from "./contract.ts";
 import { discoverVisibleSkills } from "./discovery.ts";
-import { isValidSkillIdentifier } from "./frontmatter.ts";
 import { skillsPlugin } from "./plugin.ts";
 import { SkillFiles } from "./skill-files.ts";
 
@@ -68,6 +74,11 @@ interface ActiveConfig {
 }
 
 export default defineFacet((host, self) => {
+	contribute(host, skillsPlugin.id("pcc-tools"), (part) => {
+		part.contribute(PccToolPresentation, {
+			[SKILLS_TOOL_NAME]: { exposure: "direct" },
+		});
+	});
 	let active: ActiveConfig = { ...DEFAULT_SKILLS_CONFIG, enabled: false };
 	let currentHarness: OpenHarness | undefined;
 
@@ -148,15 +159,9 @@ export default defineFacet((host, self) => {
 								: [];
 							doc.names = names;
 							if (newlyAdded.length === 0) return;
-							const inlineAllowed =
-								newlyAdded.length <= 12 &&
-								newlyAdded.every((name) => isValidSkillIdentifier(name));
-							const content = inlineAllowed
-								? `New skills available through ${SKILLS_TOOL_NAME}: ${newlyAdded.join(", ")}`
-								: `New skills available. Use ${SKILLS_TOOL_NAME} to see the updated catalog.`;
 							notice = {
 								role: "system",
-								content,
+								content: newSkillsNotice(newlyAdded),
 								timestamp: Date.now(),
 							};
 							await tx.appendEntry(CatalogNoticeEntry, api.conversationId, {
@@ -207,9 +212,9 @@ export default defineFacet((host, self) => {
 			const snapshot = { ...active };
 			const tool = defineTool({
 				name: SKILLS_TOOL_NAME,
-				description: "Load skill instructions and references",
+				description: SKILLS_DESCRIPTION,
 				parameters: obj({
-					command: opt(str()),
+					command: opt(described(str(), SKILLS_COMMAND)),
 				}),
 				structuredOutputSchema: unknown(),
 				replay: "safe",
@@ -243,14 +248,13 @@ export default defineFacet((host, self) => {
 					key: "skills_guidance",
 					render: (input) =>
 						hasSkillsTool(input)
-							? `At the start of each context window, call ${SKILLS_TOOL_NAME} with {} to discover skills. Read applicable skills before work. Pass {command: "read <skill>"}.`
+							? `${SKILLS_TOOL_NAME}: {} at each context start. Read applicable skills before work`
 							: undefined,
 				},
 			];
 
 			return {
-				description:
-					"Progressive hierarchical skill discovery (list categories, read skills and references on demand).",
+				description: "Skill catalog and on-demand instructions",
 				tools: [tool],
 				prompt,
 				again,

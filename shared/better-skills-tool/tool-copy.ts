@@ -4,3 +4,13 @@ export const SKILLS_USAGE =
 	"list [category...] | read <skill> [skill-or-reference...]";
 export const REFERENCE_USAGE =
 	"Reference-only selectors skip first skill body. Both: read skill; read other/references/topic";
+
+// Malformed frontmatter and bulk installs never enter developer instructions inline.
+export function newSkillsNotice(added: readonly string[]) {
+	return added.length <= 12 &&
+		added.every(
+			(name) => name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name),
+		)
+		? "New skills: " + added.join(", ")
+		: "New skills available. Empty call for updated catalog";
+}

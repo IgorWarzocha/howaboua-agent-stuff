@@ -57,6 +57,7 @@ import {
 import { recentConversationImageUrls } from "./shared/history.ts";
 import { imagegenPreview } from "./shared/preview.ts";
 import { imagegenUsage } from "./shared/usage.ts";
+import { imagegenFields } from "./shared/tool-copy.ts";
 import {
 	IMAGE_MODEL,
 	MAX_EDIT_IMAGES,
@@ -68,47 +69,39 @@ const OPENAI_API_BASE_URL = "https://api.openai.com/v1";
 const CODEX_TOOL_ORIGINATOR = "codex_cli_rs";
 const JWT_CLAIM_PATH = "https://api.openai.com/auth";
 const SELECTOR_GUIDANCE =
-	"Creates session Image Things. For edits choose one source: image_ids, local paths or a recent image count. Export one image_ids entry with export_path and no prompt.";
+	"Session Image Things. Generate: prompt without selectors. Edit: prompt + one source (image_ids, local paths or recent image count). Export on explicit request only: export_path + one image_ids entry, nothing else";
 const INTERNAL_HEADER_PREFIX = "x-howaboua-";
 
 const SHARED_PROPERTIES = {
 	name: opt(
 		described(
 			str({ min: 1, max: 64 }),
-			"Short descriptive name for the new Image Thing, without an extension.",
+			"Short descriptive Image Thing name without extension",
 		),
 	),
 	image_ids: opt(
 		described(
 			arr(ImageId, { min: 1, max: MAX_EDIT_IMAGES }),
-			"Image Thing IDs in edit order.",
+			"Image Thing IDs in edit order",
 		),
 	),
 	export_path: opt(
-		described(
-			str({ min: 1 }),
-			"New file for the original image, only on explicit request.",
-		),
+		described(str({ min: 1 }), "New file with original extension"),
 	),
-	prompt: opt(
-		described(str(), "Image prompt; include target aspect ratio and quality."),
-	),
+	prompt: opt(described(str(), imagegenFields.prompt)),
 	transparent_background: opt(
-		described(
-			bool(),
-			"True for transparency or cutouts; for edits preserve existing transparency unless asked to change it.",
-		),
+		described(bool(), imagegenFields.transparent_background),
 	),
 	referenced_image_paths: opt(
 		described(
 			union([arr(str(), { max: MAX_EDIT_IMAGES }), nul()]),
-			"Local edit target paths (up to 5).",
+			imagegenFields.referenced_image_paths,
 		),
 	),
 	num_last_images_to_include: opt(
 		described(
 			union([int({ min: 1, max: MAX_EDIT_IMAGES }), nul()]),
-			"Smallest recent conversation image count to edit (1 to 5).",
+			imagegenFields.num_last_images_to_include,
 		),
 	),
 };
@@ -118,19 +111,18 @@ const CODEX_PARAMETERS = obj(SHARED_PROPERTIES);
 const OPENAI_PARAMETERS = obj({
 	...SHARED_PROPERTIES,
 	output_format: opt(
-		described(
-			oneOf(...OUTPUT_FORMATS),
-			"Output format (GIF and SVG are generation only).",
-		),
+		described(oneOf(...OUTPUT_FORMATS), imagegenFields.output_format),
 	),
-	size: opt(described(str(), "auto or WIDTHxHEIGHT (multiples of 16).")),
+	size: opt(described(str(), imagegenFields.size)),
 	gif: opt(
 		described(
 			obj({
 				frame_count: opt(int({ min: 2, max: 64 })),
-				frame_duration_ms: opt(int({ min: 20, max: 2000 })),
+				frame_duration_ms: opt(
+					described(int({ min: 20, max: 2000 }), "Multiples of 10"),
+				),
 			}),
-			"Animated GIF controls; omit for API defaults.",
+			imagegenFields.gif,
 		),
 	),
 });
@@ -382,8 +374,8 @@ function hasAnyRequestField(args: Record<string, unknown>): boolean {
 
 function usageDescription(access: ImagegenAccess): string {
 	return access === "openai"
-		? `${SELECTOR_GUIDANCE} OpenAI API supports png, jpeg, webp, gif, and svg outputs (gif/svg generation only), size, and gif controls.`
-		: `${SELECTOR_GUIDANCE} Codex OAuth generates and edits PNG images. Describe size and aspect ratio in the prompt.`;
+		? `${SELECTOR_GUIDANCE}. OpenAI API: output_format png, jpeg, webp, gif or svg (gif and svg for generation only), size and gif controls`
+		: `${SELECTOR_GUIDANCE}. Codex OAuth: PNG only. Include size and aspect ratio in prompt`;
 }
 
 export default defineFacet((host, self) => {
@@ -445,7 +437,7 @@ export default defineFacet((host, self) => {
 						}
 					return { ids };
 				},
-				description: `Generate or edit images. Call with {} for usage. ${usageDescription(access)} In Code or Notebook, use text(result) for a string or generatedImage(result) for an image. Never print base64.`,
+				description: `${access === "codex" ? usageDescription(access) : SELECTOR_GUIDANCE}. {} → usage. Code or Notebook: string → text(result), image → generatedImage(result). MUST NOT print or serialize base64`,
 				parameters: access === "openai" ? OPENAI_PARAMETERS : CODEX_PARAMETERS,
 				structuredOutputSchema: unknown(),
 				replay: "unsafe",
@@ -821,7 +813,7 @@ export default defineFacet((host, self) => {
 
 			return {
 				description:
-					"Generate and edit images via Codex OAuth or the OpenAI Images API.",
+					"Create or edit images via Codex OAuth or OpenAI Images API",
 				tools: [tool],
 				again,
 			};

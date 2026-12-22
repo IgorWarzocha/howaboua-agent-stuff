@@ -5,6 +5,7 @@ import type {
 	Skill,
 } from "@earendil-works/pi-coding-agent";
 import { discoverVisibleSkills } from "./discovery.js";
+import { newSkillsNotice } from "./shared/tool-copy.js";
 
 const CATALOG = "better-skills-catalog";
 
@@ -52,21 +53,12 @@ export function catalogUpdate(
 			pi.appendEntry(CATALOG, { names });
 		return;
 	}
-	// Pi accepts malformed names with a warning. Never promote arbitrary
-	// frontmatter into developer instructions or inline a bulk install.
-	const content =
-		added.length <= 12 &&
-		added.every(
-			(name) => name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name),
-		)
-			? "New skills available through the skills tool: " + added.join(", ")
-			: "New skills available. Use the skills tool to see the updated catalog.";
 	// The notice itself commits the new baseline on this branch. No queued turn.
 	return {
 		message: {
 			customType: CATALOG,
 			display: false,
-			content,
+			content: newSkillsNotice(added),
 			details: {
 				names,
 				"@howaboua/pi-codex-conversion/developer-message": {

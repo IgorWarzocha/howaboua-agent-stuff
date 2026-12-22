@@ -1,4 +1,9 @@
 import {
+	GUIDE_DISCOVERY,
+	SITES_DESCRIPTION,
+	SITES_DISCOVERY,
+} from "./shared/tool-copy.ts";
+import {
 	type Context,
 	type JsonObject,
 	contribute,
@@ -22,6 +27,7 @@ import {
 	SitesSettingsKind,
 } from "./contract.ts";
 import { sitesPlugin } from "./plugin.ts";
+import { PccToolPresentation } from "./shared/tool-presentation.ts";
 import {
 	NodeExecutionEnv,
 	type ToolExecutionApi,
@@ -83,6 +89,15 @@ async function result(run: () => Promise<unknown>) {
 }
 
 export default defineFacet((host) => {
+	contribute(host, sitesPlugin.id("pcc-tools"), (part) => {
+		part.contribute(PccToolPresentation, {
+			[SITES_TOOL]: { alias: "sites", exposure: "hidden" },
+			[DOCUMENTATION_TOOL]: {
+				alias: "sites_documentation",
+				exposure: "hidden",
+			},
+		});
+	});
 	contribute(host, sitesPlugin.id("worker"), (object) => {
 		let providers: readonly InterfaceHeld<typeof ModelProvider>[] = [];
 		thingHarness(object, ModelProvider, (things) => {
@@ -111,7 +126,7 @@ export default defineFacet((host) => {
 						: { title: item.title, status: item.status };
 				},
 				structuredOutputSchema: str(),
-				description: "Manage ChatGPT Sites. Empty call lists actions.",
+				description: SITES_DISCOVERY,
 				parameters: obj({
 					resource: opt(str()),
 					action: opt(str()),
@@ -142,8 +157,7 @@ export default defineFacet((host) => {
 			const docs = defineTool({
 				name: DOCUMENTATION_TOOL,
 				structuredOutputSchema: str(),
-				description:
-					"ChatGPT Sites guides and live resource.action parameters. Omit topic to list topics.",
+				description: GUIDE_DISCOVERY,
 				parameters: obj({ topic: opt(str()) }),
 				replay: "safe",
 				outputLimits: { maxBytes: 16000, maxLines: Number.MAX_SAFE_INTEGER },
@@ -154,7 +168,7 @@ export default defineFacet((host) => {
 				},
 			});
 			return {
-				description: "Manage ChatGPT Sites",
+				description: SITES_DESCRIPTION,
 				tools: [sites, docs],
 				again,
 			};

@@ -23,10 +23,10 @@ export function createImageGenerationTool(
 	return {
 		name: IMAGE_GENERATION_TOOL_NAME,
 		label: IMAGE_GENERATION_TOOL_NAME,
-		description: "Generate or edit images",
+		description: "Create from prompt or edit existing images",
 		...(options.promptSnippet === false
 			? {}
-			: { promptSnippet: "Generate/edit" }),
+			: { promptSnippet: "Create or edit" }),
 		parameters: imageGenerationParameters(readImagegenSettings().access),
 		async execute(
 			toolCallId,

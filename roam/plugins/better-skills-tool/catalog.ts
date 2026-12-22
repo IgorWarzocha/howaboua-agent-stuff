@@ -1,7 +1,7 @@
 // Command parser, catalog formatter, and UTF-8 bounded pagination for progressive skills.
 
 import { Buffer } from "node:buffer";
-import { SKILLS_TOOL_NAME } from "./contract.ts";
+import { REFERENCE_USAGE, SKILLS_USAGE } from "./shared/tool-copy.ts";
 import {
 	type CatalogSkill,
 	type DiscoveryOptions,
@@ -13,9 +13,6 @@ import {
 	type SkillRead,
 	type SkillReadOutput,
 } from "./skill-package.ts";
-
-const REFERENCE_USAGE =
-	"Reference-only selectors skip first skill body. Both: read skill; read other/references/topic";
 
 type SkillRequest =
 	| { readonly action: "discover" }
@@ -209,7 +206,7 @@ export async function runSkills(
 		} else {
 			result.output +=
 				command.action === "discover"
-					? `list [category...] | read <skill> [skill-or-reference...]\n${SKILLS_TOOL_NAME}({command: "read <skill>"})\nSeparate full commands with semicolons. ${REFERENCE_USAGE}\n\n${formatSkillList(skills)}`
+					? `command: ${SKILLS_USAGE}\nSeparate full commands with semicolons. ${REFERENCE_USAGE}\n\n${formatSkillList(skills)}`
 					: `${REFERENCE_USAGE}\n\n${formatSkillList(skills, command.categories)}`;
 		}
 	}

@@ -1,4 +1,10 @@
 import {
+	GUIDE_DESCRIPTION,
+	GUIDE_DISCOVERY,
+	SITES_DESCRIPTION,
+	SITES_DISCOVERY,
+} from "./src/shared/tool-copy.js";
+import {
 	defineTool,
 	type ExtensionAPI,
 	type ExtensionContext,
@@ -119,7 +125,7 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 	const sites = defineTool({
 		name: "sites",
 		label: "Sites",
-		description: "Manage ChatGPT Sites. Call with {} to list actions.",
+		description: SITES_DISCOVERY,
 		parameters: SitesParameters,
 		async execute(
 			_id,
@@ -139,8 +145,7 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 	const guide = defineTool({
 		name: "sites_documentation",
 		label: "Sites documentation",
-		description:
-			"Read a Sites guide or look up resource.action parameters. Call with {} to list topics.",
+		description: GUIDE_DISCOVERY,
 		parameters: GuideParameters,
 		async execute(
 			_id,
@@ -164,9 +169,7 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 					{
 						...tool,
 						description:
-							tool.name === "sites"
-								? "Manage ChatGPT Sites"
-								: "Read Sites guides or look up resource.action parameters",
+							tool.name === "sites" ? SITES_DESCRIPTION : GUIDE_DESCRIPTION,
 					},
 					{
 						discovery: "empty",

@@ -1,4 +1,10 @@
 import {
+	OPEN_TARGET,
+	RECENCY_UNIT,
+	WEB_DESCRIPTION,
+	WEB_REFS,
+} from "./shared/tool-copy.ts";
+import {
 	agentTool,
 	contribute,
 	defineFacet,
@@ -22,6 +28,7 @@ import {
 import { authorizeCodex } from "./auth.ts";
 import { WebSettingsKind } from "./contract.ts";
 import { webPlugin } from "./plugin.ts";
+import { PccToolPresentation } from "./shared/tool-presentation.ts";
 import { ProviderDoc } from "@earendil-works/pi-roam/v1/worker";
 import { ChatGptCloudflareCookieStore } from "./cloudflare-cookies.ts";
 import { search } from "./search.ts";
@@ -31,7 +38,7 @@ import { sources } from "./sources.ts";
 const query = obj(
 	{
 		q: str(),
-		recency: opt(described(num(), "Days")),
+		recency: opt(described(num(), RECENCY_UNIT)),
 		domains: opt(arr(str())),
 	},
 	{ open: true },
@@ -43,7 +50,7 @@ const parameters = obj(
 		open: opt(
 			arr(
 				obj(
-					{ ref_id: described(str(), "ref_id or URL"), lineno: opt(num()) },
+					{ ref_id: described(str(), OPEN_TARGET), lineno: opt(num()) },
 					{ open: true },
 				),
 			),
@@ -61,6 +68,10 @@ const parameters = obj(
 	{ open: true },
 );
 export default defineFacet((host) => {
+	const name = agentTool(WebSettingsKind.name, "run");
+	contribute(host, webPlugin.id("pcc-tools"), (part) => {
+		part.contribute(PccToolPresentation, { [name]: { alias: "web_run" } });
+	});
 	contribute(host, webPlugin.id("worker"), (object) => {
 		const jars = new Map<string, ChatGptCloudflareCookieStore>();
 		let providers: readonly InterfaceHeld<typeof ModelProvider>[] = [];
@@ -75,10 +86,9 @@ export default defineFacet((host) => {
 			const again = againWhen([use.enabled], (v) => v);
 			if (!use.enabled.value) return { again };
 
-			const name = agentTool(WebSettingsKind.name, "run");
 			const tool = defineTool({
 				name,
-				description: "Search/open web",
+				description: WEB_DESCRIPTION,
 				subject: (_args, result) => {
 					const data = result?.structuredOutput;
 					return {
@@ -137,13 +147,12 @@ export default defineFacet((host) => {
 				},
 			});
 			return {
-				description: "Search and browse the web with Codex",
+				description: "Codex web and image search, page navigation",
 				tools: [tool],
 				prompt: [
 					{
 						key: "web_refs",
-						render: () =>
-							"Navigate with returned ref_ids. Cite only Markdown links to result URLs.",
+						render: () => WEB_REFS,
 					},
 				],
 				again,

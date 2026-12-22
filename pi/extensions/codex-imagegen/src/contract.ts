@@ -12,29 +12,30 @@ import {
 } from "@earendil-works/pi-schema";
 import type { CodexToolProvider } from "./codex-runtime/types.js";
 import { MAX_EDIT_IMAGES, OUTPUT_FORMATS } from "./shared/image-options.js";
+import { imagegenFields } from "./shared/tool-copy.js";
 
 export { IMAGE_MODEL, MAX_EDIT_IMAGES } from "./shared/image-options.js";
 
 export const IMAGE_GENERATION_TOOL_NAME = "imagegen";
 const SELECTOR_GUIDANCE =
-	"Stateless: omit selectors to generate. For edits, supply either local paths or a recent image count";
+	"Stateless. Generate: omit selectors. Edit: local paths or recent image count, not both";
 export const IMAGE_GENERATION_UNSUPPORTED_MESSAGE =
 	"imagegen requires an image-capable OpenAI Codex-compatible Responses provider";
 export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 
 const IMAGE_GENERATION_PROPERTIES = {
 	prompt: str({
-		description: "Include target aspect ratio and quality",
+		description: imagegenFields.prompt,
 	}),
 	output_format: opt({
 		...oneOf(OUTPUT_FORMATS, {
-			description: "GIF/SVG generation only",
+			description: imagegenFields.output_format,
 		}),
 		type: "string",
 	}),
 	size: opt(
 		str({
-			description: "auto or WIDTHxHEIGHT, multiples of 16",
+			description: imagegenFields.size,
 		}),
 	),
 	gif: opt(
@@ -47,20 +48,19 @@ const IMAGE_GENERATION_PROPERTIES = {
 			},
 			{
 				open: false,
-				description: "Animated GIF; omit controls for API defaults",
+				description: imagegenFields.gif,
 			},
 		),
 	),
 	transparent_background: opt(
 		bool({
-			description:
-				"True for transparency or cutouts; for edits preserve existing transparency unless asked to change it",
+			description: imagegenFields.transparent_background,
 		}),
 	),
 	referenced_image_paths: opt(
 		union([
 			arr(str(), {
-				description: "Local edit targets",
+				description: imagegenFields.referenced_image_paths,
 				maxItems: MAX_EDIT_IMAGES,
 			}),
 			nul(),
@@ -69,7 +69,7 @@ const IMAGE_GENERATION_PROPERTIES = {
 	num_last_images_to_include: opt(
 		union([
 			int({
-				description: "Smallest recent edit count",
+				description: imagegenFields.num_last_images_to_include,
 				minimum: 1,
 				maximum: MAX_EDIT_IMAGES,
 			}),
@@ -89,7 +89,7 @@ const CODEX_IMAGE_GENERATION_PARAMETERS = obj(
 		num_last_images_to_include:
 			IMAGE_GENERATION_PROPERTIES.num_last_images_to_include,
 	},
-	{ description: SELECTOR_GUIDANCE },
+	{ description: `${SELECTOR_GUIDANCE}. PNG only. Include size in prompt` },
 );
 
 export function imageGenerationParameters(access: "codex" | "openai") {

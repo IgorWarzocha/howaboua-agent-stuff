@@ -1,3 +1,4 @@
+import { OPEN_TARGET, RECENCY_UNIT } from "./shared/tool-copy.js";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { arr, lit, num, obj, opt, str, union } from "@earendil-works/pi-schema";
 import type { CodexToolProvider } from "./codex-runtime/types.js";
@@ -7,7 +8,7 @@ export const WEB_SEARCH_TOOL_NAME = "web_run";
 const SearchQueryParameters = obj(
 	{
 		q: str(),
-		recency: opt(num({ description: "Days" })),
+		recency: opt(num({ description: RECENCY_UNIT })),
 		domains: opt(arr(str())),
 	},
 	{ open: true },
@@ -21,12 +22,11 @@ export const WEB_SEARCH_PARAMETERS = obj(
 			arr(
 				obj(
 					{
-						ref_id: str(),
+						ref_id: str({ description: OPEN_TARGET }),
 						lineno: opt(num()),
 					},
 					{ open: true },
 				),
-				{ description: "ref_id or URL" },
 			),
 		),
 		click: opt(arr(obj({ ref_id: str(), id: num() }, { open: true }))),

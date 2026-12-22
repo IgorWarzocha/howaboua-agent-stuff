@@ -11,15 +11,15 @@ export interface ResolvedOperation extends Operation {
 }
 export function operationSchemaNote(operation: ResolvedOperation) {
 	if (operation.local === "open") {
-		return "Pass the selected Site's exact ID and a new local directory in `params`.";
+		return "params: project_id=exact ID of selected Site, project_dir=new local directory";
 	}
 	if (operation.local === "save") {
-		return "Set `project_dir` to the clean Site repository. This pushes HEAD. Omit `commit_sha` and `archive`.";
+		return "project_dir=clean Site repository; pushes HEAD. Omit commit_sha and archive";
 	}
 	if (operation.local === "deploy") {
-		return 'Set `visibility: "private" | "shared"` to select the matching schema. A null schema means that route is unavailable.';
+		return 'visibility: "private" | "shared" selects schema; null schema→route unavailable';
 	}
-	return "Pass these fields in `params`. Omit `project_id` when `.openai/hosting.json` supplies it.";
+	return "Fields go in params. Omit project_id if supplied by .openai/hosting.json";
 }
 const OPERATIONS: Readonly<
 	Record<string, Readonly<Record<string, Operation>>>

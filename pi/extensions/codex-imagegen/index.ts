@@ -49,7 +49,7 @@ async function registerImagegenInCodeMode(
 			const adapted = adaptToolForCodeMode(tool, {
 				discovery: "empty",
 				usage:
-					"tools.imagegen(args) // string→text(result); image→generatedImage(result); MUST NOT print/serialize base64",
+					"tools.imagegen(args) // string → text(result), image → generatedImage(result). MUST NOT print or serialize base64",
 				promptMetadata: false,
 				deferLoading: true,
 				resultValue: imagegenCodeModeResult,
