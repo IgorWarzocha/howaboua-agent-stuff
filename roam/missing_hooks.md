@@ -2,7 +2,7 @@
 
 ## GitHub Watch: developer messages
 
-The TUI can deliver updates as developer messages through PCC. Roam's `OpenHarness.submit` accepts user input with a plugin author. Steering changes when the agent receives it, not its role. The transcript shows a summary while the agent receives the full update.
+Roam attributes updates to the plugin through `<sender kind="plugin">`. The TUI sends them as developer messages when PCC is loaded. A Durable `write` entry can carry a system message during a run, but a system message alone cannot start one: Durable ends an idle run with `nothing_to_answer` unless the last other message needs a reply. Waking the agent needs an input, so updates use one format in both cases. The transcript shows a summary while the agent receives the full update.
 
 ## Provider: subscription models and account controls
 
@@ -16,6 +16,14 @@ The TUI can deliver updates as developer messages through PCC. Roam's `OpenHarne
 ## Provider: custom routes
 
 Roam can change the request body for a model on another provider. It cannot add transport headers through that hook. Native cache warming skips the hook, so a warmed prefix can differ from the next Responses Lite request. Custom routes do not enable encrypted compaction.
+
+## PCC: Keep cache warm
+
+Roam only refreshes a prompt cache while the stored conversation starts with the exact messages it sent. PCC edits the system messages in `GenerationTask.beforeRequest`: it hides tools that belong in cells, removes the native Code Mode section and tailors tool descriptions. The two never match, so **Keep cache warm** has no effect for models in PCC scope, even with execution off. Normal prompt caching still works. Only models with a published cache lifetime are affected: Anthropic, Radius and GitHub Copilot in Roam 1.11.
+
+A tool wrapper could hide tools before Roam stores them, but it applies to every conversation in the worker. A subagent without `exec` would lose `read` and `bash`.
+
+**Needed:** a way to choose the offered tools per request before the system entry is stored, or a warming check that compares the request after `beforeRequest`.
 
 ## Provider: encrypted compaction and Kept user messages
 
@@ -40,13 +48,11 @@ The stock Codex models do not advertise cache lifetimes. Sending an idle request
 
 ## Comms: nested `new_context` in Code and Notebook
 
-In Roam, save a checkpoint with `notes`, wait for success, then call `new_context` directly. With **Task-completion rollover** enabled, `resume: false` lets the agent answer first. Only a successful answer in that run qualifies.
+`tools.new_context()` works inside a PCC cell on both hosts but is not listed there. Durable drops a nested call's `control`, so Comms returns the handoff in the result's `details`. PCC ends the cell and hands off from its own `exec` or `wait` call. The cell's pending calls finish first. With `resume: false` the cell continues and the rollover waits for the final answer.
 
-The TUI also accepts an unadvertised `tools.new_context()` inside a cell. The original `exec` call ID links the cell to its `wait` calls. All local writes in that cell must have succeeded. If the cell attempted none, the TUI checks completed predecessors in the original round or, if there were none, the preceding tool round. Immediate rollover propagates termination through PCC. `resume: false` leaves the run active for the final reply.
+The checkpoint must come from the same cell or the preceding round, and a refused notes write in the same cell blocks the rollover. Two limits differ from the TUI: a notes call with invalid arguments never reaches Comms, so it does not block, and a checkpoint saved more than one `wait` earlier must be saved again.
 
-Roam and Durable 1.10 and 1.11 preserve `callers: ["model"]`. Nested `executeTool()` resolves only `agent.callable`, which excludes `new_context`. Durable also discards nested `control.handoff` and `control.terminate`. Adding a hidden alias cannot change either rule.
-
-**Needed:** a way for an authorised cell to request rollover through the direct tool's permission checks and hooks, without granting access to other tools. The host must let PCC stop the cell and return the handoff through the active `exec` or `wait` call.
+Roam's native Code Mode cannot pass a handoff on. Comms refuses the call there and tells the agent to call `new_context` directly.
 
 ## Other host differences
 

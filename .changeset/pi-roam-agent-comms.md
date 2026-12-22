@@ -11,3 +11,4 @@
 - Browse Board threads by latest activity.
 - Notify named subagents on Board before they post for the first time. Existing conversation IDs still work.
 - Show the Reactions picker alongside the saved checkpoint marker when both plugins are installed.
+- In Code Mode and Notebook, the agent can save its notes and start a fresh context in one step.

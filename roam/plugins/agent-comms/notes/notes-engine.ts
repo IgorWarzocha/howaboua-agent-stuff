@@ -103,6 +103,8 @@ type NotesCatalog = {
 	files: NoteMetadata[];
 	totalBytes: number;
 	lastWrite?: NoteFreshness;
+	/** The latest local write that was refused. Its cell cannot also roll over. */
+	failedWrite?: TaskId;
 };
 
 /** Window metadata for checkpoint tracking and repeating reminders. */
@@ -321,6 +323,34 @@ export async function freshForRequest(
 	return false;
 }
 
+/** The model's own call behind `taskId`, through any cells between them. */
+async function callingTool(tx: Tx, id: ConversationId, taskId: TaskId) {
+	let task = await tx.task(taskId);
+	let nested = false;
+	while (
+		task?.kind === ToolTask.definition.name &&
+		task.conversationId === id
+	) {
+		const input = task.input as ToolTaskInput;
+		if (input.kind === "model") {
+			const message = (await tx.entry(input.assistant))?.model?.[0];
+			const call =
+				message?.role === "assistant"
+					? message.content.find(
+							(part) => part.type === "toolCall" && part.id === input.callId,
+						)
+					: undefined;
+			return {
+				nested,
+				task: task.id,
+				name: call?.type === "toolCall" ? call.name : undefined,
+			};
+		}
+		nested = true;
+		task = await tx.task(input.parent);
+	}
+}
+
 function toSummary(meta: NoteMetadata): NoteSummary {
 	return {
 		path: meta.path,
@@ -517,140 +547,141 @@ export function createNotesTool(
 				};
 				return jsonResult(help);
 			}
-			const result = await api.commit(
-				async (tx): Promise<Record<string, JsonValue>> => {
-					let owner = api.conversationId;
-					if (args.agent !== undefined) {
-						if (action !== "list" && action !== "read" && action !== "search")
-							throw new Error("Shared notes are read-only");
-						const peer = canShare ? family.get(args.agent) : undefined;
-						if (peer === undefined || !(await tx.conversation(peer)))
-							throw new Error("No such shared agent");
-						owner = peer;
+			const run = api.commit(async (tx): Promise<Record<string, JsonValue>> => {
+				let owner = api.conversationId;
+				if (args.agent !== undefined) {
+					if (action !== "list" && action !== "read" && action !== "search")
+						throw new Error("Shared notes are read-only");
+					const peer = canShare ? family.get(args.agent) : undefined;
+					if (peer === undefined || !(await tx.conversation(peer)))
+						throw new Error("No such shared agent");
+					owner = peer;
+				}
+				const catalog = await tx.doc(NotesState, owner);
+				switch (action) {
+					case "list": {
+						const offset = args.offset ?? 0;
+						const files = [...catalog.files]
+							.sort(compareNotesForBrowse)
+							.slice(offset, offset + BROWSE_LIMIT + 1)
+							.map(toSummary);
+						return notePage("files", files, offset, {
+							total: catalog.files.length,
+							totalBytes: catalog.totalBytes,
+						});
 					}
-					const catalog = await tx.doc(NotesState, owner);
-					switch (action) {
-						case "list": {
-							const offset = args.offset ?? 0;
-							const files = [...catalog.files]
-								.sort(compareNotesForBrowse)
-								.slice(offset, offset + BROWSE_LIMIT + 1)
-								.map(toSummary);
-							return notePage("files", files, offset, {
-								total: catalog.files.length,
-								totalBytes: catalog.totalBytes,
+					case "read": {
+						if (!args.path) throw new Error("notes read requires path");
+						const path = normalizeNotePath(args.path);
+						const meta = catalog.files.find((f) => f.path === path);
+						if (!meta) throw new Error(`Note not found: ${path}`);
+						const text = (await tx.doc(NoteFile, owner, path, null)).text;
+						const offset = args.offset ?? 0;
+						const envelope = jsonBytes({
+							...toSummary(meta),
+							content: "",
+							hasMore: false,
+							nextOffset: Number.MAX_SAFE_INTEGER,
+						});
+						let { end } = textPage(text, offset, MAX_READ_BYTES - envelope);
+						if (end > offset + MAX_READ_UNITS) {
+							end = offset + MAX_READ_UNITS;
+							if ((text.codePointAt(end - 1) ?? 0) > 0xffff) end--;
+						}
+						if (end === offset && end < text.length)
+							throw new Error("Note metadata exceeds page budget");
+						const slice = text.slice(offset, end);
+						const hasMore = end < text.length;
+						return {
+							...toSummary(meta),
+							content: slice,
+							hasMore,
+							...(hasMore ? { nextOffset: offset + slice.length } : {}),
+						};
+					}
+					case "search": {
+						const needle = args.query?.trim().toLowerCase() ?? "";
+						if (!needle) throw new Error("notes search requires query");
+						const hits: Record<string, JsonValue>[] = [];
+						const offset = args.offset ?? 0;
+						let total = 0;
+						for (const file of [...catalog.files].sort(compareNotesForBrowse)) {
+							const text = (await tx.doc(NoteFile, owner, file.path, null))
+								.text;
+							const folded = text.toLowerCase();
+							if (
+								!folded.includes(needle) &&
+								!file.path.toLowerCase().includes(needle)
+							)
+								continue;
+							if (total++ < offset || hits.length > BROWSE_LIMIT) continue;
+							const snippet =
+								buildSearchSnippets(text, folded, needle).snippets[0] ??
+								text.slice(0, 140).replace(/\s+/g, " ").trim();
+							hits.push({ ...toSummary(file), snippet });
+						}
+						return notePage("hits", hits, offset, { total });
+					}
+					case "write":
+					case "append": {
+						const window = await ensureWindow(tx, api.conversationId, now());
+						if (!args.path) throw new Error(`notes ${action} requires path`);
+						const path = normalizeNotePath(args.path);
+						const content = args.content ?? "";
+						const body = await tx.doc(NoteFile, api.conversationId, path, null);
+						const text =
+							action === "append"
+								? appendNoteText(body.text, content)
+								: content;
+						const { meta, created } = replaceNote(
+							catalog,
+							body,
+							path,
+							text,
+							now,
+						);
+						const { bytes, updatedAt } = meta;
+						if (content.trim())
+							catalog.lastWrite = {
+								path,
+								windowId: window.id,
+								userEntry: await latestUserEntry(tx, api.conversationId),
+								taskId: api.taskId,
+								updatedAt,
+							};
+						const marked = getNoteSaveMarkers();
+						if (marked) {
+							await tx.appendEntry(NoteSaveMarkerEntry, api.conversationId, {
+								data: { windowId: window.id, path, action, bytes, updatedAt },
 							});
 						}
-						case "read": {
-							if (!args.path) throw new Error("notes read requires path");
-							const path = normalizeNotePath(args.path);
-							const meta = catalog.files.find((f) => f.path === path);
-							if (!meta) throw new Error(`Note not found: ${path}`);
-							const text = (await tx.doc(NoteFile, owner, path, null)).text;
-							const offset = args.offset ?? 0;
-							const envelope = jsonBytes({
-								...toSummary(meta),
-								content: "",
-								hasMore: false,
-								nextOffset: Number.MAX_SAFE_INTEGER,
-							});
-							let { end } = textPage(text, offset, MAX_READ_BYTES - envelope);
-							if (end > offset + MAX_READ_UNITS) {
-								end = offset + MAX_READ_UNITS;
-								if ((text.codePointAt(end - 1) ?? 0) > 0xffff) end--;
-							}
-							if (end === offset && end < text.length)
-								throw new Error("Note metadata exceeds page budget");
-							const slice = text.slice(offset, end);
-							const hasMore = end < text.length;
-							return {
-								...toSummary(meta),
-								content: slice,
-								hasMore,
-								...(hasMore ? { nextOffset: offset + slice.length } : {}),
-							};
-						}
-						case "search": {
-							const needle = args.query?.trim().toLowerCase() ?? "";
-							if (!needle) throw new Error("notes search requires query");
-							const hits: Record<string, JsonValue>[] = [];
-							const offset = args.offset ?? 0;
-							let total = 0;
-							for (const file of [...catalog.files].sort(
-								compareNotesForBrowse,
-							)) {
-								const text = (await tx.doc(NoteFile, owner, file.path, null))
-									.text;
-								const folded = text.toLowerCase();
-								if (
-									!folded.includes(needle) &&
-									!file.path.toLowerCase().includes(needle)
-								)
-									continue;
-								if (total++ < offset || hits.length > BROWSE_LIMIT) continue;
-								const snippet =
-									buildSearchSnippets(text, folded, needle).snippets[0] ??
-									text.slice(0, 140).replace(/\s+/g, " ").trim();
-								hits.push({ ...toSummary(file), snippet });
-							}
-							return notePage("hits", hits, offset, { total });
-						}
-						case "write":
-						case "append": {
-							const window = await ensureWindow(tx, api.conversationId, now());
-							if (!args.path) throw new Error(`notes ${action} requires path`);
-							const path = normalizeNotePath(args.path);
-							const content = args.content ?? "";
-							const body = await tx.doc(
-								NoteFile,
-								api.conversationId,
-								path,
-								null,
-							);
-							const text =
-								action === "append"
-									? appendNoteText(body.text, content)
-									: content;
-							const { meta, created } = replaceNote(
-								catalog,
-								body,
-								path,
-								text,
-								now,
-							);
-							const { bytes, updatedAt } = meta;
-							if (content.trim())
-								catalog.lastWrite = {
-									path,
-									windowId: window.id,
-									userEntry: await latestUserEntry(tx, api.conversationId),
-									taskId: api.taskId,
-									updatedAt,
-								};
-							const marked = getNoteSaveMarkers();
-							if (marked) {
-								await tx.appendEntry(NoteSaveMarkerEntry, api.conversationId, {
-									data: { windowId: window.id, path, action, bytes, updatedAt },
-								});
-							}
-							return {
-								...toSummary(meta),
-								created,
-								...(marked ? { marker: true } : {}),
-							};
-						}
-						case "delete": {
-							if (!args.path) throw new Error("notes delete requires path");
-							const path = normalizeNotePath(args.path);
-							return {
-								path,
-								deleted: await removeNote(tx, owner, catalog, path),
-							};
-						}
+						return {
+							...toSummary(meta),
+							created,
+							...(marked ? { marker: true } : {}),
+						};
 					}
-				},
-				context,
-			);
+					case "delete": {
+						if (!args.path) throw new Error("notes delete requires path");
+						const path = normalizeNotePath(args.path);
+						return {
+							path,
+							deleted: await removeNote(tx, owner, catalog, path),
+						};
+					}
+				}
+			}, context);
+			const result = await run.catch(async (error: unknown) => {
+				if (
+					(action === "write" || action === "append") &&
+					!context.abortSignal?.aborted
+				)
+					await api.commit(async (tx) => {
+						const catalog = await tx.doc(NotesState, api.conversationId);
+						catalog.failedWrite = api.taskId;
+					}, context);
+				throw error;
+			});
 			if (action === "write" || action === "append" || action === "delete") {
 				onChange();
 			}
@@ -766,7 +797,7 @@ export function createNewContextTool(
 	return defineTool({
 		name: NEW_CONTEXT_TOOL,
 		direct: true,
-		callers: ["model"],
+		// Cells may call it too. PCC leaves it out of their listings, as the TUI does.
 		description:
 			"Start fresh window after saving notes. Call directly, not from Code Mode",
 		parameters: obj({
@@ -782,9 +813,28 @@ export function createNewContextTool(
 					"Agent-initiated context rollover is disabled in Comms settings.",
 				);
 			}
+			let nested = false;
 			const seed = await api.commit(async (tx) => {
+				const caller = await callingTool(tx, api.conversationId, api.taskId);
+				nested = caller?.nested ?? false;
+				// Durable drops a nested call's control. Only PCC passes the handoff on.
+				if (nested && caller?.name !== "exec" && caller?.name !== "wait")
+					throw new Error(
+						"Rollover unavailable in this call. Save notes, then call new_context directly.",
+					);
 				const window = await ensureWindow(tx, api.conversationId, now());
 				const catalog = await tx.doc(NotesState, api.conversationId);
+				if (nested && catalog.failedWrite !== undefined) {
+					const failed = await callingTool(
+						tx,
+						api.conversationId,
+						catalog.failedWrite,
+					);
+					if (failed && failed.task === caller?.task)
+						throw new Error(
+							"A notes write failed in this cell. Save current state successfully, then call new_context.",
+						);
+				}
 				if (!(await freshForRequest(tx, api.conversationId, window, catalog))) {
 					throw new Error(
 						"Save current state via notes in this or the immediately preceding tool round before new_context.",
@@ -826,7 +876,9 @@ export function createNewContextTool(
 						text: "Rolling over to a fresh context window with saved note paths.",
 					},
 				],
-				control: { handoff: seed },
+				...(nested
+					? { details: { handoff: seed } }
+					: { control: { handoff: seed } }),
 			};
 		},
 	});
