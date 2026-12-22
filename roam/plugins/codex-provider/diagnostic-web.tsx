@@ -28,8 +28,8 @@ function Log({ session, conversation }: SidePartProps<undefined>) {
 	if (hold.kind !== "ready") return <p>Diagnostics unavailable.</p>;
 	const { status, log } = hold.held.data.report;
 	return (
-		<div className={styles.pane}>
-			<div className={styles.line}>
+		<div className={styles["pane"]}>
+			<div className={styles["line"]}>
 				<strong>{status ? label(status) : "No requests recorded"}</strong>
 				{log && (
 					<a
@@ -89,7 +89,7 @@ function Request({ line }: { line: string }) {
 	} = entry;
 	const date = new Date(at);
 	return (
-		<div className={styles.request}>
+		<div className={styles["request"]}>
 			<time dateTime={at}>
 				{date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}{" "}
 				{clockTime(date.getTime())}

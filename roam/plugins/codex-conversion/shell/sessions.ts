@@ -193,18 +193,18 @@ export class ShellSessions {
 		let session: Session;
 		if (starting) {
 			let cwd = env.cwd;
-			if (typeof args.workdir === "string" && args.workdir) {
-				const resolved = await env.absolutePath(args.workdir, ctx);
+			if (typeof args["workdir"] === "string" && args["workdir"]) {
+				const resolved = await env.absolutePath(args["workdir"], ctx);
 				if (!resolved.ok) throw new Error(resolved.error.message);
 				cwd = resolved.value;
 			}
 			active.throwIfAborted();
 			const target = { env, harness, owner, runtime, location };
-			const output = new ShellOutput(args.tty === true);
+			const output = new ShellOutput(args["tty"] === true);
 			const argv = command(args);
 			const release = this.#acquire();
 			try {
-				const child = args.tty
+				const child = args["tty"]
 					? await terminal(target, argv, cwd, output.append, ctx)
 					: pipe(env, argv, cwd, output.append);
 				session = new Session(target, child, output);
@@ -218,7 +218,7 @@ export class ShellSessions {
 				throw error;
 			}
 		} else {
-			const found = this.#sessions.get(Number(args.session_id));
+			const found = this.#sessions.get(Number(args["session_id"]));
 			if (
 				!found?.exposed ||
 				found.target.owner !== owner ||
@@ -233,7 +233,7 @@ export class ShellSessions {
 		}
 		try {
 			active.throwIfAborted();
-			if (!starting && args.terminate) {
+			if (!starting && args["terminate"]) {
 				const termination = session.exit === undefined ? "requested" : "exited";
 				await session.stop();
 				return termination === "requested"
@@ -242,28 +242,31 @@ export class ShellSessions {
 							". Exit is reported automatically."
 					: "Process session " + session.id + " already exited.";
 			}
-			if (!starting && args.chars) {
+			if (!starting && args["chars"]) {
 				if (session.exit !== undefined || session.failed || session.stopped)
 					throw new Error("Stdin is closed");
-				await session.child.write(String(args.chars), ctx);
+				await session.child.write(String(args["chars"]), ctx);
 			}
-			const empty = !starting && !args.chars;
+			const empty = !starting && !args["chars"];
 			const min =
-				starting && !args.tty
+				starting && !args["tty"]
 					? 5000
 					: empty
 						? Math.max(30000, session.poll)
 						: 250;
 			const ms = Math.min(
 				starting || empty ? maxWait : 30000,
-				Math.max(min, Number(args.yield_time_ms ?? (starting ? 10000 : 250))),
+				Math.max(
+					min,
+					Number(args["yield_time_ms"] ?? (starting ? 10000 : 250)),
+				),
 			);
 			session.poll = empty || starting ? Math.min(ms * 2, maxWait) : 0;
 			const result = await session.read(
 				ms,
-				Number(args.max_output_tokens ?? 10000),
+				Number(args["max_output_tokens"] ?? 10000),
 				active,
-				starting && !args.tty,
+				starting && !args["tty"],
 			);
 			if (starting && !session.exposed) this.#sessions.delete(session.id);
 			return result;

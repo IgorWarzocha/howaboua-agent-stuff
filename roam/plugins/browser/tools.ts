@@ -52,7 +52,7 @@ function parseRequest(input: unknown) {
 	if (typeof value === "object" && value && "command" in value)
 		value = prepareBrowserInput(value).command;
 	if (typeof value === "string") value = JSON.parse(value);
-	if (!isRecordValue(value) || value.action !== "request_input")
+	if (!isRecordValue(value) || value["action"] !== "request_input")
 		return parseBrowserRequest(value);
 	const { host, ref_id, ...rest } = value;
 	if (

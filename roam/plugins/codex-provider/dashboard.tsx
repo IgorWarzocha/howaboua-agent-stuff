@@ -59,13 +59,13 @@ function Dashboard({ session, conversation }: SidePartProps<undefined>) {
 	if (list.kind === "loading" || choice.kind === "loading") return null;
 	if (!model || !row || !id)
 		return (
-			<div className={styles.pane}>
+			<div className={styles["pane"]}>
 				Select a Howaboua Codex model in this conversation to see its dashboard.
 			</div>
 		);
 	const subscription = mode === "codex" && info?.method === "oauth";
 	return (
-		<div className={styles.pane}>
+		<div className={styles["pane"]}>
 			<RowHeading>{row.name}</RowHeading>
 			<RowList>
 				<ValueRow label={model.model} value={model.thinking + " reasoning"} />
@@ -176,8 +176,8 @@ function Limits({
 								? minutes + " min"
 								: "";
 				return (
-					<section key={i} className={styles.row}>
-						<div className={styles.line}>
+					<section key={i} className={styles["row"]}>
+						<div className={styles["line"]}>
 							<strong>{[name, period].filter(Boolean).join(" · ")}</strong>
 							<span>
 								{left === undefined ? "Unavailable" : left + "% left"}

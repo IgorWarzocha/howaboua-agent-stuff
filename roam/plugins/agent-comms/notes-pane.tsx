@@ -235,12 +235,12 @@ function NotesEditor({
 	}, [submit, selectedPath, selectedQuote, commentText]);
 
 	return (
-		<div className={styles.pane} data-comms-notes="">
-			<div className={styles.header}>
-				<span className={styles.headerTitle}>{t("notesTitle")}</span>
-				<span className={styles.headerMeta}>{notes.length}</span>
-				<span className={styles.spacer} />
-				<div className={styles.rowActions}>
+		<div className={styles["pane"]} data-comms-notes="">
+			<div className={styles["header"]}>
+				<span className={styles["headerTitle"]}>{t("notesTitle")}</span>
+				<span className={styles["headerMeta"]}>{notes.length}</span>
+				<span className={styles["spacer"]} />
+				<div className={styles["rowActions"]}>
 					{send ? (
 						<IconButton
 							aria-label={t("newNote")}
@@ -299,9 +299,9 @@ function NotesEditor({
 			{error ? <ErrorLine text={error} /> : null}
 
 			{creating ? (
-				<div className={styles.composerRow}>
+				<div className={styles["composerRow"]}>
 					<input
-						className={styles.searchInput}
+						className={styles["searchInput"]}
 						onChange={(e) => setNewPath(e.target.value)}
 						onKeyDown={(e) => {
 							if (e.key === "Enter") void handleCreate();
@@ -320,22 +320,22 @@ function NotesEditor({
 				</div>
 			) : null}
 
-			<div className={styles.notesLayout}>
-				<div className={styles.notesTree}>
+			<div className={styles["notesLayout"]}>
+				<div className={styles["notesTree"]}>
 					<input
 						aria-label={t("searchNotes")}
-						className={styles.searchInput}
+						className={styles["searchInput"]}
 						onChange={(e) => setQuery(e.target.value)}
 						placeholder={t("searchNotes")}
 						value={query}
 					/>
 					{groups.length === 0 ? (
-						<Text className={styles.headerMeta}>{t("noNotes")}</Text>
+						<Text className={styles["headerMeta"]}>{t("noNotes")}</Text>
 					) : null}
 					{groups.map(([folder, items]) => (
 						<div key={folder}>
 							{folder !== "/" ? (
-								<div className={styles.treeFolder}>{folder}</div>
+								<div className={styles["treeFolder"]}>{folder}</div>
 							) : null}
 							{items.map((note) => {
 								const rel = note.path.startsWith("/notes/")
@@ -346,7 +346,7 @@ function NotesEditor({
 									: rel;
 								return (
 									<button
-										className={`${styles.treeItem} ${note.path === selectedPath ? styles.treeItemActive : ""}`}
+										className={`${styles["treeItem"]} ${note.path === selectedPath ? styles["treeItemActive"] : ""}`}
 										key={note.path}
 										onClick={() => {
 											setSelectedPath(note.path);
@@ -364,12 +364,12 @@ function NotesEditor({
 					))}
 				</div>
 
-				<div className={styles.notesViewer} ref={viewerRef}>
+				<div className={styles["notesViewer"]} ref={viewerRef}>
 					{selectedQuote ? (
-						<div className={styles.commentBox}>
-							<div className={styles.commentQuote}>{selectedQuote}</div>
+						<div className={styles["commentBox"]}>
+							<div className={styles["commentQuote"]}>{selectedQuote}</div>
 							<input
-								className={styles.searchInput}
+								className={styles["searchInput"]}
 								onChange={(e) => setCommentText(e.target.value)}
 								onKeyDown={(e) => {
 									if (e.key === "Enter") void sendComment();
@@ -378,7 +378,7 @@ function NotesEditor({
 								placeholder={t("commentPlaceholder")}
 								value={commentText}
 							/>
-							<div className={styles.rowActions}>
+							<div className={styles["rowActions"]}>
 								<Button
 									density="compact"
 									disabled={!commentText.trim()}
@@ -400,12 +400,12 @@ function NotesEditor({
 					{!selectedPath ? null : editing ? (
 						<textarea
 							aria-label={selectedPath}
-							className={styles.editorArea}
+							className={styles["editorArea"]}
 							onChange={(e) => setDraftText(e.target.value)}
 							value={draftText}
 						/>
 					) : detail === null || detail.text === "" ? (
-						<Text className={styles.headerMeta}>{t("emptyNote")}</Text>
+						<Text className={styles["headerMeta"]}>{t("emptyNote")}</Text>
 					) : (
 						<div data-selectable="">
 							<RenderedMarkdown markdown={detail.text} />

@@ -197,22 +197,22 @@ export function SwarmPaneView({
 
 	if (!snapshot) {
 		return (
-			<div className={styles.pane} data-swarm-empty-state="">
-				<div className={styles.emptyState}>
-					<div className={styles.headerTitle} data-swarm-empty-title="">
+			<div className={styles["pane"]} data-swarm-empty-state="">
+				<div className={styles["emptyState"]}>
+					<div className={styles["headerTitle"]} data-swarm-empty-title="">
 						{t("noSwarm")}
 					</div>
 					{error ? <ErrorLine text={error} /> : null}
 					{send ? (
-						<div className={styles.startForm}>
+						<div className={styles["startForm"]}>
 							<input
-								className={styles.searchInput}
+								className={styles["searchInput"]}
 								onChange={(e) => setStartTitle(e.target.value)}
 								placeholder={t("swarmNamePlaceholder")}
 								value={startTitle}
 							/>
 							<textarea
-								className={styles.editorArea}
+								className={styles["editorArea"]}
 								onChange={(e) => setStartTask(e.target.value)}
 								placeholder={t("swarmTaskPlaceholder")}
 								style={{ minHeight: 80 }}
@@ -258,18 +258,18 @@ export function SwarmPaneView({
 		: snapshot.members.filter((m) => m.status !== "killed");
 
 	return (
-		<div className={styles.pane} data-swarm-board="">
-			<div className={styles.header}>
-				<span className={styles.headerTitle} data-swarm-title="">
+		<div className={styles["pane"]} data-swarm-board="">
+			<div className={styles["header"]}>
+				<span className={styles["headerTitle"]} data-swarm-title="">
 					{snapshot.swarm.title}
 				</span>
-				<span className={styles.liveBadge} data-swarm-live="">
+				<span className={styles["liveBadge"]} data-swarm-live="">
 					<span
-						className={`${styles.dot} ${snapshot.swarm.active ? styles.dotWorking : styles.dotKilled}`}
+						className={`${styles["dot"]} ${snapshot.swarm.active ? styles["dotWorking"] : styles["dotKilled"]}`}
 					/>
 					{snapshot.swarm.active ? t("live") : t("stopped")}
 				</span>
-				<span className={styles.spacer} />
+				<span className={styles["spacer"]} />
 				<IconButton
 					aria-label={t("refresh")}
 					onClick={() => setReloadKey((k) => k + 1)}
@@ -288,7 +288,7 @@ export function SwarmPaneView({
 				) : null}
 			</div>
 
-			<div className={styles.tabs} data-swarm-tabs="" role="tablist">
+			<div className={styles["tabs"]} data-swarm-tabs="" role="tablist">
 				<TabButton
 					active={tab === "overview"}
 					badge={attentionCount > 0 ? attentionCount : undefined}
@@ -322,12 +322,12 @@ export function SwarmPaneView({
 			{error ? <ErrorLine text={error} /> : null}
 
 			{tab === "overview" ? (
-				<div className={styles.scrollBody} data-swarm-overview="">
+				<div className={styles["scrollBody"]} data-swarm-overview="">
 					{snapshot.overview.goal ? (
-						<div className={styles.card}>
-							<h4 className={styles.sectionTitle}>{t("overviewGoal")}</h4>
+						<div className={styles["card"]}>
+							<h4 className={styles["sectionTitle"]}>{t("overviewGoal")}</h4>
 							<strong>{snapshot.overview.goal.title}</strong>
-							<span className={styles.headerMeta}>
+							<span className={styles["headerMeta"]}>
 								{snapshot.overview.goal.line}
 							</span>
 							{snapshot.overview.headline ? (
@@ -337,24 +337,26 @@ export function SwarmPaneView({
 					) : null}
 
 					{snapshot.overview.attention.length > 0 ? (
-						<div className={styles.card} data-swarm-overview-attention="">
-							<h4 className={styles.sectionTitle}>{t("overviewAttention")}</h4>
+						<div className={styles["card"]} data-swarm-overview-attention="">
+							<h4 className={styles["sectionTitle"]}>
+								{t("overviewAttention")}
+							</h4>
 							{snapshot.overview.attention.map((item) => (
-								<div className={styles.workstreamRow} key={item.id}>
+								<div className={styles["workstreamRow"]} key={item.id}>
 									<span
-										className={`${styles.dot} ${item.severity === "high" ? styles.dotFailed : styles.dotBlocked}`}
+										className={`${styles["dot"]} ${item.severity === "high" ? styles["dotFailed"] : styles["dotBlocked"]}`}
 									/>
-									<div className={styles.memberInfo}>
+									<div className={styles["memberInfo"]}>
 										<strong>{item.title}</strong>
 										{item.why ? (
-											<span className={styles.headerMeta}>{item.why}</span>
+											<span className={styles["headerMeta"]}>{item.why}</span>
 										) : null}
 									</div>
-									<span className={styles.chip}>{item.kind}</span>
+									<span className={styles["chip"]}>{item.kind}</span>
 									{item.refs.map((r, idx) =>
 										r.seq ? (
 											<button
-												className={styles.seqPill}
+												className={styles["seqPill"]}
 												key={`${item.id}-${idx}`}
 												onClick={() => jumpToSeq(r.seq!)}
 												type="button"
@@ -369,12 +371,12 @@ export function SwarmPaneView({
 					) : null}
 
 					{snapshot.overview.threads.length > 0 ? (
-						<div className={styles.card}>
-							<h4 className={styles.sectionTitle}>{t("overviewThreads")}</h4>
+						<div className={styles["card"]}>
+							<h4 className={styles["sectionTitle"]}>{t("overviewThreads")}</h4>
 							{snapshot.overview.threads.map((thread) => (
-								<div className={styles.card} key={thread.id}>
+								<div className={styles["card"]} key={thread.id}>
 									<strong>{thread.title}</strong>
-									<span className={styles.headerMeta}>{thread.goal}</span>
+									<span className={styles["headerMeta"]}>{thread.goal}</span>
 									{thread.now ? <span>{thread.now}</span> : null}
 								</div>
 							))}
@@ -382,24 +384,24 @@ export function SwarmPaneView({
 					) : null}
 
 					{snapshot.overview.workstreams.length > 0 ? (
-						<div className={styles.card} data-swarm-overview-workstreams="">
-							<h4 className={styles.sectionTitle}>
+						<div className={styles["card"]} data-swarm-overview-workstreams="">
+							<h4 className={styles["sectionTitle"]}>
 								{t("overviewWorkstreams")}
 							</h4>
 							{snapshot.overview.workstreams.map((ws) => (
-								<div className={styles.workstreamRow} key={ws.id}>
+								<div className={styles["workstreamRow"]} key={ws.id}>
 									<span
-										className={`${styles.dot} ${workstreamDot(ws.state)}`}
+										className={`${styles["dot"]} ${workstreamDot(ws.state)}`}
 									/>
-									<div className={styles.memberInfo}>
+									<div className={styles["memberInfo"]}>
 										<span>{ws.title}</span>
 										{ws.note ? (
-											<span className={styles.headerMeta}>{ws.note}</span>
+											<span className={styles["headerMeta"]}>{ws.note}</span>
 										) : null}
 									</div>
-									<span className={styles.chip}>{ws.state}</span>
+									<span className={styles["chip"]}>{ws.state}</span>
 									{ws.progress ? (
-										<span className={styles.headerMeta}>
+										<span className={styles["headerMeta"]}>
 											{ws.progress.done}/{ws.progress.total}
 										</span>
 									) : null}
@@ -409,15 +411,17 @@ export function SwarmPaneView({
 					) : null}
 
 					{snapshot.overview.milestones.length > 0 ? (
-						<div className={styles.card} data-swarm-overview-milestones="">
-							<h4 className={styles.sectionTitle}>{t("overviewMilestones")}</h4>
+						<div className={styles["card"]} data-swarm-overview-milestones="">
+							<h4 className={styles["sectionTitle"]}>
+								{t("overviewMilestones")}
+							</h4>
 							{snapshot.overview.milestones.map((m) => (
 								<div key={m.id}>
 									<span>{m.text}</span>{" "}
 									{m.refs.map((r, idx) =>
 										r.seq ? (
 											<button
-												className={styles.seqPill}
+												className={styles["seqPill"]}
 												key={`${m.id}-${idx}`}
 												onClick={() => jumpToSeq(r.seq!)}
 												type="button"
@@ -432,8 +436,8 @@ export function SwarmPaneView({
 					) : null}
 
 					{snapshot.overview.risks.length > 0 ? (
-						<div className={styles.card} data-swarm-overview-risks="">
-							<h4 className={styles.sectionTitle}>{t("overviewRisks")}</h4>
+						<div className={styles["card"]} data-swarm-overview-risks="">
+							<h4 className={styles["sectionTitle"]}>{t("overviewRisks")}</h4>
 							{snapshot.overview.risks.map((r) => (
 								<div key={r.id}>{r.text}</div>
 							))}
@@ -443,17 +447,17 @@ export function SwarmPaneView({
 					{snapshot.overview.attention.length === 0 &&
 					snapshot.overview.threads.length === 0 &&
 					snapshot.overview.workstreams.length === 0 ? (
-						<div className={styles.emptyState}>{t("overviewEmpty")}</div>
+						<div className={styles["emptyState"]}>{t("overviewEmpty")}</div>
 					) : null}
 				</div>
 			) : null}
 
 			{tab === "board" ? (
 				<>
-					<div className={styles.header} style={{ position: "static" }}>
+					<div className={styles["header"]} style={{ position: "static" }}>
 						<input
 							aria-label={t("boardSearch")}
-							className={styles.searchInput}
+							className={styles["searchInput"]}
 							data-swarm-search=""
 							onChange={(e) => setSearch(e.target.value)}
 							placeholder={t("boardSearch")}
@@ -486,7 +490,7 @@ export function SwarmPaneView({
 					</div>
 
 					<div
-						className={styles.scrollBody}
+						className={styles["scrollBody"]}
 						data-swarm-feed=""
 						onScroll={(e) => {
 							const el = e.currentTarget;
@@ -497,7 +501,7 @@ export function SwarmPaneView({
 						ref={feedRef}
 					>
 						{groupedPosts.length === 0 ? (
-							<div className={styles.emptyState}>{t("noPosts")}</div>
+							<div className={styles["emptyState"]}>{t("noPosts")}</div>
 						) : null}
 						{groupedPosts.map((group) => {
 							const first = group[0]!;
@@ -506,12 +510,12 @@ export function SwarmPaneView({
 								group.some((p) => p.mentions.includes(ownMember.name));
 							return (
 								<div
-									className={`${styles.postGroup} ${mentionsYou ? styles.postGroupMention : ""}`}
+									className={`${styles["postGroup"]} ${mentionsYou ? styles["postGroupMention"] : ""}`}
 									key={first.messageId}
 								>
-									<div className={styles.postHeader}>
+									<div className={styles["postHeader"]}>
 										<button
-											className={styles.postAuthor}
+											className={styles["postAuthor"]}
 											onClick={() =>
 												setAuthorFilter((a) =>
 													a === first.author ? undefined : first.author,
@@ -530,12 +534,12 @@ export function SwarmPaneView({
 											{first.author}
 										</button>
 										{first.mentions.length > 0 ? (
-											<span className={styles.headerMeta}>
+											<span className={styles["headerMeta"]}>
 												→ {first.mentions.map((m) => `@${m}`).join(" ")}
 											</span>
 										) : null}
 										<span
-											className={styles.postTime}
+											className={styles["postTime"]}
 											title={`#${first.seq} · ${first.createdAt}`}
 										>
 											#{first.seq} · {formatTime(first.createdAt)}
@@ -550,7 +554,7 @@ export function SwarmPaneView({
 												: post.text;
 										return (
 											<div
-												className={`${styles.postBody} ${highlightedSeq === post.seq ? styles.postHighlight : ""}`}
+												className={`${styles["postBody"]} ${highlightedSeq === post.seq ? styles["postHighlight"] : ""}`}
 												data-seq={post.seq}
 												data-swarm-message=""
 												key={post.messageId}
@@ -560,7 +564,7 @@ export function SwarmPaneView({
 													<>
 														{" "}
 														<button
-															className={styles.seqPill}
+															className={styles["seqPill"]}
 															onClick={() =>
 																setExpandedSeqs((prev) => {
 																	const next = new Set(prev);
@@ -579,7 +583,7 @@ export function SwarmPaneView({
 													<>
 														{" "}
 														<button
-															className={styles.seqPill}
+															className={styles["seqPill"]}
 															onClick={() => void quoteToAgent(post)}
 															title={t("quoteToAgent")}
 															type="button"
@@ -597,9 +601,9 @@ export function SwarmPaneView({
 					</div>
 
 					{send ? (
-						<div className={styles.composerRow}>
+						<div className={styles["composerRow"]}>
 							<input
-								className={styles.searchInput}
+								className={styles["searchInput"]}
 								onChange={(e) => setBoardDraft(e.target.value)}
 								onKeyDown={(e) => {
 									if (e.key === "Enter" && !e.shiftKey) void handlePost();
@@ -620,7 +624,7 @@ export function SwarmPaneView({
 			) : null}
 
 			{tab === "members" ? (
-				<div className={styles.scrollBody} data-swarm-members="">
+				<div className={styles["scrollBody"]} data-swarm-members="">
 					{killedMembers.length > 0 ? (
 						<label
 							style={{
@@ -641,24 +645,26 @@ export function SwarmPaneView({
 					) : null}
 					{visibleMembers.map((member) => (
 						<div
-							className={styles.memberRow}
+							className={styles["memberRow"]}
 							data-swarm-member-row=""
 							key={member.agentName}
 						>
-							<span className={`${styles.dot} ${memberDot(member.status)}`} />
-							<div className={styles.memberInfo}>
+							<span
+								className={`${styles["dot"]} ${memberDot(member.status)}`}
+							/>
+							<div className={styles["memberInfo"]}>
 								<div
-									className={`${styles.memberNameLine} ${member.status === "killed" ? styles.memberKilled : ""}`}
+									className={`${styles["memberNameLine"]} ${member.status === "killed" ? styles["memberKilled"] : ""}`}
 								>
 									<strong>{member.name}</strong>
-									<span className={styles.chip}>{member.role}</span>
+									<span className={styles["chip"]}>{member.role}</span>
 								</div>
-								<span className={styles.headerMeta}>
+								<span className={styles["headerMeta"]}>
 									{member.status} · {t("postsCount", member.postCount)}
 								</span>
 								{member.activity && member.status === "working" ? (
 									<span
-										className={styles.memberActivity}
+										className={styles["memberActivity"]}
 										data-swarm-member-activity=""
 									>
 										{member.activity}
@@ -680,7 +686,7 @@ export function SwarmPaneView({
 			) : null}
 
 			{tab === "graph" ? (
-				<div className={styles.scrollBody}>
+				<div className={styles["scrollBody"]}>
 					<SwarmGraphView snapshot={snapshot} />
 				</div>
 			) : null}
@@ -706,7 +712,7 @@ function TabButton({
 	return (
 		<button
 			aria-selected={active}
-			className={`${styles.tab} ${active ? styles.tabActive : ""}`}
+			className={`${styles["tab"]} ${active ? styles["tabActive"] : ""}`}
 			data-testid={testId}
 			onClick={onClick}
 			role="tab"
@@ -715,7 +721,7 @@ function TabButton({
 			<span>{label}</span>
 			{badge !== undefined ? (
 				<span
-					className={`${styles.tabBadge} ${badgeAlert ? styles.tabBadgeAlert : ""}`}
+					className={`${styles["tabBadge"]} ${badgeAlert ? styles["tabBadgeAlert"] : ""}`}
 				>
 					{badge}
 				</span>
@@ -757,7 +763,7 @@ function renderPostText(
 			const name = part.slice(1).toLowerCase();
 			if (name === "all" || lower.has(name)) {
 				return (
-					<span className={styles.mentionPill} key={key}>
+					<span className={styles["mentionPill"]} key={key}>
 						{part}
 					</span>
 				);
@@ -768,7 +774,7 @@ function renderPostText(
 			if (Number.isInteger(seq) && seq > 0) {
 				return (
 					<button
-						className={styles.seqPill}
+						className={styles["seqPill"]}
 						key={key}
 						onClick={() => onJumpSeq(seq)}
 						type="button"
@@ -785,14 +791,14 @@ function renderPostText(
 function memberDot(status: SwarmSnapshotMember["status"]): string | undefined {
 	switch (status) {
 		case "working":
-			return styles.dotWorking;
+			return styles["dotWorking"];
 		case "blocked":
-			return styles.dotBlocked;
+			return styles["dotBlocked"];
 		case "waiting":
 		case "idle":
-			return styles.dotWaiting;
+			return styles["dotWaiting"];
 		default:
-			return styles.dotKilled;
+			return styles["dotKilled"];
 	}
 }
 
@@ -802,14 +808,14 @@ function workstreamDot(
 	switch (state) {
 		case "active":
 		case "done":
-			return styles.dotWorking;
+			return styles["dotWorking"];
 		case "blocked":
 		case "review":
-			return styles.dotBlocked;
+			return styles["dotBlocked"];
 		case "failed":
-			return styles.dotFailed;
+			return styles["dotFailed"];
 		default:
-			return styles.dotWaiting;
+			return styles["dotWaiting"];
 	}
 }
 

@@ -37,8 +37,8 @@ export function TabStrip({
 	}, [activeTab]);
 	const first = devices[0];
 	return (
-		<div className={styles.strip}>
-			<div className={styles.tabs}>
+		<div className={styles["strip"]}>
+			<div className={styles["tabs"]}>
 				{tabs.map(({ tab, key, name, control }) => {
 					const title =
 						tab.url === "about:blank"
@@ -53,21 +53,21 @@ export function TabStrip({
 					const selected = activeTab === key;
 					return (
 						<div
-							className={styles.tabGroup}
+							className={styles["tabGroup"]}
 							key={key}
 							data-active={selected}
 							ref={selected ? active : null}
 						>
 							<button
 								type="button"
-								className={styles.tab}
+								className={styles["tab"]}
 								title={request ?? tab.url}
 								aria-current={selected}
 								onClick={() => select(key)}
 							>
 								{request ? (
 									<span
-										className={styles.request}
+										className={styles["request"]}
 										title={request}
 										aria-label={request}
 									>
@@ -80,7 +80,7 @@ export function TabStrip({
 								) : (
 									<PublicIcon />
 								)}
-								<span className={styles.tabLabel}>
+								<span className={styles["tabLabel"]}>
 									<span>{title}</span>
 									<small>{name}</small>
 								</span>

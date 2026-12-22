@@ -47,10 +47,12 @@ export const shellContracts: {
 export function parse(name: string, input: JsonObject) {
 	const params = { ...input };
 	if (name === "exec_command") {
-		if (!("cmd" in params) && "command" in params) params.cmd = params.command;
-		if (!("workdir" in params) && "cwd" in params) params.workdir = params.cwd;
+		if (!("cmd" in params) && "command" in params)
+			params["cmd"] = params["command"];
+		if (!("workdir" in params) && "cwd" in params)
+			params["workdir"] = params["cwd"];
 		if (!("workdir" in params) && "working_directory" in params)
-			params.workdir = params.working_directory;
+			params["workdir"] = params["working_directory"];
 	}
 	const spec = shellContracts.find((t) => t.name === name);
 	if (!spec) throw new Error("Unknown shell tool");
@@ -63,7 +65,7 @@ export function parse(name: string, input: JsonObject) {
 	}
 	if (
 		name === "write_stdin" &&
-		params.terminate &&
+		params["terminate"] &&
 		Object.keys(params).some((k) => k !== "session_id" && k !== "terminate")
 	)
 		throw new Error(
@@ -74,12 +76,12 @@ export function parse(name: string, input: JsonObject) {
 
 export function command(input: JsonObject) {
 	const shell =
-		typeof input.shell === "string" &&
-		input.shell &&
-		!/(^|[/\\])fish$/i.test(input.shell)
-			? input.shell
+		typeof input["shell"] === "string" &&
+		input["shell"] &&
+		!/(^|[/\\])fish$/i.test(input["shell"])
+			? input["shell"]
 			: "/bin/bash";
-	const cmd = String(input.cmd);
+	const cmd = String(input["cmd"]);
 	const name = shell
 		.split(/[/\\]/)
 		.at(-1)
@@ -88,5 +90,5 @@ export function command(input: JsonObject) {
 	if (name === "cmd") return [shell, "/d", "/s", "/c", cmd];
 	if (name === "powershell" || name === "pwsh")
 		return [shell, "-NoLogo", "-NoProfile", "-Command", cmd];
-	return [shell, input.login === false ? "-c" : "-lc", cmd];
+	return [shell, input["login"] === false ? "-c" : "-lc", cmd];
 }

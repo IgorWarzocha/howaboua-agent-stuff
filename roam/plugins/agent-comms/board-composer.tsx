@@ -58,7 +58,7 @@ export function Composer({
 	};
 	return (
 		<form
-			className={css.composer}
+			className={css["composer"]}
 			onSubmit={(e) => {
 				e.preventDefault();
 				void submit();
@@ -95,7 +95,7 @@ export function Composer({
 					onChange={(e) => draft(e.target.value)}
 				/>
 			) : null}
-			<div className={css.tools}>
+			<div className={css["tools"]}>
 				{active && editor ? (
 					<select
 						aria-label={t("status")}

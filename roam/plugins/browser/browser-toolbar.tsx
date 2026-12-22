@@ -31,7 +31,7 @@ export function Toolbar({
 			: t("agent");
 	return (
 		<>
-			<div className={styles.toolbar}>
+			<div className={styles["toolbar"]}>
 				{typing && control ? (
 					<Typing
 						onClose={() => setTyping(false)}
@@ -48,7 +48,7 @@ export function Toolbar({
 					/>
 				) : (
 					<>
-						<div className={styles.navigation}>
+						<div className={styles["navigation"]}>
 							{(["back", "forward", "reload"] as const).map((action) => (
 								<IconButton
 									key={action}
@@ -65,7 +65,7 @@ export function Toolbar({
 									) : (
 										<ArrowBackIcon
 											className={
-												action === "forward" ? styles.forward : undefined
+												action === "forward" ? styles["forward"] : undefined
 											}
 										/>
 									)}
@@ -80,7 +80,7 @@ export function Toolbar({
 								run(() => control.navigate({ tabId, url }, BACKGROUND_CONTEXT))
 							}
 						/>
-						<div className={styles.actions}>
+						<div className={styles["actions"]}>
 							{control ? (
 								<IconButton
 									aria-label={t("keyboard")}
@@ -94,7 +94,7 @@ export function Toolbar({
 					</>
 				)}
 			</div>
-			<div className={styles.handoff}>
+			<div className={styles["handoff"]}>
 				<output>
 					{status}
 					{tab.request !== "none" ? (
@@ -149,7 +149,7 @@ function Address({
 	}, [editing]);
 	return (
 		<form
-			className={styles.address}
+			className={styles["address"]}
 			onSubmit={(e) => {
 				e.preventDefault();
 				const value = draft?.trim();
@@ -197,7 +197,7 @@ function Typing({
 	}, []);
 	return (
 		<form
-			className={styles.typing}
+			className={styles["typing"]}
 			onSubmit={(e) => {
 				e.preventDefault();
 				onSend(input);

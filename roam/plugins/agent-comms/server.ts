@@ -45,7 +45,7 @@ const CommsSettingsValue = commsPlugin.thingValue(CommsSettingsKind, "values", {
 		return {
 			...defaults,
 			...old,
-			...(old.newWindowRequests === "pi-limits"
+			...(old["newWindowRequests"] === "pi-limits"
 				? { newWindowRequests: "off" as const }
 				: {}),
 		};

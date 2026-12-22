@@ -143,14 +143,15 @@ export default defineFacet((host, self) => {
 							context,
 						);
 						const shell = call.name === "exec" || call.name === "wait";
-						const path = call.arguments?.path ?? call.arguments?.file_path;
+						const path =
+							call.arguments?.["path"] ?? call.arguments?.["file_path"];
 						const direct =
 							!result.isError && typeof path === "string" ? path : "";
 						const command =
 							call.name === "bash" &&
 							!result.isError &&
-							typeof call.arguments?.command === "string"
-								? call.arguments.command
+							typeof call.arguments?.["command"] === "string"
+								? call.arguments["command"]
 								: "";
 						if (!shell && !direct && !command && !nested) return;
 						const open = currentHarness;

@@ -33,14 +33,14 @@ function imageResults(call: ToolCall, key: "paths" | "ids" = "paths") {
 
 function exporting(call: CardCall) {
 	return (
-		call.args.kind === "object" && call.args.value.export_path !== undefined
+		call.args.kind === "object" && call.args.value["export_path"] !== undefined
 	);
 }
 function options(call: CardCall) {
 	return (
 		call.args.kind === "object" &&
-		call.args.value.prompt === undefined &&
-		call.args.value.export_path === undefined
+		call.args.value["prompt"] === undefined &&
+		call.args.value["export_path"] === undefined
 	);
 }
 

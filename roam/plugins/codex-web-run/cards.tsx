@@ -13,32 +13,32 @@ import styles from "./sources.module.css";
 
 function links(call: ToolCall) {
 	if (call.status !== "done") return [];
-	if (call.subject) return sources(call.subject.sources);
+	if (call.subject) return sources(call.subject["sources"]);
 	const data = call.details;
 	const web =
 		data && typeof data === "object" && !Array.isArray(data)
-			? data.webRun
+			? data["webRun"]
 			: undefined;
 	return sources(
 		web && typeof web === "object" && !Array.isArray(web)
-			? web.search_results
+			? web["search_results"]
 			: undefined,
 	);
 }
 
 function label(call: CardCall, key: "searched" | "searching"): Label {
 	const args = call.args.kind === "object" ? call.args.value : undefined;
-	const queries = args?.search_query ?? args?.image_query;
+	const queries = args?.["search_query"] ?? args?.["image_query"];
 	const first = Array.isArray(queries) ? queries[0] : undefined;
 	const query =
 		first && typeof first === "object" && !Array.isArray(first)
-			? first.q
+			? first["q"]
 			: undefined;
 	return {
 		kind: "search",
-		verb: args?.find
+		verb: args?.["find"]
 			? messages.message(key === "searched" ? "foundText" : "findingText")
-			: args?.open || args?.click
+			: args?.["open"] || args?.["click"]
 				? messages.message(key === "searched" ? "opened" : "opening")
 				: messages.message(key),
 		...(typeof query === "string" ? { object: query } : {}),
@@ -76,9 +76,9 @@ function WebSources({ call }: { call: ToolCall }) {
 		</a>
 	));
 	return items.length === 1 ? (
-		<div className={styles.sources}>{linksList}</div>
+		<div className={styles["sources"]}>{linksList}</div>
 	) : (
-		<details className={styles.sources}>
+		<details className={styles["sources"]}>
 			<summary>
 				{t("sources", items.length)} · {domains.join(", ")}
 			</summary>

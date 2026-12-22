@@ -21,8 +21,8 @@ async function discover(token: string, options: Options): Promise<Catalog> {
 	const auth = record(claims) && claims["https://api.openai.com/auth"];
 	if (
 		!record(auth) ||
-		typeof auth.chatgpt_account_id !== "string" ||
-		!auth.chatgpt_account_id
+		typeof auth["chatgpt_account_id"] !== "string" ||
+		!auth["chatgpt_account_id"]
 	)
 		throw new Error("Missing Codex account");
 	const timeout = AbortSignal.timeout(5000);
@@ -33,7 +33,7 @@ async function discover(token: string, options: Options): Promise<Catalog> {
 			: timeout,
 		headers: {
 			authorization: "Bearer " + token,
-			"chatgpt-account-id": auth.chatgpt_account_id,
+			"chatgpt-account-id": auth["chatgpt_account_id"],
 			originator: "codex_cli_rs",
 			"OpenAI-Beta": "responses=experimental",
 			accept: "application/json",
@@ -60,22 +60,22 @@ async function discover(token: string, options: Options): Promise<Catalog> {
 		reader.releaseLock();
 	}
 	const data: unknown = JSON.parse(text + decoder.decode());
-	if (!record(data) || !Array.isArray(data.models))
+	if (!record(data) || !Array.isArray(data["models"]))
 		throw new Error("Invalid catalog");
 	const catalog: Catalog = new Map();
-	for (const item of data.models) {
+	for (const item of data["models"]) {
 		if (
 			!record(item) ||
-			typeof item.slug !== "string" ||
-			!record(item.available_access_programs)
+			typeof item["slug"] !== "string" ||
+			!record(item["available_access_programs"])
 		)
 			continue;
-		const programs = item.available_access_programs.cyber;
+		const programs = item["available_access_programs"]["cyber"];
 		if (
 			Array.isArray(programs) &&
 			programs.every((value): value is string => typeof value === "string")
 		)
-			catalog.set(item.slug, programs);
+			catalog.set(item["slug"], programs);
 	}
 	return catalog;
 }
@@ -109,14 +109,14 @@ export async function applyDaybreakAccess(
 		"https://chatgpt.com/backend-api/codex",
 		"https://chatgpt.com/backend-api/codex/responses",
 	].includes(baseUrl.replace(/\/+$/, ""));
-	if (record(payload) && typeof payload.model === "string") {
+	if (record(payload) && typeof payload["model"] === "string") {
 		const { access_programs: _access, ...body } = payload;
 		const catalog =
 			canonical && options?.apiKey
 				? await accountPrograms(options.apiKey, options)
 				: undefined;
 		options?.signal?.throwIfAborted();
-		const programs = catalog?.get(payload.model);
+		const programs = catalog?.get(payload["model"]);
 		const cyber = (
 			enabled ? ["daybreak_blue", "daybreak_red"] : ["standard"]
 		).find((value) => programs?.includes(value));

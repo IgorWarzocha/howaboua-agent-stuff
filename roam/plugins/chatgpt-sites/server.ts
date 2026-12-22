@@ -12,10 +12,10 @@ const SettingsValue = sitesPlugin.thingValue(SitesSettingsKind, "config", {
 			!old ||
 			typeof old !== "object" ||
 			!("enabled" in old) ||
-			typeof old.enabled !== "boolean"
+			typeof old["enabled"] !== "boolean"
 		)
 			throw new Error("Invalid ChatGPT Sites settings");
-		return { enabled: old.enabled };
+		return { enabled: old["enabled"] };
 	},
 });
 

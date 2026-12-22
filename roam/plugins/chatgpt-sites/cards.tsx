@@ -16,15 +16,15 @@ function result(call: ToolCall) {
 	if (call.subject) return checkedPublication(call.subject);
 	if (call.args.kind === "object")
 		return publication(
-			call.args.value.resource,
-			call.args.value.action,
+			call.args.value["resource"],
+			call.args.value["action"],
 			call.output,
 		);
 }
 
 function label(call: CardCall, key: "called" | "calling"): Label {
 	const args = call.args.kind === "object" ? call.args.value : undefined;
-	const object = [args?.resource, args?.action]
+	const object = [args?.["resource"], args?.["action"]]
 		.filter((word) => typeof word === "string")
 		.join(".");
 	return {

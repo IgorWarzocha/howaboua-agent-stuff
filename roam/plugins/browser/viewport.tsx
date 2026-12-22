@@ -159,7 +159,7 @@ export function Viewport({
 			ref={viewport}
 			type="button"
 			aria-label={t("paneTitle")}
-			className={styles.viewport}
+			className={styles["viewport"]}
 			disabled={!control || !frame}
 			onClick={handleImageClick}
 			onAuxClick={handleImageClick}
@@ -183,7 +183,7 @@ export function Viewport({
 		>
 			{frame ? (
 				<span
-					className={styles.screen}
+					className={styles["screen"]}
 					data-browsing={!!activity}
 					style={{
 						aspectRatio: frame.width / frame.height,
@@ -194,12 +194,12 @@ export function Viewport({
 				>
 					<img
 						alt={currentUrl || t("paneTitle")}
-						className={styles.frame}
+						className={styles["frame"]}
 						src={frame.dataUrl}
 					/>
 					{activity ? (
 						<svg
-							className={styles.cursor}
+							className={styles["cursor"]}
 							aria-hidden="true"
 							key={activity.pointer ? "pointer" : "observer"}
 							data-observing={!activity.pointer}
@@ -225,7 +225,7 @@ export function Viewport({
 					) : null}
 				</span>
 			) : (
-				<span className={styles.placeholder}>{t("noFrame")}</span>
+				<span className={styles["placeholder"]}>{t("noFrame")}</span>
 			)}
 		</button>
 	);

@@ -94,7 +94,7 @@ export default defineFacet((host) => {
 					return {
 						sources: sources(
 							data && typeof data === "object" && !Array.isArray(data)
-								? data.search_results
+								? data["search_results"]
 								: undefined,
 							1024,
 						),

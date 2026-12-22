@@ -16,10 +16,12 @@ export function arg(call: CardCall, key: string) {
 }
 
 export function patchLine(details: JsonObject | undefined) {
-	const files = details?.files;
+	const files = details?.["files"];
 	if (!Array.isArray(files) || !files.length) return;
 	const more =
-		typeof details?.count === "number" ? details.count - files.length : 0;
+		typeof details?.["count"] === "number"
+			? details["count"] - files.length
+			: 0;
 	return (
 		files.filter((file) => typeof file === "string").join(", ") +
 		(more > 0 ? " +" + more : "")
@@ -27,11 +29,11 @@ export function patchLine(details: JsonObject | undefined) {
 }
 
 export function callsOf(call: ToolCall) {
-	const calls = object(call.details)?.calls;
+	const calls = object(call.details)?.["calls"];
 	return Array.isArray(calls)
 		? calls.flatMap((value) => {
 				const entry = object(value);
-				return entry && typeof entry.name === "string" ? [entry] : [];
+				return entry && typeof entry["name"] === "string" ? [entry] : [];
 			})
 		: [];
 }
@@ -39,9 +41,9 @@ export function callsOf(call: ToolCall) {
 // The trailing wait instruction belongs to the model. Preserve cell output verbatim.
 export function cellOutput(call: ToolCall) {
 	const details = object(call.details);
-	if (!details?.yielded || typeof details.cellId !== "string")
+	if (!details?.["yielded"] || typeof details["cellId"] !== "string")
 		return call.output;
-	const suffix = "Still running (" + details.cellId + "). Call wait.";
+	const suffix = "Still running (" + details["cellId"] + "). Call wait.";
 	return call.output.endsWith(suffix)
 		? call.output.slice(0, -suffix.length).replace(/\n$/, "")
 		: call.output;
@@ -61,7 +63,7 @@ export function mixedOutput(call: ToolCall) {
 		lines.length === call.images.length &&
 		lines.every((line) => imageNote.test(line)) &&
 		callsOf(call).some(
-			(entry) => entry.name === "howaboua__pcc__settings__view_media",
+			(entry) => entry["name"] === "howaboua__pcc__settings__view_media",
 		)
 	);
 }
@@ -98,26 +100,26 @@ const actions = new Map<string, string>([
 ]);
 
 function action(entry: JsonObject) {
-	const subject = object(entry.subject);
-	switch (entry.name) {
+	const subject = object(entry["subject"]);
+	switch (entry["name"]) {
 		case "exec_command":
-			return typeof entry.cmd === "string"
-				? "Ran " + entry.cmd
+			return typeof entry["cmd"] === "string"
+				? "Ran " + entry["cmd"]
 				: "Ran shell command";
 		case "write_stdin":
-			return entry.terminate
+			return entry["terminate"]
 				? "Requested command stop"
 				: "Interacted with command";
 		case "howaboua__pcc__settings__apply_patch": {
-			const patch = object(subject?.patch);
+			const patch = object(subject?.["patch"]);
 			const files = patchLine(patch);
 			return (
 				(files ? "Edited " + files : "Applied patch") +
-				(patch?.exact === false ? " (partial list)" : "")
+				(patch?.["exact"] === false ? " (partial list)" : "")
 			);
 		}
 		case "howaboua__pcc__settings__view_media": {
-			const path = entry.path ?? subject?.path;
+			const path = entry["path"] ?? subject?.["path"];
 			if (typeof path !== "string") return "Viewed media";
 			const verb = /[.](mp4|webm|mov|mkv)$/i.test(path)
 				? "Viewed video"
@@ -129,7 +131,7 @@ function action(entry: JsonObject) {
 			return verb + " · " + path;
 		}
 	}
-	const name = String(entry.name);
+	const name = String(entry["name"]);
 	const known = actions.get(name);
 	if (known) return known;
 	const [, plugin, , tool] = name.split("__");
@@ -138,16 +140,19 @@ function action(entry: JsonObject) {
 			? plugin === tool
 				? plugin
 				: plugin + " · " + tool
-			: String(entry.cellName ?? name);
+			: String(entry["cellName"] ?? name);
 	return "Used " + words.replaceAll("_", " ");
 }
 
 export function subjectLine(entry: JsonObject) {
 	const title = action(entry);
-	if (entry.failed) return title + " (failed)";
-	if (typeof entry.exitCode === "number" && entry.exitCode !== 0)
-		return title + " (exit " + entry.exitCode + ")";
-	if (entry.name === "exec_command" && typeof entry.sessionId === "number")
+	if (entry["failed"]) return title + " (failed)";
+	if (typeof entry["exitCode"] === "number" && entry["exitCode"] !== 0)
+		return title + " (exit " + entry["exitCode"] + ")";
+	if (
+		entry["name"] === "exec_command" &&
+		typeof entry["sessionId"] === "number"
+	)
 		return title + " (background)";
 	return title;
 }

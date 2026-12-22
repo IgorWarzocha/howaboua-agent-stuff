@@ -87,7 +87,7 @@ export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
 	const loading =
 		list.kind === "loading" || holds.some((h) => h.kind === "loading");
 	return (
-		<div className={styles.pane} data-main-foot="">
+		<div className={styles["pane"]} data-main-foot="">
 			<TabStrip
 				tabs={tabs}
 				activeTab={active?.key}
@@ -98,7 +98,7 @@ export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
 			{active ? (
 				<TabView key={active.key} session={session} active={active} run={run} />
 			) : (
-				<div className={styles.empty}>
+				<div className={styles["empty"]}>
 					{list.kind === "failed"
 						? t("devicesFailed")
 						: loading
@@ -113,7 +113,7 @@ export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
 				</div>
 			)}
 			{failed ? (
-				<div className={styles.problem}>
+				<div className={styles["problem"]}>
 					<ErrorLine text={t("actionFailed")} />
 				</div>
 			) : null}
@@ -160,7 +160,7 @@ function TabView({
 		(data?.selected === tabId && data.status === "error")
 	)
 		return (
-			<div className={styles.empty}>
+			<div className={styles["empty"]}>
 				<ErrorLine text={t("connectionFailed")} />
 				<Button
 					onClick={() => {
@@ -173,7 +173,7 @@ function TabView({
 			</div>
 		);
 	if (!data || data.selected !== tabId || data.status !== "connected")
-		return <div className={styles.empty}>{t("connecting")}</div>;
+		return <div className={styles["empty"]}>{t("connecting")}</div>;
 	const currentUrl = tab.url === "about:blank" ? "" : tab.url;
 	return (
 		<>

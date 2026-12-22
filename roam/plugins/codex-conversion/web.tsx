@@ -58,12 +58,12 @@ export default defineFacet((host, self) => {
 					? t("shellFinished")
 					: t("shellFailed", exitCode);
 		return output ? (
-			<details className={styles.shellNotice}>
+			<details className={styles["shellNotice"]}>
 				<summary>{status}</summary>
 				<pre>{output}</pre>
 			</details>
 		) : (
-			<span className={styles.shellNotice}>{status}</span>
+			<span className={styles["shellNotice"]}>{status}</span>
 		);
 	});
 	entryRenderer(
@@ -72,7 +72,7 @@ export default defineFacet((host, self) => {
 		function BindingNotice({ entry, committed }) {
 			const message = committed?.model?.[0];
 			return (
-				<details className={styles.activity}>
+				<details className={styles["activity"]}>
 					<summary>{entry.data.title}</summary>
 					<pre>
 						{typeof message?.content === "string" ? message.content : undefined}
@@ -86,7 +86,7 @@ export default defineFacet((host, self) => {
 		const stamp = new Date(entry.data.observedAt).toISOString();
 		return (
 			<time
-				className={styles.activity}
+				className={styles["activity"]}
 				dateTime={stamp}
 				title={stamp.slice(0, 10)}
 			>
@@ -198,7 +198,7 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 	return (
 		<Tabs.Root defaultValue="general">
 			<Stack gap="medium">
-				<div className={styles.settingsTabs}>
+				<div className={styles["settingsTabs"]}>
 					<Tabs.List aria-label={t("kindTitle")}>
 						<Tabs.Tab value="general">{t("groupGeneral")}</Tabs.Tab>
 						<Tabs.Tab value="tools">{t("toolExposure")}</Tabs.Tab>

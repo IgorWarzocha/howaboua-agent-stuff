@@ -90,9 +90,9 @@ function SavedAnswerFoot(props: AnswerFootProps) {
 				saved ? (
 					<>
 						{props.timeNode}
-						<span className={styles.saved} title={label}>
+						<span className={styles["saved"]} title={label}>
 							<DraftIcon />
-							<span className={styles.srOnly}>{label}</span>
+							<span className={styles["srOnly"]}>{label}</span>
 						</span>
 					</>
 				) : (

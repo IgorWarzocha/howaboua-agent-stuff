@@ -19,11 +19,13 @@ const SettingsValue = skillsPlugin.thingValue(SkillsSettingsKind, "config", {
 		if (from !== 1 || !old || typeof old !== "object" || Array.isArray(old))
 			throw new Error("Invalid settings migration");
 		return {
-			enabled: old.enabled !== false,
-			globalRoot: typeof old.globalRoot === "string" ? old.globalRoot : "",
-			sessionRoot: typeof old.sessionRoot === "string" ? old.sessionRoot : "",
-			includeProjectSkills: old.includeProjectSkills !== false,
-			excludeUserAgentsSkills: old.excludeUserAgentsSkills !== false,
+			enabled: old["enabled"] !== false,
+			globalRoot:
+				typeof old["globalRoot"] === "string" ? old["globalRoot"] : "",
+			sessionRoot:
+				typeof old["sessionRoot"] === "string" ? old["sessionRoot"] : "",
+			includeProjectSkills: old["includeProjectSkills"] !== false,
+			excludeUserAgentsSkills: old["excludeUserAgentsSkills"] !== false,
 		};
 	},
 	schema: SkillsConfigSchema,

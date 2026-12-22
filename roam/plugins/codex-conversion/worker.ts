@@ -464,7 +464,7 @@ export default defineFacet((host, self) => {
 							messages: history.map((m) => {
 								if (m.role !== "system") return m;
 								const sections = { ...m.sections };
-								if (execution) delete sections.codemode;
+								if (execution) delete sections["codemode"];
 								else delete sections["pcc-tools"];
 								if (!execution || !reasoningAvailable)
 									delete sections["pcc-reasoning"];

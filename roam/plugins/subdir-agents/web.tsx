@@ -27,7 +27,7 @@ export default defineFacet((_host, self) => {
 				? t("loadedFile", paths[0]!.split(/[\\/]/).slice(-2).join("/"))
 				: t("loadedFiles", paths.length);
 		return (
-			<span className={styles.notice} title={paths.join("\n")}>
+			<span className={styles["notice"]} title={paths.join("\n")}>
 				{label}
 			</span>
 		);

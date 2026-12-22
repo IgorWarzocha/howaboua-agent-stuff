@@ -60,7 +60,7 @@ export function persistentControl(self: FacetSelf) {
 			const stamp = new Date(entry.data.time).toISOString();
 			const notice = (
 				<time
-					className={styles.persistentNotice}
+					className={styles["persistentNotice"]}
 					dateTime={stamp}
 					title={stamp.slice(0, 10)}
 				>
@@ -89,7 +89,7 @@ export function persistentControl(self: FacetSelf) {
 					: t("persistentOn");
 			else if (deadline) summary = t("persistentDeadline", deadline);
 			return (
-				<details className={styles.persistentNotice}>
+				<details className={styles["persistentNotice"]}>
 					<summary>{summary}</summary>
 					<div>{body}</div>
 				</details>

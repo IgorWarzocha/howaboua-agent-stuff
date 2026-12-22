@@ -75,9 +75,9 @@ function Watches({ session, manage }: { session: SessionId; manage: Manage }) {
 	}
 	const groups = Map.groupBy(data?.watches ?? [], (watch) => watch.repo);
 	return (
-		<div className={styles.pane}>
+		<div className={styles["pane"]}>
 			{groups.size || error ? (
-				<div className={styles.toolbar}>
+				<div className={styles["toolbar"]}>
 					<Action
 						label={t("refresh")}
 						disabled={pending}
@@ -97,7 +97,7 @@ function Watches({ session, manage }: { session: SessionId; manage: Manage }) {
 			{data && !groups.size ? t("empty") : null}
 			{[...groups].map(([repo, watches]) => (
 				<section key={repo}>
-					<h3 className={styles.repo}>{repo}</h3>
+					<h3 className={styles["repo"]}>{repo}</h3>
 					{watches.map((watch) => {
 						const owner =
 							conversations.kind === "ready"

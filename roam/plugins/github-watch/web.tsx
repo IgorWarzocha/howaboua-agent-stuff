@@ -30,7 +30,7 @@ import styles from "./watch.module.css";
 
 export default defineFacet((_host, self) => {
 	entryRenderer(self, WatchNotice, function Notice({ entry }) {
-		return <span className={styles.notice}>{entry.data.summary}</span>;
+		return <span className={styles["notice"]}>{entry.data.summary}</span>;
 	});
 	self.contribute(SessionParts, [
 		sidePart({

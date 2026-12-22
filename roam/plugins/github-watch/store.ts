@@ -43,12 +43,12 @@ const Watches = githubWatchPlugin.document("watches", {
 	persist: true,
 	initial: (): Static<typeof bucket> => ({ items: [] }),
 	migrate(old, from) {
-		if ((from !== 1 && from !== 2) || !Array.isArray(old.items))
+		if ((from !== 1 && from !== 2) || !Array.isArray(old["items"]))
 			throw new Error("Invalid GitHub Watch document migration");
 		// Early v1 rows have no conversation, machine or account. Never guess
 		// an owner. Chord validates the retained pinned rows against Stored.
 		return {
-			items: old.items.filter((item): item is Stored => {
+			items: old["items"].filter((item): item is Stored => {
 				if (!item || typeof item !== "object" || Array.isArray(item))
 					throw new Error("Invalid GitHub watch");
 				return from === 2 || "pin" in item;

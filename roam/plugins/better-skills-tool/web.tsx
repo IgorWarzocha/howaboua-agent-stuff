@@ -46,9 +46,11 @@ export default defineFacet((_host, self) => {
 		const { t } = useMessages(messages);
 		const { added } = entry.data;
 		if (added.length === 1)
-			return <span className={styles.notice}>{t("newSkill", added[0]!)}</span>;
+			return (
+				<span className={styles["notice"]}>{t("newSkill", added[0]!)}</span>
+			);
 		return (
-			<details className={styles.notice}>
+			<details className={styles["notice"]}>
 				<summary>{t("newSkills", added.length)}</summary>
 				{added.join(", ")}
 			</details>
@@ -91,7 +93,7 @@ function SkillsSettings({
 		repoSkillsPath !== undefined;
 
 	return (
-		<Stack className={styles.root} gap="medium">
+		<Stack className={styles["root"]} gap="medium">
 			{canRenderSettings ? (
 				<Stack gap="small">
 					<RowHeading>{t("settingsDiscoveryHeading")}</RowHeading>
@@ -145,8 +147,8 @@ function SkillsSettings({
 					<RowNote>{t("nativeCatalogNote")}</RowNote>
 
 					<RowHeading>{t("settingsPathsHeading")}</RowHeading>
-					<Stack className={styles.card} gap="small">
-						<Field.Root className={styles.field}>
+					<Stack className={styles["card"]} gap="small">
+						<Field.Root className={styles["field"]}>
 							<Field.Label>{t("globalRoot")}</Field.Label>
 							<Input
 								disabled={!configure}
@@ -157,7 +159,7 @@ function SkillsSettings({
 							/>
 							<Field.Description>{t("globalRootHint")}</Field.Description>
 						</Field.Root>
-						<Field.Root className={styles.field}>
+						<Field.Root className={styles["field"]}>
 							<Field.Label>{t("sessionRoot")}</Field.Label>
 							<Input
 								disabled={!configure}
@@ -169,7 +171,7 @@ function SkillsSettings({
 							<Field.Description>{t("sessionRootHint")}</Field.Description>
 						</Field.Root>
 						{configure ? (
-							<div className={styles.actions}>
+							<div className={styles["actions"]}>
 								<Button
 									density="compact"
 									disabled={action.pending}
@@ -198,8 +200,8 @@ function SkillsSettings({
 			<details>
 				<summary>{t("overviewHeading")}</summary>
 				<Stack gap="small">
-					<Text className={styles.note}>{t("overviewBody")}</Text>
-					<ul className={styles.list}>
+					<Text className={styles["note"]}>{t("overviewBody")}</Text>
+					<ul className={styles["list"]}>
 						<li>{t("overviewPointCache")}</li>
 						<li>{t("overviewPointTree")}</li>
 						<li>{t("overviewPointRefs")}</li>
@@ -207,30 +209,32 @@ function SkillsSettings({
 					</ul>
 				</Stack>
 
-				<Stack className={styles.card} gap="small">
+				<Stack className={styles["card"]} gap="small">
 					<Heading level={3} size={5}>
 						{t("layoutHeading")}
 					</Heading>
-					<div className={styles.comparison}>
-						<div className={styles.block}>
-							<span className={styles.blockLabel}>{t("layoutFlatLabel")}</span>
-							<CodeSnippet className={styles.snippet}>
+					<div className={styles["comparison"]}>
+						<div className={styles["block"]}>
+							<span className={styles["blockLabel"]}>
+								{t("layoutFlatLabel")}
+							</span>
+							<CodeSnippet className={styles["snippet"]}>
 								{FLAT_LAYOUT_EXAMPLE}
 							</CodeSnippet>
 						</div>
-						<div className={styles.block}>
-							<span className={styles.blockLabel}>
+						<div className={styles["block"]}>
+							<span className={styles["blockLabel"]}>
 								{t("layoutHierarchicalLabel")}
 							</span>
-							<CodeSnippet className={styles.snippet}>
+							<CodeSnippet className={styles["snippet"]}>
 								{HIERARCHICAL_LAYOUT_EXAMPLE}
 							</CodeSnippet>
 						</div>
 					</div>
 				</Stack>
 
-				<Stack className={styles.card} gap="small">
-					<div className={styles.blockHead}>
+				<Stack className={styles["card"]} gap="small">
+					<div className={styles["blockHead"]}>
 						<Heading level={3} size={5}>
 							{t("migrateHeading")}
 						</Heading>
@@ -244,10 +248,12 @@ function SkillsSettings({
 							{t("copyPrompt")}
 						</CopyButton>
 					</div>
-					<Text className={styles.note}>{t("migrateBody")}</Text>
-					<div className={styles.block}>
-						<span className={styles.blockLabel}>{t("migratePromptLabel")}</span>
-						<CodeSnippet className={styles.snippet}>
+					<Text className={styles["note"]}>{t("migrateBody")}</Text>
+					<div className={styles["block"]}>
+						<span className={styles["blockLabel"]}>
+							{t("migratePromptLabel")}
+						</span>
+						<CodeSnippet className={styles["snippet"]}>
 							{MIGRATE_SKILLS_PROMPT}
 						</CodeSnippet>
 					</div>

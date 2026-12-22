@@ -173,8 +173,8 @@ export function SwarmGraphView({ snapshot }: Props) {
 	};
 
 	return (
-		<div className={styles.graphWrap} data-swarm-graph="">
-			<div className={styles.graphToolbar}>
+		<div className={styles["graphWrap"]} data-swarm-graph="">
+			<div className={styles["graphToolbar"]}>
 				<label
 					style={{
 						display: "inline-flex",
@@ -207,7 +207,7 @@ export function SwarmGraphView({ snapshot }: Props) {
 					{t("expandAll")}
 				</label>
 				{currentPost ? (
-					<span className={styles.headerMeta}>
+					<span className={styles["headerMeta"]}>
 						#{currentPost.seq} {currentPost.author}
 					</span>
 				) : null}
@@ -215,7 +215,7 @@ export function SwarmGraphView({ snapshot }: Props) {
 
 			<svg
 				aria-label="Swarm mention graph"
-				className={styles.graphSvg}
+				className={styles["graphSvg"]}
 				role="img"
 				viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
 			>
@@ -356,7 +356,7 @@ export function SwarmGraphView({ snapshot }: Props) {
 				})}
 			</svg>
 
-			<div className={styles.replayBar}>
+			<div className={styles["replayBar"]}>
 				<IconButton
 					aria-label={t("replayStepBack")}
 					disabled={totalPosts === 0 || (!live && replayIdx <= 0)}
@@ -384,7 +384,7 @@ export function SwarmGraphView({ snapshot }: Props) {
 				</IconButton>
 				<input
 					aria-label="Replay position"
-					className={styles.scrubber}
+					className={styles["scrubber"]}
 					disabled={totalPosts === 0}
 					max={totalPosts}
 					min={0}

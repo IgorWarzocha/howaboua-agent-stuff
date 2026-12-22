@@ -10,22 +10,26 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function clipsFrom(details: unknown) {
-	if (!record(details) || !Array.isArray(details.codexAudio)) return [];
+	if (!record(details) || !Array.isArray(details["codexAudio"])) return [];
 	const clips: Clip[] = [];
-	for (const item of details.codexAudio) {
+	for (const item of details["codexAudio"]) {
 		if (
 			!record(item) ||
-			item.type !== "input_audio" ||
-			typeof item.contentIndex !== "number" ||
-			typeof item.audio_url !== "string" ||
-			item.audio_url.length > maxEncoded ||
-			(item.audio_url.length - item.audio_url.indexOf(",") - 1) % 4 !== 0 ||
+			item["type"] !== "input_audio" ||
+			typeof item["contentIndex"] !== "number" ||
+			typeof item["audio_url"] !== "string" ||
+			item["audio_url"].length > maxEncoded ||
+			(item["audio_url"].length - item["audio_url"].indexOf(",") - 1) % 4 !==
+				0 ||
 			!/^data:audio\/(?:wav|x-wav|mpeg|mp3|mp4|m4a|webm|ogg);base64,[a-z0-9+/]+={0,2}$/i.test(
-				item.audio_url,
+				item["audio_url"],
 			)
 		)
 			continue;
-		clips.push({ contentIndex: item.contentIndex, audio_url: item.audio_url });
+		clips.push({
+			contentIndex: item["contentIndex"],
+			audio_url: item["audio_url"],
+		});
 	}
 	return clips;
 }
@@ -40,7 +44,7 @@ export function projectToolAudio(
 	if (
 		!/(?:^|\/)gpt-6\.3-astra(?:$|[-@])/i.test(modelId) ||
 		!record(payload) ||
-		!Array.isArray(payload.input)
+		!Array.isArray(payload["input"])
 	)
 		return payload;
 	const messages = new Map<
@@ -63,34 +67,34 @@ export function projectToolAudio(
 	if (!messages.size) return payload;
 	let remaining = maxEncoded;
 	// A full history must not permanently starve the newest clips.
-	let firstEviction = payload.input.length;
-	const input = payload.input
+	let firstEviction = payload["input"].length;
+	const input = payload["input"]
 		.toReversed()
 		.map((item: unknown, reverseIndex, items) => {
 			if (
 				!record(item) ||
-				(item.type !== "function_call_output" &&
-					item.type !== "custom_tool_call_output") ||
-				typeof item.call_id !== "string"
+				(item["type"] !== "function_call_output" &&
+					item["type"] !== "custom_tool_call_output") ||
+				typeof item["call_id"] !== "string"
 			)
 				return item;
-			const result = messages.get(item.call_id);
+			const result = messages.get(item["call_id"]);
 			if (!result) return item;
-			const parts: unknown[] = Array.isArray(item.output)
-				? item.output
-				: [{ type: "input_text", text: item.output }];
+			const parts: unknown[] = Array.isArray(item["output"])
+				? item["output"]
+				: [{ type: "input_text", text: item["output"] }];
 			const [first, ...images] = parts;
 			const { content, clips } = result;
 			if (
 				!record(first) ||
-				first.type !== "input_text" ||
-				first.text !==
+				first["type"] !== "input_text" ||
+				first["text"] !==
 					content
 						.filter((b) => b.type === "text")
 						.map((b) => b.text)
 						.join("\n") ||
 				images.length !== content.filter((b) => b.type === "image").length ||
-				images.some((i) => !record(i) || i.type !== "input_image")
+				images.some((i) => !record(i) || i["type"] !== "input_image")
 			)
 				return item;
 			const slots = new Map(clips.map((c) => [c.contentIndex, c.audio_url]));
@@ -119,7 +123,7 @@ export function projectToolAudio(
 		...payload,
 		input: input.filter(
 			(item, index) =>
-				index <= firstEviction || !record(item) || item.type !== "reasoning",
+				index <= firstEviction || !record(item) || item["type"] !== "reasoning",
 		),
 	};
 }

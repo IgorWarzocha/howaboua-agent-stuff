@@ -198,26 +198,28 @@ export function shellTargets(
 		!details ||
 		typeof details !== "object" ||
 		Array.isArray(details) ||
-		!Array.isArray(details.calls)
+		!Array.isArray(details["calls"])
 	)
 		return paths;
-	for (const call of details.calls) {
+	for (const call of details["calls"]) {
 		if (
 			!call ||
 			typeof call !== "object" ||
 			Array.isArray(call) ||
-			call.name !== "exec_command" ||
-			call.failed !== false ||
-			call.exitCode !== 0 ||
-			call.envId !== env.id ||
-			call.cwd !== env.cwd ||
-			typeof call.cmd !== "string"
+			call["name"] !== "exec_command" ||
+			call["failed"] !== false ||
+			call["exitCode"] !== 0 ||
+			call["envId"] !== env.id ||
+			call["cwd"] !== env.cwd ||
+			typeof call["cmd"] !== "string"
 		)
 			continue;
 		const base =
-			typeof call.workdir === "string" && call.workdir ? call.workdir : env.cwd;
+			typeof call["workdir"] === "string" && call["workdir"]
+				? call["workdir"]
+				: env.cwd;
 		if (base !== env.cwd) paths.add(base);
-		for (const path of commandTargets(call.cmd, base)) paths.add(path);
+		for (const path of commandTargets(call["cmd"], base)) paths.add(path);
 	}
 	return paths;
 }

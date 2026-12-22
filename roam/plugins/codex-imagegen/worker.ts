@@ -157,7 +157,7 @@ function extractAccountId(token: string): string {
 		const auth = claims[JWT_CLAIM_PATH];
 		const accountId =
 			auth && typeof auth === "object"
-				? (auth as Record<string, unknown>).chatgpt_account_id
+				? (auth as Record<string, unknown>)["chatgpt_account_id"]
 				: undefined;
 		if (typeof accountId !== "string" || !accountId)
 			throw new Error("Missing account ID");
@@ -200,7 +200,9 @@ function codexUserAgent(): string {
 					: process.platform;
 	const arch = process.arch === "arm64" ? "arm64" : process.arch;
 	const terminal =
-		process.env.TERM_PROGRAM?.trim() || process.env.TERM?.trim() || "unknown";
+		process.env["TERM_PROGRAM"]?.trim() ||
+		process.env["TERM"]?.trim() ||
+		"unknown";
 	return `${CODEX_TOOL_ORIGINATOR}/0.0.0 (${platform} unknown; ${arch}) ${terminal}`;
 }
 
@@ -416,18 +418,18 @@ export default defineFacet((host, self) => {
 						data &&
 						typeof data === "object" &&
 						!Array.isArray(data) &&
-						Array.isArray(data.paths) &&
-						JSON.stringify(data.paths).length < 950
+						Array.isArray(data["paths"]) &&
+						JSON.stringify(data["paths"]).length < 950
 					)
-						return { paths: data.paths } as Record<string, JsonValue>;
+						return { paths: data["paths"] } as Record<string, JsonValue>;
 					const ids: string[] = [];
 					if (
 						data &&
 						typeof data === "object" &&
 						!Array.isArray(data) &&
-						Array.isArray(data.ids)
+						Array.isArray(data["ids"])
 					)
-						for (const id of data.ids) {
+						for (const id of data["ids"]) {
 							if (
 								typeof id !== "string" ||
 								JSON.stringify({ ids: [...ids, id] }).length > 1024

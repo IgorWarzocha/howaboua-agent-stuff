@@ -13,7 +13,7 @@ const SettingsValue = nestedAgentsPlugin.thingValue(
 		migrate(old, from) {
 			if (from !== 1 || !old || typeof old !== "object" || Array.isArray(old))
 				throw new Error("Invalid settings migration");
-			return { enabled: old.enabled !== false };
+			return { enabled: old["enabled"] !== false };
 		},
 		schema: obj({ enabled: bool() }),
 		empty: { enabled: true },

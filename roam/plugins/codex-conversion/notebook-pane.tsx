@@ -51,7 +51,7 @@ function NotebookPane({ session, conversation }: SidePartProps<Spot>) {
 	const view = held.kind === "ready" ? held.held.data.view : undefined;
 	if (!view)
 		return (
-			<div className={css.empty}>
+			<div className={css["empty"]}>
 				{held.kind === "loading" ? (
 					<WorkingMark working />
 				) : held.kind === "ready" ? (
@@ -74,8 +74,8 @@ function Environment({ view }: { view: NotebookView }) {
 	const [bindings, showBindings] = useState(false);
 	const toggle = bindings ? t("showCells") : t("bindings");
 	return (
-		<section className={css.pane} data-main-foot="">
-			<header className={css.bar}>
+		<section className={css["pane"]} data-main-foot="">
+			<header className={css["bar"]}>
 				<strong>{view.name ?? t("privateBook")}</strong>
 				<IconButton
 					aria-label={toggle}
@@ -86,14 +86,16 @@ function Environment({ view }: { view: NotebookView }) {
 					{bindings ? <MenuBookIcon /> : <DataObjectIcon />}
 				</IconButton>
 			</header>
-			<div className={css.scroll} hidden={bindings}>
+			<div className={css["scroll"]} hidden={bindings}>
 				{view.cells.map((cell) => (
 					<Cell key={cell.id} cell={cell} />
 				))}
-				{!view.cells.length && <div className={css.empty}>{t("noCells")}</div>}
+				{!view.cells.length && (
+					<div className={css["empty"]}>{t("noCells")}</div>
+				)}
 			</div>
 			{bindings && (
-				<dl className={css.bindings} aria-label={t("bindings")}>
+				<dl className={css["bindings"]} aria-label={t("bindings")}>
 					{view.bindings.map((b) => (
 						<div key={b.name}>
 							<dt>
@@ -120,25 +122,25 @@ function Cell({ cell }: { cell: NotebookCell }) {
 					? t("cellEdited")
 					: null;
 	return (
-		<article className={css.cell} data-status={cell.status}>
-			<pre className={css.source}>
+		<article className={css["cell"]} data-status={cell.status}>
+			<pre className={css["source"]}>
 				<CodeText code={cell.source} language="typescript" />
 			</pre>
-			{note && <div className={css.result}>{note}</div>}
+			{note && <div className={css["result"]}>{note}</div>}
 			{cell.output && (
-				<div className={css.result}>
+				<div className={css["result"]}>
 					<SubdirectoryArrowRightIcon />
 					<pre aria-label={t("output")}>{cell.output}</pre>
 				</div>
 			)}
 			{cell.status === "running" && (
-				<div className={css.result}>
+				<div className={css["result"]}>
 					<WorkingMark working />
 				</div>
 			)}
 			{cell.status === "uncollected" && (
 				<output
-					className={css.result}
+					className={css["result"]}
 					title={t("resultPending")}
 					aria-label={t("resultPending")}
 				>

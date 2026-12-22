@@ -57,7 +57,10 @@ export function bindingStatus(
 					content: codeInventory(code(id)),
 				};
 			const { details, message } = await notebook(id, context);
-			const content = [details.startupNotice, details.startupStatus ?? message]
+			const content = [
+				details["startupNotice"],
+				details["startupStatus"] ?? message,
+			]
 				.filter((value) => typeof value === "string" && value)
 				.join("\n");
 			return {

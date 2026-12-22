@@ -102,8 +102,8 @@ function Board({ session, route }: Props) {
 			<ErrorLine text={t("boardUnavailable")} />
 		);
 	return (
-		<section className={css.pane} data-comms-board="" data-main-foot="">
-			<div className={css.tools}>
+		<section className={css["pane"]} data-comms-board="" data-main-foot="">
+			<div className={css["tools"]}>
 				{headline ? (
 					<>
 						<IconButton
@@ -122,7 +122,7 @@ function Board({ session, route }: Props) {
 								: t("newThread")}
 						</strong>
 						{active ? (
-							<span className={css.status}>{t(active.status)}</span>
+							<span className={css["status"]}>{t(active.status)}</span>
 						) : null}
 					</>
 				) : (
@@ -184,7 +184,7 @@ function Board({ session, route }: Props) {
 				) : null}
 			</div>
 			{error || loadError ? (
-				<div className={css.tools}>
+				<div className={css["tools"]}>
 					<ErrorLine text={error ?? loadError ?? ""} />
 					<IconButton
 						title={t("refresh")}
@@ -288,31 +288,31 @@ function Threads({
 					: row.following || followed.has(row.channel))),
 	);
 	return (
-		<div className={css.scroll}>
+		<div className={css["scroll"]}>
 			{rows.length ? (
 				rows.map((row) => (
 					<button
-						className={css.thread}
+						className={css["thread"]}
 						key={row.id}
 						onClick={() => open(row.id)}
 					>
-						<span className={css.byline}>
+						<span className={css["byline"]}>
 							<strong>
 								{channel ? row.participants.join(", ") : "#" + row.channel}
 							</strong>
 							{row.following ? <KeepIcon /> : null}
 							{row.status !== "open" ? (
-								<span className={css.status}>{t(row.status)}</span>
+								<span className={css["status"]}>{t(row.status)}</span>
 							) : null}
 							<Timestamp at={row.lastAt} />
 						</span>
-						<span className={css.preview}>{row.preview}</span>
-						<span className={css.byline}>
+						<span className={css["preview"]}>{row.preview}</span>
+						<span className={css["byline"]}>
 							{!channel ? <span>{row.participants.join(", ")}</span> : null}
 							<ChatBubbleIcon />
 							{t("replies", row.replies)}
 							{row.unread ? (
-								<strong className={css.unread}>
+								<strong className={css["unread"]}>
 									{t("unread")} · {row.unread}
 								</strong>
 							) : null}

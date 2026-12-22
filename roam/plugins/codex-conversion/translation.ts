@@ -72,14 +72,14 @@ const generic = new Set([
 function canGroup(tool: Native) {
 	const p = tool.parameters as JsonObject;
 	return (
-		p.type === "object" &&
-		p.properties &&
-		typeof p.properties === "object" &&
-		!("action" in p.properties) &&
-		!p.oneOf &&
-		!p.anyOf &&
-		!p.allOf &&
-		!p.$ref
+		p["type"] === "object" &&
+		p["properties"] &&
+		typeof p["properties"] === "object" &&
+		!("action" in p["properties"]) &&
+		!p["oneOf"] &&
+		!p["anyOf"] &&
+		!p["allOf"] &&
+		!p["$ref"]
 	);
 }
 

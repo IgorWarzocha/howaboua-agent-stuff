@@ -26,66 +26,72 @@ function positive(value: unknown): value is number {
 }
 
 function repository(value: unknown) {
-	if (!record(value) || typeof value.full_name !== "string") return;
-	if (/^[\w.-]+\/[\w.-]+$/.test(value.full_name))
-		return value.full_name.toLowerCase();
+	if (!record(value) || typeof value["full_name"] !== "string") return;
+	if (/^[\w.-]+\/[\w.-]+$/.test(value["full_name"]))
+		return value["full_name"].toLowerCase();
 }
 
 // GitHub signs only the body. Never take a target, installation or action
 // from request headers, or pass arbitrary payload data into the watch store.
 function target(event: string, body: unknown): WebhookEvent | undefined {
-	if (!record(body) || !record(body.installation)) return;
-	const installation = body.installation.id;
+	if (!record(body) || !record(body["installation"])) return;
+	const installation = body["installation"]["id"];
 	if (!positive(installation)) return;
 	if (event === "installation") {
 		if (
-			(body.action === "deleted" || body.action === "suspend") &&
-			record(body.installation.account) &&
-			!body.repository
+			(body["action"] === "deleted" || body["action"] === "suspend") &&
+			record(body["installation"]["account"]) &&
+			!body["repository"]
 		)
 			return { installation };
 		return;
 	}
 	if (event === "installation_repositories") {
-		if (body.action !== "removed" || !Array.isArray(body.repositories_removed))
+		if (
+			body["action"] !== "removed" ||
+			!Array.isArray(body["repositories_removed"])
+		)
 			return;
-		const removed = body.repositories_removed
+		const removed = body["repositories_removed"]
 			.map(repository)
 			.filter((name) => name !== undefined);
 		return removed.length ? { installation, removed } : undefined;
 	}
-	const repo = repository(body.repository);
+	const repo = repository(body["repository"]);
 	if (!repo) return;
 	switch (event) {
 		case "issues":
 		case "issue_comment":
-			if (record(body.issue) && positive(body.issue.number))
+			if (record(body["issue"]) && positive(body["issue"]["number"]))
 				return {
 					installation,
 					repo,
-					kind: record(body.issue.pull_request) ? "pr" : "issue",
-					number: body.issue.number,
+					kind: record(body["issue"]["pull_request"]) ? "pr" : "issue",
+					number: body["issue"]["number"],
 				};
 			break;
 		case "pull_request":
 		case "pull_request_review":
 		case "pull_request_review_comment":
 		case "pull_request_review_thread":
-			if (record(body.pull_request) && positive(body.pull_request.number))
+			if (
+				record(body["pull_request"]) &&
+				positive(body["pull_request"]["number"])
+			)
 				return {
 					installation,
 					repo,
 					kind: "pr",
-					number: body.pull_request.number,
+					number: body["pull_request"]["number"],
 				};
 			break;
 		case "workflow_run":
-			if (record(body.workflow_run) && positive(body.workflow_run.id))
+			if (record(body["workflow_run"]) && positive(body["workflow_run"]["id"]))
 				return {
 					installation,
 					repo,
 					kind: "run",
-					number: body.workflow_run.id,
+					number: body["workflow_run"]["id"],
 				};
 	}
 	return;

@@ -68,7 +68,7 @@ export function attach(
 		},
 		async save(target: string | undefined, api: NotebookCaller, ctx: Context) {
 			const result = await engine.control({ action: "checkpoint" }, api, ctx);
-			const skipped = result.details.liveOnly;
+			const skipped = result.details["liveOnly"];
 			book.liveOnly = Array.isArray(skipped) ? skipped.map(String) : [];
 			const snapshot = await engine.snapshot();
 			ctx.abortSignal?.throwIfAborted();

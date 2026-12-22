@@ -11,7 +11,7 @@ import { isAbsolute } from "node:path";
 // Read only in the server facet. Child processes may inherit the path, not
 // the credential. As with the server itself, same-uid programs are trusted.
 export function webhookSecret() {
-	const path = process.env.HOWABOUA_GITHUB_WEBHOOK_SECRET_FILE;
+	const path = process.env["HOWABOUA_GITHUB_WEBHOOK_SECRET_FILE"];
 	if (!path || !isAbsolute(path) || !process.getuid || !constants.O_NOFOLLOW)
 		return;
 	try {

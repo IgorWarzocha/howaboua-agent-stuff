@@ -42,7 +42,7 @@ export default defineFacet((_host, self) => {
 		const { t } = useMessages(messages);
 		const content = committed?.model?.[0]?.content;
 		return (
-			<details className={styles.notice}>
+			<details className={styles["notice"]}>
 				<summary>{t("windowNotice", entry.data.number)}</summary>
 				{typeof content === "string" && content}
 			</details>
@@ -52,7 +52,7 @@ export default defineFacet((_host, self) => {
 		const { t } = useMessages(messages);
 		const content = committed?.model?.[0]?.content;
 		return (
-			<details className={styles.notice}>
+			<details className={styles["notice"]}>
 				<summary>{t("checkpointNotice")}</summary>
 				{typeof content === "string" && content}
 			</details>
@@ -63,7 +63,7 @@ export default defineFacet((_host, self) => {
 		const content = committed?.model?.[0]?.content;
 		if (typeof content !== "string") return null;
 		return (
-			<details className={styles.notice}>
+			<details className={styles["notice"]}>
 				<summary>
 					{t("boardNotice")} · {content.split(": ", 1)[0]}
 				</summary>

@@ -13,9 +13,9 @@ const SettingsValue = askPlugin.thingValue(AskSettingsKind, "config", {
 		if (from !== 1 || !old || typeof old !== "object" || Array.isArray(old))
 			throw new Error("Invalid settings migration");
 		return {
-			enabled: old.enabled !== false,
-			grill: old.grill !== false,
-			fold: old.fold !== false,
+			enabled: old["enabled"] !== false,
+			grill: old["grill"] !== false,
+			fold: old["fold"] !== false,
 		};
 	},
 	schema: obj({

@@ -23,7 +23,7 @@ export function printable(value: unknown, depth = 4): unknown {
 		return value.map((v, i) => (i < 50 ? printable(v, depth - 1) : v));
 	if (!record(value) || Object.getPrototypeOf(value) !== Object.prototype)
 		return value;
-	const media = value.type === "image" || value.type === "audio";
+	const media = value["type"] === "image" || value["type"] === "audio";
 	return Object.fromEntries(
 		Object.entries(value).map(([key, item]) => [
 			key,
@@ -37,18 +37,18 @@ function mediaUrl(value: unknown, kind: "audio" | "image") {
 	if (typeof value === "string") return value;
 	const url = item[kind + "_url"];
 	if (typeof url === "string") return url;
-	if (item.type !== kind || typeof item.data !== "string") return "";
-	if (/^data:/i.test(item.data)) return item.data;
-	const mime = item.mimeType ?? item.mime_type;
+	if (item["type"] !== kind || typeof item["data"] !== "string") return "";
+	if (/^data:/i.test(item["data"])) return item["data"];
+	const mime = item["mimeType"] ?? item["mime_type"];
 	return typeof mime === "string"
-		? "data:" + mime + ";base64," + item.data
+		? "data:" + mime + ";base64," + item["data"]
 		: "";
 }
 
 function imageBlock(value: unknown, detail?: unknown): ImageContent {
 	const item = record(value) ? value : {};
-	const meta = record(item._meta) ? item._meta : {};
-	const level = detail ?? item.detail ?? meta["codex/imageDetail"];
+	const meta = record(item["_meta"]) ? item["_meta"] : {};
+	const level = detail ?? item["detail"] ?? meta["codex/imageDetail"];
 	if (
 		level !== undefined &&
 		!["auto", "low", "high", "original"].some((d) => d === level)
@@ -136,24 +136,24 @@ export class CellOutput {
 		if (typeof value === "string") return this.text(value);
 		for (const block of Array.isArray(value) ? value : [value]) {
 			if (record(block)) {
-				if (block.type === "text" && typeof block.text === "string") {
+				if (block["type"] === "text" && typeof block["text"] === "string") {
 					if (
-						record(block._meta) &&
-						block._meta["codex/encryptedContent"] === true
+						record(block["_meta"]) &&
+						block["_meta"]["codex/encryptedContent"] === true
 					)
 						throw Host.fail("TypeError", "Encrypted text cannot be displayed");
-					this.text(block.text);
+					this.text(block["text"]);
 					continue;
 				}
-				if (block.type === "image") {
+				if (block["type"] === "image") {
 					this.image(block);
 					continue;
 				}
-				if (block.type === "audio") {
+				if (block["type"] === "audio") {
 					this.audio(block);
 					continue;
 				}
-				if (block.type === "resource" || block.type === "resource_link") {
+				if (block["type"] === "resource" || block["type"] === "resource_link") {
 					this.text(JSON.stringify(printable(block)));
 					continue;
 				}
@@ -198,7 +198,7 @@ export function outputGlobals(
 		audio: Host.fn(([value], call) => current(call.key)?.audio(value)),
 		content: Host.fn(([value], call) => current(call.key)?.content(value)),
 		generatedImage: Host.fn(([value, detail], call) => {
-			const hint = record(value) ? value.output_hint : undefined;
+			const hint = record(value) ? value["output_hint"] : undefined;
 			if (hint !== undefined && typeof hint !== "string")
 				throw Host.fail(
 					"TypeError",

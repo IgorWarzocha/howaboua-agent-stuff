@@ -46,7 +46,7 @@ export default defineFacet((_host, self) => {
 		function InstructionNotice({ entry }) {
 			const { t } = useMessages(messages);
 			return (
-				<span className={styles.notice}>
+				<span className={styles["notice"]}>
 					{t(
 						"instructions",
 						entry.data.commands.map((name) => "/" + name).join(", "),

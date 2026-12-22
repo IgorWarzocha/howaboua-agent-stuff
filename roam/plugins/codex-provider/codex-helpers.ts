@@ -198,10 +198,10 @@ export function decodeVerbosityScope(
 function prepareLiteContent(content: unknown): unknown {
 	if (!Array.isArray(content)) return content;
 	return content.map((item) => {
-		if (!isObject(item) || item.type !== "input_image") return item;
+		if (!isObject(item) || item["type"] !== "input_image") return item;
 		if (
-			typeof item.image_url === "string" &&
-			/^https?:\/\//i.test(item.image_url)
+			typeof item["image_url"] === "string" &&
+			/^https?:\/\//i.test(item["image_url"])
 		) {
 			return {
 				type: "input_text",
@@ -217,32 +217,32 @@ function prepareLiteInput(input: readonly unknown[]): unknown[] {
 	const prepared = input.map((item) => {
 		if (!isObject(item)) return item;
 		if (
-			item.type === "message" ||
-			item.role === "user" ||
-			item.role === "developer" ||
-			item.role === "system"
+			item["type"] === "message" ||
+			item["role"] === "user" ||
+			item["role"] === "developer" ||
+			item["role"] === "system"
 		) {
-			return { ...item, content: prepareLiteContent(item.content) };
+			return { ...item, content: prepareLiteContent(item["content"]) };
 		}
 		if (
-			(item.type === "function_call_output" ||
-				item.type === "custom_tool_call_output") &&
-			isObject(item.output)
+			(item["type"] === "function_call_output" ||
+				item["type"] === "custom_tool_call_output") &&
+			isObject(item["output"])
 		) {
 			return {
 				...item,
 				output: {
-					...item.output,
-					content: prepareLiteContent(item.output.content),
+					...item["output"],
+					content: prepareLiteContent(item["output"]["content"]),
 				},
 			};
 		}
 		if (
-			(item.type === "function_call_output" ||
-				item.type === "custom_tool_call_output") &&
-			Array.isArray(item.output)
+			(item["type"] === "function_call_output" ||
+				item["type"] === "custom_tool_call_output") &&
+			Array.isArray(item["output"])
 		) {
-			return { ...item, output: prepareLiteContent(item.output) };
+			return { ...item, output: prepareLiteContent(item["output"]) };
 		}
 		return item;
 	});
@@ -253,35 +253,37 @@ function prepareLiteInput(input: readonly unknown[]): unknown[] {
 function applyResponsesLiteRequest(payload: unknown): unknown {
 	if (
 		!isObject(payload) ||
-		typeof payload.model !== "string" ||
-		!Array.isArray(payload.input)
+		typeof payload["model"] !== "string" ||
+		!Array.isArray(payload["input"])
 	)
 		return payload;
 	const reasoning = {
-		...(isObject(payload.reasoning) ? payload.reasoning : {}),
+		...(isObject(payload["reasoning"]) ? payload["reasoning"] : {}),
 		context: "all_turns",
 	};
 	const alreadyLite =
-		payload.instructions === undefined &&
-		payload.tools === undefined &&
-		isObject(payload.input[0]) &&
-		payload.input[0].type === "additional_tools";
+		payload["instructions"] === undefined &&
+		payload["tools"] === undefined &&
+		isObject(payload["input"][0]) &&
+		payload["input"][0]["type"] === "additional_tools";
 	if (alreadyLite) {
 		return {
 			...payload,
-			input: namespaceResponsesLiteInputTools(payload.input),
+			input: namespaceResponsesLiteInputTools(payload["input"]),
 			parallel_tool_calls: false,
 			reasoning,
 		};
 	}
 	const instructions =
-		typeof payload.instructions === "string" ? payload.instructions : undefined;
-	const tools = Array.isArray(payload.tools) ? payload.tools : [];
+		typeof payload["instructions"] === "string"
+			? payload["instructions"]
+			: undefined;
+	const tools = Array.isArray(payload["tools"]) ? payload["tools"] : [];
 	const prefix = responsesLitePrefix(tools, instructions);
 	const { instructions: _instructions, tools: _tools, ...rest } = payload;
 	return {
 		...rest,
-		input: [...prefix, ...prepareLiteInput(payload.input)],
+		input: [...prefix, ...prepareLiteInput(payload["input"])],
 		parallel_tool_calls: false,
 		reasoning,
 	};
@@ -350,7 +352,7 @@ export function applyCodexBody(
 	if (!isObject(payload)) return payload;
 	let next: Record<string, unknown> = payload;
 	if (requestOptions?.applyVerbosity) {
-		const text = isObject(next.text) ? next.text : {};
+		const text = isObject(next["text"]) ? next["text"] : {};
 		next = {
 			...next,
 			...(requestOptions.serviceTier
@@ -369,7 +371,7 @@ export function applyCodexBody(
 			next = {
 				...next,
 				client_metadata: {
-					...(isObject(next.client_metadata) ? next.client_metadata : {}),
+					...(isObject(next["client_metadata"]) ? next["client_metadata"] : {}),
 					ws_request_header_x_openai_internal_codex_responses_lite: "true",
 				},
 			};
@@ -380,7 +382,7 @@ export function applyCodexBody(
 		includeSubagentHeaders &&
 		relationship;
 	if (!includeRel) return next;
-	const existingMeta = next.client_metadata;
+	const existingMeta = next["client_metadata"];
 	const metadata: Record<string, string> = isObject(existingMeta)
 		? { ...(existingMeta as Record<string, string>) }
 		: {};
@@ -399,9 +401,9 @@ export function applyCodexBody(
 	};
 	if (
 		relationship.cacheAffinityId !== undefined &&
-		typeof result.prompt_cache_key === "string"
+		typeof result["prompt_cache_key"] === "string"
 	) {
-		result.prompt_cache_key = clampOpenAIPromptCacheKey(
+		result["prompt_cache_key"] = clampOpenAIPromptCacheKey(
 			relationship.cacheAffinityId,
 		);
 	}

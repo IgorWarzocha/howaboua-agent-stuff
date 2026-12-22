@@ -336,11 +336,11 @@ export class CdpClient {
 					if (
 						this.#onFrame &&
 						method === "Runtime.evaluate" &&
-						result.exceptionDetails
+						result["exceptionDetails"]
 					)
 						reject(new Error("Browser evaluation threw an exception"));
-					else if (method === "Page.navigate" && result.errorText)
-						reject(new Error(String(result.errorText)));
+					else if (method === "Page.navigate" && result["errorText"])
+						reject(new Error(String(result["errorText"])));
 					else resolve(result);
 				},
 				reject,
@@ -350,10 +350,10 @@ export class CdpClient {
 				ws.send(JSON.stringify({ id, method, params }));
 				if (
 					method === "Input.dispatchMouseEvent" &&
-					typeof params.x === "number" &&
-					typeof params.y === "number"
+					typeof params["x"] === "number" &&
+					typeof params["y"] === "number"
 				)
-					this.#onPointer?.(params.x, params.y);
+					this.#onPointer?.(params["x"], params["y"]);
 			} catch (error) {
 				cleanup();
 				reject(error);
@@ -388,9 +388,10 @@ export class CdpClient {
 				new CustomEvent(msg.method, { detail: msg.params }),
 			);
 		if (msg.method === "Page.screencastFrame" && msg.params) {
-			const sessionId = Number(msg.params.sessionId ?? 0);
-			const data = typeof msg.params.data === "string" ? msg.params.data : "";
-			const meta = (msg.params.metadata ?? {}) as {
+			const sessionId = Number(msg.params["sessionId"] ?? 0);
+			const data =
+				typeof msg.params["data"] === "string" ? msg.params["data"] : "";
+			const meta = (msg.params["metadata"] ?? {}) as {
 				deviceWidth?: number;
 				deviceHeight?: number;
 				timestamp?: number;

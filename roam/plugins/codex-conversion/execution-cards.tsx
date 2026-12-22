@@ -32,12 +32,12 @@ function nestedCall(
 	index: number,
 ): ToolCall {
 	return {
-		name: String(entry.name),
+		name: String(entry["name"]),
 		session: call.session,
 		toolCall: call.toolCall + "/c" + index,
-		status: entry.failed ? "error" : "done",
+		status: entry["failed"] ? "error" : "done",
 		args: { kind: "cut", text: "" },
-		subject: object(entry.subject) ?? null,
+		subject: object(entry["subject"]) ?? null,
 		images: [],
 		diagnostics: [],
 		output: "",
@@ -53,35 +53,35 @@ function description(call: ToolCall, lookup: Lookup) {
 		.map((note) => note.message.split("\n", 1)[0]);
 	const first = calls[0];
 	if (!first && !guidance.length)
-		return details?.yielded
+		return details?.["yielded"]
 			? messages.message("cellRunning")
-			: typeof details?.notebook === "string"
-				? details.notebook
+			: typeof details?.["notebook"] === "string"
+				? details["notebook"]
 				: undefined;
 	if (
 		calls.length === 1 &&
 		first &&
 		!guidance.length &&
-		!first.failed &&
-		!details?.yielded &&
-		!first.path &&
-		!object(first.subject)?.patch
+		!first["failed"] &&
+		!details?.["yielded"] &&
+		!first["path"] &&
+		!object(first["subject"])?.["patch"]
 	) {
 		const nested = nestedCall(call, first, 0);
 		const label = lookup(nested.name)?.describe?.(nested);
 		if (label && !label.object) return label.verb;
 	}
 	const lines = [...calls.map(subjectLine), ...guidance];
-	if (typeof details?.omitted === "number" && details.omitted > 0)
-		lines.push("+" + details.omitted + " more");
-	if (details?.yielded) lines.push("Still running");
+	if (typeof details?.["omitted"] === "number" && details["omitted"] > 0)
+		lines.push("+" + details["omitted"] + " more");
+	if (details?.["yielded"]) lines.push("Still running");
 	return lines.join(" · ");
 }
 
 // Ask the registered card before splitting a run. Code, logs and exit status belong in Steps.
 function results(call: ToolCall, lookup: Lookup) {
 	return callsOf(call).flatMap((entry, index) => {
-		if (entry.failed || !object(entry.subject)) return [];
+		if (entry["failed"] || !object(entry["subject"])) return [];
 		const nested = nestedCall(call, entry, index);
 		const card = lookup(nested.name);
 		if (!card || nested.name === "exec" || nested.name === "wait") return [];
@@ -110,7 +110,7 @@ export function registerExecutionCards(self: FacetSelf, lookup: Lookup) {
 		result: function Results({ call, inline }) {
 			const { t } = useMessages(messages);
 			return (
-				<div className={styles.activity}>
+				<div className={styles["activity"]}>
 					{results(call, lookup).map(({ nested, Result }) => (
 						<Result key={nested.toolCall} call={nested} inline={inline} />
 					))}
@@ -147,7 +147,7 @@ export function registerExecutionCards(self: FacetSelf, lookup: Lookup) {
 		input: (call) => ({
 			code: arg(call, "code"),
 			language:
-				object(call.details)?.notebook || arg(call, "notebook")
+				object(call.details)?.["notebook"] || arg(call, "notebook")
 					? "typescript"
 					: "javascript",
 		}),
@@ -161,7 +161,7 @@ export function registerExecutionCards(self: FacetSelf, lookup: Lookup) {
 		describe: (call) => ({
 			kind: "script",
 			verb: messages.message(
-				call.args.kind === "object" && call.args.value.terminate
+				call.args.kind === "object" && call.args.value["terminate"]
 					? "stopCell"
 					: "waited",
 			),
@@ -169,7 +169,7 @@ export function registerExecutionCards(self: FacetSelf, lookup: Lookup) {
 		running: (call) => ({
 			kind: "script",
 			verb: messages.message(
-				call.args.kind === "object" && call.args.value.terminate
+				call.args.kind === "object" && call.args.value["terminate"]
 					? "stoppingCell"
 					: "waiting",
 			),

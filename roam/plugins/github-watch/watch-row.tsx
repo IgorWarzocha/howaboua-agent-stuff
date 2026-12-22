@@ -50,9 +50,9 @@ export function WatchRow({
 	const [confirming, setConfirming] = useState(false);
 	const action = w.paused ? "resume" : "pause";
 	return (
-		<article className={styles.row}>
-			<div className={styles.line}>
-				<div className={styles.target}>
+		<article className={styles["row"]}>
+			<div className={styles["line"]}>
+				<div className={styles["target"]}>
 					<a href={w.url} target="_blank" rel="noopener noreferrer">
 						{t(w.kind)} #{w.number}
 					</a>
@@ -111,7 +111,7 @@ export function WatchRow({
 						</>
 					))}
 			</div>
-			<div className={styles.facts}>
+			<div className={styles["facts"]}>
 				{w.paused && <strong>{t("paused")}</strong>}
 				{w.kind === "pr" && w.unresolved > 0 && (
 					<span>
@@ -121,7 +121,7 @@ export function WatchRow({
 				{w.ci && <span>CI: {w.ci.replaceAll("_", " ")}</span>}
 				{w.headSha && <code>{w.headSha.slice(0, 7)}</code>}
 			</div>
-			<div className={styles.facts}>
+			<div className={styles["facts"]}>
 				<span>
 					{t("last")} {w.lastCheckAt ? stamp(w.lastCheckAt) : "—"}
 				</span>

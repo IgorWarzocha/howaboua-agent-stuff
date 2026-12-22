@@ -28,7 +28,7 @@ export function quotaAccount(token: string | undefined) {
 		Buffer.from(token.split(".")[1] ?? "", "base64url").toString(),
 	);
 	const accountId = label(
-		record(record(claims)["https://api.openai.com/auth"]).chatgpt_account_id,
+		record(record(claims)["https://api.openai.com/auth"])["chatgpt_account_id"],
 	);
 	if (!accountId) throw new Error("Missing account");
 	const headers = {
@@ -60,7 +60,7 @@ export function quotaAccount(token: string | undefined) {
 			throw new Error("Codex quota unavailable");
 		}
 		const payload = record(await response.json());
-		if (payload.account_id != null && payload.account_id !== accountId)
+		if (payload["account_id"] != null && payload["account_id"] !== accountId)
 			throw new Error("Account changed");
 		return payload;
 	}
@@ -73,7 +73,7 @@ export function quotaAccount(token: string | undefined) {
 		async usage(signal: AbortSignal) {
 			const payload = await request("usage", signal);
 			const available = count(
-				record(payload.rate_limit_reset_credits).available_count,
+				record(payload["rate_limit_reset_credits"])["available_count"],
 			);
 			const details =
 				available === 0
@@ -94,10 +94,10 @@ export function quotaAccount(token: string | undefined) {
 				}),
 			);
 			return (
-				response.code === "reset" ||
-				response.code === "already_redeemed" ||
-				response.code === "no_credit" ||
-				response.code === "nothing_to_reset"
+				response["code"] === "reset" ||
+				response["code"] === "already_redeemed" ||
+				response["code"] === "no_credit" ||
+				response["code"] === "nothing_to_reset"
 			);
 		},
 	};
@@ -109,20 +109,21 @@ export interface Credit {
 	request: string;
 }
 function inventory(payload: Record<string, unknown>, account: string) {
-	const available = count(payload.available_count);
-	if (available < 0 || (available > 0 && !Array.isArray(payload.credits)))
+	const available = count(payload["available_count"]);
+	if (available < 0 || (available > 0 && !Array.isArray(payload["credits"])))
 		throw new Error("Reset credits unavailable");
 	const credits: Credit[] = [];
-	if (available && Array.isArray(payload.credits))
-		for (const entry of payload.credits) {
+	if (available && Array.isArray(payload["credits"]))
+		for (const entry of payload["credits"]) {
 			const item = record(entry),
-				id = label(item.id),
-				expires = Date.parse(label(item.expires_at));
+				id = label(item["id"]),
+				expires = Date.parse(label(item["expires_at"]));
 			if (
 				!id ||
 				!(expires > Date.now()) ||
-				item.status !== "available" ||
-				(item.reset_type != null && item.reset_type !== "codex_rate_limits")
+				item["status"] !== "available" ||
+				(item["reset_type"] != null &&
+					item["reset_type"] !== "codex_rate_limits")
 			)
 				continue;
 			credits.push({
@@ -142,35 +143,35 @@ function summary(
 	function add(name: string, source: unknown) {
 		const limit = record(source);
 		for (const raw of [
-			limit.primary_window ?? limit.primary,
-			limit.secondary_window ?? limit.secondary,
+			limit["primary_window"] ?? limit["primary"],
+			limit["secondary_window"] ?? limit["secondary"],
 		]) {
 			const value = record(raw);
 			const minutes = number(
-				value.window_minutes,
-				Math.ceil(number(value.limit_window_seconds) / 60),
+				value["window_minutes"],
+				Math.ceil(number(value["limit_window_seconds"]) / 60),
 			);
-			const used = number(value.used_percent, -1),
-				reset = number(value.resets_at, number(value.reset_at));
+			const used = number(value["used_percent"], -1),
+				reset = number(value["resets_at"], number(value["reset_at"]));
 			if (minutes || used >= 0 || reset)
 				windows.push({ name, minutes, used, reset });
 		}
 	}
-	add("Codex", payload.rate_limit);
-	if (Array.isArray(payload.additional_rate_limits))
-		for (const entry of payload.additional_rate_limits) {
+	add("Codex", payload["rate_limit"]);
+	if (Array.isArray(payload["additional_rate_limits"]))
+		for (const entry of payload["additional_rate_limits"]) {
 			const item = record(entry);
 			add(
-				label(item.limit_name) || label(item.metered_feature) || "Codex",
-				item.rate_limit ?? item,
+				label(item["limit_name"]) || label(item["metered_feature"]) || "Codex",
+				item["rate_limit"] ?? item,
 			);
 		}
 	return {
-		plan: label(payload.plan_type),
+		plan: label(payload["plan_type"]),
 		windows,
 		available:
 			details?.available ??
-			count(record(payload.rate_limit_reset_credits).available_count),
+			count(record(payload["rate_limit_reset_credits"])["available_count"]),
 		expires: details?.credits.map((c) => c.expires) ?? [],
 	};
 }

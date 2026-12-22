@@ -67,17 +67,17 @@ export function BoardFeed({
 		previous.current = last;
 	}, [last, latest?.mine]);
 	return (
-		<div className={css.scroll} ref={scroll}>
+		<div className={css["scroll"]} ref={scroll}>
 			{board.posts.map((post) => {
 				const { author, seq } = post;
 				const conversation = author.conversation;
 				return (
-					<article className={css.post} key={seq}>
-						<div className={css.byline}>
+					<article className={css["post"]} key={seq}>
+						<div className={css["byline"]}>
 							{author.person ? <PersonIcon /> : <SmartToyIcon />}
 							{conversation && open ? (
 								<button
-									className={css.author}
+									className={css["author"]}
 									title={t("openConversation")}
 									onClick={() => open(conversation)}
 								>
@@ -99,7 +99,7 @@ export function BoardFeed({
 							) : null}
 						</div>
 						{post.summary ? <strong>{t("summary")}</strong> : null}
-						<div className={css.body}>{post.text}</div>
+						<div className={css["body"]}>{post.text}</div>
 						{forward === seq ? (
 							<Forward
 								session={session}
@@ -115,7 +115,7 @@ export function BoardFeed({
 			{last !== undefined && seen ? (
 				<div
 					key={"seen-" + last}
-					className={css.end}
+					className={css["end"]}
 					ref={(node) => {
 						if (!node) return;
 						const observer = new IntersectionObserver(([entry]) => {
@@ -151,7 +151,7 @@ function Forward({
 	const [key, setKey] = useState("");
 	const agent = agents.find((a) => a.conversation === key);
 	return (
-		<div className={css.tools}>
+		<div className={css["tools"]}>
 			<select
 				aria-label={t("chooseAgent")}
 				value={key}

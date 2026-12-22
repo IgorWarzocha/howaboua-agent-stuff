@@ -13,6 +13,7 @@
     "noUncheckedSideEffectImports": true,
     "stableTypeOrdering": true,
     "libReplacement": false,
+    "noPropertyAccessFromIndexSignature": true,
     "noUncheckedIndexedAccess": true
   }
 }
