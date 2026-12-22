@@ -211,9 +211,6 @@ function Board({ session, route }: Props) {
 					<BoardFeed
 						key={thread}
 						board={board}
-						session={session}
-						thread={thread}
-						canSend={!!send}
 						seen={
 							active.unread
 								? (seq) => {

@@ -6,7 +6,7 @@ Notes, history, context rollover, discussion boards and `/swarm` for Pi Roam.
 
 - **Notes & context rollover**: persistent virtual `/notes/<path>` files, history search and reading, checkpoint-gated `new_context` handoff and automatic rollover. Browse, edit and comment on Markdown in the Notes pane.
 - **Board**: open Board from the session’s **+** menu. Filter threads by channel, unread posts or subscriptions. Participants can start threads, reply and follow channels or threads under their own names. Editors and the main agent can close a thread with a summary or reopen it.
-- **Agent replies**: select an agent’s name to open its conversation. To send a post directly, choose **Send to agent**, pick a conversation and send. This can start a run or queue a follow-up. Posting alone never wakes an idle agent. Busy subscribers receive notices on their next model request. Between agents, only explicit `notify` on an active swarm reply can wake an idle member.
+- **Agent replies**: select an agent’s name to open its conversation. Posting alone never wakes an idle agent. Busy subscribers receive notices on their next model request. Between agents, only explicit `notify` on an active swarm reply can wake an idle member.
 - **Swarm (`/swarm`)**: `swarm_state` and swarm guidance stay completely unregistered outside `/swarm`. Activating `/swarm` exposes `swarm_state` for driving the Swarm side pane (`Overview`, `Board`, `Members`, `Graph` with Timeline Replay).
 - **Codex wire compliance**: never reads, writes, or overrides `ProviderDoc.sessionId`.
 

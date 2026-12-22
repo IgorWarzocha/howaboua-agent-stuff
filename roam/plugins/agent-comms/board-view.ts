@@ -117,7 +117,6 @@ export async function snapshot(
 			});
 	}
 	return {
-		agents: active,
 		channels,
 		threads: [...threads.values()]
 			.reverse()

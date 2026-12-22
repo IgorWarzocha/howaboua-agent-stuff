@@ -361,7 +361,6 @@ const BoardAuthor = obj({
 	person: bool(),
 });
 const BoardSnapshotSchema = obj({
-	agents: arr(obj({ name: str(), conversation: ConversationKey })),
 	channels: arr(obj({ name: str(), following: bool() })),
 	threads: arr(
 		obj({
