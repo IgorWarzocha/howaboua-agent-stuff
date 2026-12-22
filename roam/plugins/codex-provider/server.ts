@@ -85,7 +85,7 @@ const defaultRoutes: CustomRoutes = {
 };
 const RouteSettings = openaiResponsesPlugin.thingValue(
 	CustomRoutesKind,
-	"config",
+	"custom-routes-config",
 	{
 		version: 1,
 		schema: CustomRoutes,
