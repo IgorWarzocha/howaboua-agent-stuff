@@ -73,8 +73,8 @@ function identity(value: string, compact: boolean, references: References) {
 	const paths = code === undefined ? undefined : sourcePaths(code, compact);
 	if (code !== undefined && !paths) return;
 	const base = compact
-		? "You work on the person’s own server. People + agents share workspace sessions. Plugins supply apps, thing kinds, tools, machines, models."
-		: "You work on the person’s own server, on their machine. People and agents work in sessions inside workspaces. Plugins provide everything beyond the base: apps, kinds of things, tools, machines and models.";
+		? "You work on the user’s own server. People + agents share workspace sessions. Plugins supply apps, thing kinds, tools, machines, models."
+		: "You work on the user’s own server, on their machine. People and agents work in sessions inside workspaces. Plugins provide everything beyond the base: apps, kinds of things, tools, machines and models.";
 	const start =
 		references?.("pi__docs__tools__read", 'doc:"pi:pi-roam"') ??
 		"pi__docs__tools, starting at pi:pi-roam";

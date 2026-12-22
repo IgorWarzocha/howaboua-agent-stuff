@@ -62,7 +62,7 @@ export function transferTool(at: {
 	return defineTool({
 		name: TRANSFER_TOOL,
 		description:
-			"Passes the person on a voice call, with their microphone, to another session or to an agent in this one. " +
+			"Passes the user on a voice call, with their microphone, to another session or to an agent in this one. " +
 			"Only when they ask. Give one of `session` (a session's id from " +
 			`${agentTool(Workspace.name, "workspaces")}) or \`agent\` (a subagent's name, or \`main\`). ` +
 			"`note` tells the next agent what they need. Answers once they have moved; if it fails, they are still here " +

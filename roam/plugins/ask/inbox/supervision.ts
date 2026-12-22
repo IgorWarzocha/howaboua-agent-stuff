@@ -72,7 +72,7 @@ function notice({ agent, id, input, delivery }: Question) {
 		? "Human handoff only."
 		: "If authorized, fill in ask(" +
 			JSON.stringify({ reply: { id, responses } }) +
-			"); otherwise leave in Inbox for a person.";
+			"); otherwise leave in Inbox for the user.";
 	return (
 		heading +
 		": " +

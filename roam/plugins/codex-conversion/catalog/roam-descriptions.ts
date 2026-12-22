@@ -4,8 +4,8 @@ const descriptions = new Map<string, readonly [string, string]>([
 	[
 		"handoff",
 		[
-			"Call directly only when the person asks for a handoff, never for context length. Compaction handles that. After this round your text starts a fresh context in this conversation. Earlier messages stay in the transcript but leave context. Include the goal, state, decisions, open items and relevant files",
-			"Direct call only on explicit handoff request from person. Never initiate, even for length (compaction handles it). After round: same conversation, transcript intact, fresh context starting with your text alone. Include goal, state, decisions, open items, files",
+			"Call directly only when the user asks for a handoff, never for context length. Compaction handles that. After this round your text starts a fresh context in this conversation. Earlier messages stay in the transcript but leave context. Include the goal, state, decisions, open items and relevant files",
+			"Direct call only on explicit handoff request from user. Never initiate, even for length (compaction handles it). After round: same conversation, transcript intact, fresh context starting with your text alone. Include goal, state, decisions, open items, files",
 		],
 	],
 	[
