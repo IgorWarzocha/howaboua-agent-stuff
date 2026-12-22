@@ -32,7 +32,7 @@ export class AgentVoiceOutput {
 			this.forwardedText += boundary;
 			if (update)
 				session.context(
-					`Pi assistant reply continuing; more may follow:\n${update}`,
+					`Your agent's reply so far; more may follow:\n${update}`,
 				);
 		}
 	}
@@ -52,12 +52,12 @@ export class AgentVoiceOutput {
 			const summary = completedVoiceReasoningSummary(message);
 			if (summary)
 				session.context(
-					`Pi progress summary, not a completed result:\n${summary}`,
+					`Your agent's progress summary, not a completed result:\n${summary}`,
 				);
 		}
 		if (tail)
 			session.context(
-				`Pi assistant ${message.stopReason === "toolUse" ? "progress" : "reply"} ending:\n${tail}`,
+				`Your agent's ${message.stopReason === "toolUse" ? "progress update" : "reply, final part"}:\n${tail}`,
 			);
 	}
 }

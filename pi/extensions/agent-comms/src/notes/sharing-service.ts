@@ -78,7 +78,7 @@ export function registerContextSharingService(
 			if (standalone && !ctx.isIdle())
 				throw new Error("Attach context only after the target settles");
 			if (!ctx.sessionManager.getSessionFile())
-				throw new Error("Context attachment requires a saved Pi session");
+				throw new Error("Context attachment requires a saved session");
 			if (standalone && contextAgentIdentity(ctx).storage)
 				throw new Error("Target already belongs to a shared context family");
 			if (!router)
@@ -108,7 +108,7 @@ export function registerContextSharingService(
 				options.threadId === parent.sessionId
 			)
 				throw new Error(
-					"Child Pi session ID conflicts with its controller or family root; start a session with another ID",
+					"Child session ID conflicts with its controller or family root; start a session with another ID",
 				);
 			const agentName = canonicalAgentName(options.threadId);
 			if (!router || options.routing === undefined)
@@ -152,7 +152,7 @@ export function registerContextSharingService(
 			const binding = parseContextAgentBinding(input);
 			if (ctx.sessionManager.getSessionId() === binding.sessionId)
 				throw new Error(
-					"Child Pi session ID conflicts with its family root; start a session with another ID",
+					"Child session ID conflicts with its family root; start a session with another ID",
 				);
 			if (
 				binding.agentName !==
@@ -160,7 +160,7 @@ export function registerContextSharingService(
 				binding.storageAgentName !== undefined
 			)
 				throw new Error(
-					"Shared context binding must use this Pi session identity",
+					"Shared context binding must use this session’s identity",
 				);
 			const identity = {
 				...binding,
@@ -228,7 +228,7 @@ export function registerContextSharingService(
 				throw new Error("Shared context request does not belong to this agent");
 			if (request.encryptedArguments)
 				throw new Error(
-					"Local storage cannot read encrypted arguments. Use ordinary query/text in Code or Notebook.",
+					"Local storage cannot read encrypted arguments. Use plain query/text.",
 				);
 			return config.execute(ctx, request, signal);
 		},

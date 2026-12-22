@@ -11,7 +11,7 @@ export async function nativeAgentName(
 	signal?: AbortSignal,
 ): Promise<string> {
 	const file = sessionPath(panel);
-	if (!file) throw new Error("Agent has no saved Pi session");
+	if (!file) throw new Error("Agent has no saved session");
 	const value = await client.requestContext(
 		sessionContextPath(file),
 		{ operation: "agent-identity" },
@@ -27,11 +27,11 @@ export async function nativeAgentName(
 		/[/\\\u0000]/.test(value.sessionId)
 	)
 		throw new Error(
-			"Agent identity unavailable; update and reload Shepherdr on the target",
+			"Agent identity unavailable; ask the user to update and reload the target session",
 		);
 	if (value.sessionId === "root")
 		throw new Error(
-			"Pi session ID root conflicts with the legacy /root reference; start a session with another ID",
+			"Session ID root conflicts with the legacy /root reference; start a session with another ID",
 		);
 	return `/${value.sessionId}`;
 }

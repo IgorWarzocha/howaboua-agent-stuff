@@ -55,10 +55,9 @@ interface Execution {
 	stopping?: Promise<void>;
 }
 
-const STALL =
-	"Psychoscript Notebook stopped a stalled cell. Earlier mutations may remain.";
-const CANCELLED = "Psychoscript Notebook cell was cancelled.";
-const TERMINATED = "Psychoscript Notebook cell terminated.";
+const STALL = "Your cell stalled and was stopped. Earlier changes may remain.";
+const CANCELLED = "Cell was cancelled.";
+const TERMINATED = "Cell terminated.";
 const CANDIDATE_PREFIX = "candidate-";
 function namedSnapshot(
 	session: Runtime.Session,
@@ -413,7 +412,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : String(error);
 			throw new Error(
-				`Cannot restore Psychoscript Notebook checkpoint. ${this.namedNotebookDir ? "Open another revision or reset the private kernel." : "Use notebook list and load to replace it, or reset to discard it."} Cause: ${reason}`,
+				`Cannot restore the notebook checkpoint. ${this.namedNotebookDir ? "Open another revision or reset the private kernel." : "Use notebook list and load to replace it, or reset to discard it."} Cause: ${reason}`,
 				{ cause: error },
 			);
 		}
@@ -759,7 +758,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		const bytes = namedSnapshot(session, this.usedAllTools);
 		await this.storage!.writeProfile(name, bytes);
 		return {
-			message: `Saved Psychoscript profile "${name}" (${this.visibleBindings(session).length} bindings, ${bytes.byteLength} bytes).`,
+			message: `Saved profile "${name}" (${this.visibleBindings(session).length} bindings, ${bytes.byteLength} bytes).`,
 			details: { action: "save", name, bytes: bytes.byteLength },
 		};
 	}
@@ -837,14 +836,13 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			const count = this.lastRestoredCount;
 			this.lastRestoredCount = 0;
 			return {
-				message: `Restarted Psychoscript Notebook from last checkpoint (${count} bindings restored).${notice}`,
+				message: `Restarted notebook from last checkpoint (${count} bindings restored).${notice}`,
 				details: { action: "restart", bindings: count },
 			};
 		}
 		return {
 			message:
-				"Restarted Psychoscript Notebook (no prior checkpoint; fresh session)." +
-				notice,
+				"Restarted notebook (no prior checkpoint; fresh session)." + notice,
 			details: { action: "restart", bindings: 0 },
 		};
 	}
@@ -875,8 +873,8 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		// Other live sessions can have unloaded bindings not yet in any checkpoint.
 		return {
 			message: this.namedNotebookDir
-				? "Private Psychoscript kernel reset. All bindings and stored values discarded; published revisions unchanged."
-				: "Psychoscript Notebook reset. Session bindings cleared; named profiles preserved.",
+				? "Private notebook reset. All bindings and stored values discarded; published revisions unchanged."
+				: "Notebook reset. Session bindings cleared; named profiles preserved.",
 			details: { action: "reset", removedBlobs: 0 },
 		};
 	}
@@ -889,13 +887,13 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		for (;;) {
 			signal?.throwIfAborted();
 			if (this.closing) {
-				throw new Error("Psychoscript Notebook is shutting down");
+				throw new Error("Notebook is shutting down");
 			}
 			const transition = this.switching;
 			await transition;
 			signal?.throwIfAborted();
 			if (this.closing) {
-				throw new Error("Psychoscript Notebook is shutting down");
+				throw new Error("Notebook is shutting down");
 			}
 			if (transition !== this.switching) continue;
 			this.bindContext(context);
@@ -905,9 +903,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 
 	private bindContext(context: ToolExecutionContext): void {
 		if (!context.extensionContext) {
-			throw new Error(
-				"Psychoscript Notebook requires an extension session context",
-			);
+			throw new Error("Notebook needs a session");
 		}
 		// The shared wrapper already checked session and tree epoch for this private kernel.
 		const sessionKey = this.namedNotebookDir
@@ -921,7 +917,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 		if (this.identity === identity) return;
 		if (this.hasAnyActiveCells()) {
 			throw new Error(
-				"Psychoscript Notebook session changed; wait for or terminate running cells first",
+				"The session changed; wait for or terminate running cells first",
 			);
 		}
 		const prevSession = this.session;

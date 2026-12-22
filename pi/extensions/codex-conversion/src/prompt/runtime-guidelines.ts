@@ -56,7 +56,7 @@ export function formatRuntimeGuidelines(
 	}
 	if (piPackageRoot)
 		rules.push(
-			`Pi customization or integration→list ${piPackageRoot} before implementing`,
+			`Customizing this setup or its extensions→list ${piPackageRoot} before implementing`,
 		);
 	if (shell) {
 		const name = shell.replace(/\\/g, "/").split("/").pop()?.toLowerCase();

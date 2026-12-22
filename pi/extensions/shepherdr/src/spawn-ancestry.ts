@@ -37,7 +37,7 @@ function rootIdentity(
 	});
 	if (markedWorker(ctx.sessionManager) || legacyParent) return undefined;
 	const sessionFile = ctx.sessionManager.getSessionFile();
-	if (!sessionFile) throw new Error("Ancestry requires a saved Pi session");
+	if (!sessionFile) throw new Error("Ancestry requires a saved session");
 	return {
 		machine: fleet.localMachine(),
 		sessionId: ctx.sessionManager.getSessionId(),
@@ -53,8 +53,7 @@ export async function prepareLaunchAncestry(
 ): Promise<SpawnAncestry | undefined> {
 	signal?.throwIfAborted();
 	const sessionFile = ctx.sessionManager.getSessionFile();
-	if (!sessionFile)
-		throw new Error("Spawning requires a saved parent Pi session");
+	if (!sessionFile) throw new Error("Spawning requires a saved parent session");
 	const root = rootIdentity(ctx, fleet);
 	if (!root) return undefined;
 	return {

@@ -39,11 +39,11 @@ export function isContextAgentName(value: unknown): value is string {
 export function canonicalAgentName(threadId: string): string {
 	if (threadId === "root")
 		throw new Error(
-			"Pi session ID root conflicts with the legacy /root reference; start a session with another ID",
+			"Session ID root conflicts with the legacy /root reference; start a session with another ID",
 		);
 	const name = `/${threadId}`;
 	if (!CANONICAL_THREAD_ID_REGEX.test(threadId))
-		throw new Error("Invalid Pi session identity");
+		throw new Error("Invalid session identity");
 	return name;
 }
 

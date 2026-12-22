@@ -19,7 +19,7 @@ Compare the active code paths, not just the settings screens. For each differenc
 
 ## Agent-facing text pass, both hosts
 
-- [ ] **Stop telling agents what harness they run in.** They don't care. Go through everything a model reads: tool descriptions and errors, prompt sections, notices, handoffs, summaries and voice prompts, in `shared/`, `roam/plugins/*` and `pi/extensions/*`. Say "you" first. Drop Pi, Roam, Durable and plugin names, and Code or Notebook Mode where the agent can't act on it. Known spots: the voice prompts and progress updates ("connected Pi agent", "Pi progress", "Pi has it too"), the voice context summary prompt ("the current Pi conversation") and Shepherdr's tool text.
+- [x] **Stop telling agents what harness they run in.** They don't care. Go through everything a model reads: tool descriptions and errors, prompt sections, notices, handoffs, summaries and voice prompts, in `shared/`, `roam/plugins/*` and `pi/extensions/*`. Say "you" first. Drop Pi, Roam, Durable and plugin names, and Code or Notebook Mode where the agent can't act on it. Known spots: the voice prompts and progress updates ("connected Pi agent", "Pi progress", "Pi has it too"), the voice context summary prompt ("the current Pi conversation") and Shepherdr's tool text.
   - Keep a name only when the agent needs it to act, such as a tool, command, setting or path, or to tell two agents apart. A voice assistant still needs some word for the agent it delegates to.
   - Text people read, such as settings, can keep product names. Don't rename persisted or wire values.
   - Changing prompt text resets its cache once, so do each prompt in one go.

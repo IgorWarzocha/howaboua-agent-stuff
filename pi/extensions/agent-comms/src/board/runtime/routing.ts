@@ -44,7 +44,7 @@ export class BoardRouting {
 			parseBinding(request.binding);
 			if (own.sessionId === request.binding.sessionId)
 				throw new Error(
-					"Child and controller have the same Pi session ID; start the child with a different ID",
+					"Child and controller have the same session ID; start the child with a different ID",
 				);
 			if (request.binding.agentName !== `/${request.binding.sessionId}`)
 				throw new Error(
@@ -131,7 +131,7 @@ export class BoardRouting {
 					error.message.startsWith("Shared context owner is unavailable")
 				)
 					throw new Error(
-						"Board owner unavailable. Ask the user to resume its Pi session and reconnect its machine.",
+						"Board owner unavailable. Ask the user to resume its session and reconnect its machine.",
 						{ cause: error },
 					);
 				throw error;

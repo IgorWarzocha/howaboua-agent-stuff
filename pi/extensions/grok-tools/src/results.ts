@@ -35,7 +35,7 @@ async function saveImage({
 		return { path };
 	} catch {
 		return {
-			error: "Could not save the Grok image to the Pi image directory.",
+			error: "Could not save the image.",
 		};
 	}
 }

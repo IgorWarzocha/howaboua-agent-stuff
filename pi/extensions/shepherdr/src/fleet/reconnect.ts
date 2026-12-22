@@ -1,7 +1,7 @@
 import { type MachineRuntime, resolveMachine } from "./machine.js";
 
 export const PI_RECONNECT_HINT =
-	"Type /herdr in the controller Pi session, open Status, then select Refresh and reconnect.";
+	"Type /herdr in the controller session, open Status, then select Refresh and reconnect.";
 
 /** Explicit reconnect selection and user receipts; never schedules autonomous reconnects. */
 export function connectMachines(

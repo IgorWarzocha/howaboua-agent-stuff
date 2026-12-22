@@ -135,7 +135,8 @@ export function createGeminiVoiceRuntime(
 					typeof event["text"] === "string"
 				) {
 					run.conversation.context(
-						"Already delivered to Pi, do not delegate this:\n" + event["text"],
+						"Your agent already has this, do not delegate it:\n" +
+							event["text"],
 						false,
 					);
 				}

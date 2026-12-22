@@ -130,7 +130,7 @@ async function createVoiceContextSummary(
 	signal?: AbortSignal,
 ): Promise<string | undefined> {
 	const request = priorVoiceHistory
-		? `${priorVoiceHistory}\n\nSome spoken turns may also appear in the Pi history. Include overlapping information only once.\n\n${VOICE_CONTEXT_REQUEST}`
+		? `${priorVoiceHistory}\n\nSome spoken turns may also appear in the conversation history. Include overlapping information only once.\n\n${VOICE_CONTEXT_REQUEST}`
 		: VOICE_CONTEXT_REQUEST;
 	if (latestCompactionIsOpaque(entries)) {
 		const nativeSummary = await trySummarizeNativeCompactionBranch(pi, {

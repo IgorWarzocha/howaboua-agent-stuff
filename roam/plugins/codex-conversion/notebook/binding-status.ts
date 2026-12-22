@@ -39,11 +39,7 @@ function codeInventory(bindings: readonly Runtime.SessionBinding[]) {
 		: omitted
 			? "none shown"
 			: "none";
-	return (
-		"Code Mode bindings: " +
-		names +
-		(omitted ? " (" + omitted + " omitted)" : "")
-	);
+	return "Bindings: " + names + (omitted ? " (" + omitted + " omitted)" : "");
 }
 
 export function bindingStatus(
@@ -56,7 +52,7 @@ export function bindingStatus(
 		try {
 			if (mode === "psychoscript-code")
 				return {
-					title: "Code Mode bindings",
+					title: "Bindings",
 					content: codeInventory(code(id)),
 				};
 			const { details, message } = await notebook(id, context);
@@ -75,8 +71,8 @@ export function bindingStatus(
 			const reason = error instanceof Error ? error.message : String(error);
 			return mode === "psychoscript-code"
 				? {
-						title: "Code Mode bindings unavailable",
-						content: "Code Mode bindings could not be inspected: " + reason,
+						title: "Bindings unavailable",
+						content: "Bindings could not be inspected: " + reason,
 					}
 				: {
 						title: "Notebook bindings unavailable",

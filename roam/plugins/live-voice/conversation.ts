@@ -185,7 +185,7 @@ function spokenLines(entry: EntryRecord, messages: readonly Message[]) {
 	if (request)
 		return ["Person: " + String((request as { text?: unknown }).text ?? "")];
 	const answer = reply(entry);
-	if (answer) return ["Pi: " + answer];
+	if (answer) return ["Agent: " + answer];
 	if (entry.kind === INPUT_ENTRY) {
 		const [message] = messages;
 		const author = inputAuthor(entry);
@@ -212,7 +212,7 @@ function carriedLines(messages: readonly Message[]) {
 		if (!text) return [];
 		if (message.role === "user") return ["Person: " + text];
 		return message.role === "assistant" && message.stopReason === "stop"
-			? ["Pi: " + text]
+			? ["Agent: " + text]
 			: [];
 	});
 }
@@ -291,13 +291,16 @@ async function answerFor(
 	const handle = await open.durable.submission(id, ctx);
 	const result = await handle?.wait(ctx);
 	if (result?.type !== "input" || result.status !== "done")
-		return "Pi did not complete the request. Check the conversation.";
+		return "Your agent did not complete the request. Ask the caller to check the conversation.";
 	tasks.answered.add(result.answer);
 	const text = await open.durable.commit(
 		async (tx) => reply(await tx.entry(result.answer)),
 		ctx,
 	);
-	return text || "Pi finished without a text answer. Check the conversation.";
+	return (
+		text ||
+		"Your agent finished without a text answer. Ask the caller to check the conversation."
+	);
 }
 
 export function taskDelivery(
@@ -335,12 +338,15 @@ export function taskDelivery(
 		if (++tasks.pending === 1) active()?.busy?.(true);
 		report(tasks.pending);
 		void answerFor(open, id, tasks, ctx)
-			.catch(() => "Check the conversation for Pi’s answer.")
+			.catch(
+				() =>
+					"Your agent’s answer is in the conversation. Ask the caller to check it.",
+			)
 			.then((answer) => {
 				if (--tasks.pending === 0) active()?.busy?.(false);
 				report(tasks.pending);
 				active()?.outcome?.(answer, delegationId);
 			});
-		return "Pi accepted the request.";
+		return "Accepted.";
 	};
 }

@@ -85,7 +85,7 @@ export class GeminiConversation extends GeminiCall {
 			if (!this.ready || signal.aborted || !text) return;
 			this.pi.appendEntry("voice-pcm-context", { text });
 			this.context(
-				"Updated Pi continuity summary, background only:\n" + text,
+				"Updated summary of the conversation, background only:\n" + text,
 				false,
 			);
 		} catch (error) {

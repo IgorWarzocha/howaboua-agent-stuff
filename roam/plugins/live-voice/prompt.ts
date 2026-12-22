@@ -1,7 +1,7 @@
-import { PI_CALL_INSTRUCTIONS } from "./shared/gemini/conversation-context.ts";
+import { CALL_INSTRUCTIONS } from "./shared/gemini/conversation-context.ts";
 import { VOICE_PROMPT } from "./shared/grok/prompt.ts";
 import {
-	CONNECTED_PI_RUNTIME_CONTRACT,
+	CONNECTED_AGENT_CONTRACT,
 	readCodexVoicePromptSchemaVersion,
 } from "./shared/openai/system-prompt.ts";
 import { CODEX_VOICE_TEMPLATE } from "./shared/openai/template.ts";
@@ -15,12 +15,12 @@ export const voicePrompts = {
 	openai: {
 		version,
 		text:
-			CONNECTED_PI_RUNTIME_CONTRACT +
+			CONNECTED_AGENT_CONTRACT +
 			"\n\n" +
 			stripMarkdownComments(CODEX_VOICE_TEMPLATE),
 	},
-	grok: { version: 1, text: VOICE_PROMPT },
-	gemini: { version: 1, text: PI_CALL_INSTRUCTIONS },
+	grok: { version: 2, text: VOICE_PROMPT },
+	gemini: { version: 2, text: CALL_INSTRUCTIONS },
 };
 export function voicePrompt({
 	provider,

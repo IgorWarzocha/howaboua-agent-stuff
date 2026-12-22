@@ -118,7 +118,7 @@ export class AgentBoard {
 		if (this.failure) throw this.failure;
 		if (!this.runtime)
 			throw new Error(
-				"Shared Board unavailable. Load Agent Comms and reload Pi.",
+				"Shared Board unavailable. Ask the user to load Agent Comms and reload.",
 			);
 		return this.runtime;
 	}
@@ -193,8 +193,7 @@ export class AgentBoard {
 		return {
 			accept: async (agent: Parameters<typeof sessionPath>[0]) => {
 				const sessionFile = sessionPath(agent);
-				if (!sessionFile)
-					throw new Error("Spawned agent has no native Pi session path");
+				if (!sessionFile) throw new Error("Spawned agent has no session path");
 				const prepared = { ...own, upstream };
 				const result = await runtime.client.requestContext(
 					sessionContextPath(sessionFile),

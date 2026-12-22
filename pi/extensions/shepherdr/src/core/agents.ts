@@ -38,7 +38,7 @@ export async function getAgent(
 	if (!agent)
 		throw Object.assign(
 			new Error(
-				`No Pi agent matches ${JSON.stringify(target)}; use the exact target returned by spawn/find`,
+				`No agent matches ${JSON.stringify(target)}; use the exact target returned by spawn/find`,
 			),
 			{ kind: "not_found" },
 		);
@@ -53,7 +53,7 @@ export async function getCurrentPane(
 	const terminal = process.env["HC_TERMINAL_ID"];
 	if (!terminal || client.remote)
 		throw new Error(
-			"Cannot identify this terminal; run Pi inside a local Core terminal",
+			"Cannot identify this terminal; start this session inside a local Core terminal",
 		);
 	return terminalPane(await client.core.request("terminal.get", { terminal }));
 }
@@ -65,7 +65,7 @@ export async function resolvePiAgent(
 	const agent = await getAgent(client, target);
 	if (agent.agent !== "pi")
 		throw new Error(
-			`No live Pi session detected at ${target}. If this is a non-Pi agent, use hc --skill.`,
+			`No supported agent session at ${target}. For any other agent, use hc --skill.`,
 		);
 	return agent;
 }

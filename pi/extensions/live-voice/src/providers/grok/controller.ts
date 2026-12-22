@@ -220,7 +220,7 @@ export class GrokRealtimeController {
 		if (!call) return;
 		this.working();
 		call.session.context(
-			`Already delivered to Pi, do not call send_task for this:\n${text}`,
+			`Your agent already has this, do not call send_task for it:\n${text}`,
 			false,
 		);
 	}
@@ -276,7 +276,7 @@ export class GrokRealtimeController {
 			if (this.call !== call || call.abort.signal.aborted || !summary) return;
 			call.reportContext(summary);
 			call.session.context(
-				`Updated Pi continuity summary after compaction, background only:\n${summary}`,
+				`Updated summary of the conversation, background only:\n${summary}`,
 				false,
 			);
 		} catch (error) {

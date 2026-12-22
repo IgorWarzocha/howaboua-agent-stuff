@@ -156,7 +156,7 @@ export const waitForCell = async (
 			cancel();
 			await cell.done;
 			cell.error =
-				"Psychoscript stopped a stalled script. Earlier mutations may remain.";
+				"Your script stalled and was stopped. Earlier changes may remain.";
 			finished = true;
 		}
 	} finally {

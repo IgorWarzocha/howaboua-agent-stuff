@@ -72,7 +72,7 @@ async function rankedSearch(
 ) {
 	const bounded = withCancel(context);
 	const timeout = new Error(
-		"Roam history index unavailable. Use history list or read.",
+		"History search is unavailable. Use history list or read.",
 	);
 	const timer = setTimeout(() => bounded.cancel(timeout), 5000);
 	try {

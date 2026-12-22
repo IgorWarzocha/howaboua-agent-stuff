@@ -51,7 +51,7 @@ export async function startCoreAgent(
 				})
 			: await piExecutable(cwd);
 	if (typeof executable !== "string" || !executable)
-		throw new Error("Could not resolve Pi on the target machine");
+		throw new Error("Could not find the agent program on the target machine");
 	signal?.throwIfAborted();
 	const result = object(
 		await client.core.request("terminal.run", {
@@ -107,7 +107,7 @@ async function waitReady(
 		const record = object(value);
 		if (record["state"] !== "live")
 			throw new Error(
-				`Core terminal ${terminal} exited before publishing its Pi session; inspect its output`,
+				`Core terminal ${terminal} exited before publishing its session; inspect its output`,
 			);
 		const agent = terminalPane(record);
 		if (agent.agent_status === "blocked")
@@ -120,7 +120,7 @@ async function waitReady(
 		() =>
 			reject(
 				new Error(
-					`Timed out waiting for ${terminal} to publish its Pi session; inspect its output`,
+					`Timed out waiting for ${terminal} to publish its session; inspect its output`,
 				),
 			),
 		30_000,

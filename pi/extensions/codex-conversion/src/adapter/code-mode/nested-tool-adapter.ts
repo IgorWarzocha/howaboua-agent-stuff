@@ -115,7 +115,7 @@ export function toNestedTool<
 			const outcome = await (context.executeTool
 				? context.executeTool(piName, prepared, options)
 				: context.piToolScope?.run(piName, prepared, options));
-			if (!outcome) throw new Error("Pi nested tool execution is unavailable");
+			if (!outcome) throw new Error("Tools are unavailable from code");
 			const { result } = outcome;
 			const cachedOutputs = opaqueToolOutputsFromDetails(result.details);
 			if (outcome.isError) {

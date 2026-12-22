@@ -98,7 +98,7 @@ export function registerSpawnAncestry(pi: ExtensionAPI): void {
 			if (encoded === undefined) return;
 			const ancestry = parseSpawnAncestry(JSON.parse(String(encoded)));
 			if (!ctx.sessionManager.getSessionFile())
-				throw new Error("Worker ancestry requires a saved Pi session");
+				throw new Error("Worker ancestry requires a saved session");
 			const sessionId = ctx.sessionManager.getSessionId();
 			if (
 				ancestry.parent.sessionId === sessionId ||

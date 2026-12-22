@@ -31,7 +31,7 @@ import { RemoteCoreEndpoint } from "./remote-endpoint.js";
 import { terminalPeer } from "./terminal-peer.mjs";
 
 export const CORE_REQUIRED =
-	"Agent operations require Herdr Core 0.1.18+. Legacy Herdr TUI is unsupported. Start Pi in a fresh Core terminal. Call agents with {} to list actions or { commands: true } to list this session's slash commands. /herdr settings remain available. Last legacy Shepherdr: 0.2.27, unmaintained source for forks: https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/5ede06bdc32da2b513f0709966af1f32908f243c/packages/pi-shepherdr";
+	"Agent operations require Herdr Core 0.1.18+. Legacy Herdr TUI is unsupported. Ask the user to start this session in a fresh Core terminal. Call agents with {} to list actions or { commands: true } to list this session's slash commands. /herdr settings remain available. Last legacy Shepherdr: 0.2.27, unmaintained source for forks: https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/5ede06bdc32da2b513f0709966af1f32908f243c/packages/pi-shepherdr";
 
 const IGNORED_CORE_EVENTS = new Set(["doc", "title", "size", "foreground"]);
 
@@ -181,7 +181,7 @@ export class CoreConnection {
 	contextRelayPath(): string {
 		if (!(this.core instanceof RemoteCoreEndpoint))
 			throw new Error(
-				"Shared context relay is unavailable. In the controller Pi session, run /herdr and select Status → Refresh and reconnect.",
+				"Shared context relay is unavailable. In the controller session, run /herdr and select Status → Refresh and reconnect.",
 			);
 		return this.core.bridge.contextRelayPath();
 	}

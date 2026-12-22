@@ -60,7 +60,7 @@ export class AgentAttachment {
 		const controllerFile = ctx.sessionManager.getSessionFile();
 		const controllerSessionId = ctx.sessionManager.getSessionId();
 		if (!sessionFile || !controllerFile)
-			throw new Error("Attachment requires saved Pi sessions");
+			throw new Error("Attachment requires saved sessions");
 		if (runtime.local && sessionFile === controllerFile)
 			throw new Error("Cannot attach this session to itself");
 		if (attachmentOwner(ctx))
@@ -110,7 +110,7 @@ export class AgentAttachment {
 			await check();
 			if (!checkSnapshot(snapshot))
 				throw new Error(
-					"Attachment unsupported on target. Update and reload Shepherdr",
+					"Attachment unsupported on target. Ask the user to update and reload the target session",
 				);
 			const current = snapshot as Static<typeof Snapshot>;
 			if (context && !current.context)

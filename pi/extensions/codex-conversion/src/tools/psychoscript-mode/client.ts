@@ -40,9 +40,9 @@ interface Execution {
 }
 
 const STALL =
-	"Psychoscript stopped a stalled script. Earlier mutations may remain.";
-const CANCELLED = "Psychoscript execution was cancelled.";
-const TERMINATED = "Psychoscript cell terminated.";
+	"Your script stalled and was stopped. Earlier changes may remain.";
+const CANCELLED = "Execution was cancelled.";
+const TERMINATED = "Cell terminated.";
 const AUTO_TRIM_MIN_BYTES = 64 * 1024;
 const AUTO_TRIM_IDLE_CELLS = 2;
 
@@ -392,11 +392,11 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 	): Promise<T> {
 		for (;;) {
 			signal?.throwIfAborted();
-			if (this.closing) throw new Error("Psychoscript Code is shutting down");
+			if (this.closing) throw new Error("Execution is shutting down");
 			const transition = this.switching;
 			await transition;
 			signal?.throwIfAborted();
-			if (this.closing) throw new Error("Psychoscript Code is shutting down");
+			if (this.closing) throw new Error("Execution is shutting down");
 			if (transition !== this.switching) continue;
 			this.bindContext(context);
 			if (transition === this.switching) return action();
@@ -405,9 +405,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 
 	private bindContext(context: ToolExecutionContext): void {
 		if (!context.extensionContext) {
-			throw new Error(
-				"Psychoscript Code requires an extension session context",
-			);
+			throw new Error("Execution needs a session");
 		}
 		const identity = JSON.stringify([
 			context.cwd,
@@ -415,9 +413,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 		]);
 		if (this.identity === identity) return;
 		if (this.active) {
-			throw new Error(
-				"Psychoscript Code session changed; terminate the running exec before starting this conversation",
-			);
+			throw new Error("The session changed; terminate the running exec first");
 		}
 		this.switching = this.drop().then(() => {
 			this.delegate.clear();
@@ -454,7 +450,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 			contentItems: [
 				{
 					type: "input_text",
-					text: `Psychoscript reset. All bindings cleared. ${storedKeysSummary}`,
+					text: `Reset. All bindings cleared. ${storedKeysSummary}`,
 				},
 			],
 		};

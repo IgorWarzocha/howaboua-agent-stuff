@@ -8,3 +8,4 @@
 - The task-boundary reminder now repeats every `taskBoundaryReminder` tokens (e.g. 128k, 256k, 384k) instead of firing only once per window.
 - Strengthened Notes checkpoint guidance and tool routing instructions, and updated the task-boundary reminder to require an immediate save when no checkpoint exists in the current window yet.
 - Shorter Board guidance directs agents to share findings in the relevant thread and reserve direct messages for assignments or urgent action.
+- Sharing and history errors tell the agent what to do next in plainer terms.

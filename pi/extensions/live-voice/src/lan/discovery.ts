@@ -24,10 +24,10 @@ export function createLanRemoteDiscovery(options: {
 			command: "/live-voice create",
 			configPath: options.configPath,
 			appScope:
-				"An absolute lan.customWebAppPath selects one global app in every directory; a relative path resolves from each Pi session cwd for project-specific apps.",
+				"An absolute lan.customWebAppPath selects one global app in every directory; a relative path resolves from each session’s working directory for project-specific apps.",
 			appDirectory:
-				"Create a static index.html with any CSS/JS/assets. Pi Live Voice hosts the directory; do not start another web server.",
-			pwa: "Build an installable PWA with a web manifest, app icons, and mobile metadata. Pi Live Voice already provides HTTPS.",
+				"Create a static index.html with any CSS/JS/assets. This server hosts the directory; do not start another web server.",
+			pwa: "Build an installable PWA with a web manifest, app icons, and mobile metadata. This server already provides HTTPS.",
 			activation:
 				"After writing a valid lan.customWebAppPath, refresh or open the server URL; the running server loads it without a restart.",
 			config: {
@@ -49,7 +49,7 @@ export function createLanRemoteDiscovery(options: {
 				setDraft:
 					"remote.setDraft(text) updates and synchronizes the shared draft",
 				flushDraft: "remote.flushDraft() waits for draft synchronization",
-				send: "remote.send(text?) sends the shared draft to Pi",
+				send: "remote.send(text?) sends the shared draft to the session",
 				close: "remote.close() releases browser resources",
 			},
 			audio: {
@@ -143,8 +143,8 @@ export function createLanRemoteDiscovery(options: {
 				"{ type: 'audio', mode, nativeAudio, active, busy, muted, speakerSilenced, audioBlocked, inputTooQuiet, dictationPartial, state, detail } (browser client only)",
 		},
 		rpcNotes: [
-			"RPC forwards JSON-shaped arguments to the live Pi ExtensionAPI or ExtensionContext and returns the SDK result or error.",
-			"Available context methods depend on how the server was launched; Pi remains authoritative.",
+			"RPC forwards JSON-shaped arguments to the live session’s ExtensionAPI or ExtensionContext and returns the SDK result or error.",
+			"Available context methods depend on how the server was launched; the session remains authoritative.",
 			"Callbacks, UI components, functions, and other non-JSON values cannot cross this transport.",
 		],
 	};

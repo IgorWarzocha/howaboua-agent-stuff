@@ -259,7 +259,7 @@ export class GeminiCall {
 
 	greet(handoff = false): void {
 		const text = handoff
-			? "The caller has joined this Pi session by voice. Welcome them briefly without recapping prior work."
+			? "The caller has joined this session by voice. Welcome them briefly without recapping prior work."
 			: "The call has connected. Greet the caller briefly without recapping prior context.";
 		this.hostUpdates.append(text, true, false);
 	}
@@ -275,7 +275,7 @@ export class GeminiCall {
 				},
 				meaningful,
 			);
-			if (meaningful) this.callContext.remember("Pi update", text);
+			if (meaningful) this.callContext.remember("Agent update", text);
 		} catch (error) {
 			this.effects.fail(error);
 		}

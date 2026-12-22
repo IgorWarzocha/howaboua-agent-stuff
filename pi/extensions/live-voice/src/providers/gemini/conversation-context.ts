@@ -2,7 +2,7 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { PI_CALL_INSTRUCTIONS } from "../../voice-core/gemini/conversation-context.ts";
+import { CALL_INSTRUCTIONS } from "../../voice-core/gemini/conversation-context.ts";
 import { prepareContext } from "../../shared/pcm-context.ts";
 import { readMarkdownPrompt } from "../../shared/prompt-markdown.ts";
 import {
@@ -36,7 +36,7 @@ export async function prepareGeminiConversation(
 			)
 		: undefined;
 	const instructions = [
-		PI_CALL_INSTRUCTIONS,
+		CALL_INSTRUCTIONS,
 		globalPrompt ||
 			"Speak naturally and concisely. Don't narrate tools or read updates verbatim. Share useful progress and results.",
 		projectPrompt && "# Project level instructions\n\n" + projectPrompt,

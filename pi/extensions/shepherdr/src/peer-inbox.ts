@@ -112,8 +112,7 @@ async function openInbox(
 	worker: boolean,
 ): Promise<() => Promise<void>> {
 	const sessionFile = ctx.sessionManager.getSessionFile();
-	if (!sessionFile)
-		throw new Error("Shepherdr peer delivery requires a saved Pi session");
+	if (!sessionFile) throw new Error("Peer delivery requires a saved session");
 	const core = coreIdentity(ctx);
 	if (!core) throw new Error("Peer delivery requires a Core terminal");
 	const pane = {
@@ -128,8 +127,7 @@ async function openInbox(
 		},
 	};
 	const terminalId = pane.terminal_id;
-	if (!terminalId)
-		throw new Error("Shepherdr peer receiver has no terminal identity");
+	if (!terminalId) throw new Error("Peer receiver has no terminal identity");
 	const token = randomBytes(32).toString("hex");
 	const path = peerInboxPath(sessionFile, terminalId);
 	const temporary = `${path}.${token}.tmp`;
@@ -386,7 +384,7 @@ async function openInbox(
 		});
 		const address = server.address();
 		if (!address || typeof address === "string")
-			throw new Error("Shepherdr peer receiver has no address");
+			throw new Error("Peer receiver has no address");
 		await writeFile(
 			temporary,
 			JSON.stringify({ protocol: PEER_PROTOCOL, port: address.port, token }),

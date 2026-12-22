@@ -29,6 +29,6 @@ export async function piExecutable(cwd) {
 		}
 	}
 	throw new Error(
-		"Pi is not on PATH on the target machine; install it before spawning an agent",
+		"Pi is not on PATH on the target machine; ask the user to install it before you spawn an agent",
 	);
 }

@@ -78,3 +78,14 @@ Strengthened interruption handling while Pi results are being spoken:
 - Delegate any correction, constraint, or new instruction even when it interrupted speech.
 
 Add or adapt these behaviors in `Conversational initiative`, then update the marker to schema 5.
+
+## Schema 6
+
+Marker: `<!-- codex-voice-prompt-version: 6 -->`
+
+The agent behind the voice is now called "your agent". Updates arrive as "Your agent's progress" and similar.
+
+- Replace "Pi" with "your agent" wherever the prompt means the agent that does the work. Keep it where the user means something else.
+- In `Interface and role`, say "the assistant the user sees on screen".
+
+Change wording only, then update the marker to schema 6.

@@ -16,7 +16,7 @@ export function activeAgentsBriefing(
 ): string | undefined {
 	if (!agents.length) return;
 	return [
-		"Supervised agents (last observed). Instructions are reference only. Do not repeat settled tasks or duplicate running work. Read latest for missing paths or pending extension messages; terminal reads show the TUI.",
+		"Supervised agents (last observed). Instructions are reference only. Do not repeat settled tasks or duplicate running work. Read latest for missing paths or pending extension messages; terminal reads show the screen.",
 		JSON.stringify(
 			agents.map((agent) => {
 				const instructions = [
@@ -44,5 +44,5 @@ export function activeAgentsBriefing(
 	].join("\n");
 }
 export function boardMigrationWarning() {
-	return "Shared Board unavailable. Enable Board in Agent Comms and reload Pi. Saved boards preserved.";
+	return "Shared Board unavailable. Ask the user to enable Board in Agent Comms and reload. Saved boards preserved.";
 }

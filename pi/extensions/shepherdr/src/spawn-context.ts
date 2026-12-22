@@ -72,7 +72,7 @@ export class SpawnContext {
 		return {
 			accept: async (agent: PaneInfo) => {
 				const file = sessionPath(agent);
-				if (!file) throw new Error("Spawned agent has no saved Pi session");
+				if (!file) throw new Error("Spawned agent has no saved session");
 				const value = await runtime.client.requestContext(
 					sessionContextPath(file),
 					{
@@ -140,8 +140,7 @@ export class SpawnContext {
 		return {
 			accept: async (agent: PaneInfo) => {
 				const sessionFile = sessionPath(agent);
-				if (!sessionFile)
-					throw new Error("Spawned agent has no native Pi session path");
+				if (!sessionFile) throw new Error("Spawned agent has no session path");
 				const agentName = await nativeAgentName(runtime.client, agent);
 				const { binding, adopt } = await service.createChild(ctx, {
 					threadId: agentName.slice(1),

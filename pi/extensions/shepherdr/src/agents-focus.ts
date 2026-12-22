@@ -40,7 +40,7 @@ export async function focusAgent(
 		throw new Error("Focus return needs a saved source session");
 	const panel = await resolvePiAgent(runtime.client, target);
 	if (runtime.local && panel.terminal_id === source.terminal_id)
-		throw new Error("Already in this Pi session");
+		throw new Error("Already in this session");
 	if (
 		!sessionPath(panel) ||
 		panel.launch_pending ||
@@ -169,7 +169,7 @@ export async function acceptFocus(
 	}
 	if (!routes.length)
 		throw new Error(
-			"No return route. In the destination Pi session, type /herdr. Add the source machine under Connections if it is missing, then select Status → Refresh and reconnect and retry.",
+			"No return route. In the destination session, type /herdr. Add the source machine under Connections if it is missing, then select Status → Refresh and reconnect and retry.",
 		);
 	const machine = routes.includes("local") ? "local" : routes[0]!;
 	const tools = pi.getActiveTools();

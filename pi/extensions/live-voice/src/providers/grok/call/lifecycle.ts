@@ -157,7 +157,7 @@ export class GrokCall {
 		arrival?.signal.removeEventListener("abort", cancelArrival);
 		if (arrival)
 			session.context(
-				"The caller has just been put through to this Pi session. Greet them briefly with a distinct welcome to this session; do not recap prior work or start an agent task.",
+				"The caller has just been put through to this session. Greet them briefly with a distinct welcome to this session; do not recap prior work or start an agent task.",
 			);
 		this.effects.lifecycle(ctx, "started");
 		this.announced = true;

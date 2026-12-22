@@ -199,7 +199,7 @@ export default defineFacet((host, _self) => {
 
 			return {
 				description:
-					"Structured user questions and handoffs via Pi Roam's native Inbox.",
+					"Ask the user structured questions, or hand them a manual step.",
 				tools: [askTool],
 				hooks: enabled.grill || enabled.fold ? [commands] : [],
 				again,

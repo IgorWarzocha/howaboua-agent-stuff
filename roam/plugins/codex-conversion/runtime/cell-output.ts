@@ -25,7 +25,7 @@ export class CellOutput {
 			});
 			this.#blocks.push({
 				type: "text",
-				text: "[Tool audio requires GPT-6.3 Astra via Howaboua Codex.]",
+				text: "[Audio you can’t hear on this model.]",
 			});
 		},
 	});

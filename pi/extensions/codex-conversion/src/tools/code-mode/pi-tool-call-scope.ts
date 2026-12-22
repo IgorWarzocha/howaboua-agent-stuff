@@ -51,7 +51,7 @@ export class PiToolCallScope {
 	): ReturnType<ExecuteTool> | undefined {
 		if (!this.accepting) return undefined;
 		if (typeof this.context.executeTool !== "function")
-			throw new Error("Pi nested tool execution is unavailable");
+			throw new Error("Tools are unavailable from code");
 		const signals = [this.signal, options?.signal].filter(
 			(signal): signal is AbortSignal => Boolean(signal),
 		);

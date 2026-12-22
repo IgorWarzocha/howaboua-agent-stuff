@@ -5,7 +5,11 @@ import type { Provider } from "@earendil-works/pi-roam/v1";
 
 type Transcript = Parameters<Provider["stream"]>[1];
 type Clip = { contentIndex: number; audio_url: string };
-const marker = "[Tool audio requires GPT-6.3 Astra via Howaboua Codex.]";
+// The second is in conversations saved before the wording changed.
+const markers = new Set([
+	"[Audio you can’t hear on this model.]",
+	"[Tool audio requires GPT-6.3 Astra via Howaboua Codex.]",
+]);
 function record(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -119,7 +123,7 @@ export function projectToolAudio(
 		const output = content.map((b, index) => {
 			if (b.type === "image") return images[image++];
 			const url = slots.get(index);
-			if (b.text !== marker || !url)
+			if (!markers.has(b.text) || !url)
 				return { type: "input_text", text: b.text };
 			return { type: "input_audio", audio_url: url };
 		});

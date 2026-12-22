@@ -12,3 +12,4 @@
 - See errors and running cells first when a cell prints a lot. Set `max_output_tokens` to control how much comes back.
 - The agent can look up what each Roam tool does, not just its arguments.
 - When the model can’t view an image, the agent tells you which setting to change.
+- The agent no longer gets a description of the software it runs in, just what it can do.

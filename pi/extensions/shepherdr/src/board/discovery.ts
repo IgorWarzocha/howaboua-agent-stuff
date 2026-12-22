@@ -18,7 +18,7 @@ export function discoverBoard(
 				if (!claim || typeof claim !== "object" || !("runtime" in claim)) {
 					failed(
 						new Error(
-							"Shared Board unavailable. Update Agent Comms and reload Pi.",
+							"Shared Board unavailable. Ask the user to update Agent Comms and reload.",
 						),
 					);
 					return;
@@ -46,7 +46,7 @@ export function discoverBoard(
 							!(runtime.active instanceof Map)
 						) {
 							throw new Error(
-								"Shared Board unavailable. Update Agent Comms and reload Pi.",
+								"Shared Board unavailable. Ask the user to update Agent Comms and reload.",
 							);
 						}
 						attach(runtime as BoardRuntime);

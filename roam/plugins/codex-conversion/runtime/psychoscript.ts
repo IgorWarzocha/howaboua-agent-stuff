@@ -110,7 +110,7 @@ export interface PsychoscriptController {
 }
 
 const OUT_OF_SCOPE_MESSAGE =
-	"Execution is outside the active PCC model scope for this model. Adjust PCC model scope to enable it.";
+	"You can’t run code on this model. The user can allow it under PCC model scope.";
 
 type ProviderLookup = {
 	getProviderType: (id: string) => string | undefined;
@@ -229,7 +229,7 @@ export function createPsychoscriptController(
 	}) => {
 		const { state, slot, code, yieldMs, api, context } = params;
 		await ensureWarm();
-		if (state.stopped) throw new Error("Code Mode session closed");
+		if (state.stopped) throw new Error("Execution session closed");
 		context.abortSignal?.throwIfAborted();
 		if (slot.activeCell)
 			throw new Error("A cell is still running; wait for it or stop it first.");
@@ -466,7 +466,7 @@ export function createPsychoscriptController(
 							output: [
 								{
 									type: "text" as const,
-									text: `Code Mode reset. All bindings cleared. ${summary}`,
+									text: `Reset. All bindings cleared. ${summary}`,
 								},
 							],
 							structuredOutput: { reset: true, summary } as JsonValue,

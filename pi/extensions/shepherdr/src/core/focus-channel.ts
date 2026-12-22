@@ -50,7 +50,7 @@ export async function openCoreFocusChannel(
 		expected.agent_session?.kind !== "path"
 	)
 		throw new Error(
-			"Resolve an exact remote Pi terminal and saved session before focus",
+			"Resolve an exact remote terminal and saved session before focus",
 		);
 	options.signal?.throwIfAborted();
 	const { helper, modules } = await helperSources();

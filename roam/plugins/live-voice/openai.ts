@@ -131,7 +131,7 @@ function conversation(
 					message: "Could not confirm delivery to Pi. Check the conversation.",
 				});
 				outcome(
-					"Delivery to Pi is unconfirmed. Ask the caller to check the conversation. Do not resubmit.",
+					"Your agent may not have the request. Ask the caller to check the conversation. Do not resubmit.",
 					delegationId,
 				);
 			});

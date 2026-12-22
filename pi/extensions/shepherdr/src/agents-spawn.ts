@@ -164,7 +164,7 @@ export async function spawnAgent(
 			boardShared = await boardBinding?.accept(started.agent);
 			if (boardThreadId !== undefined && !boardShared?.agentName)
 				throw new Error(
-					"Worker cannot read the thread. Enable Board in Agent Comms on the target and reload Pi",
+					"Worker cannot read the thread. Ask the user to enable Board in Agent Comms on the target and reload it",
 				);
 			shared = await sharing?.accept(started.agent);
 			attributedMessage.context += `\n${await sharedContext.peerReplyContext(ctx, runtime, started.agent, signal)}`;

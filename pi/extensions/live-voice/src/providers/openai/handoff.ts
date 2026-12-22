@@ -176,8 +176,7 @@ export class OpenAIVoiceHandoffController {
 
 	private reserve(): { ctx: ExtensionContext; reservation: object } {
 		const ctx = this.getContext();
-		if (!ctx)
-			throw new Error("This Pi session is not ready for voice transfer");
+		if (!ctx) throw new Error("This session is not ready for voice transfer");
 		if (this.pending) throw new Error("A voice transfer is already preparing");
 		const reservation = {};
 		this.pending = reservation;

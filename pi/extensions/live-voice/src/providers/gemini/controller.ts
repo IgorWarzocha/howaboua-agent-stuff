@@ -327,7 +327,7 @@ export class GeminiController implements HandoffController {
 	async sendText(ctx: ExtensionContext, text: string): Promise<void> {
 		if (this.transferred) return this.transferred.sendText(text);
 		this.call?.conversation.context(
-			"Already delivered to Pi, do not delegate this:\n" + text,
+			"Your agent already has this, do not delegate it:\n" + text,
 			false,
 		);
 		this.pi.sendUserMessage(

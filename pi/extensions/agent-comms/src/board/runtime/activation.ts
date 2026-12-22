@@ -78,7 +78,7 @@ export async function activateBoard(pi: ExtensionAPI, runtime: BoardRuntime) {
 			error.code === "ERR_PACKAGE_PATH_NOT_EXPORTED"
 		)
 			throw new Error(
-				"Update Codex Conversion to use its Code and Notebook board tools",
+				"Board tools need a newer Codex Conversion. Ask the user to update it.",
 				{ cause: error },
 			);
 	}

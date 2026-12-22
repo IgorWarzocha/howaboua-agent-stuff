@@ -1,5 +1,5 @@
 import {
-	CONNECTED_PI_RUNTIME_CONTRACT,
+	CONNECTED_AGENT_CONTRACT,
 	readCodexVoicePromptSchemaVersion,
 } from "../../voice-core/openai/system-prompt.ts";
 import { readFileSync } from "node:fs";
@@ -73,7 +73,7 @@ export function loadCodexVoiceSystemPrompt(
 	projectPromptPath?: string,
 ): string {
 	const prompt = readMarkdownPrompt(promptPath, "Codex voice prompt", false)!;
-	const connectedPrompt = `${CONNECTED_PI_RUNTIME_CONTRACT}\n\n${prompt}`;
+	const connectedPrompt = `${CONNECTED_AGENT_CONTRACT}\n\n${prompt}`;
 	if (!projectPromptPath) return connectedPrompt;
 	const projectPrompt = readMarkdownPrompt(
 		projectPromptPath,

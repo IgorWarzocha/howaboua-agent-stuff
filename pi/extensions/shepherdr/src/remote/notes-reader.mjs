@@ -3,9 +3,9 @@ import { pathToFileURL } from "node:url";
 
 const packages = ["@howaboua/pi-agent-comms", "@howaboua/pi-notes-compaction"];
 export const NOTES_READER_UNAVAILABLE =
-	"Saved Notes unavailable. Install Agent Comms alongside Shepherdr, then reload Pi.";
+	"Saved Notes unavailable. Ask the user to install Agent Comms, then reload.";
 const INVALID_READER =
-	"Saved Notes unavailable. Update the Notes extension and reload Pi.";
+	"Saved Notes unavailable. Ask the user to update the Notes extension and reload.";
 
 /** Public Node-only readers have no event API. Resolve only on their optional boundary.
  * @param {"saved-session" | "saved-session-index"} name

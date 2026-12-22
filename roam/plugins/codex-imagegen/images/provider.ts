@@ -145,7 +145,7 @@ export function imageProvider() {
 		const target = pickCodexProvider(heldProviders, callingProviderId);
 		if (!target) {
 			throw new Error(
-				"Codex-compatible OAuth provider unavailable. Connect OpenAI Codex or Howaboua Codex in Settings, or switch Imagegen access to OpenAI API. No OpenAI API request sent.",
+				"Codex-compatible OAuth provider unavailable. Ask the user to connect OpenAI Codex or Howaboua Codex in Settings, or switch Imagegen access to OpenAI API. No OpenAI API request sent.",
 			);
 		}
 		const auth = await authorizeProvider(target, context);

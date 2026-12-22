@@ -87,7 +87,7 @@ export class GrokTurnSequencer {
 			this.ready = true;
 			if (context)
 				this.context(
-					`Prior Pi conversation, for continuity only:\n${context}`,
+					`Earlier conversation, for continuity only:\n${context}`,
 					false,
 				);
 			for (const pcm of this.earlyAudio) this.appendAudio(pcm);

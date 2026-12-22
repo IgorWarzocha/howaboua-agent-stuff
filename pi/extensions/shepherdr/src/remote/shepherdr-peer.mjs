@@ -218,7 +218,7 @@ export async function resolvePeerReceiver(request, expected) {
 			expected.agent_session.value !== sessionFile)
 	) {
 		throw deliveryError(
-			"Target Pi session changed or isn't ready. Resolve it again",
+			"Target session changed or isn't ready. Resolve it again",
 			true,
 		);
 	}
@@ -230,8 +230,8 @@ export async function resolvePeerReceiver(request, expected) {
 	} catch (error) {
 		throw deliveryError(
 			isMissing(error)
-				? "No target receiver. Update and reload Shepherdr in the target Pi session"
-				: `Could not read target Shepherdr receiver: ${error instanceof Error ? error.message : String(error)}`,
+				? "No target receiver. Ask the user to update and reload the target session"
+				: `Could not read the target’s receiver: ${error instanceof Error ? error.message : String(error)}`,
 			true,
 		);
 	}
@@ -244,7 +244,7 @@ export async function resolvePeerReceiver(request, expected) {
 		!/^[a-f0-9]{64}$/.test(descriptor.token)
 	) {
 		throw deliveryError(
-			"Target Shepherdr receiver is invalid; reload the target Pi session",
+			"The target’s receiver is invalid; ask the user to reload that session",
 			true,
 		);
 	}
@@ -300,7 +300,7 @@ function deliverPeerFrame(
 				deliveryError(
 					attempted
 						? "Peer delivery unconfirmed. Inspect the target before retrying"
-						: "Target Shepherdr receiver is unavailable; reload the target Pi session",
+						: "The target’s receiver is unavailable; ask the user to reload that session",
 					!attempted,
 				),
 			);
@@ -317,7 +317,7 @@ function deliverPeerFrame(
 				(error) =>
 					finish(
 						deliveryError(
-							`Pi exited; pane close failed: ${error instanceof Error ? error.message : String(error)}`,
+							`Agent exited; pane close failed: ${error instanceof Error ? error.message : String(error)}`,
 							false,
 						),
 					),

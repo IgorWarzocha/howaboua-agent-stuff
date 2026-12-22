@@ -11,3 +11,4 @@
 - Turn on **Live handoff audio** to send Astra your latest spoken turn alongside the transcript when Codex Live or GPT Live (API) hands a task to Pi. Clips are limited to five minutes and follow your recording retention setting. Off by default.
 - Gemini now uses `gemini-live-1` for conversations and `gemini-transcribe-live-1` for dictation.
 - Turn on **Smart dictation** to clean up and format new recordings. **Custom vocabulary** helps Gemini recognise names and phrases in calls and dictation. Add one term per line to `pi-live-voice-vocabulary.txt` in the Pi agent directory. Both options start off.
+- The voice assistant is now told about “your agent” instead of Pi, so it is less likely to mention Pi to you. If you customised `REALTIME-SYSTEM-PROMPT.md`, see schema 6 in its changelog.

@@ -222,7 +222,7 @@ function forwardUpdate(
 		case "agent":
 		case "conversation":
 			session.announce?.(
-				"Briefly relay this agent’s update to the user. Pi has it too.\n\nAgent: " +
+				"Briefly relay this agent’s update to the user. Your own agent has it too.\n\nAgent: " +
 					author.name +
 					"\n\n" +
 					bounded(text),

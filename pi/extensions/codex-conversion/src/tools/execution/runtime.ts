@@ -286,7 +286,7 @@ export class SharedCodeModeRuntime {
 				return kind;
 			default:
 				throw new Error(
-					"Unsupported Code execution mode. Reload Pi and choose a supported mode.",
+					"This execution mode is not supported. Ask the user to reload and choose another.",
 				);
 		}
 	}
@@ -372,7 +372,9 @@ export class SharedCodeModeRuntime {
 			?.executionClientOptions?.(ctx);
 		if (!options)
 			return Promise.reject(
-				new Error("Execution settings are unavailable. Reload Pi and retry."),
+				new Error(
+					"Execution settings are unavailable. Ask the user to reload, then retry.",
+				),
 			);
 		const key = JSON.stringify([
 			kind,
@@ -440,7 +442,7 @@ export class SharedCodeModeRuntime {
 	): Promise<{ content: string; reset: boolean }> {
 		const kind = this.executionKind(ctx);
 		if (!isCodeBindingsExecutionMode(kind))
-			throw new Error("Binding status requires VM Code or Psychoscript Code");
+			throw new Error("Binding status is unavailable in this mode");
 		const client = await this.getRuntimeClient(ctx, kind);
 		if (!client.bindingInventory) throw new Error("Binding status unavailable");
 		const inventory = await client.bindingInventory({
@@ -465,9 +467,7 @@ export class SharedCodeModeRuntime {
 	): Promise<NotebookControlResult> {
 		const kind = this.executionKind(context.extensionContext);
 		if (!isNotebookExecutionMode(kind)) {
-			throw new Error(
-				"Notebook controls require TS Notebook or Psychoscript Notebook",
-			);
+			throw new Error("Notebook controls are unavailable in this mode");
 		}
 		const client = await this.getRuntimeClient(context.extensionContext, kind);
 		if (!client.controlNotebook)

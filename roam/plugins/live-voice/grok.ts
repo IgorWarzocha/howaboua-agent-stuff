@@ -68,7 +68,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 				} catch {
 					// Tool errors go to xAI, not just to the caller.
 					throw new Error(
-						"Pi could not confirm task submission. Check the conversation.",
+						"Your agent may not have the task. Ask the caller to check the conversation.",
 					);
 				}
 			},
@@ -144,10 +144,11 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 		},
 		announce: (text) => update(text, true),
 		progress(text, reasoning) {
-			if (text) update("Pi assistant progress ending:\n" + text, true);
+			if (text) update("Your agent’s progress update:\n" + text, true);
 			else if (reasoning)
 				update(
-					"Pi progress summary, not a completed result:\n" + reasoning,
+					"Your agent’s progress summary, not a completed result:\n" +
+						reasoning,
 					true,
 				);
 		},

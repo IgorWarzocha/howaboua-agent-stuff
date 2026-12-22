@@ -40,9 +40,7 @@ export class DiskSessionStore implements SessionStore {
 
 	async put(bytes: Uint8Array): Promise<string> {
 		if (bytes.byteLength > MAX_BLOB_BYTES) {
-			throw new Error(
-				`Psychoscript store blob exceeds limit (${bytes.byteLength} bytes)`,
-			);
+			throw new Error(`Stored value exceeds limit (${bytes.byteLength} bytes)`);
 		}
 		const key = createHash("sha256").update(bytes).digest("hex").slice(0, 32);
 		const filePath = this.blobPath(key);
@@ -63,7 +61,7 @@ export class DiskSessionStore implements SessionStore {
 
 	async get(key: string): Promise<Uint8Array> {
 		if (!/^[a-f0-9]{16,64}$/.test(key)) {
-			throw new Error(`Invalid Psychoscript store key: ${key}`);
+			throw new Error(`Invalid store key: ${key}`);
 		}
 		const buf = await readFile(this.blobPath(key));
 		this.reads++;
@@ -90,7 +88,7 @@ export class DiskSessionStore implements SessionStore {
 		}
 		if (keep.size)
 			throw new Error(
-				"Missing offloaded Psychoscript data; cannot publish this checkpoint.",
+				"Missing offloaded data; cannot publish this checkpoint.",
 			);
 	}
 
@@ -180,7 +178,7 @@ export class PsychoscriptNotebookStorage {
 				await readFile(this.sessionMetaPath(sessionKey), "utf8"),
 			) as Partial<NotebookMeta>;
 			if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-				throw new SyntaxError("Invalid Psychoscript checkpoint metadata");
+				throw new SyntaxError("Invalid checkpoint metadata");
 			}
 			return {
 				pinned: Array.isArray(raw.pinned)

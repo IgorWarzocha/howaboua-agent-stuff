@@ -548,7 +548,7 @@ export async function readSessionHeader(path) {
 					!header["cwd"]
 				)
 					throw new Error(
-						"Saved worker has no valid Pi session header; open its saved session manually",
+						"Saved worker has no valid session header; open its saved session manually",
 					);
 				return { id: header["id"], cwd: header["cwd"] };
 			}

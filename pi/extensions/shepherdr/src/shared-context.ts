@@ -240,7 +240,7 @@ export class SharedAgentContext {
 			);
 			if (count > 1)
 				throw new Error(
-					`Multiple shared agents use ${request.agentName}; start sessions with distinct Pi IDs`,
+					`Multiple shared agents use ${request.agentName}; start sessions with distinct IDs`,
 				);
 		}
 		if (
@@ -322,7 +322,7 @@ export class SharedAgentContext {
 			const count = matches.reduce((total, match) => total + match.count, 0);
 			if (count > 1)
 				throw new Error(
-					`Multiple shared agents use ${request.agentName}; start sessions with distinct Pi IDs`,
+					`Multiple shared agents use ${request.agentName}; start sessions with distinct IDs`,
 				);
 			const match = matches.find((candidate) => candidate.count === 1);
 			if (match)

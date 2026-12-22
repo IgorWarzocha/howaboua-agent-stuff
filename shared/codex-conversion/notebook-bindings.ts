@@ -58,15 +58,13 @@ export function bindingStatus(
 		if (pinned.has(b.name)) tags.push("pinned");
 		return `- ${b.name} (${tags.join(", ")}): ${b.preview}`;
 	});
-	const header = `Psychoscript Notebook: ${all.length} bindings (${pinnedCount} pinned, ${offloaded} offloaded to disk)${active.length ? `, ${active.length} active cells` : ""}`;
+	const header = `Notebook: ${all.length} bindings (${pinnedCount} pinned, ${offloaded} offloaded to disk)${active.length ? `, ${active.length} active cells` : ""}`;
 	const startupStatus =
 		all.length === 0
-			? "Psychoscript Notebook bindings: none"
-			: `Psychoscript Notebook bindings: ${all.map((b) => `${b.name}${!b.loaded ? " [disk]" : ""}${pinned.has(b.name) ? " [pin]" : ""}`).join(", ")}`;
+			? "Notebook bindings: none"
+			: `Notebook bindings: ${all.map((b) => `${b.name}${!b.loaded ? " [disk]" : ""}${pinned.has(b.name) ? " [pin]" : ""}`).join(", ")}`;
 	const restoredNotice =
-		restored > 0
-			? `Restored ${restored} Psychoscript bindings from checkpoint`
-			: undefined;
+		restored > 0 ? `Restored ${restored} bindings from checkpoint` : undefined;
 	return {
 		message: lines.length ? `${header}\n${lines.join("\n")}` : header,
 		details: {
@@ -138,8 +136,7 @@ export function notebookDiagnostics(
 		rssMiB: Math.round((mem.rss / 1048576) * 10) / 10,
 	};
 	return {
-		message:
-			"Psychoscript Notebook diagnostics:\n" + JSON.stringify(info, null, 2),
+		message: "Notebook diagnostics:\n" + JSON.stringify(info, null, 2),
 		details: { action: "diagnostics", ...info },
 	};
 }
@@ -160,7 +157,7 @@ export function assertPsychoscriptPin(
 ) {
 	if (request.hook !== undefined || request.checkpoint !== undefined)
 		throw new Error(
-			"Psychoscript Notebook does not support pin hooks or custom checkpoint helpers; supported bindings snapshot automatically.",
+			"Pin hooks and custom checkpoint helpers are not supported here. Supported bindings are saved automatically.",
 		);
 }
 

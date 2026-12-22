@@ -196,9 +196,7 @@ export function registerNotebookTool(
 			ctx,
 		) {
 			if (!isNotebookExecutionMode(runtime.executionKind(ctx)))
-				throw new Error(
-					"Notebook controls require TS Notebook or Psychoscript Notebook",
-				);
+				throw new Error("Notebook controls are unavailable in this mode");
 			const action = parseNotebookInput(params.input);
 			if (action === undefined || notebookDiscovery.check(action))
 				return {

@@ -184,8 +184,7 @@ export class PcmHandoffManager<Config, Prepared extends { context: string }> {
 
 	private reserve(): { ctx: ExtensionContext; reservation: object } {
 		const ctx = this.currentContext();
-		if (!ctx)
-			throw new Error("This Pi session is not ready for voice transfer");
+		if (!ctx) throw new Error("This session is not ready for voice transfer");
 		if (this.pending || this.isBusyFn())
 			throw new Error("Voice or dictation is already preparing");
 		const reservation = {};

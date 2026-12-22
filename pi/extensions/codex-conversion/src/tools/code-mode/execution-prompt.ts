@@ -254,8 +254,8 @@ export function prepareCodeModeToolsPrompt(
 		customizationGuidance: () =>
 			documentationPath && isEnabled()
 				? heavySystemPromptOverwrite
-					? `exec custom tools→read ${documentationPath}, not Pi docs`
-					: `For exec custom tools, read ${documentationPath} instead of the Pi documentation`
+					? `exec custom tools→read ${documentationPath} first`
+					: `For exec custom tools, read ${documentationPath} rather than other documentation`
 				: "",
 	});
 	const section = buildCodeModeToolsPrompt(

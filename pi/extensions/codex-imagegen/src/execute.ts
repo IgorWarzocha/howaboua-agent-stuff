@@ -98,7 +98,7 @@ export async function generateImageArtifacts(
 		const key = await ctx.modelRegistry.getApiKeyForProvider("openai");
 		if (!key)
 			throw new Error(
-				"OpenAI API credentials unavailable. Configure the openai provider in Pi or choose Codex access in /imagegen.",
+				"OpenAI API credentials unavailable. Ask the user to configure the openai provider or choose Codex access in /imagegen.",
 			);
 		headers = new Headers({
 			authorization: "Bearer " + key,
@@ -126,7 +126,7 @@ export async function generateImageArtifacts(
 			provider.authProvider === "openai-codex"
 				? codexLoginDiagnostic(true)
 				: settings.access === "openai"
-					? "OpenAI API access rejected. Check openai credentials and image model access in Pi. No Codex request sent."
+					? "OpenAI API access rejected. Ask the user to check their openai credentials and image model access. No Codex request sent."
 					: "Image generation access rejected. Ask the user to check configured provider access.",
 	);
 	const usage = imagegenUsage(

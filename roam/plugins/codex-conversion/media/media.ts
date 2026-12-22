@@ -47,7 +47,8 @@ type MediaResolution = "low" | "medium" | "high" | "original";
 const AUDIO_SLICE_LIMIT_BYTES = 128 * 1024 * 1024;
 const VIDEO_INPUT_LIMIT_BYTES = 256 * 1024 * 1024;
 const AUDIO_OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
-const AUDIO_UNAVAILABLE = "Audio requires GPT-6.3 Astra via Howaboua Codex.";
+const AUDIO_UNAVAILABLE =
+	"You can’t hear audio on this model. Only GPT-6.3 Astra through Howaboua Codex can.";
 
 const IMAGE_EXTS = new Map<string, string>([
 	[".png", "image/png"],
@@ -96,7 +97,7 @@ const mediaParameters = obj({
 });
 
 const OUT_OF_SCOPE_MEDIA_MESSAGE =
-	"view_media is outside the active PCC model scope for this model. Adjust PCC model scope to enable it.";
+	"You can’t use view_media on this model. The user can allow it under PCC model scope.";
 
 function fileExt(path: string): string {
 	const name = path.slice(

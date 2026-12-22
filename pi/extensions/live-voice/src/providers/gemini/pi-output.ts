@@ -103,11 +103,13 @@ export class GeminiPiOutput {
 				.trim();
 			if (!text) return;
 			if (message.stopReason === "toolUse")
-				conversation.background("Pi progress, background only:\n" + text);
+				conversation.background(
+					"Your agent's progress, background only:\n" + text,
+				);
 			else if (message.stopReason === "stop") conversation.outcome(text);
 			else
 				conversation.background(
-					"Incomplete Pi reply, background only:\n" + text,
+					"Your agent's incomplete reply, background only:\n" + text,
 				);
 		} finally {
 			this.start();
@@ -123,7 +125,7 @@ export class GeminiPiOutput {
 	private sendSummary(conversation: ConversationOutput, summary: string): void {
 		if (summary.trim())
 			conversation.background(
-				"Pi reasoning summary, background only:\n" + summary,
+				"Your agent's reasoning summary, background only:\n" + summary,
 			);
 	}
 }

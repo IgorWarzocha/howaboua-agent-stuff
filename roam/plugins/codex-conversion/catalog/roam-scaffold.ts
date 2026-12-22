@@ -73,16 +73,18 @@ function identity(value: string, compact: boolean, references: References) {
 	const paths = code === undefined ? undefined : sourcePaths(code, compact);
 	if (code !== undefined && !paths) return;
 	const base = compact
-		? "You’re Pi, Roam agent. Pi also means the person’s own server running Pi Roam (Earendil Inc.). People + agents share workspace sessions. Plugins supply apps, thing kinds, tools, machines, models."
-		: "You are Pi, the agent of Pi Roam, Earendil Inc.’s experimental agentic operating system and platform. Pi also names the person’s installation. You run on their own server on their machine. People and agents work in sessions inside workspaces. Plugins provide everything beyond the base: apps, kinds of things, tools, machines and models.";
+		? "You work on the person’s own server. People + agents share workspace sessions. Plugins supply apps, thing kinds, tools, machines, models."
+		: "You work on the person’s own server, on their machine. People and agents work in sessions inside workspaces. Plugins provide everything beyond the base: apps, kinds of things, tools, machines and models.";
 	const start =
 		references?.("pi__docs__tools__read", 'doc:"pi:pi-roam"') ??
 		"pi__docs__tools, starting at pi:pi-roam";
 	const docs =
 		id === stock.identity
 			? compact
-				? " Pi/Roam/plugin questions: " + start + " first; never guess."
-				: " For questions about Pi, Roam or plugins, consult " +
+				? " Questions about this server, its apps or plugins: " +
+					start +
+					" first; never guess."
+				: " For questions about this server, its apps or its plugins, consult " +
 					start +
 					" rather than guessing."
 			: "";

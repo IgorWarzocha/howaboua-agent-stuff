@@ -157,7 +157,7 @@ export interface RealtimeInitialMessageItem {
 	}>;
 }
 const VOICE_STARTUP_CONTEXT_HEADER =
-	"Earlier Pi conversation, possibly summarized. Use as background; do not repeat unless relevant.";
+	"Earlier conversation, possibly summarized. Use as background; do not repeat unless relevant.";
 export function renderVoiceStartupContext(summary: string): string {
 	return `${VOICE_STARTUP_CONTEXT_HEADER}\n<startup_context>\n${summary}\n</startup_context>`;
 }

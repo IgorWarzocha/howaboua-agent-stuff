@@ -275,7 +275,7 @@ export default defineFacet((host, self) => {
 									.then((summary) => {
 										if (summary)
 											active()?.background?.(
-												"Updated Pi continuity summary, background only:\n" +
+												"Updated summary of the conversation, background only:\n" +
 													summary,
 											);
 									})

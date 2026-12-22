@@ -7,7 +7,7 @@ import type {
 import { readExtensionCommands } from "./command-config.js";
 
 const builtins = {
-	quit: "Shut down Pi and close its pane",
+	quit: "Shut down the agent and close its pane",
 	model: "Set model: /model provider/model-id",
 	thinking: "Set thinking: /thinking off|minimal|low|medium|high|xhigh",
 	name: "Set session name: /name name",
@@ -76,8 +76,7 @@ export function createPeerCommands(pi: ExtensionAPI) {
 		submitBuiltin,
 		queueSelf(text: string, ctx: ExtensionContext) {
 			const [name, args] = parseCommand(text);
-			if (name === "quit")
-				throw new Error("Cannot quit the current Pi session");
+			if (name === "quit") throw new Error("You can’t quit your own session");
 			if (afterTurn)
 				throw new Error("A command is already queued for this turn");
 			if (Object.hasOwn(builtins, name)) {

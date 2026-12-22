@@ -63,7 +63,7 @@ export function createPiCodeModeBridge(pi: ExtensionAPI): {
 							: undefined,
 						async invoke(input, context, signal) {
 							if (!context.executeTool)
-								throw new Error("Pi nested tool executor is unavailable");
+								throw new Error("Tools are unavailable from code");
 							// The Code host serializes omitted arguments as null; preserve schema-valid nulls.
 							const empty =
 								input === undefined ||

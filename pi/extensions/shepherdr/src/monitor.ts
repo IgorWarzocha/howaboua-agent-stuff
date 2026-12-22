@@ -160,7 +160,7 @@ export class AgentMonitor {
 		reportSettled: boolean,
 	): Promise<MonitoredAgent> {
 		if (panel.pane_id === this.selfPaneId) {
-			throw new Error("refusing to monitor the controlling Pi session");
+			throw new Error("You can’t monitor your own session");
 		}
 		const reply = await this.settlements.latest(panel);
 		const { record, reportCurrent } = this.state.watch(

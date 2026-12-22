@@ -13,7 +13,7 @@ export function functionDeclarations(
 		{
 			name: "send_task",
 			description:
-				"Delegate to Pi; include user intent, constraints and approval requirements",
+				"Give your agent a task; include user intent, constraints and approval requirements",
 			parametersJsonSchema: {
 				type: "object",
 				properties: { request: { type: "string" } },

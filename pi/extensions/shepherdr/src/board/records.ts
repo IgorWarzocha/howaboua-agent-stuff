@@ -140,7 +140,7 @@ export function binding(ctx: ExtensionContext): BoardBinding {
 function assertSessionIdentity(...ids: string[]) {
 	if (ids.includes("root"))
 		throw new Error(
-			"Pi session ID root conflicts with the legacy /root reference; start a session with another ID",
+			"Session ID root conflicts with the legacy /root reference; start a session with another ID",
 		);
 }
 export function saveBinding(pi: ExtensionAPI, value: BoardBinding) {

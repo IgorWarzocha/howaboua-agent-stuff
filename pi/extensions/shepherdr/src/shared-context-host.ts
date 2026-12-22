@@ -65,7 +65,7 @@ function savedContextLoader(fleet: AgentFleet): SavedSessionLoader {
 				if (!locations.length && unavailable.length)
 					throw Object.assign(
 						new Error(
-							`Saved session search unavailable on ${unavailable.join(", ")}. Reconnect and check Pi session storage access, then retry.`,
+							`Saved session search unavailable on ${unavailable.join(", ")}. Reconnect and check session storage access, then retry.`,
 						),
 						{ code: "SAVED_SESSION_UNAVAILABLE" },
 					);

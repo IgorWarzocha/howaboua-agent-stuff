@@ -25,6 +25,6 @@ export function assertProfileName(name: string, kind: "profile" | "candidate") {
 export function assertRestorable(snapshot: Snapshot) {
 	if (snapshot.records.some(({ t }) => t === "Lost" || t === "LostNative"))
 		throw new Error(
-			"Checkpoint not saved: live-only Psychoscript values or host functions cannot be restored. Release them or replace them with data and retry.",
+			"Checkpoint not saved: live-only values or host functions cannot be restored. Release them or replace them with data and retry.",
 		);
 }

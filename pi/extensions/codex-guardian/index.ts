@@ -384,7 +384,7 @@ export default async function guardian(
 			return {
 				block: true,
 				reason:
-					"Guardian blocked this action: Code/Notebook preflight is unavailable. Ask the user to install or update Pi Codex Conversion, then retry.",
+					"Blocked: this call could not be reviewed before running. Ask the user to install or update Pi Codex Conversion, then retry.",
 			};
 		return admit(
 			{

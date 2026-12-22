@@ -7,7 +7,7 @@ import {
 } from "./saved-history-transfer.mjs";
 
 const NOTES_UNAVAILABLE =
-	"Saved Notes unavailable. Install Agent Comms alongside Shepherdr on the controller, then reload Pi.";
+	"Saved Notes unavailable. Ask the user to install Agent Comms on the controller, then reload.";
 
 /** Operations that need the selected Core's filesystem or authenticated Pi peers. */
 export async function serve(input, send, fail) {

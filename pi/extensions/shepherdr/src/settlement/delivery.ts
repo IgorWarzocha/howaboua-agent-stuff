@@ -61,7 +61,7 @@ export class SettlementDelivery {
 	stop() {
 		for (const claim of this.claims.values()) {
 			claim.waiter?.cleanup();
-			claim.waiter?.reject(new Error("Shepherdr monitor stopped"));
+			claim.waiter?.reject(new Error("Monitoring stopped"));
 		}
 		this.claims.clear();
 	}
@@ -84,7 +84,7 @@ export class SettlementDelivery {
 				reject(
 					signal.reason instanceof Error
 						? signal.reason
-						: new Error("Shepherdr wait aborted"),
+						: new Error("Wait aborted"),
 				);
 			};
 			const claim: SettlementClaim = {

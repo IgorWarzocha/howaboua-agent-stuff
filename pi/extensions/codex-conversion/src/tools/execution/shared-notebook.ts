@@ -29,7 +29,7 @@ export async function notebookClient(
 }
 
 function identity(ctx: ToolExecutionContext) {
-	if (!ctx.extensionContext) throw new Error("Notebook requires Pi");
+	if (!ctx.extensionContext) throw new Error("Notebook is unavailable here");
 	return JSON.stringify([
 		ctx.cwd,
 		executionSessionIdentity(ctx.extensionContext),
@@ -88,7 +88,7 @@ export function sharedNotebook(
 		try {
 			if (active && active.owner !== identity(ctx))
 				throw new Error(
-					"Notebook belongs to a different session. Reload Pi and reopen it.",
+					"This notebook belongs to another session. Ask the user to reload.",
 				);
 			return await action();
 		} finally {

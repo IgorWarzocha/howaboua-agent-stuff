@@ -117,7 +117,7 @@ export async function startAgent(
 	}
 	if (parsed.noSession) {
 		throw new Error(
-			"spawn requires a persistent Pi session; remove --no-session from profile pi_args",
+			"spawn requires a persistent session; remove --no-session from profile pi_args",
 		);
 	}
 	let cwd: string;

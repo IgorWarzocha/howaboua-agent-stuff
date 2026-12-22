@@ -116,7 +116,7 @@ const reasoningParameters = obj({
 });
 
 const OUT_OF_SCOPE_PATCH_MESSAGE =
-	"apply_patch is outside the active PCC model scope for this model. Use another editing tool or adjust PCC model scope.";
+	"You can’t use apply_patch on this model. Use another editing tool.";
 
 function buildGuidelines(options: {
 	toolExposure: ToolExposure;
@@ -344,10 +344,10 @@ export default defineFacet((host, self) => {
 	});
 
 	let workerRuntime: () => WorkerRuntime = () => {
-		throw new Error("PCC worker is not running");
+		throw new Error("Execution is not running");
 	};
 	let acquireShell: () => () => void = () => {
-		throw new Error("PCC shell is not running");
+		throw new Error("The shell is not running");
 	};
 	const psychoscript = createPsychoscriptController({
 		publish: notebookProjection(host).publish,
@@ -524,7 +524,7 @@ export default defineFacet((host, self) => {
 				let live = true;
 				acquireShell = () => {
 					if (!live || runtime.value.ending)
-						throw new Error("PCC worker closing");
+						throw new Error("Execution is shutting down");
 					busy.set(busy.value + 1);
 					return () => {
 						if (live) busy.set(busy.value - 1);

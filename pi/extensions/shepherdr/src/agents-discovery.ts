@@ -56,7 +56,7 @@ export async function describeAgentsActions(
 			machine:
 				"Use list id or unique label; local or omitted→current host; list/find omitted→all",
 			reconnect:
-				"Core connected → selected remote reattaches. Login required → ask user to follow hc machine login instruction. Manual refresh → ask user to run /herdr in controller Pi session → Status → Refresh and reconnect",
+				"Core connected → selected remote reattaches. Login required → ask user to follow hc machine login instruction. Manual refresh → ask user to run /herdr in the controller session → Status → Refresh and reconnect",
 			target:
 				"target=agent session reference or terminal address; /root=live spawn root",
 			resume:
@@ -87,8 +87,8 @@ export async function describeAgentsActions(
 		profiles: describeProfiles(profiles),
 		advanced: {
 			agents:
-				"MUST use agents for supported Pi agent operations, even when Herdr manuals show CLI alternatives",
-			core: "Non-Pi agents (including messaging), processes and terminals, remote commands and files, machine setup → hc --skill",
+				"MUST use agents for every agent it lists, even when Herdr manuals show CLI alternatives",
+			core: "Agents it does not list (including messaging), processes and terminals, remote commands and files, machine setup → hc --skill",
 			core_background:
 				"hc run --bg → parent exit note unless notes off or --no-notify. Other work or end turn. No sleep, hc get/read loops or log checks for exit. hc wait only if exit/readiness blocks progress or needed result won't arrive by note",
 			app: "Window layout (spaces, tabs, panes) → herdr-app --skill",

@@ -34,7 +34,7 @@ async function optionalNotesSource(
 		const reason = error instanceof Error ? error.message : String(error);
 		const message = reason.startsWith("Saved Notes")
 			? reason
-			: "Saved Notes unavailable on the controller. Update the Notes extension and reload Pi.";
+			: "Saved Notes unavailable on the controller. Ask the user to update the Notes extension and reload.";
 		return moduleUrl(
 			`export function ${operation}() { throw new Error(${JSON.stringify(message)}, { cause: new Error(${JSON.stringify(reason)}) }); }`,
 		);

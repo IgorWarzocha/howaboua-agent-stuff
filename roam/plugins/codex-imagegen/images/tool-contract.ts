@@ -111,7 +111,7 @@ export function imageToolContract(access: ImagegenAccess) {
 				}
 			return { ids };
 		},
-		description: `${access === "codex" ? usageDescription(access) : SELECTOR_GUIDANCE}. {} → usage. Code or Notebook: string → text(result), image → generatedImage(result). MUST NOT print or serialize base64`,
+		description: `${access === "codex" ? usageDescription(access) : SELECTOR_GUIDANCE}. {} → usage. In code: string → text(result), image → generatedImage(result). MUST NOT print or serialize base64`,
 		parameters: access === "openai" ? OPENAI_PARAMETERS : CODEX_PARAMETERS,
 	};
 }

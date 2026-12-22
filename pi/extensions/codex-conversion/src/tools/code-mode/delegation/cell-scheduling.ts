@@ -84,7 +84,7 @@ export class DelegateCellScheduling {
 		while (true) {
 			options?.signal?.throwIfAborted();
 			const scope = this.cellContexts.get(cellId)?.piToolScope;
-			if (!scope) throw new Error("Pi nested tool call context is unavailable");
+			if (!scope) throw new Error("Tools are unavailable from code");
 			const pending = scope.run(name, args, options);
 			if (pending) return pending;
 			const change = this.contextChanges.get(cellId) ?? deferred();

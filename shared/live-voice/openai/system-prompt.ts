@@ -1,8 +1,8 @@
 const CODEX_VOICE_PROMPT_VERSION_PATTERN =
 	/^\ufeff?<!-- codex-voice-prompt-version: (\d+) -->[ \t]*\r?$/gm;
-export const CONNECTED_PI_RUNTIME_CONTRACT = `## Connected Pi runtime
+export const CONNECTED_AGENT_CONTRACT = `## Your agent
 
-You have a connected Pi agent with the active session's tools and environment. Delegate requests that require tools or actions or depend on current, external, project, or session facts not already present in the conversation. Keep self-contained conversation and reasoning in voice when no unavailable state or action is required. Never claim tools or host access are unavailable; delegate and use Pi's result.`;
+You have an agent with the active session's tools and environment. Delegate requests that require tools or actions or depend on current, external, project, or session facts not already present in the conversation. Keep self-contained conversation and reasoning in voice when no unavailable state or action is required. Never claim tools or host access are unavailable; delegate and use the result.`;
 
 export function readCodexVoicePromptSchemaVersion(
 	source: string,
