@@ -1,26 +1,22 @@
-import {
-	CdpClient,
-	type CdpLaunchOptions,
-	type CdpTarget,
-} from "../machine/cdp-client.ts";
+import { CdpClient, type CdpTarget } from "../machine/cdp-client.ts";
 import type { BrowserMachine } from "../machine/machine.ts";
+import type { Config } from "../machine/routing.ts";
 import { SerialQueue } from "../shared/cdp/serial.ts";
 import { Results } from "./results.ts";
 import type { ElementRefs } from "../shared/cdp/types.ts";
 import { assertOpenUrl, waitForOpenedTarget } from "../shared/cdp/pages.ts";
 
 import type { PaneTabs } from "../pane/registry.ts";
-export type Endpoint = {
+type Endpoint = {
 	machine: BrowserMachine;
 	pane: PaneTabs;
-	url: string;
-	timeoutMs: number;
-	launch: CdpLaunchOptions;
+	config: Config;
 };
 
 export class Tabs {
 	readonly results = new Results();
 	readonly #owned = new Set<string>();
+	readonly #listed = new Set<string>();
 	readonly #elements = new Map<string, ElementRefs>();
 	readonly #endpoint: Endpoint;
 	#lifetime = new AbortController();
@@ -28,6 +24,32 @@ export class Tabs {
 	#operations = new Map<AbortController, string>();
 	constructor(endpoint: Endpoint) {
 		this.#endpoint = endpoint;
+	}
+
+	rememberListed(pages: readonly unknown[]) {
+		for (const page of pages) {
+			if (
+				page &&
+				typeof page === "object" &&
+				"ref_id" in page &&
+				typeof page.ref_id === "string"
+			)
+				this.#listed.add(page.ref_id);
+		}
+	}
+
+	// Never expand a prefix against undisclosed tabs on the machine.
+	// Resolve before queuing so takeover and element refs use the same full ID.
+	resolveRef(ref: string) {
+		const ids = new Set([...this.#endpoint.pane.ids(), ...this.#listed]);
+		if (ids.has(ref)) return ref;
+		const prefix = ref.toUpperCase();
+		const matches = [...ids].filter((id) =>
+			id.toUpperCase().startsWith(prefix),
+		);
+		if (matches.length > 1)
+			throw new Error("Ambiguous tab prefix; use the full ref_id");
+		return matches[0] ?? ref;
 	}
 
 	detach(ref?: string) {
@@ -66,11 +88,11 @@ export class Tabs {
 				this.#endpoint.machine.check();
 				if (ref) this.#endpoint.pane.allowed(ref);
 				const client = new CdpClient(
-					this.#endpoint.url,
+					this.#endpoint.config.url,
 					this.#endpoint.machine,
 				);
-				client.setLaunchOptions(this.#endpoint.launch);
-				client.setTimeoutMs(this.#endpoint.timeoutMs);
+				client.setLaunchOptions(this.#endpoint.config.launch);
+				client.setTimeoutMs(this.#endpoint.config.timeoutMs);
 				try {
 					return await operation(client, signal);
 				} finally {
@@ -88,12 +110,25 @@ export class Tabs {
 	}
 	async list(client: CdpClient, signal: AbortSignal, searchAll: boolean) {
 		const targets = await client.ensureRunning(signal);
+		const pages = targets.filter((page) => !page.url.startsWith("chrome://"));
+		// Descendants can precede their openers, or outlive them between lists.
+		let previous: number;
+		do {
+			previous = this.#owned.size;
+			for (const page of pages)
+				if (page.openerId && this.#owned.has(page.openerId))
+					this.#owned.add(page.id);
+		} while (previous !== this.#owned.size);
 		const live = new Set(targets.map((t) => t.id));
+		for (const id of this.#listed) if (!live.has(id)) this.#listed.delete(id);
 		for (const id of this.#owned) if (!live.has(id)) this.#owned.delete(id);
 		for (const id of this.#elements.keys())
 			if (!live.has(id)) this.#elements.delete(id);
-		return targets
-			.filter((t) => searchAll || this.#endpoint.pane.has(t.id))
+		return pages
+			.filter(
+				(t) =>
+					searchAll || this.#endpoint.pane.has(t.id) || this.#owned.has(t.id),
+			)
 			.map(({ id, title, url }) => ({
 				ref_id: id,
 				title,
@@ -114,7 +149,7 @@ export class Tabs {
 				url,
 				async () =>
 					(await this.#endpoint.pane.refresh(client, signal)).get(ref_id)?.url,
-				this.#endpoint.timeoutMs,
+				this.#endpoint.config.timeoutMs,
 				signal,
 			);
 			return { ref_id, url: opened, owned: true };
@@ -131,7 +166,8 @@ export class Tabs {
 		signal: AbortSignal,
 	): Promise<CdpTarget> {
 		const target = (await this.#endpoint.pane.refresh(client, signal)).get(ref);
-		if (!target) throw new Error("Unknown tab; run tabs for a current ref_id");
+		if (!target || target.url.startsWith("chrome://"))
+			throw new Error("Unknown tab; run tabs for a current ref_id");
 		return target;
 	}
 
@@ -142,6 +178,7 @@ export class Tabs {
 		this.#endpoint.pane.closed(ref);
 		this.#elements.delete(ref);
 		this.#owned.delete(ref);
+		this.#listed.delete(ref);
 		return ref;
 	}
 

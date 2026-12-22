@@ -117,7 +117,11 @@ export function servePane(
 				drop();
 				if (!tabId) return null;
 				const route = routing.resolve(machine);
-				const cdp = new CdpClient(route.config.url, route.machine);
+				const cdp = new CdpClient(
+					route.config.url,
+					route.machine,
+					route.config,
+				);
 				client = cdp;
 				selected.set(tabId);
 				status.set("connecting");
@@ -125,7 +129,6 @@ export function servePane(
 				if (!activity.value && pane.recent(tabId))
 					activity.set({ pointer: null });
 				try {
-					cdp.setFps(route.config.fps);
 					cdp.setTimeoutMs(route.config.timeoutMs);
 					const target = (await pane.refresh(cdp)).get(tabId);
 					if (client !== cdp || !target || !pane.has(tabId)) return null;

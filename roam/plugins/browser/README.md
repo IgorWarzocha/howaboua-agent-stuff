@@ -14,15 +14,17 @@ The browser machine is independent of where code runs. Roam handles SSH and perm
 
 The session agent needs Work on the machine. Watching requires Read on both session and machine. Taking control requires session Send and machine Use. Only one person can control a given tab at a time within the session.
 
-Use `tabs` to list session tabs. Supply a specific `query` to search all browser tabs by title or URL. Matches appear in the tool result. Use `open` with an HTTP(S) URL or `about:blank` to create a tab in the background. Pass its `ref_id` to `open` for an accessibility snapshot, `find` to search it, `show` to bring the tab forward, or `close` to close it. Ownership identifies tabs opened by this conversation on the current connection, not permission to close someone else’s tab.
+Use `tabs` to list session tabs and popups opened by this conversation’s tabs. Supply a specific `query` to search by title or URL across the browser. Listings exclude `chrome://` pages. A unique prefix of a session tab ID or a tab ID returned to this conversation works as a `ref_id`.
+
+Use `open` with an HTTP(S) URL or `about:blank` to create a tab in the background. Pass its `ref_id` to `open` for an accessibility snapshot, `find` to search it, `show` to bring the tab forward, or `close` to close it. Ownership identifies tabs opened by this conversation or their descendants, not permission to close someone else’s tab.
 
 For help on a session tab, call `browser({action:"request_input", ref_id:"…"})` separately and explain in chat what the person should do.
 
 Use the latest snapshot’s element IDs with `click`, `fill`, `type`, `html` or `screenshot`. Use `press` for shortcuts and `wait` for a selector, text or a URL change. `navigate` changes an existing tab. `evaluate` runs JavaScript, and `network` reads the document’s resource timings.
 
-Continue snapshots with `next_lineno` and tab lists with `next_offset`. For oversized results, call `read_result` with the returned handle and next offset, join the JSON chunks, then call `discard_result`. The worker keeps up to 8 MB per conversation and browser machine. Restarting it or changing the configuration clears the session tab list, handles, element IDs and ownership.
+Continue snapshots with `next_lineno` and tab lists with `next_offset`. For oversized results, call `read_result` with the returned handle and next offset, join the JSON chunks, then call `discard_result`. The worker keeps up to 8 MB per conversation and browser machine. Restarting it, disabling Browser or changing the endpoint or launch settings clears the session tab list, handles, element IDs and ownership. Changing the timeout or frame rate preserves them.
 
-Use `load_all` to click a selector repeatedly until it disappears, or `raw` for a CDP method on the tab. Screenshots return a JPEG image rather than a path on the machine.
+Use `load_all` to click a selector repeatedly until it disappears, or `raw` for a CDP method on the tab. Screenshots bring the tab to the foreground and return a JPEG image rather than a path on the machine.
 
 ## Settings
 

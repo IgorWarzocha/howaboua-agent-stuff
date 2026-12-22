@@ -11,6 +11,7 @@ export type CdpTarget = {
 	readonly title: string;
 	readonly url: string;
 	readonly type: string;
+	readonly openerId?: string;
 	readonly webSocketDebuggerUrl?: string;
 };
 
@@ -28,7 +29,7 @@ export class CdpClient {
 	#targetId: string | undefined;
 	#lastFrameAt = 0;
 	#trailing: ReturnType<typeof setTimeout> | undefined;
-	#minFrameIntervalMs = 250;
+	readonly #screencast: { fps: number } | undefined;
 	#timeoutMs = 15_000;
 	#launch: CdpLaunchOptions = {
 		command: "",
@@ -46,7 +47,12 @@ export class CdpClient {
 	#onClose: (() => void) | undefined;
 	#onPointer: ((x: number, y: number) => void) | undefined;
 
-	constructor(baseUrl: string, machine: BrowserMachine) {
+	constructor(
+		baseUrl: string,
+		machine: BrowserMachine,
+		screencast?: { fps: number },
+	) {
+		this.#screencast = screencast;
 		this.#machine = machine;
 		this.#baseUrl = baseUrl.replace(/\/+$/, "");
 	}
@@ -62,13 +68,6 @@ export class CdpClient {
 
 	get connected(): boolean {
 		return this.#transport !== undefined;
-	}
-
-	setFps(fps: number): void {
-		this.#minFrameIntervalMs = Math.max(
-			100,
-			Math.round(1000 / Math.max(1, Math.min(10, fps))),
-		);
 	}
 
 	setTimeoutMs(timeoutMs: number): void {
@@ -168,10 +167,11 @@ export class CdpClient {
 		for (const item of all) {
 			const record = asRecord(item, "CDP target");
 			if (record["type"] !== "page") continue;
-			const { targetId, title, url } = pageInfo(record, "id");
+			const { targetId, title, url, openerId } = pageInfo(record, "id");
 			const socket = record["webSocketDebuggerUrl"];
 			targets.push({
 				id: targetId,
+				...(openerId && { openerId }),
 				title,
 				url,
 				type: "page",
@@ -351,7 +351,8 @@ export class CdpClient {
 				timestamp: now,
 			});
 		};
-		const remaining = this.#minFrameIntervalMs - (now - this.#lastFrameAt);
+		const interval = Math.round(1000 / (this.#screencast?.fps ?? 4));
+		const remaining = interval - (now - this.#lastFrameAt);
 		if (remaining <= 0) publish();
 		else this.#trailing = setTimeout(publish, remaining);
 	}

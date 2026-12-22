@@ -2,9 +2,13 @@ import type { Context } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { MachineEnvironment } from "@earendil-works/pi-roam/v1/worker/environments";
 import { BrowserMachine, permitted, type Machine } from "./machine.ts";
-import { Tabs, type Endpoint } from "../automation/tabs.ts";
+import { Tabs } from "../automation/tabs.ts";
+import type { CdpLaunchOptions } from "./cdp-client.ts";
 import { PaneTabs } from "../pane/registry.ts";
-export type Config = Pick<Endpoint, "url" | "timeoutMs" | "launch"> & {
+export type Config = {
+	url: string;
+	timeoutMs: number;
+	launch: CdpLaunchOptions;
 	fps: number;
 };
 export class Routing {
@@ -19,7 +23,17 @@ export class Routing {
 	#context: Context | undefined;
 
 	configure(config?: Config) {
-		if (JSON.stringify(this.#config) === JSON.stringify(config)) return;
+		const current = this.#config;
+		if (
+			current &&
+			config &&
+			current.url === config.url &&
+			JSON.stringify(current.launch) === JSON.stringify(config.launch)
+		) {
+			current.fps = config.fps;
+			current.timeoutMs = config.timeoutMs;
+			return;
+		}
 		this.reset();
 		this.#config = config;
 	}
@@ -79,11 +93,7 @@ export class Routing {
 		if (!conversations) this.#tabs.set(id, (conversations = new Map()));
 		let tabs = conversations.get(conversation);
 		if (!tabs) {
-			tabs = new Tabs({
-				...config,
-				machine,
-				pane,
-			});
+			tabs = new Tabs({ config, machine, pane });
 			conversations.set(conversation, tabs);
 		}
 		return tabs;

@@ -47,6 +47,9 @@ export class PaneTabs {
 	has(id: string) {
 		return this.#tabs.has(id);
 	}
+	ids() {
+		return this.#tabs.keys();
+	}
 	#require(id: string) {
 		const tab = this.#tabs.get(id);
 		if (!tab) throw new Error("Tab no longer available");

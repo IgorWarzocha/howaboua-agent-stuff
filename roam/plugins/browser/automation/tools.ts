@@ -53,7 +53,11 @@ async function execute(
 	client: CdpClient,
 	signal: AbortSignal,
 ) {
-	const output = (value: object) => tabs.results.output(value);
+	const output = (value: Record<string, unknown>) => {
+		if (op.action === "tabs" && Array.isArray(value["tabs"]))
+			tabs.rememberListed(value["tabs"]);
+		return tabs.results.output(value);
+	};
 	if (op.action === "request_input") {
 		tabs.requestInput(op.ref_id);
 		return output({ requested: op.ref_id });
@@ -81,15 +85,12 @@ async function execute(
 			},
 			withTab: async (operation, run) => {
 				const ref = operation.ref_id;
-				const render = [
-					"click",
-					"fill",
-					"type",
-					"press",
-					"load_all",
-					"screenshot",
-				].includes(operation.action);
+				const render = ["click", "fill", "type", "press", "load_all"].includes(
+					operation.action,
+				);
 				const elementRefs = await tabs.attach(client, ref, signal, render);
+				if (operation.action === "screenshot")
+					await client.send("Page.bringToFront", {}, signal);
 				return run({
 					cdp: client.connection,
 					refId: ref,
@@ -102,7 +103,7 @@ async function execute(
 			read: (handle, offset) => tabs.results.read(handle, offset),
 			discard: (handle) => tabs.results.discard(handle),
 			format: "jpeg",
-			screenshot: (ref, _op, capture) => screenshot(ref, capture),
+			screenshot,
 		},
 		signal,
 	);
@@ -141,7 +142,8 @@ export function browserTools(
 							tabs: "query? offset? owned_only?→session tabs; query searches all titles and URLs without sharing tabs in pane",
 							request_input:
 								"ref_id; flag session tab for human input, then explain steps in chat. Single action only",
-							screenshot: "ref_id id?|selector?→JPEG image_url",
+							screenshot:
+								"ref_id id?|selector?; brings tab to foreground → JPEG image_url",
 							stop: "ref_id?; clear element IDs without closing tabs",
 						},
 						machines,
@@ -170,8 +172,12 @@ export function browserTools(
 					Awaited<ReturnType<typeof execute>>
 				>(
 					request.operations,
-					(op) =>
-						tabs.run(
+					(operation) => {
+						const op =
+							"ref_id" in operation && operation.ref_id
+								? { ...operation, ref_id: tabs.resolveRef(operation.ref_id) }
+								: operation;
+						return tabs.run(
 							"ref_id" in op &&
 								op.action !== "stop" &&
 								op.action !== "request_input"
@@ -179,7 +185,8 @@ export function browserTools(
 								: undefined,
 							(client, signal) => execute(op, tabs, client, signal),
 							abortSignal,
-						),
+						);
+					},
 					fields,
 					(results) =>
 						tabs.results.output({

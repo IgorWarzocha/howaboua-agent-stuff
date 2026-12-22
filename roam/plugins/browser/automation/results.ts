@@ -1,5 +1,6 @@
 import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import type { ScreenshotCapture } from "../shared/cdp/actions/screenshot.ts";
+import type { BrowserOperation } from "../shared/browser/operation.ts";
 
 import {
 	chunkForJson,
@@ -17,6 +18,7 @@ function result(text: string) {
 
 export function screenshot(
 	ref_id: string,
+	{ id, selector }: Extract<BrowserOperation, { action: "screenshot" }>,
 	{ data, dpr, width, height }: ScreenshotCapture,
 ) {
 	if (data.length > 8_000_000)
@@ -24,6 +26,9 @@ export function screenshot(
 	const mimeType = "image/jpeg";
 	const metadata = {
 		ref_id,
+		...(id !== undefined && { id }),
+		...(selector && { selector }),
+		coordinates: "CSS pixels; screenshot pixels / DPR",
 		dpr,
 		...(width !== undefined && { width }),
 		...(height !== undefined && { height }),
@@ -80,10 +85,10 @@ export class Results {
 
 	discard(handle: string) {
 		const value = this.#saved.get(handle);
-		if (value === undefined)
-			throw new Error("Unknown or expired result handle");
-		this.#bytes -= Buffer.byteLength(value);
-		this.#saved.delete(handle);
+		if (value !== undefined) {
+			this.#bytes -= Buffer.byteLength(value);
+			this.#saved.delete(handle);
+		}
 		return result(JSON.stringify({ discarded: handle }));
 	}
 }
