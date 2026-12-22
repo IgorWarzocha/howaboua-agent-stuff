@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { imagegenCodeModeResult } from "./src/code-mode.js";
-import { resolveHostedCodexToolProvider } from "./src/codex-runtime/policy.js";
+import { resolveHostedCodexToolProvider } from "./src/shared/codex-runtime/policy.js";
 import { imageGenerationParameters } from "./src/contract.js";
 import { readImagegenSettings } from "./src/settings.js";
 import { registerImagegenSettings } from "./src/settings-ui.js";

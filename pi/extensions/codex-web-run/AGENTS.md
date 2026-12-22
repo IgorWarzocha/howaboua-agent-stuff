@@ -1,3 +1,3 @@
 - Adapter changes: compare alpha/search against `UPSTREAM_SYNC.md` pin. `~/Frameworks/codex/codex-rs/ext/web-search/` and `codex-rs/` paths `codex-api/src/endpoint/search.rs`, `codex-api/src/search.rs`. No Rust snapshots. Pi auth, proxying, rendering and Code Mode projection stay TypeScript.
 - Preserve explicit search/navigation args and reusable refs. No conversation-history disclosure.
-- Update `src/codex-runtime` together in pi-codex-web-run and pi-codex-imagegen. Byte-identical, no shared package.
+- Edit shared HTTP and cookie policy in `shared/codex-http/`, Pi provider and proxy adapters in `pi/shared/codex-runtime/`. Both extensions ship staged copies. Verify both packages after a change.

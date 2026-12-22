@@ -16,6 +16,8 @@ With Pi Codex Conversion installed, call `tools.imagegen` in Code and Notebook M
 
 Open `/imagegen` to choose access. Codex OAuth is the default and preserves compatible configured Codex routes. OpenAI API uses the `openai` credentials already configured in Pi and sends requests to `api.openai.com`. API billing is separate from your Codex subscription. Neither route falls back to the other.
 
+Custom provider URLs must use HTTPS and omit credentials, query strings and fragments. Set the final endpoint directly. Imagegen won’t resend prompts or images to another origin on redirect.
+
 For OpenAI API access, choose Flare or Sunburst and your default quality and complexity. Complexity controls planning effort, with High as the API default. These preferences are saved in Pi's agent directory without credentials. Codex access does not expose a Flare or Sunburst choice because its endpoint does not confirm which image model runs.
 
 ## Use

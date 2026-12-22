@@ -10,6 +10,8 @@ import {
 	writeImagegenSettings,
 } from "./settings.js";
 
+import { API_MODELS, QUALITIES, COMPLEXITIES } from "./shared/image-options.js";
+
 function items(settings: ImagegenSettings): SettingItem[] {
 	const api = settings.api;
 	const result: SettingItem[] = [
@@ -37,23 +39,13 @@ function items(settings: ImagegenSettings): SettingItem[] {
 		...(description ? { description } : {}),
 	});
 	result.push(
-		field("model", "Model", api.model, [
-			"gpt-image-2.6-flare",
-			"gpt-image-2.6-sunburst",
-		]),
-		field("quality", "Quality", api.quality, [
-			"auto",
-			"low",
-			"medium",
-			"high",
-			"xhigh",
-			"max",
-		]),
+		field("model", "Model", api.model, API_MODELS),
+		field("quality", "Quality", api.quality, QUALITIES),
 		field(
 			"complexity",
 			"Complexity",
 			api.complexity,
-			["low", "medium", "high"],
+			COMPLEXITIES,
 			"Planning effort. High is the API default; lower values favour speed.",
 		),
 	);

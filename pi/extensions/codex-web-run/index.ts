@@ -1,7 +1,7 @@
 import { WEB_REFS } from "./src/shared/tool-copy.js";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { webRunCodeModeResult } from "./src/code-mode.js";
-import { resolveHostedCodexToolProvider } from "./src/codex-runtime/policy.js";
+import { resolveHostedCodexToolProvider } from "./src/shared/codex-runtime/policy.js";
 import type { WebSearchToolOptions } from "./src/contract.js";
 import { registerCodexWebRunService } from "./src/service.js";
 import { createWebSearchTool } from "./src/tool.js";

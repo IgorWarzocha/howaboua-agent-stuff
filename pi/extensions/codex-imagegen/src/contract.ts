@@ -10,18 +10,15 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-schema";
-import type { CodexToolProvider } from "./codex-runtime/types.js";
+import type { CodexToolProvider } from "./shared/codex-runtime/types.js";
 import { MAX_EDIT_IMAGES, OUTPUT_FORMATS } from "./shared/image-options.js";
 import { imagegenFields } from "./shared/tool-copy.js";
-
-export { IMAGE_MODEL, MAX_EDIT_IMAGES } from "./shared/image-options.js";
 
 export const IMAGE_GENERATION_TOOL_NAME = "imagegen";
 const SELECTOR_GUIDANCE =
 	"Stateless. Generate: omit selectors. Edit: local paths or recent image count, not both";
 export const IMAGE_GENERATION_UNSUPPORTED_MESSAGE =
 	"imagegen requires an image-capable OpenAI Codex-compatible Responses provider";
-export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 
 const IMAGE_GENERATION_PROPERTIES = {
 	prompt: str({
@@ -96,23 +93,6 @@ export function imageGenerationParameters(access: "codex" | "openai") {
 	return access === "openai"
 		? IMAGE_GENERATION_PARAMETERS
 		: CODEX_IMAGE_GENERATION_PARAMETERS;
-}
-
-export interface ImagegenArgs {
-	prompt: string;
-	output_format?: OutputFormat;
-	size?: string;
-	gif?: { frame_count?: number; frame_duration_ms?: number };
-	transparent_background?: boolean;
-	referenced_image_paths?: string[] | null;
-	num_last_images_to_include?: number | null;
-}
-
-export interface ImageResponse {
-	data: Array<{ b64_json: string }>;
-	background?: string | null;
-	quality?: string | null;
-	size?: string | null;
 }
 
 export type CodexToolProviderResolver = (

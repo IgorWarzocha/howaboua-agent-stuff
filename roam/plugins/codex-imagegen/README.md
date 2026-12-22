@@ -24,6 +24,8 @@ Add an **Imagegen** configuration in Settings to choose the route and defaults:
 
 ## Artifacts and safety
 
+Custom provider URLs must use HTTPS and omit credentials, query strings and fragments. Set the final endpoint directly. Imagegen won’t resend prompts or images to another origin on redirect.
+
 Each result is a new **Image** Thing in the session. Open it to zoom or download the original. @mention images to edit them by ID (up to five in `image_ids`). GIFs can have a still preview in chat; open the Thing for animation or SVG.
 
 No project files are written by default. To export an original, call `tools.imagegen({ image_ids: [id], export_path: "art.png" })` with its original extension and no prompt. This uses the conversation environment without contacting the image service.

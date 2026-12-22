@@ -25,6 +25,7 @@
     "*.tsx",
     "*.css",
     "shared",
+    "sources",
     "CHANGELOG.md"
   ],
   "engines": {

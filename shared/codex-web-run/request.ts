@@ -2,11 +2,6 @@ export const DEFAULT_WEB_SEARCH_MODEL = "gpt-6-luna";
 const WEB_SEARCH_MAX_OUTPUT_TOKENS = 2_500;
 export const WEB_SEARCH_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
-export type WebRunOutput = Record<string, unknown> & {
-	output_text?: string;
-	search_results?: unknown[];
-};
-
 export function buildWebSearchRequest(
 	params: Record<string, unknown>,
 	options: { id: string; model: string },
@@ -16,11 +11,11 @@ export function buildWebSearchRequest(
 		max_output_tokens: _ignoredOutputOverride,
 		...commands
 	} = params;
-	const settings =
+	const settings: Record<string, unknown> =
 		configuredSettings &&
 		typeof configuredSettings === "object" &&
 		!Array.isArray(configuredSettings)
-			? { ...(configuredSettings as Record<string, unknown>) }
+			? { ...configuredSettings }
 			: {};
 	settings["allowed_callers"] ??= ["direct"];
 	settings["external_web_access"] ??= true;
@@ -30,29 +25,5 @@ export function buildWebSearchRequest(
 		commands,
 		settings,
 		max_output_tokens: WEB_SEARCH_MAX_OUTPUT_TOKENS,
-	};
-}
-
-export function normalizeSearchResponse(value: unknown): WebRunOutput {
-	if (!value || typeof value !== "object")
-		throw new Error("web_run returned invalid JSON");
-	const parsed = value as Record<string, unknown>;
-	if (
-		typeof parsed["output_text"] === "string" ||
-		Array.isArray(parsed["search_results"])
-	)
-		return {
-			...(typeof parsed["output_text"] === "string"
-				? { output_text: parsed["output_text"] }
-				: {}),
-			...(Array.isArray(parsed["search_results"])
-				? { search_results: parsed["search_results"] }
-				: {}),
-		};
-	if (typeof parsed["output"] !== "string")
-		throw new Error("web_run search returned no output");
-	return {
-		output_text: parsed["output"],
-		search_results: Array.isArray(parsed["results"]) ? parsed["results"] : [],
 	};
 }

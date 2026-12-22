@@ -2,21 +2,12 @@ import { randomUUID } from "node:crypto";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { convertToPng } from "@earendil-works/pi-coding-agent";
-import type { ImageResponse, OutputFormat } from "./contract.js";
-import { validatedImageMime } from "./shared/image-validation.js";
+import type { ImageResponse } from "./shared/response.ts";
+import type { OutputFormat } from "./shared/image-options.ts";
+import { decodeGeneratedImages } from "./shared/image-decode.ts";
 import type { ImageContent, ImagegenOutput } from "./output.js";
 
 const IMAGE_DIRECTORY = ".pi/openai-codex-images";
-const BASE64_ALPHABET =
-	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const FORMAT_MIME: Record<OutputFormat, string> = {
-	png: "image/png",
-	jpeg: "image/jpeg",
-	webp: "image/webp",
-	gif: "image/gif",
-	svg: "image/svg+xml",
-};
-
 async function pathExists(path: string): Promise<boolean> {
 	try {
 		await stat(path);
@@ -43,28 +34,6 @@ async function workspaceRoot(cwd: string): Promise<string> {
 	}
 }
 
-function decodeBase64Image(value: string) {
-	const data = value.trim();
-	if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data))
-		throw new Error("image generation returned invalid base64 data");
-	const bytes = Buffer.from(data, "base64");
-	if (bytes.length === 0)
-		throw new Error("image generation returned empty image data");
-	return { data, bytes };
-}
-
-function canonicalBase64(data: string, bytes: Buffer): string {
-	// The prior file encoding zeroed unused pad bits even for noncanonical input.
-	const padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
-	if (!padding) return data;
-	const lastSextet = BASE64_ALPHABET.indexOf(
-		data.charAt(data.length - padding - 1),
-	);
-	return lastSextet % (1 << (2 * padding)) === 0
-		? data
-		: bytes.toString("base64");
-}
-
 export async function saveGeneratedImages(
 	cwd: string,
 	response: ImageResponse,
@@ -72,25 +41,7 @@ export async function saveGeneratedImages(
 	format: OutputFormat,
 	includeImageContent: boolean,
 ): Promise<{ details: ImagegenOutput; imageContent: ImageContent[] }> {
-	const mime = FORMAT_MIME[format];
-	const decoded = response.data.map((item) => {
-		const image = decodeBase64Image(item.b64_json);
-		const { bytes } = image;
-		const actual =
-			validatedImageMime(bytes) ??
-			(/^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg(?:\s|>)/.test(
-				bytes.toString("utf8"),
-			)
-				? "image/svg+xml"
-				: undefined);
-		if (actual !== mime)
-			throw new Error(
-				`Expected ${format.toUpperCase()} output, got another format. Nothing saved.`,
-			);
-		return image;
-	});
-	if (decoded.length === 0)
-		throw new Error("image generation returned no image data");
+	const { mime, decoded } = decodeGeneratedImages(response, format);
 	const root = await workspaceRoot(cwd);
 	const outputDirectory = join(root, IMAGE_DIRECTORY);
 	await mkdir(outputDirectory, { recursive: true });
@@ -123,7 +74,7 @@ export async function saveGeneratedImages(
 		} else if (includeImageContent && format !== "svg")
 			imageContent.push({
 				type: "image",
-				data: canonicalBase64(data, bytes),
+				data,
 				mimeType: mime,
 				detail: "high",
 			});

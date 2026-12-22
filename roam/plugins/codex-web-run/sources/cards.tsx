@@ -6,9 +6,9 @@ import {
 	type CardCall,
 	type Label,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { WebSettingsKind } from "./contract.ts";
-import { messages } from "./messages.ts";
-import { sources } from "./sources.ts";
+import { WebSettingsKind } from "../contract.ts";
+import { messages } from "../messages.ts";
+import { sources } from "./links.ts";
 import styles from "./sources.module.css";
 
 function links(call: ToolCall) {

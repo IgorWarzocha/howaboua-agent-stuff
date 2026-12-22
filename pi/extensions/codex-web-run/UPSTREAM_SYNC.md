@@ -8,4 +8,4 @@ The upstream source is `codex-rs/ext/web-search/`, `codex-rs/codex-api/src/endpo
 
 Reviewed through Codex `1b1835f751ebdc0cfc50b3fe55d4571dbb294563`; the reference baseline remains the revision above.
 
-HTTP redirects resolve proxy and `no_proxy` routing for each destination, following the route-aware transport change in `6ea62c4396`. ChatGPT redirect bounds, cookie handling and cross-origin credential stripping remain enforced. The runtime remains identical to the image-generation package's copy.
+HTTP redirects resolve proxy and `no_proxy` routing for each destination, following the route-aware transport change in `6ea62c4396`. ChatGPT redirect bounds, cookie handling and cross-origin credential stripping remain enforced. Both Pi tools stage the same provider and proxy adapters. Pi and Roam share HTTP and cookie policy.

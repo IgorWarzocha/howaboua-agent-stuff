@@ -1,7 +1,7 @@
 import { OPEN_TARGET, RECENCY_UNIT } from "./shared/tool-copy.js";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { arr, lit, num, obj, opt, str, union } from "@earendil-works/pi-schema";
-import type { CodexToolProvider } from "./codex-runtime/types.js";
+import type { CodexToolProvider } from "./shared/codex-runtime/types.js";
 
 export const WEB_SEARCH_TOOL_NAME = "web_run";
 

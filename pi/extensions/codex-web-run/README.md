@@ -32,6 +32,8 @@ For a proxy that renames Codex providers or models, create `pi-codex-tools.json`
 
 Each provider key identifies a Codex endpoint route. Its object maps the tool's canonical model names to that provider's aliases. Use an empty object when the provider renames no models.
 
+Use an HTTPS provider endpoint without embedded credentials, a query or a fragment. Requests refuse redirects to HTTP and never resend a request body to a different origin.
+
 ## Extension API
 
 Other extensions can discover optional search and navigation through Pi's event bus on each call:

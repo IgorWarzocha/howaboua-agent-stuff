@@ -13,7 +13,13 @@ import {
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
-import { OUTPUT_FORMATS } from "./shared/image-options.ts";
+import {
+	OUTPUT_FORMATS,
+	API_MODELS,
+	QUALITIES,
+	COMPLEXITIES,
+	DEFAULT_API_SETTINGS,
+} from "./shared/image-options.ts";
 import { messages } from "./messages.ts";
 import { imagegenPlugin } from "./plugin.ts";
 
@@ -22,33 +28,21 @@ export { messages } from "./messages.ts";
 export const ImagegenAccess = oneOf("codex", "openai");
 export type ImagegenAccess = Static<typeof ImagegenAccess>;
 
-export const ImagegenApiModel = oneOf(
-	"gpt-image-2.6-flare",
-	"gpt-image-2.6-sunburst",
-);
+export const ImagegenApiModel = oneOf(...API_MODELS);
 export type ImagegenApiModel = Static<typeof ImagegenApiModel>;
 
-export const ImagegenQuality = oneOf(
-	"auto",
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-	"max",
-);
+export const ImagegenQuality = oneOf(...QUALITIES);
 export type ImagegenQuality = Static<typeof ImagegenQuality>;
 
-export const ImagegenComplexity = oneOf("low", "medium", "high");
+export const ImagegenComplexity = oneOf(...COMPLEXITIES);
 export type ImagegenComplexity = Static<typeof ImagegenComplexity>;
 
-export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
+export type { OutputFormat } from "./shared/image-options.ts";
 
 export const DEFAULT_IMAGEGEN_CONFIG = {
 	enabled: true,
 	access: "codex" as ImagegenAccess,
-	model: "gpt-image-2.6-flare" as ImagegenApiModel,
-	quality: "auto" as ImagegenQuality,
-	complexity: "high" as ImagegenComplexity,
+	...DEFAULT_API_SETTINGS,
 	codexModel: "",
 };
 

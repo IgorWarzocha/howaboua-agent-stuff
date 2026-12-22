@@ -2,9 +2,9 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import type { CodexToolProviderResolver } from "../contract.js";
-import { resolveAuthModel } from "./resolve.js";
-import type { CodexToolProvider } from "./types.js";
+import type { CodexToolProviderResolver } from "../../contract.ts";
+import { resolveAuthModel } from "./resolve.ts";
+import type { CodexToolProvider } from "./types.ts";
 
 const PROVIDER_RESOLVER_CHANNEL =
 	"@howaboua/pi-codex-conversion.provider-resolver/v1";

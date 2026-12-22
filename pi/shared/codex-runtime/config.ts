@@ -7,10 +7,6 @@ export interface CodexToolRouteConfig {
 	providers: Record<string, Record<string, string>>;
 }
 
-interface CodexToolRouteConfigInput {
-	providers?: unknown;
-}
-
 function codexToolRouteConfigPath(): string {
 	const agentDir =
 		process.env["PI_CODING_AGENT_DIR"]?.trim() ||
@@ -27,8 +23,7 @@ function nonEmptyName(value: unknown, field: string): string {
 function normalizeCodexToolRouteConfig(value: unknown): CodexToolRouteConfig {
 	if (!value || typeof value !== "object" || Array.isArray(value))
 		throw new Error("pi-codex-tools config must be an object");
-	const input = value as CodexToolRouteConfigInput;
-	const rawProviders = input.providers ?? {};
+	const rawProviders = "providers" in value ? (value.providers ?? {}) : {};
 	if (
 		!rawProviders ||
 		typeof rawProviders !== "object" ||

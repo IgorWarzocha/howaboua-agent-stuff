@@ -4,31 +4,14 @@ import { Buffer } from "node:buffer";
 import {
 	agentTool,
 	mayMake,
-	arr,
-	bool,
 	contribute,
 	defineFacet,
-	described,
-	int,
 	type JsonValue,
-	nul,
-	obj,
-	oneOf,
-	opt,
-	str,
-	union,
 	unknown,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import {
-	ModelProvider,
-	type RequestAuth,
-} from "@earendil-works/pi-roam/v1/providers";
-import {
-	chord,
-	type Usage,
-	WorkerRuntime,
-} from "@earendil-works/pi-roam/v1/worker";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { chord, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againAll,
 	makeAsAgents,
@@ -39,333 +22,18 @@ import {
 	SessionHarness,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { type ImageResponse, saveGeneratedImages } from "./artifacts.ts";
+import { saveGeneratedImages } from "./images/artifacts.ts";
 import { thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
-import {
-	ImageKind,
-	ImageId,
-	type ImagegenAccess,
-	ImagegenSettingsKind,
-} from "./contract.ts";
-import { ChatGptCloudflareCookieStore, fetchImagegen } from "./http.ts";
-import {
-	buildCodexImageRequest,
-	buildOpenAIImageRequest,
-	type ImagegenApiSettings,
-	type ImagegenArgs,
-} from "./request.ts";
-import { recentConversationImageUrls } from "./shared/history.ts";
+import { ImageKind, ImageId, ImagegenSettingsKind } from "./contract.ts";
+import { imageProvider } from "./images/provider.ts";
+import { readLocalImage } from "./images/local.ts";
+import { fetchCodexTool } from "./shared/codex-http/http.ts";
+import { buildImageRequest, type ImagegenArgs } from "./shared/request.ts";
+import { parseImageResponse, requireImageData } from "./shared/response.ts";
 import { imagegenPreview } from "./shared/preview.ts";
 import { imagegenUsage } from "./shared/usage.ts";
-import { imagegenFields } from "./shared/tool-copy.ts";
-import {
-	IMAGE_MODEL,
-	MAX_EDIT_IMAGES,
-	OUTPUT_FORMATS,
-} from "./shared/image-options.ts";
-
-const DEFAULT_CODEX_BASE_URL = "https://chatgpt.com/backend-api";
-const OPENAI_API_BASE_URL = "https://api.openai.com/v1";
-const CODEX_TOOL_ORIGINATOR = "codex_cli_rs";
-const JWT_CLAIM_PATH = "https://api.openai.com/auth";
-const SELECTOR_GUIDANCE =
-	"Session Image Things. Generate: prompt without selectors. Edit: prompt + one source (image_ids, local paths or recent image count). Export on explicit request only: export_path + one image_ids entry, nothing else";
-const INTERNAL_HEADER_PREFIX = "x-howaboua-";
-
-const SHARED_PROPERTIES = {
-	name: opt(
-		described(
-			str({ min: 1, max: 64 }),
-			"Short descriptive Image Thing name without extension",
-		),
-	),
-	image_ids: opt(
-		described(
-			arr(ImageId, { min: 1, max: MAX_EDIT_IMAGES }),
-			"Image Thing IDs in edit order",
-		),
-	),
-	export_path: opt(
-		described(str({ min: 1 }), "New file with original extension"),
-	),
-	prompt: opt(described(str(), imagegenFields.prompt)),
-	transparent_background: opt(
-		described(bool(), imagegenFields.transparent_background),
-	),
-	referenced_image_paths: opt(
-		described(
-			union([arr(str(), { max: MAX_EDIT_IMAGES }), nul()]),
-			imagegenFields.referenced_image_paths,
-		),
-	),
-	num_last_images_to_include: opt(
-		described(
-			union([int({ min: 1, max: MAX_EDIT_IMAGES }), nul()]),
-			imagegenFields.num_last_images_to_include,
-		),
-	),
-};
-
-const CODEX_PARAMETERS = obj(SHARED_PROPERTIES);
-
-const OPENAI_PARAMETERS = obj({
-	...SHARED_PROPERTIES,
-	output_format: opt(
-		described(oneOf(...OUTPUT_FORMATS), imagegenFields.output_format),
-	),
-	size: opt(described(str(), imagegenFields.size)),
-	gif: opt(
-		described(
-			obj({
-				frame_count: opt(int({ min: 2, max: 64 })),
-				frame_duration_ms: opt(
-					described(int({ min: 20, max: 2000 }), "Multiples of 10"),
-				),
-			}),
-			imagegenFields.gif,
-		),
-	),
-});
-
-function headerValue(
-	headers: Readonly<Record<string, string | null>> | undefined,
-	name: string,
-): string | undefined {
-	if (!headers) return undefined;
-	const lower = name.toLowerCase();
-	for (const [key, value] of Object.entries(headers)) {
-		if (key.toLowerCase() === lower && typeof value === "string") return value;
-	}
-	return undefined;
-}
-
-function extractBearer(
-	headers: Readonly<Record<string, string | null>> | undefined,
-): string | undefined {
-	const auth = headerValue(headers, "authorization");
-	const match = auth?.match(/^Bearer\s+(.+)$/i);
-	return match?.[1]?.trim() || undefined;
-}
-
-function extractAccountId(token: string): string {
-	try {
-		const payload = token.split(".")[1];
-		if (!payload) throw new Error("Missing JWT payload");
-		const claims = JSON.parse(
-			Buffer.from(payload, "base64url").toString("utf8"),
-		) as Record<string, unknown>;
-		const auth = claims[JWT_CLAIM_PATH];
-		const accountId =
-			auth && typeof auth === "object"
-				? (auth as Record<string, unknown>)["chatgpt_account_id"]
-				: undefined;
-		if (typeof accountId !== "string" || !accountId)
-			throw new Error("Missing account ID");
-		return accountId;
-	} catch {
-		throw new Error(
-			"Codex account identity unavailable. Ask the user to check their Codex OAuth sign-in in Settings.",
-		);
-	}
-}
-
-function resolveCodexBaseUrl(modelBaseUrl: string | undefined): string {
-	const normalized = (modelBaseUrl?.trim() || DEFAULT_CODEX_BASE_URL).replace(
-		/\/+$/,
-		"",
-	);
-	try {
-		const url = new URL(normalized);
-		if (url.pathname === "" || url.pathname === "/")
-			return `${normalized}/api/codex`;
-	} catch {
-		// Keep string-only normalization below.
-	}
-	if (normalized.endsWith("/codex/responses"))
-		return normalized.slice(0, -"/responses".length);
-	if (normalized.endsWith("/codex")) return normalized;
-	if (normalized.endsWith("/backend-api") || normalized.endsWith("/api"))
-		return `${normalized}/codex`;
-	return normalized;
-}
-
-function codexUserAgent(): string {
-	const platform =
-		process.platform === "darwin"
-			? "Mac OS"
-			: process.platform === "win32"
-				? "Windows"
-				: process.platform === "linux"
-					? "Linux"
-					: process.platform;
-	const arch = process.arch === "arm64" ? "arm64" : process.arch;
-	const terminal =
-		process.env["TERM_PROGRAM"]?.trim() ||
-		process.env["TERM"]?.trim() ||
-		"unknown";
-	return `${CODEX_TOOL_ORIGINATOR}/0.0.0 (${platform} unknown; ${arch}) ${terminal}`;
-}
-
-function copyCleanHeaders(
-	target: Headers,
-	source: Readonly<Record<string, string | null>> | undefined,
-): void {
-	if (!source) return;
-	for (const [key, value] of Object.entries(source)) {
-		if (value === null) continue;
-		const lower = key.toLowerCase();
-		if (lower.startsWith(INTERNAL_HEADER_PREFIX)) continue;
-		if (
-			lower === "authorization" ||
-			lower === "chatgpt-account-id" ||
-			lower === "content-type"
-		)
-			continue;
-		target.set(key, value);
-	}
-}
-
-function parseImageResponse(text: string): unknown {
-	try {
-		return JSON.parse(text);
-	} catch {
-		throw new Error("failed to decode image generation response");
-	}
-}
-
-function requireImageData(
-	parsed: unknown,
-	usage: JsonValue | undefined,
-): ImageResponse {
-	if (
-		!parsed ||
-		typeof parsed !== "object" ||
-		!("data" in parsed) ||
-		!Array.isArray(parsed.data)
-	) {
-		throw new Error("image generation returned no image data");
-	}
-	const data = parsed.data.map((item: unknown) => {
-		if (
-			!item ||
-			typeof item !== "object" ||
-			!("b64_json" in item) ||
-			typeof item.b64_json !== "string" ||
-			!item.b64_json.length
-		) {
-			throw new Error("image generation returned no image data");
-		}
-		return { b64_json: item.b64_json };
-	});
-	const result: ImageResponse = { data };
-	const metadata = parsed as Record<string, unknown>;
-	for (const key of ["background", "quality", "size"] as const) {
-		if (key in metadata) {
-			const value = metadata[key];
-			if (typeof value !== "string" && value !== null) {
-				throw new Error(`image generation returned invalid ${key}`);
-			}
-			result[key] = value;
-		}
-	}
-	if (usage !== undefined) result.usage = usage;
-	return result;
-}
-
-function apiErrorMessage(text: string): string {
-	try {
-		const parsed = JSON.parse(text) as unknown;
-		if (!parsed || typeof parsed !== "object" || !("error" in parsed))
-			return "";
-		const error = (parsed as { error?: unknown }).error;
-		if (!error || typeof error !== "object" || !("message" in error)) return "";
-		const message = (error as { message?: unknown }).message;
-		return typeof message === "string" ? `: ${message.slice(0, 600)}` : "";
-	} catch {
-		return "";
-	}
-}
-
-function isCanonicalOpenAIUrl(url: string | undefined): boolean {
-	return url === undefined || url.replace(/\/+$/, "") === OPENAI_API_BASE_URL;
-}
-
-function pickCodexProvider(
-	held: readonly InterfaceHeld<typeof ModelProvider>[],
-	callingProviderId: string | undefined,
-): InterfaceHeld<typeof ModelProvider> | undefined {
-	const isCodex = (item: InterfaceHeld<typeof ModelProvider>) =>
-		item.ref.state.value.kind === "live" &&
-		item.ref.info.value.providerType === "openai-codex" &&
-		item.ref.info.value.method === "oauth";
-	if (callingProviderId) {
-		const current = held.find(
-			(item) => item.thing === callingProviderId && isCodex(item),
-		);
-		if (current) return current;
-	}
-	return (
-		held.find(
-			(item) =>
-				isCodex(item) && item.kind === "howaboua.openai-responses.provider",
-		) ?? held.find((item) => isCodex(item))
-	);
-}
-
-function pickOpenAIProvider(
-	held: readonly InterfaceHeld<typeof ModelProvider>[],
-	callingProviderId: string | undefined,
-): InterfaceHeld<typeof ModelProvider> | undefined {
-	const isOpenAIApiKey = (item: InterfaceHeld<typeof ModelProvider>) =>
-		item.ref.state.value.kind === "live" &&
-		item.ref.info.value.providerType === "openai" &&
-		item.ref.info.value.method === "api_key";
-	if (callingProviderId) {
-		const current = held.find(
-			(item) => item.thing === callingProviderId && isOpenAIApiKey(item),
-		);
-		if (current) return current;
-	}
-	return (
-		held.find(
-			(item) => isOpenAIApiKey(item) && item.kind === "pi.providers.openai",
-		) ?? held.find((item) => isOpenAIApiKey(item))
-	);
-}
-
-async function authorizeProvider(
-	target: InterfaceHeld<typeof ModelProvider>,
-	context: Parameters<
-		NonNullable<InterfaceHeld<typeof ModelProvider>["ref"]["authorize"]>
-	>[1],
-): Promise<RequestAuth> {
-	const use = withTicks(target.ref, "use");
-	if (!use) {
-		throw new Error(
-			`Image generation provider ${target.ref.info.value.providerName} is no longer usable here.`,
-		);
-	}
-	try {
-		return await use.authorize({}, context);
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		if (/needs-model/i.test(message)) {
-			throw new Error(
-				`Provider ${target.ref.info.value.providerName} uses a custom model configuration that cannot be authorized without a model id. Sign in with standard provider auth or use Howaboua Codex.`,
-			);
-		}
-		throw new Error(
-			`Failed to authorize ${target.ref.info.value.providerName}: ${message}`,
-		);
-	}
-}
-
-function validateGifArgs(gif: ImagegenArgs["gif"]): void {
-	if (!gif) return;
-	if (gif.frame_duration_ms !== undefined && gif.frame_duration_ms % 10 !== 0) {
-		throw new Error("gif.frame_duration_ms must be a multiple of 10.");
-	}
-}
+import { IMAGE_MODEL } from "./shared/image-options.ts";
+import { imageToolContract, usageDescription } from "./images/tool-contract.ts";
 
 function hasAnyRequestField(args: Record<string, unknown>): boolean {
 	for (const [key, value] of Object.entries(args)) {
@@ -374,15 +42,9 @@ function hasAnyRequestField(args: Record<string, unknown>): boolean {
 	return false;
 }
 
-function usageDescription(access: ImagegenAccess): string {
-	return access === "openai"
-		? `${SELECTOR_GUIDANCE}. OpenAI API: output_format png, jpeg, webp, gif or svg (gif and svg for generation only), size and gif controls`
-		: `${SELECTOR_GUIDANCE}. Codex OAuth: PNG only. Include size and aspect ratio in prompt`;
-}
-
 export default defineFacet((host, self) => {
 	thingMention(self, ImageKind);
-	const cookies = new Map<string, ChatGptCloudflareCookieStore>();
+	const authorize = imageProvider();
 
 	contribute(host, "howaboua.imagegen.worker", (object) => {
 		const runtime = object.registry(WorkerRuntime);
@@ -412,51 +74,16 @@ export default defineFacet((host, self) => {
 			const access = use.access.value;
 			const tool = defineTool({
 				name: agentTool(ImagegenSettingsKind.name, "imagegen"),
-				subject: (_args, result) => {
-					const data = result?.details;
-					if (
-						data &&
-						typeof data === "object" &&
-						!Array.isArray(data) &&
-						Array.isArray(data["paths"]) &&
-						JSON.stringify(data["paths"]).length < 950
-					)
-						return { paths: data["paths"] } as Record<string, JsonValue>;
-					const ids: string[] = [];
-					if (
-						data &&
-						typeof data === "object" &&
-						!Array.isArray(data) &&
-						Array.isArray(data["ids"])
-					)
-						for (const id of data["ids"]) {
-							if (
-								typeof id !== "string" ||
-								JSON.stringify({ ids: [...ids, id] }).length > 1024
-							)
-								break;
-							ids.push(id);
-						}
-					return { ids };
-				},
-				description: `${access === "codex" ? usageDescription(access) : SELECTOR_GUIDANCE}. {} → usage. Code or Notebook: string → text(result), image → generatedImage(result). MUST NOT print or serialize base64`,
-				parameters: access === "openai" ? OPENAI_PARAMETERS : CODEX_PARAMETERS,
+				...imageToolContract(access),
 				structuredOutputSchema: unknown(),
 				replay: "unsafe",
 				executionMode: "sequential",
 				async execute(rawArgs, api, context) {
 					context.abortSignal?.throwIfAborted();
-					const args = rawArgs as {
-						prompt?: string;
+					const args = rawArgs as Partial<ImagegenArgs> & {
 						name?: string;
 						image_ids?: ImageId[];
 						export_path?: string;
-						output_format?: ImagegenArgs["output_format"];
-						size?: string;
-						gif?: ImagegenArgs["gif"];
-						transparent_background?: boolean;
-						referenced_image_paths?: string[] | null;
-						num_last_images_to_include?: number | null;
 					};
 					const currentAccess = use.access.value;
 					const ids = args.image_ids ?? [];
@@ -529,18 +156,6 @@ export default defineFacet((host, self) => {
 							"Image creation is not permitted in this session. No request sent.",
 						);
 					const openai = currentAccess === "openai";
-					if (
-						!openai &&
-						(args.size ||
-							args.gif ||
-							(args.output_format && args.output_format !== "png"))
-					) {
-						throw new Error(
-							"These output controls require OpenAI API access. Switch Access in Imagegen settings. With Codex, put size and aspect ratio in the prompt.",
-						);
-					}
-					if (openai) validateGifArgs(args.gif);
-
 					const agent = await api.agent(context);
 					const callingProviderId = agent.model?.provider;
 					const currentModel = agent.model
@@ -549,147 +164,60 @@ export default defineFacet((host, self) => {
 					const includeImages =
 						!currentModel || currentModel.input.includes("image");
 
-					let recentImages: string[] | undefined;
-					if (ids.length) {
-						if (
-							args.referenced_image_paths?.length ||
-							args.num_last_images_to_include != null
-						)
-							throw new Error("Choose one image source.");
-						recentImages = await Promise.all(
-							ids.map(async (id) => {
-								const { format, data } = await read(id);
-								if (format === "svg")
-									throw new Error("SVG images cannot be edited.");
-								return "data:image/" + format + ";base64," + data;
-							}),
-						);
-					}
-					if (args.num_last_images_to_include != null) {
-						const durable = sessionHarness.value?.durable;
-						const conversation = durable
-							? await durable.conversation(api.conversationId, context)
-							: undefined;
-						if (!conversation) {
-							throw new Error(
-								"Recent image selection requires an active conversation context reader.",
-							);
-						}
-						const view = await conversation.context(context);
-						recentImages = recentConversationImageUrls(
-							view.messages,
-							args.num_last_images_to_include,
-						);
-						if (recentImages.length !== args.num_last_images_to_include) {
-							throw new Error(
-								`Requested the last ${args.num_last_images_to_include} conversation images, but only ${recentImages.length} were available.`,
-							);
-						}
-					}
-
-					const apiSettings: ImagegenApiSettings = {
-						model: use.model.value,
-						quality: use.quality.value,
-						complexity: use.complexity.value,
-					};
-					const codexModel = use.codexModel.value.trim() || IMAGE_MODEL;
-					const imageArgs: ImagegenArgs = {
-						prompt: args.prompt,
-						...(args.output_format !== undefined
-							? { output_format: args.output_format }
-							: {}),
-						...(args.size !== undefined ? { size: args.size } : {}),
-						...(args.gif !== undefined ? { gif: args.gif } : {}),
-						...(args.transparent_background !== undefined
-							? { transparent_background: args.transparent_background }
-							: {}),
-						...(args.referenced_image_paths !== undefined
-							? { referenced_image_paths: args.referenced_image_paths }
-							: {}),
-						...(args.num_last_images_to_include !== undefined
-							? { num_last_images_to_include: args.num_last_images_to_include }
-							: {}),
-					};
-
-					const request = openai
-						? await buildOpenAIImageRequest(
-								imageArgs,
-								recentImages,
-								env,
-								context,
-								apiSettings,
-							)
-						: await buildCodexImageRequest(
-								imageArgs,
-								recentImages,
-								env,
-								context,
-								codexModel,
-							);
-
-					let endpoint: string;
-					let cookieStore: ChatGptCloudflareCookieStore | undefined;
-					const headers = new Headers();
-					headers.set("content-type", "application/json");
+					const request = await buildImageRequest(
+						{ ...args, prompt: args.prompt },
+						openai
+							? {
+									access: "openai",
+									model: use.model.value,
+									quality: use.quality.value,
+									complexity: use.complexity.value,
+								}
+							: {
+									access: "codex",
+									model: use.codexModel.value.trim() || IMAGE_MODEL,
+								},
+						{
+							readLocal: (path) => readLocalImage(path, env, context),
+							...(ids.length
+								? {
+										selected: () =>
+											Promise.all(
+												ids.map(async (id) => {
+													const { format, data } = await read(id);
+													if (format === "svg")
+														throw new Error("SVG images cannot be edited.");
+													return "data:image/" + format + ";base64," + data;
+												}),
+											),
+									}
+								: {}),
+							async history() {
+								const durable = sessionHarness.value?.durable;
+								const conversation = durable
+									? await durable.conversation(api.conversationId, context)
+									: undefined;
+								if (!conversation) {
+									throw new Error(
+										"Recent image selection requires an active conversation context reader.",
+									);
+								}
+								return (await conversation.context(context)).messages;
+							},
+						},
+					);
+					const { baseUrl, headers, cookieStore } = await authorize(
+						heldProviders,
+						callingProviderId,
+						openai,
+						api.callId,
+						context,
+					);
 					headers.set("accept", "application/json");
-
-					if (openai) {
-						const target = pickOpenAIProvider(heldProviders, callingProviderId);
-						if (!target) {
-							throw new Error(
-								"OpenAI API credentials unavailable. Connect an OpenAI API key provider in Settings, or switch Imagegen access to Codex OAuth. No Codex request sent.",
-							);
-						}
-						const auth = await authorizeProvider(target, context);
-						const apiKey = auth.auth.apiKey ?? extractBearer(auth.auth.headers);
-						if (!apiKey) {
-							throw new Error(
-								"OpenAI Images requires an API key, not a ChatGPT subscription. No Codex request sent.",
-							);
-						}
-						if (!isCanonicalOpenAIUrl(auth.auth.baseUrl)) {
-							throw new Error(
-								"OpenAI API access requires the canonical https://api.openai.com/v1 endpoint. No Codex request sent.",
-							);
-						}
-						headers.set("authorization", `Bearer ${apiKey}`);
-						copyCleanHeaders(headers, auth.auth.headers);
-						endpoint = `${OPENAI_API_BASE_URL}/images/${request.operation}`;
-					} else {
-						const target = pickCodexProvider(heldProviders, callingProviderId);
-						if (!target) {
-							throw new Error(
-								"Codex-compatible OAuth provider unavailable. Connect OpenAI Codex or Howaboua Codex in Settings, or switch Imagegen access to OpenAI API. No OpenAI API request sent.",
-							);
-						}
-						const auth = await authorizeProvider(target, context);
-						const token = auth.auth.apiKey ?? extractBearer(auth.auth.headers);
-						if (!token) {
-							throw new Error(
-								"Codex OAuth token unavailable. Ask the user to check their Codex sign-in in Settings.",
-							);
-						}
-						const accountId =
-							headerValue(auth.auth.headers, "chatgpt-account-id") ??
-							extractAccountId(token);
-						const baseUrl = resolveCodexBaseUrl(auth.auth.baseUrl);
-						const key = JSON.stringify([target.thing, accountId, baseUrl]);
-						cookieStore =
-							cookies.get(key) ?? new ChatGptCloudflareCookieStore();
-						cookies.set(key, cookieStore);
-						headers.set("authorization", `Bearer ${token}`);
-						headers.set("chatgpt-account-id", accountId);
-						headers.set("originator", CODEX_TOOL_ORIGINATOR);
-						headers.set("user-agent", codexUserAgent());
-						headers.set("version", "0.0.0");
-						headers.set("x-codex-image-turn-id", api.callId);
-						copyCleanHeaders(headers, auth.auth.headers);
-						endpoint = `${baseUrl}/images/${request.operation}`;
-					}
-
-					let response: Awaited<ReturnType<typeof fetchImagegen>>;
+					const endpoint = baseUrl + "/images/" + request.operation;
+					let response: Awaited<ReturnType<typeof fetchCodexTool>>;
 					try {
-						response = await fetchImagegen(endpoint, {
+						response = await fetchCodexTool(endpoint, {
 							method: "POST",
 							headers,
 							body: JSON.stringify(request.body),
@@ -706,51 +234,23 @@ export default defineFacet((host, self) => {
 						);
 					}
 
-					if (response.status < 200 || response.status >= 300) {
-						const challenge =
-							response.headers.get("cf-mitigated")?.toLowerCase() ===
-								"challenge" ||
-							(response.headers.get("server")?.toLowerCase() === "cloudflare" &&
-								response.text.trimStart().startsWith("<html"));
-						if (
-							response.status === 403 &&
-							(challenge || response.text.toLowerCase().includes("cloudflare"))
-						) {
-							throw new Error(
-								"Image generation failed: HTTP 403 Cloudflare challenge. Try again later.",
-							);
-						}
-						if (
-							response.status === 401 ||
-							(response.status === 403 &&
-								/auth|token|credential|access_enforcement|oauth/i.test(
-									response.text,
-								))
-						) {
-							throw new Error(
-								openai
-									? `OpenAI API access rejected (HTTP ${response.status}). Check OpenAI credentials and image model access. No Codex request sent.`
-									: `Codex image generation access rejected (HTTP ${response.status}). Check Codex OAuth sign-in in Settings.`,
-							);
-						}
-						throw new Error(
-							`Image generation failed: HTTP ${response.status}${openai ? apiErrorMessage(response.text) : ""}`,
-						);
-					}
-
-					let rawUsage: JsonValue | undefined;
-					let metered: Usage | undefined;
+					const parsed = parseImageResponse(response, openai, () =>
+						openai
+							? "OpenAI API access rejected (HTTP " +
+								response.status +
+								"). Check OpenAI credentials and image model access. No Codex request sent."
+							: "Codex image generation access rejected (HTTP " +
+								response.status +
+								"). Check Codex OAuth sign-in in Settings.",
+					);
+					// Preserve validated billing on failure without exposing arbitrary provider fields.
+					const metered = imagegenUsage(
+						parsed,
+						openai ? request.body.model : undefined,
+					);
 					try {
-						const parsed = parseImageResponse(response.text);
-						metered = imagegenUsage(
-							parsed,
-							openai ? request.body.model : undefined,
-						);
-						if (parsed && typeof parsed === "object" && "usage" in parsed) {
-							rawUsage = (parsed as { usage: JsonValue }).usage;
-						}
 						const saved = await saveGeneratedImages(
-							requireImageData(parsed, rawUsage),
+							requireImageData(parsed, response.redact),
 							request.format,
 							runtime.value.images,
 							includeImages,
@@ -798,16 +298,13 @@ export default defineFacet((host, self) => {
 						const message = `Image service returned success, but decoding or saving artifacts failed. Do not replay this request: ${
 							error instanceof Error ? error.message : String(error)
 						}`;
-						if (rawUsage === undefined && metered === undefined) {
+						if (metered === undefined) {
 							throw new Error(message, { cause: error });
 						}
 						return {
 							isError: true,
 							output: [{ type: "text" as const, text: message }],
-							...(rawUsage !== undefined
-								? { details: { usage: rawUsage } as JsonValue }
-								: {}),
-							...(metered ? { usage: metered } : {}),
+							usage: metered,
 						};
 					}
 				},

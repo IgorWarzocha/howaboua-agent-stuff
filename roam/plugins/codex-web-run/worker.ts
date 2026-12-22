@@ -30,10 +30,10 @@ import { WebSettingsKind } from "./contract.ts";
 import { webPlugin } from "./plugin.ts";
 import { PccToolPresentation } from "./shared/tool-presentation.ts";
 import { ProviderDoc } from "@earendil-works/pi-roam/v1/worker";
-import { ChatGptCloudflareCookieStore } from "./cloudflare-cookies.ts";
+import { ChatGptCloudflareCookieStore } from "./shared/codex-http/cloudflare-cookies.ts";
 import { search } from "./search.ts";
 import { WEB_SEARCH_MAX_RESPONSE_BYTES } from "./shared/request.ts";
-import { sources } from "./sources.ts";
+import { sources } from "./sources/links.ts";
 
 const query = obj(
 	{

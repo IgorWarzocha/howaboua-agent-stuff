@@ -3,20 +3,27 @@ import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { compile, obj, oneOf, type Static } from "@earendil-works/pi-schema";
 
+import {
+	API_MODELS,
+	QUALITIES,
+	COMPLEXITIES,
+	DEFAULT_API_SETTINGS,
+} from "./shared/image-options.js";
+
 const settingsSchema = obj(
 	{
 		access: { ...oneOf(["codex", "openai"]), type: "string" },
 		api: obj(
 			{
 				model: {
-					...oneOf(["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]),
+					...oneOf(API_MODELS),
 					type: "string",
 				},
 				quality: {
-					...oneOf(["auto", "low", "medium", "high", "xhigh", "max"]),
+					...oneOf(QUALITIES),
 					type: "string",
 				},
-				complexity: { ...oneOf(["low", "medium", "high"]), type: "string" },
+				complexity: { ...oneOf(COMPLEXITIES), type: "string" },
 			},
 			{ open: false },
 		),
@@ -30,7 +37,7 @@ export type ImagegenSettings = Static<typeof settingsSchema>;
 function defaultImagegenSettings(): ImagegenSettings {
 	return {
 		access: "codex",
-		api: { model: "gpt-image-2.6-flare", quality: "auto", complexity: "high" },
+		api: { ...DEFAULT_API_SETTINGS },
 	};
 }
 

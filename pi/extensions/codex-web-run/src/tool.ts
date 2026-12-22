@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Static } from "@earendil-works/pi-schema";
 import { Container, Text } from "@earendil-works/pi-tui";
-import { codexLoginDiagnostic } from "./codex-runtime/auth-diagnostics.js";
+import { codexLoginDiagnostic } from "./shared/codex-runtime/auth-diagnostics.js";
 import {
 	WEB_SEARCH_PARAMETERS,
 	WEB_SEARCH_TOOL_NAME,

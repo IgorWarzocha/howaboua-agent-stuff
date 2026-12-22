@@ -1,88 +1,19 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { buildOpenAIImageRequest } from "./api-request.js";
+import { readFile, stat } from "node:fs/promises";
+import { resolve } from "node:path";
 import { saveGeneratedImages } from "./artifacts.js";
-import {
-	codexLoginDiagnostic,
-	codexProviderFailure,
-} from "./codex-runtime/auth-diagnostics.js";
-import type { CodexToolRouteConfig } from "./codex-runtime/config.js";
-import {
-	IMAGE_MODEL,
-	type ImageGenerationToolOptions,
-	type ImagegenArgs,
-	type ImageResponse,
-} from "./contract.js";
-import { recentConversationImageUrls } from "./shared/history.js";
+import type { ImageGenerationToolOptions } from "./contract.js";
 import type { ImagegenOutput } from "./output.js";
-import { buildImageGenerationRequest } from "./request.js";
 import { readImagegenSettings } from "./settings.js";
+import { codexLoginDiagnostic } from "./shared/codex-runtime/auth-diagnostics.js";
+import { IMAGE_MODEL } from "./shared/image-options.js";
+import {
+	buildImageRequest,
+	type ImagegenArgs,
+	MAX_IMAGE_BYTES,
+} from "./shared/request.js";
+import { parseImageResponse, requireImageData } from "./shared/response.js";
 import { imagegenUsage, type ImagegenUsage } from "./shared/usage.js";
-
-function parseImageResponse(text: string): unknown {
-	try {
-		return JSON.parse(text);
-	} catch {
-		throw new Error("failed to decode image generation response");
-	}
-}
-
-function requireImageData(parsed: unknown): ImageResponse {
-	if (
-		!parsed ||
-		typeof parsed !== "object" ||
-		!("data" in parsed) ||
-		!Array.isArray(parsed.data) ||
-		!parsed.data.every(
-			(item) =>
-				item &&
-				typeof item === "object" &&
-				"b64_json" in item &&
-				typeof item.b64_json === "string" &&
-				item.b64_json.length > 0,
-		)
-	)
-		throw new Error("image generation returned no image data");
-	return parsed as ImageResponse;
-}
-
-async function resolveProvider(
-	ctx: ExtensionContext,
-	options: ImageGenerationToolOptions,
-	config: CodexToolRouteConfig,
-) {
-	const { isCodexToolRoute } = await import("./codex-runtime/config.js");
-	const isConfiguredCodexTransport = (model: ExtensionContext["model"]) =>
-		isCodexToolRoute(config, model);
-	if (isConfiguredCodexTransport(ctx.model)) {
-		const { resolveCodexToolProvider } =
-			await import("./codex-runtime/resolve.js");
-		return resolveCodexToolProvider(
-			ctx,
-			options.allowConfiguredProvider,
-			isConfiguredCodexTransport,
-		);
-	}
-	let hosted;
-	try {
-		hosted = await options.resolveProvider?.(ctx);
-	} catch (error) {
-		const legacy =
-			ctx.model?.provider === "openai-codex" ||
-			!(
-				ctx.model?.api === "openai-codex-responses" ||
-				options.allowConfiguredProvider?.(ctx.model)
-			);
-		throw codexProviderFailure(error, legacy);
-	}
-	if (hosted) return hosted;
-	const { resolveCodexToolProvider } =
-		await import("./codex-runtime/resolve.js");
-	return resolveCodexToolProvider(
-		ctx,
-		options.allowConfiguredProvider,
-		isConfiguredCodexTransport,
-	);
-}
 
 export async function executeCodexImageGeneration(
 	args: ImagegenArgs,
@@ -121,49 +52,42 @@ export async function generateImageArtifacts(
 > {
 	if (signal?.aborted) throw new Error("imagegen aborted");
 	const settings = readImagegenSettings();
-	if (
-		settings.access === "codex" &&
-		(args.gif ||
-			args.size ||
-			(args.output_format && args.output_format !== "png"))
-	)
-		throw new Error(
-			"These output controls require OpenAI API access. The user can switch in /imagegen. With Codex, put size and aspect ratio in the prompt.",
-		);
 	const { readCodexToolRouteConfig, resolveCodexToolModel } =
-		await import("./codex-runtime/config.js");
+		await import("./shared/codex-runtime/config.js");
 	const routeConfig =
 		settings.access === "codex" ? readCodexToolRouteConfig() : undefined;
-	const recentImages =
-		args.num_last_images_to_include == null
-			? undefined
-			: recentConversationImageUrls(
-					ctx.sessionManager.buildSessionProjection().messages,
-					args.num_last_images_to_include,
-				);
-	if (
-		args.num_last_images_to_include != null &&
-		recentImages?.length !== args.num_last_images_to_include
-	)
-		throw new Error(
-			`Recent conversation images: ${recentImages?.length ?? 0} available, ${args.num_last_images_to_include} requested`,
-		);
-	const request = routeConfig
-		? await buildImageGenerationRequest(
-				args,
-				recentImages,
-				ctx.cwd,
-				resolveCodexToolModel(routeConfig, ctx.model, IMAGE_MODEL),
-			)
-		: await buildOpenAIImageRequest(args, recentImages, ctx.cwd, settings.api);
+	const request = await buildImageRequest(
+		args,
+		routeConfig
+			? {
+					access: "codex",
+					model: resolveCodexToolModel(routeConfig, ctx.model, IMAGE_MODEL),
+				}
+			: { access: "openai", ...settings.api },
+		{
+			history: () => ctx.sessionManager.buildSessionProjection().messages,
+			async readLocal(value) {
+				const path = resolve(ctx.cwd, value);
+				const info = await stat(path);
+				if (!info.isFile())
+					throw new Error("edit image is not a file: " + value);
+				if (info.size > MAX_IMAGE_BYTES)
+					throw new Error(
+						"edit image exceeds " + MAX_IMAGE_BYTES + " bytes: " + value,
+					);
+				return readFile(path, { signal });
+			},
+		},
+	);
+	const { resolveProvider } = await import("./shared/codex-runtime/resolve.js");
 	const provider = routeConfig
 		? await resolveProvider(ctx, options, routeConfig)
 		: undefined;
-	const { fetchCodexTool } = await import("./codex-runtime/http.js");
+	const { fetchCodexTool } = await import("./shared/codex-runtime/http.js");
 	let headers: Headers;
 	if (provider) {
 		const { codexToolProviderHeaders } =
-			await import("./codex-runtime/headers.js");
+			await import("./shared/codex-http/auth.js");
 		headers = codexToolProviderHeaders(provider);
 	} else {
 		const key = await ctx.modelRegistry.getApiKeyForProvider("openai");
@@ -183,46 +107,36 @@ export async function generateImageArtifacts(
 	headers.set("accept", "application/json");
 	if (turnId && provider) headers.set("x-codex-image-turn-id", turnId);
 	const response = await fetchCodexTool(endpoint, {
+		authProvider: provider?.authProvider,
 		method: "POST",
 		headers,
 		body: JSON.stringify(request.body),
 		...(signal ? { signal } : {}),
 	});
-	if (response.status < 200 || response.status >= 300) {
-		if (
-			response.status === 401 ||
-			(response.status === 403 &&
-				/auth|token|credential|access_enforcement|oauth/i.test(response.text))
-		)
-			throw new Error(
-				provider?.route === "openai-codex" &&
-					provider.authProvider === "openai-codex"
-					? codexLoginDiagnostic(true)
-					: settings.access === "openai"
-						? "OpenAI API access rejected. Check openai credentials and image model access in Pi. No Codex request sent."
-						: "Image generation access rejected. Ask the user to check configured provider access.",
-			);
-		throw new Error(
-			"Image generation failed: HTTP " +
-				response.status +
-				(settings.access === "openai" ? apiErrorMessage(response.text) : ""),
-		);
-	}
-	const parsed = parseImageResponse(response.text);
+	const parsed = parseImageResponse(
+		response,
+		settings.access === "openai",
+		() =>
+			provider?.route === "openai-codex" &&
+			provider.authProvider === "openai-codex"
+				? codexLoginDiagnostic(true)
+				: settings.access === "openai"
+					? "OpenAI API access rejected. Check openai credentials and image model access in Pi. No Codex request sent."
+					: "Image generation access rejected. Ask the user to check configured provider access.",
+	);
 	const usage = imagegenUsage(
 		parsed,
 		settings.access === "openai" ? request.body.model : undefined,
 	);
+	const requestId =
+		response.headers.get("x-codex-imagegen-request-id") ??
+		response.headers.get("x-request-id");
 	try {
 		const artifacts = await saveGeneratedImages(
 			ctx.cwd,
-			requireImageData(parsed),
-			response.headers.get("x-codex-imagegen-request-id") ??
-				response.headers.get("x-request-id") ??
-				undefined,
-			settings.access === "openai"
-				? (args.output_format ?? (args.gif ? "gif" : "png"))
-				: "png",
+			requireImageData(parsed, response.redact),
+			requestId === null ? undefined : response.redact(requestId),
+			request.format,
 			includeImageContent,
 		);
 		return { ...artifacts, usage };
@@ -231,25 +145,4 @@ export async function generateImageArtifacts(
 		if (!usage) throw error;
 		return { error, usage };
 	}
-}
-
-function apiErrorMessage(text: string): string {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(text);
-	} catch {
-		return "";
-	}
-	if (
-		!parsed ||
-		typeof parsed !== "object" ||
-		!("error" in parsed) ||
-		!parsed.error ||
-		typeof parsed.error !== "object"
-	)
-		return "";
-	const error = parsed.error;
-	return "message" in error && typeof error.message === "string"
-		? ": " + error.message.slice(0, 600)
-		: "";
 }
