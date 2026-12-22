@@ -17,6 +17,19 @@ export { messages } from "./messages.ts";
 
 export { OTHER_OPTION_LABEL, HANDOFF_CHOICES } from "./shared/prompts.ts";
 
+/** Session-local worker notice. Never include question or answer content. */
+export type VoicePromptListener = (report: {
+	readonly id: string;
+	readonly active: boolean;
+	readonly prompt: string;
+}) => void | Promise<void>;
+
+/** Optional receivers contribute a listener on the session worker. */
+export const VoicePrompts = askPlugin.registry<
+	VoicePromptListener,
+	readonly VoicePromptListener[]
+>("realtime-voice-prompt", { version: 1 });
+
 export const CommandInstructions = askPlugin.entry<{
 	commands: ("grill" | "fold")[];
 }>("command-instructions");

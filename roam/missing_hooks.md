@@ -50,7 +50,7 @@ Roam and Durable 1.10 and 1.11 preserve `callers: ["model"]`. Nested `executeToo
 
 ## Other host differences
 
-- **Voice:** Ask’s TUI wait and handoff announcements require an active Live Voice receiver. Roam 1.11 has no such receiver. Inbox delivery still works. The TUI Browser’s voice-only setting controls startup, not spoken notices.
+- **Voice:** Ask publishes wait and handoff notices to optional `VoicePrompts` listeners. Roam 1.11 has no built-in Live Voice receiver to speak them. The TUI Browser’s voice-only setting controls startup, not spoken notices.
 
 - **PCC model scope:** prompt sections and the tool catalogue receive the provider type and model ID, but not the model API. If Automatic misses a third-party provider, add a `provider/modelId` override.
 - **PCC:** Roam controls the Steps display. Inside Code and Notebook, PCC runs shell commands directly. A host tool hook sees the cell, not a separate shell invocation. Command metadata after execution supports discovery, not pre-execution approval.

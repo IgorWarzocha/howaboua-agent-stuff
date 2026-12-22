@@ -1,6 +1,10 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { preparePrompts } from "../src/shared/prompts.js";
-import { ASK_DESCRIPTION, ASK_USAGE } from "../src/shared/tool-copy.js";
+import {
+	ASK_DESCRIPTION,
+	ASK_USAGE,
+	voicePrompt,
+} from "../src/shared/tool-copy.js";
 import { compile, type Static } from "@earendil-works/pi-schema";
 import { Text } from "@earendil-works/pi-tui";
 import {
@@ -108,9 +112,7 @@ export function createAskRuntime({
 				handoff,
 				prompts,
 				label: handoff ? "Human action needed" : "Waiting for input",
-				prompt: handoff
-					? "The user needs to complete an action before the active work can continue. Please announce this briefly in your natural voice."
-					: "User input is required before the active work can continue. Please announce this briefly in your natural voice.",
+				prompt: voicePrompt(handoff),
 			};
 			const presentationSignal = signal
 				? AbortSignal.any([signal, coordinator.sessionSignal])

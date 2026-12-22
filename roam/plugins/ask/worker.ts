@@ -29,7 +29,12 @@ import {
 	SessionSettings,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { AskSettingsKind, CommandInstructions } from "./contract.ts";
+import {
+	AskSettingsKind,
+	CommandInstructions,
+	VoicePrompts,
+} from "./contract.ts";
+import { voiceAnnouncements } from "./inbox/voice.ts";
 import { Steering, steer, waitForAnswer, withdraw } from "./inbox/delivery.ts";
 import { askPlugin } from "./plugin.ts";
 import { askParameters, prepare } from "./inbox/request.ts";
@@ -108,6 +113,9 @@ async function admitCommands(
 }
 
 export default defineFacet((host, _self) => {
+	host.serve(VoicePrompts, {
+		compose: (table) => table.map(({ value }) => value),
+	});
 	let open: OpenHarness | undefined;
 	let settings: SessionSettings | undefined;
 	// Keep SessionHarness out of the object contributing HarnessPlugins.
@@ -121,6 +129,8 @@ export default defineFacet((host, _self) => {
 		});
 	});
 	contribute(host, askPlugin.id("worker"), (object) => {
+		const listeners = object.registry(VoicePrompts);
+		const voice = voiceAnnouncements(() => listeners.value);
 		object.contribute(HarnessPlugins, [
 			defineExtension({ name: askPlugin.id("tasks"), tasks: [Steering] }),
 		]);
@@ -152,11 +162,16 @@ export default defineFacet((host, _self) => {
 						return supervise(args, settings, api, context);
 					const input = await api.memo("questions", prepare(args), context);
 					const route = supervisor(settings, api.conversationId);
-					return args.delivery === "steer"
-						? steer(input, api, context, route)
-						: waitForAnswer(input, api, context, route, open);
+					if (args.delivery === "steer")
+						return steer(input, api, context, route);
+					return voice.wait(api.checkpoint, input.handoff, () =>
+						waitForAnswer(input, api, context, route, open),
+					);
 				},
-				cancel: (_args, api, context) => withdraw(api, context),
+				cancel: (_args, api, context) => {
+					voice.clear(api.checkpoint);
+					return withdraw(api, context);
+				},
 			});
 			const enabled = { grill: use.grill.value, fold: use.fold.value };
 			const commands = hook(GenerationTask, {

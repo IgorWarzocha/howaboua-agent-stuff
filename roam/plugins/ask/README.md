@@ -10,6 +10,12 @@ In PCC Code and Notebook modes, use `tools.ask({ prompts })` when listed by `api
 - **Steer** (`delivery: "steer"`): the agent can keep working. Your answers reach the same conversation at its next turn boundary, even after the worker restarts.
 - **Handoff** (`handoff: true`): the agent waits for you to confirm a manual step. Without custom choices, it offers **Done** and **Could not complete**. A handoff cannot use steer.
 
+## Optional voice announcements
+
+Ask can notify a voice plugin when a question or handoff needs attention. It never sends the question or answers to the voice plugin. Steering requests stay silent. Ask does not play audio itself.
+
+A receiver contributes a `VoicePromptListener` to the `VoicePrompts` registry on the session worker. Both are exported from `@howaboua/pi-roam-ask/contract`. The report is `{ id, active, prompt }`. Use the Inbox receipt ID to pair the initial notice with its clear. Announcements are live only and do not replay after a worker restart.
+
 ## Subagent questions
 
 When a named subagent uses Ask, you get the Inbox request and the main agent gets a notice with the questions. Wait reports a blocker. Steer says the subagent is continuing. If the main agent is itself waiting for the subagent, it may see the notice only after you answer.
