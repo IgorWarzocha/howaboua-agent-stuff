@@ -1,4 +1,4 @@
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { checkValue, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { promptInstructions } from "./prompt.ts";
 import { VoiceSettingsKind } from "./contract.ts";
@@ -6,12 +6,19 @@ import { audioWorkletPath, voicePlugin } from "./plugin.ts";
 import { LAN_VOICE_AUDIO_WORKLET } from "./shared/browser/audio-worklet.ts";
 import {
 	defaultVoiceSettings,
+	type VoiceSettings,
 	schema,
 	normalizeVoiceSettings,
 } from "./settings.ts";
 
 const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
-	version: 1,
+	version: 2,
+	migrate(old, from) {
+		// Both new fields are optional. Preserve the stored provider and prompts.
+		if (from !== 1 || checkValue(schema, old))
+			throw new Error("Invalid Live Voice settings migration.");
+		return old as VoiceSettings;
+	},
 	schema,
 	empty: defaultVoiceSettings,
 });
