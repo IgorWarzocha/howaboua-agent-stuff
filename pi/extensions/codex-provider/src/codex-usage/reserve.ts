@@ -2,8 +2,8 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { isCanonicalCodexSubscriptionModel } from "../adapter/model-identity.ts";
-import { isTerminalRateLimitError } from "../providers/openai-codex/errors.ts";
+import { isCanonicalCodexSubscriptionModel } from "../shared/transport/model-identity.ts";
+import { isTerminalRateLimitError } from "../shared/transport/openai-codex/errors.ts";
 import { fetchCodexReserveStatus } from "./client.ts";
 import { CODEX_RESERVE_MODEL } from "./reserve-policy.ts";
 

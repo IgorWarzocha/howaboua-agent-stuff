@@ -1,8 +1,4 @@
-import {
-	resolveCodexModelFamily,
-	supportsUltrafastModel,
-} from "../../shared/fast-mode.ts";
-import type { FastModeConfig } from "./config-contract.ts";
+import type { FastModeConfig } from "../../shared/transport/request-policy.ts";
 import { isObject, normalizeBoolean } from "./config-values.ts";
 
 function normalizeFastModeValue(
@@ -39,14 +35,4 @@ export function allModelsFastModeState(
 			: values.every((value) => value === false)
 				? "off"
 				: "mixed";
-}
-
-export function resolveFastModeServiceTier(
-	fast: FastModeConfig,
-	modelId: string | undefined,
-): "priority" | "ultrafast" | undefined {
-	const value = fast[resolveCodexModelFamily(modelId) ?? "other"];
-	if (value === "ultrafast")
-		return supportsUltrafastModel(modelId) ? "ultrafast" : "priority";
-	return value ? "priority" : undefined;
 }

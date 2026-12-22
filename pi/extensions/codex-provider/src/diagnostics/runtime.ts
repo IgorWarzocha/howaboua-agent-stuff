@@ -4,7 +4,7 @@ import type {
 	CodexDiagnosticsEvent,
 	CodexDiagnosticsFailure,
 	CodexDiagnosticsLane,
-} from "../providers/openai-codex/types.ts";
+} from "../shared/transport/openai-codex/types.ts";
 
 const CACHE_STATUS_KEY = "codex-cache";
 const CACHE_STATUS_TEXT = "Codex Cache";

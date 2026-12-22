@@ -1,7 +1,9 @@
+import { normalizeCodexConfigurationUpdates } from "../shared/transport/reasoning-updates.ts";
+import { supportsCodexReasoningUpdates } from "../shared/transport/model-identity.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { prepareCustomMessage } from "./replay/request-provenance.ts";
+import { prepareCustomMessage } from "../shared/transport/request-provenance.ts";
 import {
 	ResponsesInputCarriers,
 	toResponsesDeveloperItem,
@@ -14,9 +16,7 @@ import {
 import {
 	CODEX_REASONING_UPDATE_TYPE,
 	codexReasoningLane,
-	normalizeCodexConfigurationUpdates,
 	readCodexReasoningUpdate,
-	supportsCodexReasoningUpdates,
 	type CodexReasoningUpdate,
 } from "./reasoning-updates.ts";
 import { isChronologicalDeveloperEntryType } from "@howaboua/pi-codex-wire/developer-history";
@@ -33,8 +33,8 @@ import {
 	assertRemoteDeliveryPairs,
 	isEncryptedFunctionOutput,
 	isOriginalExecCall,
-} from "./protected-delivery/protected-delivery-protocol.ts";
-import { normalizeResponsesId } from "../providers/openai-responses/shared.ts";
+} from "../shared/transport/protected-delivery-protocol.ts";
+import { normalizeResponsesId } from "../shared/transport/openai-responses/shared.ts";
 import { prepareResponsesLiteConversationInput } from "../providers/openai-codex/responses-lite.ts";
 
 /** Authenticated carrier through Pi's custom-message-to-user conversion. */

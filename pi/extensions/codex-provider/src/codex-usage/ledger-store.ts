@@ -10,8 +10,8 @@ import type {
 	Model,
 	Usage,
 } from "@earendil-works/pi-ai";
-import { isStandardCodexSubscriptionModel } from "../adapter/model-identity.ts";
-import { extractAccountId } from "../providers/openai-codex/headers.ts";
+import { isStandardCodexSubscriptionModel } from "../shared/transport/model-identity.ts";
+import { extractAccountId } from "../shared/transport/openai-codex/headers.ts";
 import type { LedgerOperation, LedgerResult } from "./ledger-operations.ts";
 import { executeLedgerOperation } from "./ledger-transaction.ts";
 import type { CodexUsageSnapshot } from "./payload.ts";

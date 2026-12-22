@@ -1,9 +1,9 @@
 import { estimateAudioContextTokens } from "@howaboua/pi-codex-wire/audio";
-import { normalizeResponsesToolHistory } from "../../providers/openai-responses/tool-history.ts";
+import { normalizeResponsesToolHistory } from "../../shared/transport/openai-responses/tool-history.ts";
 import {
 	requestItemSource,
 	retainReplayProvenance,
-} from "../replay/request-provenance.ts";
+} from "../../shared/transport/request-provenance.ts";
 
 const RETAINED_MESSAGE_TOKEN_BUDGET = 64_000;
 const APPROX_BYTES_PER_TOKEN = 4;

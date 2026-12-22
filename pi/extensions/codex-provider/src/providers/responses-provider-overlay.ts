@@ -9,7 +9,7 @@ import {
 	type SimpleStreamOptions,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { createGrammarToolInputProperties } from "./constrained-sampling.js";
+import { createGrammarToolInputProperties } from "../shared/transport/constrained-sampling.js";
 import type {
 	ExtensionAPI,
 	ModelRegistry,
@@ -17,13 +17,13 @@ import type {
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 import type { ProviderConfig } from "../adapter/activation/config.ts";
 import { resolveProviderPolicy } from "../adapter/provider-policy.ts";
-import { codexCacheSessionId } from "./openai-codex/cache-session.ts";
+import { codexCacheSessionId } from "../shared/transport/openai-codex/cache-session.ts";
 import {
 	buildRequestBody,
 	resolveCodexTranscript,
-} from "./openai-codex/request-body.ts";
+} from "../shared/transport/openai-codex/request-body.ts";
 import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
-import { prepareRequestAudioInput } from "./openai-codex/audio-input.ts";
+import { prepareRequestAudioInput } from "../shared/transport/openai-codex/audio-input.ts";
 import {
 	applyResponsesLiteRequest,
 	prepareResponsesLiteRequestImages,
@@ -32,23 +32,23 @@ import {
 import {
 	hasRemoteCompactionV2Input,
 	withRemoteCompactionV2Feature,
-} from "./openai-responses/compaction-v2-feature.ts";
+} from "../shared/transport/openai-responses/compaction-v2-feature.ts";
 import {
 	assertSuccessfulCodexOutput,
 	codexAudioRejection,
 	processCodexResponsesStream,
-} from "./openai-codex/stream-events.ts";
+} from "../shared/transport/openai-codex/stream-events.ts";
 import {
 	audioRejection,
 	boundedProviderErrorText,
-} from "./openai-codex/errors.ts";
-import { AudioRecovery } from "./openai-codex/transport/audio-recovery.ts";
+} from "../shared/transport/openai-codex/errors.ts";
+import { AudioRecovery } from "../shared/transport/openai-codex/transport/audio-recovery.ts";
 import type {
 	BeforeCodexRequestSend,
 	OpenAICodexStreamOptions,
 	ResponsesBody,
 	StreamEventShape,
-} from "./openai-codex/types.ts";
+} from "../shared/transport/openai-codex/types.ts";
 
 function initialAssistantMessage<TApi extends Api>(
 	model: Model<TApi>,

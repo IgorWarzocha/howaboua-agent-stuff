@@ -1,3 +1,4 @@
+import { supportsCodexReasoningUpdates } from "../shared/transport/model-identity.ts";
 import { isDeepStrictEqual } from "node:util";
 import { createResetController } from "../auto-redemption/controller.ts";
 import type {
@@ -11,7 +12,6 @@ import { getModelScopeOverride } from "../adapter/activation/model-scope.ts";
 import {
 	flushCodexReasoningUpdates,
 	recordCodexReasoningUpdate,
-	supportsCodexReasoningUpdates,
 } from "../adapter/reasoning-updates.ts";
 import { resolveProviderPolicy } from "../adapter/provider-policy.ts";
 import {

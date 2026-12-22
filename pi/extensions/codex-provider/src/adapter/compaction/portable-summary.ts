@@ -23,7 +23,7 @@ import { serializeMessagesToResponsesInput } from "./serializer.ts";
 import {
 	encryptedToolOutputFromDetails,
 	opaqueToolOutputsFromDetails,
-} from "../../providers/openai-responses/native-items.ts";
+} from "../../shared/transport/openai-responses/native-items.ts";
 
 type PortableSummaryStream = (
 	model: Model<Api>,

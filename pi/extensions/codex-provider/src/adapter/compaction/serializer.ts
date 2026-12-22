@@ -4,7 +4,7 @@ import type { ResponsesInputAudioItem } from "@howaboua/pi-codex-wire/audio";
 import type {
 	AccessPrograms,
 	ServiceTier,
-} from "../../providers/openai-codex/types.ts";
+} from "../../shared/transport/openai-codex/types.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import {
 	convertToLlm,
@@ -25,11 +25,11 @@ import {
 import {
 	CODEX_TOOL_CALL_PROVIDERS,
 	convertResponsesMessages,
-} from "../../providers/openai-responses/shared.ts";
+} from "../../shared/transport/openai-responses/shared.ts";
 import { isProviderContextExcludedMessage } from "../replay/context-filter.ts";
 import { CodexDeveloperMessageBridge } from "../developer-messages.ts";
 import { projectCodexDeveloperHistory } from "../developer-history.ts";
-import type { TextSignaturePhase } from "../../providers/openai-responses/signatures.ts";
+import type { TextSignaturePhase } from "../../shared/transport/openai-responses/signatures.ts";
 
 /**
  * Responses compaction reuses the provider's serializer.

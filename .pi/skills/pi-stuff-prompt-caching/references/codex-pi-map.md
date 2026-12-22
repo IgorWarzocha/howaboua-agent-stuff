@@ -30,9 +30,9 @@ Paths below are relative to `pi/extensions/codex-provider/`.
 - `src/adapter/provider-policy.ts` selects Codex and configured Responses features independently of toolkit scope.
 - `src/extension/transport/runtime.ts` owns prewarm identity and lifecycle. A prewarm request must match the next real request it prepares.
 - `src/adapter/provider-request.ts` adapts the final payload for the selected provider features and compaction.
-- `src/providers/openai-codex/request-body.ts` owns the normal Codex request.
+- `../../../shared/codex-provider/transport/openai-codex/request-body.ts` owns the normal Codex request.
 - `src/providers/openai-codex/responses-lite.ts` and `responses-lite-tools.ts` own Code Mode's leading developer input and tool layout.
-- `src/providers/openai-codex-custom-provider.ts`, `openai-codex/websocket-stream.ts`, `session-continuity.ts`, and `transport-recovery.ts` own transport, replay baseline, continuation, and fallback.
+- `src/providers/openai-codex-custom-provider.ts` and, under `../../../shared/codex-provider/transport/openai-codex/`, `websocket-stream.ts`, `session-continuity.ts` and `transport-recovery.ts` own transport, replay baseline, continuation, and fallback.
 - `src/adapter/compaction/compaction.ts` owns native compaction orchestration. `src/adapter/replay/` owns canonical replay reconstruction and matching.
 
 The toolkit changes the prompt and tool layout. The provider changes the wire format and continuation policy. Do not claim continuity across a change in layout or format. A ready WebSocket is transport state, not provider cache evidence. Preserve canonical replay item IDs, types, tool pairing, and order after compaction.

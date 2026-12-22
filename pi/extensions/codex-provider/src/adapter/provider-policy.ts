@@ -1,14 +1,15 @@
+import { nativeCompactionConfigured } from "../shared/transport/request-policy.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ProviderConfig } from "./activation/config.ts";
 import { getModelScopeOverride } from "./activation/model-scope.ts";
 import {
 	isCodexTransportModel,
 	prefersResponsesVerbosityOverride,
-} from "./model-identity.ts";
+} from "../shared/transport/model-identity.ts";
 import {
 	supportsProxyResponsesLite,
 	supportsResponsesLiteModel,
-} from "../providers/openai-codex/responses-lite-model.ts";
+} from "../shared/transport/openai-codex/responses-lite-model.ts";
 
 type Model = ExtensionContext["model"];
 export type ResponsesFormat = "responses" | "responses-lite";
@@ -23,12 +24,6 @@ export function isConfiguredResponsesModel(
 			model.api === "openai-codex-responses") &&
 		getModelScopeOverride(config.scope.modelOverrides, model) === true
 	);
-}
-
-export function nativeCompactionConfigured(
-	compaction: ProviderConfig["compaction"] | undefined,
-): boolean {
-	return compaction !== undefined && compaction.method !== "pi";
 }
 
 export function resolveProviderPolicy(

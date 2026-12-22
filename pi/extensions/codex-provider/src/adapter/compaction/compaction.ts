@@ -29,15 +29,15 @@ import { projectVoiceAttachments } from "../../providers/openai-codex/voice-atta
 import {
 	extractAccountId,
 	resolveCodexWebSocketUrl,
-} from "../../providers/openai-codex/headers.ts";
-import type { CodexCompactionDiagnostic } from "./diagnostics.ts";
+} from "../../shared/transport/openai-codex/headers.ts";
+import type { CodexCompactionDiagnostic } from "../../shared/transport/openai-codex/compaction-diagnostics.ts";
 import { runPortablePiCompaction } from "./portable-summary.ts";
 import {
 	applyResponsesLiteRequest,
 	isResponsesLiteCompatibleBody,
 	RESPONSES_LITE_HEADER,
 } from "../../providers/openai-codex/responses-lite.ts";
-import { withRemoteCompactionV2Feature } from "../../providers/openai-responses/compaction-v2-feature.ts";
+import { withRemoteCompactionV2Feature } from "../../shared/transport/openai-responses/compaction-v2-feature.ts";
 import {
 	rewriteRelationshipHeaders,
 	rewriteRelationshipPayload,

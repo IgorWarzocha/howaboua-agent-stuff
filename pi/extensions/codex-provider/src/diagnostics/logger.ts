@@ -1,7 +1,7 @@
 import { mkdir, open } from "node:fs/promises";
 import { basename, join } from "node:path";
-import type { CodexDiagnosticsEvent } from "../providers/openai-codex/types.ts";
-import { CODEX_BACKEND_TIMING_KEYS } from "../providers/openai-codex/diagnostic-timing.ts";
+import type { CodexDiagnosticsEvent } from "../shared/transport/openai-codex/types.ts";
+import { CODEX_BACKEND_TIMING_KEYS } from "../shared/transport/openai-codex/diagnostic-timing.ts";
 
 const LOG_DIRECTORY_BASENAME = "pi-codex-logs";
 

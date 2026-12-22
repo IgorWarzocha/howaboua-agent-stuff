@@ -7,7 +7,7 @@ import {
 	formatUsageTable,
 	NONSTANDARD_CODEX_USAGE_WARNING,
 } from "../../codex-usage/format.ts";
-import { isStandardCodexSubscriptionModel } from "../../adapter/model-identity.ts";
+import { isStandardCodexSubscriptionModel } from "../../shared/transport/model-identity.ts";
 import {
 	captureSpendReport,
 	readSpendReport,

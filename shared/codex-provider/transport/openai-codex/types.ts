@@ -7,14 +7,15 @@ import type {
 	TranscriptContext,
 } from "@earendil-works/pi-ai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
-import type { CodexCompactionDiagnostic } from "../../adapter/compaction/diagnostics.ts";
+import type { CodexCompactionDiagnostic } from "./compaction-diagnostics.ts";
 import type { AudioRecovery } from "./transport/audio-recovery.ts";
-import type { CodexCacheKeepaliveStrategy } from "../../adapter/activation/cache-keepalive.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type {
 	WebSocketContinuationDecision,
 	WebSocketContinuationMismatch,
 } from "./continuation-diagnostics.ts";
+export type CodexCacheKeepaliveStrategy = "generated-current";
+
 export type { WebSocketContinuationDecision } from "./continuation-diagnostics.ts";
 
 export interface WebSocketLike {

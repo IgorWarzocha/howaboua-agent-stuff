@@ -1,3 +1,6 @@
+import { resolveFastModeServiceTier } from "../../shared/transport/request-policy.ts";
+import { type CodexCacheKeepaliveStrategy } from "../../shared/transport/openai-codex/types.ts";
+import { supportsCodexReasoningUpdates } from "../../shared/transport/model-identity.ts";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -9,12 +12,8 @@ import {
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { resolveFastModeServiceTier } from "../../adapter/activation/fast-mode.ts";
-import { resolveDaybreakAccess } from "../../providers/openai-codex/daybreak.ts";
-import {
-	resolveCodexCacheKeepalivePlan,
-	type CodexCacheKeepaliveStrategy,
-} from "../../adapter/activation/cache-keepalive.ts";
+import { resolveDaybreakAccess } from "../../shared/transport/openai-codex/daybreak.ts";
+import { resolveCodexCacheKeepalivePlan } from "../../adapter/activation/cache-keepalive.ts";
 import { resolveProviderPolicy } from "../../adapter/provider-policy.ts";
 import type { ProviderState } from "../../adapter/state.ts";
 import { rewriteCodexProviderHeaders } from "../../adapter/provider-request.ts";
@@ -22,28 +21,25 @@ import {
 	closeOpenAICodexKeepaliveWebSocketSession,
 	closeOpenAICodexWebSocketSessions,
 } from "../../providers/openai-codex-custom-provider.ts";
-import { prewarmPreparedOpenAICodexWebSocket } from "../../providers/openai-codex/prewarm.ts";
+import { prewarmPreparedOpenAICodexWebSocket } from "../../shared/transport/openai-codex/prewarm.ts";
 import {
 	resetOpenAICodexWebSocketBranch,
 	resetOpenAICodexWebSocketSessions,
-} from "../../providers/openai-codex/websocket.ts";
-import { extractAccountId } from "../../providers/openai-codex/headers.ts";
+} from "../../shared/transport/openai-codex/websocket.ts";
+import { extractAccountId } from "../../shared/transport/openai-codex/headers.ts";
 import type {
 	CodexUsageRecorder,
 	CodexPrewarmUsage,
 	BeforeCodexRequestSend,
 	OpenAICodexStreamOptions,
 	ResponsesBody,
-} from "../../providers/openai-codex/types.ts";
+} from "../../shared/transport/openai-codex/types.ts";
 import type { createLazyCodexDiagnostics } from "../../diagnostics/lazy.ts";
 import { validateRemoteOutputReplay } from "../../adapter/protected-delivery/protected-output.ts";
-import {
-	hasPendingCodexReasoningUpdate,
-	supportsCodexReasoningUpdates,
-} from "../../adapter/reasoning-updates.ts";
-import { priceGeneratedPrewarm } from "../../providers/openai-codex/usage.ts";
+import { hasPendingCodexReasoningUpdate } from "../../adapter/reasoning-updates.ts";
+import { priceGeneratedPrewarm } from "../../shared/transport/openai-codex/usage.ts";
 import { appendCodexAuxiliaryUsage } from "../../codex-usage/auxiliary-usage.ts";
-import { codexCacheSessionId } from "../../providers/openai-codex/cache-session.ts";
+import { codexCacheSessionId } from "../../shared/transport/openai-codex/cache-session.ts";
 import { getToolkitToolLayout } from "../tool-layout.ts";
 import { createCacheKeepaliveScheduler } from "./keepalive-scheduler.ts";
 import { createPromptHandshake } from "./prompt-handshake.ts";

@@ -1,5 +1,5 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
-import { assertRemoteDeliveryPairs } from "../../adapter/protected-delivery/protected-delivery-protocol.ts";
+import { assertRemoteDeliveryPairs } from "../protected-delivery-protocol.ts";
 import {
 	hasRemoteCompactionV2Input,
 	withRemoteCompactionV2Feature,
@@ -11,7 +11,7 @@ import {
 	extractAccountId,
 	resolveCodexWebSocketUrl,
 } from "./headers.ts";
-import { applyResponsesLiteWebSocketMetadata } from "../../shared/responses-lite.ts";
+import { applyResponsesLiteWebSocketMetadata } from "../../responses-lite.ts";
 import { CodexProtocolError } from "./stream-events.ts";
 import { getEffectiveCodexTransport } from "./transport/request.ts";
 import { type CodexTurnState, withCodexTurnState } from "./turn-state.ts";

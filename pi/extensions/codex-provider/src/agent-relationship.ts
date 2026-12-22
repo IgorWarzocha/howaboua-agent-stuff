@@ -18,7 +18,7 @@ import {
 	type CodexAgentRelationship,
 	type CodexAgentRelationshipService,
 } from "@howaboua/pi-codex-wire/agent-relationship";
-import { addCodexCacheAffinity } from "./providers/openai-codex/headers.ts";
+import { addCodexCacheAffinity } from "./shared/transport/openai-codex/headers.ts";
 
 export type { CodexAgentRelationship };
 

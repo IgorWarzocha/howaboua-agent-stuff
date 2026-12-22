@@ -13,7 +13,7 @@ import { resolveProviderPolicy } from "../adapter/provider-policy.ts";
 import type { ProviderState } from "../adapter/state.ts";
 import { recordCodexSpend } from "../codex-usage/ledger-store.ts";
 import { createLazyCodexDiagnostics } from "../diagnostics/lazy.ts";
-import { createCodexTurnState } from "../providers/openai-codex/turn-state.ts";
+import { createCodexTurnState } from "../shared/transport/openai-codex/turn-state.ts";
 import { createCodexExtensionTransport } from "./transport/runtime.ts";
 
 export function createCodexProviderRuntime(pi: ExtensionAPI) {

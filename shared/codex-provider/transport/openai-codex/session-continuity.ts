@@ -2,13 +2,13 @@ import { isDeepStrictEqual } from "node:util";
 import {
 	requestItemSource,
 	retainReplayProvenance,
-} from "../../adapter/replay/request-provenance.ts";
+} from "../request-provenance.ts";
 import type { CanonicalHistoryDecision, ResponsesBody } from "./types.ts";
 import {
 	responseInputSlicesEqual,
 	type ValidatedCanonicalPrefix,
 } from "./websocket-continuation.ts";
-import type { CodexCompactionReplayDecision } from "../../adapter/compaction/diagnostics.ts";
+import type { CodexCompactionReplayDecision } from "./compaction-diagnostics.ts";
 
 export type CanonicalSessionToken = {
 	laneIdentity: symbol;

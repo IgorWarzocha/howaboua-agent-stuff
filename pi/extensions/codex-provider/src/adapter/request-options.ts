@@ -1,5 +1,5 @@
+import { resolveFastModeServiceTier } from "../shared/transport/request-policy.ts";
 import { isObject, type ProviderConfig } from "./activation/config.ts";
-import { resolveFastModeServiceTier } from "./activation/fast-mode.ts";
 
 export function applyCodexRequestOptions(
 	payload: unknown,

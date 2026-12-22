@@ -1,6 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { CacheDiagnosticsMode } from "../adapter/activation/config.ts";
-import type { CodexDiagnosticsSink } from "../providers/openai-codex/types.ts";
+import type { CodexDiagnosticsSink } from "../shared/transport/openai-codex/types.ts";
 
 interface ActiveCodexDiagnostics {
 	key: string;

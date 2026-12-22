@@ -6,8 +6,8 @@ import {
 	isCanonicalCodexBaseUrl,
 	isCanonicalCodexSubscriptionModel,
 	isStandardCodexSubscriptionModel,
-} from "../adapter/model-identity.ts";
-import { DEFAULT_CODEX_BASE_URL } from "../providers/openai-codex/constants.ts";
+} from "../shared/transport/model-identity.ts";
+import { DEFAULT_CODEX_BASE_URL } from "../shared/transport/openai-codex/constants.ts";
 import {
 	parseCodexReserveStatus,
 	type CodexReserveStatus,

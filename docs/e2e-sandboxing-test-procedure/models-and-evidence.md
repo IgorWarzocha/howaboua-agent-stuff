@@ -35,9 +35,9 @@ Recent live checks used `openai-codex/gpt-6-sol`, OpenRouter's `cohere/north-min
 
 ## Responses Lite is a request format
 
-Pi Codex Provider selects Lite automatically for eligible Codex models. The current [model gate](../../pi/extensions/codex-provider/src/providers/openai-codex/responses-lite-model.ts) and [provider policy](../../pi/extensions/codex-provider/src/adapter/provider-policy.ts) define eligibility. Pi Codex Conversion's tool layout is independent.
+Pi Codex Provider selects Lite automatically for eligible Codex models. The current [model gate](../../shared/codex-provider/responses-lite-model.ts) and [provider policy](../../pi/extensions/codex-provider/src/adapter/provider-policy.ts) define eligibility. Pi Codex Conversion's tool layout is independent.
 
-We inspect the request rather than treating the Notebook setting as proof. A fresh Lite request has an `additional_tools` input item and no top-level `tools` or `instructions`. The [Lite transformation](../../pi/extensions/codex-provider/src/providers/openai-codex/responses-lite.ts) owns that format. HTTP streaming and WebSocket are separate transport choices, not synonyms for Responses and Lite.
+We inspect the request rather than treating the Notebook setting as proof. A fresh Lite request has an `additional_tools` input item and no top-level `tools` or `instructions`. The [Lite transformation](../../shared/codex-provider/responses-lite.ts) owns that format. HTTP streaming and WebSocket are separate transport choices, not synonyms for Responses and Lite.
 
 Codex's Remote notes and history also need actual Codex backend acceptance. A successful OpenRouter tool call cannot establish that the reserved namespaces, encrypted arguments or nested result delivery work there.
 

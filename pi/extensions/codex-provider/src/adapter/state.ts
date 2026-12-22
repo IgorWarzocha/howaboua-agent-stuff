@@ -3,7 +3,7 @@ import type { ProviderConfig } from "./activation/config.ts";
 import type { ResponsesInputItem } from "./compaction/serializer.ts";
 import type { CodexDeveloperMessageBridge } from "./developer-messages.ts";
 import type { ResponsesFormat } from "./provider-policy.ts";
-import type { CodexTurnState } from "../providers/openai-codex/turn-state.ts";
+import type { CodexTurnState } from "../shared/transport/openai-codex/turn-state.ts";
 import type { ToolkitToolLayout } from "../extension/tool-layout.ts";
 
 export interface PendingPiCompactionNativeWindow {

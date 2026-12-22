@@ -19,7 +19,7 @@ import {
 	type NativeCompactionEntry,
 } from "./types.ts";
 import { serializeLiveTailToResponsesInput } from "../replay/payload-rewrite.ts";
-import type { OpenAICodexStreamOptions } from "../../providers/openai-codex/types.ts";
+import type { OpenAICodexStreamOptions } from "../../shared/transport/openai-codex/types.ts";
 import { omitSummaryVoiceAttachments } from "../../providers/openai-codex/voice-attachments.ts";
 
 const REASONING_LEVELS: readonly NonNullable<

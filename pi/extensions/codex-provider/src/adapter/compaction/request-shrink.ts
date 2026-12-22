@@ -7,8 +7,8 @@ import type {
 	NativeCompactionRequestBody,
 	ResponsesInputItem,
 } from "./serializer.ts";
-import { supportsResponsesLiteModel } from "../../providers/openai-codex/responses-lite-model.ts";
-import { isEncryptedFunctionOutput } from "../protected-delivery/protected-delivery-protocol.ts";
+import { supportsResponsesLiteModel } from "../../shared/transport/openai-codex/responses-lite-model.ts";
+import { isEncryptedFunctionOutput } from "../../shared/transport/protected-delivery-protocol.ts";
 
 export const COMPACTION_TRUNCATED_TOOL_OUTPUT_MESSAGE =
 	"Output exceeded the available model context and was truncated";

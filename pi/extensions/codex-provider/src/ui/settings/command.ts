@@ -21,7 +21,7 @@ import {
 } from "../../adapter/activation/config-store.ts";
 import { isObject } from "../../adapter/activation/config-values.ts";
 import { allModelsFastModeState } from "../../adapter/activation/fast-mode.ts";
-import { isStandardCodexSubscriptionModel } from "../../adapter/model-identity.ts";
+import { isStandardCodexSubscriptionModel } from "../../shared/transport/model-identity.ts";
 import { NONSTANDARD_CODEX_USAGE_WARNING } from "../../codex-usage/format.ts";
 import {
 	captureSpendReport,

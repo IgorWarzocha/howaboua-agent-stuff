@@ -5,9 +5,11 @@ import {
 	type TranscriptContext,
 	type Transport,
 } from "@earendil-works/pi-ai";
-import type { ProviderConfig } from "../../../adapter/activation/config.ts";
-import { resolveFastModeServiceTier } from "../../../adapter/activation/fast-mode.ts";
-import { nativeCompactionConfigured } from "../../../adapter/provider-policy.ts";
+import {
+	type CodexRequestPolicy,
+	nativeCompactionConfigured,
+	resolveFastModeServiceTier,
+} from "../../request-policy.ts";
 import { createGrammarToolInputProperties } from "../../constrained-sampling.ts";
 import { readServiceTier } from "../usage.ts";
 import { resolveDaybreakAccess } from "../daybreak.ts";
@@ -23,7 +25,7 @@ import { resolveCodexUserAgent } from "../user-agent.ts";
 import { codexDiagnosticsFailure } from "../diagnostic-failure.ts";
 import { codexCacheSessionId } from "../cache-session.ts";
 import { resolveCodexTranscript } from "../request-body.ts";
-import { applyResponsesLiteWebSocketMetadata } from "../../../shared/responses-lite.ts";
+import { applyResponsesLiteWebSocketMetadata } from "../../../responses-lite.ts";
 import { normalizeTimeoutMs } from "../sse.ts";
 import { CodexProtocolError } from "../stream-events.ts";
 import type { CodexTurnState } from "../turn-state.ts";
@@ -52,8 +54,7 @@ import {
 } from "../session-continuity.ts";
 import { preconnectWebSocket } from "../websocket-session-cache.ts";
 
-export type CodexProviderRuntimeConfig = Pick<ProviderConfig, "openai"> &
-	Partial<Pick<ProviderConfig, "compaction">>;
+export type CodexProviderRuntimeConfig = CodexRequestPolicy;
 
 export interface CodexTransportRecoveryDependencies {
 	takePromptHandshake?:

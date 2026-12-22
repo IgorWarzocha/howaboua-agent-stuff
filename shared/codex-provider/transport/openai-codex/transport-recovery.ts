@@ -1,3 +1,5 @@
+import { effectiveCodexEffort } from "../reasoning-updates.ts";
+import { supportsCodexReasoningUpdates } from "../model-identity.ts";
 import {
 	createCodexRequestTiming,
 	type CodexAttemptTiming,
@@ -40,10 +42,6 @@ import type {
 	CodexDiagnosticsSink,
 	CodexProviderStreamOptions,
 } from "./types.ts";
-import {
-	effectiveCodexEffort,
-	supportsCodexReasoningUpdates,
-} from "../../adapter/reasoning-updates.ts";
 import { createInitialAssistantMessage } from "./types.ts";
 import { finalizeUsage } from "./usage.ts";
 import {

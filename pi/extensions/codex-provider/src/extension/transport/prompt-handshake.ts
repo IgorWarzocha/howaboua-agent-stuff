@@ -1,30 +1,32 @@
 import {
+	nativeCompactionConfigured,
+	resolveFastModeServiceTier,
+} from "../../shared/transport/request-policy.ts";
+import {
 	VERSION,
 	type ExtensionAPI,
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { resolveFastModeServiceTier } from "../../adapter/activation/fast-mode.ts";
-import { nativeCompactionConfigured } from "../../adapter/provider-policy.ts";
 import { rewriteCodexProviderHeaders } from "../../adapter/provider-request.ts";
 import type { ProviderState } from "../../adapter/state.ts";
 import type { createLazyCodexDiagnostics } from "../../diagnostics/lazy.ts";
-import { DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS } from "../../providers/openai-codex/constants.ts";
+import { DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS } from "../../shared/transport/openai-codex/constants.ts";
 import {
 	codexDiagnosticsFailure,
 	noThrowCodexDiagnosticsSink,
-} from "../../providers/openai-codex/diagnostic-failure.ts";
+} from "../../shared/transport/openai-codex/diagnostic-failure.ts";
 import {
 	buildWebSocketHeaders,
 	extractAccountId,
 	osInfoReady,
 	resolveCodexWebSocketUrl,
-} from "../../providers/openai-codex/headers.ts";
-import { resolveCodexUserAgent } from "../../providers/openai-codex/user-agent.ts";
+} from "../../shared/transport/openai-codex/headers.ts";
+import { resolveCodexUserAgent } from "../../shared/transport/openai-codex/user-agent.ts";
 import {
 	canPreconnectWebSocket,
 	preconnectWebSocket,
-} from "../../providers/openai-codex/websocket-session-cache.ts";
-import { withRemoteCompactionV2Feature } from "../../providers/openai-responses/compaction-v2-feature.ts";
+} from "../../shared/transport/openai-codex/websocket-session-cache.ts";
+import { withRemoteCompactionV2Feature } from "../../shared/transport/openai-responses/compaction-v2-feature.ts";
 
 const STARTUP_HANDSHAKE_TTL_MS = 2 * 60_000;
 

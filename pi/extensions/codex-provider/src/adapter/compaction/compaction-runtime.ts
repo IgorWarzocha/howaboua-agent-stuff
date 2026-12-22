@@ -1,6 +1,6 @@
 import type { Api, Model, ProviderHeaders } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { isCodexTransportModel } from "../model-identity.ts";
+import { isCodexTransportModel } from "../../shared/transport/model-identity.ts";
 
 const DEFAULT_SUPPORTED_PROVIDERS = new Set(["openai", "openai-codex"]);
 export const DEFAULT_SUPPORTED_APIS = [

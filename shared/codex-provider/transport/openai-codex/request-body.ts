@@ -1,5 +1,5 @@
-import { clampOpenAIPromptCacheKey } from "../../shared/prompt-cache-key.ts";
-import { standingInstructionBlock } from "../../adapter/replay/request-provenance.ts";
+import { clampOpenAIPromptCacheKey } from "../../prompt-cache-key.ts";
+import { standingInstructionBlock } from "../request-provenance.ts";
 import {
 	clampThinkingLevel,
 	getDeclaredTools,

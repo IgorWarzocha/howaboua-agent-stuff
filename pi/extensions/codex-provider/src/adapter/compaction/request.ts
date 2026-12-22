@@ -1,3 +1,4 @@
+import { resolveFastModeServiceTier } from "../../shared/transport/request-policy.ts";
 import { clampOpenAIPromptCacheKey } from "../../shared/prompt-cache-key.ts";
 import type {
 	ExtensionAPI,
@@ -15,7 +16,7 @@ import {
 } from "@earendil-works/pi-ai";
 import type { LatestNativeCompactionResolution } from "./details-store.ts";
 import { rewriteResponsesPayloadWithNativeReplay } from "../replay/payload-rewrite.ts";
-import { convertResponsesTools } from "../../providers/openai-responses/shared.ts";
+import { convertResponsesTools } from "../../shared/transport/openai-responses/shared.ts";
 import {
 	omitHiddenToolDeclarations,
 	serializeActiveSessionToResponsesInput,
@@ -29,13 +30,12 @@ import {
 } from "../provider-policy.ts";
 import type { ProviderState } from "../state.ts";
 import type { ToolkitToolLayout } from "../../extension/tool-layout.ts";
-import { resolveFastModeServiceTier } from "../activation/fast-mode.ts";
 import { getCompactionTools } from "./tool-declarations.ts";
-import { clampCodexReasoningEffort } from "../../providers/openai-codex/request-limits.ts";
+import { clampCodexReasoningEffort } from "../../shared/transport/openai-codex/request-limits.ts";
 import {
 	hasCanonicalSession,
 	resolveCanonicalCompactionPromptInput,
-} from "../../providers/openai-codex/session-continuity.ts";
+} from "../../shared/transport/openai-codex/session-continuity.ts";
 import { prepareResponsesLiteConversationInput } from "../../providers/openai-codex/responses-lite.ts";
 import { codexReasoningUpdates } from "../reasoning-updates.ts";
 import { isPersistent, supportsPersistent } from "../../persistent/state.ts";

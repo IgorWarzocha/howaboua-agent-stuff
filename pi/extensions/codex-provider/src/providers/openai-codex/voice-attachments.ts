@@ -11,8 +11,8 @@ import {
 	prepareRequestAudioInput,
 	userAudioSlots,
 	type DeferredAudio,
-} from "./audio-input.ts";
-import { isCodexTransportModel } from "../../adapter/model-identity.ts";
+} from "../../shared/transport/openai-codex/audio-input.ts";
+import { isCodexTransportModel } from "../../shared/transport/model-identity.ts";
 
 type Model = ExtensionContext["model"];
 type Part = Record<string, unknown>;

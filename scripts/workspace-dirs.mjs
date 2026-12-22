@@ -31,11 +31,7 @@ export function listChangedWorkspaceDirs(root, files) {
 		if (roam && roamChecks) return true;
 		if (
 			dir === "roam/plugins/codex-provider" &&
-			files.some(
-				(file) =>
-					file.startsWith("pi/extensions/codex-provider/src/") ||
-					file.startsWith("pi/extensions/codex-wire/src/"),
-			)
+			files.some((file) => file.startsWith("pi/extensions/codex-wire/src/"))
 		)
 			return true;
 		for (const source of sharedSources.get(dir)?.keys() ?? []) {

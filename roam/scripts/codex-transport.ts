@@ -2,36 +2,34 @@ import {
 	registerSessionResourceCleanup,
 	type Provider,
 } from "@earendil-works/pi-ai";
-import { createCodexTransportStream } from "../../pi/extensions/codex-provider/src/providers/openai-codex/transport-recovery.ts";
-import { buildRequestBody } from "../../pi/extensions/codex-provider/src/providers/openai-codex/request-body.ts";
+import { createCodexTransportStream } from "../../shared/codex-provider/transport/openai-codex/transport-recovery.ts";
+import { buildRequestBody } from "../../shared/codex-provider/transport/openai-codex/request-body.ts";
 import {
 	closeOpenAICodexWebSocketSessions,
 	isWebSocketSseFallbackActive,
-} from "../../pi/extensions/codex-provider/src/providers/openai-codex/websocket.ts";
+} from "../../shared/codex-provider/transport/openai-codex/websocket.ts";
 import type {
 	OpenAICodexStreamOptions,
 	ResponsesBody,
-} from "../../pi/extensions/codex-provider/src/providers/openai-codex/types.ts";
-import { prewarmPreparedOpenAICodexWebSocket } from "../../pi/extensions/codex-provider/src/providers/openai-codex/prewarm.ts";
-import { codexCacheKeepaliveSocketSessionId } from "../../pi/extensions/codex-provider/src/providers/openai-codex/websocket-stream.ts";
-import { extractAccountId } from "../../pi/extensions/codex-provider/src/providers/openai-codex/headers.ts";
-import { priceGeneratedPrewarm } from "../../pi/extensions/codex-provider/src/providers/openai-codex/usage.ts";
-import { createCodexTurnState } from "../../pi/extensions/codex-provider/src/providers/openai-codex/turn-state.ts";
-import { normalizeResponsesToolHistory } from "../../pi/extensions/codex-provider/src/providers/openai-responses/tool-history.ts";
-import {
-	normalizeCodexConfigurationUpdates,
-	supportsCodexReasoningUpdates,
-} from "../../pi/extensions/codex-provider/src/adapter/reasoning-updates.ts";
+} from "../../shared/codex-provider/transport/openai-codex/types.ts";
+import { prewarmPreparedOpenAICodexWebSocket } from "../../shared/codex-provider/transport/openai-codex/prewarm.ts";
+import { codexCacheKeepaliveSocketSessionId } from "../../shared/codex-provider/transport/openai-codex/websocket-stream.ts";
+import { extractAccountId } from "../../shared/codex-provider/transport/openai-codex/headers.ts";
+import { priceGeneratedPrewarm } from "../../shared/codex-provider/transport/openai-codex/usage.ts";
+import { createCodexTurnState } from "../../shared/codex-provider/transport/openai-codex/turn-state.ts";
+import { normalizeResponsesToolHistory } from "../../shared/codex-provider/transport/openai-responses/tool-history.ts";
+import { normalizeCodexConfigurationUpdates } from "../../shared/codex-provider/transport/reasoning-updates.ts";
+import { supportsCodexReasoningUpdates } from "../../shared/codex-provider/transport/model-identity.ts";
 import {
 	prepareResponsesLiteInputImages,
 	SAFE_SQUARE_DIMENSION,
-} from "../../pi/extensions/codex-provider/src/providers/openai-codex/responses-lite-images.ts";
-import { isResponsesLiteCompatibleBody } from "../../pi/extensions/codex-provider/src/shared/responses-lite.ts";
+} from "../../shared/codex-provider/transport/openai-codex/responses-lite-images.ts";
+import { isResponsesLiteCompatibleBody } from "../../shared/codex-provider/responses-lite.ts";
 import type {
 	ImageProcessor,
 	EntryId,
 } from "@earendil-works/pi-roam/v1/worker";
-export { prepareRequestAudioInput } from "../../pi/extensions/codex-provider/src/providers/openai-codex/audio-input.ts";
+export { prepareRequestAudioInput } from "../../shared/codex-provider/transport/openai-codex/audio-input.ts";
 export { isWebSocketSseFallbackActive };
 
 const MAX_TRACKED_RUNS = 256;

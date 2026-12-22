@@ -1,7 +1,6 @@
+import type { CodexCacheKeepaliveStrategy } from "../../shared/transport/openai-codex/types.ts";
 import type { ProviderConfig } from "./config.ts";
 import { resolveCodexModelFamily } from "../../shared/fast-mode.ts";
-
-export type CodexCacheKeepaliveStrategy = "generated-current";
 
 export interface CodexCacheKeepalivePlan {
 	strategy: CodexCacheKeepaliveStrategy;

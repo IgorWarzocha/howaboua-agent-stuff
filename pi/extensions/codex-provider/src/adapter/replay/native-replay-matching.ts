@@ -1,4 +1,4 @@
-import { requestItemSource } from "./request-provenance.ts";
+import { requestItemSource } from "../../shared/transport/request-provenance.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";

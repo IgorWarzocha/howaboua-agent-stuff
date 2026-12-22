@@ -2,7 +2,7 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { supportsCodexReasoningUpdates } from "../adapter/model-identity.ts";
+import { supportsCodexReasoningUpdates } from "../shared/transport/model-identity.ts";
 
 const MODE_ENTRY = "codex-persistent";
 

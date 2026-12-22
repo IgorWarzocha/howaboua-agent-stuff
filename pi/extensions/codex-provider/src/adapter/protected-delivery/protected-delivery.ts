@@ -10,16 +10,16 @@ import {
 	union,
 	type Static,
 } from "@earendil-works/pi-schema";
-import { normalizeResponsesId } from "../../providers/openai-responses/shared.ts";
+import { normalizeResponsesId } from "../../shared/transport/openai-responses/shared.ts";
 import { validateRemoteScope } from "./protected-output.ts";
 import {
 	REMOTE_DELIVERY_MESSAGE,
 	REMOTE_DELIVERY_RECEIVER,
-} from "./protected-delivery-protocol.ts";
+} from "../../shared/transport/protected-delivery-protocol.ts";
 export {
 	REMOTE_DELIVERY_MESSAGE,
 	REMOTE_DELIVERY_RECEIVER,
-} from "./protected-delivery-protocol.ts";
+} from "../../shared/transport/protected-delivery-protocol.ts";
 
 const DELIVERY_FIELDS = {
 	protocol: lit(1),

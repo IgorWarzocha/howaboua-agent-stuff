@@ -1,3 +1,4 @@
+import type { FastModeConfig } from "../../shared/transport/request-policy.ts";
 import type { ModelScopeOverrides } from "./model-scope.ts";
 
 export const PROVIDER_CONFIG_BASENAME = "pi-codex-provider.json";
@@ -11,11 +12,6 @@ export const RESPONSES_VERBOSITY_SCOPES = [
 export type ResponsesVerbosityScope =
 	(typeof RESPONSES_VERBOSITY_SCOPES)[number];
 export const FAST_MODE_FAMILIES = ["astra", "sol", "terra", "luna"] as const;
-export type FastModeFamily = (typeof FAST_MODE_FAMILIES)[number];
-export type FastModeConfig = Record<
-	FastModeFamily | "other",
-	boolean | "ultrafast"
->;
 export type CacheDiagnosticsMode = "off" | "status" | "status-and-log";
 export const AUTO_REDEEM_RESET_MODES = ["off", "pi", "system"] as const;
 export const REDEEM_BEFORE_EXPIRY_MINUTES = [60, 30, 15, 5] as const;

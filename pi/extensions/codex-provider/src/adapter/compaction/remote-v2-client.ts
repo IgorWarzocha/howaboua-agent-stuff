@@ -27,25 +27,25 @@ import {
 	canonicalCompactionOutput,
 	normalizeRemoteCompactionV2PromptInput,
 } from "./remote-v2-history.ts";
-import { withRemoteCompactionV2Feature } from "../../providers/openai-responses/compaction-v2-feature.ts";
+import { withRemoteCompactionV2Feature } from "../../shared/transport/openai-responses/compaction-v2-feature.ts";
 import type {
 	OpenAICodexStreamOptions,
 	ResponsesBody,
-} from "../../providers/openai-codex/types.ts";
-import { sleep } from "../../providers/openai-codex/sse.ts";
+} from "../../shared/transport/openai-codex/types.ts";
+import { sleep } from "../../shared/transport/openai-codex/sse.ts";
 import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
-import { prepareRequestAudioInput } from "../../providers/openai-codex/audio-input.ts";
-import { AudioRecovery } from "../../providers/openai-codex/transport/audio-recovery.ts";
-import { isWebSocketSseFallbackActive } from "../../providers/openai-codex/websocket.ts";
+import { prepareRequestAudioInput } from "../../shared/transport/openai-codex/audio-input.ts";
+import { AudioRecovery } from "../../shared/transport/openai-codex/transport/audio-recovery.ts";
+import { isWebSocketSseFallbackActive } from "../../shared/transport/openai-codex/websocket.ts";
 import {
 	canonicalCompactionPromptInput,
 	canonicalCompactionRequestBody,
-} from "../../providers/openai-codex/session-continuity.ts";
+} from "../../shared/transport/openai-codex/session-continuity.ts";
 import {
 	extractAccountId,
 	resolveCodexWebSocketUrl,
-} from "../../providers/openai-codex/headers.ts";
-import type { CodexCompactionDiagnostic } from "./diagnostics.ts";
+} from "../../shared/transport/openai-codex/headers.ts";
+import type { CodexCompactionDiagnostic } from "../../shared/transport/openai-codex/compaction-diagnostics.ts";
 import type { NativeCompactionUsage } from "./types.ts";
 
 const MAX_STREAM_RETRIES = 2;

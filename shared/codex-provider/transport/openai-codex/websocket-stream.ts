@@ -54,7 +54,7 @@ import {
 	recordCanonicalSessionResponse,
 	type CanonicalSessionToken,
 } from "./session-continuity.ts";
-import { isResponsesLiteRequest } from "../../shared/responses-lite.ts";
+import { isResponsesLiteRequest } from "../../responses-lite.ts";
 import { observeWebSocketInterruption } from "./websocket-interrupt.ts";
 import { sendWebSocketRequest } from "./websocket-size.ts";
 

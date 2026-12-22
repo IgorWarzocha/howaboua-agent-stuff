@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 const root = resolve(import.meta.dirname, "../..");
 const source = (name) => join(root, "pi/extensions", name, "src");
 const wire = source("codex-wire");
-const provider = source("codex-provider");
+const provider = join(root, "shared/codex-provider");
 const output = join(root, "roam/plugins/codex-provider/shared");
 const build = await Bun.build({
 	entrypoints: [join(import.meta.dirname, "codex-transport.ts")],
@@ -27,18 +27,19 @@ const build = await Bun.build({
 					{ filter: /^@howaboua\/pi-codex-wire\/audio$/ },
 					() => ({ path: join(wire, "audio.ts") }),
 				);
-				builder.onResolve({ filter: /\/shared\// }, ({ path, resolveDir }) => {
-					const file = resolve(resolveDir, path).replace(/\.js$/, ".ts");
-					if (file.startsWith(join(provider, "shared")))
-						return { path: file.replace(join(provider, "shared"), output) };
-					if (file.startsWith(join(wire, "shared")))
-						return {
-							path: file.replace(
-								join(wire, "shared"),
-								join(output, "codex-audio"),
-							),
-						};
-				});
+				// Hosts stage these beside the code that imports them.
+				builder.onResolve(
+					{ filter: /\/(codex-auth|shared)\// },
+					({ path, resolveDir }) => {
+						const file = resolve(resolveDir, path).replace(/\.js$/, ".ts");
+						for (const [staged, authored] of [
+							[join(provider, "codex-auth"), join(root, "shared/codex-auth")],
+							[join(wire, "shared"), join(root, "shared/codex-audio")],
+						])
+							if (file.startsWith(staged))
+								return { path: file.replace(staged, authored) };
+					},
+				);
 			},
 		},
 	],

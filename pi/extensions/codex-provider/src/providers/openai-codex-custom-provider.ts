@@ -1,3 +1,5 @@
+import { normalizeCodexConfigurationUpdates } from "../shared/transport/reasoning-updates.ts";
+import { supportsCodexReasoningUpdates } from "../shared/transport/model-identity.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
 	registerSessionResourceCleanup,
@@ -7,17 +9,13 @@ import {
 	type SystemMessage,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { addCodexCacheAffinity } from "./openai-codex/headers.ts";
-import { buildRequestBody } from "./openai-codex/request-body.ts";
-import { codexCacheSessionId } from "./openai-codex/cache-session.ts";
-import {
-	normalizeCodexConfigurationUpdates,
-	supportsCodexReasoningUpdates,
-} from "../adapter/reasoning-updates.ts";
+import { addCodexCacheAffinity } from "../shared/transport/openai-codex/headers.ts";
+import { buildRequestBody } from "../shared/transport/openai-codex/request-body.ts";
+import { codexCacheSessionId } from "../shared/transport/openai-codex/cache-session.ts";
 import type { ResponsesFormat } from "../adapter/provider-policy.ts";
 import { openAICodexProviderModels } from "./openai-codex/model-catalog.ts";
 import { CODEX_RESERVE_MODEL } from "../codex-usage/reserve-policy.ts";
-import { DEFAULT_CODEX_BASE_URL } from "./openai-codex/constants.ts";
+import { DEFAULT_CODEX_BASE_URL } from "../shared/transport/openai-codex/constants.ts";
 import {
 	applyResponsesLiteRequest,
 	prepareResponsesLiteRequestImages,
@@ -28,21 +26,21 @@ import type {
 	CodexUsageRecorder,
 	OpenAICodexStreamOptions,
 	ResponsesBody,
-} from "./openai-codex/types.ts";
-import { closeOpenAICodexWebSocketSessions } from "./openai-codex/websocket.ts";
-import { codexCacheKeepaliveSocketSessionId } from "./openai-codex/websocket-stream.ts";
+} from "../shared/transport/openai-codex/types.ts";
+import { closeOpenAICodexWebSocketSessions } from "../shared/transport/openai-codex/websocket.ts";
+import { codexCacheKeepaliveSocketSessionId } from "../shared/transport/openai-codex/websocket-stream.ts";
 import { openaiCodexNativeOAuthProvider } from "./openai-codex/oauth.ts";
-import { type CodexTurnState } from "./openai-codex/turn-state.ts";
-import { normalizeResponsesToolHistory } from "./openai-responses/tool-history.ts";
+import { type CodexTurnState } from "../shared/transport/openai-codex/turn-state.ts";
+import { normalizeResponsesToolHistory } from "../shared/transport/openai-responses/tool-history.ts";
 import { projectVoiceAttachments } from "./openai-codex/voice-attachments.ts";
-import { createCodexTransportStream } from "./openai-codex/transport-recovery.ts";
+import { createCodexTransportStream } from "../shared/transport/openai-codex/transport-recovery.ts";
 import {
 	type CodexProviderRuntimeConfig,
 	type CodexTransportRecoveryDependencies,
-} from "./openai-codex/transport/request.ts";
+} from "../shared/transport/openai-codex/transport/request.ts";
 
 export { closeOpenAICodexWebSocketSessions };
-export type { ResponsesBody } from "./openai-codex/types.ts";
+export type { ResponsesBody } from "../shared/transport/openai-codex/types.ts";
 
 export function closeOpenAICodexKeepaliveWebSocketSession(
 	sessionId: string,

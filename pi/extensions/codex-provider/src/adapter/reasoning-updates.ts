@@ -1,7 +1,3 @@
-import {
-	isUpdate,
-	collapseConfigurationUpdates,
-} from "../shared/persistent-mode.ts";
 import { randomUUID } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
@@ -15,11 +11,7 @@ import {
 	type Model,
 } from "@earendil-works/pi-ai";
 import { isPersistent, supportsPersistent } from "../persistent/state.ts";
-import type { ResponsesBody } from "../providers/openai-codex/types.ts";
-import { isObject } from "./activation/config-values.ts";
-import { supportsCodexReasoningUpdates } from "./model-identity.ts";
-
-export { supportsCodexReasoningUpdates };
+import { supportsCodexReasoningUpdates } from "../shared/transport/model-identity.ts";
 
 export const CODEX_REASONING_UPDATE_TYPE = "codex-reasoning-update";
 type ThinkingLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
@@ -210,37 +202,4 @@ export function hasPendingCodexReasoningUpdate(
 			return true;
 	}
 	return false;
-}
-
-/** The selector and the pinned top-level effort can both differ from the sent effort. */
-export function effectiveCodexEffort(body: ResponsesBody): string | undefined {
-	const reasoning = body.input.findLast(isUpdate)?.["reasoning"];
-	return isObject(reasoning) && typeof reasoning["effort"] === "string"
-		? reasoning["effort"]
-		: body.reasoning?.effort;
-}
-
-/** Run after replay too: native checkpoints can restore an update at the tail. */
-export function normalizeCodexConfigurationUpdates<
-	T extends {
-		input: unknown[];
-		model?: string | undefined;
-		[key: string]: unknown;
-	},
->(body: T, supportsEffortUpdates = true): T {
-	if (!body.input.some(isUpdate)) return body;
-	// A model switch is a new lane; native configuration is not portable to models without mid-convo effort updates.
-	if (!supportsEffortUpdates)
-		return { ...body, input: body.input.filter((item) => !isUpdate(item)) };
-	if (
-		body["truncation"] === "auto" ||
-		(Array.isArray(body["context_management"]) &&
-			body["context_management"].length > 0)
-	) {
-		throw new Error(
-			"GPT-6 reasoning updates cannot use automatic truncation or server automatic compaction; use an explicit compaction_trigger",
-		);
-	}
-	const input = collapseConfigurationUpdates(body.input);
-	return { ...body, input };
 }

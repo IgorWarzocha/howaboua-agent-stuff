@@ -1,11 +1,11 @@
+import { resolveFastModeServiceTier } from "../shared/transport/request-policy.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { resolveFastModeServiceTier } from "../adapter/activation/fast-mode.ts";
 import { resolveProviderPolicy } from "../adapter/provider-policy.ts";
 import type { ProviderState } from "../adapter/state.ts";
 import { fetchCodexUsageStatus } from "../codex-usage/client.ts";
 import { formatResetShort } from "../codex-usage/format.ts";
 import type { CodexUsageWindow } from "../codex-usage/payload.ts";
-import { codexUltrafastCostMultiplier } from "../providers/openai-codex/usage.ts";
+import { codexUltrafastCostMultiplier } from "../shared/transport/openai-codex/usage.ts";
 
 const STATUS_KEY = "codex-provider";
 

@@ -29,7 +29,7 @@ import { summarizeNativeCompactionBranch } from "../adapter/compaction/native-su
 import { resolveNativeCompactionEnvironment } from "../adapter/compaction/compaction-runtime.ts";
 import { captureNativeCompactionContext } from "../adapter/replay/context.ts";
 import { isProviderContextExcludedMessage } from "../adapter/replay/context-filter.ts";
-import { formatCompactionCacheDiagnostic } from "../adapter/compaction/diagnostics.ts";
+import { formatCompactionCacheDiagnostic } from "../shared/transport/openai-codex/compaction-diagnostics.ts";
 import { appendCodexAuxiliaryUsage } from "../codex-usage/auxiliary-usage.ts";
 import {
 	prepareExtensionCompaction,

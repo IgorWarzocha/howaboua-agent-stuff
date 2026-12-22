@@ -118,7 +118,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// A host may omit dimensions only when it has already enforced the patch budget.
+/**
+ * A host may omit dimensions only when it has already enforced the patch budget.
+ * @public Read by Roam's transport bundle.
+ */
 export const SAFE_SQUARE_DIMENSION =
 	IMAGE_PATCH_SIZE * Math.floor(Math.sqrt(IMAGE_MAX_PATCHES));
 type ResizeImage = (

@@ -1,4 +1,4 @@
-import { prepareResponsesLiteInputImages } from "./responses-lite-images.ts";
+import { prepareResponsesLiteInputImages } from "../../shared/transport/openai-codex/responses-lite-images.ts";
 import { resizeImage } from "@earendil-works/pi-coding-agent";
 import {
 	type ResponsesLiteCompatibleBody,
@@ -9,9 +9,9 @@ export {
 	type ResponsesLiteCompatibleBody,
 	isResponsesLiteCompatibleBody,
 } from "../../shared/responses-lite.ts";
-import { propagateProjectedImageSource } from "../openai-responses/input-content.ts";
+import { propagateProjectedImageSource } from "../../shared/transport/openai-responses/input-content.ts";
 
-export { RESPONSES_LITE_HEADER } from "./constants.ts";
+export { RESPONSES_LITE_HEADER } from "../../shared/transport/openai-codex/constants.ts";
 
 export async function prepareResponsesLiteConversationInput(
 	input: readonly unknown[],

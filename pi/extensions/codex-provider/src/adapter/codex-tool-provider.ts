@@ -1,3 +1,4 @@
+import { isCodexTransportModel } from "../shared/transport/model-identity.ts";
 import type { Api, Model, ProviderHeaders } from "@earendil-works/pi-ai";
 import type {
 	ExtensionAPI,
@@ -6,7 +7,7 @@ import type {
 import {
 	DEFAULT_CODEX_BASE_URL,
 	extractAccountId,
-} from "../providers/openai-codex/headers.ts";
+} from "../shared/transport/openai-codex/headers.ts";
 
 type CodexToolContext = Pick<ExtensionContext, "model" | "modelRegistry">;
 
@@ -57,12 +58,6 @@ interface ConfiguredProviderRequest {
 
 interface ProviderResolverRequest {
 	use(resolver: CodexToolProviderResolver): void;
-}
-
-export function isCodexTransportModel(
-	model: Model<Api> | undefined,
-): model is Model<"openai-codex-responses"> {
-	return model?.api === "openai-codex-responses";
 }
 
 export function resolveCodexApiProviderBaseUrl(

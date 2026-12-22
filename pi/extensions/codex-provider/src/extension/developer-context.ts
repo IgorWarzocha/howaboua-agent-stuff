@@ -1,4 +1,5 @@
-import { persistedCustomTypes } from "../adapter/replay/request-provenance.ts";
+import { supportsCodexReasoningUpdates } from "../shared/transport/model-identity.ts";
+import { persistedCustomTypes } from "../shared/transport/request-provenance.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
 	ExtensionAPI,
@@ -9,7 +10,6 @@ import { createPersistentContext } from "../persistent/context.ts";
 import {
 	flushCodexReasoningUpdates,
 	recordCodexReasoningUpdate,
-	supportsCodexReasoningUpdates,
 } from "../adapter/reasoning-updates.ts";
 import {
 	hasToolkitTurnHost,

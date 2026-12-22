@@ -1,4 +1,4 @@
-import { recordCustomProjection } from "../../adapter/replay/request-provenance.ts";
+import { recordCustomProjection } from "../request-provenance.ts";
 import { supportsAudioInput } from "@howaboua/pi-codex-wire/audio";
 import {
 	projectInputBlock,

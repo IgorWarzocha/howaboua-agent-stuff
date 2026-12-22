@@ -75,5 +75,7 @@ const terminalVoice = new Set([
 ]);
 
 export function stageSharedPath(workspace, path) {
+	// Roam ships the Codex transport as one bundle, built from this source.
+	if (workspace === "roam/plugins/codex-provider") return path !== "transport";
 	return workspace !== "roam/plugins/live-voice" || !terminalVoice.has(path);
 }

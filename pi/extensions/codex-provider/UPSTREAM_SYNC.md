@@ -20,10 +20,10 @@ On each sync, compare [our provider](src/providers/openai-codex-custom-provider.
 ## Models and reasoning
 
 - Identify Codex by backend. Renamed `openai-codex-responses` providers retain Codex transport and account isolation. Custom `openai-responses` routes opt into Codex features and Responses Lite separately.
-- Compare the authenticated Codex catalogue with Pi's model entries and the [Lite allowlist](src/providers/openai-codex/responses-lite-model.ts). Check `use_responses_lite`, live effort updates, supported levels, context limits and tier pricing. Pi does not expose every flag. Avoid a startup catalogue fetch just to select Lite.
+- Compare the authenticated Codex catalogue with Pi's model entries and the [Lite allowlist](../../../shared/codex-provider/transport/openai-codex/responses-lite-model.ts). Check `use_responses_lite`, live effort updates, supported levels, context limits and tier pricing. Pi does not expose every flag. Avoid a startup catalogue fetch just to select Lite.
 - GPT-6.3 Astra defaults to 272k context in Codex, with an 872k maximum. Preserve explicit Pi window overrides. Use Fast rather than Ultrafast. Pi's selector ends at Max. Codex Ultra includes delegation policy.
 - Only offer Off when the model advertises it. On models with live effort updates, preserve the initial request effort and replay changes in chronological order. Do not also apply Pi's reasoning replay.
-- Pi counts reasoning drops by transformation and displays each distinct reason once. Unlike stock Pi, [stream completion](src/providers/openai-responses/stream/completion.ts) saves only the type for each removal and the first occurrence of each reason. Aggregating entries would undercount drops.
+- Pi counts reasoning drops by transformation and displays each distinct reason once. Unlike stock Pi, [stream completion](../../../shared/codex-provider/transport/openai-responses/stream/completion.ts) saves only the type for each removal and the first occurrence of each reason. Aggregating entries would undercount drops.
 
 ### Persistent on GPT-6.3 Astra
 
@@ -65,7 +65,7 @@ Pi lacks Codex history sequence numbers. Use assistant answers and tool calls to
 ## WebSockets and prompt caching
 
 - Honour Pi's transport selection. Plain WebSocket does not imply cached continuation. Once Pi admits a user prompt, a cold session can open an isolated WebSocket while hooks run. Revalidate the endpoint, credentials, account, proxy and headers (including session affinity) before handoff. Warm up with `generate: false` only from the final prepared request.
-- For `previous_response_id`, compare request settings, including model and top-level reasoning, then the prior input and raw completed output items. [Continuation matching](src/providers/openai-codex/websocket-continuation.ts) handles transport metadata, equivalent serialisations and pending tool outputs. A socket loss requires a full request but does not erase canonical history. Tree navigation resets the baseline.
+- For `previous_response_id`, compare request settings, including model and top-level reasoning, then the prior input and raw completed output items. [Continuation matching](../../../shared/codex-provider/transport/openai-codex/websocket-continuation.ts) handles transport metadata, equivalent serialisations and pending tool outputs. A socket loss requires a full request but does not erase canonical history. Tree navigation resets the baseline.
 - Keep `prompt_cache_key` stable within a session. A bound relationship can share affinity on cached turns and native checkpoints, not one-off summaries. `cacheRetention: "none"` suppresses implicit affinity, prewarm and continuation without disturbing an existing cached session.
 - Opt-in generated keepalive uses an isolated socket and the last finalised request prefix, without appending the latest assistant output. It must never advance the main continuation.
 - Check the upstream `interrupt_on_cancel` default in `features/src/lib.rs`. It is off at the reviewed revision. Cancellation discards the active connection. Do not infer socket reuse from the presence of interrupt code.
@@ -74,7 +74,7 @@ Pi lacks Codex history sequence numbers. Use assistant answers and tool calls to
 
 Pi 1.11.0 and Codex at `b758c4ec54` use transport-level idle limits. Our WebSocket and SSE streams also stop after 30 seconds without tool progress, or sooner for a shorter positive idle limit. An item can finish before the response does. Keep the deadline through that gap, including a complete item sent without an opening event. Heartbeats do not extend it. Once the consumer sees a tool proposal, report an interruption without retry or fallback. A new attempt cannot withdraw the visible partial call.
 
-Stock Pi stops WebSocket attempts on the first pre-start error and defaults SSE retries to zero. The adapter follows [Codex recovery policy](src/providers/openai-codex/transport/recovery-budget.ts):
+Stock Pi stops WebSocket attempts on the first pre-start error and defaults SSE retries to zero. The adapter follows [Codex recovery policy](../../../shared/codex-provider/transport/openai-codex/transport/recovery-budget.ts):
 
 - Default to five retries, capped at 100. Convert `Retry-After` dates or seconds to monotonic deadlines before hooks and parsing. Honour Pi's `retry.provider.maxRetryDelayMs` (default `60000`, `0` disables the limit). There is no separate elapsed-time budget.
 - For `server_is_overloaded`, `policy_capacity_unavailable` and non-quota HTTP 429, retry only with `Retry-After`. Without it, stop without switching transports. Check handshake rejections and wrapped error frames too.
@@ -92,7 +92,7 @@ Pi owns compaction timing, the checkpoint entry and fallback summarisation. Use 
 3. Require a completed stream with exactly one canonical encrypted compaction item. Retain the newest real user messages within the configured token budget (64k by default). Exclude injected context from that allowance.
 4. Clear continuation after success. Check replay through a second compaction and a model transition.
 
-Pi converts custom messages to user messages. For compaction only, [request provenance](src/adapter/replay/request-provenance.ts) tracks transient text from the context hook through serialization. If the evidence is lost, compare the entire item. Never infer origin from text or relax live continuation checks.
+Pi converts custom messages to user messages. For compaction only, [request provenance](../../../shared/codex-provider/transport/request-provenance.ts) tracks transient text from the context hook through serialization. If the evidence is lost, compare the entire item. Never infer origin from text or relax live continuation checks.
 
 ## Verification after a material sync
 

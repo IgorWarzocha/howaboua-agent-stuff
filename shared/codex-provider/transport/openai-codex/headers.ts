@@ -1,8 +1,5 @@
-import { chatgptAccountId } from "../../shared/codex-auth/account.ts";
-import {
-	routingHint,
-	CODEX_RESPONSE_EXCLUSIONS,
-} from "../../shared/codex-request.ts";
+import { chatgptAccountId } from "../../codex-auth/account.ts";
+import { routingHint, CODEX_RESPONSE_EXCLUSIONS } from "../../codex-request.ts";
 import type { ProviderHeaders } from "@earendil-works/pi-ai";
 import {
 	DEFAULT_CODEX_BASE_URL,
@@ -17,7 +14,7 @@ export { headersToRecord } from "./header-record.ts";
 
 type RoutingRequest = { model: string; service_tier?: string | undefined };
 
-export { addCodexCacheAffinity } from "../../shared/codex-request.ts";
+export { addCodexCacheAffinity } from "../../codex-request.ts";
 
 export function extractAccountId(token: string): string {
 	const accountId = chatgptAccountId(token);

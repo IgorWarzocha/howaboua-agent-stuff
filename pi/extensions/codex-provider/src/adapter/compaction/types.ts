@@ -7,7 +7,7 @@ import { formatUtcMinute } from "../../time-format.ts";
 import {
 	isCodexCompactionDiagnostic,
 	type CodexCompactionDiagnostic,
-} from "./diagnostics.ts";
+} from "../../shared/transport/openai-codex/compaction-diagnostics.ts";
 
 export const NATIVE_COMPACTION_STRATEGY = "openai-responses-compaction-v2";
 export const NATIVE_COMPACTION_SHIM_SUMMARY =

@@ -1,7 +1,11 @@
-import { prefersResponsesVerbosityOverride as automaticVerbosity } from "../shared/codex-request.ts";
+import { prefersResponsesVerbosityOverride as automaticVerbosity } from "../codex-request.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
-import { isCodexTransportModel } from "./codex-tool-provider.ts";
-export { isCodexTransportModel };
+
+export function isCodexTransportModel(
+	model: Model<Api> | undefined,
+): model is Model<"openai-codex-responses"> {
+	return model?.api === "openai-codex-responses";
+}
 
 export function supportsCodexReasoningUpdates(
 	model: Model<Api> | undefined,

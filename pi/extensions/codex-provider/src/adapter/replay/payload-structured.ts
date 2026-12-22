@@ -1,4 +1,4 @@
-import { retainReplayProvenance } from "./request-provenance.ts";
+import { retainReplayProvenance } from "../../shared/transport/request-provenance.ts";
 import { isResponsesInputAudioItem } from "@howaboua/pi-codex-wire/audio";
 import type {
 	ResponsesInputContentItem,

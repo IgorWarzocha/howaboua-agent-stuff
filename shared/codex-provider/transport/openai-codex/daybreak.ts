@@ -1,4 +1,4 @@
-import { daybreakProgram } from "../../shared/daybreak.ts";
+import { daybreakProgram } from "../../daybreak.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
 	buildCodexModelDiscoveryHeaders,

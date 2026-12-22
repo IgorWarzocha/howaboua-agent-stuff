@@ -3,7 +3,7 @@ import {
 	WEBSOCKET_CONTINUATION_DECISIONS,
 	type WebSocketContinuationDecision,
 	type WebSocketContinuationMismatch,
-} from "../../providers/openai-codex/continuation-diagnostics.ts";
+} from "./continuation-diagnostics.ts";
 
 export type CodexCompactionInputSource = "canonical" | "reconstructed";
 export type CodexCompactionContinuation = WebSocketContinuationDecision;
