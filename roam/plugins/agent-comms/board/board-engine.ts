@@ -377,7 +377,7 @@ export function createBoardSection(notes: boolean) {
 	);
 }
 
-/** Passive delivery hook: flushes queued `BoardNotices` before a generation request. */
+/** Keep previews run-bound. Later runs get unread thread references, not stale steering. */
 export function createBoardNoticeHook(
 	getConversation: (
 		id: ConversationId,
@@ -396,9 +396,27 @@ export function createBoardNoticeHook(
 				const entries = Object.entries(notices.pending);
 				if (entries.length === 0) return;
 				const kept: string[] = [];
+				const unread = new Map<string, Set<string>>();
 				for (const [key, notice] of entries) {
 					if (notice.input === input) kept.push(notice.content);
+					else {
+						const ids = unread.get(notice.boardId) ?? new Set<string>();
+						ids.add(notice.messageId);
+						unread.set(notice.boardId, ids);
+					}
 					delete notices.pending[key];
+				}
+				for (const [boardId, ids] of unread) {
+					const index = await tx.doc(BoardIndex, boardId, null);
+					const threads = new Set<string>();
+					for (const post of index.posts) {
+						if (ids.has(post.message_id)) threads.add(post.thread_id);
+					}
+					if (threads.size)
+						kept.push(
+							"Unread Board updates→read task-relevant threads: " +
+								[...threads].join(", "),
+						);
 				}
 				if (kept.length === 0) return;
 				const notice = {
@@ -528,10 +546,26 @@ async function readThreadPage(
 	return { ...page, ...cursor.page() };
 }
 
+/** Pin the append-only post boundary in the cursor offset for activity-sorted lists. */
+function activityPage(index: BoardIndexValue, cursor: PageCursor) {
+	const end = cursor.offset || index.posts.length;
+	return {
+		// Map.groupBy preserves first encounter order, so group from newest to oldest.
+		posts: index.posts.slice(0, end).reverse(),
+		page: { ...cursor, page: (next?: number) => cursor.page(next, end) },
+	};
+}
+
 /** Creates the `board` tool with passive non-swarm notices and swarm-only explicit `notify` wakes. */
 export function createBoardTool(options: {
 	boardId: () => string;
 	main: () => ConversationId | undefined;
+	agents: ReadonlyMap<string, ConversationId>;
+	coordinator: (
+		tx: Tx,
+		boardId: string,
+		threadId: string,
+	) => Promise<ConversationId | undefined>;
 	getHarness: () => Harness | undefined;
 	participants: (
 		tx: Tx,
@@ -554,7 +588,12 @@ export function createBoardTool(options: {
 			if (checkValue(BoardParameters, args) !== undefined)
 				throw new Error("Invalid Board arguments. {}→actions+args");
 			const boardId = options.boardId();
-			const action = args.action;
+			const action =
+				args.action === "post" &&
+				args.thread !== undefined &&
+				args.channel === undefined
+					? "reply"
+					: args.action;
 			if (
 				args.cursor !== undefined &&
 				(!action ||
@@ -570,14 +609,15 @@ export function createBoardTool(options: {
 						"has_more→same args + cursor:next_cursor. Read: join text by messageId",
 					actions: {
 						channels: "Names, creation times and post counts",
-						agents: "Board participants for notify, not all active agents",
+						agents:
+							"Notify targets: main, named subagents and Board participants",
 						threads: "Previews, status and reply counts. Optional channel",
 						read: "Closed thread→summary unless full:true",
 						search: "Recent posts. Optional channel, query",
 						post: "channel + text→new thread",
 						reply: "thread + text. Optional notify on active /swarm threads",
 						status:
-							"Main agent only. completed|abandoned + text summary→close. open→reopen",
+							"Main or active swarm coordinator on task thread. completed|abandoned + text summary→close. open→reopen",
 						subscribe: "channel→new threads, thread→replies",
 						unsubscribe: "channel or thread",
 					},
@@ -595,13 +635,14 @@ export function createBoardTool(options: {
 				],
 				args.cursor,
 			);
-			// Listings append in insertion order. Search runs newest first, so anchor it by post sequence instead.
+			// Keep listing order stable across pages even when a reply bumps an older thread.
 			const start = (cursor.position ?? 1) - 1;
 			const listingPosition = (_: JsonValue, index: number) =>
 				start + index + 1;
 			const agentName = `/${api.conversationId}`;
 			const wakeTargets: {
 				conversationId: ConversationId;
+				messageId: string;
 				threadId: string;
 				content: string;
 				requestId: string;
@@ -609,11 +650,26 @@ export function createBoardTool(options: {
 			const value = await api.commit(
 				async (tx): Promise<Record<string, JsonValue>> => {
 					await registerBoardMember(tx, api.conversationId, agentName);
+					if (action === "agents" || args.notify?.length) {
+						const { members } = await tx.doc(BoardMembers);
+						for (const id of options.agents.values()) {
+							if (!members[`/${id}`])
+								await registerBoardMember(tx, id, `/${id}`);
+						}
+						for (const recipient of args.notify ?? []) {
+							if (!Object.hasOwn(members, recipient))
+								throw new Error(
+									`Unknown Board agent: ${recipient}. Use action: "agents" for notify targets`,
+								);
+						}
+					}
 					const catalog = await tx.doc(BoardCatalog);
 					const hasBoard = catalog.boards.some((b) => b.board_id === boardId);
 					switch (action) {
 						case "agents": {
-							const agents = Object.keys((await tx.doc(BoardMembers)).members);
+							const agents = Object.keys(
+								(await tx.doc(BoardMembers)).members,
+							).sort();
 							return browsePage(
 								agents.slice(start),
 								cursor,
@@ -624,34 +680,35 @@ export function createBoardTool(options: {
 						case "channels": {
 							if (!hasBoard) return { channels: [], ...cursor.page() };
 							const index = await tx.doc(BoardIndex, boardId, null);
-							const channels = index.channels
+							const { posts, page } = activityPage(index, cursor);
+							const channels = [
+								...Map.groupBy(posts, (post) => post.channel_name),
+							]
 								.slice(start, start + BROWSE_PAGE_LIMIT + 1)
-								.map((c) => ({
-									name: c.name,
-									createdAt: minuteTimestamp(c.created_at),
-									messages: index.posts.filter((p) => p.channel_name === c.name)
-										.length,
+								.map(([name, group]) => ({
+									name,
+									createdAt: minuteTimestamp(group.at(-1)!.created_at),
+									messages: group.length,
 								}));
-							return browsePage(channels, cursor, "channels", listingPosition);
+							return browsePage(channels, page, "channels", listingPosition);
 						}
 						case "threads": {
 							if (!hasBoard) return { threads: [], ...cursor.page() };
 							const index = await tx.doc(BoardIndex, boardId, null);
 							const states = await tx.doc(ThreadStates, boardId, null);
-							const roots = new Map<string, PostIndex[]>();
-							for (const post of index.posts) {
-								if (args.channel && post.channel_name !== args.channel)
-									continue;
-								const list = roots.get(post.thread_id);
-								if (list) list.push(post);
-								else roots.set(post.thread_id, [post]);
-							}
+							const { posts, page } = activityPage(index, cursor);
+							const roots = Map.groupBy(
+								args.channel
+									? posts.filter((p) => p.channel_name === args.channel)
+									: posts,
+								(post) => post.thread_id,
+							);
 							const threads: Record<string, JsonValue>[] = [];
-							for (const [tid, posts] of [...roots].slice(
+							for (const [tid, replies] of [...roots].slice(
 								start,
 								start + BROWSE_PAGE_LIMIT + 1,
 							)) {
-								const root = posts[0]!;
+								const root = replies.at(-1)!;
 								const body = await tx.doc(
 									PostText,
 									textKey(boardId, root.message_id),
@@ -662,12 +719,12 @@ export function createBoardTool(options: {
 									channel: root.channel_name,
 									author: publicAuthor(root),
 									status: states.threads[tid]?.status ?? "open",
-									replies: posts.length - 1,
+									replies: replies.length - 1,
 									preview: body.text.slice(0, 140),
-									lastActivityAt: minuteTimestamp(posts.at(-1)!.created_at),
+									lastActivityAt: minuteTimestamp(replies[0]!.created_at),
 								});
 							}
-							return browsePage(threads, cursor, "threads", listingPosition);
+							return browsePage(threads, page, "threads", listingPosition);
 						}
 						case "read": {
 							if (!args.thread) throw new Error("board read requires thread");
@@ -733,10 +790,23 @@ export function createBoardTool(options: {
 						case "reply": {
 							const status = action === "status" ? args.status : undefined;
 							if (action === "status") {
-								if (options.main() !== api.conversationId)
-									throw new Error(
-										"Only the main agent may change thread status",
-									);
+								if (options.main() !== api.conversationId) {
+									const root =
+										hasBoard && args.thread
+											? resolveThreadRoot(
+													await tx.doc(BoardIndex, boardId, null),
+													args.thread,
+												)
+											: undefined;
+									if (
+										!root ||
+										(await options.coordinator(tx, boardId, root.thread_id)) !==
+											api.conversationId
+									)
+										throw new Error(
+											"Only main or the active swarm coordinator on its task thread may change status",
+										);
+								}
 								if (!status) throw new Error("board status requires status");
 							}
 							if (!args.text?.trim() && status !== "open")
@@ -792,6 +862,7 @@ export function createBoardTool(options: {
 								) {
 									wakeTargets.push({
 										conversationId,
+										messageId: published.messageId,
 										threadId: published.threadId,
 										content: noticeContent,
 										requestId: `${requestId}:wake:${conversationId}`,
@@ -855,7 +926,7 @@ export function createBoardTool(options: {
 								input: live.run.inputs[0],
 								content: target.content,
 								boardId,
-								messageId: target.requestId,
+								messageId: target.messageId,
 							};
 							return false;
 						}

@@ -23,6 +23,7 @@ import {
 	defineEntry,
 	type EntryId,
 	GenerationTask,
+	type HookApi,
 	type Harness,
 	hook,
 	LiveDoc,
@@ -60,7 +61,10 @@ import {
 	RESUME_DESCRIPTION,
 } from "../shared/tool-copy.ts";
 
-import { NOTES_ROUTING_GUIDELINE } from "../shared/notes-guidance.ts";
+import {
+	NOTES_ROUTING_GUIDELINE,
+	WINDOW_GUIDANCE,
+} from "../shared/notes-guidance.ts";
 import {
 	buildSearchSnippets,
 	normalizeRelativeNotePath,
@@ -440,11 +444,11 @@ function notePage(
 	key: "files" | "hits",
 	items: Record<string, JsonValue>[],
 	offset: number,
-	metadata?: { total: number; totalBytes: number },
+	metadata: { total: number; totalBytes?: number },
 ): Record<string, JsonValue> {
 	const envelope = jsonBytes({
 		[key]: [],
-		...(metadata ?? { total: BROWSE_LIMIT }),
+		...metadata,
 		hasMore: true,
 		nextOffset: Number.MAX_SAFE_INTEGER,
 	});
@@ -458,7 +462,7 @@ function notePage(
 		throw new Error("Note metadata exceeds page budget");
 	return {
 		[key]: items.slice(0, count),
-		...(metadata ?? { total: count }),
+		...metadata,
 		...(count < items.length
 			? { hasMore: true, nextOffset: offset + count }
 			: {}),
@@ -571,8 +575,10 @@ export function createNotesTool(
 							if (!needle) throw new Error("notes search requires query");
 							const hits: Record<string, JsonValue>[] = [];
 							const offset = args.offset ?? 0;
-							let skipped = 0;
-							for (const file of catalog.files) {
+							let total = 0;
+							for (const file of [...catalog.files].sort(
+								compareNotesForBrowse,
+							)) {
 								const text = (await tx.doc(NoteFile, owner, file.path, null))
 									.text;
 								const folded = text.toLowerCase();
@@ -581,14 +587,13 @@ export function createNotesTool(
 									!file.path.toLowerCase().includes(needle)
 								)
 									continue;
-								if (skipped++ < offset) continue;
+								if (total++ < offset || hits.length > BROWSE_LIMIT) continue;
 								const snippet =
 									buildSearchSnippets(text, folded, needle).snippets[0] ??
 									text.slice(0, 140).replace(/\s+/g, " ").trim();
 								hits.push({ ...toSummary(file), snippet });
-								if (hits.length > BROWSE_LIMIT) break;
 							}
-							return notePage("hits", hits, offset);
+							return notePage("hits", hits, offset, { total });
 						}
 						case "write":
 						case "append": {
@@ -861,6 +866,8 @@ export function createWindowHook(
 					.map((f) => f.path);
 				const name = nameOf(id);
 				const content = [
+					WINDOW_GUIDANCE,
+					"",
 					"<context_window>",
 					"Context window " + window.number,
 					...(name ? ["Agent name: " + name] : []),
@@ -907,7 +914,6 @@ export function createNotesSection(
 		const opts = getOptions();
 		const lines = [
 			NOTES_ROUTING_GUIDELINE,
-			"Rollover drops conversation; only saved /notes/ survive",
 			...(opts.manual
 				? [
 						"Before new_context, save via notes in the same or immediately preceding tool round. Wait for successful write",
@@ -939,71 +945,98 @@ export function createReminderHook(
 	) => Promise<Conversation | undefined>,
 	now: () => number = Date.now,
 ) {
+	async function remind(
+		assistant: EntryId,
+		api: HookApi,
+		context: Context,
+		answeredRunFirst?: EntryId,
+	) {
+		const options = getOptions();
+		if (!options || context.abortSignal?.aborted) return;
+		const msg = (await api.entry(assistant, context))?.model?.[0];
+		if (
+			msg?.role !== "assistant" ||
+			["error", "length", "aborted"].includes(msg.stopReason)
+		)
+			return;
+		const size =
+			api.models.getModel(msg.provider, msg.model)?.contextWindow ?? 0;
+		const used = Math.min(size, usedTokens(msg.usage));
+		if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(used)) return;
+		const progress = reminderProgress(
+			used,
+			size,
+			answeredRunFirst === undefined ? options.interval : 0,
+		);
+		if (!progress.level && !progress.milestone) return;
+		const agent = await api.agent(context);
+		if (
+			!agent.tools.some((tool) => tool.name === NEW_CONTEXT_TOOL) ||
+			![...agent.tools, ...agent.callable].some(
+				(tool) => tool.name === NOTES_TOOL,
+			)
+		)
+			return;
+		const conv = await getConversation(api.conversationId, context);
+		if (!conv) return;
+		await conv.commit(async (tx) => {
+			const window = await ensureWindow(tx, api.conversationId, now());
+			const state = await tx.doc(WindowState, api.conversationId);
+			const reminder = nextReminder(
+				progress,
+				state.checkpointLevel ?? 0,
+				state.taskBoundaryMilestone ?? 0,
+			);
+			if (!reminder) return;
+			// Answer freshness covers the completed run, not just new_context's preceding round.
+			if (answeredRunFirst !== undefined) {
+				const catalog = await tx.doc(NotesState, api.conversationId);
+				const round = await checkpointRound(
+					tx,
+					api.conversationId,
+					window,
+					catalog,
+				);
+				if (round && round >= answeredRunFirst) return;
+			}
+			const { level } = reminder;
+			let text: string;
+			if (reminder.kind !== "task-boundary") {
+				state.checkpointLevel = level;
+				text = renderPressureReminder(
+					Math.round(((size - used) / size) * 1000) / 10,
+					level === 90,
+				);
+			} else {
+				state.taskBoundaryMilestone = reminder.milestone;
+				const catalog = await tx.doc(NotesState, api.conversationId);
+				text = renderTaskBoundaryReminder(
+					used,
+					size,
+					Boolean(await completedWindowSave(tx, window, catalog)),
+					options.taskCompletionRollover,
+				);
+			}
+			await tx.appendEntry(AdvisoryEntry, api.conversationId, {
+				data: {
+					windowId: window.id,
+					level,
+					...(reminder.kind === "task-boundary"
+						? { threshold: reminder.milestone }
+						: {}),
+					observedAt: now(),
+				},
+				model: [{ role: "system", content: text, timestamp: now() }],
+			});
+		}, context);
+	}
 	return hook(GenerationTask, {
 		async afterTools(assistant, results, api, context) {
-			const options = getOptions();
-			if (!options || !results.length || context.abortSignal?.aborted) return;
-			const msg = (await api.entry(assistant, context))?.model?.[0];
-			if (
-				msg?.role !== "assistant" ||
-				["error", "length", "aborted"].includes(msg.stopReason)
-			)
-				return;
-			const size =
-				api.models.getModel(msg.provider, msg.model)?.contextWindow ?? 0;
-			const used = Math.min(size, usedTokens(msg.usage));
-			if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(used)) return;
-			const progress = reminderProgress(used, size, options.interval);
-			if (!progress.level && !progress.milestone) return;
-			const agent = await api.agent(context);
-			if (
-				!agent.tools.some((tool) => tool.name === NEW_CONTEXT_TOOL) ||
-				![...agent.tools, ...agent.callable].some(
-					(tool) => tool.name === NOTES_TOOL,
-				)
-			)
-				return;
-			const conv = await getConversation(api.conversationId, context);
-			if (!conv) return;
-			await conv.commit(async (tx) => {
-				const window = await ensureWindow(tx, api.conversationId, now());
-				const state = await tx.doc(WindowState, api.conversationId);
-				const reminder = nextReminder(
-					progress,
-					state.checkpointLevel ?? 0,
-					state.taskBoundaryMilestone ?? 0,
-				);
-				if (!reminder) return;
-				const { level } = reminder;
-				let text: string;
-				if (reminder.kind !== "task-boundary") {
-					state.checkpointLevel = level;
-					text = renderPressureReminder(
-						Math.round(((size - used) / size) * 1000) / 10,
-						level === 90,
-					);
-				} else {
-					state.taskBoundaryMilestone = reminder.milestone;
-					const catalog = await tx.doc(NotesState, api.conversationId);
-					text = renderTaskBoundaryReminder(
-						used,
-						size,
-						Boolean(await completedWindowSave(tx, window, catalog)),
-						options.taskCompletionRollover,
-					);
-				}
-				await tx.appendEntry(AdvisoryEntry, api.conversationId, {
-					data: {
-						windowId: window.id,
-						level,
-						...(reminder.kind === "task-boundary"
-							? { threshold: reminder.milestone }
-							: {}),
-						observedAt: now(),
-					},
-					model: [{ role: "system", content: text, timestamp: now() }],
-				});
-			}, context);
+			if (results.length) await remind(assistant, api, context);
+		},
+		async afterRun(run, api, context) {
+			if (run.reason === "answer")
+				await remind(run.answer, api, context, run.first);
 		},
 	});
 }

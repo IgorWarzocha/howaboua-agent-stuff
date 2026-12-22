@@ -7,3 +7,4 @@
 
 - Reopen closed Board threads before replying. Channel names and posts now follow the same UTF-8 byte limits as Pi.
 - Follow `nextOffset` for large Notes lists, searches and reads. Rollover tails include checkpoint rounds even when the results span multiple transcript pages.
+- Get checkpoint reminders on final answers at 85% and 90% context usage unless the run saved a checkpoint. Browse Board threads by latest activity.

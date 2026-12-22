@@ -239,6 +239,13 @@ export default defineFacet((host, self) => {
 
 	const boardTool = createBoardTool({
 		main: () => mainConversation,
+		agents,
+		coordinator: async (tx, board, thread) => {
+			const swarm = (await tx.doc(SwarmDoc)).swarms[board];
+			return swarm?.active && swarm.threadId === thread
+				? swarm.coordinatorConversationId
+				: undefined;
+		},
 		boardId: boardIdOf,
 		getHarness: () => currentHarness?.durable,
 		participants: (tx, board, thread, joining) =>
