@@ -5,19 +5,52 @@ import type { ToolPresentations } from "../tool-presentation.ts";
 
 type Native = Agent["callable"][number];
 export const replaced = new Set(["read", "write", "edit", "bash"]);
-// Roam observes a one-shot subagent's reply only as a top-level result.
+export function providerViewer(
+	{ callable, model }: Pick<Agent, "callable" | "model">,
+	presentations: ToolPresentations,
+) {
+	return (
+		model &&
+		callable.find((tool) =>
+			presentations
+				.get(tool.name)
+				?.viewMediaFor?.(model.provider, model.modelId),
+		)
+	);
+}
+
 export function cellRegistrations(
-	callable: Agent["callable"],
+	agent: Agent,
+	presentations: ToolPresentations,
 	reasoningAvailable: boolean,
 ) {
-	return callable.filter(
+	const viewer = providerViewer(agent, presentations);
+	// Preserve the registration pinned by saved cells. PCC's viewer calls the
+	// provider through Durable; expose that provider's narrower argument shape.
+	const delegate =
+		viewer && agent.callable.some((t) => t.name === mediaToolName);
+	const tools = agent.callable.filter(
 		(t) =>
+			(!presentations.get(t.name)?.viewMediaFor ||
+				(!delegate && t === viewer)) &&
 			(reasoningAvailable || t.name !== reasoningToolName) &&
 			!replaced.has(t.name) &&
+			// Roam observes a one-shot subagent's reply only as a top-level result.
 			(t.name !== "reply" ||
 				t.description !==
 					"Gives your result to the agent that started you, in the shape it asked for, and ends your work after this step. Call it once, when you are done."),
 	);
+	return delegate
+		? tools.map((t) =>
+				t.name === mediaToolName
+					? {
+							...t,
+							parameters: viewer.parameters,
+							description: viewer.description,
+						}
+					: t,
+			)
+		: tools;
 }
 export const reasoningToolName = "howaboua__pcc__settings__change_reasoning";
 export const patchToolName = "howaboua__pcc__settings__apply_patch";

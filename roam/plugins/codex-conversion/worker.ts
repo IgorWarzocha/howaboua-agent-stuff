@@ -260,7 +260,7 @@ export default defineFacet((host, self) => {
 						throw new Error("Session tools are not available yet.");
 					const agent = await conversation.agent(ctx);
 					return toolCatalogue(
-						cellRegistrations(agent.callable, true),
+						cellRegistrations(agent, presentations.value, true),
 						presentations.value,
 					);
 				},
@@ -333,7 +333,7 @@ export default defineFacet((host, self) => {
 		let result = catalogues.get(input);
 		if (!result) {
 			result = discovery(
-				cellRegistrations(input.agent.callable, true),
+				cellRegistrations(input.agent, toolPresentations(), true),
 				activeConfig.allowShell,
 				activeConfig.toolExposure,
 				toolPresentations(),
@@ -414,10 +414,14 @@ export default defineFacet((host, self) => {
 						const reasoningAvailable =
 							scoped && !!model && isAutoReasoningSupported(model);
 						const callable = cellRegistrations(
-							agent.callable,
+							agent,
+							toolPresentations(),
 							reasoningAvailable,
 						);
 						const native = new Set(callable.map((t) => t.name));
+						for (const [name, presentation] of toolPresentations()) {
+							if (presentation.viewMediaFor) native.add(name);
+						}
 						const keep = (name: string) =>
 							(scoped || (name !== patchToolName && name !== mediaToolName)) &&
 							(reasoningAvailable || name !== reasoningToolName) &&
@@ -539,6 +543,7 @@ export default defineFacet((host, self) => {
 		);
 		const viewMediaTool = createViewMediaTool({
 			allowAudio,
+			presentations: () => toolPresentations(),
 			getRuntime: () => runtime.value,
 			getProviderType,
 			getConfig: () => activeConfig,

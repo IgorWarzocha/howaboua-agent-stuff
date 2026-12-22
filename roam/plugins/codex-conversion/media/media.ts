@@ -30,6 +30,8 @@ import {
 	type HarnessTool,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { PccSettingsKind } from "../contract.ts";
+import { providerViewer } from "../catalog/translation.ts";
+import type { ToolPresentations } from "../tool-presentation.ts";
 import {
 	convertHeicToPng,
 	type FfmpegConfig,
@@ -118,6 +120,7 @@ function formatDuration(seconds: number): string {
 }
 
 export interface MediaToolOptions {
+	readonly presentations: () => ToolPresentations;
 	readonly allowAudio: (provider: string, modelId: string) => boolean;
 	readonly getRuntime: () => WorkerRuntime;
 	readonly getProviderType: (providerId: string) => string | undefined;
@@ -173,6 +176,15 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 		parameters: mediaParameters,
 		replay: "unsafe",
 		structuredOutputSchema: unknown(),
+		subject: (_args, outcome) => {
+			const details = outcome?.details;
+			return details &&
+				typeof details === "object" &&
+				!Array.isArray(details) &&
+				"providerTool" in details
+				? details
+				: {};
+		},
 
 		async execute(args, api, context: Context) {
 			const config = options.getConfig();
@@ -204,6 +216,28 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 			}
 			if (!api.env)
 				throw new Error("view_media requires an execution environment");
+			const viewer = providerViewer(agent, options.presentations());
+			if (viewer) {
+				if (Object.keys(args).some((key) => key !== "path"))
+					throw new Error(
+						"This model accepts only path. Trim or resize the media first.",
+					);
+				const result = await api.executeTool(
+					viewer.name,
+					{ path: args.path },
+					context,
+				);
+				if (result.isError || typeof result.structuredOutput !== "string")
+					throw new Error(
+						result.diagnostics.map((d) => d.message).join("\n") ||
+							"Media attachment failed",
+					);
+				return {
+					output: [{ type: "text" as const, text: result.structuredOutput }],
+					structuredOutput: result.structuredOutput,
+					details: { ...result.subject, providerTool: viewer.name },
+				};
+			}
 
 			const cleanPath = args.path.trim().replace(/^@/, "");
 			if (!cleanPath) throw new Error("view_media requires a non-empty path");

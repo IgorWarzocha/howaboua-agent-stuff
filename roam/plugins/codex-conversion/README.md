@@ -5,7 +5,7 @@ PCC adds Code Mode and Notebook to Pi Roam. Pick an execution mode in Settings o
 - **Code Mode** (`exec`, `wait`): run JavaScript cells with persistent bindings. Send `// @exec: {"reset":true}` alone to clear bindings without losing values saved with `store()`.
 - **Notebook** (`exec`, `wait`, `notebook`): run erasable TypeScript with checkpoints, isolated experiments and named notebooks shared in a Git worktree.
 - `apply_patch`: edit files with patches delimited by `*** Begin Patch` and `*** End Patch`.
-- `view_media`: inspect images and sample video frames on the conversation’s machine. HEIC/HEIF conversion and audio processing require `ffmpeg`. Video also requires `ffprobe`.
+- `view_media`: inspect images and sample video frames on the conversation’s machine. HEIC/HEIF conversion and audio processing require `ffmpeg`. Video also requires `ffprobe`. On [Howaboua Google](../google-interactions-provider-beta/) Interactions models, pass only `path`. Gemini receives the original file, up to 16 MiB.
 - `change_reasoning`: on supported models, the agent can raise reasoning effort during a turn. PCC restores the initial level afterwards unless you changed it yourself.
 - In-scope models get concise Roam instructions and built-in tool descriptions. **Compact system prompt** switches from plain English to shorthand, even with execution off. In Code and Notebook, recognised Roam and Skills instructions use the same tool names as the cell. User instructions and unrecognised sections stay unchanged.
 - Model scope (`all`, `automatic`, `selected`) and per-model `provider/modelId` overrides.

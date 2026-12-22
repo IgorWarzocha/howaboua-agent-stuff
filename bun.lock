@@ -901,6 +901,22 @@
         "@earendil-works/pi-roam": "^1.11.0",
       },
     },
+    "roam/plugins/google-interactions-provider-beta": {
+      "name": "@howaboua/pi-roam-google-interactions-provider-beta",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/elanor-react": "0.3.0",
+        "@earendil-works/pi-ai": "1.11.0",
+        "@earendil-works/pi-roam": "1.11.0",
+        "@types/node": "26.6.12",
+        "@types/react": "19.2.14",
+        "react": "19.3.0",
+        "tsrs": "7.1.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+    },
     "roam/plugins/subdir-agents": {
       "name": "@howaboua/pi-roam-subdir-agents",
       "version": "0.1.0",
@@ -1261,6 +1277,8 @@
     "@howaboua/pi-roam-codex-web-run": ["@howaboua/pi-roam-codex-web-run@workspace:roam/plugins/codex-web-run"],
 
     "@howaboua/pi-roam-github-watch": ["@howaboua/pi-roam-github-watch@workspace:roam/plugins/github-watch"],
+
+    "@howaboua/pi-roam-google-interactions-provider-beta": ["@howaboua/pi-roam-google-interactions-provider-beta@workspace:roam/plugins/google-interactions-provider-beta"],
 
     "@howaboua/pi-roam-plugins-workspace": ["@howaboua/pi-roam-plugins-workspace@workspace:roam"],
 

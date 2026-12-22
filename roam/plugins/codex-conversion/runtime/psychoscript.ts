@@ -139,7 +139,8 @@ async function assertInScope(
 
 	return {
 		callable: cellRegistrations(
-			agent.callable,
+			agent,
+			config.presentations,
 			!!model && isAutoReasoningSupported(model),
 		),
 		allowAudio: !!agent.model && allowAudio(agent.model.provider, id),

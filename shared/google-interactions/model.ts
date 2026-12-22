@@ -14,13 +14,17 @@ const interactionsModelIds = new Set([
 	"gemini-4-carbon",
 ]);
 
+export function isInteractionsModelId(id: string): boolean {
+	return interactionsModelIds.has(id);
+}
+
 export function isGoogleApiInteractionsModel(
 	model: Model<Api> | undefined,
 ): boolean {
 	return (
 		model?.provider === googleProviderId &&
 		model.api === generateContentApi &&
-		interactionsModelIds.has(model.id) &&
+		isInteractionsModelId(model.id) &&
 		model.baseUrl.replace(/\/+$/, "") === interactionsBaseUrl
 	);
 }
@@ -41,7 +45,7 @@ export function supportsMidConvoSystemMessages(
 	model: Model<Api> | undefined,
 ): boolean {
 	return Boolean(
-		model && isInteractionsModel(model) && interactionsModelIds.has(model.id),
+		model && isInteractionsModel(model) && isInteractionsModelId(model.id),
 	);
 }
 

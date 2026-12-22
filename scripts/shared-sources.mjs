@@ -48,6 +48,10 @@ for (const [extension, source] of [
 		new Map([["shared/" + source, ""]]),
 	);
 }
+sharedSources.set(
+	"roam/plugins/google-interactions-provider-beta",
+	new Map([["shared/google-interactions", ""]]),
+);
 sharedSources.set("mcp/comms/core", new Map([["shared/agent-comms-core", ""]]));
 sharedSources.set(
 	"pi/extensions/codex-wire",
