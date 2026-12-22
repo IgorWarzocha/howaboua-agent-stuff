@@ -1,19 +1,10 @@
+import { shellGuidance } from "../../shared/execution-copy.ts";
 import type { UnifiedExecResult } from "./session-manager.ts";
 
-export function shellGuidance(compact: boolean, nested = false): string {
-	const tool = nested ? "tools.write_stdin" : "write_stdin";
-	if (compact)
-		return `Exit auto-reported. Don’t poll. ${tool}: read/send/stop${nested ? " (session_id, not wait)" : ""}.`;
-	return `Exit is reported automatically, even when idle. Don’t poll. Use ${tool} with session_id to read output, send input or stop the process (terminate: true).${nested ? " Don’t pass a shell ID to wait." : ""}`;
-}
-
-export function formatRunningShellGuidance(
-	sessionIds: readonly number[],
-	compact: boolean,
-): string {
-	const label = sessionIds.length === 1 ? "Session" : "Sessions";
-	return `${label} ${sessionIds.join(", ")} running. ${shellGuidance(compact, true)}`;
-}
+export {
+	formatRunningShellGuidance,
+	shellGuidance,
+} from "../../shared/execution-copy.ts";
 
 export function formatUnifiedExecResult(
 	result: UnifiedExecResult,

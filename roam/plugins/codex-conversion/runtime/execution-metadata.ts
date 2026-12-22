@@ -1,4 +1,5 @@
 import type { JsonObject } from "@earendil-works/pi-roam/v1";
+import { formatRunningShellGuidance } from "../shared/execution-copy.ts";
 import { parse } from "../shell/command.ts";
 
 // One exec/wait observation. Keep dispatch order even when calls settle in parallel.
@@ -6,6 +7,8 @@ import { parse } from "../shell/command.ts";
 export class ExecutionMetadata {
 	#calls: JsonObject[] = [];
 	#omitted = 0;
+	#failures: string[] = [];
+	readonly #shells = new Set<number>();
 	readonly #source: string;
 
 	constructor(source: string) {
@@ -18,6 +21,36 @@ export class ExecutionMetadata {
 		return ["'", '"', "`"].some((quote) =>
 			this.#source.includes(quote + value + quote),
 		);
+	}
+
+	/** For the agent only: a cell can swallow a rejection it never reports. */
+	fail(name: string, message: string) {
+		this.#failures.push(
+			"- " +
+				name +
+				": " +
+				(message.length > 500 ? message.slice(0, 499) + "…" : message),
+		);
+	}
+
+	/** Agent-facing lines the transcript card already shows in its own form. */
+	guidance(compact: boolean, error?: string) {
+		const failures = this.#failures.filter(
+			(line) => !error?.includes(line.slice(line.indexOf(": ") + 2)),
+		);
+		const lines: string[] = [];
+		if (failures.length)
+			lines.push(
+				"Nested tool failures (the cell may have handled them):",
+				...failures.slice(0, 8),
+				...(failures.length > 8
+					? ["- " + (failures.length - 8) + " more omitted"]
+					: []),
+			);
+		if (this.#shells.size)
+			lines.push(formatRunningShellGuidance([...this.#shells], compact));
+		this.#failures = [];
+		return lines;
 	}
 
 	start(
@@ -33,9 +66,21 @@ export class ExecutionMetadata {
 			cellName?: string;
 		} = {},
 	) {
+		const track = (result: unknown) => {
+			if (name === "write_stdin")
+				this.#shells.delete(Number(input["session_id"]));
+			if (
+				(name === "exec_command" || name === "write_stdin") &&
+				result &&
+				typeof result === "object" &&
+				"session_id" in result &&
+				typeof result.session_id === "number"
+			)
+				this.#shells.add(result.session_id);
+		};
 		if (this.#calls.length >= 32) {
 			this.#omitted++;
-			return () => {};
+			return track;
 		}
 		const started = performance.now();
 		const call: JsonObject = { name };
@@ -49,6 +94,7 @@ export class ExecutionMetadata {
 			call["path"] = input["path"];
 		this.#calls.push(call);
 		return (result: unknown, failed: boolean, subject?: JsonObject) => {
+			track(result);
 			call["durationMs"] = Math.round(performance.now() - started);
 			call["failed"] = failed;
 			if (subject) call["subject"] = subject;

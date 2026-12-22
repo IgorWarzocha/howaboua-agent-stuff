@@ -3,6 +3,15 @@
 // (`exec`, `wait`, `notebook` with named erasable-TypeScript notebooks & isolated cells).
 
 import { WAIT_DESCRIPTION } from "../shared/tool-copy.ts";
+import { execSourceDescription } from "../shared/execution-copy.ts";
+import {
+	adaptiveWaitMs,
+	DEFAULT_EXEC_OUTPUT_TOKENS,
+	DEFAULT_EXEC_YIELD_MS,
+	DEFAULT_WAIT_MS,
+	MAX_EXEC_OUTPUT_TOKENS,
+	parseExecSource,
+} from "../shared/exec-source.ts";
 import {
 	BACKGROUND_CONTEXT,
 	bool,
@@ -32,8 +41,12 @@ import { formatCellDiagnostic } from "../shared/cell-diagnostic.ts";
 import { CellTools, type CellToolSettings } from "./cell-tools.ts";
 import {
 	type ActiveCell,
+	CELL_GLOBALS,
+	CELL_OUTPUT_LIMITS,
 	cellResult,
+	limit,
 	waitForCell,
+	waitForShell,
 	cellRuntime,
 } from "./psychoscript-cell.ts";
 import { modelsTool } from "../models-tool.ts";
@@ -210,6 +223,7 @@ export function createPsychoscriptController(
 		slot: SessionSlot;
 		code: string;
 		yieldMs: number;
+		maxTokens: number;
 		api: ToolExecutionApi;
 		context: Context;
 	}) => {
@@ -231,10 +245,16 @@ export function createPsychoscriptController(
 			outputs,
 			done: Promise.resolve(),
 			exited: false,
+			maxTokens: params.maxTokens,
+			waits: 0,
 			evaluating: true,
 			finished: false,
 		};
 
+		cell.tools.leave = () => {
+			cell.exited = true;
+			controller.abort();
+		};
 		cell.tools.attach(api, context, params.callable);
 		slot.activeCell = cell;
 		if (!slot.session) {
@@ -314,6 +334,7 @@ export function createPsychoscriptController(
 		yieldMs: number,
 		context: Context,
 		allowAudio: boolean,
+		maxTokens?: number,
 	) {
 		let finished: boolean;
 		try {
@@ -323,7 +344,11 @@ export function createPsychoscriptController(
 			throw error;
 		}
 		if (finished) state.cells.delete(cell.id);
-		return cellResult(cell, finished, allowAudio);
+		else cell.waits++;
+		return cellResult(cell, finished, allowAudio, {
+			compact: options.getConfig().compactGuidelines,
+			...limit(maxTokens),
+		});
 	}
 
 	const buildWaitTool = (): HarnessTool =>
@@ -333,10 +358,12 @@ export function createPsychoscriptController(
 			callers: ["model"],
 			description: WAIT_DESCRIPTION,
 			parameters: obj({
-				cellId: str(),
-				yieldMs: opt(int({ min: 100, max: 300_000 })),
+				cell_id: str(),
+				yield_time_ms: opt(int({ min: 0 })),
+				max_tokens: opt(int({ min: 1, max: MAX_EXEC_OUTPUT_TOKENS })),
 				terminate: opt(bool()),
 			}),
+			outputLimits: CELL_OUTPUT_LIMITS,
 			structuredOutputSchema: unknown(),
 			replay: "unsafe",
 			async execute(args, api, context) {
@@ -347,16 +374,28 @@ export function createPsychoscriptController(
 					options,
 				);
 				const state = getState(api.conversationId);
-				const cell = state.cells.get(args.cellId);
-				if (!cell) throw new Error(`Unknown cellId: ${args.cellId}`);
+				const cell = state.cells.get(args.cell_id);
+				const yieldMs = args.yield_time_ms ?? DEFAULT_WAIT_MS;
+				if (!cell) {
+					const { allowShell, compactGuidelines: compact } =
+						options.getConfig();
+					return waitForShell(
+						args.cell_id,
+						allowShell && !args.terminate ? state.shells : undefined,
+						{ yieldMs, compact, ...limit(args.max_tokens) },
+						api,
+						context,
+					);
+				}
 				cell.tools.attach(api, context, callable);
 				if (args.terminate && !cell.finished) cell.controller.abort();
 				return observe(
 					state,
 					cell,
-					args.yieldMs ?? 10_000,
+					adaptiveWaitMs(yieldMs, cell.waits),
 					context,
 					allowAudio,
+					args.max_tokens,
 				);
 			},
 		});
@@ -384,12 +423,14 @@ export function createPsychoscriptController(
 				name: "exec",
 				direct: true,
 				callers: ["model"],
-				description:
-					"Persistent JavaScript. Globals: text(...), content(value), image(value), audio(value), generatedImage(value), console.log(...), store(k,v), load(k), exit(). Clear bindings with '// @exec: {\"reset\":true}'; stored values survive",
-				parameters: obj({
-					code: str(),
-					yieldMs: opt(int({ min: 100, max: 300_000 })),
-				}),
+				description: execSourceDescription(
+					false,
+					"\nGlobals: " +
+						CELL_GLOBALS +
+						'\nReset bindings: // @exec: {"reset": true} alone; stored values survive',
+				),
+				parameters: obj({ code: str() }),
+				outputLimits: CELL_OUTPUT_LIMITS,
 				structuredOutputSchema: unknown(),
 				replay: "unsafe",
 				async execute(args, api, context) {
@@ -436,13 +477,17 @@ export function createPsychoscriptController(
 							"A cell is still running; wait for it or stop it first.",
 						);
 					}
+					const { code, yieldTimeMs, maxOutputTokens } = parseExecSource(
+						args.code,
+					);
 					return runCell({
 						allowAudio,
 						callable,
 						state,
 						slot,
-						code: args.code,
-						yieldMs: args.yieldMs ?? 30_000,
+						code,
+						yieldMs: yieldTimeMs ?? DEFAULT_EXEC_YIELD_MS,
+						maxTokens: maxOutputTokens ?? DEFAULT_EXEC_OUTPUT_TOKENS,
 						api,
 						context,
 					});

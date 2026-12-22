@@ -2,7 +2,7 @@
 
 PCC adds Code Mode and Notebook to Pi Roam. Pick an execution mode in Settings or turn execution off and keep Roam’s native tools.
 
-- **Code Mode** (`exec`, `wait`): run JavaScript cells with persistent bindings. Send `// @exec: {"reset":true}` alone to clear bindings without losing values saved with `store()`.
+- **Code Mode** (`exec`, `wait`): run JavaScript cells with persistent bindings. Send `// @exec: {"reset":true}` alone to clear bindings without losing values saved with `store()`. To set limits for one cell, start it with `// @exec: {"yield_time_ms": 10000, "max_output_tokens": 1000}`.
 - **Notebook** (`exec`, `wait`, `notebook`): run erasable TypeScript with checkpoints, isolated experiments and named notebooks shared in a Git worktree.
 - `apply_patch`: edit files with patches delimited by `*** Begin Patch` and `*** End Patch`.
 - `view_media`: inspect images and sample video frames on the conversation’s machine. HEIC/HEIF conversion and audio processing require `ffmpeg`. Video also requires `ffprobe`. On [Howaboua Google](../google-interactions-provider-beta/) Interactions models, pass only `path`. Gemini receives the original file, up to 16 MiB.
@@ -20,10 +20,10 @@ For an in-scope model with access to the PCC controls, `exec` replaces Roam Code
 PCC reads the conversation’s callable registrations for each cell. Roam records changes to the tool list as chronological prompt updates rather than rewriting the initial list. Use the signatures in the prompt directly. For other tools, inspect only what you need:
 
 - `text(api())` lists names.
-- `text(api("docs"))` lists action signatures. For a standalone tool, `text(api("browser"))` shows the call signature.
-- For an action marked `…`, use `text(api("docs", "list"))` to see the full call signature.
+- `text(api("docs"))` lists actions with their arguments and a one-line description, followed by the group’s instructions. For a standalone tool, `text(api("browser"))` shows its description and argument notes.
+- `text(api("docs", "list"))` shows one action in full.
 
-`ALL_TOOLS` lists `{name, description}` pairs with usage signatures, not registration records. Discovery never runs a tool. `await tools.docs({})` lists actions and arguments. An empty call to a standalone tool still runs it.
+`ALL_TOOLS` lists `{name, description}` pairs with the same text as `api(name)`, not registration records. Discovery never runs a tool. `await tools.docs({})` lists actions and arguments. An empty call to a standalone tool still runs it.
 
 Names include enough of the namespace to distinguish tools, such as `coding_tools`, `coding_project_make`, `mcp_server` and `mcp_files`. Tools that already take an `action` argument stay separate, so `mcp_resources` receives its original arguments. You can also call the original qualified Roam names directly.
 
@@ -39,7 +39,7 @@ The Notebook pane shows the agent’s cells, results and bindings. The agent run
 
 Cells share bindings. Use `status` to see which are in memory or offloaded, `pin` to protect names from `release` and `prune`, and `unpin` to remove that protection. Queries support case-insensitive `*` and `?` patterns. A `checkpoint` saves supported state. A `restart` restores the last checkpoint without rerunning cells. A `reset` clears the session but keeps saved profiles.
 
-Use `save` with a name to keep a profile. For an experiment, checkpoint the state you want to start from, then pass `isolated: true` to `exec`. The cell runs on a copy and saves a candidate instead of changing live bindings. Isolation doesn’t undo tool calls or file changes.
+Use `save` with a name to keep a profile. For an experiment, checkpoint the state you want to start from, then start the cell with `// @exec: {"isolated":true}`. The cell runs on a copy and saves a candidate instead of changing live bindings. Isolation doesn’t undo tool calls or file changes.
 
 Use `list` to find profiles and candidates for the current folder. **Loading either replaces all live bindings.** Save anything you want to keep first. The conversation’s JSON values saved with `store(k, v)` stay separate: loading a profile or candidate leaves them unchanged.
 
@@ -57,7 +57,7 @@ Roam’s **Transcript → Detail level** controls how calls appear. Open **Steps
 
 Command summaries and automatic guidance discovery use only commands and working directories that appear verbatim in quotes in the cell source. PCC omits runtime expansions from the summary. The source itself stays visible, so keep credentials out of it.
 
-A yielded cell has a `cellId` for `wait`. A running command has a separate `session_id` for `write_stdin`. These labels describe the state when the step returned. A command can keep running after its cell finishes.
+A yielded cell has a `cell_id` for `wait`. Errors, running cells and failed nested calls come before the output, so a long result cannot hide them. A cell returns up to 10,000 tokens unless you set `max_output_tokens`, or `max_tokens` on `wait`. A running command has a separate `session_id` for `write_stdin`. These labels describe the state when the step returned. A command can keep running after its cell finishes.
 
 ## Media in Code and Notebook
 
@@ -83,7 +83,7 @@ After a context rollover, Code and Notebook list running commands and exits with
 
 - **General**: execution mode, model scope, compact system prompt, shell permission, auto reasoning and current time reminders (`Off` / `30 min` / `60 min`, custom values preserved).
 - **Model overrides**: per-`provider/modelId` On/Off overrides (remove to follow model scope).
-- **Image description model**: off by default. Enter an exact Roam `provider/modelId` and press Enter. Clear the field to turn it off. For text-only models, PCC sends still images to that model in a separate uncached request that may incur charges.
+- **Image description model**: off by default. Turn on **Image description fallback**, then choose a model. For text-only models, PCC sends still images to that model in a separate uncached request that may incur charges.
 
 ## Nested guidance
 

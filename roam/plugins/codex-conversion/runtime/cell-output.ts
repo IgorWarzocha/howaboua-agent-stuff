@@ -2,15 +2,16 @@ import type {
 	ImageContent,
 	TextContent,
 } from "@earendil-works/pi-roam/v1/worker";
+import { TRUNCATION_NOTICE } from "../shared/exec-source.ts";
 import { CellMedia, visibleText } from "../shared/psychoscript-runtime.ts";
 export { visibleText };
 
 type Block = ImageContent | TextContent;
+type Clip = { type: "input_audio"; audio_url: string; contentIndex: number };
 
 export class CellOutput {
 	#blocks: Block[] = [];
-	#audio: { type: "input_audio"; audio_url: string; contentIndex: number }[] =
-		[];
+	#audio: Clip[] = [];
 	readonly media = new CellMedia({
 		text: (value) => this.text(value),
 		image: ({ mimeType, data }) => {
@@ -38,25 +39,44 @@ export class CellOutput {
 			last.text += "\n" + text;
 		} else this.#blocks.push({ type: "text", text });
 	}
-	get hasText() {
-		return this.#blocks.some(
-			(block) => block.type === "text" && block.text.length > 0,
+	/** Status leads: Durable and the budget both keep the start of a long result. */
+	take(allowAudio: boolean, maxTokens: number, status: readonly string[]) {
+		// Providers may join text blocks without a separator.
+		const output: Block[] = status.map((text) => ({
+			type: "text",
+			text: text + "\n",
+		}));
+		const prefix = output.length;
+		const clipsByBlock = new Map(
+			this.#audio.map((clip) => [clip.contentIndex, clip]),
 		);
-	}
-	take(allowAudio: boolean, suffix?: string) {
-		if (suffix) this.text(suffix);
-		const output = this.#blocks;
+		const clips: Clip[] = [];
+		const printed: string[] = [];
+		let remaining = maxTokens * 4;
+		let truncated = false;
+		for (const [index, block] of this.#blocks.entries()) {
+			const clip = clipsByBlock.get(index);
+			if (clip) clips.push({ ...clip, contentIndex: output.length });
+			if (clip || block.type === "image") {
+				output.push(block);
+				continue;
+			}
+			if (truncated) continue;
+			let { text } = block;
+			if (text.length > remaining) {
+				text = text.slice(0, remaining) + "\n" + TRUNCATION_NOTICE;
+				truncated = true;
+			} else remaining -= text.length;
+			printed.push(text);
+			output.push({ type: "text", text });
+		}
 		this.#blocks = [];
-		const text = output
-			.filter((b) => b.type === "text")
-			.map((b) => b.text)
-			.join("\n");
-		if (!output.length) output.push({ type: "text", text: "OK" });
-		const clips = this.#audio;
 		this.#audio = [];
+		if (output.length === prefix && !prefix)
+			output.push({ type: "text", text: "OK" });
 		return {
 			output,
-			text: text || "OK",
+			text: printed.join("\n"),
 			codexAudio: allowAudio && clips.length ? clips : undefined,
 		};
 	}

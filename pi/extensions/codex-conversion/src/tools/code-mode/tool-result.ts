@@ -4,6 +4,7 @@ import {
 	MAX_EXEC_OUTPUT_TOKENS,
 	scriptErrorStatus,
 } from "./exec-contract.ts";
+import { runningCellStatus } from "../../shared/exec-source.ts";
 import { visibleText } from "../../shared/psychoscript-runtime.ts";
 import { budgetOutput } from "./output-budget.ts";
 import { referenceEmittedTraceImages } from "./trace-images.js";
@@ -33,7 +34,7 @@ export function toCodeModeToolResult(
 	const status = scriptError
 		? scriptErrorStatus(scriptError)
 		: response.kind === "yielded"
-			? `Exec cell "${response.cellId}" running. Call wait once near expected completion. Do not loop short waits or run a shell sleep.`
+			? runningCellStatus(response.cellId)
 			: response.kind === "terminated"
 				? "Script terminated"
 				: undefined;

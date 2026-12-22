@@ -40,18 +40,24 @@ export function cellRegistrations(
 				t.description !==
 					"Gives your result to the agent that started you, in the shape it asked for, and ends your work after this step. Call it once, when you are done."),
 	);
-	return delegate
-		? tools.map((t) =>
-				t.name === mediaToolName
-					? {
-							...t,
-							parameters: viewer.parameters,
-							description: viewer.description,
-						}
-					: t,
-			)
-		: tools;
+	const namespaces = new Map<string, Native["namespace"]>();
+	for (const extension of agent.extensions)
+		for (const tool of extension.tools ?? [])
+			if (!namespaces.has(tool.name))
+				namespaces.set(tool.name, tool.namespace ?? extension.namespace);
+	return tools.map((tool) => {
+		const namespace = tool.namespace ?? namespaces.get(tool.name);
+		return {
+			...tool,
+			...(namespace ? { namespace } : {}),
+			...(delegate && tool.name === mediaToolName
+				? { parameters: viewer.parameters, description: viewer.description }
+				: {}),
+		};
+	});
 }
+/** Callable in a cell but never advertised there. The model is offered it directly. */
+export const rolloverToolName = "new_context";
 export const reasoningToolName = "howaboua__pcc__settings__change_reasoning";
 export const patchToolName = "howaboua__pcc__settings__apply_patch";
 export const mediaToolName = "howaboua__pcc__settings__view_media";
@@ -236,10 +242,100 @@ function argumentHint(t: Native, fallback: string) {
 	return args.length > 240 || args.includes("unknown") ? fallback : args;
 }
 
-export function groupSignatures(route: Route) {
-	return route.members
-		.map((t) => leaf(t.name) + " " + argumentHint(t, "…"))
+/** A description's first sentence. Roam writes it to stand alone in an index. */
+export function summary(description: string) {
+	const line = description.replace(/\s+/g, " ").trim();
+	const first = line.split(/(?<=[.!?])\s+(?=[A-Z`"'(])/, 1)[0] ?? "";
+	const text = first.length > 200 ? first.slice(0, 199) + "…" : first;
+	return text.replace(/\.$/, "");
+}
+
+/** Descriptions name registrations. Show the calls that work inside a cell. */
+export function cellReferences(routes: ReadonlyMap<string, Route>) {
+	const calls = new Map<string, string>();
+	for (const route of routes.values()) {
+		const call = "tools." + route.name;
+		for (const { name } of route.members) {
+			calls.set(
+				name,
+				route.grouped
+					? call + "({action:" + JSON.stringify(leaf(name)) + ",…})"
+					: call,
+			);
+			if (route.grouped) calls.set(name.slice(0, name.lastIndexOf("__")), call);
+		}
+	}
+	return (text: string) =>
+		text.replace(/\b[a-z]\w*__\w+\b/gi, (name) => calls.get(name) ?? name);
+}
+type References = ReturnType<typeof cellReferences>;
+
+function fieldNotes(schema: unknown, path = ""): string[] {
+	if (!schema || typeof schema !== "object") return [];
+	const { properties, items, anyOf } = schema as {
+		properties?: Record<string, unknown>;
+		items?: unknown;
+		anyOf?: unknown[];
+	};
+	const notes = Object.entries(properties ?? {}).flatMap(([name, field]) => {
+		const at = path + name;
+		const note =
+			field && typeof field === "object" && "description" in field
+				? [at + ": " + String(field.description)]
+				: [];
+		return [...note, ...fieldNotes(field, at + ".")];
+	});
+	notes.push(...fieldNotes(items, path));
+	for (const option of anyOf ?? []) notes.push(...fieldNotes(option, path));
+	return notes;
+}
+
+function instructions(members: readonly Native[]) {
+	return [
+		...new Set(
+			members.flatMap(({ namespace }) =>
+				namespace?.instructions ? [namespace.instructions] : [],
+			),
+		),
+	];
+}
+
+/** Everything the registration tells a model, under the names a cell uses. */
+export function describeTool(
+	{ name, grouped }: Pick<Route, "name" | "grouped">,
+	tool: Pick<Native, "name" | "parameters"> &
+		Partial<Pick<Native, "description" | "namespace">>,
+	references: References = (text) => text,
+) {
+	const notes = fieldNotes(tool.parameters);
+	return [
+		directSignature(name, grouped, tool),
+		...[
+			tool.description ?? "",
+			...(tool.name === patchToolName
+				? notes.map((note) => note.replace(/^input: /, "patch: "))
+				: notes),
+			// A group explains itself once, in its own listing.
+			...(grouped ? [] : instructions([tool as Native])),
+		].map(references),
+	]
+		.filter(Boolean)
 		.join("\n");
+}
+
+export function describeRoute(route: Route, references: References) {
+	if (!route.grouped) return describeTool(route, route.members[0]!, references);
+	return [
+		...route.members.map(
+			(t) =>
+				leaf(t.name) +
+				" " +
+				argumentHint(t, "…") +
+				" — " +
+				references(summary(t.description)),
+		),
+		...instructions(route.members).map(references),
+	].join("\n");
 }
 
 export function actionTool(route: Route, action: unknown) {
@@ -277,12 +373,17 @@ export function callDiagnostic(
 		: message;
 }
 
-export function resolveCall(route: Route, input: JsonObject) {
+export function resolveCall(
+	route: Route,
+	input: JsonObject,
+	references: References,
+) {
 	if (!route.grouped) return { target: route.members[0]!.name, input };
 	if (!Object.keys(input).length) {
 		const discovery = route.members.map((t) => ({
 			action: leaf(t.name),
 			args: argumentHint(t, `api("${route.name}","${leaf(t.name)}")`),
+			description: references(summary(t.description)),
 		}));
 		return { discovery };
 	}

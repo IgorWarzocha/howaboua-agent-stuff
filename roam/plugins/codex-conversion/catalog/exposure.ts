@@ -1,10 +1,17 @@
 import type { Agent } from "@earendil-works/pi-roam/v1/worker";
 import type { CatalogueRow, ToolExposure } from "../contract.ts";
 import {
+	PSYCHOSCRIPT_ENVIRONMENT,
+	PSYCHOSCRIPT_NOTEBOOK_ENVIRONMENT,
+} from "../shared/execution-copy.ts";
+import {
+	cellReferences,
 	directSignature,
 	mediaToolName,
 	patchToolName,
 	reasoningToolName,
+	rolloverToolName,
+	summary,
 	translate,
 } from "./translation.ts";
 
@@ -67,7 +74,10 @@ export function toolCatalogue(
 	presentations: ToolPresentations,
 ): CatalogueRow[] {
 	return Array.from(
-		translate(callable, presentations).values(),
+		translate(
+			callable.filter((tool) => tool.name !== rolloverToolName),
+			presentations,
+		).values(),
 		({ name, grouped, members }) => ({
 			name,
 			grouped,
@@ -84,8 +94,13 @@ export function discovery(
 	allowShell: boolean,
 	modes: ToolExposure,
 	presentations: ToolPresentations,
+	{ notebook, compact }: { notebook: boolean; compact: boolean },
 ) {
-	const routes = translate(callable, presentations);
+	const routes = translate(
+		callable.filter((tool) => tool.name !== rolloverToolName),
+		presentations,
+	);
+	const cellNames = cellReferences(routes);
 	const references = (name: string, args?: string) => {
 		if (!advertised(modes, name, presentations)) return;
 		for (const route of routes.values()) {
@@ -115,7 +130,16 @@ export function discovery(
 				const call = directSignature(route.name, route.grouped, tool);
 				if (tool.name === reasoningToolName)
 					reasoning = call + "\n" + tool.description;
-				else signatures.push(call);
+				else
+					signatures.push(
+						call +
+							"; " +
+							cellNames(summary(tool.description)) +
+							// Not every model has seen this patch format.
+							(tool.name === patchToolName
+								? '. Unsure of syntax→text(api("' + route.name + '"))'
+								: ""),
+					);
 			}
 		}
 		if (listed) (route.grouped ? groups : deferred).push(route.name);
@@ -127,14 +151,18 @@ export function discovery(
 			"Filter large output at source. tty:true for input. Shell exits auto-reported; don’t poll. session_id→write_stdin, not wait. Stop: only session_id and terminate:true",
 		);
 	}
+	const environment = notebook
+		? PSYCHOSCRIPT_NOTEBOOK_ENVIRONMENT
+		: PSYCHOSCRIPT_ENVIRONMENT;
 	const prompt = [
+		environment[compact ? 1 : 0],
 		"exec: await tools.NAME(args); text(value)→output. Direct signatures:",
 		...signatures,
 		groups.length
 			? "Groups: " + groups.join(", ") + ". Call with {action,...args}"
 			: "",
 		deferred.length ? "Deferred: " + deferred.join(", ") : "",
-		"Call known signatures directly. All callable names: text(api()). Search signatures in ALL_TOOLS. Deferred: text(api(name)). Group actions: text(api(group)); … → text(api(group,action))",
+		"Call known signatures directly. All callable names: text(api()). Search ALL_TOOLS by name or description. Deferred: text(api(name)). Group actions: text(api(group)). Full action contract: text(api(group,action))",
 	]
 		.filter(Boolean)
 		.join("\n");

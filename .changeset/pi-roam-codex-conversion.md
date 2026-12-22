@@ -9,3 +9,6 @@
 - See running shells and uncollected exits after context rollover in Code and Notebook. Exit notices identify the command.
 - Distinguish cells waiting to start from cells already running in Steps.
 - On Howaboua Google Interactions models, `view_media` sends the original image, audio or video file to Gemini. Other models keep the usual viewer.
+- See errors and running cells first when a cell prints a lot. Set `max_output_tokens` to control how much comes back.
+- The agent can look up what each Roam tool does, not just its arguments.
+- When the model can’t view an image, the agent tells you which setting to change.

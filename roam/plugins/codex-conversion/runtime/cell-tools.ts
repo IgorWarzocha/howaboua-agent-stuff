@@ -17,6 +17,7 @@ export type CellToolSettings = {
 	presentations: ToolPresentations;
 	allowShell: boolean;
 	toolExposure: ToolExposure;
+	compactGuidelines: boolean;
 };
 import { ExecutionMetadata } from "./execution-metadata.ts";
 import {
@@ -31,16 +32,22 @@ import {
 	translate,
 	callDiagnostic,
 	patchToolName,
+	rolloverToolName,
 	directSignature,
 	resolveCall,
+	summary,
 	actionTool,
-	groupSignatures,
+	cellReferences,
+	describeRoute,
+	describeTool,
 } from "../catalog/translation.ts";
 
 function builtinUsage(
 	tool: typeof notebookContract | (typeof shellContracts)[number],
 ) {
-	return "usage" in tool ? tool.usage : directSignature(tool.name, false, tool);
+	return "usage" in tool
+		? "Usage: " + tool.usage + "\n" + tool.description
+		: describeTool({ name: tool.name, grouped: false }, tool);
 }
 
 function isArguments(value: unknown): value is JsonObject {
@@ -62,6 +69,10 @@ type Invocation = {
 // work before yielding, drain admitted calls, then use the next wait's authority.
 export class CellTools {
 	readonly activity: ExecutionMetadata;
+	/** The next context's first message, once this cell asked for one. */
+	handoff: string | undefined;
+	/** Ends the cell as `exit()` does. */
+	leave: () => void = () => {};
 	#invocation: Invocation | undefined;
 	#draining = false;
 	#ready = Promise.withResolvers<void>();
@@ -150,21 +161,23 @@ export class CellTools {
 	}
 
 	contracts() {
-		const entries = Array.from(this.#public.values(), (route) => ({
+		const references = cellReferences(this.#public);
+		const entries = this.#listed().map((route) => ({
 			name: route.name,
-			description: route.members
-				.map((tool) => directSignature(route.name, route.grouped, tool))
-				.join("\n"),
+			description: describeRoute(route, references),
 		}));
 		for (const tool of this.#builtins())
 			entries.push({
 				name: tool.name,
-				description:
-					"usage" in tool
-						? "Usage: " + tool.usage + "\n" + tool.description
-						: builtinUsage(tool),
+				description: builtinUsage(tool),
 			});
 		return entries;
+	}
+
+	#listed() {
+		return Array.from(this.#public.values()).filter(
+			({ name }) => name !== rolloverToolName,
+		);
 	}
 
 	#builtins() {
@@ -178,7 +191,10 @@ export class CellTools {
 		const [name, action] = args;
 		const builtins = this.#builtins();
 		if (!args.length)
-			return [...this.#public.keys(), ...builtins.map((t) => t.name)]
+			return [
+				...this.#listed().map((route) => route.name),
+				...builtins.map((t) => t.name),
+			]
 				.filter(
 					(n) => this.#catalog.has(n) || builtins.some((t) => t.name === n),
 				)
@@ -194,6 +210,7 @@ export class CellTools {
 				"TypeError",
 				"Use api(), api(name) or api(group, action)",
 			);
+		const references = cellReferences(this.#public);
 		const route = this.#catalog.get(name);
 		if (action !== undefined) {
 			const tool = route && actionTool(route, action);
@@ -202,20 +219,22 @@ export class CellTools {
 					"Error",
 					"Unknown action " + name + "." + String(action),
 				);
-			return directSignature(name, true, tool);
+			return describeTool(route, tool, references);
 		}
 		const builtin = builtins.find((t) => t.name === name);
 		if (builtin) return builtinUsage(builtin);
-		if (route)
-			return route.grouped
-				? groupSignatures(route)
-				: directSignature(name, false, route.members[0]!);
+		if (route) return describeRoute(route, references);
 		// Native Roam sections can refer to a registered namespace.
 		if (name.includes("__")) {
 			const calls = Array.from(this.#public.values()).flatMap((route) =>
 				route.members
 					.filter((tool) => tool.name.startsWith(name + "__"))
-					.map((tool) => directSignature(route.name, route.grouped, tool)),
+					.map(
+						(tool) =>
+							directSignature(route.name, route.grouped, tool) +
+							" — " +
+							references(summary(tool.description)),
+					),
 			);
 			if (calls.length) return calls.join("\n");
 		}
@@ -285,16 +304,15 @@ export class CellTools {
 				return result;
 			} catch (error) {
 				end(undefined, true);
-				throw Host.fail(
-					"Error",
-					error instanceof Error ? error.message : String(error),
-				);
+				const message = error instanceof Error ? error.message : String(error);
+				this.activity.fail(name, message);
+				throw Host.fail("Error", message);
 			} finally {
 				pending.delete(call);
 			}
 		}
 		if (!route) throw Host.fail("Error", "Unavailable tool: " + name);
-		const resolved = resolveCall(route, input);
+		const resolved = resolveCall(route, input, cellReferences(this.#public));
 		if ("discovery" in resolved) return resolved.discovery;
 		if (this.#settings().toolExposure[resolved.target] === "disabled")
 			throw Host.fail("Error", "Unavailable tool: " + name);
@@ -323,13 +341,26 @@ export class CellTools {
 					.filter((d) => d.severity === "error")
 					.map((d) => callDiagnostic(route, resolved.target, d))
 					.join("\n");
-				throw Host.fail(
-					"Error",
+				const reported =
 					message ||
-						(typeof result.structuredOutput === "string" &&
-							result.structuredOutput) ||
-						name + " failed",
-				);
+					(typeof result.structuredOutput === "string" &&
+						result.structuredOutput) ||
+					name + " failed";
+				this.activity.fail(name, reported);
+				throw Host.fail("Error", reported);
+			}
+			if (resolved.target === rolloverToolName) {
+				const { details } = result;
+				if (
+					details &&
+					typeof details === "object" &&
+					"handoff" in details &&
+					typeof details["handoff"] === "string"
+				) {
+					this.handoff = details["handoff"];
+					this.leave();
+					throw Host.fail("Exit", "__PCC_EXIT__");
+				}
 			}
 			return result.structuredOutput;
 		} finally {

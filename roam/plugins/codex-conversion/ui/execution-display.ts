@@ -38,14 +38,11 @@ export function callsOf(call: ToolCall) {
 		: [];
 }
 
-// The trailing wait instruction belongs to the model. Preserve cell output verbatim.
+// The leading notice belongs to the model. Preserve cell output verbatim.
 export function cellOutput(call: ToolCall) {
-	const details = object(call.details);
-	if (!details?.["yielded"] || typeof details["cellId"] !== "string")
-		return call.output;
-	const suffix = "Still running (" + details["cellId"] + "). Call wait.";
-	return call.output.endsWith(suffix)
-		? call.output.slice(0, -suffix.length).replace(/\n$/, "")
+	const notice = object(call.details)?.["notice"];
+	return typeof notice === "string" && call.output.startsWith(notice)
+		? call.output.slice(notice.length).replace(/^\n+/, "")
 		: call.output;
 }
 
@@ -96,6 +93,7 @@ const actions = new Map<string, string>([
 	["howaboua__pcc__settings__change_reasoning", "Changed reasoning effort"],
 	["howaboua__comms__settings__history", "Checked conversation history"],
 	["howaboua__comms__settings__notes", "Used session notes"],
+	["new_context", "Started a fresh context"],
 	["howaboua__skills__settings__skills", "Consulted skills"],
 ]);
 

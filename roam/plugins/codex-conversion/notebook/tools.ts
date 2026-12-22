@@ -1,7 +1,14 @@
 import { WAIT_DESCRIPTION } from "../shared/tool-copy.ts";
+import { execSourceDescription } from "../shared/execution-copy.ts";
+import {
+	DEFAULT_EXEC_OUTPUT_TOKENS,
+	DEFAULT_EXEC_YIELD_MS,
+	DEFAULT_WAIT_MS,
+	MAX_EXEC_OUTPUT_TOKENS,
+	parseExecSource,
+} from "../shared/exec-source.ts";
 import {
 	bool,
-	described,
 	type Context,
 	int,
 	obj,
@@ -43,6 +50,12 @@ import { projectNotebook } from "./worker.ts";
 import { ShellSessions } from "../shell/sessions.ts";
 import type { DeliverShellExit } from "../shell/completion.ts";
 import type { CellToolSettings } from "../runtime/cell-tools.ts";
+import {
+	CELL_GLOBALS,
+	CELL_OUTPUT_LIMITS,
+	limit,
+	waitForShell,
+} from "../runtime/psychoscript-cell.ts";
 
 type Options = {
 	getRuntime: () => WorkerRuntime;
@@ -56,18 +69,6 @@ type Options = {
 		context: Context,
 	) => Promise<{ callable: Agent["callable"]; allowAudio: boolean }>;
 };
-
-function cellIsolation(code: string, isolated?: boolean) {
-	const pragma = /^[^\S\n]*\/\/\s*@exec:[ \t]*([^\n]*)/.exec(code);
-	if (!pragma) return isolated ?? false;
-	const flag: unknown = JSON.parse(pragma[1] ?? "")?.isolated;
-	if (flag === undefined) return isolated ?? false;
-	if (typeof flag !== "boolean")
-		throw new Error("@exec isolated must be boolean");
-	if (isolated !== undefined && flag !== isolated)
-		throw new Error("Conflicting isolated arguments");
-	return flag;
-}
 
 function workshop(options: Options, id: ConversationId, identity: string) {
 	const open = options.getHarness();
@@ -202,37 +203,33 @@ export function notebookTools(options: Options) {
 			direct: true,
 			callers: ["model"],
 			replay: "unsafe",
-			description:
-				"Persistent erasable TypeScript. Controls: notebook({}). Globals: text, content, image, audio, generatedImage, console.log, store, load, exit, tools, ALL_TOOLS",
-			parameters: obj({
-				code: str(),
-				isolated: opt(
-					described(
-						bool(),
-						"Private session only. Run from checkpoint, save candidate. Loading candidate REPLACES live state",
-					),
-				),
-				yieldMs: opt(int({ min: 100, max: 300000 })),
-			}),
+			description: execSourceDescription(true, "\nGlobals: " + CELL_GLOBALS),
+			parameters: obj({ code: str() }),
+			outputLimits: CELL_OUTPUT_LIMITS,
 			structuredOutputSchema: unknown(),
 			async execute(args, api, context) {
 				const state = await access(api, context);
 				return state.exclusive(async () => {
 					await Runtime.warmup();
 					await state.named.verify(api, context);
-					const isolated = cellIsolation(args.code, args.isolated);
-					const code = state.named.start(args.code, isolated);
-					return state.capture(
-						() =>
-							state.named.engine.execute(
-								code,
-								isolated,
-								args.yieldMs ?? 30_000,
-								api,
-								context,
-							),
-						context,
-					);
+					const { isolated } = parseExecSource(args.code, {
+						allowIsolated: true,
+					});
+					const source = state.named.start(args.code, isolated);
+					return state.capture(async () => {
+						// A named rerun returns the saved cell, with its own options.
+						const run = parseExecSource(source, { allowIsolated: true });
+						return state.named.engine.execute(
+							{
+								code: run.code,
+								isolated: run.isolated,
+								yieldMs: run.yieldTimeMs ?? DEFAULT_EXEC_YIELD_MS,
+								maxTokens: run.maxOutputTokens ?? DEFAULT_EXEC_OUTPUT_TOKENS,
+							},
+							api,
+							context,
+						);
+					}, context);
 				});
 			},
 		}),
@@ -243,22 +240,39 @@ export function notebookTools(options: Options) {
 			replay: "unsafe",
 			description: WAIT_DESCRIPTION,
 			parameters: obj({
-				cellId: str(),
-				yieldMs: opt(int({ min: 100, max: 300000 })),
+				cell_id: str(),
+				yield_time_ms: opt(int({ min: 0 })),
+				max_tokens: opt(int({ min: 1, max: MAX_EXEC_OUTPUT_TOKENS })),
 				terminate: opt(bool()),
 			}),
+			outputLimits: CELL_OUTPUT_LIMITS,
 			structuredOutputSchema: unknown(),
 			async execute(args, api, context) {
 				const state = await access(api, context);
 				return state.exclusive(async () => {
 					await state.named.verify(api, context);
-					state.named.running(args.cellId);
+					const wait = {
+						yieldMs: args.yield_time_ms ?? DEFAULT_WAIT_MS,
+						...limit(args.max_tokens),
+					};
+					const { engine } = state.named;
+					if (!engine.cells().some((cell) => cell.id === args.cell_id)) {
+						const { allowShell, compactGuidelines: compact } =
+							options.getConfig();
+						return waitForShell(
+							args.cell_id,
+							allowShell && !args.terminate ? state.shells : undefined,
+							{ ...wait, compact },
+							api,
+							context,
+						);
+					}
+					state.named.running(args.cell_id);
 					return state.capture(
 						() =>
-							state.named.engine.wait(
-								args.cellId,
-								args.yieldMs ?? 10000,
-								args.terminate ?? false,
+							engine.wait(
+								args.cell_id,
+								{ ...wait, terminate: args.terminate ?? false },
 								api,
 								context,
 							),

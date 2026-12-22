@@ -5,11 +5,13 @@ import type {
 	ToolExecutionApi,
 } from "@earendil-works/pi-roam/v1/worker";
 import { CellOutput, visibleText } from "../runtime/cell-output.ts";
+import { adaptiveWaitMs } from "../shared/exec-source.ts";
 import { formatCellDiagnostic } from "../shared/cell-diagnostic.ts";
 import { CellTools, type CellToolSettings } from "../runtime/cell-tools.ts";
 import {
 	type ActiveCell,
 	cellResult,
+	limit,
 	waitForCell,
 } from "../runtime/psychoscript-cell.ts";
 import { NotebookKernel } from "./kernel.ts";
@@ -122,9 +124,12 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 		return this.#management.control(request, api, context);
 	}
 	async execute(
-		source: string,
-		isolated: boolean,
-		yieldMs: number,
+		{
+			code: source,
+			isolated,
+			yieldMs,
+			maxTokens,
+		}: Parameters<NotebookEngine["execute"]>[0],
 		api: ToolExecutionApi,
 		context: Context,
 	) {
@@ -149,10 +154,16 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 			isolated,
 			controller: new AbortController(),
 			outputs: new CellOutput(),
+			maxTokens,
+			waits: 0,
 			done: Promise.resolve(),
 			exited: false,
 			evaluating: false,
 			finished: false,
+		};
+		cell.tools.leave = () => {
+			cell.exited = true;
+			cell.controller.abort();
 		};
 		this.#pending.set(id, cell);
 		this.#options.publish();
@@ -164,8 +175,7 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 	}
 	async wait(
 		id: string,
-		yieldMs: number,
-		terminate: boolean,
+		{ yieldMs, maxTokens, terminate }: Parameters<NotebookEngine["wait"]>[1],
 		api: ToolExecutionApi,
 		context: Context,
 	) {
@@ -174,16 +184,23 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 			context,
 		);
 		const cell = this.#pending.get(id);
-		if (!cell || this.#closing) throw new Error("Unknown cellId: " + id);
+		if (!cell || this.#closing) throw new Error("Unknown cell_id: " + id);
 		cell.tools.attach(api, context, callable);
 		if (terminate && !cell.finished) cell.controller.abort();
-		return this.#observe(cell, yieldMs, context, allowAudio);
+		return this.#observe(
+			cell,
+			adaptiveWaitMs(yieldMs, cell.waits),
+			context,
+			allowAudio,
+			maxTokens,
+		);
 	}
 	async #observe(
 		cell: Execution,
 		ms: number,
 		ctx: Context,
 		allowAudio: boolean,
+		maxTokens?: number,
 	): Promise<NotebookToolResponse> {
 		let finished: boolean;
 		try {
@@ -202,35 +219,29 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 						"Could not save notebook recovery state; side effects may have occurred";
 				}
 			}
-		}
+		} else cell.waits++;
 		const name = this.#options.name() ?? "default";
-		const hasText = cell.outputs.hasText || !!cell.error;
-		const result = cellResult(
-			cell,
-			finished,
-			allowAudio,
-			name + (cell.isolated ? ":isolated" : ""),
-		);
+		const result = cellResult(cell, finished, allowAudio, {
+			compact: this.#options.getConfig().compactGuidelines,
+			notebook: name + (cell.isolated ? ":isolated" : ""),
+			...limit(maxTokens),
+		});
 		const terminated = cell.controller.signal.aborted && !cell.exited;
-		const text = hasText ? result.structuredOutput.text : "";
+		const { text } = result.structuredOutput;
 		if (finished && cell.candidate) {
 			const message =
 				"Isolated candidate saved: " +
 				cell.candidate +
 				". Load it to replace the live session.";
-			result.output.push({ type: "text", text: "\n" + message });
+			result.output.push({ type: "text", text: message });
 			result.structuredOutput.text += "\n" + message;
 		}
-		const suffix = "Still running (" + cell.id + "). Call wait.";
 		return {
 			result,
 			observation: {
 				cellId: cell.id,
 				kind: !finished ? "yielded" : terminated ? "terminated" : "result",
-				text:
-					!finished && text.endsWith(suffix)
-						? text.slice(0, -suffix.length).trimEnd()
-						: text,
+				text,
 				...(cell.error ? { errorText: visibleText(cell.error) } : {}),
 			},
 		};

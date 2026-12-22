@@ -51,7 +51,7 @@ export const messages = pccPlugin.messages({
 		groupGeneral: "General",
 		toolExposure: "Tool exposure",
 		toolScope:
-			"Choose what PCC shows in the Code and Notebook prompt. Other plugins may still mention these tools.",
+			"Choose which tools the agent knows about from the start in Code and Notebook. Showing fewer leaves more room for your conversation. Other plugins may still mention these tools.",
 		refreshTools: "Refresh tools",
 		loadingTools: "Loading tools…",
 		toolSession: "Preview tools from",
@@ -60,7 +60,7 @@ export const messages = pccPlugin.messages({
 		noToolAccess:
 			"You need Configure access to the session’s agent to see its tools.",
 		exposureGuide:
-			"Direct shows the signature. Deferred lists the name. Hidden stays callable through api(). Disabled blocks calls from cells.",
+			"Direct: the agent sees how to call the tool. Deferred: it sees only the name and looks up the rest. Hidden: it has to search for the tool. Disabled: Code and Notebook can’t use it.",
 		direct: "Direct",
 		deferred: "Deferred",
 		grouped: "Grouped",
@@ -98,23 +98,21 @@ export const messages = pccPlugin.messages({
 		modelScopeSelected: "Selected models",
 		compactGuidelines: "Compact system prompt",
 		compactGuidelinesLine:
-			"Use shorthand instead of plain English for Roam instructions, built-in tools and PCC guidance, even when execution is off.",
+			"Write the agent’s instructions in shorthand to use fewer tokens. Works even when execution is off.",
 		autoReasoning: "Auto reasoning",
 		autoReasoningLine:
-			"Let models with mid-conversation effort support raise reasoning mid-task without breaking prompt cache, never below the starting level, then restore it when the run ends.",
+			"Let the agent think harder when a task gets difficult. It never goes below the level you chose, and returns to it when the task ends. Only some models support this.",
 		viewImageFallback: "Image description fallback",
 		viewImageFallbackLine:
-			"For text-only models, send still images to the selected provider for description. Charges may apply.",
+			"When a model can’t see images, ask another model to describe them.",
 		imageDescriptionModel: "Image description model",
-		imageDescriptionHint:
-			"Enter provider/modelId and press Enter to save. Submit an empty value to clear.",
 		timeReminder: "Current time reminders",
 		timeReminderLine:
-			"Append periodic UTC time notices before model requests (never starts a turn on its own).",
+			"Tell the agent the current time while it works. Reminders never start a turn.",
 		timeReminderOff: "Off",
 		timeReminderMinutesValue: (minutes: number) => `${minutes} min`,
 		overridesNote:
-			"Override model scope for specific provider/modelId entries. Removing an entry follows model scope.",
+			"Turn PCC on or off for individual models. Remove an entry to follow the model scope again.",
 		overrideAdd: "Add override",
 		overrideAddPlaceholder: "provider/modelId",
 		overrideOn: "On",

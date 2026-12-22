@@ -2,6 +2,10 @@ import {
 	defineOwnedSection,
 	upsertOpaqueSection,
 } from "../../prompt/owned-sections.ts";
+import {
+	PSYCHOSCRIPT_ENVIRONMENT,
+	PSYCHOSCRIPT_NOTEBOOK_ENVIRONMENT,
+} from "../../shared/execution-copy.ts";
 import type { CodeModeToolDefinition, CustomToolDefinition } from "./types.js";
 import type { CodeModeExecutionKind } from "../execution/runtime.js";
 import {
@@ -181,15 +185,9 @@ export function buildCodeModeToolsPrompt(
 						"exec=persistent TS; bindings/values/modules persist across cells; imports/npm/Node/Web APIs available",
 					)
 				: executionKind === "psychoscript"
-					? prose(
-							"exec uses one confined JavaScript session for the conversation. Top-level declarations persist across cells and may be redeclared. Large idle bindings spill to disk automatically. Node, imports, fetch, and timers are unavailable",
-							"exec=one confined JS session; top-level bindings persist and may redeclare; large idle bindings spill to disk; no Node/imports/fetch/timers",
-						)
+					? prose(...PSYCHOSCRIPT_ENVIRONMENT)
 					: executionKind === "psychoscript-notebook"
-						? prose(
-								"exec runs confined erasable TypeScript in a persistent session with durable checkpoints and automatic cold-binding disk offloading. Type annotations, interfaces, and generics are erased; enum, decorators, imports, Node, and fetch are unavailable. Top-level declarations may be redeclared",
-								"exec=confined erasable TS in persistent session; durable checkpoints + auto disk offload; top-level bindings may redeclare; no enum/decorators/imports/Node/fetch",
-							)
+						? prose(...PSYCHOSCRIPT_NOTEBOOK_ENVIRONMENT)
 						: prose(
 								"Each exec call runs in a fresh JavaScript context without console, imports, Node, or browser APIs",
 								"exec=fresh restricted JS; no console/imports/Node/browser APIs",

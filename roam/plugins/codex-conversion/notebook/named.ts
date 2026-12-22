@@ -25,16 +25,18 @@ export interface NotebookEngine {
 	snapshot(): Promise<string>;
 	shutdown(): Promise<void>;
 	execute(
-		code: string,
-		isolated: boolean,
-		yieldMs: number,
+		run: {
+			code: string;
+			isolated: boolean;
+			yieldMs: number;
+			maxTokens: number;
+		},
 		api: ToolExecutionApi,
 		context: Context,
 	): Promise<NotebookToolResponse>;
 	wait(
 		id: string,
-		yieldMs: number,
-		terminate: boolean,
+		options: { yieldMs: number; maxTokens?: number; terminate: boolean },
 		api: ToolExecutionApi,
 		context: Context,
 	): Promise<NotebookToolResponse>;

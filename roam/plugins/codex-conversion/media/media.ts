@@ -255,7 +255,7 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 				IMAGE_EXTS.has(ext) && model && !model.input.includes("image");
 			if (needsDescription && !config.viewImageFallback)
 				throw new Error(
-					"This model cannot read images. Image description fallback is off.",
+					"You can’t view images. Tell the user to turn on Image description fallback in PCC settings or switch models.",
 				);
 			const vision =
 				needsDescription && slash > 0
@@ -266,7 +266,7 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 					: undefined;
 			if (needsDescription && !isImageDescriptionModel(vision))
 				throw new Error(
-					"Select an available vision model in Image description model.",
+					"You can’t view images. Tell the user to choose an Image description model that supports images in PCC settings.",
 				);
 			const limits = imageLimits(vision ?? model);
 			const prepare = async (bytes: Uint8Array, mimeType: string) => {

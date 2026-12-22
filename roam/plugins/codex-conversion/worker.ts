@@ -53,6 +53,7 @@ import {
 	PATCH_DESCRIPTION,
 	PATCH_SYNTAX,
 } from "./shared/tool-copy.ts";
+import { cellGuidelines } from "./shared/execution-copy.ts";
 import {
 	AUTO_REASONING_TARGET_LEVELS,
 	createAutoReasoningController,
@@ -87,6 +88,7 @@ import {
 	patchToolName,
 	reasoningToolName,
 	replaced,
+	rolloverToolName,
 } from "./catalog/translation.ts";
 import { tailorSection } from "./catalog/roam-scaffold.ts";
 import { tailorDescription } from "./catalog/roam-descriptions.ts";
@@ -122,46 +124,31 @@ function buildGuidelines(options: {
 	executionMode: ExecutionMode;
 	allowShell: boolean;
 }): string {
-	const lines: string[] = [];
-	const patch =
-		options.executionMode === "off" ||
-		advertised(options.toolExposure, patchToolName);
-	const media =
-		options.executionMode === "off" ||
-		advertised(options.toolExposure, mediaToolName);
-	if (options.compact) {
-		if (patch)
-			lines.push(
-				"apply_patch→targeted edits; reread changed files before patching; one patch/file; batch independent files; finish patches before formatting",
-			);
-		if (media) lines.push("view_media→inspect local images, audio, videos");
-		lines.push(
-			"JS/TS calls: bind complex strings first; avoid template literals with backticks/escapes/interpolation",
-		);
-		if (options.allowShell || options.executionMode === "off")
-			lines.push(
-				"Shell: literal text with backticks/$/quotes→single quotes or <<'EOF', not JSON.stringify()",
-			);
-		return lines.join("\n");
-	}
-
-	if (patch)
-		lines.push(
-			"Use apply_patch for targeted file additions, updates, moves, and deletions. Reread changed files before patching.",
-			"Keep one patch per file; split oversized patches serially. Batch independent files with Promise.allSettled. Finish related patches before running formatters.",
-		);
-	if (media)
-		lines.push(
+	const native = options.executionMode === "off";
+	const rules: (readonly [plain: string, compact: string])[] = [];
+	if (native || advertised(options.toolExposure, patchToolName))
+		rules.push([
+			"Use apply_patch for targeted file additions, updates, moves, and deletions. Reread changed files before patching.\nKeep one patch per file; split oversized patches serially. Batch independent files with Promise.allSettled. Finish related patches before running formatters.",
+			"apply_patch→targeted edits; reread changed files before patching; one patch/file; batch independent files; finish patches before formatting",
+		]);
+	if (native || advertised(options.toolExposure, mediaToolName))
+		rules.push([
 			"Use view_media to inspect local images, audio recordings, and videos.",
-		);
-	lines.push(
-		"Bind complex strings before calling tools from JS/TS. Avoid template literals when content has backticks, escapes, or interpolation.",
-	);
-	if (options.allowShell || options.executionMode === "off")
-		lines.push(
+			"view_media→inspect local images, audio, videos",
+		]);
+	const cells = cellGuidelines({
+		notebook: options.executionMode === "psychoscript-notebook",
+		persistent: !native,
+		shell: options.allowShell,
+	});
+	// Roam's own Code Mode needs only the source rule. It has its own guidance.
+	rules.push(...(native ? cells.slice(0, 1) : cells));
+	if (native || options.allowShell)
+		rules.push([
 			"Follow shell quoting rules: pass literal multiline text with backticks, $, or quotes via single quotes or a single-quoted heredoc (<<'EOF'), not JSON.stringify() double quotes.",
-		);
-	return lines.join("\n");
+			"Shell: literal text with backticks/$/quotes→single quotes or <<'EOF', not JSON.stringify()",
+		]);
+	return rules.map((rule) => rule[options.compact ? 1 : 0]).join("\n");
 }
 
 // Durable freezes the request cut before hooks run. Persist first, then project
@@ -277,7 +264,9 @@ export default defineFacet((host, self) => {
 		modelScope: ModelScopeMode;
 		modelOverrides: Readonly<Record<string, boolean>>;
 		allowShell: boolean;
+		compactGuidelines: boolean;
 	} = {
+		compactGuidelines: false,
 		viewImageFallback: false,
 		imageDescriptionModel: "",
 		autoReasoning: false,
@@ -327,6 +316,7 @@ export default defineFacet((host, self) => {
 
 	// Durable snapshots rendered sections and appends changes. Share discovery only
 	// within this preparation, never between requests or across conversations.
+	const cellOnly = new Set<string>();
 	const catalogues = new WeakMap<object, ReturnType<typeof discovery>>();
 	function catalogue(input: { agent: Agent }) {
 		if (!canExecute(input.agent) || !inScope(input.agent)) return;
@@ -337,6 +327,10 @@ export default defineFacet((host, self) => {
 				activeConfig.allowShell,
 				activeConfig.toolExposure,
 				toolPresentations(),
+				{
+					notebook: mode === "psychoscript-notebook",
+					compact: activeConfig.compactGuidelines,
+				},
 			);
 			catalogues.set(input, result);
 		}
@@ -419,9 +413,16 @@ export default defineFacet((host, self) => {
 							reasoningAvailable,
 						);
 						const native = new Set(callable.map((t) => t.name));
+						native.delete(rolloverToolName);
 						for (const [name, presentation] of toolPresentations()) {
 							if (presentation.viewMediaFor) native.add(name);
 						}
+						// Earlier messages must keep hiding a tool after it goes, or every
+						// later request resends a changed prefix.
+						for (const name of native) cellOnly.add(name);
+						const offered = new Set(agent.tools.map((t) => t.name));
+						for (const name of cellOnly)
+							if (!offered.has(name)) native.add(name);
 						const keep = (name: string) =>
 							(scoped || (name !== patchToolName && name !== mediaToolName)) &&
 							(reasoningAvailable || name !== reasoningToolName) &&
@@ -593,6 +594,7 @@ export default defineFacet((host, self) => {
 				void psychoscript.stop();
 			mode = executionMode;
 			activeConfig = {
+				compactGuidelines: use.compactGuidelines.value,
 				viewImageFallback: use.viewImageFallback.value,
 				imageDescriptionModel: use.imageDescriptionModel.value,
 				autoReasoning: use.autoReasoning.value,

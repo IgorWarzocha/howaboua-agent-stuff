@@ -1,3 +1,4 @@
+import { adaptiveWaitMs, DEFAULT_WAIT_MS } from "../../shared/exec-source.ts";
 import { WAIT_DESCRIPTION } from "../../shared/tool-copy.ts";
 import type {
 	ExtensionAPI,
@@ -37,9 +38,6 @@ import { continueExecSessionFromMistakenWait } from "./wait-session-recovery.js"
 import { registerNotebookTool } from "../ts-mode/notebook-tool.ts";
 import { PiToolCallScope } from "./pi-tool-call-scope.ts";
 
-const DEFAULT_WAIT_MS = 10_000;
-const MIN_ADAPTIVE_WAIT_MS = 5_000;
-const MAX_ADAPTIVE_WAIT_MS = 1_800_000;
 type RenderTracker = ReturnType<typeof createCodeModeRenderTracker>;
 const EXEC_PARAMETERS = obj(
 	{
@@ -359,19 +357,6 @@ function createWaitTool(
 			)) as any,
 		renderResult: renderResult as any,
 	};
-}
-
-function adaptiveWaitMs(
-	requestedMs: number,
-	previousIncompleteWaits: number,
-): number {
-	const multiplier = 2 ** previousIncompleteWaits;
-	const grown = requestedMs * multiplier * 2;
-	const adaptive = Math.min(
-		MAX_ADAPTIVE_WAIT_MS,
-		Math.max(MIN_ADAPTIVE_WAIT_MS * multiplier, grown),
-	);
-	return Math.max(requestedMs, adaptive);
 }
 
 function createResultRenderer(

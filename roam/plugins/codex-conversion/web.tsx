@@ -11,6 +11,7 @@ import {
 	ErrorLine,
 	InputRow,
 	PickRow,
+	RowHeading,
 	RowList,
 	RowNote,
 	SwitchRow,
@@ -19,12 +20,19 @@ import {
 	useAction,
 	useMessages,
 	useWatch,
+	useWorkspace,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	entryRenderer,
 	ToolCards,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import {
+	ModelPicker,
+	useSessionModels,
+} from "@earendil-works/pi-roam/v1/web/providers";
 import { useState } from "react";
 import { registerExecutionCards } from "./ui/execution-cards.tsx";
 import { registerNotebook } from "./notebook/pane.tsx";
@@ -109,6 +117,64 @@ const STANDARD_REMINDER_MINUTES = [0, 30, 60] as const;
 
 type OverrideChoice = "on" | "off" | "remove";
 
+function ImageDescriptionModel({
+	workspace,
+	value,
+	onChange,
+}: {
+	workspace: ThingSettingsProps<typeof PccSettingsKind>["workspace"];
+	value: string;
+	onChange?: (value: string) => void;
+}) {
+	const { t } = useMessages(messages);
+	const place = useWorkspace(workspace, ["info"]);
+	const ready = place.kind === "ready";
+	const offered = useSessionModels(
+		ready ? workspace : undefined,
+		ready && place.held.data.info.kind === SessionWorkspace.name
+			? "own"
+			: "new",
+	);
+	if (offered.kind === "failed") return <ErrorLine text={offered.error} />;
+	if (offered.kind === "unavailable") return <ErrorLine text={offered.why} />;
+	const slash = value.indexOf("/");
+	return (
+		<>
+			<RowHeading>{t("imageDescriptionModel")}</RowHeading>
+			<RowList>
+				<ModelPicker
+					variant="rows"
+					models={
+						offered.kind === "ready"
+							? offered.rows.map((row) => ({
+									...row,
+									// Descriptions run without thinking, so there is no level to offer.
+									models: row.models.map((model) => ({
+										...model,
+										reasoning: false,
+									})),
+								}))
+							: undefined
+					}
+					value={
+						slash > 0
+							? {
+									provider: value.slice(0, slash) as ModelChoice["provider"],
+									model: value.slice(slash + 1) as ModelChoice["model"],
+									thinking: "off",
+								}
+							: null
+					}
+					{...(onChange && {
+						onChange: ({ provider, model }) => onChange(provider + "/" + model),
+						onNone: () => onChange(""),
+					})}
+				/>
+			</RowList>
+		</>
+	);
+}
+
 function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 	const { held, readOnly } = props;
 	const { t } = useMessages(messages);
@@ -117,7 +183,6 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 	const configure = readOnly ? undefined : readable;
 	const viewImageFallback = useWatch(readable?.viewImageFallback);
 	const imageDescriptionModel = useWatch(readable?.imageDescriptionModel);
-	const [imageDraft, setImageDraft] = useState<string>();
 	const compactGuidelines = useWatch(readable?.compactGuidelines);
 	const autoReasoning = useWatch(readable?.autoReasoning);
 	const timeReminderMinutes = useWatch(readable?.timeReminderMinutes);
@@ -254,31 +319,6 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 									),
 							})}
 						/>
-						{configure ? (
-							<>
-								<InputRow
-									label={t("imageDescriptionModel")}
-									value={imageDraft ?? imageDescriptionModel}
-									placeholder={t("overrideAddPlaceholder")}
-									onChange={setImageDraft}
-									onSubmit={() =>
-										void action.run(async (ctx) => {
-											await configure.setImageDescriptionModel(
-												{ value: imageDraft ?? imageDescriptionModel },
-												ctx,
-											);
-											setImageDraft(undefined);
-										})
-									}
-								/>
-								<RowNote>{t("imageDescriptionHint")}</RowNote>
-							</>
-						) : (
-							<ValueRow
-								label={t("imageDescriptionModel")}
-								value={imageDescriptionModel}
-							/>
-						)}
 						<PickRow
 							description={t("timeReminderLine")}
 							label={t("timeReminder")}
@@ -316,6 +356,18 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 							})}
 						/>
 					</RowList>
+					{viewImageFallback ? (
+						<ImageDescriptionModel
+							workspace={props.workspace}
+							value={imageDescriptionModel}
+							{...(configure && {
+								onChange: (value) =>
+									void action.run((ctx) =>
+										configure.setImageDescriptionModel({ value }, ctx),
+									),
+							})}
+						/>
+					) : null}
 				</Tabs.Panel>
 				<Tabs.Panel value="tools">
 					<ToolExposureSettings {...props} />

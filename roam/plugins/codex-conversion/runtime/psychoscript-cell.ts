@@ -1,7 +1,17 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { formatCellTextValue } from "../shared/cell-text.ts";
+import {
+	DEFAULT_EXEC_OUTPUT_TOKENS,
+	runningCellStatus,
+} from "../shared/exec-source.ts";
+import { formatRunningShellGuidance } from "../shared/execution-copy.ts";
+import {
+	formatCellTextValue,
+	formatCommandOutput,
+} from "../shared/cell-text.ts";
 import { withCancel, type Context } from "@earendil-works/pi-roam/v1";
+import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import { Host, Runtime } from "psychoscript";
+import type { ShellSessions } from "../shell/sessions.ts";
 import type { CellOutput } from "./cell-output.ts";
 import {
 	cellRuntimeOptions,
@@ -11,11 +21,24 @@ import {
 import { type CellTools, toolGlobals } from "./cell-tools.ts";
 import type { PsychoscriptStore } from "./psychoscript-store.ts";
 
+// The cell's token budget decides what the agent reads. Durable's cap is only a backstop.
+export const CELL_OUTPUT_LIMITS = {
+	maxBytes: 4 * 1024 * 1024,
+	maxLines: Number.MAX_SAFE_INTEGER,
+};
+export const CELL_GLOBALS =
+	"tools, text, image, audio, generatedImage, store, load, exit, console, api, ALL_TOOLS";
+export const limit = (maxTokens?: number) =>
+	maxTokens === undefined ? {} : { maxTokens };
+
 export type ActiveCell = {
 	readonly tools: CellTools;
 	readonly id: string;
 	readonly controller: AbortController;
 	readonly outputs: CellOutput;
+	readonly maxTokens: number;
+	/** Waits that returned while it was still running. */
+	waits: number;
 	done: Promise<void>;
 	error?: string;
 	exited: boolean;
@@ -23,38 +46,87 @@ export type ActiveCell = {
 	finished: boolean;
 };
 
-// Keep structured output bounded independently of Durable's transcript.
-function cellText(text: string): string {
-	return text.length <= 32_768
-		? text
-		: text.slice(0, 32_768) +
-				"\n[Output truncated. Print a smaller selection.]";
-}
-
 export function cellResult(
 	cell: ActiveCell,
 	finished: boolean,
 	allowAudio: boolean,
-	notebook?: string,
+	options: { compact: boolean; maxTokens?: number; notebook?: string },
 ) {
+	const { notebook } = options;
+	const error = cell.error && visibleText(cell.error);
+	const guidance = cell.tools.activity.guidance(options.compact, error);
+	if (!finished) guidance.unshift(runningCellStatus(cell.id));
+	const notice = guidance.join("\n");
 	const { text, output, codexAudio } = cell.outputs.take(
 		allowAudio,
-		!finished ? "Still running (" + cell.id + "). Call wait." : cell.error,
+		options.maxTokens ?? cell.maxTokens,
+		[notice, error ?? ""].filter(Boolean),
 	);
 	return {
 		output,
 		details: {
 			...cell.tools.activity.take(cell.id, !finished, notebook),
+			...(notice ? { notice } : {}),
 			...(codexAudio ? { codexAudio } : {}),
 		},
 		...(cell.error ? { isError: true } : {}),
+		...(finished && !cell.error && cell.tools.handoff !== undefined
+			? { control: { handoff: cell.tools.handoff } }
+			: {}),
 		structuredOutput: {
 			cellId: cell.id,
 			...(notebook ? { notebook } : {}),
-			text: cellText(text),
+			text,
 			status: !finished ? "running" : cell.error ? "error" : "done",
-			...(cell.error ? { error: cellText(visibleText(cell.error)) } : {}),
+			...(error ? { error } : {}),
 		},
+	};
+}
+
+/** The IDs look alike. A shell passed to wait is read instead of losing a turn. */
+export async function waitForShell(
+	id: string,
+	shells: ShellSessions | undefined,
+	options: { yieldMs: number; maxTokens?: number; compact: boolean },
+	api: ToolExecutionApi,
+	context: Context,
+) {
+	const unknown = new Error("Unknown cell_id: " + id);
+	if (!shells || !/^\d+$/.test(id)) throw unknown;
+	const result = await shells
+		.invoke(
+			"write_stdin",
+			{
+				session_id: Number(id),
+				yield_time_ms: options.yieldMs,
+				max_output_tokens: options.maxTokens ?? DEFAULT_EXEC_OUTPUT_TOKENS,
+			},
+			api,
+			context.abortSignal ?? new AbortController().signal,
+		)
+		.catch((error: unknown) => {
+			context.abortSignal?.throwIfAborted();
+			throw new Error(unknown.message, { cause: error });
+		});
+	const running = typeof result === "object" && "session_id" in result;
+	const notice = running
+		? formatRunningShellGuidance([Number(id)], options.compact)
+		: "";
+	const text = formatCellTextValue(
+		typeof result === "string" ? result : formatCommandOutput(result, true),
+		new Map(),
+	);
+	return {
+		output: [notice && notice + "\n", text]
+			.filter(Boolean)
+			.map((text) => ({ type: "text" as const, text })),
+		details: {
+			calls: [{ name: "write_stdin", sessionId: Number(id), failed: false }],
+			omitted: 0,
+			yielded: false,
+			...(notice ? { notice } : {}),
+		},
+		structuredOutput: { text, status: running ? "running" : "done" },
 	};
 }
 
@@ -94,7 +166,10 @@ export const waitForCell = async (
 		if (context.abortSignal?.aborted) await cell.done;
 	}
 	context.abortSignal?.throwIfAborted();
-	return finished;
+	// Draining the last call often finishes the cell. Don't spend a wait on that.
+	return (
+		finished || Promise.race([cell.done.then(() => true), delay(0, false)])
+	);
 };
 
 // Host functions captured in a closure resolve the caller at invocation,

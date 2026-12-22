@@ -1,4 +1,5 @@
 import { checkJournal, type SavedCell } from "./named-contract.ts";
+import { parseExecSource } from "../shared/exec-source.ts";
 import { appendPreview, notebookJournal } from "../shared/notebook-cells.ts";
 import type { NotebookResponse } from "./named.ts";
 
@@ -6,13 +7,7 @@ export function notebookCells(cells: SavedCell[]) {
 	let pending: { id?: string; cell: SavedCell } | undefined;
 	const journal = notebookJournal(
 		cells,
-		(source) => {
-			const first = source.split("\n", 1)[0]?.trimStart();
-			return Boolean(
-				first?.startsWith("// @exec:") &&
-				JSON.parse(first.slice("// @exec:".length))?.isolated,
-			);
-		},
+		(source) => parseExecSource(source, { allowIsolated: true }).isolated,
 		checkJournal,
 	);
 	function assertIdle() {

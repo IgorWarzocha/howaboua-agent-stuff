@@ -4,10 +4,8 @@ import {
 	prepareInlineAudioDataUrl,
 	type CodexToolAudioItem,
 } from "@howaboua/pi-codex-wire/audio";
+import { TRUNCATION_NOTICE } from "../../shared/exec-source.ts";
 import type { RuntimeToolResult } from "./types.ts";
-
-const TRUNCATION_NOTICE =
-	"[Output truncated; later results may be missing. Narrow reads; retry discovery in its own cell. NEVER repeat side effects for output]";
 
 type PiContent = RuntimeToolResult["content"][number];
 type Output = PiContent | { type: "input_audio"; audio_url: string };
