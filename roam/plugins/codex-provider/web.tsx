@@ -1,8 +1,10 @@
 // Web facet of howaboua.openai-responses (Howaboua Codex): native `pi.auth` SignInForm, Settings panel, and translations.
 
-import { Stack } from "@earendil-works/elanor-react";
+import { Stack, Tabs } from "@earendil-works/elanor-react";
+import styles from "./panels.module.css";
 import {
 	defineFacet,
+	idOf,
 	type InputOf,
 	Translations,
 } from "@earendil-works/pi-roam/v1";
@@ -24,6 +26,8 @@ import {
 	useMakeState,
 	useMessages,
 	useWatch,
+	useThing,
+	useThings,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
@@ -34,7 +38,7 @@ import {
 	PromptCacheSettings,
 	useSessionModels,
 } from "@earendil-works/pi-roam/v1/web/providers";
-import { Fragment, useState } from "react";
+import { Fragment, type ReactElement, useState } from "react";
 import type {
 	CodexVerbosity,
 	CustomRoutes,
@@ -71,7 +75,7 @@ export default defineFacet((_host, self) => {
 		icon: BoltIcon,
 		views: [],
 		configuration: true,
-		settings: { component: ModelSettings },
+		settings: { component: ModelEntry },
 	});
 	self.contribute(Translations, messages.translations);
 });
@@ -244,11 +248,94 @@ function AddModel({
 	);
 }
 
-function ModelSettings({
+type ModelProps = Pick<
+	ThingSettingsProps<typeof CustomRoutesKind>,
+	"workspace" | "held" | "readOnly"
+>;
+const noFields = [] as const;
+
+// The same nearest override as the worker. A provider editor does not inherit
+// permission to edit a different thing, or a setting owned by a parent place.
+function WorkspaceModels({
 	workspace,
-	held,
 	readOnly,
-}: ThingSettingsProps<typeof CustomRoutesKind>) {
+}: Pick<ModelProps, "workspace" | "readOnly">) {
+	const { t } = useMessages(messages);
+	const list = useThings(workspace, { kind: CustomRoutesKind });
+	const row =
+		list.kind === "ready"
+			? list.rows.findLast((r) => !r.hidden && r.available && r.letIn)
+			: undefined;
+	const thing = row && idOf(CustomRoutesKind, row);
+	const hold = useThing(CustomRoutesKind, workspace, thing, noFields);
+	if (list.kind === "failed") return <ErrorLine text={list.error} />;
+	if (list.kind === "loading") return null;
+	if (!row || !thing) return <RowNote>{t("modelsUnavailable")}</RowNote>;
+	if (hold.kind === "loading") return null;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind !== "ready")
+		return <RowNote>{hold.why ?? t("modelsUnavailable")}</RowNote>;
+	return (
+		<ModelSettings
+			key={thing}
+			workspace={workspace}
+			held={hold.held}
+			readOnly={readOnly || row.from !== null || row.kept !== null}
+		/>
+	);
+}
+
+// A seeded configuration can exist without a login. When opened directly,
+// show the same tabs, starting on Models, without guessing between accounts.
+function ModelEntry(props: ModelProps) {
+	const { t } = useMessages(messages);
+	const [selected, select] = useState<string>();
+	const list = useThings(props.workspace, {
+		kind: OpenAIResponsesKind,
+		from: "here",
+	});
+	const rows =
+		list.kind === "ready"
+			? list.rows.filter((r) => r.available && r.letIn && !r.hidden)
+			: [];
+	const account =
+		rows.length === 1 ? rows[0] : rows.find((r) => r.thing === selected);
+	const thing = account && idOf(OpenAIResponsesKind, account);
+	const hold = useThing(OpenAIResponsesKind, props.workspace, thing, noFields);
+	const models = <ModelSettings {...props} />;
+	return (
+		<Stack gap="medium">
+			{rows.length > 1 ? (
+				<RowList>
+					<PickRow<string>
+						label={t("account")}
+						options={[
+							{ value: "", label: t("chooseAccount") },
+							...rows.map((r) => ({ value: r.thing, label: r.name })),
+						]}
+						presentation="dropdown"
+						value={thing ?? ""}
+						onPick={select}
+					/>
+				</RowList>
+			) : null}
+			{thing && hold.kind === "ready" && account ? (
+				<ResponsesSettings
+					key={thing}
+					workspace={props.workspace}
+					thing={thing}
+					held={hold.held}
+					readOnly={props.readOnly || account.kept !== null}
+					modelEntry={models}
+				/>
+			) : (
+				models
+			)}
+		</Stack>
+	);
+}
+
+function ModelSettings({ workspace, held, readOnly }: ModelProps) {
 	const { t } = useMessages(messages);
 	const readable = held.can.configure;
 	const edit = readOnly ? undefined : readable;
@@ -268,6 +355,7 @@ function ModelSettings({
 	if (place.kind === "failed") return <ErrorLine text={place.error} />;
 	if (place.kind === "unavailable")
 		return <ErrorLine text={place.why ?? t("modelsUnavailable")} />;
+	if (!readable) return <RowNote>{t("modelsUnavailable")}</RowNote>;
 	if (!rules || !fast || verbosity === undefined || lite === undefined)
 		return null;
 	const rows = offered.kind === "ready" ? offered.rows : [];
@@ -278,6 +366,7 @@ function ModelSettings({
 	}
 	return (
 		<Stack gap="small">
+			{readOnly ? <RowNote>{t("modelsReadOnly")}</RowNote> : null}
 			<RowNote>{t("modelEligibility")}</RowNote>
 			{edit ? (
 				<>
@@ -369,10 +458,15 @@ function ModelSettings({
 }
 
 function ResponsesSettings({
+	workspace,
+	modelEntry,
 	thing,
 	held,
 	readOnly,
-}: ThingSettingsProps<typeof OpenAIResponsesKind>) {
+}: Pick<
+	ThingSettingsProps<typeof OpenAIResponsesKind>,
+	"workspace" | "thing" | "held" | "readOnly"
+> & { modelEntry?: ReactElement }) {
 	const { t } = useMessages(messages);
 	const read = held.can.read;
 	const manage = readOnly ? undefined : held.can.manage;
@@ -386,7 +480,7 @@ function ResponsesSettings({
 	const promptCache = useWatch(read?.promptCache);
 	const action = useAction(held);
 
-	if (!info) return null;
+	if (!info) return modelEntry ?? null;
 	const direct = mode === "direct";
 	const codexLike =
 		mode === "codex" || (direct && options?.codexFeatures === true);
@@ -402,193 +496,241 @@ function ResponsesSettings({
 	];
 
 	return (
-		<Stack gap="small">
-			<RowList>
-				{mode !== undefined ? (
-					<PickRow
-						label={t("mode")}
-						{...(edit
-							? {
-									onPick: (next: ResponsesMode) =>
-										void action.run((ctx) => edit.setMode({ mode: next }, ctx)),
+		<Tabs.Root defaultValue={modelEntry ? "models" : "general"}>
+			<Stack gap="medium">
+				<div className={styles["settingsTabs"]}>
+					<Tabs.List aria-label={t("kindTitle")}>
+						<Tabs.Tab value="general">{t("general")}</Tabs.Tab>
+						<Tabs.Tab value="models">{t("models")}</Tabs.Tab>
+						<Tabs.Tab value="usage">{t("usage")}</Tabs.Tab>
+						<Tabs.Tab value="diagnostics">{t("diagnosticsTab")}</Tabs.Tab>
+						<Tabs.Indicator />
+					</Tabs.List>
+				</div>
+				<Tabs.Panel value="general" keepMounted>
+					<Stack gap="small">
+						<RowList>
+							{mode !== undefined ? (
+								<PickRow
+									label={t("mode")}
+									{...(edit
+										? {
+												onPick: (next: ResponsesMode) =>
+													void action.run((ctx) =>
+														edit.setMode({ mode: next }, ctx),
+													),
+											}
+										: {})}
+									options={modeOptions}
+									pending={action.pending}
+									presentation="dropdown"
+									value={mode}
+								/>
+							) : null}
+							<ValueRow
+								label={t("signInAgainAction")}
+								value={
+									info.status === "signedIn" ? t("signedIn") : t("signInAgain")
 								}
-							: {})}
-						options={modeOptions}
-						pending={action.pending}
-						presentation="dropdown"
-						value={mode}
-					/>
-				) : null}
-				<ValueRow
-					label={t("signInAgainAction")}
-					value={info.status === "signedIn" ? t("signedIn") : t("signInAgain")}
-				/>
-				{models ? (
-					<ModelsRow models={models.rows} providerName={info.providerName} />
-				) : null}
-				{codexLike && subagentHeaders !== undefined ? (
-					<SwitchRow
-						checked={subagentHeaders}
-						description={t("subagentHeadersLine")}
-						label={t("subagentHeaders")}
-						{...(edit
-							? {
-									onChange: (enabled) =>
+							/>
+							{models ? (
+								<ModelsRow
+									models={models.rows}
+									providerName={info.providerName}
+								/>
+							) : null}
+							{codexLike && subagentHeaders !== undefined ? (
+								<SwitchRow
+									checked={subagentHeaders}
+									description={t("subagentHeadersLine")}
+									label={t("subagentHeaders")}
+									{...(edit
+										? {
+												onChange: (enabled) =>
+													void action.run((ctx) =>
+														edit.setSubagentHeaders({ enabled }, ctx),
+													),
+											}
+										: {})}
+								/>
+							) : null}
+						</RowList>
+						{options ? (
+							<>
+								<RowHeading>{t("openaiControls")}</RowHeading>
+								<RowList>
+									{mode === "codex" ? (
+										<SwitchRow
+											checked={options.daybreak}
+											description={t("daybreakLine")}
+											label={t("daybreak")}
+											{...(edit
+												? {
+														onChange: (enabled) =>
+															void action.run((ctx) =>
+																edit.setDaybreak({ enabled }, ctx),
+															),
+													}
+												: {})}
+										/>
+									) : null}
+									<VerbosityRow
+										value={options.verbosity}
+										pending={action.pending}
+										set={
+											edit
+												? (verbosity) =>
+														void action.run((ctx) =>
+															edit.setVerbosity({ verbosity }, ctx),
+														)
+												: undefined
+										}
+									/>
+									{direct && !options.codexFeatures ? (
+										<PickRow
+											description={t("verbosityScopeLine")}
+											label={t("verbosityScope")}
+											{...(edit
+												? {
+														onPick: (scope: VerbosityScope) =>
+															void action.run((ctx) =>
+																edit.setVerbosityScope({ scope }, ctx),
+															),
+													}
+												: {})}
+											options={scopeOptions}
+											pending={action.pending}
+											presentation="dropdown"
+											value={options.verbosityScope}
+										/>
+									) : null}
+									{direct ? (
+										<SwitchRow
+											checked={options.codexFeatures}
+											description={t("codexFeaturesLine")}
+											label={t("codexFeatures")}
+											{...(edit
+												? {
+														onChange: (enabled) =>
+															void action.run((ctx) =>
+																edit.setCodexFeatures({ enabled }, ctx),
+															),
+													}
+												: {})}
+										/>
+									) : null}
+									{direct && options.codexFeatures ? (
+										<SwitchRow
+											checked={options.proxyResponsesLite}
+											description={t("proxyResponsesLiteLine")}
+											label={t("proxyResponsesLite")}
+											{...(edit
+												? {
+														onChange: (enabled) =>
+															void action.run((ctx) =>
+																edit.setProxyResponsesLite({ enabled }, ctx),
+															),
+													}
+												: {})}
+										/>
+									) : null}
+								</RowList>
+								{codexLike ? (
+									<FastRows
+										fast={options.fast}
+										pending={action.pending}
+										set={
+											edit
+												? (family, tier) =>
+														void action.run((ctx) =>
+															edit.setFast({ family, tier }, ctx),
+														)
+												: undefined
+										}
+									/>
+								) : null}
+							</>
+						) : null}
+						{manage ? (
+							<RowList>
+								<SignInForm
+									flow={FLOW}
+									label={t("signInAgainAction")}
+									name={PROVIDER_NAME}
+									onDone={(attempt) =>
 										void action.run((ctx) =>
-											edit.setSubagentHeaders({ enabled }, ctx),
-										),
-								}
-							: {})}
-					/>
-				) : null}
-			</RowList>
-			{mode === "codex" &&
-			info.method === "oauth" &&
-			info.status === "signedIn" ? (
-				<QuotaSettings held={held} readOnly={readOnly} />
-			) : null}
-			{options ? (
-				<>
-					<RowHeading>{t("openaiControls")}</RowHeading>
-					<RowList>
-						<PickRow
-							label={t("diagnostics")}
-							options={
-								[
-									{ value: "off", label: t("fastOff") },
-									{ value: "status", label: t("status") },
-									{ value: "status-and-log", label: t("statusLog") },
-								] as const
-							}
-							value={options.cacheDiagnostics}
-							pending={action.pending}
-							presentation="dropdown"
-							{...(edit
-								? {
-										onPick: (level: CacheDiagnostics) =>
-											void action.run((ctx) =>
-												edit.setDiagnostics({ level }, ctx),
-											),
+											manage.signInAgain({ attempt }, ctx),
+										)
 									}
-								: {})}
-						/>
-						{mode === "codex" ? (
-							<SwitchRow
-								checked={options.daybreak}
-								description={t("daybreakLine")}
-								label={t("daybreak")}
-								{...(edit
-									? {
-											onChange: (enabled) =>
-												void action.run((ctx) =>
-													edit.setDaybreak({ enabled }, ctx),
-												),
-										}
-									: {})}
+									press="row"
+								/>
+							</RowList>
+						) : null}
+						{promptCache ? (
+							<PromptCacheSettings
+								promptCache={promptCache}
+								provider={thing}
+								set={
+									manage
+										? (change, ctx) => manage.setPromptCache(change, ctx)
+										: undefined
+								}
 							/>
 						) : null}
-						<VerbosityRow
-							value={options.verbosity}
-							pending={action.pending}
-							set={
-								edit
-									? (verbosity) =>
-											void action.run((ctx) =>
-												edit.setVerbosity({ verbosity }, ctx),
-											)
-									: undefined
-							}
-						/>
-						{direct && !options.codexFeatures ? (
-							<PickRow
-								description={t("verbosityScopeLine")}
-								label={t("verbosityScope")}
-								{...(edit
-									? {
-											onPick: (scope: VerbosityScope) =>
-												void action.run((ctx) =>
-													edit.setVerbosityScope({ scope }, ctx),
-												),
-										}
-									: {})}
-								options={scopeOptions}
-								pending={action.pending}
-								presentation="dropdown"
-								value={options.verbosityScope}
-							/>
-						) : null}
-						{direct ? (
-							<SwitchRow
-								checked={options.codexFeatures}
-								description={t("codexFeaturesLine")}
-								label={t("codexFeatures")}
-								{...(edit
-									? {
-											onChange: (enabled) =>
-												void action.run((ctx) =>
-													edit.setCodexFeatures({ enabled }, ctx),
-												),
-										}
-									: {})}
-							/>
-						) : null}
-						{direct && options.codexFeatures ? (
-							<SwitchRow
-								checked={options.proxyResponsesLite}
-								description={t("proxyResponsesLiteLine")}
-								label={t("proxyResponsesLite")}
-								{...(edit
-									? {
-											onChange: (enabled) =>
-												void action.run((ctx) =>
-													edit.setProxyResponsesLite({ enabled }, ctx),
-												),
-										}
-									: {})}
-							/>
-						) : null}
-					</RowList>
-					{codexLike ? (
-						<FastRows
-							fast={options.fast}
-							pending={action.pending}
-							set={
-								edit
-									? (family, tier) =>
-											void action.run((ctx) =>
-												edit.setFast({ family, tier }, ctx),
-											)
-									: undefined
-							}
-						/>
-					) : null}
-				</>
-			) : null}
-			{manage ? (
-				<RowList>
-					<SignInForm
-						flow={FLOW}
-						label={t("signInAgainAction")}
-						name={PROVIDER_NAME}
-						onDone={(attempt) =>
-							void action.run((ctx) => manage.signInAgain({ attempt }, ctx))
-						}
-						press="row"
-					/>
-				</RowList>
-			) : null}
-			{promptCache ? (
-				<PromptCacheSettings
-					promptCache={promptCache}
-					provider={thing}
-					set={
-						manage
-							? (change, ctx) => manage.setPromptCache(change, ctx)
-							: undefined
-					}
-				/>
-			) : null}
-			{action.error !== undefined ? <ErrorLine text={action.error} /> : null}
-		</Stack>
+					</Stack>
+				</Tabs.Panel>
+				<Tabs.Panel value="models">
+					{modelEntry ?? (
+						<WorkspaceModels workspace={workspace} readOnly={readOnly} />
+					)}
+				</Tabs.Panel>
+				<Tabs.Panel value="usage" keepMounted>
+					{mode === "codex" &&
+					info.method === "oauth" &&
+					info.status === "signedIn" &&
+					held.can.manageUsage &&
+					!readOnly ? (
+						<Stack gap="small">
+							<QuotaSettings held={held} readOnly={readOnly} />
+						</Stack>
+					) : (
+						<RowNote>{t("usageRequirements")}</RowNote>
+					)}
+				</Tabs.Panel>
+				<Tabs.Panel value="diagnostics">
+					{options ? (
+						<Stack gap="small">
+							<RowList>
+								<PickRow
+									label={t("diagnostics")}
+									options={
+										[
+											{ value: "off", label: t("fastOff") },
+											{ value: "status", label: t("status") },
+											{ value: "status-and-log", label: t("statusLog") },
+										] as const
+									}
+									value={options.cacheDiagnostics}
+									pending={action.pending}
+									presentation="dropdown"
+									{...(edit
+										? {
+												onPick: (level: CacheDiagnostics) =>
+													void action.run((ctx) =>
+														edit.setDiagnostics({ level }, ctx),
+													),
+											}
+										: {})}
+								/>
+							</RowList>
+							<RowNote>{t("diagnosticsLocation")}</RowNote>
+						</Stack>
+					) : (
+						<RowNote>{t("diagnosticsUnavailable")}</RowNote>
+					)}
+				</Tabs.Panel>
+				{action.error !== undefined ? <ErrorLine text={action.error} /> : null}
+			</Stack>
+		</Tabs.Root>
 	);
 }

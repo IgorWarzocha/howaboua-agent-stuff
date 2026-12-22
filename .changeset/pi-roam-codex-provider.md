@@ -8,5 +8,6 @@
 - Responses Lite resizes oversized images before sending them. The Codex log shows WebSocket retries and fallback to SSE.
 - Keep the latest tool audio when trimming earlier clips for Astra.
 - Changing reset settings before redemption no longer blocks the unused credit.
-- Add existing OpenAI Responses models under **Codex model settings** without signing in again. Manage each provider’s models separately and share verbosity, Fast mode and optional Responses Lite settings across enabled models.
+- Open **Howaboua Codex → Models** to add existing OpenAI Responses models without signing in again. Manage each provider’s models separately and share verbosity, Fast mode and optional Responses Lite settings across enabled models.
+- Switch between General, Models, Usage and Diagnostics without leaving provider settings.
 - Codex stops waiting after 30 seconds without tool progress, including when the call arrives but the response never finishes. An interrupted proposal is not replayed.

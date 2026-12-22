@@ -1,3 +1,7 @@
+.settingsTabs {
+	min-inline-size: 0;
+	overflow-x: auto;
+}
 .persistentNotice {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);

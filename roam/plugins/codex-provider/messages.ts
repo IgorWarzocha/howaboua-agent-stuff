@@ -26,6 +26,19 @@ export const messages = openaiResponsesPlugin.messages({
 		statusLog: "Status + log",
 		kindTitle: "Howaboua Codex",
 		modelSettingsTitle: "Codex model settings",
+		general: "General",
+		account: "Codex account",
+		chooseAccount: "Choose an account",
+		usage: "Usage",
+		diagnosticsTab: "Diagnostics",
+		diagnosticsLocation:
+			"Open Codex log in the session to inspect cache hits and transport details or download the log.",
+		diagnosticsUnavailable:
+			"You need permission to edit this provider to view diagnostics settings.",
+		usageRequirements:
+			"To check usage or manage resets, open a signed-in Codex subscription where you have permission to manage usage.",
+		modelsReadOnly:
+			"These model settings are read-only here. Edit them in the workspace that owns them.",
 		addModel: "Add model",
 		addModelLine:
 			"Choose models from any of your existing providers. Each choice turns on Codex features for that model and provider only.",

@@ -4,7 +4,7 @@ Sign in with ChatGPT for Codex or use an OpenAI API key for Direct OpenAI Respon
 
 ## Use an existing proxy
 
-Open **Codex model settings** in Roam settings. Under **Add model**, choose a model on an existing provider to turn on Codex features for it. Repeat for any number of providers and models. If two providers offer the same model, enabling one leaves the other unchanged. Each provider keeps its endpoint and credentials.
+Open **Howaboua Codex → Models**. Without a Howaboua sign-in, open **Codex model settings** directly. Under **Add model**, choose a model on an existing provider to turn on Codex features for it. Repeat for any number of providers and models. If two providers offer the same model, enabling one leaves the other unchanged. Each provider keeps its endpoint and credentials.
 
 Each provider has its own list of saved models. Choose **Off** to suppress Codex features for a model even if Howaboua Direct enables them by default. **Remove (provider default)** deletes that rule. Enabled models share verbosity, Fast mode tiers and the Responses Lite switch. These controls apply to OpenAI Responses requests, not ChatGPT subscriptions or other APIs.
 
@@ -19,6 +19,8 @@ Enable **Responses Lite (custom routes)** only if your proxy accepts that reques
 - Stores OAuth tokens and API keys encrypted in Pi Roam's Secrets vault.
 
 ## Settings
+
+**General** contains sign-in and request settings. **Models** applies across providers in the workspace. **Usage** lets subscription administrators check quota and manage resets. **Diagnostics** controls recording. Open **Codex log** in the session to inspect or download its requests.
 
 Settings follow the active route. Switching routes preserves hidden preferences and existing sign-ins. Codex subscriptions use Responses Lite automatically on supported models. Direct routes require both Codex features and the Responses Lite switch.
 
