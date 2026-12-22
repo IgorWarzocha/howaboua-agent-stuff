@@ -59,7 +59,12 @@ const sdp = str({ min: 1, max: 65536 });
 const id = str({ min: 1, max: 64 });
 const data = obj({ type: lit("data"), data: str({ max: 1048576 }) });
 const audio = obj({ type: lit("audio"), data: str({ max: 262144 }) });
+export const VoiceCallEntry = voicePlugin.entry<{
+	state: "active" | "ended";
+	name: string;
+}>("call");
 const input = union([
+	obj({ type: lit("connected") }),
 	audio,
 	data,
 	obj({ type: lit("mute"), muted: bool() }),
@@ -90,7 +95,7 @@ const start = obj({ mode, offer: opt(sdp) });
 export type VoiceStart = Static<typeof start>;
 
 export const VoiceChannel = voicePlugin.remote("channel", {
-	version: 2,
+	version: 3,
 	state: { controls: whileFollowed(nullable(controls)) },
 	params: { session: SessionId, conversation: ConversationKey, call: id },
 	hostAddress: ({ session }) => Session({ session }),

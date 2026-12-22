@@ -21,6 +21,8 @@ export const messages = voicePlugin.messages(
 			mute: "Mute or unmute the microphone",
 			cancel: "Cancel dictation",
 			call: "Voice call",
+			callStarted: (name: string) => name + " started a voice call",
+			callEnded: (name: string) => name + "’s voice call ended",
 			dictate: "Dictate",
 			working: (count: number) =>
 				count === 1

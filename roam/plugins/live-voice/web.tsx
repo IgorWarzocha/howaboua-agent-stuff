@@ -6,6 +6,7 @@ import {
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	pageHold,
+	useMessages,
 	Components,
 	componentOf,
 	command,
@@ -18,10 +19,12 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	composerPart,
+	entryRenderer,
 	type ComposerButtonProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
-import { VoiceChannel, VoiceSettingsKind } from "./contract.ts";
+import styles from "./ui/controls.module.css";
+import { VoiceCallEntry, VoiceChannel, VoiceSettingsKind } from "./contract.ts";
 import { voicePlugin } from "./plugin.ts";
 import { VoiceSettingsPage } from "./settings/page.tsx";
 import { messages as settingsMessages } from "./settings/messages.ts";
@@ -33,6 +36,16 @@ import { VoiceControls } from "./ui/controls.tsx";
 
 export default defineFacet((_host, self) => {
 	pageHold(self, CallLifetime);
+	entryRenderer(self, VoiceCallEntry, function CallNotice({ entry }) {
+		const { t } = useMessages(messages);
+		return (
+			<div className={styles["detail"]}>
+				{entry.data.state === "active"
+					? t("callStarted", entry.data.name)
+					: t("callEnded", entry.data.name)}
+			</div>
+		);
+	});
 	self.contribute(Components, [
 		componentOf(RailFootView, VoiceRailFoot, { replaces: true }),
 	]);

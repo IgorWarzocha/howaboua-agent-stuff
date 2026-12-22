@@ -232,6 +232,7 @@ class BrowserCall implements VoiceHandle, MediaLink {
 		// WebRTC sends directly to OpenAI. Gate its track until we can also receive
 		// events, matching the native peer's data-channel-open boundary.
 		if (this.mode === "call") {
+			this.send({ type: "connected" });
 			this.pcm?.mute(this.muted);
 			for (const track of this.stream?.getAudioTracks() ?? [])
 				track.enabled = !this.muted;

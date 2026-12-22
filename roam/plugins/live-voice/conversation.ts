@@ -1,5 +1,6 @@
 import {
 	AssistantEntry,
+	BACKGROUND_CONTEXT,
 	type Context,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
@@ -17,6 +18,41 @@ import type {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { VoiceSession } from "./provider.ts";
+
+import { VoiceCallEntry } from "./contract.ts";
+
+// Passive writes join the next safe model boundary without starting a turn.
+// Hangup aborts the transport, not the conversation write.
+export async function callNotice(
+	target: Conversation,
+	person: string,
+	name: string,
+	state: "active" | "ended",
+) {
+	const status =
+		state === "active"
+			? "The realtime voice session has started. Handle user requests normally."
+			: "The realtime voice session has closed. Resume normal conversation, tool use, and formatting appropriate for the task at hand.";
+	const content =
+		'<realtime_voice_session state="' +
+		state +
+		'" person="' +
+		person +
+		'">\n' +
+		status +
+		" This lifecycle event carries no task.\n</realtime_voice_session>";
+	await target.submit(
+		{
+			type: "write",
+			entry: {
+				kind: VoiceCallEntry.kind,
+				data: { state, name },
+				model: [{ role: "system", content, timestamp: Date.now() }],
+			},
+		},
+		BACKGROUND_CONTEXT,
+	);
+}
 
 function reply(entry: EntryRecord | undefined) {
 	if (!entry || !AssistantEntry.is(entry)) return "";

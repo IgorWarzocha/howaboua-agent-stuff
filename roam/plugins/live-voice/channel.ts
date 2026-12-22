@@ -3,11 +3,12 @@ import type { VoiceContext, VoiceSession } from "./provider.ts";
 import { isBase64 } from "./shared/base64.ts";
 
 type Transport = Pick<VoiceContext, "emit" | "signal" | "drain" | "end">;
+type Notice = (state: "active" | "ended") => Promise<void>;
 type Connect = (
 	request: VoiceStart,
 	transport: Transport,
 	active: () => VoiceSession | undefined,
-) => Promise<VoiceSession>;
+) => Promise<{ live: VoiceSession; notice?: Notice }>;
 
 // One held Chord remote per recording. A hold can outlive its page briefly;
 // the heartbeat also bounds a half-open connection without relying on release.
@@ -19,6 +20,15 @@ export function voiceChannel(
 	const { signal } = abort;
 	let started = false;
 	let session: VoiceSession | undefined;
+	let notice: Notice | undefined;
+	let connected = false;
+	let pendingNotice = Promise.resolve();
+	function announce(state: "active" | "ended") {
+		if (!notice) return;
+		pendingNotice = notice(state).catch((error) =>
+			console.error("Live Voice call notice failed", state, error),
+		);
+	}
 	let finishing = false;
 	let timeout: ReturnType<typeof setTimeout> | undefined;
 	const drains = new Map<string, () => void>();
@@ -46,13 +56,15 @@ export function voiceChannel(
 		output(event);
 	}
 	function close() {
-		if (signal.aborted) return;
+		if (signal.aborted) return pendingNotice;
 		clearTimeout(timeout);
 		const prior = session;
 		session = undefined;
 		abort.abort();
+		if (connected) announce("ended");
 		for (const done of drains.values()) done();
 		void prior?.close();
+		return pendingNotice;
 	}
 	function end(error?: Error, partial?: string) {
 		try {
@@ -66,7 +78,7 @@ export function voiceChannel(
 					: { type: "ended" },
 			);
 		} finally {
-			close();
+			void close();
 		}
 	}
 	function failed(reason: unknown) {
@@ -95,7 +107,7 @@ export function voiceChannel(
 		});
 	}
 	async function open(request: VoiceStart) {
-		const live = await connect(
+		const { live, notice: report } = await connect(
 			request,
 			{ signal, emit, drain, end },
 			() => session,
@@ -105,6 +117,7 @@ export function voiceChannel(
 			return;
 		}
 		session = live;
+		notice = report;
 		emit({ type: "ready" });
 	}
 	async function finish(live: VoiceSession) {
@@ -112,7 +125,7 @@ export function voiceChannel(
 		finishing = true;
 		const text = await live.finish();
 		emit({ type: "final", text });
-		close();
+		await close();
 	}
 	function input(value: VoiceInput) {
 		if (signal.aborted || !started) throw new Error("Voice session ended.");
@@ -130,6 +143,12 @@ export function voiceChannel(
 		if (!session || finishing) return;
 		try {
 			switch (value.type) {
+				case "connected":
+					if (!connected && notice) {
+						connected = true;
+						announce("active");
+					}
+					break;
 				case "finish":
 					void finish(session).catch(failed);
 					break;

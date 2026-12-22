@@ -26,7 +26,7 @@ import {
 	VoiceChannel,
 	type VoiceEvent,
 } from "./contract.ts";
-import { taskDelivery } from "./conversation.ts";
+import { callNotice, taskDelivery } from "./conversation.ts";
 import type { VoiceSettings } from "./settings.ts";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { summarizeVoiceContext } from "./summary.ts";
@@ -155,7 +155,7 @@ export default defineFacet((host, self) => {
 					const start =
 						adapters[mode === "dictation" ? mode : settings.provider];
 					signal.throwIfAborted();
-					return start({
+					const live = await start({
 						...transport,
 						settings,
 						auth,
@@ -186,6 +186,13 @@ export default defineFacet((host, self) => {
 							(pending) => transport.emit({ type: "tasks", pending }),
 						),
 					});
+					return mode === "call"
+						? {
+								live,
+								notice: (state) =>
+									callNotice(target, principal.person, principal.name, state),
+							}
+						: { live };
 				},
 			);
 			const config = obj.writable(currentSettings);
@@ -197,7 +204,7 @@ export default defineFacet((host, self) => {
 				},
 				() => {
 					listeners.delete(sync);
-					channel.close();
+					void channel.close();
 				},
 			);
 			return {
@@ -222,7 +229,7 @@ export default defineFacet((host, self) => {
 					return null;
 				},
 				stop: async () => {
-					channel.close();
+					await channel.close();
 					return null;
 				},
 			};
