@@ -11,11 +11,11 @@ The TUI can deliver updates as developer messages through PCC. Roam's `OpenHarne
 - **Usage.** The conversation ledger groups models under `openai-codex` across Direct and subscription routes and all accounts sharing that ID. It cannot separate accounts. Estimated costs are not subscription charges. Account limits and expiring reset credits come from a separate subscription check.
 - **Persistent mode** uses the main conversation’s composer, not a slash command. It does not switch models or lock roles. The working budget guides an active turn. A final answer ends it.
 - **Auto-redeem resets** is opt-in and runs on the Roam server. It checks for new credits every 15 minutes instead of relying on terminal usage events. No system job runs while the server is stopped. Credits can expire during downtime. An interrupted redemption is not retried automatically.
-- **Codex diagnostics** use a footer and an optional download of up to 100 recent records per conversation. The worker keeps these in memory, not in a durable log file.
+- **Codex diagnostics** appear in the **Codex log** side pane. Download up to 100 recent records per conversation. The worker keeps them in memory, so restarting it clears the log.
 
 ## Provider: encrypted compaction and Kept user messages
 
-Codex V2 and Both require an encrypted compaction result and control over which user messages survive. The stock stream does not expose the raw encrypted result. Durable chooses the retained suffix before the hook and accepts a text summary, not a replacement message sequence. Neither the model context window nor Comms rollover tail implements the TUI's 8k–64k retained-user-message budget.
+Codex V2 and Both require an encrypted compaction result and control over which user messages survive. The bundled Codex transport can observe raw output items, but Durable chooses the retained suffix before `CompactionTask.beforeCompact` and accepts a text summary, not a replacement message sequence. Neither the model context window nor Comms rollover tail implements the TUI's retained-user-message budget.
 
 **Needed:** a provider-native compaction result that can be stored and replayed intact, plus control over retained messages before the cut.
 
@@ -23,12 +23,15 @@ Codex V2 and Both require an encrypted compaction result and control over which 
 
 The stock Codex models do not advertise cache lifetimes. Sending an idle request can consume quota and replace the active WebSocket continuation. A shared cache key does not preserve that continuation.
 
-**Needed:** a connection-only prewarm operation and a way to refresh the cache without replacing the conversation's continuation. Verify the next real turn still uses the correct conversation and prefix.
+**Needed:** a host hook to schedule the bundled transport’s `preconnectWebSocket` for the right conversation and a way to refresh the cache without replacing its continuation. Verify the next real turn still uses the correct conversation and prefix.
 
 ## Comms: rollover, sharing and activation
 
 - **New context.** Conversation carries dialogue from the checkpoint round. Full also carries completed tool groups. Both use bounded text excerpts. Images, attachments and native tool messages are not replayed. The original transcript remains available. Exact replay needs a handoff that accepts native message groups and attachment references.
-- **Sharing.** Main and active subagents can read each other's Notes and history. Writes remain local. This does not provide the TUI's remote Notes backend or remote session lookup.
+- **Rollover controls.** Roam maps the old `newWindowRequests: "pi-limits"` setting to Off. **Normal compaction** controls manual and threshold summaries, not `new_context`. Idle rollover uses a timer after an answered run with a fresh checkpoint. It can run before the next input, unlike the TUI’s input-time check.
+- **Sharing.** Notes are local by default. Enable **Share subagent context** to let the main agent and active named subagents read each other’s Notes and history. Writes remain local. Roam has no remote Notes backend or remote session lookup.
+- **History.** Ranked search returns up to 20 hits from before the current window. A role filter, a peer search or a conversation without a previous window uses paged literal search instead. Roam filters by user or assistant and does not offer the TUI’s window listing or `recent_first` option.
+- **Board.** Roam exposes ten actions and accepts a list of recipients in `notify`. Busy subscribers receive previews before the next model request. If that run ends first, the next run gets the queued thread IDs. Roam does not scan all past subscriptions for unread posts.
 - **Activation.** Roam does not implement the TUI's Notes model whitelist, role switching or Pi-specific eligibility checks. These are product differences, not established hook limitations.
 
 ## Comms: nested `new_context` in Code and Notebook
@@ -43,9 +46,11 @@ Roam and Durable 1.10 and 1.11 preserve `callers: ["model"]`. Nested `executeToo
 
 ## Other host differences
 
-- **PCC:** image descriptions require an explicit model. Tool labels and detail settings affect inline activity, not Roam’s Steps display. Inside Code and Notebook, PCC runs shell commands directly. A host tool hook sees the cell, not a separate shell invocation. Command metadata after execution supports discovery, not pre-execution approval.
-- **Ask:** replies use Inbox, not TUI panels, Herdr blocking or Shepherdr. /grill and /fold are model instructions, not composer completions.
+- **PCC model scope:** prompt sections and the tool catalogue receive the provider type and model ID, but not the model API. If Automatic misses a third-party provider, add a `provider/modelId` override.
+- **PCC:** Roam controls the Steps display. Inside Code and Notebook, PCC runs shell commands directly. A host tool hook sees the cell, not a separate shell invocation. Command metadata after execution supports discovery, not pre-execution approval.
+- **Ask:** `/grill` and `/fold` appear in composer completions when enabled. Replies use Inbox rather than TUI panels, Herdr blocking or Shepherdr. The main agent can list pending subagent questions and answer them through Ask. Only a person can confirm a handoff.
 - **Skills:** discovery uses the conversation environment, not Pi's loaded package catalog and filters. PCC takes a command object rather than a bare string.
+- **Browser:** screenshots return JPEG images in the tool result. The TUI saves PNG files.
 - **Subdir Agents:** only literal command paths trigger discovery. Paths inferred from shell output do not.
 - **Web Run and Imagegen:** granted providers replace terminal credential configuration. Workers use native tool calls and networking rather than Pi's service bus and proxy dispatcher. Imagegen stores session Image Things rather than project files unless explicitly exported.
 
