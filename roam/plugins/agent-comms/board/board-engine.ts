@@ -468,6 +468,7 @@ function noticeText(post: Awaited<ReturnType<typeof publishBoardPost>>) {
 	return `Board post #${post.seq} (${post.threadId}): ${post.preview}`;
 }
 
+const NOTIFY_TARGET_LIMIT = 128;
 const BoardParameters = obj({
 	action: opt(
 		oneOf(
@@ -489,7 +490,7 @@ const BoardParameters = obj({
 	text: opt(str({ max: 65_536 })),
 	query: opt(str({ max: 500 })),
 	status: opt(oneOf(...THREAD_STATUSES)),
-	notify: opt(arr(str({ max: 128 }))),
+	notify: opt(arr(str({ max: NOTIFY_TARGET_LIMIT }))),
 	cursor: opt(str({ min: 1, max: 64 })),
 });
 
@@ -553,6 +554,36 @@ function activityPage(index: BoardIndexValue, cursor: PageCursor) {
 		// Map.groupBy preserves first encounter order, so group from newest to oldest.
 		posts: index.posts.slice(0, end).reverse(),
 		page: { ...cursor, page: (next?: number) => cursor.page(next, end) },
+	};
+}
+
+async function boardTargets(
+	tx: Tx,
+	agents: ReadonlyMap<string, ConversationId>,
+) {
+	const { members } = await tx.doc(BoardMembers);
+	const targets = new Set(Object.keys(members));
+	const aliases = new Map<string, string>();
+	for (const [name, id] of agents) {
+		const path = `/${id}`;
+		if (!members[path]) await registerBoardMember(tx, id, path);
+		// Numeric paths always address the stored conversation, never a namesake.
+		if (name.length <= NOTIFY_TARGET_LIMIT && !/^\/\d+$/.test(name)) {
+			aliases.set(name, path);
+			targets.delete(path);
+			targets.add(name);
+		} else targets.add(path);
+	}
+	return {
+		list: () => [...targets].sort(),
+		resolve(recipient: string) {
+			const path = aliases.get(recipient) ?? recipient;
+			if (!Object.hasOwn(members, path))
+				throw new Error(
+					`Unknown Board agent: ${recipient}. Use action: "agents" for notify targets`,
+				);
+			return path;
+		},
 	};
 }
 
@@ -650,33 +681,21 @@ export function createBoardTool(options: {
 			const value = await api.commit(
 				async (tx): Promise<Record<string, JsonValue>> => {
 					await registerBoardMember(tx, api.conversationId, agentName);
+					let notify: string[] = [];
 					if (action === "agents" || args.notify?.length) {
-						const { members } = await tx.doc(BoardMembers);
-						for (const id of options.agents.values()) {
-							if (!members[`/${id}`])
-								await registerBoardMember(tx, id, `/${id}`);
-						}
-						for (const recipient of args.notify ?? []) {
-							if (!Object.hasOwn(members, recipient))
-								throw new Error(
-									`Unknown Board agent: ${recipient}. Use action: "agents" for notify targets`,
-								);
-						}
-					}
-					const catalog = await tx.doc(BoardCatalog);
-					const hasBoard = catalog.boards.some((b) => b.board_id === boardId);
-					switch (action) {
-						case "agents": {
-							const agents = Object.keys(
-								(await tx.doc(BoardMembers)).members,
-							).sort();
+						const targets = await boardTargets(tx, options.agents);
+						notify = args.notify?.map(targets.resolve) ?? [];
+						if (action === "agents")
 							return browsePage(
-								agents.slice(start),
+								targets.list().slice(start),
 								cursor,
 								"agents",
 								listingPosition,
 							);
-						}
+					}
+					const catalog = await tx.doc(BoardCatalog);
+					const hasBoard = catalog.boards.some((b) => b.board_id === boardId);
+					switch (action) {
 						case "channels": {
 							if (!hasBoard) return { channels: [], ...cursor.page() };
 							const index = await tx.doc(BoardIndex, boardId, null);
@@ -832,11 +851,11 @@ export function createBoardTool(options: {
 								author: agentName,
 								text: args.text?.trim() || "Status: open",
 								...(status ? { status } : {}),
-								...(args.notify ? { notify: args.notify } : {}),
+								notify,
 								now,
 							});
 							// Passive notices for busy recipients; active /swarm wake ONLY on explicit notify in swarm threads.
-							const explicit = new Set(args.notify ?? []);
+							const explicit = new Set(notify);
 							const participants =
 								action === "reply"
 									? await options.participants(

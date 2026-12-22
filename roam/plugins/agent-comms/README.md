@@ -24,7 +24,9 @@ Notes, history, context rollover, discussion boards and `/swarm` for Pi Roam.
 - **Note-save markers**: show a muted Notes icon beside the latest answer’s timestamp when the turn saved a checkpoint. Hover for “Notes saved”. Failed and cancelled turns do not qualify.
 - **Share subagent context**: the main agent and active named subagents can list, read and search each other’s notes and history with `agent: "main"` or a subagent name. Peer searches are literal. Writes always stay local.
 
-Named subagents appear in Board’s `agents` list before they use Board. If a run ends before it receives a queued notice, the next run gets the thread ID instead of the post preview. Named subagents join an active swarm by calling `swarm_state` or replying on its Board thread. Only participants can wake each other. The active coordinator can close or reopen the swarm’s task thread.
+Board’s `agents` action lists `main` and named subagents before they use Board. Pass those names to `notify`. Numeric paths such as `/2` always identify the original conversation. Board lists the path when a name is unavailable, looks like a numeric path or exceeds the 128-character limit.
+
+If a run ends before it receives a queued notice, the next run gets the thread ID instead of the post preview. Named subagents join an active swarm by calling `swarm_state` or replying on its Board thread. Only participants can wake each other. The active coordinator can close or reopen the swarm’s task thread.
 
 Before calling `new_context`, save a nonblank checkpoint in the same or immediately preceding tool round. A peer’s note, a deleted note or a checkpoint from an earlier request doesn’t qualify.
 
