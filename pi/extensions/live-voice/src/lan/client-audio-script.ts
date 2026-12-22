@@ -1,5 +1,5 @@
-import { LAN_VOICE_AUDIO_WORKLET } from "./audio-worklet.ts";
-import { LAN_VOICE_MICROPHONE_BUFFER_WORKLET } from "./microphone-buffer-worklet.ts";
+import { LAN_VOICE_AUDIO_WORKLET } from "../voice-core/browser/audio-worklet.ts";
+import { LAN_VOICE_MICROPHONE_BUFFER_WORKLET } from "../voice-core/browser/microphone-buffer-worklet.ts";
 
 const AUDIO_WORKLET_SOURCE = JSON.stringify(LAN_VOICE_AUDIO_WORKLET);
 const MICROPHONE_WORKLET_SOURCE = JSON.stringify(

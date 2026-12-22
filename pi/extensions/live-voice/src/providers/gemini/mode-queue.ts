@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { RealtimeAudio } from "../../shared/pcm-audio.ts";
+import type { RealtimeAudio } from "../../voice-core/pcm-audio.ts";
 
 export const GEMINI_STATUS = "voice-gemini";
 

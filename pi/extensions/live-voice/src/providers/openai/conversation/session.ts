@@ -1,6 +1,6 @@
 import type { OpenAIProviderConfig } from "../config-adapter.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
-import type { VoiceAudioDiagnostics } from "../helper-protocol.ts";
+import type { VoiceAudioDiagnostics } from "../../../voice-core/openai/helper-protocol.ts";
 import { CANCELLED, interruptible } from "../cancellation.ts";
 import type { RealtimeInitialMessageItem } from "../context.ts";
 import { realtimeContextTransition, realtimeGreeting } from "../prompts.ts";
@@ -10,7 +10,7 @@ import { ConversationAgentTurn } from "./agent-turn.ts";
 import { ApiLiveSessionHandshake } from "./api-live-session-handshake.ts";
 import { ApiLiveTurns } from "./api-live-turns.ts";
 import type { RealtimePeer, RealtimePeerEvent } from "./peer.ts";
-import { PlaybackSettlement } from "./playback-settlement.ts";
+import { PlaybackSettlement } from "../../../voice-core/openai/playback-settlement.ts";
 import { PublicRealtimeTurns } from "./public-turns.ts";
 import { ConversationTurns } from "./turn-events.ts";
 import {
@@ -18,7 +18,7 @@ import {
 	realtimeCallSignal,
 	realtimePeerStateFailure,
 	terminalRealtimeTransportError,
-} from "./wire.ts";
+} from "../../../voice-core/openai/wire.ts";
 
 type ConversationState = "idle" | "starting" | "active" | "failed" | "closed";
 

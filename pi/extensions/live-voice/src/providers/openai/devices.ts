@@ -1,5 +1,5 @@
 import { VoiceHelperClient } from "./helper.ts";
-import type { VoiceDevice } from "./helper-protocol.ts";
+import type { VoiceDevice } from "../../voice-core/openai/helper-protocol.ts";
 
 /** Device enumeration never starts capture or playback. */
 export async function listNativeAudioDevices(

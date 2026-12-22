@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { MAX_REALTIME_VOICE_INPUT_BYTES } from "../prompts.ts";
+
+export const MAX_REALTIME_VOICE_INPUT_BYTES = 32 * 1024;
+export const MAX_REALTIME_SDP_BYTES = 256 * 1024;
 
 export interface RealtimeVoiceEventDetails {
 	callId: string;

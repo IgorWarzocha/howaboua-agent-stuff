@@ -10,7 +10,7 @@ import type {
 	ExtensionContext,
 	SessionEntry,
 } from "@earendil-works/pi-coding-agent";
-import { withoutAudioMarkers } from "../native-audio/token.ts";
+import { withoutAudioMarkers } from "../voice-core/clips/token.ts";
 import { recordVoiceCompletion, voiceUsageSink } from "./usage.ts";
 
 export const VOICE_CONTEXT_SYSTEM_PROMPT =

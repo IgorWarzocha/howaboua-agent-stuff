@@ -1,11 +1,11 @@
-import type { VoiceHandoffChannel } from "../../shared/handoff-contract.ts";
+import type { VoiceHandoffChannel } from "../handoff-contract.ts";
 import {
 	asError,
 	type HandoffLinkHandlers,
 	type HandoffLinkProtocol,
 	isRecord,
 	VoiceHandoffLink as SharedVoiceHandoffLink,
-} from "../../shared/handoff-link.ts";
+} from "../handoff-link.ts";
 
 export { asError, isRecord };
 

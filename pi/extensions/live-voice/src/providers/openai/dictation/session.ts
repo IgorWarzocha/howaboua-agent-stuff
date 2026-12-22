@@ -1,7 +1,7 @@
 import type { OpenAIProviderConfig } from "../config-adapter.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
 import { VoiceHelperClient, type VoiceHelperEvent } from "../helper.ts";
-import { CodexDictationTranscriber } from "./transcriber.ts";
+import { CodexDictationTranscriber } from "../../../voice-core/openai/transcriber.ts";
 
 type DictationState =
 	| "idle"

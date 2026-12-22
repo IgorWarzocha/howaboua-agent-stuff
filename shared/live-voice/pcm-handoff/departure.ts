@@ -3,8 +3,20 @@ import type {
 	TransferredVoiceControls,
 	VoiceHandoffChannel,
 } from "../handoff-contract.ts";
-import type { PcmHandoffCapture } from "./controller.ts";
+import type { AudioCallbacks, RealtimeAudio } from "../pcm-audio.ts";
 import { asError, decodePcm, VoiceHandoffLink } from "./wire.ts";
+
+export interface PcmHandoffCapture {
+	audio: RealtimeAudio;
+	inputMuted: boolean;
+	alternateVoice: boolean;
+	sourceActive(): boolean;
+	closed(error: Error): void;
+	release(
+		callbacks: AudioCallbacks,
+		controls: TransferredVoiceControls,
+	): Promise<void>;
+}
 
 export function startVoiceDeparture(options: {
 	channel: VoiceHandoffChannel;

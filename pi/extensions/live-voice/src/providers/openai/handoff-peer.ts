@@ -1,17 +1,17 @@
+import { MAX_REALTIME_SDP_BYTES } from "../../voice-core/openai/wire.ts";
 import type { OpenAIProviderConfig } from "./config-adapter.ts";
 import {
 	type RealtimePeer,
 	type RealtimePeerEvent,
-	MAX_REALTIME_SDP_BYTES,
 } from "./conversation/peer.ts";
-import type { TransferredVoiceControls } from "../../shared/handoff-contract.ts";
+import type { TransferredVoiceControls } from "../../voice-core/handoff-contract.ts";
 import { CANCELLED, interruptible } from "./cancellation.ts";
 import {
 	type HandoffNotification,
 	asError,
 	isRecord,
 	type VoiceHandoffLink,
-} from "./handoff-wire.ts";
+} from "../../voice-core/openai/handoff-wire.ts";
 
 export interface CapturedHandoffAudio {
 	readonly inputMuted: boolean;

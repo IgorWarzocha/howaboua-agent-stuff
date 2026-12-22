@@ -17,7 +17,7 @@ import type {
 } from "./controller/start.ts";
 import type { CodexVoiceController } from "./controller.ts";
 import type { RealtimeConversation } from "./conversation/session.ts";
-import { CodexDictationTranscriber } from "./dictation/transcriber.ts";
+import { CodexDictationTranscriber } from "../../voice-core/openai/transcriber.ts";
 import { LanHostRealtimePeer } from "./lan-peer.ts";
 import { hasRealtimeWebSearch } from "./realtime-web-search.ts";
 

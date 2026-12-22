@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { nativeAudioClips } from "../native-audio/token.ts";
+import { nativeAudioClips } from "../voice-core/clips/token.ts";
 
 const MAX_LAN_VOICE_DRAFT_BYTES = 64 * 1024;
 const COMMAND_PREFIX = /^\s*[!/]/;

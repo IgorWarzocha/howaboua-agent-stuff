@@ -5,9 +5,9 @@ import {
 	type Response,
 } from "undici";
 import type { OpenAIProviderConfig } from "../config-adapter.ts";
-import { resolveWebSocketProxyForTarget } from "../openai/websocket-connection.ts";
+import { resolveWebSocketProxyForTarget } from "../../../voice-core/openai/websocket-connection.ts";
 import type { RealtimeInitialMessageItem } from "../context.ts";
-import { MAX_REALTIME_SDP_BYTES } from "./peer.ts";
+import { MAX_REALTIME_SDP_BYTES } from "../../../voice-core/openai/wire.ts";
 
 // The saved Live selections are shared with Herdr Voice, not wire IDs.
 const CODEX_LIVE_MODEL = "gpt-live-1.2-codex";

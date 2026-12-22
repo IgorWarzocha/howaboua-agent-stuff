@@ -3,11 +3,11 @@ import {
 	removeNativeAudio,
 	saveNativeAudio,
 } from "../native-audio/storage.ts";
-import { nativeAudioClips } from "../native-audio/token.ts";
+import { nativeAudioClips } from "../voice-core/clips/token.ts";
 import {
 	MAX_NATIVE_AUDIO_PCM_BYTES,
 	nativeAudioWav,
-} from "../native-audio/wav.ts";
+} from "../voice-core/clips/wav.ts";
 import type { LanDictationHandle } from "./bridge.ts";
 
 /** The same mono 24 kHz PCM frames as dictation, never routed to a provider. */

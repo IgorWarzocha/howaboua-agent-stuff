@@ -1,5 +1,5 @@
 import { WebSocket } from "ws";
-import { isRecord } from "../../shared/handoff-link.ts";
+import { isRecord } from "../handoff-link.ts";
 
 const ENDPOINT =
 	"wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";

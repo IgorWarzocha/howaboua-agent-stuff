@@ -1,6 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { VoiceHandoffChannel } from "./handoff-contract.ts";
-import { asError, isRecord } from "./handoff-link.ts";
+import type { VoiceHandoffChannel } from "../voice-core/handoff-contract.ts";
+import { asError, isRecord } from "../voice-core/handoff-link.ts";
 
 export const MAX_HANDOFF_CONTINUITY_BYTES = 64 * 1024;
 

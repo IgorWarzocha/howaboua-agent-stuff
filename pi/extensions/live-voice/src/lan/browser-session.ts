@@ -5,8 +5,8 @@ import type {
 } from "./browser-connections.ts";
 import { errorMessage } from "./browser-wire.ts";
 import type { LanVoiceDraftSelection } from "./draft.ts";
-import { MicrophoneLevelMonitor } from "./microphone-level.ts";
-import { LanPlaybackDrain } from "./playback-drain.ts";
+import { MicrophoneLevelMonitor } from "../voice-core/microphone-level.ts";
+import { LanPlaybackDrain } from "../voice-core/browser/playback-drain.ts";
 
 export type LanVoiceBrowserMode = "conversation" | "dictation";
 

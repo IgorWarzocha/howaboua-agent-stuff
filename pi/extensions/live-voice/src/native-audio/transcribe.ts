@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { clipPcmChunks } from "./wav.ts";
+import { clipPcmChunks } from "../voice-core/clips/wav.ts";
 
 export async function transcribeNativeAudio(
 	ctx: ExtensionContext,
@@ -8,7 +8,7 @@ export async function transcribeNativeAudio(
 ) {
 	const { resolveCodexVoiceAuth } = await import("../providers/openai/auth.ts");
 	const { CodexDictationTranscriber } =
-		await import("../providers/openai/dictation/transcriber.ts");
+		await import("../voice-core/openai/transcriber.ts");
 	signal.throwIfAborted();
 	const auth = await resolveCodexVoiceAuth(ctx);
 	signal.throwIfAborted();

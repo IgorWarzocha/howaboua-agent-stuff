@@ -4,7 +4,7 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { ActiveVoiceGuard } from "../../active-owner.ts";
-import type { RealtimeAudio } from "../../shared/pcm-audio.ts";
+import type { RealtimeAudio } from "../../voice-core/pcm-audio.ts";
 import { AgentVoiceOutput } from "../../shared/agent-voice-output.ts";
 import { asError, GrokCall } from "./call/lifecycle.ts";
 import type { GrokRealtimeConfig } from "./config.ts";

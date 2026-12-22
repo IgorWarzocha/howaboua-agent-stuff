@@ -8,8 +8,11 @@ import {
 	readNativeAudioSync,
 	retainNativeAudio,
 } from "./storage.ts";
-import { isNativeAudioId, nativeAudioClips } from "./token.ts";
-import { MAX_NATIVE_AUDIO_WAV_BYTES } from "./wav.ts";
+import {
+	isNativeAudioId,
+	nativeAudioClips,
+} from "../voice-core/clips/token.ts";
+import { MAX_NATIVE_AUDIO_WAV_BYTES } from "../voice-core/clips/wav.ts";
 
 export function supportsNativeAudio(
 	pi: ExtensionAPI,

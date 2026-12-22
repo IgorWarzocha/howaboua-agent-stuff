@@ -1,4 +1,4 @@
-import { isRecord } from "../../shared/handoff-link.ts";
+import { isRecord } from "../../voice-core/handoff-link.ts";
 import type { VoiceToolRegistry } from "../../tools.ts";
 
 export function functionDeclarations(tools: VoiceToolRegistry) {

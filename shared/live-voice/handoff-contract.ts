@@ -1,6 +1,9 @@
-import type { VoiceHandoffChannel } from "../types.ts";
-
-export type { VoiceHandoffChannel };
+export interface VoiceHandoffChannel {
+	send(message: unknown): void;
+	onMessage(listener: (message: unknown) => void): () => void;
+	onClose(listener: (error: Error) => void): () => void;
+	close(): void;
+}
 
 /** The browser keeps its origin and audio connection while its Pi binding moves. */
 export interface TransferredVoiceControls {

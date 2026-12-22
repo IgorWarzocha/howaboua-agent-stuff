@@ -8,7 +8,7 @@ import type {
 import { WebSocketServer } from "ws";
 import { DEFAULT_VOICE_LAN_PORT } from "../config/defaults.ts";
 import { supportsNativeAudio } from "../native-audio/submission.ts";
-import { nativeAudioClips } from "../native-audio/token.ts";
+import { nativeAudioClips } from "../voice-core/clips/token.ts";
 import { transcribeNativeAudio } from "../native-audio/transcribe.ts";
 import type {
 	VoiceConfig,

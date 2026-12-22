@@ -1,4 +1,4 @@
-import type { AudioCallbacks, RealtimeAudio } from "../shared/pcm-audio.ts";
+import type { AudioCallbacks, RealtimeAudio } from "../voice-core/pcm-audio.ts";
 import type { LanAudioSink } from "./bridge.ts";
 
 /** The browser owns the devices. A retained handoff channel can reopen PCM after Stop. */

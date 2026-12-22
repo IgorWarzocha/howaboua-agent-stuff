@@ -1,5 +1,5 @@
 import type { GrokSessionCallbacks } from "../session.ts";
-import { record, textField } from "./wire.ts";
+import { record, textField } from "../../../voice-core/grok/wire.ts";
 
 /** Deduplicates provider calls and owns in-flight local tools and their receipts. */
 export class GrokSessionTools {

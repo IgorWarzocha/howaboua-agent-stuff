@@ -1,6 +1,5 @@
-import { withoutAudioMarkers } from "../../native-audio/token.ts";
-
-export const MAX_REALTIME_VOICE_INPUT_BYTES = 32 * 1024;
+import { MAX_REALTIME_VOICE_INPUT_BYTES } from "../../voice-core/openai/wire.ts";
+import { withoutAudioMarkers } from "../../voice-core/clips/token.ts";
 
 export function realtimeGreeting(
 	contextual: boolean,

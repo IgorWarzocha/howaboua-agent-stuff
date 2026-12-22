@@ -1,6 +1,6 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ProviderStreamEvent } from "@earendil-works/pi-coding-agent";
-import { isRecord } from "../../shared/handoff-link.ts";
+import { isRecord } from "../../voice-core/handoff-link.ts";
 import {
 	completedVoiceReasoningSummary,
 	isResponsesVoiceSummaryApi,

@@ -1,3 +1,5 @@
+import type { VoiceHandoffChannel } from "./voice-core/handoff-contract.ts";
+export type { VoiceHandoffChannel };
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -343,13 +345,6 @@ export interface RealtimeVoicePromptReport {
 	id: string;
 	active: boolean;
 	prompt: string;
-}
-
-export interface VoiceHandoffChannel {
-	send(message: unknown): void;
-	onMessage(listener: (message: unknown) => void): () => void;
-	onClose(listener: (error: Error) => void): () => void;
-	close(): void;
 }
 
 export interface TransferredVoiceControls {

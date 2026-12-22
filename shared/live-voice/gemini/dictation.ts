@@ -1,11 +1,6 @@
-import { isRecord } from "../../shared/handoff-link.ts";
-import { Pcm24To16 } from "../../shared/pcm24-to-16.ts";
-import {
-	GEMINI_TRANSCRIBE_MODEL,
-	type GeminiVoiceSection,
-} from "../../types.ts";
+import { isRecord } from "../handoff-link.ts";
+import { Pcm24To16 } from "../pcm24-to-16.ts";
 import { GeminiLiveConnection } from "./live-connection.ts";
-import { geminiInputTranscription } from "./transcription.ts";
 
 const FINAL_TRANSCRIPT_TIMEOUT_MS = 10_000;
 
@@ -21,21 +16,19 @@ export class GeminiDictation {
 
 	constructor(options: {
 		key: string;
-		config: GeminiVoiceSection;
+		model: string;
+		inputAudioTranscription: { mode?: string; customVocabulary?: string[] };
 		onPartial(text: string): void;
 		onError(error: Error): void;
 	}) {
 		void this.final.promise.catch(() => {});
-		this.smart = options.config.smartDictation;
+		this.smart = options.inputAudioTranscription.mode === "SMART";
 		this.connection = new GeminiLiveConnection({
 			key: options.key,
 			setup: {
-				model: "models/" + GEMINI_TRANSCRIBE_MODEL,
+				model: "models/" + options.model,
 				generationConfig: { responseModalities: ["TEXT"] },
-				inputAudioTranscription: geminiInputTranscription(
-					options.config,
-					"dictation",
-				),
+				inputAudioTranscription: options.inputAudioTranscription,
 				realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
 			},
 			onContent: (message) => this.receive(message, options.onPartial),

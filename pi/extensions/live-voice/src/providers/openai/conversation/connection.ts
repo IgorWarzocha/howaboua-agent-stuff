@@ -1,5 +1,9 @@
+import { TRANSCRIPTION_MODEL } from "../../../voice-core/openai/transcriber.ts";
 import { FormData } from "undici";
-import type { OpenAIProviderConfig } from "../config-adapter.ts";
+import {
+	type OpenAIProviderConfig,
+	realtimeRequestModel,
+} from "../config-adapter.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
 import type { RealtimeInitialMessageItem } from "../context.ts";
 import {
@@ -16,10 +20,6 @@ import {
 } from "./public-turns.ts";
 
 import { END_CALL_TOOL } from "./end-call.ts";
-import {
-	realtimeRequestModel,
-	TRANSCRIPTION_MODEL,
-} from "../openai/constants.ts";
 
 const PEER_READY_TIMEOUT_MS = 15_000;
 

@@ -1,13 +1,6 @@
-import type {
-	ExtensionAPI,
-	ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
 import { WebSocket } from "ws";
-import { ActiveVoiceGuard } from "../../active-owner.ts";
-import type { RealtimeAudio } from "../../shared/pcm-audio.ts";
-import type { GrokRealtimeConfig } from "./config.ts";
-import { resolveBearer } from "./credentials.ts";
-import { Pcm24To16 } from "../../shared/pcm24-to-16.ts";
+import type { RealtimeAudio } from "../pcm-audio.ts";
+import { Pcm24To16 } from "../pcm24-to-16.ts";
 
 interface Run {
 	abort: AbortController;
@@ -26,7 +19,6 @@ interface Run {
 }
 
 export class GrokDictationController {
-	private readonly ownership: ActiveVoiceGuard;
 	onChange: (() => void) | undefined;
 	private current: Run | undefined;
 	private displayed: Run | undefined;
@@ -36,14 +28,8 @@ export class GrokDictationController {
 		text: "",
 	};
 
-	constructor(pi: ExtensionAPI) {
-		this.ownership = new ActiveVoiceGuard(pi, "Grok", () =>
-			Boolean(this.current),
-		);
-	}
-
-	dispose(): void {
-		this.ownership.dispose();
+	get active(): boolean {
+		return Boolean(this.current);
 	}
 
 	state(): { status: string; text: string; error?: string } {
@@ -56,132 +42,125 @@ export class GrokDictationController {
 	}
 
 	async start(
-		ctx: ExtensionContext,
-		config: GrokRealtimeConfig,
+		resolveBearer: (signal: AbortSignal) => Promise<string>,
+		languageSetting: string,
 		audio: RealtimeAudio,
 	): Promise<void> {
 		if (this.current) throw new Error("Dictation is already active");
-		return this.ownership.start(async () => {
-			const ready = Promise.withResolvers<void>();
-			const done = Promise.withResolvers<string>();
-			// Completion can fail before the caller requests finish.
-			void ready.promise.catch(() => {});
-			void done.promise.catch(() => {});
-			const run: Run = {
-				abort: new AbortController(),
-				audio,
-				ready: ready.promise,
-				resolveReady: ready.resolve,
-				rejectReady: ready.reject,
-				done: done.promise,
-				resolveDone: done.resolve,
-				rejectDone: done.reject,
-				finalized: [],
-				closed: false,
-			};
-			this.current = run;
-			this.displayed = run;
-			this.result = undefined;
-			this.update("connecting", "");
-			try {
-				const bearer = await resolveBearer(
-					ctx,
-					config.access,
-					run.abort.signal,
+		const ready = Promise.withResolvers<void>();
+		const done = Promise.withResolvers<string>();
+		// Completion can fail before the caller requests finish.
+		void ready.promise.catch(() => {});
+		void done.promise.catch(() => {});
+		const run: Run = {
+			abort: new AbortController(),
+			audio,
+			ready: ready.promise,
+			resolveReady: ready.resolve,
+			rejectReady: ready.reject,
+			done: done.promise,
+			resolveDone: done.resolve,
+			rejectDone: done.reject,
+			finalized: [],
+			closed: false,
+		};
+		this.current = run;
+		this.displayed = run;
+		this.result = undefined;
+		this.update("connecting", "");
+		try {
+			const bearer = await resolveBearer(run.abort.signal);
+			if (run.closed) throw new Error("Dictation cancelled");
+			const url = new URL("wss://api.x.ai/v1/stt");
+			url.searchParams.set("sample_rate", "16000");
+			url.searchParams.set("encoding", "pcm");
+			url.searchParams.set("interim_results", "true");
+			url.searchParams.set("endpointing", "400");
+			const language = languageSetting.trim();
+			if (language && language.toLowerCase() !== "auto")
+				url.searchParams.set("language", language);
+			const socket = new WebSocket(url, {
+				headers: { Authorization: `Bearer ${bearer}` },
+				handshakeTimeout: 15_000,
+				maxPayload: 0,
+			});
+			run.socket = socket;
+			socket.once("open", () => {
+				if (run.closed) return;
+				run.readyTimer = setTimeout(
+					() =>
+						this.fail(
+							run,
+							new Error("Dictation did not become ready; try again"),
+						),
+					10_000,
 				);
-				if (run.closed) throw new Error("Dictation cancelled");
-				const url = new URL("wss://api.x.ai/v1/stt");
-				url.searchParams.set("sample_rate", "16000");
-				url.searchParams.set("encoding", "pcm");
-				url.searchParams.set("interim_results", "true");
-				url.searchParams.set("endpointing", "400");
-				const language = config.language.trim();
-				if (language && language.toLowerCase() !== "auto")
-					url.searchParams.set("language", language);
-				const socket = new WebSocket(url, {
-					headers: { Authorization: `Bearer ${bearer}` },
-					handshakeTimeout: 15_000,
-					maxPayload: 0,
-				});
-				run.socket = socket;
-				socket.once("open", () => {
-					if (run.closed) return;
-					run.readyTimer = setTimeout(
-						() =>
-							this.fail(
-								run,
-								new Error("Dictation did not become ready; try again"),
-							),
-						10_000,
-					);
-				});
-				socket.on("message", (data, binary) => {
-					if (run.closed) return;
-					if (binary) {
-						this.fail(run, new Error("Invalid dictation response"));
-						return;
-					}
-					try {
-						this.receive(run, JSON.parse(data.toString()));
-					} catch {
-						this.fail(run, new Error("Invalid dictation response"));
-					}
-				});
-				socket.on("error", () =>
+			});
+			socket.on("message", (data, binary) => {
+				if (run.closed) return;
+				if (binary) {
+					this.fail(run, new Error("Invalid dictation response"));
+					return;
+				}
+				try {
+					this.receive(run, JSON.parse(data.toString()));
+				} catch {
+					this.fail(run, new Error("Invalid dictation response"));
+				}
+			});
+			socket.on("error", () =>
+				this.fail(
+					run,
+					new Error(
+						"Dictation connection failed; try starting dictation again",
+					),
+				),
+			);
+			socket.on("close", () => {
+				if (!run.closed)
 					this.fail(
 						run,
 						new Error(
-							"Dictation connection failed; try starting dictation again",
+							"Dictation disconnected before the final transcript; try again",
 						),
-					),
-				);
-				socket.on("close", () => {
-					if (!run.closed)
+					);
+			});
+			await run.ready;
+			if (run.closed) throw new Error("Dictation cancelled");
+			const input = new Pcm24To16();
+			const starting = audio.start({
+				onAudio: (pcm) => {
+					if (run.closed || this.view.status === "finishing") return;
+					if (!Buffer.isBuffer(pcm) || pcm.length % 2 !== 0) {
 						this.fail(
 							run,
-							new Error(
-								"Dictation disconnected before the final transcript; try again",
-							),
+							new Error("Dictation audio must be mono i16 LE PCM"),
 						);
-				});
-				await run.ready;
-				if (run.closed) throw new Error("Dictation cancelled");
-				const input = new Pcm24To16();
-				const starting = audio.start({
-					onAudio: (pcm) => {
-						if (run.closed || this.view.status === "finishing") return;
-						if (!Buffer.isBuffer(pcm) || pcm.length % 2 !== 0) {
-							this.fail(
-								run,
-								new Error("Dictation audio must be mono i16 LE PCM"),
-							);
-							return;
-						}
-						try {
-							const converted = input.convert(pcm);
-							if (converted.length) socket.send(converted);
-						} catch {
-							this.fail(run, new Error("Could not send dictation audio"));
-						}
-					},
-					onError: (error) => this.fail(run, error),
-				});
-				await Promise.race([
-					starting,
-					run.done.then(() => {
-						throw new Error("Dictation ended during startup");
-					}),
-				]);
-				if (run.closed) throw new Error("Dictation cancelled");
-				this.update("recording");
-			} catch (error) {
-				const failure =
-					error instanceof Error ? error : new Error(String(error));
-				if (!run.closed) this.fail(run, failure);
-				await this.cleanup(run);
-				throw failure;
-			}
-		});
+						return;
+					}
+					try {
+						const converted = input.convert(pcm);
+						if (converted.length) socket.send(converted);
+					} catch {
+						this.fail(run, new Error("Could not send dictation audio"));
+					}
+				},
+				onError: (error) => this.fail(run, error),
+			});
+			await Promise.race([
+				starting,
+				run.done.then(() => {
+					throw new Error("Dictation ended during startup");
+				}),
+			]);
+			if (run.closed) throw new Error("Dictation cancelled");
+			this.update("recording");
+		} catch (error) {
+			const failure = error instanceof Error ? error : new Error(String(error));
+			if (!run.closed) this.fail(run, failure);
+			await this.cleanup(run);
+			throw failure;
+		}
 	}
 
 	private receive(run: Run, event: unknown): void {

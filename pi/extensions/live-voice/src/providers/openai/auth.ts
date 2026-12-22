@@ -1,13 +1,10 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { PublicRealtimeAccess } from "./realtime-auth.ts";
+import type { CodexDictationAuth } from "../../voice-core/openai/transcriber.ts";
 
-export interface CodexVoiceAuth {
-	headers: Headers;
+export interface CodexVoiceAuth extends CodexDictationAuth {
 	baseUrl: string;
-	officialCodex: boolean;
 	realtime?: PublicRealtimeAccess;
-	loginFailure?(): Error;
-	env?: Record<string, string>;
 }
 
 export async function resolveCodexVoiceAuth(

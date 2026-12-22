@@ -1,4 +1,4 @@
-import { NATIVE_AUDIO_TOKEN_PATTERN } from "../native-audio/token.ts";
+import { NATIVE_AUDIO_TOKEN_PATTERN } from "../voice-core/clips/token.ts";
 
 export const LAN_VOICE_BROWSER_CLIPS_SCRIPT = String.raw`
 function createDraftClips({ draft, clips, clipTemplate, client, setStatus, updateControls }) {

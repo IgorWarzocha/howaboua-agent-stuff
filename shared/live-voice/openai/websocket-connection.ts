@@ -1,14 +1,27 @@
 import { getProxyForUrl } from "proxy-from-env";
-import {
-	DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS,
-	WEBSOCKET_MESSAGE_TOO_BIG_CLOSE_CODE,
-} from "./constants.ts";
-import type {
-	ProviderEnv,
-	WebSocketConstructorLike,
-	WebSocketLike,
-} from "./types.ts";
 
+export interface WebSocketLike {
+	readyState?: number | undefined;
+	send(data: string): void;
+	close(code?: number, reason?: string): void;
+	addEventListener(type: string, listener: (event: unknown) => void): void;
+	removeEventListener(type: string, listener: (event: unknown) => void): void;
+}
+
+interface WebSocketConstructorLike {
+	new (
+		url: string,
+		options?:
+			| { headers?: Record<string, string> | undefined }
+			| string
+			| string[],
+	): WebSocketLike;
+}
+
+type ProviderEnv = Record<string, string>;
+
+const DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS = 15_000;
+const WEBSOCKET_MESSAGE_TOO_BIG_CLOSE_CODE = 1009;
 const PROXY_ENV_KEYS = new Set([
 	"all_proxy",
 	"http_proxy",

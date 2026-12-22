@@ -1,23 +1,11 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { TransferredVoiceControls } from "../handoff-contract.ts";
-import type { AudioCallbacks, RealtimeAudio } from "../pcm-audio.ts";
+import type { PcmHandoffCapture } from "../../voice-core/pcm-handoff/departure.ts";
+import type { RealtimeAudio } from "../../voice-core/pcm-audio.ts";
 
 interface PcmHandoffState {
 	status: string;
 	muted: boolean;
 	piBusy: boolean;
-}
-
-export interface PcmHandoffCapture {
-	audio: RealtimeAudio;
-	inputMuted: boolean;
-	alternateVoice: boolean;
-	sourceActive(): boolean;
-	closed(error: Error): void;
-	release(
-		callbacks: AudioCallbacks,
-		controls: TransferredVoiceControls,
-	): Promise<void>;
 }
 
 export interface PcmHandoffController<

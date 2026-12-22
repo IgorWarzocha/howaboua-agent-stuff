@@ -1,7 +1,5 @@
 import type { OpenAIProviderConfig } from "../config-adapter.ts";
-import type { VoiceAudioDiagnostics } from "../helper-protocol.ts";
-
-export const MAX_REALTIME_SDP_BYTES = 256 * 1024;
+import type { VoiceAudioDiagnostics } from "../../../voice-core/openai/helper-protocol.ts";
 
 export type RealtimePeerEvent =
 	| { type: "state"; state: string }

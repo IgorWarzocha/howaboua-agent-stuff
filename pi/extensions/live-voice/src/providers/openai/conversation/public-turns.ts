@@ -1,4 +1,4 @@
-import { MAX_REALTIME_VOICE_INPUT_BYTES } from "../prompts.ts";
+import { MAX_REALTIME_VOICE_INPUT_BYTES } from "../../../voice-core/openai/wire.ts";
 import type { PublicRealtimeAccess } from "../realtime-auth.ts";
 import { RealtimeVoiceTurnTracker } from "../turns.ts";
 import {
@@ -7,7 +7,7 @@ import {
 	type RealtimeHandoffTarget,
 } from "./handoff.ts";
 import type { RealtimePeer } from "./peer.ts";
-import { RealtimePlayback } from "./playback.ts";
+import { RealtimePlayback } from "../../../voice-core/openai/playback.ts";
 import type { ConversationCallbacks } from "./session.ts";
 
 export const SEND_TASK_TOOL = {

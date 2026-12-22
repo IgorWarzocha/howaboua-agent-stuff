@@ -1,6 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import type { AudioCallbacks } from "../../../shared/pcm-audio.ts";
-import { audioEnvironment, audioHelperPath } from "./helper.ts";
+import type { AudioCallbacks } from "./pcm-audio.ts";
 
 interface Session {
 	process: ChildProcessWithoutNullStreams;
@@ -34,7 +33,13 @@ export class NativeAudio {
 
 	private readonly devices: { microphone?: string; speaker?: string };
 
-	constructor(devices: { microphone?: string; speaker?: string } = {}) {
+	private readonly audioHelperPath: () => string;
+
+	constructor(
+		audioHelperPath: () => string,
+		devices: { microphone?: string; speaker?: string } = {},
+	) {
+		this.audioHelperPath = audioHelperPath;
 		this.devices = devices;
 	}
 
@@ -59,7 +64,7 @@ export class NativeAudio {
 		}
 		const args = [inputDevice, outputDevice];
 		if (options.playbackOnly) args.push("--playback");
-		const child = spawn(audioHelperPath(), args, {
+		const child = spawn(this.audioHelperPath(), args, {
 			stdio: "pipe",
 			env: audioEnvironment(),
 		});
@@ -287,4 +292,27 @@ export class NativeAudio {
 			session.callbacks.onError(error);
 		}
 	}
+}
+
+/** Audio subprocesses receive platform session settings, never provider credentials. */
+export function audioEnvironment(): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {};
+	for (const key of [
+		"HOME",
+		"USERPROFILE",
+		"SystemRoot",
+		"WINDIR",
+		"TEMP",
+		"TMP",
+		"APPDATA",
+		"LOCALAPPDATA",
+		"XDG_RUNTIME_DIR",
+		"PULSE_SERVER",
+		"PULSE_COOKIE",
+		"PULSE_SOURCE",
+		"PULSE_SINK",
+		"LANG",
+	])
+		if (process.env[key] !== undefined) env[key] = process.env[key];
+	return env;
 }

@@ -1,7 +1,13 @@
-import { isBase64 } from "../../../shared/base64.ts";
+import { isBase64 } from "../base64.ts";
 import { performance } from "node:perf_hooks";
-import type { GrokSessionCallbacks } from "../session.ts";
 import { textField } from "./wire.ts";
+
+export interface GrokPlaybackCallbacks {
+	audio(pcm: Buffer): void;
+	audioDone(responseId?: string): Promise<void>;
+	status(status: string): void;
+	diagnostic?(event: Record<string, unknown>): void;
+}
 
 /** Tracks submitted PCM and render drains; turn retirement remains with the session. */
 export class GrokSessionPlayback {
@@ -9,13 +15,13 @@ export class GrokSessionPlayback {
 	private playback:
 		| { item: string; index: number; started: number; bytes: number }
 		| undefined;
-	private readonly callbacks: GrokSessionCallbacks;
+	private readonly callbacks: GrokPlaybackCallbacks;
 	private readonly send: (event: unknown) => void;
 	private readonly isClosed: () => boolean;
 	private readonly onDrained: () => void;
 	private readonly onFailure: (error: Error) => void;
 	constructor(
-		callbacks: GrokSessionCallbacks,
+		callbacks: GrokPlaybackCallbacks,
 		send: (event: unknown) => void,
 		isClosed: () => boolean,
 		onDrained: () => void,

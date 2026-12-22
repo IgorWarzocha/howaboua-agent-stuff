@@ -1,6 +1,6 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { isRecord } from "../../shared/handoff-link.ts";
+import { isRecord } from "../../voice-core/handoff-link.ts";
 import { registerContextWindowPreparation } from "../../shared/pcc-bridges.ts";
 import { PcmHandoffManager } from "../../shared/pcm-handoff/manager.ts";
 import {
@@ -8,7 +8,7 @@ import {
 	type VoiceProviderRuntime,
 	type VoiceProviderRuntimeDeps,
 } from "../../types.ts";
-import { NativeAudio } from "../grok/audio/native.ts";
+import { createNativeAudio } from "../grok/audio/helper.ts";
 import { GeminiController } from "./controller.ts";
 import { createGeminiLanBridge } from "./lan-bridge.ts";
 import { GeminiPiOutput } from "./pi-output.ts";
@@ -54,14 +54,14 @@ export function createGeminiVoiceRuntime(
 		await controller.startConversation({
 			ctx,
 			config: getConfig(ctx),
-			audio: new NativeAudio(),
+			audio: createNativeAudio(),
 		});
 	};
 	const startDictation = async (ctx: ExtensionContext) => {
 		await controller.startDictation({
 			ctx,
 			config: getConfig(ctx),
-			audio: new NativeAudio(),
+			audio: createNativeAudio(),
 			local: true,
 		});
 	};

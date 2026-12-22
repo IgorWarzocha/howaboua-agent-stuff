@@ -1,6 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { readNativeAudio } from "../native-audio/storage.ts";
-import { nativeAudioClips } from "../native-audio/token.ts";
+import { nativeAudioClips } from "../voice-core/clips/token.ts";
 import type { LanVoiceDraft } from "./draft.ts";
 import { LanVoiceRequestError } from "./http-protocol.ts";
 

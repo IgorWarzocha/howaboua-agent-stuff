@@ -4,8 +4,14 @@ import { lstat, mkdir, open, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_NATIVE_AUDIO_SECTION } from "../config/defaults.ts";
-import { isNativeAudioId, nativeAudioToken } from "./token.ts";
-import { MAX_NATIVE_AUDIO_WAV_BYTES, WAV_HEADER_BYTES } from "./wav.ts";
+import {
+	isNativeAudioId,
+	nativeAudioToken,
+} from "../voice-core/clips/token.ts";
+import {
+	MAX_NATIVE_AUDIO_WAV_BYTES,
+	WAV_HEADER_BYTES,
+} from "../voice-core/clips/wav.ts";
 
 const readFlags = constants.O_RDONLY | constants.O_NOFOLLOW;
 

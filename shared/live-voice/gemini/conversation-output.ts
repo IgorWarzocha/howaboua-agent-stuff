@@ -1,5 +1,5 @@
-import { isBase64 } from "../../shared/base64.ts";
-import { isRecord } from "../../shared/handoff-link.ts";
+import { isBase64 } from "../base64.ts";
+import { isRecord } from "../handoff-link.ts";
 
 interface GeminiOutputEffects {
 	activity(): void;

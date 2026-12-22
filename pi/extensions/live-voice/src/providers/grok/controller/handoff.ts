@@ -1,8 +1,8 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { AudioCallbacks } from "../../../shared/pcm-audio.ts";
+import type { AudioCallbacks } from "../../../voice-core/pcm-audio.ts";
 import type { GrokCall } from "../call/lifecycle.ts";
-import type { TransferredVoiceControls } from "../../../shared/handoff-contract.ts";
-import { isRecord } from "../../../shared/handoff-link.ts";
+import type { TransferredVoiceControls } from "../../../voice-core/handoff-contract.ts";
+import { isRecord } from "../../../voice-core/handoff-link.ts";
 
 interface HandoffCallbacks {
 	currentCall(): GrokCall | undefined;

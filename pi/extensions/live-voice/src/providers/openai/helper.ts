@@ -7,12 +7,12 @@ import {
 	parseVoiceHelperEvent,
 	type VoiceHelperCommand,
 	type VoiceHelperEvent,
-} from "./helper-protocol.ts";
+} from "../../voice-core/openai/helper-protocol.ts";
 
 export type {
 	VoiceHelperCommand,
 	VoiceHelperEvent,
-} from "./helper-protocol.ts";
+} from "../../voice-core/openai/helper-protocol.ts";
 
 const READY_TIMEOUT_MS = 5_000;
 const STOP_TIMEOUT_MS = 2_000;

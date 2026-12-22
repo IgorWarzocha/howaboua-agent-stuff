@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { CANCELLED, interruptible } from "../cancellation.ts";
-import { MAX_REALTIME_VOICE_INPUT_BYTES } from "../prompts.ts";
 import {
 	ApiLiveSpeech,
 	TRANSCRIPT_GRACE_MS,
@@ -11,11 +10,15 @@ import {
 	type RealtimeHandoffChannel,
 	type RealtimeHandoffTarget,
 } from "./handoff.ts";
-import { callerAudioInterval } from "./caller-audio.ts";
+import { callerAudioInterval } from "../../../voice-core/openai/caller-audio.ts";
 import type { RealtimePeer } from "./peer.ts";
-import { RealtimePlayback } from "./playback.ts";
+import { RealtimePlayback } from "../../../voice-core/openai/playback.ts";
 import type { ConversationCallbacks } from "./session.ts";
-import { remoteError, utf8Chunks } from "./wire.ts";
+import {
+	MAX_REALTIME_VOICE_INPUT_BYTES,
+	remoteError,
+	utf8Chunks,
+} from "../../../voice-core/openai/wire.ts";
 
 const CONTEXT_APPEND_CHUNK_BYTES = 500; // At most 500 tokens, even with byte fallback.
 const MAX_PENDING_DELEGATIONS = 8;

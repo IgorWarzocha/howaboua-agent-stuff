@@ -1,7 +1,10 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { TransferredVoiceControls } from "../../shared/handoff-contract.ts";
-import type { AudioCallbacks, RealtimeAudio } from "../../shared/pcm-audio.ts";
-import type { PcmHandoffCapture } from "../../shared/pcm-handoff/controller.ts";
+import type { TransferredVoiceControls } from "../../voice-core/handoff-contract.ts";
+import type {
+	AudioCallbacks,
+	RealtimeAudio,
+} from "../../voice-core/pcm-audio.ts";
+import type { PcmHandoffCapture } from "../../voice-core/pcm-handoff/departure.ts";
 
 export interface TransferableCall {
 	ctx: ExtensionContext;

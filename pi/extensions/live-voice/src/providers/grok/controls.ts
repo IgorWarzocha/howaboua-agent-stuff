@@ -1,18 +1,21 @@
+import { ActiveVoiceGuard } from "../../active-owner.ts";
+import { resolveBearer } from "./credentials.ts";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { appendDictationToEditor } from "../../shared/dictation-draft.ts";
-import { NativeAudio } from "./audio/native.ts";
-import type { RealtimeAudio } from "../../shared/pcm-audio.ts";
+import { createNativeAudio } from "./audio/helper.ts";
+import type { RealtimeAudio } from "../../voice-core/pcm-audio.ts";
 import type { GrokRealtimeConfig } from "./config.ts";
 import { GrokRealtimeController } from "./controller.ts";
-import { GrokDictationController } from "./dictation.ts";
+import { GrokDictationController } from "../../voice-core/grok/dictation.ts";
 
 /** Serializes microphone ownership across voice, dictation, local and LAN controls. */
 export class GrokControls {
 	readonly voice: GrokRealtimeController;
 	readonly dictation: GrokDictationController;
+	private readonly dictationOwnership: ActiveVoiceGuard;
 	private readonly voiceListeners = new Set<() => void>();
 	private readonly dictationListeners = new Set<() => void>();
 	private operation = Promise.resolve();
@@ -26,7 +29,12 @@ export class GrokControls {
 	constructor(pi: ExtensionAPI, getConfig: () => GrokRealtimeConfig) {
 		this.getConfig = getConfig;
 		this.voice = new GrokRealtimeController(pi);
-		this.dictation = new GrokDictationController(pi);
+		this.dictation = new GrokDictationController();
+		this.dictationOwnership = new ActiveVoiceGuard(
+			pi,
+			"Grok",
+			() => this.dictation.active,
+		);
 		this.voice.onChange = () => {
 			for (const listener of this.voiceListeners) listener();
 		};
@@ -76,7 +84,7 @@ export class GrokControls {
 			if (generation !== this.generation)
 				throw new Error("Voice startup cancelled");
 			const config = this.getConfig();
-			await this.voice.start(ctx, config, audio ?? new NativeAudio(config));
+			await this.voice.start(ctx, config, audio ?? createNativeAudio(config));
 		}).finally(() => {
 			this.pendingStarts--;
 		});
@@ -92,10 +100,12 @@ export class GrokControls {
 			const config = this.getConfig();
 			if (!audio) this.localDraft = ctx;
 			try {
-				await this.dictation.start(
-					ctx,
-					config,
-					audio ?? new NativeAudio(config),
+				await this.dictationOwnership.start(() =>
+					this.dictation.start(
+						(signal) => resolveBearer(ctx, config.access, signal),
+						config.language,
+						audio ?? createNativeAudio(config),
+					),
 				);
 			} catch (error) {
 				this.clearDraft();
@@ -144,7 +154,7 @@ export class GrokControls {
 	async dispose(): Promise<void> {
 		await this.stop();
 		this.voice.dispose();
-		this.dictation.dispose();
+		this.dictationOwnership.dispose();
 	}
 	private async stopCurrent(): Promise<void> {
 		this.clearDraft();

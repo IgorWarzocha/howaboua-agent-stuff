@@ -1,6 +1,9 @@
 import { VoiceHelperClient } from "../providers/openai/helper.ts";
 import type { VoiceConfig } from "../types.ts";
-import { MAX_NATIVE_AUDIO_PCM_BYTES, nativeAudioWav } from "./wav.ts";
+import {
+	MAX_NATIVE_AUDIO_PCM_BYTES,
+	nativeAudioWav,
+} from "../voice-core/clips/wav.ts";
 
 // The dictation helper supplies 24 kHz mono PCM without opening a network session.
 export async function startCapture(

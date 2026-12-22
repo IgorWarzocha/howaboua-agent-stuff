@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { audioEnvironment, audioHelperPath } from "./helper.ts";
+import { audioEnvironment } from "../../../voice-core/native-audio.ts";
+import { audioHelperPath } from "./helper.ts";
 
 const execute = promisify(execFile);
 

@@ -15,7 +15,7 @@ import {
 import type {
 	TransferredVoiceControls,
 	VoiceHandoffChannel,
-} from "../../shared/handoff-contract.ts";
+} from "../../voice-core/handoff-contract.ts";
 import type { OpenAIProviderConfig } from "./config-adapter.ts";
 import {
 	prepareControllerRealtimeContext,
@@ -23,7 +23,11 @@ import {
 } from "./controller/start.ts";
 import type { CodexVoiceController } from "./controller.ts";
 import { HandoffRemotePeer } from "./handoff-peer.ts";
-import { asError, isRecord, VoiceHandoffLink } from "./handoff-wire.ts";
+import {
+	asError,
+	isRecord,
+	VoiceHandoffLink,
+} from "../../voice-core/openai/handoff-wire.ts";
 import { resolveRealtimeVoiceAuth } from "./realtime-auth.ts";
 
 export interface IncomingVoiceHandoff {

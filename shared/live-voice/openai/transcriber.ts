@@ -2,10 +2,17 @@ import {
 	closeWebSocketSilently,
 	connectWebSocket,
 	extractWebSocketError,
-} from "../openai/websocket-connection.ts";
-import type { WebSocketLike } from "../openai/types.ts";
-import type { CodexVoiceAuth } from "../auth.ts";
-import { TRANSCRIPTION_MODEL } from "../openai/constants.ts";
+	type WebSocketLike,
+} from "./websocket-connection.ts";
+
+export const TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
+
+export interface CodexDictationAuth {
+	headers: Headers;
+	officialCodex: boolean;
+	loginFailure?(): Error;
+	env?: Record<string, string>;
+}
 
 const MIN_AUDIO_BYTES = 4_800;
 const COMPLETION_TIMEOUT_MS = 10_000;
@@ -48,7 +55,7 @@ export class CodexDictationTranscriber {
 		this.connector = connector;
 	}
 
-	async start(auth: CodexVoiceAuth): Promise<void> {
+	async start(auth: CodexDictationAuth): Promise<void> {
 		if (!auth.officialCodex)
 			throw new Error(
 				"Codex dictation does not support custom provider base URLs",

@@ -5,9 +5,9 @@ import {
 	type RealtimeHandoffChannel,
 	type RealtimeHandoffTarget,
 } from "./handoff.ts";
-import { CodexCallerAudio } from "./caller-audio.ts";
+import { CodexCallerAudio } from "../../../voice-core/openai/caller-audio.ts";
 import type { RealtimePeer } from "./peer.ts";
-import { RealtimePlayback } from "./playback.ts";
+import { RealtimePlayback } from "../../../voice-core/openai/playback.ts";
 import type { ConversationCallbacks } from "./session.ts";
 import {
 	realtimeEventDetails,
@@ -15,7 +15,7 @@ import {
 	remoteError,
 	transcriptItemText,
 	utf8Chunks,
-} from "./wire.ts";
+} from "../../../voice-core/openai/wire.ts";
 
 const CONTEXT_APPEND_CHUNK_BYTES = 500;
 

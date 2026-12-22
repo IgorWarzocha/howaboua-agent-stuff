@@ -1,5 +1,5 @@
-import { MAX_REALTIME_VOICE_INPUT_BYTES } from "../prompts.ts";
-import type { RealtimePlayback } from "./playback.ts";
+import { MAX_REALTIME_VOICE_INPUT_BYTES } from "../../../voice-core/openai/wire.ts";
+import type { RealtimePlayback } from "../../../voice-core/openai/playback.ts";
 import type { ConversationCallbacks } from "./session.ts";
 
 export const TRANSCRIPT_GRACE_MS = 800;

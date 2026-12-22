@@ -11,7 +11,7 @@ import {
 } from "../handoff-helpers.ts";
 import type { VoiceHandoffChannel, VoicePiEventName } from "../../types.ts";
 import { type IncomingVoiceHandoff, startVoiceArrival } from "./arrival.ts";
-import { startVoiceDeparture } from "./departure.ts";
+import { startVoiceDeparture } from "../../voice-core/pcm-handoff/departure.ts";
 import type { PcmHandoffController } from "./controller.ts";
 
 const FORWARDED_EVENTS = new Set<VoicePiEventName>([

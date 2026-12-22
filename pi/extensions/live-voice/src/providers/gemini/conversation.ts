@@ -2,22 +2,25 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { isRecord } from "../../shared/handoff-link.ts";
+import { isRecord } from "../../voice-core/handoff-link.ts";
 import { prepareContext } from "../../shared/pcm-context.ts";
-import { Pcm24To16 } from "../../shared/pcm24-to-16.ts";
+import { Pcm24To16 } from "../../voice-core/pcm24-to-16.ts";
 import { GEMINI_LIVE_MODEL } from "../../types.ts";
-import type { RealtimeAudio } from "../../shared/pcm-audio.ts";
+import type { RealtimeAudio } from "../../voice-core/pcm-audio.ts";
 import {
 	GeminiConversationContext,
 	type GeminiRuntimeConfig,
 	prepareGeminiConversation,
 	type PreparedGeminiConversation,
 } from "./conversation-context.ts";
-import { GeminiConversationOutput } from "./conversation-output.ts";
+import { GeminiConversationOutput } from "../../voice-core/gemini/conversation-output.ts";
 import { functionDeclarations, GeminiFunctions } from "./functions.ts";
-import { GeminiHangup } from "./hangup.ts";
+import { GeminiHangup } from "../../voice-core/gemini/hangup.ts";
 import { GeminiHostUpdates } from "./host-updates.ts";
-import { GeminiLiveSession, type RecoveryLoss } from "./live-session.ts";
+import {
+	GeminiLiveSession,
+	type RecoveryLoss,
+} from "../../voice-core/gemini/live-session.ts";
 import { geminiConversationConfig } from "./setup-config.ts";
 import { geminiInputTranscription } from "./transcription.ts";
 

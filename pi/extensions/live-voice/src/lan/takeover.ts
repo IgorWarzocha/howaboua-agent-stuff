@@ -1,6 +1,6 @@
 import { randomUUID, X509Certificate } from "node:crypto";
 import { get } from "node:https";
-import { isRecord } from "../shared/handoff-link.ts";
+import { isRecord } from "../voice-core/handoff-link.ts";
 import type { LanVoiceCertificate } from "./certificate.ts";
 
 export interface LanTakeoverIdentity {

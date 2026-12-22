@@ -1,3 +1,4 @@
+import { NativeAudio } from "../../../voice-core/native-audio.ts";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -22,25 +23,9 @@ export function audioHelperPath(): string {
 	return path;
 }
 
-/** Audio subprocesses receive platform session settings, never provider credentials. */
-export function audioEnvironment(): NodeJS.ProcessEnv {
-	const env: NodeJS.ProcessEnv = {};
-	for (const key of [
-		"HOME",
-		"USERPROFILE",
-		"SystemRoot",
-		"WINDIR",
-		"TEMP",
-		"TMP",
-		"APPDATA",
-		"LOCALAPPDATA",
-		"XDG_RUNTIME_DIR",
-		"PULSE_SERVER",
-		"PULSE_COOKIE",
-		"PULSE_SOURCE",
-		"PULSE_SINK",
-		"LANG",
-	])
-		if (process.env[key] !== undefined) env[key] = process.env[key];
-	return env;
+export function createNativeAudio(devices?: {
+	microphone?: string;
+	speaker?: string;
+}) {
+	return new NativeAudio(audioHelperPath, devices);
 }

@@ -2,13 +2,17 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { HandoffAudio } from "./audio.ts";
+import { HandoffAudio } from "../../voice-core/pcm-handoff/audio.ts";
 import type { PcmHandoffController } from "./controller.ts";
 import type {
 	TransferredVoiceControls,
 	VoiceHandoffChannel,
-} from "../handoff-contract.ts";
-import { asError, isRecord, VoiceHandoffLink } from "./wire.ts";
+} from "../../voice-core/handoff-contract.ts";
+import {
+	asError,
+	isRecord,
+	VoiceHandoffLink,
+} from "../../voice-core/pcm-handoff/wire.ts";
 
 export interface IncomingVoiceHandoff {
 	completion: Promise<void>;

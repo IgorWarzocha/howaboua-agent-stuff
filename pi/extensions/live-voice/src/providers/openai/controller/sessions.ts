@@ -4,16 +4,18 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { supportsNativeAudio } from "../../../native-audio/submission.ts";
 import { voiceUsageSink } from "../../../shared/usage.ts";
-import type { VoiceAudioDiagnostics } from "../helper-protocol.ts";
-import type { OpenAIProviderConfig } from "../config-adapter.ts";
+import type { VoiceAudioDiagnostics } from "../../../voice-core/openai/helper-protocol.ts";
+import {
+	type OpenAIProviderConfig,
+	realtimeRequestModel,
+} from "../config-adapter.ts";
 import type { CodexVoiceAuth } from "../auth.ts";
 import type { RealtimeInitialMessageItem } from "../context.ts";
 import type { RealtimePeer } from "../conversation/peer.ts";
 import type { RealtimeConversation } from "../conversation/session.ts";
-import type { RealtimeVoiceEventDetails } from "../conversation/wire.ts";
+import type { RealtimeVoiceEventDetails } from "../../../voice-core/openai/wire.ts";
 import type { CodexDictationSession } from "../dictation/session.ts";
 import type { RealtimeVoiceTurn } from "../turns.ts";
-import { realtimeRequestModel } from "../openai/constants.ts";
 import { observeOpenAIVoiceUsage } from "../usage.ts";
 
 interface SessionLifecycle<T> {

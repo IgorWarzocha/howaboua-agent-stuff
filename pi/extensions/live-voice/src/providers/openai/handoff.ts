@@ -3,7 +3,7 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import type { UnifiedLanControllerHandle } from "../../lan/bridge.ts";
-import type { VoiceHandoffChannel } from "../../shared/handoff-contract.ts";
+import type { VoiceHandoffChannel } from "../../voice-core/handoff-contract.ts";
 import {
 	MAX_HANDOFF_CONTINUITY_BYTES,
 	notifyAgentSettledListeners,

@@ -4,7 +4,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { ActiveVoiceGuard } from "../../active-owner.ts";
 import type { PcmHandoffController } from "../../shared/pcm-handoff/controller.ts";
-import type { RealtimeAudio } from "../../shared/pcm-audio.ts";
+import type { RealtimeAudio } from "../../voice-core/pcm-audio.ts";
 import { resolveGeminiApiKey } from "./auth.ts";
 import { GeminiConversation } from "./conversation.ts";
 import {

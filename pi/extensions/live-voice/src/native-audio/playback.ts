@@ -1,6 +1,6 @@
-import { NativeAudio } from "../providers/grok/audio/native.ts";
+import { createNativeAudio } from "../providers/grok/audio/helper.ts";
 import type { VoiceConfig } from "../types.ts";
-import { clipPcmChunks } from "./wav.ts";
+import { clipPcmChunks } from "../voice-core/clips/wav.ts";
 
 export async function playNativeAudio(
 	wav: Buffer,
@@ -8,7 +8,7 @@ export async function playNativeAudio(
 	config: VoiceConfig,
 ): Promise<void> {
 	if (signal.aborted) return;
-	const audio = new NativeAudio();
+	const audio = createNativeAudio();
 	const speaker =
 		config.provider === "grok"
 			? config.grok.speaker

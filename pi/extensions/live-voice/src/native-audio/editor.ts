@@ -5,9 +5,9 @@ import {
 	readNativeAudio,
 	removeNativeAudio,
 } from "./storage.ts";
-import { nativeAudioClips } from "./token.ts";
+import { nativeAudioClips } from "../voice-core/clips/token.ts";
 import { transcribeNativeAudio } from "./transcribe.ts";
-import { clipDurationSeconds } from "./wav.ts";
+import { clipDurationSeconds } from "../voice-core/clips/wav.ts";
 
 export async function manageNativeAudio(
 	ctx: ExtensionContext,

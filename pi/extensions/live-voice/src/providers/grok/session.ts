@@ -1,12 +1,11 @@
+import type { GrokPlaybackCallbacks } from "../../voice-core/grok/playback.ts";
 import type { GrokRealtimeConfig } from "./config.ts";
 import { VOICE_PROMPT } from "./prompt.ts";
-import { GrokSessionSocket } from "./session/socket.ts";
+import { GrokSessionSocket } from "../../voice-core/grok/socket.ts";
 import { GrokTurnSequencer } from "./session/turns.ts";
 import type { GrokToolWireDefinition } from "./tools.ts";
 
-export interface GrokSessionCallbacks {
-	audio(pcm: Buffer): void;
-	audioDone(responseId?: string): Promise<void>;
+export interface GrokSessionCallbacks extends GrokPlaybackCallbacks {
 	interrupt(): void;
 	endCall(): void;
 	transcript(role: "user" | "assistant", text: string): void;
@@ -21,10 +20,8 @@ export interface GrokSessionCallbacks {
 		args: Record<string, unknown>,
 		callId: string,
 	): Promise<unknown>;
-	status(status: string): void;
 	error(error: Error): void;
 	disconnected?(error: Error): void;
-	diagnostic?(event: Record<string, unknown>): void;
 }
 
 /** One connection activation; the sequencer owns all live turn state. */

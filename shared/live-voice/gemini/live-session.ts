@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { isRecord } from "../../shared/handoff-link.ts";
+import { isRecord } from "../handoff-link.ts";
 import { GeminiLiveConnection } from "./live-connection.ts";
 
 const HEALTHY_CONNECTION_MS = 30_000;

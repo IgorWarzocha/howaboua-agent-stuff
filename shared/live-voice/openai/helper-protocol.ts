@@ -1,6 +1,6 @@
-import { isBase64 } from "../../shared/base64.ts";
-import { MAX_CALLER_AUDIO_MS } from "./conversation/caller-audio.ts";
-import { MAX_REALTIME_SDP_BYTES } from "./conversation/peer.ts";
+import { isBase64 } from "../base64.ts";
+import { MAX_CALLER_AUDIO_MS } from "./caller-audio.ts";
+import { MAX_REALTIME_SDP_BYTES } from "./wire.ts";
 
 export type VoiceHelperCommand =
 	| { type: "list_devices" }

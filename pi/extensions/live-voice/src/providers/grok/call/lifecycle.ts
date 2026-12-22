@@ -5,7 +5,7 @@ import type {
 import type {
 	AudioCallbacks,
 	RealtimeAudio,
-} from "../../../shared/pcm-audio.ts";
+} from "../../../voice-core/pcm-audio.ts";
 import type { GrokRealtimeConfig } from "../config.ts";
 import { prepareContext } from "../../../shared/pcm-context.ts";
 import type { PreparedVoice } from "../controller.ts";

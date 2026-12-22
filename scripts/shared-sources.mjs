@@ -50,7 +50,13 @@ sharedSources.set(
 	"pi/extensions/codex-wire",
 	new Map([["shared/codex-audio", ""]]),
 );
+sharedSources.set(
+	"pi/extensions/live-voice",
+	new Map([["shared/live-voice", ""]]),
+);
 
 export function sharedTarget(dir) {
+	// Live Voice's src/shared contains authored Pi adapters, never staging output.
+	if (dir === "pi/extensions/live-voice") return "src/voice-core";
 	return dir.startsWith("roam/plugins/") ? "shared" : "src/shared";
 }
