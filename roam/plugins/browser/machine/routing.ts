@@ -9,6 +9,7 @@ import {
 	type UserBrowserConfig,
 } from "./browsers.ts";
 import { CdpClient } from "./cdp-client.ts";
+import { DialogListeners } from "./dialogs.ts";
 import { BrowserMachine, permitted, type Machine } from "./machine.ts";
 import { Tabs } from "../automation/tabs.ts";
 import { PaneTabs, type SavedTab } from "../pane/registry.ts";
@@ -18,7 +19,12 @@ export type Config = UserBrowserConfig & {
 	allowUser: boolean;
 };
 export type SavedTabs = Record<string, SavedTab[]>;
-type Route = { machine: BrowserMachine; own: Browser; user: Browser };
+type Route = {
+	machine: BrowserMachine;
+	own: Browser;
+	user: Browser;
+	dialogs?: DialogListeners;
+};
 
 export class Routing {
 	#machines: readonly Machine[] = [];
@@ -106,6 +112,9 @@ export class Routing {
 				user: userBrowser(machine, config),
 			};
 			this.#routes.set(id, route);
+			route.dialogs = new DialogListeners(this.pane(id), (profile) =>
+				this.client(id, profile),
+			);
 		}
 		route.machine.check();
 		return { ...route, config };
@@ -136,6 +145,8 @@ export class Routing {
 				client: (profile) => this.client(id, profile),
 				allowUser: () => this.resolve(id).config.allowUser,
 				pane: this.pane(id),
+				listening: async (tab, signal) =>
+					this.#routes.get(id)?.dialogs?.ready(tab, signal),
 				conversation,
 			});
 			conversations.set(conversation, tabs);
@@ -235,6 +246,7 @@ export class Routing {
 	#remove(id: MachineId) {
 		for (const tabs of this.#tabs.get(id)?.values() ?? []) tabs.stop();
 		this.#tabs.delete(id);
+		this.#routes.get(id)?.dialogs?.close();
 		this.#routes.get(id)?.machine.close();
 		this.#routes.delete(id);
 		const pane = this.#panes.get(id);

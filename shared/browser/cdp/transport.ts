@@ -126,8 +126,9 @@ export class CdpTransport implements CdpConnection {
 			});
 			signal?.addEventListener("abort", abort, { once: true });
 			try {
+				// Frames inside the page have sessions of their own.
 				const wireSession =
-					this.#options.targetId === undefined ? sessionId : undefined;
+					sessionId === this.#options.targetId ? undefined : sessionId;
 				this.#channel.send(
 					JSON.stringify({ id, method, params, sessionId: wireSession }),
 				);
@@ -180,10 +181,9 @@ export class CdpTransport implements CdpConnection {
 			return;
 		}
 		const sessionId =
-			this.#options.targetId ??
-			(typeof message["sessionId"] === "string"
+			typeof message["sessionId"] === "string"
 				? message["sessionId"]
-				: undefined);
+				: this.#options.targetId;
 		if (
 			method === "Target.detachedFromTarget" &&
 			typeof params["sessionId"] === "string"

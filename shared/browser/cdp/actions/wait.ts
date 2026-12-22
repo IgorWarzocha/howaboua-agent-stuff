@@ -1,12 +1,17 @@
 import { sleep } from "../timing.ts";
 import { evaluate } from "../evaluate.ts";
+import { listFrames } from "../frames.ts";
 import type { CdpConnection } from "../types.ts";
 import { errorMessage } from "../types.ts";
 
-export type WaitCondition =
+export type WaitCondition = (
 	| { selector: string }
 	| { text: string }
-	| { url_includes: string };
+	| { url_includes: string }
+) & {
+	/** Waits for it to go away instead. */
+	gone?: boolean | undefined;
+};
 
 const POLL_INTERVAL_MS = 100;
 const SUMMARY_LENGTH = 120;
@@ -20,26 +25,34 @@ const NAVIGATION_CONTEXT_ERRORS = [
 function conditionDetails(condition: WaitCondition): {
 	expression: string;
 	label: string;
-	matched: string;
 } {
+	// Frames from the same site are part of the page to whoever reads it.
+	const anywhere = (test: string) =>
+		`(function any(document) {
+			if (${test}) return true;
+			return [...document.querySelectorAll('iframe')].some(frame => {
+				try { return !!frame.contentDocument && any(frame.contentDocument); } catch { return false; }
+			});
+		})(document)`;
 	if ("selector" in condition) {
 		return {
-			expression: `document.querySelector(${JSON.stringify(condition.selector)}) !== null`,
+			expression: anywhere(
+				`document.querySelector(${JSON.stringify(condition.selector)})`,
+			),
 			label: `selector ${summary(condition.selector)}`,
-			matched: `Matched selector ${summary(condition.selector)}`,
 		};
 	}
 	if ("text" in condition) {
 		return {
-			expression: `document.body?.innerText.includes(${JSON.stringify(condition.text)}) ?? false`,
+			expression: anywhere(
+				`document.body?.innerText.includes(${JSON.stringify(condition.text)})`,
+			),
 			label: `text ${summary(condition.text)}`,
-			matched: `Matched text ${summary(condition.text)}`,
 		};
 	}
 	return {
 		expression: `location.href.includes(${JSON.stringify(condition.url_includes)})`,
 		label: `URL containing ${summary(condition.url_includes)}`,
-		matched: `Matched URL containing ${summary(condition.url_includes)}`,
 	};
 }
 
@@ -65,9 +78,29 @@ export async function waitForCondition(
 	signal?: AbortSignal,
 ): Promise<string> {
 	const details = conditionDetails(condition);
+	const gone = condition.gone === true;
 	const timeoutError = new Error(
-		`Timed out after ${timeoutMs}ms waiting for ${details.label}`,
+		`Timed out after ${timeoutMs}ms waiting for ${details.label}` +
+			(gone ? " to go away" : ""),
 	);
+	const present = async (abort: AbortSignal) => {
+		if (await evaluate(cdp, sessionId, details.expression, abort)) return true;
+		if ("url_includes" in condition) return false;
+		const sessions = new Set(
+			(await listFrames(cdp, sessionId, abort)).map((frame) => frame.sessionId),
+		);
+		sessions.delete(sessionId);
+		for (const session of sessions)
+			if (
+				await evaluate(cdp, session, details.expression, abort).catch(() => {
+					// The frame went away while we looked.
+					abort.throwIfAborted();
+					return false;
+				})
+			)
+				return true;
+		return false;
+	};
 	const deadline = Date.now() + timeoutMs;
 	const controller = new AbortController();
 	let timedOut = false;
@@ -87,16 +120,8 @@ export async function waitForCondition(
 	try {
 		while (Date.now() < deadline) {
 			try {
-				const matched = await evaluate(
-					cdp,
-					sessionId,
-					details.expression,
-					controller.signal,
-				);
-				if (matched === true) return details.matched;
-				if (matched !== false) {
-					throw new Error("Wait condition returned a non-boolean result");
-				}
+				if ((await present(controller.signal)) !== gone)
+					return (gone ? "Gone: " : "Found ") + details.label;
 			} catch (error) {
 				if (controller.signal.aborted) throw controller.signal.reason;
 				if (!isNavigationContextError(error)) throw error;

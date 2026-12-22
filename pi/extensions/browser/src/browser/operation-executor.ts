@@ -56,7 +56,7 @@ export class BrowserOperationExecutor {
 						op.action === "screenshot" ? "foreground" : "background",
 					),
 				output: (value) => value,
-				text: (ref_id, key, value) => limitedText({ ref_id }, key, value),
+				text: limitedText,
 				read: (handle, offset) => readCachedResult({ handle, offset }),
 				discard: discardCachedResult,
 				format: "png",

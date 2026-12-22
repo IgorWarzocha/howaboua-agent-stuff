@@ -235,6 +235,51 @@
 	background: var(--semantic-color-background-canvas);
 	touch-action: none;
 }
+.page {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+}
+.question {
+	position: absolute;
+	z-index: 3;
+	top: 12px;
+	inset-inline: 12px;
+	max-width: 400px;
+	max-height: calc(100% - 24px);
+	box-sizing: border-box;
+	margin: 0 auto;
+	padding: 14px 16px;
+	overflow: auto;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 12px;
+	background: var(--semantic-color-background-canvas);
+	box-shadow: 0 8px 28px rgb(0 0 0 / 28%);
+	font-size: 13px;
+}
+.question p {
+	margin: 6px 0 12px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.question input {
+	width: 100%;
+	box-sizing: border-box;
+	margin-bottom: 12px;
+	padding: 7px 10px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 8px;
+	background: var(--surface);
+	color: inherit;
+	font: inherit;
+}
+.question div {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
 .viewport:focus-visible {
 	outline: 2px solid var(--semantic-color-border-secondary);
 	outline-offset: -2px;

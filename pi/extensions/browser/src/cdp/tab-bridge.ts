@@ -1,7 +1,8 @@
 import type { ActiveTab } from "../shared/browser/execute-operation.js";
 import type { CdpTransport } from "../shared/cdp/transport.js";
 import { SerialQueue, waitForTurn } from "../shared/cdp/serial.js";
-import type { CdpConnection, ElementRefs } from "../shared/cdp/types.js";
+import { ElementRefs } from "../shared/cdp/refs.js";
+import type { CdpConnection } from "../shared/cdp/types.js";
 import { asRecord } from "../shared/cdp/types.js";
 
 const TAB_IDLE_MS = 20 * 60 * 1_000;
@@ -14,12 +15,14 @@ function recordField(value: unknown, key: string): unknown {
 }
 
 export class TabBridge {
-	readonly elementRefs: ElementRefs = new Map();
+	readonly elementRefs = new ElementRefs();
 	readonly targetId: string;
 	readonly cdp: CdpTransport;
 	readonly sessionId: string;
 	private readonly tabCdp: CdpConnection;
 	private readonly queue = new SerialQueue();
+	/** Listeners on the shared connection, which outlives the tab. */
+	private readonly listeners = new Set<() => void>();
 	private idleTimer: ReturnType<typeof setTimeout> | undefined;
 	private closed = false;
 	private backgroundRendering: boolean | undefined = false;
@@ -41,10 +44,16 @@ export class TabBridge {
 		this.tabCdp = {
 			send: (method, params, commandSessionId, signal) =>
 				cdp.send(method, params, commandSessionId, signal),
-			onEvent: (method, handler) =>
-				cdp.onEvent(method, (params, eventSessionId) => {
-					if (eventSessionId === sessionId) handler(params, eventSessionId);
-				}),
+			// Cross-site frames report under sessions of their own. Listeners
+			// check whose event it is.
+			onEvent: (method, handler) => {
+				const off = cdp.onEvent(method, handler);
+				this.listeners.add(off);
+				return () => {
+					this.listeners.delete(off);
+					off();
+				};
+			},
 			waitForEvent: (method, timeout, signal, eventSessionId) =>
 				cdp.waitForEvent(method, timeout, signal, eventSessionId ?? sessionId),
 		};
@@ -136,6 +145,8 @@ export class TabBridge {
 		this.offDestroyed();
 		this.offDetached();
 		this.offClose();
+		for (const off of this.listeners) off();
+		this.listeners.clear();
 		this.elementRefs.clear();
 		if (detach) {
 			void this.cdp

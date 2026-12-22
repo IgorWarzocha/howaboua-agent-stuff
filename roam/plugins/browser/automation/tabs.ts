@@ -2,7 +2,7 @@ import type { AgentPresence, Profile } from "../contract.ts";
 import type { CdpClient, CdpTarget } from "../machine/cdp-client.ts";
 import { SerialQueue } from "../shared/cdp/serial.ts";
 import { Results } from "./results.ts";
-import type { ElementRefs } from "../shared/cdp/types.ts";
+import { ElementRefs } from "../shared/cdp/refs.ts";
 import { assertOpenUrl, waitForOpenedTarget } from "../shared/cdp/pages.ts";
 
 import type { PaneTabs } from "../pane/registry.ts";
@@ -12,6 +12,8 @@ type Endpoint = {
 	client: (profile: Profile) => CdpClient;
 	allowUser: () => boolean;
 	pane: PaneTabs;
+	/** Resolves once a dialog in the tab would be heard. */
+	listening: (tab: string, signal: AbortSignal) => Promise<void>;
 	conversation: string;
 };
 const OPEN_TIMEOUT_MS = 15_000;
@@ -263,6 +265,8 @@ export class Tabs {
 		await client.attach(target, signal);
 		signal.throwIfAborted();
 		this.#enter(target, this.profile(ref), action);
+		await this.#endpoint.listening(ref, signal);
+		const dialog = await this.#endpoint.pane.dismiss(ref);
 		if (render && this.#owned.has(ref))
 			await client.send(
 				"Emulation.setFocusEmulationEnabled",
@@ -271,9 +275,9 @@ export class Tabs {
 			);
 		let elements = this.#elements.get(ref);
 		if (!elements) {
-			elements = new Map();
+			elements = new ElementRefs();
 			this.#elements.set(ref, elements);
 		}
-		return elements;
+		return { elements, dialogs: dialog ? [dialog] : [] };
 	}
 }

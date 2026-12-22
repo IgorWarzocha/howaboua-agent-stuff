@@ -1,13 +1,24 @@
-import type { AgentPresence, BrowserTab, Profile } from "../contract.ts";
+import type {
+	AgentPresence,
+	BrowserTab,
+	PageDialog,
+	Profile,
+} from "../contract.ts";
 import type { CdpClient, CdpTarget } from "../machine/cdp-client.ts";
+import { describeDialog } from "../shared/cdp/effects.ts";
 
 /** An agent doing other work for this long has left the browser. */
 const AWAY_MS = 90_000;
 /** Long enough to read what it just did. */
 const LINGER_MS = 900;
 type Page = Pick<CdpTarget, "id" | "title" | "url">;
+/** A dialog a page is showing, and how to answer it. */
+export type OpenDialog = PageDialog & {
+	answer: (accept: boolean, text?: string) => Promise<unknown>;
+};
 type Tab = {
 	page: Page;
+	dialog: OpenDialog | undefined;
 	order: number;
 	profile: Profile;
 	/** The private space it lives in, which goes with its last tab. */
@@ -82,6 +93,7 @@ export class PaneTabs {
 				request,
 				profile,
 				visited,
+				dialog,
 			}) => {
 				const agents = this.#in(id);
 				return {
@@ -92,6 +104,15 @@ export class PaneTabs {
 					request,
 					profile,
 					visited,
+					// An agent at work answers its own.
+					dialog:
+						dialog && !this.acting(id)
+							? {
+									type: dialog.type,
+									message: dialog.message,
+									value: dialog.value,
+								}
+							: null,
 					agents: agents.map(([, { name }]) => name),
 					arrived: Math.max(
 						0,
@@ -145,6 +166,7 @@ export class PaneTabs {
 		if (!tab) {
 			tab = {
 				page,
+				dialog: undefined,
 				order: this.#order(),
 				profile,
 				context,
@@ -238,6 +260,40 @@ export class PaneTabs {
 	release(key: Viewer) {
 		for (const [id, tab] of this.#tabs)
 			if (tab.owner === key) this.takeover(id, key, false);
+	}
+
+	dialog(id: string, dialog: OpenDialog | undefined) {
+		const tab = this.#tabs.get(id);
+		if (!tab || tab.dialog === dialog) return;
+		tab.dialog = dialog;
+		this.#notify();
+	}
+	/** Runs until `action` ends or the page asks something, which holds the action up. */
+	async untilDialog(id: string, action: () => Promise<unknown>) {
+		const asks = () => !!this.#tabs.get(id)?.dialog;
+		if (asks()) return;
+		const opened = Promise.withResolvers<void>();
+		const stop = this.watch(() => {
+			if (asks()) opened.resolve();
+		});
+		try {
+			await Promise.race([action(), opened.promise]);
+		} finally {
+			stop();
+		}
+	}
+	async answer(id: string, key: Viewer, accept: boolean, text?: string) {
+		const { owner, dialog } = this.#require(id);
+		if (owner && owner !== key)
+			throw new Error(owner.name + " controls this tab");
+		await dialog?.answer(accept, text);
+	}
+	/** Clears a dialog an agent finds in its way, and says what it was. */
+	async dismiss(id: string) {
+		const dialog = this.#tabs.get(id)?.dialog;
+		if (!dialog) return undefined;
+		await dialog.answer(dialog.type === "alert");
+		return describeDialog(dialog, false);
 	}
 
 	/** Someone is looking at the tab, so an agent should move at a pace they can follow. */

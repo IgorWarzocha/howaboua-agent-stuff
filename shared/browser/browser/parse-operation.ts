@@ -1,4 +1,8 @@
+import type { ElementTarget } from "../cdp/actions/element.ts";
 import { parseKeyChord } from "../cdp/actions/key.ts";
+import { HISTORY_MOVES } from "../cdp/actions/page.ts";
+import { SCROLL_DIRECTIONS } from "../cdp/actions/scroll.ts";
+import type { DialogAnswer } from "../cdp/effects.ts";
 import type { SnapshotResponseLength } from "../cdp/snapshot-contract.ts";
 import {
 	BROWSER_ACTIONS,
@@ -16,17 +20,27 @@ const ACTION_FIELDS: Record<BrowserAction, ReadonlySet<string>> = {
 	show: fields("ref_id"),
 	close: fields("ref_id"),
 	find: fields("ref_id", "pattern", "lineno"),
-	click: fields("ref_id", "id", "selector", "x", "y"),
-	type: fields("ref_id", "id", "text"),
-	fill: fields("ref_id", "id", "selector", "value"),
-	press: fields("ref_id", "key"),
-	wait: fields("ref_id", "selector", "text", "url_includes", "timeout_ms"),
+	click: fields("ref_id", "id", "selector", "x", "y", "accept_dialog"),
+	type: fields("ref_id", "id", "text", "accept_dialog"),
+	fill: fields("ref_id", "id", "selector", "value", "accept_dialog"),
+	press: fields("ref_id", "key", "accept_dialog"),
+	hover: fields("ref_id", "id", "selector"),
+	scroll: fields("ref_id", "to", "id", "selector"),
+	upload: fields("ref_id", "id", "selector", "files", "accept_dialog"),
+	wait: fields(
+		"ref_id",
+		"selector",
+		"text",
+		"url_includes",
+		"gone",
+		"timeout_ms",
+	),
 	screenshot: fields("ref_id", "id", "selector"),
 	html: fields("ref_id", "id", "selector"),
-	navigate: fields("ref_id", "url"),
-	evaluate: fields("ref_id", "expression"),
+	navigate: fields("ref_id", "url", "go", "accept_dialog"),
+	evaluate: fields("ref_id", "expression", "accept_dialog"),
 	network: fields("ref_id"),
-	load_all: fields("ref_id", "selector", "interval_ms"),
+	load_all: fields("ref_id", "selector", "interval_ms", "accept_dialog"),
 	raw: fields("ref_id", "method", "params"),
 	read_result: fields("handle", "offset"),
 	discard_result: fields("handle"),
@@ -78,6 +92,34 @@ function elementId(value: unknown): number | undefined {
 		throw new Error("id must be a positive integer from open/find");
 	}
 	return Number(value);
+}
+
+function elementTarget(
+	value: Record<string, unknown>,
+	action: BrowserAction,
+): ElementTarget {
+	const id = elementId(value["id"]);
+	const selector = optionalString(value["selector"], "selector");
+	if (id !== undefined && selector === undefined) return { id };
+	if (selector !== undefined && id === undefined) return { selector };
+	throw new Error(action + " requires exactly one of id or selector");
+}
+
+function dialogAnswer(value: unknown): { accept_dialog?: DialogAnswer } {
+	if (value === undefined) return {};
+	if (typeof value !== "boolean" && typeof value !== "string")
+		throw new Error("accept_dialog must be a boolean or the text to answer");
+	return { accept_dialog: value };
+}
+
+function oneOf<const T extends string>(
+	value: unknown,
+	allowed: readonly T[],
+	field: string,
+): T {
+	const found = allowed.find((one) => one === value);
+	if (!found) throw new Error(`${field} must be one of: ${allowed.join(", ")}`);
+	return found;
 }
 
 function responseLength(value: unknown): SnapshotResponseLength {
@@ -168,13 +210,49 @@ export function parseBrowserOperation(value: unknown): BrowserOperation {
 	}
 
 	const refId = requiredRef(value["ref_id"], action);
+	const answer = dialogAnswer(value["accept_dialog"]);
 	if (action === "network" || action === "show" || action === "close")
 		return { action, ref_id: refId };
 	if (action === "navigate") {
+		const url = optionalString(value["url"], "url");
+		if (Boolean(url) === (value["go"] !== undefined))
+			throw new Error("navigate requires exactly one of url or go");
+		return url
+			? { action, ref_id: refId, url, ...answer }
+			: {
+					action,
+					ref_id: refId,
+					go: oneOf(value["go"], HISTORY_MOVES, "go"),
+					...answer,
+				};
+	}
+	if (action === "hover")
+		return { action, ref_id: refId, ...elementTarget(value, action) };
+	if (action === "scroll") {
+		if (value["to"] === undefined)
+			return { action, ref_id: refId, ...elementTarget(value, action) };
+		if (value["id"] !== undefined || value["selector"] !== undefined)
+			throw new Error("scroll requires exactly one of to, id or selector");
 		return {
 			action,
 			ref_id: refId,
-			url: requiredString(value["url"], "url"),
+			to: oneOf(value["to"], SCROLL_DIRECTIONS, "to"),
+		};
+	}
+	if (action === "upload") {
+		const files = value["files"];
+		if (
+			!Array.isArray(files) ||
+			!files.length ||
+			!files.every((file) => typeof file === "string" && file.trim())
+		)
+			throw new Error("files must be a non-empty array of absolute paths");
+		return {
+			action,
+			ref_id: refId,
+			...elementTarget(value, action),
+			files,
+			...answer,
 		};
 	}
 	if (action === "evaluate") {
@@ -182,6 +260,7 @@ export function parseBrowserOperation(value: unknown): BrowserOperation {
 			action,
 			ref_id: refId,
 			expression: requiredString(value["expression"], "expression"),
+			...answer,
 		};
 	}
 	if (action === "click") {
@@ -211,10 +290,10 @@ export function parseBrowserOperation(value: unknown): BrowserOperation {
 		) {
 			throw new Error("click requires exactly one of id, selector, or x+y");
 		}
-		if (id !== undefined) return { action, ref_id: refId, id };
-		if (selector) return { action, ref_id: refId, selector };
+		if (id !== undefined) return { action, ref_id: refId, id, ...answer };
+		if (selector) return { action, ref_id: refId, selector, ...answer };
 		if (coordinates) {
-			return { action, ref_id: refId, ...coordinates };
+			return { action, ref_id: refId, ...coordinates, ...answer };
 		}
 		throw new Error("click requires id, selector, or x+y");
 	}
@@ -228,6 +307,7 @@ export function parseBrowserOperation(value: unknown): BrowserOperation {
 			ref_id: refId,
 			...(id === undefined ? {} : { id }),
 			text: value["text"],
+			...answer,
 		};
 	}
 	if (action === "screenshot" || action === "html") {
@@ -244,24 +324,17 @@ export function parseBrowserOperation(value: unknown): BrowserOperation {
 		};
 	}
 	if (action === "fill") {
-		const id = elementId(value["id"]);
-		const selector = optionalString(value["selector"], "selector");
-		if (Number(id !== undefined) + Number(selector !== undefined) !== 1) {
-			throw new Error("fill requires exactly one of id or selector");
-		}
+		const target = elementTarget(value, action);
 		const fillValue = value["value"];
 		if (typeof fillValue !== "string" && typeof fillValue !== "boolean") {
 			throw new Error("value must be text or a boolean for checkbox/radio");
 		}
-		if (id !== undefined)
-			return { action, ref_id: refId, id, value: fillValue };
-		if (selector) return { action, ref_id: refId, selector, value: fillValue };
-		throw new Error("fill requires id or selector");
+		return { action, ref_id: refId, ...target, value: fillValue, ...answer };
 	}
 	if (action === "press") {
 		const key = requiredString(value["key"], "key");
 		parseKeyChord(key);
-		return { action, ref_id: refId, key };
+		return { action, ref_id: refId, key, ...answer };
 	}
 	if (action === "wait") {
 		const conditions = ["selector", "text", "url_includes"] as const;
@@ -284,10 +357,14 @@ export function parseBrowserOperation(value: unknown): BrowserOperation {
 		) {
 			throw new Error("timeout_ms must be an integer from 1 to 60000");
 		}
+		const gone = value["gone"];
+		if (gone !== undefined && typeof gone !== "boolean")
+			throw new Error("gone must be a boolean");
 		const base = {
 			action,
 			ref_id: refId,
 			timeout_ms: Number(timeout),
+			...(gone === true && { gone }),
 		} as const;
 		if (field === "selector") return { ...base, selector: match };
 		if (field === "text") return { ...base, text: match };
@@ -307,6 +384,7 @@ export function parseBrowserOperation(value: unknown): BrowserOperation {
 			ref_id: refId,
 			selector: requiredString(value["selector"], "selector"),
 			interval_ms: Number(interval),
+			...answer,
 		};
 	}
 	if (action === "raw") {

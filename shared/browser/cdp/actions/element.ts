@@ -1,242 +1,283 @@
+import { type Frame, frameOwner, listFrames } from "../frames.ts";
+import type { ElementRefs } from "../refs.ts";
 import { sleep } from "../timing.ts";
-import { positiveInteger } from "../snapshot-contract.ts";
-import type { CdpConnection, ElementRefs } from "../types.ts";
-import { asRecord } from "../types.ts";
+import { asRecord, type CdpConnection } from "../types.ts";
 
-export interface ElementPoint {
-	x: number;
-	y: number;
-	tag: string;
-	text: string;
+/** An element by its number from the last read, or by a CSS selector in the page. */
+export type ElementTarget =
+	| { id: number; selector?: undefined }
+	| { selector: string; id?: undefined };
+
+/** An element while an action holds on to it. */
+export interface Element {
+	/** The session that can see inside its document. */
+	sessionId: string;
+	objectId: string;
+	/** Set when it is inside an embedded frame. */
+	frame?: Frame | undefined;
+	label: string;
 }
 
-export interface ScreenshotClip {
+export interface Point {
 	x: number;
 	y: number;
-	width: number;
-	height: number;
-	scale: number;
 }
 
-export function requireElementRef(
-	elementRefs: ElementRefs,
-	id: number | string,
-): { id: number; backendNodeId: number } {
-	const parsed = positiveInteger(id, "element id");
-	const backendNodeId = elementRefs.get(parsed);
-	if (!backendNodeId) {
+/** Calls `declaration` with the element as `this`. */
+export async function callOn(
+	cdp: CdpConnection,
+	{ sessionId, objectId }: Pick<Element, "sessionId" | "objectId">,
+	declaration: string,
+	args: unknown[] = [],
+	signal?: AbortSignal,
+): Promise<unknown> {
+	const response = asRecord(
+		await cdp.send(
+			"Runtime.callFunctionOn",
+			{
+				objectId,
+				functionDeclaration: declaration,
+				arguments: args.map((value) => ({ value })),
+				returnByValue: true,
+			},
+			sessionId,
+			signal,
+		),
+		"element response",
+	);
+	if (response["exceptionDetails"]) {
+		const details = asRecord(response["exceptionDetails"]);
+		const { description } = asRecord(details["exception"] ?? {});
 		throw new Error(
-			`Unknown element id ${id}; run open again and use a current element id`,
+			typeof description === "string"
+				? (description.split("\n")[0] ?? "").replace(/^Error: /, "")
+				: "The page refused the action; run open to inspect the element",
 		);
 	}
-	return { id: parsed, backendNodeId };
+	return asRecord(response["result"], "element result")["value"];
 }
 
-async function resolveBackendObject(
+async function resolve(
 	cdp: CdpConnection,
-	sessionId: string,
-	backendNodeId: number,
+	page: string,
+	refs: ElementRefs,
+	target: ElementTarget,
 	signal?: AbortSignal,
-): Promise<string> {
-	const response = asRecord(
-		await cdp.send("DOM.resolveNode", { backendNodeId }, sessionId, signal),
-		"DOM.resolveNode response",
-	);
-	const object = asRecord(response["object"], "resolved DOM object");
-	if (typeof object["objectId"] !== "string") {
-		throw new Error("Element is no longer available; run open again");
+): Promise<Element> {
+	if (target.selector !== undefined) {
+		const { selector } = target;
+		const response = asRecord(
+			await cdp.send(
+				"Runtime.evaluate",
+				{
+					expression: `(() => {
+						const selector = ${JSON.stringify(selector)};
+						const matches = document.querySelectorAll(selector);
+						if (matches.length === 0) throw new Error('Element not found: ' + selector);
+						if (matches.length > 1) throw new Error(
+							'Selector matched ' + matches.length + ' elements: ' + selector
+						);
+						return matches[0];
+					})()`,
+				},
+				page,
+				signal,
+			),
+			"selector response",
+		);
+		if (response["exceptionDetails"]) {
+			const { exception } = asRecord(response["exceptionDetails"]);
+			const { description } = asRecord(exception ?? {});
+			throw new Error(
+				typeof description === "string"
+					? (description.split("\n")[0] ?? "").replace(/^Error: /, "")
+					: "Could not select " + selector,
+			);
+		}
+		const { objectId } = asRecord(response["result"], "selector result");
+		if (typeof objectId !== "string")
+			throw new Error("Element is no longer available: " + selector);
+		return { sessionId: page, objectId, label: selector };
 	}
-	return object["objectId"];
+	const { id, backendNodeId, loaderId } = refs.require(target.id);
+	const frame = (await listFrames(cdp, page, signal)).find(
+		(frame) => frame.loaderId === loaderId,
+	);
+	if (!frame)
+		throw new Error(
+			"The page has changed since you read it; run open again for current elements",
+		);
+	let object: Record<string, unknown>;
+	try {
+		object = asRecord(
+			asRecord(
+				await cdp.send(
+					"DOM.resolveNode",
+					{ backendNodeId },
+					frame.sessionId,
+					signal,
+				),
+			)["object"],
+		);
+	} catch (error) {
+		signal?.throwIfAborted();
+		throw new Error(`Element ${id} left the page; run open again`, {
+			cause: error,
+		});
+	}
+	return {
+		sessionId: frame.sessionId,
+		objectId: String(object["objectId"]),
+		label: "element " + id,
+		...(frame.parent && { frame }),
+	};
 }
 
-export async function withBackendObject<T>(
+export async function withElement<T>(
 	cdp: CdpConnection,
-	sessionId: string,
-	backendNodeId: number,
-	action: (objectId: string) => Promise<T>,
+	page: string,
+	refs: ElementRefs,
+	target: ElementTarget,
+	action: (element: Element) => Promise<T>,
 	signal?: AbortSignal,
 ): Promise<T> {
-	const objectId = await resolveBackendObject(
-		cdp,
-		sessionId,
-		backendNodeId,
-		signal,
-	);
+	const element = await resolve(cdp, page, refs, target, signal);
 	try {
-		return await action(objectId);
+		return await action(element);
 	} finally {
 		await cdp
-			.send("Runtime.releaseObject", { objectId }, sessionId, undefined)
+			.send(
+				"Runtime.releaseObject",
+				{ objectId: element.objectId },
+				element.sessionId,
+			)
 			.catch(() => undefined);
 	}
 }
 
-async function scrollObjectIntoView(
-	cdp: CdpConnection,
-	sessionId: string,
-	objectId: string,
-	signal?: AbortSignal,
-): Promise<void> {
-	await cdp.send(
-		"Runtime.callFunctionOn",
-		{
-			objectId,
-			functionDeclaration:
-				'function() { this.scrollIntoView({block: "center", inline: "center"}); }',
-		},
-		sessionId,
-		signal,
-	);
-	await sleep(50, signal);
-}
-
-export async function scrollBackendIntoView(
-	cdp: CdpConnection,
-	sessionId: string,
-	backendNodeId: number,
-	signal?: AbortSignal,
-): Promise<void> {
-	await withBackendObject(
-		cdp,
-		sessionId,
-		backendNodeId,
-		(objectId) => scrollObjectIntoView(cdp, sessionId, objectId, signal),
-		signal,
-	);
-}
-
-export async function objectCenter(
-	cdp: CdpConnection,
-	sessionId: string,
-	objectId: string,
-	scroll = true,
-	signal?: AbortSignal,
-): Promise<ElementPoint> {
-	if (scroll) {
-		await scrollObjectIntoView(cdp, sessionId, objectId, signal);
+// Runs in the page. A person would aim at whatever is visible: any line of a
+// wrapped link, or the label drawn in place of a hidden checkbox.
+const FIND_POINT = `function(scroll) {
+	const fail = error => ({ ok: false, error });
+	if (!this.isConnected) return fail('Element is no longer available; run open again');
+	const document = this.ownerDocument, view = document.defaultView;
+	if (view.innerWidth <= 0 || view.innerHeight <= 0)
+		return fail('Browser viewport is ' + view.innerWidth + 'x' + view.innerHeight + '; restore or resize its window, then retry');
+	if (this.matches(':disabled') || this.getAttribute('aria-disabled') === 'true') return fail('Element is disabled');
+	if (this.closest('[inert]')) return fail('Element is inert, probably behind a dialog');
+	const targets = [this, ...(this.labels || [])];
+	const boxes = el => {
+		const style = view.getComputedStyle(el);
+		if (style.visibility !== 'visible' || style.pointerEvents === 'none') return [];
+		if (Number(style.opacity) === 0 && !el.matches('input, select')) return [];
+		return [...el.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+	};
+	const visible = targets.filter(el => boxes(el).length);
+	if (!visible.length) return fail('Element is not visible');
+	if (scroll) visible[visible.length - 1].scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+	const root = this.getRootNode();
+	const at = (x, y) => (root.elementFromPoint ? root : document).elementFromPoint(x, y);
+	let blocker;
+	for (const el of visible) for (const r of boxes(el)) for (const [fx, fy] of [[.5, .5], [.15, .5], [.85, .5], [.5, .15], [.5, .85]]) {
+		const x = r.left + r.width * fx, y = r.top + r.height * fy;
+		if (x < 0 || y < 0 || x >= view.innerWidth || y >= view.innerHeight) continue;
+		const hit = at(x, y);
+		if (hit && targets.some(t => t === hit || t.contains(hit)) || hit?.closest?.('label')?.control === this) return { ok: true, x, y };
+		blocker ??= hit;
 	}
-	const response = await cdp.send(
-		"Runtime.callFunctionOn",
-		{
-			objectId,
-			functionDeclaration: `function() {
-						if (!this.isConnected) {
-							return { ok: false, error: 'Element is no longer available; run open again' };
-						}
-						const view = this.ownerDocument.defaultView;
-						if (view && (view.innerWidth <= 0 || view.innerHeight <= 0)) {
-							return { ok: false, error: 'Browser viewport is ' + view.innerWidth + 'x' + view.innerHeight + '; restore or resize its window, then retry' };
-						}
-						const rect = this.getBoundingClientRect();
-						const style = getComputedStyle(this);
-						const disabled = this.matches(':disabled') ||
-							this.getAttribute('aria-disabled') === 'true';
-						const hidden = rect.width <= 0 || rect.height <= 0 ||
-							style.display === 'none' || style.visibility === 'hidden' ||
-							style.visibility === 'collapse' || style.pointerEvents === 'none' ||
-							Number(style.opacity) === 0 || this.closest('[inert]') !== null;
-						if (hidden) return { ok: false, error: 'Element is not visible or interactable' };
-						if (disabled) return { ok: false, error: 'Element is disabled' };
-						const x = rect.left + rect.width / 2;
-						const y = rect.top + rect.height / 2;
-						const root = this.getRootNode();
-						const hit = root && typeof root.elementFromPoint === 'function'
-							? root.elementFromPoint(x, y)
-							: this.ownerDocument.elementFromPoint(x, y);
-						if (!hit || (hit !== this && !this.contains(hit))) {
-							const blocker = hit ? '<' + hit.tagName.toLowerCase() + '>' : 'no element';
-							return { ok: false, error: 'Element center is covered by ' + blocker };
-						}
-						return {
-							ok: true,
-							x,
-							y,
-							tag: this.tagName,
-							text: (this.textContent || '').trim().substring(0, 80)
-						};
-					}`,
-			returnByValue: true,
-		},
-		sessionId,
-		signal,
+	if (!blocker) return fail('Element is outside the visible page');
+	const says = (blocker.innerText || blocker.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
+	return fail('Element is covered by <' + blocker.tagName.toLowerCase() + '>' + (says ? ' "' + says + '"' : ''));
+}`;
+
+function point(value: unknown): Point {
+	const found = asRecord(value, "element position");
+	if (found["ok"] !== true)
+		throw new Error(String(found["error"] ?? "Element has no clickable area"));
+	return { x: Number(found["x"]), y: Number(found["y"]) };
+}
+
+/** Moves a point from a frame to the page around it, if nothing there is in the way. */
+async function outOfFrame(
+	cdp: CdpConnection,
+	frame: Frame,
+	{ x, y }: Point,
+	signal?: AbortSignal,
+): Promise<Point> {
+	const { parent } = frame;
+	if (!parent) return { x, y };
+	const { object } = asRecord(
+		await cdp.send(
+			"DOM.resolveNode",
+			{ backendNodeId: await frameOwner(cdp, frame, signal) },
+			parent.sessionId,
+			signal,
+		),
+		"frame element",
 	);
-	const result = asRecord(response, "element center response");
-	const point = asRecord(
-		asRecord(result["result"], "element center result")["value"],
-		"element center",
+	const owner = {
+		sessionId: parent.sessionId,
+		objectId: String(asRecord(object)["objectId"]),
+	};
+	const outer = point(
+		await callOn(
+			cdp,
+			owner,
+			`function(x, y) {
+				const r = this.getBoundingClientRect();
+				const px = r.left + this.clientLeft + parseFloat(getComputedStyle(this).paddingLeft) + x;
+				const py = r.top + this.clientTop + parseFloat(getComputedStyle(this).paddingTop) + y;
+				const hit = this.getRootNode().elementFromPoint(px, py);
+				return hit === this ? { ok: true, x: px, y: py }
+					: { ok: false, error: hit ? 'The frame is covered by <' + hit.tagName.toLowerCase() + '>' : 'The frame is outside the visible page' };
+			}`,
+			[x, y],
+			signal,
+		),
 	);
-	if (point["ok"] !== true) {
-		throw new Error(
-			typeof point["error"] === "string"
-				? point["error"]
-				: "Element has no clickable box",
+	return outOfFrame(cdp, parent, outer, signal);
+}
+
+/** Where to click an element, in the page's viewport. Scrolls only when it has to. */
+export async function elementPoint(
+	cdp: CdpConnection,
+	element: Element,
+	signal?: AbortSignal,
+	scroll: "if-needed" | "never" = "if-needed",
+): Promise<Point> {
+	const find = async (scrolling: boolean) => {
+		const inside = point(
+			await callOn(cdp, element, FIND_POINT, [scrolling], signal),
 		);
-	}
-	if (typeof point["x"] !== "number" || typeof point["y"] !== "number") {
-		throw new Error("Element center has invalid coordinates");
-	}
-	return {
-		x: point["x"],
-		y: point["y"],
-		tag: typeof point["tag"] === "string" ? point["tag"] : "ELEMENT",
-		text: typeof point["text"] === "string" ? point["text"] : "",
+		return element.frame
+			? outOfFrame(cdp, element.frame, inside, signal)
+			: inside;
 	};
+	try {
+		return await find(false);
+	} catch (error) {
+		signal?.throwIfAborted();
+		if (scroll === "never") throw error;
+	}
+	await callOn(cdp, element, FIND_POINT, [true], signal);
+	await sleep(50, signal);
+	return find(false);
 }
 
-export async function visibleElementClip(
+/** Where a numbered element is right now, for showing it to someone watching. */
+export function pointOf(
 	cdp: CdpConnection,
-	sessionId: string,
-	quad: number[],
-	padding = 10,
+	page: string,
+	refs: ElementRefs,
+	id: number,
 	signal?: AbortSignal,
-): Promise<ScreenshotClip> {
-	const response = asRecord(
-		await cdp.send("Page.getLayoutMetrics", {}, sessionId, signal),
-		"layout metrics",
+): Promise<Point> {
+	return withElement(
+		cdp,
+		page,
+		refs,
+		{ id },
+		(element) => elementPoint(cdp, element, signal, "never"),
+		signal,
 	);
-	const viewportValue =
-		response["cssVisualViewport"] ??
-		response["visualViewport"] ??
-		response["cssLayoutViewport"] ??
-		response["layoutViewport"];
-	const viewport = asRecord(viewportValue, "layout viewport");
-	if (
-		typeof viewport["clientWidth"] !== "number" ||
-		typeof viewport["clientHeight"] !== "number" ||
-		viewport["clientWidth"] <= 0 ||
-		viewport["clientHeight"] <= 0
-	) {
-		throw new Error("Could not determine a bounded screenshot viewport");
-	}
-	const pageX = typeof viewport["pageX"] === "number" ? viewport["pageX"] : 0;
-	const pageY = typeof viewport["pageY"] === "number" ? viewport["pageY"] : 0;
-	const xs = [quad[0], quad[2], quad[4], quad[6]].filter(
-		(value): value is number => typeof value === "number",
-	);
-	const ys = [quad[1], quad[3], quad[5], quad[7]].filter(
-		(value): value is number => typeof value === "number",
-	);
-	if (xs.length !== 4 || ys.length !== 4) {
-		throw new Error("Element has an invalid screenshot box");
-	}
-	const x = Math.max(pageX, Math.min(...xs) - padding);
-	const y = Math.max(pageY, Math.min(...ys) - padding);
-	const right = Math.min(
-		pageX + viewport["clientWidth"],
-		Math.max(...xs) + padding,
-	);
-	const bottom = Math.min(
-		pageY + viewport["clientHeight"],
-		Math.max(...ys) + padding,
-	);
-	if (right <= x || bottom <= y) {
-		throw new Error("Element has no visible screenshot box");
-	}
-	return {
-		x,
-		y,
-		width: right - x,
-		height: bottom - y,
-		scale: 1,
-	};
 }

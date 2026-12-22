@@ -1,4 +1,8 @@
+import type { ElementTarget } from "../cdp/actions/element.ts";
+import type { HistoryMove } from "../cdp/actions/page.ts";
+import type { ScrollDirection } from "../cdp/actions/scroll.ts";
 import type { WaitCondition } from "../cdp/actions/wait.ts";
+import type { DialogAnswer } from "../cdp/effects.ts";
 import type { SnapshotResponseLength } from "../cdp/snapshot-contract.ts";
 
 export const BROWSER_ACTIONS = [
@@ -12,6 +16,9 @@ export const BROWSER_ACTIONS = [
 	"type",
 	"fill",
 	"press",
+	"hover",
+	"scroll",
+	"upload",
 	"wait",
 	"screenshot",
 	"html",
@@ -26,6 +33,11 @@ export const BROWSER_ACTIONS = [
 ] as const;
 
 export type BrowserAction = (typeof BROWSER_ACTIONS)[number];
+
+/** Actions a dialog can interrupt, with how to answer it. */
+interface Answering {
+	accept_dialog?: DialogAnswer | undefined;
+}
 
 export type BrowserOperation =
 	| { action: "start" }
@@ -50,41 +62,27 @@ export type BrowserOperation =
 			lineno: number;
 			response_length: SnapshotResponseLength;
 	  }
-	| {
-			action: "click";
-			ref_id: string;
-			id: number;
-			selector?: never;
-			x?: never;
-			y?: never;
-	  }
-	| {
-			action: "click";
-			ref_id: string;
-			id?: never;
-			selector: string;
-			x?: never;
-			y?: never;
-	  }
-	| {
-			action: "click";
-			ref_id: string;
-			id?: never;
-			selector?: never;
-			x: number;
-			y: number;
-	  }
-	| {
+	| ({ action: "click"; ref_id: string } & Answering &
+			(
+				| (ElementTarget & { x?: never; y?: never })
+				| { id?: never; selector?: never; x: number; y: number }
+			))
+	| ({
 			action: "type";
 			ref_id: string;
 			id?: number | undefined;
 			text: string;
-	  }
-	| ({ action: "fill"; ref_id: string; value: string | boolean } & (
-			| { id: number; selector?: never }
-			| { selector: string; id?: never }
+	  } & Answering)
+	| ({ action: "fill"; ref_id: string; value: string | boolean } & Answering &
+			ElementTarget)
+	| ({ action: "press"; ref_id: string; key: string } & Answering)
+	| ({ action: "hover"; ref_id: string } & ElementTarget)
+	| ({ action: "scroll"; ref_id: string } & (
+			| (ElementTarget & { to?: never })
+			| { to: ScrollDirection; id?: never; selector?: never }
 	  ))
-	| { action: "press"; ref_id: string; key: string }
+	| ({ action: "upload"; ref_id: string; files: string[] } & Answering &
+			ElementTarget)
 	| ({ action: "wait"; ref_id: string; timeout_ms: number } & WaitCondition)
 	| {
 			action: "screenshot";
@@ -98,15 +96,16 @@ export type BrowserOperation =
 			id?: number | undefined;
 			selector?: string | undefined;
 	  }
-	| { action: "navigate"; ref_id: string; url: string }
-	| { action: "evaluate"; ref_id: string; expression: string }
+	| ({ action: "navigate"; ref_id: string } & Answering &
+			({ url: string; go?: never } | { go: HistoryMove; url?: never }))
+	| ({ action: "evaluate"; ref_id: string; expression: string } & Answering)
 	| { action: "network"; ref_id: string }
-	| {
+	| ({
 			action: "load_all";
 			ref_id: string;
 			selector: string;
 			interval_ms: number;
-	  }
+	  } & Answering)
 	| {
 			action: "raw";
 			ref_id: string;

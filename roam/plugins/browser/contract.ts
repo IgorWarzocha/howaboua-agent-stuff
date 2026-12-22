@@ -71,6 +71,16 @@ export const BrowserTab = obj({
 	controller: str(),
 	request: oneOf("none", "control", "input"),
 	profile: Profile,
+	/** What the page asks in a dialog, which holds it up until someone answers. */
+	dialog: union([
+		obj({
+			type: oneOf("alert", "confirm", "prompt", "beforeunload"),
+			message: str(),
+			/** What a prompt suggests. */
+			value: str(),
+		}),
+		nul(),
+	]),
 	/** Names of the agents in it. */
 	agents: arr(str()),
 	/** When its latest agent came to the browser. Grows; 0 without one. */
@@ -79,6 +89,8 @@ export const BrowserTab = obj({
 	visited: int(),
 });
 export type BrowserTab = Static<typeof BrowserTab>;
+
+export type PageDialog = NonNullable<BrowserTab["dialog"]>;
 
 export const BrowserFrame = obj({
 	tabId: str(),
@@ -163,7 +175,7 @@ export const BrowserAccess = browserPlugin.remote("access", {
 
 /** Worker-served live CDP browser session with screencast frame stream and input forwarding. */
 export const BrowserSession = browserPlugin.remote("session", {
-	version: 6,
+	version: 7,
 	params: {
 		session: SessionId,
 		machine: MachineId,
@@ -224,6 +236,10 @@ export const BrowserSession = browserPlugin.remote("session", {
 		),
 		type: method(obj({ tabId: str(), text: str() }), nul()),
 		pressKey: method(obj({ tabId: str(), key: str() }), nul()),
+		answerDialog: method(
+			obj({ tabId: str(), accept: bool(), text: opt(str({ max: 10_000 })) }),
+			nul(),
+		),
 	},
 	ticks: {
 		read: {
@@ -244,6 +260,7 @@ export const BrowserSession = browserPlugin.remote("session", {
 				"scroll",
 				"type",
 				"pressKey",
+				"answerDialog",
 			],
 		},
 	},

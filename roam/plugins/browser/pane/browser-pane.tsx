@@ -11,6 +11,7 @@ import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
 import { TabStrip } from "./tab-strip.tsx";
 import { Toolbar } from "./browser-toolbar.tsx";
+import { PageDialog } from "./page-dialog.tsx";
 import styles from "./browser.module.css";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
@@ -216,13 +217,25 @@ function TabView({
 				control={control}
 				run={run}
 			/>
-			<Viewport
-				agents={data.agents}
-				control={control}
-				frame={data.frame?.tabId === tabId ? data.frame : null}
-				currentUrl={currentUrl}
-				run={run}
-			/>
+			<div className={styles["page"]}>
+				<Viewport
+					agents={data.agents}
+					control={tab.dialog ? undefined : control}
+					frame={data.frame?.tabId === tabId ? data.frame : null}
+					currentUrl={currentUrl}
+					run={run}
+				/>
+				{tab.dialog ? (
+					<PageDialog
+						key={tab.dialog.type + tab.dialog.message}
+						tabId={tabId}
+						mine={tab.control === "manual"}
+						dialog={tab.dialog}
+						control={control}
+						run={run}
+					/>
+				) : null}
+			</div>
 		</>
 	);
 }

@@ -1,148 +1,144 @@
 import { NAVIGATION_TIMEOUT_MS, sleep } from "../timing.ts";
 import { evaluate, evaluateText } from "../evaluate.ts";
-import type { CdpConnection, ElementRefs } from "../types.ts";
-import { asRecord } from "../types.ts";
+import type { ElementRefs } from "../refs.ts";
+import { asRecord, type CdpConnection } from "../types.ts";
 import { assertHttpUrl } from "../url.ts";
-import { clickSelector } from "./click.ts";
-import { requireElementRef, withBackendObject } from "./element.ts";
+import { click } from "./click.ts";
+import { callOn, type ElementTarget, withElement } from "./element.ts";
 
 export async function html(
 	cdp: CdpConnection,
-	sessionId: string,
-	selector?: string,
+	page: string,
+	refs: ElementRefs,
+	target: ElementTarget | undefined,
 	signal?: AbortSignal,
 ): Promise<string> {
-	if (!selector) {
+	if (!target)
 		return evaluateText(
 			cdp,
-			sessionId,
+			page,
 			"document.documentElement.outerHTML",
 			signal,
 		);
-	}
-	const value = asRecord(
-		await evaluate(
-			cdp,
-			sessionId,
-			`(() => {
-				const element = document.querySelector(${JSON.stringify(selector)});
-				return element
-					? { ok: true, html: element.outerHTML }
-					: { ok: false };
-			})()`,
-			signal,
-		),
-		"HTML result",
-	);
-	if (value["ok"] !== true || typeof value["html"] !== "string") {
-		throw new Error(`Element not found: ${selector}`);
-	}
-	return value["html"];
-}
-
-export async function htmlRef(
-	cdp: CdpConnection,
-	sessionId: string,
-	elementRefs: ElementRefs,
-	id: number | string,
-	signal?: AbortSignal,
-): Promise<string> {
-	const ref = requireElementRef(elementRefs, id);
-	const response = await withBackendObject(
+	return withElement(
 		cdp,
-		sessionId,
-		ref.backendNodeId,
-		(objectId) =>
-			cdp.send(
-				"Runtime.callFunctionOn",
-				{
-					objectId,
-					functionDeclaration: "function() { return this.outerHTML; }",
-					returnByValue: true,
-				},
-				sessionId,
-				signal,
+		page,
+		refs,
+		target,
+		async (element) =>
+			String(
+				await callOn(
+					cdp,
+					element,
+					"function() { return this.outerHTML; }",
+					[],
+					signal,
+				),
 			),
 		signal,
 	);
-	const record = asRecord(response, "HTML element response");
-	const result = asRecord(record["result"], "HTML element result");
-	return typeof result["value"] === "string" ? result["value"] : "";
 }
 
-async function waitForDocumentReady(
+export const HISTORY_MOVES = ["back", "forward", "reload"] as const;
+export type HistoryMove = (typeof HISTORY_MOVES)[number];
+
+/** Runs `start` and waits until its document can be read. Images may still be loading. */
+async function untilReadable(
 	cdp: CdpConnection,
-	sessionId: string,
-	timeout = NAVIGATION_TIMEOUT_MS,
+	page: string,
+	start: () => Promise<unknown>,
 	signal?: AbortSignal,
-): Promise<void> {
-	const deadline = Date.now() + timeout;
-	let lastState = "";
-	let lastError: unknown;
-	while (Date.now() < deadline) {
-		try {
-			lastState = await evaluateText(
-				cdp,
-				sessionId,
-				"document.readyState",
-				signal,
-			);
-			if (lastState === "complete") return;
-		} catch (error) {
-			lastError = error;
-		}
-		await sleep(200, signal);
-	}
-	if (lastState) {
-		throw new Error(
-			`Timed out waiting for navigation to finish (last readyState: ${lastState})`,
+) {
+	const readable = cdp.waitForEvent(
+		"Page.domContentEventFired",
+		NAVIGATION_TIMEOUT_MS,
+		signal,
+		page,
+	);
+	try {
+		const { errorText, loaderId } = asRecord(
+			(await start()) ?? {},
+			"navigation response",
 		);
+		if (typeof errorText === "string") throw new Error(errorText);
+		return { loaded: loaderId !== undefined, readable };
+	} catch (error) {
+		readable.cancel();
+		throw error;
 	}
-	if (lastError instanceof Error) {
-		throw new Error(
-			`Timed out waiting for navigation to finish (${lastError.message})`,
-		);
-	}
-	throw new Error("Timed out waiting for navigation to finish");
 }
 
 export async function navigate(
 	cdp: CdpConnection,
-	sessionId: string,
+	page: string,
 	url: string,
 	signal?: AbortSignal,
 ): Promise<string> {
 	assertHttpUrl(url);
-	await cdp.send("Page.enable", {}, sessionId, signal);
-	const loadEvent = cdp.waitForEvent(
-		"Page.loadEventFired",
-		NAVIGATION_TIMEOUT_MS,
+	const { loaded, readable } = await untilReadable(
+		cdp,
+		page,
+		() => cdp.send("Page.navigate", { url }, page, signal),
 		signal,
-		sessionId,
 	);
-	let responseValue: unknown;
-	try {
-		responseValue = await cdp.send("Page.navigate", { url }, sessionId, signal);
-	} catch (error) {
-		cancelEventWait(loadEvent);
-		throw error;
-	}
-	const response = asRecord(responseValue, "Page.navigate response");
-	if (typeof response["errorText"] === "string") {
-		cancelEventWait(loadEvent);
-		throw new Error(response["errorText"]);
-	}
-	if (response["loaderId"]) await loadEvent.promise;
-	else cancelEventWait(loadEvent);
-	await waitForDocumentReady(cdp, sessionId, 5_000, signal);
-	return `Navigated to ${url}`;
+	// A link within the page loads nothing.
+	if (loaded) await readable.promise;
+	else readable.cancel();
+	return "Opened " + url;
 }
 
-function cancelEventWait(
-	wait: ReturnType<CdpConnection["waitForEvent"]>,
-): void {
-	wait.cancel();
-	void wait.promise.catch(() => undefined);
+export async function moveInHistory(
+	cdp: CdpConnection,
+	page: string,
+	move: HistoryMove,
+	signal?: AbortSignal,
+): Promise<string> {
+	if (move === "reload") {
+		const { readable } = await untilReadable(
+			cdp,
+			page,
+			() => cdp.send("Page.reload", {}, page, signal),
+			signal,
+		);
+		await readable.promise;
+		return "Reloaded";
+	}
+	const history = async () => {
+		const { currentIndex, entries } = asRecord(
+			await cdp.send("Page.getNavigationHistory", {}, page, signal),
+			"navigation history",
+		);
+		return {
+			at: Number(currentIndex),
+			ids: Array.isArray(entries)
+				? entries.map((entry) => asRecord(entry)["id"])
+				: [],
+		};
+	};
+	const { at, ids } = await history();
+	const entryId = ids[at + (move === "back" ? -1 : 1)];
+	if (entryId === undefined)
+		throw new Error("There is no page to go " + move + " to");
+	await cdp.send("Page.navigateToHistoryEntry", { entryId }, page, signal);
+	// A page restored from memory fires no load events.
+	const deadline = Date.now() + NAVIGATION_TIMEOUT_MS;
+	while (Date.now() < deadline) {
+		const now = await history();
+		if (now.ids[now.at] === entryId) {
+			try {
+				if (
+					(await evaluate(cdp, page, "document.readyState", signal)) !==
+					"loading"
+				)
+					return "Went " + move;
+			} catch {
+				// The document is being replaced.
+				signal?.throwIfAborted();
+			}
+		}
+		await sleep(50, signal);
+	}
+	throw new Error("The page took too long to go " + move);
 }
 
 export async function networkEntries(
@@ -181,11 +177,11 @@ export async function networkEntries(
 export async function loadAll(
 	cdp: CdpConnection,
 	sessionId: string,
+	refs: ElementRefs,
 	selector: string,
 	intervalMs = 1_500,
 	signal?: AbortSignal,
 ): Promise<string> {
-	if (!selector) throw new Error("CSS selector required");
 	let clicks = 0;
 	const deadline = Date.now() + 5 * 60 * 1_000;
 	while (Date.now() < deadline) {
@@ -198,7 +194,7 @@ export async function loadAll(
 		if (exists !== true) {
 			return `Clicked "${selector}" ${clicks} time(s) until it disappeared`;
 		}
-		await clickSelector(cdp, sessionId, selector, signal);
+		await click(cdp, sessionId, refs, { selector }, signal);
 		clicks++;
 		await sleep(intervalMs, signal);
 	}

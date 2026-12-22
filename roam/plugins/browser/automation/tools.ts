@@ -23,13 +23,10 @@ import { executeBrowserOperation } from "../shared/browser/execute-operation.ts"
 import { executeBrowserBatch } from "../shared/browser/batch.ts";
 import type { AgentPresence, Profile } from "../contract.ts";
 import type { CdpClient } from "../machine/cdp-client.ts";
-import {
-	objectCenter,
-	requireElementRef,
-	withBackendObject,
-} from "../shared/cdp/actions/element.ts";
+import { pointOf } from "../shared/cdp/actions/element.ts";
+import type { ElementRefs } from "../shared/cdp/refs.ts";
 import { sleep } from "../shared/cdp/timing.ts";
-import type { CdpConnection, ElementRefs } from "../shared/cdp/types.ts";
+import type { CdpConnection } from "../shared/cdp/types.ts";
 import { screenshot, Results } from "./results.ts";
 import type { Tabs } from "./tabs.ts";
 
@@ -44,6 +41,9 @@ const DOING = {
 	type: "typing",
 	fill: "typing",
 	press: "typing",
+	hover: "looking",
+	scroll: "reading",
+	upload: "working",
 	navigate: "opening",
 	wait: "waiting",
 	evaluate: "working",
@@ -83,13 +83,7 @@ async function pointAtField(
 	if ((op.action !== "type" && op.action !== "fill") || op.id === undefined)
 		return;
 	try {
-		const { x, y } = await withBackendObject(
-			cdp,
-			tab,
-			requireElementRef(refs, op.id).backendNodeId,
-			(object) => objectCenter(cdp, tab, object, false, signal),
-			signal,
-		);
+		const { x, y } = await pointOf(cdp, tab, refs, op.id, signal);
 		tabs.point(x, y);
 		await sleep(GLIDE_MS, signal);
 	} catch {
@@ -175,10 +169,17 @@ async function execute(
 			},
 			withTab: async (operation, run) => {
 				const ref = operation.ref_id;
-				const render = ["click", "fill", "type", "press", "load_all"].includes(
-					operation.action,
-				);
-				const elementRefs = await tabs.attach(
+				const render = [
+					"click",
+					"fill",
+					"type",
+					"press",
+					"hover",
+					"scroll",
+					"upload",
+					"load_all",
+				].includes(operation.action);
+				const { elements: elementRefs, dialogs } = await tabs.attach(
 					client,
 					ref,
 					signal,
@@ -188,24 +189,20 @@ async function execute(
 				if (operation.action === "screenshot")
 					await client.send("Page.bringToFront", {}, signal);
 				const watched = tabs.viewed(ref);
+				// One connection for both: Chrome announces a tab's frames only once.
+				const cdp = watched ? unhurried(client.connection) : client.connection;
 				if (watched)
-					await pointAtField(
-						client.connection,
-						ref,
-						elementRefs,
-						operation,
-						tabs,
-						signal,
-					);
+					await pointAtField(cdp, ref, elementRefs, operation, tabs, signal);
 				return run({
-					cdp: watched ? unhurried(client.connection) : client.connection,
+					cdp,
 					refId: ref,
 					sessionId: ref,
 					elementRefs,
+					dialogs,
 				});
 			},
 			output,
-			text: (ref_id, key, value) => output({ ref_id, [key]: value }),
+			text: (fields, key, value) => output({ ...fields, [key]: value }),
 			read: (handle, offset) => tabs.results.read(handle, offset),
 			discard: (handle) => tabs.results.discard(handle),
 			format: "jpeg",

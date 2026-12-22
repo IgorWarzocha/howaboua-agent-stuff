@@ -1,13 +1,13 @@
-import type { CdpConnection, ElementRefs } from "../types.ts";
-import { asRecord } from "../types.ts";
-import { clickObject } from "./click.ts";
+import type { ElementRefs } from "../refs.ts";
+import { asRecord, type CdpConnection } from "../types.ts";
+import { clickElement } from "./click.ts";
 import {
-	objectCenter,
-	requireElementRef,
-	withBackendObject,
+	callOn,
+	elementPoint,
+	type ElementTarget,
+	withElement,
 } from "./element.ts";
 import { pressKey } from "./key.ts";
-import { withSelectorObject } from "./selector.ts";
 
 // Runs in the element's realm. Native setters bypass framework value trackers;
 // input/change events notify controlled form components of the replacement.
@@ -84,8 +84,15 @@ function prepareFill(this: HTMLElement, value: string | boolean) {
 			? byValue
 			: options.filter((option) => option.label.trim() === value);
 		const option = matches[0];
-		if (matches.length !== 1 || !option)
-			throw new Error("Option value/label must match exactly one option");
+		if (matches.length !== 1 || !option) {
+			const labels = options.map((one) => one.label.trim()).slice(0, 60);
+			throw new Error(
+				(matches.length ? "Several options match" : "No option matches") +
+					". Options: " +
+					labels.join(", ") +
+					(options.length > labels.length ? ", …" : ""),
+			);
+		}
 		if (option.matches(":disabled")) throw new Error("Option is disabled");
 		replacement = option.value;
 	}
@@ -126,130 +133,70 @@ function prepareFill(this: HTMLElement, value: string | boolean) {
 	return { kind: "value", expected: replacement };
 }
 
-async function callElement(
+/** Replaces what a field holds, picks an option or sets a checkbox. */
+export function fill(
 	cdp: CdpConnection,
-	sessionId: string,
-	objectId: string,
-	declaration: string,
-	value: unknown,
-	signal?: AbortSignal,
-): Promise<Record<string, unknown>> {
-	const response = asRecord(
-		await cdp.send(
-			"Runtime.callFunctionOn",
-			{
-				objectId,
-				functionDeclaration: declaration,
-				arguments: [{ value }],
-				returnByValue: true,
-			},
-			sessionId,
-			signal,
-		),
-	);
-	if (response["exceptionDetails"]) {
-		const details = asRecord(response["exceptionDetails"]);
-		const exception = details["exception"]
-			? asRecord(details["exception"])
-			: {};
-		throw new Error(
-			typeof exception["description"] === "string"
-				? exception["description"]
-				: "Fill failed; run open to inspect the control before retrying",
-		);
-	}
-	return asRecord(asRecord(response["result"])["value"], "fill result");
-}
-
-async function fillObject(
-	cdp: CdpConnection,
-	sessionId: string,
-	objectId: string,
-	target: { id: number; selector?: never } | { selector: string; id?: never },
+	page: string,
+	refs: ElementRefs,
+	target: ElementTarget,
 	value: string | boolean,
 	signal?: AbortSignal,
 ): Promise<string> {
-	await objectCenter(cdp, sessionId, objectId, true, signal);
-	const prepared = await callElement(
+	return withElement(
 		cdp,
-		sessionId,
-		objectId,
-		prepareFill.toString(),
-		value,
-		signal,
-	);
-	if (prepared["kind"] === "checked" && prepared["needsClick"] === true) {
-		await clickObject(cdp, sessionId, objectId, signal, false);
-	} else if (prepared["kind"] === "contenteditable") {
-		const focused = await callElement(
-			cdp,
-			sessionId,
-			objectId,
-			`function() {
+		page,
+		refs,
+		target,
+		async (element) => {
+			const call = async (declaration: string, arg?: unknown) =>
+				asRecord(
+					await callOn(cdp, element, declaration, [arg], signal),
+					"fill result",
+				);
+			await elementPoint(cdp, element, signal);
+			const prepared = await call(prepareFill.toString(), value);
+			if (prepared["kind"] === "checked" && prepared["needsClick"] === true) {
+				await clickElement(cdp, page, element, signal);
+			} else if (prepared["kind"] === "contenteditable") {
+				const focused = await call(`function() {
 					const selection = this.ownerDocument.getSelection();
 					return { ok: this.isConnected && this.getRootNode().activeElement === this &&
 						selection && this.contains(selection.anchorNode) && this.contains(selection.focusNode) };
-				}`,
-			null,
-			signal,
-		);
-		if (focused["ok"] !== true)
-			throw new Error("Focus or selection changed; fill was not sent");
-		if (value === "") await pressKey(cdp, sessionId, "Backspace", signal);
-		else await cdp.send("Input.insertText", { text: value }, sessionId, signal);
-	}
-	const verified = await callElement(
-		cdp,
-		sessionId,
-		objectId,
-		`function(expected) {
-			if (!this.isConnected) return { ok: false };
-			const toggle = this instanceof HTMLInputElement && (this.type === 'checkbox' || this.type === 'radio');
-			// Editable DOM has no value property. Native editing introduces NBSPs
-			// and block/BR nodes, so compare equivalent rendered text, not markup.
-			if (this.isContentEditable) {
-				const normalize = text => text.replace(/\\s+/g, ' ').trim();
-				return { ok: normalize(this.innerText) === normalize(expected) };
+				}`);
+				if (focused["ok"] !== true)
+					throw new Error("Focus or selection changed; fill was not sent");
+				if (value === "") await pressKey(cdp, page, "Backspace", signal);
+				else await cdp.send("Input.insertText", { text: value }, page, signal);
 			}
-			const actual = toggle ? this.checked : this.value;
-			return { ok: actual === expected && (!toggle || !this.indeterminate) };
-		}`,
-		prepared["expected"],
-		signal,
-	);
-	if (verified["ok"] !== true) {
-		throw new Error(
-			"Fill did not retain the requested value; run open to inspect the control before retrying",
-		);
-	}
-	return target.id === undefined
-		? "Filled selected element"
-		: `Filled element ${target.id}`;
-}
-
-export async function fillElement(
-	cdp: CdpConnection,
-	sessionId: string,
-	elementRefs: ElementRefs,
-	target: { id: number; selector?: never } | { selector: string; id?: never },
-	value: string | boolean,
-	signal?: AbortSignal,
-): Promise<string> {
-	if (target.id !== undefined) {
-		const { backendNodeId } = requireElementRef(elementRefs, target.id);
-		return withBackendObject(
-			cdp,
-			sessionId,
-			backendNodeId,
-			(objectId) => fillObject(cdp, sessionId, objectId, target, value, signal),
-			signal,
-		);
-	}
-	return withSelectorObject(
-		cdp,
-		sessionId,
-		target.selector,
-		(objectId) => fillObject(cdp, sessionId, objectId, target, value, signal),
+			let kept: Record<string, unknown>;
+			try {
+				kept = await call(
+					`function(expected) {
+						if (!this.isConnected) return { gone: true };
+						// Editable DOM has no value property. Native editing introduces NBSPs
+						// and block/BR nodes, so compare equivalent rendered text, not markup.
+						if (this.isContentEditable) {
+							const normalize = text => text.replace(/\\s+/g, ' ').trim();
+							return { ok: normalize(this.innerText) === normalize(expected) };
+						}
+						const toggle = this.type === 'checkbox' || this.type === 'radio';
+						return { ok: (toggle ? this.checked : this.value) === expected && (!toggle || !this.indeterminate) };
+					}`,
+					prepared["expected"],
+				);
+			} catch {
+				// The new value can load another page.
+				signal?.throwIfAborted();
+				kept = { gone: true };
+			}
+			if (kept["gone"] === true)
+				return `Filled ${element.label}, which the page then replaced. Check its value`;
+			if (kept["ok"] !== true)
+				throw new Error(
+					"The field didn't keep the value; run open to inspect it before retrying",
+				);
+			return "Filled " + element.label;
+		},
 		signal,
 	);
 }

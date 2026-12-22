@@ -8,3 +8,6 @@
 - Take over a tab at any time. When an agent asks for help, hand the tab back and it carries on by itself.
 - Open blank tabs with `about:blank`. Continue long tab lists and snapshots with the returned cursor.
 - Tabs come back after Roam restarts while the browser is still running.
+- Agents can use embedded frames, such as card forms and logins, and are told what each click or keystroke changed.
+- Answer a page’s “Are you sure?” in the pane. Agents dismiss the ones they cause unless they choose to accept.
+- Agents can hover, scroll, upload files, go back, forward or reload, and wait for something to go away.

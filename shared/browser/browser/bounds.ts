@@ -1,15 +1,14 @@
 import { chunkForJson, TEXT_BUDGET_BYTES } from "./result-paging.ts";
-import type {
-	SnapshotElement,
-	SnapshotResult,
+import {
+	positiveInteger,
+	type Snapshot,
+	SNAPSHOT_LIMITS,
+	type SnapshotResponseLength,
 } from "../cdp/snapshot-contract.ts";
 
 const OUTPUT_BUDGET_BYTES = TEXT_BUDGET_BYTES - 512;
 const SNAPSHOT_TITLE_BYTES = 1_000;
 const SNAPSHOT_URL_BYTES = 8_000;
-const SNAPSHOT_PATTERN_BYTES = 2_000;
-const SNAPSHOT_ELEMENT_NAME_BYTES = 2_000;
-const SNAPSHOT_ELEMENT_VALUE_BYTES = 4_000;
 
 function byteLength(value: unknown): number {
 	return Buffer.byteLength(JSON.stringify(value));
@@ -17,32 +16,6 @@ function byteLength(value: unknown): number {
 
 function truncateField(value: string, maxBytes: number): string {
 	return chunkForJson(value, 0, maxBytes + 2).text;
-}
-
-function boundedElement(element: SnapshotElement): SnapshotElement {
-	const { href, ...rest } = element;
-	let value = element.value;
-	if (typeof value === "string") {
-		value = truncateField(value, SNAPSHOT_ELEMENT_VALUE_BYTES);
-	} else if (value !== undefined) {
-		const serialized = JSON.stringify(value);
-		if (serialized && byteLength(serialized) > SNAPSHOT_ELEMENT_VALUE_BYTES) {
-			value = truncateField(serialized, SNAPSHOT_ELEMENT_VALUE_BYTES);
-		}
-	}
-	return {
-		...rest,
-		...(href === undefined
-			? {}
-			: byteLength(href) > SNAPSHOT_URL_BYTES
-				? { href_omitted: true as const }
-				: { href }),
-		role: truncateField(element.role, 128),
-		...(element.name === undefined
-			? {}
-			: { name: truncateField(element.name, SNAPSHOT_ELEMENT_NAME_BYTES) }),
-		...(value === undefined ? {} : { value }),
-	};
 }
 
 export interface ListedTab {
@@ -97,55 +70,47 @@ export function boundTabs(
 	};
 }
 
-export function boundSnapshot(page: SnapshotResult): Record<string, unknown> {
+/** The page as text, from `lineno` on. With a pattern, only lines that match it, each with its number. */
+export function boundSnapshot(
+	refId: string,
+	{ title, url, lines }: Snapshot,
+	options: {
+		lineno: number;
+		response_length: SnapshotResponseLength;
+		pattern?: string | undefined;
+	},
+): Record<string, unknown> {
+	const from = positiveInteger(options.lineno, "lineno");
+	const pattern = options.pattern?.toLowerCase();
 	const base = {
-		ref_id:
-			page.ref_id === undefined ? undefined : truncateField(page.ref_id, 512),
-		title: truncateField(page.title, SNAPSHOT_TITLE_BYTES),
-		url: truncateField(page.url, SNAPSHOT_URL_BYTES),
-		lineno: page.lineno,
-		...(page.pattern
-			? { pattern: truncateField(page.pattern, SNAPSHOT_PATTERN_BYTES) }
-			: {}),
+		ref_id: refId,
+		title: truncateField(title, SNAPSHOT_TITLE_BYTES),
+		url: truncateField(url, SNAPSHOT_URL_BYTES),
 	};
-	const elements = new Map<number, SnapshotElement>(
-		page.elements.map((element) => [element.id, boundedElement(element)]),
-	);
-	const content: SnapshotResult["content"] = [];
-	const includedElements: SnapshotElement[] = [];
-	const includedIds = new Set<number>();
-	let bytes = byteLength({ ...base, content, elements: includedElements });
-	for (const line of page.content) {
-		const id = line.element_id;
-		const element =
-			id === undefined || includedIds.has(id) ? undefined : elements.get(id);
-		const size = byteLength(line) + 1 + (element ? byteLength(element) + 1 : 0);
-		if (bytes + size > OUTPUT_BUDGET_BYTES && content.length) break;
-		content.push(line);
-		bytes += byteLength(line) + 1;
-		if (element) {
-			// Even an oversized first element must advance the cursor. Keep its ID.
-			const included =
-				bytes + byteLength(element) + 1 > OUTPUT_BUDGET_BYTES
-					? { id: element.id, role: element.role }
-					: element;
-			includedElements.push(included);
-			includedIds.add(element.id);
-			bytes += byteLength(included) + 1;
+	const shown: string[] = [];
+	let bytes = byteLength({ ...base, content: "", total_lines: 0 });
+	let next: number | undefined;
+	for (let at = from - 1; at < lines.length; at++) {
+		const line = lines[at] ?? "";
+		if (pattern && !line.toLowerCase().includes(pattern)) continue;
+		const text = pattern ? at + 1 + ": " + line : line;
+		// Quotes around it stand in for the line break.
+		bytes += byteLength(text);
+		if (
+			shown.length === SNAPSHOT_LIMITS[options.response_length] ||
+			(bytes > OUTPUT_BUDGET_BYTES && shown.length)
+		) {
+			next = at + 1;
+			break;
 		}
+		shown.push(text);
 	}
-	const omitted = content.length < page.content.length;
 	return {
 		...base,
-		content,
-		elements: includedElements,
-		...(omitted || page.next_lineno
-			? {
-					truncated: true,
-					next_lineno: omitted
-						? page.lineno + content.length
-						: page.next_lineno,
-				}
-			: {}),
+		...(from > 1 && { lineno: from }),
+		content:
+			shown.join("\n") ||
+			(pattern ? "No matches" : lines.length ? "" : "The page shows no text"),
+		...(next !== undefined && { next_lineno: next, total_lines: lines.length }),
 	};
 }

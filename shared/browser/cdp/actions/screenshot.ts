@@ -1,11 +1,12 @@
 import { evaluate } from "../evaluate.ts";
-import type { CdpConnection, ElementRefs } from "../types.ts";
-import { asRecord, asString } from "../types.ts";
+import { frameOrigin } from "../frames.ts";
+import type { ElementRefs } from "../refs.ts";
+import { asRecord, asString, type CdpConnection } from "../types.ts";
 import {
-	requireElementRef,
-	type ScreenshotClip,
-	scrollBackendIntoView,
-	visibleElementClip,
+	callOn,
+	type Element,
+	type ElementTarget,
+	withElement,
 } from "./element.ts";
 
 export interface ScreenshotCapture {
@@ -15,161 +16,128 @@ export interface ScreenshotCapture {
 	height?: number | undefined;
 }
 
+interface Clip {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	scale: number;
+}
+
+const PADDING = 10;
+
 async function devicePixelRatio(
 	cdp: CdpConnection,
-	sessionId: string,
+	page: string,
 	signal?: AbortSignal,
 ): Promise<number> {
 	try {
-		const value = await evaluate(
-			cdp,
-			sessionId,
-			"window.devicePixelRatio",
-			signal,
-		);
+		const value = await evaluate(cdp, page, "window.devicePixelRatio", signal);
 		if (typeof value === "number" && value > 0) return value;
 	} catch {
 		// A screenshot still works with the conservative default.
+		signal?.throwIfAborted();
 	}
 	return 1;
 }
 
-async function capture(
+/** The part of an element that shows in the window, measured from the top of the page. */
+async function visibleClip(
 	cdp: CdpConnection,
-	sessionId: string,
+	page: string,
+	element: Element,
+	signal?: AbortSignal,
+): Promise<Clip> {
+	const box = asRecord(
+		await cdp.send(
+			"DOM.getBoxModel",
+			{ objectId: element.objectId },
+			element.sessionId,
+			signal,
+		),
+		"element box",
+	);
+	const border = asRecord(box["model"], "element box model")["border"];
+	if (!Array.isArray(border)) throw new Error("Element has no box to capture");
+	// Boxes are measured from the outermost document in the session.
+	let root = element.frame;
+	while (root?.parent?.sessionId === element.sessionId) root = root.parent;
+	const origin = root ? await frameOrigin(cdp, root, signal) : { x: 0, y: 0 };
+	const metrics = asRecord(
+		await cdp.send("Page.getLayoutMetrics", {}, page, signal),
+		"layout metrics",
+	);
+	const viewport = asRecord(metrics["cssVisualViewport"], "viewport");
+	const side = (axis: "x" | "y") => {
+		const at = border
+			.filter((_, index) => index % 2 === (axis === "x" ? 0 : 1))
+			.map((value) => Number(value) + origin[axis]);
+		const size = Number(
+			viewport[axis === "x" ? "clientWidth" : "clientHeight"],
+		);
+		const start = Math.max(0, Math.min(...at) - PADDING);
+		const end = Math.min(size, Math.max(...at) + PADDING);
+		if (!(end > start)) throw new Error("Element is outside the visible page");
+		return {
+			start: start + Number(viewport[axis === "x" ? "pageX" : "pageY"]),
+			length: end - start,
+		};
+	};
+	const x = side("x");
+	const y = side("y");
+	return {
+		x: x.start,
+		y: y.start,
+		width: x.length,
+		height: y.length,
+		scale: 1,
+	};
+}
+
+/** Captures the window, or one element in it. */
+export async function capture(
+	cdp: CdpConnection,
+	page: string,
+	refs: ElementRefs,
+	target: ElementTarget | undefined,
 	format: "jpeg" | "png",
-	clip: ScreenshotClip | undefined,
 	signal?: AbortSignal,
 ): Promise<ScreenshotCapture> {
+	const clip =
+		target &&
+		(await withElement(
+			cdp,
+			page,
+			refs,
+			target,
+			async (element) => {
+				await callOn(
+					cdp,
+					element,
+					"function() { this.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); }",
+					[],
+					signal,
+				);
+				return visibleClip(cdp, page, element, signal);
+			},
+			signal,
+		));
 	const response = asRecord(
 		await cdp.send(
 			"Page.captureScreenshot",
 			{
 				format,
-				...(format === "jpeg" ? { quality: 70 } : {}),
-				...(clip ? { clip, captureBeyondViewport: false } : {}),
+				...(format === "jpeg" && { quality: 70 }),
+				...(clip && { clip, captureBeyondViewport: false }),
 			},
-			sessionId,
+			page,
 			signal,
 		),
 		"screenshot response",
 	);
-	const data = asString(response["data"], "screenshot data");
 	return {
-		data,
-		dpr: await devicePixelRatio(cdp, sessionId, signal),
-		...(clip ? { width: clip.width, height: clip.height } : {}),
+		data: asString(response["data"], "screenshot data"),
+		dpr: await devicePixelRatio(cdp, page, signal),
+		...(clip && { width: clip.width, height: clip.height }),
 	};
-}
-
-export function captureViewport(
-	cdp: CdpConnection,
-	sessionId: string,
-	format: "jpeg" | "png",
-	signal?: AbortSignal,
-): Promise<ScreenshotCapture> {
-	return capture(cdp, sessionId, format, undefined, signal);
-}
-
-export async function captureSelector(
-	cdp: CdpConnection,
-	sessionId: string,
-	selector: string,
-	format: "jpeg" | "png",
-	signal?: AbortSignal,
-): Promise<ScreenshotCapture> {
-	if (!selector) throw new Error("CSS selector required");
-	const value = asRecord(
-		await evaluate(
-			cdp,
-			sessionId,
-			`(() => {
-				const el = document.querySelector(${JSON.stringify(selector)});
-				if (!el) return {
-					ok: false,
-					error: 'Element not found: ' + ${JSON.stringify(selector)}
-				};
-				el.scrollIntoView({ block: 'center', inline: 'center' });
-				const r = el.getBoundingClientRect();
-				const padding = 10;
-				const x = Math.max(0, r.left - padding);
-				const y = Math.max(0, r.top - padding);
-				const right = Math.min(window.innerWidth, r.right + padding);
-				const bottom = Math.min(window.innerHeight, r.bottom + padding);
-				return {
-					ok: true,
-					clip: {
-						x,
-						y,
-						width: Math.max(1, right - x),
-						height: Math.max(1, bottom - y),
-						scale: 1
-					}
-				};
-			})()`,
-			signal,
-		),
-		"element screenshot geometry",
-	);
-	if (value["ok"] !== true) {
-		throw new Error(
-			typeof value["error"] === "string"
-				? value["error"]
-				: `Could not capture ${selector}`,
-		);
-	}
-	const clipRecord = asRecord(value["clip"], "element screenshot clip");
-	const [x, y, width, height] = ["x", "y", "width", "height"].map((field) =>
-		Number(clipRecord[field]),
-	);
-	if (
-		x === undefined ||
-		y === undefined ||
-		width === undefined ||
-		height === undefined ||
-		![x, y, width, height].every(Number.isFinite) ||
-		width <= 0 ||
-		height <= 0
-	) {
-		throw new Error("Element has an invalid screenshot box");
-	}
-	const clip: ScreenshotClip = {
-		x,
-		y,
-		width,
-		height,
-		scale: 1,
-	};
-	return capture(cdp, sessionId, format, clip, signal);
-}
-
-export async function captureRef(
-	cdp: CdpConnection,
-	sessionId: string,
-	elementRefs: ElementRefs,
-	id: number | string,
-	format: "jpeg" | "png",
-	signal?: AbortSignal,
-): Promise<ScreenshotCapture> {
-	const ref = requireElementRef(elementRefs, id);
-	await scrollBackendIntoView(cdp, sessionId, ref.backendNodeId, signal);
-	const response = asRecord(
-		await cdp.send(
-			"DOM.getBoxModel",
-			{ backendNodeId: ref.backendNodeId },
-			sessionId,
-			signal,
-		),
-		"DOM box model",
-	);
-	const model = asRecord(response["model"], "DOM box model");
-	const border = model["border"];
-	if (
-		!Array.isArray(border) ||
-		!border.every((value) => typeof value === "number")
-	) {
-		throw new Error("Element has no screenshot box");
-	}
-	const clip = await visibleElementClip(cdp, sessionId, border, 10, signal);
-	return capture(cdp, sessionId, format, clip, signal);
 }

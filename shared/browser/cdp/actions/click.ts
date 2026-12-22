@@ -1,137 +1,121 @@
+import type { ElementRefs } from "../refs.ts";
 import { sleep } from "../timing.ts";
-import type { CdpConnection, ElementRefs } from "../types.ts";
+import type { CdpConnection } from "../types.ts";
 import {
-	type ElementPoint,
-	objectCenter,
-	requireElementRef,
-	withBackendObject,
+	type Element,
+	elementPoint,
+	type ElementTarget,
+	type Point,
+	withElement,
 } from "./element.ts";
-import { withSelectorObject } from "./selector.ts";
 
-type Pointer = Pick<ElementPoint, "x" | "y"> & {
-	button?: "left" | "middle" | "right";
-};
+type Button = "left" | "middle" | "right";
 
-function dispatchMouse(
+function mouse(
 	cdp: CdpConnection,
-	sessionId: string,
+	page: string,
 	type: "mouseMoved" | "mousePressed" | "mouseReleased",
-	point: Pointer,
+	{ x, y }: Point,
+	button: Button | "none",
 	signal?: AbortSignal,
 ): Promise<unknown> {
 	return cdp.send(
 		"Input.dispatchMouseEvent",
-		{
-			x: point.x,
-			y: point.y,
-			button: point.button ?? "left",
-			clickCount: 1,
-			modifiers: 0,
-			type,
-		},
-		sessionId,
+		{ type, x, y, button, clickCount: button === "none" ? 0 : 1, modifiers: 0 },
+		page,
 		signal,
 	);
 }
 
 async function pressAndRelease(
 	cdp: CdpConnection,
-	sessionId: string,
-	point: Pointer,
+	page: string,
+	point: Point,
+	button: Button,
 	signal?: AbortSignal,
 ): Promise<void> {
 	signal?.throwIfAborted();
 	let pressed = true;
 	try {
-		await dispatchMouse(cdp, sessionId, "mousePressed", point, signal);
+		await mouse(cdp, page, "mousePressed", point, button, signal);
 		await sleep(50, signal);
 		pressed = false;
-		await dispatchMouse(cdp, sessionId, "mouseReleased", point);
+		await mouse(cdp, page, "mouseReleased", point, button);
 		signal?.throwIfAborted();
 	} finally {
-		if (pressed) {
-			await dispatchMouse(
-				cdp,
-				sessionId,
-				"mouseReleased",
-				point,
-				undefined,
-			).catch(() => undefined);
-		}
+		if (pressed)
+			await mouse(cdp, page, "mouseReleased", point, button).catch(
+				() => undefined,
+			);
 	}
 }
 
-export async function clickObject(
+export async function clickElement(
 	cdp: CdpConnection,
-	sessionId: string,
-	objectId: string,
+	page: string,
+	element: Element,
 	signal?: AbortSignal,
-	scroll = true,
-): Promise<ElementPoint> {
-	const initial = await objectCenter(cdp, sessionId, objectId, scroll, signal);
-	await dispatchMouse(cdp, sessionId, "mouseMoved", initial, signal);
-	const point = await objectCenter(cdp, sessionId, objectId, false, signal);
-	await pressAndRelease(cdp, sessionId, point, signal);
-	return point;
+): Promise<void> {
+	const first = await elementPoint(cdp, element, signal);
+	await mouse(cdp, page, "mouseMoved", first, "none", signal);
+	// Hovering can move things, so look again.
+	const point = await elementPoint(cdp, element, signal, "never");
+	await pressAndRelease(cdp, page, point, "left", signal);
 }
 
-async function clickBackendNode(
+export function click(
 	cdp: CdpConnection,
-	sessionId: string,
-	backendNodeId: number,
-	signal?: AbortSignal,
-): Promise<ElementPoint> {
-	return withBackendObject(
-		cdp,
-		sessionId,
-		backendNodeId,
-		(objectId) => clickObject(cdp, sessionId, objectId, signal),
-		signal,
-	);
-}
-
-export async function clickSelector(
-	cdp: CdpConnection,
-	sessionId: string,
-	selector: string,
+	page: string,
+	refs: ElementRefs,
+	target: ElementTarget,
 	signal?: AbortSignal,
 ): Promise<string> {
-	if (!selector) throw new Error("CSS selector required");
-	const point = await withSelectorObject(
+	return withElement(
 		cdp,
-		sessionId,
-		selector,
-		(objectId) => clickObject(cdp, sessionId, objectId, signal),
+		page,
+		refs,
+		target,
+		async (element) => {
+			await clickElement(cdp, page, element, signal);
+			return "Clicked " + element.label;
+		},
 		signal,
 	);
-	return `Clicked <${point.tag}> "${point.text}"`;
-}
-
-export async function clickRef(
-	cdp: CdpConnection,
-	sessionId: string,
-	elementRefs: ElementRefs,
-	id: number | string,
-	signal?: AbortSignal,
-): Promise<string> {
-	const ref = requireElementRef(elementRefs, id);
-	await clickBackendNode(cdp, sessionId, ref.backendNodeId, signal);
-	return `Clicked element ${ref.id}`;
 }
 
 export async function clickCoordinates(
 	cdp: CdpConnection,
-	sessionId: string,
+	page: string,
 	x: number,
 	y: number,
 	signal?: AbortSignal,
-	button: "left" | "middle" | "right" = "left",
+	button: Button = "left",
 ): Promise<string> {
-	if (!Number.isFinite(x) || !Number.isFinite(y)) {
+	if (!Number.isFinite(x) || !Number.isFinite(y))
 		throw new Error("x and y must be finite CSS-pixel numbers");
-	}
-	const point = { x, y, button };
-	await dispatchMouse(cdp, sessionId, "mouseMoved", point, signal);
-	await pressAndRelease(cdp, sessionId, point, signal);
+	await mouse(cdp, page, "mouseMoved", { x, y }, "none", signal);
+	await pressAndRelease(cdp, page, { x, y }, button, signal);
 	return `Clicked at CSS (${x}, ${y})`;
+}
+
+/** Leaves the pointer over an element, for menus that open on hover. */
+export function hover(
+	cdp: CdpConnection,
+	page: string,
+	refs: ElementRefs,
+	target: ElementTarget,
+	signal?: AbortSignal,
+): Promise<string> {
+	return withElement(
+		cdp,
+		page,
+		refs,
+		target,
+		async (element) => {
+			const point = await elementPoint(cdp, element, signal);
+			await mouse(cdp, page, "mouseMoved", point, "none", signal);
+			return "Pointer is over " + element.label;
+		},
+		signal,
+	);
 }

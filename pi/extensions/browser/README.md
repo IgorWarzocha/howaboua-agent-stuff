@@ -32,6 +32,20 @@ Use `open` with an HTTP(S) URL or `about:blank`. New tabs open in the background
 
 Ownership survives extension reloads and managed-worker restarts while the browser and local runtime state remain. Restarting the browser makes restored tabs shared again. Popups inherit ownership through Chrome's opener metadata, but can still take focus. This tool does not install a Chrome extension or create Chrome tab groups.
 
+## Read and act on a page
+
+`open` with a `ref_id` returns the page as text. Elements the agent can use start with their number, such as `[4] button Pay now`. Embedded frames appear in place, including cross-site ones. A number stays with its element until the element leaves the page or the tab loads another one. Pass it as `id`.
+
+`click`, `type`, `fill`, `press`, `hover`, `scroll`, `upload` and `load_all` return the lines that are new or different, any new tabs and the new address if the page changed. Reopen the page only when that isn't enough. `navigate` takes a `url`, or `go` with `back`, `forward` or `reload`, and returns once the page can be read, even if images are still loading.
+
+A page can ask something in a dialog. Alerts are closed. Confirmations, prompts and "leave this page?" are dismissed and reported. To accept one, repeat the action with `accept_dialog: true`, or with the text to enter. A dialog that opens when nothing is connected to the tab can block it until you answer it in the browser. Without a window, close the tab and open it again.
+
+`upload` takes absolute paths on the machine the browser runs on.
+
+### Upgrade saved code
+
+`open` and `find` used to return `content` as a list of lines and `elements` as a separate list. `content` is now a string and `elements` is gone. Read the numbers from the text. `find` starts each line with its line number, which `open` accepts as `lineno`.
+
 ## Host routing
 
 In Pi's interactive TUI, run `/browser`, add the SSH host names, identify the current machine, then save. An empty browser call lists the configured `host` choices. Advanced settings expose the remote Node command, which defaults to `node`.

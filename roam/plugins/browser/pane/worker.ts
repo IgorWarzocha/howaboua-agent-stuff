@@ -210,7 +210,7 @@ export function servePane(
 				const end = point && viewport?.input(point.width, point.height);
 				try {
 					touched(tabId);
-					await fn(cdp);
+					await pane.untilDialog(tabId, () => fn(cdp));
 				} finally {
 					end?.();
 				}
@@ -321,6 +321,11 @@ export function servePane(
 					),
 				type: ({ tabId, text }) =>
 					edit((cdp) => cdp.send("Input.insertText", { text }), tabId),
+				answerDialog: async ({ tabId, accept, text }) => {
+					routing.resolve(machine);
+					await pane.answer(tabId, key, accept, text);
+					return null;
+				},
 				pressKey: ({ tabId, key }) =>
 					edit((cdp) => pressKey(cdp.connection, tabId, key), tabId),
 			};

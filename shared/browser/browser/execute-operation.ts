@@ -1,29 +1,30 @@
-import {
-	clickCoordinates,
-	clickRef,
-	clickSelector,
-} from "../cdp/actions/click.ts";
-import { evaluateText } from "../cdp/evaluate.ts";
-import { fillElement } from "../cdp/actions/fill.ts";
+import { click, clickCoordinates, hover } from "../cdp/actions/click.ts";
+import type { ElementTarget } from "../cdp/actions/element.ts";
+import { fill } from "../cdp/actions/fill.ts";
 import { pressKey } from "../cdp/actions/key.ts";
 import {
 	html,
-	htmlRef,
-	networkEntries,
-	navigate,
 	loadAll,
+	moveInHistory,
+	navigate,
+	networkEntries,
 	rawCommand,
 } from "../cdp/actions/page.ts";
-import {
-	captureRef,
-	captureSelector,
-	captureViewport,
-	type ScreenshotCapture,
-} from "../cdp/actions/screenshot.ts";
-import { snapshotData } from "../cdp/snapshot.ts";
-import { typeAtFocus, typeRef } from "../cdp/actions/type.ts";
+import { capture, type ScreenshotCapture } from "../cdp/actions/screenshot.ts";
+import { scroll, scrollTo } from "../cdp/actions/scroll.ts";
+import { type } from "../cdp/actions/type.ts";
+import { upload } from "../cdp/actions/upload.ts";
 import { waitForCondition } from "../cdp/actions/wait.ts";
-import type { CdpConnection, ElementRefs } from "../cdp/types.ts";
+import {
+	answeredDialogs,
+	documentOf,
+	effectsOf,
+	withDialogs,
+} from "../cdp/effects.ts";
+import { evaluate, evaluateText } from "../cdp/evaluate.ts";
+import type { ElementRefs } from "../cdp/refs.ts";
+import { readPage } from "../cdp/snapshot.ts";
+import { asRecord, type CdpConnection } from "../cdp/types.ts";
 import { boundSnapshot, boundTabs, type ListedTab } from "./bounds.ts";
 import type { BrowserOperation } from "./operation.ts";
 
@@ -32,6 +33,8 @@ export interface ActiveTab {
 	sessionId: string;
 	refId: string;
 	elementRefs: ElementRefs;
+	/** Dialogs the host answered to make the tab usable again. */
+	dialogs?: readonly string[] | undefined;
 }
 type Screenshot = Extract<BrowserOperation, { action: "screenshot" }>;
 type TabOperation = Exclude<
@@ -50,7 +53,12 @@ interface BrowserHost<T> {
 	close(ref: string): Promise<string>;
 	withTab(op: TabOperation, run: (tab: ActiveTab) => Promise<T>): Promise<T>;
 	output(value: Record<string, unknown>): T;
-	text(ref: string, key: string, value: string): Promise<T> | T;
+	/** `fields` go with every page of a long `value`. */
+	text(
+		fields: { ref_id: string; dialogs?: string[] },
+		key: string,
+		value: string,
+	): Promise<T> | T;
 	read(handle: string, offset: number): Promise<T> | T;
 	discard(handle: string): Promise<T> | T;
 	format: "jpeg" | "png";
@@ -95,96 +103,128 @@ export async function executeBrowserOperation<T>(
 	}
 	return host.withTab(
 		op,
-		async ({ cdp, sessionId: id, elementRefs: refs, refId: ref_id }) => {
-			const result = (value: string) =>
-				host.output({ ref_id, result: value || "ok" });
-			switch (op.action) {
-				case "open":
-				case "find":
-					return host.output(
-						boundSnapshot(
-							await snapshotData(cdp, id, refs, {
-								refId: ref_id,
-								lineno: op.lineno,
-								responseLength: op.response_length,
-								...(op.action === "find" ? { pattern: op.pattern } : {}),
-								signal,
-							}),
-						),
-					);
-				case "navigate":
-					refs.clear();
-					return result(await navigate(cdp, id, op.url, signal));
-				case "click":
-					return result(
-						op.id !== undefined
-							? await clickRef(cdp, id, refs, op.id, signal)
-							: op.selector !== undefined
-								? await clickSelector(cdp, id, op.selector, signal)
-								: await clickCoordinates(cdp, id, op.x, op.y, signal),
-					);
-				case "fill":
-					return result(await fillElement(cdp, id, refs, op, op.value, signal));
-				case "type":
-					return result(
-						op.id === undefined
-							? await typeAtFocus(cdp, id, op.text, signal)
-							: await typeRef(cdp, id, refs, op.id, op.text, signal),
-					);
-				case "press":
-					return result(await pressKey(cdp, id, op.key, signal));
-				case "wait":
-					return result(
-						await waitForCondition(cdp, id, op, op.timeout_ms, signal),
-					);
-
-				case "evaluate":
-					return host.text(
-						ref_id,
-						"value",
-						await evaluateText(cdp, id, op.expression, signal),
-					);
-				case "network":
-					return host.text(
-						ref_id,
-						"entries",
-						await networkEntries(cdp, id, signal),
-					);
-				case "html":
-					return host.text(
-						ref_id,
-						"html",
-						op.id !== undefined
-							? await htmlRef(cdp, id, refs, op.id, signal)
-							: await html(cdp, id, op.selector, signal),
-					);
-				case "raw":
-					return host.text(
-						ref_id,
-						"result",
-						await rawCommand(cdp, id, op.method, op.params, signal),
-					);
-				case "load_all":
-					return result(
-						await loadAll(cdp, id, op.selector, op.interval_ms, signal),
-					);
-				case "screenshot":
-					return host.screenshot(
-						ref_id,
+		({ cdp, sessionId: id, elementRefs, refId, dialogs }) =>
+			withDialogs(
+				cdp,
+				id,
+				("accept_dialog" in op && op.accept_dialog) || false,
+				() =>
+					inTab(
 						op,
-						op.id !== undefined
-							? await captureRef(cdp, id, refs, op.id, host.format, signal)
-							: op.selector
-								? await captureSelector(
-										cdp,
-										id,
-										op.selector,
-										host.format,
-										signal,
-									)
-								: await captureViewport(cdp, id, host.format, signal),
-					);
-			}
-		},
+						host,
+						{ cdp, id, refs: elementRefs, ref_id: refId },
+						signal,
+					),
+				signal,
+				dialogs,
+			),
 	);
+}
+
+const targetOf = (op: {
+	id?: number | undefined;
+	selector?: string | undefined;
+}): ElementTarget | undefined =>
+	op.id !== undefined
+		? { id: op.id }
+		: op.selector
+			? { selector: op.selector }
+			: undefined;
+
+async function inTab<T>(
+	op: TabOperation,
+	host: BrowserHost<T>,
+	{
+		cdp,
+		id,
+		refs,
+		ref_id,
+	}: { cdp: CdpConnection; id: string; refs: ElementRefs; ref_id: string },
+	signal?: AbortSignal,
+): Promise<T> {
+	const answered = () => answeredDialogs(cdp, id);
+	const text = (key: string, value: string) =>
+		host.text({ ref_id, ...answered() }, key, value);
+	/** Does something to the page and says what came of it. */
+	const act = async (run: () => Promise<string>) => {
+		const from = await documentOf(cdp, id, refs, signal);
+		const result = await run();
+		return host.output({
+			ref_id,
+			result,
+			...(await effectsOf(cdp, id, refs, from, signal)),
+		});
+	};
+	switch (op.action) {
+		case "open":
+		case "find": {
+			if ("url" in op) throw new Error("open expects ref_id here");
+			const page = await readPage(cdp, id, refs, signal);
+			return host.output({ ...boundSnapshot(ref_id, page, op), ...answered() });
+		}
+		case "navigate": {
+			const result = op.go
+				? await moveInHistory(cdp, id, op.go, signal)
+				: await navigate(cdp, id, op.url, signal);
+			refs.clear();
+			const page = asRecord(
+				await evaluate(
+					cdp,
+					id,
+					"({ url: location.href, title: document.title })",
+					signal,
+				),
+			);
+			return host.output({ ref_id, result, ...page, ...answered() });
+		}
+		case "click":
+			return act(() =>
+				op.x !== undefined
+					? clickCoordinates(cdp, id, op.x, op.y, signal)
+					: click(cdp, id, refs, op, signal),
+			);
+		case "hover":
+			return act(() => hover(cdp, id, refs, op, signal));
+		case "scroll":
+			return act(() =>
+				op.to
+					? scroll(cdp, id, op.to, signal)
+					: scrollTo(cdp, id, refs, op, signal),
+			);
+		case "fill":
+			return act(() => fill(cdp, id, refs, op, op.value, signal));
+		case "upload":
+			return act(() => upload(cdp, id, refs, op, op.files, signal));
+		case "type":
+			return act(() => type(cdp, id, refs, op.id, op.text, signal));
+		case "press":
+			return act(() => pressKey(cdp, id, op.key, signal));
+		case "load_all":
+			return act(() =>
+				loadAll(cdp, id, refs, op.selector, op.interval_ms, signal),
+			);
+		case "wait":
+			return host.output({
+				ref_id,
+				result: await waitForCondition(cdp, id, op, op.timeout_ms, signal),
+				...answered(),
+			});
+		case "evaluate":
+			return text("value", await evaluateText(cdp, id, op.expression, signal));
+		case "network":
+			return text("entries", await networkEntries(cdp, id, signal));
+		case "html":
+			return text("html", await html(cdp, id, refs, targetOf(op), signal));
+		case "raw":
+			return text(
+				"result",
+				await rawCommand(cdp, id, op.method, op.params, signal),
+			);
+		case "screenshot":
+			return host.screenshot(
+				ref_id,
+				op,
+				await capture(cdp, id, refs, targetOf(op), host.format, signal),
+			);
+	}
 }

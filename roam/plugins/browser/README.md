@@ -14,6 +14,8 @@ The pane follows the agent until you pick another tab. Select the agent’s tab 
 
 Use the page or choose **Take control** to keep the agent out of that tab. If you only used the page, the agent gets it back after two minutes without input. After **Take control**, it stays yours until you choose **Return control**. Closing the pane releases your tabs after about 30 seconds. An exclamation mark flags a tab where the agent needs your help. Choose **Done, hand back** and the agent carries on.
 
+When a page asks something, such as “Are you sure?”, the question appears at the top of the pane. Nothing else on that page works until someone answers. Agents answer the ones they cause: they close alerts, dismiss everything else and find out what it said. To accept one, an agent has to repeat the action with `accept_dialog`. If you leave a question open, the agent’s next action in that tab dismisses it.
+
 The page fits the pane without resizing the desktop window. When several people watch the same tab, the first pane with control permission sets the page size. Other panes show the whole page at that size, scaled to fit. Closing the last pane with control permission restores the tab’s normal size.
 
 Call `browser({})` to list actions and available machines. Pass a machine ID or unique name as `host`, for example `browser({action:"tabs", host:"workstation"})`. Omit it when only one machine is available. For independent actions, use a batch such as `browser({tabs:[{}], open:[{ref_id:"…"}]})`. A failed batch stops at the first error; check completed actions before retrying.
@@ -30,7 +32,9 @@ Use `open` with an HTTP(S) URL or `about:blank` to create a tab in the backgroun
 
 For help on a session tab, call `browser({action:"request_input", ref_id:"…"})` separately, explain in chat what the person should do and end the turn. The agent gets a message when the tab is handed back.
 
-Use the latest snapshot’s element IDs with `click`, `fill`, `type`, `html` or `screenshot`. Use `press` for shortcuts and `wait` for a selector, text or a URL change. `navigate` changes an existing tab. `evaluate` runs JavaScript, and `network` reads the document’s resource timings.
+`open` returns the page as text. Elements the agent can use start with their number, such as `[4] button Pay now`, and embedded frames appear in place. A number stays with its element until the element leaves the page. Pass it as `id` to `click`, `fill`, `type`, `hover`, `scroll`, `upload`, `html` or `screenshot`. Actions return the lines that are new or different, so the agent rarely has to read the page again. `upload` takes absolute paths on the browser’s machine.
+
+Use `press` for shortcuts and `wait` for a selector, text or a URL change, or for one to go away with `gone: true`. `navigate` takes a `url`, or `go` with `back`, `forward` or `reload`. `evaluate` runs JavaScript, and `network` reads the document’s resource timings.
 
 Continue snapshots with `next_lineno` and tab lists with `next_offset`. For oversized results, call `read_result` with the returned handle and next offset, join the JSON chunks, then call `discard_result`. The worker keeps up to 8 MB per conversation and browser machine. Restarting it, disabling Browser or changing how your browser is opened clears handles and element IDs.
 

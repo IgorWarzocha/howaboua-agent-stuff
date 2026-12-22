@@ -1,200 +1,112 @@
-import { evaluate } from "../evaluate.ts";
-import type { CdpConnection, ElementRefs } from "../types.ts";
-import { asRecord } from "../types.ts";
-import {
-	objectCenter,
-	requireElementRef,
-	withBackendObject,
-} from "./element.ts";
+import type { ElementRefs } from "../refs.ts";
+import { asRecord, type CdpConnection } from "../types.ts";
+import { callOn, type Element, elementPoint, withElement } from "./element.ts";
 
-export async function typeAtFocus(
+// Runs in the page. Reports the value before typing, to tell whether it took.
+const FOCUS = `function() {
+	const fail = error => ({ ok: false, error });
+	const tag = '<' + this.tagName.toLowerCase() + '>';
+	const input = this.tagName === 'INPUT' &&
+		['text', 'search', 'email', 'url', 'tel', 'password', 'number'].includes(this.type);
+	const field = input || this.tagName === 'TEXTAREA';
+	if (this.tagName === 'IFRAME') return { ok: true, tag, hidden: true };
+	if (!field && !this.isContentEditable)
+		return fail(this === this.ownerDocument.body ? 'No field is focused; pass id' : tag + ' is not editable');
+	if (field && (this.disabled || this.readOnly)) return fail(tag + ' is disabled or read-only');
+	if (this.getRootNode().activeElement !== this) this.focus({ preventScroll: true });
+	if (this.getRootNode().activeElement !== this) return fail('Could not focus ' + tag);
+	return { ok: true, tag, before: field ? this.value : this.textContent };
+}`;
+
+async function typeInto(
 	cdp: CdpConnection,
-	sessionId: string,
+	page: string,
+	element: Element,
 	text: string,
 	signal?: AbortSignal,
 ): Promise<string> {
-	if (!text) throw new Error("text required");
-	const focusState = asRecord(
-		await evaluate(
-			cdp,
-			sessionId,
-			`(() => {
-				const el = document.activeElement;
-				if (!el || el === document.body || el === document.documentElement)
-					return { ok: false, error: 'No editable element is focused' };
-				const tag = el.tagName;
-				const inputTypes = new Set([
-					'text', 'search', 'email', 'url', 'tel', 'password', 'number'
-				]);
-				const input = tag === 'INPUT' &&
-					inputTypes.has((el.type || 'text').toLowerCase());
-				const textarea = tag === 'TEXTAREA';
-				const contentEditable = el.isContentEditable;
-				const iframe = tag === 'IFRAME';
-				if (!input && !textarea && !contentEditable && !iframe)
-					return { ok: false, error: 'Focused <' + tag + '> is not editable' };
-				if ((input || textarea) && (el.disabled || el.readOnly))
-					return { ok: false, error: 'Focused <' + tag + '> is disabled or read-only' };
-				return {
-					ok: true,
-					tag,
-					iframe,
-					inspectable: !iframe,
-					before: input || textarea
-						? el.value
-						: contentEditable ? el.textContent : null
-				};
-			})()`,
-			signal,
-		),
-		"focused element state",
+	const focused = asRecord(
+		await callOn(cdp, element, FOCUS, [], signal),
+		"focused field",
 	);
-	if (focusState["ok"] !== true) {
-		throw new Error(
-			typeof focusState["error"] === "string"
-				? focusState["error"]
-				: "Focused element is not editable",
+	if (focused["ok"] !== true) throw new Error(String(focused["error"]));
+	await cdp.send("Input.insertText", { text }, page, signal);
+	const typed = `Typed ${text.length} characters into ${element.label}`;
+	if (focused["hidden"] === true)
+		return typed + ", which is in a frame. Run open to check it";
+	let after: Record<string, unknown>;
+	try {
+		after = asRecord(
+			await callOn(
+				cdp,
+				element,
+				`function(before) {
+					const value = 'value' in this ? this.value : this.textContent;
+					return { changed: value !== before, focused: this.getRootNode().activeElement === this };
+				}`,
+				[focused["before"]],
+				signal,
+			),
 		);
+	} catch {
+		// Typing can submit or replace the field. The page's changes say so.
+		signal?.throwIfAborted();
+		return typed;
 	}
-	await cdp.send("Input.insertText", { text }, sessionId, signal);
-	const tag =
-		typeof focusState["tag"] === "string" ? focusState["tag"] : "ELEMENT";
-	if (focusState["inspectable"] !== true) {
-		return `Sent ${text.length} characters to focused <${tag}>; cross-origin result is not inspectable`;
-	}
-	const after = asRecord(
-		await evaluate(
-			cdp,
-			sessionId,
-			`(() => {
-				const el = document.activeElement;
-				if (!el) return { focused: false, value: null };
-				const tag = el.tagName;
-				const value = tag === 'INPUT' || tag === 'TEXTAREA'
-					? el.value
-					: el.isContentEditable ? el.textContent : null;
-				return { focused: true, tag, value };
-			})()`,
-			signal,
-		),
-		"focused element result",
-	);
-	if (after["focused"] !== true || after["tag"] !== tag) {
-		throw new Error(
-			"Focus changed while typing; input result could not be verified",
-		);
-	}
-	if (after["value"] === focusState["before"]) {
-		throw new Error(
-			`Input.insertText completed but focused <${tag}> did not change`,
-		);
-	}
-	return `Typed ${text.length} characters into focused <${tag}>`;
+	if (after["changed"] !== true && after["focused"] === true)
+		throw new Error(`${String(focused["tag"])} did not take the text`);
+	return typed;
 }
 
-export async function typeRef(
+/** Types at the cursor, in a numbered field or in whatever has the focus. */
+export async function type(
 	cdp: CdpConnection,
-	sessionId: string,
-	elementRefs: ElementRefs,
-	id: number | string,
+	page: string,
+	refs: ElementRefs,
+	id: number | undefined,
 	text: string,
 	signal?: AbortSignal,
 ): Promise<string> {
-	if (!text) throw new Error("text required");
-	const ref = requireElementRef(elementRefs, id);
-	return withBackendObject(
-		cdp,
-		sessionId,
-		ref.backendNodeId,
-		async (objectId) => {
-			await objectCenter(cdp, sessionId, objectId, true, signal);
-			const focused = asRecord(
-				await cdp.send(
-					"Runtime.callFunctionOn",
-					{
-						objectId,
-						functionDeclaration: `function() {
-							const tag = this.tagName;
-							const inputTypes = new Set([
-								'text', 'search', 'email', 'url', 'tel',
-								'password', 'number'
-							]);
-							const input = tag === 'INPUT' &&
-								inputTypes.has((this.type || 'text').toLowerCase());
-							const textarea = tag === 'TEXTAREA';
-							const contentEditable = this.isContentEditable;
-							if (!input && !textarea && !contentEditable)
-								return { ok: false, error: '<' + tag + '> is not editable' };
-							if ((input || textarea) && (this.disabled || this.readOnly))
-								return { ok: false, error: '<' + tag + '> is disabled or read-only' };
-							this.focus({ preventScroll: true });
-							const root = this.getRootNode();
-							if (root.activeElement !== this &&
-								this.ownerDocument.activeElement !== this)
-								return { ok: false, error: 'Could not focus editable <' + tag + '>' };
-							const before = input || textarea ? this.value : this.textContent;
-							return { ok: true, tag, before };
-						}`,
-						returnByValue: true,
-					},
-					sessionId,
-					signal,
-				),
-				"focus response",
-			);
-			const focusState = asRecord(
-				asRecord(focused["result"], "focus result")["value"],
-				"focus state",
-			);
-			if (focusState["ok"] !== true) {
-				throw new Error(
-					typeof focusState["error"] === "string"
-						? focusState["error"]
-						: "Element is not editable",
-				);
-			}
-			await cdp.send("Input.insertText", { text }, sessionId, signal);
-			const afterResponse = asRecord(
-				await cdp.send(
-					"Runtime.callFunctionOn",
-					{
-						objectId,
-						functionDeclaration: `function(before) {
-							const root = this.getRootNode();
-							const active = root.activeElement === this ||
-								this.ownerDocument.activeElement === this;
-							const value = this.tagName === 'INPUT' ||
-								this.tagName === 'TEXTAREA'
-								? this.value
-								: this.textContent;
-							return { active, changed: value !== before };
-						}`,
-						arguments: [{ value: focusState["before"] }],
-						returnByValue: true,
-					},
-					sessionId,
-					signal,
-				),
-				"typed element response",
-			);
-			const after = asRecord(
-				asRecord(afterResponse["result"], "typed result")["value"],
-				"typed state",
-			);
-			if (after["active"] !== true) {
-				throw new Error(
-					"Focus changed while typing; input result could not be verified",
-				);
-			}
-			const tag =
-				typeof focusState["tag"] === "string" ? focusState["tag"] : "ELEMENT";
-			if (after["changed"] !== true) {
-				throw new Error(
-					`Input.insertText completed but referenced <${tag}> did not change`,
-				);
-			}
-			return `Typed ${text.length} characters into referenced <${tag}>`;
-		},
-		signal,
+	if (id !== undefined)
+		return withElement(
+			cdp,
+			page,
+			refs,
+			{ id },
+			async (element) => {
+				await elementPoint(cdp, element, signal);
+				return typeInto(cdp, page, element, text, signal);
+			},
+			signal,
+		);
+	const response = asRecord(
+		await cdp.send(
+			"Runtime.evaluate",
+			{
+				expression: `(() => {
+					let el = document.activeElement || document.body;
+					for (;;) {
+						let inner;
+						try { inner = (el.shadowRoot || el.contentDocument)?.activeElement; } catch {}
+						if (!inner) return el;
+						el = inner;
+					}
+				})()`,
+			},
+			page,
+			signal,
+		),
+		"focused element",
 	);
+	const { objectId } = asRecord(response["result"], "focused element");
+	if (typeof objectId !== "string")
+		throw new Error("No field is focused; pass id");
+	const element = { sessionId: page, objectId, label: "the focused field" };
+	try {
+		return await typeInto(cdp, page, element, text, signal);
+	} finally {
+		await cdp
+			.send("Runtime.releaseObject", { objectId }, page)
+			.catch(() => undefined);
+	}
 }

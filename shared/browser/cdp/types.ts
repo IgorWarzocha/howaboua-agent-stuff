@@ -33,8 +33,6 @@ export interface PageInfo {
 	owned?: boolean;
 }
 
-export type ElementRefs = Map<number, number>;
-
 export function asRecord(
 	value: unknown,
 	label = "CDP response",
