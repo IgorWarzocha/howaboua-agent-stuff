@@ -1,10 +1,6 @@
 import { toolAudioFromDetails } from "../shared/codex-audio/tool-details.ts";
-import {
-	canonicalAudioMime,
-	validAudioBase64,
-	isAstraAudioModel,
-	MAX_PROMPT_AUDIO_BASE64_BYTES as maxEncoded,
-} from "../shared/codex-audio/inline-audio.ts";
+import { isAstraAudioModel } from "../shared/codex-audio/inline-audio.ts";
+import { prepareRequestAudioInput } from "../shared/codex-transport.js";
 import type { Provider } from "@earendil-works/pi-roam/v1";
 
 type Transcript = Parameters<Provider["stream"]>[1];
@@ -20,22 +16,10 @@ function clipsFrom(details: unknown) {
 		if (
 			!("audio_url" in item) ||
 			item.format ||
-			item.contentIndex === undefined ||
-			item.audio_url.length > maxEncoded
+			item.contentIndex === undefined
 		)
 			continue;
-		const url = item.audio_url;
-		const header = /^data:(audio\/[a-z0-9.-]+);base64,/i.exec(url);
-		if (!header) continue;
-		const mime = canonicalAudioMime(header[1]!);
-		if (
-			!mime ||
-			mime === "audio/pcm" ||
-			url.length === header[0].length ||
-			!validAudioBase64(url.slice(header[0].length))
-		)
-			continue;
-		clips.push({ contentIndex: item.contentIndex, audio_url: url });
+		clips.push({ contentIndex: item.contentIndex, audio_url: item.audio_url });
 	}
 	return clips;
 }
@@ -88,65 +72,43 @@ export function projectToolAudio(
 			messages.set(m.toolCallId.split("|")[0]!, { content: m.content, clips });
 	}
 	if (!messages.size) return payload;
-	let remaining = maxEncoded;
-	// A full history must not permanently starve the newest clips.
-	let firstEviction = payload["input"].length;
-	const input = payload["input"]
-		.toReversed()
-		.map((item: unknown, reverseIndex, items) => {
-			if (
-				!record(item) ||
-				(item["type"] !== "function_call_output" &&
-					item["type"] !== "custom_tool_call_output") ||
-				typeof item["call_id"] !== "string"
-			)
-				return item;
-			const result = messages.get(item["call_id"]);
-			if (!result) return item;
-			const parts: unknown[] = Array.isArray(item["output"])
-				? item["output"]
-				: [{ type: "input_text", text: item["output"] }];
-			const [first, ...images] = parts;
-			const { content, clips } = result;
-			if (
-				!record(first) ||
-				first["type"] !== "input_text" ||
-				first["text"] !==
-					content
-						.filter((b) => b.type === "text")
-						.map((b) => b.text)
-						.join("\n") ||
-				images.length !== content.filter((b) => b.type === "image").length ||
-				images.some((i) => !record(i) || i["type"] !== "input_image")
-			)
-				return item;
-			const slots = new Map(clips.map((c) => [c.contentIndex, c.audio_url]));
-			let image = 0;
-			const output = content.map((b, index) => {
-				if (b.type === "image") return images[image++];
-				const url = slots.get(index);
-				if (b.text !== marker || !url)
-					return { type: "input_text", text: b.text };
-				if (url.length > remaining) {
-					firstEviction = items.length - reverseIndex - 1;
-					return {
-						type: "input_text",
-						text: "[Audio omitted: combined audio limit reached.]",
-					};
-				}
-				remaining -= url.length;
-				return { type: "input_audio", audio_url: url };
-			});
-			return { ...item, output };
+	const input = payload["input"].map((item: unknown) => {
+		if (
+			!record(item) ||
+			(item["type"] !== "function_call_output" &&
+				item["type"] !== "custom_tool_call_output") ||
+			typeof item["call_id"] !== "string"
+		)
+			return item;
+		const result = messages.get(item["call_id"]);
+		if (!result) return item;
+		const parts: unknown[] = Array.isArray(item["output"])
+			? item["output"]
+			: [{ type: "input_text", text: item["output"] }];
+		const [first, ...images] = parts;
+		const { content, clips } = result;
+		if (
+			!record(first) ||
+			first["type"] !== "input_text" ||
+			first["text"] !==
+				content
+					.filter((b) => b.type === "text")
+					.map((b) => b.text)
+					.join("\n") ||
+			images.length !== content.filter((b) => b.type === "image").length ||
+			images.some((i) => !record(i) || i["type"] !== "input_image")
+		)
+			return item;
+		const slots = new Map(clips.map((c) => [c.contentIndex, c.audio_url]));
+		let image = 0;
+		const output = content.map((b, index) => {
+			if (b.type === "image") return images[image++];
+			const url = slots.get(index);
+			if (b.text !== marker || !url)
+				return { type: "input_text", text: b.text };
+			return { type: "input_audio", audio_url: url };
 		});
-	input.reverse();
-	// Reasoning after a dropped clip was generated against a different prefix.
-	if (firstEviction === input.length) return { ...payload, input };
-	return {
-		...payload,
-		input: input.filter(
-			(item, index) =>
-				index <= firstEviction || !record(item) || item["type"] !== "reasoning",
-		),
-	};
+		return { ...item, output };
+	});
+	return { ...payload, input: prepareRequestAudioInput(input, true) };
 }

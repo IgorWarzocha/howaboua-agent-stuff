@@ -52,8 +52,32 @@ await writeFile(
 await writeFile(
 	join(output, "codex-transport.d.ts"),
 	`import type { Provider } from "@earendil-works/pi-roam/v1";
+import type {
+	ImageProcessor,
+	EntryId,
+} from "@earendil-works/pi-roam/v1/worker";
+export declare function prepareRequestAudioInput<T>(
+	input: readonly T[],
+	supportsAudio: boolean,
+): T[];
+export declare function prepareLiteImages(
+	body: unknown,
+	images: ImageProcessor,
+	sessionId: string | undefined,
+): Promise<unknown>;
+export declare function beginCodexRun(sessionId: string, first: EntryId): void;
+export declare function isWebSocketSseFallbackActive(
+	sessionId: string | undefined,
+): boolean;
+export type TransportDiagnostics = {
+	websocket?: boolean;
+	sse?: boolean;
+	retries?: number;
+	fallback?: boolean;
+};
 export declare function codexTransport(
 	responsesLite: boolean,
+	diagnostics: TransportDiagnostics | undefined,
 ): Pick<Provider, "stream" | "streamSimple">;
 `,
 );

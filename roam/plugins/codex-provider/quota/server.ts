@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import {
 	arr,
+	BACKGROUND_CONTEXT,
 	bool,
 	int,
 	method,
@@ -40,6 +41,7 @@ export const QuotaRegistry = plugin.local("quota-registry", {
 		save: method(Setting, ResetSettings),
 		remove: method(obj({ thing: OpenAIResponsesId })),
 		claim: method(Claim, bool()),
+		releaseUndispatched: method(Claim),
 	},
 });
 export const QuotaRunner = plugin.local("quota-runner", {
@@ -124,6 +126,15 @@ export function serveQuota(host: RoamFacetHost) {
 					draft.claims.push({ request, expires });
 					return true;
 				}, ctx),
+			releaseUndispatched: async ({ request, expires }, ctx) => {
+				await self.tx(async (tx) => {
+					const draft = await tx.draft(registry);
+					draft.claims = draft.claims.filter(
+						(c) => c.request !== request || c.expires !== expires,
+					);
+				}, ctx);
+				return null;
+			},
 		};
 	});
 }
@@ -244,22 +255,22 @@ export function runQuota(
 					const current = await account(ctx, token);
 					if (current.key !== credit.account) break;
 					signal.throwIfAborted();
-					if (
-						!(await registry.claim(
-							{ request: credit.request, expires: credit.expires },
-							ctx,
-						))
-					)
-						continue;
+					const claim = { request: credit.request, expires: credit.expires };
+					if (!(await registry.claim(claim, ctx))) continue;
 					const latest = state.value;
+					const dispatchSignal = ctx.abortSignal ?? signal;
 					if (
+						dispatchSignal.aborted ||
 						!latest.enabled ||
 						latest.token !== token ||
 						latest.minutes !== minutes ||
 						Date.now() < due
-					)
+					) {
+						// Only this pre-dispatch path knows no POST was attempted.
+						await registry.releaseUndispatched(claim, BACKGROUND_CONTEXT);
 						break;
-					if (!(await current.consume(credit, ctx.abortSignal ?? signal)))
+					}
+					if (!(await current.consume(credit, dispatchSignal)))
 						throw new Error("Reset unconfirmed");
 				}
 				await wait(signal, nextCheck);

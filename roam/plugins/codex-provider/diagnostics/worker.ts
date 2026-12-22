@@ -8,6 +8,10 @@ import {
 	type ConversationId,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { RoamFacetHost } from "../plugin.ts";
+import {
+	type TransportDiagnostics,
+	isWebSocketSseFallbackActive,
+} from "../shared/codex-transport.js";
 import type { ResponsesMode } from "../contract.ts";
 import { type CacheDiagnostics, DiagnosticSession } from "./contract.ts";
 
@@ -29,19 +33,28 @@ function summary(
 	http: number[],
 	started: number,
 	logging: boolean,
+	observed: TransportDiagnostics | undefined,
+	cacheSessionId: string | undefined,
 ) {
 	const input = count(message.usage.input);
 	const cached = count(message.usage.cacheRead);
 	const written = count(message.usage.cacheWrite);
 	const output = count(message.usage.output);
 	const fallback =
-		route === "codex" &&
-		message.diagnostics?.some(
-			(d) =>
-				d.type === "provider_transport_failure" &&
-				d.details?.["fallbackTransport"] === "sse",
-		);
-	const transport = fallback ? "WS → SSE" : http.length ? "SSE" : undefined;
+		observed?.fallback ||
+		(route === "codex" &&
+			message.diagnostics?.some(
+				(d) =>
+					d.type === "provider_transport_failure" &&
+					d.details?.["fallbackTransport"] === "sse",
+			));
+	const transport = fallback
+		? "WS → SSE"
+		: observed?.websocket
+			? "WS"
+			: observed?.sse || http.length
+				? "SSE"
+				: undefined;
 	const result =
 		message.stopReason === "error"
 			? "error"
@@ -59,6 +72,8 @@ function summary(
 		route: route === "direct" ? "direct" : "codex",
 		result,
 		transport,
+		retries: observed?.retries,
+		wsFallbackActive: observed && isWebSocketSseFallbackActive(cacheSessionId),
 		http,
 		input,
 		cached,
@@ -150,7 +165,13 @@ export function createDiagnostics(host: RoamFacetHost) {
 	return {
 		request(level: CacheDiagnostics, route: ResponsesMode, options: Options) {
 			if (level === "off")
-				return { callbacks: {}, observe: (stream: Stream) => stream };
+				return {
+					transport: undefined,
+					callbacks: {},
+					observe: (stream: Stream) => stream,
+				};
+			const transport: TransportDiagnostics | undefined =
+				route === "codex" ? {} : undefined;
 			const started = performance.now();
 			const http: number[] = [];
 			const sessionId = options?.sessionId;
@@ -169,6 +190,7 @@ export function createDiagnostics(host: RoamFacetHost) {
 			};
 			return {
 				callbacks,
+				transport,
 				observe(stream: Stream) {
 					// Like Roam's cache warmer, correlate the exact terminal message. Never
 					// consume stream events or use the parent's shared cache key for identity.
@@ -179,6 +201,8 @@ export function createDiagnostics(host: RoamFacetHost) {
 							http,
 							started,
 							level === "status-and-log",
+							transport,
+							options?.cacheRetention === "none" ? undefined : sessionId,
 						);
 						const key = sessionId ? sessions.get(sessionId) : undefined;
 						if (line && key)

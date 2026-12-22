@@ -23,7 +23,22 @@ const daybreakModels = definitions.map<Model<"openai-codex-responses">>(
 );
 
 export function subscriptionModels(stock: Provider): readonly Model<Api>[] {
-	const models = stock.getModels();
+	const models = stock.getModels().map((model) => {
+		const isGpt56 = /^gpt-5[.]6-(?:luna|terra|sol)$/i.test(model.id);
+		if (
+			!isGpt56 &&
+			!["gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"].includes(model.id) &&
+			!definitions.some(({ id }) => id === model.id)
+		)
+			return model;
+		return {
+			...model,
+			thinkingLevelMap: { ...model.thinkingLevelMap, off: null },
+			contextWindow: isGpt56
+				? Math.min(model.contextWindow, 272_000)
+				: model.contextWindow,
+		};
+	});
 	const existing = new Set(models.map(({ id }) => id));
 	return [...models, ...daybreakModels.filter(({ id }) => !existing.has(id))];
 }

@@ -5,7 +5,7 @@ Sign in with ChatGPT for Codex or use an OpenAI API key for Direct OpenAI Respon
 ## Features
 
 - Supports `codex` (ChatGPT subscription) and `direct` (OpenAI Responses API) modes.
-- Sends PCC Code and Notebook audio to GPT-6.3 Astra in either mode. The combined audio limit is 50 MiB per request. Other models receive a text notice instead.
+- Sends PCC Code and Notebook audio to GPT-6.3 Astra in either mode. Each clip can be up to 50 MiB. The provider reserves space for the latest tool round before fitting older audio into a 64 MiB decoded PCM16 budget. Other models receive a text notice instead.
 - Codex reuses a WebSocket response when the conversation continues from the same request prefix. Otherwise it sends the full history.
 - With caching and Codex subagent headers enabled, Codex routes subagents with the main conversation’s `session-id` and prompt cache key. Each child keeps its own `thread-id`, `x-client-request-id` and WebSocket continuation. Direct uses shared routing only when Codex features are enabled.
 - Stores OAuth tokens and API keys encrypted in Pi Roam's Secrets vault.
@@ -50,4 +50,4 @@ The transcript shows when Persistent starts, stops or renews its deadline. Expan
 
 Open **Codex log** to inspect this conversation’s cache activity. Choose **Status** for the last response or **Status + log** to let session readers inspect and download recent requests as JSONL. The worker keeps up to 100 records per conversation in memory for up to 256 conversations. Switching to Status or Off clears the log after the next completed generation.
 
-Records include timing, route, token counts and observed transport or HTTP status, not prompts, credentials, tool arguments or media. They cannot distinguish full requests from continuation deltas or show internal WebSocket retries. Diagnostics do not send idle keepalive requests.
+Records include timing, route, token counts and observed transport or HTTP status, not prompts, credentials, tool arguments or media. Codex also reports retries and whether WebSocket fallback is active. The log cannot distinguish full requests from continuation deltas. Diagnostics do not send idle keepalive requests.

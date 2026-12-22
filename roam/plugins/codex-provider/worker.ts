@@ -1,4 +1,8 @@
-import { codexTransport } from "./shared/codex-transport.js";
+import {
+	beginCodexRun,
+	codexTransport,
+	prepareLiteImages,
+} from "./shared/codex-transport.js";
 import {
 	contribute,
 	defineFacet,
@@ -8,6 +12,8 @@ import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import {
 	defineExtension,
 	GenerationTask,
+	LiveDoc,
+	WorkerRuntime,
 	hook,
 	loadProvider,
 	ProviderDoc,
@@ -134,9 +140,14 @@ export default defineFacet((host, self) => {
 
 	installPersistent(host, self);
 	const diagnostics = createDiagnostics(host);
+	let images: () => WorkerRuntime["images"] = () => {
+		throw new Error("Codex worker is not running");
+	};
 
 	contribute(host, openaiResponsesPlugin.id("worker"), (object) => {
 		const settings = object.registry(SessionSettings);
+		const runtime = object.registry(WorkerRuntime);
+		images = () => runtime.value.images;
 
 		object.contribute(HarnessPlugins, [
 			defineExtension({
@@ -148,6 +159,17 @@ export default defineFacet((host, self) => {
 						},
 						// Both transports need the relationship before stream setup, not in onPayload.
 						async beforeRequest(_args, api, context) {
+							const ownDoc = await api.snapshot(
+								ProviderDoc,
+								api.conversationId,
+								context,
+							);
+							if (ownDoc?.sessionId) {
+								const first = (
+									await api.snapshot(LiveDoc, api.conversationId, context)
+								)?.run?.first;
+								if (first !== undefined) beginCodexRun(ownDoc.sessionId, first);
+							}
 							const current = settings.value;
 							if (!current || !current.known) return;
 							const mainConvId = conversationId(current.main);
@@ -160,11 +182,6 @@ export default defineFacet((host, self) => {
 								}
 							}
 							if (subagentName === undefined) return;
-							const ownDoc = await api.snapshot(
-								ProviderDoc,
-								api.conversationId,
-								context,
-							);
 							const parentDoc = await api.snapshot(
 								ProviderDoc,
 								mainConvId,
@@ -262,7 +279,7 @@ export default defineFacet((host, self) => {
 								? await origOnPayload(payload, currentModel)
 								: payload;
 							const request = next === undefined ? payload : next;
-							const body = applyCodexBody(
+							let body = applyCodexBody(
 								projectToolAudio(request, model.id, context),
 								relationship,
 								flags.subagentHeadersEnabled,
@@ -274,6 +291,14 @@ export default defineFacet((host, self) => {
 									responsesLite,
 								},
 							);
+							if (responsesLite)
+								body = await prepareLiteImages(
+									body,
+									images(),
+									options?.cacheRetention === "none"
+										? undefined
+										: options?.sessionId,
+								);
 							return flags.mode === "codex"
 								? applyDaybreakAccess(
 										body,
@@ -293,7 +318,9 @@ export default defineFacet((host, self) => {
 						transcript:
 							flags.mode === "codex" ? deferCellAudio(context) : context,
 						transport:
-							flags.mode === "direct" ? direct : codexTransport(responsesLite),
+							flags.mode === "direct"
+								? direct
+								: codexTransport(responsesLite, diagnostic.transport),
 						prepared: { ...prepared, ...diagnostic.callbacks },
 						diagnostic,
 					};
