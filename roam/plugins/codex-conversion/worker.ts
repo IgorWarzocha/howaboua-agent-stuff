@@ -293,6 +293,9 @@ export default defineFacet((host, self) => {
 	let compactStyle: boolean | undefined;
 	let providerTypes = new Map<string, string>();
 	const audioProviders = new Set<string>();
+	const allowAudio = (provider: string, modelId: string) =>
+		audioProviders.has(provider) &&
+		/(?:^|\/)gpt-6\.3-astra(?:$|[-@])/i.test(modelId);
 	const getProviderType = (providerId: string): string | undefined =>
 		providerTypes.get(providerId);
 
@@ -355,7 +358,7 @@ export default defineFacet((host, self) => {
 	};
 	const psychoscript = createPsychoscriptController({
 		publish: notebookProjection(host).publish,
-		isAudioProvider: (id) => audioProviders.has(id),
+		allowAudio,
 		acquireShell: () => acquireShell(),
 		getRuntime: () => workerRuntime(),
 		getConfig: () => ({ ...activeConfig, presentations: toolPresentations() }),
@@ -536,6 +539,7 @@ export default defineFacet((host, self) => {
 			(close) => close(),
 		);
 		const viewMediaTool = createViewMediaTool({
+			allowAudio,
 			getRuntime: () => runtime.value,
 			getProviderType,
 			getConfig: () => activeConfig,

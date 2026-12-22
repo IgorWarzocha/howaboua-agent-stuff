@@ -45,6 +45,7 @@ type MediaResolution = "low" | "medium" | "high" | "original";
 const AUDIO_SLICE_LIMIT_BYTES = 128 * 1024 * 1024;
 const VIDEO_INPUT_LIMIT_BYTES = 256 * 1024 * 1024;
 const AUDIO_OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
+const AUDIO_UNAVAILABLE = "Audio requires GPT-6.3 Astra via Howaboua Codex.";
 
 const IMAGE_EXTS = new Map<string, string>([
 	[".png", "image/png"],
@@ -117,6 +118,7 @@ function formatDuration(seconds: number): string {
 }
 
 export interface MediaToolOptions {
+	readonly allowAudio: (provider: string, modelId: string) => boolean;
 	readonly getRuntime: () => WorkerRuntime;
 	readonly getProviderType: (providerId: string) => string | undefined;
 	readonly getConfig: () => {
@@ -284,11 +286,16 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 						(input, settings) =>
 							api.models.completeSimple(vision, input, settings),
 					);
-					context.abortSignal?.throwIfAborted();
-					if ("error" in result) throw new Error(result.error);
+					if ("error" in result)
+						return {
+							isError: true,
+							output: [{ type: "text" as const, text: result.error }],
+							usage: result.usage,
+						};
 					return {
 						...mediaResult([{ type: "text", text: result.description }]),
-						details: { destination, usage: { ...result.usage } },
+						details: { destination },
+						usage: result.usage,
 					};
 				}
 				const note = prepared.resized
@@ -305,7 +312,15 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 			const meta = VIDEO_EXTS.has(ext)
 				? await probeVideo(input, ffmpegConfig)
 				: undefined;
+			const allowAudio =
+				!!agent.model &&
+				options.allowAudio(
+					agent.model.provider,
+					model?.id ?? agent.model.modelId,
+				);
 			if (!meta) {
+				if (!allowAudio)
+					return mediaResult([{ type: "text", text: AUDIO_UNAVAILABLE }]);
 				if (info.value.size > AUDIO_SLICE_LIMIT_BYTES) {
 					throw new Error(
 						`Audio file \`${cleanPath}\` exceeds ${AUDIO_SLICE_LIMIT_BYTES / (1024 * 1024)} MiB`,
@@ -346,8 +361,20 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 			const fps = Math.max(0.02, Math.min(4, args.fps ?? defaultFps));
 			const modalities =
 				args.modalities ?? (meta.hasAudio ? ["frames", "audio"] : ["frames"]);
-			const includeFrames = modalities.includes("frames");
-			const includeAudio = modalities.includes("audio") && meta.hasAudio;
+			const wantsFrames = modalities.includes("frames");
+			const wantsAudio = modalities.includes("audio") && meta.hasAudio;
+			const includeFrames = wantsFrames && !!model?.input.includes("image");
+			const includeAudio = wantsAudio && allowAudio;
+			const notices: TextContent[] = [];
+			if (wantsFrames && !includeFrames)
+				notices.push({
+					type: "text",
+					text: "Video frames require a model that accepts images.",
+				});
+			if (wantsAudio && !includeAudio)
+				notices.push({ type: "text", text: AUDIO_UNAVAILABLE });
+			if (!includeFrames && !includeAudio && notices.length)
+				return mediaResult(notices);
 			const sampled = await sampleVideoWindow(
 				input,
 				{
@@ -361,6 +388,7 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 				ffmpegConfig,
 			);
 			const output: (TextContent | ImageContent)[] = [
+				...notices,
 				{
 					type: "text",
 					text: `Video ${name}: ${formatDuration(meta.durationSeconds)} (${meta.width}x${meta.height}, ${meta.sourceFps ?? "?"} fps, audio=${meta.hasAudio}). Window ${startSeconds.toFixed(1)}s..${endSeconds.toFixed(1)}s @ ${fps.toFixed(2)} fps -> ${sampled.frames.length} frame(s), ${sampled.audioChunks.length} audio chunk(s) (max ${MAX_VIDEO_FRAMES} frames).`,

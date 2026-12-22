@@ -10,6 +10,7 @@ import type {
 	ToolExecutionApi,
 } from "@earendil-works/pi-roam/v1/worker";
 import { Host } from "psychoscript";
+import { rememberCommandOutput } from "../shared/cell-text.ts";
 import type { ToolExposure } from "../contract.ts";
 import type { ToolPresentations } from "../tool-presentation.ts";
 export type CellToolSettings = {
@@ -130,6 +131,10 @@ export class CellTools {
 			if (this.identity(name) !== id) this.#catalog.delete(name);
 		this.#invocation = { api, context, pending: new Set() };
 		this.#ready.resolve();
+	}
+
+	get hasPendingCalls() {
+		return !!this.#invocation?.pending.size;
 	}
 
 	async detach() {
@@ -350,6 +355,7 @@ async function inspectNotebook(
 export function toolGlobals(
 	current: (key?: string) => CellTools | undefined,
 	resolved: Map<string, string>,
+	commandOutputs: Map<string, boolean>,
 ) {
 	return {
 		api: Host.fn((args: readonly unknown[], call) =>
@@ -381,7 +387,10 @@ export function toolGlobals(
 									name +
 									". Use its registered name or reset the session.",
 							);
-						return cell.invoke(name, args, call.signal);
+						const result = await cell.invoke(name, args, call.signal);
+						if (cell.identity(name) === "private:shell")
+							rememberCommandOutput(commandOutputs, result, true);
+						return result;
 					},
 					{ type: "async" },
 				);

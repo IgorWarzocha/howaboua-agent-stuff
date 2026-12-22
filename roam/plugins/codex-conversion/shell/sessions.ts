@@ -259,7 +259,7 @@ export class ShellSessions {
 			if (starting && !session.exposed) this.#sessions.delete(session.id);
 			return result;
 		} catch (error) {
-			if (active.aborted) await session.stop();
+			if (starting && active.aborted) await session.stop();
 			throw error;
 		}
 	}

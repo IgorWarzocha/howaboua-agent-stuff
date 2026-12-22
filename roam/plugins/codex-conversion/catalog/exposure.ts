@@ -43,7 +43,6 @@ const hiddenFamilies = new Set([
 function initial(id: string, presentations?: ToolPresentations) {
 	const preferred = presentations?.get(id)?.exposure;
 	if (preferred) return preferred;
-	if (id === "howaboua__pcc__settings__models") return "hidden";
 	if (directTools.has(id)) return "direct";
 	const family = id.slice(0, id.lastIndexOf("__"));
 	return hiddenFamilies.has(family) ? "hidden" : "deferred";

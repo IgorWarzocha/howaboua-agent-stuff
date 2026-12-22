@@ -223,7 +223,7 @@ export function notebookTools(options: Options) {
 							state.named.engine.execute(
 								code,
 								isolated,
-								args.yieldMs ?? 10_000,
+								args.yieldMs ?? 30_000,
 								api,
 								context,
 							),

@@ -96,13 +96,13 @@ const OUT_OF_SCOPE_MESSAGE =
 
 type ProviderLookup = {
 	getProviderType: (id: string) => string | undefined;
-	isAudioProvider: (id: string) => boolean;
+	allowAudio: (provider: string, modelId: string) => boolean;
 };
 async function assertInScope(
 	api: ToolExecutionApi,
 	context: Context,
 	config: PsychoscriptControllerConfig,
-	{ getProviderType, isAudioProvider }: ProviderLookup,
+	{ getProviderType, allowAudio }: ProviderLookup,
 ) {
 	const agent = await api.agent(context);
 	const model = agent.model
@@ -137,10 +137,7 @@ async function assertInScope(
 			agent.callable,
 			!!model && isAutoReasoningSupported(model),
 		),
-		allowAudio:
-			!!agent.model &&
-			isAudioProvider(agent.model.provider) &&
-			/(?:^|\/)gpt-6\.3-astra(?:$|[-@])/i.test(id),
+		allowAudio: !!agent.model && allowAudio(agent.model.provider, id),
 	};
 }
 
@@ -220,6 +217,7 @@ export function createPsychoscriptController(
 			outputs,
 			done: Promise.resolve(),
 			exited: false,
+			evaluating: true,
 			finished: false,
 		};
 
@@ -238,8 +236,6 @@ export function createPsychoscriptController(
 		const session = slot.session;
 		if (slot.aliases) cell.tools.pin(slot.aliases);
 
-		const cancel = () => controller.abort();
-		context.abortSignal?.addEventListener("abort", cancel, { once: true });
 		const runPromise = (async () => {
 			try {
 				const evalRes = await session.eval(code, {
@@ -256,9 +252,9 @@ export function createPsychoscriptController(
 					cell.error = error instanceof Error ? error.message : String(error);
 				}
 			} finally {
-				context.abortSignal?.removeEventListener("abort", cancel);
 				if (controller.signal.aborted && !cell.exited)
 					cell.error = "Cell cancelled; side effects may have occurred";
+				cell.evaluating = false;
 				cell.finished = true;
 				if (slot.activeCell === cell) {
 					slot.activeCell = undefined;
@@ -295,19 +291,26 @@ export function createPsychoscriptController(
 			}
 		})();
 		cell.done = runPromise;
+		return observe(state, cell, yieldMs, context, params.allowAudio);
+	};
 
+	async function observe(
+		state: ConvState,
+		cell: ActiveCell,
+		yieldMs: number,
+		context: Context,
+		allowAudio: boolean,
+	) {
 		let finished: boolean;
 		try {
 			finished = await waitForCell(cell, yieldMs, context);
 		} catch (error) {
-			state.cells.delete(cellId);
+			state.cells.delete(cell.id);
 			throw error;
-		} finally {
-			context.abortSignal?.removeEventListener("abort", cancel);
 		}
 		if (finished) state.cells.delete(cell.id);
-		return cellResult(cell, finished, params.allowAudio);
-	};
+		return cellResult(cell, finished, allowAudio);
+	}
 
 	const buildWaitTool = (): HarnessTool =>
 		defineTool({
@@ -334,10 +337,13 @@ export function createPsychoscriptController(
 				if (!cell) throw new Error(`Unknown cellId: ${args.cellId}`);
 				cell.tools.attach(api, context, callable);
 				if (args.terminate && !cell.finished) cell.controller.abort();
-				const yieldMs = args.yieldMs ?? 10_000;
-				const finished = await waitForCell(cell, yieldMs, context);
-				if (finished) state.cells.delete(cell.id);
-				return cellResult(cell, finished, allowAudio);
+				return observe(
+					state,
+					cell,
+					args.yieldMs ?? 10_000,
+					context,
+					allowAudio,
+				);
 			},
 		});
 
@@ -392,8 +398,12 @@ export function createPsychoscriptController(
 					}
 					const slot = state.slot;
 					if (RESET_RE.test(args.code.trim())) {
-						slot.activeCell?.controller.abort();
+						const active = slot.activeCell;
+						active?.controller.abort();
+						state.cells.clear();
+						delete slot.aliases;
 						slot.session = undefined;
+						if (active) await active.done;
 						bindings.forget(api.conversationId);
 						const summary = state.store.describeRetainedKeys();
 						return {
@@ -417,7 +427,7 @@ export function createPsychoscriptController(
 						state,
 						slot,
 						code: args.code,
-						yieldMs: args.yieldMs ?? 10_000,
+						yieldMs: args.yieldMs ?? 30_000,
 						api,
 						context,
 					});

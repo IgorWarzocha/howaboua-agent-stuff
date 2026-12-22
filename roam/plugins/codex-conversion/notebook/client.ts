@@ -151,6 +151,7 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 			outputs: new CellOutput(),
 			done: Promise.resolve(),
 			exited: false,
+			evaluating: false,
 			finished: false,
 		};
 		this.#pending.set(id, cell);
@@ -188,8 +189,6 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 		try {
 			finished = await waitForCell(cell, ms, ctx);
 		} catch (error) {
-			cell.controller.abort();
-			await cell.done;
 			this.#pending.delete(cell.id);
 			throw error;
 		}
@@ -246,6 +245,7 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 			const heap = await this.#kernel.prepare(cell.isolated, others);
 			signal.throwIfAborted();
 			cell.tools.pin(heap.aliases);
+			cell.evaluating = true;
 			try {
 				const outcome = await heap.session.eval(cell.source, {
 					runId: cell.id,
@@ -258,6 +258,7 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 			} catch (error) {
 				if (!cell.exited) throw error;
 			} finally {
+				cell.evaluating = false;
 				if (!cell.isolated) await this.#kernel.settled(heap, others);
 			}
 			if (

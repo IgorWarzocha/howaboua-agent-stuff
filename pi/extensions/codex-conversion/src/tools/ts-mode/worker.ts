@@ -8,7 +8,7 @@ import {
 	PortableGraph,
 } from "./portable-state.ts";
 import { LiveEvaluator } from "./live-evaluator.ts";
-import { formatCommandOutput } from "../code-mode/command-output.ts";
+import { formatCommandOutput } from "../../shared/cell-text.ts";
 import {
 	createAudioOutput,
 	createContentOutput,

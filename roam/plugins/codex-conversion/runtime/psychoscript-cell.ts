@@ -1,12 +1,11 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { inspect } from "node:util";
+import { formatCellTextValue } from "../shared/cell-text.ts";
 import { withCancel, type Context } from "@earendil-works/pi-roam/v1";
 import { Host, Runtime } from "psychoscript";
 import type { CellOutput } from "./cell-output.ts";
 import {
 	cellRuntimeOptions,
 	outputGlobals,
-	printable,
 	visibleText,
 } from "../shared/psychoscript-runtime.ts";
 import { type CellTools, toolGlobals } from "./cell-tools.ts";
@@ -20,6 +19,7 @@ export type ActiveCell = {
 	done: Promise<void>;
 	error?: string;
 	exited: boolean;
+	evaluating: boolean;
 	finished: boolean;
 };
 
@@ -58,21 +58,6 @@ export function cellResult(
 	};
 }
 
-function formatValue(value: unknown): string {
-	if (typeof value === "string") return value;
-	if (value === undefined) return "undefined";
-	if (value === null) return "null";
-	try {
-		return inspect(printable(value), {
-			depth: 4,
-			maxArrayLength: 50,
-			breakLength: 100,
-		});
-	} catch {
-		return String(value);
-	}
-}
-
 export const waitForCell = async (
 	cell: ActiveCell,
 	yieldMs: number,
@@ -80,19 +65,36 @@ export const waitForCell = async (
 ) => {
 	const timeout = withCancel(context);
 	const cancel = () => cell.controller.abort();
+	let finished: boolean;
 	context.abortSignal?.addEventListener("abort", cancel, { once: true });
 	try {
 		if (context.abortSignal?.aborted) cancel();
 		context.abortSignal?.throwIfAborted();
-		return await Promise.race([
+		finished = await Promise.race([
 			cell.done.then(() => true),
 			delay(yieldMs, false, { signal: timeout.context.abortSignal }),
 		]);
+		// Check before detaching: new calls pause until the next wait.
+		if (
+			!finished &&
+			cell.evaluating &&
+			!cell.tools.hasPendingCalls &&
+			!cell.controller.signal.aborted
+		) {
+			cancel();
+			await cell.done;
+			cell.error =
+				"Psychoscript stopped a stalled script. Earlier mutations may remain.";
+			finished = true;
+		}
 	} finally {
 		timeout.cancel();
 		await cell.tools.detach();
 		context.abortSignal?.removeEventListener("abort", cancel);
+		if (context.abortSignal?.aborted) await cell.done;
 	}
+	context.abortSignal?.throwIfAborted();
+	return finished;
 };
 
 // Host functions captured in a closure resolve the caller at invocation,
@@ -107,15 +109,29 @@ export function cellRuntime(
 		const cell = current(key);
 		return cell?.controller.signal.aborted ? undefined : cell;
 	};
-	const text = Host.fn((args: readonly unknown[], call) =>
-		active(call.key)?.outputs.text(args.map(formatValue).join(" ")),
-	);
+	const commandOutputs = new Map<string, boolean>();
+	const print = (prefix = "") =>
+		Host.fn((args: readonly unknown[], call) =>
+			active(call.key)?.outputs.text(
+				prefix +
+					args
+						.map((value) => formatCellTextValue(value, commandOutputs))
+						.join(" "),
+			),
+		);
+	const text = print();
 	return Runtime.make({
 		typescript,
 		...cellRuntimeOptions,
 		globals: () => ({
 			text,
-			console: { log: text, info: text, debug: text, warn: text, error: text },
+			console: {
+				log: text,
+				info: text,
+				debug: text,
+				warn: print("[warn] "),
+				error: print("[error] "),
+			},
 			store: Host.fn((callArgs: readonly unknown[], call) => {
 				if (!active(call.key)) return;
 				const key = String(callArgs[0] ?? "");
@@ -145,7 +161,7 @@ export function cellRuntime(
 				}
 			}),
 			...outputGlobals(Host, (key) => active(key)?.outputs.media),
-			...toolGlobals((key) => active(key)?.tools, resolved),
+			...toolGlobals((key) => active(key)?.tools, resolved, commandOutputs),
 		}),
 	});
 }
