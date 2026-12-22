@@ -14,3 +14,4 @@
 - Codex stops waiting after 30 seconds without tool progress, including when the call arrives but the response never finishes. An interrupted proposal is not replayed.
 - Keep the Codex prompt cache warm while you’re away. Off by default, because it uses quota.
 - Prepare each turn’s prompt with Codex before the first response.
+- Compact long Codex conversations into an encrypted checkpoint, a readable summary or both. Choose how many of your older messages to keep word for word.

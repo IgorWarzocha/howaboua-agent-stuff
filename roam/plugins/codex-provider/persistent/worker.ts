@@ -199,4 +199,5 @@ export function installPersistent(
 		},
 		{ admit: admitBySessionAccess(PersistentSession) },
 	);
+	return { isCodex: (provider: string) => codex.has(provider) };
 }

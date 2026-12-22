@@ -75,6 +75,14 @@ export declare function refreshCodexCache(
 	options: NonNullable<Parameters<Provider["stream"]>[2]>,
 	rewrite: (body: Record<string, unknown>) => Promise<Record<string, unknown>>,
 ): Promise<Usage | undefined>;
+export declare function compactCodex(
+	model: Parameters<Provider["stream"]>[0],
+	context: Parameters<Provider["stream"]>[1],
+	options: NonNullable<Parameters<Provider["streamSimple"]>[2]>,
+	responsesLite: boolean,
+	keep: { tokens: number; skip: (text: string) => boolean },
+): Promise<{ usage: Usage; window: Record<string, unknown>[] }>;
+export declare function inputText(item: unknown): string;
 export declare function isWebSocketSseFallbackActive(
 	sessionId: string | undefined,
 ): boolean;

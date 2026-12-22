@@ -13,7 +13,7 @@ import type {
 } from "../../compaction.ts";
 import { normalizeBaseUrl } from "./compaction-runtime.ts";
 import { findLatestCompactionEntryIndex } from "./details-store.ts";
-import { normalizeRemoteCompactionV2PromptInput } from "./remote-v2-history.ts";
+import { normalizeRemoteCompactionV2PromptInput } from "../../shared/transport/openai-codex/compaction-history.ts";
 import {
 	isNativeCompactionEntry,
 	type NativeCompactionEntry,

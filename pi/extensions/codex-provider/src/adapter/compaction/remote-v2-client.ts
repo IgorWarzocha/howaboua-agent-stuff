@@ -26,7 +26,7 @@ import {
 import {
 	canonicalCompactionOutput,
 	normalizeRemoteCompactionV2PromptInput,
-} from "./remote-v2-history.ts";
+} from "../../shared/transport/openai-codex/compaction-history.ts";
 import { withRemoteCompactionV2Feature } from "../../shared/transport/openai-responses/compaction-v2-feature.ts";
 import type {
 	OpenAICodexStreamOptions,

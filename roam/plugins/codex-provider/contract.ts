@@ -136,6 +136,18 @@ export const Keepalive = obj({
 });
 export type Keepalive = Static<typeof Keepalive>;
 
+/** How a Codex conversation is compacted. `pi`: Roam's readable summary. */
+export const CompactionMethod = oneOf("pi", "v2", "both");
+export type CompactionMethod = Static<typeof CompactionMethod>;
+/** Thousands of tokens of user messages kept beside an encrypted checkpoint. */
+export const KeptUserMessages = oneOf("8", "16", "32", "64");
+export type KeptUserMessages = Static<typeof KeptUserMessages>;
+export const Compaction = obj({
+	method: CompactionMethod,
+	keep: KeptUserMessages,
+});
+export type Compaction = Static<typeof Compaction>;
+
 /** Request options persisted separately from `StoredConfig` v2. */
 export const OpenAIOptions = obj({
 	daybreak: bool(),
@@ -146,6 +158,7 @@ export const OpenAIOptions = obj({
 	codexFeatures: bool(),
 	proxyResponsesLite: bool(),
 	keepalive: Keepalive,
+	compaction: Compaction,
 });
 
 /** Request options (see `OpenAIOptions`). */
@@ -177,6 +190,7 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 		setCodexFeatures: method(obj({ enabled: bool() }), bool()),
 		setProxyResponsesLite: method(obj({ enabled: bool() }), bool()),
 		setKeepalive: method(Keepalive, Keepalive),
+		setCompaction: method(Compaction, Compaction),
 	},
 	ticks: {
 		route: {
@@ -208,6 +222,7 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 				"setCodexFeatures",
 				"setProxyResponsesLite",
 				"setKeepalive",
+				"setCompaction",
 			],
 		},
 	},

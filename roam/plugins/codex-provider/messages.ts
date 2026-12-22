@@ -101,6 +101,16 @@ export const messages = openaiResponsesPlugin.messages({
 		proxyResponsesLite: "Responses Lite (Direct routes)",
 		proxyResponsesLiteLine:
 			"Use the lighter Codex request format with GPT-6 and GPT-5.6 models that support it. Requires Codex features in Direct mode.",
+		compaction: "Compaction",
+		compactionMethod: "Method",
+		compactionMethodLine:
+			"Roam summary is readable. Codex V2 is encrypted and remembers more, but only Codex can read it. Both keeps a readable summary too, at extra cost.",
+		compactionPi: "Roam summary",
+		compactionV2: "Codex V2",
+		compactionBoth: "Both",
+		compactionKeep: "Kept user messages",
+		compactionKeepLine:
+			"How many tokens of your older messages to keep word for word.",
 		keepalive: "Keep the cache warm",
 		keepaliveStandard: "Astra, Sol and Terra",
 		keepaliveStandardLine:

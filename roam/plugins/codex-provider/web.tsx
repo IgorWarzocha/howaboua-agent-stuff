@@ -33,6 +33,9 @@ import {
 import { Fragment, type ReactElement, useState } from "react";
 import type {
 	CacheKeepalive,
+	Compaction,
+	CompactionMethod,
+	KeptUserMessages,
 	Keepalive,
 	LunaKeepalive,
 	LunaKeepaliveInterval,
@@ -146,6 +149,56 @@ function FastRows({
 						value={fast[family]}
 					/>
 				))}
+			</RowList>
+		</>
+	);
+}
+
+function CompactionRows({
+	value,
+	pending,
+	set,
+}: {
+	value: Compaction;
+	pending: boolean;
+	set: ((value: Compaction) => void) | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const row = { pending, presentation: "dropdown" as const };
+	const methods: { value: CompactionMethod; label: string }[] = [
+		{ value: "pi", label: t("compactionPi") },
+		{ value: "v2", label: t("compactionV2") },
+		{ value: "both", label: t("compactionBoth") },
+	];
+	return (
+		<>
+			<RowHeading>{t("compaction")}</RowHeading>
+			<RowList>
+				<PickRow
+					{...row}
+					label={t("compactionMethod")}
+					description={t("compactionMethodLine")}
+					options={methods}
+					value={value.method}
+					{...(set && {
+						onPick: (method: CompactionMethod) => set({ ...value, method }),
+					})}
+				/>
+				{value.method === "pi" ? null : (
+					<PickRow
+						{...row}
+						label={t("compactionKeep")}
+						description={t("compactionKeepLine")}
+						options={(["8", "16", "32", "64"] as const).map((keep) => ({
+							value: keep,
+							label: keep + "k",
+						}))}
+						value={value.keep}
+						{...(set && {
+							onPick: (keep: KeptUserMessages) => set({ ...value, keep }),
+						})}
+					/>
+				)}
 			</RowList>
 		</>
 	);
@@ -709,6 +762,18 @@ function ResponsesSettings({
 									press="row"
 								/>
 							</RowList>
+						) : null}
+						{options && mode === "codex" ? (
+							<CompactionRows
+								value={options.compaction}
+								pending={action.pending}
+								set={
+									edit
+										? (next) =>
+												void action.run((ctx) => edit.setCompaction(next, ctx))
+										: undefined
+								}
+							/>
 						) : null}
 						{options && mode === "codex" ? (
 							<KeepaliveRows

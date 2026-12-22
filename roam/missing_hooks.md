@@ -27,11 +27,12 @@ A tool wrapper could hide tools before Roam stores them, but it applies to every
 
 ## Provider: encrypted compaction and Kept user messages
 
-**Not ported yet.** Codex V2, Both and the Kept user messages budget are missing.
+Works for Codex subscriptions. Differences from the TUI:
 
-Durable's `CompactionTask.beforeCompact` accepts only a text summary and picks the recent entries to keep first. That does not rule the feature out: the provider builds the final Codex request itself. It could store the encrypted checkpoint in its own document, put a marker in the summary and swap the checkpoint and kept user messages back in before sending. Another provider would see only the text around the marker, as with the TUI's encrypted-only checkpoints.
-
-**To decide:** what other models should read in place of a V2 checkpoint, and how the budget combines with the entries Roam keeps.
+- Roam keeps recent entries word for word after every compaction. The checkpoint and **Kept user messages** cover only what comes before them.
+- Direct and custom routes always use Roam's summary. Roam gives plugins no way to send a compaction request through another provider's sign-in.
+- After a Codex V2 checkpoint, another provider sees a short placeholder, and compacting there does nothing. The TUI does the same, but also tells the user. `beforeCompact` can decline without giving a reason.
+- The TUI shortens old tool output when a conversation exceeds the endpoint's limit. Roam falls back to its own summary.
 
 ## Provider: idle keepalive and prewarming
 

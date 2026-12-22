@@ -27,6 +27,7 @@
     "*.tsx",
     "*.css",
     "cache",
+    "compaction",
     "daybreak",
     "diagnostics",
     "persistent",

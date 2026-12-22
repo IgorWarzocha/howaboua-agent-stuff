@@ -41,7 +41,15 @@ Settings follow the active route. Switching routes preserves hidden preferences 
 
 ## Compaction
 
-Roam writes a text summary. **Codex V2**, **Both** and **Kept user messages** from the terminal extension are not available yet.
+On a Codex subscription, choose how long conversations are compacted under **General → Compaction**:
+
+- **Roam summary** (default): a readable summary that any model can use.
+- **Codex V2**: an encrypted OpenAI checkpoint that only Codex can read.
+- **Both**: the checkpoint for Codex and a readable summary for other models, at extra cost. Choose it before compacting if you may switch providers.
+
+**Kept user messages** keeps up to 8k, 16k, 32k or 64k tokens of your older messages word for word beside the checkpoint. Roam always keeps the most recent messages too.
+
+If Codex cannot create a checkpoint, Roam writes its own summary. After a Codex V2 checkpoint, other models cannot read the older messages or compact the conversation. Switch back to Codex, choose **Roam summary** and run `/compact` to convert it. Plugins that handle compaction themselves, such as Comms with **Normal compaction** off, take precedence.
 
 ## Subscription models and usage
 

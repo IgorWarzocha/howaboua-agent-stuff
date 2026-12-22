@@ -1,5 +1,6 @@
 import {
 	beginCodexRun,
+	compactCodex,
 	refreshCodexCache,
 	codexTransport,
 	prepareLiteImages,
@@ -25,6 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	HarnessPlugins,
+	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -55,6 +57,12 @@ import { installPersistent } from "./persistent/worker.ts";
 import { applyDaybreakAccess } from "./daybreak/access.ts";
 import { subscriptionModels } from "./daybreak/models.ts";
 import { cacheKeepalive } from "./cache/keepalive.ts";
+import { codexCheckpoints, isSummary } from "./compaction/checkpoint.ts";
+import {
+	COMPACT_HEADER,
+	COMPACTION_HEADER,
+	decodeCompaction,
+} from "./compaction/policy.ts";
 import {
 	KEEPALIVE_HEADER,
 	type KeepalivePlan,
@@ -88,6 +96,8 @@ type StreamFlags = {
 	proxyResponsesLite: boolean;
 	keepalive: string | null | undefined;
 	refresh: boolean;
+	compaction: ReturnType<typeof decodeCompaction>;
+	compact: string | undefined;
 	headers: ProviderHeaders | undefined;
 };
 
@@ -96,6 +106,8 @@ function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 		daybreak: false,
 		keepalive: undefined,
 		refresh: false,
+		compaction: decodeCompaction(undefined),
+		compact: undefined,
 		cacheDiagnostics: "off",
 		mode: "codex",
 		subagentHeadersEnabled: true,
@@ -119,6 +131,10 @@ function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 				value === "status" || value === "status-and-log" ? value : "off";
 		} else if (lower === KEEPALIVE_HEADER) {
 			flags.keepalive = value;
+		} else if (lower === COMPACTION_HEADER) {
+			flags.compaction = decodeCompaction(value);
+		} else if (lower === COMPACT_HEADER) {
+			flags.compact = value ?? undefined;
 		} else if (lower === REFRESH_HEADER) {
 			flags.refresh = value === "1";
 		} else if (lower === DAYBREAK_HEADER) {
@@ -172,7 +188,13 @@ export default defineFacet((host, self) => {
 		relationshipBySessionId.set(sessionId, rel);
 	};
 
-	installPersistent(host, self);
+	const { isCodex } = installPersistent(host, self);
+	let harnessNow: () => OpenHarness | undefined = () => undefined;
+	const checkpoints = codexCheckpoints({
+		isCodex,
+		conversation: async (id, ctx) =>
+			harnessNow()?.durable.conversation(id, ctx),
+	});
 	const diagnostics = createDiagnostics(host);
 	let images: () => WorkerRuntime["images"] = () => {
 		throw new Error("Codex worker is not running");
@@ -186,6 +208,7 @@ export default defineFacet((host, self) => {
 		const runtime = object.registry(WorkerRuntime);
 		images = () => runtime.value.images;
 		const harness = object.registry(SessionHarness);
+		harnessNow = () => harness.value;
 		const busy = object.writable(0);
 		object.contribute(WorkerBusy, busy);
 		let live = true;
@@ -214,6 +237,7 @@ export default defineFacet((host, self) => {
 				name: openaiResponsesPlugin.id("codex-relationship"),
 				hooks: [
 					...keepalive.hooks,
+					...checkpoints.hooks,
 					routes.externalHook,
 					hook(GenerationTask, {
 						afterResponse(message, api) {
@@ -362,7 +386,10 @@ export default defineFacet((host, self) => {
 							const next = origOnPayload
 								? await origOnPayload(payload, currentModel)
 								: payload;
-							const request = next === undefined ? payload : next;
+							const request = checkpoints.readable(
+								next === undefined ? payload : next,
+								options?.sessionId,
+							);
 							let body = applyCodexBody(
 								projectToolAudio(request, model.id, context),
 								relationship,
@@ -407,18 +434,16 @@ export default defineFacet((host, self) => {
 								: codexTransport(responsesLite, diagnostic.transport),
 						prepared: { ...prepared, ...diagnostic.callbacks },
 						diagnostic,
+						responsesLite,
 					};
 				};
 
-				// Settings may have changed since the request this repeats.
-				const refreshStream = (
-					...[model, options]: [
-						Parameters<Provider["streamSimple"]>[0],
-						NonNullable<Parameters<Provider["streamSimple"]>[2]>,
-					]
+				// Work that spends tokens without adding a reply.
+				const usageStream = (
+					model: Parameters<Provider["streamSimple"]>[0],
+					work: () => Promise<Usage | undefined>,
 				) => {
 					const stream = createAssistantMessageEventStream();
-					const flags = readAndStripFlags(options.headers);
 					const message = (usage: Usage, errorMessage?: string) => ({
 						role: "assistant" as const,
 						content: [],
@@ -431,11 +456,39 @@ export default defineFacet((host, self) => {
 						timestamp: Date.now(),
 					});
 					void (async () => {
+						const usage = await work();
+						const done = message(usage ?? noUsage());
+						stream.push({ type: "done", reason: "stop", message: done });
+						stream.end(done);
+					})().catch((error: unknown) => {
+						const failed = message(
+							noUsage(),
+							error instanceof Error ? error.message : String(error),
+						);
+						stream.push({
+							type: "error",
+							reason: "error",
+							error: failed as never,
+						});
+						stream.end(failed);
+					});
+					return stream;
+				};
+
+				// Settings may have changed since the request this repeats.
+				const refreshStream = (
+					...[model, options]: [
+						Parameters<Provider["streamSimple"]>[0],
+						NonNullable<Parameters<Provider["streamSimple"]>[2]>,
+					]
+				) =>
+					usageStream(model, async () => {
+						const flags = readAndStripFlags(options.headers);
 						const allowed =
 							flags.mode === "codex" &&
 							model.api === "openai-codex-responses" &&
 							keepalivePlan(flags.keepalive, model.id);
-						const usage = allowed
+						return allowed
 							? await refreshCodexCache(model, options, async (body) => {
 									const { service_tier: _tier, ...rest } = body;
 									const tier = resolveFastModeServiceTier(flags.fast, model.id);
@@ -454,23 +507,38 @@ export default defineFacet((host, self) => {
 									)) as Record<string, unknown>;
 								})
 							: undefined;
-						const done = message(usage ?? noUsage());
-						stream.push({ type: "done", reason: "stop", message: done });
-						stream.end(done);
-					})().catch((error: unknown) => {
-						const failed = message(
-							noUsage(),
-							error instanceof Error ? error.message : String(error),
-						);
-						stream.push({
-							type: "error",
-							reason: "error",
-							error: failed as never,
-						});
-						stream.end(failed);
 					});
-					return stream;
-				};
+				const compactStream = (
+					...[model, context, options]: [
+						Parameters<Provider["streamSimple"]>[0],
+						Parameters<Provider["streamSimple"]>[1],
+						NonNullable<Parameters<Provider["streamSimple"]>[2]>,
+					]
+				) =>
+					usageStream(model, async () => {
+						const { compact, compaction } = readAndStripFlags(options.headers);
+						const job = compact && checkpoints.job(compact);
+						if (!job) throw new Error("This compaction has ended");
+						const { method, keepTokens } = compaction;
+						if (method === "pi") {
+							job.result = { method };
+							return undefined;
+						}
+						const { transcript, prepared, responsesLite } = prepare(
+							model,
+							context,
+							{ ...options, onPayload: (payload) => job.restore(payload) },
+						);
+						const { usage, window } = await compactCodex(
+							model,
+							transcript,
+							{ ...options, ...prepared },
+							responsesLite,
+							{ tokens: keepTokens, skip: isSummary },
+						);
+						job.result = { method, window, usage };
+						return usage;
+					});
 
 				return {
 					...codex,
@@ -492,6 +560,8 @@ export default defineFacet((host, self) => {
 					streamSimple: (model, context, options) => {
 						if (options?.headers?.[REFRESH_HEADER])
 							return refreshStream(model, options);
+						if (options?.headers?.[COMPACT_HEADER])
+							return compactStream(model, context, options);
 						const { transcript, transport, prepared, diagnostic } = prepare(
 							model,
 							context,

@@ -62,6 +62,7 @@ import {
 	ResponsesMode,
 } from "./contract.ts";
 import { encodeKeepalive, KEEPALIVE_HEADER } from "./cache/plan.ts";
+import { COMPACTION_HEADER, encodeCompaction } from "./compaction/policy.ts";
 import { subscriptionModels } from "./daybreak/models.ts";
 import {
 	QuotaRegistry,
@@ -202,12 +203,12 @@ const OptionsValue = openaiResponsesPlugin.thingValue(
 	OpenAIResponsesKind,
 	"options",
 	{
-		version: 4,
+		version: 5,
 		schema: OpenAIOptions,
 		empty: DEFAULT_OPENAI_OPTIONS,
 		migrate(old, from) {
 			if (
-				![1, 2, 3].includes(from) ||
+				![1, 2, 3, 4].includes(from) ||
 				!old ||
 				typeof old !== "object" ||
 				Array.isArray(old)
@@ -378,6 +379,7 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 					"x-howaboua-openai-fast": encodeFastHeader(opts.fast),
 					"x-howaboua-openai-codex-features": opts.codexFeatures ? "1" : "0",
 					[KEEPALIVE_HEADER]: encodeKeepalive(opts.keepalive),
+					[COMPACTION_HEADER]: encodeCompaction(opts.compaction),
 					"x-howaboua-openai-responses-lite": opts.proxyResponsesLite
 						? "1"
 						: "0",
@@ -668,6 +670,10 @@ export default defineFacet((host, self) => {
 						return draft;
 					}, ctx);
 					return enabled;
+				},
+				setCompaction: async (compaction, ctx) => {
+					await options.update((draft) => ({ ...draft, compaction }), ctx);
+					return compaction;
 				},
 				setKeepalive: async (keepalive, ctx) => {
 					await options.update((draft) => ({ ...draft, keepalive }), ctx);

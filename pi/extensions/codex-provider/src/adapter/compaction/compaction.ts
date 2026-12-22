@@ -24,7 +24,7 @@ import { resolveProviderPolicy } from "../provider-policy.ts";
 import type { ProviderState } from "../state.ts";
 import type { ToolkitToolLayout } from "../../extension/tool-layout.ts";
 import { executeRemoteCompactionV2 } from "./remote-v2-client.ts";
-import { buildRemoteCompactionV2Window } from "./remote-v2-history.ts";
+import { buildRemoteCompactionV2Window } from "../../shared/transport/openai-codex/compaction-history.ts";
 import { projectVoiceAttachments } from "../../providers/openai-codex/voice-attachments.ts";
 import {
 	extractAccountId,

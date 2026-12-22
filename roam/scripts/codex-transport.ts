@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
 	registerSessionResourceCleanup,
 	type Provider,
@@ -16,6 +17,10 @@ import { prewarmPreparedOpenAICodexWebSocket } from "../../shared/codex-provider
 import { codexCacheKeepaliveSocketSessionId } from "../../shared/codex-provider/transport/openai-codex/websocket-stream.ts";
 import { extractAccountId } from "../../shared/codex-provider/transport/openai-codex/headers.ts";
 import { priceGeneratedPrewarm } from "../../shared/codex-provider/transport/openai-codex/usage.ts";
+import {
+	buildRemoteCompactionV2Window,
+	canonicalCompactionOutput,
+} from "../../shared/codex-provider/transport/openai-codex/compaction-history.ts";
 import { createCodexTurnState } from "../../shared/codex-provider/transport/openai-codex/turn-state.ts";
 import { normalizeResponsesToolHistory } from "../../shared/codex-provider/transport/openai-responses/tool-history.ts";
 import { normalizeCodexConfigurationUpdates } from "../../shared/codex-provider/transport/reasoning-updates.ts";
@@ -197,6 +202,126 @@ export async function prepareLiteImages(
 	return { ...body, input };
 }
 
+const prepareRequestBody: Parameters<
+	typeof createCodexTransportStream
+>[3]["prepareRequestBody"] = async (
+	model,
+	context,
+	options,
+	_lite,
+	resolved,
+) => {
+	let body = buildRequestBody(model, context, options, resolved);
+	const next = await options?.onPayload?.(body, model);
+	if (next !== undefined) body = next as ResponsesBody;
+	if (!body.previous_response_id) {
+		const input = normalizeResponsesToolHistory(body.input ?? []);
+		if (input !== body.input) body = { ...body, input };
+	}
+	return normalizeCodexConfigurationUpdates(
+		body,
+		supportsCodexReasoningUpdates(model),
+	);
+};
+
+const standing = (item: unknown) =>
+	!!item &&
+	typeof item === "object" &&
+	(("role" in item && (item.role === "developer" || item.role === "system")) ||
+		("type" in item &&
+			(item.type === "additional_tools" ||
+				item.type === "configuration_update")));
+
+/**
+ * The stored conversation lacks what plugins change per request, such as hidden
+ * tools. Reuse the sent request up to the same point, so its cache still counts.
+ */
+function sentPrefix(sessionId: string | undefined, body: ResponsesBody) {
+	const request = sessionId ? sent.get(sessionId) : undefined;
+	if (!request || request.body.model !== body.model) return body;
+	const wanted = body.input.filter((item) => !standing(item));
+	let matched = 0;
+	for (const [index, item] of request.body.input.entries()) {
+		if (standing(item)) continue;
+		if (!isDeepStrictEqual(item, wanted[matched])) return body;
+		if (++matched === wanted.length)
+			return {
+				...request.body,
+				input: request.body.input.slice(0, index + 1),
+			};
+	}
+	return body;
+}
+
+/** Codex's encrypted checkpoint of `context`, after the user messages kept beside it. */
+export async function compactCodex(
+	model: SentRequest["model"],
+	context: Parameters<Provider["stream"]>[1],
+	options: OpenAICodexStreamOptions,
+	responsesLite: boolean,
+	keep: { tokens: number; skip: (text: string) => boolean },
+) {
+	let prompt: unknown[] = [];
+	const items: unknown[] = [];
+	const request: OpenAICodexStreamOptions = {
+		...options,
+		// A reply may be streaming on the conversation's socket.
+		transport: "sse",
+		canonicalCompaction: true,
+		onOutputItemDone: (item) => items.push(item),
+	};
+	const message = await createCodexTransportStream(model, context, request, {
+		responsesLite,
+		async prepareRequestBody(...args) {
+			const body = sentPrefix(
+				options.sessionId,
+				await prepareRequestBody(...args),
+			);
+			prompt = body.input;
+			return {
+				...body,
+				input: [...body.input, { type: "compaction_trigger" }],
+			} as ResponsesBody;
+		},
+	}).result();
+	if (message.stopReason !== "stop")
+		throw new Error(message.errorMessage ?? "Codex compaction did not finish");
+	const outputs = items
+		.map(canonicalCompactionOutput)
+		.filter((item) => item !== undefined);
+	if (outputs.length !== 1)
+		throw new Error(
+			`Codex compaction returned ${outputs.length} checkpoints instead of one`,
+		);
+	return {
+		usage: message.usage,
+		window: buildRemoteCompactionV2Window(
+			prompt.filter((item) => !keep.skip(inputText(item))),
+			outputs[0]!,
+			keep.tokens,
+		),
+	};
+}
+
+/** All text of a user message in a Responses request. */
+export function inputText(item: unknown) {
+	if (
+		!item ||
+		typeof item !== "object" ||
+		!("role" in item) ||
+		item.role !== "user" ||
+		!("content" in item)
+	)
+		return "";
+	if (typeof item.content === "string") return item.content;
+	if (!Array.isArray(item.content)) return "";
+	return item.content
+		.map((part: { text?: unknown }) =>
+			typeof part.text === "string" ? part.text : "",
+		)
+		.join("\n");
+}
+
 export type TransportDiagnostics = {
 	websocket?: boolean;
 	sse?: boolean;
@@ -228,19 +353,7 @@ export function codexTransport(
 								diagnostics.retries = (diagnostics.retries ?? 0) + 1;
 						}
 					: undefined,
-			async prepareRequestBody(model, context, options, _lite, resolved) {
-				let body = buildRequestBody(model, context, options, resolved);
-				const next = await options?.onPayload?.(body, model);
-				if (next !== undefined) body = next as ResponsesBody;
-				if (!body.previous_response_id) {
-					const input = normalizeResponsesToolHistory(body.input ?? []);
-					if (input !== body.input) body = { ...body, input };
-				}
-				return normalizeCodexConfigurationUpdates(
-					body,
-					supportsCodexReasoningUpdates(model),
-				);
-			},
+			prepareRequestBody,
 		});
 	};
 	const streamSimple: typeof stream = (model, context, options) =>
