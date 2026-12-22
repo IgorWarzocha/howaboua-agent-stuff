@@ -1,16 +1,10 @@
-import type { CdpClient } from "./client.js";
-import { waitForTurn } from "./serial.js";
+import type { ActiveTab } from "../shared/browser/execute-operation.js";
+import type { CdpTransport } from "../shared/cdp/transport.js";
+import { SerialQueue, waitForTurn } from "../shared/cdp/serial.js";
 import type { CdpConnection, ElementRefs } from "../shared/cdp/types.js";
 import { asRecord } from "../shared/cdp/types.js";
 
 const TAB_IDLE_MS = 20 * 60 * 1_000;
-
-export interface ActiveTab {
-	cdp: CdpConnection;
-	sessionId: string;
-	elementRefs: ElementRefs;
-	refId: string;
-}
 
 function recordField(value: unknown, key: string): unknown {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -22,10 +16,10 @@ function recordField(value: unknown, key: string): unknown {
 export class TabBridge {
 	readonly elementRefs: ElementRefs = new Map();
 	readonly targetId: string;
-	readonly cdp: CdpClient;
+	readonly cdp: CdpTransport;
 	readonly sessionId: string;
 	private readonly tabCdp: CdpConnection;
-	private tail = Promise.resolve();
+	private readonly queue = new SerialQueue();
 	private idleTimer: ReturnType<typeof setTimeout> | undefined;
 	private closed = false;
 	private backgroundRendering: boolean | undefined = false;
@@ -36,7 +30,7 @@ export class TabBridge {
 
 	private constructor(
 		targetId: string,
-		cdp: CdpClient,
+		cdp: CdpTransport,
 		sessionId: string,
 		onClose: () => void,
 	) {
@@ -65,7 +59,7 @@ export class TabBridge {
 	}
 
 	static async attach(
-		cdp: CdpClient,
+		cdp: CdpTransport,
 		targetId: string,
 		onClose: () => void,
 		signal?: AbortSignal,
@@ -106,17 +100,7 @@ export class TabBridge {
 		action: (tab: ActiveTab) => Promise<T>,
 	): Promise<T> {
 		if (this.closed) throw new Error("Tab bridge is closed");
-		let release!: () => void;
-		const turn = new Promise<void>((resolveValue) => {
-			release = resolveValue;
-		});
-		const previous = this.tail;
-		this.tail = previous.then(
-			() => turn,
-			() => turn,
-		);
-		try {
-			await waitForTurn(previous, signal);
+		return this.queue.run(async () => {
 			if (this.closed) throw new Error("Tab bridge is closed");
 			this.resetIdle();
 			return await action({
@@ -125,9 +109,7 @@ export class TabBridge {
 				elementRefs: this.elementRefs,
 				refId,
 			});
-		} finally {
-			release();
-		}
+		}, signal);
 	}
 
 	async setBackgroundRendering(

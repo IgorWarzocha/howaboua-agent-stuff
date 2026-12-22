@@ -1,7 +1,9 @@
 // Chrome DevTools Protocol client with optional browser launch and configurable timeouts.
 
-import type { CdpConnection } from "./shared/cdp/types.ts";
-import type { BrowserMachine, Channel } from "./machine.ts";
+import { pageInfo } from "../shared/cdp/pages.ts";
+import { CdpTransport } from "../shared/cdp/transport.ts";
+import { asRecord, asString } from "../shared/cdp/types.ts";
+import type { BrowserMachine } from "./machine.ts";
 import { setTimeout as delay } from "node:timers/promises";
 
 export type CdpTarget = {
@@ -18,19 +20,11 @@ export type CdpLaunchOptions = {
 	readonly headless: boolean;
 };
 
-type PendingCall = {
-	resolve: (value: unknown) => void;
-	reject: (error: Error) => void;
-	cleanup: () => void;
-};
-
 export class CdpClient {
 	#baseUrl: string;
-	#ws: Channel | undefined;
+	#transport: CdpTransport | undefined;
 	readonly #machine: BrowserMachine;
-	#seq = 0;
 	#lifetime = new AbortController();
-	#pending = new Map<number, PendingCall>();
 	#targetId: string | undefined;
 	#lastFrameAt = 0;
 	#trailing: ReturnType<typeof setTimeout> | undefined;
@@ -57,44 +51,17 @@ export class CdpClient {
 		this.#baseUrl = baseUrl.replace(/\/+$/, "");
 	}
 
-	readonly #events = new EventTarget();
-	// One target per socket; the shared actions also support multiplexed CDP.
-	readonly connection: CdpConnection = {
-		send: (method, params, _session, signal) =>
-			this.send(method, params, signal),
-		onEvent: (method, handler) => {
-			const listen = (event: Event) =>
-				handler((event as CustomEvent<unknown>).detail, this.#targetId);
-			this.#events.addEventListener(method, listen);
-			return () => this.#events.removeEventListener(method, listen);
-		},
-		waitForEvent: (method, timeout = this.#timeoutMs, signal) => {
-			const wait = Promise.withResolvers<unknown>();
-			const end = AbortSignal.any([
-				this.#lifetime.signal,
-				AbortSignal.timeout(timeout),
-				...(signal ? [signal] : []),
-			]);
-			const abort = () => wait.reject(end.reason);
-			const off = this.connection.onEvent(method, wait.resolve);
-			if (end.aborted) abort();
-			else end.addEventListener("abort", abort, { once: true });
-			const promise = wait.promise.finally(() => {
-				off();
-				end.removeEventListener("abort", abort);
-			});
-			// Navigation may still be awaiting the command acknowledgement.
-			void promise.catch(() => undefined);
-			return { promise, cancel: () => wait.resolve(undefined) };
-		},
-	};
+	get connection(): CdpTransport {
+		if (!this.#transport) throw new Error("Browser CDP is not connected");
+		return this.#transport;
+	}
 
 	get targetId(): string | undefined {
 		return this.#targetId;
 	}
 
 	get connected(): boolean {
-		return this.#ws !== undefined;
+		return this.#transport !== undefined;
 	}
 
 	setFps(fps: number): void {
@@ -195,8 +162,23 @@ export class CdpClient {
 			redirect: "error",
 		});
 		if (!res.ok) throw new Error(`CDP /json/list failed: HTTP ${res.status}`);
-		const all = (await res.json()) as CdpTarget[];
-		return all.filter((t) => t.type === "page");
+		const all: unknown = await res.json();
+		if (!Array.isArray(all)) throw new Error("Invalid CDP target list");
+		const targets: CdpTarget[] = [];
+		for (const item of all) {
+			const record = asRecord(item, "CDP target");
+			if (record["type"] !== "page") continue;
+			const { targetId, title, url } = pageInfo(record, "id");
+			const socket = record["webSocketDebuggerUrl"];
+			targets.push({
+				id: targetId,
+				title,
+				url,
+				type: "page",
+				...(typeof socket === "string" ? { webSocketDebuggerUrl: socket } : {}),
+			});
+		}
+		return targets;
 	}
 
 	async closeTab(tabId: string, signal?: AbortSignal): Promise<void> {
@@ -224,16 +206,17 @@ export class CdpClient {
 		);
 		if (!response.ok)
 			throw new Error("CDP browser discovery failed: HTTP " + response.status);
-		const { webSocketDebuggerUrl } = (await response.json()) as {
-			webSocketDebuggerUrl?: string;
-		};
+		const webSocketDebuggerUrl = asString(
+			asRecord(await response.json(), "CDP discovery")["webSocketDebuggerUrl"],
+			"CDP browser endpoint",
+		);
 		await this.attach(
 			{
 				type: "browser",
 				id: "",
 				url: "",
 				title: "",
-				...(webSocketDebuggerUrl !== undefined && { webSocketDebuggerUrl }),
+				webSocketDebuggerUrl,
 			},
 			signal,
 		);
@@ -261,7 +244,7 @@ export class CdpClient {
 				chosen.webSocketDebuggerUrl,
 				opening,
 				(raw) => {
-					if (lifetime === this.#lifetime) this.#handleMessage(raw);
+					if (lifetime === this.#lifetime) this.#transport?.receive(raw);
 				},
 				() => {
 					if (lifetime === this.#lifetime) this.disconnect();
@@ -271,7 +254,22 @@ export class CdpClient {
 				ws.close();
 				opening.throwIfAborted();
 			}
-			this.#ws = ws;
+			const transport = new CdpTransport(ws, {
+				timeoutMs: this.#timeoutMs,
+				targetId: chosen.id,
+				onDispatch: (method, params) => {
+					if (
+						method === "Input.dispatchMouseEvent" &&
+						typeof params["x"] === "number" &&
+						typeof params["y"] === "number"
+					)
+						this.#onPointer?.(params["x"], params["y"]);
+				},
+			});
+			this.#transport = transport;
+			transport.onEvent("Page.screencastFrame", (params) =>
+				this.#frame(params),
+			);
 			this.#targetId = chosen.id;
 			if (this.#onFrame && chosen.type === "page") {
 				await this.send("Page.enable", {}, opening);
@@ -316,141 +314,59 @@ export class CdpClient {
 		params: Record<string, unknown> = {},
 		signal?: AbortSignal,
 	): Promise<Record<string, unknown>> {
-		signal?.throwIfAborted();
-		const ws = this.#ws;
-		if (!ws) {
-			throw new Error("Browser CDP is not connected");
-		}
-		const id = ++this.#seq;
-		return await new Promise<Record<string, unknown>>((resolve, reject) => {
-			const abort = () => {
-				cleanup();
-				reject(
-					new Error("CDP command interrupted; outcome unknown: " + method),
-				);
-			};
-			const timer = setTimeout(abort, this.#timeoutMs);
-			const cleanup = () => {
-				this.#pending.delete(id);
-				clearTimeout(timer);
-				signal?.removeEventListener("abort", abort);
-			};
-			signal?.addEventListener("abort", abort, { once: true });
-			this.#pending.set(id, {
-				resolve: (v) => {
-					const result = (v ?? {}) as Record<string, unknown>;
-					if (
-						this.#onFrame &&
-						method === "Runtime.evaluate" &&
-						result["exceptionDetails"]
-					)
-						reject(new Error("Browser evaluation threw an exception"));
-					else if (method === "Page.navigate" && result["errorText"])
-						reject(new Error(String(result["errorText"])));
-					else resolve(result);
-				},
-				reject,
-				cleanup,
+		const result = await this.connection.send(
+			method,
+			params,
+			undefined,
+			signal,
+		);
+		if (
+			this.#onFrame &&
+			method === "Runtime.evaluate" &&
+			result["exceptionDetails"]
+		)
+			throw new Error("Browser evaluation threw an exception");
+		if (method === "Page.navigate" && result["errorText"])
+			throw new Error(String(result["errorText"]));
+		return result;
+	}
+
+	#frame(params: Record<string, unknown>) {
+		const sessionId = Number(params["sessionId"] ?? 0);
+		const data = typeof params["data"] === "string" ? params["data"] : "";
+		const meta = asRecord(params["metadata"] ?? {}, "screencast metadata");
+		if (sessionId)
+			this.#transport?.notify("Page.screencastFrameAck", { sessionId });
+		const now = Date.now();
+		if (!data) return;
+		// Chrome stops sending when a page settles. Keep its final frame even
+		// when it arrived inside the configured FPS interval.
+		clearTimeout(this.#trailing);
+		const publish = () => {
+			this.#lastFrameAt = Date.now();
+			this.#onFrame?.({
+				dataUrl: `data:image/jpeg;base64,${data}`,
+				width: Math.round(Number(meta["deviceWidth"] ?? 960)),
+				height: Math.round(Number(meta["deviceHeight"] ?? 640)),
+				timestamp: now,
 			});
-			try {
-				ws.send(JSON.stringify({ id, method, params }));
-				if (
-					method === "Input.dispatchMouseEvent" &&
-					typeof params["x"] === "number" &&
-					typeof params["y"] === "number"
-				)
-					this.#onPointer?.(params["x"], params["y"]);
-			} catch (error) {
-				cleanup();
-				reject(error);
-			}
-		});
-	}
-
-	#handleMessage(raw: string): void {
-		let msg: {
-			id?: number;
-			method?: string;
-			params?: Record<string, unknown>;
-			result?: unknown;
-			error?: { message?: string };
 		};
-		try {
-			msg = JSON.parse(raw) as typeof msg;
-		} catch {
-			return;
-		}
-		if (msg.id !== undefined) {
-			const pending = this.#pending.get(msg.id);
-			if (!pending) return;
-			pending.cleanup();
-			if (msg.error)
-				pending.reject(new Error(msg.error.message ?? "CDP error"));
-			else pending.resolve(msg.result);
-			return;
-		}
-		if (msg.method)
-			this.#events.dispatchEvent(
-				new CustomEvent(msg.method, msg.params && { detail: msg.params }),
-			);
-		if (msg.method === "Page.screencastFrame" && msg.params) {
-			const sessionId = Number(msg.params["sessionId"] ?? 0);
-			const data =
-				typeof msg.params["data"] === "string" ? msg.params["data"] : "";
-			const meta = (msg.params["metadata"] ?? {}) as {
-				deviceWidth?: number;
-				deviceHeight?: number;
-				timestamp?: number;
-			};
-			if (this.connected && sessionId) {
-				this.#ws?.send(
-					JSON.stringify({
-						id: ++this.#seq,
-						method: "Page.screencastFrameAck",
-						params: { sessionId },
-					}),
-				);
-			}
-			const now = Date.now();
-			if (!data) return;
-			// Chrome stops sending when a page settles. Keep its final frame even
-			// when it arrived inside the configured FPS interval.
-			clearTimeout(this.#trailing);
-			const publish = () => {
-				this.#lastFrameAt = Date.now();
-				this.#onFrame?.({
-					dataUrl: `data:image/jpeg;base64,${data}`,
-					width: Math.round(meta.deviceWidth ?? 960),
-					height: Math.round(meta.deviceHeight ?? 640),
-					timestamp: now,
-				});
-			};
-			const remaining = this.#minFrameIntervalMs - (now - this.#lastFrameAt);
-			if (remaining <= 0) publish();
-			else this.#trailing = setTimeout(publish, remaining);
-		}
-	}
-
-	#clearPending(error: Error): void {
-		for (const p of this.#pending.values()) {
-			p.cleanup();
-			p.reject(error);
-		}
-		this.#pending.clear();
+		const remaining = this.#minFrameIntervalMs - (now - this.#lastFrameAt);
+		if (remaining <= 0) publish();
+		else this.#trailing = setTimeout(publish, remaining);
 	}
 
 	disconnect(): void {
-		const ws = this.#ws;
-		this.#ws = undefined;
+		const transport = this.#transport;
+		this.#transport = undefined;
 		this.#lifetime.abort();
 		this.#lifetime = new AbortController();
-		if (ws) this.#onClose?.();
+		if (transport) this.#onClose?.();
 		this.#targetId = undefined;
 		this.#lastFrameAt = 0;
 		clearTimeout(this.#trailing);
-		this.#clearPending(new Error("CDP disconnected; command outcome unknown"));
 		try {
-			ws?.close();
+			transport?.close();
 		} catch {
 			// Ignore close errors.
 		}

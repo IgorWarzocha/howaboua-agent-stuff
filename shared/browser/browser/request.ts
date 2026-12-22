@@ -15,21 +15,22 @@ function requestHost(value: unknown): string | undefined {
 	return value.trim();
 }
 
+export function decodeBrowserInput(input: unknown): unknown {
+	if (typeof input !== "string") return input;
+	try {
+		return JSON.parse(input.trim());
+	} catch (error) {
+		throw new Error(
+			"input must be valid JSON: " +
+				(error instanceof Error ? error.message : String(error)),
+			{ cause: error },
+		);
+	}
+}
+
 export function parseBrowserRequest(input: unknown): BrowserRequest {
 	if (input === undefined) return { discovery: true };
-	let value = input;
-	if (typeof input === "string") {
-		const text = input.trim();
-		try {
-			value = JSON.parse(text);
-		} catch (error) {
-			throw new Error(
-				`input must be valid JSON: ${
-					error instanceof Error ? error.message : String(error)
-				}`,
-			);
-		}
-	}
+	const value = decodeBrowserInput(input);
 	if (!isRecordValue(value)) {
 		throw new Error("input must be a JSON object");
 	}

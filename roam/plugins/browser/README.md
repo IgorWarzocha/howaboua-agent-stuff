@@ -14,7 +14,7 @@ The browser machine is independent of where code runs. Roam handles SSH and perm
 
 The session agent needs Work on the machine. Watching requires Read on both session and machine. Taking control requires session Send and machine Use. Only one person can control a given tab at a time within the session.
 
-Use `tabs` to list session tabs. Supply a specific `query` to search all browser tabs by title or URL. Matches appear in the tool result. Use `open` with an HTTP(S) URL to create one in the background. Pass its `ref_id` to `open` for an accessibility snapshot, `find` to search it, `show` to bring the tab forward, or `close` to close it. Ownership identifies tabs opened by this conversation on the current connection, not permission to close someone else’s tab.
+Use `tabs` to list session tabs. Supply a specific `query` to search all browser tabs by title or URL. Matches appear in the tool result. Use `open` with an HTTP(S) URL or `about:blank` to create a tab in the background. Pass its `ref_id` to `open` for an accessibility snapshot, `find` to search it, `show` to bring the tab forward, or `close` to close it. Ownership identifies tabs opened by this conversation on the current connection, not permission to close someone else’s tab.
 
 For help on a session tab, call `browser({action:"request_input", ref_id:"…"})` separately and explain in chat what the person should do.
 

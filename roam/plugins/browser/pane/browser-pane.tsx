@@ -14,10 +14,10 @@ import { Toolbar } from "./browser-toolbar.tsx";
 import styles from "./browser.module.css";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { BrowserSession, type BrowserTab } from "./contract.ts";
-import type { BrowserSpot } from "./contract.web.ts";
+import { BrowserSession, type BrowserTab } from "../contract.ts";
+import type { BrowserSpot } from "../contract.web.ts";
 import { Viewport } from "./viewport.tsx";
-import { messages } from "./messages.ts";
+import { messages } from "../messages.ts";
 
 // One pane per session in this document. Phone/desktop layout swaps remount it;
 // a different window needs a separate viewport and control lease.

@@ -1,12 +1,10 @@
-import { StringDecoder } from "node:string_decoder";
-import { getDisplayPrefixLength } from "../cdp/discovery.js";
+import { chunkForJson, TEXT_BUDGET_BYTES } from "./result-paging.ts";
 import type {
 	SnapshotElement,
 	SnapshotResult,
-} from "../shared/cdp/snapshot-contract.js";
-import type { PageInfo } from "../shared/cdp/types.js";
+} from "../cdp/snapshot-contract.ts";
 
-const OUTPUT_BUDGET_BYTES = 38_000;
+const OUTPUT_BUDGET_BYTES = TEXT_BUDGET_BYTES - 512;
 const SNAPSHOT_TITLE_BYTES = 1_000;
 const SNAPSHOT_URL_BYTES = 8_000;
 const SNAPSHOT_PATTERN_BYTES = 2_000;
@@ -17,50 +15,49 @@ function byteLength(value: unknown): number {
 	return Buffer.byteLength(JSON.stringify(value));
 }
 
-function truncateUtf8(value: string, maxBytes: number): string {
-	const bytes = Buffer.from(value);
-	if (bytes.length <= maxBytes) return value;
-	return new StringDecoder("utf8").write(bytes.subarray(0, maxBytes));
+function truncateField(value: string, maxBytes: number): string {
+	return chunkForJson(value, 0, maxBytes + 2).text;
 }
 
 function boundedElement(element: SnapshotElement): SnapshotElement {
 	const { href, ...rest } = element;
 	let value = element.value;
 	if (typeof value === "string") {
-		value = truncateUtf8(value, SNAPSHOT_ELEMENT_VALUE_BYTES);
+		value = truncateField(value, SNAPSHOT_ELEMENT_VALUE_BYTES);
 	} else if (value !== undefined) {
 		const serialized = JSON.stringify(value);
-		if (
-			serialized &&
-			Buffer.byteLength(serialized) > SNAPSHOT_ELEMENT_VALUE_BYTES
-		) {
-			value = truncateUtf8(serialized, SNAPSHOT_ELEMENT_VALUE_BYTES);
+		if (serialized && byteLength(serialized) > SNAPSHOT_ELEMENT_VALUE_BYTES) {
+			value = truncateField(serialized, SNAPSHOT_ELEMENT_VALUE_BYTES);
 		}
 	}
 	return {
 		...rest,
 		...(href === undefined
 			? {}
-			: Buffer.byteLength(href) > SNAPSHOT_URL_BYTES
+			: byteLength(href) > SNAPSHOT_URL_BYTES
 				? { href_omitted: true as const }
 				: { href }),
-		role: truncateUtf8(element.role, 128),
+		role: truncateField(element.role, 128),
 		...(element.name === undefined
 			? {}
-			: { name: truncateUtf8(element.name, SNAPSHOT_ELEMENT_NAME_BYTES) }),
+			: { name: truncateField(element.name, SNAPSHOT_ELEMENT_NAME_BYTES) }),
 		...(value === undefined ? {} : { value }),
 	};
 }
 
+export interface ListedTab {
+	ref_id: string;
+	title: string;
+	url: string;
+	owned: boolean;
+}
+
 export function boundTabs(
-	pages: PageInfo[],
+	pages: ListedTab[],
 	query: string | undefined,
 	offset: number,
 	ownedOnly = false,
 ): Record<string, unknown> {
-	const prefixLength = getDisplayPrefixLength(
-		pages.map((page) => page.targetId),
-	);
 	let filtered = ownedOnly
 		? pages.filter((page) => page.owned === true)
 		: pages;
@@ -73,22 +70,17 @@ export function boundTabs(
 	if (offset > filtered.length) {
 		throw new Error(`offset ${offset} exceeds tab count ${filtered.length}`);
 	}
-	const tabs: Array<{
-		ref_id: string;
-		title: string;
-		url: string;
-		owned: boolean;
-	}> = [];
-	for (const page of filtered.slice(offset)) {
+	const tabs: ListedTab[] = [];
+	let bytes = 0;
+	for (const page of filtered.slice(offset, offset + 50)) {
 		const compact = {
-			ref_id: page.targetId.slice(0, prefixLength),
-			title: page.title.slice(0, 500),
-			url: page.url.slice(0, 8_000),
-			owned: page.owned === true,
+			ref_id: page.ref_id,
+			title: truncateField(page.title, 500),
+			url: truncateField(page.url, SNAPSHOT_URL_BYTES),
+			owned: page.owned,
 		};
-		if (byteLength({ tabs: [...tabs, compact] }) > OUTPUT_BUDGET_BYTES) {
-			break;
-		}
+		bytes += byteLength(compact) + 1;
+		if (bytes > OUTPUT_BUDGET_BYTES) break;
 		tabs.push(compact);
 	}
 	const remaining = filtered.length - offset - tabs.length;
@@ -108,12 +100,12 @@ export function boundTabs(
 export function boundSnapshot(page: SnapshotResult): Record<string, unknown> {
 	const base = {
 		ref_id:
-			page.ref_id === undefined ? undefined : truncateUtf8(page.ref_id, 512),
-		title: truncateUtf8(page.title, SNAPSHOT_TITLE_BYTES),
-		url: truncateUtf8(page.url, SNAPSHOT_URL_BYTES),
+			page.ref_id === undefined ? undefined : truncateField(page.ref_id, 512),
+		title: truncateField(page.title, SNAPSHOT_TITLE_BYTES),
+		url: truncateField(page.url, SNAPSHOT_URL_BYTES),
 		lineno: page.lineno,
 		...(page.pattern
-			? { pattern: truncateUtf8(page.pattern, SNAPSHOT_PATTERN_BYTES) }
+			? { pattern: truncateField(page.pattern, SNAPSHOT_PATTERN_BYTES) }
 			: {}),
 	};
 	const elements = new Map<number, SnapshotElement>(
@@ -122,35 +114,24 @@ export function boundSnapshot(page: SnapshotResult): Record<string, unknown> {
 	const content: SnapshotResult["content"] = [];
 	const includedElements: SnapshotElement[] = [];
 	const includedIds = new Set<number>();
+	let bytes = byteLength({ ...base, content, elements: includedElements });
 	for (const line of page.content) {
-		const nextContent = [...content, line];
-		const nextElements = [...includedElements];
-		if (
-			line.element_id !== undefined &&
-			!includedIds.has(line.element_id) &&
-			elements.has(line.element_id)
-		) {
-			const element = elements.get(line.element_id);
-			if (element) nextElements.push(element);
-		}
-		if (
-			byteLength({
-				...base,
-				content: nextContent,
-				elements: nextElements,
-			}) > OUTPUT_BUDGET_BYTES
-		) {
-			break;
-		}
+		const id = line.element_id;
+		const element =
+			id === undefined || includedIds.has(id) ? undefined : elements.get(id);
+		const size = byteLength(line) + 1 + (element ? byteLength(element) + 1 : 0);
+		if (bytes + size > OUTPUT_BUDGET_BYTES && content.length) break;
 		content.push(line);
-		if (
-			line.element_id !== undefined &&
-			!includedIds.has(line.element_id) &&
-			elements.has(line.element_id)
-		) {
-			includedIds.add(line.element_id);
-			const element = elements.get(line.element_id);
-			if (element) includedElements.push(element);
+		bytes += byteLength(line) + 1;
+		if (element) {
+			// Even an oversized first element must advance the cursor. Keep its ID.
+			const included =
+				bytes + byteLength(element) + 1 > OUTPUT_BUDGET_BYTES
+					? { id: element.id, role: element.role }
+					: element;
+			includedElements.push(included);
+			includedIds.add(element.id);
+			bytes += byteLength(included) + 1;
 		}
 	}
 	const omitted = content.length < page.content.length;

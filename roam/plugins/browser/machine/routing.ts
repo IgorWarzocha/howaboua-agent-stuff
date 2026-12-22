@@ -2,8 +2,8 @@ import type { Context } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { MachineEnvironment } from "@earendil-works/pi-roam/v1/worker/environments";
 import { BrowserMachine, permitted, type Machine } from "./machine.ts";
-import { Tabs, type Endpoint } from "./tabs.ts";
-import { PaneTabs } from "./pane-tabs.ts";
+import { Tabs, type Endpoint } from "../automation/tabs.ts";
+import { PaneTabs } from "../pane/registry.ts";
 export type Config = Pick<Endpoint, "url" | "timeoutMs" | "launch"> & {
 	fps: number;
 };

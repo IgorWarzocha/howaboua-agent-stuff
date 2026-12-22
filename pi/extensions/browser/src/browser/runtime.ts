@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { waitForTurn } from "../cdp/serial.js";
+import { executeBrowserBatch } from "../shared/browser/batch.js";
+import { waitForTurn } from "../shared/cdp/serial.js";
 import { BrowserCdpSession } from "../cdp/session.js";
 import { artifactDirectory, pruneArtifacts } from "./artifacts.js";
 import { browserUsage } from "../shared/browser/usage.js";
@@ -129,31 +130,16 @@ export class BrowserRuntime {
 		const session = this.localSession(ownerId);
 		session.activeCalls++;
 		try {
-			const results: Record<string, unknown>[] = [];
-			for (const [index, operation] of operations.entries()) {
-				try {
-					options.signal?.throwIfAborted();
+			return await executeBrowserBatch(
+				operations,
+				(operation, index) => {
 					options.onOperation?.(operation, index, operations.length);
-					results.push(
-						await session.operations.execute(operation, options.signal),
-					);
-				} catch (error) {
-					throw new Error(
-						`batch failed at ${operation.action}[${index}] after ${results.length} completed operation(s): ${
-							error instanceof Error ? error.message : String(error)
-						}`,
-					);
-				}
-			}
-			const first = results[0];
-			if (results.length === 1 && first) return first;
-			return {
-				results: results.map((result, index) => ({
-					operation: operations[index]?.action ?? "unknown",
-					index,
-					...result,
-				})),
-			};
+					return session.operations.execute(operation, options.signal);
+				},
+				(result) => result,
+				(results) => ({ results }),
+				options.signal,
+			);
 		} finally {
 			session.activeCalls--;
 			session.lastUsed = Date.now();

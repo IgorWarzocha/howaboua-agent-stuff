@@ -1,6 +1,6 @@
-import { CdpClient, type CdpTarget } from "./cdp-client.ts";
-import type { BrowserMachine } from "./machine.ts";
-import type { Config } from "./routing.ts";
+import { CdpClient, type CdpTarget } from "../machine/cdp-client.ts";
+import type { BrowserMachine } from "../machine/machine.ts";
+import type { Config } from "../machine/routing.ts";
 
 type Size = { width: number; height: number; deviceScaleFactor: number };
 type View = { client: CdpClient; size?: Size; failed: (err: unknown) => void };

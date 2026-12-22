@@ -1,7 +1,11 @@
 import type { JsonValue } from "@earendil-works/pi-roam/v1";
-import type { ScreenshotCapture } from "./shared/cdp/actions/screenshot.ts";
+import type { ScreenshotCapture } from "../shared/cdp/actions/screenshot.ts";
 
-const MAX_BYTES = 32_000;
+import {
+	chunkForJson,
+	resultPage,
+	TEXT_BUDGET_BYTES,
+} from "../shared/browser/result-paging.ts";
 const CACHE_BYTES = 8_000_000;
 
 function result(text: string) {
@@ -45,7 +49,7 @@ export class Results {
 	output(value: object) {
 		const text = JSON.stringify(value);
 		const size = Buffer.byteLength(text);
-		if (size <= MAX_BYTES) return result(text);
+		if (size <= TEXT_BUDGET_BYTES) return result(text);
 		if (size > CACHE_BYTES)
 			throw new Error(
 				"Result exceeds 8 MB; narrow the query. The operation already ran.",
@@ -65,22 +69,12 @@ export class Results {
 		const value = this.#saved.get(handle);
 		if (value === undefined)
 			throw new Error("Unknown or expired result handle");
-		if (offset >= value.length) throw new Error("Offset exceeds result length");
-		let end = Math.min(value.length, offset + 12000);
-		while (
-			Buffer.byteLength(JSON.stringify(value.slice(offset, end))) >
-			MAX_BYTES - 512
-		)
-			end = offset + Math.floor((end - offset) / 2);
-		if (end < value.length && /[\uD800-\uDBFF]/.test(value.charAt(end - 1)))
-			end--;
+		if (offset > value.length) throw new Error("Offset exceeds result length");
+		const page = chunkForJson(value, offset, TEXT_BUDGET_BYTES - 512);
 		return result(
-			JSON.stringify({
-				handle,
-				offset,
-				json: value.slice(offset, end),
-				...(end < value.length ? { next_offset: end } : {}),
-			}),
+			JSON.stringify(
+				resultPage(handle, offset, { ...page, length: value.length }, "json"),
+			),
 		);
 	}
 

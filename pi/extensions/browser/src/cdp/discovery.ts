@@ -4,7 +4,6 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { asRecord, asString, errorMessage } from "../shared/cdp/types.js";
 
-export const CDP_TIMEOUT_MS = 15_000;
 const MIN_TARGET_PREFIX_LENGTH = 8;
 const IS_WINDOWS = process.platform === "win32";
 

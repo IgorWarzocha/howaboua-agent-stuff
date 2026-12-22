@@ -1,5 +1,5 @@
-import type { BrowserTab, BrowserActivity } from "./contract.ts";
-import type { CdpClient, CdpTarget } from "./cdp-client.ts";
+import type { BrowserTab, BrowserActivity } from "../contract.ts";
+import type { CdpClient, CdpTarget } from "../machine/cdp-client.ts";
 
 export const ACTIVITY_HOLD_MS = 2000;
 type Page = Pick<CdpTarget, "id" | "title" | "url">;

@@ -5,8 +5,8 @@ import type {
 	BrowserActivity,
 	BrowserSession,
 	BrowserFrame,
-} from "./contract.ts";
-import { messages } from "./messages.ts";
+} from "../contract.ts";
+import { messages } from "../messages.ts";
 import styles from "./browser.module.css";
 
 export function Viewport({

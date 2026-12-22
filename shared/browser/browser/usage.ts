@@ -15,7 +15,7 @@ export function browserUsage(hosts: readonly string[] = []) {
 			"Independent only: {action_name:[{...fields}],...}; nonempty arrays; root host/response_length; omit item action",
 		actions: {
 			tabs: "query? offset? owned_only? -> ref_id title url owned",
-			open: "ref_id lineno? | url; new tabs open in background",
+			open: "ref_id lineno? | url (HTTP(S) or about:blank); opens in background",
 			show: "ref_id; bring tab to foreground",
 			close: "ref_id",
 			find: "ref_id pattern lineno?",

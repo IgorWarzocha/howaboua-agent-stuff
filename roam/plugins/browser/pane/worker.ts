@@ -14,14 +14,14 @@ import {
 	type BrowserActivity,
 	type BrowserStatus,
 	type BrowserTab,
-} from "./contract.ts";
-import { CdpClient } from "./cdp-client.ts";
-import { joinViewport } from "./pane-viewport.ts";
-import { assertHttpUrl } from "./shared/cdp/url.ts";
-import { pressKey } from "./shared/cdp/actions/key.ts";
-import { clickCoordinates } from "./shared/cdp/actions/click.ts";
-import type { Routing } from "./routing.ts";
-import { ACTIVITY_HOLD_MS } from "./pane-tabs.ts";
+} from "../contract.ts";
+import { CdpClient } from "../machine/cdp-client.ts";
+import { joinViewport } from "./viewport-owner.ts";
+import { assertHttpUrl } from "../shared/cdp/url.ts";
+import { pressKey } from "../shared/cdp/actions/key.ts";
+import { clickCoordinates } from "../shared/cdp/actions/click.ts";
+import type { Routing } from "../machine/routing.ts";
+import { ACTIVITY_HOLD_MS } from "./registry.ts";
 
 const CONTROL = allow({ granted: ["read", "control"] as const });
 const READ = allow({ granted: ["read"] as const });

@@ -14,7 +14,7 @@ import { useLayoutEffect, useRef } from "react";
 
 import type { PaneControls, SessionTab } from "./browser-pane.tsx";
 import styles from "./browser.module.css";
-import { messages } from "./messages.ts";
+import { messages } from "../messages.ts";
 
 type Device = { machine: string; name: string; open: () => void };
 export function TabStrip({

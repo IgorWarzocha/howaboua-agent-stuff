@@ -2,15 +2,15 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getDisplayPrefixLength, resolvePrefix } from "./discovery.js";
-import {
-	getDisplayedPages,
-	getPageTargets,
-	waitForOpenedTarget,
-} from "./pages.js";
-import { waitForTurn } from "./serial.js";
+import { getDisplayedPages, getPageTargets } from "./pages.js";
+import { SerialQueue, waitForTurn } from "../shared/cdp/serial.js";
 import type { CdpConnection, PageInfo } from "../shared/cdp/types.js";
 import { asRecord, errorMessage } from "../shared/cdp/types.js";
-import { assertHttpUrl } from "../shared/cdp/url.js";
+import {
+	assertOpenUrl,
+	pageInfo,
+	waitForOpenedTarget,
+} from "../shared/cdp/pages.js";
 
 const TARGET_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const SCOPE_ID = /^[a-f0-9]{64}$/;
@@ -70,7 +70,7 @@ export class BrowserTabs {
 	private readonly directory: string;
 	private readonly ownershipDirectory: string;
 	private readonly scope: string;
-	private tail: Promise<void> = Promise.resolve();
+	private readonly queue = new SerialQueue();
 	private closed = false;
 	private prepared = false;
 
@@ -96,14 +96,16 @@ export class BrowserTabs {
 
 	async shutdown(): Promise<void> {
 		this.closed = true;
-		await this.tail;
+		await this.queue.drain();
 	}
 
 	private enqueue<T>(
 		action: () => Promise<T>,
 		signal?: AbortSignal,
 	): Promise<T> {
-		const pending = this.tail.then(async () => {
+		if (signal?.aborted)
+			return Promise.reject(signal.reason ?? new Error("Operation aborted"));
+		const pending = this.queue.run(async () => {
 			signal?.throwIfAborted();
 			if (this.closed) throw new Error("Browser session closed");
 			if (!this.prepared) {
@@ -111,12 +113,10 @@ export class BrowserTabs {
 				await pruneOwnershipScopes(this.ownershipDirectory, this.scope);
 				this.prepared = true;
 			}
+			signal?.throwIfAborted();
 			return action();
 		});
-		this.tail = pending.then(
-			() => undefined,
-			() => undefined,
-		);
+		// Ownership persistence must complete even when the caller leaves.
 		return waitForTurn(pending, signal);
 	}
 
@@ -163,7 +163,7 @@ export class BrowserTabs {
 	}
 
 	async open(url: string, signal?: AbortSignal): Promise<{ refId: string }> {
-		assertHttpUrl(url);
+		assertOpenUrl(url);
 		const targetId = await this.enqueue(async () => {
 			// Once dispatched, preserve the reply and ownership write even if the
 			// caller aborts. Listings and shutdown wait for this critical section.
@@ -192,7 +192,23 @@ export class BrowserTabs {
 			}
 			return created;
 		}, signal);
-		await waitForOpenedTarget(this.cdp, targetId, url, 5_000, signal);
+		await waitForOpenedTarget(
+			url,
+			async () => {
+				const response = asRecord(
+					await this.cdp.send(
+						"Target.getTargetInfo",
+						{ targetId },
+						undefined,
+						signal,
+					),
+					"Target.getTargetInfo response",
+				);
+				return pageInfo(response["targetInfo"], "targetId").url;
+			},
+			5000,
+			signal,
+		);
 		const { refId } = await this.resolve(targetId, signal);
 		return { refId };
 	}

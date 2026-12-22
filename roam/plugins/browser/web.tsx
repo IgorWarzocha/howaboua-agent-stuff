@@ -20,7 +20,7 @@ import {
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
-import { BrowserPaneView } from "./browser-pane.tsx";
+import { BrowserPaneView } from "./pane/browser-pane.tsx";
 import {
 	BrowserSettingsKind,
 	DEFAULT_CDP_URL,

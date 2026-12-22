@@ -1,15 +1,16 @@
-import { CdpClient } from "./client.js";
+import { connectCdp } from "./client.js";
+import type { CdpTransport } from "../shared/cdp/transport.js";
 import {
 	getDisplayPrefixLength,
 	getWebSocketUrl,
 	resolvePrefix,
 } from "./discovery.js";
-import { waitForTurn } from "./serial.js";
-import { type ActiveTab, TabBridge } from "./tab-bridge.js";
+import { waitForTurn } from "../shared/cdp/serial.js";
+import { TabBridge } from "./tab-bridge.js";
 import { BrowserTabs } from "./tabs.js";
 import type { PageInfo } from "../shared/cdp/types.js";
 
-export type { ActiveTab } from "./tab-bridge.js";
+import type { ActiveTab } from "../shared/browser/execute-operation.js";
 
 interface PendingConnection<T> {
 	controller: AbortController;
@@ -30,7 +31,7 @@ interface PagesCache {
 }
 
 interface BrowserConnection {
-	cdp: CdpClient;
+	cdp: CdpTransport;
 	tabs: BrowserTabs;
 	pagesCache: PagesCache | undefined;
 	pagesGeneration: number;
@@ -370,10 +371,9 @@ export class BrowserCdpSession {
 	}
 
 	private async connectRoot(signal: AbortSignal): Promise<BrowserConnection> {
-		const client = new CdpClient();
 		const url = await getWebSocketUrl();
+		const client = await connectCdp(url, signal);
 		try {
-			await client.connect(url, signal);
 			await client.send(
 				"Target.setDiscoverTargets",
 				{ discover: true },

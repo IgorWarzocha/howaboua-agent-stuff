@@ -9,10 +9,10 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { BrowserTab } from "./contract.ts";
+import type { BrowserTab } from "../contract.ts";
 import type { PaneControls } from "./browser-pane.tsx";
 import styles from "./browser.module.css";
-import { messages } from "./messages.ts";
+import { messages } from "../messages.ts";
 
 export function Toolbar({
 	tab,

@@ -17,11 +17,11 @@ import {
 	againWhen,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { browserTools } from "./tools.ts";
+import { browserTools } from "./automation/tools.ts";
 import { BrowserSettingsKind } from "./contract.ts";
 import { browserPlugin } from "./plugin.ts";
-import { Routing } from "./routing.ts";
-import { servePane } from "./pane-worker.ts";
+import { Routing } from "./machine/routing.ts";
+import { servePane } from "./pane/worker.ts";
 
 export default defineFacet((host) => {
 	const routing = new Routing();

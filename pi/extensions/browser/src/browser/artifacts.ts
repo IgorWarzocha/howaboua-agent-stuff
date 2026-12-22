@@ -7,12 +7,16 @@ import {
 	stat,
 	writeFile,
 } from "node:fs/promises";
+import {
+	chunkForJson,
+	resultPage,
+	TEXT_BUDGET_BYTES,
+} from "../shared/browser/result-paging.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const RESULT_TTL_MS = 60 * 60 * 1_000;
 const SCREENSHOT_TTL_MS = 24 * 60 * 60 * 1_000;
-const TEXT_BUDGET_BYTES = 32_000;
 // At least one byte per UTF-16 unit, plus one unit of surrogate lookahead.
 const RESULT_READ_BYTES = 2 * (TEXT_BUDGET_BYTES - 2 + 1);
 
@@ -84,39 +88,6 @@ export async function pruneArtifacts(now = Date.now()): Promise<number> {
 		);
 	}
 	return removed;
-}
-
-function chunkForJson(
-	value: string,
-	offset = 0,
-): { text: string; end: number } {
-	let bytes = 2;
-	let end = offset;
-	while (end < value.length) {
-		const point = value.codePointAt(end)!;
-		const next = jsonCharacterBytes(point);
-		if (bytes + next > TEXT_BUDGET_BYTES) break;
-		bytes += next;
-		end += point > 0xffff ? 2 : 1;
-	}
-	return { text: value.slice(offset, end), end };
-}
-
-function jsonCharacterBytes(point: number): number {
-	if (point < 0x20) {
-		return point === 8 ||
-			point === 9 ||
-			point === 10 ||
-			point === 12 ||
-			point === 13
-			? 2
-			: 6;
-	}
-	if (point === 0x22 || point === 0x5c) return 2;
-	if (point < 0x80) return 1;
-	if (point < 0x800) return 2;
-	if (point >= 0xd800 && point <= 0xdfff) return 6;
-	return point <= 0xffff ? 3 : 4;
 }
 
 async function cacheResult(value: string): Promise<string> {
@@ -224,17 +195,8 @@ export async function readCachedResult(request: {
 		checkOffset(offset, value.length);
 		page = { ...chunkForJson(value, offset), length: value.length };
 	}
-	const complete = page.end >= page.length;
-	if (complete) {
-		await rm(path, { force: true });
-	}
-	return {
-		handle,
-		offset,
-		text: page.text,
-		complete,
-		...(complete ? {} : { next_offset: page.end }),
-	};
+	if (page.end >= page.length) await rm(path, { force: true });
+	return resultPage(handle, offset, page, "text");
 }
 
 export async function discardCachedResult(
