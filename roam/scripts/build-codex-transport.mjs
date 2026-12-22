@@ -1,0 +1,59 @@
+import { resolve, join } from "node:path";
+import { writeFile } from "node:fs/promises";
+
+const root = resolve(import.meta.dirname, "../..");
+const source = (name) => join(root, "pi/extensions", name, "src");
+const wire = source("codex-wire");
+const provider = source("codex-provider");
+const output = join(root, "roam/plugins/codex-provider/shared");
+const build = await Bun.build({
+	entrypoints: [join(import.meta.dirname, "codex-transport.ts")],
+	target: "node",
+	external: ["ws", "https-proxy-agent", "proxy-from-env"],
+	minifyWhitespace: true,
+	plugins: [
+		{
+			name: "codex-sources",
+			setup(builder) {
+				// Use Durable's session cleanup registry, not a private bundled pi-ai.
+				builder.onResolve({ filter: /^@earendil-works\/pi-ai$/ }, () => ({
+					path: "@earendil-works/pi-roam/v1/worker",
+					external: true,
+				}));
+				builder.onResolve({ filter: /\/node-runtime\.ts$/ }, () => ({
+					path: join(output, "../scripts/worker-runtime.mjs"),
+				}));
+				builder.onResolve(
+					{ filter: /^@howaboua\/pi-codex-wire\/audio$/ },
+					() => ({ path: join(wire, "audio.ts") }),
+				);
+				builder.onResolve({ filter: /\/shared\// }, ({ path, resolveDir }) => {
+					const file = resolve(resolveDir, path).replace(/\.js$/, ".ts");
+					if (file.startsWith(join(provider, "shared")))
+						return { path: file.replace(join(provider, "shared"), output) };
+					if (file.startsWith(join(wire, "shared")))
+						return {
+							path: file.replace(
+								join(wire, "shared"),
+								join(output, "codex-audio"),
+							),
+						};
+				});
+			},
+		},
+	],
+});
+if (!build.success || build.outputs.length !== 1)
+	throw new AggregateError(build.logs, "Could not bundle Codex transport");
+await writeFile(
+	join(output, "codex-transport.js"),
+	await build.outputs[0].text(),
+);
+await writeFile(
+	join(output, "codex-transport.d.ts"),
+	`import type { Provider } from "@earendil-works/pi-roam/v1";
+export declare function codexTransport(
+	responsesLite: boolean,
+): Pick<Provider, "stream" | "streamSimple">;
+`,
+);

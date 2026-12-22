@@ -1,7 +1,11 @@
+import { chatgptAccountId } from "../../shared/codex-auth/account.ts";
+import {
+	routingHint,
+	CODEX_RESPONSE_EXCLUSIONS,
+} from "../../shared/codex-request.ts";
 import type { ProviderHeaders } from "@earendil-works/pi-ai";
 import {
 	DEFAULT_CODEX_BASE_URL,
-	JWT_CLAIM_PATH,
 	OPENAI_BETA_RESPONSES_WEBSOCKETS,
 	RESPONSES_LITE_HEADER,
 } from "./constants.ts";
@@ -13,40 +17,13 @@ export { headersToRecord } from "./header-record.ts";
 
 type RoutingRequest = { model: string; service_tier?: string | undefined };
 
-const CODEX_RESPONSE_EXCLUSIONS = {
-	"x-codex-exclude": "tools,usage.attribution",
-	// Finished reasoning still carries ciphertext for replay. Negotiate
-	// preliminary fields separately for servers that only know x-codex-exclude.
-	"x-codex-exclude-stream-fields":
-		"delta.sequence_number,reasoning.added.encrypted_content",
-};
-
-export function addCodexCacheAffinity(
-	headers: ProviderHeaders,
-	cacheAffinityId: string | undefined,
-): void {
-	if (
-		cacheAffinityId &&
-		!Object.keys(headers).some((name) => name.toLowerCase() === "session-id")
-	)
-		headers["session-id"] = cacheAffinityId;
-}
+export { addCodexCacheAffinity } from "../../shared/codex-request.ts";
 
 export function extractAccountId(token: string): string {
-	try {
-		const parts = token.split(".");
-		if (parts.length !== 3) throw new Error("Invalid token");
-		const payload = JSON.parse(
-			Buffer.from(parts[1] ?? "", "base64").toString("utf8"),
-		);
-		const accountId = payload?.[JWT_CLAIM_PATH]?.chatgpt_account_id;
-		if (!accountId) throw new Error("No account ID in token");
-		return accountId;
-	} catch {
-		throw new Error("Failed to extract accountId from token");
-	}
+	const accountId = chatgptAccountId(token);
+	if (!accountId) throw new Error("Failed to extract accountId from token");
+	return accountId;
 }
-
 export function resolveCodexUrl(baseUrl: string | undefined): string {
 	const raw =
 		baseUrl && baseUrl.trim().length > 0 ? baseUrl : DEFAULT_CODEX_BASE_URL;
@@ -144,9 +121,9 @@ function buildBaseCodexHeaders(
 	} else if (routingRequest) {
 		// Only the ChatGPT-authenticated Codex transport calls these builders.
 		// This is advisory: the response.create/HTTP body remains authoritative.
-		const hint = `model=${routingRequest.model}${routingRequest.service_tier === undefined ? "" : `;tier=${routingRequest.service_tier}`}`;
+		const hint = routingHint(routingRequest.model, routingRequest.service_tier);
 		headers.delete("x-codex-routing-hint");
-		if (/^[\x20-\x7e]+$/.test(hint)) headers.set("x-codex-routing-hint", hint);
+		if (hint) headers.set("x-codex-routing-hint", hint);
 	}
 	return headers;
 }

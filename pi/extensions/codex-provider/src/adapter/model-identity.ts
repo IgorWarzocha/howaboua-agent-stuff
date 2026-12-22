@@ -1,3 +1,4 @@
+import { prefersResponsesVerbosityOverride as automaticVerbosity } from "../shared/codex-request.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { isCodexTransportModel } from "./codex-tool-provider.ts";
 export { isCodexTransportModel };
@@ -52,15 +53,5 @@ export function isStandardCodexSubscriptionModel(
 
 /** Automatic preserves the historical verbosity scope; it does not opt in to passthrough. */
 export function prefersResponsesVerbosityOverride(model: Model<Api>): boolean {
-	const provider = model.provider.toLowerCase();
-	const api = model.api.toLowerCase();
-	const id = model.id.toLowerCase();
-	return (
-		provider.includes("codex") ||
-		api.includes("codex") ||
-		id.includes("codex") ||
-		(provider.includes("openai") && id.includes("gpt")) ||
-		((provider.includes("copilot") || api.includes("copilot")) &&
-			id.includes("gpt"))
-	);
+	return automaticVerbosity(model.provider, model.api, model.id);
 }

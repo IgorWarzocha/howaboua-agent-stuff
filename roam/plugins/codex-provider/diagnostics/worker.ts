@@ -7,12 +7,9 @@ import {
 	admitBySessionAccess,
 	type ConversationId,
 } from "@earendil-works/pi-roam/v1/worker";
-import type { RoamFacetHost } from "./plugin.ts";
-import type { ResponsesMode } from "./contract.ts";
-import {
-	type CacheDiagnostics,
-	DiagnosticSession,
-} from "./diagnostic-contract.ts";
+import type { RoamFacetHost } from "../plugin.ts";
+import type { ResponsesMode } from "../contract.ts";
+import { type CacheDiagnostics, DiagnosticSession } from "./contract.ts";
 
 type Stream = ReturnType<Provider["stream"]>;
 type ResponseMessage = Awaited<ReturnType<Stream["result"]>>;

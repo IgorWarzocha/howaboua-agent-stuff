@@ -1,3 +1,4 @@
+import { codexIdentity } from "../shared/codex-auth/account.ts";
 import { createHash } from "node:crypto";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
@@ -6,15 +7,13 @@ import {
 	isCanonicalCodexSubscriptionModel,
 	isStandardCodexSubscriptionModel,
 } from "../adapter/model-identity.ts";
-import {
-	DEFAULT_CODEX_BASE_URL,
-	JWT_CLAIM_PATH,
-} from "../providers/openai-codex/constants.ts";
+import { DEFAULT_CODEX_BASE_URL } from "../providers/openai-codex/constants.ts";
 import {
 	parseCodexReserveStatus,
 	type CodexReserveStatus,
 } from "./reserve-policy.ts";
 import {
+	whamPayload,
 	codexUsageStatus,
 	type CodexRateLimitResetConsumeResult,
 	type CodexRateLimitResetCredits,
@@ -84,31 +83,6 @@ export function buildCodexRateLimitResetConsumeUrl(
 	return `${usageBaseUrl(baseUrl)}/wham/rate-limit-reset-credits/consume`;
 }
 
-function extractIdentity(token: string): {
-	accountId?: string | undefined;
-	userId?: string | undefined;
-	fedramp?: boolean | undefined;
-} {
-	try {
-		const parts = token.split(".");
-		if (parts.length !== 3) return {};
-		const payload = JSON.parse(
-			Buffer.from(parts[1] ?? "", "base64").toString("utf8"),
-		) as unknown;
-		const authClaims = isRecord(payload) ? payload[JWT_CLAIM_PATH]! : undefined;
-		if (!isRecord(authClaims)) return {};
-		return {
-			accountId: stringValue(authClaims["chatgpt_account_id"]),
-			userId:
-				stringValue(authClaims["chatgpt_user_id"]) ??
-				stringValue(authClaims["user_id"]),
-			fedramp: authClaims["chatgpt_account_is_fedramp"] === true,
-		};
-	} catch {
-		return {};
-	}
-}
-
 async function resolveCodexUsageRequest(
 	ctx: ExtensionContext,
 	model: RuntimeModel,
@@ -119,7 +93,7 @@ async function resolveCodexUsageRequest(
 	if (!resolved.ok) throw new Error(resolved.error);
 	const token = resolved.apiKey;
 	if (!token) throw new Error("OpenAI Codex subscription auth is required.");
-	const { accountId } = extractIdentity(token);
+	const { accountId } = codexIdentity(token);
 	if (!accountId)
 		throw new Error(
 			"OpenAI Codex subscription auth with an account ID is required.",
@@ -163,7 +137,7 @@ export function storedCodexUsageRequest(auth: unknown) {
 		return;
 	const token = stringValue(entry["access"]);
 	if (!token) return;
-	const { accountId } = extractIdentity(token);
+	const { accountId } = codexIdentity(token);
 	if (
 		!accountId ||
 		(entry["accountId"] !== undefined && entry["accountId"] !== accountId)
@@ -205,14 +179,21 @@ export async function fetchCodexRateLimitResetCredits(
 		const response = await fetch(
 			buildCodexRateLimitResetCreditsUrl(request.baseUrl),
 			{
+				redirect: "error",
 				method: "GET",
 				headers: request.headers,
 				...(signal ? { signal } : {}),
 			},
 		);
-		if (!response.ok) return undefined;
+		if (!response.ok) {
+			await response.body?.cancel();
+			return undefined;
+		}
 		return parseCodexRateLimitResetCreditsPayload(
-			JSON.parse(await response.text()),
+			whamPayload(
+				await response.json(),
+				request.headers.get("chatgpt-account-id"),
+			),
 		);
 	})();
 	resetCreditsCache = {
@@ -240,6 +221,7 @@ async function fetchCodexUsageRequest(
 	includeDetailedResetCredits = true,
 ): Promise<CodexUsageSnapshot> {
 	const response = await fetch(buildCodexUsageUrl(request.baseUrl), {
+		redirect: "error",
 		method: "GET",
 		headers: request.headers,
 		...(signal ? { signal } : {}),
@@ -249,7 +231,9 @@ async function fetchCodexUsageRequest(
 		throw new Error(
 			`Usage request failed (${response.status}): ${text || response.statusText}`,
 		);
-	const snapshot = parseCodexUsagePayload(JSON.parse(text));
+	const snapshot = parseCodexUsagePayload(
+		whamPayload(JSON.parse(text), request.headers.get("chatgpt-account-id")),
+	);
 	const accountId = request.headers.get("chatgpt-account-id");
 	if (accountId)
 		snapshot.accountKey = createHash("sha256").update(accountId).digest("hex");
@@ -300,7 +284,7 @@ export async function fetchCodexReserveStatus(
 		: AbortSignal.timeout(USAGE_TIMEOUT_MS);
 	const request = await withAbort(resolveCodexUsageRequest(ctx, model), signal);
 	if (!isCanonicalCodexBaseUrl(request.baseUrl)) return undefined;
-	const { accountId, userId, fedramp } = extractIdentity(
+	const { accountId, userId, fedramp } = codexIdentity(
 		(request.headers.get("authorization") ?? "").replace(/^Bearer /, ""),
 	);
 	if (!accountId || !userId || fedramp) return undefined;
@@ -310,7 +294,7 @@ export async function fetchCodexReserveStatus(
 		resolveCodexUsageRequest(ctx, model),
 		signal,
 	);
-	const current = extractIdentity(
+	const current = codexIdentity(
 		(currentRequest.headers.get("authorization") ?? "").replace(/^Bearer /, ""),
 	);
 	if (
@@ -405,6 +389,7 @@ export async function consumeResetCredit(
 	const response = await fetch(
 		buildCodexRateLimitResetConsumeUrl(request.baseUrl),
 		{
+			redirect: "error",
 			method: "POST",
 			headers,
 			body: JSON.stringify({
@@ -420,7 +405,9 @@ export async function consumeResetCredit(
 			`Reset request failed (${response.status}): ${text || response.statusText}`,
 		);
 	resetCreditsCache = undefined;
-	const result = parseCodexRateLimitResetConsumePayload(JSON.parse(text));
+	const result = parseCodexRateLimitResetConsumePayload(
+		whamPayload(JSON.parse(text), request.headers.get("chatgpt-account-id")),
+	);
 	if (result.outcome === "reset" || result.outcome === "already_redeemed") {
 		usageStatusCache.delete(usageCacheKey(request));
 	}

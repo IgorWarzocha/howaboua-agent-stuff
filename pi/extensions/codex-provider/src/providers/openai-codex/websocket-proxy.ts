@@ -1,3 +1,9 @@
+import {
+	loadWebSocket,
+	loadProxyAgent,
+	getProxyFromEnv,
+	type GetProxyForUrl,
+} from "./node-runtime.ts";
 import type { ProviderEnv, WebSocketLike } from "./types.ts";
 import { codexRetryAfterDeadline, parseCodexErrorBody } from "./errors.ts";
 import { createCodexHttpError } from "./stream-events.ts";
@@ -41,17 +47,6 @@ const PROXY_ENV_KEYS = new Set([
 	"npm_config_proxy",
 ]);
 
-type GetProxyForUrl = (url: string | object | URL) => string;
-
-const dynamicImport = (specifier: string) => import(specifier);
-let proxyFromEnvPromise: Promise<GetProxyForUrl> | undefined;
-function getProxyFromEnv(): Promise<GetProxyForUrl> {
-	proxyFromEnvPromise ??= dynamicImport("proxy-from-env").then(
-		(module) => (module as { getProxyForUrl: GetProxyForUrl }).getProxyForUrl,
-	);
-	return proxyFromEnvPromise;
-}
-
 export async function createWebSocket(
 	url: string,
 	headers: Record<string, string>,
@@ -60,7 +55,7 @@ export async function createWebSocket(
 	resolvedProxy?: string | null,
 ) {
 	const [{ WebSocket }, proxy] = await Promise.all([
-		import("ws"),
+		loadWebSocket(),
 		resolvedProxy === undefined
 			? resolveWebSocketProxyForTarget(url, env)
 			: resolvedProxy,
@@ -158,7 +153,7 @@ export async function createWebSocket(
 }
 
 async function createProxyTunnel(proxy: string) {
-	const { HttpsProxyAgent } = await import("https-proxy-agent");
+	const { HttpsProxyAgent } = await loadProxyAgent();
 	const url = new URL(proxy);
 	if (url.protocol !== "http:" && url.protocol !== "https:") {
 		throw new Error("WebSocket proxy URL must use HTTP or HTTPS");

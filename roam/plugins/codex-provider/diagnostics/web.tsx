@@ -9,10 +9,10 @@ import {
 	sidePart,
 	type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { DiagnosticSession } from "./diagnostic-contract.ts";
-import { messages } from "./messages.ts";
-import { clockTime } from "./dashboard.tsx";
-import styles from "./panels.module.css";
+import { DiagnosticSession } from "./contract.ts";
+import { messages } from "../messages.ts";
+import { clockTime } from "../dashboard.tsx";
+import styles from "../panels.module.css";
 export const logPane = sidePart({
 	token: plugin("howaboua.openai-responses").sidePart<undefined>("log"),
 	title: messages.message("logTitle"),

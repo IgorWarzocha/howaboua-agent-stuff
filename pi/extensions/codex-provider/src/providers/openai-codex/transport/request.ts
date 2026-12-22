@@ -23,7 +23,7 @@ import { resolveCodexUserAgent } from "../user-agent.ts";
 import { codexDiagnosticsFailure } from "../diagnostic-failure.ts";
 import { codexCacheSessionId } from "../cache-session.ts";
 import { resolveCodexTranscript } from "../request-body.ts";
-import { applyResponsesLiteWebSocketMetadata } from "../responses-lite.ts";
+import { applyResponsesLiteWebSocketMetadata } from "../../../shared/responses-lite.ts";
 import { normalizeTimeoutMs } from "../sse.ts";
 import { CodexProtocolError } from "../stream-events.ts";
 import type { CodexTurnState } from "../turn-state.ts";

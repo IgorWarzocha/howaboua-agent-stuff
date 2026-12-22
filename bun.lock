@@ -820,7 +820,9 @@
       },
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
+        "@earendil-works/pi-ai": "1.11.0",
         "@earendil-works/pi-roam": "1.11.0",
+        "@earendil-works/pi-schema": "1.11.0",
         "@types/node": "26.6.12",
         "@types/react": "19.2.14",
         "react": "19.3.0",
@@ -848,6 +850,11 @@
     "roam/plugins/codex-provider": {
       "name": "@howaboua/pi-roam-codex-provider",
       "version": "0.1.0",
+      "dependencies": {
+        "https-proxy-agent": "9.1.0",
+        "proxy-from-env": "2.1.0",
+        "ws": "8.23.4",
+      },
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -881,6 +888,7 @@
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
+        "@earendil-works/pi-schema": "1.11.0",
         "@types/node": "26.6.12",
         "@types/react": "19.2.14",
         "react": "19.3.0",

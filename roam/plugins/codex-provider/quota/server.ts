@@ -12,16 +12,16 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, ThingBlocks } from "@earendil-works/pi-roam/v1/server";
 import { setTimeout as sleep } from "node:timers/promises";
-import { OpenAIResponsesId, OpenAIResponsesKind } from "./contract.ts";
+import { OpenAIResponsesId, OpenAIResponsesKind } from "../contract.ts";
 import {
 	openaiResponsesPlugin as plugin,
 	type RoamContext,
 	type RoamFacetHost,
 	type RoamSelf,
-} from "./plugin.ts";
-import { QuotaSummary, ResetSettings } from "./quota-contract.ts";
-import { quotaAccount, type Credit } from "./quota-client.ts";
-import { messages } from "./messages.ts";
+} from "../plugin.ts";
+import { QuotaSummary, ResetSettings } from "./contract.ts";
+import { quotaAccount, type Credit } from "./client.ts";
+import { messages } from "../messages.ts";
 
 const Setting = obj({ thing: OpenAIResponsesId, settings: ResetSettings });
 const Claim = obj({ request: str(), expires: int() });

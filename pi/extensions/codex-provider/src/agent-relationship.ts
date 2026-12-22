@@ -1,3 +1,10 @@
+import {
+	mergeTurnMetadata as mergeMetadata,
+	PARENT_HEADER,
+	SUBAGENT_HEADER,
+	TURN_METADATA_HEADER as TURN_METADATA,
+} from "./shared/codex-request.ts";
+import { clampOpenAIPromptCacheKey } from "./shared/prompt-cache-key.ts";
 import { isDeepStrictEqual } from "node:util";
 import type {
 	ExtensionAPI,
@@ -16,10 +23,6 @@ import { addCodexCacheAffinity } from "./providers/openai-codex/headers.ts";
 export type { CodexAgentRelationship };
 
 const RELATIONSHIP_ENTRY = "codex-agent-relationship";
-const PARENT_HEADER = "x-codex-parent-thread-id";
-const SUBAGENT_HEADER = "x-openai-subagent";
-const TURN_METADATA = "x-codex-turn-metadata";
-
 export function registerCodexAgentRelationships(pi: ExtensionAPI): () => void {
 	const service: CodexAgentRelationshipService = {
 		protocol: 1,
@@ -75,20 +78,6 @@ function bindCodexAgentRelationship(
 	return relationship;
 }
 
-export function relationshipTurnMetadata(
-	ctx: Pick<ExtensionContext, "sessionManager">,
-): Record<string, string> {
-	const relationship = codexAgentRelationship(ctx);
-	return {
-		...(relationship?.parentThreadId
-			? { parent_thread_id: relationship.parentThreadId }
-			: {}),
-		...(relationship?.subagentKind
-			? { subagent_kind: relationship.subagentKind }
-			: {}),
-	};
-}
-
 export function rewriteRelationshipHeaders(
 	headers: ProviderHeaders,
 	ctx: ExtensionContext,
@@ -102,15 +91,11 @@ export function rewriteRelationshipHeaders(
 	if (includeCacheAffinity)
 		addCodexCacheAffinity(headers, relationship?.cacheAffinityId);
 	if (relationship)
-		headers[TURN_METADATA] = mergeTurnMetadata(headers[TURN_METADATA], ctx);
-}
-
-function mergeTurnMetadata(existing: unknown, ctx: ExtensionContext): string {
-	const metadata: unknown =
-		typeof existing === "string" ? JSON.parse(existing) : {};
-	if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
-		throw new Error("Invalid Codex turn metadata");
-	return JSON.stringify({ ...metadata, ...relationshipTurnMetadata(ctx) });
+		headers[TURN_METADATA] = mergeMetadata(
+			headers[TURN_METADATA],
+			relationship,
+			true,
+		)!;
 }
 
 export function rewriteRelationshipPayload(
@@ -135,11 +120,19 @@ export function rewriteRelationshipPayload(
 	return {
 		...body,
 		...(includeCacheAffinity && relationship.cacheAffinityId
-			? { prompt_cache_key: relationship.cacheAffinityId }
+			? {
+					prompt_cache_key: clampOpenAIPromptCacheKey(
+						relationship.cacheAffinityId,
+					),
+				}
 			: {}),
 		client_metadata: {
 			...metadata,
-			[TURN_METADATA]: mergeTurnMetadata(metadata[TURN_METADATA], ctx),
+			[TURN_METADATA]: mergeMetadata(
+				metadata[TURN_METADATA],
+				relationship,
+				true,
+			)!,
 			...(relationship.parentThreadId
 				? { [PARENT_HEADER]: relationship.parentThreadId }
 				: {}),

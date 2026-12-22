@@ -1,6 +1,6 @@
 // Texts people read in howaboua.openai-responses (Howaboua Codex).
 
-import { quotaEnglish } from "./quota-contract.ts";
+import { quotaEnglish } from "./quota/contract.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 
 export const messages = openaiResponsesPlugin.messages({

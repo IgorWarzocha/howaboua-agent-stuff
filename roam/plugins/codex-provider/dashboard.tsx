@@ -24,8 +24,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
 import { OpenAIResponsesKind as Provider } from "./contract.ts";
-import { resolveFastModeServiceTier } from "./codex-helpers.ts";
-import type { QuotaSummary, ResetSettings } from "./quota-contract.ts";
+import { resolveFastModeServiceTier } from "./responses/request.ts";
+import type { QuotaSummary, ResetSettings } from "./quota/contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./panels.module.css";
 

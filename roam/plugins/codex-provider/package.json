@@ -26,6 +26,11 @@
     "*.ts",
     "*.tsx",
     "*.css",
+    "daybreak",
+    "diagnostics",
+    "persistent",
+    "quota",
+    "responses",
     "shared",
     "CHANGELOG.md"
   ],
@@ -34,6 +39,18 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-roam": "^1.11.0"
+  },
+  "chord": {
+    "external": [
+      "https-proxy-agent",
+      "proxy-from-env",
+      "ws"
+    ]
+  },
+  "dependencies": {
+    "https-proxy-agent": "9.1.0",
+    "proxy-from-env": "2.1.0",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@earendil-works/pi-roam": "1.11.0",
@@ -47,9 +64,9 @@
     "format": "oxfmt --write '**/*.{mjs,ts,tsx,json,css}'",
     "format:check": "oxfmt --check '**/*.{mjs,ts,tsx,json,css}'",
     "lint": "node ../../../scripts/lint-paired-package.mjs",
-    "typecheck": "tsrs --noEmit --fast",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit -p ../../tsconfig.json",
     "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
-    "sync:shared": "node ../../../scripts/sync-shared.mjs",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs && bun ../../scripts/build-codex-transport.mjs",
     "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
     "prepack": "bun run sync:shared",
     "pack:dry": "bun pm pack --dry-run"

@@ -1,3 +1,7 @@
+import {
+	isUpdate,
+	collapseConfigurationUpdates,
+} from "../shared/persistent-mode.ts";
 import { randomUUID } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
@@ -208,10 +212,6 @@ export function hasPendingCodexReasoningUpdate(
 	return false;
 }
 
-function isUpdate(item: unknown): item is Record<string, unknown> {
-	return isObject(item) && item["type"] === "configuration_update";
-}
-
 /** The selector and the pinned top-level effort can both differ from the sent effort. */
 export function effectiveCodexEffort(body: ResponsesBody): string | undefined {
 	const reasoning = body.input.findLast(isUpdate)?.["reasoning"];
@@ -241,12 +241,6 @@ export function normalizeCodexConfigurationUpdates<
 			"GPT-6 reasoning updates cannot use automatic truncation or server automatic compaction; use an explicit compaction_trigger",
 		);
 	}
-	// Multiple selector presses before a response are one effective update.
-	// Persisted records stay intact; never append adjacent native updates.
-	const input: unknown[] = [];
-	for (const item of body.input) {
-		if (isUpdate(item) && isUpdate(input.at(-1))) input.pop();
-		input.push(item);
-	}
+	const input = collapseConfigurationUpdates(body.input);
 	return { ...body, input };
 }

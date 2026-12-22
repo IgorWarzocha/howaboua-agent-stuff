@@ -7,15 +7,13 @@ interface AudioCapableModelLike {
 	input?: readonly string[] | undefined;
 }
 
-const GPT_63_ASTRA_ID = /^gpt-6\.3-astra(?:$|[-@])/i;
-
+import { isAstraAudioModel } from "../shared/inline-audio.js";
 export function supportsAudioInput(
 	model: AudioCapableModelLike | null | undefined,
 ): boolean {
 	if (!model) return false;
 	if (Array.isArray(model.input) && model.input.includes("audio")) return true;
-	const leaf = model.id?.split("/").at(-1)?.trim();
-	return Boolean(leaf && GPT_63_ASTRA_ID.test(leaf));
+	return isAstraAudioModel(model.id);
 }
 
 const TOOL_AUDIO_HOSTS = "pi-codex:tool-audio-hosts:v1";

@@ -1,37 +1,60 @@
+import { toolAudioFromDetails } from "../shared/codex-audio/tool-details.ts";
+import {
+	canonicalAudioMime,
+	validAudioBase64,
+	isAstraAudioModel,
+	MAX_PROMPT_AUDIO_BASE64_BYTES as maxEncoded,
+} from "../shared/codex-audio/inline-audio.ts";
 import type { Provider } from "@earendil-works/pi-roam/v1";
 
 type Transcript = Parameters<Provider["stream"]>[1];
 type Clip = { contentIndex: number; audio_url: string };
 const marker = "[Tool audio requires GPT-6.3 Astra via Howaboua Codex.]";
-const maxEncoded = Math.ceil((50 * 1024 * 1024) / 3) * 4;
-
 function record(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function clipsFrom(details: unknown) {
-	if (!record(details) || !Array.isArray(details["codexAudio"])) return [];
 	const clips: Clip[] = [];
-	for (const item of details["codexAudio"]) {
+	for (const item of toolAudioFromDetails(details)) {
 		if (
-			!record(item) ||
-			item["type"] !== "input_audio" ||
-			typeof item["contentIndex"] !== "number" ||
-			typeof item["audio_url"] !== "string" ||
-			item["audio_url"].length > maxEncoded ||
-			(item["audio_url"].length - item["audio_url"].indexOf(",") - 1) % 4 !==
-				0 ||
-			!/^data:audio\/(?:wav|x-wav|mpeg|mp3|mp4|m4a|webm|ogg);base64,[a-z0-9+/]+={0,2}$/i.test(
-				item["audio_url"],
-			)
+			!("audio_url" in item) ||
+			item.format ||
+			item.contentIndex === undefined ||
+			item.audio_url.length > maxEncoded
 		)
 			continue;
-		clips.push({
-			contentIndex: item["contentIndex"],
-			audio_url: item["audio_url"],
-		});
+		const url = item.audio_url;
+		const header = /^data:(audio\/[a-z0-9.-]+);base64,/i.exec(url);
+		if (!header) continue;
+		const mime = canonicalAudioMime(header[1]!);
+		if (
+			!mime ||
+			mime === "audio/pcm" ||
+			url.length === header[0].length ||
+			!validAudioBase64(url.slice(header[0].length))
+		)
+			continue;
+		clips.push({ contentIndex: item.contentIndex, audio_url: url });
 	}
 	return clips;
+}
+
+// Pi inserts clips before contentIndex. Roam replaces a marker there instead,
+// so defer cell audio until after request hooks on both Responses routes.
+export function deferCellAudio(context: Transcript): Transcript {
+	const messages = context.messages.map((message) => {
+		if (
+			message.role !== "toolResult" ||
+			(message.toolName !== "exec" && message.toolName !== "wait") ||
+			!record(message.details) ||
+			!Array.isArray(message.details["codexAudio"])
+		)
+			return message;
+		const { codexAudio: _, ...details } = message.details;
+		return { ...message, details };
+	});
+	return { ...context, messages };
 }
 
 // Stock Responses joins text, then appends images. Only re-interleave a matching,
@@ -42,7 +65,7 @@ export function projectToolAudio(
 	context: Transcript,
 ): unknown {
 	if (
-		!/(?:^|\/)gpt-6\.3-astra(?:$|[-@])/i.test(modelId) ||
+		!isAstraAudioModel(modelId) ||
 		!record(payload) ||
 		!Array.isArray(payload["input"])
 	)

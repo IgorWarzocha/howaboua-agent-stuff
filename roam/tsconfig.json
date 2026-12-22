@@ -1,0 +1,11 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"allowImportingTsExtensions": true,
+		"rootDirs": [
+			"../pi/extensions/codex-provider/src/shared",
+			"plugins/codex-provider/shared"
+		]
+	},
+	"include": ["scripts/**/*.ts"]
+}

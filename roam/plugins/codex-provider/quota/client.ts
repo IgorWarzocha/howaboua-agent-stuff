@@ -1,6 +1,12 @@
+import { chatgptAccountId } from "../shared/codex-auth/account.ts";
+import {
+	whamPayload,
+	parseCodexUsagePayload,
+	parseCodexRateLimitResetConsumePayload,
+} from "../shared/wham-quota.ts";
 // Subscription-only WHAM requests. Passive reads never opt into Reserve routing.
 import { createHash } from "node:crypto";
-import type { QuotaSummary } from "./quota-contract.ts";
+import type { QuotaSummary } from "./contract.ts";
 function record(value: unknown): Record<string, unknown> {
 	return value && typeof value === "object" && !Array.isArray(value)
 		? (value as Record<string, unknown>)
@@ -24,12 +30,7 @@ function hash(value: string) {
 }
 export function quotaAccount(token: string | undefined) {
 	if (!token) throw new Error("Missing subscription");
-	const claims: unknown = JSON.parse(
-		Buffer.from(token.split(".")[1] ?? "", "base64url").toString(),
-	);
-	const accountId = label(
-		record(record(claims)["https://api.openai.com/auth"])["chatgpt_account_id"],
-	);
+	const accountId = chatgptAccountId(token)?.trim();
 	if (!accountId) throw new Error("Missing account");
 	const headers = {
 		authorization: "Bearer " + token,
@@ -59,10 +60,7 @@ export function quotaAccount(token: string | undefined) {
 			await response.body?.cancel();
 			throw new Error("Codex quota unavailable");
 		}
-		const payload = record(await response.json());
-		if (payload["account_id"] != null && payload["account_id"] !== accountId)
-			throw new Error("Account changed");
-		return payload;
+		return whamPayload(await response.json(), headers["chatgpt-account-id"]);
 	}
 	async function credits(signal: AbortSignal) {
 		return inventory(await request("rate-limit-reset-credits", signal), key);
@@ -94,10 +92,7 @@ export function quotaAccount(token: string | undefined) {
 				}),
 			);
 			return (
-				response["code"] === "reset" ||
-				response["code"] === "already_redeemed" ||
-				response["code"] === "no_credit" ||
-				response["code"] === "nothing_to_reset"
+				parseCodexRateLimitResetConsumePayload(response).outcome !== "unknown"
 			);
 		},
 	};
@@ -140,34 +135,25 @@ function summary(
 	details?: ReturnType<typeof inventory>,
 ): QuotaSummary {
 	const windows: QuotaSummary["windows"] = [];
-	function add(name: string, source: unknown) {
-		const limit = record(source);
-		for (const raw of [
-			limit["primary_window"] ?? limit["primary"],
-			limit["secondary_window"] ?? limit["secondary"],
-		]) {
-			const value = record(raw);
-			const minutes = number(
-				value["window_minutes"],
-				Math.ceil(number(value["limit_window_seconds"]) / 60),
-			);
-			const used = number(value["used_percent"], -1),
-				reset = number(value["resets_at"], number(value["reset_at"]));
-			if (minutes || used >= 0 || reset)
-				windows.push({ name, minutes, used, reset });
+	const snapshot = parseCodexUsagePayload(payload);
+	for (const limit of snapshot.limits) {
+		const name =
+			label(limit.limitName) ||
+			(["codex", "additional"].includes(limit.limitId)
+				? "Codex"
+				: limit.limitId);
+		for (const value of [limit.primary, limit.secondary]) {
+			if (value)
+				windows.push({
+					name,
+					minutes: value.windowMinutes ?? 0,
+					used: value.usedPercent ?? -1,
+					reset: value.resetsAt ?? 0,
+				});
 		}
 	}
-	add("Codex", payload["rate_limit"]);
-	if (Array.isArray(payload["additional_rate_limits"]))
-		for (const entry of payload["additional_rate_limits"]) {
-			const item = record(entry);
-			add(
-				label(item["limit_name"]) || label(item["metered_feature"]) || "Codex",
-				item["rate_limit"] ?? item,
-			);
-		}
 	return {
-		plan: label(payload["plan_type"]),
+		plan: label(snapshot.planType),
 		windows,
 		available:
 			details?.available ??

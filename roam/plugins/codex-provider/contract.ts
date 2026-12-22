@@ -13,8 +13,8 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
-import { CacheDiagnostics } from "./diagnostic-contract.ts";
-import { ResetSettings, QuotaSummary } from "./quota-contract.ts";
+import { CacheDiagnostics } from "./diagnostics/contract.ts";
+import { ResetSettings, QuotaSummary } from "./quota/contract.ts";
 import { messages } from "./messages.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 

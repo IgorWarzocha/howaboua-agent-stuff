@@ -1,6 +1,4 @@
-// Adds subagent metadata and prompt cache affinity to Codex and Direct Responses.
-// Strictly preserves ProviderDoc.sessionId (never mutates or overrides sessionId).
-
+import { codexTransport } from "./shared/codex-transport.js";
 import {
 	contribute,
 	defineFacet,
@@ -32,19 +30,19 @@ import {
 	shouldApplyVerbosity,
 	supportsProxyResponsesLite,
 	supportsSubscriptionResponsesLite,
-} from "./codex-helpers.ts";
+} from "./responses/request.ts";
 import type {
 	CodexVerbosity,
 	FastModeConfig,
 	VerbosityScope,
 } from "./contract.ts";
 import { OpenAIResponsesKind, type ResponsesMode } from "./contract.ts";
-import { projectToolAudio } from "./tool-audio.ts";
-import { createDiagnostics } from "./diagnostics.ts";
-import type { CacheDiagnostics } from "./diagnostic-contract.ts";
-import { installPersistent } from "./persistent.ts";
-import { applyDaybreakAccess } from "./daybreak.ts";
-import { subscriptionModels } from "./daybreak-models.ts";
+import { deferCellAudio, projectToolAudio } from "./responses/tool-audio.ts";
+import { createDiagnostics } from "./diagnostics/worker.ts";
+import type { CacheDiagnostics } from "./diagnostics/contract.ts";
+import { installPersistent } from "./persistent/worker.ts";
+import { applyDaybreakAccess } from "./daybreak/access.ts";
+import { subscriptionModels } from "./daybreak/models.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 
 const MAX_RELATIONSHIPS = 256;
@@ -210,11 +208,10 @@ export default defineFacet((host, self) => {
 					...[model, context, options]: Parameters<Provider["stream"]>
 				) => {
 					const flags = readAndStripFlags(options?.headers);
-					const stock = flags.mode === "direct" ? direct : codex;
 					const known = options?.sessionId
 						? relationshipBySessionId.get(options.sessionId)
 						: undefined;
-					const relationship =
+					const relationship: CodexAgentRelationship | undefined =
 						known && options?.cacheRetention === "none"
 							? {
 									parentThreadId: known.parentThreadId,
@@ -256,7 +253,6 @@ export default defineFacet((host, self) => {
 						NonNullable<Parameters<Provider["streamSimple"]>[2]>,
 						"headers" | "onPayload" | "transport"
 					> = {
-						// pi-ai defaults to WebSocket but only enables continuation for an explicit transport.
 						...(flags.mode === "codex" && options?.transport === undefined
 							? { transport: "auto" }
 							: {}),
@@ -265,12 +261,9 @@ export default defineFacet((host, self) => {
 							const next = origOnPayload
 								? await origOnPayload(payload, currentModel)
 								: payload;
+							const request = next === undefined ? payload : next;
 							const body = applyCodexBody(
-								projectToolAudio(
-									next === undefined ? payload : next,
-									model.id,
-									context,
-								),
+								projectToolAudio(request, model.id, context),
 								relationship,
 								flags.subagentHeadersEnabled,
 								{
@@ -279,8 +272,6 @@ export default defineFacet((host, self) => {
 									serviceTier,
 									applyRelationship: codexLike,
 									responsesLite,
-									subscriptionWebSocket:
-										flags.mode === "codex" && options?.transport !== "sse",
 								},
 							);
 							return flags.mode === "codex"
@@ -299,7 +290,10 @@ export default defineFacet((host, self) => {
 						options,
 					);
 					return {
-						stock,
+						transcript:
+							flags.mode === "codex" ? deferCellAudio(context) : context,
+						transport:
+							flags.mode === "direct" ? direct : codexTransport(responsesLite),
 						prepared: { ...prepared, ...diagnostic.callbacks },
 						diagnostic,
 					};
@@ -310,27 +304,26 @@ export default defineFacet((host, self) => {
 					getModels: () => subscriptionModels(codex),
 					getAllModels: () => subscriptionModels(codex),
 					stream: (model, context, options) => {
-						const { stock, prepared, diagnostic } = prepare(
+						const { transcript, transport, prepared, diagnostic } = prepare(
 							model,
 							context,
 							options,
 						);
-						// Only common stream fields change; retain the API-specific options.
 						return diagnostic.observe(
-							stock.stream(model, context, {
+							transport.stream(model, transcript, {
 								...options,
 								...prepared,
 							} as typeof options),
 						);
 					},
 					streamSimple: (model, context, options) => {
-						const { stock, prepared, diagnostic } = prepare(
+						const { transcript, transport, prepared, diagnostic } = prepare(
 							model,
 							context,
 							options,
 						);
 						return diagnostic.observe(
-							stock.streamSimple(model, context, {
+							transport.streamSimple(model, transcript, {
 								...options,
 								...prepared,
 							}),

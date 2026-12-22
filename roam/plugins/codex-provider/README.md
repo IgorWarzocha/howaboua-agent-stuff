@@ -7,7 +7,7 @@ Sign in with ChatGPT for Codex or use an OpenAI API key for Direct OpenAI Respon
 - Supports `codex` (ChatGPT subscription) and `direct` (OpenAI Responses API) modes.
 - Sends PCC Code and Notebook audio to GPT-6.3 Astra in either mode. The combined audio limit is 50 MiB per request. Other models receive a text notice instead.
 - Codex reuses a WebSocket response when the conversation continues from the same request prefix. Otherwise it sends the full history.
-- Subagents keep their own `session-id` and `x-client-request-id` on Codex and Direct. With caching and Codex subagent headers enabled, they share the main conversation’s prompt cache key. Direct also requires Codex features for this sharing.
+- With caching and Codex subagent headers enabled, Codex routes subagents with the main conversation’s `session-id` and prompt cache key. Each child keeps its own `thread-id`, `x-client-request-id` and WebSocket continuation. Direct uses shared routing only when Codex features are enabled.
 - Stores OAuth tokens and API keys encrypted in Pi Roam's Secrets vault.
 
 ## Settings
@@ -16,7 +16,7 @@ Settings follow the active route. Switching routes preserves hidden preferences 
 
 - **Mode**: Switch between Codex subscription and Direct OpenAI Responses catalogs and routing.
 - **Daybreak** (Codex only, off by default): Use Daybreak on the selected model. If the account catalog does not confirm access for that model, the request stops. Turn Daybreak off to resume ordinary requests.
-- **Codex subagent headers**: Send the parent thread and subagent name and enable shared prompt cache keys.
+- **Codex subagent headers**: Send the parent thread and subagent name and enable shared cache routing.
 - **Verbosity**: Set `text.verbosity` (`low`, `medium`, or `high`) without changing reasoning effort.
 - **Verbosity outside Codex**: Scope verbosity overrides on Direct routes to `automatic`, `all`, or `selected` (Codex features only).
 - **Codex features in Direct mode**: Enable Codex routing headers, fast mode tiers, and relationship metadata on Direct routes.

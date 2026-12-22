@@ -1,3 +1,4 @@
+import { chatgptAccountId } from "../../shared/codex-auth/account.ts";
 import { createServer, type Server } from "node:http";
 import { randomBytes, createHash } from "node:crypto";
 import type {
@@ -20,7 +21,6 @@ const DEVICE_TOKEN_URL = `${AUTH_BASE_URL}/api/accounts/deviceauth/token`;
 const DEVICE_VERIFICATION_URI = `${AUTH_BASE_URL}/codex/device`;
 const DEVICE_REDIRECT_URI = `${AUTH_BASE_URL}/deviceauth/callback`;
 const DEVICE_CODE_TIMEOUT_SECONDS = 15 * 60;
-const JWT_CLAIM_PATH = "https://api.openai.com/auth";
 function oauthSuccessHtml(message: string): string {
 	return `<!doctype html><meta charset="utf-8"><title>Login complete</title><body>${message}</body>`;
 }
@@ -54,25 +54,9 @@ async function createPkce(): Promise<{ verifier: string; challenge: string }> {
 	return { verifier, challenge };
 }
 
-function decodeJwt(token: string): Record<string, unknown> | null {
-	try {
-		return JSON.parse(
-			Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"),
-		);
-	} catch {
-		return null;
-	}
-}
-
 export function getOpenAICodexAccountId(accessToken: string): string | null {
-	const auth = decodeJwt(accessToken)?.[JWT_CLAIM_PATH] as
-		| { chatgpt_account_id?: unknown }
-		| undefined;
-	return typeof auth?.chatgpt_account_id === "string" && auth.chatgpt_account_id
-		? auth.chatgpt_account_id
-		: null;
+	return chatgptAccountId(accessToken) ?? null;
 }
-
 function compactCodeState(
 	code: string | null | undefined,
 	state?: string | null | undefined,

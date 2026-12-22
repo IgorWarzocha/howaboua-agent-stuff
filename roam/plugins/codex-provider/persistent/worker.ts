@@ -26,15 +26,15 @@ import {
 	HarnessPlugins,
 	type OpenHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { OpenAIResponsesKind } from "./contract.ts";
-import { openaiResponsesPlugin } from "./plugin.ts";
-import { PersistentSession } from "./persistent-contract.ts";
+import { OpenAIResponsesKind } from "../contract.ts";
+import { openaiResponsesPlugin } from "../plugin.ts";
+import { PersistentSession } from "./contract.ts";
 import {
 	PersistentDoc,
 	persistentMessages,
 	persistentEffort,
-} from "./persistent-context.ts";
-import { persistentSleep } from "./persistent-sleep.ts";
+} from "./context.ts";
+import { persistentSleep } from "./sleep.ts";
 
 function supports(model: Model<Api> | undefined) {
 	return (

@@ -37,12 +37,12 @@ import type {
 	VerbosityScope,
 } from "./contract.ts";
 import { OpenAIResponsesKind } from "./contract.ts";
-import type { CacheDiagnostics } from "./diagnostic-contract.ts";
+import type { CacheDiagnostics } from "./diagnostics/contract.ts";
 import { dashboardPane } from "./dashboard.tsx";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { QuotaSettings } from "./quota-web.tsx";
-import { logPane } from "./diagnostic-web.tsx";
-import { persistentControl } from "./persistent-web.tsx";
+import { QuotaSettings } from "./quota/web.tsx";
+import { logPane } from "./diagnostics/web.tsx";
+import { persistentControl } from "./persistent/web.tsx";
 import { messages } from "./messages.ts";
 
 const FLOW = flowOf(OpenAIResponsesKind);

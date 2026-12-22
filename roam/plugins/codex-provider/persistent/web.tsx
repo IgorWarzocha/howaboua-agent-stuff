@@ -7,13 +7,10 @@ import {
 	type SessionPartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
-import {
-	PersistentReminderEntry,
-	PersistentSession,
-} from "./persistent-contract.ts";
-import styles from "./panels.module.css";
-import { messages } from "./messages.ts";
-import { openaiResponsesPlugin } from "./plugin.ts";
+import { PersistentReminderEntry, PersistentSession } from "./contract.ts";
+import styles from "../panels.module.css";
+import { messages } from "../messages.ts";
+import { openaiResponsesPlugin } from "../plugin.ts";
 
 const fields = ["status"] as const;
 function PersistentButton({ session, conversation }: SessionPartProps) {

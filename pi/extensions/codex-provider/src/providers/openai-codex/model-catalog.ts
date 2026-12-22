@@ -1,3 +1,4 @@
+import { daybreakModels } from "../../shared/daybreak-models.ts";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import type { Model } from "@earendil-works/pi-ai";
 import { DEFAULT_CODEX_BASE_URL } from "./constants.ts";
@@ -12,47 +13,26 @@ const UNKNOWN_SUBSCRIPTION_COST = {
 	cacheWrite: 0,
 };
 
-const DAYBREAK_MODELS: Model<"openai-codex-responses">[] = [
-	{
-		id: "gpt-daybreak-blue-latest",
-		name: "Daybreak Blue",
+const DAYBREAK_MODELS: Model<"openai-codex-responses">[] = daybreakModels.map(
+	(model) => ({
+		...model,
 		api: "openai-codex-responses",
 		provider: "openai-codex",
 		baseUrl: DEFAULT_CODEX_BASE_URL,
 		reasoning: true,
 		input: ["text", "image"],
 		cost: UNKNOWN_SUBSCRIPTION_COST,
-		contextWindow: 272_000,
-		maxTokens: 128_000,
-		thinkingLevelMap: { minimal: "low", xhigh: "xhigh", max: "max" },
-		compat: {
-			supportsOpenAIGrammarTools: true,
-			supportsMidConvoSystemMessages: true,
-			supportsAdditionalTools: true,
-			supportsToolSearch: true,
-		},
-	},
-	{
-		id: "gpt-daybreak-red-latest",
-		name: "Daybreak Red",
-		api: "openai-codex-responses",
-		provider: "openai-codex",
-		baseUrl: DEFAULT_CODEX_BASE_URL,
-		reasoning: true,
-		input: ["text", "image"],
-		cost: UNKNOWN_SUBSCRIPTION_COST,
-		contextWindow: 372_000,
-		maxTokens: 128_000,
-		thinkingLevelMap: { minimal: "low", xhigh: "xhigh", max: "max" },
-		compat: {
-			supportsOpenAIGrammarTools: true,
-			supportsMidConvoSystemMessages: true,
-			supportsAdditionalTools: true,
-			supportsToolSearch: true,
-		},
-	},
-];
 
+		maxTokens: 128_000,
+		thinkingLevelMap: { minimal: "low", xhigh: "xhigh", max: "max" },
+		compat: {
+			supportsOpenAIGrammarTools: true,
+			supportsMidConvoSystemMessages: true,
+			supportsAdditionalTools: true,
+			supportsToolSearch: true,
+		},
+	}),
+);
 export function openAICodexProviderModels(): Model<"openai-codex-responses">[] {
 	const models = [...getBuiltinModels("openai-codex")];
 	const luna = models.find(({ id }) => id === "gpt-5.6-luna");

@@ -2,18 +2,21 @@ import { createHash } from "node:crypto";
 import { registerSessionResourceCleanup } from "@earendil-works/pi-ai";
 import { resizeImage } from "@earendil-works/pi-coding-agent";
 import {
-	namespaceResponsesLiteInputTools,
-	responsesLitePrefix,
-} from "../../shared/responses-lite-tools.ts";
+	type ResponsesLiteCompatibleBody,
+	prepareLiteInput,
+	applyResponsesLiteRequest as applyLite,
+} from "../../shared/responses-lite.ts";
+export {
+	type ResponsesLiteCompatibleBody,
+	isResponsesLiteCompatibleBody,
+	applyResponsesLiteWebSocketMetadata,
+} from "../../shared/responses-lite.ts";
 import {
 	getProjectedImageSource,
 	propagateProjectedImageSource,
 } from "../openai-responses/input-content.ts";
 
 export { RESPONSES_LITE_HEADER } from "./constants.ts";
-
-const RESPONSES_LITE_WS_METADATA_KEY =
-	"ws_request_header_x_openai_internal_codex_responses_lite";
 
 const IMAGE_PROCESSING_PLACEHOLDER =
 	"image content omitted because it could not be processed";
@@ -127,93 +130,8 @@ function preparedImagesForSession(sessionId: string): PreparedImages {
 	return images;
 }
 
-export interface ResponsesLiteCompatibleBody {
-	model: string;
-	input: unknown[];
-	instructions?: string | undefined;
-	tools?: unknown[] | undefined;
-	parallel_tool_calls?: boolean | undefined;
-	reasoning?: unknown | undefined;
-	client_metadata?: Record<string, string> | undefined;
-	[key: string]: unknown;
-}
-
-export function isResponsesLiteCompatibleBody(
-	value: unknown,
-): value is ResponsesLiteCompatibleBody {
-	return (
-		isRecord(value) &&
-		typeof value["model"] === "string" &&
-		Array.isArray(value["input"])
-	);
-}
-
-export function isResponsesLiteRequest(
-	body: ResponsesLiteCompatibleBody,
-): boolean {
-	return (
-		body.instructions === undefined &&
-		body.tools === undefined &&
-		isRecord(body.input[0]) &&
-		body.input[0]["type"] === "additional_tools"
-	);
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function prepareLiteContent(content: unknown): unknown {
-	if (!Array.isArray(content)) return content;
-	return content.map((item) => {
-		if (!isRecord(item) || item["type"] !== "input_image") return item;
-		const imageUrl = item["image_url"];
-		if (typeof imageUrl === "string" && /^https?:\/\//i.test(imageUrl)) {
-			return {
-				type: "input_text",
-				text: "image content omitted because remote image URLs are not supported",
-			};
-		}
-		const { detail: _detail, ...image } = item;
-		propagateProjectedImageSource(item, image);
-		return image;
-	});
-}
-
-function prepareLiteInput(input: readonly unknown[]): unknown[] {
-	const prepared = input.map((item) => {
-		if (!isRecord(item)) return item;
-		if (
-			item["type"] === "message" ||
-			item["role"] === "user" ||
-			item["role"] === "developer" ||
-			item["role"] === "system"
-		) {
-			return { ...item, content: prepareLiteContent(item["content"]) };
-		}
-		if (
-			(item["type"] === "function_call_output" ||
-				item["type"] === "custom_tool_call_output") &&
-			isRecord(item["output"])
-		) {
-			return {
-				...item,
-				output: {
-					...item["output"],
-					content: prepareLiteContent(item["output"]["content"]),
-				},
-			};
-		}
-		if (
-			(item["type"] === "function_call_output" ||
-				item["type"] === "custom_tool_call_output") &&
-			Array.isArray(item["output"])
-		) {
-			return { ...item, output: prepareLiteContent(item["output"]) };
-		}
-		return item;
-	});
-	return namespaceResponsesLiteInputTools(prepared);
 }
 
 async function prepareDataImageUrl(
@@ -381,7 +299,10 @@ export async function prepareResponsesLiteConversationInput(
 	input: readonly unknown[],
 	sessionId?: string,
 ): Promise<unknown[]> {
-	return prepareResponsesLiteInputImages(prepareLiteInput(input), sessionId);
+	return prepareResponsesLiteInputImages(
+		prepareLiteInput(input, propagateProjectedImageSource),
+		sessionId,
+	);
 }
 
 export async function prepareResponsesLiteRequestImages<
@@ -396,37 +317,5 @@ export async function prepareResponsesLiteRequestImages<
 export function applyResponsesLiteRequest<
 	TBody extends ResponsesLiteCompatibleBody,
 >(body: TBody): TBody {
-	const reasoning = {
-		...(isRecord(body.reasoning) ? body.reasoning : {}),
-		context: "all_turns",
-	};
-	if (isResponsesLiteRequest(body))
-		return {
-			...body,
-			input: namespaceResponsesLiteInputTools(body.input),
-			parallel_tool_calls: false,
-			reasoning,
-		};
-	const instructions = body.instructions;
-	const tools = [...(body.tools ?? [])];
-	const prefix = responsesLitePrefix(tools, instructions);
-	const { instructions: _instructions, tools: _tools, ...rest } = body;
-	return {
-		...rest,
-		input: [...prefix, ...prepareLiteInput(body.input)],
-		parallel_tool_calls: false,
-		reasoning,
-	} as TBody;
-}
-
-export function applyResponsesLiteWebSocketMetadata<
-	TBody extends ResponsesLiteCompatibleBody,
->(body: TBody): TBody & { client_metadata: Record<string, string> } {
-	return {
-		...body,
-		client_metadata: {
-			...(body.client_metadata ?? {}),
-			[RESPONSES_LITE_WS_METADATA_KEY]: "true",
-		},
-	};
+	return applyLite(body, propagateProjectedImageSource);
 }

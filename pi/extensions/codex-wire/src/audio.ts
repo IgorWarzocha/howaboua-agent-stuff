@@ -1,3 +1,16 @@
+import {
+	MAX_PROMPT_AUDIO_BASE64_BYTES,
+	MAX_PROMPT_AUDIO_INPUT_BYTES,
+	type CanonicalAudioMime,
+	canonicalAudioMime,
+	validAudioBase64,
+} from "./shared/inline-audio.js";
+export {
+	MAX_PROMPT_AUDIO_BASE64_BYTES,
+	MAX_PROMPT_AUDIO_INPUT_BYTES,
+	type CanonicalAudioMime,
+	canonicalAudioMime,
+};
 import { open, stat } from "node:fs/promises";
 import { extname } from "node:path";
 import { inlineAudioEstimates, MAX_AUDIO_SECONDS } from "./audio/estimates.js";
@@ -5,7 +18,7 @@ import { probeAudio, probeAudioDurationSeconds } from "./audio/duration.js";
 import {
 	isValidInlinePcmFormat,
 	type InlinePcmAudioFormat,
-} from "./audio/tool-details.js";
+} from "./shared/tool-details.js";
 
 export {
 	isValidInlinePcmFormat,
@@ -17,7 +30,7 @@ export {
 	type CodexToolAudioItem,
 	type ResponsesInputAudioItem,
 	type InlinePcmAudioFormat,
-} from "./audio/tool-details.js";
+} from "./shared/tool-details.js";
 export {
 	probeAudioDurationSeconds,
 	probeWavDurationSeconds,
@@ -36,10 +49,6 @@ export {
 	supportsAudioInput,
 } from "./audio/hosts.js";
 
-export const MAX_PROMPT_AUDIO_INPUT_BYTES = 50 * 1024 * 1024;
-export const MAX_PROMPT_AUDIO_BASE64_BYTES =
-	Math.ceil(MAX_PROMPT_AUDIO_INPUT_BYTES / 3) * 4;
-
 export const MIN_TOOL_AUDIO_WAV_SECONDS = 0.025;
 export const MAX_HYDRATED_AUDIO_BYTES = 64 * 1024 * 1024;
 
@@ -53,14 +62,6 @@ export const UNSUPPORTED_AUDIO_FORMAT_PLACEHOLDER =
 	"audio content omitted because its format is not supported; use wav, mp3, m4a, webm, or ogg";
 export const AUDIO_BUDGET_OMITTED_PLACEHOLDER =
 	"[Audio omitted to fit the combined audio limit.]";
-
-export type CanonicalAudioMime =
-	| "audio/wav"
-	| "audio/mpeg"
-	| "audio/mp4"
-	| "audio/webm"
-	| "audio/ogg"
-	| "audio/pcm";
 
 export type PreparedInlineAudioResult =
 	| {
@@ -80,33 +81,6 @@ export type PreparedInlineAudioResult =
 			placeholder: string;
 			error: string;
 	  };
-
-export function canonicalAudioMime(
-	mime: string,
-): CanonicalAudioMime | undefined {
-	switch (mime.toLowerCase()) {
-		case "audio/wav":
-		case "audio/x-wav":
-		case "audio/wave":
-		case "audio/vnd.wave":
-			return "audio/wav";
-		case "audio/mpeg":
-		case "audio/mp3":
-			return "audio/mpeg";
-		case "audio/mp4":
-		case "audio/m4a":
-		case "audio/x-m4a":
-			return "audio/mp4";
-		case "audio/webm":
-			return "audio/webm";
-		case "audio/ogg":
-			return "audio/ogg";
-		case "audio/pcm":
-			return "audio/pcm";
-		default:
-			return undefined;
-	}
-}
 
 export function audioMimeForPath(
 	filePath: string,
@@ -145,16 +119,6 @@ function tooLarge(size: number): PreparedInlineAudioResult {
 	};
 }
 
-// Buffer.from accepts whitespace, URL-safe characters and nonzero padding bits;
-// Codex uses strictly padded standard base64.
-function validBase64(payload: string): boolean {
-	if (payload.length % 4 !== 0 || !/^[a-zA-Z0-9+/]*={0,2}$/.test(payload))
-		return false;
-	if (payload.endsWith("==")) return /[AQgw]==$/.test(payload);
-	if (payload.endsWith("=")) return /[AEIMQUYcgkosw048]=$/.test(payload);
-	return true;
-}
-
 export function prepareInlineAudioDataUrl(
 	audioUrl: string,
 	format?: InlinePcmAudioFormat,
@@ -184,7 +148,8 @@ export function prepareInlineAudioDataUrl(
 	if (payload.length > MAX_PROMPT_AUDIO_BASE64_BYTES)
 		return tooLarge(payload.length);
 	if (!payload) return invalidDataUrl("audio payload is empty");
-	if (!validBase64(payload)) return invalidDataUrl("invalid base64 payload");
+	if (!validAudioBase64(payload))
+		return invalidDataUrl("invalid base64 payload");
 	const bytes = Buffer.from(payload, "base64");
 	if (bytes.byteLength > MAX_PROMPT_AUDIO_INPUT_BYTES)
 		return tooLarge(bytes.byteLength);

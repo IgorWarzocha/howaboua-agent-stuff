@@ -1,2 +1,3 @@
 - Distinguish Codex subscription from Direct with Codex features. Check both routes before changing request shaping; toolkit model scope grants no provider capabilities.
-- A shared prompt cache key does not share conversation identity or WebSocket continuation. Keep subagent request IDs separate and verify the request prefix before reusing a response.
+- Match terminal Codex headers on the wire, including WebSocket upgrades and SSE fallback. Cached subagents route with the parent's `session-id` and prompt cache key. Keep `thread-id`, `x-client-request-id`, socket reuse and continuation local to the child. Never substitute the parent for Durable's provider session ID.
+- Verify final headers, not just request options. Stock pi-ai overwrites `session-id` after merging caller headers. Check caching off, subagent headers off and Direct separately.

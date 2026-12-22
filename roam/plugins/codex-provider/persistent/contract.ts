@@ -8,7 +8,7 @@ import {
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { openaiResponsesPlugin } from "./plugin.ts";
+import { openaiResponsesPlugin } from "../plugin.ts";
 
 export const PersistentReminderEntry = openaiResponsesPlugin.entry<{
 	time: number;

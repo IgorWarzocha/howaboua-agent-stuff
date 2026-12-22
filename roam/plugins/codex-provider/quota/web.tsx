@@ -13,9 +13,9 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import type { OpenAIResponsesKind } from "./contract.ts";
-import type { QuotaSummary, ResetSettings } from "./quota-contract.ts";
-import { messages } from "./messages.ts";
+import type { OpenAIResponsesKind } from "../contract.ts";
+import type { QuotaSummary, ResetSettings } from "./contract.ts";
+import { messages } from "../messages.ts";
 function time(ms: number) {
 	return new Date(ms).toLocaleString(undefined, {
 		dateStyle: "medium",

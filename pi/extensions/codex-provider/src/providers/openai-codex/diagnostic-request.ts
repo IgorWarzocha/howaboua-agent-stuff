@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { effectiveCodexEffort } from "../../adapter/reasoning-updates.ts";
-import { isResponsesLiteRequest } from "./responses-lite.ts";
+import { isResponsesLiteRequest } from "../../shared/responses-lite.ts";
 import type { CodexRequestDiagnostics, ResponsesBody } from "./types.ts";
 
 const INSTRUCTION_TEXT_BLOCK_BYTES = 1024;

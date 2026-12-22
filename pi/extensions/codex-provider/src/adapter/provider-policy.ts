@@ -6,7 +6,7 @@ import {
 	prefersResponsesVerbosityOverride,
 } from "./model-identity.ts";
 import {
-	isGpt6ModelId,
+	supportsProxyResponsesLite,
 	supportsResponsesLiteModel,
 } from "../providers/openai-codex/responses-lite-model.ts";
 
@@ -44,8 +44,7 @@ export function resolveProviderPolicy(
 		: model?.api === "openai-responses" &&
 			configuredResponsesModel &&
 			config.openai.proxyResponsesLite &&
-			(isGpt6ModelId(id) ||
-				/^gpt-5\.6(?:-(?:luna|terra|sol))?$/i.test(id ?? ""));
+			supportsProxyResponsesLite(id);
 	const developerMessages =
 		codexTransport ||
 		model?.api === "openai-responses" ||
