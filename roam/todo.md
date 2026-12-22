@@ -31,6 +31,17 @@ Compare the active code paths, not just the settings screens. For each differenc
 - **Codex Provider:** context window overrides, historical usage and backfill, reasoning changes during WebSocket continuation, bulk Fast mode and full versus delta diagnostics.
 - **Web Run and Imagegen:** check provider-specific aliases and renamed transports. **Nested AGENTS.md:** compare trace limits and notice behaviour when guidance cannot be read.
 
+## Options lost when plugins moved from pi-durable-components
+
+Found by comparing settings and text, not by running both versions. Some may have been cut on purpose, so check with Igor before restoring one.
+
+- [ ] **Grok Tools:** let the agent look back at images it generated. Restore first.
+- [ ] **Live Voice:** type into a call. Restore first.
+- [ ] **Grok Tools:** switches for web search, image understanding and image generation.
+- [ ] **Nested AGENTS.md:** custom guidance file names.
+- [ ] **PCC:** block image reading, and custom `ffmpeg` and `ffprobe` paths.
+- [ ] **GitHub Watch:** poll interval and first pull request delay.
+
 ## UI questions
 
 - [ ] **PCC activity labels.** Can a single-operation cell show what it did instead of “Ran a cell”? Keep model-facing tool names unchanged.
