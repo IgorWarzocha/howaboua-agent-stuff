@@ -5,6 +5,11 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { compile, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { deliver, feedbackMessage } from "./src/delivery.js";
+import {
+	WATCH_DESCRIPTION,
+	WATCH_PR_GUIDANCE,
+	WATCH_USAGE,
+} from "./src/shared/tool-copy.js";
 import type { ThreadSnapshot } from "./src/feedback.js";
 import {
 	githubClient,
@@ -31,8 +36,6 @@ interface Watch {
 	nextCheck: number;
 }
 const MINUTE = 60000;
-const USAGE =
-	"Actions: watch, status, cancel. thread: issue/PR or Actions run URL, owner/repo#123, or issue/PR number in current repo. cancel without thread cancels all. Automatic updates: PR head changes, others' feedback, unresolved review threads, run completion. First PR check can take several minutes. Fetch bodies and logs separately. No polling or gh run watch needed. Stops on PR close, run completion or session exit. Check failure pauses; watch again to resume.";
 
 function runResult(
 	run: WorkflowRun,
@@ -152,11 +155,8 @@ export default async function (pi: ExtensionAPI) {
 	const tool = defineTool({
 		name: "github_watch",
 		label: "GitHub watch",
-		description:
-			"Watch GitHub feedback, PR commits or Actions completion in this session instead of polling gh",
-		promptGuidelines: [
-			"github_watch: When following a PR, watch its URL for feedback and each relevant Actions run URL separately for completion. Read details with gh.",
-		],
+		description: WATCH_DESCRIPTION,
+		promptGuidelines: ["github_watch: " + WATCH_PR_GUIDANCE],
 		parameters: WatchParameters,
 		async execute(_id, args, signal, _update, ctx) {
 			if (!checkParameters(args))
@@ -171,7 +171,10 @@ export default async function (pi: ExtensionAPI) {
 					throw new Error(
 						"Specify watch or cancel with thread. Call github_watch({}) for usage.",
 					);
-				return result(USAGE);
+				return result(
+					WATCH_USAGE +
+						"\nScope: current session. Session exit stops all watches. Failed check → paused",
+				);
 			}
 			if (action === "status") {
 				if (!watches.size) return result("No active watches.");

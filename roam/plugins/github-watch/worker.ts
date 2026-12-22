@@ -30,6 +30,11 @@ import {
 	GitHubWatchSettingsKind,
 } from "./contract.ts";
 import { githubWatchPlugin } from "./plugin.ts";
+import {
+	WATCH_DESCRIPTION,
+	WATCH_PR_GUIDANCE,
+	WATCH_USAGE,
+} from "./shared/tool-copy.ts";
 
 export default defineFacet((host, _self) => {
 	let current: HeldThing<typeof GitHubWatchSettingsKind> | undefined;
@@ -79,8 +84,7 @@ export default defineFacet((host, _self) => {
 			};
 			const watchTool = defineTool({
 				name: agentTool(GitHubWatchSettingsKind.name, "github-watch"),
-				description:
-					"Watch PR commits and feedback, issue replies or Actions completion. Watch each run separately. {} for usage",
+				description: WATCH_DESCRIPTION + ". " + WATCH_PR_GUIDANCE,
 				parameters: obj({
 					action: opt(oneOf("watch", "status", "cancel")),
 					thread: opt(str()),
@@ -96,7 +100,8 @@ export default defineFacet((host, _self) => {
 								"Specify watch or cancel with thread. Call github_watch({}) for usage.",
 							);
 						return answered(
-							"Actions: watch, status, cancel. thread: issue/PR or Actions run URL, owner/repo#123, or issue/PR number in current repo. cancel without thread cancels all in this conversation. First PR check after seven minutes. Read bodies and logs with gh. Watches survive restarts and stop on PR close or run completion. Watch again to resume a paused watch.",
+							WATCH_USAGE +
+								"\nScope: current conversation. Watches survive restarts",
 						);
 					}
 					const owner = {

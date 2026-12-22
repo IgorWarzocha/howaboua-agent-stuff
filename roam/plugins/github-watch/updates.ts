@@ -35,7 +35,7 @@ export async function poll(
 			{
 				input: kind === "update" ? { ...input, pin } : input,
 				text,
-				summary: `GitHub Watch · ${target.repo} · ${label} #${target.number} · ${event}`,
+				summary: `${target.repo} · ${label} #${target.number} · ${event}`,
 				requestId: `ghw-${w.id}-${w.nextCheckAt}-${kind}`,
 			},
 			withAbortSignal(

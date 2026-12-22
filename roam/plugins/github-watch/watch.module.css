@@ -1,3 +1,8 @@
+.notice {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
 .pane {
 	flex: 1 1 0;
 	min-block-size: 0;

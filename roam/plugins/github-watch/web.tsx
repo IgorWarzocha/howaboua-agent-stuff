@@ -26,10 +26,11 @@ import { DEFAULT_GH_HOST, GitHubWatchSettingsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { WatchNotice } from "./plugin.ts";
 import { WatchPane } from "./watch-pane.tsx";
+import styles from "./watch.module.css";
 
 export default defineFacet((_host, self) => {
 	entryRenderer(self, WatchNotice, function Notice({ entry }) {
-		return <small>{entry.data.summary}</small>;
+		return <span className={styles.notice}>{entry.data.summary}</span>;
 	});
 	self.contribute(SessionParts, [
 		sidePart({
