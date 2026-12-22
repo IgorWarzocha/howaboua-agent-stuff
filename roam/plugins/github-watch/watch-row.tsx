@@ -132,7 +132,7 @@ export function WatchRow({
 				)}
 			</div>
 			{w.reviewQuota && <span>{t("reviewQuota")}</span>}
-			<ErrorLine text={w.error} />
+			{w.error !== undefined && <ErrorLine text={w.error} />}
 		</article>
 	);
 }

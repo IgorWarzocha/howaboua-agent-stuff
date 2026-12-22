@@ -22,10 +22,10 @@ export function attach(
 ) {
 	const cells: SavedCell[] = opened.cells ?? [];
 	let history: Reply = {
-		head: opened.head,
-		versions: opened.versions,
-		candidates: opened.candidates,
-		drafts: opened.drafts,
+		head: opened.head ?? "new",
+		versions: opened.versions ?? [],
+		candidates: opened.candidates ?? [],
+		drafts: opened.drafts ?? [],
 	};
 	let base = opened.revision ?? "new";
 	let checkpoint = opened.checkpoint ?? "new";

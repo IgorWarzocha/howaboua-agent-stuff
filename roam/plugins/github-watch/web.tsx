@@ -95,14 +95,12 @@ function GitHubWatchSettings({
 					checked={enabled}
 					description={t("enabledLine")}
 					label={t("enabled")}
-					onChange={
-						configure === undefined
-							? undefined
-							: (next) =>
-									void action.run((ctx) =>
-										configure.setEnabled({ enabled: next }, ctx),
-									)
-					}
+					{...(configure && {
+						onChange: (next) =>
+							void action.run((ctx) =>
+								configure.setEnabled({ enabled: next }, ctx),
+							),
+					})}
 				/>
 				{configure ? (
 					<>
@@ -139,7 +137,7 @@ function GitHubWatchSettings({
 					{t("save")}
 				</Button>
 			) : null}
-			<ErrorLine text={action.error} />
+			{action.error !== undefined && <ErrorLine text={action.error} />}
 		</Stack>
 	);
 }

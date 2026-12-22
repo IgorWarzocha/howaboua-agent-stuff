@@ -5,7 +5,6 @@ import {
 	BACKGROUND_CONTEXT,
 	bool,
 	type Credential,
-	type Ctx,
 	defineFacet,
 	type EpochMs,
 	int,
@@ -14,8 +13,6 @@ import {
 	method,
 	obj,
 	oneOf,
-	type PiRoamPrincipal,
-	type Self,
 	str,
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
@@ -65,7 +62,11 @@ import {
 	currentResets,
 } from "./quota-server.ts";
 import { messages } from "./messages.ts";
-import { openaiResponsesPlugin } from "./plugin.ts";
+import {
+	openaiResponsesPlugin,
+	type RoamContext,
+	type RoamSelf,
+} from "./plugin.ts";
 
 const PROVIDER_NAME = "Howaboua Codex";
 const FLOW = flowOf(OpenAIResponsesKind);
@@ -165,7 +166,7 @@ async function adoptAndSave(
 	thing: ThingId,
 	by: { readonly kind: string; readonly person?: string },
 	attempt: AttemptId,
-	ctx: Ctx<PiRoamPrincipal>,
+	ctx: RoamContext,
 ): Promise<{
 	secretToken: string;
 	method: "oauth" | "api_key";
@@ -191,15 +192,12 @@ async function adoptAndSave(
 	return { secretToken, method, mode };
 }
 
-function providerAccess(
-	objSelf: Self<PiRoamPrincipal>,
-	thing: OpenAIResponsesId,
-) {
+function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 	const config = StoredConfig.at(objSelf, thing);
 	const options = OptionsValue.at(objSelf, thing);
 	const runtime = objSelf.registry(ServerRuntime);
 	const secrets = objSelf.get(Secrets, {});
-	const authorize = async (ctx: Ctx<PiRoamPrincipal>) => {
+	const authorize = async (ctx: RoamContext) => {
 		const cfg = config.value.value;
 		if (!cfg.secretToken)
 			throw invalid("args", messages.message("signInAgain").key);

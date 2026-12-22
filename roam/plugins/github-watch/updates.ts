@@ -1,17 +1,13 @@
+import type { RoamContext } from "./plugin.ts";
 import type { Snapshot, Target } from "./feedback.ts";
 
-import {
-	type Ctx,
-	type Context,
-	type PiRoamPrincipal,
-	withAbortSignal,
-} from "@earendil-works/pi-roam/v1";
+import { type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { GitHubReader } from "./protocol.ts";
 import type { Stored } from "./schedule.ts";
 
 export async function poll(
 	w: Stored,
-	ctx: Ctx<PiRoamPrincipal>,
+	ctx: RoamContext,
 	job: Context,
 	pause: (error: string) => Promise<void>,
 ) {

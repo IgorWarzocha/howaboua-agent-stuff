@@ -42,17 +42,16 @@ function SitesSettings({
 				<SwitchRow
 					checked={enabled}
 					label={t("enabled")}
-					onChange={
-						configure && !readOnly
-							? (next) =>
-									void action.run((ctx) =>
-										configure.setEnabled({ enabled: next }, ctx),
-									)
-							: undefined
-					}
+					{...(configure &&
+						!readOnly && {
+							onChange: (next) =>
+								void action.run((ctx) =>
+									configure.setEnabled({ enabled: next }, ctx),
+								),
+						})}
 				/>
 			</RowList>
-			<ErrorLine text={action.error} />
+			{action.error !== undefined && <ErrorLine text={action.error} />}
 		</Stack>
 	);
 }

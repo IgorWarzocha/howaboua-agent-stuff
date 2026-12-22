@@ -291,8 +291,10 @@ export function SwarmPaneView({
 			<div className={styles["tabs"]} data-swarm-tabs="" role="tablist">
 				<TabButton
 					active={tab === "overview"}
-					badge={attentionCount > 0 ? attentionCount : undefined}
-					badgeAlert={attentionCount > 0}
+					{...(attentionCount > 0 && {
+						badge: attentionCount,
+						badgeAlert: true,
+					})}
 					label={t("tabOverview")}
 					onClick={() => setTab("overview")}
 					testId="swarm-tab-overview"

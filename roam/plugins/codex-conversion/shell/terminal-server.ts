@@ -3,9 +3,8 @@ import {
 	awaitWithContext,
 	constant,
 	deny,
-	type FacetHost,
-	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
+import type { RoamFacetHost } from "../plugin.ts";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import {
 	callerOfPrincipal,
@@ -46,7 +45,7 @@ class Terminal {
 	}
 }
 
-export function serveTerminals(host: FacetHost<PiRoamPrincipal>) {
+export function serveTerminals(host: RoamFacetHost) {
 	const grant = allow({});
 	const refuse = deny("PCC terminals require the session agent’s Work grant");
 	host.serve(

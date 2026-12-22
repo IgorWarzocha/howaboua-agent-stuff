@@ -1,9 +1,4 @@
-import {
-	type FacetHost,
-	type PiRoamPrincipal,
-	type Provider,
-	untilAborted,
-} from "@earendil-works/pi-roam/v1";
+import { type Provider, untilAborted } from "@earendil-works/pi-roam/v1";
 import {
 	conversationKey,
 	type ConversationKey,
@@ -12,6 +7,7 @@ import {
 	admitBySessionAccess,
 	type ConversationId,
 } from "@earendil-works/pi-roam/v1/worker";
+import type { RoamFacetHost } from "./plugin.ts";
 import type { ResponsesMode } from "./contract.ts";
 import {
 	type CacheDiagnostics,
@@ -78,7 +74,7 @@ function summary(
 
 type Report = { status: string; log: string };
 const empty = { status: "", log: "" };
-export function createDiagnostics(host: FacetHost<PiRoamPrincipal>) {
+export function createDiagnostics(host: RoamFacetHost) {
 	const reports = new Map<ConversationKey, Report>();
 	const listeners = new Set<
 		(key: ConversationKey, report: Report, logOnly: boolean) => void

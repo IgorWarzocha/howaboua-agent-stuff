@@ -158,7 +158,7 @@ function Limits({
 				/>
 				{quota?.plan && <ValueRow label="Plan" value={quota.plan} />}
 			</RowList>
-			<ErrorLine text={error} />
+			{error !== undefined ? <ErrorLine text={error} /> : null}
 			{data && (
 				<small>
 					{error || now - data.at > 360000 ? "Stale · " : ""}Updated{" "}

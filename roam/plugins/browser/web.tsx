@@ -124,6 +124,7 @@ function BrowserSettings({
 		);
 	};
 
+	const error = localError ?? action.error;
 	const dirty =
 		urlDraft !== (cdpUrl ?? DEFAULT_CDP_URL) ||
 		launchDraft !== (launchCommand ?? "") ||
@@ -138,14 +139,12 @@ function BrowserSettings({
 					checked={enabled}
 					description={t("enabledLine")}
 					label={t("enabled")}
-					onChange={
-						configure === undefined
-							? undefined
-							: (next) =>
-									void action.run((ctx) =>
-										configure.setEnabled({ enabled: next }, ctx),
-									)
-					}
+					{...(configure && {
+						onChange: (next) =>
+							void action.run((ctx) =>
+								configure.setEnabled({ enabled: next }, ctx),
+							),
+					})}
 				/>
 				{configure ? (
 					<>
@@ -185,21 +184,19 @@ function BrowserSettings({
 					checked={headless}
 					description={t("headlessLine")}
 					label={t("headless")}
-					onChange={
-						configure === undefined
-							? undefined
-							: (next) =>
-									void action.run((ctx) =>
-										configure.setConfig(
-											{
-												cdpUrl: cdpUrl ?? DEFAULT_CDP_URL,
-												screencastFps: screencastFps ?? DEFAULT_SCREENCAST_FPS,
-												headless: next,
-											},
-											ctx,
-										),
-									)
-					}
+					{...(configure && {
+						onChange: (next) =>
+							void action.run((ctx) =>
+								configure.setConfig(
+									{
+										cdpUrl: cdpUrl ?? DEFAULT_CDP_URL,
+										screencastFps: screencastFps ?? DEFAULT_SCREENCAST_FPS,
+										headless: next,
+									},
+									ctx,
+								),
+							),
+					})}
 				/>
 				{configure ? (
 					<>
@@ -236,7 +233,7 @@ function BrowserSettings({
 					{t("save")}
 				</Button>
 			) : null}
-			<ErrorLine text={localError ?? action.error} />
+			{error !== undefined && <ErrorLine text={error} />}
 		</Stack>
 	);
 }

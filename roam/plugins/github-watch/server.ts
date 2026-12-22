@@ -1,6 +1,5 @@
 import {
 	bool,
-	type Ctx,
 	defineFacet,
 	forbidden,
 	obj,
@@ -24,7 +23,7 @@ import {
 	GitHubWatchSettingsKind,
 } from "./contract.ts";
 import { serveStore, WatchStore } from "./store.ts";
-import { githubWatchPlugin } from "./plugin.ts";
+import { type RoamContext, githubWatchPlugin } from "./plugin.ts";
 import { serveWebhook, webhookConfigured } from "./webhook.ts";
 
 const defaults = {
@@ -68,7 +67,7 @@ function requireOwner(
 	}
 }
 
-async function sessionAccess(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
+async function sessionAccess(session: SessionId, ctx: RoamContext) {
 	const principal = ctx.principal;
 	if (principal?.kind !== "person") throw forbidden("People only");
 	const access = await ctx.get(SessionAccess, {

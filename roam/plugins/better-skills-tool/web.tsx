@@ -102,46 +102,37 @@ function SkillsSettings({
 							checked={enabled}
 							description={t("enabledLine")}
 							label={t("enabled")}
-							onChange={
-								configure
-									? (next) =>
-											void action.run((ctx) =>
-												configure.setEnabled({ enabled: next }, ctx),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onChange: (next: boolean) =>
+									void action.run((ctx) =>
+										configure.setEnabled({ enabled: next }, ctx),
+									),
+							})}
 						/>
 						<SwitchRow
 							checked={includeProjectSkills}
 							description={t("includeProjectSkillsLine")}
 							label={t("includeProjectSkills")}
-							onChange={
-								configure
-									? (next) =>
-											void action.run((ctx) =>
-												configure.setIncludeProjectSkills(
-													{ enabled: next },
-													ctx,
-												),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onChange: (next: boolean) =>
+									void action.run((ctx) =>
+										configure.setIncludeProjectSkills({ enabled: next }, ctx),
+									),
+							})}
 						/>
 						<SwitchRow
 							checked={excludeUserAgentsSkills}
 							description={t("excludeUserAgentsSkillsLine")}
 							label={t("excludeUserAgentsSkills")}
-							onChange={
-								configure
-									? (next) =>
-											void action.run((ctx) =>
-												configure.setExcludeUserAgentsSkills(
-													{ excluded: next },
-													ctx,
-												),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onChange: (next: boolean) =>
+									void action.run((ctx) =>
+										configure.setExcludeUserAgentsSkills(
+											{ excluded: next },
+											ctx,
+										),
+									),
+							})}
 						/>
 					</RowList>
 					<RowNote>{t("nativeCatalogNote")}</RowNote>
@@ -193,7 +184,7 @@ function SkillsSettings({
 						) : null}
 					</Stack>
 
-					<ErrorLine text={action.error} />
+					{action.error !== undefined && <ErrorLine text={action.error} />}
 				</Stack>
 			) : null}
 

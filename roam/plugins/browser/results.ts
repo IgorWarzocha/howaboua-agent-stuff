@@ -13,14 +13,16 @@ function result(text: string) {
 
 export function screenshot(
 	ref_id: string,
-	{ data, ...dimensions }: ScreenshotCapture,
+	{ data, dpr, width, height }: ScreenshotCapture,
 ) {
 	if (data.length > 8_000_000)
 		throw new Error("Screenshot exceeds 6 MB; select a smaller element");
 	const mimeType = "image/jpeg";
 	const metadata = {
 		ref_id,
-		...dimensions,
+		dpr,
+		...(width !== undefined && { width }),
+		...(height !== undefined && { height }),
 		mimeType,
 		bytes: Buffer.byteLength(data, "base64"),
 	};

@@ -31,11 +31,13 @@ import {
 import { useState } from "react";
 import type {
 	CodexVerbosity,
+	FastModeConfig,
 	FastTier,
 	ResponsesMode,
 	VerbosityScope,
 } from "./contract.ts";
 import { OpenAIResponsesKind } from "./contract.ts";
+import type { CacheDiagnostics } from "./diagnostic-contract.ts";
 import { dashboardPane } from "./dashboard.tsx";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { QuotaSettings } from "./quota-web.tsx";
@@ -133,18 +135,27 @@ function ResponsesSettings({
 		{ value: "ultrafast", label: t("fastUltrafast") },
 	];
 
+	function fastTierEdit(family: keyof FastModeConfig) {
+		return edit
+			? {
+					onPick: (tier: FastTier) =>
+						void action.run((ctx) => edit.setFast({ family, tier }, ctx)),
+				}
+			: {};
+	}
+
 	return (
 		<Stack gap="small">
 			<RowList>
 				{mode !== undefined ? (
 					<PickRow
 						label={t("mode")}
-						onPick={
-							edit
-								? (next) =>
-										void action.run((ctx) => edit.setMode({ mode: next }, ctx))
-								: undefined
-						}
+						{...(edit
+							? {
+									onPick: (next: ResponsesMode) =>
+										void action.run((ctx) => edit.setMode({ mode: next }, ctx)),
+								}
+							: {})}
 						options={modeOptions}
 						pending={action.pending}
 						presentation="dropdown"
@@ -163,14 +174,14 @@ function ResponsesSettings({
 						checked={subagentHeaders}
 						description={t("subagentHeadersLine")}
 						label={t("subagentHeaders")}
-						onChange={
-							edit
-								? (enabled) =>
+						{...(edit
+							? {
+									onChange: (enabled) =>
 										void action.run((ctx) =>
 											edit.setSubagentHeaders({ enabled }, ctx),
-										)
-								: undefined
-						}
+										),
+								}
+							: {})}
 					/>
 				) : null}
 			</RowList>
@@ -195,41 +206,41 @@ function ResponsesSettings({
 							value={options.cacheDiagnostics}
 							pending={action.pending}
 							presentation="dropdown"
-							onPick={
-								edit
-									? (level) =>
+							{...(edit
+								? {
+										onPick: (level: CacheDiagnostics) =>
 											void action.run((ctx) =>
 												edit.setDiagnostics({ level }, ctx),
-											)
-									: undefined
-							}
+											),
+									}
+								: {})}
 						/>
 						{mode === "codex" ? (
 							<SwitchRow
 								checked={options.daybreak}
 								description={t("daybreakLine")}
 								label={t("daybreak")}
-								onChange={
-									edit
-										? (enabled) =>
+								{...(edit
+									? {
+											onChange: (enabled) =>
 												void action.run((ctx) =>
 													edit.setDaybreak({ enabled }, ctx),
-												)
-										: undefined
-								}
+												),
+										}
+									: {})}
 							/>
 						) : null}
 						<PickRow
 							description={t("verbosityLine")}
 							label={t("verbosity")}
-							onPick={
-								edit
-									? (verbosity) =>
+							{...(edit
+								? {
+										onPick: (verbosity: CodexVerbosity) =>
 											void action.run((ctx) =>
 												edit.setVerbosity({ verbosity }, ctx),
-											)
-									: undefined
-							}
+											),
+									}
+								: {})}
 							options={verbosityOptions}
 							pending={action.pending}
 							presentation="dropdown"
@@ -239,14 +250,14 @@ function ResponsesSettings({
 							<PickRow
 								description={t("verbosityScopeLine")}
 								label={t("verbosityScope")}
-								onPick={
-									edit
-										? (scope) =>
+								{...(edit
+									? {
+											onPick: (scope: VerbosityScope) =>
 												void action.run((ctx) =>
 													edit.setVerbosityScope({ scope }, ctx),
-												)
-										: undefined
-								}
+												),
+										}
+									: {})}
 								options={scopeOptions}
 								pending={action.pending}
 								presentation="dropdown"
@@ -258,14 +269,14 @@ function ResponsesSettings({
 								checked={options.codexFeatures}
 								description={t("codexFeaturesLine")}
 								label={t("codexFeatures")}
-								onChange={
-									edit
-										? (enabled) =>
+								{...(edit
+									? {
+											onChange: (enabled) =>
 												void action.run((ctx) =>
 													edit.setCodexFeatures({ enabled }, ctx),
-												)
-										: undefined
-								}
+												),
+										}
+									: {})}
 							/>
 						) : null}
 						{direct && options.codexFeatures ? (
@@ -273,14 +284,14 @@ function ResponsesSettings({
 								checked={options.proxyResponsesLite}
 								description={t("proxyResponsesLiteLine")}
 								label={t("proxyResponsesLite")}
-								onChange={
-									edit
-										? (enabled) =>
+								{...(edit
+									? {
+											onChange: (enabled) =>
 												void action.run((ctx) =>
 													edit.setProxyResponsesLite({ enabled }, ctx),
-												)
-										: undefined
-								}
+												),
+										}
+									: {})}
 							/>
 						) : null}
 					</RowList>
@@ -291,14 +302,7 @@ function ResponsesSettings({
 								<PickRow
 									description={t("fastAstraLine")}
 									label={t("fastAstra")}
-									onPick={
-										edit
-											? (tier) =>
-													void action.run((ctx) =>
-														edit.setFast({ family: "astra", tier }, ctx),
-													)
-											: undefined
-									}
+									{...fastTierEdit("astra")}
 									options={fastOptions}
 									pending={action.pending}
 									presentation="dropdown"
@@ -306,14 +310,7 @@ function ResponsesSettings({
 								/>
 								<PickRow
 									label={t("fastSol")}
-									onPick={
-										edit
-											? (tier) =>
-													void action.run((ctx) =>
-														edit.setFast({ family: "sol", tier }, ctx),
-													)
-											: undefined
-									}
+									{...fastTierEdit("sol")}
 									options={fastOptions}
 									pending={action.pending}
 									presentation="dropdown"
@@ -321,14 +318,7 @@ function ResponsesSettings({
 								/>
 								<PickRow
 									label={t("fastTerra")}
-									onPick={
-										edit
-											? (tier) =>
-													void action.run((ctx) =>
-														edit.setFast({ family: "terra", tier }, ctx),
-													)
-											: undefined
-									}
+									{...fastTierEdit("terra")}
 									options={fastOptions}
 									pending={action.pending}
 									presentation="dropdown"
@@ -336,14 +326,7 @@ function ResponsesSettings({
 								/>
 								<PickRow
 									label={t("fastLuna")}
-									onPick={
-										edit
-											? (tier) =>
-													void action.run((ctx) =>
-														edit.setFast({ family: "luna", tier }, ctx),
-													)
-											: undefined
-									}
+									{...fastTierEdit("luna")}
 									options={fastOptions}
 									pending={action.pending}
 									presentation="dropdown"
@@ -351,14 +334,7 @@ function ResponsesSettings({
 								/>
 								<PickRow
 									label={t("fastOther")}
-									onPick={
-										edit
-											? (tier) =>
-													void action.run((ctx) =>
-														edit.setFast({ family: "other", tier }, ctx),
-													)
-											: undefined
-									}
+									{...fastTierEdit("other")}
 									options={fastOptions}
 									pending={action.pending}
 									presentation="dropdown"
@@ -393,7 +369,7 @@ function ResponsesSettings({
 					}
 				/>
 			) : null}
-			<ErrorLine text={action.error} />
+			{action.error !== undefined ? <ErrorLine text={action.error} /> : null}
 		</Stack>
 	);
 }

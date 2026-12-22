@@ -208,31 +208,27 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 				</div>
 				<Tabs.Panel value="general">
 					<RowList>
-						<PickRow
+						<PickRow<ExecutionMode>
 							description={t("executionModeLine")}
 							label={t("executionMode")}
-							onPick={
-								configure
-									? (mode) =>
-											void action.run((ctx) =>
-												configure.setExecutionMode({ mode }, ctx),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onPick: (mode) =>
+									void action.run((ctx) =>
+										configure.setExecutionMode({ mode }, ctx),
+									),
+							})}
 							options={executionOptions}
 							value={executionMode}
 						/>
-						<PickRow
+						<PickRow<ModelScopeMode>
 							description={t("modelScopeLine")}
 							label={t("modelScope")}
-							onPick={
-								configure
-									? (scope) =>
-											void action.run((ctx) =>
-												configure.setModelScope({ scope }, ctx),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onPick: (scope) =>
+									void action.run((ctx) =>
+										configure.setModelScope({ scope }, ctx),
+									),
+							})}
 							options={scopeOptions}
 							value={modelScope}
 						/>
@@ -240,27 +236,23 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 							checked={compactGuidelines}
 							description={t("compactGuidelinesLine")}
 							label={t("compactGuidelines")}
-							onChange={
-								configure
-									? (enabled) =>
-											void action.run((ctx) =>
-												configure.setCompactGuidelines({ enabled }, ctx),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onChange: (enabled) =>
+									void action.run((ctx) =>
+										configure.setCompactGuidelines({ enabled }, ctx),
+									),
+							})}
 						/>
 						<SwitchRow
 							label={t("viewImageFallback")}
 							description={t("viewImageFallbackLine")}
 							checked={viewImageFallback}
-							onChange={
-								configure
-									? (value) =>
-											void action.run((ctx) =>
-												configure.setViewImageFallback({ value }, ctx),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onChange: (value) =>
+									void action.run((ctx) =>
+										configure.setViewImageFallback({ value }, ctx),
+									),
+							})}
 						/>
 						{configure ? (
 							<>
@@ -290,16 +282,14 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 						<PickRow
 							description={t("timeReminderLine")}
 							label={t("timeReminder")}
-							onPick={
-								configure
-									? (value) => {
-											const minutes = Number(value);
-											void action.run((ctx) =>
-												configure.setTimeReminderMinutes({ minutes }, ctx),
-											);
-										}
-									: undefined
-							}
+							{...(configure && {
+								onPick: (value) => {
+									const minutes = Number(value);
+									void action.run((ctx) =>
+										configure.setTimeReminderMinutes({ minutes }, ctx),
+									);
+								},
+							})}
 							options={reminderOptions}
 							value={String(timeReminderMinutes)}
 						/>
@@ -307,27 +297,23 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 							checked={allowShell}
 							description={t("allowShellLine")}
 							label={t("allowShell")}
-							onChange={
-								configure
-									? (enabled) =>
-											void action.run((ctx) =>
-												configure.setAllowShell({ enabled }, ctx),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onChange: (enabled) =>
+									void action.run((ctx) =>
+										configure.setAllowShell({ enabled }, ctx),
+									),
+							})}
 						/>
 						<SwitchRow
 							checked={autoReasoning}
 							description={t("autoReasoningLine")}
 							label={t("autoReasoning")}
-							onChange={
-								configure
-									? (enabled) =>
-											void action.run((ctx) =>
-												configure.setAutoReasoning({ enabled }, ctx),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onChange: (enabled) =>
+									void action.run((ctx) =>
+										configure.setAutoReasoning({ enabled }, ctx),
+									),
+							})}
 						/>
 					</RowList>
 				</Tabs.Panel>
@@ -373,10 +359,10 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 								/>
 							) : null}
 						</RowList>
-						<ErrorLine text={overrideError} />
+						{overrideError !== undefined && <ErrorLine text={overrideError} />}
 					</Stack>
 				</Tabs.Panel>
-				<ErrorLine text={action.error} />
+				{action.error !== undefined && <ErrorLine text={action.error} />}
 			</Stack>
 		</Tabs.Root>
 	);

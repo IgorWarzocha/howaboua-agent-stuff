@@ -175,7 +175,7 @@ function Catalogue({
 					onChoose={() => refresh(revision + 1)}
 				/>
 			</RowList>
-			<ErrorLine text={load.error} />
+			{load.error !== undefined && <ErrorLine text={load.error} />}
 			{rows && (
 				<>
 					<RowNote>{t("exposureGuide")}</RowNote>
@@ -187,7 +187,7 @@ function Catalogue({
 						autoFocus={false}
 					/>
 					<RowNote>{t("toolCost", rows.length, Math.ceil(cost / 4))}</RowNote>
-					<ErrorLine text={write.error} />
+					{write.error !== undefined && <ErrorLine text={write.error} />}
 					{visible.length ? (
 						<RowList>
 							{!readOnly && (
@@ -225,7 +225,7 @@ function Catalogue({
 									<PickRow
 										key={row.name}
 										label={row.name}
-										description={description || undefined}
+										{...(description && { description })}
 										presentation="dropdown"
 										pending={write.pending}
 										value={mixed ? "" : value}
@@ -241,15 +241,13 @@ function Catalogue({
 													]
 												: options
 										}
-										onPick={
-											readOnly
-												? undefined
-												: (choice) =>
-														set(
-															row.members.map((m) => m.id),
-															modes.find((mode) => mode === choice) ?? null,
-														)
-										}
+										{...(!readOnly && {
+											onPick: (choice) =>
+												set(
+													row.members.map((m) => m.id),
+													modes.find((mode) => mode === choice) ?? null,
+												),
+										})}
 									/>
 								);
 							})}
@@ -270,15 +268,13 @@ function Catalogue({
 											...choices(false),
 											{ value: "reset", label: t("resetTools") },
 										]}
-										onPick={
-											readOnly
-												? undefined
-												: (choice) =>
-														set(
-															[id],
-															modes.find((mode) => mode === choice) ?? null,
-														)
-										}
+										{...(!readOnly && {
+											onPick: (choice) =>
+												set(
+													[id],
+													modes.find((mode) => mode === choice) ?? null,
+												),
+										})}
 									/>
 								))}
 							</RowList>

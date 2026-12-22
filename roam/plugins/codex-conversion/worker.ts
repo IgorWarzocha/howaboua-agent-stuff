@@ -470,14 +470,16 @@ export default defineFacet((host, self) => {
 									delete sections["pcc-reasoning"];
 								if (!scoped || (!execution && mode !== "off"))
 									delete sections["pcc-guidelines"];
-								return {
-									...m,
-									sections,
-									toolsAdded: m.toolsAdded
-										?.filter((t) => keep(t.name))
-										.map((t) => (scoped ? tailorDescription(t, compact) : t)),
-									toolsRemoved: m.toolsRemoved?.filter((t) => keep(t.name)),
-								};
+								const message = { ...m, sections };
+								if (m.toolsAdded)
+									message.toolsAdded = m.toolsAdded
+										.filter((t) => keep(t.name))
+										.map((t) => (scoped ? tailorDescription(t, compact) : t));
+								if (m.toolsRemoved)
+									message.toolsRemoved = m.toolsRemoved.filter((t) =>
+										keep(t.name),
+									);
+								return message;
 							}),
 						};
 					},

@@ -216,7 +216,7 @@ export function CommsSettingsPanel({
 	return (
 		<Stack aria-busy={action.pending} gap="small">
 			<CommsRows
-				error={action.error}
+				{...(action.error !== undefined && { error: action.error })}
 				fields={{
 					disabled,
 					taskBoundaryReminderTokens,
@@ -270,9 +270,9 @@ function CommsRows({
 							description={t(DESCS[tool])}
 							key={tool}
 							label={t(LABELS[tool])}
-							onChange={
-								onSwitch === undefined ? undefined : (on) => onSwitch(tool, on)
-							}
+							{...(onSwitch && {
+								onChange: (on: boolean) => onSwitch(tool, on),
+							})}
 						/>
 					))}
 				</RowList>
@@ -282,11 +282,10 @@ function CommsRows({
 				<RowList>
 					<PickRow
 						label={t("reminderTokens")}
-						onPick={
-							onChange === undefined
-								? undefined
-								: (val) => onChange({ taskBoundaryReminderTokens: Number(val) })
-						}
+						{...(onChange && {
+							onPick: (val: string) =>
+								onChange({ taskBoundaryReminderTokens: Number(val) }),
+						})}
 						options={[
 							...new Set([
 								...REMINDER_PRESETS,
@@ -308,11 +307,10 @@ function CommsRows({
 					/>
 					<PickRow
 						label={t("idleRollover")}
-						onPick={
-							onChange === undefined
-								? undefined
-								: (val) => onChange({ idleRolloverMinutes: Number(val) })
-						}
+						{...(onChange && {
+							onPick: (val: string) =>
+								onChange({ idleRolloverMinutes: Number(val) }),
+						})}
 						options={IDLE_ROLLOVER_PRESETS.map((m) => ({
 							value: String(m),
 							label: m === 0 ? t("minutesOff") : t("minutesValue", m),
@@ -322,11 +320,10 @@ function CommsRows({
 					/>
 					<PickRow
 						label={t("rolloverTail")}
-						onPick={
-							onChange === undefined
-								? undefined
-								: (val) => onChange({ rolloverTail: val })
-						}
+						{...(onChange && {
+							onPick: (val: RolloverTailMode) =>
+								onChange({ rolloverTail: val }),
+						})}
 						options={[
 							{ value: "off" as const, label: t("rolloverTailOff") },
 							{
@@ -340,11 +337,10 @@ function CommsRows({
 					/>
 					<PickRow
 						label={t("newWindowRequests")}
-						onPick={
-							onChange === undefined
-								? undefined
-								: (val) => onChange({ newWindowRequests: val })
-						}
+						{...(onChange && {
+							onPick: (val: NewWindowRequests) =>
+								onChange({ newWindowRequests: val }),
+						})}
 						options={[
 							{
 								value: "unrestricted" as const,
@@ -359,55 +355,47 @@ function CommsRows({
 						checked={fields.normalCompaction}
 						description={t("normalCompactionLine")}
 						label={t("normalCompaction")}
-						onChange={
-							onChange === undefined
-								? undefined
-								: (normalCompaction) => onChange({ normalCompaction })
-						}
+						{...(onChange && {
+							onChange: (normalCompaction: boolean) =>
+								onChange({ normalCompaction }),
+						})}
 					/>
 					<Row
 						checked={fields.taskCompletionRollover}
 						description={t("taskCompletionRolloverLine")}
 						label={t("taskCompletionRollover")}
-						onChange={
-							onChange === undefined
-								? undefined
-								: (on) => onChange({ taskCompletionRollover: on })
-						}
+						{...(onChange && {
+							onChange: (on: boolean) =>
+								onChange({ taskCompletionRollover: on }),
+						})}
 					/>
 					<Row
 						checked={fields.rankedHistorySearch}
 						description={t("rankedHistorySearchLine")}
 						label={t("rankedHistorySearch")}
-						onChange={
-							onChange === undefined
-								? undefined
-								: (on) => onChange({ rankedHistorySearch: on })
-						}
+						{...(onChange && {
+							onChange: (on: boolean) => onChange({ rankedHistorySearch: on }),
+						})}
 					/>
 					<Row
 						checked={fields.noteSaveMarkers}
 						description={t("noteSaveMarkersLine")}
 						label={t("noteSaveMarkers")}
-						onChange={
-							onChange === undefined
-								? undefined
-								: (on) => onChange({ noteSaveMarkers: on })
-						}
+						{...(onChange && {
+							onChange: (on: boolean) => onChange({ noteSaveMarkers: on }),
+						})}
 					/>
 					<Row
 						checked={fields.shareSubagentContext}
 						description={t("shareSubagentContextLine")}
 						label={t("shareSubagentContext")}
-						onChange={
-							onChange === undefined
-								? undefined
-								: (on) => onChange({ shareSubagentContext: on })
-						}
+						{...(onChange && {
+							onChange: (on: boolean) => onChange({ shareSubagentContext: on }),
+						})}
 					/>
 				</RowList>
 			</Stack>
-			<ErrorLine text={error} />
+			{error !== undefined && <ErrorLine text={error} />}
 		</>
 	);
 }

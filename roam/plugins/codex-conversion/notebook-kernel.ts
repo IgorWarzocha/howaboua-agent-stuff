@@ -35,7 +35,7 @@ export class NotebookKernel {
 	readonly named: boolean;
 	readonly #current: (key?: string) => ActiveCell | undefined;
 	#heap?: Heap;
-	#opening?: Promise<Heap>;
+	#opening: Promise<Heap> | undefined;
 	#saved: SavedKernel | undefined;
 	#initial: string | undefined;
 	#trimming = Promise.resolve();

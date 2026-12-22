@@ -61,17 +61,15 @@ function NestedAgentsSettings({
 					checked={enabled}
 					description={t("enabledLine")}
 					label={t("enabled")}
-					onChange={
-						configure
-							? (next) =>
-									void action.run((ctx) =>
-										configure.setEnabled({ enabled: next }, ctx),
-									)
-							: undefined
-					}
+					{...(configure && {
+						onChange: (next: boolean) =>
+							void action.run((ctx) =>
+								configure.setEnabled({ enabled: next }, ctx),
+							),
+					})}
 				/>
 			</RowList>
-			<ErrorLine text={action.error} />
+			{action.error !== undefined && <ErrorLine text={action.error} />}
 		</Stack>
 	);
 }

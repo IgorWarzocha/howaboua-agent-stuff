@@ -1,11 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import {
-	contribute,
-	type FacetHost,
-	type PiRoamPrincipal,
-} from "@earendil-works/pi-roam/v1";
+import { contribute } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRoute } from "@earendil-works/pi-roam/v1/server";
-import { githubWatchPlugin } from "./plugin.ts";
+import { type RoamFacetHost, githubWatchPlugin } from "./plugin.ts";
 import { webhookSecret } from "./webhook-secret.ts";
 
 export type WebhookEvent =
@@ -103,7 +99,7 @@ export function webhookConfigured() {
 }
 
 export function serveWebhook(
-	host: FacetHost<PiRoamPrincipal>,
+	host: RoamFacetHost,
 	deliver: (
 		event: WebhookEvent,
 		ctx: Parameters<HttpRoute>[1],

@@ -117,11 +117,12 @@ function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 }
 
 export default defineFacet((host, self) => {
-	const relationshipBySessionId = new Map<string, CodexAgentRelationship>();
+	type RememberedRelationship = Required<CodexAgentRelationship>;
+	const relationshipBySessionId = new Map<string, RememberedRelationship>();
 
 	const rememberRelationship = (
 		sessionId: string,
-		rel: CodexAgentRelationship,
+		rel: RememberedRelationship,
 	) => {
 		if (
 			relationshipBySessionId.size >= MAX_RELATIONSHIPS &&

@@ -1,9 +1,6 @@
+import type { RoamContext } from "./plugin.ts";
 import { setTimeout as delay } from "node:timers/promises";
-import {
-	type Ctx,
-	type PiRoamPrincipal,
-	withAbortSignal,
-} from "@earendil-works/pi-roam/v1";
+import { withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type Stored, paused, nextCheck } from "./schedule.ts";
 import { poll } from "./updates.ts";
 import { webhookConfigured } from "./webhook.ts";
@@ -36,7 +33,7 @@ export async function checkDue(
 	w: Stored,
 	running: Map<string, AbortController>,
 	change: Change,
-	ctx: Ctx<PiRoamPrincipal>,
+	ctx: RoamContext,
 ) {
 	const { id } = w;
 	const active = new AbortController();

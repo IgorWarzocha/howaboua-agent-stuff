@@ -4,10 +4,8 @@ import {
 	checkValue,
 	constant,
 	deny,
-	type FacetHost,
 	method,
 	obj,
-	type PiRoamPrincipal,
 	type Static,
 	str,
 	Workspace,
@@ -15,7 +13,7 @@ import {
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { callerOfPrincipal, givesTo } from "@earendil-works/pi-roam/v1/server";
 import { machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
-import { pccPlugin } from "./plugin.ts";
+import { pccPlugin, type RoamFacetHost } from "./plugin.ts";
 import { NotebookShelf, Operation, Reply } from "./notebook-named-contract.ts";
 import {
 	Book,
@@ -66,7 +64,7 @@ function checkName(kind: string, name: string) {
 		throw new Error("Invalid " + kind + " name");
 }
 
-export function serveNotebooks(host: FacetHost<PiRoamPrincipal>) {
+export function serveNotebooks(host: RoamFacetHost) {
 	host.serve(Shelf, (_, self) => {
 		const books = self.document(Books);
 		const profiles = self.document(Profiles);

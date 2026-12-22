@@ -6,7 +6,7 @@ type Page = Pick<CdpTarget, "id" | "title" | "url">;
 type Tab = {
 	page: Page;
 	order: number;
-	owner?: symbol;
+	owner: symbol | undefined;
 	request: BrowserTab["request"];
 	actions: Map<CdpClient, BrowserActivity>;
 	finishedAt?: number;
@@ -117,7 +117,7 @@ export class PaneTabs {
 			if (tab.owner) return;
 			tab.owner = key;
 			tab.actions.clear();
-			tab.finishedAt = undefined;
+			delete tab.finishedAt;
 			this.#interrupt(id);
 		} else {
 			tab.owner = undefined;

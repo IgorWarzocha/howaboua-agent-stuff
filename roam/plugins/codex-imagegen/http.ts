@@ -134,7 +134,14 @@ export class ChatGptCloudflareCookieStore {
 			this.#cookies.delete(key);
 			return;
 		}
-		this.#cookies.set(key, { name, value, domain, hostOnly, path, expiresAt });
+		this.#cookies.set(key, {
+			name,
+			value,
+			domain,
+			hostOnly,
+			path,
+			...(expiresAt !== undefined && { expiresAt }),
+		});
 	}
 }
 

@@ -4,14 +4,12 @@ import {
 	arr,
 	bool,
 	contribute,
-	type FacetHost,
 	int,
 	method,
 	oneOf,
 	union,
 	obj,
 	opt,
-	type PiRoamPrincipal,
 	SessionId,
 	type Static,
 	str,
@@ -30,7 +28,7 @@ import {
 	paused,
 } from "./schedule.ts";
 
-import { githubWatchPlugin } from "./plugin.ts";
+import { type RoamFacetHost, githubWatchPlugin } from "./plugin.ts";
 import { GitHubReader } from "./protocol.ts";
 import { parseTarget } from "./targets.ts";
 import { checkDue, due, reconcile, dispatch } from "./poller.ts";
@@ -111,7 +109,7 @@ function sameTarget(w: Stored, host: string, thread: string) {
 	);
 }
 
-export function serveStore(host: FacetHost<PiRoamPrincipal>) {
+export function serveStore(host: RoamFacetHost) {
 	host.serve(WatchStore, (_params, self) => {
 		const docs = self.document(Watches);
 		const key = "global";

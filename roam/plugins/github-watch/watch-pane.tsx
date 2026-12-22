@@ -73,6 +73,7 @@ function Watches({ session, manage }: { session: SessionId; manage: Manage }) {
 		setStale(result.kind === "done" && !result.value);
 		refresh((n) => n + 1);
 	}
+	const notice = error ?? write.error ?? (stale ? t("changed") : undefined);
 	const groups = Map.groupBy(data?.watches ?? [], (watch) => watch.repo);
 	return (
 		<div className={styles["pane"]}>
@@ -90,9 +91,7 @@ function Watches({ session, manage }: { session: SessionId; manage: Manage }) {
 					</Action>
 				</div>
 			) : null}
-			<ErrorLine
-				text={error ?? write.error ?? (stale ? t("changed") : undefined)}
-			/>
+			{notice !== undefined && <ErrorLine text={notice} />}
 			{!data && !error ? t("loading") : null}
 			{data && !groups.size ? t("empty") : null}
 			{[...groups].map(([repo, watches]) => (

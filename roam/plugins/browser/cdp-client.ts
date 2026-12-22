@@ -228,7 +228,13 @@ export class CdpClient {
 			webSocketDebuggerUrl?: string;
 		};
 		await this.attach(
-			{ type: "browser", id: "", url: "", title: "", webSocketDebuggerUrl },
+			{
+				type: "browser",
+				id: "",
+				url: "",
+				title: "",
+				...(webSocketDebuggerUrl !== undefined && { webSocketDebuggerUrl }),
+			},
 			signal,
 		);
 		signal?.throwIfAborted();
@@ -385,7 +391,7 @@ export class CdpClient {
 		}
 		if (msg.method)
 			this.#events.dispatchEvent(
-				new CustomEvent(msg.method, { detail: msg.params }),
+				new CustomEvent(msg.method, msg.params && { detail: msg.params }),
 			);
 		if (msg.method === "Page.screencastFrame" && msg.params) {
 			const sessionId = Number(msg.params["sessionId"] ?? 0);

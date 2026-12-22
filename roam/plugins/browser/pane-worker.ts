@@ -3,8 +3,7 @@ import {
 	constant,
 	deny,
 	until,
-	type FacetHost,
-	type PiRoamPrincipal,
+	type contribute,
 } from "@earendil-works/pi-roam/v1";
 import { WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -28,7 +27,10 @@ const CONTROL = allow({ granted: ["read", "control"] as const });
 const READ = allow({ granted: ["read"] as const });
 const DENIED = deny("Browser machine not available here");
 
-export function servePane(host: FacetHost<PiRoamPrincipal>, routing: Routing) {
+export function servePane(
+	host: Parameters<typeof contribute>[0],
+	routing: Routing,
+) {
 	host.serve(
 		BrowserSession,
 		({ machine }, principal, _grant, self) => {

@@ -7,22 +7,22 @@ import {
 	method,
 	obj,
 	str,
-	type Ctx,
-	type FacetHost,
-	type PiRoamPrincipal,
-	type Self,
 	type Static,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, ThingBlocks } from "@earendil-works/pi-roam/v1/server";
 import { setTimeout as sleep } from "node:timers/promises";
 import { OpenAIResponsesId, OpenAIResponsesKind } from "./contract.ts";
-import { openaiResponsesPlugin as plugin } from "./plugin.ts";
+import {
+	openaiResponsesPlugin as plugin,
+	type RoamContext,
+	type RoamFacetHost,
+	type RoamSelf,
+} from "./plugin.ts";
 import { QuotaSummary, ResetSettings } from "./quota-contract.ts";
 import { quotaAccount, type Credit } from "./quota-client.ts";
 import { messages } from "./messages.ts";
 
-type Context = Ctx<PiRoamPrincipal>;
 const Setting = obj({ thing: OpenAIResponsesId, settings: ResetSettings });
 const Claim = obj({ request: str(), expires: int() });
 const Registry = plugin.document("quota-settings", {
@@ -51,7 +51,7 @@ export const QuotaRunner = plugin.local("quota-runner", {
 	},
 });
 
-export function serveQuota(host: FacetHost<PiRoamPrincipal>) {
+export function serveQuota(host: RoamFacetHost) {
 	host.serve(QuotaRegistry, (_, self) => {
 		const registry = self.document(Registry);
 		const runtime = self.registry(ServerRuntime);
@@ -127,7 +127,7 @@ export function serveQuota(host: FacetHost<PiRoamPrincipal>) {
 		};
 	});
 }
-function combine(ctx: Context, signal: AbortSignal) {
+function combine(ctx: RoamContext, signal: AbortSignal) {
 	return ctx.abortSignal ? AbortSignal.any([ctx.abortSignal, signal]) : signal;
 }
 async function wait(signal: AbortSignal, until = Infinity) {
@@ -169,10 +169,10 @@ export function currentResets(
 	);
 }
 export function runQuota(
-	self: Self<PiRoamPrincipal>,
+	self: RoamSelf,
 	thing: OpenAIResponsesId,
 	config: Watchable<Config>,
-	authorize: (ctx: Context) => Promise<string | undefined>,
+	authorize: (ctx: RoamContext) => Promise<string | undefined>,
 ) {
 	const registry = self.get(QuotaRegistry, {});
 	const policy = self.get(ThingBlocks, {
@@ -202,7 +202,7 @@ export function runQuota(
 			wake();
 		}
 	});
-	async function account(ctx: Context, token: string) {
+	async function account(ctx: RoamContext, token: string) {
 		if (!token) throw new Error("Subscription required");
 		const auth = await authorize(ctx);
 		if (state.value.token !== token) throw new Error("Sign-in changed");
@@ -272,14 +272,14 @@ export function runQuota(
 		}
 	});
 	return {
-		configure: async (settings: ResetSettings, ctx: Context) => {
+		configure: async (settings: ResetSettings, ctx: RoamContext) => {
 			const token = state.value.token;
 			if (!token) throw new Error("Subscription required");
 			if (settings.signIn !== state.value.signIn)
 				throw new Error("Sign-in changed");
 			return registry.save({ thing, settings }, ctx);
 		},
-		refresh: async (_: object, ctx: Context) => {
+		refresh: async (_: object, ctx: RoamContext) => {
 			const token = state.value.token;
 			try {
 				const source = await account(ctx, token);

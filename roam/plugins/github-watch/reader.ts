@@ -5,8 +5,6 @@ import {
 	until,
 	withAbortSignal,
 	type Context,
-	type FacetHost,
-	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import {
 	MachineProcesses,
@@ -17,7 +15,11 @@ import {
 	type OpenHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { githubWatchPlugin, WatchNotice } from "./plugin.ts";
+import {
+	type RoamFacetHost,
+	githubWatchPlugin,
+	WatchNotice,
+} from "./plugin.ts";
 import { GitHubReader, type Request } from "./protocol.ts";
 import { inspect } from "./feedback.ts";
 import {
@@ -156,10 +158,7 @@ function targetFromUrl(
 	return { url, repo, number, kind } as const;
 }
 
-export function serveReader(
-	host: FacetHost<PiRoamPrincipal>,
-	authority: Authority,
-) {
+export function serveReader(host: RoamFacetHost, authority: Authority) {
 	host.serve(
 		GitHubReader,
 		(_params, _principal, _admitted, self) => {

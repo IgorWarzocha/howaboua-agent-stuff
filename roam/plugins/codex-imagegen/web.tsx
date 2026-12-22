@@ -145,26 +145,22 @@ function ImagegenSettings({
 					description={t("enabledLine")}
 					disabled={enabledAction.pending}
 					label={t("enabled")}
-					onChange={
-						configure
-							? (next) =>
-									void enabledAction.run((ctx) =>
-										configure.setEnabled({ enabled: next }, ctx),
-									)
-							: undefined
-					}
+					{...(configure && {
+						onChange: (next) =>
+							void enabledAction.run((ctx) =>
+								configure.setEnabled({ enabled: next }, ctx),
+							),
+					})}
 				/>
-				<PickRow
+				<PickRow<ImagegenAccess>
 					description={t("accessLine")}
 					label={t("access")}
-					onPick={
-						configure
-							? (next) =>
-									void accessAction.run((ctx) =>
-										configure.setAccess({ access: next }, ctx),
-									)
-							: undefined
-					}
+					{...(configure && {
+						onPick: (next) =>
+							void accessAction.run((ctx) =>
+								configure.setAccess({ access: next }, ctx),
+							),
+					})}
 					options={accessOptions}
 					pending={accessAction.pending}
 					presentation="dropdown"
@@ -201,56 +197,41 @@ function ImagegenSettings({
 					)
 				) : (
 					<>
-						<PickRow
+						<PickRow<ImagegenApiModel>
 							label={t("model")}
-							onPick={
-								configure
-									? (next) =>
-											void modelAction.run((ctx) =>
-												configure.setApi(
-													{ model: next, quality, complexity },
-													ctx,
-												),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onPick: (next) =>
+									void modelAction.run((ctx) =>
+										configure.setApi({ model: next, quality, complexity }, ctx),
+									),
+							})}
 							options={modelOptions}
 							pending={modelAction.pending}
 							presentation="dropdown"
 							value={model}
 						/>
-						<PickRow
+						<PickRow<ImagegenQuality>
 							label={t("quality")}
-							onPick={
-								configure
-									? (next) =>
-											void qualityAction.run((ctx) =>
-												configure.setApi(
-													{ model, quality: next, complexity },
-													ctx,
-												),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onPick: (next) =>
+									void qualityAction.run((ctx) =>
+										configure.setApi({ model, quality: next, complexity }, ctx),
+									),
+							})}
 							options={qualityOptions}
 							pending={qualityAction.pending}
 							presentation="dropdown"
 							value={quality}
 						/>
-						<PickRow
+						<PickRow<ImagegenComplexity>
 							description={t("complexityLine")}
 							label={t("complexity")}
-							onPick={
-								configure
-									? (next) =>
-											void complexityAction.run((ctx) =>
-												configure.setApi(
-													{ model, quality, complexity: next },
-													ctx,
-												),
-											)
-									: undefined
-							}
+							{...(configure && {
+								onPick: (next) =>
+									void complexityAction.run((ctx) =>
+										configure.setApi({ model, quality, complexity: next }, ctx),
+									),
+							})}
 							options={complexityOptions}
 							pending={complexityAction.pending}
 							presentation="dropdown"
@@ -260,7 +241,7 @@ function ImagegenSettings({
 				)}
 			</RowList>
 			{access === "codex" ? <RowNote>{t("codexNote")}</RowNote> : null}
-			<ErrorLine text={error} />
+			{error !== undefined && <ErrorLine text={error} />}
 		</Stack>
 	);
 }

@@ -96,11 +96,9 @@ export function QuotaSettings({
 					label={t("autoRedeem")}
 					description={t("autoRedeemLine")}
 					checked={settings.enabled}
-					onChange={
-						action.pending
-							? undefined
-							: (enabled) => save({ ...settings, enabled })
-					}
+					{...(action.pending
+						? {}
+						: { onChange: (enabled) => save({ ...settings, enabled }) })}
 				/>
 				<PickRow
 					label={t("beforeExpiry")}
@@ -114,7 +112,7 @@ export function QuotaSettings({
 					onPick={(minutes) => save({ ...settings, minutes })}
 				/>
 			</RowList>
-			<ErrorLine text={action.error} />
+			{action.error !== undefined ? <ErrorLine text={action.error} /> : null}
 		</>
 	);
 }

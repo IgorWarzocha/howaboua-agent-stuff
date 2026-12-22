@@ -53,8 +53,8 @@ class Viewport {
 	readonly #views = new Set<View>();
 	readonly #metrics: CdpClient;
 	readonly #target: CdpTarget;
-	#applied?: Size;
-	#pending?: Promise<void>;
+	#applied: Size | undefined;
+	#pending: Promise<void> | undefined;
 	#inputs = 0;
 	#repairing = false;
 	#agentActive = false;

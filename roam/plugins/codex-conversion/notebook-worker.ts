@@ -1,7 +1,4 @@
-import {
-	type FacetHost,
-	type PiRoamPrincipal,
-} from "@earendil-works/pi-roam/v1";
+import type { RoamFacetHost } from "./plugin.ts";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import {
 	admitBySessionAccess,
@@ -90,7 +87,7 @@ export function projectNotebook(
 }
 
 // The pane observes the agent's kernel. It never opens a session or reads a snapshot.
-export function notebookProjection(host: FacetHost<PiRoamPrincipal>) {
+export function notebookProjection(host: RoamFacetHost) {
 	const views = new Map<ConversationId, NotebookView>();
 	const listeners = new Map<ConversationId, Set<() => void>>();
 	host.serve(
