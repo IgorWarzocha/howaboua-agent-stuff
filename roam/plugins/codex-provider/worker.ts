@@ -50,9 +50,11 @@ import { installPersistent } from "./persistent/worker.ts";
 import { applyDaybreakAccess } from "./daybreak/access.ts";
 import { subscriptionModels } from "./daybreak/models.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
+import { customRoutes } from "./responses/custom-routes.ts";
 
 const MAX_RELATIONSHIPS = 256;
 const MODE_HEADER = "x-howaboua-openai-mode";
+const PROVIDER_HEADER = "x-howaboua-openai-provider";
 const DAYBREAK_HEADER = "x-howaboua-openai-daybreak";
 const SUBAGENT_HEADER = "x-howaboua-openai-subagent";
 const VERBOSITY_HEADER = "x-howaboua-openai-verbosity";
@@ -62,6 +64,7 @@ const CODEX_FEATURES_HEADER = "x-howaboua-openai-codex-features";
 const RESPONSES_LITE_HEADER = "x-howaboua-openai-responses-lite";
 
 type StreamFlags = {
+	provider?: string;
 	daybreak: boolean;
 	cacheDiagnostics: CacheDiagnostics;
 	mode: ResponsesMode;
@@ -91,7 +94,9 @@ function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 	let next: ProviderHeaders | undefined;
 	for (const [key, value] of Object.entries(headers)) {
 		const lower = key.toLowerCase();
-		if (lower === MODE_HEADER) {
+		if (lower === PROVIDER_HEADER) {
+			if (value) flags.provider = value;
+		} else if (lower === MODE_HEADER) {
 			flags.mode = value === "direct" ? "direct" : "codex";
 		} else if (lower === "x-howaboua-openai-diagnostics") {
 			flags.cacheDiagnostics =
@@ -143,6 +148,7 @@ export default defineFacet((host, self) => {
 	let images: () => WorkerRuntime["images"] = () => {
 		throw new Error("Codex worker is not running");
 	};
+	const routes = customRoutes(self, () => images());
 
 	contribute(host, openaiResponsesPlugin.id("worker"), (object) => {
 		const settings = object.registry(SessionSettings);
@@ -153,6 +159,7 @@ export default defineFacet((host, self) => {
 			defineExtension({
 				name: openaiResponsesPlugin.id("codex-relationship"),
 				hooks: [
+					routes.externalHook,
 					hook(GenerationTask, {
 						afterResponse(message, api) {
 							diagnostics.afterResponse(api.conversationId, message);
@@ -225,6 +232,12 @@ export default defineFacet((host, self) => {
 					...[model, context, options]: Parameters<Provider["stream"]>
 				) => {
 					const flags = readAndStripFlags(options?.headers);
+					if (
+						flags.mode === "direct" &&
+						flags.provider &&
+						model.api === "openai-responses"
+					)
+						Object.assign(flags, routes.override(flags.provider, model.id));
 					const known = options?.sessionId
 						? relationshipBySessionId.get(options.sessionId)
 						: undefined;

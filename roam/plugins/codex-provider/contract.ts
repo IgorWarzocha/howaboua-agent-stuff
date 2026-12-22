@@ -1,10 +1,12 @@
 // Public contract of howaboua.openai-responses (Howaboua Codex) with native `pi.auth`.
 
 import {
+	arr,
 	bool,
 	editor,
 	type IdOf,
 	method,
+	nullable,
 	obj,
 	oneOf,
 	type Static,
@@ -12,6 +14,7 @@ import {
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
+import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { CacheDiagnostics } from "./diagnostics/contract.ts";
 import { ResetSettings, QuotaSummary } from "./quota/contract.ts";
@@ -56,6 +59,61 @@ export const FastModeConfig = obj({
 /** Per-family fast mode configuration (see `FastModeConfig`). */
 export type FastModeConfig = Static<typeof FastModeConfig>;
 
+const FastChoice = obj({
+	family: oneOf("astra", "sol", "terra", "luna", "other"),
+	tier: FastTier,
+});
+const target = { provider: str(), model: str() };
+const Rules = arr(obj({ ...target, enabled: bool() }));
+const routeFields = {
+	rules: Rules,
+	proxyResponsesLite: bool(),
+	verbosity: CodexVerbosity,
+	fast: FastModeConfig,
+};
+export const CustomRoutes = obj(routeFields);
+export type CustomRoutes = Static<typeof CustomRoutes>;
+
+// A user can opt in an existing provider without creating a Howaboua sign-in.
+export const CustomRoutesKind = openaiResponsesPlugin.thing("custom-routes", {
+	implements: AgentTools,
+	version: 1,
+	make: { atLeast: editor, for: "people" },
+	override: true,
+	input: obj({}),
+	seed: { name: "Codex features (custom routes)", input: {} },
+	state: routeFields,
+	methods: {
+		setRule: method(obj({ ...target, enabled: nullable(bool()) }), Rules),
+		setProxyResponsesLite: method(obj({ enabled: bool() }), bool()),
+		setVerbosity: method(obj({ verbosity: CodexVerbosity }), CodexVerbosity),
+		setFast: method(FastChoice, FastModeConfig),
+	},
+	ticks: {
+		use: {
+			label: messages.message("tickUse"),
+			for: "agents",
+			atLeast: viewer,
+			gives: ["rules", "proxyResponsesLite", "verbosity", "fast"],
+		},
+		configure: {
+			label: messages.message("tickEdit"),
+			for: "people",
+			atLeast: editor,
+			gives: [
+				"rules",
+				"proxyResponsesLite",
+				"verbosity",
+				"fast",
+				"setRule",
+				"setProxyResponsesLite",
+				"setVerbosity",
+				"setFast",
+			],
+		},
+	},
+});
+
 /** Request options persisted separately from `StoredConfig` v2. */
 export const OpenAIOptions = obj({
 	daybreak: bool(),
@@ -91,13 +149,7 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 		setSubagentHeaders: method(obj({ enabled: bool() }), bool()),
 		setVerbosity: method(obj({ verbosity: CodexVerbosity }), CodexVerbosity),
 		setVerbosityScope: method(obj({ scope: VerbosityScope }), VerbosityScope),
-		setFast: method(
-			obj({
-				family: oneOf("astra", "sol", "terra", "luna", "other"),
-				tier: FastTier,
-			}),
-			FastModeConfig,
-		),
+		setFast: method(FastChoice, FastModeConfig),
 		setCodexFeatures: method(obj({ enabled: bool() }), bool()),
 		setProxyResponsesLite: method(obj({ enabled: bool() }), bool()),
 	},

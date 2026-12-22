@@ -25,6 +25,17 @@ export const messages = openaiResponsesPlugin.messages({
 		status: "Status",
 		statusLog: "Status + log",
 		kindTitle: "Howaboua Codex",
+		customRoutesTitle: "Codex features (custom routes)",
+		customRoutesLine:
+			"Choose a model, then turn Codex features on or off. Only OpenAI Responses models are eligible. Codex subscriptions are unaffected.",
+		customRuleDefault: "Provider default",
+		customRuleOn: "On",
+		customRuleOff: "Off",
+		customRuleLine:
+			"Off also disables Codex features for this model in Howaboua Direct mode. Choose Provider default to remove a rule.",
+		customLite: "Responses Lite (custom routes)",
+		customLiteLine:
+			"Use the lighter request format for supported models with Codex features on. Enable only if your proxy supports it.",
 		tickRead: "Read",
 		tickUse: "Use",
 		tickManage: "Manage",

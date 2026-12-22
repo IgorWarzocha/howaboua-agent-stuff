@@ -8,3 +8,5 @@
 - Responses Lite resizes oversized images before sending them. The Codex log shows WebSocket retries and fallback to SSE.
 - Keep the latest tool audio when trimming earlier clips for Astra.
 - Changing reset settings before redemption no longer blocks the unused credit.
+- Enable Codex features for an existing OpenAI Responses model without another sign-in. Configure verbosity, Fast mode and optional Responses Lite for your chosen routes.
+- Codex reports a stalled tool call after 30 seconds without argument progress instead of waiting for the general stream timeout.

@@ -51,6 +51,8 @@ import {
 	encodeFastHeader,
 } from "./responses/request.ts";
 import {
+	CustomRoutes,
+	CustomRoutesKind,
 	OpenAIOptions,
 	type OpenAIResponsesId,
 	OpenAIResponsesKind,
@@ -68,11 +70,78 @@ import { messages } from "./messages.ts";
 import {
 	openaiResponsesPlugin,
 	type RoamContext,
+	type RoamFacetHost,
 	type RoamSelf,
 } from "./plugin.ts";
 
 const PROVIDER_NAME = "Howaboua Codex";
 const FLOW = flowOf(OpenAIResponsesKind);
+
+const defaultRoutes: CustomRoutes = {
+	rules: [],
+	proxyResponsesLite: false,
+	verbosity: DEFAULT_OPENAI_OPTIONS.verbosity,
+	fast: DEFAULT_OPENAI_OPTIONS.fast,
+};
+const RouteSettings = openaiResponsesPlugin.thingValue(
+	CustomRoutesKind,
+	"config",
+	{
+		version: 1,
+		schema: CustomRoutes,
+		empty: defaultRoutes,
+	},
+);
+
+function serveCustomRoutes(host: RoamFacetHost) {
+	thingServer(host, CustomRoutesKind, {
+		values: [RouteSettings],
+		making: async ({ thing }, ctx) => {
+			await RouteSettings.start(thing, defaultRoutes, ctx);
+		},
+		implement: ({ thing, self }) => {
+			const settings = RouteSettings.at(self, thing);
+			return {
+				rules: () => self.derive([settings.value], ([s]) => s.rules),
+				proxyResponsesLite: () =>
+					self.derive([settings.value], ([s]) => s.proxyResponsesLite),
+				verbosity: () => self.derive([settings.value], ([s]) => s.verbosity),
+				fast: () => self.derive([settings.value], ([s]) => s.fast),
+				setRule: async ({ provider, model, enabled }, ctx) => {
+					if (!provider.trim() || !model.trim())
+						throw new Error("Choose a provider and model");
+					await settings.update((draft) => {
+						draft.rules = draft.rules.filter(
+							(r) => r.provider !== provider || r.model !== model,
+						);
+						if (enabled !== null)
+							draft.rules.push({ provider, model, enabled });
+						return draft;
+					}, ctx);
+					return settings.value.value.rules;
+				},
+				setProxyResponsesLite: async ({ enabled }, ctx) => {
+					await settings.update(
+						(draft) => ({ ...draft, proxyResponsesLite: enabled }),
+						ctx,
+					);
+					return enabled;
+				},
+				setVerbosity: async ({ verbosity }, ctx) => {
+					await settings.update((draft) => ({ ...draft, verbosity }), ctx);
+					return verbosity;
+				},
+				setFast: async ({ family, tier }, ctx) => {
+					await settings.update(
+						(draft) => ({ ...draft, fast: { ...draft.fast, [family]: tier } }),
+						ctx,
+					);
+					return settings.value.value.fast;
+				},
+			};
+		},
+	});
+}
 
 const StoredConfig = openaiResponsesPlugin.thingValue(
 	OpenAIResponsesKind,
@@ -277,6 +346,9 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 				headers: {
 					...res.auth.headers,
 					"x-howaboua-openai-mode": cfg.mode,
+					...(cfg.mode === "direct"
+						? { "x-howaboua-openai-provider": thing }
+						: {}),
 					"x-howaboua-openai-diagnostics": opts.cacheDiagnostics,
 					"x-howaboua-openai-daybreak":
 						opts.daybreak && cfg.mode === "codex" ? "1" : "0",
@@ -296,6 +368,7 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 	return { config, options, authorize };
 }
 export default defineFacet((host, self) => {
+	serveCustomRoutes(host);
 	serveQuota(host);
 	host.serve(QuotaRunner, ({ thing }, localSelf) => {
 		const { config, authorize } = providerAccess(localSelf, thing);
