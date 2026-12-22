@@ -33,10 +33,17 @@ async function entriesFrom(tx: Tx, id: ConversationId, first: EntryId) {
 	return entries;
 }
 
-const isPerson = (entry: Entry) =>
-	entry.kind === INPUT_ENTRY ||
-	entry.kind === UserEntry.kind ||
-	inputAuthor(entry)?.kind === "person";
+/** Asks for something new. Reports, replies and plugin notices join the work underway. */
+function isRequest(entry: Entry) {
+	const author = inputAuthor(entry);
+	if (!author)
+		return entry.kind === INPUT_ENTRY || entry.kind === UserEntry.kind;
+	return (
+		author.kind === "person" ||
+		author.kind === "agent" ||
+		(author.kind === "conversation" && author.main === true)
+	);
+}
 
 /** The new window brings its own identity, and a reminder is not conversation. */
 const outgoing = new Set<string>([
@@ -60,7 +67,7 @@ function carried(entry: Entry, mode: "conversation" | "full"): Message[] {
 				: [];
 		}
 		if (mode === "full") return [message];
-		return message.role === "user" && isPerson(entry) ? [message] : [];
+		return message.role === "user" && isRequest(entry) ? [message] : [];
 	});
 }
 
@@ -72,7 +79,7 @@ export async function savedTail(
 	mode: Exclude<RolloverTailMode, "off">,
 ) {
 	const entries = await entriesFrom(tx, id, round);
-	const end = entries.findIndex(isPerson);
+	const end = entries.findIndex(isRequest);
 	const answered = entries.slice(0, end < 0 ? undefined : end).some((entry) => {
 		const message = entry.model?.[0];
 		return (
