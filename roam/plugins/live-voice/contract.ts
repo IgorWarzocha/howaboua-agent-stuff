@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { voicePlugin } from "./plugin.ts";
+import { RecordingSubject } from "./recording-mention.ts";
 
 import { messages } from "./settings/messages.ts";
 import { schema } from "./settings.ts";
@@ -62,7 +63,19 @@ const audio = obj({ type: lit("audio"), data: str({ max: 262144 }) });
 export const VoiceCallEntry = voicePlugin.entry<{
 	state: "active" | "ended";
 	name: string;
+	/** The conversation that passed the caller here. */
+	from?: string;
 }>("call");
+/** What was said on a call. Shown to people, never sent to Pi's model. */
+export const VoiceTurnEntry = voicePlugin.entry<{
+	role: "user" | "assistant";
+	name: string;
+	text: string;
+}>("turn");
+/** Speech Pi has not received yet when a call ends. */
+export const VoiceTailEntry = voicePlugin.entry<null>("tail");
+/** A task handed over from a call. The model reads the full delegation. */
+export const VoiceRequestEntry = voicePlugin.entry<{ text: string }>("request");
 const input = union([
 	obj({ type: lit("connected") }),
 	audio,
@@ -71,11 +84,35 @@ const input = union([
 	obj({ type: lit("drained"), id }),
 	obj({ type: lit("finish") }),
 	obj({ type: lit("ping") }),
+	obj({ type: lit("moved"), id, error: opt(str({ max: 1000 })) }),
+	obj({ type: lit("activate"), id }),
 ]);
 export type VoiceInput = Static<typeof input>;
+/** Where a passed caller came from: `agent` names a subagent, or `main`. */
+const origin = obj({
+	session: SessionId,
+	agent: str({ min: 1, max: 200 }),
+	name: str({ min: 1, max: 500 }),
+});
+const note = str({ max: 8000 });
+const transfer = obj({
+	type: lit("transfer"),
+	id,
+	session: SessionId,
+	/** Null: the session's main conversation. */
+	conversation: nullable(ConversationKey),
+	from: origin,
+	note,
+});
+export type VoiceTransfer = Static<typeof transfer>;
+const arrival = obj({ from: origin, note, alternate: bool() });
+export type VoiceArrival = Static<typeof arrival>;
 const output = union([
 	audio,
 	data,
+	transfer,
+	/** The destination can take the call. It connects once the page answers `activate`. */
+	obj({ type: lit("prepared"), id }),
 	obj({ type: lit("suppress"), suppressed: bool() }),
 	obj({ type: lit("batch"), messages: arr(str()) }),
 	obj({ type: lit("answer"), sdp }),
@@ -86,16 +123,20 @@ const output = union([
 	obj({ type: lit("notice"), message: str() }),
 	obj({ type: lit("paused"), paused: bool() }),
 	obj({ type: lit("preview"), text: str() }),
-	obj({ type: lit("final"), text: str() }),
+	obj({
+		type: lit("final"),
+		text: str(),
+		recording: opt(RecordingSubject),
+	}),
 	obj({ type: lit("ended") }),
 	obj({ type: lit("error"), message: str(), partial: opt(str()) }),
 ]);
 export type VoiceEvent = Static<typeof output>;
-const start = obj({ mode, offer: opt(sdp) });
+const start = obj({ mode, offer: opt(sdp), arrival: opt(arrival) });
 export type VoiceStart = Static<typeof start>;
 
 export const VoiceChannel = voicePlugin.remote("channel", {
-	version: 3,
+	version: 4,
 	state: { controls: whileFollowed(nullable(controls)) },
 	params: { session: SessionId, conversation: ConversationKey, call: id },
 	hostAddress: ({ session }) => Session({ session }),
@@ -104,3 +145,10 @@ export const VoiceChannel = voicePlugin.remote("channel", {
 	events: { output },
 	ticks: { send: { gives: ["controls", "start", "input", "stop", "output"] } },
 });
+
+export {
+	type VoiceTool,
+	voiceTool,
+	type VoiceToolCall,
+	VoiceTools,
+} from "./tools.ts";

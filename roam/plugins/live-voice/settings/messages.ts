@@ -13,24 +13,26 @@ export const messages = voicePlugin.messages(
 			dictationMode: "Dictation shortcut",
 			push: "Hold to dictate",
 			toggle: "Press to start and stop",
+			recordings: "Dictate recordings",
+			recordingsNote:
+				"GPT-6.3 Astra through Howaboua Codex hears your voice instead of reading a transcript. Other models get text.",
+			keepDays: "Keep recordings (days)",
+			invalidDays: "Enter a whole number from 1 to 365.",
 			systemPrompt: "Voice system prompt",
 			general: "General",
 			restore: "Restore default",
-			schema: (provider: string, version: number) =>
-				provider +
-				" · Schema " +
-				version +
-				". Edit the instructions sent on each call. HTML comments are not sent to voice.",
-			outdated: (version: number) =>
-				"Your prompt uses schema " +
-				version +
-				". Review it against the current default before saving. Restoring the default only changes this draft.",
+			promptNote: (provider: string) =>
+				"What " + provider + " is told at the start of each call.",
+			outdated:
+				"The default prompt has changed since you saved yours. Restore the default to see it. Nothing changes until you save.",
 			speakProgress: "Speak reasoning summaries",
-			speakProgressNote:
-				"When Pi uses tools, share provider summaries with voice for short spoken progress updates.",
+			speakProgressNote: "Hear short updates on Pi’s thinking while it works.",
+			refresh: "Refresh after compaction",
+			refreshNote:
+				"Give voice a new summary when Pi compacts or starts a fresh context during a call.",
 			contextModel: "Context summary model",
 			contextNote:
-				"Calls share a summary and live conversation updates with the voice provider. Choose Off to share only answers to spoken requests.",
+				"Voice starts with a summary of the conversation, then follows Pi and its subagents as they work. Choose Off to share only answers to spoken requests.",
 			current: "Current Pi model",
 			codexDefault: "Codex default",
 			off: "Off",
@@ -38,14 +40,14 @@ export const messages = voicePlugin.messages(
 			modelsUnavailable: "Could not load models for this workspace.",
 			voiceModel: "Voice model",
 			modelNote:
-				"Codex Live and dictation use your Codex login. API calls require an API key and are billed separately.",
+				"Codex Live and dictation use your Codex login. Other models need an OpenAI API key.",
 			api: "API provider",
 			apiNote:
 				"Enter the exact name of an OpenAI API key sign-in, or openai for the default.",
 			voice: "Voice",
 			eagerness: "Speech eagerness",
 			eagernessNote: "Low waits longer during pauses. High replies sooner.",
-			ack: "Speak delegation acknowledgements",
+			ack: "Say when a request goes to Pi",
 			access: "Pi xAI access",
 			accessNote: "Choose the sign-in to use for calls and dictation.",
 			oauth: "OAuth",
@@ -62,9 +64,8 @@ export const messages = voicePlugin.messages(
 				"Enter 0 to turn off follow-ups. They pause while Pi works or the microphone is muted.",
 			resume: "Resume dropped voice calls",
 			resumeNote: "Try once to reconnect after a call drops.",
-			search: "Native web search",
-			searchNote:
-				"xAI runs searches directly, outside Pi. Extra charges apply.",
+			search: "Web search",
+			searchNote: "Let Grok search the web during calls.",
 			voiceId: "Preset voice ID",
 			voiceNote: "Leave blank for Zephyr.",
 			audition: "Audition voices in Google AI Studio",

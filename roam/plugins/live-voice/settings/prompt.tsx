@@ -51,7 +51,7 @@ export function PromptTab({
 			<Field.Root>
 				<Field.Label>{t("systemPrompt")}</Field.Label>
 				<Field.Description>
-					{t("schema", VOICE_PROVIDER_LABELS[provider], template.version)}
+					{t("promptNote", VOICE_PROVIDER_LABELS[provider])}
 				</Field.Description>
 				<TextArea
 					value={text}
@@ -61,7 +61,7 @@ export function PromptTab({
 					onValueChange={change}
 				/>
 			</Field.Root>
-			{outdated && <RowNote>{t("outdated", saved.version)}</RowNote>}
+			{outdated && <RowNote>{t("outdated")}</RowNote>}
 			{error && <ErrorLine text={error} />}
 			{!readOnly && (
 				<Stack direction="row" gap="small">

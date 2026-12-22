@@ -5,13 +5,15 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
 import type { VoiceSettingsKind } from "../contract.ts";
-import type { VoiceSettings } from "../settings.ts";
+import { defaultRecordings, type VoiceSettings } from "../settings.ts";
+import { EditRow } from "./fields.tsx";
 import { VOICE_PROVIDER_LABELS, VOICE_PROVIDERS } from "../shared/settings.ts";
 import { ContextRows } from "./context.tsx";
 import { PromptTab } from "./prompt.tsx";
@@ -38,6 +40,7 @@ export function VoiceSettingsPage({
 		if (result.kind === "busy") return t("saving");
 	};
 	const { provider, openai, grok, gemini } = settings;
+	const recordings = settings.recordings ?? defaultRecordings;
 	return (
 		<div inert={action.pending}>
 			<Tabs.Root defaultValue="general">
@@ -73,6 +76,30 @@ export function VoiceSettingsPage({
 										onPick: (dictationMode) => void save({ dictationMode }),
 									})}
 								/>
+								<SwitchRow
+									label={t("recordings")}
+									description={t("recordingsNote")}
+									checked={recordings.enabled}
+									disabled={readOnly}
+									onChange={(enabled) =>
+										void save({ recordings: { ...recordings, enabled } })
+									}
+								/>
+								{recordings.enabled && (
+									<EditRow
+										readOnly={readOnly}
+										label={t("keepDays")}
+										value={String(recordings.keepDays)}
+										save={async (text) => {
+											const keepDays = Number(text);
+											return Number.isInteger(keepDays) &&
+												keepDays >= 1 &&
+												keepDays <= 365
+												? save({ recordings: { ...recordings, keepDays } })
+												: t("invalidDays");
+										}}
+									/>
+								)}
 								<ContextRows
 									codexDefault={
 										provider === "openai" && openai.model !== "api-live-1.1"

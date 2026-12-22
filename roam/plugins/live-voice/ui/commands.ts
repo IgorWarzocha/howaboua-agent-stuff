@@ -24,6 +24,15 @@ export const messages = voicePlugin.messages(
 			callStarted: (name: string) => name + " started a voice call",
 			callEnded: (name: string) => name + "’s voice call ended",
 			dictate: "Dictate",
+			callerSaid: (name: string, text: string) =>
+				name + ", on the call: " + text,
+			voiceSaid: (text: string) => "Voice: " + text,
+			passedHere: (name: string, from: string) =>
+				name + " was passed here from " + from,
+			recordingChip: (length: string) => "Recording " + length,
+			recordingTitle: "Recordings",
+			moving: "Passing you over",
+			askedByVoice: "Asked by voice",
 			working: (count: number) =>
 				count === 1
 					? "Pi is working"

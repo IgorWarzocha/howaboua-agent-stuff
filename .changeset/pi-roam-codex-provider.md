@@ -15,3 +15,4 @@
 - Keep the Codex prompt cache warm while you’re away. Off by default, because it uses quota.
 - Prepare each turn’s prompt with Codex before the first response.
 - Compact long Codex conversations into an encrypted checkpoint, a readable summary or both. Choose how many of your older messages to keep word for word.
+- GPT-6.3 Astra can hear recordings you dictate with Live Voice.

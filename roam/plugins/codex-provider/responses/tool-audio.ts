@@ -41,6 +41,18 @@ export function deferCellAudio(context: Transcript): Transcript {
 	return { ...context, messages };
 }
 
+/** A user message that already carries audio, which counts towards the same limit. */
+function namesRecording(item: unknown) {
+	return (
+		record(item) &&
+		item["role"] === "user" &&
+		Array.isArray(item["content"]) &&
+		item["content"].some(
+			(part: unknown) => record(part) && part["type"] === "input_audio",
+		)
+	);
+}
+
 // Stock Responses joins text, then appends images. Only re-interleave a matching,
 // unmodified tool result: never restore text or images removed by a request hook.
 export function projectToolAudio(
@@ -71,7 +83,10 @@ export function projectToolAudio(
 		if (clips.length)
 			messages.set(m.toolCallId.split("|")[0]!, { content: m.content, clips });
 	}
-	if (!messages.size) return payload;
+	if (!messages.size)
+		return payload["input"].some(namesRecording)
+			? { ...payload, input: prepareRequestAudioInput(payload["input"], true) }
+			: payload;
 	const input = payload["input"].map((item: unknown) => {
 		if (
 			!record(item) ||

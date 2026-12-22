@@ -12,7 +12,7 @@ In PCC Code and Notebook modes, use `tools.ask({ prompts })` when listed by `api
 
 ## Optional voice announcements
 
-Ask can notify a voice plugin when a question or handoff needs attention. It never sends the question or answers to the voice plugin. Steering requests stay silent. Ask does not play audio itself.
+During a Live Voice call, you hear when a question or handoff needs attention. Other voice plugins can listen too. It never sends the question or answers to the voice plugin. Steering requests stay silent. Ask does not play audio itself.
 
 A receiver contributes a `VoicePromptListener` to the `VoicePrompts` registry on the session worker. Both are exported from `@howaboua/pi-roam-ask/contract`. The report is `{ id, active, prompt }`. Use the Inbox receipt ID to pair the initial notice with its clear. Announcements are live only and do not replay after a worker restart.
 

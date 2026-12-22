@@ -1,12 +1,20 @@
 import type { Recording } from "../dictation.ts";
 import type { VoiceContext } from "../provider.ts";
+import { observeOpenAIVoiceUsage } from "../shared/openai/usage.ts";
 import { CodexDictationTranscriber } from "../shared/openai/transcriber.ts";
 
 export function connect(
-	{ auth }: VoiceContext,
+	{ auth, spent }: VoiceContext,
 	onError: (error: Error) => void,
 ): Recording {
-	const transcriber = new CodexDictationTranscriber({ onError, onStatus() {} });
+	const transcriber = new CodexDictationTranscriber({
+		onError,
+		onStatus() {},
+		onUsageEvent: observeOpenAIVoiceUsage(
+			({ model, usage }) => spent(model, usage),
+			auth.providerId,
+		),
+	});
 	return {
 		ready: transcriber.start({
 			headers: auth.headers,

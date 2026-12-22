@@ -3,6 +3,7 @@ import { ApiLiveTurns } from "./shared/openai/api-live-turns.ts";
 import {
 	buildCallRequest,
 	parseApiLiveAnswer,
+	realtimeRequestModel,
 	type RealtimeInitialMessageItem,
 	renderVoiceStartupContext,
 	sendRealtimeContext,
@@ -10,11 +11,13 @@ import {
 } from "./shared/openai/call-setup.ts";
 import {
 	realtimeGreeting,
+	renderRealtimeTranscriptTail,
 	renderRealtimeUserInput,
 } from "./shared/openai/prompts.ts";
 import { PublicRealtimeTurns } from "./shared/openai/public-turns.ts";
 import { ConversationTurns } from "./shared/openai/turn-events.ts";
 import type { TurnCallbacks, TurnPeer } from "./shared/openai/turns.ts";
+import { observeOpenAIVoiceUsage } from "./shared/openai/usage.ts";
 import { realtimeCallSignal } from "./shared/openai/wire.ts";
 
 // Only SDP and data-channel messages cross Chord. The browser owns tracks,
@@ -41,6 +44,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 		{ voice: ctx.settings.openai },
 		ctx.instructions,
 		initial,
+		ctx.tools.definitions.map((tool) => ({ type: "function", ...tool })),
 	);
 	const { status, answer } = await setupRealtimeCall(
 		request.endpoint,
@@ -86,18 +90,41 @@ function conversation(
 			if (active()) emit({ type: "suppress", suppressed });
 		},
 	};
+	let heard = "";
+	function recordHeard() {
+		if (heard) ctx.said("user", heard);
+		heard = "";
+	}
 	const callbacks: TurnCallbacks = {
 		onStatus() {},
-		onUserTranscript() {},
-		onTranscriptTail() {},
+		onUserTranscript(text) {
+			recordHeard();
+			// A request may follow at once with the same words. Show it only once.
+			heard = text.trim();
+			queueMicrotask(recordHeard);
+		},
+		onTranscriptChunk(text) {
+			// While Pi works, keep speech for the next request so neither overtakes the other.
+			if (ctx.working()) return false;
+			ctx.overheard(renderRealtimeUserInput("", text));
+			return true;
+		},
+		onTranscriptTail: (text) =>
+			ctx.overheard(renderRealtimeTranscriptTail(text)),
 		onDelegationError(error) {
 			if (active()) emit({ type: "notice", message: error.message });
 		},
 		onTurn({ input, transcriptDelta, delegationId }) {
 			// Non-delegated turns are captions, never instructions for Pi.
-			if (!delegationId || !active()) return;
+			if (!delegationId) {
+				recordHeard();
+				ctx.said("assistant", input);
+				return;
+			}
+			if (!active()) return;
+			if (heard === input.trim()) heard = "";
 			const text = renderRealtimeUserInput(input, transcriptDelta);
-			void ctx.delegate(text, delegationId).catch(() => {
+			void ctx.delegate(text, delegationId, input).catch(() => {
 				if (!active()) return;
 				emit({
 					type: "notice",
@@ -124,7 +151,20 @@ function conversation(
 			: model === "codex-live-1.1"
 				? new ConversationTurns(callbacks, peer, active, end)
 				: new PublicRealtimeTurns(callbacks, peer, active, end, () => {});
-	const greeting = realtimeGreeting(initial.length > 0, false);
+	if (turns instanceof PublicRealtimeTurns)
+		turns.configure((name, args, { signal, callId }) =>
+			ctx.tools.execute(name, args, callId, signal),
+		);
+	// Codex Live and GPT Live report no token counts.
+	const meter =
+		turns instanceof PublicRealtimeTurns
+			? observeOpenAIVoiceUsage(
+					({ model, usage }) => ctx.spent(model, usage),
+					ctx.auth.providerId,
+					realtimeRequestModel(model),
+				)
+			: undefined;
+	const greeting = realtimeGreeting(initial.length > 0, ctx.arrived);
 	if (turns instanceof ApiLiveTurns)
 		apiStartup = setTimeout(
 			() => end(new Error("GPT Live did not start.")),
@@ -152,6 +192,7 @@ function conversation(
 		const event: unknown = JSON.parse(data);
 		if (!event || typeof event !== "object")
 			throw new Error("Invalid OpenAI voice event.");
+		meter?.(event);
 		const kind = realtimeCallSignal(event);
 		if (turns instanceof ApiLiveTurns) {
 			if (kind === "api-closed") {
@@ -194,7 +235,16 @@ function conversation(
 		audio() {},
 		data,
 		background: (text) => update(text, "commentary"),
-		speakProgress: (text) => update(text, "speakable"),
+		announce: (text) => update(text, "speakable"),
+		progress(text, reasoning) {
+			if (text) update(text, "speakable");
+			if (reasoning)
+				update(
+					"Give a brief spoken progress update from this provider summary. This is not a finished result or a new request:\n" +
+						reasoning,
+					"speakable",
+				);
+		},
 		outcome,
 		close,
 	};

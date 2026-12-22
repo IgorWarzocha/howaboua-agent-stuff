@@ -60,12 +60,11 @@ export function sharedTarget(dir) {
 	return dir.startsWith("roam/plugins/") ? "shared" : "src/shared";
 }
 
-// Roam owns browser media directly. The terminal's LAN relay, native clips,
+// Roam owns browser media directly. The terminal’s LAN relay, audio playback,
 // device helpers and cross-host transfers are not part of its plugin.
 const terminalVoice = new Set([
 	"browser/microphone-buffer-worklet.ts",
 	"browser/playback-drain.ts",
-	"clips/wav.ts",
 	"microphone-level.ts",
 	"native-audio.ts",
 	"openai/handoff-wire.ts",

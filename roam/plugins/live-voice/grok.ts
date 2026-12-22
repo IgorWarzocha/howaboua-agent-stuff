@@ -64,7 +64,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 			endCall: () => void hangUp(),
 			task: async (_id, request) => {
 				try {
-					return await ctx.delegate(request);
+					return await ctx.delegate(request, undefined, request);
 				} catch {
 					// Tool errors go to xAI, not just to the caller.
 					throw new Error(
@@ -72,8 +72,10 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 					);
 				}
 			},
+			executeTool: (name, args, callId) =>
+				ctx.tools.execute(name, args, callId, closed.signal),
 			status() {},
-			transcript() {},
+			transcript: (role, text) => ctx.said(role, text),
 			disconnected,
 			error(error) {
 				if (!connecting) return end(error);
@@ -99,7 +101,10 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 				config,
 				ctx.context,
 				signal,
-				[],
+				ctx.tools.definitions.map((tool) => ({
+					type: "function" as const,
+					...tool,
+				})),
 				instructions,
 				resumed,
 			);
@@ -137,7 +142,15 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 			busy = value;
 			session.setPiBusy(value);
 		},
-		speakProgress: (text) => update(text, true),
+		announce: (text) => update(text, true),
+		progress(text, reasoning) {
+			if (text) update("Pi assistant progress ending:\n" + text, true);
+			else if (reasoning)
+				update(
+					"Pi progress summary, not a completed result:\n" + reasoning,
+					true,
+				);
+		},
 		background: (text) => update(text, false),
 		outcome: (text) => update(text, true),
 		close,

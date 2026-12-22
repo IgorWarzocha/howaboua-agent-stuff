@@ -16,7 +16,7 @@ import type { RealtimeConversation } from "../conversation/session.ts";
 import type { RealtimeVoiceEventDetails } from "../../../voice-core/openai/wire.ts";
 import type { CodexDictationSession } from "../dictation/session.ts";
 import type { RealtimeVoiceTurn } from "../../../voice-core/openai/turns.ts";
-import { observeOpenAIVoiceUsage } from "../usage.ts";
+import { observeOpenAIVoiceUsage } from "../../../voice-core/openai/usage.ts";
 
 interface SessionLifecycle<T> {
 	stillAuthorizing(): boolean;

@@ -1,7 +1,27 @@
-import type { Usage } from "@earendil-works/pi-ai";
-import { isRecord } from "../../voice-core/handoff-link.ts";
-import type { VoiceUsageSink } from "../../shared/usage.ts";
-import { TRANSCRIPTION_MODEL } from "../../voice-core/openai/transcriber.ts";
+import { isRecord } from "../handoff-link.ts";
+import { TRANSCRIPTION_MODEL } from "./transcriber.ts";
+
+type Usage = {
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+	totalTokens: number;
+	cost: {
+		input: number;
+		output: number;
+		cacheRead: number;
+		cacheWrite: number;
+		total: number;
+	};
+};
+type VoiceUsageSink = (record: {
+	kind: "voice_realtime" | "voice_transcription";
+	provider: string;
+	model: string;
+	usage: Usage;
+	note: string;
+}) => void;
 
 function nonnegativeInteger(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0

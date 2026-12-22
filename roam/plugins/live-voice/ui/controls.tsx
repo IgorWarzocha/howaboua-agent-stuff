@@ -18,6 +18,11 @@ import type {
 	VoiceEvent,
 } from "../contract.ts";
 import { startVoice } from "../media.ts";
+import { mentionPart } from "@earendil-works/pi-roam/v1/mentions";
+import {
+	RecordingMention,
+	type RecordingSubject,
+} from "../recording-mention.ts";
 import { commands, messages, useDictationCommand } from "./commands.ts";
 import styles from "./controls.module.css";
 
@@ -64,12 +69,25 @@ export function VoiceControls({
 		[],
 	);
 
-	function end(message?: string, text?: string) {
+	function end(message?: string, text?: string, clip?: RecordingSubject) {
 		const handle = active.current;
 		active.current = undefined;
 		handle?.close();
 		if (text?.trim()) {
 			insert(text.trim());
+			focus();
+		}
+		if (clip) {
+			const length =
+				Math.floor(clip.seconds / 60) +
+				":" +
+				String(clip.seconds % 60).padStart(2, "0");
+			insert([
+				{
+					...mentionPart(RecordingMention, clip, t("recordingChip", length)),
+					id: clip.id,
+				},
+			]);
 			focus();
 		}
 		onEnd(message);
@@ -94,7 +112,11 @@ export function VoiceControls({
 					setPaused(event.paused);
 					break;
 				case "final":
-					end(event.text.trim() ? undefined : t("empty"), event.text);
+					end(
+						event.text.trim() || event.recording ? undefined : t("empty"),
+						event.text,
+						event.recording,
+					);
 					break;
 				case "error":
 					end(event.message, event.partial);

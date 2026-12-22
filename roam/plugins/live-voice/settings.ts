@@ -28,6 +28,7 @@ import {
 	GEMINI_TURN_COVERAGE,
 	DEFAULT_VOICE_CONTEXT_SECTION,
 	DEFAULT_GEMINI_VOICE_SECTION,
+	DEFAULT_NATIVE_AUDIO_SECTION,
 	DEFAULT_GROK_VOICE_SECTION,
 	DEFAULT_OPENAI_VOICE_SECTION,
 } from "./shared/settings.ts";
@@ -50,6 +51,7 @@ export const schema = obj({
 	prompts: opt(obj({ openai: prompt, grok: prompt, gemini: prompt })),
 	context: obj({
 		forwardReasoningSummaries: opt(bool()),
+		refreshAfterCompaction: opt(bool()),
 		model: union([
 			oneOf("current", "off"),
 			obj({
@@ -60,6 +62,9 @@ export const schema = obj({
 		reasoning: oneOf(...VOICE_CONTEXT_REASONING_LEVELS),
 	}),
 	dictationMode: oneOf("push", "toggle"),
+	recordings: opt(
+		obj({ enabled: bool(), keepDays: int({ min: 1, max: 365 }) }),
+	),
 	openai: obj({
 		model: oneOf(...OPENAI_VOICE_MODELS),
 		apiProvider: id,
@@ -100,6 +105,10 @@ export type VoiceSettings = Static<typeof schema>;
 export type GeminiVoiceSection = VoiceSettings["gemini"];
 export type GrokVoiceSection = VoiceSettings["grok"];
 export type OpenAIVoiceSection = VoiceSettings["openai"];
+export const defaultRecordings = {
+	enabled: DEFAULT_NATIVE_AUDIO_SECTION.enabled,
+	keepDays: DEFAULT_NATIVE_AUDIO_SECTION.retentionDays,
+};
 function createDefaultVoiceSettings(): VoiceSettings {
 	const {
 		model,
@@ -118,9 +127,12 @@ function createDefaultVoiceSettings(): VoiceSettings {
 			model: "current",
 			forwardReasoningSummaries:
 				DEFAULT_VOICE_CONTEXT_SECTION.forwardReasoningSummaries,
+			refreshAfterCompaction:
+				DEFAULT_VOICE_CONTEXT_SECTION.refreshAfterCompaction,
 			reasoning: DEFAULT_VOICE_CONTEXT_SECTION.reasoning,
 		},
 		dictationMode: "push",
+		recordings: defaultRecordings,
 		openai: {
 			model,
 			apiProvider,
@@ -142,6 +154,42 @@ function createDefaultVoiceSettings(): VoiceSettings {
 			autoResume: grok.autoResume,
 		},
 		gemini: { ...DEFAULT_GEMINI_VOICE_SECTION, vocabulary: [] },
+	};
+}
+/** A passed caller hears another voice, so the switch is clear. */
+export function alternateVoice(settings: VoiceSettings): VoiceSettings {
+	const openai = DEFAULT_OPENAI_VOICE_SECTION;
+	const grok = DEFAULT_GROK_VOICE_SECTION;
+	const other = <T>(current: T, alternate: T, primary: T) =>
+		current === alternate ? primary : alternate;
+	return {
+		...settings,
+		openai: {
+			...settings.openai,
+			v3Voice: other(
+				settings.openai.v3Voice,
+				openai.v3AlternateVoice,
+				openai.v3Voice,
+			),
+			liveVoice: other(
+				settings.openai.liveVoice,
+				openai.liveAlternateVoice,
+				openai.liveVoice,
+			),
+			realtimeVoice: other(
+				settings.openai.realtimeVoice,
+				openai.realtimeAlternateVoice,
+				openai.realtimeVoice,
+			),
+		},
+		grok: {
+			...settings.grok,
+			voice: other(settings.grok.voice, grok.alternateVoice, grok.voice),
+		},
+		gemini: {
+			...settings.gemini,
+			voice: other(settings.gemini.voice, "Kore", "Puck"),
+		},
 	};
 }
 export const defaultVoiceSettings = createDefaultVoiceSettings();

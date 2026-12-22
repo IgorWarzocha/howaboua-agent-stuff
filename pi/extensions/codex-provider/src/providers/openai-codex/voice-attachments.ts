@@ -12,6 +12,11 @@ import {
 	userAudioSlots,
 	type DeferredAudio,
 } from "../../shared/transport/openai-codex/audio-input.ts";
+import {
+	omitVoiceMarkers,
+	replaceVoiceMarkers,
+	splitVoiceMarkers,
+} from "../../shared/voice-markers.ts";
 import { isCodexTransportModel } from "../../shared/transport/model-identity.ts";
 
 type Model = ExtensionContext["model"];
@@ -23,10 +28,6 @@ export function supportsVoiceAttachments(model: Model): boolean {
 		typeof model.id === "string" &&
 		model.id.split("/").at(-1)?.toLowerCase() === "gpt-6.3-astra"
 	);
-}
-
-function record(value: unknown): value is Part {
-	return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 const unavailable = {
@@ -73,41 +74,9 @@ function voiceClip(
 	};
 }
 
-const voiceMarker = /\[audio:([a-f0-9]{32})\]/g;
-
-function replaceVoiceMarkers<T>(
-	input: T[],
-	split: (text: string) => Part[] | undefined,
-): T[] {
-	let projected = input;
-	for (const [index, item] of input.entries()) {
-		if (!record(item) || item["role"] !== "user") continue;
-		const content = item["content"];
-		if (!Array.isArray(content)) continue;
-		let next: unknown[] | undefined;
-		for (const [i, part] of content.entries()) {
-			const replacement =
-				record(part) &&
-				part["type"] === "input_text" &&
-				typeof part["text"] === "string" &&
-				part["text"].includes("[audio:")
-					? split(part["text"])
-					: undefined;
-			if (replacement) {
-				next ??= content.slice(0, i);
-				for (const block of replacement) next.push(block);
-			} else next?.push(part);
-		}
-		if (!next) continue;
-		if (projected === input) projected = input.slice();
-		projected[index] = { ...item, content: next };
-	}
-	return projected;
-}
-
 export function omitSummaryVoiceAttachments<T>(input: T[]): T[] {
 	return replaceVoiceMarkers(input, (text) => {
-		const omitted = text.replace(voiceMarker, "[Audio attachment omitted]");
+		const omitted = omitVoiceMarkers(text);
 		return omitted === text
 			? undefined
 			: [{ type: "input_text", text: omitted }];
@@ -128,37 +97,19 @@ export function projectVoiceAttachments<T>(
 	const tokens = new WeakMap<object, string>();
 	const deferred = new WeakMap<Part, DeferredAudio>();
 	function split(text: string): Part[] | undefined {
-		const parts: Part[] = [];
-		let offset = 0;
-		for (const match of text.matchAll(voiceMarker)) {
-			const id = match[1]!;
-			if (offset < match.index)
-				parts.push({
+		return splitVoiceMarkers(text, (id) => {
+			if (!supported)
+				return {
 					type: "input_text",
-					text: text.slice(offset, match.index),
-				});
-			if (supported && !clips.has(id)) clips.set(id, voiceClip(pi, id, tokens));
+					text: UNSUPPORTED_AUDIO_INPUT_PLACEHOLDER,
+				};
+			if (!clips.has(id)) clips.set(id, voiceClip(pi, id, tokens));
 			const clip = clips.get(id);
-			if (clip) {
-				const part = { type: "input_audio" };
-				deferred.set(part, clip);
-				parts.push(part);
-			} else {
-				parts.push(
-					supported
-						? unavailable
-						: {
-								type: "input_text",
-								text: UNSUPPORTED_AUDIO_INPUT_PLACEHOLDER,
-							},
-				);
-			}
-			offset = match.index + match[0].length;
-		}
-		if (!offset) return undefined;
-		if (offset < text.length)
-			parts.push({ type: "input_text", text: text.slice(offset) });
-		return parts;
+			if (!clip) return unavailable;
+			const part = { type: "input_audio" };
+			deferred.set(part, clip);
+			return part;
+		});
 	}
 	const projected = replaceVoiceMarkers(input, split);
 	let admitted: T[] = [];

@@ -22,6 +22,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 					error instanceof Error ? error : new Error("Gemini Live failed"),
 				),
 			end: () => ctx.end(),
+			transcript: ({ role, text }) => ctx.said(role, text),
 			warn: notice,
 			recoveryNotice: notice,
 		},
@@ -41,10 +42,11 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 			instructions: ctx.instructions,
 			context: ctx.context,
 			inputAudioTranscription: geminiInputTranscription(gemini, "conversation"),
-			delegate: (request) => ctx.delegate(request),
+			delegate: (request) => ctx.delegate(request, undefined, request),
+			tools: ctx.tools,
 		});
 		signal.throwIfAborted();
-		call.greet();
+		call.greet(ctx.arrived);
 	} catch (error) {
 		await close();
 		throw error;
@@ -58,7 +60,12 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 			if (next && !muted) call.pauseAudio();
 			muted = next;
 		},
-		speakProgress: (text) => call.context(text, true),
+		announce: (text) => call.context(text, true),
+		progress(text, reasoning) {
+			if (text) call.background("Pi progress, background only:\n" + text);
+			if (reasoning)
+				call.background("Pi reasoning summary, background only:\n" + reasoning);
+		},
 		background: (text) => call.background(text),
 		outcome: (text) => call.outcome(text),
 		close,

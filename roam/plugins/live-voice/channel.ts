@@ -1,8 +1,18 @@
-import type { VoiceEvent, VoiceInput, VoiceStart } from "./contract.ts";
+import type {
+	VoiceEvent,
+	VoiceInput,
+	VoiceStart,
+	VoiceTransfer,
+} from "./contract.ts";
 import type { VoiceContext, VoiceSession } from "./provider.ts";
 import { isBase64 } from "./shared/base64.ts";
 
-type Transport = Pick<VoiceContext, "emit" | "signal" | "drain" | "end">;
+type Transport = Pick<VoiceContext, "emit" | "signal" | "drain" | "end"> & {
+	/** Resolves once the page has let go of the caller's previous call. */
+	takeOver: () => Promise<void>;
+	/** Resolves once the caller is with the other conversation. */
+	move: (to: Omit<VoiceTransfer, "type" | "id">) => Promise<void>;
+};
 type Notice = (state: "active" | "ended") => Promise<void>;
 type Connect = (
 	request: VoiceStart,
@@ -32,6 +42,7 @@ export function voiceChannel(
 	let finishing = false;
 	let timeout: ReturnType<typeof setTimeout> | undefined;
 	const drains = new Map<string, () => void>();
+	const answers = new Map<string, PromiseWithResolvers<void>>();
 	let serial = 0;
 	let messages: string[] = [];
 	function flush() {
@@ -63,6 +74,8 @@ export function voiceChannel(
 		abort.abort();
 		if (connected) announce("ended");
 		for (const done of drains.values()) done();
+		for (const answer of answers.values())
+			answer.reject(new Error("The call ended first."));
 		void prior?.close();
 		return pendingNotice;
 	}
@@ -106,10 +119,26 @@ export function voiceChannel(
 			emit({ type: "drain", id });
 		});
 	}
+	/** Asks the page and waits for its answer, or for the call to end. */
+	async function ask(event: (id: string) => VoiceEvent) {
+		signal.throwIfAborted();
+		const id = String(++serial);
+		const answer = Promise.withResolvers<void>();
+		answers.set(id, answer);
+		try {
+			emit(event(id));
+			await answer.promise;
+		} finally {
+			answers.delete(id);
+		}
+	}
+	const takeOver = () => ask((id) => ({ type: "prepared", id }));
+	const move = (to: Omit<VoiceTransfer, "type" | "id">) =>
+		ask((id) => ({ type: "transfer", id, ...to }));
 	async function open(request: VoiceStart) {
 		const { live, notice: report } = await connect(
 			request,
-			{ signal, emit, drain, end },
+			{ signal, emit, drain, end, takeOver, move },
 			() => session,
 		);
 		if (signal.aborted) {
@@ -123,8 +152,7 @@ export function voiceChannel(
 	async function finish(live: VoiceSession) {
 		if (!live.finish) throw new Error("Not dictating.");
 		finishing = true;
-		const text = await live.finish();
-		emit({ type: "final", text });
+		emit({ type: "final", ...(await live.finish()) });
 		await close();
 	}
 	function input(value: VoiceInput) {
@@ -138,6 +166,15 @@ export function voiceChannel(
 					done();
 					if (id === value.id) break;
 				}
+			return;
+		}
+		if (value.type === "activate") {
+			answers.get(value.id)?.resolve();
+			return;
+		}
+		if (value.type === "moved") {
+			if (value.error) answers.get(value.id)?.reject(new Error(value.error));
+			else answers.get(value.id)?.resolve();
 			return;
 		}
 		if (!session || finishing) return;

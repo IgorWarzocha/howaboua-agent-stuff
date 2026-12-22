@@ -5,6 +5,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { Access, Action } from "@earendil-works/pi-roam/v1/web";
 import type {
+	VoiceArrival,
 	VoiceChannel,
 	VoiceControlsSettings,
 	VoiceEvent,
@@ -16,6 +17,10 @@ import { RealtimePeer } from "./media/rtc.ts";
 
 type Channel = Access<typeof VoiceChannel, "send">;
 export interface VoiceHandle {
+	/** Lets the destination connect, once this page has left the previous call. */
+	activate(id: string): void;
+	/** Answers a transfer. Without an error the caller has gone and the call closes. */
+	moved(id: string, error?: string): Promise<void>;
 	mute(muted: boolean): void;
 	silence(silenced: boolean): void;
 	resume(): void;
@@ -35,8 +40,9 @@ export function startVoice(
 	settings: VoiceControlsSettings,
 	mode: VoiceMode,
 	onEvent: (event: VoiceEvent) => void,
+	arrival?: VoiceArrival,
 ): VoiceHandle {
-	const call = new BrowserCall(ref, onEvent, mode);
+	const call = new BrowserCall(ref, onEvent, mode, arrival);
 	// One action keeps this exact hold for the whole call. Enter from the gesture
 	// so AudioContext.resume() still has the browser's activation.
 	void action
@@ -51,6 +57,7 @@ class BrowserCall implements VoiceHandle, MediaLink {
 	private readonly ref: Channel;
 	private readonly onEvent: (event: VoiceEvent) => void;
 	private readonly mode: VoiceMode;
+	private readonly arrival: VoiceArrival | undefined;
 	private readonly lifetime = new AbortController();
 	private readonly done = Promise.withResolvers<void>();
 	private context?: Context;
@@ -73,7 +80,9 @@ class BrowserCall implements VoiceHandle, MediaLink {
 		ref: Channel,
 		onEvent: (event: VoiceEvent) => void,
 		mode: VoiceMode,
+		arrival: VoiceArrival | undefined,
 	) {
+		this.arrival = arrival;
 		this.ref = ref;
 		this.onEvent = onEvent;
 		this.mode = mode;
@@ -122,6 +131,7 @@ class BrowserCall implements VoiceHandle, MediaLink {
 				{
 					mode: this.mode,
 					...(offer ? { offer } : {}),
+					...(this.arrival ? { arrival: this.arrival } : {}),
 				},
 				ctx,
 			);
@@ -259,6 +269,25 @@ class BrowserCall implements VoiceHandle, MediaLink {
 			track.enabled = !muted;
 		this.pcm?.mute(muted);
 		this.send({ type: "mute", muted });
+	}
+
+	activate(id: string) {
+		this.send({ type: "activate", id });
+	}
+	async moved(id: string, error?: string) {
+		if (!this.context) return;
+		try {
+			await this.ref.input(
+				{
+					type: "moved",
+					id,
+					...(error ? { error: error.slice(0, 1000) } : {}),
+				},
+				this.context,
+			);
+		} finally {
+			if (!error) this.close();
+		}
 	}
 
 	finish() {

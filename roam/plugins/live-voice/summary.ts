@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+	BACKGROUND_CONTEXT,
 	type Context,
 	type KindName,
 	type Reference,
@@ -20,6 +21,7 @@ import {
 	type Conversation,
 	createModels,
 	type Model,
+	recordUsage,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { InterfaceHeld } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { ModelProviderRequests } from "@earendil-works/pi-roam/v1/worker/providers";
@@ -149,7 +151,7 @@ async function complete(
 	modelId: ModelId,
 	text: string,
 ) {
-	const { code, signal, settings } = request;
+	const { code, signal, settings, target } = request;
 	const provider = await code.get(held.kind)?.value.load();
 	signal.throwIfAborted();
 	if (!provider) throw new Error(unavailable);
@@ -193,6 +195,18 @@ async function complete(
 				cacheRetention: "none",
 				...(model.reasoning && reasoning !== "off" ? { reasoning } : {}),
 			},
+		);
+		// Spent whether or not the answer is usable.
+		await target.commit(
+			(tx) =>
+				recordUsage(
+					tx,
+					target.id,
+					"models",
+					held.thing + "/" + modelId,
+					message.usage,
+				),
+			BACKGROUND_CONTEXT,
 		);
 		if (message.stopReason !== "stop" && message.stopReason !== "length")
 			throw new Error(unavailable);

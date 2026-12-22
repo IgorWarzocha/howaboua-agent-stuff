@@ -26,7 +26,12 @@ export function ContextRows({
 	codexDefault,
 	workspace,
 	readOnly,
-	value: { model, reasoning, forwardReasoningSummaries },
+	value: {
+		model,
+		reasoning,
+		forwardReasoningSummaries,
+		refreshAfterCompaction,
+	},
 	save,
 }: SettingsRows<VoiceSettings["context"]> & {
 	workspace: WorkspaceId;
@@ -88,6 +93,15 @@ export function ContextRows({
 				disabled={readOnly || model === "off"}
 				onChange={(forwardReasoningSummaries) =>
 					void save({ forwardReasoningSummaries })
+				}
+			/>
+			<SwitchRow
+				label={t("refresh")}
+				description={t("refreshNote")}
+				checked={refreshAfterCompaction ?? true}
+				disabled={readOnly || model === "off"}
+				onChange={(refreshAfterCompaction) =>
+					void save({ refreshAfterCompaction })
 				}
 			/>
 			{!readOnly && open && (

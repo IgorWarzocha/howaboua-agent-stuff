@@ -48,7 +48,7 @@
   "scripts": {
     "format": "oxfmt --write '**/*.{mjs,ts,tsx,json,css}'",
     "format:check": "oxfmt --check '**/*.{mjs,ts,tsx,json,css}'",
-    "sync:shared": "node ../../../scripts/sync-shared.mjs",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs pcc-tools",
     "lint": "node ../../../scripts/lint-paired-package.mjs",
     "typecheck": "tsrs --noEmit --fast",
     "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",

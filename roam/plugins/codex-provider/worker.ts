@@ -30,6 +30,11 @@ import {
 	SessionHarness,
 	SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	recordingInput,
+	Recordings,
+	type RecordingSource,
+} from "./responses/recordings.ts";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import {
 	applyCodexBody,
@@ -202,6 +207,16 @@ export default defineFacet((host, self) => {
 	const routes = customRoutes(self, () => images());
 	/** Each session's keepalive, as its last request was allowed it. */
 	const plans = new Map<string, KeepalivePlan>();
+
+	host.serve(Recordings, {
+		compose: (table) => table.map(({ value }) => value),
+	});
+	let recordingSources: () => readonly RecordingSource[] = () => [];
+	const recordings = recordingInput(() => recordingSources());
+	contribute(host, openaiResponsesPlugin.id("recordings-reader"), (object) => {
+		const sources = object.registry(Recordings);
+		recordingSources = () => sources.value ?? [];
+	});
 
 	contribute(host, openaiResponsesPlugin.id("worker"), (object) => {
 		const settings = object.registry(SessionSettings);
@@ -391,7 +406,11 @@ export default defineFacet((host, self) => {
 								options?.sessionId,
 							);
 							let body = applyCodexBody(
-								projectToolAudio(request, model.id, context),
+								projectToolAudio(
+									recordings.project(request, model.id),
+									model.id,
+									context,
+								),
 								relationship,
 								flags.subagentHeadersEnabled,
 								{
@@ -536,7 +555,11 @@ export default defineFacet((host, self) => {
 							responsesLite,
 							{ tokens: keepTokens, skip: isSummary },
 						);
-						job.result = { method, window, usage };
+						job.result = {
+							method,
+							window: recordings.restore(window),
+							usage,
+						};
 						return usage;
 					});
 

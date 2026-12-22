@@ -10,6 +10,7 @@
 		"pi.harness",
 		"pi.sessions",
 		"pi.transcript",
-		"pi.providers"
+		"pi.providers",
+		"pi.mentions"
 	]
 }

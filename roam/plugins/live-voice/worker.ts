@@ -1,7 +1,10 @@
 import {
 	BACKGROUND_CONTEXT,
+	type Context,
+	contribute,
 	defineFacet,
 	forbidden,
+	type SessionId,
 	until,
 	withAbortSignal,
 	withTicks,
@@ -11,9 +14,14 @@ import {
 	ModelProvider,
 	SessionModels,
 } from "@earendil-works/pi-roam/v1/providers";
-import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
+import {
+	admitBySessionAccess,
+	type Conversation,
+	WorkerRuntime,
+} from "@earendil-works/pi-roam/v1/worker";
 import {
 	type InterfaceHeld,
+	type OpenHarness,
 	againWhen,
 	SessionHarness,
 	SessionSettings,
@@ -26,8 +34,25 @@ import {
 	VoiceChannel,
 	type VoiceEvent,
 } from "./contract.ts";
-import { callNotice, taskDelivery } from "./conversation.ts";
-import type { VoiceSettings } from "./settings.ts";
+import { spokenPrompts, VoicePrompts } from "./ask-prompts.ts";
+import { callRecord, type SpokenTasks, taskDelivery } from "./conversation.ts";
+import { voicePlugin } from "./plugin.ts";
+import { alternateVoice, type VoiceSettings } from "./settings.ts";
+import { PccToolPresentation } from "./shared/tool-presentation.ts";
+import {
+	toolbox,
+	type VoiceTool,
+	voiceToolProblem,
+	VoiceTools,
+} from "./tools.ts";
+import { DEFAULT_NATIVE_AUDIO_SECTION } from "./shared/settings.ts";
+import {
+	hearsRecordings,
+	recordingExpander,
+	Recordings,
+	recordingStore,
+} from "./recordings.ts";
+import { liveCalls, TRANSFER_TOOL, transferTool } from "./transfer.ts";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { summarizeVoiceContext } from "./summary.ts";
 import { promptInstructions, voicePrompt } from "./prompt.ts";
@@ -36,7 +61,7 @@ import { followVoiceProgress } from "./progress.ts";
 import { start as openai } from "./openai.ts";
 import { start as grok } from "./grok.ts";
 import { start as gemini } from "./gemini.ts";
-import { start as dictation } from "./dictation.ts";
+import { recordClip, start as dictation } from "./dictation.ts";
 const adapters = { openai, grok, gemini, dictation };
 
 export default defineFacet((host, self) => {
@@ -51,13 +76,34 @@ export default defineFacet((host, self) => {
 		currentSettings = settings;
 		for (const sync of listeners) sync();
 	}
-	thingHarness(self, VoiceSettingsKind, (things) => {
+	const calls = liveCalls();
+	let sessionSettings: () => SessionSettings | undefined | null = () =>
+		undefined;
+	contribute(host, voicePlugin.id("transfers"), (part) => {
+		const state = part.registry(SessionSettings);
+		sessionSettings = () => state.value;
+	});
+	contribute(host, voicePlugin.id("pcc-tools"), (part) => {
+		part.contribute(PccToolPresentation, {
+			[TRANSFER_TOOL]: { alias: "transfer_call", exposure: "deferred" },
+		});
+	});
+	thingHarness(self, VoiceSettingsKind, (things, { here }) => {
 		const nearest = things.at(-1);
 		const use = nearest && withTicks(nearest.ref, "use");
 		if (!use) return {};
 		const value = use.settings.value;
 		const observe = againWhen([use.settings], JSON.stringify);
 		return {
+			description: "Voice calls: pass the caller to another agent.",
+			tools: [
+				transferTool({
+					session: here.info.value.workspace as SessionId,
+					sessionName: () => here.info.value.name,
+					settings: () => sessionSettings(),
+					calls,
+				}),
+			],
 			again(refresh) {
 				publish(value);
 				const stop = observe(refresh);
@@ -68,7 +114,57 @@ export default defineFacet((host, self) => {
 			},
 		};
 	});
-	const callers = new Set<string>();
+	const prompts = spokenPrompts();
+	contribute(host, voicePlugin.id("ask-prompts"), (part) => {
+		part.contribute(VoicePrompts, prompts.report);
+	});
+	host.serve(VoiceTools, {
+		compose(table, { report }) {
+			const tools: VoiceTool[] = [];
+			for (const { plugin, value } of table)
+				for (const tool of value) {
+					const problem = voiceToolProblem(tool, tools);
+					if (problem) report({ message: problem, plugins: [plugin] });
+					else tools.push(tool);
+				}
+			return tools;
+		},
+	});
+	let folder = () => "";
+	let openHarness: () => OpenHarness | undefined = () => undefined;
+	async function hears(target: Conversation | undefined, ctx: Context) {
+		const model = target && (await target.agent(ctx)).model;
+		return (
+			!!model &&
+			hearsRecordings(
+				providers.find((item) => item.thing === model.provider)?.kind,
+				model.modelId,
+			)
+		);
+	}
+	const recordings = recordingStore(
+		() => folder(),
+		() =>
+			currentSettings?.recordings?.keepDays ??
+			DEFAULT_NATIVE_AUDIO_SECTION.retentionDays,
+	);
+	contribute(host, voicePlugin.id("recordings"), (part) => {
+		const runtime = part.registry(WorkerRuntime);
+		folder = () => runtime.value.dir;
+		const harness = part.registry(SessionHarness);
+		openHarness = () => harness.value;
+		part.contribute(Recordings, recordings.read);
+	});
+	recordingExpander(self, recordings, async (conversation, ctx) =>
+		hears(
+			await openHarness()?.durable.conversation(
+				conversationId(conversation),
+				ctx,
+			),
+			ctx,
+		),
+	);
+	const callers = new Map<string, number>();
 	host.serve(
 		VoiceChannel,
 		({ session, conversation }, principal, _grant, obj) => {
@@ -79,27 +175,37 @@ export default defineFacet((host, self) => {
 			const code = obj.registry(ModelProviderCode);
 			const harness = obj.registry(SessionHarness);
 			const state = obj.registry(SessionSettings);
+			const voiceTools = obj.registry(VoiceTools);
 			const output = obj.events<VoiceEvent>();
 			const channel = voiceChannel(
 				(event) => output.emit(event),
 				async (request, transport, active) => {
 					if (principal?.kind !== "person")
 						throw forbidden("Only people can start Live Voice.");
-					if (callers.has(principal.person))
+					// A passed caller still holds the call they are leaving.
+					const { mode, offer, arrival } = request;
+					const held = callers.get(principal.person) ?? 0;
+					if (held && !arrival)
 						throw new Error(
 							"Stop Live Voice in the other tab or conversation first.",
 						);
-					callers.add(principal.person);
+					callers.set(principal.person, held + 1);
 					const { signal } = transport;
 					signal.addEventListener(
 						"abort",
-						() => callers.delete(principal.person),
+						() => {
+							const left = (callers.get(principal.person) ?? 1) - 1;
+							if (left) callers.set(principal.person, left);
+							else callers.delete(principal.person);
+						},
 						{ once: true },
 					);
 					const ctx = withAbortSignal(signal, BACKGROUND_CONTEXT);
-					const settings = currentSettings;
-					if (!settings) throw forbidden("Live Voice settings unavailable.");
-					const { mode, offer } = request;
+					if (!currentSettings)
+						throw forbidden("Live Voice settings unavailable.");
+					const settings = arrival?.alternate
+						? alternateVoice(currentSettings)
+						: currentSettings;
 					const rtc = mode === "call" && settings.provider === "openai";
 					if (rtc !== !!offer)
 						throw new Error("Unexpected voice connection type.");
@@ -118,6 +224,14 @@ export default defineFacet((host, self) => {
 						ctx,
 					);
 					if (!target) throw new Error("Conversation unavailable.");
+					if (
+						mode === "dictation" &&
+						settings.recordings?.enabled &&
+						(await hears(target, ctx))
+					)
+						return {
+							live: await recordClip(transport, recordings.save),
+						};
 					const currentProvider = (await target.agent(ctx)).model?.provider;
 					const auth = await authorizeVoice(
 						providers,
@@ -127,34 +241,93 @@ export default defineFacet((host, self) => {
 						session,
 						currentProvider,
 					);
+					const tasks: SpokenTasks = { pending: 0, answered: new Set() };
 					let context = "";
 					if (mode === "call" && settings.context.model !== "off") {
 						transport.emit({
 							type: "notice",
 							message: "Summarising conversation",
 						});
-						context = await summarizeVoiceContext({
-							models,
-							providers,
-							code: code.value,
-							target,
-							settings,
-							ctx,
-							signal,
-						});
+						const summarize = () =>
+							summarizeVoiceContext({
+								models,
+								providers,
+								code: code.value,
+								target,
+								settings,
+								ctx,
+								signal,
+							});
+						context = await summarize();
 						transport.emit({ type: "notice", message: "Connecting" });
-						const stop = await followVoiceProgress(
+						const stop = await followVoiceProgress({
 							target,
+							open,
+							settings: state,
 							ctx,
 							active,
-							settings.context.forwardReasoningSummaries ?? true,
-						);
+							tasks,
+							forwardReasoningSummaries:
+								settings.context.forwardReasoningSummaries ?? true,
+							contextReplaced() {
+								if (settings.context.refreshAfterCompaction === false) return;
+								void summarize()
+									.then((summary) => {
+										if (summary)
+											active()?.background?.(
+												"Updated Pi continuity summary, background only:\n" +
+													summary,
+											);
+									})
+									.catch(() =>
+										transport.emit({
+											type: "notice",
+											message: "Could not refresh voice context.",
+										}),
+									);
+							},
+						});
 						if (signal.aborted) stop();
 						else signal.addEventListener("abort", stop, { once: true });
+					}
+					if (arrival) {
+						context = [
+							context,
+							"The caller was just passed here from " +
+								arrival.from.name +
+								". This is arrival context, not a request." +
+								(arrival.note.trim() ? "\n" + arrival.note.trim() : ""),
+						]
+							.filter(Boolean)
+							.join("\n\n");
+						await transport.takeOver();
 					}
 					const start =
 						adapters[mode === "dictation" ? mode : settings.provider];
 					signal.throwIfAborted();
+					const record = callRecord(
+						target,
+						principal.person,
+						principal.name,
+						arrival &&
+							(arrival.from.session === session
+								? { agent: arrival.from.agent }
+								: { session: arrival.from.session }),
+					);
+					const deliver = taskDelivery(
+						open,
+						conversation,
+						{
+							kind: "person",
+							person: principal.person,
+							name: principal.name,
+						},
+						ctx,
+						active,
+						tasks,
+						(pending) => transport.emit({ type: "tasks", pending }),
+					);
+					let spoke = () => {};
 					const live = await start({
 						...transport,
 						settings,
@@ -169,28 +342,49 @@ export default defineFacet((host, self) => {
 								mode,
 								session,
 							),
+						said: record.said,
+						overheard: record.overheard,
+						working: () => tasks.pending > 0,
+						spent: (model, usage) =>
+							void record.spent(auth.providerId + "/" + model, usage),
 						instructions:
 							mode === "call"
-								? promptInstructions(voicePrompt(settings).text)
+								? promptInstructions(voicePrompt(settings).text) +
+									"\n\nYou can have the caller passed to another session or agent when they ask. Delegate it like any other request."
 								: "",
-						delegate: taskDelivery(
-							open,
+						arrived: !!arrival,
+						tools: toolbox(voiceTools.value ?? [], settings.provider, {
+							session,
 							conversation,
-							{
-								kind: "person",
-								person: principal.person,
-								name: principal.name,
-							},
-							ctx,
-							active,
-							(pending) => transport.emit({ type: "tasks", pending }),
-						),
+							person: principal.person,
+							signal,
+						}),
+						delegate(...task) {
+							spoke();
+							return deliver(...task);
+						},
 					});
+					if (mode === "call" && !signal.aborted) {
+						prompts.join(live);
+						const call = calls.join(conversation, transport.move);
+						spoke = call.spoke;
+						signal.addEventListener(
+							"abort",
+							() => {
+								prompts.leave(live);
+								call.leave();
+							},
+							{ once: true },
+						);
+					}
 					return mode === "call"
 						? {
 								live,
 								notice: (state) =>
-									callNotice(target, principal.person, principal.name, state),
+									record.notice(
+										state,
+										state === "active" ? arrival : undefined,
+									),
 							}
 						: { live };
 				},
