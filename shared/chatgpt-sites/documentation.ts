@@ -1,20 +1,19 @@
-import {
-	type JsonSchema,
-	type SitesClient,
-	SitesOperationUnavailable,
-} from "./client.ts";
-import docs from "./shared/docs.json" with { type: "json" };
-import { openSchema } from "./facade.ts";
+import type { JsonSchema, SitesClient } from "./client.ts";
+import { SitesOperationUnavailable } from "./connector-result.ts";
 import {
 	operationForTopic,
 	operationSchemaNote,
+	openSchema,
 	type ResolvedOperation,
-} from "./shared/operations.ts";
+} from "./operations.ts";
+
 export async function documentation(
-	input = "index",
+	input: string | undefined,
+	readTopic: (topic: string) => string | Promise<string>,
 	client: Pick<SitesClient, "schema">,
+	signal?: AbortSignal,
 ) {
-	const requested = input.trim() || "index";
+	const requested = input?.trim() || "index";
 	const topic = requested.replace(/^['"]|['"]$/g, "");
 	const operation = operationForTopic(topic);
 	if (operation) {
@@ -28,17 +27,24 @@ export async function documentation(
 								client,
 								"deploy_private_site_version",
 								operation,
+								signal,
 							),
 							shared: await liveDocumentationSchema(
 								client,
 								operation.tool,
 								operation,
+								signal,
 							),
 						}
-					: await liveDocumentationSchema(client, operation.tool, operation);
+					: await liveDocumentationSchema(
+							client,
+							operation.tool,
+							operation,
+							signal,
+						);
 		return boundedDocumentation(
 			`${guide}\n\n## Current params schema for ${operation.key}\n\n` +
-				`${operationSchemaNote(operation)}\n\n\`\`\`json\n${JSON.stringify(schemas, null, 2)}\n\`\`\`\n`,
+				`${operationSchemaNote(operation)}\n\n\`\`\`json\n${JSON.stringify(schemas, compactSchema, 2)}\n\`\`\`\n`,
 		);
 	}
 	const known = new Set([
@@ -60,32 +66,33 @@ export async function documentation(
 	]);
 	if (!known.has(topic)) {
 		throw new Error(
-			`Unknown Sites documentation topic. Call sites_documentation({}) to list topics.`,
+			"Unknown Sites documentation topic. Call sites_documentation({}) to list topics.",
 		);
 	}
-	return readTopic(topic);
+	return boundedDocumentation(await readTopic(topic));
+}
+
+function compactSchema(key: string, value: unknown) {
+	return (key === "description" || key === "title") && typeof value === "string"
+		? undefined
+		: value;
 }
 
 async function liveDocumentationSchema(
 	client: Pick<SitesClient, "schema">,
 	tool: string,
 	operation: ResolvedOperation,
+	signal?: AbortSignal,
 ) {
 	let schema: JsonSchema | undefined;
 	try {
-		schema = await client.schema(tool);
+		schema = await client.schema(tool, signal);
 	} catch (error) {
 		if (error instanceof SitesOperationUnavailable) return null;
 		throw error;
 	}
 	if (!schema) return null;
-	const projected: JsonSchema = JSON.parse(
-		JSON.stringify(schema, (key, value) =>
-			(key === "description" || key === "title") && typeof value === "string"
-				? undefined
-				: value,
-		),
-	);
+	const projected = structuredClone(schema);
 	const blocked = [
 		"publish_on_push",
 		...(operation.local === "save" ? ["commit_sha", "archive"] : []),
@@ -96,13 +103,6 @@ async function liveDocumentationSchema(
 			(key) => !blocked.includes(key),
 		);
 	return projected;
-}
-
-async function readTopic(topic: string) {
-	const guides: Record<string, string> = docs;
-	const text = Object.hasOwn(guides, topic) ? guides[topic] : undefined;
-	if (text === undefined) throw new Error("Unknown Sites documentation topic");
-	return boundedDocumentation(text);
 }
 
 function boundedDocumentation(text: string) {

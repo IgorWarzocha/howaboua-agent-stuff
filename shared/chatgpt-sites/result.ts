@@ -15,7 +15,7 @@ const SENSITIVE_KEYS = new Set([
 	"source_repository_credential",
 ]);
 
-export function redact(value: unknown): unknown {
+function redact(value: unknown): unknown {
 	return redactValue(value, new WeakSet());
 }
 
@@ -53,31 +53,45 @@ function redactString(value: string) {
 		);
 }
 
-export function boundedJson(value: unknown, maxBytes = 32_000) {
+function boundedJson(value: unknown, maxBytes = 32_000) {
 	const serialized = JSON.stringify(redact(value), null, 2);
-	if (serialized === undefined) {
-		// Preserve the Buffer.byteLength rejection for non-JSON top-level values.
-		throw Object.assign(
-			new TypeError(
-				'The "string" argument must be of type string or an instance of Buffer or ArrayBuffer. Received undefined',
-			),
-			{
-				code: "ERR_INVALID_ARG_TYPE",
-			},
+	if (serialized === undefined) throw new Error("Sites returned no result");
+	if (Buffer.byteLength(serialized) > maxBytes)
+		throw new Error(
+			"Sites output was truncated; use narrower filters or pagination",
+		);
+	return serialized;
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Preserve the same redacted error guidance through either host adapter. */
+export async function resultText(run: () => Promise<unknown>) {
+	try {
+		const value = await run();
+		return typeof value === "string" ? redactString(value) : boundedJson(value);
+	} catch (error) {
+		const info = error instanceof Error ? error : new Error(String(error));
+		throw new Error(
+			[
+				redact(info.message),
+				"topic" in info &&
+				typeof info.topic === "string" &&
+				info.topic &&
+				!info.message.includes("sites_documentation(")
+					? `See sites_documentation({topic:${JSON.stringify(redactString(info.topic))}})`
+					: undefined,
+				"termsUrl" in info && info.termsUrl
+					? `Terms: ${redact(info.termsUrl)}`
+					: undefined,
+				"details" in info && info.details
+					? boundedJson(info.details)
+					: undefined,
+			]
+				.filter(Boolean)
+				.join("\n"),
 		);
 	}
-	if (Buffer.byteLength(serialized) <= maxBytes) return serialized;
-	return JSON.stringify(
-		{
-			ok: false,
-			error: {
-				code: "output_too_large",
-				message:
-					"Sites output was truncated; use narrower filters or pagination",
-				original_bytes: Buffer.byteLength(serialized),
-			},
-		},
-		null,
-		2,
-	);
 }

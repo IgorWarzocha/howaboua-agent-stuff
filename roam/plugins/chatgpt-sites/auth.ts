@@ -1,3 +1,4 @@
+import { chatgptAccountId } from "./shared/codex-auth/account.ts";
 import { type Context, withTicks } from "@earendil-works/pi-roam/v1";
 import type { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
@@ -41,29 +42,11 @@ export async function authorizeCodex(
 				? bearer.match(/^Bearer\s+(.+)$/i)?.[1]
 				: undefined);
 		if (!token) throw new Error();
-		const accountId = header("chatgpt-account-id");
-		if (typeof accountId === "string" && accountId) return { token, accountId };
-		const encoded = token.split(".")[1];
-		if (!encoded) throw new Error();
-		const claims: unknown = JSON.parse(
-			Buffer.from(encoded, "base64url").toString("utf8"),
-		);
-		if (
-			!claims ||
-			typeof claims !== "object" ||
-			!("https://api.openai.com/auth" in claims)
-		)
-			throw new Error();
-		const identity = claims["https://api.openai.com/auth"];
-		if (
-			!identity ||
-			typeof identity !== "object" ||
-			!("chatgpt_account_id" in identity) ||
-			typeof identity.chatgpt_account_id !== "string" ||
-			!identity.chatgpt_account_id
-		)
-			throw new Error();
-		return { token, accountId: identity.chatgpt_account_id };
+		const id = header("chatgpt-account-id");
+		const accountId =
+			typeof id === "string" && id ? id : chatgptAccountId(token);
+		if (!accountId) throw new Error();
+		return { token, accountId };
 	} catch {
 		context.abortSignal?.throwIfAborted();
 		throw new Error(

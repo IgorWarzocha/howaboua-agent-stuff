@@ -32,60 +32,24 @@ import {
 	NodeExecutionEnv,
 	type ToolExecutionApi,
 } from "@earendil-works/pi-roam/v1/worker";
-import { SitesClient } from "./client.ts";
-import { documentation } from "./documentation.ts";
-import { call } from "./facade.ts";
-import { createNativeSitesProjectCapability } from "./native-project.ts";
-import { boundedJson, redact } from "./shared/redact.ts";
-import { publication } from "./publication.ts";
-// Preserve bounded results and actionable, redacted provider failures.
+import { SitesClient } from "./shared/client.ts";
+import { documentation } from "./shared/documentation.ts";
+import guidesByTopic from "./shared/docs.json" with { type: "json" };
+import { call } from "./shared/facade.ts";
+import { gitForContext } from "./native-git.ts";
+import { resultText } from "./shared/result.ts";
+import { publication } from "./publication/metadata.ts";
+
+function readTopic(topic: string) {
+	const guides: Record<string, string> = guidesByTopic;
+	const guide = Object.hasOwn(guides, topic) ? guides[topic] : undefined;
+	if (guide === undefined) throw new Error("Unknown Sites documentation topic");
+	return guide;
+}
+
 async function result(run: () => Promise<unknown>) {
-	try {
-		const value = await run();
-		const text = typeof value === "string" ? value : boundedJson(value);
-		if (text.startsWith("{")) {
-			const parsed: unknown = JSON.parse(text);
-			if (
-				parsed &&
-				typeof parsed === "object" &&
-				"ok" in parsed &&
-				parsed.ok === false &&
-				"error" in parsed &&
-				parsed.error &&
-				typeof parsed.error === "object" &&
-				"message" in parsed.error
-			) {
-				throw Object.assign(
-					new Error(String(parsed.error.message)),
-					parsed.error,
-				);
-			}
-		}
-		return {
-			output: [{ type: "text" as const, text }],
-			structuredOutput: text,
-		};
-	} catch (error) {
-		const info = error instanceof Error ? error : new Error(String(error));
-		throw new Error(
-			[
-				redact(info.message),
-				"topic" in info &&
-				info.topic &&
-				!info.message.includes("sites_documentation(")
-					? `See sites_documentation({topic:${JSON.stringify(info.topic)}})`
-					: undefined,
-				"termsUrl" in info && info.termsUrl
-					? `Terms: ${redact(info.termsUrl)}`
-					: undefined,
-				"details" in info && info.details
-					? boundedJson(info.details)
-					: undefined,
-			]
-				.filter(Boolean)
-				.join("\n"),
-		);
-	}
+	const text = await resultText(run);
+	return { output: [{ type: "text" as const, text }], structuredOutput: text };
 }
 
 export default defineFacet((host) => {
@@ -113,6 +77,8 @@ export default defineFacet((host) => {
 
 			const clientFor = (api: ToolExecutionApi, context: Context) =>
 				new SitesClient({
+					login:
+						"Sites rejected the Codex OAuth login. Check the provider in Settings.",
 					authProvider: () => authorizeCodex(providers, api, context),
 					signal: context.abortSignal,
 				});
@@ -138,19 +104,19 @@ export default defineFacet((host) => {
 					return result(async () => {
 						const client = clientFor(api, context);
 						if (!Object.keys(args).length)
-							return documentation("index", client);
+							return documentation("index", readTopic, client);
 						context.abortSignal?.throwIfAborted();
-						if (!(api.env instanceof NodeExecutionEnv))
+						if (
+							!(api.env instanceof NodeExecutionEnv) ||
+							api.env.id !== "node:local"
+						)
 							throw new Error(
 								"ChatGPT Sites requires a local Node execution environment.",
 							);
-						return call(
-							args,
-							client,
-							api.env.cwd,
-							createNativeSitesProjectCapability(api.env),
-							context,
-						);
+						return call(args, client, api.env.cwd, {
+							run: gitForContext(api.env, context),
+							signal: context.abortSignal,
+						});
 					});
 				},
 			});
@@ -163,7 +129,7 @@ export default defineFacet((host) => {
 				outputLimits: { maxBytes: 16000, maxLines: Number.MAX_SAFE_INTEGER },
 				async execute(args, api, context) {
 					return result(() =>
-						documentation(args.topic, clientFor(api, context)),
+						documentation(args.topic, readTopic, clientFor(api, context)),
 					);
 				},
 			});

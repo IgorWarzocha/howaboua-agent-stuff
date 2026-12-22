@@ -1,18 +1,29 @@
 import { lstat, mkdir, mkdtemp, rename, rm, rmdir } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import type { RunGit } from "./native-git.ts";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { isRecord } from "./result.ts";
+
+export type RunGit = (
+	cwd: string,
+	args: string[],
+	env?: NodeJS.ProcessEnv,
+	signal?: AbortSignal,
+) => Promise<string>;
 
 const manifestPath = ".openai/hosting.json";
 
-interface GitOptions {
+export interface GitOptions {
 	run: RunGit;
 	env?: NodeJS.ProcessEnv | undefined;
 	signal?: AbortSignal | undefined;
 }
 
-function git(cwd: string, args: string[], options: GitOptions) {
+export function git(cwd: string, args: string[], options: GitOptions) {
+	options.signal?.throwIfAborted();
+	if (!isAbsolute(cwd))
+		throw new Error("Git working directory must be absolute");
 	return options.run(cwd, args, options.env, options.signal);
 }
+
 export function requireGitWorktreeEnvironment() {
 	if (
 		["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"].some(
@@ -164,6 +175,7 @@ async function sourceRemote(
 	const { url, branch, token } = parseCredential(credential);
 	const ref = `refs/heads/${branch}`;
 	await git(root, ["check-ref-format", ref], options).catch(() => {
+		options.signal?.throwIfAborted();
 		throw new Error("Sites returned an invalid source branch");
 	});
 	const rewritten = (
@@ -187,6 +199,29 @@ async function sourceRemote(
 		);
 	}
 
+	const { env, config } = await remoteConfig(root, url, token, options);
+	return {
+		url,
+		ref,
+		branch,
+		async run(args: string[]) {
+			options.signal?.throwIfAborted();
+			try {
+				return await git(root, [...config, ...args], { ...options, env });
+			} catch (error) {
+				if (!push) options.signal?.throwIfAborted();
+				throw sourceFailure(error, push, !!token);
+			}
+		},
+	};
+}
+
+async function remoteConfig(
+	root: string,
+	url: string,
+	token: string | undefined,
+	options: GitOptions,
+) {
 	const env: NodeJS.ProcessEnv = {
 		...(options.env ?? process.env),
 		GIT_TERMINAL_PROMPT: "0",
@@ -232,43 +267,36 @@ async function sourceRemote(
 		// An empty Git setting would bypass Work's authenticated HTTPS proxy.
 		config.push(`--config-env=http.${url}.proxy=HTTPS_PROXY`);
 	}
-	return {
-		url,
-		ref,
-		branch,
-		async run(args: string[]) {
-			try {
-				return await git(root, [...config, ...args], { ...options, env });
-			} catch (error) {
-				if (!push) options.signal?.throwIfAborted();
-				const stderr =
-					error instanceof Error && "stderr" in error
-						? String(error.stderr)
-						: "";
-				if (push && /non-fast-forward|fetch first/i.test(stderr)) {
-					throw new Error(
-						"Site source was not pushed. Reconcile remote changes and retry with a clean commit",
-					);
-				}
-				if (!push && /couldn't find remote ref/i.test(stderr)) {
-					throw new Error(
-						"No committed source was found on the Site's source branch",
-					);
-				}
-				if (push)
-					throw Object.assign(
-						new Error(
-							"Source push outcome is uncertain. Inspect remote state before another side effect",
-						),
-						{ code: "outcome_uncertain", topic: "version" },
-					);
-				const recovery = token
-					? "Retry to obtain fresh access, then check the Site's source access and network if it still fails"
-					: "Use an environment with authenticated access to the Site's source proxy";
-				throw new Error(`Could not fetch Site source. ${recovery}`);
-			}
-		},
-	};
+	return { env, config };
+}
+
+function sourceFailure(error: unknown, push: boolean, hasToken: boolean) {
+	const stderr =
+		error instanceof Error && "stderr" in error ? String(error.stderr) : "";
+	// Git writes porcelain ref rejections to stdout.
+	const stdout =
+		error instanceof Error && "stdout" in error ? String(error.stdout) : "";
+	if (push && /non-fast-forward|fetch first/i.test(`${stdout}\n${stderr}`)) {
+		return new Error(
+			"Site source was not pushed. Reconcile remote changes and retry with a clean commit",
+		);
+	}
+	if (!push && /couldn't find remote ref/i.test(stderr)) {
+		return new Error(
+			"No committed source was found on the Site's source branch",
+		);
+	}
+	if (push)
+		return Object.assign(
+			new Error(
+				"Source push outcome is uncertain. Inspect remote state before another side effect",
+			),
+			{ code: "outcome_uncertain", topic: "version" },
+		);
+	const recovery = hasToken
+		? "Retry to obtain fresh access, then check the Site's source access and network if it still fails"
+		: "Use an environment with authenticated access to the Site's source proxy";
+	return new Error(`Could not fetch Site source. ${recovery}`);
 }
 
 async function readGitConfig(
@@ -326,8 +354,4 @@ function parseCredential(credential: unknown) {
 		return { url: url.href, branch, token };
 	}
 	throw new Error("Sites returned unsupported source authentication");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
 }

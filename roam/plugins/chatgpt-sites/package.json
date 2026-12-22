@@ -24,7 +24,8 @@
     "*.ts",
     "*.tsx",
     "*.css",
-    "shared/*.ts",
+    "publication",
+    "shared/**/*.ts",
     "shared/docs.json",
     "CHANGELOG.md"
   ],

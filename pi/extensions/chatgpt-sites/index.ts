@@ -1,9 +1,10 @@
+import { readFile } from "node:fs/promises";
 import {
 	GUIDE_DESCRIPTION,
 	GUIDE_DISCOVERY,
 	SITES_DESCRIPTION,
 	SITES_DISCOVERY,
-} from "./src/shared/tool-copy.js";
+} from "./src/shared/tool-copy.ts";
 import {
 	defineTool,
 	type ExtensionAPI,
@@ -17,52 +18,23 @@ import {
 	str,
 	unknown,
 } from "@earendil-works/pi-schema";
-import { getSitesAuth } from "./src/auth.js";
-import { SitesClient } from "./src/client.js";
-import { call, documentation } from "./src/facade.js";
-import { boundedJson, redact } from "./src/shared/redact.js";
+import { getSitesAuth } from "./src/auth.ts";
+import { runGit } from "./src/git.ts";
+import { SitesClient } from "./src/shared/client.ts";
+import { call } from "./src/shared/facade.ts";
+import { documentation } from "./src/shared/documentation.ts";
+import { resultText } from "./src/shared/result.ts";
 
-async function result(run: () => Promise<unknown>) {
-	try {
-		const value = await run();
-		const text = typeof value === "string" ? value : boundedJson(value);
-		if (text.startsWith("{")) {
-			const parsed: unknown = JSON.parse(text);
-			if (
-				isRecord(parsed) &&
-				parsed["ok"] === false &&
-				isRecord(parsed["error"])
-			) {
-				const info = parsed["error"];
-				throw Object.assign(new Error(String(info["message"])), info);
-			}
-		}
-		return { content: [{ type: "text" as const, text }], details: undefined };
-	} catch (error) {
-		const info = error instanceof Error ? error : new Error(String(error));
-		throw new Error(
-			[
-				redact(info.message),
-				"topic" in info &&
-				info.topic &&
-				!info.message.includes("sites_documentation(")
-					? `See sites_documentation({topic:${JSON.stringify(info.topic)}})`
-					: undefined,
-				"termsUrl" in info && info.termsUrl
-					? `Terms: ${redact(info.termsUrl)}`
-					: undefined,
-				"details" in info && info.details
-					? boundedJson(info.details)
-					: undefined,
-			]
-				.filter(Boolean)
-				.join("\n"),
-		);
-	}
+function readTopic(topic: string) {
+	return readFile(
+		new URL("./src/shared/docs/" + topic + ".md", import.meta.url),
+		"utf8",
+	);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
+async function result(run: () => Promise<unknown>) {
+	const text = await resultText(run);
+	return { content: [{ type: "text" as const, text }], details: undefined };
 }
 
 const SitesParameters = obj(
@@ -79,7 +51,7 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 	let cachedClient: { key: string; client: SitesClient } | undefined;
 	let latestCtx: ExtensionContext | undefined;
 	const clearSessionClient = () => {
-		cachedClient?.client.reset();
+		cachedClient?.client.close();
 		cachedClient = undefined;
 		latestCtx = undefined;
 	};
@@ -98,6 +70,8 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 				return cachedClient.client;
 			}
 			const client = new SitesClient({
+				login:
+					"Sites rejected login. Ask the user to renew it with /login openai-codex (legacy OpenAI Codex).",
 				authProvider: () => getSitesAuth(latestCtx ?? ctx),
 				initialAuth: auth,
 				onAuth: (nextAuth) => {
@@ -137,8 +111,8 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 			const client = getSessionClient(ctx);
 			return result(() =>
 				Object.keys(args).length === 0
-					? documentation("index", client, signal)
-					: call(args, client, ctx.cwd, signal),
+					? documentation("index", readTopic, client, signal)
+					: call(args, client, ctx.cwd, { run: runGit, signal }),
 			);
 		},
 	});
@@ -155,7 +129,7 @@ export default async function sitesExtension(pi: ExtensionAPI) {
 			ctx,
 		) {
 			const client = getSessionClient(ctx);
-			return result(() => documentation(args.topic, client, signal));
+			return result(() => documentation(args.topic, readTopic, client, signal));
 		},
 	});
 	const tools = [sites, guide];

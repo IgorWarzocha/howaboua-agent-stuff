@@ -1,5 +1,4 @@
 import {
-	type FileHandle,
 	mkdir,
 	open,
 	readFile,
@@ -11,17 +10,21 @@ import {
 import { dirname, join, resolve } from "node:path";
 import {
 	git,
+	type GitOptions,
 	requireGitWorktreeEnvironment,
 	verifyCommitProject,
-} from "./source-git.js";
+} from "./source-git.ts";
+import { isRecord } from "./result.ts";
 
 export interface ProjectContext {
 	root: string;
 	manifestPath: string;
 }
+
 export async function projectContext(
 	projectDir: unknown,
-	cwd = process.cwd(),
+	cwd: string,
+	options: GitOptions,
 ): Promise<ProjectContext> {
 	if (projectDir && typeof projectDir !== "string")
 		throw new Error("project_dir must name a directory");
@@ -32,10 +35,13 @@ export async function projectContext(
 	const requestedStat = await stat(requested);
 	if (!requestedStat.isDirectory())
 		throw new Error("project_dir must name a directory");
-	let gitRoot;
+	let gitRoot: string | undefined;
 	try {
-		gitRoot = (await git(requested, ["rev-parse", "--show-toplevel"])).trim();
+		gitRoot = (
+			await git(requested, ["rev-parse", "--show-toplevel"], options)
+		).trim();
 	} catch {
+		options.signal?.throwIfAborted();
 		// Site creation can precede Git initialization.
 	}
 	if (projectDir && gitRoot && resolve(gitRoot) !== requested) {
@@ -50,25 +56,25 @@ export async function projectContext(
 export async function acquireHostingLock(context: ProjectContext) {
 	await mkdir(dirname(context.manifestPath), { recursive: true });
 	const lockPath = join(dirname(context.manifestPath), "hosting.lock");
-	let handle: FileHandle | undefined;
-	try {
-		handle = await open(lockPath, "wx", 0o600);
-		await handle.writeFile(`${process.pid}\n`);
-	} catch (error) {
-		await handle?.close();
-		if (error instanceof Error && "code" in error && error.code === "EEXIST") {
+	const handle = await open(lockPath, "wx", 0o600).catch((error: unknown) => {
+		if (error instanceof Error && "code" in error && error.code === "EEXIST")
 			throw new Error(`Another Sites operation holds ${lockPath}`);
+		throw error;
+	});
+	async function release() {
+		try {
+			await handle.close();
+		} finally {
+			await rm(lockPath, { force: true });
 		}
+	}
+	try {
+		await handle.writeFile(`${process.pid}\n`);
+		return release;
+	} catch (error) {
+		await release();
 		throw error;
 	}
-	const acquired = handle;
-	let released = false;
-	return async () => {
-		if (released) return;
-		released = true;
-		await acquired.close();
-		await rm(lockPath, { force: true });
-	};
 }
 
 export async function readHosting(
@@ -110,11 +116,10 @@ export async function persistProjectId(
 	await rename(temporary, context.manifestPath);
 }
 
-export async function resolveProjectId(
+export function resolveProjectId(
 	params: Record<string, unknown>,
-	context: ProjectContext,
+	manifest: Record<string, unknown>,
 ) {
-	const manifest = await readHosting(context);
 	const supplied = params["project_id"];
 	if (supplied !== undefined && typeof supplied !== "string") {
 		throw new Error("project_id must be a string");
@@ -136,16 +141,17 @@ export async function resolveProjectId(
 export async function inspectCleanCommit(
 	context: ProjectContext,
 	projectId: string,
-	signal?: AbortSignal,
+	options: GitOptions,
 ) {
 	requireGitWorktreeEnvironment();
-	const options = { signal };
+
 	let root: string;
 	try {
 		root = (
 			await git(context.root, ["rev-parse", "--show-toplevel"], options)
 		).trim();
 	} catch {
+		options.signal?.throwIfAborted();
 		throw new Error("Source save requires a Git repository");
 	}
 	const status = await git(
@@ -162,8 +168,4 @@ export async function inspectCleanCommit(
 		throw new Error("Could not resolve the current Git commit");
 	await verifyCommitProject(root, commitSha, projectId, options);
 	return { root, commitSha };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
 }

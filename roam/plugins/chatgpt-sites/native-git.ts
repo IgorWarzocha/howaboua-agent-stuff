@@ -1,22 +1,12 @@
-import { isAbsolute } from "node:path";
+import type { RunGit } from "./shared/source-git.ts";
 import type { Context } from "@earendil-works/pi-roam/v1";
-
 import type { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-
-export type RunGit = (
-	cwd: string,
-	args: string[],
-	env?: NodeJS.ProcessEnv,
-	signal?: AbortSignal,
-) => Promise<string>;
 
 export function gitForContext(
 	environment: NodeExecutionEnv,
 	context: Context,
 ): RunGit {
 	return async (cwd, args, env = process.env) => {
-		if (!isAbsolute(cwd))
-			throw new Error("Git working directory must be absolute");
 		let stdout = "";
 		let stderr = "";
 		let bytes = 0;
@@ -47,7 +37,8 @@ export function gitForContext(
 			if (result.exitCode !== 0)
 				throw Object.assign(new Error("Git command failed"), {
 					code: result.exitCode,
-					stderr: stderr.slice(0, 2000),
+					stderr,
+					stdout,
 				});
 			return stdout;
 		} catch (error) {

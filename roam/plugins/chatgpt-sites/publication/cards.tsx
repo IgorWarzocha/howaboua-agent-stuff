@@ -7,9 +7,9 @@ import {
 	type CardCall,
 	type Label,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { SITES_TOOL, DOCUMENTATION_TOOL } from "./contract.ts";
-import { messages } from "./messages.ts";
-import { publication, checkedPublication } from "./publication.ts";
+import { SITES_TOOL, DOCUMENTATION_TOOL } from "../contract.ts";
+import { messages } from "../messages.ts";
+import { publication, checkedPublication } from "./metadata.ts";
 
 function result(call: ToolCall) {
 	if (call.status !== "done") return;

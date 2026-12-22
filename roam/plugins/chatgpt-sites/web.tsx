@@ -14,7 +14,7 @@ import {
 import { SitesSettingsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-import { registerCards } from "./cards.tsx";
+import { registerCards } from "./publication/cards.tsx";
 
 export default defineFacet((_host, self) => {
 	registerCards(self);

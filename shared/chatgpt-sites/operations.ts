@@ -1,3 +1,13 @@
+export const openSchema = {
+	type: "object",
+	properties: {
+		project_id: { type: "string" },
+		project_dir: { type: "string" },
+	},
+	required: ["project_id", "project_dir"],
+	additionalProperties: false,
+};
+
 interface Operation {
 	tool: string;
 	topic: string;
