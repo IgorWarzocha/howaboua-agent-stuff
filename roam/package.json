@@ -22,7 +22,7 @@
     "sync:shared": "bun run --filter './plugins/*' sync:shared",
     "check": "bun run lint:root && bun run --filter './plugins/*' check && bun run knip",
     "pack:dry": "bun run --filter './plugins/*' pack:dry",
-    "lint:root": "oxfmt --check '*.json' 'scripts/*.mjs' && oxlint --type-aware scripts"
+    "lint:root": "oxfmt --check '*.json' 'scripts/*.{mjs,ts}' && oxlint --type-aware scripts"
   },
   "devDependencies": {
     "js-tiktoken": "1.0.21"

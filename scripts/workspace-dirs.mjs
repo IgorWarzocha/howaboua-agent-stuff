@@ -1,5 +1,6 @@
 import { globSync, readFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
+import { sharedSources } from "./shared-sources.mjs";
 
 export function listWorkspaceDirs(root) {
 	const { workspaces } = JSON.parse(
@@ -21,11 +22,6 @@ export function listChangedWorkspaceDirs(root, files) {
 	const roamChecks = files.some(
 		(file) => file.startsWith("roam/") && !file.startsWith("roam/plugins/"),
 	);
-	const shared = new Set(
-		files
-			.filter((file) => file.startsWith("shared/"))
-			.map((file) => file.split("/")[1]),
-	);
 	const presentation = files.includes(
 		"roam/plugins/codex-conversion/tool-presentation.ts",
 	);
@@ -33,8 +29,18 @@ export function listChangedWorkspaceDirs(root, files) {
 		if (files.some((file) => file.startsWith(dir + "/"))) return true;
 		const roam = dir.startsWith("roam/plugins/");
 		if (roam && roamChecks) return true;
-		if (!roam && !dir.startsWith("pi/extensions/")) return false;
-		if (shared.has(dir.split("/")[2])) return true;
+		if (
+			dir === "roam/plugins/codex-provider" &&
+			files.some(
+				(file) =>
+					file.startsWith("pi/extensions/codex-provider/src/") ||
+					file.startsWith("pi/extensions/codex-wire/src/"),
+			)
+		)
+			return true;
+		for (const source of sharedSources.get(dir)?.keys() ?? []) {
+			if (files.some((file) => file.startsWith(source + "/"))) return true;
+		}
 		if (!presentation || !roam) return false;
 		// Opt-in plugins also ship PCC's registry contract in their generated copy.
 		const pkg = JSON.parse(

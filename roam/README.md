@@ -35,7 +35,11 @@ The root lockfile pins the npm SDK for both hosts. The checks run the Roam plugi
 
 ## Change logic used by both hosts
 
-Edit `shared/<name>/` at the repository root. Keep host APIs, storage and UI in their respective packages. Run `bun run sync:shared` at the root to refresh both copies after an edit. Installation, package checks and packing also refresh them.
+Edit `shared/<name>/` at the repository root for logic shared by one pair. Keep host APIs, storage and UI in their respective packages. Group related host code in subdirectories; only the entry points need to match the plugin manifest.
+
+[The source map](../scripts/shared-sources.mjs) lists every consumer. For example, Web Run and Imagegen both use `shared/codex-http/` on both hosts. Comms and the Codex provider bundle helpers from `shared/agent-comms-core/` and `shared/codex-audio/` respectively, without installing the terminal packages.
+
+Run `bun run sync:shared` at the root to refresh all consumers after an edit. Installation, package checks and packing also refresh them.
 
 Treat `pi/extensions/<name>/src/shared/` and `roam/plugins/<name>/shared/` as generated for these pairs. Both packages ship independently, with no imports back into the checkout.
 

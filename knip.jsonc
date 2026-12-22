@@ -5,11 +5,21 @@
 	"preprocessor": "./scripts/knip-shared.mjs",
 	"workspaces": {
 		"roam": {
-			"entry": ["scripts/*.mjs"],
-			"project": ["scripts/**/*.mjs"],
+			"entry": ["scripts/*.mjs", "scripts/codex-transport.ts"],
+			"project": ["scripts/**/*.{mjs,ts}"],
 		},
 		"roam/plugins/*": {
 			"entry": ["plugin.ts", "server.ts", "worker.ts", "web.tsx"],
+			"project": ["**/*.{ts,tsx,mjs}"],
+		},
+		"roam/plugins/codex-provider": {
+			"entry": [
+				"plugin.ts",
+				"server.ts",
+				"worker.ts",
+				"web.tsx",
+				"scripts/worker-runtime.mjs",
+			],
 			"project": ["**/*.{ts,tsx}"],
 		},
 		"mcp/comms/core": {

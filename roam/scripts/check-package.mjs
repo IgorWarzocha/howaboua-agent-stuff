@@ -14,7 +14,7 @@ if (plugin.version !== packed.version)
 	throw new Error("plugin.json and package.json versions differ");
 const files = new Set(packed.files.map(({ path }) => path));
 const sources = globSync(
-	["**/*.{ts,tsx,css}", "shared/**/*.json", "**/LICENSE"],
+	["**/*.{ts,tsx,css}", "shared/**/*.{js,json}", "**/LICENSE"],
 	{
 		exclude: ["node_modules/**"],
 	},
