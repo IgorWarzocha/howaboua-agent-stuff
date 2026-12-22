@@ -3,3 +3,4 @@
 ---
 
 - Load nested `AGENTS.md` guidance as the agent reaches each directory without repeating instructions already in context.
+- Follow literal paths in successful shell commands and PCC traces without evaluating shell expressions or scanning command output.

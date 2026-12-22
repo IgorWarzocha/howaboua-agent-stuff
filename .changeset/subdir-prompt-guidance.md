@@ -2,4 +2,5 @@
 "@howaboua/pi-subdir-agents": patch
 ---
 
-Skip guidance Pi already loaded from global and ancestor files, including symlink aliases. Deliver new or changed nested guidance once per file.
+- Skip guidance Pi already loaded from global and ancestor files, including symlink aliases. Deliver new or changed nested guidance once per file.
+- Find guidance for literal paths such as `ls src` without mistaking shell comments, option values or redirected output for paths to read.

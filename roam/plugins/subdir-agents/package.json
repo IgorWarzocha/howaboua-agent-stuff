@@ -25,6 +25,7 @@
     "*.ts",
     "*.tsx",
     "*.css",
+    "shared",
     "CHANGELOG.md"
   ],
   "engines": {
@@ -44,11 +45,13 @@
   "scripts": {
     "format": "oxfmt --write '**/*.{mjs,ts,tsx,json,css}'",
     "format:check": "oxfmt --check '**/*.{mjs,ts,tsx,json,css}'",
-    "lint": "bun run format:check && oxlint --type-aware .",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
     "typecheck": "tsrs --noEmit --fast",
     "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
-    "check": "bun run lint && bun run typecheck && bun run check:plugin",
-    "pack:dry": "bun pm pack --ignore-scripts --dry-run"
+    "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
+    "prepack": "bun run sync:shared",
+    "pack:dry": "bun pm pack --dry-run"
   },
   "publishConfig": {
     "access": "public"

@@ -18,7 +18,8 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { NestedAgentsMdSettingsKind } from "./contract.ts";
-import { commandTargets, shellTargets } from "./shell.ts";
+import { shellDiscovery } from "./shared/shell-commands.ts";
+import { pccShellTargets } from "./shell.ts";
 import { nestedAgentsPlugin } from "./plugin.ts";
 
 type Revisions = Record<string, Record<string, string>>;
@@ -164,9 +165,9 @@ export default defineFacet((host, self) => {
 						const env = await open.env(location, context);
 						if (!env) return;
 						const targets = shell
-							? shellTargets(result.details, env)
+							? pccShellTargets(result.details, env)
 							: command
-								? commandTargets(command, env.cwd)
+								? shellDiscovery(command, env.cwd).targets
 								: direct;
 						const discovered = [...(nested?.files ?? [])];
 						if (typeof targets === "string" ? targets.length : targets.size)

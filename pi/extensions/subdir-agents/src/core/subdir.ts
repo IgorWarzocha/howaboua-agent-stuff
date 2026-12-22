@@ -13,12 +13,7 @@ import { appendAgentsContext } from "./subdir/appendix.js";
 import { collectBranchFingerprints } from "./subdir/branch-state.js";
 import { fingerprint, mergePersistedContextDetails } from "./subdir/details.js";
 import { resolvePath } from "./subdir/paths.js";
-import {
-	isContentSearchShellCommand,
-	isDiscoveryShellCommand,
-	shellOutputBase,
-	shellTargets,
-} from "./subdir/shell-targets.js";
+import { shellDiscovery } from "../shared/shell-commands.ts";
 import {
 	codeModeDiscoveryEvents,
 	type DiscoveryEvent,
@@ -74,39 +69,30 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 			.find((value): value is string => typeof value === "string");
 		const eventCwd =
 			workdir !== undefined ? resolvePath(workdir, currentCwd) : currentCwd;
-		const shellInput =
-			typeof event.input["command"] === "string"
-				? event.input["command"]
-				: typeof event.input["cmd"] === "string"
-					? event.input["cmd"]
-					: undefined;
-		const isShell =
-			event.toolName === "bash" ||
-			event.toolName === "exec" ||
-			event.toolName === "exec_command" ||
-			event.toolName === "shell";
-		if (!isRead && !isShell && !isPathDiscoveryTool) return [];
-		const pathInput = event.input["path"] as string | undefined;
-		const isDiscoveryShell =
-			isShell &&
-			typeof shellInput === "string" &&
-			isDiscoveryShellCommand(shellInput);
-		if (!isRead && !isPathDiscoveryTool && !isDiscoveryShell) return [];
-
-		if (isRead)
-			return pathInput ? [resolvePath(pathInput, eventCwd)] : [eventCwd];
-		if (isPathDiscoveryTool) {
-			const base = pathInput ? resolvePath(pathInput, eventCwd) : eventCwd;
+		if (isRead || isPathDiscoveryTool) {
+			const value = event.input["path"];
+			const base =
+				typeof value === "string" && value
+					? resolvePath(value, eventCwd)
+					: eventCwd;
 			return event.toolName === "grep"
 				? [base, ...pathsFromToolText(event.content, base, knownFiles)]
 				: [base];
 		}
-		if (!shellInput) return [];
-		const base = shellOutputBase(shellInput, eventCwd);
-		const outputPaths = isContentSearchShellCommand(shellInput)
-			? pathsFromToolText(event.content, base, knownFiles)
-			: [];
-		return [...shellTargets(shellInput, eventCwd), ...outputPaths];
+		if (!["bash", "exec", "exec_command", "shell"].includes(event.toolName))
+			return [];
+		const command =
+			typeof event.input["command"] === "string"
+				? event.input["command"]
+				: event.input["cmd"];
+		if (typeof command !== "string") return [];
+		const { targets, searchBase } = shellDiscovery(command, eventCwd);
+		const paths = Array.from(targets, (target) =>
+			resolvePath(target, eventCwd),
+		).filter(fs.existsSync);
+		if (searchBase)
+			paths.push(...pathsFromToolText(event.content, searchBase, knownFiles));
+		return paths;
 	}
 
 	function pathsFromToolText(
