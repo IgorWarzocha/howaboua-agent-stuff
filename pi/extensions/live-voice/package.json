@@ -63,7 +63,7 @@
     "build:openai-voice-helper": "node scripts/build-openai-voice-helper.mjs",
     "build:grok-audio-helper": "node scripts/build-grok-audio-helper.mjs",
     "build:host-settings": "bun build ./src/host-settings.ts --target=node --outfile=./dist/host-settings.js",
-    "prepare": "bun run build:host-settings",
+    "prepare": "bun run sync:shared && bun run build:host-settings",
     "prepack": "bun run check && bun run build:host-settings",
     "pack:dry": "npm pack --dry-run"
   },
