@@ -6,6 +6,8 @@ import {
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	pageHold,
+	Components,
+	componentOf,
 	command,
 	thingPage,
 	ForumIcon,
@@ -24,11 +26,16 @@ import { voicePlugin } from "./plugin.ts";
 import { VoiceSettingsPage } from "./settings/page.tsx";
 import { messages as settingsMessages } from "./settings/messages.ts";
 import { commands, messages } from "./ui/commands.ts";
-import { CallBar, useCalling } from "./ui/call.tsx";
+import { RailFootView } from "@earendil-works/pi-roam/v1/web/coding";
+import { VoiceRailFoot } from "./ui/rail-foot.tsx";
+import { CallLifetime, useCalling } from "./ui/call.tsx";
 import { VoiceControls } from "./ui/controls.tsx";
 
 export default defineFacet((_host, self) => {
-	pageHold(self, CallBar);
+	pageHold(self, CallLifetime);
+	self.contribute(Components, [
+		componentOf(RailFootView, VoiceRailFoot, { replaces: true }),
+	]);
 	thingPage(self, VoiceSettingsKind, {
 		title: settingsMessages.message("title"),
 		icon: ForumIcon,

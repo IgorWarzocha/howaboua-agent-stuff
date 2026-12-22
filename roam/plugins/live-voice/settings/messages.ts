@@ -14,9 +14,20 @@ export const messages = voicePlugin.messages(
 			push: "Hold to dictate",
 			toggle: "Press to start and stop",
 			systemPrompt: "Voice system prompt",
-			systemPromptNote:
-				"Give the voice assistant extra instructions for calls. Dictation does not use them.",
-			promptTooLong: "Use up to 32,000 characters.",
+			general: "General",
+			restore: "Restore default",
+			schema: (provider: string, version: number) =>
+				provider +
+				" · Schema " +
+				version +
+				". Edit the instructions sent on each call. HTML comments are not sent to voice.",
+			outdated: (version: number) =>
+				"Your prompt uses schema " +
+				version +
+				". Review it against the current default before saving. Restoring the default only changes this draft.",
+			speakProgress: "Speak reasoning summaries",
+			speakProgressNote:
+				"When Pi uses tools, share provider summaries with voice for short spoken progress updates.",
 			contextModel: "Context summary model",
 			contextNote:
 				"Calls share a summary and live conversation updates with the voice provider. Choose Off to share only answers to spoken requests.",

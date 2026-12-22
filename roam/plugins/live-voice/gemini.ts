@@ -1,7 +1,6 @@
 import type { VoiceContext, VoiceSession } from "./provider.ts";
 import { geminiInputTranscription } from "./settings.ts";
 import { GeminiCall } from "./shared/gemini/call.ts";
-import { PI_CALL_INSTRUCTIONS } from "./shared/gemini/conversation-context.ts";
 
 export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 	const {
@@ -39,9 +38,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 	try {
 		await call.connect(ctx.auth.token, signal, {
 			refreshKey: async () => (await ctx.refreshAuth()).token,
-			instructions: [PI_CALL_INSTRUCTIONS, ctx.instructions]
-				.filter(Boolean)
-				.join("\n\n"),
+			instructions: ctx.instructions,
 			context: ctx.context,
 			inputAudioTranscription: geminiInputTranscription(gemini, "conversation"),
 			delegate: (request) => ctx.delegate(request),
@@ -61,6 +58,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 			if (next && !muted) call.pauseAudio();
 			muted = next;
 		},
+		speakProgress: (text) => call.context(text, true),
 		background: (text) => call.background(text),
 		outcome: (text) => call.outcome(text),
 		close,

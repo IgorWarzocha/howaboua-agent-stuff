@@ -1,4 +1,11 @@
-import { copyFileSync, cpSync, rmSync, statSync } from "node:fs";
+import {
+	copyFileSync,
+	cpSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import {
 	sharedSources,
@@ -32,6 +39,22 @@ for (const [source, folder] of sources) {
 		force: false,
 		errorOnExist: true,
 	});
+}
+// Bundle the same versioned Markdown the terminal seeds. Web facets cannot read files.
+if (workspace === "roam/plugins/live-voice") {
+	const template = readFileSync(
+		join(
+			root,
+			"pi/extensions/live-voice/src/providers/openai/REALTIME-SYSTEM-PROMPT.md",
+		),
+		"utf8",
+	);
+	writeFileSync(
+		join(target, "openai/template.ts"),
+		"export const CODEX_VOICE_TEMPLATE =\n\t" +
+			JSON.stringify(template) +
+			";\n",
+	);
 }
 if (extra === "pcc-tools") {
 	copyFileSync(

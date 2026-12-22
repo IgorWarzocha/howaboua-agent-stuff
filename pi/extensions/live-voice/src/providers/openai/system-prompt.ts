@@ -1,3 +1,7 @@
+import {
+	CONNECTED_PI_RUNTIME_CONTRACT,
+	readCodexVoicePromptSchemaVersion,
+} from "../../voice-core/openai/system-prompt.ts";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,12 +17,7 @@ import {
 const REALTIME_SYSTEM_PROMPT_CHANGELOG_BASENAME =
 	"REALTIME-SYSTEM-PROMPT-CHANGELOG.md";
 
-const CODEX_VOICE_PROMPT_VERSION_PATTERN =
-	/^\ufeff?<!-- codex-voice-prompt-version: (\d+) -->[ \t]*\r?$/gm;
 const PACKAGED_VOICE_DIR = dirname(fileURLToPath(import.meta.url));
-const CONNECTED_PI_RUNTIME_CONTRACT = `## Connected Pi runtime
-
-You have a connected Pi agent with the active session's tools and environment. Delegate requests that require tools or actions or depend on current, external, project, or session facts not already present in the conversation. Keep self-contained conversation and reasoning in voice when no unavailable state or action is required. Never claim tools or host access are unavailable; delegate and use Pi's result.`;
 
 export interface CodexVoiceSystemPromptStatus {
 	created: boolean;
@@ -84,11 +83,4 @@ export function loadCodexVoiceSystemPrompt(
 	return projectPrompt
 		? `${connectedPrompt}\n\n# Project level instructions\n\n${projectPrompt}`
 		: connectedPrompt;
-}
-
-function readCodexVoicePromptSchemaVersion(source: string): number | undefined {
-	const matches = [...source.matchAll(CODEX_VOICE_PROMPT_VERSION_PATTERN)];
-	if (matches.length !== 1) return undefined;
-	const version = Number(matches[0]?.[1]);
-	return Number.isSafeInteger(version) ? version : undefined;
 }

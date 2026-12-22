@@ -1,13 +1,10 @@
 import type { VoiceContext, VoiceSession } from "./provider.ts";
-import { VOICE_PROMPT } from "./shared/grok/prompt.ts";
 import { GrokSession } from "./shared/grok/session.ts";
 
 export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 	ctx.signal.throwIfAborted();
 	const config = ctx.settings.grok;
-	const instructions = [VOICE_PROMPT, ctx.instructions]
-		.filter(Boolean)
-		.join("\n\n");
+	const { instructions } = ctx;
 	const closed = new AbortController();
 	let muted = false;
 	let busy = false;
@@ -140,6 +137,7 @@ export async function start(ctx: VoiceContext): Promise<VoiceSession> {
 			busy = value;
 			session.setPiBusy(value);
 		},
+		speakProgress: (text) => update(text, true),
 		background: (text) => update(text, false),
 		outcome: (text) => update(text, true),
 		close,

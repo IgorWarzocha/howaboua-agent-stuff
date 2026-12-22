@@ -19,6 +19,7 @@ export type VoiceSession = {
 	audio: (pcm: Buffer) => void;
 	data?: (data: string) => void;
 	mute?: (muted: boolean) => void;
+	speakProgress?: (text: string) => void;
 	background?: (text: string) => void;
 	outcome?: (text: string, delegationId?: string) => void;
 	busy?: (busy: boolean) => void;

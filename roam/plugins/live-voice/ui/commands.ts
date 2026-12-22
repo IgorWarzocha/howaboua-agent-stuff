@@ -9,6 +9,13 @@ import { voicePlugin } from "../plugin.ts";
 export const messages = voicePlugin.messages(
 	{
 		en: {
+			home: "Home",
+			collapse: "Collapse sidebar",
+			expand: "Expand sidebar",
+			settings: "Settings",
+			none: "Hide things",
+			content: "Show content",
+			all: "Show all things",
 			voice: "Start or end a voice call",
 			dictation: "Start or finish dictation",
 			mute: "Mute or unmute the microphone",

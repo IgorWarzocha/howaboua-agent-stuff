@@ -2,6 +2,7 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ChoiceRow,
+	SwitchRow,
 	EditIcon,
 	ErrorLine,
 	PickRow,
@@ -25,7 +26,7 @@ export function ContextRows({
 	codexDefault,
 	workspace,
 	readOnly,
-	value: { model, reasoning },
+	value: { model, reasoning, forwardReasoningSummaries },
 	save,
 }: SettingsRows<VoiceSettings["context"]> & {
 	workspace: WorkspaceId;
@@ -79,6 +80,15 @@ export function ContextRows({
 				}))}
 				value={reasoning}
 				{...(!readOnly && { onPick: (reasoning) => void save({ reasoning }) })}
+			/>
+			<SwitchRow
+				label={t("speakProgress")}
+				description={t("speakProgressNote")}
+				checked={forwardReasoningSummaries ?? true}
+				disabled={readOnly || model === "off"}
+				onChange={(forwardReasoningSummaries) =>
+					void save({ forwardReasoningSummaries })
+				}
 			/>
 			{!readOnly && open && (
 				<RowSheet

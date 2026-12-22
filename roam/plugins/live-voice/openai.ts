@@ -73,7 +73,10 @@ function conversation(
 	let closed = false;
 	let farewell: ReturnType<typeof setTimeout> | undefined;
 	let apiStartup: ReturnType<typeof setTimeout> | undefined;
-	const pendingBackground: string[] = [];
+	const pendingUpdates: {
+		text: string;
+		channel: "commentary" | "speakable";
+	}[] = [];
 	const active = () => !closed && !signal.aborted;
 	const peer: TurnPeer = {
 		sendData(message) {
@@ -132,10 +135,10 @@ function conversation(
 			sendRealtimeContext(peer.sendData, initial);
 		turns.sendContext({ type: "session" }, "speakable", greeting);
 	}
-	function background(text: string) {
+	function update(text: string, channel: "commentary" | "speakable") {
 		if (!active() || farewell) return;
-		if (apiStartup) pendingBackground.push(text);
-		else turns.sendContext({ type: "session" }, "commentary", text);
+		if (apiStartup) pendingUpdates.push({ text, channel });
+		else turns.sendContext({ type: "session" }, channel, text);
 	}
 	function outcome(text: string, delegationId?: string) {
 		if (!active() || farewell) return;
@@ -159,7 +162,8 @@ function conversation(
 				clearTimeout(apiStartup);
 				apiStartup = undefined;
 				turns.sendInstructions(greeting);
-				for (const text of pendingBackground.splice(0)) background(text);
+				for (const { text, channel } of pendingUpdates.splice(0))
+					update(text, channel);
 			}
 		}
 		if (kind === "interrupt" && turns instanceof PublicRealtimeTurns) {
@@ -186,5 +190,12 @@ function conversation(
 		turns.drainConversation();
 	}
 	signal.addEventListener("abort", close, { once: true });
-	return { audio() {}, data, background, outcome, close };
+	return {
+		audio() {},
+		data,
+		background: (text) => update(text, "commentary"),
+		speakProgress: (text) => update(text, "speakable"),
+		outcome,
+		close,
+	};
 }

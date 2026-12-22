@@ -6,7 +6,7 @@
 	"description": "Talk to Pi or dictate into the composer with OpenAI, Grok or Gemini.",
 	"icon": "forum",
 	"requires": [
-		"pi.chrome",
+		"pi.coding",
 		"pi.harness",
 		"pi.sessions",
 		"pi.transcript",

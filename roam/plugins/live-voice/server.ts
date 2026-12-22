@@ -1,5 +1,6 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { promptInstructions } from "./prompt.ts";
 import { VoiceSettingsKind } from "./contract.ts";
 import { audioWorkletPath, voicePlugin } from "./plugin.ts";
 import { LAN_VOICE_AUDIO_WORKLET } from "./shared/browser/audio-worklet.ts";
@@ -26,6 +27,8 @@ export default defineFacet((host, self) => {
 				settings: () => config.value,
 				setSettings: async (input, ctx) => {
 					const saved = normalizeVoiceSettings(input);
+					for (const value of Object.values(saved.prompts ?? {}))
+						if (value) promptInstructions(value.text);
 					await config.update(() => saved, ctx);
 					return saved;
 				},

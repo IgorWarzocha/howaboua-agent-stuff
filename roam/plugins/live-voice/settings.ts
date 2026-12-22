@@ -6,6 +6,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	type Static,
 	str,
 	union,
@@ -37,11 +38,18 @@ const id = str({
 	max: 512,
 	pattern: String.raw`^[^\s\p{Cc}](?:[^\p{Cc}]*[^\s\p{Cc}])?$`,
 });
+const prompt = opt(
+	nullable(
+		obj({ version: int({ min: 1 }), text: str({ min: 1, max: 40000 }) }),
+	),
+);
 const ms = nullable(int({ min: 0, max: 2_147_483_647 }));
 export const schema = obj({
 	provider: oneOf(...VOICE_PROVIDERS),
 	systemPrompt: str({ max: 32000 }),
+	prompts: opt(obj({ openai: prompt, grok: prompt, gemini: prompt })),
 	context: obj({
+		forwardReasoningSummaries: opt(bool()),
 		model: union([
 			oneOf("current", "off"),
 			obj({
@@ -108,6 +116,8 @@ function createDefaultVoiceSettings(): VoiceSettings {
 		systemPrompt: "",
 		context: {
 			model: "current",
+			forwardReasoningSummaries:
+				DEFAULT_VOICE_CONTEXT_SECTION.forwardReasoningSummaries,
 			reasoning: DEFAULT_VOICE_CONTEXT_SECTION.reasoning,
 		},
 		dictationMode: "push",
@@ -145,7 +155,7 @@ export function normalizeVoiceSettings(value: VoiceSettings): VoiceSettings {
 			throw new Error("Enter a language code such as en-GB or leave it blank.");
 		}
 	}
-	if (JSON.stringify(value).length > 131072)
+	if (JSON.stringify(value).length > 262144)
 		throw new Error(
 			"Shorten the voice prompt or custom vocabulary before saving.",
 		);

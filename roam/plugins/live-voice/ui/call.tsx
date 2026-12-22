@@ -10,7 +10,6 @@ import {
 	useMessages,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
-import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import type {
 	VoiceChannel,
@@ -116,12 +115,10 @@ function silence() {
 function stop() {
 	end();
 }
-export function CallBar() {
+export function CallLifetime() {
 	const call = useSyncExternalStore(subscribe, () => state);
 	const connection = useRegistry(PageConnection);
 	const { t } = useMessages(messages);
-	const voiceKey = useCommandKeys(commands.voice);
-	const muteKey = useCommandKeys(commands.mute);
 	const live = typeof call === "object" ? call : undefined;
 	useCommand(commands.voice, live ? stop : undefined);
 	useCommand(commands.mute, live?.ready ? mute : undefined);
@@ -129,74 +126,77 @@ export function CallBar() {
 	useLayoutEffect(() => {
 		if (connection !== "connected" && current()) end(t("lost"));
 	}, [connection, t]);
+	return null;
+}
+export function CallControls() {
+	const call = useSyncExternalStore(subscribe, () => state);
+	const { t } = useMessages(messages);
+	const voiceKey = useCommandKeys(commands.voice);
+	const muteKey = useCommandKeys(commands.mute);
 	if (!call) return null;
 	if (typeof call === "string")
 		return (
-			<TitleBarItem>
-				<div className={styles["bar"]}>
-					<span className={styles["callDetail"]} title={call}>
-						<ErrorLine text={call} />
-					</span>
-					<VoiceButton label={t("dismiss")} onClick={stop}>
-						<CloseIcon />
-					</VoiceButton>
-				</div>
-			</TitleBarItem>
+			<div className={styles["bar"]}>
+				<span className={styles["callDetail"]} title={call}>
+					<ErrorLine text={call} />
+				</span>
+				<VoiceButton density="compact" label={t("dismiss")} onClick={stop}>
+					<CloseIcon />
+				</VoiceButton>
+			</div>
 		);
 	const { muted, silenced, paused, notice, tasks, ready, handle } = call;
 	const detail = notice || (tasks ? t("working", tasks) : "");
 	const status = t(!ready ? "connecting" : muted ? "muted" : "live");
 	return (
-		<TitleBarItem>
-			<div className={styles["bar"]}>
-				{detail && (
-					<output title={detail} className={styles["callDetail"]}>
-						{detail}
-					</output>
-				)}
-				<output
-					className={styles["indicator"]}
-					data-state={!ready ? "connecting" : muted ? "muted" : "call"}
-					aria-label={status}
-					title={status}
-				/>
-				{paused && (
-					<VoiceButton
-						label={t("resume")}
-						semantic="information"
-						onClick={() => handle.resume()}
-					>
-						<AudioIcon kind="resume" />
-					</VoiceButton>
-				)}
-				{ready && (
-					<>
-						<VoiceButton
-							label={t(muted ? "unmuteMic" : "muteMic")}
-							shortcut={muteKey}
-							aria-pressed={muted}
-							onClick={mute}
-						>
-							<AudioIcon kind="mic" off={muted} />
-						</VoiceButton>
-						<VoiceButton
-							label={t(silenced ? "sound" : "silence")}
-							aria-pressed={silenced}
-							onClick={silence}
-						>
-							<AudioIcon kind="speaker" off={silenced} />
-						</VoiceButton>
-					</>
-				)}
+		<div className={styles["bar"]}>
+			<output
+				className={styles["indicator"]}
+				data-state={!ready ? "connecting" : muted ? "muted" : "call"}
+				aria-label={detail || status}
+				title={detail || status}
+				data-working={tasks > 0}
+			/>
+			{paused && (
 				<VoiceButton
-					label={t("stop")}
-					semantic="negative"
-					shortcut={voiceKey}
-					onClick={stop}
+					density="compact"
+					label={t("resume")}
+					semantic="information"
+					onClick={() => handle.resume()}
 				>
-					<StopCircleIcon />
+					<AudioIcon kind="resume" />
 				</VoiceButton>
-			</div>
-		</TitleBarItem>
+			)}
+			{ready && (
+				<>
+					<VoiceButton
+						density="compact"
+						label={t(muted ? "unmuteMic" : "muteMic")}
+						shortcut={muteKey}
+						aria-pressed={muted}
+						onClick={mute}
+					>
+						<AudioIcon kind="mic" off={muted} />
+					</VoiceButton>
+					<VoiceButton
+						density="compact"
+						label={t(silenced ? "sound" : "silence")}
+						aria-pressed={silenced}
+						onClick={silence}
+					>
+						<AudioIcon kind="speaker" off={silenced} />
+					</VoiceButton>
+				</>
+			)}
+			<VoiceButton
+				density="compact"
+				label={t("stop")}
+				semantic="negative"
+				shortcut={voiceKey}
+				onClick={stop}
+			>
+				<StopCircleIcon />
+			</VoiceButton>
+		</div>
 	);
 }
