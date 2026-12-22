@@ -38,11 +38,7 @@ export function cellResult(
 ) {
 	const { text, output, codexAudio } = cell.outputs.take(
 		allowAudio,
-		!finished
-			? "Still running (" + cell.id + "). Call wait."
-			: cell.error
-				? "Error: " + cell.error
-				: undefined,
+		!finished ? "Still running (" + cell.id + "). Call wait." : cell.error,
 	);
 	return {
 		output,

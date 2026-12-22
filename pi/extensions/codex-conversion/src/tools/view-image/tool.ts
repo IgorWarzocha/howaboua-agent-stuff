@@ -137,8 +137,10 @@ export function createViewImageTool(
 	return {
 		name: "view_image",
 		label: "view_image",
-		description: "View image",
-		...(options.promptSnippet === false ? {} : { promptSnippet: "View image" }),
+		description: "Inspect a local image",
+		...(options.promptSnippet === false
+			? {}
+			: { promptSnippet: "Inspect a local image" }),
 		parameters: VIEW_IMAGE_PARAMETERS,
 		prepareArguments: prepareViewImageArguments,
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {

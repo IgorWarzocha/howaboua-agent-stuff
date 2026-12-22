@@ -1,7 +1,11 @@
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/pi-roam/v1";
 import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import type { Runtime } from "psychoscript";
-import type { NotebookRequest, NotebookResult } from "./notebook-actions.ts";
+import type {
+	NotebookCaller,
+	NotebookRequest,
+	NotebookResult,
+} from "./notebook-actions.ts";
 import type { NotebookToolResponse } from "./notebook-client.ts";
 import {
 	attach,
@@ -20,7 +24,7 @@ export type NotebookResponse = {
 export interface NotebookEngine {
 	control(
 		request: NotebookRequest,
-		api: ToolExecutionApi,
+		api: NotebookCaller,
 		context: Context,
 	): Promise<NotebookResult>;
 	snapshot(): Promise<string>;
@@ -64,7 +68,7 @@ export function createNamedNotebook(
 		if (closed) throw new Error("Notebook is closed");
 	}
 	const engine = () => active?.engine ?? ordinary;
-	async function verify(api: ToolExecutionApi, ctx: Context) {
+	async function verify(api: NotebookCaller, ctx: Context) {
 		assertOpen();
 		if (
 			active &&
@@ -74,7 +78,7 @@ export function createNamedNotebook(
 	}
 	async function control(
 		request: NotebookRequest,
-		api: ToolExecutionApi,
+		api: NotebookCaller,
 		ctx: Context,
 	): Promise<NotebookResult> {
 		assertOpen();
@@ -102,6 +106,8 @@ export function createNamedNotebook(
 					result.message,
 			);
 		}
+		if (!active && request.action === "list")
+			return ordinary.control(request, api, ctx);
 		if (busy) throw new Error("Notebook is busy");
 		busy = true;
 		try {

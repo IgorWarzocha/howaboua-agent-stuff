@@ -45,7 +45,7 @@ function validStore(value: unknown): value is Record<string, string> {
 }
 export function decodeKernel(encoded: string) {
 	const value: unknown = JSON.parse(encoded);
-	if (!validKernel(value)) throw new Error("Invalid Psychoscript checkpoint");
+	if (!validKernel(value)) throw new Error("Invalid notebook checkpoint");
 	return value;
 }
 
@@ -103,7 +103,7 @@ export class NotebookStorage implements Runtime.SessionStore {
 	}
 	async put(bytes: Uint8Array) {
 		if (bytes.byteLength > MAX_BLOB_BYTES)
-			throw new Error("Psychoscript binding group exceeds the storage limit");
+			throw new Error("Notebook binding group exceeds the storage limit");
 		const key = digest(bytes);
 		if (!this.#knownKeys.has(key)) {
 			await this.#write("blob-" + key, Buffer.from(bytes).toString("base64"));
@@ -115,7 +115,7 @@ export class NotebookStorage implements Runtime.SessionStore {
 	}
 	async get(key: string) {
 		if (!/^[a-f0-9]{64}$/.test(key))
-			throw new Error("Invalid Psychoscript blob key");
+			throw new Error("Invalid notebook blob key");
 		const bytes = Buffer.from(await this.#read("blob-" + key), "base64");
 		if (!bytes.length || digest(bytes) !== key)
 			throw new Error("Missing or corrupt offloaded binding group");
@@ -162,7 +162,7 @@ export function captureKernel(
 	// Idle save permits lost placeholders that would throw only after restore.
 	if (snapshot.records.some(({ t }) => t === "Lost" || t === "LostNative"))
 		throw new Error(
-			"Checkpoint not saved: live-only Psychoscript values or host functions cannot be restored. Release them or replace them with data and retry.",
+			"Checkpoint not saved: live-only values or host functions cannot be restored. Release them or replace them with data and retry.",
 		);
 	return {
 		data: Buffer.from(toBytes(snapshot)).toString("base64"),

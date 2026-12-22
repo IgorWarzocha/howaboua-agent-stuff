@@ -1,5 +1,7 @@
+import { WAIT_DESCRIPTION } from "./shared/tool-copy.ts";
 import {
 	bool,
+	described,
 	type Context,
 	int,
 	obj,
@@ -7,6 +9,7 @@ import {
 	str,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type {
 	Agent,
 	ConversationId,
@@ -21,6 +24,7 @@ import {
 import { Runtime } from "psychoscript";
 import {
 	defineNotebookTool,
+	type NotebookCaller,
 	type NotebookExecute,
 } from "./notebook-actions.ts";
 import {
@@ -37,12 +41,13 @@ import { notebookProfiles } from "./notebook-profiles.ts";
 import { NotebookStorage } from "./notebook-storage.ts";
 import { projectNotebook } from "./notebook-worker.ts";
 import { ShellSessions } from "./shell/sessions.ts";
+import type { CellToolSettings } from "./cell-tools.ts";
 
 type Options = {
 	getRuntime: () => WorkerRuntime;
 	getHarness: () => OpenHarness | undefined;
 	acquireShell: () => () => void;
-	getConfig: () => { allowShell: boolean };
+	getConfig: () => CellToolSettings;
 	publish: (id: ConversationId, view: NotebookView | null) => void;
 	authorize: (
 		api: ToolExecutionApi,
@@ -62,8 +67,7 @@ function cellIsolation(code: string, isolated?: boolean) {
 	return flag;
 }
 
-function workshop(options: Options, api: ToolExecutionApi, identity: string) {
-	const id = api.conversationId;
+function workshop(options: Options, id: ConversationId, identity: string) {
 	const open = options.getHarness();
 	if (!open || open.closing) throw new Error("Notebook session closed");
 	const runtime = options.getRuntime();
@@ -93,7 +97,7 @@ function workshop(options: Options, api: ToolExecutionApi, identity: string) {
 				shells,
 				authorize: options.authorize,
 				control: nested,
-				allowShell: () => options.getConfig().allowShell,
+				getConfig: options.getConfig,
 				name: () => named.name,
 				publish,
 			},
@@ -159,6 +163,13 @@ export function notebookTools(options: Options) {
 	async function access(api: ToolExecutionApi, context: Context) {
 		const generation = epoch;
 		await options.authorize(api, context);
+		return resolve(api, context, generation);
+	}
+	async function resolve(
+		api: NotebookCaller,
+		context: Context,
+		generation: number,
+	) {
 		await closing;
 		context.abortSignal?.throwIfAborted();
 		if (epoch !== generation) throw new Error("Notebook session changed");
@@ -173,10 +184,10 @@ export function notebookTools(options: Options) {
 			states.delete(id);
 			closing = state.close();
 			await closing;
-			return access(api, context);
+			return resolve(api, context, generation);
 		}
 		if (!state) {
-			state = workshop(options, api, identity);
+			state = workshop(options, id, identity);
 			states.set(id, state);
 		}
 		return state;
@@ -188,10 +199,15 @@ export function notebookTools(options: Options) {
 			callers: ["model"],
 			replay: "unsafe",
 			description:
-				"Execute erasable TypeScript in the current Psychoscript notebook. Private isolated cells start from a checkpoint and save a candidate. Use notebook({}) for controls. Globals: text, content, image, audio, generatedImage, console.log, store, load, exit, tools, ALL_TOOLS.",
+				"Persistent erasable TypeScript. Controls: notebook({}). Globals: text, content, image, audio, generatedImage, console.log, store, load, exit, tools, ALL_TOOLS",
 			parameters: obj({
 				code: str(),
-				isolated: opt(bool()),
+				isolated: opt(
+					described(
+						bool(),
+						"Private session only. Run from checkpoint, save candidate. Loading candidate REPLACES live state",
+					),
+				),
 				yieldMs: opt(int({ min: 100, max: 300000 })),
 			}),
 			structuredOutputSchema: unknown(),
@@ -221,8 +237,7 @@ export function notebookTools(options: Options) {
 			direct: true,
 			callers: ["model"],
 			replay: "unsafe",
-			description:
-				"Wait for or terminate a running Psychoscript notebook cell.",
+			description: WAIT_DESCRIPTION,
 			parameters: obj({
 				cellId: str(),
 				yieldMs: opt(int({ min: 100, max: 300000 })),
@@ -255,6 +270,18 @@ export function notebookTools(options: Options) {
 	];
 	return {
 		tools,
+		async status(id: ConversationId, context: Context) {
+			const generation = epoch;
+			const open = options.getHarness();
+			if (!open || open.closing) throw new Error("Notebook session closed");
+			const location = await open.location(conversationKey(id), context);
+			const env = location && (await open.env(location, context));
+			const caller = { conversationId: id, env };
+			const state = await resolve(caller, context, generation);
+			return state.exclusive(() =>
+				state.named.control({ action: "status" }, caller, context),
+			);
+		},
 		checkpoint: async (id: ConversationId) => states.get(id)?.checkpoint(),
 		stop() {
 			epoch++;

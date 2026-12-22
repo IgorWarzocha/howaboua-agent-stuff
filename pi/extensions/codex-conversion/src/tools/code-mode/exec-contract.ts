@@ -37,16 +37,22 @@ export function execDescription(
 		? `tools, text, ${media}, notify, generatedImage, store, load, exit, console, ALL_TOOLS`
 		: `tools, text, ${media}, generatedImage, store, load, exit, setTimeout, clearTimeout, ALL_TOOLS`;
 	return (
-		`${language} computation/tool calls; source ONLY, NO JSON/fences
-Optional // @exec: {"yield_time_ms": 10000, "max_output_tokens": 1000}; defaults=30000ms/10000tokens
-All tools.* are async and MUST be awaited; bare values discarded→emit with text(value) (or content(value) for {type} blocks);${confined ? "" : " notify(value)→emit;"} globals: ${globals}` +
+		`${language} source ONLY for computation and tool calls. NO JSON or fences
+Optional first line: // @exec: {"yield_time_ms": 10000, "max_output_tokens": 1000}
+Defaults: 30000 ms, 10000 tokens
+MUST await all tools.* calls. Bare values discarded. Emit via text(value), content(value) for {type} blocks${confined ? "" : " or notify(value)"}
+Globals: ${globals}` +
 		(notebook
 			? '\nPrivate session only: // @exec: {"isolated":true}; concurrent from last checkpoint; shared vars unchanged. Named notebook: // notebook:run 1 alone reruns cell 1'
 			: "")
 	);
 }
 
-export const WAIT_DESCRIPTION = "Resume or terminate a yielded exec cell";
+export function scriptErrorStatus(message: string) {
+	return /^(?:[A-Za-z]*Error:|Uncaught )/.test(message)
+		? message
+		: "Script error: " + message;
+}
 
 export function notebookRerun(source: string) {
 	const match = /^\/\/ notebook:run ([1-9]\d*)$/.exec(source.trim());

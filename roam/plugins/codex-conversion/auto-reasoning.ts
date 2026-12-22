@@ -32,12 +32,6 @@ export const AUTO_REASONING_TARGET_LEVELS = [
 
 type AutoReasoningTargetLevel = (typeof AUTO_REASONING_TARGET_LEVELS)[number];
 
-export const PLAIN_AUTO_REASONING_GUIDANCE =
-	"Raise effort when stuck, assumptions fail, or results contradict predictions. Use low for execution and reconnaissance, medium for planning and investigation, and high for difficult problems that resist multiple approaches. Return to the user's minimum once the path is clear.";
-
-export const COMPACT_AUTO_REASONING_GUIDANCE =
-	"Raise effort when stuck, assumptions fail, or results contradict predictions. Execution and reconnaissance→low; planning and investigation→medium; problems resisting multiple approaches→high. Return to the user's minimum once the path is clear.";
-
 const THINKING_LEVEL_ORDER: readonly ModelThinkingLevel[] = [
 	"off",
 	"minimal",

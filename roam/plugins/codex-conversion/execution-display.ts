@@ -47,6 +47,25 @@ export function cellOutput(call: ToolCall) {
 		: call.output;
 }
 
+// Steps show images but omit successful calls' text. Keep view_media's still-image
+// notes in Steps rather than splitting a run with a metadata-only Output card.
+const imageNote =
+	/^Image .+ \((?:\d+x\d+ -> \d+x\d+, image\/[\w.+-]+|image\/[\w.+-]+, \d+ KB)\)\.$/;
+
+export function mixedOutput(call: ToolCall) {
+	if (call.status !== "done" || !call.images.length) return false;
+	const output = cellOutput(call).trim();
+	if (!output) return false;
+	const lines = output.split(/\n+/);
+	return !(
+		lines.length === call.images.length &&
+		lines.every((line) => imageNote.test(line)) &&
+		callsOf(call).some(
+			(entry) => entry.name === "howaboua__pcc__settings__view_media",
+		)
+	);
+}
+
 // Native tools without a transcript card. Never replace a plugin's own registration.
 export const nativeActions = new Map<string, string>([
 	["pi__docs__tools__read", "Read documentation"],
@@ -73,10 +92,6 @@ const actions = new Map<string, string>([
 	["pi__control__plugins__list", "Listed plugins"],
 	["howaboua__web__settings__run", "Browsed the web"],
 	["howaboua__pcc__settings__change_reasoning", "Changed reasoning effort"],
-	[
-		"howaboua__comms__settings__get_context_remaining",
-		"Checked remaining context",
-	],
 	["howaboua__comms__settings__history", "Checked conversation history"],
 	["howaboua__comms__settings__notes", "Used session notes"],
 	["howaboua__skills__settings__skills", "Consulted skills"],

@@ -94,7 +94,7 @@ export class NotebookKernel {
 			return heap;
 		} catch (error) {
 			throw new Error(
-				"Cannot restore Psychoscript Notebook checkpoint. Load a saved profile or reset to discard it.",
+				"Cannot restore notebook checkpoint. Load a saved profile or reset to discard it.",
 				{ cause: error },
 			);
 		}

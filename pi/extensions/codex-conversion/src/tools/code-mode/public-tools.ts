@@ -1,3 +1,4 @@
+import { WAIT_DESCRIPTION } from "../../shared/tool-copy.ts";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -19,7 +20,6 @@ import {
 	execDescription,
 	notebookRerun,
 	MAX_EXEC_OUTPUT_TOKENS,
-	WAIT_DESCRIPTION,
 } from "./exec-contract.ts";
 import { createCodeModeRenderTracker } from "./render-tracker.js";
 import { renderExecCall, renderWaitCall } from "./call-rendering.js";

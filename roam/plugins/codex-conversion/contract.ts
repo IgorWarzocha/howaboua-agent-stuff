@@ -2,6 +2,10 @@
 
 import {
 	admin,
+	arr,
+	Session,
+	SessionId,
+	type Static,
 	bool,
 	editor,
 	type IdOf,
@@ -19,6 +23,10 @@ import { messages } from "./messages.ts";
 import { EXECUTION_MODES, MODEL_SCOPE_MODES } from "./model-scope.ts";
 import { pccPlugin } from "./plugin.ts";
 
+export const BindingStatusEntry = pccPlugin.entry<{ title: string }>(
+	"binding-status",
+);
+
 export const TimeReminderEntry = pccPlugin.entry<{ observedAt: number }>(
 	"time-reminder",
 );
@@ -28,6 +36,24 @@ export { messages } from "./messages.ts";
 const ExecutionModeSchema = oneOf(...EXECUTION_MODES);
 const ModelScopeSchema = oneOf(...MODEL_SCOPE_MODES);
 const ModelOverridesSchema = map(bool());
+const Exposure = oneOf("direct", "deferred", "hidden", "disabled");
+export const ToolExposure = map(Exposure);
+export type ToolExposure = Static<typeof ToolExposure>;
+const CatalogueRow = obj({
+	name: str(),
+	grouped: bool(),
+	members: arr(obj({ id: str(), signature: str(), initial: Exposure })),
+});
+export type CatalogueRow = Static<typeof CatalogueRow>;
+export const ToolCatalogue = pccPlugin.remote("tool-catalogue", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	methods: { list: method(obj({}), arr(CatalogueRow)) },
+	ticks: { configure: { gives: ["list"] } },
+});
 
 /** PCC settings thing kind (`howaboua.pcc.settings`), overridable per workspace/session. */
 export const PccSettingsKind = pccPlugin.thing("settings", {
@@ -45,6 +71,7 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 		modelOverrides: ModelOverridesSchema,
 		executionMode: ExecutionModeSchema,
 		allowShell: bool(),
+		toolExposure: ToolExposure,
 	},
 	methods: {
 		setViewImageFallback: method(obj({ value: bool() }), bool()),
@@ -65,6 +92,10 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 			ExecutionModeSchema,
 		),
 		setAllowShell: method(obj({ enabled: bool() }), bool()),
+		setToolExposure: method(
+			obj({ ids: arr(str()), mode: nullable(Exposure) }),
+			ToolExposure,
+		),
 	},
 	ticks: {
 		use: {
@@ -80,6 +111,7 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 				"modelOverrides",
 				"executionMode",
 				"allowShell",
+				"toolExposure",
 			],
 			atLeast: viewer,
 		},
@@ -96,6 +128,8 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 				"modelOverrides",
 				"executionMode",
 				"allowShell",
+				"toolExposure",
+				"setToolExposure",
 				"setViewImageFallback",
 				"setImageDescriptionModel",
 				"setCompactGuidelines",

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Context, JsonObject } from "@earendil-works/pi-roam/v1";
-import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
-import type { NotebookResult } from "./notebook-actions.ts";
+import type { NotebookCaller, NotebookResult } from "./notebook-actions.ts";
 import { notebookCells } from "./notebook-named-cells.ts";
 import type { Reply, SavedCell } from "./notebook-named-contract.ts";
 import type { notebookProject } from "./notebook-profiles.ts";
@@ -67,11 +66,7 @@ export function attach(
 			);
 			draft = id;
 		},
-		async save(
-			target: string | undefined,
-			api: ToolExecutionApi,
-			ctx: Context,
-		) {
+		async save(target: string | undefined, api: NotebookCaller, ctx: Context) {
 			const result = await engine.control({ action: "checkpoint" }, api, ctx);
 			const skipped = result.details.liveOnly;
 			book.liveOnly = Array.isArray(skipped) ? skipped.map(String) : [];

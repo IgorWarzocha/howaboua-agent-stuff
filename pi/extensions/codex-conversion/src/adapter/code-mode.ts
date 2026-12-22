@@ -223,7 +223,7 @@ function createNestedTools(
 					"Use for targeted edits. Reserve shell/Python for formatting and bulk rewrites. " +
 						(runtime.state.config.prompt.heavySystemPromptOverwrite
 							? "Related patches → finish before formatting; changed context can make patches fail"
-							: "Finish related patches before formatting when possible; formatting can change the context and make patches fail."),
+							: "Finish related patches before formatting when possible; formatting can change the context and make patches fail"),
 				],
 				prepareInput(input) {
 					if (typeof input !== "string")
@@ -340,7 +340,7 @@ function createNestedTools(
 			toNestedTool(
 				{
 					...runtime.autoReasoning.tool,
-					description: "Change reasoning effort",
+					description: "Adjust effort for the current task",
 				},
 				'tools.change_reasoning({ level: "low" | "medium" | "high" | "xhigh" | "max" })',
 				{

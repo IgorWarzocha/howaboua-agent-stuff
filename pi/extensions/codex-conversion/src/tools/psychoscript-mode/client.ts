@@ -1,3 +1,4 @@
+import { formatCellDiagnostic } from "../../shared/cell-diagnostic.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Runtime } from "psychoscript";
@@ -27,7 +28,6 @@ import {
 	createCellSlot,
 	createPsychoscriptRuntime,
 	ensurePsychoscriptWarmup,
-	formatDiagnosticError,
 	type PsychoscriptCellSlot,
 	type PsychoscriptToolCatalog,
 } from "./host-globals.ts";
@@ -333,7 +333,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 				if (slot.exited || result.error.kind === "Exit") {
 					// Clean exit() call; keep emitted output and mark completed.
 				} else {
-					cell.errorText = formatDiagnosticError(result.error);
+					cell.errorText = formatCellDiagnostic(result.error);
 				}
 			}
 			// Opportunistically spill large cold bindings to disk when idle.

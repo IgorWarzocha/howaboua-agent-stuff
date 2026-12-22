@@ -1,3 +1,7 @@
+import {
+	PLAIN_AUTO_REASONING_GUIDANCE,
+	COMPACT_AUTO_REASONING_GUIDANCE,
+} from "../shared/tool-copy.ts";
 import { obj, type Static } from "@earendil-works/pi-schema";
 import { StringEnum } from "../tools/string-enum.ts";
 import type {
@@ -33,11 +37,6 @@ const PARAMETERS = obj(
 	{ level: StringEnum(["low", "medium", "high", "xhigh", "max"] as const) },
 	{ open: true },
 );
-const NORMAL_GUIDANCE =
-	"Raise effort when stuck, assumptions fail, or results contradict predictions. Use low for execution and reconnaissance, medium for planning and investigation, and high for difficult problems that resist multiple approaches. Return to the user's minimum once the path is clear.";
-const GPT_GUIDANCE =
-	"Raise effort when stuck, assumptions fail, or results contradict predictions. Execution and reconnaissance→low; planning and investigation→medium; problems resisting multiple approaches→high. Return to the user's minimum once the path is clear.";
-
 interface AutoReasoning {
 	begin(ctx: ExtensionContext): void;
 	settle(ctx: ExtensionContext): void;
@@ -53,8 +52,8 @@ export function createAutoReasoning(
 	let applied: Level | undefined;
 	const guidance = () =>
 		state.config.prompt.heavySystemPromptOverwrite
-			? GPT_GUIDANCE
-			: NORMAL_GUIDANCE;
+			? COMPACT_AUTO_REASONING_GUIDANCE
+			: PLAIN_AUTO_REASONING_GUIDANCE;
 	const matches = (ctx: ExtensionContext) =>
 		baseline &&
 		ctx.model &&
@@ -93,7 +92,7 @@ export function createAutoReasoning(
 			name: "change_reasoning",
 			defaultActive: false,
 			label: "Change Reasoning",
-			description: NORMAL_GUIDANCE,
+			description: PLAIN_AUTO_REASONING_GUIDANCE,
 			prepareLoadout: () => ({
 				descriptions: { change_reasoning: guidance() },
 			}),

@@ -3,7 +3,7 @@
 	"name": "howaboua.pcc",
 	"version": "0.1.0",
 	"title": "PCC",
-	"description": "Bundled Codex conversion plugin for Pi Roam: apply_patch, view_media, Psychoscript Code and Notebook execution, cache-safe auto reasoning, static runtime guidelines, model scope, and periodic time reminders.",
+	"description": "Code Mode, Notebook, shell commands, patching, media inspection, reasoning controls and time reminders.",
 	"icon": "build",
 	"requires": ["pi.harness", "pi.sessions", "pi.providers", "pi.transcript"]
 }

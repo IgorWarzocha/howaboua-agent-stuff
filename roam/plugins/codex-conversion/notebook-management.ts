@@ -1,6 +1,9 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
-import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
-import type { NotebookResult, NotebookRequest } from "./notebook-actions.ts";
+import type {
+	NotebookCaller,
+	NotebookResult,
+	NotebookRequest,
+} from "./notebook-actions.ts";
 import type { NotebookKernel } from "./notebook-kernel.ts";
 import type { notebookProfiles } from "./notebook-profiles.ts";
 
@@ -43,7 +46,7 @@ export class NotebookManagement {
 	}
 	async control(
 		request: NotebookRequest,
-		api: ToolExecutionApi,
+		api: NotebookCaller,
 		ctx: Context,
 	): Promise<NotebookResult> {
 		const { action } = request;
@@ -103,7 +106,7 @@ export class NotebookManagement {
 				const data = await this.kernel.profile(heap);
 				await this.profiles.write("profile", name, data, api, ctx);
 				return {
-					message: "Saved Psychoscript profile " + name + ".",
+					message: "Saved notebook profile " + name + ".",
 					details: { action, name, bytes: Buffer.byteLength(data) },
 				};
 			}
@@ -143,16 +146,16 @@ export class NotebookManagement {
 			if (b.sizeHint > 0) tags.push(`size=${b.sizeHint}`);
 			if (!b.loaded) tags.push("offloaded");
 			if (this.kernel.pinned.has(b.name)) tags.push("pinned");
-			return `- ${b.name} (${tags.join(", ")})`;
+			return `- ${b.name} (${tags.join(", ")}): ${b.preview}`;
 		});
-		const header = `Psychoscript Notebook: ${all.length} bindings (${pinnedCount} pinned, ${offloaded} offloaded to disk)${active.length ? `, ${active.length} active cells` : ""}`;
+		const header = `Notebook: ${all.length} bindings (${pinnedCount} pinned, ${offloaded} offloaded to disk)${active.length ? `, ${active.length} active cells` : ""}`;
 		const startupStatus =
 			all.length === 0
-				? "Psychoscript Notebook bindings: none"
-				: `Psychoscript Notebook bindings: ${all.map((b) => `${b.name}${!b.loaded ? " [disk]" : ""}${this.kernel.pinned.has(b.name) ? " [pin]" : ""}`).join(", ")}`;
+				? "Notebook bindings: none"
+				: `Notebook bindings: ${all.map((b) => `${b.name}${!b.loaded ? " [disk]" : ""}${this.kernel.pinned.has(b.name) ? " [pin]" : ""}`).join(", ")}`;
 		const restoredNotice =
 			this.kernel.restored > 0
-				? `Restored ${this.kernel.restored} Psychoscript bindings from checkpoint`
+				? `Restored ${this.kernel.restored} notebook bindings from checkpoint`
 				: undefined;
 		this.kernel.restored = 0;
 		return {
@@ -170,7 +173,7 @@ export class NotebookManagement {
 	}
 
 	private async handleList(
-		api: ToolExecutionApi,
+		api: NotebookCaller,
 		ctx: Context,
 		query?: string,
 	): Promise<NotebookResult> {
@@ -222,7 +225,7 @@ export class NotebookManagement {
 			rssMiB: Math.round((mem.rss / 1048576) * 10) / 10,
 		};
 		return {
-			message: `Psychoscript Notebook diagnostics:\n${JSON.stringify(info, null, 2)}`,
+			message: `Notebook diagnostics:\n${JSON.stringify(info, null, 2)}`,
 			details: { action: "diagnostics", ...info },
 		};
 	}
@@ -234,7 +237,7 @@ export class NotebookManagement {
 	): Promise<NotebookResult> {
 		if (hook !== undefined || checkpoint !== undefined) {
 			throw new Error(
-				"Psychoscript Notebook does not support pin hooks or custom checkpoint helpers; supported bindings snapshot automatically.",
+				"Notebook does not support pin hooks or custom checkpoint helpers; supported bindings snapshot automatically.",
 			);
 		}
 		const existing = new Set(this.kernel.bindings().map((b) => b.name));

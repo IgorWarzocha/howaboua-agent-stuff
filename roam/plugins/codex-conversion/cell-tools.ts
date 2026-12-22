@@ -3,7 +3,6 @@ import {
 	awaitWithContext,
 	type Context,
 	type JsonObject,
-	type JsonValue,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import type {
@@ -11,23 +10,37 @@ import type {
 	ToolExecutionApi,
 } from "@earendil-works/pi-roam/v1/worker";
 import { Host } from "psychoscript";
+import type { ToolExposure } from "./contract.ts";
+import type { ToolPresentations } from "./tool-presentation.ts";
+export type CellToolSettings = {
+	presentations: ToolPresentations;
+	allowShell: boolean;
+	toolExposure: ToolExposure;
+};
 import { ExecutionMetadata } from "./execution-metadata.ts";
 import {
 	notebookContract,
 	notebookControl,
+	prepareNotebookInput,
 	type NotebookExecute,
 } from "./notebook-actions.ts";
 import { shellContracts } from "./shell/command.ts";
 import type { ShellSessions } from "./shell/sessions.ts";
 import {
 	translate,
+	callDiagnostic,
 	patchToolName,
-	contract,
+	directSignature,
 	resolveCall,
 	actionTool,
-	memberContract,
 	groupSignatures,
 } from "./translation.ts";
+
+function builtinUsage(
+	tool: typeof notebookContract | (typeof shellContracts)[number],
+) {
+	return "usage" in tool ? tool.usage : directSignature(tool.name, false, tool);
+}
 
 function isArguments(value: unknown): value is JsonObject {
 	return (
@@ -63,12 +76,12 @@ export class CellTools {
 		for (const [name, id] of this.#initial ?? [])
 			if (!aliases.has(name)) aliases.set(name, id);
 	}
-	readonly #allowShell: () => boolean;
+	readonly #settings: () => CellToolSettings;
 
 	readonly #shells: ShellSessions;
 	readonly #notebook: NotebookExecute | undefined;
 	constructor(
-		allowShell: () => boolean,
+		settings: () => CellToolSettings,
 		shells: ShellSessions,
 		source: string,
 		notebook?: NotebookExecute,
@@ -76,15 +89,23 @@ export class CellTools {
 		this.activity = new ExecutionMetadata(source);
 		this.#shells = shells;
 		this.#notebook = notebook;
-		this.#allowShell = allowShell;
+		this.#settings = settings;
 	}
 
 	attach(api: ToolExecutionApi, context: Context, callable: Agent["callable"]) {
 		if (this.#invocation || this.#draining)
 			throw new Error("Another invocation is already waiting for this cell");
-		this.#public = translate(callable);
+		// Resolve aliases before applying permissions so a disabled name cannot be reassigned.
+		const { presentations, toolExposure: modes } = this.#settings();
+		this.#public = translate(callable, presentations);
+		this.#raw.clear();
+		for (const [name, route] of this.#public) {
+			const members = route.members.filter((t) => modes[t.name] !== "disabled");
+			if (!members.length) this.#public.delete(name);
+			else this.#public.set(name, { ...route, members });
+			for (const tool of members) this.#raw.set(tool.name, tool);
+		}
 		this.#catalog = new Map(this.#public);
-		this.#raw = new Map(callable.map((t) => [t.name, t]));
 		for (const [name, tool] of this.#raw)
 			if (
 				!this.#catalog.has(name) &&
@@ -101,7 +122,7 @@ export class CellTools {
 			]),
 		);
 		if (this.#notebook) current.set("notebook", "private:notebook");
-		if (this.#allowShell())
+		if (this.#settings().allowShell)
 			for (const tool of shellContracts)
 				current.set(tool.name, "private:shell");
 		this.#initial ??= current;
@@ -124,16 +145,26 @@ export class CellTools {
 	}
 
 	contracts() {
-		const entries: JsonValue[] = JSON.parse(
-			JSON.stringify(Array.from(this.#public.values(), contract)),
-		);
-		entries.push(...JSON.parse(JSON.stringify(this.#builtins())));
+		const entries = Array.from(this.#public.values(), (route) => ({
+			name: route.name,
+			description: route.members
+				.map((tool) => directSignature(route.name, route.grouped, tool))
+				.join("\n"),
+		}));
+		for (const tool of this.#builtins())
+			entries.push({
+				name: tool.name,
+				description:
+					"usage" in tool
+						? "Usage: " + tool.usage + "\n" + tool.description
+						: builtinUsage(tool),
+			});
 		return entries;
 	}
 
 	#builtins() {
 		return [
-			...(this.#allowShell() ? shellContracts : []),
+			...(this.#settings().allowShell ? shellContracts : []),
 			...(this.#notebook ? [notebookContract] : []),
 		];
 	}
@@ -166,20 +197,22 @@ export class CellTools {
 					"Error",
 					"Unknown action " + name + "." + String(action),
 				);
-			return memberContract(route, tool);
+			return directSignature(name, true, tool);
 		}
 		const builtin = builtins.find((t) => t.name === name);
-		if (builtin) return builtin;
-		if (route) return route.grouped ? groupSignatures(route) : contract(route);
+		if (builtin) return builtinUsage(builtin);
+		if (route)
+			return route.grouped
+				? groupSignatures(route)
+				: directSignature(name, false, route.members[0]!);
 		// Native Roam sections can refer to a registered namespace.
 		if (name.includes("__")) {
-			const members = [...this.#raw.values()].filter(
-				(t) => t.name.startsWith(name + "__") && this.#catalog.has(t.name),
+			const calls = Array.from(this.#public.values()).flatMap((route) =>
+				route.members
+					.filter((tool) => tool.name.startsWith(name + "__"))
+					.map((tool) => directSignature(route.name, route.grouped, tool)),
 			);
-			if (members.length)
-				return members.map((t) =>
-					contract({ name: t.name, members: [t], grouped: false }),
-				);
+			if (calls.length) return calls.join("\n");
 		}
 		throw Host.fail("Error", "Unknown tool: " + name);
 	}
@@ -200,20 +233,33 @@ export class CellTools {
 		context.abortSignal?.throwIfAborted();
 		// A saved function or a cell resumed after a permission change must use this invocation's catalog.
 		const route = this.#catalog.get(name);
+		const notebook = name === "notebook" ? this.#notebook : undefined;
 		const argument = args.length === 0 ? {} : args[0];
-		const input =
-			typeof argument === "string" && route?.members[0]?.name === patchToolName
-				? { input: argument }
-				: argument;
-		if (args.length > 1 || !isArguments(input))
+		let input: unknown = argument;
+		if (notebook) {
+			try {
+				input = prepareNotebookInput(argument);
+			} catch (error) {
+				throw Host.fail(
+					"TypeError",
+					error instanceof Error ? error.message : String(error),
+				);
+			}
+		} else if (
+			typeof argument === "string" &&
+			route?.members[0]?.name === patchToolName
+		) {
+			input = { input: argument };
+		}
+		if ((!notebook && args.length > 1) || !isArguments(input))
 			throw Host.fail("TypeError", name + " expects one argument object");
 		const activeSignal = context.abortSignal
 			? AbortSignal.any([context.abortSignal, signal])
 			: signal;
-		const notebook = name === "notebook" ? this.#notebook : undefined;
 		if (
 			notebook ||
-			(this.#allowShell() && shellContracts.some((t) => t.name === name))
+			(this.#settings().allowShell &&
+				shellContracts.some((t) => t.name === name))
 		) {
 			const end = this.activity.start(name, input, {
 				envId: api.env?.id,
@@ -245,6 +291,8 @@ export class CellTools {
 		if (!route) throw Host.fail("Error", "Unavailable tool: " + name);
 		const resolved = resolveCall(route, input);
 		if ("discovery" in resolved) return resolved.discovery;
+		if (this.#settings().toolExposure[resolved.target] === "disabled")
+			throw Host.fail("Error", "Unavailable tool: " + name);
 		const end = this.activity.start(
 			resolved.target,
 			resolved.input,
@@ -268,7 +316,7 @@ export class CellTools {
 			) {
 				const message = result.diagnostics
 					.filter((d) => d.severity === "error")
-					.map((d) => d.message)
+					.map((d) => callDiagnostic(route, resolved.target, d))
 					.join("\n");
 				throw Host.fail(
 					"Error",

@@ -18,6 +18,7 @@ import {
 	patchLine,
 	callsOf,
 	cellOutput,
+	mixedOutput,
 	subjectLine,
 	nativeActions,
 } from "./execution-display.ts";
@@ -47,8 +48,11 @@ function description(call: ToolCall, lookup: Lookup) {
 	const details = object(call.details);
 	if (call.status === "error") return;
 	const calls = callsOf(call);
+	const guidance = call.diagnostics
+		.filter((note) => note.code === "nested_agents_md")
+		.map((note) => note.message.split("\n", 1)[0]);
 	const first = calls[0];
-	if (!first)
+	if (!first && !guidance.length)
 		return details?.yielded
 			? messages.message("cellRunning")
 			: typeof details?.notebook === "string"
@@ -56,6 +60,8 @@ function description(call: ToolCall, lookup: Lookup) {
 				: undefined;
 	if (
 		calls.length === 1 &&
+		first &&
+		!guidance.length &&
 		!first.failed &&
 		!details?.yielded &&
 		!first.path &&
@@ -65,7 +71,7 @@ function description(call: ToolCall, lookup: Lookup) {
 		const label = lookup(nested.name)?.describe?.(nested);
 		if (label && !label.object) return label.verb;
 	}
-	const lines = calls.map(subjectLine);
+	const lines = [...calls.map(subjectLine), ...guidance];
 	if (typeof details?.omitted === "number" && details.omitted > 0)
 		lines.push("+" + details.omitted + " more");
 	if (details?.yielded) lines.push("Still running");
@@ -87,15 +93,6 @@ function results(call: ToolCall, lookup: Lookup) {
 			? [{ nested, Result }]
 			: [];
 	});
-}
-
-// Roam's default image step omits accompanying text for successful calls.
-function mixedOutput(call: ToolCall) {
-	return (
-		call.status === "done" &&
-		call.images.length > 0 &&
-		cellOutput(call).trim() !== ""
-	);
 }
 
 export function registerExecutionCards(self: FacetSelf, lookup: Lookup) {

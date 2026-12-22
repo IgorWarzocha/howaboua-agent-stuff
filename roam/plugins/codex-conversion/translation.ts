@@ -1,6 +1,7 @@
 import type { Agent } from "@earendil-works/pi-roam/v1/worker";
 import type { JsonObject } from "@earendil-works/pi-roam/v1";
 import { signature } from "./signature.ts";
+import type { ToolPresentations } from "./tool-presentation.ts";
 
 type Native = Agent["callable"][number];
 export const replaced = new Set(["read", "write", "edit", "bash"]);
@@ -41,19 +42,9 @@ const reserved = new Set([
 ]);
 const leaf = (name: string) => name.split("__").at(-1) ?? name;
 const identifier = (name: string) => /^[A-Za-z_$][\w$]*$/.test(name);
-const aliases = new Map([
-	["howaboua__sites__settings__documentation", "sites_documentation"],
-	["howaboua__web__settings__run", "web__run"],
-	["howaboua__nested_agents_md__settings__discover", "nested_agents_md"],
-]);
 
 // Name each family from its plugin. A second family of the same name gets
 // the kind as well. No alias may hide an actual registration.
-const separate = new Set([
-	"howaboua__pcc__settings",
-	"howaboua__comms__settings",
-	"howaboua__sites__settings",
-]);
 const generic = new Set([
 	"make",
 	"list",
@@ -93,7 +84,11 @@ function canGroup(tool: Native) {
 }
 
 type Proposal = { members: Native[]; grouped: boolean; choices: string[] };
-function propose(family: string, members: Native[]): Proposal[] {
+function propose(
+	family: string,
+	members: Native[],
+	presentations: ToolPresentations,
+): Proposal[] {
 	const [, plugin, ...kind] = family.split("__");
 	if (!plugin)
 		return members.map((t) => ({
@@ -103,7 +98,7 @@ function propose(family: string, members: Native[]): Proposal[] {
 		}));
 	const prefix = family.split("__").slice(1).join("_");
 	const scoped = family.replaceAll("__", "_");
-	const combine = members.length > 1 && !separate.has(family);
+	const combine = members.length > 1 && family !== "howaboua__pcc__settings";
 	if (combine && members.every(canGroup)) {
 		const short =
 			plugin === "tools"
@@ -116,7 +111,7 @@ function propose(family: string, members: Native[]): Proposal[] {
 	return members.map((t) => {
 		const action = leaf(t.name);
 		const short =
-			aliases.get(t.name) ??
+			presentations.get(t.name)?.alias ??
 			(combine
 				? plugin + "_" + action
 				: generic.has(action)
@@ -130,19 +125,26 @@ function propose(family: string, members: Native[]): Proposal[] {
 	});
 }
 
-export function translate(callable: Agent["callable"]) {
+export function translate(
+	callable: Agent["callable"],
+	presentations: ToolPresentations = new Map(),
+) {
 	const families = new Map<string, Native[]>();
+	const proposals: Proposal[] = [];
 	const native = new Set(callable.map((t) => t.name));
 	for (const tool of callable) {
 		const parts = tool.name.split("__");
 		const family = parts.length >= 3 ? parts.slice(0, -1).join("__") : "";
+		if (presentations.get(tool.name)?.alias) {
+			proposals.push(...propose(family, [tool], presentations));
+			continue;
+		}
 		const siblings = families.get(family) ?? [];
 		siblings.push(tool);
 		families.set(family, siblings);
 	}
-	const proposals = Array.from(families, ([family, members]) =>
-		propose(family, members),
-	).flat();
+	for (const [family, members] of families)
+		proposals.push(...propose(family, members, presentations));
 	const routes = new Map<string, Route>();
 	// Resolve ties together, not by registration order. Every surviving choice
 	// must be unique at its tier and not taken by a higher-priority alias.
@@ -181,36 +183,19 @@ export function translate(callable: Agent["callable"]) {
 	return routes;
 }
 
-export function memberContract(route: Route, t: Native) {
-	return {
-		...(route.grouped ? { action: leaf(t.name) } : {}),
-		registeredName: t.name,
-		description: t.description,
-		parameters: t.parameters,
-		...(t.structuredOutputSchema ? { output: t.structuredOutputSchema } : {}),
-	};
-}
-
-export function contract(route: Route) {
-	const members = route.members.map((t) => memberContract(route, t));
-	if (!route.grouped && members[0]?.registeredName === patchToolName) {
-		const parameters = route.members[0]!.parameters as JsonObject;
-		const properties = parameters.properties as JsonObject;
-		return { ...members[0], name: route.name, parameters: properties.input };
-	}
-	return {
-		name: route.name,
-		description: route.grouped
-			? "Pass {action, ...args}. Call with {} to list actions."
-			: members[0]!.description,
-		...(route.grouped
-			? { actions: members }
-			: {
-					registeredName: members[0]!.registeredName,
-					parameters: members[0]!.parameters,
-					...(members[0]!.output ? { output: members[0]!.output } : {}),
-				}),
-	};
+export function directSignature(
+	name: string,
+	grouped: boolean,
+	tool: Pick<Native, "name" | "parameters">,
+) {
+	const args =
+		tool.name === patchToolName ? "patch: string" : signature(tool.parameters);
+	const action = JSON.stringify(tool.name.split("__").at(-1));
+	const input = grouped
+		? "{action:" + action + (args === "{}" ? "}" : ", " + args.slice(1))
+		: args;
+	const call = "tools." + name + "(" + input + ")";
+	return tool.name === mediaToolName ? "content(await " + call + ")" : call;
 }
 
 function argumentHint(t: Native, fallback: string) {
@@ -230,12 +215,41 @@ export function actionTool(route: Route, action: unknown) {
 		: undefined;
 }
 
+// Durable validates and reports the registered name. Only translate its
+// diagnostic framing, never rewrite tool output or echo expanded arguments.
+export function callDiagnostic(
+	route: Route,
+	target: string,
+	{ code, message }: { code?: string; message: string },
+) {
+	const call =
+		"tools." +
+		route.name +
+		(route.grouped ? "({action:" + JSON.stringify(leaf(target)) + "})" : "");
+	if (code === "invalid_arguments") {
+		const header = 'Validation failed for tool "' + target + '":\n';
+		if (message.startsWith(header)) {
+			const issues = message
+				.slice(header.length)
+				.split("\n\nReceived arguments:", 1)[0]!;
+			return call + ": " + issues.replace(/^  - /, "");
+		}
+		const invalid = 'Invalid arguments for tool "' + target + '": ';
+		if (message.startsWith(invalid))
+			return call + ": " + message.slice(invalid.length);
+	}
+	const prefix = "Tool " + target + " ";
+	return message.startsWith(prefix)
+		? call + " " + message.slice(prefix.length)
+		: message;
+}
+
 export function resolveCall(route: Route, input: JsonObject) {
 	if (!route.grouped) return { target: route.members[0]!.name, input };
 	if (!Object.keys(input).length) {
 		const discovery = route.members.map((t) => ({
 			action: leaf(t.name),
-			args: argumentHint(t, "See ALL_TOOLS"),
+			args: argumentHint(t, `api("${route.name}","${leaf(t.name)}")`),
 		}));
 		return { discovery };
 	}

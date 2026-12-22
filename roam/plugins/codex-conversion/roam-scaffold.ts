@@ -47,26 +47,21 @@ function sourcePaths(value: string, compact: boolean) {
 	const root = paths[0]!;
 	const base = root.slice(0, root.lastIndexOf("/") + 1);
 	const same = paths.every((p) => p.startsWith(base)) && base.length > 1;
-	const [roam, chord, durable, ai, docs] = paths.map(
-		(p) => "`" + (same ? p.slice(base.length) : p) + "`",
+	const roots = same ? [base] : paths;
+	return (
+		(compact
+			? "Plugin development→list "
+			: "Before developing plugins, inspect ") +
+		roots.map((p) => "`" + p + "`").join(", ") +
+		"."
 	);
-	return [
-		same ? "Under `" + base + "`: " : "",
-		compact ? "Plugin source: " : "For plugin development, see ",
-		roam,
-		" (built-ins: plugins/, API: src/api/, src/web/). Chord, Durable, pi-ai .d.ts: ",
-		chord,
-		", ",
-		durable,
-		", ",
-		ai,
-		". Chord docs: ",
-		docs,
-		".",
-	].join("");
 }
 
-function identity(value: string, compact: boolean) {
+type References =
+	| ((name: string, args?: string) => string | undefined)
+	| undefined;
+
+function identity(value: string, compact: boolean, references: References) {
 	if (!value.startsWith("<identity>\n") || !value.endsWith("\n</identity>"))
 		return;
 	const [intro, code, ...extra] = value
@@ -78,33 +73,41 @@ function identity(value: string, compact: boolean) {
 	const paths = code === undefined ? undefined : sourcePaths(code, compact);
 	if (code !== undefined && !paths) return;
 	const base = compact
-		? "You are Pi, agent of Pi Roam (Earendil Inc.’s experimental agentic OS/platform). Pi also means the person’s server you run on, hosted on their machine. People and agents share sessions in workspaces. Beyond base: plugins supply apps, thing kinds, tools, machines and models."
+		? "You’re Pi, Roam agent. Pi also means the person’s own server running Pi Roam (Earendil Inc.). People + agents share workspace sessions. Plugins supply apps, thing kinds, tools, machines, models."
 		: "You are Pi, the agent of Pi Roam, Earendil Inc.’s experimental agentic operating system and platform. Pi also names the person’s installation. You run on their own server on their machine. People and agents work in sessions inside workspaces. Plugins provide everything beyond the base: apps, kinds of things, tools, machines and models.";
+	const start =
+		references?.("pi__docs__tools__read", 'doc:"pi:pi-roam"') ??
+		"pi__docs__tools, starting at pi:pi-roam";
 	const docs =
 		id === stock.identity
 			? compact
-				? " Pi/Roam/plugin questions: read pi__docs__tools starting at pi:pi-roam, never guess."
-				: " For questions about Pi, Roam or plugins, consult pi__docs__tools starting at pi:pi-roam rather than guessing."
+				? " Pi/Roam/plugin questions: " + start + " first; never guess."
+				: " For questions about Pi, Roam or plugins, consult " +
+					start +
+					" rather than guessing."
 			: "";
 	return [base + docs, paths].filter(Boolean).join("\n");
 }
 
-function location(value: string, compact: boolean) {
+function location(value: string, compact: boolean, references: References) {
 	const match =
 		/^<where>\nYou are in ([\w-]+ [\da-f-]{36}), in (no workspace: right below the root, which people see as Global|[\w-]+ [\da-f-]{36})\.(?: You may make things here with ([\w]+(?:, [\w]+)*)\.)?\n<\/where>$/.exec(
 			value,
 		);
 	if (!match) return;
 	const [, here, parent, tools] = match;
+	const creators = tools
+		?.split(", ")
+		.flatMap((name) => (references ? (references(name) ?? []) : name));
 	const where = parent?.startsWith("no workspace")
 		? "Global (below root, no workspace)"
 		: parent;
 	return (
 		(compact ? here + " in " + where : "You are in " + here + " in " + where) +
 		"." +
-		(tools
+		(creators?.length
 			? (compact ? " Create here: " : " You can create things here with ") +
-				tools +
+				creators.join(", ") +
 				"."
 			: "")
 	);
@@ -114,14 +117,18 @@ export function tailorSection(
 	name: string,
 	value: string,
 	compact: boolean,
-	execution: boolean,
+	references: References,
 ) {
 	let body: string | undefined;
-	if (name === "identity") body = identity(value, compact);
-	else if (name === "where") body = location(value, compact);
+	if (name === "identity") body = identity(value, compact, references);
+	else if (name === "where") body = location(value, compact, references);
 	else if (name === "history" && fingerprint(value) === stock.history) {
-		const lookup = execution
-			? 'text(api()) in exec (names containing "context")'
+		const lookup = references
+			? ["search", "read"]
+					.map(
+						(action) => references("pi__context__tools__" + action) ?? action,
+					)
+					.join(", ")
 			: 'api("pi__context__tools")';
 		body = compact
 			? "Compaction/handoff: " +
@@ -131,7 +138,27 @@ export function tailorSection(
 				lookup +
 				". Search and read stored originals rather than guessing from summaries.";
 	} else if (name === "senders" || name === "mentions" || name === "a2a") {
-		if (fingerprint(value) === stock[name]) body = prose[name][compact ? 1 : 0];
+		if (fingerprint(value) === stock[name])
+			body = prose[name][compact ? 1 : 0].replace(
+				/pi__\w+/g,
+				(tool) => references?.(tool) ?? tool,
+			);
+	} else if (name === "skills_guidance" && references) {
+		const skills = "howaboua__skills__settings__skills";
+		const call = references(skills);
+		if (
+			value ===
+			"<skills_guidance>\n" +
+				skills +
+				": {} at each context start. Read applicable skills before work\n</skills_guidance>"
+		) {
+			if (!call) return undefined;
+			body = compact
+				? "Context start: " + call + "({}). Read applicable skills before work"
+				: "At the start of each context window, call " +
+					call +
+					"({}) to discover skills. Read applicable skills before work";
+		}
 	}
 	return body === undefined
 		? value

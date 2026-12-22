@@ -1,14 +1,13 @@
 # PCC
 
-Bundled Codex conversion plugin for Pi Roam (without `nested-agents-md`, which stays in `howaboua.nested-agents-md`):
+PCC adds Code Mode and Notebook to Pi Roam. Pick an execution mode in Settings or turn execution off and keep Roam’s native tools.
 
-- `apply_patch`: Codex-format file patch tool (`*** Begin Patch / *** End Patch`) using `ExecutionEnv` and `pi-schema`.
+- **Code Mode** (`exec`, `wait`): run JavaScript cells with persistent bindings. Send `// @exec: {"reset":true}` alone to clear bindings without losing values saved with `store()`.
+- **Notebook** (`exec`, `wait`, `notebook`): run erasable TypeScript with checkpoints, isolated experiments and named notebooks shared in a Git worktree.
+- `apply_patch`: edit files with patches delimited by `*** Begin Patch` and `*** End Patch`.
 - `view_media`: inspect images and sample video frames on the conversation’s machine. HEIC/HEIF conversion and audio processing require `ffmpeg`. Video also requires `ffprobe`.
-- Psychoscript execution modes (`psychoscript-code`, `psychoscript-notebook`, or `off`):
-  - **Psychoscript Code** (`exec`, `wait`): persistent in-process JavaScript cells with Durable-backed `store`/`load`, reset pragma (`// @exec: {"reset":true}`). List bindings with `await tools.bindings({})`.
-  - **Psychoscript Notebook** (`exec`, `wait`, `notebook`): a private erasable-TypeScript session with checkpoints, isolated experiments and named notebooks shared in a Git worktree.
-- `change_reasoning` (auto reasoning): lets models with `compat.supportsMidConvoEffort` raise effort mid-run via Durable's `AgentDoc.thinkingLevel` (preserving prompt cache through pi-ai's mid-conversation effort updates), never lowering below the starting level, honoring manual mid-run changes, and restoring the baseline in `GenerationTask.onRunEnd` (persisted via `AutoReasoningDoc` across restarts and plugin reloads).
-- In-scope models get concise Roam instructions and built-in tool descriptions. **Compact system prompt** switches from plain English to shorthand, even with execution off. User instructions, other plugins’ text and unrecognised versions of Roam’s instructions stay unchanged.
+- `change_reasoning`: on supported models, the agent can raise reasoning effort during a turn. PCC restores the initial level afterwards unless you changed it yourself.
+- In-scope models get concise Roam instructions and built-in tool descriptions. **Compact system prompt** switches from plain English to shorthand, even with execution off. In Code and Notebook, recognised Roam and Skills instructions use the same tool names as the cell. User instructions and unrecognised sections stay unchanged.
 - Model scope (`all`, `automatic`, `selected`) and per-model `provider/modelId` overrides.
 - **Current time reminders**: before inference, PCC saves a due UTC timestamp in history and includes it in the request, even without tool calls. Retries reuse the saved timestamp. Compaction resets the interval.
 
@@ -18,19 +17,21 @@ In Code and Notebook, pass a patch string directly to `tools.apply_patch(patch)`
 
 For an in-scope model with access to the PCC controls, `exec` replaces Roam Code Mode. Model-only tools stay direct. With execution off, outside scope or without all required controls, Roam keeps its native interface.
 
-PCC reads the conversation’s callable registrations for each cell. Use the signatures in the prompt directly. For other tools, inspect only what you need:
+PCC reads the conversation’s callable registrations for each cell. Roam records changes to the tool list as chronological prompt updates rather than rewriting the initial list. Use the signatures in the prompt directly. For other tools, inspect only what you need:
 
 - `text(api())` lists names.
-- `text(api("docs"))` lists the group’s action signatures. An ellipsis means the full schema is needed. For a standalone tool such as `browser`, `api(name)` returns its contract.
-- `text(api("docs", "list"))` returns just that action’s contract. Call it with `await tools.docs({action: "list"})`.
+- `text(api("docs"))` lists action signatures. For a standalone tool, `text(api("browser"))` shows the call signature.
+- For an action marked `…`, use `text(api("docs", "list"))` to see the full call signature.
 
-Discovery never runs a tool. For structured data, `ALL_TOOLS` contains the full catalog and `await tools.docs({})` returns the group’s action and argument list. An empty call to a standalone tool still runs it.
+`ALL_TOOLS` lists `{name, description}` pairs with usage signatures, not registration records. Discovery never runs a tool. `await tools.docs({})` lists actions and arguments. An empty call to a standalone tool still runs it.
 
 Names include enough of the namespace to distinguish tools, such as `coding_tools`, `coding_project_make`, `mcp_server` and `mcp_files`. Tools that already take an `action` argument stay separate, so `mcp_resources` receives its original arguments. You can also call the original qualified Roam names directly.
 
 Every call goes through Roam’s native checks. A saved alias cannot silently switch targets. If its registration changes, use the registered name or reset the session. After a yield, `wait` returns only new output.
 
-## Psychoscript Notebook
+Before the first request in Code or Notebook, PCC adds a snapshot of binding names to the conversation. It reuses that snapshot while it remains in context, even as cells change bindings. Code takes a fresh snapshot after a reset or compaction. For current Notebook state, use `status`.
+
+## Notebook
 
 The Notebook pane shows the agent’s cells, results and bindings. The agent runs cells with `exec` and manages state with `notebook`. Call `notebook({})` for controls. Pass an action as a JSON string, for example `notebook({input: '{"action":"status"}'})`. Inside a cell, `await tools.notebook({action: "status"})` takes an object and returns `{message, details}`. Only unfiltered `status`, `list` and `diagnostics` run inside cells. Finish or terminate running cells before changing state.
 
@@ -82,6 +83,6 @@ Use `await tools.write_stdin({session_id, chars: "yes\n"})` to send input or omi
 - **Model overrides**: per-`provider/modelId` On/Off overrides (remove to follow model scope).
 - **Image description model**: off by default. Enter an exact Roam `provider/modelId` and press Enter. Clear the field to turn it off. For text-only models, PCC sends still images to that model in a separate uncached request that may incur charges.
 
-## Intentionally separate
+## Nested guidance
 
-- Nested `AGENTS.md` discovery lives in `howaboua.nested-agents-md`.
+Install `npm:@howaboua/pi-roam-subdir-agents` separately for nested `AGENTS.md` discovery.

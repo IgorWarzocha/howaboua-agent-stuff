@@ -1,7 +1,15 @@
 import {
+	MODELS_DESCRIPTION,
+	MODEL_ID,
+	CLASSIFIER_IMAGES,
+	IMAGE_ASPECT_RATIO,
+	IMAGE_SIZE,
+} from "./shared/tool-copy.ts";
+import {
 	agentTool,
 	arr,
 	bool,
+	described,
 	lit,
 	map,
 	nul,
@@ -44,22 +52,25 @@ const question = union([
 		criteria: obj({ true: str(), false: str() }),
 	}),
 ]);
-const modelId = str({
-	pattern: "^[^/\\s]+/\\S+$",
-});
+const modelId = described(
+	str({
+		pattern: "^[^/\\s]+/\\S+$",
+	}),
+	MODEL_ID,
+);
 const classify = obj({
 	action: lit("classify"),
 	model: modelId,
 	state: map(jsonValue),
 	questions: { ...map(question), minProperties: 1 },
-	images: opt(arr(imageBlock)),
+	images: opt(described(arr(imageBlock), CLASSIFIER_IMAGES)),
 });
 const generateImages = obj({
 	action: lit("generate_images"),
 	model: modelId,
 	input: arr(union([textBlock, imageBlock]), { min: 1 }),
-	aspectRatio: opt(str({ pattern: "\\S" })),
-	size: opt(str({ pattern: "\\S" })),
+	aspectRatio: opt(described(str({ pattern: "\\S" }), IMAGE_ASPECT_RATIO)),
+	size: opt(described(str({ pattern: "\\S" }), IMAGE_SIZE)),
 });
 const parameters = union([obj({}), classify, generateImages]);
 
@@ -68,8 +79,7 @@ export function modelsTool(
 ) {
 	return defineTool({
 		name: agentTool(PccSettingsKind.name, "models"),
-		description:
-			"Classify inputs and generate images. Call with {} for arguments and available models.",
+		description: MODELS_DESCRIPTION,
 		parameters,
 		structuredOutputSchema: unknown(),
 		replay: "unsafe",

@@ -1,23 +1,30 @@
-// Worker facet of howaboua.pcc: registers `apply_patch`, `view_media`, Psychoscript Code/Notebook execution,
+// Worker facet of howaboua.pcc: registers `apply_patch`, `view_media`, Code Mode/Notebook execution,
 // cache-safe auto reasoning (`change_reasoning` + `onRunEnd`), static Codex runtime guidelines adapted to the
 // active settings, model scope filtering, and an append-only chronological time reminder hook.
 // Keeps `howaboua.nested-agents-md` separate.
 
 import {
+	agentKind,
 	agentTool,
 	type Context,
 	contribute,
 	defineFacet,
 	described,
+	keyedEntries,
 	type JsonValue,
 	obj,
 	oneOf,
 	str,
 	unknown,
+	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
+	type Agent,
+	admitBySessionAccess,
+	wrapSection,
 	CompactionEntry,
 	CompactionTask,
 	type Conversation,
@@ -37,15 +44,25 @@ import {
 	type HarnessTool,
 	type OpenHarness,
 	SessionHarness,
+	SessionSettings,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
-	AUTO_REASONING_TARGET_LEVELS,
-	COMPACT_AUTO_REASONING_GUIDANCE,
-	createAutoReasoningController,
 	PLAIN_AUTO_REASONING_GUIDANCE,
+	COMPACT_AUTO_REASONING_GUIDANCE,
+	PATCH_DESCRIPTION,
+	PATCH_SYNTAX,
+} from "./shared/tool-copy.ts";
+import {
+	AUTO_REASONING_TARGET_LEVELS,
+	createAutoReasoningController,
 } from "./auto-reasoning.ts";
-import { PccSettingsKind, TimeReminderEntry } from "./contract.ts";
+import {
+	PccSettingsKind,
+	TimeReminderEntry,
+	ToolCatalogue,
+	type ToolExposure,
+} from "./contract.ts";
 import { executePatch } from "./executor.ts";
 import { describeFailure } from "./failure-diagnostics.ts";
 import { createViewMediaTool } from "./media.ts";
@@ -57,9 +74,13 @@ import {
 } from "./model-scope.ts";
 import { ExecutePatchError, type PatchOutcome } from "./patch-outcome.ts";
 import { pccPlugin } from "./plugin.ts";
+import {
+	PccToolPresentation,
+	type ToolPresentations,
+} from "./tool-presentation.ts";
 import { createPsychoscriptController } from "./psychoscript.ts";
 import { notebookProjection } from "./notebook-worker.ts";
-import { discovery } from "./exposure.ts";
+import { advertised, discovery, toolCatalogue } from "./exposure.ts";
 import {
 	cellRegistrations,
 	mediaToolName,
@@ -69,9 +90,6 @@ import {
 } from "./translation.ts";
 import { tailorSection } from "./roam-scaffold.ts";
 import { tailorDescription } from "./roam-descriptions.ts";
-
-const PATCH_SYNTAX =
-	"*** Begin Patch / *** End Patch. Actions: *** Add File: path (+ on every line) | *** Update File: path | *** Delete File: path. *** Move to: path immediately follows its Update File header; include a nonempty @@ hunk (one unchanged context line for a pure move). Headers: @@, @@ <exact code line> or @@ -5,6 +5,7 @@. Hunks MUST follow file order and MUST NOT overlap, including context; merge overlapping hunks. Copy exact context and indentation";
 
 const patchParameters = obj({
 	input: described(str(), PATCH_SYNTAX),
@@ -99,66 +117,50 @@ const OUT_OF_SCOPE_PATCH_MESSAGE =
 	"apply_patch is outside the active PCC model scope for this model. Use another editing tool or adjust PCC model scope.";
 
 function buildGuidelines(options: {
+	toolExposure: ToolExposure;
 	compact: boolean;
 	executionMode: ExecutionMode;
 	allowShell: boolean;
 }): string {
 	const lines: string[] = [];
+	const patch =
+		options.executionMode === "off" ||
+		advertised(options.toolExposure, patchToolName);
+	const media =
+		options.executionMode === "off" ||
+		advertised(options.toolExposure, mediaToolName);
 	if (options.compact) {
-		lines.push(
-			"apply_patch→targeted edits; reread changed files before patching; one patch/file; batch independent files; finish patches before formatting",
-		);
-		lines.push("view_media→inspect local images, audio, videos");
-		if (options.executionMode === "psychoscript-code") {
+		if (patch)
 			lines.push(
-				options.allowShell
-					? "Psychoscript Code (exec/wait): persistent JS; tools.bindings({}); store/load survive reset; exec_command/write_stdin available"
-					: "Psychoscript Code (exec/wait): persistent JS; tools.bindings({}); store/load survive reset",
+				"apply_patch→targeted edits; reread changed files before patching; one patch/file; batch independent files; finish patches before formatting",
 			);
-		} else if (options.executionMode === "psychoscript-notebook") {
-			lines.push(
-				options.allowShell
-					? "Psychoscript Notebook (exec/wait/notebook): erasable TS; notebook({})→controls; private isolated=true→candidate, load replaces state; store/load; exec_command/write_stdin available"
-					: "Psychoscript Notebook (exec/wait/notebook): erasable TS; notebook({})→controls; private isolated=true→candidate, load replaces state; store/load",
-			);
-		}
+		if (media) lines.push("view_media→inspect local images, audio, videos");
 		lines.push(
 			"JS/TS calls: bind complex strings first; avoid template literals with backticks/escapes/interpolation",
 		);
-		lines.push(
-			"Shell: literal text with backticks/$/quotes→single quotes or <<'EOF', not JSON.stringify()",
-		);
+		if (options.allowShell || options.executionMode === "off")
+			lines.push(
+				"Shell: literal text with backticks/$/quotes→single quotes or <<'EOF', not JSON.stringify()",
+			);
 		return lines.join("\n");
 	}
 
-	lines.push(
-		"Use apply_patch for targeted file additions, updates, moves, and deletions. Reread changed files before patching.",
-	);
-	lines.push(
-		"Keep one patch per file; split oversized patches serially. Batch independent files with Promise.allSettled. Finish related patches before running formatters.",
-	);
-	lines.push(
-		"Use view_media to inspect local images, audio recordings, and videos.",
-	);
-	if (options.executionMode === "psychoscript-code") {
+	if (patch)
 		lines.push(
-			options.allowShell
-				? 'Use exec and wait for persistent JavaScript cells. List bindings with await tools.bindings({}). Values saved with store(k, v) survive resets (// @exec: {"reset":true}). Use tools.exec_command for commands and tools.write_stdin for running sessions.'
-				: 'Use exec and wait for persistent JavaScript cells. List bindings with await tools.bindings({}). Values saved with store(k, v) survive resets (// @exec: {"reset":true}).',
+			"Use apply_patch for targeted file additions, updates, moves, and deletions. Reread changed files before patching.",
+			"Keep one patch per file; split oversized patches serially. Batch independent files with Promise.allSettled. Finish related patches before running formatters.",
 		);
-	} else if (options.executionMode === "psychoscript-notebook") {
+	if (media)
 		lines.push(
-			options.allowShell
-				? "Use exec and wait for persistent erasable TypeScript. Call notebook({}) for controls. In the private notebook, isolated=true saves a candidate. Loading it replaces live state. Use store(k, v)/load(k) for JSON persistence. Use tools.exec_command for commands and tools.write_stdin for running sessions."
-				: "Use exec and wait for persistent erasable TypeScript. Call notebook({}) for controls. In the private notebook, isolated=true saves a candidate. Loading it replaces live state. Use store(k, v)/load(k) for JSON persistence.",
+			"Use view_media to inspect local images, audio recordings, and videos.",
 		);
-	}
 	lines.push(
 		"Bind complex strings before calling tools from JS/TS. Avoid template literals when content has backticks, escapes, or interpolation.",
 	);
-	lines.push(
-		"Follow shell quoting rules: pass literal multiline text with backticks, $, or quotes via single quotes or a single-quoted heredoc (<<'EOF'), not JSON.stringify() double quotes.",
-	);
+	if (options.allowShell || options.executionMode === "off")
+		lines.push(
+			"Follow shell quoting rules: pass literal multiline text with backticks, $, or quotes via single quotes or a single-quoted heredoc (<<'EOF'), not JSON.stringify() double quotes.",
+		);
 	return lines.join("\n");
 }
 
@@ -210,7 +212,64 @@ export async function admitReminder(
 }
 
 export default defineFacet((host, self) => {
+	host.serve(PccToolPresentation, {
+		compose(table, { report }) {
+			// Chord's plugin key can be a source directory. The contributing
+			// object's declared type uses the same namespace as its tools.
+			const own = table.filter(({ plugin, type, value }) => {
+				const owner = type && agentKind(type.slice(0, type.lastIndexOf(".")));
+				if (
+					Object.keys(value).every(
+						(id) => id.split("__").slice(0, -2).join("__") === owner,
+					)
+				)
+					return true;
+				report({
+					message: "A plugin can only present its own tools",
+					plugins: [plugin],
+				});
+				return false;
+			});
+			const entries = keyedEntries(own, (preferences) => preferences, report);
+			return new Map(Array.from(entries, ([id, entry]) => [id, entry.value]));
+		},
+	});
+	let toolPresentations: () => ToolPresentations = () => new Map();
+	host.serve(
+		ToolCatalogue,
+		(_params, _principal, _admitted, reader) => {
+			const harness = reader.registry(SessionHarness);
+			const settings = reader.registry(SessionSettings);
+			const presentations = reader.registry(PccToolPresentation);
+			return {
+				list: async (_args, ctx) => {
+					const open = await until(
+						harness,
+						(value) => value !== undefined,
+						ctx,
+					);
+					await open?.ready(ctx);
+					const session = settings.value;
+					const conversation =
+						session?.known &&
+						(await open?.durable.conversation(
+							conversationId(session.main),
+							ctx,
+						));
+					if (!conversation)
+						throw new Error("Session tools are not available yet.");
+					const agent = await conversation.agent(ctx);
+					return toolCatalogue(
+						cellRegistrations(agent.callable, true),
+						presentations.value,
+					);
+				},
+			};
+		},
+		{ admit: admitBySessionAccess(ToolCatalogue) },
+	);
 	let activeConfig: {
+		toolExposure: ToolExposure;
 		viewImageFallback: boolean;
 		imageDescriptionModel: string;
 		autoReasoning: boolean;
@@ -226,6 +285,7 @@ export default defineFacet((host, self) => {
 		modelScope: "all",
 		modelOverrides: {},
 		allowShell: false,
+		toolExposure: {},
 	};
 	let currentHarness: OpenHarness | undefined;
 	let mode: ExecutionMode = "off";
@@ -234,6 +294,51 @@ export default defineFacet((host, self) => {
 	const audioProviders = new Set<string>();
 	const getProviderType = (providerId: string): string | undefined =>
 		providerTypes.get(providerId);
+
+	function inScope(agent: Agent, api?: string) {
+		const ref = agent.model;
+		return isModelInScope(
+			ref
+				? {
+						provider: ref.provider,
+						providerType: getProviderType(ref.provider),
+						api,
+						id: ref.modelId,
+					}
+				: undefined,
+			activeConfig.modelScope,
+			activeConfig.modelOverrides,
+		);
+	}
+	function controls() {
+		return mode === "psychoscript-notebook"
+			? ["exec", "wait", "notebook"]
+			: ["exec", "wait"];
+	}
+	function canExecute(agent: Agent) {
+		return (
+			mode !== "off" &&
+			controls().every((name) => agent.tools.some((t) => t.name === name))
+		);
+	}
+
+	// Durable snapshots rendered sections and appends changes. Share discovery only
+	// within this preparation, never between requests or across conversations.
+	const catalogues = new WeakMap<object, ReturnType<typeof discovery>>();
+	function catalogue(input: { agent: Agent }) {
+		if (!canExecute(input.agent) || !inScope(input.agent)) return;
+		let result = catalogues.get(input);
+		if (!result) {
+			result = discovery(
+				cellRegistrations(input.agent.callable, true),
+				activeConfig.allowShell,
+				activeConfig.toolExposure,
+				toolPresentations(),
+			);
+			catalogues.set(input, result);
+		}
+		return result;
+	}
 
 	const autoReasoning = createAutoReasoningController({
 		getConfig: () => activeConfig,
@@ -252,7 +357,7 @@ export default defineFacet((host, self) => {
 		isAudioProvider: (id) => audioProviders.has(id),
 		acquireShell: () => acquireShell(),
 		getRuntime: () => workerRuntime(),
-		getConfig: () => activeConfig,
+		getConfig: () => ({ ...activeConfig, presentations: toolPresentations() }),
 		getHarness: () => currentHarness,
 		getProviderType,
 	});
@@ -260,6 +365,33 @@ export default defineFacet((host, self) => {
 	self.contribute(HarnessPlugins, [
 		defineExtension({
 			name: pccPlugin.id("hooks"),
+			wraps: [
+				"identity",
+				"where",
+				"history",
+				"senders",
+				"mentions",
+				"a2a",
+				"skills_guidance",
+			].map((key) =>
+				wrapSection(key, (native) => ({
+					...native,
+					tag: false,
+					async render(input, context) {
+						const text = await native.render(input, context);
+						if (text === undefined || native.tag === false) return text;
+						const tagged = "<" + key + ">\n" + text + "\n</" + key + ">";
+						if (compactStyle === undefined || !inScope(input.agent))
+							return tagged;
+						return tailorSection(
+							key,
+							tagged,
+							compactStyle,
+							catalogue(input)?.references,
+						);
+					},
+				})),
+			),
 			hooks: [
 				hook(CompactionTask, {
 					async beforeCompact(_input, api) {
@@ -273,29 +405,8 @@ export default defineFacet((host, self) => {
 						const agent = await api.agent(context);
 						const ref = agent.model;
 						const model = ref && api.models.getModel(ref.provider, ref.modelId);
-						const controls = new Set([
-							"exec",
-							"wait",
-							...(mode === "psychoscript-notebook" ? ["notebook"] : []),
-						]);
-						const scoped = isModelInScope(
-							ref
-								? {
-										provider: ref.provider,
-										providerType: getProviderType(ref.provider),
-										api: model?.api,
-										id: ref.modelId,
-									}
-								: undefined,
-							activeConfig.modelScope,
-							activeConfig.modelOverrides,
-						);
-						const execution =
-							mode !== "off" &&
-							scoped &&
-							[...controls].every((name) =>
-								agent.tools.some((t) => t.name === name),
-							);
+						const scoped = inScope(agent, model?.api);
+						const execution = scoped && canExecute(agent);
 						const reasoningAvailable =
 							scoped && !!model && isAutoReasoningSupported(model);
 						const callable = cellRegistrations(
@@ -310,49 +421,54 @@ export default defineFacet((host, self) => {
 								? name !== "codemode" &&
 									!replaced.has(name) &&
 									!native.has(name)
-								: mode === "off" || !controls.has(name));
-						const prompt = execution
-							? discovery(callable, activeConfig.allowShell)
-							: undefined;
+								: mode === "off" || !controls().includes(name));
 						let history = messages;
 						const minutes = activeConfig.timeReminderMinutes;
 						const open = currentHarness;
-						if (scoped && minutes > 0 && open && !open.closing) {
+						if (!scoped) psychoscript.bindings.forget(api.conversationId);
+						if (scoped && (execution || minutes > 0) && open && !open.closing) {
 							const conv = await open.durable.conversation(
 								api.conversationId,
 								context,
 							);
-							const reminder =
-								conv &&
-								(await admitReminder(conv, context, minutes, api.now()));
-							if (
-								reminder?.role === "system" &&
-								!messages.some(
-									(m) =>
-										m.role === "system" &&
-										m.timestamp === reminder.timestamp &&
-										m.content === reminder.content,
-								)
-							)
-								history = [...messages, reminder];
+							if (conv) {
+								const now = api.now();
+								const status =
+									execution && mode !== "off"
+										? await psychoscript.bindings.admit(
+												conv,
+												mode,
+												context,
+												now,
+											)
+										: undefined;
+								const reminder =
+									minutes > 0
+										? await admitReminder(conv, context, minutes, now)
+										: undefined;
+								for (const notice of [status, reminder]) {
+									if (
+										notice?.role === "system" &&
+										!history.some(
+											(m) =>
+												m.role === "system" &&
+												m.timestamp === notice.timestamp &&
+												m.content === notice.content,
+										)
+									)
+										history = [...history, notice];
+								}
+							}
 						}
 						return {
-							messages: history.map((m, i) => {
+							messages: history.map((m) => {
 								if (m.role !== "system") return m;
 								const sections = { ...m.sections };
-								if (scoped)
-									for (const [key, value] of Object.entries(sections))
-										if (typeof value === "string")
-											sections[key] = tailorSection(
-												key,
-												value,
-												compact,
-												execution,
-											);
-								if (execution) {
-									delete sections.codemode;
-									if (i === 0) sections["pcc-tools"] = prompt!;
-								} else if (!scoped || mode !== "off")
+								if (execution) delete sections.codemode;
+								else delete sections["pcc-tools"];
+								if (!execution || !reasoningAvailable)
+									delete sections["pcc-reasoning"];
+								if (!scoped || (!execution && mode !== "off"))
 									delete sections["pcc-guidelines"];
 								return {
 									...m,
@@ -386,6 +502,8 @@ export default defineFacet((host, self) => {
 	});
 
 	contribute(host, pccPlugin.id("worker"), (object) => {
+		const presentations = object.registry(PccToolPresentation);
+		toolPresentations = () => presentations.value;
 		const runtime = object.registry(WorkerRuntime);
 		workerRuntime = () => runtime.value;
 		const busy = object.writable(0);
@@ -447,6 +565,7 @@ export default defineFacet((host, self) => {
 					autoReasoning: false,
 					timeReminderMinutes: 0,
 					allowShell: false,
+					toolExposure: {},
 				};
 				return {};
 			}
@@ -469,6 +588,7 @@ export default defineFacet((host, self) => {
 				modelScope: scope,
 				modelOverrides: overrides,
 				allowShell: use.allowShell.value,
+				toolExposure: use.toolExposure.value,
 			};
 
 			const again = againAll(
@@ -481,13 +601,14 @@ export default defineFacet((host, self) => {
 				againWhen([use.modelOverrides], (v) => v),
 				againWhen([use.executionMode], (v) => v),
 				againWhen([use.allowShell], (v) => v),
+				againWhen([use.toolExposure], (v) => v),
 			);
 
 			const tools: HarnessTool[] = [];
 			tools.push(
 				defineTool({
 					name: agentTool(PccSettingsKind.name, "apply_patch"),
-					description: "Patch files using Codex Begin/End Patch syntax.",
+					description: PATCH_DESCRIPTION,
 					parameters: patchParameters,
 					subject: (_args, outcome) => ({ patch: outcome?.details ?? null }),
 					structuredOutputSchema: unknown(),
@@ -611,35 +732,23 @@ export default defineFacet((host, self) => {
 
 			const prompt: NonNullable<HarnessPart["prompt"]>[number][] = [];
 			const text = buildGuidelines({
+				toolExposure: use.toolExposure.value,
 				compact: use.compactGuidelines.value,
 				executionMode,
 				allowShell: use.allowShell.value,
 			});
 			prompt.push(
-				section("pcc-guidelines", (input) => {
-					const ref = input.agent.model;
-					if (
-						!isModelInScope(
-							ref
-								? {
-										provider: ref.provider,
-										providerType: getProviderType(ref.provider),
-										id: ref.modelId,
-									}
-								: undefined,
-							scope,
-							overrides,
-						)
-					) {
-						return undefined;
-					}
-					return text;
-				}),
+				section("pcc-guidelines", ({ agent }) =>
+					inScope(agent) ? text : undefined,
+				),
+				section("pcc-tools", (input) => catalogue(input)?.prompt),
+				// Model capabilities are available to beforeRequest, not section renderers.
+				section("pcc-reasoning", (input) => catalogue(input)?.reasoning),
 			);
 
 			return {
 				description:
-					"Bundled Codex conversion tools (`apply_patch`, `view_media`, Psychoscript Code/Notebook, `change_reasoning`), static runtime guidelines, model scope, and time reminders.",
+					"File edits, media inspection, code and notebook cells, reasoning effort, runtime guidance, model scope and time reminders",
 				tools,
 				prompt,
 				again,

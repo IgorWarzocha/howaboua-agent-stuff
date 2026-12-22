@@ -81,10 +81,10 @@ export function createReadAudioTool(
 	return {
 		name: "read_audio",
 		label: "read_audio",
-		description: "Read audio file (wav, mp3, m4a, webm, ogg)",
+		description: "Inspect local audio (wav, mp3, m4a, webm, ogg)",
 		...(options.promptSnippet === false
 			? {}
-			: { promptSnippet: "Read audio file" }),
+			: { promptSnippet: "Inspect local audio" }),
 		parameters: READ_AUDIO_PARAMETERS,
 		prepareArguments: prepareReadAudioArguments,
 		async execute(

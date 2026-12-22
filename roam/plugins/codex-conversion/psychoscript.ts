@@ -2,8 +2,8 @@
 // Psychoscript Code (`exec`, `wait`) and Psychoscript Notebook
 // (`exec`, `wait`, `notebook` with named erasable-TypeScript notebooks & isolated cells).
 
+import { WAIT_DESCRIPTION } from "./shared/tool-copy.ts";
 import {
-	agentTool,
 	BACKGROUND_CONTEXT,
 	bool,
 	type Context,
@@ -28,7 +28,8 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Runtime } from "psychoscript";
 import { CellOutput } from "./cell-output.ts";
-import { CellTools } from "./cell-tools.ts";
+import { formatCellDiagnostic } from "./shared/cell-diagnostic.ts";
+import { CellTools, type CellToolSettings } from "./cell-tools.ts";
 import {
 	type ActiveCell,
 	cellResult,
@@ -40,7 +41,7 @@ import { notebookTools } from "./notebook-tools.ts";
 import type { NotebookView } from "./notebook-contract.ts";
 import { ShellSessions } from "./shell/sessions.ts";
 import { cellRegistrations } from "./translation.ts";
-import { PccSettingsKind } from "./contract.ts";
+import { bindingStatus } from "./binding-status.ts";
 import {
 	isAutoReasoningSupported,
 	isModelInScope,
@@ -77,13 +78,13 @@ type ConvState = {
 	cellSeq: number;
 };
 
-export interface PsychoscriptControllerConfig {
-	readonly allowShell: boolean;
+export interface PsychoscriptControllerConfig extends CellToolSettings {
 	readonly modelScope: ModelScopeMode;
 	readonly modelOverrides: Readonly<Record<string, boolean>>;
 }
 
 export interface PsychoscriptController {
+	bindings: ReturnType<typeof bindingStatus>;
 	checkpoint(id: ConversationId): Promise<void>;
 	stop(): Promise<void>;
 	codeTools(): HarnessTool[];
@@ -91,7 +92,7 @@ export interface PsychoscriptController {
 }
 
 const OUT_OF_SCOPE_MESSAGE =
-	"Psychoscript execution is outside the active PCC model scope for this model. Adjust PCC model scope to enable it.";
+	"Execution is outside the active PCC model scope for this model. Adjust PCC model scope to enable it.";
 
 type ProviderLookup = {
 	getProviderType: (id: string) => string | undefined;
@@ -158,6 +159,10 @@ export function createPsychoscriptController(
 	const authorize = (api: ToolExecutionApi, context: Context) =>
 		assertInScope(api, context, options.getConfig(), options);
 	const notebooks = notebookTools({ ...options, authorize });
+	const bindings = bindingStatus(
+		(id) => codeStates.get(id)?.slot.session?.bindings() ?? [],
+		notebooks.status,
+	);
 
 	const ensureWarm = async () => {
 		if (!warmed) {
@@ -199,23 +204,17 @@ export function createPsychoscriptController(
 	}) => {
 		const { state, slot, code, yieldMs, api, context } = params;
 		await ensureWarm();
-		if (state.stopped) throw new Error("Psychoscript session closed");
+		if (state.stopped) throw new Error("Code Mode session closed");
 		context.abortSignal?.throwIfAborted();
 		if (slot.activeCell)
-			throw new Error(
-				`Cell ${slot.activeCell.id} is still running; call wait or terminate it first`,
-			);
+			throw new Error("A cell is still running; wait for it or stop it first.");
 		const open = options.getHarness();
 
 		const controller = new AbortController();
-		const cellId = `psy-${++state.cellSeq}`;
+		const cellId = String(++state.cellSeq);
 		const outputs = new CellOutput();
 		const cell: ActiveCell = {
-			tools: new CellTools(
-				() => options.getConfig().allowShell,
-				state.shells,
-				code,
-			),
+			tools: new CellTools(options.getConfig, state.shells, code),
 			id: cellId,
 			controller,
 			outputs,
@@ -250,7 +249,7 @@ export function createPsychoscriptController(
 					typescript: false,
 				});
 				if (!evalRes.ok && !cell.exited && evalRes.error.kind !== "Exit") {
-					cell.error = evalRes.error.message ?? evalRes.error.kind;
+					cell.error = formatCellDiagnostic(evalRes.error);
 				}
 			} catch (error) {
 				if (!cell.exited && !controller.signal.aborted) {
@@ -315,7 +314,7 @@ export function createPsychoscriptController(
 			name: "wait",
 			direct: true,
 			callers: ["model"],
-			description: "Wait for or terminate a running Psychoscript Code cell.",
+			description: WAIT_DESCRIPTION,
 			parameters: obj({
 				cellId: str(),
 				yieldMs: opt(int({ min: 100, max: 300_000 })),
@@ -344,6 +343,7 @@ export function createPsychoscriptController(
 
 	let closing = Promise.resolve();
 	return {
+		bindings,
 		notebookTools: () => [...notebooks.tools(), modelsTool(authorize)],
 		checkpoint: notebooks.checkpoint,
 		stop() {
@@ -354,6 +354,7 @@ export function createPsychoscriptController(
 				for (const cell of state.cells.values()) cell.controller.abort();
 			}
 			codeStates.clear();
+			bindings.clear();
 			closing = Promise.allSettled(draining).then(() => {});
 			return closing;
 		},
@@ -363,7 +364,7 @@ export function createPsychoscriptController(
 				direct: true,
 				callers: ["model"],
 				description:
-					"Execute JavaScript in the persistent in-process Psychoscript runtime. Globals: text(...), content(await tools.view_media({path})), image(value), audio(value), generatedImage(value), console.log(...), store(k, v), load(k), exit(), tools.exec_command and tools.write_stdin (when enabled). Pass '// @exec: {\"reset\":true}' to clear bindings.",
+					"Persistent JavaScript. Globals: text(...), content(value), image(value), audio(value), generatedImage(value), console.log(...), store(k,v), load(k), exit(). Clear bindings with '// @exec: {\"reset\":true}'; stored values survive",
 				parameters: obj({
 					code: str(),
 					yieldMs: opt(int({ min: 100, max: 300_000 })),
@@ -393,12 +394,13 @@ export function createPsychoscriptController(
 					if (RESET_RE.test(args.code.trim())) {
 						slot.activeCell?.controller.abort();
 						slot.session = undefined;
+						bindings.forget(api.conversationId);
 						const summary = state.store.describeRetainedKeys();
 						return {
 							output: [
 								{
 									type: "text" as const,
-									text: `Psychoscript reset. All bindings cleared. ${summary}`,
+									text: `Code Mode reset. All bindings cleared. ${summary}`,
 								},
 							],
 							structuredOutput: { reset: true, summary } as JsonValue,
@@ -406,7 +408,7 @@ export function createPsychoscriptController(
 					}
 					if (slot.activeCell && !slot.activeCell.finished) {
 						throw new Error(
-							`Cell ${slot.activeCell.id} is still running; call wait or terminate it first`,
+							"A cell is still running; wait for it or stop it first.",
 						);
 					}
 					return runCell({
@@ -422,35 +424,7 @@ export function createPsychoscriptController(
 				},
 			});
 
-			const bindingsTool = defineTool({
-				name: agentTool(PccSettingsKind.name, "bindings"),
-				description:
-					"List live bindings in the conversation's Psychoscript Code session.",
-				parameters: obj({}),
-				structuredOutputSchema: unknown(),
-				async execute(_args, api, context) {
-					await assertInScope(api, context, options.getConfig(), options);
-					const state = getState(api.conversationId);
-					const slot = state.slot;
-					const names = slot?.session
-						? slot.session
-								.bindings()
-								.filter((b) => b.name !== "globalThis")
-								.map((b) => b.name)
-						: [];
-					return {
-						output: [
-							{
-								type: "text" as const,
-								text: names.length ? names.join(", ") : "(no bindings)",
-							},
-						],
-						structuredOutput: { bindings: names } as JsonValue,
-					};
-				},
-			});
-
-			return [execTool, buildWaitTool(), bindingsTool, modelsTool(authorize)];
+			return [execTool, buildWaitTool(), modelsTool(authorize)];
 		},
 	};
 }

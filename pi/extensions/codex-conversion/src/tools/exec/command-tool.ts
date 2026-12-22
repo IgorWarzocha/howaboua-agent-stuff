@@ -29,14 +29,14 @@ import { MAX_EXEC_YIELD_TIME_MS } from "./shell.ts";
 
 const EXEC_COMMAND_PARAMETERS = obj(
 	{
-		cmd: str({ description: "Shell command; do not quote the entire command" }),
+		cmd: str({ description: "Shell source. Do not quote as a whole" }),
 		workdir: opt(str({ description: "Cwd" })),
 		shell: opt(str()),
 		tty: opt(
 			bool({ description: "Keep stdin open for input or interruption" }),
 		),
-		yield_time_ms: opt(num({ description: "Wait ms" })),
-		max_output_tokens: opt(num({ description: "Truncate" })),
+		yield_time_ms: opt(num({ description: "Wait before returning, ms" })),
+		max_output_tokens: opt(num({ description: "Truncate longer output" })),
 		login: opt(bool()),
 	},
 	{ open: true },
@@ -417,10 +417,10 @@ export function createExecCommandTool(
 	const tool: Parameters<ExtensionAPI["registerTool"]>[0] = {
 		name: "exec_command",
 		label: "exec_command",
-		description: "Run shell commands",
+		description: "Run a shell process",
 		...(options.promptSnippet === false
 			? {}
-			: { promptSnippet: "Run command" }),
+			: { promptSnippet: "Run a shell process" }),
 		parameters: EXEC_COMMAND_PARAMETERS,
 		...(constrainedSampling ? { constrainedSampling } : {}),
 		prepareArguments: prepareExecCommandArguments,

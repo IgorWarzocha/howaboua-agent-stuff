@@ -1,5 +1,5 @@
 import { inspect } from "node:util";
-import { Host, Runtime, type Diagnostic, type Json } from "psychoscript";
+import { Host, Runtime, type Json } from "psychoscript";
 import { formatCommandOutput } from "../code-mode/command-output.ts";
 import {
 	createAudioOutput,
@@ -368,14 +368,6 @@ export function createPsychoscriptRuntime(
 			},
 		}),
 	});
-}
-
-export function formatDiagnosticError(error: Diagnostic): string {
-	const parts = [error.message || `${error.kind}`];
-	if (error.suggestions?.length) {
-		parts.push(`Suggestions: ${error.suggestions.join(", ")}`);
-	}
-	return parts.join("\n");
 }
 
 function commandOutputKey(value: Record<string, unknown>): string | undefined {

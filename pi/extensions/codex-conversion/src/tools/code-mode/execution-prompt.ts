@@ -12,7 +12,7 @@ import {
 } from "./tool-identity.ts";
 
 const BUNDLED_TOOLS_HEADING =
-	"Tools available in exec (signatures below are complete—call directly without checking ALL_TOOLS):";
+	"Tools available in exec (signatures below are complete, call directly without checking ALL_TOOLS):";
 const COMPACT_BUNDLED_TOOLS_HEADING =
 	"Tools available in exec (exact signatures; call directly, do not check ALL_TOOLS):";
 const CUSTOM_TOOLS_HEADING = "Configured custom tools:";
@@ -172,41 +172,44 @@ export function buildCodeModeToolsPrompt(
 	const sections = [
 		executionKind === "vm"
 			? prose(
-					"exec uses one JavaScript context for the conversation. Top-level declarations persist across cells. Node, imports, fetch, and timers are unavailable. Cancellation does not roll back changes. A stall, forced stop, memory limit, or termination clears bindings but keeps stored JSON.",
+					"exec uses one JavaScript context for the conversation. Top-level declarations persist across cells. Node, imports, fetch, and timers are unavailable. Cancellation does not roll back changes. A stall, forced stop, memory limit, or termination clears bindings but keeps stored JSON",
 					"exec=one JS context per conversation; top-level declarations persist; no Node/imports/fetch/timers; cancel doesn't roll back; stall/forced stop/memory limit/termination clears bindings, keeps stored JSON",
 				)
 			: executionKind === "ts"
 				? prose(
-						"exec runs TypeScript with persistent bindings, values, and modules across cells. Imports, npm, Node, and Web APIs are available.",
+						"exec runs TypeScript with persistent bindings, values, and modules across cells. Imports, npm, Node, and Web APIs are available",
 						"exec=persistent TS; bindings/values/modules persist across cells; imports/npm/Node/Web APIs available",
 					)
 				: executionKind === "psychoscript"
 					? prose(
-							"exec uses one confined Psychoscript JavaScript session for the conversation. Top-level declarations persist across cells and may be redeclared. Large idle bindings spill to disk automatically. Node, imports, fetch, and timers are unavailable.",
-							"exec=one confined Psychoscript JS session; top-level bindings persist and may redeclare; large idle bindings spill to disk; no Node/imports/fetch/timers",
+							"exec uses one confined JavaScript session for the conversation. Top-level declarations persist across cells and may be redeclared. Large idle bindings spill to disk automatically. Node, imports, fetch, and timers are unavailable",
+							"exec=one confined JS session; top-level bindings persist and may redeclare; large idle bindings spill to disk; no Node/imports/fetch/timers",
 						)
 					: executionKind === "psychoscript-notebook"
 						? prose(
-								"exec runs confined erasable TypeScript in a persistent Psychoscript session with durable checkpoints and automatic cold-binding disk offloading. Type annotations, interfaces, and generics are erased; enum, decorators, imports, Node, and fetch are unavailable. Top-level declarations may be redeclared.",
-								"exec=confined erasable TS in persistent Psychoscript session; durable checkpoints + auto disk offload; top-level bindings may redeclare; no enum/decorators/imports/Node/fetch",
+								"exec runs confined erasable TypeScript in a persistent session with durable checkpoints and automatic cold-binding disk offloading. Type annotations, interfaces, and generics are erased; enum, decorators, imports, Node, and fetch are unavailable. Top-level declarations may be redeclared",
+								"exec=confined erasable TS in persistent session; durable checkpoints + auto disk offload; top-level bindings may redeclare; no enum/decorators/imports/Node/fetch",
 							)
 						: prose(
-								"Each exec call runs in a fresh JavaScript context without console, imports, Node, or browser APIs.",
+								"Each exec call runs in a fresh JavaScript context without console, imports, Node, or browser APIs",
 								"exec=fresh restricted JS; no console/imports/Node/browser APIs",
 							),
 		executionKind === "vm" || executionKind === "ts"
 			? prose(
-					"Top-level const/let/class bindings cannot be redeclared; wrap one-off cells in a block and declare top-level bindings only for cross-cell reuse with specific, task-descriptive names.",
+					"Top-level const/let/class bindings cannot be redeclared; wrap one-off cells in a block and declare top-level bindings only for cross-cell reuse with specific, task-descriptive names",
 					"Top-level const/let/class cannot redeclare; wrap one-off cells in a block; top-level→cross-cell reuse only with specific, task-descriptive names",
 				)
 			: undefined,
 		executionKind === "ts"
 			? prose(
-					"The entire cell, including tool arguments, is checked strictly. A type error prevents execution.",
+					"The entire cell, including tool arguments, is checked strictly. A type error prevents execution",
 					"Strict check: entire cell, including tool args. Type error→no execution",
 				)
 			: undefined,
-		"Do not add decorative backticks to text in tool calls.",
+		prose(
+			"Do not add decorative backticks to text in tool calls",
+			"No decorative backticks in tool calls",
+		),
 		buildUsageSection(
 			prose(BUNDLED_TOOLS_HEADING, COMPACT_BUNDLED_TOOLS_HEADING),
 			bundled.filter((tool) => !hasEmptyCallDiscovery(tool)),
@@ -224,18 +227,16 @@ export function buildCodeModeToolsPrompt(
 		buildUsageSection(
 			heavySystemPromptOverwrite
 				? "Empty-call discovery below. MUST NOT guess arg names or shapes (especially after compaction). Unknown args→call with {} first; known args→call directly"
-				: "Empty-call discovery below. MUST NOT guess argument names or shapes (especially after compaction). If you are not certain of the exact current arguments, call with {} separately first. If you know them, call the operation directly.",
+				: "Empty-call discovery below. MUST NOT guess argument names or shapes (especially after compaction). If you are not certain of the exact current arguments, call with {} separately first. If you know them, call the operation directly",
 			emptyCalls,
 		),
 		buildUsageSection(CUSTOM_TOOLS_HEADING, promotedCustom),
 		// The catalogue is always available, even when its first or last tool is unlisted.
 		prose(
-			"For deferred or unlisted tools only: list names with text(ALL_TOOLS.map(t=>t.name)) or inspect a contract with text(ALL_TOOLS.find(t=>t.name==='NAME')).",
+			"For deferred or unlisted tools only: list names with text(ALL_TOOLS.map(t=>t.name)) or inspect a contract with text(ALL_TOOLS.find(t=>t.name==='NAME'))",
 			"Deferred/unlisted tools only: names→text(ALL_TOOLS.map(t=>t.name)); contract→text(ALL_TOOLS.find(t=>t.name==='NAME'))",
 		),
-		custom.length > 0
-			? prose(`${CUSTOM_TOOLS_GUIDANCE}.`, CUSTOM_TOOLS_GUIDANCE)
-			: undefined,
+		custom.length > 0 ? CUSTOM_TOOLS_GUIDANCE : undefined,
 	].filter(Boolean);
 	return sections.join("\n");
 }
@@ -256,7 +257,7 @@ export function prepareCodeModeToolsPrompt(
 			documentationPath && isEnabled()
 				? heavySystemPromptOverwrite
 					? `exec custom tools→read ${documentationPath}, not Pi docs`
-					: `For exec custom tools, read ${documentationPath} instead of the Pi documentation.`
+					: `For exec custom tools, read ${documentationPath} instead of the Pi documentation`
 				: "",
 	});
 	const section = buildCodeModeToolsPrompt(

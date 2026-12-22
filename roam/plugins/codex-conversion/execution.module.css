@@ -1,14 +1,23 @@
+.settingsTabs {
+	min-inline-size: 0;
+	overflow-x: auto;
+}
 .activity {
 	min-width: 0;
 	width: 100%;
+}
+.activity,
+.shellNotice {
 	overflow-wrap: anywhere;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
-.activity summary {
+.activity summary,
+.shellNotice summary {
 	cursor: pointer;
 }
-.activity pre {
+.activity pre,
+.shellNotice pre {
 	white-space: pre-wrap;
 	max-height: 18rem;
 	overflow: auto;

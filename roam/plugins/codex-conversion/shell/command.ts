@@ -12,7 +12,7 @@ export const shellContracts: {
 	{
 		name: "exec_command",
 		description:
-			"Run a command in the conversation environment. tty:true for interactive input. Returns output and exit_code or session_id.",
+			"Run a shell process in the conversation environment. tty:true for input. Returns output and exit_code or session_id",
 		parameters: {
 			type: "object",
 			properties: {
@@ -30,7 +30,7 @@ export const shellContracts: {
 	{
 		name: "write_stdin",
 		description:
-			"Read output, send input or stop your command. Only session_id and terminate:true to stop.",
+			"Send input, read output or stop your shell process. Stop: only session_id and terminate:true",
 		parameters: {
 			type: "object",
 			properties: {

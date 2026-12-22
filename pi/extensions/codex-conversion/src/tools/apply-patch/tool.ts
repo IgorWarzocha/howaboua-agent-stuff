@@ -1,3 +1,4 @@
+import { PATCH_DESCRIPTION, PATCH_SYNTAX } from "../../shared/tool-copy.ts";
 import { obj, str } from "@earendil-works/pi-schema";
 import {
 	type ExtensionAPI,
@@ -40,8 +41,7 @@ import {
 const APPLY_PATCH_PARAMETERS = obj(
 	{
 		input: str({
-			description:
-				"*** Begin Patch / *** End Patch; Add (+ on every line)/Update/Delete File sections. *** Move to: path immediately follows its Update File header; requires a nonempty @@ hunk (one unchanged context line for pure moves). Headers: @@, @@ <exact code line> or @@ -5,6 +5,7 @@. Hunks MUST follow file order and MUST NOT overlap, including context; merge overlapping hunks. Indentation is literal",
+			description: PATCH_SYNTAX,
 		}),
 	},
 	{ open: true },
@@ -265,7 +265,7 @@ export function createApplyPatchTool(
 	return {
 		name: "apply_patch",
 		label: "apply_patch",
-		description: "Patch files",
+		description: PATCH_DESCRIPTION,
 		...(options.promptSnippet === false
 			? {}
 			: { promptSnippet: "Edit files with patch" }),

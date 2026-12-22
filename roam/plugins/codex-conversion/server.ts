@@ -10,7 +10,7 @@ import {
 	oneOf,
 } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { PccSettingsKind } from "./contract.ts";
+import { PccSettingsKind, ToolExposure } from "./contract.ts";
 import {
 	EXECUTION_MODES,
 	type ExecutionMode,
@@ -32,6 +32,7 @@ type StoredSettings = {
 	modelOverrides: Record<string, boolean>;
 	executionMode: ExecutionMode;
 	allowShell: boolean;
+	toolExposure: ToolExposure;
 };
 
 const EMPTY_SETTINGS: StoredSettings = {
@@ -44,13 +45,14 @@ const EMPTY_SETTINGS: StoredSettings = {
 	modelOverrides: {},
 	executionMode: "psychoscript-code",
 	allowShell: true,
+	toolExposure: {},
 };
 
 const SettingsValue = pccPlugin.thingValue<
 	typeof PccSettingsKind,
 	StoredSettings
 >(PccSettingsKind, "config", {
-	version: 5,
+	version: 6,
 	schema: obj({
 		viewImageFallback: bool(),
 		imageDescriptionModel: str(),
@@ -61,9 +63,12 @@ const SettingsValue = pccPlugin.thingValue<
 		modelOverrides: map(bool()),
 		executionMode: oneOf(...EXECUTION_MODES),
 		allowShell: bool(),
+		toolExposure: ToolExposure,
 	}),
 	empty: EMPTY_SETTINGS,
 	migrate: (old, from) => {
+		if (from === 5 && typeof old === "object" && old !== null)
+			return { ...(old as StoredSettings), toolExposure: {} };
 		if (from === 4 && typeof old === "object" && old !== null) {
 			const {
 				toolDetails: _details,
@@ -73,7 +78,7 @@ const SettingsValue = pccPlugin.thingValue<
 				toolDetails: string;
 				toolRenaming: boolean;
 			};
-			return settings;
+			return { ...settings, toolExposure: {} };
 		}
 		if ((from === 2 || from === 3) && typeof old === "object" && old !== null) {
 			const {
@@ -163,6 +168,22 @@ export default defineFacet((host, _self) => {
 				executionMode: () =>
 					self.derive([settings.value], ([s]) => s.executionMode),
 				allowShell: () => self.derive([settings.value], ([s]) => s.allowShell),
+				toolExposure: () =>
+					self.derive([settings.value], ([s]) => s.toolExposure),
+				setToolExposure: async ({ ids, mode }, ctx) => {
+					let next: ToolExposure = {};
+					await settings.update((draft) => {
+						const modes = new Map(Object.entries(draft.toolExposure));
+						for (const id of ids) {
+							if (mode === null) modes.delete(id);
+							else modes.set(id, mode);
+						}
+						next = Object.fromEntries(modes);
+						draft.toolExposure = next;
+						return draft;
+					}, ctx);
+					return next;
+				},
 				setCompactGuidelines: async ({ enabled }, ctx) => {
 					await settings.update((draft) => {
 						draft.compactGuidelines = enabled;

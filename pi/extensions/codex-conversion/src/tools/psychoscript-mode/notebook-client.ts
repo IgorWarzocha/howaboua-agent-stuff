@@ -1,3 +1,4 @@
+import { formatCellDiagnostic } from "../../shared/cell-diagnostic.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { fromBytes, toBytes, type Runtime, type Snapshot } from "psychoscript";
 import { CodeModeDelegateRuntime } from "../code-mode/delegate-runtime.ts";
@@ -26,7 +27,6 @@ import {
 	createCellSlot,
 	createPsychoscriptRuntime,
 	ensurePsychoscriptWarmup,
-	formatDiagnosticError,
 	type PsychoscriptCellSlot,
 	type PsychoscriptToolCatalog,
 } from "./host-globals.ts";
@@ -431,7 +431,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 				if (slot.exited || result.error.kind === "Exit") {
 					// Clean exit().
 				} else {
-					cell.errorText = formatDiagnosticError(result.error);
+					cell.errorText = formatCellDiagnostic(result.error);
 				}
 			}
 		} catch (error) {
@@ -504,7 +504,7 @@ export class PsychoscriptNotebookClient implements CodeModeExecutionClient {
 			if (result.ok || slot.exited || result.error.kind === "Exit") {
 				shouldSaveCandidate = true;
 			} else {
-				cell.errorText = formatDiagnosticError(result.error);
+				cell.errorText = formatCellDiagnostic(result.error);
 			}
 		} catch (error) {
 			if (slot.exited) {

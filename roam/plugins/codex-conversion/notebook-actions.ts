@@ -1,6 +1,8 @@
+import { NOTEBOOK_DESCRIPTION, NOTEBOOK_INPUT } from "./shared/tool-copy.ts";
 import {
 	arr,
 	bool,
+	described,
 	checkValue,
 	type Context,
 	int,
@@ -66,6 +68,7 @@ const namedActions = union([
 type PrivateNotebookRequest = Static<typeof privateActions>;
 type NamedNotebookRequest = Static<typeof namedActions>;
 export type NotebookRequest = PrivateNotebookRequest | NamedNotebookRequest;
+export type NotebookCaller = Pick<ToolExecutionApi, "conversationId" | "env">;
 export type NotebookResult = { message: string; details: JsonObject };
 export type NotebookExecute = (
 	request: NotebookRequest,
@@ -77,10 +80,11 @@ const discovery = obj({});
 const actions = union([privateActions, namedActions]);
 export const notebookContract = {
 	name: "notebook",
-	description: "Inspect notebook state. Call tools.notebook() for controls.",
+	usage: "tools.notebook()",
+	description: NOTEBOOK_DESCRIPTION,
 	parameters: union([discovery, privateActions, namedActions]),
 };
-const PSYCHOSCRIPT_NOTEBOOK_USAGE = `Private Psychoscript session:
+const PSYCHOSCRIPT_NOTEBOOK_USAGE = `Private notebook session:
 status query?:string→live bindings (resident/offloaded)/active cells
 list query?:string→profiles/isolated candidates
 checkpoint→trim cold large bindings to storage + durable snapshot
@@ -93,11 +97,11 @@ prune query:string→clear and unload unpinned glob matches
 restart→restore last durable checkpoint; later unsaved changes LOST
 diagnostics→runtime health, resident/offloaded counts, blob stats
 reset→discard session bindings and stored values; named profiles survive
-query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells.
+query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells
 Normal cells share bindings/closures/classes/TypedArrays; cold large bindings offload to storage and fault back on access. Isolated cells→checkpoint copy→saved candidate; live state unchanged UNTIL explicit candidate load REPLACES live session`;
 
-const usage = `Native {"input":"<JSON action object>"} e.g. {"input":"{\\"action\\":\\"books\\"}"}. Inside exec: tools.notebook({action,...}) ONLY status(no query), list, diagnostics.
-Named notebooks (native, idle only): private kernels, revisions shared in this Git worktree.
+const usage = `Native {"input":"<JSON action object>"} e.g. {"input":"{\\"action\\":\\"books\\"}"}. Inside exec: tools.notebook({action,...}) ONLY status(no query), list, diagnostics
+Named notebooks (native, idle only): private kernels, revisions shared in this Git worktree
 books→list notebooks
 open name:string revision?:string→open or create; specify a revision from history to recover. No cell replay
 history→revisions, conflict candidates and unpublished drafts
@@ -107,9 +111,33 @@ edit number:number source:string→append an unexecuted revision. To rerun, send
 Completed cells journal source/output, NOT bindings. checkpoint→publish cells + supported state; stale saves become separate candidates. Live-only values do not survive reopen
 fork name:string→save a separate copy; stay in the original
 refresh→reopen latest published state; close→return to private session
-open/refresh/close refuse dirty work. Checkpoint or fork first; discard:true leaves live-only values behind. No profiles, hooks or isolated cells in named notebooks. Keep reusable helpers in ordinary files.
+open/refresh/close refuse dirty work. Checkpoint or fork first; discard:true leaves live-only values behind. No profiles, hooks or isolated cells in named notebooks. Keep reusable helpers in ordinary files
 
 ${PSYCHOSCRIPT_NOTEBOOK_USAGE}`;
+
+export function prepareNotebookInput(argument: unknown) {
+	if (argument === undefined) return {};
+	let input = argument;
+	if (typeof argument === "string") {
+		try {
+			input = JSON.parse(argument);
+		} catch (cause) {
+			throw new Error(
+				"Invalid notebook arguments; use a structured request or valid JSON",
+				{ cause },
+			);
+		}
+		if (input === null || typeof input !== "object")
+			throw new Error(
+				"Invalid notebook arguments; use a structured request or JSON object or array",
+			);
+	}
+	if (input !== null && typeof input === "object" && !Array.isArray(input))
+		return input;
+	throw new Error(
+		"Invalid notebook action; call tools.notebook() to list controls",
+	);
+}
 
 function isAction(input: unknown): input is NotebookRequest {
 	return checkValue(actions, input) === undefined;
@@ -124,20 +152,32 @@ function parseNotebookRequest(
 			`Invalid notebook action; call ${discoveryCall} to list controls`,
 		);
 	switch (input.action) {
+		case "status":
+			return input.query === undefined
+				? { action: input.action }
+				: { action: input.action, query: input.query };
 		case "save":
 		case "load":
 			if (!input.name)
 				throw new Error(`notebook ${input.action} requires name`);
-			break;
+			return { action: input.action, name: input.name };
 		case "prune":
 			if (!input.query) throw new Error("notebook prune requires query");
-			break;
+			return { action: input.action, query: input.query };
 		case "pin":
-			if (input.hook !== undefined || input.checkpoint !== undefined)
+			if (
+				input.checkpoint &&
+				(input.names.length !== 1 || input.hook !== undefined)
+			)
 				throw new Error(
-					"Psychoscript Notebook does not support pin hooks or custom checkpoint helpers; supported bindings snapshot automatically.",
+					"TS checkpoint requires pin, one binding, named snapshot and restore helpers, and no hook",
 				);
-			return { action: input.action, names: [...new Set(input.names)] };
+			return {
+				action: input.action,
+				names: [...new Set(input.names)],
+				...(input.hook === undefined ? {} : { hook: input.hook }),
+				...(input.checkpoint && { checkpoint: input.checkpoint }),
+			};
 		case "unpin":
 		case "release":
 			return { action: input.action, names: [...new Set(input.names)] };
@@ -179,9 +219,8 @@ export function defineNotebookTool(execute: NotebookExecute) {
 		name: "notebook",
 		direct: true,
 		callers: ["model"],
-		description:
-			'Manage private state and named notebooks. Call notebook({}) for controls or pass input as a JSON string, e.g. {"action":"status"}.',
-		parameters: obj({ input: opt(nullable(str())) }),
+		description: NOTEBOOK_DESCRIPTION,
+		parameters: obj({ input: opt(described(nullable(str()), NOTEBOOK_INPUT)) }),
 		structuredOutputSchema: unknown(),
 		replay: "unsafe",
 		async execute(args, api, context) {

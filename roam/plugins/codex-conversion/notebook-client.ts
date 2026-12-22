@@ -5,7 +5,8 @@ import type {
 	ToolExecutionApi,
 } from "@earendil-works/pi-roam/v1/worker";
 import { CellOutput, visibleText } from "./cell-output.ts";
-import { CellTools } from "./cell-tools.ts";
+import { formatCellDiagnostic } from "./shared/cell-diagnostic.ts";
+import { CellTools, type CellToolSettings } from "./cell-tools.ts";
 import {
 	type ActiveCell,
 	cellResult,
@@ -14,7 +15,11 @@ import {
 import { NotebookKernel } from "./notebook-kernel.ts";
 import { NotebookManagement } from "./notebook-management.ts";
 import type { NotebookEngine, NotebookResponse } from "./notebook-named.ts";
-import type { NotebookExecute, NotebookRequest } from "./notebook-actions.ts";
+import type {
+	NotebookCaller,
+	NotebookExecute,
+	NotebookRequest,
+} from "./notebook-actions.ts";
 import type { notebookProfiles } from "./notebook-profiles.ts";
 import type { NotebookStorage } from "./notebook-storage.ts";
 import type { ShellSessions } from "./shell/sessions.ts";
@@ -32,7 +37,7 @@ type Options = {
 	storage: NotebookStorage;
 	profiles: ReturnType<typeof notebookProfiles>;
 	shells: ShellSessions;
-	allowShell: () => boolean;
+	getConfig: () => CellToolSettings;
 	authorize: (
 		api: ToolExecutionApi,
 		ctx: Context,
@@ -41,7 +46,6 @@ type Options = {
 	name: () => string | undefined;
 	publish: () => void;
 };
-type Caller = Pick<ToolExecutionApi, "conversationId" | "env">;
 
 export class PsychoscriptNotebookClient implements NotebookEngine {
 	readonly #options: Options;
@@ -63,7 +67,10 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 		this.#management = new NotebookManagement(
 			this.#kernel,
 			options.profiles,
-			() => this.cells().map((c) => c.id),
+			() =>
+				this.cells()
+					.filter((cell) => !cell.finished)
+					.map((cell) => cell.id),
 		);
 	}
 	cells() {
@@ -103,7 +110,7 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 	}
 	async control(
 		request: NotebookRequest,
-		api: ToolExecutionApi,
+		api: NotebookCaller,
 		context: Context,
 	) {
 		if (this.#closing) throw new Error("Notebook closed");
@@ -127,9 +134,9 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 		);
 		context.abortSignal?.throwIfAborted();
 		if (this.#closing) throw new Error("Notebook closed");
-		const id = "psynb-" + randomUUID();
+		const id = randomUUID();
 		const tools = new CellTools(
-			this.#options.allowShell,
+			this.#options.getConfig,
 			this.#options.shells,
 			source,
 			this.#options.control,
@@ -229,7 +236,7 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 			},
 		};
 	}
-	async #run(cell: Execution, caller: Caller) {
+	async #run(cell: Execution, caller: NotebookCaller) {
 		const others = () =>
 			Array.from(this.#pending.values()).some(
 				(other) => other !== cell && !other.isolated && !other.finished,
@@ -247,7 +254,7 @@ export class PsychoscriptNotebookClient implements NotebookEngine {
 					bindings: { ALL_TOOLS: cell.tools.contracts() },
 				});
 				if (!outcome.ok && !cell.exited && outcome.error.kind !== "Exit")
-					cell.error = outcome.error.message ?? outcome.error.kind;
+					cell.error = formatCellDiagnostic(outcome.error);
 			} catch (error) {
 				if (!cell.exited) throw error;
 			} finally {

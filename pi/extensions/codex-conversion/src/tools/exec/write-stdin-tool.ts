@@ -18,13 +18,16 @@ const WRITE_STDIN_PARAMETERS = obj(
 		chars: opt(
 			str({
 				description:
-					"Nonempty input requires tty=true on exec_command. Omit to read output.",
+					"Nonempty input requires tty=true on exec_command. Omit to read output",
 			}),
 		),
-		yield_time_ms: opt(num({ description: "Wait ms" })),
-		max_output_tokens: opt(num({ description: "Truncate" })),
+		yield_time_ms: opt(num({ description: "Wait before returning, ms" })),
+		max_output_tokens: opt(num({ description: "Truncate longer output" })),
 		terminate: opt(
-			bool({ description: "Stop a process you started; omit other options" }),
+			bool({
+				description:
+					"Stop your process. Pass only session_id and terminate:true",
+			}),
 		),
 	},
 	{ open: true },

@@ -1,3 +1,4 @@
+import { scriptErrorStatus } from "./exec-contract.ts";
 import type { ToolDetailsMode } from "../../adapter/activation/config-contract.ts";
 import { type Component, Container } from "@earendil-works/pi-tui";
 import {
@@ -227,7 +228,7 @@ function asDetails(value: unknown): CodeModeResultDetails {
 function statusText(details: CodeModeResultDetails): string {
 	if (details.deliveryPending)
 		return `Cell #${details.cellId} complete; results pending delivery`;
-	if (details.scriptError) return `Script error: ${details.scriptError}`;
+	if (details.scriptError) return scriptErrorStatus(details.scriptError);
 	if (details.status === "yielded" && details.cellId)
 		return `Cell #${details.cellId} still running`;
 	if (details.status === "terminated")

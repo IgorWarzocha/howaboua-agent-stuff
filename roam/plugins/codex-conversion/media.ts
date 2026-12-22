@@ -6,6 +6,7 @@ import { imageLimits } from "@earendil-works/pi-roam/v1/worker";
 import {
 	agentTool,
 	arr,
+	described,
 	type Context,
 	unknown,
 	type JsonValue,
@@ -81,8 +82,8 @@ const RESOLUTION_MAX_DIM: Record<MediaResolution, number> = {
 const mediaParameters = obj({
 	path: str(),
 	resolution: opt(oneOf("low", "medium", "high", "original")),
-	start: opt(num()),
-	end: opt(num()),
+	start: opt(described(num(), "Seconds from start")),
+	end: opt(described(num(), "Seconds from start")),
 	fps: opt(num()),
 	modalities: opt(arr(oneOf("frames", "audio"))),
 });
@@ -162,7 +163,7 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 	return defineTool({
 		name: agentTool(PccSettingsKind.name, "view_media"),
 		description:
-			"Inspect local images, audio recordings, and videos. For videos, call once for an overview then zoom in with start, end, fps, and resolution (low, medium, high, original).",
+			"Inspect local images, audio and videos. Video: get overview first, then narrow with start, end, fps and resolution",
 		parameters: mediaParameters,
 		replay: "unsafe",
 		structuredOutputSchema: unknown(),

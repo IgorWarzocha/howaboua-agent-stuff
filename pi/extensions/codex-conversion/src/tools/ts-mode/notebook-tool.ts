@@ -1,3 +1,7 @@
+import {
+	NOTEBOOK_DESCRIPTION,
+	NOTEBOOK_INPUT,
+} from "../../shared/tool-copy.ts";
 import type {
 	ExtensionAPI,
 	ToolDefinition,
@@ -96,8 +100,7 @@ const namedNotebookActions = compile(NAMED_NOTEBOOK_PARAMETERS);
 const NOTEBOOK_PARAMETERS = obj({
 	input: opt(
 		str({
-			description:
-				'JSON action object, e.g. {"action":"status"}. Leave unset to list controls',
+			description: NOTEBOOK_INPUT,
 		}),
 	),
 });
@@ -106,8 +109,6 @@ const notebookArguments = compile(NOTEBOOK_PARAMETERS);
 const NOTEBOOK_DISCOVERY_PARAMETERS = obj({});
 const notebookDiscovery = compile(NOTEBOOK_DISCOVERY_PARAMETERS);
 
-const NOTEBOOK_DESCRIPTION =
-	"Manage private state and named worktree notebooks. Call notebook({}) for controls.";
 const NOTEBOOK_USAGE = `Private TS session:
 status query?:string→live bindings/active cells
 list query?:string→profiles/isolated candidates
@@ -126,7 +127,7 @@ Hooks=fn(event); dependencies MUST be restorable. startup→once/fresh restored 
 checkpoint registration: ONE binding, NO hook; named durable helpers snapshot(value)→portable current data, restore(data)→rebuilt value; either async. Restorers ALSO for profiles/isolated cells; reconnect can cause external effects. Restore failure→block execution, preserve checkpoint; recovery→unpin reported names
 Normal cells share bindings/closures/modules. Snapshots retain supported data/helper definitions, report skipped live-only values. Live errors can leave mutations; external effects including tools/files NEVER roll back. Isolated cells→checkpoint copy→saved candidate; live state unchanged UNTIL explicit candidate load REPLACES live session`;
 
-const PSYCHOSCRIPT_NOTEBOOK_USAGE = `Private Psychoscript session:
+const PSYCHOSCRIPT_NOTEBOOK_USAGE = `Private notebook session:
 status query?:string→live bindings (resident/offloaded)/active cells
 list query?:string→profiles/isolated candidates
 checkpoint→trim cold large bindings to disk + durable snapshot
@@ -139,12 +140,12 @@ prune query:string→clear and unload unpinned glob matches
 restart→restore last durable checkpoint; later unsaved changes LOST
 diagnostics→runtime health, resident/offloaded counts, disk blob stats
 reset→discard session state; named profiles survive
-query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells.
+query: case-insensitive * and ? globs. Lifecycle changes/save/checkpoint→IDLE cells
 Normal cells share bindings/closures/classes/TypedArrays; cold large bindings offload to disk and fault back on access. Isolated cells→checkpoint copy→saved candidate; live state unchanged UNTIL explicit candidate load REPLACES live session`;
 
 function notebookUsage(ps: boolean) {
-	return `Native {"input":"<JSON action object>"} e.g. {"input":"{\\"action\\":\\"books\\"}"}. Inside exec: tools.notebook({action,...}) ONLY status(no query), list, diagnostics.
-Named notebooks (native, idle only): private kernels, revisions shared within this worktree and engine.
+	return `Native {"input":"<JSON action object>"} e.g. {"input":"{\\"action\\":\\"books\\"}"}. Inside exec: tools.notebook({action,...}) ONLY status(no query), list, diagnostics
+Named notebooks (native, idle only): private kernels, revisions shared within this worktree and engine
 books→list notebooks
 open name:string revision?:string→open or create; specify a revision from history to recover. No cell replay or module initialization
 history→revisions, conflict candidates and unpublished drafts
@@ -154,7 +155,7 @@ edit number:number source:string→append an unexecuted revision. To rerun, send
 Completed cells journal source/output, NOT bindings. checkpoint→publish cells + supported state; stale saves become separate candidates. Live-only values do not survive reopen
 fork name:string→save a separate copy; stay in the original
 refresh→reopen latest published state; close→return to private session
-open/refresh/close refuse dirty work. Checkpoint or fork first; discard:true leaves live-only values behind. No profiles, hooks or isolated cells in named notebooks. Keep reusable helpers in ordinary files.
+open/refresh/close refuse dirty work. Checkpoint or fork first; discard:true leaves live-only values behind. No profiles, hooks or isolated cells in named notebooks. Keep reusable helpers in ordinary files
 
 ${ps ? PSYCHOSCRIPT_NOTEBOOK_USAGE : NOTEBOOK_USAGE}`;
 }

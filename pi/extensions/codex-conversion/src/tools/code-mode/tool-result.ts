@@ -2,6 +2,7 @@ import { withToolAudioDetails } from "@howaboua/pi-codex-wire/audio";
 import {
 	DEFAULT_EXEC_OUTPUT_TOKENS,
 	MAX_EXEC_OUTPUT_TOKENS,
+	scriptErrorStatus,
 } from "./exec-contract.ts";
 import { omitAudioUrls } from "./content-output.ts";
 import { budgetOutput } from "./output-budget.ts";
@@ -30,7 +31,7 @@ export function toCodeModeToolResult(
 				)
 			: undefined;
 	const status = scriptError
-		? `Script error: ${scriptError}`
+		? scriptErrorStatus(scriptError)
 		: response.kind === "yielded"
 			? `Exec cell "${response.cellId}" running. Call wait once near expected completion. Do not loop short waits or run a shell sleep.`
 			: response.kind === "terminated"

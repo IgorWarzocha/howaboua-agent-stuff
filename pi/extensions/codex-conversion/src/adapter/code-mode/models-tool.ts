@@ -1,3 +1,10 @@
+import {
+	MODELS_DESCRIPTION,
+	MODEL_ID,
+	CLASSIFIER_IMAGES,
+	IMAGE_ASPECT_RATIO,
+	IMAGE_SIZE,
+} from "../../shared/tool-copy.ts";
 import type { JsonRepresentation, JsonValue } from "@earendil-works/pi-ai";
 import {
 	defineTool,
@@ -43,25 +50,21 @@ const question = union([
 ]);
 const modelId = str({
 	pattern: "^[^/\\s]+/\\S+$",
-	description: "Exact provider/id",
+	description: MODEL_ID,
 });
 const classify = obj({
 	action: lit("classify"),
 	model: modelId,
 	state: map(jsonValue),
 	questions: { ...map(question), minProperties: 1 },
-	images: opt(
-		arr(imageBlock, { description: "Only for classifiers with image input" }),
-	),
+	images: opt(arr(imageBlock, { description: CLASSIFIER_IMAGES })),
 });
 const generateImages = obj({
 	action: lit("generate_images"),
 	model: modelId,
 	input: arr(union([textBlock, imageBlock]), { minItems: 1 }),
-	aspectRatio: opt(
-		str({ pattern: "\\S", description: 'Model-dependent, e.g. "16:9"' }),
-	),
-	size: opt(str({ pattern: "\\S", description: 'Model-dependent, e.g. "2K"' })),
+	aspectRatio: opt(str({ pattern: "\\S", description: IMAGE_ASPECT_RATIO })),
+	size: opt(str({ pattern: "\\S", description: IMAGE_SIZE })),
 });
 const parameters = union([obj({}), classify, generateImages]);
 
@@ -78,7 +81,7 @@ function getRequestValidator() {
 export const modelsTool = defineTool({
 	name: "models",
 	label: "Models",
-	description: "Classify inputs and generate images",
+	description: MODELS_DESCRIPTION,
 	defaultActive: false,
 	parameters,
 	prepareArguments(input) {
