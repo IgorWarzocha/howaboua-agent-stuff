@@ -30,3 +30,4 @@ vault/
 /pi/extensions/subdir-agents/src/shared/
 /pi/extensions/codex-wire/src/shared/
 /mcp/comms/core/src/shared/
+.claude/settings.local.json
