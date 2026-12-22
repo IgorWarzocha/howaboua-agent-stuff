@@ -6,3 +6,4 @@
 - Distinguish Cloudflare challenges from sign-in failures, redact echoed credentials in API errors and reject malformed image metadata before saving files.
 - Keep Cloudflare cookies separate by provider, account and origin.
 - Shortened image generation and editing instructions, including when to preserve transparency and which images to reuse.
+- If a generation request may have been billed, Imagegen warns against repeating it after a connection or output failure.

@@ -37,7 +37,6 @@ async function workspaceRoot(cwd: string): Promise<string> {
 export async function saveGeneratedImages(
 	cwd: string,
 	response: ImageResponse,
-	requestId: string | undefined,
 	format: OutputFormat,
 	includeImageContent: boolean,
 ): Promise<{ details: ImagegenOutput; imageContent: ImageContent[] }> {
@@ -89,23 +88,13 @@ export async function saveGeneratedImages(
 	}
 	const first = images[0];
 	if (!first) throw new Error("image generation returned no image data");
-	const transparentBackground =
-		response.background === "transparent"
-			? true
-			: response.background === "opaque"
-				? false
-				: undefined;
 	return {
 		details: {
 			path: first.path,
 			latest_path: first.latest_path,
 			images,
 			output_format: format,
-			background: response.background,
-			transparent_background: transparentBackground,
-			quality: response.quality,
-			size: response.size,
-			imagegen_request_id: requestId,
+			...response.metadata,
 		},
 		imageContent,
 	};

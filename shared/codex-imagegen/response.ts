@@ -6,9 +6,33 @@ import {
 
 export interface ImageResponse {
 	data: Array<{ b64_json: string }>;
-	background?: string | null;
-	quality?: string | null;
-	size?: string | null;
+	metadata: {
+		imagegen_request_id?: string;
+		transparent_background?: boolean;
+		background?: string | null;
+		quality?: string | null;
+		size?: string | null;
+	};
+}
+
+export function imageRequestFailure(
+	error: unknown,
+	signal?: AbortSignal,
+): never {
+	signal?.throwIfAborted();
+	const detail = error instanceof Error ? error.message : String(error);
+	throw new Error(
+		`Image request failed or was interrupted. Remote outcome is unknown; do not replay automatically: ${detail}`,
+		{ cause: error },
+	);
+}
+
+export function imageArtifactFailure(error: unknown): Error {
+	const detail = error instanceof Error ? error.message : String(error);
+	return new Error(
+		`Image service returned success, but decoding or saving artifacts failed. Do not replay this request: ${detail}`,
+		{ cause: error },
+	);
 }
 
 export function parseImageResponse(
@@ -44,7 +68,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function requireImageData(
 	parsed: unknown,
-	redact: (value: string) => string,
+	{ headers, redact }: CodexToolHttpResponse,
 ): ImageResponse {
 	if (
 		!isRecord(parsed) ||
@@ -65,17 +89,22 @@ export function requireImageData(
 		}
 		return { b64_json: item.b64_json };
 	});
-	const result: ImageResponse = { data };
+	const metadata: ImageResponse["metadata"] = {};
+	const requestId =
+		headers.get("x-codex-imagegen-request-id") ?? headers.get("x-request-id");
+	if (requestId !== null) metadata.imagegen_request_id = redact(requestId);
 	for (const key of ["background", "quality", "size"] as const) {
 		if (key in parsed) {
 			const value = parsed[key];
 			if (typeof value !== "string" && value !== null) {
 				throw new Error(`image generation returned invalid ${key}`);
 			}
-			result[key] = value === null ? null : redact(value);
+			metadata[key] = value === null ? null : redact(value);
 		}
 	}
-	return result;
+	if (metadata.background === "transparent" || metadata.background === "opaque")
+		metadata.transparent_background = metadata.background === "transparent";
+	return { data, metadata };
 }
 
 function apiErrorMessage(text: string): string {

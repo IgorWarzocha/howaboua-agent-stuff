@@ -29,8 +29,13 @@ import { imageProvider } from "./images/provider.ts";
 import { readLocalImage } from "./images/local.ts";
 import { fetchCodexTool } from "./shared/codex-http/http.ts";
 import { buildImageRequest, type ImagegenArgs } from "./shared/request.ts";
-import { parseImageResponse, requireImageData } from "./shared/response.ts";
-import { imagegenPreview } from "./shared/preview.ts";
+import {
+	imageRequestFailure,
+	imageArtifactFailure,
+	parseImageResponse,
+	requireImageData,
+} from "./shared/response.ts";
+import { imagegenPreview, imagePreviewHints } from "./shared/preview.ts";
 import { imagegenUsage } from "./shared/usage.ts";
 import { IMAGE_MODEL } from "./shared/image-options.ts";
 import { imageToolContract, usageDescription } from "./images/tool-contract.ts";
@@ -145,11 +150,6 @@ export default defineFacet((host, self) => {
 					}
 					if (!args.prompt.trim())
 						throw new Error("imagegen requires a non-empty prompt.");
-					const env = api.env;
-					if (!env)
-						throw new Error(
-							"imagegen requires a conversation execution environment.",
-						);
 
 					if (!here.makes || !mayMake(here.makes.value, ImageKind))
 						throw new Error(
@@ -178,7 +178,14 @@ export default defineFacet((host, self) => {
 									model: use.codexModel.value.trim() || IMAGE_MODEL,
 								},
 						{
-							readLocal: (path) => readLocalImage(path, env, context),
+							readLocal(path) {
+								const env = api.env;
+								if (!env)
+									throw new Error(
+										"Local image edits require an execution environment.",
+									);
+								return readLocalImage(path, env, context);
+							},
 							...(ids.length
 								? {
 										selected: () =>
@@ -215,24 +222,15 @@ export default defineFacet((host, self) => {
 					);
 					headers.set("accept", "application/json");
 					const endpoint = baseUrl + "/images/" + request.operation;
-					let response: Awaited<ReturnType<typeof fetchCodexTool>>;
-					try {
-						response = await fetchCodexTool(endpoint, {
-							method: "POST",
-							headers,
-							body: JSON.stringify(request.body),
-							...(context.abortSignal ? { signal: context.abortSignal } : {}),
-							...(cookieStore ? { cookieStore } : {}),
-						});
-					} catch (error) {
-						context.abortSignal?.throwIfAborted();
-						const detail =
-							error instanceof Error ? error.message : String(error);
-						throw new Error(
-							`Image request failed or was interrupted. Remote outcome is unknown; do not replay automatically: ${detail}`,
-							{ cause: error },
-						);
-					}
+					const response = await fetchCodexTool(endpoint, {
+						method: "POST",
+						headers,
+						body: JSON.stringify(request.body),
+						...(context.abortSignal ? { signal: context.abortSignal } : {}),
+						...(cookieStore ? { cookieStore } : {}),
+					}).catch((error: unknown) =>
+						imageRequestFailure(error, context.abortSignal),
+					);
 
 					const parsed = parseImageResponse(response, openai, () =>
 						openai
@@ -249,8 +247,9 @@ export default defineFacet((host, self) => {
 						openai ? request.body.model : undefined,
 					);
 					try {
+						const result = requireImageData(parsed, response);
 						const saved = await saveGeneratedImages(
-							requireImageData(parsed, response.redact),
+							result,
 							request.format,
 							runtime.value.images,
 							includeImages,
@@ -275,11 +274,16 @@ export default defineFacet((host, self) => {
 								),
 						);
 						const preview = saved.content[0];
-						const hint =
+						const hint = [
 							"Generated image (" +
-							request.format +
-							") Thing IDs: " +
-							saved.ids.join(", ");
+								request.format +
+								") Thing IDs: " +
+								saved.ids.join(", "),
+							...imagePreviewHints(
+								request.format,
+								saved.content.length < saved.ids.length,
+							),
+						].join("\n");
 						return {
 							output: [
 								{
@@ -291,19 +295,17 @@ export default defineFacet((host, self) => {
 							structuredOutput: imagegenPreview(preview, hint),
 							details: {
 								ids: saved.ids,
+								output_format: request.format,
+								...result.metadata,
 							},
 							...(metered ? { usage: metered } : {}),
 						};
 					} catch (error) {
-						const message = `Image service returned success, but decoding or saving artifacts failed. Do not replay this request: ${
-							error instanceof Error ? error.message : String(error)
-						}`;
-						if (metered === undefined) {
-							throw new Error(message, { cause: error });
-						}
+						const failure = imageArtifactFailure(error);
+						if (metered === undefined) throw failure;
 						return {
 							isError: true,
-							output: [{ type: "text" as const, text: message }],
+							output: [{ type: "text" as const, text: failure.message }],
 							usage: metered,
 						};
 					}

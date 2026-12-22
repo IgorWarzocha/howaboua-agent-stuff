@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { imagePreviewHints } from "./shared/preview.js";
 
 export interface ImageContent {
 	type: "image";
@@ -60,15 +61,9 @@ export function formatImagegenOutput(output: ImagegenOutput): string {
 	return [
 		`Generated image: ${output.path}`,
 		...(output.latest_path ? [`Latest: ${output.latest_path}`] : []),
-		...(output.output_format === "gif"
-			? ["Saved animation; image preview is a still frame."]
-			: []),
-		...(output.output_format === "gif" &&
-		output.images?.some((image) => !image.preview_absolute_path)
-			? ["Still preview unavailable; open the saved GIF to view it."]
-			: []),
-		...(output.output_format === "svg"
-			? ["Saved SVG; no inline preview."]
-			: []),
+		...imagePreviewHints(
+			output.output_format,
+			output.images?.some((image) => !image.preview_absolute_path) ?? false,
+		),
 	].join("\n");
 }

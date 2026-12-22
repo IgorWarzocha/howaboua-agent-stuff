@@ -12,7 +12,12 @@ import {
 	type ImagegenArgs,
 	MAX_IMAGE_BYTES,
 } from "./shared/request.js";
-import { parseImageResponse, requireImageData } from "./shared/response.js";
+import {
+	imageRequestFailure,
+	imageArtifactFailure,
+	parseImageResponse,
+	requireImageData,
+} from "./shared/response.js";
 import { imagegenUsage, type ImagegenUsage } from "./shared/usage.js";
 
 export async function executeCodexImageGeneration(
@@ -112,7 +117,7 @@ export async function generateImageArtifacts(
 		headers,
 		body: JSON.stringify(request.body),
 		...(signal ? { signal } : {}),
-	});
+	}).catch((error: unknown) => imageRequestFailure(error, signal));
 	const parsed = parseImageResponse(
 		response,
 		settings.access === "openai",
@@ -128,21 +133,18 @@ export async function generateImageArtifacts(
 		parsed,
 		settings.access === "openai" ? request.body.model : undefined,
 	);
-	const requestId =
-		response.headers.get("x-codex-imagegen-request-id") ??
-		response.headers.get("x-request-id");
 	try {
 		const artifacts = await saveGeneratedImages(
 			ctx.cwd,
-			requireImageData(parsed, response.redact),
-			requestId === null ? undefined : response.redact(requestId),
+			requireImageData(parsed, response),
 			request.format,
 			includeImageContent,
 		);
 		return { ...artifacts, usage };
 	} catch (error) {
 		// A successful remote request can consume tokens even when no artifact is usable.
-		if (!usage) throw error;
-		return { error, usage };
+		const failure = imageArtifactFailure(error);
+		if (!usage) throw failure;
+		return { error: failure, usage };
 	}
 }
