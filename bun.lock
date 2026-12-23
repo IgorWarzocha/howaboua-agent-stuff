@@ -960,6 +960,21 @@
         "@earendil-works/pi-roam": "^1.11.0",
       },
     },
+    "roam/plugins/guardian": {
+      "name": "@howaboua/pi-roam-guardian",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/elanor-react": "0.3.0",
+        "@earendil-works/pi-roam": "1.11.0",
+        "@types/node": "26.6.12",
+        "@types/react": "19.2.14",
+        "react": "19.3.0",
+        "tsrs": "7.1.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+    },
     "roam/plugins/live-voice": {
       "name": "@howaboua/pi-roam-live-voice",
       "version": "0.1.0",
@@ -1381,6 +1396,8 @@
     "@howaboua/pi-roam-google-interactions-provider-beta": ["@howaboua/pi-roam-google-interactions-provider-beta@workspace:roam/plugins/google-interactions-provider-beta"],
 
     "@howaboua/pi-roam-grok-tools": ["@howaboua/pi-roam-grok-tools@workspace:roam/plugins/grok-tools"],
+
+    "@howaboua/pi-roam-guardian": ["@howaboua/pi-roam-guardian@workspace:roam/plugins/guardian"],
 
     "@howaboua/pi-roam-live-voice": ["@howaboua/pi-roam-live-voice@workspace:roam/plugins/live-voice"],
 

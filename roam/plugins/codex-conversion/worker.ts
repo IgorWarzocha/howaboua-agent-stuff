@@ -75,6 +75,7 @@ import {
 } from "./model-scope.ts";
 import { ExecutePatchError, type PatchOutcome } from "./patch/patch-outcome.ts";
 import { pccPlugin } from "./plugin.ts";
+import { PccShellChecks, type ShellCheck } from "./shell-check.ts";
 import {
 	PccToolPresentation,
 	type ToolPresentations,
@@ -221,7 +222,11 @@ export default defineFacet((host, self) => {
 			return new Map(Array.from(entries, ([id, entry]) => [id, entry.value]));
 		},
 	});
+	host.serve(PccShellChecks, {
+		compose: (table) => table.flatMap(({ value }) => (value ? [value] : [])),
+	});
 	let toolPresentations: () => ToolPresentations = () => new Map();
+	let shellChecks: () => readonly ShellCheck[] = () => [];
 	host.serve(
 		ToolCatalogue,
 		(_params, _principal, _admitted, reader) => {
@@ -354,7 +359,11 @@ export default defineFacet((host, self) => {
 		allowAudio,
 		acquireShell: () => acquireShell(),
 		getRuntime: () => workerRuntime(),
-		getConfig: () => ({ ...activeConfig, presentations: toolPresentations() }),
+		getConfig: () => ({
+			...activeConfig,
+			presentations: toolPresentations(),
+			shellChecks: shellChecks(),
+		}),
 		getHarness: () => currentHarness,
 		getProviderType,
 	});
@@ -515,6 +524,8 @@ export default defineFacet((host, self) => {
 	contribute(host, pccPlugin.id("worker"), (object) => {
 		const presentations = object.registry(PccToolPresentation);
 		toolPresentations = () => presentations.value;
+		const checks = object.registry(PccShellChecks);
+		shellChecks = () => checks.value;
 		const runtime = object.registry(WorkerRuntime);
 		workerRuntime = () => runtime.value;
 		const busy = object.writable(0);

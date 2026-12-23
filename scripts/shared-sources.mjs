@@ -18,6 +18,12 @@ const paired = [
 	"subdir-agents",
 ];
 
+/** PCC files a Roam plugin can ask for by argument, for registries they both use. */
+export const pccContracts = new Map([
+	["pcc-tools", "tool-presentation.ts"],
+	["pcc-shell", "shell-check.ts"],
+]);
+
 export const sharedSources = new Map();
 for (const name of paired) {
 	for (const host of ["pi/extensions", "roam/plugins"]) {

@@ -1,0 +1,6 @@
+- Rules add up across places. Never let a nearer thing replace or loosen the ones above it.
+- When in doubt, hold back: a pattern that can't be tested counts as a match, and a reviewer that can't answer asks a person.
+- Patterns run on the agent's text. Keep them in `node:vm` with a time limit (`matching.ts`).
+- `shell-tools.ts` lists every tool that runs or feeds a shell. Update it when PCC or Roam's terminals change theirs.
+- PCC's own shell passes no tool hook. PCC calls `CHECK_SHELL` first when a rule applies (`codex-conversion/shell-check.ts`), and the gate judges the command it carries.
+- A yes counts for the exact text the person saw.

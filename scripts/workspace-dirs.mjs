@@ -1,6 +1,6 @@
 import { globSync, readFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import { sharedSources } from "./shared-sources.mjs";
+import { pccContracts, sharedSources } from "./shared-sources.mjs";
 
 export function listWorkspaceDirs(root) {
 	const { workspaces } = JSON.parse(
@@ -22,9 +22,11 @@ export function listChangedWorkspaceDirs(root, files) {
 	const roamChecks = files.some(
 		(file) => file.startsWith("roam/") && !file.startsWith("roam/plugins/"),
 	);
-	const presentation = files.includes(
-		"roam/plugins/codex-conversion/tool-presentation.ts",
-	);
+	const contracts = [...pccContracts]
+		.filter(([, file]) =>
+			files.includes("roam/plugins/codex-conversion/" + file),
+		)
+		.map(([name]) => name);
 	return listWorkspaceDirs(root).filter((dir) => {
 		if (files.some((file) => file.startsWith(dir + "/"))) return true;
 		const roam = dir.startsWith("roam/plugins/");
@@ -37,12 +39,13 @@ export function listChangedWorkspaceDirs(root, files) {
 		for (const source of sharedSources.get(dir)?.keys() ?? []) {
 			if (files.some((file) => file.startsWith(source + "/"))) return true;
 		}
-		if (!presentation || !roam) return false;
+		if (contracts.length === 0 || !roam) return false;
 		// Opt-in plugins also ship PCC's registry contract in their generated copy.
 		const pkg = JSON.parse(
 			readFileSync(join(root, dir, "package.json"), "utf8"),
 		);
-		return pkg.scripts?.["sync:shared"]?.split(/\s+/).includes("pcc-tools");
+		const words = pkg.scripts?.["sync:shared"]?.split(/\s+/) ?? [];
+		return contracts.some((name) => words.includes(name));
 	});
 }
 

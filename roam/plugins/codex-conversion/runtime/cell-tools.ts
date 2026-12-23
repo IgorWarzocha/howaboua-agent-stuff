@@ -15,6 +15,7 @@ import type { ToolExposure } from "../contract.ts";
 import type { ToolPresentations } from "../tool-presentation.ts";
 export type CellToolSettings = {
 	presentations: ToolPresentations;
+	shellChecks: readonly ShellCheck[];
 	allowShell: boolean;
 	toolExposure: ToolExposure;
 	compactGuidelines: boolean;
@@ -27,6 +28,7 @@ import {
 	type NotebookExecute,
 } from "../notebook/actions.ts";
 import { shellContracts } from "../shell/command.ts";
+import type { ShellCheck } from "../shell-check.ts";
 import type { ShellSessions } from "../shell/sessions.ts";
 import {
 	translate,
@@ -245,6 +247,32 @@ export class CellTools {
 		return [...this.#catalog.keys(), ...this.#builtins().map((t) => t.name)];
 	}
 
+	/** Other plugins get their say through a tool call their hooks see. */
+	async #checkedShell(
+		name: string,
+		input: JsonObject,
+		api: ToolExecutionApi,
+		signal: AbortSignal,
+		context: Context,
+	) {
+		for (const { applies, tool } of this.#settings().shellChecks) {
+			if (!applies(name, input)) continue;
+			const { diagnostics, isError, structuredOutput } = await api.executeTool(
+				tool,
+				{ name, input },
+				withAbortSignal(signal, context),
+			);
+			if (!isError) continue;
+			const said = diagnostics.map(({ message }) => message).join("\n");
+			throw new Error(
+				said ||
+					(typeof structuredOutput === "string" && structuredOutput) ||
+					"This command isn't allowed. Nothing ran.",
+			);
+		}
+		return this.#shells.invoke(name, input, api, signal);
+	}
+
 	async invoke(name: string, args: readonly unknown[], signal: AbortSignal) {
 		while (!this.#invocation) {
 			await awaitWithContext(
@@ -296,7 +324,7 @@ export class CellTools {
 						api,
 						withAbortSignal(activeSignal, context),
 					)
-				: this.#shells.invoke(name, input, api, activeSignal);
+				: this.#checkedShell(name, input, api, activeSignal, context);
 			pending.add(call);
 			try {
 				const result = await call;
