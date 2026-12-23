@@ -1,4 +1,4 @@
 - This published provider bundles Wire from devDependencies. When a Wire change affects the shipped bundle, add a provider changeset; Changesets won't bump it automatically.
-- Resolve media only from session-owned tool-result references. PCC nests `view_media` results under `exec` or `wait` traces; don't resolve model-supplied paths during transcript replay.
-- Validate PCC replacement in both extension load orders and across model switches and resume. Persist replacement ownership with its conversation branch.
+- Resolve media only from session-owned tool-result references. PCC nests this tool’s results as `view_media` under `exec` or `wait` traces; don't resolve model-supplied paths during transcript replay.
+- PCC registers `view_media`, so ours is `attach_media` and takes that name only inside cells. Validate both extension load orders, model switches and resume.
 - Mid-conversation `system_input` (and developer-message host election/promotion) applies only to Gemini Helium (`gemini-helium`) and Gemini 4 Hydrogen, Neon and Carbon across `google` and `google-ai-ultra`; other Ultra models (e.g. `gemini-3.5-flash-lite`) must collapse system updates.

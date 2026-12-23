@@ -9,7 +9,8 @@ const NATIVE_NESTED_SELECTION_ENTRY =
 	"pi-codex-conversion-native-nested-selection";
 
 type Branch = ReturnType<ExtensionContext["sessionManager"]["getBranch"]>;
-type NativeSelectionFormat = "audio-deferred" | "current" | "pre-audio";
+/** `before-media`: saved when images and audio had tools of their own. */
+type NativeSelectionFormat = "current" | "before-media";
 
 const MAX_CACHED_LEAVES = 128;
 
@@ -32,9 +33,9 @@ function parseNativeSelectionMarker(
 	)
 		return undefined;
 	const { data } = entry;
-	if (data && typeof data === "object" && "readAudioDeferred" in data)
-		return data.readAudioDeferred === true ? "audio-deferred" : "current";
-	return "pre-audio";
+	return data && typeof data === "object" && "viewMedia" in data
+		? "current"
+		: "before-media";
 }
 
 function nativeSelectionFormat(
@@ -124,14 +125,13 @@ function getNativeSelectionFormat(
 export function nestedSelectionMigration(
 	ctx: ExtensionContext,
 	selected: readonly string[],
-): "all" | "audio" | undefined {
+): "all" | "media" | undefined {
 	const format = getNativeSelectionFormat(ctx.sessionManager);
 	if (format === "current") return;
-	if (format === "audio-deferred") return "audio";
 	const hasNested = NESTED_ADAPTER_TOOL_NAMES.some((name) =>
 		selected.includes(name),
 	);
-	if (format === "pre-audio") return hasNested ? "audio" : undefined;
+	if (format === "before-media") return hasNested ? "media" : undefined;
 	const branch = ctx.sessionManager.getBranch();
 	const recordedNames = getCurrentTools(
 		branch.flatMap((entry) =>
@@ -139,23 +139,20 @@ export function nestedSelectionMigration(
 		),
 	).map(({ name }) => name);
 	if (!EXEC_TOOL_NAMES.every((name) => recordedNames.includes(name))) return;
-	if (hasNested) return "audio";
+	if (hasNested) return "media";
 	if (!NESTED_ADAPTER_TOOL_NAMES.some((name) => recordedNames.includes(name)))
 		return "all";
 }
 
-/** Pi owns the selected names. Record only when a missing read_audio means
- * host suppression rather than deselection, including after model changes. */
+/** Pi owns the selected names. Record that a missing view_media means it was
+ * deselected, not that the selection predates it. */
 export function recordNativeNestedSelection(
 	pi: ExtensionAPI,
 	ctx: ExtensionContext,
-	readAudioDeferred = false,
 ): void {
-	const format: NativeSelectionFormat = readAudioDeferred
-		? "audio-deferred"
-		: "current";
+	const format: NativeSelectionFormat = "current";
 	if (getNativeSelectionFormat(ctx.sessionManager) !== format) {
-		pi.appendEntry(NATIVE_NESTED_SELECTION_ENTRY, { readAudioDeferred });
+		pi.appendEntry(NATIVE_NESTED_SELECTION_ENTRY, { viewMedia: true });
 		if (typeof ctx.sessionManager.getLeafId === "function") {
 			const updatedLeafId = ctx.sessionManager.getLeafId();
 			if (updatedLeafId !== null) {

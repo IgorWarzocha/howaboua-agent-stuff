@@ -12,17 +12,17 @@ import type {
 	CodexConversionConfig,
 	ImageDescriptionModel,
 } from "../../adapter/activation/config.ts";
-import type { ViewImageContent } from "./output.ts";
+import type { ViewedImage } from "./output.ts";
 
 export type DescribeImage = (
-	image: ViewImageContent,
+	image: ViewedImage,
 	ctx: ExtensionContext,
 	signal?: AbortSignal,
 ) => Promise<ImageDescriptionResult>;
 
 async function describeWithSelectedModel(
 	selection: ImageDescriptionModel,
-	image: ViewImageContent,
+	image: ViewedImage,
 	ctx: ExtensionContext,
 	signal: AbortSignal | undefined,
 ): Promise<ImageDescriptionResult> {

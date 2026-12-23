@@ -1,22 +1,21 @@
-export type ViewImageContent = {
+export type ViewedImage = {
 	type: "image";
 	data: string;
 	mimeType: string;
 	detail: "high" | "original";
 };
 
-export function imageContentsFromViewImageDetails(
-	details: unknown,
-): ViewImageContent[] {
+/** The picture behind a description. It’s shown to the user, never to a model that can’t see it. */
+export function describedImages(details: unknown): ViewedImage[] {
 	if (!details || typeof details !== "object") return [];
 	const description = (details as { viewImageDescription?: unknown })
 		.viewImageDescription;
 	if (!description || typeof description !== "object") return [];
 	const image = (description as { image?: unknown }).image;
-	return isViewImageContent(image) ? [image] : [];
+	return isViewedImage(image) ? [image] : [];
 }
 
-function isViewImageContent(value: unknown): value is ViewImageContent {
+function isViewedImage(value: unknown): value is ViewedImage {
 	return Boolean(
 		value &&
 		typeof value === "object" &&

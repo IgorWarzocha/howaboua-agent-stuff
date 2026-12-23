@@ -12,9 +12,10 @@ import { getCapabilities, Image, Text } from "@earendil-works/pi-tui";
 import { isInteractionsModel } from "./shared/model.ts";
 import { imageBlockedText, type NativeMedia } from "./shared/media.ts";
 
-const name = "view_media";
-const oldName = "view_image";
-const replacementEntry = "google-interactions:view-image-replacement";
+// PCC owns view_media, and two extensions can’t register one name. In its cells
+// this tool takes that name’s place while a Gemini Interactions model is on.
+const name = "attach_media";
+const cellName = "view_media";
 const CODE_MODE_PACKAGE = "@howaboua/pi-codex-conversion";
 const CODE_MODE_MODULE = `${CODE_MODE_PACKAGE}/code-mode`;
 const fileLimit = 16 * 1024 * 1024;
@@ -44,78 +45,16 @@ export function registerViewMedia(pi: ExtensionAPI) {
 	const cache = new Map<string, MediaEntry>();
 	let bytes = 0;
 	let closed = false;
-	let replacedViewImage = false;
-	let context: ExtensionContext | undefined;
-	let reconcileQueued = false;
 	let codeModeRegistration: { refresh(): void; unregister(): void } | undefined;
 
-	function setReplacement(replaced: boolean) {
-		if (replaced === replacedViewImage) return;
-		pi.appendEntry(replacementEntry, replaced);
-		replacedViewImage = replaced;
-	}
-
-	function restoreReplacement(event: unknown, ctx: ExtensionContext) {
-		const entry = ctx.sessionManager
-			.getBranch()
-			.findLast(
-				(item) =>
-					item.type === "custom" && item.customType === replacementEntry,
-			);
-		replacedViewImage = entry?.type === "custom" && entry.data === true;
-		sync(event, ctx);
-	}
-
-	function scheduleSync() {
-		if (reconcileQueued) return;
-		reconcileQueued = true;
-		queueMicrotask(() => {
-			reconcileQueued = false;
-			if (context && !closed) sync(undefined, context);
-		});
-	}
-
 	function sync(_event: unknown, ctx: ExtensionContext) {
-		context = ctx;
 		const current = pi.getActiveTools();
-		const allTools = pi.getAllTools();
-		const active =
-			isInteractionsModel(ctx.model) &&
-			allTools.some((tool) => tool.name === name);
-		const next = current.filter((tool) =>
-			active ? tool !== oldName : tool !== name,
+		const active = isInteractionsModel(ctx.model);
+		if (active === current.includes(name)) return;
+		pi.setActiveTools(
+			active ? [...current, name] : current.filter((tool) => tool !== name),
 		);
-		if (active) {
-			const index = current.indexOf(oldName);
-			if (index >= 0) setReplacement(true);
-			if (!next.includes(name))
-				next.splice(index < 0 ? next.length : index, 0, name);
-		} else if (replacedViewImage) {
-			// PCC's nested image tool belongs to its exec loadout, not to Gemini.
-			// Keep replacement ownership until PCC's exec/wait loadout is active again
-			// so load-order or intermediate non-PCC switches cannot drop view_image.
-			if (next.includes("exec") && next.includes("wait")) {
-				if (
-					!next.includes(oldName) &&
-					allTools.some((tool) => tool.name === oldName)
-				)
-					next.splice(
-						current.includes(name) ? current.indexOf(name) : next.length,
-						0,
-						oldName,
-					);
-				setReplacement(false);
-			} else if (_event !== undefined) {
-				scheduleSync();
-			}
-		}
-		if (
-			next.length !== current.length ||
-			next.some((tool, index) => tool !== current[index])
-		) {
-			pi.setActiveTools(next);
-			codeModeRegistration?.refresh();
-		}
+		codeModeRegistration?.refresh();
 	}
 
 	const viewMediaTool = {
@@ -152,21 +91,10 @@ export function registerViewMedia(pi: ExtensionAPI) {
 				0,
 			);
 		},
-		prepareLoadout({ declared }) {
-			if (
-				!isInteractionsModel(context?.model) ||
-				!declared.some((tool) => tool.name === oldName)
-			)
-				return;
-			// PCC can rebuild its loadout after our lifecycle hook. Fix the active
-			// set once Pi finishes applying that loadout, without re-entering it.
-			scheduleSync();
-			return { hiddenDeclarations: [oldName] };
-		},
 		execute: async (_id, { path }, signal, _onUpdate, ctx) => {
 			if (closed || !isInteractionsModel(ctx.model))
 				throw new Error(
-					"view_media requires an active Gemini Interactions model on Google AI Studio or Google AI Ultra.",
+					"This requires an active Gemini Interactions model on Google AI Studio or Google AI Ultra.",
 				);
 			if (!path.trim()) throw new Error("Provide a media file path");
 			const file = resolve(ctx.cwd, path);
@@ -197,23 +125,25 @@ export function registerViewMedia(pi: ExtensionAPI) {
 			bytes += content.length;
 			return {
 				content: [
-					{ type: "text", text: `Media file (${type}): ${basename(file)}` },
+					{
+						type: "text",
+						text: `Media file (${type === "video" ? "video with its sound" : type}): ${basename(file)}`,
+					},
 				],
 				details: { googleInteractionsMedia: ref },
 			};
 		},
 	} satisfies ToolDefinition;
 	pi.registerTool(viewMediaTool);
-	pi.on("session_start", restoreReplacement);
+	pi.on("session_start", sync);
 	pi.on("model_select", sync);
-	pi.on("session_tree", restoreReplacement);
+	pi.on("session_tree", sync);
 	pi.on("input", (event, ctx) => {
 		if (!event.streamingBehavior) sync(event, ctx);
 	});
 	pi.on("before_agent_start", sync);
 	pi.on("session_shutdown", () => {
 		closed = true;
-		context = undefined;
 		cache.clear();
 		bytes = 0;
 		codeModeRegistration?.unregister();
@@ -234,7 +164,7 @@ export function registerViewMedia(pi: ExtensionAPI) {
 			} else {
 				blocks.push({
 					type: "text",
-					text: "Media attachment expired. Call view_media again to inspect it.",
+					text: "Media attachment expired. Open the file again to inspect it.",
 				});
 			}
 		}
@@ -250,6 +180,7 @@ export function registerViewMedia(pi: ExtensionAPI) {
 				() => [
 					{
 						...adaptToolForCodeMode(viewMediaTool, {
+							toolName: { name: cellName },
 							usage: "tools.view_media({ path: string })",
 						}),
 						rendererOwnsText: true,
@@ -318,7 +249,8 @@ async function readMediaFile(path: string, signal?: AbortSignal) {
 
 function* mediaReferences(message: ToolResultMessage) {
 	const details = asObject(message.details);
-	if (message.toolName === name) {
+	// Sessions from before the rename called it view_media outside cells too.
+	if (message.toolName === name || message.toolName === cellName) {
 		const id = details?.["googleInteractionsMedia"];
 		if (typeof id === "string") yield id;
 		return;
@@ -328,7 +260,7 @@ function* mediaReferences(message: ToolResultMessage) {
 		return;
 	for (const value of details["traces"]) {
 		const trace = asObject(value);
-		if (trace?.["name"] !== name || trace["status"] !== "done") continue;
+		if (trace?.["name"] !== cellName || trace["status"] !== "done") continue;
 		const id = asObject(asObject(trace["result"])?.["details"])?.[
 			"googleInteractionsMedia"
 		];

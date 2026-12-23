@@ -9,6 +9,7 @@
 - Cells can’t import npm packages, use Node APIs or check types, as TS Notebook could. The agent uses its tools for that.
 - The normal system prompt is gone and so is the **Compact system prompt** setting. Everyone gets the compact one. Your own system prompt stays.
 - Auto reasoning and a time reminder every 60 minutes are now on if you never set them. Turn them off in `/pcc`.
+- `view_media` replaces `view_image` and `read_audio`. Prompts, skills or permission rules that name the old tools need the new name.
 - Custom `apply_patch` and `view_image` programs in `tools.customRustBinariesDir` are no longer used. `exec_bridge` still is.
 
 **FEATURES**
@@ -18,7 +19,10 @@
 - Collapsed results show up to five rows of output.
 - Syntax errors in a cell show the line, the column and the character.
 - `apply_patch` accepts numbered hunk headers such as `@@ -5,6 +5,7 @@`.
-- `apply_patch` and `view_image` no longer need bundled programs, which makes the package much smaller. `view_image` also opens BMP files.
+- `view_media` opens images, audio and video. Any model that sees images can watch a video as frames with their times, get an overview of a long one and zoom in on a moment.
+- Hearing and real video come with our providers. GPT-6.3 Astra through Pi Codex Provider hears audio and the sound of a video. Gemini 4 through Pi Google Interactions gets the original file.
+- Video, HEIC photos and most audio need `ffmpeg`. Without it, the agent tells you and offers to install it.
+- Images and `apply_patch` no longer need bundled programs, which makes the package much smaller.
 
 **FIXES**
 

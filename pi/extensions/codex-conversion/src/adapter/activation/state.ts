@@ -16,8 +16,6 @@ export interface AdapterState {
 	/** Selection to reapply when returning from an out-of-scope model. Tree restore supersedes it. */
 	suspendedNestedToolNames?: string[] | undefined;
 	hiddenCodeModeToolNames?: readonly string[] | undefined;
-	viewImageDeferredForViewMedia?: boolean | undefined;
-	readAudioDeferred?: boolean | undefined;
 	config: CodexConversionConfig;
 	executionMode: ExecutionMode;
 	/** The last notice the agent got, and what it said about the notebook. */

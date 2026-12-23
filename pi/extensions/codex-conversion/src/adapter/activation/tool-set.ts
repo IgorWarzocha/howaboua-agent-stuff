@@ -11,12 +11,10 @@ export const CORE_ADAPTER_TOOL_NAMES = [
 	APPLY_PATCH_TOOL_NAME,
 ];
 export const EXEC_TOOL_NAMES = ["exec", "wait"];
-export const VIEW_IMAGE_TOOL_NAME = "view_image";
-export const READ_AUDIO_TOOL_NAME = "read_audio";
+export const VIEW_MEDIA_TOOL_NAME = "view_media";
 export const NESTED_ADAPTER_TOOL_NAMES = [
 	...CORE_ADAPTER_TOOL_NAMES,
-	VIEW_IMAGE_TOOL_NAME,
-	READ_AUDIO_TOOL_NAME,
+	VIEW_MEDIA_TOOL_NAME,
 	"change_reasoning",
 	"models",
 ];

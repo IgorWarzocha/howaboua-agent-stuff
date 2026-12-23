@@ -5,7 +5,11 @@ import {
 	scriptErrorStatus,
 } from "./exec-contract.ts";
 import { runningCellStatus } from "../../shared/exec-source.ts";
-import { visibleText } from "../../shared/psychoscript-runtime.ts";
+import {
+	MAX_CELL_IMAGE_BYTES,
+	MAX_MEDIA_BLOCKS,
+	visibleText,
+} from "../../shared/psychoscript-runtime.ts";
 import { budgetOutput } from "./output-budget.ts";
 import { referenceEmittedTraceImages } from "./trace-images.js";
 import { serializableTraces } from "./trace-store.js";
@@ -15,9 +19,6 @@ import type {
 	RuntimeResponse,
 } from "./types.js";
 import { formatRunningShellGuidance } from "../exec/format.ts";
-
-const MAX_OUTPUT_IMAGE_COUNT = 4;
-const MAX_OUTPUT_IMAGE_CHARS = 16 * 1024 * 1024;
 
 export function toCodeModeToolResult(
 	response: RuntimeResponse,
@@ -162,8 +163,8 @@ export function boundedCodeModeContent(items: RuntimeContentItem[]) {
 			const content = toPiContent(item);
 			if (content?.type !== "image") return content;
 			if (
-				imageCount >= MAX_OUTPUT_IMAGE_COUNT ||
-				imageChars + content.data.length > MAX_OUTPUT_IMAGE_CHARS
+				imageCount >= MAX_MEDIA_BLOCKS ||
+				imageChars + content.data.length > MAX_CELL_IMAGE_BYTES
 			) {
 				omittedImages++;
 				return undefined;

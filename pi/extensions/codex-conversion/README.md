@@ -97,7 +97,8 @@ Press **Ctrl+O** to expand tool output and see the available source, output and 
 
 - **Current time reminders:** adds chronological UTC reminders across all providers without invalidating the static system prompt (using the developer role on compatible Responses routes). Every 60 minutes by default. Choose 30 minutes or Off under General.
 - **Auto reasoning:** asks supported models (Claude 5+ and GPT-6+ on supported providers) to adjust effort during work without breaking prompt cache, never below your selected level. Your selection returns when the run settles. On by default. The model can ignore the instruction.
-- **Image description fallback:** off by default. In Global → Tools, turn it on and choose an **Image description model** configured in Pi. For text-only models, `view_image` sends the image and a fixed prompt to that model's provider via Pi's model registry. No Codex Provider install is required.
+- **Images, audio and video:** the agent opens files with `view_media`. Any model that sees images gets a video as frames with their times, up to 96 at once, and can zoom in on a moment. Hearing and real video come with our providers: GPT-6.3 Astra through [Pi Codex Provider](../codex-provider) hears sound, and Gemini 4 through [Pi Google Interactions](../google-interactions-provider-beta) takes the original file. Video, HEIC photos and most audio need `ffmpeg`. If it’s missing, the agent tells you and offers to install it.
+- **Image description fallback:** off by default. In Global → Tools, turn it on and choose an **Image description model** configured in Pi. For text-only models, `view_media` sends the image and a fixed prompt to that model's provider via Pi's model registry. No Codex Provider install is required.
 
   Pi's **Block images** setting also blocks description requests. The text goes to the current model, and the image preview is saved in the local session history.
 

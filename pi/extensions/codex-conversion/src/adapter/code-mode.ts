@@ -17,18 +17,19 @@ import type { ProgrammaticCodeModeToolDefinition } from "../tools/code-mode/type
 import { createApplyPatchTool } from "../tools/apply-patch/tool.ts";
 import { createExecCommandTool } from "../tools/exec/command-tool.ts";
 import { createWriteStdinTool } from "../tools/exec/write-stdin-tool.ts";
-import { createViewImageTool } from "../tools/view-image/tool.ts";
-import { createReadAudioTool } from "../tools/read-audio/tool.ts";
-import { createImageDescription } from "../tools/view-image/description.ts";
+import {
+	createViewMediaTool,
+	viewedMediaBlocks,
+} from "../tools/view-media/tool.ts";
+import { createImageDescription } from "../tools/view-media/description.ts";
 import { supportsViewImageInputs } from "./prompt/model-support.ts";
 import { resolveAdapterRuntimePlanForState } from "./activation/runtime-plan.ts";
 import {
 	hasActiveExecTools,
 	NESTED_ADAPTER_TOOL_NAMES,
-	READ_AUDIO_TOOL_NAME,
+	VIEW_MEDIA_TOOL_NAME,
 } from "./activation/tool-set.ts";
 import {
-	codeModeAudioResult,
 	codeModeImageResult,
 	toNestedTool,
 } from "./code-mode/nested-tool-adapter.ts";
@@ -106,9 +107,10 @@ export async function registerCodexCodeMode(
 				eligibleTopLevelNames:
 					runtime.state.previousToolNames ?? pi.getActiveTools(),
 			});
-			const hasViewMedia =
-				extensions.tools.some((tool) => tool.name === "view_media") ||
-				pi.getActiveTools().includes("view_media");
+			// Gemini’s provider takes the original file instead of frames.
+			const providerViewsMedia = extensions.tools.some(
+				(tool) => tool.name === VIEW_MEDIA_TOOL_NAME,
+			);
 			return [
 				...createNestedTools(
 					pi,
@@ -117,7 +119,7 @@ export async function registerCodexCodeMode(
 						? callableNames
 						: new Set(pi.getAllTools().map(({ name }) => name)),
 					context,
-					hasViewMedia,
+					providerViewsMedia,
 				),
 				...extensions.tools,
 				...piTools.getTools(extensions.allToolNames),
@@ -139,7 +141,7 @@ export async function registerCodexCodeMode(
 	pi.on("message_end", ({ message }, ctx) => {
 		// Pi has already saved the system loadout, but not this new tree node.
 		if ((message.role === "user" || message.role === "custom") && isActive(ctx))
-			recordNativeNestedSelection(pi, ctx, runtime.state.readAudioDeferred);
+			recordNativeNestedSelection(pi, ctx);
 		if (message.role !== "assistant" || !isActive(ctx)) return;
 		const content = recoverExecCalls(message.content);
 		return content ? { message: { ...message, content } } : undefined;
@@ -156,14 +158,14 @@ export async function registerCodexCodeMode(
 		return changed ? { messages: history } : undefined;
 	});
 	pi.on("session_shutdown", ({ reason }, ctx) => {
-		// Reload keeps live edits, including a deliberate read_audio deselection
+		// Reload keeps live edits, including a deliberate view_media deselection
 		// before the next saved turn. Leave unsaved additions to Pi.
 		if (
 			reason === "reload" &&
 			isActive(ctx) &&
-			!pi.getActiveTools().includes(READ_AUDIO_TOOL_NAME)
+			!pi.getActiveTools().includes(VIEW_MEDIA_TOOL_NAME)
 		)
-			recordNativeNestedSelection(pi, ctx, runtime.state.readAudioDeferred);
+			recordNativeNestedSelection(pi, ctx);
 	});
 	return {
 		prepare: programmaticRuntime.prepare,
@@ -183,7 +185,7 @@ function createNestedTools(
 	runtime: CodexExtensionRuntime,
 	toolNames: ReadonlySet<string>,
 	ctx?: ExtensionContext,
-	hasViewMedia = false,
+	providerViewsMedia = false,
 ): ProgrammaticCodeModeToolDefinition[] {
 	const describeImagesForTextModels = createImageDescription(
 		pi,
@@ -286,50 +288,30 @@ function createNestedTools(
 			},
 		),
 	];
+	// Renderer discovery has no live context; restored rows still need their renderer.
+	const seesImages = !ctx || supportsViewImageInputs(ctx.model);
+	const hearsAudio = !ctx || hasToolAudioHost(pi, ctx);
 	if (
-		!hasViewMedia &&
-		(!ctx || supportsViewImageInputs(ctx.model) || describeImagesForTextModels)
-	) {
-		const imageCapable = !ctx || supportsViewImageInputs(ctx.model);
+		!providerViewsMedia &&
+		(seesImages || hearsAudio || describeImagesForTextModels)
+	)
 		tools.push(
 			toNestedTool(
-				createViewImageTool({
+				createViewMediaTool(pi, {
 					describeForTextModels: describeImagesForTextModels,
 					promptSnippet: false,
 					customRendering: runtime.state.config.ui.toolRenaming,
 				}),
-				imageCapable
-					? 'tools.view_image({ path: string, detail?: "original" })'
-					: "tools.view_image({ path: string })",
+				seesImages || hearsAudio
+					? 'tools.view_media({ path: string, resolution?: "low" | "medium" | "high" | "original", start?: number, end?: number, fps?: number, modalities?: ("frames" | "audio")[] })'
+					: "tools.view_media({ path: string })",
 				{
 					pccHooks,
-					...(imageCapable
-						? {
-								promptGuidelines: ["Pass the result to image()"],
-								resultValue: codeModeImageResult,
-							}
-						: {}),
+					promptGuidelines: ["Pass the result to content()"],
+					resultValue: viewedMediaBlocks,
 				},
 			),
 		);
-	}
-	// Renderer discovery has no live context; restored audio rows still need their renderer.
-	if (!ctx || hasToolAudioHost(pi, ctx)) {
-		tools.push(
-			toNestedTool(
-				createReadAudioTool(pi, {
-					promptSnippet: false,
-					customRendering: runtime.state.config.ui.toolRenaming,
-				}),
-				"tools.read_audio({ path: string })",
-				{
-					pccHooks,
-					promptGuidelines: ["Pass the result to audio()"],
-					resultValue: codeModeAudioResult,
-				},
-			),
-		);
-	}
 	if (
 		ctx &&
 		resolveAdapterRuntimePlanForState(ctx, runtime.state).autoReasoning

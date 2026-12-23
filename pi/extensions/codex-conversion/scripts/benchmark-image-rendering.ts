@@ -2,6 +2,7 @@ import {
 	initTheme,
 	ToolExecutionComponent,
 	type ToolRenderers,
+	type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
 import {
 	setCapabilities,
@@ -27,7 +28,7 @@ import type {
 	RuntimeToolResult,
 	RuntimeToolTrace,
 } from "../src/tools/code-mode/types.ts";
-import { createViewImageTool } from "../src/tools/view-image/tool.ts";
+import { createViewMediaTool } from "../src/tools/view-media/tool.ts";
 import { auxiliaryToolRenderers } from "../src/ui/tool-rendering/auxiliary-tool.ts";
 import { imageFixture } from "./image-rendering/fixture.ts";
 
@@ -122,7 +123,9 @@ function makeRow(
 	let toolDetails = mode.toolDetails ?? "preview";
 	let chill = mode.chill ?? false;
 	const custom = mode.custom ?? true;
-	const view = createViewImageTool({ customRendering: custom });
+	const view = createViewMediaTool({} as ExtensionAPI, {
+		customRendering: custom,
+	});
 	let renderer: ToolRenderers = view;
 	let output = leafResult;
 	if (mode.kind === "imagegen")
@@ -147,7 +150,7 @@ function makeRow(
 					"imagegen",
 					{},
 				)
-			: toNestedTool(view, "view_image", {});
+			: toNestedTool(view, "view_media", {});
 		const traces: RuntimeToolTrace[] = Array.from(
 			{ length: mode.calls ?? 1 },
 			(_, index) => ({

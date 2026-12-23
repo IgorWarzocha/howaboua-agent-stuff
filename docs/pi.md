@@ -46,7 +46,7 @@ Install `pi-codex-guardian` separately to block tool calls, approve them yoursel
 | [`pi-codex-conversion`](../pi/extensions/codex-conversion) | Codex-shaped shell, patch, image inspection, and Code Mode tools for GPT/Codex models |
 | [`pi-codex-guardian`](../pi/extensions/codex-guardian) | Rules that block a call, ask you first or have a model check it |
 | [`pi-codex-provider`](../pi/extensions/codex-provider) | Codex WebSocket continuation, Responses Lite, native compaction, and OpenAI controls |
-| [`pi-google-interactions-provider-beta`](../pi/extensions/google-interactions-provider-beta) | Google AI Studio and Google AI Ultra Interactions provider for Gemini 4 with `view_media` and cached system updates |
+| [`pi-google-interactions-provider-beta`](../pi/extensions/google-interactions-provider-beta) | Google AI Studio and Google AI Ultra Interactions provider for Gemini 4 with real video, audio and cached system updates |
 | [`pi-grok-tools`](../pi/extensions/grok-tools) | Web browsing, image understanding and image generation with a Grok subscription |
 | [`pi-github-watch`](../pi/extensions/github-watch) | Wakes the agent for pull request feedback, issue replies and finished Actions runs |
 | [`pi-mcp`](../pi/extensions/mcp) | Current MCP in Pi: tasks, events, skills, apps and questions from servers |

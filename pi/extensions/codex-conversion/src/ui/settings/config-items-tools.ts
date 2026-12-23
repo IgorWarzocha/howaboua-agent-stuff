@@ -8,7 +8,7 @@ import type {
 	ImageDescriptionModel,
 } from "../../adapter/activation/config.ts";
 import { getCodexConversionConfigPath } from "../../adapter/activation/config-store.ts";
-import { isImageDescriptionModel } from "../../tools/view-image/description.ts";
+import { isImageDescriptionModel } from "../../tools/view-media/description.ts";
 import { type ConfigSetting, setting, toggle } from "./config-items-shared.ts";
 
 const UNSET_IMAGE_MODEL = "None";

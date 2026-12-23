@@ -173,11 +173,11 @@ export class VmKernel {
 			const json = result === undefined ? "" : JSON.stringify(result);
 			if (typeof json !== "string")
 				throw new Error("This tool result cannot be represented as JSON");
-			// read_audio is a bounded data URL plus duration. Keep the lower
-			// JSON expansion limit for ordinary nested results.
+			// view_media bounds its own images and sound. Keep the lower JSON
+			// expansion limit for ordinary nested results.
 			if (
 				json.length >
-				(message.name === "read_audio" ? VM_AUDIO_RESULT_MAX : VM_RESULT_MAX)
+				(message.name === "view_media" ? VM_AUDIO_RESULT_MAX : VM_RESULT_MAX)
 			)
 				throw new Error(
 					"Tool result exceeds the size limit; request less data",

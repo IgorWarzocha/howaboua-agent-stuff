@@ -1,10 +1,18 @@
-import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/pi-roam/v1";
-import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+/** Where ffmpeg runs and its files live. Each host brings its own, bound to the call’s signal. */
+export interface MediaEnvironment {
+	/** Undefined: the program isn’t installed there. */
+	run(
+		argv: [string, ...string[]],
+	): Promise<{ exitCode: number; stdout: string; stderr: string } | undefined>;
+	/** Runs `use` with an empty folder and removes it afterwards, also after an abort. */
+	withTempDir<T>(use: (dir: string) => Promise<T>): Promise<T>;
+	join(...parts: string[]): Promise<string>;
+	listDir(path: string): Promise<string[]>;
+	readFile(path: string): Promise<Uint8Array>;
+}
 
-export type FfmpegConfig = {
-	env: ExecutionEnv;
-	context: Context;
-};
+const FFMPEG_MISSING =
+	"ffmpeg isn’t installed on this machine. Videos, HEIC photos and most audio need it. Tell the user, and ask whether you may install it.";
 
 export type VideoMetadata = {
 	durationSeconds: number;
@@ -17,7 +25,7 @@ export type VideoMetadata = {
 type SampledFrame = {
 	timestampSeconds: number;
 	bytes: Uint8Array;
-	mimeType: "image/png";
+	mimeType: "image/jpeg";
 };
 
 type SampledAudioChunk = {
@@ -32,59 +40,24 @@ export type SampledVideoWindow = {
 	audioChunks: SampledAudioChunk[];
 };
 
-export const MAX_VIDEO_FRAMES = 24;
+export const MAX_VIDEO_FRAMES = 96;
+/** From here on, seeking to each frame beats decoding everything between them. */
+const SEEK_INTERVAL_SECONDS = 2;
+const PARALLEL_SEEKS = 4;
 const AUDIO_CHUNK_SECONDS = 10;
-function unwrap<T>(
-	result: { ok: true; value: T } | { ok: false; error: { message: string } },
-) {
-	if (!result.ok) throw new Error(result.error.message);
-	return result.value;
-}
 
 async function runBinary(
-	{ env, context }: FfmpegConfig,
-	binary: string,
+	env: MediaEnvironment,
+	binary: "ffmpeg" | "ffprobe",
 	args: string[],
 ) {
-	let stdout = "",
-		stderr = "";
-	const result = await env.exec(
-		[binary, ...args],
-		{
-			timeout: 60,
-			onOutput: (text, _ctx, info) => {
-				if (info.stream === "stdout")
-					stdout += text.slice(0, Math.max(0, 1048576 - stdout.length));
-				else stderr += text.slice(0, Math.max(0, 400 - stderr.length));
-			},
-		},
-		context,
-	);
-	if (!result.ok)
+	const result = await env.run([binary, ...args]);
+	if (!result) throw new Error(FFMPEG_MISSING);
+	if (result.exitCode !== 0)
 		throw new Error(
-			"Cannot run " + binary + " in this environment: " + result.error.message,
+			binary + " failed: " + (result.stderr.slice(0, 400) || result.exitCode),
 		);
-	if (result.value.exitCode !== 0)
-		throw new Error(binary + " failed: " + (stderr || result.value.exitCode));
-	return { stdout };
-}
-
-async function withTempDir<T>(
-	{ env, context }: FfmpegConfig,
-	fn: (dir: string) => Promise<T>,
-): Promise<T> {
-	const dir = unwrap(await env.createTempDir("pcc-media-", context));
-	try {
-		return await fn(dir);
-	} finally {
-		unwrap(
-			await env.remove(
-				dir,
-				{ recursive: true, force: true },
-				BACKGROUND_CONTEXT,
-			),
-		);
-	}
+	return result.stdout;
 }
 
 function parseFrameRate(raw: unknown): number | null {
@@ -106,9 +79,9 @@ function parseFrameRate(raw: unknown): number | null {
 /** Probe a video file's duration, dimensions, frame rate, and audio stream presence via ffprobe. */
 export async function probeVideo(
 	input: string,
-	options: FfmpegConfig,
+	env: MediaEnvironment,
 ): Promise<VideoMetadata | undefined> {
-	const { stdout } = await runBinary(options, "ffprobe", [
+	const stdout = await runBinary(env, "ffprobe", [
 		"-v",
 		"error",
 		"-print_format",
@@ -163,7 +136,7 @@ export async function probeVideo(
 	return { durationSeconds, width, height, sourceFps, hasAudio };
 }
 
-/** Extract bounded timestamped PNG frames and optional 10-second audio chunks from a video window. */
+/** Extract bounded timestamped JPEG frames and optional 10-second audio chunks from a video window. */
 export async function sampleVideoWindow(
 	input: string,
 	params: {
@@ -171,70 +144,90 @@ export async function sampleVideoWindow(
 		endSeconds: number;
 		fps: number;
 		maxDim: number;
+		maxFrames: number;
 		includeFrames: boolean;
 		includeAudio: boolean;
 	},
-	options: FfmpegConfig,
+	env: MediaEnvironment,
 ): Promise<SampledVideoWindow> {
-	const { env, context } = options;
 	const { startSeconds, endSeconds, fps, maxDim, includeFrames, includeAudio } =
 		params;
 	const windowDuration = Math.max(0.05, endSeconds - startSeconds);
-	if (includeAudio && windowDuration > 600)
-		throw new Error(
-			"Video audio exceeds 10 minutes. Select a shorter window or request frames only.",
-		);
 
-	return withTempDir(options, async (dir) => {
+	return env.withTempDir(async (dir) => {
 		const frames: SampledFrame[] = [];
 		const audioChunks: SampledAudioChunk[] = [];
 
 		if (includeFrames) {
-			const framesDir = unwrap(await env.joinPath([dir, "frames"], context));
-			const pattern = unwrap(
-				await env.joinPath([framesDir, "frame-%04d.png"], context),
-			);
-			unwrap(await env.createDir(framesDir, {}, context));
-			const vf = `fps=${fps}:round=up,scale='min(${maxDim},iw)':'min(${maxDim},ih)':force_original_aspect_ratio=decrease`;
-			await runBinary(options, "ffmpeg", [
-				"-hide_banner",
-				"-loglevel",
-				"error",
-				"-ss",
-				startSeconds.toFixed(3),
-				"-to",
-				endSeconds.toFixed(3),
-				"-protocol_whitelist",
-				"file",
-				"-i",
-				input,
-				"-vf",
-				vf,
-				"-frames:v",
-				String(MAX_VIDEO_FRAMES),
-				"-y",
-				pattern,
-			]);
-			const names = unwrap(await env.listDir(framesDir, context))
-				.map((f) => f.name)
-				.filter((name) => name.endsWith(".png"))
-				.sort();
-			for (const [index, name] of names.entries()) {
-				const data = unwrap(
-					await env.readBinaryFile(
-						unwrap(await env.joinPath([framesDir, name], context)),
-						context,
+			const interval = 1 / fps;
+			const scale = `scale='min(${maxDim},iw)':'min(${maxDim},ih)':force_original_aspect_ratio=decrease:out_range=pc,format=yuvj420p`;
+			const extract = async (
+				from: number,
+				to: number,
+				filter: string,
+				count: number,
+				output: string,
+			) =>
+				runBinary(env, "ffmpeg", [
+					"-hide_banner",
+					"-loglevel",
+					"error",
+					"-ss",
+					from.toFixed(3),
+					"-to",
+					to.toFixed(3),
+					"-protocol_whitelist",
+					"file",
+					"-i",
+					input,
+					"-an",
+					"-vf",
+					filter,
+					"-frames:v",
+					String(count),
+					"-q:v",
+					"2",
+					"-y",
+					await env.join(dir, output),
+				]);
+			const times = Array.from(
+				{
+					length: Math.min(
+						params.maxFrames,
+						Math.max(1, Math.ceil(windowDuration * fps - 1e-6)),
 					),
-				);
-				const ts = Math.min(
+				},
+				(_, index) => startSeconds + index * interval,
+			);
+			const fileName = (index: number) =>
+				`frame-${String(index + 1).padStart(4, "0")}.jpg`;
+			if (interval < SEEK_INTERVAL_SECONDS)
+				await extract(
+					startSeconds,
 					endSeconds,
-					Math.round((startSeconds + index / fps) * 1000) / 1000,
+					`fps=${fps}:round=up,${scale}`,
+					times.length,
+					"frame-%04d.jpg",
 				);
-				frames.push({
-					timestampSeconds: ts,
-					bytes: new Uint8Array(data),
-					mimeType: "image/png",
-				});
+			else {
+				const pending = [...times.entries()];
+				await Promise.all(
+					Array.from({ length: PARALLEL_SEEKS }, async () => {
+						for (let next = pending.shift(); next; next = pending.shift())
+							await extract(next[1], endSeconds, scale, 1, fileName(next[0]));
+					}),
+				);
+			}
+			// The last seek can land behind the last frame and write nothing.
+			const written = new Set(await env.listDir(dir));
+			for (const [index, time] of times.entries()) {
+				const name = fileName(index);
+				if (written.has(name))
+					frames.push({
+						timestampSeconds: Math.round(time * 1000) / 1000,
+						bytes: await env.readFile(await env.join(dir, name)),
+						mimeType: "image/jpeg",
+					});
 			}
 		}
 
@@ -254,11 +247,9 @@ export async function sampleVideoWindow(
 				cursor += AUDIO_CHUNK_SECONDS
 			) {
 				const chunkEnd = Math.min(endSeconds, cursor + AUDIO_CHUNK_SECONDS);
-				const out = unwrap(
-					await env.joinPath([dir, `audio-${chunkIndex}${targetExt}`], context),
-				);
+				const out = await env.join(dir, `audio-${chunkIndex}${targetExt}`);
 				chunkIndex++;
-				await runBinary(options, "ffmpeg", [
+				await runBinary(env, "ffmpeg", [
 					"-hide_banner",
 					"-loglevel",
 					"error",
@@ -275,12 +266,12 @@ export async function sampleVideoWindow(
 					"-y",
 					out,
 				]);
-				const data = unwrap(await env.readBinaryFile(out, context));
+				const data = await env.readFile(out);
 				if (data.byteLength > 0) {
 					audioChunks.push({
 						startSeconds: Math.round(cursor * 1000) / 1000,
 						endSeconds: Math.round(chunkEnd * 1000) / 1000,
-						bytes: new Uint8Array(data),
+						bytes: data,
 						mimeType,
 					});
 				}
@@ -300,18 +291,15 @@ export async function sliceAudio(
 		maxBytes: number;
 		targetMime: "audio/wav" | "audio/mpeg";
 	},
-	options: FfmpegConfig,
+	env: MediaEnvironment,
 ): Promise<{ bytes: Uint8Array; mimeType: "audio/wav" | "audio/mpeg" }> {
-	const { env, context } = options;
 	const outExt = params.targetMime === "audio/mpeg" ? ".mp3" : ".wav";
 	const codecArgs =
 		params.targetMime === "audio/mpeg"
 			? ["-ac", "1", "-ar", "16000", "-b:a", "48k", "-f", "mp3"]
 			: ["-ac", "1", "-ar", "16000", "-f", "wav"];
-	return withTempDir(options, async (dir) => {
-		const output = unwrap(
-			await env.joinPath([dir, `output${outExt}`], context),
-		);
+	return env.withTempDir(async (dir) => {
+		const output = await env.join(dir, `output${outExt}`);
 		const args = ["-hide_banner", "-loglevel", "error"];
 		if (params.start !== undefined) args.push("-ss", params.start.toFixed(3));
 		if (params.end !== undefined) args.push("-to", params.end.toFixed(3));
@@ -327,8 +315,8 @@ export async function sliceAudio(
 			"-y",
 			output,
 		);
-		await runBinary(options, "ffmpeg", args);
-		const encoded = unwrap(await env.readBinaryFile(output, context));
+		await runBinary(env, "ffmpeg", args);
+		const encoded = await env.readFile(output);
 		if (encoded.byteLength === 0) {
 			throw new Error("Audio slice produced an empty file");
 		}
@@ -337,19 +325,18 @@ export async function sliceAudio(
 				`Audio exceeds ${Math.floor(params.maxBytes / (1024 * 1024))} MiB after slicing; pass a shorter start/end window`,
 			);
 		}
-		return { bytes: new Uint8Array(encoded), mimeType: params.targetMime };
+		return { bytes: encoded, mimeType: params.targetMime };
 	});
 }
 
-/** Convert a HEIC/HEIF image to PNG via ffmpeg on the conversation machine. */
+/** Convert a HEIC/HEIF image to PNG via ffmpeg on the machine. */
 export async function convertHeicToPng(
 	input: string,
-	options: FfmpegConfig,
+	env: MediaEnvironment,
 ): Promise<Uint8Array> {
-	const { env, context } = options;
-	return withTempDir(options, async (dir) => {
-		const output = unwrap(await env.joinPath([dir, "output.png"], context));
-		await runBinary(options, "ffmpeg", [
+	return env.withTempDir(async (dir) => {
+		const output = await env.join(dir, "output.png");
+		await runBinary(env, "ffmpeg", [
 			"-hide_banner",
 			"-loglevel",
 			"error",
@@ -362,6 +349,6 @@ export async function convertHeicToPng(
 			"-y",
 			output,
 		]);
-		return unwrap(await env.readBinaryFile(output, context));
+		return await env.readFile(output);
 	});
 }

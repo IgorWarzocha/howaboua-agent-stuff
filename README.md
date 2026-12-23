@@ -18,7 +18,7 @@ Extensions and skills for longer, more useful Pi sessions. Install a general-pur
 | -------------------------------------------------------- | ------------------------------------------------------------------------- |
 | [Pi Codex Conversion](./pi/extensions/codex-conversion)    | Codex-shaped tools and prompt handling for GPT/Codex models               |
 | [Pi Codex Provider](./pi/extensions/codex-provider)        | Codex transport, native compaction and OpenAI controls                    |
-| [Pi Google Interactions (Beta)](./pi/extensions/google-interactions-provider-beta) | Gemini 4 Interactions provider with cached mid-conversation updates and `view_media` |
+| [Pi Google Interactions (Beta)](./pi/extensions/google-interactions-provider-beta) | Gemini 4 Interactions provider with cached mid-conversation updates that watches real video and hears audio |
 | [Pi Grok Tools](./pi/extensions/grok-tools)                | Hosted web search, page browsing and image generation for Grok            |
 | [Better Skills Tool](./pi/extensions/better-skills-tool)   | Progressive discovery of skills and their references                      |
 | [Unicode Charts](./pi/extensions/unicode-charts)           | Terminal-native charts in Pi conversations                                |

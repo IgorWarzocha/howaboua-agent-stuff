@@ -6,10 +6,9 @@ import {
 } from "../tools/apply-patch/tool.ts";
 import { createExecCommandTool } from "../tools/exec/command-tool.ts";
 import { createWriteStdinTool } from "../tools/exec/write-stdin-tool.ts";
-import { createViewImageTool } from "../tools/view-image/tool.ts";
+import { createViewMediaTool } from "../tools/view-media/tool.ts";
 import { VM_AUDIO_RESULT_MAX } from "../tools/vm-mode/limits.ts";
-import { createReadAudioTool } from "../tools/read-audio/tool.ts";
-import { createImageDescription } from "../tools/view-image/description.ts";
+import { createImageDescription } from "../tools/view-media/description.ts";
 import { modelsTool } from "../adapter/code-mode/models-tool.ts";
 import type { CodexExtensionRuntime } from "./runtime.ts";
 
@@ -50,14 +49,8 @@ export function registerCodexTools(
 			...coreLoadout,
 		});
 		pi.registerTool({
-			...createViewImageTool({
+			...createViewMediaTool(pi, {
 				describeForTextModels: createImageDescription(pi, config.tools),
-				...renderOptions(config),
-			}),
-			...coreLoadout,
-		});
-		pi.registerTool({
-			...createReadAudioTool(pi, {
 				...renderOptions(config),
 				nestedResultLimit: () =>
 					runtime.state.executionMode === "vm"

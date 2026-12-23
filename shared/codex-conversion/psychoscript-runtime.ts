@@ -3,8 +3,8 @@ import type { Host } from "psychoscript";
 // Keep encoded audio below the official host's 64 MiB frame boundary.
 export const MAX_AUDIO_URL_BYTES = 62 * 1024 * 1024;
 const MAX_IMAGE_DATA_BYTES = 4.5 * 1024 * 1024;
-const MAX_CELL_IMAGE_BYTES = 32 * 1024 * 1024;
-const MAX_MEDIA_BLOCKS = 128;
+export const MAX_CELL_IMAGE_BYTES = 32 * 1024 * 1024;
+export const MAX_MEDIA_BLOCKS = 128;
 
 export const cellRuntimeOptions = {
 	globalObject: { name: "globalThis" },

@@ -19,7 +19,7 @@ Run `/google-usage` to see what's left of your Ultra allowance.
 
 ## View media
 
-On an Interactions model, ask Gemini to inspect a local image, audio recording or video. `view_media` sends the original file to Google in the tool result. It takes one path and accepts files up to 16 MiB. With Pi Codex Conversion active, `tools.view_media` replaces `view_image` in Code Mode while that model is selected.
+On an Interactions model, ask Gemini to inspect a local image, audio recording or video. It gets the original file, with the sound of a video, up to 16 MiB. The tool is called `attach_media`. With Pi Codex Conversion active, it takes the place of `view_media` while a Gemini Interactions model is selected.
 
 Media bytes stay in a bounded session cache rather than Pi's session log. Gemini can refer back to retained media. If a file is evicted or the session reloads, ask it to open the file again.
 

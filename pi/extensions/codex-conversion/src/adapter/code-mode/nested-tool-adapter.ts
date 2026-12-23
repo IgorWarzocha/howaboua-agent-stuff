@@ -280,22 +280,6 @@ export function codeModeImageResult(
 	};
 }
 
-export function codeModeAudioResult(result: AgentToolResult<unknown>): unknown {
-	const audio = toolAudioFromDetails(result.details).find(
-		(item): item is Extract<typeof item, { audio_url: string }> =>
-			"audio_url" in item,
-	);
-	if (!audio) return compactNestedResult(result);
-	if (audio.audio_url.length > MAX_AUDIO_URL_BYTES)
-		throw new Error("Audio exceeds the cell limit; use a smaller clip");
-	return {
-		audio_url: audio.audio_url,
-		...(audio.durationSeconds !== undefined
-			? { duration_seconds: audio.durationSeconds }
-			: {}),
-	};
-}
-
 // Reconstruct the same inline blocks a native MCP invocation supplies to
 // content(). Never expose unrelated Pi details or duplicate audio bytes in JS.
 export function nestedAudioContent(result: AgentToolResult<unknown>) {
