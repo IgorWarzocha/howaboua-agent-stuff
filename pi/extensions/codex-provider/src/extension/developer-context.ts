@@ -6,7 +6,9 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { resolveProviderPolicy } from "../adapter/provider-policy.ts";
-import { createPersistentContext } from "../persistent/context.ts";
+import { createPersistentContext } from "../shared/persistent-mode/context.ts";
+import { hasPersistentHost } from "../shared/persistent-mode/owner.ts";
+import { supportsPersistent } from "../persistent/state.ts";
 import {
 	flushCodexReasoningUpdates,
 	recordCodexReasoningUpdate,
@@ -63,7 +65,11 @@ export function registerDeveloperContextHooks(
 	);
 	const stopBriefings = registerProviderContextBriefingHost(
 		pi,
-		createPersistentContext(pi, ownsTransport),
+		createPersistentContext(pi, (ctx) =>
+			hasPersistentHost(pi)
+				? undefined
+				: supportsPersistent(ctx.model) && ownsTransport(ctx),
+		),
 	);
 	pi.on("context_with_system", async (event, ctx) => {
 		if (hasToolkitTurnHost(pi)) return undefined;

@@ -4,94 +4,52 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { recordCodexReasoningUpdate } from "../adapter/reasoning-updates.ts";
 import type { CodexProviderRuntime } from "../extension/runtime.ts";
-import { registerPersistentRoleLock } from "./role-lock.ts";
-import { registerPersistentSleep } from "./sleep.ts";
+import { registerPersistentCommand } from "../shared/persistent-mode/command.ts";
 import {
-	persistentSelected,
-	selectPersistent,
-	supportsPersistent,
-} from "./state.ts";
+	hasPersistentHost,
+	registerNativePersistent,
+} from "../shared/persistent-mode/owner.ts";
+import { registerPersistentRoleLock } from "./role-lock.ts";
+import { supportsPersistent } from "./state.ts";
 
-const STATUS = "codex-persistent";
-
-export function registerPersistentCommand(
+export function registerPersistentMode(
 	pi: ExtensionAPI,
 	{ transport, projectContextMessages }: CodexProviderRuntime,
 	ownsTransport: (ctx: ExtensionContext) => boolean,
 ): void {
-	const refreshSleep = registerPersistentSleep(pi);
-	const disposeRoleLock = registerPersistentRoleLock(pi, ownsTransport);
-	const supported = (ctx: ExtensionContext) =>
+	const supports = (ctx: ExtensionContext) =>
 		supportsPersistent(ctx.model) && ownsTransport(ctx);
-	const refresh = (ctx: ExtensionContext) => {
-		const selected = persistentSelected(ctx);
-		const active = selected && supported(ctx);
-		refreshSleep(active);
-		if (!ctx.hasUI) return;
-		ctx.ui.setStatus(
-			STATUS,
-			selected
-				? ctx.ui.theme.fg(
-						active ? "accent" : "dim",
-						active ? "Persistent" : "Persistent paused",
-					)
-				: undefined,
-		);
+	const changed = (ctx: ExtensionContext) => {
+		transport.cancelCacheKeepalive();
+		if (supports(ctx))
+			recordCodexReasoningUpdate(pi, ctx, projectContextMessages(ctx));
 	};
-	pi.on("session_start", (_, ctx) => refresh(ctx));
-	pi.on("model_select", (_, ctx) => refresh(ctx));
-	pi.on("session_tree", (_, ctx) => refresh(ctx));
-	pi.on("session_shutdown", (_, ctx) => {
-		disposeRoleLock();
-		if (ctx.hasUI) ctx.ui.setStatus(STATUS, undefined);
+	const off = [
+		registerNativePersistent(pi, { supports, changed }),
+		// With PCC the mode follows any model, so nothing keeps the session on Astra.
+		registerPersistentRoleLock(
+			pi,
+			(ctx) => ownsTransport(ctx) && !hasPersistentHost(pi),
+		),
+	];
+	pi.on("session_shutdown", () => {
+		for (const dispose of off) dispose();
 	});
-	pi.registerCommand("persistent", {
+	registerPersistentCommand(pi, {
 		description:
 			"Toggle Persistent mode for GPT-6.3 Astra, set on or off, or start a task",
-		getArgumentCompletions: (prefix) =>
-			["on", "off"]
-				.filter((value) => value.startsWith(prefix.trim().toLowerCase()))
-				.map((value) => ({ value, label: value })),
-		handler: async (args, ctx) => {
-			if (!ctx.isIdle()) {
-				ctx.ui.notify(
-					"Stop the current turn before changing Persistent mode.",
-					"warning",
-				);
-				return;
-			}
-			const arg = args.trim();
-			const choice = arg.toLowerCase();
-			const selected = persistentSelected(ctx);
-			const enabled = arg ? choice !== "off" : !selected;
-			let switchedToAstra = false;
-			if (enabled && !supported(ctx)) {
-				const astra = ctx.modelRegistry.find("openai-codex", "gpt-6.3-astra");
-				if (!astra || !(await pi.setModel(astra)) || !supported(ctx)) {
-					ctx.ui.notify(
-						"Select GPT-6.3 Astra on OpenAI Codex for Persistent mode.",
-						"warning",
-					);
-					return;
-				}
-				switchedToAstra = true;
-			}
-			if (enabled !== selected) {
-				transport.cancelCacheKeepalive();
-				selectPersistent(pi, ctx, enabled);
-				if (supported(ctx))
-					recordCodexReasoningUpdate(pi, ctx, projectContextMessages(ctx));
-				refresh(ctx);
-			}
+		owns: () => !hasPersistentHost(pi),
+		supports,
+		changed,
+		async enable(ctx) {
+			const astra = ctx.modelRegistry.find("openai-codex", "gpt-6.3-astra");
+			if (astra && (await pi.setModel(astra)) && supports(ctx))
+				return "Switched to GPT-6.3 Astra";
 			ctx.ui.notify(
-				enabled
-					? switchedToAstra
-						? "Switched to GPT-6.3 Astra · Persistent on"
-						: "Persistent on"
-					: "Persistent off",
-				"info",
+				"Select GPT-6.3 Astra on OpenAI Codex for Persistent mode, or install Pi Codex Conversion to use it on any model.",
+				"warning",
 			);
-			if (arg && choice !== "on" && choice !== "off") pi.sendUserMessage(arg);
+			return undefined;
 		},
 	});
 }

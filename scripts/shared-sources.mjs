@@ -57,11 +57,11 @@ for (const name of paired) {
 		}
 		if (host === "roam/plugins" && name === "agent-comms")
 			sources.set("shared/agent-comms-core", "agent-comms-core");
-		if (
-			name === "codex-provider" ||
-			(host === "roam/plugins" && name === "codex-conversion")
-		)
+		if (["codex-provider", "codex-conversion"].includes(name)) {
 			sources.set("shared/persistent", "persistent");
+			if (host === "pi/extensions")
+				sources.set("pi/shared/persistent-mode", "persistent-mode");
+		}
 		if (
 			host === "roam/plugins" &&
 			["codex-provider", "codex-conversion"].includes(name)
