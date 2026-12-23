@@ -311,7 +311,7 @@ async function enqueueInteraction(
 	if (targetId === interaction.channelId) return false;
 	const actorName = interactionUserName(interaction);
 	const channelLabel = interaction.guild
-		? `${sanitizeDiscordLabel(interaction.guild.name)} #${channelName(interaction)}`
+		? `${interaction.client.guilds.cache.size > 1 ? `${sanitizeDiscordLabel(interaction.guild.name)} ` : ""}#${channelName(interaction)}`
 		: `DM with ${actorName}`;
 	const handles = targetId
 		? { [targetId]: { channelId: interaction.channelId, messageId: targetId } }
@@ -454,7 +454,7 @@ function observeInteraction(
 	disposition: DiscordActivityEvent["disposition"],
 	dependencies: DiscordInteractionDependencies,
 	label = interaction.guild
-		? `${sanitizeDiscordLabel(interaction.guild.name)} #${channelName(interaction)}`
+		? `${interaction.client.guilds.cache.size > 1 ? `${sanitizeDiscordLabel(interaction.guild.name)} ` : ""}#${channelName(interaction)}`
 		: `DM with ${interactionUserName(interaction)}`,
 ): void {
 	dependencies.observe({

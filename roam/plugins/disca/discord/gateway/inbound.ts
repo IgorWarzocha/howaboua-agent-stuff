@@ -26,6 +26,9 @@ import {
 } from "../sanitize.ts";
 import { discordSibling, isExternalAgentAuthor } from "../sibling.ts";
 
+/** Enough to know what a link is about. */
+const PREVIEW = 200;
+
 type EnqueueResult = "accepted" | "duplicate" | "full" | "paused";
 
 export interface DiscordMessageIntakeOptions {
@@ -454,11 +457,7 @@ async function prepareBodyAndAttachments(
 	reportRejectedAttachments(rejected, options);
 	const body = appendEmbedContext(text, message);
 	return {
-		body:
-			body ||
-			(cached.length > 0
-				? `[Attachment-only message: ${cached.length} file(s).]`
-				: ""),
+		body: body || (cached.length > 0 ? "[No text]" : ""),
 		attachments: cached,
 	};
 }
@@ -605,7 +604,10 @@ function channelLabel(message: Message): string {
 	const name =
 		("name" in message.channel ? message.channel.name : null) ??
 		"unknown-channel";
-	return `${sanitizeDiscordLabel(message.guild.name)} #${sanitizeDiscordLabel(name)}`;
+	const room = `#${sanitizeDiscordLabel(name)}`;
+	return message.client.guilds.cache.size > 1
+		? `${sanitizeDiscordLabel(message.guild.name)} ${room}`
+		: room;
 }
 
 function appendEmbedContext(content: string, message: Message): string {
@@ -613,16 +615,19 @@ function appendEmbedContext(content: string, message: Message): string {
 		.slice(0, 4)
 		.map((embed) => {
 			const title = sanitizeDiscordLabel(embed.title || "");
-			const description = humanizeDiscordText(
-				message,
-				embed.description || "",
-			).trim();
+			const description = humanizeDiscordText(message, embed.description || "")
+				.replace(/\s+/gu, " ")
+				.trim()
+				.slice(0, PREVIEW);
+			// The link is in the message already.
 			const url = embed.url?.trim() || "";
-			return [title, description, url].filter(Boolean).join(" · ");
+			return [title, description, content.includes(url) ? "" : url]
+				.filter(Boolean)
+				.join(" · ");
 		})
 		.filter(Boolean);
 	if (embeds.length === 0) return content;
-	return [content, "Discord embeds:", ...embeds.map((embed) => `- ${embed}`)]
+	return [content, ...embeds.map((embed) => `Preview: ${embed}`)]
 		.filter(Boolean)
 		.join("\n");
 }

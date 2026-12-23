@@ -3,6 +3,7 @@ import {
 	AssistantEntry,
 	type Conversation,
 	ConversationBusy,
+	type ConversationId,
 	type EntryDraft,
 	type EntryId,
 	type EntryRecord,
@@ -16,6 +17,8 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { DiscordSessionMessage } from "../discord/contracts.ts";
 import { discordContinueKey, discordWriteKey } from "./requests.ts";
+
+const LOOK_BACK = 64;
 
 export type DiscordTurnResult =
 	| { status: "done"; answerId: EntryId; text: string }
@@ -35,20 +38,41 @@ export function assistantText(
 		.join("\n");
 }
 
-function discordUserEntry(message: DiscordSessionMessage): EntryDraft {
+/** Whether the window's last message with a room came from another one. */
+async function newRoom(
+	tx: Tx,
+	id: ConversationId,
+	{ channelId, channelLabel }: DiscordSessionMessage,
+) {
+	if (channelLabel === undefined) return false;
+	const start = (await tx.latestHeadMarker(id))?.head;
+	const { items } = await tx.scanEntries(
+		{
+			conversationId: id,
+			order: "descending",
+			...(start === undefined ? {} : { minEntryId: start }),
+		},
+		LOOK_BACK,
+	);
+	const last = items.find(
+		(entry) =>
+			entry.kind === UserEntry.kind &&
+			(entry.data as { channelLabel?: string } | undefined)?.channelLabel,
+	);
+	return (
+		(last?.data as { channelId?: string } | undefined)?.channelId !== channelId
+	);
+}
+
+function discordUserEntry(
+	message: DiscordSessionMessage,
+	room: boolean,
+): EntryDraft {
 	if (!message.id.trim() || !message.channelId.trim())
 		throw new Error("Stable Discord message and channel IDs are required");
 	const timestamp = Date.parse(message.receivedAt);
 	if (!Number.isFinite(timestamp))
 		throw new Error("A valid Discord receipt time is required");
-	const author = JSON.stringify(message.senderName);
-	const room =
-		message.channelLabel === undefined
-			? ""
-			: ` in ${JSON.stringify(message.channelLabel)}`;
-	const audience = message.audience === "dm" ? " DM" : "";
-	const actor =
-		message.actor === undefined ? "" : ` (verified role: ${message.actor})`;
 	return {
 		// Native dialogue, so recall, Roam's search and checkpoint freshness see the participant.
 		kind: UserEntry.kind,
@@ -67,7 +91,9 @@ function discordUserEntry(message: DiscordSessionMessage): EntryDraft {
 		model: [
 			{
 				role: "user",
-				content: `Discord${audience}: ${author}${room}${actor}\n\n${message.text}`,
+				content: room
+					? `${message.channelLabel}\n${message.text}`
+					: message.text,
 				timestamp,
 			},
 		],
@@ -103,7 +129,6 @@ export function discordSession(conversation: Conversation, harness: Harness) {
 			message: DiscordSessionMessage,
 			context: Context,
 		): Promise<void> {
-			const entry = discordUserEntry(message);
 			const key = discordWriteKey(message.id);
 			await whenIdle(context, () =>
 				conversation.commit(async (tx) => {
@@ -111,6 +136,10 @@ export function discordSession(conversation: Conversation, harness: Harness) {
 					if (prior?.type === "write" && prior.status === "done") return;
 					// A write during a run would leak into that turn.
 					await requireIdle(tx);
+					const entry = discordUserEntry(
+						message,
+						await newRoom(tx, conversation.id, message),
+					);
 					await conversation.admit(tx, {
 						type: "write",
 						requestId: key,

@@ -114,7 +114,7 @@ export function createThreadMinds(
 						channelId: item.parentChannelId,
 						senderName: `Your thread ${item.name}`,
 						receivedAt: new Date(note.at).toISOString(),
-						text: `It went quiet. What you wrote down there, no need to answer:\n\n${note.text}\n\nThe whole page: ${note.path}`,
+						text: `Your thread ${JSON.stringify(item.name)} went quiet, no need to answer. You wrote down: ${note.text}\nAll of it: ${note.path}`,
 					},
 					context,
 				);
