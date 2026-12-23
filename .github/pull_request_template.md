@@ -20,6 +20,6 @@
 
 - [ ] I ran it myself, whoever or whatever wrote it
 - [ ] `bun changeset -- "..."` says what changes, if a package changed
-- [ ] `bun run check:push` passes
+- [ ] The push hook ran and passed
 
 <!-- Fixes an issue? Write: Closes #123 -->

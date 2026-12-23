@@ -13,7 +13,7 @@
     "roam/plugins/*"
   ],
   "scripts": {
-    "prepare": "bun run sync:shared && bun run build:codex",
+    "prepare": "bun run hooks:install && bun run sync:shared && bun run build:codex",
     "build:codex": "bun run --filter @howaboua/pi-codex-wire --filter @howaboua/pi-codex-conversion --filter @howaboua/pi-codex-provider build",
     "install:ci": "bun install --frozen-lockfile --ignore-scripts && bun run sync:shared && tsc -p scripts/tsconfig.browser-voice-start.json && bun install --frozen-lockfile --force && bun run --cwd pi/extensions/browser build",
     "check": "bun run lint:root && bun run scripts/workspaces.mjs check && bun run knip",
@@ -34,7 +34,7 @@
     "browser-cdp:sync": "node scripts/sync-browser-cdp.mjs --write",
     "knip": "bun run sync:shared && knip --workspace @howaboua/agent-comms-core --workspace @howaboua/agent-comms --workspace @howaboua/better-skills --workspace @howaboua/comms-viewer --workspace @howaboua/pi-subdir-agents --workspace @howaboua/pi-suggestions --workspace @howaboua/pi-observatory --workspace @howaboua/pi-agent-comms --workspace @howaboua/pi-chatgpt-sites --workspace @howaboua/pi-ask --workspace @howaboua/pi-better-skills-tool --workspace @howaboua/pi-browser --workspace @howaboua/pi-chill --workspace @howaboua/pi-sandbox --workspace @howaboua/pi-codex-conversion --workspace @howaboua/pi-codex-guardian --workspace @howaboua/pi-codex-imagegen --workspace @howaboua/pi-codex-provider --workspace @howaboua/pi-codex-web-run --workspace @howaboua/pi-codex-wire --workspace @howaboua/pi-github-watch --workspace @howaboua/pi-mcp --workspace @howaboua/pi-pet --workspace @howaboua/pi-pulses --workspace @howaboua/pi-reactions --workspace @howaboua/pi-shepherdr --workspace @howaboua/pi-live-voice --workspace @howaboua/pi-google-interactions-provider-beta --workspace @howaboua/pi-grok-tools --no-gitignore --workspace '@howaboua/pi-roam-*' --no-progress --include files,dependencies,unlisted,unresolved,cycles,exports,nsExports,types,nsTypes,enumMembers,namespaceMembers,duplicates",
     "changeset:aggregates": "bun run scripts/add-aggregate-changesets.mjs",
-    "hooks:install": "git config core.hooksPath .githooks",
+    "hooks:install": "node scripts/install-hooks.mjs",
     "changeset:check": "bun run scripts/require-changeset.mjs",
     "changelog:sync": "bun run scripts/sync-monorepo-changelog.mjs",
     "aggregate:sync": "bun run scripts/sync-aggregate-packages.mjs",

@@ -1,0 +1,44 @@
+name: Check a pull request
+
+# Started by hand. The push hook already checks every push.
+# This is for a stranger's pull request you don't want to run on your own machine.
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Pull request number
+        required: true
+        type: number
+
+# Runs code from forks. Keep it read-only and without secrets.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Same checks as the push hook
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      CHANGED_BASE: origin/dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${{ inputs.number }}/merge
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+      - run: npm run install:ci
+      # Changed native sources are rebuilt on dev after merging.
+      - name: Let native binaries wait for their rebuild
+        run: |
+          pending=
+          bun run --cwd pi/extensions/codex-conversion verify:codex-tool-binaries || pending=codex
+          node pi/extensions/live-voice/scripts/plan-grok-audio-binaries.mjs --check || pending="${pending:+$pending,}grok"
+          echo "NATIVE_BUILD_PENDING=$pending" >> "$GITHUB_ENV"
+      - run: bun run check:push

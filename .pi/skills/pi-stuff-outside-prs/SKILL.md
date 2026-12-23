@@ -16,9 +16,9 @@ Look first at what runs by itself or steers agents:
 - sign-ins, tokens, network addresses, shell commands, telemetry
 - anything under `bin/`, or text that looks generated or encoded
 
-Something off, or you can't tell what it does: stop and report to Igor. Don't approve the workflow run and don't check it out.
+Something off, or you can't tell what it does: stop and report to Igor. Don't check it out.
 
-Then use a separate worktree or a sandbox (`pi-stuff-sandbox-review`), never the `dev` checkout. Installing runs its scripts with your permissions.
+Pull requests get no CI. Contributors run the push hook, and some will have skipped it. To check one without running it here, start it on GitHub, read-only and without secrets: `gh workflow run check-pull-request.yml -f number=N`. To try it here, use a separate worktree or a sandbox (`pi-stuff-sandbox-review`), never the `dev` checkout. Installing runs its scripts with your permissions.
 
 ## Is it wanted
 
@@ -30,18 +30,18 @@ Then use a separate worktree or a sandbox (`pi-stuff-sandbox-review`), never the
 
 | You see | Do |
 | --- | --- |
-| Base is `main` | The check says so. `gh pr edit N --base dev` |
+| Base is `main` | `gh pr edit N --base dev` |
 | Only one of the two hosts changed | Compare with its twin. Same bug there: fix it in `shared/`, or do the other side yourself |
 | Edits in a `shared/` copy | Git ignores those, so the change is missing. Point to the source in `shared/` or `pi/shared/` |
 | No changeset, or a commit message in one | Write it yourself. Not worth a round trip |
 | Changeset for a bundle | Remove it. CI writes those |
-| Binaries in the diff | The check refuses them. Keep the source change. They are rebuilt on `dev` |
+| Binaries in the diff | Never merge them. Keep the source change and take the binaries out. They are rebuilt on `dev` |
 | Major bump | Igor decides |
 | A model provider kind changed in Roam | Needs `Kind.evolve()`. See `roam/plugins/AGENTS.md` |
 | Only formatting failed | Fix it yourself |
 | Lockfile conflicts | Take `dev`'s and run `bun install` |
 | An agent wrote it and nobody ran it | Ask what they saw when they ran it |
-| Checks don't start | A first contribution waits for approval on GitHub. Read the diff, then ask Igor |
+| The hook was skipped | Start the check on GitHub, or run `bun run check:push` once you have read the diff |
 
 ## Review and land
 

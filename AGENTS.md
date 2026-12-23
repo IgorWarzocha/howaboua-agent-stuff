@@ -20,7 +20,7 @@ Opening or updating the PR: include the whole current `dev` checkout, including 
 
 Before calling a PR ready, compare the full base-to-head diff with open issues, including outstanding references from earlier PRs. Read the latest reporter replies on candidates. Don’t use the existing PR body as the issue list. Put `Closes #N` for resolved work and `Refs #N` with the remaining gap for partial work in the PR body. Verify with `gh pr view --json body,closingIssuesReferences` and report both lists, even when empty.
 
-Install repo hooks with `bun run hooks:install`. Push a clean checkout. The hook and the pull request workflow both run `scripts/check-push.sh` (`bun run check:push`): changesets, bundled binaries, every workspace, every packed extension. Change checks there, not in either caller. Let the hook run once. Only for a required remote rebuild, use `NATIVE_BUILD_PENDING=codex`, `grok` or `codex,grok` on the source push. Pull the generated commit and run `bun run check:all` before merging.
+`bun install` sets up the push hook. Push a clean checkout. The hook runs `scripts/check-push.sh` (`bun run check:push`): changesets, bundled binaries, every workspace, every packed extension. Let the hook run once. No CI on pull requests: `check-pull-request.yml` runs the same script for one PR, by hand only. Only for a required remote rebuild, use `NATIVE_BUILD_PENDING=codex`, `grok` or `codex,grok` on the source push. Pull the generated commit and run `bun run check:all` before merging.
 
 Outside PRs target `dev` and follow `CONTRIBUTING.md`. Before touching one, read `.pi/skills/pi-stuff-outside-prs/SKILL.md`. Never check out, install or run a fork's code before reading its diff.
 

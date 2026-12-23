@@ -18,5 +18,5 @@
 
 ## Validation & versioning commands
 
-- During editing, run focused package checks. Let the pre-push hook run the full gate once. Without a push, run `bun run changeset:check` and `bun run check:all` after committing. The changeset check compares committed trees. GitHub runs the same gate on every pull request and again before publishing.
+- During editing, run focused package checks. Let the pre-push hook run the full gate once. Without a push, run `bun run changeset:check` and `bun run check:all` after committing. The changeset check compares committed trees. GitHub runs the full gate before publishing, not on pull requests.
 - Before inspecting a release plan, run `bun run changeset:aggregates` and use `bun run version-packages` rather than raw Changesets versioning. Do not activate unrelated deferred packages merely to consolidate notes.

@@ -15,7 +15,6 @@ git clone https://github.com/<you>/howaboua-agent-stuff
 cd howaboua-agent-stuff
 git switch dev
 npm run install:ci
-bun run hooks:install
 git switch -c my-fix
 ```
 
@@ -56,13 +55,15 @@ bun changeset -- "Ask keeps your half-written comment when you switch questions.
 
 This adds a note for each package you changed, and those notes become the changelog. Commit them with your change.
 
-The push hook runs every check on a clean checkout, and the pull request runs the same ones again. It takes a few minutes. Run it by hand with `bun run check:push`. Fix formatting with `bunx oxfmt --write <files>`.
+**Pushing runs every check** on your machine first, so there's no CI to wait for on your pull request. It needs a clean checkout and takes a minute or so. Installing sets this up. Run it by hand with `bun run check:push`, and fix formatting with `bunx oxfmt --write <files>`.
+
+Please don't skip it. If it fails for a reason that isn't yours, say so in the pull request.
 
 ## House rules
 
 - **Latest Pi and Pi Roam only.** No fallbacks for older versions.
 - **One thing per pull request.** Leave out drive-by refactors and reformatting.
-- **No built binaries.** Change the Rust source, and they are rebuilt after merging.
+- **No built binaries.** Change the Rust source, and they are rebuilt after merging. Push with `NATIVE_BUILD_PENDING=codex` (or `grok`) in front, so the hook lets old binaries pass.
 - **No new test files** unless we agreed on one. Say how you tried it instead.
 - **New dependencies need a reason,** and an exact version.
 - **Plugins are in English only** for now.
@@ -72,6 +73,6 @@ Each folder's `AGENTS.md` has the finer points. Your agent will read them. You'r
 
 ## What happens next
 
-A first pull request may wait for someone to approve its checks. Merged work goes to `dev` and ships with the next release. Not everything gets merged. If it doesn't fit, it can still be a great package of your own.
+Someone reads it and tries it. Merged work goes to `dev` and ships with the next release. Not everything gets merged. If it doesn't fit, it can still be a great package of your own.
 
 Your contribution is covered by the [MIT licence](./LICENSE) of this repository.

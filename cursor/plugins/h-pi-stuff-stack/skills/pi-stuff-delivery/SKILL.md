@@ -11,8 +11,8 @@ Discover and load an applicable general repository delivery skill before committ
 
 `dev` → `main` carries everything since the last release, one commit per independent change. Include the whole current checkout. Say so before pushing if something has to stay out.
 
-- `bun run check:push` is the gate. The push hook runs it on a clean checkout, and the pull request workflow runs it again on GitHub. Let the hook do it once.
-- Native sources changed: push with `NATIVE_BUILD_PENDING=codex`, `grok` or `codex,grok`, wait for the binaries commit, pull it and run `bun run check:all`. The workflow won't let stale binaries into `main`.
+- `bun run check:push` is the gate. The push hook runs it on a clean checkout. Let it run once. GitHub doesn’t check pull requests.
+- Native sources changed: push with `NATIVE_BUILD_PENDING=codex`, `grok` or `codex,grok`, wait for the binaries commit, pull it and run `bun run check:all`.
 - New npm package: `roam/RELEASING.md`. Its first publish is by hand, before the merge.
 
 Put substantial review evidence in a PR artifact through the repository-delivery workflow. Group comparisons by feature, with baseline, workload and results. Keep routine gate outcomes in the PR body.

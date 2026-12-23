@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Everything a branch must pass. The pre-push hook and the pull request workflow both run this.
+# Everything a branch must pass. The pre-push hook runs this. So does the workflow that checks one pull request by hand.
 # CHANGED_BASE: what the branch is compared with. Default: scripts/changed-base.mjs.
 # NATIVE_BUILD_PENDING: codex, grok or codex,grok, while their binaries wait for a rebuild.
 set -eu
