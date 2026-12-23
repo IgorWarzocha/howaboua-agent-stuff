@@ -16,7 +16,7 @@ import { shownApp } from "./app-entry.ts";
 import type { HeldServer } from "./servers.ts";
 
 export async function finish(
-	{ held, part }: HeldServer,
+	{ part, ref }: HeldServer,
 	tool: McpTool,
 	args: JsonObject,
 	result: CallToolResult,
@@ -36,8 +36,8 @@ export async function finish(
 				tx.appendEntry(AppShown, api.conversationId, {
 					data: shownApp(
 						{
-							thing: held.thing,
-							server: part,
+							server: ref,
+							part,
 							tool: tool.name,
 							title: tool.title || tool.name,
 							app: tool.app,

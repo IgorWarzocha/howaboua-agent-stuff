@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { McpServerId, McpStatus, McpTransport } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { type Edit, SignIn } from "./sign-in.tsx";
+import { type Edit, ServerSignIn } from "./server-sign-in.tsx";
 import { nameOf } from "./transport-draft.ts";
 
 export function ConnectionActions({
@@ -31,7 +31,7 @@ export function ConnectionActions({
 	return (
 		<>
 			{transport.kind === "http" && (asks || signedIn) ? (
-				<SignIn
+				<ServerSignIn
 					edit={edit}
 					label={t(asks ? "signInAction" : "signInAgainAction")}
 					name={nameOf(transport)}

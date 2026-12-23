@@ -68,7 +68,7 @@ const Stored = obj({
 	skills: map(str()),
 	subscriptions: arr(StoredSubscription),
 });
-export type StoredServer = Static<typeof Stored>;
+type StoredServer = Static<typeof Stored>;
 
 const Servers = mcpPlugin.document("servers", {
 	schema: Stored,

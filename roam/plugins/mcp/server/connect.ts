@@ -1,21 +1,18 @@
 // Keeps one server connected: tries again after a failure, waits where a person has to sign in first.
 import {
-	type McpAuthProvider,
 	McpAuthRequiredError,
 	McpOAuthAuthorizationRequiredError,
 	type OAuthChallenge,
 	parseWwwAuthenticate,
-	StdioTransport,
-	StreamableHttpTransport,
 } from "@earendil-works/pi-roam/v1/server";
 import {
 	type Context,
-	type Problem,
 	untilAborted,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
-import type { McpStatus, McpTransport } from "../contract.ts";
+import type { McpStatus } from "../contract.ts";
 import { messages } from "../messages.ts";
+import type { LinkSource } from "./link-source.ts";
 import { type InputContext, McpConnection } from "../shared/connection.ts";
 import { errorMessage, type JsonObject, pause } from "../shared/protocol.ts";
 
@@ -24,16 +21,7 @@ const FIRST_PAUSE_MS = 1_000;
 const MAX_PAUSE_MS = 60_000;
 
 export interface ConnectParts {
-	readonly target: () => McpTransport | null;
-	readonly label: () => string;
-	/** Why device policy keeps it from running now, if it does. */
-	readonly blocked: (target: McpTransport) => Problem | undefined;
-	readonly home: () => string;
-	/** The kept sign-in for an address; undefined without one. */
-	readonly signIn: (
-		url: string,
-		onChallenge: (challenge: OAuthChallenge) => void,
-	) => McpAuthProvider | undefined;
+	readonly source: LinkSource;
 	readonly ask: (params: unknown, context: InputContext) => Promise<JsonObject>;
 	readonly setStatus: (status: McpStatus) => void;
 	/** Lists what the server offers. The connection counts as up once it resolves. */
@@ -89,43 +77,28 @@ export class Connector {
 		context: Context,
 		signal: AbortSignal,
 	): Promise<Extract<McpStatus, { kind: "failed" }> | undefined> {
-		const { ask, blocked, home, label, onClose, onOpen, setStatus } =
-			this.#parts;
-		const target = this.#parts.target();
-		if (!target) {
+		const { ask, onClose, onOpen, setStatus, source } = this.#parts;
+		const saved = source.saved.value;
+		if (saved.target === null) {
 			await untilAborted(context);
 			return undefined;
 		}
-		const problem = blocked(target);
-		if (problem) {
-			setStatus({ kind: "failed", problem });
+		const block = source.blocked();
+		if (block) {
+			setStatus({ kind: "failed", problem: block.problem });
 			await untilAborted(context);
 			return undefined;
 		}
-		const provider =
-			target.kind === "http"
-				? this.#parts.signIn(target.url, (challenge) => {
-						this.challenge = challenge;
-					})
-				: undefined;
+		const { fetch, provider, transport } = source.open(saved, (challenge) => {
+			this.challenge = challenge;
+		});
 		try {
 			const connection = await McpConnection.open({
-				server: label(),
+				server: saved.label,
 				client: { name: "pi", title: "Pi", version: "1" },
-				transport: (fetch) =>
-					target.kind === "http"
-						? new StreamableHttpTransport({
-								url: target.url,
-								fetch,
-								...(provider ? { authProvider: provider } : {}),
-							})
-						: new StdioTransport({
-								command: target.command,
-								args: target.args,
-								cwd: target.folder ?? home(),
-								stderr: "pipe",
-							}),
-				timeoutMs: TIMEOUT_MS,
+				transport,
+				...(fetch ? { fetch } : {}),
+				timeoutMs: saved.timeoutMs || TIMEOUT_MS,
 				apps: true,
 				answerQuestion: ask,
 				signal,

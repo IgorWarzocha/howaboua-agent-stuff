@@ -15,16 +15,24 @@ import { ConnectionActions } from "./connection-actions.tsx";
 type Props = ThingSettingsProps<typeof McpServerKind>;
 
 export function ServerStatus({ held }: Props) {
-	const { t } = useMessages(messages);
 	const read = held.can.read;
 	const status = useWatch(read?.status);
 	const tools = useWatch(read?.tools);
 	if (!status || !tools) return null;
+	return <StatusText count={tools.length} status={status.kind} />;
+}
+
+export function StatusText({
+	count,
+	status,
+}: {
+	readonly count: number;
+	readonly status: McpStatus["kind"];
+}) {
+	const { t } = useMessages(messages);
 	return (
-		<Text data-mcp-status={status.kind}>
-			{status.kind === "connected"
-				? t("connected", tools.length)
-				: t(status.kind)}
+		<Text data-mcp-status={status}>
+			{status === "connected" ? t("connected", count) : t(status)}
 		</Text>
 	);
 }
@@ -65,7 +73,7 @@ export function ServerSettings({ held, readOnly, thing }: Props) {
 	);
 }
 
-function Problem({ status }: { readonly status: McpStatus }) {
+export function Problem({ status }: { readonly status: McpStatus }) {
 	const text = useMessageText();
 	const problem = status.kind === "connected" ? null : status.problem;
 	if (!problem) return null;
@@ -75,7 +83,11 @@ function Problem({ status }: { readonly status: McpStatus }) {
 			semantic={status.kind === "signIn" ? "warning" : "negative"}
 		>
 			<Notice.Icon />
-			<Notice.Title>{text(problem.message)}</Notice.Title>
+			{problem.details ? (
+				<Notice.Trigger>{text(problem.message)}</Notice.Trigger>
+			) : (
+				<Notice.Title>{text(problem.message)}</Notice.Title>
+			)}
 			{problem.details ? (
 				<Notice.Detail>
 					<Text style={{ whiteSpace: "pre-wrap" }}>{problem.details}</Text>

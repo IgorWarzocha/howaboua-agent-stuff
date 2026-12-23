@@ -1,10 +1,13 @@
 // What the plugin adds to a conversation.
 import type { McpServerId } from "./contract.ts";
 import { mcpPlugin } from "./plugin.ts";
-import type { JsonObject } from "@earendil-works/pi-roam/v1";
+import type { JsonObject, SessionId } from "@earendil-works/pi-roam/v1";
 
 export type AppData = {
-	readonly thing: McpServerId;
+	readonly from:
+		| { readonly thing: McpServerId }
+		| { readonly session: SessionId; readonly link: string };
+	/** What the agent calls the server. */
 	readonly server: string;
 	readonly tool: string;
 	readonly title: string;

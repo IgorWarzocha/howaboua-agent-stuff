@@ -1,4 +1,8 @@
 - `server/link.ts` holds one connection per server, shared by every holder. Keep requests there and conversation state in the worker: questions and tasks wait in Durable, so a restart of either side loses nothing.
+- A connection asks its source what to connect to: `server/thing-source.ts` for servers people make, `server/file-source.ts` for those of `mcp.json` files where a session works. Both kinds keep their connection on Pi's server.
+- Only a session's worker can start a program where the session works. `worker/run-programs.ts` starts it and `server/program-relay.ts` speaks MCP with it.
+- A machine that isn't there is not an empty `mcp.json`: what is saved for its servers stays (`known` in `session-files.ts`).
+- Machines over SSH only answer calls with the harness's own context (`FileServers.inHarness`).
 - A tool call goes out in rounds. A question parks the call on its request; the next round takes the answers along. Only calls to earlier-revision servers wait in memory (`server/live-calls.ts`). Never send an interrupted call again.
 - `server/keep-subscribed.ts` holds servers with subscriptions, so events come with no session open. Save a subscription's position only after the conversation has its events.
 - Skill approval is a person's: the worker asks through `SkillRequest`, then hands out what the person saw. Approvals hold for a version, never for a skill's name.

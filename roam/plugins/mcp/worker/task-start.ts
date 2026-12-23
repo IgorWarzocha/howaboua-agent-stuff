@@ -28,7 +28,7 @@ export async function runTask(
 	api: ToolExecutionApi,
 	context: Context,
 ) {
-	const { held, part, use } = server;
+	const { part, ref, use } = server;
 	const { taskId } = started;
 	const signal = context.abortSignal ?? new AbortController().signal;
 	const giveUp = api.now() + GRACE_MS;
@@ -64,7 +64,7 @@ export async function runTask(
 		const id = `t${++doc.started}`;
 		doc.tasks.push({
 			id,
-			thing: held.thing,
+			server: ref,
 			tool: `${part}/${tool.name}`,
 			taskId,
 			conversation: api.conversationId,
@@ -78,8 +78,8 @@ export async function runTask(
 		TaskRun,
 		{
 			id,
-			thing: held.thing,
-			server: part,
+			server: ref,
+			part,
 			tool: tool.name,
 			title: tool.title || tool.name,
 			app: tool.app,

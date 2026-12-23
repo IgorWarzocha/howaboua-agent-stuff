@@ -1,10 +1,4 @@
-import {
-	type Caller,
-	contribute,
-	defineFacet,
-	forbidden,
-	invalid,
-} from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, invalid } from "@earendil-works/pi-roam/v1";
 import {
 	callerOf,
 	ConfigFiles,
@@ -17,6 +11,7 @@ import {
 	CredentialSignIns,
 	OAuthReturnReceiver,
 } from "@earendil-works/pi-roam/v1/server/auth";
+import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { McpServerKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -30,31 +25,44 @@ import { McpFile } from "./server/mcp-json.ts";
 import { keepMcpJson } from "./server/mcp-json-keeper.ts";
 import { placed } from "./server/placement.ts";
 import { McpPrepared, runsOf } from "./server/runs.ts";
-import { mcpSignInFlow } from "./server/sign-in-flow.ts";
+import { agentCalls, appCalls } from "./server/link-sides.ts";
+import { McpFilesStore, serveFilesStore } from "./server/files-store.ts";
+import { personOf, serveFiles } from "./server/files-server.ts";
+import { servePrograms } from "./server/program-relay.ts";
+import { serveSessionFiles } from "./server/session-server.ts";
+import { fileSignInFlow, mcpSignInFlow } from "./server/sign-in-flow.ts";
 import { dropSignIn, keepSignIn, removeRetired } from "./server/sign-in.ts";
 import { McpStore, serveStore } from "./server/store.ts";
 import { MCP_FLOW } from "./sign-in-methods.ts";
-
-function personOf(caller: Caller) {
-	if (caller.kind !== "person")
-		throw forbidden("mcp: only a person signs in to a server");
-	return caller.person;
-}
 
 export default defineFacet((host, facet) => {
 	serveRequestTypes(facet, [QuestionRequest, SignInRequest, SkillRequest]);
 	facet.contribute(ConfigFiles, [McpFile]);
 	serveStore(host);
 	keepMcpJson(host);
+	serveFilesStore(host);
+	serveFiles(host);
+	servePrograms(host);
+	serveSessionFiles(host);
 	serveLink(host);
 	keepSubscribed(host);
 	serveAppFrames(host);
 	contribute(host, mcpPlugin.id("sign-in"), (self) => {
 		const receiver = self.registry(OAuthReturnReceiver);
-		self.contribute(CredentialFlows, [mcpSignInFlow(() => receiver.value)]);
+		const machines = self.registry(MachineConnections);
+		self.contribute(CredentialFlows, [
+			mcpSignInFlow(() => receiver.value),
+			fileSignInFlow(
+				() => receiver.value,
+				() => machines.value,
+			),
+		]);
 	});
 	facet.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(McpStore, {})).removeSession({ session }, ctx);
+		await (
+			await ctx.get(McpFilesStore, {})
+		).setLinks({ session, links: {}, keep: [] }, ctx);
 	});
 	thingServer(host, McpServerKind, {
 		policy: {
@@ -134,27 +142,12 @@ export default defineFacet((host, facet) => {
 					await dropSignIn(server, ctx);
 					return null;
 				},
-				call: (args, ctx) => link.call(args, ctx),
-				answerLive: (args, ctx) => link.answerLive(args, ctx),
-				getTask: (args, ctx) => link.getTask(args, ctx),
-				updateTask: (args, ctx) => link.updateTask(args, ctx),
-				cancelTask: (args, ctx) => link.cancelTask(args, ctx),
-				listResources: (args, ctx) => link.listResources(args, ctx),
-				readResource: (args, ctx) => link.readResource(args, ctx),
-				getSkill: (args, ctx) => link.getSkill(args, ctx),
-				approveSkill: (args, ctx) => link.approveSkill(args, ctx),
-				readSkillFile: (args, ctx) => link.readSkillFile(args, ctx),
-				listEvents: (args, ctx) => link.listEvents(args, ctx),
-				subscribe: (args, ctx) => link.subscribe(args, ctx),
-				unsubscribe: (args, ctx) => link.unsubscribe(args, ctx),
-				subscriptions: (args, ctx) => link.subscriptions(args, ctx),
-				takeAppNotes: (args, ctx) => link.takeAppNotes(args, ctx),
+				...agentCalls(link),
+				...appCalls(link),
 				openApp: async (args, ctx) => {
 					const app = await link.openApp(args, ctx);
 					return { ...app, url: await signedFrame(app.url, ctx) };
 				},
-				callFromApp: (args, ctx) => link.callFromApp(args, ctx),
-				noteFromApp: (args, ctx) => link.noteFromApp(args, ctx),
 			};
 		},
 		making: async ({ prepared, thing: server }, ctx) => {

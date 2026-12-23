@@ -83,7 +83,8 @@ export const QuestionRequest = mcpPlugin.request("question", {
 export const SkillRequest = mcpPlugin.request("skill", {
 	version: 1,
 	input: obj({
-		thing: McpServerId,
+		/** Which server, for whoever reads the request later. */
+		from: str(),
 		server: str(),
 		skill: str(),
 		description: str(),

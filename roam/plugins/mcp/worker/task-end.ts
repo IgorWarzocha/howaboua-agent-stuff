@@ -8,13 +8,13 @@ import { taskEnded } from "../shared/tool-copy.ts";
 import type { TaskInput } from "./task-run.ts";
 
 export async function endText(
-	{ id, server, tool }: Pick<TaskInput, "id" | "server" | "tool">,
+	{ id, part, tool }: Pick<TaskInput, "id" | "part" | "tool">,
 	end: TaskEnd,
 ): Promise<string> {
 	const content =
-		end.kind === "completed" ? await toMcpModelContent(server, end.result) : [];
+		end.kind === "completed" ? await toMcpModelContent(part, end.result) : [];
 	return [
-		taskEnded(id, `${server}/${tool}`, end),
+		taskEnded(id, `${part}/${tool}`, end),
 		...content.map((block) => (block.type === "text" ? block.text : "[image]")),
 	].join("\n");
 }

@@ -1,40 +1,39 @@
-import type { Context } from "@earendil-works/pi-roam/v1";
+import type { Context, ThingId } from "@earendil-works/pi-roam/v1";
 import type { AttemptId } from "@earendil-works/pi-roam/v1/auth";
-import { type Access, KeyIcon } from "@earendil-works/pi-roam/v1/web";
-import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
+import { KeyIcon } from "@earendil-works/pi-roam/v1/web";
+import {
+	SignInForm,
+	type SignInFormProps,
+} from "@earendil-works/pi-roam/v1/web/auth";
 import { useMemo } from "react";
-import type { McpServerId, McpServerKind } from "../contract.ts";
-import { MCP_FLOW, OAUTH } from "../sign-in-methods.ts";
-
-export type Edit = Access<typeof McpServerKind.contract, "edit">;
+import { OAUTH } from "../sign-in-methods.ts";
 
 /** A page without HTTPS can only come back through this machine, whichever way is picked. */
 const HTTP_PAGE_METHODS = [OAUTH];
 
+/** Starts a sign-in through a thing. `start` must stay the same between renders. */
 export function SignIn({
-	edit,
+	flow,
 	label,
 	name,
 	onDone,
+	start,
+	target,
 	thing,
-}: {
-	readonly edit: Edit;
+}: Pick<SignInFormProps, "flow" | "name" | "onDone"> & {
 	readonly label: string;
-	readonly name: string;
-	readonly onDone: (attempt: AttemptId) => void;
-	readonly thing: McpServerId;
+	readonly start: (method: string, context: Context) => Promise<AttemptId>;
+	/** Which server of the thing, when it has several. */
+	readonly target?: string;
+	readonly thing: ThingId;
 }) {
 	const forThing = useMemo(
-		() => ({
-			thing,
-			start: (method: string, context: Context) =>
-				edit.startSignIn({ method }, context),
-		}),
-		[edit, thing],
+		() => ({ thing, start, ...(target === undefined ? {} : { target }) }),
+		[start, target, thing],
 	);
 	return (
 		<SignInForm
-			flow={MCP_FLOW}
+			flow={flow}
 			forThing={forThing}
 			Icon={KeyIcon}
 			label={label}

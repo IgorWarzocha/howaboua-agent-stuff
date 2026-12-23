@@ -18,6 +18,17 @@ Make a **Howaboua MCP server** in a session, a project or Global, with its web a
 
 Servers in this Pi's own `mcp.json` are read too (`pi-roam paths` shows its folder, `pi-roam config check` what it did with each entry). Entries with headers, environment variables or OAuth settings are refused.
 
+## Servers where a session works
+
+Servers you make are reached from the machine Pi runs on. For servers on the machine a session works on, also over SSH, name them there in an `mcp.json`:
+
+- `~/.config/pi/mcp.json` for every session on that machine.
+- `.pi/mcp.json` in a project. This one is off until you turn it on, because its programs start as soon as a session works there.
+
+**Howaboua mcp.json** in Settings has both switches. Opened from a session, it also lists the servers, their problems and their sign-ins.
+
+They can do everything below. Programs run only while their session does, so their events wait until then. A server that is also made in Settings, under the same name and address, is used from there.
+
 ## What servers can do with it
 
 - **Ask you something.** The question appears in the conversation and the Inbox. The tool call waits for your answer, also over a restart of Pi. Servers on earlier protocol revisions can ask too, but their call ends if Pi restarts meanwhile.
@@ -29,11 +40,10 @@ Servers in this Pi's own `mcp.json` are read too (`pi-roam paths` shows its fold
 ## Good to know
 
 - Another address for a server drops its sign-in, approved skills and subscriptions.
-- Programs run on This device, as the account Pi runs as. Only people who may use This device can add one.
+- Programs of servers you make run on This device, as the account Pi runs as. Only people who may use This device can add one.
 - Events a server only delivers to a public web address can't be subscribed to.
 - Apps get no storage of their own in the browser.
 - A server's prompts aren't offered yet.
-- `mcp.json` files in a project (`.pi/mcp.json`) or on a session's machine (`~/.config/pi/mcp.json`) aren't read yet.
 - With `pi.mcp` off, Radius's MCP server is off too.
 - Device policy applies under the name `howaboua.mcp.server`, with the same `allow` and `deny` rules as `pi.mcp.server`. Rules for `pi.mcp.server` don't cover these servers.
 

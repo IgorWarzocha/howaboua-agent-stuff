@@ -9,7 +9,7 @@ import {
 	RequestSettled,
 	withRequestInvocation,
 } from "@earendil-works/pi-roam/v1/worker";
-import type { McpServerId, McpTask } from "../contract.ts";
+import type { McpTask } from "../contract.ts";
 import { AppShown } from "../entries.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { QuestionRequest } from "../requests.ts";
@@ -17,7 +17,7 @@ import { errorMessage } from "../shared/protocol.ts";
 import { answered, type Asking, asking } from "./questions.ts";
 import { shownApp } from "./app-entry.ts";
 import { RunningTasks, TaskResult } from "./running-tasks.ts";
-import { withServer } from "./servers.ts";
+import { type ServerRef, withServer } from "./servers.ts";
 import { endOf, endText } from "./task-end.ts";
 
 const MIN_WAIT_MS = 2_000;
@@ -27,8 +27,8 @@ const LOST_MS = 24 * 60 * 60_000;
 
 export type TaskInput = {
 	readonly id: string;
-	readonly thing: McpServerId;
-	readonly server: string;
+	readonly server: ServerRef;
+	readonly part: string;
 	readonly tool: string;
 	readonly title: string;
 	readonly app: string;
@@ -53,7 +53,7 @@ export const TaskRun = defineTask<TaskInput, State, null>({
 	initial: () => ({ phase: "look", reachedAt: 0, done: [] }),
 	phases: {
 		look: async ({ input, state }, runtime, context) => {
-			const { id, server, taskId, thing, tool } = input;
+			const { id, part, server, taskId, tool } = input;
 			const { checkpoint } = state;
 			const now = runtime.now();
 			const sleep = (
@@ -81,7 +81,7 @@ export const TaskRun = defineTask<TaskInput, State, null>({
 
 			let current = checkpoint.asking;
 			const question = (state: Asking) => ({
-				server,
+				server: part,
 				tool,
 				params: state.open[0]?.params ?? {},
 			});
@@ -99,7 +99,7 @@ export const TaskRun = defineTask<TaskInput, State, null>({
 			try {
 				if (current && current.open.length === 0) {
 					const { answers } = current;
-					await withServer(thing, context, (use) =>
+					await withServer(server, context, (use) =>
 						use.updateTask({ taskId, inputResponses: answers }, context),
 					);
 					return sleep(
@@ -110,7 +110,7 @@ export const TaskRun = defineTask<TaskInput, State, null>({
 						{ until: now + MIN_WAIT_MS },
 					);
 				}
-				task = await withServer(thing, context, (use) =>
+				task = await withServer(server, context, (use) =>
 					use.getTask({ taskId }, context),
 				);
 			} catch (error) {
@@ -159,7 +159,7 @@ export const TaskRun = defineTask<TaskInput, State, null>({
 					}
 				} catch (error) {
 					context.abortSignal?.throwIfAborted();
-					await withServer(thing, context, (use) =>
+					await withServer(server, context, (use) =>
 						use.cancelTask({ taskId }, context),
 					).catch(() => undefined);
 					end = { kind: "failed", message: errorMessage(error) };
@@ -196,7 +196,7 @@ export const TaskRun = defineTask<TaskInput, State, null>({
 				if (waiting.length === 0)
 					await target?.admit(tx, {
 						...inputDraft(
-							{ kind: "plugin", plugin: mcpPlugin.name, name: server },
+							{ kind: "plugin", plugin: mcpPlugin.name, name: part },
 							text,
 							[],
 						),
@@ -211,7 +211,7 @@ export const TaskRun = defineTask<TaskInput, State, null>({
 		},
 	},
 	abort: async ({ input }, runtime, context) => {
-		await withServer(input.thing, context, (use) =>
+		await withServer(input.server, context, (use) =>
 			use.cancelTask({ taskId: input.taskId }, context),
 		).catch(() => undefined);
 		return runtime.commit(async (tx) => {

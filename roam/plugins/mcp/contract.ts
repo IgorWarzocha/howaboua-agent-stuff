@@ -163,87 +163,95 @@ export const McpSkillEntry = obj({
 	changed: bool(),
 });
 
+/** What an agent sees of a server, wherever the server comes from. */
+export const agentState = {
+	status: McpStatus,
+	instructions: str(),
+	tools: arr(McpTool),
+	inputSchemas: map(unknown()),
+	outputSchemas: map(unknown()),
+	offers: McpOffers,
+	skills: arr(McpSkill),
+	/** Counts what apps told the agent, so a worker asks only when there is something. */
+	appNotes: int({ min: 0 }),
+};
+
+export const agentMethods = {
+	call: method(
+		obj({ tool: Name, arguments: map(unknown()), answers: opt(McpAnswers) }),
+		McpCallRound,
+	),
+	answerLive: method(
+		obj({ call: str(), inputResponses: map(map(unknown())) }),
+		McpCallRound,
+	),
+	getTask: method(obj({ taskId: Name }), McpTask),
+	updateTask: method(
+		obj({ taskId: Name, inputResponses: map(map(unknown())) }),
+		nul(),
+	),
+	cancelTask: method(obj({ taskId: Name }), nul()),
+	listResources: method(
+		obj({ templates: bool(), cursor: opt(str()) }),
+		unknown(),
+	),
+	readResource: method(obj({ uri: Uri }), unknown()),
+	getSkill: method(obj({ uri: Uri }), McpSkillEntry),
+	approveSkill: method(obj({ uri: Uri, version: str({ min: 1 }) }), nul()),
+	readSkillFile: method(
+		obj({ uri: Uri, version: str(), file: Uri }),
+		obj({ text: opt(str()), blob: opt(str()) }),
+	),
+	listEvents: method(obj({}), McpEventTypes),
+	/** `label` is what the agent knows the server as. Answers the subscription's id. */
+	subscribe: method(
+		obj({ owner: Owner, label: Name, event: Name, arguments: map(unknown()) }),
+		str(),
+	),
+	unsubscribe: method(obj({ owner: Owner, id: str() }), bool()),
+	subscriptions: method(obj({ owner: Owner }), McpSubscriptions),
+	takeAppNotes: method(obj({ owner: Owner }), McpAppNotes),
+};
+
+export const appMethods = {
+	openApp: method(
+		obj({ uri: Uri }),
+		obj({ url: str(), html: str(), allow: str(), border: bool() }),
+	),
+	callFromApp: method(
+		obj({ tool: Name, arguments: map(unknown()) }),
+		unknown(),
+	),
+	noteFromApp: method(
+		obj({
+			owner: Owner,
+			tool: Name,
+			text: str({ max: 65_536 }),
+			structuredContent: opt(map(unknown())),
+		}),
+		nul(),
+	),
+};
+
 export const McpServerKind = mcpPlugin.thing("server", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	input: McpServerInput,
 	state: {
+		...agentState,
 		transport: union([McpTransport, nul()]),
 		alias: McpAlias,
-		status: McpStatus,
 		signedIn: bool(),
-		instructions: str(),
-		tools: arr(McpTool),
-		inputSchemas: map(unknown()),
-		outputSchemas: map(unknown()),
-		offers: McpOffers,
-		skills: arr(McpSkill),
-		/** Counts what apps told the agent, so a worker asks only when there is something. */
-		appNotes: int({ min: 0 }),
 	},
 	methods: {
+		...agentMethods,
+		...appMethods,
 		setTransport: method(obj({ transport: McpTransportInput }), nul()),
 		setAlias: method(obj({ alias: McpAlias }), nul()),
 		reconnect: method(undefined, nul()),
 		startSignIn: method(obj({ method: str({ min: 1, max: 100 }) }), AttemptId),
 		signIn: method(obj({ attempt: AttemptId }), nul()),
 		signOut: method(obj({}), nul()),
-		call: method(
-			obj({ tool: Name, arguments: map(unknown()), answers: opt(McpAnswers) }),
-			McpCallRound,
-		),
-		answerLive: method(
-			obj({ call: str(), inputResponses: map(map(unknown())) }),
-			McpCallRound,
-		),
-		getTask: method(obj({ taskId: Name }), McpTask),
-		updateTask: method(
-			obj({ taskId: Name, inputResponses: map(map(unknown())) }),
-			nul(),
-		),
-		cancelTask: method(obj({ taskId: Name }), nul()),
-		listResources: method(
-			obj({ templates: bool(), cursor: opt(str()) }),
-			unknown(),
-		),
-		readResource: method(obj({ uri: Uri }), unknown()),
-		getSkill: method(obj({ uri: Uri }), McpSkillEntry),
-		approveSkill: method(obj({ uri: Uri, version: str({ min: 1 }) }), nul()),
-		readSkillFile: method(
-			obj({ uri: Uri, version: str(), file: Uri }),
-			obj({ text: opt(str()), blob: opt(str()) }),
-		),
-		listEvents: method(obj({}), McpEventTypes),
-		/** `label` is what the agent knows the server as. Answers the subscription's id. */
-		subscribe: method(
-			obj({
-				owner: Owner,
-				label: Name,
-				event: Name,
-				arguments: map(unknown()),
-			}),
-			str(),
-		),
-		unsubscribe: method(obj({ owner: Owner, id: str() }), bool()),
-		subscriptions: method(obj({ owner: Owner }), McpSubscriptions),
-		takeAppNotes: method(obj({ owner: Owner }), McpAppNotes),
-		openApp: method(
-			obj({ uri: Uri }),
-			obj({ url: str(), html: str(), allow: str(), border: bool() }),
-		),
-		callFromApp: method(
-			obj({ tool: Name, arguments: map(unknown()) }),
-			unknown(),
-		),
-		noteFromApp: method(
-			obj({
-				owner: Owner,
-				tool: Name,
-				text: str({ max: 65_536 }),
-				structuredContent: opt(map(unknown())),
-			}),
-			nul(),
-		),
 	},
 	ticks: {
 		read: {

@@ -1,5 +1,6 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
+	DataObjectIcon,
 	KeyIcon,
 	PlugConnectIcon,
 	requestForm,
@@ -8,9 +9,12 @@ import {
 import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { McpServerKind } from "./contract.ts";
 import { AppNote, AppShown } from "./entries.ts";
+import { McpFilesKind } from "./files-kind.ts";
 import { messages } from "./messages.ts";
 import { QuestionRequest, SignInRequest, SkillRequest } from "./requests.ts";
 import { AppEntry } from "./web/app-entry.tsx";
+import { FilesMake } from "./web/files-make.tsx";
+import { FilesSettings } from "./web/files-settings.tsx";
 import { ServerMake } from "./web/make.tsx";
 import { QuestionDescription, QuestionForm } from "./web/question-form.tsx";
 import { ServerSettings, ServerStatus } from "./web/settings.tsx";
@@ -26,6 +30,14 @@ export default defineFacet((_host, self) => {
 		make: { component: ServerMake },
 		settings: { component: ServerSettings },
 		status: { component: ServerStatus },
+	});
+	thingPage(self, McpFilesKind, {
+		title: messages.message("filesTitle"),
+		icon: DataObjectIcon,
+		views: [],
+		configuration: true,
+		make: { component: FilesMake },
+		settings: { component: FilesSettings },
 	});
 	requestForm(self, QuestionRequest, QuestionForm, {
 		title: messages.message("inputTitle"),

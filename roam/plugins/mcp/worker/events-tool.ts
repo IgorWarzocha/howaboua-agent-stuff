@@ -35,11 +35,23 @@ export function eventsTool(
 				session: session(),
 				conversation: conversationKey(api.conversationId),
 			};
-			const offering = servers.filter(({ use }) => use.offers.value.events);
+			const here = await Promise.all(
+				servers.map((server) =>
+					server.here(api.conversationId, context).catch(() => undefined),
+				),
+			);
+			const offering = here.filter(
+				(server) => server?.use.offers.value.events === true,
+			) as HeldServer[];
 			switch (args.action) {
 				case "list": {
 					const from = args.server
-						? [findServer(servers, args.server)]
+						? [
+								await findServer(servers, args.server).here(
+									api.conversationId,
+									context,
+								),
+							]
 						: offering;
 					const listed = await Promise.all(
 						from.map(async ({ part, use }) =>
@@ -52,7 +64,10 @@ export function eventsTool(
 					return said(eventList(listed.flat()));
 				}
 				case "subscribe": {
-					const { part, use } = findServer(servers, args.server);
+					const { part, use } = await findServer(servers, args.server).here(
+						api.conversationId,
+						context,
+					);
 					const id = await use.subscribe(
 						{
 							owner,

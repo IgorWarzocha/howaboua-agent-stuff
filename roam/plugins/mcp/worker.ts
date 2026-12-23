@@ -1,8 +1,10 @@
 import {
+	type Context,
 	contribute,
 	defineFacet,
 	type NativeWatchable,
 	type SessionId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -14,6 +16,7 @@ import {
 import {
 	againAll,
 	againWhen,
+	type HarnessPart,
 	HarnessPlugins,
 	type OpenHarness,
 	SessionHarness,
@@ -30,17 +33,22 @@ import {
 	TASKS_TOOL,
 } from "./shared/tool-copy.ts";
 import { PccToolPresentation } from "./shared/tool-presentation.ts";
+import { McpFilesKind } from "./files-kind.ts";
+import { FileServers } from "./worker/file-servers.ts";
+import { FILES_TOOLS } from "./worker/files-tools.ts";
+import { serveFileServers } from "./worker/follow-session.ts";
 import { eventsTool } from "./worker/events-tool.ts";
 import { KIND_TOOLS } from "./worker/kind-tools.ts";
 import { resourcesTool } from "./worker/resources-tool.ts";
 import { namespaceOf, serverTools } from "./worker/server-tools.ts";
-import { type HeldServer, serversOf } from "./worker/servers.ts";
+import { type HeldServer, refKey, serversOf } from "./worker/servers.ts";
 import { skillsTool } from "./worker/skills-tool.ts";
 import { TaskRun } from "./worker/task-run.ts";
 import { tasksTool } from "./worker/tasks-tool.ts";
 import { TOOL_NAMES } from "./worker/tool-parts.ts";
 
 export default defineFacet((host, self) => {
+	const files = new FileServers();
 	let session: SessionId | undefined;
 	let open: OpenHarness | undefined;
 	let servers: readonly HeldServer[] = [];
@@ -71,8 +79,8 @@ export default defineFacet((host, self) => {
 				hook(GenerationTask, {
 					async beforeRequest({ messages }, api, context) {
 						const telling = servers.filter(
-							({ held, use }) =>
-								use.appNotes.value !== (taken.get(held.thing) ?? 0),
+							({ ref, use }) =>
+								use.appNotes.value !== (taken.get(refKey(ref)) ?? 0),
 						);
 						if (telling.length === 0 || !open || open.closing || !session)
 							return;
@@ -81,10 +89,10 @@ export default defineFacet((host, self) => {
 							conversation: conversationKey(api.conversationId),
 						};
 						const notes: string[] = [];
-						for (const { held, part, use } of telling) {
+						for (const { part, ref, use } of telling) {
 							const count = use.appNotes.value;
 							const said = await use.takeAppNotes({ owner }, context);
-							taken.set(held.thing, count);
+							taken.set(refKey(ref), count);
 							notes.push(
 								...said.map(({ tool, ...note }) =>
 									appContext(part, tool, note),
@@ -113,31 +121,37 @@ export default defineFacet((host, self) => {
 	]);
 
 	thingHarness(self, McpServerKind, (things) => {
-		servers = serversOf(things);
+		servers = serversOf(things, files.servers());
 		const followed: NativeWatchable<unknown>[] = servers.flatMap(
-			({ held, use }) => [
-				held.ref.name,
-				use.alias,
+			({ follow, use }) => [
+				...follow,
 				use.inputSchemas,
 				use.instructions,
 				use.offers,
 				use.skills,
 			],
 		);
-		const again = againAll(
+		const offered = againAll(
 			againWhen(followed, (value) => value),
 			againWhen(
 				servers.map(({ use }) => use.status),
 				(status) => status.kind === "connecting" && status.problem === null,
 			),
 		);
-		if (servers.length === 0) return { again };
+		const again: NonNullable<HarnessPart["again"]> = (refresh) => {
+			const stops = [offered(refresh), files.onChange(refresh)];
+			return () => {
+				for (const stop of stops) stop();
+			};
+		};
+		const ready = (context: Context) => files.ready(context);
+		if (servers.length === 0) return { again, ready };
 		const current = servers;
 		return {
 			tools: [
 				...serverTools(current),
 				resourcesTool(current),
-				tasksTool(current),
+				tasksTool(),
 				...(current.some(({ use }) => use.offers.value.skills)
 					? [skillsTool(current)]
 					: []),
@@ -160,7 +174,29 @@ export default defineFacet((host, self) => {
 				)
 				.map((server) => ({ ...namespaceOf(server), pending: true })),
 			again,
+			ready,
 		};
 	});
 	thingTools(self, McpServerKind, KIND_TOOLS);
+	thingTools(self, McpFilesKind, FILES_TOOLS);
+	thingHarness(self, McpFilesKind, (things) => {
+		// The nearest applies alone.
+		const nearest = things.at(-1);
+		const read = withTicks(nearest?.ref, "read");
+		files.use(
+			nearest && read
+				? {
+						thing: nearest.thing,
+						switches: {
+							machineFile: read.machineFile.value,
+							projectFile: read.projectFile.value,
+						},
+					}
+				: undefined,
+		);
+		return read
+			? { again: againWhen([read.machineFile, read.projectFile], (on) => on) }
+			: {};
+	});
+	serveFileServers(host, files);
 });

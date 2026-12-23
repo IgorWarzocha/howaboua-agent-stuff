@@ -8,6 +8,7 @@ import {
 	type OAuthChallenge,
 	OAuthError,
 	startMcpSignIn,
+	Things,
 	waitForLoopbackSignIn,
 } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -16,6 +17,7 @@ import {
 	isLoopback,
 	type JsonValue,
 	withAbortSignal,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
 	type CredentialFlow,
@@ -24,10 +26,20 @@ import {
 	type OAuthReturnHandler,
 	returnPageHtml,
 } from "@earendil-works/pi-roam/v1/server/auth";
+import {
+	machineFetch,
+	type MachineKeep,
+} from "@earendil-works/pi-roam/v1/server/environments";
 import type { McpServerId } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { MCP_FLOW, OAUTH, OAUTH_LOOPBACK } from "../sign-in-methods.ts";
+import {
+	MCP_FILES_FLOW,
+	MCP_FLOW,
+	OAUTH,
+	OAUTH_LOOPBACK,
+} from "../sign-in-methods.ts";
 import { type Credential, PI_CLIENT } from "./credential.ts";
+import { McpFilesStore } from "./files-store.ts";
 import { McpLink } from "./link-contract.ts";
 import { McpStore } from "./store.ts";
 
@@ -40,11 +52,66 @@ const RETURN_TO_LOCAL =
 	"Sign in on the server's page. If your browser then shows a page that can't be opened, copy that page's address.";
 const PASTE = "Paste the address your browser ended on.";
 
-export function mcpSignInFlow(
+/** What a sign-in is for: found when it starts, so a change meanwhile can't redirect it. */
+interface Target {
+	/** The connection that knows what the server asked for. */
+	readonly link: string;
+	readonly url: string;
+	/** What its requests go out with; the machine's own unless given. */
+	readonly fetch?: typeof globalThis.fetch;
+	/** Named in the result, for whoever keeps it. */
+	readonly key?: string;
+}
+
+/** For servers people make. */
+export const mcpSignInFlow = (
 	returns: () => OAuthReturnHandler | undefined,
+): CredentialFlow =>
+	signInFlow(MCP_FLOW, returns, async ({ thing }, ctx) => {
+		// Only this plugin's kind starts the flow, for its own thing.
+		const server = thing as McpServerId;
+		const stored = await (await ctx.get(McpStore, {})).servers.get(server, ctx);
+		if (stored?.transport?.kind !== "http")
+			throw new Refusal("Only a server with a web address signs in.");
+		return { link: server, url: stored.transport.url };
+	});
+
+/** For servers of mcp.json files where a session works. */
+export const fileSignInFlow = (
+	returns: () => OAuthReturnHandler | undefined,
+	machines: () => MachineKeep,
+): CredentialFlow =>
+	signInFlow(MCP_FILES_FLOW, returns, async ({ target }, ctx) => {
+		// Only the mcp.json kind starts the flow, with a link it checked.
+		const link = target as string;
+		const { value } = (await ctx.get(McpFilesStore, {})).links;
+		const server = value[link];
+		if (!server?.url)
+			throw new Refusal("The mcp.json file no longer has this server.");
+		const { key, machine, session, url } = server;
+		return {
+			link,
+			key,
+			url,
+			fetch: machineFetch(
+				await ctx.get(Things, {}),
+				machines,
+				// A session's workspace has the session's id.
+				session as string as WorkspaceId,
+				machine,
+			) as typeof globalThis.fetch,
+		};
+	});
+
+type RunArgs = Parameters<CredentialFlow["run"]>;
+
+function signInFlow(
+	flow: CredentialFlow["flow"],
+	returns: () => OAuthReturnHandler | undefined,
+	targetOf: (args: RunArgs[1], ctx: RunArgs[2]) => Promise<Target>,
 ): CredentialFlow {
 	return {
-		flow: MCP_FLOW,
+		flow,
 		failures: "own",
 		methods: [
 			{
@@ -58,24 +125,17 @@ export function mcpSignInFlow(
 				browser: true,
 			},
 		],
-		run: async (interaction, { browserOrigin, method, thing }, ctx) => {
-			if (thing === null)
-				throw new Refusal("Sign in from the MCP server's settings.");
-			// Only this plugin's kind starts the flow, for its own thing.
-			const server = thing as McpServerId;
-			const stored = await (
-				await ctx.get(McpStore, {})
-			).servers.get(server, ctx);
-			if (stored?.transport?.kind !== "http")
-				throw new Refusal("Only a server with a web address signs in.");
-			const { url } = stored.transport;
+		run: async (interaction, args, ctx) => {
+			const { browserOrigin, method, thing } = args;
+			if (thing === null) throw new Refusal("Sign in from the settings.");
+			const { fetch, key, link, url } = await targetOf(args, ctx);
 			const address = new URL(url);
 			if (address.protocol !== "https:" && !isLoopback(address))
 				throw new Refusal(
 					"Signing in needs the server's address to start with https://.",
 				);
 			const { error, resourceMetadataUrl, scope } = await (
-				await ctx.get(McpLink, { server })
+				await ctx.get(McpLink, { server: link })
 			).challenge(ctx);
 			const secureReturn =
 				method === OAUTH && browserOrigin?.startsWith("https://") === true
@@ -83,7 +143,7 @@ export function mcpSignInFlow(
 					: undefined;
 			try {
 				const state = await signIn(
-					url,
+					{ serverUrl: url, ...(fetch ? { fetch } : {}) },
 					{
 						...(error ? { error } : {}),
 						...(scope ? { scope } : {}),
@@ -95,7 +155,7 @@ export function mcpSignInFlow(
 					secureReturn,
 					returns,
 				);
-				const credential: Credential = { url, state };
+				const credential: Credential = { url: key ?? url, state };
 				return credential as unknown as JsonValue;
 			} catch (failure) {
 				if (
@@ -116,7 +176,7 @@ export function mcpSignInFlow(
 }
 
 async function signIn(
-	url: string,
+	server: { serverUrl: string; fetch?: typeof globalThis.fetch },
 	challenge: OAuthChallenge,
 	interaction: CredentialInteraction,
 	secureReturn: string | undefined,
@@ -130,7 +190,7 @@ async function signIn(
 		},
 		withRefreshLock: (run) => run(),
 	};
-	const client = { serverUrl: url, store, settings: {}, ...PI_CLIENT };
+	const client = { ...server, store, settings: {}, ...PI_CLIENT };
 	const { signal } = interaction;
 	const local = secureReturn
 		? undefined

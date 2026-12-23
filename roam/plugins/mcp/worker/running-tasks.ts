@@ -6,12 +6,13 @@ import {
 	defineSignal,
 	type TaskId,
 } from "@earendil-works/pi-roam/v1/worker";
-import type { McpServerId, McpTask } from "../contract.ts";
+import type { McpTask } from "../contract.ts";
+import type { ServerRef } from "./servers.ts";
 import { mcpPlugin } from "../plugin.ts";
 
 export type RunningTask = {
 	readonly id: string;
-	readonly thing: McpServerId;
+	readonly server: ServerRef;
 	readonly tool: string;
 	readonly taskId: string;
 	readonly conversation: ConversationId;

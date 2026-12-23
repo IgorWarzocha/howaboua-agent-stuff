@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { McpServerKind } from "../contract.ts";
 import type { AppData } from "../entries.ts";
 import { messages } from "../messages.ts";
+import { McpFileView } from "../session-files.ts";
 import type { AppOutcome } from "../shared/app-session.ts";
 import { errorMessage } from "../shared/protocol.ts";
 import styles from "./mcp.module.css";
@@ -30,15 +31,32 @@ export function AppEntry({
 	session,
 }: EntryRendererProps<AppData>) {
 	const { t } = useMessages(messages);
-	const { args, result, server, thing, title, tool, uri } = entry.data;
+	const { args, from, result, server, title, tool, uri } = entry.data;
 	const place = useRef<HTMLDivElement>(null);
 	const [seen, setSeen] = useState(false);
 	const [opening, setOpening] = useState(0);
 	const [app, setApp] = useState<OpenedApp>();
 	const [error, setError] = useState<string>();
-	const hold = useThing(McpServerKind, session, thing, NO_FIELDS);
+	const made = useThing(
+		McpServerKind,
+		session,
+		"thing" in from ? from.thing : undefined,
+		NO_FIELDS,
+	);
+	const filed = useHeld(
+		McpFileView,
+		"link" in from ? from : undefined,
+		NO_FIELDS,
+	);
 	const talk = useHeld(AgentConversation, { session, conversation }, NO_FIELDS);
-	const apps = hold.kind === "ready" ? hold.held.can.apps : undefined;
+	const apps =
+		"thing" in from
+			? made.kind === "ready"
+				? made.held.can.apps
+				: undefined
+			: filed.kind === "ready"
+				? filed.held.plain
+				: undefined;
 	const send = talk.kind === "ready" ? talk.held.can.send : undefined;
 
 	useEffect(() => {

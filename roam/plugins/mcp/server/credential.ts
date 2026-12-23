@@ -7,12 +7,15 @@ import {
 	type McpOAuthState,
 	type OAuthChallenge,
 } from "@earendil-works/pi-roam/v1/server";
-import { BACKGROUND_CONTEXT, type Reference } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type Reference,
+	type ThingId,
+} from "@earendil-works/pi-roam/v1";
 import {
 	type Secrets,
 	withSecret,
 } from "@earendil-works/pi-roam/v1/server/secrets";
-import type { McpServerId } from "../contract.ts";
 
 /** pi.dev lists `/callback` on this machine, on any port. Elsewhere Pi registers itself. */
 const PI_DOCUMENTS: McpClientMetadataDocuments = {
@@ -31,7 +34,7 @@ export const PI_CLIENT = {
 	clientMetadataDocuments: PI_DOCUMENTS,
 } as const;
 
-/** A finished sign-in, and the address it was made at. */
+/** A finished sign-in, and what it is for: a server's address, or the key of a server of an mcp.json file. */
 export interface Credential {
 	readonly url: string;
 	readonly state: McpOAuthState;
@@ -43,25 +46,25 @@ const encode = (state: McpOAuthState) =>
 /** The one writer of a kept sign-in while its server is connected: a rotated token is used once. */
 class SecretStore implements McpOAuthServerStore {
 	readonly #secrets: Reference<typeof Secrets>;
-	readonly #server: McpServerId;
+	readonly #thing: ThingId;
 	readonly #token: string;
 	#state: Promise<McpOAuthState> | undefined;
 	#turn: Promise<unknown> = Promise.resolve();
 
 	constructor(
 		secrets: Reference<typeof Secrets>,
-		server: McpServerId,
+		thing: ThingId,
 		token: string,
 	) {
 		this.#secrets = secrets;
-		this.#server = server;
+		this.#thing = thing;
 		this.#token = token;
 	}
 
 	async load(): Promise<McpOAuthState> {
 		const reading = (this.#state ??= withSecret(
 			this.#secrets,
-			{ thing: this.#server, token: this.#token },
+			{ thing: this.#thing, token: this.#token },
 			(bytes) => JSON.parse(new TextDecoder().decode(bytes)) as McpOAuthState,
 			BACKGROUND_CONTEXT,
 		));
@@ -78,7 +81,7 @@ class SecretStore implements McpOAuthServerStore {
 		const value = encode(state);
 		try {
 			await this.#secrets.replace(
-				{ thing: this.#server, token: this.#token, value },
+				{ thing: this.#thing, token: this.#token, value },
 				BACKGROUND_CONTEXT,
 			);
 		} finally {
@@ -94,18 +97,25 @@ class SecretStore implements McpOAuthServerStore {
 	}
 }
 
+interface SignedIn {
+	readonly url: string;
+	readonly onChallenge: (challenge: OAuthChallenge) => void;
+	/** What refreshes go out with; the machine's own unless given. */
+	readonly fetch?: typeof globalThis.fetch;
+}
+
 export function signedInProvider(
 	secrets: Reference<typeof Secrets>,
-	server: McpServerId,
+	thing: ThingId,
 	token: string,
-	url: string,
-	onChallenge: (challenge: OAuthChallenge) => void,
+	{ fetch, onChallenge, url }: SignedIn,
 ): McpAuthProvider {
 	return createMcpAuthProvider({
 		serverUrl: url,
-		store: new SecretStore(secrets, server, token),
+		store: new SecretStore(secrets, thing, token),
 		settings: () => ({}),
 		...PI_CLIENT,
 		onChallenge,
+		...(fetch ? { fetch } : {}),
 	});
 }

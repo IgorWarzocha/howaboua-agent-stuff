@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { McpServerKind } from "../contract.ts";
 import { messages } from "../messages.ts";
 import type { SignInRequest } from "../requests.ts";
-import { type Edit, SignIn } from "./sign-in.tsx";
+import { type Edit, ServerSignIn } from "./server-sign-in.tsx";
 
 type Props = RequestFormProps<
 	Static<typeof SignInRequest.input>,
@@ -92,7 +92,7 @@ function Step({
 	return (
 		<>
 			{status.kind === "signIn" ? (
-				<SignIn
+				<ServerSignIn
 					edit={edit}
 					label={t("signInAction")}
 					name={name}

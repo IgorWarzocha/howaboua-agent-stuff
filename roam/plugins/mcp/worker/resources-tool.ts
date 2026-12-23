@@ -30,8 +30,11 @@ export function resourcesTool(servers: readonly HeldServer[]): CodeModeTool {
 		}),
 		structuredOutputSchema: unknown(),
 		replay: "safe",
-		async execute(args, _api, context) {
-			const { part, use } = findServer(servers, args.server);
+		async execute(args, api, context) {
+			const { part, use } = await findServer(servers, args.server).here(
+				api.conversationId,
+				context,
+			);
 			if (args.action === "list") {
 				const page = (await use.listResources(
 					{

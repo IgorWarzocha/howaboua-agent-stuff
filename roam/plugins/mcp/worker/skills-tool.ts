@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { CodeModeTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
-import type { HeldServer } from "./servers.ts";
+import { type HeldServer, refKey } from "./servers.ts";
 import { McpSkillEntry } from "../contract.ts";
 import { SkillRequest } from "../requests.ts";
 import type { Skill } from "../shared/skills.ts";
@@ -56,9 +56,12 @@ export function skillsTool(servers: readonly HeldServer[]): CodeModeTool {
 							),
 					),
 				);
-			const server = findServer(servers, args.server);
+			const server = await findServer(servers, args.server).here(
+				api.conversationId,
+				context,
+			);
 			const uri = need(args.skill, "skill");
-			const key = `${api.conversationId}|${server.held.thing}|${uri}`;
+			const key = `${api.conversationId}|${refKey(server.ref)}|${uri}`;
 			if (args.action === "read") {
 				let version = loaded.get(key);
 				if (version === undefined) {
@@ -87,7 +90,7 @@ type Approval = {
 };
 
 async function load(
-	{ held, part, use }: HeldServer,
+	{ part, ref, use }: HeldServer,
 	uri: string,
 	key: string,
 	api: ToolExecutionApi,
@@ -137,7 +140,7 @@ async function load(
 		SkillRequest,
 		{
 			input: {
-				thing: held.thing,
+				from: refKey(ref),
 				server: part,
 				skill: entry.name,
 				description: entry.description,

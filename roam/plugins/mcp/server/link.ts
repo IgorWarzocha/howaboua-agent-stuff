@@ -9,17 +9,11 @@ import {
 	reportError,
 	type Static,
 } from "@earendil-works/pi-roam/v1";
-import {
-	blockMessage,
-	policyRefusal,
-	ServerRuntime,
-	ThingBlocks,
-} from "@earendil-works/pi-roam/v1/server";
-import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type McpAppNotes,
-	McpServerKind,
+	type McpServerId,
 	type McpSkill,
 	type McpStatus,
 	type McpTool,
@@ -27,6 +21,7 @@ import {
 } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { mcpPlugin, type RoamFacetHost } from "../plugin.ts";
+import { fileLinkOwner } from "../session-files.ts";
 import { appOf, readAppPage, toolVisibleTo } from "../shared/apps.ts";
 import type { McpConnection } from "../shared/connection.ts";
 import { EVENT_START, listEventTypes } from "../shared/events.ts";
@@ -43,13 +38,13 @@ import { callTool, callToolRound } from "../shared/tool-calls.ts";
 import { frameFor } from "./app-frames.ts";
 import { roundData, taskData } from "./call-data.ts";
 import { Connector } from "./connect.ts";
-import { signedInProvider } from "./credential.ts";
 import { EventDelivery } from "./event-delivery.ts";
+import { fileSource } from "./file-source.ts";
 import { McpLink } from "./link-contract.ts";
+import { NOTHING_SAVED, type Saved } from "./link-source.ts";
 import { LiveCalls } from "./live-calls.ts";
-import { blockOf } from "./runs.ts";
 import { skillEntry, skillFile } from "./skill-files.ts";
-import { McpStore, type StoredServer } from "./store.ts";
+import { thingSource } from "./thing-source.ts";
 
 type Note = Static<typeof McpAppNotes>[number];
 
@@ -112,13 +107,11 @@ const signalOf = (ctx: Context) =>
 
 export function serveLink(host: RoamFacetHost): void {
 	host.serve(McpLink, ({ server }, self) => {
-		const store = self.get(McpStore, {});
-		const secrets = self.get(Secrets, {});
 		const runtime = self.registry(ServerRuntime);
-		const { judged } = self.get(ThingBlocks, {
-			thing: server,
-			kind: McpServerKind.name,
-		});
+		const owner = fileLinkOwner(server);
+		const source = owner
+			? fileSource(self, server, owner)
+			: thingSource(self, server as McpServerId);
 		const status = self.writable<McpStatus>({
 			kind: "connecting",
 			problem: null,
@@ -129,15 +122,15 @@ export function serveLink(host: RoamFacetHost): void {
 		const notes = new Map<string, Map<string, Note>>();
 		const liveCalls = new LiveCalls();
 		let tools: readonly Tool[] = [];
-		let stored: StoredServer | undefined;
+		/** Taken over once the object is live. */
+		let stored: Saved = NOTHING_SAVED;
 		let connection: McpConnection | undefined;
 		let live: Context | undefined;
 
-		const label = () => stored?.alias || "The server";
+		const label = () => stored.label;
 		const connected = (): McpConnection => {
-			const block =
-				stored?.transport && blockOf(judged.value, stored.transport);
-			if (block) throw policyRefusal(McpServerKind.name, block);
+			const block = source.blocked();
+			if (block) throw block.error();
 			if (connection && !connection.closed.aborted) return connection;
 			throw invalid("args", `mcp: server ${server} is not connected`, {
 				message: messages.message("notConnected"),
@@ -166,36 +159,23 @@ export function serveLink(host: RoamFacetHost): void {
 				}, ctx);
 			},
 			save: async (subscription, ctx) => {
-				await store.saveSubscription(
-					{ server, subscription, added: false },
-					ctx,
-				);
+				await source.saveSubscription(subscription, false, ctx);
 			},
 			remove: async (id, ctx) => {
-				await store.removeSubscription({ server, id }, ctx);
+				await source.removeSubscription(id, ctx);
 			},
 		});
 		const followEvents = () => {
 			if (live)
 				delivery.follow(
 					listing.value.offers.events ? connection : undefined,
-					stored?.subscriptions ?? [],
+					stored.subscriptions,
 					live,
 				);
 		};
 
 		const connector = new Connector({
-			target: () => stored?.transport ?? null,
-			label,
-			blocked: (target) => {
-				const block = blockOf(judged.value, target);
-				return block && { message: blockMessage(block), details: block.reason };
-			},
-			home: () => runtime.value.home,
-			signIn: (url, onChallenge) =>
-				stored?.token
-					? signedInProvider(secrets, server, stored.token, url, onChallenge)
-					: undefined,
+			source,
 			ask: (params, context) => liveCalls.ask(params, context),
 			setStatus: (next) => status.set(next),
 			onOpen: async (at, signal) => {
@@ -225,25 +205,21 @@ export function serveLink(host: RoamFacetHost): void {
 			},
 		});
 
-		self.on(store.servers.at(server), ({ value }) => {
+		self.on(source.saved, ({ value }) => {
 			const before = stored;
 			stored = value;
-			const moved =
-				JSON.stringify(before?.transport) !== JSON.stringify(value.transport);
+			const moved = before.target !== value.target;
 			if (moved) {
 				tools = [];
 				listing.set(NOTHING);
 				connector.challenge = {};
 			}
-			if (moved || before?.token !== value.token) connector.restart();
+			if (moved || before.token !== value.token) connector.restart();
 			else followEvents();
 		});
-		self.on(judged, () => {
-			const blocked = stored?.transport
-				? blockOf(judged.value, stored.transport)
-				: undefined;
-			// Ends what policy no longer allows, and tries again what it allows now.
-			if (blocked ? connection : status.value.kind === "failed")
+		self.on(source.allowed, () => {
+			// Ends what is no longer allowed, and tries again what is now.
+			if (source.blocked() ? connection : status.value.kind === "failed")
 				connector.restart();
 		});
 		self.onLive(async (context) => {
@@ -328,9 +304,9 @@ export function serveLink(host: RoamFacetHost): void {
 				connected().request("resources/read", { uri }, signalOf(ctx)),
 
 			getSkill: ({ uri }, ctx) =>
-				skillEntry(connected(), uri, stored?.skills[uri], ctx.abortSignal),
+				skillEntry(connected(), uri, stored.skills[uri], ctx.abortSignal),
 			approveSkill: async ({ uri, version }, ctx) => {
-				await store.approveSkill({ server, uri, version }, ctx);
+				await source.approveSkill(uri, version, ctx);
 				return null;
 			},
 			readSkillFile: ({ file, uri, version }, ctx) =>
@@ -356,7 +332,7 @@ export function serveLink(host: RoamFacetHost): void {
 						"args",
 						`mcp: ${event} is only delivered to a public web address`,
 					);
-				const same = stored?.subscriptions.find(
+				const same = stored.subscriptions.find(
 					(other) =>
 						other.event === event &&
 						ownerKey(other.owner) === ownerKey(owner) &&
@@ -364,36 +340,33 @@ export function serveLink(host: RoamFacetHost): void {
 				);
 				if (same) return same.id;
 				const id = randomUUID().slice(0, 8);
-				await store.saveSubscription(
+				await source.saveSubscription(
 					{
-						server,
-						added: true,
-						subscription: {
-							id,
-							owner,
-							label: name,
-							event,
-							// Checked as JSON on its way here.
-							arguments: args as JsonObject,
-							cursor: EVENT_START.cursor,
-							seen: [],
-						},
+						id,
+						owner,
+						label: name,
+						event,
+						// Checked as JSON on its way here.
+						arguments: args as JsonObject,
+						cursor: EVENT_START.cursor,
+						seen: [],
 					},
+					true,
 					ctx,
 				);
 				return id;
 			},
 			unsubscribe: async ({ id, owner }, ctx) => {
-				const own = stored?.subscriptions.some(
+				const own = stored.subscriptions.some(
 					(subscription) =>
 						subscription.id === id &&
 						ownerKey(subscription.owner) === ownerKey(owner),
 				);
-				if (own) await store.removeSubscription({ server, id }, ctx);
+				if (own) await source.removeSubscription(id, ctx);
 				return own === true;
 			},
 			subscriptions: async ({ owner }) =>
-				(stored?.subscriptions ?? [])
+				stored.subscriptions
 					.filter((one) => ownerKey(one.owner) === ownerKey(owner))
 					.map(({ arguments: args, event, id }) => ({
 						id,

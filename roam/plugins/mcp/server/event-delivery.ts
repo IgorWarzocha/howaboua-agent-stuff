@@ -1,6 +1,6 @@
 // Runs a server's saved subscriptions while it is connected, and hands their events to the conversations.
 import { type Context, reportError } from "@earendil-works/pi-roam/v1";
-import type { McpServerId, Owner } from "../contract.ts";
+import type { Owner } from "../contract.ts";
 import type { McpConnection } from "../shared/connection.ts";
 import {
 	type EventOccurrence,
@@ -18,7 +18,7 @@ const MIN_GAP_MS = 30_000;
 const MAX_BATCH = 50;
 
 export interface DeliveryParts {
-	readonly server: McpServerId;
+	readonly server: string;
 	readonly send: (
 		owner: Owner,
 		author: string,

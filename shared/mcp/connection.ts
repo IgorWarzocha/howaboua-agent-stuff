@@ -57,6 +57,8 @@ export interface ConnectOptions {
 	readonly client: Implementation;
 	/** A new transport. Over HTTP it sends its requests with `fetch`. */
 	readonly transport: (fetch: Fetch) => McpTransport;
+	/** What HTTP requests go out with. The machine's own unless given. */
+	readonly fetch?: Fetch;
 	readonly protocol?: McpProtocolMode;
 	readonly timeoutMs: number;
 	readonly roots?: readonly Root[];
@@ -334,7 +336,10 @@ export class McpConnection {
 	async #connect(): Promise<void> {
 		let transport: McpTransport | undefined;
 		const open = () => {
-			const fetch = withRoutingHeaders(globalThis.fetch, this.#bindings);
+			const fetch = withRoutingHeaders(
+				this.#options.fetch ?? globalThis.fetch,
+				this.#bindings,
+			);
 			transport = this.#options.transport(fetch);
 			return new RequestTap(transport);
 		};

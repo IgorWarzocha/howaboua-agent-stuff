@@ -1,11 +1,6 @@
 // The servers' own tools. A call goes out in rounds: when the server asks something, the question goes to the
 // person, the call waits with the conversation, and its next round takes the answers along.
-import {
-	forbidden,
-	type JsonObject,
-	type JsonValue,
-	until,
-} from "@earendil-works/pi-roam/v1";
+import { type JsonObject, type JsonValue } from "@earendil-works/pi-roam/v1";
 import {
 	type CallToolResult,
 	createMcpResultSchema,
@@ -23,7 +18,7 @@ import type { McpCallRound, McpTool } from "../contract.ts";
 import { QuestionRequest } from "../requests.ts";
 import { isObject } from "../shared/protocol.ts";
 import { answered, type Asking, asking } from "./questions.ts";
-import { type HeldServer, useOf } from "./servers.ts";
+import type { HeldServer } from "./servers.ts";
 import { finish } from "./call-result.ts";
 import { runTask } from "./task-start.ts";
 
@@ -37,14 +32,13 @@ type Waiting = {
 };
 
 export function namespaceOf(server: HeldServer): ToolNamespace {
-	const { held, part, use } = server;
+	const { name, part, use } = server;
 	const instructions = use.instructions.value;
 	const summary = mcpServerSummary(undefined, instructions);
 	const line =
 		summary.length <= MAX_SUMMARY_CHARS
 			? summary
 			: `${summary.slice(0, MAX_SUMMARY_CHARS - 1).trimEnd()}…`;
-	const name = held.ref.name.value;
 	return {
 		name: `mcp__${part}`,
 		description: `The MCP server "${name}"${line ? `: ${line}` : "."}`,
@@ -85,10 +79,10 @@ function serverTool(
 	tool: McpTool,
 	schema: Record<string, unknown>,
 ): Omit<CodeModeTool, "name" | "namespace"> {
-	const { held, part } = server;
+	const { part, ref } = server;
 	const output = server.use.outputSchemas.value[tool.name];
 	return {
-		thing: held.thing,
+		...("thing" in ref ? { thing: ref.thing } : {}),
 		description:
 			tool.description.trim() ||
 			tool.title ||
@@ -98,15 +92,8 @@ function serverTool(
 			isObject(output) ? output : undefined,
 		),
 		execute: async (given, api, context) => {
-			if (held.ref.state.value.kind === "loading")
-				await until(
-					held.ref.state,
-					({ kind }) => kind !== "loading",
-					context,
-				).catch(() => context.abortSignal?.throwIfAborted());
-			const use =
-				held.ref.state.value.kind === "live" ? useOf(held) : undefined;
-			if (!use) throw forbidden(`mcp: ${part} is no longer available here`);
+			const own = await server.here(api.conversationId, context);
+			const use = await own.live(context);
 			const args = given as JsonObject;
 			const waiting = api.checkpoint as Waiting | undefined;
 			let round: McpCallRound;
@@ -163,7 +150,7 @@ function serverTool(
 				}
 				case "complete":
 					return finish(
-						server,
+						own,
 						tool,
 						args,
 						round.result as CallToolResult,
@@ -171,7 +158,7 @@ function serverTool(
 						context,
 					);
 				case "task":
-					return runTask(server, tool, args, round.task, api, context);
+					return runTask(own, tool, args, round.task, api, context);
 			}
 		},
 	};
