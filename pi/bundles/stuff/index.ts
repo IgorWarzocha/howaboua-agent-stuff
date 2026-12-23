@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import howabouaPiAgentComms from "@howaboua/pi-agent-comms";
 import howabouaPiAsk from "@howaboua/pi-ask";
 import howabouaPiBetterSkillsTool from "@howaboua/pi-better-skills-tool";
 import howabouaPiCacheHitPredictor from "@howaboua/pi-cache-hit-predictor";
@@ -7,10 +8,12 @@ import howabouaPiGptSwitcher from "@howaboua/pi-gpt-switcher";
 import howabouaPiLiveVoice from "@howaboua/pi-live-voice";
 import howabouaPiReactions from "@howaboua/pi-reactions";
 import howabouaPiShepherdr from "@howaboua/pi-shepherdr";
+import howabouaPiSubdirAgents from "@howaboua/pi-subdir-agents";
 import howabouaPiSuggestions from "@howaboua/pi-suggestions";
 import howabouaPiUnicodeCharts from "@howaboua/pi-unicode-charts";
 
 export default async function (pi: ExtensionAPI) {
+	await howabouaPiAgentComms(pi);
 	await howabouaPiAsk(pi);
 	await howabouaPiBetterSkillsTool(pi);
 	await howabouaPiCacheHitPredictor(pi);
@@ -19,6 +22,7 @@ export default async function (pi: ExtensionAPI) {
 	await howabouaPiLiveVoice(pi);
 	await howabouaPiReactions(pi);
 	await howabouaPiShepherdr(pi);
+	await howabouaPiSubdirAgents(pi);
 	await howabouaPiSuggestions(pi);
 	await howabouaPiUnicodeCharts(pi);
 }

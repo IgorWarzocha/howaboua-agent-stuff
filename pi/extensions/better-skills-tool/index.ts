@@ -1,23 +1,16 @@
 import type { ExtensionAPI, Skill } from "@earendil-works/pi-coding-agent";
 import { catalogUpdate } from "./src/catalog-updates.js";
 import { liveSkills } from "./src/live-skills.js";
+import { claimOnlyCopy } from "./src/shared/only-copy/claim.js";
 import { createSkillsTool, prepareSkillsCodeModeInput } from "./src/tool.js";
 
 export { createSkillsTool, prepareSkillsCodeModeInput } from "./src/tool.js";
 
-const REGISTRATION_KEY = Symbol.for(
-	"@howaboua/pi-better-skills-tool.registered",
-);
 const CODE_MODE_PACKAGE = "@howaboua/pi-codex-conversion";
 const CODE_MODE_MODULE = `${CODE_MODE_PACKAGE}/code-mode`;
 
 export default async function skillsExtension(pi: ExtensionAPI): Promise<void> {
-	const sharedState = pi.events as typeof pi.events & {
-		[REGISTRATION_KEY]?: object;
-	};
-	if (sharedState[REGISTRATION_KEY]) return;
-	const owner = {};
-	sharedState[REGISTRATION_KEY] = owner;
+	if (!claimOnlyCopy(pi, "@howaboua/pi-better-skills-tool")) return;
 
 	let loadedSkills: readonly Skill[] = [];
 	pi.on("before_agent_start", async (event, ctx) => {
@@ -55,8 +48,6 @@ export default async function skillsExtension(pi: ExtensionAPI): Promise<void> {
 	const registration = await registerSkillsInCodeMode(pi, tool);
 	pi.on("session_shutdown", () => {
 		registration?.unregister();
-		if (sharedState[REGISTRATION_KEY] === owner)
-			delete sharedState[REGISTRATION_KEY];
 	});
 }
 

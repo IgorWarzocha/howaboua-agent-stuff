@@ -13,6 +13,7 @@
     "access": "public"
   },
   "dependencies": {
+    "@howaboua/pi-agent-comms": "0.2.2",
     "@howaboua/pi-ask": "0.0.26",
     "@howaboua/pi-better-skills-tool": "0.0.19",
     "@howaboua/pi-cache-hit-predictor": "0.0.2",
@@ -21,6 +22,7 @@
     "@howaboua/pi-live-voice": "0.1.4",
     "@howaboua/pi-reactions": "0.0.4",
     "@howaboua/pi-shepherdr": "1.1.4",
+    "@howaboua/pi-subdir-agents": "0.0.12",
     "@howaboua/pi-suggestions": "0.0.6",
     "@howaboua/pi-unicode-charts": "0.1.7"
   },

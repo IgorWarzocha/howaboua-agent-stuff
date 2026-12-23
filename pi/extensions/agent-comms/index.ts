@@ -6,8 +6,11 @@ import {
 } from "./src/guidance.js";
 import { createNotesFeature } from "./src/notes/feature.js";
 import type { OpenSettings } from "./src/settings-navigation.js";
+import { claimOnlyCopy } from "./src/shared/only-copy/claim.js";
 
 export default async function agentComms(pi: ExtensionAPI): Promise<void> {
+	if (!claimOnlyCopy(pi, "@howaboua/pi-agent-comms")) return;
+
 	let board: CommsFeature | undefined;
 	const open: OpenSettings = async (ctx, initial) => {
 		let tab: typeof initial | undefined = initial;

@@ -1,7 +1,7 @@
 {
-	"description": "General implementation",
-	"model": "openai-codex/gpt-6.2-sol",
-	"thinking": "high",
+	"description": "Implementation",
+	"model": "openai-codex/gpt-6.3-astra",
+	"thinking": "low",
 	"prompt": "prompt.md",
 	"accepts": [],
 	"pi_args": []

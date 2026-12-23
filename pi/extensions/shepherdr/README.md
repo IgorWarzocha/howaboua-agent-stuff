@@ -70,11 +70,11 @@ Call `agents` with `{}` to see available actions, fields and profiles. In Code M
 | `find`    | Agents matching a query or status                                   |
 | `focus`   | Switch to a running Pi session without assigning work               |
 | `spawn`   | Spawn a profiled Pi agent and send its initial task                 |
-| `send`    | Deliver a `message` or delegate a supervised `task`                  |
+| `send`    | Deliver a `message` or delegate a supervised `task`                 |
 | `sharing` | Attach or detach Notes and Board sharing for an existing idle agent |
 | `read`    | Read the latest assistant reply or bounded terminal output          |
 | `reply`   | Deliver an opaque reply to a worker's extension                     |
-| `watch`   | Turn automatic reports on or off with `enabled`                    |
+| `watch`   | Turn automatic reports on or off with `enabled`                     |
 
 `spawn` and `send` with a `task` report completion and blockers automatically. By default they return on submission. To wait for the result, use `wait: true` with a `task`, or `blocking: true` with `spawn`. A spawn profile's `blocking` setting overrides the call.
 
@@ -244,9 +244,11 @@ Shepherdr works without Notes or PCC. A target without active Notes sharing stil
 
 On first load, Shepherdr installs three editable profiles:
 
-- `general` uses `openai-codex/gpt-6.2-sol` with `high` thinking for implementation
-- `explorer` uses `openai-codex/gpt-6-luna` with `high` thinking for read-only discovery
-- `reviewer` uses `openai-codex/gpt-6-luna` with `xhigh` thinking for generic read-only review
+- `general` implements a task and delegates further only when you authorised it
+- `explorer` investigates without changing anything
+- `reviewer` reviews a change without editing it
+
+All three use `openai-codex/gpt-6.3-astra` with `low` thinking. Edit `model` if you use another provider.
 
 Profiles set starting defaults, not a permanent role. Their instructions accompany the initial assignment, so the same agent can take on different work later. Notes model roles can change its model and reasoning at context rollover without replacing the agent or discarding its saved notes.
 

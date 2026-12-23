@@ -84,6 +84,11 @@ for (const name of paired) {
 			["agent-comms", "codex-conversion", "codex-provider"].includes(name)
 		)
 			sources.set("shared/roam-recommended", "roam-recommended");
+		if (
+			host === "pi/extensions" &&
+			["agent-comms", "better-skills-tool", "subdir-agents"].includes(name)
+		)
+			sources.set("pi/shared/only-copy", "only-copy");
 		sharedSources.set(host + "/" + name, sources);
 	}
 }

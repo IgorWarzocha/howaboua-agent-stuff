@@ -8,8 +8,8 @@ Pi packages run with your local permissions. Read the source before installing t
 
 | Package | Includes | Deliberate exclusions |
 |---|---|---|
-| [`@howaboua/pi-stuff`](../pi/bundles/stuff) | 10 general extensions and 18 shareable skills | Agent Comms, Browser, Sites, Observatory, Sandbox, Codex/Google/Grok extensions, nested AGENTS loader and Omarchy support |
-| [`@howaboua/pi-extensions`](../pi/bundles/extensions) | 10 general extensions | Agent Comms, Browser, Sites, Observatory, Sandbox, Codex/Google/Grok extensions and nested AGENTS loader |
+| [`@howaboua/pi-stuff`](../pi/bundles/stuff) | 12 general extensions and 18 shareable skills | MCP, Browser, Sites, Observatory, Sandbox, Codex/Google/Grok extensions and Omarchy support |
+| [`@howaboua/pi-extensions`](../pi/bundles/extensions) | 12 general extensions | MCP, Browser, Sites, Observatory, Sandbox, Codex/Google/Grok extensions |
 | [`@howaboua/pi-skills`](../pi/bundles/skills) | 18 shareable skills | Omarchy support |
 
 ```bash
