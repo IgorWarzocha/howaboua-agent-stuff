@@ -262,7 +262,7 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 						{[passive, now].map(
 							(group, i) =>
 								group.length > 0 && (
-									<div key={i} role="group" className={styles["group"]}>
+									<Menu.Group key={i} className={styles["group"]}>
 										{group.map((item) => {
 											const name =
 												item === selected
@@ -286,7 +286,7 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 												</Menu.Item>
 											);
 										})}
-									</div>
+									</Menu.Group>
 								),
 						)}
 					</Menu.Popup>

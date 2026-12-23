@@ -35,12 +35,10 @@ const info = ["info"] as const;
 export function CallWindow() {
 	const call = useCall();
 	const [popped, setPopped] = useState<Window>();
-	const [closed, setClosed] = useState(false);
+	const [hidden, setHidden] = useState<unknown>();
 	const calling = typeof call === "object";
 	useEffect(() => {
-		if (calling) return;
-		setClosed(false);
-		popped?.close();
+		if (!calling) popped?.close();
 	}, [calling, popped]);
 	useEffect(() => () => popped?.close(), [popped]);
 	if (!calling) return null;
@@ -76,12 +74,12 @@ export function CallWindow() {
 			</div>,
 			popped.document.body,
 		);
-	if (closed) return null;
+	if (hidden === call.handle) return null;
 	return (
 		<Floating>
 			<Contents session={call.session}>
 				{pictureInPicture && <PopOut onClick={() => void popOut()} />}
-				<Hide onClick={() => setClosed(true)} />
+				<Hide onClick={() => setHidden(call.handle)} />
 			</Contents>
 		</Floating>
 	);
