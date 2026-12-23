@@ -2,5 +2,8 @@
 "@howaboua/pi-roam-google-interactions-provider-beta": patch
 ---
 
-- Add Howaboua Google to use Gemini with a Google AI Studio key or, on servers configured for Google AI Ultra, a Google sign-in.
-- Send original images, audio and video to Gemini Interactions models. Check Ultra allowance and reset times in provider settings.
+**First release.** Gemini through Google's Interactions API, with a Google AI Studio key or, on servers set up for it, a Google AI Ultra sign-in.
+
+- Gemini gets new instructions mid-conversation without losing its prompt cache.
+- It looks at your original images, recordings and videos, up to 16 MiB each.
+- Check your Ultra allowance in the settings.

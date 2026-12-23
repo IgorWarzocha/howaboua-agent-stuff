@@ -2,7 +2,7 @@
 "@howaboua/pi-roam-github-watch": patch
 ---
 
-- Receive pull request feedback, issue replies and Actions results in the conversation without keeping the agent busy polling.
-- See new and edited review bot quota notices in the transcript without waking the agent. Updates include `gh` commands for the watched host and repository.
-- GitHub Watch settings moved to **Agent tools**.
-- **Override here** starts from the settings that already apply, so nothing changes until you change it.
+**First release.** Ask the agent to keep an eye on a pull request, an issue or an Actions run.
+
+- It wakes up when there's something to do: new feedback, new commits or a finished run.
+- See, pause and cancel watches in the Watch pane. They survive a restart.

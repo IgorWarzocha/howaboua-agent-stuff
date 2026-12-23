@@ -2,7 +2,7 @@
 "@howaboua/pi-roam-better-skills-tool": patch
 ---
 
-- Browse skills by category and read instructions or references on demand. Agents hear about new skills without a reload.
-- Discover skills whose names differ from their folder names. An empty configuration folder no longer hides skills in the legacy location.
-- Respect quoted YAML keys when a skill disables model invocation.
-- **Override here** starts from the settings that already apply, so nothing changes until you change it.
+**First release.** Have hundreds of skills without paying for them in every prompt.
+
+- The agent browses skills by category and reads only the one it needs, or just one reference from it.
+- Add a skill and the agent hears about it on its next turn. No reload.

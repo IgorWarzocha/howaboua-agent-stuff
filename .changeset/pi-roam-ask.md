@@ -2,7 +2,9 @@
 "@howaboua/pi-roam-ask": patch
 ---
 
-- Collect choices, comments and handoffs in the Roam Inbox. Wait for an answer or keep working until a steering reply arrives.
-- Handoff requests now label the confirmation step separately from ordinary questions.
-- Voice plugins can receive generic notices when a blocking question or handoff opens and clears. No question or answer text is shared.
-- **Override here** starts from the settings that already apply, so nothing changes until you change it.
+**First release.** The agent asks you proper questions instead of burying them in a wall of text.
+
+- Several questions arrive as one request in your Inbox, with choices, room for your own answer and a comment.
+- The agent waits for you, or carries on and picks up your answer later.
+- It can hand you a step only you can do, such as signing in somewhere, and wait until you say it's done.
+- `/grill` works out a plan with you. `/fold` turns a long report into decisions.

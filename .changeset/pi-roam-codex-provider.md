@@ -2,24 +2,10 @@
 "@howaboua/pi-roam-codex-provider": patch
 ---
 
-- Reuse a Roam OpenAI Codex or OpenAI ChatGPT sign-in without signing in twice. New model picker labels default to **Codex** or **Direct**.
-- Use a separate ChatGPT sign-in or an OpenAI API key. Adjust processing tiers and verbosity, inspect usage and follow cache activity.
-- Use Persistent mode with GPT-6.3 Astra on Codex to keep working through long tasks and waits.
-- Codex subagents now use the parent’s cache route without sharing its conversation or WebSocket. Codex uses the same connection and stream timeouts as the terminal provider.
-- Responses Lite resizes oversized images before sending them. The Codex log shows WebSocket retries and fallback to SSE.
-- Keep the latest tool audio when trimming earlier clips for Astra.
-- Changing reset settings before redemption no longer blocks the unused credit.
-- Open **Howaboua Codex → Models** to add existing OpenAI Responses models without signing in again. Manage each provider’s models separately and share verbosity, Fast mode and optional Responses Lite settings across enabled models.
-- Switch between General, Models, Usage and Diagnostics without leaving provider settings.
-- Codex stops waiting after 30 seconds without tool progress, including when the call arrives but the response never finishes. An interrupted proposal is not replayed.
-- Keep the Codex prompt cache warm while you’re away. Off by default, because it uses quota.
-- Changing the reasoning level in a chat no longer discards the prompt cache on models that can change it midway.
-- Prepare each turn’s prompt with Codex before the first response.
-- Compact long Codex conversations into an encrypted checkpoint, a readable summary or both. Choose how many of your older messages to keep word for word.
-- GPT-6.3 Astra can hear recordings you dictate with Live Voice.
-- GPT-6.3 Astra keeps its earlier tools when a tool is added mid-session, such as by turning on Persistent mode.
-- Turn on **Persistent** from the thinking level menu. The menu shows it while it’s on, and the chat no longer gets a row for each clock update.
-- See what’s left of your Codex limits and when they reset under the message box. Turn it off under **Usage** in the provider’s settings.
-- Fast mode and cache settings have their own **Speed** tab. The model list moved to **Models**.
-- Codex features for other providers left **Agent tools** in Settings.
-- Expiring reset credits are redeemed for you, 15 minutes before they expire, while Roam is running. Turn it off or change the time under **Usage**. Signing in again keeps your choice.
+**First release.** OpenAI models with the things Codex does and most clients don't.
+
+- Use the ChatGPT or OpenAI sign-in you already have in Roam, or an API key. Codex features can also be turned on for models from your own proxy.
+- Pick a speed per model, set how wordy answers are and keep the prompt cache warm while you're away.
+- Compact long chats into an encrypted Codex checkpoint, a readable summary or both.
+- See what's left of your limits under the message box. Reset credits that are about to expire are used for you. You can turn that off.
+- Persistent mode for GPT-6.3 Astra, which can also hear your recordings.

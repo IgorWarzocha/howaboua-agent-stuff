@@ -10,3 +10,5 @@
 - Hover, scroll, upload files, go back, forward or reload, and wait for something to go away.
 - Pages take about half to a third of the text they did, with tables and lists kept readable.
 - Styled checkboxes work. Pages open even if an image never loads. Element screenshots on scrolled pages show the right area.
+- Browser releases the mouse button if you interrupt a click before Chromium confirms the press.
+- Open a blank tab with `about:blank`. Navigating clears element IDs from the previous page.

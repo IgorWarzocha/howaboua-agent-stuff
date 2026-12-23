@@ -2,24 +2,10 @@
 "@howaboua/pi-roam-codex-conversion": patch
 ---
 
-- Edit files, run shell commands and inspect images, audio and video from the conversation.
-- Cancel a wait without stopping the background shell. Cells show command output as text and label console warnings and errors.
-- Guardian’s rules also cover the shell commands an agent runs from cells.
-- See running shells and uncollected exits after context rollover in cells. Exit notices identify the command.
-- Distinguish cells waiting to start from cells already running in Steps.
-- On Howaboua Google Interactions models, `view_media` sends the original image, audio or video file to Gemini. Other models keep the usual viewer.
-- See errors and running cells first when a cell prints a lot. Set `max_output_tokens` to control how much comes back.
-- The agent names its session once it knows what you want.
-- The agent can look up what each Roam tool does, not just its arguments, and sees which actions to check with you first.
-- When the model can’t view an image, the agent tells you which setting to change.
-- The agent no longer gets a description of the software it runs in, just what it can do.
-- Cells run when a model names the source `input` or sends it without JSON, instead of failing. A chat with a broken call in its history keeps working on every model.
-- OpenAI models that support it now write cells as plain source instead of escaped JSON.
-- Pick **Persistent** from the thinking level menu on any model PCC covers. The agent keeps working until the goal is done and can sleep while it waits. On GPT-6.3 Astra with Howaboua Codex it uses Codex’s own Persistent effort.
-- Chats start without rows about bindings or the time. Commands that are still running stay visible.
-- The Plugins page has a Back button to the chat you came from.
-- **Override here** starts from the settings that already apply, so nothing changes until you change it.
-- The agent works through short TypeScript cells that call its tools and keep their variables. Several cells sent in one turn run one after another.
-- **PCC Notebook** shares ready-made scripts and values between you and the agent in `.pi/notebook.ts`. Every chat in the project can run them by name, and `store()` keeps values for the whole project. Edit scripts in the notebook pane or your own editor.
-- New settings start with PCC Notebook, auto reasoning and a time reminder every 60 minutes on. **Use recommended settings** shows what differs in yours before you apply it.
-- The agent’s instructions are always written in shorthand, so the **Compact system prompt** setting is gone.
+**First release.** Gives every model Codex's way of working.
+
+- The agent works through short TypeScript cells that call its tools and keep their variables, so ten steps can be one.
+- PCC Notebook keeps scripts and values for a project in `.pi/notebook.ts`. You and the agent share them in every chat.
+- It edits with patches, runs background and interactive commands, and looks at images, audio and video.
+- It can think harder when a task turns out to be hard. Choose **Persistent** to have it keep going until the goal is done.
+- Short instructions, to leave more room for your work.
