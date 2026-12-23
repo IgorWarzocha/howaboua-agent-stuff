@@ -6,6 +6,7 @@ export const aggregateDirs = new Set([
 
 export const bundleExcludedPackages = new Set([
 	"@howaboua/pi-browser",
+	"@howaboua/pi-cache-hit-predictor",
 	"@howaboua/pi-chatgpt-sites",
 	"@howaboua/pi-chill",
 	"@howaboua/pi-codex-conversion",
