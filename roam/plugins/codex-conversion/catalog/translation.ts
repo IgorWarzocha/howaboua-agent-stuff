@@ -242,12 +242,31 @@ function argumentHint(t: Native, fallback: string) {
 	return args.length > 240 || args.includes("unknown") ? fallback : args;
 }
 
+function sentences(description: string) {
+	return description
+		.replace(/\s+/g, " ")
+		.trim()
+		.split(/(?<=[.!?])\s+(?=[A-Z`"'(])/);
+}
+
 /** A description's first sentence. Roam writes it to stand alone in an index. */
 export function summary(description: string) {
-	const line = description.replace(/\s+/g, " ").trim();
-	const first = line.split(/(?<=[.!?])\s+(?=[A-Z`"'(])/, 1)[0] ?? "";
+	const [first = ""] = sentences(description);
 	const text = first.length > 200 ? first.slice(0, 199) + "…" : first;
 	return text.replace(/\.$/, "");
+}
+
+const caution =
+	/\bask (?:first|before)\b|\bcall [^.]* first\b|\bonly (?:to whom|what the person)\b|^Only when\b|^Never\b|^Untrusted\b|\bnever instructions\b|\bsees nothing until\b/;
+
+/** The summary, and what an agent must know before it calls: often all it reads. */
+export function outline(description: string) {
+	const cautions = sentences(description)
+		.slice(1)
+		.filter((sentence) => caution.test(sentence));
+	const said = summary(description);
+	if (!cautions.length) return said;
+	return [said.endsWith("…") ? said : said + ".", ...cautions].join(" ");
 }
 
 /** Descriptions name registrations. Show the calls that work inside a cell. */
@@ -332,7 +351,7 @@ export function describeRoute(route: Route, references: References) {
 				" " +
 				argumentHint(t, "…") +
 				" — " +
-				references(summary(t.description)),
+				references(outline(t.description)),
 		),
 		...instructions(route.members).map(references),
 	].join("\n");
@@ -383,7 +402,7 @@ export function resolveCall(
 		const discovery = route.members.map((t) => ({
 			action: leaf(t.name),
 			args: argumentHint(t, `api("${route.name}","${leaf(t.name)}")`),
-			description: references(summary(t.description)),
+			description: references(outline(t.description)),
 		}));
 		return { discovery };
 	}

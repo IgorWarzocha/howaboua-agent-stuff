@@ -37,7 +37,7 @@ import {
 	rolloverToolName,
 	directSignature,
 	resolveCall,
-	summary,
+	outline,
 	actionTool,
 	cellReferences,
 	describeRoute,
@@ -235,7 +235,7 @@ export class CellTools {
 						(tool) =>
 							directSignature(route.name, route.grouped, tool) +
 							" — " +
-							references(summary(tool.description)),
+							references(outline(tool.description)),
 					),
 			);
 			if (calls.length) return calls.join("\n");
