@@ -1045,6 +1045,21 @@
         "@earendil-works/pi-roam": "^1.11.0",
       },
     },
+    "roam/plugins/suggestions": {
+      "name": "@howaboua/pi-roam-suggestions",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/elanor-react": "0.3.0",
+        "@earendil-works/pi-roam": "1.11.0",
+        "@types/node": "26.6.12",
+        "@types/react": "19.2.14",
+        "react": "19.3.0",
+        "tsrs": "7.1.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+    },
     "skills/chrome-cdp": {
       "name": "@howaboua/pi-skill-chrome-cdp",
       "version": "0.0.6",
@@ -1408,6 +1423,8 @@
     "@howaboua/pi-roam-reactions": ["@howaboua/pi-roam-reactions@workspace:roam/plugins/reactions"],
 
     "@howaboua/pi-roam-subdir-agents": ["@howaboua/pi-roam-subdir-agents@workspace:roam/plugins/subdir-agents"],
+
+    "@howaboua/pi-roam-suggestions": ["@howaboua/pi-roam-suggestions@workspace:roam/plugins/suggestions"],
 
     "@howaboua/pi-sandbox": ["@howaboua/pi-sandbox@workspace:pi/extensions/sandbox"],
 

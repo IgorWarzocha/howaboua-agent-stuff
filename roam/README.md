@@ -17,6 +17,7 @@
 | [Browser](./plugins/browser/)                | Control Chromium and follow the agent’s tab in a live pane                         |
 | [MCP](./plugins/mcp/)                        | MCP servers with questions, background tasks, events, skills and inline apps       |
 | [Guardian](./plugins/guardian/)              | Block tool calls, approve them yourself or have a model check them                |
+| [Suggestions](./plugins/suggestions/)        | A draft of your next message after a reply                                        |
 | [GitHub Watch](./plugins/github-watch/)      | Track pull requests, issues and Actions runs from the conversation                 |
 | [Imagegen](./plugins/codex-imagegen/)        | Generate and edit images with Codex OAuth or the OpenAI Images API                 |
 
