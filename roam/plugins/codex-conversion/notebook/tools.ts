@@ -1,4 +1,8 @@
 import { WAIT_DESCRIPTION } from "../shared/tool-copy.ts";
+import {
+	EXEC_CODE_DESCRIPTION,
+	EXEC_CONSTRAINED_SAMPLING,
+} from "../shared/exec-call.ts";
 import { execSourceDescription } from "../shared/execution-copy.ts";
 import {
 	DEFAULT_EXEC_OUTPUT_TOKENS,
@@ -10,6 +14,7 @@ import {
 import {
 	bool,
 	type Context,
+	described,
 	int,
 	obj,
 	opt,
@@ -203,8 +208,10 @@ export function notebookTools(options: Options) {
 			direct: true,
 			callers: ["model"],
 			replay: "unsafe",
+			executionMode: "sequential",
 			description: execSourceDescription(true, "\nGlobals: " + CELL_GLOBALS),
-			parameters: obj({ code: str() }),
+			parameters: obj({ code: described(str(), EXEC_CODE_DESCRIPTION) }),
+			constrainedSampling: EXEC_CONSTRAINED_SAMPLING,
 			outputLimits: CELL_OUTPUT_LIMITS,
 			structuredOutputSchema: unknown(),
 			async execute(args, api, context) {
@@ -238,6 +245,7 @@ export function notebookTools(options: Options) {
 			direct: true,
 			callers: ["model"],
 			replay: "unsafe",
+			executionMode: "sequential",
 			description: WAIT_DESCRIPTION,
 			parameters: obj({
 				cell_id: str(),

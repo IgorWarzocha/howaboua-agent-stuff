@@ -1,4 +1,8 @@
 import { adaptiveWaitMs, DEFAULT_WAIT_MS } from "../../shared/exec-source.ts";
+import {
+	EXEC_CODE_DESCRIPTION,
+	EXEC_CONSTRAINED_SAMPLING,
+} from "../../shared/exec-call.ts";
 import { WAIT_DESCRIPTION } from "../../shared/tool-copy.ts";
 import type {
 	ExtensionAPI,
@@ -32,7 +36,6 @@ import type {
 	CodeModeRenderTheme,
 	ToolExecutionContext,
 } from "./types.js";
-import { CODE_MODE_EXEC_CONSTRAINED_SAMPLING } from "./exec-contract.js";
 import { registerCodeModePreflightBroker } from "./nested-tool-preflight.js";
 import { continueExecSessionFromMistakenWait } from "./wait-session-recovery.js";
 import { registerNotebookTool } from "../ts-mode/notebook-tool.ts";
@@ -41,7 +44,7 @@ import { PiToolCallScope } from "./pi-tool-call-scope.ts";
 type RenderTracker = ReturnType<typeof createCodeModeRenderTracker>;
 const EXEC_PARAMETERS = obj(
 	{
-		code: str(),
+		code: str({ description: EXEC_CODE_DESCRIPTION }),
 	},
 	{ open: true },
 );
@@ -138,7 +141,7 @@ function createExecTool(
 		description: execDescription("code", false),
 		promptSnippet: "Run JavaScript cells",
 		parameters: EXEC_PARAMETERS,
-		constrainedSampling: CODE_MODE_EXEC_CONSTRAINED_SAMPLING,
+		constrainedSampling: EXEC_CONSTRAINED_SAMPLING,
 		prepareLoadout: (loadout) => runtime.prepareLoadout(loadout),
 		reachesTools: ({ code }) => {
 			// Pi waits for named MCP servers before this cell snapshots its tools.

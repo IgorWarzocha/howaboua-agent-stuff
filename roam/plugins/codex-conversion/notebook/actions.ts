@@ -177,6 +177,7 @@ export function defineNotebookTool(execute: NotebookExecute) {
 		parameters: obj({ input: opt(described(nullable(str()), NOTEBOOK_INPUT)) }),
 		structuredOutputSchema: unknown(),
 		replay: "unsafe",
+		executionMode: "sequential",
 		async execute(args, api, context) {
 			const action = parseNotebookInput(args.input);
 			const result = await notebookControl(action, false, (request) =>

@@ -32,6 +32,7 @@ import {
 	codeModeImageResult,
 	toNestedTool,
 } from "./code-mode/nested-tool-adapter.ts";
+import { renameExecInput } from "../shared/exec-call.ts";
 import { resolveProtectedOutputScope } from "../tools/code-mode/protected-output.ts";
 import { appendRemoteDelivery } from "../tools/code-mode/protected-delivery.ts";
 import { createPiCodeModeBridge } from "./code-mode/pi-tools.ts";
@@ -149,6 +150,16 @@ export async function registerCodexCodeMode(
 		// Pi has already saved the system loadout, but not this new tree node.
 		if ((message.role === "user" || message.role === "custom") && isActive(ctx))
 			recordNativeNestedSelection(pi, ctx, runtime.state.readAudioDeferred);
+		if (message.role !== "assistant" || !isActive(ctx)) return;
+		let renamed = false;
+		const content = message.content.map((block) => {
+			if (block.type !== "toolCall" || block.name !== "exec") return block;
+			const args = renameExecInput(block.arguments);
+			if (!args) return block;
+			renamed = true;
+			return { ...block, arguments: args };
+		});
+		return renamed ? { message: { ...message, content } } : undefined;
 	});
 	pi.on("session_shutdown", ({ reason }, ctx) => {
 		// Reload keeps live edits, including a deliberate read_audio deselection

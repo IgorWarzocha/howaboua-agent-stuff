@@ -3,6 +3,10 @@
 // (`exec`, `wait`, `notebook` with named erasable-TypeScript notebooks & isolated cells).
 
 import { WAIT_DESCRIPTION } from "../shared/tool-copy.ts";
+import {
+	EXEC_CODE_DESCRIPTION,
+	EXEC_CONSTRAINED_SAMPLING,
+} from "../shared/exec-call.ts";
 import { execSourceDescription } from "../shared/execution-copy.ts";
 import {
 	adaptiveWaitMs,
@@ -16,6 +20,7 @@ import {
 	BACKGROUND_CONTEXT,
 	bool,
 	type Context,
+	described,
 	int,
 	type JsonValue,
 	obj,
@@ -357,6 +362,7 @@ export function createPsychoscriptController(
 			direct: true,
 			callers: ["model"],
 			description: WAIT_DESCRIPTION,
+			executionMode: "sequential",
 			parameters: obj({
 				cell_id: str(),
 				yield_time_ms: opt(int({ min: 0 })),
@@ -429,7 +435,9 @@ export function createPsychoscriptController(
 						CELL_GLOBALS +
 						'\nReset bindings: // @exec: {"reset": true} alone; stored values survive',
 				),
-				parameters: obj({ code: str() }),
+				parameters: obj({ code: described(str(), EXEC_CODE_DESCRIPTION) }),
+				constrainedSampling: EXEC_CONSTRAINED_SAMPLING,
+				executionMode: "sequential",
 				outputLimits: CELL_OUTPUT_LIMITS,
 				structuredOutputSchema: unknown(),
 				replay: "unsafe",

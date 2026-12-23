@@ -53,6 +53,7 @@ import {
 	PATCH_DESCRIPTION,
 	PATCH_SYNTAX,
 } from "./shared/tool-copy.ts";
+import { renameExecInput } from "./shared/exec-call.ts";
 import { cellGuidelines } from "./shared/execution-copy.ts";
 import {
 	AUTO_REASONING_TARGET_LEVELS,
@@ -504,6 +505,14 @@ export default defineFacet((host, self) => {
 								return message;
 							}),
 						};
+					},
+					afterResponse(message) {
+						if (mode === "off") return;
+						for (const block of message.content) {
+							if (block.type !== "toolCall" || block.name !== "exec") continue;
+							const args = renameExecInput(block.arguments);
+							if (args) block.arguments = args;
+						}
 					},
 					async onRunEnd(_end, api, context) {
 						await autoReasoning.settle(api.conversationId, api.models, context);

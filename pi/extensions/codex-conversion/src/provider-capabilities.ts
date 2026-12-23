@@ -14,7 +14,7 @@ import {
 } from "./adapter/activation/tool-set.ts";
 import type { AdapterState } from "./adapter/activation/state.ts";
 import { resolveAdapterRuntimePlanForState } from "./adapter/activation/runtime-plan.ts";
-import { CODE_MODE_EXEC_CONSTRAINED_SAMPLING } from "./tools/code-mode/exec-contract.ts";
+import { EXEC_CONSTRAINED_SAMPLING } from "./shared/exec-call.ts";
 import { getExperimentalToolSampling } from "./tools/tool-sampling.ts";
 import { orderProjectContextLast } from "./prompt/project-context-order.ts";
 import type { SystemMessage } from "@earendil-works/pi-ai";
@@ -58,7 +58,7 @@ function activeConstrainedSampling(
 		if (hidden.includes(name)) continue;
 		const config =
 			name === "exec"
-				? CODE_MODE_EXEC_CONSTRAINED_SAMPLING
+				? EXEC_CONSTRAINED_SAMPLING
 				: getExperimentalToolSampling(name);
 		if (config) sampling[name] = config;
 	}

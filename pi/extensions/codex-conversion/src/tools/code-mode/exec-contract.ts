@@ -2,21 +2,6 @@ import { isNotebookExecutionMode } from "../../adapter/activation/execution-mode
 import type { CodeModeExecutionKind } from "../execution/runtime.ts";
 import { execSourceDescription } from "../../shared/execution-copy.ts";
 
-export const CODE_MODE_EXEC_GRAMMAR = String.raw`
-start: pragma_source | plain_source
-pragma_source: PRAGMA_LINE NEWLINE SOURCE
-plain_source: SOURCE
-
-PRAGMA_LINE: /[ \t]*\/\/ @exec:[^\r\n]*/
-NEWLINE: /\r?\n/
-SOURCE: /[\s\S]+/
-`;
-
-export const CODE_MODE_EXEC_CONSTRAINED_SAMPLING = {
-	type: "grammar",
-	variants: { openai_lark: CODE_MODE_EXEC_GRAMMAR },
-} as const;
-
 export {
 	DEFAULT_EXEC_OUTPUT_TOKENS,
 	DEFAULT_EXEC_YIELD_MS,

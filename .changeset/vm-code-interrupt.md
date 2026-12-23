@@ -12,3 +12,4 @@
 - Psychoscript cells now reject unsupported media types and oversized output. Keep encoded images under 4.5 MiB each and 32 MiB per cell, audio under 62 MiB and total media blocks at 128 or fewer. Printed text and traces omit embedded image data.
 - Psychoscript Notebook now reports failed binding releases instead of claiming success. Wildcard searches no longer stall on repeated wildcards.
 - Execution messages tell the agent what happened without naming internal modes, and say when to ask you to reload.
+- Models that call the `exec` source `input` instead of `code` no longer fail and retry.

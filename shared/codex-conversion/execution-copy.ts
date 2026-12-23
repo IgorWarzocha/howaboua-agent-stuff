@@ -12,7 +12,7 @@ export const PSYCHOSCRIPT_NOTEBOOK_ENVIRONMENT: Copy = [
 /** Source rules every exec description repeats, whichever globals the host supplies. */
 export function execSourceDescription(notebook: boolean, globals: string) {
 	return (
-		`${notebook ? "TypeScript" : "JavaScript"} source ONLY for computation and tool calls. NO JSON or fences
+		`Raw ${notebook ? "TypeScript" : "JavaScript"} source ONLY for computation and tool calls. No Markdown fences
 Optional first line: // @exec: {"yield_time_ms": 10000, "max_output_tokens": 1000}
 Defaults: 30000 ms, 10000 tokens
 MUST await all tools.* calls. Bare values discarded. Emit via text(value), content(value) for {type} blocks` +
