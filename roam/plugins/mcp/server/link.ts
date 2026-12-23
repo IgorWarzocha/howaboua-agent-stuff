@@ -268,10 +268,10 @@ export function serveLink(host: RoamFacetHost): void {
 					? roundData(
 							await callToolRound(at, tool, args, answers, signalOf(ctx)),
 						)
-					: liveCalls.start(at, tool, args);
+					: liveCalls.start(at, tool, args, ctx.abortSignal);
 			},
-			answerLive: async ({ call, inputResponses }) =>
-				liveCalls.answer(call, inputResponses),
+			answerLive: async ({ call, inputResponses }, ctx) =>
+				liveCalls.answer(call, inputResponses, ctx.abortSignal),
 			getTask: async ({ taskId }, ctx) => {
 				try {
 					return taskData(await getTask(connected(), taskId, ctx.abortSignal));

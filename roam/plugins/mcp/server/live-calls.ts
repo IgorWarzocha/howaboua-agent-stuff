@@ -11,12 +11,22 @@ import { roundData } from "./call-data.ts";
 const QUESTION_MS = 60 * 60_000;
 
 interface LiveCall {
+	readonly request: AbortController;
 	/** Settles with the next question, or with how the call ended. */
 	turn: PromiseWithResolvers<McpCallRound>;
 	answers: PromiseWithResolvers<Readonly<Record<string, JsonObject>>>;
 }
 
 const QUESTION = "question";
+
+// A question returns control to Durable. Only the turn waiting on the server can stop the request.
+function waitForTurn({ request, turn }: LiveCall, signal?: AbortSignal) {
+	if (!signal) return turn.promise;
+	const stop = () => request.abort(signal.reason);
+	if (signal.aborted) stop();
+	else signal.addEventListener("abort", stop, { once: true });
+	return turn.promise.finally(() => signal.removeEventListener("abort", stop));
+}
 
 export class LiveCalls {
 	readonly #calls = new Map<string, LiveCall>();
@@ -25,14 +35,20 @@ export class LiveCalls {
 		connection: McpConnection,
 		tool: string,
 		args: JsonObject,
+		signal?: AbortSignal,
 	): Promise<McpCallRound> {
 		const id = randomUUID();
 		const call: LiveCall = {
+			request: new AbortController(),
 			turn: Promise.withResolvers(),
 			answers: Promise.withResolvers(),
 		};
 		this.#calls.set(id, call);
-		void callToolRound(connection, tool, args, undefined, { callId: id })
+		const pending = waitForTurn(call, signal);
+		void callToolRound(connection, tool, args, undefined, {
+			callId: id,
+			signal: call.request.signal,
+		})
 			.finally(() => {
 				this.#calls.delete(id);
 			})
@@ -40,7 +56,7 @@ export class LiveCalls {
 				(round) => call.turn.resolve(roundData(round)),
 				(error: unknown) => call.turn.reject(error),
 			);
-		return call.turn.promise;
+		return pending;
 	}
 
 	async ask(
@@ -70,6 +86,7 @@ export class LiveCalls {
 	answer(
 		id: string,
 		responses: Readonly<Record<string, JsonObject>>,
+		signal?: AbortSignal,
 	): Promise<McpCallRound> {
 		const call = this.#calls.get(id);
 		if (!call)
@@ -80,7 +97,8 @@ export class LiveCalls {
 		const { answers } = call;
 		call.turn = Promise.withResolvers();
 		call.answers = Promise.withResolvers();
+		const pending = waitForTurn(call, signal);
 		answers.resolve(responses);
-		return call.turn.promise;
+		return pending;
 	}
 }
