@@ -1,5 +1,5 @@
-name: Pi Stuff issue
-description: Describe the problem in plain English, then add any technical details.
+name: Bug, idea or question
+description: Say it in plain English, then add technical details if you have them.
 title: "[package]: "
 body:
   - type: textarea
@@ -15,31 +15,58 @@ body:
       required: true
 
   - type: dropdown
+    id: host
+    attributes:
+      label: Where does it happen?
+      description: Many extensions exist for both. Pick every place you saw it.
+      multiple: true
+      options:
+        - Pi in the terminal
+        - Pi Roam
+        - Somewhere else (Codex, Cursor, Herdr, Discord)
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
     id: package
     attributes:
       label: Which package is this about?
-      description: Pick the closest one. If this is about a skill, include its name in your description.
+      description: The names leave out pi- and pi-roam-. For a skill, say which one above.
       options:
         - Not sure / general
-        - pi-ask
-        - pi-better-skills-tool
-        - pi-browser
-        - pi-cache-hit-predictor
-        - pi-codex-conversion
-        - pi-codex-provider
-        - pi-codex-guardian
-        - pi-codex-imagegen
-        - pi-codex-web-run
-        - pi-github-watch
-        - pi-mcp
-        - pi-gpt-switcher
-        - pi-agent-comms
-        - pi-pet
-        - pi-shepherdr
-        - pi-subdir-agents
-        - pi-unicode-charts
-        - pi-live-voice
+        - agent-comms (Notes and Board)
+        - ask
+        - better-skills
+        - browser
+        - cache-hit-predictor
+        - chatgpt-sites
+        - codex-conversion (PCC, Code Mode, notebook)
+        - codex-imagegen
+        - codex-provider
+        - codex-web-run
+        - disca
+        - github-watch
+        - google-interactions
+        - gpt-switcher
+        - grok-tools
+        - guardian
+        - live-voice
+        - mcp
+        - observatory
+        - pet
+        - reactions
+        - sandbox
+        - shepherdr
+        - subdir-agents
+        - suggestions
+        - unicode-charts
+        - A bundle (pi-stuff, pi-extensions, pi-skills)
         - A skill
+        - comms-viewer
+        - Agent Bridge
+        - Herdr apps (Proactive, Voice, MCP)
+        - Cursor plugins
     validations:
       required: true
 
@@ -48,10 +75,11 @@ body:
     attributes:
       label: What kind of thing is it?
       options:
-        - Bug / broken behavior
-        - Confusing UX or docs
-        - Feature request
-        - Packaging / install / update problem
+        - Something is broken
+        - Something is confusing, in the app or the docs
+        - Idea or feature request
+        - Installing or updating went wrong
+        - I'd like to build this myself
         - Other
     validations:
       required: true
@@ -59,22 +87,29 @@ body:
   - type: textarea
     id: repro
     attributes:
-      label: Steps to reproduce, if this is a bug
-      description: Give the shortest steps or prompt that reproduces the problem. Leave blank if you cannot reproduce it.
+      label: Steps to reproduce, if something is broken
+      description: Give the shortest steps or prompt that shows the problem. Leave blank if you can't make it happen again.
       placeholder: |
         1. Install ...
         2. Run ...
         3. See ...
 
   - type: input
-    id: pi-version
+    id: versions
     attributes:
       label: Versions
-      description: For bugs, include Pi and affected package versions if known.
-      placeholder: "Pi 1.x, pi-shepherdr 0.x"
+      description: If something is broken, include Pi or Pi Roam, the package and your system.
+      placeholder: "Pi 1.11.0, pi-shepherdr 1.1.4, macOS"
+
+  - type: input
+    id: model
+    attributes:
+      label: Model and provider
+      description: Helps when the agent does something odd.
+      placeholder: "GPT-6.3 Astra, ChatGPT sign-in"
 
   - type: textarea
     id: extra
     attributes:
       label: Technical details
-      description: Optional logs, config, screenshots, or implementation ideas. The main request above should make sense without this section. Remove API keys, passwords, and other secrets.
+      description: Optional logs, config, screenshots, or implementation ideas. The first answer should make sense without this section. Remove API keys, passwords, and other secrets.

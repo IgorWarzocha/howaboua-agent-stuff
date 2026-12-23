@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { spawnSync } from "node:child_process";
+import { changedBase } from "./changed-base.mjs";
 import { changesetText, readPendingChangesets } from "./pending-changesets.mjs";
 import { listChangedWorkspaceDirs } from "./workspace-dirs.mjs";
 
@@ -11,7 +12,13 @@ const root = process.cwd();
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
 const defer = args[0] === "--pending";
 if (defer) args.shift();
-const base = process.env.CHANGED_BASE || "origin/main";
+const target = changedBase();
+// Compare with where this branch left its target, not with newer work there.
+const base =
+	spawnSync("git", ["merge-base", target, "HEAD"], {
+		cwd: root,
+		encoding: "utf8",
+	}).stdout?.trim() || target;
 const aggregatePackages = new Set([
 	"@howaboua/pi-extensions",
 	"@howaboua/pi-skills",

@@ -2,11 +2,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { changedBase } from "./changed-base.mjs";
 import { listChangedWorkspaceDirs } from "./workspace-dirs.mjs";
 import { aggregateDirs } from "./aggregate-package-policy.mjs";
 
 const root = process.cwd();
-const base = process.env.CHANGED_BASE || process.argv[2] || "HEAD~1";
+const base = process.env.CHANGED_BASE || process.argv[2] || changedBase();
 const diff = spawnSync(
 	"git",
 	["diff", "--name-only", "--no-renames", "-z", `${base}...HEAD`],

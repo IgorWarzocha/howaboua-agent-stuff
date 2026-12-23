@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import { changedBase } from "./changed-base.mjs";
 import {
 	listChangedWorkspaceDirs,
 	listWorkspaceDirs,
 } from "./workspace-dirs.mjs";
 
 const root = process.cwd();
-const base = process.env.CHANGED_BASE || process.argv[2] || "origin/main";
+const base = process.env.CHANGED_BASE || process.argv[2] || changedBase();
 // Scope candidate metadata to this comparison so temporary test repos stay isolated.
 const diff = spawnSync(
 	"git",

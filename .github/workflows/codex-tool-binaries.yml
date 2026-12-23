@@ -24,6 +24,9 @@ permissions:
 jobs:
   plan:
     name: Resolve native targets
+    # A fork would commit binaries to the contributor's branch.
+    if: ${{ !github.event.repository.fork }}
+    timeout-minutes: 5
     runs-on: ubuntu-26.04
     outputs:
       targets: ${{ steps.targets.outputs.targets }}
@@ -49,6 +52,7 @@ jobs:
     name: ${{ matrix.platform_arch }}
     needs: plan
     if: needs.plan.outputs.targets != '[]'
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -108,6 +112,7 @@ jobs:
   bundle:
     name: Commit bundled binaries
     needs: build
+    timeout-minutes: 10
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
