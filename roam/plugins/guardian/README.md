@@ -2,9 +2,9 @@
 
 Hold back what an agent does until it's allowed.
 
-~~~sh
+```sh
 pi-roam plugin install npm:@howaboua/pi-roam-guardian
-~~~
+```
 
 There are no rules at first, so nothing changes until you add one. In Settings, open **Guardian** and choose **Add a rule**:
 

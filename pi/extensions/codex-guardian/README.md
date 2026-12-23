@@ -1,8 +1,8 @@
 # Pi Codex Guardian
 
-Review or block pending Pi tool calls that match your explicit rules. Rules name an exact tool and optionally match its arguments with regexes. There are no default rules. Without configuration, every call passes through with no reviews or blocks. Native Pi and nested Code Mode and Notebook Mode calls use the same rules.
+Block pending Pi tool calls, approve them yourself or have a model check them, by your explicit rules. Rules cover shell commands or named tools, and can match the command or arguments with regexes. There are no default rules. Without configuration, every call passes through with no reviews or blocks. Native Pi and nested Code Mode and Notebook Mode calls use the same rules.
 
-Guardian turns on when installed. Reviews require the latest Pi release, ChatGPT OAuth sign-in, and a current parent response using the Codex Responses API at the canonical ChatGPT endpoint. Matching review calls are blocked on other models or unverified parent responses. Matching block calls never contact the reviewer and need no Codex parent. Unmatched calls need no parent. With rules loaded, Code Mode and Notebook Mode additionally require Pi Codex Conversion 3.0.46 or later.
+Guardian turns on when installed. Reviews by Codex's own reviewer, the default, require the latest Pi release, ChatGPT OAuth sign-in, and a current parent response using the Codex Responses API at the canonical ChatGPT endpoint. Matching review calls are blocked on other models or unverified parent responses. Matching block and ask calls never contact the reviewer and need no Codex parent, and neither does a [reviewer you choose](#choose-the-reviewer). Unmatched calls need no parent. With rules loaded, Code Mode and Notebook Mode additionally require Pi Codex Conversion 3.0.46 or later.
 
 ## Install
 
@@ -43,21 +43,26 @@ Use either file:
 			"action": "review"
 		},
 		{
-			"tool": "exec_command",
-			"args": { "cmd": "\\brm\\b.*-rf" },
+			"pattern": "\\bgit push\\b",
+			"action": "ask"
+		},
+		{
+			"tool": "mcp__linear__*",
 			"action": "block"
 		}
 	]
 }
 ```
 
-This example reviews native `bash` calls whose `command` matches the pattern and blocks nested `exec_command` calls whose `cmd` matches it. These are text patterns, not shell parsing. They do not identify every equivalent command or interpret command safety.
+This example has the reviewer check native `bash` calls whose `command` matches, asks you before any shell command with `git push`, and blocks every tool whose name starts with `mcp__linear__`. These are text patterns, not shell parsing. They do not identify every equivalent command or interpret command safety.
 
-- `tool` is a literal tool name. No glob, regex, prefix, or category matching.
+- `tool` is a tool name. `*` in it stands for anything. Omit `tool` to cover shell commands, whichever tool runs them.
+- `pattern` is tested on the command, or on the whole input as JSON for other tools.
+- `action` is `block`, `ask` or `review`. `ask` shows you the exact call before it runs. Without a terminal to ask in, the call is blocked. So is one over 4,000 characters or 40 lines, which you couldn't check whole.
 - Omit `args`, or use `{}`, to match every call to that tool.
 - `args` keys are exact top-level argument properties. Values are JavaScript regex strings without flags or `/.../` delimiters. Matching uses substring search unless you add anchors.
 - Every argument predicate in a rule must match. Missing, inherited, and non-string arguments do not match. Values are never coerced to strings.
-- Any matching rule applies. `block` wins over `review` regardless of rule order. Unmatched calls pass through.
+- Any matching rule applies. `block` wins over `ask`, and `ask` over `review`, regardless of rule order. Unmatched calls pass through.
 - Global and trusted repo rules add together. Repo rules cannot remove global restrictions.
 
 Rules see prepared tool arguments. Supported aliases such as nested `exec_command`'s `command` are resolved to `cmd` before matching.
@@ -67,6 +72,19 @@ An unmatched `exec`, `wait`, or `notebook` wrapper does not trigger an outer rev
 Files load at session startup and through `/guardian reload`. Editing a file during a session does not change the active rules. Reload cancels pending matching and reviews. Invalid or unreadable configuration blocks actions while Guardian is on. Untrusted repo configuration is ignored. Revoking trust from loaded repo rules requires a reload before actions can continue. The former category configuration is not accepted.
 
 Each file is limited to 64 KiB and 256 rules. Each regex is limited to 4,096 characters. Regex predicates run in an isolated Node process with a 32 MiB heap limit and a one-second deadline including startup. Argument strings sent to that process are limited to 1 MiB total per call, counting repeated predicates. Timeout, cancellation, memory exhaustion, or matching failure blocks that action rather than hanging Pi or silently passing it. Invalid regex syntax is reported when loading the file. If Pi runs on Bun, Node must also be available on `PATH`. Missing Node is reported in `/guardian status`, with no unbounded matching fallback.
+
+## Choose the reviewer
+
+Add `reviewer` to the global file to have any model you're signed in to check calls instead of Codex's reviewer. It works with every chat model.
+
+```json
+{
+	"reviewer": { "provider": "anthropic", "model": "claude-haiku-5-5" },
+	"rules": [{ "pattern": "\\bgit push\\b", "action": "review" }]
+}
+```
+
+It reads your messages, the assistant's text and the pending call, not tool results. It allows the call, refuses it, or asks you when the evidence is unclear. You're also asked when it fails or doesn't answer within 45 seconds. A repo file can't set the reviewer. The limits below on context, size and Codex sign-in apply only to Codex's reviewer.
 
 ## When an action is blocked
 

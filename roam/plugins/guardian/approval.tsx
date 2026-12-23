@@ -7,7 +7,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { ApprovalRequest } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { SHELL } from "./shell-tools.ts";
+import { runsShell } from "./shared/rules.ts";
 
 type Props = RequestFormProps<
 	Static<typeof ApprovalRequest.input>,
@@ -16,9 +16,7 @@ type Props = RequestFormProps<
 
 export function ApprovalTitle({ input }: Pick<Props, "input">) {
 	const { t } = useMessages(messages);
-	return Object.hasOwn(SHELL, input.tool)
-		? t("runCommand")
-		: t("run", input.tool);
+	return runsShell(input.tool) ? t("runCommand") : t("run", input.tool);
 }
 
 export function ApprovalForm({

@@ -123,7 +123,7 @@ export function serializeAction(action: ReviewRequest["action"]): string {
 }
 
 export interface Assessment {
-	outcome: "allow" | "deny";
+	outcome: "allow" | "deny" | "ask";
 	inputTokens: number;
 	outputTokens: number;
 }

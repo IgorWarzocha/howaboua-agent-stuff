@@ -20,6 +20,7 @@ vault/
 /pi/extensions/browser/src/shared/
 /pi/extensions/chatgpt-sites/src/shared/
 /pi/extensions/codex-conversion/src/shared/
+/pi/extensions/codex-guardian/src/shared/
 /pi/extensions/codex-imagegen/src/shared/
 /pi/extensions/codex-provider/src/shared/
 /pi/extensions/codex-web-run/src/shared/

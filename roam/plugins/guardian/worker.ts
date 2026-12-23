@@ -35,10 +35,12 @@ import {
 	type Reviewer,
 	type Rule,
 } from "./contract.ts";
-import { actionFor, callText, CHECK_SHELL, realCall } from "./matching.ts";
+import { actionFor, CHECK_SHELL, realCall } from "./matching.ts";
 import { guardianPlugin } from "./plugin.ts";
 import { PccShellChecks } from "./shared/shell-check.ts";
-import { historyOf, review, type Verdict } from "./review.ts";
+import { checkRefused, tooLong, USER_REFUSED } from "./shared/refusals.ts";
+import { historyOf, review, type Verdict } from "./shared/review.ts";
+import { callText } from "./shared/rules.ts";
 
 /** What a call was asked about: a yes counts for exactly this. */
 type Asked = { readonly request: RequestId; readonly text: string };
@@ -163,17 +165,12 @@ function gate(
 				}
 				if (verdict.outcome === "allow") return undefined;
 				if (verdict.outcome === "deny")
-					return {
-						block: `Checked before running, and refused. Nothing ran. ${verdict.reason}`,
-					};
+					return { block: checkRefused(verdict.reason) };
 				action = "ask";
 				because = verdict.reason;
 			}
 
-			if (text.length > MAX_SHOWN)
-				return {
-					block: `Too long for a person to check whole (${text.length} characters). Split it up.`,
-				};
+			if (text.length > MAX_SHOWN) return { block: tooLong(text.length) };
 			const settled =
 				asked && (await api.readSignal(RequestSettled, asked.request, context));
 			if (settled?.kind === "value")
@@ -219,5 +216,5 @@ function approved({ result, status }: RequestSettledValue): boolean {
 
 const refusal = (status: string) =>
 	status === "resolved" || status === "declined"
-		? "The user said no. Nothing ran. Don't try another way around it."
+		? USER_REFUSED
 		: "Nobody approved this. Nothing ran.";

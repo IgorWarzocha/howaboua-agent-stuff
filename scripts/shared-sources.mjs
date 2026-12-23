@@ -56,6 +56,8 @@ for (const name of paired) {
 		sharedSources.set(host + "/" + name, sources);
 	}
 }
+for (const dir of ["pi/extensions/codex-guardian", "roam/plugins/guardian"])
+	sharedSources.set(dir, new Map([["shared/guardian", ""]]));
 sharedSources.set("mcp/comms/core", new Map([["shared/agent-comms-core", ""]]));
 sharedSources.set(
 	"pi/extensions/codex-wire",

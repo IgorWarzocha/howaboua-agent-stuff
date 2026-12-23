@@ -1,10 +1,23 @@
 // Has a model judge a pending call.
-import type { JsonValue } from "@earendil-works/pi-roam/v1";
-import type {
-	AssistantMessage,
-	Context as ModelContext,
-	Message,
-} from "@earendil-works/pi-roam/v1/worker";
+interface Said {
+	readonly role: string;
+	readonly content?:
+		| string
+		| readonly { readonly type: string; readonly text?: string }[];
+}
+
+interface Reply {
+	readonly stopReason: string;
+	readonly content: readonly {
+		readonly type: string;
+		readonly text?: string;
+	}[];
+}
+
+interface ReviewPrompt {
+	systemPrompt: string;
+	messages: { role: "user"; content: string; timestamp: number }[];
+}
 
 const REVIEW_MS = 45_000;
 const MAX_HISTORY_CHARS = 60_000;
@@ -22,17 +35,12 @@ export type Verdict = {
 };
 
 /** The conversation's words, newest kept: tool results stay out. */
-export function historyOf(messages: readonly Message[]): string {
+export function historyOf(messages: readonly Said[]): string {
 	const said: string[] = [];
 	let left = MAX_HISTORY_CHARS;
 	for (const { content, role } of messages.toReversed()) {
 		if (role !== "user" && role !== "assistant") continue;
-		const text =
-			typeof content === "string"
-				? content
-				: content
-						.flatMap((part) => (part.type === "text" ? [part.text] : []))
-						.join("\n");
+		const text = textOf(content, "\n");
 		if (!text.trim()) continue;
 		said.push(JSON.stringify({ role, text: text.slice(-left) }));
 		left -= text.length;
@@ -43,10 +51,7 @@ export function historyOf(messages: readonly Message[]): string {
 
 /** An answer that can't be read leaves the decision to a person. */
 export async function review(
-	complete: (
-		context: ModelContext,
-		signal: AbortSignal,
-	) => Promise<AssistantMessage>,
+	complete: (prompt: ReviewPrompt, signal: AbortSignal) => Promise<Reply>,
 	history: string,
 	call: { readonly tool: string; readonly text: string },
 	signal: AbortSignal | undefined,
@@ -73,14 +78,22 @@ export async function review(
 	}
 }
 
-function read({ content, stopReason }: AssistantMessage): Verdict {
-	const text = content
-		.flatMap((part) => (part.type === "text" ? [part.text] : []))
-		.join("");
+function textOf(content: Said["content"], between: string): string {
+	return typeof content === "string"
+		? content
+		: (content ?? [])
+				.flatMap(({ text, type }) =>
+					type === "text" && text !== undefined ? [text] : [],
+				)
+				.join(between);
+}
+
+function read({ content, stopReason }: Reply): Verdict {
+	const text = textOf(content, "");
 	if (stopReason === "stop") {
 		const answer = JSON.parse(
 			text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1),
-		) as { outcome?: JsonValue; reason?: JsonValue };
+		) as { outcome?: unknown; reason?: unknown };
 		const { outcome, reason } = answer;
 		if (outcome === "allow" || outcome === "deny" || outcome === "ask")
 			return {

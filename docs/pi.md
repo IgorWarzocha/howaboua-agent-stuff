@@ -31,7 +31,7 @@ Install `pi-observatory` separately for local session usage, tool outcomes and c
 
 `pi-sandbox` and `pi-chatgpt-sites` are also separate installs for local VMs and app previews, and ChatGPT Sites management.
 
-Install `pi-codex-guardian` separately for tool-call approval reviews. It requires a ChatGPT-backed Codex model and blocks tools when a review cannot complete.
+Install `pi-codex-guardian` separately to block tool calls, approve them yourself or have a model check them, by rules you write. Its default reviewer requires a ChatGPT-backed Codex model and blocks tools when a review cannot be completed.
 
 ## Extensions
 

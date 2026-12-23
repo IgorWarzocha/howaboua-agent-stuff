@@ -1,0 +1,5 @@
+- `shared/guardian` owns rule matching, the chosen reviewer's words and refusals, for this and Roam's `guardian`. New actions and rule fields go there first.
+- Existing rule files must keep their meaning. A repo file may only add rules, never set the reviewer or loosen a global rule.
+- Fail closed: whatever can't be matched, shown whole or answered doesn't run. Regexes run in the child process only.
+- What a person approves is agent-written. Keep control characters visible (`src/approval.ts`).
+- `src/review.ts`, `src/parents.ts` and `src/wire.ts` belong to Codex's reviewer alone. See `PROTOCOL.md`.

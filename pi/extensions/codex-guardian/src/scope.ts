@@ -4,24 +4,38 @@ import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { isRecord } from "./review.js";
+import {
+	type Action,
+	type Call,
+	type Candidate,
+	candidatesFor,
+	type Rule,
+} from "./shared/rules.js";
 
 const BASENAME = "pi-codex-guardian.json";
-type Rule = {
-	tool: string;
-	args: Record<string, string>;
-	action: "review" | "block";
-};
+export interface Reviewer {
+	provider: string;
+	model: string;
+}
+interface RuleFile {
+	rules: Rule[];
+	reviewer?: Reviewer;
+}
+const ACTIONS = ["block", "ask", "review"] as const satisfies readonly Action[];
+
 export type ScopePolicy =
 	| {
 			valid: true;
 			rules: Rule[];
+			/** The model that checks calls. Absent: Codex's own reviewer. */
+			reviewer?: Reviewer;
 			source: "none" | "global" | "repo" | "global + repo";
 			repoLoaded: boolean;
 			cwd: string;
 	  }
 	| { valid: false; error: string };
 
-function readRules(path: string): Rule[] | undefined {
+function readRules(path: string, global: boolean): RuleFile | undefined {
 	let text: string;
 	try {
 		text = readFileSync(path, "utf8");
@@ -37,57 +51,96 @@ function readRules(path: string): Rule[] | undefined {
 	} catch {
 		throw new Error(`Invalid JSON in ${path}`);
 	}
+	if (!global && isRecord(value) && "reviewer" in value)
+		throw new Error(`${path}: set reviewer in the global rules file`);
 	if (
 		!isRecord(value) ||
-		Object.keys(value).some((key) => key !== "rules") ||
+		Object.keys(value).some(
+			(key) => key !== "rules" && !(global && key === "reviewer"),
+		) ||
 		!Array.isArray(value["rules"]) ||
 		value["rules"].length > 256
 	)
 		throw new Error(
 			`${path} must contain rules, an array of at most 256 tool rules`,
 		);
-	return value["rules"].map((rule, index) => {
+	const reviewer = value["reviewer"];
+	if (
+		reviewer !== undefined &&
+		(!isRecord(reviewer) ||
+			typeof reviewer["provider"] !== "string" ||
+			typeof reviewer["model"] !== "string")
+	)
+		throw new Error(`${path} reviewer must name a provider and model`);
+	const rules = value["rules"].map((rule, index): Rule => {
 		const invalid = () =>
 			new Error(
-				`${path} rule ${index + 1}: expected exact tool, optional args regex strings, and action review or block`,
+				`${path} rule ${index + 1}: expected action block, ask or review, and optional tool, pattern and args regex strings`,
 			);
 		if (
 			!isRecord(rule) ||
 			Object.keys(rule).some(
-				(key) => !["tool", "args", "action"].includes(key),
+				(key) => !["tool", "pattern", "args", "action"].includes(key),
 			) ||
-			typeof rule["tool"] !== "string" ||
-			!rule["tool"].length ||
-			(rule["action"] !== "review" && rule["action"] !== "block") ||
+			(Object.hasOwn(rule, "tool") &&
+				(typeof rule["tool"] !== "string" || !rule["tool"].length)) ||
 			(Object.hasOwn(rule, "args") && !isRecord(rule["args"]))
 		)
 			throw invalid();
-		const args: Record<string, string> = {};
-		for (const [key, pattern] of Object.entries(
-			isRecord(rule["args"]) ? rule["args"] : {},
-		)) {
+		const action = ACTIONS.find((name) => name === rule["action"]);
+		if (!action) throw invalid();
+		const checked = (pattern: unknown): string => {
 			if (typeof pattern !== "string" || pattern.length > 4096) throw invalid();
 			try {
 				new RegExp(pattern);
 			} catch {
-				throw new Error(`${path} rule ${index + 1}: invalid argument regex`);
+				throw new Error(`${path} rule ${index + 1}: invalid regex`);
 			}
-			Object.defineProperty(args, key, { value: pattern, enumerable: true });
+			return pattern;
+		};
+		const args: Record<string, string> = {};
+		for (const [key, pattern] of Object.entries(
+			isRecord(rule["args"]) ? rule["args"] : {},
+		)) {
+			Object.defineProperty(args, key, {
+				value: checked(pattern),
+				enumerable: true,
+			});
 		}
-		return { tool: rule["tool"], args, action: rule["action"] };
+		return {
+			// Shell commands, whichever tool runs them.
+			tool: typeof rule["tool"] === "string" ? rule["tool"] : "",
+			...(Object.hasOwn(rule, "pattern")
+				? { pattern: checked(rule["pattern"]) }
+				: {}),
+			args,
+			action,
+		};
 	});
+	return {
+		rules,
+		...(isRecord(reviewer)
+			? {
+					reviewer: {
+						provider: String(reviewer["provider"]),
+						model: String(reviewer["model"]),
+					},
+				}
+			: {}),
+	};
 }
 
 /** Snapshot only at session start or explicit user reload, never from a tool call. */
 export function loadScope(cwd: string, projectTrusted: boolean): ScopePolicy {
 	try {
-		const global = readRules(join(getAgentDir(), BASENAME));
+		const global = readRules(join(getAgentDir(), BASENAME), true);
 		const repo = projectTrusted
-			? readRules(join(cwd, ".pi", BASENAME))
+			? readRules(join(cwd, ".pi", BASENAME), false)
 			: undefined;
 		return {
 			valid: true,
-			rules: [...(global ?? []), ...(repo ?? [])],
+			rules: [...(global?.rules ?? []), ...(repo?.rules ?? [])],
+			...(global?.reviewer ? { reviewer: global.reviewer } : {}),
 			source:
 				global !== undefined
 					? repo !== undefined
@@ -132,18 +185,16 @@ rl.on("line", (line) => {
 	const { id, rules } = JSON.parse(line);
 	let decision = "pass";
 	for (const rule of rules) {
-		if (!rule.args.every(([pattern, value]) => getRegex(pattern).test(value))) continue;
-		if (rule.action === "block") { decision = "block"; break; }
-		decision = "review";
+		if (!rule.tests.every(([pattern, value]) => getRegex(pattern).test(value))) continue;
+		decision = rule.action;
+		break;
 	}
 	process.stdout.write(JSON.stringify({ id, decision }) + "\\n");
 });
 `;
 
-type CandidateRule = { action: Rule["action"]; args: [string, string][] };
-
 type QueuedMatch = {
-	candidates: CandidateRule[];
+	candidates: readonly Candidate[];
 	signal: AbortSignal;
 	onQueuedAbort: () => void;
 	resolve: (decision: Decision) => void;
@@ -175,7 +226,10 @@ export class ArgumentMatcher {
 	private readonly queue: QueuedMatch[] = [];
 	private disposed = false;
 
-	match(candidates: CandidateRule[], signal: AbortSignal): Promise<Decision> {
+	match(
+		candidates: readonly Candidate[],
+		signal: AbortSignal,
+	): Promise<Decision> {
 		if (this.disposed || signal.aborted) {
 			return Promise.reject(new Error("Argument matching cancelled"));
 		}
@@ -266,9 +320,7 @@ export class ArgumentMatcher {
 			if (
 				!isRecord(parsed) ||
 				parsed["id"] !== current.id ||
-				(parsed["decision"] !== "pass" &&
-					parsed["decision"] !== "review" &&
-					parsed["decision"] !== "block")
+				!isDecision(parsed["decision"])
 			) {
 				this.killAndFailActive(child, new Error("Argument matching failed"));
 				return;
@@ -369,39 +421,26 @@ export function createArgumentMatcher(): ArgumentMatcher {
 	return new ArgumentMatcher();
 }
 
-export type Decision = "pass" | "review" | "block";
+export type Decision = "pass" | Action;
+function isDecision(value: unknown): value is Decision {
+	return value === "pass" || ACTIONS.some((action) => action === value);
+}
+
 export function decideAction(
-	tool: string,
-	input: unknown,
-	rules: Rule[],
+	call: Call,
+	rules: readonly Rule[],
 	signal: AbortSignal,
 	matcher: ArgumentMatcher,
 ): Decision | Promise<Decision> {
-	const candidates: CandidateRule[] = [];
+	const candidates = candidatesFor(rules, call);
+	const [strictest] = candidates;
+	if (!strictest) return "pass";
+	if (!strictest.tests.length) return strictest.action;
 	let totalBytes = 0;
-	for (const rule of rules) {
-		if (rule.tool !== tool) continue;
-		const predicates: [string, string][] = [];
-		let matches = true;
-		for (const [key, pattern] of Object.entries(rule.args)) {
-			const value =
-				isRecord(input) && Object.hasOwn(input, key) ? input[key] : undefined;
-			if (typeof value !== "string") {
-				matches = false;
-				break;
-			}
-			predicates.push([pattern, value]);
-		}
-		if (!matches) continue;
-		if (rule.action === "block" && !predicates.length) return "block";
-		for (const [, value] of predicates)
-			totalBytes += Buffer.byteLength(value, "utf8");
-		candidates.push({ action: rule.action, args: predicates });
-	}
-	if (!candidates.length) return "pass";
+	for (const { tests } of candidates)
+		for (const [, text] of tests) totalBytes += Buffer.byteLength(text, "utf8");
 	if (totalBytes > 1024 * 1024)
 		throw new Error("Argument matching exceeds 1 MiB");
-	if (candidates.every((rule) => !rule.args.length)) return "review";
 	signal.throwIfAborted();
 	return matcher.match(candidates, signal);
 }

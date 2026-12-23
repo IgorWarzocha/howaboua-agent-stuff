@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
-import type { FetchFunction } from "@earendil-works/pi-ai";
+import type { AssistantMessage, FetchFunction } from "@earendil-works/pi-ai";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import type { CodeModeToolPreflightRegistration } from "@howaboua/pi-codex-conversion/code-mode-preflight";
+import { Approvals } from "./src/approval.js";
+import { reviewWithChosenModel } from "./src/chosen-reviewer.js";
 import { ParentBindings } from "./src/parents.js";
 import {
 	type Assessment,
@@ -19,6 +21,8 @@ import {
 	loadScope,
 	type ScopePolicy,
 } from "./src/scope.js";
+import { checkRefused } from "./src/shared/refusals.js";
+import { callText, type Rule } from "./src/shared/rules.js";
 
 const SETTING_ENTRY = "codex-guardian-setting";
 const PARENT_REQUIRED =
@@ -27,6 +31,17 @@ const CONTEXT_REQUIRED =
 	"Guardian blocked this action: its context cannot be reviewed intact. Ask the user to start a shorter text-only session with complete authorization.";
 const REVIEW_FAILED =
 	"Guardian could not complete this review. Nothing executed. Retry the action, or ask the user to check /guardian status.";
+
+const STALE =
+	"Guardian's rules, the conversation or the call changed meanwhile. Nothing executed. Request the action again.";
+
+const countRules = (rules: readonly Rule[]) =>
+	(["block", "ask", "review"] as const)
+		.map(
+			(action) =>
+				`${rules.filter((rule) => rule.action === action).length} ${action}`,
+		)
+		.join(", ");
 
 // Auxiliary accounting advances Pi's leaf without changing authorisation.
 function reviewContextLeaf(manager: ExtensionContext["sessionManager"]) {
@@ -50,6 +65,7 @@ export default async function guardian(
 	const parents = new ParentBindings();
 	const reviews = new Set<AbortController>();
 	const argumentMatcher = createArgumentMatcher();
+	const approvals = new Approvals();
 
 	const invalidate = () => {
 		revision++;
@@ -91,6 +107,8 @@ export default async function guardian(
 			scope.valid &&
 			scope.cwd === ctx.cwd &&
 			(!scope.repoLoaded || ctx.isProjectTrusted()) &&
+			// Only Codex's own reviewer needs the parent response.
+			!scope.reviewer &&
 			scope.rules.some((rule) => rule.action === "review"),
 	);
 	const reloadScope = (ctx: ExtensionContext) => {
@@ -151,7 +169,7 @@ export default async function guardian(
 				: " No review completed.";
 			const failure = lastFailure ? ` Last failure: ${lastFailure}.` : "";
 			const policy = scope.valid
-				? ` Rules (${scope.source}): ${scope.rules.filter((rule) => rule.action === "review").length} review, ${scope.rules.filter((rule) => rule.action === "block").length} block.${scope.rules.length ? " Unmatched calls pass through." : " No rules: no reviews or blocks."}${scope.repoLoaded && !ctx.isProjectTrusted() ? " Repo trust revoked: reload required, actions blocked." : ctx.isProjectTrusted() ? "" : " Repo config ignored: folder not trusted."}`
+				? ` Rules (${scope.source}): ${countRules(scope.rules)}. Reviewer: ${scope.reviewer ? `${scope.reviewer.provider}/${scope.reviewer.model}` : "Codex"}.${scope.rules.length ? " Unmatched calls pass through." : " No rules: no reviews or blocks."}${scope.repoLoaded && !ctx.isProjectTrusted() ? " Repo trust revoked: reload required, actions blocked." : ctx.isProjectTrusted() ? "" : " Repo config ignored: folder not trusted."}`
 				: ` Configuration error: ${scope.error}. Actions blocked while Guardian is on.`;
 			ctx.ui.notify(
 				`Guardian ${enabled ? "on" : "off"}. ${nested}.${policy}${usage}${failure}`,
@@ -186,6 +204,13 @@ export default async function guardian(
 		const matchingRevision = revision;
 		const manager = ctx.sessionManager;
 		const matchingLeaf = reviewContextLeaf(manager);
+		const lifetime = sessionLifetime;
+		const call = {
+			name: action.toolName,
+			arguments: isRecord(action.input)
+				? action.input
+				: { input: action.input },
+		};
 		const matchingSession = manager.getSessionId();
 		const matchingSystem = ctx.getSystemPrompt();
 		const matchingController = new AbortController();
@@ -195,19 +220,56 @@ export default async function guardian(
 			),
 		);
 		let matchingAction: Action | undefined;
+		const recordUsage = ({
+			provider,
+			model,
+			responseModel,
+			usage,
+		}: AssistantMessage) => {
+			if (
+				lifetime !== sessionLifetime ||
+				ctx.sessionManager !== manager ||
+				manager.getSessionId() !== matchingSession ||
+				!(
+					usage.totalTokens ||
+					usage.input ||
+					usage.output ||
+					usage.cacheRead ||
+					usage.cacheWrite ||
+					usage.cost.total
+				)
+			)
+				return;
+			try {
+				pi.appendUsage({
+					kind: "guardian_review",
+					provider,
+					model: responseModel ?? model,
+					usage,
+				});
+			} catch (error) {
+				ctx.ui.notify(
+					`Could not record Guardian review usage: ${String(error)}`,
+					"warning",
+				);
+			}
+		};
+		/** The rules, conversation and call are still the ones that were judged. */
+		const unchanged = () =>
+			matchingRevision === revision &&
+			matchingSession === ctx.sessionManager.getSessionId() &&
+			matchingSystem === ctx.getSystemPrompt() &&
+			action.cwd === ctx.cwd &&
+			(!matchingAction || isDeepStrictEqual(matchingAction, action)) &&
+			!ctx.signal?.aborted &&
+			!signal?.aborted &&
+			!(scope.valid && scope.repoLoaded && !ctx.isProjectTrusted());
 		let decision;
 		reviews.add(matchingController);
 		try {
-			if (
-				scope.rules.some(
-					(rule) =>
-						rule.tool === action.toolName && Object.keys(rule.args).length,
-				)
-			)
-				matchingAction = structuredClone(action);
+			if (scope.rules.length) matchingAction = structuredClone(action);
 			const result = decideAction(
-				action.toolName,
-				action.input,
+				call,
 				scope.rules,
 				matchingSignal,
 				argumentMatcher,
@@ -232,17 +294,7 @@ export default async function guardian(
 			reviews.delete(matchingController);
 			matchingController.abort();
 		}
-		if (
-			matchingRevision !== revision ||
-			matchingLeaf !== reviewContextLeaf(ctx.sessionManager) ||
-			matchingSession !== ctx.sessionManager.getSessionId() ||
-			matchingSystem !== ctx.getSystemPrompt() ||
-			action.cwd !== ctx.cwd ||
-			(matchingAction && !isDeepStrictEqual(matchingAction, action)) ||
-			ctx.signal?.aborted ||
-			signal?.aborted ||
-			(scope.repoLoaded && !ctx.isProjectTrusted())
-		)
+		if (!unchanged() || matchingLeaf !== reviewContextLeaf(ctx.sessionManager))
 			return {
 				block: true,
 				reason:
@@ -255,6 +307,55 @@ export default async function guardian(
 					"Guardian blocked this action by a configured rule. Nothing executed.",
 			};
 		const parent = parents.resolve(originCallId, ctx);
+		if (decision === "ask" || (decision === "review" && scope.reviewer)) {
+			const controller = new AbortController();
+			const cancellation = AbortSignal.any(
+				[controller.signal, signal, ctx.signal].filter(
+					(item): item is AbortSignal => item !== undefined,
+				),
+			);
+			reviews.add(controller);
+			try {
+				const shown = { tool: action.toolName, text: callText(call) };
+				let because = "";
+				let asks = decision === "ask";
+				if (!asks && scope.reviewer) {
+					let tokens = { inputTokens: 0, outputTokens: 0 };
+					const { outcome, reason } = await reviewWithChosenModel(
+						ctx,
+						scope.reviewer,
+						shown,
+						cancellation,
+						(reply) => {
+							const { cacheRead, cacheWrite, input, output } = reply.usage;
+							tokens = {
+								inputTokens: input + cacheRead + cacheWrite,
+								outputTokens: output,
+							};
+							recordUsage(reply);
+						},
+					);
+					last = { outcome, ...tokens };
+					lastFailure = undefined;
+					if (outcome === "deny")
+						return { block: true, reason: checkRefused(reason) };
+					asks = outcome === "ask";
+					because = reason;
+				}
+				const refused = asks
+					? await approvals.ask(ctx, shown, because, cancellation)
+					: undefined;
+				if (refused) return { block: true, reason: refused };
+				if (!unchanged()) return { block: true, reason: STALE };
+				if (parent) parents.admitted(action.toolCallId, parent);
+				return;
+			} catch {
+				return { block: true, reason: STALE };
+			} finally {
+				reviews.delete(controller);
+				controller.abort();
+			}
+		}
 		if (decision === "pass") {
 			if (parent) parents.admitted(action.toolCallId, parent);
 			return;
@@ -276,7 +377,6 @@ export default async function guardian(
 		const observedRevision = revision;
 		const observedLeaf = reviewContextLeaf(manager);
 		const observedSystem = ctx.getSystemPrompt();
-		const lifetime = sessionLifetime;
 		reviews.add(controller);
 		try {
 			const exactAction = serializeAction(action);
@@ -289,35 +389,7 @@ export default async function guardian(
 				context: JSON.parse(parent.context),
 				action: JSON.parse(exactAction),
 				signal: cancellation,
-				onUsage: ({ provider, model, responseModel, usage }) => {
-					if (
-						lifetime !== sessionLifetime ||
-						ctx.sessionManager !== manager ||
-						manager.getSessionId() !== matchingSession ||
-						!(
-							usage.totalTokens ||
-							usage.input ||
-							usage.output ||
-							usage.cacheRead ||
-							usage.cacheWrite ||
-							usage.cost.total
-						)
-					)
-						return;
-					try {
-						pi.appendUsage({
-							kind: "guardian_review",
-							provider,
-							model: responseModel ?? model,
-							usage,
-						});
-					} catch (error) {
-						ctx.ui.notify(
-							`Could not record Guardian review usage: ${String(error)}`,
-							"warning",
-						);
-					}
-				},
+				onUsage: recordUsage,
 			});
 			if (
 				cancellation.aborted ||
@@ -331,8 +403,7 @@ export default async function guardian(
 				if (observedRevision === revision) lastFailure = "Stale review";
 				return {
 					block: true,
-					reason:
-						"Guardian review became stale. Nothing executed. Request the action again.",
+					reason: STALE,
 				};
 			}
 			last = assessment;
