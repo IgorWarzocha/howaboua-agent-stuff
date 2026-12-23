@@ -79,9 +79,20 @@ export class EventDelivery {
 		};
 		const batches = new Batches(this.#parts, saved, signal, context, report);
 		try {
-			const type = (await listEventTypes(connection, signal)).find(
-				({ name }) => name === event,
-			);
+			let types;
+			let retryMs = 1_000;
+			while (!signal.aborted) {
+				try {
+					types = await listEventTypes(connection, signal);
+					break;
+				} catch (error) {
+					report(error);
+					await pause(retryMs * (0.5 + Math.random()), signal);
+					retryMs = Math.min(300_000, retryMs * 2);
+				}
+			}
+			if (!types || signal.aborted) return;
+			const type = types.find(({ name }) => name === event);
 			const why = type
 				? await runSubscription(
 						connection,
