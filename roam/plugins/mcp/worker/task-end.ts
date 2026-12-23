@@ -7,16 +7,16 @@ import type { TaskEnd } from "../shared/tasks.ts";
 import { taskEnded } from "../shared/tool-copy.ts";
 import type { TaskInput } from "./task-run.ts";
 
-export async function endText(
+export async function endContent(
 	{ id, part, tool }: Pick<TaskInput, "id" | "part" | "tool">,
 	end: TaskEnd,
-): Promise<string> {
+) {
 	const content =
 		end.kind === "completed" ? await toMcpModelContent(part, end.result) : [];
 	return [
-		taskEnded(id, `${part}/${tool}`, end),
-		...content.map((block) => (block.type === "text" ? block.text : "[image]")),
-	].join("\n");
+		{ type: "text" as const, text: taskEnded(id, `${part}/${tool}`, end) },
+		...content,
+	] as const;
 }
 
 export function endOf(task: McpTask): TaskEnd | undefined {

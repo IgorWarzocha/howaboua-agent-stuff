@@ -1,5 +1,5 @@
 // The session's running tasks, saved with it.
-import { str } from "@earendil-works/pi-roam/v1";
+import { arr, lit, obj, str, union } from "@earendil-works/pi-roam/v1";
 import {
 	type ConversationId,
 	defineDoc,
@@ -33,9 +33,16 @@ export const RunningTasks = defineDoc<{
 	initial: () => ({ started: 0, tasks: [] }),
 });
 
-/** A task's result, for a call that waits for it. */
+export const ResultContent = arr(
+	union([
+		obj({ type: lit("text"), text: str() }),
+		obj({ type: lit("image"), data: str(), mimeType: str() }),
+	]),
+);
+
+/** A task's result, for a call that waits for it. A plain text is one saved by an earlier version. */
 export const TaskResult = defineSignal({
 	name: mcpPlugin.id("task-result"),
 	version: 1,
-	schema: str(),
+	schema: union([str(), ResultContent]),
 });

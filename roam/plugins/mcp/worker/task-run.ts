@@ -18,7 +18,7 @@ import { answered, type Asking, asking } from "./questions.ts";
 import { shownApp } from "./app-entry.ts";
 import { RunningTasks, TaskResult } from "./running-tasks.ts";
 import { type ServerRef, withServer } from "./servers.ts";
-import { endOf, endText } from "./task-end.ts";
+import { endOf, endContent } from "./task-end.ts";
 
 const MIN_WAIT_MS = 2_000;
 const RETRY_MS = 15_000;
@@ -180,7 +180,7 @@ export const TaskRun = defineTask<TaskInput, State, null>({
 					task,
 				);
 			}
-			const text = await endText(input, end);
+			const content = await endContent(input, end);
 			const target = await runtime.conversation(input.conversationId, context);
 			return runtime.commit(async (tx) => {
 				const doc = await tx.doc(RunningTasks);
@@ -192,17 +192,20 @@ export const TaskRun = defineTask<TaskInput, State, null>({
 						data: shownApp(input, end.result),
 					});
 				for (const caller of waiting)
-					await tx.signal(caller, TaskResult, id, text);
-				if (waiting.length === 0)
+					await tx.signal(caller, TaskResult, id, [...content]);
+				if (waiting.length === 0) {
+					const draft = inputDraft(
+						{ kind: "plugin", plugin: mcpPlugin.name, name: part },
+						content[0].text,
+						[],
+					);
 					await target?.admit(tx, {
-						...inputDraft(
-							{ kind: "plugin", plugin: mcpPlugin.name, name: part },
-							text,
-							[],
-						),
+						...draft,
+						content: [...draft.content, ...content.slice(1)],
 						whenBusy: "steer",
 						requestId: "mcp-task:" + id,
 					});
+				}
 				return {
 					status: "terminal",
 					outcome: { status: "completed", result: null },

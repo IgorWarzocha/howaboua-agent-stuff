@@ -1,9 +1,16 @@
-import { described, obj, oneOf, opt, str } from "@earendil-works/pi-roam/v1";
+import {
+	described,
+	obj,
+	oneOf,
+	opt,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import type { CodeModeTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { withServer } from "./servers.ts";
 import { TASKS_TOOL, taskLine } from "../shared/tool-copy.ts";
-import { RunningTasks, TaskResult } from "./running-tasks.ts";
+import { ResultContent, RunningTasks, TaskResult } from "./running-tasks.ts";
 import { need, said, TOOL_NAMES } from "./tool-parts.ts";
 
 export function tasksTool(): CodeModeTool {
@@ -14,7 +21,7 @@ export function tasksTool(): CodeModeTool {
 			action: oneOf("status", "wait", "cancel"),
 			id: opt(described(str(), TASKS_TOOL.id)),
 		}),
-		structuredOutputSchema: str(),
+		structuredOutputSchema: union([str(), obj({ content: ResultContent })]),
 		replay: "safe",
 		async execute(args, api, context) {
 			if (args.action === "status")
@@ -52,7 +59,18 @@ export function tasksTool(): CodeModeTool {
 				return said(`Asked ${task.tool} to stop ${id}. It may still finish.`);
 			}
 			const result = await api.readSignal(TaskResult, id, context);
-			if (result?.kind === "value") return said(result.value);
+			if (result?.kind === "value") {
+				const output = result.value;
+				if (typeof output === "string") return said(output);
+				// Scripts get pictures the way a direct call returns them.
+				if (output.some(({ type }) => type === "image"))
+					return { output, structuredOutput: { content: output } };
+				return said(
+					output
+						.flatMap((block) => (block.type === "text" ? [block.text] : []))
+						.join("\n"),
+				);
+			}
 			const found = await api.commit(async (tx) => {
 				const { tasks } = await tx.doc(RunningTasks);
 				const own = tasks.find((running) => running.id === id);
