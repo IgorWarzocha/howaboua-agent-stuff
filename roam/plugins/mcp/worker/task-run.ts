@@ -187,13 +187,21 @@ export const TaskRun = defineTask<TaskInput, State, null>({
 				const at = doc.tasks.findIndex((running) => running.id === id);
 				const waiting = doc.tasks[at]?.waiting ?? [];
 				if (at >= 0) doc.tasks.splice(at, 1);
+				// Start every signal read before the first task or entry write.
+				const deliveries = await Promise.all(
+					waiting.map((caller) =>
+						tx.signal(caller, TaskResult, id, [...content]),
+					),
+				);
 				if (end.kind === "completed" && input.app)
 					await tx.appendEntry(AppShown, input.conversationId, {
 						data: shownApp(input, end.result),
 					});
-				for (const caller of waiting)
-					await tx.signal(caller, TaskResult, id, [...content]);
-				if (waiting.length === 0) {
+				if (
+					!deliveries.some(
+						(result) => result === "delivered" || result === "duplicate",
+					)
+				) {
 					const draft = inputDraft(
 						{ kind: "plugin", plugin: mcpPlugin.name, name: part },
 						content[0].text,
