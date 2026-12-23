@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { zstdDecompressSync } from "node:zlib";
 import type {
 	Api,
@@ -130,7 +131,9 @@ export interface Assessment {
 
 interface ReviewRequest {
 	ctx: ExtensionContext;
-	fetch: FetchFunction;
+	sendReview:
+		| ((request: Request, body: string) => Promise<Response>)
+		| undefined;
 	model: Model<Api>;
 	parent: ReviewParent;
 	context: unknown;
@@ -208,11 +211,11 @@ async function runReview(
 		limit,
 	);
 	let expectedBody: string | undefined;
-	let fetchAttempts = 0;
+	let dispatches = 0;
 	let failure: ReviewFailure | undefined;
 	const guardianFetch: FetchFunction = async (input, init) => {
 		signal.throwIfAborted();
-		if (++fetchAttempts !== 1) throw new ReviewFailure("unavailable");
+		if (++dispatches !== 1) throw new ReviewFailure("unavailable");
 		const outgoing = new Request(input, init);
 		if (outgoing.url !== CODEX_ENDPOINT || outgoing.method !== "POST")
 			throw new ReviewFailure("unavailable");
@@ -227,7 +230,10 @@ async function runReview(
 				: bytes;
 		if (
 			!expectedBody ||
-			JSON.stringify(JSON.parse(decoded.toString("utf8"))) !== expectedBody
+			!isDeepStrictEqual(
+				JSON.parse(decoded.toString("utf8")),
+				JSON.parse(expectedBody),
+			)
 		)
 			throw new ReviewFailure("unavailable");
 		const headers = wire.headers(outgoing.headers);
@@ -236,8 +242,11 @@ async function runReview(
 			!headers.has("chatgpt-account-id")
 		)
 			throw new ReviewFailure("unavailable");
-		const response = await request.fetch(
+		const send =
+			request.sendReview ?? (await import("./transport.js")).sendReview;
+		const response = await send(
 			new Request(outgoing, { headers, signal, redirect: "error" }),
+			expectedBody,
 		);
 		if (!response.ok) {
 			failure = new ReviewFailure("unavailable", response.status);
@@ -264,6 +273,8 @@ async function runReview(
 		},
 		{
 			signal,
+			// Require the provider to pass its authenticated envelope to guardianFetch.
+			// Only after validation does sendReview choose WebSocket or HTTP.
 			transport: "sse",
 			maxRetries: 0,
 			timeoutMs: REVIEW_TIMEOUT_MS,
@@ -315,7 +326,7 @@ async function runReview(
 	request.onUsage(result);
 	signal.throwIfAborted();
 	if (
-		fetchAttempts !== 1 ||
+		dispatches !== 1 ||
 		result.stopReason !== "stop" ||
 		result.model !== REVIEW_MODEL ||
 		result.content.some(

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { AssistantMessage, FetchFunction } from "@earendil-works/pi-ai";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -53,7 +53,7 @@ function reviewContextLeaf(manager: ExtensionContext["sessionManager"]) {
 
 export default async function guardian(
 	pi: ExtensionAPI,
-	networkFetch: FetchFunction = globalThis.fetch,
+	sendReview?: (request: Request, body: string) => Promise<Response>,
 ): Promise<void> {
 	let enabled = true;
 	let revision = 0;
@@ -382,7 +382,7 @@ export default async function guardian(
 			const exactAction = serializeAction(action);
 			const assessment = await reviewAction({
 				ctx,
-				fetch: networkFetch,
+				sendReview,
 				model: parent.model,
 				parent,
 				context: JSON.parse(parent.context),
