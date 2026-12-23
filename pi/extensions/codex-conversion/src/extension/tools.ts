@@ -51,7 +51,6 @@ export function registerCodexTools(
 		});
 		pi.registerTool({
 			...createViewImageTool({
-				customRustBinariesDir: config.tools.customRustBinariesDir,
 				describeForTextModels: createImageDescription(pi, config.tools),
 				...renderOptions(config),
 			}),

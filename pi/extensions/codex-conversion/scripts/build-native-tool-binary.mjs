@@ -12,9 +12,9 @@ const platformByTarget = {
 	"x86_64-pc-windows-msvc": "win32-x64",
 };
 
-const packageName = process.argv[2] ?? "codex-view-image";
-const binName = process.argv[3] ?? "view_image";
-const toolDirs = { exec_bridge: "exec", view_image: "view-image" };
+const packageName = process.argv[2] ?? "codex-exec-shim";
+const binName = process.argv[3] ?? "exec_bridge";
+const toolDirs = { exec_bridge: "exec" };
 const sourceRoot = resolve(process.env.CODEX_TOOLS_SOURCE_DIR ?? "src/tools");
 const rustTarget = process.env.RUST_TARGET?.trim() || undefined;
 const platformArch = rustTarget

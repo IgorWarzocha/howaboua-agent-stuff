@@ -15,6 +15,5 @@
 Before upstream-derived edits: pin vs `~/Frameworks/codex` HEAD + path history. Reference only, no automatic upgrade. Keep Pi adaptations; provenance for adopted code only. Paths relative to `~/Frameworks/codex/codex-rs/`:
 
 - `apply-patch/src/`: TypeScript translation in `shared/codex-conversion/patch/`, used by both hosts. Pin and changes: its `LICENSE.md`. Each host supplies a `PatchEnvironment`.
-- `utils/image/src/` and `utils/cache/src/`: shared pin `src/tools/rust/crates/codex-utils-image/UPSTREAM`. `src/tools/view-image/rust/main.rs`: Pi wrapper.
 - `utils/pty/src/`: `src/tools/rust/crates/codex-utils-pty/UPSTREAM`. Shell adapts `exec-server/src/local_process.rs`, pin `src/tools/exec/rust/UPSTREAM`; not a copied server.
 - `vendor/tree-sitter-bash/`: WASM from the npm tarball pinned in `UPSTREAM`. No native install hook.

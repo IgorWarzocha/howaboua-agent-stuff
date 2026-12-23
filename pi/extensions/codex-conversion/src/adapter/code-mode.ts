@@ -294,8 +294,6 @@ function createNestedTools(
 		tools.push(
 			toNestedTool(
 				createViewImageTool({
-					customRustBinariesDir:
-						runtime.state.config.tools.customRustBinariesDir,
 					describeForTextModels: describeImagesForTextModels,
 					promptSnippet: false,
 					customRendering: runtime.state.config.ui.toolRenaming,

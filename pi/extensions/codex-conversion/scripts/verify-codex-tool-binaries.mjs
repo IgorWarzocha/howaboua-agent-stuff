@@ -10,10 +10,7 @@ const platforms = [
 	"win32-x64",
 	"win32-arm64",
 ];
-const tools = [
-	{ dir: "exec", unix: "exec_bridge", win: "exec_bridge.exe" },
-	{ dir: "view-image", unix: "view_image", win: "view_image.exe" },
-];
+const tools = [{ dir: "exec", unix: "exec_bridge", win: "exec_bridge.exe" }];
 
 const missing = [];
 const notExecutable = [];

@@ -8,16 +8,6 @@ const tools = [
 		binName: "exec_bridge",
 		roots: ["src/tools/exec/rust/", "src/tools/rust/crates/codex-utils-pty/"],
 	},
-	{
-		key: "view-image",
-		packageName: "codex-view-image",
-		binName: "view_image",
-		roots: [
-			"src/tools/view-image/rust/",
-			"src/tools/rust/crates/codex-utils-cache/",
-			"src/tools/rust/crates/codex-utils-image/",
-		],
-	},
 ];
 
 const allTargetKeys = new Set(tools.map((tool) => tool.key));

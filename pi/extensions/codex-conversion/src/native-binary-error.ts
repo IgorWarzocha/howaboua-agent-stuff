@@ -13,7 +13,7 @@ function errorCode(error: unknown): string | undefined {
 	return typeof error.code === "string" ? error.code : undefined;
 }
 
-export function nativeBinaryRecoveryMessage(
+function nativeBinaryRecoveryMessage(
 	helper: string,
 	error: unknown,
 	options: {

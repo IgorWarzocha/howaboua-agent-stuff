@@ -9,7 +9,7 @@
 - Cells can’t import npm packages, use Node APIs or check types, as TS Notebook could. The agent uses its tools for that.
 - The normal system prompt is gone and so is the **Compact system prompt** setting. Everyone gets the compact one. Your own system prompt stays.
 - Auto reasoning and a time reminder every 60 minutes are now on if you never set them. Turn them off in `/pcc`.
-- A custom `apply_patch` in `tools.customRustBinariesDir` is no longer used. Other custom helpers still are.
+- Custom `apply_patch` and `view_image` programs in `tools.customRustBinariesDir` are no longer used. `exec_bridge` still is.
 
 **FEATURES**
 
@@ -17,7 +17,8 @@
 - `/pcc recommended` shows what differs from the recommended settings and applies it if you agree.
 - Collapsed results show up to five rows of output.
 - Syntax errors in a cell show the line, the column and the character.
-- `apply_patch` accepts numbered hunk headers such as `@@ -5,6 +5,7 @@`. It no longer needs a bundled program, so it works on every platform Pi runs on and the package is smaller.
+- `apply_patch` accepts numbered hunk headers such as `@@ -5,6 +5,7 @@`.
+- `apply_patch` and `view_image` no longer need bundled programs, which makes the package much smaller. `view_image` also opens BMP files.
 
 **FIXES**
 

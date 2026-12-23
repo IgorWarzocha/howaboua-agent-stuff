@@ -97,7 +97,7 @@ jobs:
         shell: bash
         run: |
           for platform in ${{ matrix.platforms || matrix.platform_arch }}; do
-            for tool in view-image exec; do
+            for tool in exec; do
               mkdir -p "tool-artifact/$tool/bin"
               cp -R "pi/extensions/codex-conversion/src/tools/$tool/bin/$platform" "tool-artifact/$tool/bin/"
             done

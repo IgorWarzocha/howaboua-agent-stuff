@@ -1,17 +1,9 @@
-import {
-	type AgentToolResult,
-	type ToolDefinition,
-} from "@earendil-works/pi-coding-agent";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { obj, str } from "@earendil-works/pi-schema";
 import { Text } from "@earendil-works/pi-tui";
-import { getBundledToolBinaryPath } from "../native/binary.ts";
-import {
-	imageContentFromViewImageOutput,
-	imageContentsFromViewImageDetails,
-	type ViewImageContent,
-} from "./output.ts";
+import { readImageFile } from "./image-file.ts";
+import { imageContentsFromViewImageDetails } from "./output.ts";
 import { renderTextWithImages } from "../../ui/tool-rendering/media.ts";
-import { runBundledTool } from "../native/runner.ts";
 import { renderCodexToolCell } from "../../ui/tool-rendering/codex-tool-cell.ts";
 import { supportsViewImageInputs } from "../../adapter/prompt/model-support.ts";
 import type { DescribeImage } from "./description.ts";
@@ -23,7 +15,6 @@ interface ViewImageParams {
 }
 
 interface CreateViewImageToolOptions {
-	customRustBinariesDir?: string | undefined;
 	describeForTextModels?: DescribeImage | undefined;
 	customRendering?: boolean | undefined;
 	promptSnippet?: boolean | undefined;
@@ -79,58 +70,6 @@ function prepareViewImageArguments(args: unknown): Record<string, unknown> {
 	return prepared;
 }
 
-async function loadViewImageContent(
-	params: ViewImageParams,
-	cwd: string,
-	signal: AbortSignal | undefined,
-	customRustBinariesDir?: string | undefined,
-): Promise<ViewImageContent> {
-	const binary = getBundledToolBinaryPath(
-		"view_image",
-		{},
-		customRustBinariesDir,
-	);
-	if (!binary) {
-		throw new Error(
-			`view_image is unavailable on ${process.platform}-${process.arch}. Ask the user to repair the installation. Other tools remain available.`,
-		);
-	}
-	const child = await runBundledTool({
-		binary,
-		args: [JSON.stringify(params)],
-		cwd,
-		signal,
-		label: "view_image",
-	});
-	if (child.status !== 0) {
-		throw new Error(
-			(child.stderr || child.stdout || "view_image failed").trim(),
-		);
-	}
-	const imageContent = imageContentFromViewImageOutput(child.stdout);
-	if (!imageContent) {
-		throw new Error(
-			"view_image expected an image file. Use exec_command for text files",
-		);
-	}
-	return imageContent;
-}
-
-async function executeViewImage(
-	params: ViewImageParams,
-	cwd: string,
-	signal: AbortSignal | undefined,
-	customRustBinariesDir?: string | undefined,
-): Promise<AgentToolResult<unknown>> {
-	const imageContent = await loadViewImageContent(
-		params,
-		cwd,
-		signal,
-		customRustBinariesDir,
-	);
-	return { content: [imageContent], details: { viewImage: true } };
-}
-
 export function createViewImageTool(
 	options: CreateViewImageToolOptions = {},
 ): ToolDefinition<ViewImageParameters> {
@@ -148,12 +87,7 @@ export function createViewImageTool(
 			if (!supportsViewImageInputs(ctx.model)) {
 				const describe = options.describeForTextModels;
 				if (!describe) throw new Error(VIEW_IMAGE_UNSUPPORTED_MESSAGE);
-				const image = await loadViewImageContent(
-					typedParams,
-					ctx.cwd,
-					signal,
-					options.customRustBinariesDir,
-				);
+				const image = await readImageFile(typedParams.path, ctx.cwd, signal);
 				const result = await describe(image, ctx, signal);
 				if ("error" in result)
 					return {
@@ -175,12 +109,8 @@ export function createViewImageTool(
 					},
 				};
 			}
-			return executeViewImage(
-				typedParams,
-				ctx.cwd,
-				signal,
-				options.customRustBinariesDir,
-			);
+			const image = await readImageFile(typedParams.path, ctx.cwd, signal);
+			return { content: [image], details: { viewImage: true } };
 		},
 		...(options.customRendering === false
 			? {}
