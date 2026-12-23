@@ -1,14 +1,14 @@
-# pi-codex-provider
+# Pi Codex Provider
 
-Faster cached Codex turns, native encrypted compaction, quota tracking, and OpenAI controls in Pi. Pi keeps its own tools and prompts. [Pi Codex Conversion](../codex-conversion) is optional if you also want Codex-shaped tools, prompts, and execution modes.
-
-## Install
+Codex models with the things Codex does and Pi doesn't: faster turns, encrypted compaction, Persistent mode, and a look at what's left of your limits. Pi keeps its own tools and prompts.
 
 ```bash
 pi install npm:@howaboua/pi-codex-provider
 ```
 
-Requires the latest Pi release and Node.js 22.19 or newer. Select an OpenAI Codex model in Pi and open `/openai-codex` for settings. Uses Pi's existing Codex login.
+You need the latest Pi and Node.js 22.19 or newer. Pick an OpenAI Codex model and open `/openai-codex`. It uses the login you already have. Add [Pi Codex Conversion](../codex-conversion) if you also want Codex's tools.
+
+New installs start with the settings I recommend. Run `/openai-codex recommended` to go back to them. It shows what would change and asks first.
 
 For audio, select **GPT-6.3 Astra**. To record a message from your computer or phone, turn on **Native Audio Dictation** in [Pi Live Voice](../live-voice#send-a-recording-to-astra). To ask Astra to listen to an existing file by path, install [Pi Codex Conversion](../codex-conversion).
 
@@ -28,12 +28,13 @@ The choice follows the current session branch through compaction and resume. Oth
 
 ## OpenAI controls
 
+- **Intelligent prewarming:** prepares your next turn before you send it. On by default.
 - **Fast Mode:** choose off, priority processing, or Ultrafast independently for Astra, Sol, Terra, and Luna. GPT-6.3 Astra uses priority processing when you select Ultrafast. Availability depends on the model and account.
 - **Daybreak:** use your Codex account's Daybreak access without changing the selected model. Requests stop when support cannot be confirmed. See [OpenAI's Daybreak guide](https://developers.openai.com/api/docs/guides/daybreak).
 - **Verbosity:** set the preferred detail of answers without changing reasoning effort. Outside Codex, **Verbosity outside Codex** applies it to preferred GPT models, all OpenAI Responses models, or selected models only. It inherits your former combined setting independently of the toolkit's scope.
 - **Responses Lite (custom routes):** use OpenAI's lighter Responses request format on custom endpoints with **Codex features (this model)** enabled.
 
-Choose **Global** or **This project** to edit settings for that scope. Changes are saved to `pi-codex-provider.json` in your Pi agent directory or the trusted project's `.pi/` directory. Within a scope the new file overrides legacy values. Trusted project settings override global settings. Provider changes do not edit the toolkit's file.
+Choose **Global** or **This project** to edit settings for that scope. Changes are saved to `pi-codex-provider.json` in your Pi agent directory or the trusted project's `.pi/` directory. Within a scope the new file overrides legacy values. Trusted project settings override global settings.
 
 ## Context management
 
@@ -45,9 +46,7 @@ Choose under `/openai-codex context`:
 | **Codex V2**   | An encrypted OpenAI checkpoint and recent user messages.             |
 | **Both**       | The checkpoint plus a readable summary, at extra summarisation cost. |
 
-**Kept user messages** sets a budget of 8k, 16k, 32k or 64k tokens for recent user messages kept verbatim alongside an encrypted checkpoint. The default is 64k. This is not the total context limit.
-
-If an extension adds temporary messages in `context_with_system`, load it before Pi Codex Conversion (or before Pi Codex Provider when using the provider alone). Once Pi converts those messages to user text, the provider can no longer distinguish them from your own messages and may need to reconstruct the compaction input.
+**Kept user messages** sets a budget of 8k, 16k, 32k or 64k tokens for recent user messages kept verbatim alongside an encrypted checkpoint. The default is 16k. This is not the total context limit.
 
 **Model context windows** lets you override local context window sizes for Codex models in Pi's `models.json` (saved globally).
 

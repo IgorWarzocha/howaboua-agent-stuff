@@ -6,7 +6,7 @@ Talk to Pi or dictate text into the Roam composer. Open Roam over HTTPS or on lo
 pi-roam plugin install npm:@howaboua/pi-roam-live-voice
 ~~~
 
-Open **Settings → Global → Live Voice** to choose a provider, set the **Voice system prompt** and configure conversation summaries. Changes apply to everyone using these settings on their next call or dictation. If you used the earlier personal preferences, re-enter any custom settings here.
+Open **Settings → Global → Live Voice** to choose a provider, set the **Voice system prompt** and configure conversation summaries. Changes apply to everyone using these settings on their next call or dictation.
 
 | Provider | Calls | Dictation |
 | --- | --- | --- |
@@ -42,26 +42,8 @@ Select the microphone, speak, then select the checkmark to finish. Or hold **Ctr
 
 Finishing inserts text without sending the draft. **Cancel** discards the recording. Dictation does not share conversation history or the existing draft. With Gemini you can enable **Smart dictation** for cleanup or add a custom vocabulary for names and phrases.
 
-The browser replaces the terminal extension’s audio helpers and LAN remote. Turn on **Dictate recordings** to let GPT-6.3 Astra hear you instead of reading a transcript. It needs [Howaboua Codex](../codex-provider). Dictation then adds a recording to your draft, with any text you type around it. Other models still get text. Recordings stay with the session and expire after 7 days unless you change **Keep recordings (days)**. Calls don’t send your voice to Astra.
+Turn on **Dictate recordings** to let GPT-6.3 Astra hear you instead of reading a transcript. It needs [Howaboua Codex](../codex-provider). Dictation then adds a recording to your draft, with any text you type around it. Other models still get text. Recordings stay with the session and expire after 7 days unless you change **Keep recordings (days)**. Calls don’t send your voice to Astra.
 
 ## Add voice tools
 
-A plugin can give the voice assistant functions it runs itself, without asking Pi. They work on OpenAI Realtime, Grok and Gemini calls. Codex Live and GPT Live don’t take functions.
-
-~~~ts
-import { voiceTool, VoiceTools } from "@howaboua/pi-roam-live-voice/contract";
-
-contribute(host, myPlugin.id("voice-tools"), (part) => {
-	part.contribute(VoiceTools, [
-		voiceTool({
-			name: "clock",
-			description: "The time in a zone, such as Europe/London",
-			parameters: obj({ zone: str() }),
-			execute: ({ zone }) =>
-				new Date().toLocaleTimeString("en-GB", { timeZone: zone }),
-		}),
-	]);
-});
-~~~
-
-`execute` also gets the session, conversation, person and a `signal` that ends with the call. Set `providers` to offer a tool on some providers only. Changes apply to the next call.
+A plugin can give the voice assistant functions of its own. See the [API guide](../../../docs/extension-apis.md#pi-roam-plugins).

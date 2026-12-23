@@ -1,6 +1,8 @@
 # Pi Pet
 
-Pi Pet turns [Pi Live Voice](../live-voice) into an animated companion. Its bundled Clawa miniapp receives Pi activity, prompts, final replies, and realtime voice through Pi Live Voice's existing browser SDK; Pi Pet contributes only pet rendering, reactions, assets, and an optional transparent Electron shell.
+Clawa sits on your screen while your agent works. She types when it types, frets when something fails, and settles down when it’s done. Talk to her and she passes it on to Pi.
+
+She lives in a browser tab, on your phone, or on your desktop in a see-through window. She needs [Pi Live Voice](../live-voice).
 
 ![Clawa running in a Pi Pet window.](docs/pi-pet.png)
 

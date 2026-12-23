@@ -4,9 +4,9 @@
 
 Notes owns its four tools, local/server storage selection, family sharing, checkpoint policy and context windows. Pi Codex Conversion (PCC) and Pi Codex Provider are optional. Without Notes, the provider supplies native compaction without Notes tools.
 
-Code Mode advertise Notes and History through PCC's public `code-mode` export. Call `tools.notes()` or `tools.history()` to see their actions and arguments. `new_context` is a sequential model-only tool and is not advertised in nested discovery. Freshness uses persisted Notes receipts and completed tool outcomes, including nested-call evidence through exec and wait.
+Cells get Notes and History through PCC's public `code-mode` export. Call `tools.notes()` or `tools.history()` to see their actions and arguments. `new_context` is a sequential model-only tool and is not advertised in nested discovery. Freshness uses persisted Notes receipts and completed tool outcomes, including nested-call evidence through exec and wait.
 
-Notes declares Pi's `outputSchema` and returns its canonical payload as `structuredContent`. Pi's built-in codemode, Code Mode receive the same object without parsing display text. Native model-facing text remains unchanged. Shared reads preserve structured paths and availability warnings.
+Notes declares Pi's `outputSchema` and returns its canonical payload as `structuredContent`. Pi's built-in codemode and PCC's cells receive the same object without parsing display text. Native model-facing text remains unchanged. Shared reads preserve structured paths and availability warnings.
 
 PCC's public `developer-messages` export annotates returned kickoff messages. Pi Codex Provider delivers them in the developer role on supported routes. Notes does not send them during preparation. Other routes retain ordinary Pi custom messages. Context projection remains active for saved retirement boundaries even when Notes is disabled for the selected model.
 

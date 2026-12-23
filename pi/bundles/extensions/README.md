@@ -12,15 +12,15 @@ pi install npm:@howaboua/pi-extensions
 
 - `pi-agent-comms`: notes that survive a fresh context, searchable history and a shared board for agents
 - `pi-ask`: interactive decisions, review triage, human handoffs, and optional `/fold` and `/grill` prompts
-- `pi-better-skills-tool`: progressive skill discovery in normal Pi and Code Mode
-- `pi-github-watch`: opt-in notifications for GitHub issue and pull request comments
+- `pi-better-skills-tool`: finds skills by category instead of listing them all in the prompt
+- `pi-github-watch`: wakes the agent for pull request feedback, issue replies and finished Actions runs
 - `pi-gpt-switcher`: `/sol`, `/terra`, `/luna` and `/astra` shortcuts for Codex models with configurable reasoning defaults
 - `pi-reactions`: configurable reactions to Pi replies
 - `pi-shepherdr`: Herdr-native multi-agent orchestration
 - `pi-subdir-agents`: nested `AGENTS.md` guidance
 - `pi-suggestions`: next-prompt drafts
 - `pi-unicode-charts`: terminal-native Unicode charts for Pi Markdown
-- `pi-live-voice`: unified realtime voice (OpenAI and Grok), dictation, custom voice tools, and LAN remote control for Pi
+- `pi-live-voice`: voice calls and dictation with OpenAI, Grok or Gemini, and a remote for your phone
 
 Shepherdr requires Herdr Core and Pi running in a Core terminal. See the [Shepherdr installation guide](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/pi/extensions/shepherdr#install).
 

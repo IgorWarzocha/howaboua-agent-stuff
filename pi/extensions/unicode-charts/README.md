@@ -1,7 +1,6 @@
-# @howaboua/pi-unicode-charts
+# Pi Unicode Charts
 
-Terminal-native Unicode charts for Pi Markdown. No browser, image, Python, or
-raster dependencies.
+Charts in your terminal, drawn with text. Ask the agent to chart something and it just appears in the chat.
 
 ## Install
 

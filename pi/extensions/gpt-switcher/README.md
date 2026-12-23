@@ -1,6 +1,10 @@
-# @howaboua/pi-gpt-switcher
+# Pi GPT Switcher
 
-Pi extension adding quick model commands:
+Switch GPT models with one word.
+
+```bash
+pi install npm:@howaboua/pi-gpt-switcher
+```
 
 | Command              | Model                        |
 | -------------------- | ---------------------------- |
@@ -35,19 +39,7 @@ your provider; this setting changes Pi's budget, not the provider's capacity.
 
 Existing context and reasoning settings are preserved. Edit existing context windows to adopt the new defaults. Omitted shortcuts use their shipped defaults, and unknown entries are ignored.
 
-## Install
-
-```bash
-pi install npm:@howaboua/pi-gpt-switcher
-```
-
-Try it for one session:
-
-```bash
-pi -e npm:@howaboua/pi-gpt-switcher
-```
-
-## How it works
+## Good to know
 
 The commands use Pi's model registry and normal provider authentication. If a
 custom Codex catalogue omits a model, its shortcut reports it as unavailable
@@ -57,11 +49,3 @@ The shortcuts work with Pi's built-in Codex provider. For local audio files on A
 
 Pi clamps the requested reasoning level automatically if the selected model
 supports fewer levels.
-
-## Local development
-
-Load the checkout directly:
-
-```sh
-pi -e ./index.ts
-```

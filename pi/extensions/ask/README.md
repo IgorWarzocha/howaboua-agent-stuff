@@ -1,38 +1,22 @@
-# @howaboua/pi-ask
+# Pi Ask
 
-Adds one agent-callable `ask` tool for human input. It handles free-text prompts, batched choices, review dispositions, and user-only handoffs without making the agent dump a report into chat first.
-
-## Install
-
-Requires the latest Pi release and Node.js 22.19 or newer.
+Lets the agent ask you proper questions instead of burying them in a wall of text.
 
 ```bash
 pi install npm:@howaboua/pi-ask
 ```
 
-Try it for one session:
-
-```bash
-pi -e npm:@howaboua/pi-ask
-```
-
-When [Pi Codex](https://www.npmjs.com/package/@howaboua/pi-codex-conversion) 5.3.0 or newer is installed too, `ask` loads on demand in Code Mode as `await tools.ask({ prompts, delivery?, handoff? })`.
+You need the latest Pi and Node.js 22.19 or newer. It's part of `pi-extensions` and `pi-stuff`.
 
 ## How it behaves
 
-The agent can present several independently decidable prompts in one tabbed panel. Each prompt supports a short title, supporting evidence, one or more choices, free text, and an optional comment. Review findings become one prompt each, so you can fix, defer, or reject them without translating a wall of prose back into instructions.
+Several questions come in one panel, a tab each. Pick an answer, pick several, write your own or add a comment. **Other/rephrase** without any text asks the agent to put the question another way.
 
-Each prompt needs a nonblank title. Give choices distinct nonblank labels and leave `Other/rephrase` to Ask. Answer every prompt with a choice, a written response, a rephrase request or a comment.
-
-Questions wait for your response by default. When the agent can continue useful reversible work, it can use `delivery: "steer"` instead. The tool then returns immediately, keeps the same panel open, and delivers your eventual response as steering at the next safe boundary. An active Pi Codex Responses adapter sends the answer with the developer role; other setups receive an ordinary user steering message. Pending steering questions survive session reloads.
+The agent waits for you, or carries on with something harmless and picks up your answers when they come. Questions survive a reload.
 
 For work only you can complete, such as sign-in, authorization, hardware access, or another manual step, the agent can open a handoff and wait until you mark it done or unable to complete.
 
-When Pi runs inside Herdr with its Pi integration installed, only a waiting ask marks the pane as blocked. A steering ask remains pending while the agent continues.
-
-With Shepherdr, supervising agents receive the question, choices and a ready-to-fill reply. Replying completes the same panel. Ordinary agent messages do not answer it, and pending questions remain visible in later reports. Human handoffs still require your action and confirmation.
-
-`Other/rephrase` is always available. Submit it blank when the prompt needs to be rephrased, split, or followed up instead of answered as written.
+With [Shepherdr](../shepherdr), the agent in charge sees a worker's question and may answer it. It can't confirm a step you were asked to do yourself.
 
 ## Prompt commands
 
@@ -64,4 +48,3 @@ Configure the corresponding `tui.select.*`, `tui.editor.cursorLeft`,
 `tui.editor.cursorRight`, and `tui.input.*` actions in Pi's
 `keybindings.json`.
 
-The tool requires Pi's interactive TUI or RPC UI. It returns dismissal as a distinct result so the agent can stop asking rather than guessing.

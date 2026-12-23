@@ -10,7 +10,7 @@ Compare the active code paths, not just the settings screens. For each differenc
 - [ ] **Nested AGENTS.md:** compare discovery triggers, deduplication, edits, branch changes and notices.
 - [ ] **Ask:** compare prompt validation, wait and steer delivery, handoffs and reply visibility. Verify blank Other/rephrase and default handoff choices in Inbox.
 - [ ] **Skills:** verify native mentions, fresh-window guidance, custom roots and new-skill notices in a live session. Compare with Pi-loaded skills as well as directory discovery.
-- [ ] **Web:** verify live Codex OAuth, follow-up references, cancellation and source cards in Code and Notebook. Compare native and Howaboua Codex accounts.
+- [ ] **Web:** verify live Codex OAuth, follow-up references, cancellation and source cards in cells. Compare native and Howaboua Codex accounts.
 - [ ] **Imagegen:** verify generated previews, saved paths and recent-image edits on both billing routes before claiming live parity.
 
 - [ ] **Browser:** verify popup ownership and background screenshots in Chrome. Compare automatic CDP discovery, launch defaults and remote Node selection with Roam Machines.
@@ -33,14 +33,14 @@ Compare the active code paths, not just the settings screens. For each differenc
 
 ## Remaining feature gaps from the settings audit
 
-- **PCC:** command-backed TOML tools, Notebook startup profiles, heap and output limits, saved previews for text-only models and shell controls outside the conversation.
+- **PCC:** command-backed TOML tools, heap and output limits, saved previews for text-only models and shell controls outside the conversation.
 - **Comms:** session pruning, generated Board summaries, consolidation, cross-board search and viewer or archive workflows.
 - **Codex Provider:** context window overrides, historical usage and backfill, reasoning changes during WebSocket continuation, bulk Fast mode and full versus delta diagnostics.
 - **Web Run and Imagegen:** check provider-specific aliases and renamed transports. **Nested AGENTS.md:** compare trace limits and notice behaviour when guidance cannot be read.
 
 ## Options lost when plugins moved from pi-durable-components
 
-Found by comparing settings and text, not by running both versions. Some may have been cut on purpose, so check with Igor before restoring one.
+Found by comparing settings and text, not by running both versions. Some may have been cut on purpose, so ask before restoring one.
 
 - [ ] **Grok Tools:** let the agent look back at images it generated. Restore first.
 - [ ] **Live Voice:** type into a call. Restore first.

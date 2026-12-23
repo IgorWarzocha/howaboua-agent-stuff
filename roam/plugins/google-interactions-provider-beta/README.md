@@ -1,5 +1,11 @@
 # Howaboua Google
 
+Gemini with updates between turns that keep its prompt cache, and a model that looks at your original files.
+
+```sh
+pi-roam plugin install npm:@howaboua/pi-roam-google-interactions-provider-beta
+```
+
 Add **Howaboua Google** under model providers in Roam. Enter a Google AI Studio API key, then select a Gemini model from this provider. Roam stores the sign-in in its Secrets vault. Existing Google and Vertex AI providers stay separate.
 
 Gemini Helium and Gemini 4 Hydrogen, Neon and Carbon use Google Interactions. They support system updates between turns. Other AI Studio models use Pi’s standard GenerateContent API. Interactions replays the conversation with `store: false`. Server-side Google Search is off to preserve prompt caching.

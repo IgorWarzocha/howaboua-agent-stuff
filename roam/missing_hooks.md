@@ -1,4 +1,6 @@
-# Roam parity gaps and missing hooks
+# What’s different in Roam
+
+Where the Roam plugins differ from the [terminal extensions](../docs/pi.md), and what Roam would need to close the gap.
 
 ## GitHub Watch: developer messages
 
@@ -10,7 +12,7 @@ Roam attributes updates to the plugin through `<sender kind="plugin">`. The TUI 
 - **Luna Reserve.** An allowance may appear in usage. Switching requires backend authorization, a private conversation-only model override and safe restoration. Roam requires a listed model, and changing the main conversation’s selection also changes the session default. The failure hook can observe a failure but cannot redirect the request. Roam does not switch to Reserve or spend a reset credit as a substitute.
 - **Usage.** The conversation ledger groups models under `openai-codex` across Direct and subscription routes and all accounts sharing that ID. It cannot separate accounts. Estimated costs are not subscription charges. Account limits and expiring reset credits come from a separate subscription check.
 - **Persistent mode** uses the main conversation’s composer, not a slash command. It does not switch models or lock roles. The working budget guides an active turn. A final answer ends it.
-- **Auto-redeem resets** is opt-in and runs on the Roam server. It checks for new credits every 15 minutes instead of relying on terminal usage events. No system job runs while the server is stopped. Credits can expire during downtime. An interrupted redemption is not retried automatically.
+- **Auto-redeem resets** is on by default and runs on the Roam server. It checks for new credits every 15 minutes instead of relying on terminal usage events. No system job runs while the server is stopped. Credits can expire during downtime. An interrupted redemption is not retried automatically.
 - **Codex diagnostics** appear in the **Codex log** side pane. Download up to 100 recent records per conversation. The worker keeps them in memory, so restarting it clears the log.
 
 ## Provider: custom routes
@@ -42,14 +44,14 @@ Two differences: a Roam server never closes, so Astra, Sol and Terra refreshes s
 
 ## Comms: rollover, sharing and activation
 
-- **New context.** Conversation carries dialogue from the checkpoint round. Full also carries completed tool groups. Both use bounded text excerpts. Images, attachments and native tool messages are not replayed. The original transcript remains available. Exact replay needs a handoff that accepts native message groups and attachment references.
+- **New context.** The tail keeps real messages and attachments in order, as in the TUI. `new_context` starts without one.
 - **Rollover controls.** Roam maps the old `newWindowRequests: "pi-limits"` setting to Off. **Normal compaction** controls manual and threshold summaries, not `new_context`. Idle rollover uses a timer after an answered run with a fresh checkpoint. It can run before the next input, unlike the TUI’s input-time check.
-- **Sharing.** Notes are local by default. Enable **Share subagent context** to let the main agent and active named subagents read each other’s Notes and history. Writes remain local. Roam has no remote Notes backend or remote session lookup.
+- **Sharing.** Notes are local. With **Share subagent context** on, as it is by default, the main agent and active named subagents read each other’s Notes and history. Writes remain local. Roam has no remote Notes backend or remote session lookup.
 - **History.** Ranked search returns up to 20 hits from before the current window. A role or tool filter, a peer search or a conversation without a previous window uses paged literal search instead. Lists are newest first, so there is no `recent_first`. Use `before` with an item ID instead of the TUI’s window listing.
 - **Board.** Each session has one board, so there is no `board` argument or list of boards. Busy subscribers receive previews before the next model request. If that run ends first, the next run gets the queued thread IDs. Roam does not scan all past subscriptions for unread posts.
 - **Activation.** Roam does not implement the TUI's Notes model whitelist, role switching or Pi-specific eligibility checks. These are product differences, not established hook limitations.
 
-## Comms: nested `new_context` in Code and Notebook
+## Comms: `new_context` from a cell
 
 `tools.new_context()` works inside a PCC cell on both hosts but is not listed there. Durable drops a nested call's `control`, so Comms returns the handoff in the result's `details`. PCC ends the cell and hands off from its own `exec` or `wait` call. The cell's pending calls finish first. With `resume: false` the cell continues and the rollover waits for the final answer.
 
@@ -62,7 +64,7 @@ Roam's native Code Mode cannot pass a handoff on. Comms refuses the call there a
 - **Voice:** Live Voice speaks Ask’s wait and handoff notices. The TUI Browser’s voice-only setting controls startup, not spoken notices.
 
 - **PCC model scope:** prompt sections and the tool catalogue receive the provider type and model ID, but not the model API. If Automatic misses a third-party provider, add a `provider/modelId` override.
-- **PCC:** Roam controls the Steps display. Inside Code and Notebook, PCC runs shell commands directly. A host tool hook sees the cell, not a separate shell invocation. Command metadata after execution supports discovery, not pre-execution approval.
+- **PCC:** Roam controls the Steps display. Inside a cell, PCC runs shell commands directly. Roam’s tool hooks see the cell, not the command. Plugins that need to approve commands contribute to `PccShellChecks`, as Guardian does.
 - **Ask:** `/grill` and `/fold` appear in composer completions when enabled. Replies use Inbox rather than TUI panels, Herdr blocking or Shepherdr. The main agent can list pending subagent questions and answer them through Ask. Only a person can confirm a handoff.
 - **Skills:** discovery uses the conversation environment, not Pi's loaded package catalog and filters. PCC takes a command object rather than a bare string.
 - **Browser:** screenshots return JPEG images in the tool result. The TUI saves PNG files.

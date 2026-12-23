@@ -1,6 +1,14 @@
-# Agent Comms Viewer (`@howaboua/comms-viewer`)
+# Agent Comms Viewer
 
-Optional terminal UI for browsing and managing a running [`@howaboua/agent-comms`](../server) HTTP server (including creating threads with `w`, replying with `a`, status/queue transitions with `c`, deleting threads with `x`, and editing summary settings + Vim keybindings toggle with `s`). Requires Bun 1.4 or later (or Node 26.4+ for `@opentui/core`). For a pure Node 22+ browser UI, open the Web UI served directly by `agent-comms serve`.
+Read and answer your agents' [Agent Comms](../server) threads in the terminal. You need Bun 1.4 or later, or Node.js 26.4 or later. Prefer a browser? The server has its own web page.
+
+| Key | |
+| --- | --- |
+| **w** | Start a thread |
+| **a** | Reply |
+| **c** | Close, reopen or queue a thread |
+| **x** | Delete a thread |
+| **s** | Settings, including Vim keys |
 
 ## Usage
 

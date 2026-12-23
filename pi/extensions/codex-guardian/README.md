@@ -1,50 +1,28 @@
 # Pi Codex Guardian
 
-Block pending Pi tool calls, approve them yourself or have a model check them, by your explicit rules. Rules cover shell commands or named tools, and can match the command or arguments with regexes. There are no default rules. Without configuration, every call passes through with no reviews or blocks. Native Pi and nested Code Mode calls use the same rules.
+Rules for what your agent may do on its own. Block a command or a tool, have the agent ask you first, or let a model check the call.
 
-Guardian turns on when installed. Reviews by Codex's own reviewer, the default, require the latest Pi release, ChatGPT OAuth sign-in, and a current parent response using the Codex Responses API at the canonical ChatGPT endpoint. Matching review calls are blocked on other models or unverified parent responses. Matching block and ask calls never contact the reviewer and need no Codex parent, and neither does a [reviewer you choose](#choose-the-reviewer). Unmatched calls need no parent. With rules loaded, Code Mode additionally require Pi Codex Conversion 3.0.46 or later.
-
-## Install
-
-```sh
+```bash
 pi install npm:@howaboua/pi-codex-guardian
 ```
 
-Add rules below, then start a new Pi session with a signed-in Codex model. For matching review calls, Guardian sends the selected parent instructions, transcript, tool declarations, and exact pending action to `codex-auto-review`. Installing alongside Conversion uses its currently registered provider automatically. Native Pi works without Conversion.
-
-Parent observation and credit requests run only while review rules are loaded and enabled. Block-only and empty policies do not request credits. Credit requests require the native ChatGPT subscription backend, stored subscription credentials, and canonical model and provider endpoints. Configured API-key handlers, runtime keys, custom authentication and legacy stream overrides do not qualify. Guardian reviewer requests never request parent credits. These checks follow the client-side eligibility contract; the backend's billing decision is not observable here.
-
-## Control
-
-```text
-/guardian status
-/guardian on
-/guardian off
-/guardian reload
-```
-
-The setting persists in the selected session branch. New sessions default to on. `/guardian` without arguments shows status. Only the user command changes the setting. Guardian adds no agent tool or standing prompt.
-
-Status shows loaded review and block counts, whether nested preflight is available, and the last completed verdict. Zero rules is explicitly reported as no reviews or blocks. Review token counts are not charges. Guardian billing eligibility and per-review cost have not been established, so this package makes no zero-cost claim.
+You need the latest Pi. There are no rules until you add one, so nothing changes at first.
 
 ## Rules
 
-Use either file:
-
-- Global: `~/.pi/agent/pi-codex-guardian.json`, respecting `PI_CODING_AGENT_DIR`.
-- Repo: `.pi/pi-codex-guardian.json` in the Pi session's working directory. Parent directories are not searched. Pi must trust the folder.
+Put them in `~/.pi/agent/pi-codex-guardian.json` for every project, or in `.pi/pi-codex-guardian.json` for one you trust. A project can only add rules, never loosen yours.
 
 ```json
 {
 	"rules": [
 		{
+			"pattern": "\\bgit push\\b",
+			"action": "ask"
+		},
+		{
 			"tool": "bash",
 			"args": { "command": "\\brm\\b.*-rf" },
 			"action": "review"
-		},
-		{
-			"pattern": "\\bgit push\\b",
-			"action": "ask"
 		},
 		{
 			"tool": "mcp__linear__*",
@@ -54,28 +32,26 @@ Use either file:
 }
 ```
 
-This example has the reviewer check native `bash` calls whose `command` matches, asks you before any shell command with `git push`, and blocks every tool whose name starts with `mcp__linear__`. These are text patterns, not shell parsing. They do not identify every equivalent command or interpret command safety.
+This asks you before any `git push`, has a model check `rm -rf` in `bash`, and blocks every Linear tool.
 
-- `tool` is a tool name. `*` in it stands for anything. Omit `tool` to cover shell commands, whichever tool runs them.
-- `pattern` is tested on the command, or on the whole input as JSON for other tools.
-- `action` is `block`, `ask` or `review`. `ask` shows you the exact call before it runs. Without a terminal to ask in, the call is blocked. So is one over 4,000 characters or 40 lines, which you couldn't check whole.
-- Omit `args`, or use `{}`, to match every call to that tool.
-- `args` keys are exact top-level argument properties. Values are JavaScript regex strings without flags or `/.../` delimiters. Matching uses substring search unless you add anchors.
-- Every argument predicate in a rule must match. Missing, inherited, and non-string arguments do not match. Values are never coerced to strings.
-- Any matching rule applies. `block` wins over `ask`, and `ask` over `review`, regardless of rule order. Unmatched calls pass through.
-- Global and trusted repo rules add together. Repo rules cannot remove global restrictions.
+- `tool`: a tool's name, with `*` for anything. Leave it out to cover shell commands, whichever tool runs them.
+- `pattern`: a regular expression for the command, or for the whole input of other tools.
+- `args`: regular expressions for single arguments. All of them have to match.
+- `action`: `block`, `ask` or `review`. If several rules match, the strictest wins.
 
-Rules see prepared tool arguments. Supported aliases such as nested `exec_command`'s `command` are resolved to `cmd` before matching.
+Run `/guardian reload` after a change. If a rules file is broken, everything is held back until you fix it. `/guardian status` says what's loaded, and `/guardian off` turns the rules off for this session.
 
-An unmatched `exec`, `wait`, or `notebook` wrapper does not trigger an outer review. Its nested calls still match their own rules. To review arbitrary wrapper source itself, add an explicit wrapper rule, such as `{ "tool": "exec", "action": "review" }`. Arbitrary wrapper code can perform effects without calling a nested tool.
+**Rules look at text.** `rm -rf` doesn't match `rm -r -f`, or a script that deletes files.
 
-Files load at session startup and through `/guardian reload`. Editing a file during a session does not change the active rules. Reload cancels pending matching and reviews. Invalid or unreadable configuration blocks actions while Guardian is on. Untrusted repo configuration is ignored. Revoking trust from loaded repo rules requires a reload before actions can continue. The former category configuration is not accepted.
+## When it asks you
 
-Each file is limited to 64 KiB and 256 rules. Each regex is limited to 4,096 characters. Regex predicates run in an isolated Node process with a 32 MiB heap limit and a one-second deadline including startup. Argument strings sent to that process are limited to 1 MiB total per call, counting repeated predicates. Timeout, cancellation, memory exhaustion, or matching failure blocks that action rather than hanging Pi or silently passing it. Invalid regex syntax is reported when loading the file. If Pi runs on Bun, Node must also be available on `PATH`. Missing Node is reported in `/guardian status`, with no unbounded matching fallback.
+You see the exact call and say yes or no, for that one call. Without a terminal to ask in, the call is blocked. So is one too long to show you whole.
 
 ## Choose the reviewer
 
-Add `reviewer` to the global file to have any model you're signed in to check calls instead of Codex's reviewer. It works with every chat model.
+At first, `review` uses Codex's own reviewer. That needs a ChatGPT sign-in and a chat on a Codex model. On other models the call is blocked.
+
+To use another model, for every chat, add it to the global file:
 
 ```json
 {
@@ -84,22 +60,18 @@ Add `reviewer` to the global file to have any model you're signed in to check ca
 }
 ```
 
-It reads your messages, the assistant's text and the pending call, not tool results. It allows the call, refuses it, or asks you when the evidence is unclear. You're also asked when it fails or doesn't answer within 45 seconds. A repo file can't set the reviewer. The limits below on context, size and Codex sign-in apply only to Codex's reviewer.
+It reads your messages, the agent's text and the call. It allows the call, refuses it, or asks you when it isn't sure or can't answer.
 
-## When an action is blocked
+Codex's reviewer also gets the agent's instructions and tool list. It can't look at images or audio, and gives up on very long chats. If it refuses after you switched models or resumed a session, ask the agent to try again.
 
-A denial, error, timeout, malformed assessment, changed action, or stale parent stops that pending execution. Reviews have a 30-second deadline including authentication, use SSE, and make at most one inference request with no retries or fallback model. The reviewer has no tools and never executes the candidate.
+Reviews use tokens. Whether Codex's own are free isn't clear, so don't count on it.
 
-For review rules, after installing, resuming, changing models, or navigating the session tree, request the action again so Guardian can observe a fresh parent response. If rules are loaded and nested preflight is unavailable, install or update Conversion before using Code Mode or Notebook Mode. Without rules, missing preflight does not block execution. `/guardian off` deliberately disables rules for the session branch.
+## Good to know
 
-Guardian preserves authorization and action text rather than truncating it. The complete review payload must fit within 96 KiB of UTF-8, or the parent model's smaller context limit. Image, audio, file, opaque checkpoint, and referenced-history context is not supported. Start a new text-only session with complete authorization when the context cannot be reviewed intact.
+- It covers Pi's tools, and what the agent runs in cells with [Pi Codex Conversion](../codex-conversion). It doesn't cover commands you type yourself, other extensions or programs already running.
+- It isn't a sandbox. A program that's allowed to run can do what it likes. For that, use [Pi Sandbox](../sandbox).
+- When in doubt it holds back. An error, a timeout or a changed call counts as a no.
+- If Pi runs on Bun, Node.js has to be on your `PATH`.
+- [Guardian for Pi Roam](../../../roam/plugins/guardian) has its own rules.
 
-## Boundaries
-
-Guardian is an approval layer, not an operating-system sandbox. It reviews Pi tool calls and supported Conversion preflight calls. It does not intercept user shell commands, arbitrary extension side effects, already-running processes, or direct filesystem and network access outside those boundaries. A reviewed wrapper is not a blanket authorization for later nested actions.
-
-Extensions remain trusted host code. Guardian captures the prepared parent request at Pi's provider hook. Later extensions that replace that payload or change admitted arguments are outside its guarantee. Session, tree, compaction, model, authorization, and shutdown changes cancel pending reviews. Old replies cannot authorize a changed action or context.
-
-Reviewer requests use the canonical ChatGPT Codex endpoint and identify as `codex_cli_rs` Guardian reviews, with a truthful adapter User-Agent and a separate review session. Headers and body metadata share the review's identity and actual Pi parent session. The body carries the genuine issuing parent response ID. Stale parent routing, feature, attestation, and tracing claims are not reused. Ordinary Pi identity headers remain unchanged.
-
-See the [protocol mapping](PROTOCOL.md) for the complete eligibility, header, environment, metadata, and body contract, including deliberate differences from the Codex runtime.
+[PROTOCOL.md](./PROTOCOL.md) describes how Codex's reviewer is called.

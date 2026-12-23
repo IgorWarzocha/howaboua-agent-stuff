@@ -1,8 +1,9 @@
-# Extension integration APIs
+# Building on these extensions
 
-Use the pieces you need. Agent Comms provides Board discussions and Notes continuity. Both work without Shepherdr; Notes works without Pi Codex Conversion (PCC). An orchestrator can connect those capabilities to its own agent lifecycle through the contracts below.
+For people building their own Pi extension or Pi Roam plugin, or having an agent build one. Take the pieces you need. None of it requires the rest of the collection.
 
-This guide covers extension-to-extension APIs: registration, ownership, identity, routing, lifecycle and results. It is for people building Pi extensions, including people using an agent to build one. It does not require adopting the whole package collection.
+- **In the terminal:** everything up to [Pi Roam plugins](#pi-roam-plugins). Agent Comms gives you boards and notes, Pi Codex Conversion (PCC) runs tools from cells, Shepherdr runs workers, Live Voice adds voice tools and pages.
+- **In Pi Roam:** see [Pi Roam plugins](#pi-roam-plugins).
 
 The examples are integration fragments, not a replacement orchestrator. Your extension still supplies its own process launch, authenticated transport and membership policy. Source links identify the exact TypeScript contracts. Package READMEs cover installation and user controls.
 
@@ -15,8 +16,9 @@ The examples are integration fragments, not a replacement orchestrator. Your ext
 | Local notes, history and context rollover | [Agent Comms Notes](../pi/extensions/agent-comms/docs/NOTES.md) | Nothing |
 | Shared notes | Agent Comms in the participants with Notes active | Notes context-sharing discovery, child binding and an authenticated family router |
 | A Pi tool usable from cells | A normal Pi tool, with PCC present | Usually no extra registration. Use the Code Mode API for custom behavior |
-| Separate Pi workers with saved-session reuse | [Shepherdr](../pi/extensions/shepherdr/README.md#worker-api) | A caller scope, worker keys, task request IDs and lifetime policy |
+| Separate Pi workers with saved-session reuse | [Shepherdr](../pi/extensions/shepherdr/docs/integration.md#worker-api) | A caller scope, worker keys, task request IDs and lifetime policy |
 | A local tool callable by realtime voice | [Pi Live Voice](../pi/extensions/live-voice/README.md) | A `VoiceToolDefinition` |
+| Web search from your own extension | [Codex Web Run](#web-search) | A query and a login the user already has |
 | A miniapp in Pi Live Voice's browser UI | [Pi Live Voice](../pi/extensions/live-voice/README.md) | A static app and a state/event provider |
 
 **Without Shepherdr does not mean without an orchestrator.** Board and Notes do not find arbitrary agents, launch processes, invent membership or authenticate another extension's transport. Shepherdr is one consumer of these APIs, not a required process manager.
@@ -31,7 +33,6 @@ flowchart LR
     Host -->|"agent relationships"| PCC["Pi Codex Conversion"]
     Board --> Archive["Board archive"]
     Notes --> Local["Local notes and Pi history"]
-    Notes --> Remote["Optional authenticated read-only lookup"]
 ```
 
 ## Public entry points
@@ -62,9 +63,11 @@ When switching to Agent Comms, update Shepherdr in controllers and workers toget
 | `pi-codex-conversion:background-shells:query:v1` / `changed:v1` | Read-only live running background shell count per native Pi session ID | [`shell-lifecycle.ts`](../pi/extensions/codex-conversion/src/extension/shell-lifecycle.ts) |
 | `@howaboua/pi-codex-provider/compaction` | The same compaction and projection protocol without the toolkit | [`compaction.ts`](../pi/extensions/codex-provider/src/compaction.ts) |
 | `@howaboua/pi-pulses/runner/v1` | Source-only detached-worker protocol, not an npm import | [`integration.ts`](../pi/extensions/pulses/integration.ts) |
-| `@howaboua/pi-live-voice/tools` | Register local voice tools (OpenAI Realtime and Grok) | [`tools.ts`](../pi/extensions/live-voice/src/tools.ts) |
+| `@howaboua/pi-live-voice/tools` | Register local voice tools (OpenAI Realtime, Grok and Gemini) | [`tools.ts`](../pi/extensions/live-voice/src/tools.ts) |
 | `@howaboua/pi-live-voice/realtime-voice` | Voice announcements | [`realtime-voice.ts`](../pi/extensions/live-voice/src/realtime-voice.ts) |
 | `@howaboua/pi-live-voice/remote-app` | Register a browser miniapp | [`remote-app.ts`](../pi/extensions/live-voice/src/remote-app.ts) |
+| `@howaboua/pi-live-voice/host-settings` | Read and change voice settings from outside Pi | [`host-settings.ts`](../pi/extensions/live-voice/src/host-settings.ts) |
+| `@howaboua/pi-shepherdr/worker-api` | Discover and run Shepherdr workers | [`worker-api.ts`](../pi/extensions/shepherdr/worker-api.ts) |
 | `@howaboua/pi-live-voice/lan-service` | Request the session's LAN service | [`lan-service.ts`](../pi/extensions/live-voice/src/lan-service.ts) |
 
 The Pi Live Voice root also exports its local voice tool, remote-app, LAN-service and realtime-announcement helpers. PCC's root has additional [tool and tool-selection helpers](#additional-pcc-root-exports).
@@ -183,9 +186,9 @@ Notes owns four Pi tools: `notes`, `history`, `new_context` and `get_context_rem
 
 Notes use virtual paths. Relative paths belong to the current agent. Cross-agent paths have the form `/<Pi-session-ID>/notes/<path>` and require an installed family-routing capability. `/root` remains an alias for the family root, not an arbitrary shared child.
 
-New writes stay local. `write_file` creates an authoritative replacement. `append_to_file` can create a local overlay on a remote base. Local data is stored in `<Pi agent directory>/notes-compaction/notes.sqlite`; saved session snapshots support resume, forks and branch navigation. Do not use direct SQLite writes as an integration API.
+New writes stay local. Local data is stored in `<Pi agent directory>/notes-compaction/notes.sqlite`; saved session snapshots support resume, forks and branch navigation. Do not use direct SQLite writes as an integration API.
 
-`history` reads the selected Pi branch. Remote history lookup is an optional additional source. A note window, Pi branch and remote archive are distinct objects.
+`history` reads the selected Pi branch. A note window and a Pi branch are distinct objects.
 
 Notes marks its empty native window checkpoint with `details["pi-notes-compaction/window-checkpoint"] === 1`. Its `firstKeptEntryId` is the committed window boundary; the checkpoint preserves the entries from that boundary onward rather than summarising them. Consumers may retain their prior state only when its required entries survive that cut.
 
@@ -230,27 +233,9 @@ Use this read-only projection when an isolated consumer, such as voice summarisa
 
 `trySummarizeNativeCompactionBranch(pi, request)` on the same export looks up the independent Pi Codex Provider. It returns `undefined` when the provider has not registered the summary service. Provider failures propagate.
 
-### Remote content and local authority
+### Local authority
 
-`CachedResponse` contains `query`, `bytes: Uint8Array`, `source`, `encoding`, `fetchedAt` in milliseconds and `coverage: "complete" | "partial" | "unknown"`. Coverage describes that response, not the whole archive. Persisted transport details use explicit `bytesBase64`, not JSON serialization of a typed array.
-
-Remote lookups are read-only. The reader preserves the original response bytes and authenticated account/backend provenance. Cached encrypted content is not a portable plaintext archive.
-
-```mermaid
-flowchart TD
-    Read["Read a virtual note path"] --> Local["Check the local owner"]
-    Local --> Replace{"Local replacement?"}
-    Replace -->|"yes"| Authoritative["Return authoritative local content"]
-    Replace -->|"no"| Lookup["Optional remote lookup or exact-query cache"]
-    Lookup --> Result["Return local overlay and remote coverage separately"]
-    Result --> Delivery{"Compatible protected delivery?"}
-    Delivery -->|"yes"| Protected["Project unchanged encrypted output on this call"]
-    Delivery -->|"no"| Limited["Keep local results and report remote unavailability"]
-```
-
-Local replacements supersede remote reads of the same path. An append overlay remains separately labelled because the reader cannot decrypt and merge an opaque remote base. Lists and searches may still contain old remote entries, so consumers must preserve local-authority labels.
-
-A cached result is valid for its recorded query and source. Do not expand an encrypted listing into searches that were never cached. In cells, JavaScript receives receipts for protected results while the model receives the corresponding current-call encrypted output. Do not unwrap that output or reuse a previous call ID.
+Notes and history come from local Pi storage, shared family sessions or, when the user chose it, their own Agent Comms server. There is no lookup in a provider's archive.
 
 The full provider adaptation contract is [PCC-INTEGRATION.md](../pi/extensions/agent-comms/PCC-INTEGRATION.md).
 
@@ -306,19 +291,18 @@ Read `connection.service` at the point of use. It is optional and can become ava
 | `protocol` | `1` |
 | `canCreateChild(ctx)` | Whether parental shared-context opt-in permits a new child |
 | `describe(ctx)` | `ContextAgentIdentity` or `undefined` |
-| `verify(ctx)` | Checks applicable Remote account compatibility |
+| `verify(ctx)` | Checks that the binding still holds |
 | `createChild(ctx, { threadId, routing? })` | A promise of `{ binding, adopt() }`; prepares a child identity |
 | `bind(ctx, binding, options?)` | Adopts an explicit family binding before child work; returns its identity |
-| `execute(ctx, request, signal?)` | Executes an admitted request at the local session owner. Historical Remote references require authenticated reader-host dispatch |
+| `execute(ctx, request, signal?)` | Executes an admitted request at the local session owner |
 | `registerRouter(router)` | Installs one router and returns its unregister function |
 | `inspectAttachment(ctx, standalone?)` | Optional inspection/authentication for an existing idle owner |
 | `retainAttachmentIdentity(ctx)` | Optional pinning of that owner's native identity |
-| `exportAttachmentNotes(ctx)` | Optional plaintext snapshot or authenticated Remote reference |
+| `exportAttachmentNotes(ctx)` | Optional plaintext snapshot |
 | `validateAttachmentNotes(snapshot, identity)` | Optional validation against the intended owner |
-| `verifyAttachmentAccess(ctx, snapshot)` | Optional authenticated access check |
-| `executeRemoteAttachment(ctx, reference, request, signal?)` | Optional reader-authenticated Remote execution |
 | `parseAttachmentNotes(entries, identity)` | Optional conversion of verified saved-owner entries to a snapshot |
-| `readAttachmentNotes(snapshot, params)` | Optional read from a validated snapshot |
+| `readAttachmentNotes(snapshot, params, annotation?)` | Optional read from a validated snapshot |
+| `registerSavedSessionLoader(loader)` | Optional reader for saved sessions on other machines; returns its unregister function |
 
 The optional attachment methods vary with the installed provider. Check their presence before offering the capability. They support a host's alias/attachment workflow without pretending an existing session is a fresh child.
 
@@ -382,7 +366,7 @@ Shepherdr continues to launch fresh workers by default. This API does not add a 
 
 ### Fresh-child lifecycle
 
-Register a router in every participant that uses local session storage. The router receives `(ctx, request, signal?)` and returns `Promise<SharedContextResult | undefined>`. `undefined` delegates to another supported route. It must not conceal a missing member. An optional `requiresRemoteScope(ctx)` flags authenticated reader-scope requirements.
+Register a router in every participant that uses local session storage. The router receives `(ctx, request, signal?)` and returns `Promise<SharedContextResult | undefined>`. `undefined` delegates to another supported route. It must not conceal a missing member.
 
 ```mermaid
 sequenceDiagram
@@ -405,7 +389,7 @@ sequenceDiagram
 
 `createChild` returns a preparation object. Send **its `binding` member**, not the whole object. `adopt()` belongs to the parent and runs only after successful child binding and verification. It rechecks the parent's identity before persisting family adoption.
 
-For a local route, the host supplies `routing` and must have registered its router. Do not omit it merely because historical content originated remotely. Active sharing uses local owner routing while the original Remote provenance remains available for old encrypted content.
+For a local route, the host supplies `routing` and must have registered its router.
 
 Wait for the actual extension startup and binding prerequisites. An empty message list alone does not prove readiness. Never append a child's identity into another process's JSONL. Bind through the live child service, before its first task. If startup fails, roll back only the process or container your launch owns and report the failure.
 
@@ -413,13 +397,13 @@ Board and context binding are separate transactions. If both are enabled, comple
 
 ### Requests, results and snapshots
 
-`ContextAgentIdentity` has `protocol: 1`, `sessionId` for the family, `threadId` for the current Pi session, `agentName`, optional `storage: "remote" | "session"`, optional `accountScope`, optional `backendUrl` and optional host-owned `routing`. A `ContextAgentBinding` omits `threadId` and requires `storage`.
+`ContextAgentIdentity` has `protocol: 1`, `sessionId` for the family, `threadId` for the current Pi session, `agentName`, optional `storage`, optional `accountScope`, optional `backendUrl` and optional host-owned `routing`. A `ContextAgentBinding` omits `threadId` and requires `storage`.
 
-`SharedContextRequest` carries `sessionId`, `agentName`, `namespace: "notes" | "history"`, `params` and optional `encryptedArguments`. Ordinary requests from cells use ordinary parameters. Do not set `encryptedArguments` to bypass local routing or authentication.
+`SharedContextRequest` carries `sessionId`, `agentName`, `namespace: "notes" | "history"` and `params`.
 
-`SharedContextResult` is an `AgentToolResult` whose details include `codexHistoryNotes` and may include serialized `externalNotesResponses`. Preserve content, details, errors and abort signals across transport. The requesting runtime projects protected results for the current reader.
+`SharedContextResult` is an `AgentToolResult` whose details include `codexHistoryNotes`. Preserve content, details, errors and abort signals across transport.
 
-`AttachmentNotesData` is a plaintext `NoteSnapshotData` or a `RemoteNoteReference`. A Remote reference contains `protocol: 1`, `storage: "remote"`, `timestamp`, `identity` and `baseUrl`. It is an authenticated address, not decrypted contents. Validate the owner, account and backend before using it.
+`AttachmentNotesData` is a plaintext `NoteSnapshotData`. Validate its owner before using it.
 
 Fresh-child sharing opt-in controls new children. It does not detach an already-adopted family when turned off. Resume retains identity. Forks get their own identity. Existing-agent attachment must preserve the original owner rather than rebind it under a new child path.
 
@@ -553,11 +537,11 @@ Start and inspect require the caller's active TUI session after resource discove
 
 ### Local voice tools
 
-`registerVoiceTool(pi, definition)` from `@howaboua/pi-live-voice/tools` (or the `@howaboua/pi-live-voice` root) accepts `name`, `description`, an `@earendil-works/pi-schema` `parameters` schema, optional `providers?: ("openai" | "grok")[]`, and `execute(args, { signal, ctx, callId })`. It returns an unsubscribe function. Arguments are schema-validated before execution. Return JSON-compatible data or a promise of it.
+`registerVoiceTool(pi, definition)` from `@howaboua/pi-live-voice/tools` (or the `@howaboua/pi-live-voice` root) accepts `name`, `description`, an `@earendil-works/pi-schema` `parameters` schema, optional `providers?: ("openai" | "grok" | "gemini")[]`, and `execute(args, { signal, ctx, callId })`. It returns an unsubscribe function. Arguments are schema-validated before execution. Return JSON-compatible data or a promise of it.
 
-These tools belong to the realtime voice model (OpenAI Realtime or Grok), not Pi's working-model tool list. Registration grants neither authorization nor approval UI. Preserve the approvals your action requires. Interruption of speech does not undo a started operation; cooperate with the shutdown signal.
+These tools belong to the realtime voice model (OpenAI Realtime, Grok or Gemini), not Pi's working-model tool list. Registration grants neither authorization nor approval UI. Preserve the approvals your action requires. Interruption of speech does not undo a started operation; cooperate with the shutdown signal.
 
-Definitions are collected once at call start. Reloads or registration changes apply to the next call. Duplicate and reserved names fail collection. For OpenAI Realtime, `send_task` and `end_call` are reserved; for Grok, `send_task`, `end_the_call` and `work_landed` are reserved. A local `web_search` cannot coexist with enabled provider-native web search.
+Definitions are collected once at call start. Reloads or registration changes apply to the next call. Duplicate and reserved names fail collection. Reserved are `send_task`, `end_call` and `web_search` for OpenAI Realtime, `send_task`, `end_the_call`, `stay_quiet` and `work_landed` for Grok, and `send_task` and `end_the_call` for Gemini. A local `web_search` can't coexist with Grok's own.
 
 See [local voice tools](../pi/extensions/live-voice/docs/tools.md) for the exact schema and cancellation contract and its small clock example.
 
@@ -591,6 +575,32 @@ Pi Live Voice serves the app at `/_gippity/apps/<id>/` alongside the hosted `/_g
 
 `ensureVoiceLan(pi, ctx)` (also exported as `ensureGippityLan`) from `@howaboua/pi-live-voice/lan-service` returns `Promise<{ running, urls }>` or throws if the service cannot provide a display URL. It requests the session-owned LAN service and is not merely a status read. [Pi Pet](../pi/extensions/pet) is an existing consumer of these APIs.
 
+## Web search
+
+Other extensions can discover optional search and navigation through Pi's event bus on each call:
+
+```ts
+let service: CodexWebRunService | undefined;
+pi.events.emit("@howaboua/pi-codex-web-run.service/v1", {
+	use(candidate: CodexWebRunService) {
+		service = candidate;
+	},
+});
+if (!service)
+	throw new Error("Web search is unavailable. Install pi-codex-web-run.");
+const result = await service.run(
+	ctx,
+	{ search_query: [{ q: "Pi extensions" }] },
+	signal,
+);
+```
+
+`CodexWebRunService` is a type export from this package. Discovery is synchronous and works in either extension load order after initialisation. It does not check account access or start a request.
+
+`run` accepts the existing `web_run` arguments, including `open`, `click` and `find`. It returns `{ text, details }` with the same source URLs and reusable result references as the tool. It uses the tool's configured provider and existing login without switching accounts. Errors reject the promise. Pass an `AbortSignal` to cancel work. Session shutdown cancels outstanding requests and invalidates retained service handles.
+
+Results go only to the caller. The API does not add messages to Pi's conversation or change the model's tools.
+
 ## Patch presentation and root helpers
 
 `registerApplyPatchDisplay(pi, { customType, render })` from PCC's `apply-patch-display` subpath installs an entry renderer and requests patch-display delivery to that custom type. The registration exposes `available` and `dispose()` and cleans up on shutdown.
@@ -613,6 +623,77 @@ The [root declaration](../pi/extensions/codex-conversion/types/index.d.ts) also 
 
 `ApplyPatchToolOptions` includes `customRustBinariesDir`, `promptSnippet`, `showDiffWhenCollapsed`, `renderCall` and `renderResult`. Associated result/render types are exported from the root. Prefer the display API when you only need presentation changes. Do not register a second `apply_patch` tool over an existing owner.
 
+## Pi Roam plugins
+
+Roam plugins find each other through registries: one plugin declares a named list, others contribute to it. Nothing breaks when the other plugin isn't installed. Read Pi Roam's own plugin guide first. This covers what ours add.
+
+| Registry | Contribute it to | Where |
+|---|---|---|
+| `VoiceTools` | Give the voice assistant functions of its own | `@howaboua/pi-roam-live-voice/contract` |
+| `VoicePrompts` | Hear when Ask is waiting for someone | `@howaboua/pi-roam-ask/contract` |
+| `PccToolPresentation` | Rename or hide your tool in PCC's cells | [`tool-presentation.ts`](../roam/plugins/codex-conversion/tool-presentation.ts) |
+| `PccShellChecks` | Check shell commands an agent runs from cells | [`shell-check.ts`](../roam/plugins/codex-conversion/shell-check.ts) |
+| `Recordings` | Let GPT-6.3 Astra hear recordings your plugin keeps | [`recordings.ts`](../roam/plugins/codex-provider/responses/recordings.ts) |
+
+The last three have no npm export. Declare the same registry in your plugin: same plugin id, name and version. Contribute from the session worker, and don't list our plugin under `requires`.
+
+### Voice tools
+
+They run in the session's worker, without asking the agent. OpenAI Realtime, Grok and Gemini calls can use them. Codex Live and GPT Live take no functions.
+
+```ts
+import { voiceTool, VoiceTools } from "@howaboua/pi-roam-live-voice/contract";
+
+contribute(host, myPlugin.id("voice-tools"), (part) => {
+	part.contribute(VoiceTools, [
+		voiceTool({
+			name: "clock",
+			description: "The time in a zone, such as Europe/London",
+			parameters: obj({ zone: str() }),
+			execute: ({ zone }) =>
+				new Date().toLocaleTimeString("en-GB", { timeZone: zone }),
+		}),
+	]);
+});
+```
+
+`execute` also gets the session, conversation, person and a `signal` that ends with the call. Set `providers` to offer a tool on some providers only. Changes apply to the next call. Reserved names are the same as [in the terminal](#local-voice-tools), and `web_search` is reserved for Grok too.
+
+### Waiting questions
+
+Contribute a `VoicePromptListener` to `VoicePrompts`. It gets `{ id, active, prompt }` when a blocking question or handoff opens, and again with `active: false` when it clears. It never gets the question or the answers. Questions the agent doesn't wait for stay silent, and nothing is repeated after a restart.
+
+### Tools in PCC's cells
+
+Register your tool with Roam as usual. PCC picks it up by itself. To change how it appears:
+
+```ts
+contribute(host, catalogPlugin.id("pcc-tools"), (part) => {
+	part.contribute(PccToolPresentation, {
+		[SEARCH_TOOL]: { alias: "search_catalog", exposure: "direct" },
+	});
+});
+```
+
+- `alias` asks for a short name. PCC settles clashes and keeps using the real registration for permissions.
+- `exposure` is `direct` (in the prompt), `deferred` (found when needed) or `hidden`.
+
+This can't add a tool or switch one on that the session doesn't have.
+
+Plugins in this repository add `pcc-tools` to their `sync:shared` script to get the registry.
+
+### Shell checks
+
+Roam's tool hooks don't see commands that run inside a cell. A `ShellCheck` names a tool of yours that PCC calls first, with the command as the agent wrote it. An error from it stops the command. [Guardian](../roam/plugins/guardian) works this way.
+
+### Search from a tool
+
+With Codex Web Run on, another tool can call `await api.executeTool("howaboua__web__settings__run", args, context)`. Check `isError` before you read `structuredOutput`, and pass the caller's context so it can be cancelled.
+
+### Changing a kind you shipped
+
+Roam itself holds model provider kinds, not only your worker. If you edit one in place, every open chat loses its models until Roam restarts. Make the next version with `Kind.evolve()` and map older holders with `accepts`. Then test it: open a chat, run `pi-roam apply` and send another message.
+
 ## Compatibility and failure handling
 
 Use package versions to select a supported import surface and protocol versions to select a compatible event contract. A `protocol: 1` value is not a guarantee that every optional capability exists. Inspect the returned service and the capability you need.
@@ -626,13 +707,12 @@ Use package versions to select a supported import surface and protocol versions 
 | Route or owner is missing | Return an explicit unavailable result. Do not guess another session or archive |
 | Write response is lost | Preserve invocation identity and inspect state before retrying a mutation |
 | Account/backend does not match | Keep the access failure visible. Do not send protected data through another provider |
-| Remote projection is unavailable | Preserve local results and report remote coverage honestly |
 | A hook observes an error | Preserve the original error and any partial-side-effect information |
 | Session is reloaded or shut down | Dispose owned registrations, routes and listeners according to their contracts |
 
-Persist only the owning subsystem's documented data. Process-local callback objects are not JSONL records. Remote response bytes are not decoded text. Another session's path is not permission to edit its file.
+Persist only the owning subsystem's documented data. Process-local callback objects are not JSONL records. Another session's path is not permission to edit its file.
 
-The public integration surface does not currently include a general Shepherdr SDK, arbitrary-agent auto-discovery for Board/Notes, decrypted export of remote notes, or a generic voice-handoff API for third-party orchestrators. Do not infer those promises from wildcard imports or private consumer code.
+The public integration surface does not currently include a general Shepherdr SDK, arbitrary-agent auto-discovery for Board/Notes, or a generic voice-handoff API for third-party orchestrators. Do not infer those promises from wildcard imports or private consumer code.
 
 ## Agent tools and user controls
 

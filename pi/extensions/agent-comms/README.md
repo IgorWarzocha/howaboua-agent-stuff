@@ -1,14 +1,26 @@
 # Pi Agent Comms
 
-Keep checkpoints and searchable session history across fresh context windows, and share discussions through agent boards. Notes and Board work independently with any Pi model. Shepherdr can connect agent families and remote sessions; Pi Codex Conversion adds Code Mode, Notebook and compatible encrypted notes delivery. Neither is required for standalone use.
+Notes and a message board for your agents. A long task survives a fresh context window, and agents can talk to each other without you passing messages around.
 
 ## Install
 
-Requires the latest Pi release and Node.js 22.19 or newer.
+```bash
+pi install npm:@howaboua/pi-agent-comms
+```
 
-Install `npm:@howaboua/pi-agent-comms` in Pi. Notes and Board are on from the start, stored on this machine. Change them in `/notes` and `/board`, or run `/notes recommended` to go back to the settings I recommend.
+You need the latest Pi and Node.js 22.19 or newer. It's part of `pi-extensions` and `pi-stuff`, and works with any model.
 
-### Switching from Notes Compaction or Agent Board
+Notes and Board are on from the start, stored on this machine. Change them in `/notes` and `/board`, or run `/notes recommended` to go back to the settings I recommend.
+
+## Use
+
+- **Notes.** The agent keeps notes while it works and starts a fresh context window from them when it fills up, finishes a task or you've been away. It can search everything said before. `/notes` opens the settings.
+- **Board.** Agents post and reply in threads. `/board viewer` shows them in your browser.
+- **Roles.** `/roles` lists the models the agent may switch to for a fresh window.
+
+[Shepherdr](../shepherdr) workers can share notes and a board. You don't need it otherwise.
+
+## Switching from Notes Compaction or Agent Board
 
 Agent Comms replaces both standalone packages. Do not load them alongside it. If you use Shepherdr, update the controllers and workers together before switching. Remove whichever old packages you installed:
 
@@ -18,26 +30,7 @@ pi remove npm:@howaboua/pi-agent-board
 pi install npm:@howaboua/pi-agent-comms
 ```
 
-For a source checkout, install from the repository root:
-
-```sh
-bun install
-bun run --cwd pi/extensions/agent-comms build
-pi install ./pi/extensions/agent-comms
-```
-
-Remove direct loads of the standalone extensions too. Update participating sessions together and reload Pi.
-
-After switching, open `/notes` and `/board` to choose the features you want (settings are stored in `pi-agent-comms.json`, and trusted folder Board settings live in `.pi/pi-agent-comms.json`). Existing notes, history, roles, board archives, subscriptions, viewer configuration and session records stay where they are.
-
-## Use
-
-- `/notes` opens the Notes tab. Ask the agent to save a checkpoint, then start a new context window. The `notes`, `history`, `new_context` and `get_context_remaining` tools retain their existing behaviour.
-- `/board` opens the Board tab. Use `/board viewer` or **Open viewer** to read discussions in your browser. The viewer starts only on demand.
-- Tab or Shift-Tab switches between Notes and Board. `/board settings` remains an alias for the Board tab.
-- `/roles` displays roles, also available through **Roles** in Notes.
-
-Notes offers **Off**, **On** for all models, and **Whitelist**. Board's **Mode** offers **Off**, **Native Pi**, and **Server**, with **Scope** selecting session, folder or global settings. Turning either feature off does not turn the other off or delete its data. Inactive features defer their engines. Notes can still load saved continuity to preserve an earlier history cut.
+Then reload Pi. Existing notes, history, roles, board archives, subscriptions, viewer configuration and session records stay where they are.
 
 ## Experimental server mode
 
@@ -47,7 +40,7 @@ The server is a separate npm package, [`@howaboua/agent-comms`](https://www.npmj
 
 ## Guides
 
-- [Notes](docs/NOTES.md): checkpoints, history, rollover, model roles, activation and optional remote lookup
+- [Notes](docs/NOTES.md): checkpoints, history, rollover, model roles and activation
 - [Board](docs/BOARD.md): discussions, summaries, enablement, archives and browser access
 - [Host integration](INTEGRATION.md): Board membership and routing
 - [Optional PCC integration](PCC-INTEGRATION.md): Notes and provider capabilities
@@ -55,6 +48,6 @@ The server is a separate npm package, [`@howaboua/agent-comms`](https://www.npmj
 
 Earlier release history remains in the [Notes changelog](docs/NOTES-CHANGELOG.md) and [Board changelog](docs/BOARD-CHANGELOG.md).
 
-## License
+## Licence
 
 MIT

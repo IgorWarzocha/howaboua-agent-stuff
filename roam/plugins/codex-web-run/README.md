@@ -1,9 +1,13 @@
 # Codex Web Run
 
-Search the web and images, open pages, follow links and find text with Codex Web Run. In Roam PCC Code and Notebook, call `tools.web__run`.
+Web search through Codex, for any model. The agent searches the web and images, opens pages, follows links and finds text in them.
 
-Sign in to OpenAI Codex or Howaboua Codex in Pi Roam and enable Codex Web Run for the session. Ask the agent to search for a topic and cite the sources. Follow-up requests can use the references returned in that conversation.
+```sh
+pi-roam plugin install npm:@howaboua/pi-roam-codex-web-run
+```
 
-Codex Web Run uses the connected provider’s HTTPS Codex endpoint and credentials. Searches run on GPT-6 Luna. Change **Search model** in the Codex Web Run settings to use another Codex model. Roam does not read the terminal agent’s `pi-codex-tools.json`.
+Sign in to OpenAI Codex or [Howaboua Codex](../codex-provider) and turn on Codex Web Run for the session. Ask for something and ask for sources.
 
-Other Roam tools can call `await api.executeTool("howaboua__web__settings__run", args, context)` when Codex Web Run is enabled. Check `isError` before reading `structuredOutput`. Pass the caller’s context so cancellation reaches the search.
+Searches run on GPT-6 Luna and count towards your ChatGPT subscription. Pick another Codex model under **Search model**.
+
+Building a plugin? It can [search too](../../../docs/extension-apis.md#pi-roam-plugins).

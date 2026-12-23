@@ -23,7 +23,7 @@ Pet is a standalone install. Follow its link in the extension list below.
 
 `pi-codex-conversion` adapts Pi's tools and prompts for GPT/Codex models. `pi-codex-provider` adds Codex transport, native compaction and OpenAI controls to Pi. Install either on its own or both together. `pi-codex-web-run` and `pi-codex-imagegen` are separate because they use Codex endpoints and login. `omarchy-help` is separate because it targets Arch desktops configured with Omarchy.
 
-Install `pi-browser` separately for logged-in browser control. The standalone `pi-subdir-agents` loader is also opt-in.
+Install `pi-browser` separately for logged-in browser control.
 
 [Agent Comms](../pi/extensions/agent-comms) replaces Notes Compaction and Agent Board. It provides session notes, context rollover and boards. `/notes` and `/board` open settings. `/board viewer` opens the browser viewer. See the [migration steps](../pi/extensions/agent-comms#switching-from-notes-compaction-or-agent-board).
 
@@ -44,11 +44,11 @@ Install `pi-codex-guardian` separately to block tool calls, approve them yoursel
 | [`pi-cache-hit-predictor`](../pi/extensions/cache-hit-predictor) | Inline prompt-cache hit predictions when switching models or reasoning levels |
 | [`pi-chatgpt-sites`](../pi/extensions/chatgpt-sites) | ChatGPT Sites management, committed-source saves and deployment |
 | [`pi-codex-conversion`](../pi/extensions/codex-conversion) | Codex-shaped shell, patch, image inspection, and Code Mode tools for GPT/Codex models |
-| [`pi-codex-guardian`](../pi/extensions/codex-guardian) | Guardian approval reviews before tool execution in native Pi and Code Mode |
+| [`pi-codex-guardian`](../pi/extensions/codex-guardian) | Rules that block a call, ask you first or have a model check it |
 | [`pi-codex-provider`](../pi/extensions/codex-provider) | Codex WebSocket continuation, Responses Lite, native compaction, and OpenAI controls |
 | [`pi-google-interactions-provider-beta`](../pi/extensions/google-interactions-provider-beta) | Google AI Studio and Google AI Ultra Interactions provider for Gemini 4 with `view_media` and cached system updates |
 | [`pi-grok-tools`](../pi/extensions/grok-tools) | Web browsing, image understanding and image generation with a Grok subscription |
-| [`pi-github-watch`](../pi/extensions/github-watch) | Opt-in notifications when GitHub issue or pull request comments arrive |
+| [`pi-github-watch`](../pi/extensions/github-watch) | Wakes the agent for pull request feedback, issue replies and finished Actions runs |
 | [`pi-mcp`](../pi/extensions/mcp) | Current MCP in Pi: tasks, events, skills, apps and questions from servers |
 | [`pi-gpt-switcher`](../pi/extensions/gpt-switcher) | `/sol`, `/terra`, `/luna` and `/astra` shortcuts for Codex models with configurable reasoning defaults |
 | [`pi-codex-imagegen`](../pi/extensions/codex-imagegen) | Codex image generation and editing in normal Pi and Code Mode |
@@ -58,9 +58,9 @@ Install `pi-codex-guardian` separately to block tool calls, approve them yoursel
 | [`pi-sandbox`](../pi/extensions/sandbox) | Persistent local VMs, guest commands, supervised services and app previews |
 | [`pi-shepherdr`](../pi/extensions/shepherdr) | Herdr-native multi-agent orchestration |
 | [`pi-subdir-agents`](../pi/extensions/subdir-agents) | Nested `AGENTS.md` context during repository discovery |
-| [`pi-suggestions`](../pi/extensions/suggestions) | Opt-in next-prompt drafts with `/suggestions` model settings |
+| [`pi-suggestions`](../pi/extensions/suggestions) | Drafts of your next message |
 | [`pi-unicode-charts`](../pi/extensions/unicode-charts) | Terminal-native Unicode charts for Pi Markdown |
-| [`pi-live-voice`](../pi/extensions/live-voice) | Unified realtime voice (OpenAI and Grok), dictation, custom voice tools, and LAN remote control for Pi |
+| [`pi-live-voice`](../pi/extensions/live-voice) | Voice calls and dictation with OpenAI, Grok or Gemini, custom voice tools and a remote for your phone |
 | [`pi-codex-web-run`](../pi/extensions/codex-web-run) | Codex web search and navigation in normal Pi and Code Mode |
 
 ## Retired extensions

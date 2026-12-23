@@ -20,6 +20,6 @@ If several rules match, the strictest wins. Rules add up: those in Global also a
 
 ## Good to know
 
-- Rules cover the agent's tool calls, also those made from Code Mode and Notebook. They aren't a sandbox: a program that is allowed to run can do what it likes.
+- Rules cover the agent's tool calls, also those made from code. They aren't a sandbox: a program that is allowed to run can do what it likes.
 - A pattern looks at text. `rm -rf` doesn't match `rm -r -f`, or a script that deletes files.
 - The terminal extension [Pi Codex Guardian](../../../pi/extensions/codex-guardian/) has its own rule file and reviewer. The two don't share settings.

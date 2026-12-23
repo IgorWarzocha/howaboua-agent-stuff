@@ -4,7 +4,11 @@ Tools and skills for working with coding agents, from Pi extensions to Herdr app
 
 ## Pi Roam
 
-[Pi Roam plugins](./roam/) add Code Mode, a Codex or OpenAI Responses provider, shared notes and discussion boards. Install each plugin separately, for example `pi-roam plugin install npm:@howaboua/pi-roam-ask`.
+[Nineteen plugins](./roam/) for Pi Roam: Code Mode with a project notebook, Codex and OpenAI models, a shared browser, voice calls, notes and boards, MCP, and an agent that lives on your Discord. Pick the ones you want:
+
+```sh
+pi-roam plugin install npm:@howaboua/pi-roam-ask
+```
 
 ## Pi
 
@@ -24,7 +28,7 @@ Extensions and skills for longer, more useful Pi sessions. Install a general-pur
 | [Agent Comms](./pi/extensions/agent-comms)                 | Session notes, context rollover and shared agent boards                   |
 | [Pi Ask](./pi/extensions/ask)                              | Interactive questions, decisions and human handoffs                       |
 | [Pi MCP](./pi/extensions/mcp)                              | Current MCP in Pi: tasks, events, skills, apps and questions from servers |
-| [Pi Live Voice](./pi/extensions/live-voice)                          | Realtime voice (OpenAI and Grok), dictation and LAN remote control for Pi |
+| [Pi Live Voice](./pi/extensions/live-voice)                          | Voice calls and dictation with OpenAI, Grok or Gemini, also from your phone |
 | [Pi Sandbox](./pi/extensions/sandbox)                      | Persistent local VMs and app previews                                     |
 
 [Browse the Pi packages and installation options](./docs/pi.md). Pi packages run with your local permissions, so read the source before installing them.
@@ -60,9 +64,13 @@ Apps that run alongside Herdr. Each README covers requirements, installation and
 
 ## Build an integration
 
-The [extension API guide](./docs/extension-apis.md) covers Pi Board and Notes integrations, PCC tool and context APIs, voice tools and browser miniapps.
+The [API guide](./docs/extension-apis.md) shows how your own extension or Roam plugin can use Board and Notes, run tools in cells, start workers, add voice tools or search the web.
 
 [How we test changes in a sandbox](./docs/e2e-sandboxing-test-procedure/) explains our reviewer workflow, model and provider comparisons, and headless application checks.
+
+## Contributing
+
+Fixes, ideas and weird edge cases welcome. [CONTRIBUTING.md](./CONTRIBUTING.md) has the setup and the house rules. In short: branch from `dev`, run what you changed, say what changes for the person using it.
 
 ## Changelog and licence
 

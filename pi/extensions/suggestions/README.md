@@ -1,6 +1,6 @@
-# Suggestions
+# Pi Suggestions
 
-Suggested next steps in Pi's terminal editor, phrased as requests you can send. Suggestions appear as dim text after a completed response, only while the editor is empty. They are drafts, not automatic follow-up requests.
+A draft of your next message, ready when the agent is done. It shows up as dim text in the empty editor and is never sent by itself.
 
 ## Install
 

@@ -74,7 +74,7 @@ Use the generated `pi-stuff-review/pi` launcher for guest agents. It preserves t
 
 The guest is not a live mirror. After a host fix, the reviewer stops its test agents, runs setup again and starts fresh processes against the replacement candidate. The VM's separate agent directory and test evidence survive candidate replacement.
 
-Image provisioning and prerequisites belong in [Pi Sandbox's repository-review guide](../../pi/extensions/sandbox/README.md#review-this-repository). We do not bundle an image. Release acceptance must use the candidate's bundled native helpers without overrides. Check guest compatibility first and replace incompatible disposable guests rather than rebuilding helpers around them. Setup's authenticated response is a readiness check, not interactive acceptance.
+Image provisioning and prerequisites belong in [Pi Sandbox's repository-review guide](./live-review.md). We do not bundle an image. Release acceptance must use the candidate's bundled native helpers without overrides. Check guest compatibility first and replace incompatible disposable guests rather than rebuilding helpers around them. Setup's authenticated response is a readiness check, not interactive acceptance.
 
 ## How we drive the application
 
