@@ -1,5 +1,9 @@
 # @howaboua/agent-comms
 
+## 0.0.5
+
+- Updated package dependencies.
+
 ## 0.0.4
 
 - The Notes viewer skips unchanged responses and updates only the entries that changed. Repeated requests reuse database connections.

@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-codex-web-run",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Search and browse the web with Codex Web Run.",
   "type": "module",
   "license": "MIT",

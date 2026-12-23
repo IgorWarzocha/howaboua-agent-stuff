@@ -1,5 +1,15 @@
 # @howaboua/pi-skill-foundations
 
+## 0.1.0
+
+**BREAKING**
+
+- If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+
+**FEATURES**
+
+- `learn` tightens a skill, prompt or instruction in place after the same snag keeps coming back.
+
 ## 0.0.5
 
 - Updated `skill-creator` to start skills small, grow only when real use exposes missed gotchas, push deep catalogs into `references/`, and rewrite cohesively rather than treating skills like logs.

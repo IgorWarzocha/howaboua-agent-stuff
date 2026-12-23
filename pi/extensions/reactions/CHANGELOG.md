@@ -1,5 +1,11 @@
 # @howaboua/pi-reactions
 
+## 0.0.5
+
+**FEATURES**
+
+- On new installs, **Push** and **Verify** start a turn when Pi is idle. Reactions you already have in `reactions.json` stay as they are.
+
 ## 0.0.4
 
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.

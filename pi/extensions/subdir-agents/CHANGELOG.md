@@ -1,5 +1,17 @@
 # @howaboua/pi-subdir-agents
 
+## 0.0.13
+
+**FEATURES**
+
+- Subdir Agents is now part of `@howaboua/pi-extensions` and `@howaboua/pi-stuff`. If you also installed it on its own, only one copy runs.
+- Reading a nested `AGENTS.md` also loads the ones in the folders above it.
+
+**FIXES**
+
+- Files Pi already loaded aren’t sent again, also through symlinks.
+- Shell comments, option values and redirected output are no longer mistaken for paths.
+
 ## 0.0.12
 
 - Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.

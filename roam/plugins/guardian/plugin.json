@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "howaboua.guardian",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"title": "Guardian",
 	"description": "Blocks tool calls, asks you first or has a model check them, by rules you set.",
 	"icon": "policy",

@@ -1,5 +1,12 @@
 # @howaboua/pi-grok-tools
 
+## 0.0.3
+
+**FIXES**
+
+- Smaller download.
+- The agent calls Grok’s own search, browsing and image tools directly.
+
 ## 0.0.2
 
 - Fixed inflated usage reporting on Grok hosted tool calls and improved search result formatting.

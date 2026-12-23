@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-codex-conversion",
-  "version": "5.5.0",
+  "version": "6.0.0",
   "description": "Codex-oriented tools and prompts for Pi",
   "type": "module",
   "repository": {
@@ -117,7 +117,7 @@
   },
   "dependencies": {
     "@earendil-works/pi-schema": "1.11.0",
-    "@howaboua/pi-codex-wire": "0.2.0",
+    "@howaboua/pi-codex-wire": "0.2.1",
     "acorn": "8.19.2",
     "smol-toml": "1.9.1",
     "web-tree-sitter": "0.27.3"

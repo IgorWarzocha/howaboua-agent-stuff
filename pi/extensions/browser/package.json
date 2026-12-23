@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-browser",
-  "version": "0.0.20",
+  "version": "0.0.21",
   "description": "Logged-in browser inspection and control for Pi, Code Mode and Notebook Mode.",
   "type": "module",
   "license": "MIT",
@@ -46,7 +46,7 @@
     "sync:shared": "node ../../../scripts/sync-shared.mjs"
   },
   "peerDependencies": {
-    "@howaboua/pi-codex-conversion": ">=5.5.0",
+    "@howaboua/pi-codex-conversion": ">=6.0.0",
     "@earendil-works/pi-ai": ">=1.11.0",
     "@earendil-works/pi-coding-agent": ">=1.11.0",
     "@earendil-works/pi-tui": ">=1.11.0"
@@ -57,7 +57,7 @@
     }
   },
   "devDependencies": {
-    "@howaboua/pi-codex-conversion": "5.5.0",
+    "@howaboua/pi-codex-conversion": "6.0.0",
     "@earendil-works/pi-ai": "1.11.0",
     "@earendil-works/pi-coding-agent": "1.11.0",
     "@types/node": "26.6.12",

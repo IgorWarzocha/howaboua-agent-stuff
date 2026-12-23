@@ -1,5 +1,11 @@
 # @howaboua/pi-codex-wire
 
+## 0.2.1
+
+**FEATURES**
+
+- `projectNotesContext` gives an extension the current Notes window before it prepares a model request.
+
 ## 0.2.0
 
 - Added `@howaboua/pi-codex-wire/developer-context` for extensions that register context briefings or coordinate developer messages without importing Pi Codex Conversion.

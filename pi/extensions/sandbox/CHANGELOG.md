@@ -1,5 +1,11 @@
 # @howaboua/pi-sandbox
 
+## 0.1.13
+
+**FIXES**
+
+- Shorter instructions for the agent.
+
 ## 0.1.12
 
 - Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.

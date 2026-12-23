@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-codex-conversion",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Code Mode, Notebook, shell commands, patching, media inspection, reasoning controls and time reminders for Pi Roam.",
   "license": "MIT",
   "author": "Howaboua",

@@ -1,5 +1,11 @@
 # @howaboua/pi-skill-omarchy-help
 
+## 0.0.7
+
+**BREAKING**
+
+- If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+
 ## 0.0.6
 
 - Expanded Omarchy guidance for personalization, maintenance, recovery, Bluetooth, crashes, and runtime triage.

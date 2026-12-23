@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "howaboua.suggestions",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"title": "Suggestions",
 	"description": "Drafts your next message after a reply. You decide whether to send it.",
 	"icon": "auto_awesome",
