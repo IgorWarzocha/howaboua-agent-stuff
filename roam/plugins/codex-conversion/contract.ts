@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
-import { EXECUTION_MODES, MODEL_SCOPE_MODES } from "./model-scope.ts";
+import { MODEL_SCOPE_MODES } from "./model-scope.ts";
 import { pccPlugin } from "./plugin.ts";
 
 export const BindingStatusEntry = pccPlugin.entry<{ title: string }>(
@@ -33,7 +33,6 @@ export const TimeReminderEntry = pccPlugin.entry<{ observedAt: number }>(
 
 export { messages } from "./messages.ts";
 
-const ExecutionModeSchema = oneOf(...EXECUTION_MODES);
 const ModelScopeSchema = oneOf(...MODEL_SCOPE_MODES);
 const ModelOverridesSchema = map(bool());
 const Exposure = oneOf("direct", "deferred", "hidden", "disabled");
@@ -58,7 +57,7 @@ export const ToolCatalogue = pccPlugin.remote("tool-catalogue", {
 /** PCC settings thing kind (`howaboua.pcc.settings`), overridable per workspace/session. */
 export const PccSettingsKind = pccPlugin.thing("settings", {
 	implements: AgentTools,
-	version: 1,
+	version: 2,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	state: {
@@ -69,7 +68,8 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 		timeReminderMinutes: int({ min: 0, max: 1440 }),
 		modelScope: ModelScopeSchema,
 		modelOverrides: ModelOverridesSchema,
-		executionMode: ExecutionModeSchema,
+		cells: bool(),
+		notebook: bool(),
 		allowShell: bool(),
 		toolExposure: ToolExposure,
 	},
@@ -87,10 +87,8 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 			obj({ key: str(), enabled: nullable(bool()) }),
 			ModelOverridesSchema,
 		),
-		setExecutionMode: method(
-			obj({ mode: ExecutionModeSchema }),
-			ExecutionModeSchema,
-		),
+		setCells: method(obj({ enabled: bool() }), bool()),
+		setNotebook: method(obj({ enabled: bool() }), bool()),
 		setAllowShell: method(obj({ enabled: bool() }), bool()),
 		setToolExposure: method(
 			obj({ ids: arr(str()), mode: nullable(Exposure) }),
@@ -109,7 +107,8 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 				"timeReminderMinutes",
 				"modelScope",
 				"modelOverrides",
-				"executionMode",
+				"cells",
+				"notebook",
 				"allowShell",
 				"toolExposure",
 			],
@@ -126,7 +125,8 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 				"timeReminderMinutes",
 				"modelScope",
 				"modelOverrides",
-				"executionMode",
+				"cells",
+				"notebook",
 				"allowShell",
 				"toolExposure",
 				"setToolExposure",
@@ -137,7 +137,8 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 				"setTimeReminderMinutes",
 				"setModelScope",
 				"setModelOverride",
-				"setExecutionMode",
+				"setCells",
+				"setNotebook",
 				"setAllowShell",
 			],
 			atLeast: editor,

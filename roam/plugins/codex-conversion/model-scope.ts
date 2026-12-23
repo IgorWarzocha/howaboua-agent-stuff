@@ -9,14 +9,6 @@ export {
 } from "./shared/model-scope.ts";
 export { isAutoReasoningSupported } from "./shared/auto-reasoning.ts";
 
-export const EXECUTION_MODES = [
-	"psychoscript-code",
-	"psychoscript-notebook",
-	"off",
-] as const;
-
-export type ExecutionMode = (typeof EXECUTION_MODES)[number];
-
 /** Validates and normalizes a `"provider/modelId"` override key. */
 export function normalizeModelOverrideKey(raw: string): string | undefined {
 	const trimmed = raw.trim();

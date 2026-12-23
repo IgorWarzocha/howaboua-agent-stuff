@@ -5,6 +5,7 @@ import {
 	bool,
 	defineFacet,
 	int,
+	type JsonValue,
 	map,
 	obj,
 	oneOf,
@@ -12,14 +13,11 @@ import {
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { PccSettingsKind, ToolExposure } from "./contract.ts";
 import {
-	EXECUTION_MODES,
-	type ExecutionMode,
 	MODEL_SCOPE_MODES,
 	type ModelScopeMode,
 	normalizeModelOverrideKey,
 } from "./model-scope.ts";
 import { pccPlugin } from "./plugin.ts";
-import { serveNotebooks } from "./notebook/named-server.ts";
 import { serveTerminals } from "./shell/terminal-server.ts";
 import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
@@ -31,7 +29,8 @@ type StoredSettings = {
 	timeReminderMinutes: number;
 	modelScope: ModelScopeMode;
 	modelOverrides: Record<string, boolean>;
-	executionMode: ExecutionMode;
+	cells: boolean;
+	notebook: boolean;
 	allowShell: boolean;
 	toolExposure: ToolExposure;
 };
@@ -44,16 +43,28 @@ const EMPTY_SETTINGS: StoredSettings = {
 	timeReminderMinutes: 0,
 	modelScope: "all",
 	modelOverrides: {},
-	executionMode: "psychoscript-code",
+	cells: true,
+	notebook: true,
 	allowShell: true,
 	toolExposure: {},
 };
+
+/** Code Mode and Notebook were two engines. Now cells are on or off, and so is the notebook. */
+function withoutModes(old: JsonValue): JsonValue {
+	if (!old || typeof old !== "object" || Array.isArray(old)) return old;
+	const { executionMode, ...kept } = old;
+	return {
+		...kept,
+		cells: executionMode !== "off",
+		notebook: executionMode === "psychoscript-notebook",
+	};
+}
 
 const SettingsValue = pccPlugin.thingValue<
 	typeof PccSettingsKind,
 	StoredSettings
 >(PccSettingsKind, "config", {
-	version: 6,
+	version: 7,
 	schema: obj({
 		viewImageFallback: bool(),
 		imageDescriptionModel: str(),
@@ -62,12 +73,15 @@ const SettingsValue = pccPlugin.thingValue<
 		timeReminderMinutes: int({ min: 0, max: 1440 }),
 		modelScope: oneOf(...MODEL_SCOPE_MODES),
 		modelOverrides: map(bool()),
-		executionMode: oneOf(...EXECUTION_MODES),
+		cells: bool(),
+		notebook: bool(),
 		allowShell: bool(),
 		toolExposure: ToolExposure,
 	}),
 	empty: EMPTY_SETTINGS,
 	migrate: (old, from) => {
+		if (from > 1) old = withoutModes(old);
+		if (from === 6) return old as StoredSettings;
 		if (from === 5 && typeof old === "object" && old !== null)
 			return { ...(old as StoredSettings), toolExposure: {} };
 		if (from === 4 && typeof old === "object" && old !== null) {
@@ -88,7 +102,8 @@ const SettingsValue = pccPlugin.thingValue<
 				timeReminderMinutes,
 				modelScope,
 				modelOverrides,
-				executionMode,
+				cells,
+				notebook,
 				allowShell,
 			} = old as StoredSettings;
 			return {
@@ -98,7 +113,8 @@ const SettingsValue = pccPlugin.thingValue<
 				timeReminderMinutes,
 				modelScope,
 				modelOverrides,
-				executionMode,
+				cells,
+				notebook,
 				allowShell,
 			};
 		}
@@ -123,7 +139,6 @@ const SettingsValue = pccPlugin.thingValue<
 
 export default defineFacet((host, _self) => {
 	serveTerminals(host);
-	serveNotebooks(host);
 	thingServer(host, PccSettingsKind, {
 		values: [SettingsValue],
 		making: async (made, ctx) => {
@@ -171,8 +186,8 @@ export default defineFacet((host, _self) => {
 				modelScope: () => self.derive([settings.value], ([s]) => s.modelScope),
 				modelOverrides: () =>
 					self.derive([settings.value], ([s]) => s.modelOverrides),
-				executionMode: () =>
-					self.derive([settings.value], ([s]) => s.executionMode),
+				cells: () => self.derive([settings.value], ([s]) => s.cells),
+				notebook: () => self.derive([settings.value], ([s]) => s.notebook),
 				allowShell: () => self.derive([settings.value], ([s]) => s.allowShell),
 				toolExposure: () =>
 					self.derive([settings.value], ([s]) => s.toolExposure),
@@ -237,12 +252,19 @@ export default defineFacet((host, _self) => {
 					}, ctx);
 					return next;
 				},
-				setExecutionMode: async ({ mode }, ctx) => {
+				setCells: async ({ enabled }, ctx) => {
 					await settings.update((draft) => {
-						draft.executionMode = mode;
+						draft.cells = enabled;
 						return draft;
 					}, ctx);
-					return mode;
+					return enabled;
+				},
+				setNotebook: async ({ enabled }, ctx) => {
+					await settings.update((draft) => {
+						draft.notebook = enabled;
+						return draft;
+					}, ctx);
+					return enabled;
 				},
 				setAllowShell: async ({ enabled }, ctx) => {
 					await settings.update((draft) => {

@@ -25,8 +25,9 @@ export function execDescription(
 		? `tools, text, ${media}, notify, generatedImage, store, load, exit, console, ALL_TOOLS`
 		: `tools, text, ${media}, generatedImage, store, load, exit, setTimeout, clearTimeout, ALL_TOOLS`;
 	return execSourceDescription(
-		notebook,
+		notebook ? "TypeScript" : "JavaScript",
 		(confined ? "" : " or notify(value)") + "\nGlobals: " + globals,
+		notebook,
 	);
 }
 

@@ -4,8 +4,6 @@ import type {
 } from "@earendil-works/pi-roam/v1/worker";
 import { TRUNCATION_NOTICE } from "../shared/exec-source.ts";
 import { CellMedia, visibleText } from "../shared/psychoscript-runtime.ts";
-export { visibleText };
-
 type Block = ImageContent | TextContent;
 type Clip = { type: "input_audio"; audio_url: string; contentIndex: number };
 

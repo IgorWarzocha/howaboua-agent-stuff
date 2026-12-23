@@ -1,6 +1,7 @@
 import {
 	arr,
 	bool,
+	method,
 	nullable,
 	obj,
 	oneOf,
@@ -12,42 +13,43 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { pccPlugin } from "../plugin.ts";
+import { MAX_NOTEBOOK_BYTES } from "../shared/notebook-file.ts";
 
-const Cell = obj({
-	id: str(),
+const Item = obj({
+	name: str(),
+	kind: oneOf("script", "value"),
+	usage: str(),
+	description: str(),
 	source: str(),
-	output: str(),
-	status: oneOf(
-		"running",
-		"uncollected",
-		"done",
-		"error",
-		"terminated",
-		"interrupted",
-		"edited",
-	),
 });
-export type NotebookCell = Static<typeof Cell>;
+export type NotebookViewItem = Static<typeof Item>;
 const View = obj({
-	name: nullable(str()),
-	bindings: arr(
-		obj({
-			name: str(),
-			kind: str(),
-			type: str(),
-			pinned: bool(),
-		}),
-	),
-	cells: arr(Cell),
+	items: arr(Item),
+	/** Why the file as it stands does not load. */
+	problem: nullable(str()),
+	/** Whether this conversation's agent uses it. */
+	shared: bool(),
 });
 export type NotebookView = Static<typeof View>;
+const source = str({ max: MAX_NOTEBOOK_BYTES });
 
+/** The project notebook at one conversation's folder. */
 export const NotebookSession = pccPlugin.remote("notebook", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	state: { view: whileFollowed(nullable(View)) },
-	methods: {},
-	ticks: { read: { gives: ["view"] } },
+	methods: {
+		/** `was`: the source the edit started from. False when the item changed since. */
+		save: method(
+			obj({ name: nullable(str()), was: nullable(source), source }),
+			bool(),
+		),
+		remove: method(obj({ name: str(), was: source }), bool()),
+	},
+	ticks: {
+		read: { gives: ["view"] },
+		send: { gives: ["read", "save", "remove"] },
+	},
 });

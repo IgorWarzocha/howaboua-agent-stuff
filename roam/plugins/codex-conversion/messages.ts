@@ -12,9 +12,6 @@ export const messages = pccPlugin.messages({
 		waits: (count: number, place: "first" | "later") =>
 			(place === "first" ? "Checked " : "checked ") +
 			(count === 1 ? "a cell" : count + " cells"),
-		notebooks: (count: number, place: "first" | "later") =>
-			(place === "first" ? "Used " : "used ") +
-			(count === 1 ? "a notebook" : "notebook controls " + count + " times"),
 		preparingCell: "Preparing a cell",
 		interruptedCell: "Cell interrupted",
 		runningCell: "Running a cell",
@@ -23,18 +20,30 @@ export const messages = pccPlugin.messages({
 		stopCell: "Requested a stop for the code cell",
 		stoppingCell: "Stopping code cell",
 		back: "Back",
-		notebook: "Notebook",
-		notebookUnavailable: "Notebook unavailable",
-		noNotebook: "No notebook yet",
-		noCells: "No cells yet",
-		bindings: "Bindings",
-		privateBook: "Private notebook",
-		pinnedBinding: "Pinned",
-		cellEdited: "Edited",
-		resultPending: "Result pending",
-		showCells: "Show cells",
-		cellCancelled: "Cancelled",
-		cellInterrupted: "Interrupted",
+		notebook: "PCC Notebook",
+		notebookLine:
+			"Share ready-made scripts and values with the agent in .pi/notebook.ts. Every chat in the project can use them, and store() keeps its values there too.",
+		notebookOff:
+			"The agent doesn’t see this. Turn on PCC Notebook in PCC’s settings.",
+		notebookEmpty:
+			"Scripts you and the agent share. Save one here and every chat in this project can run it by name.",
+		notebookUnavailable: "Can’t open this project’s notebook.",
+		addScript: "Add script",
+		runScript: (name: string) => "Ask the agent to run " + name,
+		runRequest: (usage: string) =>
+			"Run `" + usage + "` from the project notebook and show me the result.",
+		editItem: (name: string) => "Edit " + name,
+		removeItem: (name: string) => "Delete " + name,
+		removeTitle: (name: string) => "Delete " + name + "?",
+		removeNote: "Chats in this project can’t use it any more.",
+		saveItem: "Save",
+		cancelItem: "Cancel",
+		itemChanged: (name: string) =>
+			name +
+			" changed while you were editing. Copy your version, cancel and try again.",
+		sourceLabel: "Script",
+		values: "Values",
+		scripts: "Scripts",
 		nativeAction: (action: string) => action,
 		patch: "Edited files",
 		patching: "Editing files",
@@ -51,7 +60,7 @@ export const messages = pccPlugin.messages({
 		groupGeneral: "General",
 		toolExposure: "Tool exposure",
 		toolScope:
-			"Choose which tools the agent knows about from the start in Code and Notebook. Showing fewer leaves more room for your conversation. Other plugins may still mention these tools.",
+			"Choose which tools the agent knows about from the start. Showing fewer leaves more room for your conversation. Other plugins may still mention these tools.",
 		refreshTools: "Refresh tools",
 		loadingTools: "Loading tools…",
 		toolSession: "Preview tools from",
@@ -60,7 +69,7 @@ export const messages = pccPlugin.messages({
 		noToolAccess:
 			"You need Configure access to the session’s agent to see its tools.",
 		exposureGuide:
-			"Direct: the agent sees how to call the tool. Deferred: it sees only the name and looks up the rest. Hidden: it has to search for the tool. Disabled: Code and Notebook can’t use it.",
+			"Direct: the agent sees how to call the tool. Deferred: it sees only the name and looks up the rest. Hidden: it has to search for the tool. Disabled: it can’t use the tool.",
 		direct: "Direct",
 		deferred: "Deferred",
 		grouped: "Grouped",
@@ -81,18 +90,15 @@ export const messages = pccPlugin.messages({
 		unavailableTools: "Saved for other registrations",
 		changedTool: "Edited",
 		groupOverrides: "Model overrides",
-		executionMode: "Execution mode",
-		executionModeLine:
-			"Choose Code Mode or Notebook, or select Off to use another execution plugin.",
-		executionModeCode: "Code Mode",
-		executionModeNotebook: "Notebook",
-		executionModeOff: "Off",
+		cells: "Run code in cells",
+		cellsLine:
+			"The agent works through short TypeScript cells that call its tools. Turn this off to use another execution plugin.",
 		allowShell: "Allow shell commands",
 		allowShellLine:
-			"Let the agent run commands like git status on the conversation’s machine. Turn this off to close active PCC shells and keep using other tools in Code and Notebook without direct shell access.",
+			"Let the agent run commands like git status on the conversation’s machine. Turn this off to close active PCC shells and keep using other tools without direct shell access.",
 		modelScope: "Model scope",
 		modelScopeLine:
-			"Automatic covers Codex and GPT models. If you use Code Mode or Notebook with All providers, you can turn off Roam’s Coding tools plugin. Keep it on for sessions that need native read, write, edit or bash.",
+			"Automatic covers Codex and GPT models. With All providers, you can turn off Roam’s Coding tools plugin. Keep it on for sessions that need native read, write, edit or bash.",
 		modelScopeAll: "All providers",
 		modelScopeAutomatic: "Automatic (Codex and GPT)",
 		modelScopeSelected: "Selected models",

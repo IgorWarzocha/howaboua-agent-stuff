@@ -49,7 +49,6 @@ import styles from "./ui/execution.module.css";
 import { messages } from "./messages.ts";
 import { pccPlugin, ShellCompletion } from "./plugin.ts";
 import {
-	type ExecutionMode,
 	type ModelScopeMode,
 	normalizeModelOverrideKey,
 } from "./model-scope.ts";
@@ -183,7 +182,8 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 	const timeReminderMinutes = useWatch(readable?.timeReminderMinutes);
 	const modelScope = useWatch(readable?.modelScope);
 	const modelOverrides = useWatch(readable?.modelOverrides);
-	const executionMode = useWatch(readable?.executionMode);
+	const cells = useWatch(readable?.cells);
+	const notebook = useWatch(readable?.notebook);
 	const allowShell = useWatch(readable?.allowShell);
 	const action = useAction(held);
 	const [draftOverride, setDraftOverride] = useState("");
@@ -200,17 +200,12 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 		timeReminderMinutes === undefined ||
 		modelScope === undefined ||
 		modelOverrides === undefined ||
-		executionMode === undefined ||
+		cells === undefined ||
+		notebook === undefined ||
 		allowShell === undefined
 	) {
 		return null;
 	}
-
-	const executionOptions: readonly { value: ExecutionMode; label: string }[] = [
-		{ value: "psychoscript-code", label: t("executionModeCode") },
-		{ value: "psychoscript-notebook", label: t("executionModeNotebook") },
-		{ value: "off", label: t("executionModeOff") },
-	];
 
 	const scopeOptions: readonly { value: ModelScopeMode; label: string }[] = [
 		{ value: "all", label: t("modelScopeAll") },
@@ -268,18 +263,28 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 				</div>
 				<Tabs.Panel value="general">
 					<RowList>
-						<PickRow<ExecutionMode>
-							presentation="dropdown"
-							description={t("executionModeLine")}
-							label={t("executionMode")}
+						<SwitchRow
+							checked={cells}
+							description={t("cellsLine")}
+							label={t("cells")}
 							{...(configure && {
-								onPick: (mode) =>
+								onChange: (enabled) =>
 									void action.run((ctx) =>
-										configure.setExecutionMode({ mode }, ctx),
+										configure.setCells({ enabled }, ctx),
 									),
 							})}
-							options={executionOptions}
-							value={executionMode}
+						/>
+						<SwitchRow
+							checked={notebook}
+							description={t("notebookLine")}
+							label={t("notebook")}
+							{...(configure &&
+								cells && {
+									onChange: (enabled) =>
+										void action.run((ctx) =>
+											configure.setNotebook({ enabled }, ctx),
+										),
+								})}
 						/>
 						<PickRow<ModelScopeMode>
 							presentation="dropdown"

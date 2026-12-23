@@ -21,12 +21,6 @@ export type CellToolSettings = {
 	compactGuidelines: boolean;
 };
 import { ExecutionMetadata } from "./execution-metadata.ts";
-import {
-	notebookContract,
-	notebookControl,
-	prepareNotebookInput,
-	type NotebookExecute,
-} from "../notebook/actions.ts";
 import { shellContracts } from "../shell/command.ts";
 import type { ShellCheck } from "../shell-check.ts";
 import type { ShellSessions } from "../shell/sessions.ts";
@@ -44,12 +38,8 @@ import {
 	describeTool,
 } from "../catalog/translation.ts";
 
-function builtinUsage(
-	tool: typeof notebookContract | (typeof shellContracts)[number],
-) {
-	return "usage" in tool
-		? "Usage: " + tool.usage + "\n" + tool.description
-		: describeTool({ name: tool.name, grouped: false }, tool);
+function builtinUsage(tool: (typeof shellContracts)[number]) {
+	return describeTool({ name: tool.name, grouped: false }, tool);
 }
 
 function isArguments(value: unknown): value is JsonObject {
@@ -93,16 +83,13 @@ export class CellTools {
 	readonly #settings: () => CellToolSettings;
 
 	readonly #shells: ShellSessions;
-	readonly #notebook: NotebookExecute | undefined;
 	constructor(
 		settings: () => CellToolSettings,
 		shells: ShellSessions,
 		source: string,
-		notebook?: NotebookExecute,
 	) {
 		this.activity = new ExecutionMetadata(source);
 		this.#shells = shells;
-		this.#notebook = notebook;
 		this.#settings = settings;
 	}
 
@@ -135,7 +122,6 @@ export class CellTools {
 				]),
 			]),
 		);
-		if (this.#notebook) current.set("notebook", "private:notebook");
 		if (this.#settings().allowShell)
 			for (const tool of shellContracts)
 				current.set(tool.name, "private:shell");
@@ -183,10 +169,7 @@ export class CellTools {
 	}
 
 	#builtins() {
-		return [
-			...(this.#settings().allowShell ? shellContracts : []),
-			...(this.#notebook ? [notebookContract] : []),
-		];
+		return [...(this.#settings().allowShell ? shellContracts : [])];
 	}
 
 	inspect(args: readonly unknown[]) {
@@ -285,46 +268,28 @@ export class CellTools {
 		context.abortSignal?.throwIfAborted();
 		// A saved function or a cell resumed after a permission change must use this invocation's catalog.
 		const route = this.#catalog.get(name);
-		const notebook = name === "notebook" ? this.#notebook : undefined;
 		const argument = args.length === 0 ? {} : args[0];
 		let input: unknown = argument;
-		if (notebook) {
-			try {
-				input = prepareNotebookInput(argument);
-			} catch (error) {
-				throw Host.fail(
-					"TypeError",
-					error instanceof Error ? error.message : String(error),
-				);
-			}
-		} else if (
+		if (
 			typeof argument === "string" &&
 			route?.members[0]?.name === patchToolName
 		) {
 			input = { input: argument };
 		}
-		if ((!notebook && args.length > 1) || !isArguments(input))
+		if (args.length > 1 || !isArguments(input))
 			throw Host.fail("TypeError", name + " expects one argument object");
 		const activeSignal = context.abortSignal
 			? AbortSignal.any([context.abortSignal, signal])
 			: signal;
 		if (
-			notebook ||
-			(this.#settings().allowShell &&
-				shellContracts.some((t) => t.name === name))
+			this.#settings().allowShell &&
+			shellContracts.some((t) => t.name === name)
 		) {
 			const end = this.activity.start(name, input, {
 				envId: api.env?.id,
 				cwd: api.env?.cwd,
 			});
-			const call = notebook
-				? inspectNotebook(
-						input,
-						notebook,
-						api,
-						withAbortSignal(activeSignal, context),
-					)
-				: this.#checkedShell(name, input, api, activeSignal, context);
+			const call = this.#checkedShell(name, input, api, activeSignal, context);
 			pending.add(call);
 			try {
 				const result = await call;
@@ -395,20 +360,6 @@ export class CellTools {
 			pending.delete(call);
 		}
 	}
-}
-
-async function inspectNotebook(
-	input: JsonObject,
-	execute: NotebookExecute,
-	api: ToolExecutionApi,
-	context: Context,
-) {
-	const agent = await api.agent(context);
-	if (!agent.tools.some((tool) => tool.name === "notebook"))
-		throw new Error("Unavailable tool: notebook");
-	return notebookControl(input, true, (request) =>
-		execute(request, api, context),
-	);
 }
 
 export function toolGlobals(

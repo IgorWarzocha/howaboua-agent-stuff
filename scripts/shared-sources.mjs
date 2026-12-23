@@ -19,6 +19,14 @@ const paired = [
 	"suggestions",
 ];
 
+const ownSettingsStart = new Set([
+	"agent-comms",
+	"codex-provider",
+	"google-interactions-provider-beta",
+	"grok-tools",
+	"mcp",
+]);
+
 /** PCC files a Roam plugin can ask for by argument, for registries they both use. */
 export const pccContracts = new Map([
 	["pcc-tools", "tool-presentation.ts"],
@@ -59,7 +67,8 @@ for (const name of paired) {
 			["codex-provider", "codex-conversion"].includes(name)
 		)
 			sources.set("shared/roam-persistent", "roam-persistent");
-		if (host === "roam/plugins")
+		// These start from the settings already in effect where they are made.
+		if (host === "roam/plugins" && !ownSettingsStart.has(name))
 			sources.set("shared/roam-settings", "roam-settings");
 		if (host === "roam/plugins" && name === "codex-provider")
 			sources.set("shared/codex-audio", "codex-audio");
@@ -102,6 +111,11 @@ const terminalVoice = new Set([
 export function stageSharedPath(workspace, path) {
 	// Roam ships the Codex transport as one bundle, built from this source.
 	if (workspace === "roam/plugins/codex-provider") return path !== "transport";
+	// The terminal’s older notebooks. Roam only has the project’s file.
+	if (workspace === "roam/plugins/codex-conversion")
+		return !/^notebook-(?:bindings|cells|checkpoint|controls|revisions)\.ts$/.test(
+			path,
+		);
 	// Roam doesn’t offer MCP servers’ prompts yet.
 	if (workspace === "roam/plugins/mcp") return path !== "prompts.ts";
 	return workspace !== "roam/plugins/live-voice" || !terminalVoice.has(path);

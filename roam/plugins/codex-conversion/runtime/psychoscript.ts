@@ -1,6 +1,5 @@
-// Unified in-process Psychoscript runtime for howaboua.pcc, supporting both
-// Psychoscript Code (`exec`, `wait`) and Psychoscript Notebook
-// (`exec`, `wait`, `notebook` with named erasable-TypeScript notebooks & isolated cells).
+// PCC's cells: one confined TypeScript session per conversation (`exec`, `wait`),
+// with the project notebook's scripts and values in it while that is on.
 
 import { WAIT_DESCRIPTION } from "../shared/tool-copy.ts";
 import {
@@ -55,15 +54,14 @@ import {
 	cellRuntime,
 } from "./psychoscript-cell.ts";
 import { modelsTool } from "../models-tool.ts";
-import { notebookTools } from "../notebook/tools.ts";
-import type { NotebookView } from "../notebook/contract.ts";
+import { LoadedNotebook } from "../notebook/loader.ts";
 import { ShellSessions } from "../shell/sessions.ts";
 import {
 	createDeliverShellExit,
 	type DeliverShellExit,
 } from "../shell/completion.ts";
 import { cellRegistrations } from "../catalog/translation.ts";
-import { bindingStatus } from "../notebook/binding-status.ts";
+import { bindingStatus } from "./binding-status.ts";
 import {
 	isAutoReasoningSupported,
 	isModelInScope,
@@ -87,6 +85,7 @@ type SessionSlot = {
 	aliases?: Map<string, string>;
 	session: Runtime.Session | undefined;
 	activeCell: ActiveCell | undefined;
+	notebook?: LoadedNotebook;
 };
 
 type ConvState = {
@@ -103,15 +102,14 @@ type ConvState = {
 export interface PsychoscriptControllerConfig extends CellToolSettings {
 	readonly modelScope: ModelScopeMode;
 	readonly modelOverrides: Readonly<Record<string, boolean>>;
+	readonly notebook: boolean;
 }
 
 export interface PsychoscriptController {
 	deliverShellExit: DeliverShellExit;
 	bindings: ReturnType<typeof bindingStatus>;
-	checkpoint(id: ConversationId): Promise<void>;
 	stop(): Promise<void>;
-	codeTools(): HarnessTool[];
-	notebookTools(): HarnessTool[];
+	tools(): HarnessTool[];
 }
 
 const OUT_OF_SCOPE_MESSAGE =
@@ -165,14 +163,13 @@ async function assertInScope(
 	};
 }
 
-/** Creates the shared Psychoscript Code and Notebook controller for `howaboua.pcc`. */
+/** Runs `howaboua.pcc`’s cells. */
 export function createPsychoscriptController(
 	options: ProviderLookup & {
 		getConfig: () => PsychoscriptControllerConfig;
 		getHarness: () => OpenHarness | undefined;
 		getRuntime: () => WorkerRuntime;
 		acquireShell: () => () => void;
-		publish: (id: ConversationId, view: NotebookView | null) => void;
 	},
 ): PsychoscriptController {
 	let warmed = false;
@@ -180,15 +177,13 @@ export function createPsychoscriptController(
 	const authorize = (api: ToolExecutionApi, context: Context) =>
 		assertInScope(api, context, options.getConfig(), options);
 	function shells(id: ConversationId): ShellSessions | undefined {
-		return codeStates.get(id)?.shells ?? notebooks.shells(id);
+		return codeStates.get(id)?.shells;
 	}
 	const deliverShellExit = createDeliverShellExit((id, session) =>
 		shells(id)?.acknowledge(session),
 	);
-	const notebooks = notebookTools({ ...options, authorize, deliverShellExit });
 	const bindings = bindingStatus(
 		(id) => codeStates.get(id)?.slot.session?.bindings() ?? [],
-		notebooks.status,
 		shells,
 	);
 
@@ -239,6 +234,25 @@ export function createPsychoscriptController(
 		if (slot.activeCell)
 			throw new Error("A cell is still running; wait for it or stop it first.");
 		const open = options.getHarness();
+		if (!slot.session) {
+			slot.aliases = new Map();
+			slot.session = cellRuntime(
+				true,
+				state.store,
+				slot.aliases,
+				() => slot.activeCell,
+			).experimental.session({ typescript: true });
+		}
+		const session = slot.session;
+		// Before the cell is active: loading the file must not reach its tools.
+		const env = options.getConfig().notebook ? api.env : undefined;
+		const notebook = env && (slot.notebook ??= new LoadedNotebook());
+		const problem = await notebook?.refresh(
+			session,
+			state.store,
+			env!,
+			context,
+		);
 
 		const controller = new AbortController();
 		const cellId = String(++state.cellSeq);
@@ -262,17 +276,8 @@ export function createPsychoscriptController(
 		};
 		cell.tools.attach(api, context, params.callable);
 		slot.activeCell = cell;
-		if (!slot.session) {
-			slot.aliases = new Map();
-			slot.session = cellRuntime(
-				false,
-				state.store,
-				slot.aliases,
-				() => slot.activeCell,
-			).experimental.session({ typescript: false });
-		}
+		if (problem) outputs.text(problem);
 		state.cells.set(cellId, cell);
-		const session = slot.session;
 		if (slot.aliases) cell.tools.pin(slot.aliases);
 
 		const runPromise = (async () => {
@@ -281,7 +286,7 @@ export function createPsychoscriptController(
 					bindings: { ALL_TOOLS: cell.tools.contracts() },
 					runId: cellId,
 					signal: controller.signal,
-					typescript: false,
+					typescript: true,
 				});
 				if (!evalRes.ok && !cell.exited && evalRes.error.kind !== "Exit") {
 					cell.error = formatCellDiagnostic(evalRes.error);
@@ -298,6 +303,14 @@ export function createPsychoscriptController(
 				if (slot.activeCell === cell) {
 					slot.activeCell = undefined;
 				}
+				if (state.store.dirty && notebook && env)
+					await notebook
+						.save(state.store, env, BACKGROUND_CONTEXT)
+						.catch((error: unknown) => {
+							cell.error ??=
+								"Stored values were not saved for the project: " +
+								(error instanceof Error ? error.message : String(error));
+						});
 				if (state.store.dirty && open) {
 					// Serialize commits and snapshot at the head of the queue.
 					state.persisted = state.persisted
@@ -410,10 +423,8 @@ export function createPsychoscriptController(
 	return {
 		bindings,
 		deliverShellExit,
-		notebookTools: () => [...notebooks.tools(), modelsTool(authorize)],
-		checkpoint: notebooks.checkpoint,
 		stop() {
-			const draining = [closing, notebooks.stop()];
+			const draining = [closing];
 			for (const state of codeStates.values()) {
 				state.stopped = true;
 				draining.push(state.shells.close());
@@ -424,13 +435,13 @@ export function createPsychoscriptController(
 			closing = Promise.allSettled(draining).then(() => {});
 			return closing;
 		},
-		codeTools() {
+		tools() {
 			const execTool = defineTool({
 				name: "exec",
 				direct: true,
 				callers: ["model"],
 				description: execSourceDescription(
-					false,
+					"TypeScript",
 					"\nGlobals: " +
 						CELL_GLOBALS +
 						'\nReset bindings: // @exec: {"reset": true} alone; stored values survive',
@@ -466,6 +477,7 @@ export function createPsychoscriptController(
 						active?.controller.abort();
 						state.cells.clear();
 						delete slot.aliases;
+						delete slot.notebook;
 						slot.session = undefined;
 						if (active) await active.done;
 						bindings.forget(api.conversationId);

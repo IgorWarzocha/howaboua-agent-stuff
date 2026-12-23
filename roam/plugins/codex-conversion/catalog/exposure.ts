@@ -1,9 +1,6 @@
 import type { Agent } from "@earendil-works/pi-roam/v1/worker";
 import type { CatalogueRow, ToolExposure } from "../contract.ts";
-import {
-	PSYCHOSCRIPT_ENVIRONMENT,
-	PSYCHOSCRIPT_NOTEBOOK_ENVIRONMENT,
-} from "../shared/execution-copy.ts";
+import { ROAM_CELL_ENVIRONMENT } from "../shared/execution-copy.ts";
 import {
 	cellReferences,
 	directSignature,
@@ -94,7 +91,7 @@ export function discovery(
 	allowShell: boolean,
 	modes: ToolExposure,
 	presentations: ToolPresentations,
-	{ notebook, compact }: { notebook: boolean; compact: boolean },
+	compact: boolean,
 ) {
 	const routes = translate(
 		callable.filter((tool) => tool.name !== rolloverToolName),
@@ -151,11 +148,8 @@ export function discovery(
 			"Filter large output at source. tty:true for input. Shell exits auto-reported; don’t poll. session_id→write_stdin, not wait. Stop: only session_id and terminate:true",
 		);
 	}
-	const environment = notebook
-		? PSYCHOSCRIPT_NOTEBOOK_ENVIRONMENT
-		: PSYCHOSCRIPT_ENVIRONMENT;
 	const prompt = [
-		environment[compact ? 1 : 0],
+		ROAM_CELL_ENVIRONMENT[compact ? 1 : 0],
 		"exec: await tools.NAME(args); text(value)→output. Direct signatures:",
 		...signatures,
 		groups.length

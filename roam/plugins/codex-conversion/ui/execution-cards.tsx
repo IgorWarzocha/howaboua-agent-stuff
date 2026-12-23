@@ -53,11 +53,7 @@ function description(call: ToolCall, lookup: Lookup) {
 		.map((note) => note.message.split("\n", 1)[0]);
 	const first = calls[0];
 	if (!first && !guidance.length)
-		return details?.["yielded"]
-			? messages.message("cellRunning")
-			: typeof details?.["notebook"] === "string"
-				? details["notebook"]
-				: undefined;
+		return details?.["yielded"] ? messages.message("cellRunning") : undefined;
 	if (
 		calls.length === 1 &&
 		first &&
@@ -156,10 +152,7 @@ export function registerExecutionCards(self: FacetSelf, lookup: Lookup) {
 		}),
 		input: (call) => ({
 			code: arg(call, "code"),
-			language:
-				object(call.details)?.["notebook"] || arg(call, "notebook")
-					? "typescript"
-					: "javascript",
+			language: "typescript",
 		}),
 	});
 	toolCard(self, "wait", {
@@ -183,20 +176,6 @@ export function registerExecutionCards(self: FacetSelf, lookup: Lookup) {
 					? "stoppingCell"
 					: "waiting",
 			),
-		}),
-		input: () => null,
-	});
-	toolCard(self, "notebook", {
-		summary: (count, place) => ({
-			message: messages.message("notebooks", count, place),
-			count,
-		}),
-		describe: (call) => ({
-			kind: "script",
-			verb: messages.message("notebook"),
-			object: [arg(call, "action"), arg(call, "name")]
-				.filter(Boolean)
-				.join(" "),
 		}),
 		input: () => null,
 	});

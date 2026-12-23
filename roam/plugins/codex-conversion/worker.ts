@@ -19,14 +19,16 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId } from "@earendil-works/pi-roam/v1/harness";
+import {
+	conversationId,
+	conversationKey,
+} from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
 	type Agent,
 	admitBySessionAccess,
 	wrapSection,
 	CompactionEntry,
-	CompactionTask,
 	type Conversation,
 	defineExtension,
 	GenerationTask,
@@ -71,7 +73,6 @@ import { executePatch } from "./patch/executor.ts";
 import { describeFailure } from "./patch/failure-diagnostics.ts";
 import { createViewMediaTool } from "./media/media.ts";
 import {
-	type ExecutionMode,
 	isAutoReasoningSupported,
 	isModelInScope,
 	type ModelScopeMode,
@@ -85,7 +86,9 @@ import {
 	type ToolPresentations,
 } from "./tool-presentation.ts";
 import { createPsychoscriptController } from "./runtime/psychoscript.ts";
-import { notebookProjection } from "./notebook/worker.ts";
+import { readNotebook } from "./notebook/files.ts";
+import { serveNotebook } from "./notebook/serve.ts";
+import { notebookPrompt } from "./shared/notebook-file.ts";
 import { advertised, discovery, toolCatalogue } from "./catalog/exposure.ts";
 import {
 	cellRegistrations,
@@ -126,10 +129,10 @@ const OUT_OF_SCOPE_PATCH_MESSAGE =
 function buildGuidelines(options: {
 	toolExposure: ToolExposure;
 	compact: boolean;
-	executionMode: ExecutionMode;
+	cells: boolean;
 	allowShell: boolean;
 }): string {
-	const native = options.executionMode === "off";
+	const native = !options.cells;
 	const rules: (readonly [plain: string, compact: string])[] = [];
 	if (native || advertised(options.toolExposure, patchToolName))
 		rules.push([
@@ -142,7 +145,8 @@ function buildGuidelines(options: {
 			"view_media→inspect local images, audio, videos",
 		]);
 	const cells = cellGuidelines({
-		notebook: options.executionMode === "psychoscript-notebook",
+		notebook: false,
+		typescript: true,
 		persistent: !native,
 		shell: options.allowShell,
 	});
@@ -273,6 +277,7 @@ export default defineFacet((host, self) => {
 		modelScope: ModelScopeMode;
 		modelOverrides: Readonly<Record<string, boolean>>;
 		allowShell: boolean;
+		notebook: boolean;
 		compactGuidelines: boolean;
 	} = {
 		compactGuidelines: false,
@@ -284,9 +289,10 @@ export default defineFacet((host, self) => {
 		modelOverrides: {},
 		allowShell: false,
 		toolExposure: {},
+		notebook: false,
 	};
 	let currentHarness: OpenHarness | undefined;
-	let mode: ExecutionMode = "off";
+	let cells = false;
 	let compactStyle: boolean | undefined;
 	let providerTypes = new Map<string, string>();
 	const audioProviders = new Set<string>();
@@ -338,15 +344,11 @@ export default defineFacet((host, self) => {
 		inUse = next;
 		ownPersistent(next);
 	}
-	function controls() {
-		return mode === "psychoscript-notebook"
-			? ["exec", "wait", "notebook"]
-			: ["exec", "wait"];
-	}
+	const controls = ["exec", "wait"];
 	function canExecute(agent: Agent) {
 		return (
-			mode !== "off" &&
-			controls().every((name) => agent.tools.some((t) => t.name === name))
+			cells &&
+			controls.every((name) => agent.tools.some((t) => t.name === name))
 		);
 	}
 
@@ -363,10 +365,7 @@ export default defineFacet((host, self) => {
 				activeConfig.allowShell,
 				activeConfig.toolExposure,
 				toolPresentations(),
-				{
-					notebook: mode === "psychoscript-notebook",
-					compact: activeConfig.compactGuidelines,
-				},
+				activeConfig.compactGuidelines,
 			);
 			catalogues.set(input, result);
 		}
@@ -379,6 +378,10 @@ export default defineFacet((host, self) => {
 		getProviderType,
 	});
 
+	serveNotebook(host, {
+		getHarness: () => currentHarness,
+		shared: () => cells && activeConfig.notebook,
+	});
 	let mainConversation: ReturnType<typeof conversationId> | undefined;
 	let workerRuntime: () => WorkerRuntime = () => {
 		throw new Error("Execution is not running");
@@ -387,7 +390,6 @@ export default defineFacet((host, self) => {
 		throw new Error("The shell is not running");
 	};
 	const psychoscript = createPsychoscriptController({
-		publish: notebookProjection(host).publish,
 		allowAudio,
 		acquireShell: () => acquireShell(),
 		getRuntime: () => workerRuntime(),
@@ -436,11 +438,6 @@ export default defineFacet((host, self) => {
 				})),
 			),
 			hooks: [
-				hook(CompactionTask, {
-					async beforeCompact(_input, api) {
-						await psychoscript.checkpoint(api.conversationId);
-					},
-				}),
 				hook(GenerationTask, {
 					async beforeRequest({ messages }, api, context) {
 						const compact = compactStyle;
@@ -475,7 +472,7 @@ export default defineFacet((host, self) => {
 								? name !== "codemode" &&
 									!replaced.has(name) &&
 									!native.has(name)
-								: mode === "off" || !controls().includes(name));
+								: !cells || !controls.includes(name));
 						let history = messages.map((m) => {
 							if (m.role !== "assistant") return m;
 							const content = replayableExecCalls(m.content);
@@ -491,15 +488,9 @@ export default defineFacet((host, self) => {
 							);
 							if (conv) {
 								const now = api.now();
-								const status =
-									execution && mode !== "off"
-										? await psychoscript.bindings.admit(
-												conv,
-												mode,
-												context,
-												now,
-											)
-										: undefined;
+								const status = execution
+									? await psychoscript.bindings.admit(conv, context, now)
+									: undefined;
 								const reminder =
 									minutes > 0
 										? await admitReminder(conv, context, minutes, now)
@@ -523,10 +514,13 @@ export default defineFacet((host, self) => {
 								if (m.role !== "system") return m;
 								const sections = { ...m.sections };
 								if (execution) delete sections["codemode"];
-								else delete sections["pcc-tools"];
+								else {
+									delete sections["pcc-tools"];
+									delete sections["pcc-notebook"];
+								}
 								if (!execution || !reasoningAvailable)
 									delete sections["pcc-reasoning"];
-								if (!scoped || (!execution && mode !== "off"))
+								if (!scoped || (!execution && cells))
 									delete sections["pcc-guidelines"];
 								const message = { ...m, sections };
 								if (m.toolsAdded)
@@ -542,7 +536,7 @@ export default defineFacet((host, self) => {
 						};
 					},
 					afterResponse(message) {
-						if (mode === "off") return;
+						if (!cells) return;
 						message.content =
 							recoverExecCalls(message.content) ?? message.content;
 					},
@@ -633,7 +627,7 @@ export default defineFacet((host, self) => {
 			if (!use) {
 				compactStyle = undefined;
 				void psychoscript.stop();
-				mode = "off";
+				cells = false;
 				activeConfig = {
 					...activeConfig,
 					viewImageFallback: false,
@@ -642,6 +636,7 @@ export default defineFacet((host, self) => {
 					timeReminderMinutes: 0,
 					allowShell: false,
 					toolExposure: {},
+					notebook: false,
 				};
 				return {};
 			}
@@ -649,13 +644,13 @@ export default defineFacet((host, self) => {
 			const scope = use.modelScope.value;
 			compactStyle = use.compactGuidelines.value;
 			const overrides = use.modelOverrides.value;
-			const executionMode = use.executionMode.value;
+			const runCells = use.cells.value;
 			if (
-				executionMode !== mode ||
+				runCells !== cells ||
 				(activeConfig.allowShell && !use.allowShell.value)
 			)
 				void psychoscript.stop();
-			mode = executionMode;
+			cells = runCells;
 			activeConfig = {
 				compactGuidelines: use.compactGuidelines.value,
 				viewImageFallback: use.viewImageFallback.value,
@@ -666,6 +661,7 @@ export default defineFacet((host, self) => {
 				modelOverrides: overrides,
 				allowShell: use.allowShell.value,
 				toolExposure: use.toolExposure.value,
+				notebook: use.notebook.value,
 			};
 
 			const again = againAll(
@@ -676,7 +672,8 @@ export default defineFacet((host, self) => {
 				againWhen([use.timeReminderMinutes], (v) => v),
 				againWhen([use.modelScope], (v) => v),
 				againWhen([use.modelOverrides], (v) => v),
-				againWhen([use.executionMode], (v) => v),
+				againWhen([use.cells], (v) => v),
+				againWhen([use.notebook], (v) => v),
 				againWhen([use.allowShell], (v) => v),
 				againWhen([use.toolExposure], (v) => v),
 				persistentMode.again,
@@ -771,11 +768,7 @@ export default defineFacet((host, self) => {
 			);
 			tools.push(viewMediaTool, ...persistentMode.tools());
 
-			if (executionMode === "psychoscript-code") {
-				tools.push(...psychoscript.codeTools());
-			} else if (executionMode === "psychoscript-notebook") {
-				tools.push(...psychoscript.notebookTools());
-			}
+			if (runCells) tools.push(...psychoscript.tools());
 
 			if (use.autoReasoning.value) {
 				tools.push(
@@ -812,7 +805,7 @@ export default defineFacet((host, self) => {
 			const text = buildGuidelines({
 				toolExposure: use.toolExposure.value,
 				compact: use.compactGuidelines.value,
-				executionMode,
+				cells: runCells,
 				allowShell: use.allowShell.value,
 			});
 			prompt.push(
@@ -820,13 +813,36 @@ export default defineFacet((host, self) => {
 					inScope(agent) ? text : undefined,
 				),
 				section("pcc-tools", (input) => catalogue(input)?.prompt),
+				section("pcc-notebook", async (input, context) => {
+					if (!activeConfig.notebook || !catalogue(input)) return;
+					const open = currentHarness;
+					const location =
+						open &&
+						!open.closing &&
+						(await open.location(
+							conversationKey(input.conversationId),
+							context,
+						));
+					const env = location && (await open.env(location, context));
+					if (!env) return;
+					try {
+						return notebookPrompt(
+							await readNotebook(env, context),
+							activeConfig.compactGuidelines,
+						);
+					} catch {
+						// The next cell says what is wrong with the file.
+						context.abortSignal?.throwIfAborted();
+						return;
+					}
+				}),
 				// Model capabilities are available to beforeRequest, not section renderers.
 				section("pcc-reasoning", (input) => catalogue(input)?.reasoning),
 			);
 
 			return {
 				description:
-					"File edits, media inspection, code and notebook cells, reasoning effort, runtime guidance, model scope and time reminders",
+					"File edits, media inspection, code cells, the project notebook, reasoning effort, runtime guidance, model scope and time reminders",
 				tools,
 				prompt,
 				again,

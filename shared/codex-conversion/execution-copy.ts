@@ -9,10 +9,20 @@ export const PSYCHOSCRIPT_NOTEBOOK_ENVIRONMENT: Copy = [
 	"exec=confined erasable TS in persistent session; durable checkpoints + auto disk offload; top-level bindings may redeclare; no enum/decorators/imports/Node/fetch",
 ];
 
+/** Pi Roam runs one engine. Types are syntax only. */
+export const ROAM_CELL_ENVIRONMENT: Copy = [
+	"exec uses one confined TypeScript session for the conversation. Types are erased, not checked. Top-level declarations persist across cells and may be redeclared. Large idle bindings spill to disk automatically. Enums, decorators, imports, Node, fetch and timers are unavailable",
+	"exec=one confined TS session; types erased, unchecked; top-level bindings persist and may redeclare; large idle bindings spill to disk; no enum/decorators/imports/Node/fetch/timers",
+];
+
 /** Source rules every exec description repeats, whichever globals the host supplies. */
-export function execSourceDescription(notebook: boolean, globals: string) {
+export function execSourceDescription(
+	language: "TypeScript" | "JavaScript",
+	globals: string,
+	notebook = false,
+) {
 	return (
-		`Raw ${notebook ? "TypeScript" : "JavaScript"} source ONLY for computation and tool calls. No Markdown fences
+		`Raw ${language} source ONLY for computation and tool calls. No Markdown fences
 Optional first line: // @exec: {"yield_time_ms": 10000, "max_output_tokens": 1000}
 Defaults: 30000 ms, 10000 tokens
 MUST await all tools.* calls. Bare values discarded. Emit via text(value), content(value) for {type} blocks` +
@@ -27,13 +37,15 @@ export function cellGuidelines({
 	notebook,
 	persistent,
 	shell,
+	typescript = notebook,
 }: {
 	notebook: boolean;
 	persistent: boolean;
 	shell: boolean;
+	typescript?: boolean;
 }): Copy[] {
-	const language = notebook ? "TypeScript" : "JavaScript";
-	const short = notebook ? "TS" : "JS";
+	const language = typescript ? "TypeScript" : "JavaScript";
+	const short = typescript ? "TS" : "JS";
 	const rules: Copy[] = [];
 	if (persistent)
 		rules.push([
