@@ -2,19 +2,24 @@
 import {
 	agentTool,
 	arr,
+	described,
 	type Context,
 	type Ctx,
+	invalid,
+	isChordError,
 	nul,
 	obj,
 	oneOf,
 	opt,
+	SessionRequestReceipt,
 	str,
+	ThingPlace,
 	union,
 	until,
 	withAbortSignal,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { chord } from "@earendil-works/pi-roam/v1/worker";
+import { chord, raiseAsAgents } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
 	defineTool,
@@ -31,10 +36,12 @@ import {
 	type McpStatus,
 	McpTransportInput,
 } from "../contract.ts";
+import type { RoamContext } from "../plugin.ts";
+import { SignInRequest } from "../requests.ts";
 
 const FIRST_CONNECT_MS = 10_000;
 const TRANSPORT =
-	'transport: {kind:"http",url} or {kind:"stdio",command,args,folder?}, a program Pi starts on This device (needs Work there). Never put a secret in it: a server that asks for a sign-in has status signIn, and a person signs in from its Settings.';
+	'transport: {kind:"http",url} or {kind:"stdio",command,args,folder?}, a program Pi starts on This device (needs Work there). Never put a secret in it: a server that asks for a sign-in has status signIn, and a person signs in.';
 
 const connecting = ({ kind, ...status }: McpStatus) =>
 	kind === "connecting" && "problem" in status && status.problem === null;
@@ -57,8 +64,8 @@ async function settled<T extends McpStatus>(
 
 export const KIND_TOOLS: KindToolsDeclaration = {
 	description:
-		"MCP servers with tasks, events, skills and apps: make, read, configure and reconnect them.",
-	instructions: `A server's tools are in the namespace \`mcp__<alias>\` once it is connected. Read its status with ${agentTool(McpServerKind.name, "config")}.`,
+		"MCP servers with tasks, events, skills and apps: make, read, configure and reconnect them, and ask a person to sign in.",
+	instructions: `A server's tools are in the namespace \`mcp__<alias>\` once it is connected. Read its status with ${agentTool(McpServerKind.name, "config")}. At status signIn, use ask_sign_in.`,
 	tools: ({ here }) => [
 		defineTool({
 			name: "make",
@@ -155,5 +162,49 @@ export const KIND_TOOLS: KindToolsDeclaration = {
 				return answered({});
 			},
 		}),
+		defineTool({
+			name: "ask-sign-in",
+			description:
+				"Asks the people of this session to sign in to an MCP server whose status is signIn. Returns at once; a notice comes when they are done. Then read the server's status again.",
+			parameters: obj({
+				server: McpServerId,
+				why: described(str({ min: 1, max: 4000 }), "What you need it for"),
+			}),
+			structuredOutputSchema: SessionRequestReceipt,
+			execute: async ({ server, why }, _api, context) => {
+				const workspace = await chord(async (ctx) => {
+					const ref = await getThingWith(McpServerKind, server, "read", ctx);
+					const { kind } = await settled(ref.status, ctx);
+					if (kind !== "signIn")
+						throw invalid("args", `The server asks for no sign-in: ${kind}`);
+					return reachedFrom(server, here.info.value.workspace, ctx);
+				}, context);
+				return answered(
+					await raiseAsAgents(
+						SignInRequest,
+						{ input: { server, workspace }, why },
+						context,
+					),
+				);
+			},
+		}),
 	],
 };
+
+/** The session when the server is in or above it, else the server's own place. */
+async function reachedFrom(
+	server: McpServerId,
+	session: WorkspaceId,
+	ctx: RoamContext,
+): Promise<WorkspaceId> {
+	try {
+		await ctx.get(McpServerKind.contract, {
+			workspace: session,
+			thing: server,
+		});
+		return session;
+	} catch (error) {
+		if (!isChordError(error) || error.code !== "forbidden") throw error;
+		return (await ctx.get(ThingPlace, { thing: server })).workspace.value;
+	}
+}

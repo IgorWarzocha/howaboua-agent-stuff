@@ -4,15 +4,10 @@ import {
 	defineFacet,
 	forbidden,
 	invalid,
-	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
-	type MachineId,
-	ThisDevice,
-} from "@earendil-works/pi-roam/v1/environments";
-import {
 	callerOf,
-	OneThing,
+	ConfigFiles,
 	serveRequestTypes,
 	Things,
 	thingServer,
@@ -22,72 +17,22 @@ import {
 	CredentialSignIns,
 	OAuthReturnReceiver,
 } from "@earendil-works/pi-roam/v1/server/auth";
-import {
-	machineAnswer,
-	machineAvailable,
-	placedLocation,
-} from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import {
-	McpServerKind,
-	type McpTransport,
-	type McpTransportInput,
-} from "./contract.ts";
+import { McpServerKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { mcpPlugin, type RoamContext } from "./plugin.ts";
-import { QuestionRequest, SkillRequest } from "./requests.ts";
+import { mcpPlugin } from "./plugin.ts";
+import { QuestionRequest, SignInRequest, SkillRequest } from "./requests.ts";
 import { serveAppFrames, signedFrame } from "./server/app-frames.ts";
 import { McpLink } from "./server/link-contract.ts";
 import { keepSubscribed } from "./server/keep-subscribed.ts";
 import { serveLink } from "./server/link.ts";
+import { McpFile } from "./server/mcp-json.ts";
+import { keepMcpJson } from "./server/mcp-json-keeper.ts";
+import { placed } from "./server/placement.ts";
 import { mcpSignInFlow } from "./server/sign-in-flow.ts";
 import { dropSignIn, keepSignIn, removeRetired } from "./server/sign-in.ts";
 import { McpStore, serveStore } from "./server/store.ts";
 import { MCP_FLOW } from "./sign-in-methods.ts";
-
-/** A program runs on This device: only for whoever may use it there, in a folder that exists. */
-async function placed(
-	transport: McpTransportInput,
-	workspace: WorkspaceId,
-	caller: Caller,
-	ctx: RoamContext,
-): Promise<McpTransport> {
-	if (transport.kind === "http") {
-		if (URL.canParse(transport.url)) return transport;
-		throw invalid("args", "mcp: not a web address", {
-			message: messages.message("missingUrl"),
-		});
-	}
-	const refused = () =>
-		forbidden("mcp: the caller may not run programs on This device here", {
-			message: messages.message("stdioNeedsDevice"),
-		});
-	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing
-		.value;
-	if (caller.kind !== "server") {
-		const answer =
-			device === ""
-				? undefined
-				: await machineAnswer(
-						await ctx.get(Things, {}),
-						workspace,
-						device,
-						caller,
-						ctx,
-					);
-		if (!machineAvailable(caller, answer)) throw refused();
-	}
-	const { folder, ...program } = transport;
-	if (folder === undefined) return program;
-	if (device === "") throw refused();
-	const at = await placedLocation(
-		workspace,
-		{ machine: device as MachineId, folder },
-		ctx,
-		ctx,
-	);
-	return { ...program, folder: at.folder };
-}
 
 function personOf(caller: Caller) {
 	if (caller.kind !== "person")
@@ -96,8 +41,10 @@ function personOf(caller: Caller) {
 }
 
 export default defineFacet((host, facet) => {
-	serveRequestTypes(facet, [QuestionRequest, SkillRequest]);
+	serveRequestTypes(facet, [QuestionRequest, SignInRequest, SkillRequest]);
+	facet.contribute(ConfigFiles, [McpFile]);
 	serveStore(host);
+	keepMcpJson(host);
 	serveLink(host);
 	keepSubscribed(host);
 	serveAppFrames(host);
@@ -112,6 +59,7 @@ export default defineFacet((host, facet) => {
 		implement: ({ caller, self, thing: server, workspace }) => {
 			const store = self.get(McpStore, {});
 			const link = self.get(McpLink, { server });
+			const things = self.get(Things, {});
 			const stored = store.servers.at(server);
 			return {
 				transport: () => self.derive([stored], ([value]) => value.transport),
@@ -126,6 +74,11 @@ export default defineFacet((host, facet) => {
 				skills: () => link.skills,
 				appNotes: () => link.appNotes,
 				setTransport: async ({ transport }, ctx) => {
+					const kept = await things.keptOf({ thing: server }, ctx);
+					if (kept !== null)
+						throw invalid("args", `mcp: the address is set in ${kept.file}`, {
+							message: messages.message("keptField", kept.file),
+						});
 					await store.setTransport(
 						{
 							server,

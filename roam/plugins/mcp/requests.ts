@@ -12,6 +12,7 @@ import {
 	type Static,
 	str,
 	unknown,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { McpServerId } from "./contract.ts";
 import { mcpPlugin } from "./plugin.ts";
@@ -98,4 +99,17 @@ export const SkillRequest = mcpPlugin.request("skill", {
 	answeredBy: { atLeast: editor },
 	title: "Load a skill",
 	describe: ({ server, skill }) => `Load ${skill} from ${server}?`,
+});
+
+/** `workspace` is where the form reaches the server: signing in takes the person's own Edit there. */
+export const SignInRequest = mcpPlugin.request("sign-in", {
+	version: 1,
+	input: obj({ server: McpServerId, workspace: WorkspaceId }),
+	answer: obj({}),
+	raisedBy: "agents",
+	workerRaise: true,
+	answeredBy: { atLeast: editor },
+	title: "Sign in to an MCP server",
+	describe: () => "Sign in to an MCP server",
+	waiting: "Waiting for a person to sign in",
 });

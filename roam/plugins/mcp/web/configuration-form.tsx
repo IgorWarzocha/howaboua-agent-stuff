@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 import type { McpTransport } from "../contract.ts";
 import { messages } from "../messages.ts";
-import type { Edit } from "./connection-actions.tsx";
+import type { Edit } from "./sign-in.tsx";
 import {
 	checkedTransport,
 	draftOf,

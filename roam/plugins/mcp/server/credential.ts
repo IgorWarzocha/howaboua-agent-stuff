@@ -37,7 +37,7 @@ export interface Credential {
 	readonly state: McpOAuthState;
 }
 
-export const encode = (state: McpOAuthState) =>
+const encode = (state: McpOAuthState) =>
 	new TextEncoder().encode(JSON.stringify(state));
 
 /** The one writer of a kept sign-in while its server is connected: a rotated token is used once. */

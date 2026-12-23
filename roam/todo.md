@@ -17,11 +17,13 @@ Compare the active code paths, not just the settings screens. For each differenc
 - [ ] **Sites:** check local project operations and remote management separately. Verify account changes and expired discovery sessions.
 - [ ] **GitHub Watch:** check live transient failures, resuming paused watches, notice delivery and concurrent feedback without duplicate wakes.
 
-- [ ] **MCP:** try it with a real server that signs in, from an HTTPS page and from this device, and with PCC in Code and Notebook. Then decide what to do about the gaps below.
-  - Servers' prompts aren't offered. The terminal has them as commands.
-  - Agents can't ask for a sign-in; the built-in MCP servers can.
-  - Device policy can't restrict which servers these reach, as it can for the built-in ones.
-  - Servers in `mcp.json` stay with the built-in plugin.
+- [ ] **MCP:** it replaces the built-in `pi.mcp`, which people turn off. Try it with a real server that signs in from an HTTPS page, and with PCC in Code and Notebook. Still missing compared with the built-in one:
+  - `mcp.json` in a project and on a session's machine. Those servers run where the session works, so tasks, events, skills and apps need a way to reach them there.
+  - Device policy can't restrict which servers these reach.
+  - Headers and environment variables for a server. The built-in one lacks them too, but the terminal has them.
+  - Servers' prompts. The terminal has them as commands.
+  - Bringing over servers made with the built-in plugin.
+  - Radius's MCP server, which only the built-in kind can hold.
 
 ## Agent-facing text pass, both hosts
 

@@ -1,6 +1,7 @@
 // Keeping and dropping a server's sign-in.
 import {
 	invalid,
+	type JsonValue,
 	type PersonId,
 	reportError,
 } from "@earendil-works/pi-roam/v1";
@@ -11,7 +12,7 @@ import type { McpServerId } from "../contract.ts";
 import { messages } from "../messages.ts";
 import type { RoamContext } from "../plugin.ts";
 import { MCP_FLOW } from "../sign-in-methods.ts";
-import { type Credential, encode } from "./credential.ts";
+import type { Credential } from "./credential.ts";
 import { McpStore } from "./store.ts";
 
 /** Keeps a person's finished sign-in for the server it was started for. */
@@ -26,7 +27,7 @@ export async function keepSignIn(
 		(value) => {
 			// Only this plugin's flow makes the value.
 			const { state, url: at } = value as unknown as Credential;
-			return { value: encode(state), metadata: at };
+			return { value: state as unknown as JsonValue, metadata: at };
 		},
 		ctx,
 	);

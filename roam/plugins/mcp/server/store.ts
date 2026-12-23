@@ -18,9 +18,12 @@ import {
 	lit,
 	FolderPath,
 	bool,
+	int,
 } from "@earendil-works/pi-roam/v1";
+import { configFile, staleConfig } from "@earendil-works/pi-roam/v1/server";
 import { McpServerId, McpTransport, Owner } from "../contract.ts";
 import { mcpPlugin, type RoamFacetHost } from "../plugin.ts";
+import { McpFile } from "./mcp-json.ts";
 
 export const StoredSubscription = obj({
 	id: str(),
@@ -79,7 +82,14 @@ export const McpStore = mcpPlugin.local("store", {
 		/** Servers with subscriptions, which stay connected without anyone looking. */
 		subscribed: arr(McpServerId),
 		/** Another address drops the sign-in and what was approved or subscribed to there. */
-		setTransport: method(obj({ server: McpServerId, transport: McpTransport })),
+		setTransport: method(
+			obj({
+				server: McpServerId,
+				transport: McpTransport,
+				/** The state of mcp.json it comes from. Refused once the file says something newer. */
+				generation: opt(int({ min: 1 })),
+			}),
+		),
 		setAlias: method(obj({ server: McpServerId, alias: str() })),
 		/** False when the server moved from `url` meanwhile. */
 		setToken: method(
@@ -117,6 +127,7 @@ function retire(draft: StoredServer): void {
 export function serveStore(host: RoamFacetHost): void {
 	host.serve(McpStore, (_params, self) => {
 		const servers = self.document(Servers);
+		const file = configFile(self, McpFile);
 		const subscribed = self.writable<McpServerId[]>([]);
 		const count = async (server: McpServerId, ctx: Context) => {
 			const some =
@@ -139,18 +150,19 @@ export function serveStore(host: RoamFacetHost): void {
 		return {
 			servers,
 			subscribed: self.derive([subscribed], ([value]) => value),
-			setTransport: async ({ server, transport }, ctx) => {
-				await servers.change(
-					server,
-					(draft) => {
-						if (sameAddress(draft.transport, transport)) return;
-						retire(draft);
-						draft.skills = {};
-						draft.subscriptions = [];
-						draft.transport = transport;
-					},
-					ctx,
-				);
+			setTransport: async ({ generation, server, transport }, ctx) => {
+				await self.tx(async (tx) => {
+					const draft = await tx.draft(servers, server);
+					tx.check(() => {
+						if (generation !== undefined && !file.current(generation))
+							throw staleConfig(McpFile.name);
+					});
+					if (sameAddress(draft.transport, transport)) return;
+					retire(draft);
+					draft.skills = {};
+					draft.subscriptions = [];
+					draft.transport = transport;
+				}, ctx);
 				await count(server, ctx);
 				return null;
 			},

@@ -6,9 +6,17 @@ MCP servers for Pi Roam with what the current protocol (2026-07-28) and its exte
 pi-roam plugin install npm:@howaboua/pi-roam-mcp
 ```
 
-Make a **Howaboua MCP server** in a session, a project or Global, with its web address or the command that starts it. Servers that ask for a sign-in show it in their Settings.
+It replaces Pi Roam's own MCP plugin. Turn that one off:
 
-Pi Roam's own MCP servers stay as they are. Add a server to one of the two, not both, or the agent sees its tools twice.
+```sh
+pi-roam plugin off pi.mcp
+```
+
+Servers you made with it stay saved but don't run. Make them again here, and sign in again. Turning `pi.mcp` back on brings the old ones back. While both are on, a server in both gives the agent its tools twice.
+
+Make a **Howaboua MCP server** in a session, a project or Global, with its web address or the command that starts it. When a server asks for a sign-in, sign in from its Settings or from the card the agent puts in the conversation.
+
+Servers in this Pi's own `mcp.json` are read too (`pi-roam paths` shows its folder, `pi-roam config check` what it did with each entry). Entries with headers, environment variables or OAuth settings are refused.
 
 ## What servers can do with it
 
@@ -25,5 +33,7 @@ Pi Roam's own MCP servers stay as they are. Add a server to one of the two, not 
 - Events a server only delivers to a public web address can't be subscribed to.
 - Apps get no storage of their own in the browser.
 - A server's prompts aren't offered yet.
+- `mcp.json` files in a project (`.pi/mcp.json`) or on a session's machine (`~/.config/pi/mcp.json`) aren't read yet.
+- With `pi.mcp` off, Radius's MCP server is off too.
 
 With [PCC](../codex-conversion/) installed, agents get `mcp_skills`, `mcp_events` and `mcp_tasks` under the same names as in the terminal extension [Pi MCP](../../../pi/extensions/mcp/).
