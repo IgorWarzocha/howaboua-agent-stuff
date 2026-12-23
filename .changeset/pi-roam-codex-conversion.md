@@ -16,5 +16,5 @@
 - When the model can’t view an image, the agent tells you which setting to change.
 - The agent no longer gets a description of the software it runs in, just what it can do.
 - When a model sends several cells in one turn, they run one after another instead of failing with “Notebook is busy or closed”.
-- Models that call the source `input` instead of `code` no longer fail and retry.
+- Cells run when a model names the source `input` or sends it without JSON, instead of failing. A chat with a broken call in its history keeps working on every model.
 - OpenAI models that support it now write cells as plain source instead of escaped JSON.

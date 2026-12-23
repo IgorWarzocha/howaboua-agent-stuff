@@ -53,7 +53,7 @@ import {
 	PATCH_DESCRIPTION,
 	PATCH_SYNTAX,
 } from "./shared/tool-copy.ts";
-import { renameExecInput } from "./shared/exec-call.ts";
+import { recoverExecCalls, replayableExecCalls } from "./shared/exec-call.ts";
 import { cellGuidelines } from "./shared/execution-copy.ts";
 import {
 	AUTO_REASONING_TARGET_LEVELS,
@@ -445,7 +445,11 @@ export default defineFacet((host, self) => {
 									!replaced.has(name) &&
 									!native.has(name)
 								: mode === "off" || !controls().includes(name));
-						let history = messages;
+						let history = messages.map((m) => {
+							if (m.role !== "assistant") return m;
+							const content = replayableExecCalls(m.content);
+							return content ? { ...m, content } : m;
+						});
 						const minutes = activeConfig.timeReminderMinutes;
 						const open = currentHarness;
 						if (!scoped) psychoscript.bindings.forget(api.conversationId);
@@ -508,11 +512,8 @@ export default defineFacet((host, self) => {
 					},
 					afterResponse(message) {
 						if (mode === "off") return;
-						for (const block of message.content) {
-							if (block.type !== "toolCall" || block.name !== "exec") continue;
-							const args = renameExecInput(block.arguments);
-							if (args) block.arguments = args;
-						}
+						message.content =
+							recoverExecCalls(message.content) ?? message.content;
 					},
 					async onRunEnd(_end, api, context) {
 						await autoReasoning.settle(api.conversationId, api.models, context);
