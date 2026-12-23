@@ -288,6 +288,9 @@ export default defineFacet((host, self) => {
 	let configured = false;
 	let providerTypes = new Map<string, string>();
 	const audioProviders = new Set<string>();
+	/** OpenAI providers signed in with ChatGPT instead of an API key. */
+	const chatGptSignIns = new Set<string>();
+	const isChatGptSignIn = (provider: string) => chatGptSignIns.has(provider);
 	const allowAudio = (provider: string, modelId: string) =>
 		audioProviders.has(provider) &&
 		/(?:^|\/)gpt-6\.3-astra(?:$|[-@])/i.test(modelId);
@@ -367,6 +370,7 @@ export default defineFacet((host, self) => {
 		getConfig: () => activeConfig,
 		getHarness: () => currentHarness,
 		getProviderType,
+		isChatGptSignIn,
 	});
 
 	serveNotebook(host, {
@@ -391,6 +395,7 @@ export default defineFacet((host, self) => {
 		}),
 		getHarness: () => currentHarness,
 		getProviderType,
+		isChatGptSignIn,
 	});
 
 	self.contribute(HarnessPlugins, [
@@ -436,7 +441,9 @@ export default defineFacet((host, self) => {
 						const scoped = inScope(agent, model?.api);
 						const execution = scoped && canExecute(agent);
 						const reasoningAvailable =
-							scoped && !!model && isAutoReasoningSupported(model);
+							scoped &&
+							!!model &&
+							isAutoReasoningSupported(model, isChatGptSignIn(model.provider));
 						const callable = cellRegistrations(
 							agent,
 							toolPresentations(),
@@ -597,9 +604,13 @@ export default defineFacet((host, self) => {
 		thingHarness(object, ModelProvider, (things) => {
 			const next = new Map<string, string>();
 			audioProviders.clear();
+			chatGptSignIns.clear();
 			for (const item of things) {
 				if (item.ref.state.value.kind === "live") {
-					next.set(item.thing, item.ref.info.value.providerType);
+					const { providerType, method } = item.ref.info.value;
+					next.set(item.thing, providerType);
+					if (providerType === "openai" && method === "oauth")
+						chatGptSignIns.add(item.thing);
 					if (item.kind === "howaboua.openai-responses.provider")
 						audioProviders.add(item.thing);
 				}

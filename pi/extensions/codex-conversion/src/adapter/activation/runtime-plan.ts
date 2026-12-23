@@ -7,7 +7,7 @@ import { getModelScopeOverride } from "./model-scope.ts";
 import type { AdapterState } from "./state.ts";
 import { EXEC_TOOL_NAMES, NESTED_ADAPTER_TOOL_NAMES } from "./tool-set.ts";
 
-type RuntimeContext = Pick<ExtensionContext, "model">;
+type RuntimeContext = Pick<ExtensionContext, "model" | "modelRegistry">;
 
 interface RuntimePlanBase {
 	ownedToolNames: string[];
@@ -53,7 +53,11 @@ export function resolveAdapterRuntimePlan(
 		toolNames: [...EXEC_TOOL_NAMES],
 		nestedToolNames: NESTED_ADAPTER_TOOL_NAMES,
 		autoReasoning:
-			config.tools.autoReasoning && isAutoReasoningSupported(model),
+			config.tools.autoReasoning &&
+			isAutoReasoningSupported(
+				model,
+				model.provider === "openai" && ctx.modelRegistry.isUsingOAuth(model),
+			),
 	};
 }
 

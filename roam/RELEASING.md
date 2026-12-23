@@ -17,7 +17,7 @@ node scripts/new-npm-packages.mjs trust     # lets release.yml publish them
 
 When npm opens the browser, choose to skip two-factor authentication for the next 5 minutes, or it asks for every package. `--dry-run` works with both steps.
 
-**Run `trust` on the day of the release.** A new trusted publisher expires unless it [publishes within two days](https://docs.npmjs.com/trusted-publishers/). If that happens, run `trust` again. The step covers every package the Release workflow has never published, and no npm token is needed.
+**Run `trust` on the day of the release.** A new trusted publisher expires unless it [publishes within two days](https://docs.npmjs.com/trusted-publishers/). If that happens, run `trust` again. npm still lists the expired one, so the step replaces it. The step covers every package the Release workflow has never published, and no npm token is needed.
 
 This trust applies to `release.yml` in the `npm-release` environment only. A preview tag runs `dev-publish.yml`, which needs separate permission.
 

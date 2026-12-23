@@ -19,11 +19,20 @@ const THINKING_LEVEL_ORDER: readonly ModelThinkingLevel[] = [
 export const REASONING_UNAVAILABLE =
 	"Reasoning adjustment is unavailable in this session. Continue with the current reasoning level. Other tools remain available";
 
-/** Returns whether `model` supports cache-preserving mid-conversation reasoning changes. */
-export function isAutoReasoningSupported(model: {
-	readonly reasoning: boolean;
-	readonly compat?: object;
-}): boolean {
+/**
+ * Whether a new reasoning level keeps `model`'s prompt cache. OpenAI's own API
+ * marks its models for this, but refuses the update from a ChatGPT sign-in, and
+ * Pi then changes the request itself, which drops the cache.
+ */
+export function isAutoReasoningSupported(
+	model: {
+		readonly api: string;
+		readonly reasoning: boolean;
+		readonly compat?: object;
+	},
+	chatGptSignIn: boolean,
+): boolean {
+	if (chatGptSignIn && model.api === "openai-responses") return false;
 	if (
 		!model.reasoning ||
 		typeof model.compat !== "object" ||

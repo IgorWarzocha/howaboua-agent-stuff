@@ -60,12 +60,10 @@ export function registerCodexEvents(
 	codeMode: CodeModeRegistration,
 ): void {
 	const { state, tracker, sessions } = runtime;
-	const adapterActiveForModel = (model: ExtensionContext["model"]) =>
-		isAdapterRuntime(resolveAdapterRuntimePlanForState({ model }, state));
+	const adapterActive = (ctx: ExtensionContext) =>
+		isAdapterRuntime(resolveAdapterRuntimePlanForState(ctx, state));
 	const session = createCodexSessionLifecycle(pi, runtime, ui, codeMode);
-	const shells = registerCodexShellLifecycle(pi, sessions, (ctx) =>
-		adapterActiveForModel(ctx.model),
-	);
+	const shells = registerCodexShellLifecycle(pi, sessions, adapterActive);
 	const turn = createCodexTurnLifecycle(pi, runtime, codeMode, session, shells);
 	registerToolkitCompaction(pi, state);
 	sessions.onSessionExit((sessionId) =>
