@@ -886,7 +886,7 @@
     },
     "roam/plugins/codex-provider": {
       "name": "@howaboua/pi-roam-codex-provider",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "https-proxy-agent": "9.1.0",
         "proxy-from-env": "2.1.0",
