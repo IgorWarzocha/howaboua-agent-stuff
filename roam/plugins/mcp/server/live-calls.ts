@@ -22,6 +22,7 @@ const QUESTION = "question";
 
 export class LiveCalls {
 	readonly #calls = new Map<string, LiveCall>();
+	readonly #active = new Set<string>();
 
 	start(
 		connection: McpConnection,
@@ -34,14 +35,16 @@ export class LiveCalls {
 			answers: Promise.withResolvers(),
 		};
 		this.#calls.set(id, call);
+		this.#active.add(id);
 		void callToolRound(connection, tool, args, undefined, { callId: id })
+			.finally(() => {
+				this.#active.delete(id);
+				setTimeout(() => this.#calls.delete(id), KEPT_MS).unref();
+			})
 			.then(
 				(round) => call.turn.resolve(roundData(round)),
 				(error: unknown) => call.turn.reject(error),
-			)
-			.finally(() => {
-				setTimeout(() => this.#calls.delete(id), KEPT_MS).unref();
-			});
+			);
 		return call.turn.promise;
 	}
 
@@ -50,10 +53,14 @@ export class LiveCalls {
 		{ callId, signal }: InputContext,
 	): Promise<JsonObject> {
 		// Earlier servers don't say which call asks. With one open there is no doubt.
-		const open = [...this.#calls.keys()];
-		const id = callId ?? (open.length === 1 ? open[0] : undefined);
-		const call = id === undefined ? undefined : this.#calls.get(id);
-		if (!call || id === undefined) return { action: "cancel" };
+		const id =
+			callId ??
+			(this.#active.size === 1
+				? this.#active.values().next().value
+				: undefined);
+		if (id === undefined || !this.#active.has(id)) return { action: "cancel" };
+		const call = this.#calls.get(id);
+		if (!call) return { action: "cancel" };
 		const { answers } = call;
 		call.turn.resolve({
 			kind: "live",

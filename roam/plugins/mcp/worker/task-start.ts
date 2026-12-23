@@ -49,7 +49,13 @@ export async function runTask(
 			if (task.status === "input_required" || api.now() + wait > giveUp) break;
 			await pause(wait, signal);
 			signal.throwIfAborted();
-			task = await use.getTask({ taskId }, context);
+			try {
+				task = await use.getTask({ taskId }, context);
+			} catch (error) {
+				if (signal.aborted) throw error;
+				// Already accepted: let TaskRun retry the poll, never the tool call.
+				break;
+			}
 		}
 	} catch (error) {
 		// Stopped by the person: the task goes with its call.
