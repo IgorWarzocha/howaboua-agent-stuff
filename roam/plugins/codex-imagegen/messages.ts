@@ -27,8 +27,8 @@ export const messages = imagegenPlugin.messages({
 		access: "Access",
 		accessLine:
 			"Choose who pays for images: your ChatGPT subscription or your OpenAI API account. Imagegen never switches between them.",
-		accessCodex: "Codex OAuth",
-		accessOpenai: "OpenAI API",
+		accessCodex: "ChatGPT",
+		accessOpenai: "API key",
 		codexModel: "Codex model alias",
 		codexModelPlaceholder: "gpt-image-2.5",
 		codexModelLine: "Leave blank for gpt-image-2.5.",
@@ -49,6 +49,6 @@ export const messages = imagegenPlugin.messages({
 		complexityMedium: "medium",
 		complexityHigh: "high",
 		codexNote:
-			"Codex OAuth generates and edits PNG images through your Codex provider. Describe size and aspect ratio in the prompt.",
+			"ChatGPT generates and edits PNG images through your Codex provider. Describe size and aspect ratio in the prompt.",
 	},
 });

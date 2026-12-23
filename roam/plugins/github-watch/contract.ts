@@ -16,7 +16,10 @@ import {
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import {
+	AgentTools,
+	ConversationKey,
+} from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { githubWatchPlugin } from "./plugin.ts";
 
@@ -59,6 +62,7 @@ export type Dashboard = Static<typeof Dashboard>;
 
 /** GitHub Watch settings kind (`howaboua.github-watch.settings`). */
 export const GitHubWatchSettingsKind = githubWatchPlugin.thing("settings", {
+	implements: AgentTools,
 	version: 6,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,

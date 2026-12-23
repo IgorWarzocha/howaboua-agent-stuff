@@ -59,6 +59,8 @@ for (const name of paired) {
 			["codex-provider", "codex-conversion"].includes(name)
 		)
 			sources.set("shared/roam-persistent", "roam-persistent");
+		if (host === "roam/plugins")
+			sources.set("shared/roam-settings", "roam-settings");
 		if (host === "roam/plugins" && name === "codex-provider")
 			sources.set("shared/codex-audio", "codex-audio");
 		if (host === "roam/plugins" && name === "live-voice")

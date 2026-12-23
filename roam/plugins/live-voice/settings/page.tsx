@@ -55,6 +55,7 @@ export function VoiceSettingsPage({
 							<RowNote>{t("intro")}</RowNote>
 							<RowList>
 								<PickRow<typeof provider>
+									presentation="dropdown"
 									label={t("provider")}
 									options={VOICE_PROVIDERS.map((value) => ({
 										value,
@@ -66,6 +67,7 @@ export function VoiceSettingsPage({
 									})}
 								/>
 								<PickRow<typeof settings.dictationMode>
+									presentation="dropdown"
 									label={t("dictationMode")}
 									options={[
 										{ value: "push", label: t("push") },

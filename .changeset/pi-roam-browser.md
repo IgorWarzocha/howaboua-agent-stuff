@@ -11,3 +11,5 @@
 - Agents can use embedded frames, such as card forms and logins, and are told what each click or keystroke changed.
 - Answer a page’s “Are you sure?” in the pane. Agents dismiss the ones they cause unless they choose to accept.
 - Agents can hover, scroll, upload files, go back, forward or reload, and wait for something to go away.
+- Browser settings moved to **Agent tools**.
+- **Override here** starts from the settings that already apply, so nothing changes until you change it.

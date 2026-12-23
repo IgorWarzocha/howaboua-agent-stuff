@@ -4,6 +4,7 @@ import { bool, defineFacet, obj } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { NestedAgentsMdSettingsKind } from "./contract.ts";
 import { nestedAgentsPlugin } from "./plugin.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const SettingsValue = nestedAgentsPlugin.thingValue(
 	NestedAgentsMdSettingsKind,
@@ -23,8 +24,17 @@ const SettingsValue = nestedAgentsPlugin.thingValue(
 export default defineFacet((host, _self) => {
 	thingServer(host, NestedAgentsMdSettingsKind, {
 		values: [SettingsValue],
-		making: async ({ thing }, ctx) => {
-			await SettingsValue.start(thing, { enabled: true }, ctx);
+		making: async (made, ctx) => {
+			await SettingsValue.start(
+				made.thing,
+				await inheritedSettings(
+					NestedAgentsMdSettingsKind,
+					made,
+					{ enabled: true },
+					ctx,
+				),
+				ctx,
+			);
 		},
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);

@@ -7,7 +7,7 @@ import {
 	Translations,
 } from "@earendil-works/pi-roam/v1";
 import {
-	BuildIcon,
+	CodeIcon,
 	ErrorLine,
 	InputRow,
 	PickRow,
@@ -100,7 +100,7 @@ export default defineFacet((host, self) => {
 	backFromPlugins(self);
 	thingPage(self, PccSettingsKind, {
 		title: messages.message("kindTitle"),
-		icon: BuildIcon,
+		icon: CodeIcon,
 		views: [],
 		configuration: true,
 		settings: { component: PccSettings },
@@ -269,6 +269,7 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 				<Tabs.Panel value="general">
 					<RowList>
 						<PickRow<ExecutionMode>
+							presentation="dropdown"
 							description={t("executionModeLine")}
 							label={t("executionMode")}
 							{...(configure && {
@@ -281,6 +282,7 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 							value={executionMode}
 						/>
 						<PickRow<ModelScopeMode>
+							presentation="dropdown"
 							description={t("modelScopeLine")}
 							label={t("modelScope")}
 							{...(configure && {
@@ -315,6 +317,7 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 							})}
 						/>
 						<PickRow
+							presentation="dropdown"
 							description={t("timeReminderLine")}
 							label={t("timeReminder")}
 							{...(configure && {
@@ -374,6 +377,7 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 							{overrideEntries.map(([key, enabled]) =>
 								configure ? (
 									<PickRow
+										presentation="dropdown"
 										key={key}
 										label={key}
 										onPick={(choice) => {

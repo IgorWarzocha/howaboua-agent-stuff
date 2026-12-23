@@ -3,6 +3,7 @@ import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Instructions, SuggestionModel, SuggestionsKind } from "./contract.ts";
 import { suggestionsPlugin } from "./plugin.ts";
 import { DEFAULT_INSTRUCTIONS } from "./shared/instructions.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const defaults: {
 	enabled: boolean;
@@ -22,8 +23,12 @@ const settings = suggestionsPlugin.thingValue(SuggestionsKind, "config", {
 export default defineFacet((host) => {
 	thingServer(host, SuggestionsKind, {
 		values: [settings],
-		making: async ({ thing }, ctx) => {
-			await settings.start(thing, defaults, ctx);
+		making: async (made, ctx) => {
+			await settings.start(
+				made.thing,
+				await inheritedSettings(SuggestionsKind, made, defaults, ctx),
+				ctx,
+			);
 		},
 		implement: ({ self, thing }) => {
 			const config = settings.at(self, thing);

@@ -21,6 +21,7 @@ import {
 import { pccPlugin } from "./plugin.ts";
 import { serveNotebooks } from "./notebook/named-server.ts";
 import { serveTerminals } from "./shell/terminal-server.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 type StoredSettings = {
 	viewImageFallback: boolean;
@@ -125,10 +126,15 @@ export default defineFacet((host, _self) => {
 	serveNotebooks(host);
 	thingServer(host, PccSettingsKind, {
 		values: [SettingsValue],
-		making: async ({ thing }, ctx) => {
+		making: async (made, ctx) => {
 			await SettingsValue.start(
-				thing,
-				{ ...EMPTY_SETTINGS, modelOverrides: {} },
+				made.thing,
+				await inheritedSettings(
+					PccSettingsKind,
+					made,
+					{ ...EMPTY_SETTINGS, modelOverrides: {} },
+					ctx,
+				),
 				ctx,
 			);
 		},

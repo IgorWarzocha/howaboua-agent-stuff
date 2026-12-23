@@ -3,7 +3,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ActionRow,
 	CheckIcon,
-	EditIcon,
+	AutoAwesomeIcon,
 	ErrorLine,
 	RowHeading,
 	RowList,
@@ -25,7 +25,7 @@ import { Suggestion } from "./suggestion.tsx";
 export default defineFacet((_host, self) => {
 	thingPage(self, SuggestionsKind, {
 		title: messages.message("kindTitle"),
-		icon: EditIcon,
+		icon: AutoAwesomeIcon,
 		views: [],
 		configuration: true,
 		settings: { component: SuggestionSettings },

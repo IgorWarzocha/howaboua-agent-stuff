@@ -78,6 +78,7 @@ function SessionChoice(props: Props) {
 		<>
 			<RowList>
 				<PickRow
+					presentation="dropdown"
 					label={t("toolSession")}
 					value={session ?? ""}
 					options={options}
@@ -261,6 +262,7 @@ function Catalogue({
 							<RowList>
 								{missing.map((id) => (
 									<PickRow
+										presentation="dropdown"
 										key={id}
 										label={id}
 										value={saved[id]!}

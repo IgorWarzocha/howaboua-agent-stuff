@@ -82,6 +82,7 @@ export function GeminiRows({
 				/>
 			)}
 			<PickRow<typeof config.thinkingLevel>
+				presentation="dropdown"
 				label={t("thinking")}
 				value={config.thinkingLevel}
 				options={[
@@ -96,6 +97,7 @@ export function GeminiRows({
 				})}
 			/>
 			<PickRow<typeof config.activityDetection>
+				presentation="dropdown"
 				label={t("detection")}
 				description={
 					config.activityDetection === "manual" ? t("manualNote") : undefined
@@ -112,6 +114,7 @@ export function GeminiRows({
 			{config.activityDetection === "automatic" && (
 				<>
 					<PickRow<typeof config.startOfSpeechSensitivity>
+						presentation="dropdown"
 						label={t("start")}
 						value={config.startOfSpeechSensitivity}
 						options={[
@@ -125,6 +128,7 @@ export function GeminiRows({
 						})}
 					/>
 					<PickRow<typeof config.endOfSpeechSensitivity>
+						presentation="dropdown"
 						label={t("end")}
 						value={config.endOfSpeechSensitivity}
 						options={[
@@ -155,6 +159,7 @@ export function GeminiRows({
 				</>
 			)}
 			<PickRow<typeof config.activityHandling>
+				presentation="dropdown"
 				label={t("interrupt")}
 				value={config.activityHandling}
 				options={[
@@ -167,6 +172,7 @@ export function GeminiRows({
 				})}
 			/>
 			<PickRow<typeof config.turnCoverage>
+				presentation="dropdown"
 				label={t("coverage")}
 				value={config.turnCoverage}
 				options={[

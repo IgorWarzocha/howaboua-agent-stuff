@@ -1,3 +1,4 @@
+import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 // Public contract of howaboua.browser: settings kind and worker-served `BrowserSession` screencast remote.
 
 import {
@@ -128,6 +129,7 @@ const SETTINGS_READ = [
 
 /** Browser settings kind (`howaboua.browser.settings`). */
 export const BrowserSettingsKind = browserPlugin.thing("settings", {
+	implements: AgentTools,
 	version: 2,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,

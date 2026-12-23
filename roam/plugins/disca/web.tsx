@@ -4,7 +4,7 @@ import {
 	Translations,
 } from "@earendil-works/pi-roam/v1";
 import {
-	EditIcon,
+	SmartToyIcon,
 	KeyIcon,
 	requestForm,
 	thingPage,
@@ -18,7 +18,7 @@ import { DiscaSettings } from "./ui/settings.tsx";
 export default defineFacet((host, self) => {
 	thingPage(self, DiscaKind, {
 		title: messages.message("kindTitle"),
-		icon: EditIcon,
+		icon: SmartToyIcon,
 		views: [],
 		configuration: true,
 		settings: { component: DiscaSettings },

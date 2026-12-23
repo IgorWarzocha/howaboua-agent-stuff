@@ -180,6 +180,7 @@ export function ResponsesMake({ workspace, onState, blocked }: Props) {
 				{choice !== undefined && (accounts.length > 0 || !separate) ? (
 					<RowList>
 						<PickRow<string>
+							presentation="dropdown"
 							label={t("signInSource")}
 							placeholder={t("chooseSignIn")}
 							value={separate ? "separate" : (provider ?? "")}

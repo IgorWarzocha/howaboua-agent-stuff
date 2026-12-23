@@ -108,6 +108,7 @@ function Editor({
 					<RowList>
 						{options && (
 							<PickRow
+								presentation="dropdown"
 								label={label}
 								value={text}
 								options={options.map((value) => ({ value, label: value }))}

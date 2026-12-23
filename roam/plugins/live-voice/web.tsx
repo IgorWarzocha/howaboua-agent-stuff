@@ -11,7 +11,6 @@ import {
 	componentOf,
 	command,
 	thingPage,
-	ForumIcon,
 	ErrorLine,
 	PageConnection,
 	useAction,
@@ -49,7 +48,7 @@ import {
 } from "./ui/call.tsx";
 import { mentionType } from "@earendil-works/pi-roam/v1/web/mentions";
 import { RecordingMention } from "./recording-mention.ts";
-import { AudioIcon } from "./ui/icons.tsx";
+import { AudioIcon, VoiceIcon } from "./ui/icons.tsx";
 import { VoiceControls } from "./ui/controls.tsx";
 
 export default defineFacet((_host, self) => {
@@ -93,7 +92,7 @@ export default defineFacet((_host, self) => {
 	]);
 	thingPage(self, VoiceSettingsKind, {
 		title: settingsMessages.message("title"),
-		icon: ForumIcon,
+		icon: VoiceIcon,
 		views: [],
 		configuration: true,
 		settings: { component: VoiceSettingsPage },

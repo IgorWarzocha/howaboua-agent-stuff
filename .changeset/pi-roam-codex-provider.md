@@ -20,3 +20,5 @@
 - GPT-6.3 Astra keeps its earlier tools when a tool is added mid-session, such as by turning on Persistent mode.
 - Turn on **Persistent** from the thinking level menu. The menu shows it while it’s on, and the chat no longer gets a row for each clock update.
 - See what’s left of your Codex limits and when they reset under the message box. Turn it off under **Usage** in the provider’s settings.
+- Fast mode and cache settings have their own **Speed** tab. The model list moved to **Models**.
+- Codex features for other providers left **Agent tools** in Settings.

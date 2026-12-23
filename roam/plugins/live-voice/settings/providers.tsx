@@ -28,6 +28,7 @@ export function OpenAIRows({
 	return (
 		<RowList>
 			<PickRow<typeof config.model>
+				presentation="dropdown"
 				label={t("voiceModel")}
 				description={t("modelNote")}
 				value={config.model}
@@ -49,6 +50,7 @@ export function OpenAIRows({
 				/>
 			)}
 			<PickRow<(typeof voices)[number]>
+				presentation="dropdown"
 				key={kind}
 				label={t("voice")}
 				value={config[primary]}
@@ -62,6 +64,7 @@ export function OpenAIRows({
 			/>
 			{kind === "live" && (
 				<PickRow<typeof config.speechEagerness>
+					presentation="dropdown"
 					label={t("eagerness")}
 					description={t("eagernessNote")}
 					value={config.speechEagerness}
@@ -100,6 +103,7 @@ export function GrokRows({
 	return (
 		<RowList>
 			<PickRow<typeof config.access>
+				presentation="dropdown"
 				label={t("access")}
 				description={t("accessNote")}
 				value={config.access}
@@ -124,6 +128,7 @@ export function GrokRows({
 				save={required("voice")}
 			/>
 			<PickRow<typeof config.reasoning>
+				presentation="dropdown"
 				label={t("reasoning")}
 				value={config.reasoning}
 				options={[

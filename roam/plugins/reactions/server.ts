@@ -3,6 +3,7 @@ import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ReactionsSettingsKind, readReactions } from "./contract.ts";
 import { reactionsPlugin } from "./plugin.ts";
 import { defaultReactions } from "./shared/settings.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const defaults = { reactions: JSON.stringify(defaultReactions, null, 2) };
 const settings = reactionsPlugin.thingValue(ReactionsSettingsKind, "config", {
@@ -14,8 +15,12 @@ const settings = reactionsPlugin.thingValue(ReactionsSettingsKind, "config", {
 export default defineFacet((host) => {
 	thingServer(host, ReactionsSettingsKind, {
 		values: [settings],
-		making: async ({ thing }, ctx) => {
-			await settings.start(thing, defaults, ctx);
+		making: async (made, ctx) => {
+			await settings.start(
+				made.thing,
+				await inheritedSettings(ReactionsSettingsKind, made, defaults, ctx),
+				ctx,
+			);
 		},
 		implement: ({ thing, self }) => {
 			const config = settings.at(self, thing);

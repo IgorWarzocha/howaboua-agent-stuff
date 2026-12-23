@@ -21,3 +21,4 @@
 - Pick **Persistent** from the thinking level menu on any model PCC covers. The agent keeps working until the goal is done and can sleep while it waits. On GPT-6.3 Astra with Howaboua Codex it uses Codex’s own Persistent effort.
 - Chats start without rows about bindings or the time. Commands that are still running stay visible.
 - The Plugins page has a Back button to the chat you came from.
+- **Override here** starts from the settings that already apply, so nothing changes until you change it.

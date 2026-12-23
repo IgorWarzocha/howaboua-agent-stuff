@@ -6,6 +6,7 @@ import {
 import { AskSettingsKind } from "./contract.ts";
 import { askPlugin } from "./plugin.ts";
 import { AskRequest } from "./inbox/request.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const SettingsValue = askPlugin.thingValue(AskSettingsKind, "config", {
 	version: 2,
@@ -34,14 +35,15 @@ export default defineFacet((host, facet) => {
 	serveRequestTypes(facet, [AskRequest]);
 	thingServer(host, AskSettingsKind, {
 		values: [SettingsValue],
-		making: async ({ thing }, ctx) => {
+		making: async (made, ctx) => {
 			await SettingsValue.start(
-				thing,
-				{
-					enabled: true,
-					grill: true,
-					fold: true,
-				},
+				made.thing,
+				await inheritedSettings(
+					AskSettingsKind,
+					made,
+					{ enabled: true, grill: true, fold: true },
+					ctx,
+				),
 				ctx,
 			);
 		},

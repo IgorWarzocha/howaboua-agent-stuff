@@ -1,3 +1,4 @@
+import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import {
 	admin,
 	agentTool,
@@ -14,6 +15,7 @@ import { sitesPlugin } from "./plugin.ts";
 export { messages } from "./messages.ts";
 
 export const SitesSettingsKind = sitesPlugin.thing("settings", {
+	implements: AgentTools,
 	version: 2,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,

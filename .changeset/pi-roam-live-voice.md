@@ -11,3 +11,5 @@
 - Plugins can add functions for the voice assistant with `VoiceTools`.
 - An empty request from Codex Live no longer ends the call. The voice assistant asks you to repeat it.
 - Call controls sit next to the sidebar button instead of floating in empty space.
+- **Override here** starts from the settings that already apply, so nothing changes until you change it.
+- Live Voice has its own icon.

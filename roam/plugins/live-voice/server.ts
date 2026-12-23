@@ -10,6 +10,7 @@ import {
 	schema,
 	normalizeVoiceSettings,
 } from "./settings.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
 	version: 3,
@@ -43,8 +44,14 @@ const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
 export default defineFacet((host, self) => {
 	thingServer(host, VoiceSettingsKind, {
 		values: [settings],
-		making: async ({ thing }, ctx) => {
-			await settings.start(thing, defaultVoiceSettings, ctx);
+		making: async (made, ctx) => {
+			const { settings: start } = await inheritedSettings(
+				VoiceSettingsKind,
+				made,
+				{ settings: defaultVoiceSettings },
+				ctx,
+			);
+			await settings.start(made.thing, start, ctx);
 		},
 		implement: ({ thing, self }) => {
 			const config = settings.at(self, thing);

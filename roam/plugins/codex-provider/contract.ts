@@ -15,7 +15,6 @@ import {
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
-import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import {
 	ModelProvider,
 	ProviderId,
@@ -83,7 +82,6 @@ export type CustomRoutes = Static<typeof CustomRoutes>;
 
 // A user can opt in an existing provider without creating a Howaboua sign-in.
 export const CustomRoutesKind = openaiResponsesPlugin.thing("custom-routes", {
-	implements: AgentTools,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	override: true,

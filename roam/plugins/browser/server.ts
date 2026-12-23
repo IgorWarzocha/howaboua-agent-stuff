@@ -20,6 +20,7 @@ import {
 	DEFAULT_CDP_URL,
 } from "./contract.ts";
 import { browserPlugin } from "./plugin.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const DEFAULTS = {
 	enabled: true,
@@ -88,8 +89,12 @@ export default defineFacet((host, _self) => {
 	});
 	thingServer(host, BrowserSettingsKind, {
 		values: [SettingsValue],
-		making: async ({ thing }, ctx) => {
-			await SettingsValue.start(thing, DEFAULTS, ctx);
+		making: async (made, ctx) => {
+			await SettingsValue.start(
+				made.thing,
+				await inheritedSettings(BrowserSettingsKind, made, DEFAULTS, ctx),
+				ctx,
+			);
 		},
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);

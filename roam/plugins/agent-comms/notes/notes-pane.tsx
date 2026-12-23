@@ -411,7 +411,7 @@ function NotesEditor({
 					) : detail === null || detail.text === "" ? (
 						<Text className={styles["headerMeta"]}>{t("emptyNote")}</Text>
 					) : (
-						<div data-selectable="">
+						<div className={styles["markdown"]} data-selectable="">
 							<RenderedMarkdown markdown={detail.text} />
 						</div>
 					)}

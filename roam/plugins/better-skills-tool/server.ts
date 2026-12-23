@@ -4,6 +4,7 @@ import { bool, defineFacet, obj, str } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { DEFAULT_SKILLS_CONFIG, SkillsSettingsKind } from "./contract.ts";
 import { skillsPlugin } from "./plugin.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const SkillsConfigSchema = obj({
 	enabled: bool(),
@@ -42,8 +43,17 @@ function cleanPath(value: string): string {
 export default defineFacet((host, _self) => {
 	thingServer(host, SkillsSettingsKind, {
 		values: [SettingsValue],
-		making: async ({ thing }, ctx) => {
-			await SettingsValue.start(thing, { ...DEFAULT_SKILLS_CONFIG }, ctx);
+		making: async (made, ctx) => {
+			await SettingsValue.start(
+				made.thing,
+				await inheritedSettings(
+					SkillsSettingsKind,
+					made,
+					DEFAULT_SKILLS_CONFIG,
+					ctx,
+				),
+				ctx,
+			);
 		},
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);

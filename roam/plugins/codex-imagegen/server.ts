@@ -14,6 +14,7 @@ import {
 	ImagegenSettingsKind,
 } from "./contract.ts";
 import { imagegenPlugin } from "./plugin.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const SettingsValue = imagegenPlugin.thingValue(
 	ImagegenSettingsKind,
@@ -51,8 +52,17 @@ export default defineFacet((host, _self) => {
 	});
 	thingServer(host, ImagegenSettingsKind, {
 		values: [SettingsValue],
-		making: async ({ thing }, ctx) => {
-			await SettingsValue.start(thing, { ...DEFAULT_IMAGEGEN_CONFIG }, ctx);
+		making: async (made, ctx) => {
+			await SettingsValue.start(
+				made.thing,
+				await inheritedSettings(
+					ImagegenSettingsKind,
+					made,
+					DEFAULT_IMAGEGEN_CONFIG,
+					ctx,
+				),
+				ctx,
+			);
 		},
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);

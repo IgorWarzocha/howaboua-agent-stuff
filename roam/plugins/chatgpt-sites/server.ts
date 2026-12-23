@@ -2,6 +2,7 @@ import { bool, defineFacet, obj } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { SitesSettingsKind } from "./contract.ts";
 import { sitesPlugin } from "./plugin.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const SettingsValue = sitesPlugin.thingValue(SitesSettingsKind, "config", {
 	version: 2,
@@ -22,8 +23,17 @@ const SettingsValue = sitesPlugin.thingValue(SitesSettingsKind, "config", {
 export default defineFacet((host) => {
 	thingServer(host, SitesSettingsKind, {
 		values: [SettingsValue],
-		making: async ({ thing }, ctx) => {
-			await SettingsValue.start(thing, { enabled: true }, ctx);
+		making: async (made, ctx) => {
+			await SettingsValue.start(
+				made.thing,
+				await inheritedSettings(
+					SitesSettingsKind,
+					made,
+					{ enabled: true },
+					ctx,
+				),
+				ctx,
+			);
 		},
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);

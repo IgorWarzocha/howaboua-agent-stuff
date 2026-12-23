@@ -40,6 +40,11 @@ export function VoiceButton({
 	);
 }
 
+/** Live Voice in lists, beside Roam’s own icons. */
+export function VoiceIcon() {
+	return <AudioIcon kind="waveform" />;
+}
+
 // Match the composer's outline icons. Roam's icon set has no audio controls.
 export function AudioIcon({
 	kind,

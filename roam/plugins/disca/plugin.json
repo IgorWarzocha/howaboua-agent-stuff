@@ -4,6 +4,6 @@
 	"version": "0.1.0",
 	"title": "Disca",
 	"description": "Turn a session into a Discord regular with its own character and memory.",
-	"icon": "edit",
+	"icon": "smart_toy",
 	"requires": ["pi.harness", "pi.sessions"]
 }

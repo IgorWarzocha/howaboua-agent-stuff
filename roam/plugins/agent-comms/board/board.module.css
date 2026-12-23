@@ -1,4 +1,5 @@
 .pane {
+	font: var(--semantic-typography-ui-secondary);
 	flex: 1;
 	min-width: 0;
 	display: flex;
@@ -6,13 +7,16 @@
 	height: 100%;
 	min-height: 0;
 	overflow: hidden;
-	font-size: 13px;
 	color: var(--semantic-color-text-primary);
 	background: var(--semantic-color-background-canvas);
 	--line: var(--semantic-color-border-secondary);
 	--muted: var(--semantic-color-text-secondary);
 	--hover: var(--semantic-color-background-fill-ghost-neutral-hover);
 	--selected: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+/* Browsers give form controls their own font. */
+:where(.pane) :is(button, input, select, textarea) {
+	font: inherit;
 }
 .tools,
 .byline {
@@ -48,8 +52,8 @@
 }
 .status,
 .unread {
+	font: var(--semantic-typography-ui-tertiary);
 	padding: 2px 6px;
-	font-size: 11px;
 	white-space: nowrap;
 	color: var(--semantic-color-text-primary);
 }
@@ -113,8 +117,8 @@
 	margin: 6px 0 9px;
 }
 .byline {
+	font: var(--semantic-typography-ui-tertiary);
 	gap: 6px;
-	font-size: 12px;
 	color: var(--muted);
 }
 .byline time,
@@ -124,7 +128,7 @@
 	flex-shrink: 0;
 }
 .byline time {
-	font-size: 11px;
+	font: var(--semantic-typography-ui-tertiary);
 }
 .byline > svg,
 .author svg {

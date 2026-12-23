@@ -26,6 +26,7 @@ import { serveStore, WatchStore } from "./polling/store.ts";
 import { type RoamContext, githubWatchPlugin } from "./plugin.ts";
 import { serveWebhook, webhookConfigured } from "./webhook/webhook.ts";
 import { githubHost } from "./shared/targets.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const defaults = {
 	enabled: true,
@@ -94,8 +95,12 @@ export default defineFacet((host, self) => {
 
 	thingServer(host, GitHubWatchSettingsKind, {
 		values: [SettingsValue],
-		making: async ({ thing }, ctx) => {
-			await SettingsValue.start(thing, defaults, ctx);
+		making: async (made, ctx) => {
+			await SettingsValue.start(
+				made.thing,
+				await inheritedSettings(GitHubWatchSettingsKind, made, defaults, ctx),
+				ctx,
+			);
 		},
 		implement: ({ thing, workspace, self: objSelf }) => {
 			const settings = SettingsValue.at(objSelf, thing);

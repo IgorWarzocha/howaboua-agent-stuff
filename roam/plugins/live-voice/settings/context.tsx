@@ -78,6 +78,7 @@ export function ContextRows({
 				{...(!readOnly && { onChoose: () => setOpen(true) })}
 			/>
 			<PickRow<typeof reasoning>
+				presentation="dropdown"
 				label={t("contextReasoning")}
 				options={VOICE_CONTEXT_REASONING_LEVELS.map((value) => ({
 					value,

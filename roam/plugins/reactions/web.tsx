@@ -9,7 +9,7 @@ import {
 	Components,
 	componentOf,
 	ErrorLine,
-	HowToVoteIcon,
+	ChatBubbleIcon,
 	Menu,
 	plugin,
 	thingPage,
@@ -69,7 +69,7 @@ export default defineFacet((host, self) => {
 	]);
 	thingPage(self, ReactionsSettingsKind, {
 		title: messages.message("kindTitle"),
-		icon: HowToVoteIcon,
+		icon: ChatBubbleIcon,
 		views: [],
 		configuration: true,
 		settings: { component: ReactionSettings },

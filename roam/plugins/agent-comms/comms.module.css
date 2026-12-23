@@ -1,13 +1,22 @@
 /* Theme-respecting styles for howaboua.comms Notes and Swarm panes using Elanor semantic tokens. */
 
 .pane {
+	font: var(--semantic-typography-ui-secondary);
 	display: flex;
 	flex-direction: column;
 	height: 100%;
 	min-height: 0;
+	container-type: inline-size;
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
-	font-size: 13px;
+}
+
+/* Browsers give form controls their own font. */
+:where(.pane) :is(button, input, select, textarea) {
+	font: inherit;
+}
+.markdown :not(pre, code, pre *, code *) {
+	font-family: inherit;
 }
 
 .header {
@@ -23,16 +32,16 @@
 }
 
 .headerTitle {
+	font: var(--semantic-typography-ui-secondary);
 	font-weight: 600;
-	font-size: 13px;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
 .headerMeta {
+	font: var(--semantic-typography-ui-tertiary);
 	color: var(--semantic-color-text-secondary);
-	font-size: 12px;
 	white-space: nowrap;
 }
 
@@ -41,12 +50,12 @@
 }
 
 .liveBadge {
+	font: var(--semantic-typography-ui-tertiary);
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
 	padding: 2px 8px;
 	border-radius: 999px;
-	font-size: 11px;
 	font-weight: 500;
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 	color: var(--semantic-color-text-primary);
@@ -61,11 +70,11 @@
 }
 
 .dotWorking {
-	background: var(--semantic-color-status-success, #22c55e);
+	background: var(--semantic-color-border-positive);
 }
 
 .dotBlocked {
-	background: var(--semantic-color-status-warning, #f59e0b);
+	background: var(--semantic-color-border-warning);
 }
 
 .dotWaiting {
@@ -79,7 +88,7 @@
 }
 
 .dotFailed {
-	background: var(--semantic-color-status-danger, #ef4444);
+	background: var(--semantic-color-icon-negative);
 }
 
 .tabs {
@@ -92,13 +101,13 @@
 }
 
 .tab {
+	font: var(--semantic-typography-ui-tertiary);
 	appearance: none;
 	border: 0;
 	border-bottom: 2px solid transparent;
 	background: transparent;
 	color: var(--semantic-color-text-secondary);
 	padding: 8px 10px;
-	font-size: 12px;
 	font-weight: 500;
 	cursor: pointer;
 	display: inline-flex;
@@ -116,11 +125,11 @@
 }
 
 .tabBadge {
+	font: var(--semantic-typography-ui-tertiary);
 	min-width: 16px;
 	height: 16px;
 	padding: 0 5px;
 	border-radius: 999px;
-	font-size: 11px;
 	line-height: 16px;
 	text-align: center;
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
@@ -128,8 +137,8 @@
 }
 
 .tabBadgeAlert {
-	background: var(--semantic-color-status-warning, #f59e0b);
-	color: #111;
+	background: var(--semantic-color-border-warning);
+	color: var(--semantic-color-text-primary);
 }
 
 .scrollBody {
@@ -148,6 +157,17 @@
 	display: grid;
 	grid-template-columns: minmax(150px, 210px) 1fr;
 }
+@container (inline-size < 34rem) {
+	.notesLayout {
+		grid-template-columns: 1fr;
+		grid-template-rows: auto 1fr;
+	}
+	.notesTree {
+		max-block-size: 16rem;
+		border-right: 0;
+		border-bottom: 1px solid var(--semantic-color-border-secondary);
+	}
+}
 
 .notesTree {
 	border-right: 1px solid var(--semantic-color-border-secondary);
@@ -159,13 +179,14 @@
 }
 
 .treeFolder {
-	font-size: 11px;
+	font: var(--semantic-typography-ui-tertiary);
 	font-weight: 600;
 	color: var(--semantic-color-text-secondary);
 	padding: 4px 6px 2px;
 }
 
 .treeItem {
+	font: var(--semantic-typography-ui-tertiary);
 	appearance: none;
 	border: 0;
 	border-radius: 6px;
@@ -173,7 +194,6 @@
 	color: var(--semantic-color-text-primary);
 	text-align: left;
 	padding: 5px 8px;
-	font-size: 12px;
 	cursor: pointer;
 	display: flex;
 	align-items: center;
@@ -202,6 +222,7 @@
 }
 
 .searchInput {
+	font: var(--semantic-typography-ui-tertiary);
 	width: 100%;
 	box-sizing: border-box;
 	padding: 5px 8px;
@@ -209,10 +230,10 @@
 	border: 1px solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
-	font-size: 12px;
 }
 
 .editorArea {
+	font: var(--semantic-typography-ui-tertiary);
 	flex: 1 1 auto;
 	min-height: 240px;
 	width: 100%;
@@ -223,7 +244,6 @@
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
 	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-	font-size: 12px;
 	line-height: 1.5;
 	resize: vertical;
 }
@@ -239,7 +259,7 @@
 }
 
 .commentQuote {
-	font-size: 11px;
+	font: var(--semantic-typography-ui-tertiary);
 	color: var(--semantic-color-text-secondary);
 	border-left: 2px solid var(--semantic-color-border-secondary);
 	padding-left: 8px;
@@ -257,7 +277,7 @@
 }
 
 .sectionTitle {
-	font-size: 11px;
+	font: var(--semantic-typography-ui-tertiary);
 	font-weight: 600;
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
@@ -273,23 +293,23 @@
 }
 
 .chip {
+	font: var(--semantic-typography-ui-tertiary);
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
 	padding: 1px 6px;
 	border-radius: 999px;
-	font-size: 11px;
 	background: var(--semantic-color-background-canvas);
 	border: 1px solid var(--semantic-color-border-secondary);
 	color: var(--semantic-color-text-secondary);
 }
 
 .seqPill {
+	font: var(--semantic-typography-ui-tertiary);
 	appearance: none;
 	border: 1px solid var(--semantic-color-border-secondary);
 	border-radius: 999px;
 	padding: 0 6px;
-	font-size: 11px;
 	line-height: 18px;
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	color: var(--semantic-color-text-primary);
@@ -328,13 +348,13 @@
 }
 
 .postAuthor {
+	font: var(--semantic-typography-ui-tertiary);
 	font-weight: 600;
-	font-size: 12px;
 }
 
 .postTime {
+	font: var(--semantic-typography-ui-tertiary);
 	margin-left: auto;
-	font-size: 11px;
 	color: var(--semantic-color-text-secondary);
 }
 
@@ -386,7 +406,7 @@
 }
 
 .memberActivity {
-	font-size: 12px;
+	font: var(--semantic-typography-ui-tertiary);
 	color: var(--semantic-color-text-secondary);
 	white-space: nowrap;
 	overflow: hidden;

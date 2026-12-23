@@ -1,6 +1,6 @@
 // Settings and make views for `CommsSettingsKind` (Elanor `RowList`, `SwitchRow`, `PickRow`).
 
-import { Stack } from "@earendil-works/elanor-react";
+import { Stack, Tabs } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
@@ -213,6 +213,7 @@ export function CommsSettingsPanel({
 	return (
 		<Stack aria-busy={action.pending} gap="small">
 			<CommsRows
+				tabs
 				{...(action.error !== undefined && { error: action.error })}
 				fields={{
 					disabled,
@@ -248,19 +249,22 @@ function CommsRows({
 	onSwitch,
 	onChange,
 	row: Row = SwitchRow,
+	tabs = false,
 }: {
 	readonly fields: Fields;
 	readonly error?: string;
 	readonly onSwitch: ((tool: CommsSwitch, on: boolean) => void) | undefined;
 	readonly onChange: ((patch: CommsChange) => void) | undefined;
 	readonly row?: typeof CheckRow;
+	readonly tabs?: boolean;
 }) {
 	const { t } = useMessages(messages);
-	return (
-		<>
-			<Stack gap="xxSmall">
-				<RowHeading>{t("headingTools")}</RowHeading>
-				<RowList>
+	const sections = [
+		{
+			id: "tools",
+			title: t("headingTools"),
+			rows: (
+				<>
 					{COMMS_SWITCHES.map((tool) => (
 						<Row
 							checked={!fields.disabled.includes(tool)}
@@ -272,11 +276,14 @@ function CommsRows({
 							})}
 						/>
 					))}
-				</RowList>
-			</Stack>
-			<Stack gap="xxSmall">
-				<RowHeading>{t("headingRollover")}</RowHeading>
-				<RowList>
+				</>
+			),
+		},
+		{
+			id: "rollover",
+			title: t("headingRollover"),
+			rows: (
+				<>
 					<PickRow
 						label={t("reminderTokens")}
 						{...(onChange && {
@@ -367,6 +374,14 @@ function CommsRows({
 								onChange({ taskCompletionRollover: on }),
 						})}
 					/>
+				</>
+			),
+		},
+		{
+			id: "notes",
+			title: t("headingNotes"),
+			rows: (
+				<>
 					<Row
 						checked={fields.rankedHistorySearch}
 						description={t("rankedHistorySearchLine")}
@@ -391,9 +406,42 @@ function CommsRows({
 							onChange: (on: boolean) => onChange({ shareSubagentContext: on }),
 						})}
 					/>
-				</RowList>
+				</>
+			),
+		},
+	];
+	const failed = error !== undefined && <ErrorLine text={error} />;
+	// Making new settings is one form. Afterwards each part has its tab.
+	if (!tabs)
+		return (
+			<>
+				{sections.map(({ id, title, rows }) => (
+					<Stack gap="xxSmall" key={id}>
+						<RowHeading>{title}</RowHeading>
+						<RowList>{rows}</RowList>
+					</Stack>
+				))}
+				{failed}
+			</>
+		);
+	return (
+		<Tabs.Root defaultValue="tools">
+			<Stack gap="small">
+				<Tabs.List aria-label={t("kindTitle")}>
+					{sections.map(({ id, title }) => (
+						<Tabs.Tab key={id} value={id}>
+							{title}
+						</Tabs.Tab>
+					))}
+					<Tabs.Indicator />
+				</Tabs.List>
+				{sections.map(({ id, rows }) => (
+					<Tabs.Panel key={id} value={id}>
+						<RowList>{rows}</RowList>
+					</Tabs.Panel>
+				))}
+				{failed}
 			</Stack>
-			{error !== undefined && <ErrorLine text={error} />}
-		</>
+		</Tabs.Root>
 	);
 }

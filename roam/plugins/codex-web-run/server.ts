@@ -3,6 +3,7 @@ import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { SearchModel, WebSettingsKind } from "./contract.ts";
 import { webPlugin } from "./plugin.ts";
 import { DEFAULT_WEB_SEARCH_MODEL } from "./shared/request.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const DEFAULTS = { enabled: true, model: DEFAULT_WEB_SEARCH_MODEL };
 
@@ -25,8 +26,12 @@ const SettingsValue = webPlugin.thingValue(WebSettingsKind, "config", {
 export default defineFacet((host) => {
 	thingServer(host, WebSettingsKind, {
 		values: [SettingsValue],
-		making: async ({ thing }, ctx) => {
-			await SettingsValue.start(thing, DEFAULTS, ctx);
+		making: async (made, ctx) => {
+			await SettingsValue.start(
+				made.thing,
+				await inheritedSettings(WebSettingsKind, made, DEFAULTS, ctx),
+				ctx,
+			);
 		},
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);

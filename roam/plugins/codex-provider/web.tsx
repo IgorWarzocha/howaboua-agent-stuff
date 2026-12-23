@@ -591,6 +591,7 @@ function ResponsesSettings({
 	const codexLike =
 		mode === "codex" || (direct && options?.codexFeatures === true);
 
+	const hasSpeed = !!promptCache || (!!options && codexLike);
 	const modeOptions: readonly { value: ResponsesMode; label: string }[] = [
 		{ value: "codex", label: t("modeCodex") },
 		{ value: "direct", label: t("modeDirect") },
@@ -608,6 +609,7 @@ function ResponsesSettings({
 					<Tabs.List aria-label={t("kindTitle")}>
 						<Tabs.Tab value="general">{t("general")}</Tabs.Tab>
 						<Tabs.Tab value="models">{t("models")}</Tabs.Tab>
+						{hasSpeed ? <Tabs.Tab value="speed">{t("speed")}</Tabs.Tab> : null}
 						{native === null ? (
 							<Tabs.Tab value="usage">{t("usage")}</Tabs.Tab>
 						) : null}
@@ -647,12 +649,6 @@ function ResponsesSettings({
 									}
 								/>
 							)}
-							{models ? (
-								<ModelsRow
-									models={models.rows}
-									providerName={info.providerName}
-								/>
-							) : null}
 							{codexLike && subagentHeaders !== undefined ? (
 								<SwitchRow
 									checked={subagentHeaders}
@@ -669,6 +665,21 @@ function ResponsesSettings({
 								/>
 							) : null}
 						</RowList>
+						{manage && native === null ? (
+							<RowList>
+								<SignInForm
+									flow={FLOW}
+									label={t("signInAgainAction")}
+									name={PROVIDER_NAME}
+									onDone={(attempt) =>
+										void action.run((ctx) =>
+											manage.signInAgain({ attempt }, ctx),
+										)
+									}
+									press="row"
+								/>
+							</RowList>
+						) : null}
 						{options ? (
 							<>
 								<RowHeading>{t("openaiControls")}</RowHeading>
@@ -749,36 +760,7 @@ function ResponsesSettings({
 										/>
 									) : null}
 								</RowList>
-								{codexLike ? (
-									<FastRows
-										fast={options.fast}
-										pending={action.pending}
-										set={
-											edit
-												? (family, tier) =>
-														void action.run((ctx) =>
-															edit.setFast({ family, tier }, ctx),
-														)
-												: undefined
-										}
-									/>
-								) : null}
 							</>
-						) : null}
-						{manage && native === null ? (
-							<RowList>
-								<SignInForm
-									flow={FLOW}
-									label={t("signInAgainAction")}
-									name={PROVIDER_NAME}
-									onDone={(attempt) =>
-										void action.run((ctx) =>
-											manage.signInAgain({ attempt }, ctx),
-										)
-									}
-									press="row"
-								/>
-							</RowList>
 						) : null}
 						{options && mode === "codex" ? (
 							<CompactionRows
@@ -792,36 +774,66 @@ function ResponsesSettings({
 								}
 							/>
 						) : null}
-						{options && mode === "codex" ? (
-							<KeepaliveRows
-								value={options.keepalive}
-								pending={action.pending}
-								set={
-									edit
-										? (next) =>
-												void action.run((ctx) => edit.setKeepalive(next, ctx))
-										: undefined
-								}
-							/>
-						) : null}
-						{promptCache ? (
-							<PromptCacheSettings
-								promptCache={promptCache}
-								provider={thing}
-								set={
-									manage
-										? (change, ctx) => manage.setPromptCache(change, ctx)
-										: undefined
-								}
-							/>
-						) : null}
 					</Stack>
 				</Tabs.Panel>
 				<Tabs.Panel value="models">
 					{modelEntry ?? (
-						<WorkspaceModels workspace={workspace} readOnly={readOnly} />
+						<Stack gap="small">
+							<RowList>
+								{models ? (
+									<ModelsRow
+										models={models.rows}
+										providerName={info.providerName}
+									/>
+								) : null}
+							</RowList>
+							<WorkspaceModels workspace={workspace} readOnly={readOnly} />
+						</Stack>
 					)}
 				</Tabs.Panel>
+				{hasSpeed ? (
+					<Tabs.Panel value="speed" keepMounted>
+						<Stack gap="small">
+							{options && codexLike ? (
+								<FastRows
+									fast={options.fast}
+									pending={action.pending}
+									set={
+										edit
+											? (family, tier) =>
+													void action.run((ctx) =>
+														edit.setFast({ family, tier }, ctx),
+													)
+											: undefined
+									}
+								/>
+							) : null}
+							{options && mode === "codex" ? (
+								<KeepaliveRows
+									value={options.keepalive}
+									pending={action.pending}
+									set={
+										edit
+											? (next) =>
+													void action.run((ctx) => edit.setKeepalive(next, ctx))
+											: undefined
+									}
+								/>
+							) : null}
+							{promptCache ? (
+								<PromptCacheSettings
+									promptCache={promptCache}
+									provider={thing}
+									set={
+										manage
+											? (change, ctx) => manage.setPromptCache(change, ctx)
+											: undefined
+									}
+								/>
+							) : null}
+						</Stack>
+					</Tabs.Panel>
+				) : null}
 				{native === null ? (
 					<Tabs.Panel value="usage" keepMounted>
 						{mode === "codex" &&

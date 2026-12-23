@@ -4,6 +4,6 @@
 	"version": "0.1.0",
 	"title": "Suggestions",
 	"description": "Drafts your next message after a reply. You decide whether to send it.",
-	"icon": "edit",
+	"icon": "auto_awesome",
 	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
 }

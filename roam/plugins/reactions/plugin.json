@@ -4,6 +4,6 @@
 	"version": "0.1.0",
 	"title": "Reactions",
 	"description": "React to a finished reply and send feedback to the agent.",
-	"icon": "how_to_vote",
+	"icon": "chat_bubble",
 	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
 }
