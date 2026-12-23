@@ -3,7 +3,7 @@ import {
 	RETIRE,
 	RENEW_AFTER_MS,
 	persistentDeadline,
-} from "../shared/persistent/mode.ts";
+} from "../persistent/mode.ts";
 import { randomUUID } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
@@ -14,7 +14,7 @@ import {
 	CODEX_CONTEXT_BRIEFING_TYPE,
 	CODEX_CURRENT_TIME_REMINDER_TYPE,
 } from "@howaboua/pi-codex-wire/developer-history";
-import { isPersistent } from "./state.ts";
+import { persistentSelected } from "./selection.ts";
 
 const OWNER = "codex-persistent";
 function briefingKey(message: AgentMessage): string | undefined {
@@ -62,9 +62,11 @@ function recordClock(
 	});
 }
 
+/** Adds the instructions, the budget and the time where the conversation stands. */
 export function createPersistentContext(
 	pi: ExtensionAPI,
-	ownsTransport: (ctx: ExtensionContext) => boolean,
+	/** Undefined: another extension owns Persistent. */
+	supports: (ctx: ExtensionContext) => boolean | undefined,
 ) {
 	let started: number | undefined;
 	// Steers, automatic retries and context-window handoffs retain the current budget.
@@ -84,7 +86,9 @@ export function createPersistentContext(
 		const last = messages.findLast(
 			(message) => briefingKey(message) !== undefined,
 		);
-		const active = isPersistent(ctx) && ownsTransport(ctx);
+		const supported = supports(ctx);
+		if (supported === undefined) return;
+		const active = supported && persistentSelected(ctx);
 		if (!active) {
 			if (last && briefingKey(last) !== "off") append("off", RETIRE);
 			return;

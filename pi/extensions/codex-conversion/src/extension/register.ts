@@ -2,6 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerApplyPatchDisplayBroker } from "../tools/apply-patch/display-broker.ts";
 import { registerPccCommand } from "../ui/settings/command.ts";
 import { registerCodexCodeMode } from "../adapter/code-mode.ts";
+import { registerPccPersistent } from "../adapter/persistent.ts";
 import {
 	registerToolkitContextHost,
 	registerToolkitToolLayout,
@@ -33,6 +34,7 @@ export async function registerCodexConversion(pi: ExtensionAPI): Promise<void> {
 			ui.renderBackgroundWidget();
 		});
 		registerNotebookCommand(pi, runtime.state);
+		registerPccPersistent(pi, runtime.state);
 		registerCodexEvents(pi, runtime, ui, codeMode);
 		registerProtectedAuthClient(pi);
 		registerToolkitDeveloperMessageBroker(pi, runtime.state);

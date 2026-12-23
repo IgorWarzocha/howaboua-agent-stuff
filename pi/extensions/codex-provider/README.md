@@ -22,9 +22,11 @@ On **GPT-6.3 Astra** through Codex, use `/persistent` to toggle the mode or set 
 /persistent Monitor the build until it finishes. Investigate any failures and report the result.
 ```
 
-Persistent gives Astra a rolling 24-hour working budget and an interruptible sleep tool. It can use more quota. Keep Pi running. A final answer ends the turn. To change modes during a run, stop the turn first.
+With [Pi Codex Conversion](../codex-conversion) installed, `/persistent` works on any model, and you stay on the one you picked. Without it, the command switches to Astra.
 
-The choice follows the current session branch through compaction and resume. Other models pause it. New sessions and forks start with it off. Turning it off restores your selected thinking level.
+Persistent gives the agent a rolling 24-hour working budget and an interruptible sleep tool. It can use more quota. Keep Pi running. A final answer ends the turn. To change modes during a run, stop the turn first.
+
+The choice follows the current session branch through compaction and resume. Without Pi Codex Conversion, other models pause it. New sessions and forks start with it off. Turning it off restores your selected thinking level.
 
 ## OpenAI controls
 

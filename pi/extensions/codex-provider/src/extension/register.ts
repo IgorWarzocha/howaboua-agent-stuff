@@ -32,7 +32,7 @@ import { registerToolAudioHost } from "@howaboua/pi-codex-wire/audio";
 import { registerDeveloperMessageHost } from "@howaboua/pi-codex-wire/developer-delivery";
 import { registerOpenAICodexCustomProvider } from "../providers/openai-codex-custom-provider.ts";
 import { supportsVoiceAttachments } from "../providers/openai-codex/voice-attachments.ts";
-import { registerPersistentCommand } from "../persistent/command.ts";
+import { registerPersistentMode } from "../persistent/command.ts";
 import { createResponsesProviderOverlay } from "../providers/responses-provider-overlay.ts";
 import { registerDeveloperMessageRenderer } from "../ui/developer-message-renderer.ts";
 import { registerCodexProviderCommand } from "../ui/settings/command.ts";
@@ -356,7 +356,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 	pi.on("session_before_compact", compaction.beforeCompact);
 	pi.on("session_compact_failed", compaction.failed);
 	pi.on("session_compact", compaction.compacted);
-	registerPersistentCommand(pi, runtime, ownsActiveCodexTransport);
+	registerPersistentMode(pi, runtime, ownsActiveCodexTransport);
 }
 
 function transportConfigChanged(
