@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "howaboua.google-interactions",
-	"version": "0.1.0",
+	"version": "0.0.0",
 	"title": "Howaboua Google",
 	"description": "Gemini Interactions for Pi Roam using Google AI Studio or Google AI Ultra.",
 	"icon": "bolt",

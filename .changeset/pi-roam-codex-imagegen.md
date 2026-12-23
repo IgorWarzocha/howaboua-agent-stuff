@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-codex-imagegen": patch
+"@howaboua/pi-roam-codex-imagegen": minor
 ---
 
 **First release.** Generate and edit images with your ChatGPT subscription or an OpenAI API key.

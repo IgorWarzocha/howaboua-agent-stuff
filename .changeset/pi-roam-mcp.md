@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-mcp": patch
+"@howaboua/pi-roam-mcp": minor
 ---
 
 **First release.** MCP servers that do what the current protocol allows. It replaces Roam's own MCP plugin.

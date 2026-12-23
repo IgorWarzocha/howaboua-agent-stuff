@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-codex-provider": patch
+"@howaboua/pi-roam-codex-provider": minor
 ---
 
 **First release.** OpenAI models with the things Codex does and most clients don't.

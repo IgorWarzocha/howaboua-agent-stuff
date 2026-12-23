@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-live-voice": patch
+"@howaboua/pi-roam-live-voice": minor
 ---
 
 **First release.** Talk to your agent, or dictate a message.

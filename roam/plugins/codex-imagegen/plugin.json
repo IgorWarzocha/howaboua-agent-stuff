@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "howaboua.imagegen",
-	"version": "0.1.0",
+	"version": "0.0.0",
 	"title": "Imagegen",
 	"description": "Generate and edit images via Codex OAuth or the OpenAI Images API.",
 	"icon": "draw",

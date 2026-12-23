@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-reactions": patch
+"@howaboua/pi-roam-reactions": minor
 ---
 
 **First release.** React to a reply with an emoji instead of typing "ok, push it".

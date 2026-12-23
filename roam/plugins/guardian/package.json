@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-guardian",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Blocks tool calls, asks you first or has a model check them, by rules you set.",
   "license": "MIT",
   "author": "Howaboua",

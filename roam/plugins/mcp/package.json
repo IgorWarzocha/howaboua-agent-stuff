@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-mcp",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "MCP servers for Pi Roam with tasks, events, skills, apps and questions for you.",
   "type": "module",
   "license": "MIT",

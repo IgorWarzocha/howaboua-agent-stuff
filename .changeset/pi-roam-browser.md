@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-browser": patch
+"@howaboua/pi-roam-browser": minor
 ---
 
 **First release.** Browse together with your agents.

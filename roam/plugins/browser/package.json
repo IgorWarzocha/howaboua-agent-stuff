@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-browser",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Control a Chromium browser over CDP with an interactive live screencast side pane.",
   "type": "module",
   "license": "MIT",

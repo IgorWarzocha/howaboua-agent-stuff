@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "howaboua.skills",
-	"version": "0.1.0",
+	"version": "0.0.0",
 	"title": "Skills",
 	"description": "Progressive, hierarchical skill discovery via an on-demand tool to keep prompt context lean and cache-friendly.",
 	"icon": "menu_book",

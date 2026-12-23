@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-better-skills-tool": patch
+"@howaboua/pi-roam-better-skills-tool": minor
 ---
 
 **First release.** Have hundreds of skills without paying for them in every prompt.

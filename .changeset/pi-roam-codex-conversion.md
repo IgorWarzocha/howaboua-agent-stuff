@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-codex-conversion": patch
+"@howaboua/pi-roam-codex-conversion": minor
 ---
 
 **First release.** Gives every model Codex's way of working.

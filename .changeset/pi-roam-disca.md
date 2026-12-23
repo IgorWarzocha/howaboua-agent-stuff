@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-disca": patch
+"@howaboua/pi-roam-disca": minor
 ---
 
 **First release.** Turn a Roam session into a regular on your Discord server, with its own name, character and memory.

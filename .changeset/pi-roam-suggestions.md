@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-suggestions": patch
+"@howaboua/pi-roam-suggestions": minor
 ---
 
 **First release.** A draft of your next message, ready when the agent is done.

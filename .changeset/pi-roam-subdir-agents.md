@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-subdir-agents": patch
+"@howaboua/pi-roam-subdir-agents": minor
 ---
 
 **First release.** The agent gets a folder's `AGENTS.md` when it starts working there, not all of them up front.

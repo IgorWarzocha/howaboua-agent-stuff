@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "howaboua.comms",
-	"version": "0.1.0",
+	"version": "0.0.0",
 	"title": "Comms",
 	"description": "Persistent notes, conversation history, context rollover, discussion board, and /swarm viewer.",
 	"icon": "forum",

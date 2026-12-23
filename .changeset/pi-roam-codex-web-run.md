@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-codex-web-run": patch
+"@howaboua/pi-roam-codex-web-run": minor
 ---
 
 **First release.** Web search through Codex, for any model.

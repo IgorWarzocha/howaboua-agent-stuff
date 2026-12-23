@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-google-interactions-provider-beta",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Gemini Interactions for Pi Roam using Google AI Studio or Google AI Ultra.",
   "license": "MIT",
   "author": "Howaboua",

@@ -772,7 +772,7 @@
     },
     "roam/plugins/agent-comms": {
       "name": "@howaboua/pi-roam-agent-comms",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-markdown": "0.3.0",
         "@earendil-works/elanor-react": "0.3.0",
@@ -788,7 +788,7 @@
     },
     "roam/plugins/ask": {
       "name": "@howaboua/pi-roam-ask",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -803,7 +803,7 @@
     },
     "roam/plugins/better-skills-tool": {
       "name": "@howaboua/pi-roam-better-skills-tool",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "dependencies": {
         "yaml": "2.9.1",
       },
@@ -821,7 +821,7 @@
     },
     "roam/plugins/browser": {
       "name": "@howaboua/pi-roam-browser",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -836,7 +836,7 @@
     },
     "roam/plugins/chatgpt-sites": {
       "name": "@howaboua/pi-roam-chatgpt-sites",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -851,7 +851,7 @@
     },
     "roam/plugins/codex-conversion": {
       "name": "@howaboua/pi-roam-codex-conversion",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "dependencies": {
         "psychoscript": "0.20.0",
       },
@@ -871,7 +871,7 @@
     },
     "roam/plugins/codex-imagegen": {
       "name": "@howaboua/pi-roam-codex-imagegen",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -886,7 +886,7 @@
     },
     "roam/plugins/codex-provider": {
       "name": "@howaboua/pi-roam-codex-provider",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "dependencies": {
         "https-proxy-agent": "9.1.0",
         "proxy-from-env": "2.1.0",
@@ -906,7 +906,7 @@
     },
     "roam/plugins/codex-web-run": {
       "name": "@howaboua/pi-roam-codex-web-run",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -921,7 +921,7 @@
     },
     "roam/plugins/disca": {
       "name": "@howaboua/pi-roam-disca",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "dependencies": {
         "discord.js": "14.28.1",
       },
@@ -941,7 +941,7 @@
     },
     "roam/plugins/github-watch": {
       "name": "@howaboua/pi-roam-github-watch",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -957,7 +957,7 @@
     },
     "roam/plugins/google-interactions-provider-beta": {
       "name": "@howaboua/pi-roam-google-interactions-provider-beta",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-ai": "1.11.0",
@@ -973,7 +973,7 @@
     },
     "roam/plugins/grok-tools": {
       "name": "@howaboua/pi-roam-grok-tools",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -988,7 +988,7 @@
     },
     "roam/plugins/guardian": {
       "name": "@howaboua/pi-roam-guardian",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -1003,7 +1003,7 @@
     },
     "roam/plugins/live-voice": {
       "name": "@howaboua/pi-roam-live-voice",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "dependencies": {
         "proxy-from-env": "2.1.0",
         "undici": "8.14.1",
@@ -1024,7 +1024,7 @@
     },
     "roam/plugins/mcp": {
       "name": "@howaboua/pi-roam-mcp",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "dependencies": {
         "yaml": "2.9.1",
       },
@@ -1043,7 +1043,7 @@
     },
     "roam/plugins/reactions": {
       "name": "@howaboua/pi-roam-reactions",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -1058,7 +1058,7 @@
     },
     "roam/plugins/subdir-agents": {
       "name": "@howaboua/pi-roam-subdir-agents",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -1073,7 +1073,7 @@
     },
     "roam/plugins/suggestions": {
       "name": "@howaboua/pi-roam-suggestions",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",

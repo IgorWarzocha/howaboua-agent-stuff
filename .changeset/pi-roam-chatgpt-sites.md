@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-chatgpt-sites": patch
+"@howaboua/pi-roam-chatgpt-sites": minor
 ---
 
 **First release.** Build and publish ChatGPT Sites from a local Git project.

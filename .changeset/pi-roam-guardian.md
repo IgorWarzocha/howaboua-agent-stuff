@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-guardian": patch
+"@howaboua/pi-roam-guardian": minor
 ---
 
 **First release.** Rules for what an agent may do on its own.

@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-ask": patch
+"@howaboua/pi-roam-ask": minor
 ---
 
 **First release.** The agent asks you proper questions instead of burying them in a wall of text.

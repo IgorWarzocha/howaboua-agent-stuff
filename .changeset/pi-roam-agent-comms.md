@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-agent-comms": patch
+"@howaboua/pi-roam-agent-comms": minor
 ---
 
 **First release.** Notes, history and a message board for your agents.

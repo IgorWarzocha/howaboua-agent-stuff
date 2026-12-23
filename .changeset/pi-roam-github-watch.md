@@ -1,5 +1,5 @@
 ---
-"@howaboua/pi-roam-github-watch": patch
+"@howaboua/pi-roam-github-watch": minor
 ---
 
 **First release.** Ask the agent to keep an eye on a pull request, an issue or an Actions run.
