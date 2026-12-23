@@ -35,9 +35,14 @@ function publisher(name) {
 	throw new Error(`Could not look up ${name} on npm:\n${view.stderr}`);
 }
 
-/** npm keeps one trusted publisher per package and rejects a second. */
-const isTrusted = (name) =>
-	/"file": "release\.yml"/.test(npm(["trust", "list", name, "--json"]).stdout);
+/** Trust npm still lists but dropped, because nothing was published with it in time. */
+const unusedTrust = (name) => {
+	const { stdout } = npm(["trust", "list", name, "--json"]);
+	return [...stdout.matchAll(/^\{[\s\S]*?^\}/gm)]
+		.map(([entry]) => JSON.parse(entry))
+		.filter(({ file }) => file === "release.yml")
+		.map(({ id }) => id);
+};
 
 const packages = listWorkspaceDirs(process.cwd())
 	.map((dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")))
@@ -107,10 +112,8 @@ if (step === "publish")
 	});
 else
 	await each(untrusted, (pkg) => {
-		if (isTrusted(pkg.name)) {
-			console.log("Already set up.");
-			return 0;
-		}
+		for (const id of dryRun ? [] : unusedTrust(pkg.name))
+			npm(["trust", "revoke", pkg.name, "--id", id], { stdio: "inherit" });
 		return npm(
 			[
 				"trust",
