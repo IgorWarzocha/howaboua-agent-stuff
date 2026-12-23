@@ -1,4 +1,5 @@
 import { uuidv7 } from "@earendil-works/pi-ai";
+import { cleanupSessionResources } from "./session-resources.js";
 import { predictionFork, predictionSource } from "./shared/prediction-fork.js";
 import type {
 	AssistantMessage,
@@ -114,28 +115,32 @@ export class LastRequest {
 		)
 			return undefined;
 		const reasoning = repeatLevel(model, last.answer.thinkingLevel ?? "off");
-		const reply = await ctx.modelRegistry
-			.streamSimple(
-				model,
-				{
-					messages: continued<Message>(
-						convertToLlm(last.messages),
-						last.answer,
-						instructions,
-					),
-				},
-				{
-					signal,
-					// Shares the chat's cache, not its connection.
-					...(fork ?? { sessionId: source }),
-					disableContinuation: true,
-					transport: "sse",
-					...(reasoning === "off" ? {} : { reasoning }),
-				},
-			)
-			.result();
-		if (reply.stopReason === "error" || missedCache(reply.usage))
-			this.uncached.add(lane);
-		return reply;
+		try {
+			const reply = await ctx.modelRegistry
+				.streamSimple(
+					model,
+					{
+						messages: continued<Message>(
+							convertToLlm(last.messages),
+							last.answer,
+							instructions,
+						),
+					},
+					{
+						signal,
+						// Shares the chat's cache, not its connection.
+						...(fork ?? { sessionId: source }),
+						disableContinuation: true,
+						transport: fork ? "websocket" : "sse",
+						...(reasoning === "off" ? {} : { reasoning }),
+					},
+				)
+				.result();
+			if (reply.stopReason === "error" || missedCache(reply.usage))
+				this.uncached.add(lane);
+			return reply;
+		} finally {
+			if (fork) cleanupSessionResources(fork.sessionId);
+		}
 	}
 }

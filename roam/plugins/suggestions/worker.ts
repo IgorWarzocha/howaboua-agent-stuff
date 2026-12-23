@@ -15,6 +15,7 @@ import {
 import {
 	admitBySessionAccess,
 	AgentDoc,
+	cleanupSessionResources,
 	GenerationTask,
 	hook,
 	type Message,
@@ -147,11 +148,17 @@ export default defineFacet((host, self) => {
 									?.sessionId,
 							)
 						: excerptRequest(last, instructions);
-					const reply = await models.completeSimple(
-						model,
-						{ messages },
-						{ ...options, signal },
-					);
+					let reply;
+					try {
+						reply = await models.completeSimple(
+							model,
+							{ messages },
+							{ ...options, signal },
+						);
+					} finally {
+						if (options.transport === "websocket" && options.sessionId)
+							cleanupSessionResources(options.sessionId);
+					}
 					if (repeat && missedCache(reply.usage)) uncached.add(key);
 					await harness.durable.commit(
 						(tx) =>

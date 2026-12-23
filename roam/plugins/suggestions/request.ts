@@ -31,17 +31,17 @@ export function repeatRequest(
 	sessionId: string | undefined,
 ): DraftRequest {
 	const reasoning = repeatLevel(model, answer.thinkingLevel ?? "off");
+	const fork =
+		sessionId && model.api === "openai-codex-responses"
+			? predictionFork(sessionId, uuidv7, sourceTurnId)
+			: undefined;
 	return {
 		messages: continued<Message>(messages, answer, instructions),
 		options: {
 			// The conversation's own connection and chain stay as they are.
 			disableContinuation: true,
-			transport: "sse",
-			...(sessionId && model.api === "openai-codex-responses"
-				? predictionFork(sessionId, uuidv7, sourceTurnId)
-				: sessionId
-					? { sessionId }
-					: {}),
+			transport: fork ? "websocket" : "sse",
+			...(fork ?? (sessionId ? { sessionId } : {})),
 			...(reasoning === "off" ? {} : { reasoning }),
 		},
 	};
