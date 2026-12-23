@@ -1,0 +1,134 @@
+import { discaPlugin } from "./plugin.ts";
+
+export const messages = discaPlugin.messages({
+	en: {
+		kindTitle: "Disca",
+		tickUse: "Use",
+		tickRead: "Read",
+		tickConfigure: "Configure",
+		requestTitle: "Connect to Discord",
+		requestLine: (name: string) => `Connect ${name} to Discord`,
+		requestDenied: "Only an admin of this project can connect the bot.",
+		requestReview: "Check these settings, paste the bot token and connect.",
+		requestEnv: (path: string) =>
+			`The token and settings come from ${path}. The token goes into Roam’s vault, and the agent doesn’t see it. Stop the old bot first, or both will answer.`,
+		requestShared: "Shared secret",
+		requestSharedNote:
+			"DURABLE_BRIDGE_TOKEN from Agent Bridge’s gateway. It goes into Roam’s vault. The agent doesn’t see it.",
+		requestReviewShared:
+			"Check these settings, paste the gateway’s shared secret and connect.",
+		requestConnect: "Connect",
+		requestDecline: "Not now",
+		requestToken: "Bot token",
+		requestTokenNote:
+			"From the Bot page of the Discord Developer Portal. It goes into Roam’s vault. The agent doesn’t see it.",
+	},
+});
+
+export const settingsMessages = discaPlugin.messages(
+	{
+		en: {
+			statusHeading: "Now",
+			statusOff: "Not on Discord",
+			statusOnline: "Connected",
+			statusConnecting: "Connecting",
+			statusReconnecting: "Reconnecting",
+			statusFailed: "Could not connect",
+			statusPaused: "Connected, not listening",
+			statusNapping: "Connected, napping",
+			statusActive: "Connected, in a turn",
+			statusHeld: "Connected, waiting for you",
+			noHome:
+				"Ask the agent in a session of this project to set itself up. That session becomes its home.",
+			queued: (count: number) => `${count} waiting`,
+			pause: "Stop listening",
+			resume: "Listen again",
+			reconnect: "Reconnect",
+			heldTerminal:
+				"A turn failed, so the queue waits. Skip that turn to go on.",
+			heldFault:
+				"Something went wrong while handling a message, so the queue waits.",
+			heldSend:
+				"Nobody knows if this message arrived. Check Discord, then confirm it. It won’t be sent again.",
+			discard: "Skip the failed turn",
+			acknowledge: "I checked, go on",
+			whoHeading: "The agent",
+			name: "Name",
+			files: "Who the agent is",
+			filesNote:
+				"One file per line, inside the working folder. Read at the start of each context window. Edits show up in the next one.",
+			timeZone: "Time zone",
+			naps: "Naps",
+			napsNote:
+				"After a long quiet the agent writes a private journal and starts the next conversation fresh.",
+			dreams: "Dreams",
+			dreamsNote:
+				"Each nap also runs one private turn to tidy the agent’s files. Counts towards your usage.",
+			afterNap: "Run after a nap",
+			afterNapNote:
+				"A shell command, run in the working folder. Leave empty for none.",
+			discordHeading: "Discord",
+			enabled: "Connect to Discord",
+			connection: "Connection",
+			connectionOwn: "Its own bot",
+			connectionGateway: "Agent Bridge’s bot",
+			token: "Bot token",
+			tokenSaved: "Saved",
+			tokenMissing: "Not set",
+			tokenNew: "Paste a new one",
+			ownerId: "Your user ID",
+			ownerNote: "Only this person can give the agent orders about itself.",
+			dmUserId: "Direct messages go to",
+			peopleHeading: "Rooms and people",
+			policy: "Answers when",
+			policyMentions: "Called, in any allowed channel",
+			policyChannels: "Anyone writes in a listed channel",
+			policyAll: "Anyone writes anywhere",
+			allowedChannels: "Channels",
+			allowedChannelsNote:
+				"Channel IDs, one per line. Empty: every channel the bot can read.",
+			excludedChannels: "Ignored channels",
+			allowedUsers: "People",
+			allowedUsersNote:
+				"User IDs, one per line. Empty: everyone in those channels.",
+			aliases: "Names people call",
+			wakeWordsFile: "Wake words file",
+			wakeWordsNote:
+				"More names and words that wake the agent, one per line. It keeps this file itself.",
+			wakeMin: "Joins in after at least",
+			wakeMax: "And at most",
+			wakeNote:
+				"Messages nobody addressed to it. A number between these is drawn each time.",
+			statusText: "Status",
+			statusType: "Status type",
+			limitsHeading: "Limits",
+			maxQueue: "Messages waiting at most",
+			maxFileMb: "Largest file (MB)",
+			maxTotalMb: "Files per message (MB)",
+			retentionDays: "Keep files for (days)",
+			bridgeHeading: "Lend the connection to Agent Bridge",
+			bridgeNote:
+				"For one channel. Leave the port at 0 if you don’t use Agent Bridge.",
+			gatewayHeading: "Agent Bridge’s gateway",
+			gatewayNote:
+				"One channel, text and a few reactions. No direct messages, files, buttons, threads or status there.",
+			gatewayUsersNote:
+				"User IDs, one per line. You are always heard, anybody else only if listed.",
+			bridgeLabel: "Label on posts",
+			sharedBot: "The shared bot’s ID",
+			bridgePort: "Local port",
+			bridgeChannel: "Channel ID",
+			bridgeSecret: "Shared secret",
+			externalBot: "Other agents’ bot ID",
+			importHeading: "Move an existing bot",
+			importPath: "Settings file (.env)",
+			importNote:
+				"Full path on Roam’s own machine. Tokens go into Roam’s vault. The file stays as it is. Stop the old bot before you connect this one.",
+			import: "Import",
+			imported: (count: number) => `${count} settings read`,
+			save: "Save changes",
+			number: "Use whole numbers.",
+		},
+	},
+	"settings",
+);

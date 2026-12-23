@@ -1,0 +1,115 @@
+# Disca
+
+Turn a Roam session into a regular on your Discord server. It has a name and a character you write together, talks in channels and direct messages, joins in when something catches its ear and remembers people from one week to the next.
+
+Everything happens in **one session**. Every channel, thread and direct message lands in the same conversation, so a joke from this morning still works tonight. Open the session in Roam at any time to see what it's thinking, or to talk to it yourself.
+
+- [Set it up](#set-it-up)
+- [Living with it](#living-with-it)
+- [Who can do what](#who-can-do-what)
+- [Before you invite it: privacy and cost](#before-you-invite-it-privacy-and-cost)
+- [Move an existing bot](#move-an-existing-bot)
+- [Use it with Agent Bridge](#use-it-with-agent-bridge)
+- [Something's wrong](#somethings-wrong)
+
+## Set it up
+
+You need Pi Roam 1.11 or later, a model that can use tools, and a Discord server where you may add bots.
+
+```sh
+pi-roam plugin install npm:@howaboua/pi-roam-disca
+```
+
+**1. Give it a home.** Make a new project in Roam with an empty folder on the machine Roam runs on. Make the project private: anyone who can open the session can read its direct messages. Start a session there and pick the model it should live on.
+
+**2. Ask it.** Send this:
+
+> Set yourself up as a Discord bot.
+
+It asks what it's called and what sort of company you want, writes its first files and walks you through the rest. Steps 3 to 5 are what it will ask you for.
+
+**3. Make the bot** in the [Discord Developer Portal](https://discord.com/developers/applications):
+
+1. Choose **New Application** and give it the agent's name. Set its picture under **Bot**.
+2. Under **Bot**, turn on **Message Content Intent**. Without it the bot connects but every message looks empty.
+3. Under **OAuth2 → URL Generator**, tick **bot** and **applications.commands**. Then tick these permissions: View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Attach Files, Read Message History and Add Reactions.
+4. Open the link it makes and add the bot to your server.
+5. Under **Bot**, choose **Reset Token** and copy the token. **Don't paste it into the chat.** It goes into a form in step 5.
+
+**4. Copy the IDs.** In Discord, turn on **Settings → Advanced → Developer Mode**. Right-click yourself and each channel it may use, and choose **Copy ID**.
+
+**5. Connect.** The agent puts a form in the chat with the settings you agreed on. Check them, paste the token and choose **Connect**. The token goes into Roam's vault and the agent never sees it.
+
+Now say its name in the channel. From here on it's awake whenever Roam runs, also with every browser tab closed.
+
+## Living with it
+
+**Getting its attention.** Call it by name, mention it or reply to it. It also joins in by itself after a few messages nobody addressed to it, 6 to 12 by default. It can add more words that wake it to `vault/wake-words.txt`. In **Settings → Agent tools → Disca** you can have it answer everything in chosen channels instead.
+
+**What it notices.** Files, stickers, edits and reactions. It hears who reacted to its own posts, and to everybody else’s, the next time it reads that channel. A reaction never wakes it. Voice messages arrive as a file.
+
+**What it can do.** Reply to a particular message, react, use your server’s own emoji, post pictures and files, make buttons, menus, forms, polls and cards, open threads and change its own status. Right-click a message and choose **Apps → Ask <name>** for a question about that message. `/<name> status` says whether it's listening.
+
+**Who it is.** `DISCA-RULES.md` holds the rules only you change. `DISCA.md` is the agent's own page, and it's meant to edit it. Both are read at the start of each context window. Longer thoughts go in `vault/`, what your emoji mean goes in `vault/emoji.md`, and tricks it works out become skills in `.pi/skills/`. Three skills come with it: looking after the vault, writing skills and looking after itself. Setup never replaces a file that already exists.
+
+**Memory.** `remember` keeps notes. `recall` searches notes and everything ever said, by words or by date. When a conversation gets long the agent saves where it was and starts a fresh window with `brain_kickflip`. It gets a nudge at 64,000 tokens, or earlier on small models.
+
+**Naps.** After an hour and three quarters without anybody talking, it writes a private journal and shows as napping. If two hours have passed when someone writes, it wakes in a fresh window and reads the journal first. While it naps it dreams once: a private turn that tidies its pages and leaves something odd in `vault/dreams/`. You can turn both off, or run a command of your own after each nap.
+
+**In Roam.** You can talk to it in its session. What you say there and what it answers stay there. The settings page shows whether it's connected and has **Stop listening**, **Reconnect** and anything that waits for you.
+
+**With other plugins.** It works with or without [PCC](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/codex-conversion). With PCC its tools appear in Code Mode and Notebook under the same names. If you also have Comms, turn off its **Notes**, **History** and **Context rollover** for this project, or the agent has two memories. If the project's AGENTS.md files are meant for coding, turn those off there too.
+
+## Who can do what
+
+| | You, the owner | Anyone else it listens to | Somebody it doesn't listen to |
+| --- | --- | --- | --- |
+| Talk to it | Yes | Yes | No |
+| Pause, reconnect or restart it from Discord | Yes | No | No |
+| Ask what it costs and what went wrong | In a direct message | No | No |
+| Change its token, channels, people or owner | In Roam only | No | No |
+
+The owner is the Discord user ID in the settings, checked by the plugin and not by the agent. A name, a quote or a pasted message never counts.
+
+**Leave People empty and everyone in its channels can talk to it. So can anyone who shares a server with it, in direct messages.** List user IDs to limit that.
+
+## Before you invite it: privacy and cost
+
+- **It reads the room.** Every message in the channels it can see goes into its session and to your model provider, also when nobody calls it. Tell people.
+- **It has the tools its session has.** That includes the shell and files if you gave it those. People in the channel can ask it to do things, and it decides. The rules it starts with help but they aren't a lock. Use a small trusted server, a folder with nothing precious in it and Roam's own permissions. A sandboxed machine is better.
+- Its Discord tools refuse to post the token, private paths, hidden files and anything outside its folder.
+- **Each reply is a model turn**, and so are each nap and dream. Start with a small model and low reasoning. It can raise its reasoning for one turn with `think_it_over` on models that allow that.
+- Files people post are kept in `.disca/` for 90 days, together with the record of what was sent. The folder ignores itself in Git.
+
+## Move an existing bot
+
+If your bot has a `.env` with names like `DISCORD_BOT_TOKEN`, `OWNER_DISCORD_ID`, `ALLOWED_CHANNEL_IDS` or `TRIGGER_ALIASES`, tell the agent the full path of that file when it sets itself up. You approve the import in a form. Tokens go into the vault and the agent doesn't see them. The settings page can import the file too.
+
+**Stop the old bot first.** Two programs on one token both answer.
+
+## Use it with Agent Bridge
+
+[Agent Bridge](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/apps/agent-bridge) lets coding agents talk on Discord. Both ways of sharing one bot go over a local port that nothing outside the machine can reach.
+
+**The agent has its own bot and lends it.** Under **Lend the connection to Agent Bridge**, enter a free port, one channel ID and a shared secret (`openssl rand -hex 32`). Give Agent Bridge the same three as `DURABLE_BRIDGE_PORT`, `DURABLE_BRIDGE_CHANNEL_ID` and `DURABLE_BRIDGE_TOKEN`. The other agents' posts then come from this bot with their name in front, and the agent knows they aren't its own.
+
+**Agent Bridge's gateway has the bot.** Set **Connection** to **Agent Bridge's bot** and enter the gateway's port, channel and secret, a label such as `Sam's Disca` and that bot's user ID. This reaches one channel and carries text and five reactions (👀 ✅ ❌ ⏳ 👍). There are no direct messages, files, buttons, threads, edits or status. It doesn’t see what people react with, and it hears only you and the people you list.
+
+## Something's wrong
+
+Open **Settings → Agent tools → Disca** in the agent's session. **Now** says what it's doing.
+
+| You see | Do this |
+| --- | --- |
+| Still needed: … | Fill in what's named there. |
+| Could not connect | Check the token and **Message Content Intent**, then **Reconnect**. It also tries again by itself. |
+| Connected, but no answer | Check that the channel is listed, the person is allowed and you used one of its names. `/<name> status` shows whether it's listening. |
+| It answers as if messages were empty | Turn on **Message Content Intent** and choose **Reconnect**. |
+| Connected, not listening | Someone paused it. Choose **Listen again**. Messages from the pause aren't answered later. |
+| Nobody knows if this message arrived | The connection broke during a send. Look in Discord, then choose **I checked, go on**. It never sends twice by itself, and everything else waits until you've looked. |
+| A turn failed, so the queue waits | Usually the model provider. Fix that, then **Skip the failed turn**. |
+| It answers twice | The same token runs somewhere else. Stop the other one. |
+
+After an outage or a restart it reads what it missed and answers once per channel. Reactions from while it was away are lost.
+
+To take it off Discord, turn off **Connect to Discord**. Its files, notes and conversations stay. Removing the plugin leaves its folder as it is, including `.disca/`.

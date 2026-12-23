@@ -1,0 +1,65 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import type { Conversation, Harness } from "@earendil-works/pi-roam/v1/worker";
+import type { AgentSettings } from "../contract.ts";
+import type { Naps } from "../discord-host.ts";
+import type { LiveStatus } from "../live-status.ts";
+import { dream } from "./dreams.ts";
+import type { createNaps } from "./nap.ts";
+
+const run = promisify(execFile);
+
+/** What happens around a nap: the journal first, then the person's own command and one dream. */
+export function createNight(
+	naps: ReturnType<typeof createNaps>,
+	status: Pick<LiveStatus, "note" | "publish">,
+) {
+	const dreaming = new Set<Promise<void>>();
+
+	return (
+		harness: Harness,
+		conversation: Conversation,
+		folder: string,
+		settings: AgentSettings,
+		live: Context,
+	): Naps => ({
+		settle: (context) => naps.settle(conversation.id, context),
+		wake: (wake) => naps.wake(conversation.id, wake),
+		async start(idle, signal) {
+			const context = withAbortSignal(signal, live);
+			const nap = await naps.start(conversation, idle, context);
+			if (nap.status !== "accepted") return false;
+			if (!nap.armed) {
+				status.note("The nap ended without a saved journal.");
+				return false;
+			}
+			if (settings.afterNap)
+				void run("sh", ["-c", settings.afterNap], {
+					cwd: folder,
+					timeout: 60_000,
+				}).catch(() => status.note("The command after a nap failed."));
+			if (settings.dreams && !dreaming.size) {
+				const home = {
+					files: settings.files,
+					wakeWordsFile: settings.discord.wakeWordsFile,
+				};
+				const night = dream(harness, conversation, idle.spellId, home, live)
+					.then((ended) => {
+						if (ended.status !== "done")
+							status.note("The last dream did not finish.");
+					})
+					.catch(() => {
+						if (!live.abortSignal?.aborted)
+							status.note("The last dream failed.");
+					})
+					.finally(() => {
+						dreaming.delete(night);
+						status.publish();
+					});
+				dreaming.add(night);
+			}
+			return true;
+		},
+	});
+}

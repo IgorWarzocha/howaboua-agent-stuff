@@ -1,0 +1,159 @@
+import {
+	type Context,
+	type SessionId,
+	untilAborted,
+} from "@earendil-works/pi-roam/v1";
+import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
+import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import type { AgentSettings } from "./contract.ts";
+import {
+	databasePath,
+	type DiscordLife,
+	type HostOptions,
+	openDiscord,
+} from "./discord-host.ts";
+import type { LiveStatus } from "./live-status.ts";
+import type { createNight } from "./naps/night.ts";
+import { opsReport } from "./ops/report.ts";
+import { missing } from "./setup/check.ts";
+
+const SETTLE_MS = 1_500;
+const RETRY_MS = 30_000;
+
+/** Everything a connection depends on, as it is right now. */
+type Situation = {
+	open: OpenHarness;
+	main: ConversationId;
+	settings: AgentSettings;
+	home: SessionId | null;
+	saved: { bot: boolean; bridge: boolean };
+	credentials(context: Context): Promise<HostOptions["credentials"]>;
+};
+
+type Options = {
+	session: SessionId;
+	live: Context;
+	situation(): Situation | undefined;
+	folder(): Promise<string | undefined>;
+	night: ReturnType<typeof createNight>;
+	status: LiveStatus;
+	/** A connection began or ended. Its tools and directions come and go with it. */
+	living(life: DiscordLife | undefined): void;
+};
+
+/** Decides whether this session's agent should be on Discord, and keeps it so. */
+export function createResidency(options: Options) {
+	const { session, live, status } = options;
+	let stopping = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let life: DiscordLife | undefined;
+	let current: string | undefined;
+	let work = Promise.resolve();
+
+	async function stop() {
+		const last = life;
+		life = undefined;
+		current = undefined;
+		// Disconnect before anything that can fail. A connection left behind is a second agent on the same bot.
+		await last?.resident.stop().catch(() => {});
+		// Once the plugin is on its way out these belong to nobody.
+		if (stopping) return;
+		options.living(undefined);
+		status.publish();
+	}
+
+	async function start(
+		{ open, main, settings, credentials }: Situation,
+		wanted: string,
+	) {
+		await open.ready(live);
+		const folder = await options.folder();
+		const conversation = await open.durable.conversation(main, live);
+		if (!folder || !conversation)
+			throw new Error("The session has no working folder yet.");
+		const next = await openDiscord({
+			settings,
+			credentials: await credentials(live),
+			home: folder,
+			harness: open.durable,
+			conversation,
+			context: live,
+			opsReport: (since, context) =>
+				opsReport(
+					open.durable,
+					conversation,
+					databasePath(folder),
+					since,
+					context,
+				),
+			restart: async () => {
+				current = undefined;
+				look();
+			},
+			report: status.note,
+			naps: settings.naps
+				? options.night(open.durable, conversation, folder, settings, live)
+				: undefined,
+		});
+		life = next;
+		current = wanted;
+		// The tools and directions have to be there before the first turn.
+		options.living(next);
+		status.note(null);
+		await next.resident.start();
+		status.publish();
+	}
+
+	async function settle() {
+		if (stopping) return;
+		const now = options.situation();
+		const wanted =
+			now && now.home === session && now.settings.discord.enabled
+				? JSON.stringify([now.settings, now.saved])
+				: undefined;
+		if (wanted === current) return;
+		await stop();
+		if (wanted === undefined || !now) return status.note(null);
+		const lacking = missing(now.settings, now.saved);
+		if (lacking.length) {
+			current = wanted;
+			return status.note(`Still needed: ${lacking.join(", ")}.`);
+		}
+		try {
+			await start(now, wanted);
+		} catch (error) {
+			await stop();
+			status.note(error instanceof Error ? error.message : "Could not start.");
+			// The network or Discord may come back. Settings that are wrong wait for a change.
+			timer = setTimeout(look, RETRY_MS);
+			timer.unref();
+		}
+	}
+
+	/** Something it depends on changed. */
+	function look() {
+		if (stopping) return;
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			work = work.then(settle, settle);
+		}, SETTLE_MS);
+	}
+
+	return {
+		look,
+		async run() {
+			look();
+			const beat = setInterval(status.publish, 5_000);
+			beat.unref();
+			try {
+				await untilAborted(live);
+			} finally {
+				stopping = true;
+				clearTimeout(timer);
+				clearInterval(beat);
+				await work.catch(() => {});
+				await stop();
+			}
+		},
+	};
+}
