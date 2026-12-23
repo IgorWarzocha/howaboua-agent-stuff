@@ -1,0 +1,87 @@
+import { checkValue, defineFacet } from "@earendil-works/pi-roam/v1";
+import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { defaultPrompt, promptText } from "./prompt.ts";
+import { VoiceSettingsKind } from "./contract.ts";
+import { audioWorkletPath, voicePlugin } from "./plugin.ts";
+import { LAN_VOICE_AUDIO_WORKLET } from "./shared/browser/audio-worklet.ts";
+import {
+	defaultVoiceSettings,
+	type VoiceSettings,
+	schema,
+	normalizeVoiceSettings,
+} from "./settings.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
+
+const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
+	version: 3,
+	migrate(old) {
+		// Each provider had its own prompt. Keep the one in use.
+		const { prompts, systemPrompt, ...kept } = old as VoiceSettings & {
+			prompts?: Partial<
+				Record<VoiceSettings["provider"], VoiceSettings["prompt"]>
+			>;
+			systemPrompt?: string;
+		};
+		const added = systemPrompt?.trim();
+		const settings = {
+			...kept,
+			prompt:
+				prompts?.[kept.provider] ??
+				(added
+					? {
+							version: defaultPrompt.version,
+							text: defaultPrompt.text + "\n\n" + added,
+						}
+					: null),
+		};
+		if (checkValue(schema, settings))
+			throw new Error("Invalid Live Voice settings migration.");
+		return settings;
+	},
+	schema,
+	empty: defaultVoiceSettings,
+});
+export default defineFacet((host, self) => {
+	thingServer(host, VoiceSettingsKind, {
+		values: [settings],
+		making: async (made, ctx) => {
+			const { settings: start } = await inheritedSettings(
+				VoiceSettingsKind,
+				made,
+				{ settings: defaultVoiceSettings },
+				ctx,
+			);
+			await settings.start(made.thing, start, ctx);
+		},
+		implement: ({ thing, self }) => {
+			const config = settings.at(self, thing);
+			return {
+				settings: () => config.value,
+				setSettings: async (input, ctx) => {
+					const saved = normalizeVoiceSettings(input);
+					if (saved.prompt) promptText(saved.prompt.text);
+					await config.update(() => saved, ctx);
+					return saved;
+				},
+			};
+		},
+	});
+	// Roam's CSP disallows blob scripts. Allow only this immutable program,
+	// never a path prefix or content supplied by a caller.
+	const source = new TextEncoder().encode(LAN_VOICE_AUDIO_WORKLET);
+	self.contribute(Http, {
+		scripts: [audioWorkletPath],
+		routes: {
+			["GET " + audioWorkletPath]: {
+				public: true,
+				handler: async () => ({
+					kind: "bytes",
+					mime: "text/javascript",
+					size: source.length,
+					read: async (offset, length) =>
+						source.subarray(offset, offset + length),
+				}),
+			},
+		},
+	});
+});

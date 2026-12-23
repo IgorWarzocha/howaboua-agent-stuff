@@ -1,0 +1,70 @@
+{
+  "name": "@howaboua/pi-roam-mcp",
+  "version": "0.0.0",
+  "description": "MCP servers for Pi Roam with tasks, events, skills, apps and questions for you.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "roam/plugins/mcp"
+  },
+  "author": "Howaboua",
+  "keywords": [
+    "pi-roam",
+    "mcp",
+    "mcp-apps",
+    "model-context-protocol"
+  ],
+  "files": [
+    "plugin.json",
+    "*.ts",
+    "*.tsx",
+    "*.css",
+    "server",
+    "worker",
+    "web",
+    "shared",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "chord": {
+    "external": [
+      "yaml"
+    ]
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.11.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.11.0",
+    "@earendil-works/elanor-react": "0.3.0",
+    "@earendil-works/pi-mcp": "1.11.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.2.14",
+    "react": "19.3.0",
+    "tsrs": "7.1.0"
+  },
+  "scripts": {
+    "format": "oxfmt --write '**/*.{mjs,ts,tsx,json,css}'",
+    "format:check": "oxfmt --check '**/*.{mjs,ts,tsx,json,css}'",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
+    "typecheck": "tsrs --noEmit --fast",
+    "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
+    "pack:dry": "bun pm pack --dry-run",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs pcc-tools",
+    "prepack": "bun run sync:shared"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    "./contract": "./contract.ts"
+  }
+}

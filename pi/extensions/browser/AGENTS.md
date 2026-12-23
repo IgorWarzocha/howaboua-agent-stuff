@@ -1,0 +1,4 @@
+- Recheck backend targets after mouse movement. Release dispatched keys/buttons even on cancellation, without aborted signal.
+- One connection wrapper per tab and action. Chrome announces a tab's cross-site frames once, so a second wrapper sees none.
+- A dialog that opens while no client has `Page.enable` blocks its tab for good; a later client cannot answer it. Keep a listener on tabs in use.
+- Pi loads `extension.ts` in the checkout and `dist/extension.js` from npm. Pass runtime SDK values from the Pi entry into lazy registration; native imports cannot resolve Pi loader aliases. Keep the remote worker self-contained.

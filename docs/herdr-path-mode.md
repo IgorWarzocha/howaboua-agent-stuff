@@ -107,7 +107,7 @@ Pi retires nested tool-call IDs when the enclosing tool result returns. Current 
 
 A background shell cannot retain an expired Pi tool context and keep invoking tools through it. The CLI bridge must preserve that admission boundary, even without a JavaScript execution host. It also needs to retain the acting agent's identity across terminal sharing.
 
-The current boundary is implemented in [`PiToolCallScope`](../packages/pi-codex-conversion/src/tools/code-mode/pi-tool-call-scope.ts). It is a useful integration reference, not an instruction to retain the whole Code runtime.
+The current boundary is implemented in [`PiToolCallScope`](../pi/extensions/codex-conversion/src/tools/code-mode/pi-tool-call-scope.ts). It is a useful integration reference, not an instruction to retain the whole Code runtime.
 
 ## Why revisit it
 

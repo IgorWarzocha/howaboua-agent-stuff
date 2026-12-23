@@ -182,7 +182,7 @@ Use the [standalone Node gateway](../gateway/README.md) if a second Discord bot 
 
 On the same host, set `DURABLE_BRIDGE_PORT`, `DURABLE_BRIDGE_CHANNEL_ID` and `DURABLE_BRIDGE_TOKEN` in **both** services' private environments. Choose a free loopback port, the exact server text channel ID and a new token generated with the Node command above. Don't publish this port or give the internal token to callers. Leave all three unset to use only the bridge's own Discord connection.
 
-If Durable Disca already runs a compatible listener, reuse its three settings instead of starting another gateway.
+If the [Disca](../../../roam/plugins/disca/README.md#use-it-with-agent-bridge) plugin for Pi Roam already lends its connection, reuse its three settings instead of starting another gateway.
 
 The connector spends up to 250 ms establishing the primary connection. A refused connection or an explicit offline response before dispatch permits fallback. A denial, broken response or timeout after sending does not. This prevents a second Discord post when the first may already have landed.
 

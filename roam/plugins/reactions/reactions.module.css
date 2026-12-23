@@ -1,0 +1,50 @@
+.picker {
+	display: flex;
+	flex-flow: row nowrap;
+	align-items: center;
+	inline-size: max-content;
+	min-inline-size: 0;
+}
+.group {
+	display: flex;
+}
+.group + .group {
+	border-inline-start: var(--semantic-dimension-border-width-small) solid
+		var(--semantic-color-border-secondary);
+	margin-inline-start: var(--semantic-dimension-space-gap-small);
+	padding-inline-start: var(--semantic-dimension-space-gap-small);
+}
+.reaction {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	min-inline-size: 0;
+	padding: 0;
+}
+.reaction[data-selected="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+/* The arrow Send has: this one goes out as you press it. */
+.sends {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	color: var(--semantic-color-icon-secondary);
+}
+.editor {
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+	border-inline-start: var(--semantic-dimension-border-width-small) solid
+		var(--semantic-color-border-secondary);
+	margin-block: var(--semantic-dimension-space-gap-small);
+}
+.move {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

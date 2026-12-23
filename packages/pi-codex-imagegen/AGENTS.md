@@ -1,4 +1,0 @@
-- Adapter changes: compare generation/edit against `UPSTREAM_SYNC.md` pin. `~/Frameworks/codex/codex-rs/ext/image-generation/` and `codex-rs/` paths `codex-api/src/endpoint/images.rs`, `codex-api/src/images.rs`. No Rust snapshots. Pi auth, artefacts, rendering and Code Mode projection stay TypeScript.
-- Local edit targets: validated PNG/JPEG/GIF/WebP bytes. Recent targets: active compaction-aware context only.
-- Native Pi/nested Code wrappers own result images. Custom renderers text-only, no model-result edits.
-- Update `src/codex-runtime` together in pi-codex-web-run and pi-codex-imagegen. Byte-identical, no shared package.

@@ -19,22 +19,23 @@
     "**/target/",
     "**/vendor/",
     "**/package-lock.json",
-    "packages/pi-codex-conversion/src/tools/apply-patch/bin/",
-    "packages/pi-live-voice/src/providers/openai/bin/",
-    "packages/pi-live-voice/src/providers/grok/audio/bin/",
-    "packages/pi-agent-comms/src/board/viewer/web/"
+    "pi/extensions/live-voice/src/providers/openai/bin/",
+    "pi/extensions/live-voice/src/providers/grok/audio/bin/",
+    "pi/extensions/agent-comms/src/board/viewer/web/"
   ],
   "overrides": [
     {
-      "files": ["packages/pi-pet/**"],
+      "files": ["pi/extensions/pet/**"],
       "options": { "useTabs": false, "tabWidth": 2, "printWidth": 120 }
     },
     {
       "files": [
         "package.json",
+        "roam/package.json",
+        "roam/plugins/*/package.json",
         ".oxfmtrc.json",
         "tsconfig.base.json",
-        "packages/pi-codex-conversion/*.json"
+        "pi/extensions/codex-conversion/*.json"
       ],
       "options": { "useTabs": false, "tabWidth": 2 }
     }

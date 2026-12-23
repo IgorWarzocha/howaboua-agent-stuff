@@ -1,2 +1,0 @@
-- Recheck backend targets after mouse movement. Release dispatched keys/buttons even on cancellation, without aborted signal.
-- Pi loads `extension.ts` in the checkout and `dist/extension.js` from npm. Pass runtime SDK values from the Pi entry into lazy registration; native imports cannot resolve Pi loader aliases. Keep the remote worker self-contained.

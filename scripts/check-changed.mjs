@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { changedBase } from "./changed-base.mjs";
 import {
 	indexWorkspaces,
 	listWorkspaceDirs,
@@ -15,7 +16,7 @@ import {
 } from "./workspace-runner.mjs";
 
 const root = process.cwd();
-const base = process.env.CHANGED_BASE || process.argv[2] || "origin/main";
+const base = process.env.CHANGED_BASE || process.argv[2] || changedBase();
 const rootLint = spawnSync("bun", ["run", "lint:root"], {
 	stdio: "inherit",
 });

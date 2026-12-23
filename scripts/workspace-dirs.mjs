@@ -1,13 +1,17 @@
 import { globSync, readFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
+import { pccContracts, sharedSources } from "./shared-sources.mjs";
 
 export function listWorkspaceDirs(root) {
 	const { workspaces } = JSON.parse(
 		readFileSync(join(root, "package.json"), "utf8"),
 	);
 	// Git paths and generated repository links use forward slashes.
+	// The private Roam workspace runs its plugins' scripts, not a second target.
 	return globSync(
-		workspaces.map((pattern) => `${pattern}/package.json`),
+		workspaces
+			.filter((pattern) => pattern !== "roam")
+			.map((pattern) => `${pattern}/package.json`),
 		{ cwd: root },
 	)
 		.map((manifest) => dirname(manifest).split(sep).join("/"))
@@ -15,9 +19,34 @@ export function listWorkspaceDirs(root) {
 }
 
 export function listChangedWorkspaceDirs(root, files) {
-	return listWorkspaceDirs(root).filter((dir) =>
-		files.some((file) => file.startsWith(`${dir}/`)),
+	const roamChecks = files.some(
+		(file) => file.startsWith("roam/") && !file.startsWith("roam/plugins/"),
 	);
+	const contracts = [...pccContracts]
+		.filter(([, file]) =>
+			files.includes("roam/plugins/codex-conversion/" + file),
+		)
+		.map(([name]) => name);
+	return listWorkspaceDirs(root).filter((dir) => {
+		if (files.some((file) => file.startsWith(dir + "/"))) return true;
+		const roam = dir.startsWith("roam/plugins/");
+		if (roam && roamChecks) return true;
+		if (
+			dir === "roam/plugins/codex-provider" &&
+			files.some((file) => file.startsWith("pi/extensions/codex-wire/src/"))
+		)
+			return true;
+		for (const source of sharedSources.get(dir)?.keys() ?? []) {
+			if (files.some((file) => file.startsWith(source + "/"))) return true;
+		}
+		if (contracts.length === 0 || !roam) return false;
+		// Opt-in plugins also ship PCC's registry contract in their generated copy.
+		const pkg = JSON.parse(
+			readFileSync(join(root, dir, "package.json"), "utf8"),
+		);
+		const words = pkg.scripts?.["sync:shared"]?.split(/\s+/) ?? [];
+		return contracts.some((name) => words.includes(name));
+	});
 }
 
 export function indexWorkspaces(root) {

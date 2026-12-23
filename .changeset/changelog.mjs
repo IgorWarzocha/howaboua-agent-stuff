@@ -8,8 +8,9 @@ export default {
 			type,
 			options,
 		);
-		if (!/^\s*- - /.test(rendered)) return rendered;
-		// List summaries already own their bullets; remove Changesets' outer list.
-		return rendered.replace(/^(\s*)- (?=- )/, "$1").replace(/^ {2}/gm, "");
+		if (!/^\s*- (?:- |\*\*(?:BREAKING|FEATURES|FIXES)\*\*)/.test(rendered))
+			return rendered;
+		// These summaries already own their bullets; remove Changesets' outer list.
+		return rendered.replace(/^(\s*)- /, "$1").replace(/^ {2}/gm, "");
 	},
 };

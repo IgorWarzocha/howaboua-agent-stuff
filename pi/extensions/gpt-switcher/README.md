@@ -1,0 +1,51 @@
+# Pi GPT Switcher
+
+Switch GPT models with one word.
+
+```bash
+pi install npm:@howaboua/pi-gpt-switcher
+```
+
+| Command              | Model                        |
+| -------------------- | ---------------------------- |
+| `/sol [reasoning]`   | `openai-codex/gpt-6.2-sol`   |
+| `/terra [reasoning]` | `openai-codex/gpt-6.1-terra` |
+| `/luna [reasoning]`  | `openai-codex/gpt-6-luna`    |
+| `/astra [reasoning]` | `openai-codex/gpt-6.3-astra` |
+
+An explicit reasoning argument overrides the configured default. Valid arguments
+are `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; for example,
+`/luna low`.
+
+## Defaults
+
+On first load, the extension creates `pi-gpt-switcher.json` in Pi's global
+agent directory:
+
+```json
+{
+	"sol": { "contextWindow": 500000, "reasoning": "high" },
+	"terra": { "contextWindow": 500000, "reasoning": "high" },
+	"luna": { "contextWindow": 500000, "reasoning": "xhigh" },
+	"astra": { "contextWindow": 272000, "reasoning": "low" }
+}
+```
+
+Edit the file to change a shortcut's session context window or default
+reasoning. Changes apply on the next shortcut invocation and do not alter the
+provider catalogue. Context windows must be safe integers of at least 128k.
+Values above the shortcut's default are accepted. Set a window supported by
+your provider; this setting changes Pi's budget, not the provider's capacity.
+
+Existing context and reasoning settings are preserved. Edit existing context windows to adopt the new defaults. Omitted shortcuts use their shipped defaults, and unknown entries are ignored.
+
+## Good to know
+
+The commands use Pi's model registry and normal provider authentication. If a
+custom Codex catalogue omits a model, its shortcut reports it as unavailable
+without adding it back. Missing credentials also leave the current model unchanged.
+
+The shortcuts work with Pi's built-in Codex provider. For local audio files on Astra, install [Pi Codex Provider](../codex-provider) and [Pi Codex Conversion](../codex-conversion).
+
+Pi clamps the requested reasoning level automatically if the selected model
+supports fewer levels.

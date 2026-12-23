@@ -1,0 +1,3 @@
+- Google approves each Ultra OAuth client per app. Use the server owner’s client only. Never reuse the terminal app’s client or sign-in.
+- Verify the packed server and worker with the SDK’s `pluginFacet` after changing the Google build. The manifest check cannot detect unsupported late imports in the bundled OAuth flow.
+- Resolve media only from tool-result references for the same provider session. Check direct calls, PCC cells and waits, model switches and both registration orders. Keep the PCC registration pinned for saved cells.

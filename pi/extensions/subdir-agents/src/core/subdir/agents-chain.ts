@@ -1,0 +1,59 @@
+import fs from "node:fs";
+import path from "node:path";
+
+export interface DirProbeEntry {
+	hasAgents: boolean;
+	hasGit: boolean;
+	checkedAt: number;
+}
+
+export class DirProbeCache {
+	private readonly entries = new Map<string, DirProbeEntry>();
+	private readonly ttlMs: number;
+	private readonly maxEntries: number;
+
+	constructor(ttlMs = 2_000, maxEntries = 2_048) {
+		this.ttlMs = ttlMs;
+		this.maxEntries = maxEntries;
+	}
+
+	probe(dir: string, now: number): DirProbeEntry {
+		const cached = this.entries.get(dir);
+		if (cached && now - cached.checkedAt <= this.ttlMs) {
+			return cached;
+		}
+		const entry: DirProbeEntry = {
+			hasAgents: fs.existsSync(path.join(dir, "AGENTS.md")),
+			hasGit: fs.existsSync(path.join(dir, ".git")),
+			checkedAt: now,
+		};
+		if (this.entries.size >= this.maxEntries && !this.entries.has(dir)) {
+			this.entries.clear();
+		}
+		this.entries.set(dir, entry);
+		return entry;
+	}
+
+	clear(): void {
+		this.entries.clear();
+	}
+}
+
+export function findAgentsFilesFromStartDir(
+	startDir: string,
+	cache: DirProbeCache,
+): string[] {
+	if (!startDir) return [];
+	const now = Date.now();
+	const found: string[] = [];
+	let dir = startDir;
+	while (true) {
+		const probe = cache.probe(dir, now);
+		if (probe.hasAgents) found.push(path.join(dir, "AGENTS.md"));
+		if (probe.hasGit) break;
+		const parent = path.dirname(dir);
+		if (parent === dir) break;
+		dir = parent;
+	}
+	return found.reverse();
+}

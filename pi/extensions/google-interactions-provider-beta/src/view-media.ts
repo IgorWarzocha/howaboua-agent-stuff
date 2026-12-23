@@ -1,0 +1,274 @@
+import { constants } from "node:fs";
+import { open } from "node:fs/promises";
+import { basename, extname, resolve } from "node:path";
+import type { ToolResultMessage } from "@earendil-works/pi-ai";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+	ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
+import { obj, str } from "@earendil-works/pi-schema";
+import { getCapabilities, Image, Text } from "@earendil-works/pi-tui";
+import { isInteractionsModel } from "./shared/model.ts";
+import { imageBlockedText, type NativeMedia } from "./shared/media.ts";
+
+// PCC owns view_media, and two extensions can’t register one name. In its cells
+// this tool takes that name’s place while a Gemini Interactions model is on.
+const name = "attach_media";
+const cellName = "view_media";
+const CODE_MODE_PACKAGE = "@howaboua/pi-codex-conversion";
+const CODE_MODE_MODULE = `${CODE_MODE_PACKAGE}/code-mode`;
+const fileLimit = 16 * 1024 * 1024;
+const cacheLimit = 32 * 1024 * 1024;
+const formats = {
+	".png": ["image", "image/png"],
+	".jpg": ["image", "image/jpeg"],
+	".jpeg": ["image", "image/jpeg"],
+	".webp": ["image", "image/webp"],
+	".heic": ["image", "image/heic"],
+	".wav": ["audio", "audio/wav"],
+	".mp3": ["audio", "audio/mp3"],
+	".m4a": ["audio", "audio/m4a"],
+	".aac": ["audio", "audio/aac"],
+	".ogg": ["audio", "audio/ogg"],
+	".flac": ["audio", "audio/flac"],
+	".aiff": ["audio", "audio/aiff"],
+	".mp4": ["video", "video/mp4"],
+	".mov": ["video", "video/mov"],
+	".webm": ["video", "video/webm"],
+	".mpeg": ["video", "video/mpeg"],
+} as const;
+
+type MediaEntry = { media: NativeMedia; bytes: number; preview?: Image };
+
+export function registerViewMedia(pi: ExtensionAPI) {
+	const cache = new Map<string, MediaEntry>();
+	let bytes = 0;
+	let closed = false;
+	let codeModeRegistration: { refresh(): void; unregister(): void } | undefined;
+
+	function sync(_event: unknown, ctx: ExtensionContext) {
+		const current = pi.getActiveTools();
+		const active = isInteractionsModel(ctx.model);
+		if (active === current.includes(name)) return;
+		pi.setActiveTools(
+			active ? [...current, name] : current.filter((tool) => tool !== name),
+		);
+		codeModeRegistration?.refresh();
+	}
+
+	const viewMediaTool = {
+		name,
+		label: "View media",
+		description:
+			"Local image, audio or video → automatic attachment and text label",
+		parameters: obj({ path: str() }),
+		annotations: { readOnlyHint: true },
+		defaultActive: false,
+		renderResult(result, { isPartial }, theme, ctx) {
+			const ref = asObject(result.details)?.["googleInteractionsMedia"];
+			const entry = typeof ref === "string" ? cache.get(ref) : undefined;
+			if (
+				!isPartial &&
+				!ctx.isError &&
+				ctx.showImages &&
+				entry?.media.type === "image" &&
+				!pi.getSettings().images?.blockImages &&
+				getCapabilities().images
+			) {
+				// Keep the preview out of tool content: Gemini already gets the original via resolveMedia.
+				return (entry.preview ??= new Image(
+					entry.media.data,
+					entry.media.mime_type,
+					{ fallbackColor: (value) => theme.fg("dim", value) },
+					{ maxWidthCells: 60 },
+				));
+			}
+			const label = result.content.find((item) => item.type === "text");
+			return new Text(
+				theme.fg(ctx.isError ? "error" : "dim", label?.text ?? ""),
+				0,
+				0,
+			);
+		},
+		execute: async (_id, { path }, signal, _onUpdate, ctx) => {
+			if (closed || !isInteractionsModel(ctx.model))
+				throw new Error(
+					"This requires an active Gemini Interactions model on Google AI Studio or Google AI Ultra.",
+				);
+			if (!path.trim()) throw new Error("Provide a media file path");
+			const file = resolve(ctx.cwd, path);
+			const ext = extname(file).toLowerCase();
+			const format = Object.hasOwn(formats, ext)
+				? formats[ext as keyof typeof formats]
+				: undefined;
+			if (!format)
+				throw new Error(
+					"Unsupported media format. Use PNG, JPEG, WebP, HEIC, WAV, MP3, M4A, AAC, OGG, FLAC, AIFF, MP4, MOV, WebM or MPEG",
+				);
+			const [type, mime_type] = format;
+			if (type === "image" && pi.getSettings().images?.blockImages)
+				throw new Error(imageBlockedText);
+			const content = await readMediaFile(file, signal);
+			if (closed) throw new Error("Gemini Interactions session closed");
+			const ref = crypto.randomUUID();
+			while (cache.size >= 8 || bytes + content.length > cacheLimit) {
+				const first = cache.entries().next().value;
+				if (!first) break;
+				cache.delete(first[0]);
+				bytes -= first[1].bytes;
+			}
+			cache.set(ref, {
+				media: { type, mime_type, data: content.toString("base64") },
+				bytes: content.length,
+			});
+			bytes += content.length;
+			return {
+				content: [
+					{
+						type: "text",
+						text: `Media file (${type === "video" ? "video with its sound" : type}): ${basename(file)}`,
+					},
+				],
+				details: { googleInteractionsMedia: ref },
+			};
+		},
+	} satisfies ToolDefinition;
+	pi.registerTool(viewMediaTool);
+	pi.on("session_start", sync);
+	pi.on("model_select", sync);
+	pi.on("session_tree", sync);
+	pi.on("input", (event, ctx) => {
+		if (!event.streamingBehavior) sync(event, ctx);
+	});
+	pi.on("before_agent_start", sync);
+	pi.on("session_shutdown", () => {
+		closed = true;
+		cache.clear();
+		bytes = 0;
+		codeModeRegistration?.unregister();
+		codeModeRegistration = undefined;
+	});
+
+	const resolveMedia = (message: ToolResultMessage, seen: Set<string>) => {
+		const blocks: (NativeMedia | { type: "text"; text: string })[] = [];
+		for (const ref of mediaReferences(message)) {
+			if (seen.has(ref)) continue;
+			seen.add(ref);
+			const media = cache.get(ref)?.media;
+			// Pi filters message content before these cached attachments are added.
+			if (media?.type === "image" && pi.getSettings().images?.blockImages) {
+				blocks.push({ type: "text", text: imageBlockedText });
+			} else if (media) {
+				blocks.push(media);
+			} else {
+				blocks.push({
+					type: "text",
+					text: "Media attachment expired. Open the file again to inspect it.",
+				});
+			}
+		}
+		return blocks;
+	};
+	const registerCodeMode = async () => {
+		try {
+			const { adaptToolForCodeMode, registerCodeModeExtensionTools } =
+				await import("@howaboua/pi-codex-conversion/code-mode");
+			if (closed) return;
+			codeModeRegistration = registerCodeModeExtensionTools(
+				pi,
+				() => [
+					{
+						...adaptToolForCodeMode(viewMediaTool, {
+							toolName: { name: cellName },
+							usage: "tools.view_media({ path: string })",
+						}),
+						rendererOwnsText: true,
+					},
+				],
+				{ isActive: (ctx) => isInteractionsModel(ctx?.model) },
+			);
+		} catch (error) {
+			if (isMissingCodeModeExtension(error)) return;
+			throw error;
+		}
+	};
+	return { resolveMedia, registerCodeMode };
+}
+
+function isMissingCodeModeExtension(error: unknown): boolean {
+	if (
+		!error ||
+		typeof error !== "object" ||
+		!("code" in error) ||
+		!("message" in error) ||
+		typeof error.message !== "string"
+	)
+		return false;
+	return (
+		(error.code === "ERR_MODULE_NOT_FOUND" ||
+			error.code === "MODULE_NOT_FOUND") &&
+		(error.message.includes(CODE_MODE_MODULE) ||
+			error.message.includes(CODE_MODE_PACKAGE))
+	);
+}
+
+async function readMediaFile(path: string, signal?: AbortSignal) {
+	signal?.throwIfAborted();
+	const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+	try {
+		const state = await file.stat();
+		if (!state.isFile()) throw new Error("Expected a regular media file");
+		if (state.size === 0 || state.size > fileLimit)
+			throw new Error(
+				"Media file must be non-empty and at most 16 MiB. Trim or compress larger files",
+			);
+		const bytes = Buffer.allocUnsafe(state.size + 1);
+		let offset = 0;
+		while (offset < bytes.length) {
+			signal?.throwIfAborted();
+			const { bytesRead } = await file.read(
+				bytes,
+				offset,
+				bytes.length - offset,
+				offset,
+			);
+			if (bytesRead === 0) break;
+			offset += bytesRead;
+		}
+		signal?.throwIfAborted();
+		if (offset !== state.size)
+			throw new Error(
+				"Media file changed while being read. Retry with a stable file",
+			);
+		return bytes.subarray(0, offset);
+	} finally {
+		await file.close();
+	}
+}
+
+function* mediaReferences(message: ToolResultMessage) {
+	const details = asObject(message.details);
+	// Sessions from before the rename called it view_media outside cells too.
+	if (message.toolName === name || message.toolName === cellName) {
+		const id = details?.["googleInteractionsMedia"];
+		if (typeof id === "string") yield id;
+		return;
+	}
+	// PCC preserves nested result details in its exec/wait traces, including when a cell yields.
+	if (details?.["codeMode"] !== true || !Array.isArray(details["traces"]))
+		return;
+	for (const value of details["traces"]) {
+		const trace = asObject(value);
+		if (trace?.["name"] !== cellName || trace["status"] !== "done") continue;
+		const id = asObject(asObject(trace["result"])?.["details"])?.[
+			"googleInteractionsMedia"
+		];
+		if (typeof id === "string") yield id;
+	}
+}
+
+function asObject(value: unknown): Record<string, unknown> | undefined {
+	if (value && typeof value === "object" && !Array.isArray(value))
+		return value as Record<string, unknown>;
+}

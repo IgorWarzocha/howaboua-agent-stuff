@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.browser",
+	"version": "0.0.0",
+	"title": "Browser",
+	"description": "Control a Chromium browser over CDP with an interactive live screencast side pane.",
+	"icon": "computer",
+	"requires": ["pi.harness", "pi.sessions", "pi.environments"]
+}

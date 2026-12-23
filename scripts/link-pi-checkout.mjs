@@ -20,7 +20,7 @@ if (args.length !== 1) {
 }
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const packageRoot = join(repoRoot, "packages/pi-codex-conversion");
+const packageRoot = join(repoRoot, "pi/extensions/codex-conversion");
 const checkout = realpathSync(resolve(args[0]));
 const packageSpecs = [
 	["@earendil-works/pi-ai", "ai"],

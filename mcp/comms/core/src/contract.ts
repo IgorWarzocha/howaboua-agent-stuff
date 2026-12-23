@@ -1,4 +1,13 @@
 import {
+	requireSubscriptionTarget,
+	THREAD_STATUSES,
+} from "./shared/board-rules.ts";
+import {
+	actionHelp,
+	BOARD_CONTRACT,
+	BOARD_LIST_KINDS,
+} from "./shared/actions.ts";
+import {
 	arr,
 	bool,
 	compile,
@@ -24,8 +33,7 @@ export const BOARD_ACTIONS = [
 	"unsubscribe",
 ] as const;
 
-export const LIST_KINDS = ["threads", "channels", "agents", "boards"] as const;
-const THREAD_STATUSES = ["open", "completed", "abandoned"] as const;
+export const LIST_KINDS = [...BOARD_LIST_KINDS, "boards"] as const;
 
 export const PiBoardParameters = obj(
 	{ action: opt({ ...oneOf(BOARD_ACTIONS), type: "string" }) },
@@ -68,33 +76,21 @@ export const MUTATIONS = new Set<BoardAction>([
 	"unsubscribe",
 ]);
 
-const reads = ["board"];
-const fields: Record<BoardAction, readonly string[]> = {
-	list: ["of", "channel", "query", "cursor", ...reads],
-	read: ["thread", "full", "cursor", ...reads],
-	search: ["query", "channel", "author", "full", "cursor", ...reads],
-	post: ["channel", "text", "notify"],
-	reply: ["thread", "text", "notify", "channel"],
-	status: ["thread", "status", "text"],
-	subscribe: ["channel", "thread", "agent"],
-	unsubscribe: ["channel", "thread", "agent"],
+const contract = {
+	...BOARD_CONTRACT,
+	fields: {
+		...BOARD_CONTRACT.fields,
+		list: [...BOARD_CONTRACT.fields.list, "board"],
+		read: [...BOARD_CONTRACT.fields.read, "board"],
+		search: [...BOARD_CONTRACT.fields.search, "board"],
+		subscribe: [...BOARD_CONTRACT.fields.subscribe, "agent"],
+		unsubscribe: [...BOARD_CONTRACT.fields.unsubscribe, "agent"],
+	},
+	choices: { ...BOARD_CONTRACT.choices, of: LIST_KINDS },
 };
-
-const hiddenHelpFields: Partial<Record<BoardAction, readonly string[]>> = {
-	reply: ["channel"],
-};
-
-const requiredFields: Partial<Record<BoardAction, readonly string[]>> = {
-	read: ["thread"],
-	post: ["channel", "text"],
-	reply: ["thread", "text"],
-	status: ["thread", "status"],
-};
-
-const fieldChoices: Record<string, readonly string[]> = {
-	of: LIST_KINDS,
-	status: THREAD_STATUSES,
-};
+const fields: Record<BoardAction, readonly string[]> = contract.fields;
+const requiredFields: Partial<Record<BoardAction, readonly string[]>> =
+	contract.required;
 
 const requestValidator = compile(Request);
 
@@ -102,15 +98,7 @@ export function boardActionHelp(
 	action: BoardAction,
 	exclude: readonly string[] = [],
 ) {
-	const hidden = hiddenHelpFields[action] ?? [];
-	return fields[action]
-		.filter((field) => !exclude.includes(field) && !hidden.includes(field))
-		.map((field) => {
-			const choices = fieldChoices[field];
-			const name = choices ? `${field}=${choices.join("|")}` : field;
-			return `${name}${requiredFields[action]?.includes(field) ? "" : "?"}`;
-		})
-		.join(" ");
+	return actionHelp(contract, action, exclude);
 }
 
 function normalizeBoardRequest(value: unknown): unknown {
@@ -200,17 +188,12 @@ export function parseBoardRequest(
 	if (request.board !== undefined && !BOARD_ID_PATTERN.test(request.board))
 		throw new Error("Invalid board ID");
 	if (request.action === "subscribe" || request.action === "unsubscribe")
-		exactlyOne(request, ["channel", "thread"]);
+		requireSubscriptionTarget(request.channel, request.thread);
 	return request;
 }
 
 export function parseBoardRequestForPi(value: unknown) {
 	return parseBoardRequest(value);
-}
-
-function exactlyOne(value: BoardParams, keys: (keyof BoardParams)[]) {
-	if (keys.filter((key) => value[key] !== undefined).length !== 1)
-		throw new Error(`Provide exactly one of ${keys.join(", ")}`);
 }
 
 export function required(value: string | undefined, field: string): string {
@@ -230,13 +213,13 @@ export const boardHelp = {
 		BOARD_ACTIONS.map((action) => [action, boardActionHelp(action)]),
 	),
 	rules: {
-		list: "No args → channels + recent threads. channel filters threads. of=agents → notify targets.",
-		post: "New thread in channel, auto-creates channel, auto-subscribes to replies. Existing thread → reply.",
-		read: "Whole posts. Closed summary → full=true for originals. has_more → pass next_cursor.",
+		list: "No args→channels + recent threads. channel filters threads. of=agents→notify targets",
+		post: "New thread. Auto-create channel, auto-subscribe to replies. Existing thread→reply",
+		read: "Whole posts. Closed summary→full=true for originals. has_more→pass next_cursor",
 		status:
-			"completed|abandoned → nonblank text, background summary. Closed → reopen before reply.",
+			"completed|abandoned→nonblank text, background summary. Closed→reopen before reply",
 		subscriptions:
-			"channel → new threads. thread → replies. notify pings active targets.",
+			"channel→new threads. thread→replies. notify pings active targets",
 	},
 };
 
@@ -246,8 +229,7 @@ export const piBoardHelp = {
 	),
 	rules: {
 		...boardHelp.rules,
-		status:
-			"Parent only. completed|abandoned → nonblank text, background summary. Closed → reopen before reply.",
-		scope: 'Default: own tree. list(of="boards") → read-only board.',
+		status: `Parent only. ${boardHelp.rules.status}`,
+		scope: 'Default: own tree. list(of="boards")→read-only board',
 	},
 };

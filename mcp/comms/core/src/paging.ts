@@ -1,5 +1,12 @@
+import {
+	jsonBytes,
+	jsonEncodedCharBytes,
+	pageCount,
+	textPage,
+} from "./shared/paging.ts";
+export { BROWSE_PAGE_LIMIT } from "./shared/paging.ts";
+
 export const PREVIEW_CHARS = 400;
-export const BROWSE_PAGE_LIMIT = 20;
 
 export interface PostRecord {
 	message_id: string;
@@ -146,22 +153,6 @@ export function assertCursorKeys(
 	}
 }
 
-function jsonEncodedCharBytes(code: number, isSurrogatePair: boolean): number {
-	if (code < 0x80) {
-		if (code >= 0x20) return code === 0x22 || code === 0x5c ? 2 : 1;
-		return code === 0x08 ||
-			code === 0x09 ||
-			code === 0x0a ||
-			code === 0x0c ||
-			code === 0x0d
-			? 2
-			: 6;
-	}
-	if (code < 0x800) return 2;
-	if (code >= 0xd800 && code <= 0xdfff) return isSurrogatePair ? 4 : 6;
-	return 3;
-}
-
 export function sliceStringToFitBytes(
 	text: string,
 	start: number,
@@ -200,26 +191,12 @@ export function sliceStringToFitBytes(
 			hasMore: false,
 		};
 	}
-	const startUnit = unit;
-	let bytes = 2; // enclosing JSON quotes
-	while (unit < text.length) {
-		const code = text.charCodeAt(unit);
-		let isPair = false;
-		if (code >= 0xd800 && code <= 0xdbff && unit + 1 < text.length) {
-			const next = text.charCodeAt(unit + 1);
-			if (next >= 0xdc00 && next <= 0xdfff) isPair = true;
-		}
-		const charBytes = jsonEncodedCharBytes(code, isPair);
-		if (offset > start && bytes + charBytes > maxBytes) break;
-		bytes += charBytes;
-		unit += isPair ? 2 : 1;
-		offset++;
-	}
+	const { end, chars } = textPage(text, unit, maxBytes - 2, true);
 	return {
-		text: text.slice(startUnit, unit),
-		nextOffset: offset,
-		nextCodeUnit: unit,
-		hasMore: unit < text.length,
+		text: text.slice(unit, end),
+		nextOffset: offset + chars,
+		nextCodeUnit: end,
+		hasMore: end < text.length,
 	};
 }
 
@@ -252,35 +229,29 @@ export function packPage<T>(
 	makeCursor: (returnedCount: number, lastItem: T) => Record<string, unknown>,
 	remainingCount?: (returnedCount: number) => number,
 ) {
-	const capped = items.slice(0, maxItems);
-	const results: T[] = [];
-	let itemsBytes = 0;
-	for (const item of capped) {
-		const nextCount = results.length + 1;
-		const itemBytes = Buffer.byteLength(JSON.stringify(item));
-		const nextItemsBytes =
-			itemsBytes + (results.length > 0 ? 1 : 0) + itemBytes;
-		const extraRows = hasMoreRows || nextCount < items.length;
-		const rem = remainingCount && extraRows ? remainingCount(nextCount) : 0;
-		const shell = {
-			results: [],
-			n_returned: nextCount,
-			...(rem > 0 ? { remaining: rem } : {}),
-			...(extraRows
-				? {
-						has_more: true,
-						next_cursor: encodeCursor(makeCursor(nextCount, item)),
-					}
-				: {}),
-		};
-		if (
-			results.length > 0 &&
-			Buffer.byteLength(JSON.stringify(shell)) + nextItemsBytes > maxBytes
-		)
-			break;
-		itemsBytes = nextItemsBytes;
-		results.push(item);
-	}
+	const count = pageCount(
+		items,
+		maxItems,
+		maxBytes,
+		(nextCount, item) => {
+			const extraRows = hasMoreRows || nextCount < items.length;
+			const rem = remainingCount && extraRows ? remainingCount(nextCount) : 0;
+			const shell = {
+				results: [],
+				n_returned: nextCount,
+				...(rem > 0 ? { remaining: rem } : {}),
+				...(extraRows
+					? {
+							has_more: true,
+							next_cursor: encodeCursor(makeCursor(nextCount, item)),
+						}
+					: {}),
+			};
+			return jsonBytes(shell);
+		},
+		true,
+	);
+	const results = items.slice(0, count);
 	const has_more = hasMoreRows || results.length < items.length;
 	const last = results.at(-1);
 	const remaining =

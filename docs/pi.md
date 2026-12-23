@@ -8,9 +8,9 @@ Pi packages run with your local permissions. Read the source before installing t
 
 | Package | Includes | Deliberate exclusions |
 |---|---|---|
-| [`@howaboua/pi-stuff`](../packages/pi-stuff) | 10 general extensions and 17 shareable skills | Agent Comms, Browser, Sites, Observatory, Sandbox, Codex/Google/Grok extensions, nested AGENTS loader and Omarchy support |
-| [`@howaboua/pi-extensions`](../packages/pi-extensions) | 10 general extensions | Agent Comms, Browser, Sites, Observatory, Sandbox, Codex/Google/Grok extensions and nested AGENTS loader |
-| [`@howaboua/pi-skills`](../packages/pi-skills) | 17 shareable skills | Omarchy support |
+| [`@howaboua/pi-stuff`](../pi/bundles/stuff) | 11 general extensions and 18 shareable skills | MCP, Browser, Cache Hit Predictor, Sites, Observatory, Sandbox, Codex/Google/Grok extensions and Omarchy support |
+| [`@howaboua/pi-extensions`](../pi/bundles/extensions) | 11 general extensions | MCP, Browser, Cache Hit Predictor, Sites, Observatory, Sandbox, Codex/Google/Grok extensions |
+| [`@howaboua/pi-skills`](../pi/bundles/skills) | 18 shareable skills | Omarchy support |
 
 ```bash
 pi install npm:@howaboua/pi-stuff
@@ -23,44 +23,45 @@ Pet is a standalone install. Follow its link in the extension list below.
 
 `pi-codex-conversion` adapts Pi's tools and prompts for GPT/Codex models. `pi-codex-provider` adds Codex transport, native compaction and OpenAI controls to Pi. Install either on its own or both together. `pi-codex-web-run` and `pi-codex-imagegen` are separate because they use Codex endpoints and login. `omarchy-help` is separate because it targets Arch desktops configured with Omarchy.
 
-Install `pi-browser` separately for logged-in browser control. The standalone `pi-subdir-agents` loader is also opt-in.
+Install `pi-browser` separately for logged-in browser control.
 
-[Agent Comms](../packages/pi-agent-comms) replaces Notes Compaction and Agent Board. It provides session notes, context rollover and boards. `/notes` and `/board` open settings. `/board viewer` opens the browser viewer. See the [migration steps](../packages/pi-agent-comms#switching-from-notes-compaction-or-agent-board).
+[Agent Comms](../pi/extensions/agent-comms) replaces Notes Compaction and Agent Board. It provides session notes, context rollover and boards. `/notes` and `/board` open settings. `/board viewer` opens the browser viewer. See the [migration steps](../pi/extensions/agent-comms#switching-from-notes-compaction-or-agent-board).
 
 Install `pi-observatory` separately for local session usage, tool outcomes and custom collector dashboards. `/observatory` opens the viewer; `/observatory agent <scope>` asks your current agent to investigate recorded evidence.
 
 `pi-sandbox` and `pi-chatgpt-sites` are also separate installs for local VMs and app previews, and ChatGPT Sites management.
 
-Install `pi-codex-guardian` separately for tool-call approval reviews. It requires a ChatGPT-backed Codex model and blocks tools when a review cannot complete.
+Install `pi-codex-guardian` separately to block tool calls, approve them yourself or have a model check them, by rules you write. Its default reviewer requires a ChatGPT-backed Codex model and blocks tools when a review cannot be completed.
 
 ## Extensions
 
 | Package | What it adds |
 |---|---|
-| [`pi-agent-comms`](../packages/pi-agent-comms) | Session notes, shared-agent history, context rollover and agent boards with a read-only browser viewer |
-| [`pi-ask`](../packages/pi-ask) | Interactive user decisions, review triage, and human handoffs |
-| [`pi-better-skills-tool`](../packages/pi-better-skills-tool) | Progressive skill discovery in normal Pi, Code Mode, and Notebook Mode |
-| [`pi-browser`](../packages/pi-browser) | Logged-in browser control with local CDP sessions and SSH host routing |
-| [`pi-cache-hit-predictor`](../packages/pi-cache-hit-predictor) | Inline prompt-cache hit predictions when switching models or reasoning levels |
-| [`pi-chatgpt-sites`](../packages/pi-chatgpt-sites) | ChatGPT Sites management, committed-source saves and deployment |
-| [`pi-codex-conversion`](../packages/pi-codex-conversion) | Codex-shaped shell, patch, image inspection, and Code Mode tools for GPT/Codex models |
-| [`pi-codex-guardian`](../packages/pi-codex-guardian) | Guardian approval reviews before tool execution in native Pi, Code Mode, and Notebook Mode |
-| [`pi-codex-provider`](../packages/pi-codex-provider) | Codex WebSocket continuation, Responses Lite, native compaction, and OpenAI controls |
-| [`pi-google-interactions-provider-beta`](../packages/pi-google-interactions-provider-beta) | Google AI Studio and Google AI Ultra Interactions provider for Gemini 4 with `view_media` and cached system updates |
-| [`pi-grok-tools`](../packages/pi-grok-tools) | Web browsing, image understanding and image generation with a Grok subscription |
-| [`pi-github-watch`](../packages/pi-github-watch) | Opt-in notifications when GitHub issue or pull request comments arrive |
-| [`pi-gpt-switcher`](../packages/pi-gpt-switcher) | `/sol`, `/terra`, `/luna` and `/astra` shortcuts for Codex models with configurable reasoning defaults |
-| [`pi-codex-imagegen`](../packages/pi-codex-imagegen) | Codex image generation and editing in normal Pi, Code Mode, and Notebook Mode |
-| [`pi-observatory`](../packages/pi-observatory) | Local session usage and outcome dashboard, custom collectors and on-demand agent investigations |
-| [`pi-pet`](../packages/pi-pet) | Animated companion miniapps for Pi Live Voice |
-| [`pi-reactions`](../packages/pi-reactions) | Configurable reactions to Pi replies, with optional shortcuts |
-| [`pi-sandbox`](../packages/pi-sandbox) | Persistent local VMs, guest commands, supervised services and app previews |
-| [`pi-shepherdr`](../packages/pi-shepherdr) | Herdr-native multi-agent orchestration |
-| [`pi-subdir-agents`](../packages/pi-subdir-agents) | Nested `AGENTS.md` context during repository discovery |
-| [`pi-suggestions`](../packages/pi-suggestions) | Opt-in next-prompt drafts with `/suggestions` model settings |
-| [`pi-unicode-charts`](../packages/pi-unicode-charts) | Terminal-native Unicode charts for Pi Markdown |
-| [`pi-live-voice`](../packages/pi-live-voice) | Unified realtime voice (OpenAI and Grok), dictation, custom voice tools, and LAN remote control for Pi |
-| [`pi-codex-web-run`](../packages/pi-codex-web-run) | Codex web search and navigation in normal Pi, Code Mode, and Notebook Mode |
+| [`pi-agent-comms`](../pi/extensions/agent-comms) | Session notes, shared-agent history, context rollover and agent boards with a read-only browser viewer |
+| [`pi-ask`](../pi/extensions/ask) | Interactive user decisions, review triage, and human handoffs |
+| [`pi-better-skills-tool`](../pi/extensions/better-skills-tool) | Progressive skill discovery in normal Pi and Code Mode |
+| [`pi-browser`](../pi/extensions/browser) | Logged-in browser control with local CDP sessions and SSH host routing |
+| [`pi-cache-hit-predictor`](../pi/extensions/cache-hit-predictor) | Inline prompt-cache hit predictions when switching models or reasoning levels |
+| [`pi-chatgpt-sites`](../pi/extensions/chatgpt-sites) | ChatGPT Sites management, committed-source saves and deployment |
+| [`pi-codex-conversion`](../pi/extensions/codex-conversion) | Codex-shaped shell, patch, image inspection, and Code Mode tools for GPT/Codex models |
+| [`pi-codex-guardian`](../pi/extensions/codex-guardian) | Rules that block a call, ask you first or have a model check it |
+| [`pi-codex-provider`](../pi/extensions/codex-provider) | Codex WebSocket continuation, Responses Lite, native compaction, and OpenAI controls |
+| [`pi-google-interactions-provider-beta`](../pi/extensions/google-interactions-provider-beta) | Google AI Studio and Google AI Ultra Interactions provider for Gemini 4 with real video, audio and cached system updates |
+| [`pi-grok-tools`](../pi/extensions/grok-tools) | Web browsing, image understanding and image generation with a Grok subscription |
+| [`pi-github-watch`](../pi/extensions/github-watch) | Wakes the agent for pull request feedback, issue replies and finished Actions runs |
+| [`pi-mcp`](../pi/extensions/mcp) | Current MCP in Pi: tasks, events, skills, apps and questions from servers |
+| [`pi-gpt-switcher`](../pi/extensions/gpt-switcher) | `/sol`, `/terra`, `/luna` and `/astra` shortcuts for Codex models with configurable reasoning defaults |
+| [`pi-codex-imagegen`](../pi/extensions/codex-imagegen) | Codex image generation and editing in normal Pi and Code Mode |
+| [`pi-observatory`](../pi/extensions/observatory) | Local session usage and outcome dashboard, custom collectors and on-demand agent investigations |
+| [`pi-pet`](../pi/extensions/pet) | Animated companion miniapps for Pi Live Voice |
+| [`pi-reactions`](../pi/extensions/reactions) | Configurable reactions to Pi replies, with optional shortcuts |
+| [`pi-sandbox`](../pi/extensions/sandbox) | Persistent local VMs, guest commands, supervised services and app previews |
+| [`pi-shepherdr`](../pi/extensions/shepherdr) | Herdr-native multi-agent orchestration |
+| [`pi-subdir-agents`](../pi/extensions/subdir-agents) | Nested `AGENTS.md` context during repository discovery |
+| [`pi-suggestions`](../pi/extensions/suggestions) | Drafts of your next message |
+| [`pi-unicode-charts`](../pi/extensions/unicode-charts) | Terminal-native Unicode charts for Pi Markdown |
+| [`pi-live-voice`](../pi/extensions/live-voice) | Voice calls and dictation with OpenAI, Grok or Gemini, custom voice tools and a remote for your phone |
+| [`pi-codex-web-run`](../pi/extensions/codex-web-run) | Codex web search and navigation in normal Pi and Code Mode |
 
 ## Retired extensions
 
@@ -68,27 +69,27 @@ These packages are deprecated on npm. Existing versions remain available. The li
 
 | Package | Last published source | Current approach |
 |---|---|---|
-| `pi-auto-trees` | [0.1.19](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/d67cb69b22decc4ea024236ba59dc4ddae9a2334/packages/pi-auto-trees) | Notes-based compaction in [Agent Comms](../packages/pi-agent-comms) |
-| `pi-gippity-control` | [0.0.36](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/abba1eec9c96608463f595ea5e1301d14a4fbab2/packages/pi-gippity-control) | Unified OpenAI and Grok voice in [Pi Live Voice](../packages/pi-live-voice) |
-| `pi-grok-realtime` | [0.0.10](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/abba1eec9c96608463f595ea5e1301d14a4fbab2/packages/pi-grok-realtime) | Unified OpenAI and Grok voice in [Pi Live Voice](../packages/pi-live-voice) |
+| `pi-auto-trees` | [0.1.19](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/d67cb69b22decc4ea024236ba59dc4ddae9a2334/packages/pi-auto-trees) | Notes-based compaction in [Agent Comms](../pi/extensions/agent-comms) |
+| `pi-gippity-control` | [0.0.36](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/abba1eec9c96608463f595ea5e1301d14a4fbab2/packages/pi-gippity-control) | Unified OpenAI and Grok voice in [Pi Live Voice](../pi/extensions/live-voice) |
+| `pi-grok-realtime` | [0.0.10](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/abba1eec9c96608463f595ea5e1301d14a4fbab2/packages/pi-grok-realtime) | Unified OpenAI and Grok voice in [Pi Live Voice](../pi/extensions/live-voice) |
 | `pi-smart-btw` | [0.2.8](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/a6c908cf17ce92decc54a26f753bc6c6831695b7/packages/pi-smart-btw) | A separate Pi session for side questions |
-| `pi-subagent-review` | [0.2.27](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/debd4aa3139a4fda993f9a5213cfa58eff6f21aa/packages/pi-subagent-review) | The `reviewer` profile in [Shepherdr](../packages/pi-shepherdr) |
+| `pi-subagent-review` | [0.2.27](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/debd4aa3139a4fda993f9a5213cfa58eff6f21aa/packages/pi-subagent-review) | The `reviewer` profile in [Shepherdr](../pi/extensions/shepherdr) |
 
 ## Skills
 
 | Package | Use it for |
 |---|---|
-| [`pi-skill-chrome-cdp`](../packages/pi-skill-chrome-cdp) | Inspecting and controlling a local Chrome-family browser through CDP |
-| [`pi-skill-code`](../packages/pi-skill-code) | Reviewing, changing, researching, and delivering maintained code |
-| [`pi-skill-foundations`](../packages/pi-skill-foundations) | Scoped agent guidance, clear communication, and reusable skill maintenance |
-| [`pi-skill-harness-and-agent-engineering`](../packages/pi-skill-harness-and-agent-engineering) | Diagnosing, designing, auditing, and calibrating agent harnesses |
-| [`pi-skill-omarchy-help`](../packages/pi-skill-omarchy-help) | User-level maintenance for Arch desktops configured with Omarchy |
+| [`pi-skill-chrome-cdp`](../skills/chrome-cdp) | Inspecting and controlling a local Chrome-family browser through CDP |
+| [`pi-skill-code`](../skills/code) | Reviewing, changing, researching, and delivering maintained code |
+| [`pi-skill-foundations`](../skills/foundations) | Scoped agent guidance, clear communication, and reusable skill maintenance |
+| [`pi-skill-harness-and-agent-engineering`](../skills/harness-and-agent-engineering) | Diagnosing, designing, auditing, and calibrating agent harnesses |
+| [`pi-skill-omarchy-help`](../skills/omarchy-help) | User-level maintenance for Arch desktops configured with Omarchy |
 
 Pi discovers installed skills automatically and loads them when a task matches. Use `/skill:<name>` when you want to invoke one explicitly.
 
 ## Source-only extensions
 
-[`pi-chill`](../packages/pi-chill) folds routine tool activity into expandable progress blocks. [`pi-pulses`](../packages/pi-pulses) runs saved routines on demand or on a schedule. Both are installed from a checkout rather than npm and are not included in the bundles.
+[`pi-chill`](../pi/extensions/chill) folds routine tool activity into expandable progress blocks. [`pi-pulses`](../pi/extensions/pulses) runs saved routines on demand or on a schedule. Both are installed from a checkout rather than npm and are not included in the bundles.
 
 ## Preview releases
 

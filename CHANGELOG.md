@@ -10,7 +10,7 @@ This repository brings the previously separate Pi packages into one Bun workspac
 - `@howaboua/pi-extensions`
 - `@howaboua/pi-skills`
 
-Legacy Pi Codex history remains in its [package changelog](./packages/pi-codex-conversion/CHANGELOG.md).
+Legacy Pi Codex history remains in its [package changelog](./pi/extensions/codex-conversion/CHANGELOG.md).
 
 Going forward, package-level changelogs remain the source of truth for each package, and this top-level changelog summarizes monorepo-wide releases.
 
@@ -49,13 +49,13 @@ Going forward, package-level changelogs remain the source of truth for each pack
 - Notes and History open and search faster in long sessions, especially after repeated note edits or context rollovers.
 - Agent Comms does less work at startup and between turns. The Board viewer skips unchanged updates.
 
-[Full changelog](./packages/pi-agent-comms/CHANGELOG.md)
+[Full changelog](./pi/extensions/agent-comms/CHANGELOG.md)
 
 ### @howaboua/pi-ask — 0.0.26
 
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
 
-[Full changelog](./packages/pi-ask/CHANGELOG.md)
+[Full changelog](./pi/extensions/ask/CHANGELOG.md)
 
 ### @howaboua/pi-better-skills-tool — 0.0.19
 
@@ -63,7 +63,7 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
   - Skill discovery and lookup avoid scanning the same package directories repeatedly.
 
-[Full changelog](./packages/pi-better-skills-tool/CHANGELOG.md)
+[Full changelog](./pi/extensions/better-skills-tool/CHANGELOG.md)
 
 ### @howaboua/pi-browser — 0.0.20
 
@@ -71,20 +71,20 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
   - Repeated browser actions run faster, especially when clicking, filling or typing in the same tab or connecting over SSH.
 
-[Full changelog](./packages/pi-browser/CHANGELOG.md)
+[Full changelog](./pi/extensions/browser/CHANGELOG.md)
 
 ### @howaboua/pi-cache-hit-predictor — 0.0.2
 
 - Update notices now follow Pi’s `collapseChangelog` setting.
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
 
-[Full changelog](./packages/pi-cache-hit-predictor/CHANGELOG.md)
+[Full changelog](./pi/extensions/cache-hit-predictor/CHANGELOG.md)
 
 ### @howaboua/pi-chatgpt-sites — 0.0.11
 
 - Sites reuses its connection across calls in a Pi session. A failed save no longer triggers a retry that could repeat changes already applied.
 
-[Full changelog](./packages/pi-chatgpt-sites/CHANGELOG.md)
+[Full changelog](./pi/extensions/chatgpt-sites/CHANGELOG.md)
 
 ### @howaboua/pi-codex-conversion — 5.5.0
 
@@ -99,7 +99,7 @@ Going forward, package-level changelogs remain the source of truth for each pack
 - Large audio files and patch previews load faster. Large edits no longer fail when the combined file versions exceed the `apply_patch` output buffer.
 - Local checkouts skip the startup npm check. Long sessions spend less time redrawing tool traces and shell status. Expanding an old patch shows the original preview.
 
-[Full changelog](./packages/pi-codex-conversion/CHANGELOG.md)
+[Full changelog](./pi/extensions/codex-conversion/CHANGELOG.md)
 
 ### @howaboua/pi-codex-guardian — 0.0.4
 
@@ -107,13 +107,13 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
   - Repeated tool approvals run faster because Guardian reuses its isolated argument checker.
 
-[Full changelog](./packages/pi-codex-guardian/CHANGELOG.md)
+[Full changelog](./pi/extensions/codex-guardian/CHANGELOG.md)
 
 ### @howaboua/pi-codex-imagegen — 0.0.21
 
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
 
-[Full changelog](./packages/pi-codex-imagegen/CHANGELOG.md)
+[Full changelog](./pi/extensions/codex-imagegen/CHANGELOG.md)
 
 ### @howaboua/pi-codex-provider — 0.1.4
 
@@ -122,13 +122,13 @@ Going forward, package-level changelogs remain the source of truth for each pack
 - The status line shows how long until each quota resets, in days, hours or minutes.
 - Codex uses less CPU while streaming replies and recording usage. Replayed requests no longer bring back fields removed since the previous response.
 
-[Full changelog](./packages/pi-codex-provider/CHANGELOG.md)
+[Full changelog](./pi/extensions/codex-provider/CHANGELOG.md)
 
 ### @howaboua/pi-codex-web-run — 0.0.15
 
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
 
-[Full changelog](./packages/pi-codex-web-run/CHANGELOG.md)
+[Full changelog](./pi/extensions/codex-web-run/CHANGELOG.md)
 
 ### @howaboua/pi-codex-wire — 0.2.0
 
@@ -136,7 +136,7 @@ Going forward, package-level changelogs remain the source of truth for each pack
 - Reduced per-turn CPU overhead when scanning large tool outputs and images for developer message carriers.
 - Faster local audio reads with lower peak memory usage when loading large audio files.
 
-[Full changelog](./packages/pi-codex-wire/CHANGELOG.md)
+[Full changelog](./pi/extensions/codex-wire/CHANGELOG.md)
 
 ### @howaboua/pi-extensions — 0.0.121
 
@@ -188,32 +188,32 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
     - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
 
-[Full changelog](./packages/pi-extensions/CHANGELOG.md)
+[Full changelog](./pi/bundles/extensions/CHANGELOG.md)
 
 ### @howaboua/pi-github-watch — 0.0.14
 
 - GitHub Watch checks pull request status, comments, reviews and threads in one request instead of four.
 
-[Full changelog](./packages/pi-github-watch/CHANGELOG.md)
+[Full changelog](./pi/extensions/github-watch/CHANGELOG.md)
 
 ### @howaboua/pi-google-interactions-provider-beta — 0.1.2
 
 - Turns use less CPU when the session’s developer messages haven’t changed.
 
-[Full changelog](./packages/pi-google-interactions-provider-beta/CHANGELOG.md)
+[Full changelog](./pi/extensions/google-interactions-provider-beta/CHANGELOG.md)
 
 ### @howaboua/pi-gpt-switcher — 0.1.10
 
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
 
-[Full changelog](./packages/pi-gpt-switcher/CHANGELOG.md)
+[Full changelog](./pi/extensions/gpt-switcher/CHANGELOG.md)
 
 ### @howaboua/pi-grok-tools — 0.0.2
 
 - Fixed inflated usage reporting on Grok hosted tool calls and improved search result formatting.
 - Folded hosted source links by default with styled click-to-expand links and removed redundant footer status text.
 
-[Full changelog](./packages/pi-grok-tools/CHANGELOG.md)
+[Full changelog](./pi/extensions/grok-tools/CHANGELOG.md)
 
 ### @howaboua/pi-live-voice — 0.1.4
 
@@ -221,7 +221,7 @@ Going forward, package-level changelogs remain the source of truth for each pack
 - The LAN browser shows a shortened preview of oversized Pi events instead of dropping them.
 - Gemini, OpenAI dictation and Grok voice sessions use fewer temporary audio buffers.
 
-[Full changelog](./packages/pi-live-voice/CHANGELOG.md)
+[Full changelog](./pi/extensions/live-voice/CHANGELOG.md)
 
 ### @howaboua/pi-observatory — 0.0.7
 
@@ -230,7 +230,7 @@ Going forward, package-level changelogs remain the source of truth for each pack
   - Session indexing and dashboard queries run faster. Observatory skips symlinked session files.
   - Recording live telemetry no longer blocks Pi tool calls.
 
-[Full changelog](./packages/pi-observatory/CHANGELOG.md)
+[Full changelog](./pi/extensions/observatory/CHANGELOG.md)
 
 ### @howaboua/pi-pet — 0.1.14
 
@@ -238,13 +238,13 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
   Pi Pet’s desktop prompt now follows Pi Live Voice’s Native Audio Dictation setting. Record a clip, then attach it to your draft or send it directly when **Send on finish** is on.
 
-[Full changelog](./packages/pi-pet/CHANGELOG.md)
+[Full changelog](./pi/extensions/pet/CHANGELOG.md)
 
 ### @howaboua/pi-reactions — 0.0.4
 
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
 
-[Full changelog](./packages/pi-reactions/CHANGELOG.md)
+[Full changelog](./pi/extensions/reactions/CHANGELOG.md)
 
 ### @howaboua/pi-sandbox — 0.1.12
 
@@ -252,32 +252,32 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
   - Sandbox commands start faster. Long-running commands need fewer status checks and send only new output.
 
-[Full changelog](./packages/pi-sandbox/CHANGELOG.md)
+[Full changelog](./pi/extensions/sandbox/CHANGELOG.md)
 
 ### @howaboua/pi-shepherdr — 1.1.4
 
 - Monitoring active workers uses less CPU and disk I/O. Worker notices keep arriving when the set of monitored sessions changes.
 - Starting a reviewer in a large repository no longer blocks Pi while Git checks the working tree.
 
-[Full changelog](./packages/pi-shepherdr/CHANGELOG.md)
+[Full changelog](./pi/extensions/shepherdr/CHANGELOG.md)
 
 ### @howaboua/pi-skill-chrome-cdp — 0.0.6
 
 - Shortened the `chrome-cdp` trigger description, removed its title preamble, and moved the full CLI command catalog into `references/commands.md` to reduce startup load.
 
-[Full changelog](./packages/pi-skill-chrome-cdp/CHANGELOG.md)
+[Full changelog](./skills/chrome-cdp/CHANGELOG.md)
 
 ### @howaboua/pi-skill-code — 0.0.6
 
 - The repository-delivery skill now explains how to publish and verify GitHub PR artifacts against the tested commit, with essential results kept in the PR body.
 
-[Full changelog](./packages/pi-skill-code/CHANGELOG.md)
+[Full changelog](./skills/code/CHANGELOG.md)
 
 ### @howaboua/pi-skill-foundations — 0.0.5
 
 - Updated `skill-creator` to start skills small, grow only when real use exposes missed gotchas, push deep catalogs into `references/`, and rewrite cohesively rather than treating skills like logs.
 
-[Full changelog](./packages/pi-skill-foundations/CHANGELOG.md)
+[Full changelog](./skills/foundations/CHANGELOG.md)
 
 ### @howaboua/pi-skill-harness-and-agent-engineering — 0.0.11
 
@@ -285,13 +285,13 @@ Going forward, package-level changelogs remain the source of truth for each pack
 - Split deep checklists in `harness-checklist` and retrospective multi-session workflows in `agent-session-diagnostics` into `references/`, and removed private tool references from `agent-session-diagnostics`.
 - Tightened `agent-tool-design` to remove repeated rules while keeping all tool-boundary checks intact.
 
-[Full changelog](./packages/pi-skill-harness-and-agent-engineering/CHANGELOG.md)
+[Full changelog](./skills/harness-and-agent-engineering/CHANGELOG.md)
 
 ### @howaboua/pi-skill-omarchy-help — 0.0.6
 
 - Expanded Omarchy guidance for personalization, maintenance, recovery, Bluetooth, crashes, and runtime triage.
 
-[Full changelog](./packages/pi-skill-omarchy-help/CHANGELOG.md)
+[Full changelog](./skills/omarchy-help/CHANGELOG.md)
 
 ### @howaboua/pi-skills — 0.0.31
 
@@ -301,7 +301,7 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
     - The repository-delivery skill now explains how to publish and verify GitHub PR artifacts against the tested commit, with essential results kept in the PR body.
 
-[Full changelog](./packages/pi-skills/CHANGELOG.md)
+[Full changelog](./pi/bundles/skills/CHANGELOG.md)
 
 ### @howaboua/pi-stuff — 0.0.129
 
@@ -357,7 +357,7 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
     - The repository-delivery skill now explains how to publish and verify GitHub PR artifacts against the tested commit, with essential results kept in the PR body.
 
-[Full changelog](./packages/pi-stuff/CHANGELOG.md)
+[Full changelog](./pi/bundles/stuff/CHANGELOG.md)
 
 ### @howaboua/pi-subdir-agents — 0.0.12
 
@@ -365,17 +365,17 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
   - Large searches and file listings check fewer directories for guidance. Pi still detects edits to `AGENTS.md` when the file size and modification time stay the same.
 
-[Full changelog](./packages/pi-subdir-agents/CHANGELOG.md)
+[Full changelog](./pi/extensions/subdir-agents/CHANGELOG.md)
 
 ### @howaboua/pi-suggestions — 0.0.6
 
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
 
-[Full changelog](./packages/pi-suggestions/CHANGELOG.md)
+[Full changelog](./pi/extensions/suggestions/CHANGELOG.md)
 
 ### @howaboua/pi-unicode-charts — 0.1.7
 
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.
 
-[Full changelog](./packages/pi-unicode-charts/CHANGELOG.md)
+[Full changelog](./pi/extensions/unicode-charts/CHANGELOG.md)
 

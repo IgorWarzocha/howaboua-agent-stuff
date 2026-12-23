@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import { changedBase } from "./changed-base.mjs";
 import {
 	listChangedWorkspaceDirs,
 	listWorkspaceDirs,
 } from "./workspace-dirs.mjs";
 
 const root = process.cwd();
-const base = process.env.CHANGED_BASE || process.argv[2] || "origin/main";
+const base = process.env.CHANGED_BASE || process.argv[2] || changedBase();
 // Scope candidate metadata to this comparison so temporary test repos stay isolated.
 const diff = spawnSync(
 	"git",
@@ -51,6 +52,10 @@ const sharedChecks = new Set([
 	"scripts/workspace-dirs.mjs",
 	"scripts/workspace-runner.mjs",
 	"scripts/workspaces.mjs",
+	"scripts/sync-shared.mjs",
+	"scripts/shared-sources.mjs",
+	"scripts/lint-paired-package.mjs",
+	"scripts/knip-shared.mjs",
 ]);
 const dirs = files.some((file) => sharedChecks.has(file))
 	? listWorkspaceDirs(root)

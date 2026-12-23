@@ -1,0 +1,32 @@
+.sources {
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.sources summary,
+.sources a {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sources summary {
+	cursor: pointer;
+}
+
+.sources a {
+	display: block;
+	color: inherit;
+	text-decoration: none;
+}
+
+.sources a:hover,
+.sources a:focus-visible {
+	color: var(--semantic-color-text-primary);
+	text-decoration: underline;
+}
+
+.sources span {
+	margin-inline-start: var(--semantic-dimension-space-gap-small);
+}

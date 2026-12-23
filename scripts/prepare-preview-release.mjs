@@ -73,10 +73,21 @@ const plan = { directory, name: pkg.name, version, tag };
 if (args.includes("--write")) {
 	if (!process.env.GITHUB_OUTPUT)
 		throw new Error("Writing a preview version requires GITHUB_OUTPUT");
+	const roamPlugin = directory.startsWith("roam/plugins/");
+	// The SDK checks the changelog against the stable source version.
+	if (roamPlugin)
+		execFileSync("bun", ["run", "check"], { cwd: directory, stdio: "inherit" });
 	const preview = { ...pkg, version };
 	writeFileSync(manifest, `${JSON.stringify(preview, null, "\t")}\n`);
 	plan.publishDirectory = directory;
-	if (pkg.pi?.extensions?.length) {
+	if (roamPlugin) {
+		const { syncRoamVersion } = await import("./sync-roam-version.mjs");
+		await syncRoamVersion(directory, version);
+		execFileSync(process.execPath, ["../../scripts/check-package.mjs"], {
+			cwd: directory,
+			stdio: "inherit",
+		});
+	} else if (pkg.pi?.extensions?.length) {
 		const { preparePublishDirectory } =
 			await import("./prepare-publish-directory.mjs");
 		const staging = mkdtempSync(

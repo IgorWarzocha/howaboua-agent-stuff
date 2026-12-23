@@ -1,6 +1,27 @@
 {
 	"$schema": "https://unpkg.com/knip@6/schema.json",
+	// Include gitignored shared copies without analysing compiled declarations.
+	"ignore": ["**/dist/**/*.d.ts"],
+	"preprocessor": "./scripts/knip-shared.mjs",
 	"workspaces": {
+		"roam": {
+			"entry": ["scripts/*.mjs", "scripts/codex-transport.ts"],
+			"project": ["scripts/**/*.{mjs,ts}"],
+		},
+		"roam/plugins/*": {
+			"entry": ["plugin.ts", "server.ts", "worker.ts", "web.tsx"],
+			"project": ["**/*.{ts,tsx,mjs}"],
+		},
+		"roam/plugins/codex-provider": {
+			"entry": [
+				"plugin.ts",
+				"server.ts",
+				"worker.ts",
+				"web.tsx",
+				"scripts/worker-runtime.mjs",
+			],
+			"project": ["**/*.{ts,tsx}"],
+		},
 		"mcp/comms/core": {
 			"project": ["src/**/*.ts"],
 		},
@@ -16,10 +37,10 @@
 			"entry": ["src/cli.ts"],
 			"project": ["src/**/*.ts"],
 		},
-		"packages/pi-suggestions": {
+		"pi/extensions/suggestions": {
 			"project": ["*.ts", "src/**/*.ts"],
 		},
-		"packages/pi-observatory": {
+		"pi/extensions/observatory": {
 			"entry": [
 				"index.ts",
 				"src/server.ts",
@@ -41,7 +62,7 @@
 				"tabs/**/web/*.js",
 			],
 		},
-		"packages/pi-agent-comms": {
+		"pi/extensions/agent-comms": {
 			"entry": [
 				"src/notes/history-search-worker.mjs",
 				"src/board/viewer/server.ts",
@@ -56,19 +77,22 @@
 			],
 			"ignoreUnresolved": ["^/vendor/(marked|purify)\\.js$"],
 		},
-		"packages/pi-chatgpt-sites": {
+		"pi/extensions/chatgpt-sites": {
 			"entry": ["index.ts", "scripts/*.mjs"],
 			"project": ["src/**/*.ts", "scripts/*.mjs"],
 		},
-		"packages/pi-grok-tools": {
+		"pi/extensions/reactions": {
+			"project": ["src/**/*.ts"],
+		},
+		"pi/extensions/grok-tools": {
 			"entry": ["src/index.ts"],
 			"project": ["src/**/*.ts"],
 		},
-		"packages/pi-google-interactions-provider-beta": {
+		"pi/extensions/google-interactions-provider-beta": {
 			"entry": ["src/index.ts"],
 			"project": ["src/**/*.ts"],
 		},
-		"packages/pi-live-voice": {
+		"pi/extensions/live-voice": {
 			"entry": ["src/host-settings.ts", "examples/**/*.ts", "scripts/**/*.mjs"],
 			"project": [
 				"*.ts",
@@ -77,7 +101,7 @@
 				"scripts/**/*.mjs",
 			],
 		},
-		"packages/pi-browser": {
+		"pi/extensions/browser": {
 			"entry": [
 				"extension.ts",
 				"index.ts",
@@ -86,7 +110,7 @@
 			],
 			"project": ["*.ts", "src/**/*.ts"],
 		},
-		"packages/pi-codex-conversion": {
+		"pi/extensions/codex-conversion": {
 			"ignoreExportsUsedInFile": true,
 			"entry": [
 				"src/index.ts",
@@ -105,9 +129,8 @@
 				"scripts/**/*.mjs",
 				"examples/custom-tools/**/*.mjs",
 			],
-			"ignoreDependencies": ["proxy-from-env"],
 		},
-		"packages/pi-codex-wire": {
+		"pi/extensions/codex-wire": {
 			"entry": [
 				"src/agent-relationship.ts",
 				"src/audio.ts",
@@ -119,7 +142,7 @@
 			],
 			"project": ["src/**/*.ts"],
 		},
-		"packages/pi-codex-provider": {
+		"pi/extensions/codex-provider": {
 			"ignoreExportsUsedInFile": true,
 			"entry": [
 				"src/index.ts",
@@ -129,10 +152,10 @@
 			"project": ["src/**/*.ts"],
 			"ignoreDependencies": ["proxy-from-env"],
 		},
-		"packages/pi-sandbox": {
+		"pi/extensions/sandbox": {
 			"entry": ["src/daemon.ts"],
 		},
-		"packages/pi-pet": {
+		"pi/extensions/pet": {
 			"ignoreDependencies": ["@howaboua/pi-live-voice"],
 			"entry": [
 				".htmlvalidate.cjs",
@@ -149,7 +172,7 @@
 				"src/protocol/index.ts": ["exports", "types"],
 			},
 		},
-		"packages/pi-pulses": {
+		"pi/extensions/pulses": {
 			"entry": ["integration.ts"],
 			"project": ["*.ts", "src/**/*.ts"],
 			// Shepherdr supplies ABI types only; runtime discovery uses Pi events.
@@ -158,7 +181,7 @@
 				"@howaboua/pi-shepherdr",
 			],
 		},
-		"packages/pi-shepherdr": {
+		"pi/extensions/shepherdr": {
 			"entry": [
 				"profiles/**/*.mjs",
 				"src/core/helper-bootstrap.mjs",

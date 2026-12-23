@@ -1,0 +1,82 @@
+{
+  "name": "@howaboua/pi-skills",
+  "version": "0.0.31",
+  "description": "all Howaboua Pi skills",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "howaboua"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@howaboua/pi-skill-chrome-cdp": "0.0.6",
+    "@howaboua/pi-skill-code": "0.0.6",
+    "@howaboua/pi-skill-foundations": "0.0.5",
+    "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.11"
+  },
+  "files": [
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "skills": [
+      "node_modules/@howaboua/pi-skill-chrome-cdp/chrome-cdp",
+      "../pi-skill-chrome-cdp/chrome-cdp",
+      "node_modules/@howaboua/pi-skill-code/code-review",
+      "../pi-skill-code/code-review",
+      "node_modules/@howaboua/pi-skill-code/codebase-hygiene",
+      "../pi-skill-code/codebase-hygiene",
+      "node_modules/@howaboua/pi-skill-code/project-reference-research",
+      "../pi-skill-code/project-reference-research",
+      "node_modules/@howaboua/pi-skill-code/repository-delivery",
+      "../pi-skill-code/repository-delivery",
+      "node_modules/@howaboua/pi-skill-code/scratchpad",
+      "../pi-skill-code/scratchpad",
+      "node_modules/@howaboua/pi-skill-foundations/agents-md",
+      "../pi-skill-foundations/agents-md",
+      "node_modules/@howaboua/pi-skill-foundations/communication",
+      "../pi-skill-foundations/communication",
+      "node_modules/@howaboua/pi-skill-foundations/learn",
+      "../pi-skill-foundations/learn",
+      "node_modules/@howaboua/pi-skill-foundations/non-code-review",
+      "../pi-skill-foundations/non-code-review",
+      "node_modules/@howaboua/pi-skill-foundations/skill-creator",
+      "../pi-skill-foundations/skill-creator",
+      "node_modules/@howaboua/pi-skill-foundations/writing",
+      "../pi-skill-foundations/writing",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/agent-session-diagnostics",
+      "../pi-skill-harness-and-agent-engineering/agent-session-diagnostics",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/agent-tool-design",
+      "../pi-skill-harness-and-agent-engineering/agent-tool-design",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/extension-design",
+      "../pi-skill-harness-and-agent-engineering/extension-design",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/harness-checklist",
+      "../pi-skill-harness-and-agent-engineering/harness-checklist",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/instruction-calibration",
+      "../pi-skill-harness-and-agent-engineering/instruction-calibration",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/pi-roam-management",
+      "../pi-skill-harness-and-agent-engineering/pi-roam-management",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/prompt-caching",
+      "../pi-skill-harness-and-agent-engineering/prompt-caching"
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "pi/bundles/skills"
+  },
+  "homepage": "https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/pi/bundles/skills#readme",
+  "bugs": {
+    "url": "https://github.com/IgorWarzocha/howaboua-agent-stuff/issues"
+  },
+  "scripts": {
+    "prepack": "bun run ../../../scripts/prepare-aggregate-package.mjs",
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "lint": "bun run format:check && oxlint --type-aware --no-error-on-unmatched-pattern",
+    "check": "bun run lint"
+  }
+}

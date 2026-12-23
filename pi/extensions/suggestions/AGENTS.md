@@ -1,0 +1,8 @@
+- Ghost text display-only until accepted. No editor substitution or auto-submit. Compose editor factories, forward public callbacks after construction. Unknown layouts cannot accept invisible drafts.
+- Suggest next steps, not user imitations. Completed request yields draft, not abstention. Display width independent of draft length.
+- `agent_settled`, not `agent_end`. Cancel input in editor wrapper so Right accepts. Leave Tab to Pi. Install factory once, not per `before_agent_start`.
+- Append-only prediction history per actual provider/model and main window. Failed primary preserves fallback. Provisional history becomes active only on successful switch. Retain full provider replies, project only main user/final assistant text.
+- Notes owns retirement. Use optional projection even inactive. Discard auxiliary history at boundaries. Abort before public resource cleanup. Never give the private history the main session ID; only a repeat of the chat's request uses it, and never cleans it up.
+- `session-resources.js` native ESM. Pi 1.3 TS loader splits pi-ai registry from compiled providers. Verify via Pi loader, not direct imports.
+- Check TUI and optional Shepherdr worker-role before editor install or prediction. Foreign `getFlag` cannot read private flags.
+- `shared/suggestions` owns wording, excerpts, parsing and the replay rule for both hosts. The toolkit rewrites Codex and Responses requests in `before_provider_request`, which a repeat skips. Pi Codex Provider keeps what it sent and continues that (`pi-codex-provider:repeat-request:v1`). Without its yes, never repeat those APIs.

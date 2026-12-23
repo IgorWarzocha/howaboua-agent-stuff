@@ -18,7 +18,7 @@ import {
 	readCursorInt,
 } from "./paging.ts";
 import { MAX_BROWSE_BYTES } from "./response.ts";
-import { minuteTimestamp } from "./timestamps.ts";
+import { minuteTimestamp } from "./shared/timestamps.ts";
 
 const HOSTS = ["antigravity", "claude", "codex", "pi"] as const;
 const DELIVERY_BATCH_SIZE = 20;

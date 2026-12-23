@@ -1,0 +1,2 @@
+- Wrap only this provider’s stream. Match the generation payload after the host hook and collect raw events before pi-ai reads usage. The final assistant message omits sources and images.
+- Keep image bytes out of transcript entries. Save originals only from an accepted response, never from a partial stream or retry.

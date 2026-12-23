@@ -1,0 +1,132 @@
+// Repository-relative POSIX paths, shared by staging, change detection and Knip.
+const paired = [
+	"agent-comms",
+	"ask",
+	"better-skills-tool",
+	"browser",
+	"chatgpt-sites",
+	"codex-conversion",
+	"codex-imagegen",
+	"codex-provider",
+	"codex-web-run",
+	"github-watch",
+	"google-interactions-provider-beta",
+	"grok-tools",
+	"live-voice",
+	"mcp",
+	"reactions",
+	"subdir-agents",
+	"suggestions",
+];
+
+const ownSettingsStart = new Set([
+	"agent-comms",
+	"codex-provider",
+	"google-interactions-provider-beta",
+	"grok-tools",
+	"mcp",
+]);
+
+/** PCC files a Roam plugin can ask for by argument, for registries they both use. */
+export const pccContracts = new Map([
+	["pcc-tools", "tool-presentation.ts"],
+	["pcc-shell", "shell-check.ts"],
+]);
+
+export const sharedSources = new Map();
+for (const name of paired) {
+	for (const host of ["pi/extensions", "roam/plugins"]) {
+		const source =
+			name === "google-interactions-provider-beta"
+				? "google-interactions"
+				: name;
+		const sources = new Map([["shared/" + source, ""]]);
+		if (
+			[
+				"chatgpt-sites",
+				"codex-provider",
+				"codex-imagegen",
+				"codex-web-run",
+			].includes(name)
+		)
+			sources.set("shared/codex-auth", "codex-auth");
+		if (["codex-imagegen", "codex-web-run"].includes(name)) {
+			sources.set("shared/codex-http", "codex-http");
+			if (host === "pi/extensions")
+				sources.set("pi/shared/codex-runtime", "codex-runtime");
+		}
+		if (host === "roam/plugins" && name === "agent-comms")
+			sources.set("shared/agent-comms-core", "agent-comms-core");
+		if (
+			name === "codex-provider" ||
+			(host === "roam/plugins" && name === "codex-conversion")
+		)
+			sources.set("shared/persistent", "persistent");
+		if (
+			host === "roam/plugins" &&
+			["codex-provider", "codex-conversion"].includes(name)
+		)
+			sources.set("shared/roam-persistent", "roam-persistent");
+		// These start from the settings already in effect where they are made.
+		if (host === "roam/plugins" && !ownSettingsStart.has(name))
+			sources.set("shared/roam-settings", "roam-settings");
+		if (host === "roam/plugins" && name === "codex-provider")
+			sources.set("shared/codex-audio", "codex-audio");
+		if (host === "roam/plugins" && name === "live-voice")
+			sources.set("shared/codex-auth", "codex-auth");
+		if (
+			host === "pi/extensions" &&
+			["agent-comms", "codex-conversion", "codex-provider"].includes(name)
+		)
+			sources.set("pi/shared/recommended", "recommended");
+		if (
+			host === "roam/plugins" &&
+			["agent-comms", "codex-conversion", "codex-provider"].includes(name)
+		)
+			sources.set("shared/roam-recommended", "roam-recommended");
+		if (
+			host === "pi/extensions" &&
+			["agent-comms", "better-skills-tool", "subdir-agents"].includes(name)
+		)
+			sources.set("pi/shared/only-copy", "only-copy");
+		sharedSources.set(host + "/" + name, sources);
+	}
+}
+for (const dir of ["pi/extensions/codex-guardian", "roam/plugins/guardian"])
+	sharedSources.set(dir, new Map([["shared/guardian", ""]]));
+sharedSources.set(
+	"roam/plugins/disca",
+	new Map([["shared/agent-comms-core", "agent-comms-core"]]),
+);
+sharedSources.set("mcp/comms/core", new Map([["shared/agent-comms-core", ""]]));
+sharedSources.set(
+	"pi/extensions/codex-wire",
+	new Map([["shared/codex-audio", ""]]),
+);
+
+export function sharedTarget(dir) {
+	// Live Voice's src/shared contains authored Pi adapters, never staging output.
+	if (dir === "pi/extensions/live-voice") return "src/voice-core";
+	return dir.startsWith("roam/plugins/") ? "shared" : "src/shared";
+}
+
+// Roam owns browser media directly. The terminal’s LAN relay, audio playback,
+// device helpers and cross-host transfers are not part of its plugin.
+const terminalVoice = new Set([
+	"browser/microphone-buffer-worklet.ts",
+	"browser/playback-drain.ts",
+	"microphone-level.ts",
+	"native-audio.ts",
+	"openai/handoff-wire.ts",
+	"openai/helper-protocol.ts",
+	"openai/playback-settlement.ts",
+	"pcm-handoff",
+]);
+
+export function stageSharedPath(workspace, path) {
+	// Roam ships the Codex transport as one bundle, built from this source.
+	if (workspace === "roam/plugins/codex-provider") return path !== "transport";
+	// Roam doesn’t offer MCP servers’ prompts yet.
+	if (workspace === "roam/plugins/mcp") return path !== "prompts.ts";
+	return workspace !== "roam/plugins/live-voice" || !terminalVoice.has(path);
+}

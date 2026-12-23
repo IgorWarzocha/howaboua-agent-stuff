@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { mergeNotes } from "./release-note-groups.mjs";
+
 const bumpOrder = ["none", "patch", "minor", "major"];
 
 export function readPendingChangesets(root) {
@@ -104,9 +106,7 @@ export function promotePendingChangesets(root) {
 					type: entry.releases.find((release) => release.name === name).type,
 				})),
 			].sort((a, b) => bumpOrder.indexOf(b.type) - bumpOrder.indexOf(a.type));
-			const summary = [
-				...new Set(summaries.map((entry) => entry.summary)),
-			].join("\n\n");
+			const summary = mergeNotes(summaries.map((entry) => entry.summary));
 			const file = `pending-${randomBytes(8).toString("hex")}.md`;
 			writeFileSync(
 				join(activeDir, file),

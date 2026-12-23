@@ -3,14 +3,11 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
+import { aggregateDirs } from "./aggregate-package-policy.mjs";
+import { syncRoamVersion } from "./sync-roam-version.mjs";
 
 const root = process.cwd();
 const packageDirs = listWorkspaceDirs(root);
-const aggregateDirs = new Set([
-	"packages/pi-stuff",
-	"packages/pi-skills",
-	"packages/pi-extensions",
-]);
 
 function removeDependencyBlocks(markdown, dependencyOnlyCopy) {
 	return markdown
@@ -39,21 +36,32 @@ function removeDependencyBlocks(markdown, dependencyOnlyCopy) {
 }
 
 for (const dir of packageDirs) {
-	const changelogPath = join(root, dir, "CHANGELOG.md");
+	const packageDir = join(root, dir);
+	const roam = dir.startsWith("roam/plugins/");
+	if (roam) {
+		const { version } = JSON.parse(
+			readFileSync(join(packageDir, "package.json"), "utf8"),
+		);
+		await syncRoamVersion(packageDir, version);
+	}
+	const changelogPath = join(packageDir, "CHANGELOG.md");
 	if (!existsSync(changelogPath)) continue;
 	const before = readFileSync(changelogPath, "utf8");
-	const headingsPolished = before
-		.replace(/^### Major Changes$/gm, "### Breaking changes")
-		.replace(/^### (?:Minor|Patch) Changes\s*\n/gm, "");
+	// The Roam Plugins page looks up release notes by bracketed version.
+	const headings = roam
+		? before.replace(/^## (\d+\.\d+\.\d+)$/gm, "## [$1]")
+		: before;
+	const headingsPolished = headings
+		// Notes carry their own BREAKING, FEATURES and FIXES labels.
+		.replace(/^### (?:Major|Minor|Patch) Changes\s*\n/gm, "");
 	const after = removeDependencyBlocks(
 		headingsPolished,
 		aggregateDirs.has(dir)
 			? "Updated bundled packages."
 			: "Updated package dependencies.",
 	);
-	if (after !== before) writeFileSync(changelogPath, after);
-	const packageDir = join(root, dir);
 	if (after !== before) {
+		writeFileSync(changelogPath, after);
 		const result = spawnSync(
 			join(root, "node_modules", ".bin", "oxfmt"),
 			["--write", "CHANGELOG.md"],

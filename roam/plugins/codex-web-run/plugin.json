@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.web",
+	"version": "0.0.0",
+	"title": "Codex Web Run",
+	"description": "Search and browse the web with Codex Web Run.",
+	"icon": "public",
+	"requires": ["pi.harness", "pi.sessions", "pi.providers"]
+}

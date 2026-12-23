@@ -1,2 +1,0 @@
-- Pi-loaded skills authoritative. Hide catalogues without breaking slash expansion. Fallback respects `disableModelInvocation` and Pi project trust. Exclude global `~/.agents/skills` from Better Skills only.
-- Confine reference symlinks to skill root. Reference-only reads omit body.

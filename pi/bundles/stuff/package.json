@@ -1,0 +1,105 @@
+{
+  "name": "@howaboua/pi-stuff",
+  "version": "0.0.129",
+  "description": "all Howaboua Pi extensions and skills",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "howaboua"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@howaboua/pi-agent-comms": "0.2.2",
+    "@howaboua/pi-ask": "0.0.26",
+    "@howaboua/pi-better-skills-tool": "0.0.19",
+    "@howaboua/pi-github-watch": "0.0.14",
+    "@howaboua/pi-gpt-switcher": "0.1.10",
+    "@howaboua/pi-live-voice": "0.1.4",
+    "@howaboua/pi-reactions": "0.0.4",
+    "@howaboua/pi-shepherdr": "1.1.4",
+    "@howaboua/pi-skill-chrome-cdp": "0.0.6",
+    "@howaboua/pi-skill-code": "0.0.6",
+    "@howaboua/pi-skill-foundations": "0.0.5",
+    "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.11",
+    "@howaboua/pi-subdir-agents": "0.0.12",
+    "@howaboua/pi-suggestions": "0.0.6",
+    "@howaboua/pi-unicode-charts": "0.1.7"
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "index.ts",
+    "CHANGELOG.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ],
+    "skills": [
+      "node_modules/@howaboua/pi-skill-chrome-cdp/chrome-cdp",
+      "../pi-skill-chrome-cdp/chrome-cdp",
+      "node_modules/@howaboua/pi-skill-code/code-review",
+      "../pi-skill-code/code-review",
+      "node_modules/@howaboua/pi-skill-code/codebase-hygiene",
+      "../pi-skill-code/codebase-hygiene",
+      "node_modules/@howaboua/pi-skill-code/project-reference-research",
+      "../pi-skill-code/project-reference-research",
+      "node_modules/@howaboua/pi-skill-code/repository-delivery",
+      "../pi-skill-code/repository-delivery",
+      "node_modules/@howaboua/pi-skill-code/scratchpad",
+      "../pi-skill-code/scratchpad",
+      "node_modules/@howaboua/pi-skill-foundations/agents-md",
+      "../pi-skill-foundations/agents-md",
+      "node_modules/@howaboua/pi-skill-foundations/communication",
+      "../pi-skill-foundations/communication",
+      "node_modules/@howaboua/pi-skill-foundations/learn",
+      "../pi-skill-foundations/learn",
+      "node_modules/@howaboua/pi-skill-foundations/non-code-review",
+      "../pi-skill-foundations/non-code-review",
+      "node_modules/@howaboua/pi-skill-foundations/skill-creator",
+      "../pi-skill-foundations/skill-creator",
+      "node_modules/@howaboua/pi-skill-foundations/writing",
+      "../pi-skill-foundations/writing",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/agent-session-diagnostics",
+      "../pi-skill-harness-and-agent-engineering/agent-session-diagnostics",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/agent-tool-design",
+      "../pi-skill-harness-and-agent-engineering/agent-tool-design",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/extension-design",
+      "../pi-skill-harness-and-agent-engineering/extension-design",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/harness-checklist",
+      "../pi-skill-harness-and-agent-engineering/harness-checklist",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/instruction-calibration",
+      "../pi-skill-harness-and-agent-engineering/instruction-calibration",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/pi-roam-management",
+      "../pi-skill-harness-and-agent-engineering/pi-roam-management",
+      "node_modules/@howaboua/pi-skill-harness-and-agent-engineering/prompt-caching",
+      "../pi-skill-harness-and-agent-engineering/prompt-caching"
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "pi/bundles/stuff"
+  },
+  "homepage": "https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/pi/bundles/stuff#readme",
+  "bugs": {
+    "url": "https://github.com/IgorWarzocha/howaboua-agent-stuff/issues"
+  },
+  "scripts": {
+    "prepack": "bun run ../../../scripts/prepare-aggregate-package.mjs",
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "lint": "bun run format:check && oxlint --type-aware",
+    "check": "bun run lint"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.11.0",
+    "@earendil-works/pi-tui": ">=1.11.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.11.0"
+  }
+}

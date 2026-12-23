@@ -31,12 +31,7 @@ function objectReference(model) {
 	return exactModel(reference) ? reference : null;
 }
 
-function specials(key, provider) {
-	if (key === "taskDelegationModel")
-		return [
-			{ value: "default", label: "Default" },
-			{ value: "current", label: "Current Pi model" },
-		];
+function specials(provider) {
 	return [
 		{
 			value: "current",
@@ -46,33 +41,31 @@ function specials(key, provider) {
 	];
 }
 
-export function readModelReference(key, data) {
-	const value = data.config[key];
-	if (key === "contextModel" && data.provider === "openai") {
+export function readModelReference(data) {
+	const value = data.config.contextModel;
+	if (data.provider === "openai") {
 		if (value === null) return "off";
 		if (value === "current") return value;
 		return objectReference(value);
 	}
-	if (specials(key, data.provider).some((option) => option.value === value))
+	if (specials(data.provider).some((option) => option.value === value))
 		return value;
 	return exactModel(value) ? value : null;
 }
 
 export class ModelChoice {
-	constructor(key, label, cx, changed) {
-		this.key = key;
+	constructor(label, cx, changed) {
 		this.label = label;
-		this.choice = new Choice("voice-host-" + key, label, cx);
+		this.choice = new Choice("voice-host-contextModel", label, cx);
 		this.input = InputState.new();
 		this.input.on("change", (_e, cx) => changed(cx));
 		this.changed = changed;
 	}
 
 	load(data) {
-		this.openAIContext =
-			data.provider === "openai" && this.key === "contextModel";
-		this.configured = data.config[this.key];
-		this.reference = readModelReference(this.key, data);
+		this.openAIContext = data.provider === "openai";
+		this.configured = data.config.contextModel;
+		this.reference = readModelReference(data);
 		const catalog = data.catalogs.contextModels;
 		const models = Array.isArray(catalog)
 			? catalog
@@ -82,7 +75,7 @@ export class ModelChoice {
 					.filter((model) => exactModel(model))
 			: [];
 		this.options = [
-			...specials(this.key, data.provider),
+			...specials(data.provider),
 			{ value: exact, label: "Enter model ID" },
 			...[...new Set(models)].map((value) => ({ value, label: value })),
 		];

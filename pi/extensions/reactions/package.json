@@ -1,0 +1,62 @@
+{
+  "name": "@howaboua/pi-reactions",
+  "version": "0.0.4",
+  "description": "React to assistant replies in Pi without starting another turn",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": "./src/index.ts",
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE",
+    "tsconfig.json",
+    "CHANGELOG.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "scripts": {
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "typecheck": "tsrs --noEmit --fast",
+    "prepack": "bun run check"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "pi",
+    "reactions"
+  ],
+  "author": "howaboua",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "pi/extensions/reactions"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@earendil-works/pi-schema": "1.11.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@earendil-works/pi-tui": "1.11.0",
+    "@howaboua/pi-codex-conversion": "5.5.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.11.0",
+    "@earendil-works/pi-tui": ">=1.11.0",
+    "@howaboua/pi-codex-conversion": ">=5.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@howaboua/pi-codex-conversion": {
+      "optional": true
+    }
+  }
+}

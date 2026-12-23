@@ -1,0 +1,287 @@
+import {
+	type Context,
+	contribute,
+	defineFacet,
+	type SessionId,
+	untilAborted,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { conversationId } from "@earendil-works/pi-roam/v1/harness";
+import {
+	type Conversation,
+	type ConversationId,
+	WorkerBusy,
+	WorkerRuntime,
+} from "@earendil-works/pi-roam/v1/worker";
+import {
+	againWhen,
+	type HeldThing,
+	HarnessPlugins,
+	type OpenHarness,
+	SessionHarness,
+	type SessionObjects,
+	SessionSettings,
+	thingHarness,
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import { defineExtension } from "@earendil-works/pi-roam/v1/worker";
+import { type AgentSettings, type DiscaId, DiscaKind } from "./contract.ts";
+import { defaults } from "./defaults.ts";
+import type { DiscordLife } from "./discord-host.ts";
+import { identitySections, withoutIntroduction } from "./identity.ts";
+import { createLiveStatus } from "./live-status.ts";
+import { brainKickflip, freshStart } from "./memory/fresh-start.ts";
+import { recall } from "./memory/recall.ts";
+import { remember } from "./memory/remember.ts";
+import { reminders } from "./memory/reminders.ts";
+import { listDreams } from "./naps/dreams.ts";
+import { createNaps } from "./naps/nap.ts";
+import { createNight } from "./naps/night.ts";
+import { discaPlugin } from "./plugin.ts";
+import { createResidency } from "./residency.ts";
+import { serveSession } from "./session-remote.ts";
+import { SETUP, setupTool } from "./setup/tool.ts";
+import { PccToolPresentation } from "./shared/tool-presentation.ts";
+import { forPcc, registered, TOOLS } from "./tool-names.ts";
+import { restoreEffort, thinkItOver } from "./turns/effort.ts";
+import { intermediateReplies, wakeSection } from "./turns/hooks.ts";
+
+type Held = HeldThing<typeof DiscaKind>;
+const PCC_WAIT_MS = 3_000;
+
+export default defineFacet((host, self) => {
+	let open: OpenHarness | undefined;
+	let main: ConversationId | undefined;
+	let held: Held | undefined;
+	let settings: AgentSettings = defaults;
+	let home: string | undefined;
+	let life: DiscordLife | undefined;
+	let refresh: (() => void) | undefined;
+	let sessionId: SessionId | undefined;
+	let objects: SessionObjects | undefined;
+	let workingFolder = async (): Promise<string | undefined> => undefined;
+	/** Asks the residency to look again: something it depends on changed. */
+	let changed = () => {};
+
+	const conversation = async (
+		id: ConversationId,
+		context: Context,
+	): Promise<Conversation | undefined> =>
+		open?.durable.conversation(id, context);
+	const access = () =>
+		held?.ref.state.value.kind === "live"
+			? withTicks(held.ref, "use")
+			: undefined;
+	const naps = createNaps({
+		harness: () => open?.durable,
+		timeZone: () => settings.timeZone,
+		dreams: async () => (home ? listDreams(home) : []),
+	});
+	const status = createLiveStatus(() => life);
+	const night = createNight(naps, status);
+
+	contribute(host, discaPlugin.id("tasks"), (part) => {
+		// Always installed: a nap that was under way when Roam stopped still restores the conversation.
+		part.contribute(HarnessPlugins, [
+			defineExtension({ name: "howaboua.disca.naps", tasks: [naps.task] }),
+		]);
+	});
+	contribute(host, discaPlugin.id("pcc-tools"), (part) => {
+		part.contribute(PccToolPresentation, {
+			...Object.fromEntries(
+				TOOLS.map((name) => [
+					registered(name),
+					{ alias: name, exposure: "direct" as const },
+				]),
+			),
+			[SETUP]: { alias: "disca_setup", exposure: "deferred" },
+		});
+	});
+
+	let pcc = false;
+	// A cell session keeps the names it saw first, so they have to be right before the first turn.
+	const decided = Promise.withResolvers<void>();
+	setTimeout(decided.resolve, PCC_WAIT_MS).unref();
+	// Starts only while PCC serves its registry.
+	contribute(host, discaPlugin.id("pcc-watch"), (part) => {
+		part.registry(PccToolPresentation);
+		part.onLive(async (context) => {
+			pcc = true;
+			refresh?.();
+			decided.resolve();
+			try {
+				await untilAborted(context);
+			} finally {
+				pcc = false;
+				refresh?.();
+			}
+		});
+	});
+
+	contribute(host, discaPlugin.id("residency"), (part) => {
+		const runtime = part.registry(WorkerRuntime);
+		const harness = part.registry(SessionHarness);
+		const sessions = part.registry(SessionSettings);
+		const awake = part.writable(0);
+		part.contribute(WorkerBusy, awake);
+		part.on(harness, ({ value }) => {
+			open = value;
+			changed();
+		});
+		part.on(sessions, ({ value }) => {
+			main =
+				value?.known && !value.ended ? conversationId(value.main) : undefined;
+			changed();
+		});
+		part.onLive(async (live) => {
+			const session: SessionId = runtime.value.session;
+			sessionId = session;
+			workingFolder = async () => {
+				const known = sessions.value;
+				return known?.known
+					? (await open?.location(known.main, live))?.folder
+					: undefined;
+			};
+			const residency = createResidency({
+				session,
+				live,
+				objects: () => objects,
+				night,
+				housekeeping: naps,
+				status,
+				situation() {
+					const use = access();
+					if (!use || !open || open.closing || main === undefined) return;
+					return {
+						open,
+						main,
+						settings,
+						home: use.home.value ?? null,
+						saved: use.saved.value ?? { bot: false, bridge: false },
+						credentials: (context) => use.credentials({ session }, context),
+					};
+				},
+				folder: async () => (home = await workingFolder()),
+				living(next) {
+					life = next;
+					awake.set(next ? 1 : 0);
+					refresh?.();
+				},
+			});
+			changed = residency.look;
+			try {
+				await residency.run();
+			} finally {
+				changed = () => {};
+				life = undefined;
+			}
+		});
+	});
+
+	/** The main conversation and its threads, not dreams or a person's own branches. */
+	const onDiscord = (id: ConversationId) => id === main || !!life?.isThread(id);
+	const search = recall(() => main);
+	const sections = identitySections(
+		() => settings.files,
+		() => settings.timeZone,
+		onDiscord,
+	);
+	const wake = wakeSection(
+		() => open?.durable,
+		(requestId) => life?.resident.wakeContext(requestId),
+	);
+	const hooks = [
+		freshStart(conversation),
+		reminders(conversation, (id) =>
+			life?.isThread(id)
+				? settings.threads.contextTokens
+				: settings.contextTokens,
+		),
+		restoreEffort(conversation),
+		intermediateReplies(
+			() => open?.durable,
+			async (turn, signal) => life?.resident.flushIntermediate(turn, signal),
+			status.note,
+		),
+		...naps.hooks,
+	];
+	const setup = setupTool(() => {
+		const use = access();
+		if (!sessionId) throw new Error("The session is not ready");
+		return {
+			objects,
+			session: sessionId,
+			thing: held?.thing as DiscaId | undefined,
+			settings: use?.settings.value,
+			saved: use?.saved.value,
+			status: status.current,
+			folder: async () => workingFolder(),
+		};
+	});
+	thingHarness(self, DiscaKind, (things, given) => {
+		objects = given;
+		held = things.at(-1);
+		const use = held && withTicks(held.ref, "use");
+		if (!use) {
+			changed();
+			return {
+				description: "Set yourself up as a regular on Discord",
+				tools: [setup],
+			};
+		}
+		settings = use.settings.value;
+		const agent = life?.resident.agent;
+		return {
+			description: "Your memory, your Discord life and fresh starts",
+			tools: [
+				setup,
+				...[
+					remember,
+					search,
+					brainKickflip,
+					thinkItOver,
+					naps.tool,
+					...(agent?.tools ?? []),
+				].map((tool) => (pcc ? forPcc(tool) : tool)),
+			],
+			prompt: [
+				...sections,
+				...(agent
+					? [
+							{
+								key: "discord",
+								render: ({
+									conversationId: id,
+								}: {
+									conversationId: ConversationId;
+								}) => (onDiscord(id) ? agent.instructions : undefined),
+							},
+						]
+					: []),
+				wake,
+				naps.section,
+			],
+			hooks: [
+				...hooks,
+				...(settings.files.length ? [withoutIntroduction] : []),
+			],
+			ready: () => decided.promise,
+			again: (again) => {
+				refresh = again;
+				const stop = againWhen<unknown, unknown>(
+					[use.settings, use.home, use.saved],
+					(...values) => JSON.stringify(values),
+				)(() => {
+					again();
+					changed();
+				});
+				changed();
+				return () => {
+					if (refresh === again) refresh = undefined;
+					stop();
+				};
+			},
+		};
+	});
+
+	serveSession(host, () => life, status);
+});

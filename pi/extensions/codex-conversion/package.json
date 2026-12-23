@@ -1,0 +1,131 @@
+{
+  "name": "@howaboua/pi-codex-conversion",
+  "version": "5.5.0",
+  "description": "Codex-oriented tools and prompts for Pi",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "pi/extensions/codex-conversion"
+  },
+  "homepage": "https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/pi/extensions/codex-conversion#readme",
+  "bugs": {
+    "url": "https://github.com/IgorWarzocha/howaboua-agent-stuff/issues"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "extension",
+    "codex",
+    "adapter",
+    "apply-patch"
+  ],
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./code-mode-hooks": {
+      "types": "./dist/code-mode-hooks.d.ts",
+      "import": "./dist/code-mode-hooks.js"
+    },
+    "./code-mode-preflight": {
+      "types": "./dist/code-mode-preflight.d.ts",
+      "import": "./dist/code-mode-preflight.js"
+    },
+    "./code-mode": {
+      "types": "./dist/code-mode.d.ts",
+      "import": "./dist/code-mode.js"
+    },
+    "./developer-messages": {
+      "types": "./dist/developer-messages.d.ts",
+      "import": "./dist/developer-messages.js"
+    },
+    "./compaction": {
+      "types": "./dist/compaction.d.ts",
+      "import": "./dist/compaction.js"
+    },
+    "./agent-relationship": {
+      "types": "./dist/agent-relationship.d.ts",
+      "import": "./dist/agent-relationship.js"
+    },
+    "./apply-patch-display": {
+      "types": "./dist/apply-patch-display.d.ts",
+      "import": "./dist/apply-patch-display.js"
+    },
+    "./*": "./*"
+  },
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  },
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "src/**/*.ts",
+    "src/**/*.md",
+    "src/tools/vm-mode/bunfig.toml",
+    "types/**/*.d.ts",
+    "vendor/tree-sitter-bash/**",
+    "examples/code-mode-extension",
+    "examples/custom-tools",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE",
+    "src/tools/**/bin/**",
+    "!src/**/AGENTS.md",
+    "!src/tools/target/**"
+  ],
+  "scripts": {
+    "build": "bun run sync:shared && node -e \"const fs=require('node:fs'); fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "check": "bun run sync:shared && node ../../../scripts/sync-browser-cdp.mjs --check && bun run lint && bun run typecheck",
+    "publish:dry-run": "npm publish --dry-run",
+    "publish:dev": "npm publish --tag dev",
+    "release:dev": "npm version prerelease --preid dev && npm publish --tag dev",
+    "prepack": "node ../../../scripts/build-codex-pack.mjs && bun run check",
+    "prepublishOnly": "bun run build && bun run verify:extension-artifact && bun run verify:codex-tool-binaries",
+    "verify:extension-artifact": "node ../../../scripts/verify-pi-extension-artifact.mjs --no-build pi/extensions/codex-conversion",
+    "verify:codex-tool-binaries": "node scripts/verify-codex-tool-binaries.mjs",
+    "build:changed-native-tools": "node scripts/build-changed-native-tool-binaries.mjs",
+    "build:native-tool": "node scripts/build-native-tool-binary.mjs",
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": ">=1.11.0",
+    "@earendil-works/pi-coding-agent": ">=1.11.0",
+    "@earendil-works/pi-tui": ">=1.11.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-agent-core": "1.11.0",
+    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@earendil-works/pi-tui": "1.11.0",
+    "@types/node": "26.6.12",
+    "tsrs": "7.1.0",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@earendil-works/pi-schema": "1.11.0",
+    "@howaboua/pi-codex-wire": "0.2.0",
+    "acorn": "8.19.2",
+    "smol-toml": "1.9.1",
+    "web-tree-sitter": "0.27.3"
+  },
+  "optionalDependencies": {
+    "psychoscript": "0.20.0"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

@@ -1,0 +1,3 @@
+- Match `pi/extensions/codex-imagegen` and its upstream pin. Keep `tools.imagegen` results compatible with `generatedImage`; never put base64 in the subject or text.
+- Keep Codex OAuth and OpenAI API billing separate. Never fall back or replay an interrupted request. Test with fixtures unless live generation is explicitly requested.
+- Keep generated originals in session Image Things. Use the conversation environment only for local edits and explicit exports. Select recent images from the active context only.

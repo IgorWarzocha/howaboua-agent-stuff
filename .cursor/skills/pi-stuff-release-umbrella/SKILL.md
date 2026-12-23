@@ -1,7 +1,9 @@
 ---
 name: pi-stuff-release-umbrella
-description: "Read after general repository delivery when one release uses a parent collector PR and focused topic PRs."
+description: "Read when a release was explicitly asked to be split into topic PRs under one collector PR."
 ---
+
+The normal path is one pull request from `dev`, see `pi-stuff-delivery`. Use this only when a split was asked for.
 
 Discover and load applicable general repository delivery guidance. For this repo's umbrella releases, use a parent collector with topic PRs targeting its branch, not a native linear stack with a separate cumulative copy.
 

@@ -1,0 +1,415 @@
+import { codexIdentity } from "../shared/codex-auth/account.ts";
+import { createHash } from "node:crypto";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { Api, Model } from "@earendil-works/pi-ai";
+import {
+	isCanonicalCodexBaseUrl,
+	isCanonicalCodexSubscriptionModel,
+	isStandardCodexSubscriptionModel,
+} from "../shared/transport/model-identity.ts";
+import { DEFAULT_CODEX_BASE_URL } from "../shared/transport/openai-codex/constants.ts";
+import {
+	parseCodexReserveStatus,
+	type CodexReserveStatus,
+} from "./reserve-policy.ts";
+import {
+	whamPayload,
+	codexUsageStatus,
+	type CodexRateLimitResetConsumeResult,
+	type CodexRateLimitResetCredits,
+	type CodexUsageSnapshot,
+	type CodexUsageStatus,
+	parseCodexRateLimitResetConsumePayload,
+	parseCodexRateLimitResetCreditsPayload,
+	parseCodexUsagePayload,
+} from "./payload.ts";
+
+const RESET_CREDITS_CACHE_MS = 5_000;
+const USAGE_STATUS_CACHE_MS = 5 * 60_000;
+const USAGE_TIMEOUT_MS = 10_000;
+
+type RuntimeModel = Model<Api>;
+interface CodexUsageRequest {
+	headers: Headers;
+	baseUrl: string;
+	nonstandard: boolean;
+}
+
+let resetCreditsCache:
+	| {
+			key: string;
+			expiresAt: number;
+			promise: Promise<CodexRateLimitResetCredits | undefined>;
+	  }
+	| undefined;
+const usageStatusCache = new Map<
+	string,
+	{
+		value?: CodexUsageStatus | undefined;
+		expiresAt: number;
+		promise?: Promise<CodexUsageStatus | undefined> | undefined;
+	}
+>();
+const usageStatusKeyByModel = new WeakMap<RuntimeModel, string>();
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stringValue(value: unknown): string | undefined {
+	return typeof value === "string" && value.trim().length > 0
+		? value
+		: undefined;
+}
+
+function usageBaseUrl(baseUrl: string): string {
+	// Match the root, /codex and /codex/responses forms accepted by the transport.
+	return baseUrl.replace(/\/+$/, "").replace(/\/codex(?:\/responses)?$/, "");
+}
+
+export function buildCodexUsageUrl(baseUrl = DEFAULT_CODEX_BASE_URL): string {
+	return `${usageBaseUrl(baseUrl)}/wham/usage`;
+}
+
+export function buildCodexRateLimitResetCreditsUrl(
+	baseUrl = DEFAULT_CODEX_BASE_URL,
+): string {
+	return `${usageBaseUrl(baseUrl)}/wham/rate-limit-reset-credits`;
+}
+
+export function buildCodexRateLimitResetConsumeUrl(
+	baseUrl = DEFAULT_CODEX_BASE_URL,
+): string {
+	return `${usageBaseUrl(baseUrl)}/wham/rate-limit-reset-credits/consume`;
+}
+
+async function resolveCodexUsageRequest(
+	ctx: ExtensionContext,
+	model: RuntimeModel,
+): Promise<CodexUsageRequest> {
+	if (model.api !== "openai-codex-responses")
+		throw new Error("Codex usage requires the openai-codex-responses API.");
+	const resolved = await ctx.modelRegistry.getApiKeyAndHeaders(model);
+	if (!resolved.ok) throw new Error(resolved.error);
+	const token = resolved.apiKey;
+	if (!token) throw new Error("OpenAI Codex subscription auth is required.");
+	const { accountId } = codexIdentity(token);
+	if (!accountId)
+		throw new Error(
+			"OpenAI Codex subscription auth with an account ID is required.",
+		);
+	const baseUrl = resolved.baseUrl ?? model.baseUrl;
+	const headers = new Headers(model.headers);
+	for (const [name, value] of Object.entries(resolved.headers ?? {})) {
+		if (value === null) headers.delete(name);
+		else headers.set(name, value);
+	}
+	setUsageHeaders(headers, token, accountId);
+	return {
+		headers,
+		baseUrl,
+		nonstandard:
+			!isStandardCodexSubscriptionModel(model) ||
+			!isCanonicalCodexBaseUrl(baseUrl),
+	};
+}
+
+function setUsageHeaders(
+	headers: Headers,
+	token: string,
+	accountId: string,
+): void {
+	headers.set("authorization", `Bearer ${token}`);
+	headers.set("chatgpt-account-id", accountId);
+	headers.set("accept", "application/json");
+	headers.set("OAI-Language", "en");
+	headers.set("originator", "pi");
+}
+
+export function storedCodexUsageRequest(auth: unknown) {
+	if (!isRecord(auth)) return;
+	const entry = auth["openai-codex"];
+	if (
+		!isRecord(entry) ||
+		entry["type"] !== "oauth" ||
+		typeof entry["expires"] !== "number"
+	)
+		return;
+	const token = stringValue(entry["access"]);
+	if (!token) return;
+	const { accountId } = codexIdentity(token);
+	if (
+		!accountId ||
+		(entry["accountId"] !== undefined && entry["accountId"] !== accountId)
+	)
+		return;
+	const accountKey = createHash("sha256").update(accountId).digest("hex");
+	if (entry["expires"] <= Date.now())
+		return { accountKey, expired: true as const };
+	const headers = new Headers();
+	setUsageHeaders(headers, token, accountId);
+	return {
+		accountKey,
+		expired: false as const,
+		headers,
+		baseUrl: DEFAULT_CODEX_BASE_URL,
+		nonstandard: false,
+	};
+}
+
+function usageCacheKey(request: CodexUsageRequest): string {
+	return JSON.stringify([
+		usageBaseUrl(request.baseUrl),
+		request.headers.get("chatgpt-account-id"),
+	]);
+}
+
+export async function fetchCodexRateLimitResetCredits(
+	request: CodexUsageRequest,
+	signal?: AbortSignal | undefined,
+): Promise<CodexRateLimitResetCredits | undefined> {
+	const cacheKey = usageCacheKey(request);
+	if (
+		resetCreditsCache &&
+		resetCreditsCache.key === cacheKey &&
+		resetCreditsCache.expiresAt > Date.now()
+	)
+		return resetCreditsCache.promise;
+	const promise = (async () => {
+		const response = await fetch(
+			buildCodexRateLimitResetCreditsUrl(request.baseUrl),
+			{
+				redirect: "error",
+				method: "GET",
+				headers: request.headers,
+				...(signal ? { signal } : {}),
+			},
+		);
+		if (!response.ok) {
+			await response.body?.cancel();
+			return undefined;
+		}
+		return parseCodexRateLimitResetCreditsPayload(
+			whamPayload(
+				await response.json(),
+				request.headers.get("chatgpt-account-id"),
+			),
+		);
+	})();
+	resetCreditsCache = {
+		key: cacheKey,
+		expiresAt: Date.now() + RESET_CREDITS_CACHE_MS,
+		promise,
+	};
+	return promise;
+}
+
+const usageObservers = new Set<(snapshot: CodexUsageSnapshot) => void>();
+
+export function observeCodexUsage(
+	observer: (snapshot: CodexUsageSnapshot) => void,
+) {
+	usageObservers.add(observer);
+	return () => {
+		usageObservers.delete(observer);
+	};
+}
+
+async function fetchCodexUsageRequest(
+	request: CodexUsageRequest,
+	signal?: AbortSignal | undefined,
+	includeDetailedResetCredits = true,
+): Promise<CodexUsageSnapshot> {
+	const response = await fetch(buildCodexUsageUrl(request.baseUrl), {
+		redirect: "error",
+		method: "GET",
+		headers: request.headers,
+		...(signal ? { signal } : {}),
+	});
+	const text = await response.text();
+	if (!response.ok)
+		throw new Error(
+			`Usage request failed (${response.status}): ${text || response.statusText}`,
+		);
+	const snapshot = parseCodexUsagePayload(
+		whamPayload(JSON.parse(text), request.headers.get("chatgpt-account-id")),
+	);
+	const accountId = request.headers.get("chatgpt-account-id");
+	if (accountId)
+		snapshot.accountKey = createHash("sha256").update(accountId).digest("hex");
+	if (request.nonstandard) snapshot.nonstandard = true;
+	if (
+		includeDetailedResetCredits &&
+		(!snapshot.resetCredits || snapshot.resetCredits.availableCount > 0)
+	) {
+		try {
+			const detailedResetCredits = await fetchCodexRateLimitResetCredits(
+				request,
+				signal,
+			);
+			if (detailedResetCredits) snapshot.resetCredits = detailedResetCredits;
+		} catch {
+			// Detailed reset-credit metadata is additive; usage still renders if this endpoint fails.
+		}
+	}
+	if (!request.nonstandard && snapshot.resetCredits)
+		for (const observer of usageObservers) observer(snapshot);
+	return snapshot;
+}
+
+export async function fetchCodexUsage(
+	ctx: ExtensionContext,
+	onAccount?: (key: string, nonstandard: boolean) => void | Promise<void>,
+): Promise<CodexUsageSnapshot> {
+	const model = ctx.model;
+	if (!model) throw new Error("No active model selected.");
+	const request = await resolveCodexUsageRequest(ctx, model);
+	const accountId = request.headers.get("chatgpt-account-id");
+	if (accountId)
+		await onAccount?.(
+			createHash("sha256").update(accountId).digest("hex"),
+			request.nonstandard,
+		);
+	return fetchCodexUsageRequest(request, ctx.signal);
+}
+
+// Only the fallback controller opts in. Passive usage reads must not expose the experiment.
+export async function fetchCodexReserveStatus(
+	ctx: ExtensionContext,
+): Promise<CodexReserveStatus | undefined> {
+	const model = ctx.model;
+	if (!model || !isCanonicalCodexSubscriptionModel(model)) return undefined;
+	const signal = ctx.signal
+		? AbortSignal.any([ctx.signal, AbortSignal.timeout(USAGE_TIMEOUT_MS)])
+		: AbortSignal.timeout(USAGE_TIMEOUT_MS);
+	const request = await withAbort(resolveCodexUsageRequest(ctx, model), signal);
+	if (!isCanonicalCodexBaseUrl(request.baseUrl)) return undefined;
+	const { accountId, userId, fedramp } = codexIdentity(
+		(request.headers.get("authorization") ?? "").replace(/^Bearer /, ""),
+	);
+	if (!accountId || !userId || fedramp) return undefined;
+	request.headers.set("x-openai-codex-luna-reserve", "1");
+	const snapshot = await fetchCodexUsageRequest(request, signal, false);
+	const currentRequest = await withAbort(
+		resolveCodexUsageRequest(ctx, model),
+		signal,
+	);
+	const current = codexIdentity(
+		(currentRequest.headers.get("authorization") ?? "").replace(/^Bearer /, ""),
+	);
+	if (
+		!isCanonicalCodexBaseUrl(currentRequest.baseUrl) ||
+		current.accountId !== accountId ||
+		current.userId !== userId ||
+		current.fedramp
+	)
+		return undefined;
+	return parseCodexReserveStatus(snapshot.raw, { accountId, userId }, model.id);
+}
+
+export async function fetchCodexUsageStatus(
+	ctx: ExtensionContext,
+): Promise<CodexUsageStatus | undefined> {
+	const model = ctx.model;
+	if (!model || model.api !== "openai-codex-responses") return undefined;
+	const timeoutSignal = AbortSignal.timeout(USAGE_TIMEOUT_MS);
+	const signal = ctx.signal
+		? AbortSignal.any([ctx.signal, timeoutSignal])
+		: timeoutSignal;
+	try {
+		const request = await withAbort(
+			resolveCodexUsageRequest(ctx, model),
+			signal,
+		);
+		const key = usageCacheKey(request);
+		usageStatusKeyByModel.set(model, key);
+		const cached = usageStatusCache.get(key);
+		if (cached?.expiresAt && cached.expiresAt > Date.now()) return cached.value;
+		if (cached?.promise) return cached.promise;
+		const entry = cached ?? { expiresAt: 0 };
+		const previous = entry.value;
+		const promise = (async () => {
+			try {
+				entry.value = codexUsageStatus(
+					await fetchCodexUsageRequest(request, signal, false),
+				);
+				entry.expiresAt = Date.now() + USAGE_STATUS_CACHE_MS;
+			} catch {
+				entry.value = previous;
+			} finally {
+				entry.promise = undefined;
+			}
+			return entry.value;
+		})();
+		entry.promise = promise;
+		usageStatusCache.set(key, entry);
+		return promise;
+	} catch {
+		const previousKey = usageStatusKeyByModel.get(model);
+		return previousKey ? usageStatusCache.get(previousKey)?.value : undefined;
+	}
+}
+
+function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+	if (signal.aborted) return Promise.reject(signal.reason);
+	return new Promise<T>((resolve, reject) => {
+		const onAbort = () => reject(signal.reason);
+		signal.addEventListener("abort", onAbort, { once: true });
+		promise
+			.then(resolve, reject)
+			.finally(() => signal.removeEventListener("abort", onAbort));
+	});
+}
+
+export function createCodexRateLimitResetRedeemRequestId(): string {
+	return typeof globalThis.crypto?.randomUUID === "function"
+		? globalThis.crypto.randomUUID()
+		: `pi_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+}
+
+export async function consumeCodexRateLimitResetCredit(
+	ctx: ExtensionContext,
+	redeemRequestId = createCodexRateLimitResetRedeemRequestId(),
+): Promise<CodexRateLimitResetConsumeResult> {
+	const model = ctx.model;
+	if (!model) throw new Error("No active model selected.");
+	const request = await resolveCodexUsageRequest(ctx, model);
+	return consumeResetCredit(request, redeemRequestId, ctx.signal);
+}
+
+export async function consumeResetCredit(
+	request: CodexUsageRequest,
+	redeemRequestId: string,
+	signal: AbortSignal | undefined,
+	creditId?: string,
+): Promise<CodexRateLimitResetConsumeResult> {
+	const { headers } = request;
+	headers.set("content-type", "application/json");
+	resetCreditsCache = undefined;
+	const response = await fetch(
+		buildCodexRateLimitResetConsumeUrl(request.baseUrl),
+		{
+			redirect: "error",
+			method: "POST",
+			headers,
+			body: JSON.stringify({
+				redeem_request_id: redeemRequestId,
+				credit_id: creditId,
+			}),
+			...(signal ? { signal } : {}),
+		},
+	);
+	const text = await response.text();
+	if (!response.ok)
+		throw new Error(
+			`Reset request failed (${response.status}): ${text || response.statusText}`,
+		);
+	resetCreditsCache = undefined;
+	const result = parseCodexRateLimitResetConsumePayload(
+		whamPayload(JSON.parse(text), request.headers.get("chatgpt-account-id")),
+	);
+	if (result.outcome === "reset" || result.outcome === "already_redeemed") {
+		usageStatusCache.delete(usageCacheKey(request));
+	}
+	return result;
+}

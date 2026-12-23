@@ -4,6 +4,8 @@ import { theme } from "herdr";
 import { icon } from "./ui.js";
 
 export const geminiLabels = {
+	smartDictation: "Smart dictation",
+	customVocabulary: "Custom vocabulary",
 	languageCode: "Language code (BCP-47)",
 	thinkingLevel: "Thinking level",
 	activityDetection: "Activity detection",
@@ -69,6 +71,8 @@ export function automaticOnly(key) {
 }
 
 export function validGeminiValue(key, value) {
+	if (key === "smartDictation" || key === "customVocabulary")
+		return typeof value === "boolean";
 	if (timingKey(key)) return value === null || validTiming(value);
 	if (typeof value !== "string") return false;
 	return (
@@ -119,7 +123,20 @@ function linkedField(key, field, label, url) {
 		);
 }
 
-export function renderGeminiSettings({ editable, draft, field, choice, row }) {
+export function renderGeminiSettings({
+	editable,
+	draft,
+	field,
+	choice,
+	check,
+	row,
+}) {
+	const toggle = (hint) => (key) =>
+		div()
+			.id("voice-gemini-" + key + "-tip")
+			.w_full()
+			.tooltip(hint)
+			.child(check(key));
 	const pick = (key) =>
 		choice(
 			key,
@@ -143,8 +160,8 @@ export function renderGeminiSettings({ editable, draft, field, choice, row }) {
 				linkedField(
 					"voice",
 					field("voice", "Preset voice name or ID"),
-					"Audition Gemini 4 Live voices in Google AI Studio",
-					"https://aistudio.google.com/live?model=gemini-4-live",
+					"Audition Gemini Live 1 voices in Google AI Studio",
+					"https://aistudio.google.com/live?model=gemini-live-1",
 				),
 			),
 		)
@@ -161,6 +178,17 @@ export function renderGeminiSettings({ editable, draft, field, choice, row }) {
 						),
 				],
 				["thinkingLevel", pick],
+			),
+		)
+		.children(
+			group(
+				["smartDictation", toggle("Applies only to dictation, not calls.")],
+				[
+					"customVocabulary",
+					toggle(
+						"For Gemini calls and dictation, add one term per line to pi-live-voice-vocabulary.txt in the host’s Pi agent directory.",
+					),
+				],
 			),
 		)
 		.when(editable("activityDetection"), (el) =>

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 // only runs prepack, so build the workspace dependency first in that path.
 if (process.env.npm_command !== "publish") {
 	const wire = fileURLToPath(
-		new URL("../packages/pi-codex-wire", import.meta.url),
+		new URL("../pi/extensions/codex-wire", import.meta.url),
 	);
 	for (const cwd of [wire, process.cwd()]) {
 		const result = spawnSync("bun", ["run", "build"], {

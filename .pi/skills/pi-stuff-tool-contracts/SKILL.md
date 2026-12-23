@@ -15,6 +15,8 @@ Choose the actual strength, conditions and authority; do not mechanically capita
 
 Local conventions:
 
+- Tool names, arguments and wording shared by both hosts live in `shared/<name>/`. Change them there and check both.
+- Say "you" to the agent. Don't name the host, the plugin or a mode unless the agent can act on it.
 - Start tool-specific standing guidance with `tool_name: concise guidance`, not "Use tool_name to..." framing.
 - Telegraphic prose by default for repository `AGENTS.md` and all agent-facing tool copy. Preserve syntax, conditions and authority boundaries.
 - Follow explicit prose settings at the source. Wrappers preserve supplied wording. Keep setting names and exceptions in the owning component's guidance.
@@ -23,9 +25,9 @@ Local conventions:
 
 ## Measure text
 
-Inspect retained VM Code or TS Notebook bindings before writing measurement tooling. Reuse `piStuffTokenCount` when available with existing package prompt and schema builders.
+For Pi Roam, `bun run tokens` in `roam/` measures the real prompt and tool schemas with every plugin loaded. Use it before and after.
 
-Use `scripts/tool-token-lines.mjs` as this repo's preliminary migration and copy-cost probe. If its dependency is absent, install it once:
+For the terminal, use `scripts/tool-token-lines.mjs` as this repo's preliminary migration and copy-cost probe. If its dependency is absent, install it once:
 
 ```bash
 (cd .pi/skills/pi-stuff-tool-contracts/scripts && bun install --frozen-lockfile --ignore-scripts)
@@ -38,13 +40,13 @@ The proxy is not the emitted schema or prompt payload. It can miss dynamic strin
 
 ## Validate the changed boundary
 
-For wording-only edits, compare before-and-after prompt text and serialized schemas for affected modes using existing builders and token tooling. Review the diff for preserved instructions and constraints, and run focused checks. A small VM Code or TS Notebook cell is enough; do not build an SDK harness, launch comparison sessions, or add tests merely because the text is model-facing.
+For wording-only edits, compare before-and-after prompt text and serialized schemas for affected modes using existing builders and token tooling. Review the diff for preserved instructions and constraints, and run focused checks. A small cell is enough; do not build an SDK harness, launch comparison sessions, or add tests merely because the text is model-facing.
 
 For changes to schema shape, registration, prompt assembly, routing, or provider serialization:
 
 - Capture before-and-after emitted schemas and prompt additions for the affected modes and conditional tool sets, including final provider rewrites. Reuse existing capture tooling first.
 - Inspect assembled output across extension boundaries. Source proxies and passing functional tests do not prove the emitted contract.
-- VM Code, Code, and TS Notebook bindings sit outside provider JSON schemas. Check their final guidance separately from native schemas; a callable binding does not prove its contract survived.
+- Tools in cells sit outside provider JSON schemas. Check their final guidance separately from native schemas; a callable binding does not prove its contract survived.
 - New probes need a concrete risk that existing checks cannot resolve. Missing captures limit the claims you can make; they do not automatically justify a new harness.
 - Check affected model-visible results and run the owning package's relevant checks.
 

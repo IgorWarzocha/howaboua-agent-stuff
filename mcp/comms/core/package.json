@@ -126,16 +126,17 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
-    "check": "bun run lint && bun run typecheck",
-    "lint": "bun run format:check && oxlint --type-aware",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
+    "build": "bun run sync:shared && node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
     "format:check": "oxfmt --check 'src/**/*.ts' '*.json'",
     "typecheck": "tsrs --noEmit --fast",
     "prepack": "bun run build",
     "pack:dry": "npm pack --dry-run"
   },
   "dependencies": {
-    "@earendil-works/pi-schema": "1.10.0",
+    "@earendil-works/pi-schema": "1.11.0",
     "unicode-case-folding": "1.1.2"
   },
   "publishConfig": {

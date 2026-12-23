@@ -1,0 +1,61 @@
+{
+  "name": "@howaboua/pi-extensions",
+  "version": "0.0.121",
+  "description": "all Howaboua Pi extensions",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "howaboua"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@howaboua/pi-agent-comms": "0.2.2",
+    "@howaboua/pi-ask": "0.0.26",
+    "@howaboua/pi-better-skills-tool": "0.0.19",
+    "@howaboua/pi-github-watch": "0.0.14",
+    "@howaboua/pi-gpt-switcher": "0.1.10",
+    "@howaboua/pi-live-voice": "0.1.4",
+    "@howaboua/pi-reactions": "0.0.4",
+    "@howaboua/pi-shepherdr": "1.1.4",
+    "@howaboua/pi-subdir-agents": "0.0.12",
+    "@howaboua/pi-suggestions": "0.0.6",
+    "@howaboua/pi-unicode-charts": "0.1.7"
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "index.ts",
+    "CHANGELOG.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "pi/bundles/extensions"
+  },
+  "homepage": "https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/pi/bundles/extensions#readme",
+  "bugs": {
+    "url": "https://github.com/IgorWarzocha/howaboua-agent-stuff/issues"
+  },
+  "scripts": {
+    "prepack": "bun run ../../../scripts/prepare-aggregate-package.mjs",
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "lint": "bun run format:check && oxlint --type-aware",
+    "check": "bun run lint"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.11.0",
+    "@earendil-works/pi-tui": ">=1.11.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.11.0"
+  }
+}

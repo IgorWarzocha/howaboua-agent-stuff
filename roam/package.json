@@ -1,0 +1,30 @@
+{
+  "name": "@howaboua/pi-roam-plugins-workspace",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "chord": {
+    "plugins": [
+      "plugins/*"
+    ]
+  },
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "scripts": {
+    "tokens": "node scripts/prepare-pcc.mjs && node scripts/tokens.mjs",
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "format": "oxfmt --write '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "lint": "bun run format:check && oxlint --type-aware .",
+    "typecheck": "bun run --filter './plugins/*' typecheck",
+    "check:plugins": "bun run --filter './plugins/*' check:plugin",
+    "knip": "cd .. && bun run knip",
+    "sync:shared": "bun run --filter './plugins/*' sync:shared",
+    "check": "bun run lint:root && bun run --filter './plugins/*' check && bun run knip",
+    "pack:dry": "bun run --filter './plugins/*' pack:dry",
+    "lint:root": "oxfmt --check '*.json' 'scripts/*.{mjs,ts}' && oxlint --type-aware scripts"
+  },
+  "devDependencies": {
+    "js-tiktoken": "1.0.21"
+  }
+}

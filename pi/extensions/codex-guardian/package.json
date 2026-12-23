@@ -1,0 +1,81 @@
+{
+  "name": "@howaboua/pi-codex-guardian",
+  "version": "0.0.4",
+  "description": "Action-bound Codex Guardian approval for Pi, Code Mode and Notebook Mode.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Igor Warzocha",
+  "homepage": "https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/pi/extensions/codex-guardian#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "pi/extensions/codex-guardian"
+  },
+  "bugs": {
+    "url": "https://github.com/IgorWarzocha/howaboua-agent-stuff/issues"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "codex",
+    "approval",
+    "guardian"
+  ],
+  "files": [
+    "index.ts",
+    "src",
+    "README.md",
+    "PROTOCOL.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "tsconfig.json"
+  ],
+  "scripts": {
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck",
+    "prepack": "bun run check",
+    "typecheck": "tsrs --noEmit --fast",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
+    "pack:dry": "npm pack --dry-run",
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": ">=1.11.0",
+    "@earendil-works/pi-coding-agent": ">=1.11.0",
+    "@howaboua/pi-codex-conversion": ">=5.5.0",
+    "@earendil-works/pi-tui": ">=1.11.0"
+  },
+  "peerDependenciesMeta": {
+    "@howaboua/pi-codex-conversion": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "https-proxy-agent": "9.1.0",
+    "proxy-from-env": "2.1.0",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@howaboua/pi-codex-conversion": "5.5.0",
+    "@types/node": "26.6.12",
+    "@types/proxy-from-env": "1.0.4",
+    "@types/ws": "8.18.2",
+    "typescript": "7.0.2",
+    "oxfmt": "0.79.0"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "main": "index.ts",
+  "exports": "./index.ts",
+  "publishConfig": {
+    "access": "public"
+  }
+}

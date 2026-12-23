@@ -1,6 +1,6 @@
-import { PsychoscriptNotebookClient } from "../../packages/pi-codex-conversion/dist/tools/psychoscript-mode/notebook-client.js";
-import { prepareCodeModeToolInput } from "../../packages/pi-codex-conversion/dist/tools/code-mode/tool-input.js";
-import { createExecSessionManager } from "../../packages/pi-codex-conversion/dist/tools/exec/session-manager.js";
+import { PsychoscriptNotebookClient } from "../../pi/extensions/codex-conversion/dist/tools/psychoscript-mode/notebook-client.js";
+import { prepareCodeModeToolInput } from "../../pi/extensions/codex-conversion/dist/tools/code-mode/tool-input.js";
+import { createExecSessionManager } from "../../pi/extensions/codex-conversion/dist/tools/exec/session-manager.js";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
 const cwd = import.meta.dirname;
@@ -20,7 +20,7 @@ const shells = createExecSessionManager({
 	bridgeBinaryPath: () =>
 		resolve(
 			cwd,
-			"../../packages/pi-codex-conversion/src/tools/exec/bin/" +
+			"../../pi/extensions/codex-conversion/src/tools/exec/bin/" +
 				process.platform +
 				"-" +
 				process.arch +

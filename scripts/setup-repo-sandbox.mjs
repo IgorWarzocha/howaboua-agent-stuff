@@ -96,8 +96,8 @@ try {
 	]);
 	const archive = await readFile(join(temporary, "source.tgz"));
 	const digest = createHash("sha256").update(archive).digest("hex");
-	host("bun", ["run", "--cwd", "packages/pi-sandbox", "build"]);
-	const { run } = await import("../packages/pi-sandbox/src/client.ts");
+	host("bun", ["run", "--cwd", "pi/extensions/sandbox", "build"]);
+	const { run } = await import("../pi/extensions/sandbox/src/client.ts");
 	const call = (action) => run({ name, ...action }, root);
 	const execute = async (cmd) => {
 		let result = await call({ action: "exec", cmd, timeoutMs: 60000 });
@@ -200,10 +200,10 @@ tar -xzf archive.tgz
 rm archive.b64 archive.tgz ${quote(`${home}/chunk`)}
 mkdir .install-tmp
 TMPDIR="$PWD/.install-tmp" npm run install:ci
-bun run --cwd packages/pi-codex-conversion build
-bun run --cwd packages/pi-codex-provider build
-bun run --cwd packages/pi-agent-comms build
-bun run --cwd packages/pi-sandbox build
+bun run --cwd pi/extensions/codex-conversion build
+bun run --cwd pi/extensions/codex-provider build
+bun run --cwd pi/extensions/agent-comms build
+bun run --cwd pi/extensions/sandbox build
 rm -rf .install-tmp
 `);
 	await call({
@@ -224,11 +224,11 @@ rm -rf .install-tmp
 	await execute(`mkdir -p ${quote(`${home}/agent`)}`);
 	const settings = `${home}/agent/settings.json`;
 	const packages = [
-		"pi-codex-conversion",
-		"pi-codex-provider",
-		"pi-shepherdr",
-		"pi-agent-comms",
-	].map((p) => `${home}/current/packages/${p}`);
+		"codex-conversion",
+		"codex-provider",
+		"shepherdr",
+		"agent-comms",
+	].map((p) => `${home}/current/pi/extensions/${p}`);
 	await execute(
 		`python3 -c ${quote(`import json,pathlib
 p=pathlib.Path(${JSON.stringify(settings)})

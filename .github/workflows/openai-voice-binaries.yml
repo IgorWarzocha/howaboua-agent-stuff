@@ -5,9 +5,9 @@ on:
   push:
     branches-ignore: [main]
     paths:
-      - 'packages/pi-live-voice/src/providers/openai/rust/**'
-      - 'packages/pi-live-voice/scripts/build-openai-voice-helper.mjs'
-      - '!packages/pi-live-voice/src/providers/openai/rust/**/*.md'
+      - 'pi/extensions/live-voice/src/providers/openai/rust/**'
+      - 'pi/extensions/live-voice/scripts/build-openai-voice-helper.mjs'
+      - '!pi/extensions/live-voice/src/providers/openai/rust/**/*.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,6 +19,9 @@ permissions:
 jobs:
   build:
     name: ${{ matrix.platform_arch }}
+    # A fork would commit binaries to the contributor's branch.
+    if: ${{ !github.event.repository.fork }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -47,13 +50,13 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           target: ${{ matrix.rust_target }}
-          cache-workspaces: packages/pi-live-voice/src/providers/openai/rust
+          cache-workspaces: pi/extensions/live-voice/src/providers/openai/rust
           cache-key: ${{ matrix.platform_arch }}
       - name: Install Linux audio headers
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Build OpenAI voice helper
-        working-directory: packages/pi-live-voice
+        working-directory: pi/extensions/live-voice
         shell: bash
         env:
           CMAKE_POLICY_VERSION_MINIMUM: '3.5'
@@ -66,7 +69,7 @@ jobs:
         shell: bash
         run: |
           for platform in ${{ matrix.platforms || matrix.platform_arch }}; do
-            src="packages/pi-live-voice/src/providers/openai/bin/$platform"
+            src="pi/extensions/live-voice/src/providers/openai/bin/$platform"
             mkdir -p "voice-artifact/$platform"
             cp "$src/pi-codex-voice${{ runner.os == 'Windows' && '.exe' || '' }}" "voice-artifact/$platform/"
           done
@@ -79,6 +82,7 @@ jobs:
   bundle:
     name: Commit bundled binaries
     needs: build
+    timeout-minutes: 10
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -90,7 +94,7 @@ jobs:
         with:
           pattern: openai-voice-*
           merge-multiple: true
-          path: packages/pi-live-voice/src/providers/openai/bin
+          path: pi/extensions/live-voice/src/providers/openai/bin
       - name: Commit bundled binaries
         env:
           BUILT_SHA: ${{ github.sha }}
@@ -101,14 +105,14 @@ jobs:
               echo "::error::Branch history changed during the voice build; rerun on the current head."
               exit 1
             fi
-            if ! git diff --quiet "$BUILT_SHA" "$1" -- packages/pi-live-voice/src/providers/openai/rust packages/pi-live-voice/scripts/build-openai-voice-helper.mjs; then
+            if ! git diff --quiet "$BUILT_SHA" "$1" -- pi/extensions/live-voice/src/providers/openai/rust pi/extensions/live-voice/scripts/build-openai-voice-helper.mjs; then
               echo "::error::Voice helper sources changed during the build; refusing to bundle stale binaries."
               exit 1
             fi
           }
           check_fresh HEAD
-          find packages/pi-live-voice/src/providers/openai/bin -type f -name pi-codex-voice -exec chmod 755 {} +
-          git add packages/pi-live-voice/src/providers/openai/bin
+          find pi/extensions/live-voice/src/providers/openai/bin -type f -name pi-codex-voice -exec chmod 755 {} +
+          git add pi/extensions/live-voice/src/providers/openai/bin
           if git diff --cached --quiet; then
             echo "No bundled binary changes."
             exit 0

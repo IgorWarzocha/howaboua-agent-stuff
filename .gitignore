@@ -2,7 +2,7 @@ node_modules
 .DS_Store
 *.tgz
 .afreet/
-pulses/
+/pulses/
 vault/
 /memory/
 .pi/*
@@ -12,3 +12,25 @@ vault/
 !.pi/prompts/**
 !.pi/codex-conversion-custom-tools/
 !.pi/codex-conversion-custom-tools/**
+
+# Generated from shared/<extension>. Live Voice has its own authored modules.
+/pi/extensions/agent-comms/src/shared/
+/pi/extensions/ask/src/shared/
+/pi/extensions/better-skills-tool/src/shared/
+/pi/extensions/browser/src/shared/
+/pi/extensions/chatgpt-sites/src/shared/
+/pi/extensions/codex-conversion/src/shared/
+/pi/extensions/codex-guardian/src/shared/
+/pi/extensions/codex-imagegen/src/shared/
+/pi/extensions/codex-provider/src/shared/
+/pi/extensions/codex-web-run/src/shared/
+/pi/extensions/github-watch/src/shared/
+/pi/extensions/google-interactions-provider-beta/src/shared/
+/pi/extensions/grok-tools/src/shared/
+/pi/extensions/mcp/src/shared/
+/pi/extensions/reactions/src/shared/
+/pi/extensions/subdir-agents/src/shared/
+/pi/extensions/suggestions/src/shared/
+/pi/extensions/codex-wire/src/shared/
+/mcp/comms/core/src/shared/
+.claude/settings.local.json

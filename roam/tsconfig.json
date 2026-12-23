@@ -1,0 +1,19 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"allowImportingTsExtensions": true,
+		"paths": {
+			"@howaboua/pi-codex-wire/audio": [
+				"../pi/extensions/codex-wire/src/audio.ts"
+			],
+			"ws": [
+				"../pi/extensions/codex-provider/node_modules/@types/ws/index.d.ts"
+			],
+			"https-proxy-agent": [
+				"../pi/extensions/codex-provider/node_modules/https-proxy-agent/dist/index.d.ts"
+			]
+		},
+		"rootDirs": ["../shared", "../shared/codex-provider"]
+	},
+	"include": ["scripts/**/*.ts"]
+}

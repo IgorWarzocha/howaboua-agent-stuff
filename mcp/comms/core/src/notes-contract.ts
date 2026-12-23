@@ -6,6 +6,7 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/pi-schema";
+import { actionHelp, NOTES_CONTRACT } from "./shared/actions.ts";
 
 export const NOTES_ACTIONS = [
 	"list",
@@ -47,32 +48,14 @@ const Request = obj(
 export type NotesParams = Static<typeof Request>;
 export type NotesAction = NotesParams["action"];
 
-const fields: Record<NotesAction, readonly string[]> = {
-	list: ["agent", "cursor"],
-	read: ["path", "agent", "cursor"],
-	search: ["query", "agent", "cursor"],
-	write: ["path", "content"],
-	append: ["path", "content"],
-	delete: ["path"],
-};
-
-const requiredFields: Partial<Record<NotesAction, readonly string[]>> = {
-	read: ["path"],
-	search: ["query"],
-	write: ["path", "content"],
-	append: ["path", "content"],
-	delete: ["path"],
-};
+const fields: Record<NotesAction, readonly string[]> = NOTES_CONTRACT.fields;
+const requiredFields: Partial<Record<NotesAction, readonly string[]>> =
+	NOTES_CONTRACT.required;
 
 const requestValidator = compile(Request);
 
 export function notesActionHelp(action: NotesAction): string {
-	return fields[action]
-		.map(
-			(field) =>
-				`${field}${requiredFields[action]?.includes(field) ? "" : "?"}`,
-		)
-		.join(" ");
+	return actionHelp(NOTES_CONTRACT, action);
 }
 
 export function parseNotesRequest(
@@ -127,10 +110,10 @@ export const notesHelp = {
 	),
 	rules: {
 		ownership:
-			"write, append, delete target own namespace. Omit leading / or pass your /<session>/notes/<path>.",
-		read: "Whole note. Pass /<agent>/notes/<path> or relative path + agent?. has_more → next_cursor.",
+			"write, append, delete→own namespace only. Relative path or /<session>/notes/<path>",
+		read: "Whole note. /<agent>/notes/<path> or relative path + optional agent. has_more→pass next_cursor",
 		list_search:
-			'Omit agent → all readable. agent="me" or "/<id>" filters. search is case-insensitive.',
+			'Omit agent→all readable. Filter: agent="me" or "/<id>". Case-insensitive search',
 	},
 };
 

@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
 import { bundleExcludedPackages } from "./aggregate-package-policy.mjs";
 import { promotePendingChangesets } from "./pending-changesets.mjs";
+import { labels, parseNote, renderNote } from "./release-note-groups.mjs";
 
 const root = process.cwd();
 const changesetDir = join(root, ".changeset");
@@ -29,43 +30,41 @@ function readJson(path) {
 	return JSON.parse(readFileSync(path, "utf8"));
 }
 
-function bundleVersionBase(path, version) {
-	if (process.env.AGGREGATE_BASE) return process.env.AGGREGATE_BASE;
-	// Keep removals pending until versioning records them, even across other
-	// merges. A publish tag would still be absent on the first run after versioning.
-	const base = execFileSync(
-		"git",
-		[
+function git(...args) {
+	return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+}
+
+function previousBundle(dir, path, version) {
+	const paths = [path, `packages/pi-${dir}/package.json`];
+	// A move can look like another version introduction. Use the first one
+	// across both layouts so pending removals survive until versioning.
+	const base =
+		process.env.AGGREGATE_BASE ||
+		git(
 			"log",
 			"--first-parent",
-			"-1",
+			"--reverse",
 			"--format=%H",
 			"-S",
 			`"version": ${JSON.stringify(version)}`,
 			"HEAD",
 			"--",
-			path,
-		],
-		{ cwd: root, encoding: "utf8" },
-	).trim();
+			...paths,
+		).split("\n")[0];
 	if (!base) throw new Error(`Cannot find the version commit for ${path}`);
-	return base;
+	const manifest = git("ls-tree", "--name-only", base, "--", ...paths);
+	if (!manifest) throw new Error(`Cannot find ${path} at ${base}`);
+	return JSON.parse(git("show", `${base}:${manifest}`));
 }
 
 function removedBundledPackageChanges(publishedNames) {
 	return [
-		["pi-extensions", "extension"],
-		["pi-skills", "skill"],
+		["extensions", "extension"],
+		["skills", "skill"],
 	].flatMap(([dir, kind]) => {
-		const path = `packages/${dir}/package.json`;
+		const path = `pi/bundles/${dir}/package.json`;
 		const current = readJson(join(root, path));
-		const base = bundleVersionBase(path, current.version);
-		const previous = JSON.parse(
-			execFileSync("git", ["show", `${base}:${path}`], {
-				cwd: root,
-				encoding: "utf8",
-			}),
-		);
+		const previous = previousBundle(dir, path, current.version);
 		return Object.keys(previous.dependencies ?? {})
 			.filter(
 				(name) =>
@@ -74,8 +73,8 @@ function removedBundledPackageChanges(publishedNames) {
 			.map((name) => ({
 				name,
 				body: publishedNames.has(name)
-					? `No longer bundled. Install separately with \`pi install npm:${name}\``
-					: `Remove retired bundled ${kind}`,
+					? `**BREAKING**\n\n- No longer in this bundle. Install it with \`pi install npm:${name}\` to keep it.`
+					: `**BREAKING**\n\n- This ${kind} is retired and no longer in the bundle.`,
 				kind,
 			}));
 	});
@@ -90,22 +89,40 @@ function parseChangeset(text) {
 	return { packages, body: match[2].trim() };
 }
 
-function formatBundledChange({ name, body }) {
-	const label = `- **${name}**`;
-	if (!body) return `${label}: Updated bundled package.`;
-	if (!body.includes("\n") && !body.startsWith("- "))
-		return `${label}: ${/[.!?]$/.test(body) ? body : `${body}.`}`;
-	const nested = body
+const indent = (text) =>
+	text
 		.split("\n")
 		.map((line) => (line ? `  ${line}` : ""))
 		.join("\n");
-	return `${label}:\n\n${nested}`;
+
+/** Every package's breaking changes first, then what's new, then fixes. */
+function bundledNote(includedChanges) {
+	const notes = includedChanges.map(({ name, body }) => ({
+		name,
+		...parseNote(body),
+	}));
+	const groups = Object.fromEntries(
+		labels.map((label) => [
+			label,
+			notes
+				.filter(({ groups }) => groups[label].length > 0)
+				.map(({ name, groups }) =>
+					groups[label].length === 1
+						? `**${name}**: ${groups[label][0]}`
+						: `**${name}**:\n${indent(groups[label].map((item) => `- ${item}`).join("\n"))}`,
+				),
+		]),
+	);
+	const other = notes
+		.filter(({ other }) => other)
+		.map(({ name, other }) => `- **${name}**:\n\n${indent(other)}`)
+		.join("\n");
+	return renderNote({ groups, other });
 }
 
 function writeAggregateChangeset(filename, packages, includedChanges) {
 	const frontmatter = packages.map((name) => `"${name}": patch`).join("\n");
-	const bullets = includedChanges.map(formatBundledChange).join("\n");
-	const content = `---\n${frontmatter}\n---\n\nBundled updates:\n\n${bullets}\n`;
+	const content = `---\n${frontmatter}\n---\n\n${bundledNote(includedChanges)}\n`;
 	writeFileSync(join(changesetDir, filename), content);
 	console.log(`Wrote ${filename} for ${packages.join(", ")}.`);
 }

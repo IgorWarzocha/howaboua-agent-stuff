@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.sites",
+	"version": "0.0.0",
+	"title": "ChatGPT Sites",
+	"description": "Manage and deploy ChatGPT Sites from local Git projects.",
+	"icon": "layers",
+	"requires": ["pi.harness", "pi.sessions", "pi.providers"]
+}

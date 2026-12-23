@@ -9,7 +9,7 @@ profile="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/shepherdr/profiles/sandbox-revi
 mkdir -p "$profile"
 cp docs/e2e-sandboxing-test-procedure/assets/sandbox-reviewer/profile.example.json "$profile/profile.json"
 cp docs/e2e-sandboxing-test-procedure/assets/sandbox-reviewer/prompt.md "$profile/prompt.md"
-cp packages/pi-shepherdr/profiles/reviewer/prepare.mjs "$profile/prepare.mjs"
+cp pi/extensions/shepherdr/profiles/reviewer/prepare.mjs "$profile/prepare.mjs"
 ```
 
 Replace `PROVIDER/MODEL` in `profile.json` with an available reviewer model and choose a supported thinking level. Reload Pi to discover the profile.
@@ -18,4 +18,4 @@ The preparation module is the repository's existing reviewer helper. It supplies
 
 Ask the agent to spawn `sandbox-reviewer` with the checkout as `cwd`, the intended `base` and the workflows to exercise as its task. The profile is asynchronous. Its prompt keeps the reviewer on guest testing while the parent owns source fixes.
 
-Profile discovery and configuration are documented in [Shepherdr](../../../../packages/pi-shepherdr/README.md).
+Profile discovery and configuration are documented in [Shepherdr](../../../../pi/extensions/shepherdr/README.md).

@@ -18,7 +18,7 @@ import type {
 	ThreadStatus,
 } from "./archive-contract.ts";
 import { ClosureQueue } from "./closure-queue.ts";
-import { minuteTimestamp } from "./timestamps.ts";
+import { minuteTimestamp } from "./shared/timestamps.ts";
 
 export type {
 	BoardDetail,

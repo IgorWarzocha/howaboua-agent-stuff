@@ -1,0 +1,3 @@
+- `shared/suggestions` owns wording, excerpts, parsing and the replay rule for both hosts. Suggest next steps, not user imitations.
+- A repeat must stay byte-identical up to the reply: same model, reasoning and session ID. Only Codex takes another reasoning level as an update without losing its cache.
+- Replies name the general provider, not the Thing `Models` knows. Read the model from `AgentDoc`.

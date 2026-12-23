@@ -1,8 +1,8 @@
 # Deferred release notes
 
-Keep changesets here when a package change can wait for its next release. These notes do not trigger publication on their own. Use the normal Changesets format with one package per file.
+Keep changesets here when a package change can wait for its next release. These notes do not trigger publication on their own. Use the normal Changesets format with one package per file and the BREAKING, FEATURES and FIXES labels.
 
-`bun changeset -- --pending "summary"` creates pending patch notes for changed packages. `bun changeset -- "summary"` creates active patch notes. Both skip packages already covered by notes added or updated in the current diff against `origin/main`, or `CHANGED_BASE` when set.
+`bun changeset -- --pending --fix "summary"` creates pending patch notes for changed packages. `bun changeset -- --fix "summary"` creates active patch notes. Both skip packages already covered by notes added or updated in the current diff against `origin/main`, or `CHANGED_BASE` when set.
 
 Notes inherited unchanged from the base do not cover new work. The default command creates an active note for a new change even when that package has older pending notes. With `--pending`, the new summary is appended to the existing pending note instead. The pre-push check also requires a note added or updated in the branch diff.
 

@@ -1,0 +1,6 @@
+- Own call setup, wire parsing, turn tracking and handoff framing. Codex `turn-events.ts` and public `public-turns.ts` separate, no wire translation. Emit typed turns/callbacks, no Pi mutation or card queue.
+- `turn.done` closes output; don't wait to append final speakable context. Pi progress via session speakable context extends speech; final reply/unsent tail stays with delegation.
+- VAD/interruption here, not manual dictation. `playback.ts` owns spoken-interruption generations; typed input never changes speaker suppression. Quiet turns accept audio before captions.
+- Request-local waits only. Tools, agent, compaction, prewarm and settlement never block independent speech.
+- Public Realtime owns native `end_call` and farewell playback. Codex Live and GPT Live API do not infer hangup from transcript text. Graceful close finishes accepted input; explicit Stop cancels.
+- GPT Live API uses timestamped transcript intervals, not Codex turn IDs. Keep the caption grace period. A fragment belongs to the interval containing its start, including boundary overlaps. Do not replay earlier handled speech.
