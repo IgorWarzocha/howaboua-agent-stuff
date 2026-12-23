@@ -35,5 +35,6 @@ Servers in this Pi's own `mcp.json` are read too (`pi-roam paths` shows its fold
 - A server's prompts aren't offered yet.
 - `mcp.json` files in a project (`.pi/mcp.json`) or on a session's machine (`~/.config/pi/mcp.json`) aren't read yet.
 - With `pi.mcp` off, Radius's MCP server is off too.
+- Device policy applies under the name `howaboua.mcp.server`, with the same `allow` and `deny` rules as `pi.mcp.server`. Rules for `pi.mcp.server` don't cover these servers.
 
 With [PCC](../codex-conversion/) installed, agents get `mcp_skills`, `mcp_events` and `mcp_tasks` under the same names as in the terminal extension [Pi MCP](../../../pi/extensions/mcp/).

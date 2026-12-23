@@ -18,8 +18,7 @@ Compare the active code paths, not just the settings screens. For each differenc
 - [ ] **GitHub Watch:** check live transient failures, resuming paused watches, notice delivery and concurrent feedback without duplicate wakes.
 
 - [ ] **MCP:** it replaces the built-in `pi.mcp`, which people turn off. Try it with a real server that signs in from an HTTPS page, and with PCC in Code and Notebook. Still missing compared with the built-in one:
-  - `mcp.json` in a project and on a session's machine. Those servers run where the session works, so tasks, events, skills and apps need a way to reach them there.
-  - Device policy can't restrict which servers these reach.
+  - **Before the first release:** `mcp.json` in a project and on a session's machine, whose servers run where the session works. Keep the connection on Pi's server so tasks, events, skills and apps work as they do now. Web addresses go through `machineFetch`. Only the session's worker can start a program there (`MachineProcesses`), so it passes the program's input and output on.
   - Headers and environment variables for a server. The built-in one lacks them too, but the terminal has them.
   - Servers' prompts. The terminal has them as commands.
   - Bringing over servers made with the built-in plugin.

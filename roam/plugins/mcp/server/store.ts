@@ -20,10 +20,22 @@ import {
 	bool,
 	int,
 } from "@earendil-works/pi-roam/v1";
-import { configFile, staleConfig } from "@earendil-works/pi-roam/v1/server";
-import { McpServerId, McpTransport, Owner } from "../contract.ts";
+import {
+	configFile,
+	policyRefusal,
+	staleConfig,
+	ThingBlocks,
+} from "@earendil-works/pi-roam/v1/server";
+import {
+	McpServerId,
+	McpServerKind,
+	McpTransport,
+	Owner,
+} from "../contract.ts";
 import { mcpPlugin, type RoamFacetHost } from "../plugin.ts";
+import { JudgedWrites, type Writer } from "./judged-writes.ts";
 import { McpFile } from "./mcp-json.ts";
+import { blockOf } from "./runs.ts";
 
 export const StoredSubscription = obj({
 	id: str(),
@@ -81,15 +93,21 @@ export const McpStore = mcpPlugin.local("store", {
 		servers: keyed(Stored),
 		/** Servers with subscriptions, which stay connected without anyone looking. */
 		subscribed: arr(McpServerId),
-		/** Another address drops the sign-in and what was approved or subscribed to there. */
+		/** Saves a server that is being made. */
+		make: method(obj({ server: McpServerId, transport: McpTransport })),
+		/**
+		 * Another address drops the sign-in and what was approved or subscribed to there. `generation` is the state of
+		 * mcp.json the change comes from: it is refused once the file says something newer.
+		 */
 		setTransport: method(
 			obj({
 				server: McpServerId,
 				transport: McpTransport,
-				/** The state of mcp.json it comes from. Refused once the file says something newer. */
 				generation: opt(int({ min: 1 })),
 			}),
 		),
+		/** Opens a server again whose last change never finished. */
+		recover: method(obj({ server: McpServerId })),
 		setAlias: method(obj({ server: McpServerId, alias: str() })),
 		/** False when the server moved from `url` meanwhile. */
 		setToken: method(
@@ -128,6 +146,11 @@ export function serveStore(host: RoamFacetHost): void {
 	host.serve(McpStore, (_params, self) => {
 		const servers = self.document(Servers);
 		const file = configFile(self, McpFile);
+		const writes = new JudgedWrites(
+			self,
+			async (server, context) =>
+				(await servers.get(server, context))?.transport ?? null,
+		);
 		const subscribed = self.writable<McpServerId[]>([]);
 		const count = async (server: McpServerId, ctx: Context) => {
 			const some =
@@ -150,20 +173,51 @@ export function serveStore(host: RoamFacetHost): void {
 		return {
 			servers,
 			subscribed: self.derive([subscribed], ([value]) => value),
+			make: async ({ server, transport }, ctx) => {
+				await servers.change(
+					server,
+					(draft) => {
+						draft.transport = transport;
+					},
+					ctx,
+				);
+				return null;
+			},
 			setTransport: async ({ generation, server, transport }, ctx) => {
-				await self.tx(async (tx) => {
-					const draft = await tx.draft(servers, server);
-					tx.check(() => {
-						if (generation !== undefined && !file.current(generation))
-							throw staleConfig(McpFile.name);
-					});
-					if (sameAddress(draft.transport, transport)) return;
-					retire(draft);
-					draft.skills = {};
-					draft.subscriptions = [];
-					draft.transport = transport;
-				}, ctx);
+				const writer: Writer =
+					generation === undefined
+						? { kind: "caller" }
+						: {
+								kind: "keeper",
+								keeper: mcpPlugin.name,
+								file: McpFile.name,
+								generation,
+							};
+				await writes.change(
+					server,
+					transport,
+					writer,
+					(check) =>
+						self.tx(async (tx) => {
+							const draft = await tx.draft(servers, server);
+							tx.check(() => {
+								if (generation !== undefined && !file.current(generation))
+									throw staleConfig(McpFile.name);
+								check();
+							});
+							if (sameAddress(draft.transport, transport)) return;
+							retire(draft);
+							draft.skills = {};
+							draft.subscriptions = [];
+							draft.transport = transport;
+						}, ctx),
+					ctx,
+				);
 				await count(server, ctx);
+				return null;
+			},
+			recover: async ({ server }, ctx) => {
+				await writes.recover(server, ctx);
 				return null;
 			},
 			setAlias: async ({ alias, server }, ctx) => {
@@ -177,19 +231,23 @@ export function serveStore(host: RoamFacetHost): void {
 				return null;
 			},
 			setToken: async ({ server, token, url }, ctx) => {
-				let selected = false;
-				await servers.change(
-					server,
-					(draft) => {
-						selected =
-							draft.transport?.kind === "http" && draft.transport.url === url;
-						if (!selected) return;
-						retire(draft);
-						draft.token = token;
-					},
-					ctx,
-				);
-				return selected;
+				const blocks = await ctx.get(ThingBlocks, {
+					thing: server,
+					kind: McpServerKind.name,
+				});
+				return self.tx(async (tx) => {
+					const draft = await tx.draft(servers, server);
+					if (draft.transport?.kind !== "http" || draft.transport.url !== url)
+						return false;
+					tx.check(() => {
+						const block = blockOf(blocks.judged.value, { kind: "http", url });
+						if (block !== undefined)
+							throw policyRefusal(McpServerKind.name, block);
+					});
+					retire(draft);
+					draft.token = token;
+					return true;
+				}, ctx);
 			},
 			dropToken: async ({ server }, ctx) => {
 				await servers.change(server, retire, ctx);

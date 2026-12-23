@@ -9,15 +9,21 @@ import {
 	reportError,
 	type Static,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import {
+	blockMessage,
+	policyRefusal,
+	ServerRuntime,
+	ThingBlocks,
+} from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import type {
-	McpAppNotes,
-	McpSkill,
-	McpStatus,
-	McpTool,
-	Owner,
+import {
+	type McpAppNotes,
+	McpServerKind,
+	type McpSkill,
+	type McpStatus,
+	type McpTool,
+	type Owner,
 } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { mcpPlugin, type RoamFacetHost } from "../plugin.ts";
@@ -41,6 +47,7 @@ import { signedInProvider } from "./credential.ts";
 import { EventDelivery } from "./event-delivery.ts";
 import { McpLink } from "./link-contract.ts";
 import { LiveCalls } from "./live-calls.ts";
+import { blockOf } from "./runs.ts";
 import { skillEntry, skillFile } from "./skill-files.ts";
 import { McpStore, type StoredServer } from "./store.ts";
 
@@ -108,6 +115,10 @@ export function serveLink(host: RoamFacetHost): void {
 		const store = self.get(McpStore, {});
 		const secrets = self.get(Secrets, {});
 		const runtime = self.registry(ServerRuntime);
+		const { judged } = self.get(ThingBlocks, {
+			thing: server,
+			kind: McpServerKind.name,
+		});
 		const status = self.writable<McpStatus>({
 			kind: "connecting",
 			problem: null,
@@ -124,6 +135,9 @@ export function serveLink(host: RoamFacetHost): void {
 
 		const label = () => stored?.alias || "The server";
 		const connected = (): McpConnection => {
+			const block =
+				stored?.transport && blockOf(judged.value, stored.transport);
+			if (block) throw policyRefusal(McpServerKind.name, block);
 			if (connection && !connection.closed.aborted) return connection;
 			throw invalid("args", `mcp: server ${server} is not connected`, {
 				message: messages.message("notConnected"),
@@ -173,6 +187,10 @@ export function serveLink(host: RoamFacetHost): void {
 		const connector = new Connector({
 			target: () => stored?.transport ?? null,
 			label,
+			blocked: (target) => {
+				const block = blockOf(judged.value, target);
+				return block && { message: blockMessage(block), details: block.reason };
+			},
 			home: () => runtime.value.home,
 			signIn: (url, onChallenge) =>
 				stored?.token
@@ -219,6 +237,14 @@ export function serveLink(host: RoamFacetHost): void {
 			}
 			if (moved || before?.token !== value.token) connector.restart();
 			else followEvents();
+		});
+		self.on(judged, () => {
+			const blocked = stored?.transport
+				? blockOf(judged.value, stored.transport)
+				: undefined;
+			// Ends what policy no longer allows, and tries again what it allows now.
+			if (blocked ? connection : status.value.kind === "failed")
+				connector.restart();
 		});
 		self.onLive(async (context) => {
 			live = context;

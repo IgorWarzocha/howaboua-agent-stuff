@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import {
 	type Context,
+	type Problem,
 	untilAborted,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
@@ -25,6 +26,8 @@ const MAX_PAUSE_MS = 60_000;
 export interface ConnectParts {
 	readonly target: () => McpTransport | null;
 	readonly label: () => string;
+	/** Why device policy keeps it from running now, if it does. */
+	readonly blocked: (target: McpTransport) => Problem | undefined;
 	readonly home: () => string;
 	/** The kept sign-in for an address; undefined without one. */
 	readonly signIn: (
@@ -86,9 +89,16 @@ export class Connector {
 		context: Context,
 		signal: AbortSignal,
 	): Promise<Extract<McpStatus, { kind: "failed" }> | undefined> {
-		const { ask, home, label, onClose, onOpen, setStatus } = this.#parts;
+		const { ask, blocked, home, label, onClose, onOpen, setStatus } =
+			this.#parts;
 		const target = this.#parts.target();
 		if (!target) {
+			await untilAborted(context);
+			return undefined;
+		}
+		const problem = blocked(target);
+		if (problem) {
+			setStatus({ kind: "failed", problem });
 			await untilAborted(context);
 			return undefined;
 		}

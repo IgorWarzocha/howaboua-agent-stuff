@@ -29,6 +29,7 @@ import { serveLink } from "./server/link.ts";
 import { McpFile } from "./server/mcp-json.ts";
 import { keepMcpJson } from "./server/mcp-json-keeper.ts";
 import { placed } from "./server/placement.ts";
+import { McpPrepared, runsOf } from "./server/runs.ts";
 import { mcpSignInFlow } from "./server/sign-in-flow.ts";
 import { dropSignIn, keepSignIn, removeRetired } from "./server/sign-in.ts";
 import { McpStore, serveStore } from "./server/store.ts";
@@ -56,6 +57,20 @@ export default defineFacet((host, facet) => {
 		await (await ctx.get(McpStore, {})).removeSession({ session }, ctx);
 	});
 	thingServer(host, McpServerKind, {
+		policy: {
+			restrict: {
+				runs: {
+					prepared: McpPrepared,
+					prepare: async ({ transport }, { by, workspace }, ctx) => ({
+						transport: await placed(transport, workspace, callerOf(by), ctx),
+					}),
+					runsOf: ({ transport }) => runsOf(transport),
+					recover: async (server, ctx) => {
+						await (await ctx.get(McpStore, {})).recover({ server }, ctx);
+					},
+				},
+			},
+		},
 		implement: ({ caller, self, thing: server, workspace }) => {
 			const store = self.get(McpStore, {});
 			const link = self.get(McpLink, { server });
@@ -142,21 +157,10 @@ export default defineFacet((host, facet) => {
 				noteFromApp: (args, ctx) => link.noteFromApp(args, ctx),
 			};
 		},
-		making: async ({ by, input, thing: server, workspace }, ctx) => {
-			await (
-				await ctx.get(McpStore, {})
-			).setTransport(
-				{
-					server,
-					transport: await placed(
-						input.transport,
-						workspace,
-						callerOf(by),
-						ctx,
-					),
-				},
-				ctx,
-			);
+		making: async ({ prepared, thing: server }, ctx) => {
+			if (!prepared) throw new Error("mcp: a server is made without its place");
+			const store = await ctx.get(McpStore, {});
+			await store.make({ server, transport: prepared.transport }, ctx);
 		},
 		deleted: async (server, ctx) => {
 			await (await ctx.get(McpStore, {})).clear({ server }, ctx);
