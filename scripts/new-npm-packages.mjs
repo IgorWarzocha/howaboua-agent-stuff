@@ -35,6 +35,10 @@ function publisher(name) {
 	throw new Error(`Could not look up ${name} on npm:\n${view.stderr}`);
 }
 
+/** npm keeps one trusted publisher per package and rejects a second. */
+const isTrusted = (name) =>
+	/"file": "release\.yml"/.test(npm(["trust", "list", name, "--json"]).stdout);
+
 const packages = listWorkspaceDirs(process.cwd())
 	.map((dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")))
 	.filter((pkg) => pkg.name && !pkg.private)
@@ -102,27 +106,29 @@ if (step === "publish")
 		}
 	});
 else
-	await each(
-		untrusted,
-		(pkg) =>
-			npm(
-				[
-					"trust",
-					"github",
-					pkg.name,
-					"--repo",
-					"IgorWarzocha/howaboua-agent-stuff",
-					"--file",
-					"release.yml",
-					"--env",
-					"npm-release",
-					"--allow-publish",
-					"--yes",
-					...(dryRun ? ["--dry-run"] : []),
-				],
-				{ stdio: "inherit" },
-			).status,
-	);
+	await each(untrusted, (pkg) => {
+		if (isTrusted(pkg.name)) {
+			console.log("Already set up.");
+			return 0;
+		}
+		return npm(
+			[
+				"trust",
+				"github",
+				pkg.name,
+				"--repo",
+				"IgorWarzocha/howaboua-agent-stuff",
+				"--file",
+				"release.yml",
+				"--env",
+				"npm-release",
+				"--allow-publish",
+				"--yes",
+				...(dryRun ? ["--dry-run"] : []),
+			],
+			{ stdio: "inherit" },
+		).status;
+	});
 
 if (failed.length) {
 	console.error(`\nFailed:\n${failed.map((name) => "  " + name).join("\n")}`);
