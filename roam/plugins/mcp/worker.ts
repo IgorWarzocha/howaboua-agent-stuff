@@ -41,7 +41,12 @@ import { eventsTool } from "./worker/events-tool.ts";
 import { KIND_TOOLS } from "./worker/kind-tools.ts";
 import { resourcesTool } from "./worker/resources-tool.ts";
 import { namespaceOf, serverTools } from "./worker/server-tools.ts";
-import { type HeldServer, refKey, serversOf } from "./worker/servers.ts";
+import {
+	type HeldServer,
+	localServers,
+	refKey,
+	serversOf,
+} from "./worker/servers.ts";
 import { skillsTool } from "./worker/skills-tool.ts";
 import { TaskRun } from "./worker/task-run.ts";
 import { tasksTool } from "./worker/tasks-tool.ts";
@@ -81,17 +86,16 @@ export default defineFacet((host, self) => {
 						const conversation = conversationKey(api.conversationId);
 						const noteKey = (ref: HeldServer["ref"]) =>
 							JSON.stringify([conversation, refKey(ref)]);
-						const local = await Promise.all(
-							servers.map((server) =>
-								server.here(api.conversationId, context).catch(() => undefined),
-							),
+						const local = await localServers(
+							servers,
+							api.conversationId,
+							context,
 						);
 						context.abortSignal?.throwIfAborted();
 						const telling = local.filter(
-							(server): server is HeldServer =>
-								server !== undefined &&
+							(server) =>
 								server.use.appNotes.value !==
-									(taken.get(noteKey(server.ref)) ?? 0),
+								(taken.get(noteKey(server.ref)) ?? 0),
 						);
 						if (telling.length === 0 || !open || open.closing || !session)
 							return;
@@ -133,7 +137,9 @@ export default defineFacet((host, self) => {
 		const followed: NativeWatchable<unknown>[] = servers.flatMap(
 			({ follow, use }) => [
 				...follow,
+				use.tools,
 				use.inputSchemas,
+				use.outputSchemas,
 				use.instructions,
 				use.offers,
 				use.skills,

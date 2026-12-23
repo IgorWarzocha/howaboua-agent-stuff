@@ -8,6 +8,7 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -43,11 +44,15 @@ export interface HeldServer {
 	/** The server's part of its tools' names, unique among those held. */
 	readonly part: string;
 	readonly use: Use;
+	readonly isHere?: (
+		conversation: ConversationId,
+		context: Context,
+	) => Promise<boolean>;
 	/** What its names and tools depend on. */
 	readonly follow: readonly NativeWatchable<unknown>[];
 	/** The server to call now. Throws once the agent no longer has it. */
 	readonly live: (context: Context) => Promise<Use>;
-	/** The one of this name where a conversation works. */
+	/** Checks that the conversation can use this exact connection. */
 	readonly here: (
 		conversation: ConversationId,
 		context: Context,
@@ -56,15 +61,16 @@ export interface HeldServer {
 
 /** A server of an mcp.json file, before it has its name. */
 export type Unnamed = Omit<HeldServer, "part" | "here"> & {
-	readonly here: (
+	readonly location: Location;
+	readonly isHere: (
 		conversation: ConversationId,
 		context: Context,
-	) => Promise<Unnamed>;
+	) => Promise<boolean>;
 };
 
 const MAX_PART = 30;
 
-export function namePart(name: string): string {
+function namePart(name: string): string {
 	const part = name
 		.replace(/[^A-Za-z0-9]+/g, "_")
 		.replace(/^_|_$/g, "")
@@ -124,26 +130,47 @@ export function serversOf(
 		};
 		return server;
 	});
-	const free = files.filter(({ name }) => !taken.has(namePart(name)));
-	for (const { name } of free) taken.add(namePart(name));
-	return [
-		...made,
-		...files.map((file): HeldServer => {
-			const plain = namePart(file.name);
-			const part = free.includes(file)
-				? plain
-				: hashed(plain, `file:${plain}`, taken);
-			return named(file, part);
-		}),
-	];
+	// Tool registrations are session-wide. Never pair one folder's schema with another folder's connection.
+	const groups = Map.groupBy(files, ({ name }) => namePart(name));
+	const reserved = new Set(taken);
+	for (const plain of groups.keys()) taken.add(plain);
+	const configured = files.map((file): HeldServer => {
+		const plain = namePart(file.name);
+		const shared = groups.get(plain)?.length !== 1;
+		const part = shared
+			? hashed(plain, refKey(file.ref), taken)
+			: reserved.has(plain)
+				? hashed(plain, `file:${plain}`, taken)
+				: plain;
+		const { folder, machine } = file.location;
+		const server: HeldServer = {
+			...file,
+			name: shared ? `${file.name} (${folder} on ${machine})` : file.name,
+			part,
+			here: async (conversation, context) => {
+				if (await file.isHere(conversation, context)) return server;
+				throw forbidden(`mcp: ${part} is not available where you work`);
+			},
+		};
+		return server;
+	});
+	return [...made, ...configured];
 }
 
-const named = (file: Unnamed, part: string): HeldServer => ({
-	...file,
-	part,
-	here: async (conversation, context) =>
-		named(await file.here(conversation, context), part),
-});
+export async function localServers(
+	servers: readonly HeldServer[],
+	conversation: ConversationId,
+	context: Context,
+): Promise<HeldServer[]> {
+	const local = await Promise.all(
+		servers.map(async (server) =>
+			!server.isHere || (await server.isHere(conversation, context))
+				? server
+				: undefined,
+		),
+	);
+	return local.filter((server) => server !== undefined);
+}
 
 /** Runs `work` on a server found again, for work that outlives the turn that started it. */
 export function withServer<T>(

@@ -11,7 +11,7 @@ import {
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { CodeModeTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
-import type { HeldServer } from "./servers.ts";
+import { type HeldServer, localServers } from "./servers.ts";
 import { EVENTS_TOOL, eventList } from "../shared/tool-copy.ts";
 import { findServer, need, said, TOOL_NAMES } from "./tool-parts.ts";
 
@@ -35,14 +35,8 @@ export function eventsTool(
 				session: session(),
 				conversation: conversationKey(api.conversationId),
 			};
-			const here = await Promise.all(
-				servers.map((server) =>
-					server.here(api.conversationId, context).catch(() => undefined),
-				),
-			);
-			const offering = here.filter(
-				(server) => server?.use.offers.value.events === true,
-			) as HeldServer[];
+			const here = await localServers(servers, api.conversationId, context);
+			const offering = here.filter((server) => server.use.offers.value.events);
 			switch (args.action) {
 				case "list": {
 					const from = args.server

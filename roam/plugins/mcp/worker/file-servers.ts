@@ -18,14 +18,13 @@ import {
 	type ConversationKey,
 	type Location,
 } from "@earendil-works/pi-roam/v1/harness";
-import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { McpFilesId, McpFilesSwitches } from "../files-kind.ts";
 import type { LiveContext } from "../plugin.ts";
 import { McpFileServer, type McpSessionFiles } from "../session-files.ts";
 import type { PlaceServer, Program } from "./place-config.ts";
 import { PlaceFiles } from "./place-files.ts";
-import { namePart, type Unnamed } from "./servers.ts";
+import type { Unnamed } from "./servers.ts";
 
 /** How long the first request waits for servers to connect. Slower ones give their tools to a later one. */
 const READY_MS = 1_000;
@@ -236,19 +235,13 @@ export class FileServers {
 		return this.#programs.get(link);
 	}
 
-	/** One for each name. The place of a conversation decides which it gets. */
 	servers(): Unnamed[] {
-		const named = new Map<string, [string, Running]>();
-		for (const [link, running] of this.#running) {
-			const plain = namePart(running.server.name);
-			if (!named.has(plain)) named.set(plain, [link, running]);
-		}
-		return [...named.values()].map(([link, running]) =>
+		return [...this.#running].map(([link, running]) =>
 			this.#server(link, running),
 		);
 	}
 
-	#server(link: string, { ref, server }: Running): Unnamed {
+	#server(link: string, { ref, server, location }: Running): Unnamed {
 		const session = this.#session;
 		if (!session) throw new Error("mcp: the session isn't ready yet");
 		return {
@@ -260,30 +253,19 @@ export class FileServers {
 				if (this.#running.get(link)?.ref === ref) return Promise.resolve(ref);
 				throw forbidden(`mcp: mcp.json no longer has ${server.name}`);
 			},
-			here: (conversation, context) =>
-				this.#here(server.name, conversation, context),
+			location,
+			isHere: async (conversation, context) => {
+				const current = await this.#harness?.location(
+					conversationKey(conversation),
+					context,
+				);
+				return (
+					current !== undefined &&
+					keyOf(current) === keyOf(location) &&
+					this.#running.get(link)?.ref === ref
+				);
+			},
 		};
-	}
-
-	async #here(
-		name: string,
-		conversation: ConversationId,
-		context: Context,
-	): Promise<Unnamed> {
-		const location = await this.#harness?.location(
-			conversationKey(conversation),
-			context,
-		);
-		const at = location && keyOf(location);
-		for (const [link, running] of this.#running)
-			if (
-				keyOf(running.location) === at &&
-				namePart(running.server.name) === namePart(name)
-			)
-				return this.#server(link, running);
-		throw forbidden(
-			`mcp: the mcp.json files where you work${location ? ` (${location.folder})` : ""} have no ${name}`,
-		);
 	}
 
 	/**
