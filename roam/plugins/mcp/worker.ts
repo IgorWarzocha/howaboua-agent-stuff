@@ -81,9 +81,17 @@ export default defineFacet((host, self) => {
 						const conversation = conversationKey(api.conversationId);
 						const noteKey = (ref: HeldServer["ref"]) =>
 							JSON.stringify([conversation, refKey(ref)]);
-						const telling = servers.filter(
-							({ ref, use }) =>
-								use.appNotes.value !== (taken.get(noteKey(ref)) ?? 0),
+						const local = await Promise.all(
+							servers.map((server) =>
+								server.here(api.conversationId, context).catch(() => undefined),
+							),
+						);
+						context.abortSignal?.throwIfAborted();
+						const telling = local.filter(
+							(server): server is HeldServer =>
+								server !== undefined &&
+								server.use.appNotes.value !==
+									(taken.get(noteKey(server.ref)) ?? 0),
 						);
 						if (telling.length === 0 || !open || open.closing || !session)
 							return;
