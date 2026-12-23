@@ -24,6 +24,7 @@ import {
 } from "./contract.ts";
 import { McpFilesId } from "./files-kind.ts";
 import { mcpPlugin } from "./plugin.ts";
+import { SentValues } from "./sent-values.ts";
 
 /** A file at a place. `off`: it is there, but its switch is off. */
 const FileFound = obj({
@@ -38,6 +39,8 @@ const FileServer = obj({
 	name: str({ min: 1, max: 200 }),
 	/** `""` for a program. */
 	url: str({ max: 2048 }),
+	/** What a web address gets. A program's variables stay with the worker. */
+	headers: SentValues,
 	/** Changes when a program or how it starts does. */
 	version: str({ max: 100 }),
 	/** 0 leaves it to the client. */

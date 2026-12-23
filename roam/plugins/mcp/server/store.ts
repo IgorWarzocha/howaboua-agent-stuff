@@ -64,6 +64,8 @@ const Stored = obj({
 	/** The sign-in's Secrets token, `""` without one, and earlier ones not removed yet. */
 	token: str(),
 	retired: arr(str()),
+	/** Headers or variables it gets: their names, and their values' Secrets token, `""` for none. */
+	values: obj({ names: arr(str()), token: str() }),
 	/** The approved version of each skill, by address. */
 	skills: map(str()),
 	subscriptions: arr(StoredSubscription),
@@ -80,6 +82,7 @@ const Servers = mcpPlugin.document("servers", {
 		alias: "",
 		token: "",
 		retired: [],
+		values: { names: [], token: "" },
 		skills: {},
 		subscriptions: [],
 	}),
@@ -114,6 +117,17 @@ export const McpStore = mcpPlugin.local("store", {
 			obj({ server: McpServerId, token: str({ min: 1 }), url: str() }),
 			bool(),
 		),
+		/** False when the server or its values are no longer the ones given. */
+		setValues: method(
+			obj({
+				server: McpServerId,
+				names: arr(str()),
+				token: str(),
+				before: str(),
+				transport: McpTransport,
+			}),
+			bool(),
+		),
 		dropToken: method(obj({ server: McpServerId })),
 		forgetTokens: method(obj({ server: McpServerId, tokens: arr(str()) })),
 		approveSkill: method(
@@ -140,6 +154,11 @@ const sameAddress = (
 function retire(draft: StoredServer): void {
 	if (draft.token !== "") draft.retired.push(draft.token);
 	draft.token = "";
+}
+
+function retireValues(draft: StoredServer): void {
+	if (draft.values.token) draft.retired.push(draft.values.token);
+	draft.values = { names: [], token: "" };
 }
 
 export function serveStore(host: RoamFacetHost): void {
@@ -207,6 +226,7 @@ export function serveStore(host: RoamFacetHost): void {
 							});
 							if (sameAddress(draft.transport, transport)) return;
 							retire(draft);
+							retireValues(draft);
 							draft.skills = {};
 							draft.subscriptions = [];
 							draft.transport = transport;
@@ -249,6 +269,18 @@ export function serveStore(host: RoamFacetHost): void {
 					return true;
 				}, ctx);
 			},
+			setValues: ({ before, names, server, token, transport }, ctx) =>
+				self.tx(async (tx) => {
+					const draft = await tx.draft(servers, server);
+					if (
+						draft.values.token !== before ||
+						!sameAddress(draft.transport, transport)
+					)
+						return false;
+					retireValues(draft);
+					draft.values = { names, token };
+					return true;
+				}, ctx),
 			dropToken: async ({ server }, ctx) => {
 				await servers.change(server, retire, ctx);
 				return null;

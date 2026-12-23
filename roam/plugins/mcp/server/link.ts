@@ -214,7 +214,12 @@ export function serveLink(host: RoamFacetHost): void {
 				listing.set(NOTHING);
 				connector.challenge = {};
 			}
-			if (moved || before.token !== value.token) connector.restart();
+			if (
+				moved ||
+				before.token !== value.token ||
+				before.values !== value.values
+			)
+				connector.restart();
 			else followEvents();
 		});
 		self.on(source.allowed, () => {

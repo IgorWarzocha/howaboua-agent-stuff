@@ -11,11 +11,14 @@ import {
 	keptEntry,
 	type LayerEntry,
 	OneThing,
+	thingIdFor,
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
 import { McpServerKind, type McpTransport } from "../contract.ts";
 import { mcpPlugin, type RoamFacetHost } from "../plugin.ts";
+import type { SentValues } from "../sent-values.ts";
 import { McpFile, type McpFileValue, readEntry } from "./mcp-json.ts";
+import { McpJsonValues } from "./mcp-json-values.ts";
 import { placed } from "./placement.ts";
 import { removeRetired } from "./sign-in.ts";
 import { McpStore } from "./store.ts";
@@ -31,6 +34,12 @@ export function keepMcpJson(host: RoamFacetHost): void {
 	contribute(host, mcpPlugin.id("keeper"), (self) => {
 		const store = self.get(McpStore, {});
 		const things = self.get(Things, {});
+		const inFile = self.get(McpJsonValues, {});
+		/** By layer: each is read on its own. */
+		const values = {
+			admin: {} as Record<string, SentValues>,
+			pi: {} as Record<string, SentValues>,
+		};
 		const device = self.get(OneThing, { kind: ThisDevice.name }).thing;
 		const kept = keepThingsFrom(self, McpFile, {
 			keeper: mcpPlugin.name,
@@ -101,8 +110,16 @@ export function keepMcpJson(host: RoamFacetHost): void {
 					};
 				};
 				const entries = new Map<string, LayerEntry>();
-				for (const [name, raw] of Object.entries(rawOf(value)))
+				const found: Record<string, SentValues> = {};
+				for (const [name, raw] of Object.entries(rawOf(value))) {
 					entries.set(name, await prepare(name, raw));
+					const read = readEntry(name, raw);
+					// Also when there are none: an entry of the administrator's hides one of the Pi's.
+					if (read.kind === "server")
+						found[thingIdFor(workspace, McpServerKind, name)] = read.values;
+				}
+				values[layer] = found;
+				await inFile.put(values, context);
 				return entries;
 			},
 		});

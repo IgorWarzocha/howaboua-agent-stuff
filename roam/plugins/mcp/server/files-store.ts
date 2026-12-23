@@ -46,6 +46,8 @@ const FileLink = obj({
 	url: str(),
 	version: str(),
 	timeoutMs: int({ min: 0 }),
+	/** Its headers' Secrets token, with the mcp.json thing's; `""` for none. */
+	values: str(),
 	subscriptions: arr(StoredSubscription),
 });
 export type FileLink = Static<typeof FileLink>;

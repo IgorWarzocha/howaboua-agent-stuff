@@ -28,6 +28,7 @@ import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
+import { SentValues, ValueName } from "./sent-values.ts";
 
 export { messages } from "./messages.ts";
 
@@ -55,7 +56,11 @@ export const McpTransportInput = union([
 ]);
 export type McpTransportInput = Static<typeof McpTransportInput>;
 
-export const McpServerInput = obj({ transport: McpTransportInput });
+export const McpServerInput = obj({
+	transport: McpTransportInput,
+	/** A person's draft of its headers or variables (`McpValueDraft`), which never come along themselves. */
+	values: opt(str({ min: 16, max: 100 })),
+});
 export type McpServerInput = Static<typeof McpServerInput>;
 
 export const McpAlias = str({ max: 100, pattern: "^[^\\x00-\\x1f\\x7f]*$" });
@@ -242,6 +247,8 @@ export const McpServerKind = mcpPlugin.thing("server", {
 		transport: union([McpTransport, nul()]),
 		alias: McpAlias,
 		signedIn: bool(),
+		/** The names of its headers or environment variables, and the file they are in, `""` when they are set here. */
+		values: obj({ names: arr(str()), file: str() }),
 	},
 	methods: {
 		...agentMethods,
@@ -252,6 +259,10 @@ export const McpServerKind = mcpPlugin.thing("server", {
 		startSignIn: method(obj({ method: str({ min: 1, max: 100 }) }), AttemptId),
 		signIn: method(obj({ attempt: AttemptId }), nul()),
 		signOut: method(obj({}), nul()),
+		setValues: method(
+			obj({ set: SentValues, remove: arr(ValueName, { max: 100 }) }),
+			nul(),
+		),
 	},
 	ticks: {
 		read: {
@@ -294,13 +305,27 @@ export const McpServerKind = mcpPlugin.thing("server", {
 		},
 		configure: {
 			label: messages.message("tickConfigure"),
-			gives: ["read", "transport", "setTransport", "setAlias", "reconnect"],
+			gives: [
+				"read",
+				"transport",
+				"values",
+				"setTransport",
+				"setAlias",
+				"reconnect",
+			],
 			atLeast: { people: editor, agents: admin },
 		},
 		edit: {
 			label: messages.message("tickEdit"),
 			for: "people",
-			gives: ["configure", "signedIn", "startSignIn", "signIn", "signOut"],
+			gives: [
+				"configure",
+				"signedIn",
+				"startSignIn",
+				"signIn",
+				"signOut",
+				"setValues",
+			],
 			atLeast: editor,
 		},
 	},

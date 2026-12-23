@@ -174,16 +174,19 @@ export class FileServers {
 					...location,
 					known: found,
 					files: read.files,
-					servers: read.servers.map(({ name, program, timeoutMs, url }) => ({
-						name,
-						url,
-						timeoutMs,
-						version: program
-							? createHash("sha256")
-									.update(JSON.stringify(program))
-									.digest("hex")
-							: "",
-					})),
+					servers: read.servers.map(
+						({ headers, name, program, timeoutMs, url }) => ({
+							headers,
+							name,
+							url,
+							timeoutMs,
+							version: program
+								? createHash("sha256")
+										.update(JSON.stringify(program))
+										.digest("hex")
+								: "",
+						}),
+					),
 				})),
 			},
 			ctx,

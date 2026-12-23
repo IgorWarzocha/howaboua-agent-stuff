@@ -15,7 +15,7 @@ import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environmen
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { McpServerKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { mcpPlugin } from "./plugin.ts";
+import { mcpPlugin, type RoamContext } from "./plugin.ts";
 import { QuestionRequest, SignInRequest, SkillRequest } from "./requests.ts";
 import { serveAppFrames, signedFrame } from "./server/app-frames.ts";
 import { McpLink } from "./server/link-contract.ts";
@@ -26,10 +26,13 @@ import { keepMcpJson } from "./server/mcp-json-keeper.ts";
 import { placed } from "./server/placement.ts";
 import { McpPrepared, runsOf } from "./server/runs.ts";
 import { agentCalls, appCalls } from "./server/link-sides.ts";
-import { McpFilesStore, serveFilesStore } from "./server/files-store.ts";
+import { serveFilesStore } from "./server/files-store.ts";
 import { personOf, serveFiles } from "./server/files-server.ts";
 import { servePrograms } from "./server/program-relay.ts";
-import { serveSessionFiles } from "./server/session-server.ts";
+import { dropSession, serveSessionFiles } from "./server/session-server.ts";
+import { changeValues } from "./server/kept-values.ts";
+import { McpJsonValues, serveMcpJsonValues } from "./server/mcp-json-values.ts";
+import { serveValueDrafts, takeDraft } from "./server/value-drafts.ts";
 import { fileSignInFlow, mcpSignInFlow } from "./server/sign-in-flow.ts";
 import { dropSignIn, keepSignIn, removeRetired } from "./server/sign-in.ts";
 import { McpStore, serveStore } from "./server/store.ts";
@@ -39,6 +42,8 @@ export default defineFacet((host, facet) => {
 	serveRequestTypes(facet, [QuestionRequest, SignInRequest, SkillRequest]);
 	facet.contribute(ConfigFiles, [McpFile]);
 	serveStore(host);
+	serveMcpJsonValues(host);
+	serveValueDrafts(host);
 	keepMcpJson(host);
 	serveFilesStore(host);
 	serveFiles(host);
@@ -60,9 +65,7 @@ export default defineFacet((host, facet) => {
 	});
 	facet.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(McpStore, {})).removeSession({ session }, ctx);
-		await (
-			await ctx.get(McpFilesStore, {})
-		).setLinks({ session, links: {}, keep: [] }, ctx);
+		await dropSession(session, ctx);
 	});
 	thingServer(host, McpServerKind, {
 		policy: {
@@ -84,10 +87,34 @@ export default defineFacet((host, facet) => {
 			const link = self.get(McpLink, { server });
 			const things = self.get(Things, {});
 			const stored = store.servers.at(server);
+			const inFile = self.get(McpJsonValues, {}).servers;
+			const notKept = async (ctx: RoamContext) => {
+				const kept = await things.keptOf({ thing: server }, ctx);
+				if (kept !== null)
+					throw invalid("args", `mcp: it is set in ${kept.file}`, {
+						message: messages.message("keptField", kept.file),
+					});
+			};
 			return {
 				transport: () => self.derive([stored], ([value]) => value.transport),
 				alias: () => self.derive([stored], ([value]) => value.alias),
 				signedIn: () => self.derive([stored], ([value]) => value.token !== ""),
+				values: () =>
+					self.derive([stored, inFile], ([{ values }, files]) => {
+						const own = files[server];
+						return own
+							? { names: Object.keys(own), file: McpFile.name }
+							: { names: values.names, file: "" };
+					}),
+				setValues: async (change, ctx) => {
+					await notKept(ctx);
+					const { transport } = stored.value;
+					// Variables can make a program do something else, so they take what running it takes.
+					if (transport?.kind === "stdio")
+						await placed(transport, workspace, caller, ctx);
+					await changeValues(server, change, ctx);
+					return null;
+				},
 				status: () => link.status,
 				instructions: () => link.instructions,
 				tools: () => link.tools,
@@ -97,11 +124,7 @@ export default defineFacet((host, facet) => {
 				skills: () => link.skills,
 				appNotes: () => link.appNotes,
 				setTransport: async ({ transport }, ctx) => {
-					const kept = await things.keptOf({ thing: server }, ctx);
-					if (kept !== null)
-						throw invalid("args", `mcp: the address is set in ${kept.file}`, {
-							message: messages.message("keptField", kept.file),
-						});
+					await notKept(ctx);
 					await store.setTransport(
 						{
 							server,
@@ -150,10 +173,18 @@ export default defineFacet((host, facet) => {
 				},
 			};
 		},
-		making: async ({ prepared, thing: server }, ctx) => {
+		making: async ({ by, input, prepared, thing: server }, ctx) => {
 			if (!prepared) throw new Error("mcp: a server is made without its place");
 			const store = await ctx.get(McpStore, {});
 			await store.make({ server, transport: prepared.transport }, ctx);
+			if (input.values === undefined) return;
+			const set =
+				by.kind === "person" ? takeDraft(by.person, input.values) : undefined;
+			if (!set)
+				throw invalid("args", "mcp: the draft is gone", {
+					message: messages.message("draftGone"),
+				});
+			await changeValues(server, { set, remove: [] }, ctx);
 		},
 		deleted: async (server, ctx) => {
 			await (await ctx.get(McpStore, {})).clear({ server }, ctx);

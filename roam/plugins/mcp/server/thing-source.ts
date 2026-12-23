@@ -12,6 +12,9 @@ import { type McpServerId, McpServerKind } from "../contract.ts";
 import type { LinkSelf } from "../plugin.ts";
 import { signedInProvider } from "./credential.ts";
 import type { LinkSource } from "./link-source.ts";
+import { readValues } from "./kept-values.ts";
+import { McpJsonValues } from "./mcp-json-values.ts";
+import { hasValues, ownSiteFetch } from "./own-site-fetch.ts";
 import { blockOf } from "./runs.ts";
 import { McpStore } from "./store.ts";
 
@@ -20,15 +23,20 @@ export function thingSource(self: LinkSelf, server: McpServerId): LinkSource {
 	const secrets = self.get(Secrets, {});
 	const runtime = self.registry(ServerRuntime);
 	const stored = store.servers.at(server);
+	const inFile = self.get(McpJsonValues, {}).servers;
+	const fromFile = () => inFile.value[server];
 	const { judged } = self.get(ThingBlocks, {
 		thing: server,
 		kind: McpServerKind.name,
 	});
 	return {
-		saved: self.derive([stored], ([value]) => ({
+		saved: self.derive([stored, inFile], ([value, files]) => ({
 			target: value.transport && JSON.stringify(value.transport),
 			label: value.alias || "The server",
 			token: value.token,
+			values: files[server]
+				? JSON.stringify(files[server])
+				: value.values.token,
 			skills: value.skills,
 			subscriptions: value.subscriptions,
 			timeoutMs: 0,
@@ -44,9 +52,12 @@ export function thingSource(self: LinkSelf, server: McpServerId): LinkSource {
 					}
 				: undefined;
 		},
-		open: ({ token }, onChallenge) => {
+		open: async ({ token }, onChallenge, context) => {
 			const { transport } = stored.value;
 			if (!transport) throw new Error("No address yet");
+			const values =
+				fromFile() ??
+				(await readValues(secrets, server, stored.value.values.token, context));
 			if (transport.kind === "stdio")
 				return {
 					provider: undefined,
@@ -55,6 +66,7 @@ export function thingSource(self: LinkSelf, server: McpServerId): LinkSource {
 						new StdioTransport({
 							command: transport.command,
 							args: transport.args,
+							env: values,
 							cwd: transport.folder ?? runtime.value.home,
 							stderr: "pipe",
 						}),
@@ -65,11 +77,12 @@ export function thingSource(self: LinkSelf, server: McpServerId): LinkSource {
 				: undefined;
 			return {
 				provider,
-				fetch: undefined,
+				fetch: hasValues(values) ? ownSiteFetch(globalThis.fetch) : undefined,
 				transport: (fetch) =>
 					new StreamableHttpTransport({
 						url,
 						fetch,
+						headers: values,
 						...(provider ? { authProvider: provider } : {}),
 					}),
 			};

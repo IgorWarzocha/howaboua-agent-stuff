@@ -25,8 +25,10 @@ import {
 	SessionAccess,
 } from "@earendil-works/pi-roam/v1/server";
 import { machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
+import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { McpServerKind } from "../contract.ts";
-import { mcpPlugin, type RoamFacetHost } from "../plugin.ts";
+import type { SentValues } from "../sent-values.ts";
+import { mcpPlugin, type RoamContext, type RoamFacetHost } from "../plugin.ts";
 import {
 	fileLink,
 	fileLinkOwner,
@@ -38,6 +40,7 @@ import {
 } from "../session-files.ts";
 import { signedFrame } from "./app-frames.ts";
 import { type FileLink, McpFilesStore } from "./files-store.ts";
+import { sameOrNew } from "./kept-values.ts";
 import { McpLink } from "./link-contract.ts";
 import { agentCalls, agentSide, appCalls } from "./link-sides.ts";
 import { ownWorker } from "./own-worker.ts";
@@ -58,6 +61,21 @@ function serverKey(name: string, url: string, machine: MachineId): string {
 	const address = new URL(url);
 	const key = `${mcpNamespace(name)}|${address.href}`;
 	return isLoopback(address) ? `${key}|${machine}` : key;
+}
+
+/** Takes everything kept for a removed session's servers along. */
+export async function dropSession(
+	session: SessionId,
+	ctx: RoamContext,
+): Promise<void> {
+	const store = await ctx.get(McpFilesStore, {});
+	const links = Object.values(store.links.value).filter(
+		(link) => link.session === session,
+	);
+	await store.setLinks({ session, links: {}, keep: [] }, ctx);
+	const secrets = await ctx.get(Secrets, {});
+	for (const { files: thing, values: token } of links)
+		if (token) await secrets.remove({ thing, token }, ctx);
 }
 
 export function serveSessionFiles(host: RoamFacetHost): void {
@@ -85,6 +103,7 @@ export function serveSessionFiles(host: RoamFacetHost): void {
 			const board = self.get(Board, { session });
 			const store = self.get(McpFilesStore, {});
 			const servers = self.get(McpStore, {});
+			const secrets = self.get(Secrets, {});
 			const device = self.get(OneThing, { kind: ThisDevice.name }).thing;
 			const { list } = self.get(ThingsList, {
 				workspace,
@@ -114,35 +133,51 @@ export function serveSessionFiles(host: RoamFacetHost): void {
 							);
 					}
 					const links: Record<string, FileLink> = {};
+					const headers: Record<string, SentValues> = {};
+					const before = Object.entries(store.links.value).filter(
+						([, link]) => link.session === session,
+					);
 					const placed = places.map((place) => {
 						const { folder, machine } = place;
 						if (!files || !machineAvailable(agents, given.value[machine]))
 							return [];
-						return place.servers.map(({ name, timeoutMs, url, version }) => {
-							const key = url
-								? serverKey(name, url, machine)
-								: `${mcpNamespace(name)}|${machine}|${folder}`;
-							if (made.has(key)) return { name, url, key, link: null };
-							const hash = createHash("sha256")
-								.update(JSON.stringify([machine, folder, name]))
-								.digest("hex")
-								.slice(0, 24);
-							const link = fileLink({ files, session }, hash);
-							links[link] = {
-								session,
-								files,
-								machine,
-								folder,
-								name,
-								key,
-								url,
-								version,
-								timeoutMs,
-								subscriptions: [],
-							};
-							return { name, url, key, link };
-						});
+						return place.servers.map(
+							({ headers: sent, name, timeoutMs, url, version }) => {
+								const key = url
+									? serverKey(name, url, machine)
+									: `${mcpNamespace(name)}|${machine}|${folder}`;
+								if (made.has(key)) return { name, url, key, link: null };
+								const hash = createHash("sha256")
+									.update(JSON.stringify([machine, folder, name]))
+									.digest("hex")
+									.slice(0, 24);
+								const link = fileLink({ files, session }, hash);
+								headers[link] = sent;
+								links[link] = {
+									session,
+									files,
+									machine,
+									folder,
+									name,
+									key,
+									url,
+									version,
+									timeoutMs,
+									values: "",
+									subscriptions: [],
+								};
+								return { name, url, key, link };
+							},
+						);
 					});
+					for (const [id, link] of Object.entries(links))
+						link.values = await sameOrNew(
+							secrets,
+							link.files,
+							headers[id] ?? {},
+							store.links.value[id]?.values ?? "",
+							ctx,
+						);
 					await store.setLinks(
 						{
 							session,
@@ -153,6 +188,12 @@ export function serveSessionFiles(host: RoamFacetHost): void {
 						},
 						ctx,
 					);
+					const now = new Set(
+						Object.values(store.links.value).map(({ values }) => values),
+					);
+					for (const [, { files: thing, values: token }] of before)
+						if (token && !now.has(token))
+							await secrets.remove({ thing, token }, ctx);
 					await board.put(
 						{
 							files,

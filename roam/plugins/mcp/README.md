@@ -16,7 +16,15 @@ Servers you made with it stay saved but don't run. Make them again here, and sig
 
 Make a **Howaboua MCP server** in a session, a project or Global, with its web address or the command that starts it. When a server asks for a sign-in, sign in from its Settings or from the card the agent puts in the conversation.
 
-Servers in this Pi's own `mcp.json` are read too (`pi-roam paths` shows its folder, `pi-roam config check` what it did with each entry). Entries with headers, environment variables or OAuth settings are refused.
+Servers in this Pi's own `mcp.json` are read too (`pi-roam paths` shows its folder, `pi-roam config check` what it did with each entry).
+
+## API keys
+
+A server that wants a key gets it as a **header** (web address) or an **environment variable** (program). Add it when you make the server, or in its Settings. Values are kept encrypted, and only their names are shown afterwards.
+
+Pi doesn't send a key anywhere else: another address or command drops them, and a redirect to another site is refused.
+
+In an `mcp.json`, write `headers` or `env` with the values themselves. References like `${API_KEY}` aren't filled in: such an entry is refused. The one exception is `"API_KEY": "${API_KEY}"` in the `env` of a machine's or project's file, whose programs get the machine's variables anyway. OAuth settings are refused too: sign in instead.
 
 ## Servers where a session works
 
@@ -39,12 +47,12 @@ They can do everything below. Programs run only while their session does, so the
 
 ## Good to know
 
-- Another address for a server drops its sign-in, approved skills and subscriptions.
+- Another address for a server drops its sign-in, headers or variables, approved skills and subscriptions.
 - Programs of servers you make run on This device, as the account Pi runs as. Only people who may use This device can add one.
 - Events a server only delivers to a public web address can't be subscribed to.
 - Apps get no storage of their own in the browser.
 - A server's prompts aren't offered yet.
 - With `pi.mcp` off, Radius's MCP server is off too.
-- Device policy applies under the name `howaboua.mcp.server`, with the same `allow` and `deny` rules as `pi.mcp.server`. Rules for `pi.mcp.server` don't cover these servers.
+- Device policy applies under the name `howaboua.mcp.server`, with the same `allow` and `deny` rules as `pi.mcp.server`. Rules for `pi.mcp.server` don't cover these servers. The rules look at addresses and commands, not at headers or environment variables.
 
 With [PCC](../codex-conversion/) installed, agents get `mcp_skills`, `mcp_events` and `mcp_tasks` under the same names as in the terminal extension [Pi MCP](../../../pi/extensions/mcp/).

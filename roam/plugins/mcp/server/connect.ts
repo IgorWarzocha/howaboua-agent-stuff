@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { McpStatus } from "../contract.ts";
 import { messages } from "../messages.ts";
-import type { LinkSource } from "./link-source.ts";
+import type { LinkSource, Opening } from "./link-source.ts";
 import { type InputContext, McpConnection } from "../shared/connection.ts";
 import { errorMessage, type JsonObject, pause } from "../shared/protocol.ts";
 
@@ -89,10 +89,18 @@ export class Connector {
 			await untilAborted(context);
 			return undefined;
 		}
-		const { fetch, provider, transport } = source.open(saved, (challenge) => {
-			this.challenge = challenge;
-		});
+		let provider: Opening["provider"];
 		try {
+			const opening = await source.open(
+				saved,
+				(challenge) => {
+					this.challenge = challenge;
+				},
+				context,
+			);
+			({ provider } = opening);
+			const { fetch, transport } = opening;
+			signal.throwIfAborted();
 			const connection = await McpConnection.open({
 				server: saved.label,
 				client: { name: "pi", title: "Pi", version: "1" },
@@ -122,7 +130,9 @@ export class Connector {
 			setStatus({
 				kind: "signIn",
 				problem: {
-					message: messages.message("signInNeeded"),
+					message: messages.message(
+						saved.values ? "valuesRefused" : "signInNeeded",
+					),
 					details: errorMessage(error),
 				},
 			});

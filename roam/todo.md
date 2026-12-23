@@ -17,8 +17,8 @@ Compare the active code paths, not just the settings screens. For each differenc
 - [ ] **Sites:** check local project operations and remote management separately. Verify account changes and expired discovery sessions.
 - [ ] **GitHub Watch:** check live transient failures, resuming paused watches, notice delivery and concurrent feedback without duplicate wakes.
 
-- [ ] **MCP:** it replaces the built-in `pi.mcp`, which people turn off. Try it with a real server that signs in from an HTTPS page, and with PCC in Code and Notebook. Still missing:
-  - Headers for a server, and environment variables for one made in Settings. The built-in one lacks them too, but the terminal has them.
+- [ ] **MCP:** it replaces the built-in `pi.mcp`, which people turn off. Try it with a real server that signs in from an HTTPS page. Still missing:
+  - `${NAME}` in the headers and variables of an `mcp.json`. The terminal fills them in.
   - Agents can't ask for a sign-in to a server of an `mcp.json` file. People find it in Settings. The built-in one lacks it too.
   - Servers' prompts. The terminal has them as commands.
   - Bringing over servers made with the built-in plugin.

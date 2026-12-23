@@ -16,6 +16,8 @@ import type { LinkSelf } from "../plugin.ts";
 import { signedInProvider } from "./credential.ts";
 import { McpFilesStore } from "./files-store.ts";
 import type { LinkSource } from "./link-source.ts";
+import { readValues } from "./kept-values.ts";
+import { hasValues, ownSiteFetch } from "./own-site-fetch.ts";
 import { RelayTransport } from "./program-relay.ts";
 import type { FileLinkOwner } from "../session-files.ts";
 
@@ -41,6 +43,7 @@ export function fileSource(
 				target: server ? `${server.key} ${server.url} ${server.version}` : null,
 				label: server?.name ?? "The server",
 				token: (server && saved.signIns[server.key]) ?? "",
+				values: server?.values ?? "",
 				skills: (server && saved.skills[server.key]) ?? {},
 				subscriptions: server?.subscriptions ?? [],
 				timeoutMs: server?.timeoutMs ?? 0,
@@ -60,7 +63,7 @@ export function fileSource(
 					}),
 			};
 		},
-		open: ({ token }, onChallenge) => {
+		open: async ({ token }, onChallenge, context) => {
 			const server = own();
 			if (!server) throw new Error("mcp.json no longer has this server");
 			const { machine, url } = server;
@@ -70,14 +73,20 @@ export function fileSource(
 					fetch: undefined,
 					transport: () => new RelayTransport(session, link),
 				};
-			const fetch = machineFetch(
+			const values = await readValues(secrets, files, server.values, context);
+			const plain = machineFetch(
 				things,
 				() => machines.value,
 				workspace,
 				machine,
 			) as typeof globalThis.fetch;
+			const fetch = hasValues(values) ? ownSiteFetch(plain) : plain;
 			const provider = token
-				? signedInProvider(secrets, files, token, { url, onChallenge, fetch })
+				? signedInProvider(secrets, files, token, {
+						url,
+						onChallenge,
+						fetch: plain,
+					})
 				: undefined;
 			return {
 				provider,
@@ -86,6 +95,7 @@ export function fileSource(
 					new StreamableHttpTransport({
 						url,
 						fetch: tapped,
+						headers: values,
 						...(provider ? { authProvider: provider } : {}),
 					}),
 			};

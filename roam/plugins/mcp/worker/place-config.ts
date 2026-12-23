@@ -4,6 +4,7 @@ import {
 	isMcpServerOverride,
 	validateMcpServerConfig,
 } from "@earendil-works/pi-roam/v1/worker";
+import { hasVariable, type SentValues, valuesProblem } from "../sent-values.ts";
 import { isObject } from "../shared/protocol.ts";
 
 export interface Program {
@@ -17,6 +18,7 @@ export interface Program {
 export interface PlaceServer {
 	readonly name: string;
 	readonly url: string;
+	readonly headers: SentValues;
 	readonly program?: Program;
 	readonly timeoutMs: number;
 	readonly enabled: boolean;
@@ -40,8 +42,7 @@ export const EMPTY: FileContents = {
 	problems: [],
 };
 
-const REFUSED = ["auth", "oauth", "headers", "runOn", "shared"];
-const VARIABLE = /\$\{[^}]*\}/;
+const REFUSED = ["auth", "oauth", "runOn", "shared"];
 
 /** Names that would give the same tool names. */
 const alike = (a: string, b: string) =>
@@ -114,23 +115,25 @@ function readServer(name: string, raw: unknown): PlaceServer | string {
 	};
 	if (checked.kind === "http") {
 		const { url } = checked.config;
-		if (VARIABLE.test(url)) return "the address has a variable";
+		if (hasVariable(url)) return "the address has a variable";
 		const { password, username } = new URL(url);
 		if (username || password) return "the address carries a login";
-		return { ...common, url };
+		const headers = checked.config.headers ?? {};
+		return valuesProblem("http", headers) ?? { ...common, url, headers };
 	}
 	const { args = [], command, cwd, env = {} } = checked.config;
-	if ([command, ...args, cwd ?? ""].some((word) => VARIABLE.test(word)))
+	if ([command, ...args, cwd ?? ""].some((word) => hasVariable(word)))
 		return "the command, its arguments or its folder has a variable";
 	const own = Object.entries(env).filter(
 		// The program gets the machine's variables anyway.
 		([key, value]) => value !== `\${${key}}`,
 	);
-	if (own.some(([, value]) => VARIABLE.test(value)))
+	if (own.some(([, value]) => hasVariable(value)))
 		return 'an env value has a variable: only "NAME": "${NAME}" works';
 	return {
 		...common,
 		url: "",
+		headers: {},
 		program: {
 			command,
 			args,

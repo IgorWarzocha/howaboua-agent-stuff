@@ -11,7 +11,7 @@ import type {
 } from "@earendil-works/pi-roam/v1/server";
 import type { StoredSubscription } from "./store.ts";
 
-type Fetch = typeof globalThis.fetch;
+export type Fetch = typeof globalThis.fetch;
 
 export interface Saved {
 	/** Changes with what the server is: another one is another server. Null while there is none. */
@@ -20,6 +20,8 @@ export interface Saved {
 	readonly label: string;
 	/** The sign-in's Secrets token, `""` without one. */
 	readonly token: string;
+	/** Changes with the headers or variables it gets, `""` without any. */
+	readonly values: string;
 	/** The approved version of each skill, by address. */
 	readonly skills: Readonly<Record<string, string>>;
 	readonly subscriptions: readonly StoredSubscription[];
@@ -31,12 +33,13 @@ export const NOTHING_SAVED: Saved = {
 	target: null,
 	label: "The server",
 	token: "",
+	values: "",
 	skills: {},
 	subscriptions: [],
 	timeoutMs: 0,
 };
 
-interface Opening {
+export interface Opening {
 	/** The kept sign-in; undefined without one, or where none is possible. */
 	readonly provider: McpAuthProvider | undefined;
 	/** What HTTP requests go out with; undefined for the machine's own. */
@@ -53,7 +56,8 @@ export interface LinkSource {
 	readonly open: (
 		saved: Saved,
 		onChallenge: (challenge: OAuthChallenge) => void,
-	) => Opening;
+		context: Context,
+	) => Promise<Opening>;
 	readonly approveSkill: (
 		uri: string,
 		version: string,

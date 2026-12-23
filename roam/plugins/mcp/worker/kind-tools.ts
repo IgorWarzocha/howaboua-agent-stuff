@@ -41,7 +41,7 @@ import { SignInRequest } from "../requests.ts";
 
 const FIRST_CONNECT_MS = 10_000;
 const TRANSPORT =
-	'transport: {kind:"http",url} or {kind:"stdio",command,args,folder?}, a program Pi starts on This device (needs Work there). Never put a secret in it: a server that asks for a sign-in has status signIn, and a person signs in.';
+	'transport: {kind:"http",url} or {kind:"stdio",command,args,folder?}, a program Pi starts on This device (needs Work there). Never put a secret in it: a server that asks for a sign-in has status signIn, and a person signs in, or adds its key as a header or variable in its Settings.';
 
 const connecting = ({ kind, ...status }: McpStatus) =>
 	kind === "connecting" && "problem" in status && status.problem === null;
@@ -65,7 +65,7 @@ async function settled<T extends McpStatus>(
 export const KIND_TOOLS: KindToolsDeclaration = {
 	description:
 		"MCP servers with tasks, events, skills and apps: make, read, configure and reconnect them, and ask a person to sign in.",
-	instructions: `A server's tools are in the namespace \`mcp__<alias>\` once it is connected. Read its status with ${agentTool(McpServerKind.name, "config")}. At status signIn, use ask_sign_in.`,
+	instructions: `Once a server is connected, its tools are listed under its alias. Read its status with ${agentTool(McpServerKind.name, "config")}. At status signIn, use ask_sign_in.`,
 	tools: ({ here }) => [
 		defineTool({
 			name: "make",
