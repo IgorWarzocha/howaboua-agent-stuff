@@ -1,7 +1,7 @@
-// Derived from Codex file_update.rs, text_file.rs, and seek_sequence.rs. See ../LICENSE.
+// Derived from Codex file_update.rs, text_file.rs, and seek_sequence.rs. See LICENSE.md.
 import { contextMismatch, type PatchSource } from "./failure-diagnostics.ts";
 import type { Chunk } from "./parser.ts";
-import { trimRustWhitespace } from "../shared/patch-guard.ts";
+import { trimRustWhitespace } from "../patch-guard.ts";
 
 function normalize(text: string): string {
 	return trimRustWhitespace(text)

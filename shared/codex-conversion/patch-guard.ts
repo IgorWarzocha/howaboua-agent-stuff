@@ -4,12 +4,16 @@ export const patchHeaders = [
 	["*** Update File: ", "update"],
 ] as const;
 
+const WHITE_SPACE = /\p{White_Space}/u;
+
 // Rust str::trim uses Unicode White_Space, which excludes JavaScript's BOM.
+// A regex anchored at the end gets very slow on long runs of spaces.
 export function trimRustWhitespace(text: string, endOnly = false): string {
-	return text.replace(
-		endOnly ? /\p{White_Space}+$/u : /^\p{White_Space}+|\p{White_Space}+$/gu,
-		"",
-	);
+	let end = text.length;
+	while (end > 0 && WHITE_SPACE.test(text[end - 1]!)) end--;
+	let start = 0;
+	if (!endOnly) while (start < end && WHITE_SPACE.test(text[start]!)) start++;
+	return text.slice(start, end);
 }
 
 function boundaryError(lines: string[]): string | undefined {

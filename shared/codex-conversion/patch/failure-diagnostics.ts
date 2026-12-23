@@ -1,4 +1,4 @@
-import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+import type { PatchEnvironment } from "./environment.ts";
 import { displayPath, type ExecutePatchError } from "./patch-outcome.ts";
 import {
 	MAX_DIAGNOSTIC_FILE_BYTES,
@@ -8,7 +8,7 @@ import {
 	nearbyLines,
 	buildPartialFailureMessage,
 	buildPatchFailureMessage,
-} from "../shared/patch-diagnostics.ts";
+} from "../patch-diagnostics.ts";
 
 export type PatchSource = { path: string; contents: string; lines: string[] };
 
@@ -58,7 +58,10 @@ export function contextMismatch(
 	);
 }
 
-export function describeFailure(env: ExecutionEnv, error: ExecutePatchError) {
+export function describeFailure(
+	env: PatchEnvironment,
+	error: ExecutePatchError,
+) {
 	const { action, result } = error;
 	const target = action && displayPath(env, action.path);
 	const move =

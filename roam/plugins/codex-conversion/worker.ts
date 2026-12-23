@@ -68,15 +68,19 @@ import {
 	ToolCatalogue,
 	type ToolExposure,
 } from "./contract.ts";
-import { executePatch } from "./patch/executor.ts";
-import { describeFailure } from "./patch/failure-diagnostics.ts";
+import { patchEnvironment } from "./patch-environment.ts";
+import { executePatch } from "./shared/patch/executor.ts";
+import { describeFailure } from "./shared/patch/failure-diagnostics.ts";
 import { createViewMediaTool } from "./media/media.ts";
 import {
 	isAutoReasoningSupported,
 	isModelInScope,
 	type ModelScopeMode,
 } from "./model-scope.ts";
-import { ExecutePatchError, type PatchOutcome } from "./patch/patch-outcome.ts";
+import {
+	ExecutePatchError,
+	type PatchOutcome,
+} from "./shared/patch/patch-outcome.ts";
 import { persistent } from "./persistent.ts";
 import { pccPlugin } from "./plugin.ts";
 import { PccShellChecks, type ShellCheck } from "./shell-check.ts";
@@ -700,8 +704,9 @@ export default defineFacet((host, self) => {
 						}
 						if (!api.env)
 							throw new Error("apply_patch requires an execution environment");
+						const env = patchEnvironment(api.env, context);
 						try {
-							const outcome = await executePatch(api.env, args.input, context);
+							const outcome = await executePatch(env, args.input);
 							return {
 								details: patchDetails(outcome),
 								output: [
@@ -726,10 +731,7 @@ export default defineFacet((host, self) => {
 							};
 						} catch (error) {
 							if (!(error instanceof ExecutePatchError)) throw error;
-							const { message, failedTargets } = describeFailure(
-								api.env,
-								error,
-							);
+							const { message, failedTargets } = describeFailure(env, error);
 							for (const warning of error.outcome.serializationWarnings ?? []) {
 								api.diagnostic({ severity: "warn", message: warning });
 							}

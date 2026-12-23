@@ -1,11 +1,11 @@
 // TypeScript translation of OpenAI Codex's parser.rs and streaming_parser.rs.
-// Source revisions and license notices are recorded in ../LICENSE.
+// Source revisions and license notices are recorded in LICENSE.md.
 import {
 	patchHeaders,
 	patchLines,
 	trimRustWhitespace,
-} from "../shared/patch-guard.ts";
-import { ADD_FILE_HINT } from "../shared/patch-diagnostics.ts";
+} from "../patch-guard.ts";
+import { ADD_FILE_HINT } from "../patch-diagnostics.ts";
 import { PatchDiagnostic } from "./failure-diagnostics.ts";
 
 export type Chunk = {

@@ -9,7 +9,6 @@ on:
       - 'pi/extensions/codex-conversion/src/tools/rust/**'
       - 'pi/extensions/codex-conversion/src/tools/Cargo.toml'
       - 'pi/extensions/codex-conversion/src/tools/Cargo.lock'
-      - 'pi/extensions/codex-conversion/scripts/build-apply-patch-binary.mjs'
       - 'pi/extensions/codex-conversion/scripts/build-changed-native-tool-binaries.mjs'
       - 'pi/extensions/codex-conversion/scripts/build-native-tool-binary.mjs'
       - '.github/workflows/codex-tool-binaries.yml'
@@ -98,7 +97,7 @@ jobs:
         shell: bash
         run: |
           for platform in ${{ matrix.platforms || matrix.platform_arch }}; do
-            for tool in apply-patch view-image exec; do
+            for tool in view-image exec; do
               mkdir -p "tool-artifact/$tool/bin"
               cp -R "pi/extensions/codex-conversion/src/tools/$tool/bin/$platform" "tool-artifact/$tool/bin/"
             done
@@ -147,7 +146,7 @@ jobs:
           check_fresh HEAD
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          find pi/extensions/codex-conversion/src/tools -path '*/bin/*' -type f ! -name '*.exe' ! -name '*.provenance.json' -exec chmod 755 {} +
+          find pi/extensions/codex-conversion/src/tools -path '*/bin/*' -type f ! -name '*.exe' -exec chmod 755 {} +
           git add pi/extensions/codex-conversion/src/tools/*/bin
           if git diff --cached --quiet; then
             echo "No bundled binary changes."

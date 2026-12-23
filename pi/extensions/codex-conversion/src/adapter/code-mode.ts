@@ -209,7 +209,6 @@ function createNestedTools(
 		},
 		toNestedTool(
 			createApplyPatchTool({
-				customRustBinariesDir: runtime.state.config.tools.customRustBinariesDir,
 				promptSnippet: false,
 				showDiffWhenCollapsed:
 					runtime.state.config.ui.toolDetails === "preview",

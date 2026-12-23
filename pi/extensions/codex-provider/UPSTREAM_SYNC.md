@@ -102,5 +102,5 @@ Inspect returned headers and wire captures for routing and continuation. Compare
 
 ## Related owners
 
-- Conversion: [executor](../codex-conversion/src/tools/exec/rust/UPSTREAM), [apply-patch](../codex-conversion/src/tools/rust/UPSTREAM.apply-patch) and [image utility](../codex-conversion/src/tools/rust/crates/codex-utils-image/UPSTREAM).
+- Conversion: [executor](../codex-conversion/src/tools/exec/rust/UPSTREAM), [apply-patch](../../../shared/codex-conversion/patch/LICENSE.md) and [image utility](../codex-conversion/src/tools/rust/crates/codex-utils-image/UPSTREAM).
 - Client-executed tools: [web search](../codex-web-run/UPSTREAM_SYNC.md) and [image generation](../codex-imagegen/UPSTREAM_SYNC.md). The wider Responses API's hosted tool list does not define Codex support.

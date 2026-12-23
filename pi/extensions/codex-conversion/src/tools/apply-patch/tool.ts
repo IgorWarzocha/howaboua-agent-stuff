@@ -9,24 +9,21 @@ import {
 import { Container, Text } from "@earendil-works/pi-tui";
 import { parsePatchActions } from "../../patch/parser.ts";
 import { resolvePatchPath } from "../../patch/paths.ts";
+import type { ParsedPatchAction } from "../../patch/types.ts";
+import { executePatch } from "../../shared/patch/executor.ts";
+import { describeFailure } from "../../shared/patch/failure-diagnostics.ts";
 import {
 	ExecutePatchError,
 	type ExecutePatchResult,
-	type ParsedPatchAction,
-} from "../../patch/types.ts";
+	type PatchOutcome,
+} from "../../shared/patch/patch-outcome.ts";
 import { getExperimentalToolSampling } from "../tool-sampling.ts";
 import {
 	recordApplyPatchDisplayInput,
 	recordApplyPatchDisplayOutcome,
 	shouldCompactApplyPatchDisplay,
 } from "./display-broker.ts";
-import { formatPatchTarget } from "./rendering.ts";
-import { executePatchWithRust } from "./executor.ts";
-import {
-	buildPartialFailureMessage,
-	buildPatchFailureMessage,
-} from "../../shared/patch-diagnostics.ts";
-import { diagnosePatchCause } from "./failure-diagnostics.ts";
+import { patchEnvironment } from "./environment.ts";
 import {
 	isApplyPatchToolDetails,
 	markApplyPatchFailure,
@@ -68,7 +65,6 @@ export type ApplyPatchRenderResult = NonNullable<
 >;
 
 export interface ApplyPatchToolOptions {
-	customRustBinariesDir?: string | undefined;
 	promptSnippet?: boolean | undefined;
 	showDiffWhenCollapsed?: boolean | undefined;
 	renderCall?: ApplyPatchRenderCall | undefined;
@@ -108,24 +104,13 @@ function summarizePatchCounts(result: ExecutePatchResult): string {
 	].join(", ");
 }
 
-function uniqueStrings(values: Array<string | undefined>): string[] {
-	return Array.from(
-		new Set(
-			values.filter(
-				(value): value is string =>
-					typeof value === "string" && value.length > 0,
-			),
-		),
-	);
-}
-
 function tryParsePatchActions(
 	patchText: string,
 ): ParsedPatchAction[] | undefined {
 	try {
 		return parsePatchActions({ text: patchText });
 	} catch {
-		// The Rust helper remains authoritative for malformed patch errors.
+		// The engine remains authoritative for malformed patch errors.
 		return undefined;
 	}
 }
@@ -148,7 +133,7 @@ function touchedPatchPaths(
 			),
 		].sort();
 	} catch {
-		// The Rust helper remains authoritative for malformed patch errors.
+		// The engine remains authoritative for malformed patch errors.
 		return [];
 	}
 }
@@ -166,22 +151,7 @@ async function withTouchedFileMutationQueues<T>(
 	return run(0);
 }
 
-function describeFailedActions(
-	error: ExecutePatchError,
-	cwd: string,
-): string[] {
-	return uniqueStrings(
-		error.failures.map(({ action }) =>
-			formatPatchTarget(
-				action.path,
-				action.type === "update" ? action.movePath : undefined,
-				cwd,
-			),
-		),
-	);
-}
-
-export type { ExecutePatchResult } from "../../patch/types.ts";
+export type { ExecutePatchResult } from "../../shared/patch/patch-outcome.ts";
 export type {
 	ApplyPatchPartialFailureDetails,
 	ApplyPatchSuccessDetails,
@@ -287,37 +257,18 @@ export function createApplyPatchTool(
 				undefined,
 				parsedActions,
 			);
-			let result: ExecutePatchResult;
+			const env = patchEnvironment(ctx.cwd, signal);
+			let outcome: PatchOutcome;
 			try {
-				result = await withTouchedFileMutationQueues(
+				outcome = await withTouchedFileMutationQueues(
 					ctx.cwd,
 					parsedActions,
-					() =>
-						executePatchWithRust({
-							cwd: ctx.cwd,
-							patchText: typedParams.patchText,
-							signal,
-							customRustBinariesDir: options.customRustBinariesDir,
-							parsedActions,
-						}),
+					() => executePatch(env, typedParams.patchText),
 				);
 			} catch (error) {
 				if (error instanceof ExecutePatchError) {
-					const partial = error.hasPartialSuccess();
-					const failedTargets = describeFailedActions(error, ctx.cwd);
-					const failedTargetSummary = failedTargets.join(", ");
-					const { cause, recovery } = await diagnosePatchCause({
-						cwd: ctx.cwd,
-						patchText: typedParams.patchText,
-						cause: error.message,
-						failedPaths: error.failures.map(({ action }) => action.path),
-					});
-					if (partial) {
-						const recoveryMessage = buildPartialFailureMessage(
-							error.result,
-							failedTargetSummary,
-							cause,
-						);
+					const { message, failedTargets } = describeFailure(env, error);
+					if (error.hasPartialSuccess()) {
 						markApplyPatchPartialFailure(toolCallId, failedTargets);
 						const details = {
 							status: "partial_failure",
@@ -325,22 +276,17 @@ export function createApplyPatchTool(
 							failedTargets,
 						} satisfies ApplyPatchPartialFailureDetails;
 						recordApplyPatchDisplayOutcome(toolCallId, {
-							content: recoveryMessage,
+							content: message,
 							details,
-							error: recoveryMessage,
+							error: message,
 							isError: true,
 						});
 						return {
 							isError: true,
-							content: [{ type: "text", text: recoveryMessage }],
+							content: [{ type: "text", text: message }],
 							details,
 						};
 					}
-					const message = buildPatchFailureMessage(
-						cause,
-						failedTargetSummary,
-						recovery,
-					);
 					markApplyPatchFailure(toolCallId, "failed", failedTargets);
 					recordApplyPatchDisplayOutcome(toolCallId, {
 						error: message,
@@ -355,10 +301,10 @@ export function createApplyPatchTool(
 				});
 				throw error;
 			}
-			const summary =
-				result.fuzz > 0
-					? "Applied patch. Change details may be incomplete. Inspect the affected paths"
-					: "OK";
+			const { result } = outcome;
+			const summary = outcome.exact
+				? "OK"
+				: "Applied patch. Change details may be incomplete. Inspect the affected paths";
 
 			const details = {
 				status: "success",

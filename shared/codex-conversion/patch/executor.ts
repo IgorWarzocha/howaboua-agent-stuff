@@ -1,16 +1,5 @@
-// Derived from OpenAI Codex. See ../LICENSE.
-import type { Context } from "@earendil-works/pi-roam/v1";
-import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-
-function getOrThrow<T>(
-	result: { ok: true; value: T } | { ok: false; error: unknown },
-): T {
-	if (!result.ok)
-		throw result.error instanceof Error
-			? result.error
-			: new Error(String(result.error));
-	return result.value;
-}
+// Derived from OpenAI Codex. See LICENSE.md.
+import { getOrThrow, type PatchEnvironment } from "./environment.ts";
 
 import { checkAbort, PatchFileMutations } from "./file-mutations.ts";
 import { pathIdentity, withMutationKeys } from "./mutation-queue.ts";
@@ -18,7 +7,7 @@ import { type Action, parsePatch } from "./parser.ts";
 import {
 	claimPatchSource,
 	sourcePathsForDuplicateGuard,
-} from "../shared/patch-guard.ts";
+} from "../patch-guard.ts";
 import {
 	ExecutePatchError,
 	type FileChange,
@@ -34,19 +23,18 @@ type ResolvedAction = {
 };
 
 async function resolveActions(
-	env: ExecutionEnv,
+	env: PatchEnvironment,
 	actions: Action[],
-	context: Context,
 ): Promise<ResolvedAction[]> {
 	const resolved: ResolvedAction[] = [];
 	for (const action of actions) {
-		const path = getOrThrow(await env.absolutePath(action.path, context));
+		const path = getOrThrow(await env.absolutePath(action.path));
 		resolved.push({
 			action,
 			path,
 			movePath:
 				action.type === "update" && action.movePath !== undefined
-					? getOrThrow(await env.absolutePath(action.movePath, context))
+					? getOrThrow(await env.absolutePath(action.movePath))
 					: undefined,
 		});
 	}
@@ -54,18 +42,17 @@ async function resolveActions(
 }
 
 async function applyActions(
-	env: ExecutionEnv,
+	env: PatchEnvironment,
 	actions: ResolvedAction[],
-	context: Context,
 ): Promise<PatchOutcome> {
 	const changes: FileChange[] = [];
-	const files = new PatchFileMutations(env, context);
+	const files = new PatchFileMutations(env);
 	let current: Action | undefined;
 	try {
 		if (actions.length === 0) throw new Error("No files were modified.");
 		for (const { action, path, movePath } of actions) {
 			current = action;
-			checkAbort(context);
+			checkAbort(env.signal);
 			if (action.type === "add") {
 				const overwrittenContent = await files.optionalRead(path);
 				await files.write(path, action.contents, true);
@@ -121,11 +108,11 @@ async function applyActions(
 					});
 				}
 			}
-			checkAbort(context);
+			checkAbort(env.signal);
 		}
 		return summarize(env, changes, files.exact);
 	} catch (error) {
-		if (context.abortSignal?.aborted) files.markUncertain();
+		if (env.signal?.aborted) files.markUncertain();
 		throw new ExecutePatchError(
 			error instanceof Error ? error.message : String(error),
 			summarize(env, changes, files.exact),
@@ -135,20 +122,19 @@ async function applyActions(
 	}
 }
 
-/** Apply ordered file actions through the conversation environment. Never replay interrupted mutations. */
+/** Apply ordered file actions through the environment. Never replay interrupted mutations. */
 export async function executePatch(
-	env: ExecutionEnv,
+	env: PatchEnvironment,
 	input: string,
-	context: Context,
 ): Promise<PatchOutcome> {
-	checkAbort(context);
+	checkAbort(env.signal);
 	if (input === "")
 		throw new Error(
 			"apply_patch failed: Usage: apply_patch 'PATCH'\n       echo 'PATCH' | apply_patch",
 		);
 	const seen = new Set<string>();
 	for (const source of sourcePathsForDuplicateGuard(input) ?? []) {
-		const path = getOrThrow(await env.absolutePath(source, context));
+		const path = getOrThrow(await env.absolutePath(source));
 		claimPatchSource(seen, path, pathIdentity(path));
 	}
 	let patch: ReturnType<typeof parsePatch>;
@@ -162,7 +148,7 @@ export async function executePatch(
 			{ cause: error },
 		);
 	}
-	const actions = await resolveActions(env, patch.actions, context);
+	const actions = await resolveActions(env, patch.actions);
 	const paths = actions.flatMap((action) =>
 		action.movePath === undefined
 			? [action.path]
@@ -173,8 +159,7 @@ export async function executePatch(
 		const outcome = await withMutationKeys(
 			env,
 			paths,
-			context,
-			() => applyActions(env, actions, context),
+			() => applyActions(env, actions),
 			warnings,
 		);
 		if (warnings.length) outcome.serializationWarnings = warnings;

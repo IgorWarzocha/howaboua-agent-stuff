@@ -1,5 +1,5 @@
-// Derived from OpenAI Codex. See ../LICENSE.
-import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+// Derived from OpenAI Codex. See LICENSE.md.
+import type { PatchEnvironment } from "./environment.ts";
 import { pathIdentity } from "./mutation-queue.ts";
 import type { Action } from "./parser.ts";
 
@@ -56,7 +56,7 @@ export class ExecutePatchError extends Error {
 function unique(values: string[], value: string): void {
 	if (!values.includes(value)) values.push(value);
 }
-export function displayPath(env: ExecutionEnv, path: string): string {
+export function displayPath(env: PatchEnvironment, path: string): string {
 	const separator = /^[A-Za-z]:[\\/]|^\\\\/.test(env.cwd) ? "\\" : "/";
 	const prefix = env.cwd.replace(/[/\\]$/, "") + separator;
 	return pathIdentity(path).startsWith(pathIdentity(prefix))
@@ -64,7 +64,7 @@ export function displayPath(env: ExecutionEnv, path: string): string {
 		: path;
 }
 export function summarize(
-	env: ExecutionEnv,
+	env: PatchEnvironment,
 	changes: FileChange[],
 	exact: boolean,
 ): PatchOutcome {

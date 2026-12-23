@@ -148,23 +148,3 @@ export function runBundledTool({
 		}
 	});
 }
-
-export function parseSingleJsonLine<T>(
-	stdout: string,
-	label: string,
-	stderr?: string,
-): T {
-	const jsonLine = stdout
-		.trimEnd()
-		.split("\n")
-		.findLast((line) => line.trimStart().startsWith("{"));
-	if (!jsonLine) {
-		const detail = stderr?.trim();
-		throw new Error(
-			detail
-				? `${label} failed: ${detail}`
-				: `${label} failed due to an internal tool error`,
-		);
-	}
-	return JSON.parse(jsonLine) as T;
-}

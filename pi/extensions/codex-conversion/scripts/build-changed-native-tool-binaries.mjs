@@ -3,31 +3,15 @@ import { spawnSync } from "node:child_process";
 
 const tools = [
 	{
-		key: "apply-patch",
-		packageName: "codex-apply-patch",
-		binName: "apply_patch",
-		scriptPath: "scripts/build-apply-patch-binary.mjs",
-		roots: [
-			"src/tools/apply-patch/rust/",
-			"src/tools/rust/UPSTREAM.apply-patch",
-			"src/tools/rust/crates/pi-apply-patch-fs/",
-			"src/tools/rust/crates/codex-utils-absolute-path/",
-			"src/tools/rust/crates/codex-utils-path-uri/",
-			"scripts/build-apply-patch-binary.mjs",
-		],
-	},
-	{
 		key: "exec",
 		packageName: "codex-exec-shim",
 		binName: "exec_bridge",
-		scriptPath: "scripts/build-native-tool-binary.mjs",
 		roots: ["src/tools/exec/rust/", "src/tools/rust/crates/codex-utils-pty/"],
 	},
 	{
 		key: "view-image",
 		packageName: "codex-view-image",
 		binName: "view_image",
-		scriptPath: "scripts/build-native-tool-binary.mjs",
 		roots: [
 			"src/tools/view-image/rust/",
 			"src/tools/rust/crates/codex-utils-cache/",
@@ -207,9 +191,9 @@ if (selected.size === 0) {
 console.log(`Changed native targets: ${[...selected].join(", ")}`);
 for (const tool of tools) {
 	if (!selected.has(tool.key)) continue;
-	if (tool.key === "apply-patch") {
-		run(process.execPath, [tool.scriptPath]);
-	} else {
-		run(process.execPath, [tool.scriptPath, tool.packageName, tool.binName]);
-	}
+	run(process.execPath, [
+		"scripts/build-native-tool-binary.mjs",
+		tool.packageName,
+		tool.binName,
+	]);
 }

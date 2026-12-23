@@ -1,15 +1,19 @@
-import type { Context } from "@earendil-works/pi-roam/v1";
-import { awaitWithContext } from "@earendil-works/pi-roam/v1";
-import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+import { getOrThrow, type PatchEnvironment } from "./environment.ts";
 
-function getOrThrow<T>(
-	result: { ok: true; value: T } | { ok: false; error: unknown },
-): T {
-	if (!result.ok)
-		throw result.error instanceof Error
-			? result.error
-			: new Error(String(result.error));
-	return result.value;
+function untilAborted(
+	promise: Promise<void>,
+	signal: AbortSignal | undefined,
+): Promise<void> {
+	if (!signal) return promise;
+	return new Promise((resolve, reject) => {
+		const abort = () => reject(new Error("apply_patch aborted"));
+		if (signal.aborted) return abort();
+		signal.addEventListener("abort", abort, { once: true });
+		void promise.then(() => {
+			signal.removeEventListener("abort", abort);
+			resolve();
+		});
+	});
 }
 
 // Process-local ownership. Environment ids, not environment object identity, name a filesystem.
@@ -21,26 +25,19 @@ export function pathIdentity(path: string): string {
 		: path;
 }
 
-async function canonical(
-	env: ExecutionEnv,
-	path: string,
-	context: Context,
-): Promise<string> {
-	const result = await env.canonicalPath(path, context);
+async function canonical(env: PatchEnvironment, path: string): Promise<string> {
+	const result = await env.canonicalPath(path);
 	if (result.ok) return result.value;
 	if (result.error.code !== "not_found") throw result.error;
-	const parent = getOrThrow(await env.joinPath([path, ".."], context));
+	const parent = getOrThrow(await env.joinPath([path, ".."]));
 	if (parent === path || !path.startsWith(parent)) return path;
 	const name = path.slice(parent.length + (/[/\\]$/.test(parent) ? 0 : 1));
-	return getOrThrow(
-		await env.joinPath([await canonical(env, parent, context), name], context),
-	);
+	return getOrThrow(await env.joinPath([await canonical(env, parent), name]));
 }
 
 export async function withMutationKeys<T>(
-	env: ExecutionEnv,
+	env: PatchEnvironment,
 	paths: string[],
-	context: Context,
 	run: () => Promise<T>,
 	warnings: string[] = [],
 ): Promise<T> {
@@ -48,12 +45,10 @@ export async function withMutationKeys<T>(
 	for (const path of paths) {
 		keys.add(`${env.id}\0${pathIdentity(path)}`);
 		try {
-			keys.add(
-				`${env.id}\0${pathIdentity(await canonical(env, path, context))}`,
-			);
+			keys.add(`${env.id}\0${pathIdentity(await canonical(env, path))}`);
 		} catch (error) {
 			if (
-				context.abortSignal?.aborted ||
+				env.signal?.aborted ||
 				(error instanceof Error && "code" in error && error.code === "aborted")
 			)
 				throw error;
@@ -75,8 +70,7 @@ export async function withMutationKeys<T>(
 	const tail = previous.then(() => done);
 	for (const key of keys) tails.set(key, tail);
 	try {
-		await awaitWithContext(previous, context);
-		if (context.abortSignal?.aborted) throw new Error("apply_patch aborted");
+		await untilAborted(previous, env.signal);
 		return await run();
 	} finally {
 		release();

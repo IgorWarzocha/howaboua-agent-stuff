@@ -1,64 +1,46 @@
-// Derived from OpenAI Codex. See ../LICENSE.
-import type { Context } from "@earendil-works/pi-roam/v1";
-import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+// Derived from OpenAI Codex. See LICENSE.md.
+import {
+	getOrThrow,
+	type PatchEnvironment,
+	type PatchFileResult,
+} from "./environment.ts";
 
-type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
-const ok = <T>(value: T): Result<T, never> => ({ ok: true, value });
-const err = <E>(error: E): Result<never, E> => ({ ok: false, error });
-function getOrThrow<T>(
-	result: { ok: true; value: T } | { ok: false; error: unknown },
-): T {
-	if (!result.ok)
-		throw result.error instanceof Error
-			? result.error
-			: new Error(String(result.error));
-	return result.value;
-}
-class FileError extends Error {
-	readonly code: string;
-	readonly path?: string;
-	constructor(code: string, message: string, path?: string) {
-		super(message);
-		this.code = code;
-		if (path !== undefined) this.path = path;
-	}
-}
-
-export function checkAbort(context: Context): void {
-	if (context.abortSignal?.aborted)
+export function checkAbort(signal: AbortSignal | undefined): void {
+	if (signal?.aborted)
 		throw new Error(
 			"apply_patch aborted. An interrupted mutation may have taken effect; read its target before retrying",
 		);
 }
 
 async function readText(
-	env: ExecutionEnv,
+	env: PatchEnvironment,
 	path: string,
-	context: Context,
-): Promise<Result<string, FileError>> {
-	const bytes = await env.readBinaryFile(path, context);
+): Promise<PatchFileResult<string>> {
+	const bytes = await env.readBinaryFile(path);
 	if (!bytes.ok) return bytes;
 	try {
-		return ok(
-			new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+		return {
+			ok: true,
+			value: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
 				bytes.value,
 			),
-		);
+		};
 	} catch {
-		return err(
-			new FileError("invalid", "stream did not contain valid UTF-8", path),
-		);
+		return {
+			ok: false,
+			error: Object.assign(new Error("stream did not contain valid UTF-8"), {
+				code: "invalid",
+			}),
+		};
 	}
 }
 
 /** Environment-only mutations and the accuracy of their recoverable contents. */
 export class PatchFileMutations {
 	private accuracy = true;
-	private readonly env: ExecutionEnv;
-	private readonly context: Context;
-	constructor(env: ExecutionEnv, context: Context) {
+	private readonly env: PatchEnvironment;
+	constructor(env: PatchEnvironment) {
 		this.env = env;
-		this.context = context;
 	}
 	get exact(): boolean {
 		return this.accuracy;
@@ -67,16 +49,16 @@ export class PatchFileMutations {
 		this.accuracy = false;
 	}
 
-	read(path: string): Promise<Result<string, FileError>> {
-		return readText(this.env, path, this.context);
+	read(path: string): Promise<PatchFileResult<string>> {
+		return readText(this.env, path);
 	}
 
 	async noteSupport(path: string): Promise<void> {
-		const info = await this.env.fileInfo(path, this.context);
+		const info = await this.env.fileInfo(path);
 		// The native metadata adapter follows symlinks, while Durable fileInfo uses lstat.
 		// A dangling link reports NotFound there, not an existing unsupported delta target.
 		if (info.ok && info.value.kind === "symlink") {
-			const target = await this.env.canonicalPath(path, this.context);
+			const target = await this.env.canonicalPath(path);
 			if (!target.ok && target.error.code === "not_found") return;
 		}
 		if (info.ok ? info.value.kind !== "file" : info.error.code !== "not_found")
@@ -94,31 +76,25 @@ export class PatchFileMutations {
 		contents: string,
 		allowParents: boolean,
 	): Promise<void> {
-		checkAbort(this.context);
-		let result = await this.env.writeFile(path, contents, this.context);
+		checkAbort(this.env.signal);
+		let result = await this.env.writeFile(path, contents);
 		if (
 			!result.ok &&
 			result.error.code === "not_found" &&
 			allowParents &&
-			!this.context.abortSignal?.aborted
+			!this.env.signal?.aborted
 		) {
 			// Only retry the native engine's explicit missing-parent case, not interrupted writes.
-			const parent = getOrThrow(
-				await this.env.joinPath([path, ".."], this.context),
-			);
-			const created = await this.env.createDir(
-				parent,
-				{ recursive: true },
-				this.context,
-			);
+			const parent = getOrThrow(await this.env.joinPath([path, ".."]));
+			const created = await this.env.createDir(parent);
 			if (!created.ok) {
 				this.markUncertain();
 				throw new Error(
 					`Failed to create parent directories for ${path}: ${created.error.message}`,
 				);
 			}
-			checkAbort(this.context);
-			result = await this.env.writeFile(path, contents, this.context);
+			checkAbort(this.env.signal);
+			result = await this.env.writeFile(path, contents);
 		}
 		if (!result.ok) {
 			this.markUncertain();
@@ -131,23 +107,19 @@ export class PatchFileMutations {
 		oldContent: string | null,
 		label: string,
 	): Promise<void> {
-		checkAbort(this.context);
-		let info = await this.env.fileInfo(path, this.context);
+		checkAbort(this.env.signal);
+		let info = await this.env.fileInfo(path);
 		if (info.ok && info.value.kind === "symlink") {
-			const canonical = await this.env.canonicalPath(path, this.context);
+			const canonical = await this.env.canonicalPath(path);
 			if (!canonical.ok)
 				throw new Error(`${label} ${path}: ${canonical.error.message}`);
-			info = await this.env.fileInfo(canonical.value, this.context);
+			info = await this.env.fileInfo(canonical.value);
 		}
 		if (!info.ok) throw new Error(`${label} ${path}: ${info.error.message}`);
 		if (info.value.kind === "directory")
 			throw new Error(`${label} ${path}: path is a directory`);
-		checkAbort(this.context);
-		const removed = await this.env.remove(
-			path,
-			{ recursive: false, force: false },
-			this.context,
-		);
+		checkAbort(this.env.signal);
+		const removed = await this.env.remove(path);
 		if (!removed.ok) {
 			const after = await this.read(path);
 			if (!(oldContent !== null && after.ok && after.value === oldContent))

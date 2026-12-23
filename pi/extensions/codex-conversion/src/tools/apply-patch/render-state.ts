@@ -1,8 +1,6 @@
 import type { KeybindingHints } from "@earendil-works/pi-coding-agent";
-import type {
-	ExecutePatchResult,
-	ParsedPatchAction,
-} from "../../patch/types.ts";
+import type { ParsedPatchAction } from "../../patch/types.ts";
+import type { ExecutePatchResult } from "../../shared/patch/patch-outcome.ts";
 import type { FilePreview } from "./patch-preview.ts";
 import {
 	capturePatchPreviews,

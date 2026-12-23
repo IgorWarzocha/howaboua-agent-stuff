@@ -621,7 +621,7 @@ The [root declaration](../pi/extensions/codex-conversion/types/index.d.ts) also 
 | `isApplyPatchToolDetails(value)` | Recognise structured patch details |
 | `registerApplyPatchResultEvent(pi)` | Register patch result-state integration |
 
-`ApplyPatchToolOptions` includes `customRustBinariesDir`, `promptSnippet`, `showDiffWhenCollapsed`, `renderCall` and `renderResult`. Associated result/render types are exported from the root. Prefer the display API when you only need presentation changes. Do not register a second `apply_patch` tool over an existing owner.
+`ApplyPatchToolOptions` includes `promptSnippet`, `showDiffWhenCollapsed`, `renderCall` and `renderResult`. Associated result/render types are exported from the root. Prefer the display API when you only need presentation changes. Do not register a second `apply_patch` tool over an existing owner.
 
 ## Pi Roam plugins
 

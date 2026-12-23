@@ -32,7 +32,6 @@ export function registerCodexTools(
 	const registerCore = (config: CodexConversionConfig) => {
 		pi.registerTool({
 			...createApplyPatchTool({
-				customRustBinariesDir: config.tools.customRustBinariesDir,
 				showDiffWhenCollapsed: config.ui.toolDetails === "preview",
 			}),
 			...coreLoadout,
