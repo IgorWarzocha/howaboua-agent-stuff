@@ -10,7 +10,12 @@ import type { CodeModeTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { withServer } from "./servers.ts";
 import { TASKS_TOOL, taskLine } from "../shared/tool-copy.ts";
-import { ResultContent, RunningTasks, TaskResult } from "./running-tasks.ts";
+import {
+	ResultContent,
+	type RunningTask,
+	RunningTasks,
+	TaskResult,
+} from "./running-tasks.ts";
 import { need, said, TOOL_NAMES } from "./tool-parts.ts";
 
 export function tasksTool(): CodeModeTool {
@@ -44,10 +49,12 @@ export function tasksTool(): CodeModeTool {
 					}, context),
 				);
 			const id = need(args.id, "id");
+			const ownsTask = (task: RunningTask) =>
+				task.id === id && task.conversation === api.conversationId;
 			if (args.action === "cancel") {
 				const task = await api.commit(async (tx) => {
 					const { tasks } = await tx.doc(RunningTasks);
-					const own = tasks.find((running) => running.id === id);
+					const own = tasks.find(ownsTask);
 					return (
 						own && { server: own.server, taskId: own.taskId, tool: own.tool }
 					);
@@ -73,7 +80,7 @@ export function tasksTool(): CodeModeTool {
 			}
 			const found = await api.commit(async (tx) => {
 				const { tasks } = await tx.doc(RunningTasks);
-				const own = tasks.find((running) => running.id === id);
+				const own = tasks.find(ownsTask);
 				if (own && !own.waiting.includes(api.taskId))
 					own.waiting.push(api.taskId);
 				return own !== undefined;
