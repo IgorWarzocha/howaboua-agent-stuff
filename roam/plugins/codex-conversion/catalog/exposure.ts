@@ -91,7 +91,6 @@ export function discovery(
 	allowShell: boolean,
 	modes: ToolExposure,
 	presentations: ToolPresentations,
-	compact: boolean,
 ) {
 	const routes = translate(
 		callable.filter((tool) => tool.name !== rolloverToolName),
@@ -149,7 +148,7 @@ export function discovery(
 		);
 	}
 	const prompt = [
-		PSYCHOSCRIPT_ENVIRONMENT[compact ? 1 : 0],
+		PSYCHOSCRIPT_ENVIRONMENT,
 		"exec: await tools.NAME(args); text(value)→output. Direct signatures:",
 		...signatures,
 		groups.length

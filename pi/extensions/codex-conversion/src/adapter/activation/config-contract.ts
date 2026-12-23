@@ -1,6 +1,7 @@
 import type { ModelScopeMode, ModelScopeOverrides } from "./model-scope.ts";
 
 export type ToolDetailsMode = "minimal" | "compact" | "preview";
+export const CURRENT_TIME_REMINDER_MINUTES = [0, 30, 60] as const;
 export const MIN_NOTEBOOK_HEAP_MIB = 256;
 export const MAX_NOTEBOOK_HEAP_MIB = 65_536;
 
@@ -11,8 +12,7 @@ export interface ImageDescriptionModel {
 
 export interface CodexConversionConfig {
 	prompt: {
-		heavySystemPromptOverwrite: boolean;
-		currentTimeReminderMinutes: 0 | 30 | 60;
+		currentTimeReminderMinutes: (typeof CURRENT_TIME_REMINDER_MINUTES)[number];
 	};
 	scope: {
 		mode: ModelScopeMode;
@@ -44,10 +44,10 @@ export interface CodexConversionConfig {
 }
 
 export const DEFAULT_CODEX_CONVERSION_CONFIG: CodexConversionConfig = {
-	prompt: { heavySystemPromptOverwrite: false, currentTimeReminderMinutes: 0 },
+	prompt: { currentTimeReminderMinutes: 60 },
 	scope: { mode: "all", modelOverrides: {} },
 	tools: {
-		autoReasoning: false,
+		autoReasoning: true,
 		customRustBinariesDir: "",
 		viewImageFallback: false,
 	},

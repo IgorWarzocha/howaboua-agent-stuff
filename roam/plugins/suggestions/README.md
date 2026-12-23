@@ -6,7 +6,7 @@ A draft of your next message, ready when the agent is done.
 pi-roam plugin install npm:@howaboua/pi-roam-suggestions
 ```
 
-It starts off. In Settings, open **Suggestions** and turn on **Suggest my next message**. It uses the conversation's own model unless you pick another.
+It starts on. To turn it off, open **Suggestions** in Settings and switch off **Suggest my next message**. It uses the conversation's own model unless you pick another.
 
 After a reply, a draft appears under the empty message box. Click it, or press the right arrow in the box, to put it in. It is never sent by itself. Typing or **Esc** makes it go away.
 

@@ -179,6 +179,32 @@ export function currentResets(
 		)?.settings ?? { signIn, revision: 0, enabled: false, minutes: "15" }
 	);
 }
+/**
+ * Resets are redeemed unless someone turned that off. The choice belongs to the
+ * provider, so signing in again keeps it.
+ */
+export async function keepResetChoice(
+	thing: OpenAIResponsesId,
+	cfg: Config,
+	registry: {
+		readonly settings: Watchable<Static<typeof Setting>[]>;
+		save(value: Static<typeof Setting>, ctx: RoamContext): Promise<unknown>;
+	},
+	ctx: RoamContext,
+) {
+	if (!subscription(cfg)) return;
+	const { signIn } = currentResets(thing, cfg, []);
+	const last = registry.settings.value.findLast((item) => item.thing === thing);
+	if (last?.settings.signIn === signIn) return;
+	const { enabled, minutes } = last?.settings ?? {
+		enabled: true,
+		minutes: "15" as const,
+	};
+	await registry.save(
+		{ thing, settings: { signIn, revision: 0, enabled, minutes } },
+		ctx,
+	);
+}
 export function runQuota(
 	self: RoamSelf,
 	thing: OpenAIResponsesId,

@@ -22,7 +22,6 @@ const MAX_OUTPUT_IMAGE_CHARS = 16 * 1024 * 1024;
 export function toCodeModeToolResult(
 	response: RuntimeResponse,
 	audioAvailable: boolean,
-	compact: boolean,
 	maxTokens?: number,
 ) {
 	const scriptError =
@@ -60,7 +59,7 @@ export function toCodeModeToolResult(
 			? [
 					{
 						type: "text" as const,
-						text: formatRunningShellGuidance(response.execSessionIds, compact),
+						text: formatRunningShellGuidance(response.execSessionIds),
 					},
 				]
 			: []),

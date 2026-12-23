@@ -144,14 +144,11 @@ export function notebookProgram(text: string): string {
 	);
 }
 
-type Copy = readonly [plain: string, compact: string];
-const RULES: Copy = [
-	"The project notebook .pi/notebook.ts holds ready-made scripts and values. Everything in it is available by name in every cell. Use it instead of writing the same thing again. Save a script worth reusing there, with a one-line comment above it saying what it does. Fix it there when it stops working. Only top-level function, const, let and class declarations. No imports. store() and load() keep values for the whole project. Never put secrets in either.",
-	".pi/notebook.ts=project scripts+values, by name in every cell; reuse, don’t rewrite; worth reusing→save there + 1-line comment above; broken→fix there; top-level function/const/let/class only, no imports; store()/load()→whole project; no secrets",
-];
+const RULES =
+	".pi/notebook.ts=project scripts+values, by name in every cell; reuse, don’t rewrite; worth reusing→save there + 1-line comment above; broken→fix there; top-level function/const/let/class only, no imports; store()/load()→whole project; no secrets";
 
 /** What the agent reads about the notebook with each prompt. */
-export function notebookPrompt(text: string, compact: boolean): string {
+export function notebookPrompt(text: string): string {
 	const items = notebookItems(text);
 	const listed = items
 		.slice(0, 100)
@@ -160,7 +157,7 @@ export function notebookPrompt(text: string, compact: boolean): string {
 				"- " + usage + (description ? ": " + description : ""),
 		);
 	return [
-		RULES[compact ? 1 : 0],
+		RULES,
 		items.length ? "In it now:" : "It is empty.",
 		...listed,
 		items.length > listed.length

@@ -43,8 +43,10 @@ import { ToolExposureSettings } from "./ui/tool-exposure-settings.tsx";
 import {
 	BindingStatusEntry,
 	PccSettingsKind,
+	RECOMMENDED,
 	TimeReminderEntry,
 } from "./contract.ts";
+import { change, UseRecommended } from "./shared/roam-recommended/row.tsx";
 import styles from "./ui/execution.module.css";
 import { messages } from "./messages.ts";
 import { pccPlugin, ShellCompletion } from "./plugin.ts";
@@ -177,7 +179,6 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 	const configure = readOnly ? undefined : readable;
 	const viewImageFallback = useWatch(readable?.viewImageFallback);
 	const imageDescriptionModel = useWatch(readable?.imageDescriptionModel);
-	const compactGuidelines = useWatch(readable?.compactGuidelines);
 	const autoReasoning = useWatch(readable?.autoReasoning);
 	const timeReminderMinutes = useWatch(readable?.timeReminderMinutes);
 	const modelScope = useWatch(readable?.modelScope);
@@ -195,7 +196,6 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 		!readable ||
 		viewImageFallback === undefined ||
 		imageDescriptionModel === undefined ||
-		compactGuidelines === undefined ||
 		autoReasoning === undefined ||
 		timeReminderMinutes === undefined ||
 		modelScope === undefined ||
@@ -235,6 +235,48 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 		{ value: "off", label: t("overrideOff") },
 		{ value: "remove", label: t("overrideRemove") },
 	];
+
+	const onOff = (value: boolean) => t(value ? "overrideOn" : "overrideOff");
+	const scopeLabel = (scope: ModelScopeMode) =>
+		scopeOptions.find(({ value }) => value === scope)?.label ?? scope;
+	const reminderLabel = (minutes: number) =>
+		minutes === 0
+			? t("timeReminderOff")
+			: t("timeReminderMinutesValue", minutes);
+	const recommended = [
+		...change(t("cells"), onOff(cells), onOff(RECOMMENDED.cells)),
+		...change(t("notebook"), onOff(notebook), onOff(RECOMMENDED.notebook)),
+		...change(
+			t("modelScope"),
+			scopeLabel(modelScope),
+			scopeLabel(RECOMMENDED.modelScope),
+		),
+		...change(
+			t("timeReminder"),
+			reminderLabel(timeReminderMinutes),
+			reminderLabel(RECOMMENDED.timeReminderMinutes),
+		),
+		...change(
+			t("autoReasoning"),
+			onOff(autoReasoning),
+			onOff(RECOMMENDED.autoReasoning),
+		),
+	];
+	const useRecommended = () =>
+		void action.run(async (ctx) => {
+			if (!configure) return;
+			await configure.setCells({ enabled: RECOMMENDED.cells }, ctx);
+			await configure.setNotebook({ enabled: RECOMMENDED.notebook }, ctx);
+			await configure.setModelScope({ scope: RECOMMENDED.modelScope }, ctx);
+			await configure.setTimeReminderMinutes(
+				{ minutes: RECOMMENDED.timeReminderMinutes },
+				ctx,
+			);
+			await configure.setAutoReasoning(
+				{ enabled: RECOMMENDED.autoReasoning },
+				ctx,
+			);
+		});
 
 	const submitOverride = () => {
 		if (!configure) return;
@@ -300,17 +342,6 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 							value={modelScope}
 						/>
 						<SwitchRow
-							checked={compactGuidelines}
-							description={t("compactGuidelinesLine")}
-							label={t("compactGuidelines")}
-							{...(configure && {
-								onChange: (enabled) =>
-									void action.run((ctx) =>
-										configure.setCompactGuidelines({ enabled }, ctx),
-									),
-							})}
-						/>
-						<SwitchRow
 							label={t("viewImageFallback")}
 							description={t("viewImageFallbackLine")}
 							checked={viewImageFallback}
@@ -371,6 +402,13 @@ function PccSettings(props: ThingSettingsProps<typeof PccSettingsKind>) {
 							})}
 						/>
 					) : null}
+					{configure && (
+						<UseRecommended
+							changes={recommended}
+							pending={action.pending}
+							apply={useRecommended}
+						/>
+					)}
 				</Tabs.Panel>
 				<Tabs.Panel value="tools">
 					<ToolExposureSettings {...props} />

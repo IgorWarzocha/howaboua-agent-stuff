@@ -170,7 +170,6 @@ function createEmptyResultComponent(): Container {
 export function createWriteStdinTool(
 	sessions: ExecSessionManager,
 	options: {
-		compact?: boolean;
 		promptSnippet?: boolean | undefined;
 		showOutputWhenCollapsed?: boolean | undefined;
 	} = {},
@@ -206,7 +205,7 @@ export function createWriteStdinTool(
 					content: [
 						{
 							type: "text" as const,
-							text: formatUnifiedExecResult(partial, options.compact),
+							text: formatUnifiedExecResult(partial),
 						},
 					],
 					details: partial,
@@ -224,7 +223,7 @@ export function createWriteStdinTool(
 				content: [
 					{
 						type: "text",
-						text: formatUnifiedExecResult(result, options.compact),
+						text: formatUnifiedExecResult(result),
 					},
 				],
 				details: result,

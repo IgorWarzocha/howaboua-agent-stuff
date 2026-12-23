@@ -74,6 +74,16 @@ for (const name of paired) {
 			sources.set("shared/codex-audio", "codex-audio");
 		if (host === "roam/plugins" && name === "live-voice")
 			sources.set("shared/codex-auth", "codex-auth");
+		if (
+			host === "pi/extensions" &&
+			["agent-comms", "codex-conversion", "codex-provider"].includes(name)
+		)
+			sources.set("pi/shared/recommended", "recommended");
+		if (
+			host === "roam/plugins" &&
+			["agent-comms", "codex-conversion", "codex-provider"].includes(name)
+		)
+			sources.set("shared/roam-recommended", "roam-recommended");
 		sharedSources.set(host + "/" + name, sources);
 	}
 }

@@ -1,4 +1,8 @@
-import { IDLE_MINUTES, ROLLOVER_TAILS } from "../shared/settings.js";
+import {
+	IDLE_MINUTES,
+	RECOMMENDED_NOTES,
+	ROLLOVER_TAILS,
+} from "../shared/settings.js";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import {
@@ -18,7 +22,7 @@ export type NewWindowRequests = (typeof NEW_WINDOW_REQUESTS)[number];
 export type RolloverTailMode = (typeof ROLLOVER_TAILS)[number];
 export const NOTES_STORAGE_MODES = ["local", "server"] as const;
 export type NotesStorageMode = (typeof NOTES_STORAGE_MODES)[number];
-const DEFAULT_MODEL_WHITELIST = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna"];
+const DEFAULT_MODEL_WHITELIST = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"];
 export interface NotesSettings {
 	active: "all" | "whitelist" | "off";
 	storage: NotesStorageMode;
@@ -47,18 +51,10 @@ export function loadNotesSettings(): NotesSettings {
 function readSettings(path: string, settings: unknown): NotesSettings {
 	if (settings === undefined)
 		return {
-			active: "off",
+			active: "all",
 			storage: "local",
 			modelWhitelist: [...DEFAULT_MODEL_WHITELIST],
-			normalCompaction: false,
-			rankedHistorySearch: false,
-			noteSaveMarkers: false,
-			shareSubagentContext: false,
-			newWindowRequests: "unrestricted",
-			taskCompletionRollover: false,
-			idleMinutes: 0,
-			rolloverTail: "off",
-			taskBoundaryReminder: 0,
+			...RECOMMENDED_NOTES,
 		};
 	if (!settings || typeof settings !== "object" || Array.isArray(settings))
 		throw new Error(

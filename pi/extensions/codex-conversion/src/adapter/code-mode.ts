@@ -124,8 +124,6 @@ export async function registerCodexCodeMode(
 			];
 		},
 		isActive,
-		heavySystemPromptOverwrite: () =>
-			runtime.state.config.prompt.heavySystemPromptOverwrite,
 		opaqueResultScope: (ctx) => resolveProtectedOutputScope(ctx),
 		lazyOpaqueResultScope: () => true,
 		deliverOpaqueResponse: (response, callId, scope, ctx) =>
@@ -226,9 +224,7 @@ function createNestedTools(
 					"Update hunks MUST follow file order and MUST NOT overlap, including context; merge overlapping hunks. Headers: @@, @@ <exact code line> or @@ -5,6 +5,7 @@. Copy exact context; reread changed files before patching",
 					"One patch per file; split oversized patches serially. Batch independent files with Promise.allSettled",
 					"Use for targeted edits. Reserve shell/Python for formatting and bulk rewrites. " +
-						(runtime.state.config.prompt.heavySystemPromptOverwrite
-							? "Related patches → finish before formatting; changed context can make patches fail"
-							: "Finish related patches before formatting when possible; formatting can change the context and make patches fail"),
+						"Related patches → finish before formatting; changed context can make patches fail",
 				],
 				prepareInput(input) {
 					if (typeof input !== "string")

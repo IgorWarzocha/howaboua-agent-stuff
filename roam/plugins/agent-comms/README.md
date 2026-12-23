@@ -12,11 +12,13 @@ Notes, history, context rollover, discussion boards and `/swarm` for Pi Roam.
 
 ## Settings
 
+New settings start with everything below on except **Normal compaction**. If yours differ, **Use recommended settings** shows what would change before you apply it.
+
 - **Tools**: enable or disable `Notes`, `History`, `Context rollover`, and `Board`.
 - **Notes**: At the start of each context window, Comms reports the window number, agent name when known and up to five recent note paths. Use `notes` to check the current list. Later saves don’t change the startup message.
-- **Task-boundary reminder (tokens)**: repeat after each interval on tool rounds (`0` by default, off). With `new_context` available, checkpoint reminders also appear at 85% and 90% usage, once per threshold per window. A final answer skips the reminder if the run saved a checkpoint.
-- **Idle rollover**: start a fresh context after an answered run with a fresh checkpoint if no later activity intervenes (`0` turns off).
-- **Rollover tail**: what `/compact` and idle rollover carry over. Off (default) carries nothing and needs notes saved since your latest message. Conversation keeps your messages, attachments and the agent’s replies since the last completed save in this window. Full also keeps complete tool activity, reasoning and messages from other plugins. Everything is kept word for word and in order. `new_context` always starts without a tail.
+- **Task-boundary reminder (tokens)**: repeat after each interval on tool rounds (128k by default, `0` turns it off). With `new_context` available, checkpoint reminders also appear at 85% and 90% usage, once per threshold per window. A final answer skips the reminder if the run saved a checkpoint.
+- **Idle rollover**: start a fresh context after an answered run with a fresh checkpoint if no later activity intervenes (after 115 minutes by default, `0` turns it off).
+- **Rollover tail**: what `/compact` and idle rollover carry over. Off carries nothing and needs notes saved since your latest message. Conversation (default) keeps your messages, attachments and the agent’s replies since the last completed save in this window. Full also keeps complete tool activity, reasoning and messages from other plugins. Everything is kept word for word and in order. `new_context` always starts without a tail.
 - **Normal compaction** (off by default): enable Roam’s model summaries for manual and threshold compaction. With Notes and Context rollover enabled and this setting off, `/compact` replaces the conversation with a pointer to the saved notes plus the rollover tail, then waits for your next prompt. If no saved notes qualify, Comms asks the agent to save some first, using any instructions after `/compact`. Roam says “Nothing to compact yet” if the conversation is still short or the agent saves nothing. Threshold summaries are skipped; overflow recovery stays native.
 - **New window requests**: allow or block agent calls to `new_context` independently of manual compaction. Existing threshold-only settings become Off.
 - **Task-completion rollover**: allow the agent to call `new_context({resume: false})` before its final reply. The next input starts in a fresh context. Saving notes alone never requests this rollover.

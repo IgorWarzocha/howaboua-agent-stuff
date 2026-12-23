@@ -57,9 +57,9 @@ Daybreak Blue and Red appear in the Codex catalog, not Direct. Selecting one doe
 
 Open **Codex dashboard** for the selected provider’s model and settings. With quota access, you can see remaining subscription limits, reset times and credit expiry dates. A Luna Reserve allowance does not enable automatic switching.
 
-**Auto-redeem resets** is off by default. Administrators can choose 5, 15, 30 or 60 minutes before expiry. Enabling it within that window can spend a credit immediately, even if quota remains.
+**Auto-redeem resets** is on by default and redeems a credit 15 minutes before it expires. Administrators can choose 5, 15, 30 or 60 minutes before expiry. Enabling it within that window can spend a credit immediately, even if quota remains.
 
-The server checks for new credits every 15 minutes and schedules known credits by expiry. It does not install a system job. After a new sign-in, enable it again if needed. If a redemption is interrupted, check usage manually. The server records the attempt before sending it and does not replay it.
+The server checks for new credits every 15 minutes and schedules known credits by expiry. It does not install a system job. Your choice stays when you sign in again. If a redemption is interrupted, check usage manually. The server records the attempt before sending it and does not replay it.
 
 ## Persistent mode
 

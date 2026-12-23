@@ -314,7 +314,7 @@ export function materializeFolderCodexConversionConfig(
 }
 
 const OWNED_SECTION_KEYS: Record<string, readonly string[]> = {
-	prompt: ["heavySystemPromptOverwrite", "currentTimeReminderMinutes"],
+	prompt: ["currentTimeReminderMinutes"],
 	tools: [
 		"autoReasoning",
 		"viewImageFallback",

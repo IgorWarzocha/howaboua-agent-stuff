@@ -50,8 +50,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
-	PLAIN_AUTO_REASONING_GUIDANCE,
-	COMPACT_AUTO_REASONING_GUIDANCE,
+	AUTO_REASONING_GUIDANCE,
 	PATCH_DESCRIPTION,
 	PATCH_SYNTAX,
 } from "./shared/tool-copy.ts";
@@ -129,31 +128,25 @@ const OUT_OF_SCOPE_PATCH_MESSAGE =
 
 function buildGuidelines(options: {
 	toolExposure: ToolExposure;
-	compact: boolean;
 	cells: boolean;
 	allowShell: boolean;
 }): string {
 	const native = !options.cells;
-	const rules: (readonly [plain: string, compact: string])[] = [];
+	const rules: string[] = [];
 	if (native || advertised(options.toolExposure, patchToolName))
-		rules.push([
-			"Use apply_patch for targeted file additions, updates, moves, and deletions. Reread changed files before patching.\nKeep one patch per file; split oversized patches serially. Batch independent files with Promise.allSettled. Finish related patches before running formatters.",
+		rules.push(
 			"apply_patch→targeted edits; reread changed files before patching; one patch/file; batch independent files; finish patches before formatting",
-		]);
+		);
 	if (native || advertised(options.toolExposure, mediaToolName))
-		rules.push([
-			"Use view_media to inspect local images, audio recordings, and videos.",
-			"view_media→inspect local images, audio, videos",
-		]);
+		rules.push("view_media→inspect local images, audio, videos");
 	const cells = cellGuidelines({ typescript: true });
 	// Roam's own Code Mode needs only the source rule. It has its own guidance.
 	rules.push(...(native ? cells.slice(1, 2) : cells));
 	if (native || options.allowShell)
-		rules.push([
-			"Follow shell quoting rules: pass literal multiline text with backticks, $, or quotes via single quotes or a single-quoted heredoc (<<'EOF'), not JSON.stringify() double quotes.",
+		rules.push(
 			"Shell: literal text with backticks/$/quotes→single quotes or <<'EOF', not JSON.stringify()",
-		]);
-	return rules.map((rule) => rule[options.compact ? 1 : 0]).join("\n");
+		);
+	return rules.join("\n");
 }
 
 // Durable freezes the request cut before hooks run. Persist first, then project
@@ -274,9 +267,7 @@ export default defineFacet((host, self) => {
 		modelOverrides: Readonly<Record<string, boolean>>;
 		allowShell: boolean;
 		notebook: boolean;
-		compactGuidelines: boolean;
 	} = {
-		compactGuidelines: false,
 		viewImageFallback: false,
 		imageDescriptionModel: "",
 		autoReasoning: false,
@@ -289,7 +280,8 @@ export default defineFacet((host, self) => {
 	};
 	let currentHarness: OpenHarness | undefined;
 	let cells = false;
-	let compactStyle: boolean | undefined;
+	/** Whether these settings apply in this session at all. */
+	let configured = false;
 	let providerTypes = new Map<string, string>();
 	const audioProviders = new Set<string>();
 	const allowAudio = (provider: string, modelId: string) =>
@@ -361,7 +353,6 @@ export default defineFacet((host, self) => {
 				activeConfig.allowShell,
 				activeConfig.toolExposure,
 				toolPresentations(),
-				activeConfig.compactGuidelines,
 			);
 			catalogues.set(input, result);
 		}
@@ -419,12 +410,10 @@ export default defineFacet((host, self) => {
 						const text = await native.render(input, context);
 						if (text === undefined || native.tag === false) return text;
 						const tagged = "<" + key + ">\n" + text + "\n</" + key + ">";
-						if (compactStyle === undefined || !inScope(input.agent))
-							return tagged;
+						if (!configured || !inScope(input.agent)) return tagged;
 						return tailorSection(
 							key,
 							tagged,
-							compactStyle,
 							catalogue(input)?.references,
 							// Until the session is known, keep the main agent's prompt steady.
 							mainConversation === undefined ||
@@ -436,8 +425,7 @@ export default defineFacet((host, self) => {
 			hooks: [
 				hook(GenerationTask, {
 					async beforeRequest({ messages }, api, context) {
-						const compact = compactStyle;
-						if (compact === undefined) return;
+						if (!configured) return;
 						const agent = await api.agent(context);
 						const ref = agent.model;
 						const model = ref && api.models.getModel(ref.provider, ref.modelId);
@@ -522,7 +510,7 @@ export default defineFacet((host, self) => {
 								if (m.toolsAdded)
 									message.toolsAdded = m.toolsAdded
 										.filter((t) => keep(t.name))
-										.map((t) => (scoped ? tailorDescription(t, compact) : t));
+										.map((t) => (scoped ? tailorDescription(t) : t));
 								if (m.toolsRemoved)
 									message.toolsRemoved = m.toolsRemoved.filter((t) =>
 										keep(t.name),
@@ -621,7 +609,7 @@ export default defineFacet((host, self) => {
 			const use = nearest ? withTicks(nearest.ref, "use") : undefined;
 			setInUse(!!use);
 			if (!use) {
-				compactStyle = undefined;
+				configured = false;
 				void psychoscript.stop();
 				cells = false;
 				activeConfig = {
@@ -638,7 +626,7 @@ export default defineFacet((host, self) => {
 			}
 
 			const scope = use.modelScope.value;
-			compactStyle = use.compactGuidelines.value;
+			configured = true;
 			const overrides = use.modelOverrides.value;
 			const runCells = use.cells.value;
 			if (
@@ -648,7 +636,6 @@ export default defineFacet((host, self) => {
 				void psychoscript.stop();
 			cells = runCells;
 			activeConfig = {
-				compactGuidelines: use.compactGuidelines.value,
 				viewImageFallback: use.viewImageFallback.value,
 				imageDescriptionModel: use.imageDescriptionModel.value,
 				autoReasoning: use.autoReasoning.value,
@@ -661,7 +648,6 @@ export default defineFacet((host, self) => {
 			};
 
 			const again = againAll(
-				againWhen([use.compactGuidelines], (v) => v),
 				againWhen([use.viewImageFallback], (v) => v),
 				againWhen([use.imageDescriptionModel], (v) => v),
 				againWhen([use.autoReasoning], (v) => v),
@@ -770,9 +756,7 @@ export default defineFacet((host, self) => {
 				tools.push(
 					defineTool({
 						name: agentTool(PccSettingsKind.name, "change_reasoning"),
-						description: use.compactGuidelines.value
-							? COMPACT_AUTO_REASONING_GUIDANCE
-							: PLAIN_AUTO_REASONING_GUIDANCE,
+						description: AUTO_REASONING_GUIDANCE,
 						parameters: reasoningParameters,
 						structuredOutputSchema: unknown(),
 						executionMode: "sequential",
@@ -800,7 +784,6 @@ export default defineFacet((host, self) => {
 			const prompt: NonNullable<HarnessPart["prompt"]>[number][] = [];
 			const text = buildGuidelines({
 				toolExposure: use.toolExposure.value,
-				compact: use.compactGuidelines.value,
 				cells: runCells,
 				allowShell: use.allowShell.value,
 			});
@@ -824,7 +807,6 @@ export default defineFacet((host, self) => {
 					try {
 						return notebookPrompt(
 							await readNotebook(notebookFiles(env, context)),
-							activeConfig.compactGuidelines,
 						);
 					} catch {
 						// The next cell says what is wrong with the file.

@@ -21,3 +21,4 @@
 - The first context window no longer adds a row to the chat.
 - Settings are split into Tools, Rollover and Notes and history tabs.
 - Notes shows the list above the note in a narrow pane. All panes use Roam’s fonts and colours.
+- New settings start with every Notes and rollover option on except **Normal compaction**. **Use recommended settings** shows what differs in yours before you apply it.

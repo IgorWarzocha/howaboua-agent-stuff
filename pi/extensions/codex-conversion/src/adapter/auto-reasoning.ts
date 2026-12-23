@@ -3,10 +3,7 @@ import {
 	REASONING_UNAVAILABLE,
 	adjustReasoning,
 } from "../shared/auto-reasoning.ts";
-import {
-	PLAIN_AUTO_REASONING_GUIDANCE,
-	COMPACT_AUTO_REASONING_GUIDANCE,
-} from "../shared/tool-copy.ts";
+import { AUTO_REASONING_GUIDANCE } from "../shared/tool-copy.ts";
 import { obj, type Static } from "@earendil-works/pi-schema";
 import { StringEnum } from "../tools/string-enum.ts";
 import type {
@@ -46,10 +43,7 @@ export function createAutoReasoning(
 ): AutoReasoning {
 	let baseline: { level: Level; lane: string; session: string } | undefined;
 	let applied: Level | undefined;
-	const guidance = () =>
-		state.config.prompt.heavySystemPromptOverwrite
-			? COMPACT_AUTO_REASONING_GUIDANCE
-			: PLAIN_AUTO_REASONING_GUIDANCE;
+	const guidance = () => AUTO_REASONING_GUIDANCE;
 	const matches = (ctx: ExtensionContext) =>
 		baseline &&
 		ctx.model &&
@@ -88,7 +82,7 @@ export function createAutoReasoning(
 			name: "change_reasoning",
 			defaultActive: false,
 			label: "Change Reasoning",
-			description: PLAIN_AUTO_REASONING_GUIDANCE,
+			description: AUTO_REASONING_GUIDANCE,
 			prepareLoadout: () => ({
 				descriptions: { change_reasoning: guidance() },
 			}),

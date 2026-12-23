@@ -24,7 +24,7 @@ When **Notes storage** is set to `server` (in `/notes` or via `/notes storage se
 
 By default, `new_context` starts a fresh window without generating a summary. The agent receives recent note paths, and Pi's saved history remains available for lookup.
 
-Turn on **Task-completion rollover** in `/notes` to let the agent call `new_context({resume: false})` when its task is complete. It finishes its reply, then opens a fresh window without starting another turn. The next input starts work in that window. This option is off by default. Omitting `resume`, or setting it to `true`, continues immediately as before.
+**Task-completion rollover** in `/notes` lets the agent call `new_context({resume: false})` when its task is complete. It finishes its reply, then opens a fresh window without starting another turn. The next input starts work in that window. This option is on by default. Omitting `resume`, or setting it to `true`, continues immediately as before.
 
 The tool requires a successful checkpoint write immediately before the request. Direct `notes` writes and writes completed through `exec` or `wait` count. A missing, pending or failed write keeps the current run active and asks the agent to save a note first.
 
@@ -32,13 +32,13 @@ Code Mode also accept `await tools.new_context(...)` after an awaited note save 
 
 Reminders arrive at 85% and 90% context use. With normal compaction off, `/compact` opens a Notes window. If there is no eligible save, it asks the agent to save a checkpoint first. Instructions after `/compact` guide that checkpoint. The new window waits for your next prompt. Overflow recovery still uses Pi's normal compaction.
 
-**Task-boundary reminder** in `/notes` works on any window size. Choose `64k`, `128k`, `250k`, `500k`, or `750k` tokens, or set a custom integer token count in `pi-agent-comms.json`. Off by default. Once usage reaches the threshold, the reminder prompts the agent to save a missing or stale checkpoint and start a fresh window when switching focus or finishing work.
+**Task-boundary reminder** in `/notes` works on any window size. Choose `64k`, `128k`, `250k`, `500k`, or `750k` tokens, or set a custom integer token count in `pi-agent-comms.json`. `128k` by default. Once usage reaches the threshold, the reminder prompts the agent to save a missing or stale checkpoint and start a fresh window when switching focus or finishing work.
 
 Set **Rollover tail** to **Conversation** to keep user messages, attachments and assistant replies since the last completed Notes save on the selected branch in this window. **Full** also keeps complete tool-call groups, reasoning and extension messages. The carried conversation stays in its original order. It does not start another turn. With **Off** (the default), no tail is carried and only a save in the latest completed turn qualifies.
 
 Pi rejects `/compact` when there is too little history to prepare compaction, before extensions run. `new_context` follows the separate **New window requests** setting.
 
-Idle rollover is off by default. Choose 25m, 55m, 2h, 6h or 12h in `/notes`. Hour presets leave a five-minute buffer. When the interval elapses, the next prompt or custom delivery rolls over only if continuity is ready. With a Conversation or Full tail, an eligible saved checkpoint is required; with the tail off or normal compaction on, the latest completed turn must have saved notes. Otherwise input proceeds in the current window without requesting a checkpoint.
+Idle rollover happens after 2h by default. Choose Off, 25m, 55m, 2h, 6h or 12h in `/notes`. Hour presets leave a five-minute buffer. When the interval elapses, the next prompt or custom delivery rolls over only if continuity is ready. With a Conversation or Full tail, an eligible saved checkpoint is required; with the tail off or normal compaction on, the latest completed turn must have saved notes. Otherwise input proceeds in the current window without requesting a checkpoint.
 
 Held input keeps its original text, attachments and SDK options. If normal compaction has nothing to summarise, input proceeds in the current window. After a failed checkpoint or rollover, submit another prompt to retry or reload to cancel the pending input.
 
@@ -101,7 +101,7 @@ recovery keep their existing Notes settings.
 - **Enabled** selects **Off**, **On** for all models, or **Whitelist**. Whitelist enables Notes only for exact model IDs in the global settings file, regardless of provider. Off disables Notes independently of Board. Switching models applies the choice immediately. Inactive Notes defers initialisation, but can still load saved continuity to preserve an earlier history cut.
 - **Normal compaction** uses the installed Pi or PCC compaction flow for `/compact` and `new_context`. Off keeps notes-only rollover, the default.
 - **New window requests** controls the agent's `new_context` tool independently of the compaction method. **off** disables the tool. **pi-limits** uses Pi's eligibility check and continues in the current window when there is too little history. **unrestricted**, the default, accepts requests at any size. With normal compaction on and nothing to summarise, unrestricted requests open a new window identity without discarding the existing context. Manual `/compact` and idle rollover retain their separate policies.
-- **Task-completion rollover** permits `resume: false` in `new_context`. Off by default. Checkpoint and new-window eligibility rules still apply. Aborting or failing the run cancels its pending task-completion rollover.
+- **Task-completion rollover** permits `resume: false` in `new_context`. On by default. Checkpoint and new-window eligibility rules still apply. Aborting or failing the run cancels its pending task-completion rollover.
 - **Idle rollover** selects the interval or disables it.
 - **Prune missing sessions** removes notes, cached responses and history index entries for missing session files after confirmation. Unknown paths, permission errors and the active session are retained.
 

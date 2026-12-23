@@ -178,11 +178,7 @@ function createExecTool(
 				const visible = runtime.deliverOpaqueResponse(response, id, guard);
 				await piToolScope.close();
 				tracker.finish(id, visible.kind === "yielded" ? "yielded" : "done");
-				return toCodeModeToolResult(
-					visible,
-					hasToolAudioHost(pi, ctx),
-					runtime.heavySystemPromptOverwrite(ctx),
-				);
+				return toCodeModeToolResult(visible, hasToolAudioHost(pi, ctx));
 			} catch (error) {
 				tracker.finish(id);
 				throw error;
@@ -243,7 +239,6 @@ function createWaitTool(
 					return toCodeModeToolResult(
 						completed,
 						hasToolAudioHost(pi, ctx),
-						runtime.heavySystemPromptOverwrite(ctx),
 						params.max_tokens,
 					);
 				}
@@ -313,7 +308,6 @@ function createWaitTool(
 				return toCodeModeToolResult(
 					response,
 					hasToolAudioHost(pi, ctx),
-					runtime.heavySystemPromptOverwrite(ctx),
 					params.max_tokens,
 				);
 			} catch (error) {

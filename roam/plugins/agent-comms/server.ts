@@ -9,23 +9,14 @@ import {
 	CommsDisabled,
 	type CommsValues,
 	COMMS_FIELDS,
-	DEFAULT_IDLE_ROLLOVER_MINUTES,
-	DEFAULT_REMINDER_TOKENS,
+	RECOMMENDED,
 } from "./contract.ts";
 import { commsPlugin } from "./plugin.ts";
 
 const Settings = obj({ disabled: CommsDisabled, ...COMMS_FIELDS });
 const defaults: Static<typeof Settings> = {
 	disabled: [],
-	taskBoundaryReminderTokens: DEFAULT_REMINDER_TOKENS,
-	idleRolloverMinutes: DEFAULT_IDLE_ROLLOVER_MINUTES,
-	rolloverTail: "off",
-	newWindowRequests: "unrestricted",
-	normalCompaction: false,
-	taskCompletionRollover: false,
-	rankedHistorySearch: false,
-	noteSaveMarkers: false,
-	shareSubagentContext: false,
+	...RECOMMENDED,
 };
 
 const CommsSettingsValue = commsPlugin.thingValue(CommsSettingsKind, "values", {

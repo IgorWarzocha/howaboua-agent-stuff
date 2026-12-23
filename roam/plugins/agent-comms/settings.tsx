@@ -23,13 +23,13 @@ import {
 	type CommsChange,
 	CommsSettingsKind,
 	type CommsSwitch,
-	DEFAULT_IDLE_ROLLOVER_MINUTES,
-	DEFAULT_REMINDER_TOKENS,
 	IDLE_ROLLOVER_PRESETS,
 	type NewWindowRequests,
+	RECOMMENDED,
 	type RolloverTailMode,
 } from "./contract.ts";
 import { TASK_BOUNDARY_PRESETS } from "./shared/settings.ts";
+import { change, UseRecommended } from "./shared/roam-recommended/row.tsx";
 import { messages } from "./messages.ts";
 
 const LABELS: Readonly<
@@ -71,15 +71,7 @@ type Fields = {
 
 const FIRST: Fields = {
 	disabled: [],
-	taskBoundaryReminderTokens: DEFAULT_REMINDER_TOKENS,
-	idleRolloverMinutes: DEFAULT_IDLE_ROLLOVER_MINUTES,
-	rolloverTail: "off",
-	newWindowRequests: "unrestricted",
-	normalCompaction: false,
-	taskCompletionRollover: false,
-	rankedHistorySearch: false,
-	noteSaveMarkers: false,
-	shareSubagentContext: false,
+	...RECOMMENDED,
 };
 
 const READ = [
@@ -210,23 +202,24 @@ export function CommsSettingsPanel({
 	) {
 		return null;
 	}
+	const fields: Fields = {
+		disabled,
+		taskBoundaryReminderTokens,
+		idleRolloverMinutes,
+		rolloverTail,
+		newWindowRequests,
+		normalCompaction,
+		taskCompletionRollover,
+		rankedHistorySearch,
+		noteSaveMarkers,
+		shareSubagentContext,
+	};
 	return (
 		<Stack aria-busy={action.pending} gap="small">
 			<CommsRows
 				tabs
 				{...(action.error !== undefined && { error: action.error })}
-				fields={{
-					disabled,
-					taskBoundaryReminderTokens,
-					idleRolloverMinutes,
-					rolloverTail,
-					newWindowRequests,
-					normalCompaction,
-					taskCompletionRollover,
-					rankedHistorySearch,
-					noteSaveMarkers,
-					shareSubagentContext,
-				}}
+				fields={fields}
 				onChange={
 					edit === undefined
 						? undefined
@@ -239,7 +232,95 @@ export function CommsSettingsPanel({
 								void action.run((ctx) => edit.switchTool({ tool, on }, ctx))
 				}
 			/>
+			{edit && (
+				<PanelRecommended
+					fields={fields}
+					pending={action.pending}
+					apply={() =>
+						void action.run(async (ctx) => {
+							for (const tool of disabled)
+								await edit.switchTool({ tool, on: true }, ctx);
+							await edit.configure(RECOMMENDED, ctx);
+						})
+					}
+				/>
+			)}
 		</Stack>
+	);
+}
+
+/** The settings that differ from the recommended ones, named as their rows are. */
+function useRecommendedChanges(fields: Fields) {
+	const { t } = useMessages(messages);
+	const onOff = (value: boolean) => (value ? "On" : "Off");
+	const tokens = (value: number) =>
+		value === 0 ? t("minutesOff") : value / 1000 + "k";
+	const minutes = (value: number) =>
+		value === 0 ? t("minutesOff") : t("minutesValue", value);
+	const tail = (value: RolloverTailMode) =>
+		t(
+			value === "off"
+				? "rolloverTailOff"
+				: value === "full"
+					? "rolloverTailFull"
+					: "rolloverTailConversation",
+		);
+	const requests = (value: NewWindowRequests) =>
+		t(value === "off" ? "newWindowOff" : "newWindowUnrestricted");
+	const best = RECOMMENDED;
+	return [
+		...fields.disabled.flatMap((tool) =>
+			change(t(LABELS[tool]), onOff(false), onOff(true)),
+		),
+		...change(
+			t("reminderTokens"),
+			tokens(fields.taskBoundaryReminderTokens),
+			tokens(best.taskBoundaryReminderTokens),
+		),
+		...change(
+			t("idleRollover"),
+			minutes(fields.idleRolloverMinutes),
+			minutes(best.idleRolloverMinutes),
+		),
+		...change(
+			t("rolloverTail"),
+			tail(fields.rolloverTail),
+			tail(best.rolloverTail),
+		),
+		...change(
+			t("newWindowRequests"),
+			requests(fields.newWindowRequests),
+			requests(best.newWindowRequests),
+		),
+		...(
+			[
+				"normalCompaction",
+				"taskCompletionRollover",
+				"rankedHistorySearch",
+				"noteSaveMarkers",
+				"shareSubagentContext",
+			] as const
+		).flatMap((name) =>
+			change(t(name), onOff(fields[name]), onOff(best[name])),
+		),
+	];
+}
+
+function PanelRecommended({
+	fields,
+	pending,
+	apply,
+}: {
+	readonly fields: Fields;
+	readonly pending: boolean;
+	readonly apply: () => void;
+}) {
+	return (
+		<UseRecommended
+			changes={useRecommendedChanges(fields)}
+			pending={pending}
+			apply={apply}
+		/>
 	);
 }
 

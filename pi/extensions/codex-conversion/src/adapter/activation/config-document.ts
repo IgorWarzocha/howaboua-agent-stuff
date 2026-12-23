@@ -39,18 +39,6 @@ function getSettingsDocumentValidator(): ReturnType<typeof compile> {
 		obj(
 			{
 				settingsVersion: values(0, SETTINGS_VERSION),
-				executionMode: values(
-					"normal",
-					"code",
-					"ts",
-					"vm",
-					"js",
-					"notebook",
-					"psychoscript",
-					"psychoscript-notebook",
-					"psycho",
-					"psycho-notebook",
-				),
 				toolkitScope: opt(
 					union([
 						nul(),
@@ -75,7 +63,6 @@ function getSettingsDocumentValidator(): ReturnType<typeof compile> {
 					codeModeDetails: flag,
 				}),
 				prompt: section({
-					heavySystemPromptOverwrite: opt(union([bool(), lit("gpt")])),
 					currentTimeReminderMinutes: values(0, 30, 60),
 				}),
 				tools: section({

@@ -78,7 +78,6 @@ export interface CodeModeToolProvider {
 	prepareLoadout?(loadout: ToolLoadout): ToolLoadoutChanges | undefined;
 	documentationPath?: string | undefined;
 	isActive?(ctx: unknown): boolean;
-	heavySystemPromptOverwrite?(): boolean;
 	providesRenderers?: boolean | undefined;
 	toolDetails?(): ToolDetailsMode;
 	executionClientOptions?(ctx: unknown): ExecutionClientOptions;
@@ -130,12 +129,6 @@ export class SharedCodeModeRuntime {
 		void this.clientPromise?.then(
 			(client) => client.clearOpaqueResults?.(),
 			() => undefined,
-		);
-	}
-
-	heavySystemPromptOverwrite(ctx: ExtensionContext): boolean {
-		return this.activeProviders(ctx).some((provider) =>
-			provider.heavySystemPromptOverwrite?.(),
 		);
 	}
 
@@ -323,12 +316,7 @@ export class SharedCodeModeRuntime {
 			extensionContext: ctx,
 		});
 		return {
-			content: formatVmBindingInventory(
-				inventory,
-				inventory.kind === "bindings" &&
-					inventory.warn &&
-					this.heavySystemPromptOverwrite(ctx),
-			),
+			content: formatVmBindingInventory(inventory),
 			reset: inventory.kind === "reset",
 		};
 	}

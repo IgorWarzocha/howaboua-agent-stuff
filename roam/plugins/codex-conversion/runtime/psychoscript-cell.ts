@@ -50,11 +50,11 @@ export function cellResult(
 	cell: ActiveCell,
 	finished: boolean,
 	allowAudio: boolean,
-	options: { compact: boolean; maxTokens?: number; notebook?: string },
+	options: { maxTokens?: number; notebook?: string },
 ) {
 	const { notebook } = options;
 	const error = cell.error && visibleText(cell.error);
-	const guidance = cell.tools.activity.guidance(options.compact, error);
+	const guidance = cell.tools.activity.guidance(error);
 	if (!finished) guidance.unshift(runningCellStatus(cell.id));
 	const notice = guidance.join("\n");
 	const { text, output, codexAudio } = cell.outputs.take(
@@ -87,7 +87,7 @@ export function cellResult(
 export async function waitForShell(
 	id: string,
 	shells: ShellSessions | undefined,
-	options: { yieldMs: number; maxTokens?: number; compact: boolean },
+	options: { yieldMs: number; maxTokens?: number },
 	api: ToolExecutionApi,
 	context: Context,
 ) {
@@ -109,9 +109,7 @@ export async function waitForShell(
 			throw new Error(unknown.message, { cause: error });
 		});
 	const running = typeof result === "object" && "session_id" in result;
-	const notice = running
-		? formatRunningShellGuidance([Number(id)], options.compact)
-		: "";
+	const notice = running ? formatRunningShellGuidance([Number(id)]) : "";
 	const text = formatCellTextValue(
 		typeof result === "string" ? result : formatCommandOutput(result, true),
 		new Map(),

@@ -19,8 +19,6 @@ import {
 } from "./tool-identity.ts";
 
 const BUNDLED_TOOLS_HEADING =
-	"Tools available in exec (signatures below are complete, call directly without checking ALL_TOOLS):";
-const COMPACT_BUNDLED_TOOLS_HEADING =
 	"Tools available in exec (exact signatures; call directly, do not check ALL_TOOLS):";
 const CUSTOM_TOOLS_HEADING = "Configured custom tools:";
 const CUSTOM_TOOLS_GUIDANCE =
@@ -159,7 +157,6 @@ function buildUsageSection(
 export function buildCodeModeToolsPrompt(
 	tools: CodeModeToolDefinition[],
 	executionKind: ExecutionMode = availableExecutionMode(),
-	heavySystemPromptOverwrite = false,
 ): string {
 	const bundled = tools.filter(
 		(tool) => !isCustomToolDefinition(tool) && !tool.deferLoading,
@@ -167,27 +164,16 @@ export function buildCodeModeToolsPrompt(
 	const custom = tools.filter(isCustomToolDefinition);
 	const promotedCustom = custom.filter((tool) => !tool.deferLoading);
 	const emptyCalls = bundled.filter(hasEmptyCallDiscovery);
-	const prose = (plain: string, compact: string) =>
-		heavySystemPromptOverwrite ? compact : plain;
 	const sections = [
 		executionKind === "vm"
-			? prose(
-					"exec uses one JavaScript context for the conversation. Top-level declarations persist across cells. Node, imports, fetch, and timers are unavailable. Cancellation does not roll back changes. A stall, forced stop, memory limit, or termination clears bindings but keeps stored JSON",
-					"exec=one JS context per conversation; top-level declarations persist; no Node/imports/fetch/timers; cancel doesn't roll back; stall/forced stop/memory limit/termination clears bindings, keeps stored JSON",
-				)
-			: prose(...PSYCHOSCRIPT_ENVIRONMENT),
+			? "exec=one JS context per conversation; top-level declarations persist; no Node/imports/fetch/timers; cancel doesn't roll back; stall/forced stop/memory limit/termination clears bindings, keeps stored JSON"
+			: PSYCHOSCRIPT_ENVIRONMENT,
 		executionKind === "vm"
-			? prose(
-					"Top-level const/let/class bindings cannot be redeclared; wrap one-off cells in a block and declare top-level bindings only for cross-cell reuse with specific, task-descriptive names",
-					"Top-level const/let/class cannot redeclare; wrap one-off cells in a block; top-level→cross-cell reuse only with specific, task-descriptive names",
-				)
+			? "Top-level const/let/class cannot redeclare; wrap one-off cells in a block; top-level→cross-cell reuse only with specific, task-descriptive names"
 			: undefined,
-		prose(
-			"Do not add decorative backticks to text in tool calls",
-			"No decorative backticks in tool calls",
-		),
+		"No decorative backticks in tool calls",
 		buildUsageSection(
-			prose(BUNDLED_TOOLS_HEADING, COMPACT_BUNDLED_TOOLS_HEADING),
+			BUNDLED_TOOLS_HEADING,
 			bundled.filter((tool) => !hasEmptyCallDiscovery(tool)),
 			[
 				"exec_command",
@@ -201,17 +187,12 @@ export function buildCodeModeToolsPrompt(
 			],
 		),
 		buildUsageSection(
-			heavySystemPromptOverwrite
-				? "Empty-call discovery below. MUST NOT guess arg names or shapes (especially after compaction). Unknown args→call with {} first; known args→call directly"
-				: "Empty-call discovery below. MUST NOT guess argument names or shapes (especially after compaction). If you are not certain of the exact current arguments, call with {} separately first. If you know them, call the operation directly",
+			"Empty-call discovery below. MUST NOT guess arg names or shapes (especially after compaction). Unknown args→call with {} first; known args→call directly",
 			emptyCalls,
 		),
 		buildUsageSection(CUSTOM_TOOLS_HEADING, promotedCustom),
 		// The catalogue is always available, even when its first or last tool is unlisted.
-		prose(
-			"For deferred or unlisted tools only: list names with text(ALL_TOOLS.map(t=>t.name)) or inspect a contract with text(ALL_TOOLS.find(t=>t.name==='NAME'))",
-			"Deferred/unlisted tools only: names→text(ALL_TOOLS.map(t=>t.name)); contract→text(ALL_TOOLS.find(t=>t.name==='NAME'))",
-		),
+		"Deferred/unlisted tools only: names→text(ALL_TOOLS.map(t=>t.name)); contract→text(ALL_TOOLS.find(t=>t.name==='NAME'))",
 		custom.length > 0 ? CUSTOM_TOOLS_GUIDANCE : undefined,
 	].filter(Boolean);
 	return sections.join("\n");
@@ -223,23 +204,16 @@ export function prepareCodeModeToolsPrompt(
 	documentationPath?: string,
 	isEnabled: () => boolean = () => true,
 	executionKind: ExecutionMode = availableExecutionMode(),
-	heavySystemPromptOverwrite = false,
 ): string {
 	const sections = (options.sections ??= {});
 	// Share this turn's canonical snapshot, not the changing live catalogue.
 	promptCaptures.set(options, {
 		customizationGuidance: () =>
 			documentationPath && isEnabled()
-				? heavySystemPromptOverwrite
-					? `exec custom tools→read ${documentationPath} first`
-					: `For exec custom tools, read ${documentationPath} rather than other documentation`
+				? `exec custom tools→read ${documentationPath} first`
 				: "",
 	});
-	const section = buildCodeModeToolsPrompt(
-		tools,
-		executionKind,
-		heavySystemPromptOverwrite,
-	);
+	const section = buildCodeModeToolsPrompt(tools, executionKind);
 	if (options.forceSystemPrompt !== undefined) {
 		options.forceSystemPrompt = upsertOpaqueSection(
 			options.forceSystemPrompt,

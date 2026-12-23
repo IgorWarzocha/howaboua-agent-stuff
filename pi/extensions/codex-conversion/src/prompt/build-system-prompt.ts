@@ -13,8 +13,6 @@ import { getCodeModePromptCapture } from "../tools/code-mode/execution-prompt.js
 export type PiSystemPromptOptions = NormalizedBuildSystemPromptOptions;
 
 const FOLLOW_THROUGH =
-	"Be optimistic, resourceful, and autonomous: assume worthwhile goals are achievable. When the next step is in scope, do it or delegate it instead of merely reporting it. Check promising findings and verify existing equivalents in use. If evidence is missing, run the smallest useful test. Try uncertain changes reversibly and keep them only if validated.";
-const HEAVY_SYSTEM_PROMPT_OVERWRITE_FOLLOW_THROUGH =
 	"Optimistic, resourceful, autonomous: worthwhile goals are achievable. In scope→do/delegate next step, not just report. Promising finding→check; existing equivalent→verify in use. Missing evidence→smallest useful test. Uncertain change→reversible trial; keep only if validated";
 
 function appendGuidance(prompt: string, guidance: string): string {
@@ -22,15 +20,10 @@ function appendGuidance(prompt: string, guidance: string): string {
 	return prompt.endsWith(guidance) ? prompt : `${prompt}\n\n${guidance}`;
 }
 
-function buildSkillsContent(
-	skills: PiSystemPromptOptions["skills"],
-	heavySystemPromptOverwrite: boolean,
-): string {
+function buildSkillsContent(skills: PiSystemPromptOptions["skills"]): string {
 	if (skills.length === 0) return "";
 	const lines = [
-		heavySystemPromptOverwrite
-			? "Read named or task-matching skills; relative paths→skill directory; load needed references"
-			: "Read skills named by the user or relevant to the task. Resolve relative paths from the skill directory and read any references you need.",
+		"Read named or task-matching skills; relative paths→skill directory; load needed references",
 	];
 
 	for (const skill of skills) {
@@ -45,16 +38,14 @@ function buildSkillsContent(
 export interface PrepareCodexSystemPromptOptions {
 	shell?: string | undefined;
 	executionMode?: ExecutionMode | undefined;
-	heavySystemPromptOverwrite?: boolean | undefined;
 }
 
 function prepareStructuredSkills(
 	options: PiSystemPromptOptions,
 	skills: PiSystemPromptOptions["skills"],
-	heavySystemPromptOverwrite: boolean,
 ): void {
 	const sections = (options.sections ??= {});
-	const content = buildSkillsContent(skills, heavySystemPromptOverwrite);
+	const content = buildSkillsContent(skills);
 	delete sections["codex_skills"];
 	if (!content) {
 		delete sections["skill_catalog"];
@@ -63,22 +54,12 @@ function prepareStructuredSkills(
 	const piWillRenderSkills = () =>
 		options.selectedTools.includes("read") ||
 		options.selectedTools.includes("bash");
-	const hasVisiblePiReader = () =>
-		["read", "bash"].some(
-			(name) =>
-				options.selectedTools.includes(name) &&
-				!options.hiddenTools.includes(name),
-		);
 	const codexCanReadSkills = () =>
 		options.selectedTools.includes("exec") &&
 		options.selectedTools.includes("wait");
 	if (sections["skills"] === undefined) {
 		defineOwnedSection(sections, "skills", () =>
-			piWillRenderSkills() &&
-			(heavySystemPromptOverwrite ||
-				(!hasVisiblePiReader() && codexCanReadSkills()))
-				? content
-				: "",
+			piWillRenderSkills() ? content : "",
 		);
 	}
 	defineOwnedSection(sections, "skill_catalog", () =>
@@ -92,20 +73,15 @@ export function prepareCodexSystemPrompt(
 	config: PrepareCodexSystemPromptOptions = {},
 ): void {
 	const executionMode = config.executionMode ?? availableExecutionMode();
-	const heavySystemPromptOverwrite = config.heavySystemPromptOverwrite ?? false;
 	const skills = options.skills.filter(
 		(skill) => !skill.disableModelInvocation,
 	);
 	const sections = (options.sections ??= {});
 	delete sections["codex_runtime"];
-	const followThrough = heavySystemPromptOverwrite
-		? HEAVY_SYSTEM_PROMPT_OVERWRITE_FOLLOW_THROUGH
-		: FOLLOW_THROUGH;
 	const renderRuntime = (replacePiScaffold: boolean) => {
 		const capture = getCodeModePromptCapture(options);
 		return formatRuntimeGuidelines(options, {
 			executionMode,
-			heavySystemPromptOverwrite,
 			replacePiScaffold,
 			shell: config.shell,
 			customization: capture?.customizationGuidance() ?? "",
@@ -123,30 +99,25 @@ export function prepareCodexSystemPrompt(
 		forced = upsertOpaqueSection(
 			forced,
 			"skill_catalog",
-			buildSkillsContent(skills, heavySystemPromptOverwrite),
+			buildSkillsContent(skills),
 		);
 		forced = upsertOpaqueSection(forced, "codex_runtime", "");
-		options.forceSystemPrompt = appendGuidance(forced, followThrough);
+		options.forceSystemPrompt = appendGuidance(forced, FOLLOW_THROUGH);
 		return;
 	}
 
+	// Someone's own system prompt stays. Pi's default one makes way for ours.
 	const replacePiScaffold =
-		heavySystemPromptOverwrite &&
-		(!options.customPrompt ||
-			options.customPrompt === HEAVY_SYSTEM_PROMPT_OVERWRITE_FOLLOW_THROUGH);
-	if (replacePiScaffold) {
-		options.customPrompt = HEAVY_SYSTEM_PROMPT_OVERWRITE_FOLLOW_THROUGH;
-	} else if (options.customPrompt) {
+		!options.customPrompt || options.customPrompt === FOLLOW_THROUGH;
+	if (replacePiScaffold) options.customPrompt = FOLLOW_THROUGH;
+	else
 		options.appendSystemPrompt = appendGuidance(
 			options.appendSystemPrompt,
-			followThrough,
+			FOLLOW_THROUGH,
 		);
-	} else if (!options.promptGuidelines.includes(followThrough)) {
-		options.promptGuidelines.push(followThrough);
-	}
 	defineOwnedSection(sections, "runtime_guidelines", () =>
 		renderRuntime(replacePiScaffold),
 	);
 
-	prepareStructuredSkills(options, skills, heavySystemPromptOverwrite);
+	prepareStructuredSkills(options, skills);
 }

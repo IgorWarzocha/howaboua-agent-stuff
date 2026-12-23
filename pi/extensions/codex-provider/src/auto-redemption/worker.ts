@@ -20,6 +20,20 @@ function storedRequest(agentDir: string) {
 	);
 }
 
+/** Nobody has to save settings to have the default ones. */
+function savedConfig(agentDir: string): Record<string, unknown> {
+	try {
+		const saved: unknown = JSON.parse(
+			readFileSync(join(agentDir, PROVIDER_CONFIG_BASENAME), "utf8"),
+		);
+		if (!isObject(saved)) throw new Error("Invalid Codex provider settings");
+		return saved;
+	} catch (error) {
+		if (isObject(error) && error["code"] === "ENOENT") return {};
+		throw error;
+	}
+}
+
 export async function discoverCredits(agentDir: string) {
 	try {
 		const request = storedRequest(agentDir);
@@ -48,11 +62,7 @@ export async function runJob(
 		// Recheck the schedule, settings and persisted account after renewal.
 		let renewed = false;
 		while (true) {
-			const config: unknown = JSON.parse(
-				readFileSync(join(agentDir, PROVIDER_CONFIG_BASENAME), "utf8"),
-			);
-			if (!isObject(config)) return "skipped";
-			const settings = normalizeProviderConfig(config).openai;
+			const settings = normalizeProviderConfig(savedConfig(agentDir)).openai;
 			if (settings.autoRedeemResets !== mode) return "skipped";
 			const job = readJob(agentDir, id);
 			const now = Date.now();

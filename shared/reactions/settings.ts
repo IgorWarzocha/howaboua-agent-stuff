@@ -27,8 +27,8 @@ const reactionConfig = compile(arr(reaction));
 export const defaultReactions: readonly Reaction[] = [
 	{ id: "like", icon: "👍", label: "OK" },
 	{ id: "dislike", icon: "👎", label: "Reconsider" },
-	{ id: "push", icon: "⬆️", label: "Push" },
-	{ id: "verify", icon: "🔍", label: "Verify" },
+	{ id: "push", icon: "⬆️", label: "Push", startTurn: true },
+	{ id: "verify", icon: "🔍", label: "Verify", startTurn: true },
 ];
 
 export function parseReactions<Shortcut extends string>(

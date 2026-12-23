@@ -22,3 +22,4 @@
 - See what’s left of your Codex limits and when they reset under the message box. Turn it off under **Usage** in the provider’s settings.
 - Fast mode and cache settings have their own **Speed** tab. The model list moved to **Models**.
 - Codex features for other providers left **Agent tools** in Settings.
+- Expiring reset credits are redeemed for you, 15 minutes before they expire, while Roam is running. Turn it off or change the time under **Usage**. Signing in again keeps your choice.

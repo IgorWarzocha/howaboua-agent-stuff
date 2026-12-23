@@ -83,7 +83,7 @@ When ordinary quota runs out, eligible accounts may receive **Luna Reserve**. Th
 
 ### Expiring reset credits
 
-In `/openai-codex openai`, set **Auto-redeem resets** globally. **Off** (default) cancels scheduled resets. **Pi** needs Pi to stay open. **System** schedules a job that can run after Pi closes. Set **Before expiry** to 1 hour, 30 minutes, 15 minutes (default) or 5 minutes. If you enable it inside that window, Pi attempts redemption immediately, regardless of quota left.
+In `/openai-codex openai`, set **Auto-redeem resets** globally. **Pi** (default) redeems while Pi is open. **Off** cancels scheduled resets. **System** schedules a job that can run after Pi closes. Set **Before expiry** to 1 hour, 30 minutes, 15 minutes (default) or 5 minutes. If you enable it inside that window, Pi attempts redemption immediately, regardless of quota left.
 
 Pi discovers credits at startup, when you enable scheduling and through usage updates. It doesn't poll while closed. Each job targets one credit on the original account. If the saved OpenAI Codex access token has expired, the job asks Pi to refresh it, even when Pi is closed. A failed refresh, a sleeping machine or a stopped scheduler can cause a missed reset.
 

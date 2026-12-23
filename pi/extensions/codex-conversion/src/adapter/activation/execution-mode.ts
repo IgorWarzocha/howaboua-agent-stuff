@@ -39,21 +39,3 @@ function findPsychoscriptIssue(): string | undefined {
 export function availableExecutionMode(): ExecutionMode {
 	return psychoscriptIssue() ? "vm" : "psychoscript";
 }
-
-/** Modes older versions saved, and whether each one kept a notebook. */
-const SAVED_MODES: Readonly<Record<string, boolean>> = {
-	normal: false,
-	code: false,
-	js: false,
-	vm: false,
-	psycho: false,
-	psychoscript: false,
-	ts: true,
-	notebook: true,
-	"psycho-notebook": true,
-	"psychoscript-notebook": true,
-};
-
-export function savedModeKeptNotebook(value: unknown): boolean | undefined {
-	return typeof value === "string" ? SAVED_MODES[value] : undefined;
-}

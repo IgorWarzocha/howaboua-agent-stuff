@@ -23,10 +23,7 @@ export async function notebookBriefing(
 ): Promise<string | undefined> {
 	if (!notebookIsOn(ctx, state)) return;
 	try {
-		return notebookPrompt(
-			await readNotebook(notebookFiles(ctx.cwd)),
-			state.config.prompt.heavySystemPromptOverwrite,
-		);
+		return notebookPrompt(await readNotebook(notebookFiles(ctx.cwd)));
 	} catch (error) {
 		return error instanceof Error ? error.message : String(error);
 	}

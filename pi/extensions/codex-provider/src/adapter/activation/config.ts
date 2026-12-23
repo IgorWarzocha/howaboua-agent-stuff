@@ -72,7 +72,10 @@ export function normalizeProviderConfig(
 					(minutes) => minutes === openai["redeemBeforeExpiryMinutes"],
 				) ?? DEFAULT_PROVIDER_CONFIG.openai.redeemBeforeExpiryMinutes,
 			daybreak: openai["daybreak"] === true,
-			intelligentPrewarming: openai["intelligentPrewarming"] === true,
+			intelligentPrewarming:
+				typeof openai["intelligentPrewarming"] === "boolean"
+					? openai["intelligentPrewarming"]
+					: DEFAULT_PROVIDER_CONFIG.openai.intelligentPrewarming,
 			verbosity:
 				normalizeCodexVerbosity(openai["verbosity"]) ??
 				DEFAULT_PROVIDER_CONFIG.openai.verbosity,

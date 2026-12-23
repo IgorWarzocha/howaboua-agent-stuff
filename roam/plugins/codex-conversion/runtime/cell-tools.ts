@@ -18,7 +18,6 @@ export type CellToolSettings = {
 	shellChecks: readonly ShellCheck[];
 	allowShell: boolean;
 	toolExposure: ToolExposure;
-	compactGuidelines: boolean;
 };
 import { ExecutionMetadata } from "./execution-metadata.ts";
 import { shellContracts } from "../shell/command.ts";

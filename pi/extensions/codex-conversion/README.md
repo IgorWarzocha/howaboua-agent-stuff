@@ -33,11 +33,11 @@ pi install npm:@howaboua/pi-codex-conversion
 
 Requires the latest Pi release and Node.js 22.19 or newer. Use Node.js 24+ or Bun 1.4+ for Psychoscript and PCC Notebook. Without it, cells run in [VM Code](#vm-code). Native helpers for macOS, Linux and Windows are bundled for x64 and arm64.
 
-Open `/pcc` after installation. **My recommended setup:** enable **Compact system prompt**. With [Pi Codex Provider](../codex-provider) installed, I also choose **Codex V2** compaction.
+New installs start with the settings I recommend: PCC Notebook, auto reasoning and hourly time reminders on, for models from every provider. Change them in `/pcc`, or run `/pcc recommended` to go back. It shows what would change and asks first.
 
 ## Upgrading
 
-Version 6 has one way to run cells. **Code**, **VM Code**, **Psychoscript Code**, **Psychoscript Notebook** and **TS Notebook** are no longer separate choices, and the `notebook` tool is gone. Your settings change on the next start: PCC Notebook turns on if you used a notebook mode and off if you didn't.
+Version 6 has one way to run cells. **Code**, **VM Code**, **Psychoscript Code**, **Psychoscript Notebook** and **TS Notebook** are no longer separate choices, and the `notebook` tool is gone. Your settings change on the next start: PCC Notebook turns on and **Compact system prompt** is gone, because the short prompt is now the only one. Turn the notebook off in `/pcc` if you don't want it.
 
 Old notebooks are not loaded or deleted. Run `/notebook convert` in the project to get a prompt that asks the agent to move the useful parts to `.pi/notebook.ts`. See [Move an old notebook](../../../docs/pcc-notebook-conversion.md). Cells can't import npm packages or use Node APIs, so helpers that did need rewriting.
 
@@ -70,12 +70,12 @@ Background shells survive context compaction and Notes rollover. The agent recei
 
 `/pcc` saves changes immediately. Changes made during a run apply after it settles.
 
-| Tab     | Covers                                                                           |
-| ------- | -------------------------------------------------------------------------------- |
-| General | Settings scope, PCC Notebook, model scope, compact system prompt, time reminders |
-| Tools   | Auto reasoning, image description fallback and model                             |
-| Display | Status line, custom tool labels, tool details, background shells                 |
-| About   | GitHub, changelog, Discord, issues                                               |
+| Tab     | Covers                                                           |
+| ------- | ---------------------------------------------------------------- |
+| General | Settings scope, PCC Notebook, model scope, time reminders        |
+| Tools   | Auto reasoning, image description fallback and model             |
+| Display | Status line, custom tool labels, tool details, background shells |
+| About   | GitHub, changelog, Discord, issues                               |
 
 Open a tab directly with commands such as `/pcc tools` or `/pcc display`.
 
@@ -95,9 +95,8 @@ Press **Ctrl+O** to expand tool output and see the available source, output and 
 
 ### Optional controls
 
-- **Compact system prompt:** **Off** keeps Pi's default prompt and adds Codex guidance in plain prose. **On** replaces Pi's default instructions with shorter Codex guidance. Both preserve other extensions' contributions.
-- **Current time reminders:** adds chronological UTC reminders across all providers without invalidating the static system prompt (using the developer role on compatible Responses routes). Choose 30 or 60 minutes under General. Off by default.
-- **Auto reasoning:** asks supported models (Claude 5+ and GPT-6+ on supported providers) to adjust effort during work without breaking prompt cache, never below your selected level. Your selection returns when the run settles. Off by default. The model can ignore the instruction.
+- **Current time reminders:** adds chronological UTC reminders across all providers without invalidating the static system prompt (using the developer role on compatible Responses routes). Every 60 minutes by default. Choose 30 minutes or Off under General.
+- **Auto reasoning:** asks supported models (Claude 5+ and GPT-6+ on supported providers) to adjust effort during work without breaking prompt cache, never below your selected level. Your selection returns when the run settles. On by default. The model can ignore the instruction.
 - **Image description fallback:** off by default. In Global → Tools, turn it on and choose an **Image description model** configured in Pi. For text-only models, `view_image` sends the image and a fixed prompt to that model's provider via Pi's model registry. No Codex Provider install is required.
 
   Pi's **Block images** setting also blocks description requests. The text goes to the current model, and the image preview is saved in the local session history.
@@ -135,7 +134,7 @@ Run `/notebook` to edit it in `$VISUAL` or `$EDITOR`, or change the file any oth
 - Loading the file only declares things. Scripts can't call tools until a cell runs them.
 - With the notebook on, `store()` and `load()` keep values in `.pi/notebook.json` for the whole project.
 - Both files are plain text. Commit them if you want to share them. **Don't put secrets in them.**
-- The agent only loads them in projects you trust.
+- The agent loads them unless you declined to trust the folder. Pi only asks about folders with their own `.pi` settings, extensions, skills, prompts, themes or MCP servers, so read a `.pi/notebook.ts` that came with someone else's project.
 
 Turn off **PCC Notebook** under `/pcc` → **General** to keep the agent away from both files. It works the same in [Pi Roam](../../../roam/plugins/codex-conversion).
 

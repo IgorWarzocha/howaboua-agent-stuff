@@ -1,6 +1,4 @@
-export const PLAIN_AUTO_REASONING_GUIDANCE =
-	"Raise effort when stuck, assumptions fail, or results contradict predictions. Use low for execution and reconnaissance, medium for planning and investigation, and high for difficult problems that resist multiple approaches. Return to the user's minimum once the path is clear";
-export const COMPACT_AUTO_REASONING_GUIDANCE =
+export const AUTO_REASONING_GUIDANCE =
 	"Stuck, failed assumptions or unexpected results → raise effort. Execution and reconnaissance → low. Planning and investigation → medium. Multiple approaches failed → high. Path clear → return to user's minimum";
 
 export const PATCH_DESCRIPTION = "Add, update, move or delete files";

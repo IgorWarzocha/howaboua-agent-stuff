@@ -9,6 +9,8 @@ import type { OpenSettings } from "../settings-navigation.js";
 import { commsSettingsPath } from "../settings-file.js";
 import type { NotesRuntime } from "./index.js";
 import { createModelRoleBroker } from "./model-roles-broker.js";
+import { confirmRecommended } from "../shared/recommended/confirm.js";
+import { notesChanges, recommendedNotes } from "./recommended.js";
 import {
 	admitSessionCleanup,
 	previousCleanupFailure,
@@ -51,6 +53,7 @@ function hasSavedContinuity(ctx: ExtensionContext): boolean {
 export function createNotesFeature(
 	pi: ExtensionAPI,
 	openSettings?: OpenSettings,
+	alsoRecommended?: () => CommsFeature["recommended"],
 ): CommsFeature {
 	let settings: NotesSettings | undefined;
 	let runtime: NotesRuntime | undefined;
@@ -204,6 +207,10 @@ export function createNotesFeature(
 	});
 	pi.registerCommand("notes", {
 		description: "Manage local notes, server storage, and context rollover",
+		getArgumentCompletions: (prefix) =>
+			["recommended", "storage local", "storage server"]
+				.filter((value) => value.startsWith(prefix.trimStart()))
+				.map((value) => ({ label: value, value })),
 		handler: async (args, ctx) => {
 			const trimmed = args.trim();
 			const [subcommand, value] = trimmed.split(/\s+/);
@@ -221,9 +228,21 @@ export function createNotesFeature(
 				ctx.ui.notify(`Notes storage set to ${value}.`, "info");
 				return;
 			}
+			if (trimmed === "recommended") {
+				const current = settings ?? loadNotesSettings();
+				const changes = notesChanges(current);
+				const others = alsoRecommended?.();
+				const otherChanges = others?.changes(ctx) ?? [];
+				if (!(await confirmRecommended(ctx, [...changes, ...otherChanges])))
+					return;
+				if (changes.length) await owner.save(recommendedNotes(current), ctx);
+				if (otherChanges.length) await others?.apply(ctx);
+				ctx.ui.notify("Recommended Notes and Board settings saved.", "info");
+				return;
+			}
 			if (trimmed) {
 				ctx.ui.notify(
-					"Use /notes to open settings, or /notes storage <local|server>.",
+					"Use /notes to open settings, /notes recommended, or /notes storage <local|server>.",
 					"info",
 				);
 				return;

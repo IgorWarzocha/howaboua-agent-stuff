@@ -91,14 +91,7 @@ export async function continueExecSessionFromMistakenWait(
 					? [
 							{
 								type: "text" as const,
-								text: formatRunningShellGuidance(
-									[sessionId],
-									context.extensionContext
-										? runtime.heavySystemPromptOverwrite(
-												context.extensionContext,
-											)
-										: false,
-								),
+								text: formatRunningShellGuidance([sessionId]),
 							},
 						]
 					: []),

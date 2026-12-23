@@ -54,11 +54,11 @@ export interface ProviderConfig {
 export const DEFAULT_PROVIDER_CONFIG: ProviderConfig = {
 	scope: { modelOverrides: {} },
 	ui: { statusLine: true },
-	compaction: { method: "pi", v2UserMessageRetention: 64 },
+	compaction: { method: "pi", v2UserMessageRetention: 16 },
 	openai: {
 		fast: { astra: false, sol: false, terra: false, luna: false, other: false },
 		daybreak: false,
-		intelligentPrewarming: false,
+		intelligentPrewarming: true,
 		verbosity: "low",
 		verbosityScope: "automatic",
 		lunaCacheKeepaliveMinutes: 0,
@@ -67,7 +67,7 @@ export const DEFAULT_PROVIDER_CONFIG: ProviderConfig = {
 		cacheKeepaliveIntervalMinutes: 25,
 		proxyResponsesLite: false,
 		cacheDiagnostics: "off",
-		autoRedeemResets: "off",
+		autoRedeemResets: "pi",
 		redeemBeforeExpiryMinutes: 15,
 	},
 };

@@ -93,7 +93,7 @@ export function readConfig(): SuggestionConfig {
 		source = readFileSync(path, "utf8");
 	} catch (error) {
 		if (error instanceof Error && "code" in error && error.code === "ENOENT")
-			return { enabled: false };
+			return { enabled: true };
 		throw new Error(
 			`Cannot read suggestions settings at ${path}. Check file permissions, then reopen /suggestions.`,
 			{ cause: error },

@@ -29,7 +29,6 @@ export interface CodexShellLifecycle {
 	recordBriefing(
 		ctx: ExtensionContext,
 		messages: readonly AgentMessage[],
-		compact: boolean,
 	): boolean;
 }
 
@@ -292,7 +291,7 @@ export function registerCodexShellLifecycle(
 	});
 
 	return {
-		recordBriefing(ctx, messages, compact) {
+		recordBriefing(ctx, messages) {
 			if (disposed || !isActive(ctx)) return false;
 			const owner = activate(ctx);
 			if (
@@ -322,7 +321,7 @@ export function registerCodexShellLifecycle(
 				id,
 				owner: "shells",
 				key: owner.sessionId,
-				content: `Background shells:\n${lines.join("\n")}\n${shellGuidance(compact, true)}`,
+				content: `Background shells:\n${lines.join("\n")}\n${shellGuidance(true)}`,
 			});
 			owner.briefingId = id;
 			return true;

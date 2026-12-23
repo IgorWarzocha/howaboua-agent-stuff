@@ -15,6 +15,8 @@ import {
 
 export type BoardScope = "session" | "folder" | "global";
 export type BoardMode = "off" | "on" | "server";
+/** The Board is on, in a file on this machine, until someone chooses otherwise. */
+export const RECOMMENDED_BOARD_MODE: BoardMode = "on";
 export interface BoardServerConfig {
 	url: string;
 	token?: string;
@@ -172,7 +174,8 @@ export function readBoardConfig(folder: string): BoardConfigResult {
 	}
 	const paths = boardConfigPaths(resolvedFolder);
 	const globalDoc = globalStat.exists ? readDocument(paths.global) : {};
-	const globalMode = readMode(paths.global, "global", globalDoc);
+	const globalMode =
+		readMode(paths.global, "global", globalDoc) ?? RECOMMENDED_BOARD_MODE;
 	const folderDoc = paths.folder
 		? folderStat.exists
 			? readDocument(paths.folder)
@@ -186,8 +189,8 @@ export function readBoardConfig(folder: string): BoardConfigResult {
 		paths,
 		folder: folderMode === undefined ? undefined : folderMode !== "off",
 		folderMode,
-		global: (globalMode ?? "off") !== "off",
-		globalMode: globalMode ?? "off",
+		global: globalMode !== "off",
+		globalMode,
 		server:
 			(paths.folder && folderDoc
 				? readServer(paths.folder, folderDoc)

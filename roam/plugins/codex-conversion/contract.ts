@@ -54,16 +54,24 @@ export const ToolCatalogue = pccPlugin.remote("tool-catalogue", {
 	ticks: { configure: { gives: ["list"] } },
 });
 
+/** What new settings start with, and what “Use recommended” goes back to. */
+export const RECOMMENDED = {
+	cells: true,
+	notebook: true,
+	modelScope: "all",
+	autoReasoning: true,
+	timeReminderMinutes: 60,
+} as const;
+
 /** PCC settings thing kind (`howaboua.pcc.settings`), overridable per workspace/session. */
 export const PccSettingsKind = pccPlugin.thing("settings", {
 	implements: AgentTools,
-	version: 2,
+	version: 3,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	state: {
 		viewImageFallback: bool(),
 		imageDescriptionModel: str(),
-		compactGuidelines: bool(),
 		autoReasoning: bool(),
 		timeReminderMinutes: int({ min: 0, max: 1440 }),
 		modelScope: ModelScopeSchema,
@@ -76,7 +84,6 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 	methods: {
 		setViewImageFallback: method(obj({ value: bool() }), bool()),
 		setImageDescriptionModel: method(obj({ value: str() }), str()),
-		setCompactGuidelines: method(obj({ enabled: bool() }), bool()),
 		setAutoReasoning: method(obj({ enabled: bool() }), bool()),
 		setTimeReminderMinutes: method(
 			obj({ minutes: int({ min: 0, max: 1440 }) }),
@@ -102,7 +109,6 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 			gives: [
 				"viewImageFallback",
 				"imageDescriptionModel",
-				"compactGuidelines",
 				"autoReasoning",
 				"timeReminderMinutes",
 				"modelScope",
@@ -120,7 +126,6 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 			gives: [
 				"viewImageFallback",
 				"imageDescriptionModel",
-				"compactGuidelines",
 				"autoReasoning",
 				"timeReminderMinutes",
 				"modelScope",
@@ -132,7 +137,6 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 				"setToolExposure",
 				"setViewImageFallback",
 				"setImageDescriptionModel",
-				"setCompactGuidelines",
 				"setAutoReasoning",
 				"setTimeReminderMinutes",
 				"setModelScope",

@@ -6,7 +6,7 @@ Keep checkpoints and searchable session history across fresh context windows, an
 
 Requires the latest Pi release and Node.js 22.19 or newer.
 
-Install `npm:@howaboua/pi-agent-comms` in Pi. Enable Notes or Board in its settings tab. Neither starts by default on a fresh install.
+Install `npm:@howaboua/pi-agent-comms` in Pi. Notes and Board are on from the start, stored on this machine. Change them in `/notes` and `/board`, or run `/notes recommended` to go back to the settings I recommend.
 
 ### Switching from Notes Compaction or Agent Board
 
@@ -28,7 +28,7 @@ pi install ./pi/extensions/agent-comms
 
 Remove direct loads of the standalone extensions too. Update participating sessions together and reload Pi.
 
-After switching, open `/notes` and `/board` to enable the features you want (settings are stored in `pi-agent-comms.json`, and trusted folder Board settings live in `.pi/pi-agent-comms.json`). Existing notes, history, roles, board archives, subscriptions, viewer configuration and session records stay where they are.
+After switching, open `/notes` and `/board` to choose the features you want (settings are stored in `pi-agent-comms.json`, and trusted folder Board settings live in `.pi/pi-agent-comms.json`). Existing notes, history, roles, board archives, subscriptions, viewer configuration and session records stay where they are.
 
 ## Use
 

@@ -102,9 +102,6 @@ export const messages = pccPlugin.messages({
 		modelScopeAll: "All providers",
 		modelScopeAutomatic: "Automatic (Codex and GPT)",
 		modelScopeSelected: "Selected models",
-		compactGuidelines: "Compact system prompt",
-		compactGuidelinesLine:
-			"Write the agent’s instructions in shorthand to use fewer tokens. Works even when execution is off.",
 		autoReasoning: "Auto reasoning",
 		autoReasoningLine:
 			"Let the agent think harder when a task gets difficult. It never goes below the level you chose, and returns to it when the task ends. Only some models support this.",

@@ -34,7 +34,7 @@ export class ExecutionMetadata {
 	}
 
 	/** Agent-facing lines the transcript card already shows in its own form. */
-	guidance(compact: boolean, error?: string) {
+	guidance(error?: string) {
 		const failures = this.#failures.filter(
 			(line) => !error?.includes(line.slice(line.indexOf(": ") + 2)),
 		);
@@ -48,7 +48,7 @@ export class ExecutionMetadata {
 					: []),
 			);
 		if (this.#shells.size)
-			lines.push(formatRunningShellGuidance([...this.#shells], compact));
+			lines.push(formatRunningShellGuidance([...this.#shells]));
 		this.#failures = [];
 		return lines;
 	}

@@ -26,7 +26,11 @@ import {
 	ConversationKey,
 } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
-import { IDLE_ROLLOVER_PRESETS, ROLLOVER_TAILS } from "./shared/settings.ts";
+import {
+	IDLE_ROLLOVER_PRESETS,
+	RECOMMENDED_NOTES,
+	ROLLOVER_TAILS,
+} from "./shared/settings.ts";
 import { commsPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
@@ -47,12 +51,6 @@ export type CommsSwitch = (typeof COMMS_SWITCHES)[number];
 
 /** Disabled comms switches (`absent`: enabled). */
 export const CommsDisabled = arr(CommsSwitch);
-
-/** Default repeating task-boundary reminder interval in tokens. */
-export const DEFAULT_REMINDER_TOKENS = 0;
-
-/** Default idle rollover interval in minutes (`0`: off). */
-export const DEFAULT_IDLE_ROLLOVER_MINUTES = 0;
 
 export { IDLE_ROLLOVER_PRESETS, ROLLOVER_TAILS };
 export const RolloverTailMode = oneOf(...ROLLOVER_TAILS);
@@ -79,6 +77,14 @@ export const CommsValues = obj(COMMS_FIELDS);
 
 /** Comms settings values (see `CommsValues`). */
 export type CommsValues = Static<typeof CommsValues>;
+
+const { idleMinutes, taskBoundaryReminder, ...shared } = RECOMMENDED_NOTES;
+/** What new settings start with, and what “Use recommended” goes back to. */
+export const RECOMMENDED: CommsValues = {
+	...shared,
+	idleRolloverMinutes: idleMinutes,
+	taskBoundaryReminderTokens: taskBoundaryReminder,
+};
 
 /** Partial update to comms settings values. */
 export const CommsChange = obj({

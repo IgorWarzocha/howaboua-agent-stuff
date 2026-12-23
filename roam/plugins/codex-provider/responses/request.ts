@@ -44,7 +44,7 @@ export const DEFAULT_OPENAI_OPTIONS: OpenAIOptions = {
 	codexFeatures: false,
 	proxyResponsesLite: false,
 	keepalive: { standard: "off", luna: "off", lunaInterval: "2.5" },
-	compaction: { method: "pi", keep: "64" },
+	compaction: { method: "pi", keep: "16" },
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {

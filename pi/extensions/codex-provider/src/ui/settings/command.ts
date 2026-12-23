@@ -5,6 +5,12 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { existsSync } from "node:fs";
 import {
+	change,
+	confirmRecommended,
+	onOff,
+} from "../../shared/recommended/confirm.ts";
+import {
+	DEFAULT_PROVIDER_CONFIG,
 	FAST_MODE_FAMILIES,
 	type ProviderConfig,
 } from "../../adapter/activation/config.ts";
@@ -189,10 +195,61 @@ export function registerCodexProviderCommand(
 		});
 	}
 
+	/** Global, because resets belong to the account. How to compact stays the user's choice. */
+	async function useRecommended(ctx: ExtensionCommandContext): Promise<void> {
+		const { compaction, openai } = readLayeredProviderConfig({
+			...configLocation(ctx),
+			projectTrusted: false,
+		});
+		const best = DEFAULT_PROVIDER_CONFIG;
+		const agreed = await confirmRecommended(ctx, [
+			...change(
+				"Intelligent prewarming",
+				onOff(openai.intelligentPrewarming),
+				onOff(best.openai.intelligentPrewarming),
+			),
+			...(openai.autoRedeemResets === "off"
+				? change("Auto-redeem resets", "off", "while Pi is running")
+				: []),
+			...(compaction.method === "pi"
+				? []
+				: change(
+						"Kept user messages",
+						`${compaction.v2UserMessageRetention}k`,
+						`${best.compaction.v2UserMessageRetention}k`,
+					)),
+		]);
+		if (!agreed) return;
+		const saved = writeProviderConfigPatch(configLocation(ctx), "global", {
+			openai: {
+				intelligentPrewarming: best.openai.intelligentPrewarming,
+				...(openai.autoRedeemResets === "off"
+					? { autoRedeemResets: best.openai.autoRedeemResets }
+					: {}),
+			},
+			...(compaction.method === "pi"
+				? {}
+				: {
+						compaction: {
+							v2UserMessageRetention: best.compaction.v2UserMessageRetention,
+						},
+					}),
+		});
+		if (!saved.ok) {
+			ctx.ui.notify(
+				`Failed to save Codex provider settings: ${saved.error}`,
+				"error",
+			);
+			return;
+		}
+		applyEffectiveConfig(ctx);
+		ctx.ui.notify("Recommended Codex settings saved.", "info");
+	}
+
 	pi.registerCommand("openai-codex", {
 		description: "Configure Codex provider settings",
 		getArgumentCompletions: (prefix) =>
-			[...SETTINGS_TABS.map(({ id }) => id), "usage analyse"]
+			[...SETTINGS_TABS.map(({ id }) => id), "usage analyse", "recommended"]
 				.filter((item) => item.startsWith(prefix.trim().toLowerCase()))
 				.map((value) => ({ label: value, value })),
 		handler: async (args, ctx) => {
@@ -201,11 +258,15 @@ export function registerCodexProviderCommand(
 				await startUsageAnalysis(pi, ctx);
 				return;
 			}
+			if (arg === "recommended") {
+				await useRecommended(ctx);
+				return;
+			}
 			const tab = arg ? parseSettingsTab(arg) : "openai";
 			if (tab) await openSettings(ctx, tab);
 			else
 				ctx.ui.notify(
-					"Usage: /openai-codex [openai|context|usage [analyse]|about]",
+					"Usage: /openai-codex [openai|context|usage [analyse]|about|recommended]",
 					"warning",
 				);
 		},

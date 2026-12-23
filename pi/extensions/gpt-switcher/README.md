@@ -23,7 +23,7 @@ agent directory:
 	"sol": { "contextWindow": 500000, "reasoning": "high" },
 	"terra": { "contextWindow": 500000, "reasoning": "high" },
 	"luna": { "contextWindow": 500000, "reasoning": "xhigh" },
-	"astra": { "contextWindow": 256000, "reasoning": "low" }
+	"astra": { "contextWindow": 272000, "reasoning": "low" }
 }
 ```
 

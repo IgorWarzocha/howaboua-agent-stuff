@@ -8,3 +8,4 @@
 - Match Codex retry policy: `server_is_overloaded`, `policy_capacity_unavailable` and non-quota HTTP 429 retry only with `Retry-After` on monotonic deadlines (no hidden wall-clock budget; honour `maxRetryDelayMs`, `0` disables). `slow_down` and statusless `rate_limit_exceeded` use header/message advice or 200ms exponential backoff.
 - Native V2 only for OpenAI Codex or configured compatible passthrough, with raw Responses output items. Keep developer carriers chronological; do not move them into the standing prompt.
 - `vendor/js-tiktoken/`: selected encodings from the npm tarball pinned in `UPSTREAM`. No native install hook.
+- Auto-redemption is on for everyone. Keep it silent without a Codex login or known credits, idle without UI, and never early: only inside the chosen minutes before that credit expires, by credit ID, after rechecking settings and account.

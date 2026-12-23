@@ -21,3 +21,5 @@
 - **Override here** starts from the settings that already apply, so nothing changes until you change it.
 - The agent works through short TypeScript cells that call its tools and keep their variables. Several cells sent in one turn run one after another.
 - **PCC Notebook** shares ready-made scripts and values between you and the agent in `.pi/notebook.ts`. Every chat in the project can run them by name, and `store()` keeps values for the whole project. Edit scripts in the notebook pane or your own editor.
+- New settings start with PCC Notebook, auto reasoning and a time reminder every 60 minutes on. **Use recommended settings** shows what differs in yours before you apply it.
+- The agent’s instructions are always written in shorthand, so the **Compact system prompt** setting is gone.

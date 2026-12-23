@@ -368,7 +368,6 @@ export function createPsychoscriptController(
 		if (finished) state.cells.delete(cell.id);
 		else cell.waits++;
 		return cellResult(cell, finished, allowAudio, {
-			compact: options.getConfig().compactGuidelines,
 			...limit(maxTokens),
 		});
 	}
@@ -400,12 +399,11 @@ export function createPsychoscriptController(
 				const cell = state.cells.get(args.cell_id);
 				const yieldMs = args.yield_time_ms ?? DEFAULT_WAIT_MS;
 				if (!cell) {
-					const { allowShell, compactGuidelines: compact } =
-						options.getConfig();
+					const { allowShell } = options.getConfig();
 					return waitForShell(
 						args.cell_id,
 						allowShell && !args.terminate ? state.shells : undefined,
-						{ yieldMs, compact, ...limit(args.max_tokens) },
+						{ yieldMs, ...limit(args.max_tokens) },
 						api,
 						context,
 					);

@@ -3,7 +3,15 @@ import type {
 	ExtensionCommandContext,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import type { CodexConversionConfig } from "../../adapter/activation/config.ts";
+import {
+	DEFAULT_CODEX_CONVERSION_CONFIG,
+	type CodexConversionConfig,
+} from "../../adapter/activation/config.ts";
+import {
+	change,
+	confirmRecommended,
+	onOff,
+} from "../../shared/recommended/confirm.ts";
 import {
 	clearFolderCodexConversionConfig,
 	getCodexConversionConfigPath,
@@ -30,8 +38,11 @@ import {
 import { openCodexSettingsScreen } from "./screen.ts";
 import { MODEL_SCOPE_LABELS } from "./config-items-adapter.ts";
 
-const PCC_COMMAND_COMPLETIONS = ROUTABLE_SETTINGS_TABS.map(({ id }) => id);
-const PCC_USAGE = "Usage: /pcc [tools|display|about]";
+const PCC_COMMAND_COMPLETIONS = [
+	...ROUTABLE_SETTINGS_TABS.map(({ id }) => id),
+	"recommended",
+];
+const PCC_USAGE = "Usage: /pcc [tools|display|about|recommended]";
 
 export function registerPccCommand(
 	pi: ExtensionAPI,
@@ -227,6 +238,57 @@ export function registerPccCommand(
 		});
 	}
 
+	async function useRecommended(ctx: ExtensionCommandContext): Promise<void> {
+		const scope = hasFolderCodexConversionConfig(
+			ctx.cwd,
+			ctx.isProjectTrusted(),
+		)
+			? "folder"
+			: "global";
+		const now =
+			scope === "folder"
+				? readEffectiveCodexConversionConfig(configLocation(ctx))
+				: readCodexConversionConfig();
+		const best = DEFAULT_CODEX_CONVERSION_CONFIG;
+		const minutes = (value: number) => (value ? `${value} mins` : "off");
+		const agreed = await confirmRecommended(ctx, [
+			...change(
+				"PCC Notebook",
+				onOff(now.notebook.enabled),
+				onOff(best.notebook.enabled),
+			),
+			...change(
+				"Model scope",
+				MODEL_SCOPE_LABELS[now.scope.mode],
+				MODEL_SCOPE_LABELS[best.scope.mode],
+			),
+			...change(
+				"Current time reminders",
+				minutes(now.prompt.currentTimeReminderMinutes),
+				minutes(best.prompt.currentTimeReminderMinutes),
+			),
+			...change(
+				"Auto reasoning",
+				onOff(now.tools.autoReasoning),
+				onOff(best.tools.autoReasoning),
+			),
+		]);
+		if (!agreed) return;
+		const saved = saveAndApply(
+			ctx,
+			scope,
+			{
+				...now,
+				prompt: best.prompt,
+				scope: { ...now.scope, mode: best.scope.mode },
+				tools: { ...now.tools, autoReasoning: best.tools.autoReasoning },
+				notebook: { ...now.notebook, enabled: best.notebook.enabled },
+			},
+			now,
+		);
+		if (saved) ctx.ui.notify("Recommended PCC settings saved.", "info");
+	}
+
 	pi.registerCommand("pcc", {
 		description: "Configure Codex tools and prompts",
 		getArgumentCompletions: (prefix) =>
@@ -236,6 +298,10 @@ export function registerPccCommand(
 		handler: async (args, ctx) => {
 			const arg = args.trim().toLowerCase();
 
+			if (arg === "recommended") {
+				await useRecommended(ctx);
+				return;
+			}
 			const tab = arg ? parseSettingsTab(arg) : "adapter";
 			if (tab) {
 				await openSettings(ctx, tab);
@@ -247,8 +313,5 @@ export function registerPccCommand(
 }
 
 function formatCodexSettings(config: CodexConversionConfig): string {
-	const promptOverwrite = config.prompt.heavySystemPromptOverwrite
-		? "on"
-		: "off";
-	return `Codex settings: PCC Notebook ${config.notebook.enabled ? "on" : "off"}, model scope ${MODEL_SCOPE_LABELS[config.scope.mode]}, Rust binaries ${config.tools.customRustBinariesDir || "bundled"}, compact system prompt ${promptOverwrite}`;
+	return `Codex settings: PCC Notebook ${config.notebook.enabled ? "on" : "off"}, model scope ${MODEL_SCOPE_LABELS[config.scope.mode]}, Rust binaries ${config.tools.customRustBinariesDir || "bundled"}`;
 }

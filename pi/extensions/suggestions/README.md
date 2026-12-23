@@ -12,7 +12,7 @@ Requires the latest Pi release. Included in `pi-extensions` and `pi-stuff`.
 
 ## Set up
 
-Open `/suggestions` and switch suggestions on. They start off and use the current chat model unless you choose another. The menu also offers supported reasoning levels, model search and an off switch. These settings are global; they do not change the main chat model.
+Suggestions are on from the start and use the current chat model. Open `/suggestions` to turn them off or choose another model. The menu also offers supported reasoning levels, model search and an off switch. These settings are global; they do not change the main chat model.
 
 Suggestions use the model's quota and may incur API charges.
 

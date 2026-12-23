@@ -1,6 +1,7 @@
 - Codex prompts and tools in Pi. Provider transport and native compaction → `../codex-provider`. Both stand alone. Optional collaboration over Pi events only; no provider imports.
 - Nested adapters preserve declared `structuredContent` after protected-output checks. Protected results: opaque receipts, never JS data.
-- Compact system prompt (`prompt.heavySystemPromptOverwrite`) governs PCC's own tool descriptions and guidance, independent of model scope and execution mode. Off → keep Pi's scaffold, plain prose. On → replace stock scaffold, telegraphic prose. Preserve other extensions' wording. Keep behaviour separate from runtime mechanics.
+- One prompt style, telegraphic, for every model in scope. Replaces Pi’s stock scaffold. A user’s own system prompt stays, with ours appended. Preserve other extensions’ wording. Keep behaviour separate from runtime mechanics.
+- `DEFAULT_CODEX_CONVERSION_CONFIG` is the recommended preset. `/pcc recommended` goes back to it. Nothing that costs quota, needs an account or is taste.
 - README: foldable, user-facing, no duplicate APIs/developer setup. Contracts: `../../../docs/extension-apis.md`.
 - Display execution modes from `EXECUTION_MODE_LABELS`.
 - Run bundled helpers directly. Rebuild checkout, don't patch npm install. Web/image: TS packages. `tools.customRustBinariesDir`: filename-based helper override. Incompatibility errors point there, no loader noise.

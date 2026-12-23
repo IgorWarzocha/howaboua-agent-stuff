@@ -7,11 +7,16 @@ import {
 	recordContextBriefing,
 	registerContextBriefing,
 } from "./board/context-briefing.js";
+import type { RecommendedChange } from "./shared/recommended/confirm.js";
 import { communicationGuidance } from "./shared/routing.js";
 import type { FeatureSettings } from "./settings-navigation.js";
 
 export interface CommsFeature extends FeatureSettings {
 	enabled(ctx: ExtensionContext): boolean;
+	recommended?: {
+		changes(ctx: ExtensionContext): RecommendedChange[];
+		apply(ctx: ExtensionContext): Promise<void>;
+	};
 }
 
 export function registerCommunicationGuidance(

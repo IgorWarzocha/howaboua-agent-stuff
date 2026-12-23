@@ -7,7 +7,7 @@ PCC lets the agent work through short TypeScript cells that call its tools, with
 - `apply_patch`: edit files with patches delimited by `*** Begin Patch` and `*** End Patch`.
 - `view_media`: inspect images and sample video frames on the conversation’s machine. HEIC/HEIF conversion and audio processing require `ffmpeg`. Video also requires `ffprobe`. On [Howaboua Google](../google-interactions-provider-beta/) Interactions models, pass only `path`. Gemini receives the original file, up to 16 MiB.
 - `change_reasoning`: on supported models, the agent can raise reasoning effort during a turn. PCC restores the initial level afterwards unless you changed it yourself.
-- In-scope models get concise Roam instructions and built-in tool descriptions. **Compact system prompt** switches from plain English to shorthand, even with execution off. In cells, recognised Roam and Skills instructions use the same tool names as the cell. User instructions and unrecognised sections stay unchanged.
+- In-scope models get concise Roam instructions and built-in tool descriptions. They are written in shorthand to use fewer tokens, even with cells off. In cells, recognised Roam and Skills instructions use the same tool names as the cell. User instructions and unrecognised sections stay unchanged.
 - Model scope (`all`, `automatic`, `selected`) and per-model `provider/modelId` overrides.
 - **Persistent**: choose it in the thinking level menu to have the agent keep working until your goal is done. It gets a sleep tool and a 24-hour budget that renews after 12 hours. A final answer still ends the turn.
 - **Current time reminders**: before inference, PCC saves a due UTC timestamp in history and includes it in the request, even without tool calls. Retries reuse the saved timestamp. Compaction resets the interval.
@@ -86,7 +86,9 @@ After a context rollover, cells list running commands and exits with uncollected
 
 ## Settings
 
-- **General**: cells, PCC Notebook, model scope, compact system prompt, shell permission, auto reasoning and current time reminders (`Off` / `30 min` / `60 min`, custom values preserved).
+If your settings differ from the recommended ones, **Use recommended settings** shows what would change before you apply it.
+
+- **General**: cells, PCC Notebook, model scope, shell permission, auto reasoning and current time reminders (`Off` / `30 min` / `60 min`, custom values preserved).
 - **Model overrides**: per-`provider/modelId` On/Off overrides (remove to follow model scope).
 - **Image description model**: off by default. Turn on **Image description fallback**, then choose a model. For text-only models, PCC sends still images to that model in a separate uncached request that may incur charges.
 

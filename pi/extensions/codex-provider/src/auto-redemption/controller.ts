@@ -33,6 +33,8 @@ const worker = fileURLToPath(
 	),
 );
 
+const RETRY_MS = 60_000;
+
 export function createResetController() {
 	const dir = getAgentDir();
 	let context: ExtensionContext | undefined;
@@ -52,8 +54,27 @@ export function createResetController() {
 		const outcome = await runJob(dir, id, mode, ModelRuntime);
 		if (outcome === "reset" && context?.hasUI)
 			context.ui.notify("Redeemed an expiring Codex reset.", "info");
-		if (outcome === "failed" || outcome === "unknown")
-			warn("Could not redeem the expiring Codex reset.");
+		if (outcome !== "failed" && outcome !== "unknown") return;
+		// Asking again is safe: the request names the credit and repeats its id.
+		const job = readJob(dir, id);
+		if (mode === "pi" && job && Date.now() + RETRY_MS < job.expiresAt)
+			redeemAt(Date.now() + RETRY_MS, id, mode);
+		else warn("Could not redeem the expiring Codex reset.");
+	}
+
+	function redeemAt(at: number, id: string, mode: "pi" | "system") {
+		timers.get(id)?.();
+		timers.set(
+			id,
+			atDeadline(at, () => {
+				timers.delete(id);
+				const task = redeem(id, mode).catch(() =>
+					warn("Could not run the scheduled Codex reset."),
+				);
+				running.add(task);
+				void task.then(() => running.delete(task));
+			}),
+		);
 	}
 
 	function clearTimers() {
@@ -68,17 +89,7 @@ export function createResetController() {
 			await redeem(id, mode);
 		} else if (mode === "pi") {
 			saveJob(dir, job);
-			timers.set(
-				id,
-				atDeadline(job.dueAt, () => {
-					timers.delete(id);
-					const task = redeem(id, mode).catch(() =>
-						warn("Could not run the scheduled Codex reset."),
-					);
-					running.add(task);
-					void task.then(() => running.delete(task));
-				}),
-			);
+			redeemAt(job.dueAt, id, mode);
 		} else await registerSystemJob(id, job);
 	}
 
@@ -187,7 +198,8 @@ export function createResetController() {
 						inventory.accountKey +
 						":" +
 						inventory.credits.filter((c) => c.status === "available").length;
-				else
+				// Signed out, or no credits ever seen: there is nothing to tell anyone.
+				else if (listJobs(dir).length)
 					warn(
 						"Could not check Codex reset credits. Existing deadlines were kept.",
 					);
@@ -209,6 +221,8 @@ export function createResetController() {
 
 	return {
 		configure(ctx: ExtensionContext) {
+			// A one-off run would only wait for the check and leave before the deadline.
+			if (!ctx.hasUI) return;
 			context = ctx;
 			stopWatching ??= watchResetPreferences(dir, applyPreferences);
 			applyPreferences();

@@ -72,6 +72,7 @@ import {
 	serveQuota,
 	runQuota,
 	currentResets,
+	keepResetChoice,
 } from "./quota/server.ts";
 import { messages } from "./messages.ts";
 import {
@@ -571,6 +572,9 @@ export default defineFacet((host, self) => {
 				(ctx) => offered.setMode({ mode: config.value.value.mode }, ctx),
 				() => {},
 			);
+			objSelf.onLive((ctx) =>
+				keepResetChoice(thing, config.value.value, registry, ctx),
+			);
 			return {
 				resets: () =>
 					objSelf.derive([config.value, registry.settings], ([cfg, settings]) =>
@@ -707,6 +711,7 @@ export default defineFacet((host, self) => {
 						await (
 							await ctx.get(Secrets, {})
 						).remove({ thing, token: previous }, ctx);
+					await keepResetChoice(thing, config.value.value, registry, ctx);
 					await offered.setMode({ mode: saved.mode }, ctx);
 					return null;
 				},

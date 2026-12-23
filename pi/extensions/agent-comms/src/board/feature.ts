@@ -4,7 +4,12 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { CommsFeature } from "../guidance.js";
 import type { OpenSettings } from "../settings-navigation.js";
-import { resolvePiBoardServer } from "./config.js";
+import { change, onOff } from "../shared/recommended/confirm.js";
+import {
+	readBoardConfig,
+	RECOMMENDED_BOARD_MODE,
+	resolvePiBoardServer,
+} from "./config.js";
 import { binding } from "./identity.js";
 import { acquireBoard } from "./runtime/index.js";
 
@@ -107,6 +112,13 @@ export async function createBoardFeature(
 	});
 	return {
 		enabled: (ctx) => board.enabled(ctx),
+		recommended: {
+			changes: (ctx) =>
+				readBoardConfig(ctx.cwd).global
+					? []
+					: change("Board", onOff(false), onOff(true)),
+			apply: (ctx) => board.setMode(ctx, "global", RECOMMENDED_BOARD_MODE),
+		},
 		openSettings: open,
 	};
 }

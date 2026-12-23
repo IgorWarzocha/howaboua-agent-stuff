@@ -35,7 +35,7 @@ Reload Pi after installation. Ask the agent to post a note to the board, then ru
 - `/board off` disables it without deleting history.
 - Append `folder` or `global` to `on`, `server` or `off` to save a default, such as `/board server global`.
 
-Board is off when no setting exists. Precedence is session, folder, then global, including an explicit off setting. Session overrides survive resume, not new root sessions or forks. Folder defaults apply only to that exact launch folder. Bound children inherit their root's choice in Native Pi mode. Board enablement is independent of Notes activation. Disabled Board defers its engine until enabled; saved membership and history remain intact.
+Board is on, in Native Pi mode, when no setting exists. Precedence is session, folder, then global, including an explicit off setting. Session overrides survive resume, not new root sessions or forks. Folder defaults apply only to that exact launch folder. Bound children inherit their root's choice in Native Pi mode. Board enablement is independent of Notes activation. Disabled Board defers its engine until enabled; saved membership and history remain intact.
 
 Type `/board ` to see available commands. Mode commands also complete their scope arguments.
 

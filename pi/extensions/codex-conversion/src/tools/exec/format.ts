@@ -6,10 +6,7 @@ export {
 	shellGuidance,
 } from "../../shared/execution-copy.ts";
 
-export function formatUnifiedExecResult(
-	result: UnifiedExecResult,
-	compact = false,
-): string {
+export function formatUnifiedExecResult(result: UnifiedExecResult): string {
 	if (
 		result.exit_code === 0 &&
 		result.session_id === undefined &&
@@ -23,9 +20,7 @@ export function formatUnifiedExecResult(
 		sections.push(`Exit code: ${result.exit_code}`);
 	}
 	if (result.session_id !== undefined) {
-		sections.push(
-			`Session ${result.session_id} running. ${shellGuidance(compact)}`,
-		);
+		sections.push(`Session ${result.session_id} running. ${shellGuidance()}`);
 	}
 	if (result.truncated) {
 		sections.push(

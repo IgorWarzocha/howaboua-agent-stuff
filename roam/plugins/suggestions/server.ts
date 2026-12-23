@@ -9,7 +9,7 @@ const defaults: {
 	enabled: boolean;
 	model: SuggestionModel;
 	instructions: string;
-} = { enabled: false, model: null, instructions: DEFAULT_INSTRUCTIONS };
+} = { enabled: true, model: null, instructions: DEFAULT_INSTRUCTIONS };
 const settings = suggestionsPlugin.thingValue(SuggestionsKind, "config", {
 	version: 1,
 	schema: obj({

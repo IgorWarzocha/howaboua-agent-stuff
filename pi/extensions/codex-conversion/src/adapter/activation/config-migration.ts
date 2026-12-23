@@ -4,7 +4,6 @@ import {
 	normalizeToolDetailsMode,
 	resolveLegacyToolDetails,
 } from "./config-normalizers.ts";
-import { savedModeKeptNotebook } from "./execution-mode.ts";
 import {
 	legacyAllProvidersMode,
 	migrateFlatModelScopeOverrides,
@@ -99,36 +98,28 @@ export function migrateToolkitSettings(
 		("compactTools" in ui || "codeModeDetails" in ui)
 	)
 		display["toolDetails"] = migrateToolDetails(ui, inherited?.["ui"]);
-	const beta = document["beta"];
-	const keptNotebook =
-		savedModeKeptNotebook(document["executionMode"]) ??
-		(isRecord(beta) && typeof beta["codeMode"] === "boolean"
-			? false
-			: undefined);
-	const {
-		executionMode: _mode,
-		notebook: savedNotebook,
-		...retained
-	} = document;
-	const notebook = migrateNotebook(savedNotebook, keptNotebook);
+	// One way to run cells and one prompt style are left.
+	const { executionMode: _mode, notebook, prompt, ...retained } = document;
 	return {
 		...retained,
 		...(Object.keys(display).length ? { ui: display } : {}),
-		...(notebook !== undefined ? { notebook } : {}),
+		...without("notebook", notebook, [
+			"journals",
+			"checkpointCleanup",
+			"profile",
+		]),
+		...without("prompt", prompt, ["heavySystemPromptOverwrite"]),
 	};
 }
 
-/** Checkpoints, journals and profiles went with the old notebooks. */
-function migrateNotebook(saved: unknown, enabled: boolean | undefined) {
-	if (saved !== undefined && !isRecord(saved)) return saved;
-	const {
-		journals: _journals,
-		checkpointCleanup: _cleanup,
-		profile: _profile,
-		...kept
-	} = saved ?? {};
-	if (enabled !== undefined && !("enabled" in kept)) kept["enabled"] = enabled;
-	return Object.keys(kept).length ? kept : undefined;
+/** The section without settings that no longer exist, or nothing if only those were in it. */
+function without(name: string, section: unknown, gone: readonly string[]) {
+	if (section === undefined) return {};
+	if (!isRecord(section)) return { [name]: section };
+	const kept = Object.fromEntries(
+		Object.entries(section).filter(([key]) => !gone.includes(key)),
+	);
+	return Object.keys(kept).length ? { [name]: kept } : {};
 }
 
 export function projectToolkitSettings(

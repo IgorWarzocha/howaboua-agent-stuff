@@ -16,7 +16,7 @@ Choose the actual strength, conditions and authority; do not mechanically capita
 Local conventions:
 
 - Start tool-specific standing guidance with `tool_name: concise guidance`, not "Use tool_name to..." framing.
-- Use telegraphic prose for repository `AGENTS.md` and compact/GPT-mode guidance; preserve normal-mode prose.
+- Use telegraphic prose for repository `AGENTS.md` and all agent-facing guidance. PCC has one prompt style.
 - Default to general-purpose assistance and scope coding assumptions to coding tasks. Use tools for agents and one routed slash command by default for users.
 - Pi tool callbacks may need explicit native `Static` annotations.
 

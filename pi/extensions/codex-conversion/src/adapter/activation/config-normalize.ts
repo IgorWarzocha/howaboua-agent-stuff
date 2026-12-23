@@ -1,6 +1,7 @@
 import {
 	type CodexConversionConfig,
 	type ImageDescriptionModel,
+	CURRENT_TIME_REMINDER_MINUTES,
 	DEFAULT_CODEX_CONVERSION_CONFIG,
 	MAX_NOTEBOOK_HEAP_MIB,
 	MIN_NOTEBOOK_HEAP_MIB,
@@ -48,13 +49,9 @@ export function normalizeCodexConversionConfig(
 	return {
 		prompt: {
 			currentTimeReminderMinutes:
-				prompt["currentTimeReminderMinutes"] === 30 ||
-				prompt["currentTimeReminderMinutes"] === 60
-					? prompt["currentTimeReminderMinutes"]
-					: 0,
-			heavySystemPromptOverwrite:
-				prompt["heavySystemPromptOverwrite"] === "gpt" ||
-				prompt["heavySystemPromptOverwrite"] === true,
+				CURRENT_TIME_REMINDER_MINUTES.find(
+					(minutes) => minutes === prompt["currentTimeReminderMinutes"],
+				) ?? DEFAULT_CODEX_CONVERSION_CONFIG.prompt.currentTimeReminderMinutes,
 		},
 		scope: {
 			mode:

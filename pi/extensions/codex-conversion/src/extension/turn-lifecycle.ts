@@ -105,8 +105,6 @@ export function createCodexTurnLifecycle(
 			prepareCodexSystemPrompt(event.systemPromptOptions, {
 				shell: getPiCodexRuntimeShell(ctx),
 				executionMode: plan.kind,
-				heavySystemPromptOverwrite:
-					state.config.prompt.heavySystemPromptOverwrite,
 			});
 			return undefined;
 		},
@@ -156,13 +154,7 @@ export function createCodexTurnLifecycle(
 				)
 					messages = runtime.projectContextMessages(ctx, selected);
 				// Runtime shell state follows the admitted conversation and other notices, never the static prefix.
-				if (
-					shells.recordBriefing(
-						ctx,
-						messages,
-						state.config.prompt.heavySystemPromptOverwrite,
-					)
-				)
+				if (shells.recordBriefing(ctx, messages))
 					messages = runtime.projectContextMessages(ctx, selected);
 				messages = projectCodeModeMcpSections(
 					messages,

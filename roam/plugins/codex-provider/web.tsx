@@ -55,6 +55,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { CodexUsageLine } from "./quota/footer.tsx";
 import { QuotaSettings } from "./quota/web.tsx";
+import { RecommendedSettings } from "./recommended.tsx";
 import { logPane } from "./diagnostics/web.tsx";
 import { persistentControl } from "./shared/roam-persistent/web.tsx";
 import { persistent } from "./persistent/contract.ts";
@@ -773,6 +774,9 @@ function ResponsesSettings({
 										: undefined
 								}
 							/>
+						) : null}
+						{edit && mode === "codex" ? (
+							<RecommendedSettings held={held} />
 						) : null}
 					</Stack>
 				</Tabs.Panel>

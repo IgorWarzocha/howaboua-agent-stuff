@@ -41,7 +41,6 @@ export function registerCodeModeEvents(
 					event.systemPromptOptions.selectedTools.includes(name),
 				),
 			runtime.executionKind(),
-			runtime.heavySystemPromptOverwrite(ctx),
 		);
 		return undefined;
 	});

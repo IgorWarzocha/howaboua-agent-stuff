@@ -11,7 +11,7 @@ import {
 	oneOf,
 } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { PccSettingsKind, ToolExposure } from "./contract.ts";
+import { PccSettingsKind, RECOMMENDED, ToolExposure } from "./contract.ts";
 import {
 	MODEL_SCOPE_MODES,
 	type ModelScopeMode,
@@ -24,7 +24,6 @@ import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 type StoredSettings = {
 	viewImageFallback: boolean;
 	imageDescriptionModel: string;
-	compactGuidelines: boolean;
 	autoReasoning: boolean;
 	timeReminderMinutes: number;
 	modelScope: ModelScopeMode;
@@ -38,37 +37,29 @@ type StoredSettings = {
 const EMPTY_SETTINGS: StoredSettings = {
 	viewImageFallback: false,
 	imageDescriptionModel: "",
-	compactGuidelines: false,
-	autoReasoning: false,
-	timeReminderMinutes: 0,
-	modelScope: "all",
+	...RECOMMENDED,
 	modelOverrides: {},
-	cells: true,
-	notebook: true,
 	allowShell: true,
 	toolExposure: {},
 };
 
-/** Code Mode and Notebook were two engines. Now cells are on or off, and so is the notebook. */
-function withoutModes(old: JsonValue): JsonValue {
+/** Two engines and two prompt styles became one of each. */
+function withoutChoices(old: JsonValue, from: number): JsonValue {
 	if (!old || typeof old !== "object" || Array.isArray(old)) return old;
-	const { executionMode, ...kept } = old;
-	return {
-		...kept,
-		cells: executionMode !== "off",
-		notebook: executionMode === "psychoscript-notebook",
-	};
+	const { executionMode, compactGuidelines: _style, ...kept } = old;
+	return from === 7
+		? kept
+		: { ...kept, cells: executionMode !== "off", notebook: true };
 }
 
 const SettingsValue = pccPlugin.thingValue<
 	typeof PccSettingsKind,
 	StoredSettings
 >(PccSettingsKind, "config", {
-	version: 7,
+	version: 8,
 	schema: obj({
 		viewImageFallback: bool(),
 		imageDescriptionModel: str(),
-		compactGuidelines: bool(),
 		autoReasoning: bool(),
 		timeReminderMinutes: int({ min: 0, max: 1440 }),
 		modelScope: oneOf(...MODEL_SCOPE_MODES),
@@ -80,8 +71,8 @@ const SettingsValue = pccPlugin.thingValue<
 	}),
 	empty: EMPTY_SETTINGS,
 	migrate: (old, from) => {
-		if (from > 1) old = withoutModes(old);
-		if (from === 6) return old as StoredSettings;
+		if (from > 1) old = withoutChoices(old, from);
+		if (from === 6 || from === 7) return old as StoredSettings;
 		if (from === 5 && typeof old === "object" && old !== null)
 			return { ...(old as StoredSettings), toolExposure: {} };
 		if (from === 4 && typeof old === "object" && old !== null) {
@@ -97,7 +88,6 @@ const SettingsValue = pccPlugin.thingValue<
 		}
 		if ((from === 2 || from === 3) && typeof old === "object" && old !== null) {
 			const {
-				compactGuidelines,
 				autoReasoning,
 				timeReminderMinutes,
 				modelScope,
@@ -108,7 +98,6 @@ const SettingsValue = pccPlugin.thingValue<
 			} = old as StoredSettings;
 			return {
 				...EMPTY_SETTINGS,
-				compactGuidelines,
 				autoReasoning,
 				timeReminderMinutes,
 				modelScope,
@@ -122,10 +111,6 @@ const SettingsValue = pccPlugin.thingValue<
 			const v1 = old as Partial<StoredSettings>;
 			return {
 				...EMPTY_SETTINGS,
-				compactGuidelines:
-					typeof v1.compactGuidelines === "boolean"
-						? v1.compactGuidelines
-						: EMPTY_SETTINGS.compactGuidelines,
 				timeReminderMinutes:
 					typeof v1.timeReminderMinutes === "number"
 						? Math.max(0, Math.min(1440, Math.trunc(v1.timeReminderMinutes)))
@@ -177,8 +162,6 @@ export default defineFacet((host, _self) => {
 					}, ctx);
 					return value;
 				},
-				compactGuidelines: () =>
-					self.derive([settings.value], ([s]) => s.compactGuidelines),
 				autoReasoning: () =>
 					self.derive([settings.value], ([s]) => s.autoReasoning),
 				timeReminderMinutes: () =>
@@ -204,13 +187,6 @@ export default defineFacet((host, _self) => {
 						return draft;
 					}, ctx);
 					return next;
-				},
-				setCompactGuidelines: async ({ enabled }, ctx) => {
-					await settings.update((draft) => {
-						draft.compactGuidelines = enabled;
-						return draft;
-					}, ctx);
-					return enabled;
 				},
 				setAutoReasoning: async ({ enabled }, ctx) => {
 					await settings.update((draft) => {

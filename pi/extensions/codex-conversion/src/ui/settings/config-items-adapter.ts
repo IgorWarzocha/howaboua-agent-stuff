@@ -39,23 +39,6 @@ export function buildAdapterSettings(
 		...(model ? [currentModelSetting(config, model)] : []),
 		setting(
 			{
-				id: "heavySystemPromptOverwrite",
-				description:
-					"Replace Pi's default system instructions with shorter Codex guidance. Keeps instructions from other extensions.",
-				label: "Compact system prompt",
-				currentValue: config.prompt.heavySystemPromptOverwrite ? "on" : "off",
-				values: ["off", "on"],
-			},
-			(value, current) => ({
-				...current,
-				prompt: {
-					...current.prompt,
-					heavySystemPromptOverwrite: value === "on",
-				},
-			}),
-		),
-		setting(
-			{
 				id: "currentTimeReminderMinutes",
 				label: "Current time reminders",
 				description:
