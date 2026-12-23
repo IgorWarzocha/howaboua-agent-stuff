@@ -52,7 +52,7 @@ export function servePane(
 			let disposed = false;
 			let timer: ReturnType<typeof setTimeout> | undefined;
 			let leave: (() => void) | undefined;
-			let handBack: ReturnType<typeof setTimeout> | undefined;
+			const handBacks = new Map<string, ReturnType<typeof setTimeout>>();
 
 			const showAgents = () => {
 				const next = selected.value ? pane.agents(selected.value) : [];
@@ -166,7 +166,8 @@ export function servePane(
 				(stop) => {
 					disposed = true;
 					stop();
-					clearTimeout(handBack);
+					for (const handBack of handBacks.values()) clearTimeout(handBack);
+					handBacks.clear();
 					drop();
 					pane.release(key);
 				},
@@ -178,13 +179,15 @@ export function servePane(
 					.some((tab) => tab.id === tabId && tab.control === "manual");
 				pane.takeover(tabId, key, true);
 				// Someone who chose to take control decides when to give it back.
-				if (mine && !handBack) return;
-				clearTimeout(handBack);
-				handBack = setTimeout(() => {
-					handBack = undefined;
+				const pending = handBacks.get(tabId);
+				if (mine && !pending) return;
+				clearTimeout(pending);
+				const handBack = setTimeout(() => {
+					handBacks.delete(tabId);
 					if (pane.has(tabId)) pane.takeover(tabId, key, false);
 				}, HAND_BACK_MS);
 				handBack.unref();
+				handBacks.set(tabId, handBack);
 			};
 			const edit = async (
 				fn: (cdp: CdpClient) => Promise<unknown>,
@@ -230,8 +233,8 @@ export function servePane(
 				selectTab: ({ tabId }) => selectTab(tabId),
 				takeover: async ({ tabId, manual }) => {
 					routing.resolve(machine);
-					clearTimeout(handBack);
-					handBack = undefined;
+					clearTimeout(handBacks.get(tabId));
+					handBacks.delete(tabId);
 					pane.takeover(tabId, key, manual);
 					return null;
 				},
