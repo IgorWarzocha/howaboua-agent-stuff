@@ -11,7 +11,11 @@ import {
 } from "./subdir/agents-chain.js";
 import { appendAgentsContext } from "./subdir/appendix.js";
 import { collectBranchFingerprints } from "./subdir/branch-state.js";
-import { fingerprint, mergePersistedContextDetails } from "./subdir/details.js";
+import {
+	type ContextFingerprint,
+	fingerprint,
+	mergePersistedContextDetails,
+} from "./subdir/details.js";
 import { resolvePath } from "./subdir/paths.js";
 import { shellDiscovery } from "../shared/shell-commands.ts";
 import {
@@ -149,9 +153,13 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 		for (const target of targets) {
 			if (seenTargets.has(target)) continue;
 			seenTargets.add(target);
-			if (path.basename(target) === "AGENTS.md") continue;
 			let startDir: string;
-			if (knownFiles?.has(target)) {
+			if (path.basename(target) === "AGENTS.md") {
+				// Naming it usually shows it. Only what is above it is still missing.
+				const own = path.dirname(target);
+				if (dirProbeCache.probe(own, Date.now()).hasGit) continue;
+				startDir = path.dirname(own);
+			} else if (knownFiles?.has(target)) {
 				startDir = path.dirname(target);
 			} else {
 				try {
@@ -234,6 +242,8 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 			dirProbeCache.clear();
 		}
 
+		// Guidance the read itself showed. The files above it still follow.
+		const read: ContextFingerprint[] = [];
 		// A native read exposes its result directly. A Code trace does not
 		// prove the cell printed the file, and a partial read is not delivery.
 		if (!event.isError && event.toolName === "read") {
@@ -260,25 +270,24 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 				if (content !== undefined && content === item.text) {
 					const sha256 = fingerprint(content);
 					fingerprints.set(target, sha256);
-					return {
-						details: mergePersistedContextDetails(event.details, [
-							{ path: relativePath(guidance), sha256 },
-						]),
-					};
+					read.push({ path: relativePath(guidance), sha256 });
 				}
 			}
 		}
 
+		const readDetails = read.length
+			? { details: mergePersistedContextDetails(event.details, read) }
+			: undefined;
 		const discoveryEvents = codeModeDiscoveryEvents(event);
 		if (event.isError) discoveryEvents.shift();
 		const knownFiles = new Set<string>();
 		const targets = discoveryEvents.flatMap((item) =>
 			targetsForEvent(item, knownFiles),
 		);
-		if (!targets.length) return undefined;
+		if (!targets.length) return readDetails;
 
 		const agentFiles = agentsForTargets(targets, knownFiles);
-		if (!agentFiles.size) return undefined;
+		if (!agentFiles.size) return readDetails;
 
 		const result = await readAppendixFiles(agentFiles);
 		if (ctx.hasUI) {
@@ -290,7 +299,7 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 			}
 		}
 
-		if (!result.appendixFiles.length) return undefined;
+		if (!result.appendixFiles.length) return readDetails;
 		const receipts = result.appendixFiles.map(({ path, sha256 }) => ({
 			path,
 			sha256,
@@ -316,11 +325,14 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 		// Commit only after delivery; failed sends must remain retryable.
 		for (const { absolute, sha256 } of result.appendixFiles)
 			fingerprints.set(absolute, sha256);
-		if (request.outcome?.ok === true) return undefined;
+		if (request.outcome?.ok === true) return readDetails;
 		notifyLoaded(ctx, result.loadedNow);
 		return {
 			content: appendAgentsContext(event.content, result.appendixFiles),
-			details: mergePersistedContextDetails(event.details, receipts),
+			details: mergePersistedContextDetails(event.details, [
+				...read,
+				...receipts,
+			]),
 		};
 	});
 }

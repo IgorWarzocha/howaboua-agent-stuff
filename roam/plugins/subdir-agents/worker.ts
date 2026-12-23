@@ -76,6 +76,7 @@ async function discover(
 	readText?: string,
 ) {
 	const dirs: string[] = [];
+	let readPath: string | undefined;
 	const files: Guidance[] = [];
 	// Roam owns AGENTS.md at and above the conversation folder, including
 	// switches that deliberately hide those instructions.
@@ -92,9 +93,7 @@ async function discover(
 			real.ok &&
 			[target, real.value].some((path) => /(?:^|[\\/])AGENTS\.md$/.test(path))
 		) {
-			const file = await env.readTextFile(real.value, context);
-			if (file.ok && file.value === readText)
-				return [{ path: real.value, text: readText.trim(), alreadyRead: true }];
+			readPath = real.value;
 		}
 		const info = await env.fileInfo(absolute.value, context);
 		// An explicit path can name a planned file. Shell arguments, on the
@@ -129,7 +128,11 @@ async function discover(
 		if (!info.ok || info.value.kind !== "file") continue;
 		const file = await env.readTextFile(real.value, context);
 		if (file.ok && file.value.trim())
-			files.push({ path: real.value, text: file.value.trim() });
+			files.push({
+				path: real.value,
+				text: file.value.trim(),
+				alreadyRead: real.value === readPath && file.value === readText,
+			});
 	}
 	return files;
 }
