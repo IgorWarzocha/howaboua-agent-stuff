@@ -1,6 +1,6 @@
 # pi-codex-web-run
 
-Codex web search, page opening, link traversal, and in-page finding for ordinary Pi, Code Mode, and Notebook Mode.
+Codex web search, page opening, link traversal, and in-page finding for ordinary Pi and Code Mode.
 
 ## Install
 
@@ -10,7 +10,7 @@ Requires the latest Pi release and Node.js 22.19 or newer.
 
 Run `/login openai-codex` for the normal Codex route, including when chatting with another provider. Compatible active Codex transports keep their own credentials. Pi Codex's resolver is preferred when present, but its conversation-provider scope does not select tool endpoints. Neither Pi Codex nor an install script is required.
 
-Pi Codex 3.0.25 or newer is optional. With it installed, the normal web_run tool becomes tools.web__run inside Code and Notebook Mode.
+Pi Codex 3.0.25 or newer is optional. With it installed, the normal web_run tool becomes tools.web__run inside Code Mode.
 
 ## Use
 

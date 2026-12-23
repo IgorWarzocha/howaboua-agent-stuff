@@ -1,4 +1,4 @@
-import type { CodeModeToolDefinition, CodeModeToolIdentity } from "./types.ts";
+import type { CodeModeToolIdentity } from "./types.ts";
 
 const DEFAULT_TOOL_NAMESPACE = "functions";
 const VALID_IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
@@ -67,12 +67,6 @@ export function translateCodeModeGuideline(
 	return globalName !== toolName && translated.startsWith(`${toolName}:`)
 		? `${globalName}${translated.slice(toolName.length)}`
 		: translated;
-}
-
-export function resolveCodeModeToolIdentity(
-	tool: CodeModeToolDefinition,
-): CodeModeToolIdentity {
-	return tool.toolName ?? { name: tool.name };
 }
 
 export function codeModeNameForToolIdentity(

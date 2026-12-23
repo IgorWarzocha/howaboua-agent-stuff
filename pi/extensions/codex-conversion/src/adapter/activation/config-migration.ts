@@ -4,7 +4,7 @@ import {
 	normalizeToolDetailsMode,
 	resolveLegacyToolDetails,
 } from "./config-normalizers.ts";
-import { normalizeExecutionMode } from "./execution-mode.ts";
+import { savedModeKeptNotebook } from "./execution-mode.ts";
 import {
 	legacyAllProvidersMode,
 	migrateFlatModelScopeOverrides,
@@ -100,34 +100,35 @@ export function migrateToolkitSettings(
 	)
 		display["toolDetails"] = migrateToolDetails(ui, inherited?.["ui"]);
 	const beta = document["beta"];
-	const storedMode = document["executionMode"];
-	const mode =
-		storedMode === "notebook"
-			? storedMode
-			: (normalizeExecutionMode(storedMode) ??
-				(isRecord(beta) && typeof beta["codeMode"] === "boolean"
-					? beta["codeMode"]
-						? "code"
-						: "vm"
-					: undefined));
-	// Retain the Deno marker through layering, including for projects not yet
-	// trusted. Never copy a Deno profile into an explicit TS mode.
-	const notebook = document["notebook"];
-	const deno = (mode ?? inherited?.["executionMode"]) === "notebook";
-	const notebookWithoutDenoProfile =
-		deno && isRecord(notebook) && "profile" in notebook
-			? Object.fromEntries(
-					Object.entries(notebook).filter(([key]) => key !== "profile"),
-				)
-			: undefined;
+	const keptNotebook =
+		savedModeKeptNotebook(document["executionMode"]) ??
+		(isRecord(beta) && typeof beta["codeMode"] === "boolean"
+			? false
+			: undefined);
+	const {
+		executionMode: _mode,
+		notebook: savedNotebook,
+		...retained
+	} = document;
+	const notebook = migrateNotebook(savedNotebook, keptNotebook);
 	return {
-		...document,
+		...retained,
 		...(Object.keys(display).length ? { ui: display } : {}),
-		...(mode !== undefined ? { executionMode: mode } : {}),
-		...(notebookWithoutDenoProfile
-			? { notebook: notebookWithoutDenoProfile }
-			: {}),
+		...(notebook !== undefined ? { notebook } : {}),
 	};
+}
+
+/** Checkpoints, journals and profiles went with the old notebooks. */
+function migrateNotebook(saved: unknown, enabled: boolean | undefined) {
+	if (saved !== undefined && !isRecord(saved)) return saved;
+	const {
+		journals: _journals,
+		checkpointCleanup: _cleanup,
+		profile: _profile,
+		...kept
+	} = saved ?? {};
+	if (enabled !== undefined && !("enabled" in kept)) kept["enabled"] = enabled;
+	return Object.keys(kept).length ? kept : undefined;
 }
 
 export function projectToolkitSettings(

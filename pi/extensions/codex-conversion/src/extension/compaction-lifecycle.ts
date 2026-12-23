@@ -3,33 +3,13 @@ import {
 	assertOpaqueCheckpointRoute,
 	findLatestCompactionEntry,
 } from "../adapter/compaction/checkpoint-guard.ts";
-import {
-	prepareExtensionCompaction,
-	registerCompactionPreparation,
-} from "../compaction.ts";
-import { isCodeBindingsExecutionMode } from "../adapter/activation/execution-mode.ts";
+import { prepareExtensionCompaction } from "../compaction.ts";
 import type { AdapterState } from "../adapter/activation/state.ts";
-import type { CodeModeRegistration } from "../tools/code-mode/tools.ts";
 
 export function registerToolkitCompaction(
 	pi: ExtensionAPI,
 	state: AdapterState,
-	codeMode: CodeModeRegistration,
 ): void {
-	const checkpoint = registerCompactionPreparation(
-		pi,
-		async (_event, ctx) => {
-			try {
-				await codeMode.checkpointNotebook();
-			} catch (error) {
-				ctx.ui.notify(
-					`Notebook checkpoint before compaction failed: ${error instanceof Error ? error.message : String(error)}`,
-					"warning",
-				);
-			}
-		},
-		{ afterPolicies: true },
-	);
 	pi.on("session_before_compact", async (event, ctx) => {
 		try {
 			const prepared = await prepareExtensionCompaction(pi, event, ctx);
@@ -50,8 +30,6 @@ export function registerToolkitCompaction(
 	});
 	pi.on("session_compact", () => {
 		// A retained binding notice may predate bindings created in the compacted window.
-		if (isCodeBindingsExecutionMode(state.bindingStatus?.kind))
-			state.bindingStatus = undefined;
+		state.bindingStatus = undefined;
 	});
-	pi.on("session_shutdown", checkpoint.dispose);
 }

@@ -1,6 +1,6 @@
 import type { Agent } from "@earendil-works/pi-roam/v1/worker";
 import type { CatalogueRow, ToolExposure } from "../contract.ts";
-import { ROAM_CELL_ENVIRONMENT } from "../shared/execution-copy.ts";
+import { PSYCHOSCRIPT_ENVIRONMENT } from "../shared/execution-copy.ts";
 import {
 	cellReferences,
 	directSignature,
@@ -149,7 +149,7 @@ export function discovery(
 		);
 	}
 	const prompt = [
-		ROAM_CELL_ENVIRONMENT[compact ? 1 : 0],
+		PSYCHOSCRIPT_ENVIRONMENT[compact ? 1 : 0],
 		"exec: await tools.NAME(args); text(value)→output. Direct signatures:",
 		...signatures,
 		groups.length

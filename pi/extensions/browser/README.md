@@ -1,6 +1,6 @@
 # pi-browser
 
-One logged-in browser tool for ordinary Pi, Code Mode and Notebook Mode.
+One logged-in browser tool for ordinary Pi and Code Mode.
 
 The extension is the TypeScript counterpart of Pi Codex's browser custom tool. It keeps a persistent typed CDP session for the local browser, with action discovery, SSH host routing, batching, accessibility references, bounded continuations and screenshot paths.
 
@@ -12,21 +12,21 @@ pi install npm:@howaboua/pi-browser
 
 Requires the latest Pi release, Node.js 22.19 or newer, and a Chrome-family browser with remote debugging enabled at `chrome://inspect/#remote-debugging`.
 
-Pi Codex 5.3.0 or newer is optional (loads `tools.browser` on demand in Code and Notebook Mode). Without it, Browser remains a normal top-level Pi tool. Do not load Pi Codex's example `browser.toml` custom tool alongside this extension.
+Pi Codex 5.3.0 or newer is optional (loads `tools.browser` on demand in Code Mode). Without it, Browser remains a normal top-level Pi tool. Do not load Pi Codex's example `browser.toml` custom tool alongside this extension.
 
 ## Use
 
-In normal Pi, call `browser` with `{}` to discover actions, then send JSON request strings in `command`. In Code or Notebook Mode, start with:
+In normal Pi, call `browser` with `{}` to discover actions, then send JSON request strings in `command`. In Code Mode, start with:
 
 ```js
 await tools.browser();
 ```
 
-Code and Notebook calls return objects directly. Remove `JSON.parse` around browser results in saved code and helpers.
+Code Mode calls return objects directly. Remove `JSON.parse` around browser results in saved code and helpers.
 
 All modes accept the single-action and batched requests listed by the empty call. A common route is `tabs`, then `open`, then `click` or `type` with the returned `ref_id` and element ID.
 
-Long Code and Notebook calls use the normal `exec` and `wait` lifecycle. Cancellation stops pending CDP work, though an already dispatched browser mutation may still take effect.
+Long Code Mode calls use the normal `exec` and `wait` lifecycle. Cancellation stops pending CDP work, though an already dispatched browser mutation may still take effect.
 
 Use `open` with an HTTP(S) URL or `about:blank`. New tabs open in the background and belong to the current Pi session. Owned tabs keep rendering during control without being brought forward, except screenshots bring their target tab to the foreground for capture. The agent can filter the tab list to its own tabs, show a tab when you want to see it, and close any tab by reference. Existing tabs remain accessible through their refs and are not silently claimed.
 

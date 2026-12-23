@@ -86,7 +86,8 @@ import {
 	type ToolPresentations,
 } from "./tool-presentation.ts";
 import { createPsychoscriptController } from "./runtime/psychoscript.ts";
-import { readNotebook } from "./notebook/files.ts";
+import { notebookFiles } from "./notebook/files.ts";
+import { readNotebook } from "./shared/notebook-session.ts";
 import { serveNotebook } from "./notebook/serve.ts";
 import { notebookPrompt } from "./shared/notebook-file.ts";
 import { advertised, discovery, toolCatalogue } from "./catalog/exposure.ts";
@@ -144,14 +145,9 @@ function buildGuidelines(options: {
 			"Use view_media to inspect local images, audio recordings, and videos.",
 			"view_media→inspect local images, audio, videos",
 		]);
-	const cells = cellGuidelines({
-		notebook: false,
-		typescript: true,
-		persistent: !native,
-		shell: options.allowShell,
-	});
+	const cells = cellGuidelines({ typescript: true });
 	// Roam's own Code Mode needs only the source rule. It has its own guidance.
-	rules.push(...(native ? cells.slice(0, 1) : cells));
+	rules.push(...(native ? cells.slice(1, 2) : cells));
 	if (native || options.allowShell)
 		rules.push([
 			"Follow shell quoting rules: pass literal multiline text with backticks, $, or quotes via single quotes or a single-quoted heredoc (<<'EOF'), not JSON.stringify() double quotes.",
@@ -827,7 +823,7 @@ export default defineFacet((host, self) => {
 					if (!env) return;
 					try {
 						return notebookPrompt(
-							await readNotebook(env, context),
+							await readNotebook(notebookFiles(env, context)),
 							activeConfig.compactGuidelines,
 						);
 					} catch {

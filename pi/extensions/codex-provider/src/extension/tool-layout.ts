@@ -5,7 +5,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 
 export interface ToolkitToolLayout {
-	executionMode: "vm" | "code" | "ts";
+	executionMode: "psychoscript" | "vm";
 	hiddenToolNames: readonly string[];
 	/** Constrained sampling definitions owned by the toolkit (not exposed by Pi's ToolInfo). */
 	constrainedSampling?:

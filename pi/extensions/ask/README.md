@@ -16,7 +16,7 @@ Try it for one session:
 pi -e npm:@howaboua/pi-ask
 ```
 
-When [Pi Codex](https://www.npmjs.com/package/@howaboua/pi-codex-conversion) 5.3.0 or newer is installed too, `ask` loads on demand in Code and Notebook Mode as `await tools.ask({ prompts, delivery?, handoff? })`.
+When [Pi Codex](https://www.npmjs.com/package/@howaboua/pi-codex-conversion) 5.3.0 or newer is installed too, `ask` loads on demand in Code Mode as `await tools.ask({ prompts, delivery?, handoff? })`.
 
 ## How it behaves
 

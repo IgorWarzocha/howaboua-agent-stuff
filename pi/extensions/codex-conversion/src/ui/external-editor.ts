@@ -1,8 +1,5 @@
 import { spawn } from "node:child_process";
-import {
-	readCodexConversionConfig,
-	writeCodexConversionConfig,
-} from "../../adapter/activation/config-store.ts";
+import type { TUI } from "@earendil-works/pi-tui";
 
 export function editorCommand(): string | undefined {
 	return (
@@ -52,32 +49,17 @@ export function splitEditorCommand(
 	return parts;
 }
 
-export async function openCodexConfigInExternalEditor(
+/** Hands the terminal to the user's editor until it closes. */
+export async function editInTerminal(
 	file: string,
-	folderScope: boolean,
-	stopTui: () => void,
-	startTui: () => void,
-	requestRender: (full?: boolean) => void,
+	tui: Pick<TUI, "stop" | "start" | "requestRender">,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-	const editorCmd = editorCommand();
-	if (!editorCmd)
-		return {
-			ok: false,
-			error: "Set $VISUAL or $EDITOR to edit the config file.",
-		};
-	writeCodexConversionConfig(
-		readCodexConversionConfig(file),
-		file,
-		folderScope,
-	);
+	const [command, ...args] = splitEditorCommand(editorCommand() ?? "");
+	if (!command)
+		return { ok: false, error: "Set $VISUAL or $EDITOR to edit this file." };
 	try {
-		stopTui();
+		tui.stop();
 		const status = await new Promise<number | null>((resolve) => {
-			const [command, ...args] = splitEditorCommand(editorCmd);
-			if (!command) {
-				resolve(null);
-				return;
-			}
 			const child = spawn(command, [...args, file], {
 				stdio: "inherit",
 				shell: false,
@@ -85,11 +67,11 @@ export async function openCodexConfigInExternalEditor(
 			child.on("error", () => resolve(null));
 			child.on("close", (code) => resolve(code));
 		});
-		if (status !== 0)
-			return { ok: false, error: "Editor exited without saving." };
-		return { ok: true };
+		return status === 0
+			? { ok: true }
+			: { ok: false, error: "Editor exited without saving." };
 	} finally {
-		startTui();
-		requestRender(true);
+		tui.start();
+		tui.requestRender(true);
 	}
 }

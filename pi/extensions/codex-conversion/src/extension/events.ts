@@ -2,7 +2,6 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { isCodeBindingsExecutionMode } from "../adapter/activation/execution-mode.ts";
 import {
 	isAdapterRuntime,
 	resolveAdapterRuntimePlanForState,
@@ -68,7 +67,7 @@ export function registerCodexEvents(
 		adapterActiveForModel(ctx.model),
 	);
 	const turn = createCodexTurnLifecycle(pi, runtime, codeMode, session, shells);
-	registerToolkitCompaction(pi, state, codeMode);
+	registerToolkitCompaction(pi, state);
 	sessions.onSessionExit((sessionId) =>
 		tracker.recordSessionFinished(sessionId),
 	);
@@ -127,8 +126,7 @@ export function registerCodexEvents(
 			event.details &&
 			typeof event.details === "object" &&
 			"vmReset" in event.details &&
-			event.details.vmReset === true &&
-			isCodeBindingsExecutionMode(state.bindingStatus?.kind)
+			event.details.vmReset === true
 		)
 			state.bindingStatus = undefined;
 	});

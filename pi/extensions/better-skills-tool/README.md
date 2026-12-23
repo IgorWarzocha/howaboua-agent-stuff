@@ -1,6 +1,6 @@
 # @howaboua/pi-better-skills-tool
 
-Progressive skill discovery for Pi, Code Mode and Notebook Mode. The `skills` tool lists the active catalog by category, reads one or more skills, or reads selected references without loading an entire package into context.
+Progressive skill discovery for Pi and Code Mode. The `skills` tool lists the active catalog by category, reads one or more skills, or reads selected references without loading an entire package into context.
 
 ## Install
 
@@ -8,7 +8,7 @@ Progressive skill discovery for Pi, Code Mode and Notebook Mode. The `skills` to
 pi install npm:@howaboua/pi-better-skills-tool
 ```
 
-Requires the latest Pi release and Node.js 22.19 or newer. Install `@howaboua/pi-codex-conversion` 5.3.0 or newer too for Code Mode and Notebook Mode. The extension remains a normal Pi tool when Codex conversion is absent.
+Requires the latest Pi release and Node.js 22.19 or newer. Install `@howaboua/pi-codex-conversion` 5.3.0 or newer too for Code Mode. The extension remains a normal Pi tool when Codex conversion is absent.
 
 ## Start Pi normally
 
@@ -18,7 +18,7 @@ The first turn records the available skill names without sending the catalog to 
 
 ## Use
 
-Call `skills` with `{}` in normal Pi to see the catalog and calling syntax. Supply a structured `command` to list or read. Code Mode and Notebook Mode use a string:
+Call `skills` with `{}` in normal Pi to see the catalog and calling syntax. Supply a structured `command` to list or read. In Code Mode, use a string:
 
 ```js
 await tools.skills();

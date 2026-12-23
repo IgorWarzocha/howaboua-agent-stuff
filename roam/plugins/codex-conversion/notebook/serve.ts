@@ -4,32 +4,17 @@ import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Runtime } from "psychoscript";
 import type { RoamFacetHost } from "../plugin.ts";
-import { formatCellDiagnostic } from "../shared/cell-diagnostic.ts";
 import {
+	NOTEBOOK_FILE,
 	notebookItems,
-	notebookProgram,
 	removeNotebookItem,
 	writeNotebookItem,
 } from "../shared/notebook-file.ts";
+import { notebookProblem, readNotebook } from "../shared/notebook-session.ts";
 import { NotebookSession, type NotebookView } from "./contract.ts";
-import { readNotebook, writeNotebook } from "./files.ts";
+import { notebookFiles } from "./files.ts";
 
 const LOOK_MS = 2000;
-
-/** Declares the notebook in a session with nothing else in it. */
-async function problemIn(text: string, ctx: Context) {
-	if (!text.trim()) return null;
-	await Runtime.warmup();
-	const session = Runtime.make({
-		typescript: true,
-		globals: () => ({}),
-	}).experimental.session({ typescript: true });
-	const loaded = await session.eval(notebookProgram(text), {
-		typescript: true,
-		...(ctx.abortSignal && { signal: ctx.abortSignal }),
-	});
-	return loaded.ok ? null : formatCellDiagnostic(loaded.error);
-}
 
 /** Serves the pane: what the project's notebook holds, and people's edits to it. */
 export function serveNotebook(
@@ -53,9 +38,9 @@ export function serveNotebook(
 			async function look(ctx: Context) {
 				const env = await envOf(conversation, ctx);
 				if (!env) return;
-				const text = await readNotebook(env, ctx);
+				const text = await readNotebook(notebookFiles(env, ctx));
 				if (text !== shown) {
-					const problem = await problemIn(text, ctx);
+					const problem = await notebookProblem(Runtime, text, ctx.abortSignal);
 					shown = text;
 					view.set({
 						items: notebookItems(text).map(
@@ -93,10 +78,10 @@ export function serveNotebook(
 			) {
 				const env = await envOf(conversation, ctx);
 				if (!env) throw new Error("This conversation has no folder.");
-				const text = await readNotebook(env, ctx);
+				const text = await readNotebook(notebookFiles(env, ctx));
 				const now = notebookItems(text).find((item) => item.name === name);
 				if (name !== null && now?.source !== was) return false;
-				await writeNotebook(env, next(text), ctx);
+				await notebookFiles(env, ctx).write(NOTEBOOK_FILE, next(text));
 				await look(ctx);
 				return true;
 			}

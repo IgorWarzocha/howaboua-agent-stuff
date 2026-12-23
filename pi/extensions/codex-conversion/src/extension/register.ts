@@ -1,5 +1,4 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { isNotebookExecutionMode } from "../adapter/activation/execution-mode.ts";
 import { registerApplyPatchDisplayBroker } from "../tools/apply-patch/display-broker.ts";
 import { registerPccCommand } from "../ui/settings/command.ts";
 import { registerCodexCodeMode } from "../adapter/code-mode.ts";
@@ -8,7 +7,7 @@ import {
 	registerToolkitToolLayout,
 } from "../provider-capabilities.ts";
 import { registerCodexEvents } from "./events.ts";
-import { prepareExecutionHost } from "./session-lifecycle.ts";
+import { registerNotebookCommand } from "../notebook/command.ts";
 import { createCodexExtensionRuntime } from "./runtime.ts";
 import { registerCodexTools } from "./tools.ts";
 import { registerCodexUi } from "./ui.ts";
@@ -21,48 +20,19 @@ export async function registerCodexConversion(pi: ExtensionAPI): Promise<void> {
 	registerApplyPatchDisplayBroker(pi);
 	const runtime = createCodexExtensionRuntime(pi);
 	const codeMode = await registerCodexCodeMode(pi, runtime);
-	let disposed = false;
-	let hostSwitchGeneration = 0;
-	pi.on("session_shutdown", () => {
-		disposed = true;
-		hostSwitchGeneration += 1;
-	});
 	try {
 		const tools = registerCodexTools(pi, runtime);
 		const ui = registerCodexUi(pi, runtime);
-		registerPccCommand(pi, runtime.state, (config, ctx, previousConfig) => {
-			const executionModeChanged =
-				config.executionMode !== previousConfig.executionMode;
+		registerPccCommand(pi, runtime.state, (config, previousConfig) => {
 			if (
-				executionModeChanged ||
-				config.notebook.maxHeapMiB !== previousConfig.notebook.maxHeapMiB ||
-				(isNotebookExecutionMode(runtime.state.bindingStatus?.kind) &&
-					config.notebook.profile !== previousConfig.notebook.profile)
+				config.notebook.enabled !== previousConfig.notebook.enabled ||
+				config.notebook.maxHeapMiB !== previousConfig.notebook.maxHeapMiB
 			)
 				runtime.state.bindingStatus = undefined;
 			tools.applyConfig(config);
 			ui.renderBackgroundWidget();
-			if (executionModeChanged) {
-				const generation = ++hostSwitchGeneration;
-				void codeMode
-					.shutdownHost()
-					.then(() => {
-						if (disposed || generation !== hostSwitchGeneration) return;
-						prepareExecutionHost(codeMode, ctx, () => disposed);
-					})
-					.catch((error: unknown) => {
-						if (disposed) return;
-						try {
-							ctx.ui.notify(
-								`Could not switch execution mode: ${error instanceof Error ? error.message : String(error)}`,
-								"warning",
-							);
-						} catch {
-							// Context may already be stale during reload/shutdown.
-						}
-					});
-			}
 		});
+		registerNotebookCommand(pi, runtime.state);
 		registerCodexEvents(pi, runtime, ui, codeMode);
 		registerProtectedAuthClient(pi);
 		registerToolkitDeveloperMessageBroker(pi, runtime.state);

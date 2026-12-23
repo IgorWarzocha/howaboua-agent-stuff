@@ -4,7 +4,7 @@ Tools and skills for working with coding agents, from Pi extensions to Herdr app
 
 ## Pi Roam
 
-[Pi Roam plugins](./roam/) add Code Mode and Notebook, a Codex or OpenAI Responses provider, shared notes and discussion boards. Install each plugin separately, for example `pi-roam plugin install npm:@howaboua/pi-roam-ask`.
+[Pi Roam plugins](./roam/) add Code Mode, a Codex or OpenAI Responses provider, shared notes and discussion boards. Install each plugin separately, for example `pi-roam plugin install npm:@howaboua/pi-roam-ask`.
 
 ## Pi
 

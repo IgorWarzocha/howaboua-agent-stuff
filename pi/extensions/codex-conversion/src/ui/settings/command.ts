@@ -29,7 +29,6 @@ import {
 } from "./tabs.ts";
 import { openCodexSettingsScreen } from "./screen.ts";
 import { MODEL_SCOPE_LABELS } from "./config-items-adapter.ts";
-import { EXECUTION_MODE_LABELS } from "../../adapter/activation/execution-mode.ts";
 
 const PCC_COMMAND_COMPLETIONS = ROUTABLE_SETTINGS_TABS.map(({ id }) => id);
 const PCC_USAGE = "Usage: /pcc [tools|display|about]";
@@ -39,7 +38,6 @@ export function registerPccCommand(
 	state: AdapterState,
 	onConfigApplied?: (
 		config: CodexConversionConfig,
-		ctx: ExtensionContext,
 		previousConfig: CodexConversionConfig,
 	) => void,
 ): void {
@@ -66,8 +64,7 @@ export function registerPccCommand(
 				activatingModel: ctx.model,
 			});
 			state.config = config;
-			state.executionMode = config.executionMode;
-			onConfigApplied?.(config, ctx, previousConfig);
+			onConfigApplied?.(config, previousConfig);
 			syncAdapter(pi, ctx, state);
 		} catch (error) {
 			reportApplicationError(ctx, error);
@@ -253,5 +250,5 @@ function formatCodexSettings(config: CodexConversionConfig): string {
 	const promptOverwrite = config.prompt.heavySystemPromptOverwrite
 		? "on"
 		: "off";
-	return `Codex settings: execution ${EXECUTION_MODE_LABELS[config.executionMode]}, model scope ${MODEL_SCOPE_LABELS[config.scope.mode]}, Rust binaries ${config.tools.customRustBinariesDir || "bundled"}, compact system prompt ${promptOverwrite}`;
+	return `Codex settings: PCC Notebook ${config.notebook.enabled ? "on" : "off"}, model scope ${MODEL_SCOPE_LABELS[config.scope.mode]}, Rust binaries ${config.tools.customRustBinariesDir || "bundled"}, compact system prompt ${promptOverwrite}`;
 }

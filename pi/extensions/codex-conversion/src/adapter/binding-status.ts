@@ -12,18 +12,17 @@ import {
 import type { CodeModeRegistration } from "../tools/code-mode/tools.ts";
 import {
 	EXECUTION_MODE_LABELS,
-	isCodeBindingsExecutionMode,
+	type ExecutionMode,
 } from "./activation/execution-mode.ts";
 import type { AdapterState } from "./activation/state.ts";
+import { notebookBriefing } from "../notebook/project.ts";
 
-export const BINDING_STATUS_TYPES = {
-	ts: "codex-notebook-status",
-	vm: "vm-binding-status",
-	psychoscript: "vm-binding-status",
-	"psychoscript-notebook": "codex-notebook-status",
-} as const;
-
-export type BindingStatusKind = keyof typeof BINDING_STATUS_TYPES;
+export const BINDING_STATUS_TYPE = "vm-binding-status";
+/** Older sessions still show what the previous notebooks reported. */
+export const BINDING_STATUS_ENTRY_TYPES = [
+	BINDING_STATUS_TYPE,
+	"codex-notebook-status",
+] as const;
 
 interface BindingStatus extends CodexDeveloperMessageDetails {
 	content: string;
@@ -48,87 +47,70 @@ export function readBindingStatus(value: unknown): BindingStatus {
 export async function recordBindingStatus(
 	pi: Pick<ExtensionAPI, "appendEntry">,
 	ctx: ExtensionContext,
-	state: Pick<AdapterState, "bindingStatus">,
-	kind: BindingStatusKind,
+	state: Pick<AdapterState, "bindingStatus" | "config" | "executionMode">,
 	messages: readonly AgentMessage[],
-	codeMode: Pick<CodeModeRegistration, "notebookStatus" | "vmBindingStatus">,
+	codeMode: Pick<CodeModeRegistration, "bindingStatus">,
 ): Promise<boolean> {
-	const customType = BINDING_STATUS_TYPES[kind];
 	const previous = state.bindingStatus;
 	const previousVisible =
-		previous?.kind === kind &&
+		previous &&
 		messages.some(
 			(message) =>
 				message.role === "custom" &&
-				(message.customType === customType ||
+				(message.customType === BINDING_STATUS_TYPE ||
 					message.customType === CODEX_DEVELOPER_MESSAGE_TYPE) &&
 				isCodexDeveloperMessageDetails(message.details) &&
 				message.details.id === previous.id,
 		);
 	if (previousVisible) return false;
 	ctx.signal?.throwIfAborted();
-	const { content, title, reset } = await sampleBindingStatus(
+	const notebook = await notebookBriefing(ctx, state);
+	const { content, title, reset } = await sampleBindings(
 		ctx,
-		kind,
+		state.executionMode,
 		codeMode,
 	);
 	if (!reset) ctx.signal?.throwIfAborted();
 	const status: BindingStatus = {
 		protocol: 1,
 		id: randomUUID(),
-		content,
-		title,
+		content: [notebook, content].filter(Boolean).join("\n\n"),
+		title: notebook ? "PCC Notebook and " + title : title,
 	};
 	// Durable at admission even during a live run; entry rendering owns the same UI notice.
-	pi.appendEntry(customType, status);
-	state.bindingStatus = { kind, id: status.id };
+	pi.appendEntry(BINDING_STATUS_TYPE, status);
+	state.bindingStatus = { id: status.id, notebook };
 	// A reset that already cleared bindings needs a durable receipt even if this turn was cancelled.
 	if (reset) ctx.signal?.throwIfAborted();
 	return true;
 }
 
-async function sampleBindingStatus(
+/** The next request lists the notebook again when it changed since the last turn. */
+export async function forgetChangedNotebook(
 	ctx: ExtensionContext,
-	kind: BindingStatusKind,
-	codeMode: Pick<CodeModeRegistration, "notebookStatus" | "vmBindingStatus">,
+	state: Pick<AdapterState, "bindingStatus" | "config" | "executionMode">,
+): Promise<void> {
+	const known = state.bindingStatus;
+	if (known && known.notebook !== (await notebookBriefing(ctx, state)))
+		state.bindingStatus = undefined;
+}
+
+async function sampleBindings(
+	ctx: ExtensionContext,
+	mode: ExecutionMode,
+	codeMode: Pick<CodeModeRegistration, "bindingStatus">,
 ): Promise<Pick<BindingStatus, "title" | "content"> & { reset?: boolean }> {
 	try {
-		if (isCodeBindingsExecutionMode(kind)) {
-			const status = await codeMode.vmBindingStatus(ctx);
-			return {
-				title: `${EXECUTION_MODE_LABELS[kind]} ${status.reset ? "reset" : "bindings"}`,
-				...status,
-			};
-		}
-		const status = await codeMode.notebookStatus(ctx);
-		const inventory = status.details["startupStatus"] ?? status.message;
-		const content = [status.details["startupNotice"], inventory]
-			.filter((value) => typeof value === "string" && value)
-			.join("\n");
-		const prefix = kind === "psychoscript-notebook" ? "Psychoscript" : "TS";
-		const title = [
-			prefix,
-			typeof status.details["retainedBindings"] === "number"
-				? `${status.details["retainedBindings"]} retained`
-				: undefined,
-			typeof status.details["pinnedBindings"] === "number"
-				? `${status.details["pinnedBindings"]} pinned`
-				: undefined,
-		]
-			.filter(Boolean)
-			.join(" · ");
-		return { content, title };
+		const status = await codeMode.bindingStatus(ctx);
+		return {
+			title: `${EXECUTION_MODE_LABELS[mode]} ${status.reset ? "reset" : "bindings"}`,
+			...status,
+		};
 	} catch (error) {
 		if (ctx.signal?.aborted) throw error;
-		const reason = error instanceof Error ? error.message : String(error);
-		return isCodeBindingsExecutionMode(kind)
-			? {
-					title: `${EXECUTION_MODE_LABELS[kind]} bindings unavailable`,
-					content: `exec bindings could not be inspected: ${reason}`,
-				}
-			: {
-					title: `${kind === "psychoscript-notebook" ? "Psychoscript" : "TS"} status unavailable`,
-					content: `Notebook status could not be inspected: ${reason}\nUse notebook diagnostics to inspect the failure before relying on retained state`,
-				};
+		return {
+			title: `${EXECUTION_MODE_LABELS[mode]} bindings unavailable`,
+			content: `exec bindings could not be inspected: ${error instanceof Error ? error.message : String(error)}`,
+		};
 	}
 }

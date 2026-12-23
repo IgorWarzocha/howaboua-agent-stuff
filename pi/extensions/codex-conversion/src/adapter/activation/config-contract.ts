@@ -1,7 +1,3 @@
-import {
-	DEFAULT_EXECUTION_MODE,
-	type ExecutionMode,
-} from "./execution-mode.ts";
 import type { ModelScopeMode, ModelScopeOverrides } from "./model-scope.ts";
 
 export type ToolDetailsMode = "minimal" | "compact" | "preview";
@@ -14,7 +10,6 @@ export interface ImageDescriptionModel {
 }
 
 export interface CodexConversionConfig {
-	executionMode: ExecutionMode;
 	prompt: {
 		heavySystemPromptOverwrite: boolean;
 		currentTimeReminderMinutes: 0 | 30 | 60;
@@ -41,14 +36,14 @@ export interface CodexConversionConfig {
 		backgroundShellCloseShortcut: string;
 	};
 	notebook: {
+		/** Share .pi/notebook.ts with the agent. */
+		enabled: boolean;
 		maxHeapMiB: number;
 		plainCommandOutput: boolean;
-		profile?: string | undefined;
 	};
 }
 
 export const DEFAULT_CODEX_CONVERSION_CONFIG: CodexConversionConfig = {
-	executionMode: DEFAULT_EXECUTION_MODE,
 	prompt: { heavySystemPromptOverwrite: false, currentTimeReminderMinutes: 0 },
 	scope: { mode: "all", modelOverrides: {} },
 	tools: {
@@ -67,6 +62,7 @@ export const DEFAULT_CODEX_CONVERSION_CONFIG: CodexConversionConfig = {
 		backgroundShellCloseShortcut: "alt+r",
 	},
 	notebook: {
+		enabled: true,
 		maxHeapMiB: 4_096,
 		plainCommandOutput: true,
 	},

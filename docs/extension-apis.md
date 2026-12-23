@@ -14,7 +14,7 @@ The examples are integration fragments, not a replacement orchestrator. Your ext
 | A board shared by your subagents | Agent Comms in each participating session with Board enabled | A `BoardAdapter`, member admission and authenticated routes |
 | Local notes, history and context rollover | [Agent Comms Notes](../pi/extensions/agent-comms/docs/NOTES.md) | Nothing |
 | Shared notes | Agent Comms in the participants with Notes active | Notes context-sharing discovery, child binding and an authenticated family router |
-| A Pi tool usable from Code or Notebook | A normal Pi tool, with PCC present | Usually no extra registration. Use the Code Mode API for custom behavior |
+| A Pi tool usable from cells | A normal Pi tool, with PCC present | Usually no extra registration. Use the Code Mode API for custom behavior |
 | Separate Pi workers with saved-session reuse | [Shepherdr](../pi/extensions/shepherdr/README.md#worker-api) | A caller scope, worker keys, task request IDs and lifetime policy |
 | A local tool callable by realtime voice | [Pi Live Voice](../pi/extensions/live-voice/README.md) | A `VoiceToolDefinition` |
 | A miniapp in Pi Live Voice's browser UI | [Pi Live Voice](../pi/extensions/live-voice/README.md) | A static app and a state/event provider |
@@ -250,7 +250,7 @@ flowchart TD
 
 Local replacements supersede remote reads of the same path. An append overlay remains separately labelled because the reader cannot decrypt and merge an opaque remote base. Lists and searches may still contain old remote entries, so consumers must preserve local-authority labels.
 
-A cached result is valid for its recorded query and source. Do not expand an encrypted listing into searches that were never cached. In Code and Notebook, JavaScript receives receipts for protected results while the model receives the corresponding current-call encrypted output. Do not unwrap that output or reuse a previous call ID.
+A cached result is valid for its recorded query and source. Do not expand an encrypted listing into searches that were never cached. In cells, JavaScript receives receipts for protected results while the model receives the corresponding current-call encrypted output. Do not unwrap that output or reuse a previous call ID.
 
 The full provider adaptation contract is [PCC-INTEGRATION.md](../pi/extensions/agent-comms/PCC-INTEGRATION.md).
 
@@ -415,7 +415,7 @@ Board and context binding are separate transactions. If both are enabled, comple
 
 `ContextAgentIdentity` has `protocol: 1`, `sessionId` for the family, `threadId` for the current Pi session, `agentName`, optional `storage: "remote" | "session"`, optional `accountScope`, optional `backendUrl` and optional host-owned `routing`. A `ContextAgentBinding` omits `threadId` and requires `storage`.
 
-`SharedContextRequest` carries `sessionId`, `agentName`, `namespace: "notes" | "history"`, `params` and optional `encryptedArguments`. Ordinary Code/Notebook requests use ordinary parameters. Do not set `encryptedArguments` to bypass local routing or authentication.
+`SharedContextRequest` carries `sessionId`, `agentName`, `namespace: "notes" | "history"`, `params` and optional `encryptedArguments`. Ordinary requests from cells use ordinary parameters. Do not set `encryptedArguments` to bypass local routing or authentication.
 
 `SharedContextResult` is an `AgentToolResult` whose details include `codexHistoryNotes` and may include serialized `externalNotesResponses`. Preserve content, details, errors and abort signals across transport. The requesting runtime projects protected results for the current reader.
 
@@ -423,7 +423,7 @@ Board and context binding are separate transactions. If both are enabled, comple
 
 Fresh-child sharing opt-in controls new children. It does not detach an already-adopted family when turned off. Resume retains identity. Forks get their own identity. Existing-agent attachment must preserve the original owner rather than rebind it under a new child path.
 
-## Tools in Code and Notebook
+## Tools in cells
 
 Register a normal Pi tool first. PCC can expose ordinary Pi extension and MCP tools automatically. Use the `code-mode` API when you need custom usage, activation, blocking, input conversion or result projection.
 
@@ -473,13 +473,13 @@ Nested tools remain callable through `tools` and discoverable through `ALL_TOOLS
 
 `new_context` remains a sequential model-only tool. Never put it under an `exec` cell or a nested-tool wrapper.
 
-TS Notebook shares pinned bindings between sessions using the same working directory and Pi agent directory. Each kernel keeps its own live state. Checkpoints restore durable values and helpers, not arbitrary live handles. Notebook state is not an inter-agent transport API.
+PCC Notebook is `.pi/notebook.ts` and `.pi/notebook.json` in the project. Read or edit them as ordinary files. They are not an inter-agent transport API.
 
 ### Observe and guard nested calls
 
 Pi's ordinary tool events see outer `exec` and `wait` calls and any nested calls dispatched through Pi's `ctx.executeTool()`. Nested Pi events carry `parentToolCallId`, which can name a later `wait` call rather than the original `exec`.
 
-PCC's native tools inside Code and Notebook use Pi's live callable loadout. Its nested catalogue describes the tools Pi can call, not the decisions of runtime `tool_call` guards. A guard can still veto a listed tool, and Pi rejects a stale tool name if it is no longer callable. This is tool admission, not a JavaScript or OS sandbox.
+PCC's native tools inside cells use Pi's live callable loadout. Its nested catalogue describes the tools Pi can call, not the decisions of runtime `tool_call` guards. A guard can still veto a listed tool, and Pi rejects a stale tool name if it is no longer callable. This is tool admission, not a JavaScript or OS sandbox.
 
 PCC-native nested calls run PCC preflight before Pi dispatch and report PCC completion afterwards. Custom Code tools that do not use Pi dispatch still use PCC hooks. Ordinary Pi-bridged tools use Pi events instead. A Pi-dispatched call already in progress can delay an outer yield until it settles, so Pi can record the result on its parent call.
 

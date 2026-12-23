@@ -1,8 +1,8 @@
 # Pi Codex Guardian
 
-Block pending Pi tool calls, approve them yourself or have a model check them, by your explicit rules. Rules cover shell commands or named tools, and can match the command or arguments with regexes. There are no default rules. Without configuration, every call passes through with no reviews or blocks. Native Pi and nested Code Mode and Notebook Mode calls use the same rules.
+Block pending Pi tool calls, approve them yourself or have a model check them, by your explicit rules. Rules cover shell commands or named tools, and can match the command or arguments with regexes. There are no default rules. Without configuration, every call passes through with no reviews or blocks. Native Pi and nested Code Mode calls use the same rules.
 
-Guardian turns on when installed. Reviews by Codex's own reviewer, the default, require the latest Pi release, ChatGPT OAuth sign-in, and a current parent response using the Codex Responses API at the canonical ChatGPT endpoint. Matching review calls are blocked on other models or unverified parent responses. Matching block and ask calls never contact the reviewer and need no Codex parent, and neither does a [reviewer you choose](#choose-the-reviewer). Unmatched calls need no parent. With rules loaded, Code Mode and Notebook Mode additionally require Pi Codex Conversion 3.0.46 or later.
+Guardian turns on when installed. Reviews by Codex's own reviewer, the default, require the latest Pi release, ChatGPT OAuth sign-in, and a current parent response using the Codex Responses API at the canonical ChatGPT endpoint. Matching review calls are blocked on other models or unverified parent responses. Matching block and ask calls never contact the reviewer and need no Codex parent, and neither does a [reviewer you choose](#choose-the-reviewer). Unmatched calls need no parent. With rules loaded, Code Mode additionally require Pi Codex Conversion 3.0.46 or later.
 
 ## Install
 

@@ -14,7 +14,7 @@ pi install npm:@howaboua/pi-agent-comms
 
 Reload Pi, then ask the agent to save a checkpoint and start a new context window. It can read those notes and search earlier session history to continue.
 
-Pi Codex Conversion is optional. Compatible releases add Code Mode and Notebook tool wrappers and developer-role delivery without taking over Notes policy. Run `/notes` to configure activation, **Notes storage** (`local` or `server`), and rollover options.
+Pi Codex Conversion is optional. Compatible releases add Code Mode tool wrappers and developer-role delivery without taking over Notes policy. Run `/notes` to configure activation, **Notes storage** (`local` or `server`), and rollover options.
 
 ## Notes and windows
 
@@ -28,7 +28,7 @@ Turn on **Task-completion rollover** in `/notes` to let the agent call `new_cont
 
 The tool requires a successful checkpoint write immediately before the request. Direct `notes` writes and writes completed through `exec` or `wait` count. A missing, pending or failed write keeps the current run active and asks the agent to save a note first.
 
-Code and Notebook also accept `await tools.new_context(...)` after an awaited note save in the same cell. The native tool remains the advertised entry point. The nested callable does not add prompt guidance or a discovery listing.
+Code Mode also accept `await tools.new_context(...)` after an awaited note save in the same cell. The native tool remains the advertised entry point. The nested callable does not add prompt guidance or a discovery listing.
 
 Reminders arrive at 85% and 90% context use. With normal compaction off, `/compact` opens a Notes window. If there is no eligible save, it asks the agent to save a checkpoint first. Instructions after `/compact` guide that checkpoint. The new window waits for your next prompt. Overflow recovery still uses Pi's normal compaction.
 

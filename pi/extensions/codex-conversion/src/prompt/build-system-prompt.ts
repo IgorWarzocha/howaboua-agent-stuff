@@ -1,7 +1,6 @@
 import { defineOwnedSection, upsertOpaqueSection } from "./owned-sections.ts";
 import {
-	DEFAULT_EXECUTION_MODE,
-	isNotebookExecutionMode,
+	availableExecutionMode,
 	type ExecutionMode,
 } from "../adapter/activation/execution-mode.ts";
 import { formatRuntimeGuidelines } from "./runtime-guidelines.ts";
@@ -52,7 +51,6 @@ export interface PrepareCodexSystemPromptOptions {
 function prepareStructuredSkills(
 	options: PiSystemPromptOptions,
 	skills: PiSystemPromptOptions["skills"],
-	executionMode: ExecutionMode,
 	heavySystemPromptOverwrite: boolean,
 ): void {
 	const sections = (options.sections ??= {});
@@ -73,9 +71,7 @@ function prepareStructuredSkills(
 		);
 	const codexCanReadSkills = () =>
 		options.selectedTools.includes("exec") &&
-		options.selectedTools.includes("wait") &&
-		(!isNotebookExecutionMode(executionMode) ||
-			options.selectedTools.includes("notebook"));
+		options.selectedTools.includes("wait");
 	if (sections["skills"] === undefined) {
 		defineOwnedSection(sections, "skills", () =>
 			piWillRenderSkills() &&
@@ -95,7 +91,7 @@ export function prepareCodexSystemPrompt(
 	options: PiSystemPromptOptions,
 	config: PrepareCodexSystemPromptOptions = {},
 ): void {
-	const executionMode = config.executionMode ?? DEFAULT_EXECUTION_MODE;
+	const executionMode = config.executionMode ?? availableExecutionMode();
 	const heavySystemPromptOverwrite = config.heavySystemPromptOverwrite ?? false;
 	const skills = options.skills.filter(
 		(skill) => !skill.disableModelInvocation,
@@ -112,7 +108,6 @@ export function prepareCodexSystemPrompt(
 			heavySystemPromptOverwrite,
 			replacePiScaffold,
 			shell: config.shell,
-			nestedTools: capture?.toolNames ?? [],
 			customization: capture?.customizationGuidance() ?? "",
 			...(replacePiScaffold ? { piPackageRoot: getPackageDir() } : {}),
 		});
@@ -153,10 +148,5 @@ export function prepareCodexSystemPrompt(
 		renderRuntime(replacePiScaffold),
 	);
 
-	prepareStructuredSkills(
-		options,
-		skills,
-		executionMode,
-		heavySystemPromptOverwrite,
-	);
+	prepareStructuredSkills(options, skills, heavySystemPromptOverwrite);
 }

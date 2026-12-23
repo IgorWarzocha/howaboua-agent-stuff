@@ -37,6 +37,7 @@ import { resolveProtectedOutputScope } from "../tools/code-mode/protected-output
 import { appendRemoteDelivery } from "../tools/code-mode/protected-delivery.ts";
 import { createPiCodeModeBridge } from "./code-mode/pi-tools.ts";
 import { modelsTool } from "./code-mode/models-tool.ts";
+import { notebookIsOn } from "../notebook/project.ts";
 import { recordNativeNestedSelection } from "./activation/native-nested-selection.ts";
 
 const LONG_RUNNING_TOOL_OUTER_YIELD_MS = 1_800_000;
@@ -129,19 +130,10 @@ export async function registerCodexCodeMode(
 		lazyOpaqueResultScope: () => true,
 		deliverOpaqueResponse: (response, callId, scope, ctx) =>
 			appendRemoteDelivery(pi, response, callId, scope, ctx),
-		executionKind: (ctx) => {
-			const kind = resolveAdapterRuntimePlanForState(
-				ctx as ExtensionContext,
-				runtime.state,
-			).kind;
-			return kind === "inactive" ? "code" : kind;
-		},
 		executionClientOptions: () => ({
 			maxHeapMiB: runtime.state.config.notebook.maxHeapMiB,
 			agentDir: getAgentDir(),
-			...(runtime.state.config.notebook.profile
-				? { profile: runtime.state.config.notebook.profile }
-				: {}),
+			usesNotebook: (ctx) => notebookIsOn(ctx, runtime.state),
 		}),
 		providesRenderers: true,
 		toolDetails: () => runtime.state.config.ui.toolDetails,
@@ -179,9 +171,7 @@ export async function registerCodexCodeMode(
 		prepare: programmaticRuntime.prepare,
 		getTools: (ctx) => programmaticRuntime.getTools(ctx),
 		getPromptTools: (ctx) => programmaticRuntime.getPromptTools(ctx),
-		notebookStatus: (ctx) => programmaticRuntime.notebookStatus(ctx),
-		vmBindingStatus: (ctx) => programmaticRuntime.vmBindingStatus(ctx),
-		checkpointNotebook: () => programmaticRuntime.checkpointNotebook(),
+		bindingStatus: (ctx) => programmaticRuntime.bindingStatus(ctx),
 		shutdownHost: () => programmaticRuntime.shutdownHost(),
 		async shutdown() {
 			await programmaticRuntime.shutdown();

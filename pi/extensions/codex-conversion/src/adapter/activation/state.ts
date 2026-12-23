@@ -1,6 +1,5 @@
 import type { CodexConversionConfig } from "./config.ts";
 import type { ExecutionMode } from "./execution-mode.ts";
-import type { BindingStatusKind } from "../binding-status.ts";
 
 export interface AdapterState {
 	enabled: boolean;
@@ -21,5 +20,6 @@ export interface AdapterState {
 	readAudioDeferred?: boolean | undefined;
 	config: CodexConversionConfig;
 	executionMode: ExecutionMode;
-	bindingStatus?: { kind: BindingStatusKind; id: string } | undefined;
+	/** The last notice the agent got, and what it said about the notebook. */
+	bindingStatus?: { id: string; notebook: string | undefined } | undefined;
 }

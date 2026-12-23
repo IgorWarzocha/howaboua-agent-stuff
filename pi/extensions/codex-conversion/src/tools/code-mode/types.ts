@@ -88,6 +88,12 @@ export type CodeModeToolDefinition =
 	| CustomToolDefinition
 	| ProgrammaticCodeModeToolDefinition;
 
+export function isCustomToolDefinition(
+	tool: CodeModeToolDefinition,
+): tool is CustomToolDefinition {
+	return "command" in tool;
+}
+
 export interface ToolExecutionContext {
 	cwd: string;
 	toolCallId?: string | undefined;
@@ -178,50 +184,6 @@ export interface OpaqueToolOutput {
 	resultId: string;
 	name: string;
 	encryptedOutput: string;
-}
-
-export type NotebookHook = "startup" | "tool_result";
-
-export type NotebookControlRequest =
-	| { action: "status"; query?: string | undefined }
-	| { action: "list"; query?: string | undefined }
-	| { action: "checkpoint" }
-	| { action: "save"; name: string }
-	| { action: "load"; name: string }
-	| {
-			action: "pin";
-			names: string[];
-			hook?: NotebookHook | false | undefined;
-			checkpoint?: { snapshot: string; restore: string } | undefined;
-	  }
-	| { action: "unpin"; names: string[] }
-	| { action: "release"; names: string[] }
-	| { action: "prune"; query: string }
-	| { action: "restart" }
-	| { action: "diagnostics" }
-	| { action: "reset" };
-
-export type NamedNotebookRequest =
-	| { action: "books" }
-	| {
-			action: "open";
-			name: string;
-			revision?: string | undefined;
-			discard?: boolean | undefined;
-	  }
-	| { action: "close"; discard?: boolean | undefined }
-	| { action: "history" }
-	| { action: "refresh"; discard?: boolean | undefined }
-	| { action: "fork"; name: string }
-	| { action: "cells"; start?: number | undefined }
-	| { action: "cell"; number: number }
-	| { action: "edit"; number: number; source: string };
-
-export type NotebookToolRequest = NotebookControlRequest | NamedNotebookRequest;
-
-export interface NotebookControlResult {
-	message: string;
-	details: Record<string, unknown>;
 }
 
 export type RuntimeResponse = (

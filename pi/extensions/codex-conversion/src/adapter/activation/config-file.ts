@@ -90,15 +90,6 @@ export function writeCodexConversionConfig(
 			),
 			ui: { ...display, [TOOLKIT_STATUS_LINE_KEY]: statusLine },
 		});
-		// An unrelated edit must not activate Deno profiles in other projects.
-		if (
-			document["executionMode"] === "notebook" &&
-			toolkit.executionMode === "ts" &&
-			!toolkit.notebook.profile
-		)
-			updated["executionMode"] = "notebook";
-		if (!config.notebook.profile && isRecord(updated["notebook"]))
-			delete updated["notebook"]["profile"];
 		if (
 			!folderScope &&
 			imageDescriptionModel === undefined &&

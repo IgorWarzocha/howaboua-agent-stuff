@@ -26,14 +26,10 @@ export function adaptiveWaitMs(
 	return Math.max(requestedMs, adaptive);
 }
 
-export function parseExecSource(
-	source: string,
-	features: { allowIsolated?: boolean } = {},
-): {
+export function parseExecSource(source: string): {
 	code: string;
 	yieldTimeMs: number | null;
 	maxOutputTokens: number | null;
-	isolated: boolean;
 } {
 	if (!source.trim()) throw new Error("exec requires non-empty source");
 	const [first, ...rest] = source.split("\n");
@@ -43,7 +39,6 @@ export function parseExecSource(
 			code: source,
 			yieldTimeMs: null,
 			maxOutputTokens: null,
-			isolated: false,
 		};
 	if (rest.join("\n").trim() === "")
 		throw new Error("exec pragma must be followed by source");
@@ -51,20 +46,10 @@ export function parseExecSource(
 		trimmed.slice("// @exec:".length).trim(),
 	) as Record<string, unknown>;
 	for (const key of Object.keys(options))
-		if (
-			key !== "yield_time_ms" &&
-			key !== "max_output_tokens" &&
-			!(features.allowIsolated && key === "isolated")
-		)
+		if (key !== "yield_time_ms" && key !== "max_output_tokens")
 			throw new Error(`Unsupported exec pragma field: ${key}`);
-	if (
-		options["isolated"] !== undefined &&
-		typeof options["isolated"] !== "boolean"
-	)
-		throw new Error("isolated must be a boolean");
 	return {
 		code: rest.join("\n"),
-		isolated: options["isolated"] === true,
 		yieldTimeMs: parseInteger(options["yield_time_ms"], "yield_time_ms"),
 		maxOutputTokens: parseInteger(
 			options["max_output_tokens"],

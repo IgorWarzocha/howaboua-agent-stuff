@@ -1,17 +1,5 @@
-import { isCodeModeToolListed } from "./execution-prompt.js";
 import { codeModeGlobalName } from "./tool-identity.ts";
 import type { CodeModeToolDefinition } from "./types.js";
-
-export function scopeAllToolsToListed(
-	source: string,
-	tools: CodeModeToolDefinition[],
-): string {
-	const unlisted = tools
-		.filter((tool) => !isCodeModeToolListed(tool))
-		.map((tool) => codeModeGlobalName(tool.name));
-	if (unlisted.length === 0) return source;
-	return `globalThis.ALL_TOOLS=globalThis.ALL_TOOLS.filter(({name})=>!${JSON.stringify(unlisted)}.includes(name));${source}`;
-}
 
 const toolYieldPatterns = new Map<
 	string,

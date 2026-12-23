@@ -89,6 +89,7 @@ function getSettingsDocumentValidator(): ReturnType<typeof compile> {
 					viewImageOnly: flag,
 				}),
 				notebook: section({
+					enabled: flag,
 					journals: values("off", "week", "on"),
 					checkpointCleanup: values("never", "month", "week"),
 					maxHeapMiB: opt(

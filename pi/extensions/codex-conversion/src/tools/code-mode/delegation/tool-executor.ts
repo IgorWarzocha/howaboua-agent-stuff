@@ -4,7 +4,7 @@ import {
 	mcpToolNamespaces,
 	missingMcpToolMessage,
 } from "../mcp-tool-recovery.js";
-import { isCustomToolDefinition } from "../host-protocol.js";
+import { isCustomToolDefinition } from "../types.ts";
 import { runCodeModeToolWithHooks } from "../nested-tool-completion.js";
 import type { CodeModeNestedRenderStore } from "../trace-render-state.js";
 import type { CodeModeTraceStore } from "../trace-store.js";

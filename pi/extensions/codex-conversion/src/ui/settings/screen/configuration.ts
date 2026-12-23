@@ -3,17 +3,14 @@ import {
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { SettingsList, type TUI } from "@earendil-works/pi-tui";
-import type { CodexConversionConfig } from "../../../adapter/activation/config.ts";
-import {
-	EXECUTION_MODE_LABELS,
-	executionModeFromLabel,
-	executionModeIssue,
-} from "../../../adapter/activation/execution-mode.ts";
 import type { CodexSettingsScreenOptions } from "../screen.ts";
-import { openCodexConfigInExternalEditor } from "../config-editor.ts";
+import {
+	readCodexConversionConfig,
+	writeCodexConversionConfig,
+} from "../../../adapter/activation/config-store.ts";
+import { editInTerminal } from "../../external-editor.ts";
 import { buildConfigSettings, type ConfigSetting } from "../config-items.ts";
 import type { SettingsTab } from "../tabs.ts";
-import { executionModeDescription } from "../execution-mode-description.ts";
 
 export function createSettingsConfiguration(
 	ctx: ExtensionContext,
@@ -31,13 +28,13 @@ export function createSettingsConfiguration(
 			ctx.ui.notify("Could not save settings before opening editor", "warning");
 			return;
 		}
-		const result = await openCodexConfigInExternalEditor(
-			options.configScope.path(),
+		const path = options.configScope.path();
+		writeCodexConversionConfig(
+			readCodexConversionConfig(path),
+			path,
 			options.configScope.current() === "folder",
-			() => tui.stop(),
-			() => tui.start(),
-			(full) => tui.requestRender(full),
 		);
+		const result = await editInTerminal(path, tui);
 		if (!result.ok) {
 			ctx.ui.notify(result.error, "warning");
 			return;
@@ -66,30 +63,6 @@ export function createSettingsConfiguration(
 						: ["Global"],
 				},
 			},
-			...(activeTab === "adapter"
-				? [
-						{
-							item: {
-								id: "executionMode",
-								get description() {
-									return executionModeDescription(
-										draft.executionMode,
-										tui.terminal.columns,
-									);
-								},
-								label: "Execution mode",
-								currentValue: EXECUTION_MODE_LABELS[draft.executionMode],
-								values: Object.values(EXECUTION_MODE_LABELS).filter(
-									(label) => !executionModeIssue(executionModeFromLabel(label)),
-								),
-							},
-							update: (value: string, current: CodexConversionConfig) => ({
-								...current,
-								executionMode: executionModeFromLabel(value),
-							}),
-						},
-					]
-				: []),
 			...buildConfigSettings(
 				activeTab,
 				draft,

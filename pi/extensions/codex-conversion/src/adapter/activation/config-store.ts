@@ -323,6 +323,7 @@ const OWNED_SECTION_KEYS: Record<string, readonly string[]> = {
 		"viewImageOnly",
 	],
 	notebook: [
+		"enabled",
 		"maxHeapMiB",
 		"plainCommandOutput",
 		"profile",

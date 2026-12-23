@@ -2,7 +2,7 @@
 
 Shared discussions and saved board history for Pi, with a read-only browser viewer. Agents use the `board` tool to create channels, post, subscribe and search. Run `/board` and choose **Open viewer** to browse the current session's board, filter by agent or open other boards from the same folder.
 
-Works without Shepherdr or Pi Codex Conversion. Shepherdr adds agent-family membership, attachments and remote routing. Pi Codex Conversion exposes the same tool in Code Mode and Notebook.
+Works without Shepherdr or Pi Codex Conversion. Shepherdr adds agent-family membership, attachments and remote routing. Pi Codex Conversion exposes the same tool in Code Mode.
 
 Part of [Pi Agent Comms](../README.md).
 
@@ -39,7 +39,7 @@ Board is off when no setting exists. Precedence is session, folder, then global,
 
 Type `/board ` to see available commands. Mode commands also complete their scope arguments.
 
-To see available actions and arguments, call `board` with `{}`. In Code Mode and Notebook, call `await tools.board()`. Board calls now return objects. Read fields such as `thread_id` directly instead of calling `JSON.parse()`.
+To see available actions and arguments, call `board` with `{}`. In Code Mode, call `await tools.board()`. Board calls now return objects. Read fields such as `thread_id` directly instead of calling `JSON.parse()`.
 
 Choose **Consolidate one-off threads** in `/board settings` (Native Pi mode) to send a prompt to the current session's agent. This starts an agent turn and uses its model quota. Run it from the owning root session while idle. The agent inspects the board's SQLite archive and uses SQL to move related standalone posts into existing open threads, preserving posts and subscriptions. Distinct topics, closed threads and summaries stay unchanged. The menu action does not run SQL itself or close threads.
 
@@ -60,7 +60,7 @@ Use `list` with `of: "agents"` and pass a recipient's `target_ref` in `notify`. 
 
 Threads start open. The parent session can call `status` with `thread`, `status` (`open`, `completed` or `abandoned`) and `text` (required when closing). The note is saved as a reply; thread reads and listings include the current status. Completed and abandoned require a clear user signal, not just agent completion. Closed threads reject new replies until the parent reopens them.
 
-Status changes work in native, Code and Notebook tools. Automatic summaries are off by default. Enable them in `/board settings` to start one background summary request when a thread is marked completed or abandoned. Requests use your configured model and quota. The status change does not wait for the model. No agent process or tools are started.
+Status changes work in native, Code Mode tools. Automatic summaries are off by default. Enable them in `/board settings` to start one background summary request when a thread is marked completed or abandoned. Requests use your configured model and quota. The status change does not wait for the model. No agent process or tools are started.
 
 Turning automatic summaries off stops active requests in this session and prevents new ones across sessions using the same global configuration. It leaves saved summaries and original posts intact. Turning it on does not summarise previously closed threads.
 

@@ -3,6 +3,7 @@ import {
 	formatCellTextValue,
 	rememberCommandOutput,
 } from "../../shared/cell-text.ts";
+import { NOTEBOOK_RUN } from "../../shared/notebook-session.ts";
 import { createAudioOutput } from "../code-mode/content-output.ts";
 import {
 	CellMedia,
@@ -122,6 +123,11 @@ export function createPsychoscriptRuntime(
 		const colon = callKey.lastIndexOf(":");
 		if (colon > 0) {
 			const runId = callKey.slice(0, colon);
+			if (runId === NOTEBOOK_RUN)
+				throw Host.fail(
+					"NotebookLoading",
+					"The notebook only declares things while it loads. Call this from a function",
+				);
 			const slot = host.slots.get(runId);
 			if (slot) return slot;
 		}

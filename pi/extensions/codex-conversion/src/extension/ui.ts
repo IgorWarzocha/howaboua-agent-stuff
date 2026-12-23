@@ -15,7 +15,7 @@ import {
 	readToolkitUpdate,
 } from "../adapter/code-mode/toolkit-updates.ts";
 import {
-	BINDING_STATUS_TYPES,
+	BINDING_STATUS_ENTRY_TYPES,
 	readBindingStatus,
 } from "../adapter/binding-status.ts";
 import { CODEX_DEVELOPER_MESSAGE_TYPE } from "../developer-messages.ts";
@@ -140,7 +140,7 @@ export function registerCodexUi(
 			);
 		},
 	);
-	for (const customType of new Set(Object.values(BINDING_STATUS_TYPES)))
+	for (const customType of BINDING_STATUS_ENTRY_TYPES)
 		pi.registerEntryRenderer(
 			customType,
 			(entry, { expanded, keyHint }, theme) => {

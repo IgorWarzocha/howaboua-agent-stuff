@@ -1,8 +1,8 @@
 # pi-shepherdr
 
-One persistent agent system for ordinary Pi, Code Mode and Notebook Mode.
+One persistent agent system for ordinary Pi and Code Mode.
 
-Shepherdr combines a monitored [Herdr](https://herdr.dev) fleet with blocking and asynchronous agent calls. It registers one routed `agents` tool in normal Pi. When Pi Codex is installed, the same definition, renderer and implementation become `tools.agents` inside Code and Notebook Mode.
+Shepherdr combines a monitored [Herdr](https://herdr.dev) fleet with blocking and asynchronous agent calls. It registers one routed `agents` tool in normal Pi. When Pi Codex is installed, the same definition, renderer and implementation become `tools.agents` inside Code Mode.
 
 Asynchronous calls return after dispatch, then push completion, failure or blockage into the controller with a steer message. The model never has to poll. Blocking calls hold the tool call and return the worker's reply directly.
 
@@ -36,7 +36,7 @@ When switching from the older TUI or another Core namespace, explicitly select t
 
 ## Control panel
 
-The agent tool is always available in Pi, Code Mode and Notebook Mode. Run Pi inside Core to connect the fleet and start monitoring automatically. Type this in the Pi prompt, not a shell or the Herdr desktop app:
+The agent tool is always available in Pi and Code Mode. Run Pi inside Core to connect the fleet and start monitoring automatically. Type this in the Pi prompt, not a shell or the Herdr desktop app:
 
 ```text
 /herdr
@@ -62,7 +62,7 @@ The same connection supervises native remote-parent lifetimes while active. A br
 
 ## Agent calls
 
-Call `agents` with `{}` to see available actions, fields and profiles. In Code and Notebook Mode, use `await tools.agents({})`. To run an action, send one object with `action` and its fields.
+Call `agents` with `{}` to see available actions, fields and profiles. In Code Mode, use `await tools.agents({})`. To run an action, send one object with `action` and its fields.
 
 | Action    | Result                                                              |
 | --------- | ------------------------------------------------------------------- |
@@ -78,7 +78,7 @@ Call `agents` with `{}` to see available actions, fields and profiles. In Code a
 
 `spawn` and `send` with a `task` report completion and blockers automatically. By default they return on submission. To wait for the result, use `wait: true` with a `task`, or `blocking: true` with `spawn`. A spawn profile's `blocking` setting overrides the call.
 
-Blocking calls can run in parallel. In Code or Notebook, use `await Promise.allSettled([...])` to start independent calls together and wait for every result, including failures. Keep blocking enabled when the controller must wait, such as for parallel reviews. Consecutive `await` calls still run one after another; `Promise.all` can exit early on failure.
+Blocking calls can run in parallel. In Code Mode, use `await Promise.allSettled([...])` to start independent calls together and wait for every result, including failures. Keep blocking enabled when the controller must wait, such as for parallel reviews. Consecutive `await` calls still run one after another; `Promise.all` can exit early on failure.
 
 Nonblocking extension messages notify the controller once; blocking messages arrive with the worker's blocked result. Both remain visible in `read` and later task reports until the producer closes them. Each replyable message includes a ready `reply` call with its machine, target, extension and message ID. Fill in the extension's reply template. `send` does not resolve an extension message.
 

@@ -3,9 +3,5 @@
   "compilerOptions": {
     "allowImportingTsExtensions": true
   },
-  "include": [
-    "src/**/*.ts",
-    "scripts/bench-code-modes.ts",
-    "scripts/bench-shared-notebooks.ts"
-  ]
+  "include": ["src/**/*.ts"]
 }

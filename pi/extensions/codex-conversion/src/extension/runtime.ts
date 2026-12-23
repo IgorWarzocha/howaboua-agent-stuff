@@ -4,6 +4,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { readEffectiveCodexConversionConfig } from "../adapter/activation/config-store.ts";
+import { availableExecutionMode } from "../adapter/activation/execution-mode.ts";
 import type { AdapterState } from "../adapter/activation/state.ts";
 import {
 	isProviderContextExcludedMessage,
@@ -37,7 +38,7 @@ export function createCodexExtensionRuntime(
 	const state: AdapterState = {
 		enabled: false,
 		config,
-		executionMode: config.executionMode,
+		executionMode: availableExecutionMode(),
 	};
 	return {
 		autoReasoning: createAutoReasoning(pi, state),

@@ -31,10 +31,3 @@ export function normalizeIntegerInRange(
 		? value
 		: fallback;
 }
-
-export function normalizeNotebookProfile(value: unknown): string | undefined {
-	const name = normalizeOptionalString(value);
-	return name && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name)
-		? name
-		: undefined;
-}

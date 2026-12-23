@@ -3,11 +3,6 @@ import {
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { readEffectiveCodexConversionConfig } from "../adapter/activation/config-store.ts";
-import {
-	EXECUTION_MODE_LABELS,
-	isCodeBindingsExecutionMode,
-	isStatefulExecutionMode,
-} from "../adapter/activation/execution-mode.ts";
 import { syncAdapter } from "../adapter/activation/activation.ts";
 import {
 	isAdapterRuntime,
@@ -20,6 +15,7 @@ import type { CodeModeRegistration } from "../tools/code-mode/tools.ts";
 import { appendExecutionTreeEpoch } from "../tools/code-mode/session-identity.ts";
 import type { CodexExtensionRuntime } from "./runtime.ts";
 import type { CodexUiController } from "./ui.ts";
+import { noticeOldNotebook } from "../notebook/conversion.ts";
 import { registerCodexContextBriefingHost } from "../context-briefings.ts";
 import type {
 	ExtensionHandler,
@@ -75,13 +71,15 @@ export function createCodexSessionLifecycle(
 				upgradeSettings: true,
 				activatingModel: ctx.model,
 			});
-			state.executionMode = state.config.executionMode;
 			sessions.setBaseEnv({ ...process.env });
 			tracker.clear();
 			clearApplyPatchRenderState();
 			ui.renderBackgroundWidget();
 			syncAdapter(pi, ctx, state);
 			prepareExecutionHost(codeMode, ctx, isDisposed);
+			void noticeOldNotebook(ctx, state).catch(() => {
+				// Only a hint about files we no longer use.
+			});
 			if (event.reason === "startup") {
 				void maybeWarnLocalCheckoutVersion(ctx, { isDisposed }).catch(() => {
 					// Ignore background version check errors.
@@ -104,23 +102,21 @@ export function createCodexSessionLifecycle(
 			state.bindingStatus = undefined;
 			tracker.resetTreeRenderState();
 			clearApplyPatchRenderState();
-			const stateful =
-				isStatefulExecutionMode(state.executionMode) &&
-				(state.enabled ||
-					isAdapterRuntime(resolveAdapterRuntimePlanForState(ctx, state)));
-			if (stateful) appendExecutionTreeEpoch(pi);
+			const running =
+				state.enabled ||
+				isAdapterRuntime(resolveAdapterRuntimePlanForState(ctx, state));
+			if (running) appendExecutionTreeEpoch(pi);
 			await codeMode.shutdownHost();
-			// Pi restored the branch's tool loadout, not its execution-mode setting.
-			// Reapply the current mode while retaining non-adapter tool selections.
+			// Pi restored the branch's tool loadout. Reapply ours, keeping other selections.
 			delete state.appliedRuntimeKind;
 			delete state.appliedRuntimeToolNames;
 			delete state.suspendedNestedToolNames;
 			delete state.readAudioDeferred;
 			syncAdapter(pi, ctx, state);
 			prepareExecutionHost(codeMode, ctx, isDisposed);
-			if (stateful) {
+			if (running) {
 				ctx.ui.notify(
-					`${EXECUTION_MODE_LABELS[state.executionMode]} ${isCodeBindingsExecutionMode(state.executionMode) ? "bindings" : "state"} reset after conversation-tree navigation`,
+					"exec bindings reset after conversation-tree navigation",
 					"info",
 				);
 			}

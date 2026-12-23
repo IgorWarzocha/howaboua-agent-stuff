@@ -1,4 +1,6 @@
 import { formatCellDiagnostic } from "../../shared/cell-diagnostic.ts";
+import { LoadedNotebook } from "../../shared/notebook-session.ts";
+import { notebookFiles } from "../../notebook/files.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Runtime } from "psychoscript";
@@ -59,8 +61,10 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 	private readonly commandOutputs = new Map<string, boolean>();
 	private readonly runtime: Runtime.Runtime;
 	private readonly agentDir: string;
+	private readonly usesNotebook: CodeModeClientOptions["usesNotebook"];
 	private readonly residentBudgetBytes: number;
 	private session: Runtime.Session | undefined;
+	private notebook: LoadedNotebook | undefined;
 	private diskStore: DiskSessionStore | undefined;
 	private active: Execution | undefined;
 	private readonly pendingExecutions = new Map<string, Execution>();
@@ -77,9 +81,9 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 		renderStore?: CodeModeNestedRenderStore,
 	) {
 		this.agentDir = options.agentDir;
+		this.usesNotebook = options.usesNotebook;
 		this.residentBudgetBytes = vmHeapMiB(options.maxHeapMiB) * 1024 * 1024;
 		this.delegate = new CodeModeDelegateRuntime(
-			() => {},
 			options.prepareToolInput,
 			renderStore,
 		);
@@ -90,7 +94,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 				store: this.store,
 				currentTools: () => this.cachedCatalog,
 			},
-			{ typescript: false, commandOutputs: this.commandOutputs },
+			{ typescript: true, commandOutputs: this.commandOutputs },
 		);
 		void ensurePsychoscriptWarmup().catch(() => undefined);
 	}
@@ -230,10 +234,11 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 				await this.runSerializedTrim(this.session, { all: true });
 				residentBytes = this.session ? this.residentSizeBytes(this.session) : 0;
 			}
+			const listed = this.notebook?.names;
 			const names = this.session
 				? this.session
 						.bindings()
-						.filter((b) => b.name !== "globalThis")
+						.filter((b) => b.name !== "globalThis" && !listed?.has(b.name))
 						.map((b) => (b.loaded ? b.name : `${b.name} (disk)`))
 				: [];
 			const warn = residentBytes >= this.residentBudgetBytes * 0.85;
@@ -306,7 +311,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 			);
 			this.session = this.runtime.experimental.session({
 				store: this.diskStore,
-				typescript: false,
+				typescript: true,
 			});
 		}
 		return this.session;
@@ -320,11 +325,17 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 			await this.trimming;
 			cell.controller.signal.throwIfAborted();
 			const session = this.ensureSession();
+			const files = this.projectNotebook(cell.context);
+			const notebook = files && (this.notebook ??= new LoadedNotebook());
+			const refresh = () =>
+				notebook?.refresh(session, this.store, files!, cell.controller.signal);
+			const broken = await refresh();
+			cell.controller.signal.throwIfAborted();
 			if (cell.source.includes("ALL_TOOLS")) this.usedAllTools = true;
 			const result = await session.eval(cell.source, {
 				runId: cell.id,
 				signal: slot.abortController.signal,
-				typescript: false,
+				typescript: true,
 				...(this.usedAllTools
 					? { bindings: { ALL_TOOLS: slot.tools.allToolsJson } }
 					: {}),
@@ -334,6 +345,18 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 					// Clean exit() call; keep emitted output and mark completed.
 				} else {
 					cell.errorText = formatCellDiagnostic(result.error);
+				}
+			}
+			const problem = broken && !cell.terminated && (await refresh());
+			if (problem) cell.emit([{ type: "input_text", text: problem }]);
+			if (notebook && this.store.dirty) {
+				try {
+					await notebook.save(this.store, files!);
+					this.store.markClean();
+				} catch (error) {
+					cell.errorText ??=
+						"Stored values were not saved for the project: " +
+						(error instanceof Error ? error.message : String(error));
 				}
 			}
 			// Opportunistically spill large cold bindings to disk when idle.
@@ -352,6 +375,13 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 			// Completion frees the execution slot, not the unread result.
 			if (this.active === execution) this.active = undefined;
 		}
+	}
+
+	private projectNotebook(context: ToolExecutionContext) {
+		const ctx = context.extensionContext;
+		return ctx && this.usesNotebook?.(ctx)
+			? notebookFiles(context.cwd)
+			: undefined;
 	}
 
 	private async maybeAutoTrim(session: Runtime.Session): Promise<void> {
@@ -429,6 +459,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 		this.pendingExecutions.clear();
 		this.slots.clear();
 		this.session = undefined;
+		this.notebook = undefined;
 		const store = this.diskStore;
 		this.diskStore = undefined;
 		await store?.clear().catch(() => undefined);
@@ -440,6 +471,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 		this.commandOutputs.clear();
 		this.usedAllTools = false;
 		this.session = undefined;
+		this.notebook = undefined;
 		const store = this.diskStore;
 		this.diskStore = undefined;
 		await store?.clear().catch(() => undefined);

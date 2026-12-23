@@ -18,7 +18,7 @@ Load Chill before Shepherdr, Subdir Agents, Agent Comms, Live Voice, Codex Conve
 
 ## Progress
 
-Routine tool calls share a muted block: `Working · duration`, then `Worked · duration` when the response settles. Interrupted work says `Stopped`. The block shows current and recent tools, including nested Code and Notebook calls, with the current file, command or reasoning heading below.
+Routine tool calls share a muted block: `Working · duration`, then `Worked · duration` when the response settles. Interrupted work says `Stopped`. The block shows current and recent tools, including nested Code Mode calls, with the current file, command or reasoning heading below.
 
 Shepherdr messages and lifecycle notices, background shell completions, VM/TS binding status entries and supported context updates join the same block. Sender names, worker states and failures stay visible. Restored sessions mark estimated durations with `~`.
 

@@ -1,6 +1,6 @@
 # Browser
 
-This is the final legacy command-backed browser example. For the maintained browser in ordinary Pi, Code Mode and Notebook Mode, install:
+This is the final legacy command-backed browser example. For the maintained browser in ordinary Pi and Code Mode, install:
 
 ```bash
 pi install npm:@howaboua/pi-browser

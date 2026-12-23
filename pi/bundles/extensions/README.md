@@ -11,7 +11,7 @@ pi install npm:@howaboua/pi-extensions
 ## Included extensions
 
 - `pi-ask`: interactive decisions, review triage, human handoffs, and optional `/fold` and `/grill` prompts
-- `pi-better-skills-tool`: progressive skill discovery in normal Pi, Code Mode, and Notebook Mode
+- `pi-better-skills-tool`: progressive skill discovery in normal Pi and Code Mode
 - `pi-cache-hit-predictor`: inline prompt-cache hit predictions when switching models or reasoning levels
 - `pi-github-watch`: opt-in notifications for GitHub issue and pull request comments
 - `pi-gpt-switcher`: `/sol`, `/terra`, `/luna` and `/astra` shortcuts for Codex models with configurable reasoning defaults

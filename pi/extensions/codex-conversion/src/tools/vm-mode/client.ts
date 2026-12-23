@@ -70,7 +70,6 @@ export class VmCodeClient implements CodeModeExecutionClient {
 		this.heapMiB = vmHeapMiB(options.maxHeapMiB);
 		this.pressure = new VmMemoryPressure(this.heapMiB);
 		this.delegate = new CodeModeDelegateRuntime(
-			() => {},
 			options.prepareToolInput,
 			renderStore,
 		);

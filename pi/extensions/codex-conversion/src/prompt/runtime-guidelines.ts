@@ -1,7 +1,4 @@
-import {
-	isNotebookExecutionMode,
-	type ExecutionMode,
-} from "../adapter/activation/execution-mode.ts";
+import type { ExecutionMode } from "../adapter/activation/execution-mode.ts";
 import { cellGuidelines } from "../shared/execution-copy.ts";
 import type { PiSystemPromptOptions } from "./build-system-prompt.ts";
 
@@ -19,7 +16,6 @@ export function formatRuntimeGuidelines(
 		replacePiScaffold: boolean;
 		piPackageRoot?: string;
 		shell?: string | undefined;
-		nestedTools: readonly string[];
 		customization: string;
 	},
 ): string {
@@ -42,15 +38,9 @@ export function formatRuntimeGuidelines(
 				.flatMap((name) => options.toolGuidelines[name] ?? []),
 			...options.promptGuidelines,
 		);
-	if (
-		active.has("exec") &&
-		active.has("wait") &&
-		(!isNotebookExecutionMode(executionMode) || active.has("notebook"))
-	) {
+	if (active.has("exec") && active.has("wait")) {
 		for (const [plain, compact] of cellGuidelines({
-			notebook: isNotebookExecutionMode(executionMode),
-			persistent: executionMode !== "code",
-			shell: config.nestedTools.includes("exec_command"),
+			typescript: executionMode === "psychoscript",
 		}))
 			add(plain, compact);
 	}

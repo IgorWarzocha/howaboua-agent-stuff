@@ -9,7 +9,8 @@ For the argument and token numbers, read [How I gave Pi 17 tools without loading
 ## What you get
 
 - Codex-shaped shell, patch and image tools
-- tools composed in JavaScript cells or persistent notebooks, with optional strict TypeScript checks
+- tools composed in TypeScript cells that keep their variables
+- PCC Notebook, a project file of scripts you and the agent share
 - foreground, background and interactive shell sessions with resumable output
 - optional image descriptions for text-only models using a vision model you choose
 - compact Pi-native rendering, status and background-shell controls
@@ -30,17 +31,19 @@ Install [Pi Live Voice](../live-voice) for realtime voice, dictation and remote 
 pi install npm:@howaboua/pi-codex-conversion
 ```
 
-Requires the latest Pi release and Node.js 22.19 or newer. Both [Psychoscript modes](#psychoscript) require Node.js 24+ or Bun 1.4+. Native helpers for macOS, Linux and Windows are bundled for x64 and arm64. TS Notebook has [narrower platform support](#code-mode-and-custom-tools).
+Requires the latest Pi release and Node.js 22.19 or newer. Use Node.js 24+ or Bun 1.4+ for Psychoscript and PCC Notebook. Without it, cells run in [VM Code](#vm-code). Native helpers for macOS, Linux and Windows are bundled for x64 and arm64.
 
-Open `/pcc` after installation. Scoped models use **VM Code** by default.
-
-**My recommended setup:** select **TS Notebook** under **General** and enable **Compact system prompt**. With [Pi Codex Provider](../codex-provider) installed, I also choose **Codex V2** compaction.
+Open `/pcc` after installation. **My recommended setup:** enable **Compact system prompt**. With [Pi Codex Provider](../codex-provider) installed, I also choose **Codex V2** compaction.
 
 ## Upgrading
 
+Version 6 has one way to run cells. **Code**, **VM Code**, **Psychoscript Code**, **Psychoscript Notebook** and **TS Notebook** are no longer separate choices, and the `notebook` tool is gone. Your settings change on the next start: PCC Notebook turns on if you used a notebook mode and off if you didn't.
+
+Old notebooks are not loaded or deleted. Run `/notebook convert` in the project to get a prompt that asks the agent to move the useful parts to `.pi/notebook.ts`. See [Move an old notebook](../../../docs/pcc-notebook-conversion.md). Cells can't import npm packages or use Node APIs, so helpers that did need rewriting.
+
 Provider features that previously lived in this package now require [Pi Codex Provider](../codex-provider). Install it before resuming sessions that depend on an encrypted Codex V2 checkpoint. Open `/openai-codex` for those settings. The tools and prompts stay here.
 
-Saved **Structured** settings switch to **VM Code** automatically. If your old settings enable Notes, install [Agent Comms](../agent-comms/docs/NOTES.md) or explicitly set `compaction.continuity` to `"compaction"` in the legacy settings file.
+If your old settings enable Notes, install [Agent Comms](../agent-comms/docs/NOTES.md) or explicitly set `compaction.continuity` to `"compaction"` in the legacy settings file.
 
 ## Reference
 
@@ -48,23 +51,11 @@ Saved **Structured** settings switch to **VM Code** automatically. If your old s
 <a name="models-and-providers"></a>
 
 <details>
-<summary><strong>Modes</strong></summary>
-
-Choose an execution mode under `/pcc` → **General**:
-
-| Mode                      | How the model uses tools                                                                             |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- |
-| **VM Code**               | Composes tools in one JavaScript context kept for the conversation.                                  |
-| **Code**                  | Composes tools in one-shot JavaScript cells through `exec`, with `wait` for longer work.             |
-| **Psychoscript Code**     | Reuses JavaScript bindings between calls and moves large idle values to disk.                        |
-| **Psychoscript Notebook** | Accepts TypeScript syntax without type checking. Supports checkpoints and concurrent isolated cells. |
-| **TS Notebook**           | Uses a persistent TypeScript notebook with strict checking before execution and Node APIs.           |
-
-Code starts fresh for each cell. VM Code keeps `let`, `const`, `function` and `class` bindings for the conversation, without notebook controls or a saved heap. TS Notebook retains state between cells and provides notebook management controls. See [execution modes](#code-mode-and-custom-tools) below.
+<summary><strong>Models and tools</strong></summary>
 
 Under **Model scope**, choose **Automatic (Codex and GPT)**, **All providers**, or **Selected models**. Use **Current model** to turn Codex tools **On** or **Off** for the model selected in Pi. **Default** follows the scope. With **Selected models**, only models with an **On** rule use Codex tools. Other models keep Pi's default tool behaviour.
 
-Pi tool allowlists and exclusions still apply. All modes require `exec` and `wait`. Both notebooks also require `notebook`. If a required tool is unavailable, Codex tools stay inactive.
+Pi tool allowlists and exclusions still apply. Codex tools need `exec` and `wait`. If either is unavailable, Codex tools stay inactive.
 
 The Codex toolset reads files through the shell and edits with `apply_patch`. If a replacement is unavailable, the corresponding selected Pi tools remain available inside `exec`.
 
@@ -79,12 +70,12 @@ Background shells survive context compaction and Notes rollover. The agent recei
 
 `/pcc` saves changes immediately. Changes made during a run apply after it settles.
 
-| Tab     | Covers                                                                             |
-| ------- | ---------------------------------------------------------------------------------- |
-| General | Settings scope, execution mode, model scope, compact system prompt, time reminders |
-| Tools   | Auto reasoning, image description fallback and model                               |
-| Display | Status line, custom tool labels, tool details, background shells                   |
-| About   | GitHub, changelog, Discord, issues                                                 |
+| Tab     | Covers                                                                           |
+| ------- | -------------------------------------------------------------------------------- |
+| General | Settings scope, PCC Notebook, model scope, compact system prompt, time reminders |
+| Tools   | Auto reasoning, image description fallback and model                             |
+| Display | Status line, custom tool labels, tool details, background shells                 |
+| About   | GitHub, changelog, Discord, issues                                               |
 
 Open a tab directly with commands such as `/pcc tools` or `/pcc display`.
 
@@ -121,54 +112,43 @@ For [compaction](../codex-provider#context-management), [cache diagnostics](../c
 <a name="code-mode-and-custom-tools"></a>
 
 <details>
-<summary><strong>Execution modes and custom tools</strong></summary>
+<summary><strong>Cells, PCC Notebook and custom tools</strong></summary>
 
-Code downloads its runtime on first use. TS Notebook reuses matching installed packages or downloads them with npm. VM Code needs no separate runtime download. Cached runtimes work offline, and unselected modes do not download anything.
+The agent works through short TypeScript cells. Variables and functions stay available for the whole conversation. Types are erased, not checked. Cells have no Node APIs, imports, network or timers. The agent uses tools for that. Large idle values move to disk.
 
-In TS Notebook, ask your agent to inspect, save, load or clean up notebook state. **Restart and cancellation do not undo file changes or other external tool effects.**
+### PCC Notebook
 
-If you used Deno Notebook, follow the [recovery and cleanup guide](../../../docs/deno-to-ts-notebook.md). The old mode setting now selects TS Notebook, but Deno notebooks and profiles are not imported or deleted.
+`.pi/notebook.ts` holds scripts and values you and the agent share. Every chat in the project can use them by name:
 
-### Named notebooks
+```ts
+// Lists dependencies that aren't pinned to an exact version
+async function findLoosePins() {
+	const { output } = await tools.exec_command({ cmd: "cat package.json" });
+	const deps = JSON.parse(output).dependencies ?? {};
+	return Object.entries(deps).filter(([, version]) => /^[\^~]/.test(version));
+}
+```
 
-In **TS Notebook** or **Psychoscript Notebook**, try asking: “Open a notebook called `analysis`, run the comparison and checkpoint it.” In another Pi session, ask to open `analysis` and inspect its cells. Each session runs its own kernel. Opening a checkpoint restores supported state without rerunning cells or importing modules. Editing appends a new cell without running it. An explicit rerun can repeat external effects.
+Run `/notebook` to edit it in `$VISUAL` or `$EDITOR`, or change the file any other way. Open chats pick up changes with their next cell. The agent reads each script's name, arguments and the comment above it. It can save its own scripts and repair ones that stop working. If the file has a mistake, `/notebook` and the agent both say so, and an open chat keeps the last working version.
 
-Names belong to one Git worktree, execution mode and Pi agent directory. Pi stores source and up to 4,096 characters of text output per completed cell outside the repository. Protected output is omitted. **Drafts recover cells, not live values.** Checkpoint before leaving and check which values stayed live-only.
+- Write functions, `const`, `let` and `class` at the top level.
+- Loading the file only declares things. Scripts can't call tools until a cell runs them.
+- With the notebook on, `store()` and `load()` keep values in `.pi/notebook.json` for the whole project.
+- Both files are plain text. Commit them if you want to share them. **Don't put secrets in them.**
+- The agent only loads them in projects you trust.
 
-If another session publishes first, your checkpoint becomes a separate candidate. Ask for the notebook’s history, open the candidate and fork it under a new name, or refresh to pick up the latest published revision. A fork saves a copy and leaves you in the original. Each notebook keeps the latest 10 published revisions, 10 candidates and 10 drafts.
-
-Close the named notebook to return to your private session. Profiles, custom restore hooks and concurrent isolated cells stay there. Keep reusable helpers in ordinary project files and load them explicitly.
-
-### Psychoscript
-
-Both modes run confined JavaScript. Use tools for host operations. Large idle values move to disk in either mode. Choose **Psychoscript Notebook** to save and restore checkpoints or run isolated cells. Choose **TS Notebook** instead if you need type checking or Node APIs.
-
-Reset clears the current notebook’s bindings. It keeps named profiles and leaves shared data on disk because another live notebook may still need it.
-
-If the Psychoscript modes are missing from `/pcc`, run Pi under Node.js 24+ or Bun 1.4+ and reinstall Pi Codex Conversion with optional dependencies enabled. If you already saved a Psychoscript mode, Codex tools stay inactive until you meet those requirements or choose another mode under **General**. Your saved choice is preserved.
-
-### TS Notebook
-
-Select **TS Notebook** for strict TypeScript checking, retained type declarations, Node and Web APIs, and imports from local files or packages. Invalid code and tool arguments are rejected before execution. New npm dependencies require user approval.
-
-Run Pi under Node on Linux or macOS with x64 or arm64, or Windows x64.
-
-Variables, closures, class instances and module state survive between cells. Checkpoints save supported data and helpers, reporting anything that remains live-only. Custom snapshot and restore helpers can preserve additional objects. Restart restores the checkpoint, not arbitrary live-only state.
-
-Concurrent isolated cells start from the last checkpoint and save separate candidates. Loading one replaces the live notebook rather than automatically merging changes. Releasing bindings also rebuilds the kernel and clears live-only values.
+Turn off **PCC Notebook** under `/pcc` → **General** to keep the agent away from both files. It works the same in [Pi Roam](../../../roam/plugins/codex-conversion).
 
 ### VM Code
 
-Select **VM Code** to compose tools in JavaScript while keeping `let`, `const`, `function` and `class` bindings across `exec` calls in the conversation. `exec` and `wait` stay the same, and tools stay `tools.name`.
-
-VM Code runs one cell at a time in a conversation-local context. `store` and `load` keep conversation-local JSON without writing to disk.
+Cells run in VM Code when Psychoscript can’t run: on Node.js 22 or 23, on Bun older than 1.4, or when it was installed without optional dependencies. `/pcc` says which. Cells are JavaScript there and PCC Notebook is unavailable. `store` and `load` keep values for the conversation only.
 
 Under Node.js, the worker's JavaScript heap is capped at 256 MiB. Under Bun 1.4.4 or later, including standalone Pi, the evaluator runs in a separate process with a 320 MiB memory budget.
 
 - **Linux:** systemd and cgroup v2 enforce a hard process limit with no swap. A working systemd user session is required.
 - **macOS and Windows:** a watchdog stops the evaluator when its resident memory exceeds the budget. A fast allocation can exceed the budget before the watchdog reacts.
 
-If the evaluator cannot start, use Pi under Node.js or select **Code**.
+If the evaluator cannot start, use Pi under Node.js.
 
 Top-level `await` works, and `const`, `var` and function hoisting stay the same as a cell without `await`. The environment has no Node APIs, imports, direct network access or timers. The agent uses tools for host operations.
 
@@ -178,11 +158,9 @@ Press Esc to cancel a running tool. If the cell can finish handling cancellation
 
 If JavaScript cannot stop, VM Code replaces the evaluator. That clears bindings, as do a stall, a memory limit or explicit `terminate`. Values saved with `store()` survive evaluator resets but not a conversation change.
 
-Existing QuickJS Code settings (`js`) select VM Code automatically. Use **Code** if you need fresh JavaScript for every cell. Old JS Notebook files are neither loaded nor deleted.
-
 ### Extension tools and MCP
 
-Installed Pi tools and enabled MCP servers are available in all execution modes. Configure MCP servers through Pi. Existing permissions, tool restrictions and disabled servers still apply.
+Installed Pi tools and enabled MCP servers are available in cells. Configure MCP servers through Pi. Existing permissions, tool restrictions and disabled servers still apply.
 
 Each MCP server has one binding. For a server named `github`, `tools.mcp__github()` lists its tools. Pass `{tool}` to see a tool's arguments, or `{tool, args}` to call it. Use `args: {}` for a call with no arguments.
 
@@ -212,8 +190,7 @@ See the [working examples](./examples/custom-tools/) and [definition contract](.
 <details>
 <summary><strong>Troubleshooting</strong></summary>
 
-- **Runtime download failed:** check npm, registry or proxy access, then retry. Downloaded runtimes are cached.
-- **TS cannot start:** check its platform requirements above and that npm installs optional dependencies.
+- **PCC Notebook is unavailable:** run Pi under Node.js 24+ or Bun 1.4+ and reinstall Pi Codex Conversion with optional dependencies.
 - **Bundled helper cannot run:** report the platform and error. Custom builds can be selected with `tools.customRustBinariesDir`, followed by `/reload`. Do not replace system glibc.
 
 See the [changelog](./CHANGELOG.md) or [report an issue](https://github.com/IgorWarzocha/howaboua-agent-stuff/issues).

@@ -54,7 +54,8 @@ import {
 	cellRuntime,
 } from "./psychoscript-cell.ts";
 import { modelsTool } from "../models-tool.ts";
-import { LoadedNotebook } from "../notebook/loader.ts";
+import { LoadedNotebook } from "../shared/notebook-session.ts";
+import { notebookFiles } from "../notebook/files.ts";
 import { ShellSessions } from "../shell/sessions.ts";
 import {
 	createDeliverShellExit,
@@ -247,12 +248,14 @@ export function createPsychoscriptController(
 		// Before the cell is active: loading the file must not reach its tools.
 		const env = options.getConfig().notebook ? api.env : undefined;
 		const notebook = env && (slot.notebook ??= new LoadedNotebook());
-		const problem = await notebook?.refresh(
-			session,
-			state.store,
-			env!,
-			context,
-		);
+		const refresh = (ctx: Context) =>
+			notebook?.refresh(
+				session,
+				state.store,
+				notebookFiles(env!, ctx),
+				ctx.abortSignal,
+			);
+		const broken = await refresh(context);
 
 		const controller = new AbortController();
 		const cellId = String(++state.cellSeq);
@@ -276,7 +279,6 @@ export function createPsychoscriptController(
 		};
 		cell.tools.attach(api, context, params.callable);
 		slot.activeCell = cell;
-		if (problem) outputs.text(problem);
 		state.cells.set(cellId, cell);
 		if (slot.aliases) cell.tools.pin(slot.aliases);
 
@@ -305,7 +307,7 @@ export function createPsychoscriptController(
 				}
 				if (state.store.dirty && notebook && env)
 					await notebook
-						.save(state.store, env, BACKGROUND_CONTEXT)
+						.save(state.store, notebookFiles(env, BACKGROUND_CONTEXT))
 						.catch((error: unknown) => {
 							cell.error ??=
 								"Stored values were not saved for the project: " +
@@ -340,6 +342,8 @@ export function createPsychoscriptController(
 						});
 					await state.persisted;
 				}
+				const problem = broken && (await refresh(BACKGROUND_CONTEXT));
+				if (problem) outputs.text(problem);
 			}
 		})();
 		cell.done = runPromise;

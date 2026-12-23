@@ -34,7 +34,7 @@ services:
     preview: true
 ```
 
-Ask the agent to create an environment named `demo` from `sandbox.yaml` and open its preview. Call `sandbox` with `{}` for its actions, YAML configuration and service reference. To run an action, pass a JSON action object as a string in `input`. In Code and Notebook modes, you can pass the action object directly:
+Ask the agent to create an environment named `demo` from `sandbox.yaml` and open its preview. Call `sandbox` with `{}` for its actions, YAML configuration and service reference. To run an action, pass a JSON action object as a string in `input`. In Code Mode modes, you can pass the action object directly:
 
 ```js
 await tools.sandbox();

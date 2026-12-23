@@ -1,17 +1,19 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { CodexConversionConfig } from "../../adapter/activation/config.ts";
-import { editorCommand } from "./config-editor.ts";
+import { editorCommand } from "../external-editor.ts";
 import {
 	getModelScopeOverride,
 	withModelScopeOverride,
 } from "../../adapter/activation/model-scope.ts";
-import { type ConfigSetting, setting } from "./config-items-shared.ts";
+import { type ConfigSetting, setting, toggle } from "./config-items-shared.ts";
+import { psychoscriptIssue } from "../../adapter/activation/execution-mode.ts";
 
 export function buildAdapterSettings(
 	config: CodexConversionConfig,
 	model: ExtensionContext["model"],
 ): ConfigSetting[] {
 	return [
+		notebookSetting(config),
 		setting(
 			{
 				id: "modelScope",
@@ -85,6 +87,27 @@ export function buildAdapterSettings(
 			action: "edit-config",
 		},
 	];
+}
+
+function notebookSetting(config: CodexConversionConfig): ConfigSetting {
+	const issue = psychoscriptIssue();
+	if (issue)
+		return setting({
+			id: "notebook",
+			label: "PCC Notebook",
+			currentValue: "unavailable",
+			description: `${issue} Cells run in VM Code without the notebook.`,
+		});
+	return toggle(
+		"notebook",
+		"PCC Notebook",
+		config.notebook.enabled,
+		(enabled, current) => ({
+			...current,
+			notebook: { ...current.notebook, enabled },
+		}),
+		"Share ready-made scripts and values with the agent in .pi/notebook.ts. store() keeps its values there too. Edit it with /notebook. Only loads in trusted projects.",
+	);
 }
 
 export const MODEL_SCOPE_LABELS = {

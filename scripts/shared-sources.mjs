@@ -111,11 +111,6 @@ const terminalVoice = new Set([
 export function stageSharedPath(workspace, path) {
 	// Roam ships the Codex transport as one bundle, built from this source.
 	if (workspace === "roam/plugins/codex-provider") return path !== "transport";
-	// The terminal’s older notebooks. Roam only has the project’s file.
-	if (workspace === "roam/plugins/codex-conversion")
-		return !/^notebook-(?:bindings|cells|checkpoint|controls|revisions)\.ts$/.test(
-			path,
-		);
 	// Roam doesn’t offer MCP servers’ prompts yet.
 	if (workspace === "roam/plugins/mcp") return path !== "prompts.ts";
 	return workspace !== "roam/plugins/live-voice" || !terminalVoice.has(path);

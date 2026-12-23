@@ -1,18 +1,18 @@
 import {
-	executionModeIssue,
-	isCodeBindingsExecutionMode,
-	isNotebookExecutionMode,
+	availableExecutionMode,
+	type ExecutionMode,
 } from "../../adapter/activation/execution-mode.ts";
-import type { ToolDetailsMode } from "../../adapter/activation/config-contract.ts";
+import {
+	DEFAULT_CODEX_CONVERSION_CONFIG,
+	type ToolDetailsMode,
+} from "../../adapter/activation/config-contract.ts";
 import { OpaqueResultState } from "../code-mode/opaque-result-state.ts";
-import type {
-	ExtensionContext,
-	ToolLoadout,
-	ToolLoadoutChanges,
+import {
+	getAgentDir,
+	type ExtensionContext,
+	type ToolLoadout,
+	type ToolLoadoutChanges,
 } from "@earendil-works/pi-coding-agent";
-import { ensureCodeModeHostBinary } from "../code-mode/binary.js";
-import { CodeModeHostClient } from "../code-mode/host-client.js";
-import { createNotebookControlProxy } from "../ts-mode/notebook-tool.ts";
 import { codeModeGlobalName } from "../code-mode/tool-identity.ts";
 import { groupMcpServerTools } from "../code-mode/mcp-server-tools.ts";
 import { CodeModeNestedRenderStore } from "../code-mode/trace-render-state.js";
@@ -21,20 +21,12 @@ import {
 	formatVmBindingInventory,
 	type VmBindingInventory,
 } from "../vm-mode/binding-inventory.ts";
-import type {
-	CodeModeToolDefinition,
-	NotebookToolRequest,
-	NotebookControlResult,
-	RuntimeResponse,
-	ToolExecutionContext,
+import {
+	isCustomToolDefinition,
+	type CodeModeToolDefinition,
+	type RuntimeResponse,
+	type ToolExecutionContext,
 } from "../code-mode/types.js";
-
-export type CodeModeExecutionKind =
-	| "code"
-	| "ts"
-	| "vm"
-	| "psychoscript"
-	| "psychoscript-notebook";
 
 export interface OpaqueContextGuard {
 	lazy: boolean;
@@ -49,18 +41,12 @@ export interface OpaqueContextGuard {
 export interface ExecutionClientOptions {
 	maxHeapMiB: number;
 	agentDir: string;
-	profile?: string | undefined;
+	/** Whether this project's notebook is loaded into its cells. */
+	usesNotebook?(ctx: ExtensionContext): boolean;
 }
 
-export interface CodeModeClientOptions {
-	maxHeapMiB: number;
-	agentDir: string;
+export interface CodeModeClientOptions extends ExecutionClientOptions {
 	prepareToolInput: typeof prepareCodeModeToolInput;
-}
-
-export interface NotebookClientOptions extends CodeModeClientOptions {
-	profile?: string | undefined;
-	namedNotebookDir?: string;
 }
 
 export interface CodeModeExecutionClient {
@@ -81,13 +67,7 @@ export interface CodeModeExecutionClient {
 		context: ToolExecutionContext,
 		signal?: AbortSignal,
 	): Promise<RuntimeResponse>;
-	checkpoint?(): Promise<void>;
-	bindingInventory?(context: ToolExecutionContext): Promise<VmBindingInventory>;
-	controlNotebook?(
-		request: NotebookToolRequest,
-		context: ToolExecutionContext,
-		signal?: AbortSignal,
-	): Promise<NotebookControlResult>;
+	bindingInventory(context: ToolExecutionContext): Promise<VmBindingInventory>;
 	shutdown(): Promise<void>;
 	clearOpaqueResults?(): void;
 }
@@ -101,7 +81,6 @@ export interface CodeModeToolProvider {
 	heavySystemPromptOverwrite?(): boolean;
 	providesRenderers?: boolean | undefined;
 	toolDetails?(): ToolDetailsMode;
-	executionKind?(ctx: unknown): CodeModeExecutionKind;
 	executionClientOptions?(ctx: unknown): ExecutionClientOptions;
 	opaqueResultScope?(ctx: ExtensionContext): Promise<string>;
 	lazyOpaqueResultScope?(): boolean;
@@ -116,11 +95,9 @@ export interface CodeModeToolProvider {
 export class SharedCodeModeRuntime {
 	readonly providers = new Map<object, CodeModeToolProvider>();
 	readonly renderStore = new CodeModeNestedRenderStore();
-	private clientPromise: Promise<CodeModeHostClient> | undefined;
-	private runtimeClientPromise: Promise<CodeModeExecutionClient> | undefined;
-	private runtimeClientOptionsKey: string | undefined;
+	private clientPromise: Promise<CodeModeExecutionClient> | undefined;
+	private clientOptionsKey: string | undefined;
 	private clientTransition: Promise<void> = Promise.resolve();
-	private clientStartupAbort: AbortController | undefined;
 	private customPromptToolsSnapshot: CodeModeToolDefinition[] | undefined;
 	private renderToolsCache: CodeModeToolDefinition[] | undefined;
 	private renderToolsCacheAt = 0;
@@ -150,11 +127,10 @@ export class SharedCodeModeRuntime {
 
 	clearOpaqueResults(): void {
 		this.opaqueResults.clear();
-		for (const pending of [this.clientPromise, this.runtimeClientPromise])
-			void pending?.then(
-				(client) => client.clearOpaqueResults?.(),
-				() => undefined,
-			);
+		void this.clientPromise?.then(
+			(client) => client.clearOpaqueResults?.(),
+			() => undefined,
+		);
 	}
 
 	heavySystemPromptOverwrite(ctx: ExtensionContext): boolean {
@@ -175,7 +151,7 @@ export class SharedCodeModeRuntime {
 			ctx.model?.provider,
 			ctx.model?.id,
 			ctx.model?.baseUrl,
-			this.executionKind(ctx),
+			this.executionKind(),
 			hasOpaque,
 		]);
 	}
@@ -223,7 +199,7 @@ export class SharedCodeModeRuntime {
 
 	refreshPromptTools(ctx?: unknown): CodeModeToolDefinition[] {
 		const tools = this.collectProviderTools(ctx);
-		this.customPromptToolsSnapshot = tools.filter(isCustomTool);
+		this.customPromptToolsSnapshot = tools.filter(isCustomToolDefinition);
 		return tools;
 	}
 
@@ -242,7 +218,7 @@ export class SharedCodeModeRuntime {
 	collectPromptTools(ctx?: unknown): CodeModeToolDefinition[] {
 		if (!this.customPromptToolsSnapshot) return this.refreshPromptTools(ctx);
 		const liveProgrammaticTools = this.collectProviderTools(ctx).filter(
-			(tool) => !isCustomTool(tool),
+			(tool) => !isCustomToolDefinition(tool),
 		);
 		return [...liveProgrammaticTools, ...this.customPromptToolsSnapshot];
 	}
@@ -268,27 +244,8 @@ export class SharedCodeModeRuntime {
 		return "preview";
 	}
 
-	executionKind(ctx?: unknown): CodeModeExecutionKind {
-		const explicit = new Set(
-			this.activeProviders(ctx)
-				.map((provider) => provider.executionKind?.(ctx))
-				.filter((kind): kind is CodeModeExecutionKind => Boolean(kind)),
-		);
-		if (explicit.size > 1)
-			throw new Error("Conflicting code-mode execution runtimes are active");
-		const kind = explicit.values().next().value ?? "code";
-		switch (kind) {
-			case "code":
-			case "ts":
-			case "vm":
-			case "psychoscript":
-			case "psychoscript-notebook":
-				return kind;
-			default:
-				throw new Error(
-					"This execution mode is not supported. Ask the user to reload and choose another.",
-				);
-		}
+	executionKind(): ExecutionMode {
+		return availableExecutionMode();
 	}
 
 	private runClientTransition<T>(task: () => Promise<T>): Promise<T> {
@@ -300,25 +257,11 @@ export class SharedCodeModeRuntime {
 		return transition;
 	}
 
-	private async shutdownCodeClient(): Promise<void> {
+	private async shutdownClient(): Promise<void> {
 		while (this.clientPromise) {
 			const pending = this.clientPromise;
 			this.clientPromise = undefined;
-			this.clientStartupAbort?.abort();
-			this.clientStartupAbort = undefined;
-			try {
-				await (await pending).shutdown();
-			} catch {
-				// Startup failure already reached the caller.
-			}
-		}
-	}
-
-	private async shutdownRuntimeClient(): Promise<void> {
-		while (this.runtimeClientPromise) {
-			const pending = this.runtimeClientPromise;
-			this.runtimeClientPromise = undefined;
-			this.runtimeClientOptionsKey = undefined;
+			this.clientOptionsKey = undefined;
 			try {
 				await (await pending).shutdown();
 			} catch {
@@ -328,100 +271,41 @@ export class SharedCodeModeRuntime {
 	}
 
 	async getClient(ctx?: unknown): Promise<CodeModeExecutionClient> {
-		const kind = this.executionKind(ctx);
-		if (kind !== "code") return this.getRuntimeClient(ctx, kind);
-		if (this.clientPromise && !this.runtimeClientPromise)
-			return this.clientPromise;
-		return this.runClientTransition(async () => {
-			if (this.runtimeClientPromise) await this.shutdownRuntimeClient();
-			if (this.clientPromise) return this.clientPromise;
-			const startupAbort = new AbortController();
-			const pending = ensureCodeModeHostBinary(startupAbort.signal).then(
-				(binary) =>
-					new CodeModeHostClient({
-						binary,
-						tools: [],
-						renderStore: this.renderStore,
-					}),
-			);
-			this.clientPromise = pending;
-			this.clientStartupAbort = startupAbort;
-			void pending.then(
-				() => {
-					if (this.clientPromise === pending)
-						this.clientStartupAbort = undefined;
-				},
-				() => {
-					if (this.clientPromise !== pending) return;
-					this.clientPromise = undefined;
-					this.clientStartupAbort = undefined;
-				},
-			);
-			return pending;
-		});
-	}
-
-	private getRuntimeClient(
-		ctx: unknown,
-		kind: Exclude<CodeModeExecutionKind, "code">,
-	): Promise<CodeModeExecutionClient> {
-		const issue = executionModeIssue(kind);
-		if (issue) return Promise.reject(new Error(issue));
 		const options = this.activeProviders(ctx)
 			.find((provider) => provider.executionClientOptions)
-			?.executionClientOptions?.(ctx);
-		if (!options)
-			return Promise.reject(
-				new Error(
-					"Execution settings are unavailable. Ask the user to reload, then retry.",
-				),
-			);
-		const key = JSON.stringify([
-			kind,
-			options.agentDir,
-			options.maxHeapMiB,
-			isNotebookExecutionMode(kind) ? (options.profile ?? null) : null,
-		]);
-		if (
-			this.runtimeClientPromise &&
-			this.runtimeClientOptionsKey === key &&
-			!this.clientPromise
-		)
-			return this.runtimeClientPromise;
+			?.executionClientOptions?.(ctx) ?? {
+			maxHeapMiB: DEFAULT_CODEX_CONVERSION_CONFIG.notebook.maxHeapMiB,
+			agentDir: getAgentDir(),
+		};
+		const key = JSON.stringify([options.agentDir, options.maxHeapMiB]);
+		if (this.clientPromise && this.clientOptionsKey === key)
+			return this.clientPromise;
 		return this.runClientTransition(async () => {
-			if (this.clientPromise) await this.shutdownCodeClient();
-			if (this.runtimeClientPromise && this.runtimeClientOptionsKey !== key) {
-				await this.shutdownRuntimeClient();
-			}
-			if (!this.runtimeClientPromise) {
-				// Native lazy imports cannot resolve Pi's loader aliases; inject eager validation.
-				const clientOptions = {
-					...options,
-					prepareToolInput: prepareCodeModeToolInput,
-				};
-				const pending =
-					kind === "vm"
-						? import("../vm-mode/client.ts").then(
-								({ VmCodeClient }) =>
-									new VmCodeClient(clientOptions, this.renderStore),
-							)
-						: kind === "psychoscript"
-							? import("../psychoscript-mode/client.ts").then(
-									({ PsychoscriptCodeClient }) =>
-										new PsychoscriptCodeClient(clientOptions, this.renderStore),
-								)
-							: import("./shared-notebook.ts").then(({ notebookClient }) =>
-									notebookClient(kind, clientOptions, this.renderStore),
-								);
-				this.runtimeClientPromise = pending;
-				this.runtimeClientOptionsKey = key;
-				void pending.catch(() => {
-					if (this.runtimeClientPromise !== pending) return;
-					this.runtimeClientPromise = undefined;
-					this.runtimeClientOptionsKey = undefined;
-				});
-			}
-			return this.runtimeClientPromise;
+			if (this.clientOptionsKey !== key) await this.shutdownClient();
+			if (this.clientPromise) return this.clientPromise;
+			// Native lazy imports cannot resolve Pi's loader aliases; inject eager validation.
+			const clientOptions = {
+				...options,
+				prepareToolInput: prepareCodeModeToolInput,
+			};
+			const pending: Promise<CodeModeExecutionClient> =
+				this.executionKind() === "vm"
+					? import("../vm-mode/client.ts").then(
+							({ VmCodeClient }) =>
+								new VmCodeClient(clientOptions, this.renderStore),
+						)
+					: import("../psychoscript-mode/client.ts").then(
+							({ PsychoscriptCodeClient }) =>
+								new PsychoscriptCodeClient(clientOptions, this.renderStore),
+						);
+			this.clientPromise = pending;
+			this.clientOptionsKey = key;
+			void pending.catch(() => {
+				if (this.clientPromise !== pending) return;
+				this.clientPromise = undefined;
+				this.clientOptionsKey = undefined;
+			});
+			return pending;
 		});
 	}
 
@@ -430,21 +314,10 @@ export class SharedCodeModeRuntime {
 		return this.getClient(ctx).then(() => undefined);
 	}
 
-	async checkpointNotebook(): Promise<void> {
-		const pending = this.runtimeClientPromise;
-		if (!pending) return;
-		const client = await pending;
-		await client.checkpoint?.();
-	}
-
-	async vmBindingStatus(
+	async bindingStatus(
 		ctx: ExtensionContext,
 	): Promise<{ content: string; reset: boolean }> {
-		const kind = this.executionKind(ctx);
-		if (!isCodeBindingsExecutionMode(kind))
-			throw new Error("Binding status is unavailable in this mode");
-		const client = await this.getRuntimeClient(ctx, kind);
-		if (!client.bindingInventory) throw new Error("Binding status unavailable");
+		const client = await this.getClient(ctx);
 		const inventory = await client.bindingInventory({
 			cwd: ctx.cwd,
 			extensionContext: ctx,
@@ -460,41 +333,14 @@ export class SharedCodeModeRuntime {
 		};
 	}
 
-	async controlNotebook(
-		request: NotebookToolRequest,
-		context: ToolExecutionContext,
-		signal?: AbortSignal,
-	): Promise<NotebookControlResult> {
-		const kind = this.executionKind(context.extensionContext);
-		if (!isNotebookExecutionMode(kind)) {
-			throw new Error("Notebook controls are unavailable in this mode");
-		}
-		const client = await this.getRuntimeClient(context.extensionContext, kind);
-		if (!client.controlNotebook)
-			throw new Error("Notebook lifecycle controls are unavailable");
-		return client.controlNotebook(request, context, signal);
-	}
-
 	async shutdownHost(): Promise<void> {
 		this.clearOpaqueResults();
-		await this.runClientTransition(async () => {
-			await this.shutdownCodeClient();
-			await this.shutdownRuntimeClient();
-		});
+		await this.runClientTransition(() => this.shutdownClient());
 	}
 
 	private collectProviderTools(ctx?: unknown): CodeModeToolDefinition[] {
-		const tools = collectUniqueTools(this.activeProviders(ctx), ctx);
-		const kind = this.executionKind(ctx);
-		if (!isNotebookExecutionMode(kind)) return tools;
-		if (tools.some((tool) => tool.name === "notebook"))
-			throw new Error("Duplicate code-mode tool: notebook");
-		return [...tools, createNotebookControlProxy(this)];
+		return collectUniqueTools(this.activeProviders(ctx), ctx);
 	}
-}
-
-function isCustomTool(tool: CodeModeToolDefinition): boolean {
-	return "command" in tool;
 }
 
 function applyCustomPromptState(
@@ -505,7 +351,7 @@ function applyCustomPromptState(
 		customPromptTools.map((tool) => [tool.name, tool.deferLoading]),
 	);
 	return tools.map((tool) =>
-		isCustomTool(tool)
+		isCustomToolDefinition(tool)
 			? {
 					...tool,
 					deferLoading: customPromptState.get(tool.name) ?? true,

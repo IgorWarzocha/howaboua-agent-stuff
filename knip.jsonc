@@ -129,7 +129,6 @@
 				"scripts/**/*.mjs",
 				"examples/custom-tools/**/*.mjs",
 			],
-			"ignoreDependencies": ["proxy-from-env"],
 		},
 		"pi/extensions/codex-wire": {
 			"entry": [

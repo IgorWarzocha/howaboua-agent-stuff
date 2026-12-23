@@ -2,12 +2,15 @@ import {
 	defineOwnedSection,
 	upsertOpaqueSection,
 } from "../../prompt/owned-sections.ts";
+import { PSYCHOSCRIPT_ENVIRONMENT } from "../../shared/execution-copy.ts";
 import {
-	PSYCHOSCRIPT_ENVIRONMENT,
-	PSYCHOSCRIPT_NOTEBOOK_ENVIRONMENT,
-} from "../../shared/execution-copy.ts";
-import type { CodeModeToolDefinition, CustomToolDefinition } from "./types.js";
-import type { CodeModeExecutionKind } from "../execution/runtime.js";
+	availableExecutionMode,
+	type ExecutionMode,
+} from "../../adapter/activation/execution-mode.ts";
+import {
+	isCustomToolDefinition,
+	type CodeModeToolDefinition,
+} from "./types.js";
 import {
 	codeModeGlobalName,
 	translateCodeModeGuideline,
@@ -30,7 +33,6 @@ export interface CodeModeSystemPromptOptions {
 }
 
 interface CodeModePromptCapture {
-	toolNames: readonly string[];
 	customizationGuidance(): string;
 }
 
@@ -43,12 +45,6 @@ export function getCodeModePromptCapture(
 	options: CodeModeSystemPromptOptions,
 ): CodeModePromptCapture | undefined {
 	return promptCaptures.get(options);
-}
-
-function isConfiguredCustomTool(
-	tool: CodeModeToolDefinition,
-): tool is CustomToolDefinition {
-	return "command" in tool;
 }
 
 export function isCodeModeToolListed(tool: CodeModeToolDefinition): boolean {
@@ -76,7 +72,7 @@ export function formatCodeModeToolContract(
 		tool.namespace?.instructions
 			? `Instructions: ${tool.namespace.instructions}`
 			: undefined,
-		isConfiguredCustomTool(tool)
+		isCustomToolDefinition(tool)
 			? tool.discovery === "empty"
 				? undefined
 				: 'Schema: {"type":"string"}'
@@ -162,13 +158,13 @@ function buildUsageSection(
 
 export function buildCodeModeToolsPrompt(
 	tools: CodeModeToolDefinition[],
-	executionKind: CodeModeExecutionKind = "code",
+	executionKind: ExecutionMode = availableExecutionMode(),
 	heavySystemPromptOverwrite = false,
 ): string {
 	const bundled = tools.filter(
-		(tool) => !isConfiguredCustomTool(tool) && !tool.deferLoading,
+		(tool) => !isCustomToolDefinition(tool) && !tool.deferLoading,
 	);
-	const custom = tools.filter(isConfiguredCustomTool);
+	const custom = tools.filter(isCustomToolDefinition);
 	const promotedCustom = custom.filter((tool) => !tool.deferLoading);
 	const emptyCalls = bundled.filter(hasEmptyCallDiscovery);
 	const prose = (plain: string, compact: string) =>
@@ -179,29 +175,11 @@ export function buildCodeModeToolsPrompt(
 					"exec uses one JavaScript context for the conversation. Top-level declarations persist across cells. Node, imports, fetch, and timers are unavailable. Cancellation does not roll back changes. A stall, forced stop, memory limit, or termination clears bindings but keeps stored JSON",
 					"exec=one JS context per conversation; top-level declarations persist; no Node/imports/fetch/timers; cancel doesn't roll back; stall/forced stop/memory limit/termination clears bindings, keeps stored JSON",
 				)
-			: executionKind === "ts"
-				? prose(
-						"exec runs TypeScript with persistent bindings, values, and modules across cells. Imports, npm, Node, and Web APIs are available",
-						"exec=persistent TS; bindings/values/modules persist across cells; imports/npm/Node/Web APIs available",
-					)
-				: executionKind === "psychoscript"
-					? prose(...PSYCHOSCRIPT_ENVIRONMENT)
-					: executionKind === "psychoscript-notebook"
-						? prose(...PSYCHOSCRIPT_NOTEBOOK_ENVIRONMENT)
-						: prose(
-								"Each exec call runs in a fresh JavaScript context without console, imports, Node, or browser APIs",
-								"exec=fresh restricted JS; no console/imports/Node/browser APIs",
-							),
-		executionKind === "vm" || executionKind === "ts"
+			: prose(...PSYCHOSCRIPT_ENVIRONMENT),
+		executionKind === "vm"
 			? prose(
 					"Top-level const/let/class bindings cannot be redeclared; wrap one-off cells in a block and declare top-level bindings only for cross-cell reuse with specific, task-descriptive names",
 					"Top-level const/let/class cannot redeclare; wrap one-off cells in a block; top-level→cross-cell reuse only with specific, task-descriptive names",
-				)
-			: undefined,
-		executionKind === "ts"
-			? prose(
-					"The entire cell, including tool arguments, is checked strictly. A type error prevents execution",
-					"Strict check: entire cell, including tool args. Type error→no execution",
 				)
 			: undefined,
 		prose(
@@ -244,13 +222,12 @@ export function prepareCodeModeToolsPrompt(
 	tools: CodeModeToolDefinition[],
 	documentationPath?: string,
 	isEnabled: () => boolean = () => true,
-	executionKind: CodeModeExecutionKind = "code",
+	executionKind: ExecutionMode = availableExecutionMode(),
 	heavySystemPromptOverwrite = false,
 ): string {
 	const sections = (options.sections ??= {});
 	// Share this turn's canonical snapshot, not the changing live catalogue.
 	promptCaptures.set(options, {
-		toolNames: tools.map((tool) => tool.name),
 		customizationGuidance: () =>
 			documentationPath && isEnabled()
 				? heavySystemPromptOverwrite

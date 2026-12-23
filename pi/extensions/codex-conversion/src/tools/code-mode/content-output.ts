@@ -1,11 +1,6 @@
 import { MAX_AUDIO_URL_BYTES } from "../../shared/psychoscript-runtime.ts";
 export { MAX_AUDIO_URL_BYTES };
 
-type ContentImage = {
-	image_url: string;
-	detail: "auto" | "low" | "high" | "original";
-};
-
 export const audioOutputFactorySource = String.raw`(emit, text) => {
 	let remaining = ${MAX_AUDIO_URL_BYTES};
 	return function audio(value) {
@@ -84,23 +79,3 @@ export const contentOutputFactorySource = String.raw`(text, image, audio) => {
 		for (const block of blocks) emit(block);
 	};
 }`;
-
-// oxlint-disable-next-line typescript/no-implied-eval -- Compile the trusted, literal helper shared by the execution runtimes.
-export const createContentOutput = new Function(
-	"return (" + contentOutputFactorySource + ")",
-)() as (
-	text: (value: unknown) => unknown,
-	image: (value: ContentImage) => unknown,
-	audio: (value: unknown) => unknown,
-) => (value: unknown) => void;
-
-const CONTENT_OUTPUT_PREFIX =
-	"(() => { globalThis.audio = (" +
-	audioOutputFactorySource.replaceAll("\n", "") +
-	")(globalThis.audio, globalThis.text); globalThis.content = (" +
-	contentOutputFactorySource.replaceAll("\n", "") +
-	")(globalThis.text, globalThis.image, globalThis.audio); })();";
-
-export function withContentOutput(source: string): string {
-	return CONTENT_OUTPUT_PREFIX + source;
-}

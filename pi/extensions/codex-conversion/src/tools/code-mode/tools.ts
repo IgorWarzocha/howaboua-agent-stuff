@@ -16,7 +16,7 @@ import {
 	type CodeModeToolProvider,
 } from "../execution/runtime.js";
 import { registerCodeModeEvents } from "./tool-events.js";
-import type { CodeModeToolDefinition, NotebookControlResult } from "./types.ts";
+import type { CodeModeToolDefinition } from "./types.ts";
 
 // Providers in one extension instance share a process-lifetime host runtime.
 // Pi replaces ExtensionAPI registrations on reload, so each API binds its own surface.
@@ -33,11 +33,9 @@ export interface CodeModeRegistration {
 	prepare(ctx?: unknown): Promise<void> | undefined;
 	getTools(ctx?: unknown): CodeModeToolDefinition[];
 	getPromptTools(ctx?: unknown): CodeModeToolDefinition[];
-	notebookStatus(ctx: ExtensionContext): Promise<NotebookControlResult>;
-	vmBindingStatus(
+	bindingStatus(
 		ctx: ExtensionContext,
-	): ReturnType<SharedCodeModeRuntime["vmBindingStatus"]>;
-	checkpointNotebook(): Promise<void>;
+	): ReturnType<SharedCodeModeRuntime["bindingStatus"]>;
 	shutdownHost(): Promise<void>;
 	shutdown(): Promise<void>;
 }
@@ -121,14 +119,7 @@ export async function registerCodeModeTools(
 		prepare: (ctx) => runtime.prepare(ctx),
 		getTools: (ctx) => runtime.collectTools(ctx),
 		getPromptTools: (ctx) => runtime.collectPromptTools(ctx),
-		vmBindingStatus: (ctx) => runtime.vmBindingStatus(ctx),
-		notebookStatus: (ctx) =>
-			runtime.controlNotebook(
-				{ action: "status", query: "*" },
-				{ cwd: ctx.cwd, extensionContext: ctx },
-				ctx.signal,
-			),
-		checkpointNotebook: () => runtime.checkpointNotebook(),
+		bindingStatus: (ctx) => runtime.bindingStatus(ctx),
 		shutdownHost: () => runtime.shutdownHost(),
 		async shutdown() {
 			if (!active) return;

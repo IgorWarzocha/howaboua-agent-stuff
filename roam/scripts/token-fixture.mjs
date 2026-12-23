@@ -108,7 +108,7 @@ async function capture(server, plugins, label) {
 	);
 	try {
 		let capture;
-		const pcc = label.startsWith("code-") || label.startsWith("notebook-");
+		const pcc = label.startsWith("cells-") || label.startsWith("notebook-");
 		const calls = pcc ? discoveryCalls : [];
 		worker.respond([
 			(request) => {
@@ -135,7 +135,10 @@ async function capture(server, plugins, label) {
 			if (
 				label !== "native" ||
 				error.kind !== "registry_undeclared" ||
-				error.registry !== "howaboua.pcc.tool-presentation"
+				![
+					"howaboua.pcc.tool-presentation",
+					"howaboua.pcc.shell-checks",
+				].includes(error.registry)
 			)
 				return true;
 			for (const plugin of error.plugins) unserved.add(plugin);
@@ -161,7 +164,10 @@ async function capture(server, plugins, label) {
 
 const root = join(repo, "plugins");
 const plugins = readdirSync(root)
-	.filter((name) => existsSync(join(root, name, "plugin.json")))
+	// The test server always brings Roam’s own MCP plugin, which ours replaces.
+	.filter(
+		(name) => name !== "mcp" && existsSync(join(root, name, "plugin.json")),
+	)
 	.map((name) => join(root, name));
 const pcc = join(root, "codex-conversion");
 for (const includePcc of [false, true]) {
@@ -189,12 +195,13 @@ for (const includePcc of [false, true]) {
 				{ workspace: PI_WORKSPACE, thing },
 				ctx,
 			);
-			for (const [name, mode] of [
-				["code", "psychoscript-code"],
-				["notebook", "psychoscript-notebook"],
-				["off", "off"],
+			for (const [name, cells, notebook] of [
+				["cells", true, false],
+				["notebook", true, true],
+				["off", false, false],
 			]) {
-				await settings.setExecutionMode({ mode }, ctx);
+				await settings.setCells({ enabled: cells }, ctx);
+				await settings.setNotebook({ enabled: notebook }, ctx);
 				for (const enabled of [false, true]) {
 					await settings.setCompactGuidelines({ enabled }, ctx);
 					await capture(
@@ -204,7 +211,7 @@ for (const includePcc of [false, true]) {
 					);
 				}
 			}
-			await settings.setExecutionMode({ mode: "psychoscript-code" }, ctx);
+			await settings.setCells({ enabled: true }, ctx);
 			await settings.setCompactGuidelines({ enabled: false }, ctx);
 			await settings.setModelScope({ scope: "selected" }, ctx);
 			await capture(server, selected, "out-of-scope");

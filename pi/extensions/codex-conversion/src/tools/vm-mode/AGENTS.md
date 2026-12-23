@@ -8,4 +8,5 @@
 - Esc cancels delegates and rejects pending guest tools. Drain the cell before reuse; kill the worker if it cannot unwind. No rollback. Stall, memory limit and explicit terminate drop bindings.
 - The bounded JSON store belongs to the conversation, not the worker. Clear only on conversation change or shutdown. Manual and critical-pressure resets replace only idle workers. Sample only with binding inventory using Node old generation, Bun cgroup usage or watchdog RSS. Report resets in the new inventory, not stale binding names. One warning per worker.
 - Hard stop: Node worker, Bun separate process (ignores worker `resourceLimits`). Verify Linux cgroup memory/swap before evaluator; no polling fallback. macOS/Windows RSS watchdog best-effort. IPC/watchdog off evaluator thread.
-- `limits.ts`: Node heap/Bun process budgets, not Notebook 4096 MiB. `store` caps separate.
+- Fallback only: Node < 24, Bun < 1.4 or Psychoscript not installed. No project notebook.
+- `limits.ts`: Node heap/Bun process budgets. `store` caps separate.

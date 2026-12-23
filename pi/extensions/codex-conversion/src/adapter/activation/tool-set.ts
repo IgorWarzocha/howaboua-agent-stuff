@@ -1,7 +1,4 @@
-import {
-	isNotebookExecutionMode,
-	type ExecutionMode,
-} from "./execution-mode.ts";
+import type { ExecutionMode } from "./execution-mode.ts";
 import type { AdapterState } from "./state.ts";
 
 export const STATUS_KEY = "codex-adapter";
@@ -14,7 +11,6 @@ export const CORE_ADAPTER_TOOL_NAMES = [
 	APPLY_PATCH_TOOL_NAME,
 ];
 export const EXEC_TOOL_NAMES = ["exec", "wait"];
-export const TS_NOTEBOOK_TOOL_NAMES = [...EXEC_TOOL_NAMES, "notebook"];
 export const VIEW_IMAGE_TOOL_NAME = "view_image";
 export const READ_AUDIO_TOOL_NAME = "read_audio";
 export const NESTED_ADAPTER_TOOL_NAMES = [
@@ -39,8 +35,5 @@ export function hasActiveExecTools(
 	active: readonly string[],
 ): boolean {
 	if (!kind || kind === "inactive") return false;
-	const required = isNotebookExecutionMode(kind)
-		? TS_NOTEBOOK_TOOL_NAMES
-		: EXEC_TOOL_NAMES;
-	return required.every((name) => active.includes(name));
+	return EXEC_TOOL_NAMES.every((name) => active.includes(name));
 }

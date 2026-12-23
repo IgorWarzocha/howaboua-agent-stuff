@@ -312,9 +312,7 @@
         "@earendil-works/pi-schema": "1.11.0",
         "@howaboua/pi-codex-wire": "0.2.0",
         "acorn": "8.19.2",
-        "proxy-from-env": "2.1.0",
         "smol-toml": "1.9.1",
-        "undici": "8.14.1",
         "web-tree-sitter": "0.27.3",
       },
       "devDependencies": {
@@ -324,7 +322,6 @@
         "@earendil-works/pi-tui": "1.11.0",
         "@types/node": "26.6.12",
         "tsrs": "7.1.0",
-        "tsx": "4.23.16",
         "typescript": "7.0.2",
       },
       "optionalDependencies": {

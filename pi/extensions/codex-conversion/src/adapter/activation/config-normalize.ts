@@ -13,10 +13,8 @@ import {
 	isObject,
 	normalizeBoolean,
 	normalizeIntegerInRange,
-	normalizeNotebookProfile,
 	normalizeString,
 } from "./config-values.ts";
-import { normalizeExecutionMode } from "./execution-mode.ts";
 import {
 	legacyAllProvidersMode,
 	normalizeModelScopeMode,
@@ -47,15 +45,7 @@ export function normalizeCodexConversionConfig(
 	const tools = isObject(value["tools"]) ? value["tools"] : {};
 	const ui = isObject(value["ui"]) ? value["ui"] : {};
 	const notebook = isObject(value["notebook"]) ? value["notebook"] : {};
-	const notebookProfile =
-		value["executionMode"] === "notebook"
-			? undefined
-			: normalizeNotebookProfile(notebook["profile"]);
-	const executionMode =
-		normalizeExecutionMode(value["executionMode"]) ??
-		DEFAULT_CODEX_CONVERSION_CONFIG.executionMode;
 	return {
-		executionMode,
 		prompt: {
 			currentTimeReminderMinutes:
 				prompt["currentTimeReminderMinutes"] === 30 ||
@@ -126,6 +116,10 @@ export function normalizeCodexConversionConfig(
 			),
 		},
 		notebook: {
+			enabled: normalizeBoolean(
+				notebook["enabled"],
+				DEFAULT_CODEX_CONVERSION_CONFIG.notebook.enabled,
+			),
 			maxHeapMiB: normalizeIntegerInRange(
 				notebook["maxHeapMiB"],
 				DEFAULT_CODEX_CONVERSION_CONFIG.notebook.maxHeapMiB,
@@ -136,7 +130,6 @@ export function normalizeCodexConversionConfig(
 				notebook["plainCommandOutput"],
 				DEFAULT_CODEX_CONVERSION_CONFIG.notebook.plainCommandOutput,
 			),
-			...(notebookProfile ? { profile: notebookProfile } : {}),
 		},
 	};
 }

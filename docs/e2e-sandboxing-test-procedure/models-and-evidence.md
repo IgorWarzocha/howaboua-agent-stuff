@@ -5,9 +5,9 @@ We test OpenAI Codex through Responses and Responses Lite, and other providers t
 ```mermaid
 flowchart LR
     Select[Select application provider and model] --> Codex{Codex route?}
-    Codex -->|Yes| Mode{PCC execution mode}
-    Mode -->|Structured| Responses[Responses]
-    Mode -->|Code or Notebook| Gate{Lite eligible?}
+    Codex -->|Yes| Mode{PCC in scope}
+    Mode -->|No| Responses[Responses]
+    Mode -->|Yes| Gate{Lite eligible?}
     Gate -->|Yes| Lite[Responses Lite]
     Gate -->|No| Responses
     Codex -->|No| API[Provider's declared API]
@@ -23,13 +23,14 @@ The settings we vary are:
 | Setting | What it changes |
 | --- | --- |
 | Provider and model | The backend, model capabilities and declared API |
-| Toolkit execution mode | Stock Pi tools, VM Code, Code or TS Notebook |
+| Toolkit cells | Stock Pi tools, Psychoscript, or VM Code on Node.js 22 |
+| PCC Notebook | Whether `.pi/notebook.ts` is loaded and briefed |
 | Toolkit model scope | Whether the toolkit adapts the selected model |
 | Provider extension | Whether Pi Codex Provider is loaded and the selected route is eligible |
 | Notes activation | All models or an exact model whitelist |
 | Continuity and compaction | Notes window policy, Pi summary, or Pi Codex Provider's native compaction |
 
-For non-Codex Code and Notebook checks, the toolkit's **All providers** scope keeps the selected model's declared API. It does not turn Chat Completions into Codex Responses.
+For non-Codex Code Mode checks, the toolkit's **All providers** scope keeps the selected model's declared API. It does not turn Chat Completions into Codex Responses.
 
 Recent live checks used `openai-codex/gpt-6-sol`, OpenRouter's `cohere/north-mini-code:free` and a Dots preview model through OpenRouter. Those are examples of models we exercised, not a permanent test-model list. We check the current catalogue, capabilities and pricing before choosing a route. A free model's tool-support claim still needs a real tool call and result-consumption check.
 
@@ -37,7 +38,7 @@ Recent live checks used `openai-codex/gpt-6-sol`, OpenRouter's `cohere/north-min
 
 Pi Codex Provider selects Lite automatically for eligible Codex models. The current [model gate](../../shared/codex-provider/responses-lite-model.ts) and [provider policy](../../pi/extensions/codex-provider/src/adapter/provider-policy.ts) define eligibility. Pi Codex Conversion's tool layout is independent.
 
-We inspect the request rather than treating the Notebook setting as proof. A fresh Lite request has an `additional_tools` input item and no top-level `tools` or `instructions`. The [Lite transformation](../../shared/codex-provider/responses-lite.ts) owns that format. HTTP streaming and WebSocket are separate transport choices, not synonyms for Responses and Lite.
+We inspect the request rather than treating a setting as proof. A fresh Lite request has an `additional_tools` input item and no top-level `tools` or `instructions`. The [Lite transformation](../../shared/codex-provider/responses-lite.ts) owns that format. HTTP streaming and WebSocket are separate transport choices, not synonyms for Responses and Lite.
 
 Codex's Remote notes and history also need actual Codex backend acceptance. A successful OpenRouter tool call cannot establish that the reserved namespaces, encrypted arguments or nested result delivery work there.
 

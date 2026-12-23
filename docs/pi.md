@@ -39,19 +39,19 @@ Install `pi-codex-guardian` separately to block tool calls, approve them yoursel
 |---|---|
 | [`pi-agent-comms`](../pi/extensions/agent-comms) | Session notes, shared-agent history, context rollover and agent boards with a read-only browser viewer |
 | [`pi-ask`](../pi/extensions/ask) | Interactive user decisions, review triage, and human handoffs |
-| [`pi-better-skills-tool`](../pi/extensions/better-skills-tool) | Progressive skill discovery in normal Pi, Code Mode, and Notebook Mode |
+| [`pi-better-skills-tool`](../pi/extensions/better-skills-tool) | Progressive skill discovery in normal Pi and Code Mode |
 | [`pi-browser`](../pi/extensions/browser) | Logged-in browser control with local CDP sessions and SSH host routing |
 | [`pi-cache-hit-predictor`](../pi/extensions/cache-hit-predictor) | Inline prompt-cache hit predictions when switching models or reasoning levels |
 | [`pi-chatgpt-sites`](../pi/extensions/chatgpt-sites) | ChatGPT Sites management, committed-source saves and deployment |
 | [`pi-codex-conversion`](../pi/extensions/codex-conversion) | Codex-shaped shell, patch, image inspection, and Code Mode tools for GPT/Codex models |
-| [`pi-codex-guardian`](../pi/extensions/codex-guardian) | Guardian approval reviews before tool execution in native Pi, Code Mode, and Notebook Mode |
+| [`pi-codex-guardian`](../pi/extensions/codex-guardian) | Guardian approval reviews before tool execution in native Pi and Code Mode |
 | [`pi-codex-provider`](../pi/extensions/codex-provider) | Codex WebSocket continuation, Responses Lite, native compaction, and OpenAI controls |
 | [`pi-google-interactions-provider-beta`](../pi/extensions/google-interactions-provider-beta) | Google AI Studio and Google AI Ultra Interactions provider for Gemini 4 with `view_media` and cached system updates |
 | [`pi-grok-tools`](../pi/extensions/grok-tools) | Web browsing, image understanding and image generation with a Grok subscription |
 | [`pi-github-watch`](../pi/extensions/github-watch) | Opt-in notifications when GitHub issue or pull request comments arrive |
 | [`pi-mcp`](../pi/extensions/mcp) | Current MCP in Pi: tasks, events, skills, apps and questions from servers |
 | [`pi-gpt-switcher`](../pi/extensions/gpt-switcher) | `/sol`, `/terra`, `/luna` and `/astra` shortcuts for Codex models with configurable reasoning defaults |
-| [`pi-codex-imagegen`](../pi/extensions/codex-imagegen) | Codex image generation and editing in normal Pi, Code Mode, and Notebook Mode |
+| [`pi-codex-imagegen`](../pi/extensions/codex-imagegen) | Codex image generation and editing in normal Pi and Code Mode |
 | [`pi-observatory`](../pi/extensions/observatory) | Local session usage and outcome dashboard, custom collectors and on-demand agent investigations |
 | [`pi-pet`](../pi/extensions/pet) | Animated companion miniapps for Pi Live Voice |
 | [`pi-reactions`](../pi/extensions/reactions) | Configurable reactions to Pi replies, with optional shortcuts |
@@ -61,7 +61,7 @@ Install `pi-codex-guardian` separately to block tool calls, approve them yoursel
 | [`pi-suggestions`](../pi/extensions/suggestions) | Opt-in next-prompt drafts with `/suggestions` model settings |
 | [`pi-unicode-charts`](../pi/extensions/unicode-charts) | Terminal-native Unicode charts for Pi Markdown |
 | [`pi-live-voice`](../pi/extensions/live-voice) | Unified realtime voice (OpenAI and Grok), dictation, custom voice tools, and LAN remote control for Pi |
-| [`pi-codex-web-run`](../pi/extensions/codex-web-run) | Codex web search and navigation in normal Pi, Code Mode, and Notebook Mode |
+| [`pi-codex-web-run`](../pi/extensions/codex-web-run) | Codex web search and navigation in normal Pi and Code Mode |
 
 ## Retired extensions
 

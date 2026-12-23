@@ -17,13 +17,13 @@ import {
 	str,
 	type Static,
 } from "@earendil-works/pi-schema";
-import { isNotebookExecutionMode } from "../../adapter/activation/execution-mode.ts";
+import { availableExecutionMode } from "../../adapter/activation/execution-mode.ts";
 import { hasToolAudioHost } from "@howaboua/pi-codex-wire/audio";
 import { getExperimentalToolSampling } from "../tool-sampling.ts";
 import {
 	DEFAULT_EXEC_OUTPUT_TOKENS,
+	cellLanguage,
 	execDescription,
-	notebookRerun,
 	MAX_EXEC_OUTPUT_TOKENS,
 } from "./exec-contract.ts";
 import { createCodeModeRenderTracker } from "./render-tracker.js";
@@ -38,7 +38,6 @@ import type {
 } from "./types.js";
 import { registerCodeModePreflightBroker } from "./nested-tool-preflight.js";
 import { continueExecSessionFromMistakenWait } from "./wait-session-recovery.js";
-import { registerNotebookTool } from "../ts-mode/notebook-tool.ts";
 import { PiToolCallScope } from "./pi-tool-call-scope.ts";
 
 type RenderTracker = ReturnType<typeof createCodeModeRenderTracker>;
@@ -89,31 +88,17 @@ export function registerPublicCodeModeTools(
 	);
 	pi.registerTool(exec);
 	pi.registerTool(wait);
-	registerNotebookTool(pi, runtime);
 	let currentExec = exec;
 	return {
 		prepare: (
 			context: ExtensionContext,
 			toolSnippets: Record<string, string>,
 		) => {
-			const kind = runtime.executionKind(context);
-			const notebook = isNotebookExecutionMode(kind);
-			const language = notebook ? "TypeScript" : "JavaScript";
+			const kind = runtime.executionKind();
 			const description = execDescription(kind, hasToolAudioHost(pi, context));
-			const executionMode = notebook ? "parallel" : "sequential";
-			const promptSnippet = `Run ${language} cells`;
-			if (
-				currentExec.description !== description ||
-				currentExec.executionMode !== executionMode
-			) {
-				if (currentExec.executionMode !== executionMode)
-					pi.registerTool({ ...wait, executionMode });
-				currentExec = {
-					...exec,
-					description,
-					executionMode,
-					promptSnippet,
-				};
+			const promptSnippet = `Run ${cellLanguage(kind)} cells`;
+			if (currentExec.description !== description) {
+				currentExec = { ...exec, description, promptSnippet };
 				pi.registerTool(currentExec);
 			}
 			// Pi has already cloned prompt options for this kickoff.
@@ -138,18 +123,15 @@ function createExecTool(
 		exposure: "model-only",
 		executionMode: "sequential",
 		label: "Exec",
-		description: execDescription("code", false),
-		promptSnippet: "Run JavaScript cells",
+		description: execDescription(availableExecutionMode(), false),
+		promptSnippet: `Run ${cellLanguage(availableExecutionMode())} cells`,
 		parameters: EXEC_PARAMETERS,
 		constrainedSampling: EXEC_CONSTRAINED_SAMPLING,
 		prepareLoadout: (loadout) => runtime.prepareLoadout(loadout),
 		reachesTools: ({ code }) => {
 			// Pi waits for named MCP servers before this cell snapshots its tools.
 			if (typeof code !== "string") return [];
-			// A rerun refers to saved source, not the directive's own tokens.
-			return /\bALL_TOOLS\b/.test(code) || notebookRerun(code) !== undefined
-				? "all"
-				: (code.match(/\w+/g) ?? []);
+			return /\bALL_TOOLS\b/.test(code) ? "all" : (code.match(/\w+/g) ?? []);
 		},
 		async execute(
 			id,
@@ -161,8 +143,6 @@ function createExecTool(
 			tracker.start(id);
 			const piToolScope = new PiToolCallScope(ctx, signal);
 			try {
-				if (runtime.executionKind(ctx) === "code")
-					piToolScope.observeSteering(pi);
 				const tools = runtime.collectTools(ctx);
 				const guard = tools.some(
 					(tool) => "invoke" in tool && tool.opaqueResult,
@@ -255,8 +235,6 @@ function createWaitTool(
 			tracker.start(id);
 			const piToolScope = new PiToolCallScope(ctx, signal);
 			try {
-				if (!params.terminate && runtime.executionKind(ctx) === "code")
-					piToolScope.observeSteering(pi);
 				signal?.throwIfAborted();
 				const completed = await runtime.completedCell(params.cell_id, ctx);
 				if (completed) {

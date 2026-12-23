@@ -1,5 +1,4 @@
-import { isNotebookExecutionMode } from "../../adapter/activation/execution-mode.ts";
-import type { CodeModeExecutionKind } from "../execution/runtime.ts";
+import type { ExecutionMode } from "../../adapter/activation/execution-mode.ts";
 import { execSourceDescription } from "../../shared/execution-copy.ts";
 
 export {
@@ -11,23 +10,16 @@ export {
 
 export const VM_RESET_EXEC = '// @exec: {"reset": true}';
 
-export function execDescription(
-	kind: CodeModeExecutionKind,
-	audioAvailable: boolean,
-) {
-	const confined =
-		kind === "vm" ||
-		kind === "psychoscript" ||
-		kind === "psychoscript-notebook";
-	const notebook = isNotebookExecutionMode(kind);
-	const media = audioAvailable ? "image, audio" : "image";
-	const globals = confined
-		? `tools, text, ${media}, notify, generatedImage, store, load, exit, console, ALL_TOOLS`
-		: `tools, text, ${media}, generatedImage, store, load, exit, setTimeout, clearTimeout, ALL_TOOLS`;
+export function cellLanguage(kind: ExecutionMode) {
+	return kind === "vm" ? "JavaScript" : "TypeScript";
+}
+
+export function execDescription(kind: ExecutionMode, audioAvailable: boolean) {
 	return execSourceDescription(
-		notebook ? "TypeScript" : "JavaScript",
-		(confined ? "" : " or notify(value)") + "\nGlobals: " + globals,
-		notebook,
+		cellLanguage(kind),
+		"\nGlobals: tools, text, " +
+			(audioAvailable ? "image, audio" : "image") +
+			", notify, generatedImage, store, load, exit, console, ALL_TOOLS",
 	);
 }
 
@@ -36,5 +28,3 @@ export function scriptErrorStatus(message: string) {
 		? message
 		: "Script error: " + message;
 }
-
-export { notebookRerun } from "../../shared/notebook-cells.ts";

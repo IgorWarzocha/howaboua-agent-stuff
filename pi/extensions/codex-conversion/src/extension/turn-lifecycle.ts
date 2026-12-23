@@ -9,10 +9,6 @@ import {
 	ResponsesInputCarriers,
 	toResponsesDeveloperItem,
 } from "@howaboua/pi-codex-wire/developer-carriers";
-import {
-	isNotebookExecutionMode,
-	isStatefulExecutionMode,
-} from "../adapter/activation/execution-mode.ts";
 import { syncAdapter } from "../adapter/activation/activation.ts";
 import {
 	isAdapterRuntime,
@@ -25,10 +21,7 @@ import {
 import { prepareCodexSystemPrompt } from "../prompt/build-system-prompt.ts";
 import { projectCodeModeMcpSections } from "../prompt/mcp-server-section.ts";
 import { orderProjectContextLast } from "../prompt/project-context-order.ts";
-import {
-	EXEC_TOOL_NAMES,
-	TS_NOTEBOOK_TOOL_NAMES,
-} from "../adapter/activation/tool-set.ts";
+import { EXEC_TOOL_NAMES } from "../adapter/activation/tool-set.ts";
 import { getPiCodexRuntimeShell } from "../adapter/prompt/runtime-shell.ts";
 import { initializeBashParser } from "../shell/bash.ts";
 import type { CodeModeRegistration } from "../tools/code-mode/tools.ts";
@@ -38,7 +31,10 @@ import type { CodexShellLifecycle } from "./shell-lifecycle.ts";
 import { recordCurrentTimeReminder } from "../adapter/current-time-reminder.ts";
 import { recordCodexContextBriefings } from "../context-briefings.ts";
 import { recordCodeModeToolkit } from "../adapter/code-mode/toolkit-updates.ts";
-import { recordBindingStatus } from "../adapter/binding-status.ts";
+import {
+	forgetChangedNotebook,
+	recordBindingStatus,
+} from "../adapter/binding-status.ts";
 import {
 	assertOpaqueCheckpointRoute,
 	findEffectiveNativeCheckpoint,
@@ -80,15 +76,12 @@ export function createCodexTurnLifecycle(
 		ctx: ExtensionContext,
 		messages: readonly AgentMessage[],
 	): Promise<boolean> => {
-		const kind = resolveAdapterRuntimePlanForState(ctx, state).kind;
-		if (!isStatefulExecutionMode(kind)) return Promise.resolve(false);
-		const required = isNotebookExecutionMode(kind)
-			? TS_NOTEBOOK_TOOL_NAMES
-			: EXEC_TOOL_NAMES;
-		const selectedTools = pi.getActiveTools();
-		if (!required.every((name) => selectedTools.includes(name)))
+		if (!isAdapterRuntime(resolveAdapterRuntimePlanForState(ctx, state)))
 			return Promise.resolve(false);
-		return recordBindingStatus(pi, ctx, state, kind, messages, codeMode);
+		const selectedTools = pi.getActiveTools();
+		if (!EXEC_TOOL_NAMES.every((name) => selectedTools.includes(name)))
+			return Promise.resolve(false);
+		return recordBindingStatus(pi, ctx, state, messages, codeMode);
 	};
 
 	return {
@@ -103,9 +96,11 @@ export function createCodexTurnLifecycle(
 			await getProviderTurnCoordination(pi).beforeStart?.(ctx);
 			runtime.autoReasoning.begin(ctx);
 			const plan = syncAdapter(pi, ctx, state);
-			if (plan.kind !== state.bindingStatus?.kind)
+			if (!isAdapterRuntime(plan)) {
 				state.bindingStatus = undefined;
-			if (!isAdapterRuntime(plan)) return;
+				return;
+			}
+			await forgetChangedNotebook(ctx, state);
 			await initializeBashParser();
 			prepareCodexSystemPrompt(event.systemPromptOptions, {
 				shell: getPiCodexRuntimeShell(ctx),
@@ -169,13 +164,10 @@ export function createCodexTurnLifecycle(
 					)
 				)
 					messages = runtime.projectContextMessages(ctx, selected);
-				const required = isNotebookExecutionMode(plan.kind)
-					? TS_NOTEBOOK_TOOL_NAMES
-					: EXEC_TOOL_NAMES;
 				messages = projectCodeModeMcpSections(
 					messages,
 					catalog &&
-						required.every((name) => pi.getActiveTools().includes(name))
+						EXEC_TOOL_NAMES.every((name) => pi.getActiveTools().includes(name))
 						? mcpServerBindingLookup(catalog)
 						: undefined,
 				);

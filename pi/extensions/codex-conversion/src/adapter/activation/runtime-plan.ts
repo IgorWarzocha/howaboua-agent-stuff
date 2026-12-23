@@ -2,18 +2,10 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { toolkitInScope } from "../../shared/model-scope.ts";
 import { isAutoReasoningSupported } from "../../shared/auto-reasoning.ts";
 import type { CodexConversionConfig } from "./config.ts";
-import {
-	executionModeIssue,
-	isNotebookExecutionMode,
-	type ExecutionMode,
-} from "./execution-mode.ts";
+import type { ExecutionMode } from "./execution-mode.ts";
 import { getModelScopeOverride } from "./model-scope.ts";
 import type { AdapterState } from "./state.ts";
-import {
-	EXEC_TOOL_NAMES,
-	NESTED_ADAPTER_TOOL_NAMES,
-	TS_NOTEBOOK_TOOL_NAMES,
-} from "./tool-set.ts";
+import { EXEC_TOOL_NAMES, NESTED_ADAPTER_TOOL_NAMES } from "./tool-set.ts";
 
 type RuntimeContext = Pick<ExtensionContext, "model">;
 
@@ -24,7 +16,6 @@ interface RuntimePlanBase {
 export interface InactiveRuntimePlan extends RuntimePlanBase {
 	kind: "inactive";
 	missingToolNames?: string[];
-	modeIssue?: string;
 	toolNames: [];
 	autoReasoning: false;
 }
@@ -40,13 +31,13 @@ export type AdapterRuntimePlan = InactiveRuntimePlan | ActiveRuntimePlan;
 
 export const ALL_CODEX_ADAPTER_TOOL_NAMES = [
 	...NESTED_ADAPTER_TOOL_NAMES,
-	...TS_NOTEBOOK_TOOL_NAMES,
+	...EXEC_TOOL_NAMES,
 ];
 
 export function resolveAdapterRuntimePlan(
 	ctx: RuntimeContext,
 	config: CodexConversionConfig,
-	kind: ExecutionMode = config.executionMode,
+	kind: ExecutionMode,
 ): AdapterRuntimePlan {
 	const { mode, modelOverrides } = config.scope;
 	const { model } = ctx;
@@ -56,23 +47,10 @@ export function resolveAdapterRuntimePlan(
 	const base = { ownedToolNames: ALL_CODEX_ADAPTER_TOOL_NAMES };
 	if (!active)
 		return { ...base, kind: "inactive", toolNames: [], autoReasoning: false };
-	const modeIssue = executionModeIssue(kind);
-	if (modeIssue)
-		return {
-			...base,
-			kind: "inactive",
-			toolNames: [],
-			autoReasoning: false,
-			modeIssue,
-		};
 	return {
 		...base,
 		kind,
-		toolNames: [
-			...(isNotebookExecutionMode(kind)
-				? TS_NOTEBOOK_TOOL_NAMES
-				: EXEC_TOOL_NAMES),
-		],
+		toolNames: [...EXEC_TOOL_NAMES],
 		nestedToolNames: NESTED_ADAPTER_TOOL_NAMES,
 		autoReasoning:
 			config.tools.autoReasoning && isAutoReasoningSupported(model),
