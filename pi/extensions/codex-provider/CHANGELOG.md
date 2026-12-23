@@ -1,5 +1,11 @@
 # @howaboua/pi-codex-provider
 
+## 0.1.6
+
+**FEATURES**
+
+- With Pi Codex Conversion 6.1, `/persistent` works on any model and no longer switches you to GPT-6.3 Astra. Without it, nothing changes.
+
 ## 0.1.5
 
 **BREAKING**

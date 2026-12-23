@@ -302,11 +302,12 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./pi/extensions/chatgpt-sites/CHANGELOG.md)
 
-### @howaboua/pi-codex-conversion — 6.0.1
+### @howaboua/pi-codex-conversion — 6.1.0
 
-**FIXES**
+**FEATURES**
 
-- Auto reasoning no longer breaks the prompt cache if you use Pi's `openai` provider with Sign in with ChatGPT. That sign-in can't change effort in the middle of a chat, so the agent doesn't get the tool there. API keys, the Codex login and Claude aren't affected.
+- `/persistent` works on any model. The agent keeps going until your goal is done, with a 24-hour budget, and can sleep while it waits. It can use a lot more quota. Before, this needed Pi Codex Provider and GPT-6.3 Astra.
+- You stay on the model you picked, and can switch models or roles while it's on. On Astra, Pi Codex Provider still adds the mode Codex has for it. Update both together.
 
 [Full changelog](./pi/extensions/codex-conversion/CHANGELOG.md)
 
@@ -338,28 +339,11 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./pi/extensions/codex-imagegen/CHANGELOG.md)
 
-### @howaboua/pi-codex-provider — 0.1.5
-
-**BREAKING**
-
-- Reset credits that are about to expire are now redeemed for you, 15 minutes before they expire, while Pi is open. This happens even if you have quota left. Turn it off or change the time in `/openai-codex`.
-- Intelligent prewarming is now on if you never set it.
-- Codex V2 compaction keeps 16k tokens of your own messages instead of 64k if you never chose an amount.
+### @howaboua/pi-codex-provider — 0.1.6
 
 **FEATURES**
 
-- A system job can redeem expiring credits when Pi is closed.
-- `/openai-codex recommended` shows what differs from the recommended settings and applies it if you agree.
-- Suggestions can draft your next message from the Codex request that’s already in the prompt cache.
-- `/persistent` from another model switches the session to GPT-6.3 Astra. While it’s on, `/mode` and fresh context windows keep the session on Astra.
-
-**FIXES**
-
-- GPT-6.3 Astra no longer loses `bash`, `read` and its other tools when something adds a tool mid-session, such as turning on Persistent mode. Thanks to @tmustier for finding the cause and the fix.
-- Codex stops waiting after 30 seconds without progress on a tool call. The interrupted call is never repeated.
-- Codex uses the current Notes window even when the provider loads before Agent Comms.
-- Notes no longer take up space reserved for your own messages during V2 compaction.
-- Branch summaries no longer send your recordings to Astra again.
+- With Pi Codex Conversion 6.1, `/persistent` works on any model and no longer switches you to GPT-6.3 Astra. Without it, nothing changes.
 
 [Full changelog](./pi/extensions/codex-provider/CHANGELOG.md)
 
