@@ -38,7 +38,12 @@ if (diff.status !== 0) {
 const files = diff.stdout.split("\0").filter(Boolean);
 const packageChanged = listChangedWorkspaceDirs(
 	root,
-	files.filter((file) => !file.endsWith("/CHANGELOG.md")),
+	// Documentation needs no release note. Skills are Markdown too, and do.
+	files.filter(
+		(file) =>
+			!/\/(?:CHANGELOG|README|AGENTS)\.md$/.test(file) &&
+			!/^(?:pi|roam|mcp)\/.*\/docs\/.*\.md$/.test(file),
+	),
 ).some((dir) => {
 	if (aggregateDirs.has(dir)) return false;
 	const manifest = join(root, dir, "package.json");
