@@ -108,7 +108,7 @@ async function capture(server, plugins, label) {
 	);
 	try {
 		let capture;
-		const pcc = label.startsWith("cells-") || label.startsWith("notebook-");
+		const pcc = label === "cells" || label === "notebook";
 		const calls = pcc ? discoveryCalls : [];
 		worker.respond([
 			(request) => {
@@ -202,17 +202,9 @@ for (const includePcc of [false, true]) {
 			]) {
 				await settings.setCells({ enabled: cells }, ctx);
 				await settings.setNotebook({ enabled: notebook }, ctx);
-				for (const enabled of [false, true]) {
-					await settings.setCompactGuidelines({ enabled }, ctx);
-					await capture(
-						server,
-						selected,
-						name + "-" + (enabled ? "compact" : "normal"),
-					);
-				}
+				await capture(server, selected, name);
 			}
 			await settings.setCells({ enabled: true }, ctx);
-			await settings.setCompactGuidelines({ enabled: false }, ctx);
 			await settings.setModelScope({ scope: "selected" }, ctx);
 			await capture(server, selected, "out-of-scope");
 		}

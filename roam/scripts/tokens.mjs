@@ -93,7 +93,7 @@ if (values.request) {
 		const captures = [];
 		child.on("message", (capture) => captures.push(capture));
 		const [code] = await once(child, "close");
-		if (code !== 0 || captures.length !== 8)
+		if (code !== 0 || captures.length !== 5)
 			throw new Error("Roam fixture failed");
 		report.inventories = {};
 		for (const { label, request, prompt, runtime, discovery } of captures) {

@@ -71,7 +71,7 @@ An alias requests a standalone call. PCC resolves collisions and uses the origin
 
 ## Measure the prompt and tool discovery
 
-After setup, run `bun run tokens` inside `roam/`. It starts isolated Roam sessions with a local fake provider. The `native` baseline loads all workspace plugins except PCC. Compare it with normal and compact `cells`, `notebook` and `off` rows. Turning execution off keeps native Code Mode and applies PCC’s prompt style. The `out-of-scope` row keeps PCC installed but excludes the fake model from its scope.
+After setup, run `bun run tokens` inside `roam/`. It starts isolated Roam sessions with a local fake provider. The `native` baseline loads all workspace plugins except PCC. Compare it with the `cells`, `notebook` and `off` rows. Turning execution off keeps native Code Mode and applies PCC’s prompt style. The `out-of-scope` row keeps PCC installed but excludes the fake model from its scope.
 
 `standing` adds the rendered system prompt and the JSON array of direct tool schemas, counted with `o200k_base`. It excludes user input and provider framing. Generated IDs and paths can shift totals slightly. `schemas` lists direct tools by name and token count. `signatures` shows the tool signatures printed in the PCC prompt.
 
