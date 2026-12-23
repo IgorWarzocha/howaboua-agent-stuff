@@ -1,4 +1,5 @@
-import type { Api, Model } from "@earendil-works/pi-ai";
+import { uuidv7, type Api, type Model } from "@earendil-works/pi-ai";
+import type { ReviewParent } from "./wire.js";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -11,17 +12,13 @@ import {
 	serializeReview,
 } from "./review.js";
 
-interface Parent {
-	responseId: string;
+interface Parent extends ReviewParent {
 	model: Model<Api>;
 	sessionId: string;
 	context: string;
 }
 
-interface PendingParent {
-	model: Model<Api>;
-	sessionId: string;
-	context: string;
+interface PendingParent extends Omit<Parent, "responseId"> {
 	completedId?: string;
 }
 
@@ -78,6 +75,7 @@ function opaqueInput(item: unknown): boolean {
 
 /** Only live, observed parent responses. Never restore response IDs from session history. */
 export class ParentBindings {
+	private turnId: string | undefined;
 	private requestPrepared = false;
 	private pending: PendingParent | undefined;
 	private readonly byCall = new Map<string, Parent>();
@@ -85,6 +83,7 @@ export class ParentBindings {
 	contextUnavailable = false;
 
 	clear(): void {
+		this.turnId = undefined;
 		this.requestPrepared = false;
 		this.pending = undefined;
 		this.byCall.clear();
@@ -148,9 +147,37 @@ export class ParentBindings {
 				return;
 			}
 			try {
+				// One Pi agent run can issue many Responses requests in the same turn.
+				const sessionId = ctx.sessionManager.getSessionId();
+				const codexSessionId = metadata["session_id"] ?? sessionId;
+				const threadId = metadata["thread_id"] ?? sessionId;
+				const turnId = metadata["turn_id"] ?? (this.turnId ??= uuidv7());
+				const rootTurnId =
+					metadata["root_turn_id"] ??
+					(metadata["x-openai-subagent"] || metadata["x-codex-parent-thread-id"]
+						? undefined
+						: turnId);
+				if (
+					typeof codexSessionId !== "string" ||
+					!codexSessionId ||
+					typeof threadId !== "string" ||
+					!threadId ||
+					typeof turnId !== "string" ||
+					!turnId
+				)
+					return;
+				metadata["thread_id"] = threadId;
+				metadata["session_id"] = codexSessionId;
+				metadata["turn_id"] = turnId;
+				if (typeof rootTurnId === "string")
+					metadata["root_turn_id"] = rootTurnId;
 				this.pending = {
 					model: structuredClone(ctx.model),
-					sessionId: ctx.sessionManager.getSessionId(),
+					sessionId,
+					codexSessionId,
+					threadId,
+					turnId,
+					...(typeof rootTurnId === "string" && { rootTurnId }),
 					context: serializeReview({
 						instructions: payload["instructions"],
 						input: payload["input"],

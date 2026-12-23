@@ -6,7 +6,7 @@ import type {
 	Model,
 } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { reviewerWire } from "./wire.js";
+import { reviewerWire, type ReviewParent } from "./wire.js";
 
 export const CODEX_ENDPOINT = "https://chatgpt.com/backend-api/codex/responses";
 export const REVIEW_MODEL = "codex-auto-review";
@@ -132,8 +132,7 @@ interface ReviewRequest {
 	ctx: ExtensionContext;
 	fetch: FetchFunction;
 	model: Model<Api>;
-	parentThreadId: string;
-	parentResponseId: string;
+	parent: ReviewParent;
 	context: unknown;
 	action: { toolName: string; input: unknown; toolCallId: string; cwd: string };
 	signal: AbortSignal;
@@ -200,7 +199,7 @@ async function runReview(
 	signal: AbortSignal,
 ): Promise<Assessment> {
 	const limit = Math.min(MAX_REVIEW_BYTES, request.model.contextWindow - 2048);
-	const wire = reviewerWire(request.parentThreadId, request.parentResponseId);
+	const wire = reviewerWire(request.parent);
 	const evidence = serializeReview(
 		{
 			parent_context: request.context,

@@ -1,22 +1,38 @@
-import { randomUUID } from "node:crypto";
+import { uuidv7 } from "@earendil-works/pi-ai";
 import { arch, release, type } from "node:os";
 
-/** A fresh, tool-less review thread, never the parent's transport identity. */
-export function reviewerWire(parentThreadId: string, parentResponseId: string) {
-	const threadId = randomUUID();
-	const turnId = randomUUID();
+export interface ReviewParent {
+	codexSessionId: string;
+	threadId: string;
+	turnId: string;
+	rootTurnId?: string;
+	responseId: string;
+}
+
+/** A fresh, tool-less review thread within the parent’s Codex session. */
+export function reviewerWire(parent: ReviewParent) {
+	const parentThreadId = parent.threadId;
+	const ancestry = {
+		parent_turn_id: parent.turnId,
+		...(parent.rootTurnId && { root_turn_id: parent.rootTurnId }),
+	};
+	const threadId = uuidv7();
+	const turnId = uuidv7();
 	const windowId = `${threadId}:0`;
 	const turnMetadata = JSON.stringify({
-		session_id: threadId,
+		session_id: parent.codexSessionId,
 		thread_id: threadId,
-		agent_name: "guardian",
+		agent_name: "/root",
 		turn_id: turnId,
 		window_id: windowId,
 		window_number: 0,
-		context_window_id: randomUUID(),
+		context_window_id: uuidv7(),
 		request_kind: "turn",
 		turn_trigger: "guardian_review",
 		parent_thread_id: parentThreadId,
+		...ancestry,
+		subagent_kind: "guardian",
+		thread_source: "guardian_review",
 		sandbox: "none",
 		sandbox_mode: "danger-full-access",
 		auto_review_enabled: false,
@@ -30,14 +46,16 @@ export function reviewerWire(parentThreadId: string, parentResponseId: string) {
 		threadId,
 		promptCacheKey: `guardian:${parentThreadId}`,
 		clientMetadata: {
-			session_id: threadId,
+			originator: "codex_cli_rs",
+			...ancestry,
+			session_id: parent.codexSessionId,
 			thread_id: threadId,
 			turn_id: turnId,
 			"x-codex-window-id": windowId,
 			"x-codex-turn-metadata": turnMetadata,
 			"x-codex-parent-thread-id": parentThreadId,
 			"x-openai-subagent": "guardian",
-			parent_response_id: parentResponseId,
+			parent_response_id: parent.responseId,
 		},
 		headers(outgoing: Headers): Headers {
 			// Preserve actual configured headers, including residency. Parent routing,
@@ -73,9 +91,15 @@ export function reviewerWire(parentThreadId: string, parentResponseId: string) {
 			);
 			headers.set("accept", "text/event-stream");
 			headers.set("content-type", "application/json");
+			headers.set("x-codex-exclude", "tools,usage.attribution");
+			if (!headers.has("x-codex-exclude-stream-fields"))
+				headers.set(
+					"x-codex-exclude-stream-fields",
+					"delta.sequence_number,reasoning.added.encrypted_content",
+				);
 			headers.set("x-codex-guardian", "reviewer");
 			headers.set("x-openai-subagent", "guardian");
-			headers.set("session-id", threadId);
+			headers.set("session-id", parent.codexSessionId);
 			headers.set("thread-id", threadId);
 			headers.set("x-client-request-id", threadId);
 			headers.set("x-codex-window-id", windowId);
