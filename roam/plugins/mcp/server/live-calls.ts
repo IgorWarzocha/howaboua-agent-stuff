@@ -9,8 +9,6 @@ import { callToolRound } from "../shared/tool-calls.ts";
 import { roundData } from "./call-data.ts";
 
 const QUESTION_MS = 60 * 60_000;
-/** How long an ended call's outcome is kept for whoever asks for it. */
-const KEPT_MS = 60_000;
 
 interface LiveCall {
 	/** Settles with the next question, or with how the call ended. */
@@ -22,7 +20,6 @@ const QUESTION = "question";
 
 export class LiveCalls {
 	readonly #calls = new Map<string, LiveCall>();
-	readonly #active = new Set<string>();
 
 	start(
 		connection: McpConnection,
@@ -35,11 +32,9 @@ export class LiveCalls {
 			answers: Promise.withResolvers(),
 		};
 		this.#calls.set(id, call);
-		this.#active.add(id);
 		void callToolRound(connection, tool, args, undefined, { callId: id })
 			.finally(() => {
-				this.#active.delete(id);
-				setTimeout(() => this.#calls.delete(id), KEPT_MS).unref();
+				this.#calls.delete(id);
 			})
 			.then(
 				(round) => call.turn.resolve(roundData(round)),
@@ -55,10 +50,8 @@ export class LiveCalls {
 		// Earlier servers don't say which call asks. With one open there is no doubt.
 		const id =
 			callId ??
-			(this.#active.size === 1
-				? this.#active.values().next().value
-				: undefined);
-		if (id === undefined || !this.#active.has(id)) return { action: "cancel" };
+			(this.#calls.size === 1 ? this.#calls.keys().next().value : undefined);
+		if (id === undefined) return { action: "cancel" };
 		const call = this.#calls.get(id);
 		if (!call) return { action: "cancel" };
 		const { answers } = call;
