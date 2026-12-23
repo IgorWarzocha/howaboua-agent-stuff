@@ -10,3 +10,4 @@
 - Turn on **Dictate recordings** to let GPT-6.3 Astra hear your voice through Howaboua Codex.
 - Plugins can add functions for the voice assistant with `VoiceTools`.
 - An empty request from Codex Live no longer ends the call. The voice assistant asks you to repeat it.
+- Call controls sit next to the sidebar button instead of floating in empty space.

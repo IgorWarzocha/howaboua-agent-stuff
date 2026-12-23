@@ -168,9 +168,14 @@ async function toggle(
 			selection,
 		);
 		if (!delivery) throw new Error("Missing reaction selection");
+		const pressed = reactions.find((item) => item.id === data.reaction);
 		const input = inputDraft(author, delivery.content, [], {
 			kind: ImmediateReaction.kind,
-			data: { content: delivery.content, ...delivery.details },
+			data: {
+				content: delivery.content,
+				...delivery.details,
+				...(pressed && { shown: pressed.icon + " " + pressed.label }),
+			},
 		});
 		// Admission and the exact selection stand or fall together. Never steer or enqueue.
 		await conversation.admit(tx, { ...input, whenBusy: "reject" });

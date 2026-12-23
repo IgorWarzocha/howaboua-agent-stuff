@@ -49,6 +49,16 @@ for (const name of paired) {
 		}
 		if (host === "roam/plugins" && name === "agent-comms")
 			sources.set("shared/agent-comms-core", "agent-comms-core");
+		if (
+			name === "codex-provider" ||
+			(host === "roam/plugins" && name === "codex-conversion")
+		)
+			sources.set("shared/persistent", "persistent");
+		if (
+			host === "roam/plugins" &&
+			["codex-provider", "codex-conversion"].includes(name)
+		)
+			sources.set("shared/roam-persistent", "roam-persistent");
 		if (host === "roam/plugins" && name === "codex-provider")
 			sources.set("shared/codex-audio", "codex-audio");
 		if (host === "roam/plugins" && name === "live-voice")

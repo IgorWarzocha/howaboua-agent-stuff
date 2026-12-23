@@ -18,3 +18,5 @@
 - Compact long Codex conversations into an encrypted checkpoint, a readable summary or both. Choose how many of your older messages to keep word for word.
 - GPT-6.3 Astra can hear recordings you dictate with Live Voice.
 - GPT-6.3 Astra keeps its earlier tools when a tool is added mid-session, such as by turning on Persistent mode.
+- Turn on **Persistent** from the thinking level menu. The menu shows it while it’s on, and the chat no longer gets a row for each clock update.
+- See what’s left of your Codex limits and when they reset under the message box. Turn it off under **Usage** in the provider’s settings.

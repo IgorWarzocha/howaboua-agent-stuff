@@ -25,22 +25,11 @@ export function persistentDeadline(started: number) {
 		". This replaces the previous Persistent budget."
 	);
 }
-export function isUpdate(item: unknown): item is Record<string, unknown> {
-	return (
-		!!item &&
-		typeof item === "object" &&
-		!Array.isArray(item) &&
-		"type" in item &&
-		item.type === "configuration_update"
-	);
-}
-export function collapseConfigurationUpdates(items: readonly unknown[]) {
-	// Multiple selector presses before a response are one effective update.
-	// Persisted records stay intact; never append adjacent native updates.
-	const input: unknown[] = [];
-	for (const item of items) {
-		if (isUpdate(item) && isUpdate(input.at(-1))) input.pop();
-		input.push(item);
-	}
-	return input;
+
+/** Whether the latest Persistent notice in these texts, oldest first, turned it on. */
+export function persistentIsOn(texts: Iterable<string>): boolean {
+	let on = false;
+	for (const text of texts)
+		if (text.includes("<persistent_mode>")) on = !text.includes(RETIRE);
+	return on;
 }

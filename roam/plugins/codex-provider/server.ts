@@ -1,5 +1,7 @@
 // Server facet of howaboua.openai-responses (Howaboua Codex): native `pi.auth` OAuth/API-key flow + `authorizeStored`.
 
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { UsageLine } from "./quota/preference.ts";
 import { randomUUID } from "node:crypto";
 import {
 	BACKGROUND_CONTEXT,
@@ -450,6 +452,7 @@ export default defineFacet((host, self) => {
 		};
 	});
 
+	self.contribute(Preferences, [UsageLine]);
 	self.contribute(CredentialFlows, [
 		{
 			flow: FLOW,

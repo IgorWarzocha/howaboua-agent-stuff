@@ -36,6 +36,9 @@ import {
 import { useState } from "react";
 import { registerExecutionCards } from "./ui/execution-cards.tsx";
 import { registerNotebook } from "./notebook/pane.tsx";
+import { backFromPlugins } from "./ui/back-from-plugins.tsx";
+import { persistent } from "./persistent.ts";
+import { persistentControl } from "./shared/roam-persistent/web.tsx";
 import { ToolExposureSettings } from "./ui/tool-exposure-settings.tsx";
 import {
 	BindingStatusEntry,
@@ -78,6 +81,7 @@ export default defineFacet((host, self) => {
 		self,
 		BindingStatusEntry,
 		function BindingNotice({ entry, committed }) {
+			if (/bindings$/i.test(entry.data.title)) return null;
 			const message = committed?.model?.[0];
 			return (
 				<details className={styles["activity"]}>
@@ -89,20 +93,11 @@ export default defineFacet((host, self) => {
 			);
 		},
 	);
-	entryRenderer(self, TimeReminderEntry, function TimeNotice({ entry }) {
-		const { t } = useMessages(messages);
-		const stamp = new Date(entry.data.observedAt).toISOString();
-		return (
-			<time
-				className={styles["activity"]}
-				dateTime={stamp}
-				title={stamp.slice(0, 10)}
-			>
-				{t("timeNotice", stamp.slice(11, 16))}
-			</time>
-		);
-	});
+	// The agent’s clock. People have their own.
+	entryRenderer(self, TimeReminderEntry, () => null);
+	persistentControl(host, self, pccPlugin, persistent);
 	registerNotebook(self);
+	backFromPlugins(self);
 	thingPage(self, PccSettingsKind, {
 		title: messages.message("kindTitle"),
 		icon: BuildIcon,

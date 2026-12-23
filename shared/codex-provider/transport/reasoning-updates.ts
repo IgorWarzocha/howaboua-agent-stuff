@@ -1,4 +1,7 @@
-import { collapseConfigurationUpdates, isUpdate } from "../persistent-mode.ts";
+import {
+	collapseConfigurationUpdates,
+	isUpdate,
+} from "../configuration-updates.ts";
 import type { Api, Message, Model } from "@earendil-works/pi-ai";
 import type { ResponsesBody } from "./openai-codex/types.ts";
 

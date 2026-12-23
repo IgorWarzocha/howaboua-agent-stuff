@@ -53,4 +53,3 @@ Found by comparing settings and text, not by running both versions. Some may hav
 
 - [ ] **PCC activity labels.** Can a single-operation cell show what it did instead of “Ran a cell”? Keep model-facing tool names unchanged.
 - [ ] **PCC tool activity.** Try the usual chat view with Steps closed before changing anything. Is the inline summary enough to follow a run and spot failures? Roam opens Steps for full input and output. PCC controls the inline summaries and collapses more than three nested calls. Keep the current layout if it works in everyday use.
-- [ ] **Back from Plugins.** Try a Back button on the Plugins page using Roam’s public `TitleBarView` replacement. Keep the built-in bar and add one item. Check return to the originating session after Apply, direct page loads without a previous session, and compatibility with other title-bar replacements.

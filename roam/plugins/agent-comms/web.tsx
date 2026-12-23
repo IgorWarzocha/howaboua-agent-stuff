@@ -47,6 +47,8 @@ export default defineFacet((_host, self) => {
 	registerSaveMarker(self);
 	entryRenderer(self, WindowEntry, function WindowNotice({ entry, committed }) {
 		const { t } = useMessages(messages);
+		// Every conversation starts in window 1. Only a fresh one is news.
+		if (entry.data.number <= 1) return null;
 		const content = committed?.model?.[0]?.content;
 		return (
 			<details className={styles["notice"]}>

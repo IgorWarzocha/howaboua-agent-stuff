@@ -1,19 +1,19 @@
-import { Stack } from "@earendil-works/elanor-react";
+import { IconButton, Stack } from "@earendil-works/elanor-react";
 import { type Context } from "@earendil-works/pi-roam/v1";
 import {
 	ActionRow,
 	AddIcon,
+	ArrowDownwardIcon,
+	ArrowUpwardIcon,
 	CheckIcon,
+	CloseIcon,
 	ConfirmSheet,
 	DeleteIcon,
 	ErrorLine,
-	HowToVoteIcon,
 	InputRow,
-	PickRow,
 	RestartAltIcon,
 	RowList,
 	RowNote,
-	RowSheet,
 	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
@@ -21,14 +21,15 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { readReactions, type ReactionsSettingsKind } from "./contract.ts";
 import { settingsMessages } from "./messages.ts";
+import styles from "./reactions.module.css";
 import { Shortcut, shortcutLabel } from "./shortcut.tsx";
 import { defaultReactions, type Reaction } from "./shared/settings.ts";
 
 type Settings = ThingSettingsProps<typeof ReactionsSettingsKind>;
-type Edit = { base: string; item: Reaction | undefined };
+type Edit = { base: string; id: string | undefined };
 export function ReactionSettings({ held, readOnly }: Settings) {
 	const { t } = useMessages(settingsMessages);
 	const configure = held.can.configure;
@@ -39,30 +40,52 @@ export function ReactionSettings({ held, readOnly }: Settings) {
 	const list = readReactions(saved);
 	const write = (items: readonly Reaction[], ctx: Context) =>
 		configure.setReactions({ reactions: JSON.stringify(items) }, ctx);
+	const editor = (current: Edit, item: Reaction | undefined) => (
+		<div className={styles["editor"]}>
+			<Editor
+				key={current.id}
+				item={item}
+				list={list}
+				stale={saved !== current.base}
+				save={write}
+				close={() => setEdit(undefined)}
+			/>
+		</div>
+	);
 	return (
 		<Stack gap="xxSmall">
 			<RowNote>{t(list.length ? "intro" : "empty")}</RowNote>
 			<RowList>
 				{list.map((item) => (
-					<ValueRow
-						key={item.id}
-						label={item.icon + "  " + item.label}
-						description={
-							item.shortcut ? shortcutLabel(item.shortcut) : undefined
-						}
-						value={t(item.startTurn ? "now" : "later")}
-						{...(!readOnly && {
-							onChoose: () => setEdit({ base: saved, item }),
-						})}
-					/>
+					<Fragment key={item.id}>
+						<ValueRow
+							label={item.icon + "  " + item.label}
+							description={
+								item.shortcut ? shortcutLabel(item.shortcut) : undefined
+							}
+							value={t(item.startTurn ? "now" : "later")}
+							{...(!readOnly && {
+								onChoose: () =>
+									setEdit(
+										edit?.id === item.id
+											? undefined
+											: { base: saved, id: item.id },
+									),
+							})}
+						/>
+						{!readOnly && edit?.id === item.id && editor(edit, item)}
+					</Fragment>
 				))}
-				{!readOnly && (
-					<ActionRow
-						label={t("add")}
-						Icon={AddIcon}
-						onChoose={() => setEdit({ base: saved, item: undefined })}
-					/>
-				)}
+				{!readOnly &&
+					(edit && edit.id === undefined ? (
+						editor(edit, undefined)
+					) : (
+						<ActionRow
+							label={t("add")}
+							Icon={AddIcon}
+							onChoose={() => setEdit({ base: saved, id: undefined })}
+						/>
+					))}
 			</RowList>
 			{!readOnly &&
 				JSON.stringify(list) !== JSON.stringify(defaultReactions) && (
@@ -82,24 +105,6 @@ export function ReactionSettings({ held, readOnly }: Settings) {
 					onClose={() => setReset(false)}
 					onConfirm={(ctx) => write(defaultReactions, ctx)}
 				/>
-			)}
-			{!readOnly && edit && (
-				<RowSheet
-					Icon={HowToVoteIcon}
-					title={t(edit.item ? "edit" : "add")}
-					line={null}
-					onClose={() => setEdit(undefined)}
-				>
-					{({ close }) => (
-						<Editor
-							item={edit.item}
-							list={list}
-							stale={saved !== edit.base}
-							save={write}
-							close={close}
-						/>
-					)}
-				</RowSheet>
 			)}
 		</Stack>
 	);
@@ -188,21 +193,37 @@ function Editor({
 					onSubmit={() => void commit(false)}
 				/>
 				{others.length > 0 && (
-					<PickRow
-						presentation="dropdown"
+					<ValueRow
 						label={t("position")}
-						options={Array.from({ length: others.length + 1 }, (_, i) => ({
-							value: String(i),
-							label: String(i + 1),
-						}))}
-						value={String(position)}
-						onPick={(value) => setPosition(Number(value))}
+						control={
+							<span className={styles["move"]}>
+								{t("place", position + 1, others.length + 1)}
+								<IconButton
+									aria-label={t("earlier")}
+									title={t("earlier")}
+									hierarchy="tertiary"
+									disabled={position === 0}
+									onClick={() => setPosition(position - 1)}
+								>
+									<ArrowUpwardIcon />
+								</IconButton>
+								<IconButton
+									aria-label={t("laterPlace")}
+									title={t("laterPlace")}
+									hierarchy="tertiary"
+									disabled={position === others.length}
+									onClick={() => setPosition(position + 1)}
+								>
+									<ArrowDownwardIcon />
+								</IconButton>
+							</span>
+						}
 					/>
 				)}
 			</RowList>
 			<RowList>
 				<SwitchRow
-					label={t("now")}
+					label={t("startTurn")}
 					description={t("immediate")}
 					checked={start}
 					onChange={setStart}
@@ -219,6 +240,7 @@ function Editor({
 					}
 					onChoose={() => void commit(false)}
 				/>
+				<ActionRow Icon={CloseIcon} label={t("cancel")} onChoose={close} />
 				{item && (
 					<ActionRow
 						danger

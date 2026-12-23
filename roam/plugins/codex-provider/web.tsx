@@ -49,10 +49,16 @@ import type {
 import { CustomRoutesKind, OpenAIResponsesKind } from "./contract.ts";
 import type { CacheDiagnostics } from "./diagnostics/contract.ts";
 import { dashboardPane } from "./dashboard.tsx";
-import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	composerPart,
+	SessionParts,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { CodexUsageLine } from "./quota/footer.tsx";
 import { QuotaSettings } from "./quota/web.tsx";
 import { logPane } from "./diagnostics/web.tsx";
-import { persistentControl } from "./persistent/web.tsx";
+import { persistentControl } from "./shared/roam-persistent/web.tsx";
+import { persistent } from "./persistent/contract.ts";
+import { openaiResponsesPlugin } from "./plugin.ts";
 import { messages } from "./messages.ts";
 import {
 	FLOW,
@@ -61,8 +67,19 @@ import {
 	ResponsesMake,
 } from "./sign-in.tsx";
 
-export default defineFacet((_host, self) => {
-	persistentControl(self);
+export default defineFacet((host, self) => {
+	persistentControl(host, self, openaiResponsesPlugin, persistent);
+	composerPart(self, {
+		slot: "below",
+		part: openaiResponsesPlugin.id("usage"),
+		component: ({ where }) =>
+			where.session && where.conversation ? (
+				<CodexUsageLine
+					session={where.session}
+					conversation={where.conversation}
+				/>
+			) : null,
+	});
 	self.contribute(SessionParts, [dashboardPane, logPane]);
 	thingPage(self, OpenAIResponsesKind, {
 		title: messages.message("kindTitle"),

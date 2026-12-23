@@ -5,7 +5,7 @@ import {
 	Translations,
 } from "@earendil-works/pi-roam/v1";
 import {
-	CheckIcon,
+	ArrowUpwardIcon,
 	Components,
 	componentOf,
 	ErrorLine,
@@ -47,7 +47,7 @@ const webMessages = reactionsPlugin.messages(
 			picker: "React to this reply",
 			change: (label: string) => "Change reaction: " + label,
 			remove: (label: string) => "Remove " + label,
-			start: (label: string) => label + " (start a turn)",
+			start: (label: string) => label + ", sent right away",
 			failed:
 				"Could not change the reaction. Wait for Pi to finish and try again.",
 			noReply: "No finished reply to react to.",
@@ -74,7 +74,14 @@ export default defineFacet((host, self) => {
 		configuration: true,
 		settings: { component: ReactionSettings },
 	});
-	entryRenderer(self, ImmediateReaction, ({ entry }) => entry.data.content);
+	// The agent reads the full sentence. People see what they pressed.
+	entryRenderer(
+		self,
+		ImmediateReaction,
+		({ entry }) =>
+			entry.data.shown ??
+			entry.data.content.slice(entry.data.content.lastIndexOf(": ") + 2),
+	);
 	entryRenderer(self, ReactionDelivery, () => null);
 	composerPart(self, {
 		slot: "below",
@@ -233,8 +240,10 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 	const { t } = useMessages(webMessages);
 	const selected = source.reactions.find((item) => item.id === reply.reaction);
 	const label = selected ? t("change", selected.label) : t("picker");
+	const now = source.reactions.filter((item) => item.startTurn);
+	const passive = source.reactions.filter((item) => !item.startTurn);
 	return (
-		<Menu.Root>
+		<Menu.Root orientation="horizontal">
 			<Menu.Trigger
 				render={
 					<IconButton
@@ -249,23 +258,37 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={4}>
-					<Menu.Popup aria-label={label}>
-						{source.reactions.map((item) => (
-							<Menu.Item
-								key={item.id}
-								icon={<span aria-hidden>{item.icon}</span>}
-								endAdornment={item === selected ? <CheckIcon /> : undefined}
-								onClick={() => source.toggle(reply.replyId, item.id)}
-							>
-								<span className={styles["label"]}>
-									{item === selected
-										? t("remove", item.label)
-										: item.startTurn
-											? t("start", item.label)
-											: item.label}
-								</span>
-							</Menu.Item>
-						))}
+					<Menu.Popup aria-label={label} className={styles["picker"]}>
+						{[passive, now].map(
+							(group, i) =>
+								group.length > 0 && (
+									<div key={i} role="group" className={styles["group"]}>
+										{group.map((item) => {
+											const name =
+												item === selected
+													? t("remove", item.label)
+													: item.startTurn
+														? t("start", item.label)
+														: item.label;
+											return (
+												<Menu.Item
+													key={item.id}
+													aria-label={name}
+													title={name}
+													className={styles["reaction"]}
+													data-selected={item === selected}
+													onClick={() => source.toggle(reply.replyId, item.id)}
+												>
+													<span aria-hidden>{item.icon}</span>
+													{item.startTurn && (
+														<ArrowUpwardIcon className={styles["sends"]} />
+													)}
+												</Menu.Item>
+											);
+										})}
+									</div>
+								),
+						)}
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>

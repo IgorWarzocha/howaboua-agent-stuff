@@ -114,7 +114,8 @@ export function bindingStatus(
 			const entry = await conv.commit(
 				(tx) =>
 					tx.appendEntry(BindingStatusEntry, conv.id, {
-						data: { title },
+						// Only commands are news to people. The rest is for the agent.
+						data: { title: inventory ? "Commands still running" : title },
 						model: [message],
 					}),
 				context,

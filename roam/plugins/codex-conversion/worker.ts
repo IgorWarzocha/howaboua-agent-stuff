@@ -55,6 +55,8 @@ import {
 } from "./shared/tool-copy.ts";
 import { recoverExecCalls, replayableExecCalls } from "./shared/exec-call.ts";
 import { cellGuidelines } from "./shared/execution-copy.ts";
+import { PccPersistent } from "./shared/roam-persistent/contract.ts";
+import { createPersistent } from "./shared/roam-persistent/worker.ts";
 import {
 	AUTO_REASONING_TARGET_LEVELS,
 	createAutoReasoningController,
@@ -75,6 +77,7 @@ import {
 	type ModelScopeMode,
 } from "./model-scope.ts";
 import { ExecutePatchError, type PatchOutcome } from "./patch/patch-outcome.ts";
+import { persistent } from "./persistent.ts";
 import { pccPlugin } from "./plugin.ts";
 import { PccShellChecks, type ShellCheck } from "./shell-check.ts";
 import {
@@ -308,6 +311,33 @@ export default defineFacet((host, self) => {
 			activeConfig.modelOverrides,
 		);
 	}
+	let inUse = false;
+	let ownPersistent = (_owned: boolean) => {};
+	const persistentMode = createPersistent(host, {
+		contract: persistent,
+		offers: ({ provider, model }) =>
+			inUse &&
+			isModelInScope(
+				{ provider, providerType: getProviderType(provider), id: model },
+				activeConfig.modelScope,
+				activeConfig.modelOverrides,
+			),
+		runs: (agent, model) => inUse && inScope(agent, model?.api),
+	});
+	host.serve(PccPersistent, {
+		compose: (table) => table.some(({ value }) => value === true),
+	});
+	contribute(host, pccPlugin.id("persistent-owner"), (part) => {
+		const owned = part.writable<true | undefined>(undefined);
+		part.contribute(PccPersistent, owned);
+		ownPersistent = (next) => owned.set(next || undefined);
+		ownPersistent(inUse);
+	});
+	function setInUse(next: boolean) {
+		if (inUse === next) return;
+		inUse = next;
+		ownPersistent(next);
+	}
 	function controls() {
 		return mode === "psychoscript-notebook"
 			? ["exec", "wait", "notebook"]
@@ -371,6 +401,7 @@ export default defineFacet((host, self) => {
 	});
 
 	self.contribute(HarnessPlugins, [
+		persistentMode.extension(() => true),
 		defineExtension({
 			name: pccPlugin.id("hooks"),
 			tasks: [psychoscript.deliverShellExit],
@@ -598,6 +629,7 @@ export default defineFacet((host, self) => {
 		thingHarness(object, PccSettingsKind, (things) => {
 			const nearest = things.at(-1);
 			const use = nearest ? withTicks(nearest.ref, "use") : undefined;
+			setInUse(!!use);
 			if (!use) {
 				compactStyle = undefined;
 				void psychoscript.stop();
@@ -647,6 +679,7 @@ export default defineFacet((host, self) => {
 				againWhen([use.executionMode], (v) => v),
 				againWhen([use.allowShell], (v) => v),
 				againWhen([use.toolExposure], (v) => v),
+				persistentMode.again,
 			);
 
 			const tools: HarnessTool[] = [];
@@ -736,7 +769,7 @@ export default defineFacet((host, self) => {
 					},
 				}),
 			);
-			tools.push(viewMediaTool);
+			tools.push(viewMediaTool, ...persistentMode.tools());
 
 			if (executionMode === "psychoscript-code") {
 				tools.push(...psychoscript.codeTools());

@@ -14,7 +14,7 @@ import {
 	MAX_SLEEP_SECONDS,
 	SLEEP_DESCRIPTION,
 	SLEEP_RANGE_ERROR,
-} from "../shared/sleep-contract.ts";
+} from "../shared/persistent/sleep-contract.ts";
 
 const parameters = obj({
 	seconds: int({ minimum: 1, maximum: MAX_SLEEP_SECONDS }),

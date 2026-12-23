@@ -5,7 +5,6 @@ import { pccPlugin } from "./plugin.ts";
 export const messages = pccPlugin.messages({
 	en: {
 		kindTitle: "PCC",
-		timeNotice: (time: string) => "Time reminder · " + time + " UTC",
 		ranCell: "Ran a cell",
 		ranCells: (count: number, place: "first" | "later") =>
 			(place === "first" ? "Ran " : "ran ") +
@@ -23,6 +22,7 @@ export const messages = pccPlugin.messages({
 		waiting: "Waiting for code cell",
 		stopCell: "Requested a stop for the code cell",
 		stoppingCell: "Stopping code cell",
+		back: "Back",
 		notebook: "Notebook",
 		notebookUnavailable: "Notebook unavailable",
 		noNotebook: "No notebook yet",

@@ -55,6 +55,7 @@ export function Shortcut({
 				control={
 					<Button
 						density="compact"
+						hierarchy="tertiary"
 						aria-pressed={recording}
 						onBlur={() => setRecording(false)}
 						onClick={(event) => {

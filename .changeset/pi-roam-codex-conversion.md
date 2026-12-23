@@ -18,3 +18,6 @@
 - When a model sends several cells in one turn, they run one after another instead of failing with “Notebook is busy or closed”.
 - Cells run when a model names the source `input` or sends it without JSON, instead of failing. A chat with a broken call in its history keeps working on every model.
 - OpenAI models that support it now write cells as plain source instead of escaped JSON.
+- Pick **Persistent** from the thinking level menu on any model PCC covers. The agent keeps working until the goal is done and can sleep while it waits. On GPT-6.3 Astra with Howaboua Codex it uses Codex’s own Persistent effort.
+- Chats start without rows about bindings or the time. Commands that are still running stay visible.
+- The Plugins page has a Back button to the chat you came from.

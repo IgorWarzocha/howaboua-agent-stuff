@@ -8,17 +8,6 @@ export const messages = openaiResponsesPlugin.messages({
 		...quotaEnglish,
 		dashboard: "Codex dashboard",
 		logTitle: "Codex log",
-		persistent: "Persistent",
-		persistentOn: "Persistent mode on",
-		persistentOff: "Persistent mode off",
-		persistentStarted: (deadline: string) =>
-			"Persistent mode on · Deadline " + deadline,
-		persistentDeadline: (deadline: string) =>
-			"Persistent deadline · " + deadline,
-		persistentTime: (time: string) => "Persistent · " + time + " UTC",
-		persistentPaused: "Persistent paused",
-		persistentFailed:
-			"Could not change Persistent mode. Stop the turn and select GPT-6.3 Astra on Codex.",
 		manageUsage: "Manage quota and resets",
 		diagnostics: "Codex diagnostics",
 		downloadDiagnostics: "Download Codex diagnostics",

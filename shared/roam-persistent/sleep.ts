@@ -5,7 +5,7 @@ import {
 	MAX_SLEEP_SECONDS,
 	SLEEP_DESCRIPTION,
 	SLEEP_RANGE_ERROR,
-} from "../shared/sleep-contract.ts";
+} from "../persistent/sleep-contract.ts";
 
 export function persistentSleep(
 	active: () => boolean,

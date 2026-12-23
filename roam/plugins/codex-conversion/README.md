@@ -9,6 +9,7 @@ PCC adds Code Mode and Notebook to Pi Roam. Pick an execution mode in Settings o
 - `change_reasoning`: on supported models, the agent can raise reasoning effort during a turn. PCC restores the initial level afterwards unless you changed it yourself.
 - In-scope models get concise Roam instructions and built-in tool descriptions. **Compact system prompt** switches from plain English to shorthand, even with execution off. In Code and Notebook, recognised Roam and Skills instructions use the same tool names as the cell. User instructions and unrecognised sections stay unchanged.
 - Model scope (`all`, `automatic`, `selected`) and per-model `provider/modelId` overrides.
+- **Persistent**: choose it in the thinking level menu to have the agent keep working until your goal is done. It gets a sleep tool and a 24-hour budget that renews after 12 hours. A final answer still ends the turn.
 - **Current time reminders**: before inference, PCC saves a due UTC timestamp in history and includes it in the request, even without tool calls. Retries reuse the saved timestamp. Compaction resets the interval.
 
 ## Calling Roam tools

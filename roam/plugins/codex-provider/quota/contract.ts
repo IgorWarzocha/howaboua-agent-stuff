@@ -32,6 +32,18 @@ export const quotaEnglish = {
 	quotaUsed: "used",
 	quotaReset: "Resets",
 	quotaMinutes: "min",
+	fiveHours: "5h",
+	weekly: "weekly",
+	quotaLeft: (name: string, left: number, resets?: string) =>
+		name +
+		": " +
+		left +
+		"% left" +
+		(resets === undefined ? "" : ", resets in " + resets),
+	resetCredits: (count: number) =>
+		count === 1 ? "1 reset credit" : count + " reset credits",
+	usageLine: "Usage under the message box",
+	usageLineLine: "Show what is left and when it resets. Only for you.",
 	autoRedeem: "Auto-redeem resets",
 	autoRedeemLine:
 		"While the Roam server is running, redeem each expiring reset credit even if quota remains. Enabling this inside the selected window can spend a credit immediately.",

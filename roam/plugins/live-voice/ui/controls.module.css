@@ -92,10 +92,13 @@
 }
 .bar {
 	flex: none;
-	margin-inline: auto;
+	padding-inline: var(--semantic-dimension-space-gap-small);
+	border-inline-start: var(--semantic-dimension-border-width-small) solid
+		var(--semantic-color-border-secondary);
 }
-.navigation:has(.bar) .space {
-	display: none;
+.foot[data-compact="true"] .bar {
+	border-inline-start: 0;
+	padding-inline: 0;
 }
 .navigation :is(button, a) {
 	flex-shrink: 1;

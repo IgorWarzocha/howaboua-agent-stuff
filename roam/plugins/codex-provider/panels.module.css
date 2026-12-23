@@ -2,15 +2,6 @@
 	min-inline-size: 0;
 	overflow-x: auto;
 }
-.persistentNotice {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-}
-.persistentNotice summary {
-	cursor: pointer;
-}
 .pane {
 	flex: 1 1 0;
 	min-block-size: 0;
@@ -65,4 +56,12 @@
 }
 .line a {
 	color: var(--semantic-color-text-primary);
+}
+.usageLine {
+	inline-size: 100%;
+	text-align: start;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	padding-inline: var(--semantic-dimension-space-padding-small);
 }

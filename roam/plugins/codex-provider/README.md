@@ -63,11 +63,17 @@ The server checks for new credits every 15 minutes and schedules known credits b
 
 ## Persistent mode
 
-Select GPT-6.3 Astra on Codex in the main conversation. Between turns, use **Persistent** in the composer, then send the task. The setting stays with the session. Switching to an unsupported model or route pauses it.
+Select GPT-6.3 Astra on Codex in the main conversation. Between turns, choose **Persistent** in the thinking level menu, then send the task. The menu shows **Persistent** while it’s on. Choose any other level to turn it off. The setting stays with the session. Switching to an unsupported model or route pauses it.
 
 Persistent sets reasoning effort to disabled and gives the agent interruptible sleep and a 24-hour working budget that renews after 12 hours. A final answer still ends the turn. Persistent does not start a background job.
 
-The transcript shows when Persistent starts, stops or renews its deadline. Expand a status row for details. Clock reminders show the current UTC time. Codex receives these notices as developer messages.
+With PCC installed, PCC offers Persistent for every model it covers. On Astra, this plugin still sets the reasoning effort.
+
+The chat shows when Persistent starts, stops or renews its deadline. Expand a row for details. The agent also gets the current UTC time, which the chat leaves out.
+
+## Usage under the message box
+
+With a Codex subscription, the message box shows what’s left of your limits, when they reset and any reset credits. You need permission to manage usage. Turn it off for yourself under **Usage** in the provider’s settings.
 
 ## Codex diagnostics
 

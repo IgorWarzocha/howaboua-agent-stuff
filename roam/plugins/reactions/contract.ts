@@ -123,6 +123,8 @@ export const ReactionSession = reactionsPlugin.remote("session", {
 export const ImmediateReaction = reactionsPlugin.entry<{
 	content: string;
 	selectionIds: string[];
+	/** What people see: the icon and label. Older entries lack it. */
+	shown?: string;
 }>("immediate");
 export const ReactionDelivery = reactionsPlugin.entry<{
 	selectionIds: string[];

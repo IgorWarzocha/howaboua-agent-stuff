@@ -3,7 +3,7 @@ import {
 	RETIRE,
 	RENEW_AFTER_MS,
 	persistentDeadline,
-} from "../shared/persistent-mode.ts";
+} from "../shared/persistent/mode.ts";
 import { randomUUID } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type {
