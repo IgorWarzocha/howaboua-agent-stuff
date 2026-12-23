@@ -348,6 +348,7 @@ export default defineFacet((host, self) => {
 		getProviderType,
 	});
 
+	let mainConversation: ReturnType<typeof conversationId> | undefined;
 	let workerRuntime: () => WorkerRuntime = () => {
 		throw new Error("Execution is not running");
 	};
@@ -395,6 +396,9 @@ export default defineFacet((host, self) => {
 							tagged,
 							compactStyle,
 							catalogue(input)?.references,
+							// Until the session is known, keep the main agent's prompt steady.
+							mainConversation === undefined ||
+								input.conversationId === mainConversation,
 						);
 					},
 				})),
@@ -518,6 +522,12 @@ export default defineFacet((host, self) => {
 				void psychoscript.stop();
 			}
 			currentHarness = next;
+		});
+	});
+
+	contribute(host, pccPlugin.id("session-watch"), (part) => {
+		part.on(part.registry(SessionSettings), ({ value }) => {
+			if (value?.known) mainConversation = conversationId(value.main);
 		});
 	});
 

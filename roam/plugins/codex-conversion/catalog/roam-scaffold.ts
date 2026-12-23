@@ -91,7 +91,12 @@ function identity(value: string, compact: boolean, references: References) {
 	return [base + docs, paths].filter(Boolean).join("\n");
 }
 
-function location(value: string, compact: boolean, references: References) {
+function location(
+	value: string,
+	compact: boolean,
+	references: References,
+	mainAgent: boolean,
+) {
 	const match =
 		/^<where>\nYou are in ([\w-]+ [\da-f-]{36}), in (no workspace: right below the root, which people see as Global|[\w-]+ [\da-f-]{36})\.(?: You may make things here with ([\w]+(?:, [\w]+)*)\.)?\n<\/where>$/.exec(
 			value,
@@ -104,9 +109,19 @@ function location(value: string, compact: boolean, references: References) {
 	const where = parent?.startsWith("no workspace")
 		? "Global (below root, no workspace)"
 		: parent;
+	// Roam asks for this only in the tool's description, which stays out of the prompt.
+	const rename =
+		mainAgent && references?.("pi__things__workspace__rename", "name");
 	return (
 		(compact ? here + " in " + where : "You are in " + here + " in " + where) +
 		"." +
+		(rename
+			? (compact
+					? " First real task or question (not a greeting): before answering, name this session in 2–5 words, once: "
+					: " At the first real task or question, not a greeting, name this session in 2–5 words before you answer. Do it once: ") +
+				rename +
+				"."
+			: "") +
 		(creators?.length
 			? (compact ? " Create here: " : " You can create things here with ") +
 				creators.join(", ") +
@@ -120,10 +135,12 @@ export function tailorSection(
 	value: string,
 	compact: boolean,
 	references: References,
+	mainAgent: boolean,
 ) {
 	let body: string | undefined;
 	if (name === "identity") body = identity(value, compact, references);
-	else if (name === "where") body = location(value, compact, references);
+	else if (name === "where")
+		body = location(value, compact, references, mainAgent);
 	else if (name === "history" && fingerprint(value) === stock.history) {
 		const lookup = references
 			? ["search", "read"]
