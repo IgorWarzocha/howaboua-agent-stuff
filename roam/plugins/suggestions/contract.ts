@@ -23,10 +23,6 @@ export const SuggestionModel = nullable(
 export type SuggestionModel = Static<typeof SuggestionModel>;
 
 export const Instructions = str({ max: 8000 });
-export const DEFAULT_INSTRUCTIONS = `Advance the user's goal with a productive next step.
-Do not echo the conversation or repeat requests, suggestions or completed work.
-Avoid routine requests for commit hashes, summaries or more verification unless they unblock progress.
-Use placeholders for missing details.`;
 
 export const SuggestionsKind = suggestionsPlugin.thing("settings", {
 	version: 1,

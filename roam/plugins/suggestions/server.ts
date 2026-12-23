@@ -1,12 +1,8 @@
 import { bool, defineFacet, obj } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import {
-	DEFAULT_INSTRUCTIONS,
-	Instructions,
-	SuggestionModel,
-	SuggestionsKind,
-} from "./contract.ts";
+import { Instructions, SuggestionModel, SuggestionsKind } from "./contract.ts";
 import { suggestionsPlugin } from "./plugin.ts";
+import { DEFAULT_INSTRUCTIONS } from "./shared/instructions.ts";
 
 const defaults: {
 	enabled: boolean;

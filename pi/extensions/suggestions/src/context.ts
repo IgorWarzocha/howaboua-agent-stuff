@@ -5,6 +5,7 @@ import type {
 	SessionEntry,
 	SessionProjection,
 } from "@earendil-works/pi-coding-agent";
+import { clipTurn, recentTurns, textOf, type Turn } from "./shared/turns.js";
 
 interface NotesProjection {
 	identity(ctx: ExtensionContext): { currentWindowId: string } | undefined;
@@ -15,10 +16,8 @@ interface NotesProjection {
 	projectBranch(entries: readonly SessionEntry[]): SessionEntry[];
 }
 
-interface ConversationTurn {
+interface ConversationTurn extends Turn {
 	key: string;
-	role: "user" | "assistant";
-	text: string;
 }
 
 // Native usage entries advance Pi's leaf without changing the conversation.
@@ -82,23 +81,12 @@ export function conversationSnapshot(
 			if (message.role !== "user" && message.role !== "assistant") continue;
 			if (message.role === "assistant" && message.stopReason !== "stop")
 				continue;
-			const text =
-				typeof message.content === "string"
-					? message.content
-					: message.content
-							.filter((part) => part.type === "text")
-							.map((part) => part.text)
-							.join("\n");
+			const text = textOf(message.content);
 			if (!text.trim()) continue;
 			turns.push({
 				key: `${entry.sourceEntry.id}:${index}:${createHash("sha256").update(text).digest("hex")}`,
 				role: message.role,
-				text:
-					text.length <= 3000
-						? text
-						: message.role === "user"
-							? `${text.slice(0, 3000)} [truncated]`
-							: `[truncated] ${text.slice(-3000)}`,
+				text: clipTurn({ role: message.role, text }),
 			});
 		}
 	}
@@ -130,23 +118,8 @@ export function conversationUpdate(
 	snapshot: ConversationSnapshot,
 	seen: number,
 ): string {
-	let turns = snapshot.turns.slice(seen);
-	if (seen === 0) {
-		turns = turns.slice(-10);
-		let remaining = 16000;
-		turns = turns
-			.reverse()
-			.flatMap((turn) => {
-				if (remaining <= 0) return [];
-				const text =
-					turn.role === "user"
-						? turn.text.slice(0, remaining)
-						: turn.text.slice(-remaining);
-				remaining -= text.length;
-				return [{ ...turn, text }];
-			})
-			.reverse();
-	}
+	const added = snapshot.turns.slice(seen);
+	const turns = seen === 0 ? recentTurns(added) : added;
 	return `${seen === 0 ? "Conversation" : "New conversation turns (previous suggestions were drafts, not sent messages)"}:\n${JSON.stringify(
 		{
 			...(seen === 0 && snapshot.summary

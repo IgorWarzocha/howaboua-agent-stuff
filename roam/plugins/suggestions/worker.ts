@@ -16,6 +16,8 @@ import {
 	AgentDoc,
 	GenerationTask,
 	hook,
+	type Message,
+	ProviderDoc,
 	recordUsage,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -29,8 +31,10 @@ import {
 	SuggestionSession,
 	SuggestionsKind,
 } from "./contract.ts";
-import { writeDraft } from "./draft.ts";
 import { suggestionsPlugin } from "./plugin.ts";
+import { excerptRequest, type LastRequest, repeatRequest } from "./request.ts";
+import { draftOf } from "./shared/draft.ts";
+import { cheapToRepeat, missedCache } from "./shared/replay.ts";
 
 const DRAFT_MS = 30_000;
 
@@ -44,12 +48,17 @@ export default defineFacet((host, self) => {
 	/** Who shows a conversation's draft. Nobody there, nothing written. */
 	const shown = new Map<ConversationKey, Set<(draft: string) => void>>();
 	const writing = new Map<ConversationKey, AbortController>();
+	const sent = new Map<ConversationKey, readonly Message[]>();
+	const answered = new Map<ConversationKey, LastRequest>();
+	/** Conversations whose repeated requests miss the cache. */
+	const uncached = new Set<ConversationKey>();
 	const show = (conversation: ConversationKey, draft: string) => {
 		for (const set of shown.get(conversation) ?? []) set(draft);
 	};
 	const clear = (conversation: ConversationKey) => {
 		writing.get(conversation)?.abort();
 		writing.delete(conversation);
+		answered.delete(conversation);
 		show(conversation, "");
 	};
 
@@ -61,28 +70,33 @@ export default defineFacet((host, self) => {
 
 	const drafting = ({ instructions, model: chosen }: Settings) =>
 		hook(GenerationTask, {
-			beforeRequest: (_request, api) => {
-				clear(conversationKey(api.conversationId));
+			beforeRequest: ({ messages }, api) => {
+				const key = conversationKey(api.conversationId);
+				clear(key);
+				if (shown.has(key)) sent.set(key, messages);
+				else sent.delete(key);
 			},
-			onRunEnd: async (end, api, context) => {
+			afterResponse: (answer, api) => {
+				const key = conversationKey(api.conversationId);
+				const messages = sent.get(key);
+				sent.delete(key);
+				if (messages) answered.set(key, { answer, messages });
+			},
+			onRunEnd: (end, api) => {
 				const { conversationId, models } = api;
 				const key = conversationKey(conversationId);
+				const last = answered.get(key);
 				clear(key);
 				const harness = open;
 				if (
 					end.kind !== "answered" ||
 					end.reason !== "answer" ||
+					!last ||
 					!harness ||
 					harness.closing ||
 					!shown.has(key)
 				)
 					return;
-				const chat = (await api.snapshot(AgentDoc, conversationId, context))
-					?.model;
-				const use =
-					chosen ?? (chat && { provider: chat.provider, model: chat.modelId });
-				const model = use && models.getModel(use.provider, use.model);
-				if (!model) return;
 				const stop = new AbortController();
 				writing.set(key, stop);
 				const signal = AbortSignal.any([
@@ -92,34 +106,47 @@ export default defineFacet((host, self) => {
 				const own = withAbortSignal(signal, BACKGROUND_CONTEXT);
 				// The run ends without waiting for it.
 				void (async () => {
-					const conversation = await harness.durable.conversation(
-						conversationId,
-						own,
+					const chat = (await api.snapshot(AgentDoc, conversationId, own))
+						?.model;
+					const use =
+						chosen ??
+						(chat && { provider: chat.provider, model: chat.modelId });
+					const model = use && models.getModel(use.provider, use.model);
+					if (!model) return;
+					const repeat =
+						use.provider === chat?.provider &&
+						use.model === chat.modelId &&
+						use.model === last.answer.model &&
+						!uncached.has(key) &&
+						cheapToRepeat(last.answer.usage);
+					const { messages, options } = repeat
+						? repeatRequest(
+								last,
+								instructions,
+								model,
+								(await api.snapshot(ProviderDoc, conversationId, own))
+									?.sessionId,
+							)
+						: excerptRequest(last, instructions);
+					const reply = await models.completeSimple(
+						model,
+						{ messages },
+						{ ...options, signal },
 					);
-					if (!conversation) return;
-					const { contributions } = await conversation.context(own);
-					const draft = await writeDraft(
-						contributions.flat(),
-						instructions,
-						async (input) => {
-							const reply = await models.completeSimple(model, input, {
-								signal,
-							});
-							await conversation.commit(
-								(tx) =>
-									recordUsage(
-										tx,
-										conversationId,
-										"models",
-										`${use.provider}/${use.model}`,
-										reply.usage,
-									),
-								BACKGROUND_CONTEXT,
-							);
-							return reply;
-						},
+					if (repeat && missedCache(reply.usage)) uncached.add(key);
+					await harness.durable.commit(
+						(tx) =>
+							recordUsage(
+								tx,
+								conversationId,
+								"models",
+								`${use.provider}/${use.model}`,
+								reply.usage,
+							),
+						BACKGROUND_CONTEXT,
 					);
-					if (writing.get(key) === stop) show(key, draft);
+					if (reply.stopReason === "error") throw new Error(reply.errorMessage);
+					if (writing.get(key) === stop) show(key, draftOf(reply));
 				})()
 					.catch((error: unknown) => {
 						if (!signal.aborted)

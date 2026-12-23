@@ -16,6 +16,7 @@ const paired = [
 	"mcp",
 	"reactions",
 	"subdir-agents",
+	"suggestions",
 ];
 
 /** PCC files a Roam plugin can ask for by argument, for registries they both use. */

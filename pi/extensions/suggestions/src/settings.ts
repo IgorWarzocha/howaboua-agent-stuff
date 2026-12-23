@@ -146,8 +146,8 @@ export async function showSettings(
 				"Suggestions\nSuggestions use the selected model's quota and may incur API charges.",
 				[
 					`On/Off: ${config.enabled ? "On" : "Off"}`,
-					`Model: ${config.model ? `${config.model.provider}/${config.model.id}` : "Not chosen"}`,
-					`Reasoning: ${config.model?.reasoning ?? "Choose a model first"}`,
+					`Model: ${config.model ? `${config.model.provider}/${config.model.id}` : "Chat model"}`,
+					`Reasoning: ${config.model?.reasoning ?? "Same as the chat"}`,
 					`Use chat model as fallback: ${config.useChatModelAsFallback ? "On" : "Off"}`,
 					"Instructions",
 					"Done",
@@ -175,7 +175,8 @@ export async function showSettings(
 								(entry) =>
 									entry.provider === chosen.provider && entry.id === chosen.id,
 							);
-					if (!available && !(chosen && config.useChatModelAsFallback))
+					if (!chosen) next = { ...config, enabled: true };
+					else if (!available && !config.useChatModelAsFallback)
 						model = await chooseModel();
 					else if (
 						available &&
@@ -207,11 +208,25 @@ export async function showSettings(
 					onChange(config);
 				}
 			} else if (selection.startsWith("Model:")) {
-				const model = await chooseModel();
-				if (model) next = { ...config, model };
+				const choice = await ui.select(
+					"Suggestion model\nThe chat model rereads the chat from its provider's cache where it can. Another model sees only recent messages.",
+					["Chat model", "Another model…"],
+					options,
+				);
+				if (!current()) return;
+				if (choice === "Chat model") {
+					const { model: _chosen, ...rest } = config;
+					next = rest;
+				} else if (choice) {
+					const model = await chooseModel();
+					if (model) next = { ...config, model };
+				}
 			} else if (selection.startsWith("Reasoning:")) {
 				if (!config.model)
-					ui.notify("Choose a suggestion model first.", "info");
+					ui.notify(
+						"The chat model keeps the chat's reasoning. Choose another model to set its own.",
+						"info",
+					);
 				else {
 					const reasoning = await chooseReasoning(config.model);
 					if (reasoning !== undefined)

@@ -13,6 +13,7 @@ import {
 	type SuggestionEditorHandle,
 } from "./src/editor.js";
 import { Predictions } from "./src/prediction.js";
+import { LastRequest } from "./src/replay.js";
 import { showSettings } from "./src/settings.js";
 
 export default function suggestions(pi: ExtensionAPI): void {
@@ -26,6 +27,7 @@ export default function suggestions(pi: ExtensionAPI): void {
 	let reportedFailure = false;
 	let fallbackModel: string | undefined;
 	const predictions = new Predictions();
+	const last = new LastRequest();
 
 	function cancel(): void {
 		generation++;
@@ -38,6 +40,7 @@ export default function suggestions(pi: ExtensionAPI): void {
 
 	function reset(): void {
 		cancel();
+		last.clear();
 		predictions.reset();
 		fallbackModel = undefined;
 	}
@@ -86,6 +89,14 @@ export default function suggestions(pi: ExtensionAPI): void {
 		// Install once. Other extensions may compose this factory on later starts.
 		editor ??= attachSuggestionEditor(ctx, cancel);
 	});
+	pi.on("context_with_system", ({ messages }) => {
+		if (config.enabled) last.request(messages);
+		return undefined;
+	});
+	pi.on("message_end", ({ message }) => {
+		if (message.role === "assistant") last.response(message);
+		return undefined;
+	});
 	pi.on("before_agent_start", () => {
 		cancel();
 	});
@@ -133,7 +144,7 @@ export default function suggestions(pi: ExtensionAPI): void {
 			reset();
 			return;
 		}
-		if (event.aborted || !config.enabled || !config.model || !editor) return;
+		if (event.aborted || !config.enabled || !editor) return;
 		const selection = config.model;
 		const epoch = generation;
 		const manager = ctx.sessionManager;
@@ -174,6 +185,7 @@ export default function suggestions(pi: ExtensionAPI): void {
 					ctx,
 					selection,
 					context,
+					last,
 					signal,
 					({ api, provider, model, responseModel, usage }) => {
 						// A cancelled or discarded draft can still have used tokens.

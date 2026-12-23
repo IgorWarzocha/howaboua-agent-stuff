@@ -9,7 +9,8 @@ export const messages = suggestionsPlugin.messages({
 		enabledNote:
 			"Shows a draft under the message box after a reply. Uses the model's quota.",
 		model: "Suggestion model",
-		modelNote: "Reads recent messages and replies, not tool results.",
+		modelNote:
+			"The conversation's model rereads it from its cache. Another model sees only recent messages.",
 		sessionModel: "The conversation's model",
 		modelsUnavailable: "Can't list the models here.",
 		instructions: "Instructions",

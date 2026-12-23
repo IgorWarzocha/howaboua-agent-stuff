@@ -29,6 +29,7 @@ vault/
 /pi/extensions/mcp/src/shared/
 /pi/extensions/reactions/src/shared/
 /pi/extensions/subdir-agents/src/shared/
+/pi/extensions/suggestions/src/shared/
 /pi/extensions/codex-wire/src/shared/
 /mcp/comms/core/src/shared/
 .claude/settings.local.json

@@ -10,10 +10,10 @@ import {
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { readInstructions, type SuggestionConfig } from "./config.js";
 import { type ConversationSnapshot, conversationUpdate } from "./context.js";
+import type { LastRequest } from "./replay.js";
 import { cleanupSessionResources } from "./session-resources.js";
-
-const instruction =
-	"Return only one concise draft of the user's next request to the assistant.";
+import { draftOf } from "./shared/draft.js";
+import { draftInstructions } from "./shared/instructions.js";
 
 interface PredictionSession {
 	id: string;
@@ -55,8 +55,9 @@ export class Predictions {
 
 	async predict(
 		ctx: ExtensionContext,
-		selection: NonNullable<SuggestionConfig["model"]>,
+		selection: SuggestionConfig["model"],
 		snapshot: ConversationSnapshot,
+		last: LastRequest,
 		signal: AbortSignal,
 		onUsage: (message: AssistantMessage) => void,
 		useChatModelAsFallback = false,
@@ -66,6 +67,33 @@ export class Predictions {
 		const instructions = readInstructions().trim();
 		if (this.session && this.session.instructions !== instructions)
 			this.reset();
+		if (
+			!selection ||
+			(ctx.model?.provider === selection.provider &&
+				ctx.model.id === selection.id)
+		) {
+			const reply =
+				ctx.model && (await last.repeat(ctx, ctx.model, instructions, signal));
+			if (reply) {
+				onUsage(reply);
+				if (signal.aborted) return undefined;
+				if (reply.stopReason === "error") throw new RequestFailed();
+				const text = draftOf(reply);
+				return text ? { text, commit: () => {} } : undefined;
+			}
+		}
+		if (!selection) {
+			const chat = this.chatModel(ctx);
+			return this.request(
+				ctx,
+				chat,
+				this.chatReasoning(chat, "low"),
+				snapshot,
+				instructions,
+				signal,
+				onUsage,
+			);
+		}
 		const model = ctx.modelRegistry
 			.getAvailable()
 			.find(
@@ -101,33 +129,15 @@ export class Predictions {
 			throw new Error("The selected suggestion model is unavailable.");
 		}
 		if (signal.aborted) return undefined;
-		const chat = ctx.model;
-		if (!chat)
-			throw new Error(
-				"No current chat model is selected for suggestion fallback. Choose a chat model or change /suggestions.",
-			);
-		if (chat.provider === selection.provider && chat.id === selection.id)
+		if (
+			ctx.model?.provider === selection.provider &&
+			ctx.model.id === selection.id
+		)
 			throw new Error(
 				"The suggestion model is already the current chat model; no fallback retry was made.",
 			);
-		const fallback = ctx.modelRegistry
-			.getAvailable()
-			.find(
-				(entry) => entry.provider === chat.provider && entry.id === chat.id,
-			);
-		if (!fallback)
-			throw new Error(
-				"The current chat model is unavailable for suggestion fallback. Check provider access or change /suggestions.",
-			);
-		const levels = getSupportedThinkingLevels(fallback);
-		// Reasoning-required chat models need their lowest supported level, not off.
-		const reasoning = levels.includes(selection.reasoning)
-			? selection.reasoning
-			: levels[0];
-		if (reasoning === undefined)
-			throw new Error(
-				"The current chat model has no supported reasoning level. Choose another chat model or change /suggestions.",
-			);
+		const fallback = this.chatModel(ctx);
+		const reasoning = this.chatReasoning(fallback, selection.reasoning);
 		onFallback(fallback);
 		return this.request(
 			ctx,
@@ -138,6 +148,38 @@ export class Predictions {
 			signal,
 			onUsage,
 		);
+	}
+
+	private chatModel(ctx: ExtensionContext): Model<Api> {
+		const chat = ctx.model;
+		if (!chat)
+			throw new Error(
+				"No current chat model is selected for suggestions. Choose a chat model or change /suggestions.",
+			);
+		const available = ctx.modelRegistry
+			.getAvailable()
+			.find(
+				(entry) => entry.provider === chat.provider && entry.id === chat.id,
+			);
+		if (!available)
+			throw new Error(
+				"The current chat model is unavailable for suggestions. Check provider access or change /suggestions.",
+			);
+		return available;
+	}
+
+	private chatReasoning(
+		model: Model<Api>,
+		wanted: ModelThinkingLevel,
+	): ModelThinkingLevel {
+		const levels = getSupportedThinkingLevels(model);
+		// Reasoning-required chat models need their lowest supported level, not off.
+		const reasoning = levels.includes(wanted) ? wanted : levels[0];
+		if (reasoning === undefined)
+			throw new Error(
+				"The current chat model has no supported reasoning level. Choose another chat model or change /suggestions.",
+			);
+		return reasoning;
 	}
 
 	private async request(
@@ -178,9 +220,7 @@ export class Predictions {
 						.streamSimple(
 							model,
 							{
-								systemPrompt: [instruction, instructions]
-									.filter(Boolean)
-									.join("\n\n"),
+								systemPrompt: draftInstructions(instructions),
 								messages: [...session.messages, update],
 							},
 							{
@@ -203,17 +243,8 @@ export class Predictions {
 			if (reply.stopReason === "error") throw new RequestFailed();
 			if (reply.stopReason === "aborted")
 				throw new Error("The suggestion request did not complete.");
-			if (
-				reply.stopReason !== "stop" ||
-				reply.content.some((part) => part.type === "toolCall")
-			)
-				return undefined;
-			const final = reply.content.findLast(
-				(part) => part.type === "text" && part.text.trim(),
-			);
-			const text =
-				final?.type === "text" ? final.text.trim().replace(/\s+/gu, " ") : "";
-			if (!text || /\p{Cc}/u.test(text)) return undefined;
+			const text = draftOf(reply);
+			if (!text) return undefined;
 			if (this.generation !== generation || this.session !== previous)
 				return undefined;
 			if (session !== previous) {

@@ -9,10 +9,12 @@ import {
 import { dirname, join } from "node:path";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { DEFAULT_INSTRUCTIONS } from "./shared/instructions.js";
 
 export interface SuggestionConfig {
 	enabled: boolean;
 	useChatModelAsFallback?: boolean;
+	/** Absent: the current chat model. */
 	model?: { provider: string; id: string; reasoning: ModelThinkingLevel };
 }
 
@@ -48,11 +50,8 @@ function validateConfig(value: unknown): SuggestionConfig {
 	) {
 		throw new Error("Unknown settings field.");
 	}
-	if (!("model" in value)) {
-		if (value.enabled)
-			throw new Error("Enabled suggestions require a chosen model.");
-		return { enabled: false, useChatModelAsFallback };
-	}
+	if (!("model" in value))
+		return { enabled: value.enabled, useChatModelAsFallback };
 	const model = value.model;
 	if (typeof model !== "object" || model === null || Array.isArray(model)) {
 		throw new Error('"model" must contain provider, id and reasoning.');
@@ -128,13 +127,12 @@ export function readInstructions(): string {
 			)
 				throw error;
 		}
-		const defaults = readFileSync(
-			new URL("./default-instructions.md", import.meta.url),
-			"utf8",
-		);
 		mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
 		try {
-			writeFileSync(path, defaults, { flag: "wx", mode: 0o600 });
+			writeFileSync(path, `${DEFAULT_INSTRUCTIONS}\n`, {
+				flag: "wx",
+				mode: 0o600,
+			});
 		} catch (error) {
 			// Another Pi session may have created it while this one was reading.
 			if (
