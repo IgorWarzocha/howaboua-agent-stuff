@@ -52,7 +52,7 @@ export default defineFacet((host, self) => {
 	let session: SessionId | undefined;
 	let open: OpenHarness | undefined;
 	let servers: readonly HeldServer[] = [];
-	/** The app notes already taken, by server: asked for again only when there are new ones. */
+	/** Each conversation drains its own notes from a server-wide counter. */
 	const taken = new Map<string, number>();
 
 	contribute(host, mcpPlugin.id("pcc-tools"), (part) => {
@@ -78,21 +78,21 @@ export default defineFacet((host, self) => {
 			hooks: [
 				hook(GenerationTask, {
 					async beforeRequest({ messages }, api, context) {
+						const conversation = conversationKey(api.conversationId);
+						const noteKey = (ref: HeldServer["ref"]) =>
+							JSON.stringify([conversation, refKey(ref)]);
 						const telling = servers.filter(
 							({ ref, use }) =>
-								use.appNotes.value !== (taken.get(refKey(ref)) ?? 0),
+								use.appNotes.value !== (taken.get(noteKey(ref)) ?? 0),
 						);
 						if (telling.length === 0 || !open || open.closing || !session)
 							return;
-						const owner = {
-							session,
-							conversation: conversationKey(api.conversationId),
-						};
+						const owner = { session, conversation };
 						const notes: string[] = [];
 						for (const { part, ref, use } of telling) {
 							const count = use.appNotes.value;
 							const said = await use.takeAppNotes({ owner }, context);
-							taken.set(refKey(ref), count);
+							taken.set(noteKey(ref), count);
 							notes.push(
 								...said.map(({ tool, ...note }) =>
 									appContext(part, tool, note),
