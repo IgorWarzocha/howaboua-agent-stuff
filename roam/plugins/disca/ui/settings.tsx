@@ -63,7 +63,7 @@ export function DiscaSettings({
 	const [bad, setBad] = useState(false);
 	const [bots, setBots] = useState(0);
 	const { seen } = useSurroundings(
-		readOnly ? undefined : configure,
+		configure,
 		saved?.bot && (draft ?? stored)?.discord.connection === "own"
 			? String(bots)
 			: undefined,
