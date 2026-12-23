@@ -188,8 +188,8 @@ export function serveFilesStore(host: RoamFacetHost): void {
 							delete draft[id];
 					for (const [id, link] of Object.entries(next)) {
 						const old = draft[id];
-						// Another address is another server: nothing subscribed to there goes on here.
-						const same = old?.url === link.url;
+						// Another address or program is another server: nothing subscribed to there goes on here.
+						const same = old?.url === link.url && old.version === link.version;
 						const subscriptions = same ? old.subscriptions : [];
 						const now = { ...link, subscriptions };
 						if (JSON.stringify(old) !== JSON.stringify(now)) draft[id] = now;
