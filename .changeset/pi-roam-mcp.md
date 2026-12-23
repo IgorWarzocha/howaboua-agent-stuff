@@ -7,4 +7,5 @@
 - Read this Pi's own `mcp.json`, and let agents ask you to sign in to a server.
 - Give a server API keys as headers or environment variables. They are kept encrypted and never sent to another address.
 - Follow device policy: admins can allow or deny servers under `howaboua.mcp.server`.
+- Only the conversation that started a job can wait for or cancel it. Retry undelivered events before removing an ended subscription.
 - Keep tracking accepted jobs when an early status check fails. Older servers can ask questions on consecutive calls without waiting for the previous result to expire. If you stop waiting, the result goes to the conversation.

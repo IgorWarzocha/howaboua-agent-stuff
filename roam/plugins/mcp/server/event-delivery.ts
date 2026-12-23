@@ -164,8 +164,12 @@ class Batches {
 		this.#schedule();
 	}
 
-	done(): Promise<void> {
-		return this.#work;
+	async done(): Promise<void> {
+		await this.#work;
+		// No later event can trigger another flush. If the retry fails, let
+		// the owner keep the subscription at its last saved position.
+		while (!this.#signal.aborted && (this.#waiting.length || this.#missed))
+			await this.#flush();
 	}
 
 	#schedule(): void {
