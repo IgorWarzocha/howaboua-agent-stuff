@@ -1,5 +1,12 @@
 # @howaboua/pi-ask
 
+## 0.0.27
+
+**FIXES**
+
+- Blank questions and duplicate choices are refused instead of silently dropped.
+- The agent knows better when to wait for you and how to hand you a step.
+
 ## 0.0.26
 
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.

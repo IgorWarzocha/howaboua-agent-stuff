@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-codex-provider",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Howaboua Codex / OpenAI Responses model provider plugin for Pi Roam with fast mode tiers, verbosity controls, Responses Lite framing, subagent headers, and cache affinity.",
   "license": "MIT",
   "author": "Howaboua",

@@ -1,5 +1,11 @@
 # @howaboua/pi-skill-chrome-cdp
 
+## 0.0.7
+
+**BREAKING**
+
+- If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+
 ## 0.0.6
 
 - Shortened the `chrome-cdp` trigger description, removed its title preamble, and moved the full CLI command catalog into `references/commands.md` to reduce startup load.

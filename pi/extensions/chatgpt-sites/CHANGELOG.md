@@ -1,5 +1,12 @@
 # @howaboua/pi-chatgpt-sites
 
+## 0.0.12
+
+**FIXES**
+
+- If a save fails after Git pushed the source, Sites tells you which commit was pushed and how to check for a saved version before retrying.
+- Replies that don’t match the request, and redirects, are refused.
+
 ## 0.0.11
 
 - Sites reuses its connection across calls in a Pi session. A failed save no longer triggers a retry that could repeat changes already applied.

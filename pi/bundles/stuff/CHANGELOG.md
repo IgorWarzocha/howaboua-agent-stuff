@@ -1,5 +1,84 @@
 # @howaboua/pi-stuff
 
+## 0.0.130
+
+**BREAKING**
+
+- **@howaboua/pi-cache-hit-predictor**: No longer in this bundle. Install it with `pi install npm:@howaboua/pi-cache-hit-predictor` to keep it.
+- **@howaboua/pi-agent-comms**:
+  - Notes and Board are now on if you never set them. The agent keeps notes, and `/compact` starts a fresh window from them instead of writing a summary. Turn either off in `/notes` or `/board`.
+  - With Notes on, the agent also starts fresh when a task is done and after two hours without you, and shares notes with its subagents. Each has its own switch in `/notes`.
+- **@howaboua/pi-live-voice**:
+  - Codex Live and GPT Live (API) send your request straight to Pi. The task model and task reasoning settings are gone.
+  - Saying goodbye no longer ends those calls. Use Stop. Realtime (API) still hangs up when you say so.
+  - GPT Live (API) has its own voice settings and starts with Gleam and Meridian. The voices you chose for Realtime stay with Realtime.
+  - Grok calls now follow `REALTIME-SYSTEM-PROMPT.md`, like OpenAI and Gemini. `GROK-REALTIME-SYSTEM-PROMPT.md` still adds Grok-only instructions.
+  - The voice assistant now talks about “your agent” instead of Pi. If you changed `REALTIME-SYSTEM-PROMPT.md`, see schema 6 in its changelog.
+- **@howaboua/pi-suggestions**: Suggestions are now on if you never set them, and count towards your model usage. Turn them off in `/suggestions`.
+- **@howaboua/pi-skill-chrome-cdp**: If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+- **@howaboua/pi-skill-code**: If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+- **@howaboua/pi-skill-foundations**: If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+- **@howaboua/pi-skill-harness-and-agent-engineering**: If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+
+**FEATURES**
+
+- **@howaboua/pi-agent-comms**:
+  - `/notes recommended` shows what differs from the recommended Notes and Board settings and applies it if you agree.
+  - In a Board swarm, participants can wake an idle teammate by naming them in a reply to the task thread. Subscriptions alone never start a turn.
+  - The reminder to save notes repeats, for example at 128k, 256k and 384k tokens, instead of appearing once.
+  - Other extensions can switch the models behind your roles without touching `model-roles.json`. `/roles` shows the active mode.
+  - Agent Comms is now part of `@howaboua/pi-extensions` and `@howaboua/pi-stuff`. If you also installed it on its own, only one copy runs.
+- **@howaboua/pi-better-skills-tool**: Add a skill and the agent can read it on its next turn, without reloading Pi.
+- **@howaboua/pi-github-watch**:
+  - Updates reach the agent at its next step instead of after the current turn.
+  - Watch repositories on your own GitHub host with `GH_HOST`.
+- **@howaboua/pi-gpt-switcher**: `/astra` starts with a 272k context window instead of 256k. If you already have a `pi-gpt-switcher.json`, it keeps your value.
+- **@howaboua/pi-live-voice**:
+  - GPT Live (API) uses 1.2 and has 38 voices. **Speech eagerness** gives you more time to finish speaking, or quicker replies.
+  - Codex Live uses GPT-Live 1.2 through your Codex login, with 26 voices. Your voice settings stay in place.
+  - **Live handoff audio** sends Astra your latest spoken turn with the transcript when a call hands Pi a task. Clips last up to five minutes and follow your recording retention. Off at first.
+  - Gemini uses `gemini-live-1` for calls and `gemini-transcribe-live-1` for dictation.
+  - **Smart dictation** cleans up and formats new recordings. **Custom vocabulary** helps Gemini with names and phrases, one per line in `pi-live-voice-vocabulary.txt` in the Pi agent directory. Both are off at first.
+  - OpenAI calls tell you when a context refresh is done, so you don’t have to say hello again.
+- **@howaboua/pi-reactions**: On new installs, **Push** and **Verify** start a turn when Pi is idle. Reactions you already have in `reactions.json` stay as they are.
+- **@howaboua/pi-shepherdr**:
+  - `/swarm <task>` has workers coordinate in one Board thread, where they can wake each other by name. It needs Agent Comms with Board on. `/swarm stop` ends it.
+  - `/swarm` without a task opens the board: read along, filter by member, message a worker or look at its terminal in the Herdr app.
+  - `/mode` switches the models of the session, the defaults, the profiles and your Agent Comms roles together. Define modes in `~/.pi/agent/shepherdr/modes.json`.
+  - Agents can read their own terminal and queue one slash command for the end of the turn.
+  - New installs get fuller `explorer`, `general` and `reviewer` profiles on GPT-6.3 Astra. Profiles you already have stay as they are.
+- **@howaboua/pi-subdir-agents**:
+  - Subdir Agents is now part of `@howaboua/pi-extensions` and `@howaboua/pi-stuff`. If you also installed it on its own, only one copy runs.
+  - Reading a nested `AGENTS.md` also loads the ones in the folders above it.
+- **@howaboua/pi-suggestions**: Suggestions use the current chat model until you choose another. It sees the whole chat and rereads it from the provider’s prompt cache. On Codex this needs Pi Codex Provider.
+- **@howaboua/pi-skill-foundations**: `learn` tightens a skill, prompt or instruction in place after the same snag keeps coming back.
+- **@howaboua/pi-skill-harness-and-agent-engineering**: `pi-roam-management` finds where a Pi Roam setting applies and which tools and instructions reach a session.
+
+**FIXES**
+
+- **@howaboua/pi-agent-comms**:
+  - After a rollover, later instruction changes stay in the conversation instead of rewriting the opening prompt.
+  - Agents share findings in the thread they belong to and keep direct messages for assignments and urgent things.
+  - Sharing and history errors say what to do next.
+- **@howaboua/pi-ask**:
+  - Blank questions and duplicate choices are refused instead of silently dropped.
+  - The agent knows better when to wait for you and how to hand you a step.
+- **@howaboua/pi-better-skills-tool**: Better Skills runs once when both a bundle and its own install load it.
+- **@howaboua/pi-github-watch**:
+  - Edits to the Codex bot’s running review summary no longer alert the agent.
+  - Rate limits and GitHub errors are retried after 1, 2, 4 and 8 minutes. Resuming a paused watch checks right away.
+  - A watch pauses instead of asking for the same page forever.
+- **@howaboua/pi-live-voice**:
+  - `/live-voice server` works again when Pi is installed globally through npm.
+  - An empty request from Codex Live no longer ends the call. The voice assistant asks you to repeat it.
+- **@howaboua/pi-shepherdr**:
+  - Orchestration guidance comes back after a Notes rollover even when Shepherdr loads first.
+  - Errors say when to ask you for help instead of telling the agent to reload.
+- **@howaboua/pi-subdir-agents**:
+  - Files Pi already loaded aren’t sent again, also through symlinks.
+  - Shell comments, option values and redirected output are no longer mistaken for paths.
+- **@howaboua/pi-suggestions**: Codex drafts run in their own thread, so they don’t disturb the chat.
+
 ## 0.0.129
 
 - Bundled updates:

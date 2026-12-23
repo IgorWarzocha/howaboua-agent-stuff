@@ -1,5 +1,15 @@
 # @howaboua/pi-skill-harness-and-agent-engineering
 
+## 0.0.12
+
+**BREAKING**
+
+- If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+
+**FEATURES**
+
+- `pi-roam-management` finds where a Pi Roam setting applies and which tools and instructions reach a session.
+
 ## 0.0.11
 
 - Added cache-miss classification guidance in `prompt-caching` to catch mid-session misses that recover on the next turn and properly separate warranted cold starts from avoidable prefix breaks.

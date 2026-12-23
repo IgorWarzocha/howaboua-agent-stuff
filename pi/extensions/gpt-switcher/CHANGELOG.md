@@ -1,5 +1,11 @@
 # @howaboua/pi-gpt-switcher
 
+## 0.1.11
+
+**FEATURES**
+
+- `/astra` starts with a 272k context window instead of 256k. If you already have a `pi-gpt-switcher.json`, it keeps your value.
+
 ## 0.1.10
 
 - Pi loads precompiled JavaScript instead of transpiling TypeScript at startup.

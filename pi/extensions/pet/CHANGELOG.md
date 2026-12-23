@@ -1,5 +1,11 @@
 # @howaboua/pi-pet
 
+## 0.1.15
+
+**FIXES**
+
+- The agent can list the available reactions.
+
 ## 0.1.14
 
 - Pi now loads precompiled, minified JavaScript from npm instead of transpiling TypeScript at startup.

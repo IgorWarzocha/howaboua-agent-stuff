@@ -1,5 +1,15 @@
 # @howaboua/agent-comms-core
 
+## 0.0.5
+
+**FEATURES**
+
+- `buildSearchSnippets` and `minuteTimestamp` are exported, so clients can match Notes search results and timestamps.
+
+**FIXES**
+
+- Shorter help for thread notifications, note paths and paged results.
+
 ## 0.0.4
 
 - Large Notes and Board archives load pages faster. Notes listings no longer read every note’s contents, and byte counts stay accurate when older clients edit notes.

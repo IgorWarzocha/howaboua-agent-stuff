@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-github-watch",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Persistent GitHub watches on the conversation's machine.",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-codex-guardian",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "Action-bound Codex Guardian approval for Pi, Code Mode and Notebook Mode.",
   "type": "module",
   "license": "MIT",
@@ -42,7 +42,7 @@
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.11.0",
     "@earendil-works/pi-coding-agent": ">=1.11.0",
-    "@howaboua/pi-codex-conversion": ">=5.5.0",
+    "@howaboua/pi-codex-conversion": ">=6.0.0",
     "@earendil-works/pi-tui": ">=1.11.0"
   },
   "peerDependenciesMeta": {
@@ -58,7 +58,7 @@
   "devDependencies": {
     "@earendil-works/pi-ai": "1.11.0",
     "@earendil-works/pi-coding-agent": "1.11.0",
-    "@howaboua/pi-codex-conversion": "5.5.0",
+    "@howaboua/pi-codex-conversion": "6.0.0",
     "@types/node": "26.6.12",
     "@types/proxy-from-env": "1.0.4",
     "@types/ws": "8.18.2",

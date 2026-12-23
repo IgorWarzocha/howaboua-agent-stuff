@@ -1,5 +1,19 @@
 # @howaboua/pi-skills
 
+## 0.0.32
+
+**BREAKING**
+
+- **@howaboua/pi-skill-chrome-cdp**: If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+- **@howaboua/pi-skill-code**: If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+- **@howaboua/pi-skill-foundations**: If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+- **@howaboua/pi-skill-harness-and-agent-engineering**: If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+
+**FEATURES**
+
+- **@howaboua/pi-skill-foundations**: `learn` tightens a skill, prompt or instruction in place after the same snag keeps coming back.
+- **@howaboua/pi-skill-harness-and-agent-engineering**: `pi-roam-management` finds where a Pi Roam setting applies and which tools and instructions reach a session.
+
 ## 0.0.31
 
 - Bundled updates:

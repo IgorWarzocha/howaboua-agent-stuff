@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "howaboua.github-watch",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"title": "GitHub Watch",
 	"description": "Persistent GitHub watches on the conversation's machine.",
 	"icon": "visibility",

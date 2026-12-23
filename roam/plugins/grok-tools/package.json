@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-grok-tools",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Hosted search, browsing and image generation for Grok subscriptions.",
   "license": "MIT",
   "author": "Howaboua",

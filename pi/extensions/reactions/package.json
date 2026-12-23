@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-reactions",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "React to assistant replies in Pi without starting another turn",
   "type": "module",
   "main": "src/index.ts",
@@ -47,12 +47,12 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.11.0",
     "@earendil-works/pi-tui": "1.11.0",
-    "@howaboua/pi-codex-conversion": "5.5.0"
+    "@howaboua/pi-codex-conversion": "6.0.0"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=1.11.0",
     "@earendil-works/pi-tui": ">=1.11.0",
-    "@howaboua/pi-codex-conversion": ">=5.5.0"
+    "@howaboua/pi-codex-conversion": ">=6.0.0"
   },
   "peerDependenciesMeta": {
     "@howaboua/pi-codex-conversion": {

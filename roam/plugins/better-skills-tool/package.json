@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-better-skills-tool",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Progressive, hierarchical skill discovery via an on-demand tool for Pi Roam.",
   "license": "MIT",
   "author": "Howaboua",
