@@ -30,6 +30,7 @@ Scripts can use whatever the agent can, such as MCP servers, web search and the 
 
 - **Stay quiet.** Nothing shows up in the conversation.
 - **Post.** Its message appears in the conversation. No model is involved.
+- **Finish.** "Tell me when this PR is merged" stops by itself once it has told you.
 - **Start the agent**, for things that need a judgement. That costs a turn. The panel shows how much.
 
 A script remembers what it told you before. What is already there when you set it up counts as seen.
@@ -38,7 +39,7 @@ If a run fails, it tries again after five minutes. If that fails too, the routin
 
 ## When
 
-Ask in your own words. The agent sets one of these: every so many minutes, hours or days (5 minutes at least with a script, 15 without), daily, on weekdays or on chosen days at a time, or once. Times follow the time zone you name, otherwise the one of the machine Roam runs on, also when the clocks change.
+Ask in your own words. The agent sets one of these: every so many minutes, hours or days (5 minutes at least with a script, 15 without), daily, on weekdays or on chosen days at a time, or once, also "in 10 minutes". Times follow the time zone you name, otherwise the one of the machine Roam runs on, also when the clocks change.
 
 If Roam was off at the time, a routine runs once when it is back.
 

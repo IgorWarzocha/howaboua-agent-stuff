@@ -11,6 +11,8 @@ export type ScriptRun = {
 	readonly ending: Ending;
 	/** What the script keeps for its next run, as JSON text. Absent: it keeps what it had. */
 	readonly memory?: string;
+	/** It has nothing left to do and never runs again. */
+	readonly done?: boolean;
 };
 
 const MARK = "routine-result:";
@@ -49,12 +51,17 @@ export function readRun(output: string, isError: boolean): ScriptRun {
 		return failed("The script returned too much");
 	}
 	if (typeof result !== "object" || result === null || Array.isArray(result))
-		return failed("The script has to return { post, wake, memory } or nothing");
-	const { post, wake, memory } = result as Record<string, unknown>;
+		return failed(
+			"The script has to return { post, wake, memory, done } or nothing",
+		);
+	const { post, wake, memory, done } = result as Record<string, unknown>;
 	const text = memory === undefined ? undefined : JSON.stringify(memory);
 	if (text && text.length > MAX_MEMORY)
 		return failed("memory is over 64 KB. Keep ids or dates, not whole pages");
-	const kept = text === undefined ? {} : { memory: text };
+	const kept = {
+		...(text === undefined ? {} : { memory: text }),
+		...(done === true ? { done } : {}),
+	};
 	for (const [kind, said] of [
 		["wake", wake],
 		["post", post],

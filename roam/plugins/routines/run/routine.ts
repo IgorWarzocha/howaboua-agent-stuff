@@ -26,8 +26,11 @@ export async function runRoutine(
 	const task = [prompt, checked.text && found(checked.text)]
 		.filter(Boolean)
 		.join("\n\n");
-	const { memory } = checked;
-	const kept = memory === undefined ? {} : { memory };
+	const { memory, done } = checked;
+	const kept = {
+		...(memory === undefined ? {} : { memory }),
+		...(done ? { done } : {}),
+	};
 	if (job.inChat) {
 		await open.submit(
 			main,
@@ -58,7 +61,7 @@ async function check(
 		{ script, memory, tool, conversation },
 		context,
 	);
-	const { ending, memory: next } = run;
+	const { ending, memory: next, done } = run;
 	const text =
 		ending.kind === "quiet"
 			? ""
@@ -69,5 +72,6 @@ async function check(
 		ending: ending.kind,
 		text,
 		...(next === undefined ? {} : { memory: next }),
+		...(done ? { done } : {}),
 	};
 }

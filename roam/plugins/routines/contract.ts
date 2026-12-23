@@ -152,6 +152,8 @@ export const Outcome = obj({
 	text: str(),
 	memory: opt(str()),
 	cost: opt(num()),
+	/** It never runs again. */
+	done: opt(bool()),
 });
 export type Outcome = Static<typeof Outcome>;
 

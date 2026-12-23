@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { OwnRoutines, type Routine, RoutinesKind } from "./contract.ts";
 import type { runInSession } from "./run/in-session.ts";
-import { parseSchedule } from "./schedule.ts";
+import { parseSchedule, settle } from "./schedule.ts";
 import {
 	IN_CHAT,
 	LIST,
@@ -95,9 +95,10 @@ type Given = {
 
 /** Checks what the agent wrote and runs the script once. A routine without one has nothing to try. */
 async function tried(given: Given, runNow: RunNow, context: Context) {
-	const { name, schedule, script = "", prompt = "" } = given;
+	const { name, script = "", prompt = "" } = given;
 	const { in_chat: inChat = false, suggest: why = "" } = given;
 	const zone = given.zone ?? Temporal.Now.timeZoneId();
+	const schedule = settle(given.schedule, zone, Date.now());
 	const when = parseSchedule(schedule, zone);
 	if (!script && !prompt) throw new Error("script, prompt or both required");
 	if (!script && when.kind === "every" && when.ms < WORDS_ONLY_MS)
@@ -137,6 +138,10 @@ async function tried(given: Given, runNow: RunNow, context: Context) {
 	if (ending.kind === "failed")
 		throw new Error(`Not saved, script failed:\n${ending.error}`);
 	const text = ending.kind === "quiet" ? "" : ending.text;
+	if (run.done && when.kind !== "once")
+		throw new Error(
+			`Not saved, the script is already done on its first run:\n${text || "nothing to report"}`,
+		);
 	const said = { at: now(), ending: ending.kind, text };
 	return {
 		draft: {

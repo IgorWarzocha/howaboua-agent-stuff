@@ -1,7 +1,7 @@
 // When a routine runs, as people and agents write it. Times of day are in the routine's own time zone.
 
 export const EXAMPLES =
-	"every 30m | every 2h | every 1d | daily 09:00 | weekdays 09:00 | mon,thu 17:30 | at 2027-01-05T09:00";
+	"every 30m | every 2h | every 1d | daily 09:00 | weekdays 09:00 | mon,thu 17:30 | in 10m | at 2027-01-05T09:00";
 
 const MINUTE = 60_000;
 const SHORTEST = 5 * MINUTE;
@@ -17,6 +17,19 @@ export type Schedule =
 			readonly time: string;
 	  }
 	| { readonly kind: "once"; readonly at: number };
+
+/** "in 10m" as the moment it means, so it stays the same however often it is read. */
+export function settle(text: string, zone: string, now: number) {
+	const ahead = /^in (\d+) ?(m|h|d|minutes?|hours?|days?)$/.exec(
+		text.trim().toLowerCase(),
+	);
+	if (!ahead?.[2]) return text;
+	const unit = UNITS[ahead[2].charAt(0) as keyof typeof UNITS];
+	const at = Temporal.Instant.fromEpochMilliseconds(
+		now + Number(ahead[1]) * unit,
+	);
+	return `at ${at.toZonedDateTimeISO(zone).toPlainDateTime().toString({ smallestUnit: "second" })}`;
+}
 
 export function parseSchedule(text: string, zone: string): Schedule {
 	try {

@@ -127,10 +127,12 @@ export function serveStore(host: RoamFacetHost) {
 				}
 				const rest = restOf(row.rest);
 				const at = epochNow();
-				const { ending, text, memory, cost } = outcome;
+				const { ending, text, memory, cost, done } = outcome;
 				const failed = ending === "failed";
 				const failures = failed ? row.failures + 1 : 0;
-				const next = following(rest, row.anchor, at);
+				// Run by hand after it was done: it stays done.
+				const over = done || row.nextAt === NEVER;
+				const next = over ? NEVER : following(rest, row.anchor, at);
 				const retry = epochOf(at + RETRY_MS);
 				// Saved again meanwhile: that already set what comes next.
 				const same = row.nextAt === before.nextAt;
@@ -144,7 +146,7 @@ export function serveStore(host: RoamFacetHost) {
 						...(same
 							? {
 									nextAt:
-										failures === 1 && (next === NEVER || next > retry)
+										failures === 1 && !over && (next === NEVER || next > retry)
 											? retry
 											: next,
 								}
