@@ -9,7 +9,6 @@ export const messages = discaPlugin.messages({
 		requestTitle: "Connect to Discord",
 		requestLine: (name: string) => `Connect ${name} to Discord`,
 		requestDenied: "Only an admin of this project can connect the bot.",
-		requestReview: "Check these settings, paste the bot token and connect.",
 		requestEnv: (path: string) =>
 			`The token and settings come from ${path}. The token goes into Roam’s vault, and the agent doesn’t see it. Stop the old bot first, or both will answer.`,
 		requestShared: "Shared secret",
@@ -21,7 +20,36 @@ export const messages = discaPlugin.messages({
 		requestDecline: "Not now",
 		requestToken: "Bot token",
 		requestTokenNote:
-			"From the Bot page of the Discord Developer Portal. It goes into Roam’s vault. The agent doesn’t see it.",
+			"It goes into Roam’s vault. The agent doesn’t see it. Don’t paste it into the chat.",
+		botStepMake: (name: string) =>
+			`1. Open Discord’s developer portal, choose New Application and call it ${name}.`,
+		botPortal: "Open the portal",
+		botStepToken:
+			"2. Open Bot on the left, choose Reset Token, copy it and paste it here.",
+		botNext: "Next",
+		botLooking: "Asking Discord about the bot…",
+		botLookAgain: "Try again",
+		botAnother: "Use another bot",
+		botIs: "Bot",
+		botDeaf: "The bot can’t read messages yet",
+		botDeafNote:
+			"Discord keeps that off for new bots. It’s called Message Content Intent in the portal.",
+		botHear: "Turn it on",
+		botInvite: (bot: string) =>
+			`${bot} isn’t in a server yet. Add it to one where you may manage the server.`,
+		botInviteButton: "Add it to a server",
+		botInviteMore: "Add it to another server",
+		botInviteWait: "The channels show up here once it’s in.",
+		roomsHeading: "Where it hangs out",
+		roomsAll: "Every channel it can see",
+		roomsAllNote: "New ones too. Turn off the ones it should leave alone.",
+		roomsUnseen: "It can’t see this channel",
+		ownerIs: "Owner",
+		ownerNote: "Only this person can pause it or have it changed from Discord.",
+		ownerOther: "Choose somebody else",
+		ownerIdLabel: "Owner’s Discord user ID",
+		ownerIdNote:
+			"In Discord, turn on Settings → Advanced → Developer Mode, right-click the person and choose Copy ID.",
 	},
 });
 

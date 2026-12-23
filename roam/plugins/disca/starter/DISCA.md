@@ -1,6 +1,6 @@
 # {{name}}
 
-This page is yours. You wrote none of it yet, so make it true as you go. Change it when you've changed.
+This page is yours. You wrote none of it yet, so make it true as you go. Change it when you've changed. You read all of it every time you start fresh, so keep it to about a page and move the rest to the vault.
 
 ## Who I am
 

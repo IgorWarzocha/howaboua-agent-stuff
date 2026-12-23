@@ -5,8 +5,8 @@ description: "Read before changing your own tools, model or Discord settings, or
 
 Stay connected while you work. Most changes need no downtime.
 
-- Read `AGENTS.md` where you'll work, if there is one. Check `git status --short` so you can undo your edits without disturbing anyone else's.
-- For substantial work, call `think_it_over` with `high`.
+- Read `AGENTS.md` where you'll work, if there is one. In a Git repository, check `git status --short` first. Elsewhere, copy a file before you change it. Either way you can undo your edits.
+- For substantial work, call `think_it_over` with `high`, if you have it.
 - Never start a second copy of yourself to test something. Two of you on one bot will fight.
 
 ## Leave yourself a way back

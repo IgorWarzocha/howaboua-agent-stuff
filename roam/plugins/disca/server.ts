@@ -32,11 +32,18 @@ import {
 } from "./contract.ts";
 import { defaults, upgradeSettings } from "./defaults.ts";
 import { discaPlugin } from "./plugin.ts";
+import {
+	allowReading,
+	checkToken,
+	DiscordRefusal,
+	lookAround,
+} from "./setup/bot-account.ts";
 import { problems } from "./setup/check.ts";
 import { readBotEnv } from "./setup/env.ts";
 
 const MAX_ENV_BYTES = 64 * 1024;
 const RETRY_MS = 15_000;
+const DISCORD_MS = 20_000;
 
 const Stored = discaPlugin.thingValue(DiscaKind, "agent", {
 	version: 2,
@@ -216,7 +223,38 @@ export default defineFacet((host, self) => {
 							ctx,
 						)
 					: "";
+			const askDiscord = async <T>(
+				ask: (signal: AbortSignal) => Promise<T>,
+				ctx: Ctx,
+			) => {
+				const limit = AbortSignal.timeout(DISCORD_MS);
+				try {
+					return await ask(
+						ctx.abortSignal ? AbortSignal.any([ctx.abortSignal, limit]) : limit,
+					);
+				} catch (error) {
+					if (error instanceof DiscordRefusal)
+						throw invalid("args", error.message);
+					if (limit.aborted)
+						throw invalid("args", "Discord didn’t answer. Try again.");
+					throw error;
+				}
+			};
+			const botToken = async (ctx: Ctx) => {
+				const token = await reveal(stored.value.value.bot, ctx);
+				if (!token) throw invalid("args", "Paste the bot token first.");
+				return token;
+			};
 			return {
+				lookAround: async (_, ctx) => {
+					const token = await botToken(ctx);
+					return askDiscord((signal) => lookAround(token, signal), ctx);
+				},
+				allowReading: async (_, ctx) => {
+					const token = await botToken(ctx);
+					await askDiscord((signal) => allowReading(token, signal), ctx);
+					return null;
+				},
 				settings: () =>
 					self.derive([stored.value], ([value]) => value.settings),
 				saved: () =>
@@ -242,6 +280,8 @@ export default defineFacet((host, self) => {
 							"args",
 							"The shared secret takes 32 to 128 letters, digits, - and _.",
 						);
+					if (name === "bot" && secret)
+						await askDiscord((signal) => checkToken(secret, signal), ctx);
 					await keep(name, secret, ctx);
 					return null;
 				},

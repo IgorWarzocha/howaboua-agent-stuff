@@ -77,8 +77,18 @@ export const setupTool = (here: () => Here): HarnessTool =>
 		parameters: obj({
 			action: opt(oneOf("files", "connect", "status")),
 			name: opt(described(str({ min: 1, max: 32 }), "What people call you")),
-			owner_id: opt(described(Id, "The Discord user who can change you")),
-			channel_ids: opt(arr(Id, { max: 200 })),
+			owner_id: opt(
+				described(
+					Id,
+					"The Discord user who can change you. The form suggests whoever made the bot",
+				),
+			),
+			channel_ids: opt(
+				described(
+					arr(Id, { max: 200 }),
+					"Only if you were given IDs. The person picks channels by name in the form",
+				),
+			),
 			ignored_channel_ids: opt(arr(Id, { max: 200 })),
 			user_ids: opt(
 				described(
@@ -201,19 +211,13 @@ export const setupTool = (here: () => Here): HarnessTool =>
 				},
 			};
 			const wrong = problems(settings);
-			if (!args.env_file) {
+			if (!args.env_file && settings.discord.connection === "gateway") {
 				if (!settings.discord.ownerId)
 					wrong.push(
 						"Ask for the person’s own Discord user ID and pass it as owner_id.",
 					);
-				if (settings.discord.connection === "gateway") {
-					if (!settings.discord.bridgePort || !settings.discord.bridgeLabel)
-						wrong.push("Pass bridge_port, bridge_channel and bridge_label.");
-				} else if (
-					!settings.discord.allowedChannelIds.length &&
-					settings.discord.channelPolicy !== "mentions"
-				)
-					wrong.push("Pass channel_ids.");
+				if (!settings.discord.bridgePort || !settings.discord.bridgeLabel)
+					wrong.push("Pass bridge_port, bridge_channel and bridge_label.");
 			}
 			if (wrong.length) throw new Error(wrong.join(" "));
 			if (!now.objects) throw forbidden("disca: the session is not ready");
@@ -247,7 +251,7 @@ export const setupTool = (here: () => Here): HarnessTool =>
 				context,
 			);
 			return answer(
-				"Asked. The person fills in the token and connects. Call status after they say it’s done.",
+				"Asked. The form takes the person through making the bot, adding it to a server and picking channels. Call status after they say it’s done.",
 			);
 		},
 	});

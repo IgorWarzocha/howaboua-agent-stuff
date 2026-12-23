@@ -11,8 +11,13 @@ import {
 	useThing,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import { type ConnectRequest, DiscaKind } from "../contract.ts";
+import {
+	type AgentSettings,
+	type ConnectRequest,
+	DiscaKind,
+} from "../contract.ts";
 import { messages } from "../messages.ts";
+import { OwnBotForm } from "./own-bot-form.tsx";
 
 type Props = RequestFormProps<
 	Static<typeof ConnectRequest.input>,
@@ -40,31 +45,21 @@ export function ConnectForm({
 		canAnswer || refreshing ? input.thing : undefined,
 		["saved"],
 	);
-	const [token, setToken] = useState("");
+	const [secret, setSecret] = useState("");
 	const configure = hold.kind === "ready" ? hold.held.can.configure : undefined;
 	const action = useAction(configure);
 	if (!(canAnswer || refreshing) || hold.kind === "loading") return null;
 	if (hold.kind !== "ready" || !configure)
 		return <Text>{t("requestDenied")}</Text>;
-	const { discord, name } = input.settings;
-	const shared = discord.connection === "gateway";
-	const secret = shared ? "bridge" : "bot";
-	const saved = hold.held.data.saved[secret];
-	const channels = shared
-		? [discord.bridgeChannelId]
-		: discord.allowedChannelIds;
-	const rows = [
-		name,
-		channels.length ? "# " + channels.join(", ") : "",
-		discord.ownerId ? "@ " + discord.ownerId : "",
-	].filter(Boolean);
-	const connect = () =>
+	const { saved } = hold.held.data;
+	const busy = pending || action.pending;
+	const connect = (settings: AgentSettings) =>
 		void action.run(async (ctx) => {
 			await configure.save(
 				{
 					settings: {
-						...input.settings,
-						discord: { ...discord, enabled: false },
+						...settings,
+						discord: { ...settings.discord, enabled: false },
 					},
 				},
 				ctx,
@@ -72,8 +67,8 @@ export function ConnectForm({
 			// What the old bot's file says wins over what the agent guessed.
 			if (input.envFile)
 				await configure.importEnv({ path: input.envFile }, ctx);
-			if (token.trim())
-				await configure.setSecret({ name: secret, value: token }, ctx);
+			if (secret.trim())
+				await configure.setSecret({ name: "bridge", value: secret }, ctx);
 			await configure.moveIn({ session: input.session }, ctx);
 			const now = configure.settings.value;
 			if (now)
@@ -83,47 +78,63 @@ export function ConnectForm({
 				);
 			await answer({});
 		});
+	const notNow = (
+		<Button disabled={busy} hierarchy="tertiary" onClick={() => void decline()}>
+			{t("requestDecline")}
+		</Button>
+	);
+	const { settings, envFile } = input;
+	const { discord } = settings;
 	return (
-		<div hidden={refreshing} inert={refreshing || pending || action.pending}>
+		<div hidden={refreshing} inert={refreshing || busy}>
 			<Stack align="stretch" gap="medium">
-				<Text>
-					{input.envFile
-						? t("requestEnv", input.envFile)
-						: t(shared ? "requestReviewShared" : "requestReview")}
-				</Text>
-				{input.envFile ? null : <RowNote>{rows.join(" · ")}</RowNote>}
-				{input.envFile ? null : (
-					<Stack align="stretch" gap="xxSmall">
-						<RowList>
-							<InputRow
-								label={t(shared ? "requestShared" : "requestToken")}
-								onChange={setToken}
-								secret
-								value={token}
-							/>
-						</RowList>
-						<RowNote>
-							{t(shared ? "requestSharedNote" : "requestTokenNote")}
-						</RowNote>
-					</Stack>
+				{!envFile && discord.connection === "own" ? (
+					<OwnBotForm
+						settings={settings}
+						configure={configure}
+						saved={saved.bot}
+						busy={busy}
+						onConnect={connect}
+						decline={notNow}
+					/>
+				) : (
+					<>
+						<Text>
+							{envFile ? t("requestEnv", envFile) : t("requestReviewShared")}
+						</Text>
+						{envFile ? null : (
+							<Stack align="stretch" gap="xxSmall">
+								<RowNote>
+									{[
+										settings.name,
+										"# " + discord.bridgeChannelId,
+										"@ " + discord.ownerId,
+									].join(" · ")}
+								</RowNote>
+								<RowList>
+									<InputRow
+										label={t("requestShared")}
+										onChange={setSecret}
+										secret
+										value={secret}
+									/>
+								</RowList>
+								<RowNote>{t("requestSharedNote")}</RowNote>
+							</Stack>
+						)}
+						<Stack align="center" direction="row" gap="small" wrap="wrap">
+							{notNow}
+							<Button
+								disabled={!(secret.trim() || saved.bridge || envFile)}
+								onClick={() => connect(settings)}
+								pending={busy}
+							>
+								{t("requestConnect")}
+							</Button>
+						</Stack>
+					</>
 				)}
 				{action.error === undefined ? null : <ErrorLine text={action.error} />}
-				<Stack align="center" direction="row" gap="small" wrap="wrap">
-					<Button
-						disabled={pending || action.pending}
-						hierarchy="tertiary"
-						onClick={() => void decline()}
-					>
-						{t("requestDecline")}
-					</Button>
-					<Button
-						disabled={!(token.trim() || saved || input.envFile)}
-						onClick={connect}
-						pending={pending || action.pending}
-					>
-						{t("requestConnect")}
-					</Button>
-				</Stack>
 			</Stack>
 		</div>
 	);

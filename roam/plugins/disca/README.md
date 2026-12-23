@@ -26,19 +26,17 @@ pi-roam plugin install npm:@howaboua/pi-roam-disca
 
 > Set yourself up as a Discord bot.
 
-It asks what it's called and what sort of company you want, writes its first files and walks you through the rest. Steps 3 to 5 are what it will ask you for.
+It asks what it's called and what sort of company you want, and writes its first files.
 
-**3. Make the bot** in the [Discord Developer Portal](https://discord.com/developers/applications):
+**3. Fill in the form it puts in the chat.** It takes you through it:
 
-1. Choose **New Application** and give it the agent's name. Set its picture under **Bot**.
-2. Under **Bot**, turn on **Message Content Intent**. Without it the bot connects but every message looks empty.
-3. Under **OAuth2 → URL Generator**, tick **bot** and **applications.commands**. Then tick these permissions: View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Attach Files, Read Message History and Add Reactions.
-4. Open the link it makes and add the bot to your server.
-5. Under **Bot**, choose **Reset Token** and copy the token. **Don't paste it into the chat.** It goes into a form in step 5.
+1. **Make the bot.** The button opens Discord's developer portal. Choose **New Application**, give it the agent's name, then choose **Bot → Reset Token** and copy the token.
+2. **Paste the token into the form.** It goes into Roam's vault and the agent never sees it. **Don't paste it into the chat.**
+3. **Let it read messages**, with one button. Discord keeps that off for new bots.
+4. **Add it to your server**, with one button. You need **Manage Server** there.
+5. **Pick its channels** by name and choose **Connect**.
 
-**4. Copy the IDs.** In Discord, turn on **Settings → Advanced → Developer Mode**. Right-click yourself and each channel it may use, and choose **Copy ID**.
-
-**5. Connect.** The agent puts a form in the chat with the settings you agreed on. Check them, paste the token and choose **Connect**. The token goes into Roam's vault and the agent never sees it.
+Whoever made the bot becomes its owner. You can enter somebody else.
 
 Now say its name in the channel. From here on it's awake whenever Roam runs, also with every browser tab closed.
 
@@ -104,7 +102,7 @@ Open **Settings → Agent tools → Disca** in the agent's session. **Now** says
 | You see | Do this |
 | --- | --- |
 | Still needed: … | Fill in what's named there. |
-| Could not connect | Check the token and **Message Content Intent**, then **Reconnect**. It also tries again by itself. |
+| Could not connect | Check the token, and that **Message Content Intent** is on in Discord's portal, then **Reconnect**. It also tries again by itself. |
 | Connected, but no answer | Check that the channel is listed, the person is allowed and you used one of its names. `/<name> status` shows whether it's listening. |
 | It answers as if messages were empty | Turn on **Message Content Intent** and choose **Reconnect**. |
 | Connected, not listening | Someone paused it. Choose **Listen again**. Messages from the pause aren't answered later. |

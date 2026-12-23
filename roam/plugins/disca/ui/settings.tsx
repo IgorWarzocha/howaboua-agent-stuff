@@ -21,6 +21,8 @@ import { DISCORD_STATUS_TYPES } from "../discord/presence.ts";
 import { settingsMessages } from "../messages.ts";
 import { ContextSettings } from "./context-settings.tsx";
 import { LiveStatus } from "./live-status.tsx";
+import { Rooms } from "./rooms.tsx";
+import { useSurroundings } from "./surroundings.ts";
 
 const lines = (text: string) =>
 	text
@@ -59,6 +61,13 @@ export function DiscaSettings({
 	const [path, setPath] = useState("");
 	const [imported, setImported] = useState<number>();
 	const [bad, setBad] = useState(false);
+	const [bots, setBots] = useState(0);
+	const { seen } = useSurroundings(
+		readOnly ? undefined : configure,
+		saved?.bot && (draft ?? stored)?.discord.connection === "own"
+			? String(bots)
+			: undefined,
+	);
 	if (!stored || !saved || home === undefined) return null;
 	const locked = readOnly || !configure;
 	const now = draft ?? stored;
@@ -154,6 +163,7 @@ export function DiscaSettings({
 			await configure.save({ settings: next }, ctx);
 			setDraft(undefined);
 			setText({});
+			if (secrets.bot.trim()) setBots((last) => last + 1);
 			setSecrets({ bot: "", bridge: "" });
 		});
 
@@ -310,14 +320,28 @@ export function DiscaSettings({
 				</RowList>
 				<RowNote>{t("wakeNote")}</RowNote>
 			</Stack>
-			{shared
-				? null
-				: list(
+			{shared ? null : seen?.servers.length ? (
+				<Rooms
+					servers={seen.servers}
+					chosen={discord}
+					everywhere={
+						!discord.allowedChannelIds.length &&
+						discord.channelPolicy !== "channels"
+					}
+					named={discord.channelPolicy === "channels"}
+					needsOne
+					onChange={locked ? undefined : (choice) => setDiscord(choice)}
+				/>
+			) : (
+				<>
+					{list(
 						"allowedChannelIds",
 						t("allowedChannels"),
 						t("allowedChannelsNote"),
 					)}
-			{shared ? null : list("excludedChannelIds", t("excludedChannels"))}
+					{list("excludedChannelIds", t("excludedChannels"))}
+				</>
+			)}
 			{list(
 				"allowedUserIds",
 				t("allowedUsers"),

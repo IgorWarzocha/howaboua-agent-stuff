@@ -111,7 +111,26 @@ export const SecretName = oneOf("bot", "bridge");
 /** What the session's worker needs to connect. */
 export const Credentials = obj({ bot: str(), bridge: str() });
 
-export const DiscaKind = discaPlugin.thing("settings", {
+/** What Discord says about the bot: enough to set it up without copying an ID. */
+export const Surroundings = obj({
+	bot: str(),
+	/** Whether it may read what people write. */
+	reads: bool(),
+	/** Who made it. */
+	owner: nullable(obj({ id: str(), name: str() })),
+	invite: str(),
+	page: str(),
+	servers: arr(
+		obj({
+			id: str(),
+			name: str(),
+			channels: arr(obj({ id: str(), name: str(), category: str() })),
+		}),
+	),
+});
+export type Surroundings = Static<typeof Surroundings>;
+
+const DiscaKindV1 = discaPlugin.thing("settings", {
 	implements: AgentTools,
 	version: 1,
 	make: { atLeast: editor },
@@ -155,6 +174,23 @@ export const DiscaKind = discaPlugin.thing("settings", {
 	},
 	input: obj({}),
 });
+/** Version 2 asks Discord who made the bot and which rooms it sees. */
+export const DiscaKind = DiscaKindV1.evolve((e) =>
+	e
+		.addMethod("lookAround", obj({}), Surroundings)
+		.addMethod("allowReading", obj({}), nul())
+		.changeTick("configure", {
+			gives: [
+				"read",
+				"save",
+				"setSecret",
+				"importEnv",
+				"moveIn",
+				"lookAround",
+				"allowReading",
+			],
+		}),
+);
 export type DiscaId = IdOf<typeof DiscaKind>;
 export const DiscaId = str<DiscaId>();
 
