@@ -20,7 +20,7 @@ export function usesResponsesDeveloperMessages(
 }
 
 export function toolkitDeveloperMessagesActive(
-	ctx: Pick<ExtensionContext, "model">,
+	ctx: Pick<ExtensionContext, "model" | "modelRegistry">,
 	state: AdapterState,
 ): boolean {
 	return (

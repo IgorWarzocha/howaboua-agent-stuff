@@ -24,6 +24,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { defineExtension } from "@earendil-works/pi-roam/v1/worker";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { type AgentSettings, type DiscaId, DiscaKind } from "./contract.ts";
 import { defaults } from "./defaults.ts";
 import type { DiscordLife } from "./discord-host.ts";
@@ -204,6 +205,19 @@ export default defineFacet((host, self) => {
 		),
 		...naps.hooks,
 	];
+	/** OpenAI providers signed in with ChatGPT instead of an API key. */
+	const chatGptSignIns = new Set<string>();
+	const thinkHarder = thinkItOver((provider) => chatGptSignIns.has(provider));
+	thingHarness(self, ModelProvider, (things) => {
+		chatGptSignIns.clear();
+		for (const { ref, thing } of things) {
+			if (ref.state.value.kind !== "live") continue;
+			const { providerType, method } = ref.info.value;
+			if (providerType === "openai" && method === "oauth")
+				chatGptSignIns.add(thing);
+		}
+		return {};
+	});
 	const setup = setupTool(() => {
 		const use = access();
 		if (!sessionId) throw new Error("The session is not ready");
@@ -238,7 +252,7 @@ export default defineFacet((host, self) => {
 					remember,
 					search,
 					brainKickflip,
-					thinkItOver,
+					thinkHarder,
 					naps.tool,
 					...(agent?.tools ?? []),
 				].map((tool) => (pcc ? forPcc(tool) : tool)),

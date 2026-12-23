@@ -118,13 +118,14 @@ const OUT_OF_SCOPE_MESSAGE =
 
 type ProviderLookup = {
 	getProviderType: (id: string) => string | undefined;
+	isChatGptSignIn: (id: string) => boolean;
 	allowAudio: (provider: string, modelId: string) => boolean;
 };
 async function assertInScope(
 	api: ToolExecutionApi,
 	context: Context,
 	config: PsychoscriptControllerConfig,
-	{ getProviderType, allowAudio }: ProviderLookup,
+	{ getProviderType, isChatGptSignIn, allowAudio }: ProviderLookup,
 ) {
 	const agent = await api.agent(context);
 	const model = agent.model
@@ -158,7 +159,8 @@ async function assertInScope(
 		callable: cellRegistrations(
 			agent,
 			config.presentations,
-			!!model && isAutoReasoningSupported(model),
+			!!model &&
+				isAutoReasoningSupported(model, isChatGptSignIn(model.provider)),
 		),
 		allowAudio: !!agent.model && allowAudio(agent.model.provider, id),
 	};

@@ -70,8 +70,9 @@ export function createCodexTurnLifecycle(
 	const { state } = runtime;
 	// The provider retains its own bridge for reasoning and protected outputs.
 	const standaloneCarriers = new ResponsesInputCarriers<string>();
-	const standaloneDeveloperRole = (ctx: Pick<ExtensionContext, "model">) =>
-		toolkitDeveloperMessagesActive(ctx, state);
+	const standaloneDeveloperRole = (
+		ctx: Pick<ExtensionContext, "model" | "modelRegistry">,
+	) => toolkitDeveloperMessagesActive(ctx, state);
 	const refreshBindingStatus = (
 		ctx: ExtensionContext,
 		messages: readonly AgentMessage[],

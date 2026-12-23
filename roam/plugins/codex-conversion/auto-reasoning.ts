@@ -88,6 +88,7 @@ export function createAutoReasoningController(options: {
 	getConfig: () => AutoReasoningConfig;
 	getHarness: () => OpenHarness | undefined;
 	getProviderType: (providerId: string) => string | undefined;
+	isChatGptSignIn: (providerId: string) => boolean;
 }): AutoReasoningController {
 	const activeByConv = new Set<ConversationId>();
 	const checkedByConv = new Set<ConversationId>();
@@ -117,7 +118,12 @@ export function createAutoReasoningController(options: {
 			) {
 				throw new Error(REASONING_UNAVAILABLE);
 			}
-			if (!isAutoReasoningSupported(model)) {
+			if (
+				!isAutoReasoningSupported(
+					model,
+					options.isChatGptSignIn(model.provider),
+				)
+			) {
 				throw new Error(
 					`Reasoning adjustment is not supported for ${model.provider}/${model.id}. Continue with the current reasoning level. Other tools remain available`,
 				);
