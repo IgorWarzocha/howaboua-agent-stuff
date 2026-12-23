@@ -20,7 +20,7 @@ Confirm the active lifecycle rather than assuming an old hook order. Inspect sys
 
 ## Pi Codex Conversion
 
-- `pi/extensions/codex-conversion/src/adapter/activation/runtime-plan.ts` selects toolkit activation and execution mode.
+- `pi/extensions/codex-conversion/src/adapter/activation/runtime-plan.ts` selects toolkit activation, tools and prompt. `execution-mode.ts` picks the cell engine from the runtime.
 - `src/extension/events.ts` maps Pi lifecycle hooks to prompt, context and toolkit owners. The toolkit advertises its tool layout through Pi events, without changing provider payloads.
 
 ## Pi Codex Provider
@@ -31,7 +31,7 @@ Paths below are relative to `pi/extensions/codex-provider/`.
 - `src/extension/transport/runtime.ts` owns prewarm identity and lifecycle. A prewarm request must match the next real request it prepares.
 - `src/adapter/provider-request.ts` adapts the final payload for the selected provider features and compaction.
 - `../../../shared/codex-provider/transport/openai-codex/request-body.ts` owns the normal Codex request.
-- `src/providers/openai-codex/responses-lite.ts` and `responses-lite-tools.ts` own Code Mode's leading developer input and tool layout.
+- `src/providers/openai-codex/responses-lite.ts` and `../../../shared/codex-provider/responses-lite.ts` own Code Mode's leading developer input and tool layout.
 - `src/providers/openai-codex-custom-provider.ts` and, under `../../../shared/codex-provider/transport/openai-codex/`, `websocket-stream.ts`, `session-continuity.ts` and `transport-recovery.ts` own transport, replay baseline, continuation, and fallback.
 - `src/adapter/compaction/compaction.ts` owns native compaction orchestration. `src/adapter/replay/` owns canonical replay reconstruction and matching.
 
@@ -40,15 +40,19 @@ The toolkit changes the prompt and tool layout. The provider changes the wire fo
 - For request-only context, probe both hook orders with identical temporary and persisted user text. Pi can serialize them identically. Verify origin before conversion or fall back. Check the sent prefix, reconstructed history and retained window separately: keep the temporary item on the wire, not as a retained user turn. Deleting or editing the real turn must still invalidate replay.
 - For repeated provider diagnostics, measure serialized bytes as history grows. Check the installed Pi notice reader against successive saved messages. Pi counts reasoning removals by array entry, so grouping by reason can suppress a later increase.
 
+## Pi Roam
+
+Roam owns the request loop. `roam/plugins/codex-provider/` shares the transport above. `roam/plugins/codex-conversion/` hides native tools and tailors the prompt before each request, which defeats Roam’s own cache warming (`roam/missing_hooks.md`). Measure prompts with `bun run tokens` in `roam/`.
+
 ## Other local cache surfaces
 
 - `shared/google-interactions/transcript.ts` prepares Gemini Interactions replay. Helium, Hydrogen, Neon and Carbon accept chronological `system_input` updates. Check `shared/google-interactions/model.ts` for the routing rules.
 - `pi/extensions/agent-comms/src/notes/` owns context-window rollovers, cut boundaries, and task-boundary reminders.
-- `pi-unicode-charts/src/index.ts` appends chart instructions when the session has a UI.
-- `pi-live-voice/src/register.ts` filters provider-visible voice messages in `context`.
-- `pi-subdir-agents/src/core/subdir.ts` appends nested `AGENTS.md` guidance to relevant tool results rather than changing the system prompt.
-- `pi-gpt-switcher` changes model lanes.
-- `pi-cache-hit-predictor/index.ts` predicts reuse and rebuilds around compaction. Its UI is not provider evidence.
+- `pi/extensions/unicode-charts/src/index.ts` appends chart instructions when the session has a UI.
+- `pi/extensions/live-voice/src/context-filter.ts` filters provider-visible voice messages in `context`.
+- `pi/extensions/subdir-agents/src/core/subdir.ts` appends nested `AGENTS.md` guidance to relevant tool results rather than changing the system prompt.
+- `pi/extensions/gpt-switcher` changes model lanes.
+- `pi/extensions/cache-hit-predictor/index.ts` predicts reuse and rebuilds around compaction. Its UI is not provider evidence.
 - Every active registered tool changes the ordered provider tool surface. Inspect conditional activation and the final serialized vector.
 
 For a cache regression, compare initial, tool-continuation, reconnect, mode-transition, and post-compaction requests as applicable. Separate provider-cache evidence, server continuation, transport prewarm, and UI prediction.

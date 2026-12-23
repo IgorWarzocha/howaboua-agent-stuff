@@ -2,8 +2,8 @@
 - Nested adapters preserve declared `structuredContent` after protected-output checks. Protected results: opaque receipts, never JS data.
 - One prompt style, telegraphic, for every model in scope. Replaces Pi’s stock scaffold. A user’s own system prompt stays, with ours appended. Preserve other extensions’ wording. Keep behaviour separate from runtime mechanics.
 - `DEFAULT_CODEX_CONVERSION_CONFIG` is the recommended preset. `/pcc recommended` goes back to it. Nothing that costs quota, needs an account or is taste.
-- README: foldable, user-facing, no duplicate APIs/developer setup. Contracts: `../../../docs/extension-apis.md`.
-- Display execution modes from `EXECUTION_MODE_LABELS`.
+- README: foldable, for people, no APIs or developer setup. Contracts: `../../../docs/extension-apis.md`.
+- Name the engine in the status line from `EXECUTION_MODE_LABELS`. It isn’t a setting.
 - Run bundled helpers directly. Rebuild checkout, don't patch npm install. Web/image: TS packages. `tools.customRustBinariesDir`: filename-based helper override. Incompatibility errors point there, no loader noise.
 - Native builds: `github_watch` with Actions run URL. If unavailable or unsupported → `gh run watch <id> --exit-status` near 10–15 min. No polling loops, background shells or temp logs.
 - Instructions → `src/developer-messages.ts`. `trySendCodexDeveloperCustomMessage` preserves rendering; false = unsent → `pi.sendMessage`. Delivery errors throw.

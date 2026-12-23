@@ -4,4 +4,4 @@ Getters see later start-hook edits only. Tool guidance→captured nested catalog
 
 After full prep, `mcp-server-section.ts` projects Pi's `codemode` and `mcp_servers` patches independently. Use recorded rows, never live namespaces to rebuild history. Preserve summary suffixes and use exec's binding lookup. Keep the native namespace in each binding for Pi readiness, even before connection.
 
-Heavy overwrite: stock Pi scaffold only. Keep foreign contributions/opaque overrides. Assume Codex knowledge; Pi/local/failure deltas only. New model: delete first, restore only on real-use regression.
+One prompt, no switch. Replace the stock Pi scaffold only. Keep foreign contributions/opaque overrides. Assume Codex knowledge; Pi/local/failure deltas only. New model: delete first, restore only on real-use regression.

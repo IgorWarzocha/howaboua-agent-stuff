@@ -2,7 +2,7 @@ Toolkit friction: propose fix; tiny low-risk→owning source, never installed to
 
 Oxfmt, not Biome. Finish related edits before formatting. Use `--check` first. Only rewrite touched files that fail, then reread before patching again.
 
-Latest released Pi only. Update root SDK pins → `bun run pi:sdk:sync` → refresh lockfile. No older-Pi fallbacks, patches or forks. Standalone extensions, optional runtime integrations. Released `@earendil-works/pi-schema` builders/validators, not TypeBox. No personal names/paths, host assumptions, private workflows.
+Latest released Pi only. Update root SDK pins → `bun run pi:sdk:sync` → refresh lockfile. No older-Pi fallbacks, patches or forks. Standalone extensions, optional runtime integrations. READMEs: for people. What it does, install, use, settings, gotchas. Plain and short. Tool arguments, protocols and internals → `docs/` or the API guide. Released `@earendil-works/pi-schema` builders/validators, not TypeBox. No personal names/paths, host assumptions, private workflows.
 
 Use the real names of settings, modes, actions and data in identifiers. Name shared code for the capability it actually serves. When you encounter a misleading name in scope, rename it and its callers so readers can follow the code. Keep public and persisted names stable unless deliberately changing their contracts.
 
@@ -20,13 +20,15 @@ Opening or updating the PR: include the whole current `dev` checkout, including 
 
 Before calling a PR ready, compare the full base-to-head diff with open issues, including outstanding references from earlier PRs. Read the latest reporter replies on candidates. Don’t use the existing PR body as the issue list. Put `Closes #N` for resolved work and `Refs #N` with the remaining gap for partial work in the PR body. Verify with `gh pr view --json body,closingIssuesReferences` and report both lists, even when empty.
 
-Install repo hooks with `bun run hooks:install`. Push a clean checkout. Branch pushes run `changeset:check` against fresh `origin/main` and `check:all` across every workspace, packed extension and native bundle. Let the hook run once. Only for a required remote rebuild, use `NATIVE_BUILD_PENDING=codex` or `grok` on the source push. Pull the generated commit and run `bun run check:all` before merging.
+Install repo hooks with `bun run hooks:install`. Push a clean checkout. The hook and the pull request workflow both run `scripts/check-push.sh` (`bun run check:push`): changesets, bundled binaries, every workspace, every packed extension. Change checks there, not in either caller. Let the hook run once. Only for a required remote rebuild, use `NATIVE_BUILD_PENDING=codex`, `grok` or `codex,grok` on the source push. Pull the generated commit and run `bun run check:all` before merging.
+
+Outside PRs target `dev` and follow `CONTRIBUTING.md`. Before touching one, read `.pi/skills/pi-stuff-outside-prs/SKILL.md`. Never check out, install or run a fork's code before reading its diff.
 
 On PR creation or push, start or confirm `github_watch` for the PR and separately for relevant Actions run URLs. After merge, watch Release when triggered. Read failures with `gh` and act on them. Don't poll or wait in the foreground.
 
 Amend latest unpublished commit ONLY tiny immediate behaviour-preserving fix; behaviour/approach changes or later fixes→new commit.
 
-`main` merge→Changesets→npm. Major ONLY on Igor's explicit instruction, including breaks/release. One changeset per extension with published behaviour/payload delta. Net user outcomes, breaks/migrations first. Explicit deferral→`.changesets-pending`. None for ordinary docs/tests/dependency-only. CI owns aggregates.
+`main` merge→Changesets→npm. Major ONLY on Igor's explicit instruction, including breaks/release. One changeset per package with published behaviour/payload delta, named after it (`.changeset/pi-ask.md`). Net user outcomes, breaks/migrations first. Explicit deferral→`.changesets-pending`. None for ordinary docs/tests/dependency-only. CI owns aggregates.
 
 ## Agent Bridge
 

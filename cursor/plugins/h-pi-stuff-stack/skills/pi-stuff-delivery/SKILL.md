@@ -3,20 +3,38 @@ name: pi-stuff-delivery
 description: "Read before splitting modules, changing branches, committing work, writing changesets, or opening, updating or landing a pull request."
 ---
 
-Check the branch before editing. Use a worktree and task branch only when concurrent work needs isolation. Other branches require explicit authorisation.
-
-After a behaviour-preserving module split, run `bun refactor:compare --base <pre-refactor> --entry <old path> --probe <ESM>`. Give old and new modules identical inputs, assert normalised outputs, and explain every reachable old-side path. Traversal coverage is not proof. Retain probes only for durable independent contracts.
+Work on `dev`, in place. Use a worktree and task branch only when concurrent work needs isolation. Other branches require explicit authorisation. Commit when asked, push when asked. For a pull request from somebody else, read `pi-stuff-outside-prs`.
 
 Discover and load an applicable general repository delivery skill before committing or publishing.
 
-For the cumulative source PR, use the repository-delivery PR artifact workflow for substantial review evidence. Group comparisons by feature, not by workspace. Include the baseline, workload and measured results. Keep routine gate outcomes in the PR body. Recheck artifact coverage against the pushed head, not local `dev`.
+## One pull request
 
-Treat issue disposition as a PR preflight. Reconcile addressed issues against the final diff: fully resolved issues need `Closes #N` in the actual PR targeting `main`; partial fixes need `Refs #N` and concrete remaining work. Carry resolved topic references into the collector or `dev` → `main` PR. Read back the GitHub PR body before landing, then verify the issues closed after merge.
+`dev` → `main` carries everything since the last release, one commit per independent change. Include the whole current checkout. Say so before pushing if something has to stay out.
 
-Do not invent a publication gate for resolved issues. Defer closure until npm publication only when explicitly requested, record that gate in the implementation PR and close the issues after verifying publication. Automated Changesets PRs do not inherit issue references.
+- `bun run check:push` is the gate. The push hook runs it on a clean checkout, and the pull request workflow runs it again on GitHub. Let the hook do it once.
+- Native sources changed: push with `NATIVE_BUILD_PENDING=codex`, `grok` or `codex,grok`, wait for the binaries commit, pull it and run `bun run check:all`. The workflow won't let stale binaries into `main`.
+- New npm package: `roam/RELEASING.md`. Its first publish is by hand, before the merge.
 
-When Igor explicitly asks to drive a release through admin overrides, use the GitHub account he authorises, verify its identity, and merge the reviewed head with `--admin --match-head-commit`. Do not manufacture an approving review or disable repository rules. Follow the Changesets version PR through merge and npm publication verification rather than stopping at the feature PR. Keep actual failing checks and unresolved material findings visible and fix them before merging.
+Put substantial review evidence in a PR artifact through the repository-delivery workflow. Group comparisons by feature, with baseline, workload and results. Keep routine gate outcomes in the PR body.
 
-For changesets, release notes, and deferred releases, read `references/release-and-repository-hygiene.md`. Write changesets as short, user-facing bullet points describing what installed users experience, not internal code or PR narratives.
+## Issues
 
-For a release split into topic PRs, also discover and load the repo's applicable release-umbrella skill. Related package work from one session remains one release unit.
+Compare the final diff with the open issues, and read the reporters' latest replies. `Closes #N` for resolved work and `Refs #N` with what's left for partial work, in the body of the pull request that targets `main`. GitHub ignores `Closes` on pull requests into `dev`, so carry those over. Read the body back with `gh pr view --json body,closingIssuesReferences`, then check the issues closed after the merge.
+
+Don't hold back closing until npm publication unless asked. Changesets' own version pull requests don't inherit issue references.
+
+## Release
+
+When Igor explicitly asks to drive a release through admin overrides, use the GitHub account they authorise, verify its identity, and merge the reviewed head with `--admin --match-head-commit`. Do not manufacture an approving review or disable repository rules. Follow the Changesets version PR through merge and npm publication rather than stopping at the feature PR. Fix failing checks and material findings before merging.
+
+After it: verify npm, then align `dev` with `main`. Never merge `main` into `dev`.
+
+## Changesets
+
+Read `references/release-and-repository-hygiene.md`. One file per package, named after it, short bullets about what changes for the person using it.
+
+## Module splits
+
+After a behaviour-preserving split, run `bun refactor:compare --base <pre-refactor> --entry <old path> --probe <ESM>`. Give old and new modules identical inputs, assert normalised outputs, and explain every reachable old-side path. Traversal coverage is not proof. Retain probes only for durable independent contracts.
+
+Topic pull requests under one collector only when a split was asked for: `pi-stuff-release-umbrella`.
