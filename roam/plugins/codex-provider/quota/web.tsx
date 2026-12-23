@@ -1,5 +1,5 @@
-// Account usage is fetched on demand by an administrator, never by a render.
-import { useState } from "react";
+// Usage is fetched when an administrator opens it or asks again.
+import { useCallback, useEffect, useState } from "react";
 import {
 	ActionRow,
 	ErrorLine,
@@ -39,6 +39,15 @@ export function QuotaSettings({
 	}>();
 	const usage =
 		last && last.signIn === settings?.signIn ? last.summary : undefined;
+	const signIn = settings?.signIn;
+	const { run } = action;
+	const check = useCallback(() => {
+		if (!manage || signIn === undefined || readOnly) return;
+		void run(async (ctx) =>
+			setUsage({ signIn, summary: await manage.refreshUsage({}, ctx) }),
+		);
+	}, [manage, signIn, readOnly, run]);
+	useEffect(check, [check]);
 	if (!manage || !settings || readOnly) return null;
 	const save = (next: ResetSettings) =>
 		void action.run((ctx) => manage.setResets(next, ctx));
@@ -49,15 +58,7 @@ export function QuotaSettings({
 					label={t("refreshUsage")}
 					Icon={RefreshIcon}
 					disabled={action.pending}
-					onChoose={() =>
-						void action.run(async (ctx) => {
-							setUsage(undefined);
-							setUsage({
-								signIn: settings.signIn,
-								summary: await manage.refreshUsage({}, ctx),
-							});
-						})
-					}
+					onChoose={check}
 				/>
 				{usage?.plan ? (
 					<ValueRow label={t("quotaPlan")} value={usage.plan} />

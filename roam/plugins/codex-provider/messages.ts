@@ -14,26 +14,19 @@ export const messages = openaiResponsesPlugin.messages({
 		status: "Status",
 		statusLog: "Status + log",
 		kindTitle: "Howaboua Codex",
-		modelSettingsTitle: "Codex on other providers",
-		speed: "Speed",
-		general: "General",
-		account: "Codex account",
-		chooseAccount: "Choose an account",
+		modelSettingsTitle: "Codex for other providers",
+		settings: "Settings",
+		troubleshooting: "Troubleshooting",
 		usage: "Usage",
-		diagnosticsTab: "Diagnostics",
 		diagnosticsLocation:
 			"Open Codex log in the session to inspect cache hits and transport details or download the log.",
-		diagnosticsUnavailable:
-			"You need permission to edit this provider to view diagnostics settings.",
-		usageRequirements:
-			"To check usage or manage resets, open a signed-in Codex subscription where you have permission to manage usage.",
 		modelsReadOnly:
 			"These model settings are read-only here. Edit them in the workspace that owns them.",
 		addModel: "Add model",
 		addModelLine:
 			"Choose models from any of your existing providers. Each choice turns on Codex features for that model and provider only.",
 		modelEligibility:
-			"Only OpenAI Responses requests use these settings. Codex subscriptions are unaffected.",
+			"For OpenAI models from your other providers, such as your own proxy. Your ChatGPT and API accounts have their own settings.",
 		noModels: "No models are available to agents here.",
 		modelsUnavailable: "Cannot list models for this workspace.",
 		allModelsAdded: "All available models have been added.",
@@ -42,9 +35,9 @@ export const messages = openaiResponsesPlugin.messages({
 		customRuleOn: "On",
 		customRuleOff: "Off",
 		customRuleLine:
-			"Off disables Codex features even in Howaboua Direct mode. Remove restores the provider default.",
+			"Off disables Codex features even on a Howaboua API provider. Remove restores the provider default.",
 		sharedSettings: "Settings for enabled models",
-		customLite: "Responses Lite (custom routes)",
+		customLite: "Responses Lite",
 		customLiteLine:
 			"Use the lighter request format for supported models with Codex features on. Enable only if your proxy supports it.",
 		tickRead: "Read",
@@ -67,7 +60,7 @@ export const messages = openaiResponsesPlugin.messages({
 		models: "Models",
 		mode: "Mode",
 		modeCodex: "Codex (ChatGPT subscription)",
-		modeDirect: "Direct OpenAI Responses",
+		modeDirect: "OpenAI API",
 		subagentHeaders: "Codex subagent headers",
 		subagentHeadersLine:
 			"Tell OpenAI which subagents belong to the same conversation, so they can reuse its cached context.",
@@ -81,16 +74,16 @@ export const messages = openaiResponsesPlugin.messages({
 		verbosityMedium: "Medium",
 		verbosityHigh: "High",
 		verbosityScope: "Verbosity outside Codex",
-		verbosityScopeLine: "Choose which Direct models use this verbosity.",
+		verbosityScopeLine: "Choose which API models use this verbosity.",
 		scopeAutomatic: "Automatic",
 		scopeAll: "All Responses models",
 		scopeSelected: "Codex features only",
-		codexFeatures: "Codex features in Direct mode",
+		codexFeatures: "Codex features with the API",
 		codexFeaturesLine:
 			"Use Fast mode and other Codex features with your OpenAI API key.",
-		proxyResponsesLite: "Responses Lite (Direct routes)",
+		proxyResponsesLite: "Responses Lite",
 		proxyResponsesLiteLine:
-			"Use the lighter Codex request format with GPT-6 and GPT-5.6 models that support it. Requires Codex features in Direct mode.",
+			"Use the lighter Codex request format with GPT-6 and GPT-5.6 models that support it. Needs Codex features with the API.",
 		compaction: "Compaction",
 		compactionMethod: "Method",
 		compactionMethodLine:

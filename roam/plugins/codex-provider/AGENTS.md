@@ -1,3 +1,4 @@
+- People see `direct` mode as **API** and custom routes as **Codex for other providers**. The stored names stay.
 - Custom routes belong to the user’s existing providers. Never add endpoint setup or another sign-in for passthrough. Match the provider Thing ID and exact model ID, then check the API on the request. The picker alone cannot establish eligibility.
 - Durable’s `beforeProviderRequest` sees the Thing ID and can replace only the payload. Howaboua Direct applies its own rule once inside the transport. Strip private headers before dispatch. Never apply passthrough to subscription traffic or another provider with the same model name.
 - Distinguish Codex subscription from Direct with Codex features. Check both routes before changing request shaping; toolkit model scope grants no provider capabilities.

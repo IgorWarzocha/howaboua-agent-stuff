@@ -146,7 +146,7 @@ export function ResponsesMake({ workspace, onState, blocked }: Props) {
 	const name =
 		mode === "direct" ||
 		(attempt?.method === "api_key" && attempt.attempt === done)
-			? "Direct"
+			? "API"
 			: "Codex";
 	useMakeState(onState, () => {
 		if (provider && mode)
@@ -169,7 +169,7 @@ export function ResponsesMake({ workspace, onState, blocked }: Props) {
 			label:
 				a.name +
 				" · " +
-				(a.mode === "direct" ? "Direct" : "Codex") +
+				(a.mode === "direct" ? "API" : "Codex") +
 				(duplicate ? " · " + a.provider.slice(-8) : ""),
 		};
 	});

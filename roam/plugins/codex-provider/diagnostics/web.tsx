@@ -100,7 +100,7 @@ function Request({ line }: { line: string }) {
 			<span>{input.toLocaleString()} in</span>
 			<span>{output.toLocaleString()} out</span>
 			{written > 0 && <span>{written.toLocaleString()} written</span>}
-			{route === "direct" && <span>Direct</span>}
+			{route === "direct" && <span>API</span>}
 			{transport && <span>{transport}</span>}
 			{http.length > 0 && <span>{http.join(" → ")}</span>}
 		</div>
