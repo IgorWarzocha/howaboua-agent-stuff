@@ -48,11 +48,13 @@ import {
 } from "./ui/call.tsx";
 import { mentionType } from "@earendil-works/pi-roam/v1/web/mentions";
 import { RecordingMention } from "./recording-mention.ts";
-import { AudioIcon, VoiceIcon } from "./ui/icons.tsx";
+import { CallWindow } from "./ui/call-window.tsx";
+import { VoiceIcon } from "./ui/icons.tsx";
 import { VoiceControls } from "./ui/controls.tsx";
 
 export default defineFacet((_host, self) => {
 	pageHold(self, CallLifetime);
+	pageHold(self, CallWindow);
 	entryRenderer(self, VoiceCallEntry, function CallNotice({ entry }) {
 		const { t } = useMessages(messages);
 		return (
@@ -67,7 +69,7 @@ export default defineFacet((_host, self) => {
 	});
 	mentionType(self, RecordingMention, {
 		title: messages.message("recordingTitle"),
-		icon: RecordingIcon,
+		icon: VoiceIcon,
 	});
 	entryRenderer(self, VoiceTurnEntry, function SpokenTurn({ entry }) {
 		const { t } = useMessages(messages);
@@ -108,10 +110,6 @@ export default defineFacet((_host, self) => {
 		component: VoiceComposer,
 	});
 });
-
-function RecordingIcon() {
-	return <AudioIcon kind="waveform" />;
-}
 
 function VoiceComposer({ where, insert, focus }: ComposerButtonProps) {
 	const { session, conversation } = where;
@@ -211,6 +209,7 @@ function VoiceChannelControls({
 	return (
 		<VoiceControls
 			key={call}
+			session={session}
 			send={send}
 			settings={settings}
 			insert={insert}

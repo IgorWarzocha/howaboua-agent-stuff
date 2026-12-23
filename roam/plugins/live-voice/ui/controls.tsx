@@ -11,6 +11,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { useLayoutEffect, useRef, useState } from "react";
 import type {
 	VoiceControlsSettings,
@@ -27,6 +28,7 @@ import { commands, messages, useDictationCommand } from "./commands.ts";
 import styles from "./controls.module.css";
 
 type Props = Pick<ComposerButtonProps, "insert" | "focus"> & {
+	session: SessionId;
 	send: Access<typeof VoiceChannel, "send">;
 	settings: VoiceControlsSettings;
 	error: string | undefined;
@@ -36,6 +38,7 @@ type Props = Pick<ComposerButtonProps, "insert" | "focus"> & {
 type Phase = "idle" | "startingDictation" | "dictation" | "finishing";
 
 export function VoiceControls({
+	session,
 	send,
 	settings,
 	error,
@@ -140,7 +143,7 @@ export function VoiceControls({
 		active.current?.finish();
 	}
 	const stop = () => end();
-	const call = () => startCall(send, action, settings);
+	const call = () => startCall(send, action, settings, session);
 	const dictating = phase === "dictation" || phase === "startingDictation";
 	useCommand(commands.voice, idle ? call : undefined);
 	useCommand(

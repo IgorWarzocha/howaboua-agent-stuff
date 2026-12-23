@@ -28,6 +28,8 @@ import styles from "./controls.module.css";
 // when that conversation's composer disappears or another pane takes focus.
 type Call = {
 	handle: VoiceHandle;
+	/** The chat being talked to. */
+	session: SessionId;
 	ready: boolean;
 	muted: boolean;
 	silenced: boolean;
@@ -108,6 +110,7 @@ export function startCall(
 	send: Access<typeof VoiceChannel, "send">,
 	action: Action,
 	settings: VoiceControlsSettings,
+	session: SessionId,
 ) {
 	if (current()) return;
 	const handle = startVoice(send, action, settings, "call", (event) =>
@@ -115,6 +118,7 @@ export function startCall(
 	);
 	publish({
 		handle,
+		session,
 		ready: false,
 		muted: settings.provider === "gemini" && settings.manual,
 		silenced: false,
@@ -159,6 +163,7 @@ export function joinCall(
 				handle.silence(now.silenced);
 				publish({
 					handle,
+					session: to.session,
 					ready: false,
 					muted,
 					silenced: now.silenced,
@@ -263,8 +268,13 @@ export function CallLifetime() {
 	}, [connection, t]);
 	return null;
 }
+/** The call as it stands, or why the last one failed. */
+export function useCall() {
+	return useSyncExternalStore(subscribe, () => state);
+}
+export const callActions = { mute, silence, stop };
 export function CallControls() {
-	const call = useSyncExternalStore(subscribe, () => state);
+	const call = useCall();
 	const moving = !!useMove();
 	const { t } = useMessages(messages);
 	const voiceKey = useCommandKeys(commands.voice);

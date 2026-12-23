@@ -13,3 +13,4 @@
 - Call controls sit next to the sidebar button instead of floating in empty space.
 - **Override here** starts from the settings that already apply, so nothing changes until you change it.
 - Live Voice has its own icon.
+- A small call window follows you around Roam with the chat’s name, mute and end. Drag it, hide it or pop it out into its own window. Popping out needs a Chromium browser and HTTPS or localhost.
