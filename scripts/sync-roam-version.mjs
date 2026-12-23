@@ -8,8 +8,10 @@ export async function syncRoamVersion(directory, version) {
 	const plugin = JSON.parse(readFileSync(path, "utf8"));
 	if (plugin.version === version) return;
 	plugin.version = version;
+	// The API ignores .oxfmtrc.json and defaults to wider lines than the checks.
 	const { code, errors } = await format(path, JSON.stringify(plugin), {
 		useTabs: true,
+		printWidth: 80,
 	});
 	if (errors.length) throw new Error("Could not format " + path);
 	writeFileSync(path, code);
