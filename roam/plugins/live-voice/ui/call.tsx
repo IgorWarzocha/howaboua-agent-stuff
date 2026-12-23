@@ -1,12 +1,8 @@
 import {
 	type Access,
 	type Action,
-	CloseIcon,
-	ErrorLine,
 	PageConnection,
-	StopCircleIcon,
 	useCommand,
-	useCommandKeys,
 	useMessages,
 	useLinks,
 	useRegistry,
@@ -21,12 +17,10 @@ import type {
 } from "../contract.ts";
 import { startVoice, type VoiceHandle } from "../media.ts";
 import { commands, messages } from "./commands.ts";
-import { AudioIcon, VoiceButton } from "./icons.tsx";
-import styles from "./controls.module.css";
 
 // The page owns calls. The initiating action pins its original channel even
 // when that conversation's composer disappears or another pane takes focus.
-type Call = {
+export type Call = {
 	handle: VoiceHandle;
 	/** The chat being talked to. */
 	session: SessionId;
@@ -273,78 +267,3 @@ export function useCall() {
 	return useSyncExternalStore(subscribe, () => state);
 }
 export const callActions = { mute, silence, stop };
-export function CallControls() {
-	const call = useCall();
-	const moving = !!useMove();
-	const { t } = useMessages(messages);
-	const voiceKey = useCommandKeys(commands.voice);
-	const muteKey = useCommandKeys(commands.mute);
-	if (!call) return null;
-	if (typeof call === "string")
-		return (
-			<div className={styles["bar"]}>
-				<span className={styles["callDetail"]} title={call}>
-					<ErrorLine text={call} />
-				</span>
-				<VoiceButton density="compact" label={t("dismiss")} onClick={stop}>
-					<CloseIcon />
-				</VoiceButton>
-			</div>
-		);
-	const { muted, silenced, paused, notice, tasks, ready, handle } = call;
-	const detail = moving
-		? t("moving")
-		: notice || (tasks ? t("working", tasks) : "");
-	const status = t(!ready ? "connecting" : muted ? "muted" : "live");
-	return (
-		<div className={styles["bar"]}>
-			<output
-				className={styles["indicator"]}
-				data-state={!ready ? "connecting" : muted ? "muted" : "call"}
-				aria-label={detail || status}
-				title={detail || status}
-				data-working={tasks > 0}
-			/>
-			{paused && (
-				<VoiceButton
-					density="compact"
-					label={t("resume")}
-					semantic="information"
-					onClick={() => handle.resume()}
-				>
-					<AudioIcon kind="resume" />
-				</VoiceButton>
-			)}
-			{ready && (
-				<>
-					<VoiceButton
-						density="compact"
-						label={t(muted ? "unmuteMic" : "muteMic")}
-						shortcut={muteKey}
-						aria-pressed={muted}
-						onClick={mute}
-					>
-						<AudioIcon kind="mic" off={muted} />
-					</VoiceButton>
-					<VoiceButton
-						density="compact"
-						label={t(silenced ? "sound" : "silence")}
-						aria-pressed={silenced}
-						onClick={silence}
-					>
-						<AudioIcon kind="speaker" off={silenced} />
-					</VoiceButton>
-				</>
-			)}
-			<VoiceButton
-				density="compact"
-				label={t("stop")}
-				semantic="negative"
-				shortcut={voiceKey}
-				onClick={stop}
-			>
-				<StopCircleIcon />
-			</VoiceButton>
-		</div>
-	);
-}

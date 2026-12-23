@@ -1,9 +1,10 @@
 .floating,
 .popped {
+	box-sizing: border-box;
 	display: flex;
-	flex-direction: column;
+	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-medium);
+	padding: var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 	background: var(--semantic-color-background-surface);
@@ -11,9 +12,7 @@
 .floating {
 	position: fixed;
 	z-index: 40;
-	inset-block-end: 6rem;
-	inset-inline-end: 1.5rem;
-	inline-size: 17rem;
+	inline-size: min(20rem, 100vw - 16px);
 	border: var(--semantic-dimension-border-width-small) solid
 		var(--semantic-color-border-secondary);
 	border-radius: 0.5rem;
@@ -26,18 +25,19 @@
 	cursor: grabbing;
 }
 .popped {
-	box-sizing: border-box;
 	block-size: 100vh;
-	justify-content: center;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
 }
-.top,
-.actions {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-.actions {
-	justify-content: center;
+.grip {
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 1.1rem;
+	background: radial-gradient(
+			circle,
+			var(--semantic-color-icon-secondary) 1px,
+			transparent 1.5px
+		)
+		0 0 / 0.25rem 0.367rem;
 }
 .dot {
 	flex: none;
@@ -49,19 +49,19 @@
 .dot[data-state="call"] {
 	background: var(--semantic-color-icon-negative);
 }
-.name {
+.about {
 	flex: 1;
 	min-inline-size: 0;
+	display: grid;
+}
+.name {
 	padding: 0;
 	border: 0;
 	background: none;
 	color: inherit;
-	font: var(--semantic-typography-ui-secondary);
+	font: inherit;
 	font-weight: 600;
 	text-align: start;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 	cursor: pointer;
 }
 .name:hover {
@@ -69,7 +69,17 @@
 }
 .status {
 	color: var(--semantic-color-text-secondary);
+}
+.name,
+.status {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+.failure {
+	flex: 1;
+	min-inline-size: 0;
+	max-block-size: 6em;
+	overflow: auto;
+	overflow-wrap: anywhere;
 }

@@ -6,14 +6,11 @@
 	border-radius: 50%;
 	background: var(--semantic-color-icon-secondary);
 }
-.indicator[data-state="dictation"],
-.indicator[data-state="call"] {
+.indicator[data-state="dictation"] {
 	background: var(--semantic-color-icon-negative);
 }
 @media (prefers-reduced-motion: no-preference) {
-	.indicator:not([data-state="muted"]):not([data-state="call"]):not(
-			[data-state="dictation"]
-		) {
+	.indicator:not([data-state="dictation"]) {
 		animation: pending 1s ease-in-out infinite alternate;
 	}
 	@keyframes pending {
@@ -31,95 +28,4 @@
 	white-space: pre-wrap;
 	max-block-size: 4.5em;
 	overflow: auto;
-}
-
-.foot {
-	border-block-start: var(--semantic-dimension-border-width-small) solid
-		var(--semantic-color-border-secondary);
-	padding: var(--semantic-dimension-space-padding-medium)
-		var(--semantic-dimension-space-padding-small) 0;
-}
-.navigation,
-.bar {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-.foot[data-compact="false"] {
-	container-type: inline-size;
-}
-@container (inline-size < 17rem) {
-	.navigation,
-	.bar {
-		gap: 0;
-	}
-}
-@media (width < 48rem) {
-	.navigation :is(button, a) {
-		inline-size: var(--semantic-dimension-size-medium);
-		block-size: var(--semantic-dimension-size-medium);
-	}
-}
-.home {
-	display: grid;
-	place-items: center;
-	inline-size: var(--semantic-dimension-size-small);
-	block-size: var(--semantic-dimension-size-small);
-	color: var(--semantic-color-icon-primary);
-}
-.space {
-	flex: 1;
-	min-inline-size: 0;
-}
-.badge {
-	position: absolute;
-	inset-inline-end: 0;
-	inset-block-start: 0;
-	background: var(--semantic-color-icon-negative);
-	inline-size: 0.4rem;
-	block-size: 0.4rem;
-	border-radius: 50%;
-}
-.foot[data-compact="true"] {
-	padding-inline: 0;
-}
-.foot[data-compact="true"] :is(.bar, .navigation) {
-	flex-direction: column;
-}
-.foot[data-compact="true"] .callDetail {
-	max-inline-size: var(--semantic-dimension-size-small);
-	flex: auto;
-}
-.bar {
-	flex: none;
-	padding-inline: var(--semantic-dimension-space-gap-small);
-	border-inline-start: var(--semantic-dimension-border-width-small) solid
-		var(--semantic-color-border-secondary);
-}
-.foot[data-compact="true"] .bar {
-	border-inline-start: 0;
-	padding-inline: 0;
-}
-.navigation :is(button, a) {
-	flex-shrink: 1;
-	min-inline-size: 0;
-}
-.foot[data-compact="true"] .bar {
-	gap: var(--semantic-dimension-space-gap-small);
-}
-.bar:has(.callDetail) {
-	flex: 1;
-	min-inline-size: 0;
-}
-.indicator[data-working="true"] {
-	background: var(--semantic-color-icon-information);
-}
-.callDetail {
-	min-inline-size: 0;
-	flex: 1;
-	overflow: auto;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	max-block-size: 2.6em;
-	overflow-wrap: anywhere;
 }

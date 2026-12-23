@@ -9,13 +9,6 @@ import { voicePlugin } from "../plugin.ts";
 export const messages = voicePlugin.messages(
 	{
 		en: {
-			home: "Home",
-			collapse: "Collapse sidebar",
-			expand: "Expand sidebar",
-			settings: "Settings",
-			none: "Hide things",
-			content: "Show content",
-			all: "Show all things",
 			voice: "Start or end a voice call",
 			dictation: "Start or finish dictation",
 			mute: "Mute or unmute the microphone",
@@ -47,7 +40,7 @@ export const messages = voicePlugin.messages(
 			finish: "Finish",
 			stop: "End call",
 			popOut: "Pop out",
-			hideWindow: "Hide. The call goes on in the sidebar.",
+			popIn: "Back to Roam",
 			openChat: "Open this chat",
 			abort: "Cancel",
 			muteMic: "Mute",

@@ -7,8 +7,6 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	pageHold,
 	useMessages,
-	Components,
-	componentOf,
 	command,
 	thingPage,
 	ErrorLine,
@@ -37,8 +35,6 @@ import { voicePlugin } from "./plugin.ts";
 import { VoiceSettingsPage } from "./settings/page.tsx";
 import { messages as settingsMessages } from "./settings/messages.ts";
 import { commands, messages } from "./ui/commands.ts";
-import { RailFootView } from "@earendil-works/pi-roam/v1/web/coding";
-import { VoiceRailFoot } from "./ui/rail-foot.tsx";
 import {
 	awaitCaller,
 	CallLifetime,
@@ -89,9 +85,6 @@ export default defineFacet((_host, self) => {
 			</div>
 		);
 	});
-	self.contribute(Components, [
-		componentOf(RailFootView, VoiceRailFoot, { replaces: true }),
-	]);
 	thingPage(self, VoiceSettingsKind, {
 		title: settingsMessages.message("title"),
 		icon: VoiceIcon,

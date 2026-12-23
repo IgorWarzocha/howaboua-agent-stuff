@@ -1,180 +1,105 @@
-import { IconButton } from "@earendil-works/elanor-react";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { IconButton, type IconButtonProps } from "@earendil-works/elanor-react";
 import {
-	CloseSmallIcon,
+	CloseIcon,
 	createPortal,
+	ErrorLine,
 	OpenInNewIcon,
-	StopCircleIcon,
+	UndoIcon,
+	useCommandKeys,
 	useLinks,
 	useMessages,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import {
-	type PointerEvent as ReactPointerEvent,
-	type ReactNode,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
-import { callActions, useCall, useMove } from "./call.tsx";
+import { type ReactNode, useEffect, useState } from "react";
+import { type Call, callActions, useCall, useMove } from "./call.tsx";
 import styles from "./call-window.module.css";
-import { messages } from "./commands.ts";
+import { commands, messages } from "./commands.ts";
+import { Floating } from "./floating.tsx";
 import { AudioIcon } from "./icons.tsx";
-
-// Chromium's always-on-top window. It needs HTTPS or localhost.
-type PictureInPicture = {
-	requestWindow(size: { width: number; height: number }): Promise<Window>;
-};
-const pictureInPicture = (
-	window as Window & { documentPictureInPicture?: PictureInPicture }
-).documentPictureInPicture;
+import { canPopOut, openPopOut, type PopOut } from "./pop-out.ts";
 
 const info = ["info"] as const;
 
-/** Follows the caller around Roam, and out of it. The sidebar keeps its controls too. */
+/** The only call controls. They follow the caller around Roam, and out of it. */
 export function CallWindow() {
+	const { t } = useMessages(messages);
 	const call = useCall();
-	const [popped, setPopped] = useState<Window>();
-	const [hidden, setHidden] = useState<unknown>();
+	const [popped, setPopped] = useState<PopOut>();
 	const calling = typeof call === "object";
 	useEffect(() => {
 		if (!calling) popped?.close();
 	}, [calling, popped]);
 	useEffect(() => () => popped?.close(), [popped]);
-	if (!calling) return null;
-
-	async function popOut() {
-		if (!pictureInPicture) return;
-		const next = await pictureInPicture
-			.requestWindow({ width: 320, height: 132 })
-			.catch(() => undefined);
-		if (!next) return;
-		for (const node of document.head.querySelectorAll(
-			"style, link[rel=stylesheet]",
-		))
-			next.document.head.append(node.cloneNode(true));
-		for (const sheet of document.adoptedStyleSheets) {
-			const style = next.document.createElement("style");
-			style.textContent = [...sheet.cssRules]
-				.map((rule) => rule.cssText)
-				.join("\n");
-			next.document.head.append(style);
-		}
-		// Roam's colours hang on the root element.
-		for (const { name, value } of document.documentElement.attributes)
-			next.document.documentElement.setAttribute(name, value);
-		next.document.title = document.title;
-		next.addEventListener("pagehide", () => setPopped(undefined));
-		setPopped(next);
-	}
-	if (popped)
-		return createPortal(
-			<div className={styles["popped"]}>
-				<Contents session={call.session} />
-			</div>,
-			popped.document.body,
+	if (!call) return null;
+	if (typeof call === "string")
+		return (
+			<Floating>
+				<span className={styles["failure"]}>
+					<ErrorLine text={call} />
+				</span>
+				<CallButton label={t("dismiss")} onClick={callActions.stop}>
+					<CloseIcon />
+				</CallButton>
+			</Floating>
 		);
-	if (hidden === call.handle) return null;
-	return (
+	// Closing that window ends the call.
+	const popOut = async () =>
+		setPopped(
+			await openPopOut(() => {
+				setPopped(undefined);
+				callActions.stop();
+			}),
+		);
+	return popped ? (
+		createPortal(
+			<div className={styles["popped"]}>
+				<Controls call={call}>
+					<CallButton label={t("popIn")} onClick={() => setPopped(undefined)}>
+						<UndoIcon />
+					</CallButton>
+				</Controls>
+			</div>,
+			popped.body,
+		)
+	) : (
 		<Floating>
-			<Contents session={call.session}>
-				{pictureInPicture && <PopOut onClick={() => void popOut()} />}
-				<Hide onClick={() => setHidden(call.handle)} />
-			</Contents>
+			<Controls call={call}>
+				{canPopOut && (
+					<CallButton label={t("popOut")} onClick={() => void popOut()}>
+						<OpenInNewIcon />
+					</CallButton>
+				)}
+			</Controls>
 		</Floating>
 	);
 }
 
-/** Dragged anywhere but its buttons, and kept inside the page. */
-function Floating({ children }: { children: ReactNode }) {
-	const box = useRef<HTMLDivElement>(null);
-	const [at, setAt] = useState<{ x: number; y: number }>();
-	const grip = useRef<{ x: number; y: number }>(undefined);
-	function down(event: ReactPointerEvent<HTMLDivElement>) {
-		if (!(event.target instanceof Element) || event.target.closest("button, a"))
-			return;
-		const rect = event.currentTarget.getBoundingClientRect();
-		grip.current = { x: event.clientX - rect.x, y: event.clientY - rect.y };
-		event.currentTarget.setPointerCapture(event.pointerId);
-	}
-	function move(event: ReactPointerEvent<HTMLDivElement>) {
-		if (!grip.current) return;
-		const { offsetWidth, offsetHeight } = event.currentTarget;
-		const inside = (value: number, room: number) =>
-			Math.max(8, Math.min(value, room - 8));
-		setAt({
-			x: inside(
-				event.clientX - grip.current.x,
-				window.innerWidth - offsetWidth,
-			),
-			y: inside(
-				event.clientY - grip.current.y,
-				window.innerHeight - offsetHeight,
-			),
-		});
-	}
-	const release = () => {
-		grip.current = undefined;
-	};
-	return (
-		<div
-			ref={box}
-			className={styles["floating"]}
-			style={at && { left: at.x, top: at.y, right: "auto", bottom: "auto" }}
-			onPointerDown={down}
-			onPointerMove={move}
-			onPointerUp={release}
-			onPointerCancel={release}
-		>
-			{children}
-		</div>
-	);
-}
-
-function PopOut({ onClick }: { onClick: () => void }) {
-	const { t } = useMessages(messages);
+/** Plain titles, because Roam's tooltips would open in the page behind a popped-out window. */
+function CallButton({
+	label,
+	shortcut,
+	...props
+}: IconButtonProps & { label: string; shortcut?: string | null | undefined }) {
 	return (
 		<IconButton
-			aria-label={t("popOut")}
-			title={t("popOut")}
 			density="compact"
 			hierarchy="tertiary"
-			onClick={onClick}
-		>
-			<OpenInNewIcon />
-		</IconButton>
+			aria-label={label}
+			title={shortcut ? label + " · " + shortcut : label}
+			{...props}
+		/>
 	);
 }
 
-function Hide({ onClick }: { onClick: () => void }) {
-	const { t } = useMessages(messages);
-	return (
-		<IconButton
-			aria-label={t("hideWindow")}
-			title={t("hideWindow")}
-			density="compact"
-			hierarchy="tertiary"
-			onClick={onClick}
-		>
-			<CloseSmallIcon />
-		</IconButton>
-	);
-}
-
-function Contents({
-	session,
-	children,
-}: {
-	session: SessionId;
-	children?: ReactNode;
-}) {
+function Controls({ call, children }: { call: Call; children: ReactNode }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const call = useCall();
 	const moving = !!useMove();
+	const endKey = useCommandKeys(commands.voice);
+	const muteKey = useCommandKeys(commands.mute);
+	const { session, ready, muted, silenced, paused, notice, tasks, handle } =
+		call;
 	const hold = useWorkspace(session, info);
-	if (typeof call !== "object") return null;
-	const { ready, muted, silenced, paused, notice, tasks, handle } = call;
 	const status = moving
 		? t("moving")
 		: notice ||
@@ -183,11 +108,11 @@ function Contents({
 				: t(!ready ? "connecting" : muted ? "muted" : "live"));
 	return (
 		<>
-			<div className={styles["top"]}>
-				<span
-					className={styles["dot"]}
-					data-state={!ready ? "connecting" : muted ? "muted" : "call"}
-				/>
+			<span
+				className={styles["dot"]}
+				data-state={!ready ? "connecting" : muted ? "muted" : "call"}
+			/>
+			<div className={styles["about"]}>
 				<button
 					type="button"
 					className={styles["name"]}
@@ -196,51 +121,45 @@ function Contents({
 				>
 					{hold.kind === "ready" ? hold.held.data.info.name : ""}
 				</button>
-				{children}
+				<output className={styles["status"]} title={status}>
+					{status}
+				</output>
 			</div>
-			<output className={styles["status"]}>{status}</output>
-			<div className={styles["actions"]}>
-				{paused && (
-					<IconButton
-						aria-label={t("resume")}
-						title={t("resume")}
-						hierarchy="tertiary"
-						semantic="information"
-						onClick={() => handle.resume()}
-					>
-						<AudioIcon kind="resume" />
-					</IconButton>
-				)}
-				<IconButton
-					aria-label={t(muted ? "unmuteMic" : "muteMic")}
-					title={t(muted ? "unmuteMic" : "muteMic")}
-					aria-pressed={muted}
-					hierarchy="tertiary"
-					disabled={!ready}
-					onClick={callActions.mute}
+			{paused && (
+				<CallButton
+					label={t("resume")}
+					semantic="information"
+					onClick={() => handle.resume()}
 				>
-					<AudioIcon kind="mic" off={muted} />
-				</IconButton>
-				<IconButton
-					aria-label={t(silenced ? "sound" : "silence")}
-					title={t(silenced ? "sound" : "silence")}
-					aria-pressed={silenced}
-					hierarchy="tertiary"
-					disabled={!ready}
-					onClick={callActions.silence}
-				>
-					<AudioIcon kind="speaker" off={silenced} />
-				</IconButton>
-				<IconButton
-					aria-label={t("stop")}
-					title={t("stop")}
-					hierarchy="tertiary"
-					semantic="negative"
-					onClick={callActions.stop}
-				>
-					<StopCircleIcon />
-				</IconButton>
-			</div>
+					<AudioIcon kind="resume" />
+				</CallButton>
+			)}
+			<CallButton
+				label={t(muted ? "unmuteMic" : "muteMic")}
+				shortcut={muteKey}
+				aria-pressed={muted}
+				disabled={!ready}
+				onClick={callActions.mute}
+			>
+				<AudioIcon kind="mic" off={muted} />
+			</CallButton>
+			<CallButton
+				label={t(silenced ? "sound" : "silence")}
+				aria-pressed={silenced}
+				disabled={!ready}
+				onClick={callActions.silence}
+			>
+				<AudioIcon kind="speaker" off={silenced} />
+			</CallButton>
+			{children}
+			<CallButton
+				label={t("stop")}
+				shortcut={endKey}
+				semantic="negative"
+				onClick={callActions.stop}
+			>
+				<CloseIcon />
+			</CallButton>
 		</>
 	);
 }
