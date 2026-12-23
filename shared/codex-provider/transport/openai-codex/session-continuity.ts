@@ -129,13 +129,14 @@ function replayCanonicalInput(
 		state.compactionRequestInput,
 	);
 	if (decision !== "validated") return { decision };
-	const reconstructedResponseEnd =
-		state.compactionRequestInput.length + state.responseItems.length;
+	const added = preparedInput.slice(
+		state.compactionRequestInput.length + state.responseItems.length,
+	);
+	const addedCopy = structuredClone(added);
+	// Notes added since the last reply must not pass for the user's own messages.
+	retainInputProvenance(added, addedCopy);
 	return {
-		input: [
-			...materializedInput(state),
-			...structuredClone(preparedInput.slice(reconstructedResponseEnd)),
-		],
+		input: [...materializedInput(state), ...addedCopy],
 		decision: "validated",
 	};
 }
