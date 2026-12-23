@@ -1,0 +1,6 @@
+- `run/run-script.ts` runs a script without a model: it writes the tool call down and lets Durable's own `ToolTask` run it, so permissions and hooks see it like any other call. Never call a tool's `execute` directly.
+- Test a changed run with PCC (`exec`) and without (`codemode`). Their languages and tool names differ, and a script stays with the tool it was saved with.
+- `SWITCHES` is stored. Adding or removing one needs a new kind version, or Roam refuses the plugin's server side.
+- Memory is saved only after the whole run, so a failed one sees the same items again. Keep posts and work under the run's `request` id.
+- A post carries the note for the agent and omits the one before while no answer came in between. Never edit entries older than the agent's last message: that breaks its prompt cache.
+- Agent-facing text lives in `tool-copy.ts`. Check what `api("routines")` and `api("routines","save")` print, not the source.
