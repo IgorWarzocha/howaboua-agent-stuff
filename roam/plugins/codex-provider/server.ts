@@ -594,7 +594,7 @@ export default defineFacet((host, self) => {
 					[config.value, source],
 					([cfg, native]): ModelProviderInfo => ({
 						providerType: stockIdForMode(cfg.mode) as ProviderTypeId,
-						providerName: cfg.mode === "codex" ? "Codex" : "Direct",
+						providerName: cfg.mode === "codex" ? "Codex" : "API",
 						method: cfg.method,
 						status:
 							native || (cfg.secretToken && cfg.failedAt === 0)

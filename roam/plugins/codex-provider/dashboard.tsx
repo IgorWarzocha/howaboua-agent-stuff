@@ -72,7 +72,7 @@ function Dashboard({ session, conversation }: SidePartProps<undefined>) {
 				<ValueRow label={model.model} value={model.thinking + " reasoning"} />
 				{info && (
 					<ValueRow
-						label={mode === "direct" ? "Direct" : "Codex"}
+						label={mode === "direct" ? "API" : "Codex"}
 						value={
 							native
 								? "Linked"
