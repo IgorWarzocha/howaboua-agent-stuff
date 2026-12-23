@@ -3,6 +3,7 @@
 ---
 
 - Codex now uses the active Notes window for developer messages and compaction, even when the provider loads before Agent Comms.
+- Suggestions can draft your next message from the Codex request already in the prompt cache.
 - Branch summaries no longer resend recordings referenced in the conversation to Astra.
 - Codex stops waiting after 30 seconds without tool progress, including when the call arrives but the response never finishes. An interrupted proposal is not replayed.
 - Codex V2 still reads custom text notes during compaction, but they no longer take space reserved for verbatim user messages.

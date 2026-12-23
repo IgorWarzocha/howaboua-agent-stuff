@@ -46,6 +46,7 @@ import { createCodexProviderRuntime } from "./runtime.ts";
 import { createCodexProviderStatus } from "./status.ts";
 import { registerToolCapabilities } from "./tool-capabilities.ts";
 import { getToolkitToolLayout } from "./tool-layout.ts";
+import { createRepeatableRequest } from "./transport/repeatable-request.ts";
 
 export function registerCodexProvider(pi: ExtensionAPI): void {
 	registerLegacyNotesGuard(pi, () => hasToolkitTurnHost(pi));
@@ -55,6 +56,28 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 	const policy = (model: ExtensionContext["model"]) =>
 		resolveProviderPolicy({ model }, state.config);
 	let activeSession: ExtensionContext | undefined;
+	const repeatable = createRepeatableRequest(pi);
+	const beforeRequestSend: typeof transport.beforeRequestSend = async (
+		model,
+		context,
+		body,
+		options,
+		responsesLite,
+	) => {
+		await transport.beforeRequestSend(
+			model,
+			context,
+			body,
+			options,
+			responsesLite,
+		);
+		repeatable.sent(
+			model,
+			body,
+			options,
+			activeSession?.sessionManager.getSessionId(),
+		);
+	};
 	const { provider, streamCodexSimple } = registerOpenAICodexCustomProvider(
 		pi,
 		{
@@ -70,7 +93,8 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 			responsesFormat: (model) => policy(model).responsesFormat ?? "responses",
 			turnState: state.codexTurnState,
 			getDiagnostics: (sessionId) => diagnostics.sink({ sessionId }),
-			beforeRequestSend: transport.beforeRequestSend,
+			beforeRequestSend,
+			continueRequest: repeatable.continue,
 			takePromptHandshake: transport.promptHandshake.take,
 			recordUsage: recordCodexSpend,
 		},
@@ -79,7 +103,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 		pi,
 		() => state.config,
 		streamCodexSimple,
-		transport.beforeRequestSend,
+		beforeRequestSend,
 	);
 	const ownsCodexTransport = (providerId: string, ctx: ExtensionContext) =>
 		providerId === provider.id
@@ -108,6 +132,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 		...transport,
 	});
 	const off = [
+		repeatable.stop,
 		pi.events.on("pi-codex-provider:native-audio:v1", (value) => {
 			const request = value as
 				| { model?: ExtensionContext["model"]; accept?: unknown }
@@ -287,6 +312,7 @@ export function registerCodexProvider(pi: ExtensionAPI): void {
 		hasToolkitTurnHost(pi) ? undefined : settled(ctx),
 	);
 	pi.on("message_end", async ({ message }, ctx) => {
+		if (message.role === "assistant") repeatable.answered(message);
 		if (
 			message.role === "assistant" &&
 			!ownsCodexTransport(message.provider, ctx)

@@ -106,6 +106,14 @@ export function registerOpenAICodexCustomProvider(
 		turnState?: CodexTurnState | undefined;
 		onPreparedPayload?: ((payload: ResponsesBody) => void) | undefined;
 		beforeRequestSend?: BeforeCodexRequestSend | undefined;
+		/** The body of a side question that continues the session's last request. */
+		continueRequest?:
+			| ((
+					model: Model<Api>,
+					context: TranscriptContext,
+					options: OpenAICodexStreamOptions | undefined,
+			  ) => ResponsesBody | undefined)
+			| undefined;
 		takePromptHandshake?: CodexTransportRecoveryDependencies["takePromptHandshake"];
 		getDiagnostics?:
 			| ((sessionId: string | undefined) => CodexDiagnosticsSink | undefined)
@@ -137,7 +145,9 @@ export function registerOpenAICodexCustomProvider(
 		}
 		const stream = createCodexTransportStream(model, context, requestOptions, {
 			takePromptHandshake: options.takePromptHandshake,
-			prepareRequestBody: (...args) => prepareCodexRequestBody(pi, ...args),
+			prepareRequestBody: async (model, context, streamOptions, ...rest) =>
+				options.continueRequest?.(model, context, streamOptions) ??
+				prepareCodexRequestBody(pi, model, context, streamOptions, ...rest),
 			...(options.getConfig ? { getConfig: options.getConfig } : {}),
 			responsesLite: options.responsesFormat(model) === "responses-lite",
 			...(options.turnState ? { turnState: options.turnState } : {}),

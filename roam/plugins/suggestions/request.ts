@@ -4,11 +4,10 @@ import type {
 	AssistantMessage,
 	Message,
 	Model,
-	ModelThinkingLevel,
 	SimpleStreamOptions,
 } from "@earendil-works/pi-roam/v1/worker";
 import { draftInstructions } from "./shared/instructions.ts";
-import { continued } from "./shared/replay.ts";
+import { continued, repeatLevel } from "./shared/replay.ts";
 import { clipTurn, recentTurns, textOf } from "./shared/turns.ts";
 
 /** A conversation's last request, as it was sent, and its answer. */
@@ -28,7 +27,7 @@ export function repeatRequest(
 	model: Model<Api>,
 	sessionId: string | undefined,
 ): DraftRequest {
-	const reasoning = level(model, answer.thinkingLevel);
+	const reasoning = repeatLevel(model, answer.thinkingLevel ?? "off");
 	return {
 		messages: continued<Message>(messages, answer, instructions),
 		options: {
@@ -36,21 +35,9 @@ export function repeatRequest(
 			disableContinuation: true,
 			transport: "sse",
 			...(sessionId ? { sessionId } : {}),
-			...(reasoning ? { reasoning } : {}),
+			...(reasoning === "off" ? {} : { reasoning }),
 		},
 	};
-}
-
-/** Another level than the conversation's misses the cache, except where Codex takes it as an update. */
-function level(model: Model<Api>, used: ModelThinkingLevel = "off") {
-	if (used === "off") return undefined;
-	return used !== "minimal" &&
-		model.api === "openai-codex-responses" &&
-		model.compat &&
-		"supportsMidConvoEffort" in model.compat &&
-		model.compat.supportsMidConvoEffort === true
-		? "low"
-		: used;
 }
 
 export function excerptRequest(

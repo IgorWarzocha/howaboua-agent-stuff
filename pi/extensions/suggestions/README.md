@@ -16,7 +16,7 @@ Open `/suggestions` and switch suggestions on. They start off and use the curren
 
 Suggestions use the model's quota and may incur API charges.
 
-**With the chat model**, the provider gets the chat's last request again plus a short request for the draft. Nearly all of it comes from the prompt cache, and the draft knows the whole chat. This needs a provider that caches: when it doesn't, or a repeat misses the cache, Suggestions goes back to recent messages only. Codex and OpenAI Responses models always use recent messages for now.
+**With the chat model**, the provider gets the chat's last request again plus a short request for the draft. Nearly all of it comes from the prompt cache, and the draft knows the whole chat. This needs a provider that caches: when it doesn't, or a repeat misses the cache, Suggestions goes back to recent messages only. Codex needs [Pi Codex Provider](../codex-provider) for this. Other OpenAI Responses models always use recent messages.
 
 **With another model**, or without the cache, they send that provider bounded excerpts of user messages and completed assistant responses, including a compaction summary when available. Tool results, images and the main chat's hidden reasoning are excluded.
 

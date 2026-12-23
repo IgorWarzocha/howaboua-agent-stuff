@@ -74,10 +74,10 @@ export class Predictions {
 		) {
 			const reply =
 				ctx.model && (await last.repeat(ctx, ctx.model, instructions, signal));
-			if (reply) {
-				onUsage(reply);
-				if (signal.aborted) return undefined;
-				if (reply.stopReason === "error") throw new RequestFailed();
+			if (reply) onUsage(reply);
+			if (signal.aborted) return undefined;
+			// A failed repeat still leaves the private conversation to try.
+			if (reply && reply.stopReason !== "error") {
 				const text = draftOf(reply);
 				return text ? { text, commit: () => {} } : undefined;
 			}

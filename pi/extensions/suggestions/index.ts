@@ -27,7 +27,7 @@ export default function suggestions(pi: ExtensionAPI): void {
 	let reportedFailure = false;
 	let fallbackModel: string | undefined;
 	const predictions = new Predictions();
-	const last = new LastRequest();
+	const last = new LastRequest(pi);
 
 	function cancel(): void {
 		generation++;

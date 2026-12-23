@@ -7,25 +7,37 @@ import type {
 import {
 	convertToLlm,
 	type ContextWithSystemEvent,
+	type ExtensionAPI,
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { cheapToRepeat, continued, missedCache } from "./shared/replay.js";
+import {
+	cheapToRepeat,
+	continued,
+	missedCache,
+	repeatLevel,
+} from "./shared/replay.js";
 
 type Messages = ContextWithSystemEvent["messages"];
 
-// The toolkit's Codex and Responses extensions rewrite these requests on their
-// way out, which a repeat doesn't pass through.
+// The toolkit rewrites these requests on their way out. Only Pi Codex Provider
+// can repeat one: it kept what it sent.
 const rewritten = new Set<Api>([
 	"openai-codex-responses",
 	"openai-responses",
 	"azure-openai-responses",
 ]);
+const REPEAT_CHANNEL = "pi-codex-provider:repeat-request:v1";
 
 /** The chat's last request and its answer, to ask its model for a draft from the cache. */
 export class LastRequest {
 	private sent: Messages | undefined;
 	private last: { messages: Messages; answer: AssistantMessage } | undefined;
 	private readonly uncached = new Set<string>();
+	private readonly pi: ExtensionAPI;
+
+	constructor(pi: ExtensionAPI) {
+		this.pi = pi;
+	}
 
 	clear(): void {
 		this.sent = undefined;
@@ -42,7 +54,16 @@ export class LastRequest {
 		this.sent = undefined;
 	}
 
-	/** Undefined when a repeat can't use the cache. */
+	private kept(model: Model<Api>, { responseId }: AssistantMessage): boolean {
+		let kept = false;
+		const accept = () => {
+			kept = true;
+		};
+		this.pi.events.emit(REPEAT_CHANNEL, { model, responseId, accept });
+		return kept;
+	}
+
+	/** Undefined when a repeat can't use the cache, or the chat has none. */
 	async repeat(
 		ctx: ExtensionContext,
 		model: Model<Api>,
@@ -55,12 +76,12 @@ export class LastRequest {
 			!last ||
 			last.answer.provider !== model.provider ||
 			last.answer.model !== model.id ||
-			rewritten.has(model.api) ||
 			this.uncached.has(lane) ||
-			!cheapToRepeat(last.answer.usage)
+			!cheapToRepeat(last.answer.usage) ||
+			(rewritten.has(model.api) && !this.kept(model, last.answer))
 		)
 			return undefined;
-		const { thinkingLevel = "off" } = last.answer;
+		const reasoning = repeatLevel(model, last.answer.thinkingLevel ?? "off");
 		const reply = await ctx.modelRegistry
 			.streamSimple(
 				model,
@@ -77,12 +98,12 @@ export class LastRequest {
 					sessionId: ctx.sessionManager.getSessionId(),
 					disableContinuation: true,
 					transport: "sse",
-					// Another level would miss the cache.
-					...(thinkingLevel === "off" ? {} : { reasoning: thinkingLevel }),
+					...(reasoning === "off" ? {} : { reasoning }),
 				},
 			)
 			.result();
-		if (missedCache(reply.usage)) this.uncached.add(lane);
+		if (reply.stopReason === "error" || missedCache(reply.usage))
+			this.uncached.add(lane);
 		return reply;
 	}
 }

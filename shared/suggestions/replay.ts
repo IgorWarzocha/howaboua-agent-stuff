@@ -37,3 +37,23 @@ export function continued<M>(
 		},
 	];
 }
+
+interface CodexModel {
+	readonly api: string;
+	readonly compat?: object | undefined;
+}
+
+/**
+ * The reasoning level to repeat with. Another one than the chat's misses the
+ * cache, except where our Codex providers send it as an update.
+ */
+export function repeatLevel<L extends string>(model: CodexModel, used: L) {
+	return used !== "off" &&
+		used !== "minimal" &&
+		model.api === "openai-codex-responses" &&
+		model.compat &&
+		"supportsMidConvoEffort" in model.compat &&
+		model.compat.supportsMidConvoEffort === true
+		? ("low" as const)
+		: used;
+}

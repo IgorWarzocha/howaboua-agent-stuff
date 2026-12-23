@@ -5,4 +5,4 @@
 - Notes owns retirement. Use optional projection even inactive. Discard auxiliary history at boundaries. Abort before public resource cleanup. Never give the private history the main session ID; only a repeat of the chat's request uses it, and never cleans it up.
 - `session-resources.js` native ESM. Pi 1.3 TS loader splits pi-ai registry from compiled providers. Verify via Pi loader, not direct imports.
 - Check TUI and optional Shepherdr worker-role before editor install or prediction. Foreign `getFlag` cannot read private flags.
-- `shared/suggestions` owns wording, excerpts, parsing and the replay rule for both hosts. The toolkit's Codex and Responses requests are rewritten in `before_provider_request`, which a repeat skips, so `src/replay.ts` leaves those APIs out.
+- `shared/suggestions` owns wording, excerpts, parsing and the replay rule for both hosts. The toolkit rewrites Codex and Responses requests in `before_provider_request`, which a repeat skips. Pi Codex Provider keeps what it sent and continues that (`pi-codex-provider:repeat-request:v1`). Without its yes, never repeat those APIs.

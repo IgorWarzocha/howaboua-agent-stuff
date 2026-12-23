@@ -2,9 +2,9 @@
 
 A draft of your next message, ready when the agent is done.
 
-~~~sh
+```sh
 pi-roam plugin install npm:@howaboua/pi-roam-suggestions
-~~~
+```
 
 It starts off. In Settings, open **Suggestions** and turn on **Suggest my next message**. It uses the conversation's own model unless you pick another.
 
