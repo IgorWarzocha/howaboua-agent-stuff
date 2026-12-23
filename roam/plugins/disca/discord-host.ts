@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
 	chmod,
 	lstat,
@@ -14,17 +15,22 @@ import type { AgentSettings, ConnectionStatus } from "./contract.ts";
 import type { DiscaConfig } from "./discord/config.ts";
 import type { DiscordNapIdle } from "./discord/contracts.ts";
 import { DiscordTerminalTurnFailure } from "./discord/inbox/admission.ts";
-import { DiscordResident } from "./discord/resident.ts";
+import {
+	DiscordResident,
+	type DiscordResidentOptions,
+} from "./discord/resident.ts";
 import { connectSharedGateway } from "./discord/shared-gateway/connection.ts";
 import { ensureDiscordState } from "./discord/state/state.ts";
 import type { DiscordOpsReporter } from "./discord/tools/ops-report.ts";
+import { windowFull } from "./memory/reminders.ts";
+import type { createNaps } from "./naps/nap.ts";
+import type { Rest } from "./naps/state.ts";
 import { discordSession, type PrepareWake } from "./turns/session.ts";
+import { createThreadMinds } from "./turns/thread-minds.ts";
 import type { DiscordNapWake } from "./discord/contracts.ts";
 
 export type Naps = {
 	start(idle: DiscordNapIdle, signal: AbortSignal): Promise<boolean>;
-	/** Lets private housekeeping finish before Discord goes on. */
-	settle(context: Context): Promise<void>;
 	wake(wake: DiscordNapWake): PrepareWake;
 };
 
@@ -37,6 +43,8 @@ export type HostOptions = {
 	conversation: Conversation;
 	context: Context;
 	naps?: Naps | undefined;
+	/** Private housekeeping, whether naps are on or not. */
+	housekeeping: Pick<ReturnType<typeof createNaps>, "settle" | "start">;
 	opsReport: DiscordOpsReporter;
 	restart(): Promise<void>;
 	report(message: string): void;
@@ -139,8 +147,41 @@ async function prepareState(home: string) {
 
 /** One Discord life of the agent: from connect to stop, for one set of settings. */
 export async function openDiscord(options: HostOptions) {
-	const { conversation, harness, context, naps } = options;
-	const session = discordSession(conversation, harness);
+	const { conversation, harness, context, naps, housekeeping, settings } =
+		options;
+	const minds = createThreadMinds(
+		harness,
+		conversation,
+		settings,
+		options.report,
+	);
+	await minds.load(context);
+	const { separate, quietMinutes } = settings.threads;
+	/** The conversation a channel belongs to, once its housekeeping is over. */
+	async function conversationFor(channelId: string, context: Context) {
+		const thread = await minds.open(channelId, context);
+		const current = thread ?? conversation;
+		await housekeeping.settle(current.id, context);
+		return { thread, current, session: discordSession(current, harness) };
+	}
+	async function tidy(
+		current: Conversation,
+		reason: Rest,
+		spellId: string,
+		quietSinceMs: number,
+		context: Context,
+	) {
+		const rest = await housekeeping.start(
+			current,
+			{ spellId, idleSinceMs: quietSinceMs, observedAtMs: Date.now() },
+			context,
+			reason,
+		);
+		if (rest.status === "accepted" && !rest.armed)
+			options.report(
+				"Housekeeping ended without a saved note, so the old window stays.",
+			);
+	}
 	const scoped = (signal: AbortSignal) => withAbortSignal(signal, context);
 	const config = discordConfig(options);
 	const { sharedGateway } = config;
@@ -156,23 +197,56 @@ export async function openDiscord(options: HostOptions) {
 		onError: options.report,
 		opsReport: options.opsReport,
 		restartService: options.restart,
-		// One mind. A thread is another room of the same conversation, so there is nothing to seed.
-		onThreadCreated: async () => {},
+		// A thread that can't branch off is another room of the main conversation.
+		onThreadCreated: (thread, signal) =>
+			minds.start(thread, scoped(signal)).catch(() => {
+				signal.throwIfAborted();
+				options.report(
+					`The thread ${thread.name} has no train of thought of its own, so it stays in the main conversation.`,
+				);
+			}),
 		onMessage: async (message, signal) => {
-			await naps?.settle(scoped(signal));
-			await session.record(message, scoped(signal));
+			const context = scoped(signal);
+			const { session } = await conversationFor(message.channelId, context);
+			await session.record(message, context);
 		},
 		async onTurn(turn, signal) {
-			await naps?.settle(scoped(signal));
+			const context = scoped(signal);
+			const { session, thread } = await conversationFor(
+				turn.channelId,
+				context,
+			);
+			if (thread) await minds.refresh(thread, context);
 			const result = await session.continue(
 				turn.requestId,
-				scoped(signal),
-				turn.napWake && naps ? naps.wake(turn.napWake) : undefined,
+				context,
+				turn.napWake && naps && !thread ? naps.wake(turn.napWake) : undefined,
 			);
 			if (result.status !== "done")
 				throw new DiscordTerminalTurnFailure(result.status);
 			return { text: result.text, entryId: result.answerId };
 		},
+		async onTurnEnd(turn, signal) {
+			const context = scoped(signal);
+			const { current } = await conversationFor(turn.channelId, context);
+			if (await current.commit((tx) => windowFull(tx, current.id), context))
+				await tidy(current, "full", randomUUID(), Date.now(), context);
+		},
+		onReady: () => void minds.bringHome(context),
+		...(separate
+			? {
+					threads: {
+						quietMs: quietMinutes * 60_000,
+						async onQuiet({ thread, spellId, quietSinceMs }, signal) {
+							const context = scoped(signal);
+							const mind = await minds.open(thread, context);
+							if (!mind) return;
+							await tidy(mind, "thread", spellId, quietSinceMs, context);
+							void minds.bringHome(options.context);
+						},
+					} satisfies DiscordResidentOptions["threads"],
+				}
+			: {}),
 		...(naps
 			? {
 					onNapIdle: (idle: DiscordNapIdle, signal: AbortSignal) =>
@@ -182,6 +256,7 @@ export async function openDiscord(options: HostOptions) {
 	});
 	return {
 		resident,
+		isThread: minds.is,
 		status(): ConnectionStatus {
 			const state = resident.status();
 			return {

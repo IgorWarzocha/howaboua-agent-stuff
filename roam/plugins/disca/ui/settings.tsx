@@ -19,6 +19,7 @@ import { useState } from "react";
 import type { AgentSettings, DiscaKind, DiscordSettings } from "../contract.ts";
 import { DISCORD_STATUS_TYPES } from "../discord/presence.ts";
 import { settingsMessages } from "../messages.ts";
+import { ContextSettings } from "./context-settings.tsx";
 import { LiveStatus } from "./live-status.tsx";
 
 const lines = (text: string) =>
@@ -43,6 +44,7 @@ type Lists =
 export function DiscaSettings({
 	held,
 	readOnly,
+	workspace,
 }: ThingSettingsProps<typeof DiscaKind>) {
 	const { t } = useMessages(settingsMessages);
 	const { read, configure } = held.can;
@@ -221,6 +223,12 @@ export function DiscaSettings({
 				<RowNote>{t("afterNapNote")}</RowNote>
 			</Stack>
 			{list("files", t("files"), t("filesNote"))}
+			<ContextSettings
+				settings={now}
+				set={locked ? undefined : set}
+				threads={discord.connection === "own"}
+				workspace={workspace}
+			/>
 
 			<Stack align="stretch" gap="xxSmall">
 				<RowHeading>{t("discordHeading")}</RowHeading>

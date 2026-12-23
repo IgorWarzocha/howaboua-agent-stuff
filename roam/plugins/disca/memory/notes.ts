@@ -10,6 +10,7 @@ import {
 	UserEntry,
 } from "@earendil-works/pi-roam/v1/worker";
 import { drawnInput, INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
+import { notesHome } from "./home.ts";
 import { normalizeRelativeNotePath } from "../shared/agent-comms-core/note-paths.ts";
 
 type Note = {
@@ -88,6 +89,7 @@ export async function latestInput(tx: Tx, id: ConversationId) {
 	return null;
 }
 
+/** `id` is who writes. The note itself goes where that conversation's notes live, the proof of saving stays with it. */
 export async function saveNote(
 	tx: Tx,
 	id: ConversationId,
@@ -97,8 +99,10 @@ export async function saveNote(
 	now: number,
 	checkpoint = true,
 ) {
-	const notes = await tx.doc(Notes, id);
-	const body = await tx.doc(NoteText, id, path, null);
+	const home = await notesHome(tx, id);
+	const notes = await tx.doc(Notes, home);
+	const own = await tx.doc(Notes, id);
+	const body = await tx.doc(NoteText, home, path, null);
 	const text = change(body.text);
 	const before = notes.files.find((note) => note.path === path);
 	const note: Note = {
@@ -112,25 +116,27 @@ export async function saveNote(
 	notes.files = [...notes.files.filter((other) => other.path !== path), note];
 	notes.totalBytes += note.bytes - (before?.bytes ?? 0);
 	if (checkpoint && text.trim())
-		notes.lastWrite = {
+		own.lastWrite = {
 			path,
 			windowId: String((await tx.latestHeadMarker(id))?.id ?? ""),
 			userEntry: await latestInput(tx, id),
 			taskId,
 			updatedAt: now,
 		};
-	else if (notes.lastWrite?.path === path) delete notes.lastWrite;
+	else if (own.lastWrite?.path === path) delete own.lastWrite;
 	return { note, created: !before };
 }
 
 export async function deleteNote(tx: Tx, id: ConversationId, path: string) {
-	const notes = await tx.doc(Notes, id);
+	const home = await notesHome(tx, id);
+	const notes = await tx.doc(Notes, home);
+	const own = await tx.doc(Notes, id);
 	const before = notes.files.find((note) => note.path === path);
 	if (!before) return false;
-	(await tx.doc(NoteText, id, path, null)).text = "";
+	(await tx.doc(NoteText, home, path, null)).text = "";
 	notes.files = notes.files.filter((note) => note.path !== path);
 	notes.totalBytes = Math.max(0, notes.totalBytes - before.bytes);
-	if (notes.lastWrite?.path === path) delete notes.lastWrite;
+	if (own.lastWrite?.path === path) delete own.lastWrite;
 	return true;
 }
 

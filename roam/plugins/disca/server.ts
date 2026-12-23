@@ -30,7 +30,7 @@ import {
 	DiscaKind,
 	DiscaSession,
 } from "./contract.ts";
-import { defaults } from "./defaults.ts";
+import { defaults, upgradeSettings } from "./defaults.ts";
 import { discaPlugin } from "./plugin.ts";
 import { problems } from "./setup/check.ts";
 import { readBotEnv } from "./setup/env.ts";
@@ -39,7 +39,18 @@ const MAX_ENV_BYTES = 64 * 1024;
 const RETRY_MS = 15_000;
 
 const Stored = discaPlugin.thingValue(DiscaKind, "agent", {
-	version: 1,
+	version: 2,
+	// Version 1 had no context limits, threads or side model.
+	migrate: (old) => {
+		const before = old as { settings: Partial<AgentSettings> };
+		return {
+			home: null,
+			bot: "",
+			bridge: "",
+			...before,
+			settings: upgradeSettings(before.settings),
+		};
+	},
 	schema: obj({
 		settings: AgentSettings,
 		home: nullable(SessionId),

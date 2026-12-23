@@ -27,6 +27,11 @@ import {
 	writeDiscordState,
 } from "../state/state.ts";
 import { DiscordThreadActivity } from "./thread-activity.ts";
+import {
+	DiscordThreadRhythm,
+	type QuietThread,
+	type ThreadRestPlan,
+} from "./thread-rhythm.ts";
 import { DiscordTurnStore, type DiscordTurn } from "./turn-store.ts";
 import { DiscordWakeQueue } from "./wake-queue.ts";
 
@@ -63,6 +68,7 @@ export class DiscordInbox {
 	private readonly threadActivity: DiscordThreadActivity;
 	private readonly reactions: DiscordReactions;
 	private naps?: DiscordNapRhythm;
+	private threadRhythm?: DiscordThreadRhythm;
 
 	private readonly config: InboxConfig;
 
@@ -116,6 +122,19 @@ export class DiscordInbox {
 		return this.transaction(() =>
 			this.paused || this.turns.active() ? {} : naps.plan(now, processing),
 		);
+	}
+
+	enableThreadRest(quietMs: number): void {
+		this.threadRhythm = new DiscordThreadRhythm(this.db, quietMs);
+	}
+
+	planThreadRest(now: number, processing: ReadonlySet<string>): ThreadRestPlan {
+		if (!this.threadRhythm || this.paused || this.turns.active()) return {};
+		return this.threadRhythm.plan(now, processing);
+	}
+
+	finishThreadRest(quiet: QuietThread): void {
+		this.threadRhythm?.done(quiet);
 	}
 
 	finishNap(spellId: string, entered = false): void {
@@ -392,10 +411,10 @@ export class DiscordInbox {
 
 	complete(requestId: string): void {
 		this.transaction(() => {
-			if (this.naps) {
-				const active = this.turns.active();
-				if (active?.requestId === requestId)
-					this.naps.settle(active.channelId, Date.now());
+			const active = this.turns.active();
+			if (active?.requestId === requestId) {
+				this.naps?.settle(active.channelId, Date.now());
+				this.threadRhythm?.spoke(active.channelId, Date.now());
 			}
 			this.queue.settle(requestId, "done");
 			this.turns.clearOutput(requestId);

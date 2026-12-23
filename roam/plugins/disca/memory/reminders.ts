@@ -12,6 +12,7 @@ import {
 import { discaPlugin } from "../plugin.ts";
 import { latestInput, savedForInput } from "./notes.ts";
 import { hasTool } from "../tool-names.ts";
+import { STAGES } from "./stages.ts";
 
 const ReminderEntry = discaPlugin.entry<{ stage: number }>("reminder");
 const Reminded = defineDoc<{
@@ -19,6 +20,8 @@ const Reminded = defineDoc<{
 	stage: number;
 	/** The input the last urgent reminder was about. */
 	input?: EntryId | null;
+	/** This window reached the limit. */
+	full?: boolean;
 }>({
 	kind: "howaboua.disca.reminded",
 	version: 1,
@@ -29,34 +32,23 @@ const Reminded = defineDoc<{
 	initial: () => ({ stage: 0 }),
 });
 
-const stages = [
-	{
-		tokens: 64_000,
-		share: 0.5,
-		text: "Save a short checkpoint with remember so you can pick up where you left off. Keep going in this window.",
-	},
-	{
-		tokens: 96_000,
-		share: 0.7,
-		text: "At the next natural break, update your checkpoint with remember, call brain_kickflip and finish your reply. The next exchange starts fresh.",
-	},
-	{
-		tokens: 128_000,
-		share: 0.85,
-		text: "Your window is filling up. Save a checkpoint with remember now, before anything else. Then call brain_kickflip and finish your reply.",
-	},
-];
-
 /** How far along a window is: 0 to 3. Small models reach each stage by share, not by size. */
-const stageOf = (used: number, size: number) =>
-	stages.filter(({ tokens, share }) => used >= Math.min(tokens, size * share))
-		.length;
+const stageOf = (used: number, size: number, most: number) =>
+	STAGES.filter(
+		({ limit, model }) => used >= Math.min(most * limit, size * model),
+	).length;
+
+/** Whether the current window reached its limit, so it has to end after this turn. */
+export async function windowFull(tx: Tx, id: ConversationId) {
+	const { full, window } = await tx.doc(Reminded, id);
+	return !!full && window === ((await tx.latestHeadMarker(id))?.id ?? null);
+}
 
 const tell = (tx: Tx, id: ConversationId, stage: number, now: number) =>
 	tx.appendEntry(ReminderEntry, id, {
 		data: { stage },
 		model: [
-			{ role: "system", content: stages[stage - 1]!.text, timestamp: now },
+			{ role: "system", content: STAGES[stage - 1]!.text, timestamp: now },
 		],
 	});
 
@@ -65,6 +57,8 @@ export function reminders(
 		id: ConversationId,
 		context: Context,
 	) => Promise<Conversation | undefined>,
+	/** The most tokens a conversation may hold. */
+	limit: (id: ConversationId) => number,
 ) {
 	async function remind(answer: EntryId, api: HookApi, context: Context) {
 		const message = (await api.entry(answer, context))?.model?.[0];
@@ -81,9 +75,13 @@ export function reminders(
 		)?.contextWindow;
 		if (!size) return;
 		const { input, cacheRead, cacheWrite, output } = message.usage;
-		const stage = stageOf(input + cacheRead + cacheWrite + output, size);
-		if (!stage) return;
 		const id = api.conversationId;
+		const stage = stageOf(
+			input + cacheRead + cacheWrite + output,
+			size,
+			limit(id),
+		);
+		if (!stage) return;
 		await (
 			await conversation(id, context)
 		)?.commit(async (tx) => {
@@ -92,7 +90,9 @@ export function reminders(
 			if (reminded.window !== window) {
 				reminded.window = window;
 				reminded.stage = 0;
+				delete reminded.full;
 			}
+			if (stage === 3) reminded.full = true;
 			const input = await latestInput(tx, id);
 			// Urgent comes back with every new input until something is saved.
 			const again =

@@ -6,6 +6,7 @@ import { DiscordReceipts } from "../delivery/receipts.ts";
 import { DiscordRouteStore } from "../inbox/routes.ts";
 import { DiscordReactions } from "../inbox/reactions.ts";
 import { DiscordThreadActivity } from "../inbox/thread-activity.ts";
+import { DiscordThreadRhythm } from "../inbox/thread-rhythm.ts";
 import { retryDiscordWrite } from "./state-write.ts";
 
 export function openDiscordState(path: string): DatabaseSync {
@@ -79,8 +80,9 @@ export async function ensureDiscordState(residentPath: string): Promise<void> {
 	try {
 		await retryDiscordWrite(() => {
 			initializeDiscordState(db);
-			// Newer than the first schema, so an agent from before it gets the table here.
+			// Newer than the first schema, so an agent from before them gets the tables here.
 			DiscordReactions.create(db);
+			DiscordThreadRhythm.create(db);
 		});
 	} finally {
 		db.close();

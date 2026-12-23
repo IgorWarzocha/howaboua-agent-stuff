@@ -24,7 +24,6 @@ export function createNight(
 		settings: AgentSettings,
 		live: Context,
 	): Naps => ({
-		settle: (context) => naps.settle(conversation.id, context),
 		wake: (wake) => naps.wake(conversation.id, wake),
 		async start(idle, signal) {
 			const context = withAbortSignal(signal, live);
@@ -44,7 +43,14 @@ export function createNight(
 					files: settings.files,
 					wakeWordsFile: settings.discord.wakeWordsFile,
 				};
-				const night = dream(harness, conversation, idle.spellId, home, live)
+				const night = dream(
+					harness,
+					conversation,
+					idle.spellId,
+					home,
+					settings.side,
+					live,
+				)
 					.then((ended) => {
 						if (ended.status !== "done")
 							status.note("The last dream did not finish.");

@@ -16,6 +16,7 @@ import { MAX_READ_BYTES, textPage } from "../shared/agent-comms-core/paging.ts";
 import { minuteTimestamp } from "../shared/agent-comms-core/timestamps.ts";
 import { runStart } from "../turns/origin.ts";
 import { NapEnd, NapInput } from "../naps/state.ts";
+import { notesHome, ThreadMinds } from "./home.ts";
 import { isInput, Notes, NoteText } from "./notes.ts";
 import { jsonResult } from "./result.ts";
 
@@ -27,6 +28,8 @@ type Match = {
 	id?: number;
 	role?: string;
 	path?: string;
+	/** The thread it was said in. */
+	thread?: string;
 	at: number;
 	text: string;
 	score: number;
@@ -133,141 +136,187 @@ function excerpt(text: string, at: number) {
 	);
 }
 
-export const recall: HarnessTool = defineTool({
-	name: "recall",
-	direct: true,
-	// Dreams run in a fork and keep their own.
-	description:
-		"Search everything said to you, everything you said, and your notes. from without a query→oldest first from that day. id→the whole message",
-	parameters: obj({
-		query: opt(str({ max: 500 })),
-		source: opt(oneOf("all", "chat", "notes")),
-		from: opt({ ...str({ max: 40 }), description: "UTC day, 2026-06-21" }),
-		to: opt({ ...str({ max: 40 }), description: "UTC day, included" }),
-		limit: opt(int({ min: 1, max: 25 })),
-		id: opt(int({ min: 1, max: Number.MAX_SAFE_INTEGER })),
-		skip: opt({
-			...int({ min: 0, max: Number.MAX_SAFE_INTEGER }),
-			description: "next, from the page before",
-		}),
-	}),
-	structuredOutputSchema: unknown(),
-	replay: "safe",
-	execute: async (args, api, context) => {
-		const skip = args.skip ?? 0;
-		if (args.id !== undefined) {
-			const entry = await api.commit(async (tx) => {
-				const found = await tx.entry(args.id as EntryId);
-				return found && !(await fromNap(tx, found)) ? found : undefined;
-			}, context);
-			const item =
-				entry?.conversationId === api.conversationId ? said(entry) : undefined;
-			if (!item) throw new Error("No message " + args.id);
-			const { end } = textPage(
-				item.text,
-				Math.min(skip, item.text.length),
-				MAX_READ_BYTES,
-				true,
-			);
-			return jsonResult({
-				id: item.id,
-				role: item.role,
-				at: minuteTimestamp(item.at),
-				text: item.text.slice(skip, end),
-				...(end < item.text.length ? { next: end } : {}),
-			});
-		}
-		const find = matcher(args.query ?? "");
-		const from = args.from ? moment(args.from) : -Infinity;
-		const to = args.to ? moment(args.to, true) : Infinity;
-		const within = (at: number) => at >= from && at <= to;
-		const forward = !args.query?.trim() && args.from !== undefined;
-		const wanted = skip + (args.limit ?? 10);
-		const found: Match[] = [];
+type Place = { id: ConversationId; thread?: string; from?: EntryId };
 
-		if (args.source !== "notes") {
-			const conversationId = api.conversationId;
-			// Everything since the last answer is what asked for this search. It would only find itself.
-			const answered = await api.commit(
-				(tx) => lastAnswer(tx, conversationId, api.taskId),
-				context,
-			);
-			const range = answered ? { maxEntryId: answered } : {};
-			let cursor: Cursor | undefined;
-			let past = false;
-			// Between a nap's input and its end everything is private. Newest first, the end comes first.
-			let nap = false;
-			do {
-				context.abortSignal?.throwIfAborted();
-				// A commit per page. A long history never holds up the conversation.
-				const page = await api.commit(
-					(tx) =>
-						tx.scanEntries(
-							{
-								conversationId,
-								order: forward ? "ascending" : "descending",
-								...range,
-							},
-							512,
-							cursor,
-						),
+/** The main conversation and every thread. A thread inherits the main one's past, so only what it added itself counts. */
+async function places(
+	tx: Tx,
+	current: ConversationId,
+	main: ConversationId | undefined,
+): Promise<Place[]> {
+	const threads = (await tx.doc(ThreadMinds)).items.map(
+		({ conversation, name, from }) => ({
+			id: conversation,
+			thread: name,
+			from,
+		}),
+	);
+	const home = await notesHome(tx, current);
+	const first = main ?? home;
+	return [
+		{ id: first },
+		...threads,
+		...(current === first || threads.some(({ id }) => id === current)
+			? []
+			: [{ id: current }]),
+	];
+}
+
+export const recall = (main: () => ConversationId | undefined): HarnessTool =>
+	defineTool({
+		name: "recall",
+		direct: true,
+		description:
+			"Search everything said to you, everything you said, in every room and thread, and your notes. from without a query→oldest first from that day. id→the whole message",
+		parameters: obj({
+			query: opt(str({ max: 500 })),
+			source: opt(oneOf("all", "chat", "notes")),
+			from: opt({ ...str({ max: 40 }), description: "UTC day, 2026-06-21" }),
+			to: opt({ ...str({ max: 40 }), description: "UTC day, included" }),
+			limit: opt(int({ min: 1, max: 25 })),
+			id: opt(int({ min: 1, max: Number.MAX_SAFE_INTEGER })),
+			skip: opt({
+				...int({ min: 0, max: Number.MAX_SAFE_INTEGER }),
+				description: "next, from the page before",
+			}),
+		}),
+		structuredOutputSchema: unknown(),
+		replay: "safe",
+		execute: async (args, api, context) => {
+			const skip = args.skip ?? 0;
+			if (args.id !== undefined) {
+				const entry = await api.commit(async (tx) => {
+					const found = await tx.entry(args.id as EntryId);
+					if (!found || (await fromNap(tx, found))) return;
+					const here = await places(tx, api.conversationId, main());
+					return here.some(({ id }) => id === found.conversationId)
+						? found
+						: undefined;
+				}, context);
+				const item = entry && said(entry);
+				if (!item) throw new Error("No message " + args.id);
+				const { end } = textPage(
+					item.text,
+					Math.min(skip, item.text.length),
+					MAX_READ_BYTES,
+					true,
+				);
+				return jsonResult({
+					id: item.id,
+					role: item.role,
+					at: minuteTimestamp(item.at),
+					text: item.text.slice(skip, end),
+					...(end < item.text.length ? { next: end } : {}),
+				});
+			}
+			const find = matcher(args.query ?? "");
+			const from = args.from ? moment(args.from) : -Infinity;
+			const to = args.to ? moment(args.to, true) : Infinity;
+			const within = (at: number) => at >= from && at <= to;
+			const forward = !args.query?.trim() && args.from !== undefined;
+			const wanted = skip + (args.limit ?? 10);
+			const found: Match[] = [];
+
+			if (args.source !== "notes") {
+				const { all, answered } = await api.commit(
+					async (tx) => ({
+						all: await places(tx, api.conversationId, main()),
+						// Everything since the last answer is what asked for this search. It would only find itself.
+						answered: await lastAnswer(tx, api.conversationId, api.taskId),
+					}),
 					context,
 				);
-				for (const entry of page.items) {
-					if (entry.kind === NapInput.kind || entry.kind === NapEnd.kind)
-						nap = (entry.kind === NapInput.kind) === forward;
-					const item = nap ? undefined : said(entry);
-					if (!item) continue;
-					past = forward ? item.at > to : item.at < from;
-					if (!within(item.at)) continue;
-					const hit = find(item.text);
-					if (!hit) continue;
-					found.push({
-						from: "chat",
-						id: item.id,
-						role: item.role,
-						at: item.at,
-						text: excerpt(item.text, hit.at),
-						score: hit.score,
-					});
+				for (const place of all) {
+					const range = {
+						...(place.from === undefined ? {} : { minEntryId: place.from }),
+						...(answered && place.id === api.conversationId
+							? { maxEntryId: answered }
+							: {}),
+					};
+					let cursor: Cursor | undefined;
+					let past = false;
+					let hits = 0;
+					// Between a nap's input and its end everything is private. Newest first, the end comes first.
+					let nap = false;
+					do {
+						context.abortSignal?.throwIfAborted();
+						// A commit per page. A long history never holds up the conversation.
+						const page = await api.commit(
+							(tx) =>
+								tx.scanEntries(
+									{
+										conversationId: place.id,
+										order: forward ? "ascending" : "descending",
+										...range,
+									},
+									512,
+									cursor,
+								),
+							context,
+						);
+						for (const entry of page.items) {
+							if (entry.conversationId !== place.id) {
+								// Newest first, everything from here on is inherited.
+								past ||= !forward;
+								continue;
+							}
+							if (entry.kind === NapInput.kind || entry.kind === NapEnd.kind)
+								nap = (entry.kind === NapInput.kind) === forward;
+							const item = nap ? undefined : said(entry);
+							if (!item) continue;
+							past = forward ? item.at > to : item.at < from;
+							if (!within(item.at)) continue;
+							const hit = find(item.text);
+							if (!hit) continue;
+							hits++;
+							found.push({
+								from: "chat",
+								...(place.thread === undefined ? {} : { thread: place.thread }),
+								id: item.id,
+								role: item.role,
+								at: item.at,
+								text: excerpt(item.text, hit.at),
+								score: hit.score,
+							});
+						}
+						cursor = page.next;
+						// Without words to rank by, the first ones are the answer.
+					} while (
+						cursor !== undefined &&
+						!past &&
+						(args.query?.trim() || hits <= wanted)
+					);
 				}
-				cursor = page.next;
-				// Without words to rank by, the first ones are the answer.
-			} while (
-				cursor !== undefined &&
-				!past &&
-				(args.query?.trim() || found.length <= wanted)
-			);
-		}
-		if (args.source !== "chat")
-			await api.commit(async (tx) => {
-				const id = api.conversationId;
-				for (const { path, updatedAt } of (await tx.doc(Notes, id)).files) {
-					if (!within(updatedAt)) continue;
-					const { text } = await tx.doc(NoteText, id, path, null);
-					const hit = find(text);
-					if (hit)
-						found.push({
-							from: "notes",
-							path,
-							at: updatedAt,
-							text: excerpt(text, hit.at),
-							score: hit.score,
-						});
-				}
-			}, context);
+			}
+			if (args.source !== "chat")
+				await api.commit(async (tx) => {
+					const id = await notesHome(tx, api.conversationId);
+					for (const { path, updatedAt } of (await tx.doc(Notes, id)).files) {
+						if (!within(updatedAt)) continue;
+						const { text } = await tx.doc(NoteText, id, path, null);
+						const hit = find(text);
+						if (hit)
+							found.push({
+								from: "notes",
+								path,
+								at: updatedAt,
+								text: excerpt(text, hit.at),
+								score: hit.score,
+							});
+					}
+				}, context);
 
-		found.sort(
-			(a, b) => b.score - a.score || (forward ? a.at - b.at : b.at - a.at),
-		);
-		return jsonResult({
-			results: found
-				.slice(skip, wanted)
-				.map(({ score: _score, at, ...match }) => ({
-					...match,
-					at: minuteTimestamp(at),
-				})),
-			...(wanted < found.length ? { next: wanted } : {}),
-		});
-	},
-});
+			found.sort(
+				(a, b) => b.score - a.score || (forward ? a.at - b.at : b.at - a.at),
+			);
+			return jsonResult({
+				results: found
+					.slice(skip, wanted)
+					.map(({ score: _score, at, ...match }) => ({
+						...match,
+						at: minuteTimestamp(at),
+					})),
+				...(wanted < found.length ? { next: wanted } : {}),
+			});
+		},
+	});

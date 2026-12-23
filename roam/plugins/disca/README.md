@@ -2,7 +2,7 @@
 
 Turn a Roam session into a regular on your Discord server. It has a name and a character you write together, talks in channels and direct messages, joins in when something catches its ear and remembers people from one week to the next.
 
-Everything happens in **one session**. Every channel, thread and direct message lands in the same conversation, so a joke from this morning still works tonight. Open the session in Roam at any time to see what it's thinking, or to talk to it yourself.
+Everything happens in **one session**. Every channel and direct message lands in the same conversation, so a joke from this morning still works tonight. Threads branch off it and share its memory. Open the session in Roam at any time to see what it's thinking, or to talk to it yourself.
 
 - [Set it up](#set-it-up)
 - [Living with it](#living-with-it)
@@ -52,7 +52,9 @@ Now say its name in the channel. From here on it's awake whenever Roam runs, als
 
 **Who it is.** `DISCA-RULES.md` holds the rules only you change. `DISCA.md` is the agent's own page, and it's meant to edit it. Both are read at the start of each context window. Longer thoughts go in `vault/`, what your emoji mean goes in `vault/emoji.md`, and tricks it works out become skills in `.pi/skills/`. Three skills come with it: looking after the vault, writing skills and looking after itself. Setup never replaces a file that already exists.
 
-**Memory.** `remember` keeps notes. `recall` searches notes and everything ever said, by words or by date. When a conversation gets long the agent saves where it was and starts a fresh window with `brain_kickflip`. It gets a nudge at 64,000 tokens, or earlier on small models.
+**Memory.** `remember` keeps notes. `recall` searches notes and everything ever said, by words or by date. When a conversation gets long the agent saves where it was and starts a fresh window with `brain_kickflip`. You choose how long that is under **Context** in its settings, 128,000 tokens at first. It gets a nudge at half of that. If it reaches the limit it saves its notes and starts fresh by itself. A lower limit costs less.
+
+**Threads.** The agent opens a thread when a side topic takes over, and answers in threads people open. Each has its own train of thought: it starts from the main conversation, then goes its own way, with the same notes and searchable history. After 20 quiet minutes it writes down what mattered, the main conversation gets a short note and the thread starts fresh next time. The note doesn’t wake it. Under **Threads** you can change the wait and the limit, or make threads plain rooms of the main conversation. **Threads and dreams run on** gives them a cheaper model or less reasoning.
 
 **Naps.** After an hour and three quarters without anybody talking, it writes a private journal and shows as napping. If two hours have passed when someone writes, it wakes in a fresh window and reads the journal first. While it naps it dreams once: a private turn that tidies its pages and leaves something odd in `vault/dreams/`. You can turn both off, or run a command of your own after each nap.
 

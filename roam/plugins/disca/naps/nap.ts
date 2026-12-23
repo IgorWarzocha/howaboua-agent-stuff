@@ -11,6 +11,7 @@ import {
 	type Harness,
 	hook,
 	LiveDoc,
+	ResetEntry,
 	type RunFailure,
 	section,
 	type TaskId,
@@ -23,10 +24,17 @@ import {
 	HOUSEKEEPING_IDLE_MS,
 	WAKE_IDLE_MS,
 } from "../discord/inbox/nap-rhythm.ts";
+import { ThreadMind } from "../memory/home.ts";
 import { Notes, NoteText } from "../memory/notes.ts";
 import { isTool } from "../tool-names.ts";
 import type { PrepareWake } from "../turns/session.ts";
-import { digest, journalPath, localTime, napTool } from "./journal.ts";
+import {
+	digest,
+	journalPath,
+	localTime,
+	napTool,
+	threadPath,
+} from "./journal.ts";
 import { discordlessRun } from "./run.ts";
 import {
 	NapEnd,
@@ -34,6 +42,7 @@ import {
 	NapSpell,
 	NapState,
 	quiet,
+	type Rest,
 	WakeWindow,
 	windowOf,
 } from "./state.ts";
@@ -44,10 +53,25 @@ const cells = new Set(["exec", "codemode"]);
 const MAX_TURNS = 4;
 
 type NapTaskInput = DiscordNapIdle & {
+	reason?: Rest;
 	previousTurns?: number;
 	previousFailure?: RunFailure;
 };
 type Settle = { phase: "settle" };
+
+const HOUSEKEEPING: Record<Rest | "nap", string> = {
+	nap: "Private housekeeping, not a message from Discord. Use disca_nap once to save a short journal of the awake session: recent life and conversations worth carrying forward, live work, decisions, and what to pick up. Do not address the room.",
+	full: "Private housekeeping, not a message from Discord. This window is full, so a fresh one opens after this. Use disca_nap once to save what you need to carry straight on: who you’re talking with and about what, live work, decisions, and what you owe people. Do not address the room.",
+	thread:
+		"Private housekeeping, not a message from Discord. This thread has gone quiet, so it starts fresh next time. Use disca_nap once to save what’s worth keeping: who was here, what came of it, what you promised. Your main conversation hears the first lines, so begin with the gist. Do not address the thread.",
+};
+
+const FRESH: Record<Rest, (path: string) => string> = {
+	full: (path) =>
+		`This is a fresh context window. You saved what matters in ${path}. Read it with remember before you answer anyone. Use recall for the rest.`,
+	thread: (path) =>
+		`This thread went quiet and this is a fresh context window. What you kept from it is in ${path}. Read it with remember before you answer. Use recall for the rest.`,
+};
 
 function validIdle(idle: DiscordNapIdle) {
 	return (
@@ -105,6 +129,7 @@ export function createNaps(options: {
 			const state = await tx.doc(NapState, id);
 			const live = await tx.doc(LiveDoc, id);
 			const { save } = await tx.doc(NapSpell, id, input.spellId, null);
+			const mind = await tx.doc(ThreadMind, id);
 			const saver = save && (await tx.task(save.task));
 			const saved =
 				saver?.state.status === "terminal" &&
@@ -152,7 +177,32 @@ export function createNaps(options: {
 				save &&
 				journal &&
 				window === active.window;
-			if (armed)
+			const { reason } = active;
+			if (armed && reason) {
+				// Nobody can have written yet, so the next message opens in the fresh window.
+				if (!live.run)
+					await tx.appendEntry(ResetEntry, id, {
+						head: "self",
+						model: [
+							{
+								role: "user",
+								content: FRESH[reason](journal.path),
+								timestamp: runtime.now(),
+							},
+						],
+					});
+				if (reason === "thread")
+					mind.owed = [
+						...(mind.owed ?? []),
+						{
+							spellId: input.spellId,
+							path: journal.path,
+							text: save.text ?? "",
+							at: runtime.now(),
+						},
+					];
+				delete state.journal;
+			} else if (armed)
 				state.armed = {
 					spellId: input.spellId,
 					idleSinceMs: input.idleSinceMs,
@@ -190,7 +240,7 @@ export function createNaps(options: {
 			const inputs = (await read.snapshot(LiveDoc, conversationId, context))
 				?.run?.inputs;
 			if (state.active && inputs?.includes(state.active.input))
-				return "Private housekeeping, not a message from Discord. Use disca_nap once to save a short journal of the awake session: recent life and conversations worth carrying forward, live work, decisions, and what to pick up. Do not address the room.";
+				return HOUSEKEEPING[state.active.reason ?? "nap"];
 			if (!state.wake || !inputs?.includes(state.wake.input)) return;
 			const zone = options.timeZone();
 			const woke = `You've just woken from a nap at ${localTime(state.wake.at, zone)} (${zone}). First read the private journal with remember: { "action": "read", "path": "${state.wake.path}" }. Then carry on naturally from just waking as you respond to the real Discord messages. Keep the journal private.`;
@@ -229,12 +279,11 @@ export function createNaps(options: {
 					(call.parent || !cells.has(call.name))
 				)
 					return {
-						block: "Only disca_nap can run during private nap housekeeping",
+						block: "Only disca_nap can run during private housekeeping",
 					};
 				if (!active && isTool(call.name, "disca_nap"))
 					return {
-						block:
-							"disca_nap is available only during private nap housekeeping",
+						block: "disca_nap is available only during private housekeeping",
 					};
 			},
 		}),
@@ -265,15 +314,19 @@ export function createNaps(options: {
 			if (active) await finished(active.task, context);
 		},
 
-		/** Runs the private turn. `armed`: its journal can open a fresh window later. */
+		/**
+		 * Runs the private turn. `armed`: its journal was saved. After a nap it opens a fresh window with the next waking
+		 * message, with a reason it already did.
+		 */
 		async start(
 			conversation: Conversation,
 			idle: DiscordNapIdle,
 			context: Context,
+			reason?: Rest,
 		) {
 			if (
 				!validIdle(idle) ||
-				idle.observedAtMs - idle.idleSinceMs < HOUSEKEEPING_IDLE_MS
+				(!reason && idle.observedAtMs - idle.idleSinceMs < HOUSEKEEPING_IDLE_MS)
 			)
 				throw new Error("Invalid nap idle observation");
 			const id = conversation.id;
@@ -286,8 +339,10 @@ export function createNaps(options: {
 				const window = await windowOf(tx, id);
 				const agent = await tx.doc(AgentDoc, id);
 				const failure = (await tx.doc(LiveDoc, id)).runFailure;
+				const { name, channelId } = await tx.doc(ThreadMind, id);
 				const input: NapTaskInput = {
 					...idle,
+					...(reason ? { reason } : {}),
 					...(agent.maxTurns === undefined
 						? {}
 						: { previousTurns: agent.maxTurns }),
@@ -307,9 +362,12 @@ export function createNaps(options: {
 					background: true,
 				});
 				agent.maxTurns = MAX_TURNS;
-				state.journal ??= {
-					path: journalPath(idle.observedAtMs, options.timeZone()),
-				};
+				if (channelId)
+					state.journal = { path: threadPath(name ?? "", channelId) };
+				else
+					state.journal ??= {
+						path: journalPath(idle.observedAtMs, options.timeZone()),
+					};
 				delete state.armed;
 				state.active = {
 					task: taskId,
@@ -317,6 +375,7 @@ export function createNaps(options: {
 					window,
 					first,
 					spellId: idle.spellId,
+					...(reason ? { reason } : {}),
 				};
 				spell.task = taskId;
 				return { status: "accepted", task: taskId } as const;

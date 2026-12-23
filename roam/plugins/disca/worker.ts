@@ -57,6 +57,7 @@ export default defineFacet((host, self) => {
 	let life: DiscordLife | undefined;
 	let refresh: (() => void) | undefined;
 	let sessionId: SessionId | undefined;
+	let objects: SessionObjects | undefined;
 	let workingFolder = async (): Promise<string | undefined> => undefined;
 	/** Asks the residency to look again: something it depends on changed. */
 	let changed = () => {};
@@ -143,7 +144,9 @@ export default defineFacet((host, self) => {
 			const residency = createResidency({
 				session,
 				live,
+				objects: () => objects,
 				night,
+				housekeeping: naps,
 				status,
 				situation() {
 					const use = access();
@@ -174,10 +177,13 @@ export default defineFacet((host, self) => {
 		});
 	});
 
+	/** The main conversation and its threads, not dreams or a person's own branches. */
+	const onDiscord = (id: ConversationId) => id === main || !!life?.isThread(id);
+	const search = recall(() => main);
 	const sections = identitySections(
 		() => settings.files,
 		() => settings.timeZone,
-		(id) => id === main,
+		onDiscord,
 	);
 	const wake = wakeSection(
 		() => open?.durable,
@@ -185,7 +191,11 @@ export default defineFacet((host, self) => {
 	);
 	const hooks = [
 		freshStart(conversation),
-		reminders(conversation),
+		reminders(conversation, (id) =>
+			life?.isThread(id)
+				? settings.threads.contextTokens
+				: settings.contextTokens,
+		),
 		restoreEffort(conversation),
 		intermediateReplies(
 			() => open?.durable,
@@ -194,7 +204,6 @@ export default defineFacet((host, self) => {
 		),
 		...naps.hooks,
 	];
-	let objects: SessionObjects | undefined;
 	const setup = setupTool(() => {
 		const use = access();
 		if (!sessionId) throw new Error("The session is not ready");
@@ -227,7 +236,7 @@ export default defineFacet((host, self) => {
 				setup,
 				...[
 					remember,
-					recall,
+					search,
 					brainKickflip,
 					thinkItOver,
 					naps.tool,
@@ -244,7 +253,7 @@ export default defineFacet((host, self) => {
 									conversationId: id,
 								}: {
 									conversationId: ConversationId;
-								}) => (id === main ? agent.instructions : undefined),
+								}) => (onDiscord(id) ? agent.instructions : undefined),
 							},
 						]
 					: []),

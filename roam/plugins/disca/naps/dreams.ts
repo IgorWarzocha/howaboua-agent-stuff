@@ -6,7 +6,9 @@ import {
 	type Conversation,
 	type Harness,
 } from "@earendil-works/pi-roam/v1/worker";
+import type { AgentSettings } from "../contract.ts";
 import { discaPlugin } from "../plugin.ts";
+import { sideAgent } from "../turns/side-agent.ts";
 
 const FOLDER = "vault/dreams";
 const MAX_LISTED = 8;
@@ -87,6 +89,7 @@ export async function dream(
 	conversation: Conversation,
 	spell: string,
 	home: Home,
+	side: AgentSettings["side"],
 	context: Context,
 ) {
 	const at = await conversation.commit(
@@ -101,10 +104,7 @@ export async function dream(
 		at,
 		{
 			ownership: { kind: "ownerless" },
-			agent: {
-				...(agent?.model ? { model: agent.model } : {}),
-				...(agent?.thinkingLevel ? { thinkingLevel: agent.thinkingLevel } : {}),
-			},
+			agent: sideAgent(side, agent),
 		},
 		context,
 	);

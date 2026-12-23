@@ -20,6 +20,7 @@ import {
 
 export interface DiscordManagedThread {
 	channelId: string;
+	name: string;
 	parentChannelId: string;
 	seed: readonly DiscordThreadSeedPost[];
 	opener?: { id: string; text: string; receivedAt: string };
@@ -505,6 +506,7 @@ export class DiscordManagedThreads {
 			await this.bind(
 				{
 					channelId: id,
+					name,
 					parentChannelId: parentId,
 					seed,
 					...(opener ? { opener: { ...opener, text: opening } } : {}),

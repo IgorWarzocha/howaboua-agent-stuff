@@ -3,6 +3,8 @@ import { isUncertainDiscordDelivery } from "../delivery/receipts.ts";
 import { retryDiscordWrite } from "../state/state-write.ts";
 import type { createTurnDelivery } from "../delivery/turn-delivery.ts";
 import type { DiscordNapIdle } from "../contracts.ts";
+import type { QuietThread } from "./thread-rhythm.ts";
+import type { DiscordTurn } from "./turn-store.ts";
 
 /** Rejoining a terminal outcome cannot start a retry. */
 export class DiscordTerminalTurnFailure extends Error {
@@ -21,6 +23,9 @@ type Options = {
 	shouldYield(): boolean;
 	onIdle(): boolean;
 	onNapIdle?: ((idle: DiscordNapIdle) => Promise<boolean | void>) | undefined;
+	/** After a turn and everything it sent, before anybody else's. */
+	onTurnEnd?: ((turn: DiscordTurn) => Promise<void>) | undefined;
+	onThreadQuiet?: ((quiet: QuietThread) => Promise<void>) | undefined;
 	onPresenceChange?(): void;
 	report(message: string): void;
 };
@@ -100,6 +105,16 @@ export class DiscordAdmission {
 		}
 	}
 
+	/** Tidying up is the agent's own business. If it fails, the conversation goes on as it was. */
+	private async tidy(work: Promise<void> | undefined) {
+		try {
+			await work;
+		} catch {
+			if (!this.options.stopping())
+				this.options.report("Private housekeeping failed.");
+		}
+	}
+
 	pump() {
 		if (!this.canPump()) return;
 		if (this.running) {
@@ -125,6 +140,7 @@ export class DiscordAdmission {
 						await retryDiscordWrite(() => inbox.wakeFromNap());
 						this.options.onPresenceChange?.();
 						await this.options.delivery().run(claim.turn);
+						await this.tidy(this.options.onTurnEnd?.(claim.turn));
 						if (this.options.shouldYield()) return;
 						continue;
 					}
@@ -136,6 +152,25 @@ export class DiscordAdmission {
 						continue;
 					}
 					let readyAt = claim.readyAt;
+					let threadAt: number | undefined;
+					if (
+						readyAt === undefined &&
+						this.options.onThreadQuiet &&
+						!this.requested
+					) {
+						const rest = inbox.planThreadRest(
+							Date.now(),
+							this.processingChannels,
+						);
+						if (rest.quiet) {
+							await this.tidy(this.options.onThreadQuiet(rest.quiet));
+							if (this.options.stopping()) return;
+							const { quiet } = rest;
+							await retryDiscordWrite(() => inbox.finishThreadRest(quiet));
+							continue;
+						}
+						threadAt = rest.readyAt;
+					}
 					if (
 						readyAt === undefined &&
 						this.options.onNapIdle &&
@@ -154,6 +189,8 @@ export class DiscordAdmission {
 						}
 						readyAt = nap.readyAt;
 					}
+					if (threadAt !== undefined)
+						readyAt = Math.min(readyAt ?? Infinity, threadAt);
 					if (readyAt !== undefined) {
 						this.timer = setTimeout(
 							() => {

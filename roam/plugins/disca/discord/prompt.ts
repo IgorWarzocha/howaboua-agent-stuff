@@ -184,17 +184,18 @@ export const DISCORD_INSTRUCTIONS = [
 	"Use <@mN> to ping that message’s human author. Attach a file with !(path) on its own line inside a marked block. Copy generated images out of hidden directories to a non-hidden workspace path before attaching.",
 	'New reactions come in one message from "Reactions", saying who and with what. That’s how a joke landed. Take it in without commenting on each one. A sticker reads [Sticker: name] and its picture comes with it.',
 	"The server’s own emoji read :name:. Write :name: in a post or react with it to use one. emoji_drawer lists them and gets their pictures. When you work out what one means here, jot it down in vault/emoji.md.",
+	"When a side topic takes over the room, or somebody wants to go deep on something, open a thread for it with create_thread on the message that began it, and say so in the room. A quick answer needs none.",
 	"Use discord_send for reactions, rich posts, or deliberate DMs. For environment work, share the outcome with the room. Keep credentials, private conversations, local paths and sensitive diagnostics backstage.",
 ].join(" ");
 
 function threadHeadsUp(activity: DiscordThreadHeadsUp | undefined): string[] {
 	if (!activity) return [];
 	const suffix =
-		activity.count > activity.ids.length
-			? ` and ${activity.count - activity.ids.length} more`
+		activity.count > activity.threads.length
+			? ` and ${activity.count - activity.threads.length} more`
 			: "";
 	return [
-		`New activity in managed threads: ${activity.ids.join(", ")}${suffix}. Use threads if relevant.`,
+		`New activity in your threads here: ${activity.threads.map(({ id, name }) => `${JSON.stringify(name)} (${id})`).join(", ")}${suffix}. Use threads to read them if that matters now.`,
 	];
 }
 

@@ -4,7 +4,10 @@ import {
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
-import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import type {
+	OpenHarness,
+	SessionObjects,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import type { AgentSettings } from "./contract.ts";
 import {
 	databasePath,
@@ -16,6 +19,7 @@ import type { LiveStatus } from "./live-status.ts";
 import type { createNight } from "./naps/night.ts";
 import { opsReport } from "./ops/report.ts";
 import { missing } from "./setup/check.ts";
+import { loadSideModel } from "./turns/side-agent.ts";
 
 const SETTLE_MS = 1_500;
 const RETRY_MS = 30_000;
@@ -33,9 +37,11 @@ type Situation = {
 type Options = {
 	session: SessionId;
 	live: Context;
+	objects(): SessionObjects | undefined;
 	situation(): Situation | undefined;
 	folder(): Promise<string | undefined>;
 	night: ReturnType<typeof createNight>;
+	housekeeping: HostOptions["housekeeping"];
 	status: LiveStatus;
 	/** A connection began or ended. Its tools and directions come and go with it. */
 	living(life: DiscordLife | undefined): void;
@@ -67,6 +73,7 @@ export function createResidency(options: Options) {
 		wanted: string,
 	) {
 		await open.ready(live);
+		await loadSideModel(settings.side, open, main, options.objects(), live);
 		const folder = await options.folder();
 		const conversation = await open.durable.conversation(main, live);
 		if (!folder || !conversation)
@@ -91,6 +98,7 @@ export function createResidency(options: Options) {
 				look();
 			},
 			report: status.note,
+			housekeeping: options.housekeeping,
 			naps: settings.naps
 				? options.night(open.durable, conversation, folder, settings, live)
 				: undefined,

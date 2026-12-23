@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { Conversation } from "@earendil-works/pi-roam/v1/worker";
 import type { JsonObject } from "../discord/contracts.ts";
+import { ThreadMinds } from "../memory/home.ts";
 import { readTransportOps } from "./transport.ts";
 
 const SAMPLES = 20;
@@ -42,77 +43,91 @@ export async function opsReport(
 	const tools = new Map<string, number>();
 	const recentFailures: JsonObject[] = [];
 	let responses = 0;
-	let cursor: Cursor | undefined;
-	let past = false;
-	do {
-		const page = await harness.commit(
-			(tx) =>
-				tx.scanEntries(
-					{ conversationId: conversation.id, order: "descending" },
-					256,
-					cursor,
-				),
-			context,
-		);
-		for (const entry of page.items) {
-			const message = entry.model?.[0];
-			if (!message) continue;
-			if (message.timestamp < sinceMs) {
-				past = true;
-				continue;
-			}
-			if (
-				AssistantEntry.is(entry) &&
-				message.role === "assistant" &&
-				entry.byTaskId !== undefined
-			) {
-				const key = message.provider + " " + message.model;
-				const row = models.get(key) ?? {
-					...zero(),
-					provider: message.provider,
-					model: message.model,
-					responses: 0,
-					errors: 0,
-				};
-				models.set(key, row);
-				responses++;
-				row.responses++;
-				for (const total of [usage, row]) {
-					for (const field of [
-						"input",
-						"output",
-						"cacheRead",
-						"cacheWrite",
-						"totalTokens",
-					] as const)
-						total[field] += message.usage[field];
-					total.costUsd += message.usage.cost.total;
+	const threads = (await harness.snapshot(ThreadMinds, context))?.items ?? [];
+	for (const { id, from } of [
+		{ id: conversation.id, from: undefined },
+		// The rest of a thread is the main conversation's past, counted there.
+		...threads.map((thread) => ({
+			id: thread.conversation,
+			from: thread.from,
+		})),
+	]) {
+		let cursor: Cursor | undefined;
+		let past = false;
+		do {
+			const page = await harness.commit(
+				(tx) =>
+					tx.scanEntries(
+						{
+							conversationId: id,
+							order: "descending",
+							...(from === undefined ? {} : { minEntryId: from }),
+						},
+						256,
+						cursor,
+					),
+				context,
+			);
+			for (const entry of page.items) {
+				const message = entry.model?.[0];
+				if (!message) continue;
+				if (message.timestamp < sinceMs) {
+					past = true;
+					continue;
 				}
-				if (message.stopReason === "error") {
-					row.errors++;
-					if (modelErrors.length < SAMPLES)
-						modelErrors.push({
-							entryId: entry.id,
+				if (
+					AssistantEntry.is(entry) &&
+					message.role === "assistant" &&
+					entry.byTaskId !== undefined
+				) {
+					const key = message.provider + " " + message.model;
+					const row = models.get(key) ?? {
+						...zero(),
+						provider: message.provider,
+						model: message.model,
+						responses: 0,
+						errors: 0,
+					};
+					models.set(key, row);
+					responses++;
+					row.responses++;
+					for (const total of [usage, row]) {
+						for (const field of [
+							"input",
+							"output",
+							"cacheRead",
+							"cacheWrite",
+							"totalTokens",
+						] as const)
+							total[field] += message.usage[field];
+						total.costUsd += message.usage.cost.total;
+					}
+					if (message.stopReason === "error") {
+						row.errors++;
+						if (modelErrors.length < SAMPLES)
+							modelErrors.push({
+								entryId: entry.id,
+								timestampMs: message.timestamp,
+								model: message.model,
+							});
+					}
+				} else if (
+					ToolResultEntry.is(entry) &&
+					message.role === "toolResult" &&
+					message.isError
+				) {
+					tools.set(message.toolName, (tools.get(message.toolName) ?? 0) + 1);
+					if (recentFailures.length < SAMPLES)
+						recentFailures.push({
+							entryId: entry.id as EntryId,
 							timestampMs: message.timestamp,
-							model: message.model,
+							tool: message.toolName,
 						});
 				}
-			} else if (
-				ToolResultEntry.is(entry) &&
-				message.role === "toolResult" &&
-				message.isError
-			) {
-				tools.set(message.toolName, (tools.get(message.toolName) ?? 0) + 1);
-				if (recentFailures.length < SAMPLES)
-					recentFailures.push({
-						entryId: entry.id as EntryId,
-						timestampMs: message.timestamp,
-						tool: message.toolName,
-					});
 			}
-		}
-		cursor = page.next;
-	} while (cursor !== undefined && !past);
+			cursor = page.next;
+		} while (cursor !== undefined && !past);
+	}
 	return {
 		since: new Date(sinceMs).toISOString(),
 		observedAt: new Date().toISOString(),

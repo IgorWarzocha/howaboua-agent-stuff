@@ -15,6 +15,7 @@ import {
 import { createGatewayIntakeHooks } from "./gateway/resident-intake.ts";
 import { bindResidentTools } from "./tools/resident-tools.ts";
 import { DiscordInbox, type RestartWakeTarget } from "./inbox/inbox.ts";
+import type { QuietThread } from "./inbox/thread-rhythm.ts";
 import type { DiscordTurn } from "./inbox/turn-store.ts";
 import { DiscordOutput } from "./delivery/output-delivery.ts";
 import { parseDiscordOutput } from "./delivery/output.ts";
@@ -54,6 +55,12 @@ export interface DiscordResidentOptions {
 		idle: DiscordNapIdle,
 		signal: AbortSignal,
 	): Promise<boolean | void>;
+	onTurnEnd?(turn: DiscordTurn, signal: AbortSignal): Promise<void>;
+	/** Threads with a train of thought of their own, tidied up after their own quiet. */
+	threads?: {
+		quietMs: number;
+		onQuiet(quiet: QuietThread, signal: AbortSignal): Promise<void>;
+	};
 	/** Resume already-bound work at the first online boundary, before any new turn is handed off. */
 	onReady?(): void;
 	restartService?(): Promise<void>;
@@ -105,6 +112,11 @@ export class DiscordResident {
 			shouldYield: () => this.reconnectScheduled || this.restartScheduled,
 			onIdle: () => this.afterPump(),
 			onNapIdle: onNapIdle && ((idle) => onNapIdle(idle, this.lifetime.signal)),
+			onTurnEnd: (turn) =>
+				options.onTurnEnd?.(turn, this.lifetime.signal) ?? Promise.resolve(),
+			onThreadQuiet:
+				options.threads &&
+				((quiet) => options.threads!.onQuiet(quiet, this.lifetime.signal)),
 			onPresenceChange: () => this.syncPresence(),
 			report: (error) => this.report(error),
 		});
@@ -210,8 +222,12 @@ export class DiscordResident {
 			);
 			if (this.options.onMessage && this.options.onNapIdle)
 				inbox.enableNap(
-					(channelId) => threads.parentOf(channelId) === undefined,
+					// A thread without a mind of its own is part of the main conversation, so it keeps the agent awake.
+					(channelId) =>
+						!this.options.threads || threads.parentOf(channelId) === undefined,
 				);
+			if (this.options.threads)
+				inbox.enableThreadRest(this.options.threads.quietMs);
 			const terminal = inbox.turns.terminalHold();
 			if (
 				terminal !== undefined &&

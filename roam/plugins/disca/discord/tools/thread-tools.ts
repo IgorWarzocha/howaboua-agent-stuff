@@ -69,7 +69,7 @@ export function createThreadTools(port: ThreadToolPort) {
 		direct: true,
 		scope: "main",
 		description:
-			"Start a public Discord thread on a message handle in this room and post its opener",
+			"Move a topic into a public Discord thread: starts it on a message in this room and posts your opener there",
 		parameters: create,
 		structuredOutputSchema: obj({ threadId: str(), openerId: str() }),
 		replay: "unsafe",
@@ -103,7 +103,8 @@ export function createThreadTools(port: ThreadToolPort) {
 		name: "threads",
 		direct: true,
 		scope: "main",
-		description: "List this room’s managed threads or read their public posts",
+		description:
+			"List this room’s threads you’re in, or read what was posted there",
 		parameters: obj({
 			action: oneOf("list", "read"),
 			scope: opt(

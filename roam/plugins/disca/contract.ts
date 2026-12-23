@@ -21,6 +21,8 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
+import type { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { upgradeSettings } from "./defaults.ts";
 import { CHANNEL_POLICIES } from "./discord/config.ts";
 import { DISCORD_STATUS_TYPES, MAX_STATUS_LENGTH } from "./discord/presence.ts";
 import { messages } from "./messages.ts";
@@ -59,6 +61,23 @@ export const DiscordSettings = obj({
 });
 export type DiscordSettings = Static<typeof DiscordSettings>;
 
+/** How many tokens a conversation may hold before it starts fresh. */
+const ContextTokens = int({ min: 16_000, max: 1_000_000 });
+export const REASONING = [
+	"off",
+	"minimal",
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max",
+] as const;
+/** Null: the model the session uses. */
+export const SideModel = nullable(
+	obj({ provider: str<ProviderId>(), model: str<ModelId>() }),
+);
+export type SideModel = Static<typeof SideModel>;
+
 export const AgentSettings = obj({
 	name: str({ min: 1, max: 32 }),
 	files: arr(str({ min: 1, max: 4096 }), { max: 20 }),
@@ -67,6 +86,20 @@ export const AgentSettings = obj({
 	dreams: bool(),
 	/** A command run in the agent's folder once a nap's journal is saved. Empty: none. */
 	afterNap: str({ max: 1000 }),
+	/** For the main conversation. */
+	contextTokens: ContextTokens,
+	threads: obj({
+		/** Each thread thinks for itself. Off: threads are rooms of the main conversation. */
+		separate: bool(),
+		contextTokens: ContextTokens,
+		/** How long a thread is quiet before the agent saves its notes and starts it fresh. */
+		quietMinutes: int({ min: 1, max: 1440 }),
+	}),
+	/** What threads and dreams run on. */
+	side: obj({
+		model: SideModel,
+		reasoning: nullable(oneOf(...REASONING)),
+	}),
 	discord: DiscordSettings,
 });
 export type AgentSettings = Static<typeof AgentSettings>;
@@ -161,16 +194,25 @@ export const DiscaSession = discaPlugin.remote("session", {
 	},
 });
 
+const ConnectInput = obj({
+	thing: DiscaId,
+	workspace: WorkspaceId,
+	session: SessionId,
+	settings: AgentSettings,
+	envFile: opt(str({ max: 4096 })),
+});
+
 /** The agent asks a person to connect its bot. The token is typed into the form and never reaches the agent. */
 export const ConnectRequest = discaPlugin.request("connect", {
-	version: 1,
-	input: obj({
-		thing: DiscaId,
-		workspace: WorkspaceId,
-		session: SessionId,
-		settings: AgentSettings,
-		envFile: opt(str({ max: 4096 })),
-	}),
+	version: 2,
+	migrate: {
+		input: (old) => {
+			const before = old as unknown as Static<typeof ConnectInput>;
+			return { ...before, settings: upgradeSettings(before.settings) };
+		},
+		answer: () => ({}),
+	},
+	input: ConnectInput,
 	answer: obj({}),
 	raisedBy: "agents",
 	workerRaise: true,

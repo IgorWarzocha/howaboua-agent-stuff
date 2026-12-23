@@ -13,6 +13,9 @@ import { discaPlugin } from "../plugin.ts";
 
 export const napToolName = "disca_nap";
 
+/** Why the agent tidies up privately. Not given: a real nap, whose journal waits for the next waking message. */
+export type Rest = "thread" | "full";
+
 export const NapInput = discaPlugin.entry<never>("nap");
 export const NapEnd = discaPlugin.entry<{ first: EntryId }>("nap-end");
 export const WakeWindow = discaPlugin.entry<{ at: number }>("wake-window");
@@ -25,6 +28,7 @@ export const NapState = defineDoc<{
 		window: EntryId | null;
 		first: EntryId;
 		spellId: string;
+		reason?: Rest;
 	};
 	/** A saved journal that lets the next real wake after a long enough quiet open a fresh window. */
 	armed?: {
@@ -49,7 +53,7 @@ export const NapState = defineDoc<{
 export const NapSpell = defineDocFamily<
 	{
 		task?: TaskId<boolean>;
-		save?: { task: TaskId; sha256: string };
+		save?: { task: TaskId; sha256: string; text?: string };
 	},
 	null
 >({

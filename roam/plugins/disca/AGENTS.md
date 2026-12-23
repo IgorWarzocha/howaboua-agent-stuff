@@ -19,6 +19,9 @@ Everything about one agent runs in its session's worker, in the same process as 
 
 - `turns/session.ts` records the message, then continues the conversation. Both steps use fixed request IDs, so a restart rejoins the running turn instead of starting another.
 - A continued turn has no `run.first` until its first tools ran. Use `runStart` in `turns/origin.ts`.
+- A thread is an ownerless fork of the main conversation (`turns/thread-minds.ts`). It keeps nothing of its own but its transcript: notes live with the main one (`notesHome`), `recall` reads all of them. One turn runs at a time across all rooms.
+- Roam loads only the models it has on record for a session. `loadSideModel` puts the side model there as the session's default. Setting it on a branch alone fails with `no_model`.
+- Housekeeping (`naps/nap.ts`) has three reasons: a nap, whose journal waits for the next waking message, and a full window or a quiet thread, which start fresh at once. A quiet thread's note reaches the main conversation as a message without a turn.
 - Anything the agent should still know next turn goes into the conversation as an entry, like `retainReactions` in `discord/inbox/inbox.ts`. Some providers only send a section's latest text, so `buildDiscordWake` is for this turn alone.
 - Reactions wait in their table for the channel's next turn. They must not count as activity: that would wake the agent or end a nap.
 - Sections in `identity.ts` keep what the window saw first. Rendering a changed file again would resend the prompt and lose the cache.

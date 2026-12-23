@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { DiscordInboundTurn } from "../contracts.ts";
 
 export interface DiscordThreadHeadsUp {
-	ids: string[];
+	threads: { id: string; name: string }[];
 	count: number;
 }
 
@@ -56,7 +56,7 @@ export class DiscordThreadActivity {
       WHERE receipt.parent = ? AND receipt.state = 'bound' AND activity.presented IS NOT activity.latest
         AND receipt.id NOT IN (SELECT value FROM json_each(?))`;
 		const rows = this.db
-			.prepare(`SELECT thread, count(*) OVER () AS total ${pending}
+			.prepare(`SELECT thread, json_extract(receipt.payload, '$.name') AS name, count(*) OVER () AS total ${pending}
       ORDER BY length(latest) DESC, latest DESC LIMIT 3`)
 			.all(parentId, exclude);
 		const count = rows[0]?.["total"];
@@ -65,9 +65,12 @@ export class DiscordThreadActivity {
 			.prepare(`UPDATE disca_discord_thread_activity SET presented = latest
       WHERE thread IN (SELECT thread ${pending})`)
 			.run(parentId, exclude);
-		const ids = rows.flatMap((row) =>
-			typeof row["thread"] === "string" ? [row["thread"]] : [],
-		);
-		return { ids, count };
+		return {
+			threads: rows.map((row) => ({
+				id: String(row["thread"]),
+				name: String(row["name"] ?? "thread"),
+			})),
+			count,
+		};
 	}
 }

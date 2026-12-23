@@ -14,6 +14,7 @@ import {
 	textPage,
 } from "../shared/agent-comms-core/paging.ts";
 import { minuteTimestamp } from "../shared/agent-comms-core/timestamps.ts";
+import { notesHome } from "./home.ts";
 import {
 	deleteNote,
 	newestFirst,
@@ -68,16 +69,17 @@ export const remember: HarnessTool = defineTool({
 					paging: "next→repeat the call with skip set to it",
 				},
 			});
-		const id = api.conversationId;
+		const writer = api.conversationId;
 		const skip = args.skip ?? 0;
 		return api.commit(async (tx) => {
+			const id = await notesHome(tx, writer);
 			switch (action) {
 				case "write":
 				case "append": {
 					const path = notePath(args.path!);
 					const { note, created } = await saveNote(
 						tx,
-						id,
+						writer,
 						api.taskId,
 						path,
 						(text) =>
@@ -90,7 +92,10 @@ export const remember: HarnessTool = defineTool({
 				}
 				case "delete": {
 					const path = notePath(args.path!);
-					return jsonResult({ path, deleted: await deleteNote(tx, id, path) });
+					return jsonResult({
+						path,
+						deleted: await deleteNote(tx, writer, path),
+					});
 				}
 				case "read": {
 					const path = notePath(args.path!);
