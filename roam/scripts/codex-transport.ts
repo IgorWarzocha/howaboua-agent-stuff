@@ -92,7 +92,14 @@ async function beforeRequestSend(
 	responsesLite: boolean,
 ) {
 	const { sessionId, apiKey } = options ?? {};
-	if (!options || !sessionId || !apiKey || options.cacheRetention === "none")
+	if (
+		!options ||
+		!sessionId ||
+		!apiKey ||
+		options.cacheRetention === "none" ||
+		// A side question must not replace the conversation's own request.
+		options.disableContinuation
+	)
 		return;
 	sent.delete(sessionId);
 	if (!body.previous_response_id)
@@ -211,7 +218,12 @@ const prepareRequestBody: Parameters<
 	_lite,
 	resolved,
 ) => {
-	let body = buildRequestBody(model, context, options, resolved);
+	let body = buildRequestBody(
+		model,
+		context,
+		{ ...options, effortFromReplies: true },
+		resolved,
+	);
 	const next = await options?.onPayload?.(body, model);
 	if (next !== undefined) body = next as ResponsesBody;
 	if (!body.previous_response_id) {

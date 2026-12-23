@@ -13,6 +13,7 @@
 - Switch between General, Models, Usage and Diagnostics without leaving provider settings.
 - Codex stops waiting after 30 seconds without tool progress, including when the call arrives but the response never finishes. An interrupted proposal is not replayed.
 - Keep the Codex prompt cache warm while you’re away. Off by default, because it uses quota.
+- Changing the reasoning level in a chat no longer discards the prompt cache on models that can change it midway.
 - Prepare each turn’s prompt with Codex before the first response.
 - Compact long Codex conversations into an encrypted checkpoint, a readable summary or both. Choose how many of your older messages to keep word for word.
 - GPT-6.3 Astra can hear recordings you dictate with Live Voice.

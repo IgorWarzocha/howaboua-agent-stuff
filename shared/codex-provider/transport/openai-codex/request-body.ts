@@ -18,6 +18,8 @@ import {
 	convertResponsesMessages,
 	convertResponsesTools,
 } from "../openai-responses/shared.ts";
+import { supportsCodexReasoningUpdates } from "../model-identity.ts";
+import { startingEffort } from "../reasoning-updates.ts";
 import { clampCodexReasoningEffort } from "./request-limits.ts";
 import { codexCacheSessionId } from "./cache-session.ts";
 import type { OpenAICodexStreamOptions, ResponsesBody } from "./types.ts";
@@ -126,6 +128,12 @@ export function buildRequestBody<TApi extends Api>(
 		supportsStrictMode,
 		supportsOpenAIGrammarTools: emitsOpenAIGrammarTools,
 	};
+	const effectiveReasoningEffort = resolveCodexRequestedReasoningEffort(
+		model,
+		options,
+	);
+	const inlineEffort =
+		options?.effortFromReplies && supportsCodexReasoningUpdates(model);
 	const messages = convertResponsesMessages(
 		model,
 		context,
@@ -138,6 +146,7 @@ export function buildRequestBody<TApi extends Api>(
 			toolOptions,
 			normalizedContext,
 			transcriptTools,
+			...(inlineEffort ? { effort: effectiveReasoningEffort } : {}),
 		},
 	);
 	const initialSystemMessage = getInitialSystemMessage(
@@ -211,13 +220,12 @@ export function buildRequestBody<TApi extends Api>(
 		});
 	}
 
-	const effectiveReasoningEffort = resolveCodexRequestedReasoningEffort(
-		model,
-		options,
-	);
 	if (effectiveReasoningEffort !== undefined) {
 		body.reasoning = {
-			effort: effectiveReasoningEffort,
+			effort:
+				(inlineEffort
+					? startingEffort(normalizedContext.messages, model)
+					: undefined) ?? effectiveReasoningEffort,
 			summary: ((
 				options as { reasoningSummary?: string | undefined } | undefined
 			)?.reasoningSummary ?? "auto") as string,

@@ -276,6 +276,8 @@ export type OpenAICodexStreamOptions = CodexProviderStreamOptions & {
 	compactionDiagnostics?: CodexCompactionDiagnostic | undefined;
 	/** Optional toolkit system-prompt section ordering for folded transcripts. */
 	orderSystemMessage?: ((message: SystemMessage) => SystemMessage) | undefined;
+	/** Send effort changes as updates in the history, read from the replies. Pi's own extension records them itself. */
+	effortFromReplies?: boolean | undefined;
 };
 
 export interface ResponsesBody {

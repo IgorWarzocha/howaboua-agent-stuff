@@ -1,4 +1,5 @@
 import { collapseConfigurationUpdates, isUpdate } from "../persistent-mode.ts";
+import type { Api, Message, Model } from "@earendil-works/pi-ai";
 import type { ResponsesBody } from "./openai-codex/types.ts";
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -11,6 +12,25 @@ export function effectiveCodexEffort(body: ResponsesBody): string | undefined {
 	return isObject(reasoning) && typeof reasoning["effort"] === "string"
 		? reasoning["effort"]
 		: body.reasoning?.effort;
+}
+
+/** The effort the history starts with. Changing it would miss the whole cache. */
+export function startingEffort(
+	messages: readonly Message[],
+	model: Model<Api>,
+) {
+	for (const message of messages)
+		if (
+			message.role === "assistant" &&
+			message.provider === model.provider &&
+			message.api === model.api &&
+			message.model === model.id &&
+			message.stopReason !== "error" &&
+			message.stopReason !== "aborted" &&
+			message.providerThinkingLevel !== undefined
+		)
+			return message.providerThinkingLevel;
+	return undefined;
 }
 
 /** Run after replay too: native checkpoints can restore an update at the tail. */

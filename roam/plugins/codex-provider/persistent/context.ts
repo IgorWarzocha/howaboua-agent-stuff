@@ -5,7 +5,6 @@ import {
 	utcMinute,
 	persistentDeadline,
 	isUpdate,
-	collapseConfigurationUpdates,
 } from "../shared/persistent-mode.ts";
 import { type Context } from "@earendil-works/pi-roam/v1";
 import {
@@ -107,13 +106,36 @@ export function persistentEffort(payload: unknown) {
 		"reasoning" in payload && typeof payload.reasoning === "object"
 			? payload.reasoning
 			: {};
-	if (payload.input.some(isUpdate))
-		return {
-			...payload,
-			input: collapseConfigurationUpdates([
-				...payload.input,
-				{ type: "configuration_update", reasoning: { effort: "disabled" } },
-			]),
-		};
-	return { ...payload, reasoning: { ...reasoning, effort: "disabled" } };
+	const input: unknown[] = payload.input;
+	// Only a conversation without replies has no cache to lose.
+	if (!input.some(isReply))
+		return { ...payload, reasoning: { ...reasoning, effort: "disabled" } };
+	const kept = input.slice(
+		0,
+		input.findLastIndex((item) => !isUpdate(item)) + 1,
+	);
+	const last = kept.findLast(isUpdate)?.["reasoning"] ?? reasoning;
+	const disabled =
+		!!last &&
+		typeof last === "object" &&
+		"effort" in last &&
+		last.effort === "disabled";
+	return {
+		...payload,
+		input: disabled
+			? kept
+			: [
+					...kept,
+					{ type: "configuration_update", reasoning: { effort: "disabled" } },
+				],
+	};
 }
+
+const isReply = (item: unknown) =>
+	!!item &&
+	typeof item === "object" &&
+	(("role" in item && item.role === "assistant") ||
+		("type" in item &&
+			(item.type === "reasoning" ||
+				item.type === "function_call" ||
+				item.type === "custom_tool_call")));

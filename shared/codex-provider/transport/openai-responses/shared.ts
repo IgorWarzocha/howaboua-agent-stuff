@@ -69,6 +69,7 @@ type ResponseInput = Array<
 			call_id: string;
 			output: ReturnType<typeof projectToolOutput>;
 	  }
+	| { type: "configuration_update"; reasoning: { effort: string } }
 >;
 
 export interface OpenAIResponsesStreamOptions {
@@ -90,6 +91,8 @@ interface ConvertResponsesMessagesOptions {
 	toolOptions?: ConvertResponsesToolsOptions | undefined;
 	normalizedContext?: TranscriptContext | undefined;
 	transcriptTools?: ReturnType<typeof resolveTranscriptTools> | undefined;
+	/** This request's effort. Adds an update wherever replies used another one than before. */
+	effort?: string | undefined;
 }
 
 interface ConvertResponsesToolsOptions {
@@ -247,6 +250,16 @@ export function convertResponsesMessages<TApi extends Api>(
 			? "developer"
 			: "system";
 
+	let effort: string | undefined;
+	const changeEffort = (next: string | undefined) => {
+		if (effort !== undefined && next !== undefined && next !== effort)
+			messages.push({
+				type: "configuration_update",
+				reasoning: { effort: next },
+			});
+		effort = next ?? effort;
+	};
+
 	let msgIndex = 0;
 	let sourceIndex = 0;
 	let systemIndex = 0;
@@ -287,6 +300,8 @@ export function convertResponsesMessages<TApi extends Api>(
 				msg.provider === model.provider && msg.api === model.api;
 			const isSameModel = isSameProviderAndApi && msg.model === model.id;
 			const isDifferentModel = isSameProviderAndApi && msg.model !== model.id;
+			if (options?.effort !== undefined && isSameModel)
+				changeEffort(msg.providerThinkingLevel);
 			let textBlockIndex = 0;
 			for (const block of msg.content as InternalAssistantContent[]) {
 				if (isImageGenerationCallBlock(block)) {
@@ -387,6 +402,7 @@ export function convertResponsesMessages<TApi extends Api>(
 		}
 		msgIndex++;
 	}
+	changeEffort(options?.effort);
 
 	return normalizeResponsesToolHistory(messages) as ResponseInput;
 }
