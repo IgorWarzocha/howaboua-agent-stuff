@@ -2,4 +2,6 @@
 "@howaboua/pi-pet": patch
 ---
 
-- The reaction tool now tells the agent it can omit the name to list available reactions.
+**FIXES**
+
+- The agent can list the available reactions.

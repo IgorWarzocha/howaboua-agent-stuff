@@ -2,8 +2,12 @@
 "@howaboua/pi-codex-imagegen": patch
 ---
 
-- Custom provider URLs must use HTTPS without credentials, query strings or fragments. Set the final endpoint directly. Imagegen won’t resend prompts or images to another origin on redirect.
-- Distinguish Cloudflare challenges from sign-in failures, redact echoed credentials in API errors and reject malformed image metadata before saving files.
-- Keep Cloudflare cookies separate by provider, account and origin.
-- Shortened image generation and editing instructions, including when to preserve transparency and which images to reuse.
-- If a generation request may have been billed, Imagegen warns against repeating it after a connection or output failure.
+**BREAKING**
+
+- A custom provider address must use HTTPS, without a login, query or fragment in it. Others stop working. Set the final address directly, because prompts and images no longer follow a redirect to another site.
+
+**FIXES**
+
+- Imagegen warns against asking again when an image may already have been billed.
+- A Cloudflare check is no longer reported as a failed sign-in, and cookies stay separate per provider and account.
+- Keys that a provider echoes back are removed from error messages.

@@ -31,7 +31,7 @@ After it: verify npm, then align `dev` with `main`. Never merge `main` into `dev
 
 ## Changesets
 
-Read `references/release-and-repository-hygiene.md`. One file per package, named after it, short bullets about what changes for the person using it.
+Read `pi-stuff-changesets` before writing one, and `references/release-and-repository-hygiene.md` for timing and commands. Before a release, compare defaults and settings with `origin/main` once more and check that every change to somebody’s setup is under BREAKING.
 
 ## Module splits
 

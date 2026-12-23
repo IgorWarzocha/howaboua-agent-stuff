@@ -52,8 +52,8 @@ for (const dir of packageDirs) {
 		? before.replace(/^## (\d+\.\d+\.\d+)$/gm, "## [$1]")
 		: before;
 	const headingsPolished = headings
-		.replace(/^### Major Changes$/gm, "### Breaking changes")
-		.replace(/^### (?:Minor|Patch) Changes\s*\n/gm, "");
+		// Notes carry their own BREAKING, FEATURES and FIXES labels.
+		.replace(/^### (?:Major|Minor|Patch) Changes\s*\n/gm, "");
 	const after = removeDependencyBlocks(
 		headingsPolished,
 		aggregateDirs.has(dir)

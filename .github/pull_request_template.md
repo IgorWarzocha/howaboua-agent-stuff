@@ -19,7 +19,8 @@
 ---
 
 - [ ] I ran it myself, whoever or whatever wrote it
-- [ ] `bun changeset -- "..."` says what changes, if a package changed
+- [ ] `bun changeset -- --fix "..."` (or `--feature`, `--breaking`) says what changes, if a package changed
+- [ ] Nobody's settings, defaults or shortcuts change when they update, or it says so under BREAKING
 - [ ] The push hook ran and passed
 
 <!-- Fixes an issue? Write: Closes #123 -->

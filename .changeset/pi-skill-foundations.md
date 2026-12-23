@@ -2,5 +2,10 @@
 "@howaboua/pi-skill-foundations": minor
 ---
 
-- Added the `learn` skill for tightening recurring instruction, prompt, and skill gaps in place instead of appending history or one-off notes.
-- If you link skills manually, use `<package>/<skill>/SKILL.md` instead of `<package>/skills/<skill>/SKILL.md`. Pi discovers npm installs automatically.
+**BREAKING**
+
+- If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+
+**FEATURES**
+
+- `learn` tightens a skill, prompt or instruction in place after the same snag keeps coming back.

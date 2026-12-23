@@ -2,4 +2,6 @@
 "@howaboua/pi-codex-wire": patch
 ---
 
-- Added `projectNotesContext` for extensions that need the active Notes window before preparing a model request.
+**FEATURES**
+
+- `projectNotesContext` gives an extension the current Notes window before it prepares a model request.

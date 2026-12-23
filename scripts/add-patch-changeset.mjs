@@ -6,12 +6,26 @@ import { createInterface } from "node:readline/promises";
 import { spawnSync } from "node:child_process";
 import { changedBase } from "./changed-base.mjs";
 import { changesetText, readPendingChangesets } from "./pending-changesets.mjs";
+import { mergeNotes } from "./release-note-groups.mjs";
 import { listChangedWorkspaceDirs } from "./workspace-dirs.mjs";
 
 const root = process.cwd();
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
 const defer = args[0] === "--pending";
 if (defer) args.shift();
+const kinds = {
+	"--breaking": "BREAKING",
+	"--feature": "FEATURES",
+	"--fix": "FIXES",
+};
+const label = kinds[args[0]];
+if (!label) {
+	console.error(
+		'Usage: bun changeset -- [--pending] --breaking|--feature|--fix "What changes for the person using it."\n--breaking: a setting, shortcut, command or habit of theirs stops working or changes by itself.',
+	);
+	process.exit(1);
+}
+args.shift();
 const target = changedBase();
 // Compare with where this branch left its target, not with newer work there.
 const base =
@@ -123,6 +137,7 @@ if (!summary) {
 	console.error("Changeset summary is required.");
 	process.exit(1);
 }
+summary = `**${label}**\n\n- ${summary}`;
 
 const destination = defer ? ".changesets-pending" : ".changeset";
 mkdirSync(join(root, destination), { recursive: true });
@@ -135,7 +150,7 @@ for (const name of packages) {
 			existing.path,
 			changesetText(
 				[{ name, type: existing.type }],
-				`${existing.summary}\n\n${summary}`,
+				mergeNotes([existing.summary, summary]),
 			),
 		);
 		console.log(

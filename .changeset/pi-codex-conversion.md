@@ -2,18 +2,28 @@
 "@howaboua/pi-codex-conversion": major
 ---
 
-- **Breaking:** cells now run one way. Code, VM Code, Psychoscript Code, Psychoscript Notebook and TS Notebook are no longer separate modes, and the `notebook` tool, profiles, pins, checkpoints and isolated cells are gone. Cells accept TypeScript syntax without checking types and can’t import packages or use Node APIs. On Node.js 22 and 23 they run in VM Code.
-- **Breaking:** old notebooks are not loaded. They stay on disk. Run `/notebook convert` in a project to have the agent move the useful parts.
-- **Breaking:** the short system prompt is now the only one, so the **Compact system prompt** setting is gone. Your own system prompt stays.
-- **PCC Notebook** shares ready-made scripts and values between you and the agent in `.pi/notebook.ts`. Every chat in the project can run them by name, and `store()` keeps values for the whole project. Edit it with `/notebook` and turn it on or off in `/pcc`. It needs Node.js 24+ or Bun 1.4+.
-- New installs, and settings you never saved, now start with auto reasoning on and a time reminder every 60 minutes. `/pcc recommended` shows what differs from the recommended settings and applies it if you agree.
-- In VM Code, pressing Esc during a tool call now keeps variables and functions when the cell can stop cleanly. If JavaScript is stuck, the evaluator still resets, but values saved with `store()` survive.
-- `apply_patch` now accepts numbered hunk headers such as `@@ -5,6 +5,7 @@` inside `*** Update File:` alongside plain `@@` and exact-line anchors.
-- Execution messages tell the agent what happened without naming internal modes, and say when to ask you to reload.
-- Collapsed Code Mode results now fit the terminal width without adding blank rows between lines. Previews show up to five rows of output.
-- Code Mode no longer repeats Gemini’s media labels below the corresponding tool results.
-- Codex Conversion now reads the active Notes window before preparing the turn, even when it loads first.
-- Cell syntax errors now point to the failing character and show the line and column without repeating the error label.
-- Psychoscript cells now reject unsupported media types and oversized output. Keep encoded images under 4.5 MiB each and 32 MiB per cell, audio under 62 MiB and total media blocks at 128 or fewer. Printed text and traces omit embedded image data.
-- Cells run when a model names the source `input` or sends it without JSON, instead of failing.
+**BREAKING**
+
+- TS Notebook, Psychoscript Notebook, Psychoscript Code, VM Code and Code are gone as modes. Whichever you picked, you’re moved to the one that’s left: Psychoscript cells, with **PCC Notebook** on. On Node.js 22 or 23 you get VM Code, without the notebook.
+- Your old notebooks, profiles and pins are no longer loaded, and the `notebook` tool is gone. The files stay on disk. Run `/notebook convert` in a project to have the agent move the useful parts.
+- Cells can’t import npm packages, use Node APIs or check types, as TS Notebook could. The agent uses its tools for that.
+- The normal system prompt is gone and so is the **Compact system prompt** setting. Everyone gets the compact one. Your own system prompt stays.
+- Auto reasoning and a time reminder every 60 minutes are now on if you never set them. Turn them off in `/pcc`.
+
+**FEATURES**
+
+- **PCC Notebook** shares ready-made scripts and values between you and the agent in `.pi/notebook.ts`. Every chat in the project can run them by name, and `store()` keeps values for the whole project. Edit it with `/notebook`. It needs Node.js 24+ or Bun 1.4+.
+- `/pcc recommended` shows what differs from the recommended settings and applies it if you agree.
+- Collapsed results show up to five rows of output.
+- Syntax errors in a cell show the line, the column and the character.
+- `apply_patch` accepts numbered hunk headers such as `@@ -5,6 +5,7 @@`.
+
+**FIXES**
+
 - Chats no longer stop with “Grammar tool call "exec" requires argument "code" to be a string”, including ones already stuck on it.
+- Cells run when a model names the source `input` or sends it without JSON.
+- Pressing Esc during a tool call in VM Code keeps variables and functions when the cell can stop cleanly. Values saved with `store()` always survive.
+- Collapsed results fit the terminal width without blank rows between lines.
+- Gemini’s media labels no longer appear twice.
+- Pi Codex Conversion reads the current Notes window even when it loads before Agent Comms.
+- Too much media in one cell is refused with a clear message. The limits are 4.5 MiB per image, 32 MiB of images per cell and 62 MiB of audio.

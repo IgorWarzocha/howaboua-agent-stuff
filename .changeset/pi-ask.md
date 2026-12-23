@@ -2,5 +2,7 @@
 "@howaboua/pi-ask": patch
 ---
 
-- Ask now rejects blank prompts and duplicate or reserved choice labels instead of dropping input. Supervisors must answer each prompt without repeating selections. Default handoff options are mutually exclusive.
-- Clarified when the agent should wait for your answer and how to request a handoff.
+**FIXES**
+
+- Blank questions and duplicate choices are refused instead of silently dropped.
+- The agent knows better when to wait for you and how to hand you a step.

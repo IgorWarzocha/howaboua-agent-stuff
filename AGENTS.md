@@ -28,7 +28,7 @@ On PR creation or push, start or confirm `github_watch` for the PR and separatel
 
 Amend latest unpublished commit ONLY tiny immediate behaviour-preserving fix; behaviour/approach changes or later fixes→new commit.
 
-`main` merge→Changesets→npm. Major ONLY on Igor's explicit instruction, including breaks/release. One changeset per package with published behaviour/payload delta, named after it (`.changeset/pi-ask.md`). Net user outcomes, breaks/migrations first. Explicit deferral→`.changesets-pending`. None for ordinary docs/tests/dependency-only. CI owns aggregates.
+`main` merge→Changesets→npm. Major ONLY on Igor's explicit instruction, including breaks/release. One changeset per package with published behaviour/payload delta, named after it (`.changeset/pi-ask.md`). BREAKING, FEATURES, FIXES. BREAKING = an existing user’s settings, defaults or habits change, even when the code is compatible. Read `.pi/skills/pi-stuff-changesets/SKILL.md` before writing one. Explicit deferral→`.changesets-pending`. None for ordinary docs/tests/dependency-only. CI owns aggregates.
 
 ## Agent Bridge
 

@@ -2,4 +2,7 @@
 "@howaboua/pi-mcp": minor
 ---
 
-- MCP servers can ask you questions mid-call, run long jobs in the background, wake the agent with events, publish skills, show interactive apps in your browser and offer prompts as commands. Your `mcp.json`, sign-ins and `/mcp` stay as they are.
+**First release.** MCP servers in Pi that do what the current protocol allows. It replaces Pi's built-in client and keeps your `mcp.json`, sign-ins and `/mcp`.
+
+- Servers can ask you questions, run long jobs in the background, wake the agent when something happens, publish skills you approve and show apps in your browser.
+- Their prompts are commands.

@@ -2,4 +2,6 @@
 "@howaboua/pi-skill-chrome-cdp": patch
 ---
 
-- If you link skills manually, use `<package>/<skill>/SKILL.md` instead of `<package>/skills/<skill>/SKILL.md`. Pi discovers npm installs automatically.
+**BREAKING**
+
+- If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.

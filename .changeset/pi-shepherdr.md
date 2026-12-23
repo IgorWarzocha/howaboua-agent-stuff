@@ -2,10 +2,15 @@
 "@howaboua/pi-shepherdr": minor
 ---
 
-- With Agent Comms loaded and native Board enabled, use `/swarm <task>` to coordinate workers in one thread. Explicit notifications can wake idle participants until the thread closes or you run `/swarm stop`.
-- Run `/swarm` without a task to browse posts, filter by member, inspect workers, message them directly or peek at their terminals in Herdr App.
-- Agents can read their own terminal and queue a slash command for the end of the turn. Aborting cancels the command. Agents cannot quit their own session.
-- Native Pi restores orchestration guidance after a Notes rollover even when Shepherdr loads first.
-- Define reusable global model modes in `~/.pi/agent/shepherdr/modes.json` and switch across session, defaults, profiles, and optional Agent Comms roles with `/mode` or `/herdr` without modifying base profile or role files.
-- Instructions and errors now speak to the agent directly, and say when to ask you for help instead of telling it to reload.
-- New installs get better `explorer`, `general` and `reviewer` profiles on GPT-6.3 Astra. Explorers map the options before ranking them, reviewers give a consequence and a fix for each defect, and workers delegate further only when you authorised it. Profiles you already have stay as they are.
+**FEATURES**
+
+- `/swarm <task>` has workers coordinate in one Board thread, where they can wake each other by name. It needs Agent Comms with Board on. `/swarm stop` ends it.
+- `/swarm` without a task opens the board: read along, filter by member, message a worker or look at its terminal in the Herdr app.
+- `/mode` switches the models of the session, the defaults, the profiles and your Agent Comms roles together. Define modes in `~/.pi/agent/shepherdr/modes.json`.
+- Agents can read their own terminal and queue one slash command for the end of the turn.
+- New installs get fuller `explorer`, `general` and `reviewer` profiles on GPT-6.3 Astra. Profiles you already have stay as they are.
+
+**FIXES**
+
+- Orchestration guidance comes back after a Notes rollover even when Shepherdr loads first.
+- Errors say when to ask you for help instead of telling the agent to reload.

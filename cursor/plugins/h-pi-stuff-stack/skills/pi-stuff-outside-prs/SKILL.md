@@ -33,7 +33,8 @@ Pull requests get no CI. Contributors run the push hook, and some will have skip
 | Base is `main` | `gh pr edit N --base dev` |
 | Only one of the two hosts changed | Compare with its twin. Same bug there: fix it in `shared/`, or do the other side yourself |
 | Edits in a `shared/` copy | Git ignores those, so the change is missing. Point to the source in `shared/` or `pi/shared/` |
-| No changeset, or a commit message in one | Write it yourself. Not worth a round trip |
+| No changeset, or a commit message in one | Write it yourself with `pi-stuff-changesets`. Not worth a round trip |
+| BREAKING missing | Contributors rarely see it. Check defaults and settings against `origin/main` |
 | Changeset for a bundle | Remove it. CI writes those |
 | Binaries in the diff | Never merge them. Keep the source change and take the binaries out. They are rebuilt on `dev` |
 | Major bump | Igor decides |

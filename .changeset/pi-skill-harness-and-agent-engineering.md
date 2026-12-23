@@ -2,5 +2,10 @@
 "@howaboua/pi-skill-harness-and-agent-engineering": patch
 ---
 
-- If you link skills manually, use `<package>/<skill>/SKILL.md` instead of `<package>/skills/<skill>/SKILL.md`. Pi discovers npm installs automatically.
-- Use `pi-roam-management` to find where Pi Roam settings apply and check which tools and instructions reach a session.
+**BREAKING**
+
+- If you link these skills by hand, the paths changed from `<package>/skills/<skill>/SKILL.md` to `<package>/<skill>/SKILL.md`. Relink them. Skills installed through Pi are found by themselves.
+
+**FEATURES**
+
+- `pi-roam-management` finds where a Pi Roam setting applies and which tools and instructions reach a session.

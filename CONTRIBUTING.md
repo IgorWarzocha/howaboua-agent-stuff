@@ -50,8 +50,10 @@ After a change, restart Pi, or run `pi-roam apply` for Roam. Turn off your insta
 Say what changes for the person using it:
 
 ```bash
-bun changeset -- "Ask keeps your half-written comment when you switch questions."
+bun changeset -- --fix "Ask keeps your half-written comment when you switch questions."
 ```
+
+Use `--fix`, `--feature` or `--breaking`. **Breaking is about people, not code:** if somebody updates, touches nothing and finds a setting, default or shortcut changed, that's breaking.
 
 This adds a note for each package you changed, and those notes become the changelog. Commit them with your change.
 

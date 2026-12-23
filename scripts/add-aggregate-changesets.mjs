@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { listWorkspaceDirs } from "./workspace-dirs.mjs";
 import { bundleExcludedPackages } from "./aggregate-package-policy.mjs";
 import { promotePendingChangesets } from "./pending-changesets.mjs";
+import { labels, parseNote, renderNote } from "./release-note-groups.mjs";
 
 const root = process.cwd();
 const changesetDir = join(root, ".changeset");
@@ -72,8 +73,8 @@ function removedBundledPackageChanges(publishedNames) {
 			.map((name) => ({
 				name,
 				body: publishedNames.has(name)
-					? `No longer bundled. Install separately with \`pi install npm:${name}\``
-					: `Remove retired bundled ${kind}`,
+					? `**BREAKING**\n\n- No longer in this bundle. Install it with \`pi install npm:${name}\` to keep it.`
+					: `**BREAKING**\n\n- This ${kind} is retired and no longer in the bundle.`,
 				kind,
 			}));
 	});
@@ -88,22 +89,40 @@ function parseChangeset(text) {
 	return { packages, body: match[2].trim() };
 }
 
-function formatBundledChange({ name, body }) {
-	const label = `- **${name}**`;
-	if (!body) return `${label}: Updated bundled package.`;
-	if (!body.includes("\n") && !body.startsWith("- "))
-		return `${label}: ${/[.!?]$/.test(body) ? body : `${body}.`}`;
-	const nested = body
+const indent = (text) =>
+	text
 		.split("\n")
 		.map((line) => (line ? `  ${line}` : ""))
 		.join("\n");
-	return `${label}:\n\n${nested}`;
+
+/** Every package's breaking changes first, then what's new, then fixes. */
+function bundledNote(includedChanges) {
+	const notes = includedChanges.map(({ name, body }) => ({
+		name,
+		...parseNote(body),
+	}));
+	const groups = Object.fromEntries(
+		labels.map((label) => [
+			label,
+			notes
+				.filter(({ groups }) => groups[label].length > 0)
+				.map(({ name, groups }) =>
+					groups[label].length === 1
+						? `**${name}**: ${groups[label][0]}`
+						: `**${name}**:\n${indent(groups[label].map((item) => `- ${item}`).join("\n"))}`,
+				),
+		]),
+	);
+	const other = notes
+		.filter(({ other }) => other)
+		.map(({ name, other }) => `- **${name}**:\n\n${indent(other)}`)
+		.join("\n");
+	return renderNote({ groups, other });
 }
 
 function writeAggregateChangeset(filename, packages, includedChanges) {
 	const frontmatter = packages.map((name) => `"${name}": patch`).join("\n");
-	const bullets = includedChanges.map(formatBundledChange).join("\n");
-	const content = `---\n${frontmatter}\n---\n\nBundled updates:\n\n${bullets}\n`;
+	const content = `---\n${frontmatter}\n---\n\n${bundledNote(includedChanges)}\n`;
 	writeFileSync(join(changesetDir, filename), content);
 	console.log(`Wrote ${filename} for ${packages.join(", ")}.`);
 }
