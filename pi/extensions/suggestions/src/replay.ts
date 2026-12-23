@@ -1,3 +1,5 @@
+import { uuidv7 } from "@earendil-works/pi-ai";
+import { predictionFork, predictionSource } from "./shared/prediction-fork.js";
 import type {
 	AssistantMessage,
 	Message,
@@ -31,21 +33,31 @@ const REPEAT_CHANNEL = "pi-codex-provider:repeat-request:v1";
 /** The chat's last request and its answer, to ask its model for a draft from the cache. */
 export class LastRequest {
 	private sent: Messages | undefined;
+	private sourceTurnId: string | undefined;
 	private last: { messages: Messages; answer: AssistantMessage } | undefined;
 	private readonly uncached = new Set<string>();
 	private readonly pi: ExtensionAPI;
 
 	constructor(pi: ExtensionAPI) {
 		this.pi = pi;
+		pi.on("before_agent_start", () => this.clear());
+		pi.on("before_provider_request", ({ payload }, ctx) => {
+			if (!this.sent || ctx.model?.api !== "openai-codex-responses") return;
+			const source = predictionSource(payload, this.sourceTurnId ?? uuidv7());
+			if (!source) return;
+			this.sourceTurnId = source.turnId;
+			return source.payload;
+		});
 	}
 
 	clear(): void {
+		this.sourceTurnId = undefined;
 		this.sent = undefined;
 		this.last = undefined;
 	}
 
 	request(messages: Messages): void {
-		this.clear();
+		this.last = undefined;
 		this.sent = [...messages];
 	}
 
@@ -54,12 +66,23 @@ export class LastRequest {
 		this.sent = undefined;
 	}
 
-	private kept(model: Model<Api>, { responseId }: AssistantMessage): boolean {
+	private kept(
+		model: Model<Api>,
+		{ responseId }: AssistantMessage,
+		source: string,
+		forkId: string | undefined,
+	): boolean {
 		let kept = false;
 		const accept = () => {
 			kept = true;
 		};
-		this.pi.events.emit(REPEAT_CHANNEL, { model, responseId, accept });
+		this.pi.events.emit(REPEAT_CHANNEL, {
+			model,
+			responseId,
+			source,
+			forkId,
+			accept,
+		});
 		return kept;
 	}
 
@@ -71,14 +94,23 @@ export class LastRequest {
 		signal: AbortSignal,
 	): Promise<AssistantMessage | undefined> {
 		const { last } = this;
-		const lane = `${ctx.sessionManager.getSessionId()}:${model.provider}/${model.id}`;
+		const source = ctx.sessionManager.getSessionId();
+		const lane = `${source}:${model.provider}/${model.id}`;
 		if (
 			!last ||
 			last.answer.provider !== model.provider ||
 			last.answer.model !== model.id ||
 			this.uncached.has(lane) ||
-			!cheapToRepeat(last.answer.usage) ||
-			(rewritten.has(model.api) && !this.kept(model, last.answer))
+			!cheapToRepeat(last.answer.usage)
+		)
+			return undefined;
+		const fork =
+			model.api === "openai-codex-responses"
+				? predictionFork(source, uuidv7, this.sourceTurnId)
+				: undefined;
+		if (
+			rewritten.has(model.api) &&
+			!this.kept(model, last.answer, source, fork?.sessionId)
 		)
 			return undefined;
 		const reasoning = repeatLevel(model, last.answer.thinkingLevel ?? "off");
@@ -95,7 +127,7 @@ export class LastRequest {
 				{
 					signal,
 					// Shares the chat's cache, not its connection.
-					sessionId: ctx.sessionManager.getSessionId(),
+					...(fork ?? { sessionId: source }),
 					disableContinuation: true,
 					transport: "sse",
 					...(reasoning === "off" ? {} : { reasoning }),

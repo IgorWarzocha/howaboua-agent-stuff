@@ -1,4 +1,6 @@
 // What the suggestion model is asked, and how.
+import { uuidv7 } from "@earendil-works/pi-roam/v1";
+import { predictionFork } from "./shared/prediction-fork.ts";
 import type {
 	Api,
 	AssistantMessage,
@@ -14,6 +16,7 @@ import { clipTurn, recentTurns, textOf } from "./shared/turns.ts";
 export interface LastRequest {
 	readonly messages: readonly Message[];
 	readonly answer: AssistantMessage;
+	readonly sourceTurnId?: string;
 }
 
 interface DraftRequest {
@@ -22,7 +25,7 @@ interface DraftRequest {
 }
 
 export function repeatRequest(
-	{ answer, messages }: LastRequest,
+	{ answer, messages, sourceTurnId }: LastRequest,
 	instructions: string,
 	model: Model<Api>,
 	sessionId: string | undefined,
@@ -34,7 +37,11 @@ export function repeatRequest(
 			// The conversation's own connection and chain stay as they are.
 			disableContinuation: true,
 			transport: "sse",
-			...(sessionId ? { sessionId } : {}),
+			...(sessionId && model.api === "openai-codex-responses"
+				? predictionFork(sessionId, uuidv7, sourceTurnId)
+				: sessionId
+					? { sessionId }
+					: {}),
 			...(reasoning === "off" ? {} : { reasoning }),
 		},
 	};

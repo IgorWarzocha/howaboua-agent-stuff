@@ -4,6 +4,7 @@ import {
 	defineFacet,
 	reportError,
 	type Static,
+	uuidv7,
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -34,6 +35,7 @@ import {
 import { suggestionsPlugin } from "./plugin.ts";
 import { excerptRequest, type LastRequest, repeatRequest } from "./request.ts";
 import { draftOf } from "./shared/draft.ts";
+import { predictionSource } from "./shared/prediction-fork.ts";
 import { cheapToRepeat, missedCache } from "./shared/replay.ts";
 
 const DRAFT_MS = 30_000;
@@ -48,7 +50,10 @@ export default defineFacet((host, self) => {
 	/** Who shows a conversation's draft. Nobody there, nothing written. */
 	const shown = new Map<ConversationKey, Set<(draft: string) => void>>();
 	const writing = new Map<ConversationKey, AbortController>();
-	const sent = new Map<ConversationKey, readonly Message[]>();
+	const sent = new Map<
+		ConversationKey,
+		{ messages: readonly Message[]; sourceTurnId?: string }
+	>();
 	const answered = new Map<ConversationKey, LastRequest>();
 	/** Conversations whose repeated requests miss the cache. */
 	const uncached = new Set<ConversationKey>();
@@ -72,15 +77,29 @@ export default defineFacet((host, self) => {
 		hook(GenerationTask, {
 			beforeRequest: ({ messages }, api) => {
 				const key = conversationKey(api.conversationId);
+				const sourceTurnId = answered.get(key)?.sourceTurnId;
 				clear(key);
-				if (shown.has(key)) sent.set(key, messages);
+				if (shown.has(key))
+					sent.set(key, { messages, ...(sourceTurnId && { sourceTurnId }) });
 				else sent.delete(key);
+			},
+			beforeProviderRequest({ model, payload }, api) {
+				if (model.api !== "openai-codex-responses") return;
+				const pending = sent.get(conversationKey(api.conversationId));
+				if (!pending) return;
+				const source = predictionSource(
+					payload,
+					pending.sourceTurnId ?? uuidv7(),
+				);
+				if (!source) return;
+				pending.sourceTurnId = source.turnId;
+				return { payload: source.payload };
 			},
 			afterResponse: (answer, api) => {
 				const key = conversationKey(api.conversationId);
-				const messages = sent.get(key);
+				const pending = sent.get(key);
 				sent.delete(key);
-				if (messages) answered.set(key, { answer, messages });
+				if (pending) answered.set(key, { answer, ...pending });
 			},
 			onRunEnd: (end, api) => {
 				const { conversationId, models } = api;

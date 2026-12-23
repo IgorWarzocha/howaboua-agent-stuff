@@ -25,6 +25,7 @@ type Sent = {
 	sessionId: string;
 	body: ResponsesBody;
 	responseId?: string;
+	forkId?: string;
 };
 
 /**
@@ -40,7 +41,13 @@ export function createRepeatableRequest(pi: ExtensionAPI) {
 		last.baseUrl === model.baseUrl;
 	const stop = pi.events.on(CHANNEL, (value) => {
 		const request = value as
-			| { model?: Model<Api>; responseId?: unknown; accept?: unknown }
+			| {
+					model?: Model<Api>;
+					responseId?: unknown;
+					source?: unknown;
+					forkId?: unknown;
+					accept?: unknown;
+			  }
 			| undefined;
 		if (
 			request?.model &&
@@ -48,8 +55,18 @@ export function createRepeatableRequest(pi: ExtensionAPI) {
 			last?.responseId !== undefined &&
 			last.responseId === request.responseId &&
 			typeof request.accept === "function"
-		)
+		) {
+			if (request.forkId !== undefined) {
+				if (
+					request.source !== last.sessionId ||
+					typeof request.forkId !== "string" ||
+					!request.forkId
+				)
+					return;
+				last.forkId = request.forkId;
+			}
 			request.accept();
+		}
 	});
 	return {
 		stop,
@@ -100,7 +117,9 @@ export function createRepeatableRequest(pi: ExtensionAPI) {
 				!last?.responseId ||
 				!options?.disableContinuation ||
 				!options.apiKey ||
-				options.sessionId !== last.sessionId ||
+				!options.sessionId ||
+				(options.sessionId !== last.sessionId &&
+					options.sessionId !== last.forkId) ||
 				!matches(model) ||
 				extractAccountId(options.apiKey) !== last.accountId
 			)

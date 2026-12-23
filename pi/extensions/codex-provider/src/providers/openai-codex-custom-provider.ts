@@ -145,12 +145,24 @@ export function registerOpenAICodexCustomProvider(
 		}
 		const stream = createCodexTransportStream(model, context, requestOptions, {
 			takePromptHandshake: options.takePromptHandshake,
-			prepareRequestBody: async (model, context, streamOptions, ...rest) =>
-				options.continueRequest?.(model, context, streamOptions) ??
-				prepareCodexRequestBody(pi, model, context, streamOptions, ...rest),
+			prepareRequestBody: async (model, context, streamOptions, ...rest) => {
+				const repeat = options.continueRequest?.(model, context, streamOptions);
+				if (!repeat)
+					return prepareCodexRequestBody(
+						pi,
+						model,
+						context,
+						streamOptions,
+						...rest,
+					);
+				const next = await streamOptions?.onPayload?.(repeat, model);
+				return next === undefined ? repeat : (next as ResponsesBody);
+			},
 			...(options.getConfig ? { getConfig: options.getConfig } : {}),
 			responsesLite: options.responsesFormat(model) === "responses-lite",
-			...(options.turnState ? { turnState: options.turnState } : {}),
+			...(options.turnState && !streamOptions?.disableContinuation
+				? { turnState: options.turnState }
+				: {}),
 			...(options.onPreparedPayload
 				? { onPreparedPayload: options.onPreparedPayload }
 				: {}),
