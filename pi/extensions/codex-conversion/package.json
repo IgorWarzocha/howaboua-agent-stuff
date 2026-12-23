@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-codex-conversion",
-  "version": "6.0.0",
+  "version": "6.0.1",
   "description": "Codex-oriented tools and prompts for Pi",
   "type": "module",
   "repository": {

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1]
+
+**FIXES**
+
+- Thinking harder for one turn no longer breaks the prompt cache with Roam's OpenAI provider signed in with ChatGPT. Disca keeps one reasoning level there.
+
 ## [0.1.0]
 
 - **First release.** Turn a Roam session into a regular on your Discord server, with its own name, character and memory.

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1]
+
+**FIXES**
+
+- Auto reasoning no longer breaks the prompt cache with Roam's OpenAI provider signed in with ChatGPT. That sign-in can't change effort in the middle of a chat, so the agent doesn't get the tool there.
+
 ## [0.1.0]
 
 - **First release.** Gives every model Codex's way of working.

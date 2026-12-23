@@ -302,39 +302,11 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./pi/extensions/chatgpt-sites/CHANGELOG.md)
 
-### @howaboua/pi-codex-conversion — 6.0.0
-
-**BREAKING**
-
-- TS Notebook, Psychoscript Notebook, Psychoscript Code, VM Code and Code are gone as modes. Whichever you picked, you’re moved to the one that’s left: Psychoscript cells, with **PCC Notebook** on. On Node.js 22 or 23 you get VM Code, without the notebook.
-- Your old notebooks, profiles and pins are no longer loaded, and the `notebook` tool is gone. The files stay on disk. Run `/notebook convert` in a project to have the agent move the useful parts.
-- Cells can’t import npm packages, use Node APIs or check types, as TS Notebook could. The agent uses its tools for that.
-- The normal system prompt is gone and so is the **Compact system prompt** setting. Everyone gets the compact one. Your own system prompt stays.
-- Auto reasoning and a time reminder every 60 minutes are now on if you never set them. Turn them off in `/pcc`.
-- `view_media` replaces `view_image` and `read_audio`. Prompts, skills or permission rules that name the old tools need the new name.
-- Custom `apply_patch` and `view_image` programs in `tools.customRustBinariesDir` are no longer used. `exec_bridge` still is.
-
-**FEATURES**
-
-- **PCC Notebook** shares ready-made scripts and values between you and the agent in `.pi/notebook.ts`. Every chat in the project can run them by name, and `store()` keeps values for the whole project. Edit it with `/notebook`. It needs Node.js 24+ or Bun 1.4+.
-- `/pcc recommended` shows what differs from the recommended settings and applies it if you agree.
-- Collapsed results show up to five rows of output.
-- Syntax errors in a cell show the line, the column and the character.
-- `apply_patch` accepts numbered hunk headers such as `@@ -5,6 +5,7 @@`.
-- `view_media` opens images, audio and video. Any model that sees images can watch a video as frames with their times, get an overview of a long one and zoom in on a moment.
-- Hearing and real video come with our providers. GPT-6.3 Astra through Pi Codex Provider hears audio and the sound of a video. Gemini 4 through Pi Google Interactions gets the original file.
-- Video, HEIC photos and most audio need `ffmpeg`. Without it, the agent tells you and offers to install it.
-- Images and `apply_patch` no longer need bundled programs, which makes the package much smaller.
+### @howaboua/pi-codex-conversion — 6.0.1
 
 **FIXES**
 
-- Chats no longer stop with “Grammar tool call "exec" requires argument "code" to be a string”, including ones already stuck on it.
-- Cells run when a model names the source `input` or sends it without JSON.
-- Pressing Esc during a tool call in VM Code keeps variables and functions when the cell can stop cleanly. Values saved with `store()` always survive.
-- Collapsed results fit the terminal width without blank rows between lines.
-- Gemini’s media labels no longer appear twice.
-- Pi Codex Conversion reads the current Notes window even when it loads before Agent Comms.
-- Too much media in one cell is refused with a clear message. The limits are 4.5 MiB per image, 32 MiB of images per cell and 62 MiB of audio.
+- Auto reasoning no longer breaks the prompt cache if you use Pi's `openai` provider with Sign in with ChatGPT. That sign-in can't change effort in the middle of a chat, so the agent doesn't get the tool there. API keys, the Codex login and Claude aren't affected.
 
 [Full changelog](./pi/extensions/codex-conversion/CHANGELOG.md)
 
@@ -631,15 +603,11 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./roam/plugins/chatgpt-sites/CHANGELOG.md)
 
-### @howaboua/pi-roam-codex-conversion — [0.1.0]
+### @howaboua/pi-roam-codex-conversion — [0.1.1]
 
-- **First release.** Gives every model Codex's way of working.
+**FIXES**
 
-  - The agent works through short TypeScript cells that call its tools and keep their variables, so ten steps can be one.
-  - PCC Notebook keeps scripts and values for a project in `.pi/notebook.ts`. You and the agent share them in every chat.
-  - It edits with patches, runs background and interactive commands, and looks at images, audio and video.
-  - It can think harder when a task turns out to be hard. Choose **Persistent** to have it keep going until the goal is done.
-  - Short instructions, to leave more room for your work.
+- Auto reasoning no longer breaks the prompt cache with Roam's OpenAI provider signed in with ChatGPT. That sign-in can't change effort in the middle of a chat, so the agent doesn't get the tool there.
 
 [Full changelog](./roam/plugins/codex-conversion/CHANGELOG.md)
 
@@ -673,15 +641,11 @@ Going forward, package-level changelogs remain the source of truth for each pack
 
 [Full changelog](./roam/plugins/codex-web-run/CHANGELOG.md)
 
-### @howaboua/pi-roam-disca — [0.1.0]
+### @howaboua/pi-roam-disca — [0.1.1]
 
-- **First release.** Turn a Roam session into a regular on your Discord server, with its own name, character and memory.
+**FIXES**
 
-  - Tell it to set itself up as a Discord bot and it walks you through the rest.
-  - Every channel and direct message lands in one conversation. Threads branch off it, share its memory and report back.
-  - It replies, reacts, posts files, buttons, menus, forms, polls and cards, and opens threads.
-  - When it's quiet for long, it writes a journal, dreams once and wakes up fresh.
-  - Bring an existing bot along, or share one with Agent Bridge.
+- Thinking harder for one turn no longer breaks the prompt cache with Roam's OpenAI provider signed in with ChatGPT. Disca keeps one reasoning level there.
 
 [Full changelog](./roam/plugins/disca/CHANGELOG.md)
 
