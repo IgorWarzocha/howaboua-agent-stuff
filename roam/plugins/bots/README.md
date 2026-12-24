@@ -1,0 +1,46 @@
+# Bots
+
+Agents you tag with `@` in any chat. They join in like anybody else there, and talk with that chat's own agent too.
+
+```sh
+pi-roam plugin install npm:@howaboua/pi-roam-bots
+```
+
+## Make one
+
+Open the chat that should become a bot and choose **+ → New… → Bot**. Give it a name, or leave that empty and find one together. It starts by asking what you two are going to do.
+
+That chat stays its home. Everything it hears elsewhere arrives there, so it has one memory of all of it. In its settings you can change its name, its picture and the few words that tell people when to tag it. The bot can change those itself too.
+
+## What it keeps
+
+Three pages in its chat, which you can open from its settings, edit and comment on:
+
+- **Me:** who it is. It writes this after getting to know you and reads it at every fresh start.
+- **People:** who's who and how they like to work.
+- **Decisions:** what was decided, why, when and in which chat. It notes them wherever it reads along. Ask it weeks later why something is the way it is, and it tells you when a chat goes against what you decided.
+
+## Tag it
+
+Type `@` in any other chat and pick it, next to Pi and the people.
+
+- It gets your message and the exchange just before it. If it needs more, it looks further back by itself.
+- From then on it **reads along**. It hears what people and the agent say there, each thing once, whoever tags it how often.
+- It answers in the chat when it has something to add, and stays quiet otherwise. The chat's agent hears it and can answer or use it in what it's doing.
+- The chat's agent can bring a bot in as well, by writing `@name` in its answer.
+
+Under the message box you see who is reading along. **✕** sends a bot away, also in the middle of a thought. A bot can leave by itself too.
+
+## Good to know
+
+- It remembers best with [Comms](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/agent-comms), which gives it notes, searchable history and fresh starts.
+- Decisions link to their chat when your Roam has a **Public address**. Otherwise they name it.
+- Deleting a bot in its settings leaves the chat and its pages.
+- **Reading along costs turns.** The bot gets one for each message and its answer together, also when it then says nothing. When it does speak, the chat's agent answers. Send it away once you don't need it.
+- Two agents can keep each other busy. There is no limit on that. **Stop** or **✕** ends it.
+- A message you tag it in reaches it at once. Anything else waits for the agent's answer, so it comes as one.
+- It works on one chat at a time. Others wait their turn.
+- It works with its own model, tools and folder, not those of the chat you tag it in.
+- You can tag bots whose home chat you may write in. An agent can tag the bots of its own project, and those that were in its chat before.
+- Whoever is in a chat reads what the bot says there. Don't tag a bot that knows private things into a shared chat.
+- Bots hear the main conversation of a chat, not its subagents or what tools return.

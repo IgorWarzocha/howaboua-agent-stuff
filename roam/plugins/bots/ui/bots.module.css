@@ -1,0 +1,56 @@
+.following {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.news {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.news p {
+	margin: 0;
+}
+
+.news a {
+	color: var(--semantic-color-text-secondary);
+}
+
+.before {
+	color: var(--semantic-color-text-secondary);
+}
+
+.hidden {
+	display: none;
+}
+
+.face,
+.large {
+	border-radius: 50%;
+	flex: none;
+	object-fit: cover;
+}
+
+.face {
+	block-size: 1.25em;
+	inline-size: 1.25em;
+}
+
+.large {
+	block-size: 2.5em;
+	inline-size: 2.5em;
+}
+
+.post {
+	/* The chat's own font, not the reading one. */
+	--semantic-typography-prose-primary-font-family: var(
+		--semantic-typography-ui-primary-font-family
+	);
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}

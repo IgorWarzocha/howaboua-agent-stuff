@@ -1,0 +1,12 @@
+- The server sits between chats and bots. `server/state.ts` holds every rule as a function on one stored state: who follows, what is untold, who works on what, what still has to be sent. Change rules there, not in a worker.
+- A line has the entry id of its chat. `seen` on the follow row is what keeps everything told once. Never send a line without moving it.
+- One turn per exchange: a message and the agent's answer to it. A bot tagged in the message hears it at once. The answer to it (`own`, `asked`) then waits for the next delivery, also when it tags the bot again, unless the bot spoke in between.
+- A bot has at most one delivery at a time. Its answer has no address of its own, so a second one would go to the wrong chat.
+- Everything sent has a fixed request id and stays in `outgoing` until it arrived. A restart sends it again and Roam places it once.
+- `chat/listen.ts` keeps nothing. After a restart it starts at the oldest `seen`. The untagged row stays for the same reason: an old tag read again must not bring the bot back.
+- `chat/spoken.ts` decides what counts as said. A bot's own chat also holds its answers to other chats. They are left out there.
+- Roam plans its own mention of another session's agent. Then `BotMention` and `ui/mentions.tsx` can go. The group "people" in the @ menu is Roam's own, `mentionType` can't reach it.
+- Agent-facing text lives in `tool-copy.ts`. The `bots` section keeps what the window saw first, or a new bot would resend everybody's prompt.
+- Pages are Roam's own Markdown documents, made under a fixed key so a retry makes none twice. No editor and no memory store of our own: Comms has notes, history and fresh starts.
+- `who_you_are` and `being_a_bot` keep what the window saw first. A bot can get its name in the middle of one, so standing text MUST NOT depend on the name.
+- The words in `TAGGED` and `around` decide whether agents parrot each other or research each other's questions. Try a change with a real model in a new chat, an open one keeps the old text.

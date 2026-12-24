@@ -1,0 +1,48 @@
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	Recommended,
+	SmartToyIcon,
+	thingPage,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import {
+	composerPart,
+	entryRenderer,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { BotKind, BotPost, FromChat, Welcome } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { botsPlugin } from "./plugin.ts";
+import { FollowingBots } from "./ui/following.tsx";
+import { FromChatNews } from "./ui/from-chat.tsx";
+import { mentionBots } from "./ui/mentions.tsx";
+import { Post } from "./ui/post.tsx";
+import { BotSettings, MakeBot } from "./ui/settings.tsx";
+
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	mentionBots(self);
+	entryRenderer(self, FromChat, ({ entry }) => (
+		<FromChatNews news={entry.data} />
+	));
+	entryRenderer(self, Welcome, function Welcomed() {
+		return useMessages(messages).t("welcome");
+	});
+	entryRenderer(self, BotPost, ({ entry }) => <Post {...entry.data} />);
+	composerPart(self, {
+		slot: "below",
+		part: botsPlugin.id("following"),
+		component: function Below({ where }) {
+			return where.session ? <FollowingBots session={where.session} /> : null;
+		},
+	});
+	thingPage(self, BotKind, {
+		title: messages.message("kindTitle"),
+		icon: SmartToyIcon,
+		views: [],
+		configuration: true,
+		make: { component: MakeBot },
+		settings: { component: BotSettings },
+	});
+	self.contribute(Recommended, [{ place: SessionWorkspace, kinds: [BotKind] }]);
+});

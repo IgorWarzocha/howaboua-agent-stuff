@@ -1,0 +1,138 @@
+// A chat as its people hear it: who said what, without tool calls, thinking or anybody's notes.
+import {
+	drawnInput,
+	inputAuthor,
+	inputMentions,
+	saidParts,
+} from "@earendil-works/pi-roam/v1/harness";
+import type { PersonId, SessionId } from "@earendil-works/pi-roam/v1";
+import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	AssistantEntry,
+	type EntryRecord,
+} from "@earendil-works/pi-roam/v1/worker";
+import { type Bot, BotMention, FromChat, type Line } from "../contract.ts";
+
+type Part = { readonly type: string; readonly text?: string };
+type Mention = { readonly type: string; readonly subject: unknown };
+
+export type Spoken = Line & {
+	/** Bots a person tagged in it. */
+	tagged: SessionId[];
+	person?: PersonId;
+	/** The chat's agent or another one, which tags by writing @Name. */
+	agent: boolean;
+};
+
+export function textOf(content: unknown) {
+	if (typeof content === "string") return content.trim();
+	if (!Array.isArray(content)) return "";
+	return (content as readonly Part[])
+		.flatMap((part) =>
+			part.type === "text"
+				? [part.text ?? ""]
+				: part.type === "image"
+					? ["[image]"]
+					: [],
+		)
+		.join("\n")
+		.trim();
+}
+
+const tagged = (mentions: readonly Mention[]) =>
+	mentions.flatMap(({ type, subject }) =>
+		type === BotMention.name
+			? [(subject as { session: SessionId }).session]
+			: [],
+	);
+
+/** The answer that ended a turn. */
+export function finalAnswer(entry: EntryRecord) {
+	if (!AssistantEntry.is(entry)) return;
+	const message = entry.model?.[0];
+	if (message?.role !== "assistant" || message.stopReason === "toolUse") return;
+	if (message.stopReason !== "stop" && message.stopReason !== "length") return;
+	return textOf(message.content);
+}
+
+export const isNews = (entry: EntryRecord) =>
+	drawnInput(entry) !== undefined && entry.kind === FromChat.kind;
+
+function spokenBy(entry: EntryRecord): Spoken | undefined {
+	const at = { entry: entry.id as number };
+	if (ChatEntry.is(entry)) {
+		const { author, said, mentions } = entry.data;
+		return {
+			...at,
+			who: author.name,
+			text: said,
+			tagged: tagged(mentions),
+			person: author.person,
+			agent: false,
+		};
+	}
+	const answer = finalAnswer(entry);
+	if (answer)
+		return {
+			...at,
+			who: "Pi",
+			text: answer,
+			own: true,
+			tagged: [],
+			agent: true,
+		};
+	const author = inputAuthor(entry);
+	// Reports of subagents are the agent's own business.
+	if (
+		!author ||
+		isNews(entry) ||
+		author.kind === "subagent" ||
+		author.kind === "conversation"
+	)
+		return;
+	const content = entry.model?.[0]?.content;
+	const text = Array.isArray(content)
+		? textOf(saidParts(content as readonly Part[], entry))
+		: "";
+	if (!text) return;
+	return {
+		...at,
+		who: author.name,
+		text,
+		tagged: tagged(inputMentions(entry)),
+		...(author.kind === "person" ? { person: author.person } : {}),
+		...(author.kind === "agent" ? { bot: author.session } : {}),
+		agent: author.kind === "agent",
+	};
+}
+
+/**
+ * Oldest first. In a bot's own chat its answers to other chats are left out: `elsewhere` says whether the entries start
+ * in the middle of one.
+ */
+export function spoken(entries: readonly EntryRecord[], elsewhere = false) {
+	const lines: Spoken[] = [];
+	for (const entry of entries) {
+		if (isNews(entry)) elsewhere = true;
+		const line = spokenBy(entry);
+		if (!line) continue;
+		if (!line.own) elsewhere = false;
+		if (!elsewhere) lines.push(line);
+	}
+	return { lines, elsewhere };
+}
+
+const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const names = (text: string, { name }: Bot) =>
+	new RegExp(
+		`(^|[^\\p{L}\\p{N}_])@${escaped(name)}(?![\\p{L}\\p{N}_])`,
+		"iu",
+	).test(text);
+
+export const lineOf = ({ entry, who, text, bot, own }: Spoken): Line => ({
+	entry,
+	who,
+	text,
+	...(bot ? { bot } : {}),
+	...(own ? { own } : {}),
+});

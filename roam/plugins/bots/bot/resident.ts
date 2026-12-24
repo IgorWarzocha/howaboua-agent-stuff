@@ -1,0 +1,142 @@
+// Who a bot is, as its own agent reads and changes it.
+import {
+	type Context,
+	type IdOf,
+	obj,
+	opt,
+	str,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import {
+	chord,
+	fitImages,
+	GenerationTask,
+	hook,
+	section,
+} from "@earendil-works/pi-roam/v1/worker";
+import {
+	defineTool,
+	getThingWith,
+	type HarnessTool,
+	type HeldThing,
+	shownText,
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import { BotKind, FACE_SIZE } from "../contract.ts";
+import { INTRODUCE, standing } from "../tool-copy.ts";
+
+type Images = Parameters<typeof fitImages>[2];
+type Use = NonNullable<ReturnType<typeof usable>>;
+export const usable = (held: HeldThing<typeof BotKind>) =>
+	withTicks(held.ref, "use");
+
+const MIME: Record<string, string> = {
+	png: "image/png",
+	jpg: "image/jpeg",
+	jpeg: "image/jpeg",
+	webp: "image/webp",
+	gif: "image/gif",
+};
+const FACE_BYTES = 36_000;
+
+const readPage = (page: IdOf<typeof DocumentKind>, context: Context) =>
+	chord(async (ctx) => {
+		const document = await getThingWith(DocumentKind, page, "read", ctx);
+		return (await document.readText({}, ctx)).markdown;
+	}, context);
+
+/** Both keep what this window saw first: a changed page never resends the prompt. */
+export const residentSections = (use: Use) => [
+	section("who_you_are", async ({ shown }, context) => {
+		const kept = shownText(shown, "who_you_are");
+		if (kept !== undefined) return kept;
+		// Removed by somebody: it goes on without.
+		const me = await readPage(use.pages.value.me, context).catch(() => "");
+		return me.trim() || undefined;
+	}),
+	section(
+		"being_a_bot",
+		({ shown }) =>
+			shownText(shown, "being_a_bot") ??
+			standing(use.handle.value, use.pages.value),
+	),
+];
+
+/** Its page says who it is, so Roam's own introduction goes. */
+export const withoutIntroduction = hook(GenerationTask, {
+	beforeRequest: ({ messages }) => ({
+		messages: messages.map((message) => {
+			if (
+				message.role !== "system" ||
+				!message.sections?.["identity"] ||
+				!messages.some(
+					(other) => other.role === "system" && other.sections?.["who_you_are"],
+				)
+			)
+				return message;
+			const { identity: _identity, ...sections } = message.sections;
+			return { ...message, sections };
+		}),
+	}),
+});
+
+export const introduceTool = (use: Use, images: () => Images): HarnessTool =>
+	defineTool({
+		name: "introduce_yourself",
+		direct: true,
+		scope: "main",
+		description: INTRODUCE,
+		parameters: obj({
+			name: opt(str({ max: 32, pattern: "^[^\\s@]+$" })),
+			good_for: opt(str({ max: 80 })),
+			picture: opt(str()),
+		}),
+		structuredOutputSchema: str(),
+		async execute({ name, good_for, picture }, { env }, context) {
+			const face =
+				picture === undefined
+					? undefined
+					: await small(picture, env, images(), context);
+			await chord(
+				async (ctx) =>
+					use.introduce(
+						{
+							...(name === undefined ? {} : { handle: name }),
+							...(good_for === undefined ? {} : { about: good_for }),
+							...(face === undefined ? {} : { face }),
+						},
+						ctx,
+					),
+				context,
+			);
+			const text = "Saved. Everybody sees it from now on";
+			return { output: [{ type: "text", text }], structuredOutput: text };
+		},
+	});
+
+type Env = Parameters<NonNullable<HarnessTool["execute"]>>[1]["env"];
+async function small(path: string, env: Env, images: Images, context: Context) {
+	const mimeType = MIME[path.split(".").at(-1)?.toLowerCase() ?? ""];
+	if (!env || !mimeType)
+		throw new Error("picture takes a png, jpg, webp or gif");
+	const read = await env.readBinaryFile(path, context);
+	if (!read.ok) throw new Error("No readable picture at " + path);
+	const fitted = await fitImages(
+		[
+			{
+				type: "image",
+				mimeType,
+				data: Buffer.from(read.value).toString("base64"),
+			},
+		],
+		{ maxWidth: FACE_SIZE, maxHeight: FACE_SIZE, maxBytes: FACE_BYTES },
+		images,
+	);
+	const image =
+		fitted.kind === "fitted"
+			? fitted.content.find((part) => part.type === "image")
+			: { mimeType, data: Buffer.from(read.value).toString("base64") };
+	if (!image || !("data" in image))
+		throw new Error("That picture can't be used");
+	return `data:${image.mimeType};base64,${image.data}`;
+}

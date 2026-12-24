@@ -1,0 +1,143 @@
+// What makes a chat a bot: its settings entry, its pages and the first message in it.
+import {
+	invalid,
+	obj,
+	SessionId,
+	until,
+	Workspace,
+} from "@earendil-works/pi-roam/v1";
+import {
+	makeThing,
+	thingIdFor,
+	Things,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
+import {
+	DocumentId,
+	DocumentKind,
+} from "@earendil-works/pi-roam/v1/markdown-documents";
+import {
+	SessionControl,
+	SessionWorkspace,
+} from "@earendil-works/pi-roam/v1/sessions";
+import { About, BotKind, BotName, Face, PAGES, Welcome } from "../contract.ts";
+import { botsPlugin, type RoamFacetHost } from "../plugin.ts";
+import { DECISIONS, hello, ME, PEOPLE } from "../tool-copy.ts";
+import { BotStore } from "./store.ts";
+
+const START = {
+	me: { name: "Me", markdown: ME },
+	people: { name: "People", markdown: PEOPLE },
+	decisions: { name: "Decisions", markdown: DECISIONS },
+} as const;
+const NO_PAGE = "" as DocumentId;
+
+const Resident = botsPlugin.thingValue(BotKind, "profile", {
+	version: 1,
+	schema: obj({
+		session: SessionId,
+		handle: BotName,
+		about: About,
+		face: Face,
+		pages: obj({ me: DocumentId, people: DocumentId, decisions: DocumentId }),
+	}),
+	empty: {
+		session: "" as SessionId,
+		handle: "",
+		about: "",
+		face: "",
+		pages: { me: NO_PAGE, people: NO_PAGE, decisions: NO_PAGE },
+	},
+});
+
+/** The same page after a retry, so none is made twice. */
+const pageKey = (thing: string, page: string) =>
+	`${botsPlugin.id(page)}:${thing}`;
+
+export function serveResidents(host: RoamFacetHost) {
+	thingServer(host, BotKind, {
+		values: [Resident],
+		making: async ({ thing, workspace, input: { handle } }, ctx) => {
+			const held = await ctx.get(Workspace, { workspace });
+			const { kind } = await until(held.info, () => true, ctx);
+			if (kind !== SessionWorkspace.name)
+				throw invalid("args", "Open the chat that should become a bot first");
+			const session = workspace as unknown as SessionId;
+			const pi = await (await ctx.get(Things, {})).pi({}, ctx);
+			const page = (name: string) =>
+				thingIdFor(pi, DocumentKind, pageKey(thing, name));
+			const bot = { session, about: "", face: "" };
+			await (
+				await ctx.get(BotStore, {})
+			).setBot({ ...bot, name: handle, thing }, ctx);
+			await Resident.start(
+				thing,
+				{
+					...bot,
+					handle,
+					pages: {
+						me: page("me"),
+						people: page("people"),
+						decisions: page("decisions"),
+					},
+				},
+				ctx,
+			);
+		},
+		made: async ({ thing, workspace, input: { handle }, by }, ctx) => {
+			const things = await ctx.get(Things, {});
+			for (const page of PAGES) {
+				const { name, markdown } = START[page];
+				await makeThing(
+					things,
+					DocumentKind,
+					{
+						workspace,
+						name,
+						input: { markdown },
+						by,
+						key: pageKey(thing, page),
+					},
+					ctx,
+				);
+			}
+			const session = workspace as unknown as SessionId;
+			const control = await ctx.get(SessionControl, { session });
+			await control.send(
+				{
+					text: hello(handle),
+					author: { kind: "plugin", plugin: botsPlugin.name, name: "Bots" },
+					entry: { kind: Welcome.kind, data: {} },
+					requestId: `${botsPlugin.id("hello")}:${thing}`,
+					whenBusy: "followUp",
+				},
+				ctx,
+			);
+		},
+		deleted: async (thing, ctx) => {
+			await (await ctx.get(BotStore, {})).forgetBot({ thing }, ctx);
+		},
+		implement: ({ self, thing }) => {
+			const resident = Resident.at(self, thing);
+			const store = self.get(BotStore, {});
+			return {
+				handle: () => self.derive([resident.value], ([value]) => value.handle),
+				about: () => self.derive([resident.value], ([value]) => value.about),
+				face: () => self.derive([resident.value], ([value]) => value.face),
+				pages: () => self.derive([resident.value], ([value]) => value.pages),
+				introduce: async (change, ctx) => {
+					const { session, handle, about, face } = {
+						...resident.value.value,
+						...change,
+					};
+					await store.setBot(
+						{ session, name: handle, about, face, thing },
+						ctx,
+					);
+					await resident.update((value) => ({ ...value, ...change }), ctx);
+					return null;
+				},
+			};
+		},
+	});
+}

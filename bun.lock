@@ -309,7 +309,7 @@
     },
     "pi/extensions/codex-audiogen": {
       "name": "@howaboua/pi-codex-audiogen",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "dependencies": {
         "@earendil-works/pi-schema": "1.11.0",
       },
@@ -842,6 +842,22 @@
         "@earendil-works/pi-roam": "^1.11.0",
       },
     },
+    "roam/plugins/bots": {
+      "name": "@howaboua/pi-roam-bots",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@earendil-works/elanor-markdown": "0.3.0",
+        "@earendil-works/elanor-react": "0.3.0",
+        "@earendil-works/pi-roam": "1.11.0",
+        "@types/node": "26.6.12",
+        "@types/react": "19.2.14",
+        "react": "19.3.0",
+        "tsrs": "7.1.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+    },
     "roam/plugins/browser": {
       "name": "@howaboua/pi-roam-browser",
       "version": "0.1.0",
@@ -874,7 +890,7 @@
     },
     "roam/plugins/codex-audiogen": {
       "name": "@howaboua/pi-roam-codex-audiogen",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
         "@earendil-works/pi-roam": "1.11.0",
@@ -1493,6 +1509,8 @@
     "@howaboua/pi-roam-ask": ["@howaboua/pi-roam-ask@workspace:roam/plugins/ask"],
 
     "@howaboua/pi-roam-better-skills-tool": ["@howaboua/pi-roam-better-skills-tool@workspace:roam/plugins/better-skills-tool"],
+
+    "@howaboua/pi-roam-bots": ["@howaboua/pi-roam-bots@workspace:roam/plugins/bots"],
 
     "@howaboua/pi-roam-browser": ["@howaboua/pi-roam-browser@workspace:roam/plugins/browser"],
 
