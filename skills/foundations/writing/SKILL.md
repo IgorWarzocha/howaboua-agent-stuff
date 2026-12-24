@@ -14,6 +14,14 @@ Avoid automatic "this, not that" contrasts, forced groups of three, self-answere
 
 Keep warmth, polish, technical vocabulary, and deliberate oddness when they carry meaning. Artificial fragments, slang, profanity, and fake jokes do not make prose human. Preserve a memorable phrase at its strongest use rather than repeating it into a catchphrase.
 
+## Read it back
+
+Run `scripts/slopcheck.py FILE...` from this skill's folder on finished prose, or pipe the text in. It needs `uv`. It lists stock phrases by line. Rewrite the thought behind each one rather than swapping synonyms, and leave quotes and deliberate jokes alone.
+
+A clean result only rules out stock phrases. Then look for what it cannot see: one sentence shape used over and over, "X, not Y" as a reflex, everything in threes, every point given the same weight, and personality described instead of shown.
+
+## Delivery
+
 When asked to write or rewrite, lead with the finished prose. For diagnosis, explain the important pattern and quote only enough to make it inspectable. Stop polishing before the author's voice disappears.
 
 For interface copy, assume a capable user. Include technical detail when it helps them judge progress, choose, or recover. Do not explain elementary concepts or obvious controls, defend implementation choices, or repeat disclaimers. Make the copy belong to the product, not an engineering report.
