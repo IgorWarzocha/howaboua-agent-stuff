@@ -8,7 +8,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { BotPost, type ChatNews, FromChat } from "../contract.ts";
+import { ChatWorker, type ChatNews, FromChat } from "../contract.ts";
 import { botsPlugin, type RoamContext } from "../plugin.ts";
 import { placeOf } from "../place.ts";
 import { news } from "../tool-copy.ts";
@@ -50,22 +50,17 @@ export function deliver(
 			root,
 		);
 		if (!state || state.archived) return false;
-		const control = await root.get(SessionControl, { session: target });
 		const { id: requestId, bot, chat, lines, by, before, older, text } = item;
 		if (!item.toBot) {
-			await control.send(
-				{
-					text,
-					author: { kind: "agent", session: bot, name: botName },
-					entry: { kind: BotPost.kind, data: { bot, text } },
-					requestId,
-					// Into the work under way, so the agent there can still use it.
-					whenBusy: "steer",
-				},
+			const { wake } = item;
+			const there = await root.get(ChatWorker, { session: target });
+			await there.post(
+				{ bot, name: botName, text, request: requestId, wake },
 				root,
 			);
 			return true;
 		}
+		const control = await root.get(SessionControl, { session: target });
 		const { name, place } = await describe(chat, root);
 		const tagged = by === null ? {} : { by, before };
 		await control.send(

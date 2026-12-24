@@ -21,6 +21,7 @@ import {
 	HarnessPlugins,
 	type OpenHarness,
 	SessionHarness,
+	type SessionObjects,
 	SessionSettings,
 	shownText,
 	thingHarness,
@@ -29,14 +30,18 @@ import { mentionExpander } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { answers, catchUp } from "./bot/answers.ts";
 import {
 	introduceTool,
+	keepsItsName,
+	nameHome,
 	residentSections,
 	usable,
 	withoutIntroduction,
 } from "./bot/resident.ts";
+import { resting } from "./bot/rest.ts";
 import { botTools } from "./bot/tools.ts";
 import { listen } from "./chat/listen.ts";
 import { page } from "./chat/pages.ts";
-import { BotKind, BotMention, ChatReader } from "./contract.ts";
+import { post } from "./chat/post.ts";
+import { BotKind, BotMention, ChatWorker, type Rest } from "./contract.ts";
 import { hubIn, turnHub } from "./hub.ts";
 import { botsPlugin } from "./plugin.ts";
 import { around, DESCRIPTION, TAGGED } from "./tool-copy.ts";
@@ -46,6 +51,9 @@ export default defineFacet((host, self) => {
 	let main: ConversationId | undefined;
 	let images: ReturnType<Parameters<typeof introduceTool>[1]> | undefined;
 	let changed = () => {};
+	let rest: (() => Rest) | undefined;
+	let home: { name: string; here: SessionObjects["here"] } | undefined;
+	let named = () => {};
 	const failed = (error: unknown) => reportError("bots", error);
 	const conversation = async (id: number | undefined, context: Context) =>
 		id !== undefined && id === main
@@ -62,6 +70,7 @@ export default defineFacet((host, self) => {
 		}),
 	});
 
+	const quiet = resting(conversation, () => rest?.());
 	self.contribute(HarnessPlugins, [
 		defineExtension({
 			name: botsPlugin.id("chats"),
@@ -75,7 +84,9 @@ export default defineFacet((host, self) => {
 					return bots.length ? around(bots) : undefined;
 				}),
 			],
-			hooks: [answers(conversation, turnHub, failed)],
+			hooks: [answers(conversation, turnHub, failed), quiet.hooks],
+			// Always there, so a rest planned before a restart still happens.
+			tasks: [quiet.task],
 		}),
 	]);
 
@@ -120,10 +131,14 @@ export default defineFacet((host, self) => {
 				});
 			};
 			changed();
+			named = () => {
+				if (home) void nameHome(home.name, home.here, context).catch(failed);
+			};
+			named();
 			try {
 				await untilAborted(context);
 			} finally {
-				changed = () => {};
+				named = changed = () => {};
 				await work;
 				await stop?.();
 			}
@@ -131,14 +146,23 @@ export default defineFacet((host, self) => {
 	});
 
 	host.serve(
-		ChatReader,
-		() => ({
-			async page({ before }, ctx) {
+		ChatWorker,
+		() => {
+			const chat = async (ctx: Context) => {
 				const own = await conversation(main, ctx);
-				if (!own) throw new Error("The chat is not open yet");
-				return page(own, before, ctx);
-			},
-		}),
+				if (!open || !own) throw new Error("The chat is not open yet");
+				return { own, open };
+			};
+			return {
+				page: async ({ before }, ctx) =>
+					page((await chat(ctx)).own, before, ctx),
+				async post(said, ctx) {
+					const { own, open } = await chat(ctx);
+					await post(said, own, open, ctx);
+					return null;
+				},
+			};
+		},
 		{
 			admit: (_params, principal) =>
 				constant(
@@ -148,15 +172,18 @@ export default defineFacet((host, self) => {
 	);
 
 	const tools = botTools(turnHub);
-	thingHarness(self, BotKind, (things) => {
+	thingHarness(self, BotKind, (things, { here }) => {
 		const own = things.at(-1);
 		const use = own && usable(own);
+		rest = use && (() => use.rest.value);
+		home = use && { name: use.handle.value, here };
+		named();
 		if (!use) return {};
 		return {
 			description: DESCRIPTION,
 			tools: [introduceTool(use, () => images!), ...tools],
 			prompt: residentSections(use),
-			hooks: [withoutIntroduction],
+			hooks: [withoutIntroduction, keepsItsName],
 			again: againWhen([use.handle], (name) => name),
 		};
 	});

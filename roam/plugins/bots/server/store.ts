@@ -13,6 +13,7 @@ import {
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Line, Tag } from "../contract.ts";
 import { botsPlugin, type RoamContext, type RoamFacetHost } from "../plugin.ts";
+import { AGENT } from "../tool-copy.ts";
 import { deliver, stop } from "./deliver.ts";
 import {
 	answered,
@@ -23,13 +24,15 @@ import {
 	nobody,
 	State,
 	untag,
+	upgrade,
 } from "./state.ts";
 
 const RETRY_MS = 20_000;
 const ALL = "all";
 
 const Stored = botsPlugin.document("chats", {
-	version: 1,
+	version: 2,
+	migrate: upgrade,
 	keyed: true,
 	persist: true,
 	schema: State,
@@ -154,7 +157,7 @@ export function serveStore(host: RoamFacetHost) {
 					const same = (name: string) =>
 						!!name && name.toLowerCase() === bot.name.toLowerCase();
 					if (
-						same("pi") ||
+						same(AGENT) ||
 						draft.bots.some(
 							({ session, name }) => session !== bot.session && same(name),
 						)

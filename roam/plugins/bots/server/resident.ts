@@ -3,6 +3,7 @@ import {
 	invalid,
 	obj,
 	SessionId,
+	type Static,
 	until,
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
@@ -20,7 +21,16 @@ import {
 	SessionControl,
 	SessionWorkspace,
 } from "@earendil-works/pi-roam/v1/sessions";
-import { About, BotKind, BotName, Face, PAGES, Welcome } from "../contract.ts";
+import {
+	About,
+	BotKind,
+	BotName,
+	Face,
+	PAGES,
+	REST,
+	Rest,
+	Welcome,
+} from "../contract.ts";
 import { botsPlugin, type RoamFacetHost } from "../plugin.ts";
 import { DECISIONS, hello, ME, PEOPLE } from "../tool-copy.ts";
 import { BotStore } from "./store.ts";
@@ -32,21 +42,29 @@ const START = {
 } as const;
 const NO_PAGE = "" as DocumentId;
 
+const Profile = obj({
+	session: SessionId,
+	handle: BotName,
+	about: About,
+	face: Face,
+	pages: obj({ me: DocumentId, people: DocumentId, decisions: DocumentId }),
+	rest: Rest,
+});
 const Resident = botsPlugin.thingValue(BotKind, "profile", {
-	version: 1,
-	schema: obj({
-		session: SessionId,
-		handle: BotName,
-		about: About,
-		face: Face,
-		pages: obj({ me: DocumentId, people: DocumentId, decisions: DocumentId }),
+	version: 2,
+	// Version 1 had no quiet time.
+	migrate: (old) => ({
+		...(old as Omit<Static<typeof Profile>, "rest">),
+		rest: REST,
 	}),
+	schema: Profile,
 	empty: {
 		session: "" as SessionId,
 		handle: "",
 		about: "",
 		face: "",
 		pages: { me: NO_PAGE, people: NO_PAGE, decisions: NO_PAGE },
+		rest: REST,
 	},
 });
 
@@ -80,6 +98,7 @@ export function serveResidents(host: RoamFacetHost) {
 						people: page("people"),
 						decisions: page("decisions"),
 					},
+					rest: REST,
 				},
 				ctx,
 			);
@@ -125,6 +144,7 @@ export function serveResidents(host: RoamFacetHost) {
 				about: () => self.derive([resident.value], ([value]) => value.about),
 				face: () => self.derive([resident.value], ([value]) => value.face),
 				pages: () => self.derive([resident.value], ([value]) => value.pages),
+				rest: () => self.derive([resident.value], ([value]) => value.rest),
 				introduce: async (change, ctx) => {
 					const { session, handle, about, face } = {
 						...resident.value.value,
@@ -135,6 +155,10 @@ export function serveResidents(host: RoamFacetHost) {
 						ctx,
 					);
 					await resident.update((value) => ({ ...value, ...change }), ctx);
+					return null;
+				},
+				setRest: async (rest, ctx) => {
+					await resident.update((value) => ({ ...value, rest }), ctx);
 					return null;
 				},
 			};

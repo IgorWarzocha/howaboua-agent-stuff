@@ -10,7 +10,8 @@ import {
 import type { Bot, Tag } from "../contract.ts";
 import type { HubCalls } from "../hub.ts";
 import { entriesAfter, exchangeBefore } from "./pages.ts";
-import { lineOf, names, type Spoken, spoken } from "./spoken.ts";
+import { namesIn } from "../tool-copy.ts";
+import { lineOf, type Spoken, spoken } from "./spoken.ts";
 
 const WINDOW = 8;
 
@@ -45,7 +46,9 @@ export function listen(
 		const tags: Tag[] = [];
 		for (const { entry, who, text, agent, bot, person, tagged } of lines) {
 			const found = agent
-				? bots.filter((other) => other.session !== bot && names(text, other))
+				? bots.filter(
+						(other) => other.session !== bot && namesIn(text, other.name),
+					)
 				: [];
 			const targets: { bot: SessionId; by: Tag["by"] }[] = [
 				...found.map(({ session }) => ({ bot: session, by: null })),

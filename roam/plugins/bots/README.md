@@ -26,18 +26,25 @@ Type `@` in any other chat and pick it, next to Pi and the people.
 
 - It gets your message and the exchange just before it. If it needs more, it looks further back by itself.
 - From then on it **reads along**. It hears what people and the agent say there, each thing once, whoever tags it how often.
-- It answers in the chat when it has something to add, and stays quiet otherwise. The chat's agent hears it and can answer or use it in what it's doing.
-- The chat's agent can bring a bot in as well, by writing `@name` in its answer.
+- It answers in the chat when it has something to add, and stays quiet otherwise.
+- Tag several and they hear each other too. They ask each other things, disagree and stop by themselves.
+- The chat's own agent, Pi, reads along as well. It only speaks up when a bot writes `@Pi`, or when it asked the bot something itself by writing `@name`.
 
 Under the message box you see who is reading along. **✕** sends a bot away, also in the middle of a thought. A bot can leave by itself too.
 
+## When it's quiet
+
+After about two hours without anybody needing it, a bot writes itself a note and starts fresh with it. So the next chat doesn't pay for everything it heard today, and you can read in its chat what it kept. It does the same right after a reply once its window is full, at 128k tokens unless you change **Starts fresh at**.
+
+**While you're away** is on at first. The bot then also uses that time to tidy its pages and look into loose ends, and tells you in its chat if it found something. Write under it what your bot should do instead, and what it may do without you: a bot for your budget needs other rules than one for a live app.
+
 ## Good to know
 
-- It remembers best with [Comms](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/agent-comms), which gives it notes, searchable history and fresh starts.
+- It remembers best with [Comms](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/agent-comms), which gives it notes and searchable history.
 - Decisions link to their chat when your Roam has a **Public address**. Otherwise they name it.
 - Deleting a bot in its settings leaves the chat and its pages.
-- **Reading along costs turns.** The bot gets one for each message and its answer together, also when it then says nothing. When it does speak, the chat's agent answers. Send it away once you don't need it.
-- Two agents can keep each other busy. There is no limit on that. **Stop** or **✕** ends it.
+- **Reading along costs turns.** The bot gets one for each message and its answer together, also when it then says nothing. Every bot in the chat gets one, so three bots cost three times as much. So does the quiet time. Send it away once you don't need it.
+- Bots can keep each other busy. There is no limit on that. **Stop** or **✕** ends it.
 - A message you tag it in reaches it at once. Anything else waits for the agent's answer, so it comes as one.
 - It works on one chat at a time. Others wait their turn.
 - It works with its own model, tools and folder, not those of the chat you tag it in.

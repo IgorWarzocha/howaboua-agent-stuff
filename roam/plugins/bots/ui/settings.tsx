@@ -23,6 +23,7 @@ import { type BotKind, FACE_SIZE, PAGES } from "../contract.ts";
 import { messages } from "../messages.ts";
 import styles from "./bots.module.css";
 import { Face } from "./face.tsx";
+import { RestSettings } from "./rest.tsx";
 
 const fits = (handle: string) => /^[^\s@]{0,32}$/u.test(handle);
 
@@ -83,6 +84,7 @@ export function BotSettings({
 	const about = useWatch(configure?.about);
 	const face = useWatch(configure?.face);
 	const pages = useWatch(configure?.pages);
+	const rest = useWatch(configure?.rest);
 	const action = useAction(configure);
 	const [draft, setDraft] = useState<{ handle?: string; about?: string }>({});
 	const picker = useRef<HTMLInputElement>(null);
@@ -91,6 +93,7 @@ export function BotSettings({
 		handle === undefined ||
 		about === undefined ||
 		face === undefined ||
+		!rest ||
 		!pages
 	)
 		return null;
@@ -168,6 +171,16 @@ export function BotSettings({
 				))}
 				<RowNote>{t("pagesNote")}</RowNote>
 			</RowList>
+			<RestSettings
+				busy={action.pending}
+				rest={rest}
+				save={
+					readOnly
+						? undefined
+						: (next) =>
+								void action.run(async (ctx) => configure.setRest(next, ctx))
+				}
+			/>
 		</Stack>
 	);
 }

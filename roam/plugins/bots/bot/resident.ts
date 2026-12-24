@@ -5,6 +5,7 @@ import {
 	obj,
 	opt,
 	str,
+	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
@@ -14,16 +15,19 @@ import {
 	GenerationTask,
 	hook,
 	section,
+	ToolTask,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	defineTool,
 	getThingWith,
 	type HarnessTool,
 	type HeldThing,
+	type SessionObjects,
 	shownText,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { BotKind, FACE_SIZE } from "../contract.ts";
-import { INTRODUCE, standing } from "../tool-copy.ts";
+import type { RoamContext } from "../plugin.ts";
+import { INTRODUCE, OWN_NAME, standing } from "../tool-copy.ts";
 
 type Images = Parameters<typeof fitImages>[2];
 type Use = NonNullable<ReturnType<typeof usable>>;
@@ -79,6 +83,27 @@ export const withoutIntroduction = hook(GenerationTask, {
 		}),
 	}),
 });
+
+/** Agents like to name a chat after its topic. A bot's home isn't about one. */
+export const keepsItsName = hook(ToolTask, {
+	beforeTool: async ({ name, arguments: args }) =>
+		name === "pi__things__workspace__rename" &&
+		!args["workspace"] &&
+		!args["thing"]
+			? { block: OWN_NAME }
+			: undefined,
+});
+
+/** The list of chats shows who lives there. A longer name somebody gave it stays, as long as the bot's is in it. */
+export async function nameHome(
+	name: string,
+	here: SessionObjects["here"],
+	context: RoamContext,
+) {
+	const { name: now } = await until(here.info, () => true, context);
+	if (name && !now.toLowerCase().includes(name.toLowerCase()))
+		await withTicks(here, "rename")?.setName({ name }, context);
+}
 
 export const introduceTool = (use: Use, images: () => Images): HarnessTool =>
 	defineTool({

@@ -37,30 +37,56 @@ const Pages = obj({
 	decisions: DocumentId,
 });
 
+/** What it does with its time once nobody has needed it for a while. */
+export const Rest = obj({
+	/** Tokens a window may hold before it starts fresh. */
+	freshAt: int({ min: 16_000, max: 1_000_000 }),
+	/** It also does the things in `prompt`, or the usual ones when that is empty. */
+	away: bool(),
+	prompt: str({ max: 8_000 }),
+});
+export type Rest = Static<typeof Rest>;
+export const REST: Rest = { freshAt: 128_000, away: true, prompt: "" };
+
 /** Makes the chat it sits in a bot. */
 export const BotKind = botsPlugin.thing("resident", {
 	implements: AgentTools,
-	version: 1,
+	version: 2,
 	make: { atLeast: editor, for: "people" },
 	override: true,
-	state: { handle: BotName, about: About, face: Face, pages: Pages },
+	state: {
+		handle: BotName,
+		about: About,
+		face: Face,
+		pages: Pages,
+		rest: Rest,
+	},
 	methods: {
 		introduce: method(
 			obj({ handle: opt(BotName), about: opt(About), face: opt(Face) }),
 			nul(),
 		),
+		setRest: method(Rest, nul()),
 	},
 	ticks: {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["handle", "about", "pages", "introduce"],
+			gives: ["handle", "about", "pages", "rest", "introduce"],
 			atLeast: viewer,
 		},
 		configure: {
 			label: messages.message("tickConfigure"),
 			for: "people",
-			gives: ["handle", "about", "face", "pages", "introduce"],
+			gives: [
+				"handle",
+				"about",
+				"face",
+				"pages",
+				"rest",
+				"introduce",
+				"setRest",
+			],
 			atLeast: editor,
 		},
 	},
@@ -122,6 +148,9 @@ export const FromChat = botsPlugin.entry<ChatNews>("from-chat");
 /** The first message in a new bot's chat. */
 export const Welcome = botsPlugin.entry<Record<string, never>>("welcome");
 
+/** The bot has time for itself, in its own chat. `full`: only to start fresh. */
+export const RestTime = botsPlugin.entry<{ reason: "quiet" | "full" }>("rest");
+
 /** What a bot says in somebody else's chat. */
 export const BotPost = botsPlugin.entry<{
 	bot: SessionId;
@@ -157,8 +186,17 @@ export const Hub = botsPlugin.remote("hub", {
 	},
 });
 
-/** Older messages of a chat, for the server. */
-export const ChatReader = botsPlugin.remote("reader", {
+export const Post = obj({
+	bot: SessionId,
+	name: str(),
+	text: str(),
+	request: str(),
+	/** The chat's agent gets a turn for it. Otherwise it reads it with its next one. */
+	wake: bool(),
+});
+
+/** The server's way into a chat that bots follow. */
+export const ChatWorker = botsPlugin.remote("chat-worker", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
@@ -169,6 +207,8 @@ export const ChatReader = botsPlugin.remote("reader", {
 			obj({ before: opt(int()) }),
 			obj({ lines: arr(Line), older: nullable(int()) }),
 		),
+		/** Says something as a bot. */
+		post: method(Post, nul()),
 	},
 });
 

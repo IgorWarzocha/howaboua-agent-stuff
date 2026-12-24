@@ -11,7 +11,8 @@ import {
 	AssistantEntry,
 	type EntryRecord,
 } from "@earendil-works/pi-roam/v1/worker";
-import { type Bot, BotMention, FromChat, type Line } from "../contract.ts";
+import { BotMention, FromChat, type Line, RestTime } from "../contract.ts";
+import { AGENT } from "../tool-copy.ts";
 
 type Part = { readonly type: string; readonly text?: string };
 type Mention = { readonly type: string; readonly subject: unknown };
@@ -57,6 +58,10 @@ export function finalAnswer(entry: EntryRecord) {
 
 export const isNews = (entry: EntryRecord) =>
 	drawnInput(entry) !== undefined && entry.kind === FromChat.kind;
+/** What a bot does here isn't said to anybody in this chat. */
+const isPrivate = (entry: EntryRecord) =>
+	isNews(entry) ||
+	(drawnInput(entry) !== undefined && entry.kind === RestTime.kind);
 
 function spokenBy(entry: EntryRecord): Spoken | undefined {
 	const at = { entry: entry.id as number };
@@ -75,7 +80,7 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 	if (answer)
 		return {
 			...at,
-			who: "Pi",
+			who: AGENT,
 			text: answer,
 			own: true,
 			tagged: [],
@@ -85,7 +90,7 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 	// Reports of subagents are the agent's own business.
 	if (
 		!author ||
-		isNews(entry) ||
+		isPrivate(entry) ||
 		author.kind === "subagent" ||
 		author.kind === "conversation"
 	)
@@ -113,7 +118,7 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 export function spoken(entries: readonly EntryRecord[], elsewhere = false) {
 	const lines: Spoken[] = [];
 	for (const entry of entries) {
-		if (isNews(entry)) elsewhere = true;
+		if (isPrivate(entry)) elsewhere = true;
 		const line = spokenBy(entry);
 		if (!line) continue;
 		if (!line.own) elsewhere = false;
@@ -121,13 +126,6 @@ export function spoken(entries: readonly EntryRecord[], elsewhere = false) {
 	}
 	return { lines, elsewhere };
 }
-
-const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-export const names = (text: string, { name }: Bot) =>
-	new RegExp(
-		`(^|[^\\p{L}\\p{N}_])@${escaped(name)}(?![\\p{L}\\p{N}_])`,
-		"iu",
-	).test(text);
 
 export const lineOf = ({ entry, who, text, bot, own }: Spoken): Line => ({
 	entry,

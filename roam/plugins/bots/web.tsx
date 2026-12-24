@@ -10,7 +10,7 @@ import {
 	composerPart,
 	entryRenderer,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { BotKind, BotPost, FromChat, Welcome } from "./contract.ts";
+import { BotKind, BotPost, FromChat, RestTime, Welcome } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { botsPlugin } from "./plugin.ts";
 import { FollowingBots } from "./ui/following.tsx";
@@ -27,6 +27,12 @@ export default defineFacet((_host, self) => {
 	));
 	entryRenderer(self, Welcome, function Welcomed() {
 		return useMessages(messages).t("welcome");
+	});
+	entryRenderer(self, RestTime, function Resting({ entry }) {
+		const { reason } = entry.data;
+		return useMessages(messages).t(
+			reason === "quiet" ? "quietTime" : "fullTime",
+		);
 	});
 	entryRenderer(self, BotPost, ({ entry }) => <Post {...entry.data} />);
 	composerPart(self, {

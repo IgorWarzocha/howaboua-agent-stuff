@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import {
-	ChatReader,
+	ChatWorker,
 	type FacedBot,
 	Following,
 	Hub,
@@ -111,7 +111,7 @@ export default defineFacet((host, self) => {
 						}
 						const found = mine.find((row) => row.chat === chat);
 						if (!found) throw noChat();
-						const reader = await root.get(ChatReader, { session: found.chat });
+						const reader = await root.get(ChatWorker, { session: found.chat });
 						const { lines, older } = await reader.page(
 							before === undefined ? {} : { before },
 							root,

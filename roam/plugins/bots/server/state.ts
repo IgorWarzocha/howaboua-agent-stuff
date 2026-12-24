@@ -12,7 +12,7 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { Line, type Tag } from "../contract.ts";
-import { cut, isNothing } from "../tool-copy.ts";
+import { AGENT, cut, isNothing, namesIn } from "../tool-copy.ts";
 
 const MAX_LINES = 60;
 const MAX_TEXT = 6_000;
@@ -32,6 +32,8 @@ const Follow = obj({
 	running: bool(),
 	/** It was told what the agent is still answering. That answer alone doesn't wake it again. */
 	asked: bool(),
+	/** The chat's agent named it, so it gets a turn for the bot's next words. */
+	wanted: bool(),
 	/** Who tagged it, until it was told. */
 	by: nullable(str()),
 	before: arr(Line),
@@ -52,6 +54,7 @@ const Outgoing = obj({
 	before: arr(Line),
 	older: nullable(int()),
 	text: str(),
+	wake: bool(),
 });
 export type Outgoing = Static<typeof Outgoing>;
 
@@ -78,13 +81,23 @@ export const nobody = (): State => ({
 	work: [],
 	outgoing: [],
 });
+/** Version 1 woke the chat's agent for everything a bot said. */
+export function upgrade(old: unknown): State {
+	const { follows, outgoing, ...rest } = old as State;
+	return {
+		...rest,
+		follows: follows.map((row) => ({ ...row, wanted: false })),
+		outgoing: outgoing.map((item) => ({ ...item, wake: !item.toBot })),
+	};
+}
 
 const find = (state: State, bot: SessionId, chat: SessionId) =>
 	state.follows.find((row) => row.bot === bot && row.chat === chat);
 
-function follow(state: State, chat: SessionId, tag: Tag) {
+function follow(state: State, chat: SessionId, tag: Tag, wanted: boolean) {
 	const old = find(state, tag.bot, chat);
 	if (old?.on) {
+		if (tag.entry > old.seen) old.wanted ||= wanted;
 		// Called by a person: it doesn't wait for the agent's answer.
 		if (tag.by !== null && tag.entry > old.seen) old.due = true;
 		return;
@@ -99,6 +112,7 @@ function follow(state: State, chat: SessionId, tag: Tag) {
 		due: true,
 		running: true,
 		asked: false,
+		wanted,
 		by: tag.who,
 		before: tag.before,
 		older: tag.older,
@@ -118,7 +132,13 @@ export function heard(
 		settled,
 	}: { lines: readonly Line[]; tags: readonly Tag[]; settled: boolean },
 ) {
-	for (const tag of tags) follow(state, chat, tag);
+	for (const tag of tags)
+		follow(
+			state,
+			chat,
+			tag,
+			lines.some(({ entry, own }) => entry === tag.entry && own),
+		);
 	for (const row of state.follows) {
 		if (row.chat !== chat || !row.on) continue;
 		const fresh = lines.filter(({ entry }) => entry > row.seen);
@@ -130,8 +150,6 @@ export function heard(
 				.map((line) => ({ ...line, text: cut(line.text, MAX_TEXT) })),
 		].slice(-MAX_LINES);
 		row.running = !settled;
-		// The agent has heard the bot meanwhile, so what it says now is a reply.
-		if (lines.some(({ bot }) => bot === row.bot)) row.asked = false;
 		if (settled && fresh.length) {
 			if (row.lines.some(({ own }) => !own || !row.asked)) row.due = true;
 			row.asked = false;
@@ -163,6 +181,7 @@ function hand(state: State) {
 			before,
 			older,
 			text: "",
+			wake: true,
 		});
 		// To the back of the queue.
 		state.follows.push({
@@ -187,7 +206,11 @@ export function answered(
 	state.work = state.work.filter((item) => item !== work);
 	const row = find(state, bot, work.chat);
 	if (row) row.failed = failed;
-	if (row && !failed && text.trim() && !isNothing(text))
+	if (row && !failed && text.trim() && !isNothing(text)) {
+		const wake = row.wanted || namesIn(text, AGENT);
+		row.wanted = false;
+		// What the agent says from now on is a reply, so the bot hears it.
+		if (wake) row.asked = false;
 		state.outgoing.push({
 			id: `${request}:answer`,
 			bot,
@@ -198,7 +221,9 @@ export function answered(
 			before: [],
 			older: null,
 			text,
+			wake,
 		});
+	}
 	hand(state);
 }
 
