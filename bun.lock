@@ -307,6 +307,29 @@
         "@earendil-works/pi-tui": ">=1.11.0",
       },
     },
+    "pi/extensions/codex-audiogen": {
+      "name": "@howaboua/pi-codex-audiogen",
+      "version": "0.0.1",
+      "dependencies": {
+        "@earendil-works/pi-schema": "1.11.0",
+      },
+      "devDependencies": {
+        "@earendil-works/pi-coding-agent": "1.11.0",
+        "@earendil-works/pi-tui": "1.11.0",
+        "@howaboua/pi-codex-conversion": "6.1.0",
+        "@types/node": "26.6.12",
+        "oxfmt": "0.79.0",
+        "typescript": "7.0.2",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-coding-agent": ">=1.11.0",
+        "@earendil-works/pi-tui": ">=1.11.0",
+        "@howaboua/pi-codex-conversion": ">=6.1.0",
+      },
+      "optionalPeers": [
+        "@howaboua/pi-codex-conversion",
+      ],
+    },
     "pi/extensions/codex-conversion": {
       "name": "@howaboua/pi-codex-conversion",
       "version": "6.1.0",
@@ -836,6 +859,21 @@
     },
     "roam/plugins/chatgpt-sites": {
       "name": "@howaboua/pi-roam-chatgpt-sites",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/elanor-react": "0.3.0",
+        "@earendil-works/pi-roam": "1.11.0",
+        "@types/node": "26.6.12",
+        "@types/react": "19.2.14",
+        "react": "19.3.0",
+        "tsrs": "7.1.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+    },
+    "roam/plugins/codex-audiogen": {
+      "name": "@howaboua/pi-roam-codex-audiogen",
       "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.0",
@@ -1414,6 +1452,8 @@
 
     "@howaboua/pi-chill": ["@howaboua/pi-chill@workspace:pi/extensions/chill"],
 
+    "@howaboua/pi-codex-audiogen": ["@howaboua/pi-codex-audiogen@workspace:pi/extensions/codex-audiogen"],
+
     "@howaboua/pi-codex-conversion": ["@howaboua/pi-codex-conversion@workspace:pi/extensions/codex-conversion"],
 
     "@howaboua/pi-codex-guardian": ["@howaboua/pi-codex-guardian@workspace:pi/extensions/codex-guardian"],
@@ -1457,6 +1497,8 @@
     "@howaboua/pi-roam-browser": ["@howaboua/pi-roam-browser@workspace:roam/plugins/browser"],
 
     "@howaboua/pi-roam-chatgpt-sites": ["@howaboua/pi-roam-chatgpt-sites@workspace:roam/plugins/chatgpt-sites"],
+
+    "@howaboua/pi-roam-codex-audiogen": ["@howaboua/pi-roam-codex-audiogen@workspace:roam/plugins/codex-audiogen"],
 
     "@howaboua/pi-roam-codex-conversion": ["@howaboua/pi-roam-codex-conversion@workspace:roam/plugins/codex-conversion"],
 

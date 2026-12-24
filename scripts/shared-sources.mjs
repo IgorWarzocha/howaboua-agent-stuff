@@ -5,6 +5,7 @@ const paired = [
 	"better-skills-tool",
 	"browser",
 	"chatgpt-sites",
+	"codex-audiogen",
 	"codex-conversion",
 	"codex-imagegen",
 	"codex-provider",
@@ -44,12 +45,15 @@ for (const name of paired) {
 		if (
 			[
 				"chatgpt-sites",
+				"codex-audiogen",
 				"codex-provider",
 				"codex-imagegen",
 				"codex-web-run",
 			].includes(name)
 		)
 			sources.set("shared/codex-auth", "codex-auth");
+		if (name === "codex-audiogen")
+			sources.set("shared/codex-audio", "codex-audio");
 		if (["codex-imagegen", "codex-web-run"].includes(name)) {
 			sources.set("shared/codex-http", "codex-http");
 			if (host === "pi/extensions")

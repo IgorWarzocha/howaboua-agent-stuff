@@ -9,6 +9,7 @@ export const bundleExcludedPackages = new Set([
 	"@howaboua/pi-cache-hit-predictor",
 	"@howaboua/pi-chatgpt-sites",
 	"@howaboua/pi-chill",
+	"@howaboua/pi-codex-audiogen",
 	"@howaboua/pi-codex-conversion",
 	"@howaboua/pi-codex-guardian",
 	"@howaboua/pi-codex-imagegen",
