@@ -4,6 +4,7 @@ import type { DiscaConfig } from "../config.ts";
 import type { DiscordActivityEvent } from "./activity.ts";
 import {
 	cacheDiscordAttachments,
+	type DiscordAttachmentCandidate,
 	type AttachmentCacheResult,
 } from "./attachments.ts";
 import {
@@ -455,10 +456,112 @@ async function prepareBodyAndAttachments(
 		signal,
 	);
 	reportRejectedAttachments(rejected, options);
-	const body = appendEmbedContext(text, message);
+	const previews = await cacheVideoPreviews(
+		message,
+		options.config,
+		cached,
+		rejected,
+		signal,
+	);
+	const unavailable = rejected.map(({ url, name, reason }) => {
+		const why =
+			reason === "file is too large" ||
+			reason === "message attachments are too large"
+				? reason
+				: "could not download";
+		const preview = previews.originals.has(url)
+			? "; still preview attached"
+			: "";
+		return `[File unavailable: ${JSON.stringify(sanitizeDiscordLabel(name).slice(0, 180))} (${why})${preview}]`;
+	});
+	const body = [appendEmbedContext(text, message), ...unavailable]
+		.filter(Boolean)
+		.join("\n");
 	return {
 		body: body || (cached.length > 0 ? "[No text]" : ""),
-		attachments: cached,
+		attachments: [...cached, ...previews.cached],
+	};
+}
+
+/** Ask Discord's media proxy for a bounded still, never the oversized video. */
+async function cacheVideoPreviews(
+	message: Message,
+	config: DiscaConfig,
+	cached: AttachmentCacheResult["cached"],
+	rejected: AttachmentCacheResult["rejected"],
+	signal?: AbortSignal,
+) {
+	const remaining =
+		config.maxTotalAttachmentBytes > 0
+			? config.maxTotalAttachmentBytes -
+				cached.reduce((sum, file) => sum + file.size, 0)
+			: 0;
+	if (config.maxTotalAttachmentBytes > 0 && remaining <= 0)
+		return { cached: [], originals: new Set<string>() };
+	const tooLarge = new Set(
+		rejected
+			.filter(
+				({ reason }) =>
+					reason === "file is too large" ||
+					reason === "message attachments are too large",
+			)
+			.map(({ url }) => url),
+	);
+	const originals = new Map<string, string>();
+	const candidates: DiscordAttachmentCandidate[] = [];
+	for (const attachment of message.attachments.values()) {
+		if (
+			!tooLarge.has(attachment.url) ||
+			!attachment.contentType?.startsWith("video/") ||
+			!attachment.proxyURL
+		)
+			continue;
+		let proxy: URL;
+		try {
+			proxy = new URL(attachment.proxyURL);
+		} catch {
+			continue;
+		}
+		if (
+			proxy.protocol !== "https:" ||
+			proxy.hostname !== "media.discordapp.net"
+		)
+			continue;
+		proxy.searchParams.set("format", "jpg");
+		proxy.searchParams.set("width", "960");
+		const name = `${sanitizeDiscordLabel(attachment.name).slice(0, 160)}.preview-${attachment.id}.jpg`;
+		originals.set(name, attachment.url);
+		candidates.push({
+			url: proxy.href,
+			name,
+			contentType: "image/jpeg",
+			size: 0,
+			jpegPreview: true,
+		});
+	}
+	const perFile =
+		config.maxAttachmentBytes > 0
+			? Math.min(config.maxAttachmentBytes, 1024 * 1024)
+			: 1024 * 1024;
+	const previews = await cacheDiscordAttachments(
+		{
+			...config,
+			maxAttachmentBytes: perFile,
+			maxTotalAttachmentBytes: remaining,
+		},
+		message.id,
+		message.createdAt,
+		candidates,
+		signal,
+	);
+	return {
+		cached: previews.cached,
+		originals: new Set(
+			previews.cached.flatMap(({ name }) => {
+				const original = originals.get(name);
+				return original ? [original] : [];
+			}),
+		),
 	};
 }
 
