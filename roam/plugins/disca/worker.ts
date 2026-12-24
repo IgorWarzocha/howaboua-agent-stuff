@@ -47,6 +47,7 @@ import { restoreEffort, thinkItOver } from "./turns/effort.ts";
 import { intermediateReplies, wakeSection } from "./turns/hooks.ts";
 
 type Held = HeldThing<typeof DiscaKind>;
+const homeOf = ({ ref }: Held) => withTicks(ref, "use")?.home;
 const PCC_WAIT_MS = 3_000;
 
 export default defineFacet((host, self) => {
@@ -136,6 +137,7 @@ export default defineFacet((host, self) => {
 		part.onLive(async (live) => {
 			const session: SessionId = runtime.value.session;
 			sessionId = session;
+			refresh?.();
 			workingFolder = async () => {
 				const known = sessions.value;
 				return known?.known
@@ -233,7 +235,11 @@ export default defineFacet((host, self) => {
 	});
 	thingHarness(self, DiscaKind, (things, given) => {
 		objects = given;
-		held = things.at(-1);
+		// Blank settings made nearer by accident must not take a connected agent offline.
+		held =
+			things.findLast(
+				(thing) => sessionId && homeOf(thing)?.value === sessionId,
+			) ?? things.at(-1);
 		const use = held && withTicks(held.ref, "use");
 		if (!use) {
 			changed();
@@ -282,7 +288,11 @@ export default defineFacet((host, self) => {
 			again: (again) => {
 				refresh = again;
 				const stop = againWhen<unknown, unknown>(
-					[use.settings, use.home, use.saved],
+					[
+						use.settings,
+						use.saved,
+						...things.flatMap((thing) => homeOf(thing) ?? []),
+					],
 					(...values) => JSON.stringify(values),
 				)(() => {
 					again();
