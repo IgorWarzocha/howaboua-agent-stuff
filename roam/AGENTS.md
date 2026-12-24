@@ -6,4 +6,4 @@ Keep routine activity quieter than the conversation. Prefer native Steps or a se
 
 Roam supplies the SDK at runtime. Declare a caret peer and an exact dev pin. Publish source with local imports. Verify packed plugins with `bun run check:roam` from the root.
 
-Keep the README for people. Development notes → `DEVELOPING.md`, hooks for other plugins → `../docs/extension-apis.md`, differences from the terminal → `missing_hooks.md`.
+Keep the README for people. Development notes → `DEVELOPING.md`, hooks for other plugins → `../docs/extension-apis.md`, differences from the terminal → `missing_hooks.md`, issues for Pi and Roam themselves → `../docs/roam-issues/`.
