@@ -7,6 +7,7 @@ import {
 	nul,
 	nullable,
 	obj,
+	oneOf,
 	opt,
 	PersonId,
 	Server,
@@ -48,10 +49,13 @@ export const Rest = obj({
 export type Rest = Static<typeof Rest>;
 export const REST: Rest = { freshAt: 128_000, away: true, prompt: "" };
 
+/** What a person allows and forbids. The bot reads it and can't change it. */
+export const Rules = str({ max: 8_000 });
+
 /** Makes the chat it sits in a bot. */
 export const BotKind = botsPlugin.thing("resident", {
 	implements: AgentTools,
-	version: 2,
+	version: 3,
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
@@ -60,6 +64,7 @@ export const BotKind = botsPlugin.thing("resident", {
 		face: Face,
 		pages: Pages,
 		rest: Rest,
+		rules: Rules,
 	},
 	methods: {
 		introduce: method(
@@ -67,12 +72,13 @@ export const BotKind = botsPlugin.thing("resident", {
 			nul(),
 		),
 		setRest: method(Rest, nul()),
+		setRules: method(obj({ rules: Rules }), nul()),
 	},
 	ticks: {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["handle", "about", "pages", "rest", "introduce"],
+			gives: ["handle", "about", "pages", "rest", "rules", "introduce"],
 			atLeast: viewer,
 		},
 		configure: {
@@ -84,8 +90,10 @@ export const BotKind = botsPlugin.thing("resident", {
 				"face",
 				"pages",
 				"rest",
+				"rules",
 				"introduce",
 				"setRest",
+				"setRules",
 			],
 			atLeast: editor,
 		},
@@ -151,6 +159,65 @@ export const Welcome = botsPlugin.entry<Record<string, never>>("welcome");
 /** The bot has time for itself, in its own chat. `full`: only to start fresh. */
 export const RestTime = botsPlugin.entry<{ reason: "quiet" | "full" }>("rest");
 
+/**
+ * `working`: it goes on by itself. `sleeping`: until a time. `waiting`: for a person.
+ * The last two are how every job ends.
+ */
+export const JobState = oneOf(
+	"working",
+	"sleeping",
+	"waiting",
+	"done",
+	"failed",
+);
+export type JobState = Static<typeof JobState>;
+/** Something a bot took on. It stays until it has ended, whatever happens to the chat. */
+export const Job = obj({
+	id: str(),
+	bot: SessionId,
+	title: str({ min: 1, max: 120 }),
+	state: JobState,
+	/** Where things stand and what comes next, enough to go on after a fresh start. */
+	note: str({ max: 4_000 }),
+	/** The result, the reason, the question or what it sleeps for. */
+	says: str({ max: 4_000 }),
+	/** When to wake up. 0: it isn't asleep. */
+	until: int(),
+	/** The chat it was taken on in, when that isn't its own. */
+	from: nullable(SessionId),
+	/** The question in the Inbox: a key of its own, so it is asked once, and Roam's id for it. */
+	question: str(),
+	request: str(),
+	made: int(),
+	at: int(),
+	/** The run that was looked at last, and how many in a row moved nothing. */
+	run: int(),
+	idle: int(),
+});
+export type Job = Static<typeof Job>;
+export const JobChange = obj({
+	id: str(),
+	state: opt(JobState),
+	note: opt(str({ max: 4_000 })),
+	says: opt(str({ max: 4_000 })),
+	until: opt(int()),
+});
+export type JobChange = Static<typeof JobChange>;
+
+/** A turn for one of its jobs, in its own chat. */
+export const JobTurn = botsPlugin.entry<{ title: string; why: string }>("job");
+
+/** A job can't go on without an answer. */
+export const Question = botsPlugin.request("question", {
+	version: 1,
+	input: obj({ job: str(), title: str(), question: str() }),
+	answer: obj({ text: str({ min: 1, max: 4_000 }) }),
+	raisedBy: "agents",
+	answeredBy: { atLeast: editor },
+	title: messages.message("question"),
+	describe: ({ title }) => `Answer about "${title}"`,
+});
+
 /** What a bot says in somebody else's chat. */
 export const BotPost = botsPlugin.entry<{
 	bot: SessionId;
@@ -183,7 +250,31 @@ export const Hub = botsPlugin.remote("hub", {
 		),
 		read: method(obj({ chat: opt(str()), before: opt(int()) }), str()),
 		leave: method(obj({ chat: str() }), nul()),
+		jobs: method(obj({}), arr(Job)),
+		takeJob: method(obj({ title: str(), note: str() }), Job),
+		/** Answers the job as it was before. */
+		changeJob: method(JobChange, Job),
+		/** The bot's turn ended. `moved`: it did something in it. */
+		turnEnded: method(
+			obj({
+				run: int(),
+				how: oneOf("answered", "stopped", "failed"),
+				moved: bool(),
+				error: str(),
+			}),
+			nul(),
+		),
 	},
+});
+
+/** Every job of the bots the person on the page may write to. */
+export const JobsPage = botsPlugin.remote("jobs", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { jobs: arr(Job), bots: arr(Bot) },
+	methods: { cancel: method(obj({ id: str() }), nul()) },
 });
 
 export const Post = obj({

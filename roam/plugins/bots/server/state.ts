@@ -11,7 +11,7 @@ import {
 	str,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { Line, type Tag } from "../contract.ts";
+import { Job, Line, type Tag } from "../contract.ts";
 import { AGENT, cut, isNothing, namesIn } from "../tool-copy.ts";
 
 const MAX_LINES = 60;
@@ -55,6 +55,8 @@ const Outgoing = obj({
 	older: nullable(int()),
 	text: str(),
 	wake: bool(),
+	/** A turn for one of its jobs. `chat` is then its own. */
+	job: nullable(obj({ title: str(), why: str() })),
 });
 export type Outgoing = Static<typeof Outgoing>;
 
@@ -73,6 +75,7 @@ export const State = obj({
 	/** One chat at a time per bot, so its answer has one place to go. */
 	work: arr(obj({ bot: SessionId, chat: SessionId, request: str() })),
 	outgoing: arr(Outgoing),
+	jobs: arr(Job),
 });
 export type State = Static<typeof State>;
 export const nobody = (): State => ({
@@ -80,14 +83,20 @@ export const nobody = (): State => ({
 	follows: [],
 	work: [],
 	outgoing: [],
+	jobs: [],
 });
-/** Version 1 woke the chat's agent for everything a bot said. */
+/** Version 1 woke the chat's agent for everything a bot said. Version 2 had no jobs. */
 export function upgrade(old: unknown): State {
-	const { follows, outgoing, ...rest } = old as State;
+	const { follows, outgoing, jobs, ...rest } = old as State;
 	return {
 		...rest,
-		follows: follows.map((row) => ({ ...row, wanted: false })),
-		outgoing: outgoing.map((item) => ({ ...item, wake: !item.toBot })),
+		follows: follows.map((row) => ({ ...row, wanted: row.wanted ?? false })),
+		outgoing: outgoing.map((item) => ({
+			...item,
+			wake: item.wake ?? !item.toBot,
+			job: item.job ?? null,
+		})),
+		jobs: jobs ?? [],
 	};
 }
 
@@ -182,6 +191,7 @@ function hand(state: State) {
 			older,
 			text: "",
 			wake: true,
+			job: null,
 		});
 		// To the back of the queue.
 		state.follows.push({
@@ -222,6 +232,7 @@ export function answered(
 			older: null,
 			text,
 			wake,
+			job: null,
 		});
 	}
 	hand(state);
@@ -253,6 +264,7 @@ export function forgetBot(state: State, session: SessionId) {
 	state.follows = state.follows.filter(others);
 	state.work = state.work.filter(others);
 	state.outgoing = state.outgoing.filter(others);
+	state.jobs = state.jobs.filter(others);
 }
 
 export function forgetSession(state: State, session: SessionId) {

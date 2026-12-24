@@ -8,5 +8,8 @@
 - Tag it anywhere, next to Pi and the people. It reads along from then on, answers when it has something to add and talks with that chat's own agent.
 - It keeps a page of decisions from every chat it reads along in, with the reason and a link. Ask it later why something is the way it is.
 - Tag several bots at once. They ask each other things, disagree and stop by themselves.
+- Hand it a job and leave. It works on by itself until there is a result, one question in your Inbox, or a plain "couldn't, because". **+ → Jobs** shows all of them.
+- Write its rules: what it may do alone and what it must ask about first. Only people can change them.
+- It comes with skills for running a job, showing its work and learning, improves them when you correct it and adds its own.
 - When nobody has needed it for about two hours, it tidies its pages, looks into loose ends and starts fresh with a note to itself. Turn that off or write your own instructions under **While you’re away**. It counts towards your usage.
 - **✕** under the message box sends it away.

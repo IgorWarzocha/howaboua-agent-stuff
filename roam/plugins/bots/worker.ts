@@ -6,6 +6,7 @@ import {
 	defineFacet,
 	deny,
 	reportError,
+	type SessionId,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
@@ -36,7 +37,9 @@ import {
 	usable,
 	withoutIntroduction,
 } from "./bot/resident.ts";
+import { jobsTool, keepsGoing } from "./bot/jobs.ts";
 import { resting } from "./bot/rest.ts";
+import { skillsSection } from "./bot/skills.ts";
 import { botTools } from "./bot/tools.ts";
 import { listen } from "./chat/listen.ts";
 import { page } from "./chat/pages.ts";
@@ -50,6 +53,7 @@ export default defineFacet((host, self) => {
 	let open: OpenHarness | undefined;
 	let main: ConversationId | undefined;
 	let images: ReturnType<Parameters<typeof introduceTool>[1]> | undefined;
+	let session: SessionId | undefined;
 	let changed = () => {};
 	let rest: (() => Rest) | undefined;
 	let home: { name: string; here: SessionObjects["here"] } | undefined;
@@ -84,7 +88,11 @@ export default defineFacet((host, self) => {
 					return bots.length ? around(bots) : undefined;
 				}),
 			],
-			hooks: [answers(conversation, turnHub, failed), quiet.hooks],
+			hooks: [
+				answers(conversation, turnHub, failed),
+				quiet.hooks,
+				keepsGoing(conversation, turnHub, () => !!rest, failed),
+			],
 			// Always there, so a rest planned before a restart still happens.
 			tasks: [quiet.task],
 		}),
@@ -96,6 +104,7 @@ export default defineFacet((host, self) => {
 		const runtime = part.registry(WorkerRuntime);
 		part.on(runtime, ({ value }) => {
 			images = value.images;
+			session = value.session;
 		});
 		part.on(harness, ({ value }) => {
 			open = value;
@@ -171,7 +180,7 @@ export default defineFacet((host, self) => {
 		},
 	);
 
-	const tools = botTools(turnHub);
+	const tools = [jobsTool(turnHub), ...botTools(turnHub)];
 	thingHarness(self, BotKind, (things, { here }) => {
 		const own = things.at(-1);
 		const use = own && usable(own);
@@ -182,9 +191,9 @@ export default defineFacet((host, self) => {
 		return {
 			description: DESCRIPTION,
 			tools: [introduceTool(use, () => images!), ...tools],
-			prompt: residentSections(use),
+			prompt: [...residentSections(use), skillsSection(() => session)],
 			hooks: [withoutIntroduction, keepsItsName],
-			again: againWhen([use.handle], (name) => name),
+			again: againWhen([use.handle, use.rules], (text) => text),
 		};
 	});
 });

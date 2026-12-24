@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { BotKind, FACE_SIZE } from "../contract.ts";
 import type { RoamContext } from "../plugin.ts";
-import { INTRODUCE, OWN_NAME, standing } from "../tool-copy.ts";
+import { INTRODUCE, OWN_NAME, rules, standing } from "../tool-copy.ts";
 
 type Images = Parameters<typeof fitImages>[2];
 type Use = NonNullable<ReturnType<typeof usable>>;
@@ -49,7 +49,7 @@ const readPage = (page: IdOf<typeof DocumentKind>, context: Context) =>
 		return (await document.readText({}, ctx)).markdown;
 	}, context);
 
-/** Both keep what this window saw first: a changed page never resends the prompt. */
+/** The first two keep what this window saw first: a changed page never resends the prompt. Changed rules count at once. */
 export const residentSections = (use: Use) => [
 	section("who_you_are", async ({ shown }, context) => {
 		const kept = shownText(shown, "who_you_are");
@@ -64,6 +64,7 @@ export const residentSections = (use: Use) => [
 			shownText(shown, "being_a_bot") ??
 			standing(use.handle.value, use.pages.value),
 	),
+	section("rules", () => rules(use.rules.value)),
 ];
 
 /** Its page says who it is, so Roam's own introduction goes. */

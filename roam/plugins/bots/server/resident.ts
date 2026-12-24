@@ -29,9 +29,11 @@ import {
 	PAGES,
 	REST,
 	Rest,
+	Rules,
 	Welcome,
 } from "../contract.ts";
 import { botsPlugin, type RoamFacetHost } from "../plugin.ts";
+import { FIRST_SKILLS } from "../skills/first.ts";
 import { DECISIONS, hello, ME, PEOPLE } from "../tool-copy.ts";
 import { BotStore } from "./store.ts";
 
@@ -49,13 +51,15 @@ const Profile = obj({
 	face: Face,
 	pages: obj({ me: DocumentId, people: DocumentId, decisions: DocumentId }),
 	rest: Rest,
+	rules: Rules,
 });
 const Resident = botsPlugin.thingValue(BotKind, "profile", {
-	version: 2,
-	// Version 1 had no quiet time.
+	version: 3,
+	// Version 1 had no quiet time, version 2 no rules.
 	migrate: (old) => ({
-		...(old as Omit<Static<typeof Profile>, "rest">),
 		rest: REST,
+		rules: "",
+		...(old as Omit<Static<typeof Profile>, "rest" | "rules">),
 	}),
 	schema: Profile,
 	empty: {
@@ -65,6 +69,7 @@ const Resident = botsPlugin.thingValue(BotKind, "profile", {
 		face: "",
 		pages: { me: NO_PAGE, people: NO_PAGE, decisions: NO_PAGE },
 		rest: REST,
+		rules: "",
 	},
 });
 
@@ -99,6 +104,7 @@ export function serveResidents(host: RoamFacetHost) {
 						decisions: page("decisions"),
 					},
 					rest: REST,
+					rules: "",
 				},
 				ctx,
 			);
@@ -120,6 +126,19 @@ export function serveResidents(host: RoamFacetHost) {
 					ctx,
 				);
 			}
+			for (const { key, name, markdown } of FIRST_SKILLS)
+				await makeThing(
+					things,
+					DocumentKind,
+					{
+						workspace,
+						name,
+						input: { markdown },
+						by,
+						key: pageKey(thing, `skill-${key}`),
+					},
+					ctx,
+				);
 			const session = workspace as unknown as SessionId;
 			const control = await ctx.get(SessionControl, { session });
 			await control.send(
@@ -155,6 +174,11 @@ export function serveResidents(host: RoamFacetHost) {
 						ctx,
 					);
 					await resident.update((value) => ({ ...value, ...change }), ctx);
+					return null;
+				},
+				rules: () => self.derive([resident.value], ([value]) => value.rules),
+				setRules: async ({ rules }, ctx) => {
+					await resident.update((value) => ({ ...value, rules }), ctx);
 					return null;
 				},
 				setRest: async (rest, ctx) => {

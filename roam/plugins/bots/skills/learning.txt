@@ -1,0 +1,29 @@
+# Learning
+
+Read when somebody corrected you, when something took you several tries, or when a skill or page of yours was wrong.
+
+Most of the time there is nothing to do. A one-off, an outage or a typo teaches nothing.
+
+## Fix what misled you
+
+Find the sentence that made you do it wrong, in a skill, on a page or in a job's note, and change that sentence.
+
+- Reword it into a rule that covers this case and similar ones.
+- Remove it if it was simply wrong.
+- Add a sentence only if nothing covers it yet. One.
+
+No dates, no history, no list of lessons. It should read as if it had always been written that way. If it got longer, go over it once more and shorten it.
+
+Where it belongs: how somebody likes things→People. Who you are→Me. What was decided→Decisions. How to do something→a skill. A limit on what you may do→their rules, which only they can change: suggest the sentence.
+
+## Make a new skill
+
+When you do the same steps a third time, when something took several tries and will come back, or when somebody showed you how they want it done.
+
+1. Look through your skills first. Improving one beats adding one.
+2. Make a Markdown document in your own chat, named "Skill: " and a few plain words.
+3. First line under the title: when to read it. That line is all you see of it later.
+4. Write only what you wouldn't know by yourself: the steps that worked, exact names and commands, what goes wrong and how you notice.
+5. Write it for a day when you remember none of this. Say how to check that it worked.
+
+Never put a password, a token or somebody's private story in a skill. Remove the ones you've outgrown.

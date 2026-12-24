@@ -1,7 +1,9 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	plugin,
 	Recommended,
+	requestForm,
 	SmartToyIcon,
 	thingPage,
 	useMessages,
@@ -9,14 +11,26 @@ import {
 import {
 	composerPart,
 	entryRenderer,
+	SessionParts,
+	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { BotKind, BotPost, FromChat, RestTime, Welcome } from "./contract.ts";
+import {
+	BotKind,
+	BotPost,
+	FromChat,
+	JobTurn,
+	Question,
+	RestTime,
+	Welcome,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { botsPlugin } from "./plugin.ts";
 import { FollowingBots } from "./ui/following.tsx";
 import { FromChatNews } from "./ui/from-chat.tsx";
+import { JobsPane } from "./ui/jobs.tsx";
 import { mentionBots } from "./ui/mentions.tsx";
 import { Post } from "./ui/post.tsx";
+import { QuestionForm, QuestionTitle } from "./ui/question.tsx";
 import { BotSettings, MakeBot } from "./ui/settings.tsx";
 
 export default defineFacet((_host, self) => {
@@ -33,6 +47,22 @@ export default defineFacet((_host, self) => {
 		return useMessages(messages).t(
 			reason === "quiet" ? "quietTime" : "fullTime",
 		);
+	});
+	entryRenderer(self, JobTurn, function Working({ entry }) {
+		return useMessages(messages).t("jobTurn", entry.data.title);
+	});
+	self.contribute(SessionParts, [
+		sidePart({
+			token: plugin(botsPlugin.name).sidePart<undefined>("jobs"),
+			title: messages.message("jobs"),
+			icon: SmartToyIcon,
+			component: JobsPane,
+		}),
+	]);
+	requestForm(self, Question, QuestionForm, {
+		title: messages.message("question"),
+		icon: SmartToyIcon,
+		description: QuestionTitle,
 	});
 	entryRenderer(self, BotPost, ({ entry }) => <Post {...entry.data} />);
 	composerPart(self, {

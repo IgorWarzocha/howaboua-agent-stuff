@@ -5,11 +5,13 @@ import {
 	deny,
 	invalid,
 	type PersonId,
+	type Reference,
 	type SessionId,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import {
 	ServerRuntime,
+	serveRequestTypes,
 	SessionAccess,
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
@@ -18,14 +20,22 @@ import {
 	type FacedBot,
 	Following,
 	Hub,
+	JobsPage,
+	Question,
 	Taggable,
 } from "./contract.ts";
 import { keyOf, mayWrite, personMay, reachable } from "./server/access.ts";
+import { followQuestions } from "./server/questions.ts";
+import { visibleTo } from "./server/visible.ts";
+import type { RoamContext } from "./plugin.ts";
 import { describe, linkTo } from "./server/deliver.ts";
 import { serveResidents } from "./server/resident.ts";
 import { BotStore, serveStore } from "./server/store.ts";
 import { conversation, olderCall } from "./tool-copy.ts";
 
+const peopleOnly = (_params: unknown, principal: { kind: string }) =>
+	constant(principal.kind === "person" ? allow({}) : deny("People only"));
+const noJob = () => invalid("args", "That job is gone");
 const noChat = () =>
 	invalid(
 		"args",
@@ -33,7 +43,9 @@ const noChat = () =>
 	);
 
 export default defineFacet((host, self) => {
+	serveRequestTypes(self, [Question]);
 	serveStore(host);
+	followQuestions(host);
 	self.contribute(SessionRemoved, async (session: SessionId, ctx) => {
 		await (await ctx.get(BotStore, {})).forgetSession({ session }, ctx);
 	});
@@ -90,6 +102,12 @@ export default defineFacet((host, self) => {
 						ctx,
 					);
 				},
+				jobs: async () =>
+					store.known.value.jobs.filter(({ bot }) => bot === session),
+				takeJob: (job, ctx) => store.takeJob({ ...job, bot: session }, ctx),
+				changeJob: (change, ctx) =>
+					store.changeJob({ bot: session, change }, ctx),
+				turnEnded: (end, ctx) => store.turnEnded({ ...end, bot: session }, ctx),
 				answered: (answer, ctx) =>
 					store.answered({ ...answer, bot: session }, ctx),
 				read: async ({ chat, before }, ctx) => {
@@ -141,53 +159,85 @@ export default defineFacet((host, self) => {
 		},
 	);
 
+	/** Shows the bots a person may write to, as long as the page is there. */
+	const follow =
+		(
+			person: PersonId,
+			store: Reference<typeof BotStore>,
+			runtime: () => ServerRuntime,
+			show: (bots: FacedBot[]) => void,
+		) =>
+		async (ctx: RoamContext) => {
+			const watch = await store.known.watch(ctx);
+			let last = "";
+			const next = async (bots: readonly FacedBot[]) => {
+				const key = JSON.stringify(bots);
+				if (key === last) return;
+				last = key;
+				show(await visibleTo(person, bots, runtime(), ctx));
+			};
+			watch.start(async (call) => {
+				if (call.kind === "value") await next(call.value.bots);
+			});
+			await next(watch.value.bots);
+			try {
+				await untilAborted(ctx);
+			} finally {
+				await watch.stop();
+			}
+		};
+
 	host.serve(
 		Taggable,
 		(_params, principal, _admitted, object) => {
+			const shown = object.writable<FacedBot[]>([]);
 			const store = object.get(BotStore, {});
 			const runtime = object.registry(ServerRuntime);
-			const shown = object.writable<FacedBot[]>([]);
-			object.onLive(async (ctx) => {
-				if (principal?.kind !== "person") return;
-				const { person } = principal;
-				const look = async (bots: readonly FacedBot[]) => {
-					const may = await runtime.value.host.root(
-						(root) =>
-							Promise.all(
-								bots.map(({ session }) => personMay(person, session, root)),
-							),
-						ctx,
-					);
-					shown.set(
-						bots.flatMap(({ session, name, about, face }, index) =>
-							may[index] && name ? [{ session, name, about, face }] : [],
-						),
-					);
-				};
-				const watch = await store.known.watch(ctx);
-				let last = "";
-				const next = async (bots: readonly FacedBot[]) => {
-					const key = JSON.stringify(bots);
-					if (key === last) return;
-					last = key;
-					await look(bots);
-				};
-				watch.start(async (call) => {
-					if (call.kind === "value") await next(call.value.bots);
-				});
-				await next(watch.value.bots);
-				try {
-					await untilAborted(ctx);
-				} finally {
-					await watch.stop();
-				}
-			});
+			if (principal?.kind === "person")
+				object.onLive(
+					follow(
+						principal.person,
+						store,
+						() => runtime.value,
+						(bots) => shown.set(bots.filter(({ name }) => name)),
+					),
+				);
 			return { bots: object.derive([shown], ([bots]) => bots) };
 		},
-		{
-			admit: (_params, principal) =>
-				constant(principal.kind === "person" ? allow({}) : deny("People only")),
+		{ admit: peopleOnly },
+	);
+
+	host.serve(
+		JobsPage,
+		(_params, principal, _admitted, object) => {
+			const shown = object.writable<FacedBot[]>([]);
+			if (principal?.kind !== "person") throw noJob();
+			const store = object.get(BotStore, {});
+			const runtime = object.registry(ServerRuntime);
+			object.onLive(
+				follow(
+					principal.person,
+					store,
+					() => runtime.value,
+					(bots) => shown.set(bots),
+				),
+			);
+			return {
+				bots: object.derive([shown], ([bots]) =>
+					bots.map(({ session, name, about }) => ({ session, name, about })),
+				),
+				jobs: object.derive([store.known, shown], ([{ jobs }, bots]) =>
+					jobs.filter(({ bot }) => bots.some(({ session }) => session === bot)),
+				),
+				cancel: ({ id }, ctx) => {
+					const job = store.known.value.jobs.find((item) => item.id === id);
+					if (!shown.value.some(({ session }) => session === job?.bot))
+						throw noJob();
+					return store.cancelJob({ id }, ctx);
+				},
+			};
 		},
+		{ admit: peopleOnly },
 	);
 
 	host.serve(

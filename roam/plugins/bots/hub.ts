@@ -1,6 +1,6 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
-import { Hub, type Line, type Tag } from "./contract.ts";
+import { Hub, type JobChange, type Line, type Tag } from "./contract.ts";
 import type { RoamContext } from "./plugin.ts";
 
 type Call = <T>(
@@ -26,6 +26,25 @@ const over = (call: Call) => ({
 		),
 	read: (from: { chat?: string; before?: number }, context: Context) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).read(from, ctx), context),
+	jobs: (context: Context) =>
+		call(async (ctx) => (await ctx.get(Hub, {})).jobs({}, ctx), context),
+	takeJob: (job: { title: string; note: string }, context: Context) =>
+		call(async (ctx) => (await ctx.get(Hub, {})).takeJob(job, ctx), context),
+	changeJob: (change: JobChange, context: Context) =>
+		call(
+			async (ctx) => (await ctx.get(Hub, {})).changeJob(change, ctx),
+			context,
+		),
+	turnEnded: (
+		end: {
+			run: number;
+			how: "answered" | "stopped" | "failed";
+			moved: boolean;
+			error: string;
+		},
+		context: Context,
+	) =>
+		call(async (ctx) => (await ctx.get(Hub, {})).turnEnded(end, ctx), context),
 	leave: (chat: string, context: Context) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).leave({ chat }, ctx), context),
 });

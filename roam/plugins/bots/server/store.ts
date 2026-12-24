@@ -1,20 +1,23 @@
 import {
 	arr,
 	bool,
+	int,
 	invalid,
 	method,
 	nul,
 	obj,
+	oneOf,
 	reportError,
 	SessionId,
 	str,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { Line, Tag } from "../contract.ts";
+import { Job, JobChange, Line, Tag } from "../contract.ts";
 import { botsPlugin, type RoamContext, type RoamFacetHost } from "../plugin.ts";
-import { AGENT } from "../tool-copy.ts";
-import { deliver, stop } from "./deliver.ts";
+import { AGENT, NO_JOB } from "../tool-copy.ts";
+import { deliver, isWorking, stop } from "./deliver.ts";
+import * as jobs from "./jobs.ts";
 import {
 	answered,
 	forgetBot,
@@ -28,10 +31,13 @@ import {
 } from "./state.ts";
 
 const RETRY_MS = 20_000;
+const LOOK_AFTER_MS = 5 * 60_000;
+/** `setTimeout` takes at most a signed 32-bit number of milliseconds. */
+const LONGEST_TIMER = 2 ** 31 - 1;
 const ALL = "all";
 
 const Stored = botsPlugin.document("chats", {
-	version: 2,
+	version: 3,
 	migrate: upgrade,
 	keyed: true,
 	persist: true,
@@ -75,6 +81,22 @@ export const BotStore = botsPlugin.local("store", {
 		untag: method(Pair, nul()),
 		/** The bot goes by itself, in the middle of its own turn. */
 		leave: method(Pair, nul()),
+		takeJob: method(obj({ bot: SessionId, title: str(), note: str() }), Job),
+		/** Answers the job as it was before. */
+		changeJob: method(obj({ bot: SessionId, change: JobChange }), Job),
+		turnEnded: method(
+			obj({
+				bot: SessionId,
+				run: int(),
+				how: oneOf("answered", "stopped", "failed"),
+				moved: bool(),
+				error: str(),
+			}),
+			nul(),
+		),
+		askedJob: method(obj({ question: str(), request: str() }), nul()),
+		answerJob: method(obj({ question: str(), text: str() }), nul()),
+		cancelJob: method(obj({ id: str() }), nul()),
 	},
 });
 
@@ -86,6 +108,7 @@ export function serveStore(host: RoamFacetHost) {
 		let live: RoamContext | undefined;
 		let sending: Promise<void> | undefined;
 		let retry: ReturnType<typeof setTimeout> | undefined;
+		let alarm: ReturnType<typeof setTimeout> | undefined;
 
 		/** Sends what is waiting, one after the other. What can't arrive now is tried again. */
 		async function send(ctx: RoamContext) {
@@ -134,20 +157,64 @@ export function serveStore(host: RoamFacetHost) {
 				retry = undefined;
 			});
 		}
+		/** Rings for the job that wakes up next. */
+		function setAlarm() {
+			clearTimeout(alarm);
+			const at = jobs.nextWake(state.value);
+			if (!live || !Number.isFinite(at)) return;
+			const ctx = live;
+			alarm = setTimeout(
+				() =>
+					void change((draft) => jobs.wakeUp(draft, Date.now()), ctx).catch(
+						(error: unknown) => {
+							if (!ctx.abortSignal?.aborted)
+								reportError("bots: a job was not woken", error, ctx);
+						},
+					),
+				Math.min(Math.max(at - Date.now(), 0), LONGEST_TIMER),
+			);
+		}
+		/** Finds jobs nobody works on although they say so, such as after a crash. */
+		async function lookAfter(ctx: RoamContext) {
+			const open = state.value.jobs.filter(({ state }) => state === "working");
+			for (const bot of new Set(open.map((job) => job.bot))) {
+				try {
+					if (await isWorking(bot, runtime.value, ctx)) continue;
+					// It was looked at a moment ago, so its next turn may be on the way.
+					const last = Math.max(
+						...state.value.jobs.flatMap((job) =>
+							job.bot === bot ? [job.at] : [],
+						),
+					);
+					if (Date.now() - last < LOOK_AFTER_MS) continue;
+					await change((draft) => jobs.pickUp(draft, bot, Date.now()), ctx);
+				} catch (error) {
+					if (ctx.abortSignal?.aborted) return;
+					reportError("bots: could not look after a job", error, ctx);
+				}
+			}
+		}
 		self.onLive(async (ctx) => {
 			live = ctx;
 			flush();
+			setAlarm();
+			const watch = setInterval(() => void lookAfter(ctx), LOOK_AFTER_MS);
+			watch.unref();
+			void lookAfter(ctx);
 			try {
 				await untilAborted(ctx);
 			} finally {
 				live = undefined;
 				clearTimeout(retry);
+				clearTimeout(alarm);
+				clearInterval(watch);
 			}
 		});
 
 		const change = async (edit: (draft: State) => void, ctx: RoamContext) => {
 			await documents.change(ALL, (draft) => edit(draft as State), ctx);
 			flush();
+			setAlarm();
 			return null;
 		};
 		return {
@@ -188,6 +255,29 @@ export function serveStore(host: RoamFacetHost) {
 			},
 			leave: ({ bot, chat }, ctx) =>
 				change((draft) => leave(draft, bot, chat), ctx),
+			takeJob: async ({ bot, ...job }, ctx) => {
+				let made: Job | undefined;
+				await change((draft) => {
+					made = { ...jobs.take(draft, bot, job, Date.now()) };
+				}, ctx);
+				return made!;
+			},
+			changeJob: async ({ bot, change: next }, ctx) => {
+				let before: Job | undefined;
+				await change((draft) => {
+					before = jobs.change(draft, bot, next, Date.now());
+					if (!before) throw invalid("args", NO_JOB);
+				}, ctx);
+				return before!;
+			},
+			turnEnded: ({ bot, ...end }, ctx) =>
+				change((draft) => jobs.turnEnded(draft, bot, end, Date.now()), ctx),
+			askedJob: ({ question, request }, ctx) =>
+				change((draft) => jobs.asked(draft, question, request), ctx),
+			answerJob: ({ question, text }, ctx) =>
+				change((draft) => jobs.answer(draft, question, text, Date.now()), ctx),
+			cancelJob: ({ id }, ctx) =>
+				change((draft) => jobs.cancel(draft, id), ctx),
 		};
 	});
 }

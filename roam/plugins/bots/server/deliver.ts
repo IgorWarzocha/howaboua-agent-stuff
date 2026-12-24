@@ -8,7 +8,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { ChatWorker, type ChatNews, FromChat } from "../contract.ts";
+import { ChatWorker, type ChatNews, FromChat, JobTurn } from "../contract.ts";
 import { botsPlugin, type RoamContext } from "../plugin.ts";
 import { placeOf } from "../place.ts";
 import { news } from "../tool-copy.ts";
@@ -61,6 +61,19 @@ export function deliver(
 			return true;
 		}
 		const control = await root.get(SessionControl, { session: target });
+		if (item.job) {
+			await control.send(
+				{
+					text,
+					author: { kind: "plugin", plugin: botsPlugin.name, name: "Bots" },
+					entry: { kind: JobTurn.kind, data: item.job },
+					requestId,
+					whenBusy: "followUp",
+				},
+				root,
+			);
+			return true;
+		}
 		const { name, place } = await describe(chat, root);
 		const tagged = by === null ? {} : { by, before };
 		await control.send(
@@ -92,6 +105,17 @@ export function deliver(
 			root,
 		);
 		return true;
+	}, ctx);
+}
+
+export function isWorking(
+	session: SessionId,
+	runtime: ServerRuntime,
+	ctx: RoamContext,
+) {
+	return runtime.host.root(async (root) => {
+		const control = await root.get(SessionControl, { session });
+		return (await control.answer({}, root)).state === "working";
 	}, ctx);
 }
 

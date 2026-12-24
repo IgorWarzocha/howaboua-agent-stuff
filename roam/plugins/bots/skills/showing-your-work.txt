@@ -1,0 +1,21 @@
+# Showing your work
+
+Read before you make a document, a widget or a board for people.
+
+People should understand in ten seconds what you're doing and what you need from them, without asking you.
+
+## Which one
+
+- **Markdown document**: something to read or write together. A plan, a report, a draft. People can comment on a sentence and you get the comment.
+- **HTML widget**: something to use or watch. A checklist, a form, a table with filters, a chart, a small tool. Its state is shared live, so read what they ticked instead of asking.
+- **Canvas**: something to point at. A floor plan, a flow, an idea that isn't words yet.
+- **Just a message**: everything that is read once.
+
+## Making it
+
+- One per job. Update that one, don't leave a trail of versions.
+- Name it after what it is for them, not after your task.
+- The most important thing first: the answer, what's open, what they have to decide.
+- Open it beside the chat once it's worth looking at, and link it in the job's note.
+- For a longer job a small widget works well: the steps, which are done, what you're waiting for. Change its state as you go.
+- Finished or outdated: say so at the top, or remove it.

@@ -9,6 +9,11 @@
 - Roam plans its own mention of another session's agent. Then `BotMention` and `ui/mentions.tsx` can go. The group "people" in the @ menu is Roam's own, `mentionType` can't reach it.
 - Agent-facing text lives in `tool-copy.ts`. The `bots` section keeps what the window saw first, or a new bot would resend everybody's prompt.
 - Pages are Roam's own Markdown documents, made under a fixed key so a retry makes none twice. No editor and no memory store of our own: Comms has notes and history.
+- `server/jobs.ts` holds every rule for jobs. While one is `working`, the end of each turn (`bot/jobs.ts`) brings the next. Two turns in a row for a job without a tool call→it waits for a person. No limit on turns otherwise. `sleeping` needs a time: models used it for "waiting for an answer", and then nobody was asked.
+- `keepsGoing` runs after the rest hook, so a fresh start comes before the job's next turn. It says nothing while people's messages are queued. The end of their turn comes back to it.
+- Raise questions from the server, not with `raiseAsAgents`: Roam would tell the agent about the answer as well and it would get two turns.
+- `skills/*.txt` are Markdown. Roam's build only takes text from `.txt`. They are copied into a new bot's chat and belong to it from then on, so an edit here only reaches new bots. Roam's own skills list takes files from the machine only.
+- `rules` is the one section that is never kept from the window's start: a changed rule counts at once.
 - `bot/rest.ts`: the final message of a rest is the only thing carried into the fresh start, so it works without Comms. A rest never plans the next one. After Roam was off for longer, a quiet rest is skipped: the provider's cache is gone and reading everything again would cost more than it saves.
 - A bot's chat carries its name. `keepsItsName` blocks the agent's own renames, since prompts tell agents to name a chat after its topic.
 - `who_you_are` and `being_a_bot` keep what the window saw first. A bot can get its name in the middle of one, so standing text MUST NOT depend on the name.

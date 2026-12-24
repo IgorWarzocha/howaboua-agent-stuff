@@ -54,3 +54,71 @@
 	min-inline-size: 0;
 	overflow-wrap: anywhere;
 }
+
+.pane {
+	flex: 1 1 0;
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	padding: var(--semantic-dimension-space-padding-medium);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.group {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	margin-block: var(--semantic-dimension-space-padding-medium)
+		var(--semantic-dimension-space-gap-x-small);
+}
+
+.job {
+	border-block-start: var(--semantic-dimension-border-width-default) solid
+		var(--semantic-color-border-secondary);
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.job summary {
+	cursor: pointer;
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	list-style: none;
+}
+
+.job[open] summary {
+	margin-block-end: var(--semantic-dimension-space-padding-small);
+}
+
+.job h4 {
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+	margin: 0;
+}
+
+.title {
+	font-weight: 600;
+}
+
+.says,
+.note {
+	margin: 0;
+	white-space: pre-wrap;
+}
+
+.job:not([open]) .says {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.when {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	margin: 0;
+}
+
+.when a {
+	color: inherit;
+}

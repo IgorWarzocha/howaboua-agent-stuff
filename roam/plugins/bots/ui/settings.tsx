@@ -24,6 +24,7 @@ import { messages } from "../messages.ts";
 import styles from "./bots.module.css";
 import { Face } from "./face.tsx";
 import { RestSettings } from "./rest.tsx";
+import { RulesSettings } from "./rules.tsx";
 
 const fits = (handle: string) => /^[^\s@]{0,32}$/u.test(handle);
 
@@ -85,6 +86,7 @@ export function BotSettings({
 	const face = useWatch(configure?.face);
 	const pages = useWatch(configure?.pages);
 	const rest = useWatch(configure?.rest);
+	const rules = useWatch(configure?.rules);
 	const action = useAction(configure);
 	const [draft, setDraft] = useState<{ handle?: string; about?: string }>({});
 	const picker = useRef<HTMLInputElement>(null);
@@ -94,6 +96,7 @@ export function BotSettings({
 		about === undefined ||
 		face === undefined ||
 		!rest ||
+		rules === undefined ||
 		!pages
 	)
 		return null;
@@ -159,6 +162,18 @@ export function BotSettings({
 				)}
 			</RowList>
 			{action.error ? <ErrorLine text={action.error} /> : null}
+			<RulesSettings
+				busy={action.pending}
+				rules={rules}
+				save={
+					readOnly
+						? undefined
+						: (next) =>
+								void action.run(async (ctx) =>
+									configure.setRules({ rules: next }, ctx),
+								)
+				}
+			/>
 			<RowHeading>{t("pages")}</RowHeading>
 			<RowList>
 				{PAGES.map((page) => (

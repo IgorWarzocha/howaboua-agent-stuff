@@ -14,11 +14,29 @@ That chat stays its home. Everything it hears elsewhere arrives there, so it has
 
 ## What it keeps
 
-Three pages in its chat, which you can open from its settings, edit and comment on:
+Pages in its chat, which you can open under **+** or from its settings, edit and comment on:
 
 - **Me:** who it is. It writes this after getting to know you and reads it at every fresh start.
 - **People:** who's who and how they like to work.
 - **Decisions:** what was decided, why, when and in which chat. It notes them wherever it reads along. Ask it weeks later why something is the way it is, and it tells you when a chat goes against what you decided.
+
+- **Skills:** documents named "Skill: …". It starts with three: running a job, showing its work and learning. When you correct it or something took several tries, it improves them or writes a new one.
+
+## Give it a job
+
+Tell it something is its job, in its own chat or wherever you tag it: "You handle this, I'm off."
+
+It then works on by itself, turn after turn, until the job has ended: with a result, with one question for you, or by telling you it can't be done and why. It can sleep until a certain time in between. Questions wait in your **Inbox**, and you can answer there or in the chat. The result goes to the chat the job came from.
+
+**+ → Jobs** shows what's waiting for you, what it's working on, what's asleep and what has ended, for one bot or all of them. **Cancel** ends a job.
+
+A job survives a restart. If you stop the bot, if it runs into an error or if it gets nowhere, the job waits for you instead of trying forever.
+
+## Rules
+
+In its settings you can write what it may do alone, what it must ask about first and what it never does. Only people can change that. Until you write your own, it asks before it spends money, publishes, deletes or writes to anybody outside your Roam.
+
+Rules are instructions, not a lock. For limits it can't get around, use [Guardian](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/guardian).
 
 ## Tag it
 
@@ -41,6 +59,8 @@ After about two hours without anybody needing it, a bot writes itself a note and
 ## Good to know
 
 - It remembers best with [Comms](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/agent-comms), which gives it notes and searchable history.
+- For work that repeats, add [Routines](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/routines). Bots use it when it's there.
+- **A job costs a turn after each step,** as long as the bot is working on it.
 - Decisions link to their chat when your Roam has a **Public address**. Otherwise they name it.
 - Deleting a bot in its settings leaves the chat and its pages.
 - **Reading along costs turns.** The bot gets one for each message and its answer together, also when it then says nothing. Every bot in the chat gets one, so three bots cost three times as much. So does the quiet time. Send it away once you don't need it.

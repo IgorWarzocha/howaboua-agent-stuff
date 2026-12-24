@@ -11,7 +11,13 @@ import {
 	AssistantEntry,
 	type EntryRecord,
 } from "@earendil-works/pi-roam/v1/worker";
-import { BotMention, FromChat, type Line, RestTime } from "../contract.ts";
+import {
+	BotMention,
+	FromChat,
+	JobTurn,
+	type Line,
+	RestTime,
+} from "../contract.ts";
 import { AGENT } from "../tool-copy.ts";
 
 type Part = { readonly type: string; readonly text?: string };
@@ -61,7 +67,8 @@ export const isNews = (entry: EntryRecord) =>
 /** What a bot does here isn't said to anybody in this chat. */
 const isPrivate = (entry: EntryRecord) =>
 	isNews(entry) ||
-	(drawnInput(entry) !== undefined && entry.kind === RestTime.kind);
+	(drawnInput(entry) !== undefined &&
+		(entry.kind === RestTime.kind || entry.kind === JobTurn.kind));
 
 function spokenBy(entry: EntryRecord): Spoken | undefined {
 	const at = { entry: entry.id as number };
