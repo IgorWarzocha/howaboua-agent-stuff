@@ -1,4 +1,4 @@
-import { Button } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
@@ -30,15 +30,16 @@ function BackFromPlugins() {
 	}, [address, here]);
 	return here ? (
 		<TitleBarItem id={pccPlugin.id("back-from-plugins")}>
-			<Button
+			<IconButton
+				aria-label={t("back")}
 				density="compact"
 				hierarchy="tertiary"
+				title={t("back")}
 				// Opened directly: there is no chat to go back to.
 				onClick={() => navigate(from.current ?? "/")}
 			>
 				<ArrowBackIcon />
-				{t("back")}
-			</Button>
+			</IconButton>
 		</TitleBarItem>
 	) : null;
 }
