@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-codex-audiogen",
-  "version": "0.0.1",
+  "version": "0.0.0",
   "description": "Codex Sound audio generation, extension, and voice casting for Pi, Code Mode and Notebook Mode.",
   "type": "module",
   "license": "MIT",
