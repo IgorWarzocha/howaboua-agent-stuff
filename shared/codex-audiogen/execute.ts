@@ -78,6 +78,25 @@ function pickGenerationArgs(
 	return out;
 }
 
+function validateSpokenTranscript(
+	params: Record<string, unknown>,
+	seconds: number,
+): void {
+	const transcript = params["transcript"];
+	if (!Array.isArray(transcript) || transcript.length === 0) return;
+	if (params["transcript_mode"] === "description") return;
+	for (const entry of transcript) {
+		if (!isRecord(entry)) continue;
+		const hasStart = typeof entry["start"] === "number";
+		const hasEnd = typeof entry["end"] === "number";
+		if (entry["throughout"] === true || !hasStart || !hasEnd) {
+			throw new Error(
+				`Spoken transcript entries must set numeric start and end within 0..${seconds} (never throughout: true, which spans the reference clip and corrupts speech).`,
+			);
+		}
+	}
+}
+
 function formatVoicesResult(
 	result: McpToolResult,
 	params: Record<string, unknown>,
@@ -218,6 +237,7 @@ export async function runAudiogen(
 		case "generate": {
 			const caption = requireCaption(params);
 			const seconds = requireSeconds(params);
+			validateSpokenTranscript(params, seconds);
 			const outputPath = optionalString(params, "output_path");
 			const args = {
 				caption,
@@ -238,6 +258,7 @@ export async function runAudiogen(
 		case "extend": {
 			const caption = requireCaption(params);
 			const seconds = requireSeconds(params);
+			validateSpokenTranscript(params, seconds);
 			const voiceId = optionalString(params, "voice_id");
 			const sourceStatePath = optionalString(params, "source_state_path");
 			if (Boolean(voiceId) === Boolean(sourceStatePath)) {
