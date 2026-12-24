@@ -28,6 +28,7 @@ import {
 	State,
 	untag,
 	upgrade,
+	wakeBot,
 } from "./state.ts";
 
 const RETRY_MS = 20_000;
@@ -37,7 +38,7 @@ const LONGEST_TIMER = 2 ** 31 - 1;
 const ALL = "all";
 
 const Stored = botsPlugin.document("chats", {
-	version: 3,
+	version: 4,
 	migrate: upgrade,
 	keyed: true,
 	persist: true,
@@ -97,6 +98,8 @@ export const BotStore = botsPlugin.local("store", {
 		askedJob: method(obj({ question: str(), request: str() }), nul()),
 		answerJob: method(obj({ question: str(), text: str() }), nul()),
 		cancelJob: method(obj({ id: str() }), nul()),
+		/** The bot gets a turn of its own. */
+		wake: method(obj({ bot: SessionId }), nul()),
 	},
 });
 
@@ -278,6 +281,7 @@ export function serveStore(host: RoamFacetHost) {
 				change((draft) => jobs.answer(draft, question, text, Date.now()), ctx),
 			cancelJob: ({ id }, ctx) =>
 				change((draft) => jobs.cancel(draft, id), ctx),
+			wake: ({ bot }, ctx) => change((draft) => wakeBot(draft, bot), ctx),
 		};
 	});
 }

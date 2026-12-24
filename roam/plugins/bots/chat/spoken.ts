@@ -1,6 +1,5 @@
 // A chat as its people hear it: who said what, without tool calls, thinking or anybody's notes.
 import {
-	drawnInput,
 	inputAuthor,
 	inputMentions,
 	saidParts,
@@ -17,6 +16,7 @@ import {
 	JobTurn,
 	type Line,
 	RestTime,
+	WakeUp,
 } from "../contract.ts";
 import { AGENT } from "../tool-copy.ts";
 
@@ -62,13 +62,11 @@ export function finalAnswer(entry: EntryRecord) {
 	return textOf(message.content);
 }
 
-export const isNews = (entry: EntryRecord) =>
-	drawnInput(entry) !== undefined && entry.kind === FromChat.kind;
-/** What a bot does here isn't said to anybody in this chat. */
-const isPrivate = (entry: EntryRecord) =>
-	isNews(entry) ||
-	(drawnInput(entry) !== undefined &&
-		(entry.kind === RestTime.kind || entry.kind === JobTurn.kind));
+const TURNS = new Set<string>(
+	[FromChat, JobTurn, RestTime, WakeUp].map(({ kind }) => kind),
+);
+/** A turn of the bot that nobody typed. What it does then isn't said to anybody in this chat. */
+export const startsTurn = (entry: EntryRecord) => TURNS.has(entry.kind);
 
 function spokenBy(entry: EntryRecord): Spoken | undefined {
 	const at = { entry: entry.id as number };
@@ -97,7 +95,7 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 	// Reports of subagents are the agent's own business.
 	if (
 		!author ||
-		isPrivate(entry) ||
+		startsTurn(entry) ||
 		author.kind === "subagent" ||
 		author.kind === "conversation"
 	)
@@ -125,7 +123,7 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 export function spoken(entries: readonly EntryRecord[], elsewhere = false) {
 	const lines: Spoken[] = [];
 	for (const entry of entries) {
-		if (isPrivate(entry)) elsewhere = true;
+		if (startsTurn(entry)) elsewhere = true;
 		const line = spokenBy(entry);
 		if (!line) continue;
 		if (!line.own) elsewhere = false;

@@ -7,6 +7,7 @@ import {
 	deny,
 	reportError,
 	type SessionId,
+	sleep,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
@@ -38,9 +39,11 @@ import {
 	withoutIntroduction,
 } from "./bot/resident.ts";
 import { jobsTool, keepsGoing } from "./bot/jobs.ts";
+import { quietTurns } from "./bot/quiet.ts";
 import { resting } from "./bot/rest.ts";
 import { skillsSection } from "./bot/skills.ts";
 import { botTools } from "./bot/tools.ts";
+import { startTurn } from "./bot/turn.ts";
 import { listen } from "./chat/listen.ts";
 import { page } from "./chat/pages.ts";
 import { post } from "./chat/post.ts";
@@ -48,6 +51,8 @@ import { BotKind, BotMention, ChatWorker, type Rest } from "./contract.ts";
 import { hubIn, turnHub } from "./hub.ts";
 import { botsPlugin } from "./plugin.ts";
 import { around, DESCRIPTION, TAGGED } from "./tool-copy.ts";
+
+const OPENS_WITHIN_S = 15;
 
 export default defineFacet((host, self) => {
 	let open: OpenHarness | undefined;
@@ -74,7 +79,8 @@ export default defineFacet((host, self) => {
 		}),
 	});
 
-	const quiet = resting(conversation, () => rest?.());
+	const quiet = quietTurns();
+	const rests = resting(conversation, () => rest?.(), quiet.note);
 	self.contribute(HarnessPlugins, [
 		defineExtension({
 			name: botsPlugin.id("chats"),
@@ -90,11 +96,12 @@ export default defineFacet((host, self) => {
 			],
 			hooks: [
 				answers(conversation, turnHub, failed),
-				quiet.hooks,
+				quiet.hooks((id) => id === main),
+				rests.hooks,
 				keepsGoing(conversation, turnHub, () => !!rest, failed),
 			],
 			// Always there, so a rest planned before a restart still happens.
-			tasks: [quiet.task],
+			tasks: [rests.task, quiet.task],
 		}),
 	]);
 
@@ -157,14 +164,23 @@ export default defineFacet((host, self) => {
 	host.serve(
 		ChatWorker,
 		() => {
+			/** A chat nobody has open starts for this and needs a moment. */
 			const chat = async (ctx: Context) => {
-				const own = await conversation(main, ctx);
-				if (!open || !own) throw new Error("The chat is not open yet");
-				return { own, open };
+				for (let tries = 0; ; tries++) {
+					const own = await conversation(main, ctx);
+					if (open && own) return { own, open };
+					if (tries === OPENS_WITHIN_S * 10)
+						throw new Error("The chat is not open yet");
+					await sleep(100, ctx);
+				}
 			};
 			return {
 				page: async ({ before }, ctx) =>
 					page((await chat(ctx)).own, before, ctx),
+				async turn(turn, ctx) {
+					await startTurn((await chat(ctx)).own, turn, ctx);
+					return null;
+				},
 				async post(said, ctx) {
 					const { own, open } = await chat(ctx);
 					await post(said, own, open, ctx);
@@ -180,7 +196,7 @@ export default defineFacet((host, self) => {
 		},
 	);
 
-	const tools = [jobsTool(turnHub), ...botTools(turnHub)];
+	const tools = [quiet.tool, jobsTool(turnHub), ...botTools(turnHub)];
 	thingHarness(self, BotKind, (things, { here }) => {
 		const own = things.at(-1);
 		const use = own && usable(own);

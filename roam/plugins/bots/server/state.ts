@@ -12,7 +12,7 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { Job, Line, type Tag } from "../contract.ts";
-import { AGENT, cut, isNothing, namesIn } from "../tool-copy.ts";
+import { AGENT, cut, isNothing, namesIn, WAKE } from "../tool-copy.ts";
 
 const MAX_LINES = 60;
 const MAX_TEXT = 6_000;
@@ -57,6 +57,8 @@ const Outgoing = obj({
 	wake: bool(),
 	/** A turn for one of its jobs. `chat` is then its own. */
 	job: nullable(obj({ title: str(), why: str() })),
+	/** It wakes up by itself. `chat` is then its own. */
+	woke: bool(),
 });
 export type Outgoing = Static<typeof Outgoing>;
 
@@ -85,7 +87,7 @@ export const nobody = (): State => ({
 	outgoing: [],
 	jobs: [],
 });
-/** Version 1 woke the chat's agent for everything a bot said. Version 2 had no jobs. */
+/** Version 1 woke the chat's agent for everything a bot said. Version 2 had no jobs, version 3 slept until called. */
 export function upgrade(old: unknown): State {
 	const { follows, outgoing, jobs, ...rest } = old as State;
 	return {
@@ -95,6 +97,7 @@ export function upgrade(old: unknown): State {
 			...item,
 			wake: item.wake ?? !item.toBot,
 			job: item.job ?? null,
+			woke: item.woke ?? false,
 		})),
 		jobs: jobs ?? [],
 	};
@@ -192,6 +195,7 @@ function hand(state: State) {
 			text: "",
 			wake: true,
 			job: null,
+			woke: false,
 		});
 		// To the back of the queue.
 		state.follows.push({
@@ -233,9 +237,27 @@ export function answered(
 			text,
 			wake,
 			job: null,
+			woke: false,
 		});
 	}
 	hand(state);
+}
+
+export function wakeBot(state: State, bot: SessionId) {
+	state.outgoing.push({
+		id: uuidv7(),
+		bot,
+		chat: bot,
+		toBot: true,
+		lines: [],
+		by: null,
+		before: [],
+		older: null,
+		text: WAKE,
+		wake: true,
+		job: null,
+		woke: true,
+	});
 }
 
 /** The bot leaves. What it still says in this turn is posted. */

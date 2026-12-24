@@ -36,6 +36,15 @@ export const messages = botsPlugin.messages({
 		awayPrompt: "What it does then",
 		awayPromptNote:
 			"What matters and what it may do without you. A bot for your budget needs other rules than one for a live app. Empty: the text above.",
+		wakesUp: "Wakes up by itself",
+		every: "At most",
+		everyHours: (hours: number) =>
+			hours === 24
+				? "once a day"
+				: hours === 48
+					? "every two days"
+					: `every ${hours} hours`,
+		wokeUp: "Woke up by itself",
 		freshAt: "Starts fresh at",
 		freshAtNote:
 			"In tokens. Then it writes the note right after the reply, quiet or not. Lower costs less.",
@@ -66,7 +75,7 @@ export const messages = botsPlugin.messages({
 		working: (name: string) => `${name} is thinking…`,
 		failed: (name: string) => `${name} couldn’t answer`,
 		untag: (name: string) => `Remove ${name}`,
-		tagged: (who: string) => `${who} tagged me`,
-		before: "Before that",
+		tagged: (who: string, chat: string) => `${who} tagged me in ${chat}`,
+		openChat: "Open chat",
 	},
 });

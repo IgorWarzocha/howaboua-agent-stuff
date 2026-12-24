@@ -36,6 +36,7 @@ import { botsPlugin, type RoamFacetHost } from "../plugin.ts";
 import { FIRST_SKILLS } from "../skills/first.ts";
 import { DECISIONS, hello, ME, PEOPLE } from "../tool-copy.ts";
 import { BotStore } from "./store.ts";
+import { Wakes } from "./wakes.ts";
 
 const START = {
 	me: { name: "Me", markdown: ME },
@@ -54,13 +55,16 @@ const Profile = obj({
 	rules: Rules,
 });
 const Resident = botsPlugin.thingValue(BotKind, "profile", {
-	version: 3,
-	// Version 1 had no quiet time, version 2 no rules.
-	migrate: (old) => ({
-		rest: REST,
-		rules: "",
-		...(old as Omit<Static<typeof Profile>, "rest" | "rules">),
-	}),
+	version: 4,
+	// Version 1 had no quiet time, version 2 no rules, version 3 slept until called.
+	migrate: (old) => {
+		const {
+			rest,
+			rules = "",
+			...others
+		} = old as Omit<Static<typeof Profile>, "rules"> & { rules?: string };
+		return { ...others, rules, rest: { ...REST, ...rest } };
+	},
 	schema: Profile,
 	empty: {
 		session: "" as SessionId,
@@ -158,6 +162,7 @@ export function serveResidents(host: RoamFacetHost) {
 		implement: ({ self, thing }) => {
 			const resident = Resident.at(self, thing);
 			const store = self.get(BotStore, {});
+			const wakes = self.get(Wakes, {});
 			return {
 				handle: () => self.derive([resident.value], ([value]) => value.handle),
 				about: () => self.derive([resident.value], ([value]) => value.about),
@@ -183,6 +188,14 @@ export function serveResidents(host: RoamFacetHost) {
 				},
 				setRest: async (rest, ctx) => {
 					await resident.update((value) => ({ ...value, rest }), ctx);
+					await wakes.set(
+						{
+							bot: resident.value.value.session,
+							on: rest.wakes,
+							every: rest.every,
+						},
+						ctx,
+					);
 					return null;
 				},
 			};

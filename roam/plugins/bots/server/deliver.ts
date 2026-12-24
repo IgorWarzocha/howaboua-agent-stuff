@@ -2,17 +2,27 @@
 import {
 	PublicBase,
 	type SessionId,
+	type Static,
 	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { ChatWorker, type ChatNews, FromChat, JobTurn } from "../contract.ts";
-import { botsPlugin, type RoamContext } from "../plugin.ts";
+import {
+	ChatWorker,
+	type ChatNews,
+	FromChat,
+	JobTurn,
+	type Turn,
+	WakeUp,
+} from "../contract.ts";
+import type { RoamContext } from "../plugin.ts";
 import { placeOf } from "../place.ts";
 import { news } from "../tool-copy.ts";
 import type { Outgoing } from "./state.ts";
+
+type Entry = Static<typeof Turn>["entry"];
 
 /** What a chat is called and where it is. */
 export async function describe(session: SessionId, root: RoamContext) {
@@ -60,50 +70,41 @@ export function deliver(
 			);
 			return true;
 		}
-		const control = await root.get(SessionControl, { session: target });
-		if (item.job) {
-			await control.send(
-				{
-					text,
-					author: { kind: "plugin", plugin: botsPlugin.name, name: "Bots" },
-					entry: { kind: JobTurn.kind, data: item.job },
-					requestId,
-					whenBusy: "followUp",
-				},
-				root,
+		const home = await root.get(ChatWorker, { session: target });
+		const start = (from: string, said: string, entry: Entry) =>
+			home.turn({ from, text: said, entry, request: requestId }, root);
+		if (item.job || item.woke) {
+			await start(
+				"Bots",
+				text,
+				item.job
+					? { kind: JobTurn.kind, data: item.job }
+					: { kind: WakeUp.kind, data: {} },
 			);
 			return true;
 		}
 		const { name, place } = await describe(chat, root);
 		const tagged = by === null ? {} : { by, before };
-		await control.send(
-			{
-				text: news({
-					chat,
-					name,
-					place,
-					link: await linkTo(chat, root),
-					before,
-					older,
-					lines,
-					...(by === null ? {} : { by }),
-				}),
-				author: { kind: "plugin", plugin: botsPlugin.name, name },
-				entry: {
-					kind: FromChat.kind,
-					data: {
-						request: requestId,
-						chat,
-						name,
-						lines,
-						...tagged,
-					} satisfies ChatNews,
-				},
-				requestId,
-				whenBusy: "followUp",
-			},
-			root,
-		);
+		const told = news({
+			chat,
+			name,
+			place,
+			link: await linkTo(chat, root),
+			before,
+			older,
+			lines,
+			...(by === null ? {} : { by }),
+		});
+		await start(name, told, {
+			kind: FromChat.kind,
+			data: {
+				request: requestId,
+				chat,
+				name,
+				lines,
+				...tagged,
+			} satisfies ChatNews,
+		});
 		return true;
 	}, ctx);
 }

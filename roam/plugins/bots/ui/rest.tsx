@@ -14,9 +14,10 @@ import type { Rest } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { AWAY } from "../tool-copy.ts";
 
+const HOURS = [3, 4, 6, 8, 12, 24, 48];
 const LIMITS = [32, 48, 64, 96, 128, 200, 256, 400].map((size) => size * 1000);
 
-/** What a bot does with quiet time, and how much its window may hold. */
+/** When a bot wakes up, what it does with quiet time, and how much its window may hold. */
 export function RestSettings({
 	rest,
 	save,
@@ -33,6 +34,29 @@ export function RestSettings({
 	const limits = [...new Set([...LIMITS, rest.freshAt])].sort((a, b) => a - b);
 	return (
 		<Stack align="stretch" gap="xxSmall">
+			<RowList>
+				<SwitchRow
+					checked={rest.wakes}
+					disabled={!save}
+					label={t("wakesUp")}
+					onChange={(wakes) => save?.({ ...rest, wakes })}
+				/>
+				{rest.wakes ? (
+					<PickRow
+						label={t("every")}
+						options={HOURS.map((hours) => ({
+							value: String(hours),
+							label: t("everyHours", hours),
+						}))}
+						presentation="dropdown"
+						value={String(rest.every)}
+						{...(save && {
+							onPick: (value: string) =>
+								save({ ...rest, every: Number(value) }),
+						})}
+					/>
+				) : null}
+			</RowList>
 			<RowHeading>{t("rest")}</RowHeading>
 			<RowNote>{t("restNote")}</RowNote>
 			<RowList>

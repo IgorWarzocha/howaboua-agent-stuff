@@ -2,6 +2,7 @@ import { useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ChatNews, Line } from "../contract.ts";
 import { messages } from "../messages.ts";
 import styles from "./bots.module.css";
+import { Notice } from "./notice.tsx";
 import { placeOf } from "../place.ts";
 
 const Lines = ({ lines }: { lines: readonly Line[] }) =>
@@ -17,8 +18,9 @@ export function FromChatNews({ news }: { news: ChatNews }) {
 	const links = useLinks();
 	const target = { kind: "workspace", workspace: placeOf(news.chat) } as const;
 	return (
-		<div className={styles["news"]}>
-			{news.by ? (
+		<Notice line={news.by ? t("tagged", news.by, news.name) : news.name}>
+			<div className={styles["news"]}>
+				<Lines lines={[...(news.before ?? []), ...news.lines]} />
 				<a
 					href={links.href(target)}
 					onClick={(event) => {
@@ -27,15 +29,9 @@ export function FromChatNews({ news }: { news: ChatNews }) {
 						links.open(target);
 					}}
 				>
-					{t("tagged", news.by)}
+					{t("openChat")}
 				</a>
-			) : null}
-			{news.before?.length ? (
-				<div className={styles["before"]}>
-					<Lines lines={news.before} />
-				</div>
-			) : null}
-			<Lines lines={news.lines} />
-		</div>
+			</div>
+		</Notice>
 	);
 }

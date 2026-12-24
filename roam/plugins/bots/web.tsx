@@ -21,6 +21,7 @@ import {
 	JobTurn,
 	Question,
 	RestTime,
+	WakeUp,
 	Welcome,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -29,9 +30,11 @@ import { FollowingBots } from "./ui/following.tsx";
 import { FromChatNews } from "./ui/from-chat.tsx";
 import { JobsPane } from "./ui/jobs.tsx";
 import { mentionBots } from "./ui/mentions.tsx";
+import { Notice } from "./ui/notice.tsx";
 import { Post } from "./ui/post.tsx";
 import { QuestionForm, QuestionTitle } from "./ui/question.tsx";
 import { BotSettings, MakeBot } from "./ui/settings.tsx";
+import { WatchedChat } from "./ui/watching.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
@@ -40,16 +43,22 @@ export default defineFacet((_host, self) => {
 		<FromChatNews news={entry.data} />
 	));
 	entryRenderer(self, Welcome, function Welcomed() {
-		return useMessages(messages).t("welcome");
+		return <Notice line={useMessages(messages).t("welcome")} />;
 	});
 	entryRenderer(self, RestTime, function Resting({ entry }) {
 		const { reason } = entry.data;
-		return useMessages(messages).t(
-			reason === "quiet" ? "quietTime" : "fullTime",
-		);
+		const { t } = useMessages(messages);
+		return <Notice line={t(reason === "quiet" ? "quietTime" : "fullTime")} />;
+	});
+	entryRenderer(self, WakeUp, function Woke() {
+		return <Notice line={useMessages(messages).t("wokeUp")} />;
 	});
 	entryRenderer(self, JobTurn, function Working({ entry }) {
-		return useMessages(messages).t("jobTurn", entry.data.title);
+		const { t } = useMessages(messages);
+		// Going on with it is no news.
+		return entry.data.why ? (
+			<Notice line={t("jobTurn", entry.data.title)} />
+		) : null;
 	});
 	self.contribute(SessionParts, [
 		sidePart({
@@ -69,7 +78,12 @@ export default defineFacet((_host, self) => {
 		slot: "below",
 		part: botsPlugin.id("following"),
 		component: function Below({ where }) {
-			return where.session ? <FollowingBots session={where.session} /> : null;
+			return where.session ? (
+				<>
+					<WatchedChat session={where.session} />
+					<FollowingBots session={where.session} />
+				</>
+			) : null;
 		},
 	});
 	thingPage(self, BotKind, {

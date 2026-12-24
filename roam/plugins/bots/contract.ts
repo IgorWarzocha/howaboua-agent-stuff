@@ -15,6 +15,7 @@ import {
 	SessionId,
 	type Static,
 	str,
+	unknown,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
@@ -45,9 +46,18 @@ export const Rest = obj({
 	/** It also does the things in `prompt`, or the usual ones when that is empty. */
 	away: bool(),
 	prompt: str({ max: 8_000 }),
+	/** It also wakes up by itself, when somebody is usually around, with at least this many hours in between. */
+	wakes: bool(),
+	every: int({ min: 3, max: 48 }),
 });
 export type Rest = Static<typeof Rest>;
-export const REST: Rest = { freshAt: 128_000, away: true, prompt: "" };
+export const REST: Rest = {
+	freshAt: 128_000,
+	away: true,
+	prompt: "",
+	wakes: true,
+	every: 4,
+};
 
 /** What a person allows and forbids. The bot reads it and can't change it. */
 export const Rules = str({ max: 8_000 });
@@ -55,7 +65,7 @@ export const Rules = str({ max: 8_000 });
 /** Makes the chat it sits in a bot. */
 export const BotKind = botsPlugin.thing("resident", {
 	implements: AgentTools,
-	version: 3,
+	version: 4,
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
@@ -156,6 +166,9 @@ export const FromChat = botsPlugin.entry<ChatNews>("from-chat");
 /** The first message in a new bot's chat. */
 export const Welcome = botsPlugin.entry<Record<string, never>>("welcome");
 
+/** The bot woke up by itself. */
+export const WakeUp = botsPlugin.entry<Record<string, never>>("wake-up");
+
 /** The bot has time for itself, in its own chat. `full`: only to start fresh. */
 export const RestTime = botsPlugin.entry<{ reason: "quiet" | "full" }>("rest");
 
@@ -218,6 +231,10 @@ export const Question = botsPlugin.request("question", {
 	describe: ({ title }) => `Answer about "${title}"`,
 });
 
+/** What a turn of a bot was for. */
+export const TurnKind = oneOf("person", "chat", "job", "woke", "rest");
+export type TurnKind = Static<typeof TurnKind>;
+
 /** What a bot says in somebody else's chat. */
 export const BotPost = botsPlugin.entry<{
 	bot: SessionId;
@@ -248,6 +265,8 @@ export const Hub = botsPlugin.remote("hub", {
 			obj({ request: str(), text: str(), failed: bool() }),
 			nul(),
 		),
+		/** Whether somebody looks at the bot's own chat. Null while it works for another one. */
+		watched: method(obj({}), nullable(bool())),
 		read: method(obj({ chat: opt(str()), before: opt(int()) }), str()),
 		leave: method(obj({ chat: str() }), nul()),
 		jobs: method(obj({}), arr(Job)),
@@ -259,8 +278,13 @@ export const Hub = botsPlugin.remote("hub", {
 			obj({
 				run: int(),
 				how: oneOf("answered", "stopped", "failed"),
+				/** People's messages are waiting, so its jobs do too. */
+				queued: bool(),
 				moved: bool(),
 				error: str(),
+				kind: TurnKind,
+				/** There is something new to read in its chat. */
+				said: bool(),
 			}),
 			nul(),
 		),
@@ -286,7 +310,16 @@ export const Post = obj({
 	wake: bool(),
 });
 
-/** The server's way into a chat that bots follow. */
+/** Something that starts a turn of a bot without anybody typing. */
+export const Turn = obj({
+	/** Who the agent is told it comes from. */
+	from: str(),
+	text: str(),
+	entry: obj({ kind: str(), data: unknown() }),
+	request: str(),
+});
+
+/** The server's way into a bot's chat and those it follows. */
 export const ChatWorker = botsPlugin.remote("chat-worker", {
 	version: 1,
 	params: { session: SessionId },
@@ -300,6 +333,8 @@ export const ChatWorker = botsPlugin.remote("chat-worker", {
 		),
 		/** Says something as a bot. */
 		post: method(Post, nul()),
+		/** Puts something in front of the bot that lives here. */
+		turn: method(Turn, nul()),
 	},
 });
 
@@ -311,6 +346,19 @@ export const Taggable = botsPlugin.remote("taggable", {
 	admission: obj({}),
 	state: { bots: arr(FacedBot) },
 });
+
+/** Held by a page while its person is looking at that chat. */
+export const Watching = botsPlugin.remote(
+	"watching",
+	{
+		version: 1,
+		params: { session: SessionId },
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: {},
+	},
+	{ linger: false },
+);
 
 /** The bots following a chat, for the people in it. */
 export const Following = botsPlugin.remote("following", {

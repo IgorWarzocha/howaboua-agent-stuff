@@ -34,7 +34,7 @@ A job survives a restart. If you stop the bot, if it runs into an error or if it
 
 ## Rules
 
-In its settings you can write what it may do alone, what it must ask about first and what it never does. Only people can change that. Until you write your own, it asks before it spends money, publishes, deletes or writes to anybody outside your Roam.
+In its settings you can write what it may do alone, what it must ask about first and what it never does. Only people can change that. Until you write your own, it does what helps without asking. It asks before it spends money, publishes, merges, deletes something that isn't its own or writes to anybody outside your Roam. In a repository it works in its own worktree and opens a pull request, anywhere else in a folder of its own.
 
 Rules are instructions, not a lock. For limits it can't get around, use [Guardian](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/guardian).
 
@@ -49,6 +49,18 @@ Type `@` in any other chat and pick it, next to Pi and the people.
 - The chat's own agent, Pi, reads along as well. It only speaks up when a bot writes `@Pi`, or when it asked the bot something itself by writing `@name`.
 
 Under the message box you see who is reading along. **✕** sends a bot away, also in the middle of a thought. A bot can leave by itself too.
+
+## It comes to you
+
+A bot wakes up by itself, looks after its things and sees what's new in its project. It then takes something on, asks you one question, tells you something or, most of the time, says nothing. Without anything new its chat stays as it was.
+
+- **It learns when you're around.** From the hours somebody looks at chats in its project, week after week, it finds out when to wake up, a little before you usually come. The first three days it only goes by the clock. It keeps counts per hour, no names and nothing from your chats, and they stay in your Roam.
+- **It waits for you.** While you haven't looked at what it said last, it doesn't wake up again.
+- **It slows down.** Each time it finds nothing, it waits twice as long until the next time, up to a day.
+
+In its settings, **Wakes up by itself** turns this off and **At most** says how often. It starts with every 4 hours. Each time costs a turn, more when it finds something to do.
+
+It also notices whether you're looking at its chat, in the middle of its work too. While you are, it tells you what it's doing. While you aren't, it works quietly and leaves you one message. When you come back, it starts with what you missed. A page counts for ten minutes after you last touched it.
 
 ## When it's quiet
 

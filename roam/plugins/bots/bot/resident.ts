@@ -27,7 +27,16 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { BotKind, FACE_SIZE } from "../contract.ts";
 import type { RoamContext } from "../plugin.ts";
-import { INTRODUCE, OWN_NAME, rules, standing } from "../tool-copy.ts";
+import { turnHub } from "../hub.ts";
+import {
+	INTRODUCE,
+	OWN_NAME,
+	rules,
+	standing,
+	UNWATCHED,
+	WATCHED,
+	WATCHED_AGAIN,
+} from "../tool-copy.ts";
 
 type Images = Parameters<typeof fitImages>[2];
 type Use = NonNullable<ReturnType<typeof usable>>;
@@ -49,7 +58,7 @@ const readPage = (page: IdOf<typeof DocumentKind>, context: Context) =>
 		return (await document.readText({}, ctx)).markdown;
 	}, context);
 
-/** The first two keep what this window saw first: a changed page never resends the prompt. Changed rules count at once. */
+/** The first two keep what this window saw first. Changed rules count at once. */
 export const residentSections = (use: Use) => [
 	section("who_you_are", async ({ shown }, context) => {
 		const kept = shownText(shown, "who_you_are");
@@ -65,6 +74,17 @@ export const residentSections = (use: Use) => [
 			standing(use.handle.value, use.pages.value),
 	),
 	section("rules", () => rules(use.rules.value)),
+	// Read before every request, so it notices in the middle of its work that somebody left or came back.
+	section("who_is_looking", async ({ shown }, context) => {
+		const before = shownText(shown, "who_is_looking");
+		const watched = await turnHub.watched(context).catch(() => null);
+		// Busy for another chat, where nobody sees more than its answer.
+		if (watched === null) return before;
+		if (!watched) return UNWATCHED;
+		return before === UNWATCHED || before === WATCHED_AGAIN
+			? WATCHED_AGAIN
+			: WATCHED;
+	}),
 ];
 
 /** Its page says who it is, so Roam's own introduction goes. */

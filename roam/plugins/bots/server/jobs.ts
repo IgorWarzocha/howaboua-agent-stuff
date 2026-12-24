@@ -22,6 +22,7 @@ function push(state: State, job: Job, why: string) {
 		text: jobTurn(job, why),
 		wake: true,
 		job: { title: job.title, why },
+		woke: false,
 	});
 }
 
@@ -42,6 +43,7 @@ function report(state: State, job: Job) {
 		text: `**${title}**\n\n${says}`,
 		wake: false,
 		job: null,
+		woke: false,
 	});
 }
 

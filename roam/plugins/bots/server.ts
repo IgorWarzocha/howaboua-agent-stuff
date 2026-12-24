@@ -31,6 +31,8 @@ import type { RoamContext } from "./plugin.ts";
 import { describe, linkTo } from "./server/deliver.ts";
 import { serveResidents } from "./server/resident.ts";
 import { BotStore, serveStore } from "./server/store.ts";
+import { serveWakes, Wakes } from "./server/wakes.ts";
+import { serveWatched, Watched } from "./server/watched.ts";
 import { conversation, olderCall } from "./tool-copy.ts";
 
 const peopleOnly = (_params: unknown, principal: { kind: string }) =>
@@ -44,7 +46,9 @@ const noChat = () =>
 
 export default defineFacet((host, self) => {
 	serveRequestTypes(self, [Question]);
+	serveWatched(host);
 	serveStore(host);
+	serveWakes(host);
 	followQuestions(host);
 	self.contribute(SessionRemoved, async (session: SessionId, ctx) => {
 		await (await ctx.get(BotStore, {})).forgetSession({ session }, ctx);
@@ -56,6 +60,8 @@ export default defineFacet((host, self) => {
 		Hub,
 		(_params, _principal, { session }, object) => {
 			const store = object.get(BotStore, {});
+			const wakes = object.get(Wakes, {});
+			const watched = object.get(Watched, {});
 			const runtime = object.registry(ServerRuntime);
 			const followers = () =>
 				store.known.value.follows.filter(({ chat }) => chat === session);
@@ -102,12 +108,19 @@ export default defineFacet((host, self) => {
 						ctx,
 					);
 				},
+				watched: async () =>
+					store.known.value.work.some(({ bot }) => bot === session)
+						? null
+						: watched.chats.value.includes(session),
 				jobs: async () =>
 					store.known.value.jobs.filter(({ bot }) => bot === session),
 				takeJob: (job, ctx) => store.takeJob({ ...job, bot: session }, ctx),
 				changeJob: (change, ctx) =>
 					store.changeJob({ bot: session, change }, ctx),
-				turnEnded: (end, ctx) => store.turnEnded({ ...end, bot: session }, ctx),
+				turnEnded: async ({ queued, kind, said, ...end }, ctx) => {
+					if (!queued) await store.turnEnded({ ...end, bot: session }, ctx);
+					return wakes.turnEnded({ bot: session, kind, said }, ctx);
+				},
 				answered: (answer, ctx) =>
 					store.answered({ ...answer, bot: session }, ctx),
 				read: async ({ chat, before }, ctx) => {

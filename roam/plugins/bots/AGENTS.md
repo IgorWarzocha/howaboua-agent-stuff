@@ -14,7 +14,12 @@
 - Raise questions from the server, not with `raiseAsAgents`: Roam would tell the agent about the answer as well and it would get two turns.
 - `skills/*.txt` are Markdown. Roam's build only takes text from `.txt`. They are copied into a new bot's chat and belong to it from then on, so an edit here only reaches new bots. Roam's own skills list takes files from the machine only.
 - `rules` is the one section that is never kept from the window's start: a changed rule counts at once.
-- `bot/rest.ts`: the final message of a rest is the only thing carried into the fresh start, so it works without Comms. A rest never plans the next one. After Roam was off for longer, a quiet rest is skipped: the provider's cache is gone and reading everything again would cost more than it saves.
+- `server/rhythm.ts` holds every rule for waking up as functions on stored counts, `server/wakes.ts` does it. The wake is noted before it is sent: a crash costs one, never repeats one.
+- A page holds `Watching` only while it is visible and in use. Roam's own `SessionPresence` also counts a forgotten tab in the background.
+- `who_is_looking` is a prompt section on purpose: Durable reads it before every request and appends only its change, as a developer message where the provider has them. No entry in the chat, no turn. Keep its texts constant, every other wording is another message.
+- `stay_quiet` ends a turn without an answer. Any answer, also "nothing", marks the chat as unread for everybody.
+- What a bot gets told is one `Notice` line, details folded. `bot/turn.ts` puts it there as a plain entry: Roam draws an input with an author in a box.
+- `bot/rest.ts`: the note of a rest (`stay_quiet`, else its final message) is the only thing carried into the fresh start, so it works without Comms. A rest never plans the next one. After Roam was off for longer, a quiet rest is skipped: the provider's cache is gone and reading everything again would cost more than it saves.
 - A bot's chat carries its name. `keepsItsName` blocks the agent's own renames, since prompts tell agents to name a chat after its topic.
 - `who_you_are` and `being_a_bot` keep what the window saw first. A bot can get its name in the middle of one, so standing text MUST NOT depend on the name.
 - The words in `TAGGED` and `around` decide whether agents parrot each other or research each other's questions. Try a change with a real model in a new chat, an open one keeps the old text.

@@ -6,8 +6,17 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.news {
+.notice {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
+}
+
+.notice summary {
+	cursor: pointer;
+}
+
+.news {
 	white-space: pre-wrap;
 }
 
@@ -16,10 +25,6 @@
 }
 
 .news a {
-	color: var(--semantic-color-text-secondary);
-}
-
-.before {
 	color: var(--semantic-color-text-secondary);
 }
 

@@ -9,10 +9,10 @@ import {
 	SessionRequestWrites,
 	str,
 } from "@earendil-works/pi-roam/v1";
-import { drawnInput } from "@earendil-works/pi-roam/v1/harness";
 import {
 	chord,
 	type Conversation,
+	type EntryRecord,
 	GenerationTask,
 	hook,
 	InboxDoc,
@@ -21,15 +21,25 @@ import {
 	defineTool,
 	type HarnessTool,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { isNews } from "../chat/spoken.ts";
-import { type Job, type JobChange, JobTurn } from "../contract.ts";
+import { finalAnswer } from "../chat/spoken.ts";
+import {
+	FromChat,
+	type Job,
+	type JobChange,
+	JobTurn,
+	RestTime,
+	type TurnKind,
+	WakeUp,
+} from "../contract.ts";
 import type { HubCalls } from "../hub.ts";
 import {
 	couldNot,
+	isNothing,
 	JOB_ACTION,
 	JOB_NOTE,
 	JOB_SAYS,
 	JOB_STATE,
+	JOB_TELL,
 	JOB_UNTIL,
 	jobLine,
 	JOBS,
@@ -102,7 +112,9 @@ export const jobsTool = (hub: HubCalls): HarnessTool =>
 			// They answered here instead, or the question no longer matters.
 			if (before.request && state && state !== before.state)
 				await takeBack(before.request, context).catch(() => {});
-			return said("Saved");
+			// Taken on in another chat, its result is posted there.
+			const tell = (state === "done" || state === "failed") && !before.from;
+			return said(tell ? JOB_TELL : "Saved");
 		},
 	});
 
@@ -121,6 +133,17 @@ const takeBack = (request: string, context: Context) =>
 		const writes = await ctx.get(SessionRequestWrites, { session });
 		await writes.withdraw({ request: request as RequestId }, ctx);
 	}, context);
+
+const KINDS = [
+	[FromChat.kind, "chat"],
+	[JobTurn.kind, "job"],
+	[WakeUp.kind, "woke"],
+	[RestTime.kind, "rest"],
+] as const;
+/** News from a chat first: somebody waits there. */
+const kindOf = (items: readonly EntryRecord[]): TurnKind =>
+	KINDS.find(([kind]) => items.some((entry) => entry.kind === kind))?.[1] ??
+	"person";
 
 /** Runs after the rest, so a fresh start comes before the job's next turn. */
 export const keepsGoing = (
@@ -149,37 +172,44 @@ export const keepsGoing = (
 				undefined,
 				context,
 			);
+			const kind = kindOf(items);
 			// Stopped or failed in somebody else's chat says nothing about its jobs.
 			const how =
-				end.kind === "answered" || items.some(isNews)
+				end.kind === "answered" || kind === "chat"
 					? "answered"
 					: end.reason === "aborted"
 						? "stopped"
 						: "failed";
-			if (how === "answered") {
-				// Somebody is next. The end of their turn comes here again.
-				const queued = await own.commit(
+			// Somebody is next. The end of their turn comes here again.
+			const queued =
+				how === "answered" &&
+				(await own.commit(
 					async (tx) => (await tx.doc(InboxDoc, own.id)).items.length,
 					context,
-				);
-				if (queued) return;
-			}
-			const forJob = items.some(
-				(entry) => drawnInput(entry) && entry.kind === JobTurn.kind,
-			);
-			const used = items.some(
+				)) > 0;
+			const steps = items.filter(
 				(entry) => entry.model?.[0]?.role === "toolResult",
-			);
+			).length;
+			// Ending the turn is a step too, but nothing done.
+			const quietly = end.kind === "answered" && end.reason === "terminate";
+			const answer =
+				end.kind === "answered" && end.reason === "answer"
+					? await api.entry(end.answer, context)
+					: undefined;
+			const text = answer && finalAnswer(answer);
 			await hub
 				.turnEnded(
 					{
 						run: first,
 						how,
-						moved: used || !forJob,
+						queued,
+						moved: kind !== "job" || steps > (quietly ? 1 : 0),
 						error:
 							how === "failed" && end.kind !== "answered"
 								? couldNot(end.detail)
 								: "",
+						kind,
+						said: !!text?.trim() && !isNothing(text),
 					},
 					context,
 				)
