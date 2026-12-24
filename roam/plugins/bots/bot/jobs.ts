@@ -57,7 +57,11 @@ const said = (text: string) => ({
 	structuredOutput: text,
 });
 
-export const jobsTool = (hub: HubCalls): HarnessTool =>
+export const jobsTool = (
+	hub: HubCalls,
+	/** Its turn can't end quietly any more. */
+	mustTell: () => void,
+): HarnessTool =>
 	defineTool({
 		name: "jobs",
 		direct: true,
@@ -114,6 +118,7 @@ export const jobsTool = (hub: HubCalls): HarnessTool =>
 				await takeBack(before.request, context).catch(() => {});
 			// Taken on in another chat, its result is posted there.
 			const tell = (state === "done" || state === "failed") && !before.from;
+			if (tell) mustTell();
 			return said(tell ? JOB_TELL : "Saved");
 		},
 	});

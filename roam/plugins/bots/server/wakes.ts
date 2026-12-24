@@ -1,31 +1,49 @@
-// Learns when people are around in the projects bots live in, and wakes each bot when that suits them.
+// Learns when people use the projects bots live in, lets the bots work once everybody has left, and holds them back when
+// somebody returns.
 import {
 	arr,
 	bool,
-	int,
 	method,
 	nul,
+	nullable,
 	obj,
 	reportError,
 	SessionId,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { REST, TurnKind } from "../contract.ts";
+import { ChatWorker, Hours, REST, TurnKind } from "../contract.ts";
 import { botsPlugin, type RoamContext, type RoamFacetHost } from "../plugin.ts";
 import { describe, isWorking } from "./deliver.ts";
-import { noRhythm, record, Rhythm, SLOT_MS, Wake, wakesAt } from "./rhythm.ts";
+import {
+	endWeek,
+	HOUR_MS,
+	hourAt,
+	isFree,
+	isWeekOver,
+	isWorthIt,
+	lookBack,
+	note,
+	noUse,
+	startWith,
+	Use,
+	Wake,
+} from "./rhythm.ts";
 import { BotStore } from "./store.ts";
 import { Watched } from "./watched.ts";
 
 const LOOK_MS = 60_000;
-/** A look at its chat is noted again after this long. */
-const SEEN_MS = 5 * 60_000;
 const ALL = "all";
 
-const State = obj({ projects: arr(Rhythm), wakes: arr(Wake) });
+/** A folder is asked about when everybody has just left, and now and then while nobody comes. */
+const FOLDER_AGAIN_MS = HOUR_MS;
+const FOLDER_ALONE_MS = 7 * 24 * HOUR_MS;
+
+const State = obj({ projects: arr(Use), wakes: arr(Wake) });
 const Stored = botsPlugin.document("wakes", {
-	version: 1,
+	version: 3,
+	// The first two kept other counts. Every bot starts to learn again.
+	migrate: () => ({ projects: [], wakes: [] }),
 	keyed: true,
 	persist: true,
 	schema: State,
@@ -37,7 +55,11 @@ export const Wakes = botsPlugin.local("wakes", {
 	version: 1,
 	params: {},
 	members: {
-		set: method(obj({ bot: SessionId, on: bool(), every: int() }), nul()),
+		set: method(obj({ bot: SessionId, on: bool() }), nul()),
+		/** A person says when they use the bot's project, or that it should find out again. */
+		startWith: method(obj({ bot: SessionId, hours: nullable(Hours) }), nul()),
+		/** Whether somebody uses the bot's project right now. */
+		around: method(obj({ bot: SessionId }), bool()),
 		/** A turn of the bot ended. `said`: there is something new to read in its chat. */
 		turnEnded: method(
 			obj({ bot: SessionId, kind: TurnKind, said: bool() }),
@@ -49,11 +71,11 @@ export const Wakes = botsPlugin.local("wakes", {
 const fresh = (bot: SessionId, now: number): Wake => ({
 	bot,
 	on: REST.wakes,
-	every: REST.every,
 	woke: now,
-	seen: now,
-	said: 0,
-	quiet: 0,
+	ended: now,
+	unread: false,
+	used: 0,
+	idle: 0,
 });
 
 export function serveWakes(host: RoamFacetHost) {
@@ -64,9 +86,9 @@ export function serveWakes(host: RoamFacetHost) {
 		const watched = self.get(Watched, {});
 		const runtime = self.registry(ServerRuntime);
 		const projects = new Map<SessionId, string>();
-		/** Projects somebody was around in during this quarter hour. */
-		const around = new Set<string>();
-		let slot = Math.floor(Date.now() / SLOT_MS);
+		/** Projects somebody uses right now. */
+		let used = new Set<string>();
+		const asked = new Map<SessionId, number>();
 		let looking: Promise<void> | undefined;
 
 		async function projectOf(session: SessionId, ctx: RoamContext) {
@@ -80,7 +102,7 @@ export function serveWakes(host: RoamFacetHost) {
 			return parent ?? "";
 		}
 
-		/** Every bot has a row, and every project with a bot a rhythm. The others are forgotten. */
+		/** Every bot has a row, and every project with a bot too. The others are forgotten. */
 		async function keepUp(ctx: RoamContext, now: number) {
 			const bots = store.known.value.bots.map(({ session }) => session);
 			const homes = new Set(
@@ -104,7 +126,7 @@ export function serveWakes(host: RoamFacetHost) {
 					draft.projects = [...homes].map(
 						(project) =>
 							draft.projects.find((item) => item.project === project) ??
-							noRhythm(project),
+							noUse(project, now),
 					);
 				},
 				ctx,
@@ -112,40 +134,95 @@ export function serveWakes(host: RoamFacetHost) {
 		}
 
 		/** Somebody looking at a bot's chat has read what it said. */
-		async function noteSeen(ctx: RoamContext, now: number) {
-			const open = new Set(watched.chats.value);
-			const old = ({ bot, said, seen }: Wake) =>
-				open.has(bot) && (said > seen || now - seen > SEEN_MS);
-			if (!state.value.wakes.some(old)) return;
+		async function noteRead(ctx: RoamContext) {
+			const read = ({ bot, unread }: Wake) =>
+				unread && watched.chats.value.includes(bot);
+			if (!state.value.wakes.some(read)) return;
 			await documents.change(
 				ALL,
 				(draft) => {
-					for (const wake of draft.wakes.filter(old)) wake.seen = now;
+					for (const wake of draft.wakes.filter(read)) wake.unread = false;
 				},
 				ctx,
 			);
 		}
 
-		async function noteQuarter(ctx: RoamContext, now: number) {
-			const next = Math.floor(now / SLOT_MS);
-			if (next === slot) return;
-			// After a longer gap nobody was counting, so only the last quarter hour it saw is noted.
-			const at = slot * SLOT_MS;
-			const were = new Set(around);
-			slot = next;
-			around.clear();
-			projects.clear();
+		/** Counts the hours for every bot of the project. */
+		function count(
+			draft: { projects: Use[]; wakes: Wake[] },
+			project: string,
+			hours: readonly number[],
+		) {
+			const use = draft.projects.find((item) => item.project === project);
+			const news = use ? note(use, hours) : 0;
+			for (const wake of draft.wakes)
+				if (projects.get(wake.bot) === project) wake.used += news;
+		}
+
+		/** Once an hour while a project is used, and once a week. */
+		async function noteUse(ctx: RoamContext, now: number) {
+			const hour = hourAt(now);
+			const due = (use: Use) =>
+				isWeekOver(use, now) || (used.has(use.project) && use.last < hour);
+			if (!state.value.projects.some(due)) return;
 			await documents.change(
 				ALL,
 				(draft) => {
-					for (const rhythm of draft.projects)
-						record(rhythm, at, were.has(rhythm.project));
+					for (const use of draft.projects) {
+						if (isWeekOver(use, now)) endWeek(use, now);
+						if (used.has(use.project)) count(draft, use.project, [hour]);
+					}
 				},
 				ctx,
 			);
 		}
 
-		const idle = async (bot: SessionId, ctx: RoamContext) => {
+		/** Work somebody did in the bot's folder without Roam. */
+		async function askFolder(wake: Wake, project: string, ctx: RoamContext) {
+			const { bot, woke, ended } = wake;
+			asked.set(bot, Date.now());
+			const { times, known } = await runtime.value.host.root(
+				async (root) =>
+					(await root.get(ChatWorker, { session: bot })).folder({}, root),
+				ctx,
+			);
+			const hours = times
+				// What changed while it worked by itself was the bot.
+				.filter((at) => at < woke || at > ended)
+				// Whatever was done then took a while.
+				.flatMap((at) => [hourAt(at) - 1, hourAt(at)]);
+			await documents.change(
+				ALL,
+				(draft) => {
+					const use = draft.projects.find((item) => item.project === project);
+					if (use) lookBack(use, hours, hourAt(known));
+					count(draft, project, hours);
+				},
+				ctx,
+			);
+		}
+
+		/** Whether the bot has the project to itself. */
+		async function hasTime(wake: Wake, ctx: RoamContext) {
+			const project = await projectOf(wake.bot, ctx);
+			const { free, own } = store.known.value;
+			const until = free.includes(wake.bot);
+			const check = () => {
+				const use = state.value.projects.find(
+					(item) => item.project === project,
+				);
+				return !!use && !used.has(project) && isFree(use, until, Date.now());
+			};
+			if (!wake.on || !check()) return false;
+			const since = Date.now() - (asked.get(wake.bot) ?? 0);
+			const often = until ? FOLDER_ALONE_MS : FOLDER_AGAIN_MS;
+			if (own.includes(wake.bot) || since < often) return true;
+			// A folder that can't be read is as good as one that didn't change.
+			await askFolder(wake, project, ctx).catch(() => {});
+			return check();
+		}
+
+		const isIdle = async (bot: SessionId, ctx: RoamContext) => {
 			const { work, outgoing, jobs } = store.known.value;
 			return (
 				!work.some((item) => item.bot === bot) &&
@@ -157,28 +234,29 @@ export function serveWakes(host: RoamFacetHost) {
 
 		async function look(ctx: RoamContext) {
 			const now = Date.now();
+			projects.clear();
 			await keepUp(ctx, now);
-			await noteQuarter(ctx, now);
-			const here = new Set<string>();
-			for (const session of watched.chats.value)
-				here.add(await projectOf(session, ctx));
-			for (const project of here) around.add(project);
-			await noteSeen(ctx, now);
-			for (const wake of state.value.wakes) {
-				const { bot } = wake;
-				const project = await projectOf(bot, ctx);
-				const rhythm = state.value.projects.find(
-					(item) => item.project === project,
-				);
-				if (!rhythm) continue;
-				const at = wakesAt(wake, rhythm, here.has(project));
-				if (at === undefined || at > now || !(await idle(bot, ctx))) continue;
+			used = new Set(
+				await Promise.all(
+					watched.chats.value.map((session) => projectOf(session, ctx)),
+				),
+			);
+			await noteUse(ctx, now);
+			await noteRead(ctx);
+			const free: SessionId[] = [];
+			for (const wake of state.value.wakes)
+				if (await hasTime(wake, ctx)) free.push(wake.bot);
+			if (free.join() !== store.known.value.free.join())
+				await store.setFree({ bots: free }, ctx);
+			for (const bot of free) {
+				const wake = state.value.wakes.find((item) => item.bot === bot);
+				if (!wake || !isWorthIt(wake) || !(await isIdle(bot, ctx))) continue;
 				// First, so a crash costs one wake and never repeats it.
 				await documents.change(
 					ALL,
 					(draft) => {
 						const row = draft.wakes.find((item) => item.bot === bot);
-						if (row) row.woke = now;
+						if (row) Object.assign(row, { woke: now, ended: now, used: 0 });
 					},
 					ctx,
 				);
@@ -244,23 +322,42 @@ export function serveWakes(host: RoamFacetHost) {
 			return null;
 		};
 		return {
-			set: ({ bot, on, every }, ctx) =>
-				change(bot, (wake) => Object.assign(wake, { on, every }), ctx),
+			around: async ({ bot }, ctx) => used.has(await projectOf(bot, ctx)),
+			startWith: async ({ bot, hours }, ctx) => {
+				const project = await projectOf(bot, ctx);
+				asked.delete(bot);
+				await keepUp(ctx, Date.now());
+				await documents.change(
+					ALL,
+					(draft) => {
+						const use = draft.projects.find((item) => item.project === project);
+						if (!use) return;
+						if (hours) startWith(use, hours);
+						else Object.assign(use, noUse(project, Date.now()));
+					},
+					ctx,
+				);
+				return null;
+			},
+			set: ({ bot, on }, ctx) =>
+				change(bot, (wake) => Object.assign(wake, { on }), ctx),
 			turnEnded: async ({ bot, kind, said }, ctx) => {
-				const now = Date.now();
+				if (kind === "person" || kind === "chat") return null;
 				await change(
 					bot,
 					(wake) => {
 						const took = store.known.value.jobs.some(
 							(job) => job.bot === bot && job.made >= wake.woke,
 						);
-						if (kind === "woke") wake.quiet = said || took ? 0 : wake.quiet + 1;
-						if (kind === "person") wake.quiet = 0;
-						if (said && kind !== "person" && kind !== "chat") wake.said = now;
+						if (kind === "woke")
+							wake.idle =
+								said || took ? Math.max(0, wake.idle - 1) : wake.idle + 1;
+						if (kind !== "rest") wake.ended = Date.now();
+						if (said) wake.unread = true;
 					},
 					ctx,
 				);
-				await noteSeen(ctx, now + 1);
+				await noteRead(ctx);
 				return null;
 			},
 		};

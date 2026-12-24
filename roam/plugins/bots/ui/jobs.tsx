@@ -14,7 +14,7 @@ import { messages } from "../messages.ts";
 import { placeOf } from "../place.ts";
 import styles from "./bots.module.css";
 
-const READ = ["jobs", "bots"] as const;
+const READ = ["jobs", "bots", "free"] as const;
 const GROUPS = [
 	["waiting", "waiting"],
 	["working", "stateWorking"],
@@ -41,7 +41,7 @@ export function JobsPane({ session }: { session: SessionId }) {
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "loading") return null;
 	if (hold.kind !== "ready") return <NotAvailable />;
-	const { jobs, bots } = hold.held.data;
+	const { jobs, bots, free } = hold.held.data;
 	const isBot = bots.some((bot) => bot.session === session);
 	const everyone = picked ?? !isBot;
 	const here = jobs.filter(
@@ -77,6 +77,9 @@ export function JobsPane({ session }: { session: SessionId }) {
 								bot={bots.find((bot) => bot.session === job.bot)}
 								job={job}
 								key={job.id}
+								paused={
+									job.own && job.state === "working" && !free.includes(job.bot)
+								}
 								cancel={(ctx) => hold.held.plain.cancel({ id: job.id }, ctx)}
 							/>
 						))}
@@ -92,10 +95,13 @@ type Cancel = Parameters<typeof ConfirmPopover>[0]["onConfirm"];
 function JobRow({
 	job,
 	bot,
+	paused,
 	cancel,
 }: {
 	job: Job;
 	bot: Bot | undefined;
+	/** Its own idea, while people use the project. */
+	paused: boolean;
 	cancel: (ctx: Parameters<Cancel>[0]) => Promise<unknown>;
 }) {
 	const { t } = useMessages(messages);
@@ -121,7 +127,7 @@ function JobRow({
 					>
 						{bot?.name || t("aBot")}
 					</a>
-					{` · ${until ? t("wakes", time(until)) : time(at)}`}
+					{` · ${paused ? t("onceLeft") : until ? t("wakes", time(until)) : time(at)}`}
 				</span>
 			</summary>
 			<Stack gap="small">

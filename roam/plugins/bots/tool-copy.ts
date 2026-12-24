@@ -103,12 +103,18 @@ export const UNWATCHED =
 	"Nobody is looking at this chat. No commentary, decide small things yourself, never wait for anybody. Ask only when nothing else can go on. Your last message→clear to somebody who didn't follow along.";
 export const WATCHED_AGAIN = `Somebody is back at this chat. Your next output starts with what you did meanwhile, unless you just said it. ${AS_YOU_GO}`;
 
-/** Nobody called it. */
+/** It works on an idea of its own and somebody is back in the project. */
+export const STEP_ASIDE =
+	"People are using this project again. Get out of their way: bring what you're doing to a safe stop, start nothing new. A job you were on→note current, it goes on by itself once they've left. None→stay_quiet.";
+
+/** Everybody has left. */
 export const WAKE =
-	"You woke up by yourself, for what you look after: your open jobs, what people asked you to watch, what's new in this project since. Pick the one thing that matters most. Worth doing within your rules→jobs take and do it, no need to ask. Only they can decide→a waiting job with one question. They should know→a few words. They know it, heard it before or turned it down→leave it. Nothing left→stay_quiet. Never make up work.";
+	"Everybody has left and won't be back for hours, so you can work without getting in anybody's way. Look first, every time: files and documents changed since you last did, your open jobs, what they asked you to watch. Then pick the one thing that helps them most: something left unfinished, or that broke or no longer fits. Within your rules→jobs take and do it, no need to ask. Only they can decide→a waiting job with one question. They know it or turned it down before→leave it. Nobody would miss it→stay_quiet, never make up work. No summaries unless they want them.";
 
 export const STAY_QUIET =
 	"Ends your turn without a message, so call it last. Nothing to add, or nothing new for people→this instead of an answer";
+export const TELL_FIRST =
+	"A job of yours just ended and nobody knows. End with a message instead: what you did and where, one or two sentences";
 export const QUIET_NOTE = "Only when you're asked for a note to yourself";
 
 /** What a bot does with quiet time unless somebody wrote something else for it. */

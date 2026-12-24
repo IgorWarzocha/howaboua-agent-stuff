@@ -39,6 +39,14 @@ const Pages = obj({
 	decisions: DocumentId,
 });
 
+/** When people usually use the project, as a person says it. `to` before `from` is the next day. */
+export const Hours = obj({
+	days: oneOf("weekdays", "weekends", "everyDay"),
+	from: int({ min: 0, max: 23 }),
+	to: int({ min: 0, max: 23 }),
+});
+export type Hours = Static<typeof Hours>;
+
 /** What it does with its time once nobody has needed it for a while. */
 export const Rest = obj({
 	/** Tokens a window may hold before it starts fresh. */
@@ -46,9 +54,10 @@ export const Rest = obj({
 	/** It also does the things in `prompt`, or the usual ones when that is empty. */
 	away: bool(),
 	prompt: str({ max: 8_000 }),
-	/** It also wakes up by itself, when somebody is usually around, with at least this many hours in between. */
+	/** It also works by itself once people have left. */
 	wakes: bool(),
-	every: int({ min: 3, max: 48 }),
+	/** What it starts out with until it knows better. Null: it finds out. */
+	hours: nullable(Hours),
 });
 export type Rest = Static<typeof Rest>;
 export const REST: Rest = {
@@ -56,7 +65,7 @@ export const REST: Rest = {
 	away: true,
 	prompt: "",
 	wakes: true,
-	every: 4,
+	hours: null,
 };
 
 /** What a person allows and forbids. The bot reads it and can't change it. */
@@ -65,7 +74,7 @@ export const Rules = str({ max: 8_000 });
 /** Makes the chat it sits in a bot. */
 export const BotKind = botsPlugin.thing("resident", {
 	implements: AgentTools,
-	version: 4,
+	version: 6,
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
@@ -203,6 +212,8 @@ export const Job = obj({
 	request: str(),
 	made: int(),
 	at: int(),
+	/** Its own idea, taken on while people were away. It only goes on while they are. */
+	own: bool(),
 	/** The run that was looked at last, and how many in a row moved nothing. */
 	run: int(),
 	idle: int(),
@@ -241,6 +252,15 @@ export const BotPost = botsPlugin.entry<{
 	text: string;
 }>("post");
 
+export const People = obj({
+	/** Somebody looks at the bot's own chat. */
+	watching: bool(),
+	/** Somebody uses its project. */
+	around: bool(),
+	/** Nobody asked for what it does right now. */
+	own: bool(),
+});
+
 /** The server, for a session's own worker: as a chat that bots follow, and as a bot. */
 export const Hub = botsPlugin.remote("hub", {
 	version: 1,
@@ -265,8 +285,8 @@ export const Hub = botsPlugin.remote("hub", {
 			obj({ request: str(), text: str(), failed: bool() }),
 			nul(),
 		),
-		/** Whether somebody looks at the bot's own chat. Null while it works for another one. */
-		watched: method(obj({}), nullable(bool())),
+		/** Who is around while the bot works. Null while it works for another chat. */
+		people: method(obj({}), nullable(People)),
 		read: method(obj({ chat: opt(str()), before: opt(int()) }), str()),
 		leave: method(obj({ chat: str() }), nul()),
 		jobs: method(obj({}), arr(Job)),
@@ -297,7 +317,8 @@ export const JobsPage = botsPlugin.remote("jobs", {
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { jobs: arr(Job), bots: arr(Bot) },
+	/** `free`: bots that may work on their own ideas now. */
+	state: { jobs: arr(Job), bots: arr(Bot), free: arr(SessionId) },
 	methods: { cancel: method(obj({ id: str() }), nul()) },
 });
 
@@ -333,6 +354,8 @@ export const ChatWorker = botsPlugin.remote("chat-worker", {
 		),
 		/** Says something as a bot. */
 		post: method(Post, nul()),
+		/** When the bot's folder changed, in ms, and how far back that is known. */
+		folder: method(obj({}), obj({ times: arr(int()), known: int() })),
 		/** Puts something in front of the bot that lives here. */
 		turn: method(Turn, nul()),
 	},

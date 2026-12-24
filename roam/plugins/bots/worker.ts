@@ -10,7 +10,10 @@ import {
 	sleep,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId } from "@earendil-works/pi-roam/v1/harness";
+import {
+	conversationId,
+	conversationKey,
+} from "@earendil-works/pi-roam/v1/harness";
 import {
 	type ConversationId,
 	defineExtension,
@@ -38,6 +41,7 @@ import {
 	usable,
 	withoutIntroduction,
 } from "./bot/resident.ts";
+import { folderUse } from "./bot/folder.ts";
 import { jobsTool, keepsGoing } from "./bot/jobs.ts";
 import { quietTurns } from "./bot/quiet.ts";
 import { resting } from "./bot/rest.ts";
@@ -80,7 +84,12 @@ export default defineFacet((host, self) => {
 	});
 
 	const quiet = quietTurns();
-	const rests = resting(conversation, () => rest?.(), quiet.note);
+	const rests = resting(
+		conversation,
+		() => rest?.(),
+		quiet.note,
+		async (context) => !!(await turnHub.people(context))?.around,
+	);
 	self.contribute(HarnessPlugins, [
 		defineExtension({
 			name: botsPlugin.id("chats"),
@@ -177,6 +186,12 @@ export default defineFacet((host, self) => {
 			return {
 				page: async ({ before }, ctx) =>
 					page((await chat(ctx)).own, before, ctx),
+				async folder(_args, ctx) {
+					const { open } = await chat(ctx);
+					const at = await open.location(conversationKey(main!), ctx);
+					const env = at && (await open.env(at, ctx));
+					return env ? folderUse(env, ctx) : { times: [], known: Date.now() };
+				},
 				async turn(turn, ctx) {
 					await startTurn((await chat(ctx)).own, turn, ctx);
 					return null;
@@ -196,7 +211,11 @@ export default defineFacet((host, self) => {
 		},
 	);
 
-	const tools = [quiet.tool, jobsTool(turnHub), ...botTools(turnHub)];
+	const tools = [
+		quiet.tool,
+		jobsTool(turnHub, quiet.mustTell),
+		...botTools(turnHub),
+	];
 	thingHarness(self, BotKind, (things, { here }) => {
 		const own = things.at(-1);
 		const use = own && usable(own);

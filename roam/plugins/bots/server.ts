@@ -108,10 +108,14 @@ export default defineFacet((host, self) => {
 						ctx,
 					);
 				},
-				watched: async () =>
+				people: async (_args, ctx) =>
 					store.known.value.work.some(({ bot }) => bot === session)
 						? null
-						: watched.chats.value.includes(session),
+						: {
+								watching: watched.chats.value.includes(session),
+								around: await wakes.around({ bot: session }, ctx),
+								own: store.known.value.own.includes(session),
+							},
 				jobs: async () =>
 					store.known.value.jobs.filter(({ bot }) => bot === session),
 				takeJob: (job, ctx) => store.takeJob({ ...job, bot: session }, ctx),
@@ -242,6 +246,7 @@ export default defineFacet((host, self) => {
 				jobs: object.derive([store.known, shown], ([{ jobs }, bots]) =>
 					jobs.filter(({ bot }) => bots.some(({ session }) => session === bot)),
 				),
+				free: object.derive([store.known], ([{ free }]) => free),
 				cancel: ({ id }, ctx) => {
 					const job = store.known.value.jobs.find((item) => item.id === id);
 					if (!shown.value.some(({ session }) => session === job?.bot))

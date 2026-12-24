@@ -14,7 +14,9 @@
 - Raise questions from the server, not with `raiseAsAgents`: Roam would tell the agent about the answer as well and it would get two turns.
 - `skills/*.txt` are Markdown. Roam's build only takes text from `.txt`. They are copied into a new bot's chat and belong to it from then on, so an edit here only reaches new bots. Roam's own skills list takes files from the machine only.
 - `rules` is the one section that is never kept from the window's start: a changed rule counts at once.
-- `server/rhythm.ts` holds every rule for waking up as functions on stored counts, `server/wakes.ts` does it. The wake is noted before it is sent: a crash costs one, never repeats one.
+- A bot works by itself only while people don't use its project. That is the point of it, not being there when they come: work in the background is in their way. `server/rhythm.ts` holds the rules, `server/wakes.ts` applies them. A project keeps one usual week of fixed size, rough on purpose. Never add a history or a log of use. The wake is noted before it is sent: a crash costs one, never repeats one.
+- `own` marks a job nobody asked for. It only goes on while its bot is in `free`. A person's job never waits. Telling it to go on makes it theirs.
+- `bot/folder.ts` is asked by the server just before a bot would start. Never make it a tool. Keep it to what one cheap look tells, without Git too.
 - A page holds `Watching` only while it is visible and in use. Roam's own `SessionPresence` also counts a forgotten tab in the background.
 - `who_is_looking` is a prompt section on purpose: Durable reads it before every request and appends only its change, as a developer message where the provider has them. No entry in the chat, no turn. Keep its texts constant, every other wording is another message.
 - `stay_quiet` ends a turn without an answer. Any answer, also "nothing", marks the chat as unread for everybody.

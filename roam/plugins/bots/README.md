@@ -50,23 +50,29 @@ Type `@` in any other chat and pick it, next to Pi and the people.
 
 Under the message box you see who is reading along. **✕** sends a bot away, also in the middle of a thought. A bot can leave by itself too.
 
-## It comes to you
+## It works while you're away
 
-A bot wakes up by itself, looks after its things and sees what's new in its project. It then takes something on, asks you one question, tells you something or, most of the time, says nothing. Without anything new its chat stays as it was.
+A bot stays out of the way while people use its project. It answers when you talk to it, tag it or give it a job, and otherwise does nothing. Once everybody has left for a while, it looks for the one thing that would help most and does it: something you left unfinished, asked it to watch, or that no longer fits after your latest changes.
 
-- **It learns when you're around.** From the hours somebody looks at chats in its project, week after week, it finds out when to wake up, a little before you usually come. The first three days it only goes by the clock. It keeps counts per hour, no names and nothing from your chats, and they stay in your Roam.
-- **It waits for you.** While you haven't looked at what it said last, it doesn't wake up again.
-- **It slows down.** Each time it finds nothing, it waits twice as long until the next time, up to a day.
+- **It learns when a project is used.** Nine to five every day? It has the evenings and never starts over lunch. It stops about an hour before you usually come back.
+- **No use, no work.** It takes about two hours of use before it looks for anything. A project you touch once a year gets one look a year.
+- **Not every night.** Each look that finds nothing doubles how much use it takes until the next one, up to a full week of work.
+- **It makes room.** Somebody opens a chat in the project while it's working? It stops at a safe point and goes on once they've left. Jobs you gave it don't wait.
+- **It doesn't pile up.** While you haven't looked at what it said last, it doesn't start anything new.
 
-In its settings, **Wakes up by itself** turns this off and **At most** says how often. It starts with every 4 hours. Each time costs a turn, more when it finds something to do.
+Using a project means looking at its chats. When the bot's chat has a folder, changes there count roughly too: from Git's own list, or else the dates of the files. A bot in a folder you've used for weeks knows your hours from the start. For anything else, tell it under **You're usually here** in its settings. That's where it starts, and what really happens takes over week by week. Without either, it waits during its first week until nobody has been there for three hours.
 
-It also notices whether you're looking at its chat, in the middle of its work too. While you are, it tells you what it's doing. While you aren't, it works quietly and leaves you one message. When you come back, it starts with what you missed. A page counts for ten minutes after you last touched it.
+All it keeps is one picture of a usual week per project, blended with each new week. It doesn't grow and has no names in it. The bot itself never sees it.
+
+It writes no summaries unless you ask for one. Tell it if you want one in the morning. **Works by itself once you've left** in its settings turns all of this off.
+
+It also notices whether you're looking at its chat, in the middle of its work too. While you are, it tells you what it's doing. While you aren't, it works quietly. When you come back, it starts with what you missed. A page counts for ten minutes after you last touched it.
 
 ## When it's quiet
 
 After about two hours without anybody needing it, a bot writes itself a note and starts fresh with it. So the next chat doesn't pay for everything it heard today, and you can read in its chat what it kept. It does the same right after a reply once its window is full, at 128k tokens unless you change **Starts fresh at**.
 
-**While you're away** is on at first. The bot then also uses that time to tidy its pages and look into loose ends, and tells you in its chat if it found something. Write under it what your bot should do instead, and what it may do without you: a bot for your budget needs other rules than one for a live app.
+**Tidies up first** is on at first. If nobody is using the project, the bot then goes over its pages, decisions and loose ends before it starts fresh. Write under it what your bot should do instead, and what it may do without you: a bot for your budget needs other rules than one for a live app.
 
 ## Good to know
 

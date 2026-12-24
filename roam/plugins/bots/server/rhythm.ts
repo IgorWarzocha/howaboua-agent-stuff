@@ -1,5 +1,5 @@
-// When somebody is usually around in a project, and when a bot there should wake up by itself. Functions on stored
-// numbers. No names, no chats and nothing anybody said.
+// When a bot may work by itself: once people have left, and only as much as the project was used. Rough on purpose. Each
+// project keeps one picture of a usual week that never grows. No history, no names, nothing anybody said.
 import {
 	arr,
 	bool,
@@ -9,98 +9,157 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
+import type { Hours } from "../contract.ts";
 
-const HOUR = 3_600_000;
-export const SLOT_MS = HOUR / 4;
-const DAY_HOURS = 24;
-const WEEK_HOURS = 7 * DAY_HOURS;
-/** Quarter hours one hour of the week counts, eight weeks. Then both counts are halved, so old habits fade. */
-const REMEMBERED = 32;
-/** What the same hour on other days weighs, so the first week already says something. */
-const OTHER_DAYS = 4;
-/** Three days. Before that it knows too little to wait for anybody. */
-const ENOUGH = 3 * DAY_HOURS * 4;
-/** So what it did is there when they come. */
-const AHEAD_MS = HOUR / 2;
-const LONGEST_HOURS = 24;
+export const HOUR_MS = 3_600_000;
+const WEEK_HOURS = 7 * 24;
+/** So many weeks make up the usual one. After that a new week counts this much, and old habits fade within months. */
+const WEEKS = 8;
+/** How many weeks it is worth when somebody says when they are there. */
+const WEEKS_SAID = 3;
+/** A first week shorter than this goes on into the next. */
+const FIRST_WEEK_HOURS = 4 * 24;
+/** Hours without anybody before a bot starts, once it knows a usual week and before. */
+const GONE = 1;
+const GONE_UNKNOWN = 3;
+/** How many of the next hours have to be quiet ones: to start, and to go on. */
+const TO_START = 3;
+const TO_GO_ON = 1;
+/** An hour counts as one people use from this many percent on, or from a third of the project's best hour. */
+const USED_HOUR = 15;
+/** Hours of use that are worth a look, doubled by each look that found nothing, up to a full week of work. */
+const WORTH = 2;
+const WORTH_MOST = 40;
 
-/** Per hour of the week, on this machine's clock: quarter hours Roam was running, and those with somebody around. */
-export const Rhythm = obj({
+export const Use = obj({
 	project: str(),
-	running: arr(int()),
-	around: arr(int()),
+	/** The usual week: in how many percent of the weeks somebody used the project in that hour. */
+	usual: arr(int()),
+	/** How many weeks are in it, and the hours of the current one. */
+	weeks: int(),
+	week: arr(int()),
+	/** When it started to count, and the last hour somebody was there, in hours since 1970. */
+	since: int(),
+	weekOf: int(),
+	last: int(),
 });
-export type Rhythm = Static<typeof Rhythm>;
-export const noRhythm = (project: string): Rhythm => ({
-	project,
-	running: Array<number>(WEEK_HOURS).fill(0),
-	around: Array<number>(WEEK_HOURS).fill(0),
-});
+export type Use = Static<typeof Use>;
 
 export const Wake = obj({
 	bot: SessionId,
 	on: bool(),
-	/** Hours between two wakes at least. */
-	every: int(),
-	/** When it last woke up, somebody last looked at its chat, and it last said something there by itself. */
+	/** When it last started by itself, and when its last turn after that ended. */
 	woke: int(),
-	seen: int(),
-	said: int(),
-	/** Wakes in a row that found nothing. */
-	quiet: int(),
+	ended: int(),
+	/** It said something by itself that nobody has looked at. */
+	unread: bool(),
+	/** Hours the project was used since its last look. */
+	used: int(),
+	/** Goes up with every look that found nothing, down with every one that did. */
+	idle: int(),
 });
 export type Wake = Static<typeof Wake>;
 
-const hourOf = (at: number) => {
-	const date = new Date(at);
-	return date.getDay() * DAY_HOURS + date.getHours();
+export const hourAt = (at: number) => Math.floor(at / HOUR_MS);
+const weekAt = (hour: number) => Math.floor(hour / WEEK_HOURS);
+/** Its place in the week, on this machine's clock. */
+const placeOf = (hour: number) => {
+	const date = new Date(hour * HOUR_MS);
+	return date.getDay() * 24 + date.getHours();
 };
 
-/** A quarter hour is over. */
-export function record(rhythm: Rhythm, at: number, around: boolean) {
-	const hour = hourOf(at);
-	rhythm.running[hour]! += 1;
-	if (around) rhythm.around[hour]! += 1;
-	if (rhythm.running[hour]! < REMEMBERED) return;
-	rhythm.running[hour] = REMEMBERED / 2;
-	rhythm.around[hour] = Math.round(rhythm.around[hour]! / 2);
+export const noUse = (project: string, now: number): Use => ({
+	project,
+	usual: Array<number>(WEEK_HOURS).fill(0),
+	weeks: 0,
+	week: [],
+	since: hourAt(now),
+	weekOf: weekAt(hourAt(now)),
+	last: hourAt(now),
+});
+
+/** Whether a week has ended that isn't in the usual one yet. */
+export const isWeekOver = ({ weekOf, weeks, since }: Use, now: number) =>
+	weekOf < weekAt(hourAt(now)) &&
+	(weeks > 0 || hourAt(now) - since >= FIRST_WEEK_HOURS);
+
+/** Blends the past week into the usual one and forgets it. */
+export function endWeek(use: Use, now: number) {
+	const weekOf = weekAt(hourAt(now));
+	// Weeks nobody counted were weeks without anybody. A first one may have gone on into the next.
+	const passed = use.weeks ? Math.min(WEEKS, weekOf - use.weekOf) : 1;
+	for (let week = 0; week < passed; week++) {
+		use.weeks = Math.min(WEEKS, use.weeks + 1);
+		use.usual = use.usual.map((percent, place) =>
+			Math.round(
+				percent +
+					((week === 0 && use.week.includes(place) ? 100 : 0) - percent) /
+						use.weeks,
+			),
+		);
+	}
+	use.week = [];
+	use.weekOf = weekOf;
 }
 
-const sum = (numbers: readonly number[]) =>
-	numbers.reduce((all, one) => all + one, 0);
+/** Somebody used the project in these hours. Answers how many of them are news. */
+export function note(use: Use, hours: readonly number[]) {
+	const news = [...new Set(hours)].filter((hour) => hour > use.last);
+	if (!news.length) return 0;
+	use.last = Math.max(...news);
+	use.week = [...new Set([...use.week, ...news.map(placeOf)])];
+	return news.length;
+}
 
-/** How likely somebody is around, from 0 to 1, for each hour of the week. */
-function chances({ running, around }: Rhythm) {
-	const daily = Array.from({ length: DAY_HOURS }, (_, hour) => {
-		const same = (counts: readonly number[]) =>
-			sum(counts.filter((_count, index) => index % DAY_HOURS === hour));
-		return same(around) / Math.max(1, same(running));
-	});
-	return running.map(
-		(count, hour) =>
-			(around[hour]! + OTHER_DAYS * daily[hour % DAY_HOURS]!) /
-			(count + OTHER_DAYS),
+/** A project that is new here may have weeks behind it already. `known`: how far back the hours say anything. */
+export function lookBack(use: Use, hours: readonly number[], known: number) {
+	const weeks = Math.min(WEEKS, Math.floor((use.since - known) / WEEK_HOURS));
+	if (use.weeks || weeks < 1) return;
+	const first = use.since - weeks * WEEK_HOURS;
+	const count = Array<number>(WEEK_HOURS).fill(0);
+	for (const hour of new Set(hours))
+		if (hour >= first && hour < use.since) count[placeOf(hour)]! += 1;
+	use.weeks = weeks;
+	use.usual = count.map((times) =>
+		Math.min(100, Math.round((times / weeks) * 100)),
 	);
 }
 
-/** The first time from `from` on when somebody usually comes, over a free weekend too. */
-function usual(rhythm: Rhythm, from: number) {
-	if (sum(rhythm.running) < ENOUGH) return from;
-	const all = chances(rhythm);
-	const often = Math.max(...all) / 2;
-	for (let ahead = 0; often && ahead < WEEK_HOURS; ahead++) {
-		const start = new Date(from + ahead * HOUR).setMinutes(0, 0, 0);
-		if (all[hourOf(start)]! >= often) return Math.max(from, start - AHEAD_MS);
+/** Somebody says when they use the project. It counts like some weeks, then what really happens takes over. */
+export function startWith(use: Use, { days, from, to }: Hours) {
+	const long = (to - from + 24) % 24 || 24;
+	use.usual = Array<number>(WEEK_HOURS).fill(0);
+	for (let day = 0; day < 7; day++) {
+		const weekend = day % 6 === 0;
+		if (days !== "everyDay" && weekend !== (days === "weekends")) continue;
+		for (let hour = from; hour < from + long; hour++)
+			use.usual[(day * 24 + hour) % WEEK_HOURS] = 100;
 	}
-	// Nobody came in weeks.
-	return from + WEEK_HOURS * HOUR;
+	use.weeks = WEEKS_SAID;
 }
 
-/** Nothing while it is switched off, or while nobody has read what it said last. */
-export function wakesAt(wake: Wake, rhythm: Rhythm, around: boolean) {
-	const { on, every, woke, seen, said, quiet } = wake;
-	if (!on || said > seen) return;
-	const hours = Math.min(every * 2 ** quiet, Math.max(every, LONGEST_HOURS));
-	const free = Math.max(woke, seen) + hours * HOUR;
-	return around ? free : usual(rhythm, free);
+/** Whether everybody has left for a good while. `free`: it was so until now, so it only ends shortly before they come. */
+export function isFree(
+	{ usual, weeks, last }: Use,
+	free: boolean,
+	now: number,
+) {
+	const gone = hourAt(now) - last;
+	if (gone <= (weeks ? GONE : GONE_UNKNOWN)) return false;
+	if (!weeks) return true;
+	// One week says little about its days, so the same hour on the others counts like another one.
+	const chances = usual.map((percent, place) => {
+		const daily = usual.filter((_other, other) => other % 24 === place % 24);
+		const mean = daily.reduce((all, one) => all + one, 0) / daily.length;
+		return (percent * weeks + mean) / (weeks + 1);
+	});
+	const often = Math.max(USED_HOUR, Math.max(...chances) / 3);
+	const ahead = free ? TO_GO_ON : TO_START;
+	return Array.from({ length: ahead + 1 }, (_, hours) =>
+		placeOf(hourAt(now) + hours),
+	).every((place) => chances[place]! < often);
 }
+
+/** Whether the project was used enough since its last look. Not while people haven't read what it said then. */
+export const isWorthIt = ({ on, unread, used, idle }: Wake) =>
+	on && !unread && used >= Math.min(WORTH * 2 ** idle, WORTH_MOST);

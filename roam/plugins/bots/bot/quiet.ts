@@ -12,7 +12,7 @@ import {
 	type HarnessTool,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { botsPlugin } from "../plugin.ts";
-import { QUIET_NOTE, STAY_QUIET } from "../tool-copy.ts";
+import { QUIET_NOTE, STAY_QUIET, TELL_FIRST } from "../tool-copy.ts";
 
 /** Durable's own `terminate` only counts when every call of the round asks for it, and never from inside a cell. */
 const endsTurn = defineTask<null, { phase: "done" }, AfterToolsDecision>({
@@ -42,6 +42,8 @@ const endsTurn = defineTask<null, { phase: "done" }, AfterToolsDecision>({
  */
 export function quietTurns() {
 	let kept: string | undefined;
+	/** It finished something nobody knows about yet. */
+	let untold = false;
 	const tool: HarnessTool = defineTool({
 		name: "stay_quiet",
 		direct: true,
@@ -50,6 +52,7 @@ export function quietTurns() {
 		parameters: obj({ note: opt(described(str(), QUIET_NOTE)) }),
 		structuredOutputSchema: str(),
 		async execute({ note }) {
+			if (untold) throw new Error(TELL_FIRST);
 			kept = note ?? "";
 			return {
 				output: [{ type: "text", text: "Your turn ends here" }],
@@ -63,11 +66,17 @@ export function quietTurns() {
 				if (isMain(api.conversationId)) kept = undefined;
 				return undefined;
 			},
+			onRunEnd(_end, api) {
+				if (isMain(api.conversationId)) untold = false;
+			},
 			afterTools: (_assistant, _results, api) =>
 				kept === undefined || !isMain(api.conversationId)
 					? undefined
 					: { tasks: [hookTask(endsTurn, null)] },
 		});
 	/** What the turn that just ended quietly left as a note. */
-	return { tool, hooks, task: endsTurn, note: () => kept };
+	const mustTell = () => {
+		untold = true;
+	};
+	return { tool, hooks, task: endsTurn, note: () => kept, mustTell };
 }

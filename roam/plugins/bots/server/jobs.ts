@@ -2,14 +2,29 @@
 // any more it says so and waits for a person. Functions on the stored state, like `state.ts`.
 import { type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { Job, JobChange } from "../contract.ts";
-import { jobTurn, NO_PROGRESS, STOPPED, TIME_IS_UP } from "../tool-copy.ts";
+import {
+	cut,
+	jobTurn,
+	NO_PROGRESS,
+	STOPPED,
+	TIME_IS_UP,
+} from "../tool-copy.ts";
 import type { State } from "./state.ts";
 
 const KEEP_ENDED = 30;
+const NOTE = 3_900;
 const ended = ({ state }: Job) => state === "done" || state === "failed";
 
-/** Puts a job in front of its bot, in its own chat. */
+const mayGoOn = (state: State, { own, bot }: Job) =>
+	!own || state.free.includes(bot);
+
+/** Puts a job in front of its bot, in its own chat. Its own ideas wait until people have left. */
 function push(state: State, job: Job, why: string) {
+	if (!mayGoOn(state, job)) {
+		job.note = cut(`${why}\n\n${job.note}`, NOTE);
+		return;
+	}
+	if (job.own) state.own.push(job.bot);
 	state.outgoing.push({
 		id: uuidv7(),
 		bot: job.bot,
@@ -64,6 +79,7 @@ export function take(
 		from: state.work.find((work) => work.bot === bot)?.chat ?? null,
 		question: "",
 		request: "",
+		own: state.own.includes(bot),
 		made: now,
 		at: now,
 		run: 0,
@@ -85,6 +101,8 @@ export function change(
 	const job = find(state, bot, id);
 	if (!job) return;
 	const before = { ...job };
+	// Somebody told it to go on, so it doesn't wait for the evening.
+	if (next.state === "working" && !state.own.includes(bot)) job.own = false;
 	const moved = next.state !== undefined && next.state !== job.state;
 	Object.assign(job, {
 		// What it said belonged to the state it left.
@@ -118,6 +136,7 @@ export function turnEnded(
 	},
 	now: number,
 ) {
+	state.own = state.own.filter((item) => item !== bot);
 	const open = state.jobs.filter(
 		(job) => job.bot === bot && job.state === "working",
 	);
@@ -137,7 +156,10 @@ export function turnEnded(
 function next(state: State, bot: SessionId, moved: boolean, now: number) {
 	if (state.outgoing.some((item) => item.bot === bot && item.toBot)) return;
 	const [job] = state.jobs
-		.filter((item) => item.bot === bot && item.state === "working")
+		.filter(
+			(item) =>
+				item.bot === bot && item.state === "working" && mayGoOn(state, item),
+		)
 		.toSorted((a, b) => a.at - b.at);
 	if (!job) return;
 	job.idle = moved ? 0 : job.idle + 1;
@@ -151,6 +173,18 @@ function next(state: State, bot: SessionId, moved: boolean, now: number) {
 /** Nobody works on it although it says so, such as after a crash at the wrong moment. */
 export const pickUp = (state: State, bot: SessionId, now: number) =>
 	next(state, bot, true, now);
+
+/** Who may work on their own ideas now. Those who just got the time go on where they stopped. */
+export function setFree(state: State, free: readonly SessionId[], now: number) {
+	const fresh = free.filter((bot) => !state.free.includes(bot));
+	state.free = [...free];
+	for (const bot of fresh)
+		if (
+			!state.own.includes(bot) &&
+			!state.work.some((work) => work.bot === bot)
+		)
+			next(state, bot, true, now);
+}
 
 export function wakeUp(state: State, now: number) {
 	for (const job of state.jobs)

@@ -78,6 +78,10 @@ export const State = obj({
 	work: arr(obj({ bot: SessionId, chat: SessionId, request: str() })),
 	outgoing: arr(Outgoing),
 	jobs: arr(Job),
+	/** Bots whose people have left, so they may work on their own ideas. */
+	free: arr(SessionId),
+	/** Bots busy with one of those right now. */
+	own: arr(SessionId),
 });
 export type State = Static<typeof State>;
 export const nobody = (): State => ({
@@ -86,10 +90,12 @@ export const nobody = (): State => ({
 	work: [],
 	outgoing: [],
 	jobs: [],
+	free: [],
+	own: [],
 });
-/** Version 1 woke the chat's agent for everything a bot said. Version 2 had no jobs, version 3 slept until called. */
+/** Version 1 woke the chat's agent for everything a bot said. Version 2 had no jobs, version 3 slept until called, version 4 worked at any time. */
 export function upgrade(old: unknown): State {
-	const { follows, outgoing, jobs, ...rest } = old as State;
+	const { follows, outgoing, jobs, free, own, ...rest } = old as State;
 	return {
 		...rest,
 		follows: follows.map((row) => ({ ...row, wanted: row.wanted ?? false })),
@@ -99,7 +105,9 @@ export function upgrade(old: unknown): State {
 			job: item.job ?? null,
 			woke: item.woke ?? false,
 		})),
-		jobs: jobs ?? [],
+		jobs: (jobs ?? []).map((job) => ({ ...job, own: job.own ?? false })),
+		free: free ?? [],
+		own: own ?? [],
 	};
 }
 
@@ -244,6 +252,7 @@ export function answered(
 }
 
 export function wakeBot(state: State, bot: SessionId) {
+	state.own.push(bot);
 	state.outgoing.push({
 		id: uuidv7(),
 		bot,
@@ -287,6 +296,8 @@ export function forgetBot(state: State, session: SessionId) {
 	state.work = state.work.filter(others);
 	state.outgoing = state.outgoing.filter(others);
 	state.jobs = state.jobs.filter(others);
+	state.free = state.free.filter((bot) => bot !== session);
+	state.own = state.own.filter((bot) => bot !== session);
 }
 
 export function forgetSession(state: State, session: SessionId) {

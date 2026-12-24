@@ -30,8 +30,8 @@ const over = (call: Call) => ({
 			async (ctx) => (await ctx.get(Hub, {})).answered(answer, ctx),
 			context,
 		),
-	watched: (context: Context) =>
-		call(async (ctx) => (await ctx.get(Hub, {})).watched({}, ctx), context),
+	people: (context: Context) =>
+		call(async (ctx) => (await ctx.get(Hub, {})).people({}, ctx), context),
 	read: (from: { chat?: string; before?: number }, context: Context) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).read(from, ctx), context),
 	jobs: (context: Context) =>

@@ -42,6 +42,8 @@ export function resting(
 	settings: () => Rest | undefined,
 	/** The note of a turn that ended without an answer. */
 	quietNote: () => string | undefined,
+	/** Whether people use the project right now. */
+	around: (context: Context) => Promise<boolean>,
 ) {
 	async function begin(
 		{ answer, reason, at }: Plan,
@@ -56,8 +58,9 @@ export function resting(
 			const last = await own.commit((tx) => tx.latestEntryId(own.id), context);
 			if (last !== answer || now > at + LATE_MS) return;
 		}
-		const away =
-			reason === "quiet" && set.away ? set.prompt.trim() || AWAY : "";
+		// Only the note then. Everything else would get in their way.
+		const alone = reason === "quiet" && set.away && !(await around(context));
+		const away = alone ? set.prompt.trim() || AWAY : "";
 		try {
 			await own.submit(
 				{

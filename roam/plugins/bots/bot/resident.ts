@@ -33,6 +33,7 @@ import {
 	OWN_NAME,
 	rules,
 	standing,
+	STEP_ASIDE,
 	UNWATCHED,
 	WATCHED,
 	WATCHED_AGAIN,
@@ -77,13 +78,12 @@ export const residentSections = (use: Use) => [
 	// Read before every request, so it notices in the middle of its work that somebody left or came back.
 	section("who_is_looking", async ({ shown }, context) => {
 		const before = shownText(shown, "who_is_looking");
-		const watched = await turnHub.watched(context).catch(() => null);
+		const people = await turnHub.people(context).catch(() => null);
 		// Busy for another chat, where nobody sees more than its answer.
-		if (watched === null) return before;
-		if (!watched) return UNWATCHED;
-		return before === UNWATCHED || before === WATCHED_AGAIN
-			? WATCHED_AGAIN
-			: WATCHED;
+		if (!people) return before;
+		if (!people.watching)
+			return people.own && people.around ? STEP_ASIDE : UNWATCHED;
+		return before === undefined || before === WATCHED ? WATCHED : WATCHED_AGAIN;
 	}),
 ];
 

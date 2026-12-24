@@ -55,15 +55,20 @@ const Profile = obj({
 	rules: Rules,
 });
 const Resident = botsPlugin.thingValue(BotKind, "profile", {
-	version: 4,
-	// Version 1 had no quiet time, version 2 no rules, version 3 slept until called.
+	version: 6,
+	// Version 1 had no quiet time, version 2 no rules, version 3 slept until called, versions 4 and 5 had no hours to start with.
 	migrate: (old) => {
 		const {
 			rest,
 			rules = "",
 			...others
 		} = old as Omit<Static<typeof Profile>, "rules"> & { rules?: string };
-		return { ...others, rules, rest: { ...REST, ...rest } };
+		const { freshAt, away, prompt, wakes, hours } = { ...REST, ...rest };
+		return {
+			...others,
+			rules,
+			rest: { freshAt, away, prompt, wakes, hours },
+		};
 	},
 	schema: Profile,
 	empty: {
@@ -187,12 +192,15 @@ export function serveResidents(host: RoamFacetHost) {
 					return null;
 				},
 				setRest: async (rest, ctx) => {
+					const before = resident.value.value.rest.hours;
 					await resident.update((value) => ({ ...value, rest }), ctx);
+					const { session } = resident.value.value;
+					if (JSON.stringify(before) !== JSON.stringify(rest.hours))
+						await wakes.startWith({ bot: session, hours: rest.hours }, ctx);
 					await wakes.set(
 						{
-							bot: resident.value.value.session,
+							bot: session,
 							on: rest.wakes,
-							every: rest.every,
 						},
 						ctx,
 					);

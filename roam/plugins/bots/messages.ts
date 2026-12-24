@@ -30,21 +30,14 @@ export const messages = botsPlugin.messages({
 		rest: "When it’s quiet",
 		restNote:
 			"After about two hours without anybody needing it, the bot writes itself a note and starts fresh, so the next chat doesn’t pay for all of today again.",
-		away: "While you’re away",
+		away: "Tidies up first",
 		awayNote:
-			"It also uses that time to tidy its pages and look into loose ends. Counts towards your usage.",
+			"Its pages, decisions and loose ends, when nobody is using the project. Counts towards your usage.",
 		awayPrompt: "What it does then",
 		awayPromptNote:
 			"What matters and what it may do without you. A bot for your budget needs other rules than one for a live app. Empty: the text above.",
-		wakesUp: "Wakes up by itself",
-		every: "At most",
-		everyHours: (hours: number) =>
-			hours === 24
-				? "once a day"
-				: hours === 48
-					? "every two days"
-					: `every ${hours} hours`,
-		wokeUp: "Woke up by itself",
+		wakesUp: "Works by itself once you’ve left",
+		wokeUp: "Everybody has left, so it looks for something to do",
 		freshAt: "Starts fresh at",
 		freshAtNote:
 			"In tokens. Then it writes the note right after the reply, quiet or not. Lower costs less.",
@@ -60,6 +53,14 @@ export const messages = botsPlugin.messages({
 		stateSleeping: "Sleeping",
 		over: "Ended",
 		couldNot: "Couldn’t",
+		usuallyHere: "You’re usually here",
+		findsOut: "It finds out",
+		weekdays: "Weekdays",
+		weekends: "Weekends",
+		everyDay: "Every day",
+		hereFrom: "From",
+		hereTo: "To",
+		onceLeft: "goes on once you’ve left",
 		wakes: (at: string) => `wakes ${at}`,
 		answerInInbox: "Answer in the Inbox, or in its chat.",
 		cancel: "Cancel",

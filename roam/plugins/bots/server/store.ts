@@ -38,7 +38,7 @@ const LONGEST_TIMER = 2 ** 31 - 1;
 const ALL = "all";
 
 const Stored = botsPlugin.document("chats", {
-	version: 4,
+	version: 5,
 	migrate: upgrade,
 	keyed: true,
 	persist: true,
@@ -100,6 +100,7 @@ export const BotStore = botsPlugin.local("store", {
 		cancelJob: method(obj({ id: str() }), nul()),
 		/** The bot gets a turn of its own. */
 		wake: method(obj({ bot: SessionId }), nul()),
+		setFree: method(obj({ bots: arr(SessionId) }), nul()),
 	},
 });
 
@@ -281,6 +282,8 @@ export function serveStore(host: RoamFacetHost) {
 				change((draft) => jobs.answer(draft, question, text, Date.now()), ctx),
 			cancelJob: ({ id }, ctx) =>
 				change((draft) => jobs.cancel(draft, id), ctx),
+			setFree: ({ bots }, ctx) =>
+				change((draft) => jobs.setFree(draft, bots, Date.now()), ctx),
 			wake: ({ bot }, ctx) => change((draft) => wakeBot(draft, bot), ctx),
 		};
 	});
