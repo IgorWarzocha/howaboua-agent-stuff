@@ -13,9 +13,9 @@ import {
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { Job, JobChange, Line, Tag } from "../contract.ts";
+import { Idea, Job, JobChange, Line, May, Tag } from "../contract.ts";
 import { botsPlugin, type RoamContext, type RoamFacetHost } from "../plugin.ts";
-import { AGENT, NO_JOB } from "../tool-copy.ts";
+import { NO_IDEAS, NO_JOB, ONE_IDEA } from "../tool-copy.ts";
 import { deliver, isWorking, stop } from "./deliver.ts";
 import * as jobs from "./jobs.ts";
 import {
@@ -23,6 +23,7 @@ import {
 	forgetBot,
 	forgetSession,
 	heard,
+	isTaken,
 	leave,
 	nobody,
 	State,
@@ -38,7 +39,7 @@ const LONGEST_TIMER = 2 ** 31 - 1;
 const ALL = "all";
 
 const Stored = botsPlugin.document("chats", {
-	version: 5,
+	version: 6,
 	migrate: upgrade,
 	keyed: true,
 	persist: true,
@@ -61,6 +62,7 @@ export const BotStore = botsPlugin.local("store", {
 				thing: str(),
 				about: str(),
 				face: str(),
+				may: May,
 			}),
 			nul(),
 		),
@@ -98,6 +100,11 @@ export const BotStore = botsPlugin.local("store", {
 		askedJob: method(obj({ question: str(), request: str() }), nul()),
 		answerJob: method(obj({ question: str(), text: str() }), nul()),
 		cancelJob: method(obj({ id: str() }), nul()),
+		suggest: method(Idea, nul()),
+		/** Its chat is there. */
+		homeOf: method(obj({ id: str(), home: SessionId }), nul()),
+		/** Somebody decided. */
+		forgetIdea: method(obj({ id: str() }), nul()),
 		/** The bot gets a turn of its own. */
 		wake: method(obj({ bot: SessionId }), nul()),
 		setFree: method(obj({ bots: arr(SessionId) }), nul()),
@@ -225,14 +232,7 @@ export function serveStore(host: RoamFacetHost) {
 			known: state,
 			setBot: (bot, ctx) =>
 				change((draft) => {
-					const same = (name: string) =>
-						!!name && name.toLowerCase() === bot.name.toLowerCase();
-					if (
-						same(AGENT) ||
-						draft.bots.some(
-							({ session, name }) => session !== bot.session && same(name),
-						)
-					)
+					if (isTaken(draft, bot.name, bot.session))
 						throw invalid("args", `Somebody else is called ${bot.name}`);
 					const old = draft.bots.find(({ session }) => session === bot.session);
 					if (old) Object.assign(old, bot);
@@ -282,6 +282,25 @@ export function serveStore(host: RoamFacetHost) {
 				change((draft) => jobs.answer(draft, question, text, Date.now()), ctx),
 			cancelJob: ({ id }, ctx) =>
 				change((draft) => jobs.cancel(draft, id), ctx),
+			suggest: (idea, ctx) =>
+				change((draft) => {
+					const by = draft.bots.find(({ session }) => session === idea.bot);
+					if (!by?.may.ideas) throw invalid("args", NO_IDEAS);
+					if (draft.ideas.some(({ bot }) => bot === idea.bot))
+						throw invalid("args", ONE_IDEA);
+					if (isTaken(draft, idea.name))
+						throw invalid("args", `Somebody is called ${idea.name} already`);
+					draft.ideas.push(idea);
+				}, ctx),
+			homeOf: ({ id, home }, ctx) =>
+				change((draft) => {
+					const idea = draft.ideas.find((item) => item.id === id);
+					if (idea) idea.home = home;
+				}, ctx),
+			forgetIdea: ({ id }, ctx) =>
+				change((draft) => {
+					draft.ideas = draft.ideas.filter((idea) => idea.id !== id);
+				}, ctx),
 			setFree: ({ bots }, ctx) =>
 				change((draft) => jobs.setFree(draft, bots, Date.now()), ctx),
 			wake: ({ bot }, ctx) => change((draft) => wakeBot(draft, bot), ctx),

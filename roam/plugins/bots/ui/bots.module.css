@@ -6,6 +6,10 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+.emoji {
+	font-size: 1.25em;
+}
+
 .notice {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);

@@ -17,10 +17,13 @@ import {
 import {
 	BotKind,
 	BotPost,
+	BotReaction,
 	FromChat,
 	JobTurn,
+	NewBot,
 	Question,
 	RestTime,
+	Told,
 	WakeUp,
 	Welcome,
 } from "./contract.ts";
@@ -31,7 +34,8 @@ import { FromChatNews } from "./ui/from-chat.tsx";
 import { JobsPane } from "./ui/jobs.tsx";
 import { mentionBots } from "./ui/mentions.tsx";
 import { Notice } from "./ui/notice.tsx";
-import { Post } from "./ui/post.tsx";
+import { IdeaForm, IdeaTitle } from "./ui/idea.tsx";
+import { Post, Reaction } from "./ui/post.tsx";
 import { QuestionForm, QuestionTitle } from "./ui/question.tsx";
 import { BotSettings, MakeBot } from "./ui/settings.tsx";
 import { WatchedChat } from "./ui/watching.tsx";
@@ -73,7 +77,20 @@ export default defineFacet((_host, self) => {
 		icon: SmartToyIcon,
 		description: QuestionTitle,
 	});
+	requestForm(self, NewBot, IdeaForm, {
+		title: messages.message("newBot"),
+		icon: SmartToyIcon,
+		description: IdeaTitle,
+	});
+	entryRenderer(self, Told, function Heard({ entry }) {
+		const { t } = useMessages(messages);
+		const { line, name } = entry.data;
+		return (
+			<Notice line={t(line === "made" ? "ideaMade" : "ideaDeclined", name)} />
+		);
+	});
 	entryRenderer(self, BotPost, ({ entry }) => <Post {...entry.data} />);
+	entryRenderer(self, BotReaction, ({ entry }) => <Reaction {...entry.data} />);
 	composerPart(self, {
 		slot: "below",
 		part: botsPlugin.id("following"),

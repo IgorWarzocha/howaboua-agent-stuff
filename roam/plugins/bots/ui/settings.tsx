@@ -23,6 +23,7 @@ import { type BotKind, FACE_SIZE, PAGES } from "../contract.ts";
 import { messages } from "../messages.ts";
 import styles from "./bots.module.css";
 import { Face } from "./face.tsx";
+import { MaySettings } from "./may.tsx";
 import { RestSettings } from "./rest.tsx";
 import { RulesSettings } from "./rules.tsx";
 
@@ -87,6 +88,7 @@ export function BotSettings({
 	const pages = useWatch(configure?.pages);
 	const rest = useWatch(configure?.rest);
 	const rules = useWatch(configure?.rules);
+	const may = useWatch(configure?.may);
 	const action = useAction(configure);
 	const [draft, setDraft] = useState<{ handle?: string; about?: string }>({});
 	const picker = useRef<HTMLInputElement>(null);
@@ -97,6 +99,7 @@ export function BotSettings({
 		face === undefined ||
 		!rest ||
 		rules === undefined ||
+		!may ||
 		!pages
 	)
 		return null;
@@ -174,9 +177,18 @@ export function BotSettings({
 								)
 				}
 			/>
+			<MaySettings
+				may={may}
+				save={
+					readOnly
+						? undefined
+						: (next) =>
+								void action.run(async (ctx) => configure.setMay(next, ctx))
+				}
+			/>
 			<RowHeading>{t("pages")}</RowHeading>
 			<RowList>
-				{PAGES.map((page) => (
+				{PAGES.filter((page) => pages[page]).map((page) => (
 					<ActionRow
 						Icon={DescriptionIcon}
 						href={links.href({ kind: "thing", workspace, thing: pages[page] })}

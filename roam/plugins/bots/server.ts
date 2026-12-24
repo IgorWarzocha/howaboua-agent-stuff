@@ -8,6 +8,7 @@ import {
 	type Reference,
 	type SessionId,
 	untilAborted,
+	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import {
 	ServerRuntime,
@@ -21,11 +22,14 @@ import {
 	Following,
 	Hub,
 	JobsPage,
+	NewBot,
 	Question,
 	Taggable,
 } from "./contract.ts";
 import { keyOf, mayWrite, personMay, reachable } from "./server/access.ts";
+import { followIdeas } from "./server/ideas.ts";
 import { followQuestions } from "./server/questions.ts";
+import { talking } from "./server/state.ts";
 import { visibleTo } from "./server/visible.ts";
 import type { RoamContext } from "./plugin.ts";
 import { describe, linkTo } from "./server/deliver.ts";
@@ -45,11 +49,12 @@ const noChat = () =>
 	);
 
 export default defineFacet((host, self) => {
-	serveRequestTypes(self, [Question]);
+	serveRequestTypes(self, [Question, NewBot]);
 	serveWatched(host);
 	serveStore(host);
 	serveWakes(host);
 	followQuestions(host);
+	followIdeas(host);
 	self.contribute(SessionRemoved, async (session: SessionId, ctx) => {
 		await (await ctx.get(BotStore, {})).forgetSession({ session }, ctx);
 	});
@@ -70,7 +75,7 @@ export default defineFacet((host, self) => {
 					bots: await runtime.value.host.root(
 						(root) =>
 							reachable(
-								store.known.value.bots,
+								talking(store.known.value, session),
 								session,
 								new Set(followers().map(({ bot }) => bot)),
 								root,
@@ -157,6 +162,11 @@ export default defineFacet((host, self) => {
 						].join("\n\n");
 					}, ctx);
 				},
+				suggest: (idea, ctx) =>
+					store.suggest(
+						{ ...idea, id: uuidv7(), bot: session, home: null },
+						ctx,
+					),
 				leave: async ({ chat }, ctx) => {
 					const found = store.known.value.follows.find(
 						(row) => row.bot === session && row.chat === chat,

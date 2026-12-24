@@ -26,6 +26,8 @@ import {
 	BotKind,
 	BotName,
 	Face,
+	MAY,
+	May,
 	PAGES,
 	REST,
 	Rest,
@@ -34,7 +36,7 @@ import {
 } from "../contract.ts";
 import { botsPlugin, type RoamFacetHost } from "../plugin.ts";
 import { FIRST_SKILLS } from "../skills/first.ts";
-import { DECISIONS, hello, ME, PEOPLE } from "../tool-copy.ts";
+import { CURIOUS, DECISIONS, hello, ME, PEOPLE } from "../tool-copy.ts";
 import { BotStore } from "./store.ts";
 import { Wakes } from "./wakes.ts";
 
@@ -42,6 +44,7 @@ const START = {
 	me: { name: "Me", markdown: ME },
 	people: { name: "People", markdown: PEOPLE },
 	decisions: { name: "Decisions", markdown: DECISIONS },
+	curious: { name: "Curious", markdown: CURIOUS },
 } as const;
 const NO_PAGE = "" as DocumentId;
 
@@ -50,22 +53,31 @@ const Profile = obj({
 	handle: BotName,
 	about: About,
 	face: Face,
-	pages: obj({ me: DocumentId, people: DocumentId, decisions: DocumentId }),
+	pages: obj({
+		me: DocumentId,
+		people: DocumentId,
+		decisions: DocumentId,
+		curious: DocumentId,
+	}),
 	rest: Rest,
 	rules: Rules,
+	may: May,
 });
 const Resident = botsPlugin.thingValue(BotKind, "profile", {
-	version: 6,
-	// Version 1 had no quiet time, version 2 no rules, version 3 slept until called, versions 4 and 5 had no hours to start with.
+	version: 7,
+	// Version 1 had no quiet time, version 2 no rules, version 3 slept until called, versions 4 and 5 had no hours to start with, version 6 wasn't curious and had no switches.
 	migrate: (old) => {
 		const {
 			rest,
+			pages,
 			rules = "",
 			...others
 		} = old as Omit<Static<typeof Profile>, "rules"> & { rules?: string };
 		const { freshAt, away, prompt, wakes, hours } = { ...REST, ...rest };
 		return {
 			...others,
+			may: others.may ?? MAY,
+			pages: { ...pages, curious: pages.curious ?? NO_PAGE },
 			rules,
 			rest: { freshAt, away, prompt, wakes, hours },
 		};
@@ -76,9 +88,15 @@ const Resident = botsPlugin.thingValue(BotKind, "profile", {
 		handle: "",
 		about: "",
 		face: "",
-		pages: { me: NO_PAGE, people: NO_PAGE, decisions: NO_PAGE },
+		pages: {
+			me: NO_PAGE,
+			people: NO_PAGE,
+			decisions: NO_PAGE,
+			curious: NO_PAGE,
+		},
 		rest: REST,
 		rules: "",
+		may: MAY,
 	},
 });
 
@@ -89,7 +107,8 @@ const pageKey = (thing: string, page: string) =>
 export function serveResidents(host: RoamFacetHost) {
 	thingServer(host, BotKind, {
 		values: [Resident],
-		making: async ({ thing, workspace, input: { handle } }, ctx) => {
+		making: async ({ thing, workspace, input }, ctx) => {
+			const { handle, about = "" } = input;
 			const held = await ctx.get(Workspace, { workspace });
 			const { kind } = await until(held.info, () => true, ctx);
 			if (kind !== SessionWorkspace.name)
@@ -98,10 +117,10 @@ export function serveResidents(host: RoamFacetHost) {
 			const pi = await (await ctx.get(Things, {})).pi({}, ctx);
 			const page = (name: string) =>
 				thingIdFor(pi, DocumentKind, pageKey(thing, name));
-			const bot = { session, about: "", face: "" };
+			const bot = { session, about, face: "" };
 			await (
 				await ctx.get(BotStore, {})
-			).setBot({ ...bot, name: handle, thing }, ctx);
+			).setBot({ ...bot, name: handle, thing, may: MAY }, ctx);
 			await Resident.start(
 				thing,
 				{
@@ -111,14 +130,16 @@ export function serveResidents(host: RoamFacetHost) {
 						me: page("me"),
 						people: page("people"),
 						decisions: page("decisions"),
+						curious: page("curious"),
 					},
 					rest: REST,
 					rules: "",
+					may: MAY,
 				},
 				ctx,
 			);
 		},
-		made: async ({ thing, workspace, input: { handle }, by }, ctx) => {
+		made: async ({ thing, workspace, input, by }, ctx) => {
 			const things = await ctx.get(Things, {});
 			for (const page of PAGES) {
 				const { name, markdown } = START[page];
@@ -152,7 +173,7 @@ export function serveResidents(host: RoamFacetHost) {
 			const control = await ctx.get(SessionControl, { session });
 			await control.send(
 				{
-					text: hello(handle),
+					text: hello(input.handle, input.idea),
 					author: { kind: "plugin", plugin: botsPlugin.name, name: "Bots" },
 					entry: { kind: Welcome.kind, data: {} },
 					requestId: `${botsPlugin.id("hello")}:${thing}`,
@@ -175,15 +196,25 @@ export function serveResidents(host: RoamFacetHost) {
 				pages: () => self.derive([resident.value], ([value]) => value.pages),
 				rest: () => self.derive([resident.value], ([value]) => value.rest),
 				introduce: async (change, ctx) => {
-					const { session, handle, about, face } = {
+					const { session, handle, about, face, may } = {
 						...resident.value.value,
 						...change,
 					};
 					await store.setBot(
-						{ session, name: handle, about, face, thing },
+						{ session, name: handle, about, face, thing, may },
 						ctx,
 					);
 					await resident.update((value) => ({ ...value, ...change }), ctx);
+					return null;
+				},
+				may: () => self.derive([resident.value], ([value]) => value.may),
+				setMay: async (may, ctx) => {
+					const { session, handle, about, face } = resident.value.value;
+					await store.setBot(
+						{ session, name: handle, about, face, thing, may },
+						ctx,
+					);
+					await resident.update((value) => ({ ...value, may }), ctx);
 					return null;
 				},
 				rules: () => self.derive([resident.value], ([value]) => value.rules),

@@ -8,11 +8,13 @@ import {
 	reportError,
 	type SessionId,
 	sleep,
+	type Static,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import {
 	conversationId,
 	conversationKey,
+	type ModelChoice,
 } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type ConversationId,
@@ -37,6 +39,7 @@ import {
 	introduceTool,
 	keepsItsName,
 	nameHome,
+	readPageWith,
 	residentSections,
 	usable,
 	withoutIntroduction,
@@ -46,15 +49,16 @@ import { jobsTool, keepsGoing } from "./bot/jobs.ts";
 import { quietTurns } from "./bot/quiet.ts";
 import { resting } from "./bot/rest.ts";
 import { skillsSection } from "./bot/skills.ts";
-import { botTools } from "./bot/tools.ts";
-import { startTurn } from "./bot/turn.ts";
+import { botTools, suggestTool } from "./bot/tools.ts";
+import { startTurn, tell } from "./bot/turn.ts";
 import { listen } from "./chat/listen.ts";
 import { page } from "./chat/pages.ts";
 import { post } from "./chat/post.ts";
 import { BotKind, BotMention, ChatWorker, type Rest } from "./contract.ts";
 import { hubIn, turnHub } from "./hub.ts";
-import { botsPlugin } from "./plugin.ts";
+import { botsPlugin, type RoamContext } from "./plugin.ts";
 import { around, DESCRIPTION, TAGGED } from "./tool-copy.ts";
+import { VoicePersonas } from "./voice.ts";
 
 const OPENS_WITHIN_S = 15;
 
@@ -67,6 +71,7 @@ export default defineFacet((host, self) => {
 	let rest: (() => Rest) | undefined;
 	let home: { name: string; here: SessionObjects["here"] } | undefined;
 	let named = () => {};
+	let about = async (_ctx: RoamContext) => "";
 	const failed = (error: unknown) => reportError("bots", error);
 	const conversation = async (id: number | undefined, context: Context) =>
 		id !== undefined && id === main
@@ -114,6 +119,26 @@ export default defineFacet((host, self) => {
 		}),
 	]);
 
+	contribute(host, botsPlugin.id("phone"), (part) => {
+		let live: RoamContext | undefined;
+		part.onLive(async (ctx) => {
+			live = ctx;
+			try {
+				await untilAborted(ctx);
+			} finally {
+				live = undefined;
+			}
+		});
+		// A call isn't a turn, so it reads the page beside them.
+		part.contribute(
+			VoicePersonas,
+			() =>
+				home && {
+					name: home.name,
+					about: async () => (live ? about(live) : ""),
+				},
+		);
+	});
 	contribute(host, botsPlugin.id("listening"), (part) => {
 		const harness = part.registry(SessionHarness);
 		const settings = part.registry(SessionSettings);
@@ -186,11 +211,28 @@ export default defineFacet((host, self) => {
 			return {
 				page: async ({ before }, ctx) =>
 					page((await chat(ctx)).own, before, ctx),
+				async model(_args, ctx) {
+					const { model, thinkingLevel } = await (
+						await chat(ctx)
+					).own.agent(ctx);
+					return model
+						? ({
+								provider: model.provider,
+								model: model.modelId,
+								thinking: thinkingLevel ?? "off",
+								// Durable names them as plain text.
+							} as Static<typeof ModelChoice>)
+						: null;
+				},
 				async folder(_args, ctx) {
 					const { open } = await chat(ctx);
 					const at = await open.location(conversationKey(main!), ctx);
 					const env = at && (await open.env(at, ctx));
 					return env ? folderUse(env, ctx) : { times: [], known: Date.now() };
+				},
+				async tell(turn, ctx) {
+					await tell((await chat(ctx)).own, turn, ctx);
+					return null;
 				},
 				async turn(turn, ctx) {
 					await startTurn((await chat(ctx)).own, turn, ctx);
@@ -211,6 +253,7 @@ export default defineFacet((host, self) => {
 		},
 	);
 
+	const suggest = suggestTool(turnHub);
 	const tools = [
 		quiet.tool,
 		jobsTool(turnHub, quiet.mustTell),
@@ -221,14 +264,19 @@ export default defineFacet((host, self) => {
 		const use = own && usable(own);
 		rest = use && (() => use.rest.value);
 		home = use && { name: use.handle.value, here };
+		about = async (ctx) => (use ? readPageWith(use.pages.value.me, ctx) : "");
 		named();
 		if (!use) return {};
 		return {
 			description: DESCRIPTION,
-			tools: [introduceTool(use, () => images!), ...tools],
+			tools: [
+				introduceTool(use, () => images!),
+				...tools,
+				...(use.may.value.ideas ? [suggest] : []),
+			],
 			prompt: [...residentSections(use), skillsSection(() => session)],
 			hooks: [withoutIntroduction, keepsItsName],
-			again: againWhen([use.handle, use.rules], (text) => text),
+			again: againWhen([use.handle, use.rules, use.may], JSON.stringify),
 		};
 	});
 });

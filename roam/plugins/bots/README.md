@@ -20,6 +20,8 @@ Pages in its chat, which you can open under **+** or from its settings, edit and
 - **People:** who's who and how they like to work.
 - **Decisions:** what was decided, why, when and in which chat. It notes them wherever it reads along. Ask it weeks later why something is the way it is, and it tells you when a chat goes against what you decided.
 
+- **Curious:** what keeps pulling it without anybody asking. When there's nothing else to do at night, it may take one small step after one of these.
+
 - **Skills:** documents named "Skill: …". It starts with three: running a job, showing its work and learning. When you correct it or something took several tries, it improves them or writes a new one.
 
 ## Give it a job
@@ -38,6 +40,16 @@ In its settings you can write what it may do alone, what it must ask about first
 
 Rules are instructions, not a lock. For limits it can't get around, use [Guardian](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/guardian).
 
+## What it may do
+
+Everything is on at first, and the bot does it when it finds it useful. In its settings you can switch off:
+
+- **Talk with other agents:** off, no agent hears from it and only people can tag it. It still reads what they say in chats it's in.
+- **Suggest new bots:** when a topic keeps coming back, it can suggest a bot of its own for it. The suggestion waits in your **Inbox**. **Make it** and the new bot is there.
+- **Follow its curiosity:** off, it leaves its Curious page alone at night.
+
+Off is off. The bot can't switch any of this back on, and it won't ask you to.
+
 ## Tag it
 
 Type `@` in any other chat and pick it, next to Pi and the people.
@@ -45,6 +57,7 @@ Type `@` in any other chat and pick it, next to Pi and the people.
 - It gets your message and the exchange just before it. If it needs more, it looks further back by itself.
 - From then on it **reads along**. It hears what people and the agent say there, each thing once, whoever tags it how often.
 - It answers in the chat when it has something to add, and stays quiet otherwise.
+- Sometimes a nod is enough. Then it just reacts with an emoji.
 - Tag several and they hear each other too. They ask each other things, disagree and stop by themselves.
 - The chat's own agent, Pi, reads along as well. It only speaks up when a bot writes `@Pi`, or when it asked the bot something itself by writing `@name`.
 
@@ -67,6 +80,10 @@ All it keeps is one picture of a usual week per project, blended with each new w
 It writes no summaries unless you ask for one. Tell it if you want one in the morning. **Works by itself once you've left** in its settings turns all of this off.
 
 It also notices whether you're looking at its chat, in the middle of its work too. While you are, it tells you what it's doing. While you aren't, it works quietly. When you come back, it starts with what you missed. A page counts for ten minutes after you last touched it.
+
+## Call it
+
+With [Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/live-voice) you can call a bot like you call Pi, from its own chat, or with the phone under the message box of any chat it reads along in. You talk to the bot itself: it knows who it is from its **Me** page and has a voice of its own. If you don't like that voice, add Live Voice settings to its chat and pick another.
 
 ## When it's quiet
 

@@ -18,7 +18,7 @@ import {
 	unknown,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
-import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
+import { AgentTools, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { DocumentId } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { messages } from "./messages.ts";
@@ -28,15 +28,18 @@ import { botsPlugin } from "./plugin.ts";
 export const BotName = str({ max: 32, pattern: "^[^\\s@]*$" });
 /** What it is good for, for whoever wonders whom to tag. */
 export const About = str({ max: 80 });
+export const Why = str({ min: 1, max: 1_000 });
 /** A small picture as a data URL, empty for none. */
 export const Face = str({ max: 40_000 });
 export const FACE_SIZE = 96;
 
-export const PAGES = ["me", "people", "decisions"] as const;
+export const PAGES = ["me", "people", "decisions", "curious"] as const;
 const Pages = obj({
 	me: DocumentId,
 	people: DocumentId,
 	decisions: DocumentId,
+	/** What it would like to know or try, asked for by nobody. */
+	curious: DocumentId,
 });
 
 /** When people usually use the project, as a person says it. `to` before `from` is the next day. */
@@ -68,13 +71,25 @@ export const REST: Rest = {
 	hours: null,
 };
 
+/** What a bot may do when it finds it useful. Switched off by a person, it can't, whatever it is told. */
+export const May = obj({
+	/** Agents hear from it, tag it and are woken by it. */
+	agents: bool(),
+	/** Suggest new bots. */
+	ideas: bool(),
+	/** Follow its own curiosity when nobody has work for it. */
+	curious: bool(),
+});
+export type May = Static<typeof May>;
+export const MAY: May = { agents: true, ideas: true, curious: true };
+
 /** What a person allows and forbids. The bot reads it and can't change it. */
 export const Rules = str({ max: 8_000 });
 
 /** Makes the chat it sits in a bot. */
 export const BotKind = botsPlugin.thing("resident", {
 	implements: AgentTools,
-	version: 6,
+	version: 7,
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
@@ -84,6 +99,7 @@ export const BotKind = botsPlugin.thing("resident", {
 		pages: Pages,
 		rest: Rest,
 		rules: Rules,
+		may: May,
 	},
 	methods: {
 		introduce: method(
@@ -92,12 +108,13 @@ export const BotKind = botsPlugin.thing("resident", {
 		),
 		setRest: method(Rest, nul()),
 		setRules: method(obj({ rules: Rules }), nul()),
+		setMay: method(May, nul()),
 	},
 	ticks: {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["handle", "about", "pages", "rest", "rules", "introduce"],
+			gives: ["handle", "about", "pages", "rest", "rules", "may", "introduce"],
 			atLeast: viewer,
 		},
 		configure: {
@@ -110,14 +127,17 @@ export const BotKind = botsPlugin.thing("resident", {
 				"pages",
 				"rest",
 				"rules",
+				"may",
 				"introduce",
+				"setMay",
 				"setRest",
 				"setRules",
 			],
 			atLeast: editor,
 		},
 	},
-	input: obj({ handle: BotName }),
+	/** `idea`: why another bot suggested this one. */
+	input: obj({ handle: BotName, about: opt(About), idea: opt(Why) }),
 });
 
 export const Bot = obj({ session: SessionId, name: str(), about: str() });
@@ -246,6 +266,42 @@ export const Question = botsPlugin.request("question", {
 export const TurnKind = oneOf("person", "chat", "job", "woke", "rest");
 export type TurnKind = Static<typeof TurnKind>;
 
+/** A bot thinks a topic deserves a bot of its own. It is made once somebody says yes. */
+export const Idea = obj({
+	/** Also the key of everything made from it, so a retry makes nothing twice. */
+	id: str(),
+	bot: SessionId,
+	name: BotName,
+	about: About,
+	/** For the person who decides, and for the new bot. */
+	why: Why,
+	/** Its chat, once there is one, so a retry makes no second one. */
+	home: nullable(SessionId),
+});
+export type Idea = Static<typeof Idea>;
+export const NewBot = botsPlugin.request("new-bot", {
+	version: 1,
+	input: obj({ name: BotName, about: About }),
+	answer: obj({}),
+	raisedBy: "agents",
+	answeredBy: { atLeast: editor },
+	title: messages.message("newBot"),
+	describe: ({ name, about }) => `Make a bot called ${name} (${about})`,
+});
+
+/** What became of a suggestion. The bot reads it with its next turn. */
+export const Told = botsPlugin.entry<{
+	line: "made" | "declined";
+	name: string;
+}>("told");
+
+/** A bot had nothing to say but a nod. */
+export const BotReaction = botsPlugin.entry<{
+	bot: SessionId;
+	name: string;
+	emoji: string;
+}>("reaction");
+
 /** What a bot says in somebody else's chat. */
 export const BotPost = botsPlugin.entry<{
 	bot: SessionId;
@@ -289,6 +345,7 @@ export const Hub = botsPlugin.remote("hub", {
 		people: method(obj({}), nullable(People)),
 		read: method(obj({ chat: opt(str()), before: opt(int()) }), str()),
 		leave: method(obj({ chat: str() }), nul()),
+		suggest: method(obj({ name: BotName, about: About, why: Why }), nul()),
 		jobs: method(obj({}), arr(Job)),
 		takeJob: method(obj({ title: str(), note: str() }), Job),
 		/** Answers the job as it was before. */
@@ -354,10 +411,14 @@ export const ChatWorker = botsPlugin.remote("chat-worker", {
 		),
 		/** Says something as a bot. */
 		post: method(Post, nul()),
+		/** What the bot runs on, for one it suggested. */
+		model: method(obj({}), nullable(ModelChoice)),
 		/** When the bot's folder changed, in ms, and how far back that is known. */
 		folder: method(obj({}), obj({ times: arr(int()), known: int() })),
 		/** Puts something in front of the bot that lives here. */
 		turn: method(Turn, nul()),
+		/** The same without a turn. It reads it with its next one. */
+		tell: method(Turn, nul()),
 	},
 });
 

@@ -3,6 +3,7 @@
 import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import type { Conversation } from "@earendil-works/pi-roam/v1/worker";
 import type { Context, JsonValue, Static } from "@earendil-works/pi-roam/v1";
+import { writeOnce } from "../chat/post.ts";
 import type { Turn } from "../contract.ts";
 import { botsPlugin } from "../plugin.ts";
 
@@ -22,6 +23,17 @@ export const turnDraft = ({
 	entry: { kind: entry.kind, data: entry.data as JsonValue },
 	requestId: request,
 });
+
+/** The same without a turn: it is there when the next one comes. */
+export function tell(
+	conversation: Conversation,
+	turn: Static<typeof Turn>,
+	context: Context,
+) {
+	const { content, entry, requestId } = turnDraft(turn);
+	const model = [{ role: "user" as const, content, timestamp: Date.now() }];
+	return writeOnce(conversation, requestId, { ...entry, model }, context);
+}
 
 export const startTurn = (
 	conversation: Conversation,

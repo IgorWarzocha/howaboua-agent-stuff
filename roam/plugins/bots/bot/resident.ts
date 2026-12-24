@@ -53,11 +53,16 @@ const MIME: Record<string, string> = {
 };
 const FACE_BYTES = 36_000;
 
+export async function readPageWith(
+	page: IdOf<typeof DocumentKind>,
+	ctx: RoamContext,
+) {
+	const document = await getThingWith(DocumentKind, page, "read", ctx);
+	return (await document.readText({}, ctx)).markdown;
+}
+/** Inside a turn. */
 const readPage = (page: IdOf<typeof DocumentKind>, context: Context) =>
-	chord(async (ctx) => {
-		const document = await getThingWith(DocumentKind, page, "read", ctx);
-		return (await document.readText({}, ctx)).markdown;
-	}, context);
+	chord((ctx) => readPageWith(page, ctx), context);
 
 /** The first two keep what this window saw first. Changed rules count at once. */
 export const residentSections = (use: Use) => [
@@ -72,9 +77,9 @@ export const residentSections = (use: Use) => [
 		"being_a_bot",
 		({ shown }) =>
 			shownText(shown, "being_a_bot") ??
-			standing(use.handle.value, use.pages.value),
+			standing(use.handle.value, use.pages.value, use.may.value),
 	),
-	section("rules", () => rules(use.rules.value)),
+	section("rules", () => rules(use.rules.value, use.may.value)),
 	// Read before every request, so it notices in the middle of its work that somebody left or came back.
 	section("who_is_looking", async ({ shown }, context) => {
 		const before = shownText(shown, "who_is_looking");

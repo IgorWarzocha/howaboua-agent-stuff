@@ -11,8 +11,14 @@ import {
 	str,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { Job, Line, type Tag } from "../contract.ts";
-import { AGENT, cut, isNothing, namesIn, WAKE } from "../tool-copy.ts";
+import { Idea, Job, Line, MAY, May, type Tag } from "../contract.ts";
+import {
+	AGENT,
+	cut,
+	isNothing,
+	namesIn,
+	wake as wakeText,
+} from "../tool-copy.ts";
 
 const MAX_LINES = 60;
 const MAX_TEXT = 6_000;
@@ -71,6 +77,7 @@ export const State = obj({
 			thing: str(),
 			about: str(),
 			face: str(),
+			may: May,
 		}),
 	),
 	follows: arr(Follow),
@@ -78,6 +85,8 @@ export const State = obj({
 	work: arr(obj({ bot: SessionId, chat: SessionId, request: str() })),
 	outgoing: arr(Outgoing),
 	jobs: arr(Job),
+	/** Bots that bots suggested, until somebody decides. */
+	ideas: arr(Idea),
 	/** Bots whose people have left, so they may work on their own ideas. */
 	free: arr(SessionId),
 	/** Bots busy with one of those right now. */
@@ -90,14 +99,17 @@ export const nobody = (): State => ({
 	work: [],
 	outgoing: [],
 	jobs: [],
+	ideas: [],
 	free: [],
 	own: [],
 });
-/** Version 1 woke the chat's agent for everything a bot said. Version 2 had no jobs, version 3 slept until called, version 4 worked at any time. */
+/** Version 1 woke the chat's agent for everything a bot said. Version 2 had no jobs, version 3 slept until called, version 4 worked at any time, version 5 suggested nobody and had no switches. */
 export function upgrade(old: unknown): State {
-	const { follows, outgoing, jobs, free, own, ...rest } = old as State;
+	const { bots, follows, outgoing, jobs, ideas, free, own, ...rest } =
+		old as State;
 	return {
 		...rest,
+		bots: bots.map((bot) => ({ ...bot, may: bot.may ?? MAY })),
 		follows: follows.map((row) => ({ ...row, wanted: row.wanted ?? false })),
 		outgoing: outgoing.map((item) => ({
 			...item,
@@ -106,10 +118,18 @@ export function upgrade(old: unknown): State {
 			woke: item.woke ?? false,
 		})),
 		jobs: (jobs ?? []).map((job) => ({ ...job, own: job.own ?? false })),
+		ideas: ideas ?? [],
 		free: free ?? [],
 		own: own ?? [],
 	};
 }
+
+/** Whether other agents hear from this chat's agent. Only a bot can be switched off. */
+const talks = ({ bots }: State, session: SessionId | undefined) =>
+	bots.find((bot) => bot.session === session)?.may.agents ?? true;
+/** The bots an agent there may tag. */
+export const talking = (state: State, session: SessionId) =>
+	talks(state, session) ? state.bots.filter(({ may }) => may.agents) : [];
 
 const find = (state: State, bot: SessionId, chat: SessionId) =>
 	state.follows.find((row) => row.bot === bot && row.chat === chat);
@@ -152,7 +172,15 @@ export function heard(
 		settled,
 	}: { lines: readonly Line[]; tags: readonly Tag[]; settled: boolean },
 ) {
-	for (const tag of tags)
+	const speaker = ({ entry }: { entry: number }) => {
+		const line = lines.find((item) => item.entry === entry);
+		return line?.own ? chat : line?.bot;
+	};
+	const allowed = tags.filter(
+		(tag) =>
+			tag.by !== null || (talks(state, tag.bot) && talks(state, speaker(tag))),
+	);
+	for (const tag of allowed)
 		follow(
 			state,
 			chat,
@@ -171,7 +199,14 @@ export function heard(
 		].slice(-MAX_LINES);
 		row.running = !settled;
 		if (settled && fresh.length) {
-			if (row.lines.some(({ own }) => !own || !row.asked)) row.due = true;
+			const hears = talks(state, row.bot);
+			// What agents say is still there to read, but only where both sides talk to agents does it bring a turn.
+			const news = row.lines.filter((line) =>
+				line.own || line.bot
+					? hears && talks(state, line.own ? chat : line.bot)
+					: true,
+			);
+			if (news.some(({ own }) => !own || !row.asked)) row.due = true;
 			row.asked = false;
 		}
 		if (!row.lines.length) row.due = false;
@@ -229,7 +264,7 @@ export function answered(
 	const row = find(state, bot, work.chat);
 	if (row) row.failed = failed;
 	if (row && !failed && text.trim() && !isNothing(text)) {
-		const wake = row.wanted || namesIn(text, AGENT);
+		const wake = talks(state, bot) && (row.wanted || namesIn(text, AGENT));
 		row.wanted = false;
 		// What the agent says from now on is a reply, so the bot hears it.
 		if (wake) row.asked = false;
@@ -251,8 +286,21 @@ export function answered(
 	hand(state);
 }
 
+/** Whether a name can still be taken. The agents are called something too. */
+export const isTaken = ({ bots }: State, name: string, except?: SessionId) => {
+	const wanted = name.toLowerCase();
+	return (
+		!!wanted &&
+		(wanted === AGENT.toLowerCase() ||
+			bots.some(
+				(bot) => bot.session !== except && bot.name.toLowerCase() === wanted,
+			))
+	);
+};
+
 export function wakeBot(state: State, bot: SessionId) {
 	state.own.push(bot);
+	const may = state.bots.find(({ session }) => session === bot)?.may;
 	state.outgoing.push({
 		id: uuidv7(),
 		bot,
@@ -262,7 +310,7 @@ export function wakeBot(state: State, bot: SessionId) {
 		by: null,
 		before: [],
 		older: null,
-		text: WAKE,
+		text: wakeText(may?.curious ?? true),
 		wake: true,
 		job: null,
 		woke: true,
@@ -296,6 +344,7 @@ export function forgetBot(state: State, session: SessionId) {
 	state.work = state.work.filter(others);
 	state.outgoing = state.outgoing.filter(others);
 	state.jobs = state.jobs.filter(others);
+	state.ideas = state.ideas.filter(others);
 	state.free = state.free.filter((bot) => bot !== session);
 	state.own = state.own.filter((bot) => bot !== session);
 }

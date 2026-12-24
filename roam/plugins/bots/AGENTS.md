@@ -19,6 +19,9 @@
 - `bot/folder.ts` is asked by the server just before a bot would start. Never make it a tool. Keep it to what one cheap look tells, without Git too.
 - A page holds `Watching` only while it is visible and in use. Roam's own `SessionPresence` also counts a forgotten tab in the background.
 - `who_is_looking` is a prompt section on purpose: Durable reads it before every request and appends only its change, as a developer message where the provider has them. No entry in the chat, no turn. Keep its texts constant, every other wording is another message.
+- `may` holds a person's switches. Enforce each in `server/state.ts` or by leaving the tool out, then tell the bot in `rules`, the only section that counts at once. Text alone is no switch.
+- The standing text says what a bot is, when it gets a turn and what it may promise. Rewrite it as one piece, never append a line per feature.
+- `voice.ts` has Live Voice's registries as shared tokens. A call isn't a turn: `chord` throws there, use a context of the worker's own.
 - `stay_quiet` ends a turn without an answer. Any answer, also "nothing", marks the chat as unread for everybody.
 - What a bot gets told is one `Notice` line, details folded. `bot/turn.ts` puts it there as a plain entry: Roam draws an input with an author in a box.
 - `bot/rest.ts`: the note of a rest (`stay_quiet`, else its final message) is the only thing carried into the fresh start, so it works without Comms. A rest never plans the next one. After Roam was off for longer, a quiet rest is skipped: the provider's cache is gone and reading everything again would cost more than it saves.
