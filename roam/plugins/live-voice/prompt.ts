@@ -32,10 +32,17 @@ export function promptText(text: string) {
 	return prompt;
 }
 
-export function callInstructions({ provider, prompt }: VoiceSettings) {
+export function callInstructions(
+	{ provider, prompt }: VoiceSettings,
+	/** Who is on the phone, when it isn't Pi. */
+	persona: string,
+) {
 	return [
 		callRules[provider],
 		promptText((prompt ?? defaultPrompt).text),
 		"You can have the caller passed to another session or agent when they ask. Delegate it like any other request.",
-	].join("\n\n");
+		persona,
+	]
+		.filter(Boolean)
+		.join("\n\n");
 }

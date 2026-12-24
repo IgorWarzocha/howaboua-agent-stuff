@@ -97,6 +97,19 @@ export function awaitCaller() {
 		waiting--;
 	};
 }
+/** A chat to open and call. Its composer places the call, so the page's own access decides whether it may. */
+let ringing: SessionId | undefined;
+const RING_MS = 15_000;
+let ringTimer = 0;
+export function ring(session: SessionId | undefined) {
+	window.clearTimeout(ringTimer);
+	ringing = session;
+	if (session) ringTimer = window.setTimeout(() => ring(undefined), RING_MS);
+	for (const notify of listeners) notify();
+}
+export function useRinging() {
+	return useSyncExternalStore(subscribe, () => ringing);
+}
 export function useCalling() {
 	return useSyncExternalStore(subscribe, () => !!current());
 }
@@ -248,6 +261,10 @@ export function CallLifetime() {
 		});
 		return () => window.clearTimeout(timer);
 	}, [session, opening, links]);
+	const rung = useRinging();
+	useEffect(() => {
+		if (rung) links.open({ kind: "workspace", workspace: rung });
+	}, [rung, links]);
 	useEffect(() => {
 		if (to || !goBack) return;
 		links.open({ kind: "workspace", workspace: goBack });

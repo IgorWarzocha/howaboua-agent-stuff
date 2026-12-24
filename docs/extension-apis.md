@@ -630,12 +630,14 @@ Roam plugins find each other through registries: one plugin declares a named lis
 | Registry | Contribute it to | Where |
 |---|---|---|
 | `VoiceTools` | Give the voice assistant functions of its own | `@howaboua/pi-roam-live-voice/contract` |
+| `VoicePersonas` | Say who answers calls in a chat | `@howaboua/pi-roam-live-voice/contract` |
+| `VoiceRing` | Read it on the page to open a chat and call it | [`ring.ts`](../roam/plugins/live-voice/ui/ring.ts) |
 | `VoicePrompts` | Hear when Ask is waiting for someone | `@howaboua/pi-roam-ask/contract` |
 | `PccToolPresentation` | Rename or hide your tool in PCC's cells | [`tool-presentation.ts`](../roam/plugins/codex-conversion/tool-presentation.ts) |
 | `PccShellChecks` | Check shell commands an agent runs from cells | [`shell-check.ts`](../roam/plugins/codex-conversion/shell-check.ts) |
 | `Recordings` | Let GPT-6.3 Astra hear recordings your plugin keeps | [`recordings.ts`](../roam/plugins/codex-provider/responses/recordings.ts) |
 
-The last three have no npm export. Declare the same registry in your plugin: same plugin id, name and version. Contribute from the session worker, and don't list our plugin under `requires`.
+`VoiceRing` and the last three have no npm export. Declare the same registry in your plugin: same plugin id, name and version. Contribute from the session worker, and don't list our plugin under `requires`.
 
 ### Voice tools
 
