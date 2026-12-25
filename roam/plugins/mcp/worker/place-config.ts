@@ -107,6 +107,8 @@ function readServer(name: string, raw: unknown): PlaceServer | string {
 	const refused = REFUSED.find(
 		(field) => (config as unknown as Record<string, unknown>)[field],
 	);
+	if (refused === "oauth")
+		return "sign in with your own app from Settings instead of oauth";
 	if (refused) return `"${refused}" isn't supported in this file`;
 	const common = {
 		name,

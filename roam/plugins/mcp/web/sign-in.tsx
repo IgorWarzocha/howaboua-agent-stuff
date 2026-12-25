@@ -6,10 +6,10 @@ import {
 	type SignInFormProps,
 } from "@earendil-works/pi-roam/v1/web/auth";
 import { useMemo } from "react";
-import { OAUTH } from "../sign-in-methods.ts";
+import { OAUTH, OAUTH_OWN_APP } from "../sign-in-methods.ts";
 
 /** A page without HTTPS can only come back through this machine, whichever way is picked. */
-const HTTP_PAGE_METHODS = [OAUTH];
+const HTTP_PAGE_METHODS = [OAUTH, OAUTH_OWN_APP];
 
 /** Starts a sign-in through a thing. `start` must stay the same between renders. */
 export function SignIn({
