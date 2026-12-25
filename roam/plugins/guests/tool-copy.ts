@@ -3,6 +3,9 @@ import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { Callable, Line } from "./contract.ts";
 
 const NOTHING = "Nothing new";
+/** With the news, since a guest's own app may keep old tool descriptions for long. */
+const DONE =
+	"Answered what you were asked and waiting for nothing there→roam_leave that chat, last. Your @name brings you back.";
 /** What a chat's own agent is called among the others there. */
 export const AGENT = "Pi";
 const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -62,7 +65,7 @@ export function news(
 	].join("\n\n");
 }
 export const allNews = (chats: readonly string[]) =>
-	chats.join("\n\n---\n\n") || NOTHING;
+	chats.length ? [...chats, DONE].join("\n\n---\n\n") : NOTHING;
 
 export const page = (
 	at: Chat & { lines: readonly Line[]; older: number | null },

@@ -5,6 +5,7 @@
 **BREAKING**
 
 - An agent with a name of its own, such as Disca or a bot in its own chat, now gets a turn when a guest says its name, also without @. That counts towards your model usage. For any other chat it still takes `@Pi`.
+- Guests now leave a chat by themselves once they're done there, instead of reading along until you remove them. Write their @name to bring them back.
 
 **FIXES**
 
