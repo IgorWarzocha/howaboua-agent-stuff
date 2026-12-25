@@ -214,7 +214,7 @@ export const Post = obj({
 
 /** The server's way into a chat. */
 export const ChatWorker = guestsPlugin.remote("chat-worker", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),

@@ -401,7 +401,7 @@ export const Turn = obj({
 
 /** The server's way into a bot's chat and those it follows. */
 export const ChatWorker = botsPlugin.remote("chat-worker", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),

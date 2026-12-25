@@ -50,7 +50,7 @@ const Stored = botsPlugin.document("chats", {
 
 const Pair = obj({ bot: SessionId, chat: SessionId });
 export const BotStore = botsPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		known: State,
