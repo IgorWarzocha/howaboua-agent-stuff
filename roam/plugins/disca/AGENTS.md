@@ -24,6 +24,7 @@ Everything about one agent runs in its session's worker, in the same process as 
 - Housekeeping (`naps/nap.ts`) has three reasons: a nap, whose journal waits for the next waking message, and a full window or a quiet thread, which start fresh at once. A quiet thread's note reaches the main conversation as a message without a turn.
 - Anything the agent should still know next turn goes into the conversation as an entry, like `retainReactions` in `discord/inbox/inbox.ts`. Some providers only send a section's latest text, so `buildDiscordWake` is for this turn alone.
 - Everything in a message is paid for again in every later turn. `buildDiscordSessionText` carries who and what, the room only when it changes. Standing facts go in `DISCORD_INSTRUCTIONS`, who called and whether it was the owner in the one-line wake.
+- `chat-agent.ts` tells Guests and Bots her name and which entries came from Discord. Without it a guest's hello waits for the next Discord turn and is answered in the channel, and guests hear what she says on Discord.
 - Reactions wait in their table for the channel's next turn. They must not count as activity: that would wake the agent or end a nap.
 - Sections in `identity.ts` keep what the window saw first. Rendering a changed file again would resend the prompt and lose the cache.
 - `brain_kickflip` cuts after the answer, never through a tool's handoff. PCC passes a handoff on only for `new_context`.

@@ -4,6 +4,7 @@ import type {
 	EntryId,
 	EntryRecord,
 } from "@earendil-works/pi-roam/v1/worker";
+import type { ChatAgent } from "../agent.ts";
 import type { Line } from "../contract.ts";
 import { cut } from "../tool-copy.ts";
 import { lineOf, spoken } from "./spoken.ts";
@@ -36,11 +37,32 @@ export async function entriesAfter(
 	return found;
 }
 
+/** Whether the agent's last turn up to an entry answers somewhere else. */
+export async function answersElsewhere(
+	conversation: Conversation,
+	upTo: number | undefined,
+	agent: ChatAgent | undefined,
+	context: Context,
+) {
+	if (!agent?.outside) return false;
+	const { items } = await conversation.entries(
+		{
+			...(upTo === undefined ? {} : { maxEntryId: upTo as EntryId }),
+			order: "descending",
+		},
+		SCAN,
+		undefined,
+		context,
+	);
+	return spoken(items.toReversed(), agent).elsewhere;
+}
+
 /** The last things said before an entry, until `enough`. */
 async function linesBefore(
 	conversation: Conversation,
 	before: number | undefined,
 	enough: (lines: readonly Line[]) => boolean,
+	agent: ChatAgent | undefined,
 	context: Context,
 ) {
 	const entries: EntryRecord[] = [];
@@ -59,16 +81,17 @@ async function linesBefore(
 		);
 		entries.unshift(...page.items.toReversed());
 		cursor = page.next;
-		const lines = spoken(entries).lines.map(lineOf);
+		const lines = spoken(entries, agent).lines.map(lineOf);
 		if (cursor === undefined || enough(lines))
 			return { lines, more: cursor !== undefined };
 	}
-	return { lines: spoken(entries).lines.map(lineOf), more: true };
+	return { lines: spoken(entries, agent).lines.map(lineOf), more: true };
 }
 
 export async function page(
 	conversation: Conversation,
 	before: number | undefined,
+	agent: ChatAgent | undefined,
 	context: Context,
 ) {
 	if (before !== undefined && before <= 1) return { lines: [], older: null };
@@ -76,6 +99,7 @@ export async function page(
 		conversation,
 		before,
 		(found) => found.length > PAGE_LINES,
+		agent,
 		context,
 	);
 	const kept: Line[] = [];
@@ -101,6 +125,7 @@ export async function page(
 export async function exchangeBefore(
 	conversation: Conversation,
 	entry: number,
+	agent: ChatAgent | undefined,
 	context: Context,
 ) {
 	if (entry <= 1) return { before: [], older: null };
@@ -108,6 +133,7 @@ export async function exchangeBefore(
 		conversation,
 		entry,
 		(found) => found.length > 2,
+		agent,
 		context,
 	);
 	const before = lines

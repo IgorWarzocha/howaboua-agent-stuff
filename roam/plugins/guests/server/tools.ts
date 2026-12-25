@@ -19,6 +19,7 @@ import { ChatWorker } from "../contract.ts";
 import { guestsPlugin, type RoamContext } from "../plugin.ts";
 import {
 	allNews,
+	callsAgent,
 	LEFT,
 	news,
 	NO_AGENTS,
@@ -70,6 +71,9 @@ async function chatFor(visit: Visit, args: Args, what: "read" | "send") {
 	return chat;
 }
 
+const agentIn = async (chat: SessionId, root: RoamContext) =>
+	(await root.get(ChatWorker, { session: chat })).agent({}, root);
+
 async function read(visit: Visit, args: Args) {
 	const { guest, store, root } = visit;
 	if (args["chat"] === undefined) {
@@ -82,6 +86,7 @@ async function read(visit: Visit, args: Args) {
 							name: "Untitled",
 							place: "",
 						}))),
+						agent: await agentIn(item.chat, root).catch(() => ""),
 						...item,
 					}),
 				),
@@ -98,7 +103,12 @@ async function read(visit: Visit, args: Args) {
 	const lines = found.lines.filter(
 		(line) => !line.quiet || line.guest === guest.guest,
 	);
-	return page({ ...(await describe(chat, root)), ...found, lines });
+	return page({
+		...(await describe(chat, root)),
+		agent: await reader.agent({}, root),
+		...found,
+		lines,
+	});
 }
 
 /** Its own words, so a retry with the same id arrives once. */
@@ -108,6 +118,7 @@ const requestOf = ({ guest }: Visit, args: Args) =>
 async function say(visit: Visit, args: Args) {
 	const { guest, store, root } = visit;
 	const chat = await chatFor(visit, args, "send");
+	const text = textOf(args, "text");
 	let seen = 0;
 	if (!follows(visit, chat)) {
 		const reader = await root.get(ChatWorker, { session: chat });
@@ -119,8 +130,8 @@ async function say(visit: Visit, args: Args) {
 			chat,
 			seen,
 			request: requestOf(visit, args),
-			text: textOf(args, "text"),
-			wake: false,
+			text,
+			wake: callsAgent(text, await agentIn(chat, root)),
 		},
 		root,
 	);

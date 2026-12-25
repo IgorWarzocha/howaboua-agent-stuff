@@ -306,6 +306,8 @@ export const BotReaction = botsPlugin.entry<{
 export const BotPost = botsPlugin.entry<{
 	bot: SessionId;
 	text: string;
+	/** It didn't call the chat's agent, so no turn began with it. */
+	aside?: boolean;
 }>("post");
 
 export const People = obj({
@@ -411,6 +413,8 @@ export const ChatWorker = botsPlugin.remote("chat-worker", {
 		),
 		/** Says something as a bot. */
 		post: method(Post, nul()),
+		/** What the chat's own agent is called there. Empty: only Pi. */
+		agent: method(obj({}), str()),
 		/** What the bot runs on, for one it suggested. */
 		model: method(obj({}), nullable(ModelChoice)),
 		/** When the bot's folder changed, in ms, and how far back that is known. */

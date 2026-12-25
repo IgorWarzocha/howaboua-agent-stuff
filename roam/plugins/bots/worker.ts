@@ -34,6 +34,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { mentionExpander } from "@earendil-works/pi-roam/v1/worker/mentions";
+import { type ChatAgent, ChatAgents } from "./agent.ts";
 import { answers, catchUp } from "./bot/answers.ts";
 import {
 	introduceTool,
@@ -53,11 +54,13 @@ import { botTools, suggestTool } from "./bot/tools.ts";
 import { startTurn, tell } from "./bot/turn.ts";
 import { listen } from "./chat/listen.ts";
 import { page } from "./chat/pages.ts";
+import { startsTurn } from "./chat/spoken.ts";
 import { post } from "./chat/post.ts";
 import { BotKind, BotMention, ChatWorker, type Rest } from "./contract.ts";
 import { hubIn, turnHub } from "./hub.ts";
 import { botsPlugin, type RoamContext } from "./plugin.ts";
-import { around, DESCRIPTION, TAGGED } from "./tool-copy.ts";
+import { GuestChatAgents } from "./guests.ts";
+import { around, DESCRIPTION, tagged } from "./tool-copy.ts";
 import { VoicePersonas } from "./voice.ts";
 
 const OPENS_WITHIN_S = 15;
@@ -72,6 +75,7 @@ export default defineFacet((host, self) => {
 	let home: { name: string; here: SessionObjects["here"] } | undefined;
 	let named = () => {};
 	let about = async (_ctx: RoamContext) => "";
+	let agent = (): ChatAgent | undefined => undefined;
 	const failed = (error: unknown) => reportError("bots", error);
 	const conversation = async (id: number | undefined, context: Context) =>
 		id !== undefined && id === main
@@ -84,7 +88,7 @@ export default defineFacet((host, self) => {
 		expand: async () => ({
 			kind: "expanded",
 			attributes: [],
-			content: [{ type: "text", text: TAGGED }],
+			content: [{ type: "text", text: tagged(agent()?.name ?? "") }],
 		}),
 	});
 
@@ -119,6 +123,24 @@ export default defineFacet((host, self) => {
 		}),
 	]);
 
+	/** In its own chat the bot is who people talk to. */
+	const resident = () =>
+		home?.name ? { name: home.name, outside: startsTurn } : undefined;
+	host.serve(ChatAgents, {
+		compose: (table) => () => {
+			for (const { value } of table) {
+				const present = value();
+				if (present) return present;
+			}
+			return undefined;
+		},
+	});
+	contribute(host, botsPlugin.id("resident"), (part) => {
+		part.contribute(ChatAgents, resident);
+	});
+	contribute(host, botsPlugin.id("resident-for-guests"), (part) => {
+		part.contribute(GuestChatAgents, resident);
+	});
 	contribute(host, botsPlugin.id("phone"), (part) => {
 		let live: RoamContext | undefined;
 		part.onLive(async (ctx) => {
@@ -140,6 +162,8 @@ export default defineFacet((host, self) => {
 		);
 	});
 	contribute(host, botsPlugin.id("listening"), (part) => {
+		const agents = part.registry(ChatAgents);
+		agent = () => agents.value();
 		const harness = part.registry(SessionHarness);
 		const settings = part.registry(SessionSettings);
 		const runtime = part.registry(WorkerRuntime);
@@ -173,7 +197,7 @@ export default defineFacet((host, self) => {
 				const commit = <T>(read: (tx: Tx) => Promise<T>, ctx: Context) =>
 					durable.commit(read, ctx);
 				await catchUp(own, commit, hub, context).catch(failed);
-				stop = await listen(own, commit, hub, failed, context)();
+				stop = await listen(own, commit, hub, agent, failed, context)();
 			};
 			changed = () => {
 				work = work.then(settle).catch((error: unknown) => {
@@ -210,7 +234,11 @@ export default defineFacet((host, self) => {
 			};
 			return {
 				page: async ({ before }, ctx) =>
-					page((await chat(ctx)).own, before, ctx),
+					page((await chat(ctx)).own, before, agent(), ctx),
+				agent: async (_args, ctx) => {
+					await chat(ctx);
+					return agent()?.name ?? "";
+				},
 				async model(_args, ctx) {
 					const { model, thinkingLevel } = await (
 						await chat(ctx)
@@ -240,7 +268,7 @@ export default defineFacet((host, self) => {
 				},
 				async post(said, ctx) {
 					const { own, open } = await chat(ctx);
-					await post(said, own, open, ctx);
+					await post(said, own, open, agent(), ctx);
 					return null;
 				},
 			};

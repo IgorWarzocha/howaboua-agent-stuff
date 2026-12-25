@@ -38,6 +38,10 @@ export async function describe(session: SessionId, root: RoamContext) {
 	};
 }
 
+/** What a chat's own agent is called there. Empty: only Pi. */
+export const agentIn = async (session: SessionId, root: RoamContext) =>
+	(await root.get(ChatWorker, { session })).agent({}, root);
+
 /** Empty when this Roam has no public address. */
 export async function linkTo(session: SessionId, root: RoamContext) {
 	const { base } = await root.get(PublicBase, {});
@@ -90,6 +94,7 @@ export function deliver(
 			name,
 			place,
 			link: await linkTo(chat, root),
+			agent: await agentIn(chat, root).catch(() => ""),
 			before,
 			older,
 			lines,

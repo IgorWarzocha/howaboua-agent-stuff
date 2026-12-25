@@ -169,7 +169,13 @@ export const Tag = obj({
 export type Tag = Static<typeof Tag>;
 
 /** What a guest says in a chat. */
-export type Posted = { guest: ThingId; text: string; quiet?: boolean };
+export type Posted = {
+	guest: ThingId;
+	text: string;
+	quiet?: boolean;
+	/** It called nobody's agent, so no turn began with it. */
+	aside?: boolean;
+};
 export const GuestPost = guestsPlugin.entry<Posted>("post");
 
 /** The server, for a chat's own worker. */
@@ -219,6 +225,8 @@ export const ChatWorker = guestsPlugin.remote("chat-worker", {
 			obj({ lines: arr(Line), older: nullable(int()) }),
 		),
 		post: method(Post, nul()),
+		/** What the chat's own agent is called there. Empty: only Pi. */
+		agent: method(obj({}), str()),
 	},
 });
 

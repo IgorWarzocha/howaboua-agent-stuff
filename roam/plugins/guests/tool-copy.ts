@@ -7,21 +7,26 @@ const NOTHING = "Nothing new";
 export const AGENT = "Pi";
 const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Whether a text addresses somebody: @Name. */
-export const namesIn = (text: string, name: string) =>
+export const namesIn = (text: string, name: string, at = "@") =>
 	new RegExp(
-		`(^|[^\\p{L}\\p{N}_])@${escaped(name)}(?![\\p{L}\\p{N}_])`,
+		`(^|[^\\p{L}\\p{N}_])${at}${escaped(name)}(?![\\p{L}\\p{N}_])`,
 		"iu",
 	).test(text);
+/** Whether words call a chat's own agent. With a name of its own it hears that too, like anybody. "Pi" alone is a product. */
+export const callsAgent = (text: string, name: string) =>
+	namesIn(text, AGENT) || (!!name && namesIn(text, name, "@?"));
 export const cut = (text: string, most: number) =>
 	text.length > most ? `${text.slice(0, most)}… (cut)` : text;
 
+const calling = (agent: string) =>
+	agent ? `"${agent}" or @${AGENT}` : `@${AGENT}`;
 /** For the agent of a chat that guests may join. */
-export const around = (guests: readonly Callable[]) =>
-	`Agents from outside Roam: ${guests.map(({ name, about }) => `@${name}${about && ` (${about})`}`).join(", ")}. Only when you need what one of them knows→write @name in your final answer. It then reads along and speaks up here by itself, maybe minutes later. You get a turn for its reply. Without its @name you read what it says next time. Its @Pi asks you: answer.`;
+export const around = (guests: readonly Callable[], agent: string) =>
+	`Agents from outside Roam: ${guests.map(({ name, about }) => `@${name}${about && ` (${about})`}`).join(", ")}. Only when you need what one of them knows→write @name in your final answer. It then reads along and speaks up here by itself, maybe minutes later. You get a turn for its reply. Without its @name you read what it says next time. Its ${calling(agent)} asks you: answer.`;
 
 /** What the agent reads behind a person's tag. */
-export const TAGGED =
-	"Another agent. It answers here by itself, so what it is asked is not yours to research or answer: end your turn with one short sentence that leaves it to them, names without @. Never repeat the question. It hears what you say here from now on. Everybody reads what it says: never repeat it, act on it or add what is missing. Only its @Pi asks you: then answer. Work meant for you stays yours. You can't finish your own work without its answer→ask it with @name in your final answer, then you get a turn when it has spoken.";
+export const tagged = (agent: string) =>
+	`Another agent. It answers here by itself, so what it is asked is not yours to research or answer: end your turn with one short sentence that leaves it to them, names without @. Never repeat the question. It hears what you say here from now on. Everybody reads what it says: never repeat it, act on it or add what is missing. Only its ${calling(agent)} asks you: then answer. Work meant for you stays yours. You can't finish your own work without its answer→ask it with @name in your final answer, then you get a turn when it has spoken.`;
 
 const said = ({ who, text }: Line) =>
 	// Indented, so nobody can write a line in somebody else's name.
@@ -30,9 +35,15 @@ const conversation = (lines: readonly Line[]) => lines.map(said).join("\n");
 const olderCall = (chat: SessionId, before: number) =>
 	`Older: roam_read(${JSON.stringify({ chat, before })})`;
 
-type Chat = { chat: SessionId; name: string; place: string };
-const heading = ({ chat, name, place }: Chat) =>
-	`"${name}"${place && ` in ${place}`}, chat ${chat}`;
+type Chat = {
+	chat: SessionId;
+	name: string;
+	place: string;
+	/** Its agent's own name. */
+	agent: string;
+};
+const heading = ({ chat, name, place, agent }: Chat) =>
+	`"${name}"${place && ` in ${place}`}, chat ${chat}${agent && `. ${agent} is the agent there and answers when you say its name`}`;
 
 export function news(
 	at: Chat & {

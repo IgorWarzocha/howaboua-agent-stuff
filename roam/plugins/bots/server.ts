@@ -32,12 +32,12 @@ import { followQuestions } from "./server/questions.ts";
 import { talking } from "./server/state.ts";
 import { visibleTo } from "./server/visible.ts";
 import type { RoamContext } from "./plugin.ts";
-import { describe, linkTo } from "./server/deliver.ts";
+import { agentIn, describe, linkTo } from "./server/deliver.ts";
 import { serveResidents } from "./server/resident.ts";
 import { BotStore, serveStore } from "./server/store.ts";
 import { serveWakes, Wakes } from "./server/wakes.ts";
 import { serveWatched, Watched } from "./server/watched.ts";
-import { conversation, olderCall } from "./tool-copy.ts";
+import { callsAgent, conversation, olderCall } from "./tool-copy.ts";
 
 const peopleOnly = (_params: unknown, principal: { kind: string }) =>
 	constant(principal.kind === "person" ? allow({}) : deny("People only"));
@@ -130,8 +130,23 @@ export default defineFacet((host, self) => {
 					if (!queued) await store.turnEnded({ ...end, bot: session }, ctx);
 					return wakes.turnEnded({ bot: session, kind, said }, ctx);
 				},
-				answered: (answer, ctx) =>
-					store.answered({ ...answer, bot: session }, ctx),
+				answered: async (answer, ctx) => {
+					const { request, text } = answer;
+					const chat = store.known.value.work.find(
+						(work) => work.bot === session && work.request === request,
+					)?.chat;
+					const name =
+						chat && text.trim()
+							? await runtime.value.host
+									.root((root) => agentIn(chat, root), ctx)
+									// Not reachable now: it still hears @Pi.
+									.catch(() => "")
+							: "";
+					return store.answered(
+						{ ...answer, bot: session, calls: callsAgent(text, name) },
+						ctx,
+					);
+				},
 				read: async ({ chat, before }, ctx) => {
 					const mine = store.known.value.follows.filter(
 						({ bot }) => bot === session,

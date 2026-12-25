@@ -24,13 +24,14 @@ import {
 	shownText,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { mentionExpander } from "@earendil-works/pi-roam/v1/worker/mentions";
+import { type ChatAgent, ChatAgents } from "./agent.ts";
 import { listen } from "./chat/listen.ts";
 import { page } from "./chat/pages.ts";
 import { post } from "./chat/post.ts";
 import { ChatWorker, GuestMention } from "./contract.ts";
 import { hubIn, turnHub } from "./hub.ts";
 import { guestsPlugin } from "./plugin.ts";
-import { around, TAGGED } from "./tool-copy.ts";
+import { around, tagged } from "./tool-copy.ts";
 
 const OPENS_WITHIN_S = 15;
 
@@ -38,6 +39,8 @@ export default defineFacet((host, self) => {
 	let open: OpenHarness | undefined;
 	let main: ConversationId | undefined;
 	let changed = () => {};
+	let agent = (): ChatAgent | undefined => undefined;
+	const nameOf = () => agent()?.name ?? "";
 	const failed = (error: unknown) => reportError("guests", error);
 	const conversation = async (context: Context) =>
 		main === undefined ? undefined : open?.durable.conversation(main, context);
@@ -48,7 +51,7 @@ export default defineFacet((host, self) => {
 		expand: async () => ({
 			kind: "expanded",
 			attributes: [],
-			content: [{ type: "text", text: TAGGED }],
+			content: [{ type: "text", text: tagged(nameOf()) }],
 		}),
 	});
 	self.contribute(HarnessPlugins, [
@@ -61,13 +64,24 @@ export default defineFacet((host, self) => {
 					const kept = shownText(shown, "guests");
 					if (kept !== undefined) return kept;
 					const { guests } = await turnHub.here(context);
-					return guests.length ? around(guests) : undefined;
+					return guests.length ? around(guests, nameOf()) : undefined;
 				}),
 			],
 		}),
 	]);
 
+	host.serve(ChatAgents, {
+		compose: (table) => () => {
+			for (const { value } of table) {
+				const present = value();
+				if (present) return present;
+			}
+			return undefined;
+		},
+	});
 	contribute(host, guestsPlugin.id("listening"), (part) => {
+		const agents = part.registry(ChatAgents);
+		agent = () => agents.value();
 		part.on(part.registry(SessionHarness), ({ value }) => {
 			open = value;
 			changed();
@@ -93,7 +107,7 @@ export default defineFacet((host, self) => {
 				const { durable } = open;
 				const commit = <T>(read: (tx: Tx) => Promise<T>, ctx: Context) =>
 					durable.commit(read, ctx);
-				stop = await listen(own, commit, hub, failed, context)();
+				stop = await listen(own, commit, hub, agent, failed, context)();
 			};
 			changed = () => {
 				work = work.then(settle).catch((error: unknown) => {
@@ -126,10 +140,14 @@ export default defineFacet((host, self) => {
 			};
 			return {
 				page: async ({ before }, ctx) =>
-					page((await chat(ctx)).own, before, ctx),
+					page((await chat(ctx)).own, before, agent(), ctx),
+				agent: async (_args, ctx) => {
+					await chat(ctx);
+					return nameOf();
+				},
 				async post(said, ctx) {
 					const { own, open } = await chat(ctx);
-					await post(said, own, open, ctx);
+					await post(said, own, open, agent(), ctx);
 					return null;
 				},
 			};

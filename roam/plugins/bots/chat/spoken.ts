@@ -1,5 +1,6 @@
 // A chat as its people hear it: who said what, without tool calls, thinking or anybody's notes.
 import {
+	drawnInput,
 	inputAuthor,
 	inputMentions,
 	saidParts,
@@ -18,6 +19,7 @@ import {
 	RestTime,
 	WakeUp,
 } from "../contract.ts";
+import type { ChatAgent } from "../agent.ts";
 import { AGENT } from "../tool-copy.ts";
 
 const GUESTS = "howaboua.guests";
@@ -70,7 +72,14 @@ const TURNS = new Set<string>(
 /** A turn of the bot that nobody typed. What it does then isn't said to anybody in this chat. */
 export const startsTurn = (entry: EntryRecord) => TURNS.has(entry.kind);
 
-function spokenBy(entry: EntryRecord): Spoken | undefined {
+/** Said without calling the agent, so what it does next has another reason. */
+const isAside = (entry: EntryRecord) =>
+	!!(drawnInput(entry)?.data as { aside?: boolean } | null | undefined)?.aside;
+
+function spokenBy(
+	entry: EntryRecord,
+	own: ChatAgent | undefined,
+): Spoken | undefined {
 	const at = { entry: entry.id as number };
 	if (ChatEntry.is(entry)) {
 		const { author, said, mentions } = entry.data;
@@ -87,7 +96,7 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 	if (answer)
 		return {
 			...at,
-			who: AGENT,
+			who: own?.name || AGENT,
 			text: answer,
 			own: true,
 			tagged: [],
@@ -122,17 +131,25 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 }
 
 /**
- * Oldest first. In a bot's own chat its answers to other chats are left out: `elsewhere` says whether the entries start
- * in the middle of one.
+ * Oldest first. What the agent answers to somewhere else is left out, such as a bot's answers to other chats: `elsewhere`
+ * says whether the entries start in the middle of one.
  */
-export function spoken(entries: readonly EntryRecord[], elsewhere = false) {
+export function spoken(
+	entries: readonly EntryRecord[],
+	agent: ChatAgent | undefined,
+	elsewhere = false,
+) {
 	const lines: Spoken[] = [];
 	for (const entry of entries) {
+		if (agent?.outside?.(entry)) {
+			elsewhere = true;
+			continue;
+		}
 		if (startsTurn(entry)) elsewhere = true;
-		const line = spokenBy(entry);
+		const line = spokenBy(entry, agent);
 		if (!line) continue;
-		if (!line.own) elsewhere = false;
-		if (!elsewhere) lines.push(line);
+		if (!line.own && !isAside(entry)) elsewhere = false;
+		if (!line.own || !elsewhere) lines.push(line);
 	}
 	return { lines, elsewhere };
 }

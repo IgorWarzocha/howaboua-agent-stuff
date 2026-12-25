@@ -3,25 +3,41 @@ import type { Context, Static } from "@earendil-works/pi-roam/v1";
 import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import type { Conversation } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import type { ChatAgent } from "../agent.ts";
 import { GuestPost, type Post } from "../contract.ts";
 import { guestsPlugin } from "../plugin.ts";
+import { answersElsewhere } from "./pages.ts";
 
 export async function post(
 	{ guest, name, text, request, wake, quiet }: Static<typeof Post>,
 	conversation: Conversation,
 	open: OpenHarness,
+	agent: ChatAgent | undefined,
 	context: Context,
 ) {
 	const author = { kind: "plugin", plugin: guestsPlugin.name, name } as const;
 	const entry = {
 		kind: GuestPost.kind,
-		data: { guest, text, ...(quiet ? { quiet } : {}) },
+		data: {
+			guest,
+			text,
+			...(quiet ? { quiet } : {}),
+			...(wake ? {} : { aside: true }),
+		},
 	};
 	if (wake) {
+		// Into the work under way, so the agent can still use it. An answer to somewhere else would take this one along.
+		const whenBusy = (await answersElsewhere(
+			conversation,
+			undefined,
+			agent,
+			context,
+		))
+			? "followUp"
+			: "steer";
 		await open.submit(
 			undefined,
-			// Into the work under way, so the agent can still use it.
-			{ text, author, entry, requestId: request, whenBusy: "steer" },
+			{ text, author, entry, requestId: request, whenBusy },
 			context,
 		);
 		return;

@@ -78,7 +78,13 @@ export const BotStore = botsPlugin.local("store", {
 			nul(),
 		),
 		answered: method(
-			obj({ bot: SessionId, request: str(), text: str(), failed: bool() }),
+			obj({
+				bot: SessionId,
+				request: str(),
+				text: str(),
+				failed: bool(),
+				calls: bool(),
+			}),
 			nul(),
 		),
 		untag: method(Pair, nul()),

@@ -12,13 +12,7 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { Idea, Job, Line, MAY, May, type Tag } from "../contract.ts";
-import {
-	AGENT,
-	cut,
-	isNothing,
-	namesIn,
-	wake as wakeText,
-} from "../tool-copy.ts";
+import { AGENT, cut, isNothing, wake as wakeText } from "../tool-copy.ts";
 
 const MAX_LINES = 60;
 const MAX_TEXT = 6_000;
@@ -256,7 +250,18 @@ function hand(state: State) {
 export function answered(
 	state: State,
 	bot: SessionId,
-	{ request, text, failed }: { request: string; text: string; failed: boolean },
+	{
+		request,
+		text,
+		failed,
+		calls,
+	}: {
+		request: string;
+		text: string;
+		failed: boolean;
+		/** It calls the chat's agent. */
+		calls: boolean;
+	},
 ) {
 	const work = state.work.find((item) => item.request === request);
 	if (!work || work.bot !== bot) return;
@@ -264,7 +269,7 @@ export function answered(
 	const row = find(state, bot, work.chat);
 	if (row) row.failed = failed;
 	if (row && !failed && text.trim() && !isNothing(text)) {
-		const wake = talks(state, bot) && (row.wanted || namesIn(text, AGENT));
+		const wake = talks(state, bot) && (row.wanted || calls);
 		row.wanted = false;
 		// What the agent says from now on is a reply, so the bot hears it.
 		if (wake) row.asked = false;

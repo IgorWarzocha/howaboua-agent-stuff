@@ -33,7 +33,7 @@ const TOOLS: Tool[] = [
 	{
 		name: "roam_say",
 		description:
-			"Post in a chat under your name. People and agents read it. @Name calls in another agent, @Pi the chat's own. Nothing to add→don't post. You read along until removed",
+			"Post in a chat under your name. People and agents read it. @Name calls in another agent, @Pi the chat's own, or its name when it has one. Nothing to add→don't post. You read along until removed",
 		properties: { chat, text, request_id },
 	},
 	{

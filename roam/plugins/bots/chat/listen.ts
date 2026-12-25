@@ -7,9 +7,10 @@ import {
 	LiveDoc,
 	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
+import type { ChatAgent } from "../agent.ts";
 import type { Bot, Tag } from "../contract.ts";
 import type { HubCalls } from "../hub.ts";
-import { entriesAfter, exchangeBefore } from "./pages.ts";
+import { answersElsewhere, entriesAfter, exchangeBefore } from "./pages.ts";
 import { namesIn } from "../tool-copy.ts";
 import { lineOf, type Spoken, spoken } from "./spoken.ts";
 
@@ -19,6 +20,7 @@ export function listen(
 	conversation: Conversation,
 	commit: <T>(read: (tx: Tx) => Promise<T>, context: Context) => Promise<T>,
 	hub: HubCalls,
+	present: () => ChatAgent | undefined,
 	report: (error: unknown) => void,
 	context: Context,
 ) {
@@ -36,7 +38,7 @@ export function listen(
 			undefined,
 			context,
 		);
-		const last = spoken(items.toReversed()).lines.findLast(
+		const last = spoken(items.toReversed(), present()).lines.findLast(
 			({ person }) => person,
 		);
 		return last ? last.entry - 1 : ((items[0]?.id as number) ?? 0);
@@ -57,7 +59,12 @@ export function listen(
 					: []),
 			];
 			if (!targets.length) continue;
-			const around = await exchangeBefore(conversation, entry, context);
+			const around = await exchangeBefore(
+				conversation,
+				entry,
+				present(),
+				context,
+			);
 			for (const target of targets)
 				tags.push({ ...target, entry, who, ...around });
 		}
@@ -66,13 +73,22 @@ export function listen(
 
 	async function look() {
 		const { bots, follows } = await hub.here(context);
-		upTo ??= await start(follows.map(({ seen }) => seen));
+		if (upTo === undefined) {
+			const from = await start(follows.map(({ seen }) => seen));
+			elsewhere = await answersElsewhere(
+				conversation,
+				from,
+				present(),
+				context,
+			);
+			upTo = from;
+		}
 		const settled = await commit(
 			async (tx) => !(await tx.doc(LiveDoc, conversation.id)).run,
 			context,
 		);
 		const entries = await entriesAfter(conversation, upTo, context);
-		const heard = spoken(entries, elsewhere);
+		const heard = spoken(entries, present(), elsewhere);
 		const tags = await tagsIn(heard.lines, bots);
 		if (tags.length || follows.length)
 			await hub.heard(
@@ -113,7 +129,8 @@ export function listen(
 				| undefined;
 			const ended = running && !live?.run;
 			running = !!live?.run;
-			if (ended || spoken(fresh).lines.some(({ own }) => !own)) changed();
+			if (ended || spoken(fresh, present()).lines.some(({ own }) => !own))
+				changed();
 		};
 		watch.start(async (call) => {
 			if (call.kind === "value") frame(call.value);
