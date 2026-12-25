@@ -1,0 +1,12 @@
+- A guest is a person of this Roam, made with `syncPluginPeople`. Roam's own roles decide what it may open. Never add access rules beside them: `server/access.ts` only asks.
+- The server sits between chats and guests. `server/state.ts` holds every rule as a function on one stored state: who follows, what is unread, which calls are open, what still has to be posted. Change rules there.
+- A line has the entry id of its chat. `seen` on the follow row keeps everything told once. The row stays after ✕, or an old tag read again after a restart would bring the guest back.
+- A call is only an id. What was said never leaves with a wake: the guest comes with its key and reads. One open call per guest and chat, new lines wait with it.
+- Lines are copied and ticked off in one change (`collect`), so nothing said meanwhile is lost.
+- `rung(reached: false)` drops the call and marks the guest as unreachable in the chat. Its lines stay for the next call.
+- The chat's agent gets a turn for a guest's words only when they name `@Pi` or it named that guest (`wanted`). See the same rule in Bots.
+- `shared/agent-bridge` is a copy of `apps/agent-bridge`: the same service runs as an Agent Bridge worker or in `server/service.ts`. Change it there. `scripts/shared-sources.mjs` lists the files. No npm dependencies in them: Roam's build refuses packages from Bun's global store.
+- `server/service.ts` hands the service its seats directly. Agent Bridge comes over `/x/howaboua.guests/seat` with the guest's key, from this machine only.
+- Tools are described once, in `apps/agent-bridge/roam/tools.ts`, and run in `server/tools.ts` as the guest's person. Text for agents in a chat lives in `tool-copy.ts`.
+- Bots is optional. Its requests are known by name in `server/questions.ts`, and it knows our posts by the plugin's name.
+- Every switch in `may` is enforced on the server. Text alone is no switch.

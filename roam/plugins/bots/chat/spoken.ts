@@ -20,6 +20,8 @@ import {
 } from "../contract.ts";
 import { AGENT } from "../tool-copy.ts";
 
+const GUESTS = "howaboua.guests";
+
 type Part = { readonly type: string; readonly text?: string };
 type Mention = { readonly type: string; readonly subject: unknown };
 
@@ -112,7 +114,10 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 		tagged: tagged(inputMentions(entry)),
 		...(author.kind === "person" ? { person: author.person } : {}),
 		...(author.kind === "agent" ? { bot: author.session } : {}),
-		agent: author.kind === "agent",
+		// A guest from outside Roam calls bots in like any agent. The Guests plugin doesn't have to be there.
+		agent:
+			author.kind === "agent" ||
+			(author.kind === "plugin" && author.plugin === GUESTS),
 	};
 }
 

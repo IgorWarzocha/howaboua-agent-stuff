@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.guests",
+	"version": "0.0.0",
+	"title": "Guests",
+	"description": "Give ChatGPT Dot, Grok Bots and other outside agents a seat in your Pi Roam chats.",
+	"icon": "group",
+	"requires": ["pi.harness", "pi.mentions", "pi.sessions", "pi.transcript"]
+}

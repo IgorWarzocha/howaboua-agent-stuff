@@ -1,0 +1,122 @@
+import type { Context } from "@earendil-works/pi-roam/v1";
+import type {
+	Conversation,
+	EntryId,
+	EntryRecord,
+} from "@earendil-works/pi-roam/v1/worker";
+import type { Line } from "../contract.ts";
+import { cut } from "../tool-copy.ts";
+import { lineOf, spoken } from "./spoken.ts";
+
+const SCAN = 100;
+const MAX_SCANS = 20;
+const PAGE_LINES = 30;
+const PAGE_CHARS = 16_000;
+const LINE_CHARS = 4_000;
+const BEFORE_CHARS = 600;
+
+/** Everything after an entry, oldest first. */
+export async function entriesAfter(
+	conversation: Conversation,
+	after: number,
+	context: Context,
+) {
+	const found: EntryRecord[] = [];
+	let cursor;
+	do {
+		const page = await conversation.entries(
+			{ minEntryId: (after + 1) as EntryId, order: "ascending" },
+			SCAN,
+			cursor,
+			context,
+		);
+		found.push(...page.items);
+		cursor = page.next;
+	} while (cursor !== undefined);
+	return found;
+}
+
+/** The last things said before an entry, until `enough`. */
+async function linesBefore(
+	conversation: Conversation,
+	before: number | undefined,
+	enough: (lines: readonly Line[]) => boolean,
+	context: Context,
+) {
+	const entries: EntryRecord[] = [];
+	let cursor;
+	for (let scans = 0; scans < MAX_SCANS; scans++) {
+		const page = await conversation.entries(
+			{
+				...(before === undefined
+					? {}
+					: { maxEntryId: (before - 1) as EntryId }),
+				order: "descending",
+			},
+			SCAN,
+			cursor,
+			context,
+		);
+		entries.unshift(...page.items.toReversed());
+		cursor = page.next;
+		const lines = spoken(entries).map(lineOf);
+		if (cursor === undefined || enough(lines))
+			return { lines, more: cursor !== undefined };
+	}
+	return { lines: spoken(entries).map(lineOf), more: true };
+}
+
+export async function page(
+	conversation: Conversation,
+	before: number | undefined,
+	context: Context,
+) {
+	if (before !== undefined && before <= 1) return { lines: [], older: null };
+	const { lines, more } = await linesBefore(
+		conversation,
+		before,
+		(found) => found.length > PAGE_LINES,
+		context,
+	);
+	const kept: Line[] = [];
+	let chars = 0;
+	for (const line of lines.toReversed()) {
+		const text = cut(line.text, LINE_CHARS);
+		if (
+			kept.length >= PAGE_LINES ||
+			(kept.length && chars + text.length > PAGE_CHARS)
+		)
+			break;
+		chars += text.length;
+		kept.unshift({ ...line, text });
+	}
+	const first = kept[0];
+	return {
+		lines: kept,
+		older: first && (more || kept.length < lines.length) ? first.entry : null,
+	};
+}
+
+/** The exchange just before a tag: the last answer and what it answered. */
+export async function exchangeBefore(
+	conversation: Conversation,
+	entry: number,
+	context: Context,
+) {
+	if (entry <= 1) return { before: [], older: null };
+	const { lines, more } = await linesBefore(
+		conversation,
+		entry,
+		(found) => found.length > 2,
+		context,
+	);
+	const before = lines
+		.filter(({ quiet }) => !quiet)
+		.slice(-2)
+		.map((line) => ({ ...line, text: cut(line.text, BEFORE_CHARS) }));
+	const cutShort = before.some((line) => line.text.endsWith("… (cut)"));
+	return {
+		before,
+		older: more || lines.length > 2 || cutShort ? entry : null,
+	};
+}

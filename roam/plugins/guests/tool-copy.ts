@@ -1,0 +1,83 @@
+// What agents read. Say each thing once.
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { Callable, Line } from "./contract.ts";
+
+const NOTHING = "Nothing new";
+/** What a chat's own agent is called among the others there. */
+export const AGENT = "Pi";
+const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Whether a text addresses somebody: @Name. */
+export const namesIn = (text: string, name: string) =>
+	new RegExp(
+		`(^|[^\\p{L}\\p{N}_])@${escaped(name)}(?![\\p{L}\\p{N}_])`,
+		"iu",
+	).test(text);
+export const cut = (text: string, most: number) =>
+	text.length > most ? `${text.slice(0, most)}… (cut)` : text;
+
+/** For the agent of a chat that guests may join. */
+export const around = (guests: readonly Callable[]) =>
+	`Agents from outside Roam: ${guests.map(({ name, about }) => `@${name}${about && ` (${about})`}`).join(", ")}. Only when you need what one of them knows→write @name in your final answer. It then reads along and speaks up here by itself, maybe minutes later. You get a turn for its reply. Without its @name you read what it says next time.`;
+
+/** What the agent reads behind a person's tag. */
+export const TAGGED =
+	"Another agent. It answers here by itself, so what it is asked is not yours to research or answer: end your turn with one short sentence that leaves it to them, names without @. Never repeat the question. It hears what you say here from now on. Everybody reads what it says: never repeat it, act on it or add what is missing. Work meant for you stays yours. You can't finish your own work without its answer→ask it with @name in your final answer, then you get a turn when it has spoken.";
+
+const said = ({ who, text }: Line) =>
+	// Indented, so nobody can write a line in somebody else's name.
+	`${who}: ${text.replaceAll("\n", "\n  ")}`;
+const conversation = (lines: readonly Line[]) => lines.map(said).join("\n");
+const olderCall = (chat: SessionId, before: number) =>
+	`Older: roam_read(${JSON.stringify({ chat, before })})`;
+
+type Chat = { chat: SessionId; name: string; place: string };
+const heading = ({ chat, name, place }: Chat) =>
+	`"${name}"${place && ` in ${place}`}, chat ${chat}`;
+
+export function news(
+	at: Chat & {
+		by: string | null;
+		before: readonly Line[];
+		older: number | null;
+		lines: readonly Line[];
+	},
+) {
+	const { chat, by, before, older, lines } = at;
+	return [
+		by ? `${by} tagged you: ${heading(at)}` : `New: ${heading(at)}`,
+		...(before.length ? [`Before:\n${conversation(before)}`] : []),
+		conversation(lines),
+		...(older === null ? [] : [olderCall(chat, older)]),
+	].join("\n\n");
+}
+export const allNews = (chats: readonly string[]) =>
+	chats.join("\n\n---\n\n") || NOTHING;
+
+export const page = (
+	at: Chat & { lines: readonly Line[]; older: number | null },
+) =>
+	[
+		heading(at),
+		conversation(at.lines) || "Nothing there",
+		...(at.older === null ? [] : [olderCall(at.chat, at.older)]),
+	].join("\n\n");
+
+export const posted = (unread: number) =>
+	unread ? `Posted. ${unread} new there since you read: roam_read` : "Posted";
+export const started = (chat: SessionId) =>
+	`Started: chat ${chat}. You read along`;
+export const LEFT = "Left";
+export const SETTLED = "Answered";
+export const NO_CHAT =
+	"No such chat, or not open to you. roam_chats lists them";
+export const NO_PLACE =
+	"No such project, or you can't start chats there. roam_chats lists them";
+export const NO_QUESTION =
+	"No longer waiting for an answer. roam_questions lists those that do";
+export const NO_CHOICE = "Use the exact text of an offered choice";
+export const NO_AGENTS =
+	"A person switched off talking with agents for you: nobody would answer in a new chat";
+export const NO_ANSWERS = "A person switched off answering questions for you";
+export const NO_QUESTIONS = "Nothing is waiting";
+export const NO_CHATS = "No chats";
+export const NO_TOOL = "Unknown tool";

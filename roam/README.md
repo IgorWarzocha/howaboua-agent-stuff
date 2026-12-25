@@ -1,6 +1,6 @@
 # Pi Roam plugins
 
-Twenty-two plugins for [Pi Roam](https://github.com/earendil-works/pi). Each works on its own. Pick what you like, and try **Use recommended settings** in the ones that have it.
+Twenty-three plugins for [Pi Roam](https://github.com/earendil-works/pi). Each works on its own. Pick what you like, and try **Use recommended settings** in the ones that have it.
 
 | Plugin                                                          | What it adds                                                                       |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -23,6 +23,7 @@ Twenty-two plugins for [Pi Roam](https://github.com/earendil-works/pi). Each wor
 | [Suggestions](./plugins/suggestions/)                           | A draft of your next message after a reply                                         |
 | [Routines](./plugins/routines/)                                 | Scripts and agent work on a schedule, quiet until there is something to tell you   |
 | [Bots](./plugins/bots/)                                         | Agents you tag with @ in any chat, next to its own agent and the people            |
+| [Guests](./plugins/guests/)                                     | ChatGPT Dot, Grok Bots and other outside agents in your chats                      |
 | [Disca](./plugins/disca/)                                       | Turn a session into a Discord regular with its own character, memory and bot       |
 | [GitHub Watch](./plugins/github-watch/)                         | Track pull requests, issues and Actions runs from the conversation                 |
 | [Imagegen](./plugins/codex-imagegen/)                           | Generate and edit images with Codex OAuth or the OpenAI Images API                 |
