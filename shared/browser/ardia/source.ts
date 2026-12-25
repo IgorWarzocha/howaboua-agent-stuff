@@ -35,6 +35,7 @@ export class ArdiaSource {
 	/** Announcements of the frames Ardia attached to, by their session. */
 	readonly #children = new Map<string, ArdiaMessage>();
 	readonly #attached: Promise<unknown>;
+	readonly #listening = new AbortController();
 	#since = 0;
 	#stopped = false;
 	#screencast: Record<string, unknown> | undefined;
@@ -142,16 +143,19 @@ export class ArdiaSource {
 	async #listen() {
 		while (!this.#stopped) {
 			try {
-				const text = await this.#line.cdp([
-					"wait",
-					"*",
-					"--target",
-					this.#target,
-					"--since",
-					String(this.#since),
-					"--timeout",
-					WAIT,
-				]);
+				const text = await this.#line.cdp(
+					[
+						"wait",
+						"*",
+						"--target",
+						this.#target,
+						"--since",
+						String(this.#since),
+						"--timeout",
+						WAIT,
+					],
+					this.#listening.signal,
+				);
 				// A single event doesn't say which frame it came from.
 				if (this.#children.size) await this.catchUp();
 				else this.#deliver(awaitedEvent(text));
@@ -206,6 +210,7 @@ export class ArdiaSource {
 	async release() {
 		if (this.#stopped) return;
 		this.#stopped = true;
+		this.#listening.abort();
 		await Promise.race([
 			this.#line.cdp(["reset", "--target", this.#target]),
 			sleep(5_000),

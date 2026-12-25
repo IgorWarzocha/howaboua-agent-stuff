@@ -190,6 +190,7 @@ export class ArdiaChannel implements CdpChannel {
 		const { role } = this.#options;
 		const session = target === this.#options.target ? undefined : target;
 		const held = await this.#listen(role, target, session);
+		if (this.#closed) throw new Error("Ardia's connection is closed");
 		const watcher = role === "watcher" ? undefined : this.#watch(target);
 		watcher?.catch(() => undefined);
 		this.#tabs.set(target, { ...held, watcher });

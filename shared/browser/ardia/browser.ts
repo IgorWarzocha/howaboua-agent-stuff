@@ -1,3 +1,4 @@
+import { waitForTurn } from "../cdp/serial.ts";
 import { sleep } from "../cdp/timing.ts";
 import type { CdpChannel } from "../cdp/transport.ts";
 import { errorMessage } from "../cdp/types.ts";
@@ -133,7 +134,9 @@ export class ArdiaBrowser {
 		);
 		this.#channels.add(channel);
 		try {
-			if (options.target) await channel.attach(options.target);
+			signal?.throwIfAborted();
+			if (options.target)
+				await waitForTurn(channel.attach(options.target), signal);
 			signal?.throwIfAborted();
 			return channel;
 		} catch (error) {

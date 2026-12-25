@@ -45,7 +45,12 @@ async function userArdia(
 	const command = await findArdia(
 		run,
 		signal ? AbortSignal.any([signal, timeout]) : timeout,
-	);
+	).catch((error: unknown) => {
+		// Who can't say what their default browser is may still have one running.
+		if (error instanceof ArdiaCommandMissingError || signal?.aborted)
+			throw error;
+		return undefined;
+	});
 	return command ? new ArdiaBrowser(startWith(command)) : undefined;
 }
 

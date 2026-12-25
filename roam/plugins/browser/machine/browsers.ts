@@ -1,4 +1,5 @@
 import { DEFAULT_CDP_URL } from "../contract.ts";
+import { ArdiaCommandMissingError } from "../shared/ardia/find.ts";
 import { UserArdia } from "./ardia.ts";
 import { type BrowserControl, portControl } from "./control.ts";
 import type { BrowserMachine } from "./machine.ts";
@@ -35,14 +36,16 @@ export function userBrowser(
 		control: async () => (await ardia?.control()) ?? port,
 		release: async () => ardia?.release(),
 		async start(signal) {
+			let isArdia: boolean | undefined;
 			let problem = "";
 			try {
-				if (await ardia?.start(signal)) return;
+				isArdia = await ardia?.isDefault();
 			} catch (error) {
-				// Without a command of their own there is nothing else to try.
-				if (!config.command) throw error;
+				if (error instanceof ArdiaCommandMissingError && !config.command)
+					throw error;
 				problem = " " + errorMessage(error);
 			}
+			if (isArdia) return ardia?.start(signal);
 			const name = machine.machine.ref.name.value;
 			const address = URL.parse(config.url);
 			if (

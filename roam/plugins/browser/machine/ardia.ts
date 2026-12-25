@@ -62,14 +62,28 @@ export class UserArdia {
 		};
 	}
 
-	/** False when the person uses another browser. */
+	/** Looks again: the person may have changed their default browser. */
+	async isDefault() {
+		const known = this.#found;
+		this.#found = undefined;
+		try {
+			if (await this.#find()) {
+				// The same program, with its connections still open.
+				if (known && (await known)) this.#found = known;
+				return true;
+			}
+		} catch (error) {
+			this.#found = known;
+			throw error;
+		}
+		await (await known)?.close();
+		return false;
+	}
+
+	/** Opens it when it's closed, and waits until it lets us in. */
 	async start(signal: AbortSignal) {
-		// They may have changed their default browser since we looked.
-		if (!(await this.#find())) this.#found = undefined;
 		const ardia = await this.#find();
-		if (!ardia) return false;
-		await startArdia(ardia, this.#run, signal);
-		return true;
+		if (ardia) await startArdia(ardia, this.#run, signal);
 	}
 
 	async release() {
