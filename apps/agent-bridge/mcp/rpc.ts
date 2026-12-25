@@ -1,4 +1,6 @@
-import { invalidArguments, ownerActions } from "./actions.ts";
+import { ownerActions } from "./actions.ts";
+import { callRoam, roamTools } from "./roam.ts";
+import { invalidArguments } from "./schema.ts";
 import { enabled, events, eventTools } from "./connectors.ts";
 import { callGateway } from "./gateway.ts";
 import { herdrTools } from "./herdr.ts";
@@ -60,8 +62,14 @@ export async function handle(body: unknown, env: PluginEnv) {
 	const entries: Array<
 		| ReturnType<typeof eventTools>[number]
 		| ReturnType<typeof herdrTools>[number]
+		| ReturnType<typeof roamTools>[number]
 		| (typeof manual)[number]
-	> = [...eventTools(connectors), ...herdrTools(env), ...manual];
+	> = [
+		...eventTools(connectors),
+		...herdrTools(env),
+		...roamTools(env),
+		...manual,
+	];
 	if (method === "tools/list")
 		return done({ ...listCache, tools: entries.map(({ tool }) => tool) });
 	if (method === "events/list")
@@ -96,6 +104,10 @@ export async function handle(body: unknown, env: PluginEnv) {
 						connectors.some(({ event }) => event === "herdr.activity"),
 					),
 				);
+			if ("roam" in entry) {
+				const { text, isError } = await callRoam(env, tool.name, args);
+				return result(text, isError);
+			}
 			if (relayPath === "watches") {
 				const { action, minutes } = args;
 				if (

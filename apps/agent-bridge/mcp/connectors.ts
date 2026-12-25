@@ -1,5 +1,7 @@
-import { id, schema } from "./actions.ts";
+import { event as roamEvent } from "../roam/mcp.ts";
+import { id } from "./actions.ts";
 import type { PluginEnv } from "./relay.ts";
+import { schema } from "./schema.ts";
 
 const issueId = "[A-Za-z0-9-]+/[A-Za-z0-9._-]+#[1-9][0-9]*";
 const catalog = [
@@ -88,6 +90,16 @@ const catalog = [
 				},
 			},
 		},
+	},
+	{
+		label: "Roam",
+		key: "roam",
+		base: "DOT_ROAM_URL",
+		token: "DOT_ROAM_TOKEN",
+		prefix: "",
+		event: roamEvent.name,
+		description: roamEvent.description,
+		payloadSchema: roamEvent.payloadSchema,
 	},
 ] as const;
 type Connector = (typeof catalog)[number];

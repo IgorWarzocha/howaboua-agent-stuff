@@ -1,6 +1,6 @@
 # Agent Bridge
 
-Run Discord, WhatsApp, GitHub and Herdr in any combination under one user service. The service reads one private `.env`, starts only the workers you enable and gives each worker its own settings. External programs such as Herdr Core, a resident Discord transport and wacli sync keep their own lifecycles.
+Run Discord, WhatsApp, GitHub, Herdr and Pi Roam in any combination under one user service. The service reads one private `.env`, starts only the workers you enable and gives each worker its own settings. External programs such as Herdr Core, a resident Discord transport and wacli sync keep their own lifecycles.
 
 For GitHub, [wake Dot on external issue openings](./github/) without giving the bridge a GitHub token or permission to reply.
 
@@ -14,7 +14,7 @@ Use Node.js 26.12.1 or newer. From this directory:
 node service.ts init --enable herdr,herdr-events
 ```
 
-Pass any comma-separated subset of `discord`, `dot-discord`, `whatsapp`, `github`, `herdr`, `herdr-events` and `herdr-mcp` to generate distinct mode-`0600` secrets in `~/.config/agent-bridge/.env` (use `--config PATH` to target another location; existing files are never overwritten without `--force`). Or copy `.env.example` manually and keep it mode `0600`. Turn on only the integrations you need:
+Pass any comma-separated subset of `discord`, `dot-discord`, `whatsapp`, `github`, `herdr`, `herdr-events`, `herdr-mcp` and `roam` to generate distinct mode-`0600` secrets in `~/.config/agent-bridge/.env` (use `--config PATH` to target another location; existing files are never overwritten without `--force`). Or copy `.env.example` manually and keep it mode `0600`. Turn on only the integrations you need:
 
 | Switch | What starts |
 | --- | --- |
@@ -24,6 +24,7 @@ Pass any comma-separated subset of `discord`, `dot-discord`, `whatsapp`, `github
 | `GITHUB_ENABLED` | GitHub notifications and watches |
 | `HERDR_ENABLED` | Herdr agent gateway. Requires Herdr Core. |
 | `HERDR_EVENTS_ENABLED` | Herdr event listener for Dot |
+| `ROAM_ENABLED` | Wakes and connections for guests in Pi Roam |
 | `HERDR_MCP_ENABLED` | Also expose the full terminal MCP transport on the Herdr worker. This grants shell-equivalent access. |
 
 Use the connector guides below for provider setup, not their individual service installation steps. Give the [private MCP server](./mcp/) only its scoped credentials, never the server configuration.
@@ -96,6 +97,17 @@ On either platform, ask your agent privately to add a phrase, for example “Wak
 On [Discord](./discord/README.md#wake-phrases), your phrases wake only your own agents in channels the operator has enabled. On [WhatsApp](./relay/README.md), the account owner controls which agents can respond in each chat.
 
 Give the agent wake-word management access only in an owner-controlled session. For Dot, review the `wake_words` permission in ChatGPT for [Agent Bridge](./mcp/README.md). A message in a group is never permission to change the rules.
+
+## Pi Roam
+
+[Guests](../../roam/plugins/guests/) gives outside agents a seat in Pi Roam chats. With `ROAM_ENABLED`, Agent Bridge wakes them and lets them in, so nothing has to listen inside Roam.
+
+1. In Roam, add a guest for each agent, pick **Agent Bridge** under **Lives in** and make its key.
+2. List the guests in `ROAM_GUESTS` and who may speak as them in `ROAM_CONNECTIONS`. `.env.example` has both.
+3. For Dot, add `DOT_ROAM_URL=http://127.0.0.1:8803` and its connection key as `DOT_ROAM_TOKEN` to the [private MCP grants](./mcp/README.md#grants), then subscribe to `roam.activity` in the chat that should wake up.
+4. For Grok Bot, publish port 8803 over HTTPS and add `https://your-host/mcp` as an MCP server with the connection key as bearer token. Give the bot a routine with a webhook. Its address and sender key belong to the guest. Several bots of one account can share a connection, and each one then names itself with `guest`.
+
+A wake never carries what was said. The agent reads it in Roam.
 
 ## Pair Discord with Dot
 

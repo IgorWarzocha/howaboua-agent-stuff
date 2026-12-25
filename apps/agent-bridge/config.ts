@@ -28,6 +28,7 @@ const switches = [
 	"HERDR_ENABLED",
 	"HERDR_MCP_ENABLED",
 	"HERDR_EVENTS_ENABLED",
+	"ROAM_ENABLED",
 ];
 
 function keys(names: string) {
@@ -73,6 +74,9 @@ const groups = {
 		"HERDR_DB HERDR_PORT DOT_HERDR_TOKEN HERDR_INGEST_PORT HERDR_EVENTS_TOKEN DOT_CALLBACK_HOST",
 	),
 	ingest: keys("HERDR_MCP_EVENTS_URL HERDR_EVENTS_TOKEN"),
+	roam: keys(
+		"ROAM_URL ROAM_PORT ROAM_STATE_DIR ROAM_GUESTS ROAM_CONNECTIONS DOT_CALLBACK_HOST",
+	),
 };
 const allowed = new Set([
 	"AGENT_BRIDGE_STATE_DIR",
@@ -125,6 +129,7 @@ export function loadConfig(envFile: string): { workers: Worker[] } {
 	env.DOT_WA_STATE_DIR ??= join(root, "whatsapp");
 	env.GITHUB_DB ??= join(root, "github.sqlite");
 	env.HERDR_DB ??= join(root, "herdr.sqlite");
+	env.ROAM_STATE_DIR ??= join(root, "roam");
 	env.HERDR_MCP_STATE_DIR ??= join(root, "herdr-mcp");
 	env.HERDR_MCP_OAUTH_STATE_FILE ??= join(
 		env.HERDR_MCP_STATE_DIR,
@@ -137,6 +142,7 @@ export function loadConfig(envFile: string): { workers: Worker[] } {
 		"WACLI_STORE_DIR",
 		"GITHUB_DB",
 		"HERDR_DB",
+		"ROAM_STATE_DIR",
 		"HERDR_MCP_STATE_DIR",
 		"HERDR_MCP_OAUTH_STATE_FILE",
 	]) {
@@ -215,6 +221,8 @@ export function loadConfig(envFile: string): { workers: Worker[] } {
 			HERDR_MCP_ENABLED: env.HERDR_MCP_ENABLED,
 		});
 	}
+	if (env.ROAM_ENABLED === "1")
+		add("roam", "roam", ["service.ts"], select("roam"));
 	validatePlan(workers);
 	return { workers };
 }

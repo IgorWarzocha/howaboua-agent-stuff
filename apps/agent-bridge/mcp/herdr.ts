@@ -1,5 +1,5 @@
-import { schema } from "./actions.ts";
 import type { PluginEnv } from "./relay.ts";
+import { schema } from "./schema.ts";
 
 const scope = {
 	machine: {

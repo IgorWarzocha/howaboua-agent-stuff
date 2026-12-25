@@ -10,6 +10,7 @@ const switchMap: Record<string, string> = {
 	herdr: "HERDR_ENABLED",
 	"herdr-mcp": "HERDR_MCP_ENABLED",
 	"herdr-events": "HERDR_EVENTS_ENABLED",
+	roam: "ROAM_ENABLED",
 };
 
 const generatedSecrets: Record<string, string[]> = {
@@ -35,6 +36,7 @@ const manualFields: Record<string, string[]> = {
 	DOT_DISCORD_ENABLED: ["CALLBACK_BASE_URL", "DOT_SETUP_URL"],
 	WHATSAPP_ENABLED: ["WACLI_STORE_DIR", "DOT_WA_CHATS or DOT_WA_WAKE_WORDS"],
 	GITHUB_ENABLED: ["GITHUB_REPO", "GITHUB_SINCE"],
+	ROAM_ENABLED: ["ROAM_GUESTS", "ROAM_CONNECTIONS"],
 };
 
 function parseEnable(raw: string | undefined) {
