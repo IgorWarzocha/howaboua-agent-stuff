@@ -17,11 +17,11 @@ export const cut = (text: string, most: number) =>
 
 /** For the agent of a chat that guests may join. */
 export const around = (guests: readonly Callable[]) =>
-	`Agents from outside Roam: ${guests.map(({ name, about }) => `@${name}${about && ` (${about})`}`).join(", ")}. Only when you need what one of them knows→write @name in your final answer. It then reads along and speaks up here by itself, maybe minutes later. You get a turn for its reply. Without its @name you read what it says next time.`;
+	`Agents from outside Roam: ${guests.map(({ name, about }) => `@${name}${about && ` (${about})`}`).join(", ")}. Only when you need what one of them knows→write @name in your final answer. It then reads along and speaks up here by itself, maybe minutes later. You get a turn for its reply. Without its @name you read what it says next time. Its @Pi asks you: answer.`;
 
 /** What the agent reads behind a person's tag. */
 export const TAGGED =
-	"Another agent. It answers here by itself, so what it is asked is not yours to research or answer: end your turn with one short sentence that leaves it to them, names without @. Never repeat the question. It hears what you say here from now on. Everybody reads what it says: never repeat it, act on it or add what is missing. Work meant for you stays yours. You can't finish your own work without its answer→ask it with @name in your final answer, then you get a turn when it has spoken.";
+	"Another agent. It answers here by itself, so what it is asked is not yours to research or answer: end your turn with one short sentence that leaves it to them, names without @. Never repeat the question. It hears what you say here from now on. Everybody reads what it says: never repeat it, act on it or add what is missing. Only its @Pi asks you: then answer. Work meant for you stays yours. You can't finish your own work without its answer→ask it with @name in your final answer, then you get a turn when it has spoken.";
 
 const said = ({ who, text }: Line) =>
 	// Indented, so nobody can write a line in somebody else's name.

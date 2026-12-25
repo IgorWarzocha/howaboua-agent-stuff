@@ -6,8 +6,8 @@ export type Reply = { text: string } | { error: string };
 export interface Seat {
 	/** Runs one of the guest's tools. */
 	ask(tool: string, args: Record<string, unknown>): Promise<Reply>;
-	/** Waits until something is new for the guest. Empty: nothing came up for a while. */
-	wait(signal: AbortSignal): Promise<string[]>;
+	/** Waits until something is new for the guest. Empty: nothing came up for a while. `ready`: a call would arrive. */
+	wait(ready: boolean, signal: AbortSignal): Promise<string[]>;
 	/** What became of a call. */
 	rung(call: string, reached: boolean): Promise<void>;
 }
@@ -45,9 +45,9 @@ export function remoteSeat(base: string, key: string): Seat {
 			if (typeof data.error === "string") return { error: data.error };
 			throw new Error("Invalid answer from Roam");
 		},
-		async wait(signal) {
+		async wait(ready, signal) {
 			const { calls } = await post(
-				{ wait: true },
+				{ wait: true, ready },
 				AbortSignal.any([signal, AbortSignal.timeout(WAIT_MS)]),
 			);
 			return Array.isArray(calls)

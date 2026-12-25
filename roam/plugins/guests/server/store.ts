@@ -41,7 +41,7 @@ const RETRY_MS = 20_000;
 const KEEP_STARTS = 50;
 const ALL = "all";
 
-const Stored = guestsPlugin.document("chats", {
+const Stored = guestsPlugin.document("guests", {
 	version: 1,
 	keyed: true,
 	persist: true,

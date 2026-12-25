@@ -50,11 +50,18 @@ export function wakes(
 		return ok;
 	}
 
+	/** Whether it can be woken. An event needs somebody who subscribed. */
+	async function ready() {
+		if (wake.type !== "events") return true;
+		const [, { subscriptions }] = await inbox("/status", {});
+		return !!subscriptions;
+	}
+
 	async function run(signal: AbortSignal) {
 		let failures = 0;
 		while (!signal.aborted) {
 			try {
-				for (const call of await seat.wait(signal))
+				for (const call of await seat.wait(await ready(), signal))
 					await seat.rung(call, await ring(call));
 				if (failures) report(`${id}: connected to Roam again`);
 				failures = 0;

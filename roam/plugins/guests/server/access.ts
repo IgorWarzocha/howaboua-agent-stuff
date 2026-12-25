@@ -1,6 +1,9 @@
 // What a guest may open and who may call it. Roam's own roles decide: each guest is a person there.
 import {
 	type CallerKey,
+	Group,
+	type GroupId,
+	PI_WORKSPACE,
 	type PersonId,
 	Pi,
 	type SessionId,
@@ -70,30 +73,65 @@ export async function reachable(
 	);
 }
 
-/** The guest as a person of this Roam, with the access of an editor where it was made. Renames it too. */
-export async function enroll(
-	guest: ThingId,
-	name: string,
-	place: WorkspaceId,
-	root: RoamContext,
-) {
+/** The guest is a person of this Roam. */
+export async function enroll(guest: ThingId, name: string, root: RoamContext) {
 	const people = await root.get(People, {});
 	const [row] = await people.syncPluginPeople(
 		{ source: rosterOf(guest), members: [{ subject: guest, name }] },
 		root,
 	);
 	if (!row) throw new Error("Roam made no person for this guest");
-	return { person: row.person, place };
+	return row.person;
 }
+/**
+ * The access of an editor where it lives. A group of its own holds it: a person with a role would stand in every @ list
+ * a second time, as somebody who can't be called. Without the group all of that access is gone.
+ */
 export async function admit(
-	{ person, place }: Pick<Guest, "person" | "place">,
+	person: PersonId,
+	name: string,
+	place: WorkspaceId,
 	root: RoamContext,
 ) {
 	const at = await root.get(Workspace, { workspace: place });
-	if (!at.setRole) throw new Error("Can't give a guest access here");
-	await at.setRole({ party: { kind: "person", person }, role: "editor" }, root);
+	if (!at.makeGroup || !at.setRole)
+		throw new Error("Can't give a guest access here");
+	const group = await at.makeGroup({ name }, root);
+	try {
+		const held = await root.get(Group, { group });
+		await held.addMember?.({ person }, root);
+		await at.setRole({ party: { kind: "group", group }, role: "editor" }, root);
+	} catch (error) {
+		await shutOut(group, root);
+		throw error;
+	}
+	return group;
 }
-/** Its person goes, and every access with it. */
+/** Roam makes whoever starts a chat its admin. A guest has its group's access there, like everywhere else. */
+export async function stepDown(
+	person: PersonId,
+	chat: SessionId,
+	root: RoamContext,
+) {
+	const at = await root.get(Workspace, { workspace: placeOf(chat) });
+	await at.unsetRole?.({ party: { kind: "person", person } }, root);
+}
+export async function rename(
+	{ guest, group }: Pick<Guest, "guest" | "group">,
+	name: string,
+	root: RoamContext,
+) {
+	await enroll(guest, name, root);
+	const held = await root.get(Group, { group }).catch(() => undefined);
+	await held?.renameGroup?.({ name }, root);
+}
+/** Works from the top, also for a place that is archived. One that was deleted took the group along. */
+export async function shutOut(group: GroupId, root: RoamContext) {
+	const held = await root.get(Group, { group }).catch(() => undefined);
+	if (!held) return;
+	const top = await root.get(Workspace, { workspace: PI_WORKSPACE });
+	await top.removeGroup?.({ group }, root);
+}
 export async function dismiss(guest: ThingId, root: RoamContext) {
 	const people = await root.get(People, {});
 	await people.syncPluginPeople({ source: rosterOf(guest), members: [] }, root);
@@ -120,10 +158,11 @@ export async function describe(session: SessionId, root: RoamContext) {
 }
 
 /** False when the chat is archived or gone. */
-export const isLive = (session: SessionId, root: RoamContext) =>
-	isOpen(placeOf(session), root);
-export async function isOpen(workspace: WorkspaceId, root: RoamContext) {
+export async function isLive(session: SessionId, root: RoamContext) {
 	const things = await root.get(Things, {});
-	const [state] = await things.archivedOf({ workspaces: [workspace] }, root);
+	const [state] = await things.archivedOf(
+		{ workspaces: [placeOf(session)] },
+		root,
+	);
 	return !!state && !state.archived;
 }

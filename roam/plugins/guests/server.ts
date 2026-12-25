@@ -22,7 +22,6 @@ import { followMoves } from "./server/moves.ts";
 import { Reachability, serveReachability } from "./server/reachability.ts";
 import { seats, serveSeat } from "./server/seat.ts";
 import { serveService, Service } from "./server/service.ts";
-import type { Guest } from "./server/state.ts";
 import { GuestStore, serveStore } from "./server/store.ts";
 
 export default defineFacet((host, self) => {
@@ -116,45 +115,63 @@ export default defineFacet((host, self) => {
 			const shown = object.writable<Faced[]>([]);
 			const store = object.get(GuestStore, {});
 			const runtime = object.registry(ServerRuntime);
-			if (principal?.kind === "person") {
+			let latest = 0;
+			const look = async (ctx: RoamContext) => {
+				if (principal?.kind !== "person") return;
 				const { person } = principal;
-				object.onLive(async (ctx: RoamContext) => {
-					let last = "";
-					const show = async (guests: readonly Guest[]) => {
-						const faces = guests.map(({ guest, place, name, about, face }) => ({
-							guest,
-							place,
-							name,
-							about,
-							face,
-						}));
-						const key = JSON.stringify(faces);
-						if (key === last) return;
-						last = key;
-						const may = await runtime.value.host.root(
-							(root) =>
-								Promise.all(faces.map((guest) => mayCall(person, guest, root))),
-							ctx,
-						);
-						shown.set(
-							faces.flatMap(({ guest, name, about, face }, index) =>
-								may[index] ? [{ guest, name, about, face }] : [],
-							),
-						);
-					};
-					const watch = await store.known.watch(ctx);
-					watch.start(async (call) => {
-						if (call.kind === "value") await show(call.value.guests);
-					});
-					await show(watch.value.guests);
-					try {
-						await untilAborted(ctx);
-					} finally {
-						await watch.stop();
-					}
+				const own = ++latest;
+				const { guests } = store.known.value;
+				const may = await runtime.value.host.root(
+					(root) =>
+						Promise.all(guests.map((guest) => mayCall(person, guest, root))),
+					ctx,
+				);
+				const next = guests.flatMap(({ guest, name, about, face }, index) =>
+					may[index] ? [{ guest, name, about, face }] : [],
+				);
+				if (
+					!ctx.abortSignal?.aborted &&
+					own === latest &&
+					JSON.stringify(next) !== JSON.stringify(shown.value)
+				)
+					shown.set(next);
+			};
+			object.onLive(async (ctx: RoamContext) => {
+				let last = "";
+				const changed = async () => {
+					const key = JSON.stringify(
+						store.known.value.guests.map(
+							({ guest, place, name, about, face }) => [
+								guest,
+								place,
+								name,
+								about,
+								face,
+							],
+						),
+					);
+					if (key === last) return;
+					last = key;
+					await look(ctx);
+				};
+				const watch = await store.known.watch(ctx);
+				watch.start(async (call) => {
+					if (call.kind === "value") await changed();
 				});
-			}
-			return { guests: object.derive([shown], ([guests]) => guests) };
+				await changed();
+				try {
+					await untilAborted(ctx);
+				} finally {
+					await watch.stop();
+				}
+			});
+			return {
+				guests: object.derive([shown], ([guests]) => guests),
+				look: async (_args, ctx) => {
+					await look(ctx);
+					return null;
+				},
+			};
 		},
 		{
 			admit: (_params, principal) =>

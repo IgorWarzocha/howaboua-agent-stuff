@@ -7,12 +7,11 @@ import {
 	until,
 	untilAborted,
 	withAbortSignal,
-	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { setTimeout as pause } from "node:timers/promises";
 import type { RoamContext } from "../plugin.ts";
-import { admit, isOpen } from "./access.ts";
+import { admit, shutOut } from "./access.ts";
 import { GuestStore } from "./store.ts";
 
 const FIRST_WAIT_MS = 2_000;
@@ -42,18 +41,11 @@ export function followMoves(
 			const before = now();
 			const to = workspace.value;
 			if (!before || !to) return;
-			await admit({ ...before, place: to }, root);
-			// Nobody can open an archived or deleted project, so there is nothing to take away.
-			if (await isOpen(before.place, root)) {
-				const left = await root.get(Workspace, { workspace: before.place });
-				await left.unsetRole?.(
-					{ party: { kind: "person", person: before.person } },
-					root,
-				);
-			}
+			const group = await admit(before.person, before.name, to, root);
+			await shutOut(before.group, root);
 			// Last, so all of it is done again after an error.
 			const after = now();
-			if (after) await store.setGuest({ ...after, place: to }, root);
+			if (after) await store.setGuest({ ...after, place: to, group }, root);
 		}
 	}
 	/** A guest being made has no place yet, and one in an archived project has none for now. */

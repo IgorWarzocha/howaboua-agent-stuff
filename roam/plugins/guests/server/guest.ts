@@ -9,7 +9,7 @@ import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { GuestKind, MAY } from "../contract.ts";
 import type { RoamContext, RoamFacetHost } from "../plugin.ts";
 import { wakeOf } from "../shared/agent-bridge/roam/settings.ts";
-import { admit, dismiss, enroll } from "./access.ts";
+import { admit, dismiss, enroll, rename, shutOut } from "./access.ts";
 import { Reachability } from "./reachability.ts";
 import { Service } from "./service.ts";
 import type { Guest } from "./state.ts";
@@ -19,27 +19,39 @@ export function serveGuests(host: RoamFacetHost) {
 	thingServer(host, GuestKind, {
 		making: async ({ thing, workspace, input }, ctx) => {
 			const { handle, through = "bridge" } = input;
-			const enrolled = await enroll(thing, handle, workspace, ctx);
-			await admit(enrolled, ctx);
-			await (
-				await ctx.get(GuestStore, {})
-			).setGuest(
-				{
-					guest: thing,
-					...enrolled,
-					name: handle,
-					about: "",
-					face: "",
-					may: MAY,
-					reach: { through, url: "", several: false },
-					routineKey: "",
-					hash: "",
-				},
-				ctx,
-			);
+			const person = await enroll(thing, handle, ctx);
+			const group = await admit(person, handle, workspace, ctx);
+			const store = await ctx.get(GuestStore, {});
+			try {
+				await store.setGuest(
+					{
+						guest: thing,
+						person,
+						place: workspace,
+						group,
+						name: handle,
+						about: "",
+						face: "",
+						may: MAY,
+						reach: { through, url: "", several: false },
+						routineKey: "",
+						hash: "",
+					},
+					ctx,
+				);
+			} catch (error) {
+				// Such as a name that is taken. `deleted` doesn't know the group of a guest that was never kept.
+				await shutOut(group, ctx);
+				throw error;
+			}
 		},
 		deleted: async (thing, ctx) => {
-			await (await ctx.get(GuestStore, {})).forgetGuest({ guest: thing }, ctx);
+			const store = await ctx.get(GuestStore, {});
+			const gone = store.known.value.guests.find(
+				({ guest }) => guest === thing,
+			);
+			await store.forgetGuest({ guest: thing }, ctx);
+			if (gone) await shutOut(gone.group, ctx);
 			await dismiss(thing, ctx);
 		},
 		implement: ({ self, thing }) => {
@@ -79,12 +91,12 @@ export function serveGuests(host: RoamFacetHost) {
 				problem: () => service.problem,
 				port: () => self.derive([store.known], ([{ port }]) => port),
 				introduce: async ({ handle, ...rest }, ctx) => {
-					const { name, place } = await change(
+					const before = await change(
 						{ ...rest, ...(handle === undefined ? {} : { name: handle }) },
 						ctx,
 					);
-					if (handle !== undefined && handle !== name)
-						await change(await enroll(thing, handle, place, ctx), ctx);
+					if (handle !== undefined && handle !== before.name)
+						await rename(before, handle, ctx);
 					return null;
 				},
 				setMay: async (may, ctx) => {

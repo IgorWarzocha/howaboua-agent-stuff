@@ -18,7 +18,7 @@ export interface Guest {
 	wake: Wake;
 }
 /** Whoever holds the key speaks as one of these guests. */
-export interface Connection {
+interface Connection {
 	accepts(key: string): boolean;
 	guests: string[];
 }

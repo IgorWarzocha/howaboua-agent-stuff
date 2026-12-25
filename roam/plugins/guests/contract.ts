@@ -229,6 +229,10 @@ export const Taggable = guestsPlugin.remote("taggable", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { guests: arr(Faced) },
+	methods: {
+		/** Looks again at whom they may tag: access can change without any guest changing. */
+		look: method(obj({}), nul()),
+	},
 });
 
 /** The guests following a chat, for the people in it. */

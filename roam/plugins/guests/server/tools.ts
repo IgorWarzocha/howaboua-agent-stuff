@@ -3,6 +3,7 @@ import {
 	matches,
 	PI_WORKSPACE,
 	Pi,
+	reportError,
 	type RolePlaceRow,
 	RolePlaces,
 	type SessionId,
@@ -30,7 +31,7 @@ import {
 	posted,
 	started,
 } from "../tool-copy.ts";
-import { describe, isLive, personMay } from "./access.ts";
+import { describe, isLive, personMay, stepDown } from "./access.ts";
 import { answer, questions } from "./questions.ts";
 import { Refusal } from "./refusal.ts";
 import { type Guest, waiting } from "./state.ts";
@@ -211,7 +212,8 @@ async function start(visit: Visit, args: Args) {
 			name:
 				textOf(args, "name") ||
 				(text.split("\n", 1)[0] ?? "").slice(0, NAME_CHARS),
-			input: {},
+			// Private would hide it from the people here, whatever new chats start as.
+			input: { shared: true },
 		},
 		own,
 	);
@@ -220,6 +222,9 @@ async function start(visit: Visit, args: Args) {
 	await store.say(
 		{ guest: guest.guest, chat, seen: 0, request, text, wake: true },
 		root,
+	);
+	await stepDown(guest.person, chat, root).catch((error: unknown) =>
+		reportError("guests: still the admin of its new chat", error, root),
 	);
 	return started(chat);
 }

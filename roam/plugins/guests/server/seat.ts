@@ -55,8 +55,11 @@ export function seats(
 			store.known.value.guests.find(
 				({ hash }) => hash && matchesHash(key, hash),
 			),
-		wait: (guest: ThingId, ctx: Context) =>
-			runtime().host.root((root) => reachability.wait({ guest }, root), ctx),
+		wait: (guest: ThingId, ready: boolean, ctx: Context) =>
+			runtime().host.root(
+				(root) => reachability.wait({ guest, ready }, root),
+				ctx,
+			),
 		rung: (guest: ThingId, id: string, reached: boolean, ctx: Context) =>
 			runtime().host.root(
 				(root) => store.rung({ guest, id, reached }, root),
@@ -80,14 +83,16 @@ export function serveSeat(self: FacetSelf, open: Seats) {
 		const body = await request.json(MAX_BYTES);
 		if (!body || typeof body !== "object" || Array.isArray(body))
 			return { kind: "error", status: 400 };
-		const { tool, args, wait, rung, reached } = body as Record<
+		const { tool, args, wait, ready, rung, reached } = body as Record<
 			string,
 			JsonValue
 		>;
 		if (wait === true)
 			return {
 				kind: "json",
-				value: { calls: [...(await open.wait(guest.guest, ctx))] },
+				value: {
+					calls: [...(await open.wait(guest.guest, ready === true, ctx))],
+				},
 			};
 		if (typeof rung === "string") {
 			await open.rung(guest.guest, rung, reached === true, ctx);

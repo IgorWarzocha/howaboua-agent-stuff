@@ -1,4 +1,4 @@
-- A guest is a person of this Roam, made with `syncPluginPeople`. Roam's own roles decide what it may open. Never add access rules beside them: `server/access.ts` only asks.
+- A guest is a person of this Roam, made with `syncPluginPeople`. Roam's own roles decide what it may open. Never add access rules beside them: `server/access.ts` only asks. Its roles go to a group of its own, never to the person: Roam lists every person with a role under `@`, where picking it calls nobody.
 - The server sits between chats and guests. `server/state.ts` holds every rule as a function on one stored state: who follows, what is unread, which calls are open, what still has to be posted. Change rules there.
 - A line has the entry id of its chat. `seen` on the follow row keeps everything told once. The row stays after ✕, or an old tag read again after a restart would bring the guest back.
 - A call is only an id. What was said never leaves with a wake: the guest comes with its key and reads. One open call per guest and chat, new lines wait with it.

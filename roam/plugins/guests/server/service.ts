@@ -103,8 +103,12 @@ export function serveService(host: RoamFacetHost) {
 								if (!now) throw new Error("That guest is gone");
 								return seat.ask(now, tool, args, ctx);
 							},
-							wait: async (signal) => [
-								...(await seat.wait(guest, withAbortSignal(signal, ctx))),
+							wait: async (ready, signal) => [
+								...(await seat.wait(
+									guest,
+									ready,
+									withAbortSignal(signal, ctx),
+								)),
 							],
 							rung: async (call, reached) => {
 								await seat.rung(guest, call, reached, ctx);
@@ -161,9 +165,11 @@ export function serveService(host: RoamFacetHost) {
 			current = key;
 			await close?.();
 			close = undefined;
+			// Ended: there is nobody left to tell.
+			if (!live) return;
 			address.set("");
 			problem.set("");
-			if (!key || !live) return;
+			if (!key) return;
 			try {
 				close = await open(state, live);
 				address.set(`http://127.0.0.1:${now.port}/mcp`);
@@ -173,7 +179,11 @@ export function serveService(host: RoamFacetHost) {
 			}
 		}
 		const queue = (force?: boolean) => {
-			work = work.then(() => settle(force));
+			work = work
+				.then(() => settle(force))
+				.catch((error: unknown) => {
+					if (live) reportError("guests: the service", error, live);
+				});
 			return work;
 		};
 		self.on(store.known, () => void queue());

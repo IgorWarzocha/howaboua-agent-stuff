@@ -3,6 +3,7 @@
 import {
 	arr,
 	bool,
+	GroupId,
 	int,
 	nullable,
 	obj,
@@ -24,9 +25,10 @@ const CALL_AGAIN_MS = 10 * 60_000;
 
 export const Guest = obj({
 	guest: ThingId,
-	/** Whose access it has, and where that was given. */
 	person: PersonId,
+	/** Where it lives, and the group that holds its access there. */
 	place: WorkspaceId,
+	group: GroupId,
 	name: str(),
 	about: str(),
 	face: str(),

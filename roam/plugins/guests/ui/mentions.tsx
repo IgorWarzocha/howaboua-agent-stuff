@@ -4,7 +4,7 @@ import {
 	type FacetSelf,
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
-import { GroupIcon, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { GroupIcon, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import {
 	type ChipProps,
 	type MentionTypeEntry,
@@ -19,13 +19,19 @@ import { Face } from "./face.tsx";
 
 type Subject = { guest: ThingId };
 
-/** After the chat's own agent, before the people. */
-const RANK = 1.2;
+/** After the chat's own agent, before the people. A typed start ranks 80 with Roam, the whole name 100. */
+const rankOf = (typed: string) => (typed ? 90 : 1.2);
 
 function Guests({ query, base, report }: SourceProps<Subject>) {
 	const hold = useHeld(Taggable, {}, ["guests"]);
 	const guests = hold.kind === "ready" ? hold.held.data.guests : undefined;
 	const loading = hold.kind === "loading";
+	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
+	const { run } = useAction();
+	// Each time the list opens: somebody may have been given access since.
+	useEffect(() => {
+		if (base && plain) void run((ctx) => plain.look({}, ctx));
+	}, [base, plain, run]);
 	useEffect(() => {
 		const typed = query.toLowerCase();
 		const found = base
@@ -42,7 +48,7 @@ function Guests({ query, base, report }: SourceProps<Subject>) {
 				label: name,
 				...(about ? { hint: about } : {}),
 				icon: () => <Face face={face} />,
-				score: RANK,
+				score: rankOf(typed),
 			})),
 		});
 	}, [base, guests, loading, query, report]);

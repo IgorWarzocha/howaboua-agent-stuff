@@ -11,7 +11,7 @@ const serverInfo = { name: "roam", version: "1.0.0" };
 const listCache = { ttlMs: 0, cacheScope: "private" };
 export const EVENT = "roam.activity" as const;
 /** For an agent that subscribes, such as ChatGPT Dot. */
-export const event = {
+const event = {
 	name: EVENT,
 	description: "Something new for you in Roam → roam_read",
 	delivery: ["webhook"],

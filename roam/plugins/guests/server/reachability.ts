@@ -1,12 +1,14 @@
 // Whether something is waiting to pass on a guest's calls, and the wait itself.
 import {
 	arr,
+	bool,
 	method,
 	nul,
 	obj,
 	str,
 	ThingId,
 	until,
+	untilAborted,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { guestsPlugin, type RoamFacetHost } from "../plugin.ts";
@@ -23,7 +25,7 @@ export const Reachability = guestsPlugin.local("reachability", {
 	members: {
 		listening: arr(ThingId),
 		/** The calls nobody took yet. Empty after a while without any. */
-		wait: method(obj({ guest: ThingId }), arr(str())),
+		wait: method(obj({ guest: ThingId, ready: bool() }), arr(str())),
 		/** Its key changed: whoever still waits with the old one is gone. */
 		forget: method(obj({ guest: ThingId }), nul()),
 	},
@@ -35,6 +37,7 @@ export function serveReachability(host: RoamFacetHost) {
 		const listening = self.writable<ThingId[]>([]);
 		const waits = new Map<ThingId, number>();
 		const timers = new Map<ThingId, ReturnType<typeof setTimeout>>();
+		let ended = false;
 		const gone = (guest: ThingId) => {
 			clearTimeout(timers.get(guest));
 			timers.delete(guest);
@@ -44,13 +47,27 @@ export function serveReachability(host: RoamFacetHost) {
 			store.known.value.calls.flatMap((call) =>
 				call.guest === guest && !call.rung ? [call.id] : [],
 			);
+		self.onLive(async (ctx) => {
+			ended = false;
+			try {
+				await untilAborted(ctx);
+			} finally {
+				ended = true;
+				for (const timer of timers.values()) clearTimeout(timer);
+				timers.clear();
+			}
+		});
 		return {
 			listening: self.derive([listening], ([ids]) => ids),
-			wait: async ({ guest }, ctx) => {
+			wait: async ({ guest, ready }, ctx) => {
 				clearTimeout(timers.get(guest));
 				waits.set(guest, (waits.get(guest) ?? 0) + 1);
-				if (!listening.value.includes(guest))
-					listening.set([...listening.value, guest]);
+				if (ready !== listening.value.includes(guest))
+					listening.set(
+						ready
+							? [...listening.value, guest]
+							: listening.value.filter((item) => item !== guest),
+					);
 				const limit = AbortSignal.timeout(HOLD_MS);
 				try {
 					await until(
@@ -68,7 +85,8 @@ export function serveReachability(host: RoamFacetHost) {
 				} finally {
 					const left = (waits.get(guest) ?? 1) - 1;
 					waits.set(guest, left);
-					if (!left) {
+					// A timer that outlives this object would throw where nobody catches it, and stop Roam.
+					if (!left && !ended) {
 						const timer = setTimeout(() => gone(guest), GRACE_MS);
 						timer.unref();
 						timers.set(guest, timer);
