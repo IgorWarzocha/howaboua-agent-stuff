@@ -2,11 +2,11 @@
 
 Things we found in Pi and Roam that should go upstream. Pi isn't taking issues over the holidays, so they wait here.
 
-| What                                                                                    | Kind                | Upstream now                                                       |
-| --------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------ |
-| [Old broken tool calls block a chat after a model switch](./broken-tool-call-replay.md) | Bug in Pi           | Still there in 1.12.0                                              |
-| [No way back from the Plugins page](./plugins-page-back.md)                             | Proposal, then a PR | Still there in 1.12.0                                              |
-| [“Run npm install, then restart” after a version bump](./restart-after-version-bump.md) | Bug in Roam         | Mostly fixed, not released yet. Don't file, check after the update |
+| What                                                                                    | Kind                | Upstream now                                                     |
+| --------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------- |
+| [Old broken tool calls block a chat after a model switch](./broken-tool-call-replay.md) | Bug in Pi           | Still there in 1.12.0                                            |
+| [No way back from the Plugins page](./plugins-page-back.md)                             | Proposal, then a PR | Still there in 1.12.0                                            |
+| [A version bump asks for a restart](./restart-after-version-bump.md)                    | Bug in Roam         | Mostly fixed in 1.12.0. Plugins with external packages still ask |
 
 ## Before you file one
 
