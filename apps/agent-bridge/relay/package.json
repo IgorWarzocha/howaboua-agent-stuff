@@ -10,9 +10,6 @@
     "watch": "node watcher.ts",
     "check": "tsc --noEmit"
   },
-  "dependencies": {
-    "ipaddr.js": "2.5.0"
-  },
   "devDependencies": {
     "@types/node": "26.6.11",
     "typescript": "7.0.2"

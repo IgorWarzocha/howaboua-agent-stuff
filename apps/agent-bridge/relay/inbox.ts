@@ -20,7 +20,8 @@ type Inbox =
 			event:
 				| "github.issue_opened"
 				| "github.issue_comment_created"
-				| "herdr.activity";
+				| "herdr.activity"
+				| "roam.activity";
 			ingest(data: Data): { id: string; stamp: string; payload?: Data } | null;
 	  };
 
