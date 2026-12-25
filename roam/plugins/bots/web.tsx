@@ -2,6 +2,7 @@ import { defineFacet, Pi, Translations } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	pageHold,
 	plugin,
 	Recommended,
 	requestForm,
@@ -9,6 +10,7 @@ import {
 	thingPage,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
+import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import {
 	composerPart,
 	entryRenderer,
@@ -39,6 +41,7 @@ import { IdeaForm, IdeaTitle } from "./ui/idea.tsx";
 import { Post, Reaction } from "./ui/post.tsx";
 import { QuestionForm, QuestionTitle } from "./ui/question.tsx";
 import { NewBot as MakeBot } from "./ui/new-bot.tsx";
+import { BotsSection, RailFaces } from "./ui/rail.tsx";
 import { BotSettings } from "./ui/settings.tsx";
 import { WatchedChat } from "./ui/watching.tsx";
 
@@ -113,6 +116,16 @@ export default defineFacet((_host, self) => {
 		make: { component: MakeBot },
 		settings: { component: BotSettings },
 	});
+	// Between Pinned (10) and the places (50).
+	self.contribute(CodingRailSections, [
+		{
+			slot: "body",
+			part: botsPlugin.id("rail"),
+			order: 20,
+			component: BotsSection,
+		},
+	]);
+	pageHold(self, RailFaces);
 	self.contribute(Recommended, [
 		{ place: Pi, kinds: [BotKind] },
 		{ place: Project, kinds: [BotKind] },

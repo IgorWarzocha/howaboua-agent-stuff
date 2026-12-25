@@ -6,6 +6,15 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+/* As Roam's own "Pinned" label. */
+.railLabel {
+	align-items: center;
+	color: var(--semantic-color-text-secondary);
+	display: flex;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
+}
+
 .emoji {
 	font-size: 1.25em;
 }

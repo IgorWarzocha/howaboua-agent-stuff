@@ -7,6 +7,7 @@ export const messages = botsPlugin.messages({
 		tickConfigure: "Configure",
 		peopleAndAgents: "People and agents",
 		aBot: "bot",
+		bots: "Bots",
 		name: "Name",
 		nameNote:
 			"People and agents tag it as @name in other chats. It reads along there until somebody removes it.",

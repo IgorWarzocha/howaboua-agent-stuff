@@ -10,6 +10,7 @@
 **FEATURES**
 
 - Make a bot from the **New** menu or in a project with one click. It gets its own chat, which opens right away. You no longer have to start a chat first.
+- The sidebar lists your bots under **Bots**, whichever project they live in, and shows their pictures beside their names.
 
 **FIXES**
 
