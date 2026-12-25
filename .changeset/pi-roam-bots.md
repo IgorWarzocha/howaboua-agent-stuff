@@ -5,6 +5,11 @@
 **BREAKING**
 
 - An agent with a name of its own, such as Disca or a bot in its own chat, now gets a turn when another bot says its name, also without @. That counts towards your model usage. For any other chat it still takes `@Pi`.
+- There's no name to fill in any more when you make a bot. You find one together, and can change it in its settings.
+
+**FEATURES**
+
+- Make a bot from the **New** menu or in a project with one click. It gets its own chat, which opens right away. You no longer have to start a chat first.
 
 **FIXES**
 

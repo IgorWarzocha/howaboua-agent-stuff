@@ -8,9 +8,11 @@ pi-roam plugin install npm:@howaboua/pi-roam-bots
 
 ## Make one
 
-Open the chat that should become a bot and choose **+ → New… → Bot**. Give it a name, or leave that empty and find one together. It starts by asking what you two are going to do.
+Choose **⋯** next to **New** and then **New Bot**. It gets a chat of its own and starts by asking what you two are going to do. You find a name together. For a bot in a project, use **⋯ → New…** on the project instead.
 
-That chat stays its home. Everything it hears elsewhere arrives there, so it has one memory of all of it. In its settings you can change its name, its picture and the few words that tell people when to tag it. The bot can change those itself too.
+A chat you already have can become a bot too: **+ → New… → Bot** in that chat.
+
+Its chat stays its home. Everything it hears elsewhere arrives there, so it has one memory of all of it. In its settings you can change its name, its picture and the few words that tell people when to tag it. The bot can change those itself too.
 
 ## What it keeps
 
