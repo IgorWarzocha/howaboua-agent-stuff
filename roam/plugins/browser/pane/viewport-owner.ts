@@ -1,4 +1,5 @@
-import { CdpClient, type CdpTarget } from "../machine/cdp-client.ts";
+import { CdpClient } from "../machine/cdp-client.ts";
+import type { CdpTarget } from "../machine/control.ts";
 import type { BrowserMachine } from "../machine/machine.ts";
 import type { Browser } from "../machine/browsers.ts";
 
@@ -41,7 +42,7 @@ export function joinViewport(
 	if (!tabs) machines.set(machine, (tabs = new Map()));
 	let viewport = tabs.get(target.id);
 	if (!viewport) {
-		const metrics = new CdpClient(browser, machine);
+		const metrics = new CdpClient(browser, { role: "watcher" });
 		viewport = new Viewport(metrics, target);
 		tabs.set(target.id, viewport);
 	}
@@ -108,11 +109,22 @@ class Viewport {
 				this.#views.delete(view);
 				if (!this.#views.size) {
 					empty();
-					// Ending the emulation session restores the tab's native metrics.
-					this.#metrics.disconnect();
+					void this.#restore();
 				} else if (view.size) void this.#update();
 			},
 		};
+	}
+
+	/** Chrome restores the tab's own size with the connection. Ardia doesn't. */
+	async #restore() {
+		try {
+			if (this.#metrics.connected)
+				await this.#metrics.send("Emulation.clearDeviceMetricsOverride");
+		} catch {
+			// The tab is gone, and its size with it.
+		} finally {
+			this.#metrics.disconnect();
+		}
 	}
 
 	// Only control-granted views submit sizes. Keep the first one stable

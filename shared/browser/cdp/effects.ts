@@ -191,6 +191,7 @@ async function settle(
 	signal?: AbortSignal,
 ) {
 	// Timers in a background tab run late, so the limit is ours.
+	const enough = new AbortController();
 	const quiet = evaluate(
 		cdp,
 		page,
@@ -199,9 +200,13 @@ async function settle(
 			new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, ${QUIET_MS}); })
 				.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 		})`,
-		signal,
+		signal ? AbortSignal.any([signal, enough.signal]) : enough.signal,
 	).catch(() => undefined);
-	await Promise.race([quiet, sleep(SETTLE_MS, signal)]);
+	try {
+		await Promise.race([quiet, sleep(SETTLE_MS, signal)]);
+	} finally {
+		enough.abort();
+	}
 	const deadline = Date.now() + LOAD_MS;
 	while (watch.navigating && Date.now() < deadline) await sleep(50, signal);
 }

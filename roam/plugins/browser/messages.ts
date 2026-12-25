@@ -41,6 +41,7 @@ export const messages = browserPlugin.messages({
 		noFrame: "Loading…",
 		takeover: "Take control",
 		release: "Return control",
+		showInArdia: "Show in Ardia",
 		keyboard: "Keyboard",
 		typeText: "Type on the page",
 		agent: "Agent",

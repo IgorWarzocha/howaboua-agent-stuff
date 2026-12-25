@@ -1,25 +1,21 @@
 // Chrome DevTools Protocol client with optional browser launch and configurable timeouts.
 
-import { pageInfo } from "../shared/cdp/pages.ts";
 import { CdpTransport } from "../shared/cdp/transport.ts";
 import { asRecord, asString } from "../shared/cdp/types.ts";
 import type { Browser } from "./browsers.ts";
-import type { BrowserMachine } from "./machine.ts";
+import type { CdpTarget, ConnectOptions } from "./control.ts";
 import { setTimeout as delay } from "node:timers/promises";
 
-export type CdpTarget = {
-	readonly id: string;
-	readonly title: string;
-	readonly url: string;
-	readonly type: string;
-	readonly openerId?: string;
-	readonly webSocketDebuggerUrl?: string;
+type ClientOptions = {
+	screencast?: { fps: number };
+	/** Defaults to who usually asks: a viewer with a screencast, else an agent. */
+	role?: ConnectOptions["role"];
 };
 
 export class CdpClient {
 	readonly browser: Browser;
 	#transport: CdpTransport | undefined;
-	readonly #machine: BrowserMachine;
+	readonly #role: ConnectOptions["role"];
 	#lifetime = new AbortController();
 	#targetId: string | undefined;
 	#lastFrameAt = 0;
@@ -37,13 +33,9 @@ export class CdpClient {
 	#onClose: (() => void) | undefined;
 	#onPointer: ((x: number, y: number, pressed: boolean) => void) | undefined;
 
-	constructor(
-		browser: Browser,
-		machine: BrowserMachine,
-		screencast?: { fps: number },
-	) {
+	constructor(browser: Browser, { screencast, role }: ClientOptions = {}) {
 		this.#screencast = screencast;
-		this.#machine = machine;
+		this.#role = role ?? (screencast ? "viewer" : "agent");
 		this.browser = browser;
 	}
 
@@ -107,64 +99,17 @@ export class CdpClient {
 
 	async listTargets(signal?: AbortSignal): Promise<CdpTarget[]> {
 		const limit = this.#requestSignal(signal);
-		const url = await this.browser.url(limit);
-		const res = await this.#machine.fetch(`${url}/json/list`, {
-			signal: limit,
-			redirect: "error",
-		});
-		if (!res.ok) throw new Error(`CDP /json/list failed: HTTP ${res.status}`);
-		const all: unknown = await res.json();
-		if (!Array.isArray(all)) throw new Error("Invalid CDP target list");
-		const targets: CdpTarget[] = [];
-		for (const item of all) {
-			const record = asRecord(item, "CDP target");
-			if (record["type"] !== "page") continue;
-			const { targetId, title, url, openerId } = pageInfo(record, "id");
-			const socket = record["webSocketDebuggerUrl"];
-			targets.push({
-				id: targetId,
-				...(openerId && { openerId }),
-				title,
-				url,
-				type: "page",
-				...(typeof socket === "string" ? { webSocketDebuggerUrl: socket } : {}),
-			});
-		}
-		return targets;
+		return (await this.browser.control(limit)).targets(limit);
+	}
+
+	/** Whether a tab can be watched while it is off screen. */
+	async liveView(signal?: AbortSignal) {
+		return (await this.browser.control(this.#requestSignal(signal))).liveView;
 	}
 
 	async closeTab(tabId: string, signal?: AbortSignal): Promise<void> {
 		const limit = this.#requestSignal(signal);
-		const url = await this.browser.url(limit);
-		const response = await this.#machine.fetch(
-			`${url}/json/close/${encodeURIComponent(tabId)}`,
-			{
-				signal: limit,
-				redirect: "error",
-			},
-		);
-		if (!response.ok)
-			throw new Error(`CDP /json/close failed: HTTP ${response.status}`);
-	}
-
-	/** Connects to the browser itself rather than one of its tabs. */
-	async #attachBrowser(signal?: AbortSignal) {
-		const limit = this.#requestSignal(signal);
-		const response = await this.#machine.fetch(
-			(await this.browser.url(limit)) + "/json/version",
-			{ signal: limit, redirect: "error" },
-		);
-		if (!response.ok)
-			throw new Error("CDP browser discovery failed: HTTP " + response.status);
-		const webSocketDebuggerUrl = asString(
-			asRecord(await response.json(), "CDP discovery")["webSocketDebuggerUrl"],
-			"CDP browser endpoint",
-		);
-		await this.attach(
-			{ type: "browser", id: "", url: "", title: "", webSocketDebuggerUrl },
-			signal,
-		);
-		signal?.throwIfAborted();
+		await (await this.browser.control(limit)).close(tabId, limit);
 	}
 
 	/** A private tab opens in `context`, or in a new private space. */
@@ -173,7 +118,7 @@ export class CdpClient {
 		signal?: AbortSignal,
 		space?: { context: string | undefined },
 	): Promise<{ id: string; context?: string }> {
-		await this.#attachBrowser(signal);
+		await this.#connect(undefined, signal);
 		let context = space?.context;
 		if (space && !context)
 			context = asString(
@@ -193,38 +138,46 @@ export class CdpClient {
 
 	/** Forgets everything a private space holds. */
 	async disposeContext(context: string) {
-		await this.#attachBrowser();
+		await this.#connect(undefined);
 		await this.send("Target.disposeBrowserContext", {
 			browserContextId: context,
 		});
 	}
 
 	async attach(chosen: CdpTarget, signal?: AbortSignal): Promise<CdpTarget> {
+		await this.#connect(chosen, signal);
+		return chosen;
+	}
+
+	/** Connects to a tab, or to the browser itself. */
+	async #connect(target: CdpTarget | undefined, signal?: AbortSignal) {
 		signal?.throwIfAborted();
 		this.disconnect();
 		const lifetime = this.#lifetime;
 		const opening = this.#requestSignal(signal);
 		opening.throwIfAborted();
-		if (!chosen.webSocketDebuggerUrl)
-			throw new Error("Missing CDP WebSocket endpoint");
 		try {
-			const ws = await this.#machine.connect(
-				chosen.webSocketDebuggerUrl,
+			const control = await this.browser.control(opening);
+			const channel = await control.connect(
+				{
+					target,
+					role: this.#role,
+					receive: (raw) => {
+						if (lifetime === this.#lifetime) this.#transport?.receive(raw);
+					},
+					closed: () => {
+						if (lifetime === this.#lifetime) this.disconnect();
+					},
+				},
 				opening,
-				(raw) => {
-					if (lifetime === this.#lifetime) this.#transport?.receive(raw);
-				},
-				() => {
-					if (lifetime === this.#lifetime) this.disconnect();
-				},
 			);
 			if (opening.aborted) {
-				ws.close();
+				channel.close();
 				opening.throwIfAborted();
 			}
-			const transport = new CdpTransport(ws, {
+			const transport = new CdpTransport(channel, {
 				timeoutMs: this.#timeoutMs,
-				targetId: chosen.id,
+				targetId: target?.id ?? "",
 				onDispatch: (method, params) => {
 					if (
 						method === "Input.dispatchMouseEvent" &&
@@ -242,8 +195,8 @@ export class CdpClient {
 			transport.onEvent("Page.screencastFrame", (params) =>
 				this.#frame(params),
 			);
-			this.#targetId = chosen.id;
-			if (this.#onFrame && chosen.type === "page") {
+			this.#targetId = target?.id ?? "";
+			if (this.#onFrame && target) {
 				await this.send("Page.enable", {}, opening);
 				await this.send("Runtime.enable", {}, opening);
 				await this.send(
@@ -254,7 +207,6 @@ export class CdpClient {
 				await this.startScreencast();
 			}
 			opening.throwIfAborted();
-			return chosen;
 		} catch (error) {
 			if (lifetime === this.#lifetime) this.disconnect();
 			throw error;
