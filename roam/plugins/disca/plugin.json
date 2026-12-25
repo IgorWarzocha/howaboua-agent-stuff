@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "howaboua.disca",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"title": "Disca",
 	"description": "Turn a session into a Discord regular with its own character and memory.",
 	"icon": "smart_toy",

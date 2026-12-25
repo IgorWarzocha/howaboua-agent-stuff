@@ -1,5 +1,11 @@
 # @howaboua/pi-stuff
 
+## 0.0.131
+
+**FEATURES**
+
+- **@howaboua/pi-skill-foundations**: `writing` can check a finished draft for stock AI phrases and show you which line each one is on. It needs `uv`. Without it, the rest of the skill works as before.
+
 ## 0.0.130
 
 **BREAKING**

@@ -101,14 +101,14 @@
     },
     "pi/bundles/extensions": {
       "name": "@howaboua/pi-extensions",
-      "version": "0.0.122",
+      "version": "0.0.123",
       "dependencies": {
         "@howaboua/pi-agent-comms": "0.3.0",
         "@howaboua/pi-ask": "0.0.27",
         "@howaboua/pi-better-skills-tool": "0.0.20",
         "@howaboua/pi-github-watch": "0.0.15",
         "@howaboua/pi-gpt-switcher": "0.1.11",
-        "@howaboua/pi-live-voice": "0.1.5",
+        "@howaboua/pi-live-voice": "0.1.6",
         "@howaboua/pi-reactions": "0.0.5",
         "@howaboua/pi-shepherdr": "1.2.0",
         "@howaboua/pi-subdir-agents": "0.0.13",
@@ -125,29 +125,29 @@
     },
     "pi/bundles/skills": {
       "name": "@howaboua/pi-skills",
-      "version": "0.0.32",
+      "version": "0.0.33",
       "dependencies": {
         "@howaboua/pi-skill-chrome-cdp": "0.0.7",
         "@howaboua/pi-skill-code": "0.0.7",
-        "@howaboua/pi-skill-foundations": "0.1.0",
+        "@howaboua/pi-skill-foundations": "0.1.1",
         "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.12",
       },
     },
     "pi/bundles/stuff": {
       "name": "@howaboua/pi-stuff",
-      "version": "0.0.130",
+      "version": "0.0.131",
       "dependencies": {
         "@howaboua/pi-agent-comms": "0.3.0",
         "@howaboua/pi-ask": "0.0.27",
         "@howaboua/pi-better-skills-tool": "0.0.20",
         "@howaboua/pi-github-watch": "0.0.15",
         "@howaboua/pi-gpt-switcher": "0.1.11",
-        "@howaboua/pi-live-voice": "0.1.5",
+        "@howaboua/pi-live-voice": "0.1.6",
         "@howaboua/pi-reactions": "0.0.5",
         "@howaboua/pi-shepherdr": "1.2.0",
         "@howaboua/pi-skill-chrome-cdp": "0.0.7",
         "@howaboua/pi-skill-code": "0.0.7",
-        "@howaboua/pi-skill-foundations": "0.1.0",
+        "@howaboua/pi-skill-foundations": "0.1.1",
         "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.12",
         "@howaboua/pi-subdir-agents": "0.0.13",
         "@howaboua/pi-suggestions": "0.0.7",
@@ -236,7 +236,7 @@
     },
     "pi/extensions/browser": {
       "name": "@howaboua/pi-browser",
-      "version": "0.0.21",
+      "version": "0.0.22",
       "bin": {
         "pi-browser-worker": "./dist/remote-worker.js",
       },
@@ -309,7 +309,7 @@
     },
     "pi/extensions/codex-audiogen": {
       "name": "@howaboua/pi-codex-audiogen",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@earendil-works/pi-schema": "1.12.0",
       },
@@ -561,10 +561,10 @@
     },
     "pi/extensions/live-voice": {
       "name": "@howaboua/pi-live-voice",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@earendil-works/pi-schema": "1.12.0",
-        "@howaboua/pi-browser": "0.0.21",
+        "@howaboua/pi-browser": "0.0.22",
         "proxy-from-env": "2.1.0",
         "selfsigned": "5.5.0",
         "undici": "8.14.1",
@@ -844,7 +844,7 @@
     },
     "roam/plugins/bots": {
       "name": "@howaboua/pi-roam-bots",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/elanor-markdown": "0.3.1",
         "@earendil-works/elanor-react": "0.3.3",
@@ -860,7 +860,7 @@
     },
     "roam/plugins/browser": {
       "name": "@howaboua/pi-roam-browser",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.3",
         "@earendil-works/pi-roam": "1.12.0",
@@ -875,7 +875,7 @@
     },
     "roam/plugins/cards": {
       "name": "@howaboua/pi-roam-cards",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/pi-roam": "1.12.0",
         "@openuidev/intelligent-ui-library": "0.0.7",
@@ -910,7 +910,7 @@
     },
     "roam/plugins/codex-audiogen": {
       "name": "@howaboua/pi-roam-codex-audiogen",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/elanor-react": "0.3.3",
         "@earendil-works/pi-roam": "1.12.0",
@@ -925,7 +925,7 @@
     },
     "roam/plugins/codex-conversion": {
       "name": "@howaboua/pi-roam-codex-conversion",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "psychoscript": "0.20.0",
       },
@@ -995,7 +995,7 @@
     },
     "roam/plugins/disca": {
       "name": "@howaboua/pi-roam-disca",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "discord.js": "14.28.1",
       },
@@ -1077,7 +1077,7 @@
     },
     "roam/plugins/guests": {
       "name": "@howaboua/pi-roam-guests",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/elanor-markdown": "0.3.1",
         "@earendil-works/elanor-react": "0.3.3",
@@ -1093,7 +1093,7 @@
     },
     "roam/plugins/live-voice": {
       "name": "@howaboua/pi-roam-live-voice",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "proxy-from-env": "2.1.0",
         "undici": "8.14.1",
@@ -1114,7 +1114,7 @@
     },
     "roam/plugins/mcp": {
       "name": "@howaboua/pi-roam-mcp",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "yaml": "2.9.1",
       },
@@ -1148,7 +1148,7 @@
     },
     "roam/plugins/routines": {
       "name": "@howaboua/pi-roam-routines",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@earendil-works/elanor-markdown": "0.3.1",
         "@earendil-works/elanor-react": "0.3.3",
@@ -1202,7 +1202,7 @@
     },
     "skills/foundations": {
       "name": "@howaboua/pi-skill-foundations",
-      "version": "0.1.0",
+      "version": "0.1.1",
     },
     "skills/harness-and-agent-engineering": {
       "name": "@howaboua/pi-skill-harness-and-agent-engineering",

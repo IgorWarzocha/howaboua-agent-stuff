@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-bots",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Agents you tag with @ in any chat. They read along and answer like anybody else there.",
   "type": "module",
   "license": "MIT",

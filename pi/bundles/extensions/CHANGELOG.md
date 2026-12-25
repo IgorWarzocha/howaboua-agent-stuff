@@ -1,5 +1,9 @@
 # @howaboua/pi-extensions
 
+## 0.0.123
+
+- Updated bundled packages.
+
 ## 0.0.122
 
 **BREAKING**

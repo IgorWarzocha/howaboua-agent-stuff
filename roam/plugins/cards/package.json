@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-cards",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Interactive cards your agent draws in the chat: choices, forms, tables, charts and little tools.",
   "type": "module",
   "license": "MIT",

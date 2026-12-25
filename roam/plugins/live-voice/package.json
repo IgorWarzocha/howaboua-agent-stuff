@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-live-voice",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Talk to Pi or dictate into the composer with OpenAI, Grok or Gemini.",
   "license": "MIT",
   "author": "Howaboua",

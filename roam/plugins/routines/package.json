@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-routines",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Scripts your agent runs on a schedule. They stay quiet until there is something to tell you.",
   "type": "module",
   "license": "MIT",
