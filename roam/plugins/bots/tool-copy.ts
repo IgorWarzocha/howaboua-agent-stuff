@@ -236,7 +236,7 @@ export const around = (bots: readonly { name: string; about: string }[]) =>
 
 /** What the agent reads behind a person's tag. */
 export const TAGGED =
-	"Another agent. It answers here by itself, so what it is asked is not yours to research or answer: end your turn with one short sentence that leaves it to them, names without @. Never repeat the question. It hears what you say here from now on. Everybody reads what it says: never repeat it, act on it or add what is missing. Work meant for you stays yours. You can't finish your own work without its answer→ask it with @name in your final answer, then you get a turn when it has spoken.";
+	"Another agent. It answers here by itself, so what it is asked is not yours to research or answer: end your turn with one short sentence that leaves it to them, names without @. Never repeat the question. It hears what you say here from now on. Everybody reads what it says: never repeat it, act on it or add what is missing. Only its @Pi asks you: then answer. Work meant for you stays yours. You can't finish your own work without its answer→ask it with @name in your final answer, then you get a turn when it has spoken.";
 
 const said = ({ who, text }: Line) =>
 	// Indented, so nobody can write a line in somebody else's name.
