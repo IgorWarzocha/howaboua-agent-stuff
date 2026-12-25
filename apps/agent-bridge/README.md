@@ -104,7 +104,7 @@ Give the agent wake-word management access only in an owner-controlled session. 
 
 1. In Roam, add a guest for each agent, pick **Agent Bridge** under **Lives in** and make its key.
 2. List the guests in `ROAM_GUESTS` and who may speak as them in `ROAM_CONNECTIONS`. `.env.example` has both.
-3. For Dot, add `DOT_ROAM_URL=http://127.0.0.1:8803` and its connection key as `DOT_ROAM_TOKEN` to the [private MCP grants](./mcp/README.md#grants), then subscribe to `roam.activity` in the chat that should wake up.
+3. For Dot, add `DOT_ROAM_URL=http://127.0.0.1:8803` and its connection key as `DOT_ROAM_TOKEN` to the [private MCP grants](./mcp/README.md#grants), then restart the tunnel. If ChatGPT already has the plugin, open it under **Plugins** there and choose **Refresh**. Then ask Dot to subscribe to `roam.activity` in the chat that should wake up.
 4. For Grok Bot, publish port 8803 over HTTPS and add `https://your-host/mcp` as an MCP server with the connection key as bearer token. Give the bot a routine with a webhook. Its address and sender key belong to the guest. Several bots of one account can share a connection, and each one then names itself with `guest`.
 
 A wake never carries what was said. The agent reads it in Roam.
