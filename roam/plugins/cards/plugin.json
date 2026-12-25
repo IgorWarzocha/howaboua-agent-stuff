@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.cards",
+	"version": "0.0.0",
+	"title": "Cards",
+	"description": "Interactive cards your agent draws in the chat: choices, forms, tables, charts and little tools.",
+	"icon": "view_agenda",
+	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
+}

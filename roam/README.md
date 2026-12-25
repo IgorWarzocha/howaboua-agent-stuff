@@ -1,6 +1,6 @@
 # Pi Roam plugins
 
-Twenty-one plugins for [Pi Roam](https://github.com/earendil-works/pi). Each works on its own. Pick what you like, and try **Use recommended settings** in the ones that have it.
+Twenty-two plugins for [Pi Roam](https://github.com/earendil-works/pi). Each works on its own. Pick what you like, and try **Use recommended settings** in the ones that have it.
 
 | Plugin                                                          | What it adds                                                                       |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -13,6 +13,7 @@ Twenty-one plugins for [Pi Roam](https://github.com/earendil-works/pi). Each wor
 | [Comms](./plugins/agent-comms/)                                 | Notes, searchable conversation history, context rollover, Board and `/swarm`       |
 | [Nested AGENTS.md](./plugins/subdir-agents/)                    | Scoped project guidance as the agent reaches new directories                       |
 | [Ask](./plugins/ask/)                                           | Batched questions, steering replies and manual handoffs in Inbox                   |
+| [Cards](./plugins/cards/)                                       | Choices, forms, charts and little tools the agent draws in the chat                |
 | [Skills](./plugins/better-skills-tool/)                         | On-demand skill and reference discovery with notices for new skills                |
 | [Codex Web Run](./plugins/codex-web-run/)                       | Search the web and images, open pages, follow links and find text with Codex       |
 | [ChatGPT Sites](./plugins/chatgpt-sites/)                       | Manage and deploy ChatGPT Sites from local Git projects                            |

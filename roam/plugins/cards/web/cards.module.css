@@ -1,0 +1,12 @@
+.place {
+	min-width: 0;
+	min-height: var(--semantic-dimension-size-large);
+}
+
+.frame {
+	display: block;
+	width: 100%;
+	height: 0;
+	border: 0;
+	background: transparent;
+}

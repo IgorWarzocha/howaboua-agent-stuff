@@ -12,6 +12,18 @@
 			"entry": ["plugin.ts", "server.ts", "worker.ts", "web.tsx"],
 			"project": ["**/*.{ts,tsx,mjs}"],
 		},
+		"roam/plugins/cards": {
+			"entry": [
+				"plugin.ts",
+				"server.ts",
+				"worker.ts",
+				"web.tsx",
+				"renderer/frame.tsx",
+				"renderer/parser.ts",
+				"renderer/schema.ts",
+			],
+			"project": ["**/*.{ts,tsx}"],
+		},
 		"roam/plugins/codex-provider": {
 			"entry": [
 				"plugin.ts",
