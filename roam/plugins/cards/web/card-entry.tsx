@@ -82,7 +82,7 @@ export function CardEntry({
 						say,
 						failed: (reason) => setError(`${t("failed")} ${reason}`),
 					}}
-					id={String(committed.id)}
+					id={`${session}:${committed.id}`}
 					title={t("card")}
 				/>
 			)}

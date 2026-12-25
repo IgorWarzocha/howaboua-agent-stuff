@@ -11,7 +11,7 @@ There is nothing to set up. Ask as usual, and the agent draws a card when that b
 - **Clicking a button that answers** sends your choice and what you filled in as your next message.
 - **Everything else happens in the card**, without the agent: sliders recalculate, lists tick, sums add up. That costs nothing.
 - **What you ticked or typed stays** after a reload, in the same browser.
-- **Pictures** load straight from the web, so their sites see your visit. Cards can't reach your Roam or your files.
+- **Cards are sealed off.** They can't reach your Roam or your files, or load anything from the web, pictures included.
 
 For bigger things, such as a dashboard you keep open beside the chat, ask for a widget. Roam has those built in.
 

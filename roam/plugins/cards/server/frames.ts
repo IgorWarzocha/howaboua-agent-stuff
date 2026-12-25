@@ -12,8 +12,9 @@ const POLICY = [
 	"default-src 'none'",
 	"script-src 'unsafe-inline'",
 	"style-src 'unsafe-inline'",
-	"img-src data: blob: https:",
-	"media-src data: blob: https:",
+	// Nothing from the web: a picture's address could carry the chat out.
+	"img-src data: blob:",
+	"media-src data: blob:",
 	"font-src data:",
 	"base-uri 'none'",
 	"form-action 'none'",

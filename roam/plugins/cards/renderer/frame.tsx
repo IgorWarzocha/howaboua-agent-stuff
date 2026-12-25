@@ -17,9 +17,13 @@ import { openUiTheme } from "./theme.ts";
 const look = ({ font, radius }: CardTheme) => `
 body { font-family: ${font}; }
 body :not(code, pre, pre *, .katex, .katex *) { font-family: inherit !important; }
-.openui-button:not([aria-label]) { border-radius: ${radius} !important; }`;
+.openui-button:not([aria-label]) { border-radius: ${radius} !important; }
+[data-radix-popper-content-wrapper] > * {
+	max-width: calc(100vw - 20px) !important;
+	min-width: min(var(--radix-select-trigger-width), calc(100vw - 20px)) !important;
+}`;
 
-/** Room for an open menu or calendar, which can't leave the page. */
+/** Room below the field for its open menu or calendar, which can't leave the page. */
 const MENU_HEIGHT = 340;
 const place = document.getElementById("card") as HTMLElement;
 const post = (message: FromFrame) => parent.postMessage(message, "*");
@@ -101,13 +105,22 @@ const menuOpen = () =>
 	);
 
 function reportSize() {
-	const height = Math.ceil(place.getBoundingClientRect().height);
-	post({
-		kind: "size",
-		height: menuOpen() ? Math.max(height, MENU_HEIGHT) : height,
-	});
+	let height = place.getBoundingClientRect().height;
+	if (menuOpen()) {
+		const field = place.querySelector("[aria-expanded=true]");
+		const below = field?.getBoundingClientRect().bottom ?? 0;
+		height = Math.max(height, below + MENU_HEIGHT);
+	}
+	post({ kind: "size", height: Math.ceil(height) });
 }
 
+// A dropdown closes when its window resizes, which making room for it does. Moving it is enough, and it does that when
+// something scrolls.
+addEventListener("resize", (event) => {
+	if (!menuOpen()) return;
+	event.stopImmediatePropagation();
+	dispatchEvent(new Event("scroll"));
+});
 addEventListener("message", function show({ data, source }) {
 	const message = data as ToFrame;
 	if (source !== parent || message.kind !== "show") return;

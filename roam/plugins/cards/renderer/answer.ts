@@ -1,4 +1,4 @@
-// What a click tells the agent: the button's words, plus what the person filled in and the words don't say.
+// What a click tells the agent: the button's words, every filled field, and whatever else the person changed.
 import type { CardState } from "../frame-messages.ts";
 
 const FIELDS =
@@ -16,11 +16,11 @@ export function answerText(
 	for (const [name, held] of values(state)) {
 		const value = unwrapped(held);
 		const label = name.replace(/^\$/, "");
+		const changed =
+			JSON.stringify(value) !== JSON.stringify(unwrapped(start[name]));
 		if (Array.isArray(value)) {
-			const changed =
-				JSON.stringify(value) !== JSON.stringify(unwrapped(start[name]));
 			if (changed) lines.push(`${label}:`, ...rows(value));
-		} else if (fields.has(name) && plain(value) && !said(message, value))
+		} else if (plain(value) && (changed || fields.has(name)))
 			lines.push(`${label}: ${value}`);
 	}
 	return lines.length ? `${message}\n\n${lines.join("\n")}` : message;
@@ -47,10 +47,6 @@ const plain = (value: unknown): value is string | number | boolean =>
 	(typeof value === "string" && value.trim() !== "") ||
 	typeof value === "number" ||
 	typeof value === "boolean";
-
-/** "yes" in a sentence is no proof that a tick was mentioned. */
-const said = (message: string, value: string | number | boolean) =>
-	typeof value !== "boolean" && message.includes(String(value));
 
 function rows(list: readonly unknown[]): string[] {
 	const shown = list.slice(0, MAX_ROWS).map((row) => {

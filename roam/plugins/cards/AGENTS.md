@@ -3,4 +3,4 @@
 - `worker/guide.ts` follows the pinned OpenUI version by hand. After an update, compare it with `library.prompt()` and draw a to-do list, a form and a chart with a small model. Shortened examples get copied literally, so write actions out in full.
 - `check-card.ts` refuses only what breaks a card. A wrong optional setting falls back to its default, and the agent isn't told: told, it draws the card again. Add a check for what the language accepts silently, such as an edit without `@Set`.
 - The guide is handed out once per context: `GuideRead` entries since the last `head`.
-- The page is sandboxed without `allow-same-origin`. Keep it so: an agent writes what runs in it. YouTube can't play in there, so the guide leaves that part out. Only `say` and `open` act for the person, and only right after their click.
+- The page is sandboxed without `allow-same-origin`. Keep it so: an agent writes what runs in it. It loads nothing from the web: an address could carry the chat out. So the guide leaves out Image and YouTube, and Popover, which doesn't fit a small page. Only `say` and `open` act for the person, and only right after their click.

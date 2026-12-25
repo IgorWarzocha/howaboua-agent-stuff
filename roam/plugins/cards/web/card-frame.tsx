@@ -21,6 +21,7 @@ export function CardFrame({
 	readonly card: string;
 	readonly code: string;
 	readonly host: CardHost;
+	/** Unique among all cards of this Roam: what somebody filled in is kept under it. */
 	readonly id: string;
 	readonly title: string;
 }) {
@@ -32,6 +33,7 @@ export function CardFrame({
 	useEffect(() => {
 		const element = frame.current;
 		if (!element) return;
+		let opened = Number.NEGATIVE_INFINITY;
 		const post = (message: ToFrame) =>
 			element.contentWindow?.postMessage(message, "*");
 		const receive = ({ data, source }: MessageEvent<FromFrame>) => {
@@ -50,11 +52,15 @@ export function CardFrame({
 				case "state":
 					return keepState(id, data.state);
 				case "say":
-					if (clicked()) latest.current.say(data.text);
+					// Opening a link uses the click up. A message from the same button still counts.
+					if (clicked() || performance.now() - opened < SAME_CLICK_MS)
+						latest.current.say(data.text);
+					opened = Number.NEGATIVE_INFINITY;
 					return;
 				case "open":
-					if (clicked() && /^https?:\/\//i.test(data.url))
-						window.open(data.url, "_blank", "noopener,noreferrer");
+					if (!clicked() || !/^https?:\/\//i.test(data.url)) return;
+					window.open(data.url, "_blank", "noopener,noreferrer");
+					opened = performance.now();
 					return;
 				case "failed":
 					return latest.current.failed(data.error);
@@ -82,5 +88,7 @@ export function CardFrame({
 	);
 }
 
-/** A card speaks for the person only right after they clicked in it. */
+const SAME_CLICK_MS = 500;
+
+/** A card speaks for the person only right after they clicked or pressed a key. */
 const clicked = () => navigator.userActivation.isActive;
