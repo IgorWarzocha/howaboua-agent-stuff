@@ -45,16 +45,29 @@ export async function answersElsewhere(
 	context: Context,
 ) {
 	if (!agent?.outside) return false;
-	const { items } = await conversation.entries(
-		{
-			...(upTo === undefined ? {} : { maxEntryId: upTo as EntryId }),
-			order: "descending",
-		},
-		SCAN,
-		undefined,
-		context,
-	);
-	return spoken(items.toReversed(), agent).elsewhere;
+	const entries: EntryRecord[] = [];
+	let cursor;
+	for (let scans = 0; scans < MAX_SCANS; scans++) {
+		const page = await conversation.entries(
+			{
+				...(upTo === undefined ? {} : { maxEntryId: upTo as EntryId }),
+				order: "descending",
+			},
+			SCAN,
+			cursor,
+			context,
+		);
+		entries.unshift(...page.items.toReversed());
+		cursor = page.next;
+		const { elsewhere } = spoken(entries, agent, false);
+		// The same either way: what started the turn is among them.
+		if (
+			cursor === undefined ||
+			elsewhere === spoken(entries, agent, true).elsewhere
+		)
+			return elsewhere;
+	}
+	return false;
 }
 
 /** The last things said before an entry, until `enough`. */
