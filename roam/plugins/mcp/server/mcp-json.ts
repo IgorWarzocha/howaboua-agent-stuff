@@ -55,6 +55,8 @@ export function readEntry(name: string, raw: JsonValue): FileEntry {
 	if (name.length > MAX_KEY)
 		return refused(`a server's name is at most ${MAX_KEY} characters`);
 	const unsupported = REFUSED.find((field) => raw[field] !== undefined);
+	if (unsupported === "oauth")
+		return refused("sign in with your own app from its Settings instead");
 	if (unsupported)
 		return refused(`"${unsupported}" isn't supported in this Pi's mcp.json`);
 	const checked = validateMcpServerConfig(name, raw);

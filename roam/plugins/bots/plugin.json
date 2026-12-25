@@ -1,0 +1,15 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.bots",
+	"version": "0.0.0",
+	"title": "Bots",
+	"description": "Agents you tag with @ in any chat. They read along and answer like anybody else there.",
+	"icon": "smart_toy",
+	"requires": [
+		"pi.harness",
+		"pi.markdown-documents",
+		"pi.mentions",
+		"pi.sessions",
+		"pi.transcript"
+	]
+}

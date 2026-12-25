@@ -1,4 +1,4 @@
-import { startCall } from "./call.tsx";
+import { ring, startCall, useRinging } from "./call.tsx";
 import { AudioIcon, VoiceButton } from "./icons.tsx";
 import {
 	type Access,
@@ -12,7 +12,13 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import type {
 	VoiceControlsSettings,
 	VoiceChannel,
@@ -144,6 +150,14 @@ export function VoiceControls({
 	}
 	const stop = () => end();
 	const call = () => startCall(send, action, settings, session);
+	const answer = useEffectEvent(() => {
+		ring(undefined);
+		if (idle) call();
+	});
+	const rung = useRinging() === session;
+	useEffect(() => {
+		if (rung) answer();
+	}, [rung]);
 	const dictating = phase === "dictation" || phase === "startingDictation";
 	useCommand(commands.voice, idle ? call : undefined);
 	useCommand(

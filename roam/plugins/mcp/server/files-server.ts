@@ -25,7 +25,7 @@ import {
 import type { RoamContext, RoamFacetHost } from "../plugin.ts";
 import { fileLinkOwner } from "../session-files.ts";
 import { MCP_FILES_FLOW } from "../sign-in-methods.ts";
-import type { Credential } from "./credential.ts";
+import { type Credential, keptCredential } from "./credential.ts";
 import { McpFilesStore } from "./files-store.ts";
 
 export function personOf(caller: Caller) {
@@ -105,8 +105,11 @@ export function serveFiles(host: RoamFacetHost): void {
 						},
 						(value) => {
 							// Only this plugin's flow makes the value.
-							const { state, url } = value as unknown as Credential;
-							return { value: state as unknown as JsonValue, metadata: url };
+							const credential = value as unknown as Credential;
+							return {
+								value: keptCredential(credential) as unknown as JsonValue,
+								metadata: credential.url,
+							};
 						},
 						ctx,
 					);

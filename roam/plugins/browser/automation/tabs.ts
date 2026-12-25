@@ -1,5 +1,6 @@
 import type { AgentPresence, Profile } from "../contract.ts";
-import type { CdpClient, CdpTarget } from "../machine/cdp-client.ts";
+import type { CdpClient } from "../machine/cdp-client.ts";
+import type { CdpTarget } from "../machine/control.ts";
 import { SerialQueue } from "../shared/cdp/serial.ts";
 import { Results } from "./results.ts";
 import { ElementRefs } from "../shared/cdp/refs.ts";

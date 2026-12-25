@@ -4,7 +4,8 @@ import type {
 	PageDialog,
 	Profile,
 } from "../contract.ts";
-import type { CdpClient, CdpTarget } from "../machine/cdp-client.ts";
+import type { CdpClient } from "../machine/cdp-client.ts";
+import type { CdpTarget } from "../machine/control.ts";
 import { describeDialog } from "../shared/cdp/effects.ts";
 
 /** An agent doing other work for this long has left the browser. */

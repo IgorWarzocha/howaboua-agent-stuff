@@ -25,9 +25,12 @@ export function Toolbar({
 	machine,
 	agents,
 	currentUrl,
+	liveView,
 	control,
 	run,
 }: PaneControls & {
+	/** Without it nobody sees where their typing goes. */
+	liveView: boolean;
 	tab: BrowserTab;
 	machine: string;
 	agents: readonly AgentPresence[];
@@ -98,7 +101,7 @@ export function Toolbar({
 							}
 						/>
 						<div className={styles["actions"]}>
-							{control ? (
+							{control && liveView ? (
 								<IconButton
 									aria-label={t("keyboard")}
 									title={t("keyboard")}

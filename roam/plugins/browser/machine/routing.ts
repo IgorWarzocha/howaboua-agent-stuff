@@ -113,7 +113,7 @@ export class Routing {
 			};
 			this.#routes.set(id, route);
 			route.dialogs = new DialogListeners(this.pane(id), (profile) =>
-				this.client(id, profile),
+				this.client(id, profile, { role: "watcher" }),
 			);
 		}
 		route.machine.check();
@@ -126,12 +126,12 @@ export class Routing {
 		return profile === "user" ? route.user : route.own;
 	}
 
-	client(id: MachineId, profile: Profile, screencast?: { fps: number }) {
-		return new CdpClient(
-			this.browser(id, profile),
-			this.resolve(id).machine,
-			screencast,
-		);
+	client(
+		id: MachineId,
+		profile: Profile,
+		options?: ConstructorParameters<typeof CdpClient>[1],
+	) {
+		return new CdpClient(this.browser(id, profile), options);
 	}
 
 	tabs(id: MachineId, conversation: string, name: string) {
@@ -247,7 +247,8 @@ export class Routing {
 		for (const tabs of this.#tabs.get(id)?.values() ?? []) tabs.stop();
 		this.#tabs.delete(id);
 		this.#routes.get(id)?.dialogs?.close();
-		this.#routes.get(id)?.machine.close();
+		const route = this.#routes.get(id);
+		void route?.machine.close(route.user.release?.());
 		this.#routes.delete(id);
 		const pane = this.#panes.get(id);
 		if (!pane) return;

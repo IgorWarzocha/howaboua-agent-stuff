@@ -6,7 +6,7 @@ Your agent in a real browser, with your logins if you want. It reads pages as te
 pi install npm:@howaboua/pi-browser
 ```
 
-You need the latest Pi, Node.js 22.19 or newer and Chrome, Chromium, Brave, Edge or Vivaldi. Turn on remote debugging once at `chrome://inspect/#remote-debugging`.
+You need the latest Pi, Node.js 22.19 or newer and Chrome, Chromium, Brave, Edge, Vivaldi or, on Linux, [Ardia](#ardia). Turn on remote debugging once at `chrome://inspect/#remote-debugging`. Ardia doesn't need that.
 
 Then just ask: "open the staging site and check whether the signup form works".
 
@@ -23,6 +23,14 @@ It works in [Pi Codex Conversion](../codex-conversion)'s cells too. Remove its e
 ## Other computers
 
 Run `/browser` and add the SSH names of your machines. The agent can then use the browser over there. Nothing to install on the other side except Node.js.
+
+## Ardia
+
+If Ardia is your default browser on Linux, the agent uses it with your tabs and logins. The first time, Ardia asks whether `ardia-core` may control it. Choose **Always Allow** and it won't ask again.
+
+Ardia only draws tabs that are on your screen, so the agent can't take screenshots of the others. It reads those pages as text.
+
+To use another browser, set one of the variables below.
 
 ## Starting the browser
 

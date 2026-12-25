@@ -11,5 +11,6 @@
 		"noUnusedParameters": true,
 		"types": ["node"]
 	},
-	"include": ["*.ts"]
+	"include": ["*.ts", "*/*.ts"],
+	"exclude": ["discord", "gateway", "**/node_modules"]
 }

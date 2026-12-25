@@ -75,6 +75,10 @@ export function validatePlan(workers: Worker[]) {
 						"Use distinct Herdr event secrets of at least 32 printable ASCII characters",
 					);
 				break;
+			case "roam":
+				listen("ROAM_PORT", 8803);
+				required("ROAM_GUESTS", "ROAM_CONNECTIONS");
+				break;
 			case "herdr":
 				listen("HERDR_MCP_PORT", 8792);
 				if (
@@ -119,6 +123,11 @@ export function validateWorkers(workers: Worker[]) {
 				break;
 			case "herdr-events":
 				require("./relay/herdr.ts");
+				break;
+			case "roam":
+				require("./roam/settings.ts").check(
+					require("./roam/service.ts").settingsFrom(env),
+				);
 				break;
 			case "herdr": {
 				const cfg = require("./herdr/mcp/src/server.mjs").config(env);

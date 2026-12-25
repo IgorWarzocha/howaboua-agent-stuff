@@ -99,7 +99,7 @@ body:
     attributes:
       label: Versions
       description: If something is broken, include Pi or Pi Roam, the package and your system.
-      placeholder: "Pi 1.11.0, pi-shepherdr 1.1.4, macOS"
+      placeholder: "Pi 1.12.0, pi-shepherdr 1.1.4, macOS"
 
   - type: input
     id: model

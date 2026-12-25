@@ -4,6 +4,8 @@ Oxfmt, not Biome. Finish related edits before formatting. Use `--check` first. O
 
 Latest released Pi only. Update root SDK pins → `bun run pi:sdk:sync` → refresh lockfile. No older-Pi fallbacks, patches or forks. Standalone extensions, optional runtime integrations. READMEs: for people. What it does, install, use, settings, gotchas. Plain and short. Tool arguments, protocols and internals → `docs/` or the API guide. Released `@earendil-works/pi-schema` builders/validators, not TypeBox. No personal names/paths, host assumptions, private workflows.
 
+Before changing code→`codebase-hygiene`. Agent-facing tools, prompts, skills→`pi-stuff-tool-contracts`. Commits, PRs, releases→`pi-stuff-delivery`. All in `.pi/skills/`, linked from `.agents/skills` and `.claude/skills`.
+
 Use the real names of settings, modes, actions and data in identifiers. Name shared code for the capability it actually serves. When you encounter a misleading name in scope, rename it and its callers so readers can follow the code. Keep public and persisted names stable unless deliberately changing their contracts.
 
 Package fragment→root workspace globs→refs. Pi extensions: `pi/extensions/*`. Aggregates: `pi/bundles/*`. Shared skill packages: `skills/*`. Standalone MCP products and their companions: `mcp/`, grouped by product when they span packages. Substantial merge: check dependency currency. Exact direct npm/Cargo registry pins; ranged npm peers.

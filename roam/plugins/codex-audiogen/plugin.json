@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.audiogen",
+	"version": "0.0.0",
+	"title": "Codex Audiogen",
+	"description": "Generate, extend, and audition stereo audio via Codex Sound.",
+	"icon": "auto_awesome",
+	"requires": ["pi.harness", "pi.sessions", "pi.providers"]
+}

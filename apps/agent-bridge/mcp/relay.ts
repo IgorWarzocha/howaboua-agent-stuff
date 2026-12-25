@@ -14,6 +14,8 @@ export interface PluginEnv {
 	DOT_HERDR_DELEGATE_TOKEN?: string;
 	DOT_WHATSAPP_TOKEN?: string;
 	DOT_WHATSAPP_MANAGEMENT_TOKEN?: string;
+	DOT_ROAM_URL?: string;
+	DOT_ROAM_TOKEN?: string;
 	DISCORD_ROOM_URL?: string;
 	DISCORD_ROOM_TOKEN?: string;
 }

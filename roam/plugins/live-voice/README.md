@@ -30,6 +30,10 @@ When you ask Pi to do work, the voice assistant can send a task as you to this c
 
 What you and the voice assistant say appears in the conversation. With OpenAI, Pi also receives anything you said without asking for work. Later calls include it in their summary.
 
+### Call a bot
+
+With the [Bots](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/bots) plugin, a call in a bot's chat is with the bot. It speaks as itself and has a voice of its own. To choose another voice, add Live Voice settings to that chat.
+
 ### Move the call to another agent
 
 Ask to be passed to another session, a project’s session or a subagent. Pi moves your call there and leaves a note about what you need. The page opens that conversation, and a different voice greets you. Ask to go back the same way. You can only move to sessions you can open yourself. If the move fails, your call stays where it was.

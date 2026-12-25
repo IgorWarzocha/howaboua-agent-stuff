@@ -22,6 +22,7 @@ import {
 	serveRequestTypes,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
+import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
 	AgentSettings,
@@ -81,6 +82,8 @@ const AwakeSessions = discaPlugin.local("awake-sessions", {
 	params: {},
 	members: {
 		set: method(obj({ thing: DiscaId, session: nullable(SessionId) }), nul()),
+		/** Its chat was deleted for good. */
+		forget: method(obj({ session: SessionId }), nul()),
 	},
 });
 
@@ -166,10 +169,25 @@ export default defineFacet((host, self) => {
 				);
 				return null;
 			},
+			forget: async ({ session }, ctx) => {
+				await documents.change(
+					"all",
+					(draft) => {
+						draft.items = draft.items.filter(
+							(item) => item.session !== session,
+						);
+					},
+					ctx,
+				);
+				return null;
+			},
 		};
 	});
 	contribute(host, discaPlugin.id("awake"), (part) => {
-		part.get(AwakeSessions, {});
+		const awake = part.get(AwakeSessions, {});
+		part.contribute(SessionRemoved, async (session: SessionId, ctx) => {
+			await awake.forget({ session }, ctx);
+		});
 	});
 
 	thingServer(host, DiscaKind, {

@@ -60,22 +60,22 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@earendil-works/pi-ai": ">=1.11.0",
-    "@earendil-works/pi-coding-agent": ">=1.11.0",
-    "@earendil-works/pi-tui": ">=1.11.0"
+    "@earendil-works/pi-ai": ">=1.12.0",
+    "@earendil-works/pi-coding-agent": ">=1.12.0",
+    "@earendil-works/pi-tui": ">=1.12.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-agent-core": "1.11.0",
-    "@earendil-works/pi-ai": "1.11.0",
-    "@earendil-works/pi-coding-agent": "1.11.0",
-    "@earendil-works/pi-tui": "1.11.0",
+    "@earendil-works/pi-agent-core": "1.12.0",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-tui": "1.12.0",
     "@types/node": "26.6.12",
     "@types/ws": "8.18.2",
     "tsrs": "7.1.0",
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "@earendil-works/pi-schema": "1.11.0",
+    "@earendil-works/pi-schema": "1.12.0",
     "@howaboua/pi-codex-wire": "0.2.1",
     "https-proxy-agent": "9.1.0",
     "openai": "7.66.0",

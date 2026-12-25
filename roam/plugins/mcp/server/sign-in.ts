@@ -12,7 +12,7 @@ import type { McpServerId } from "../contract.ts";
 import { messages } from "../messages.ts";
 import type { RoamContext } from "../plugin.ts";
 import { MCP_FLOW } from "../sign-in-methods.ts";
-import type { Credential } from "./credential.ts";
+import { type Credential, keptCredential } from "./credential.ts";
 import { McpStore } from "./store.ts";
 
 /** Keeps a person's finished sign-in for the server it was started for. */
@@ -26,8 +26,11 @@ export async function keepSignIn(
 		{ person, attempt, flow: MCP_FLOW, thing: server, binding: "thing" },
 		(value) => {
 			// Only this plugin's flow makes the value.
-			const { state, url: at } = value as unknown as Credential;
-			return { value: state as unknown as JsonValue, metadata: at };
+			const credential = value as unknown as Credential;
+			return {
+				value: keptCredential(credential) as unknown as JsonValue,
+				metadata: credential.url,
+			};
 		},
 		ctx,
 	);

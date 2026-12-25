@@ -146,6 +146,7 @@ export const VoiceChannel = voicePlugin.remote("channel", {
 	ticks: { send: { gives: ["controls", "start", "input", "stop", "output"] } },
 });
 
+export { type VoicePersona, VoicePersonas } from "./persona.ts";
 export {
 	type VoiceTool,
 	voiceTool,

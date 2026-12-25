@@ -1,0 +1,77 @@
+{
+  "name": "@howaboua/pi-codex-audiogen",
+  "version": "0.0.0",
+  "description": "Codex Sound audio generation, extension, and voice casting for Pi, Code Mode and Notebook Mode.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Igor Warzocha",
+  "homepage": "https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/pi/extensions/codex-audiogen#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "pi/extensions/codex-audiogen"
+  },
+  "bugs": {
+    "url": "https://github.com/IgorWarzocha/howaboua-agent-stuff/issues"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "pi",
+    "codex",
+    "audio-generation",
+    "sound",
+    "code-mode"
+  ],
+  "files": [
+    "index.ts",
+    "src",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "tsconfig.json"
+  ],
+  "scripts": {
+    "check": "bun run sync:shared && bun run lint && bun run typecheck",
+    "prepack": "bun run check",
+    "typecheck": "tsrs --noEmit --fast",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
+    "pack:dry": "npm pack --dry-run",
+    "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs"
+  },
+  "dependencies": {
+    "@earendil-works/pi-schema": "1.12.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.12.0",
+    "@earendil-works/pi-tui": ">=1.12.0",
+    "@howaboua/pi-codex-conversion": ">=6.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@howaboua/pi-codex-conversion": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-tui": "1.12.0",
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2",
+    "@howaboua/pi-codex-conversion": "6.1.0",
+    "oxfmt": "0.79.0"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "main": "index.ts",
+  "exports": "./index.ts",
+  "publishConfig": {
+    "access": "public"
+  }
+}

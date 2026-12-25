@@ -1,13 +1,20 @@
+import { DEFAULT_CDP_URL } from "../contract.ts";
+import { ArdiaCommandMissingError } from "../shared/ardia/find.ts";
+import { UserArdia } from "./ardia.ts";
+import { type BrowserControl, portControl } from "./control.ts";
 import type { BrowserMachine } from "./machine.ts";
+import { errorMessage } from "../shared/cdp/types.ts";
 
 /** A browser on a machine: the person's, or the agents' own. */
 export interface Browser {
 	/** Tabs live in one browser. Its tab list says nothing about the other's. */
 	readonly own: boolean;
-	/** Where a running browser accepts control. */
-	url(signal: AbortSignal): Promise<string>;
+	/** How to reach it while it runs. */
+	control(signal: AbortSignal): Promise<BrowserControl>;
 	/** Opens it when it isn't running. */
 	start(signal: AbortSignal): Promise<void>;
+	/** Ends what keeps running for us on the machine. */
+	release?(): Promise<void>;
 }
 
 export type UserBrowserConfig = {
@@ -20,10 +27,25 @@ export function userBrowser(
 	machine: BrowserMachine,
 	config: UserBrowserConfig,
 ): Browser {
+	// Whoever set an address chose a browser that listens there.
+	const ardia =
+		config.url === DEFAULT_CDP_URL ? new UserArdia(machine) : undefined;
+	const port = portControl(machine, config.url);
 	return {
 		own: false,
-		url: async () => config.url,
+		control: async () => (await ardia?.control()) ?? port,
+		release: async () => ardia?.release(),
 		async start(signal) {
+			let isArdia: boolean | undefined;
+			let problem = "";
+			try {
+				isArdia = await ardia?.isDefault();
+			} catch (error) {
+				if (error instanceof ArdiaCommandMissingError && !config.command)
+					throw error;
+				problem = " " + errorMessage(error);
+			}
+			if (isArdia) return ardia?.start(signal);
 			const name = machine.machine.ref.name.value;
 			const address = URL.parse(config.url);
 			if (
@@ -34,7 +56,8 @@ export function userBrowser(
 				throw new Error(
 					"The user’s browser on " +
 						name +
-						" is closed or doesn’t accept control. Ask them to open it, or use your own browser.",
+						" is closed or doesn’t accept control. Ask them to open it, or use your own browser." +
+						problem,
 				);
 			const { code } = await machine.run(
 				OPEN,
@@ -144,7 +167,8 @@ export function ownBrowser(machine: BrowserMachine, command: string): Browser {
 	}
 	return {
 		own: true,
-		url: async (signal) => known ?? locate("find", signal),
+		control: async (signal) =>
+			portControl(machine, known ?? (await locate("find", signal))),
 		async start(signal) {
 			known = undefined;
 			await locate("start", signal);

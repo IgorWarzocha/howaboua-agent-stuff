@@ -9,6 +9,9 @@ import type {
 	MachineProcessOptions,
 } from "@earendil-works/pi-roam/v1/worker/environments";
 import type { InterfaceHeld } from "@earendil-works/pi-roam/v1/worker/harness";
+import { sleep } from "../shared/cdp/timing.ts";
+
+const CLOSE_MS = 3_000;
 
 export type Machine = InterfaceHeld<typeof MachineInterface>;
 
@@ -67,7 +70,10 @@ export class BrowserMachine {
 		if (this.#lifetime.signal.aborted || !permitted(this.machine))
 			throw new Error("Browser machine no longer available here");
 	}
-	close() {
+	/** `last` may still use the machine, for a moment. */
+	async close(last?: Promise<unknown>) {
+		if (last)
+			await Promise.race([last, sleep(CLOSE_MS)]).catch(() => undefined);
 		this.#lifetime.abort();
 		for (const child of this.#children) child.close();
 		this.#children.clear();
@@ -126,12 +132,20 @@ export class BrowserMachine {
 	}
 
 	/** Runs a short Node script on the machine and collects what it prints. */
-	async run(script: string, args: string[], signal: AbortSignal) {
+	run(script: string, args: string[], signal: AbortSignal) {
+		return this.exec(
+			["node", "--input-type=module", "-e", script, "--", ...args],
+			signal,
+		);
+	}
+
+	/** Runs a program on the machine and collects what it prints. */
+	async exec(argv: string[], signal: AbortSignal) {
 		const decoder = new TextDecoder();
 		let output = "";
 		const child = await this.start(
 			{
-				argv: ["node", "--input-type=module", "-e", script, "--", ...args],
+				argv,
 				onStdout: (bytes) => {
 					output += decoder.decode(bytes, { stream: true });
 				},
@@ -148,6 +162,35 @@ export class BrowserMachine {
 		} finally {
 			signal.removeEventListener("abort", abort);
 		}
+	}
+
+	/** Runs a program that talks in lines, for as long as the machine is here. */
+	async lines(argv: string[], on: { line(text: string): void; exit(): void }) {
+		const decoder = new TextDecoder();
+		let rest = "";
+		const child = await this.start(
+			{
+				argv,
+				onStdout: (bytes) => {
+					const lines = (rest + decoder.decode(bytes, { stream: true })).split(
+						"\n",
+					);
+					rest = lines.pop() ?? "";
+					for (const line of lines) on.line(line);
+				},
+			},
+			this.#lifetime.signal,
+		);
+		const exit = () => {
+			if (rest) on.line(rest);
+			rest = "";
+			on.exit();
+		};
+		void child.exited.then(exit, exit);
+		return {
+			write: (line: string) => child.write(line + "\n"),
+			close: () => child.close(),
+		};
 	}
 
 	async start(options: MachineProcessOptions, abort: AbortSignal) {

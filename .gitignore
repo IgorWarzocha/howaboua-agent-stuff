@@ -19,6 +19,7 @@ vault/
 /pi/extensions/better-skills-tool/src/shared/
 /pi/extensions/browser/src/shared/
 /pi/extensions/chatgpt-sites/src/shared/
+/pi/extensions/codex-audiogen/src/shared/
 /pi/extensions/codex-conversion/src/shared/
 /pi/extensions/codex-guardian/src/shared/
 /pi/extensions/codex-imagegen/src/shared/

@@ -5,6 +5,7 @@ const paired = [
 	"better-skills-tool",
 	"browser",
 	"chatgpt-sites",
+	"codex-audiogen",
 	"codex-conversion",
 	"codex-imagegen",
 	"codex-provider",
@@ -44,12 +45,15 @@ for (const name of paired) {
 		if (
 			[
 				"chatgpt-sites",
+				"codex-audiogen",
 				"codex-provider",
 				"codex-imagegen",
 				"codex-web-run",
 			].includes(name)
 		)
 			sources.set("shared/codex-auth", "codex-auth");
+		if (name === "codex-audiogen")
+			sources.set("shared/codex-audio", "codex-audio");
 		if (["codex-imagegen", "codex-web-run"].includes(name)) {
 			sources.set("shared/codex-http", "codex-http");
 			if (host === "pi/extensions")
@@ -98,6 +102,38 @@ sharedSources.set(
 	"roam/plugins/disca",
 	new Map([["shared/agent-comms-core", "agent-comms-core"]]),
 );
+// The plugin runs Agent Bridge's own service for people without Agent Bridge.
+const bridge = "apps/agent-bridge/";
+sharedSources.set(
+	"roam/plugins/guests",
+	new Map(
+		["mcp", "relay", "roam", "shared/connectors"].map((folder) => [
+			bridge + folder,
+			"agent-bridge/" + folder,
+		]),
+	),
+);
+const guestService = new Set([
+	"",
+	"addresses.ts",
+	"catalog.ts",
+	"delivery.ts",
+	"door.ts",
+	"grokbot-webhook.ts",
+	"grokbot.ts",
+	"http.ts",
+	"inbox.ts",
+	"loopback.ts",
+	"mcp.ts",
+	"protocol.ts",
+	"schema.ts",
+	"seats.ts",
+	"settings.ts",
+	"tools.ts",
+	"wakes.ts",
+	"webhooks.ts",
+]);
+
 sharedSources.set("mcp/comms/core", new Map([["shared/agent-comms-core", ""]]));
 sharedSources.set(
 	"pi/extensions/codex-wire",
@@ -126,6 +162,7 @@ const terminalVoice = new Set([
 export function stageSharedPath(workspace, path) {
 	// Roam ships the Codex transport as one bundle, built from this source.
 	if (workspace === "roam/plugins/codex-provider") return path !== "transport";
+	if (workspace === "roam/plugins/guests") return guestService.has(path);
 	// Roam doesn’t offer MCP servers’ prompts yet.
 	if (workspace === "roam/plugins/mcp") return path !== "prompts.ts";
 	return workspace !== "roam/plugins/live-voice" || !terminalVoice.has(path);

@@ -55,6 +55,7 @@ import {
 import { liveCalls, TRANSFER_TOOL, transferTool } from "./transfer.ts";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { summarizeVoiceContext } from "./summary.ts";
+import { personaInstructions, personaVoice, VoicePersonas } from "./persona.ts";
 import { callInstructions } from "./prompt.ts";
 import { followVoiceProgress } from "./progress.ts";
 
@@ -71,6 +72,8 @@ export default defineFacet((host, self) => {
 		return {};
 	});
 	let currentSettings: VoiceSettings | null = null;
+	/** Set up for this chat alone, so the voice in there is meant. */
+	let ownSettings = false;
 	const listeners = new Set<() => void>();
 	function publish(settings: VoiceSettings | null) {
 		currentSettings = settings;
@@ -93,6 +96,7 @@ export default defineFacet((host, self) => {
 		const use = nearest && withTicks(nearest.ref, "use");
 		if (!use) return {};
 		const value = use.settings.value;
+		ownSettings = nearest.depth === 0;
 		const observe = againWhen([use.settings], JSON.stringify);
 		return {
 			description: "Voice calls: pass the caller to another agent.",
@@ -117,6 +121,15 @@ export default defineFacet((host, self) => {
 	const prompts = spokenPrompts();
 	contribute(host, voicePlugin.id("ask-prompts"), (part) => {
 		part.contribute(VoicePrompts, prompts.report);
+	});
+	host.serve(VoicePersonas, {
+		compose: (table) => () => {
+			for (const { value } of table) {
+				const persona = value();
+				if (persona) return persona;
+			}
+			return undefined;
+		},
 	});
 	host.serve(VoiceTools, {
 		compose(table, { report }) {
@@ -176,6 +189,7 @@ export default defineFacet((host, self) => {
 			const harness = obj.registry(SessionHarness);
 			const state = obj.registry(SessionSettings);
 			const voiceTools = obj.registry(VoiceTools);
+			const personas = obj.registry(VoicePersonas);
 			const output = obj.events<VoiceEvent>();
 			const channel = voiceChannel(
 				(event) => output.emit(event),
@@ -203,9 +217,13 @@ export default defineFacet((host, self) => {
 					const ctx = withAbortSignal(signal, BACKGROUND_CONTEXT);
 					if (!currentSettings)
 						throw forbidden("Live Voice settings unavailable.");
-					const settings = arrival?.alternate
-						? alternateVoice(currentSettings)
-						: currentSettings;
+					const persona = mode === "call" ? personas.value?.() : undefined;
+					const settings =
+						persona && !ownSettings
+							? personaVoice(currentSettings, persona.name)
+							: arrival?.alternate
+								? alternateVoice(currentSettings)
+								: currentSettings;
 					const rtc = mode === "call" && settings.provider === "openai";
 					if (rtc !== !!offer)
 						throw new Error("Unexpected voice connection type.");
@@ -347,7 +365,13 @@ export default defineFacet((host, self) => {
 						working: () => tasks.pending > 0,
 						spent: (model, usage) =>
 							void record.spent(auth.providerId + "/" + model, usage),
-						instructions: mode === "call" ? callInstructions(settings) : "",
+						instructions:
+							mode === "call"
+								? callInstructions(
+										settings,
+										persona ? await personaInstructions(persona) : "",
+									)
+								: "",
 						arrived: !!arrival,
 						tools: toolbox(voiceTools.value ?? [], settings.provider, {
 							session,

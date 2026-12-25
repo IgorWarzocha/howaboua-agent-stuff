@@ -21,7 +21,7 @@ Roam can change the request body for a model on another provider. It cannot add 
 
 ## PCC: Keep cache warm
 
-Roam only refreshes a prompt cache while the stored conversation starts with the exact messages it sent. PCC edits the system messages in `GenerationTask.beforeRequest`: it hides tools that belong in cells, removes the native Code Mode section and tailors tool descriptions. The two never match, so **Keep cache warm** has no effect for models in PCC scope, even with execution off. Normal prompt caching still works. Only models with a published cache lifetime are affected: Anthropic, Radius and GitHub Copilot in Roam 1.11.
+Roam only refreshes a prompt cache while the stored conversation starts with the exact messages it sent. PCC edits the system messages in `GenerationTask.beforeRequest`: it hides tools that belong in cells, removes the native Code Mode section and tailors tool descriptions. The two never match, so **Keep cache warm** has no effect for models in PCC scope, even with execution off. Normal prompt caching still works. Only models with a published cache lifetime are affected: Anthropic, Radius and GitHub Copilot in Roam 1.12.
 
 A tool wrapper could hide tools before Roam stores them, but it applies to every conversation in the worker. A subagent without `exec` would lose `read` and `bash`.
 

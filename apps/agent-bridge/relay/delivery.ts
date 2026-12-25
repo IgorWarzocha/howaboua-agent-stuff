@@ -3,7 +3,7 @@ import { lookup } from "node:dns/promises";
 import { request as https, type RequestOptions } from "node:https";
 import { request as http, type IncomingMessage } from "node:http";
 import { setTimeout as wait } from "node:timers/promises";
-import ipaddr from "ipaddr.js";
+import { publicAddress } from "./addresses.ts";
 import { equal, now, type Data } from "./protocol.ts";
 
 export function target(url: string, host: string) {
@@ -14,17 +14,6 @@ export function target(url: string, host: string) {
 		throw new TypeError("Invalid host");
 	const path = url.slice(8 + authority.length);
 	return path.startsWith("/") ? path : "/" + path;
-}
-
-function publicAddress(address: string) {
-	const ip = ipaddr.parse(address);
-	return (
-		ip.range() === "unicast" &&
-		(ip instanceof ipaddr.IPv4 ||
-			(ip.match(ipaddr.IPv6.parse("2000::"), 3) &&
-				!ip.match(ipaddr.IPv6.parse("2001::"), 23) &&
-				!ip.match(ipaddr.IPv6.parse("3fff::"), 20)))
-	);
 }
 
 async function request(options: RequestOptions, body: string, timeout = 5000) {
@@ -99,10 +88,8 @@ async function signed(
 ) {
 	const path = target(url, host);
 	const addresses = await lookup(host, { all: true });
-	if (
-		!addresses.length ||
-		addresses.some(({ address }) => !publicAddress(address))
-	)
+	const [first] = addresses;
+	if (!first || addresses.some(({ address }) => !publicAddress(address)))
 		throw new Error("Non-public address");
 	const body = JSON.stringify(payload);
 	const id =
@@ -120,7 +107,7 @@ async function signed(
 	// Pin the actual socket, not just the DNS check. Keep the original TLS identity.
 	return request(
 		{
-			hostname: addresses[0].address,
+			hostname: first.address,
 			servername: host,
 			path,
 			headers: {

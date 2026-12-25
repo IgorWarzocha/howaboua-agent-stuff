@@ -12,6 +12,18 @@
 			"entry": ["plugin.ts", "server.ts", "worker.ts", "web.tsx"],
 			"project": ["**/*.{ts,tsx,mjs}"],
 		},
+		"roam/plugins/cards": {
+			"entry": [
+				"plugin.ts",
+				"server.ts",
+				"worker.ts",
+				"web.tsx",
+				"renderer/frame.tsx",
+				"renderer/parser.ts",
+				"renderer/schema.ts",
+			],
+			"project": ["**/*.{ts,tsx}"],
+		},
 		"roam/plugins/codex-provider": {
 			"entry": [
 				"plugin.ts",
@@ -21,6 +33,14 @@
 				"scripts/worker-runtime.mjs",
 			],
 			"project": ["**/*.{ts,tsx}"],
+		},
+		// Agent Bridge uses the rest of what these copies export.
+		"roam/plugins/guests": {
+			"entry": ["plugin.ts", "server.ts", "worker.ts", "web.tsx"],
+			"project": ["**/*.{ts,tsx,mjs}"],
+			"ignoreIssues": {
+				"shared/agent-bridge/**": ["exports", "types"],
+			},
 		},
 		"mcp/comms/core": {
 			"project": ["src/**/*.ts"],

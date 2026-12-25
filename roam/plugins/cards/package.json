@@ -1,0 +1,67 @@
+{
+  "name": "@howaboua/pi-roam-cards",
+  "version": "0.0.0",
+  "description": "Interactive cards your agent draws in the chat: choices, forms, tables, charts and little tools.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "roam/plugins/cards"
+  },
+  "author": "Howaboua",
+  "keywords": [
+    "pi-roam",
+    "pi-roam-plugin",
+    "cards",
+    "generative-ui",
+    "agent"
+  ],
+  "exports": {
+    "./contract": "./contract.ts"
+  },
+  "files": [
+    "plugin.json",
+    "*.ts",
+    "*.tsx",
+    "renderer",
+    "server",
+    "shared",
+    "web",
+    "worker",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0",
+    "@openuidev/intelligent-ui-library": "0.0.7",
+    "@openuidev/lang-core": "1.4.2",
+    "@openuidev/react-lang": "1.4.2",
+    "@types/node": "26.6.12",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "tsrs": "7.1.0",
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "format": "oxfmt --write '**/*.{mjs,ts,tsx,json,css}'",
+    "format:check": "oxfmt --check '**/*.{mjs,ts,tsx,json,css}'",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs pcc-tools && bun ../../scripts/build-cards.mjs",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
+    "typecheck": "tsrs --noEmit --fast",
+    "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
+    "prepack": "bun run sync:shared",
+    "pack:dry": "bun pm pack --dry-run"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

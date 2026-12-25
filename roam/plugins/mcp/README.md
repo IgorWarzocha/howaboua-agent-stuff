@@ -16,6 +16,16 @@ Servers you made with it stay saved but don't run. Make them again here, and sig
 
 Make a **Howaboua MCP server** in a session, a project or Global, with its web address or the command that starts it. When a server asks for a sign-in, sign in from its Settings or from the card the agent puts in the conversation.
 
+## Services that want your own app
+
+Some services, such as Slack, only let in apps registered with them. When you sign in to one, Pi asks for yours:
+
+1. Register an app at the service with the return address Pi shows, `http://localhost:3118/callback`. For Slack, Pi opens the page with everything filled in.
+2. Enter its **Client ID**, and its client secret if it has one. Slack needs none.
+3. Sign in. If you use Pi from another device, the browser ends on a page it can't open. Copy that page's address into Pi.
+
+You can also start with **Sign in → Use your own app**. Pi keeps the app encrypted with the sign-in and uses it again until you sign out. In Slack, Pi only asks for permission to read. Everyone whose agents use the server reads Slack as you, private channels and direct messages included.
+
 Servers in this Pi's own `mcp.json` are read too (`pi-roam paths` shows its folder, `pi-roam config check` what it did with each entry).
 
 ## API keys
@@ -24,7 +34,7 @@ A server that wants a key gets it as a **header** (web address) or an **environm
 
 Pi doesn't send a key anywhere else: another address or command drops them, and a redirect to another site is refused.
 
-In an `mcp.json`, write `headers` or `env` with the values themselves. References like `${API_KEY}` aren't filled in: such an entry is refused. The one exception is `"API_KEY": "${API_KEY}"` in the `env` of a machine's or project's file, whose programs get the machine's variables anyway. OAuth settings are refused too: sign in instead.
+In an `mcp.json`, write `headers` or `env` with the values themselves. References like `${API_KEY}` aren't filled in: such an entry is refused. The one exception is `"API_KEY": "${API_KEY}"` in the `env` of a machine's or project's file, whose programs get the machine's variables anyway. OAuth settings are refused too: sign in from Settings instead, also with your own app.
 
 ## Servers where a session works
 

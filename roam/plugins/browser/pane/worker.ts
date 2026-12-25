@@ -46,6 +46,7 @@ export function servePane(
 			const status = self.writable<BrowserStatus>("disconnected");
 			const tabs = self.writable<BrowserTab[]>(pane.snapshot(key));
 			const frame = self.writable<BrowserFrame | null>(null);
+			const liveView = self.writable(true);
 			const agents = self.writable<AgentPresence[]>([]);
 			let client: CdpClient | undefined;
 			let viewport: ReturnType<typeof joinViewport> | undefined;
@@ -102,7 +103,9 @@ export function servePane(
 				if (!tabId) return null;
 				const route = routing.resolve(machine);
 				const profile = pane.profile(tabId) ?? "agent";
-				const cdp = routing.client(machine, profile, { fps: FPS });
+				const cdp = routing.client(machine, profile, {
+					screencast: { fps: FPS },
+				});
 				client = cdp;
 				selected.set(tabId);
 				status.set("connecting");
@@ -110,20 +113,20 @@ export function servePane(
 				showAgents();
 				try {
 					const target = (await pane.refresh(cdp)).get(tabId);
+					const live = await cdp.liveView();
 					if (client !== cdp || !target || !pane.has(tabId)) return null;
-					viewport = joinViewport(
-						route.machine,
-						cdp.browser,
-						target,
-						cdp,
-						failed,
-					);
-					viewport.agent(pane.acting(tabId));
+					liveView.set(live);
+					viewport = live
+						? joinViewport(route.machine, cdp.browser, target, cdp, failed)
+						: undefined;
+					viewport?.agent(pane.acting(tabId));
 					cdp.setHandlers({
-						onFrame: (next) => {
-							if (!viewport?.accept(next)) return;
-							frame.set({ ...next, tabId: target.id });
-						},
+						...(live && {
+							onFrame: (next) => {
+								if (!viewport?.accept(next)) return;
+								frame.set({ ...next, tabId: target.id });
+							},
+						}),
 						onClose: () => {
 							if (client !== cdp) return;
 							failed();
@@ -229,6 +232,7 @@ export function servePane(
 				selected: () => self.derive([selected], ([v]) => v),
 				tabs: () => self.derive([tabs], ([v]) => v),
 				frame: () => self.derive([frame], ([v]) => v),
+				liveView: () => self.derive([liveView], ([v]) => v),
 				agents: () => self.derive([agents], ([v]) => v),
 				selectTab: ({ tabId }) => selectTab(tabId),
 				takeover: async ({ tabId, manual }) => {
@@ -275,6 +279,8 @@ export function servePane(
 						cdp.disconnect();
 					}
 				},
+				showTab: ({ tabId }) =>
+					edit((cdp) => cdp.send("Page.bringToFront"), tabId),
 				closeTab: async ({ tabId }) => {
 					const route = routing.resolve(machine);
 					const cdp = routing.client(machine, pane.profile(tabId) ?? "agent");

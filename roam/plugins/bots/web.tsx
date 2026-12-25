@@ -1,0 +1,115 @@
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	plugin,
+	Recommended,
+	requestForm,
+	SmartToyIcon,
+	thingPage,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import {
+	composerPart,
+	entryRenderer,
+	SessionParts,
+	sidePart,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	BotKind,
+	BotPost,
+	BotReaction,
+	FromChat,
+	JobTurn,
+	NewBot,
+	Question,
+	RestTime,
+	Told,
+	WakeUp,
+	Welcome,
+} from "./contract.ts";
+import { messages } from "./messages.ts";
+import { botsPlugin } from "./plugin.ts";
+import { FollowingBots } from "./ui/following.tsx";
+import { FromChatNews } from "./ui/from-chat.tsx";
+import { JobsPane } from "./ui/jobs.tsx";
+import { mentionBots } from "./ui/mentions.tsx";
+import { Notice } from "./ui/notice.tsx";
+import { IdeaForm, IdeaTitle } from "./ui/idea.tsx";
+import { Post, Reaction } from "./ui/post.tsx";
+import { QuestionForm, QuestionTitle } from "./ui/question.tsx";
+import { BotSettings, MakeBot } from "./ui/settings.tsx";
+import { WatchedChat } from "./ui/watching.tsx";
+
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	mentionBots(self);
+	entryRenderer(self, FromChat, ({ entry }) => (
+		<FromChatNews news={entry.data} />
+	));
+	entryRenderer(self, Welcome, function Welcomed() {
+		return <Notice line={useMessages(messages).t("welcome")} />;
+	});
+	entryRenderer(self, RestTime, function Resting({ entry }) {
+		const { reason } = entry.data;
+		const { t } = useMessages(messages);
+		return <Notice line={t(reason === "quiet" ? "quietTime" : "fullTime")} />;
+	});
+	entryRenderer(self, WakeUp, function Woke() {
+		return <Notice line={useMessages(messages).t("wokeUp")} />;
+	});
+	entryRenderer(self, JobTurn, function Working({ entry }) {
+		const { t } = useMessages(messages);
+		// Going on with it is no news.
+		return entry.data.why ? (
+			<Notice line={t("jobTurn", entry.data.title)} />
+		) : null;
+	});
+	self.contribute(SessionParts, [
+		sidePart({
+			token: plugin(botsPlugin.name).sidePart<undefined>("jobs"),
+			title: messages.message("jobs"),
+			icon: SmartToyIcon,
+			component: JobsPane,
+		}),
+	]);
+	requestForm(self, Question, QuestionForm, {
+		title: messages.message("question"),
+		icon: SmartToyIcon,
+		description: QuestionTitle,
+	});
+	requestForm(self, NewBot, IdeaForm, {
+		title: messages.message("newBot"),
+		icon: SmartToyIcon,
+		description: IdeaTitle,
+	});
+	entryRenderer(self, Told, function Heard({ entry }) {
+		const { t } = useMessages(messages);
+		const { line, name } = entry.data;
+		return (
+			<Notice line={t(line === "made" ? "ideaMade" : "ideaDeclined", name)} />
+		);
+	});
+	entryRenderer(self, BotPost, ({ entry }) => <Post {...entry.data} />);
+	entryRenderer(self, BotReaction, ({ entry }) => <Reaction {...entry.data} />);
+	composerPart(self, {
+		slot: "below",
+		part: botsPlugin.id("following"),
+		component: function Below({ where }) {
+			return where.session ? (
+				<>
+					<WatchedChat session={where.session} />
+					<FollowingBots session={where.session} />
+				</>
+			) : null;
+		},
+	});
+	thingPage(self, BotKind, {
+		title: messages.message("kindTitle"),
+		icon: SmartToyIcon,
+		views: [],
+		configuration: true,
+		make: { component: MakeBot },
+		settings: { component: BotSettings },
+	});
+	self.contribute(Recommended, [{ place: SessionWorkspace, kinds: [BotKind] }]);
+});

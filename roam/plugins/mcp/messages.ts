@@ -81,6 +81,7 @@ export const messages = mcpPlugin.messages({
 		keptField: (file: string) => `Its address is set in ${file}.`,
 		signInBrowser: "Sign in in the browser",
 		signInLoopback: "Use a local return address instead",
+		signInOwnApp: "Use your own app",
 		signInAction: "Sign in",
 		signInAgainAction: "Sign in again",
 		signOut: "Sign out",

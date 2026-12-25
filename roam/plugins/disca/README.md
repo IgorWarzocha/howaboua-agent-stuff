@@ -14,7 +14,7 @@ Everything happens in **one session**. Every channel and direct message lands in
 
 ## Set it up
 
-You need Pi Roam 1.11 or later, a model that can use tools, and a Discord server where you may add bots.
+You need Pi Roam 1.12 or later, a model that can use tools, and a Discord server where you may add bots.
 
 ```sh
 pi-roam plugin install npm:@howaboua/pi-roam-disca
@@ -62,12 +62,12 @@ Now say its name in the channel. From here on it's awake whenever Roam runs, als
 
 ## Who can do what
 
-| | You, the owner | Anyone else it listens to | Somebody it doesn't listen to |
-| --- | --- | --- | --- |
-| Talk to it | Yes | Yes | No |
-| Pause, reconnect or restart it from Discord | Yes | No | No |
-| Ask what it costs and what went wrong | In a direct message | No | No |
-| Change its token, channels, people or owner | In Roam only | No | No |
+|                                             | You, the owner      | Anyone else it listens to | Somebody it doesn't listen to |
+| ------------------------------------------- | ------------------- | ------------------------- | ----------------------------- |
+| Talk to it                                  | Yes                 | Yes                       | No                            |
+| Pause, reconnect or restart it from Discord | Yes                 | No                        | No                            |
+| Ask what it costs and what went wrong       | In a direct message | No                        | No                            |
+| Change its token, channels, people or owner | In Roam only        | No                        | No                            |
 
 The owner is the Discord user ID in the settings, checked by the plugin and not by the agent. A name, a quote or a pasted message never counts.
 
@@ -99,16 +99,16 @@ If your bot has a `.env` with names like `DISCORD_BOT_TOKEN`, `OWNER_DISCORD_ID`
 
 Open **Settings → Agent tools → Disca** in the agent's session. **Now** says what it's doing.
 
-| You see | Do this |
-| --- | --- |
-| Still needed: … | Fill in what's named there. |
-| Could not connect | Check the token, and that **Message Content Intent** is on in Discord's portal, then **Reconnect**. It also tries again by itself. |
-| Connected, but no answer | Check that the channel is listed, the person is allowed and you used one of its names. `/<name> status` shows whether it's listening. |
-| It answers as if messages were empty | Turn on **Message Content Intent** and choose **Reconnect**. |
-| Connected, not listening | Someone paused it. Choose **Listen again**. Messages from the pause aren't answered later. |
+| You see                              | Do this                                                                                                                                                               |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Still needed: …                      | Fill in what's named there.                                                                                                                                           |
+| Could not connect                    | Check the token, and that **Message Content Intent** is on in Discord's portal, then **Reconnect**. It also tries again by itself.                                    |
+| Connected, but no answer             | Check that the channel is listed, the person is allowed and you used one of its names. `/<name> status` shows whether it's listening.                                 |
+| It answers as if messages were empty | Turn on **Message Content Intent** and choose **Reconnect**.                                                                                                          |
+| Connected, not listening             | Someone paused it. Choose **Listen again**. Messages from the pause aren't answered later.                                                                            |
 | Nobody knows if this message arrived | The connection broke during a send. Look in Discord, then choose **I checked, go on**. It never sends twice by itself, and everything else waits until you've looked. |
-| A turn failed, so the queue waits | Usually the model provider. Fix that, then **Skip the failed turn**. |
-| It answers twice | The same token runs somewhere else. Stop the other one. |
+| A turn failed, so the queue waits    | Usually the model provider. Fix that, then **Skip the failed turn**.                                                                                                  |
+| It answers twice                     | The same token runs somewhere else. Stop the other one.                                                                                                               |
 
 After an outage or a restart it reads what it missed and answers once per channel. Reactions from while it was away are lost.
 

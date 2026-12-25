@@ -1,3 +1,4 @@
+import { connectUserArdia } from "./ardia.js";
 import { connectCdp } from "./client.js";
 import type { CdpTransport } from "../shared/cdp/transport.js";
 import {
@@ -32,6 +33,8 @@ interface PagesCache {
 
 interface BrowserConnection {
 	cdp: CdpTransport;
+	/** Finishes what the connection leaves running. */
+	end: (() => Promise<void>) | undefined;
 	tabs: BrowserTabs;
 	pagesCache: PagesCache | undefined;
 	pagesGeneration: number;
@@ -264,6 +267,7 @@ export class BrowserCdpSession {
 					await connection.tabs.shutdown();
 				} finally {
 					connection.cdp.close();
+					await connection.end?.();
 				}
 			}
 		})();
@@ -371,8 +375,9 @@ export class BrowserCdpSession {
 	}
 
 	private async connectRoot(signal: AbortSignal): Promise<BrowserConnection> {
-		const url = await getWebSocketUrl();
-		const client = await connectCdp(url, signal);
+		const ardia = await connectUserArdia(signal);
+		const url = ardia ? "ardia" : await getWebSocketUrl();
+		const client = ardia?.cdp ?? (await connectCdp(url, signal));
 		try {
 			await client.send(
 				"Target.setDiscoverTargets",
@@ -384,10 +389,12 @@ export class BrowserCdpSession {
 			if (this.closing) throw new Error("Browser session closed");
 		} catch (error) {
 			client.close();
+			await ardia?.end();
 			throw error;
 		}
 		const connection: BrowserConnection = {
 			cdp: client,
+			end: ardia?.end,
 			tabs: new BrowserTabs(client, this.ownerId, this.ownershipDirectory, url),
 			pagesCache: undefined,
 			pagesGeneration: 0,
@@ -432,6 +439,7 @@ export class BrowserCdpSession {
 		client.onClose(() => {
 			if (this.root !== connection) return;
 			this.root = undefined;
+			void connection.end?.();
 		});
 		return connection;
 	}

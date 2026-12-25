@@ -170,6 +170,7 @@ function TabView({
 		"selected",
 		"frame",
 		"agents",
+		"liveView",
 	]);
 	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
 	const data = hold.kind === "ready" ? hold.held.data : undefined;
@@ -214,17 +215,33 @@ function TabView({
 				machine={name}
 				agents={data.agents}
 				currentUrl={currentUrl}
+				liveView={data.liveView}
 				control={control}
 				run={run}
 			/>
 			<div className={styles["page"]}>
-				<Viewport
-					agents={data.agents}
-					control={tab.dialog ? undefined : control}
-					frame={data.frame?.tabId === tabId ? data.frame : null}
-					currentUrl={currentUrl}
-					run={run}
-				/>
+				{data.liveView ? (
+					<Viewport
+						agents={data.agents}
+						control={tab.dialog ? undefined : control}
+						frame={data.frame?.tabId === tabId ? data.frame : null}
+						currentUrl={currentUrl}
+						run={run}
+					/>
+				) : (
+					<div className={styles["empty"]}>
+						<Button
+							hierarchy="secondary"
+							disabled={!control}
+							onClick={() =>
+								control &&
+								run(() => control.showTab({ tabId }, BACKGROUND_CONTEXT))
+							}
+						>
+							{t("showInArdia")}
+						</Button>
+					</div>
+				)}
 				{tab.dialog ? (
 					<PageDialog
 						key={tab.dialog.type + tab.dialog.message}

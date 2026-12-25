@@ -42,7 +42,7 @@ export function signedWebhook(type: "webhook" | "hermes"): Connector {
 			return { url, secret };
 		},
 		describe: (config) => config.url ?? "",
-		async deliver(payload, { url, secret }) {
+		async deliver(payload, { url = "", secret = "" }) {
 			const body = JSON.stringify(payload.json);
 			const timestamp = String(Math.floor(Date.now() / 1000));
 			const signature = createHmac("sha256", secret)
@@ -87,17 +87,17 @@ export const openclaw: Connector = {
 	describe({ url = "", agent_id }) {
 		return agent_id ? `${url} agent ${agent_id}` : url;
 	},
-	async deliver(payload, config) {
+	async deliver(payload, { url = "", token, agent_id }) {
 		const body = JSON.stringify({
 			message: payload.task,
 			name: payload.platform,
 			deliver: false,
-			agentId: config.agent_id || undefined,
+			agentId: agent_id || undefined,
 		});
 		const status = await postStatus(
 			payload.platform,
-			config.url,
-			{ Authorization: `Bearer ${config.token}` },
+			url,
+			{ Authorization: `Bearer ${token}` },
 			body,
 		);
 		return outcome("openclaw", "to OpenClaw", payload.label, status);

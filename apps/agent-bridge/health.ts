@@ -157,6 +157,10 @@ export async function checkLive(workers: Worker[], options: WorkerOptions) {
 				writableLocation(env.HERDR_DB, "herdr-events");
 				console.log("ok: herdr-events preflight");
 				break;
+			case "roam":
+				writableLocation(env.ROAM_STATE_DIR, "roam");
+				console.log("ok: roam preflight");
+				break;
 			case "herdr": {
 				// Let the bounded smoke finish even during shutdown. Its finally
 				// blocks stop both private Core servers and remove fixture state.
@@ -326,6 +330,13 @@ export async function checkWorkerConnection(
 			});
 			return "ok: herdr-events public and ingest listeners ready";
 		}
+		case "roam":
+			await probe(`http://127.0.0.1:${portOf(env, "ROAM_PORT", 8803)}/mcp`, {
+				method: "POST",
+				body: "{}",
+				expectedStatus: 401,
+			});
+			return "ok: roam listener ready";
 		case "herdr":
 			await runHerdrScriptAsync(
 				["scripts/check-connection.mjs", "--local"],

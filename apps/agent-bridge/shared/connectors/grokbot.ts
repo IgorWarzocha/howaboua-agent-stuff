@@ -53,7 +53,7 @@ function validate({ email, tag }: Record<string, string>) {
 	return { email: `${local}@mail.grokbot.com`, mode: plus ? "routine" : "bot" };
 }
 
-export function renderEmail(
+function renderEmail(
 	payload: ProviderPayload,
 	{ email = "", mode = "bot" }: Record<string, string>,
 ) {

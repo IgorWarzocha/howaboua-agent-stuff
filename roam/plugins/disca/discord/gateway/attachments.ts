@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
+	readFileSync,
 	readdirSync,
 	rmSync,
 	statSync,
@@ -19,9 +20,11 @@ export interface DiscordAttachmentCandidate {
 	name: string;
 	contentType: string;
 	size: number;
+	jpegPreview?: boolean;
 }
 
 interface AttachmentRejection {
+	url: string;
 	name: string;
 	reason: string;
 }
@@ -40,7 +43,11 @@ function selectAttachmentsWithinLimits(
 	let total = 0;
 	for (const attachment of attachments) {
 		if (limits.maxFileBytes > 0 && attachment.size > limits.maxFileBytes) {
-			rejected.push({ name: attachment.name, reason: "file is too large" });
+			rejected.push({
+				url: attachment.url,
+				name: attachment.name,
+				reason: "file is too large",
+			});
 			continue;
 		}
 		if (
@@ -48,6 +55,7 @@ function selectAttachmentsWithinLimits(
 			total + attachment.size > limits.maxTotalBytes
 		) {
 			rejected.push({
+				url: attachment.url,
 				name: attachment.name,
 				reason: "message attachments are too large",
 			});
@@ -95,8 +103,15 @@ export async function cacheDiscordAttachments(
 				const size = statSync(existing).size;
 				if (size > byteLimit)
 					throw new Error("cached attachment exceeds byte limit");
+				if (attachment.jpegPreview && !isJpeg(readFileSync(existing)))
+					throw new Error("video preview is not a JPEG");
 				actualTotal += size;
-				cached.push({ ...attachment, size, localPath: existing });
+				cached.push({
+					name: attachment.name,
+					contentType: attachment.contentType,
+					size,
+					localPath: existing,
+				});
 				continue;
 			}
 			const bytes = await downloadFromDiscord(
@@ -105,6 +120,8 @@ export async function cacheDiscordAttachments(
 				signal,
 			);
 			signal?.throwIfAborted();
+			if (attachment.jpegPreview && !isJpeg(bytes))
+				throw new Error("video preview is not a JPEG");
 			actualTotal += bytes.byteLength;
 			const localPath = attachmentPath(
 				config.assetsDir,
@@ -125,12 +142,22 @@ export async function cacheDiscordAttachments(
 		} catch (error) {
 			signal?.throwIfAborted();
 			rejected.push({
+				url: attachment.url,
 				name: attachment.name,
 				reason: error instanceof Error ? error.message : String(error),
 			});
 		}
 	}
 	return { cached, rejected };
+}
+
+function isJpeg(bytes: Uint8Array): boolean {
+	return (
+		bytes.length >= 3 &&
+		bytes[0] === 0xff &&
+		bytes[1] === 0xd8 &&
+		bytes[2] === 0xff
+	);
 }
 
 export function findCachedDiscordAttachmentPath(

@@ -18,7 +18,15 @@ Each tab says whose browser it's in:
 
 Select **+** to open a tab in any of the three, on any machine in the session. Tabs come back after Roam restarts, as long as the browser is still running.
 
-To share your own browser, start it with `--remote-debugging-port=9222`. Some sites refuse logins in the agent's browser. Use your own for those.
+To share your own browser, start it with `--remote-debugging-port=9222`. If it's Ardia, see below. Some sites refuse logins in the agent's browser. Use your own for those.
+
+### Ardia
+
+If Ardia is the default browser on a Linux machine, it's the personal browser there. The first time, Ardia asks whether `ardia-core` may control it. Choose **Always Allow** and it won't ask again.
+
+Ardia only draws tabs that are on its own screen, so the pane can't show them yet. You still see what the agent is doing, change the address and answer questions from the page. **Show in Ardia** brings the tab up over there. Agents can't take screenshots of tabs that are out of sight either.
+
+To use another browser, give it its own port and enter that as the **Control address**.
 
 ## Watch and take over
 

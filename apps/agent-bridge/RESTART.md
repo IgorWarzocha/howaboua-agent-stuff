@@ -6,7 +6,7 @@ Run the command from the Agent Bridge directory as the user running the supervis
 npm run restart:worker -- herdr-events
 ```
 
-Use the worker name printed by `node service.ts check`: `discord`, `relay`, `whatsapp`, `github`, `herdr-events` or `herdr`. For a custom configuration, use the same path you passed to `start`:
+Use the worker name printed by `node service.ts check`: `discord`, `relay`, `whatsapp`, `github`, `herdr-events`, `herdr` or `roam`. For a custom configuration, use the same path you passed to `start`:
 
 ```sh
 node service.ts restart github --config /path/to/.env

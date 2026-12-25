@@ -8,6 +8,8 @@ import {
 
 export interface CdpChannel {
 	send(text: string): void;
+	/** Nobody waits for this command any more. */
+	cancel?(id: number): void;
 	close(): void;
 }
 
@@ -107,12 +109,16 @@ export class CdpTransport implements CdpConnection {
 		if (this.#closed) throw new Error("CDP is not connected");
 		const id = ++this.#sequence;
 		return new Promise<Record<string, unknown>>((resolve, reject) => {
+			const giveUp = (reason: unknown) => {
+				const pending = this.#take(id);
+				if (!pending) return;
+				this.#channel.cancel?.(id);
+				pending.reject(reason);
+			};
 			const abort = () =>
-				this.#take(id)?.reject(
-					signal?.reason ?? new Error(method + " aborted"),
-				);
+				giveUp(signal?.reason ?? new Error(method + " aborted"));
 			const timer = setTimeout(
-				() => this.#take(id)?.reject(new CdpTimeoutError(method)),
+				() => giveUp(new CdpTimeoutError(method)),
 				this.#timeoutMs,
 			);
 			this.#pending.set(id, {

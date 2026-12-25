@@ -1,23 +1,5 @@
 import type { PluginEnv } from "./relay.ts";
-
-type Rule =
-	| {
-			type: "array";
-			items: Rule;
-			minItems: number;
-			maxItems: number;
-			description?: string;
-	  }
-	| { type: "boolean"; description?: string }
-	| { type: "integer"; minimum: number; maximum: number; description?: string }
-	| {
-			type: "string";
-			description?: string;
-			pattern?: string;
-			minLength?: number;
-			maxLength?: number;
-			enum?: string[];
-	  };
+import { type Rule, schema } from "./schema.ts";
 
 export const id: Rule = { type: "string", pattern: "^[0-9]{1,20}$" };
 const request_id: Rule = {
@@ -27,18 +9,6 @@ const request_id: Rule = {
 };
 const text: Rule = { type: "string", minLength: 1, maxLength: 1900 };
 const emoji: Rule = { type: "string", enum: ["👀", "✅", "❌", "⏳", "👍"] };
-
-export function schema(
-	properties: Record<string, Rule>,
-	optional: string[] = [],
-) {
-	return {
-		type: "object",
-		properties,
-		required: Object.keys(properties).filter((key) => !optional.includes(key)),
-		additionalProperties: false,
-	};
-}
 
 function action(
 	name: string,
@@ -194,41 +164,3 @@ export function ownerActions(env: PluginEnv) {
 }
 export const roomPath = (path: string) =>
 	rooms.some((entry) => entry.path === path);
-
-function valid(rule: Rule, value: unknown): boolean {
-	if (rule.type === "array")
-		return (
-			Array.isArray(value) &&
-			value.length >= rule.minItems &&
-			value.length <= rule.maxItems &&
-			value.every((item) => valid(rule.items, item))
-		);
-	if (rule.type === "boolean") return typeof value === "boolean";
-	if (rule.type === "integer")
-		return (
-			typeof value === "number" &&
-			Number.isInteger(value) &&
-			value >= rule.minimum &&
-			value <= rule.maximum
-		);
-	return (
-		typeof value === "string" &&
-		!!value.trim() &&
-		(!rule.pattern || new RegExp(rule.pattern).test(value)) &&
-		(!rule.maxLength || value.length <= rule.maxLength) &&
-		(!rule.enum || rule.enum.includes(value))
-	);
-}
-
-export function invalidArguments(
-	{ properties, required }: ReturnType<typeof schema>,
-	args: Record<string, unknown>,
-) {
-	return (
-		required.some((key) => !Object.hasOwn(args, key)) ||
-		Object.entries(args).some(
-			([key, v]) =>
-				!Object.hasOwn(properties, key) || !valid(properties[key], v),
-		)
-	);
-}

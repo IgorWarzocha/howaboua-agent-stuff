@@ -177,7 +177,7 @@ export const BrowserAccess = browserPlugin.remote("access", {
 
 /** Worker-served live CDP browser session with screencast frame stream and input forwarding. */
 export const BrowserSession = browserPlugin.remote("session", {
-	version: 7,
+	version: 8,
 	params: {
 		session: SessionId,
 		machine: MachineId,
@@ -191,6 +191,8 @@ export const BrowserSession = browserPlugin.remote("session", {
 		agents: whileFollowed(arr(AgentPresence)),
 		tabs: whileFollowed(arr(BrowserTab)),
 		frame: whileFollowed(union([BrowserFrame, nul()])),
+		/** Whether this browser shows its tabs here at all. */
+		liveView: whileFollowed(bool()),
 	},
 	methods: {
 		takeover: method(obj({ tabId: str(), manual: bool() }), nul()),
@@ -203,6 +205,8 @@ export const BrowserSession = browserPlugin.remote("session", {
 		reload: method(obj({ tabId: str() }), nul()),
 		selectTab: method(obj({ tabId: str() }), nul()),
 		newTab: method(obj({ profile: Profile }), str()),
+		/** Brings the tab up in the browser it lives in. */
+		showTab: method(obj({ tabId: str() }), nul()),
 		closeTab: method(obj({ tabId: str() }), nul()),
 		resize: method(
 			obj({
@@ -245,7 +249,15 @@ export const BrowserSession = browserPlugin.remote("session", {
 	},
 	ticks: {
 		read: {
-			gives: ["status", "selected", "selectTab", "agents", "tabs", "frame"],
+			gives: [
+				"status",
+				"selected",
+				"selectTab",
+				"agents",
+				"tabs",
+				"frame",
+				"liveView",
+			],
 		},
 		control: {
 			gives: [
@@ -256,6 +268,7 @@ export const BrowserSession = browserPlugin.remote("session", {
 				"forward",
 				"reload",
 				"newTab",
+				"showTab",
 				"closeTab",
 				"resize",
 				"click",

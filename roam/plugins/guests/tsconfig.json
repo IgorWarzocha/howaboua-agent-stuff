@@ -1,0 +1,11 @@
+{
+	"extends": [
+		"@earendil-works/pi-roam/tsconfig.plugin.json",
+		"../../tsconfig.base.json"
+	],
+	"compilerOptions": {
+		"lib": ["ES2024", "ESNext.Temporal", "DOM", "DOM.Iterable"],
+		"noPropertyAccessFromIndexSignature": false
+	},
+	"include": ["**/*.ts", "**/*.tsx"]
+}

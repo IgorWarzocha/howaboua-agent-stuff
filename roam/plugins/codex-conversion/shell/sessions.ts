@@ -250,10 +250,10 @@ export class ShellSessions {
 				if (!resolved.ok) throw new Error(resolved.error.message);
 				cwd = resolved.value;
 			}
+			const argv = await command(args, env, ctx);
 			active.throwIfAborted();
 			const target = { env, harness, owner, runtime, location };
 			const output = new ShellOutput(args["tty"] === true);
-			const argv = command(args);
 			const release = this.#acquire();
 			try {
 				const child = args["tty"]
