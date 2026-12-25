@@ -67,6 +67,9 @@ BashPaths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-O
 
 async function defaultShell(env: ExecutionEnv, context: Context) {
 	if (pathParts(env.cwd)?.rules.system !== "windows") return "/bin/bash";
+	// Connect before the lookup timeout starts, and search outside the project.
+	const home = await env.absolutePath("~", context);
+	if (!home.ok) throw new Error(home.error.message);
 	let output = "";
 	const result = await env.exec(
 		[
@@ -77,7 +80,7 @@ async function defaultShell(env: ExecutionEnv, context: Context) {
 			findWindowsBash,
 		],
 		{
-			cwd: "~",
+			cwd: home.value,
 			timeout: 5,
 			onOutput: (text, _ctx, info) => {
 				if (info.stream === "stdout") output += text;
