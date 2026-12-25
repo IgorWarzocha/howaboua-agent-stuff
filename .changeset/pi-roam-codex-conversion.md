@@ -8,4 +8,4 @@
 
 **FIXES**
 
-- On Windows machines, shell commands now find Git Bash without you having to specify its path.
+- On Windows machines, shell commands now find Git Bash without you having to specify its path. Thanks to @PurpleMyst.
