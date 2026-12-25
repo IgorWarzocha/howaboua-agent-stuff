@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-stuff",
-  "version": "0.0.130",
+  "version": "0.0.131",
   "description": "all Howaboua Pi extensions and skills",
   "type": "module",
   "keywords": [
@@ -18,12 +18,12 @@
     "@howaboua/pi-better-skills-tool": "0.0.20",
     "@howaboua/pi-github-watch": "0.0.15",
     "@howaboua/pi-gpt-switcher": "0.1.11",
-    "@howaboua/pi-live-voice": "0.1.5",
+    "@howaboua/pi-live-voice": "0.1.6",
     "@howaboua/pi-reactions": "0.0.5",
     "@howaboua/pi-shepherdr": "1.2.0",
     "@howaboua/pi-skill-chrome-cdp": "0.0.7",
     "@howaboua/pi-skill-code": "0.0.7",
-    "@howaboua/pi-skill-foundations": "0.1.0",
+    "@howaboua/pi-skill-foundations": "0.1.1",
     "@howaboua/pi-skill-harness-and-agent-engineering": "0.0.12",
     "@howaboua/pi-subdir-agents": "0.0.13",
     "@howaboua/pi-suggestions": "0.0.7",

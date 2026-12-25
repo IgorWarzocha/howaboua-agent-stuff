@@ -1,6 +1,6 @@
 {
   "name": "@howaboua/pi-roam-disca",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Turn a session into a Discord regular with its own character and memory.",
   "license": "MIT",
   "author": "Howaboua",
