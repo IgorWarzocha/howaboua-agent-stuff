@@ -16,16 +16,16 @@ node service.ts init --enable herdr,herdr-events
 
 Pass any comma-separated subset of `discord`, `dot-discord`, `whatsapp`, `github`, `herdr`, `herdr-events`, `herdr-mcp` and `roam` to generate distinct mode-`0600` secrets in `~/.config/agent-bridge/.env` (use `--config PATH` to target another location; existing files are never overwritten without `--force`). Or copy `.env.example` manually and keep it mode `0600`. Turn on only the integrations you need:
 
-| Switch | What starts |
-| --- | --- |
-| `DISCORD_ENABLED` | Discord bot and callbacks |
-| `DOT_DISCORD_ENABLED` | Dot pairing and Discord delivery through the shared relay |
-| `WHATSAPP_ENABLED` | WhatsApp watcher and shared relay |
-| `GITHUB_ENABLED` | GitHub notifications and watches |
-| `HERDR_ENABLED` | Herdr agent gateway. Requires Herdr Core. |
-| `HERDR_EVENTS_ENABLED` | Herdr event listener for Dot |
-| `ROAM_ENABLED` | Wakes and connections for guests in Pi Roam |
-| `HERDR_MCP_ENABLED` | Also expose the full terminal MCP transport on the Herdr worker. This grants shell-equivalent access. |
+| Switch                 | What starts                                                                                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| `DISCORD_ENABLED`      | Discord bot and callbacks                                                                             |
+| `DOT_DISCORD_ENABLED`  | Dot pairing and Discord delivery through the shared relay                                             |
+| `WHATSAPP_ENABLED`     | WhatsApp watcher and shared relay                                                                     |
+| `GITHUB_ENABLED`       | GitHub notifications and watches                                                                      |
+| `HERDR_ENABLED`        | Herdr agent gateway. Requires Herdr Core.                                                             |
+| `HERDR_EVENTS_ENABLED` | Herdr event listener for Dot                                                                          |
+| `ROAM_ENABLED`         | Wakes and connections for guests in Pi Roam                                                           |
+| `HERDR_MCP_ENABLED`    | Also expose the full terminal MCP transport on the Herdr worker. This grants shell-equivalent access. |
 
 Use the connector guides below for provider setup, not their individual service installation steps. Give the [private MCP server](./mcp/) only its scoped credentials, never the server configuration.
 
@@ -66,14 +66,14 @@ Use `@bot` without a label for your default agent. Reply directly to an agent’
 
 [Install the Discord bot](./discord/README.md#install-and-run) on a host that stays online. Configure [HTTPS callbacks](./discord/README.md#hosting) so agents can reply in Discord. Then use `/connect` with the type below. Add `label:work` or another short name if you want to switch agents.
 
-| Agent | Connection type | What you need |
-| --- | --- | --- |
-| [OpenClaw](./discord/README.md#openclaw) | `openclaw` | Gateway URL, hook token and optionally an agent ID |
-| [Grok Bot via webhook](./discord/README.md#grokbot-webhook) | `grokbot-webhook` | Routine webhook URL and sender key |
-| [Grok Bot via email](./discord/README.md#grokbot) | `grokbot` | Routine email address and [Resend](./discord/README.md#resend) configured on the bridge |
-| [Hermes](./discord/README.md#hermes) | `hermes` | Webhook route URL and signing secret |
-| [ChatGPT Dot](#pair-discord-with-dot) | `dot` | A shared [relay](./relay/README.md) and a [private MCP plugin](./mcp/README.md) per user |
-| [Custom webhook](./discord/README.md#webhook) | `webhook` | HTTPS endpoint and signing secret |
+| Agent                                                       | Connection type   | What you need                                                                            |
+| ----------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| [OpenClaw](./discord/README.md#openclaw)                    | `openclaw`        | Gateway URL, hook token and optionally an agent ID                                       |
+| [Grok Bot via webhook](./discord/README.md#grokbot-webhook) | `grokbot-webhook` | Routine webhook URL and sender key                                                       |
+| [Grok Bot via email](./discord/README.md#grokbot)           | `grokbot`         | Routine email address and [Resend](./discord/README.md#resend) configured on the bridge  |
+| [Hermes](./discord/README.md#hermes)                        | `hermes`          | Webhook route URL and signing secret                                                     |
+| [ChatGPT Dot](#pair-discord-with-dot)                       | `dot`             | A shared [relay](./relay/README.md) and a [private MCP plugin](./mcp/README.md) per user |
+| [Custom webhook](./discord/README.md#webhook)               | `webhook`         | HTTPS endpoint and signing secret                                                        |
 
 On Discord, only Dot needs the relay and plugin. To send replies through a second bot in one channel, run the [optional gateway](./gateway/) or [reuse a compatible local gateway](./discord/README.md#optional-durable-transport). The primary bot still handles incoming mentions.
 
