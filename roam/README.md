@@ -30,7 +30,7 @@ Twenty-three plugins for [Pi Roam](https://github.com/earendil-works/pi). Each w
 
 ## Install
 
-You need Pi Roam 1.11 or later. Use the directory name from the table:
+You need Pi Roam 1.12 or later. Use the directory name from the table:
 
 ```sh
 pi-roam plugin install npm:@howaboua/pi-roam-ask

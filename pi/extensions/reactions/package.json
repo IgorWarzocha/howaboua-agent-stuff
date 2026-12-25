@@ -42,16 +42,16 @@
     "access": "public"
   },
   "dependencies": {
-    "@earendil-works/pi-schema": "1.11.0"
+    "@earendil-works/pi-schema": "1.12.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "1.11.0",
-    "@earendil-works/pi-tui": "1.11.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-tui": "1.12.0",
     "@howaboua/pi-codex-conversion": "6.1.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.11.0",
-    "@earendil-works/pi-tui": ">=1.11.0",
+    "@earendil-works/pi-coding-agent": ">=1.12.0",
+    "@earendil-works/pi-tui": ">=1.12.0",
     "@howaboua/pi-codex-conversion": ">=6.1.0"
   },
   "peerDependenciesMeta": {

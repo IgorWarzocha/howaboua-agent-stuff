@@ -1,2 +1,2 @@
 - Roam accepts one AnswerFoot replacement. Comms owns it when its save marker is present. Check Comms alone, Reactions alone and both together after changing the answer action.
-- Recheck passive delivery on a Durable upgrade. In 1.11 an idle input entry precedes its submission ID. A queued submission precedes its input entry. Only the idle path may consume pending selections.
+- Recheck passive delivery on a Durable upgrade. In 1.12 an idle input entry precedes its submission ID. A queued submission precedes its input entry. Only the idle path may consume pending selections.

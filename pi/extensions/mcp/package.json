@@ -45,9 +45,9 @@
   },
   "peerDependencies": {
     "@howaboua/pi-codex-conversion": ">=6.1.0",
-    "@earendil-works/pi-ai": ">=1.11.0",
-    "@earendil-works/pi-coding-agent": ">=1.11.0",
-    "@earendil-works/pi-tui": ">=1.11.0"
+    "@earendil-works/pi-ai": ">=1.12.0",
+    "@earendil-works/pi-coding-agent": ">=1.12.0",
+    "@earendil-works/pi-tui": ">=1.12.0"
   },
   "peerDependenciesMeta": {
     "@howaboua/pi-codex-conversion": {
@@ -56,12 +56,12 @@
   },
   "devDependencies": {
     "@howaboua/pi-codex-conversion": "6.1.0",
-    "@earendil-works/pi-coding-agent": "1.11.0",
-    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-ai": "1.12.0",
     "@types/node": "26.6.12",
     "typescript": "7.0.2",
     "oxfmt": "0.79.0",
-    "@earendil-works/pi-tui": "1.11.0"
+    "@earendil-works/pi-tui": "1.12.0"
   },
   "scripts": {
     "check": "bun run sync:shared && bun run lint && bun run typecheck",
@@ -74,8 +74,8 @@
     "sync:shared": "node ../../../scripts/sync-shared.mjs"
   },
   "dependencies": {
-    "@earendil-works/pi-mcp": "1.11.0",
-    "@earendil-works/pi-schema": "1.11.0",
+    "@earendil-works/pi-mcp": "1.12.0",
+    "@earendil-works/pi-schema": "1.12.0",
     "yaml": "2.9.1"
   }
 }

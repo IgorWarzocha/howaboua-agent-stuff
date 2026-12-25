@@ -2,6 +2,10 @@
 "@howaboua/pi-roam-codex-conversion": patch
 ---
 
+**BREAKING**
+
+- Needs Pi Roam 1.12 or newer. Update Roam first.
+
 **FEATURES**
 
 - The Back button on the Plugins page is now just an arrow.

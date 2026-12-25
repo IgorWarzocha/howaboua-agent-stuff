@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-roam-mcp",
   "version": "0.1.0",
-  "description": "MCP servers for Pi Roam with tasks, events, skills, apps and questions for you.",
+  "description": "MCP servers with tasks, events, skills, apps and questions for you.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -12,6 +12,7 @@
   "author": "Howaboua",
   "keywords": [
     "pi-roam",
+    "pi-roam-plugin",
     "mcp",
     "mcp-apps",
     "model-context-protocol"
@@ -39,12 +40,12 @@
     "yaml": "2.9.1"
   },
   "peerDependencies": {
-    "@earendil-works/pi-roam": "^1.11.0"
+    "@earendil-works/pi-roam": "^1.12.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-roam": "1.11.0",
-    "@earendil-works/elanor-react": "0.3.0",
-    "@earendil-works/pi-mcp": "1.11.0",
+    "@earendil-works/pi-roam": "1.12.0",
+    "@earendil-works/elanor-react": "0.3.3",
+    "@earendil-works/pi-mcp": "1.12.0",
     "@types/node": "26.6.12",
     "@types/react": "19.2.14",
     "react": "19.3.0",

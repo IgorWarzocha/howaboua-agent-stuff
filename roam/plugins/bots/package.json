@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-roam-bots",
   "version": "0.0.0",
-  "description": "Agents you tag with @ in any Pi Roam chat. They read along and answer like anybody else there.",
+  "description": "Agents you tag with @ in any chat. They read along and answer like anybody else there.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -12,6 +12,7 @@
   "author": "Howaboua",
   "keywords": [
     "pi-roam",
+    "pi-roam-plugin",
     "bots",
     "agents",
     "mentions",
@@ -35,16 +36,16 @@
     "node": ">=26.15.1"
   },
   "peerDependencies": {
-    "@earendil-works/pi-roam": "^1.11.0"
+    "@earendil-works/pi-roam": "^1.12.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-roam": "1.11.0",
-    "@earendil-works/elanor-react": "0.3.0",
+    "@earendil-works/pi-roam": "1.12.0",
+    "@earendil-works/elanor-react": "0.3.3",
     "@types/node": "26.6.12",
     "@types/react": "19.2.14",
     "react": "19.3.0",
     "tsrs": "7.1.0",
-    "@earendil-works/elanor-markdown": "0.3.0"
+    "@earendil-works/elanor-markdown": "0.3.1"
   },
   "scripts": {
     "format": "oxfmt --write '**/*.{mjs,ts,tsx,json,css}'",

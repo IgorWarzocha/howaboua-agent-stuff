@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-roam-codex-conversion",
   "version": "0.1.1",
-  "description": "Code Mode, Notebook, shell commands, patching, media inspection, reasoning controls and time reminders for Pi Roam.",
+  "description": "Code Mode, Notebook, shell commands, patching, media inspection, reasoning controls and time reminders.",
   "license": "MIT",
   "author": "Howaboua",
   "repository": {
@@ -11,7 +11,7 @@
   },
   "keywords": [
     "pi-roam",
-    "plugin",
+    "pi-roam-plugin",
     "codex",
     "apply-patch",
     "view-media",
@@ -41,13 +41,13 @@
     "psychoscript": "0.20.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-roam": "^1.11.0"
+    "@earendil-works/pi-roam": "^1.12.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "1.11.0",
-    "@earendil-works/pi-roam": "1.11.0",
-    "@earendil-works/pi-schema": "1.11.0",
-    "@earendil-works/elanor-react": "0.3.0",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-roam": "1.12.0",
+    "@earendil-works/pi-schema": "1.12.0",
+    "@earendil-works/elanor-react": "0.3.3",
     "@types/node": "26.6.12",
     "@types/react": "19.2.14",
     "react": "19.3.0",

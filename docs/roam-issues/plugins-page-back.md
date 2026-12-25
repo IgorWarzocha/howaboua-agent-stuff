@@ -1,6 +1,6 @@
 # No way back from the Plugins page
 
-**Proposal for Roam**, then a PR. Seen in 1.11.0.
+**Proposal for Roam**, then a PR. Seen in 1.11.0, still there in 1.12.0.
 
 ## What happens
 

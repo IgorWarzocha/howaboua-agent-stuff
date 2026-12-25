@@ -1,6 +1,6 @@
 # Old broken tool calls block a chat after a model switch
 
-**Bug in Pi** (`packages/ai`), seen in 1.11.0 in the terminal and in Roam. Our own notice for people who hit it: [#690](https://github.com/IgorWarzocha/howaboua-agent-stuff/issues/690). Link the Pi issue there once it exists.
+**Bug in Pi** (`packages/ai`), seen in 1.11.0 in the terminal and in Roam. The code is the same in 1.12.0. Our own notice for people who hit it: [#690](https://github.com/IgorWarzocha/howaboua-agent-stuff/issues/690). Link the Pi issue there once it exists.
 
 ## What happens
 

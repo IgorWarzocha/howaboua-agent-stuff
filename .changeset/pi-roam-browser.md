@@ -4,6 +4,7 @@
 
 **BREAKING**
 
+- Needs Pi Roam 1.12 or newer. Update Roam first.
 - If Ardia is the default browser on a Linux machine, it's now the personal browser there, also when Chrome is running. To keep Chrome, start it on another port and enter that under **Control address**.
 
 **FEATURES**

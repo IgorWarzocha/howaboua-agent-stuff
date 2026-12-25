@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-roam-better-skills-tool",
   "version": "0.1.0",
-  "description": "Progressive, hierarchical skill discovery via an on-demand tool for Pi Roam.",
+  "description": "Progressive, hierarchical skill discovery via an on-demand tool to keep prompt context lean and cache-friendly.",
   "license": "MIT",
   "author": "Howaboua",
   "repository": {
@@ -40,11 +40,11 @@
     "yaml": "2.9.1"
   },
   "peerDependencies": {
-    "@earendil-works/pi-roam": "^1.11.0"
+    "@earendil-works/pi-roam": "^1.12.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-roam": "1.11.0",
-    "@earendil-works/elanor-react": "0.3.0",
+    "@earendil-works/pi-roam": "1.12.0",
+    "@earendil-works/elanor-react": "0.3.3",
     "@types/node": "26.6.12",
     "@types/react": "19.2.14",
     "react": "19.3.0",

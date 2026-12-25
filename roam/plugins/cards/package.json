@@ -35,10 +35,10 @@
     "node": ">=26.15.1"
   },
   "peerDependencies": {
-    "@earendil-works/pi-roam": "^1.11.0"
+    "@earendil-works/pi-roam": "^1.12.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-roam": "1.11.0",
+    "@earendil-works/pi-roam": "1.12.0",
     "@openuidev/intelligent-ui-library": "0.0.7",
     "@openuidev/lang-core": "1.4.2",
     "@openuidev/react-lang": "1.4.2",
