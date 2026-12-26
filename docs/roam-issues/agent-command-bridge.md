@@ -22,4 +22,4 @@ The target must opt in and authorise that sender for that command. Permission to
 
 ## Meanwhile
 
-Choose Persistent in the target chat's thinking level menu while it's idle. Calling the setting as the server would bypass the sender's access checks.
+Turn on Persistent in the target chat while it's idle. Changing the setting as the server would bypass the sender's access checks.
