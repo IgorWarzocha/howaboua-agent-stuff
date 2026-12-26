@@ -14,7 +14,7 @@ export type Link = {
 };
 
 /** Half a node, in pixels: `.node` in the stylesheet. */
-export const NODE = { x: 52, y: 15 };
+const NODE = { x: 52, y: 15 };
 const ARROW_GAP = 3;
 /** How far a line bows, so the two directions of a pair stay apart. */
 const BOW = 0.12;
