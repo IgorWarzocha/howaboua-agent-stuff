@@ -207,6 +207,7 @@ function VoiceChannelControls({
 		<VoiceControls
 			key={call}
 			session={session}
+			conversation={conversation}
 			send={send}
 			settings={settings}
 			insert={insert}

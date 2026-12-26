@@ -50,6 +50,7 @@ export const VoiceSettingsKind = voicePlugin.thing("settings", {
 const controls = obj({
 	provider: oneOf(...VOICE_PROVIDERS),
 	dictationMode: oneOf("push", "toggle"),
+	sendOnFinish: bool(),
 	openaiModel: oneOf(...OPENAI_VOICE_MODELS),
 	manual: bool(),
 });
@@ -136,7 +137,7 @@ const start = obj({ mode, offer: opt(sdp), arrival: opt(arrival) });
 export type VoiceStart = Static<typeof start>;
 
 export const VoiceChannel = voicePlugin.remote("channel", {
-	version: 4,
+	version: 5,
 	state: { controls: whileFollowed(nullable(controls)) },
 	params: { session: SessionId, conversation: ConversationKey, call: id },
 	hostAddress: ({ session }) => Session({ session }),

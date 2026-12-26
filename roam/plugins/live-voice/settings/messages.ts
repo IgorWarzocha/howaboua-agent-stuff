@@ -11,6 +11,9 @@ export const messages = voicePlugin.messages(
 				"Changes apply to the next call or dictation for everyone using these settings.",
 			provider: "Provider",
 			dictationMode: "Dictation shortcut",
+			sendOnFinish: "Send on finish",
+			sendOnFinishNote:
+				"Send only the transcript or recording. Leave the draft untouched.",
 			push: "Hold to dictate",
 			toggle: "Press to start and stop",
 			recordings: "Dictate recordings",

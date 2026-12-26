@@ -79,6 +79,13 @@ export function VoiceSettingsPage({
 									})}
 								/>
 								<SwitchRow
+									label={t("sendOnFinish")}
+									description={t("sendOnFinishNote")}
+									checked={settings.sendOnFinish ?? false}
+									disabled={readOnly}
+									onChange={(sendOnFinish) => void save({ sendOnFinish })}
+								/>
+								<SwitchRow
 									label={t("recordings")}
 									description={t("recordingsNote")}
 									checked={recordings.enabled}
