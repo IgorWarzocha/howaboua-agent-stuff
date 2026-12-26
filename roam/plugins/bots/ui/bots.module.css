@@ -159,16 +159,22 @@
 	--pet: 3em;
 }
 
-/* In the free margin beside the message box, on its ground. */
-.companion {
-	inset-block-end: var(--semantic-dimension-space-padding-medium);
-	/* The box itself is a little wider than what holds it. */
-	inset-inline-end: calc(
-		100% + 2 * var(--semantic-dimension-space-padding-large)
-	);
-	line-height: 0;
-	pointer-events: none;
+/* Only tells where the message box is. */
+.marker {
 	position: absolute;
+}
+
+.companion {
+	cursor: grab;
+	line-height: 0;
+	position: fixed;
+	touch-action: none;
+	user-select: none;
+	z-index: 30;
+}
+
+.companion:active {
+	cursor: grabbing;
 }
 
 .companionPet {

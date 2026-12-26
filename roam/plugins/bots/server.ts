@@ -38,10 +38,17 @@ import { serveResidents } from "./server/resident.ts";
 import { BotStore, serveStore } from "./server/store.ts";
 import { serveWakes, Wakes } from "./server/wakes.ts";
 import { serveWatched, Watched } from "./server/watched.ts";
-import { callsAgent, conversation, olderCall } from "./tool-copy.ts";
+import {
+	callsAgent,
+	conversation,
+	DRAW_JOB,
+	DRAW_NOTE,
+	olderCall,
+} from "./tool-copy.ts";
 
 const peopleOnly = (_params: unknown, principal: { kind: string }) =>
 	constant(principal.kind === "person" ? allow({}) : deny("People only"));
+const noBot = () => invalid("args", "That bot is gone");
 const noJob = () => invalid("args", "That job is gone");
 const noChat = () =>
 	invalid(
@@ -288,6 +295,11 @@ export default defineFacet((host, self) => {
 					if (!shown.value.some(({ session }) => session === job?.bot))
 						throw noJob();
 					return store.cancelJob({ id }, ctx);
+				},
+				draw: ({ bot }, ctx) => {
+					if (!shown.value.some(({ session }) => session === bot))
+						throw noBot();
+					return store.giveJob({ bot, title: DRAW_JOB, note: DRAW_NOTE }, ctx);
 				},
 			};
 		},

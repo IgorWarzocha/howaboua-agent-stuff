@@ -18,6 +18,8 @@ export const messages = botsPlugin.messages({
 		aboutNote: "A few words. They show up beside its name when somebody tags.",
 		pictureAdd: "Add a picture",
 		pictureChange: "Change the picture",
+		pictureDraw: "Let it draw an animated picture",
+		pictureDrawing: "Drawing its picture…",
 		rules: "Rules",
 		rulesNote:
 			"What it may do alone, what it asks about first and what it never does. Only people can change this, and it counts at once. Empty: the text above. For limits it can’t get around, use Guardian.",

@@ -28,13 +28,17 @@ Pages in its chat, which you can open under **+** or from its settings, edit and
 
 - **Skills:** documents named "Skill: …". It starts with three: running a job, showing its work and learning. When you correct it or something took several tries, it improves them or writes a new one.
 
-## Give it a body
+## Its picture
 
-A bot can have an animated picture, a pet as ChatGPT and Codex have them. It works while the bot works, waits when it needs you, jumps when a job is done and hangs its head when something failed. In its own chat it stands beside the message box, where there's room, and looks at your pointer.
+A new bot draws itself an animated picture. You see it beside its name in the sidebar: busy while it works, waving when it needs you, jumping when it's done, slumped when something failed.
 
-Tell it: "Use my pet from `~/.codex/pets/<name>` as your picture." Any ChatGPT or Codex pet fits. Without one, ask the bot to make its own. It needs something that generates pictures, such as [Imagegen](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/codex-imagegen), and about 13 of them.
+For a bot you already have, open its settings and choose **Let it draw an animated picture**, or just tell it what it should look like. It takes about a minute and one generated image, and needs [Imagegen](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/codex-imagegen).
 
-Moving costs nothing: your browser does it, the bot doesn't even know. If your system is set to less motion, it stands still.
+You can also use a pet you have from ChatGPT or Codex: "Use my pet from `~/.codex/pets/<name>` as your picture." Or add any still picture in its settings.
+
+In its own chat the bot also stands there larger. Drag it wherever you like, it stays there on this device.
+
+Moving costs nothing: your browser does it. If your system is set to less motion, it stands still.
 
 ## Give it a job
 

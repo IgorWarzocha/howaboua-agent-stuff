@@ -89,6 +89,22 @@ export function take(
 	return job;
 }
 
+/** Somebody gives it one with a button. */
+export function give(
+	state: State,
+	bot: SessionId,
+	what: { title: string; note: string },
+	now: number,
+) {
+	const same = state.jobs.some(
+		(job) => job.bot === bot && job.title === what.title && !ended(job),
+	);
+	if (same) return;
+	const job = take(state, bot, what, now);
+	Object.assign(job, { from: null, own: false });
+	push(state, job, "");
+}
+
 const find = (state: State, bot: SessionId, id: string) =>
 	state.jobs.find((job) => job.bot === bot && job.id === id);
 

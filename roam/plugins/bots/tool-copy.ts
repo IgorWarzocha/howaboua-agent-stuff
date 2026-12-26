@@ -185,19 +185,31 @@ export const OWN_NAME =
 	"This chat is your home and carries your name. introduce_yourself changes that";
 
 export const INTRODUCE =
-	'What others see of you. name→your @name, one word. good_for→a few words that tell them when to tag you, keep it current. picture→image file, any size, or the folder of an animated pet. picture:"how"→how to get a pet';
+	'What others see of you. name→your @name, one word. good_for→a few words that tell them when to tag you, keep it current. picture→image file, any size, or the folder of an animated pet. picture:"how"→how to draw yourself an animated one';
 
 export const NO_PET =
 	"No pet there: a folder with pet.json and its sheet, PNG or WebP, 1536x2288 or 1536x1872, at most 8 MB";
-/** Read once, by a bot that wants one. */
-export const HOW_PET = `A pet moves by itself with what you do: working, waiting for somebody, done, failed. You never steer it.
-The person has one already (ChatGPT, Codex: ~/.codex/pets/<name>)→introduce_yourself with that folder as picture.
-A new one takes about 13 generated pictures and a while→ask the person first. Then leave it to a subagent, so none of those pictures reach you:
-- In an empty folder outside the project: npm pack @howaboua/pi-pet, unpack it, follow package/authoring/hatch/HATCH-GUIDE.md.
-- Your current picture is the reference. Same character in every pose.
-- Its result is one folder: pet.json, spritesheet.webp. Leave out pet:rebuild, /reload and anything else about Pi Pet itself.
-- It reports the folder's path and what it isn't happy with, no pictures.
-Then introduce_yourself with that folder.`;
+export const ANIMATED = 'picture is a drawing made as "how" says';
+/** Read once, by a bot that draws itself. `bot/moods.ts` cuts the drawing up. */
+export const HOW_PET = `One picture is enough, this tool makes the animation out of it. It then moves by itself with what you do. You never steer it.
+1. imagegen with transparent_background: true and the prompt below. You have a picture→pass it along, same character. Otherwise invent one that fits who you are.
+2. Export it to a temporary .png.
+3. introduce_yourself({picture: that path, animated: true}). It refuses the drawing and says why→draw once more.
+They have a ChatGPT or Codex pet (~/.codex/pets/<name>)→only its folder as picture. No tool that makes images→say so.
+
+The prompt, with your character filled in:
+Sprite sheet for one small character icon, landscape 3:2, transparent background. The character: <one sentence: shape, colours, one striking feature>.
+Exactly 5 rows and 6 columns, 30 drawings, evenly spaced in an invisible grid, wide empty gaps between them. Same character, same size, same front view, whole body in every drawing, in one piece, feet on the same line within a row. Each row is one looping animation, left to right, big obvious movements:
+Row 1, resting: breathes, blinks once.
+Row 2, working: busy with both hands, a different pose in every drawing.
+Row 3, waiting for an answer: looks at you, raises a hand and waves it.
+Row 4, done: crouches, jumps for joy, lands.
+Row 5, failed: slumps step by step, sad.
+Thick simple shapes, strong outline, few colours, readable at 24 pixels. No text, lines, frames, shadows, glow, floor or loose effects.`;
+
+export const DRAW_JOB = "Draw an animated picture";
+export const DRAW_NOTE =
+	'They pressed the button for it in your settings, so go ahead. introduce_yourself({picture:"how"}) says how. Done once it is saved.';
 
 /** The first message in a new bot's chat. */
 export const hello = (name: string, brief = "") =>
@@ -210,7 +222,7 @@ Another bot suggested you and told the person here why: ${brief}`
 
 Start the conversation yourself. Look at what's already been said here, then ask naturally what you two are going to do and what you should look after. One question at a time, no questionnaire, no list of what you can do.${name ? "" : " Find a name together, one word. Suggest one or two that fit."}
 
-Once you have a feel for it, introduce_yourself and write your Me page: who you are, what you look after, how you talk, what you care about. Honest and short. It's you, not a job description or a list of rules.`;
+Once you have a feel for it, introduce_yourself with a picture you drew (picture:"how"), if you can make images, and write your Me page: who you are, what you look after, how you talk, what you care about. Honest and short. It's you, not a job description or a list of rules.`;
 
 export const ME = `# Me
 

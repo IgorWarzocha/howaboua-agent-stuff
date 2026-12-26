@@ -379,13 +379,17 @@ export const Hub = botsPlugin.remote("hub", {
 
 /** Every job of the bots the person on the page may write to. */
 export const JobsPage = botsPlugin.remote("jobs", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	/** `free`: bots that may work on their own ideas now. */
 	state: { jobs: arr(Job), bots: arr(Bot), free: arr(SessionId) },
-	methods: { cancel: method(obj({ id: str() }), nul()) },
+	methods: {
+		cancel: method(obj({ id: str() }), nul()),
+		/** The bot draws itself an animated picture. */
+		draw: method(obj({ bot: SessionId }), nul()),
+	},
 });
 
 export const Post = obj({

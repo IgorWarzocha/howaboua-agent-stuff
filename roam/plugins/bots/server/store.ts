@@ -92,6 +92,7 @@ export const BotStore = botsPlugin.local("store", {
 		/** The bot goes by itself, in the middle of its own turn. */
 		leave: method(Pair, nul()),
 		takeJob: method(obj({ bot: SessionId, title: str(), note: str() }), Job),
+		giveJob: method(obj({ bot: SessionId, title: str(), note: str() }), nul()),
 		/** Answers the job as it was before. */
 		changeJob: method(obj({ bot: SessionId, change: JobChange }), Job),
 		turnEnded: method(
@@ -285,6 +286,8 @@ export function serveStore(host: RoamFacetHost) {
 				}, ctx);
 				return made!;
 			},
+			giveJob: ({ bot, ...job }, ctx) =>
+				change((draft) => jobs.give(draft, bot, job, Date.now()), ctx),
 			changeJob: async ({ bot, change: next }, ctx) => {
 				let before: Job | undefined;
 				await change((draft) => {

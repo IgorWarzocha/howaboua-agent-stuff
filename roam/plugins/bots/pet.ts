@@ -7,8 +7,8 @@ export const isPet = (face: string) => /^pet:[a-f0-9]{64}$/.test(face);
 export const petName = (face: string) =>
 	isPet(face) ? face.slice("pet:".length) : undefined;
 
-const CELL = { width: 192, height: 208 };
-const COLUMNS = 8;
+export const CELL = { width: 192, height: 208 };
+export const COLUMNS = 8;
 /** The moods, then sixteen more drawings that look around. Older sheets lack those. */
 const HEIGHTS = [9, 11].map((rows) => rows * CELL.height);
 export const isSheet = ({ width, height }: { width: number; height: number }) =>
@@ -17,6 +17,17 @@ export const isSheet = ({ width, height }: { width: number; height: number }) =>
 /** Each row with how long its drawings show, in ms, and how often it plays. */
 const ROWS = {
 	idle: { row: 0, steps: [280, 110, 110, 140, 140, 320], times: "infinite" },
+	/** Somebody drags it there. */
+	right: {
+		row: 1,
+		steps: [120, 120, 120, 120, 120, 120, 120, 220],
+		times: "infinite",
+	},
+	left: {
+		row: 2,
+		steps: [120, 120, 120, 120, 120, 120, 120, 220],
+		times: "infinite",
+	},
 	waving: { row: 3, steps: [140, 140, 140, 280], times: "2" },
 	jumping: { row: 4, steps: [140, 140, 140, 140, 280], times: "2" },
 	/** Stays as it ends until something else happens. */
@@ -26,7 +37,7 @@ const ROWS = {
 		times: "1 forwards",
 	},
 	waiting: { row: 6, steps: [150, 150, 150, 150, 150, 260], times: "infinite" },
-	/** At work. The two rows that walk aren't used. */
+	/** At work. */
 	running: { row: 7, steps: [120, 120, 120, 120, 120, 220], times: "infinite" },
 	review: { row: 8, steps: [150, 150, 150, 150, 150, 280], times: "2" },
 } as const;

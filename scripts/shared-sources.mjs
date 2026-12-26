@@ -76,8 +76,10 @@ for (const name of paired) {
 			sources.set("shared/roam-settings", "roam-settings");
 		if (host === "roam/plugins" && name === "codex-provider")
 			sources.set("shared/codex-audio", "codex-audio");
-		if (host === "roam/plugins" && name === "live-voice")
+		if (host === "roam/plugins" && name === "live-voice") {
 			sources.set("shared/codex-auth", "codex-auth");
+			sources.set("shared/roam-floating", "roam-floating");
+		}
 		if (
 			host === "pi/extensions" &&
 			["agent-comms", "codex-conversion", "codex-provider"].includes(name)
@@ -98,6 +100,10 @@ for (const name of paired) {
 }
 for (const dir of ["pi/extensions/codex-guardian", "roam/plugins/guardian"])
 	sharedSources.set(dir, new Map([["shared/guardian", ""]]));
+sharedSources.set(
+	"roam/plugins/bots",
+	new Map([["shared/roam-floating", "roam-floating"]]),
+);
 sharedSources.set(
 	"roam/plugins/disca",
 	new Map([["shared/agent-comms-core", "agent-comms-core"]]),

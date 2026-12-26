@@ -1,16 +1,23 @@
-// An animated bot stands beside the message box of its own chat, where there is room for it.
+// An animated bot stands in its own chat: beside the message box until somebody drags it elsewhere.
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { useHeld, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import {
+	createPortal,
+	useHeld,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useRef, useState } from "react";
 import { JobsPage, Taggable } from "../contract.ts";
 import { isPet, lookingAt, type Mood } from "../pet.ts";
 import { placeOf } from "../place.ts";
+import { type Point, useDrag } from "../shared/roam-floating/drag.ts";
 import styles from "./bots.module.css";
 import { Pet } from "./face.tsx";
 import { usePetSheet } from "./pet-sheet.ts";
 
-/** The pet and some air around it. */
+/** The figure and some air around it. */
 const ROOM_PX = 130;
+const TALL_PX = 112;
+const WIDE_PX = 560;
 /** It looks at a pointer that moves, not at one that lies there. */
 const LOOKS_MS = 2_000;
 const TOO_CLOSE_PX = 40;
@@ -57,23 +64,31 @@ function useMood(session: SessionId): [Mood, () => void] {
 	return [MOOD_OF[attention] ?? once ?? "idle", () => setOnce(undefined)];
 }
 
-function useRoom(marker: { readonly current: HTMLElement | null }) {
-	const [room, setRoom] = useState(false);
+/** Beside the message box, else in the chat's top right corner. Nothing on a phone or while another tab covers the chat. */
+function useSpot(marker: { readonly current: HTMLElement | null }) {
+	const [spot, setSpot] = useState<Point>();
 	useEffect(() => {
 		const box = marker.current?.offsetParent;
 		const pane = marker.current?.closest("[data-pane-body]") ?? document.body;
 		if (!box) return;
-		const measure = () =>
-			setRoom(
-				box.getBoundingClientRect().left - pane.getBoundingClientRect().left >=
-					ROOM_PX,
+		const measure = () => {
+			const { left, bottom } = box.getBoundingClientRect();
+			const chat = pane.getBoundingClientRect();
+			setSpot(
+				chat.width < WIDE_PX
+					? undefined
+					: left - chat.left >= ROOM_PX
+						? { x: left - ROOM_PX, y: bottom - TALL_PX }
+						: { x: chat.right - ROOM_PX, y: chat.top + 8 },
 			);
+		};
 		const observer = new ResizeObserver(measure);
+		observer.observe(document.body);
 		observer.observe(pane);
 		observer.observe(box);
 		return () => observer.disconnect();
 	}, [marker]);
-	return room;
+	return spot;
 }
 
 function useLook(
@@ -122,22 +137,39 @@ function useLooksAround(face: string) {
 
 function Standing({ session, face }: { session: SessionId; face: string }) {
 	const marker = useRef<HTMLSpanElement>(null);
-	const room = useRoom(marker);
+	const figure = useRef<HTMLDivElement>(null);
+	const spot = useSpot(marker);
+	const { dragged, heading, handlers } = useDrag(`howaboua.bots.${session}`);
 	const [mood, ended] = useMood(session);
 	const around = useLooksAround(face);
-	const look = useLook(marker, room && around && mood === "idle");
+	const at = spot && (dragged ?? spot);
+	const look = useLook(figure, !!at && around && !heading && mood === "idle");
 	return (
-		<span className={styles["companion"]} ref={marker}>
-			{room ? (
-				<Pet
-					at={look}
-					className={styles["companionPet"]}
-					mood={mood}
-					onEnd={ended}
-					face={face}
-				/>
-			) : null}
-		</span>
+		<>
+			<span className={styles["marker"]} ref={marker} />
+			{at
+				? createPortal(
+						<div
+							className={styles["companion"]}
+							ref={figure}
+							style={{
+								left: `min(${at.x}px, 100vw - 7rem)`,
+								top: `min(${at.y}px, 100vh - 7.5rem)`,
+							}}
+							{...handlers}
+						>
+							<Pet
+								at={heading ? undefined : look}
+								className={styles["companionPet"]}
+								face={face}
+								mood={heading ?? mood}
+								onEnd={ended}
+							/>
+						</div>,
+						document.body,
+					)
+				: null}
+		</>
 	);
 }
 

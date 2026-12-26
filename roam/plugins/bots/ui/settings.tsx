@@ -20,6 +20,7 @@ import { useRef, useState } from "react";
 import { type BotKind, FACE_SIZE, PAGES } from "../contract.ts";
 import { messages } from "../messages.ts";
 import styles from "./bots.module.css";
+import { DrawPicture } from "./draw.tsx";
 import { Face } from "./face.tsx";
 import { MaySettings } from "./may.tsx";
 import { RestSettings } from "./rest.tsx";
@@ -121,6 +122,7 @@ export function BotSettings({
 							ref={picker}
 							type="file"
 						/>
+						<DrawPicture workspace={workspace} />
 						{changed ? (
 							<ActionRow
 								disabled={
