@@ -11,7 +11,12 @@
 	}
 	.usage {
 		position: absolute;
-		inset-inline: 0;
+		/* Only the narrow, unhung picker has Elanor's footer inset. */
+		inset-inline-start: calc(
+			(1 - var(--transcript-composer-hang, 0)) *
+				var(--semantic-dimension-space-padding-xx-small)
+		);
+		inset-inline-end: 0;
 		inset-block-end: 100%;
 	}
 }
