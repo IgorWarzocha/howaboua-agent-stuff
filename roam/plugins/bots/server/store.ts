@@ -128,6 +128,7 @@ export function serveStore(host: RoamFacetHost) {
 		let sending: Promise<void> | undefined;
 		let retry: ReturnType<typeof setTimeout> | undefined;
 		let alarm: ReturnType<typeof setTimeout> | undefined;
+		let settle: ReturnType<typeof setTimeout> | undefined;
 
 		/** Sends what is waiting, one after the other. What can't arrive now is tried again. */
 		async function send(ctx: RoamContext) {
@@ -238,6 +239,7 @@ export function serveStore(host: RoamFacetHost) {
 				live = undefined;
 				clearTimeout(retry);
 				clearTimeout(alarm);
+				clearTimeout(settle);
 				clearInterval(watch);
 			}
 		});
@@ -302,7 +304,11 @@ export function serveStore(host: RoamFacetHost) {
 					ctx,
 				);
 				// What waited for the bot to be free. Its turn is only just ending.
-				setTimeout(flush, SETTLE_MS).unref();
+				if (live) {
+					clearTimeout(settle);
+					settle = setTimeout(flush, SETTLE_MS);
+					settle.unref();
+				}
 				return null;
 			},
 			askedJob: ({ question, request }, ctx) =>
