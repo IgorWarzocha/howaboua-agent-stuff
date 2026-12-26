@@ -72,7 +72,7 @@ Pi lacks Codex history sequence numbers. Use assistant answers and tool calls to
 
 ### Retry and fallback
 
-Pi 1.12.0 and Codex at `b758c4ec54` use transport-level idle limits. Our WebSocket and SSE streams also stop after 30 seconds without tool progress, or sooner for a shorter positive idle limit. An item can finish before the response does. Keep the deadline through that gap, including a complete item sent without an opening event. Heartbeats do not extend it. Once the consumer sees a tool proposal, report an interruption without retry or fallback. A new attempt cannot withdraw the visible partial call.
+Pi 1.12.0 and Codex at `b758c4ec54` use transport-level idle limits. Our WebSocket and SSE streams also stop after 30 seconds without tool progress, or sooner for a shorter positive idle limit. An item can finish before the response does. Keep the deadline through that gap, including a complete item sent without an opening event. Heartbeats do not extend it. Once the consumer sees a tool proposal, report an interruption without retry or fallback. A new attempt cannot withdraw the visible partial call. The host drops the failed answer and asks again when the text says the connection was lost or Codex is overloaded.
 
 Stock Pi stops WebSocket attempts on the first pre-start error and defaults SSE retries to zero. The adapter follows [Codex recovery policy](../../../shared/codex-provider/transport/openai-codex/transport/recovery-budget.ts):
 
