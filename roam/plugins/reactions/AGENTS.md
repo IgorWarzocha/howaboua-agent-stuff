@@ -1,2 +1,3 @@
 - Roam accepts one AnswerFoot replacement. Comms owns it when its save marker is present. Check Comms alone, Reactions alone and both together after changing the answer action.
+- A one-emoji answer is moved onto the message above by styles alone, found by Roam's `data-` attributes. Once Roam releases `MessageFoot` (its place under a message), draw it there and drop them.
 - Recheck passive delivery on a Durable upgrade. In 1.12 an idle input entry precedes its submission ID. A queued submission precedes its input entry. Only the idle path may consume pending selections.

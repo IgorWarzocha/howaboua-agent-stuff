@@ -56,10 +56,11 @@ const webMessages = reactionsPlugin.messages(
 	"web",
 );
 
+/** Comms before 0.1.1 gives no answer. */
+type ActionProps = Pick<AnswerFootProps, "time"> &
+	Partial<Pick<AnswerFootProps, "answer">>;
 const ReactionAction =
-	plugin("howaboua.reactions").component<Pick<AnswerFootProps, "time">>(
-		"answer-action",
-	);
+	plugin("howaboua.reactions").component<ActionProps>("answer-action");
 
 export default defineFacet((host, self) => {
 	self.contribute(Translations, [
@@ -221,18 +222,23 @@ function WithReactions(props: AnswerFootProps) {
 			quoteButton={
 				<>
 					{props.quoteButton}
-					<ReactionAction time={props.time} />
+					<ReactionAction answer={props.answer} time={props.time} />
 				</>
 			}
 		/>
 	);
 }
 
-function ReplyAction(props: Pick<AnswerFootProps, "time">) {
+const EMOJI = new RegExp("^\\p{RGI_Emoji}$", "v");
+
+function ReplyAction(props: ActionProps) {
 	const area = useSessionSide()?.area;
 	const time = props.time ? Date.parse(props.time.dateTime) : NaN;
 	const source = useSyncExternalStore(subscribe, () => sourceFor(area, time));
 	const reply = source?.replies.get(time);
+	// Nothing said, only a reaction. The styles tuck it under the message it answers.
+	if (EMOJI.test(props.answer?.markdown.trim() ?? ""))
+		return <span className={styles["onlyEmoji"]} hidden />;
 	return source && reply ? <Picker source={source} reply={reply} /> : null;
 }
 
