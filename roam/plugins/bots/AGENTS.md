@@ -1,7 +1,7 @@
 - The server sits between chats and bots. `server/state.ts` holds every rule as a function on one stored state: who follows, what is untold, who works on what, what still has to be sent. Change rules there, not in a worker.
 - A line has the entry id of its chat. `seen` on the follow row is what keeps everything told once. Never send a line without moving it.
 - One turn per exchange: a message and the agent's answer to it. A bot tagged in the message hears it at once. The answer to it (`own`, `asked`) then waits for the next delivery, also when it tags the bot again, unless the bot spoke in between.
-- The chat's agent gets a turn for a bot's words only when they name `@Pi` or it named that bot (`wanted`). Everything else is written into the chat without a turn (`chat/post.ts`). Waking it every time made it say “Noted.” after each post, and that woke every bot again.
+- The chat's agent gets a turn for a bot's words only when they name `@Pi`, or the agent's own name (`agent.ts`), or it named that bot (`wanted`). Everything else is written into the chat without a turn (`chat/post.ts`). Waking it every time made it say “Noted.” after each post, and that woke every bot again.
 - A bot has at most one delivery at a time. Its answer has no address of its own, so a second one would go to the wrong chat.
 - Everything sent has a fixed request id and stays in `outgoing` until it arrived. A restart sends it again and Roam places it once.
 - `chat/listen.ts` keeps nothing. After a restart it starts at the oldest `seen`. The untagged row stays for the same reason: an old tag read again must not bring the bot back.
@@ -21,7 +21,14 @@
 - `who_is_looking` is a prompt section on purpose: Durable reads it before every request and appends only its change, as a developer message where the provider has them. No entry in the chat, no turn. Keep its texts constant, every other wording is another message.
 - `may` holds a person's switches. Enforce each in `server/state.ts` or by leaving the tool out, then tell the bot in `rules`, the only section that counts at once. Text alone is no switch.
 - The standing text says what a bot is, when it gets a turn and what it may promise. Rewrite it as one piece, never append a line per feature.
+- `ui/rail.tsx`: the section uses Roam’s own rows. `BotRowStyles` is a workaround Igor agreed to (faces, bots first in their project), see `docs/roam-issues/chat-row-picture.md`. Drop it once Roam lets a plugin draw on a chat’s row and sort it. No toggle and no pin: bots are always first.
 - `voice.ts` has Live Voice's registries as shared tokens. A call isn't a turn: `chord` throws there, use a context of the worker's own.
+- Nothing for a bot goes into Roam's queue: Roam shows what waits there as somebody's message, with the lines only the agent reads. A busy bot answers `busy`, the store holds the news and tries again once its turn ended.
+- An agent that writes a bot directly and then sums up in its own chat says the same twice. `since` on its answer tells how far back that counts, `isKnown` in `bot/turn.ts` looks for the direct message. The summary is then written down without a turn. A summary that names the bot always brings one.
+- An animated picture (`pet.ts`) is a sheet in ChatGPT's and Codex's pet format. Only the page picks what it plays, from what Roam shows about the chat anyway. MUST NOT become a tool, a message or prompt text.
+- A bot draws its own in one picture, five moods by six poses, and `bot/moods.ts` cuts it into that format. The recipe is read once with `picture: "how"`. Its rows and `DRAWN` belong together. OpenAI's own way takes 13 pictures and reviewers, too much for an icon.
+- `ui/companion.tsx` is the same picture, large, in the bot's own chat. The sidebar is what counts. Dragging is `shared/roam-floating`, as Live Voice's window.
+- Pages load sheets over their own connection (`Taggable.pet`). Roam has no cookies, so an address can't tell who asks. Never make them public instead.
 - `stay_quiet` ends a turn without an answer. Any answer, also "nothing", marks the chat as unread for everybody.
 - What a bot gets told is one `Notice` line, details folded. `bot/turn.ts` puts it there as a plain entry: Roam draws an input with an author in a box.
 - `bot/rest.ts`: the note of a rest (`stay_quiet`, else its final message) is the only thing carried into the fresh start, so it works without Comms. A rest never plans the next one. After Roam was off for longer, a quiet rest is skipped: the provider's cache is gone and reading everything again would cost more than it saves.

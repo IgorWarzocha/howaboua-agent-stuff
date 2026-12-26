@@ -19,7 +19,11 @@ import {
 	DEFAULT_STREAM_IDLE_TIMEOUT_MS,
 	DEFAULT_WEBSOCKET_FALLBACK_COOLDOWN_MS,
 } from "./constants.ts";
-import { createErrorMessage, NonRetryableProviderError } from "./errors.ts";
+import {
+	buildProviderErrorMessage,
+	createErrorMessage,
+	NonRetryableProviderError,
+} from "./errors.ts";
 import { resolveCodexWebSocketUrl } from "./headers.ts";
 import {
 	codexDiagnosticsFailure,
@@ -33,6 +37,7 @@ import {
 	codexStreamRetryAfterDeadline,
 	guardToolArgumentProgress,
 	isCodexApiError,
+	isCodexServerDirectedError,
 	isRetryableCodexStreamError,
 	processCodexResponsesStream,
 } from "./stream-events.ts";
@@ -86,6 +91,22 @@ function recordUsage(
 	});
 }
 
+function isTooLarge(error: unknown): boolean {
+	return (
+		error instanceof WebSocketMessageTooBigError || isWebSocketSizeClose(error)
+	);
+}
+
+/** Whether asking again can help: no refusal and no size limit. */
+function isTransientInterruption(error: unknown): boolean {
+	return (
+		!(error instanceof NonRetryableProviderError) &&
+		!isTooLarge(error) &&
+		(isCodexApiError(error) || !isPermanentWebSocketError(error)) &&
+		isRetryableCodexStreamError(error)
+	);
+}
+
 export function createCodexTransportStream<TApi extends Api>(
 	model: Model<TApi>,
 	context: TranscriptContext,
@@ -134,15 +155,30 @@ export function createCodexTransportStream<TApi extends Api>(
 				failure: codexDiagnosticsFailure(error),
 			});
 		};
-		function checkToolInterruption(
+		async function checkToolInterruption(
 			transport: "websocket" | "sse",
 			error: unknown,
+			recovery: CodexRecoveryBudget,
 		) {
 			if (!proposedTool) return;
 			recordFailure(transport, error);
 			if (error instanceof CodexProtocolError) throw error;
-			throw new NonRetryableProviderError(
-				"Codex stopped before the tool response finished. No tool was run or replayed.",
+			// The host reads a size close as a dropped connection, so its own words stay out.
+			const reason = isTooLarge(error)
+				? "The message was too large."
+				: buildProviderErrorMessage(error);
+			if (!isTransientInterruption(error))
+				throw new NonRetryableProviderError(
+					`Codex stopped while writing a tool call. No tool was run. ${reason}`,
+					{ cause: error },
+				);
+			const { rejection } = recovery.planRetry(error, 1);
+			if (rejection) throw rejection;
+			await recovery.waitForServerAdvice(error);
+			// The host drops the failed answer, proposals included, before it asks again. It knows a
+			// failure is worth retrying by its text: "overloaded", "connection lost".
+			throw new Error(
+				`${isCodexServerDirectedError(error) ? "Codex is overloaded and stopped" : "Connection lost"} while writing a tool call. No tool was run. ${reason}`,
 				{ cause: error },
 			);
 		}
@@ -262,7 +298,7 @@ export function createCodexTransportStream<TApi extends Api>(
 					} catch (error) {
 						timing.finish(callerSignal?.aborted ? "aborted" : "failed");
 						if (callerSignal?.aborted) throw error;
-						checkToolInterruption("websocket", error);
+						await checkToolInterruption("websocket", error, recovery);
 						if (audio && (await retryAudio(error, "websocket"))) continue;
 						const messageTooBig = error instanceof WebSocketMessageTooBigError;
 						if (
@@ -508,7 +544,7 @@ export function createCodexTransportStream<TApi extends Api>(
 				} catch (error) {
 					timing?.finish(callerSignal?.aborted ? "aborted" : "failed");
 					if (callerSignal?.aborted) throw error;
-					checkToolInterruption("sse", error);
+					await checkToolInterruption("sse", error, recovery);
 					if (audio && (await retryAudio(error, "sse"))) {
 						sseBody = encodeCodexSSE(body, baseSseHeaders);
 						continue;

@@ -6,10 +6,7 @@ import {
 	useMarkdownBlocks,
 } from "@earendil-works/elanor-markdown/react";
 import { Button, IconButton, Text } from "@earendil-works/elanor-react";
-import {
-	BACKGROUND_CONTEXT,
-	withAbortSignal,
-} from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/pi-roam/v1";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
@@ -17,13 +14,12 @@ import {
 	DeleteIcon,
 	EditIcon,
 	ErrorLine,
-	RefreshIcon,
 	useHeld,
 	useMessages,
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import styles from "../comms.module.css";
 import {
 	CommsSession,
@@ -31,6 +27,7 @@ import {
 	type NoteSummary,
 } from "../contract.ts";
 import type { NotesSpot } from "../contract.web.ts";
+import { useLiveRead } from "../live-read.ts";
 import { messages } from "../messages.ts";
 
 const COMMS_READ = ["revision"] as const;
@@ -78,60 +75,46 @@ function NotesEditor({
 	const [error, setError] = useState<string>();
 	const [selectedQuote, setSelectedQuote] = useState<string>();
 	const [commentText, setCommentText] = useState("");
-	const [reloadKey, setReloadKey] = useState(0);
 	const viewerRef = useRef<HTMLDivElement>(null);
 
-	useEffect(() => {
+	const routePath = route.value.path;
+	const loadList = useMemo(() => {
 		if (!read) return;
-		if (revision === -1 || reloadKey === -1) return;
-		let cancelled = false;
-		const controller = new AbortController();
-		const ctx = withAbortSignal(controller.signal, BACKGROUND_CONTEXT);
-		void read
-			.listNotes({ conversation }, ctx)
-			.then((list) => {
-				if (cancelled) return;
+		return async (ctx: Context) => {
+			try {
+				const list = await read.listNotes({ conversation }, ctx);
+				if (ctx.abortSignal?.aborted) return;
 				setNotes(list);
-				setSelectedPath((prev) => {
-					if (prev && list.some((n) => n.path === prev)) return prev;
-					return route.value.path &&
-						list.some((n) => n.path === route.value.path)
-						? route.value.path
-						: list[0]?.path;
-				});
-			})
-			.catch((err: unknown) => {
-				if (!cancelled)
-					setError(err instanceof Error ? err.message : String(err));
-			});
-		return () => {
-			cancelled = true;
-			controller.abort();
+				setSelectedPath(
+					(shown) =>
+						[shown, routePath].find(
+							(path) => path && list.some((note) => note.path === path),
+						) ?? list[0]?.path,
+				);
+			} catch (cause) {
+				if (!ctx.abortSignal?.aborted)
+					setError(cause instanceof Error ? cause.message : String(cause));
+			}
 		};
-	}, [read, conversation, revision, reloadKey, route.value.path]);
+	}, [read, conversation, routePath]);
+	useLiveRead(loadList, revision);
 
-	useEffect(() => {
+	const loadNote = useMemo(() => {
 		if (!read || !selectedPath) return;
-		if (revision === -1 || reloadKey === -1) return;
-		let cancelled = false;
-		const controller = new AbortController();
-		const ctx = withAbortSignal(controller.signal, BACKGROUND_CONTEXT);
-		void read
-			.readNote({ conversation, path: selectedPath }, ctx)
-			.then((note) => {
-				if (cancelled) return;
-				setDetail(note);
-				if (!editing) setDraftText(note?.text ?? "");
-			})
-			.catch((err: unknown) => {
-				if (!cancelled)
-					setError(err instanceof Error ? err.message : String(err));
-			});
-		return () => {
-			cancelled = true;
-			controller.abort();
+		return async (ctx: Context) => {
+			try {
+				const note = await read.readNote(
+					{ conversation, path: selectedPath },
+					ctx,
+				);
+				if (!ctx.abortSignal?.aborted) setDetail(note);
+			} catch (cause) {
+				if (!ctx.abortSignal?.aborted)
+					setError(cause instanceof Error ? cause.message : String(cause));
+			}
 		};
-	}, [read, conversation, selectedPath, revision, reloadKey, editing]);
+	}, [read, conversation, selectedPath]);
+	useLiveRead(loadNote, revision);
 
 	const filtered = useMemo(() => {
 		const needle = query.trim().toLowerCase();
@@ -163,7 +146,6 @@ function NotesEditor({
 				BACKGROUND_CONTEXT,
 			);
 			setEditing(false);
-			setReloadKey((k) => k + 1);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		}
@@ -188,7 +170,6 @@ function NotesEditor({
 			setSelectedPath(created.path);
 			setDraftText(existing?.text ?? "");
 			setEditing(true);
-			setReloadKey((k) => k + 1);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		}
@@ -205,7 +186,6 @@ function NotesEditor({
 			setSelectedPath(undefined);
 			setDetail(null);
 			setEditing(false);
-			setReloadKey((k) => k + 1);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		}
@@ -254,13 +234,6 @@ function NotesEditor({
 							<AddIcon />
 						</IconButton>
 					) : null}
-					<IconButton
-						aria-label={t("refresh")}
-						onClick={() => setReloadKey((k) => k + 1)}
-						title={t("refresh")}
-					>
-						<RefreshIcon />
-					</IconButton>
 					{detail && send && !editing ? (
 						<>
 							<IconButton

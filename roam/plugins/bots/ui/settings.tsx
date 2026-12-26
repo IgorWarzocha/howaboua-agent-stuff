@@ -6,14 +6,12 @@ import {
 	EditIcon,
 	ErrorLine,
 	InputRow,
-	type MakeProps,
 	RowHeading,
 	RowList,
 	RowNote,
 	type ThingSettingsProps,
 	useAction,
 	useLinks,
-	useMakeState,
 	useMessages,
 	useWatch,
 	ValueRow,
@@ -22,35 +20,13 @@ import { useRef, useState } from "react";
 import { type BotKind, FACE_SIZE, PAGES } from "../contract.ts";
 import { messages } from "../messages.ts";
 import styles from "./bots.module.css";
+import { DrawPicture } from "./draw.tsx";
 import { Face } from "./face.tsx";
 import { MaySettings } from "./may.tsx";
 import { RestSettings } from "./rest.tsx";
 import { RulesSettings } from "./rules.tsx";
 
 const fits = (handle: string) => /^[^\s@]{0,32}$/u.test(handle);
-
-export function MakeBot({ onState, prefill }: MakeProps<{ handle: string }>) {
-	const { t } = useMessages(messages);
-	const [handle, setHandle] = useState(prefill?.handle ?? "");
-	useMakeState(
-		onState,
-		() =>
-			fits(handle)
-				? {
-						kind: "ready",
-						input: { handle },
-						...(handle ? { name: handle } : {}),
-					}
-				: { kind: "missing", line: t("nameWrong") },
-		[handle, t],
-	);
-	return (
-		<RowList>
-			<InputRow label={t("name")} onChange={setHandle} value={handle} />
-			<RowNote>{t("makeNote")}</RowNote>
-		</RowList>
-	);
-}
 
 /** Small enough to travel with every list the bot is in. */
 async function shrink(file: File) {
@@ -146,6 +122,7 @@ export function BotSettings({
 							ref={picker}
 							type="file"
 						/>
+						<DrawPicture workspace={workspace} />
 						{changed ? (
 							<ActionRow
 								disabled={

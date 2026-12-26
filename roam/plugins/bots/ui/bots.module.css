@@ -6,6 +6,15 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+/* As Roam's own "Pinned" label. */
+.railLabel {
+	align-items: center;
+	color: var(--semantic-color-text-secondary);
+	display: flex;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
+}
+
 .emoji {
 	font-size: 1.25em;
 }
@@ -130,4 +139,44 @@
 
 .when a {
 	color: inherit;
+}
+
+/* One drawing of an animated bot's sheet, as wide as --pet. */
+.pet {
+	background-repeat: no-repeat;
+	background-size: calc(var(--pet) * 8) auto;
+	block-size: calc(var(--pet) * 208 / 192);
+	display: inline-block;
+	flex: none;
+	inline-size: var(--pet);
+}
+
+.facePet {
+	--pet: 1.75em;
+}
+
+.largePet {
+	--pet: 3em;
+}
+
+/* Only tells where the message box is. */
+.marker {
+	position: absolute;
+}
+
+.companion {
+	cursor: grab;
+	line-height: 0;
+	position: fixed;
+	touch-action: none;
+	user-select: none;
+	z-index: 30;
+}
+
+.companion:active {
+	cursor: grabbing;
+}
+
+.companionPet {
+	--pet: 6rem;
 }

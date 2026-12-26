@@ -1,5 +1,5 @@
-// Worker facet of howaboua.comms: durable notes, history, context rollover, board, and swarm-only `swarm_state`.
-// Outside active /swarm sessions, `swarm_state` and `SWARM_GUIDANCE` are never registered or discoverable.
+// Worker facet of howaboua.comms: durable notes, history, context rollover, board, and swarm-only `needs_user`.
+// Outside active /swarm sessions, `needs_user` and `SWARM_GUIDANCE` are never registered or discoverable.
 
 import {
 	type Context,
@@ -41,8 +41,6 @@ import {
 	createBoardNoticeHook,
 	createBoardSection,
 	createBoardTool,
-	notifySubscribers,
-	publishBoardPost,
 	sessionBoardId,
 } from "./board/board-engine.ts";
 import {
@@ -82,16 +80,19 @@ import {
 import { commsPlugin } from "./plugin.ts";
 import { automaticRollover } from "./notes/rollover.ts";
 import {
+	createNeedsUserTool,
 	createSwarmDetectHook,
 	createSwarmSection,
-	createSwarmStateTool,
+} from "./swarm/swarm-agent.ts";
+import { readSwarmSnapshot } from "./swarm/swarm-snapshot.ts";
+import {
 	hasActiveSwarm,
-	swarmParticipants,
-	readSwarmSnapshot,
-	SwarmDoc,
 	startSwarmInTx,
 	stopSwarmInTx,
-} from "./swarm/swarm-engine.ts";
+	swarmCoordinator,
+	SwarmDoc,
+	swarmParticipants,
+} from "./swarm/swarm-store.ts";
 import { PccToolPresentation } from "./shared/tool-presentation.ts";
 
 type Held = HeldThing<typeof CommsSettingsKind>;
@@ -233,14 +234,14 @@ export default defineFacet((host, self) => {
 		sharedAgents,
 	);
 	const contextRemainingTool = createContextRemainingTool();
-	const swarmStateTool = createSwarmStateTool(() => bumpRevision(), agents);
+	const needsUserTool = createNeedsUserTool(boardIdOf, agents, bumpRevision);
 	contribute(host, commsPlugin.id("pcc-tools"), (part) => {
 		part.contribute(PccToolPresentation, {
 			[NOTES_TOOL]: { alias: "notes", exposure: "direct" },
 			[HISTORY_TOOL]: { alias: "history" },
 			[BOARD_TOOL]: { alias: "board" },
 			[CONTEXT_REMAINING_TOOL]: { alias: "get_context_remaining" },
-			[swarmStateTool.name]: { alias: "swarm_state" },
+			[needsUserTool.name]: { alias: "needs_user" },
 		});
 	});
 	const notesSection = createNotesSection(() => {
@@ -257,12 +258,7 @@ export default defineFacet((host, self) => {
 	const boardTool = createBoardTool({
 		main: () => mainConversation,
 		agents,
-		coordinator: async (tx, board, thread) => {
-			const swarm = (await tx.doc(SwarmDoc)).swarms[board];
-			return swarm?.active && swarm.threadId === thread
-				? swarm.coordinatorConversationId
-				: undefined;
-		},
+		coordinator: swarmCoordinator,
 		boardId: boardIdOf,
 		getHarness: () => currentHarness?.durable,
 		participants: (tx, board, thread, joining) =>
@@ -353,9 +349,9 @@ export default defineFacet((host, self) => {
 				: []),
 		];
 
-		// ONLY expose `swarm_state` and `SWARM_GUIDANCE` when `/swarm` is active.
+		// ONLY expose `needs_user` and `SWARM_GUIDANCE` when `/swarm` is active.
 		if (swarmToolsActive) {
-			tools.push(guarded(swarmStateTool, nearest, inEffect));
+			tools.push(guarded(needsUserTool, nearest, inEffect));
 			prompt.push(swarmSection);
 		}
 
@@ -569,9 +565,9 @@ export default defineFacet((host, self) => {
 					if (deleted) bumpRevision();
 					return { deleted };
 				},
-				swarmSnapshot: async ({ conversation: _conversation }, ctx) => {
+				swarmSnapshot: async ({ after }, ctx) => {
 					const open = await openHarness(ctx);
-					return readSwarmSnapshot(open.durable, boardIdOf(), ctx);
+					return readSwarmSnapshot(open.durable, boardIdOf(), after, ctx);
 				},
 				startSwarm: async ({ conversation, title, task }, ctx) => {
 					const principal = ctx.principal;
@@ -620,45 +616,16 @@ export default defineFacet((host, self) => {
 					}
 					setSwarm(true);
 					bumpRevision();
-					const snap = await readSwarmSnapshot(open.durable, boardId, ctx);
-					if (!snap)
-						throw invalid(
-							"args",
-							"comms: failed to load started swarm snapshot",
-						);
-					return snap;
+					return null;
 				},
-				stopSwarm: async ({ conversation: _conversation }, ctx) => {
+				stopSwarm: async (_args, ctx) => {
 					const open = await openHarness(ctx);
 					const boardId = boardIdOf();
-					const stopped = await open.durable.commit(
-						(tx) => stopSwarmInTx(tx, boardId),
-						ctx,
-					);
+					await open.durable.commit((tx) => stopSwarmInTx(tx, boardId), ctx);
 					const active = await hasActiveSwarm(open.durable, ctx);
 					setSwarm(active);
 					bumpRevision();
-					return { stopped };
-				},
-				postBoard: async ({ conversation, text }, ctx) => {
-					const open = await openHarness(ctx);
-					const boardId = boardIdOf();
-					const result = await open.durable.commit(async (tx) => {
-						const store = await tx.doc(SwarmDoc);
-						const swarm = store.swarms[boardId];
-						const posted = await publishBoardPost(tx, {
-							boardId,
-							rootConversationId: conversationId(conversation),
-							channel: "swarm",
-							...(swarm ? { threadId: swarm.threadId } : {}),
-							...reader(ctx.principal),
-							text,
-						});
-						await notifySubscribers(tx, boardId, posted, agents);
-						return { seq: posted.seq, messageId: posted.messageId };
-					}, ctx);
-					bumpRevision();
-					return result;
+					return null;
 				},
 			};
 		},

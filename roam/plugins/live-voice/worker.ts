@@ -429,6 +429,7 @@ export default defineFacet((host, self) => {
 							settings && {
 								provider: settings.provider,
 								dictationMode: settings.dictationMode,
+								sendOnFinish: settings.sendOnFinish ?? false,
 								openaiModel: settings.openai.model,
 								manual: settings.gemini.activityDetection === "manual",
 							},

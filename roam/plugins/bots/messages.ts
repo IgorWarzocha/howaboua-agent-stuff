@@ -7,17 +7,19 @@ export const messages = botsPlugin.messages({
 		tickConfigure: "Configure",
 		peopleAndAgents: "People and agents",
 		aBot: "bot",
+		bots: "Bots",
 		name: "Name",
 		nameNote:
 			"People and agents tag it as @name in other chats. It reads along there until somebody removes it.",
-		nameWrong: "One word, without spaces.",
-		makeNote:
-			"One word. Leave it empty and you find one together. The bot starts by getting to know you, in this chat.",
+		newBotChat: "New bot",
+		noNewBot: "You can’t make a bot here.",
 		welcome: "This chat is a bot now. It starts by getting to know you.",
 		about: "Good for",
 		aboutNote: "A few words. They show up beside its name when somebody tags.",
 		pictureAdd: "Add a picture",
 		pictureChange: "Change the picture",
+		pictureDraw: "Let it draw an animated picture",
+		pictureDrawing: "Drawing its picture…",
 		rules: "Rules",
 		rulesNote:
 			"What it may do alone, what it asks about first and what it never does. Only people can change this, and it counts at once. Empty: the text above. For limits it can’t get around, use Guardian.",

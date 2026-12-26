@@ -1,0 +1,40 @@
+.reader {
+	display: inline-flex;
+	line-height: 0;
+	position: relative;
+}
+
+.reader[data-state="failed"]::after {
+	background: var(--semantic-color-icon-negative);
+	block-size: 0.5rem;
+	border-radius: 50%;
+	content: "";
+	inline-size: 0.5rem;
+	inset-block-end: -0.125rem;
+	inset-inline-end: -0.125rem;
+	position: absolute;
+}
+
+.action {
+	align-items: center;
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.action svg {
+	block-size: 1.25em;
+	flex: none;
+	inline-size: 1.25em;
+}
+
+@media not (prefers-reduced-motion: reduce) {
+	.reader[data-state="busy"] {
+		animation: busy 1.2s ease-in-out infinite alternate;
+	}
+}
+
+@keyframes busy {
+	to {
+		opacity: 0.45;
+	}
+}

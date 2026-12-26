@@ -4,7 +4,7 @@ export function communicationGuidance(notes: boolean, board: boolean): string {
 	const surfaces = notes && board ? "Notes/Board" : notes ? "Notes" : "Board";
 	return [
 		board
-			? "board: Post peer-relevant findings, decisions, ownership, blockers. Read directly, no parent relay. Posts may interrupt subscribers. Idle wake only via explicit notify between swarm participants replying on task thread"
+			? "board: Post peer-relevant findings, decisions, ownership, blockers. Read directly, no parent relay. Posts may interrupt subscribers. Idle wake only via explicit notify between swarm participants"
 			: "",
 		notes
 			? "Notes never wake peers" +

@@ -33,13 +33,14 @@ import {
 } from "./state.ts";
 
 const RETRY_MS = 20_000;
+const SETTLE_MS = 1_000;
 const LOOK_AFTER_MS = 5 * 60_000;
 /** `setTimeout` takes at most a signed 32-bit number of milliseconds. */
 const LONGEST_TIMER = 2 ** 31 - 1;
 const ALL = "all";
 
 const Stored = botsPlugin.document("chats", {
-	version: 6,
+	version: 7,
 	migrate: upgrade,
 	keyed: true,
 	persist: true,
@@ -50,7 +51,7 @@ const Stored = botsPlugin.document("chats", {
 
 const Pair = obj({ bot: SessionId, chat: SessionId });
 export const BotStore = botsPlugin.local("store", {
-	version: 1,
+	version: 3,
 	params: {},
 	members: {
 		known: State,
@@ -78,13 +79,20 @@ export const BotStore = botsPlugin.local("store", {
 			nul(),
 		),
 		answered: method(
-			obj({ bot: SessionId, request: str(), text: str(), failed: bool() }),
+			obj({
+				bot: SessionId,
+				request: str(),
+				text: str(),
+				failed: bool(),
+				calls: bool(),
+			}),
 			nul(),
 		),
 		untag: method(Pair, nul()),
 		/** The bot goes by itself, in the middle of its own turn. */
 		leave: method(Pair, nul()),
 		takeJob: method(obj({ bot: SessionId, title: str(), note: str() }), Job),
+		giveJob: method(obj({ bot: SessionId, title: str(), note: str() }), nul()),
 		/** Answers the job as it was before. */
 		changeJob: method(obj({ bot: SessionId, change: JobChange }), Job),
 		turnEnded: method(
@@ -120,6 +128,7 @@ export function serveStore(host: RoamFacetHost) {
 		let sending: Promise<void> | undefined;
 		let retry: ReturnType<typeof setTimeout> | undefined;
 		let alarm: ReturnType<typeof setTimeout> | undefined;
+		let settle: ReturnType<typeof setTimeout> | undefined;
 
 		/** Sends what is waiting, one after the other. What can't arrive now is tried again. */
 		async function send(ctx: RoamContext) {
@@ -132,9 +141,14 @@ export function serveStore(host: RoamFacetHost) {
 					const name = state.value.bots.find(
 						({ session }) => session === item.bot,
 					)?.name;
-					const arrived =
-						name !== undefined &&
-						(await deliver(item, name, target, runtime.value, ctx));
+					const how =
+						name === undefined
+							? "gone"
+							: await deliver(item, name, target, runtime.value, ctx);
+					if (how === "busy") {
+						held.add(item.id);
+						continue;
+					}
 					await documents.change(
 						ALL,
 						(draft) => {
@@ -142,7 +156,14 @@ export function serveStore(host: RoamFacetHost) {
 								({ id }) => id !== item.id,
 							);
 							// Archived or removed: nobody follows from or to there any more.
-							if (!arrived) untag(draft, item.bot, item.chat);
+							if (how === "gone") untag(draft, item.bot, item.chat);
+							if (how === "known")
+								answered(draft, item.bot, {
+									request: item.id,
+									text: "",
+									failed: false,
+									calls: false,
+								});
 						},
 						ctx,
 					);
@@ -218,6 +239,7 @@ export function serveStore(host: RoamFacetHost) {
 				live = undefined;
 				clearTimeout(retry);
 				clearTimeout(alarm);
+				clearTimeout(settle);
 				clearInterval(watch);
 			}
 		});
@@ -266,6 +288,8 @@ export function serveStore(host: RoamFacetHost) {
 				}, ctx);
 				return made!;
 			},
+			giveJob: ({ bot, ...job }, ctx) =>
+				change((draft) => jobs.give(draft, bot, job, Date.now()), ctx),
 			changeJob: async ({ bot, change: next }, ctx) => {
 				let before: Job | undefined;
 				await change((draft) => {
@@ -274,8 +298,19 @@ export function serveStore(host: RoamFacetHost) {
 				}, ctx);
 				return before!;
 			},
-			turnEnded: ({ bot, ...end }, ctx) =>
-				change((draft) => jobs.turnEnded(draft, bot, end, Date.now()), ctx),
+			turnEnded: async ({ bot, ...end }, ctx) => {
+				await change(
+					(draft) => jobs.turnEnded(draft, bot, end, Date.now()),
+					ctx,
+				);
+				// What waited for the bot to be free. Its turn is only just ending.
+				if (live) {
+					clearTimeout(settle);
+					settle = setTimeout(flush, SETTLE_MS);
+					settle.unref();
+				}
+				return null;
+			},
 			askedJob: ({ question, request }, ctx) =>
 				change((draft) => jobs.asked(draft, question, request), ctx),
 			answerJob: ({ question, text }, ctx) =>

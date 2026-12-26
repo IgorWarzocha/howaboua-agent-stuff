@@ -25,6 +25,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { defineExtension } from "@earendil-works/pi-roam/v1/worker";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { chatAgents, fromDiscord } from "./chat-agent.ts";
 import { type AgentSettings, type DiscaId, DiscaKind } from "./contract.ts";
 import { defaults } from "./defaults.ts";
 import type { DiscordLife } from "./discord-host.ts";
@@ -98,6 +99,15 @@ export default defineFacet((host, self) => {
 			[SETUP]: { alias: "disca_setup", exposure: "deferred" },
 		});
 	});
+
+	for (const { id, registry } of chatAgents)
+		contribute(host, discaPlugin.id(`agent-for-${id}`), (part) => {
+			part.contribute(registry, () =>
+				held && sessionId && homeOf(held)?.value === sessionId
+					? { name: settings.name, outside: fromDiscord }
+					: undefined,
+			);
+		});
 
 	let pcc = false;
 	// A cell session keeps the names it saw first, so they have to be right before the first turn.

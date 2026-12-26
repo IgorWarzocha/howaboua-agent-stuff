@@ -101,6 +101,8 @@ type PostIndex = {
 	thread_id: string;
 	author: string;
 	created_at: string;
+	/** Agent paths the author called by `notify`. */
+	notify?: string[];
 };
 
 type Agents = ReadonlyMap<string, ConversationId>;
@@ -338,6 +340,7 @@ export async function publishBoardPost(
 		author: input.author,
 		created_at: created,
 		...(input.personName !== undefined ? { personName: input.personName } : {}),
+		...(input.notify?.length ? { notify: [...input.notify] } : {}),
 	};
 	index.posts.push(post);
 	board.channel_count = index.channels.length;
@@ -659,7 +662,7 @@ export function createBoardTool(options: {
 		tx: Tx,
 		boardId: string,
 		threadId: string,
-		joining?: ConversationId,
+		joining?: readonly ConversationId[],
 	) => Promise<Set<ConversationId>>;
 	/** Who a woken member is told is writing. */
 	author: (id: ConversationId) => InputAuthor;
@@ -696,7 +699,7 @@ export function createBoardTool(options: {
 						post: "New thread. Auto-create channel, auto-subscribe to replies. Existing thread→reply",
 						read: "Whole posts, oldest first. Closed summary→full=true for originals. has_more→pass next_cursor. Join text by message_id",
 						status:
-							"Main, or active swarm coordinator on its task thread. completed|abandoned→nonblank text as summary. Closed→reopen before reply",
+							"Main, or active swarm coordinator on swarm threads. completed|abandoned→nonblank text as summary. Closed→reopen before reply",
 						subscriptions:
 							"channel→new threads. thread→replies. notify wakes idle agents only on active /swarm threads",
 					},
@@ -951,7 +954,7 @@ export function createBoardTool(options: {
 											api.conversationId
 									)
 										throw new Error(
-											"Only main or the active swarm coordinator on its task thread may change status",
+											"Only main or the active swarm coordinator on swarm threads may change status",
 										);
 								}
 							}
@@ -977,12 +980,17 @@ export function createBoardTool(options: {
 							// Passive notices for busy recipients; active /swarm wake ONLY on explicit notify in swarm threads.
 							const explicit = new Set(notify);
 							const participants =
-								action === "reply"
+								action !== "status"
 									? await options.participants(
 											tx,
 											boardId,
 											published.threadId,
-											api.conversationId,
+											[
+												api.conversationId,
+												...[...options.agents.values()].filter((id) =>
+													explicit.has(`/${id}`),
+												),
+											],
 										)
 									: undefined;
 							const requestId = `board:${published.messageId}`;

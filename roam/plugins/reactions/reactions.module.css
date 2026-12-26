@@ -48,3 +48,28 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
+/* An answer of one emoji right after a message: a reaction on its corner, without a reply's actions and time. */
+:global([data-row-key]:has([data-transcript-user]) + [data-row-key])
+	:global([data-transcript-answer]):has(.onlyEmoji) {
+	position: relative;
+	z-index: 1;
+	inline-size: max-content;
+	min-block-size: 0;
+	margin-block-start: -1.5rem;
+	margin-inline: 0.75rem auto;
+	padding: 0.1rem 0.45rem;
+	border: var(--semantic-dimension-border-width-small) solid
+		var(--semantic-color-border-secondary);
+	border-radius: 1rem;
+	background: var(--semantic-color-background-canvas);
+	line-height: 1.3;
+
+	:global([data-transcript-answer-foot]) {
+		display: none;
+	}
+}
+/* The reader's own messages are on the other side. */
+:global([data-row-key]:has([data-align="end"]) + [data-row-key])
+	:global([data-transcript-answer]):has(.onlyEmoji) {
+	margin-inline: auto 0.75rem;
+}

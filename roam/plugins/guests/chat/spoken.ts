@@ -17,6 +17,7 @@ import {
 	type Line,
 	type Posted,
 } from "../contract.ts";
+import type { ChatAgent } from "../agent.ts";
 import { AGENT } from "../tool-copy.ts";
 
 type Part = { readonly type: string; readonly text?: string };
@@ -59,7 +60,14 @@ function finalAnswer(entry: EntryRecord) {
 	return textOf(message.content);
 }
 
-function spokenBy(entry: EntryRecord): Spoken | undefined {
+/** Said without calling the agent, so what it does next has another reason. */
+const isAside = (entry: EntryRecord) =>
+	!!(drawnInput(entry)?.data as { aside?: boolean } | null | undefined)?.aside;
+
+function spokenBy(
+	entry: EntryRecord,
+	own: ChatAgent | undefined,
+): Spoken | undefined {
 	const at = { entry: entry.id as number };
 	if (ChatEntry.is(entry)) {
 		const { author, said, mentions } = entry.data;
@@ -76,7 +84,7 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 	if (answer)
 		return {
 			...at,
-			who: AGENT,
+			who: own?.name || AGENT,
 			text: answer,
 			own: true,
 			tagged: [],
@@ -108,9 +116,28 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 	};
 }
 
-/** Oldest first. */
-export const spoken = (entries: readonly EntryRecord[]) =>
-	entries.flatMap((entry) => spokenBy(entry) ?? []);
+/**
+ * Oldest first. What the agent answers to somewhere else is not said here and left out: `elsewhere` says whether the
+ * entries start in the middle of that.
+ */
+export function spoken(
+	entries: readonly EntryRecord[],
+	agent: ChatAgent | undefined,
+	elsewhere = false,
+) {
+	const lines: Spoken[] = [];
+	for (const entry of entries) {
+		if (agent?.outside?.(entry)) {
+			elsewhere = true;
+			continue;
+		}
+		const line = spokenBy(entry, agent);
+		if (!line) continue;
+		if (!line.own && !isAside(entry)) elsewhere = false;
+		if (!line.own || !elsewhere) lines.push(line);
+	}
+	return { lines, elsewhere };
+}
 
 export const lineOf = ({
 	entry,

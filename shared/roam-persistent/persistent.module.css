@@ -7,10 +7,34 @@
 .notice summary {
 	cursor: pointer;
 }
-.level {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+/* Roam puts footer parts before the pickers. Keep the pair together when a
+   long model name would otherwise push the toggle onto the next line. */
+[data-composer-footer]:has(.toggle) {
+	reading-flow: flex-visual;
 }
-.level[data-persistent="true"] {
-	color: var(--semantic-color-text-primary);
+[data-composer-footer]:has(.toggle) > :has(> [data-providers-picker]) {
+	order: -2;
+	align-self: center;
+	max-inline-size: calc(
+		100% - var(--semantic-dimension-size-small) -
+			var(--semantic-dimension-space-gap-small)
+	);
+}
+.toggle {
+	order: -1;
+	align-self: center;
+}
+.toggle > svg {
+	translate: 0 -1px;
+}
+.toggle[aria-pressed="false"] {
+	color: var(--semantic-color-icon-secondary);
+}
+.toggle[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-information-hover);
+}
+.failure {
+	order: 1;
+	flex: 0 1 100%;
+	white-space: normal;
 }

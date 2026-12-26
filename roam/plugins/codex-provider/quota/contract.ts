@@ -40,6 +40,14 @@ export const quotaEnglish = {
 		left +
 		"% left" +
 		(resets === undefined ? "" : ", resets in " + resets),
+	quotaCompact: (name: string, left: number, resets?: string) =>
+		name +
+		": " +
+		left +
+		"% left" +
+		(resets === undefined ? "" : " ↻ " + resets),
+	shortCredits: (count: number) =>
+		count === 1 ? "1 credit" : count + " credits",
 	resetCredits: (count: number) =>
 		count === 1 ? "1 reset credit" : count + " reset credits",
 	usageLine: "Usage under the message box",

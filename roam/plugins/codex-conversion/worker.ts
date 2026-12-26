@@ -337,6 +337,8 @@ export default defineFacet((host, self) => {
 	function setInUse(next: boolean) {
 		if (inUse === next) return;
 		inUse = next;
+		// Without settings there's no next persistentMode.again to hide our toggle.
+		if (!next) persistentMode.changed();
 		ownPersistent(next);
 	}
 	const controls = ["exec", "wait"];
@@ -424,9 +426,13 @@ export default defineFacet((host, self) => {
 							key,
 							tagged,
 							catalogue(input)?.references,
-							// Until the session is known, keep the main agent's prompt steady.
-							mainConversation === undefined ||
-								input.conversationId === mainConversation,
+							// Only a resident bot has introduce_yourself. Its home keeps its name.
+							key === "where" &&
+								(mainConversation === undefined ||
+									input.conversationId === mainConversation) &&
+								!input.agent.tools.some(
+									(tool) => tool.name === "introduce_yourself",
+								),
 						);
 					},
 				})),

@@ -7,7 +7,6 @@ import {
 	editor,
 	type IdOf,
 	int,
-	lit,
 	method,
 	nul,
 	obj,
@@ -191,172 +190,50 @@ export const NoteDetail = obj({
 /** Full saved virtual note (see `NoteDetail`). */
 export type NoteDetail = Static<typeof NoteDetail>;
 
-/** Swarm reference pointing to a post sequence or member name. */
-export const SwarmRefSchema = obj({
-	seq: opt(int({ min: 1 })),
-	member: opt(str()),
-});
+/** Something only the user can settle for the swarm. */
+const SwarmNeedSchema = obj({ id: str(), title: str(), why: opt(str()) });
 
-/** Swarm member status. */
-export const SwarmMemberStatusSchema = oneOf(
-	"working",
-	"waiting",
-	"idle",
-	"blocked",
-	"done",
-	"killed",
-);
+export type SwarmNeed = Static<typeof SwarmNeedSchema>;
 
-/** Swarm member status (see `SwarmMemberStatusSchema`). */
-export type SwarmMemberStatus = Static<typeof SwarmMemberStatusSchema>;
-
-/** Swarm workstream state. */
-export const SwarmWorkstreamStateSchema = oneOf(
-	"queued",
-	"active",
-	"blocked",
-	"review",
-	"done",
-	"failed",
-);
-
-/** Swarm workstream state (see `SwarmWorkstreamStateSchema`). */
-export type SwarmWorkstreamState = Static<typeof SwarmWorkstreamStateSchema>;
-
-/** Swarm attention kind. */
-export const SwarmAttentionKindSchema = oneOf(
-	"decision",
-	"failure",
-	"review",
-	"stuck",
-	"quota",
-	"error",
-	"fyi",
-);
-
-/** Swarm attention kind (see `SwarmAttentionKindSchema`). */
-export type SwarmAttentionKind = Static<typeof SwarmAttentionKindSchema>;
-
-/** Swarm attention severity. */
-export const SwarmAttentionSeveritySchema = oneOf("high", "med", "low");
-
-/** Swarm attention severity (see `SwarmAttentionSeveritySchema`). */
-export type SwarmAttentionSeverity = Static<
-	typeof SwarmAttentionSeveritySchema
->;
-
-/** Swarm member snapshot. */
-export const SwarmSnapshotMemberSchema = obj({
-	conversation: ConversationKey,
-	agentName: str(),
-	name: str(),
-	role: str(),
-	model: opt(str()),
-	task: opt(str()),
-	status: SwarmMemberStatusSchema,
-	activity: opt(str()),
-	joinedAt: int({ min: 0 }),
-	updatedAt: int({ min: 0 }),
-	postCount: int({ min: 0 }),
-	lastPostSeq: union([int({ min: 1 }), nul()]),
-	lastPostAt: union([str(), nul()]),
-});
-
-/** Swarm member snapshot (see `SwarmSnapshotMemberSchema`). */
-export type SwarmSnapshotMember = Static<typeof SwarmSnapshotMemberSchema>;
-
-/** Swarm board post snapshot. */
-export const SwarmSnapshotPostSchema = obj({
-	seq: int({ min: 1 }),
-	messageId: str(),
-	channel: str(),
-	threadId: str(),
-	author: str(),
-	createdAt: str(),
-	text: str(),
-	mentions: arr(str()),
-	all: bool(),
-});
-
-/** Swarm board post snapshot (see `SwarmSnapshotPostSchema`). */
-export type SwarmSnapshotPost = Static<typeof SwarmSnapshotPostSchema>;
-
-/** Swarm mention graph edge. */
-export const SwarmMentionEdgeSchema = obj({
-	from: str(),
-	to: str(),
-	count: int({ min: 1 }),
-	viaAll: bool(),
-});
-
-/** Swarm mention graph edge (see `SwarmMentionEdgeSchema`). */
-export type SwarmMentionEdge = Static<typeof SwarmMentionEdgeSchema>;
-
-/** Swarm overview state. */
-export const SwarmOverviewSchema = obj({
-	goal: opt(obj({ title: str(), line: str() })),
-	phase: opt(
-		obj({ label: str(), index: int({ min: 1 }), total: int({ min: 1 }) }),
-	),
-	headline: opt(str()),
-	threads: arr(
-		obj({
-			id: str(),
-			title: str(),
-			goal: str(),
-			now: opt(str()),
-			workstreams: arr(str()),
-			attention: arr(str()),
-		}),
-	),
-	workstreams: arr(
-		obj({
-			id: str(),
-			title: str(),
-			owners: arr(str()),
-			state: SwarmWorkstreamStateSchema,
-			note: opt(str()),
-			progress: opt(obj({ done: int({ min: 0 }), total: int({ min: 1 }) })),
-			refs: arr(SwarmRefSchema),
-		}),
-	),
-	attention: arr(
-		obj({
-			id: str(),
-			kind: SwarmAttentionKindSchema,
-			severity: SwarmAttentionSeveritySchema,
-			title: str(),
-			why: opt(str()),
-			refs: arr(SwarmRefSchema),
-		}),
-	),
-	milestones: arr(obj({ id: str(), text: str(), refs: arr(SwarmRefSchema) })),
-	risks: arr(obj({ id: str(), text: str(), refs: arr(SwarmRefSchema) })),
-	updatedAt: int({ min: 0 }),
-});
-
-/** Swarm overview state (see `SwarmOverviewSchema`). */
-export type SwarmOverview = Static<typeof SwarmOverviewSchema>;
-
-/** Full immutable snapshot for the Swarm viewer. */
-export const SwarmSnapshotSchema = obj({
+/** A swarm as its pane reads it. `posts` holds those after the asked one, the rest is whole. */
+const SwarmSnapshotSchema = obj({
 	swarm: obj({
-		boardId: str(),
+		/** The thread it started with: goal-wide talk, not a piece of work. */
 		threadId: str(),
 		title: str(),
 		task: str(),
 		active: bool(),
 		startedAt: int({ min: 0 }),
-		endedAt: opt(int({ min: 0 })),
 	}),
-	overview: SwarmOverviewSchema,
-	members: arr(SwarmSnapshotMemberSchema),
-	posts: arr(SwarmSnapshotPostSchema),
-	edges: arr(SwarmMentionEdgeSchema),
+	lead: ConversationKey,
+	members: arr(obj({ conversation: ConversationKey, name: str() })),
+	needs: arr(SwarmNeedSchema),
+	threads: arr(
+		obj({
+			id: str(),
+			channel: str(),
+			title: str(),
+			status: oneOf("open", "completed", "abandoned"),
+		}),
+	),
+	posts: arr(
+		obj({
+			seq: int({ min: 1 }),
+			thread: str(),
+			author: str(),
+			/** The agent's conversation, absent for a person. */
+			by: opt(ConversationKey),
+			/** The agents it speaks to. */
+			to: arr(ConversationKey),
+			createdAt: str(),
+			text: str(),
+		}),
+	),
 });
 
-/** Full immutable snapshot for the Swarm viewer (see `SwarmSnapshotSchema`). */
 export type SwarmSnapshot = Static<typeof SwarmSnapshotSchema>;
+export type SwarmThread = SwarmSnapshot["threads"][number];
+export type SwarmPost = SwarmSnapshot["posts"][number];
 
 const BoardAuthor = obj({
 	name: str(),
@@ -397,7 +274,7 @@ const BoardTarget = union([
 
 /** Worker-served remote for Comms panes. */
 export const CommsSession = commsPlugin.remote("session", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -449,7 +326,7 @@ export const CommsSession = commsPlugin.remote("session", {
 			obj({ deleted: bool() }),
 		),
 		swarmSnapshot: method(
-			obj({ conversation: ConversationKey }),
+			obj({ after: int({ min: 0 }) }),
 			union([SwarmSnapshotSchema, nul()]),
 		),
 		startSwarm: method(
@@ -458,19 +335,9 @@ export const CommsSession = commsPlugin.remote("session", {
 				title: str({ min: 1, max: 120 }),
 				task: str({ min: 1, max: 4000 }),
 			}),
-			SwarmSnapshotSchema,
+			nul(),
 		),
-		stopSwarm: method(
-			obj({ conversation: ConversationKey }),
-			obj({ stopped: bool() }),
-		),
-		postBoard: method(
-			obj({
-				conversation: ConversationKey,
-				text: str({ min: 1, max: 65_536 }),
-			}),
-			obj({ seq: int({ min: 1 }), messageId: str() }),
-		),
+		stopSwarm: method(obj({}), nul()),
 	},
 	ticks: {
 		configure: { gives: ["changeBoardStatus"] },
@@ -493,15 +360,9 @@ export const CommsSession = commsPlugin.remote("session", {
 				"deleteNote",
 				"startSwarm",
 				"stopSwarm",
-				"postBoard",
 				"followBoard",
 				"publishBoard",
 			],
 		},
 	},
 });
-
-/** Validated result for a board post from UI. */
-export const BoardPostResult = obj({ seq: int({ min: 1 }), messageId: str() });
-/** Lit helper export for consumers checking swarm stop result. */
-export const StoppedResult = obj({ stopped: union([lit(true), lit(false)]) });

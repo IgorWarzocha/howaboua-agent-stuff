@@ -7,9 +7,10 @@ import {
 	LiveDoc,
 	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
+import type { ChatAgent } from "../agent.ts";
 import type { Callable, Tag } from "../contract.ts";
 import type { HubCalls } from "../hub.ts";
-import { entriesAfter, exchangeBefore } from "./pages.ts";
+import { answersElsewhere, entriesAfter, exchangeBefore } from "./pages.ts";
 import { namesIn } from "../tool-copy.ts";
 import { lineOf, type Spoken, spoken } from "./spoken.ts";
 
@@ -19,10 +20,12 @@ export function listen(
 	conversation: Conversation,
 	commit: <T>(read: (tx: Tx) => Promise<T>, context: Context) => Promise<T>,
 	hub: HubCalls,
+	present: () => ChatAgent | undefined,
 	report: (error: unknown) => void,
 	context: Context,
 ) {
 	let upTo: number | undefined;
+	let elsewhere = false;
 	let looking = Promise.resolve();
 	let again = false;
 
@@ -35,7 +38,9 @@ export function listen(
 			undefined,
 			context,
 		);
-		const last = spoken(items.toReversed()).findLast(({ person }) => person);
+		const last = spoken(items.toReversed(), present()).lines.findLast(
+			({ person }) => person,
+		);
 		return last ? last.entry - 1 : ((items[0]?.id as number) ?? 0);
 	}
 
@@ -64,7 +69,12 @@ export function listen(
 					: []),
 			];
 			if (!targets.length) continue;
-			const around = await exchangeBefore(conversation, entry, context);
+			const around = await exchangeBefore(
+				conversation,
+				entry,
+				present(),
+				context,
+			);
 			for (const target of targets)
 				tags.push({ ...target, entry, who, ...around });
 		}
@@ -73,18 +83,31 @@ export function listen(
 
 	async function look() {
 		const { guests, follows } = await hub.here(context);
-		upTo ??= await start(follows.map(({ seen }) => seen));
+		if (upTo === undefined) {
+			const from = await start(follows.map(({ seen }) => seen));
+			elsewhere = await answersElsewhere(
+				conversation,
+				from,
+				present(),
+				context,
+			);
+			upTo = from;
+		}
 		const settled = await commit(
 			async (tx) => !(await tx.doc(LiveDoc, conversation.id)).run,
 			context,
 		);
 		const entries = await entriesAfter(conversation, upTo, context);
-		const heard = spoken(entries);
-		const tags = await tagsIn(heard, guests);
+		const heard = spoken(entries, present(), elsewhere);
+		const tags = await tagsIn(heard.lines, guests);
 		if (tags.length || follows.length)
-			await hub.heard({ lines: heard.map(lineOf), tags, settled }, context);
+			await hub.heard(
+				{ lines: heard.lines.map(lineOf), tags, settled },
+				context,
+			);
 		// Only now: after an error the same lines are read again.
 		upTo = (entries.at(-1)?.id as number | undefined) ?? upTo;
+		elsewhere = heard.elsewhere;
 	}
 
 	function changed() {
@@ -116,7 +139,8 @@ export function listen(
 				| undefined;
 			const ended = running && !live?.run;
 			running = !!live?.run;
-			if (ended || spoken(fresh).some(({ own }) => !own)) changed();
+			if (ended || spoken(fresh, present()).lines.some(({ own }) => !own))
+				changed();
 		};
 		watch.start(async (call) => {
 			if (call.kind === "value") frame(call.value);

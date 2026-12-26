@@ -28,6 +28,7 @@
     "bot",
     "chat",
     "server",
+    "shared",
     "skills",
     "ui",
     "CHANGELOG.md"
@@ -48,12 +49,14 @@
     "@earendil-works/elanor-markdown": "0.3.1"
   },
   "scripts": {
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
     "format": "oxfmt --write '**/*.{mjs,ts,tsx,json,css}'",
     "format:check": "oxfmt --check '**/*.{mjs,ts,tsx,json,css}'",
     "lint": "node ../../../scripts/lint-paired-package.mjs",
     "typecheck": "tsrs --noEmit --fast",
     "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
-    "check": "bun run lint && bun run typecheck && bun run check:plugin",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
+    "prepack": "bun run sync:shared",
     "pack:dry": "bun pm pack --dry-run"
   },
   "publishConfig": {

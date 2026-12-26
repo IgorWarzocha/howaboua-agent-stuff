@@ -16,7 +16,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Line, May, Reach, type Tag } from "../contract.ts";
-import { AGENT, cut, namesIn } from "../tool-copy.ts";
+import { AGENT, cut } from "../tool-copy.ts";
 
 const MAX_LINES = 60;
 const MAX_TEXT = 6_000;
@@ -286,6 +286,7 @@ export function say(
 		seen: number;
 		request: string;
 		text: string;
+		/** It calls the chat's agent. */
 		wake: boolean;
 	},
 ) {
@@ -309,8 +310,7 @@ export function say(
 			};
 	if (!old) state.follows.push(row);
 	else if (old !== row) Object.assign(old, row);
-	const wakes =
-		talks(state, guest) && (wake || row.wanted || namesIn(text, AGENT));
+	const wakes = talks(state, guest) && (wake || row.wanted);
 	if (old) {
 		old.wanted = false;
 		// What the agent says from now on is a reply, so the guest hears it.

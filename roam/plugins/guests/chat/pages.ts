@@ -4,6 +4,7 @@ import type {
 	EntryId,
 	EntryRecord,
 } from "@earendil-works/pi-roam/v1/worker";
+import type { ChatAgent } from "../agent.ts";
 import type { Line } from "../contract.ts";
 import { cut } from "../tool-copy.ts";
 import { lineOf, spoken } from "./spoken.ts";
@@ -36,11 +37,55 @@ export async function entriesAfter(
 	return found;
 }
 
+/** Whether the agent's last turn up to an entry answers somewhere else. */
+export async function answersElsewhere(
+	conversation: Conversation,
+	upTo: number | undefined,
+	agent: ChatAgent | undefined,
+	context: Context,
+) {
+	if (!agent?.outside) return false;
+	const entries: EntryRecord[] = [];
+	let cursor;
+	for (let scans = 0; scans < MAX_SCANS; scans++) {
+		const page = await conversation.entries(
+			{
+				...(upTo === undefined ? {} : { maxEntryId: upTo as EntryId }),
+				order: "descending",
+			},
+			SCAN,
+			cursor,
+			context,
+		);
+		entries.unshift(...page.items.toReversed());
+		cursor = page.next;
+		const { elsewhere } = spoken(entries, agent, false);
+		// The same either way: what started the turn is among them.
+		if (
+			cursor === undefined ||
+			elsewhere === spoken(entries, agent, true).elsewhere
+		)
+			return elsewhere;
+	}
+	return false;
+}
+
+/** What was surely said here. Where the entries start in the middle of a turn, its answers may belong somewhere else. */
+function surely(entries: readonly EntryRecord[], agent: ChatAgent | undefined) {
+	const { lines } = spoken(entries, agent);
+	if (!agent?.outside) return lines;
+	const sure = new Set(
+		spoken(entries, agent, true).lines.map(({ entry }) => entry),
+	);
+	return lines.slice(lines.findLastIndex(({ entry }) => !sure.has(entry)) + 1);
+}
+
 /** The last things said before an entry, until `enough`. */
 async function linesBefore(
 	conversation: Conversation,
 	before: number | undefined,
 	enough: (lines: readonly Line[]) => boolean,
+	agent: ChatAgent | undefined,
 	context: Context,
 ) {
 	const entries: EntryRecord[] = [];
@@ -59,16 +104,18 @@ async function linesBefore(
 		);
 		entries.unshift(...page.items.toReversed());
 		cursor = page.next;
-		const lines = spoken(entries).map(lineOf);
-		if (cursor === undefined || enough(lines))
-			return { lines, more: cursor !== undefined };
+		if (cursor === undefined)
+			return { lines: spoken(entries, agent).lines.map(lineOf), more: false };
+		const lines = surely(entries, agent).map(lineOf);
+		if (enough(lines)) return { lines, more: true };
 	}
-	return { lines: spoken(entries).map(lineOf), more: true };
+	return { lines: surely(entries, agent).map(lineOf), more: true };
 }
 
 export async function page(
 	conversation: Conversation,
 	before: number | undefined,
+	agent: ChatAgent | undefined,
 	context: Context,
 ) {
 	if (before !== undefined && before <= 1) return { lines: [], older: null };
@@ -76,6 +123,7 @@ export async function page(
 		conversation,
 		before,
 		(found) => found.length > PAGE_LINES,
+		agent,
 		context,
 	);
 	const kept: Line[] = [];
@@ -101,6 +149,7 @@ export async function page(
 export async function exchangeBefore(
 	conversation: Conversation,
 	entry: number,
+	agent: ChatAgent | undefined,
 	context: Context,
 ) {
 	if (entry <= 1) return { before: [], older: null };
@@ -108,6 +157,7 @@ export async function exchangeBefore(
 		conversation,
 		entry,
 		(found) => found.length > 2,
+		agent,
 		context,
 	);
 	const before = lines

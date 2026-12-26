@@ -100,7 +100,12 @@ export function QuotaSettings({
 					label={t("usageLine")}
 					description={t("usageLineLine")}
 					checked={line}
-					onChange={(next) => void action.run((ctx) => setLine(next, ctx))}
+					{...(action.pending
+						? {}
+						: {
+								onChange: (next) =>
+									void action.run((ctx) => setLine(next, ctx)),
+							})}
 				/>
 				<SwitchRow
 					label={t("autoRedeem")}

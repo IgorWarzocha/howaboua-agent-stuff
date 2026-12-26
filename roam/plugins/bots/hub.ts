@@ -34,6 +34,10 @@ const over = (call: Call) => ({
 		call(async (ctx) => (await ctx.get(Hub, {})).people({}, ctx), context),
 	read: (from: { chat?: string; before?: number }, context: Context) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).read(from, ctx), context),
+	pet: (
+		part: { data: string; first: boolean; last: boolean },
+		context: Context,
+	) => call(async (ctx) => (await ctx.get(Hub, {})).pet(part, ctx), context),
 	jobs: (context: Context) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).jobs({}, ctx), context),
 	takeJob: (job: { title: string; note: string }, context: Context) =>

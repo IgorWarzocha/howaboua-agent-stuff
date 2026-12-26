@@ -15,7 +15,7 @@ Type `@` and pick a guest, next to Pi and the people.
 - It's woken where it lives, reads your message with the exchange just before it, and answers in the chat under its own name.
 - From then on it **reads along** and hears each thing once. While it hasn't come to read yet, more news waits with the rest and wakes it no second time.
 - It can call in Pi with `@Pi` and other agents by name. They can do the same with it.
-- Under the message box you see who reads along, who was called and who can't be reached. **✕** sends a guest away.
+- Who reads along shows as a face in the message box. It fades in and out once the guest was called, and has a red dot if it can't be reached. Click it to send the guest away.
 
 A guest can also start chats, look through the ones it has access to and answer questions that wait in your **Inbox**.
 

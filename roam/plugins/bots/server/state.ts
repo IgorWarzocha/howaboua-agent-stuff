@@ -12,13 +12,7 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { Idea, Job, Line, MAY, May, type Tag } from "../contract.ts";
-import {
-	AGENT,
-	cut,
-	isNothing,
-	namesIn,
-	wake as wakeText,
-} from "../tool-copy.ts";
+import { AGENT, cut, isNothing, wake as wakeText } from "../tool-copy.ts";
 
 const MAX_LINES = 60;
 const MAX_TEXT = 6_000;
@@ -190,15 +184,25 @@ export function heard(
 	for (const row of state.follows) {
 		if (row.chat !== chat || !row.on) continue;
 		const fresh = lines.filter(({ entry }) => entry > row.seen);
+		const ended = row.running && settled;
 		row.seen = Math.max(row.seen, ...lines.map(({ entry }) => entry));
 		row.lines = [
 			...row.lines,
 			...fresh
 				.filter(({ bot }) => bot !== row.bot)
-				.map((line) => ({ ...line, text: cut(line.text, MAX_TEXT) })),
+				.map(({ since, ...line }) => ({
+					...line,
+					text: cut(line.text, MAX_TEXT),
+					// Named in it, so it gets its turn whatever it was told directly.
+					...(since === undefined ||
+					allowed.some((tag) => tag.bot === row.bot && tag.entry === line.entry)
+						? {}
+						: { since }),
+				})),
 		].slice(-MAX_LINES);
 		row.running = !settled;
-		if (settled && fresh.length) {
+		// A turn may end without a word here, and what others said meanwhile still counts.
+		if (settled && (fresh.length || ended)) {
 			const hears = talks(state, row.bot);
 			// What agents say is still there to read, but only where both sides talk to agents does it bring a turn.
 			const news = row.lines.filter((line) =>
@@ -206,7 +210,8 @@ export function heard(
 					? hears && talks(state, line.own ? chat : line.bot)
 					: true,
 			);
-			if (news.some(({ own }) => !own || !row.asked)) row.due = true;
+			if (news.some(({ own }) => !own || (fresh.length && !row.asked)))
+				row.due = true;
 			row.asked = false;
 		}
 		if (!row.lines.length) row.due = false;
@@ -256,7 +261,18 @@ function hand(state: State) {
 export function answered(
 	state: State,
 	bot: SessionId,
-	{ request, text, failed }: { request: string; text: string; failed: boolean },
+	{
+		request,
+		text,
+		failed,
+		calls,
+	}: {
+		request: string;
+		text: string;
+		failed: boolean;
+		/** It calls the chat's agent. */
+		calls: boolean;
+	},
 ) {
 	const work = state.work.find((item) => item.request === request);
 	if (!work || work.bot !== bot) return;
@@ -264,7 +280,7 @@ export function answered(
 	const row = find(state, bot, work.chat);
 	if (row) row.failed = failed;
 	if (row && !failed && text.trim() && !isNothing(text)) {
-		const wake = talks(state, bot) && (row.wanted || namesIn(text, AGENT));
+		const wake = talks(state, bot) && (row.wanted || calls);
 		row.wanted = false;
 		// What the agent says from now on is a reply, so the bot hears it.
 		if (wake) row.asked = false;

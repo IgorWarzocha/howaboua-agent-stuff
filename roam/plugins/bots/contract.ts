@@ -1,6 +1,7 @@
 import {
 	arr,
 	bool,
+	bytes,
 	editor,
 	int,
 	method,
@@ -29,7 +30,7 @@ export const BotName = str({ max: 32, pattern: "^[^\\s@]*$" });
 /** What it is good for, for whoever wonders whom to tag. */
 export const About = str({ max: 80 });
 export const Why = str({ min: 1, max: 1_000 });
-/** A small picture as a data URL, empty for none. */
+/** A small picture as a data URL, or which animated one (`pet.ts`). Empty for none. */
 export const Face = str({ max: 40_000 });
 export const FACE_SIZE = 96;
 
@@ -164,6 +165,8 @@ export const Line = obj({
 	bot: opt(SessionId),
 	/** The chat's own agent said it, which ends an exchange. */
 	own: opt(bool()),
+	/** When it began to wind up before that answer, in ms. */
+	since: opt(int()),
 });
 export type Line = Static<typeof Line>;
 
@@ -189,6 +192,8 @@ export type ChatNews = {
 	by?: string;
 	before?: Line[];
 	lines: Line[];
+	/** The chat's agent had just written the bot the same itself, so no turn began with it. */
+	aside?: boolean;
 };
 export const FromChat = botsPlugin.entry<ChatNews>("from-chat");
 
@@ -306,6 +311,8 @@ export const BotReaction = botsPlugin.entry<{
 export const BotPost = botsPlugin.entry<{
 	bot: SessionId;
 	text: string;
+	/** It didn't call the chat's agent, so no turn began with it. */
+	aside?: boolean;
 }>("post");
 
 export const People = obj({
@@ -319,7 +326,7 @@ export const People = obj({
 
 /** The server, for a session's own worker: as a chat that bots follow, and as a bot. */
 export const Hub = botsPlugin.remote("hub", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
@@ -346,6 +353,8 @@ export const Hub = botsPlugin.remote("hub", {
 		read: method(obj({ chat: opt(str()), before: opt(int()) }), str()),
 		leave: method(obj({ chat: str() }), nul()),
 		suggest: method(obj({ name: BotName, about: About, why: Why }), nul()),
+		/** Its animated picture, in parts. The last one answers what its picture is then. */
+		pet: method(obj({ data: str(), first: bool(), last: bool() }), str()),
 		jobs: method(obj({}), arr(Job)),
 		takeJob: method(obj({ title: str(), note: str() }), Job),
 		/** Answers the job as it was before. */
@@ -370,13 +379,17 @@ export const Hub = botsPlugin.remote("hub", {
 
 /** Every job of the bots the person on the page may write to. */
 export const JobsPage = botsPlugin.remote("jobs", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	/** `free`: bots that may work on their own ideas now. */
 	state: { jobs: arr(Job), bots: arr(Bot), free: arr(SessionId) },
-	methods: { cancel: method(obj({ id: str() }), nul()) },
+	methods: {
+		cancel: method(obj({ id: str() }), nul()),
+		/** The bot draws itself an animated picture. */
+		draw: method(obj({ bot: SessionId }), nul()),
+	},
 });
 
 export const Post = obj({
@@ -399,7 +412,7 @@ export const Turn = obj({
 
 /** The server's way into a bot's chat and those it follows. */
 export const ChatWorker = botsPlugin.remote("chat-worker", {
-	version: 1,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -411,12 +424,14 @@ export const ChatWorker = botsPlugin.remote("chat-worker", {
 		),
 		/** Says something as a bot. */
 		post: method(Post, nul()),
+		/** What the chat's own agent is called there. Empty: only Pi. */
+		agent: method(obj({}), str()),
 		/** What the bot runs on, for one it suggested. */
 		model: method(obj({}), nullable(ModelChoice)),
 		/** When the bot's folder changed, in ms, and how far back that is known. */
 		folder: method(obj({}), obj({ times: arr(int()), known: int() })),
-		/** Puts something in front of the bot that lives here. */
-		turn: method(Turn, nul()),
+		/** Puts something in front of the bot that lives here, unless it is busy. `known`: it had just been told by the chat's agent. */
+		turn: method(Turn, oneOf("started", "busy", "known")),
 		/** The same without a turn. It reads it with its next one. */
 		tell: method(Turn, nul()),
 	},
@@ -424,11 +439,15 @@ export const ChatWorker = botsPlugin.remote("chat-worker", {
 
 /** The bots the person on the page may tag. */
 export const Taggable = botsPlugin.remote("taggable", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { bots: arr(FacedBot) },
+	methods: {
+		/** An animated bot's sheet, by its name. */
+		pet: method(obj({ name: str() }), bytes()),
+	},
 });
 
 /** Held by a page while its person is looking at that chat. */

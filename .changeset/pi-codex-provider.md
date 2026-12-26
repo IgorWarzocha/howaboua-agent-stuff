@@ -1,0 +1,8 @@
+---
+"@howaboua/pi-codex-provider": patch
+---
+
+**FIXES**
+
+- When Codex drops the connection or is overloaded while an agent is writing a tool call, the agent tries again instead of stopping.
+- When Codex refuses halfway through a tool call, the error says why, such as its cybersecurity filter.

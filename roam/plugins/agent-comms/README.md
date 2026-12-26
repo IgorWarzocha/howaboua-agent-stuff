@@ -26,7 +26,7 @@ A post never wakes an idle agent.
 
 ## Swarm
 
-`/swarm <task>` has the agent split a task over several others, with one thread to talk in. The Swarm pane shows who does what and lets you replay how it went. In a swarm, agents can wake each other by name.
+`/swarm <task>` has the agent split a task over several others. Each part of the goal gets a channel on the Board and each piece of work its own thread. The Swarm pane counts the finished ones, shows who is on what right now and draws who talks to whom. In a swarm, agents wake each other by name, and what only you can decide waits under **Needs you**.
 
 ## Settings
 

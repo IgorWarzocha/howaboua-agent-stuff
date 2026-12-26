@@ -17,6 +17,7 @@ import {
 	hook,
 	LiveDoc,
 	type Model,
+	type SubmissionId,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	type HarnessTool,
@@ -25,7 +26,11 @@ import {
 	SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { PersistentContract } from "./contract.ts";
-import { persistentDoc, persistentMessages } from "./context.ts";
+import {
+	agentRequestedPersistent,
+	persistentDoc,
+	persistentMessages,
+} from "./context.ts";
 import { persistentSleep } from "./sleep.ts";
 
 type Host = Parameters<Parameters<typeof defineFacet>[0]>[0];
@@ -52,10 +57,17 @@ export function createPersistent(
 	let main: ConversationKey | undefined;
 	let choice: ModelChoice | null = null;
 	let selected = false;
+	let requested = false;
+	let checkedInput: SubmissionId | undefined;
 	const listeners = new Set<() => void>();
 	const refreshes = new Set<() => void>();
 	const offered = () => !!choice && offers(choice);
-	const active = () => selected && offered();
+	const active = () => (selected || requested) && offered();
+	function setRequested(enabled: boolean) {
+		if (requested === enabled) return;
+		requested = enabled;
+		changed();
+	}
 	function changed() {
 		// Each call can add its replacement, so walk what is there now.
 		for (const listener of [...listeners]) listener();
@@ -64,6 +76,10 @@ export function createPersistent(
 	contribute(host, id + "-watch", (part) => {
 		part.on(part.registry(SessionSettings), ({ value }) => {
 			const known = value?.known && !value.ended ? value : undefined;
+			if (main !== known?.main) {
+				requested = false;
+				checkedInput = undefined;
+			}
 			main = known?.main;
 			choice = known
 				? (known.conversations.get(known.main)?.model ?? known.model)
@@ -73,6 +89,8 @@ export function createPersistent(
 		part.on(part.registry(SessionHarness), async ({ value }, ctx) => {
 			open = value;
 			selected = false;
+			requested = false;
+			checkedInput = undefined;
 			const state = await value?.durable.snapshot(Doc, ctx);
 			if (open === value) {
 				selected = state?.enabled ?? false;
@@ -153,8 +171,30 @@ export function createPersistent(
 						async beforeRequest({ messages }, api, ctx) {
 							if (!inUse() || !open || !main) return;
 							if (api.conversationId !== conversationId(main)) return;
+							if (!selected && !requested) {
+								const { durable } = open;
+								const live = await api.snapshot(
+									LiveDoc,
+									api.conversationId,
+									ctx,
+								);
+								const inputs = live?.run?.inputs;
+								const latest = inputs?.at(-1);
+								// A steer can join the run between requests. Don't reread
+								// large inputs after every tool call.
+								if (inputs && latest !== checkedInput) {
+									setRequested(
+										await durable.commit(
+											(tx) => agentRequestedPersistent(tx, inputs),
+											ctx,
+										),
+									);
+									checkedInput = latest;
+								}
+							}
 							if (
 								!selected &&
+								!requested &&
 								!messages.some(
 									(m) =>
 										m.role === "system" &&
@@ -174,7 +214,12 @@ export function createPersistent(
 								messages,
 								!!ref &&
 									runs(agent, api.models.getModel(ref.provider, ref.modelId)),
+								requested,
 							);
+						},
+						onRunEnd(_end, api) {
+							if (main && api.conversationId === conversationId(main))
+								setRequested(false);
 						},
 					}),
 				],
