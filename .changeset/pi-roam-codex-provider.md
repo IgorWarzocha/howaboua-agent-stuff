@@ -5,6 +5,7 @@
 **FEATURES**
 
 - Other Roam plugins can read and switch Persistent mode when the Codex provider offers it.
+- Other plugins can turn Fast on or off for one Codex conversation or have it follow the provider again. Other chats keep their settings.
 
 **FIXES**
 

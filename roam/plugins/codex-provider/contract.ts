@@ -9,13 +9,17 @@ import {
 	nullable,
 	obj,
 	oneOf,
+	Session,
+	SessionId,
 	type Static,
 	str,
 	union,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
+	ModelId,
 	ModelProvider,
 	ProviderId,
 } from "@earendil-works/pi-roam/v1/providers";
@@ -233,3 +237,42 @@ export type OpenAIResponsesId = IdOf<typeof OpenAIResponsesKind>;
 
 /** A Howaboua Codex provider thing's id schema. */
 export const OpenAIResponsesId = str<OpenAIResponsesId>();
+
+const FastOverride = oneOf("inherit", "off", "priority");
+export type FastOverride = Static<typeof FastOverride>;
+
+/** The next Codex generation, not a receipt for a request already sent. */
+export const FastMode = openaiResponsesPlugin.remote("fast", {
+	version: 1,
+	params: {
+		session: SessionId,
+		conversation: ConversationKey,
+		provider: OpenAIResponsesId,
+		model: ModelId,
+	},
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({ inherited: nullable(FastTier) }),
+	state: {},
+	methods: {
+		inspect: method(
+			obj({}),
+			union([
+				oneOf("pending", "stale", "unsupported"),
+				obj({
+					choice: FastOverride,
+					inherited: FastTier,
+					effective: FastTier,
+					busy: bool(),
+				}),
+			]),
+		),
+		select: method(
+			obj({ choice: FastOverride, expectedInherited: FastTier }),
+			oneOf("saved", "busy", "pending", "stale", "unsupported"),
+		),
+	},
+	ticks: {
+		read: { gives: ["inspect"] },
+		configure: { gives: ["read", "select"] },
+	},
+});

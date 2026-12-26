@@ -645,6 +645,25 @@ Both `@howaboua/pi-roam-codex-conversion/contract` and `@howaboua/pi-roam-codex-
 
 `hidden` is no offer, including while loading. `paused` is a saved selection that isn't active. With Send, `select({ enabled }, ctx)` can turn a paused selection off. It returns `false` for a busy or no longer current main, or when enabling isn't offered. The choice follows the session's main conversation. It doesn't set the thinking level.
 
+### Fast in one conversation
+
+Hold `FastMode` from `@howaboua/pi-roam-codex-provider/contract` as the person making the choice. Use the provider thing ID and exact model of the current main conversation. The session's agent needs Use on that provider. Reading requires session Read and provider Edit. Writing also requires session Configure. Priority can use more quota.
+
+```ts
+const fast = await ctx.get(FastMode, { session, conversation, provider, model });
+const status = await fast.inspect?.({}, ctx);
+if (typeof status === "object" && !status.busy && fast.select) {
+	return fast.select(
+		{ choice: "priority", expectedInherited: status.inherited },
+		ctx,
+	);
+}
+```
+
+`choice` is `inherit` (the provider's current family setting), `off` (no forced tier) or `priority`. `inherited` and `effective` use the provider's model fallback. They describe the next generation, not a request already sent. `pending` means the worker hasn't applied the model yet, `stale` means the target or expected default changed, and `unsupported` means no eligible Codex subscription model. `select` returns `saved` on success or `busy` during a turn. Nothing is queued.
+
+The override stays with this conversation and provider/model pair. A fork starts at `inherit`. API sign-ins, custom routes, cache refreshes and compaction keep their existing settings.
+
 ### Voice tools
 
 They run in the session's worker, without asking the agent. OpenAI Realtime, Grok and Gemini calls can use them. Codex Live and GPT Live take no functions.

@@ -185,24 +185,24 @@ export function applyCodexBody(
 	requestOptions?: {
 		readonly applyVerbosity: boolean;
 		readonly verbosity: CodexVerbosity;
-		readonly serviceTier: "priority" | "ultrafast" | undefined;
+		readonly serviceTier: FastTier | undefined;
 		readonly applyRelationship: boolean;
 		readonly responsesLite: boolean;
 	},
 ): unknown {
 	if (!isObject(payload)) return payload;
 	let next: Record<string, unknown> = payload;
+	const tier = requestOptions?.serviceTier;
+	if (tier === "off") {
+		const { service_tier: _tier, ...rest } = next;
+		next = rest;
+	} else if (tier) next = { ...next, service_tier: tier };
 	if (requestOptions?.applyVerbosity) {
 		const text = isObject(next["text"]) ? next["text"] : {};
 		next = {
 			...next,
-			...(requestOptions.serviceTier
-				? { service_tier: requestOptions.serviceTier }
-				: {}),
 			text: { ...text, verbosity: requestOptions.verbosity },
 		};
-	} else if (requestOptions?.serviceTier) {
-		next = { ...next, service_tier: requestOptions.serviceTier };
 	}
 	if (requestOptions?.responsesLite && isResponsesLiteCompatibleBody(next))
 		next = applyResponsesLiteRequest(next);
