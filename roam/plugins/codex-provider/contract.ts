@@ -22,9 +22,11 @@ import {
 import { CacheDiagnostics } from "./diagnostics/contract.ts";
 import { ResetSettings, QuotaSummary } from "./quota/contract.ts";
 import { messages } from "./messages.ts";
+import { persistent } from "./persistent/contract.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
+export const PersistentMode = persistent.Mode;
 
 /** Operating mode for Howaboua Codex. */
 export const ResponsesMode = oneOf("codex", "direct");
@@ -65,10 +67,8 @@ export const FastModeConfig = obj({
 /** Per-family fast mode configuration (see `FastModeConfig`). */
 export type FastModeConfig = Static<typeof FastModeConfig>;
 
-const FastChoice = obj({
-	family: oneOf("astra", "sol", "terra", "luna", "other"),
-	tier: FastTier,
-});
+const FastFamily = oneOf("astra", "sol", "terra", "luna", "other");
+const FastChoice = obj({ family: FastFamily, tier: FastTier });
 const target = { provider: str(), model: str() };
 const Rules = arr(obj({ ...target, enabled: bool() }));
 const routeFields = {
@@ -231,3 +231,40 @@ export type OpenAIResponsesId = IdOf<typeof OpenAIResponsesKind>;
 
 /** A Howaboua Codex provider thing's id schema. */
 export const OpenAIResponsesId = str<OpenAIResponsesId>();
+
+const fastTarget = { provider: OpenAIResponsesId, family: FastFamily };
+export const FastRules = arr(obj({ ...fastTarget, tier: FastTier }));
+export type FastRules = Static<typeof FastRules>;
+/** A null tier removes the rule, leaving this family on the account default. */
+export const FastChange = obj({ ...fastTarget, tier: nullable(FastTier) });
+export type FastChange = Static<typeof FastChange>;
+
+/** The nearest policy applies as a whole, across the session's conversations. */
+export const FastModeKind = openaiResponsesPlugin.thing("fast-mode", {
+	version: 1,
+	make: { atLeast: editor, for: "people" },
+	override: true,
+	input: obj({ rules: FastRules }),
+	seed: { name: "Codex Fast mode", input: { rules: [] } },
+	state: { rules: FastRules },
+	methods: { setFast: method(FastChange, FastRules) },
+	ticks: {
+		read: {
+			label: messages.message("tickRead"),
+			atLeast: viewer,
+			gives: ["rules"],
+		},
+		use: {
+			label: messages.message("tickUse"),
+			for: "agents",
+			atLeast: viewer,
+			gives: ["read"],
+		},
+		edit: {
+			label: messages.message("tickEdit"),
+			for: "people",
+			atLeast: editor,
+			gives: ["read", "setFast"],
+		},
+	},
+});

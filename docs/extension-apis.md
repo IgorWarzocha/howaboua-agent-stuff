@@ -639,6 +639,26 @@ Roam plugins find each other through registries: one plugin declares a named lis
 
 `VoiceRing` and the last three have no npm export. Declare the same registry in your plugin: same plugin id, name and version. Contribute from the session worker, and don't list our plugin under `requires`.
 
+### Persistent
+
+Both `@howaboua/pi-roam-codex-conversion/contract` and `@howaboua/pi-roam-codex-provider/contract` export their own `PersistentMode`. Hold it on the session worker as the caller, with `{ session, conversation }`. Follow `status` with Read. Use the one offering `on` or `off`: PCC when it owns Persistent, otherwise the Codex provider on a supported model.
+
+`hidden` is no offer, including while loading. `paused` is a saved selection that isn't active. With Send, `select({ enabled }, ctx)` can turn a paused selection off. It returns `false` for a busy or no longer current main, or when enabling isn't offered. The choice follows the session's main conversation. It doesn't set the thinking level.
+
+### Codex Fast mode
+
+`@howaboua/pi-roam-codex-provider/contract` exports `FastModeKind`. Read `rules` from the nearest visible Thing. For a session-only change, use the Thing **in that session**. If it has none, make one with `{ rules }` copied from the inherited Thing, as **Override here** does. Editing the inherited Thing would change it for other sessions too.
+
+```ts
+const policy = await ctx.get(FastModeKind.contract, { workspace: session, thing });
+const edit = withTicks(policy, "edit");
+if (edit) await edit.setFast({ provider, family: "astra", tier: "priority" }, ctx);
+```
+
+Call as the person editing the policy. Each rule needs Edit on the matching Howaboua Codex subscription (`provider` is its Thing ID). `setFast` changes one family and returns the saved rules. Use `off`, `priority` or `ultrafast`. Send `null` to remove a rule, even for an account that’s gone. Missing rules follow the account, not a second policy. GPT-6.3 Astra uses Priority for Ultrafast.
+
+The session worker needs Use on both Things. Each generation reads the current choice before preparing its request. A change can affect the next request in the same turn, never one already sent. API and custom routes, cache refreshes and compaction keep their existing settings.
+
 ### Voice tools
 
 They run in the session's worker, without asking the agent. OpenAI Realtime, Grok and Gemini calls can use them. Codex Live and GPT Live take no functions.

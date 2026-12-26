@@ -62,8 +62,9 @@ function findHeaderKey(
 export function resolveFastModeServiceTier(
 	fast: FastModeConfig,
 	modelId: string | undefined,
+	override?: FastTier,
 ): "priority" | "ultrafast" | undefined {
-	const value: FastTier = fast[resolveCodexModelFamily(modelId) ?? "other"];
+	const value = override ?? fast[resolveCodexModelFamily(modelId) ?? "other"];
 	if (value === "off") return undefined;
 	if (value === "ultrafast")
 		return supportsUltrafastModel(modelId) ? "ultrafast" : "priority";
@@ -185,24 +186,24 @@ export function applyCodexBody(
 	requestOptions?: {
 		readonly applyVerbosity: boolean;
 		readonly verbosity: CodexVerbosity;
-		readonly serviceTier: "priority" | "ultrafast" | undefined;
+		readonly serviceTier: FastTier | undefined;
 		readonly applyRelationship: boolean;
 		readonly responsesLite: boolean;
 	},
 ): unknown {
 	if (!isObject(payload)) return payload;
 	let next: Record<string, unknown> = payload;
+	const tier = requestOptions?.serviceTier;
+	if (tier === "off") {
+		const { service_tier: _tier, ...rest } = next;
+		next = rest;
+	} else if (tier) next = { ...next, service_tier: tier };
 	if (requestOptions?.applyVerbosity) {
 		const text = isObject(next["text"]) ? next["text"] : {};
 		next = {
 			...next,
-			...(requestOptions.serviceTier
-				? { service_tier: requestOptions.serviceTier }
-				: {}),
 			text: { ...text, verbosity: requestOptions.verbosity },
 		};
-	} else if (requestOptions?.serviceTier) {
-		next = { ...next, service_tier: requestOptions.serviceTier };
 	}
 	if (requestOptions?.responsesLite && isResponsesLiteCompatibleBody(next))
 		next = applyResponsesLiteRequest(next);

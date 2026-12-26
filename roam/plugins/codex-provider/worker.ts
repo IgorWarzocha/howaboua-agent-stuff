@@ -9,6 +9,7 @@ import {
 	contribute,
 	defineFacet,
 	type Provider,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -29,6 +30,7 @@ import {
 	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
+	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
 	recordingInput,
@@ -52,9 +54,15 @@ import {
 import type {
 	CodexVerbosity,
 	FastModeConfig,
+	FastRules,
 	VerbosityScope,
 } from "./contract.ts";
-import { OpenAIResponsesKind, type ResponsesMode } from "./contract.ts";
+import {
+	FastModeKind,
+	OpenAIResponsesKind,
+	type ResponsesMode,
+} from "./contract.ts";
+import { resolveCodexModelFamily } from "./shared/fast-mode.ts";
 import { deferCellAudio, projectToolAudio } from "./responses/tool-audio.ts";
 import { createDiagnostics } from "./diagnostics/worker.ts";
 import type { CacheDiagnostics } from "./diagnostics/contract.ts";
@@ -194,6 +202,12 @@ export default defineFacet((host, self) => {
 	};
 
 	const { isCodex } = installPersistent(host, self);
+	let fastRules: () => FastRules = () => [];
+	thingHarness(self, FastModeKind, (things) => {
+		const use = withTicks(things.at(-1)?.ref, "use");
+		fastRules = () => use?.rules.value ?? [];
+		return {};
+	});
 	let harnessNow: () => OpenHarness | undefined = () => undefined;
 	const checkpoints = codexCheckpoints({
 		isCodex,
@@ -360,8 +374,24 @@ export default defineFacet((host, self) => {
 							: known;
 					const origOnPayload = options?.onPayload;
 					const codexLike = flags.mode === "codex" || flags.codexFeatures;
+					// Snapshot once: a settings change can't split the headers and body.
+					const family = resolveCodexModelFamily(model.id) ?? "other";
+					const override =
+						flags.mode === "codex" &&
+						flags.provider &&
+						isCodex(flags.provider) &&
+						// Durable sets onPayload for generations, not its background summaries.
+						origOnPayload &&
+						!flags.compact &&
+						!flags.refresh &&
+						!options?.disableContinuation
+							? fastRules().find(
+									(rule) =>
+										rule.provider === flags.provider && rule.family === family,
+								)?.tier
+							: undefined;
 					const serviceTier = codexLike
-						? resolveFastModeServiceTier(flags.fast, model.id)
+						? resolveFastModeServiceTier(flags.fast, model.id, override)
 						: undefined;
 					const applyVerbosity = shouldApplyVerbosity(
 						flags.mode,
@@ -397,6 +427,8 @@ export default defineFacet((host, self) => {
 							? { transport: "auto" }
 							: {}),
 						...(nextHeaders ? { headers: nextHeaders } : {}),
+						// WebSocket preconnect reads the option before onPayload runs.
+						...(override ? { serviceTier } : {}),
 						onPayload: async (payload, currentModel) => {
 							const next = origOnPayload
 								? await origOnPayload(payload, currentModel)
@@ -416,7 +448,7 @@ export default defineFacet((host, self) => {
 								{
 									applyVerbosity,
 									verbosity: flags.verbosity,
-									serviceTier,
+									serviceTier: override === "off" ? "off" : serviceTier,
 									applyRelationship: codexLike,
 									responsesLite,
 								},
