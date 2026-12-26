@@ -103,7 +103,7 @@ function isTransientInterruption(error: unknown): boolean {
 		!(error instanceof NonRetryableProviderError) &&
 		!isTooLarge(error) &&
 		(isCodexApiError(error) || !isPermanentWebSocketError(error)) &&
-		(isRetryableCodexStreamError(error) || isCodexServerDirectedError(error))
+		isRetryableCodexStreamError(error)
 	);
 }
 
