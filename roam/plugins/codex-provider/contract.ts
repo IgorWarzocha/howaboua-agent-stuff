@@ -22,9 +22,11 @@ import {
 import { CacheDiagnostics } from "./diagnostics/contract.ts";
 import { ResetSettings, QuotaSummary } from "./quota/contract.ts";
 import { messages } from "./messages.ts";
+import { persistent } from "./persistent/contract.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
+export const PersistentMode = persistent.Mode;
 
 /** Operating mode for Howaboua Codex. */
 export const ResponsesMode = oneOf("codex", "direct");

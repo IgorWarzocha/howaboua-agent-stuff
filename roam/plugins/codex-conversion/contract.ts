@@ -21,7 +21,10 @@ import {
 import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { MODEL_SCOPE_MODES } from "./model-scope.ts";
+import { persistent } from "./persistent.ts";
 import { pccPlugin } from "./plugin.ts";
+
+export const PersistentMode = persistent.Mode;
 
 export const BindingStatusEntry = pccPlugin.entry<{ title: string }>(
 	"binding-status",

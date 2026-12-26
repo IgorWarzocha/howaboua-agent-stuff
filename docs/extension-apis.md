@@ -639,6 +639,12 @@ Roam plugins find each other through registries: one plugin declares a named lis
 
 `VoiceRing` and the last three have no npm export. Declare the same registry in your plugin: same plugin id, name and version. Contribute from the session worker, and don't list our plugin under `requires`.
 
+### Persistent
+
+Both `@howaboua/pi-roam-codex-conversion/contract` and `@howaboua/pi-roam-codex-provider/contract` export their own `PersistentMode`. Hold it on the session worker as the caller, with `{ session, conversation }`. Follow `status` with Read. Use the one offering `on` or `off`: PCC when it owns Persistent, otherwise the Codex provider on a supported model.
+
+`hidden` is no offer, including while loading. `paused` is a saved selection that isn't active. With Send, `select({ enabled }, ctx)` can turn a paused selection off. It returns `false` for a busy or no longer current main, or when enabling isn't offered. The choice follows the session's main conversation. It doesn't set the thinking level.
+
 ### Voice tools
 
 They run in the session's worker, without asking the agent. OpenAI Realtime, Grok and Gemini calls can use them. Codex Live and GPT Live take no functions.
