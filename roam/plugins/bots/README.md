@@ -36,7 +36,7 @@ For a bot you already have, open its settings and choose **Let it draw an animat
 
 You can also use a pet you have from ChatGPT or Codex: "Use my pet from `~/.codex/pets/<name>` as your picture." Or add any still picture in its settings.
 
-In its own chat the bot also stands there larger. Drag it wherever you like, it stays there on this device.
+In its own chat the bot also stands there larger. Drag it wherever you like. It holds on to the nearest edge of the message box or the chat, so it stays there when you resize the window, and this device remembers it.
 
 Moving costs nothing: your browser does it. If your system is set to less motion, it stands still.
 

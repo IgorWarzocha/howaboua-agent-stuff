@@ -12,6 +12,7 @@ import { placeOf } from "../place.ts";
 import { type Point, useDrag } from "../shared/roam-floating/drag.ts";
 import styles from "./bots.module.css";
 import { Pet } from "./face.tsx";
+import { type Around, holdOn, placeAt, recall, remember } from "./hold-on.ts";
 import { usePetSheet } from "./pet-sheet.ts";
 
 /** The figure and some air around it. */
@@ -64,32 +65,40 @@ function useMood(session: SessionId): [Mood, () => void] {
 	return [MOOD_OF[attention] ?? once ?? "idle", () => setOnce(undefined)];
 }
 
-/** Beside the message box, else in the chat's top right corner. Nothing on a phone or while another tab covers the chat. */
-function useSpot(marker: { readonly current: HTMLElement | null }) {
-	const [spot, setSpot] = useState<Point>();
+/** Where the message box and its chat are. Nothing on a phone or while another tab covers the chat. */
+function useAround(marker: { readonly current: HTMLElement | null }) {
+	const [around, setAround] = useState<Around>();
 	useEffect(() => {
 		const box = marker.current?.offsetParent;
 		const pane = marker.current?.closest("[data-pane-body]") ?? document.body;
 		if (!box) return;
 		const measure = () => {
-			const { left, bottom } = box.getBoundingClientRect();
 			const chat = pane.getBoundingClientRect();
-			setSpot(
+			setAround(
 				chat.width < WIDE_PX
 					? undefined
-					: left - chat.left >= ROOM_PX
-						? { x: left - ROOM_PX, y: bottom - TALL_PX }
-						: { x: chat.right - ROOM_PX, y: chat.top + 8 },
+					: { box: box.getBoundingClientRect(), chat },
 			);
 		};
 		const observer = new ResizeObserver(measure);
 		observer.observe(document.body);
-		observer.observe(pane);
-		observer.observe(box);
+		// Whatever grows between them moves the box.
+		for (
+			let part: Element | null = box;
+			part && part !== document.body;
+			part = part === pane ? null : part.parentElement
+		)
+			observer.observe(part);
 		return () => observer.disconnect();
 	}, [marker]);
-	return spot;
+	return around;
 }
+
+/** Beside the message box, else in the chat's top right corner. */
+const firstSpot = ({ box, chat }: Around): Point =>
+	box.left - chat.left >= ROOM_PX
+		? { x: box.left - ROOM_PX, y: box.bottom - TALL_PX }
+		: { x: chat.right - ROOM_PX, y: chat.top + 8 };
 
 function useLook(
 	marker: { readonly current: HTMLElement | null },
@@ -138,12 +147,25 @@ function useLooksAround(face: string) {
 function Standing({ session, face }: { session: SessionId; face: string }) {
 	const marker = useRef<HTMLSpanElement>(null);
 	const figure = useRef<HTMLDivElement>(null);
-	const spot = useSpot(marker);
-	const { dragged, heading, handlers } = useDrag(`howaboua.bots.${session}`);
+	const around = useAround(marker);
+	const [held, setHeld] = useState(() => recall(session));
+	const { dragged, heading, handlers } = useDrag(
+		(at, { offsetWidth, offsetHeight }) => {
+			if (!around) return;
+			const now = holdOn(
+				at,
+				{ width: offsetWidth, height: offsetHeight },
+				around,
+			);
+			setHeld(now);
+			remember(session, now);
+		},
+	);
 	const [mood, ended] = useMood(session);
-	const around = useLooksAround(face);
-	const at = spot && (dragged ?? spot);
-	const look = useLook(figure, !!at && around && !heading && mood === "idle");
+	const looks = useLooksAround(face);
+	const at =
+		around && (dragged ?? (held ? placeAt(held, around) : firstSpot(around)));
+	const look = useLook(figure, !!at && looks && !heading && mood === "idle");
 	return (
 		<>
 			<span className={styles["marker"]} ref={marker} />
@@ -153,8 +175,8 @@ function Standing({ session, face }: { session: SessionId; face: string }) {
 							className={styles["companion"]}
 							ref={figure}
 							style={{
-								left: `min(${at.x}px, 100vw - 7rem)`,
-								top: `min(${at.y}px, 100vh - 7.5rem)`,
+								left: `clamp(8px, ${at.x}px, 100vw - 7rem)`,
+								top: `clamp(8px, ${at.y}px, 100vh - 7.5rem)`,
 							}}
 							{...handlers}
 						>

@@ -12,7 +12,7 @@
 
 - Make a bot from the **New** menu or in a project with one click. It gets its own chat, which opens right away. You no longer have to start a chat first.
 - Bots have animated pictures. In the sidebar you see whether one is working, waiting for you, done or stuck. A new bot draws its own if Imagegen is there, which uses one generated image. For others, choose **Let it draw an animated picture** in the bot's settings. A pet from ChatGPT or Codex works too.
-- In its own chat, a bot with an animated picture also stands there larger. Drag it wherever you like.
+- In its own chat, a bot with an animated picture also stands there larger. Drag it wherever you like, such as right above the message box. It stays there when you resize the window.
 - The sidebar lists your bots under **Bots**, whichever project they live in, and shows their pictures beside their names. In a project, its bots always stand above the other chats.
 
 **FIXES**

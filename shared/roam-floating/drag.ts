@@ -1,4 +1,4 @@
-// Something that floats over Roam's page and stays where a person puts it.
+// Something that floats over Roam's page and a person can put elsewhere.
 import {
 	type PointerEvent as ReactPointerEvent,
 	useRef,
@@ -8,27 +8,9 @@ import {
 export type Point = { x: number; y: number };
 const EDGE = 8;
 
-function recall(key: string): Point | undefined {
-	try {
-		const { x, y } = JSON.parse(localStorage.getItem(key) ?? "{}");
-		return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
-	} catch {
-		return;
-	}
-}
-function remember(key: string, at: Point) {
-	try {
-		localStorage.setItem(key, JSON.stringify(at));
-	} catch {
-		// The browser refuses to keep anything. It is where it is until the page closes.
-	}
-}
-
-/** Dragged anywhere but its buttons, never off the page. `key`: this device remembers where. */
-export function useDrag(key?: string) {
-	const [dragged, setDragged] = useState<Point | undefined>(() =>
-		key ? recall(key) : undefined,
-	);
+/** Dragged anywhere but its buttons, never off the page. `onDrop` takes over where it was let go. */
+export function useDrag(onDrop?: (at: Point, figure: HTMLElement) => void) {
+	const [dragged, setDragged] = useState<Point>();
 	/** Which way it goes, while somebody drags it. */
 	const [heading, setHeading] = useState<"left" | "right">();
 	const grip = useRef<Point>(undefined);
@@ -60,8 +42,11 @@ export function useDrag(key?: string) {
 		last.current = at;
 		setDragged(at);
 	}
-	function release() {
-		if (key && last.current) remember(key, last.current);
+	function release(event: ReactPointerEvent<HTMLElement>) {
+		if (onDrop && last.current) {
+			onDrop(last.current, event.currentTarget);
+			setDragged(undefined);
+		}
 		grip.current = undefined;
 		last.current = undefined;
 		setHeading(undefined);
