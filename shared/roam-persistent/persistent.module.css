@@ -7,6 +7,23 @@
 .notice summary {
 	cursor: pointer;
 }
+/* Roam puts footer parts before the pickers. Keep the pair together when a
+   long model name would otherwise push the toggle onto the next line. */
+[data-composer-footer]:has(.toggle) {
+	reading-flow: flex-visual;
+}
+[data-composer-footer]:has(.toggle) > :has(> [data-providers-picker]) {
+	order: -2;
+	align-self: center;
+	max-inline-size: calc(
+		100% - var(--semantic-dimension-size-small) -
+			var(--semantic-dimension-space-gap-small)
+	);
+}
+.toggle {
+	order: -1;
+	align-self: center;
+}
 .toggle[aria-pressed="false"] {
 	color: var(--semantic-color-icon-secondary);
 }
