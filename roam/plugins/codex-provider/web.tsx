@@ -21,7 +21,7 @@ import { ResponsesMake } from "./sign-in.tsx";
 export default defineFacet((host, self) => {
 	persistentControl(host, self, openaiResponsesPlugin, persistent);
 	composerPart(self, {
-		slot: "below",
+		slot: "controls",
 		part: openaiResponsesPlugin.id("usage"),
 		component: ({ where }) =>
 			where.session && where.conversation ? (

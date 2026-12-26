@@ -57,11 +57,64 @@
 .line a {
 	color: var(--semantic-color-text-primary);
 }
+/* Controls arrive in plugin order. Keep Attach and Chat at the start and
+   voice controls beside Send while usage loads into the space between. */
+[data-composer-field] > :has(.usageLine) {
+	reading-flow: flex-visual;
+	& :is([data-composer-attach], [data-composer-chat-mode]) {
+		order: -2;
+	}
+	/* Dictation previews and errors need the whole gap. */
+	&:has(output, [role="alert"]) .usageLine {
+		display: none;
+	}
+}
 .usageLine {
-	inline-size: 100%;
-	text-align: start;
+	order: -1;
+	flex: 1 1 0;
+	min-inline-size: 0;
+	container-type: inline-size;
+	text-align: center;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 	font-variant-numeric: tabular-nums;
-	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+.usage {
+	display: inline-block;
+	max-inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-small);
+	border: none;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	background: var(--semantic-color-background-fill-ghost-neutral);
+	color: inherit;
+	font: inherit;
+	font-variant-numeric: inherit;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+.usage:is(:hover, :focus-visible),
+.usage[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+.compact {
+	display: none;
+}
+@container (inline-size < 29rem) {
+	.usage:not([data-parts="1"]) .full {
+		display: none;
+	}
+	.usage:not([data-parts="1"]) .compact {
+		display: inline;
+	}
+}
+@container (inline-size < 13rem) {
+	.usage .full {
+		display: none;
+	}
+	.usage .compact {
+		display: inline;
+	}
 }

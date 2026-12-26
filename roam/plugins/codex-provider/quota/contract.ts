@@ -42,7 +42,7 @@ export const quotaEnglish = {
 		(resets === undefined ? "" : ", resets in " + resets),
 	resetCredits: (count: number) =>
 		count === 1 ? "1 reset credit" : count + " reset credits",
-	usageLine: "Usage under the message box",
+	usageLine: "Usage in the message box",
 	usageLineLine: "Show what is left and when it resets. Only for you.",
 	autoRedeem: "Auto-redeem resets",
 	autoRedeemLine:

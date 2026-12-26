@@ -2,6 +2,7 @@ import { idOf } from "@earendil-works/pi-roam/v1";
 import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type Held,
+	Popover,
 	useAction,
 	useHeld,
 	useMessages,
@@ -23,7 +24,7 @@ const model = ["model"] as const;
 const none = [] as const;
 type Manage = NonNullable<Held<typeof Provider.contract>["can"]["manageUsage"]>;
 
-/** What is left of the subscription, under the composer of a Codex model. */
+/** What is left of the subscription, in the existing row of composer controls. */
 export function CodexUsageLine(props: SessionPartProps) {
 	const [shown] = usePreference(UsageLine);
 	return shown ? <ForModel {...props} /> : null;
@@ -43,25 +44,32 @@ function ForModel({ session, conversation }: SessionPartProps) {
 	const info = useWatch(held?.can.read?.info);
 	// Only people who may manage usage hold this.
 	const manage = held?.can.manageUsage;
+	const native = useWatch(manage?.nativeSignIn);
+	const resets = useWatch(manage?.resets);
 	return manage &&
+		native === null &&
+		resets &&
+		row &&
 		info?.providerType === "openai-codex" &&
 		info.method === "oauth" &&
 		info.status === "signedIn" ? (
-		<Left manage={manage} />
+		<Usage key={row.thing + resets.signIn} manage={manage} />
 	) : null;
 }
 
-function Left({ manage }: { manage: Manage }) {
-	const { t } = useMessages(messages);
+function useQuota(manage: Manage) {
 	const { overlap } = useAction(manage);
 	const [quota, setQuota] = useState<QuotaSummary>();
 	const [now, tick] = useState(Date.now);
 	useEffect(() => {
+		let reading = false;
 		let closed = false;
 		async function read() {
-			if (document.hidden) return;
+			if (document.hidden || reading) return;
+			reading = true;
 			const result = await overlap((ctx) => manage.refreshUsage({}, ctx));
-			if (!closed && result.kind === "done") setQuota(result.value);
+			reading = false;
+			if (!closed) setQuota(result.kind === "done" ? result.value : undefined);
 		}
 		const request = () => void read();
 		request();
@@ -76,23 +84,63 @@ function Left({ manage }: { manage: Manage }) {
 			document.removeEventListener("visibilitychange", request);
 		};
 	}, [manage, overlap]);
-	const parts = (
-		[
-			[300, t("fiveHours")],
-			[10080, t("weekly")],
-		] as const
-	).flatMap(([minutes, name]) => {
-		const window = quota?.windows.find((w) => w.minutes === minutes);
-		if (!window || window.used < 0) return [];
+	return { quota, now };
+}
+
+function Usage({ manage }: { manage: Manage }) {
+	const { t } = useMessages(messages);
+	const { quota, now } = useQuota(manage);
+	if (!quota) return null;
+
+	const parts: string[] = [];
+	let tightest: { left: number; label: string } | undefined;
+	const periods = [
+		[300, t("fiveHours")],
+		[10080, t("weekly")],
+	] as const;
+	for (const [minutes, name] of periods) {
+		const window = quota.windows.find((w) => w.minutes === minutes);
+		if (!window || window.used < 0) continue;
 		const left = Math.round(Math.max(0, 100 - window.used));
 		const wait = window.reset * 1000 - now;
-		return [t("quotaLeft", name, left, wait > 0 ? duration(wait) : undefined)];
-	});
-	if (quota && quota.available > 0)
-		parts.push(t("resetCredits", quota.available));
-	return parts.length ? (
-		<div className={styles["usageLine"]}>{parts.join(" · ")}</div>
-	) : null;
+		parts.push(
+			t("quotaLeft", name, left, wait > 0 ? duration(wait) : undefined),
+		);
+		if (!tightest || left < tightest.left)
+			tightest = {
+				left,
+				label: t("quotaLeft", duration(minutes * 60_000), left),
+			};
+	}
+	if (quota.available > 0) parts.push(t("resetCredits", quota.available));
+	if (!parts.length) return null;
+	const summary = parts.join(" · ");
+	return (
+		<div className={styles["usageLine"]}>
+			<Popover.Root>
+				<Popover.Trigger
+					className={styles["usage"]}
+					aria-label={summary}
+					data-parts={parts.length}
+				>
+					<span className={styles["full"]}>{summary}</span>
+					<span className={styles["compact"]}>
+						{tightest?.label ?? parts[0]}
+					</span>
+				</Popover.Trigger>
+				<Popover.Portal>
+					<Popover.Positioner side="top">
+						<Popover.Popup initialFocus={false} finalFocus={false}>
+							<Popover.Title>{t("usage")}</Popover.Title>
+							{parts.map((part) => (
+								<div key={part}>{part}</div>
+							))}
+						</Popover.Popup>
+					</Popover.Positioner>
+				</Popover.Portal>
+			</Popover.Root>
+		</div>
+	);
 }
 
 function duration(ms: number) {
