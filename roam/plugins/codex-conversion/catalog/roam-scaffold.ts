@@ -77,7 +77,11 @@ function identity(value: string, references: References) {
 	return [base + docs, paths].filter(Boolean).join("\n");
 }
 
-function location(value: string, references: References, mainAgent: boolean) {
+function location(
+	value: string,
+	references: References,
+	suggestRename: boolean,
+) {
 	const match =
 		/^<where>\nYou are in ([\w-]+ [\da-f-]{36}), in (no workspace: right below the root, which people see as Global|[\w-]+ [\da-f-]{36})\.(?: You may make things here with ([\w]+(?:, [\w]+)*)\.)?\n<\/where>$/.exec(
 			value,
@@ -92,7 +96,7 @@ function location(value: string, references: References, mainAgent: boolean) {
 		: parent;
 	// Roam asks for this only in the tool's description, which stays out of the prompt.
 	const rename =
-		mainAgent && references?.("pi__things__workspace__rename", "name");
+		suggestRename && references?.("pi__things__workspace__rename", "name");
 	return (
 		here +
 		" in " +
@@ -111,11 +115,11 @@ export function tailorSection(
 	name: string,
 	value: string,
 	references: References,
-	mainAgent: boolean,
+	suggestRename: boolean,
 ) {
 	let body: string | undefined;
 	if (name === "identity") body = identity(value, references);
-	else if (name === "where") body = location(value, references, mainAgent);
+	else if (name === "where") body = location(value, references, suggestRename);
 	else if (name === "history" && fingerprint(value) === stock.history) {
 		const lookup = references
 			? ["search", "read"]
