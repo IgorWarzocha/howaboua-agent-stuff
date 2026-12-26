@@ -19,7 +19,11 @@ import {
 	DEFAULT_STREAM_IDLE_TIMEOUT_MS,
 	DEFAULT_WEBSOCKET_FALLBACK_COOLDOWN_MS,
 } from "./constants.ts";
-import { createErrorMessage, NonRetryableProviderError } from "./errors.ts";
+import {
+	buildProviderErrorMessage,
+	createErrorMessage,
+	NonRetryableProviderError,
+} from "./errors.ts";
 import { resolveCodexWebSocketUrl } from "./headers.ts";
 import {
 	codexDiagnosticsFailure,
@@ -33,6 +37,7 @@ import {
 	codexStreamRetryAfterDeadline,
 	guardToolArgumentProgress,
 	isCodexApiError,
+	isCodexServerDirectedError,
 	isRetryableCodexStreamError,
 	processCodexResponsesStream,
 } from "./stream-events.ts";
@@ -84,6 +89,19 @@ function recordUsage(
 		cacheWriteInputTokens: output.usage.cacheWrite,
 		outputTokens: output.usage.output,
 	});
+}
+
+/** Whether asking again at once can help: no refusal, size limit or wait the server asked for. */
+function isTransientInterruption(error: unknown): boolean {
+	return (
+		!(error instanceof NonRetryableProviderError) &&
+		!(error instanceof WebSocketMessageTooBigError) &&
+		!isWebSocketSizeClose(error) &&
+		(isCodexApiError(error) || !isPermanentWebSocketError(error)) &&
+		isRetryableCodexStreamError(error) &&
+		!isCodexServerDirectedError(error) &&
+		codexStreamRetryAfterDeadline(error) === undefined
+	);
 }
 
 export function createCodexTransportStream<TApi extends Api>(
@@ -141,8 +159,16 @@ export function createCodexTransportStream<TApi extends Api>(
 			if (!proposedTool) return;
 			recordFailure(transport, error);
 			if (error instanceof CodexProtocolError) throw error;
-			throw new NonRetryableProviderError(
-				"Codex stopped before the tool response finished. No tool was run or replayed.",
+			if (!isTransientInterruption(error))
+				throw new NonRetryableProviderError(
+					"Codex stopped before the tool response finished. No tool was run or replayed.",
+					{ cause: error },
+				);
+			// The host drops the failed answer, proposals included, before it asks again. It knows a
+			// failure is worth retrying by its text: "connection lost".
+			throw new Error(
+				"Connection lost while Codex was writing a tool call. No tool was run. " +
+					buildProviderErrorMessage(error),
 				{ cause: error },
 			);
 		}
