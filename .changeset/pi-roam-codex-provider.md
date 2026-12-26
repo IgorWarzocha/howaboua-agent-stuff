@@ -4,7 +4,7 @@
 
 **BREAKING**
 
-- "Usage under the message box" is now "Usage in the message box" and keeps your setting. On narrow screens, tap the percentage for reset times.
+- The usage line and its "Usage under the message box" switch are gone. Check your limits and reset times under Usage in your ChatGPT account settings or in the Codex dashboard.
 - Persistent moved out of the thinking level menu. Use the infinity button next to the model picker to turn it on or off without changing your thinking level.
 
 **FEATURES**
