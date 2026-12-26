@@ -22,4 +22,4 @@ The target must opt in and authorise that sender for that command. Permission to
 
 ## Meanwhile
 
-Turn on Persistent in the target chat while it's idle. Changing the setting as the server would bypass the sender's access checks.
+Our Persistent plugins recognise `/persistent <task>` in an agent's message or reply before the model sees it. This only affects the run that receives it. The chat's setting stays unchanged. Commands that need to distinguish a reply from a new message still need the hook.
