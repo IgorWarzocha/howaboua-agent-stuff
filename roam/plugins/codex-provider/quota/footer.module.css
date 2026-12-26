@@ -1,0 +1,48 @@
+/* Roam's below row starts after two small gaps (dock gap and row margin).
+   Use that space above any sibling, including hidden shortcut anchors.
+   Alone, cancel the dock gap and use the existing 16px foot (24px on touch). */
+[data-main-foot] > [data-composer-below]:has(.usage) {
+	position: relative;
+	&:not(:has(> * > :not(.usage))) {
+		margin-block-start: calc(-1 * var(--semantic-dimension-space-gap-small));
+		.usage {
+			inset-block: calc(-1 * var(--semantic-dimension-space-padding-small)) auto;
+		}
+	}
+	.usage {
+		position: absolute;
+		inset-inline: 0;
+		inset-block-end: 100%;
+	}
+}
+.usage {
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+.usage > span + span {
+	display: none;
+}
+@container (inline-size < 31rem) {
+	.usage > span:not(:last-child) {
+		position: absolute;
+		inline-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	.usage > span + span {
+		display: inline;
+	}
+}
+/* The dock leaves only the panel's own padding above the phone keyboard. */
+@media (pointer: coarse) and (not (any-pointer: fine)) {
+	[data-composer][data-keyboard-up]:has([data-composer-field]:focus-within)
+		+ [data-composer-below]
+		.usage {
+		display: none;
+	}
+}
