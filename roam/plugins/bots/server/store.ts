@@ -33,13 +33,14 @@ import {
 } from "./state.ts";
 
 const RETRY_MS = 20_000;
+const SETTLE_MS = 1_000;
 const LOOK_AFTER_MS = 5 * 60_000;
 /** `setTimeout` takes at most a signed 32-bit number of milliseconds. */
 const LONGEST_TIMER = 2 ** 31 - 1;
 const ALL = "all";
 
 const Stored = botsPlugin.document("chats", {
-	version: 6,
+	version: 7,
 	migrate: upgrade,
 	keyed: true,
 	persist: true,
@@ -50,7 +51,7 @@ const Stored = botsPlugin.document("chats", {
 
 const Pair = obj({ bot: SessionId, chat: SessionId });
 export const BotStore = botsPlugin.local("store", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		known: State,
@@ -138,9 +139,14 @@ export function serveStore(host: RoamFacetHost) {
 					const name = state.value.bots.find(
 						({ session }) => session === item.bot,
 					)?.name;
-					const arrived =
-						name !== undefined &&
-						(await deliver(item, name, target, runtime.value, ctx));
+					const how =
+						name === undefined
+							? "gone"
+							: await deliver(item, name, target, runtime.value, ctx);
+					if (how === "busy") {
+						held.add(item.id);
+						continue;
+					}
 					await documents.change(
 						ALL,
 						(draft) => {
@@ -148,7 +154,14 @@ export function serveStore(host: RoamFacetHost) {
 								({ id }) => id !== item.id,
 							);
 							// Archived or removed: nobody follows from or to there any more.
-							if (!arrived) untag(draft, item.bot, item.chat);
+							if (how === "gone") untag(draft, item.bot, item.chat);
+							if (how === "known")
+								answered(draft, item.bot, {
+									request: item.id,
+									text: "",
+									failed: false,
+									calls: false,
+								});
 						},
 						ctx,
 					);
@@ -280,8 +293,15 @@ export function serveStore(host: RoamFacetHost) {
 				}, ctx);
 				return before!;
 			},
-			turnEnded: ({ bot, ...end }, ctx) =>
-				change((draft) => jobs.turnEnded(draft, bot, end, Date.now()), ctx),
+			turnEnded: async ({ bot, ...end }, ctx) => {
+				await change(
+					(draft) => jobs.turnEnded(draft, bot, end, Date.now()),
+					ctx,
+				);
+				// What waited for the bot to be free. Its turn is only just ending.
+				setTimeout(flush, SETTLE_MS).unref();
+				return null;
+			},
 			askedJob: ({ question, request }, ctx) =>
 				change((draft) => jobs.asked(draft, question, request), ctx),
 			answerJob: ({ question, text }, ctx) =>

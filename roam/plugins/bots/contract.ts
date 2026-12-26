@@ -164,6 +164,8 @@ export const Line = obj({
 	bot: opt(SessionId),
 	/** The chat's own agent said it, which ends an exchange. */
 	own: opt(bool()),
+	/** When it began to wind up before that answer, in ms. */
+	since: opt(int()),
 });
 export type Line = Static<typeof Line>;
 
@@ -189,6 +191,8 @@ export type ChatNews = {
 	by?: string;
 	before?: Line[];
 	lines: Line[];
+	/** The chat's agent had just written the bot the same itself, so no turn began with it. */
+	aside?: boolean;
 };
 export const FromChat = botsPlugin.entry<ChatNews>("from-chat");
 
@@ -321,7 +325,7 @@ export const People = obj({
 
 /** The server, for a session's own worker: as a chat that bots follow, and as a bot. */
 export const Hub = botsPlugin.remote("hub", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
@@ -401,7 +405,7 @@ export const Turn = obj({
 
 /** The server's way into a bot's chat and those it follows. */
 export const ChatWorker = botsPlugin.remote("chat-worker", {
-	version: 2,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -419,8 +423,8 @@ export const ChatWorker = botsPlugin.remote("chat-worker", {
 		model: method(obj({}), nullable(ModelChoice)),
 		/** When the bot's folder changed, in ms, and how far back that is known. */
 		folder: method(obj({}), obj({ times: arr(int()), known: int() })),
-		/** Puts something in front of the bot that lives here. */
-		turn: method(Turn, nul()),
+		/** Puts something in front of the bot that lives here, unless it is busy. `known`: it had just been told by the chat's agent. */
+		turn: method(Turn, oneOf("started", "busy", "known")),
 		/** The same without a turn. It reads it with its next one. */
 		tell: method(Turn, nul()),
 	},

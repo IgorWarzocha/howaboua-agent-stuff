@@ -70,7 +70,8 @@ const TURNS = new Set<string>(
 	[FromChat, JobTurn, RestTime, WakeUp].map(({ kind }) => kind),
 );
 /** A turn of the bot that nobody typed. What it does then isn't said to anybody in this chat. */
-export const startsTurn = (entry: EntryRecord) => TURNS.has(entry.kind);
+export const startsTurn = (entry: EntryRecord) =>
+	TURNS.has(entry.kind) && !(FromChat.is(entry) && entry.data.aside);
 
 /** Said without calling the agent, so what it does next has another reason. */
 const isAside = (entry: EntryRecord) =>
@@ -130,6 +131,13 @@ function spokenBy(
 	};
 }
 
+/** A note or a look at the clock may come between telling somebody and summing up. */
+const CLOSING_MS = 60_000;
+const closing = (
+	{ first, last }: { first: number; last: number },
+	answer: number,
+) => Math.min(last, Math.max(first, answer - CLOSING_MS));
+
 /**
  * Oldest first. What the agent answers to somewhere else is left out, such as a bot's answers to other chats: `elsewhere`
  * says whether the entries start in the middle of one.
@@ -140,7 +148,15 @@ export function spoken(
 	elsewhere = false,
 ) {
 	const lines: Spoken[] = [];
+	/** When its first and last step since its answer before began. */
+	let steps: { first: number; last: number } | undefined;
 	for (const entry of entries) {
+		const message = entry.model?.[0];
+		if (message?.role === "assistant" && message.stopReason === "toolUse")
+			steps = {
+				first: steps?.first ?? message.timestamp,
+				last: message.timestamp,
+			};
 		if (agent?.outside?.(entry)) {
 			elsewhere = true;
 			continue;
@@ -149,15 +165,30 @@ export function spoken(
 		const line = spokenBy(entry, agent);
 		if (!line) continue;
 		if (!line.own && !isAside(entry)) elsewhere = false;
-		if (!line.own || !elsewhere) lines.push(line);
+		if (!line.own) lines.push(line);
+		else if (!elsewhere)
+			lines.push(
+				steps && message
+					? { ...line, since: closing(steps, message.timestamp) }
+					: line,
+			);
+		if (line.own) steps = undefined;
 	}
 	return { lines, elsewhere };
 }
 
-export const lineOf = ({ entry, who, text, bot, own }: Spoken): Line => ({
+export const lineOf = ({
+	entry,
+	who,
+	text,
+	bot,
+	own,
+	since,
+}: Spoken): Line => ({
 	entry,
 	who,
 	text,
 	...(bot ? { bot } : {}),
 	...(own ? { own } : {}),
+	...(since === undefined ? {} : { since }),
 });

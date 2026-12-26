@@ -14,5 +14,7 @@
 
 **FIXES**
 
+- When an agent writes a bot directly and then sums up in its own chat, the bot no longer gets a second turn for the same news.
+- News for a bot that is busy no longer shows up in its queue as a message from "Someone". It arrives once the bot is free.
 - Bots and guests see the agent under its own name instead of "Pi".
 - What Disca says on Discord no longer goes to a bot that reads along in Roam, and no longer wakes it.

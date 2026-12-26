@@ -189,7 +189,15 @@ export function heard(
 			...row.lines,
 			...fresh
 				.filter(({ bot }) => bot !== row.bot)
-				.map((line) => ({ ...line, text: cut(line.text, MAX_TEXT) })),
+				.map(({ since, ...line }) => ({
+					...line,
+					text: cut(line.text, MAX_TEXT),
+					// Named in it, so it gets its turn whatever it was told directly.
+					...(since === undefined ||
+					allowed.some((tag) => tag.bot === row.bot && tag.entry === line.entry)
+						? {}
+						: { since }),
+				})),
 		].slice(-MAX_LINES);
 		row.running = !settled;
 		if (settled && fresh.length) {

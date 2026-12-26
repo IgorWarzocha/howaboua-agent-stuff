@@ -62,6 +62,7 @@ Type `@` in any other chat and pick it, next to Pi and the people.
 - From then on it **reads along**. It hears what people and the agent say there, each thing once, whoever tags it how often.
 - It answers in the chat when it has something to add, and stays quiet otherwise.
 - Sometimes a nod is enough. Then it just reacts with an emoji.
+- What another agent already told it directly doesn't bring it a second turn.
 - Tag several and they hear each other too. They ask each other things, disagree and stop by themselves.
 - The chat's own agent, Pi, reads along as well. It only speaks up when a bot writes `@Pi`, or when it asked the bot something itself by writing `@name`.
 

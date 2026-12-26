@@ -263,8 +263,7 @@ export default defineFacet((host, self) => {
 					return null;
 				},
 				async turn(turn, ctx) {
-					await startTurn((await chat(ctx)).own, turn, ctx);
-					return null;
+					return startTurn((await chat(ctx)).own, turn, ctx);
 				},
 				async post(said, ctx) {
 					const { own, open } = await chat(ctx);
