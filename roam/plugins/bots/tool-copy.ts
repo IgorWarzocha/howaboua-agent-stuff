@@ -185,7 +185,19 @@ export const OWN_NAME =
 	"This chat is your home and carries your name. introduce_yourself changes that";
 
 export const INTRODUCE =
-	"What others see of you. name→your @name, one word. good_for→a few words that tell them when to tag you, keep it current. picture→image file, any size";
+	'What others see of you. name→your @name, one word. good_for→a few words that tell them when to tag you, keep it current. picture→image file, any size, or the folder of an animated pet. picture:"how"→how to get a pet';
+
+export const NO_PET =
+	"No pet there: a folder with pet.json and its sheet, PNG or WebP, 1536x2288 or 1536x1872, at most 8 MB";
+/** Read once, by a bot that wants one. */
+export const HOW_PET = `A pet moves by itself with what you do: working, waiting for somebody, done, failed. You never steer it.
+The person has one already (ChatGPT, Codex: ~/.codex/pets/<name>)→introduce_yourself with that folder as picture.
+A new one takes about 13 generated pictures and a while→ask the person first. Then leave it to a subagent, so none of those pictures reach you:
+- In an empty folder outside the project: npm pack @howaboua/pi-pet, unpack it, follow package/authoring/hatch/HATCH-GUIDE.md.
+- Your current picture is the reference. Same character in every pose.
+- Its result is one folder: pet.json, spritesheet.webp. Leave out pet:rebuild, /reload and anything else about Pi Pet itself.
+- It reports the folder's path and what it isn't happy with, no pictures.
+Then introduce_yourself with that folder.`;
 
 /** The first message in a new bot's chat. */
 export const hello = (name: string, brief = "") =>

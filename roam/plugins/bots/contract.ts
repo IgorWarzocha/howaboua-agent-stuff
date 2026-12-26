@@ -1,6 +1,7 @@
 import {
 	arr,
 	bool,
+	bytes,
 	editor,
 	int,
 	method,
@@ -29,7 +30,7 @@ export const BotName = str({ max: 32, pattern: "^[^\\s@]*$" });
 /** What it is good for, for whoever wonders whom to tag. */
 export const About = str({ max: 80 });
 export const Why = str({ min: 1, max: 1_000 });
-/** A small picture as a data URL, empty for none. */
+/** A small picture as a data URL, or which animated one (`pet.ts`). Empty for none. */
 export const Face = str({ max: 40_000 });
 export const FACE_SIZE = 96;
 
@@ -352,6 +353,8 @@ export const Hub = botsPlugin.remote("hub", {
 		read: method(obj({ chat: opt(str()), before: opt(int()) }), str()),
 		leave: method(obj({ chat: str() }), nul()),
 		suggest: method(obj({ name: BotName, about: About, why: Why }), nul()),
+		/** Its animated picture, in parts. The last one answers what its picture is then. */
+		pet: method(obj({ data: str(), first: bool(), last: bool() }), str()),
 		jobs: method(obj({}), arr(Job)),
 		takeJob: method(obj({ title: str(), note: str() }), Job),
 		/** Answers the job as it was before. */
@@ -432,11 +435,15 @@ export const ChatWorker = botsPlugin.remote("chat-worker", {
 
 /** The bots the person on the page may tag. */
 export const Taggable = botsPlugin.remote("taggable", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { bots: arr(FacedBot) },
+	methods: {
+		/** An animated bot's sheet, by its name. */
+		pet: method(obj({ name: str() }), bytes()),
+	},
 });
 
 /** Held by a page while its person is looking at that chat. */

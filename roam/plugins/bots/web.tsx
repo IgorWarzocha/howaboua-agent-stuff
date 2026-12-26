@@ -32,6 +32,7 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { botsPlugin } from "./plugin.ts";
+import { Companion } from "./ui/companion.tsx";
 import { FollowingBots } from "./ui/following.tsx";
 import { FromChatNews } from "./ui/from-chat.tsx";
 import { JobsPane } from "./ui/jobs.tsx";
@@ -104,6 +105,7 @@ export default defineFacet((_host, self) => {
 				<>
 					<WatchedChat session={where.session} />
 					<FollowingBots session={where.session} />
+					<Companion session={where.session} />
 				</>
 			) : null;
 		},

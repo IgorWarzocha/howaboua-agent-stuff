@@ -28,6 +28,7 @@ import {
 } from "./contract.ts";
 import { keyOf, mayWrite, personMay, reachable } from "./server/access.ts";
 import { followIdeas } from "./server/ideas.ts";
+import { readPet, takePet } from "./server/pets.ts";
 import { followQuestions } from "./server/questions.ts";
 import { talking } from "./server/state.ts";
 import { visibleTo } from "./server/visible.ts";
@@ -121,6 +122,13 @@ export default defineFacet((host, self) => {
 								around: await wakes.around({ bot: session }, ctx),
 								own: store.known.value.own.includes(session),
 							},
+				pet: (part) =>
+					takePet(
+						session,
+						part,
+						runtime.value.dataDir,
+						store.known.value.bots.map(({ face }) => face),
+					),
 				jobs: async () =>
 					store.known.value.jobs.filter(({ bot }) => bot === session),
 				takeJob: (job, ctx) => store.takeJob({ ...job, bot: session }, ctx),
@@ -244,7 +252,10 @@ export default defineFacet((host, self) => {
 						(bots) => shown.set(bots.filter(({ name }) => name)),
 					),
 				);
-			return { bots: object.derive([shown], ([bots]) => bots) };
+			return {
+				bots: object.derive([shown], ([bots]) => bots),
+				pet: ({ name }) => readPet(name, runtime.value.dataDir),
+			};
 		},
 		{ admit: peopleOnly },
 	);

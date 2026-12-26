@@ -24,7 +24,10 @@ export function FollowingBots({ session }: { session: SessionId }) {
 	const { data, plain } = hold.held;
 	return data.bots.map(({ session: bot, name, face, working, failed }) => (
 		<span className={styles["following"]} key={bot}>
-			<Face face={face} />
+			<Face
+				face={face}
+				mood={working ? "running" : failed ? "failed" : undefined}
+			/>
 			{t(working ? "working" : failed ? "failed" : "following", name)}
 			{ring ? (
 				<IconButton

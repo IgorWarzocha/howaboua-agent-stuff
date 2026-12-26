@@ -15,8 +15,13 @@ import {
 import { useEffect, useId, useMemo } from "react";
 import { type FacedBot, Taggable } from "../contract.ts";
 import { messages } from "../messages.ts";
+import { drawing, isPet, MOTION, playing } from "../pet.ts";
 import { placeOf } from "../place.ts";
 import styles from "./bots.module.css";
+import { MOOD_OF, useAttention } from "./companion.tsx";
+import { usePetSheet } from "./pet-sheet.ts";
+
+type Attention = keyof typeof MOOD_OF;
 
 const NOBODY: readonly FacedBot[] = [];
 function useBots() {
@@ -75,19 +80,40 @@ function BotRow({ session, model }: { session: SessionId; model: RailModel }) {
 }
 
 const PICTURE = /^data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+$/;
-const faceRule = ({ session, face }: FacedBot) =>
-	PICTURE.test(face)
-		? `[data-coding-row="${CSS.escape(session)}"] [data-coding-row-name]::before {
-	content: "";
+const row = (session: SessionId, state = "") =>
+	`[data-coding-row="${CSS.escape(session)}"]${state} [data-coding-row-name]::before`;
+const BESIDE = `content: "";
 	display: inline-block;
+	margin-inline-end: 0.4em;
+	vertical-align: middle;`;
+function faceRule(
+	{ session, face }: FacedBot,
+	attention: Attention,
+	sheet: string | undefined,
+) {
+	if (isPet(face)) {
+		if (!sheet) return "";
+		const mood = MOOD_OF[attention];
+		return `${row(session)} {
+	--pet: calc(var(--semantic-dimension-size-icon) * 1.15);
+	${BESIDE}
+	${drawing(sheet)}
+}
+@media not (prefers-reduced-motion: reduce) {
+	${row(session, ':has([data-session-mark="unread"])')} { ${playing("review")} }
+	${mood ? `${row(session)} { ${playing(mood)} }` : ""}
+}`;
+	}
+	return PICTURE.test(face)
+		? `${row(session)} {
+	${BESIDE}
 	block-size: var(--semantic-dimension-size-icon);
 	inline-size: var(--semantic-dimension-size-icon);
-	margin-inline-end: 0.4em;
 	border-radius: 50%;
 	background: url("${face}") center / cover;
-	vertical-align: middle;
 }`
 		: "";
+}
 
 /** Roam sorts a project's chats by their last activity. Its bots stay above them, for the keyboard too. */
 const topRule = ({ session }: FacedBot) => {
@@ -96,19 +122,8 @@ const topRule = ({ session }: FacedBot) => {
 :has(> ${item}) { reading-flow: flex-visual; }`;
 };
 
-/**
- * A workaround: Roam lets no plugin draw on a chat's row or sort them, so this styles its rows from outside. Should Roam
- * rename them, the pictures and the bots' place at the top are gone and nothing else. Its page refuses `<style>`, a constructed sheet is fine.
- * See docs/roam-issues/chat-row-picture.md.
- */
-export function BotRowStyles() {
-	const bots = useBots();
-	const rules = useMemo(
-		() => bots.flatMap((bot) => [topRule(bot), faceRule(bot)]).join("\n"),
-		[bots],
-	);
+function useSheet(rules: string) {
 	useEffect(() => {
-		if (!rules) return;
 		const sheet = new CSSStyleSheet();
 		sheet.replaceSync(rules);
 		document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
@@ -118,5 +133,21 @@ export function BotRowStyles() {
 			);
 		};
 	}, [rules]);
+}
+
+function BotRowStyle({ bot }: { bot: FacedBot }) {
+	const attention = useAttention(bot.session);
+	const sheet = usePetSheet(bot.face);
+	useSheet([topRule(bot), faceRule(bot, attention, sheet)].join("\n"));
 	return null;
+}
+
+/**
+ * A workaround: Roam lets no plugin draw on a chat's row or sort them, so this styles its rows from outside. Should Roam
+ * rename them, the pictures and the bots' place at the top are gone and nothing else. Its page refuses `<style>`, a
+ * constructed sheet is fine. See docs/roam-issues/chat-row-picture.md.
+ */
+export function BotRowStyles() {
+	useSheet(MOTION);
+	return useBots().map((bot) => <BotRowStyle bot={bot} key={bot.session} />);
 }

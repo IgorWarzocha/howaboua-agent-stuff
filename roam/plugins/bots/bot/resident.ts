@@ -28,7 +28,9 @@ import {
 import { BotKind, FACE_SIZE } from "../contract.ts";
 import type { RoamContext } from "../plugin.ts";
 import { turnHub } from "../hub.ts";
+import { isPetSheet, keepPet, sheetIn } from "./pet.ts";
 import {
+	HOW_PET,
 	INTRODUCE,
 	OWN_NAME,
 	rules,
@@ -144,6 +146,11 @@ export const introduceTool = (use: Use, images: () => Images): HarnessTool =>
 		}),
 		structuredOutputSchema: str(),
 		async execute({ name, good_for, picture }, { env }, context) {
+			if (picture === "how")
+				return {
+					output: [{ type: "text", text: HOW_PET }],
+					structuredOutput: HOW_PET,
+				};
 			const face =
 				picture === undefined
 					? undefined
@@ -168,16 +175,19 @@ export const introduceTool = (use: Use, images: () => Images): HarnessTool =>
 type Env = Parameters<NonNullable<HarnessTool["execute"]>>[1]["env"];
 async function small(path: string, env: Env, images: Images, context: Context) {
 	const mimeType = MIME[path.split(".").at(-1)?.toLowerCase() ?? ""];
-	if (!env || !mimeType)
-		throw new Error("picture takes a png, jpg, webp or gif");
+	if (!env) throw new Error("picture takes a file, and there are none here");
+	if (!mimeType)
+		return keepPet(await sheetIn(path, env, context), turnHub, context);
 	const read = await env.readBinaryFile(path, context);
 	if (!read.ok) throw new Error("No readable picture at " + path);
+	const bytes = Buffer.from(read.value);
+	if (isPetSheet(bytes)) return keepPet(bytes, turnHub, context);
 	const fitted = await fitImages(
 		[
 			{
 				type: "image",
 				mimeType,
-				data: Buffer.from(read.value).toString("base64"),
+				data: bytes.toString("base64"),
 			},
 		],
 		{ maxWidth: FACE_SIZE, maxHeight: FACE_SIZE, maxBytes: FACE_BYTES },
@@ -186,7 +196,7 @@ async function small(path: string, env: Env, images: Images, context: Context) {
 	const image =
 		fitted.kind === "fitted"
 			? fitted.content.find((part) => part.type === "image")
-			: { mimeType, data: Buffer.from(read.value).toString("base64") };
+			: { mimeType, data: bytes.toString("base64") };
 	if (!image || !("data" in image))
 		throw new Error("That picture can't be used");
 	return `data:${image.mimeType};base64,${image.data}`;

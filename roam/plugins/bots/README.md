@@ -28,6 +28,14 @@ Pages in its chat, which you can open under **+** or from its settings, edit and
 
 - **Skills:** documents named "Skill: …". It starts with three: running a job, showing its work and learning. When you correct it or something took several tries, it improves them or writes a new one.
 
+## Give it a body
+
+A bot can have an animated picture, a pet as ChatGPT and Codex have them. It works while the bot works, waits when it needs you, jumps when a job is done and hangs its head when something failed. In its own chat it stands beside the message box, where there's room, and looks at your pointer.
+
+Tell it: "Use my pet from `~/.codex/pets/<name>` as your picture." Any ChatGPT or Codex pet fits. Without one, ask the bot to make its own. It needs something that generates pictures, such as [Imagegen](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/codex-imagegen), and about 13 of them.
+
+Moving costs nothing: your browser does it, the bot doesn't even know. If your system is set to less motion, it stands still.
+
 ## Give it a job
 
 Tell it something is its job, in its own chat or wherever you tag it: "You handle this, I'm off."

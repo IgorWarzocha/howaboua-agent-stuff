@@ -25,6 +25,8 @@
 - `voice.ts` has Live Voice's registries as shared tokens. A call isn't a turn: `chord` throws there, use a context of the worker's own.
 - Nothing for a bot goes into Roam's queue: Roam shows what waits there as somebody's message, with the lines only the agent reads. A busy bot answers `busy`, the store holds the news and tries again once its turn ended.
 - An agent that writes a bot directly and then sums up in its own chat says the same twice. `since` on its answer tells how far back that counts, `isKnown` in `bot/turn.ts` looks for the direct message. The summary is then written down without a turn. A summary that names the bot always brings one.
+- An animated picture (`pet.ts`) is a sheet in ChatGPT's and Codex's pet format. Only the page picks what it plays, from what Roam shows about the chat anyway. MUST NOT become a tool, a message or prompt text. How to get one is read once with `picture: "how"`.
+- Pages load sheets over their own connection (`Taggable.pet`). Roam has no cookies, so an address can't tell who asks. Never make them public instead.
 - `stay_quiet` ends a turn without an answer. Any answer, also "nothing", marks the chat as unread for everybody.
 - What a bot gets told is one `Notice` line, details folded. `bot/turn.ts` puts it there as a plain entry: Roam draws an input with an author in a box.
 - `bot/rest.ts`: the note of a rest (`stay_quiet`, else its final message) is the only thing carried into the fresh start, so it works without Comms. A rest never plans the next one. After Roam was off for longer, a quiet rest is skipped: the provider's cache is gone and reading everything again would cost more than it saves.
