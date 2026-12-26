@@ -21,7 +21,7 @@
 - `who_is_looking` is a prompt section on purpose: Durable reads it before every request and appends only its change, as a developer message where the provider has them. No entry in the chat, no turn. Keep its texts constant, every other wording is another message.
 - `may` holds a person's switches. Enforce each in `server/state.ts` or by leaving the tool out, then tell the bot in `rules`, the only section that counts at once. Text alone is no switch.
 - The standing text says what a bot is, when it gets a turn and what it may promise. Rewrite it as one piece, never append a line per feature.
-- `ui/rail.tsx`: the section uses Roam’s own rows. `RailFaces` is a workaround Igor agreed to, see `docs/roam-issues/chat-row-picture.md`. Drop it once Roam lets a plugin draw on a chat’s row.
+- `ui/rail.tsx`: the section uses Roam’s own rows. `BotRowStyles` is a workaround Igor agreed to (faces, bots first in their project), see `docs/roam-issues/chat-row-picture.md`. Drop it once Roam lets a plugin draw on a chat’s row and sort it. No toggle and no pin: bots are always first.
 - `voice.ts` has Live Voice's registries as shared tokens. A call isn't a turn: `chord` throws there, use a context of the worker's own.
 - `stay_quiet` ends a turn without an answer. Any answer, also "nothing", marks the chat as unread for everybody.
 - What a bot gets told is one `Notice` line, details folded. `bot/turn.ts` puts it there as a plain entry: Roam draws an input with an author in a box.

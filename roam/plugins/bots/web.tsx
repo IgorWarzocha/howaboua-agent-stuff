@@ -41,7 +41,7 @@ import { IdeaForm, IdeaTitle } from "./ui/idea.tsx";
 import { Post, Reaction } from "./ui/post.tsx";
 import { QuestionForm, QuestionTitle } from "./ui/question.tsx";
 import { NewBot as MakeBot } from "./ui/new-bot.tsx";
-import { BotsSection, RailFaces } from "./ui/rail.tsx";
+import { BotsSection, BotRowStyles } from "./ui/rail.tsx";
 import { BotSettings } from "./ui/settings.tsx";
 import { WatchedChat } from "./ui/watching.tsx";
 
@@ -125,7 +125,7 @@ export default defineFacet((_host, self) => {
 			component: BotsSection,
 		},
 	]);
-	pageHold(self, RailFaces);
+	pageHold(self, BotRowStyles);
 	self.contribute(Recommended, [
 		{ place: Pi, kinds: [BotKind] },
 		{ place: Project, kinds: [BotKind] },

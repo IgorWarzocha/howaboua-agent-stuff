@@ -12,7 +12,7 @@ Choose **⋯** next to **New** and then **New Bot**. It gets a chat of its own a
 
 A chat you already have can become a bot too: **+ → New… → Bot** in that chat.
 
-Your bots have their own list at the top of the sidebar, whichever project they live in. A bot with a picture shows it beside its name there and at its chat.
+Your bots have their own list at the top of the sidebar, whichever project they live in. A bot with a picture shows it beside its name there and at its chat. In its project, a bot always stands above the other chats.
 
 Its chat stays its home. Everything it hears elsewhere arrives there, so it has one memory of all of it. In its settings you can change its name, its picture and the few words that tell people when to tag it. The bot can change those itself too.
 

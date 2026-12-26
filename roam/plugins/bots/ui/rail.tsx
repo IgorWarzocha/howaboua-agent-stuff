@@ -1,4 +1,4 @@
-// Bots in the sidebar of Roam's coding app: a section of their own, and their faces beside their names.
+// Bots in the sidebar of Roam's coding app: a section of their own, their faces beside their names and their place on top.
 import { SideNavigation } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -89,16 +89,26 @@ const faceRule = ({ session, face }: FacedBot) =>
 }`
 		: "";
 
+/** Roam sorts a project's chats by their last activity. Its bots stay above them, for the keyboard too. */
+const topRule = ({ session }: FacedBot) => {
+	const item = `[data-coding-item="${CSS.escape(session)}"]`;
+	return `${item} { order: -1; }
+:has(> ${item}) { reading-flow: flex-visual; }`;
+};
+
 /**
- * A workaround: Roam lets no plugin draw on a chat's row, so this styles its rows from outside. Should Roam rename them,
- * the pictures are gone and nothing else. Its page refuses `<style>`, a constructed sheet is fine.
+ * A workaround: Roam lets no plugin draw on a chat's row or sort them, so this styles its rows from outside. Should Roam
+ * rename them, the pictures and the bots' place at the top are gone and nothing else. Its page refuses `<style>`, a constructed sheet is fine.
  * See docs/roam-issues/chat-row-picture.md.
  */
-export function RailFaces() {
+export function BotRowStyles() {
 	const bots = useBots();
-	const rules = useMemo(() => bots.map(faceRule).join("\n"), [bots]);
+	const rules = useMemo(
+		() => bots.flatMap((bot) => [topRule(bot), faceRule(bot)]).join("\n"),
+		[bots],
+	);
 	useEffect(() => {
-		if (!rules.trim()) return;
+		if (!rules) return;
 		const sheet = new CSSStyleSheet();
 		sheet.replaceSync(rules);
 		document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
