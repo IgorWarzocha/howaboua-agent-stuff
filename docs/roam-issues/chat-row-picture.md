@@ -25,4 +25,4 @@ A plugin can add an icon to some chats' rows and leave the rest of the row alone
 
 ## Meanwhile
 
-`BotRowStyles` in `roam/plugins/bots/ui/rail.tsx` styles the rows from outside, through `data-coding-item`, `data-coding-row` and `data-coding-row-name`. If Roam renames those, the pictures disappear, bots sort like any chat and nothing else breaks. After a Roam update, check both.
+`BotRowStyles` in `roam/plugins/bots/ui/rail.tsx` uses `data-coding-item` to put bots first. Outside the project tree, the picture sits beside `data-coding-row-name`. Inside `data-coding-places`, it uses the `data-coding-status` slot in the sibling after the `data-coding-row` link. After a Roam update, check both positions, the order and the row menu.

@@ -1,4 +1,4 @@
-// Bots in the sidebar of Roam's coding app: a section of their own, their faces beside their names and their place on top.
+// Bots in the sidebar of Roam's coding app: a section of their own and first in their project.
 import { SideNavigation } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -51,7 +51,7 @@ export function BotsSection({ model }: { readonly model: RailModel }) {
 	);
 }
 
-/** Roam's own row, so it has the same menu, time and status as the chat further down. */
+/** Roam's own row, with the usual menu, time and status. */
 function BotRow({ session, model }: { session: SessionId; model: RailModel }) {
 	const workspace = placeOf(session);
 	const hold = useWorkspace(workspace, ["info", "activity"]);
@@ -80,39 +80,74 @@ function BotRow({ session, model }: { session: SessionId; model: RailModel }) {
 }
 
 const PICTURE = /^data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+$/;
-const row = (session: SessionId, state = "") =>
-	`[data-coding-row="${CSS.escape(session)}"]${state} [data-coding-row-name]::before`;
-const BESIDE = `content: "";
-	display: inline-block;
-	margin-inline-end: 0.4em;
-	vertical-align: middle;`;
+
+/** The status and time share a cell with the menu. Keep the labels and let Roam reveal the menu as usual. */
+function projectStatus(status: string) {
+	return `${status} {
+	display: inline-grid;
+	grid-template-columns: var(--semantic-dimension-size-icon);
+	place-items: center;
+}
+${status} + * [data-coding-session-time] {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+${status}::before, ${status} [data-session-mark] { grid-area: 1 / 1; }
+${status} [data-session-mark] {
+	place-self: end;
+	inline-size: auto;
+	block-size: auto;
+	border-radius: 50%;
+	background: var(--semantic-color-background-canvas);
+}
+${status} [data-session-mark="working"] {
+	pointer-events: none;
+	scale: 0.65;
+	transform-origin: bottom center;
+	margin-inline-end: -0.4rem;
+	margin-block-end: -0.15rem;
+}`;
+}
+
 function faceRule(
 	{ session, face }: FacedBot,
 	attention: Attention,
 	sheet: string | undefined,
 ) {
-	if (isPet(face)) {
-		if (!sheet) return "";
-		const mood = MOOD_OF[attention];
-		return `${row(session)} {
-	--pet: calc(var(--semantic-dimension-size-icon) * 1.15);
-	${BESIDE}
-	${drawing(sheet)}
-}
-@media not (prefers-reduced-motion: reduce) {
-	${row(session, ':has([data-session-mark="unread"])')} { ${playing("review")} }
-	${mood ? `${row(session)} { ${playing(mood)} }` : ""}
-}`;
-	}
-	return PICTURE.test(face)
-		? `${row(session)} {
-	${BESIDE}
-	block-size: var(--semantic-dimension-size-icon);
+	const petSheet = isPet(face) ? sheet : undefined;
+	if (!petSheet && !PICTURE.test(face)) return "";
+	const link = `[data-coding-row="${CSS.escape(session)}"]`;
+	const name = `${link}:not([data-coding-places] *) [data-coding-row-name]::before`;
+	const status = `[data-coding-places] ${link} ~ * [data-coding-status]`;
+	const pictures = `${name}, ${status}::before`;
+	const image = petSheet
+		? `--pet: calc(var(--semantic-dimension-size-icon) * 1.15);
+	${drawing(petSheet)}`
+		: `block-size: var(--semantic-dimension-size-icon);
 	inline-size: var(--semantic-dimension-size-icon);
 	border-radius: 50%;
-	background: url("${face}") center / cover;
-}`
-		: "";
+	background: url("${face}") center / cover;`;
+	const rules = `${projectStatus(status)}
+${name} {
+	display: inline-block;
+	margin-inline-end: 0.4em;
+	vertical-align: middle;
+}
+${pictures} {
+	content: "";
+	${image}
+}`;
+	if (!petSheet) return rules;
+	const mood = MOOD_OF[attention];
+	return `${rules}
+@media not (prefers-reduced-motion: reduce) {
+	${status}:has([data-session-mark="unread"])::before { ${playing("review")} }
+	${mood ? `${pictures} { ${playing(mood)} }` : ""}
+	${mood === "running" ? `${status} [data-session-mark="working"] > * { display: none; }` : ""}
+}`;
 }
 
 /** Roam sorts a project's chats by their last activity. Its bots stay above them, for the keyboard too. */
