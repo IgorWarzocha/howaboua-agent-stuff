@@ -2,7 +2,14 @@ import { Button } from "@earendil-works/elanor-react";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { SwarmSnapshot } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { CrewDot } from "./crew-dot.tsx";
@@ -59,6 +66,7 @@ export function GraphTab({
 		[swarm.posts, replayed],
 	);
 	const links = useMemo(() => linksOf(posts), [posts]);
+	const most = Math.max(1, ...links.map((link) => link.count));
 	const fresh = posts.at(-FRESH_POSTS)?.seq ?? 0;
 	// By name, so nobody moves when somebody starts or stops working.
 	const others = crew
@@ -101,7 +109,12 @@ export function GraphTab({
 								}
 								key={link.from + " " + link.to}
 								markerEnd={`url(#${arrow})`}
-								strokeWidth={Math.min(4, 1 + Math.log2(link.count) / 2)}
+								style={
+									{
+										"--weight": 0.1 + 0.5 * (link.count / most),
+									} as CSSProperties
+								}
+								strokeWidth={1 + 2 * (link.count / most)}
 							/>
 						);
 					})}

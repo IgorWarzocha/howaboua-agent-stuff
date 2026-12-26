@@ -1,7 +1,7 @@
 import { IconButton } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT as ctx,
-	withAbortSignal,
+	type Context,
 } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
@@ -17,9 +17,10 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { CommsSession, type BoardSnapshot } from "../contract.ts";
 import type { BoardSpot } from "../contract.web.ts";
+import { useLiveRead } from "../live-read.ts";
 import { messages } from "../messages.ts";
 import { BoardFeed, Timestamp } from "./board-feed.tsx";
 import { Composer } from "./board-composer.tsx";
@@ -58,22 +59,18 @@ function Board({ session, route }: Props) {
 	const following = active?.following ?? selected?.following;
 	const followLabel = t(following ? "unfollow" : "follow");
 
-	useEffect(() => {
-		if (!read || revision === undefined || loadError) return;
-		const controller = new AbortController();
-		void read
-			.boardSnapshot(
-				thread ? { thread } : {},
-				withAbortSignal(controller.signal, ctx),
-			)
-			.then((next) => {
-				if (!controller.signal.aborted) setSnapshot({ thread, board: next });
-			})
-			.catch((e: unknown) => {
-				if (!controller.signal.aborted) setLoadError(String(e));
-			});
-		return () => controller.abort();
-	}, [read, revision, thread, loadError]);
+	const load = useMemo(() => {
+		if (!read || loadError) return;
+		return async (live: Context) => {
+			try {
+				const next = await read.boardSnapshot(thread ? { thread } : {}, live);
+				if (!live.abortSignal?.aborted) setSnapshot({ thread, board: next });
+			} catch (cause) {
+				if (!live.abortSignal?.aborted) setLoadError(String(cause));
+			}
+		};
+	}, [read, thread, loadError]);
+	useLiveRead(load, revision);
 
 	async function run(work: () => Promise<unknown>) {
 		if (busy) return false;
