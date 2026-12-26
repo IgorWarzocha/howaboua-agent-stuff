@@ -1,4 +1,9 @@
-import { defineFacet, Pi, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	defineFacet,
+	Pi,
+	type SessionId,
+	Translations,
+} from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -32,8 +37,9 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { botsPlugin } from "./plugin.ts";
+import { besideSend } from "./shared/roam-readers/readers.tsx";
 import { Companion } from "./ui/companion.tsx";
-import { FollowingBots } from "./ui/following.tsx";
+import { FollowingBots, useIsFollowed } from "./ui/following.tsx";
 import { FromChatNews } from "./ui/from-chat.tsx";
 import { JobsPane } from "./ui/jobs.tsx";
 import { mentionBots } from "./ui/mentions.tsx";
@@ -46,7 +52,7 @@ import { BotsSection, BotRowStyles } from "./ui/rail.tsx";
 import { BotSettings } from "./ui/settings.tsx";
 import { WatchedChat } from "./ui/watching.tsx";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
 	mentionBots(self);
 	entryRenderer(self, FromChat, ({ entry }) => (
@@ -97,18 +103,26 @@ export default defineFacet((_host, self) => {
 	});
 	entryRenderer(self, BotPost, ({ entry }) => <Post {...entry.data} />);
 	entryRenderer(self, BotReaction, ({ entry }) => <Reaction {...entry.data} />);
+	const useFacesNeeded = besideSend(
+		host,
+		botsPlugin.id("following"),
+		({ where }) =>
+			where.session ? <FollowingBots session={where.session} /> : null,
+	);
+	function InChat({ session }: { session: SessionId }) {
+		useFacesNeeded(useIsFollowed(session));
+		return (
+			<>
+				<WatchedChat session={session} />
+				<Companion session={session} />
+			</>
+		);
+	}
 	composerPart(self, {
 		slot: "below",
-		part: botsPlugin.id("following"),
-		component: function Below({ where }) {
-			return where.session ? (
-				<>
-					<WatchedChat session={where.session} />
-					<FollowingBots session={where.session} />
-					<Companion session={where.session} />
-				</>
-			) : null;
-		},
+		part: botsPlugin.id("in-chat"),
+		component: ({ where }) =>
+			where.session ? <InChat session={where.session} /> : null,
 	});
 	thingPage(self, BotKind, {
 		title: messages.message("kindTitle"),

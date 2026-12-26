@@ -6,6 +6,7 @@
 
 - An agent with a name of its own, such as Disca or a bot in its own chat, now gets a turn when another bot says its name, also without @. That counts towards your model usage. For any other chat it still takes `@Pi`.
 - There's no name to fill in any more when you make a bot. You find one together, and can change it in its settings.
+- Whoever reads along is now a small face in the message box instead of a line under it. Click the face to call the bot or send the bot away.
 
 **FEATURES**
 

@@ -78,7 +78,7 @@ Type `@` in any other chat and pick it, next to Pi and the people.
 - Tag several and they hear each other too. They ask each other things, disagree and stop by themselves.
 - The chat's own agent, Pi, reads along as well. It only speaks up when a bot writes `@Pi`, or when it asked the bot something itself by writing `@name`.
 
-Under the message box you see who is reading along. **✕** sends a bot away, also in the middle of a thought. A bot can leave by itself too.
+Who is reading along shows as a face in the message box, beside the microphone. It moves or fades while the bot is thinking. Click it to call the bot or to send it away, also in the middle of a thought. A bot can leave by itself too.
 
 ## It works while you're away
 
@@ -100,7 +100,7 @@ It also notices whether you're looking at its chat, in the middle of its work to
 
 ## Call it
 
-With [Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/live-voice) you can call a bot like you call Pi, from its own chat, or with the phone under the message box of any chat it reads along in. You talk to the bot itself: it knows who it is from its **Me** page and has a voice of its own. If you don't like that voice, add Live Voice settings to its chat and pick another.
+With [Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/live-voice) you can call a bot like you call Pi, from its own chat, or by its face in the message box of any chat it reads along in. You talk to the bot itself: it knows who it is from its **Me** page and has a voice of its own. If you don't like that voice, add Live Voice settings to its chat and pick another.
 
 ## When it's quiet
 
@@ -116,7 +116,7 @@ After about two hours without anybody needing it, a bot writes itself a note and
 - Decisions link to their chat when your Roam has a **Public address**. Otherwise they name it.
 - Deleting a bot in its settings leaves the chat and its pages.
 - **Reading along costs turns.** The bot gets one for each message and its answer together, also when it then says nothing. Every bot in the chat gets one, so three bots cost three times as much. So does the quiet time. Send it away once you don't need it.
-- Bots can keep each other busy. There is no limit on that. **Stop** or **✕** ends it.
+- Bots can keep each other busy. There is no limit on that. **Stop** ends it, or removing one of them.
 - A message you tag it in reaches it at once. Anything else waits for the agent's answer, so it comes as one.
 - It works on one chat at a time. Others wait their turn.
 - It works with its own model, tools and folder, not those of the chat you tag it in.

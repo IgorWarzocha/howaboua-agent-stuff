@@ -102,7 +102,10 @@ for (const dir of ["pi/extensions/codex-guardian", "roam/plugins/guardian"])
 	sharedSources.set(dir, new Map([["shared/guardian", ""]]));
 sharedSources.set(
 	"roam/plugins/bots",
-	new Map([["shared/roam-floating", "roam-floating"]]),
+	new Map([
+		["shared/roam-floating", "roam-floating"],
+		["shared/roam-readers", "roam-readers"],
+	]),
 );
 sharedSources.set(
 	"roam/plugins/disca",
@@ -112,15 +115,18 @@ sharedSources.set(
 const bridge = "apps/agent-bridge/";
 sharedSources.set(
 	"roam/plugins/guests",
-	new Map(
-		["mcp", "relay", "roam", "shared/connectors"].map((folder) => [
+	new Map([
+		...["mcp", "relay", "roam", "shared/connectors"].map((folder) => [
 			bridge + folder,
 			"agent-bridge/" + folder,
 		]),
-	),
+		["shared/roam-readers", "roam-readers"],
+	]),
 );
 const guestService = new Set([
 	"",
+	"readers.module.css",
+	"readers.tsx",
 	"addresses.ts",
 	"catalog.ts",
 	"delivery.ts",
