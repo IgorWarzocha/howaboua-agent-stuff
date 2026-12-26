@@ -70,6 +70,16 @@ export async function answersElsewhere(
 	return false;
 }
 
+/** What was surely said here. Where the entries start in the middle of a turn, its answers may belong somewhere else. */
+function surely(entries: readonly EntryRecord[], agent: ChatAgent | undefined) {
+	const { lines } = spoken(entries, agent);
+	if (!agent?.outside) return lines;
+	const sure = new Set(
+		spoken(entries, agent, true).lines.map(({ entry }) => entry),
+	);
+	return lines.slice(lines.findLastIndex(({ entry }) => !sure.has(entry)) + 1);
+}
+
 /** The last things said before an entry, until `enough`. */
 async function linesBefore(
 	conversation: Conversation,
@@ -94,11 +104,12 @@ async function linesBefore(
 		);
 		entries.unshift(...page.items.toReversed());
 		cursor = page.next;
-		const lines = spoken(entries, agent).lines.map(lineOf);
-		if (cursor === undefined || enough(lines))
-			return { lines, more: cursor !== undefined };
+		if (cursor === undefined)
+			return { lines: spoken(entries, agent).lines.map(lineOf), more: false };
+		const lines = surely(entries, agent).map(lineOf);
+		if (enough(lines)) return { lines, more: true };
 	}
-	return { lines: spoken(entries, agent).lines.map(lineOf), more: true };
+	return { lines: surely(entries, agent).map(lineOf), more: true };
 }
 
 export async function page(

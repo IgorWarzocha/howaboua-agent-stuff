@@ -69,9 +69,11 @@ export function finalAnswer(entry: EntryRecord) {
 const TURNS = new Set<string>(
 	[FromChat, JobTurn, RestTime, WakeUp].map(({ kind }) => kind),
 );
-/** A turn of the bot that nobody typed. What it does then isn't said to anybody in this chat. */
+/** Written to the bot by this plugin, never said to anybody in this chat. */
+const isInternal = (entry: EntryRecord) => TURNS.has(entry.kind);
+/** A turn of the bot that nobody typed. What it does then isn't said to anybody in this chat either. */
 export const startsTurn = (entry: EntryRecord) =>
-	TURNS.has(entry.kind) && !(FromChat.is(entry) && entry.data.aside);
+	isInternal(entry) && !(FromChat.is(entry) && entry.data.aside);
 
 /** Said without calling the agent, so what it does next has another reason. */
 const isAside = (entry: EntryRecord) =>
@@ -107,7 +109,7 @@ function spokenBy(
 	// Reports of subagents are the agent's own business.
 	if (
 		!author ||
-		startsTurn(entry) ||
+		isInternal(entry) ||
 		author.kind === "subagent" ||
 		author.kind === "conversation"
 	)

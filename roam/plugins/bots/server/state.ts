@@ -184,6 +184,7 @@ export function heard(
 	for (const row of state.follows) {
 		if (row.chat !== chat || !row.on) continue;
 		const fresh = lines.filter(({ entry }) => entry > row.seen);
+		const ended = row.running && settled;
 		row.seen = Math.max(row.seen, ...lines.map(({ entry }) => entry));
 		row.lines = [
 			...row.lines,
@@ -200,7 +201,8 @@ export function heard(
 				})),
 		].slice(-MAX_LINES);
 		row.running = !settled;
-		if (settled && fresh.length) {
+		// A turn may end without a word here, and what others said meanwhile still counts.
+		if (settled && (fresh.length || ended)) {
 			const hears = talks(state, row.bot);
 			// What agents say is still there to read, but only where both sides talk to agents does it bring a turn.
 			const news = row.lines.filter((line) =>
@@ -208,7 +210,8 @@ export function heard(
 					? hears && talks(state, line.own ? chat : line.bot)
 					: true,
 			);
-			if (news.some(({ own }) => !own || !row.asked)) row.due = true;
+			if (news.some(({ own }) => !own || (fresh.length && !row.asked)))
+				row.due = true;
 			row.asked = false;
 		}
 		if (!row.lines.length) row.due = false;
