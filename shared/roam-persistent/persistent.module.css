@@ -7,10 +7,14 @@
 .notice summary {
 	cursor: pointer;
 }
-.level {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+.toggle[aria-pressed="false"] {
+	color: var(--semantic-color-icon-secondary);
 }
-.level[data-persistent="true"] {
-	color: var(--semantic-color-text-primary);
+.toggle[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-information-hover);
+}
+.failure {
+	order: 1;
+	flex: 0 1 100%;
+	white-space: normal;
 }

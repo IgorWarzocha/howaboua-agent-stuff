@@ -337,6 +337,8 @@ export default defineFacet((host, self) => {
 	function setInUse(next: boolean) {
 		if (inUse === next) return;
 		inUse = next;
+		// Without settings there's no next persistentMode.again to hide our toggle.
+		if (!next) persistentMode.changed();
 		ownPersistent(next);
 	}
 	const controls = ["exec", "wait"];
