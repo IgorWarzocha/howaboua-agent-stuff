@@ -13,8 +13,10 @@ import {
 import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
-	version: 3,
-	migrate(old) {
+	version: 4,
+	migrate(old, from) {
+		// Version 3 already has the current prompt. Send on finish is optional.
+		if (from === 3 && !checkValue(schema, old)) return old as VoiceSettings;
 		// Each provider had its own prompt. Keep the one in use.
 		const { prompts, systemPrompt, ...kept } = old as VoiceSettings & {
 			prompts?: Partial<
