@@ -62,8 +62,9 @@ function findHeaderKey(
 export function resolveFastModeServiceTier(
 	fast: FastModeConfig,
 	modelId: string | undefined,
+	override?: FastTier,
 ): "priority" | "ultrafast" | undefined {
-	const value: FastTier = fast[resolveCodexModelFamily(modelId) ?? "other"];
+	const value = override ?? fast[resolveCodexModelFamily(modelId) ?? "other"];
 	if (value === "off") return undefined;
 	if (value === "ultrafast")
 		return supportsUltrafastModel(modelId) ? "ultrafast" : "priority";

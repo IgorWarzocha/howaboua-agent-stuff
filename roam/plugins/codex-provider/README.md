@@ -21,11 +21,17 @@ Then pick the new **Codex** or **API** entry in the model picker. Rename it if y
 
 ## Settings
 
-- **Fast mode**: off, priority or ultrafast, per model. Faster costs more quota.
+- **Fast mode**: off, priority or ultrafast. The account sets the default for each model family. Faster tiers use more quota.
 - **Verbosity**: how wordy answers are. Doesn't change how hard the model thinks.
 - **Daybreak**: use your account's Daybreak access. Requests stop if your account doesn't have it for that model.
 - **Keep the cache warm**: a small request now and then while you're away, so your next message is quick and cheap. Off at first, because it uses quota.
 - **Codex features with the API** and **Codex subagent headers**: leave these on unless something in between trips over them.
+
+### Fast mode for one session
+
+For a ChatGPT subscription, open **Codex Fast mode** in the session’s settings and choose **Override here**. Pick a tier for the account and model family. The next request uses it, including requests from subagents and forks in that session.
+
+You can also set rules in Global or a project. The nearest set wins. **Override here** starts with a copy. **Account default** follows the account again, even if the project chose a different tier.
 
 ## Compaction
 

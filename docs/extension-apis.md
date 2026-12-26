@@ -645,24 +645,19 @@ Both `@howaboua/pi-roam-codex-conversion/contract` and `@howaboua/pi-roam-codex-
 
 `hidden` is no offer, including while loading. `paused` is a saved selection that isn't active. With Send, `select({ enabled }, ctx)` can turn a paused selection off. It returns `false` for a busy or no longer current main, or when enabling isn't offered. The choice follows the session's main conversation. It doesn't set the thinking level.
 
-### Fast in one conversation
+### Codex Fast mode
 
-Hold `FastMode` from `@howaboua/pi-roam-codex-provider/contract` as the person making the choice. Use the provider thing ID and exact model of the current main conversation. The session's agent needs Use on that provider. Reading requires session Read and provider Edit. Writing also requires session Configure. Priority can use more quota.
+`@howaboua/pi-roam-codex-provider/contract` exports `FastModeKind`. Read `rules` from the nearest visible Thing. For a session-only change, use the Thing **in that session**. If it has none, make one with `{ rules }` copied from the inherited Thing, as **Override here** does. Editing the inherited Thing would change it for other sessions too.
 
 ```ts
-const fast = await ctx.get(FastMode, { session, conversation, provider, model });
-const status = await fast.inspect?.({}, ctx);
-if (typeof status === "object" && !status.busy && fast.select) {
-	return fast.select(
-		{ choice: "priority", expectedInherited: status.inherited },
-		ctx,
-	);
-}
+const policy = await ctx.get(FastModeKind.contract, { workspace: session, thing });
+const edit = withTicks(policy, "edit");
+if (edit) await edit.setFast({ provider, family: "astra", tier: "priority" }, ctx);
 ```
 
-`choice` is `inherit` (the provider's current family setting), `off` (no forced tier) or `priority`. `inherited` and `effective` use the provider's model fallback. They describe the next generation, not a request already sent. `pending` means the worker hasn't applied the model yet, `stale` means the target or expected default changed, and `unsupported` means no eligible Codex subscription model. `select` returns `saved` on success or `busy` during a turn. Nothing is queued.
+Call as the person editing the policy. Each rule needs Edit on the matching Howaboua Codex subscription (`provider` is its Thing ID). `setFast` changes one family and returns the saved rules. Use `off`, `priority` or `ultrafast`. Send `null` to remove a rule, even for an account that’s gone. Missing rules follow the account, not a second policy. GPT-6.3 Astra uses Priority for Ultrafast.
 
-The override stays with this conversation and provider/model pair. A fork starts at `inherit`. API sign-ins, custom routes, cache refreshes and compaction keep their existing settings.
+The session worker needs Use on both Things. Each generation reads the current choice before preparing its request. A change can affect the next request in the same turn, never one already sent. API and custom routes, cache refreshes and compaction keep their existing settings.
 
 ### Voice tools
 

@@ -9,6 +9,7 @@ import {
 	contribute,
 	defineFacet,
 	type Provider,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -29,6 +30,7 @@ import {
 	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
+	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
 	recordingInput,
@@ -52,9 +54,15 @@ import {
 import type {
 	CodexVerbosity,
 	FastModeConfig,
+	FastRules,
 	VerbosityScope,
 } from "./contract.ts";
-import { OpenAIResponsesKind, type ResponsesMode } from "./contract.ts";
+import {
+	FastModeKind,
+	OpenAIResponsesKind,
+	type ResponsesMode,
+} from "./contract.ts";
+import { resolveCodexModelFamily } from "./shared/fast-mode.ts";
 import { deferCellAudio, projectToolAudio } from "./responses/tool-audio.ts";
 import { createDiagnostics } from "./diagnostics/worker.ts";
 import type { CacheDiagnostics } from "./diagnostics/contract.ts";
@@ -76,7 +84,6 @@ import {
 } from "./cache/plan.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 import { customRoutes } from "./responses/custom-routes.ts";
-import { fastRequests, serveFastMode } from "./responses/fast-mode.ts";
 
 const MAX_RELATIONSHIPS = 256;
 const MODE_HEADER = "x-howaboua-openai-mode";
@@ -195,8 +202,12 @@ export default defineFacet((host, self) => {
 	};
 
 	const { isCodex } = installPersistent(host, self);
-	serveFastMode(host);
-	let requestTier: ReturnType<typeof fastRequests>["choice"] = () => undefined;
+	let fastRules: () => FastRules = () => [];
+	thingHarness(self, FastModeKind, (things) => {
+		const use = withTicks(things.at(-1)?.ref, "use");
+		fastRules = () => use?.rules.value ?? [];
+		return {};
+	});
 	let harnessNow: () => OpenHarness | undefined = () => undefined;
 	const checkpoints = codexCheckpoints({
 		isCodex,
@@ -230,14 +241,11 @@ export default defineFacet((host, self) => {
 		const busy = object.writable(0);
 		object.contribute(WorkerBusy, busy);
 		let live = true;
-		const main = () =>
-			settings.value?.known && !settings.value.ended
-				? conversationId(settings.value.main)
-				: undefined;
-		const fast = fastRequests(main, () => harness.value);
-		requestTier = fast.choice;
 		const keepalive = cacheKeepalive({
-			main,
+			main: () =>
+				settings.value?.known && !settings.value.ended
+					? conversationId(settings.value.main)
+					: undefined,
 			conversation: async (id, ctx) =>
 				harness.value?.durable.conversation(id, ctx),
 			plan: (sessionId) => plans.get(sessionId),
@@ -262,11 +270,7 @@ export default defineFacet((host, self) => {
 					routes.externalHook,
 					hook(GenerationTask, {
 						afterResponse(message, api) {
-							fast.end(api.conversationId);
 							diagnostics.afterResponse(api.conversationId, message);
-						},
-						onRunEnd(_end, api) {
-							fast.end(api.conversationId);
 						},
 						// Both transports need the relationship before stream setup, not in onPayload.
 						async beforeRequest(_args, api, context) {
@@ -284,11 +288,7 @@ export default defineFacet((host, self) => {
 							const current = settings.value;
 							if (!current || !current.known) return;
 							const mainConvId = conversationId(current.main);
-							if (api.conversationId === mainConvId) {
-								if (ownDoc?.sessionId)
-									await fast.bind(api, context, ownDoc.sessionId);
-								return;
-							}
+							if (api.conversationId === mainConvId) return;
 							let subagentName: string | undefined;
 							for (const [key, entry] of current.conversations) {
 								if (conversationId(key) === api.conversationId) {
@@ -374,21 +374,25 @@ export default defineFacet((host, self) => {
 							: known;
 					const origOnPayload = options?.onPayload;
 					const codexLike = flags.mode === "codex" || flags.codexFeatures;
-					// Durable sets onPayload for generation, not background summaries.
+					// Snapshot once: a settings change can't split the headers and body.
+					const family = resolveCodexModelFamily(model.id) ?? "other";
 					const override =
 						flags.mode === "codex" &&
+						flags.provider &&
+						isCodex(flags.provider) &&
+						// Durable sets onPayload for generations, not its background summaries.
 						origOnPayload &&
-						!options.disableContinuation &&
 						!flags.compact &&
-						!flags.refresh
-							? requestTier(options.sessionId, flags.provider, model.id)
+						!flags.refresh &&
+						!options?.disableContinuation
+							? fastRules().find(
+									(rule) =>
+										rule.provider === flags.provider && rule.family === family,
+								)?.tier
 							: undefined;
-					const tier =
-						override ??
-						(codexLike
-							? resolveFastModeServiceTier(flags.fast, model.id)
-							: undefined);
-					const serviceTier = tier === "off" ? undefined : tier;
+					const serviceTier = codexLike
+						? resolveFastModeServiceTier(flags.fast, model.id, override)
+						: undefined;
 					const applyVerbosity = shouldApplyVerbosity(
 						flags.mode,
 						flags.verbosityScope,
@@ -444,7 +448,7 @@ export default defineFacet((host, self) => {
 								{
 									applyVerbosity,
 									verbosity: flags.verbosity,
-									serviceTier: tier,
+									serviceTier: override === "off" ? "off" : serviceTier,
 									applyRelationship: codexLike,
 									responsesLite,
 								},

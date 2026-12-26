@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import {
 	BACKGROUND_CONTEXT,
 	bool,
+	type Caller,
 	callerKeyOf,
 	type Credential,
 	defineFacet,
@@ -20,6 +21,7 @@ import {
 	oneOf,
 	str,
 	type ThingId,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
 import {
@@ -31,10 +33,10 @@ import {
 	type RequestAuth,
 } from "@earendil-works/pi-roam/v1/providers";
 import {
-	givesTo,
+	callerOf,
 	loadProvider,
 	ServerRuntime,
-	SessionAccess,
+	Things,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -54,15 +56,15 @@ import {
 	setPromptCache,
 } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { FastAccess } from "./responses/fast-access.ts";
 import {
 	DEFAULT_OPENAI_OPTIONS,
 	encodeFastHeader,
-	resolveFastModeServiceTier,
 } from "./responses/request.ts";
 import {
 	CustomRoutes,
 	CustomRoutesKind,
+	FastModeKind,
+	FastRules,
 	NativeSignIn,
 	OpenAIOptions,
 	type OpenAIResponsesId,
@@ -88,6 +90,7 @@ import {
 	type RoamSelf,
 } from "./plugin.ts";
 import { authorizeNative } from "./native-sign-in.ts";
+import { changeFast, isSubscription } from "./settings/fast-rules.ts";
 
 const NativeSource = openaiResponsesPlugin.thingValue(
 	OpenAIResponsesKind,
@@ -160,6 +163,68 @@ function serveCustomRoutes(host: RoamFacetHost) {
 						ctx,
 					);
 					return settings.value.value.fast;
+				},
+			};
+		},
+	});
+}
+
+const FastSettings = openaiResponsesPlugin.thingValue(
+	FastModeKind,
+	"fast-rules",
+	{
+		version: 1,
+		schema: FastRules,
+		empty: [],
+	},
+);
+
+async function checkFastProvider(
+	workspace: WorkspaceId,
+	thing: OpenAIResponsesId,
+	caller: Caller,
+	ctx: RoamContext,
+) {
+	const things = await ctx.get(Things, {});
+	const answer = await things.answerOf(
+		{ workspace, thing, callerKey: callerKeyOf(caller) },
+		ctx,
+	);
+	if (
+		answer?.kind !== OpenAIResponsesKind.name ||
+		!answer.ticks.includes("edit")
+	)
+		throw forbidden("Fast mode needs Edit on the Codex account.");
+	const { info } = await ctx.get(OpenAIResponsesKind.contract, {
+		workspace,
+		thing,
+	});
+	if (!isSubscription(info.value))
+		throw invalid("args", "Choose a signed-in Codex subscription.");
+}
+
+function serveFastMode(host: RoamFacetHost) {
+	thingServer(host, FastModeKind, {
+		values: [FastSettings],
+		making: async ({ thing, workspace, input, by }, ctx) => {
+			for (const provider of new Set(input.rules.map((rule) => rule.provider)))
+				await checkFastProvider(workspace, provider, callerOf(by), ctx);
+			await FastSettings.start(thing, input.rules.reduce(changeFast, []), ctx);
+		},
+		implement: ({ thing, workspace, caller, self }) => {
+			const settings = FastSettings.at(self, thing);
+			return {
+				rules: () => settings.value,
+				setFast: async (change, ctx) => {
+					// A rule can still be removed after its account goes away.
+					if (change.tier !== null)
+						await checkFastProvider(workspace, change.provider, caller, ctx);
+					let written: FastRules = [];
+					await settings.update((rules) => {
+						written = changeFast(rules, change);
+						return written;
+					}, ctx);
+					return written;
 				},
 			};
 		},
@@ -376,7 +441,9 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 				headers: {
 					...res.auth.headers,
 					"x-howaboua-openai-mode": cfg.mode,
-					"x-howaboua-openai-provider": thing,
+					...(cfg.mode === "direct" || cfg.method === "oauth"
+						? { "x-howaboua-openai-provider": thing }
+						: {}),
 					"x-howaboua-openai-diagnostics": opts.cacheDiagnostics,
 					"x-howaboua-openai-daybreak":
 						opts.daybreak && cfg.mode === "codex" ? "1" : "0",
@@ -397,56 +464,8 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 
 	return { config, options, authorize };
 }
-
-function serveFastAccess(host: RoamFacetHost) {
-	host.serve(FastAccess, (target, principal, self) => {
-		const { session, person, provider, model } = target;
-		if (principal.kind !== "worker" || principal.session !== session)
-			throw forbidden("Fast access belongs to the session worker");
-		const caller = { kind: "person" as const, person };
-		const { answer } = self.get(SessionAccess, {
-			session,
-			callerKey: callerKeyOf(caller),
-		});
-		const people = givesTo(self, session, caller);
-		const agents = givesTo(self, session, { kind: "agent", session });
-		const account = self.get(OpenAIResponsesKind.contract, {
-			workspace: session,
-			thing: provider,
-		});
-		const options = OptionsValue.at(self, provider);
-		return {
-			answer: self.derive(
-				[answer, people, agents, account.info, account.models, options.value],
-				([access, personal, agent, info, models, settings]) => {
-					const user = personal[provider];
-					const login = agent[provider];
-					if (
-						!access?.ticks.includes("read") ||
-						user?.kind !== OpenAIResponsesKind.name ||
-						!user.ticks.includes("edit") ||
-						login?.kind !== OpenAIResponsesKind.name ||
-						!login.ticks.includes("use")
-					)
-						return null;
-					const supported =
-						info.providerType === "openai-codex" &&
-						info.status === "signedIn" &&
-						models.rows.some((row) => row.model === model);
-					return {
-						configure: access.ticks.includes("configure"),
-						inherited: supported
-							? (resolveFastModeServiceTier(settings.fast, model) ?? "off")
-							: null,
-					};
-				},
-			),
-		};
-	});
-}
-
 export default defineFacet((host, self) => {
-	serveFastAccess(host);
+	serveFastMode(host);
 	serveCustomRoutes(host);
 	serveQuota(host);
 	host.serve(QuotaRunner, ({ thing }, localSelf) => {

@@ -9,17 +9,13 @@ import {
 	nullable,
 	obj,
 	oneOf,
-	Session,
-	SessionId,
 	type Static,
 	str,
 	union,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
-import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
-	ModelId,
 	ModelProvider,
 	ProviderId,
 } from "@earendil-works/pi-roam/v1/providers";
@@ -71,10 +67,8 @@ export const FastModeConfig = obj({
 /** Per-family fast mode configuration (see `FastModeConfig`). */
 export type FastModeConfig = Static<typeof FastModeConfig>;
 
-const FastChoice = obj({
-	family: oneOf("astra", "sol", "terra", "luna", "other"),
-	tier: FastTier,
-});
+const FastFamily = oneOf("astra", "sol", "terra", "luna", "other");
+const FastChoice = obj({ family: FastFamily, tier: FastTier });
 const target = { provider: str(), model: str() };
 const Rules = arr(obj({ ...target, enabled: bool() }));
 const routeFields = {
@@ -238,41 +232,39 @@ export type OpenAIResponsesId = IdOf<typeof OpenAIResponsesKind>;
 /** A Howaboua Codex provider thing's id schema. */
 export const OpenAIResponsesId = str<OpenAIResponsesId>();
 
-const FastOverride = oneOf("inherit", "off", "priority");
-export type FastOverride = Static<typeof FastOverride>;
+const fastTarget = { provider: OpenAIResponsesId, family: FastFamily };
+export const FastRules = arr(obj({ ...fastTarget, tier: FastTier }));
+export type FastRules = Static<typeof FastRules>;
+/** A null tier removes the rule, leaving this family on the account default. */
+export const FastChange = obj({ ...fastTarget, tier: nullable(FastTier) });
+export type FastChange = Static<typeof FastChange>;
 
-/** The next Codex generation, not a receipt for a request already sent. */
-export const FastMode = openaiResponsesPlugin.remote("fast", {
+/** The nearest policy applies as a whole, across the session's conversations. */
+export const FastModeKind = openaiResponsesPlugin.thing("fast-mode", {
 	version: 1,
-	params: {
-		session: SessionId,
-		conversation: ConversationKey,
-		provider: OpenAIResponsesId,
-		model: ModelId,
-	},
-	hostAddress: ({ session }) => Session({ session }),
-	admission: obj({ inherited: nullable(FastTier) }),
-	state: {},
-	methods: {
-		inspect: method(
-			obj({}),
-			union([
-				oneOf("pending", "stale", "unsupported"),
-				obj({
-					choice: FastOverride,
-					inherited: FastTier,
-					effective: FastTier,
-					busy: bool(),
-				}),
-			]),
-		),
-		select: method(
-			obj({ choice: FastOverride, expectedInherited: FastTier }),
-			oneOf("saved", "busy", "pending", "stale", "unsupported"),
-		),
-	},
+	make: { atLeast: editor, for: "people" },
+	override: true,
+	input: obj({ rules: FastRules }),
+	seed: { name: "Codex Fast mode", input: { rules: [] } },
+	state: { rules: FastRules },
+	methods: { setFast: method(FastChange, FastRules) },
 	ticks: {
-		read: { gives: ["inspect"] },
-		configure: { gives: ["read", "select"] },
+		read: {
+			label: messages.message("tickRead"),
+			atLeast: viewer,
+			gives: ["rules"],
+		},
+		use: {
+			label: messages.message("tickUse"),
+			for: "agents",
+			atLeast: viewer,
+			gives: ["read"],
+		},
+		edit: {
+			label: messages.message("tickEdit"),
+			for: "people",
+			atLeast: editor,
+			gives: ["read", "setFast"],
+		},
 	},
 });
