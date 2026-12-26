@@ -8,6 +8,7 @@ Things we found in Pi and Roam that should go upstream. Pi isn't taking issues o
 | [No way back from the Plugins page](./plugins-page-back.md)                             | Proposal, then a PR | Still there in 1.12.0                                            |
 | [A version bump asks for a restart](./restart-after-version-bump.md)                    | Bug in Roam         | Mostly fixed in 1.12.0. Plugins with external packages still ask |
 | [No picture on a chat's row](./chat-row-picture.md)                                     | Proposal, then a PR | Still missing in 1.12.0                                          |
+| [Choose which models a provider offers](./model-selection.md)                           | Proposal, then a PR | Still missing in 1.12.0                                          |
 
 ## Before you file one
 
