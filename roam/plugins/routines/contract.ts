@@ -33,8 +33,8 @@ export const RoutinesKind = routinesPlugin.thing(
 	toolSwitches(SWITCHES, "Routines"),
 );
 
-/** The routines page: the plugin's app, which the rail's Routines row opens. */
-export const RoutinesApp = routinesPlugin.app("page");
+/** The routines page: a modal route drawn in the coding app's content area, which the rail's Routines row opens. */
+export const RoutinesRoute = routinesPlugin.modalRoute("page");
 
 export const EndingKind = oneOf("quiet", "post", "wake", "failed");
 const CellTool = oneOf("exec", "codemode");

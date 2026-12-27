@@ -1,10 +1,21 @@
-/* The routines page (`page.tsx`), its app: one column at most a readable width, the head (the calendar glyph in a
- * soft square, the title, what routines are), then the routines, as the Plugins page draws its own. Elanor's tokens
- * only. */
+/* The routines page (`page.tsx`), drawn in the coding app's content area beside its rail: the page fills that area and
+ * scrolls (a fixed frame of its own where no coding app draws below it); inside, one column at most a readable width as
+ * a Settings face has it, the head (the calendar glyph in a soft square, the title, what routines are), then the
+ * routines. Elanor's tokens only. */
 
-.app {
-	padding-block: var(--semantic-dimension-space-padding-large);
-	padding-inline: var(--semantic-dimension-space-padding-medium);
+.sheet {
+	position: absolute;
+	inset: 0;
+	/* Over the screen it covers (its pane splitter and dock lines sit at 1-3), under floating popups (10). */
+	z-index: calc(var(--semantic-number-layer-floating) - 1);
+	overflow: auto;
+	background: var(--semantic-color-background-canvas);
+	padding: var(--semantic-dimension-space-padding-x-large);
+}
+
+/* Over another app's page (a copied address): the page's own frame over the window. */
+.fixed {
+	position: fixed;
 }
 
 .page {

@@ -10,6 +10,7 @@ Things we found in Pi and Roam that should go upstream. Pi isn't taking issues o
 | [No picture on a chat's row](./chat-row-picture.md)                                     | Proposal, then a PR | Still missing in 1.12.0                                          |
 | [Choose which models a provider offers](./model-selection.md)                           | Proposal, then a PR | Still missing in 1.12.0                                          |
 | [Let a chat accept commands from selected agents](./agent-command-bridge.md)            | Proposal, then a PR | Still missing in 1.12.0                                          |
+| [No plugin page in the coding app beside the sidebar](./coding-content-page.md)        | Proposal, then a PR | Still missing in 1.12.0                                          |
 
 ## Before you file one
 

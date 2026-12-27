@@ -1,6 +1,5 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
-	appView,
 	CalendarMonthIcon,
 	CheckRow,
 	plugin,
@@ -8,14 +7,20 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import { modalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import {
 	entryRenderer,
 	SessionParts,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { RoutinesApp, RoutinesKind, Suggestion, SWITCHES } from "./contract.ts";
+import {
+	RoutinesKind,
+	RoutinesRoute,
+	Suggestion,
+	SWITCHES,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
-import { RoutinesAppView } from "./page.tsx";
+import { RoutinesPageView } from "./page.tsx";
 import { Post } from "./pane/post.tsx";
 import { RoutinesPane } from "./pane/pane.tsx";
 import {
@@ -28,13 +33,8 @@ import { routinesSection } from "./rail.tsx";
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	self.contribute(CodingRailSections, [routinesSection]);
-	appView(self, {
-		id: RoutinesApp,
-		title: messages.message("title"),
-		icon: CalendarMonthIcon,
-		component: RoutinesAppView,
-		listed: false,
-	});
+	// The routines page: drawn in the coding app's content area beside the rail, which stays in use.
+	modalRouteView(self, { id: RoutinesRoute, component: RoutinesPageView });
 	entryRenderer(self, RoutinePost, ({ entry }) => <Post {...entry.data} />);
 	self.contribute(SessionParts, [
 		sidePart({
