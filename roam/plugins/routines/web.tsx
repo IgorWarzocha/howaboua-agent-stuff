@@ -1,18 +1,21 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
+	appView,
 	CalendarMonthIcon,
 	CheckRow,
 	plugin,
 	requestForm,
 } from "@earendil-works/pi-roam/v1/web";
+import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
 	entryRenderer,
 	SessionParts,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { RoutinesKind, Suggestion, SWITCHES } from "./contract.ts";
+import { RoutinesApp, RoutinesKind, Suggestion, SWITCHES } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { RoutinesAppView } from "./page.tsx";
 import { Post } from "./pane/post.tsx";
 import { RoutinesPane } from "./pane/pane.tsx";
 import {
@@ -20,9 +23,18 @@ import {
 	SuggestionForm,
 } from "./pane/suggestion-form.tsx";
 import { RoutinePost, routinesPlugin } from "./plugin.ts";
+import { routinesSection } from "./rail.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	self.contribute(CodingRailSections, [routinesSection]);
+	appView(self, {
+		id: RoutinesApp,
+		title: messages.message("title"),
+		icon: CalendarMonthIcon,
+		component: RoutinesAppView,
+		listed: false,
+	});
 	entryRenderer(self, RoutinePost, ({ entry }) => <Post {...entry.data} />);
 	self.contribute(SessionParts, [
 		sidePart({

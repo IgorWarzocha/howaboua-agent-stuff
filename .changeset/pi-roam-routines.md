@@ -1,6 +1,10 @@
 ---
-"@howaboua/pi-roam-routines": patch
+"@howaboua/pi-roam-routines": minor
 ---
+
+**FEATURES**
+
+- **Routines** in the sidebar, below Search, opens the routines page with every routine of the Pi, each naming its chat.
 
 **FIXES**
 

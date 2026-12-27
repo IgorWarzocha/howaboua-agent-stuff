@@ -45,7 +45,7 @@ If Roam was off at the time, a routine runs once when it is back.
 
 ## Look after them
 
-Open **+ → Routines** beside a conversation. It shows what each routine said last and when it runs next, for this chat or everywhere. Open one to pause it, run it now, delete it or read its script, its last runs and what it remembers. To change one, tell the agent.
+Open **Routines** in the sidebar, below Search, for every routine of this Pi, each naming its chat. Beside a conversation, **+ → Routines** shows the same for that chat or everywhere. Both show what each routine said last and when it runs next. Open one to pause it, run it now, delete it or read its script, its last runs and what it remembers. To change one, tell the agent.
 
 The panel is for the owners of the Pi. Everyone else can ask the agent.
 

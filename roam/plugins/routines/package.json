@@ -25,6 +25,7 @@
     "plugin.json",
     "*.ts",
     "*.tsx",
+    "*.css",
     "pane",
     "run",
     "server",

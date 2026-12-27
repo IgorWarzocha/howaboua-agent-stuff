@@ -3,6 +3,8 @@ import { routinesPlugin } from "./plugin.ts";
 export const messages = routinesPlugin.messages({
 	en: {
 		title: "Routines",
+		pageNote:
+			"Scripts your agent runs on a schedule. They stay quiet until there is something to tell you.",
 		toolsNote:
 			"The agent can save scripts that run on a schedule. A run only costs a turn when it wakes the agent.",
 		toolsHidden: "Off here: agents here and below get no routines.",

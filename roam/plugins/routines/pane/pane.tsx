@@ -27,6 +27,48 @@ function groupOf({ nextAt, paused, recent, state }: Routine) {
 	return nextAt === 0 ? "done" : "active";
 }
 
+/**
+ * The routines by group, as the side pane and the routines page draw them. `session`: the chat they stand beside;
+ * left out, each names its chat. `empty`: the words where there is none.
+ */
+export function RoutineList({
+	routines,
+	calls,
+	empty,
+	session,
+}: {
+	readonly routines: readonly Routine[];
+	readonly calls: Calls;
+	readonly empty: string;
+	readonly session?: SessionId;
+}) {
+	const { t } = useMessages(messages);
+	if (routines.length === 0) return <p data-routines-empty="">{empty}</p>;
+	const groups = Map.groupBy(routines, groupOf);
+	return GROUPS.map((group) => {
+		const items = groups.get(group);
+		return (
+			items && (
+				<section data-routines-group={group} key={group}>
+					<h3 className={styles["group"]}>{t(group)}</h3>
+					{items.map((routine) => (
+						<RoutineRow
+							calls={calls}
+							chat={
+								routine.session === session ? undefined : (
+									<Chat session={routine.session} />
+								)
+							}
+							key={routine.id}
+							routine={routine}
+						/>
+					))}
+				</section>
+			)
+		);
+	});
+}
+
 export function RoutinesPane({ session }: { session: SessionId }) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(RoutinesPage, {}, READ);
@@ -37,7 +79,6 @@ export function RoutinesPane({ session }: { session: SessionId }) {
 	const all = hold.held.data.routines;
 	const here = all.filter((routine) => routine.session === session);
 	const shown = everywhere ? all : here;
-	const groups = Map.groupBy(shown, groupOf);
 	return (
 		<div className={styles["pane"]}>
 			<Stack direction="row" gap="small">
@@ -53,29 +94,12 @@ export function RoutinesPane({ session }: { session: SessionId }) {
 					</Button>
 				))}
 			</Stack>
-			{shown.length === 0 && <p>{t(everywhere ? "emptyAnywhere" : "empty")}</p>}
-			{GROUPS.map((group) => {
-				const items = groups.get(group);
-				return (
-					items && (
-						<section key={group}>
-							<h3 className={styles["group"]}>{t(group)}</h3>
-							{items.map((routine) => (
-								<RoutineRow
-									key={routine.id}
-									routine={routine}
-									calls={hold.held.plain as Calls}
-									chat={
-										routine.session === session ? undefined : (
-											<Chat session={routine.session} />
-										)
-									}
-								/>
-							))}
-						</section>
-					)
-				);
-			})}
+			<RoutineList
+				calls={hold.held.plain as Calls}
+				empty={t(everywhere ? "emptyAnywhere" : "empty")}
+				routines={shown}
+				session={session}
+			/>
 		</div>
 	);
 }
