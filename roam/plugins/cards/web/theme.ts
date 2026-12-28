@@ -19,18 +19,36 @@ const TOKENS = {
 const device = () => matchMedia("(prefers-color-scheme: dark)");
 
 export async function cardTheme(): Promise<CardTheme> {
+	try {
+		return await readTheme();
+	} catch {
+		// The frame still needs its first show message if the page theme is unavailable.
+		return {
+			dark: false,
+			font: "system-ui",
+			faces: "",
+			radius: "6px",
+			colors: {},
+		};
+	}
+}
+
+async function readTheme(): Promise<CardTheme> {
 	const root = document.documentElement;
 	const set = root.dataset["colorScheme"];
 	const probe = document.createElement("span");
 	probe.hidden = true;
 	document.body.append(probe);
 	const colors: Record<string, string> = {};
-	for (const [name, token] of Object.entries(TOKENS)) {
-		// Tokens can point at others. The browser works out the colour.
-		probe.style.color = `var(${COLOR}${token})`;
-		colors[name] = getComputedStyle(probe).color;
+	try {
+		for (const [name, token] of Object.entries(TOKENS)) {
+			// Tokens can point at others. The browser works out the colour.
+			probe.style.color = `var(${COLOR}${token})`;
+			colors[name] = getComputedStyle(probe).color;
+		}
+	} finally {
+		probe.remove();
 	}
-	probe.remove();
 	const font = getComputedStyle(document.body).fontFamily;
 	return {
 		dark: set ? set === "dark" : device().matches,

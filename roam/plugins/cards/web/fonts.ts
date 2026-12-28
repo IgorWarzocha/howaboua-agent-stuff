@@ -2,12 +2,14 @@
 let faces: Promise<string> | undefined;
 
 export function fontFaces(family: string): Promise<string> {
-	faces ??= Promise.all(loadedRules(firstOf(family)).map(withFile)).then(
-		(rules) => rules.join("\n"),
-		// The card then uses the next font in the list.
-		() => "",
-	);
+	// Both discovering the rules and fetching their files can fail.
+	faces ??= loadFaces(family).catch(() => "");
 	return faces;
+}
+
+async function loadFaces(family: string): Promise<string> {
+	const rules = await Promise.all(loadedRules(firstOf(family)).map(withFile));
+	return rules.join("\n");
 }
 
 const bare = (name: string) => name.trim().replace(/^["']|["']$/g, "");
@@ -29,7 +31,14 @@ function loadedRules(family: string): Rule[] {
 	for (const sheet of document.styleSheets) {
 		// Sheets from elsewhere can't be read, and Roam's font isn't in them.
 		if (sheet.href && new URL(sheet.href).origin !== location.origin) continue;
-		for (const rule of sheet.cssRules) {
+		let rules: CSSRuleList;
+		try {
+			rules = sheet.cssRules;
+		} catch {
+			// A same-origin URL can redirect to a stylesheet we cannot read.
+			continue;
+		}
+		for (const rule of rules) {
 			if (!(rule instanceof CSSFontFaceRule)) continue;
 			const { style } = rule;
 			const name = style.getPropertyValue("font-family");

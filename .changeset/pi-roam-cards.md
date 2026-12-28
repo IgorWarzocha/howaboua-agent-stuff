@@ -19,3 +19,4 @@
 - The agent can recover the card instructions if it missed them the first time.
 - Cards no longer get rejected for adding a unit such as “kg” to a value from a list.
 - Removed the unused **Agents in here can change this** switch from Cards settings.
+- Cards now appear even when the browser blocks access to a stylesheet or the page theme cannot be read.
