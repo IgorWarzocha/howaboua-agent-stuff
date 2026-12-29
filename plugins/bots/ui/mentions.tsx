@@ -38,11 +38,10 @@ function Bots({ query, where, base, report }: SourceProps<Subject>) {
 		report({
 			query,
 			done: !base || !loading,
-			items: found.map(({ name, session, about, face }) => ({
+			items: found.map(({ name, session, face }) => ({
 				key: session,
 				subject: { session },
 				label: name,
-				...(about ? { hint: about } : {}),
 				icon: () => <Face face={face} />,
 				score: RANK,
 			})),

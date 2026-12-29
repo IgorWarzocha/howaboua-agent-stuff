@@ -210,12 +210,11 @@ export const introduceTool = (
 		description: INTRODUCE,
 		parameters: obj({
 			name: opt(str({ max: 32, pattern: "^[^\\s@]+$" })),
-			good_for: opt(str({ max: 80 })),
 			picture: opt(str()),
 			animated: opt(described(bool(), ANIMATED)),
 		}),
 		structuredOutputSchema: str(),
-		async execute({ name, good_for, picture, animated }, { env }, context) {
+		async execute({ name, picture, animated }, { env }, context) {
 			if (picture === "how")
 				return {
 					output: [{ type: "text", text: HOW_PET }],
@@ -233,7 +232,6 @@ export const introduceTool = (
 					use.introduce(
 						{
 							...(name === undefined ? {} : { handle: name }),
-							...(good_for === undefined ? {} : { about: good_for }),
 							...(face === undefined ? {} : { face }),
 						},
 						ctx,

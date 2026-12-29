@@ -29,7 +29,7 @@ import { messages } from "./settings/messages.ts";
 import { schema } from "./settings.ts";
 import { VOICE_PROVIDERS, OPENAI_VOICE_MODELS } from "./shared/settings.ts";
 export const VoiceSettingsKind = voicePlugin.thing("settings", {
-	version: 4,
+	version: 5,
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: { settings: schema },
@@ -53,8 +53,6 @@ export const VoiceSettingsKind = voicePlugin.thing("settings", {
 });
 const controls = obj({
 	provider: oneOf(...VOICE_PROVIDERS),
-	dictationMode: oneOf("push", "toggle"),
-	sendOnFinish: bool(),
 	openaiModel: oneOf(...OPENAI_VOICE_MODELS),
 	manual: bool(),
 });
@@ -145,7 +143,7 @@ const start = obj({
 export type VoiceStart = Static<typeof start>;
 
 export const VoiceChannel = voicePlugin.remote("channel", {
-	version: 7,
+	version: 8,
 	state: { controls: whileFollowed(nullable(controls)) },
 	params: { session: SessionId, conversation: ConversationKey, call: id },
 	hostAddress: ({ session }) => Session({ session }),
@@ -153,6 +151,20 @@ export const VoiceChannel = voicePlugin.remote("channel", {
 	methods: { start: method(start), input: method(input), stop: method() },
 	events: { output },
 	ticks: { send: { gives: ["controls", "start", "input", "stop", "output"] } },
+});
+
+export const DictationMode = voicePlugin.preference<"push" | "toggle">(
+	"dictation-mode",
+	{
+		version: 1,
+		schema: oneOf("push", "toggle"),
+		default: "push",
+	},
+);
+export const SendOnFinish = voicePlugin.preference<boolean>("send-on-finish", {
+	version: 1,
+	schema: bool(),
+	default: false,
 });
 
 export const DraftProvider = voicePlugin.preference<ThingId | null>(

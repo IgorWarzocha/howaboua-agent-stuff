@@ -15,6 +15,8 @@ import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcr
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
+import { DictationMode, SendOnFinish } from "../contract.ts";
 import {
 	useEffect,
 	useEffectEvent,
@@ -59,9 +61,11 @@ export function VoiceControls({
 }: Props) {
 	const { t } = useMessages(messages);
 	const action = useAction(send);
+	const [dictationMode] = usePreference(DictationMode);
+	const [sendOnFinish] = usePreference(SendOnFinish);
 	const chat = useHeld(
 		AgentConversation,
-		settings.sendOnFinish ? { session, conversation } : undefined,
+		sendOnFinish ? { session, conversation } : undefined,
 		[],
 	);
 	const sender = chat.kind === "ready" ? chat.held.can.send : undefined;
@@ -70,7 +74,8 @@ export function VoiceControls({
 		message: string;
 		insert: () => void;
 	}>();
-	const [autoSend, setAutoSend] = useState(false);
+	const [sendAtStart, setSendAtStart] = useState(false);
+	const autoSend = sendAtStart && sendOnFinish;
 
 	const voiceKey = useCommandKeys(commands.voice);
 	const dictateKey = useCommandKeys(commands.dictation);
@@ -124,9 +129,9 @@ export function VoiceControls({
 				focus();
 				end(error);
 			}
-			if (!autoSend) return addToDraft();
+			if (!sendAtStart) return addToDraft();
 			// Never replace selected draft text on failure. Let the person choose where to insert it.
-			if (!sender || !settings.sendOnFinish || error !== undefined)
+			if (!autoSend || !sender || error !== undefined)
 				return setRecovery({
 					message: error ?? t("sendFailed"),
 					insert: addToDraft,
@@ -152,7 +157,7 @@ export function VoiceControls({
 
 	function dictate() {
 		if (active.current) return;
-		setAutoSend(settings.sendOnFinish);
+		setSendAtStart(sendOnFinish);
 		setPhase("startingDictation");
 		function receive(event: VoiceEvent) {
 			if (!active.current) return;
@@ -212,7 +217,7 @@ export function VoiceControls({
 			: undefined,
 	);
 	useDictationCommand(
-		settings.dictationMode === "push",
+		dictationMode === "push",
 		idle ? dictate : dictating ? finish : undefined,
 		finish,
 	);

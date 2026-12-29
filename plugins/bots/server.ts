@@ -159,7 +159,7 @@ export default defineFacet((host, self) => {
 								kind: "bot" as const,
 								handle: bot.name,
 								name: bot.name,
-								about: bot.about,
+								about: "",
 								face: bot.face,
 								session: bot.session,
 								workspace: placeOf(bot.session),
@@ -253,7 +253,7 @@ export default defineFacet((host, self) => {
 						.map((bot) => ({
 							session: bot.session,
 							name: bot.name,
-							about: bot.about,
+							about: "",
 							busy:
 								work.some((item) => item.bot === bot.session) ||
 								own.includes(bot.session) ||
@@ -391,7 +391,7 @@ export default defineFacet((host, self) => {
 				},
 				suggest: (idea, ctx) =>
 					store.suggest(
-						{ ...idea, id: uuidv7(), bot: session, home: null },
+						{ ...idea, about: "", id: uuidv7(), bot: session, home: null },
 						ctx,
 					),
 				leave: async ({ chat }, ctx) => {
@@ -536,7 +536,7 @@ export default defineFacet((host, self) => {
 			);
 			return {
 				bots: object.derive([shown], ([bots]) =>
-					bots.map(({ session, name, about }) => ({ session, name, about })),
+					bots.map(({ session, name }) => ({ session, name, about: "" })),
 				),
 				jobs: object.derive([store.known, shown], ([{ jobs }, bots]) =>
 					jobs.filter(({ bot }) => bots.some(({ session }) => session === bot)),

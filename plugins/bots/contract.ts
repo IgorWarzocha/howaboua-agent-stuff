@@ -30,7 +30,7 @@ import { AdoptPage } from "./shared/roam-resident/page-contract.ts";
 
 /** One word, so "@Name" in an answer names exactly one bot. Empty until it has one. */
 export const BotName = str({ max: 32, pattern: "^[^\\s@]*$" });
-/** What it is good for, for whoever wonders whom to tag. */
+/** Legacy wire and storage slot. Ignore on input and send empty. */
 export const About = str({ max: 80 });
 export const Why = str({ min: 1, max: 1_000 });
 /** A small picture as a data URL, or which animated one (`pet.ts`). Empty for none. */
@@ -424,7 +424,7 @@ export const NewBot = botsPlugin.request("new-bot", {
 	raisedBy: "agents",
 	answeredBy: { atLeast: editor },
 	title: messages.message("newBot"),
-	describe: ({ name, about }) => `Make a bot called ${name} (${about})`,
+	describe: ({ name }) => `Make a bot called ${name}`,
 });
 
 /** What became of a suggestion. The bot reads it with its next turn. */

@@ -2,7 +2,12 @@ import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { checkValue, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { defaultPrompt, promptText } from "./prompt.ts";
-import { DraftProvider, VoiceSettingsKind } from "./contract.ts";
+import {
+	DictationMode,
+	DraftProvider,
+	SendOnFinish,
+	VoiceSettingsKind,
+} from "./contract.ts";
 import { audioWorkletPath, voicePlugin } from "./plugin.ts";
 import { LAN_VOICE_AUDIO_WORKLET } from "./shared/browser/audio-worklet.ts";
 import {
@@ -16,12 +21,24 @@ import { draftApproval } from "./draft-policy.ts";
 import { serveDraftDictation } from "./draft-server.ts";
 
 const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
-	version: 4,
+	version: 5,
 	migrate(old, from) {
-		// Version 3 already has the current prompt. Send on finish is optional.
-		if (from === 3 && !checkValue(schema, old)) return old as VoiceSettings;
+		// A shared choice is never a person's consent to send.
+		const {
+			dictationMode: _mode,
+			sendOnFinish: _send,
+			...shared
+		} = old as VoiceSettings & {
+			dictationMode?: string;
+			sendOnFinish?: boolean;
+		};
+		if (from >= 3) {
+			if (checkValue(schema, shared))
+				throw new Error("Invalid Live Voice settings migration.");
+			return shared;
+		}
 		// Each provider had its own prompt. Keep the one in use.
-		const { prompts, systemPrompt, ...kept } = old as VoiceSettings & {
+		const { prompts, systemPrompt, ...kept } = shared as VoiceSettings & {
 			prompts?: Partial<
 				Record<VoiceSettings["provider"], VoiceSettings["prompt"]>
 			>;
@@ -48,7 +65,7 @@ const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
 });
 export type SettingsStore = typeof settings;
 export default defineFacet((host, self) => {
-	self.contribute(Preferences, [DraftProvider]);
+	self.contribute(Preferences, [DictationMode, SendOnFinish, DraftProvider]);
 	serveDraftDictation(host, settings);
 	thingServer(host, VoiceSettingsKind, {
 		values: [settings, draftApproval],

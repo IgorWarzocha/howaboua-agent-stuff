@@ -173,7 +173,7 @@ export function serveResidents(
 			},
 		},
 		making: async ({ thing, workspace, input }, ctx) => {
-			const { handle, about = "" } = input;
+			const { handle } = input;
 			const held = await ctx.get(Workspace, { workspace });
 			const { kind } = await until(held.info, () => true, ctx);
 			if (kind !== SessionWorkspace.name)
@@ -183,7 +183,7 @@ export function serveResidents(
 			const shared = await peerPages(session, ctx);
 			const page = (name: (typeof PAGES)[number]) =>
 				thingIdFor(pi, DocumentKind, pageKey(thing, START[name].key));
-			const bot = { session, about, face: "" };
+			const bot = { session, about: "", face: "" };
 			await (
 				await ctx.get(BotStore, {})
 			).setBot({ ...bot, name: handle, thing, may: MAY }, ctx);
@@ -325,7 +325,7 @@ export function serveResidents(
 			});
 			return {
 				handle: () => self.derive([resident.value], ([value]) => value.handle),
-				about: () => self.derive([resident.value], ([value]) => value.about),
+				about: () => self.derive([resident.value], () => ""),
 				face: () => self.derive([resident.value], ([value]) => value.face),
 				pages: () => self.derive([resident.value], ([value]) => value.pages),
 				adoptPage: async (args, ctx) => {
@@ -348,22 +348,25 @@ export function serveResidents(
 				},
 				rest: () => self.derive([resident.value], ([value]) => value.rest),
 				introduce: async (change, ctx) => {
-					const { session, handle, about, face, may } = {
+					const { session, handle, face, may } = {
 						...resident.value.value,
 						...change,
 					};
 					await store.setBot(
-						{ session, name: handle, about, face, thing, may },
+						{ session, name: handle, about: "", face, thing, may },
 						ctx,
 					);
-					await resident.update((value) => ({ ...value, ...change }), ctx);
+					await resident.update(
+						(value) => ({ ...value, ...change, about: "" }),
+						ctx,
+					);
 					return null;
 				},
 				may: () => self.derive([resident.value], ([value]) => value.may),
 				setMay: async (may, ctx) => {
-					const { session, handle, about, face } = resident.value.value;
+					const { session, handle, face } = resident.value.value;
 					await store.setBot(
-						{ session, name: handle, about, face, thing, may },
+						{ session, name: handle, about: "", face, thing, may },
 						ctx,
 					);
 					await resident.update((value) => ({ ...value, may }), ctx);

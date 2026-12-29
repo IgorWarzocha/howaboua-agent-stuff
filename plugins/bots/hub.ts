@@ -70,11 +70,12 @@ const over = (call: Call) => ({
 		context: Context,
 	) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).turnEnded(end, ctx), context),
-	suggest: (
-		idea: { name: string; about: string; why: string },
-		context: Context,
-	) =>
-		call(async (ctx) => (await ctx.get(Hub, {})).suggest(idea, ctx), context),
+	suggest: (idea: { name: string; why: string }, context: Context) =>
+		call(
+			async (ctx) =>
+				(await ctx.get(Hub, {})).suggest({ ...idea, about: "" }, ctx),
+			context,
+		),
 	leave: (chat: string, context: Context) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).leave({ chat }, ctx), context),
 });

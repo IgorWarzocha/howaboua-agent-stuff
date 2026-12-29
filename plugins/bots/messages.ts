@@ -18,8 +18,6 @@ export const messages = botsPlugin.messages({
 		newBotChat: "New bot",
 		noNewBot: "You can’t make a bot here.",
 		welcome: "This chat is a bot now. It starts by getting to know you.",
-		about: "Good for",
-		aboutNote: "A few words. They show up beside its name when somebody tags.",
 		pictureAdd: "Add a picture",
 		pictureChange: "Change the picture",
 		pictureDraw: "Let it draw an animated picture",

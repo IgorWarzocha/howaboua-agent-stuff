@@ -217,7 +217,7 @@ export function feedWakeText(event: FeedWakeNews) {
 }
 
 export const LIST_BOTS =
-	"List reachable bots you can message directly (name, good for, session id, busy status).";
+	"List reachable bots you can message directly (name, session id, busy status).";
 export const MESSAGE_BOT =
 	"Send a direct message to another reachable bot's home chat. Pass @name, name, or session id. Pass reply_to when replying to a direct message.";
 
@@ -272,7 +272,7 @@ export const OWN_NAME =
 	"This chat is your home and carries your name. introduce_yourself changes that";
 
 export const INTRODUCE =
-	'What others see of you. name→your @name, one word. good_for→a few words that tell them when to tag you, keep it current. picture→image Thing ID, screenshot handle, image file (any size), or the folder of an animated pet. picture:"how"→how to draw yourself an animated one';
+	'What others see of you. name→your @name, one word. picture→image Thing ID, screenshot handle, image file (any size), or the folder of an animated pet. picture:"how"→how to draw yourself an animated one';
 
 export const NO_PET =
 	"No pet there: a folder with pet.json and its sheet, PNG or WebP, 1536x2288 or 1536x1872, at most 8 MB";
@@ -350,8 +350,8 @@ export const LEAVE_CHAT = "Stop reading along, once you are done there";
 const calling = (agent: string) =>
 	agent ? `"${agent}" or @${AGENT}` : `@${AGENT}`;
 /** For the agent of a chat with bots around. */
-export const around = (bots: readonly { name: string; about: string }[]) =>
-	`Bots around: ${bots.map(({ name, about }) => `@${name}${about && ` (${about})`}`).join(", ")}. Only when you need what one of them knows→write @name in your final answer. It then reads along: it hears your answers and speaks up here by itself. You get a turn for its reply. Without its @name you read what it says next time.`;
+export const around = (bots: readonly { name: string }[]) =>
+	`Bots around: ${bots.map(({ name }) => `@${name}`).join(", ")}. Only when you need what one of them knows→write @name in your final answer. It then reads along: it hears your answers and speaks up here by itself. You get a turn for its reply. Without its @name you read what it says next time.`;
 
 /** What the agent reads behind a person's tag. */
 export const tagged = (agent: string) =>

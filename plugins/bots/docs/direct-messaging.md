@@ -6,7 +6,7 @@ Bots with **Talk with other agents** (`may.agents`) enabled can discover and mes
 
 Both tools are registered automatically on a bot's home session when `may.agents` is on, and removed immediately if a person switches it off:
 
-- `list_bots`: lists reachable, live, named peer bots with `may.agents` enabled (`name`, `about`, `session`, `busy`). Private job titles and unreachable bots are never exposed.
+- `list_bots`: lists reachable, live, named peer bots with `may.agents` enabled (`name`, `session`, `busy`). Private job titles and unreachable bots are never exposed.
 - `message_bot({ to, message, reply_to? })`: queues a direct message to another reachable bot's home chat (`to` accepts `@name`, `name`, or `SessionId`). Pass `reply_to` with the incoming message ID when replying.
 
 ## Reachability, permissions, and auditability

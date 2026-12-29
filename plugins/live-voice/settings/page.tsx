@@ -71,25 +71,6 @@ export function VoiceSettingsPage({
 								{!readOnly && (
 									<DraftAccess workspace={workspace} thing={thing} />
 								)}
-								<PickRow<typeof settings.dictationMode>
-									presentation="dropdown"
-									label={t("dictationMode")}
-									options={[
-										{ value: "push", label: t("push") },
-										{ value: "toggle", label: t("toggle") },
-									]}
-									value={settings.dictationMode}
-									{...(!readOnly && {
-										onPick: (dictationMode) => void save({ dictationMode }),
-									})}
-								/>
-								<SwitchRow
-									label={t("sendOnFinish")}
-									description={t("sendOnFinishNote")}
-									checked={settings.sendOnFinish ?? false}
-									disabled={readOnly}
-									onChange={(sendOnFinish) => void save({ sendOnFinish })}
-								/>
 								<SwitchRow
 									label={t("recordings")}
 									description={t("recordingsNote")}

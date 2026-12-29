@@ -12,8 +12,8 @@ type Props = RequestFormProps<
 	Static<typeof NewBot.answer>
 >;
 
-export function IdeaTitle({ input: { name, about } }: Pick<Props, "input">) {
-	return `${name} · ${about}`;
+export function IdeaTitle({ input: { name } }: Pick<Props, "input">) {
+	return name;
 }
 
 /** Roam shows why above it. */

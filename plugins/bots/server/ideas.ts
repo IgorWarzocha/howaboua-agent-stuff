@@ -16,7 +16,7 @@ import { handleEach, outcomeOf, type Store } from "./requests.ts";
 import { isTaken } from "./state.ts";
 
 async function make(
-	{ id, bot, name, about, why, home }: Idea,
+	{ id, bot, name, why, home }: Idea,
 	person: PersonId,
 	store: Store,
 	root: RoamContext,
@@ -53,7 +53,7 @@ async function make(
 		{
 			workspace: placeOf(session),
 			name,
-			input: { handle, about, idea: why },
+			input: { handle, idea: why },
 			by,
 			key: id,
 		},
@@ -67,13 +67,13 @@ export const followIdeas = (host: RoamFacetHost) =>
 		"ideas",
 		({ ideas }) => ideas.map((item) => ({ key: item.id, item })),
 		async (idea, store, root) => {
-			const { id, bot, name, about, why } = idea;
+			const { id, bot, name, why } = idea;
 			const { request } = await raiseAsServer(
 				await root.get(Things, {}),
 				NewBot,
 				{
 					workspace: placeOf(bot),
-					input: { name, about },
+					input: { name, about: "" },
 					why,
 					by: { kind: "agent", session: bot },
 					key: id,

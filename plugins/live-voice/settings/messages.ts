@@ -25,7 +25,7 @@ export const messages = voicePlugin.messages(
 			dictationMode: "Dictation shortcut",
 			sendOnFinish: "Send on finish",
 			sendOnFinishNote:
-				"Send only the transcript or recording. Leave the draft untouched.",
+				"In existing chats, send only the transcript or recording. Leave the draft untouched.",
 			push: "Hold to dictate",
 			toggle: "Press to start and stop",
 			recordings: "Dictate recordings",

@@ -90,8 +90,6 @@ const ReadinessSchema = obj({ ready: bool(), required: str() });
 const StatusOutput = obj({
 	provider: str(),
 	voice: str(),
-	dictationMode: str(),
-	sendOnFinish: bool(),
 	recordings: obj({ enabled: bool(), keepDays: int() }),
 	customVocabulary: bool(),
 	vocabulary: arr(str()),
@@ -169,8 +167,6 @@ export default defineFacet((host, self) => {
 						return answered({
 							provider: now.provider,
 							voice: activeVoiceName(now),
-							dictationMode: now.dictationMode,
-							sendOnFinish: now.sendOnFinish ?? false,
 							recordings: {
 								enabled: recordings.enabled,
 								keepDays: recordings.keepDays,
@@ -602,8 +598,6 @@ export default defineFacet((host, self) => {
 						([settings]) =>
 							settings && {
 								provider: settings.provider,
-								dictationMode: settings.dictationMode,
-								sendOnFinish: settings.sendOnFinish ?? false,
 								openaiModel: settings.openai.model,
 								manual: settings.gemini.activityDetection === "manual",
 							},

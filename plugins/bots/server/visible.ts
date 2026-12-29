@@ -15,8 +15,8 @@ export function visibleTo(
 		const may = await Promise.all(
 			bots.map(({ session }) => personMay(person, session, root)),
 		);
-		return bots.flatMap(({ session, name, about, face }, index) =>
-			may[index] ? [{ session, name, about, face }] : [],
+		return bots.flatMap(({ session, name, face }, index) =>
+			may[index] ? [{ session, name, about: "", face }] : [],
 		);
 	}, context);
 }

@@ -40,8 +40,8 @@ export async function reachable(
 	known: ReadonlySet<SessionId>,
 	root: RoamContext,
 ) {
-	const others = bots.flatMap(({ session, name, about }) =>
-		session === chat || !name ? [] : [{ session, name, about }],
+	const others = bots.flatMap(({ session, name }) =>
+		session === chat || !name ? [] : [{ session, name, about: "" }],
 	);
 	if (!others.length) return [];
 	const { parent } = await describe(chat, root);

@@ -107,19 +107,17 @@ function BotFields({
 	const pageLink = useResidentPage(workspace);
 	const { configure } = held.can;
 	const handle = useWatch(configure?.handle);
-	const about = useWatch(configure?.about);
 	const face = useWatch(configure?.face);
 	const pages = useWatch(configure?.pages);
 	const rest = useWatch(configure?.rest);
 	const rules = useWatch(configure?.rules);
 	const may = useWatch(configure?.may);
 	const action = useAction(configure);
-	const [draft, setDraft] = useState<{ handle?: string; about?: string }>({});
+	const [draft, setDraft] = useState<string>();
 	const picker = useRef<HTMLInputElement>(null);
 	if (
 		!configure ||
 		handle === undefined ||
-		about === undefined ||
 		face === undefined ||
 		!rest ||
 		rules === undefined ||
@@ -127,30 +125,21 @@ function BotFields({
 		!pages
 	)
 		return profile?.children() ?? null;
-	const now = { handle, about, ...draft };
-	const changed = now.handle !== handle || now.about !== about;
+	const now = draft ?? handle;
+	const changed = now !== handle;
 	return (
 		<Stack align="stretch" gap="xxSmall">
 			<RowList>
 				{readOnly ? (
-					<>
-						<ValueRow label={t(profile ? "handle" : "name")} value={handle} />
-						<ValueRow label={t("about")} value={about} />
-					</>
+					<ValueRow label={t(profile ? "handle" : "name")} value={handle} />
 				) : (
 					<>
 						<InputRow
 							label={t(profile ? "handle" : "name")}
-							onChange={(value) => setDraft({ ...draft, handle: value })}
-							value={now.handle}
+							onChange={setDraft}
+							value={now}
 						/>
 						<RowNote>{t("nameNote")}</RowNote>
-						<InputRow
-							label={t("about")}
-							onChange={(value) => setDraft({ ...draft, about: value })}
-							value={now.about}
-						/>
-						<RowNote>{t("aboutNote")}</RowNote>
 						<ActionRow
 							Icon={() => (face ? <Face face={face} /> : <EditIcon />)}
 							label={t(face ? "pictureChange" : "pictureAdd")}
@@ -173,15 +162,13 @@ function BotFields({
 						<DrawPicture workspace={workspace} />
 						{changed ? (
 							<ActionRow
-								disabled={
-									!fits(now.handle) || now.about.length > 80 || action.pending
-								}
+								disabled={!fits(now) || action.pending}
 								Icon={CheckIcon}
 								label={t("save")}
 								onChoose={() =>
 									void action.run(async (ctx) => {
-										await configure.introduce(now, ctx);
-										setDraft({});
+										await configure.introduce({ handle: now }, ctx);
+										setDraft(undefined);
 									})
 								}
 							/>

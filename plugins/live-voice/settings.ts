@@ -58,8 +58,6 @@ export const schema = obj({
 		]),
 		reasoning: oneOf(...VOICE_CONTEXT_REASONING_LEVELS),
 	}),
-	dictationMode: oneOf("push", "toggle"),
-	sendOnFinish: opt(bool()),
 	recordings: opt(
 		obj({ enabled: bool(), keepDays: int({ min: 1, max: 365 }) }),
 	),
@@ -129,8 +127,6 @@ function createDefaultVoiceSettings(): VoiceSettings {
 				DEFAULT_VOICE_CONTEXT_SECTION.refreshAfterCompaction,
 			reasoning: DEFAULT_VOICE_CONTEXT_SECTION.reasoning,
 		},
-		dictationMode: "push",
-		sendOnFinish: DEFAULT_NATIVE_AUDIO_SECTION.sendOnFinish,
 		recordings: defaultRecordings,
 		openai: {
 			model,
