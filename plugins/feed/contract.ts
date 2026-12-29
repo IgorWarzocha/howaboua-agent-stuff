@@ -403,7 +403,7 @@ export const UploadMediaInput = obj({
 export type UploadMediaInput = Static<typeof UploadMediaInput>;
 
 export const FeedApi = feedPlugin.remote("api", {
-	version: 6,
+	version: 7,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId, name: str() }),
@@ -481,6 +481,14 @@ export const FeedApi = feedPlugin.remote("api", {
 				workspace: opt(WorkspaceId),
 			}),
 			arr(MentionGroup),
+		),
+		mentionTarget: method(
+			obj({
+				postId: str({ min: 1 }),
+				handle: str({ min: 1, max: 64 }),
+				editedAt: opt(EpochMs),
+			}),
+			nullable(str()),
 		),
 		profile: method(
 			obj({ actorId: str({ min: 1 }) }),

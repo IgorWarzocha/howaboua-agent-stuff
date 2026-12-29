@@ -60,7 +60,6 @@ export type FeedContextValue = {
 	readonly setSearchQuery: (query: string) => void;
 	readonly openPost: (postId: string) => void;
 	readonly openProfile: (actorId: string) => void;
-	readonly openMention: (handle: string) => void;
 	readonly openTag: (tag: string) => void;
 	readonly openCompose: (mode: ComposeMode) => void;
 	readonly openWorkOn: (target: WorkOnTarget) => void;
@@ -173,20 +172,6 @@ export function FeedProvider({
 		(tag: string) => go({ kind: "tag", tag: tag.toLowerCase() }),
 		[go],
 	);
-	const openMention = useCallback(
-		(handle: string) => {
-			const lower = handle.toLowerCase();
-			const match = actors.find(
-				(actor) => actor.handle.toLowerCase() === lower,
-			);
-			if (!match) return;
-			go({
-				kind: "profile",
-				actorId: match.id,
-			});
-		},
-		[actors, go],
-	);
 
 	const directory = useMemo(
 		(): FeedDirectory => ({
@@ -215,7 +200,6 @@ export function FeedProvider({
 			setSearchQuery,
 			openPost,
 			openProfile,
-			openMention,
 			openTag,
 			openCompose,
 			openWorkOn,
@@ -240,7 +224,6 @@ export function FeedProvider({
 			setSearchQuery,
 			openPost,
 			openProfile,
-			openMention,
 			openTag,
 			openCompose,
 			openWorkOn,

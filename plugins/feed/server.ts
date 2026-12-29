@@ -152,6 +152,8 @@ export default defineFacet((host, self) => {
 						ctx,
 					);
 				},
+				mentionTarget: (args, ctx) =>
+					requireService().mentionTarget(caller, viewerId, args, ctx),
 				profile: async ({ actorId }, ctx) =>
 					requireService().profile(caller, viewerId, actorId, ctx),
 				updateProfile: async (args, ctx) =>

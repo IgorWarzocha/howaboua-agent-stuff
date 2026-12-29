@@ -189,14 +189,12 @@ export async function updateProfile(
 	};
 }
 
-export async function syncInstallationPeople(
+async function installationPeople(
 	env: StoreEnv,
-	externalPersonIds: ReadonlySet<PersonId>,
 	ctx: RoamContext,
-): Promise<void> {
-	let rows: readonly PiPersonRow[] = [];
+): Promise<readonly PiPersonRow[]> {
 	try {
-		rows = await env.runtime().host.root(async (root) => {
+		return await env.runtime().host.root(async (root) => {
 			const all = await root.get(AllPeople, {});
 			const listed = await all.list.watch(root);
 			try {
@@ -206,9 +204,16 @@ export async function syncInstallationPeople(
 			}
 		}, ctx);
 	} catch {
-		return;
+		return [];
 	}
-	if (rows.length === 0) return;
+}
+
+export async function syncInstallationPeople(
+	env: StoreEnv,
+	externalPersonIds: ReadonlySet<PersonId>,
+	ctx: RoamContext,
+): Promise<void> {
+	const rows = await installationPeople(env, ctx);
 
 	const candidates = rows.filter(
 		(row) =>
@@ -243,8 +248,10 @@ export async function allKnownActors(
 	ctx: RoamContext,
 	force = false,
 	caller: FeedCaller | null = null,
+	purpose: "directory" | "navigation" = "directory",
 ): Promise<Actor[]> {
-	const externals = await env.loadExternalActors(ctx, force);
+	const liveOnly = purpose === "navigation";
+	const externals = await env.loadExternalActors(ctx, force || liveOnly);
 	const externalPersonIds = new Set<PersonId>(
 		externals.flatMap((ext) => (ext.person ? [ext.person] : [])),
 	);
@@ -263,30 +270,34 @@ export async function allKnownActors(
 				).items,
 			ctx,
 		),
-		env.tx(
-			async (tx) =>
-				(
-					await tx.page(
-						env.tables.follows,
-						query(FollowsTable).orderBy((r) => r.createdAt, "desc"),
-						2_000,
-					)
-				).items,
-			ctx,
-		),
-		env.tx(
-			async (tx) =>
-				(
-					await tx.page(
-						env.tables.posts,
-						query(PostsTable)
-							.where((r) => eq(r.deleted, false))
-							.orderBy((r) => r.createdAt, "desc"),
-						SCAN_CAP,
-					)
-				).items,
-			ctx,
-		),
+		liveOnly
+			? []
+			: env.tx(
+					async (tx) =>
+						(
+							await tx.page(
+								env.tables.follows,
+								query(FollowsTable).orderBy((r) => r.createdAt, "desc"),
+								2_000,
+							)
+						).items,
+					ctx,
+				),
+		liveOnly
+			? []
+			: env.tx(
+					async (tx) =>
+						(
+							await tx.page(
+								env.tables.posts,
+								query(PostsTable)
+									.where((r) => eq(r.deleted, false))
+									.orderBy((r) => r.createdAt, "desc"),
+								SCAN_CAP,
+							)
+						).items,
+					ctx,
+				),
 	]);
 
 	const enforceAcl = caller !== null && caller.kind !== "server";
@@ -317,8 +328,15 @@ export async function allKnownActors(
 	}
 
 	const byId = new Map<string, Actor>();
+	const people = liveOnly
+		? new Set((await installationPeople(env, ctx)).map((row) => row.person))
+		: undefined;
 	for (const p of profiles) {
-		if (externalPersonIds.has(p.personId as PersonId)) continue;
+		if (
+			externalPersonIds.has(p.personId as PersonId) ||
+			(people && !people.has(p.personId as PersonId))
+		)
+			continue;
 		const id = personActorId(p.personId as PersonId);
 		byId.set(id, {
 			id,
@@ -346,7 +364,10 @@ export async function allKnownActors(
 								(ext.session ? workspaceOfSession(ext.session) : null),
 						);
 			if (!canReadHome) {
-				if (ext.id !== viewerId && (postsCount.get(ext.id) ?? 0) === 0) {
+				if (
+					liveOnly ||
+					(ext.id !== viewerId && (postsCount.get(ext.id) ?? 0) === 0)
+				) {
 					continue;
 				}
 				byId.set(ext.id, {

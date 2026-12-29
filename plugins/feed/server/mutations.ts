@@ -9,7 +9,6 @@ import {
 	type SessionId,
 	type Static,
 	uuidv7,
-	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import type {
 	Actor,
@@ -29,7 +28,7 @@ import {
 	type FeedCaller,
 } from "./access.ts";
 import { allKnownActors, createNotification } from "./actors.ts";
-import { expandMentionGroups } from "./mention-groups.ts";
+import { resolvePostMentions } from "./post-mentions.ts";
 import {
 	hydratePosts,
 	tallyPoll,
@@ -49,100 +48,6 @@ import {
 	sessionActorId,
 	type StoreEnv,
 } from "./types.ts";
-
-function resolveMentionActors(
-	known: readonly Actor[],
-	mentionHandles: readonly string[],
-	explicitActorIds: readonly string[] | undefined,
-	skipHandles?: ReadonlySet<string>,
-): {
-	readonly actors: Actor[];
-	readonly explicitlyResolvedHandles: Set<string>;
-} {
-	if (mentionHandles.length === 0) {
-		return { actors: [], explicitlyResolvedHandles: new Set() };
-	}
-	const handleSet = new Set(mentionHandles);
-	const byId = new Map(known.map((actor) => [actor.id, actor]));
-	const byHandle = new Map<string, Actor[]>();
-	for (const actor of known) {
-		const handle = actor.handle.toLowerCase();
-		const list = byHandle.get(handle) ?? [];
-		list.push(actor);
-		byHandle.set(handle, list);
-	}
-
-	const resolved = new Map<string, Actor>();
-	const explicitlyResolvedHandles = new Set<string>();
-	for (const id of explicitActorIds ?? []) {
-		const actor = byId.get(id);
-		if (!actor) continue;
-		const handle = actor.handle.toLowerCase();
-		if (!handleSet.has(handle)) continue;
-		resolved.set(actor.id, actor);
-		explicitlyResolvedHandles.add(handle);
-	}
-	for (const handle of mentionHandles) {
-		if (explicitlyResolvedHandles.has(handle) || skipHandles?.has(handle)) {
-			continue;
-		}
-		const matches = byHandle.get(handle) ?? [];
-		// Only auto-resolve unambiguous handles; colliding handles require an explicit target.
-		if (matches.length === 1) {
-			const actor = matches[0]!;
-			resolved.set(actor.id, actor);
-		}
-	}
-	return { actors: [...resolved.values()], explicitlyResolvedHandles };
-}
-
-async function resolveAllMentionTargets(
-	env: StoreEnv,
-	known: readonly Actor[],
-	mentionHandles: readonly string[],
-	explicitActorIds: readonly string[] | undefined,
-	workspace: WorkspaceId | null,
-	ctx: RoamContext,
-): Promise<Actor[]> {
-	if (mentionHandles.length === 0) return [];
-	const explicitOverrideHandles = new Set<string>();
-	const handleSet = new Set(mentionHandles);
-	if (explicitActorIds?.length) {
-		const byId = new Map(known.map((actor) => [actor.id, actor]));
-		for (const id of explicitActorIds) {
-			const handle = byId.get(id)?.handle.toLowerCase();
-			// Picks carry IDs only. If one is stale, we cannot tell which
-			// handle it belonged to, so only honor the remaining explicit picks.
-			if (!handle || !handleSet.has(handle)) {
-				return resolveMentionActors(
-					known,
-					mentionHandles,
-					explicitActorIds,
-					handleSet,
-				).actors;
-			}
-			explicitOverrideHandles.add(handle);
-		}
-	}
-	const groupResult = await expandMentionGroups(
-		env,
-		known,
-		mentionHandles,
-		explicitOverrideHandles,
-		workspace,
-		ctx,
-	);
-	const direct = resolveMentionActors(
-		known,
-		mentionHandles,
-		explicitActorIds,
-		groupResult.matchedHandles,
-	);
-	const merged = new Map<string, Actor>();
-	for (const actor of direct.actors) merged.set(actor.id, actor);
-	for (const actor of groupResult.targets) merged.set(actor.id, actor);
-	return [...merged.values()];
-}
 
 export async function composePost(
 	env: StoreEnv,
@@ -224,7 +129,7 @@ export async function composePost(
 		mentionHandles.length > 0 || input.replyTo || input.quoteOf
 			? await allKnownActors(env, author.id, ctx, false, caller)
 			: [];
-	const mentionTargets = await resolveAllMentionTargets(
+	const { mentionTargets, mentionLinksJson } = await resolvePostMentions(
 		env,
 		known,
 		mentionHandles,
@@ -313,6 +218,7 @@ export async function composePost(
 			repostOf: "",
 			mentionsJson: JSON.stringify(mentionHandles),
 			mentionActorsJson: JSON.stringify(mentionTargets.map((a) => a.id)),
+			mentionLinksJson,
 			tagsJson: JSON.stringify(tags),
 			mediaJson: JSON.stringify(input.media ?? []),
 			cardJson: input.card ? JSON.stringify(input.card) : "",
@@ -448,28 +354,14 @@ export async function editPost(
 		mentionHandles.length > 0
 			? await allKnownActors(env, author.id, ctx, false, caller)
 			: [];
-	// Preserve previously resolved actor IDs for handles untouched by this edit.
-	const overriddenHandles = new Set<string>();
-	for (const id of mentionedActorIds ?? []) {
-		const actor = known.find((a) => a.id === id);
-		if (actor) overriddenHandles.add(actor.handle.toLowerCase());
-	}
-	const preservedExplicitIds = [...prevMentionActors].filter((id) => {
-		const actor = known.find((a) => a.id === id);
-		const handle = actor?.handle.toLowerCase();
-		return (
-			handle !== undefined &&
-			mentionHandles.includes(handle) &&
-			!overriddenHandles.has(handle)
-		);
-	});
-	const mentionTargets = await resolveAllMentionTargets(
+	const { mentionTargets, mentionLinksJson } = await resolvePostMentions(
 		env,
 		known,
 		mentionHandles,
-		[...(mentionedActorIds ?? []), ...preservedExplicitIds],
+		mentionedActorIds,
 		optWs(existing.workspace),
 		ctx,
+		existing,
 	);
 
 	// Refresh URL preview if the first URL in the edited text changed.
@@ -503,6 +395,7 @@ export async function editPost(
 			text,
 			mentionsJson: JSON.stringify(mentionHandles),
 			mentionActorsJson: JSON.stringify(mentionTargets.map((a) => a.id)),
+			mentionLinksJson,
 			tagsJson: JSON.stringify(tags),
 			linksJson: JSON.stringify(links),
 		};
@@ -631,6 +524,7 @@ export async function toggleRepost(
 				repostOf: postId,
 				mentionsJson: "[]",
 				mentionActorsJson: "[]",
+				mentionLinksJson: "[]",
 				tagsJson: "[]",
 				mediaJson: "[]",
 				cardJson: "",

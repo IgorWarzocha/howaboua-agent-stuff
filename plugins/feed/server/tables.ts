@@ -43,8 +43,13 @@ const PostsTableV1 = feedPlugin.table("posts", {
 	},
 });
 
-export const PostsTable = evolveTable(PostsTableV1, (t) =>
+const PostsTableV2 = evolveTable(PostsTableV1, (t) =>
 	t.add("mentionActorsJson", str({ default: "[]" })),
+);
+
+// Empty string identifies posts written before per-handle bindings.
+export const PostsTable = evolveTable(PostsTableV2, (t) =>
+	t.add("mentionLinksJson", str({ default: "" })),
 );
 
 export const ReactionsTable = feedPlugin.table("reactions", {

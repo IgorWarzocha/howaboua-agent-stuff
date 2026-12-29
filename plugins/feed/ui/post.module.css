@@ -558,6 +558,11 @@
 	gap: 6px;
 }
 
+.quoteCard .inlineToken {
+	position: relative;
+	z-index: 1;
+}
+
 .quoteCard:hover {
 	background: var(--semantic-color-background-fill-ghost-hover);
 }

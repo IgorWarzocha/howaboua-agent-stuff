@@ -31,6 +31,7 @@ import {
 import { createFeedBridge } from "./bridge.ts";
 import { guardrailsFor } from "./kind.ts";
 import { listMentionGroups } from "./mention-groups.ts";
+import { mentionTarget } from "./post-mentions.ts";
 import {
 	cleanupRemovedSession,
 	composePost,
@@ -348,6 +349,8 @@ export function serveFeedService(
 			},
 			mentionGroups: (caller, viewerId, workspace, ctx) =>
 				listMentionGroups(env, caller, viewerId, workspace, ctx),
+			mentionTarget: (caller, viewerId, args, ctx) =>
+				mentionTarget(env, caller, viewerId, args, ctx),
 			profile: async (caller, viewerId, actorId, ctx) => {
 				const all = await allKnownActors(env, viewerId, ctx, false, caller);
 				const actor = all.find((a) => a.id === actorId);

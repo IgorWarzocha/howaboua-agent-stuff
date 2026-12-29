@@ -3,8 +3,9 @@ import {
 	type MarkdownComponents,
 	type MarkdownLinkProps,
 } from "@earendil-works/elanor-markdown/react";
-import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, useState } from "react";
+import { useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useCallback, useMemo, useState } from "react";
+import type { PostSummary } from "../contract.ts";
 import { isReservedMentionGroupHandle } from "../mention-groups.ts";
 import { useFeed } from "./context.tsx";
 import {
@@ -17,18 +18,33 @@ import { webMessages } from "./messages.ts";
 import styles from "./post.module.css";
 
 export function PostBody({
-	text,
+	post,
 	alwaysExpanded = false,
 }: {
-	readonly text: string;
+	readonly post: Pick<PostSummary, "text" | "id" | "editedAt">;
 	readonly alwaysExpanded?: boolean;
 }) {
 	const { t } = useMessages(webMessages);
-	const { openMention, openTag } = useFeed();
+	const { api, apiHeld, openProfile, openTag } = useFeed();
+	const { run } = useAction(apiHeld);
+	const { text, id: postId, editedAt } = post;
 	const collapsible = !alwaysExpanded && shouldCollapsePost(text);
 	const [expanded, setExpanded] = useState(alwaysExpanded);
 
 	const prepared = useMemo(() => linkifyFeedText(text), [text]);
+
+	const openMention = useCallback(
+		async (handle: string) => {
+			const result = await run((ctx) =>
+				api.mentionTarget(
+					{ postId, handle, ...(editedAt !== undefined ? { editedAt } : {}) },
+					ctx,
+				),
+			);
+			if (result.kind === "done" && result.value) openProfile(result.value);
+		},
+		[api, run, postId, editedAt, openProfile],
+	);
 
 	const components = useMemo<Partial<MarkdownComponents>>(
 		() => ({
@@ -44,7 +60,7 @@ export function PostBody({
 						return (
 							<button
 								className={styles["inlineToken"]}
-								onClick={() => openMention(handle)}
+								onClick={() => void openMention(handle)}
 								type="button"
 							>
 								{children}

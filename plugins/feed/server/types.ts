@@ -70,6 +70,7 @@ export type PostRow = {
 	repostOf: string;
 	mentionsJson: string;
 	mentionActorsJson: string;
+	mentionLinksJson: string;
 	tagsJson: string;
 	mediaJson: string;
 	cardJson: string;
@@ -258,6 +259,12 @@ export interface FeedService {
 		workspace: WorkspaceId | null,
 		ctx: RoamContext,
 	): Promise<MentionGroup[]>;
+	mentionTarget(
+		caller: FeedCaller,
+		viewerId: string,
+		args: { postId: string; handle: string; editedAt?: EpochMs },
+		ctx: RoamContext,
+	): Promise<string | null>;
 	profile(
 		caller: FeedCaller,
 		viewerId: string,

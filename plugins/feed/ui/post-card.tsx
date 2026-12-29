@@ -79,7 +79,7 @@ function QuotedEmbed({ summary }: { readonly summary: PostSummary }) {
 							{formatRelativeTime(summary.createdAt)}
 						</time>
 					</div>
-					<PostBody text={summary.text} />
+					<PostBody post={summary} />
 					{summary.media.length > 0 ? (
 						<MediaGrid media={summary.media.slice(0, 2)} />
 					) : null}
@@ -548,7 +548,7 @@ export function PostCard({
 						</div>
 					) : !hideBareUrl && displayText ? (
 						<div className={styles["heroBody"]}>
-							<PostBody alwaysExpanded text={displayText} />
+							<PostBody alwaysExpanded post={repostTarget ?? activePost} />
 						</div>
 					) : null}
 
@@ -691,7 +691,7 @@ export function PostCard({
 							/>
 						</div>
 					) : !hideBareUrl && displayText ? (
-						<PostBody text={displayText} />
+						<PostBody post={repostTarget ?? activePost} />
 					) : null}
 
 					{attachments}
