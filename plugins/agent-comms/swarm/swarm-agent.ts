@@ -75,7 +75,7 @@ export function createNeedsUserTool(
 	return defineTool({
 		name: NEEDS_USER_TOOL,
 		description:
-			"Ask user in Inbox for a decision or unblock. title + why→ask. resolved=id→clear. {}→open items",
+			"Ask user in Inbox for a decision or unblock. title + optional why→ask. resolved=open[].id→clear. {}→open items",
 		parameters: NeedsUserParameters,
 		structuredOutputSchema: unknown(),
 		replay: "unsafe",

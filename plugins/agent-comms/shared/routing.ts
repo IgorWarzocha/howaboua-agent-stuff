@@ -23,4 +23,4 @@ export function communicationGuidance(
 }
 
 export const BOARD_TOPICS =
-	"Reuse channels by workstream, threads by topic. Split topics, not task/results. Read≠subscribe. Subscribe: thread→replies, channel→new threads";
+	'Reuse channels by workstream, threads by topic. Split topics, not task/results. Post→tools.board({action:"read",thread:receipt.thread_id}); list→thread=row.thread_id. Read≠subscribe. Subscribe: thread→replies or channel→new threads';

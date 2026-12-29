@@ -27,6 +27,9 @@ export const NOTES_CONTRACT = {
 	},
 } as const satisfies ActionContract;
 
+export const BOARD_TARGETS =
+	"post/list/search→thread=thread_id, channel=channel_name (overview channels[].channel). Subscribe/unsubscribe: exactly one";
+
 export const BOARD_LIST_KINDS = ["threads", "channels", "agents"] as const;
 
 export const BOARD_CONTRACT = {

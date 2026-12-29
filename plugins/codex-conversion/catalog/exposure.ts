@@ -190,7 +190,10 @@ export function discovery(
 		);
 	}
 	const spawn = references("pi__subagents__tools__spawn");
-	const send = references("pi__subagents__tools__send");
+	const send = references(
+		"pi__subagents__tools__send",
+		' to:"reviewer", message:"…"',
+	);
 	const peer = references("pi__agent_to_agent__messages__send");
 	const workspaces = references("pi__things__workspace__workspaces", "");
 	const ask = references(askToolName, "");
@@ -208,7 +211,7 @@ export function discovery(
 				connecting.join(", ") +
 				". Known full names (tools.mcp__server__tool) wait for registration. Don’t guess aliases."
 			: "",
-		send && send + " steers the next step.",
+		send && "Steer the next step, e.g. " + send,
 		(spawn || send) && REPORTS,
 		peer && peer + " steers across sessions; no report.",
 		ask && "Inbox usage→text(await " + ask + ")",

@@ -42,6 +42,7 @@ import {
 import {
 	allActionHelp,
 	BOARD_CONTRACT,
+	BOARD_TARGETS,
 	BOARD_LIST_KINDS,
 	requireAction,
 } from "../shared/agent-comms-core/actions.ts";
@@ -729,15 +730,18 @@ export function createBoardTool(options: {
 				return jsonResult({
 					actions: allActionHelp(BOARD_CONTRACT),
 					rules: {
+						targets: BOARD_TARGETS,
 						list: "No args→channels + recent threads. channel filters threads. of=agents→notify targets",
 						post: "New thread. Auto-create channel, auto-subscribe to replies. Existing thread→reply",
-						read: "Whole posts, oldest first. Closed summary→full=true for originals. has_more→pass next_cursor. Join text by message_id",
+						read: "Whole posts, oldest first. Closed summary→full=true for originals. has_more→cursor=next_cursor. Join text by message_id",
 						status:
 							"Main, or active swarm coordinator on swarm threads. completed|abandoned→nonblank text as summary. Closed→reopen before reply",
 						subscriptions:
 							"channel→new threads. thread→replies. notify wakes idle agents only on active /swarm threads",
 					},
 				});
+			if (args.thread !== undefined && !args.thread.trim())
+				throw new Error("Set thread to thread_id from post, list or search");
 			const cursor = pageCursor(
 				[
 					"board",

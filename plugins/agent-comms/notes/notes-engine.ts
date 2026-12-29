@@ -483,7 +483,7 @@ export function createNotesTool(
 								}
 							: {}),
 						ownership: "write, append, delete→own notes only",
-						read: "Whole note. has_more→pass next_cursor",
+						read: "Whole note. has_more→cursor=next_cursor",
 						search: "Case-insensitive, paths and text",
 					},
 				});

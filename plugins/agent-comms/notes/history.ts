@@ -133,7 +133,7 @@ export function createHistoryTool(
 								}
 							: {}),
 						list: "Newest first. before→items older than that item_id",
-						read: "Whole item. has_more→pass next_cursor",
+						read: "Whole item. has_more→cursor=next_cursor",
 						search: getRanked()
 							? "Relevance-ranked messages from before this window, top 20. role or tool_name→literal search of everything, including tool calls and output"
 							: "query alone→search. Literal, including tool calls and output",

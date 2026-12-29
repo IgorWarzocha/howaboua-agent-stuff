@@ -8,7 +8,12 @@ import {
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MAX_PAGE_LIMIT, type Post, type TimelineTab } from "../contract.ts";
+import {
+	DEFAULT_PAGE_LIMIT,
+	MAX_PAGE_LIMIT,
+	type Post,
+	type TimelineTab,
+} from "../contract.ts";
 import { messages } from "../messages.ts";
 import { Composer } from "./composer.tsx";
 import { useFeed, useFeedRevision } from "./context.tsx";
@@ -133,54 +138,43 @@ export function HomeView({
 	// Silent in-place refresh when liveRevision or local feedVersion advances.
 	const syncLatest = useCallback(async () => {
 		const seq = ++syncSeq.current;
-		const res = await syncOverlap(async (ctx) => {
-			const head = loadedHead.current;
-			const page = await refreshTimeline(head, (before) =>
-				api.timeline(
-					{
-						tab: effectiveTab,
-						...(workspaceFilter ? { workspace: workspaceFilter } : {}),
-						...(tagFilter ? { tag: tagFilter } : {}),
-						...(before ? { before } : {}),
-					},
-					ctx,
-				),
-			);
-			const freshIds = new Set(page.posts.map((p) => p.id));
-			const check = new Set<string>();
-			for (const post of postsRef.current) {
-				if (freshIds.has(post.id)) continue;
-				check.add(post.id);
-				if (post.quotedPost) check.add(post.quotedPost.id);
-				if (post.repostedPost) check.add(post.repostedPost.id);
-			}
-			const ids = [...check];
-			const unavailable = new Set<string>();
-			for (let i = 0; i < ids.length; i += MAX_PAGE_LIMIT) {
-				const batch = ids.slice(i, i + MAX_PAGE_LIMIT);
-				for (const id of await api.unavailablePosts({ ids: batch }, ctx)) {
-					unavailable.add(id);
-				}
-			}
-			return { page, unavailable, head };
-		});
+		// Leave room for a new arrival without needing another whole page.
+		const limit = Math.min(
+			MAX_PAGE_LIMIT,
+			Math.max(DEFAULT_PAGE_LIMIT, postsRef.current.length + 1),
+		);
+		const res = await syncOverlap((ctx) =>
+			refreshTimeline(
+				() => postsRef.current.at(-1),
+				(before) =>
+					api.timeline(
+						{
+							tab: effectiveTab,
+							limit,
+							...(workspaceFilter ? { workspace: workspaceFilter } : {}),
+							...(tagFilter ? { tag: tagFilter } : {}),
+							...(before ? { before } : {}),
+						},
+						ctx,
+					),
+			),
+		);
 		if (seq !== syncSeq.current || res.kind !== "done") return;
-		const current = postsRef.current;
-		const { page, unavailable, head } = res.value;
+		const head = loadedHead.current;
+		const page = res.value;
 		const { incoming, merged } = reconcileTimeline(
-			current,
+			postsRef.current,
 			page.posts,
-			unavailable,
 			head,
 		);
-		if (!head || merged.length === 0) {
+		setNextCursor(page.nextCursor);
+		if (
+			!head ||
+			!merged.length ||
+			(incoming.length && isNearTop(viewRef.current))
+		) {
 			loadedHead.current = page.posts[0];
 			setPosts(page.posts);
-			setPendingNew([]);
-			setNextCursor(page.nextCursor);
-		} else if (incoming.length > 0 && isNearTop(viewRef.current)) {
-			loadedHead.current = page.posts[0];
-			setPosts(prependPosts(merged, incoming));
 			setPendingNew([]);
 		} else {
 			setPosts(merged);
@@ -222,6 +216,8 @@ export function HomeView({
 	}, [fetchPage, loadPending, nextCursor]);
 
 	const handlePosted = (post: Post) => {
+		// A refresh started before this post was saved cannot include it.
+		syncSeq.current++;
 		setPosts((prev) => [post, ...prev.filter((p) => p.id !== post.id)]);
 		setPendingNew((prev) => prev.filter((p) => p.id !== post.id));
 	};
