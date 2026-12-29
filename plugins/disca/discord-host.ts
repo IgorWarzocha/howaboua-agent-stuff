@@ -189,6 +189,7 @@ export async function openDiscord(options: HostOptions) {
 	const config = discordConfig(options);
 	const { sharedGateway } = config;
 	const resident = new DiscordResident({
+		main: conversation.id,
 		config,
 		...(sharedGateway
 			? {

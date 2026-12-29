@@ -112,6 +112,7 @@ export const discordSendParameters = obj({
 
 export const DISCORD_SEND_USAGE = [
 	"discord_send(args) — rich Discord post, reaction, or DM.",
+	"Outside Discord, choose a channel or a saved reply or reaction handle. There is no current channel. Never forward private context.",
 	"Only for a verified owner DM explicitly asking for a server post: { ownerRequest: 'mN' (their current request), channel: '#name' or ID they specified, message: plain text up to 2000 characters }. One post, no mentions or extras.",
 	"Common: { channel?: 'current'|'#name'|id|'dm'|'dm:<id>', replyTo?: 'mN', message?: string, reaction?: { to: 'mN', emoji: '👍'|':name:' } }",
 	"Rich: { title?: string, card?: boolean, spec?: '<json-render JSON>', files?: [{ path, description?, spoiler? }] (<=10) }",

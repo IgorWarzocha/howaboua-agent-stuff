@@ -169,7 +169,7 @@ const feedWakePrompt = (event: FeedWakeEvent) => {
 	return [
 		`Feed: ${event.authorName} (@${event.authorHandle}) ${verb} on post ${event.postId}.`,
 		event.excerpt ? `> ${event.excerpt}` : "",
-		`This is from Roam Feed, not Discord. If available, read the thread first (action: "thread", post_id: "${event.postId}"). Only answer there, after reading it.`,
+		`This is from Roam Feed, not Discord. If available, read the thread first (action: "thread", post_id: "${event.postId}"). Answer there after reading it. For a separate Discord follow-up, use discord_send with an explicit destination.`,
 	]
 		.filter(Boolean)
 		.join("\n");

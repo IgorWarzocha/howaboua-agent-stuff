@@ -1,6 +1,7 @@
+import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { unknown } from "@earendil-works/pi-roam/v1";
-import { requestIdForCurrentTool } from "../../turns/origin.ts";
+import { currentToolOrigin } from "../../turns/origin.ts";
 import {
 	DISCORD_SEND_USAGE,
 	discordSendParameters,
@@ -11,12 +12,12 @@ import {
 
 type Send = (
 	input: DiscordToolInput,
-	requestId: string,
+	requestId: string | undefined,
 	taskId: string,
 	signal?: AbortSignal,
 ) => Promise<DiscordDeliveryResult>;
 
-export function discordSendTool(send: Send) {
+export function discordSendTool(main: ConversationId, send: Send) {
 	return defineTool({
 		name: "discord_send",
 		direct: true,
@@ -33,12 +34,15 @@ export function discordSendTool(send: Send) {
 				};
 			}
 			const input = parseDiscordToolInput(raw);
-			const requestId = await requestIdForCurrentTool(api, context);
+			const origin = await currentToolOrigin(api, context);
 			context.abortSignal?.throwIfAborted();
-			if (!requestId)
+			if (!origin)
 				throw new Error(
-					"Send from the current Discord turn, not a detached cell or wait.",
+					"Cannot verify a live turn. Send directly, not from a detached cell or wait.",
 				);
+			const { requestId } = origin;
+			if (!requestId && api.conversationId !== main)
+				throw new Error("Discord follow-ups require your main conversation.");
 			const result = await send(
 				input,
 				requestId,

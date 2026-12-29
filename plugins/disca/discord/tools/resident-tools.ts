@@ -1,3 +1,4 @@
+import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import type { HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Context } from "@earendil-works/pi-roam/v1";
 import { DISCORD_INSTRUCTIONS } from "../prompt.ts";
@@ -26,6 +27,8 @@ import { createThreadTools } from "./thread-tools.ts";
 import { discordSendTool } from "./tool.ts";
 
 type Options = {
+	main: ConversationId;
+	followUpReady(): boolean;
 	config: DiscaConfig;
 	signal: AbortSignal;
 	opsReport?: DiscordOpsReporter | undefined;
@@ -121,32 +124,49 @@ export function bindResidentTools(options: Options) {
 		};
 	}
 
-	const send = discordSendTool(async (input, requestId, taskId, signal) => {
-		if (options.workshop())
-			throw new Error(
-				"Discord sends are unavailable during a private operator turn.",
-			);
-		const transport = options.transport();
-		if (!transport || !options.accepting())
-			throw new Error("Discord is not connected.");
-		const { turns } = transport.inbox;
-		const checkOrigin = () => {
-			if (
-				options.workshop() ||
-				!options.accepting() ||
-				options.transport() !== transport ||
-				!options.foreground() ||
-				turns.active()?.requestId !== requestId ||
-				turns.final(requestId)
-			) {
+	const send = discordSendTool(
+		options.main,
+		async (input, requestId, taskId, signal) => {
+			if (options.workshop())
 				throw new Error(
-					"Only the originating Discord turn can authorize this send.",
+					"Discord sends are unavailable during a private operator turn.",
 				);
-			}
-		};
-		checkOrigin();
-		return transport.output.sendFromTool(input, taskId, signal, checkOrigin);
-	});
+			const transport = options.transport();
+			if (!transport || !options.accepting())
+				throw new Error("Discord is not connected.");
+			const { turns } = transport.inbox;
+			const checkOrigin = () => {
+				signal?.throwIfAborted();
+				if (requestId === undefined) {
+					if (
+						options.workshop() ||
+						!options.accepting() ||
+						options.transport() !== transport ||
+						!options.followUpReady() ||
+						turns.active()
+					)
+						throw new Error(
+							"Discord follow-ups require an idle, connected Discord session.",
+						);
+					return;
+				}
+				if (
+					options.workshop() ||
+					!options.accepting() ||
+					options.transport() !== transport ||
+					!options.foreground() ||
+					turns.active()?.requestId !== requestId ||
+					turns.final(requestId)
+				) {
+					throw new Error(
+						"Only the originating Discord turn can authorize this send.",
+					);
+				}
+			};
+			checkOrigin();
+			return transport.output.sendFromTool(input, taskId, signal, checkOrigin);
+		},
+	);
 	const reporter = options.opsReport;
 	const report =
 		reporter &&

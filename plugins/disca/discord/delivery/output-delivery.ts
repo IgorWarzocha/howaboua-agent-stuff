@@ -139,7 +139,8 @@ export class DiscordOutput {
 		const scope = this.inbox.turns.active();
 		return this.order(async () => {
 			signal?.throwIfAborted();
-			if (scope) this.receipts.assertNoUnresolvedSend(scope.requestId);
+			checkOrigin?.();
+			this.receipts.assertNoUnresolvedSend(scope?.requestId ?? "tool");
 			if (input.ownerRequest !== undefined) {
 				if (!checkOrigin || scope?.audience !== "dm")
 					throw new Error("ownerRequest requires a current owner DM.");
@@ -156,6 +157,13 @@ export class DiscordOutput {
 			const defaultChannelId =
 				reply?.channelId ?? react?.channelId ?? scope?.channelId;
 			const destination = input.channel?.trim();
+			if (
+				!scope &&
+				(destination === "current" || (!destination && !reply && !react))
+			)
+				throw new Error(
+					"Outside Discord, choose a channel or a saved reply or reaction handle. There is no current channel.",
+				);
 			if (
 				scope?.audience === "dm" &&
 				destination &&
@@ -207,6 +215,7 @@ export class DiscordOutput {
 					scope,
 					request,
 					signal,
+					scope ? undefined : checkOrigin,
 				);
 				if (!result)
 					throw new Error(
@@ -288,6 +297,7 @@ export class DiscordOutput {
 		scope: Scope | undefined,
 		request: DiscordDeliveryRequest,
 		signal?: AbortSignal,
+		checkOrigin?: () => void,
 	) {
 		if (scope?.audience === "dm" && scope.channelId !== request.channelId) {
 			throw new Error(
@@ -321,6 +331,7 @@ export class DiscordOutput {
 				path: await this.resolveAttachment(file.path),
 			})),
 		);
+		checkOrigin?.();
 		return await this.receipts.deliver(
 			key,
 			(nonce, confirm) => this.sender().send(request, nonce, confirm),

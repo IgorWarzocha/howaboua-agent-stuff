@@ -1,3 +1,4 @@
+import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import type { JsonObject } from "./contracts.ts";
 import type { DiscordClientHooks } from "./gateway/ingress.ts";
 import {
@@ -32,6 +33,7 @@ import { retryDiscordWrite } from "./state/state-write.ts";
 import { createTurnDelivery } from "./delivery/turn-delivery.ts";
 
 export interface DiscordResidentOptions {
+	main: ConversationId;
 	config: DiscaConfig;
 	residentPath: string;
 	/** Append one event without starting the model. Repeated ids must be idempotent. */
@@ -136,6 +138,12 @@ export class DiscordResident {
 		});
 		// Composition can register the extension before the host acquires its resident lock.
 		this.agent = bindResidentTools({
+			main: options.main,
+			followUpReady: () =>
+				!this.quiescing &&
+				!this.admission.hold &&
+				!this.inbox.paused &&
+				this.gateway.connected,
 			config: options.config,
 			signal: this.lifetime.signal,
 			opsReport: options.opsReport,
