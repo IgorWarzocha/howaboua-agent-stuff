@@ -9,10 +9,11 @@ import {
 	useMessages,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Actor, Post } from "../contract.ts";
 import { ActorAvatar } from "./avatar.tsx";
-import { useFeed, useFeedRevision } from "./context.tsx";
+import { useFeed } from "./context.tsx";
+import { type ReadPage, useLivePages } from "./use-live-pages.ts";
 import { actorKindLabel, formatCount } from "./format.ts";
 import { PhoneIcon } from "./icons.tsx";
 import { webMessages } from "./messages.ts";
@@ -25,28 +26,69 @@ import { VoiceRing } from "../shared/roam-voice/ring.ts";
 
 type ProfileTab = "posts" | "replies" | "media";
 
+function ProfilePosts({ actorId, tab }: { actorId: string; tab: ProfileTab }) {
+	const { api } = useFeed();
+	const { t } = useMessages(webMessages);
+	const read = useCallback<ReadPage<Post>>(
+		async (args, ctx) => {
+			const { posts, nextCursor } = await api.timeline(
+				{
+					...args,
+					tab: tab === "media" ? "media" : "profile",
+					actorId,
+					includeReplies: tab === "replies",
+				},
+				ctx,
+			);
+			return { items: posts, nextCursor };
+		},
+		[api, actorId, tab],
+	);
+	const { page, pending, error, loadMore } = useLivePages(read);
+	const posts = page?.items ?? [];
+	return (
+		<>
+			{error ? (
+				<div className={styles["stateBox"]}>
+					<ErrorLine text={error} />
+				</div>
+			) : null}
+			{posts.length === 0 && !pending ? (
+				<div className={styles["stateBox"]}>{t("noPosts")}</div>
+			) : (
+				<div>
+					{posts.map((post) => (
+						<PostCard key={post.id} post={post} />
+					))}
+				</div>
+			)}
+			{page?.nextCursor ? (
+				<div className={styles["loadMoreBox"]}>
+					<Button
+						disabled={pending}
+						hierarchy="secondary"
+						onClick={() => void loadMore()}
+					>
+						{t("loadMore")}
+					</Button>
+				</div>
+			) : null}
+		</>
+	);
+}
+
 export function ProfileView({ actorId }: { readonly actorId: string }) {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
 	const { api, apiHeld, meActorId, directory, go } = useFeed();
-	const liveRevision = useFeedRevision();
 	const roamLinks = useLinks();
 	const ring = useRegistry(VoiceRing);
 
 	const { overlap: profileOverlap, error: profileError } = useAction(apiHeld);
-	const {
-		overlap: postsOverlap,
-		pending: postsPending,
-		error: postsError,
-	} = useAction(apiHeld);
-	const { overlap: syncOverlap } = useAction(apiHeld);
 	const followAction = useAction(apiHeld);
 	const saveAction = useAction(apiHeld);
-	const loadedRevRef = useRef<number | undefined>(undefined);
 
 	const [actor, setActor] = useState<Actor | null>(null);
-	const [posts, setPosts] = useState<Post[]>([]);
-	const [nextCursor, setNextCursor] = useState<string | null>(null);
 	const [tab, setTab] = useState<ProfileTab>("posts");
 	const [editing, setEditing] = useState(false);
 	const [handleDraft, setHandleDraft] = useState("");
@@ -56,7 +98,6 @@ export function ProfileView({ actorId }: { readonly actorId: string }) {
 
 	useEffect(() => {
 		let cancelled = false;
-		setEditing(false);
 		void profileOverlap(async (ctx) => {
 			const res = await api.profile({ actorId }, ctx);
 			if (cancelled) return;
@@ -68,54 +109,6 @@ export function ProfileView({ actorId }: { readonly actorId: string }) {
 			cancelled = true;
 		};
 	}, [actorId, api, profileOverlap]);
-
-	const fetchPosts = useCallback(
-		async (cursor: string | null, silent = false) => {
-			const runner = silent ? syncOverlap : postsOverlap;
-			const res = await runner((ctx) =>
-				api.timeline(
-					{
-						tab: tab === "media" ? "media" : "profile",
-						actorId,
-						includeReplies: tab === "replies",
-						...(cursor ? { before: cursor } : {}),
-					},
-					ctx,
-				),
-			);
-			if (res.kind !== "done") return;
-			setPosts((prev) =>
-				cursor
-					? [
-							...prev,
-							...res.value.posts.filter(
-								(p) => !prev.some((existing) => existing.id === p.id),
-							),
-						]
-					: res.value.posts,
-			);
-			setNextCursor(res.value.nextCursor);
-		},
-		[actorId, api, postsOverlap, syncOverlap, tab],
-	);
-
-	useEffect(() => {
-		setNextCursor(null);
-		loadedRevRef.current = liveRevision;
-		void fetchPosts(null, false);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [actorId, tab]);
-
-	useEffect(() => {
-		if (liveRevision === undefined) return;
-		if (loadedRevRef.current === undefined) {
-			loadedRevRef.current = liveRevision;
-			return;
-		}
-		if (liveRevision <= loadedRevRef.current) return;
-		loadedRevRef.current = liveRevision;
-		void fetchPosts(null, true);
-	}, [fetchPosts, liveRevision]);
 
 	const toggleFollow = async () => {
 		if (!actor) return;
@@ -333,39 +326,7 @@ export function ProfileView({ actorId }: { readonly actorId: string }) {
 						})}
 					</div>
 
-					{postsError ? (
-						<div className={styles["stateBox"]}>
-							<ErrorLine text={postsError} />
-						</div>
-					) : null}
-
-					{posts.length === 0 && !postsPending ? (
-						<div className={styles["stateBox"]}>{t("noPosts")}</div>
-					) : (
-						<div>
-							{posts.map((post) => (
-								<PostCard
-									key={post.id}
-									onDeleted={(id) =>
-										setPosts((prev) => prev.filter((item) => item.id !== id))
-									}
-									post={post}
-								/>
-							))}
-						</div>
-					)}
-
-					{nextCursor ? (
-						<div className={styles["loadMoreBox"]}>
-							<Button
-								disabled={postsPending}
-								hierarchy="secondary"
-								onClick={() => void fetchPosts(nextCursor)}
-							>
-								{t("loadMore")}
-							</Button>
-						</div>
-					) : null}
+					<ProfilePosts key={tab} tab={tab} actorId={actorId} />
 				</>
 			) : null}
 		</div>

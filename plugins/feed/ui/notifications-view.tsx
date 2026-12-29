@@ -7,10 +7,11 @@ import {
 	useAction,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback } from "react";
 import type { Notification } from "../contract.ts";
 import { ActorAvatar } from "./avatar.tsx";
-import { useFeed, useFeedRevision } from "./context.tsx";
+import { useFeed } from "./context.tsx";
+import { type ReadPage, useLivePages } from "./use-live-pages.ts";
 import { formatRelativeTime } from "./format.ts";
 import {
 	HeartFilledIcon,
@@ -45,52 +46,26 @@ export function NotificationsView() {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
 	const { api, apiHeld, unreadCount, openPost, openProfile } = useFeed();
-	const liveRevision = useFeedRevision();
+	const read = useCallback<ReadPage<Notification>>(
+		(args, ctx) => api.notifications(args, ctx),
+		[api],
+	);
 	const {
-		overlap: loadOverlap,
+		page,
 		pending: loadPending,
 		error: loadError,
-	} = useAction(apiHeld);
+		loadMore,
+	} = useLivePages(read, unreadCount);
 	const {
 		overlap: markOverlap,
 		pending: markPending,
 		error: markError,
 	} = useAction(apiHeld);
 
-	const [items, setItems] = useState<Notification[]>([]);
-	const [nextCursor, setNextCursor] = useState<string | null>(null);
-	const [loaded, setLoaded] = useState(false);
-	const request = useRef(0);
+	const items = page?.items ?? [];
 	const error = markError ?? loadError;
 	const newest = items[0];
 	const hasUnread = unreadCount > 0 || items.some((item) => !item.read);
-
-	const fetchPage = useCallback(
-		async (cursor: string | null) => {
-			const current = cursor ? request.current : ++request.current;
-			const res = await loadOverlap((ctx) =>
-				api.notifications({ ...(cursor ? { before: cursor } : {}) }, ctx),
-			);
-			if (res.kind !== "done" || current !== request.current) return;
-			setItems((prev) =>
-				cursor
-					? [
-							...prev,
-							...res.value.items.filter(
-								(n) => !prev.some((existing) => existing.id === n.id),
-							),
-						]
-					: res.value.items,
-			);
-			setNextCursor(res.value.nextCursor);
-			setLoaded(true);
-		},
-		[api, loadOverlap],
-	);
-
-	useEffect(() => {
-		void fetchPage(null);
-	}, [fetchPage, unreadCount, liveRevision]);
 
 	const labelFor = (kind: Notification["kind"]) => {
 		switch (kind) {
@@ -142,7 +117,7 @@ export function NotificationsView() {
 				</div>
 			) : null}
 
-			{!loaded && loadPending ? (
+			{!page && loadPending ? (
 				<div className={styles["stateBox"]}>{t("loading")}</div>
 			) : items.length === 0 ? (
 				<div className={styles["stateBox"]}>{t("noNotifications")}</div>
@@ -195,12 +170,12 @@ export function NotificationsView() {
 				</div>
 			)}
 
-			{nextCursor ? (
+			{page?.nextCursor ? (
 				<div className={styles["loadMoreBox"]}>
 					<Button
 						disabled={loadPending}
 						hierarchy="secondary"
-						onClick={() => void fetchPage(nextCursor)}
+						onClick={() => void loadMore()}
 					>
 						{t("loadMore")}
 					</Button>

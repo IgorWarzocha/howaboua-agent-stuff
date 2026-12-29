@@ -57,7 +57,7 @@ function FeedRouteContent({
 		case "post":
 			return <ThreadView postId={route.postId} />;
 		case "profile":
-			return <ProfileView actorId={route.actorId} />;
+			return <ProfileView key={route.actorId} actorId={route.actorId} />;
 		case "settings":
 			return null;
 	}
