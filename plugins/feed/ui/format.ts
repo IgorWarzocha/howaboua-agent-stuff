@@ -1,5 +1,5 @@
 import type { ActorKind } from "../contract.ts";
-import { CODE_LINK_OR_URL_RE } from "../mention-text.ts";
+import { splitFeedText } from "../mention-text.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -70,7 +70,7 @@ const TOKEN_RE = /(^|[\s([{"'])([@#])([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})/g;
 
 /** Linkify bare @mentions and #tags outside code and inline Markdown links. */
 export function linkifyFeedText(text: string): string {
-	const parts = text.split(CODE_LINK_OR_URL_RE);
+	const parts = splitFeedText(text);
 	return parts
 		.map((part, idx) => {
 			if (idx % 2 === 1) return part;

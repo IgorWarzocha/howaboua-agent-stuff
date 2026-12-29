@@ -16,7 +16,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { AgentSettings, DiscaKind, DiscordSettings } from "../contract.ts";
 import { DISCORD_STATUS_TYPES } from "../discord/presence.ts";
 import { settingsMessages } from "../messages.ts";
@@ -28,6 +28,7 @@ import {
 import { ContextSettings } from "./context-settings.tsx";
 import { LiveStatus } from "./live-status.tsx";
 import { HardRulesSection, PagesSection } from "./pages-settings.tsx";
+import { ProjectProfiles } from "./profile-link.tsx";
 import { Rooms } from "./rooms.tsx";
 import { useSurroundings } from "./surroundings.ts";
 
@@ -50,7 +51,26 @@ type Lists =
 	| "allowedUserIds"
 	| "aliases";
 
-export function DiscaSettings({
+function Section({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<details>
+			<summary
+				style={{ cursor: "pointer", paddingBlock: "0.5rem", fontWeight: 600 }}
+			>
+				{title}
+			</summary>
+			<Stack align="stretch" gap="medium">
+				{children}
+			</Stack>
+		</details>
+	);
+}
+
+export function DiscaSettings(props: ThingSettingsProps<typeof DiscaKind>) {
+	return <SettingsForm key={props.thing} {...props} />;
+}
+
+function SettingsForm({
 	held,
 	readOnly,
 	workspace,
@@ -73,9 +93,12 @@ export function DiscaSettings({
 	const [imported, setImported] = useState<number>();
 	const [bad, setBad] = useState(false);
 	const [bots, setBots] = useState(0);
+	const [setup, setSetup] = useState(false);
 	const { seen } = useSurroundings(
 		configure,
-		saved?.bot && (draft ?? stored)?.discord.connection === "own"
+		(home || setup) &&
+			saved?.bot &&
+			(draft ?? stored)?.discord.connection === "own"
 			? String(bots)
 			: undefined,
 	);
@@ -87,6 +110,15 @@ export function DiscaSettings({
 		!pages
 	)
 		return null;
+	if (!home && !setup)
+		return (
+			<Stack align="stretch" gap="medium">
+				<ProjectProfiles workspace={workspace} />
+				<RowList>
+					<ValueRow label={t("newBot")} onChoose={() => setSetup(true)} />
+				</RowList>
+			</Stack>
+		);
 	const locked = readOnly || !configure;
 	const now = draft ?? stored;
 	const { discord } = now;
@@ -234,195 +266,251 @@ export function DiscaSettings({
 	return (
 		<Stack align="stretch" gap="medium" aria-busy={action.pending}>
 			{home ? (
-				<LiveStatus session={home} enabled={stored.discord.enabled} />
-			) : (
-				<RowNote>{t("noHome")}</RowNote>
-			)}
-
-			<Stack align="stretch" gap="xxSmall">
-				<RowHeading>{t("whoHeading")}</RowHeading>
-				<RowList>
-					{field(t("name"), now.name, (name) => set({ name }))}
-					{field(
-						t("timeZone"),
-						now.timeZone,
-						(timeZone) => set({ timeZone }),
-						"Europe/London",
-					)}
-					<SwitchRow
-						label={t("naps")}
-						description={t("napsNote")}
-						disabled={locked}
-						checked={now.naps}
-						onChange={(naps) => set({ naps })}
-					/>
-					{now.naps ? (
-						<>
-							<SwitchRow
-								label={t("dreams")}
-								description={t("dreamsNote")}
-								disabled={locked}
-								checked={now.dreams}
-								onChange={(dreams) => set({ dreams })}
-							/>
-							{field(t("afterNap"), now.afterNap, (afterNap) =>
-								set({ afterNap }),
-							)}
-						</>
-					) : null}
-				</RowList>
-				{now.naps ? <RowNote>{t("afterNapNote")}</RowNote> : null}
-			</Stack>
-			<HardRulesSection
-				rules={hardRulesDraft ?? hardRules}
-				locked={locked}
-				onChange={setHardRulesDraft}
-			/>
-			{Profile && home ? (
-				<Profile session={home} readOnly={readOnly} naps={stored.naps}>
-					{pageSettings}
-				</Profile>
-			) : (
-				pageSettings()
-			)}
-			{pagesActive ? null : list("files", t("files"), t("filesNote"))}
-			<ContextSettings
-				settings={now}
-				set={locked ? undefined : set}
-				threads={discord.connection === "own"}
-				workspace={workspace}
-			/>
-
-			<Stack align="stretch" gap="xxSmall">
-				<RowHeading>{t("discordHeading")}</RowHeading>
-				<RowList>
-					<SwitchRow
-						label={t("enabled")}
-						disabled={locked || !home}
-						checked={discord.enabled}
-						onChange={(enabled) => setDiscord({ enabled })}
-					/>
-					<PickRow
-						label={t("connection")}
-						presentation="dropdown"
-						value={discord.connection}
-						options={[
-							{ value: "own" as const, label: t("connectionOwn") },
-							{ value: "gateway" as const, label: t("connectionGateway") },
-						]}
-						{...(!locked && {
-							onPick: (connection: DiscordSettings["connection"]) =>
-								setDiscord({ connection }),
-						})}
-					/>
-					{discord.connection === "own" ? secret("bot", t("token")) : null}
-					{field(t("ownerId"), discord.ownerId, (ownerId) =>
-						setDiscord({ ownerId: ownerId.trim() }),
-					)}
-				</RowList>
-				<RowNote>{t("ownerNote")}</RowNote>
-			</Stack>
-			{shared ? (
-				sharedConnection
-			) : (
-				<RowList>
-					{field(
-						t("dmUserId"),
-						discord.dmUserId,
-						(dmUserId) => setDiscord({ dmUserId: dmUserId.trim() }),
-						discord.ownerId,
-					)}
-					{field(t("statusText"), discord.statusText, (statusText) =>
-						setDiscord({ statusText }),
-					)}
-					<PickRow
-						label={t("statusType")}
-						presentation="dropdown"
-						value={discord.statusType}
-						options={DISCORD_STATUS_TYPES.map((value) => ({
-							value,
-							label: value,
-						}))}
-						{...(!locked && {
-							onPick: (statusType: DiscordSettings["statusType"]) =>
-								setDiscord({ statusType }),
-						})}
-					/>
-				</RowList>
-			)}
-
-			<Stack align="stretch" gap="xxSmall">
-				<RowHeading>{t("peopleHeading")}</RowHeading>
-				<RowList>
-					<PickRow
-						label={t("policy")}
-						presentation="dropdown"
-						value={discord.channelPolicy}
-						options={[
-							{ value: "mentions" as const, label: t("policyMentions") },
-							{ value: "channels" as const, label: t("policyChannels") },
-							{ value: "all" as const, label: t("policyAll") },
-						]}
-						{...(!locked && {
-							onPick: (channelPolicy: DiscordSettings["channelPolicy"]) =>
-								setDiscord({ channelPolicy }),
-						})}
-					/>
-					{number("wakeMin", t("wakeMin"))}
-					{number("wakeMax", t("wakeMax"))}
-				</RowList>
-				<RowNote>{t("wakeNote")}</RowNote>
-			</Stack>
-			{shared ? null : seen?.servers.length ? (
-				<Rooms
-					servers={seen.servers}
-					chosen={discord}
-					everywhere={
-						!discord.allowedChannelIds.length &&
-						discord.channelPolicy !== "channels"
-					}
-					named={discord.channelPolicy === "channels"}
-					needsOne
-					onChange={locked ? undefined : (choice) => setDiscord(choice)}
+				<LiveStatus
+					name={stored.name}
+					readOnly={readOnly}
+					session={home}
+					enabled={stored.discord.enabled}
 				/>
 			) : (
 				<>
-					{list(
-						"allowedChannelIds",
-						t("allowedChannels"),
-						t("allowedChannelsNote"),
-					)}
-					{list("excludedChannelIds", t("excludedChannels"))}
+					<RowHeading>{t("newBot")}</RowHeading>
+					<RowNote>{t("noHome")}</RowNote>
 				</>
 			)}
-			{list(
-				"allowedUserIds",
-				t("allowedUsers"),
-				t(shared ? "gatewayUsersNote" : "allowedUsersNote"),
-			)}
-			{list("aliases", t("aliases"))}
-			{pagesActive ? null : (
+
+			<Section title={t("peopleHeading")}>
 				<Stack align="stretch" gap="xxSmall">
 					<RowList>
-						{field(t("wakeWordsFile"), discord.wakeWordsFile, (wakeWordsFile) =>
-							setDiscord({ wakeWordsFile }),
+						<PickRow
+							label={t("policy")}
+							presentation="dropdown"
+							value={discord.channelPolicy}
+							options={[
+								{ value: "mentions" as const, label: t("policyMentions") },
+								{ value: "channels" as const, label: t("policyChannels") },
+								{ value: "all" as const, label: t("policyAll") },
+							]}
+							{...(!locked && {
+								onPick: (channelPolicy: DiscordSettings["channelPolicy"]) =>
+									setDiscord({ channelPolicy }),
+							})}
+						/>
+						{number("wakeMin", t("wakeMin"))}
+						{number("wakeMax", t("wakeMax"))}
+					</RowList>
+					<RowNote>{t("wakeNote")}</RowNote>
+				</Stack>
+				{shared ? null : seen?.servers.length ? (
+					<Rooms
+						servers={seen.servers}
+						chosen={discord}
+						everywhere={
+							!discord.allowedChannelIds.length &&
+							discord.channelPolicy !== "channels"
+						}
+						named={discord.channelPolicy === "channels"}
+						needsOne
+						onChange={locked ? undefined : (choice) => setDiscord(choice)}
+					/>
+				) : (
+					<>
+						{list(
+							"allowedChannelIds",
+							t("allowedChannels"),
+							t("allowedChannelsNote"),
+						)}
+						{list("excludedChannelIds", t("excludedChannels"))}
+					</>
+				)}
+				{list(
+					"allowedUserIds",
+					t("allowedUsers"),
+					t(shared ? "gatewayUsersNote" : "allowedUsersNote"),
+				)}
+				{list("aliases", t("aliases"))}
+				{pagesActive ? null : (
+					<Stack align="stretch" gap="xxSmall">
+						<RowList>
+							{field(
+								t("wakeWordsFile"),
+								discord.wakeWordsFile,
+								(wakeWordsFile) => setDiscord({ wakeWordsFile }),
+							)}
+						</RowList>
+						<RowNote>{t("wakeWordsNote")}</RowNote>
+					</Stack>
+				)}
+			</Section>
+			<Section title={t("routine")}>
+				<Stack align="stretch" gap="xxSmall">
+					<RowList>
+						{field(t("name"), now.name, (name) => set({ name }))}
+						{field(
+							t("timeZone"),
+							now.timeZone,
+							(timeZone) => set({ timeZone }),
+							"Europe/London",
+						)}
+						<SwitchRow
+							label={t("naps")}
+							description={t("napsNote")}
+							disabled={locked}
+							checked={now.naps}
+							onChange={(naps) => set({ naps })}
+						/>
+						{now.naps ? (
+							<>
+								<SwitchRow
+									label={t("dreams")}
+									description={t("dreamsNote")}
+									disabled={locked}
+									checked={now.dreams}
+									onChange={(dreams) => set({ dreams })}
+								/>
+								{field(t("afterNap"), now.afterNap, (afterNap) =>
+									set({ afterNap }),
+								)}
+							</>
+						) : null}
+					</RowList>
+					{now.naps ? <RowNote>{t("afterNapNote")}</RowNote> : null}
+				</Stack>
+			</Section>
+			<Section title={t("profilePages")}>
+				<HardRulesSection
+					rules={hardRulesDraft ?? hardRules}
+					locked={locked}
+					onChange={setHardRulesDraft}
+				/>
+				{Profile && home ? (
+					<Profile session={home} readOnly={readOnly} naps={stored.naps}>
+						{pageSettings}
+					</Profile>
+				) : (
+					pageSettings()
+				)}
+				{pagesActive ? null : list("files", t("files"), t("filesNote"))}
+			</Section>
+			<Section title={t("advanced")}>
+				<ContextSettings
+					settings={now}
+					set={locked ? undefined : set}
+					threads={discord.connection === "own"}
+					workspace={workspace}
+				/>
+
+				<Stack align="stretch" gap="xxSmall">
+					<RowHeading>{t("limitsHeading")}</RowHeading>
+					<RowList>
+						{number("maxQueue", t("maxQueue"))}
+						{shared ? null : number("maxFileMb", t("maxFileMb"))}
+						{shared ? null : number("maxTotalMb", t("maxTotalMb"))}
+						{shared ? null : number("retentionDays", t("retentionDays"))}
+					</RowList>
+				</Stack>
+			</Section>
+			<Section title={t("account")}>
+				<Stack align="stretch" gap="xxSmall">
+					<RowHeading>{t("discordHeading")}</RowHeading>
+					<RowList>
+						<SwitchRow
+							label={t("enabled")}
+							disabled={locked || !home}
+							checked={discord.enabled}
+							onChange={(enabled) => setDiscord({ enabled })}
+						/>
+						<PickRow
+							label={t("connection")}
+							presentation="dropdown"
+							value={discord.connection}
+							options={[
+								{ value: "own" as const, label: t("connectionOwn") },
+								{ value: "gateway" as const, label: t("connectionGateway") },
+							]}
+							{...(!locked && {
+								onPick: (connection: DiscordSettings["connection"]) =>
+									setDiscord({ connection }),
+							})}
+						/>
+						{discord.connection === "own" ? secret("bot", t("token")) : null}
+						{field(t("ownerId"), discord.ownerId, (ownerId) =>
+							setDiscord({ ownerId: ownerId.trim() }),
 						)}
 					</RowList>
-					<RowNote>{t("wakeWordsNote")}</RowNote>
+					<RowNote>{t("ownerNote")}</RowNote>
 				</Stack>
-			)}
+				{shared ? (
+					sharedConnection
+				) : (
+					<RowList>
+						{field(
+							t("dmUserId"),
+							discord.dmUserId,
+							(dmUserId) => setDiscord({ dmUserId: dmUserId.trim() }),
+							discord.ownerId,
+						)}
+						{field(t("statusText"), discord.statusText, (statusText) =>
+							setDiscord({ statusText }),
+						)}
+						<PickRow
+							label={t("statusType")}
+							presentation="dropdown"
+							value={discord.statusType}
+							options={DISCORD_STATUS_TYPES.map((value) => ({
+								value,
+								label: value,
+							}))}
+							{...(!locked && {
+								onPick: (statusType: DiscordSettings["statusType"]) =>
+									setDiscord({ statusType }),
+							})}
+						/>
+					</RowList>
+				)}
 
-			<Stack align="stretch" gap="xxSmall">
-				<RowHeading>{t("limitsHeading")}</RowHeading>
-				<RowList>
-					{number("maxQueue", t("maxQueue"))}
-					{shared ? null : number("maxFileMb", t("maxFileMb"))}
-					{shared ? null : number("maxTotalMb", t("maxTotalMb"))}
-					{shared ? null : number("retentionDays", t("retentionDays"))}
-				</RowList>
-			</Stack>
-			{shared ? null : sharedConnection}
+				{shared ? null : sharedConnection}
 
+				{locked ? null : (
+					<Stack align="stretch" gap="xxSmall">
+						<RowHeading>{t("importHeading")}</RowHeading>
+						<RowList>
+							<InputRow
+								label={t("importPath")}
+								placeholder="/home/me/bot/.env"
+								value={path}
+								onChange={(value) => {
+									setPath(value);
+									setImported(undefined);
+								}}
+							/>
+							<ActionRow
+								disabled={
+									action.pending ||
+									!!draft ||
+									hardRulesDraft !== undefined ||
+									!path.trim()
+								}
+								label={t("import")}
+								onChoose={() =>
+									void action.run(async (ctx) => {
+										setImported(
+											(await configure.importEnv({ path: path.trim() }, ctx))
+												.length,
+										);
+										setDraft(undefined);
+										setText({});
+									})
+								}
+							/>
+							{imported === undefined ? null : (
+								<ValueRow label={t("imported", imported)} value="" />
+							)}
+						</RowList>
+						<RowNote>{t("importNote")}</RowNote>
+					</Stack>
+				)}
+			</Section>
 			{bad ? <ErrorLine text={t("number")} /> : null}
 			{action.error === undefined ? null : <ErrorLine text={action.error} />}
 			{(draft || hardRulesDraft !== undefined) && !locked ? (
@@ -435,41 +523,6 @@ export function DiscaSettings({
 					/>
 				</RowList>
 			) : null}
-
-			{locked ? null : (
-				<Stack align="stretch" gap="xxSmall">
-					<RowHeading>{t("importHeading")}</RowHeading>
-					<RowList>
-						<InputRow
-							label={t("importPath")}
-							placeholder="/home/me/bot/.env"
-							value={path}
-							onChange={(value) => {
-								setPath(value);
-								setImported(undefined);
-							}}
-						/>
-						<ActionRow
-							disabled={action.pending || !path.trim()}
-							label={t("import")}
-							onChoose={() =>
-								void action.run(async (ctx) => {
-									setImported(
-										(await configure.importEnv({ path: path.trim() }, ctx))
-											.length,
-									);
-									setDraft(undefined);
-									setText({});
-								})
-							}
-						/>
-						{imported === undefined ? null : (
-							<ValueRow label={t("imported", imported)} value="" />
-						)}
-					</RowList>
-					<RowNote>{t("importNote")}</RowNote>
-				</Stack>
-			)}
 		</Stack>
 	);
 }

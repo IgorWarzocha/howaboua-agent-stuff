@@ -15,6 +15,7 @@ import {
 import type { ComposeInput, ScheduledPost } from "../contract.ts";
 import type { RoamContext } from "../plugin.ts";
 import { AccessChecker, type FeedCaller } from "./access.ts";
+import { requireAttachmentAccess } from "./media-access.ts";
 import { composePost } from "./mutations.ts";
 import { ScheduledPostsTable } from "./tables.ts";
 import { type ActorIdentity, optWs, safeJson, type StoreEnv } from "./types.ts";
@@ -95,6 +96,7 @@ export async function schedulePost(
 		throw invalid("args", "Post cannot be empty");
 	}
 
+	await requireAttachmentAccess(env, caller, author.id, args.input, ctx);
 	const id = uuidv7();
 	const createdAt = epochNow();
 	const normalizedInput: Static<typeof ComposeInput> = {

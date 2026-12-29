@@ -267,7 +267,10 @@ export class DiscordWakeQueue {
 		}
 	}
 
-	settle(requestId: string, state: "done" | "discarded"): void {
+	settle(
+		requestId: string,
+		state: "done" | "discarded" | "missed" | "missed_no_model",
+	): void {
 		this.db
 			.prepare(
 				"UPDATE disca_discord_events SET state = ?, body = NULL WHERE state = 'active' AND batch = ?",

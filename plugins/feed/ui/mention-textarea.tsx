@@ -6,7 +6,7 @@ import {
 	type RefObject,
 	useMemo,
 } from "react";
-import { CODE_LINK_OR_URL_RE, MENTION_TOKEN_RE } from "../mention-text.ts";
+import { splitFeedText, MENTION_TOKEN_RE } from "../mention-text.ts";
 import styles from "./composer.module.css";
 
 export function findMentionQuery(
@@ -49,7 +49,7 @@ function segmentComposerMentions(
 		segments.push({ text: chunk, isMention });
 	};
 
-	const parts = text.split(CODE_LINK_OR_URL_RE);
+	const parts = splitFeedText(text);
 	for (let i = 0; i < parts.length; i += 1) {
 		const part = parts[i] ?? "";
 		if (!part) continue;

@@ -47,6 +47,11 @@ export interface DiscordResidentOptions {
 		signal: AbortSignal,
 	): Promise<void>;
 	onThreadNotes?(threadId: string, signal: AbortSignal): Promise<JsonObject>;
+	/** Inspect an existing continue receipt without starting generation. */
+	unansweredReason?(
+		turn: DiscordTurn,
+		signal: AbortSignal,
+	): Promise<string | undefined>;
 	/** Return completed assistant text (empty is deliberate silence); throw for failure. */
 	onTurn(
 		turn: DiscordTurn,
@@ -242,9 +247,7 @@ export class DiscordResident {
 				terminal === inbox.turns.active()?.requestId
 			) {
 				this.admission.hold = "terminal";
-				this.report(
-					`Discord turn held after a terminal resident failure: ${terminal}.`,
-				);
+				this.report("Discord turn held after a terminal resident failure.");
 			}
 			const delivery = createTurnDelivery({
 				onMessage: this.options.onMessage,
@@ -421,6 +424,7 @@ export class DiscordResident {
 			intakePaused: state?.inbox.paused ?? true,
 			quiescing: this.quiescing,
 			queued: state?.inbox.queued ?? 0,
+			missed: state?.inbox.missed ?? { total: 0, directed: 0, unavailable: 0 },
 			activeRequestId: active?.requestId,
 			error: this.error,
 			uncertainSends: state?.receipts.uncertain() ?? 0,
@@ -579,6 +583,26 @@ export class DiscordResident {
 			await threads.recover(connection.threads, this.lifetime.signal);
 		}
 		await progress.cleanKnown();
+		// Older versions stopped the entire pump on a settled non-answer. Read, never re-admit.
+		const held =
+			this.admission.hold === "terminal" ? inbox.turns.active() : undefined;
+		if (
+			held?.sessionWake &&
+			this.options.unansweredReason &&
+			inbox.turns.terminalHold() === held.requestId
+		) {
+			const reason = await this.options
+				.unansweredReason(held, this.lifetime.signal)
+				.catch(() => undefined);
+			if (
+				reason !== undefined &&
+				this.admission.hold === "terminal" &&
+				(await this.transport.delivery.miss(held, reason))
+			) {
+				this.admission.hold = undefined;
+				this.error = undefined;
+			}
+		}
 		await retryDiscordWrite(() => {
 			this.assertOpen();
 			inbox.markGatewayStarted();

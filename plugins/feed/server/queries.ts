@@ -9,7 +9,6 @@ import {
 	invalid,
 	lt,
 	lte,
-	ne,
 	or,
 	query,
 	type Static,
@@ -18,7 +17,6 @@ import {
 import {
 	type Actor,
 	DEFAULT_PAGE_LIMIT,
-	type LinkAttachment,
 	type MarkNotificationsRead,
 	MAX_PAGE_LIMIT,
 	type MediaRef,
@@ -39,6 +37,7 @@ import {
 	hydratePosts,
 	threadDescendants,
 } from "./hydrate.ts";
+import { authorizeMedia } from "./media-access.ts";
 import { readMediaFile } from "./media.ts";
 import { decodeCursor, encodeCursor } from "./parse.ts";
 import {
@@ -671,26 +670,6 @@ export async function queryMutes(
 	}, ctx);
 }
 
-function mediaAltInPost(post: PostRow, id: string): string | undefined {
-	if (post.mediaJson.includes(id)) {
-		const hit = safeJson<MediaRef[]>(post.mediaJson, []).find(
-			(ref) => ref.id === id,
-		);
-		if (hit) return hit.alt;
-	}
-	if (!post.linksJson.includes(id)) return undefined;
-	for (const { preview } of safeJson<LinkAttachment[]>(post.linksJson, [])) {
-		if (preview?.authorAvatar?.id === id) return preview.authorAvatar.alt;
-		for (const item of [
-			...(preview?.media ?? []),
-			...(preview?.quote?.media ?? []),
-		]) {
-			if (item.media?.id === id) return item.alt || item.media.alt;
-		}
-	}
-	return undefined;
-}
-
 export async function queryMediaRecord(
 	env: StoreEnv,
 	caller: FeedCaller,
@@ -705,57 +684,16 @@ export async function queryMediaRecord(
 	size: number;
 	data: Uint8Array;
 }> {
-	const meta = await env.tx((tx) => tx.get(env.tables.media, { id }), ctx);
-	if (!meta) throw invalid("args", "Media not found");
-	const access = new AccessChecker(caller, env.runtime(), ctx);
-	let postAlt: string | undefined;
-	if (postId) {
-		const hinted = (await env.tx(
-			(tx) => tx.get(env.tables.posts, { id: postId }),
-			ctx,
-		)) as PostRow | undefined;
-		if (
-			hinted &&
-			!hinted.deleted &&
-			(await access.canReadWorkspace(optWs(hinted.workspace)))
-		) {
-			postAlt = mediaAltInPost(hinted, id);
-		}
-	}
-	// Uploading the same bytes grants access to the file, not another post's caption.
-	if (
-		postAlt === undefined &&
-		caller.kind !== "server" &&
-		meta.uploaderId !== viewerId
-	) {
-		const candidates = query(PostsTable)
-			.where((r) =>
-				and(
-					eq(r.deleted, false),
-					or(ne(r.mediaJson, "[]"), ne(r.linksJson, "[]")),
-				),
-			)
-			.orderBy((r) => r.createdAt, "desc");
-		for await (const p of env.tables.posts.rows(candidates, ctx)) {
-			const alt = mediaAltInPost(p as PostRow, id);
-			if (alt === undefined) continue;
-			if (await access.canReadWorkspace(optWs(p.workspace))) {
-				postAlt = alt;
-				break;
-			}
-		}
-		if (postAlt === undefined) {
-			throw invalid("args", "You do not have access to this media");
-		}
-	}
+	const media = await authorizeMedia(
+		env,
+		caller,
+		viewerId,
+		new Set([id]),
+		ctx,
+		postId,
+	);
 	const data = await readMediaFile(env.runtime().dataDir, id);
-	return {
-		id: meta.id,
-		mime: meta.mime,
-		alt: postAlt ?? "",
-		size: meta.size,
-		data,
-	};
+	return { ...media.get(id)!, data };
 }
 
 export async function queryMedia(

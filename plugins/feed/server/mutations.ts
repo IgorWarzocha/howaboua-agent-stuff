@@ -35,6 +35,7 @@ import {
 	tallyReactions,
 	tallyReposts,
 } from "./hydrate.ts";
+import { requireAttachmentAccess } from "./media-access.ts";
 import { storeMediaFile } from "./media.ts";
 import { extractMentions, extractTags } from "./parse.ts";
 import { extractFirstUrl, unfurlLink } from "./unfurl.ts";
@@ -174,6 +175,13 @@ export async function composePost(
 			}
 		: undefined;
 
+	await requireAttachmentAccess(
+		env,
+		caller,
+		author.id,
+		{ media: input.media, links },
+		ctx,
+	);
 	const { row, parentAuthorId, quotedAuthorId } = await env.tx(async (tx) => {
 		let rootId = "";
 		let depth = 0;

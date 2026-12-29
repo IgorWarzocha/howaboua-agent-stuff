@@ -62,7 +62,15 @@ export const messages = discaPlugin.messages({
 export const settingsMessages = discaPlugin.messages(
 	{
 		en: {
-			statusHeading: "Now",
+			checking: "Checking Discord…",
+			unknownStatus: "Discord status unavailable",
+			missed: (total: number, directed: number) =>
+				"Missed turns: " +
+				total +
+				" (" +
+				directed +
+				" directed). Messages stay in the chat.",
+			noModel: (count: number) => "Model unavailable: " + count + ".",
 			statusOff: "Not on Discord",
 			statusOnline: "Connected",
 			statusConnecting: "Connecting",
@@ -72,16 +80,17 @@ export const settingsMessages = discaPlugin.messages(
 			statusNapping: "Connected, napping",
 			statusActive: "Connected, in a turn",
 			statusHeld: "Connected, waiting for you",
+			newBot: "Set up a new bot",
 			noHome:
-				"Ask the agent in a session of this project to set itself up. That session becomes its home.",
+				"These settings won’t change an existing bot. Ask the agent in a new chat to set itself up.",
 			queued: (count: number) => `${count} waiting`,
 			pause: "Stop listening",
 			resume: "Listen again",
 			reconnect: "Reconnect",
 			heldTerminal:
-				"A turn failed, so the queue waits. Skip that turn to go on.",
+				"The queue stopped at a failed turn. Skipping it keeps the failure record and moves on without retrying the turn.",
 			heldFault:
-				"Something went wrong while handling a message, so the queue waits.",
+				"A message stalled the queue. Choose “Listen again” to resume processing.",
 			heldSend:
 				"Nobody knows if this message arrived. Check Discord, then confirm it. It won’t be sent again.",
 			discard: "Skip the failed turn",
@@ -93,7 +102,10 @@ export const settingsMessages = discaPlugin.messages(
 			useDiscaPage: "Use Disca’s page for both",
 			botPage: (name: string) => "Roam bot · " + name,
 			discaPage: (name: string) => "Disca · " + name,
-			whoHeading: "The agent",
+			routine: "Name, time zone and naps",
+			profilePages: "Profile, rules and pages",
+			advanced: "Context, threads and limits",
+			account: "Discord connection and import",
 			name: "Discord name",
 			files: "Who the agent is",
 			filesNote:

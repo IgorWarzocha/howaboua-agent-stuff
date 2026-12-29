@@ -17,8 +17,12 @@ import { settingsMessages } from "../messages.ts";
 /** What the agent is doing on Discord now, and the way out when something is stuck. */
 export function LiveStatus({
 	session,
+	name,
+	readOnly,
 	enabled,
 }: {
+	readonly name: string;
+	readonly readOnly: boolean;
 	readonly session: SessionId;
 	readonly enabled: boolean;
 }) {
@@ -28,12 +32,21 @@ export function LiveStatus({
 	]);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const status = held?.data.status;
-	const configure = held?.can.configure;
+	const configure = readOnly ? undefined : held?.can.configure;
 	const action = useAction(held);
 	if (!enabled || !status)
 		return (
 			<RowList>
-				<ValueRow label={t("statusHeading")} value={t("statusOff")} />
+				<ValueRow
+					label={name}
+					value={
+						!enabled
+							? t("statusOff")
+							: hold.kind === "loading"
+								? t("checking")
+								: t("unknownStatus")
+					}
+				/>
 			</RowList>
 		);
 	const online = status.connection === "online";
@@ -60,28 +73,34 @@ export function LiveStatus({
 	) => void action.run((ctx) => configure!.control(input, ctx));
 	return (
 		<Stack align="stretch" gap="xxSmall">
-			<RowHeading>{t("statusHeading")}</RowHeading>
+			<RowHeading>{name}</RowHeading>
 			<RowList>
-				<ValueRow
-					label={label}
-					value={status.queued ? t("queued", status.queued) : ""}
-				/>
-				{configure && online ? (
-					<ActionRow
-						disabled={action.pending}
-						label={status.paused ? t("resume") : t("pause")}
-						onChoose={() =>
-							control({ action: status.paused ? "resume" : "pause" })
-						}
-					/>
-				) : null}
-				{configure ? (
-					<ActionRow
-						disabled={action.pending}
-						label={t("reconnect")}
-						onChoose={() => control({ action: "reconnect" })}
-					/>
-				) : null}
+				<ValueRow label={label} value={t("queued", status.queued)} />
+			</RowList>
+			{status.missed.total ? (
+				<RowNote>
+					{t("missed", status.missed.total, status.missed.directed)}
+					{status.missed.unavailable
+						? " " + t("noModel", status.missed.unavailable)
+						: null}
+				</RowNote>
+			) : null}
+			{status.held === "terminal" ? (
+				<RowNote>{t("heldTerminal")}</RowNote>
+			) : null}
+			{status.held === "fault" ? <RowNote>{t("heldFault")}</RowNote> : null}
+			{status.uncertain.length ? <RowNote>{t("heldSend")}</RowNote> : null}
+			<RowList>
+				{configure
+					? status.uncertain.map((key) => (
+							<ActionRow
+								key={key}
+								disabled={action.pending}
+								label={`${t("acknowledge")} (${key})`}
+								onChoose={() => control({ action: "acknowledge", key })}
+							/>
+						))
+					: null}
 				{configure && status.held === "terminal" ? (
 					<ActionRow
 						danger
@@ -97,22 +116,23 @@ export function LiveStatus({
 						onChoose={() => control({ action: "resume" })}
 					/>
 				) : null}
-				{configure
-					? status.uncertain.map((key) => (
-							<ActionRow
-								key={key}
-								disabled={action.pending}
-								label={`${t("acknowledge")} (${key})`}
-								onChoose={() => control({ action: "acknowledge", key })}
-							/>
-						))
-					: null}
+				{configure && online && !(status.held === "fault" && status.paused) ? (
+					<ActionRow
+						disabled={action.pending}
+						label={status.paused ? t("resume") : t("pause")}
+						onChoose={() =>
+							control({ action: status.paused ? "resume" : "pause" })
+						}
+					/>
+				) : null}
+				{configure ? (
+					<ActionRow
+						disabled={action.pending}
+						label={t("reconnect")}
+						onChoose={() => control({ action: "reconnect" })}
+					/>
+				) : null}
 			</RowList>
-			{status.held === "terminal" ? (
-				<RowNote>{t("heldTerminal")}</RowNote>
-			) : null}
-			{status.held === "fault" ? <RowNote>{t("heldFault")}</RowNote> : null}
-			{status.uncertain.length ? <RowNote>{t("heldSend")}</RowNote> : null}
 			{status.error ? <ErrorLine text={status.error} /> : null}
 			{action.error === undefined ? null : <ErrorLine text={action.error} />}
 		</Stack>

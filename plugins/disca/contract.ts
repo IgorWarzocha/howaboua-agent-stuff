@@ -324,6 +324,7 @@ export const ConnectionStatus = obj({
 	connection: str(),
 	paused: bool(),
 	queued: int(),
+	missed: obj({ total: int(), directed: int(), unavailable: int() }),
 	active: bool(),
 	napping: bool(),
 	/** Why no new turn starts, and the turn or sends it is about. */
@@ -336,7 +337,7 @@ export type ConnectionStatus = Static<typeof ConnectionStatus>;
 
 /** The live agent in its session: what the settings page shows and the operator's controls. */
 export const DiscaSession = discaPlugin.remote("session", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),

@@ -82,11 +82,15 @@ function normalizeTag(raw: string): string {
 		.replace(/^[-/]+|[-/]+$/g, "");
 }
 
-export function parseFrontmatter(content: string): ParsedFrontmatter {
-	const normalized = content.replaceAll("\r\n", "\n");
-	const match = normalized.startsWith("---\n")
+function matchFrontmatter(normalized: string) {
+	return normalized.startsWith("---\n")
 		? /^---\n([\s\S]*?)^[ \t]*---[ \t]*(?:\n|$)/m.exec(normalized)
 		: null;
+}
+
+export function parseFrontmatter(content: string): ParsedFrontmatter {
+	const normalized = content.replaceAll("\r\n", "\n");
+	const match = matchFrontmatter(normalized);
 	if (!match) {
 		return {
 			raw: {},
@@ -246,12 +250,13 @@ export function updateFrontmatter(
 	if (patchMap.size === 0) return content;
 
 	const normalized = content.replaceAll("\r\n", "\n");
-	const fmMatch = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(normalized);
+	const fmMatch = matchFrontmatter(normalized);
 	const outLines: string[] = [];
 	const handled = new Set<string>();
 
 	if (fmMatch) {
 		const fmLines = fmMatch[1]!.split("\n");
+		fmLines.pop(); // The closing delimiter starts on its own line.
 		let i = 0;
 		while (i < fmLines.length) {
 			const key = isTopLevelYamlKey(fmLines[i]!);

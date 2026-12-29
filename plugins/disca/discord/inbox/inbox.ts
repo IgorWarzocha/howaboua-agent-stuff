@@ -1,3 +1,4 @@
+import type { DiscordReceipts } from "../delivery/receipts.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { DiscaConfig } from "../config.ts";
 import type {
@@ -420,6 +421,57 @@ export class DiscordInbox {
 			this.queue.settle(requestId, "done");
 			this.turns.clearOutput(requestId);
 		});
+	}
+
+	/** Retire only a fully transcribed session wake with a definitive unanswered receipt. */
+	miss(
+		requestId: string,
+		reason: string | undefined,
+		receipts: DiscordReceipts,
+	): boolean {
+		return this.transaction(() => {
+			const active = this.turns.active();
+			if (
+				!active?.sessionWake ||
+				active.requestId !== requestId ||
+				this.turns.final(requestId) ||
+				this.turns.pendingIntermediate(requestId).length ||
+				receipts.uncertain()
+			)
+				return false;
+			const boundary = this.messages.boundary(requestId);
+			if (
+				boundary === undefined ||
+				this.messages.next({ channelId: active.channelId, boundary })
+			)
+				return false;
+			this.naps?.settle(active.channelId, Date.now());
+			this.queue.settle(
+				requestId,
+				reason === "no_model" ? "missed_no_model" : "missed",
+			);
+			this.turns.clearOutput(requestId);
+			this.db
+				.prepare(
+					"DELETE FROM disca_discord_settings WHERE key='terminal_hold' AND value=?",
+				)
+				.run(requestId);
+			return true;
+		});
+	}
+
+	get missed() {
+		const row = this.db
+			.prepare(`SELECT count(DISTINCT batch) AS total,
+ count(DISTINCT CASE WHEN cause='directed' THEN batch END) AS directed,
+ count(DISTINCT CASE WHEN state='missed_no_model' THEN batch END) AS unavailable
+ FROM disca_discord_events WHERE state IN ('missed','missed_no_model')`)
+			.get();
+		return {
+			total: Number(row?.["total"]),
+			directed: Number(row?.["directed"]),
+			unavailable: Number(row?.["unavailable"]),
+		};
 	}
 
 	discardTerminal(requestId: string): void {

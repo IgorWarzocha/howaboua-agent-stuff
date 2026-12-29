@@ -25,6 +25,7 @@ import type { DiscordOpsReporter } from "./discord/tools/ops-report.ts";
 import { windowFull } from "./memory/reminders.ts";
 import type { createNaps } from "./naps/nap.ts";
 import type { Rest } from "./naps/state.ts";
+import { discordContinueKey } from "./turns/requests.ts";
 import { discordSession, type PrepareWake } from "./turns/session.ts";
 import { createThreadMinds } from "./turns/thread-minds.ts";
 import type { DiscordNapWake } from "./discord/contracts.ts";
@@ -214,6 +215,21 @@ export async function openDiscord(options: HostOptions) {
 			const { session } = await conversationFor(message.channelId, context);
 			await session.record(message, context);
 		},
+		async unansweredReason(turn, signal) {
+			const ctx = scoped(signal);
+			const current = (await minds.open(turn.channelId, ctx)) ?? conversation;
+			const receipt = await current.commit(
+				(tx) =>
+					tx.submissionByRequest(
+						current.id,
+						discordContinueKey(turn.requestId),
+					),
+				ctx,
+			);
+			return receipt?.type === "continue" && receipt.status === "unanswered"
+				? receipt.reason
+				: undefined;
+		},
 		async onTurn(turn, signal) {
 			const context = scoped(signal);
 			const { session, thread } = await conversationFor(
@@ -227,7 +243,7 @@ export async function openDiscord(options: HostOptions) {
 				turn.napWake && naps && !thread ? naps.wake(turn.napWake) : undefined,
 			);
 			if (result.status !== "done")
-				throw new DiscordTerminalTurnFailure(result.status);
+				throw new DiscordTerminalTurnFailure(result.status, result.reason);
 			return { text: result.text, entryId: result.answerId };
 		},
 		async onTurnEnd(turn, signal) {
@@ -267,6 +283,7 @@ export async function openDiscord(options: HostOptions) {
 				connection: state.connection,
 				paused: state.intakePaused,
 				queued: state.queued,
+				missed: state.missed,
 				active: state.activeRequestId !== undefined,
 				napping: state.napping,
 				held: state.holdReason ?? null,

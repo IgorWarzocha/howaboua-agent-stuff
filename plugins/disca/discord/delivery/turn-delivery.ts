@@ -97,6 +97,13 @@ export function createTurnDelivery({
 
 	return {
 		append,
+		// A settled non-answer is not a delivery failure. Never consume pending output.
+		async miss(turn: DiscordTurn, reason: string | undefined) {
+			return retryDiscordWrite(() => {
+				signal.throwIfAborted();
+				return inbox.miss(turn.requestId, reason, receipts);
+			});
+		},
 		async intermediate(
 			{
 				requestId,
