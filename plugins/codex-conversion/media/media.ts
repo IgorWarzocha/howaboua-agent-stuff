@@ -113,14 +113,39 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 		parameters: mediaParameters,
 		replay: "unsafe",
 		structuredOutputSchema: unknown(),
-		subject: (_args, outcome) => {
-			const details = outcome?.details;
-			return details &&
-				typeof details === "object" &&
-				!Array.isArray(details) &&
-				"providerTool" in details
-				? details
-				: {};
+		subject: (args, outcome) => {
+			if (!outcome) return {};
+			const details = outcome.details;
+			const metadata =
+				details && typeof details === "object" && !Array.isArray(details)
+					? details
+					: undefined;
+			const provider =
+				metadata && "providerTool" in metadata ? metadata : undefined;
+			const parts = outcome.structuredOutput;
+			if (
+				!provider &&
+				!(metadata && "destination" in metadata) &&
+				!(
+					Array.isArray(parts) &&
+					parts.some(
+						(part) =>
+							part &&
+							typeof part === "object" &&
+							"type" in part &&
+							(part["type"] === "image" || part["type"] === "audio"),
+					)
+				)
+			)
+				return {};
+			const path = provider ? args.path : args.path.trim().replace(/^@/, "");
+			// Durable drops oversized subjects wholesale. Keep provider references intact.
+			const subject = { ...provider, path };
+			return path &&
+				path.length <= 1024 &&
+				JSON.stringify(subject).length <= 1024
+				? subject
+				: (provider ?? {});
 		},
 
 		async execute(args, api, context: Context) {
