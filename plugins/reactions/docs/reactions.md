@@ -9,7 +9,13 @@ Lets people react to finished assistant replies in a conversation without necess
 - **Single-emoji assistant replies**: when an assistant answer consists of a single emoji, it tucks neatly under the message it answers.
 - Each person's reaction selections are tracked independently per reply; selecting the active reaction again removes it before delivery.
 
-## Settings
+## Personal preferences
+
+Open a chat, then go to **Preferences → Reactions**. You can reorder reactions, hide them or change their keyboard shortcuts. Choose a shared shortcut, set your own or turn it off. Hiding a reaction also disables its shortcut. You can still remove it from a reply.
+
+Chats with the same reactions share your layout. If someone changes what a reaction means or whether it starts a turn, the new set starts with the shared defaults.
+
+## Shared settings
 
 `howaboua.reactions.settings` is an overridable configuration Thing (`override: true`) editable by people in Settings:
 

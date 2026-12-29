@@ -1,10 +1,17 @@
-import { IconButton } from "@earendil-works/elanor-react";
+import { IconButton, Stack } from "@earendil-works/elanor-react";
+import {
+	preferenceSection,
+	usePreference,
+} from "@earendil-works/pi-roam/v1/web/preferences";
+import { personalPicker, PickerPreferences } from "./picker.ts";
+import { CataloguePreferences } from "./preferences.tsx";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowUpwardIcon,
 	ChatBubbleIcon,
 	ErrorLine,
 	Menu,
+	RowNote,
 	thingPage,
 	useAction,
 	useCommandTakes,
@@ -49,6 +56,12 @@ const webMessages = reactionsPlugin.messages(
 );
 
 export default defineFacet((host, self) => {
+	preferenceSection(self, {
+		name: "reactions",
+		title: messages.message("kindTitle"),
+		icon: ChatBubbleIcon,
+		component: ReactionPreferences,
+	});
 	self.contribute(Translations, [
 		...messages.translations,
 		...webMessages.translations,
@@ -93,6 +106,8 @@ export default defineFacet((host, self) => {
 type Reply = ReactionView["replies"][number];
 type Matched = { readonly source: Source; readonly reply: Reply };
 type Source = {
+	session: SessionPartProps["session"];
+	catalogue: ReactionView["reactions"];
 	area: string | undefined;
 	byKey: Map<string, Matched | null>;
 	byTime: Map<number, Matched | null>;
@@ -102,6 +117,33 @@ type Source = {
 };
 const sources = new Set<Source>();
 const listeners = new Set<() => void>();
+let openSources: Source[] = [];
+function publish() {
+	openSources = [...sources];
+	for (const listener of listeners) listener();
+}
+
+// Only show catalogues already supplied to an authorized, open composer.
+function ReactionPreferences() {
+	const { t } = useMessages(settingsMessages);
+	const open = useSyncExternalStore(subscribe, () => openSources);
+	const catalogues = new Map(
+		open.map((source) => [JSON.stringify(source.catalogue), source]),
+	);
+	return catalogues.size ? (
+		<Stack gap="small">
+			{[...catalogues].map(([key, source]) => (
+				<CataloguePreferences
+					key={key}
+					session={source.session}
+					catalogue={source.catalogue}
+				/>
+			))}
+		</Stack>
+	) : (
+		<RowNote>{t("noChat")}</RowNote>
+	);
+}
 function subscribe(listener: () => void) {
 	listeners.add(listener);
 	return () => {
@@ -173,7 +215,7 @@ function Replies({ session, conversation }: SessionPartProps) {
 	const { pending, run, error } = useAction(held);
 	const takes = useCommandTakes();
 	const anchor = useRef<HTMLSpanElement>(null);
-	const shortcuts = view?.reactions.some((item) => item.shortcut);
+	const [preferences] = usePreference(PickerPreferences);
 	useEffect(() => {
 		if (!send || !view?.reactions.length) return;
 		const byKey = new Map<string, Matched | null>();
@@ -190,7 +232,9 @@ function Replies({ session, conversation }: SessionPartProps) {
 			area,
 			byKey,
 			byTime,
-			reactions: view.reactions,
+			session,
+			catalogue: view.reactions,
+			reactions: personalPicker(view.reactions, preferences).visible,
 			toggle,
 			pending,
 		};
@@ -201,7 +245,7 @@ function Replies({ session, conversation }: SessionPartProps) {
 			byTime.set(reply.timestamp, byTime.has(reply.timestamp) ? null : matched);
 		}
 		sources.add(source);
-		for (const listener of listeners) listener();
+		publish();
 		const latest = view.replies.at(-1);
 		function onKey(event: KeyboardEvent) {
 			const shortcut = shortcutOf(event, anchor.current);
@@ -211,16 +255,17 @@ function Replies({ session, conversation }: SessionPartProps) {
 			event.preventDefault();
 			if (!event.repeat) toggle(latest?.replyId, item.id);
 		}
-		if (shortcuts) window.addEventListener("keydown", onKey);
+		if (source.reactions.some((item) => item.shortcut))
+			window.addEventListener("keydown", onKey);
 		return () => {
 			window.removeEventListener("keydown", onKey);
 			sources.delete(source);
-			for (const listener of listeners) listener();
+			publish();
 		};
-	}, [area, send, view, pending, run, shortcuts, takes, t]);
+	}, [area, send, view, pending, run, session, preferences, takes, t]);
 	return (
 		<>
-			{shortcuts && <span hidden ref={anchor} />}
+			{!!view?.reactions.length && <span hidden ref={anchor} />}
 			{error && <ErrorLine text={error} />}
 		</>
 	);
@@ -244,10 +289,21 @@ function ReplyAction(props: AnswerFootProps) {
 
 function Picker({ source, reply }: { source: Source; reply: Reply }) {
 	const { t } = useMessages(webMessages);
-	const selected = source.reactions.find((item) => item.id === reply.reaction);
+	const selected =
+		source.reactions.find((item) => item.id === reply.reaction) ??
+		source.catalogue.find((item) => item.id === reply.reaction);
+	const choices =
+		selected && !source.reactions.includes(selected)
+			? [...source.reactions, selected]
+			: source.reactions;
+	if (!choices.length) return null;
 	const label = selected ? t("change", selected.label) : t("picker");
-	const now = source.reactions.filter((item) => item.startTurn);
-	const passive = source.reactions.filter((item) => !item.startTurn);
+	const groups: ReactionView["reactions"][] = [];
+	for (const item of choices) {
+		const last = groups.at(-1);
+		if (last && !!last[0]?.startTurn === !!item.startTurn) last.push(item);
+		else groups.push([item]);
+	}
 	return (
 		<Menu.Root orientation="horizontal">
 			<Menu.Trigger
@@ -265,7 +321,7 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={4}>
 					<Menu.Popup aria-label={label} className={styles["picker"]}>
-						{[passive, now].map(
+						{groups.map(
 							(group, i) =>
 								group.length > 0 && (
 									<Menu.Group key={i} className={styles["group"]}>

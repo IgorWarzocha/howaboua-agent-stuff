@@ -244,8 +244,8 @@ export function shellDiscovery(cmd: string, base: string) {
 		if (path !== undefined) targets.add(path);
 	}
 	const { commands, redirectedInput } = shellCommands(cmd);
-	for (const { words, pipeline, piped, depth } of commands) {
-		folders.length = Math.min(folders.length, depth + 1);
+	for (const { words, pipeline, piped, depth, restoreDepth } of commands) {
+		folders.length = Math.min(folders.length, (restoreDepth ?? depth) + 1);
 		while (folders.length <= depth) folders.push(folders.at(-1));
 		const cwd = folders[depth];
 		dropPrefixes(words);

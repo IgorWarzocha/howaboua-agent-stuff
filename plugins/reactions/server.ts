@@ -1,5 +1,7 @@
 import { defineFacet, obj, str } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { PickerPreferences } from "./picker.ts";
 import { ReactionsSettingsKind, readReactions } from "./contract.ts";
 import { reactionsPlugin } from "./plugin.ts";
 import { defaultReactions } from "./shared/settings.ts";
@@ -12,7 +14,8 @@ const settings = reactionsPlugin.thingValue(ReactionsSettingsKind, "config", {
 	empty: defaults,
 });
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	self.contribute(Preferences, [PickerPreferences]);
 	thingServer(host, ReactionsSettingsKind, {
 		values: [settings],
 		making: async (made, ctx) => {

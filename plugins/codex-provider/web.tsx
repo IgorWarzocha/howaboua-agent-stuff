@@ -2,6 +2,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { BoltIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
 import { ShareParts } from "@earendil-works/pi-roam/v1/web/things";
 import {
 	composerPart,
@@ -18,6 +19,8 @@ import { messages } from "./messages.ts";
 import { persistent } from "./persistent/contract.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
 import { CodexUsageLine } from "./quota/footer.tsx";
+import { UsageLine } from "./quota/preference.ts";
+import { UsageLinePreference } from "./quota/web.tsx";
 import { AccountSettings } from "./settings/account.tsx";
 import { fastCommand } from "./settings/fast-command.tsx";
 import { FastMake, FastSettings } from "./settings/fast-mode.tsx";
@@ -29,6 +32,13 @@ import { ResponsesMake } from "./sign-in.tsx";
 export default defineFacet((host, self) => {
 	persistentControl(host, self, openaiResponsesPlugin, persistent);
 	fastCommand(host, self);
+	preferenceView(self, {
+		group: messages.message("kindTitle"),
+		preference: UsageLine,
+		title: messages.message("usageLine"),
+		description: messages.message("usageLineLine"),
+		component: UsageLinePreference,
+	});
 	composerPart(self, {
 		slot: "below",
 		part: openaiResponsesPlugin.id("usage"),

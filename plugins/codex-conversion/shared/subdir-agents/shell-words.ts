@@ -6,6 +6,8 @@ type Command = {
 	/** Reads the output of the command before it. */
 	piped: boolean;
 	depth: number;
+	/** Outermost parent reached since the previous command, even between siblings. */
+	restoreDepth?: number;
 };
 
 // Index of the closing delimiter, so an expansion is skipped and never read.
@@ -118,6 +120,10 @@ export function shellCommands(cmd: string) {
 		} else if (c === "(" || c === ")") {
 			depth = Math.max(0, depth + (c === "(" ? 1 : -1));
 			finishCommand();
+			if (c === ")") {
+				const pending = groups.at(-1)!;
+				pending.restoreDepth = Math.min(pending.restoreDepth ?? depth, depth);
+			}
 			continue;
 		} else if (/[ \t]/.test(c)) {
 			finishWord();

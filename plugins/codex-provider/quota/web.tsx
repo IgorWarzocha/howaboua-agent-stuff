@@ -13,11 +13,31 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
+import {
+	type PreferenceControlProps,
+	usePreference,
+} from "@earendil-works/pi-roam/v1/web/preferences";
 import type { OpenAIResponsesKind } from "../contract.ts";
 import type { QuotaSummary, ResetSettings } from "./contract.ts";
 import { messages } from "../messages.ts";
 import { UsageLine } from "./preference.ts";
+
+export function UsageLinePreference(props: PreferenceControlProps) {
+	const [checked, set] = usePreference(UsageLine);
+	const action = useAction();
+	return (
+		<>
+			<SwitchRow
+				{...props}
+				checked={checked}
+				disabled={action.pending}
+				onChange={(next) => void action.run((ctx) => set(next, ctx))}
+			/>
+			{action.error && <ErrorLine text={action.error} />}
+		</>
+	);
+}
+
 function time(ms: number) {
 	return new Date(ms).toLocaleString(undefined, {
 		dateStyle: "medium",
@@ -32,7 +52,6 @@ export function QuotaSettings({
 	const manage = held.can.manageUsage;
 	const settings = useWatch(manage?.resets);
 	const action = useAction(held);
-	const [line, setLine] = usePreference(UsageLine);
 	const [last, setUsage] = useState<{
 		signIn: string;
 		summary: QuotaSummary;
@@ -96,17 +115,6 @@ export function QuotaSettings({
 				{usage?.expires.map((expiry, i) => (
 					<ValueRow key={i} label={t("quotaExpires")} value={time(expiry)} />
 				))}
-				<SwitchRow
-					label={t("usageLine")}
-					description={t("usageLineLine")}
-					checked={line}
-					{...(action.pending
-						? {}
-						: {
-								onChange: (next) =>
-									void action.run((ctx) => setLine(next, ctx)),
-							})}
-				/>
 				<SwitchRow
 					label={t("autoRedeem")}
 					description={t("autoRedeemLine")}
