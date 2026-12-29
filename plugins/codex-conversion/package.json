@@ -39,7 +39,7 @@
     "node": ">=26.15.1"
   },
   "dependencies": {
-    "psychoscript": "0.20.0"
+    "psychoscript": "0.22.0"
   },
   "peerDependencies": {
     "@earendil-works/pi-roam": "^1.12.0"

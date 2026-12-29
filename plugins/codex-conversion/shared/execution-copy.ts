@@ -1,6 +1,6 @@
 /** Psychoscript cells. Types are syntax only. */
 export const PSYCHOSCRIPT_ENVIRONMENT: string =
-	"exec=one confined TS session; types erased, unchecked; top-level bindings persist and may redeclare; large idle bindings spill to disk; no enum/decorators/imports/Node/fetch/timers";
+	"exec=one confined TS session; types erased, unchecked; top-level bindings persist and may redeclare; large idle bindings spill to disk; no enum/decorators/imports/eval/new Function/Node/fetch/timers";
 
 /** Standing guidance on initiative for models in PCC scope, on both hosts. */
 export const FOLLOW_THROUGH: string =
