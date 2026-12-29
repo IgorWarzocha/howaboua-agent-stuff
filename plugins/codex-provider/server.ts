@@ -284,12 +284,12 @@ const OptionsValue = openaiResponsesPlugin.thingValue(
 	OpenAIResponsesKind,
 	"options",
 	{
-		version: 5,
+		version: 6,
 		schema: OpenAIOptions,
 		empty: DEFAULT_OPENAI_OPTIONS,
 		migrate(old, from) {
 			if (
-				![1, 2, 3, 4].includes(from) ||
+				![1, 2, 3, 4, 5].includes(from) ||
 				!old ||
 				typeof old !== "object" ||
 				Array.isArray(old)
@@ -303,6 +303,22 @@ const OptionsValue = openaiResponsesPlugin.thingValue(
 		},
 	},
 );
+
+/** Holders of provider versions 1 and 2 know Daybreak only as on or off. */
+const BEFORE_AUTOMATIC_DAYBREAK = {
+	state: {
+		options: (current: OpenAIOptions) => ({
+			...current,
+			daybreak: current.daybreak === true,
+		}),
+	},
+	methods: {
+		setDaybreak: {
+			args: (old: { enabled: boolean }) => old,
+			result: (current: boolean | null) => current === true,
+		},
+	},
+};
 
 const ModelList = openaiResponsesPlugin.thingValue(
 	OpenAIResponsesKind,
@@ -704,6 +720,7 @@ export default defineFacet((host, self) => {
 	]);
 
 	thingServer(host, OpenAIResponsesKind, {
+		accepts: { 1: BEFORE_AUTOMATIC_DAYBREAK, 2: BEFORE_AUTOMATIC_DAYBREAK },
 		policy: { restrict: {} },
 		values: [
 			StoredConfig,

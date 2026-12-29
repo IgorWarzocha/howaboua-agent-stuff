@@ -146,9 +146,7 @@ export const Compaction = obj({
 });
 export type Compaction = Static<typeof Compaction>;
 
-/** Request options persisted separately from `StoredConfig` v2. */
-export const OpenAIOptions = obj({
-	daybreak: nullable(bool()),
+const optionFields = {
 	cacheDiagnostics: CacheDiagnostics,
 	verbosity: CodexVerbosity,
 	verbosityScope: VerbosityScope,
@@ -157,6 +155,17 @@ export const OpenAIOptions = obj({
 	proxyResponsesLite: bool(),
 	keepalive: Keepalive,
 	compaction: Compaction,
+};
+/** Options as provider versions 1 and 2 carry them. Released: never edit. */
+const OpenAIOptionsV1 = obj({ daybreak: bool(), ...optionFields });
+
+/**
+ * Request options persisted separately from `StoredConfig` v2. A null `daybreak` follows the account default.
+ * A change of shape needs a new version of the stored options, the provider kind and the status contract.
+ */
+export const OpenAIOptions = obj({
+	daybreak: nullable(bool()),
+	...optionFields,
 });
 
 /** Request options (see `OpenAIOptions`). */
@@ -171,7 +180,7 @@ const OpenAIResponsesKindV1 = openaiResponsesPlugin.thing("provider", {
 		nativeSignIn: nullable(NativeSignIn),
 		mode: ResponsesMode,
 		subagentHeaders: bool(),
-		options: OpenAIOptions,
+		options: OpenAIOptionsV1,
 		resets: ResetSettings,
 	},
 	methods: {
@@ -179,7 +188,7 @@ const OpenAIResponsesKindV1 = openaiResponsesPlugin.thing("provider", {
 		refreshUsage: method(obj({}), QuotaSummary),
 		setDiagnostics: method(obj({ level: CacheDiagnostics }), CacheDiagnostics),
 		setMode: method(obj({ mode: ResponsesMode }), ResponsesMode),
-		setDaybreak: method(obj({ enabled: nullable(bool()) }), nullable(bool())),
+		setDaybreak: method(obj({ enabled: bool() }), bool()),
 		setSubagentHeaders: method(obj({ enabled: bool() }), bool()),
 		setVerbosity: method(obj({ verbosity: CodexVerbosity }), CodexVerbosity),
 		setVerbosityScope: method(obj({ scope: VerbosityScope }), VerbosityScope),
@@ -225,10 +234,8 @@ const OpenAIResponsesKindV1 = openaiResponsesPlugin.thing("provider", {
 	},
 });
 
-/**
- * Howaboua Codex model provider kind (`howaboua.openai-responses.provider`). Version 2 can offer only the latest models.
- */
-export const OpenAIResponsesKind = OpenAIResponsesKindV1.evolve((e) =>
+/** Version 2 can offer only the latest models. */
+const OpenAIResponsesKindV2 = OpenAIResponsesKindV1.evolve((e) =>
 	e
 		.addState("latestModelsOnly", bool())
 		.addMethod("setLatestModelsOnly", obj({ enabled: bool() }), bool())
@@ -253,6 +260,16 @@ export const OpenAIResponsesKind = OpenAIResponsesKindV1.evolve((e) =>
 				"setLatestModelsOnly",
 			],
 		}),
+);
+
+/**
+ * Howaboua Codex model provider kind (`howaboua.openai-responses.provider`). Version 3 lets Daybreak follow the account.
+ */
+export const OpenAIResponsesKind = OpenAIResponsesKindV2.evolve((e) =>
+	e
+		.state("options", OpenAIOptions)
+		.args("setDaybreak", obj({ enabled: nullable(bool()) }))
+		.result("setDaybreak", nullable(bool())),
 );
 
 /** A Howaboua Codex provider thing's id. */

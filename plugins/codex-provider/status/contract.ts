@@ -36,7 +36,7 @@ export const CodexStatusSnapshot = obj({
 export type CodexStatusSnapshot = Static<typeof CodexStatusSnapshot>;
 
 export const CodexStatus = openaiResponsesPlugin.remote("codex-status", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
