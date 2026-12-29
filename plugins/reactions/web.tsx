@@ -298,12 +298,6 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 			: source.reactions;
 	if (!choices.length) return null;
 	const label = selected ? t("change", selected.label) : t("picker");
-	const groups: ReactionView["reactions"][] = [];
-	for (const item of choices) {
-		const last = groups.at(-1);
-		if (last && !!last[0]?.startTurn === !!item.startTurn) last.push(item);
-		else groups.push([item]);
-	}
 	return (
 		<Menu.Root orientation="horizontal">
 			<Menu.Trigger
@@ -321,36 +315,29 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={4}>
 					<Menu.Popup aria-label={label} className={styles["picker"]}>
-						{groups.map(
-							(group, i) =>
-								group.length > 0 && (
-									<Menu.Group key={i} className={styles["group"]}>
-										{group.map((item) => {
-											const name =
-												item === selected
-													? t("remove", item.label)
-													: item.startTurn
-														? t("start", item.label)
-														: item.label;
-											return (
-												<Menu.Item
-													key={item.id}
-													aria-label={name}
-													title={name}
-													className={styles["reaction"]}
-													data-selected={item === selected}
-													onClick={() => source.toggle(reply.replyId, item.id)}
-												>
-													<span aria-hidden>{item.icon}</span>
-													{item.startTurn && (
-														<ArrowUpwardIcon className={styles["sends"]} />
-													)}
-												</Menu.Item>
-											);
-										})}
-									</Menu.Group>
-								),
-						)}
+						{choices.map((item) => {
+							const name =
+								item === selected
+									? t("remove", item.label)
+									: item.startTurn
+										? t("start", item.label)
+										: item.label;
+							return (
+								<Menu.Item
+									key={item.id}
+									aria-label={name}
+									title={name}
+									className={styles["reaction"]}
+									data-selected={item === selected}
+									onClick={() => source.toggle(reply.replyId, item.id)}
+								>
+									<span aria-hidden>{item.icon}</span>
+									{item.startTurn && (
+										<ArrowUpwardIcon className={styles["sends"]} />
+									)}
+								</Menu.Item>
+							);
+						})}
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>

@@ -1,20 +1,13 @@
 .picker {
 	display: flex;
-	flex-flow: row nowrap;
-	align-items: center;
+	flex-flow: row wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
 	inline-size: max-content;
+	max-inline-size: min(16rem, var(--available-width, 100vw));
 	min-inline-size: 0;
 }
-.group {
-	display: flex;
-}
-.group + .group {
-	border-inline-start: var(--semantic-dimension-border-width-small) solid
-		var(--semantic-color-border-secondary);
-	margin-inline-start: var(--semantic-dimension-space-gap-small);
-	padding-inline-start: var(--semantic-dimension-space-gap-small);
-}
 .reaction {
+	flex: none;
 	position: relative;
 	display: grid;
 	place-items: center;
