@@ -101,7 +101,7 @@ const RESPONSES_LITE_HEADER = "x-howaboua-openai-responses-lite";
 
 type StreamFlags = {
 	provider?: string;
-	daybreak: boolean;
+	daybreak: boolean | null;
 	cacheDiagnostics: CacheDiagnostics;
 	mode: ResponsesMode;
 	subagentHeadersEnabled: boolean;
@@ -119,7 +119,7 @@ type StreamFlags = {
 
 function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 	const flags: StreamFlags = {
-		daybreak: false,
+		daybreak: null,
 		keepalive: undefined,
 		refresh: false,
 		compaction: decodeCompaction(undefined),
@@ -154,7 +154,7 @@ function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 		} else if (lower === REFRESH_HEADER) {
 			flags.refresh = value === "1";
 		} else if (lower === DAYBREAK_HEADER) {
-			flags.daybreak = value === "1";
+			flags.daybreak = value === "1" ? true : value === "0" ? false : null;
 		} else if (lower === SUBAGENT_HEADER) {
 			flags.subagentHeadersEnabled = value !== "0";
 		} else if (lower === VERBOSITY_HEADER) {
@@ -437,6 +437,7 @@ export default defineFacet((host, self) => {
 							)
 						: flags.headers;
 
+					const catalogHints = {};
 					const prepared: Pick<
 						NonNullable<Parameters<Provider["streamSimple"]>[2]>,
 						"headers" | "onPayload" | "transport"
@@ -485,6 +486,7 @@ export default defineFacet((host, self) => {
 										model.baseUrl,
 										options,
 										flags.daybreak,
+										catalogHints,
 									)
 								: body;
 						},
@@ -501,7 +503,11 @@ export default defineFacet((host, self) => {
 							flags.mode === "direct"
 								? direct
 								: codexTransport(responsesLite, diagnostic.transport),
-						prepared: { ...prepared, ...diagnostic.callbacks },
+						prepared: {
+							...prepared,
+							...diagnostic.callbacks,
+							...(flags.mode === "codex" ? { catalogHints } : {}),
+						},
 						diagnostic,
 						responsesLite,
 					};
@@ -601,7 +607,7 @@ export default defineFacet((host, self) => {
 						const { usage, window } = await compactCodex(
 							model,
 							transcript,
-							{ ...options, ...prepared },
+							{ ...options, ...prepared, requiredCompaction: job.required },
 							responsesLite,
 							{ tokens: keepTokens, skip: isSummary },
 						);

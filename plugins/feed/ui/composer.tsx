@@ -362,6 +362,8 @@ export function Composer({
 	};
 
 	const uploadFiles = async (incoming: readonly File[]) => {
+		// Paste and drop land on the outer composer, outside the inert draft.
+		if (submitAction.pending) return;
 		const valid = incoming.filter(
 			(file) =>
 				!file.type ||
@@ -401,6 +403,7 @@ export function Composer({
 	const handleDragEnter = (event: DragEvent) => {
 		if (!hasDraggedFiles(event)) return;
 		event.preventDefault();
+		if (submitAction.pending) return;
 		dragDepthRef.current += 1;
 		setDragging(true);
 	};
@@ -408,7 +411,7 @@ export function Composer({
 	const handleDragOver = (event: DragEvent) => {
 		if (!hasDraggedFiles(event)) return;
 		event.preventDefault();
-		event.dataTransfer.dropEffect = "copy";
+		event.dataTransfer.dropEffect = submitAction.pending ? "none" : "copy";
 	};
 
 	const handleDragLeave = (event: DragEvent) => {
@@ -513,6 +516,7 @@ export function Composer({
 
 	const canSubmit =
 		!dictating &&
+		!scheduleOpen &&
 		!submitAction.pending &&
 		!uploadAction.pending &&
 		(text.trim().length > 0 || media.length > 0 || builtPoll !== null);
@@ -602,7 +606,7 @@ export function Composer({
 				<ActorAvatar actor={meActor} size={40} />
 			</div>
 
-			<div className={styles["composerBody"]}>
+			<div className={styles["composerBody"]} inert={submitAction.pending}>
 				{replyTo && isExpanded ? (
 					<div className={styles["replyContext"]}>
 						{t("replyingTo", replyTo.author.handle)}

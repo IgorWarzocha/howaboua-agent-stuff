@@ -148,7 +148,7 @@ export type Compaction = Static<typeof Compaction>;
 
 /** Request options persisted separately from `StoredConfig` v2. */
 export const OpenAIOptions = obj({
-	daybreak: bool(),
+	daybreak: nullable(bool()),
 	cacheDiagnostics: CacheDiagnostics,
 	verbosity: CodexVerbosity,
 	verbosityScope: VerbosityScope,
@@ -179,7 +179,7 @@ const OpenAIResponsesKindV1 = openaiResponsesPlugin.thing("provider", {
 		refreshUsage: method(obj({}), QuotaSummary),
 		setDiagnostics: method(obj({ level: CacheDiagnostics }), CacheDiagnostics),
 		setMode: method(obj({ mode: ResponsesMode }), ResponsesMode),
-		setDaybreak: method(obj({ enabled: bool() }), bool()),
+		setDaybreak: method(obj({ enabled: nullable(bool()) }), nullable(bool())),
 		setSubagentHeaders: method(obj({ enabled: bool() }), bool()),
 		setVerbosity: method(obj({ verbosity: CodexVerbosity }), CodexVerbosity),
 		setVerbosityScope: method(obj({ scope: VerbosityScope }), VerbosityScope),

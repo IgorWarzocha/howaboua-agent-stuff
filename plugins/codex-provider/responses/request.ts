@@ -36,7 +36,7 @@ const ROUTING_HINT_HEADER = "x-codex-routing-hint";
 const RESPONSES_LITE_HEADER = "x-openai-internal-codex-responses-lite";
 
 export const DEFAULT_OPENAI_OPTIONS: OpenAIOptions = {
-	daybreak: false,
+	daybreak: null,
 	cacheDiagnostics: "off",
 	verbosity: "low",
 	verbosityScope: "automatic",

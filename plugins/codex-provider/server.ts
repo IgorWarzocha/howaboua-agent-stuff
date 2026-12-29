@@ -298,7 +298,6 @@ const OptionsValue = openaiResponsesPlugin.thingValue(
 			return {
 				...DEFAULT_OPENAI_OPTIONS,
 				...old,
-				...(from === 1 ? { daybreak: false } : {}),
 				...(from < 3 ? { cacheDiagnostics: "off" as const } : {}),
 			};
 		},
@@ -463,7 +462,11 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 						: {}),
 					"x-howaboua-openai-diagnostics": opts.cacheDiagnostics,
 					"x-howaboua-openai-daybreak":
-						opts.daybreak && cfg.mode === "codex" ? "1" : "0",
+						opts.daybreak === null
+							? "auto"
+							: opts.daybreak && cfg.mode === "codex"
+								? "1"
+								: "0",
 					"x-howaboua-openai-subagent": cfg.subagentHeaders ? "1" : "0",
 					"x-howaboua-openai-verbosity": opts.verbosity,
 					"x-howaboua-openai-verbosity-scope": opts.verbosityScope,

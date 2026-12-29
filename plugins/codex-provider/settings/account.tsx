@@ -198,15 +198,34 @@ function Settings({
 					<RowHeading>{t("openaiControls")}</RowHeading>
 					<RowList>
 						{mode === "codex" ? (
-							<SwitchRow
-								checked={options.daybreak}
-								description={t("daybreakLine")}
+							<PickRow
 								label={t("daybreak")}
+								description={t("daybreakLine")}
+								value={
+									options.daybreak === null
+										? "auto"
+										: options.daybreak
+											? "on"
+											: "off"
+								}
+								options={[
+									{ value: "auto", label: t("scopeAutomatic") },
+									{ value: "on", label: t("dashboardOn") },
+									{ value: "off", label: t("dashboardOff") },
+								]}
+								pending={action.pending}
+								presentation="dropdown"
 								{...(edit
 									? {
-											onChange: (enabled) =>
+											onPick: (choice: string) =>
 												void action.run((ctx) =>
-													edit.setDaybreak({ enabled }, ctx),
+													edit.setDaybreak(
+														{
+															enabled:
+																choice === "auto" ? null : choice === "on",
+														},
+														ctx,
+													),
 												),
 										}
 									: {})}

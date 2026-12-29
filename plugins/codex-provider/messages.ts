@@ -100,7 +100,7 @@ export const messages = openaiResponsesPlugin.messages({
 		openaiControls: "OpenAI controls",
 		daybreak: "Daybreak",
 		daybreakLine:
-			"Use Daybreak without changing models. Requests stop if your Codex account cannot confirm access for the selected model.",
+			"Automatic uses the account default. On requires confirmed Daybreak access. Off requests Standard when available.",
 		verbosity: "Verbosity",
 		verbosityLine: "How detailed answers are. Reasoning effort stays the same.",
 		verbosityLow: "Low",

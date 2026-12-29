@@ -330,7 +330,6 @@ var DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300000;
 var DEFAULT_WEBSOCKET_FALLBACK_COOLDOWN_MS = 300000;
 var INITIAL_STREAM_RETRY_DELAY_MS = 200;
 var MAX_BACKOFF_RETRY_DELAY_MS = 60000;
-var DEFAULT_SSE_HEADER_TIMEOUT_MS = 20000;
 var DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS = 15000;
 var DEFAULT_WEBSOCKET_CLOSE_TIMEOUT_MS = 5000;
 var CODEX_RESPONSE_STATUSES = new Set([
@@ -402,13 +401,7 @@ function httpDateDelay(value) {
 function headerValue(value) {
   return value && !/[^\t\x20-\x7e]/u.test(value) ? value.trim() : undefined;
 }
-function codexRetryAfterDeadline(header, headerMs) {
-  const valueMs = headerValue(headerMs);
-  if (valueMs && /^\d+(?:\.\d+)?$/.test(valueMs)) {
-    const deadline = performance.now() + Number(valueMs);
-    if (deadline <= Number.MAX_SAFE_INTEGER)
-      return deadline;
-  }
+function codexRetryAfterDeadline(header) {
   const value = headerValue(header);
   if (!value)
     return;
@@ -932,11 +925,11 @@ function combineAbortSignals(signals) {
     }
   };
 }
-function createSSEHeaderTimeout(timeoutMs) {
+function createSSESetupTimeout(timeoutMs) {
   const controller = new AbortController;
   let error;
   const timeout = setTimeout(() => {
-    error = new Error(`Codex SSE response headers timed out after ${timeoutMs}ms`);
+    error = new Error(`Codex SSE setup timed out after ${timeoutMs}ms`);
     controller.abort(error);
   }, timeoutMs);
   return {
@@ -944,6 +937,31 @@ function createSSEHeaderTimeout(timeoutMs) {
     clear: () => clearTimeout(timeout),
     error: () => error
   };
+}
+async function finishChunkedBody(reader, signal) {
+  const cancel = () => {
+    reader.cancel().catch(() => {});
+  };
+  const timer = setTimeout(cancel, 100);
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    let remaining = `data: [DONE]\r
+\r
+`.length;
+    while (!signal?.aborted) {
+      const { done, value } = await reader.read();
+      if (done)
+        return;
+      if (!value.length || value.length > remaining)
+        break;
+      remaining -= value.length;
+    }
+    cancel();
+  } catch {} finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+    reader.releaseLock();
+  }
 }
 async function* parseSSE(response, signal, idleTimeoutMs) {
   if (!response.body)
@@ -953,6 +971,8 @@ async function* parseSSE(response, signal, idleTimeoutMs) {
   let buffer = "";
   let offset = 0;
   let pendingCR = false;
+  let completed = false;
+  let waitingSince = performance.now();
   const onAbort = () => {
     reader.cancel().catch(() => {});
   };
@@ -967,7 +987,7 @@ async function* parseSSE(response, signal, idleTimeoutMs) {
       const { done, value } = idleTimeoutMs === undefined || idleTimeoutMs <= 0 ? await read : await Promise.race([
         read,
         new Promise((_resolve, reject) => {
-          idleTimer = setTimeout(() => reject(new Error(`Codex SSE stream idle timeout after ${idleTimeoutMs}ms`)), idleTimeoutMs);
+          idleTimer = setTimeout(() => reject(new Error(`Codex SSE stream idle timeout after ${idleTimeoutMs}ms`)), Math.max(0, idleTimeoutMs - (performance.now() - waitingSince)));
         })
       ]).finally(() => {
         if (idleTimer)
@@ -1051,8 +1071,11 @@ ${incoming}`;
 `).trim() : singleData?.trim();
         if (data && data !== "[DONE]") {
           try {
-            yield JSON.parse(data);
+            const event = JSON.parse(data);
+            completed = event?.type === "response.completed";
+            yield event;
           } catch {}
+          waitingSince = performance.now();
         }
         idx = buffer.indexOf(`
 
@@ -1070,12 +1093,12 @@ ${incoming}`;
     }
   } finally {
     signal?.removeEventListener("abort", onAbort);
-    try {
-      await reader.cancel();
-    } catch {}
-    try {
+    if (completed && !signal?.aborted && response.headers.get("transfer-encoding")?.toLowerCase() === "chunked") {
+      finishChunkedBody(reader, signal);
+    } else {
+      onAbort();
       reader.releaseLock();
-    } catch {}
+    }
   }
 }
 
@@ -3888,20 +3911,13 @@ function codexApiRetryDelayMs(code, message) {
 function streamRetryAfterDeadline(headers) {
   if (!isRecord6(headers))
     return;
-  let deadline;
   for (const [name, value] of Object.entries(headers)) {
     if (typeof value !== "string" && typeof value !== "number")
       continue;
-    const key = name.toLowerCase();
-    if (key === "retry-after-ms") {
-      const milliseconds = codexRetryAfterDeadline(undefined, String(value));
-      if (milliseconds !== undefined)
-        return milliseconds;
-    } else if (key === "retry-after") {
-      deadline ??= codexRetryAfterDeadline(String(value));
-    }
+    if (name.toLowerCase() === "retry-after")
+      return codexRetryAfterDeadline(String(value));
   }
-  return deadline;
+  return;
 }
 function streamFailureOptions(event, error, code, message) {
   const status = eventStatus(event);
@@ -3923,53 +3939,6 @@ function extractCodexEventError(event, nested) {
     code: typeof event.code === "string" ? event.code : typeof nested?.["code"] === "string" ? nested["code"] : typeof nested?.["type"] === "string" ? nested["type"] : undefined,
     message: typeof event.message === "string" ? event.message : typeof nested?.["message"] === "string" ? nested["message"] : undefined
   };
-}
-async function* guardToolArgumentProgress(read, caller, idleTimeoutMs) {
-  const limit = Math.min(30000, idleTimeoutMs || Infinity);
-  const stalled = new AbortController;
-  const signal = caller ? AbortSignal.any([caller, stalled.signal]) : stalled.signal;
-  const pending = new Set;
-  function progressed(event) {
-    const index = event["output_index"];
-    const tool = event.item?.type === "function_call" || event.item?.type === "custom_tool_call";
-    if (event.type === "response.output_item.done" && tool) {
-      if (typeof index === "number")
-        pending.delete(index);
-      return true;
-    }
-    if (typeof index !== "number")
-      return false;
-    switch (event.type) {
-      case "response.output_item.added":
-        if (!tool)
-          return false;
-        pending.add(index);
-        return true;
-      case "response.function_call_arguments.delta":
-      case "response.custom_tool_call_input.delta":
-        return pending.has(index) && typeof event["delta"] === "string" && event["delta"].length > 0;
-      default:
-        return false;
-    }
-  }
-  let timer;
-  try {
-    for await (const event of read(signal)) {
-      if (progressed(event)) {
-        clearTimeout(timer);
-        timer = setTimeout(() => stalled.abort(), limit);
-      } else if (!pending.size && event.type === "response.output_item.added" && (event.item?.type === "reasoning" || event.item?.type === "message")) {
-        clearTimeout(timer);
-      }
-      yield event;
-    }
-  } catch (error) {
-    if (stalled.signal.aborted && !caller?.aborted)
-      throw new CodexProtocolError((pending.size ? "The model stopped sending tool arguments for " : "The model did not finish its tool response for ") + limit / 1000 + " seconds. The incomplete call was not run or replayed.");
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 async function* mapCodexEvents(events, output, onProviderStreamEvent) {
   let sawTerminalResponse = false;
@@ -4153,6 +4122,12 @@ function sendWebSocketRequest(socket, json, onRequestBytes) {
 // ../../../shared/codex-provider/transport/openai-codex/websocket-proxy.ts
 var MAX_WEBSOCKET_HANDSHAKE_ERROR_BYTES = 64 * 1024;
 var websocketHandshakeErrors = new WeakMap;
+var handshakeCatalogTags = new WeakMap;
+function takeHandshakeCatalogTag(socket) {
+  const tag = handshakeCatalogTags.get(socket);
+  handshakeCatalogTags.delete(socket);
+  return tag;
+}
 function firstHeaderValue(value) {
   return Array.isArray(value) ? value[0] : value;
 }
@@ -4192,11 +4167,14 @@ async function createWebSocket(url, headers, env, signal, resolvedProxy) {
   try {
     const socket = new WebSocket(url, { headers, agent: tunnel?.agent });
     socket.once("upgrade", (response) => {
+      const tag = firstHeaderValue(response.headers["x-models-etag"]);
+      if (tag)
+        handshakeCatalogTags.set(socket, tag);
       captureWebSocketMessageLimit(socket, response.headers["x-codex-websocket-max-message-bytes"]);
     });
     socket.once("unexpected-response", (_request, response) => {
       const status = response.statusCode ?? 0;
-      const retryAfter = codexRetryAfterDeadline(firstHeaderValue(response.headers["retry-after"]), firstHeaderValue(response.headers["retry-after-ms"]));
+      const retryAfter = codexRetryAfterDeadline(firstHeaderValue(response.headers["retry-after"]));
       const normalizedHeaders = normalizeNodeHeaders(response.headers);
       const chunks = [];
       let totalBytes = 0;
@@ -5560,6 +5538,231 @@ function observeWebSocketInterruption(socket) {
   };
 }
 
+// ../../../shared/codex-provider/daybreak.ts
+import { createHash as createHash3 } from "node:crypto";
+var catalogs = new Map;
+var inFlightCatalogs = new Map;
+var CODEX_CATALOG_VERSION = "0.180.0";
+var CHATGPT_CATALOG_URL = "https://chatgpt.com/backend-api/codex/models?client_version=" + CODEX_CATALOG_VERSION;
+var MAX_CATALOG_BYTES = 2 * 1024 * 1024;
+async function discover(url, headers, fetchFn, signal) {
+  const controller = new AbortController;
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetchFn(url, {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.any([signal, controller.signal])
+    });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel();
+      throw new Error("Catalog unavailable");
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done)
+          break;
+        size += value.byteLength;
+        if (size > MAX_CATALOG_BYTES)
+          throw new Error("Catalog too large");
+        chunks.push(value);
+      }
+    } finally {
+      await reader.cancel().catch(() => {
+        return;
+      });
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const data = JSON.parse(new TextDecoder().decode(bytes));
+    if (!data || typeof data !== "object" || !("models" in data) || !Array.isArray(data.models))
+      throw new Error("Invalid catalog");
+    const rows = new Map;
+    for (const entry of data.models) {
+      if (!entry || typeof entry !== "object" || typeof entry.slug !== "string")
+        continue;
+      const access = entry.available_access_programs;
+      const programs = access?.cyber;
+      const availability = access?.daybreak_availability;
+      rows.set(entry.slug, {
+        etag: typeof entry.model_etag === "string" ? entry.model_etag : undefined,
+        programs: Array.isArray(programs) && programs.every((program) => typeof program === "string") ? programs : [],
+        inferStandard: !rows.has(entry.slug) && entry.model_specialty !== "cyber" && (availability === "unavailable_for_model" || availability === "enrollment_required")
+      });
+    }
+    return { rows, etag: response.headers.get("etag") };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+function awaitWithAbort(promise, signal, onAbort) {
+  if (!signal)
+    return promise;
+  if (signal.aborted) {
+    onAbort();
+    return Promise.reject(new Error("Request was aborted"));
+  }
+  return new Promise((resolve, reject) => {
+    const handleAbort = () => {
+      onAbort();
+      reject(new Error("Request was aborted"));
+    };
+    signal.addEventListener("abort", handleAbort, { once: true });
+    promise.then((value) => {
+      signal.removeEventListener("abort", handleAbort);
+      resolve(value);
+    }, (error) => {
+      signal.removeEventListener("abort", handleAbort);
+      reject(error);
+    });
+  });
+}
+function loadCatalog(key, url, headers, options) {
+  const fetchFn = options.fetch ?? fetch;
+  const existing = inFlightCatalogs.get(key);
+  let entry;
+  if (existing && existing.fetchFn === fetchFn) {
+    entry = existing;
+  } else {
+    const controller = new AbortController;
+    const created = {
+      fetchFn,
+      controller,
+      waiters: 0,
+      promise: (async () => {
+        let catalog;
+        try {
+          catalog = await discover(url, headers, fetchFn, controller.signal);
+        } catch {
+          if (controller.signal.aborted)
+            throw new Error("Request was aborted");
+        }
+        if (inFlightCatalogs.get(key)?.controller !== controller)
+          throw new Error("Catalog request superseded");
+        const result = {
+          catalog,
+          expires: Date.now() + (catalog ? 300000 : 30000)
+        };
+        catalogs.delete(key);
+        if (catalogs.size >= 8)
+          catalogs.delete(catalogs.keys().next().value);
+        catalogs.set(key, result);
+        return result;
+      })().finally(() => {
+        if (inFlightCatalogs.get(key) === created)
+          inFlightCatalogs.delete(key);
+      })
+    };
+    created.promise.catch(() => {
+      return;
+    });
+    inFlightCatalogs.set(key, created);
+    entry = created;
+  }
+  entry.waiters++;
+  let released = false;
+  const releaseWaiter = (aborted) => {
+    if (released)
+      return;
+    released = true;
+    entry.waiters--;
+    if (aborted && entry.waiters === 0) {
+      if (inFlightCatalogs.get(key) === entry)
+        inFlightCatalogs.delete(key);
+      entry.controller.abort();
+    }
+  };
+  return awaitWithAbort(entry.promise, options.signal, () => releaseWaiter(true)).finally(() => releaseWaiter(false));
+}
+async function daybreakProgram(url, headers, options, modelId, enabled, hints) {
+  if (enabled === null && (url !== CHATGPT_CATALOG_URL || headers.get("x-codex-guardian") === "reviewer"))
+    return;
+  const key = createHash3("sha256").update(url).update(JSON.stringify([...headers].sort())).digest("hex");
+  let cached = catalogs.get(key);
+  if (!cached || cached.expires <= Date.now()) {
+    cached = await loadCatalog(key, url, headers, options);
+  }
+  if (options.signal?.aborted)
+    throw new Error("Request was aborted");
+  const row = cached.catalog?.rows.get(modelId);
+  if (hints) {
+    const baseline = cached;
+    const fetchFn = options.fetch;
+    hints.current = () => catalogs.get(key) === baseline && baseline.expires > Date.now();
+    hints.observe = (catalogTag, modelTag) => {
+      if (catalogs.get(key) !== baseline)
+        return;
+      if (catalogTag) {
+        if (catalogTag === baseline.catalog?.etag)
+          return;
+      } else if (!modelTag || !row || row.etag === modelTag)
+        return;
+      catalogs.delete(key);
+      loadCatalog(key, url, headers, { fetch: fetchFn }).catch(() => {
+        return;
+      });
+    };
+  }
+  const programs = row?.programs;
+  if (enabled === null) {
+    return row?.inferStandard && programs?.length === 1 && programs[0] === "standard" ? "standard" : undefined;
+  }
+  return enabled ? programs?.includes("daybreak_blue") ? "daybreak_blue" : programs?.includes("daybreak_red") ? "daybreak_red" : undefined : programs?.includes("standard") ? "standard" : undefined;
+}
+
+// ../../../shared/codex-provider/transport/openai-codex/user-agent.ts
+import { formatUserAgent } from "@earendil-works/pi-roam/v1/worker";
+function resolveCodexUserAgent(identity) {
+  if (identity?.userAgent !== undefined || identity?.version !== undefined) {
+    return formatUserAgent(identity);
+  }
+  return;
+}
+
+// ../../../shared/codex-provider/transport/openai-codex/daybreak.ts
+function observeCatalogMetadata(hints, headers) {
+  if (!hints?.observe || !headers || typeof headers !== "object" || Array.isArray(headers))
+    return;
+  let catalogTag, modelTag;
+  for (const [name, value] of Object.entries(headers)) {
+    if (typeof value !== "string" && typeof value !== "boolean" && typeof value !== "number")
+      continue;
+    const tag = String(value);
+    if (!/^[\t -~]+$/.test(tag))
+      continue;
+    if (name.toLowerCase() === "x-models-etag")
+      catalogTag = tag;
+    if (name.toLowerCase() === "x-model-etag")
+      modelTag = tag;
+  }
+  hints.observe(catalogTag, modelTag);
+}
+async function resolveDaybreakAccess(model, options, enabled, modelId = model.id) {
+  if (options.signal?.aborted)
+    throw new Error("Request was aborted");
+  const token = options.apiKey;
+  if (!token)
+    throw new Error("No Codex credentials available");
+  await osInfoReady;
+  const headers = buildCodexModelDiscoveryHeaders(model.headers, options.headers, extractAccountId(token), token, resolveCodexUserAgent(options.identity));
+  const url = new URL(resolveCodexUrl(model.baseUrl));
+  url.pathname = url.pathname.replace(/\/responses$/, "/models");
+  url.searchParams.set("client_version", CODEX_CATALOG_VERSION);
+  const cyber = await daybreakProgram(url.toString(), headers, options, modelId, enabled, options.catalogHints);
+  if (enabled && !cyber)
+    throw new Error(`Daybreak support for model ${modelId} could not be confirmed by the connected server. Turn Daybreak off in /openai-codex OpenAI settings, or choose a compatible model and server.`);
+  return cyber ? { cyber } : undefined;
+}
+
 // ../../../shared/codex-provider/transport/openai-codex/websocket-stream.ts
 var INTERRUPT_ON_CANCEL = false;
 function codexCacheKeepaliveSocketSessionId(sessionId) {
@@ -5638,8 +5841,13 @@ async function processWebSocketStream(url, body, headers, output, stream, model,
     }), onRequestBytes);
     diagnostics?.timing.sent();
     requestSent = true;
-    await processMappedCodexResponsesStream(startWebSocketOutputOnFirstEvent(mapCodexEvents(guardToolArgumentProgress((signal) => parseWebSocket(socket, signal, idleTimeoutMs, (value) => turnState?.capture(value)), options?.signal, idleTimeoutMs), output, (event) => {
+    const tag = takeHandshakeCatalogTag(socket);
+    if (tag)
+      options?.catalogHints?.observe?.(tag, undefined);
+    await processMappedCodexResponsesStream(startWebSocketOutputOnFirstEvent(mapCodexEvents(parseWebSocket(socket, options?.signal, idleTimeoutMs, (value) => turnState?.capture(value)), output, (event) => {
       diagnostics?.timing.observe(event);
+      if (event.type === "codex.response.metadata")
+        observeCatalogMetadata(options?.catalogHints, event["headers"]);
       return options?.onProviderStreamEvent?.(event, model);
     }), () => {
       if (!streamStarted) {
@@ -5954,182 +6162,6 @@ function nativeCompactionConfigured(compaction) {
   return compaction !== undefined && compaction.method !== "pi";
 }
 
-// ../../../shared/codex-provider/daybreak.ts
-import { createHash as createHash3 } from "node:crypto";
-var catalogs = new Map;
-var inFlightCatalogs = new Map;
-var CODEX_CATALOG_VERSION = "0.177.1";
-var MAX_CATALOG_BYTES = 2 * 1024 * 1024;
-async function discover(url, headers, fetchFn, signal) {
-  const controller = new AbortController;
-  const timeout = setTimeout(() => controller.abort(), 5000);
-  try {
-    const response = await fetchFn(url, {
-      headers,
-      redirect: "error",
-      signal: AbortSignal.any([signal, controller.signal])
-    });
-    if (!response.ok || !response.body) {
-      await response.body?.cancel();
-      throw new Error("Catalog unavailable");
-    }
-    const reader = response.body.getReader();
-    const chunks = [];
-    let size = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done)
-          break;
-        size += value.byteLength;
-        if (size > MAX_CATALOG_BYTES)
-          throw new Error("Catalog too large");
-        chunks.push(value);
-      }
-    } finally {
-      await reader.cancel().catch(() => {
-        return;
-      });
-      reader.releaseLock();
-    }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    const data = JSON.parse(new TextDecoder().decode(bytes));
-    if (!data || typeof data !== "object" || !("models" in data) || !Array.isArray(data.models))
-      throw new Error("Invalid catalog");
-    const catalog = new Map;
-    for (const entry of data.models) {
-      if (!entry || typeof entry !== "object" || typeof entry.slug !== "string")
-        continue;
-      const programs = entry.available_access_programs?.cyber;
-      if (Array.isArray(programs) && programs.every((program) => typeof program === "string"))
-        catalog.set(entry.slug, programs);
-    }
-    return catalog;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-function awaitWithAbort(promise, signal, onAbort) {
-  if (!signal)
-    return promise;
-  if (signal.aborted) {
-    onAbort();
-    return Promise.reject(new Error("Request was aborted"));
-  }
-  return new Promise((resolve, reject) => {
-    const handleAbort = () => {
-      onAbort();
-      reject(new Error("Request was aborted"));
-    };
-    signal.addEventListener("abort", handleAbort, { once: true });
-    promise.then((value) => {
-      signal.removeEventListener("abort", handleAbort);
-      resolve(value);
-    }, (error) => {
-      signal.removeEventListener("abort", handleAbort);
-      reject(error);
-    });
-  });
-}
-function loadCatalog(key, url, headers, options) {
-  const fetchFn = options.fetch ?? fetch;
-  const existing = inFlightCatalogs.get(key);
-  let entry;
-  if (existing && existing.fetchFn === fetchFn) {
-    entry = existing;
-  } else {
-    const controller = new AbortController;
-    const created = {
-      fetchFn,
-      controller,
-      waiters: 0,
-      promise: (async () => {
-        let catalog;
-        try {
-          catalog = await discover(url, headers, fetchFn, controller.signal);
-        } catch {
-          if (controller.signal.aborted)
-            throw new Error("Request was aborted");
-        }
-        const result = {
-          catalog,
-          expires: Date.now() + (catalog ? 300000 : 30000)
-        };
-        catalogs.delete(key);
-        if (catalogs.size >= 8)
-          catalogs.delete(catalogs.keys().next().value);
-        catalogs.set(key, result);
-        return result;
-      })().finally(() => {
-        if (inFlightCatalogs.get(key) === created)
-          inFlightCatalogs.delete(key);
-      })
-    };
-    created.promise.catch(() => {
-      return;
-    });
-    inFlightCatalogs.set(key, created);
-    entry = created;
-  }
-  entry.waiters++;
-  let released = false;
-  const releaseWaiter = (aborted) => {
-    if (released)
-      return;
-    released = true;
-    entry.waiters--;
-    if (aborted && entry.waiters === 0) {
-      if (inFlightCatalogs.get(key) === entry)
-        inFlightCatalogs.delete(key);
-      entry.controller.abort();
-    }
-  };
-  return awaitWithAbort(entry.promise, options.signal, () => releaseWaiter(true)).finally(() => releaseWaiter(false));
-}
-async function daybreakProgram(url, headers, options, modelId, enabled) {
-  const key = createHash3("sha256").update(url).update(JSON.stringify([...headers].sort())).digest("hex");
-  let cached = catalogs.get(key);
-  if (!cached || cached.expires <= Date.now()) {
-    cached = await loadCatalog(key, url, headers, options);
-  }
-  if (options.signal?.aborted)
-    throw new Error("Request was aborted");
-  const programs = cached.catalog?.get(modelId);
-  return enabled ? programs?.includes("daybreak_blue") ? "daybreak_blue" : programs?.includes("daybreak_red") ? "daybreak_red" : undefined : programs?.includes("standard") ? "standard" : undefined;
-}
-
-// ../../../shared/codex-provider/transport/openai-codex/user-agent.ts
-import { formatUserAgent } from "@earendil-works/pi-roam/v1/worker";
-function resolveCodexUserAgent(identity) {
-  if (identity?.userAgent !== undefined || identity?.version !== undefined) {
-    return formatUserAgent(identity);
-  }
-  return;
-}
-
-// ../../../shared/codex-provider/transport/openai-codex/daybreak.ts
-async function resolveDaybreakAccess(model, options, enabled, modelId = model.id) {
-  if (options.signal?.aborted)
-    throw new Error("Request was aborted");
-  const token = options.apiKey;
-  if (!token)
-    throw new Error("No Codex credentials available");
-  await osInfoReady;
-  const headers = buildCodexModelDiscoveryHeaders(model.headers, options.headers, extractAccountId(token), token, resolveCodexUserAgent(options.identity));
-  const url = new URL(resolveCodexUrl(model.baseUrl));
-  url.pathname = url.pathname.replace(/\/responses$/, "/models");
-  url.searchParams.set("client_version", CODEX_CATALOG_VERSION);
-  const cyber = await daybreakProgram(url.toString(), headers, options, modelId, enabled);
-  if (enabled && !cyber)
-    throw new Error(`Daybreak support for model ${modelId} could not be confirmed by the connected server. Turn Daybreak off in /openai-codex OpenAI settings, or choose a compatible model and server.`);
-  return cyber ? { cyber } : undefined;
-}
-
 // ../../../shared/codex-provider/transport/openai-codex/cache-session.ts
 function codexCacheSessionId(options) {
   return options?.cacheRetention === "none" ? undefined : options?.sessionId;
@@ -6365,7 +6397,8 @@ class CodexTransportRequest {
     const canonicalSessionToken = captureCanonicalSessionToken(effectiveOptions?.sessionId);
     const websocketRequestId = effectiveOptions?.sessionId || createCodexRequestId();
     const initialDiscoveryHeaders = effectiveOptions.headers;
-    const daybreakPrefetch = runtimeConfig ? resolveDaybreakAccess(model, effectiveOptions, runtimeConfig.openai.daybreak, model.id).then((value) => ({ ok: true, value }), (error) => ({ ok: false, error })) : undefined;
+    const prefetchedHints = {};
+    const daybreakPrefetch = runtimeConfig ? resolveDaybreakAccess(model, { ...effectiveOptions, catalogHints: prefetchedHints }, runtimeConfig.openai.daybreak, model.id).then((value) => ({ ok: true, value }), (error) => ({ ok: false, error })) : undefined;
     if (effectiveTransport !== "sse" && deps.beforeRequestSend && effectiveOptions.sessionId && !effectiveOptions.canonicalCompaction) {
       validateWebSocketTimeoutOptions(effectiveOptions);
       await osInfoReady;
@@ -6408,12 +6441,14 @@ class CodexTransportRequest {
     }
     if (runtimeConfig) {
       let accessPrograms;
-      if (daybreakPrefetch && effectiveOptions.headers === initialDiscoveryHeaders && body.model === model.id) {
+      if (daybreakPrefetch && effectiveOptions.headers === initialDiscoveryHeaders && body.model === model.id && prefetchedHints.current?.() !== false) {
         const prefetched = await daybreakPrefetch;
         if (!prefetched.ok)
           throw prefetched.error;
+        effectiveOptions.catalogHints = prefetchedHints;
         accessPrograms = prefetched.value;
       } else {
+        effectiveOptions.catalogHints = {};
         accessPrograms = await resolveDaybreakAccess(model, effectiveOptions, runtimeConfig.openai.daybreak, body.model);
       }
       delete body.access_programs;
@@ -6455,52 +6490,105 @@ function encodeCodexSSE(body, baseHeaders) {
     bytes: Buffer.byteLength(json, "utf8")
   };
 }
-async function openCodexSSE(model, body, baseHeaders, options, turnState, startAttempt) {
-  if (options?.signal?.aborted)
-    throw new Error("Request was aborted");
-  const timeoutMs = normalizeTimeoutMs(options?.timeoutMs, "timeoutMs") ?? DEFAULT_SSE_HEADER_TIMEOUT_MS;
-  const timing = startAttempt();
-  const headerTimeout = timeoutMs > 0 ? createSSEHeaderTimeout(timeoutMs) : undefined;
-  const combinedSignal = combineAbortSignals([
-    options?.signal,
-    headerTimeout?.signal
-  ]);
-  let response;
-  try {
-    timing.sent();
-    response = await (options?.fetch ?? fetch)(resolveCodexUrl(model.baseUrl), {
-      method: "POST",
-      headers: withCodexTurnStateHeader(baseHeaders, turnState),
-      body,
-      signal: combinedSignal.signal
+function failedToConnect(error) {
+  if (error instanceof AggregateError)
+    return error.errors.length > 0 && error.errors.every(failedToConnect);
+  if (!(error instanceof Error && ("code" in error)))
+    return false;
+  if (error.code === "UND_ERR_CONNECT_TIMEOUT")
+    return true;
+  if (!("syscall" in error))
+    return false;
+  return error.syscall === "getaddrinfo" && (error.code === "ENOTFOUND" || error.code === "EAI_AGAIN") || error.syscall === "connect" && ["ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "ETIMEDOUT"].includes(String(error.code));
+}
+
+class CodexConnectionFailed extends Error {
+}
+function classifyFetchFailure(error) {
+  const cause = error instanceof TypeError && error.cause ? error.cause : error;
+  if (failedToConnect(cause))
+    return new CodexConnectionFailed("Codex connection failed", {
+      cause: error
     });
-  } catch (error) {
-    combinedSignal.cleanup();
-    timing.finish(options?.signal?.aborted ? "aborted" : "failed");
-    const timeoutError = headerTimeout?.error();
-    if (timeoutError && !options?.signal?.aborted)
-      throw timeoutError;
-    if (error instanceof Error && (error.name === "AbortError" || error.message === "Request was aborted")) {
+  if (cause instanceof Error && "code" in cause && [
+    "ECONNRESET",
+    "EPIPE",
+    "ETIMEDOUT",
+    "UND_ERR_SOCKET",
+    "UND_ERR_HEADERS_TIMEOUT"
+  ].includes(String(cause.code)))
+    return error;
+  if (error instanceof Error && error.name === "TimeoutError")
+    return error;
+  return;
+}
+var HTTP_REQUEST_RETRIES = 4;
+async function openCodexSSE(model, body, baseHeaders, options, turnState, recovery, startAttempt, recordRetry) {
+  const url = resolveCodexUrl(model.baseUrl);
+  const timeoutMs = normalizeTimeoutMs(options?.timeoutMs, "timeoutMs") ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS;
+  const retries = options?.maxRetries === 0 ? 0 : HTTP_REQUEST_RETRIES;
+  for (let attempt = 0;; attempt++) {
+    if (options?.signal?.aborted)
       throw new Error("Request was aborted");
+    const timing = startAttempt();
+    const timeout = timeoutMs > 0 ? createSSESetupTimeout(timeoutMs) : undefined;
+    const combined = combineAbortSignals([options?.signal, timeout?.signal]);
+    let failure;
+    try {
+      timing.sent();
+      let response;
+      try {
+        response = await (options?.fetch ?? fetch)(url, {
+          method: "POST",
+          headers: withCodexTurnStateHeader(baseHeaders, turnState),
+          body,
+          signal: combined.signal
+        });
+      } catch (error) {
+        failure = timeout?.error() ?? classifyFetchFailure(error);
+        if (!failure || options?.signal?.aborted)
+          throw error;
+      }
+      if (response) {
+        const retryAfter = codexRetryAfterDeadline(response.headers.get("retry-after"));
+        if (response.ok) {
+          timeout?.clear();
+          turnState?.capture(response.headers.get(CODEX_TURN_STATE_HEADER));
+          options?.catalogHints?.observe?.(response.headers.get("x-models-etag") ?? undefined, response.headers.get("x-model-etag") ?? undefined);
+        }
+        try {
+          await options?.onResponse?.({
+            status: response.status,
+            headers: headersToRecord(response.headers)
+          }, model);
+        } catch (error) {
+          response.body?.cancel().catch(() => {});
+          throw new CodexProtocolError("Codex response observer failed", {
+            cause: error
+          });
+        }
+        if (response.ok)
+          return response;
+        const info = await parseErrorResponse(response, combined.signal).catch(() => parseCodexErrorBody("", response.status, Object.fromEntries(response.headers.entries()), response.statusText || "Request failed"));
+        const message = info.friendlyMessage || info.message;
+        if (response.status < 500 || response.status >= 600 || attempt >= retries) {
+          throw createCodexHttpError(message, info.code, response.status, retryAfter, info.audio);
+        }
+        failure = createCodexHttpError(message, undefined, response.status, retryAfter);
+      }
+    } finally {
+      timeout?.clear();
+      combined.cleanup();
     }
-    throw error;
-  } finally {
-    headerTimeout?.clear();
-  }
-  try {
-    const retryAfter = codexRetryAfterDeadline(response.headers.get("retry-after"), response.headers.get("retry-after-ms"));
-    if (response.ok)
-      turnState?.capture(response.headers.get(CODEX_TURN_STATE_HEADER));
-    await options?.onResponse?.({ status: response.status, headers: headersToRecord(response.headers) }, model);
-    if (response.ok)
-      return response;
-    const info = await parseErrorResponse(response, combinedSignal.signal);
-    const message = info.friendlyMessage || info.message;
-    const error = createCodexHttpError(message, info.code, response.status, retryAfter, info.audio);
+    if (options?.signal?.aborted)
+      throw new Error("Request was aborted");
+    if (attempt >= retries)
+      throw failure;
     timing.finish("failed");
-    throw error;
-  } finally {
-    combinedSignal.cleanup();
+    const plan = recovery.planRetry(failure, attempt + 1);
+    if (!plan.rejection)
+      recordRetry(failure, plan.delayMs);
+    await recovery.waitBeforeRetry(failure, plan);
   }
 }
 
@@ -6891,7 +6979,9 @@ function createCodexTransportStream(model, context, options, deps) {
         output.providerThinkingLevel = providerThinkingLevel;
       const newOutput = () => createInitialAssistantMessage(model, providerThinkingLevel);
       const lane = request.lane;
-      const streamMaxRetries = codexStreamMaxRetries(effectiveOptions);
+      const optionalCompaction = lane === "compaction" && !effectiveOptions.requiredCompaction;
+      const configuredRetries = codexStreamMaxRetries(effectiveOptions);
+      const streamMaxRetries = optionalCompaction ? Math.min(2, configuredRetries) : configuredRetries;
       const callerSignal = effectiveOptions.signal;
       const recovery = new CodexRecoveryBudget(effectiveOptions);
       let body = initialBody;
@@ -7042,6 +7132,17 @@ function createCodexTransportStream(model, context, options, deps) {
           }
         }
       }
+      const recordSseRetry = (error, delayMs) => {
+        diagnostics?.({
+          type: "retry",
+          lane,
+          transport: "sse",
+          attempt: requestTiming.nextAttempt,
+          delayMs,
+          failure: codexDiagnosticsFailure(error)
+        });
+      };
+      let connectionDelayMs = 5000;
       let sseBody = encodeCodexSSE(body, baseSseHeaders);
       const sseIdleTimeoutMs = normalizeTimeoutMs(effectiveOptions?.timeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS, "timeoutMs");
       for (let attempt = 0;; ) {
@@ -7060,7 +7161,7 @@ function createCodexTransportStream(model, context, options, deps) {
               sentInputItems: body.input.length
             });
           }
-          const response = await openCodexSSE(model, sseBody.data, sseBody.headers, effectiveOptions, deps.turnState, () => {
+          const response = await openCodexSSE(model, sseBody.data, sseBody.headers, effectiveOptions, deps.turnState, recovery, () => {
             timing = requestTiming.start(lane, "sse");
             diagnostics?.({
               type: "request",
@@ -7077,14 +7178,14 @@ function createCodexTransportStream(model, context, options, deps) {
               } : {}
             });
             return timing;
-          });
+          }, recordSseRetry);
           if (!response.body)
             throw new Error("No response body");
           if (!streamStarted) {
             streamStarted = true;
             stream.push({ type: "start", partial: output });
           }
-          await processCodexResponsesStream(guardToolArgumentProgress((signal) => parseSSE(response, signal, sseIdleTimeoutMs), effectiveOptions?.signal, sseIdleTimeoutMs), output, progress, model, {
+          await processCodexResponsesStream(parseSSE(response, effectiveOptions?.signal, sseIdleTimeoutMs), output, progress, model, {
             ...effectiveOptions,
             onOutputItemDone: (item) => responseItems.push(item),
             onProviderStreamEvent: (event, eventModel) => {
@@ -7127,6 +7228,12 @@ function createCodexTransportStream(model, context, options, deps) {
           if (callerSignal?.aborted)
             throw error;
           await checkToolInterruption("sse", error, recovery);
+          if (error instanceof CodexConnectionFailed && !optionalCompaction && callerSignal && streamMaxRetries > 0) {
+            recordSseRetry(error, connectionDelayMs);
+            await sleep(connectionDelayMs, callerSignal);
+            connectionDelayMs = Math.min(connectionDelayMs * 2, 60000);
+            continue;
+          }
           if (audio && await retryAudio(error, "sse")) {
             sseBody = encodeCodexSSE(body, baseSseHeaders);
             continue;
@@ -7141,14 +7248,7 @@ function createCodexTransportStream(model, context, options, deps) {
             requestBytes: sseBody.bytes
           }));
           if (retryable && attempt < streamMaxRetries && !retryPlan.rejection) {
-            diagnostics?.({
-              type: "retry",
-              lane,
-              transport: "sse",
-              attempt: requestTiming.nextAttempt,
-              delayMs: retryPlan.delayMs,
-              failure: codexDiagnosticsFailure(error)
-            });
+            recordSseRetry(error, retryPlan.delayMs);
             await recovery.waitBeforeRetry(error, retryPlan);
             attempt++;
             output = newOutput();

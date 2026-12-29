@@ -23,7 +23,9 @@ export declare function refreshCodexCache(
 export declare function compactCodex(
 	model: Parameters<Provider["stream"]>[0],
 	context: Parameters<Provider["stream"]>[1],
-	options: NonNullable<Parameters<Provider["streamSimple"]>[2]>,
+	options: NonNullable<Parameters<Provider["streamSimple"]>[2]> & {
+		requiredCompaction: boolean;
+	},
 	responsesLite: boolean,
 	keep: { tokens: number; skip: (text: string) => boolean },
 ): Promise<{ usage: Usage; window: Record<string, unknown>[] }>;

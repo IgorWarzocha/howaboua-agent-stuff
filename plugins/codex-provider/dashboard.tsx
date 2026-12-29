@@ -142,7 +142,13 @@ function Dashboard({ session, conversation }: SidePartProps<undefined>) {
 				{options && mode === "codex" && (
 					<ValueRow
 						label={t("daybreak")}
-						value={t(options.daybreak ? "dashboardOn" : "dashboardOff")}
+						value={t(
+							options.daybreak === null
+								? "scopeAutomatic"
+								: options.daybreak
+									? "dashboardOn"
+									: "dashboardOff",
+						)}
 					/>
 				)}
 			</RowList>
