@@ -48,8 +48,14 @@ const PostsTableV2 = evolveTable(PostsTableV1, (t) =>
 );
 
 // Empty string identifies posts written before per-handle bindings.
-export const PostsTable = evolveTable(PostsTableV2, (t) =>
+const PostsTableV3 = evolveTable(PostsTableV2, (t) =>
 	t.add("mentionLinksJson", str({ default: "" })),
+);
+
+export const PostsTable = evolveTable(PostsTableV3, (t) =>
+	t
+		.index("by_quote", ["quoteOf", "deleted", "createdAt"])
+		.index("by_repost", ["repostOf", "deleted", "createdAt"]),
 );
 
 export const ReactionsTable = feedPlugin.table("reactions", {

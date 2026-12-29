@@ -333,18 +333,6 @@ function computeLinksWithOxide(
 	return links;
 }
 
-function linkCounts(links: readonly LinkRow[]) {
-	const outCount = new Map<string, number>();
-	const backCount = new Map<string, number>();
-	for (const link of links) {
-		outCount.set(link.sourceId, (outCount.get(link.sourceId) ?? 0) + 1);
-		if (link.targetId) {
-			backCount.set(link.targetId, (backCount.get(link.targetId) ?? 0) + 1);
-		}
-	}
-	return { outCount, backCount };
-}
-
 export function serveVaultService(
 	host: RoamFacetHost,
 	deps: { onReady: (service: VaultService) => void },
@@ -355,6 +343,7 @@ export function serveVaultService(
 		// Persistent stateful Blood WASM index + short-TTL per-caller snapshot cache (zero SQLite).
 		const oxideIndex = new OxideVaultIndex();
 		const snapshots = new Map<string, CallerSnapshot>();
+		const loading = new Map<string, Promise<CallerSnapshot>>();
 		let syncedSnap: CallerSnapshot | null = null;
 
 		const revisionListeners = new Set<(rev: number) => void>();
@@ -370,14 +359,16 @@ export function serveVaultService(
 
 		const invalidateAll = () => {
 			snapshots.clear();
+			loading.clear();
 			syncedSnap = null;
 			bumpRevision();
 		};
 
 		const ensureOxideSynced = (snap: CallerSnapshot) => {
-			if (syncedSnap === snap) {
+			if (syncedSnap?.links === snap.links) {
 				return;
 			}
+			syncedSnap = null;
 			oxideIndex.syncVault(
 				toOxideNotes(snap.notes, snap.spaceNames, snap.decodedMeta),
 				toStoredLinks(snap.links),
@@ -385,29 +376,33 @@ export function serveVaultService(
 			syncedSnap = snap;
 		};
 
-		const getSnapshot = async (
-			caller: VaultCaller,
+		const buildSnapshot = async (
+			cKey: string,
 			access: AccessChecker,
 			ctx: RoamContext,
-			forceRefresh = false,
+			cached: CallerSnapshot | undefined,
 		): Promise<CallerSnapshot> => {
-			const cKey = callerKeyOf(toRoamCaller(caller));
-			const cached = snapshots.get(cKey);
-			const now = Date.now();
-			if (
-				!forceRefresh &&
-				cached &&
-				cached.revision === revision &&
-				now - cached.fetchedAt < SNAPSHOT_TTL_MS
-			) {
-				ensureOxideSynced(cached);
-				return cached;
-			}
-
-			const discovered = await discoverSnapshot(runtimeReg.value, access, ctx);
+			const discovered = await discoverSnapshot(
+				runtimeReg.value,
+				access,
+				ctx,
+				cached?.notesById,
+			);
 			const spaceNames = new Map<string, string>([["", "Global"]]);
 			for (const ws of discovered.workspaces) {
 				spaceNames.set(ws.space, ws.name);
+			}
+			// Reuse only after fresh ACL checks and reads, in the same index order.
+			if (
+				cached &&
+				cached.notes.length === discovered.notes.length &&
+				discovered.notes.every(
+					(note, i) =>
+						note === cached.notes[i] &&
+						spaceNames.get(note.space) === cached.spaceNames.get(note.space),
+				)
+			) {
+				return { ...cached, ...discovered, spaceNames, fetchedAt: Date.now() };
 			}
 			const notesById = new Map<string, NoteRow>();
 			const decodedMeta = new Map<string, DecodedNoteMeta>();
@@ -416,6 +411,7 @@ export function serveVaultService(
 				decodedMeta.set(n.id, decodeNoteMeta(n));
 			}
 
+			syncedSnap = null;
 			const links = computeLinksWithOxide(
 				oxideIndex,
 				discovered.notes,
@@ -440,21 +436,49 @@ export function serveVaultService(
 				linksByTarget,
 			};
 
-			if (snapshots.size >= MAX_CACHED_CALLERS && !snapshots.has(cKey)) {
-				const oldest = snapshots.keys().next().value;
-				if (oldest !== undefined) snapshots.delete(oldest);
-			}
-			snapshots.set(cKey, snap);
 			syncedSnap = snap;
 			return snap;
 		};
 
-		const toSummary = (
-			note: NoteRow,
-			snap: CallerSnapshot,
-			outCount: ReadonlyMap<string, number>,
-			backCount: ReadonlyMap<string, number>,
-		): NoteSummary => {
+		const getSnapshot = async (
+			caller: VaultCaller,
+			access: AccessChecker,
+			ctx: RoamContext,
+			forceRefresh = false,
+		): Promise<CallerSnapshot> => {
+			const cKey = callerKeyOf(toRoamCaller(caller));
+			const cached = snapshots.get(cKey);
+			const now = Date.now();
+			if (
+				!forceRefresh &&
+				cached &&
+				cached.revision === revision &&
+				now - cached.fetchedAt < SNAPSHOT_TTL_MS
+			) {
+				return cached;
+			}
+
+			const pending = loading.get(cKey);
+			if (!forceRefresh && pending) return pending;
+			const work = buildSnapshot(cKey, access, ctx, cached);
+			loading.set(cKey, work);
+			try {
+				const snap = await work;
+				// Writes and newer forced reads supersede this load.
+				if (loading.get(cKey) !== work) return snap;
+				if (snapshots.size >= MAX_CACHED_CALLERS && !snapshots.has(cKey)) {
+					const oldest = snapshots.keys().next().value;
+					if (oldest !== undefined) snapshots.delete(oldest);
+				}
+				snapshots.set(cKey, snap);
+
+				return snap;
+			} finally {
+				if (loading.get(cKey) === work) loading.delete(cKey);
+			}
+		};
+
+		const toSummary = (note: NoteRow, snap: CallerSnapshot): NoteSummary => {
 			const meta = snap.decodedMeta.get(note.id) ?? decodeNoteMeta(note);
 			return {
 				id: note.id,
@@ -467,8 +491,8 @@ export function serveVaultService(
 				tags: meta.tags,
 				aliases: meta.aliases,
 				pinned: note.pinned,
-				outLinkCount: outCount.get(note.id) ?? 0,
-				backlinkCount: backCount.get(note.id) ?? 0,
+				outLinkCount: snap.linksBySource.get(note.id)?.length ?? 0,
+				backlinkCount: snap.linksByTarget.get(note.id)?.length ?? 0,
 				updatedAt: note.updatedAt,
 				createdAt: note.createdAt,
 				updatedBy: note.updatedBy,
@@ -606,7 +630,6 @@ export function serveVaultService(
 					scope.kind === "filtered" ? scope.spaces : undefined,
 					includeConnected,
 				);
-				const { outCount, backCount } = linkCounts(snap.links);
 
 				const spaceCounts = new Map<string, number>();
 				for (const ws of snap.workspaces) {
@@ -648,9 +671,7 @@ export function serveVaultService(
 				}
 
 				return {
-					notes: slicedNotes.map((n) =>
-						toSummary(n, snap, outCount, backCount),
-					),
+					notes: slicedNotes.map((n) => toSummary(n, snap)),
 					spaces,
 					tags: [...tagCounts.entries()]
 						.map(([tag, count]) => ({ tag, count }))
@@ -779,8 +800,7 @@ export function serveVaultService(
 				const freshSnap = await getSnapshot(caller, access, ctx, true);
 				const updated = freshSnap.notesById.get(id);
 				if (!updated) throw invalid("args", "Note not found");
-				const { outCount, backCount } = linkCounts(freshSnap.links);
-				return toSummary(updated, freshSnap, outCount, backCount);
+				return toSummary(updated, freshSnap);
 			},
 
 			async openDaily(caller, opts, ctx) {
@@ -911,13 +931,12 @@ export function serveVaultService(
 						.filter((h) => sliceIds.has(h.note_id))
 						.slice(0, opts.limit ?? 30);
 				}
-				const { outCount, backCount } = linkCounts(snap.links);
 				const scored: SearchHit[] = [];
 				for (const hit of hits) {
 					const note = snap.notesById.get(hit.note_id);
 					if (!note) continue;
 					scored.push({
-						note: toSummary(note, snap, outCount, backCount),
+						note: toSummary(note, snap),
 						excerpt: hit.excerpt,
 						score: hit.score,
 					});
@@ -1067,9 +1086,8 @@ export function serveVaultService(
 							: UNRESTRICTED_SCOPE,
 				});
 				const found = res.found ? snap.notesById.get(res.note_id) : undefined;
-				const { outCount, backCount } = linkCounts(snap.links);
 				return {
-					note: found ? toSummary(found, snap, outCount, backCount) : null,
+					note: found ? toSummary(found, snap) : null,
 					suggestedPath: normalizeNotePath(opts.targetRaw),
 					suggestedSpace: baseSpace,
 				};

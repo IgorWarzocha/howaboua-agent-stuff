@@ -34,6 +34,7 @@ import {
 	wrapSection,
 	CompactionEntry,
 	type Conversation,
+	type EntryRecord,
 	defineExtension,
 	GenerationTask,
 	hook,
@@ -188,6 +189,15 @@ function buildGuidelines(options: {
 	return rules.join("\n");
 }
 
+type ReminderHistory = Map<
+	Conversation["id"],
+	{
+		through: EntryRecord["id"];
+		reminder: EntryRecord;
+		advanced: boolean;
+	}
+>;
+
 // Durable freezes the request cut before hooks run. Persist first, then project
 // the same entry into attempts whose cut predates it (including recovery).
 export async function admitReminder(
@@ -195,15 +205,27 @@ export async function admitReminder(
 	context: Context,
 	minutes: number,
 	now: number,
+	history: ReminderHistory,
 ) {
-	let page = await conv.entries({}, 100, undefined, context);
+	const prior = history.get(conv.id);
+	let page = await conv.entries({}, prior ? 16 : 100, undefined, context);
+	const newest = page.items[0];
 	let advanced = false;
 	scan: for (;;) {
 		for (const entry of page.items) {
 			if (CompactionEntry.is(entry)) break scan;
-			if (TimeReminderEntry.is(entry)) {
-				if (!advanced) return entry.model?.[0];
-				if (now - entry.data.observedAt < minutes * 60000) return;
+			// Only reuse a prefix we actually reached in this fork's raw history.
+			const prefix = prior?.through === entry.id ? prior : undefined;
+			const reminder = prefix?.reminder ?? entry;
+			if (TimeReminderEntry.is(reminder)) {
+				advanced ||= prefix?.advanced ?? false;
+				history.set(conv.id, {
+					through: newest?.id ?? entry.id,
+					reminder,
+					advanced,
+				});
+				if (!advanced) return reminder.model?.[0];
+				if (now - reminder.data.observedAt < minutes * 60000) return;
 				break scan;
 			}
 			if (
@@ -226,12 +248,15 @@ export async function admitReminder(
 			"Current UTC time: " + new Date(now).toISOString().slice(0, 16) + "Z.",
 		timestamp: now,
 	};
-	await conv.commit(async (tx) => {
-		await tx.appendEntry(TimeReminderEntry, conv.id, {
-			data: { observedAt: now },
-			model: [message],
-		});
-	}, context);
+	const reminder = await conv.commit(
+		(tx) =>
+			tx.appendEntry(TimeReminderEntry, conv.id, {
+				data: { observedAt: now },
+				model: [message],
+			}),
+		context,
+	);
+	history.set(conv.id, { through: reminder.id, reminder, advanced: false });
 	return message;
 }
 
@@ -323,6 +348,7 @@ export default defineFacet((host, self) => {
 		notebook: false,
 	};
 	let currentHarness: OpenHarness | undefined;
+	let reminderHistory: ReminderHistory = new Map();
 	let cells = false;
 	/** Whether these settings apply in this session at all. */
 	let configured = false;
@@ -546,7 +572,13 @@ export default defineFacet((host, self) => {
 									: undefined;
 								const reminder =
 									minutes > 0
-										? await admitReminder(conv, context, minutes, now)
+										? await admitReminder(
+												conv,
+												context,
+												minutes,
+												now,
+												reminderHistory,
+											)
 										: undefined;
 								for (const notice of [status, reminder]) {
 									if (
@@ -607,6 +639,7 @@ export default defineFacet((host, self) => {
 		part.on(harness, (snap) => {
 			const next = snap.kind === "value" ? snap.value : undefined;
 			if (currentHarness && next !== currentHarness) {
+				reminderHistory = new Map();
 				void psychoscript.stop();
 			}
 			currentHarness = next;

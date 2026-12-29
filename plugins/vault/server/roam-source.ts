@@ -192,6 +192,7 @@ async function discoverDocumentsInWorkspace(
 	access: AccessChecker,
 	ws: DiscoveredWorkspace,
 	ctx: RoamContext,
+	previous: ReadonlyMap<string, NoteRow> | undefined,
 ): Promise<NoteRow[]> {
 	const rawDocs = await runtime.host
 		.root(async (root) => {
@@ -263,6 +264,18 @@ async function discoverDocumentsInWorkspace(
 		}
 		usedPaths.add(path.toLowerCase());
 
+		const prior = previous?.get(docNoteId(doc.thing));
+		if (
+			prior &&
+			prior.space === ws.space &&
+			prior.workspaceId === ws.workspaceId &&
+			prior.path === path &&
+			prior.content === doc.markdown &&
+			prior.updatedAt === doc.touchedAt
+		) {
+			notes.push(prior);
+			continue;
+		}
 		const meta = parseNoteMeta(path, doc.markdown);
 		notes.push({
 			id: docNoteId(doc.thing),
@@ -292,6 +305,7 @@ export async function discoverSnapshot(
 	runtime: ServerRuntime,
 	access: AccessChecker,
 	ctx: RoamContext,
+	previous?: ReadonlyMap<string, NoteRow>,
 ): Promise<DiscoveredSnapshot> {
 	const { piId, workspaces } = await discoverWorkspaces(runtime, access, ctx);
 	const workspaceMap = new Map<string, DiscoveredWorkspace>();
@@ -303,7 +317,9 @@ export async function discoverSnapshot(
 	for (let i = 0; i < workspaces.length; i += BATCH) {
 		const slice = workspaces.slice(i, i + BATCH);
 		const results = await Promise.all(
-			slice.map((ws) => discoverDocumentsInWorkspace(runtime, access, ws, ctx)),
+			slice.map((ws) =>
+				discoverDocumentsInWorkspace(runtime, access, ws, ctx, previous),
+			),
 		);
 		for (const docs of results) {
 			notes.push(...docs);

@@ -150,6 +150,33 @@ export async function threadDescendants(
 	return rows;
 }
 
+async function loadEngagement(
+	env: StoreEnv,
+	tx: Tx,
+	postId: string,
+	viewerId: string,
+) {
+	const [reactions, bookmark, reposts, quotes] = await Promise.all([
+		tallyReactions(env, tx, postId, viewerId),
+		tx.get(env.tables.bookmarks, { key: `${viewerId}:${postId}` }),
+		tallyReposts(env, tx, postId, viewerId),
+		tx.page(
+			env.tables.posts,
+			query(PostsTable)
+				.where((r) => and(eq(r.quoteOf, postId), eq(r.deleted, false)))
+				.orderBy((r) => r.createdAt, "desc"),
+			200,
+		),
+	]);
+	return {
+		reactions,
+		bookmarked: !!bookmark,
+		reposted: !!reposts.active,
+		repostCount: reposts.count,
+		quoteCount: quotes.items.length,
+	};
+}
+
 export async function hydratePosts(
 	env: StoreEnv,
 	rows: readonly PostRow[],
@@ -177,13 +204,13 @@ export async function hydratePosts(
 		const replyTargets = new Map<string, PostRow>();
 		const descendantsByRoot = new Map<string, PostRow[]>();
 
-		const repostCounts = new Map<string, number>();
-		const quoteCounts = new Map<string, number>();
-		const reactionsMap = new Map<string, ReactionSummary[]>();
-		const pollCountsMap = new Map<string, Record<string, number>>();
-		const myVotesMap = new Map<string, string[]>();
-		const bookmarkedSet = new Set<string>();
-		const repostedSet = new Set<string>();
+		// Reposts share the original's engagement only within this viewer's
+		// transaction. Each wrapper still has its own edit and visibility.
+		const engagement = new Map<
+			string,
+			Awaited<ReturnType<typeof loadEngagement>>
+		>();
+		const polls = new Map<string, Awaited<ReturnType<typeof tallyPoll>>>();
 
 		for (const row of rows) {
 			const postId = row.id;
@@ -203,37 +230,18 @@ export async function hydratePosts(
 					);
 				}
 			}
-			const [reacts, votes, bmark, reposts, quotes, editRow] =
-				await Promise.all([
-					tallyReactions(env, tx, targetId, viewerId),
-					original?.pollJson && !original.deleted
-						? tallyPoll(env, tx, original.id, viewerId)
-						: undefined,
-					tx.get(env.tables.bookmarks, { key: `${viewerId}:${targetId}` }),
-					tallyReposts(env, tx, targetId, viewerId),
-					tx.page(
-						env.tables.posts,
-						query(PostsTable)
-							.where((r) => and(eq(r.quoteOf, targetId), eq(r.deleted, false)))
-							.orderBy((r) => r.createdAt, "desc"),
-						200,
-					),
-					tx.get(env.tables.edits, { postId }),
-				]);
+			const [stats, votes, editRow] = await Promise.all([
+				engagement.has(targetId)
+					? undefined
+					: loadEngagement(env, tx, targetId, viewerId),
+				original?.pollJson && !original.deleted && !polls.has(targetId)
+					? tallyPoll(env, tx, targetId, viewerId)
+					: undefined,
+				tx.get(env.tables.edits, { postId }),
+			]);
 			if (editRow) editedAtMap.set(postId, editRow.editedAt);
-			repostCounts.set(postId, reposts.count);
-			quoteCounts.set(postId, quotes.items.length);
-			if (reposts.active) {
-				repostedSet.add(postId);
-			}
-			if (bmark) bookmarkedSet.add(postId);
-
-			reactionsMap.set(postId, reacts);
-
-			if (votes) {
-				pollCountsMap.set(postId, votes.counts);
-				myVotesMap.set(postId, votes.mine);
-			}
+			if (stats) engagement.set(targetId, stats);
+			if (votes) polls.set(targetId, votes);
 		}
 
 		return {
@@ -241,13 +249,8 @@ export async function hydratePosts(
 			editedAtMap,
 			replyTargets,
 			descendantsByRoot,
-			repostCounts,
-			quoteCounts,
-			reactionsMap,
-			pollCountsMap,
-			myVotesMap,
-			bookmarkedSet,
-			repostedSet,
+			engagement,
+			polls,
 		};
 	}, ctx);
 
@@ -314,10 +317,9 @@ export async function hydratePosts(
 				);
 			}
 		}
-		const reactions =
-			row.repostOf && (!repostedPost || repostedPost.deleted)
-				? []
-				: (hydrated.reactionsMap.get(row.id) ?? []);
+		const targetId = row.repostOf || row.id;
+		const stats = hydrated.engagement.get(targetId)!;
+		const votes = hydrated.polls.get(targetId);
 		const poll = row.deleted
 			? null
 			: safeJson<PollSpec | null>(row.pollJson, null);
@@ -347,8 +349,8 @@ export async function hydratePosts(
 			poll,
 			...(!row.deleted && (repostedPost?.poll || poll)
 				? {
-						pollCounts: hydrated.pollCountsMap.get(row.id) ?? {},
-						myPollVotes: hydrated.myVotesMap.get(row.id) ?? [],
+						pollCounts: votes?.counts ?? {},
+						myPollVotes: votes?.mine ?? [],
 					}
 				: {}),
 			links: row.deleted ? [] : safeJson<LinkAttachment[]>(row.linksJson, []),
@@ -356,11 +358,11 @@ export async function hydratePosts(
 				replyCounts.get(
 					repostedPost && !repostedPost.deleted ? repostedPost.id : row.id,
 				) ?? 0,
-			repostCount: hydrated.repostCounts.get(row.id) ?? 0,
-			quoteCount: hydrated.quoteCounts.get(row.id) ?? 0,
-			reactions,
-			bookmarked: hydrated.bookmarkedSet.has(row.id),
-			reposted: hydrated.repostedSet.has(row.id),
+			...stats,
+			reactions:
+				row.repostOf && (!repostedPost || repostedPost.deleted)
+					? []
+					: stats.reactions,
 			depth: row.depth,
 			deleted: row.deleted,
 		});

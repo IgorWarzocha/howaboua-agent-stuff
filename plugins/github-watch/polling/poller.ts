@@ -8,6 +8,13 @@ import { WebhookState } from "../webhook/webhook.ts";
 type Change = (apply: (items: Stored[]) => void) => Promise<void>;
 const concurrency = 8;
 
+export function nextPoll(items: readonly Stored[]) {
+	let at = Infinity;
+	for (const item of items)
+		if (!paused(item)) at = Math.min(at, item.nextCheckAt);
+	return at;
+}
+
 export function due(
 	items: readonly Stored[],
 	running: Map<string, AbortController>,
@@ -85,6 +92,7 @@ export async function checkDue(
 // One slow machine must not block a webhook for a different watch.
 export async function dispatch(
 	signal: AbortSignal | undefined,
+	next: () => number,
 	tick: (restart: boolean) => Promise<number>,
 ) {
 	const pending = new Set<Promise<void>>();
@@ -95,7 +103,7 @@ export async function dispatch(
 	try {
 		let restart = true;
 		while (!signal?.aborted) {
-			if (pending.size < concurrency) {
+			if (pending.size < concurrency && (restart || next() <= Date.now())) {
 				const batch = tick(restart)
 					.then(() => {}, failed)
 					.finally(() => pending.delete(batch));

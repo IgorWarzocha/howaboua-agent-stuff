@@ -32,7 +32,7 @@ import { type RoamFacetHost, githubWatchPlugin } from "../plugin.ts";
 import { watchGuidance } from "../shared/tool-copy.ts";
 import { GitHubReader } from "../protocol.ts";
 import { parseTarget } from "../shared/targets.ts";
-import { checkDue, due, reconcile, dispatch } from "./poller.ts";
+import { checkDue, due, reconcile, dispatch, nextPoll } from "./poller.ts";
 import type { EventHook, FeedHook } from "./updates.ts";
 
 const bucket = obj({ items: arr(Stored) });
@@ -324,8 +324,13 @@ export function serveStore(
 	});
 	contribute(host, githubWatchPlugin.id("poller"), (part) => {
 		const store = part.get(WatchStore, {});
+		const next = part.derive([store.items], ([items]) => nextPoll(items));
 		part.onLive((ctx) =>
-			dispatch(ctx.abortSignal, (restart) => store.poll({ restart }, ctx)),
+			dispatch(
+				ctx.abortSignal,
+				() => next.value,
+				(restart) => store.poll({ restart }, ctx),
+			),
 		);
 	});
 }

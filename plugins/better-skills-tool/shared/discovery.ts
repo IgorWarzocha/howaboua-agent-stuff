@@ -43,9 +43,9 @@ async function loadSkill(
 	standalonePath?: string,
 ): Promise<CatalogSkill | null | undefined> {
 	const path = standalonePath ?? (await files.join(directory, SKILL_FILENAME));
-	if (!(await files.exists(path))) return undefined;
 	try {
-		const document = await files.document(path, packageName);
+		const document = await files.optionalDocument(path, packageName);
+		if (!document) return undefined;
 		if (standalonePath && !document.frontmatter.description?.trim())
 			return null;
 		const folder = standalonePath

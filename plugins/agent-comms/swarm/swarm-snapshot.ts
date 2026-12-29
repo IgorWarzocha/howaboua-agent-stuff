@@ -11,6 +11,7 @@ import {
 	ThreadStates,
 } from "../board/board-engine.ts";
 import type { SwarmSnapshot } from "../contract.ts";
+import type { BoardReads } from "../board/board-reads.ts";
 import { addressedAgents, postReferences } from "./addressed.ts";
 import { SwarmDoc, swarmThreadIds } from "./swarm-store.ts";
 
@@ -22,6 +23,7 @@ export async function readSwarmSnapshot(
 	boardId: string,
 	after: number,
 	context: Context,
+	reads: BoardReads,
 ): Promise<SwarmSnapshot | null> {
 	return harness.commit(async (tx) => {
 		const swarm = (await tx.doc(SwarmDoc)).swarms[boardId];
@@ -45,7 +47,9 @@ export async function readSwarmSnapshot(
 		for (const post of all) {
 			const root = post.message_id === post.thread_id;
 			if (!root && post.seq <= after) continue;
-			const text = await textOf(post.message_id);
+			const text = root
+				? await reads.text(tx, boardId, post.message_id)
+				: await textOf(post.message_id);
 			if (root)
 				threads.push({
 					id: post.thread_id,

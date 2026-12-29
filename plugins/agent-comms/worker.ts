@@ -43,6 +43,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { jsonResult } from "./result.ts";
+import { BoardReads } from "./board/board-reads.ts";
 import {
 	BOARD_TOOL,
 	createBoardNoticeHook,
@@ -536,6 +537,7 @@ export default defineFacet((host, self) => {
 		CommsSession,
 		(_params, _principal, _admitted, obj) => {
 			const revW = obj.writable(rev);
+			const boardReads = new BoardReads();
 			const activeW = obj.writable(isSwarmActive);
 			const revOut = obj.derive([revW], ([v]) => v);
 			const activeOut = obj.derive([activeW], ([v]) => v);
@@ -568,6 +570,7 @@ export default defineFacet((host, self) => {
 								reader(ctx.principal).author,
 								agents,
 								thread,
+								boardReads,
 							),
 						ctx,
 					);
@@ -708,7 +711,13 @@ export default defineFacet((host, self) => {
 				},
 				swarmSnapshot: async ({ after }, ctx) => {
 					const open = await openHarness(ctx);
-					return readSwarmSnapshot(open.durable, boardIdOf(), after, ctx);
+					return readSwarmSnapshot(
+						open.durable,
+						boardIdOf(),
+						after,
+						ctx,
+						boardReads,
+					);
 				},
 				startSwarm: async ({ conversation, title, task }, ctx) => {
 					const principal = ctx.principal;

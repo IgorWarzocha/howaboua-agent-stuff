@@ -115,6 +115,16 @@ export class EnvironmentSkills implements SkillFiles {
 		return this.#unwrap(await this.env.canonicalPath(path, this.context));
 	}
 
+	async optionalDocument(path: string, label: string) {
+		// A missing SKILL.md is normal in a category. Avoid a remote stat
+		// before every read, but never treat denied access as absence.
+		this.check();
+		const result = await this.env.readTextFile(path, this.context);
+		this.check();
+		if (!result.ok && result.error.code === "not_found") return undefined;
+		return parseSkillDocument(this.#unwrap(result), label);
+	}
+
 	async document(path: string, label: string) {
 		return parseSkillDocument(await this.text(path), label);
 	}
