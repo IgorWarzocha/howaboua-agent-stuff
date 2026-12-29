@@ -1,4 +1,4 @@
-// Public settings and time reminder contract for howaboua.pcc.
+// Public settings, reminders and tool integrations for howaboua.pcc.
 
 import {
 	admin,
@@ -36,6 +36,15 @@ export const TimeReminderEntry = pccPlugin.entry<{ observedAt: number }>(
 );
 
 export { messages } from "./messages.ts";
+export {
+	PccShellChecks,
+	type ShellCheck,
+} from "./shared/roam-pcc/shell-check.ts";
+export {
+	PccToolPresentation,
+	type Presentation,
+	type ToolPresentations,
+} from "./shared/roam-pcc/tool-presentation.ts";
 
 const ModelScopeSchema = oneOf(...MODEL_SCOPE_MODES);
 const ModelOverridesSchema = map(bool());
