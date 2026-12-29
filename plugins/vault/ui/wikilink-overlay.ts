@@ -351,6 +351,26 @@ function collectFallbackWikilinkSpans(
 	return spans;
 }
 
+export function nativeBlockAt(
+	root: HTMLElement,
+	offset: number,
+): Element | null {
+	const markers = root.querySelectorAll(
+		`[data-markdown-documents-text] [${BLOCK_ATTR}][${BLOCK_END_ATTR}]`,
+	);
+	for (const marker of markers) {
+		if (
+			Number(marker.getAttribute(BLOCK_ATTR)) <= offset &&
+			offset < Number(marker.getAttribute(BLOCK_END_ATTR))
+		) {
+			// The source marker is hidden. Its next sibling is the rendered block.
+			const block = marker.nextElementSibling;
+			return block && !block.hasAttribute(BLOCK_ATTR) ? block : null;
+		}
+	}
+	return null;
+}
+
 function collectWikilinkSpans(
 	root: HTMLElement,
 	markdown: string,

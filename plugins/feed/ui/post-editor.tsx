@@ -72,7 +72,7 @@ export function PostEditor({
 		mention !== null && dismissedMentionAt === mention.start;
 	const mentionOpen = mention !== null && !mentionDismissed;
 	const { reload: reloadDirectory } = directory;
-	const { overlap: loadGroups } = saveAction;
+	const { overlap: loadGroups, error: groupsError } = useAction(apiHeld);
 	useEffect(() => {
 		if (mentionOpen) reloadDirectory();
 	}, [mentionOpen, reloadDirectory]);
@@ -225,6 +225,7 @@ export function PostEditor({
 				<MentionTextarea
 					ariaLabel={t("edit")}
 					compact
+					disabled={saveAction.pending}
 					knownHandles={knownHandles}
 					maxLength={MAX_POST_TEXT}
 					onChange={(event) => {
@@ -239,6 +240,7 @@ export function PostEditor({
 					}
 					onFocus={() => {}}
 					onKeyDown={(event) => {
+						if (saveAction.pending) return;
 						if (
 							mentionSuggestions.length > 0 &&
 							!event.nativeEvent.isComposing
@@ -296,7 +298,7 @@ export function PostEditor({
 					value={text}
 				/>
 
-				{mentionSuggestions.length > 0 ? (
+				{!saveAction.pending && mentionSuggestions.length > 0 ? (
 					<div className={composerStyles["mentionPopover"]}>
 						{mentionSuggestions.map((item, idx) =>
 							item.kind === "actor" ? (
@@ -382,6 +384,7 @@ export function PostEditor({
 			</div>
 
 			{saveAction.error ? <ErrorLine text={saveAction.error} /> : null}
+			{groupsError ? <ErrorLine text={groupsError} /> : null}
 		</div>
 	);
 }

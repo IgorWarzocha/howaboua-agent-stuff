@@ -29,7 +29,14 @@ function loadedRules(family: string): Rule[] {
 	for (const sheet of document.styleSheets) {
 		// Sheets from elsewhere can't be read, and Roam's font isn't in them.
 		if (sheet.href && new URL(sheet.href).origin !== location.origin) continue;
-		for (const rule of sheet.cssRules) {
+		let rules: CSSRuleList;
+		try {
+			rules = sheet.cssRules;
+		} catch {
+			// An interrupted load can leave even a same-origin sheet unreadable.
+			continue;
+		}
+		for (const rule of rules) {
 			if (!(rule instanceof CSSFontFaceRule)) continue;
 			const { style } = rule;
 			const name = style.getPropertyValue("font-family");

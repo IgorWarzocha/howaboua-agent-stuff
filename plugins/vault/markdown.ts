@@ -298,12 +298,32 @@ function stripCode(body: string): string {
 				const marker = fenceMatch[1]![0]!;
 				if (!fence) fence = marker;
 				else if (fence === marker) fence = null;
-				return "";
+				return " ".repeat(line.length);
 			}
-			if (fence) return "";
+			if (fence) return " ".repeat(line.length);
 			return line.replace(/`[^`\n]+`/g, (m) => " ".repeat(m.length));
 		})
 		.join("\n");
+}
+
+// Native block markers count UTF-16 units after CRLF normalization, including frontmatter.
+export function blockAnchorOffset(
+	content: string,
+	anchor: string,
+): number | undefined {
+	const normalized = content.replaceAll("\r\n", "\n");
+	const { body } = parseFrontmatter(normalized);
+	const key = anchor.toLowerCase();
+	for (const match of stripCode(body).matchAll(
+		/(?:^|[ \t])(\^[a-zA-Z0-9_-]+)[ \t]*$/gm,
+	)) {
+		if (match[1]!.toLowerCase() === key) {
+			return (
+				normalized.length - body.length + match.index + match[0].indexOf("^")
+			);
+		}
+	}
+	return undefined;
 }
 
 export function extractHeadings(content: string): ExtractedHeading[] {

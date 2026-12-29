@@ -22,7 +22,7 @@ import type {
 	OutgoingLink,
 	UnlinkedMention,
 } from "../contract.ts";
-import { extractHeadings } from "../markdown.ts";
+import { blockAnchorOffset, extractHeadings } from "../markdown.ts";
 import { messages } from "../messages.ts";
 import { colorForSpace, colorForType } from "./colors.ts";
 import { useVault } from "./context.tsx";
@@ -31,6 +31,7 @@ import { slugifyAnchor } from "./markdown-view.tsx";
 import styles from "./vault.module.css";
 import {
 	hitTestWikilink,
+	nativeBlockAt,
 	useDocumentWikilinkOverlay,
 } from "./wikilink-overlay.ts";
 
@@ -87,38 +88,42 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 		};
 	}, [api, noteId, overlap, revision]);
 
-	const scrollToAnchor = useCallback((anchor: string) => {
-		const container = docStageRef.current;
-		if (!container) return;
-		const trimmed = anchor.trim();
-		if (!trimmed) return;
-		if (trimmed.startsWith("^")) {
-			const key = trimmed.slice(1).toLowerCase();
-			const el = container.querySelector<HTMLElement>(
-				`[data-vault-block="${CSS.escape(key)}"]`,
-			);
-			el?.scrollIntoView({ behavior: "smooth", block: "center" });
-			return;
-		}
-		const slug = slugifyAnchor(trimmed);
-		const byId = container.querySelector<HTMLElement>(
-			`[id="${CSS.escape(slug)}"]`,
-		);
-		if (byId) {
-			byId.scrollIntoView({ behavior: "smooth", block: "start" });
-			return;
-		}
-		const want = trimmed.toLowerCase();
-		for (const h of container.querySelectorAll<HTMLElement>(
-			"h1, h2, h3, h4, h5, h6",
-		)) {
-			const text = (h.textContent ?? "").trim();
-			if (slugifyAnchor(text) === slug || text.toLowerCase() === want) {
-				h.scrollIntoView({ behavior: "smooth", block: "start" });
+	const scrollToAnchor = useCallback(
+		(anchor: string) => {
+			const container = docStageRef.current;
+			if (!container) return;
+			const trimmed = anchor.trim();
+			if (!trimmed) return;
+			if (trimmed.startsWith("^")) {
+				const offset = blockAnchorOffset(note?.content ?? "", trimmed);
+				if (offset !== undefined) {
+					const block = nativeBlockAt(container, offset);
+					if (!block) return false;
+					block.scrollIntoView({ behavior: "smooth", block: "center" });
+				}
 				return;
 			}
-		}
-	}, []);
+			const slug = slugifyAnchor(trimmed);
+			const byId = container.querySelector<HTMLElement>(
+				`[id="${CSS.escape(slug)}"]`,
+			);
+			if (byId) {
+				byId.scrollIntoView({ behavior: "smooth", block: "start" });
+				return;
+			}
+			const want = trimmed.toLowerCase();
+			for (const h of container.querySelectorAll<HTMLElement>(
+				"h1, h2, h3, h4, h5, h6",
+			)) {
+				const text = (h.textContent ?? "").trim();
+				if (slugifyAnchor(text) === slug || text.toLowerCase() === want) {
+					h.scrollIntoView({ behavior: "smooth", block: "start" });
+					return;
+				}
+			}
+		},
+		[note?.content],
+	);
 
 	// Fetch Blood Oxide diagnostics and unlinked mentions for the active note.
 	useEffect(() => {
@@ -250,12 +255,24 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 	]);
 
 	useEffect(() => {
-		if (!pendingAnchor || !note) return;
-		const raf = requestAnimationFrame(() => {
-			scrollToAnchor(pendingAnchor);
+		const stage = docStageRef.current;
+		if (!pendingAnchor || !note || !stage) return;
+		// HostedView mounts independently of the note detail request.
+		let observer: MutationObserver | undefined;
+		const visit = () => {
+			if (scrollToAnchor(pendingAnchor) === false) {
+				observer ??= new MutationObserver(visit);
+				observer.observe(stage, { childList: true, subtree: true });
+				return;
+			}
+			observer?.disconnect();
 			consumePendingAnchor();
-		});
-		return () => cancelAnimationFrame(raf);
+		};
+		const frame = requestAnimationFrame(visit);
+		return () => {
+			observer?.disconnect();
+			cancelAnimationFrame(frame);
+		};
 	}, [consumePendingAnchor, note, pendingAnchor, scrollToAnchor]);
 
 	const headings = useMemo(

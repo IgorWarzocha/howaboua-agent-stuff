@@ -100,7 +100,14 @@ export function VaultProvider({
 	const [manualRefresh, setManualRefresh] = useState(0);
 	const [completedRefresh, setCompletedRefresh] = useState(0);
 	const lastRefreshRef = useRef(0);
-	const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
+	const [destination, setDestination] = useState<{
+		noteId: string;
+		anchor: string;
+	} | null>(null);
+	const pendingAnchor =
+		route.kind === "note" && destination?.noteId === route.noteId
+			? destination.anchor
+			: null;
 
 	const refreshOverview = useCallback(() => {
 		setManualRefresh((n) => n + 1);
@@ -157,14 +164,14 @@ export function VaultProvider({
 
 	const openNote = useCallback(
 		(noteId: string, anchor?: string) => {
-			setPendingAnchor(anchor?.trim() || null);
+			setDestination(anchor?.trim() ? { noteId, anchor: anchor.trim() } : null);
 			go({ kind: "note", noteId });
 		},
 		[go],
 	);
 
 	const consumePendingAnchor = useCallback(() => {
-		setPendingAnchor(null);
+		setDestination(null);
 	}, []);
 
 	const openOrCreateLink = useCallback(
@@ -185,8 +192,7 @@ export function VaultProvider({
 					ctx,
 				);
 				if (resolved.note) {
-					setPendingAnchor(subpath?.trim() || null);
-					go({ kind: "note", noteId: resolved.note.id });
+					openNote(resolved.note.id, subpath);
 					return;
 				}
 				const title = clean
@@ -209,11 +215,10 @@ export function VaultProvider({
 					},
 					ctx,
 				);
-				setPendingAnchor(null);
-				go({ kind: "note", noteId: created.id });
+				openNote(created.id);
 			});
 		},
-		[apiHeld, defaultWriteSpace, go, overlap],
+		[apiHeld, defaultWriteSpace, openNote, overlap],
 	);
 
 	const openTodayDaily = useCallback(
@@ -226,11 +231,10 @@ export function VaultProvider({
 					},
 					ctx,
 				);
-				setPendingAnchor(null);
-				go({ kind: "note", noteId: daily.id });
+				openNote(daily.id);
 			});
 		},
-		[apiHeld, dailyFolder, defaultWriteSpace, go, overlap],
+		[apiHeld, dailyFolder, defaultWriteSpace, openNote, overlap],
 	);
 
 	const value = useMemo<VaultContextValue>(

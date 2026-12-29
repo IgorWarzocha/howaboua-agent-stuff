@@ -196,9 +196,12 @@ function Recorder({
 			case "notice":
 				setPreview(event.message);
 				break;
-			case "error":
+			case "error": {
+				const partial = event.partial?.trim();
+				if (partial) insert(partial);
 				end(event.message);
 				break;
+			}
 			case "ended":
 				end();
 				break;
