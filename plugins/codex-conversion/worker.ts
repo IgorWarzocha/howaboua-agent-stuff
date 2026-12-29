@@ -175,7 +175,7 @@ function buildGuidelines(options: {
 		(native || advertised(options.toolExposure, name));
 	if (available(patchToolName))
 		rules.push(
-			"apply_patch→targeted edits; reread changed files before patching; one patch/file; batch independent files; finish patches before formatting",
+			"apply_patch: exact context; hunks in file order, no overlap incl. context. Patch before formatting.",
 		);
 	if (available(mediaToolName))
 		rules.push("view_media→inspect local images, audio, videos");

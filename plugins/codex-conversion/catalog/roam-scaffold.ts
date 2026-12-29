@@ -107,11 +107,7 @@ function location(
 		" in " +
 		where +
 		"." +
-		(rename
-			? " First real task or question (not a greeting): before answering, name this session in 2–5 words, once: " +
-				rename +
-				"."
-			: "") +
+		(rename ? " Session name: " + rename : "") +
 		(creators?.length ? " Create here: " + creators.join(", ") + "." : "")
 	);
 }
@@ -131,12 +127,9 @@ export function tailorSection(
 					.map(
 						(action) => references("pi__context__tools__" + action) ?? action,
 					)
-					.join(", ")
-			: 'api("pi__context__tools")';
-		body =
-			"Compaction/handoff: " +
-			lookup +
-			"→search and read originals, never guess from summaries.";
+					.join(" → ")
+			: 'api("pi__context__tools") → search → read';
+		body = "After compaction/handoff: " + lookup + " original.";
 	} else if (name === "senders" || name === "mentions" || name === "a2a") {
 		if (fingerprint(value) === stock[name]) {
 			const text =

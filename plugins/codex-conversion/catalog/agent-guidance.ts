@@ -5,8 +5,7 @@ type Native = Agent["callable"][number];
 
 export const askToolName = "howaboua__ask__settings__ask";
 
-export const REPORTS =
-	"Subagent reports arrive automatically, even mid-turn. Never poll.";
+export const REPORTS = "Subagent reports automatic, even mid-turn. Never poll.";
 
 // Project only the cell contract. Roam keeps its own declarations for native calls.
 function without(tool: Native, ...ignored: string[]) {

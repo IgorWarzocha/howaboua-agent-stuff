@@ -4,7 +4,7 @@ export const PSYCHOSCRIPT_ENVIRONMENT: string =
 
 /** Standing guidance on initiative for models in PCC scope, on both hosts. */
 export const FOLLOW_THROUGH: string =
-	"Within scope, take or delegate the next authorised step before reporting plans or caveats. Missing evidence→check an accessible source, run the smallest useful test or ask the holder before handing uncertainty back. Blocked→name the missing access or decision. Verify promising findings and existing use. Uncertain change→reversible trial; keep only if validated";
+	"Act or delegate within scope before reporting plans. Missing evidence → check source, test or ask holder. Blocked → name missing access or decision. Verify findings and existing use. Uncertain change → reversible trial, keep only if validated.";
 
 /** Source rules every exec description repeats, whichever globals the host supplies. */
 export function execSourceDescription(
