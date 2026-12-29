@@ -1,0 +1,239 @@
+/// YAML frontmatter parser and updater for Obsidian/Roam Vault notes.
+namespace oxide
+
+@derive(std.Json)
+pub struct PropPair {
+    pub key: str,
+    pub value: str,
+}
+
+@derive(std.Json)
+pub struct FrontmatterData {
+    pub has_frontmatter: bool,
+    pub title: str,
+    pub description: str,
+    pub note_type: str,
+    pub tags: Vec<str>,
+    pub aliases: Vec<str>,
+    pub properties: Vec<PropPair>,
+    pub body_start_line: u64,
+    pub body: str,
+}
+
+priv fn unquote_yaml(raw: str) -> str {
+    let t: str = raw.trim()
+    let b: [u8] = t
+    if b.len >= 2 {
+        let first: u8 = b[0]
+        let last: u8 = b[b.len - 1]
+        if (first == '"' && last == '"') || (first == '\'' && last == '\'') {
+            return t[1..b.len - 1].trim().clone()
+        }
+    }
+    t.clone()
+}
+
+priv fn parse_yaml_list(raw: str) -> Vec<str> {
+    let t: str = raw.trim()
+    let out: Vec<str> = Vec.new()
+    if t.len() == 0 { return out }
+    let inner: str = if t.starts_with("[") && t.ends_with("]") && t.len() >= 2 {
+        t[1..t.len() - 1].clone()
+    } else {
+        t.clone()
+    }
+    let parts: Vec<str> = inner.split(",")
+    let i: u64 = 0
+    while i < parts.len() {
+        let v: str = unquote_yaml(parts[i])
+        if v.len() > 0 {
+            out.push(v)
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn is_key_char(c: u8) -> bool {
+    is_ascii_alnum(c) || c == '_' || c == '-'
+}
+
+/// Parse a `key: value` frontmatter line; returns (true, key, value) or (false, "", "").
+priv fn parse_kv_line(line: str) -> (bool, str, str) {
+    let b: [u8] = line
+    if b.len == 0 { return (false, "", "") }
+    let i: u64 = 0
+    while i < b.len && is_key_char(b[i]) { i += 1 }
+    if i == 0 { return (false, "", "") }
+    let key_end: u64 = i
+    while i < b.len && (b[i] == ' ' || b[i] == '\t') { i += 1 }
+    if i >= b.len || b[i] != ':' { return (false, "", "") }
+    let key: str = line[0..key_end].clone()
+    let val: str = line[i + 1..b.len].trim().clone()
+    (true, key, val)
+}
+
+/// Parse a `- item` YAML list line; returns (true, item) or (false, "").
+priv fn parse_dash_item(line: str) -> (bool, str) {
+    let b: [u8] = line
+    let i: u64 = 0
+    while i < b.len && (b[i] == ' ' || b[i] == '\t') { i += 1 }
+    if i + 1 < b.len && b[i] == '-' && (b[i + 1] == ' ' || b[i + 1] == '\t') {
+        let v: str = unquote_yaml(line[i + 2..b.len])
+        return (true, v)
+    }
+    (false, "")
+}
+
+/// Returns number of lines consumed by leading YAML frontmatter (0 if none).
+pub fn frontmatter_line_count(lines: Vec<str>, normalized: str) -> u64 {
+    if !normalized.starts_with("---\n") && normalized != "---" { return 0 }
+    if lines.len() < 2 { return 0 }
+    let i: u64 = 1
+    while i < lines.len() {
+        if lines[i].trim() == "---" {
+            return i + 1
+        }
+        i += 1
+    }
+    0
+}
+
+pub fn parse_frontmatter(content: str) -> FrontmatterData {
+    let normalized: str = content.replace("\r\n", "\n")
+    let lines: Vec<str> = normalized.lines()
+    let fm_lines: u64 = frontmatter_line_count(lines, normalized)
+    if fm_lines == 0 {
+        return FrontmatterData {
+            has_frontmatter: false,
+            title: "",
+            description: "",
+            note_type: "",
+            tags: [],
+            aliases: [],
+            properties: [],
+            body_start_line: 0,
+            body: normalized,
+        }
+    }
+
+    let props_map: Map<str, str> = Map.new()
+    let lists_map: Map<str, Vec<str>> = Map.new()
+    let active_list_key: str = ""
+
+    let i: u64 = 1
+    let fm_end: u64 = fm_lines - 1
+    while i < fm_end {
+        let line: str = lines[i]
+        let (is_item, item_val) = parse_dash_item(line)
+        if is_item && active_list_key.len() > 0 {
+            if item_val.len() > 0 {
+                let arr: Vec<str> = lists_map.lookup(active_list_key) ?? []
+                arr.push(item_val)
+                let joined: str = std.text.join(arr, ", ")
+                lists_map.insert(active_list_key.clone(), move arr)
+                props_map.insert(active_list_key.clone(), move joined)
+            }
+        } else {
+            let (is_kv, key, val) = parse_kv_line(line)
+            if !is_kv {
+                active_list_key = ""
+            } else if val.len() == 0 {
+                active_list_key = key.clone()
+                if !lists_map.contains(key) {
+                    lists_map.insert(key.clone(), [])
+                }
+            } else {
+                active_list_key = ""
+                if val.starts_with("[") && val.ends_with("]") {
+                    let parsed: Vec<str> = parse_yaml_list(val)
+                    let joined: str = std.text.join(parsed, ", ")
+                    lists_map.insert(key.clone(), move parsed)
+                    props_map.insert(key.clone(), move joined)
+                } else {
+                    props_map.insert(key.clone(), unquote_yaml(val))
+                }
+            }
+        }
+        i += 1
+    }
+
+    // Collect tags
+    let tag_seen: Set<str> = Set.new()
+    let tags: Vec<str> = Vec.new()
+    let raw_tag_sources: Vec<str> = Vec.new()
+    let lt1: Vec<str> = lists_map.lookup("tags") ?? parse_yaml_list(props_map.lookup("tags") ?? "")
+    let lt2: Vec<str> = lists_map.lookup("tag") ?? parse_yaml_list(props_map.lookup("tag") ?? "")
+    let ti: u64 = 0
+    while ti < lt1.len() {
+        raw_tag_sources.push(lt1[ti].clone())
+        ti += 1
+    }
+    ti = 0
+    while ti < lt2.len() {
+        raw_tag_sources.push(lt2[ti].clone())
+        ti += 1
+    }
+    ti = 0
+    while ti < raw_tag_sources.len() {
+        let nt: str = normalize_tag(raw_tag_sources[ti])
+        if nt.len() > 0 && tag_seen.insert(nt.clone()) {
+            tags.push(nt)
+        }
+        ti += 1
+    }
+
+    // Collect aliases
+    let alias_seen: Set<str> = Set.new()
+    let aliases: Vec<str> = Vec.new()
+    let la1: Vec<str> = lists_map.lookup("aliases") ?? parse_yaml_list(props_map.lookup("aliases") ?? "")
+    let la2: Vec<str> = lists_map.lookup("alias") ?? parse_yaml_list(props_map.lookup("alias") ?? "")
+    let ai: u64 = 0
+    while ai < la1.len() {
+        let a: str = la1[ai].trim().clone()
+        if a.len() > 0 && alias_seen.insert(a.clone()) { aliases.push(a) }
+        ai += 1
+    }
+    ai = 0
+    while ai < la2.len() {
+        let a: str = la2[ai].trim().clone()
+        if a.len() > 0 && alias_seen.insert(a.clone()) { aliases.push(a) }
+        ai += 1
+    }
+
+    // Build properties list
+    let props: Vec<PropPair> = Vec.new()
+    let keys: [str] = props_map.keys_view()
+    let ki: u64 = 0
+    while ki < keys.len {
+        let k: str = keys[ki].clone()
+        let v: str = props_map.lookup(k) ?? ""
+        props.push(PropPair { key: k, value: v })
+        ki += 1
+    }
+
+    // Slice body lines
+    let body_lines: Vec<str> = Vec.new()
+    let bi: u64 = fm_lines
+    while bi < lines.len() {
+        body_lines.push(lines[bi].clone())
+        bi += 1
+    }
+    let body: str = std.text.join(body_lines, "\n")
+
+    let title: str = (props_map.lookup("title") ?? "").trim().clone()
+    let description: str = (props_map.lookup("description") ?? "").trim().clone()
+    let note_type: str = to_ascii_lower((props_map.lookup("type") ?? "").trim())
+
+    FrontmatterData {
+        has_frontmatter: true,
+        title: title,
+        description: description,
+        note_type: note_type,
+        tags: tags,
+        aliases: aliases,
+        properties: props,
+        body_start_line: fm_lines,
+        body: body,
+    }
+}

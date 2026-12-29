@@ -1,0 +1,209 @@
+/// Core Vault data types and surgical unlinked-mention linking.
+/// Stateless vault-wide resolvers were removed in favor of the stateful `VaultIndex` (`index.blood`).
+namespace oxide
+
+@derive(std.Json)
+pub struct VaultNoteInput {
+    pub id: str,
+    pub space: str,
+    pub space_name: str,
+    pub path: str,
+    pub title: str,
+    pub note_type: str,
+    pub tags: Vec<str>,
+    pub aliases: Vec<str>,
+    pub pinned: bool,
+    pub content: str,
+}
+
+@derive(std.Json)
+pub struct ResolvedLinkRow {
+    pub source_id: str,
+    pub target_raw: str,
+    pub target_id: str,
+    pub target_label: str,
+    pub subpath: str,
+    pub subpath_kind: str,
+    pub subpath_valid: bool,
+    pub embed: bool,
+    pub context: str,
+}
+
+@derive(std.Json)
+pub struct DiagnosticItem {
+    pub note_id: str,
+    pub note_path: str,
+    pub note_title: str,
+    pub line: u64,
+    pub kind: str,
+    pub target_raw: str,
+    pub target_note_id: str,
+    pub message: str,
+    pub usage_count: u64,
+}
+
+@derive(std.Json)
+pub struct UnlinkedMention {
+    pub source_id: str,
+    pub source_space: str,
+    pub source_space_name: str,
+    pub source_path: str,
+    pub source_title: str,
+    pub line: u64,
+    pub matched_text: str,
+    pub context: str,
+}
+
+@derive(std.Json)
+pub struct CompletionItem {
+    pub kind: str,
+    pub label: str,
+    pub insert_text: str,
+    pub detail: str,
+    pub note_id: str,
+    pub space_name: str,
+    pub score: u64,
+}
+
+@derive(std.Json)
+pub struct GraphNodeOut {
+    pub id: str,
+    pub label: str,
+    pub path: str,
+    pub space: str,
+    pub space_name: str,
+    pub note_type: str,
+    pub tags: Vec<str>,
+    pub degree: u64,
+    pub pinned: bool,
+    pub ghost: bool,
+    pub in_focus: bool,
+}
+
+@derive(std.Json)
+pub struct GraphEdgeOut {
+    pub source: str,
+    pub target: str,
+    pub cross_space: bool,
+}
+
+@derive(std.Json, Copy)
+pub struct GraphStatsOut {
+    pub notes: u64,
+    pub ghosts: u64,
+    pub links: u64,
+    pub spaces: u64,
+}
+
+@derive(std.Json)
+pub struct GraphOut {
+    pub nodes: Vec<GraphNodeOut>,
+    pub edges: Vec<GraphEdgeOut>,
+    pub stats: GraphStatsOut,
+}
+
+@derive(std.Json)
+pub struct StoredLinkInput {
+    pub source_id: str,
+    pub target_raw: str,
+    pub target_id: str,
+    pub target_label: str,
+}
+
+pub struct LinkMentionQuery {
+    pub content: str,
+    pub line: u64,
+    pub matched_text: str,
+    pub target_title: str,
+}
+
+pub struct CompleteQuery {
+    pub query: str,
+    pub mode: str,
+    pub from_note_id: str,
+    pub source_space: str,
+    pub today_iso: str,
+    pub daily_folder: str,
+}
+
+pub struct GraphQuery {
+    pub has_space_filter: bool,
+    pub space_filter: str,
+    pub include_connected: bool,
+    pub center_note_id: str,
+    pub depth: u64,
+    pub include_ghosts: bool,
+    pub include_orphans: bool,
+    pub tag_filter: str,
+    pub type_filter: str,
+}
+
+priv fn is_word_boundary(line: str, start: u64, end: u64) -> bool {
+    let b: [u8] = line
+    let left_ok: bool = start == 0 || !is_ascii_alnum(b[start - 1])
+    let right_ok: bool = end >= b.len || !is_ascii_alnum(b[end])
+    left_ok && right_ok
+}
+
+/// Check if byte offset `pos` falls inside an existing `[[...]]` or `[...](...)` span on `line`.
+priv fn inside_existing_link(line: str, pos: u64) -> bool {
+    let b: [u8] = line
+    let p: u64 = 0
+    while p + 1 < b.len {
+        if b[p] == '[' && b[p + 1] == '[' {
+            let close: u64 = find_sub(line, "]]", p + 2)
+            if close != std.u64.MAX {
+                if pos >= p && pos < close + 2 { return true }
+                p = close + 2
+                continue
+            }
+        }
+        if b[p] == '[' {
+            let cb: u64 = find_byte(line, p + 1, ']')
+            if cb != std.u64.MAX && cb + 1 < b.len && b[cb + 1] == '(' {
+                let rp: u64 = find_byte(line, cb + 2, ')')
+                if rp != std.u64.MAX {
+                    if pos >= p && pos <= rp { return true }
+                    p = rp + 1
+                    continue
+                }
+            }
+        }
+        p += 1
+    }
+    false
+}
+
+/// Surgically wrap a single unlinked mention on 1-based `line` in `[[target_title]]`
+/// (or `[[target_title|matched_text]]` when the matched text differs in spelling/alias).
+pub fn link_unlinked_mention(q: LinkMentionQuery) -> (bool, str) {
+    let normalized: str = q.content.replace("\r\n", "\n")
+    let lines: Vec<str> = normalized.lines()
+    if q.line == 0 || q.line > lines.len() || q.matched_text.len() == 0 {
+        return (false, q.content.clone())
+    }
+    let idx: u64 = q.line - 1
+    let raw_line: str = lines[idx]
+    let clean: str = mask_inline_code(raw_line)
+    let needle_l: str = to_ascii_lower(q.matched_text)
+    let search_from: u64 = 0
+    while search_from < clean.len() {
+        let pos: u64 = find_sub_ci(clean, needle_l, search_from)
+        if pos == std.u64.MAX { break }
+        let end: u64 = pos + needle_l.len()
+        if is_word_boundary(clean, pos, end) && !inside_existing_link(clean, pos) {
+            let exact: str = raw_line[pos..end].clone()
+            let replacement: str = if to_ascii_lower(exact) == to_ascii_lower(q.target_title) {
+                "[[${exact}]]"
+            } else {
+                "[[${q.target_title}|${exact}]]"
+            }
+            let prefix: str = raw_line[0..pos].clone()
+            let suffix: str = raw_line[end..raw_line.len()].clone()
+            lines[idx] = "${prefix}${replacement}${suffix}"
+            return (true, std.text.join(lines, "\n"))
+        }
+        search_from = pos + 1
+    }
+    (false, q.content.clone())
+}

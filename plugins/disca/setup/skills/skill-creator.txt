@@ -1,0 +1,9 @@
+# Writing skills
+
+Read before making or changing a skill for yourself.
+
+Look through your skills first. If one fits, improve it. Otherwise make a Markdown document in your own chat. Name it “Skill: ” followed by a few plain words.
+
+Put when to read it on the first line below the title. That's the line you'll see in the list. Write only the steps you wouldn't know next time, what went wrong and how to check the result. Try them and fix the first place you had to guess.
+
+Keep passwords, tokens and people's private stories out of skills.

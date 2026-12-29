@@ -1,0 +1,13 @@
+.post {
+	/* The chat's own font, not the reading one. */
+	--semantic-typography-prose-primary-font-family: var(
+		--semantic-typography-ui-primary-font-family
+	);
+	border-inline-start: 2px solid var(--semantic-color-border-secondary);
+	overflow-wrap: anywhere;
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}
+.name {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

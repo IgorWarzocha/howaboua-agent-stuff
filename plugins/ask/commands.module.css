@@ -1,0 +1,4 @@
+.notice {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

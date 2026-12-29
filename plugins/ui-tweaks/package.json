@@ -1,0 +1,48 @@
+{
+  "name": "@howaboua/pi-roam-ui-tweaks",
+  "version": "0.0.0",
+  "description": "Return from Plugins to the page you came from.",
+  "license": "MIT",
+  "author": "Howaboua",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "roam/plugins/ui-tweaks"
+  },
+  "keywords": [
+    "pi-roam",
+    "pi-roam-plugin"
+  ],
+  "type": "module",
+  "files": [
+    "plugin.json",
+    "web.tsx",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0",
+    "@earendil-works/elanor-react": "0.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.2.14",
+    "react": "19.3.0",
+    "tsrs": "7.1.0"
+  },
+  "scripts": {
+    "format": "oxfmt --write '**/*.{mjs,ts,tsx,json,css}'",
+    "format:check": "oxfmt --check '**/*.{mjs,ts,tsx,json,css}'",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
+    "typecheck": "tsrs --noEmit --fast",
+    "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
+    "check": "bun run lint && bun run typecheck && bun run check:plugin",
+    "pack:dry": "bun pm pack --dry-run"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,85 @@
+.floating,
+.popped {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	background: var(--semantic-color-background-surface);
+}
+.floating {
+	position: fixed;
+	z-index: 40;
+	inline-size: min(20rem, 100vw - 16px);
+	border: var(--semantic-dimension-border-width-small) solid
+		var(--semantic-color-border-secondary);
+	border-radius: 0.5rem;
+	box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 30%);
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+.floating:active {
+	cursor: grabbing;
+}
+.popped {
+	block-size: 100vh;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}
+.grip {
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 1.1rem;
+	background: radial-gradient(
+			circle,
+			var(--semantic-color-icon-secondary) 1px,
+			transparent 1.5px
+		)
+		0 0 / 0.25rem 0.367rem;
+}
+.dot {
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: 50%;
+	background: var(--semantic-color-icon-secondary);
+}
+.dot[data-state="call"] {
+	background: var(--semantic-color-icon-negative);
+}
+.about {
+	flex: 1;
+	min-inline-size: 0;
+	display: grid;
+}
+.name {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	text-align: start;
+	cursor: pointer;
+}
+.name:hover {
+	text-decoration: underline;
+}
+.status {
+	color: var(--semantic-color-text-secondary);
+}
+.name,
+.status {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.failure {
+	flex: 1;
+	min-inline-size: 0;
+	max-block-size: 6em;
+	overflow: auto;
+	overflow-wrap: anywhere;
+}

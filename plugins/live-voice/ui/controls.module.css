@@ -1,0 +1,31 @@
+.indicator {
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	margin-inline: var(--semantic-dimension-space-gap-small);
+	border-radius: 50%;
+	background: var(--semantic-color-icon-secondary);
+}
+.indicator[data-state="dictation"] {
+	background: var(--semantic-color-icon-negative);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.indicator:not([data-state="dictation"]) {
+		animation: pending 1s ease-in-out infinite alternate;
+	}
+	@keyframes pending {
+		to {
+			opacity: 0.25;
+		}
+	}
+}
+.detail {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	min-inline-size: 0;
+	flex: 1;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	max-block-size: 4.5em;
+	overflow: auto;
+}

@@ -1,0 +1,524 @@
+/// JSON WASM ABI dispatcher for Roam Vault's Blood-compiled Markdown Oxide engine.
+///
+/// Entry points:
+/// - `oxide_call(req, out_buf) -> u32`: legacy self-describing JSON dispatcher (parse, daily, link_mention)
+/// - `oxide_op_call(op, req, out_buf) -> u32`: zero-double-decode numeric-op stateless dispatcher
+/// - `oxide_index_new() -> u64`: allocate a persistent stateful `VaultIndex` handle
+/// - `oxide_index_drop(handle)`: release a `VaultIndex` handle
+/// - `oxide_index_call(handle, op, req, out_buf) -> u32`: run incremental mutation or indexed query
+namespace oxide
+
+// Stateless op IDs
+pub const OP_PARSE_NOTE: u32 = 1
+pub const OP_RESOLVE_DAILY: u32 = 3
+pub const OP_LINK_MENTION: u32 = 10
+
+// Stateful VaultIndex op IDs
+pub const IDX_SYNC_VAULT: u32 = 101
+pub const IDX_UPSERT_NOTE: u32 = 102
+pub const IDX_REMOVE_NOTE: u32 = 103
+pub const IDX_SET_LINKS: u32 = 104
+pub const IDX_SET_NOTE_LINKS: u32 = 105
+pub const IDX_SET_SPACE_NAMES: u32 = 106
+pub const IDX_RESOLVE_TARGET: u32 = 107
+pub const IDX_COMPLETE: u32 = 108
+pub const IDX_DIAGNOSE: u32 = 109
+pub const IDX_UNLINKED_MENTIONS: u32 = 110
+pub const IDX_BUILD_LINKS_BATCH: u32 = 111
+pub const IDX_BUILD_GRAPH: u32 = 112
+pub const IDX_EXTRACT_EMBED: u32 = 113
+pub const IDX_SEARCH: u32 = 115
+
+@derive(std.Json)
+pub struct OpEnvelope {
+    pub op: str,
+}
+
+@derive(std.Json)
+pub struct ParseNoteReq {
+    pub path: str,
+    pub content: str,
+}
+
+@derive(std.Json)
+pub struct ResolveDailyReq {
+    pub today: str,
+    pub phrase: str,
+    pub folder: str,
+}
+
+@derive(std.Json)
+pub struct ResolveDailyRes {
+    pub ok: bool,
+    pub date: str,
+    pub path: str,
+}
+
+@derive(std.Json)
+pub struct BuildLinksRes {
+    pub links: Vec<ResolvedLinkRow>,
+}
+
+@derive(std.Json)
+pub struct ResolveTargetRes {
+    pub found: bool,
+    pub note_id: str,
+    pub suggested_path: str,
+}
+
+@derive(std.Json)
+pub struct DiagnoseRes {
+    pub diagnostics: Vec<DiagnosticItem>,
+}
+
+@derive(std.Json)
+pub struct UnlinkedRes {
+    pub mentions: Vec<UnlinkedMention>,
+}
+
+@derive(std.Json)
+pub struct CompleteRes {
+    pub items: Vec<CompletionItem>,
+}
+
+@derive(std.Json)
+pub struct LinkMentionReq {
+    pub content: str,
+    pub line: u64,
+    pub matched_text: str,
+    pub target_title: str,
+}
+
+@derive(std.Json)
+pub struct LinkMentionRes {
+    pub linked: bool,
+    pub text: str,
+}
+
+@derive(std.Json)
+pub struct IdxSyncReq {
+    pub notes: Vec<VaultNoteInput>,
+    pub links: Vec<StoredLinkInput>,
+}
+
+@derive(std.Json, Copy)
+pub struct CountRes {
+    pub count: u64,
+}
+
+@derive(std.Json)
+pub struct IdxRemoveReq {
+    pub note_id: str,
+}
+
+@derive(std.Json, Copy)
+pub struct BoolRes {
+    pub ok: bool,
+}
+
+@derive(std.Json)
+pub struct IdxSetLinksReq {
+    pub links: Vec<StoredLinkInput>,
+}
+
+@derive(std.Json)
+pub struct IdxSetNoteLinksReq {
+    pub replace_source_ids: Vec<str>,
+    pub new_links: Vec<StoredLinkInput>,
+}
+
+@derive(std.Json)
+pub struct IdxSetSpaceNamesReq {
+    pub pairs: Vec<PropPair>,
+}
+
+@derive(std.Json)
+pub struct IdxResolveReq {
+    pub restrict_spaces: bool,
+    pub allowed_spaces: Vec<str>,
+    pub source_space: str,
+    pub source_path: str,
+    pub target_raw: str,
+    pub kind: str,
+}
+
+@derive(std.Json)
+pub struct IdxCompleteReq {
+    pub restrict_spaces: bool,
+    pub allowed_spaces: Vec<str>,
+    pub query: str,
+    pub mode: str,
+    pub from_note_id: str,
+    pub source_space: str,
+    pub today: str,
+    pub daily_folder: str,
+}
+
+@derive(std.Json)
+pub struct IdxDiagnoseReq {
+    pub restrict_spaces: bool,
+    pub allowed_spaces: Vec<str>,
+    pub note_id: str,
+    pub space_filter: str,
+    pub has_space_filter: bool,
+}
+
+@derive(std.Json)
+pub struct IdxUnlinkedReq {
+    pub restrict_spaces: bool,
+    pub allowed_spaces: Vec<str>,
+    pub note_id: str,
+}
+
+@derive(std.Json)
+pub struct IdxBuildLinksBatchReq {
+    pub note_ids: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct IdxBuildGraphReq {
+    pub restrict_spaces: bool,
+    pub allowed_spaces: Vec<str>,
+    pub has_space_filter: bool,
+    pub space_filter: str,
+    pub include_connected: bool,
+    pub center_note_id: str,
+    pub depth: u64,
+    pub include_ghosts: bool,
+    pub include_orphans: bool,
+    pub tag_filter: str,
+    pub type_filter: str,
+}
+
+@derive(std.Json)
+pub struct IdxExtractEmbedReq {
+    pub restrict_spaces: bool,
+    pub allowed_spaces: Vec<str>,
+    pub from_note_id: str,
+    pub source_space: str,
+    pub source_path: str,
+    pub target_raw: str,
+    pub subpath: str,
+    pub subpath_kind: str,
+}
+
+@derive(std.Json)
+pub struct IdxSearchReq {
+    pub restrict_spaces: bool,
+    pub allowed_spaces: Vec<str>,
+    pub query: str,
+    pub has_space_filter: bool,
+    pub space_filter: str,
+    pub include_connected: bool,
+    pub tag_filter: str,
+    pub type_filter: str,
+    pub limit: u64,
+}
+
+@derive(std.Json)
+pub struct IdxSearchRes {
+    pub hits: Vec<IndexSearchHit>,
+}
+
+@derive(std.Json)
+pub struct ErrorRes {
+    pub error: str,
+}
+
+priv fn err_json(msg: str) -> str {
+    std.json.encode<ErrorRes>(ErrorRes { error: msg.clone() })
+}
+
+priv fn write_response(resp: str, mut out_buf: [u8]) -> u32 {
+    let rb: [u8] = resp
+    let n: u64 = rb.len
+    if n > out_buf.len {
+        return n.to_u32()
+    }
+    let i: u64 = 0
+    while i < n {
+        out_buf[i] = rb[i]
+        i += 1
+    }
+    n.to_u32()
+}
+
+pub fn dispatch_op(op: u32, input: str) -> str {
+    match op {
+        1 => {
+            let req: ParseNoteReq = std.json.decode<ParseNoteReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid parse_note request"),
+            }
+            std.json.encode<ParsedNote>(parse_note(req.path, req.content))
+        },
+        3 => {
+            let req: ResolveDailyReq = std.json.decode<ResolveDailyReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid resolve_daily request"),
+            }
+            let .Some(today_d) = parse_iso_date(req.today) else {
+                return std.json.encode<ResolveDailyRes>(ResolveDailyRes { ok: false, date: "", path: "" })
+            }
+            let .Some(target_d) = parse_daily_phrase(today_d, req.phrase) else {
+                return std.json.encode<ResolveDailyRes>(ResolveDailyRes { ok: false, date: "", path: "" })
+            }
+            let iso: str = format_iso_date(target_d)
+            let p: str = daily_path_for(req.folder, iso)
+            std.json.encode<ResolveDailyRes>(ResolveDailyRes { ok: true, date: iso, path: p })
+        },
+        10 => {
+            let req: LinkMentionReq = std.json.decode<LinkMentionReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid link_mention request"),
+            }
+            let (linked, text) = link_unlinked_mention(LinkMentionQuery {
+                content: req.content,
+                line: req.line,
+                matched_text: req.matched_text,
+                target_title: req.target_title,
+            })
+            std.json.encode<LinkMentionRes>(LinkMentionRes { linked: linked, text: text })
+        },
+        _ => err_json("unknown op id"),
+    }
+}
+
+pub fn dispatch(input: str) -> str {
+    let env: OpEnvelope = std.json.decode<OpEnvelope>(input) catch {
+        std.json.Bad { .. } => return err_json("invalid json request"),
+    }
+    let op: u32 = match env.op {
+        "parse_note" => OP_PARSE_NOTE,
+        "resolve_daily" => OP_RESOLVE_DAILY,
+        "link_mention" => OP_LINK_MENTION,
+        _ => return err_json("unknown op: ${env.op}"),
+    }
+    dispatch_op(op, input)
+}
+
+pub fn dispatch_index_mut(mut idx: VaultIndex, op: u32, input: str) -> str {
+    match op {
+        101 => {
+            let req: IdxSyncReq = std.json.decode<IdxSyncReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid sync_vault request"),
+            }
+            let n: u64 = idx.sync_vault(req.notes, req.links)
+            std.json.encode<CountRes>(CountRes { count: n })
+        },
+        102 => {
+            let req: VaultNoteInput = std.json.decode<VaultNoteInput>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid upsert_note request"),
+            }
+            let slot: u64 = idx.upsert_note(req)
+            std.json.encode<CountRes>(CountRes { count: slot })
+        },
+        103 => {
+            let req: IdxRemoveReq = std.json.decode<IdxRemoveReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid remove_note request"),
+            }
+            let ok: bool = idx.remove_note(req.note_id)
+            std.json.encode<BoolRes>(BoolRes { ok: ok })
+        },
+        104 => {
+            let req: IdxSetLinksReq = std.json.decode<IdxSetLinksReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid set_links request"),
+            }
+            let n: u64 = idx.set_links(req.links)
+            std.json.encode<CountRes>(CountRes { count: n })
+        },
+        105 => {
+            let req: IdxSetNoteLinksReq = std.json.decode<IdxSetNoteLinksReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid set_note_links request"),
+            }
+            let n: u64 = idx.set_note_links(req.replace_source_ids, req.new_links)
+            std.json.encode<CountRes>(CountRes { count: n })
+        },
+        106 => {
+            let req: IdxSetSpaceNamesReq = std.json.decode<IdxSetSpaceNamesReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid set_space_names request"),
+            }
+            idx.set_space_names(req.pairs)
+            std.json.encode<BoolRes>(BoolRes { ok: true })
+        },
+        _ => err_json("unknown index mut op"),
+    }
+}
+
+pub fn dispatch_index_read(idx: VaultIndex, op: u32, input: str) -> str {
+    match op {
+        107 => {
+            let req: IdxResolveReq = std.json.decode<IdxResolveReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid idx_resolve request"),
+            }
+            let scope: SpaceScope = SpaceScope { restrict: req.restrict_spaces, allowed: req.allowed_spaces }
+            let (found, note_id, suggested_path) = index_resolve_target(
+                idx,
+                scope,
+                ResolveQuery {
+                    source_space: req.source_space,
+                    source_path: req.source_path,
+                    target_raw: req.target_raw,
+                    kind: req.kind,
+                },
+            )
+            std.json.encode<ResolveTargetRes>(ResolveTargetRes {
+                found: found,
+                note_id: note_id,
+                suggested_path: suggested_path,
+            })
+        },
+        108 => {
+            let req: IdxCompleteReq = std.json.decode<IdxCompleteReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid idx_complete request"),
+            }
+            let scope: SpaceScope = SpaceScope { restrict: req.restrict_spaces, allowed: req.allowed_spaces }
+            std.json.encode<CompleteRes>(CompleteRes {
+                items: index_complete(
+                    idx,
+                    scope,
+                    CompleteQuery {
+                        query: req.query,
+                        mode: req.mode,
+                        from_note_id: req.from_note_id,
+                        source_space: req.source_space,
+                        today_iso: req.today,
+                        daily_folder: req.daily_folder,
+                    },
+                ),
+            })
+        },
+        109 => {
+            let req: IdxDiagnoseReq = std.json.decode<IdxDiagnoseReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid idx_diagnose request"),
+            }
+            let scope: SpaceScope = SpaceScope { restrict: req.restrict_spaces, allowed: req.allowed_spaces }
+            std.json.encode<DiagnoseRes>(DiagnoseRes {
+                diagnostics: index_diagnose(idx, scope, req.note_id, req.space_filter, req.has_space_filter),
+            })
+        },
+        110 => {
+            let req: IdxUnlinkedReq = std.json.decode<IdxUnlinkedReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid idx_unlinked request"),
+            }
+            let scope: SpaceScope = SpaceScope { restrict: req.restrict_spaces, allowed: req.allowed_spaces }
+            std.json.encode<UnlinkedRes>(UnlinkedRes {
+                mentions: index_unlinked_mentions(idx, scope, req.note_id),
+            })
+        },
+        111 => {
+            let req: IdxBuildLinksBatchReq = std.json.decode<IdxBuildLinksBatchReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid idx_build_links_batch request"),
+            }
+            std.json.encode<BuildLinksRes>(BuildLinksRes {
+                links: index_build_links_batch(idx, req.note_ids),
+            })
+        },
+        112 => {
+            let req: IdxBuildGraphReq = std.json.decode<IdxBuildGraphReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid idx_build_graph request"),
+            }
+            let scope: SpaceScope = SpaceScope { restrict: req.restrict_spaces, allowed: req.allowed_spaces }
+            std.json.encode<GraphOut>(index_build_graph(
+                idx,
+                scope,
+                GraphQuery {
+                    has_space_filter: req.has_space_filter,
+                    space_filter: req.space_filter,
+                    include_connected: req.include_connected,
+                    center_note_id: req.center_note_id,
+                    depth: req.depth,
+                    include_ghosts: req.include_ghosts,
+                    include_orphans: req.include_orphans,
+                    tag_filter: req.tag_filter,
+                    type_filter: req.type_filter,
+                },
+            ))
+        },
+        113 => {
+            let req: IdxExtractEmbedReq = std.json.decode<IdxExtractEmbedReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid idx_extract_embed request"),
+            }
+            let scope: SpaceScope = SpaceScope { restrict: req.restrict_spaces, allowed: req.allowed_spaces }
+            std.json.encode<IndexEmbedOut>(index_extract_embed(
+                idx,
+                scope,
+                IndexEmbedQuery {
+                    from_note_id: req.from_note_id,
+                    source_space: req.source_space,
+                    source_path: req.source_path,
+                    target_raw: req.target_raw,
+                    subpath: req.subpath,
+                    subpath_kind: req.subpath_kind,
+                },
+            ))
+        },
+        115 => {
+            let req: IdxSearchReq = std.json.decode<IdxSearchReq>(input) catch {
+                std.json.Bad { .. } => return err_json("invalid idx_search request"),
+            }
+            let scope: SpaceScope = SpaceScope { restrict: req.restrict_spaces, allowed: req.allowed_spaces }
+            std.json.encode<IdxSearchRes>(IdxSearchRes {
+                hits: index_search(
+                    idx,
+                    scope,
+                    SearchQuery {
+                        query: req.query,
+                        has_space_filter: req.has_space_filter,
+                        space_filter: req.space_filter,
+                        include_connected: req.include_connected,
+                        tag_filter: req.tag_filter,
+                        type_filter: req.type_filter,
+                        limit: req.limit,
+                    },
+                ),
+            })
+        },
+        _ => err_json("unknown index read op"),
+    }
+}
+
+/// Legacy self-describing JSON WASM entry point.
+@export("oxide_call")
+pub fn oxide_call(req: [u8], mut out_buf: [u8]) -> u32 {
+    let s: str = std.text.from_utf8_slice(req) catch {
+        std.Malformed { .. } => return 0,
+    }
+    write_response(dispatch(s), mut out_buf)
+}
+
+/// Zero-double-decode numeric-op stateless WASM entry point.
+@export("oxide_op_call")
+pub fn oxide_op_call(op: u32, req: [u8], mut out_buf: [u8]) -> u32 {
+    let s: str = std.text.from_utf8_slice(req) catch {
+        std.Malformed { .. } => return 0,
+    }
+    write_response(dispatch_op(op, s), mut out_buf)
+}
+
+/// Create a persistent `VaultIndex` in WASM heap memory and return its generation-tagged handle.
+@export("oxide_index_new")
+pub fn oxide_index_new() -> u64 {
+    std.hot.box_new<VaultIndex>(VaultIndex.new())
+}
+
+/// Destroy a persistent `VaultIndex` handle and free all indexed buffers.
+@export("oxide_index_drop")
+pub fn oxide_index_drop(handle: u64) {
+    std.hot.box_drop<VaultIndex>(handle)
+}
+
+/// Execute a stateful `VaultIndex` mutation (101..=106) or read query (107..=115) on `handle`.
+@export("oxide_index_call")
+pub fn oxide_index_call(handle: u64, op: u32, req: [u8], mut out_buf: [u8]) -> u32 {
+    let s: str = std.text.from_utf8_slice(req) catch {
+        std.Malformed { .. } => return 0,
+    }
+    let resp: str = if op <= 106 {
+        std.hot.with_box_mut<VaultIndex, str>(handle) { mut idx =>
+            dispatch_index_mut(mut idx, op, s)
+        }
+    } else {
+        std.hot.with_box<VaultIndex, str>(handle) { idx =>
+            dispatch_index_read(idx, op, s)
+        }
+    }
+    write_response(resp, mut out_buf)
+}

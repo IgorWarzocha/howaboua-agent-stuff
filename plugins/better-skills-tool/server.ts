@@ -1,0 +1,105 @@
+// Server facet of howaboua.skills: persists `SkillsSettingsKind` configuration.
+
+import { bool, defineFacet, obj, str } from "@earendil-works/pi-roam/v1";
+import { thingServer } from "@earendil-works/pi-roam/v1/server";
+import { DEFAULT_SKILLS_CONFIG, SkillsSettingsKind } from "./contract.ts";
+import { skillsPlugin } from "./plugin.ts";
+import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
+
+const SkillsConfigSchema = obj({
+	enabled: bool(),
+	globalRoot: str(),
+	sessionRoot: str(),
+	includeProjectSkills: bool(),
+	excludeUserAgentsSkills: bool(),
+});
+
+const SettingsValue = skillsPlugin.thingValue(SkillsSettingsKind, "config", {
+	version: 2,
+	migrate(old, from) {
+		if (from !== 1 || !old || typeof old !== "object" || Array.isArray(old))
+			throw new Error("Invalid settings migration");
+		return {
+			enabled: old["enabled"] !== false,
+			globalRoot:
+				typeof old["globalRoot"] === "string" ? old["globalRoot"] : "",
+			sessionRoot:
+				typeof old["sessionRoot"] === "string" ? old["sessionRoot"] : "",
+			includeProjectSkills: old["includeProjectSkills"] !== false,
+			excludeUserAgentsSkills: old["excludeUserAgentsSkills"] !== false,
+		};
+	},
+	schema: SkillsConfigSchema,
+	empty: { ...DEFAULT_SKILLS_CONFIG },
+});
+
+function cleanPath(value: string): string {
+	const trimmed = value.trim();
+	if (trimmed.includes("\0"))
+		throw new Error("Skill root path must not contain NUL bytes");
+	return trimmed;
+}
+
+export default defineFacet((host, _self) => {
+	thingServer(host, SkillsSettingsKind, {
+		values: [SettingsValue],
+		making: async (made, ctx) => {
+			await SettingsValue.start(
+				made.thing,
+				await inheritedSettings(
+					SkillsSettingsKind,
+					made,
+					DEFAULT_SKILLS_CONFIG,
+					ctx,
+				),
+				ctx,
+			);
+		},
+		implement: ({ thing, self }) => {
+			const settings = SettingsValue.at(self, thing);
+			return {
+				enabled: () => self.derive([settings.value], ([s]) => s.enabled),
+				globalRoot: () => self.derive([settings.value], ([s]) => s.globalRoot),
+				sessionRoot: () =>
+					self.derive([settings.value], ([s]) => s.sessionRoot),
+				includeProjectSkills: () =>
+					self.derive([settings.value], ([s]) => s.includeProjectSkills),
+				excludeUserAgentsSkills: () =>
+					self.derive([settings.value], ([s]) => s.excludeUserAgentsSkills),
+				setEnabled: async ({ enabled }, ctx) => {
+					await settings.update((draft) => {
+						draft.enabled = enabled;
+						return draft;
+					}, ctx);
+					return enabled;
+				},
+				setIncludeProjectSkills: async ({ enabled }, ctx) => {
+					await settings.update((draft) => {
+						draft.includeProjectSkills = enabled;
+						return draft;
+					}, ctx);
+					return enabled;
+				},
+				setExcludeUserAgentsSkills: async ({ excluded }, ctx) => {
+					await settings.update((draft) => {
+						draft.excludeUserAgentsSkills = excluded;
+						return draft;
+					}, ctx);
+					return excluded;
+				},
+				setPaths: async ({ globalRoot, sessionRoot }, ctx) => {
+					const next = {
+						globalRoot: cleanPath(globalRoot),
+						sessionRoot: cleanPath(sessionRoot),
+					};
+					await settings.update((draft) => {
+						draft.globalRoot = next.globalRoot;
+						draft.sessionRoot = next.sessionRoot;
+						return draft;
+					}, ctx);
+					return next;
+				},
+			};
+		},
+	});
+});

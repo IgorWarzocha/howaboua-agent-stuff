@@ -1,0 +1,82 @@
+import type { GrokPlaybackCallbacks } from "./playback.ts";
+import { VOICE_PROMPT } from "./prompt.ts";
+import { GrokSessionSocket } from "./socket.ts";
+import { GrokTurnSequencer } from "./session/turns.ts";
+import type {
+	GrokSessionConfig,
+	GrokFunction,
+} from "./session/configuration.ts";
+
+export interface GrokSessionCallbacks extends GrokPlaybackCallbacks {
+	interrupt(): void;
+	endCall(): void;
+	transcript(role: "user" | "assistant", text: string): void;
+	task(callId: string, request: string): void | Promise<string>;
+	nativeTool?(
+		callId: string,
+		name: string,
+		args: Record<string, unknown>,
+	): void;
+	executeTool?(
+		name: string,
+		args: Record<string, unknown>,
+		callId: string,
+	): Promise<unknown>;
+	error(error: Error): void;
+	disconnected?(error: Error): void;
+}
+
+/** One connection activation; the sequencer owns all live turn state. */
+export class GrokSession {
+	private readonly transport: GrokSessionSocket;
+	private readonly turns: GrokTurnSequencer;
+	constructor(callbacks: GrokSessionCallbacks) {
+		this.transport = new GrokSessionSocket(callbacks.diagnostic);
+		this.turns = new GrokTurnSequencer(callbacks, this.transport);
+	}
+	async start(
+		connection: {
+			url: string;
+			protocols: string[];
+			headers: Record<string, string>;
+		},
+		config: GrokSessionConfig,
+		context: string,
+		signal: AbortSignal,
+		tools: readonly GrokFunction[] = [],
+		instructions = VOICE_PROMPT,
+		resumed = false,
+	): Promise<void> {
+		if (signal.aborted || this.turns.isClosed)
+			throw new Error("Voice startup cancelled");
+		this.turns.configure(config, tools, instructions);
+		const setup = this.transport.connect(
+			connection,
+			signal,
+			() => this.turns.updateConfiguration(),
+			(event) => this.turns.connected(event, context, resumed),
+			(error, transport) => this.turns.fail(error, transport),
+			() => this.close(),
+		);
+		try {
+			await setup.ready;
+		} finally {
+			setup.dispose();
+		}
+	}
+	appendAudio(pcm: Buffer): void {
+		this.turns.appendAudio(pcm);
+	}
+	setMuted(muted: boolean): void {
+		this.turns.setMuted(muted);
+	}
+	setPiBusy(busy: boolean): void {
+		this.turns.setPiBusy(busy);
+	}
+	context(text: string, speak = true): void {
+		this.turns.context(text, speak);
+	}
+	close(): void {
+		this.turns.close();
+	}
+}

@@ -1,0 +1,87 @@
+.row,
+.ghost {
+	display: flex;
+	align-items: center;
+	max-width: 100%;
+	min-width: 0;
+}
+
+[data-composer-field]:has(> .ghost) {
+	anchor-scope: --suggestion-prompt;
+}
+
+[data-composer-field]:has(> .ghost) [data-message] {
+	anchor-name: --suggestion-prompt;
+}
+
+[data-composer-field]:has(> .ghost)
+	[data-message][data-empty]:not([data-popup-open], [data-composing])::before {
+	content: none;
+}
+
+[data-composer-field]:has(
+		[data-message]:is([data-popup-open], [data-composing], :not([data-empty]))
+	)
+	> .ghost {
+	display: none;
+}
+
+.ghost {
+	position: absolute;
+	position-anchor: --suggestion-prompt;
+	top: anchor(top);
+	height: anchor-size(height);
+	inset-inline: var(--composer-padding);
+	pointer-events: none;
+}
+
+.ghost > button {
+	pointer-events: auto;
+}
+
+.row > button:first-child,
+.ghost > button:first-child {
+	min-width: 0;
+}
+
+.ghost > button:first-child {
+	padding-inline: var(--composer-indent);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.row > button:last-child,
+.ghost > button:last-child {
+	flex-shrink: 0;
+	margin-inline-start: auto;
+}
+
+.accept {
+	display: none;
+}
+
+/* Leave the text line free to tap for the on-screen keyboard. */
+@media (pointer: coarse) {
+	.ghost > button:first-child {
+		pointer-events: none;
+		flex: 1;
+		padding-inline-end: 0;
+	}
+
+	.accept {
+		display: grid;
+		place-items: center;
+		pointer-events: auto;
+		margin-inline-start: auto;
+		min-width: var(--semantic-dimension-size-medium);
+		min-height: var(--semantic-dimension-size-medium);
+	}
+}
+
+.draft {
+	display: block;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-align: start;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}

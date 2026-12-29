@@ -1,0 +1,281 @@
+// Lean Roam-native Vault shell used by the standalone App, Coding sidebar Thing view, and Workspace tab.
+import { Tooltip } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	type AppProps,
+	CalendarMonthIcon,
+	ErrorLine,
+	FolderOpenIcon,
+	inEffectOf,
+	LanIcon,
+	NotAvailable,
+	SearchIcon,
+	Settings,
+	type ThingViewProps,
+	useHeld,
+	useMessages,
+	useThings,
+	useWatch,
+	type ViewRoute,
+	type WorkspaceViewProps,
+} from "@earendil-works/pi-roam/v1/web";
+import { useEffect, useState } from "react";
+import { VaultApi, VaultKind } from "../contract.ts";
+import { messages } from "../messages.ts";
+import {
+	type NewNoteRequest,
+	useVault,
+	VAULT_READ,
+	VaultProvider,
+} from "./context.tsx";
+import { VaultExplorer } from "./explorer.tsx";
+import { GraphCanvas } from "./graph-view.tsx";
+import { NewNoteModal, QuickSwitcherModal } from "./modals.tsx";
+import { NoteView } from "./note-view.tsx";
+import { SETTINGS_ROUTE, type VaultRoute } from "./route.ts";
+import styles from "./vault.module.css";
+
+function VaultStage({ route }: { readonly route: VaultRoute }) {
+	const { openNote, openOrCreateLink } = useVault();
+	switch (route.kind) {
+		case "graph":
+			return (
+				<GraphCanvas
+					onCreateGhost={(label) => void openOrCreateLink(label)}
+					onOpenNote={openNote}
+				/>
+			);
+		case "note":
+			return <NoteView key={route.noteId} noteId={route.noteId} />;
+		case "settings":
+			return null;
+	}
+}
+
+function VaultShellBody({ route }: { readonly route: VaultRoute }) {
+	const { t } = useMessages(messages);
+	const { go, openTodayDaily, openQuickSwitcher } = useVault();
+	const [explorerOpen, setExplorerOpen] = useState(true);
+
+	useEffect(() => {
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (
+				(e.metaKey || e.ctrlKey) &&
+				(e.key.toLowerCase() === "k" || e.key.toLowerCase() === "o")
+			) {
+				e.preventDefault();
+				openQuickSwitcher();
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [openQuickSwitcher]);
+
+	return (
+		<div className={styles["vaultShell"]}>
+			<nav aria-label="Vault navigation" className={styles["ribbon"]}>
+				<button
+					aria-label={t("explorer")}
+					aria-pressed={explorerOpen}
+					className={styles["ribbonBtn"]}
+					data-active={explorerOpen ? "true" : undefined}
+					onClick={() => setExplorerOpen((v) => !v)}
+					title={t("explorer")}
+					type="button"
+				>
+					<FolderOpenIcon />
+				</button>
+				<button
+					aria-label={t("graph")}
+					className={styles["ribbonBtn"]}
+					data-active={route.kind === "graph" ? "true" : undefined}
+					onClick={() => go({ kind: "graph" })}
+					title={t("graph")}
+					type="button"
+				>
+					<LanIcon />
+				</button>
+				<button
+					aria-label={t("dailyNote")}
+					className={styles["ribbonBtn"]}
+					onClick={() => void openTodayDaily()}
+					title={t("dailyNote")}
+					type="button"
+				>
+					<CalendarMonthIcon />
+				</button>
+				<button
+					aria-label={t("quickSwitcher")}
+					className={styles["ribbonBtn"]}
+					onClick={openQuickSwitcher}
+					title={`${t("quickSwitcher")} (Ctrl/Cmd+K)`}
+					type="button"
+				>
+					<SearchIcon />
+				</button>
+			</nav>
+
+			{explorerOpen ? <VaultExplorer /> : null}
+
+			<main className={styles["vaultStage"]}>
+				<VaultStage route={route} />
+			</main>
+		</div>
+	);
+}
+
+function VaultDailyFolderReader({
+	workspace,
+	onChange,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly onChange: (folder: string | undefined) => void;
+}) {
+	const listed = useThings(workspace, { kind: VaultKind });
+	const row =
+		listed.kind === "ready"
+			? inEffectOf(listed.rows, VaultKind.name)
+			: undefined;
+	const targetWs = row ? (row.from ?? workspace) : undefined;
+	const held = useHeld(
+		VaultKind.contract,
+		row && targetWs ? { workspace: targetWs, thing: row.thing } : undefined,
+		["dailyFolder"] as const,
+	);
+	const source =
+		held.kind === "ready"
+			? (held.held.can.configure ?? held.held.can.read)
+			: undefined;
+	const dailyFolder = useWatch(source?.dailyFolder);
+	useEffect(() => {
+		onChange(dailyFolder);
+	}, [dailyFolder, onChange]);
+	return null;
+}
+
+function VaultExperience({
+	route,
+	initialSpace,
+	dailyFolder,
+}: {
+	readonly route: ViewRoute<VaultRoute>;
+	readonly initialSpace?: string;
+	readonly dailyFolder?: string;
+}) {
+	const hold = useHeld(VaultApi, {}, VAULT_READ);
+	const [switcherOpen, setSwitcherOpen] = useState(false);
+	const [newNoteReq, setNewNoteReq] = useState<NewNoteRequest | null>(null);
+
+	switch (hold.kind) {
+		case "loading":
+			return null;
+		case "unavailable":
+			return (
+				<div className={styles["fullState"]}>
+					{hold.why ? <ErrorLine text={hold.why} /> : <NotAvailable />}
+				</div>
+			);
+		case "failed":
+			return (
+				<div className={styles["fullState"]}>
+					<ErrorLine text={hold.error} />
+				</div>
+			);
+		case "ready":
+			return (
+				<Tooltip.Provider delay={300}>
+					<VaultProvider
+						apiHeld={hold.held}
+						{...(dailyFolder ? { dailyFolder } : {})}
+						go={route.go}
+						{...(initialSpace !== undefined ? { initialSpace } : {})}
+						key={initialSpace ?? "__all"}
+						onOpenNewNote={(req) => setNewNoteReq(req ?? {})}
+						onOpenQuickSwitcher={() => setSwitcherOpen(true)}
+						replace={route.replace}
+						route={route.value}
+					>
+						<VaultShellBody route={route.value} />
+						<QuickSwitcherModal
+							onClose={() => setSwitcherOpen(false)}
+							open={switcherOpen}
+						/>
+						<NewNoteModal
+							onClose={() => setNewNoteReq(null)}
+							request={newNoteReq}
+						/>
+					</VaultProvider>
+				</Tooltip.Provider>
+			);
+	}
+}
+
+export function VaultAppView({ focus, route }: AppProps<VaultRoute>) {
+	const ws = focus?.kind === "workspace" ? focus.workspace : undefined;
+	const [dailyFolder, setDailyFolder] = useState<string | undefined>(undefined);
+	if (
+		route.value.kind === "settings" &&
+		focus &&
+		(focus.kind === "workspace" || focus.kind === "thing")
+	) {
+		return <Settings target={focus} />;
+	}
+	return (
+		<>
+			{ws ? (
+				<VaultDailyFolderReader onChange={setDailyFolder} workspace={ws} />
+			) : null}
+			<VaultExperience
+				{...(dailyFolder ? { dailyFolder } : {})}
+				route={route}
+			/>
+		</>
+	);
+}
+
+export function CodingHostedVaultView({
+	workspace,
+	thing,
+	route,
+}: ThingViewProps<typeof VaultKind, readonly [], VaultRoute>) {
+	const held = useHeld(VaultKind.contract, { workspace, thing }, [
+		"dailyFolder",
+	] as const);
+	const source =
+		held.kind === "ready"
+			? (held.held.can.configure ?? held.held.can.read)
+			: undefined;
+	const dailyFolder = useWatch(source?.dailyFolder);
+	return (
+		<VaultExperience {...(dailyFolder ? { dailyFolder } : {})} route={route} />
+	);
+}
+
+export function ProjectVaultView({
+	workspace,
+}: WorkspaceViewProps<readonly []>) {
+	const [dailyFolder, setDailyFolder] = useState<string | undefined>(undefined);
+	const [current, setCurrent] = useState<VaultRoute>({ kind: "graph" });
+	const localRoute: ViewRoute<VaultRoute> = {
+		value: current,
+		inner: [],
+		go: (next) => {
+			if (next.kind === SETTINGS_ROUTE.kind) return;
+			setCurrent(next);
+		},
+		replace: (next) => {
+			if (next.kind === SETTINGS_ROUTE.kind) return;
+			setCurrent(next);
+		},
+	};
+	return (
+		<>
+			<VaultDailyFolderReader onChange={setDailyFolder} workspace={workspace} />
+			<VaultExperience
+				{...(dailyFolder ? { dailyFolder } : {})}
+				initialSpace={workspace}
+				route={localRoute}
+			/>
+		</>
+	);
+}

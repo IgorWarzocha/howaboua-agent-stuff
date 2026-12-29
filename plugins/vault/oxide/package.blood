@@ -1,0 +1,13 @@
+Package {
+    name: "oxide",
+    entry: "oxide.oxide_call",
+    ffi: Ffi {
+        symbols: [
+            "oxide_call",
+            "oxide_op_call",
+            "oxide_index_new",
+            "oxide_index_drop",
+            "oxide_index_call",
+        ],
+    },
+}

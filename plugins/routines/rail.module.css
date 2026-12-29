@@ -1,0 +1,14 @@
+/* The rail's Routines row (`rail.tsx`): the rail sets the row's button, its icon and its fill; the label clips to
+ * one line as the rail's own names do (`coding/rail.module.css` `.name`). */
+
+.label {
+	display: block;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+[aria-current="page"] .label {
+	font-weight: var(--semantic-font-weight-ui-selected);
+}

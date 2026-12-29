@@ -1,0 +1,51 @@
+# Progressive Skills (`howaboua.skills`)
+
+Replaces eager full-catalog skill prompts with an on-demand `skills` tool (`howaboua__skills__settings__skills`) so prompt prefixes stay small and cache-friendly, while surfacing newly added filesystem skills chronologically.
+
+## Native `pi.prompt` Alignment
+
+When Roam's built-in `Skills` (`pi.prompt.skills`) Thing is held in a session, its switches act as an upper-bound gate:
+
+- **Project skills**: effective project discovery is `includeProjectSkills && native.project`. Untrusted workspaces that turn off native project skills automatically block repo-level discovery.
+- **User skills**: when `native.user` is off and `globalRoot` is empty, default user directories (`~/.config/pi/skills`, `~/.pi/agent/skills`, `~/.agents/skills`) are skipped.
+
+## Agent Tools
+
+- `howaboua__skills__settings__skills`: progressive catalog lookup (`""` to discover, `list [category...]`, `read <exact-skill-name> [ref...]`). Also appends external skills contributed by optional providers (such as MCP servers); reading an external skill returns its provider load hint so human approval gates remain intact.
+- `howaboua__skills__settings__status`: read-only inspection of effective settings (`enabled`, `globalRoot`, `sessionRoot`, `includeProjectSkills`, `excludeUserAgentsSkills`), `nativeSkills` (`held`, `user`, `project`), and `externalSkillCount`. Available even when progressive skills are disabled.
+
+## Flat vs. Hierarchical Layout
+
+Group skills under `<category>/<skill>/SKILL.md` using lowercase kebab-case category names (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) so agents can list one domain at a time (for example, `list code visual`) and read scoped references under `references/`.
+
+```text
+# Flat layout
+~/.config/pi/skills/
+  code-review/SKILL.md
+  codebase-hygiene/SKILL.md
+  testing/SKILL.md
+  writing/SKILL.md
+
+# Hierarchical layout
+~/.config/pi/skills/
+  code/
+    code-review/SKILL.md
+    codebase-hygiene/SKILL.md
+    testing/
+      SKILL.md
+      references/
+        mocking.md
+  communication/
+    writing/SKILL.md
+```
+
+Keep `~/.agents/skills` excluded by default (shared with other tools that expect a flat directory).
+
+## Migrating a Flat Skills Directory
+
+Ask an agent to reorganize a flat directory (such as `~/.config/pi/skills` or `~/.pi/agent/skills`) into 4–8 broad kebab-case category folders:
+
+1. Inspect top-level `<skill>/SKILL.md` frontmatter names and descriptions without altering bodies.
+2. Propose `<old> -> <category>/<skill>` moves and check for duplicate names or absolute path references.
+3. Wait for approval before moving files; leave `~/.agents/skills` untouched.
+4. Verify valid YAML frontmatter (matching `name`, non-empty `description`, non-empty body) and kebab-case categories after moving.

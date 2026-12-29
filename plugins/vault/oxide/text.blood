@@ -1,0 +1,441 @@
+/// Core byte/UTF-8 helpers, ASCII folding, path normalization, slugification,
+/// and CommonMark-aware fenced code / inline code exclusion for Roam Vault Oxide.
+namespace oxide
+
+pub fn is_ascii_alpha(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+pub fn is_ascii_digit(c: u8) -> bool {
+    c >= '0' && c <= '9'
+}
+
+pub fn is_ascii_alnum(c: u8) -> bool {
+    is_ascii_alpha(c) || is_ascii_digit(c)
+}
+
+pub fn is_ws_byte(c: u8) -> bool {
+    c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 11 || c == 12
+}
+
+pub fn lower_byte(c: u8) -> u8 {
+    if c >= 'A' && c <= 'Z' { return c + 32 }
+    c
+}
+
+pub fn to_ascii_lower(s: str) -> str {
+    let b: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len)
+    let i: u64 = 0
+    while i < b.len {
+        out.push_byte(lower_byte(b[i]))
+        i += 1
+    }
+    out.to_str() catch { std.Malformed { .. } => s.clone() }
+}
+
+pub fn find_byte(s: str, from: u64, c: u8) -> u64 {
+    let b: [u8] = s
+    let i: u64 = from
+    while i < b.len {
+        if b[i] == c { return i }
+        i += 1
+    }
+    std.u64.MAX
+}
+
+pub fn rfind_byte(s: str, c: u8) -> u64 {
+    let b: [u8] = s
+    if b.len == 0 { return std.u64.MAX }
+    let i: u64 = b.len
+    while i > 0 {
+        i -= 1
+        if b[i] == c { return i }
+    }
+    std.u64.MAX
+}
+
+pub fn find_sub(s: str, needle: str, from: u64) -> u64 {
+    let b: [u8] = s
+    let nb: [u8] = needle
+    let nl: u64 = nb.len
+    if nl == 0 {
+        if from <= b.len { return from }
+        return std.u64.MAX
+    }
+    if from >= b.len || nl > b.len - from { return std.u64.MAX }
+    let lim: u64 = b.len - nl
+    let i: u64 = from
+    while i <= lim {
+        let j: u64 = 0
+        while j < nl && b[i + j] == nb[j] { j += 1 }
+        if j == nl { return i }
+        i += 1
+    }
+    std.u64.MAX
+}
+
+pub fn find_sub_ci(s: str, needle_lower: str, from: u64) -> u64 {
+    let b: [u8] = s
+    let nb: [u8] = needle_lower
+    let nl: u64 = nb.len
+    if nl == 0 {
+        if from <= b.len { return from }
+        return std.u64.MAX
+    }
+    if from >= b.len || nl > b.len - from { return std.u64.MAX }
+    let lim: u64 = b.len - nl
+    let i: u64 = from
+    while i <= lim {
+        let j: u64 = 0
+        while j < nl && lower_byte(b[i + j]) == nb[j] { j += 1 }
+        if j == nl { return i }
+        i += 1
+    }
+    std.u64.MAX
+}
+
+pub fn ends_with_ci(s: str, suffix_lower: str) -> bool {
+    let b: [u8] = s
+    let sb: [u8] = suffix_lower
+    if sb.len > b.len { return false }
+    let start: u64 = b.len - sb.len
+    let i: u64 = 0
+    while i < sb.len {
+        if lower_byte(b[start + i]) != sb[i] { return false }
+        i += 1
+    }
+    true
+}
+
+pub fn has_note_ext(path: str) -> bool {
+    ends_with_ci(path, ".md") || ends_with_ci(path, ".markdown") || ends_with_ci(path, ".txt")
+}
+
+pub fn strip_note_ext(path: str) -> str {
+    if ends_with_ci(path, ".markdown") {
+        return path[0..path.len() - 9].clone()
+    }
+    if ends_with_ci(path, ".txt") {
+        return path[0..path.len() - 4].clone()
+    }
+    if ends_with_ci(path, ".md") {
+        return path[0..path.len() - 3].clone()
+    }
+    path.clone()
+}
+
+pub fn normalize_note_path(raw: str) -> str {
+    let replaced: str = raw.trim().replace("\\", "/")
+    let segments: Vec<str> = replaced.split("/")
+    let parts: Vec<str> = Vec.new()
+    let i: u64 = 0
+    while i < segments.len() {
+        let part: str = segments[i].trim()
+        if part.len() == 0 || part == "." {
+            // skip
+        } else if part == ".." {
+            if parts.len() > 0 {
+                let _ = parts.pop() catch { NotFound { .. } => "." }
+            }
+        } else {
+            parts.push(part.clone())
+        }
+        i += 1
+    }
+    if parts.len() == 0 {
+        return "untitled.md"
+    }
+    let last_idx: u64 = parts.len() - 1
+    let last: str = parts[last_idx].clone()
+    if !has_note_ext(last) {
+        let with_ext: str = "${last}.md"
+        parts[last_idx] = with_ext
+    }
+    std.text.join(parts, "/")
+}
+
+pub fn folder_of_path(path: str) -> str {
+    let idx: u64 = rfind_byte(path, '/')
+    if idx == std.u64.MAX { return "" }
+    path[0..idx].clone()
+}
+
+pub fn stem_of_path(path: str) -> str {
+    let idx: u64 = rfind_byte(path, '/')
+    let base: str = if idx == std.u64.MAX { path.clone() } else { path[idx + 1..path.len()].clone() }
+    strip_note_ext(base)
+}
+
+pub fn resolve_relative_path(from_path: str, relative: str) -> str {
+    let clean: str = relative.trim().clone()
+    let hash: u64 = find_byte(clean, 0, '#')
+    let before_hash: str = if hash == std.u64.MAX { clean.clone() } else { clean[0..hash].clone() }
+    let qmark: u64 = find_byte(before_hash, 0, '?')
+    let before_q: str = if qmark == std.u64.MAX { before_hash.clone() } else { before_hash[0..qmark].clone() }
+    let trimmed: str = before_q.trim().clone()
+    if trimmed.len() == 0 {
+        return normalize_note_path(from_path)
+    }
+    if trimmed.starts_with("/") {
+        return normalize_note_path(trimmed)
+    }
+    let dir: str = folder_of_path(from_path)
+    if dir.len() == 0 {
+        return normalize_note_path(trimmed)
+    }
+    normalize_note_path("${dir}/${trimmed}")
+}
+
+pub fn normalize_tag(raw: str) -> str {
+    let trimmed: str = raw.trim()
+    let b: [u8] = trimmed
+    let start: u64 = 0
+    while start < b.len && b[start] == '#' { start += 1 }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len)
+    let prev_dash: bool = false
+    let i: u64 = start
+    while i < b.len {
+        let c: u8 = lower_byte(b[i])
+        if is_ascii_alnum(c) || c == '_' || c == '/' {
+            out.push_byte(c)
+            prev_dash = false
+        } else if c == '-' {
+            out.push_byte('-')
+            prev_dash = true
+        } else if !prev_dash && out.len() > 0 {
+            out.push_byte('-')
+            prev_dash = true
+        }
+        i += 1
+    }
+    let s: str = out.to_str() catch { std.Malformed { .. } => raw.trim().clone() }
+    let sb: [u8] = s
+    let a: u64 = 0
+    while a < sb.len && (sb[a] == '-' || sb[a] == '/') { a += 1 }
+    let e: u64 = sb.len
+    while e > a && (sb[e - 1] == '-' || sb[e - 1] == '/') { e -= 1 }
+    if a >= e { return "" }
+    s[a..e].clone()
+}
+
+pub fn slugify(text: str) -> str {
+    let b: [u8] = text
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len)
+    let in_space: bool = false
+    let i: u64 = 0
+    while i < b.len {
+        let c: u8 = lower_byte(b[i])
+        if is_ascii_alnum(c) {
+            if in_space && out.len() > 0 {
+                out.push_byte('-')
+            }
+            out.push_byte(c)
+            in_space = false
+        } else if c == '-' {
+            out.push_byte('-')
+            in_space = false
+        } else if is_ws_byte(c) {
+            in_space = true
+        }
+        i += 1
+    }
+    let s: str = out.to_str() catch { std.Malformed { .. } => "section" }
+    if s.len() == 0 { return "section" }
+    s
+}
+
+/// Strip leading `>` blockquote markers from a line, returning (depth, remainder).
+pub fn strip_blockquote_prefix(line: str) -> (u64, str) {
+    let b: [u8] = line
+    let i: u64 = 0
+    let depth: u64 = 0
+    while i < b.len {
+        let j: u64 = i
+        while j < b.len && (b[j] == ' ' || b[j] == '\t') { j += 1 }
+        if j < b.len && b[j] == '>' {
+            depth += 1
+            i = j + 1
+            if i < b.len && b[i] == ' ' { i += 1 }
+        } else {
+            break
+        }
+    }
+    (depth, line[i..b.len].clone())
+}
+
+/// Check if a trimmed line opens a fenced code block; returns (fence_char, run_len) or (0, 0).
+pub fn fence_open_info(trimmed: str) -> (u8, u64) {
+    let b: [u8] = trimmed
+    if b.len < 3 { return (0, 0) }
+    let c: u8 = b[0]
+    if c != '`' && c != '~' { return (0, 0) }
+    let k: u64 = 0
+    while k < b.len && b[k] == c { k += 1 }
+    if k < 3 { return (0, 0) }
+    // Backtick fence info string cannot contain another backtick (CommonMark rule).
+    if c == '`' {
+        let j: u64 = k
+        while j < b.len {
+            if b[j] == '`' { return (0, 0) }
+            j += 1
+        }
+    }
+    (c, k)
+}
+
+pub fn fence_is_close(trimmed: str, fchar: u8, frun: u64) -> bool {
+    let b: [u8] = trimmed
+    if b.len < frun { return false }
+    let k: u64 = 0
+    while k < b.len && b[k] == fchar { k += 1 }
+    if k < frun { return false }
+    while k < b.len {
+        if !is_ws_byte(b[k]) { return false }
+        k += 1
+    }
+    true
+}
+
+/// Replace inline backtick code spans on a single line with spaces, preserving byte offsets.
+pub fn mask_inline_code(line: str) -> str {
+    let b: [u8] = line
+    let n: u64 = b.len
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(n)
+    let i: u64 = 0
+    while i < n {
+        if b[i] == '`' {
+            let run: u64 = 0
+            while i + run < n && b[i + run] == '`' { run += 1 }
+            let j: u64 = i + run
+            let close: u64 = std.u64.MAX
+            while j < n {
+                if b[j] == '`' {
+                    let r2: u64 = 0
+                    while j + r2 < n && b[j + r2] == '`' { r2 += 1 }
+                    if r2 == run {
+                        close = j
+                        break
+                    }
+                    j += r2
+                } else {
+                    j += 1
+                }
+            }
+            if close != std.u64.MAX {
+                let span_end: u64 = close + run
+                let k: u64 = i
+                while k < span_end {
+                    out.push_byte(' ')
+                    k += 1
+                }
+                i = span_end
+            } else {
+                let k: u64 = 0
+                while k < run {
+                    out.push_byte('`')
+                    k += 1
+                }
+                i += run
+            }
+        } else {
+            out.push_byte(b[i])
+            i += 1
+        }
+    }
+    out.to_str() catch { std.Malformed { .. } => line.clone() }
+}
+
+/// Compute per-line boolean mask indicating which lines (0-based within body) are inside fenced code blocks.
+pub fn code_fence_mask(lines: Vec<str>) -> Vec<bool> {
+    let n: u64 = lines.len()
+    let mask: Vec<bool> = Vec.with_capacity(n)
+    let open_char: u8 = 0
+    let open_run: u64 = 0
+    let open_qdepth: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        let (qdepth, after_q) = strip_blockquote_prefix(lines[i])
+        let trimmed: str = after_q.trim()
+        if open_char != 0 {
+            if open_qdepth > 0 && qdepth < open_qdepth {
+                // Exited enclosing blockquote; fence closes before this line.
+                open_char = 0
+                open_run = 0
+                open_qdepth = 0
+                let (fc, fr) = fence_open_info(trimmed)
+                if fc != 0 {
+                    open_char = fc
+                    open_run = fr
+                    open_qdepth = qdepth
+                    mask.push(true)
+                } else {
+                    mask.push(false)
+                }
+            } else if fence_is_close(trimmed, open_char, open_run) {
+                open_char = 0
+                open_run = 0
+                open_qdepth = 0
+                mask.push(true)
+            } else {
+                mask.push(true)
+            }
+        } else {
+            let (fc, fr) = fence_open_info(trimmed)
+            if fc != 0 {
+                open_char = fc
+                open_run = fr
+                open_qdepth = qdepth
+                mask.push(true)
+            } else {
+                mask.push(false)
+            }
+        }
+        i += 1
+    }
+    mask
+}
+
+/// Simple fuzzy/subsequence match score when both query and target are already ASCII-lowercased (0 = no match, higher = better).
+pub fn fuzzy_score_lower(query_lower: str, target_lower: str) -> u64 {
+    if query_lower.len() == 0 { return 10 }
+    if target_lower == query_lower { return 120 }
+    if target_lower.starts_with(query_lower) { return 95 }
+    let pos: u64 = find_sub(target_lower, query_lower, 0)
+    if pos != std.u64.MAX {
+        if pos == 0 { return 95 }
+        let tb: [u8] = target_lower
+        let prev: u8 = tb[pos - 1]
+        if prev == ' ' || prev == '/' || prev == '-' || prev == '_' {
+            return 80
+        }
+        return 65
+    }
+    // Ordered subsequence check
+    let qb: [u8] = query_lower
+    let tb: [u8] = target_lower
+    let qi: u64 = 0
+    let ti: u64 = 0
+    let consecutive: u64 = 0
+    let best_run: u64 = 0
+    while qi < qb.len && ti < tb.len {
+        if qb[qi] == tb[ti] {
+            qi += 1
+            consecutive += 1
+            if consecutive > best_run { best_run = consecutive }
+        } else {
+            consecutive = 0
+        }
+        ti += 1
+    }
+    if qi == qb.len {
+        return 25 + best_run * 4
+    }
+    0
+}
+
+/// Simple fuzzy/subsequence match score (0 = no match, higher = better).
+pub fn fuzzy_score(query_lower: str, target: str) -> u64 {
+    if query_lower.len() == 0 { return 10 }
+    fuzzy_score_lower(query_lower, to_ascii_lower(target))
+}

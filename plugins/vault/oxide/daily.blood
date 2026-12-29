@@ -1,0 +1,326 @@
+/// Markdown-Oxide-style natural-language daily date engine in pure Blood.
+///
+/// Supports:
+/// - ISO dates (`YYYY-MM-DD`)
+/// - `today`, `tomorrow`, `yesterday`
+/// - bare weekdays (`monday`, `fri`) -> next occurrence on or after today
+/// - `next <weekday>`, `last <weekday>` (1..=7 days forward/back)
+/// - `in <n> day(s)/week(s)/month(s)/year(s)` & `<n> day(s)/week(s)/month(s)/year(s) ago`
+/// - Daily note completion suggestions matching Markdown Oxide (`today`, `tomorrow`,
+///   `yesterday`, `next <Weekday>` 2..=7d, `last <Weekday>` 2..=7d).
+namespace oxide
+
+@derive(Copy, Eq, std.Json)
+pub struct SimpleDate {
+    pub year: i64,
+    pub month: u8,
+    pub day: u8,
+}
+
+@derive(std.Json)
+pub struct DailySuggestion {
+    pub phrase: str,
+    pub date: str,
+    pub path: str,
+}
+
+pub fn is_leap_year(year: i64) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+}
+
+pub fn days_in_month(year: i64, month: u8) -> u8 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => if is_leap_year(year) { 29 } else { 28 },
+        _ => 30,
+    }
+}
+
+/// Howard Hinnant's civil-from-days / days-from-civil algorithms (days since 1970-01-01).
+pub fn days_from_civil(d: SimpleDate) -> i64 {
+    let y: i64 = if d.month <= 2 { d.year - 1 } else { d.year }
+    let era: i64 = if y >= 0 { y / 400 } else { (y - 399) / 400 }
+    let yoe: i64 = y - era * 400
+    let m: i64 = d.month.to_i64()
+    let mp: i64 = if m > 2 { m - 3 } else { m + 9 }
+    let doy: i64 = (153 * mp + 2) / 5 + d.day.to_i64() - 1
+    let doe: i64 = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    era * 146097 + doe - 719468
+}
+
+pub fn civil_from_days(z_in: i64) -> SimpleDate {
+    let z: i64 = z_in + 719468
+    let era: i64 = if z >= 0 { z / 146097 } else { (z - 146096) / 146097 }
+    let doe: i64 = z - era * 146097
+    let yoe: i64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let y: i64 = yoe + era * 400
+    let doy: i64 = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp: i64 = (5 * doy + 2) / 153
+    let d: i64 = doy - (153 * mp + 2) / 5 + 1
+    let m: i64 = if mp < 10 { mp + 3 } else { mp - 9 }
+    let final_y: i64 = if m <= 2 { y + 1 } else { y }
+    SimpleDate { year: final_y, month: m.to_u8(), day: d.to_u8() }
+}
+
+/// Weekday index: 0 = Monday, 1 = Tuesday, ..., 6 = Sunday.
+pub fn weekday_of(d: SimpleDate) -> u8 {
+    // 1970-01-01 was Thursday (index 3).
+    let days: i64 = days_from_civil(d)
+    let rem: i64 = ((days + 3) % 7 + 7) % 7
+    rem.to_u8()
+}
+
+pub fn weekday_name(wd: u8) -> str {
+    match wd {
+        0 => "Monday",
+        1 => "Tuesday",
+        2 => "Wednesday",
+        3 => "Thursday",
+        4 => "Friday",
+        5 => "Saturday",
+        _ => "Sunday",
+    }
+}
+
+pub fn add_days(d: SimpleDate, delta: i64) -> SimpleDate {
+    civil_from_days(days_from_civil(d) + delta)
+}
+
+pub fn add_months(d: SimpleDate, delta_months: i64) -> SimpleDate {
+    let total: i64 = d.year * 12 + (d.month.to_i64() - 1) + delta_months
+    let new_year: i64 = if total >= 0 { total / 12 } else { (total - 11) / 12 }
+    let new_month_0: i64 = total - new_year * 12
+    let new_month: u8 = (new_month_0 + 1).to_u8()
+    let max_d: u8 = days_in_month(new_year, new_month)
+    let new_day: u8 = if d.day > max_d { max_d } else { d.day }
+    SimpleDate { year: new_year, month: new_month, day: new_day }
+}
+
+priv fn pad2(n: u8) -> str {
+    if n < 10 {
+        let s: str = std.text.show(n)
+        return "0${s}"
+    }
+    std.text.show(n)
+}
+
+priv fn pad4(y: i64) -> str {
+    let s: str = std.text.show(y)
+    if s.len() == 1 { return "000${s}" }
+    if s.len() == 2 { return "00${s}" }
+    if s.len() == 3 { return "0${s}" }
+    s
+}
+
+pub fn format_iso_date(d: SimpleDate) -> str {
+    let y: str = pad4(d.year)
+    let m: str = pad2(d.month)
+    let day: str = pad2(d.day)
+    "${y}-${m}-${day}"
+}
+
+pub fn parse_iso_date(raw: str) -> Option<SimpleDate> {
+    let t: str = raw.trim()
+    let b: [u8] = t
+    if b.len < 10 || b[4] != '-' || b[7] != '-' { return .None }
+    if b.len > 10 && b[10] != 'T' && b[10] != 't' && b[10] != ' ' { return .None }
+    let ys: str = t[0..4]
+    let ms: str = t[5..7]
+    let ds: str = t[8..10]
+    let y: i64 = std.num.parse_i64(ys) catch {
+        std.Malformed { .. } => return .None,
+        std.Overflow { .. } => return .None,
+    }
+    let m_u64: u64 = std.num.parse_u64(ms) catch {
+        std.Malformed { .. } => return .None,
+        std.Overflow { .. } => return .None,
+    }
+    let d_u64: u64 = std.num.parse_u64(ds) catch {
+        std.Malformed { .. } => return .None,
+        std.Overflow { .. } => return .None,
+    }
+    if m_u64 < 1 || m_u64 > 12 { return .None }
+    let m: u8 = m_u64.to_u8()
+    let max_d: u8 = days_in_month(y, m)
+    if d_u64 < 1 || d_u64 > max_d.to_u64() { return .None }
+    .Some(SimpleDate { year: y, month: m, day: d_u64.to_u8() })
+}
+
+priv fn parse_weekday_word(w: str) -> Option<u8> {
+    match w {
+        "monday" | "mon" => .Some(0),
+        "tuesday" | "tue" | "tues" => .Some(1),
+        "wednesday" | "wed" => .Some(2),
+        "thursday" | "thu" | "thur" | "thurs" => .Some(3),
+        "friday" | "fri" => .Some(4),
+        "saturday" | "sat" => .Some(5),
+        "sunday" | "sun" => .Some(6),
+        _ => .None,
+    }
+}
+
+priv fn parse_count_word(w: str) -> Option<i64> {
+    match w {
+        "a" | "an" | "one" => .Some(1),
+        "zero" => .Some(0),
+        "two" => .Some(2),
+        "three" => .Some(3),
+        "four" => .Some(4),
+        "five" => .Some(5),
+        "six" => .Some(6),
+        "seven" => .Some(7),
+        "eight" => .Some(8),
+        "nine" => .Some(9),
+        "ten" => .Some(10),
+        "eleven" => .Some(11),
+        "twelve" => .Some(12),
+        _ => {
+            let n: i64 = std.num.parse_i64(w) catch {
+                std.Malformed { .. } => return .None,
+                std.Overflow { .. } => return .None,
+            }
+            if n < 0 || n > 10000 { return .None }
+            .Some(n)
+        },
+    }
+}
+
+priv fn split_words(s: str) -> Vec<str> {
+    let lowered: str = to_ascii_lower(s.trim())
+    let raw: Vec<str> = lowered.split(" ")
+    let out: Vec<str> = Vec.new()
+    let i: u64 = 0
+    while i < raw.len() {
+        let w: str = raw[i].trim()
+        if w.len() > 0 {
+            out.push(w.clone())
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn apply_unit_delta(base: SimpleDate, amount: i64, unit_raw: str) -> Option<SimpleDate> {
+    let unit: str = if unit_raw.ends_with("s") && unit_raw.len() > 1 {
+        unit_raw[0..unit_raw.len() - 1].clone()
+    } else {
+        unit_raw.clone()
+    }
+    match unit {
+        "day" => .Some(add_days(base, amount)),
+        "week" => .Some(add_days(base, amount * 7)),
+        "month" => .Some(add_months(base, amount)),
+        "year" => .Some(add_months(base, amount * 12)),
+        _ => .None,
+    }
+}
+
+/// Resolve a natural-language date phrase or ISO date relative to `today`.
+pub fn parse_daily_phrase(today: SimpleDate, phrase: str) -> Option<SimpleDate> {
+    if parse_iso_date(phrase) is .Some(exact) {
+        return .Some(exact)
+    }
+    let words: Vec<str> = split_words(phrase)
+    if words.len() == 0 { return .Some(today) }
+
+    if words.len() == 1 {
+        let w: str = words[0]
+        if w == "today" { return .Some(today) }
+        if w == "tomorrow" { return .Some(add_days(today, 1)) }
+        if w == "yesterday" { return .Some(add_days(today, -1)) }
+        if parse_weekday_word(w) is .Some(target_wd) {
+            let cur_wd: i64 = weekday_of(today).to_i64()
+            let diff: i64 = (target_wd.to_i64() - cur_wd + 7) % 7
+            return .Some(add_days(today, diff))
+        }
+        return .None
+    }
+
+    if words.len() == 2 {
+        let first: str = words[0]
+        let second: str = words[1]
+        if first == "next" {
+            if second == "week" { return .Some(add_days(today, 7)) }
+            if second == "month" { return .Some(add_months(today, 1)) }
+            if second == "year" { return .Some(add_months(today, 12)) }
+            if parse_weekday_word(second) is .Some(target_wd) {
+                let cur_wd: i64 = weekday_of(today).to_i64()
+                let rem: i64 = (target_wd.to_i64() - cur_wd + 7) % 7
+                let delta: i64 = if rem == 0 { 7 } else { rem }
+                return .Some(add_days(today, delta))
+            }
+        }
+        if first == "last" {
+            if second == "week" { return .Some(add_days(today, -7)) }
+            if second == "month" { return .Some(add_months(today, -1)) }
+            if second == "year" { return .Some(add_months(today, -12)) }
+            if parse_weekday_word(second) is .Some(target_wd) {
+                let cur_wd: i64 = weekday_of(today).to_i64()
+                let rem: i64 = (cur_wd - target_wd.to_i64() + 7) % 7
+                let delta: i64 = if rem == 0 { 7 } else { rem }
+                return .Some(add_days(today, -delta))
+            }
+        }
+        return .None
+    }
+
+    if words.len() == 3 {
+        if words[0] == "in" {
+            let .Some(n) = parse_count_word(words[1]) else { return .None }
+            return apply_unit_delta(today, n, words[2])
+        }
+        if words[2] == "ago" {
+            let .Some(n) = parse_count_word(words[0]) else { return .None }
+            return apply_unit_delta(today, -n, words[1])
+        }
+    }
+
+    .None
+}
+
+pub fn daily_path_for(folder: str, date_iso: str) -> str {
+    let clean: str = folder.trim().replace("\\", "/")
+    let b: [u8] = clean
+    let a: u64 = 0
+    while a < b.len && b[a] == '/' { a += 1 }
+    let e: u64 = b.len
+    while e > a && b[e - 1] == '/' { e -= 1 }
+    if a >= e {
+        return normalize_note_path("${date_iso}.md")
+    }
+    let dir: str = clean[a..e].clone()
+    normalize_note_path("${dir}/${date_iso}.md")
+}
+
+/// Generate Markdown Oxide's relative daily-note suggestions around `today`.
+pub fn daily_suggestions(today: SimpleDate, folder: str) -> Vec<DailySuggestion> {
+    let out: Vec<DailySuggestion> = Vec.new()
+    let offsets: Vec<i64> = [0, 1, -1, 2, 3, 4, 5, 6, 7, -2, -3, -4, -5, -6, -7]
+    let i: u64 = 0
+    while i < offsets.len() {
+        let delta: i64 = offsets[i]
+        let d: SimpleDate = add_days(today, delta)
+        let iso: str = format_iso_date(d)
+        let phrase: str = if delta == 0 {
+            "today"
+        } else if delta == 1 {
+            "tomorrow"
+        } else if delta == -1 {
+            "yesterday"
+        } else if delta > 0 {
+            let wn: str = weekday_name(weekday_of(d))
+            "next ${wn}"
+        } else {
+            let wn: str = weekday_name(weekday_of(d))
+            "last ${wn}"
+        }
+        out.push(DailySuggestion {
+            phrase: phrase,
+            date: iso.clone(),
+            path: daily_path_for(folder, iso),
+        })
+        i += 1
+    }
+    out
+}

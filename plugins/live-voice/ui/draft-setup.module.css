@@ -1,0 +1,33 @@
+.setup svg {
+	color: var(--semantic-color-icon-secondary);
+	opacity: 0.7;
+}
+.choices {
+	display: grid;
+	gap: 0.5rem;
+	inline-size: min(19rem, calc(100vw - 2rem));
+	box-sizing: border-box;
+	max-block-size: min(24rem, 70dvh);
+	overflow: auto;
+	overflow-wrap: anywhere;
+	padding: 0.875rem;
+	background: var(--semantic-color-background-surface);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 0.75rem;
+}
+.choices span {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+.choices button {
+	min-block-size: 44px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 0.5rem;
+	cursor: pointer;
+}
+.choices button:hover {
+	background: color-mix(in srgb, currentColor 8%, transparent);
+}

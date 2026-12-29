@@ -1,0 +1,38 @@
+/*
+ * Theme-respecting Settings screen for howaboua.skills.
+ * Uses Elanor semantic design tokens only (no hardcoded colors).
+ */
+
+.notice {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.notice summary {
+	cursor: pointer;
+}
+
+.root {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.field {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.card {
+	padding: var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-medium);
+	border: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+
+.actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}

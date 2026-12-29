@@ -1,0 +1,1 @@
+{"name":"roam-dev","private":true,"workspaces":["plugins/*"],"chord":{"plugins":["plugins/*"]}}

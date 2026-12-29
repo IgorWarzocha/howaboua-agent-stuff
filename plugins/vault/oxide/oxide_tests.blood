@@ -1,0 +1,355 @@
+/// Unit tests for Roam Vault Oxide (frontmatter, parsing, daily dates, transclusion,
+/// space-aware resolution, diagnostics, unlinked mentions, completions, rewrites, graph, JSON ABI).
+namespace oxide_tests
+
+priv fn sample_notes() -> Vec<oxide.VaultNoteInput> {
+    [
+        oxide.VaultNoteInput {
+            id: "n1",
+            space: "bot-disca",
+            space_name: "Disca",
+            path: "index.md",
+            title: "Disca Home",
+            note_type: "index",
+            tags: ["bot", "home"],
+            aliases: ["Home Map"],
+            pinned: true,
+            content: "---\ntype: index\ntitle: Disca Home\ntags: [bot, home]\n---\n\n# Disca Home\n\nSee [[Roam Design#Architecture]] and [[Roam Design#^key-law]] and ![[Roam Design#Principles]] and [[Missing Page]] and [[Roam Design#No Such Heading]].\n\nAlso talks about Shared Brain without brackets.\n",
+        },
+        oxide.VaultNoteInput {
+            id: "n2",
+            space: "",
+            space_name: "Global",
+            path: "concepts/roam-design.md",
+            title: "Roam Design",
+            note_type: "concept",
+            tags: ["roam", "architecture"],
+            aliases: ["Shared Brain"],
+            pinned: false,
+            content: "---\ntype: concept\ntitle: Roam Design\naliases: [Shared Brain]\ntags: [roam, architecture]\n---\n\n# Roam Design\n\n## Architecture\n\nEverything lives in SQLite tables. ^key-law\n\n## Principles\n\nKeep the graph clean and linked.\n",
+        },
+        oxide.VaultNoteInput {
+            id: "n3",
+            space: "proj-other",
+            space_name: "Other Project",
+            path: "isolated.md",
+            title: "Isolated Note",
+            note_type: "project",
+            tags: ["other"],
+            aliases: [],
+            pinned: false,
+            content: "# Isolated Note\n\nMentions Roam Design casually, plus `Roam Design` in code.\n",
+        },
+    ]
+}
+
+test "path normalization and relative resolution" {
+    assert(oxide.normalize_note_path("concepts/roam") == "concepts/roam.md")
+    assert(oxide.normalize_note_path("/notes\\sub/../foo.MD") == "notes/foo.MD")
+    assert(oxide.resolve_relative_path("concepts/a.md", "../index.md#top") == "index.md")
+    assert(oxide.stem_of_path("concepts/roam-design.md") == "roam-design")
+}
+
+test "frontmatter parse" {
+    let md: str = "---\ntype: Concept\ntitle: My Note\ntags: [alpha, beta]\naliases:\n  - Alias One\n  - Alias Two\nstatus: active\n---\n\n# Heading\n\nBody text with #gamma and #ff00aa.\n"
+    let parsed: oxide.ParsedNote = oxide.parse_note("my-note.md", md)
+    assert(parsed.has_frontmatter)
+    assert(parsed.note_type == "concept")
+    assert(parsed.title == "My Note")
+    assert(parsed.aliases.len() == 2)
+    assert(parsed.tags.contains("alpha"))
+    assert(parsed.tags.contains("beta"))
+    assert(parsed.tags.contains("gamma"))
+    assert(!parsed.tags.contains("ff00aa"))
+}
+
+test "code fences and inline code skip links and tags" {
+    let md: str = "# Title\n\nReal [[GoodLink]] and #real-tag.\n\n```ts\n// [[IgnoredLink]] #ignored-tag\n# Not A Heading\n```\n\nInline `[[AlsoIgnored]] #nope` here.\n"
+    let parsed: oxide.ParsedNote = oxide.parse_note("test.md", md)
+    assert(parsed.headings.len() == 1)
+    assert(parsed.refs.len() == 1)
+    assert(parsed.refs[0].target == "GoodLink")
+    assert(parsed.tags.len() == 1)
+    assert(parsed.tags[0] == "real-tag")
+}
+
+test "natural language daily dates and leap years" {
+    // 2026-12-28 is a Monday
+    let .Some(today) = oxide.parse_iso_date("2026-12-28") else {
+        assert(false)
+        return
+    }
+    assert(oxide.weekday_of(today) == 0)
+
+    let .Some(tmr) = oxide.parse_daily_phrase(today, "tomorrow") else { assert(false); return }
+    assert(oxide.format_iso_date(tmr) == "2026-12-29")
+
+    let .Some(yest) = oxide.parse_daily_phrase(today, "yesterday") else { assert(false); return }
+    assert(oxide.format_iso_date(yest) == "2026-12-27")
+
+    let .Some(nfri) = oxide.parse_daily_phrase(today, "next friday") else { assert(false); return }
+    assert(oxide.format_iso_date(nfri) == "2027-01-01")
+
+    let .Some(lfri) = oxide.parse_daily_phrase(today, "last friday") else { assert(false); return }
+    assert(oxide.format_iso_date(lfri) == "2026-12-25")
+
+    let .Some(in3) = oxide.parse_daily_phrase(today, "in three days") else { assert(false); return }
+    assert(oxide.format_iso_date(in3) == "2026-12-31")
+
+    let .Some(ago2) = oxide.parse_daily_phrase(today, "2 weeks ago") else { assert(false); return }
+    assert(oxide.format_iso_date(ago2) == "2026-12-14")
+
+    // Leap year check: 2024-02-28 + 1 day = 2024-02-29
+    let .Some(leap_d) = oxide.parse_iso_date("2024-02-28") else { assert(false); return }
+    assert(oxide.format_iso_date(oxide.add_days(leap_d, 1)) == "2024-02-29")
+}
+
+test "transclusion extracts heading section and block anchor" {
+    let notes: Vec<oxide.VaultNoteInput> = sample_notes()
+    let n2: oxide.VaultNoteInput = notes[1]
+
+    let (ok_h, title_h, md_h) = oxide.extract_embed_slice(oxide.EmbedQuery {
+        path: n2.path.clone(),
+        content: n2.content.clone(),
+        subpath: "Principles",
+        subpath_kind: "heading",
+    })
+    assert(ok_h)
+    assert(title_h == "Roam Design > Principles")
+    assert(md_h.contains("Keep the graph clean"))
+    assert(!md_h.contains("SQLite"))
+
+    let (ok_b, title_b, md_b) = oxide.extract_embed_slice(oxide.EmbedQuery {
+        path: n2.path.clone(),
+        content: n2.content.clone(),
+        subpath: "key-law",
+        subpath_kind: "block",
+    })
+    assert(ok_b)
+    assert(title_b == "Roam Design · ^key-law")
+    assert(md_b == "Everything lives in SQLite tables.")
+}
+
+test "diagnostics catch unresolved note and missing heading" {
+    let idx: oxide.VaultIndex = oxide.VaultIndex.new()
+    idx.sync_vault(sample_notes(), [])
+    let scope: oxide.SpaceScope = oxide.SpaceScope { restrict: false, allowed: [] }
+    let diags: Vec<oxide.DiagnosticItem> = oxide.index_diagnose(idx, scope, "n1", "", false)
+    assert(diags.len() == 2)
+    let has_missing_note: bool = false
+    let has_missing_heading: bool = false
+    let i: u64 = 0
+    while i < diags.len() {
+        if diags[i].kind == "unresolved_note" { has_missing_note = true }
+        if diags[i].kind == "unresolved_heading" { has_missing_heading = true }
+        i += 1
+    }
+    assert(has_missing_note)
+    assert(has_missing_heading)
+}
+
+test "unlinked mentions find alias and plain title without matching code" {
+    let notes: Vec<oxide.VaultNoteInput> = sample_notes()
+    let idx: oxide.VaultIndex = oxide.VaultIndex.new()
+    idx.sync_vault(notes, [])
+    let scope: oxide.SpaceScope = oxide.SpaceScope { restrict: false, allowed: [] }
+    let mentions: Vec<oxide.UnlinkedMention> = oxide.index_unlinked_mentions(idx, scope, "n2")
+    assert(mentions.len() == 2)
+    assert(mentions[0].source_id == "n1")
+    assert(mentions[0].matched_text == "Shared Brain")
+    assert(mentions[1].source_id == "n3")
+    assert(mentions[1].matched_text == "Roam Design")
+
+    let (linked, next_text) = oxide.link_unlinked_mention(oxide.LinkMentionQuery {
+        content: notes[0].content.clone(),
+        line: mentions[0].line,
+        matched_text: mentions[0].matched_text.clone(),
+        target_title: "Roam Design",
+    })
+    assert(linked)
+    assert(next_text.contains("[[Roam Design|Shared Brain]]"))
+}
+
+test "completions cover headings, blocks, tags, and natural daily dates" {
+    let idx: oxide.VaultIndex = oxide.VaultIndex.new()
+    idx.sync_vault(sample_notes(), [])
+    let scope: oxide.SpaceScope = oxide.SpaceScope { restrict: false, allowed: [] }
+
+    let h_items: Vec<oxide.CompletionItem> = oxide.index_complete(
+        idx,
+        scope,
+        oxide.CompleteQuery {
+            query: "Roam Design#Princ",
+            mode: "link",
+            from_note_id: "n1",
+            source_space: "bot-disca",
+            today_iso: "2026-12-28",
+            daily_folder: "daily",
+        },
+    )
+    assert(h_items.len() >= 1)
+    assert(h_items[0].kind == "heading")
+    assert(h_items[0].insert_text == "Roam Design#Principles")
+
+    let b_items: Vec<oxide.CompletionItem> = oxide.index_complete(
+        idx,
+        scope,
+        oxide.CompleteQuery {
+            query: "Roam Design#^key",
+            mode: "link",
+            from_note_id: "n1",
+            source_space: "bot-disca",
+            today_iso: "2026-12-28",
+            daily_folder: "daily",
+        },
+    )
+    assert(b_items.len() == 1)
+    assert(b_items[0].kind == "block")
+    assert(b_items[0].insert_text == "Roam Design#^key-law")
+
+    let d_items: Vec<oxide.CompletionItem> = oxide.index_complete(
+        idx,
+        scope,
+        oxide.CompleteQuery {
+            query: "tomorrow",
+            mode: "link",
+            from_note_id: "n1",
+            source_space: "bot-disca",
+            today_iso: "2026-12-28",
+            daily_folder: "daily",
+        },
+    )
+    assert(d_items.len() >= 1)
+    assert(d_items[0].kind == "daily")
+    assert(d_items[0].insert_text == "daily/2026-12-29|2026-12-29")
+
+    let t_items: Vec<oxide.CompletionItem> = oxide.index_complete(
+        idx,
+        scope,
+        oxide.CompleteQuery {
+            query: "arch",
+            mode: "tag",
+            from_note_id: "n1",
+            source_space: "bot-disca",
+            today_iso: "2026-12-28",
+            daily_folder: "daily",
+        },
+    )
+    assert(t_items.len() == 1)
+    assert(t_items[0].label == "#architecture")
+}
+
+test "space slice graph includes connected cross-space neighbor and ghost" {
+    let idx: oxide.VaultIndex = oxide.VaultIndex.new()
+    let links: Vec<oxide.StoredLinkInput> = [
+        oxide.StoredLinkInput { source_id: "n1", target_raw: "Roam Design", target_id: "n2", target_label: "Roam Design" },
+        oxide.StoredLinkInput { source_id: "n1", target_raw: "Missing Page", target_id: "", target_label: "Missing Page" },
+    ]
+    idx.sync_vault(sample_notes(), links)
+    let scope: oxide.SpaceScope = oxide.SpaceScope { restrict: false, allowed: [] }
+    let g: oxide.GraphOut = oxide.index_build_graph(
+        idx,
+        scope,
+        oxide.GraphQuery {
+            has_space_filter: true,
+            space_filter: "bot-disca",
+            include_connected: true,
+            center_note_id: "",
+            depth: 1,
+            include_ghosts: true,
+            include_orphans: true,
+            tag_filter: "",
+            type_filter: "",
+        },
+    )
+    assert(g.stats.notes == 2)
+    assert(g.stats.ghosts == 1)
+    assert(g.stats.links == 2)
+    assert(g.edges[0].cross_space)
+}
+
+test "json abi dispatch round trip" {
+    let resp: str = oxide.dispatch("{\"op\":\"resolve_daily\",\"today\":\"2026-12-28\",\"phrase\":\"next friday\",\"folder\":\"daily\"}")
+    assert(resp.contains("\"ok\":true"))
+    assert(resp.contains("2027-01-01"))
+    assert(resp.contains("daily/2027-01-01.md"))
+}
+
+test "stateful VaultIndex supports incremental upsert, ACL isolation, rename, and search" {
+    let idx: oxide.VaultIndex = oxide.VaultIndex.new()
+    let notes: Vec<oxide.VaultNoteInput> = sample_notes()
+    let links: Vec<oxide.StoredLinkInput> = [
+        oxide.StoredLinkInput { source_id: "n1", target_raw: "Roam Design", target_id: "n2", target_label: "Roam Design" },
+    ]
+    let synced: u64 = idx.sync_vault(notes, links)
+    assert(synced == 3)
+
+    // Unrestricted vs ACL-restricted space resolution
+    let open_scope: oxide.SpaceScope = oxide.SpaceScope { restrict: false, allowed: [] }
+    let disca_only: oxide.SpaceScope = oxide.SpaceScope { restrict: true, allowed: ["bot-disca"] }
+
+    let (found_all, id_all, _) = oxide.index_resolve_target(idx, open_scope, oxide.ResolveQuery {
+        source_space: "bot-disca",
+        source_path: "disca/log.md",
+        target_raw: "Roam Design",
+        kind: "wikilink",
+    })
+    assert(found_all && id_all == "n2")
+
+    let (found_acl, _, _) = oxide.index_resolve_target(idx, disca_only, oxide.ResolveQuery {
+        source_space: "bot-disca",
+        source_path: "disca/log.md",
+        target_raw: "Roam Design",
+        kind: "wikilink",
+    })
+    assert(!found_acl)
+
+    // Pre-parsed headings & blocks completions
+    let h_items: Vec<oxide.CompletionItem> = oxide.index_complete(idx, open_scope, oxide.CompleteQuery {
+        query: "Roam Design#Princ",
+        mode: "link",
+        from_note_id: "n1",
+        source_space: "bot-disca",
+        today_iso: "2026-12-28",
+        daily_folder: "daily",
+    })
+    assert(h_items.len() >= 1 && h_items[0].kind == "heading")
+
+    // Single-note diagnostics match expected unresolved note + heading
+    let diags: Vec<oxide.DiagnosticItem> = oxide.index_diagnose(idx, open_scope, "n1", "", false)
+    assert(diags.len() == 2)
+
+    // Incremental upsert updates search & completions immediately
+    let _slot = idx.upsert_note(oxide.VaultNoteInput {
+        id: "n4",
+        space: "",
+        space_name: "Global",
+        path: "guides/blood-oxide.md",
+        title: "Blood Oxide Engine",
+        note_type: "guide",
+        tags: ["blood", "wasm"],
+        aliases: ["Oxide WASM"],
+        pinned: true,
+        content: "# Blood Oxide Engine\nFast stateful indexing in linear memory.\n",
+    })
+    let hits: Vec<oxide.IndexSearchHit> = oxide.index_search(idx, open_scope, oxide.SearchQuery {
+        query: "linear memory",
+        has_space_filter: false,
+        space_filter: "",
+        include_connected: true,
+        tag_filter: "blood",
+        type_filter: "",
+        limit: 10,
+    })
+    assert(hits.len() == 1 && hits[0].note_id == "n4")
+
+    // Remove note clears it from lookups
+    assert(idx.remove_note("n4"))
+    let (found_after, _, _) = oxide.index_resolve_target(idx, open_scope, oxide.ResolveQuery {
+        source_space: "",
+        source_path: "",
+        target_raw: "Blood Oxide Engine",
+        kind: "wikilink",
+    })
+    assert(!found_after)
+}
