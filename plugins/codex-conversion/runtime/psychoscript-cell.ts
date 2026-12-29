@@ -63,10 +63,18 @@ export function cellResult(
 		options.maxTokens ?? cell.maxTokens,
 		[notice, error ?? ""].filter(Boolean),
 	);
+	// Only plain, short output that fits intact under Durable's backstop.
+	const printed =
+		output.length === 1 &&
+		output[0]?.type === "text" &&
+		output[0].text === text &&
+		text.length <= 4096
+			? text
+			: "";
 	return {
 		output,
 		details: {
-			...cell.tools.activity.take(cell.id, !finished, notebook),
+			...cell.tools.activity.take(cell.id, !finished, notebook, printed),
 			...(notice ? { notice } : {}),
 			...(codexAudio ? { codexAudio } : {}),
 		},

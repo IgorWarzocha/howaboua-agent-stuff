@@ -11,8 +11,40 @@ import {
 const SEND = "pi__agent_to_agent__messages__send";
 const LIST = "pi__agent_to_agent__messages__list";
 
-/** Only addresses already shown in this chat. A cell's success doesn't identify
- * its recipients: never recover them from code or expanded nested arguments. */
+// Native Code Mode shows a 200-character JSON preview. If cut, trust only
+// a complete leading session field, never text inside the message.
+function previewSession(args: string): unknown {
+	if (args.endsWith("..."))
+		return /^\{"session":"([a-zA-Z0-9_-]{1,64})",/.exec(args)?.[1];
+	try {
+		return JSON.parse(args)?.session;
+	} catch {
+		return undefined;
+	}
+}
+
+// A later script failure doesn't undo an accepted nested send.
+function* cellRecipients(tool: string, details: unknown) {
+	if (
+		!details ||
+		typeof details !== "object" ||
+		!("calls" in details) ||
+		!Array.isArray(details.calls)
+	)
+		return;
+	for (const call of details.calls) {
+		if (call?.name !== SEND) continue;
+		if (tool === "codemode") {
+			if (call.status !== "ok" || typeof call.args !== "string") continue;
+			const session = previewSession(call.args);
+			if (typeof session === "string") yield session;
+		} else if (call.failed === false && typeof call.sentTo === "string")
+			yield call.sentTo;
+	}
+}
+
+/** Only addresses already shown in this chat. Never recover recipients from
+ * cell code or expanded nested arguments. */
 export async function previousContacts(
 	tx: Tx,
 	conversationId: ConversationId,
@@ -63,12 +95,19 @@ export async function previousContacts(
 			}
 		} else if (
 			entry.kind === ToolResultEntry.kind &&
-			message?.role === "toolResult" &&
-			message.toolName === SEND &&
-			!message.isError
+			message?.role === "toolResult"
 		) {
-			const session = sends.get(message.toolCallId);
-			if (session) remember(session);
+			if (message.toolName === SEND && !message.isError) {
+				const session = sends.get(message.toolCallId);
+				if (session) remember(session);
+			} else if (
+				message.toolName === "exec" ||
+				message.toolName === "wait" ||
+				message.toolName === "codemode"
+			) {
+				for (const session of cellRecipients(message.toolName, message.details))
+					remember(session);
+			}
 		}
 	}
 	if (!contacts.size) return [];

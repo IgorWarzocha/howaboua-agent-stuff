@@ -115,6 +115,19 @@ export class ExecutionMetadata {
 			call["durationMs"] = Math.round(performance.now() - started);
 			call["failed"] = failed;
 			if (subject) call["subject"] = subject;
+			// The broker receipt confirms this send, independently of the cell's
+			// eventual outcome. Check visibility at take(), after output clipping.
+			if (
+				name === "pi__agent_to_agent__messages__send" &&
+				!failed &&
+				result &&
+				typeof result === "object" &&
+				"as" in result &&
+				(result.as === "message" || result.as === "reply") &&
+				typeof input["session"] === "string" &&
+				/^[a-zA-Z0-9_-]{1,64}$/.test(input["session"])
+			)
+				call["sentTo"] = input["session"];
 			if (name !== "exec_command" && name !== "write_stdin") return;
 			if (name === "write_stdin") {
 				if (typeof input["session_id"] === "number")
@@ -146,7 +159,23 @@ export class ExecutionMetadata {
 		};
 	}
 
-	take(cellId: string, yielded: boolean, notebook?: string): JsonObject {
+	take(
+		cellId: string,
+		yielded: boolean,
+		notebook?: string,
+		printed = "",
+	): JsonObject {
+		// Transcript readers see details too. A computed address must already
+		// be visible, either quoted in the cell or printed on its own line.
+		for (const call of this.#calls) {
+			const peer = call["sentTo"];
+			if (
+				typeof peer === "string" &&
+				!this.#visible(peer) &&
+				!printed.split("\n").includes(peer)
+			)
+				delete call["sentTo"];
+		}
 		const details: JsonObject = {
 			cellId,
 			yielded,
