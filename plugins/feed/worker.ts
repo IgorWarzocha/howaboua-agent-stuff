@@ -58,7 +58,7 @@ function trimToBudget(text: string, budget: Budget, postId: string) {
 	}
 	const cut =
 		kept.length < lines.length
-			? `${lines.length - kept.length} more lines; ${FEED_TOOL}({ action: "thread", post_id: "${postId}" }) gives the full thread`
+			? `${lines.length - kept.length} more lines; for the full thread, use Feed with {"action":"thread","post_id":"${postId}"}`
 			: undefined;
 	return { text: kept.join("\n"), cut };
 }
@@ -123,7 +123,7 @@ export default defineFacet((host, self) => {
 				);
 				if (firstImage) {
 					summary.push(
-						`Inspect attached images with ${FEED_TOOL}({ action: "read_media", media_id: "${firstImage.id}", post_id: "${res.post.id}" }) and pass the result to image(...).`,
+						`To inspect the attached image, use Feed with {"action":"read_media","media_id":"${firstImage.id}","post_id":"${res.post.id}"}. If available, pass image results to image(...).`,
 					);
 				}
 				if (res.parents.length || res.replies.length) {

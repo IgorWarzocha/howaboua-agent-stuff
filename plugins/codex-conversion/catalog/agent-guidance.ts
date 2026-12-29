@@ -3,6 +3,8 @@ import { arr, lit, obj, opt, str } from "@earendil-works/pi-roam/v1";
 
 type Native = Agent["callable"][number];
 
+export const askToolName = "howaboua__ask__settings__ask";
+
 export const REPORTS =
 	"Subagent reports arrive automatically, even mid-turn. Never poll.";
 
@@ -15,6 +17,26 @@ function without(tool: Native, ...ignored: string[]) {
 }
 
 export function agentGuidance(tool: Native): Native {
+	// Stock Roam describes native Code Mode's read(). PCC cells have no such
+	// binding. A media preview may be text only, or carry a data URL instead.
+	if (
+		tool.name === "pi__model_tools__tools__classify" ||
+		tool.name === "pi__model_tools__tools__generate_images"
+	) {
+		const description = tool.description.replace(
+			tool.name.endsWith("__classify")
+				? "`tools.read()` gives a picture's, `generate_images` its images'"
+				: "`tools.read()` gives a picture's",
+			'{type:"image",mimeType,data} with raw base64 data, not a URL',
+		);
+		if (description === tool.description) return tool;
+		return {
+			...tool,
+			description:
+				description +
+				' If a media result has an image_url data URL: `const [header,data]=image_url.split(","); const block={type:"image",mimeType:header.slice(5,-7),data}`. Never print data.',
+		};
+	}
 	if (tool.name === "pi__agent_to_agent__messages__send")
 		return {
 			...tool,

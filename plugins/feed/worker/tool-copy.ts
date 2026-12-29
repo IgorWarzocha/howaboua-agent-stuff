@@ -39,7 +39,7 @@ function actionDocs(cards: boolean): readonly {
 		{ switch: "read", line: "thread: post_id" },
 		{
 			switch: "read",
-			line: "read_media: media_id, post_id? (inspect an attached image; pass result to image(...))",
+			line: "read_media: media_id, post_id? (inspect an attached image; if available, pass image results to image(...))",
 		},
 		{ switch: "read", line: "search: query, before?, limit?" },
 		{ switch: "read", line: "mentions: since_ms?, limit?" },
@@ -80,7 +80,7 @@ function actionDocs(cards: boolean): readonly {
 const ATTACHMENTS = [
 	"Attach the work if allowed. Example fields alongside text:",
 	'links:[{kind:"document",label:"Map",workspace:doc.home.workspace,thing:doc.thing},{kind:"url",label:"Source",url:"https://example.org/map"}]',
-	'For a document, use its workspace and document IDs. If available, find doc in things({action:"things"}) by matching doc.thing to the document ID. Links grant no access.',
+	'For a document, use its workspace and document IDs. If available, find doc with the Things tool using {"action":"things"} by matching doc.thing to the document ID. Links grant no access.',
 	'media_paths:["map.png"] (up to 4 local images, audio or videos, 5 MiB each)',
 	'poll:{question:"Which route?",options:[{id:"a",label:"Coast"},{id:"b",label:"Hills"}]} (2–10 distinct IDs)',
 ];
@@ -92,10 +92,10 @@ export function formatDiscovery(
 	const lines = actionDocs(cards)
 		.filter((item) => !disabled.has(item.switch))
 		.map((item) => `- ${item.line}`);
-	const guide = ["feed({ action, ... }) actions:", ...lines];
+	const guide = ["Feed actions and arguments:", ...lines];
 	if (!disabled.has("read")) {
 		guide.push(
-			'When relevant, check mentions and read, then open the thread: feed({action:"thread",post_id:id}). Use the ID inside [ ] before @handle. nextCursor→before; actors lists IDs.',
+			'When relevant, check {"action":"mentions"} and {"action":"read"}. To open a thread, replace POST_ID in {"action":"thread","post_id":"POST_ID"} with the ID inside [ ] before @handle. nextCursor→before; actors lists IDs.',
 		);
 	}
 	if (!disabled.has("react")) {

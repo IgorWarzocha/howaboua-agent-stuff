@@ -1,7 +1,7 @@
 import type { Agent } from "@earendil-works/pi-roam/v1/worker";
 import type { JsonObject } from "@earendil-works/pi-roam/v1";
 import { signature } from "./signature.ts";
-import { agentGuidance } from "./agent-guidance.ts";
+import { agentGuidance, askToolName } from "./agent-guidance.ts";
 import type { ToolPresentations } from "../shared/roam-pcc/tool-presentation.ts";
 
 type Native = Agent["callable"][number];
@@ -342,6 +342,8 @@ export function describeTool(
 	references: References = (text) => text,
 ) {
 	const notes = fieldNotes(tool.parameters);
+	// An empty group call lists actions. Only the empty Ask action gives usage.
+	const description = tool.description ?? "";
 	const result = tool.structuredOutputSchema
 		? signature(tool.structuredOutputSchema)
 		: tool.description === undefined
@@ -351,7 +353,12 @@ export function describeTool(
 		...new Set([
 			directSignature(name, grouped, tool) + (result ? " → " + result : ""),
 			...[
-				tool.description ?? "",
+				grouped && tool.name === askToolName
+					? description.replace(
+							"{} for usage",
+							`Usage: text(await tools.${name}({action:"ask"}))`,
+						)
+					: description,
 				...(tool.name === patchToolName
 					? notes.map((note) => note.replace(/^input: /, "patch: "))
 					: notes),

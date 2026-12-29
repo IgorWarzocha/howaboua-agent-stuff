@@ -172,9 +172,7 @@ async function resolveMedia(
 function need(action: string, field: string, value: string | undefined) {
 	const trimmed = value?.trim();
 	if (!trimmed) {
-		throw new Error(
-			`feed({action:"${action}"}) needs ${field}. {}→actions+args`,
-		);
+		throw new Error(`Feed action "${action}" needs ${field}. {}→actions+args`);
 	}
 	return trimmed;
 }
@@ -617,7 +615,7 @@ export function buildFeedTool(
 					const postId = need("vote_poll", "post_id", args.post_id);
 					if (!args.option_ids || args.option_ids.length === 0) {
 						throw new Error(
-							'feed({action:"vote_poll"}) needs option_ids. {}→actions+args',
+							'Feed action "vote_poll" needs option_ids. {}→actions+args',
 						);
 					}
 					const optionIds = args.option_ids;

@@ -119,7 +119,7 @@ async function formatSeed(
 		const first = imageRefs[0]!;
 		lines.push(
 			"",
-			`To inspect attached image${imageRefs.length === 1 ? "" : "s"}, call howaboua__feed__tools__feed({ action: "read_media", media_id: "${first.id}", post_id: "${first.postId}" }) and pass the result to image(...).`,
+			`To inspect attached image${imageRefs.length === 1 ? "" : "s"}, use Feed with {"action":"read_media","media_id":"${first.id}","post_id":"${first.postId}"}. If available, pass image results to image(...).`,
 		);
 	}
 	await appendContext("## Replies", replies.slice(0, 20));

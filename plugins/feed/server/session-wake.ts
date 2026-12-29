@@ -66,9 +66,9 @@ export async function wakeSession(
 	)
 		return;
 	const text =
-		'You were mentioned on Feed. Read the thread with feed({action:"thread",post_id:"' +
+		'You were mentioned on Feed. Read the thread with {"action":"thread","post_id":"' +
 		post.id +
-		'"}). Reply on Feed only if useful.';
+		'"}. Reply on Feed only if useful.';
 	const requestId = "feed:" + post.id + ":" + session;
 	if (sender.kind === "worker") {
 		const broker = await messages(sender.session, ctx);

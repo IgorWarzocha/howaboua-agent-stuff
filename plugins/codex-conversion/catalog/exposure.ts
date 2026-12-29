@@ -1,7 +1,7 @@
 import type { Agent } from "@earendil-works/pi-roam/v1/worker";
 import type { CatalogueRow, ToolExposure } from "../contract.ts";
 import { PSYCHOSCRIPT_ENVIRONMENT } from "../shared/execution-copy.ts";
-import { REPORTS } from "./agent-guidance.ts";
+import { askToolName, REPORTS } from "./agent-guidance.ts";
 import {
 	cellReferences,
 	directSignature,
@@ -193,6 +193,7 @@ export function discovery(
 	const send = references("pi__subagents__tools__send");
 	const peer = references("pi__agent_to_agent__messages__send");
 	const workspaces = references("pi__things__workspace__workspaces", "");
+	const ask = references(askToolName, "");
 	const prompt = [
 		PSYCHOSCRIPT_ENVIRONMENT,
 		"exec: await tools.NAME(args); text(value)→output. Direct signatures:",
@@ -210,6 +211,7 @@ export function discovery(
 		send && send + " steers the next step.",
 		(spawn || send) && REPORTS,
 		peer && peer + " steers across sessions; no report.",
+		ask && "Inbox usage→text(await " + ask + ")",
 		"Call known signatures directly. Names: text(api()). Search ALL_TOOLS by name or description. Deferred: text(api(name)); tools marked ({})→await tools.NAME({}) for actions+args. Unfamiliar group→text(api(group)) first, then text(api(group,listedAction))",
 		workspaces &&
 			"Workspace kind→copy kind from await " + workspaces + " before filtering",
