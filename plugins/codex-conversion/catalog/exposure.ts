@@ -265,6 +265,8 @@ export function discovery(
 		(spawn || send) && REPORTS,
 		peer && peer + " steers across sessions; no report.",
 		ask && "Inbox usage→text(await " + ask + ")",
+		(groups.length || deferred.length) &&
+			"MUST NOT guess actions or arg names/shapes.",
 		"Call known signatures directly. Names: text(api()). Search ALL_TOOLS by name or description. Deferred: text(api(name)); tools marked ({})→await tools.NAME({}) for actions+args. Unfamiliar group→text(api(group)) first, then text(api(group,listedAction))",
 		workspaces &&
 			"Workspace kind→copy kind from await " + workspaces + " before filtering",
