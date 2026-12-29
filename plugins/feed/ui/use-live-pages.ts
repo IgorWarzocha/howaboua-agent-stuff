@@ -61,7 +61,7 @@ async function refreshWindow<T extends Row>(
 
 export function useLivePages<T extends Row>(
 	read: ReadPage<T>,
-	unreadCount?: number,
+	refreshVersion?: number,
 ) {
 	const { apiHeld } = useFeed();
 	const revision = useFeedRevision();
@@ -102,7 +102,7 @@ export function useLivePages<T extends Row>(
 
 	useEffect(() => {
 		void fetchPage(false);
-	}, [fetchPage, revision, unreadCount]);
+	}, [fetchPage, revision, refreshVersion]);
 
 	return { page, pending, error, loadMore: () => fetchPage(true) };
 }

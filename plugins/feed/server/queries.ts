@@ -1,6 +1,7 @@
 // Read queries: timeline, thread, search, mentions, notifications, bookmarks, mutes, media.
 import {
 	and,
+	type EpochMs,
 	epochNow,
 	epochOf,
 	eq,
@@ -569,7 +570,7 @@ export async function queryBookmarks(
 	const batchSize = Math.max(limit * 2, 50);
 	let cur = decodeCursor(args.before);
 	const access = new AccessChecker(caller, env.runtime(), ctx);
-	const visible: { createdAt: number; id: string; post: PostRow }[] = [];
+	const visible: { createdAt: EpochMs; id: string; post: PostRow }[] = [];
 
 	while (visible.length <= limit) {
 		const batch = await env.tx(async (tx) => {
@@ -589,7 +590,7 @@ export async function queryBookmarks(
 			}
 			const { items } = await tx.page(env.tables.bookmarks, q, batchSize);
 			const loaded: {
-				createdAt: number;
+				createdAt: EpochMs;
 				id: string;
 				post: PostRow | undefined;
 			}[] = [];
@@ -628,14 +629,20 @@ export async function queryBookmarks(
 	const hasMore = visible.length > limit;
 	const page = hasMore ? visible.slice(0, limit) : visible;
 	const last = page[page.length - 1];
+	const posts = await hydratePosts(
+		env,
+		page.map((row) => row.post),
+		viewerId,
+		access,
+		ctx,
+	);
 	return {
-		posts: await hydratePosts(
-			env,
-			page.map((row) => row.post),
-			viewerId,
-			access,
-			ctx,
-		),
+		// Pagination follows the bookmark's timestamp, not the post's publication date.
+		items: page.map(({ id, createdAt }, index) => ({
+			id,
+			createdAt,
+			post: posts[index]!,
+		})),
 		nextCursor: hasMore && last ? encodeCursor(last.createdAt, last.id) : null,
 	};
 }

@@ -360,6 +360,15 @@ export const TimelinePage = obj({
 });
 export type TimelinePage = Static<typeof TimelinePage>;
 
+export const Bookmark = obj({ id: str(), createdAt: EpochMs, post: Post });
+export type Bookmark = Static<typeof Bookmark>;
+
+export const BookmarkPage = obj({
+	items: arr(Bookmark),
+	nextCursor: nullable(str()),
+});
+export type BookmarkPage = Static<typeof BookmarkPage>;
+
 export const ComposeInput = obj({
 	text: str({ max: MAX_POST_TEXT }),
 	workspace: opt(nullable(WorkspaceId)),
@@ -394,7 +403,7 @@ export const UploadMediaInput = obj({
 export type UploadMediaInput = Static<typeof UploadMediaInput>;
 
 export const FeedApi = feedPlugin.remote("api", {
-	version: 5,
+	version: 6,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId, name: str() }),
@@ -454,10 +463,7 @@ export const FeedApi = feedPlugin.remote("api", {
 				before: opt(str()),
 				limit: opt(int({ min: 1, max: MAX_PAGE_LIMIT })),
 			}),
-			obj({
-				posts: arr(Post),
-				nextCursor: nullable(str()),
-			}),
+			BookmarkPage,
 		),
 		actors: method(
 			obj({

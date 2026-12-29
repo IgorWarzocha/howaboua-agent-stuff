@@ -1,11 +1,8 @@
 import { Button } from "@earendil-works/elanor-react";
-import {
-	ErrorLine,
-	useAction,
-	useMessages,
-} from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useEffect, useState } from "react";
-import type { Post } from "../contract.ts";
+import { ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useCallback } from "react";
+import type { Bookmark } from "../contract.ts";
+import { type ReadPage, useLivePages } from "./use-live-pages.ts";
 import { useFeed } from "./context.tsx";
 import { webMessages } from "./messages.ts";
 import { EmbeddedNavActions } from "./nav.tsx";
@@ -16,43 +13,12 @@ import { messages } from "../messages.ts";
 export function BookmarksView() {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
-	const { api, apiHeld, feedVersion } = useFeed();
-	const {
-		overlap: loadOverlap,
-		pending: loadPending,
-		error: loadError,
-	} = useAction(apiHeld);
-
-	const [posts, setPosts] = useState<Post[]>([]);
-	const [nextCursor, setNextCursor] = useState<string | null>(null);
-	const [loaded, setLoaded] = useState(false);
-
-	const fetchPage = useCallback(
-		async (cursor: string | null) => {
-			const res = await loadOverlap((ctx) =>
-				api.bookmarks({ ...(cursor ? { before: cursor } : {}) }, ctx),
-			);
-			if (res.kind !== "done") return;
-			setPosts((prev) =>
-				cursor
-					? [
-							...prev,
-							...res.value.posts.filter(
-								(p) => !prev.some((existing) => existing.id === p.id),
-							),
-						]
-					: res.value.posts,
-			);
-			setNextCursor(res.value.nextCursor);
-			setLoaded(true);
-		},
-		[api, loadOverlap],
+	const { api, feedVersion } = useFeed();
+	const read = useCallback<ReadPage<Bookmark>>(
+		(args, ctx) => api.bookmarks(args, ctx),
+		[api],
 	);
-
-	useEffect(() => {
-		void fetchPage(null);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [feedVersion]);
+	const { page, pending, error, loadMore } = useLivePages(read, feedVersion);
 
 	return (
 		<div className={styles["view"]}>
@@ -63,36 +29,30 @@ export function BookmarksView() {
 				</div>
 			</header>
 
-			{loadError ? (
+			{error ? (
 				<div className={styles["stateBox"]}>
-					<ErrorLine text={loadError} />
+					<ErrorLine text={error} />
 				</div>
 			) : null}
 
-			{!loaded && loadPending ? (
+			{!page && pending ? (
 				<div className={styles["stateBox"]}>{t("loading")}</div>
-			) : posts.length === 0 ? (
+			) : !page?.items.length ? (
 				<div className={styles["stateBox"]}>{t("noBookmarks")}</div>
 			) : (
 				<div>
-					{posts.map((post) => (
-						<PostCard
-							key={post.id}
-							onDeleted={(id) =>
-								setPosts((prev) => prev.filter((item) => item.id !== id))
-							}
-							post={post}
-						/>
+					{page.items.map(({ post }) => (
+						<PostCard key={post.id} post={post} />
 					))}
 				</div>
 			)}
 
-			{nextCursor ? (
+			{page?.nextCursor ? (
 				<div className={styles["loadMoreBox"]}>
 					<Button
-						disabled={loadPending}
+						disabled={pending}
 						hierarchy="secondary"
-						onClick={() => void fetchPage(nextCursor)}
+						onClick={() => void loadMore()}
 					>
 						{t("loadMore")}
 					</Button>

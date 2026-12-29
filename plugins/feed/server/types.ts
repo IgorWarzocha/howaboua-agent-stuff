@@ -13,6 +13,7 @@ import type {
 import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type {
 	Actor,
+	BookmarkPage,
 	ComposeInput,
 	LinkAttachment,
 	MarkNotificationsRead,
@@ -240,7 +241,7 @@ export interface FeedService {
 		viewerId: string,
 		args: { before?: string; limit?: number },
 		ctx: RoamContext,
-	): Promise<{ posts: Post[]; nextCursor: string | null }>;
+	): Promise<BookmarkPage>;
 	actors(
 		caller: FeedCaller | null,
 		viewerId: string,
