@@ -19,7 +19,7 @@ import {
 	type ViewRoute,
 	type WorkspaceViewProps,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { VaultApi, VaultKind } from "../contract.ts";
 import { messages } from "../messages.ts";
 import {
@@ -55,7 +55,27 @@ function VaultStage({ route }: { readonly route: VaultRoute }) {
 function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 	const { t } = useMessages(messages);
 	const { go, openTodayDaily, openQuickSwitcher } = useVault();
-	const [explorerOpen, setExplorerOpen] = useState(true);
+	const shell = useRef<HTMLDivElement>(null);
+	const [narrow, setNarrow] = useState(false);
+	const [sidebarOpen, setSidebarOpen] = useState(true);
+	const routeKey = route.kind === "note" ? `note:${route.noteId}` : route.kind;
+	const [drawerRoute, setDrawerRoute] = useState<string | null>(null);
+	const drawerOpen = drawerRoute !== null;
+	if (drawerOpen && (!narrow || drawerRoute !== routeKey)) {
+		setDrawerRoute(null);
+	}
+	const explorerOpen = narrow ? drawerOpen : sidebarOpen;
+
+	useLayoutEffect(() => {
+		const el = shell.current;
+		if (!el) return;
+		// The workspace pane can be much narrower than the browser.
+		const measure = () => setNarrow(el.clientWidth < 640);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, []);
 
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
@@ -72,14 +92,22 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 	}, [openQuickSwitcher]);
 
 	return (
-		<div className={styles["vaultShell"]}>
+		<div
+			className={styles["vaultShell"]}
+			ref={shell}
+			data-drawer={narrow && drawerOpen ? "true" : undefined}
+		>
 			<nav aria-label="Vault navigation" className={styles["ribbon"]}>
 				<button
 					aria-label={t("explorer")}
 					aria-pressed={explorerOpen}
 					className={styles["ribbonBtn"]}
 					data-active={explorerOpen ? "true" : undefined}
-					onClick={() => setExplorerOpen((v) => !v)}
+					onClick={() =>
+						narrow
+							? setDrawerRoute(drawerOpen ? null : routeKey)
+							: setSidebarOpen(!sidebarOpen)
+					}
 					title={t("explorer")}
 					type="button"
 				>
@@ -89,7 +117,10 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 					aria-label={t("graph")}
 					className={styles["ribbonBtn"]}
 					data-active={route.kind === "graph" ? "true" : undefined}
-					onClick={() => go({ kind: "graph" })}
+					onClick={() => {
+						setDrawerRoute(null);
+						go({ kind: "graph" });
+					}}
 					title={t("graph")}
 					type="button"
 				>
@@ -115,7 +146,9 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 				</button>
 			</nav>
 
-			{explorerOpen ? <VaultExplorer /> : null}
+			{explorerOpen ? (
+				<VaultExplorer onPicked={() => setDrawerRoute(null)} />
+			) : null}
 
 			<main className={styles["vaultStage"]}>
 				<VaultStage route={route} />
