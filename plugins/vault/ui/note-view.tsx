@@ -57,7 +57,6 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 	const [note, setNote] = useState<NoteDetail | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
-	const [reloadSeq, setReloadSeq] = useState(0);
 	const [inspectorOpen, setInspectorOpen] = useState(true);
 	const [localDepth, setLocalDepth] = useState<1 | 2>(1);
 	const [propsOpen, setPropsOpen] = useState(true);
@@ -86,12 +85,7 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [api, noteId, overlap, reloadSeq, revision]);
-
-	const reloadNote = useCallback(() => {
-		refreshOverview();
-		setReloadSeq((n) => n + 1);
-	}, [refreshOverview]);
+	}, [api, noteId, overlap, revision]);
 
 	const scrollToAnchor = useCallback((anchor: string) => {
 		const container = docStageRef.current;
@@ -147,7 +141,7 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [api, noteId, overlap, reloadSeq, revision]);
+	}, [api, noteId, overlap, revision]);
 
 	const handleTogglePin = () => {
 		if (!note) return;
@@ -179,7 +173,7 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 							!(m.sourceId === mention.sourceId && m.line === mention.line),
 					),
 				);
-				reloadNote();
+				refreshOverview();
 			}
 		});
 	};
@@ -189,7 +183,7 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 		markdown: note?.content ?? "",
 		outgoing: note?.outgoing ?? EMPTY_OUTGOING,
 		noteId,
-		onExitEdit: reloadNote,
+		onExitEdit: refreshOverview,
 	});
 
 	const hasNote = Boolean(note);
@@ -336,7 +330,7 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 						<button
 							aria-label={t("refresh")}
 							className={styles["iconBtn"]}
-							onClick={reloadNote}
+							onClick={refreshOverview}
 							title={t("refresh")}
 							type="button"
 						>

@@ -25,7 +25,7 @@ export type NewNoteRequest = {
 
 export interface VaultContextValue {
 	readonly api: VaultApiHeld;
-	readonly revision: number;
+	readonly revision: string;
 	readonly route: VaultRoute;
 	readonly go: (next: VaultRoute) => void;
 	readonly replace: (next: VaultRoute) => void;
@@ -98,6 +98,7 @@ export function VaultProvider({
 	const [loadingOverview, setLoadingOverview] = useState(true);
 	const [overviewError, setOverviewError] = useState<string | null>(null);
 	const [manualRefresh, setManualRefresh] = useState(0);
+	const [completedRefresh, setCompletedRefresh] = useState(0);
 	const lastRefreshRef = useRef(0);
 	const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
 
@@ -108,7 +109,6 @@ export function VaultProvider({
 	useEffect(() => {
 		let cancelled = false;
 		const forceRefresh = manualRefresh !== lastRefreshRef.current;
-		lastRefreshRef.current = manualRefresh;
 		void overlap(async (ctx) => {
 			try {
 				const res = await apiHeld.plain.overview(
@@ -120,6 +120,12 @@ export function VaultProvider({
 					ctx,
 				);
 				if (cancelled) return;
+				// Native Document edits don't bump the Vault revision. Invalidate
+				// detail reads only after discovery has replaced the cached snapshot.
+				if (forceRefresh) {
+					lastRefreshRef.current = manualRefresh;
+					setCompletedRefresh(manualRefresh);
+				}
 				setOverview(res);
 				setOverviewError(null);
 				setLoadingOverview(false);
@@ -230,7 +236,7 @@ export function VaultProvider({
 	const value = useMemo<VaultContextValue>(
 		() => ({
 			api: apiHeld,
-			revision,
+			revision: `${revision}:${completedRefresh}`,
 			route,
 			go,
 			replace,
@@ -259,6 +265,7 @@ export function VaultProvider({
 		}),
 		[
 			apiHeld,
+			completedRefresh,
 			consumePendingAnchor,
 			dailyFolder,
 			defaultWriteSpace,
