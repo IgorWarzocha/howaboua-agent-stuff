@@ -11,14 +11,11 @@ import {
 	type Post,
 } from "../contract.ts";
 import { RESERVED_MENTION_GROUP_HANDLES } from "../mention-groups.ts";
+import { extractMentionHandles } from "../mention-text.ts";
 import { ActorAvatar } from "./avatar.tsx";
 import composerStyles from "./composer.module.css";
 import { useFeed } from "./context.tsx";
-import {
-	extractMentionHandles,
-	findMentionQuery,
-	MentionTextarea,
-} from "./mention-textarea.tsx";
+import { findMentionQuery, MentionTextarea } from "./mention-textarea.tsx";
 import { webMessages } from "./messages.ts";
 import styles from "./post.module.css";
 

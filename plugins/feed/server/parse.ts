@@ -1,8 +1,8 @@
 // Pure parsing helpers for @mentions, #tags, handles, and excerpts.
+import { extractMentionHandles } from "../mention-text.ts";
 
 const CODE_BLOCK_RE = /```[\s\S]*?```|~~~[\s\S]*?~~~/g;
 const INLINE_CODE_RE = /`[^`\n]+`/g;
-const MENTION_RE = /(^|[^a-zA-Z0-9._-])@([a-zA-Z0-9._-]{1,32})\b/g;
 const TAG_RE = /(^|[^a-zA-Z0-9_&#])#([a-zA-Z0-9][a-zA-Z0-9_-]{0,48})\b/g;
 
 function stripCode(text: string): string {
@@ -10,13 +10,7 @@ function stripCode(text: string): string {
 }
 
 export function extractMentions(text: string): string[] {
-	const cleaned = stripCode(text);
-	const seen = new Set<string>();
-	for (const match of cleaned.matchAll(MENTION_RE)) {
-		const handle = match[2]?.toLowerCase().replace(/[._-]+$/, "");
-		if (handle) seen.add(handle);
-	}
-	return [...seen];
+	return [...extractMentionHandles(text)];
 }
 
 export function extractTags(text: string): string[] {

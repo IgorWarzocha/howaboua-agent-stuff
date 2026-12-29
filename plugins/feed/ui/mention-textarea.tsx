@@ -6,10 +6,8 @@ import {
 	type RefObject,
 	useMemo,
 } from "react";
+import { CODE_LINK_OR_URL_RE, MENTION_TOKEN_RE } from "../mention-text.ts";
 import styles from "./composer.module.css";
-
-const CODE_SEGMENT_RE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/g;
-const MENTION_TOKEN_RE = /(?<=^|[^a-zA-Z0-9._-])@([a-zA-Z0-9._-]{1,32})/g;
 
 export function findMentionQuery(
 	text: string,
@@ -23,20 +21,6 @@ export function findMentionQuery(
 	if (!match) return null;
 	const query = match[2] ?? "";
 	return { start: before.length - query.length - 1, query };
-}
-
-export function extractMentionHandles(text: string): Set<string> {
-	const handles = new Set<string>();
-	if (!text.includes("@")) return handles;
-	const parts = text.split(CODE_SEGMENT_RE);
-	for (let i = 0; i < parts.length; i += 2) {
-		const part = parts[i] ?? "";
-		for (const match of part.matchAll(MENTION_TOKEN_RE)) {
-			const handle = (match[1] ?? "").toLowerCase().replace(/[._-]+$/, "");
-			if (handle) handles.add(handle);
-		}
-	}
-	return handles;
 }
 
 type TextSegment = {
@@ -65,7 +49,7 @@ function segmentComposerMentions(
 		segments.push({ text: chunk, isMention });
 	};
 
-	const parts = text.split(CODE_SEGMENT_RE);
+	const parts = text.split(CODE_LINK_OR_URL_RE);
 	for (let i = 0; i < parts.length; i += 1) {
 		const part = parts[i] ?? "";
 		if (!part) continue;

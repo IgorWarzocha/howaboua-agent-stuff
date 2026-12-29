@@ -37,6 +37,7 @@ import {
 	type Post,
 } from "../contract.ts";
 import { RESERVED_MENTION_GROUP_HANDLES } from "../mention-groups.ts";
+import { extractMentionHandles } from "../mention-text.ts";
 import { messages } from "../messages.ts";
 import {
 	DraftDictation,
@@ -47,11 +48,7 @@ import { useFeed } from "./context.tsx";
 import { readFileAsBase64 } from "./format.ts";
 import { PollIcon } from "./icons.tsx";
 import { LinkPreviewCard } from "./link-preview.tsx";
-import {
-	extractMentionHandles,
-	findMentionQuery,
-	MentionTextarea,
-} from "./mention-textarea.tsx";
+import { findMentionQuery, MentionTextarea } from "./mention-textarea.tsx";
 import { webMessages } from "./messages.ts";
 import { formatScheduleLabel, ScheduleSheet } from "./schedule-sheet.tsx";
 import styles from "./composer.module.css";
