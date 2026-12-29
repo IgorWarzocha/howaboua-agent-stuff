@@ -127,8 +127,8 @@ export function VaultProvider({
 					ctx,
 				);
 				if (cancelled) return;
-				// Native Document edits don't bump the Vault revision. Invalidate
-				// detail reads only after discovery has replaced the cached snapshot.
+				// An explicit refresh can finish before a batched native change event.
+				// Refetch details only once the replacement snapshot is ready.
 				if (forceRefresh) {
 					lastRefreshRef.current = manualRefresh;
 					setCompletedRefresh(manualRefresh);
@@ -138,6 +138,7 @@ export function VaultProvider({
 				setLoadingOverview(false);
 			} catch (err) {
 				if (cancelled) return;
+				setOverview(null);
 				setOverviewError(
 					err instanceof Error ? err.message : "Could not load Vault",
 				);

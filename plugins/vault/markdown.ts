@@ -84,7 +84,9 @@ function normalizeTag(raw: string): string {
 
 export function parseFrontmatter(content: string): ParsedFrontmatter {
 	const normalized = content.replaceAll("\r\n", "\n");
-	const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(normalized);
+	const match = normalized.startsWith("---\n")
+		? /^---\n([\s\S]*?)^[ \t]*---[ \t]*(?:\n|$)/m.exec(normalized)
+		: null;
 	if (!match) {
 		return {
 			raw: {},
@@ -95,13 +97,13 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
 		};
 	}
 
-	const yaml = match[1] ?? "";
-	const body = normalized.slice(match[0].length);
+	// Preserve recognised fields even when the surrounding text isn't safe to hide.
+	const lines = match[1]!.split("\n");
+	let metadataOnly = true;
 	const raw: Record<string, string> = {};
 	const lists: Record<string, string[]> = {};
 	let activeListKey: string | null = null;
 
-	const lines = yaml.split("\n");
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i]!;
 		const listItem = /^\s*-\s+(.*)$/.exec(line);
@@ -121,9 +123,11 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
 		}
 		const kv = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
 		if (!kv) {
+			if (line.trim() && !line.startsWith("#")) metadataOnly = false;
 			activeListKey = null;
 			continue;
 		}
+		if (/^[a-z][a-z0-9+.-]*:\/\//i.test(line)) metadataOnly = false;
 		const key = kv[1]!.trim();
 		const value = (kv[2] ?? "").trim();
 		if (!value) {
@@ -178,6 +182,7 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
 	const description = raw["description"]?.trim() || undefined;
 	const noteType = raw["type"]?.trim().toLowerCase() || undefined;
 
+	const hasFrontmatter = metadataOnly && Object.keys(raw).length > 0;
 	return {
 		raw,
 		...(title ? { title } : {}),
@@ -185,8 +190,8 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
 		...(noteType ? { noteType } : {}),
 		tags,
 		aliases,
-		body,
-		hasFrontmatter: true,
+		body: hasFrontmatter ? normalized.slice(match[0].length) : normalized,
+		hasFrontmatter,
 	};
 }
 

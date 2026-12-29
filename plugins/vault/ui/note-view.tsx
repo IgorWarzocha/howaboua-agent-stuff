@@ -1,5 +1,9 @@
 // Roam-native note view: native collaborative DocumentView (Comment, Edit, Done) + non-destructive wikilink overlay + Knowledge Inspector.
-import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	isChordError,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { DocumentView } from "@earendil-works/pi-roam/v1/markdown-documents";
 import {
 	DockToRightIcon,
@@ -7,12 +11,7 @@ import {
 	HostedView,
 	KeepIcon,
 	KeepOffIcon,
-	LanIcon,
-	LinkIcon,
-	OpenInNewIcon,
-	RefreshIcon,
 	useAction,
-	useLinks,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,11 +21,11 @@ import type {
 	OutgoingLink,
 	UnlinkedMention,
 } from "../contract.ts";
-import { blockAnchorOffset, extractHeadings } from "../markdown.ts";
+import { blockAnchorOffset, parseFrontmatter } from "../markdown.ts";
 import { messages } from "../messages.ts";
 import { colorForSpace, colorForType } from "./colors.ts";
 import { useVault } from "./context.tsx";
-import { GraphCanvas } from "./graph-view.tsx";
+import { NoteInspector } from "./note-inspector.tsx";
 import { slugifyAnchor } from "./markdown-view.tsx";
 import styles from "./vault.module.css";
 import {
@@ -40,7 +39,6 @@ const EMPTY_OUTGOING: readonly OutgoingLink[] = [];
 
 export function NoteView({ noteId }: { readonly noteId: string }) {
 	const { t } = useMessages(messages);
-	const links = useLinks();
 	const {
 		api,
 		revision,
@@ -59,8 +57,6 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [inspectorOpen, setInspectorOpen] = useState(true);
-	const [localDepth, setLocalDepth] = useState<1 | 2>(1);
-	const [propsOpen, setPropsOpen] = useState(true);
 	const [diagnostics, setDiagnostics] = useState<DiagnosticItem[]>([]);
 	const [unlinkedMentions, setUnlinkedMentions] = useState<UnlinkedMention[]>(
 		[],
@@ -79,6 +75,14 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 				setLoading(false);
 			} catch (err) {
 				if (cancelled) return;
+				// A deleted or no longer readable note must not leave its links behind.
+				// Keep the native editor mounted on transient connection errors.
+				if (
+					isChordError(err, "invalid") ||
+					isChordError(err, "forbidden") ||
+					isChordError(err, "gone")
+				)
+					setNote(null);
 				setError(err instanceof Error ? err.message : "Note not found");
 				setLoading(false);
 			}
@@ -275,40 +279,34 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 		};
 	}, [consumePendingAnchor, note, pendingAnchor, scrollToAnchor]);
 
-	const headings = useMemo(
-		() => extractHeadings(note?.content ?? ""),
-		[note?.content],
-	);
+	// Native read mode renders hidden source offsets before each block. Keep the
+	// original nodes and offsets for comments, selections and the raw editor.
+	const bodyStart = useMemo(() => {
+		if (
+			!note?.content.startsWith("---") ||
+			!Object.keys(note.properties).length
+		)
+			return 0;
+		const source = note.content.replaceAll("\r\n", "\n");
+		const { body, hasFrontmatter } = parseFrontmatter(source);
+		if (!hasFrontmatter) return 0;
+		// Elanor includes trailing blank lines in the preceding block.
+		return source.length - body.replace(/^(?:[ \t]*\n)+/, "").length;
+	}, [note]);
 
-	const propEntries = useMemo(
-		() => Object.entries(note?.properties ?? {}),
-		[note?.properties],
-	);
-
+	const workspaceId = note?.workspaceId;
+	const thingId = note?.thingId;
 	const docTarget = useMemo(
 		() =>
-			note?.workspaceId && note?.thingId
+			workspaceId && thingId
 				? {
 						kind: "thing" as const,
-						workspace: note.workspaceId as WorkspaceId,
-						thing: note.thingId as ThingId,
+						workspace: workspaceId as WorkspaceId,
+						thing: thingId as ThingId,
 					}
 				: null,
-		[note],
+		[thingId, workspaceId],
 	);
-
-	const openNative = () => {
-		if (docTarget) {
-			links.open(docTarget);
-			return;
-		}
-		if (note?.workspaceId) {
-			links.open({
-				kind: "workspace",
-				workspace: note.workspaceId as WorkspaceId,
-			});
-		}
-	};
 
 	if (loading && !note) {
 		return <div className={styles["centerEmpty"]}>Loading note…</div>;
@@ -345,26 +343,6 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 
 					<div className={styles["toolbarRight"]}>
 						<button
-							aria-label={t("refresh")}
-							className={styles["iconBtn"]}
-							onClick={refreshOverview}
-							title={t("refresh")}
-							type="button"
-						>
-							<RefreshIcon />
-						</button>
-
-						<button
-							aria-label={t("openInRoam")}
-							className={styles["iconBtn"]}
-							onClick={openNative}
-							title={t("openInRoam")}
-							type="button"
-						>
-							<OpenInNewIcon />
-						</button>
-
-						<button
 							aria-label={note.pinned ? t("unpin") : t("pin")}
 							className={styles["iconBtn"]}
 							data-active={note.pinned ? "true" : undefined}
@@ -397,7 +375,19 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 
 				<div className={styles["noteBodyStage"]}>
 					<div className={styles["documentStage"]} ref={docStageRef}>
-						<div className={styles["documentFrame"]}>
+						<div
+							className={styles["documentFrame"]}
+							data-vault-body-start={bodyStart || undefined}
+						>
+							{bodyStart > 0 ? (
+								<style>{`
+									[data-vault-body-start="${bodyStart}"] [data-markdown-documents-text]
+									> :has(> [data-markdown-documents-block="0"] + [role="separator"])
+									> :is(:has(~ [data-markdown-documents-block-end="${bodyStart}"]), [data-markdown-documents-block-end="${bodyStart}"] + *) {
+										display: none;
+									}
+								`}</style>
+							) : null}
 							{note.noteType || note.tags.length > 0 ? (
 								<div className={styles["propsSummary"]}>
 									{note.noteType ? (
@@ -438,247 +428,13 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 			</div>
 
 			{inspectorOpen ? (
-				<aside className={styles["inspector"]}>
-					<section className={styles["inspectorSection"]}>
-						<div className={styles["inspectorHeader"]}>
-							<span className={styles["sectionLabel"]}>
-								<LanIcon />
-								<span>{t("localGraph")}</span>
-							</span>
-							<div className={styles["segmentedSmall"]}>
-								{([1, 2] as const).map((d) => (
-									<button
-										className={styles["miniPill"]}
-										data-active={localDepth === d ? "true" : undefined}
-										key={d}
-										onClick={() => setLocalDepth(d)}
-										type="button"
-									>
-										{d}h
-									</button>
-								))}
-							</div>
-						</div>
-						<div className={styles["localGraphBox"]}>
-							<GraphCanvas
-								centerNoteId={note.id}
-								compact
-								depth={localDepth}
-								onCreateGhost={(label) => void openOrCreateLink(label, note)}
-								onOpenNote={openNote}
-							/>
-						</div>
-					</section>
-
-					{propEntries.length > 0 ? (
-						<section className={styles["propertiesBox"]}>
-							<button
-								aria-expanded={propsOpen}
-								className={styles["propertiesToggle"]}
-								onClick={() => setPropsOpen((v) => !v)}
-								type="button"
-							>
-								<span>{t("properties")}</span>
-								<span className={styles["pillCount"]}>
-									{propEntries.length}
-								</span>
-							</button>
-							{propsOpen ? (
-								<dl className={styles["propertiesGrid"]}>
-									{propEntries.map(([k, v]) => (
-										<div className={styles["propRow"]} key={k}>
-											<dt className={styles["propKey"]}>{k}</dt>
-											<dd className={styles["propVal"]}>{v}</dd>
-										</div>
-									))}
-								</dl>
-							) : null}
-						</section>
-					) : null}
-
-					{diagnostics.length > 0 ? (
-						<section className={styles["inspectorSection"]}>
-							<div className={styles["inspectorHeader"]}>
-								<span className={styles["sectionLabel"]}>Diagnostics</span>
-								<span className={styles["pillCount"]}>
-									{diagnostics.length}
-								</span>
-							</div>
-							<div className={styles["linkList"]}>
-								{diagnostics.map((d, idx) => (
-									<button
-										className={styles["diagRow"]}
-										key={`${d.kind}-${d.targetRaw}-${d.line}-${idx}`}
-										onClick={() => {
-											if (d.kind === "unresolved_note") {
-												void openOrCreateLink(d.targetRaw, note);
-											} else if (d.targetNoteId) {
-												openNote(d.targetNoteId);
-											}
-										}}
-										title={d.message}
-										type="button"
-									>
-										<span className={styles["diagLine"]}>L{d.line}</span>
-										<span className={styles["diagMsg"]}>{d.message}</span>
-									</button>
-								))}
-							</div>
-						</section>
-					) : null}
-
-					<section className={styles["inspectorSection"]}>
-						<div className={styles["inspectorHeader"]}>
-							<span className={styles["sectionLabel"]}>
-								<LinkIcon />
-								<span>{t("backlinks")}</span>
-							</span>
-							<span className={styles["pillCount"]}>
-								{note.backlinks.length}
-							</span>
-						</div>
-						{note.backlinks.length === 0 ? (
-							<div className={styles["mutedLine"]}>{t("emptyBacklinks")}</div>
-						) : (
-							<div className={styles["linkList"]}>
-								{note.backlinks.map((bl, idx) => (
-									<button
-										className={styles["backlinkCard"]}
-										key={`${bl.sourceId}-${idx}`}
-										onClick={() => openNote(bl.sourceId)}
-										type="button"
-									>
-										<div className={styles["backlinkTop"]}>
-											<span
-												className={styles["noteDot"]}
-												style={{ background: colorForType(bl.sourceType) }}
-											/>
-											<span className={styles["backlinkTitle"]}>
-												{bl.sourceTitle}
-											</span>
-											{bl.sourceSpace !== note.space ? (
-												<span className={styles["treeSpaceBadge"]}>
-													{bl.sourceSpaceName}
-												</span>
-											) : null}
-										</div>
-										{bl.context ? (
-											<p className={styles["backlinkContext"]}>{bl.context}</p>
-										) : null}
-									</button>
-								))}
-							</div>
-						)}
-					</section>
-
-					{unlinkedMentions.length > 0 ? (
-						<section className={styles["inspectorSection"]}>
-							<div className={styles["inspectorHeader"]}>
-								<span className={styles["sectionLabel"]}>
-									Unlinked mentions
-								</span>
-								<span className={styles["pillCount"]}>
-									{unlinkedMentions.length}
-								</span>
-							</div>
-							<div className={styles["linkList"]}>
-								{unlinkedMentions.map((m, idx) => (
-									<div
-										className={styles["unlinkedCard"]}
-										key={`${m.sourceId}-${m.line}-${idx}`}
-									>
-										<div className={styles["backlinkTop"]}>
-											<button
-												className={styles["unlinkedTitleBtn"]}
-												onClick={() => openNote(m.sourceId)}
-												type="button"
-											>
-												{m.sourceTitle}
-											</button>
-											<button
-												className={styles["linkActionBtn"]}
-												onClick={() => handleLinkMention(m)}
-												type="button"
-											>
-												Link
-											</button>
-										</div>
-										<p className={styles["backlinkContext"]}>{m.context}</p>
-									</div>
-								))}
-							</div>
-						</section>
-					) : null}
-
-					<section className={styles["inspectorSection"]}>
-						<div className={styles["inspectorHeader"]}>
-							<span className={styles["sectionLabel"]}>
-								{t("outgoingLinks")}
-							</span>
-							<span className={styles["pillCount"]}>
-								{note.outgoing.length}
-							</span>
-						</div>
-						{note.outgoing.length === 0 ? (
-							<div className={styles["mutedLine"]}>{t("emptyOutgoing")}</div>
-						) : (
-							<div className={styles["linkList"]}>
-								{note.outgoing.map((out, idx) => (
-									<button
-										className={styles["outgoingRow"]}
-										data-unresolved={!out.resolved ? "true" : undefined}
-										key={`${out.targetRaw}-${idx}`}
-										onClick={() => {
-											if (out.targetId) {
-												const hash = out.targetRaw.indexOf("#");
-												const sub =
-													hash >= 0 ? out.targetRaw.slice(hash + 1) : undefined;
-												openNote(out.targetId, sub);
-											} else {
-												void openOrCreateLink(out.targetRaw, note);
-											}
-										}}
-										type="button"
-									>
-										<span className={styles["outgoingDot"]} />
-										<span className={styles["treeLabel"]}>
-											{out.targetTitle}
-										</span>
-										{!out.resolved ? (
-											<span className={styles["createHint"]}>+</span>
-										) : null}
-									</button>
-								))}
-							</div>
-						)}
-					</section>
-
-					<section className={styles["inspectorSection"]}>
-						<div className={styles["inspectorHeader"]}>
-							<span className={styles["sectionLabel"]}>{t("outline")}</span>
-							<span className={styles["pillCount"]}>{headings.length}</span>
-						</div>
-						{headings.length === 0 ? (
-							<div className={styles["mutedLine"]}>{t("emptyOutline")}</div>
-						) : (
-							<div className={styles["outlineList"]}>
-								{headings.map((h) => (
-									<button
-										className={styles["outlineLink"]}
-										key={`${h.slug}-${h.line}`}
-										onClick={() => {
-											requestAnimationFrame(() => scrollToAnchor(h.slug));
-										}}
-										style={{ paddingInlineStart: `${(h.level - 1) * 10}px` }}
-										type="button"
-									>
-										{h.text}
-									</button>
-								))}
-							</div>
-						)}
-					</section>
-				</aside>
+				<NoteInspector
+					note={note}
+					diagnostics={diagnostics}
+					unlinkedMentions={unlinkedMentions}
+					handleLinkMention={handleLinkMention}
+					scrollToAnchor={scrollToAnchor}
+				/>
 			) : null}
 		</div>
 	);

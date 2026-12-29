@@ -11,7 +11,6 @@ import {
 	KeepIcon,
 	LanIcon,
 	LayersIcon,
-	RefreshIcon,
 	SearchIcon,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
@@ -111,7 +110,6 @@ export function VaultExplorer({
 		openNewNoteModal,
 		openTodayDaily,
 		openQuickSwitcher,
-		refreshOverview,
 	} = useVault();
 	const [tab, setTab] = useState<ExplorerTab>("places");
 	const [filterText, setFilterText] = useState("");
@@ -287,15 +285,6 @@ export function VaultExplorer({
 				<div className={styles["explorerHeader"]}>
 					<span className={styles["explorerTitle"]}>{t("title")}</span>
 					<div className={styles["iconRow"]}>
-						<button
-							aria-label={t("refresh")}
-							className={styles["iconBtn"]}
-							onClick={refreshOverview}
-							title={t("refresh")}
-							type="button"
-						>
-							<RefreshIcon />
-						</button>
 						<button
 							aria-label={t("quickSwitcher")}
 							className={styles["iconBtn"]}

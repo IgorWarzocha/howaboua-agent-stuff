@@ -84,18 +84,13 @@ export default defineFacet((host, _self) => {
 		(_params, _principal, { person, name }, object) => {
 			object.get(VaultServiceHost, {});
 			const caller = { kind: "person" as const, person, name };
-			const revW = object.writable(service?.getRevision() ?? 0);
+			let version = 0;
+			const revW = object.writable(version);
 			const revision = object.derive([revW], ([v]) => v);
 			object.onLive(async (ctx) => {
 				const svc = await waitForService(ctx);
 				if (!svc) return;
-				revW.set(svc.getRevision());
-				const unsub = svc.subscribeRevision((rev) => revW.set(rev));
-				try {
-					await untilAborted(ctx);
-				} finally {
-					unsub();
-				}
+				await svc.followRevision(caller, ctx, () => revW.set(++version));
 			});
 
 			return {

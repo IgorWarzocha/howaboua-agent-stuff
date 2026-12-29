@@ -502,6 +502,7 @@
 }
 
 .vaultStage {
+	container-type: inline-size;
 	flex: 1;
 	min-inline-size: 0;
 	block-size: 100%;
@@ -731,6 +732,7 @@
 }
 
 .noteMain {
+	min-block-size: 0;
 	flex: 1;
 	min-inline-size: 0;
 	display: flex;
@@ -807,32 +809,6 @@
 	padding: 6px 14px;
 }
 
-.propertiesBox {
-	border-block-end: 1px solid var(--semantic-color-border-secondary);
-	background: color-mix(
-		in srgb,
-		var(--semantic-color-background-surface) 55%,
-		var(--semantic-color-background-canvas)
-	);
-}
-
-.propertiesToggle {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	inline-size: 100%;
-	padding: 7px 16px;
-	border: none;
-	background: transparent;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	cursor: pointer;
-}
-
 .propsSummary {
 	display: inline-flex;
 	align-items: center;
@@ -866,7 +842,7 @@
 
 .propertiesGrid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	grid-template-columns: minmax(0, 1fr);
 	gap: 6px 12px;
 	padding: 0 16px 10px;
 }
@@ -878,6 +854,7 @@
 }
 
 .propKey {
+	overflow-wrap: anywhere;
 	inline-size: 74px;
 	flex-shrink: 0;
 	font: var(--semantic-typography-ui-tertiary);
@@ -1112,18 +1089,48 @@
 	gap: 14px;
 }
 
-@container (max-width: 1080px) {
+@container (max-width: 840px) {
 	.inspector {
 		inline-size: 240px;
 	}
 }
 
+@container (max-width: 620px) {
+	.noteWorkspace {
+		flex-direction: column;
+	}
+	.inspector {
+		inline-size: 100%;
+		block-size: 40%;
+		border-inline-start: 0;
+		border-block-start: 1px solid var(--semantic-color-border-secondary);
+	}
+	.noteWorkspace .documentStage {
+		padding-inline: 14px;
+	}
+}
 .inspectorSection {
+	flex-shrink: 0;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
 }
 
+.inspectorToggle {
+	gap: 6px;
+	padding: 6px 8px;
+	border: none;
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	background: transparent;
+	cursor: pointer;
+}
+.inspectorToggle[aria-expanded="true"] svg {
+	transform: rotate(90deg);
+}
+.inspectorToggle:hover {
+	color: var(--semantic-color-text-primary);
+}
+.inspectorToggle,
 .inspectorHeader {
 	display: flex;
 	align-items: center;
@@ -1135,8 +1142,17 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+.inspectorToggle {
+	justify-content: flex-start;
+}
+.inspectorToggle .pillCount {
+	margin-inline-start: auto;
+}
+.inspectorSection .segmentedSmall {
+	align-self: flex-start;
+}
 .localGraphBox {
-	block-size: 200px;
+	block-size: 272px;
 	border: 1px solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
 	overflow: hidden;
@@ -1145,36 +1161,21 @@
 .linkList {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 1px;
 }
-
-.backlinkCard {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	padding: 8px 9px;
-	border-radius: var(--semantic-dimension-radius-medium);
-	border: 1px solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-canvas);
-	text-align: start;
-	cursor: pointer;
+.backlinkRow {
+	display: grid;
+	overflow-wrap: anywhere;
 }
-
-.backlinkCard:hover {
-	border-color: var(--semantic-color-border-primary);
+.linkPreview {
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
 }
-
 .backlinkTop {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 6px;
-}
-
-.backlinkTitle {
-	font: var(--semantic-typography-ui-secondary);
-	font-weight: 600;
-	color: var(--semantic-color-text-primary);
 }
 
 .backlinkContext {
@@ -1188,6 +1189,9 @@
 
 .outgoingRow {
 	display: flex;
+}
+.backlinkRow,
+.outgoingRow {
 	align-items: center;
 	gap: 7px;
 	padding: 5px 8px;
@@ -1200,19 +1204,9 @@
 	cursor: pointer;
 }
 
+.backlinkRow:hover,
 .outgoingRow:hover {
 	background: var(--semantic-color-background-fill-ghost-hover);
-}
-
-.outgoingDot {
-	inline-size: 7px;
-	block-size: 7px;
-	border-radius: 50%;
-	flex-shrink: 0;
-}
-
-.outgoingDot {
-	background: var(--semantic-color-icon-information);
 }
 
 .createHint {

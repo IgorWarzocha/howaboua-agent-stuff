@@ -1,10 +1,5 @@
 // Lean Vault side pane inside a bot or session chat: slice graph, filterable list, and wikilink reader.
-// Editing opens directly in Roam's native Document or Project view.
-import type {
-	SessionId,
-	ThingId,
-	WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
+import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
 	CalendarMonthIcon,
@@ -16,7 +11,6 @@ import {
 	OpenInNewIcon,
 	useAction,
 	useHeld,
-	useLinks,
 	useMessages,
 	useThings,
 	useWatch,
@@ -110,7 +104,6 @@ function VaultPaneInner({
 	readonly title: string;
 }) {
 	const { t } = useMessages(messages);
-	const links = useLinks();
 	const revision = useWatch(apiHeld.plain.revision) ?? 0;
 	const { overlap } = useAction(apiHeld);
 
@@ -147,6 +140,7 @@ function VaultPaneInner({
 				}
 			} catch (err) {
 				if (!cancelled) {
+					setOverview(null);
 					setError(err instanceof Error ? err.message : "Could not load slice");
 				}
 			}
@@ -289,24 +283,6 @@ function VaultPaneInner({
 		navigate(homePath(target, VaultApp));
 	};
 
-	const openActiveInRoam = () => {
-		if (!activeNote) return;
-		if (activeNote.workspaceId && activeNote.thingId) {
-			links.open({
-				kind: "thing",
-				workspace: activeNote.workspaceId as WorkspaceId,
-				thing: activeNote.thingId as ThingId,
-			});
-			return;
-		}
-		if (activeNote.workspaceId) {
-			links.open({
-				kind: "workspace",
-				workspace: activeNote.workspaceId as WorkspaceId,
-			});
-		}
-	};
-
 	return (
 		<div className={styles["sidePane"]}>
 			<div className={styles["sidePaneBar"]}>
@@ -399,19 +375,11 @@ function VaultPaneInner({
 								{activeNote.spaceName} · {activeNote.path}
 							</span>
 						</div>
-						<button
-							aria-label={t("openInRoam")}
-							className={styles["iconBtn"]}
-							onClick={openActiveInRoam}
-							title={t("openInRoam")}
-							type="button"
-						>
-							<OpenInNewIcon />
-						</button>
 					</div>
 
 					<div className={styles["sideNoteBody"]} ref={noteBodyRef}>
 						<MarkdownView
+							revision={revision}
 							content={activeNote.content}
 							onOpenLink={(raw, id, subpath, fromId) => {
 								if (!raw && subpath) {
@@ -453,7 +421,6 @@ function VaultPaneInner({
 												onClick={() => setActiveNoteId(bl.sourceId)}
 												type="button"
 											>
-												<span className={styles["outgoingDot"]} />
 												<span className={styles["treeLabel"]}>
 													{bl.sourceTitle}
 												</span>
@@ -477,7 +444,6 @@ function VaultPaneInner({
 												}}
 												type="button"
 											>
-												<span className={styles["outgoingDot"]} />
 												<span className={styles["treeLabel"]}>
 													{out.targetTitle}
 												</span>

@@ -29,6 +29,7 @@ type OpenLinkHandler = (
 ) => void;
 
 interface MarkdownViewProps {
+	readonly revision?: number;
 	readonly content: string;
 	readonly outgoing?: readonly OutgoingLink[];
 	readonly onOpenLink?: OpenLinkHandler;
@@ -414,6 +415,7 @@ function renderInline(
 }
 
 function EmbedCard({
+	revision,
 	target,
 	subpath,
 	subpathKind,
@@ -428,6 +430,7 @@ function EmbedCard({
 	readonly subpathKind: "none" | "heading" | "block";
 	readonly raw: string;
 	readonly resolveEmbed?: EmbedResolver;
+	readonly revision: number;
 	readonly onOpenLink?: OpenLinkHandler;
 	readonly onSelectTag?: (tag: string) => void;
 	readonly embedDepth: number;
@@ -457,7 +460,7 @@ function EmbedCard({
 		return () => {
 			cancelled = true;
 		};
-	}, [embedDepth, raw, resolveEmbed, subpath, subpathKind, target]);
+	}, [embedDepth, raw, resolveEmbed, revision, subpath, subpathKind, target]);
 
 	// Nested embeds & links resolve relative to the embedded note rather than the outer note.
 	const nestedResolveEmbed = useMemo<EmbedResolver | undefined>(() => {
@@ -504,6 +507,7 @@ function EmbedCard({
 					<span className={styles["mutedLine"]}>Loading embed…</span>
 				) : result.found ? (
 					<MarkdownView
+						revision={revision}
 						content={result.markdown}
 						embedDepth={embedDepth + 1}
 						{...(nestedOpenLink ? { onOpenLink: nestedOpenLink } : {})}
@@ -550,6 +554,7 @@ function renderWithBlockAnchor(
 }
 
 export function MarkdownView({
+	revision = 0,
 	content,
 	outgoing,
 	onOpenLink,
@@ -645,6 +650,7 @@ export function MarkdownView({
 					case "embed":
 						return (
 							<EmbedCard
+								revision={revision}
 								embedDepth={embedDepth}
 								key={`${block.raw}-${idx}`}
 								{...(onOpenLink ? { onOpenLink } : {})}

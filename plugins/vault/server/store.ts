@@ -40,6 +40,11 @@ import {
 	vaultPlugin,
 } from "../plugin.ts";
 import { AccessChecker, toRoamCaller, type VaultCaller } from "./access.ts";
+import {
+	type DocumentWatches,
+	followDocuments,
+	type ViewerContext,
+} from "./document-watches.ts";
 import { normalizeDailyFolder, readDailyFolderForSpace } from "./kind.ts";
 import {
 	type DecodedNoteMeta,
@@ -143,8 +148,11 @@ export const VaultServiceHost = vaultPlugin.local("service-host", {
 });
 
 export interface VaultService {
-	getRevision(): number;
-	subscribeRevision(listener: (rev: number) => void): () => void;
+	followRevision(
+		caller: VaultCaller,
+		ctx: ViewerContext,
+		notify: () => void,
+	): Promise<void>;
 	overview(
 		caller: VaultCaller,
 		opts: { space?: string; includeConnected?: boolean; refresh?: boolean },
@@ -346,7 +354,8 @@ export function serveVaultService(
 		const loading = new Map<string, Promise<CallerSnapshot>>();
 		let syncedSnap: CallerSnapshot | null = null;
 
-		const revisionListeners = new Set<(rev: number) => void>();
+		const revisionListeners = new Set<() => void>();
+		const viewers = new Map<string, Set<DocumentWatches>>();
 		let revision = 0;
 		const revisionW = self.writable(revision);
 		const revisionOut = self.derive([revisionW], ([v]) => v);
@@ -354,7 +363,7 @@ export function serveVaultService(
 		const bumpRevision = () => {
 			revision += 1;
 			revisionW.set(revision);
-			for (const fn of revisionListeners) fn(revision);
+			for (const fn of revisionListeners) fn();
 		};
 
 		const invalidateAll = () => {
@@ -387,6 +396,7 @@ export function serveVaultService(
 				access,
 				ctx,
 				cached?.notesById,
+				viewers.get(cKey),
 			);
 			const spaceNames = new Map<string, string>([["", "Global"]]);
 			for (const ws of discovered.workspaces) {
@@ -461,21 +471,30 @@ export function serveVaultService(
 			const pending = loading.get(cKey);
 			if (!forceRefresh && pending) return pending;
 			const work = buildSnapshot(cKey, access, ctx, cached);
-			loading.set(cKey, work);
-			try {
-				const snap = await work;
-				// Writes and newer forced reads supersede this load.
-				if (loading.get(cKey) !== work) return snap;
-				if (snapshots.size >= MAX_CACHED_CALLERS && !snapshots.has(cKey)) {
-					const oldest = snapshots.keys().next().value;
-					if (oldest !== undefined) snapshots.delete(oldest);
-				}
-				snapshots.set(cKey, snap);
+			const committed: Promise<CallerSnapshot> = work
+				.then((snap) => {
+					// Writes and newer forced reads supersede this load.
+					if (loading.get(cKey) !== committed) {
+						return getSnapshot(
+							caller,
+							new AccessChecker(caller, runtimeReg.value, ctx),
+							ctx,
+						);
+					}
+					if (snapshots.size >= MAX_CACHED_CALLERS && !snapshots.has(cKey)) {
+						const oldest = snapshots.keys().next().value;
+						if (oldest !== undefined) snapshots.delete(oldest);
+					}
+					snapshots.set(cKey, snap);
+					for (const viewer of viewers.get(cKey) ?? []) viewer.retain(snap);
 
-				return snap;
-			} finally {
-				if (loading.get(cKey) === work) loading.delete(cKey);
-			}
+					return snap;
+				})
+				.finally(() => {
+					if (loading.get(cKey) === committed) loading.delete(cKey);
+				});
+			loading.set(cKey, committed);
+			return committed;
 		};
 
 		const toSummary = (note: NoteRow, snap: CallerSnapshot): NoteSummary => {
@@ -601,12 +620,27 @@ export function serveVaultService(
 		};
 
 		const service: VaultService = {
-			getRevision: () => revision,
-			subscribeRevision: (listener) => {
-				revisionListeners.add(listener);
-				return () => {
-					revisionListeners.delete(listener);
+			followRevision(caller, ctx, notify) {
+				const key = callerKeyOf(toRoamCaller(caller));
+				const invalidate = () => {
+					// Keep unchanged parses for discovery, never for a cache hit.
+					const cached = snapshots.get(key);
+					if (cached) snapshots.set(key, { ...cached, fetchedAt: 0 });
+					loading.delete(key);
+					notify();
 				};
+				return followDocuments(ctx, invalidate, (viewer) => {
+					const active = viewers.get(key) ?? new Set<DocumentWatches>();
+					active.add(viewer);
+					viewers.set(key, active);
+					revisionListeners.add(notify);
+					if (snapshots.has(key) || loading.has(key)) invalidate();
+					return () => {
+						revisionListeners.delete(notify);
+						active.delete(viewer);
+						if (!active.size) viewers.delete(key);
+					};
+				});
 			},
 
 			async overview(caller, opts, ctx) {

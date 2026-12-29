@@ -26,6 +26,7 @@ import { normalizeNotePath } from "../markdown.ts";
 import { oxideParseNote } from "../oxide/bridge.ts";
 import type { RoamContext } from "../plugin.ts";
 import type { AccessChecker } from "./access.ts";
+import type { DocumentWatches } from "./document-watches.ts";
 import type { NoteRow } from "./links.ts";
 
 const MAX_WORKSPACES = 300;
@@ -117,6 +118,7 @@ async function discoverWorkspaces(
 	runtime: ServerRuntime,
 	access: AccessChecker,
 	ctx: RoamContext,
+	watches?: ReadonlySet<DocumentWatches>,
 ): Promise<{ piId: WorkspaceId; workspaces: DiscoveredWorkspace[] }> {
 	return runtime.host.root(async (root) => {
 		const things = await root.get(Things, {});
@@ -139,6 +141,12 @@ async function discoverWorkspaces(
 		while (queue.length > 0 && workspaces.length < MAX_WORKSPACES) {
 			const current = queue.shift()!;
 			if (current.depth >= MAX_WORKSPACE_DEPTH) continue;
+			if (
+				watches &&
+				(!current.space || (await access.canReadSpace(current.space)))
+			) {
+				for (const viewer of watches) await viewer.beforeChildren(current.id);
+			}
 			let childRows: {
 				workspace: WorkspaceId;
 				kind: string;
@@ -195,9 +203,11 @@ async function discoverDocumentsInWorkspace(
 	ws: DiscoveredWorkspace,
 	ctx: RoamContext,
 	previous: ReadonlyMap<string, NoteRow> | undefined,
+	watches: ReadonlySet<DocumentWatches> | undefined,
 ): Promise<NoteRow[]> {
 	const rawDocs = await runtime.host
 		.root(async (root) => {
+			if (watches) for (const w of watches) await w.beforeRead(ws.workspaceId);
 			const listed = await root.get(ThingsList, {
 				workspace: ws.workspaceId,
 				kind: DocumentKind.name,
@@ -231,6 +241,9 @@ async function discoverDocumentsInWorkspace(
 			}[] = [];
 			for (const row of rows) {
 				if (!(await access.canReadThing(ws.workspaceId, row.thing))) continue;
+				if (watches)
+					for (const w of watches)
+						await w.beforeRead(ws.workspaceId, row.thing);
 				try {
 					const docHeld = await root.get(DocumentKind.contract, {
 						workspace: ws.workspaceId,
@@ -308,8 +321,14 @@ export async function discoverSnapshot(
 	access: AccessChecker,
 	ctx: RoamContext,
 	previous?: ReadonlyMap<string, NoteRow>,
+	watches?: ReadonlySet<DocumentWatches>,
 ): Promise<DiscoveredSnapshot> {
-	const { piId, workspaces } = await discoverWorkspaces(runtime, access, ctx);
+	const { piId, workspaces } = await discoverWorkspaces(
+		runtime,
+		access,
+		ctx,
+		watches,
+	);
 	const workspaceMap = new Map<string, DiscoveredWorkspace>();
 	for (const ws of workspaces) workspaceMap.set(ws.space, ws);
 
@@ -320,7 +339,14 @@ export async function discoverSnapshot(
 		const slice = workspaces.slice(i, i + BATCH);
 		const results = await Promise.all(
 			slice.map((ws) =>
-				discoverDocumentsInWorkspace(runtime, access, ws, ctx, previous),
+				discoverDocumentsInWorkspace(
+					runtime,
+					access,
+					ws,
+					ctx,
+					previous,
+					watches,
+				),
 			),
 		);
 		for (const docs of results) {

@@ -381,6 +381,23 @@ export function GraphCanvas({
 	);
 	const spaceAnchors = layout.targets;
 
+	// Refit a new scope, but keep the reader's camera during background revisions.
+	useEffect(() => {
+		autoFit.current = true;
+	}, [
+		space,
+		centerNoteId,
+		depth,
+		includeConnected,
+		includeGhosts,
+		includeOrphans,
+		tagFilter,
+		typeFilter,
+		groupByPlace,
+		linkDist,
+		repel,
+	]);
+
 	// Fetch graph data whenever revision or filters change
 	useEffect(() => {
 		if (!api) return;
@@ -403,7 +420,9 @@ export function GraphCanvas({
 				setData(res);
 				setLoading(false);
 			} catch {
-				if (!cancelled) setLoading(false);
+				if (cancelled) return;
+				setData(null);
+				setLoading(false);
 			}
 		});
 		return () => {
@@ -467,7 +486,13 @@ export function GraphCanvas({
 
 	// Re-seed physics when data or grouping mode updates
 	useEffect(() => {
-		if (!data) return;
+		if (!data) {
+			simNodesRef.current = [];
+			edgesRef.current = [];
+			anchorsRef.current = new Map();
+			drawRequestedRef.current = true;
+			return;
+		}
 		const groupChanged = prevGroupByPlaceRef.current !== groupByPlace;
 		prevGroupByPlaceRef.current = groupByPlace;
 		const prevMap = groupChanged
@@ -498,7 +523,7 @@ export function GraphCanvas({
 			a *= 0.985;
 		}
 		alphaRef.current = reducedMotion ? 0 : 0.42;
-		fitToView();
+		if (autoFit.current) fitToView();
 	}, [
 		compact,
 		data,
@@ -821,7 +846,7 @@ export function GraphCanvas({
 			}
 
 			// Draw labels in priority order with collision nudging and Place hover badges
-			if (showLabels && anchors.size) {
+			if (showLabels && (anchors.size || compact)) {
 				const overlays = Array.from(canvas.parentElement?.children ?? [])
 					.filter((el) => el !== canvas)
 					.map((el) => el.getBoundingClientRect());
@@ -833,7 +858,9 @@ export function GraphCanvas({
 					overlays,
 					hoveredId,
 					neighbors,
-					matchedIds,
+					compact && centerNoteId && !hoveredId
+						? new Set([centerNoteId])
+						: matchedIds,
 					Boolean(q),
 					textColor,
 					surfaceColor,
