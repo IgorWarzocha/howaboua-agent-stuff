@@ -1,5 +1,9 @@
 import { IconButton } from "@earendil-works/elanor-react";
-import { defineFacet, plugin, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	collectedByKey,
+	defineFacet,
+	Translations,
+} from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
 	navigate,
@@ -9,8 +13,9 @@ import {
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useEffect, useRef } from "react";
+import { menuMessages, PageContextMenu } from "./context-menu.tsx";
+import { ContextMenuActions, tweaks } from "./contract.ts";
 
-const tweaks = plugin("howaboua.ui-tweaks");
 const messages = tweaks.messages({ en: { back: "Back" } });
 const PLUGINS = "pi.chrome.plugins";
 const FROM_KEY = tweaks.id("back-from-plugins");
@@ -66,7 +71,19 @@ function BackFromPlugins() {
 	) : null;
 }
 
-export default defineFacet((_host, self) => {
-	self.contribute(Translations, messages.translations);
+export default defineFacet((host, self) => {
+	host.serve(ContextMenuActions, {
+		compose(table, { report }) {
+			const actions = collectedByKey(table, (action) => action.id, report);
+			return Array.from(actions.values(), ({ value }) => value).sort(
+				(a, b) => a.order - b.order || a.id.localeCompare(b.id),
+			);
+		},
+	});
+	self.contribute(Translations, [
+		...messages.translations,
+		...menuMessages.translations,
+	]);
 	pageHold(self, BackFromPlugins);
+	pageHold(self, PageContextMenu);
 });

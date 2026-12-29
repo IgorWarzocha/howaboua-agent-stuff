@@ -3,7 +3,7 @@
 	"name": "howaboua.ui-tweaks",
 	"version": "0.0.0",
 	"title": "Roam UI Tweaks",
-	"description": "Return from Plugins to the page you came from.",
+	"description": "Right-click for actions in chats and panes, and go back from Plugins.",
 	"icon": "layers",
 	"requires": ["pi.chrome"]
 }

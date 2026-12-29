@@ -4,6 +4,7 @@ import {
 	type EpochMs,
 	epochNow,
 	invalid,
+	NAME_MAX,
 	type ThingId,
 	ThingsList,
 	Workspace,
@@ -29,7 +30,6 @@ import type { NoteRow } from "./links.ts";
 
 const MAX_WORKSPACES = 300;
 const MAX_WORKSPACE_DEPTH = 6;
-const ROAM_NAME_MAX = 200;
 
 export interface DiscoveredWorkspace {
 	readonly space: string; // "" for Global (Pi root), else workspaceId
@@ -89,7 +89,13 @@ function documentNameFromPath(path: string): string {
 	const norm = normalizeNotePath(path);
 	const withoutExt = norm.replace(/\.(?:markdown|md|txt)$/iu, "").trim();
 	const name = withoutExt || "Untitled";
-	return name.length > ROAM_NAME_MAX ? name.slice(0, ROAM_NAME_MAX) : name;
+	if ([...name].length > NAME_MAX) {
+		throw invalid(
+			"args",
+			`Shorten the note path to ${NAME_MAX} characters or fewer, including folders but not the file extension.`,
+		);
+	}
+	return name;
 }
 
 function workspaceKindToSpaceKind(kindName: string): SpaceInfo["kind"] {
