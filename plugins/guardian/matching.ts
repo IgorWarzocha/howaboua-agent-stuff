@@ -97,9 +97,7 @@ function targetKeyFor(
 	semantic?: SemanticAction,
 ): string {
 	if (matchedSubject === "semantic" && semantic) {
-		return semantic.target
-			? `semantic:${semantic.action}:${semantic.target}`
-			: `semantic:${semantic.action}:${text}`;
+		return JSON.stringify([semantic.action, semantic.target, call.name, text]);
 	}
 	// Exact command/argument text only — a session yes counts only for what the person saw.
 	return runsShell(call.name) ? `shell:${text}` : `tool:${call.name}:${text}`;

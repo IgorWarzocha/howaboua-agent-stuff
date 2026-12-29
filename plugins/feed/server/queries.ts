@@ -693,63 +693,52 @@ export async function queryMediaRecord(
 }> {
 	const meta = await env.tx((tx) => tx.get(env.tables.media, { id }), ctx);
 	if (!meta) throw invalid("args", "Media not found");
-	let postAlt = "";
-	if (caller.kind !== "server" && meta.uploaderId !== viewerId) {
-		const access = new AccessChecker(caller, env.runtime(), ctx);
-		let allowed = false;
-		if (postId) {
-			const hinted = (await env.tx(
-				(tx) => tx.get(env.tables.posts, { id: postId }),
-				ctx,
-			)) as PostRow | undefined;
-			if (hinted && !hinted.deleted) {
-				const alt = mediaAltInPost(hinted, id);
-				if (
-					alt !== undefined &&
-					(await access.canReadWorkspace(optWs(hinted.workspace)))
-				) {
-					postAlt = alt;
-					allowed = true;
-				}
-			}
-		}
-		if (!allowed) {
-			const candidates = query(PostsTable)
-				.where((r) =>
-					and(
-						eq(r.deleted, false),
-						or(ne(r.mediaJson, "[]"), ne(r.linksJson, "[]")),
-					),
-				)
-				.orderBy((r) => r.createdAt, "desc");
-			for await (const p of env.tables.posts.rows(candidates, ctx)) {
-				const alt = mediaAltInPost(p as PostRow, id);
-				if (alt === undefined) continue;
-				if (await access.canReadWorkspace(optWs(p.workspace))) {
-					postAlt = alt;
-					allowed = true;
-					break;
-				}
-			}
-		}
-		if (!allowed) {
-			throw invalid("args", "You do not have access to this media");
-		}
-	} else if (postId) {
+	const access = new AccessChecker(caller, env.runtime(), ctx);
+	let postAlt: string | undefined;
+	if (postId) {
 		const hinted = (await env.tx(
 			(tx) => tx.get(env.tables.posts, { id: postId }),
 			ctx,
 		)) as PostRow | undefined;
-		if (hinted && !hinted.deleted) {
-			const alt = mediaAltInPost(hinted, id);
-			if (alt !== undefined) postAlt = alt;
+		if (
+			hinted &&
+			!hinted.deleted &&
+			(await access.canReadWorkspace(optWs(hinted.workspace)))
+		) {
+			postAlt = mediaAltInPost(hinted, id);
+		}
+	}
+	// Uploading the same bytes grants access to the file, not another post's caption.
+	if (
+		postAlt === undefined &&
+		caller.kind !== "server" &&
+		meta.uploaderId !== viewerId
+	) {
+		const candidates = query(PostsTable)
+			.where((r) =>
+				and(
+					eq(r.deleted, false),
+					or(ne(r.mediaJson, "[]"), ne(r.linksJson, "[]")),
+				),
+			)
+			.orderBy((r) => r.createdAt, "desc");
+		for await (const p of env.tables.posts.rows(candidates, ctx)) {
+			const alt = mediaAltInPost(p as PostRow, id);
+			if (alt === undefined) continue;
+			if (await access.canReadWorkspace(optWs(p.workspace))) {
+				postAlt = alt;
+				break;
+			}
+		}
+		if (postAlt === undefined) {
+			throw invalid("args", "You do not have access to this media");
 		}
 	}
 	const data = await readMediaFile(env.runtime().dataDir, id);
 	return {
 		id: meta.id,
 		mime: meta.mime,
-		alt: postAlt ?? meta.alt,
+		alt: postAlt ?? "",
 		size: meta.size,
 		data,
 	};
