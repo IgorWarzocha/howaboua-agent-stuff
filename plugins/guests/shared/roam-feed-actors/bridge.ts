@@ -47,6 +47,7 @@ export type FeedLinkAttachment = {
 };
 
 export type ExternalPublishInput = {
+	readonly requiredBotId?: string;
 	readonly requestId: string;
 	readonly authorKind: "routine" | "github" | "bot" | "guest" | "session";
 	readonly authorId: string;
@@ -106,6 +107,11 @@ export type FeedDigest = {
 };
 
 export type FeedBridgeService = {
+	mentionableBots?(
+		person: PersonId,
+		workspace: WorkspaceId | null,
+		ctx: Context,
+	): Promise<{ id: string; name: string; handle: string }[]>;
 	publish(input: ExternalPublishInput, ctx: Context): Promise<{ id: string }>;
 	asGuest(input: GuestFeedCall, ctx: Context): Promise<unknown>;
 	digest(actorId: string, sinceMs: number, ctx: Context): Promise<FeedDigest>;

@@ -37,6 +37,7 @@ export type ExternalActor = {
 	readonly activeJob?: string;
 	readonly connected?: boolean;
 	readonly acceptsAuto?: boolean;
+	readonly acceptsAgentMentions?: boolean;
 	/** Capabilities contributed by this provider (e.g. `"bot"`, `"discord"`, `"guest"`). */
 	readonly capabilities?: readonly string[];
 };

@@ -19,6 +19,7 @@ import {
 import { useState } from "react";
 import { GitHubWatchWebhook } from "../contract.ts";
 import { messages } from "../messages.ts";
+import { AlertSettings } from "../alerts/settings.tsx";
 
 const WEBHOOK_FIELDS = [
 	"configured",
@@ -41,7 +42,7 @@ export function WebhookSettingsRow() {
 				<RowSheet
 					Icon={VisibilityIcon}
 					line={undefined}
-					title={t("webhook")}
+					title={t("kindTitle")}
 					onClose={() => setOpen(false)}
 				>
 					{() => <WebhookSettings />}
@@ -82,6 +83,7 @@ function WebhookSettings() {
 
 	return (
 		<>
+			<AlertSettings />
 			<RowHeading>{t("webhook")}</RowHeading>
 			<RowList>
 				<ValueRow label={t("webhookStatus")} value={statusText} />

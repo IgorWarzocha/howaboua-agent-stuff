@@ -1,5 +1,13 @@
 # GitHub Watch: Watches and Webhooks
 
+## Public repository alerts
+
+With Feed and Bots installed, open **Settings → This Pi → GitHub Watch** as the Pi owner. Enter a public `github.com` repository as `owner/repo`. Pick issues, pull requests or both. Choose a project’s Feed or **Global** (everyone on this Pi), then select a bot.
+
+The first check skips existing items. GitHub Watch checks up to eight repositories every 15 minutes without a chat, GitHub login or webhook. GitHub rate limits can delay checks. Resuming a paused alert catches up from its last check, within the newest 100 visible items per repository.
+
+Each update groups new items into one post with up to five links and a count. Feed permissions and bot wake limits still apply. Use a conversation watch for follow-up comments, reviews or Actions runs.
+
 ## Tools
 
 - `howaboua__github_watch__settings__config`: Read effective settings in the current place (`thing`, `name`, `enabled`, `repoFilter`, `ghHost`, `postToFeed`, `webhookConfigured`). Available even when `enabled` is `false`.

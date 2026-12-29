@@ -87,6 +87,8 @@ export default defineFacet((host, self) => {
 		part.get(FeedServiceHost, {});
 		part.contribute(FeedBridge, {
 			publish: (input, ctx) => requireService().asBridge().publish(input, ctx),
+			mentionableBots: (person, workspace, ctx) =>
+				requireService().asBridge().mentionableBots!(person, workspace, ctx),
 			asGuest: (input, ctx) => requireService().asBridge().asGuest(input, ctx),
 			digest: (actorId, sinceMs, ctx) =>
 				requireService().asBridge().digest(actorId, sinceMs, ctx),

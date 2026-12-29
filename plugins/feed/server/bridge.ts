@@ -12,15 +12,39 @@ import type {
 	FeedDigest,
 	GuestFeedCall,
 } from "../registries.ts";
-import type { FeedCaller } from "./access.ts";
+import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import {
+	canActorReadWorkspace,
+	canPersonWriteSession,
+	type FeedCaller,
+} from "./access.ts";
+import { isReservedMentionGroupHandle } from "../mention-groups.ts";
 import { toHandle } from "./parse.ts";
 import type { FeedService, StoreEnv } from "./types.ts";
 
 export function createFeedBridge(
 	service: FeedService,
 	loadExternalActors: StoreEnv["loadExternalActors"],
+	runtime: ServerRuntime,
 ): FeedBridgeService {
 	return {
+		async mentionableBots(person, workspace, ctx) {
+			const rc = ctx as RoamContext;
+			const result = [];
+			for (const bot of await loadExternalActors(rc, true)) {
+				if (bot.kind !== "bot" || !bot.session || !bot.acceptsAgentMentions)
+					continue;
+				const handle = toHandle(bot.handle, "bot");
+				if (
+					isReservedMentionGroupHandle(handle) ||
+					!(await canPersonWriteSession(person, bot.session, runtime, rc)) ||
+					!(await canActorReadWorkspace(bot, workspace, runtime, rc))
+				)
+					continue;
+				result.push({ id: bot.id, name: bot.name, handle });
+			}
+			return result;
+		},
 		publish: async (input: ExternalPublishInput, ctx) => {
 			const rc = ctx as RoamContext;
 			const created = await service.compose(
@@ -38,6 +62,9 @@ export function createFeedBridge(
 				},
 				{
 					text: input.text,
+					...(input.requiredBotId
+						? { mentionedActorIds: [input.requiredBotId], skipUnfurl: true }
+						: {}),
 					workspace: input.workspace ?? null,
 					replyTo: input.replyTo ?? null,
 					quoteOf: input.quoteOf ?? null,
@@ -49,6 +76,9 @@ export function createFeedBridge(
 				},
 				{
 					sourceSession: input.sourceSession ?? null,
+					...(input.requiredBotId
+						? { requiredBotId: input.requiredBotId }
+						: {}),
 					sourceEntry: input.sourceEntry ?? null,
 				},
 				rc,

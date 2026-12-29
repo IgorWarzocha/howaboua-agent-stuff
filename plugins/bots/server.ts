@@ -166,6 +166,7 @@ export default defineFacet((host, self) => {
 								busy,
 								...(workingJob ? { activeJob: workingJob.title } : {}),
 								acceptsAuto: bot.may.curious,
+								acceptsAgentMentions: bot.may.agents,
 								capabilities: ["bot"],
 							},
 						];

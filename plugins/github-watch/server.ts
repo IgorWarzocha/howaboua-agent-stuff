@@ -21,6 +21,7 @@ import {
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
+import { serveRepositoryAlerts } from "./alerts/server.ts";
 
 import {
 	DEFAULT_GH_HOST,
@@ -130,6 +131,7 @@ async function readPostToFeed(w: Stored, ctx: RoamContext): Promise<boolean> {
 
 export default defineFacet((host, self) => {
 	let feedBridge: FeedBridgeService | undefined;
+	serveRepositoryAlerts(host, () => feedBridge);
 	let routineEvents: RoutineEventsService | undefined;
 	contribute(host, githubWatchPlugin.id("feed-bridge"), (part) => {
 		const bridge = part.registry(FeedBridge);

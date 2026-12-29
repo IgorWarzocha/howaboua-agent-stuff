@@ -5,6 +5,18 @@ import { githubWatchPlugin } from "./plugin.ts";
 export const messages = githubWatchPlugin.messages({
 	en: {
 		kindTitle: "GitHub Watch",
+		alerts: "Public repository alerts · every 15 minutes",
+		newAlert: "Add repository alert",
+		repository: "GitHub repository",
+		both: "Issues and pull requests",
+		issues: "Issues",
+		prs: "Pull requests",
+		destination: "Feed",
+		global: "Global · everyone on this Pi",
+		bot: "Mention bot",
+		noBots: "No eligible bots for this Feed.",
+		remove: "Remove alert",
+		baseline: "Waiting for first check",
 		paneTitle: "Watch",
 		tickManage: "Manage watches",
 		refresh: "Refresh watches",

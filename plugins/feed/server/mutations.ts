@@ -138,6 +138,15 @@ export async function composePost(
 		ctx,
 	);
 
+	if (
+		meta.requiredBotId &&
+		(mentionHandles.length !== 1 ||
+			mentionTargets.length !== 1 ||
+			mentionTargets[0]?.kind !== "bot" ||
+			mentionTargets[0].id !== meta.requiredBotId)
+	) {
+		throw invalid("args", "Selected bot is unavailable");
+	}
 	// Auto-unfurl the first pasted URL when no preview was attached yet (covers quick submits, bots, and routines).
 	let links = [...(input.links ?? [])];
 	if (

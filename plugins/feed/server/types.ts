@@ -161,6 +161,7 @@ export function sessionActorId(session: SessionId): string {
 }
 
 export type ComposeMeta = {
+	requiredBotId?: string;
 	sourceSession?: SessionId | null;
 	sourceEntry?: number | null;
 	mayWakeAgents?: boolean;
