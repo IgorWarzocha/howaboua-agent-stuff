@@ -1,0 +1,6 @@
+/* Keep the native source markers in place for selections and comments. */
+[data-markdown-documents-text]
+	> :has(> [data-markdown-documents-block="0"] + [role="separator"])
+	> :is(:has(~ .boundary), .boundary + *) {
+	display: none;
+}

@@ -3,6 +3,7 @@ import { Tooltip } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	type AppProps,
+	ArrowBackIcon,
 	CalendarMonthIcon,
 	ErrorLine,
 	FolderOpenIcon,
@@ -35,7 +36,13 @@ import { NoteView } from "./note-view.tsx";
 import { SETTINGS_ROUTE, type VaultRoute } from "./route.ts";
 import styles from "./vault.module.css";
 
-function VaultStage({ route }: { readonly route: VaultRoute }) {
+function VaultStage({
+	route,
+	narrow,
+}: {
+	readonly route: VaultRoute;
+	readonly narrow: boolean;
+}) {
 	const { openNote, openOrCreateLink } = useVault();
 	switch (route.kind) {
 		case "graph":
@@ -46,7 +53,9 @@ function VaultStage({ route }: { readonly route: VaultRoute }) {
 				/>
 			);
 		case "note":
-			return <NoteView key={route.noteId} noteId={route.noteId} />;
+			return (
+				<NoteView narrow={narrow} key={route.noteId} noteId={route.noteId} />
+			);
 		case "settings":
 			return null;
 	}
@@ -64,18 +73,21 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 	if (drawerOpen && (!narrow || drawerRoute !== routeKey)) {
 		setDrawerRoute(null);
 	}
+	const backToList = narrow && !drawerOpen && route.kind === "note";
+	const explorerLabel = backToList ? "Back to note list" : t("explorer");
 	const explorerOpen = narrow ? drawerOpen : sidebarOpen;
 
 	useLayoutEffect(() => {
 		const el = shell.current;
 		if (!el) return;
 		// The workspace pane can be much narrower than the browser.
-		const measure = () => setNarrow(el.clientWidth < 640);
+		const measure = () =>
+			setNarrow(el.clientWidth < (route.kind === "note" ? 1080 : 640));
 		measure();
 		const observer = new ResizeObserver(measure);
 		observer.observe(el);
 		return () => observer.disconnect();
-	}, []);
+	}, [route.kind]);
 
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
@@ -99,7 +111,7 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 		>
 			<nav aria-label="Vault navigation" className={styles["ribbon"]}>
 				<button
-					aria-label={t("explorer")}
+					aria-label={explorerLabel}
 					aria-pressed={explorerOpen}
 					className={styles["ribbonBtn"]}
 					data-active={explorerOpen ? "true" : undefined}
@@ -108,10 +120,10 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 							? setDrawerRoute(drawerOpen ? null : routeKey)
 							: setSidebarOpen(!sidebarOpen)
 					}
-					title={t("explorer")}
+					title={explorerLabel}
 					type="button"
 				>
-					<FolderOpenIcon />
+					{backToList ? <ArrowBackIcon /> : <FolderOpenIcon />}
 				</button>
 				<button
 					aria-label={t("graph")}
@@ -151,7 +163,7 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 			) : null}
 
 			<main className={styles["vaultStage"]}>
-				<VaultStage route={route} />
+				<VaultStage narrow={narrow} route={route} />
 			</main>
 		</div>
 	);

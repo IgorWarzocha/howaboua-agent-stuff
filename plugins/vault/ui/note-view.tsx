@@ -21,12 +21,14 @@ import type {
 	OutgoingLink,
 	UnlinkedMention,
 } from "../contract.ts";
-import { blockAnchorOffset, parseFrontmatter } from "../markdown.ts";
+import { blockAnchorOffset } from "../markdown.ts";
 import { messages } from "../messages.ts";
 import { colorForSpace, colorForType } from "./colors.ts";
 import { useVault } from "./context.tsx";
+import { usePropertyEditor } from "./note-properties.tsx";
 import { NoteInspector } from "./note-inspector.tsx";
 import { slugifyAnchor } from "./markdown-view.tsx";
+import { useReaderFrontmatter } from "./reader-frontmatter.ts";
 import styles from "./vault.module.css";
 import {
 	hitTestWikilink,
@@ -37,7 +39,13 @@ import {
 const NOOP_PIECE = () => {};
 const EMPTY_OUTGOING: readonly OutgoingLink[] = [];
 
-export function NoteView({ noteId }: { readonly noteId: string }) {
+export function NoteView({
+	noteId,
+	narrow,
+}: {
+	readonly noteId: string;
+	readonly narrow: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const {
 		api,
@@ -56,7 +64,10 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 	const [note, setNote] = useState<NoteDetail | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
-	const [inspectorOpen, setInspectorOpen] = useState(true);
+	const [wideOpen, setWideOpen] = useState(true);
+	const [drawerOpen, setDrawerOpen] = useState(false);
+	const inspectorOpen = narrow ? drawerOpen : wideOpen;
+	const setInspectorOpen = narrow ? setDrawerOpen : setWideOpen;
 	const [diagnostics, setDiagnostics] = useState<DiagnosticItem[]>([]);
 	const [unlinkedMentions, setUnlinkedMentions] = useState<UnlinkedMention[]>(
 		[],
@@ -279,20 +290,10 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 		};
 	}, [consumePendingAnchor, note, pendingAnchor, scrollToAnchor]);
 
-	// Native read mode renders hidden source offsets before each block. Keep the
-	// original nodes and offsets for comments, selections and the raw editor.
-	const bodyStart = useMemo(() => {
-		if (
-			!note?.content.startsWith("---") ||
-			!Object.keys(note.properties).length
-		)
-			return 0;
-		const source = note.content.replaceAll("\r\n", "\n");
-		const { body, hasFrontmatter } = parseFrontmatter(source);
-		if (!hasFrontmatter) return 0;
-		// Elanor includes trailing blank lines in the preceding block.
-		return source.length - body.replace(/^(?:[ \t]*\n)+/, "").length;
-	}, [note]);
+	useReaderFrontmatter(
+		docStageRef,
+		note && Object.keys(note.properties).length ? note.content : undefined,
+	);
 
 	const workspaceId = note?.workspaceId;
 	const thingId = note?.thingId;
@@ -308,6 +309,7 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 		[thingId, workspaceId],
 	);
 
+	const propertyEditor = usePropertyEditor(docTarget, note?.content);
 	if (loading && !note) {
 		return <div className={styles["centerEmpty"]}>Loading note…</div>;
 	}
@@ -321,7 +323,10 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 	}
 
 	return (
-		<div className={styles["noteWorkspace"]}>
+		<div
+			className={styles["noteWorkspace"]}
+			data-inspecting={(narrow && inspectorOpen) || undefined}
+		>
 			<div className={styles["noteMain"]}>
 				<header className={styles["noteToolbar"]}>
 					<div className={styles["breadcrumb"]}>
@@ -375,19 +380,7 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 
 				<div className={styles["noteBodyStage"]}>
 					<div className={styles["documentStage"]} ref={docStageRef}>
-						<div
-							className={styles["documentFrame"]}
-							data-vault-body-start={bodyStart || undefined}
-						>
-							{bodyStart > 0 ? (
-								<style>{`
-									[data-vault-body-start="${bodyStart}"] [data-markdown-documents-text]
-									> :has(> [data-markdown-documents-block="0"] + [role="separator"])
-									> :is(:has(~ [data-markdown-documents-block-end="${bodyStart}"]), [data-markdown-documents-block-end="${bodyStart}"] + *) {
-										display: none;
-									}
-								`}</style>
-							) : null}
+						<div className={styles["documentFrame"]}>
 							{note.noteType || note.tags.length > 0 ? (
 								<div className={styles["propsSummary"]}>
 									{note.noteType ? (
@@ -429,11 +422,15 @@ export function NoteView({ noteId }: { readonly noteId: string }) {
 
 			{inspectorOpen ? (
 				<NoteInspector
+					propertyEditor={propertyEditor}
 					note={note}
 					diagnostics={diagnostics}
 					unlinkedMentions={unlinkedMentions}
 					handleLinkMention={handleLinkMention}
-					scrollToAnchor={scrollToAnchor}
+					scrollToAnchor={(anchor) => {
+						setDrawerOpen(false);
+						scrollToAnchor(anchor);
+					}}
 				/>
 			) : null}
 		</div>

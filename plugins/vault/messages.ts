@@ -39,7 +39,7 @@ export const messages = vaultPlugin.messages({
 		backlinks: "Backlinks",
 		outgoingLinks: "Outgoing links",
 		outline: "Outline",
-		localGraph: "Local graph",
+		links: "Links",
 		pin: "Pin note",
 		unpin: "Unpin note",
 		close: "Close",
