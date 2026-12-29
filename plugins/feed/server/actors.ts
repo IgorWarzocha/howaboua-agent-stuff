@@ -10,6 +10,7 @@ import {
 	type PersonId,
 	type PiPersonRow,
 	query,
+	type SessionId,
 	type Tx,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
@@ -19,10 +20,12 @@ import {
 	AccessChecker,
 	canPersonReadSession,
 	canPersonWriteSession,
+	describeWorkspaceName,
 	type FeedCaller,
 	workspaceOfSession,
 } from "./access.ts";
 import { excerpt, toHandle } from "./parse.ts";
+import { directory, sessionActor } from "./sessions.ts";
 import {
 	FollowsTable,
 	MutesTable,
@@ -308,7 +311,8 @@ export async function allKnownActors(
 		postsCount.set(p.authorId, (postsCount.get(p.authorId) ?? 0) + 1);
 		if (!seenAuthors.has(p.authorId)) {
 			const parsed = safeJson<Actor | null>(p.authorJson, null);
-			if (parsed) seenAuthors.set(p.authorId, parsed);
+			if (parsed && parsed.kind !== "session")
+				seenAuthors.set(p.authorId, parsed);
 		}
 	}
 
@@ -397,6 +401,38 @@ export async function allKnownActors(
 			...(ext.activeJob ? { activeJob: ext.activeJob } : {}),
 			...(ext.connected !== undefined ? { connected: ext.connected } : {}),
 		});
+	}
+	if (caller && caller.kind !== "server") {
+		const registered = new Set(externals.map((a) => a.session));
+		// Missing messaging authority must not hide people or bots, or revive old session snapshots.
+		const sessions = await directory(caller, ctx).catch(
+			() => new Map<SessionId, string>(),
+		);
+		// The broker omits the caller. Keep its profile and handle collisions
+		// visible without relying on a prior post.
+		if (caller.kind === "session" && !registered.has(caller.session)) {
+			const own = await describeWorkspaceName(
+				workspaceOfSession(caller.session),
+				env.runtime(),
+				ctx,
+			);
+			if (own !== undefined) sessions.set(caller.session, own);
+		}
+		for (const [session, name] of sessions) {
+			if (registered.has(session)) continue;
+			if (
+				caller.kind === "person" &&
+				!(await canPersonReadSession(
+					caller.person,
+					session,
+					env.runtime(),
+					ctx,
+				))
+			)
+				continue;
+			const actor = sessionActor(session, name);
+			byId.set(actor.id, actor);
+		}
 	}
 	for (const [id, author] of seenAuthors) {
 		if (!byId.has(id)) byId.set(id, author);

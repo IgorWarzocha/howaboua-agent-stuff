@@ -24,7 +24,11 @@ export type FeedCaller =
 			readonly person: PersonId;
 			readonly name: string;
 	  }
-	| { readonly kind: "session"; readonly session: SessionId }
+	| {
+			readonly kind: "session";
+			readonly session: SessionId;
+			readonly topLevel?: boolean;
+	  }
 	| { readonly kind: "server" };
 
 const personKey = (person: PersonId): CallerKey =>

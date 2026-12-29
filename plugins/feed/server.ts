@@ -8,7 +8,11 @@ import {
 	type SessionId,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import {
+	ServerRuntime,
+	serveSelections,
+} from "@earendil-works/pi-roam/v1/server";
+import { FeedSessions, sessionActor } from "./server/sessions.ts";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { FeedApi, FeedInbox, FeedWorkerApi } from "./contract.ts";
 import { feedPlugin } from "./plugin.ts";
@@ -21,10 +25,10 @@ import {
 	FeedServiceHost,
 	personActorId,
 	serveFeedService,
-	sessionActorId,
 } from "./server/store.ts";
 
 export default defineFacet((host, self) => {
+	serveSelections(host, [FeedSessions]);
 	let service: FeedService | undefined;
 	const readyWaiters = new Set<(svc: FeedService) => void>();
 
@@ -183,7 +187,7 @@ export default defineFacet((host, self) => {
 					requireService().toggleBookmark(caller, viewerId, postId, ctx),
 				toggleFollow: async ({ actorId }, ctx) => {
 					const me = await actor(ctx);
-					return requireService().toggleFollow(me, actorId, ctx);
+					return requireService().toggleFollow(caller, me, actorId, ctx);
 				},
 				toggleMute: async ({ targetKind, targetId }, ctx) =>
 					requireService().toggleMute(viewerId, targetKind, targetId, ctx),
@@ -252,10 +256,14 @@ export default defineFacet((host, self) => {
 
 	host.serve(
 		FeedWorkerApi,
-		(_params, _principal, { session }, object) => {
+		({ conversation }, _principal, { session }, object) => {
 			object.get(FeedServiceHost, {});
 			const runtime = object.registry(ServerRuntime);
-			const caller = { kind: "session" as const, session };
+			const caller = {
+				kind: "session" as const,
+				session,
+				topLevel: conversation === "main",
+			};
 			const ownWorkspace = workspaceOfSession(session);
 
 			const resolveSessionActor = async (
@@ -280,17 +288,7 @@ export default defineFacet((host, self) => {
 						ctx,
 					)
 					.catch(() => undefined);
-				const label = wsName ?? `session-${session.slice(-6)}`;
-				return {
-					id: sessionActorId(session),
-					kind: "session" as const,
-					handle: toHandle(label, `session-${session.slice(-4)}`),
-					name: label,
-					about: "Coding session",
-					face: "",
-					session,
-					workspace: ownWorkspace,
-				};
+				return sessionActor(session, wsName ?? "");
 			};
 
 			return {
@@ -393,7 +391,7 @@ export default defineFacet((host, self) => {
 				},
 				follow: async ({ actorId }, ctx) => {
 					const me = await resolveSessionActor(ctx);
-					return requireService().toggleFollow(me, actorId, ctx);
+					return requireService().toggleFollow(caller, me, actorId, ctx);
 				},
 				actors: async (args, ctx) => {
 					const me = await resolveSessionActor(ctx);

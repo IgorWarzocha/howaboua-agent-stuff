@@ -586,8 +586,8 @@ export const FeedInbox = feedPlugin.remote("inbox", {
 });
 
 export const FeedWorkerApi = feedPlugin.remote("worker", {
-	version: 3,
-	params: {},
+	version: 4,
+	params: { conversation: oneOf("main", "other") },
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
 	state: {},

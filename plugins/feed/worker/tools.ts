@@ -24,6 +24,7 @@ import {
 	answered,
 	type CodeModeTool,
 	defineTool,
+	topLevel,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
 	type Actor,
@@ -157,7 +158,10 @@ async function resolveMedia(
 		const loaded = await readLocalMedia(filePath, env, context);
 		const ref = await chord(
 			async (ctx) =>
-				(await ctx.get(FeedWorkerApi, {})).uploadMedia(loaded, ctx),
+				(await ctx.get(FeedWorkerApi, { conversation: "other" })).uploadMedia(
+					loaded,
+					ctx,
+				),
 			context,
 		);
 		refs.push(ref);
@@ -236,13 +240,14 @@ export function buildFeedTool(
 				);
 			}
 
+			const conversation = (await topLevel(api, context)) ? "main" : "other";
 			switch (args.action) {
 				case "read": {
 					const workspace =
 						args.tab === "project" ? await project(context) : undefined;
 					const page = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).read(
+							(await ctx.get(FeedWorkerApi, { conversation })).read(
 								{
 									tab: args.tab ?? "all",
 									...(workspace ? { workspace } : {}),
@@ -268,7 +273,10 @@ export function buildFeedTool(
 					const postId = need("thread", "post_id", args.post_id);
 					const res = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).thread({ postId }, ctx),
+							(await ctx.get(FeedWorkerApi, { conversation })).thread(
+								{ postId },
+								ctx,
+							),
 						context,
 					);
 					const parts: string[] = [];
@@ -288,7 +296,7 @@ export function buildFeedTool(
 					const mediaId = need("read_media", "media_id", args.media_id);
 					const res = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).getMedia(
+							(await ctx.get(FeedWorkerApi, { conversation })).getMedia(
 								{
 									id: mediaId,
 									...(args.post_id ? { postId: args.post_id } : {}),
@@ -348,7 +356,7 @@ export function buildFeedTool(
 					const q = args.query?.trim() ?? "";
 					const res = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).search(
+							(await ctx.get(FeedWorkerApi, { conversation })).search(
 								{
 									query: q,
 									...(args.before !== undefined ? { before: args.before } : {}),
@@ -372,7 +380,7 @@ export function buildFeedTool(
 				case "mentions": {
 					const res = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).mentions(
+							(await ctx.get(FeedWorkerApi, { conversation })).mentions(
 								{
 									...(args.since_ms !== undefined
 										? { sinceMs: epochOf(args.since_ms) }
@@ -392,7 +400,7 @@ export function buildFeedTool(
 				case "actors": {
 					const res = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).actors(
+							(await ctx.get(FeedWorkerApi, { conversation })).actors(
 								{
 									...(args.kind !== undefined ? { kind: args.kind } : {}),
 									...(args.query !== undefined ? { query: args.query } : {}),
@@ -442,7 +450,7 @@ export function buildFeedTool(
 							: {}),
 					};
 					const created = await chord(async (ctx) => {
-						const feed = await ctx.get(FeedWorkerApi, {});
+						const feed = await ctx.get(FeedWorkerApi, { conversation });
 						if (postId === undefined) return feed.post(input, ctx);
 						return action === "reply"
 							? feed.reply({ ...input, postId }, ctx)
@@ -459,7 +467,7 @@ export function buildFeedTool(
 					const postId = need("edit", "post_id", args.post_id);
 					const updated = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).edit(
+							(await ctx.get(FeedWorkerApi, { conversation })).edit(
 								{
 									postId,
 									text: args.text ?? "",
@@ -478,7 +486,10 @@ export function buildFeedTool(
 					const postId = need("delete", "post_id", args.post_id);
 					await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).deletePost({ postId }, ctx),
+							(await ctx.get(FeedWorkerApi, { conversation })).deletePost(
+								{ postId },
+								ctx,
+							),
 						context,
 					);
 					return answered(`Deleted [${postId}].`);
@@ -504,7 +515,7 @@ export function buildFeedTool(
 					};
 					const created = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).schedulePost(
+							(await ctx.get(FeedWorkerApi, { conversation })).schedulePost(
 								{ input, scheduledFor },
 								ctx,
 							),
@@ -517,7 +528,10 @@ export function buildFeedTool(
 				case "scheduled": {
 					const items = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).scheduledPosts({}, ctx),
+							(await ctx.get(FeedWorkerApi, { conversation })).scheduledPosts(
+								{},
+								ctx,
+							),
 						context,
 					);
 					if (!items.length) return answered("No scheduled posts.");
@@ -539,7 +553,10 @@ export function buildFeedTool(
 					const id = need("cancel_scheduled", "post_id", args.post_id);
 					await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).cancelScheduled({ id }, ctx),
+							(await ctx.get(FeedWorkerApi, { conversation })).cancelScheduled(
+								{ id },
+								ctx,
+							),
 						context,
 					);
 					return answered(`Cancelled scheduled post [${id}].`);
@@ -549,7 +566,10 @@ export function buildFeedTool(
 					const postId = need("repost", "post_id", args.post_id);
 					const res = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).repost({ postId }, ctx),
+							(await ctx.get(FeedWorkerApi, { conversation })).repost(
+								{ postId },
+								ctx,
+							),
 						context,
 					);
 					return answered(
@@ -564,7 +584,10 @@ export function buildFeedTool(
 					const emoji = need("react", "emoji", args.emoji);
 					const res = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).react({ postId, emoji }, ctx),
+							(await ctx.get(FeedWorkerApi, { conversation })).react(
+								{ postId, emoji },
+								ctx,
+							),
 						context,
 					);
 					const summary = res.reactions
@@ -577,7 +600,7 @@ export function buildFeedTool(
 					const actor = need("follow", "actor", args.actor);
 					const res = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).follow(
+							(await ctx.get(FeedWorkerApi, { conversation })).follow(
 								{ actorId: actor },
 								ctx,
 							),
@@ -600,7 +623,7 @@ export function buildFeedTool(
 					const optionIds = args.option_ids;
 					const res = await chord(
 						async (ctx) =>
-							(await ctx.get(FeedWorkerApi, {})).votePoll(
+							(await ctx.get(FeedWorkerApi, { conversation })).votePoll(
 								{ postId, optionIds },
 								ctx,
 							),

@@ -107,7 +107,7 @@ export default defineFacet((host, self) => {
 		ids: ({ postId }) => [["post_id", postId]],
 		available: async ({ postId }, _at, ctx) => {
 			const ok = await (
-				await ctx.get(FeedWorkerApi, {})
+				await ctx.get(FeedWorkerApi, { conversation: "other" })
 			)
 				.checkPost({ postId }, ctx)
 				.catch(() => false);
@@ -115,7 +115,7 @@ export default defineFacet((host, self) => {
 		},
 		expand: async ({ postId }, _at, budget, ctx) => {
 			try {
-				const api = await ctx.get(FeedWorkerApi, {});
+				const api = await ctx.get(FeedWorkerApi, { conversation: "other" });
 				const res = await api.thread({ postId }, ctx);
 				const summary: string[] = [formatPost(res.post)];
 				const firstImage = res.post.media.find((item) =>

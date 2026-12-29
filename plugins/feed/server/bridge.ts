@@ -153,7 +153,12 @@ export function createFeedBridge(
 						rc,
 					);
 				case "follow":
-					return service.toggleFollow(guest, String(a["actorId"] ?? ""), rc);
+					return service.toggleFollow(
+						caller,
+						guest,
+						String(a["actorId"] ?? ""),
+						rc,
+					);
 				case "actors":
 					return service.actors(
 						caller,

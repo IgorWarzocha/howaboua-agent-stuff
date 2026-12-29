@@ -16,7 +16,10 @@ export function findMentionQuery(
 	caret: number,
 ): { readonly start: number; readonly query: string } | null {
 	const before = text.slice(0, caret);
-	const match = /(^|[\s([{"'])@([a-zA-Z0-9._-]{0,32})$/.exec(before);
+	const match =
+		/(^|[\s([{"'])@([\p{L}\p{N}._-](?:[\p{L}\p{N}._ -]{0,98}[\p{L}\p{N}._-])?|)$/u.exec(
+			before,
+		);
 	if (!match) return null;
 	const query = match[2] ?? "";
 	return { start: before.length - query.length - 1, query };

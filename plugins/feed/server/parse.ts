@@ -34,7 +34,8 @@ export function toHandle(name: string, fallback = "user"): string {
 		.toLowerCase()
 		.replace(/[^a-z0-9._-]+/g, "-")
 		.replace(/^[-._]+|[-._]+$/g, "")
-		.slice(0, 32);
+		.slice(0, 32)
+		.replace(/[-._]+$/, "");
 	return cleaned || fallback;
 }
 

@@ -1,6 +1,8 @@
 // Async wake dispatcher for bots/guests tagged or replied to in the feed.
 // Enforces bot-chain guardrails while ensuring human mentions always wake.
-import { reportError } from "@earendil-works/pi-roam/v1";
+import { reportError, type SessionId } from "@earendil-works/pi-roam/v1";
+import { wakeSession } from "./session-wake.ts";
+import type { Actor } from "../contract.ts";
 import type { RoamContext } from "../plugin.ts";
 import type { FeedActorProvider, FeedWakeEvent } from "../registries.ts";
 import type { guardrailsFor } from "./kind.ts";
@@ -12,11 +14,19 @@ import {
 	type StoreEnv,
 } from "./types.ts";
 
-type WakeTarget = {
-	actorId: string;
-	kind: "bot" | "guest";
-	reason: FeedWakeEvent["reason"];
-};
+type WakeTarget =
+	| {
+			actorId: string;
+			kind: "session";
+			session: SessionId;
+			handle: string;
+			reason: "mention";
+	  }
+	| {
+			actorId: string;
+			kind: "bot" | "guest";
+			reason: FeedWakeEvent["reason"];
+	  };
 // Quotes start display threads. Follow their sources only for automatic wake
 // limits; neither providers nor readers should receive private ancestor IDs.
 async function wakeRoots(
@@ -83,6 +93,38 @@ export class WakeDispatcher {
 		this.inFlight.add(job);
 	}
 
+	// Worker authority lasts only for the original call, never the background queue.
+	async mentions(
+		env: StoreEnv,
+		actors: readonly Actor[],
+		post: PostRow,
+		author: ActorIdentity,
+		ctx: RoamContext,
+	) {
+		const targets: WakeTarget[] = [];
+		for (const actor of actors) {
+			if (
+				actor.kind === "session" &&
+				actor.session &&
+				actor.session !== author.session
+			)
+				targets.push({
+					actorId: actor.id,
+					kind: "session",
+					session: actor.session,
+					handle: actor.handle,
+					reason: "mention",
+				});
+		}
+		if (!targets.length || this.closed) return;
+		try {
+			await this.dispatch(env, targets, post, author, ctx);
+		} catch (error) {
+			if (!ctx.abortSignal?.aborted)
+				reportError("Feed session mentions", error, ctx);
+		}
+	}
+
 	private async dispatch(
 		env: StoreEnv,
 		targets: readonly WakeTarget[],
@@ -116,7 +158,6 @@ export class WakeDispatcher {
 		const now = Date.now();
 		const cooldownMs = (limits?.botCooldownSeconds ?? 0) * 1_000;
 		const providers = this.providers();
-		if (providers.length === 0) return;
 
 		const deliveries: Promise<void>[] = [];
 		for (const target of targets) {
@@ -130,6 +171,17 @@ export class WakeDispatcher {
 				)
 					continue;
 				for (const key of keys) this.lastWake.set(key, now);
+			}
+			if (target.kind === "session") {
+				deliveries.push(
+					wakeSession(env, target.session, target.handle, post, ctx).catch(
+						(error) => {
+							if (!ctx.abortSignal?.aborted)
+								reportError("Feed session delivery", error, ctx);
+						},
+					),
+				);
+				continue;
 			}
 			const matching = providers
 				.filter((p) => p.kind === target.kind)

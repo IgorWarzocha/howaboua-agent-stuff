@@ -121,6 +121,10 @@ export type StoreEnv = {
 	readonly tx: <T>(fn: (tx: Tx) => Promise<T>, ctx: RoamContext) => Promise<T>;
 	readonly bumpRevision: () => void;
 	readonly emitUnread: (personId: string, ctx: RoamContext) => Promise<void>;
+	readonly sessionClaimed: (
+		session: SessionId,
+		ctx: RoamContext,
+	) => Promise<boolean>;
 	readonly loadExternalActors: (
 		ctx: RoamContext,
 		force?: boolean,
@@ -307,6 +311,7 @@ export interface FeedService {
 		ctx: RoamContext,
 	): Promise<{ bookmarked: boolean }>;
 	toggleFollow(
+		caller: FeedCaller,
 		follower: ActorIdentity,
 		actorId: string,
 		ctx: RoamContext,

@@ -85,7 +85,6 @@ import {
 	ACTOR_CACHE_MS,
 	type FeedService,
 	personActorId,
-	sessionActorId,
 	type StoreEnv,
 } from "./types.ts";
 import { WakeDispatcher } from "./wake.ts";
@@ -203,6 +202,12 @@ export function serveFeedService(
 		};
 
 		const env: StoreEnv = {
+			sessionClaimed: async (session, ctx) =>
+				(
+					await Promise.all(
+						actorProviders().map((provider) => provider.list(ctx)),
+					)
+				).some((list) => list.some((actor) => actor.session === session)),
 			tables,
 			runtime: () => runtime.value,
 			tx: (fn, ctx) => self.tx(fn, ctx),
@@ -363,8 +368,8 @@ export function serveFeedService(
 				toggleReact(env, caller, author, postId, emoji, ctx),
 			toggleBookmark: (caller, actorId, postId, ctx) =>
 				toggleBookmark(env, caller, actorId, postId, ctx),
-			toggleFollow: (follower, actorId, ctx) =>
-				toggleFollow(env, follower, actorId, ctx),
+			toggleFollow: (caller, follower, actorId, ctx) =>
+				toggleFollow(env, caller, follower, actorId, ctx),
 			toggleMute: (actorId, targetKind, targetId, ctx) =>
 				toggleMute(env, actorId, targetKind, targetId, ctx),
 			mutes: (actorId, ctx) => queryMutes(env, actorId, ctx),
@@ -417,4 +422,4 @@ export function serveFeedService(
 	});
 }
 
-export { type FeedService, personActorId, sessionActorId };
+export { type FeedService, personActorId };
