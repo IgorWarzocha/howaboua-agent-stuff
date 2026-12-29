@@ -85,14 +85,16 @@ function parseNoteMeta(path: string, content: string): ParsedMeta {
 	};
 }
 
-function documentNameFromPath(path: string): string {
-	const norm = normalizeNotePath(path);
-	const withoutExt = norm.replace(/\.(?:markdown|md|txt)$/iu, "").trim();
-	const name = withoutExt || "Untitled";
+function documentNameFromPath(normalizedPath: string): string {
+	const stem = normalizedPath.slice(0, -".md".length).trim();
+	// Discovery normalizes the native name again. Keep .md if dropping it
+	// would also strip a suffix from the stem (for example, reference.txt.md).
+	const name =
+		normalizeNotePath(stem) === normalizedPath ? stem : normalizedPath;
 	if ([...name].length > NAME_MAX) {
 		throw invalid(
 			"args",
-			`Shorten the note path to ${NAME_MAX} characters or fewer, including folders but not the file extension.`,
+			`Shorten the note path to ${NAME_MAX} characters or fewer, including folders${name === stem ? " but not the file extension" : " and the final .md"}.`,
 		);
 	}
 	return name;
@@ -359,7 +361,8 @@ export async function createDocumentNote(
 	if (Buffer.byteLength(content, "utf8") > DOCUMENT_BYTES_MAX) {
 		throw invalid("args", "Document exceeds the 2 MiB size limit");
 	}
-	const name = documentNameFromPath(path);
+	const normPath = normalizeNotePath(path);
+	const name = documentNameFromPath(normPath);
 	const created = await runtime.host.root(async (root) => {
 		const things = await root.get(Things, {});
 		return makeThing(
@@ -376,7 +379,6 @@ export async function createDocumentNote(
 	}, ctx);
 
 	const now = epochNow();
-	const normPath = normalizeNotePath(path);
 	const meta = parseNoteMeta(normPath, content);
 	return {
 		id: docNoteId(created.thing),

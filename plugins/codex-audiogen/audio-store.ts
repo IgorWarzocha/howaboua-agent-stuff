@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+import { MAX_PROMPT_AUDIO_INPUT_BYTES } from "./shared/roam-recordings/recordings.ts";
 import type { AudiogenAuth, AudiogenHost } from "./shared/types.ts";
 
 const MAX_CACHED_CLIPS = 8;
-const MAX_CACHED_BYTES = 32 * 1024 * 1024;
+const MAX_CACHED_BYTES = MAX_PROMPT_AUDIO_INPUT_BYTES;
 
 /** Bounded in-memory LRU cache exposing `@`-mentioned AudioKind WAV bytes via `Recordings`. */
 export function audioRecordingCache() {
