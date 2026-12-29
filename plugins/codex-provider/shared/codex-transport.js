@@ -4643,9 +4643,9 @@ function requestBodyForWebSocketContinuationComparison(body) {
   } = body;
   return rest;
 }
-function responseInputSlicesEqual(a, aStart, b, bStart, length) {
+function responseInputSlicesEqual(a, aStart, b, bStart, length, responseTurnId) {
   for (let index = 0;index < length; index++) {
-    if (!responsesValuesEqual(a[aStart + index], b[bStart + index]))
+    if (!responsesValuesEqual(a[aStart + index], b[bStart + index], false, responseTurnId))
       return false;
   }
   return true;
@@ -4657,6 +4657,19 @@ function responseInputsEqual(a, b) {
     return false;
   return responseInputSlicesEqual(left, 0, right, 0, left.length);
 }
+function onlyEchoesTurnId(record, responseTurnId) {
+  if (typeof responseTurnId === "string" && responseTurnId && (record["type"] === "message" && record["role"] === "assistant" || record["type"] === "function_call" || record["type"] === "custom_tool_call")) {
+    const metadata = record["metadata"];
+    if (metadata && typeof metadata === "object" && !Array.isArray(metadata) && "turn_id" in metadata && Object.hasOwn(metadata, "turn_id") && metadata.turn_id === responseTurnId) {
+      for (const field in metadata) {
+        if (field !== "turn_id" && Object.hasOwn(metadata, field))
+          return false;
+      }
+      return true;
+    }
+  }
+  return false;
+}
 function comparableResponseField(record, key) {
   if (key === "internal_chat_message_metadata_passthrough")
     return false;
@@ -4667,7 +4680,7 @@ function comparableResponseField(record, key) {
   const value = record[key];
   return value !== undefined && typeof value !== "function" && typeof value !== "symbol";
 }
-function responsesValuesEqual(a, b, arrayItem = false) {
+function responsesValuesEqual(a, b, arrayItem = false, responseTurnId) {
   if (typeof a === "function" || typeof a === "symbol")
     a = undefined;
   if (typeof b === "function" || typeof b === "symbol")
@@ -4698,6 +4711,8 @@ function responsesValuesEqual(a, b, arrayItem = false) {
   let leftCount = 0;
   for (const key in left) {
     if (!Object.hasOwn(left, key) || !comparableResponseField(left, key))
+      continue;
+    if (key === "metadata" && right[key] === undefined && onlyEchoesTurnId(left, responseTurnId))
       continue;
     leftCount++;
     if (!Object.hasOwn(right, key) || !comparableResponseField(right, key) || !responsesValuesEqual(left[key], right[key]))
@@ -4769,7 +4784,7 @@ function getCachedWebSocketInputDelta(body, continuation, validatedPrefix) {
   for (let index = 0;index < baselineLength; index++) {
     const previous = baselineItem(index);
     const current = currentInput[index];
-    if (responsesValuesEqual(previous, current))
+    if (responsesValuesEqual(previous, current, false, index < requestInput.length ? undefined : continuation.lastRequestBody.client_metadata?.["turn_id"]))
       continue;
     const pendingToolOutputDelta = getPendingToolOutputDelta(body, continuation);
     if (pendingToolOutputDelta) {
@@ -4834,7 +4849,7 @@ function validateCanonicalInput(state, preparedInput, reconstructedRequestInput 
   if (!responseInputSlicesEqual(preparedInput, 0, reconstructedRequestInput, 0, reconstructedRequestInput.length)) {
     return "request_prefix_mismatch";
   }
-  if (!responseInputSlicesEqual(preparedInput, reconstructedRequestInput.length, state.responseItems, 0, state.responseItems.length)) {
+  if (!responseInputSlicesEqual(state.responseItems, 0, preparedInput, reconstructedRequestInput.length, state.responseItems.length, state.requestBody.client_metadata?.["turn_id"])) {
     return "response_prefix_mismatch";
   }
   return "validated";
