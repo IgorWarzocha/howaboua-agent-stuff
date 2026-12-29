@@ -3,6 +3,7 @@ import {
 	and,
 	type EpochMs,
 	eq,
+	inArray,
 	query,
 	type Tx,
 } from "@earendil-works/pi-roam/v1";
@@ -132,6 +133,8 @@ function rowToSummary(
 	};
 }
 
+const REPLY_LIMIT = 500;
+
 export async function threadDescendants(
 	env: StoreEnv,
 	tx: Tx,
@@ -145,7 +148,41 @@ export async function threadDescendants(
 		.orderBy((r) => r.createdAt, "asc");
 	for await (const row of tx.rows(env.tables.posts, descendants)) {
 		rows.push(row as PostRow);
-		if (!row.deleted && ++live === 500) break;
+		if (!row.deleted && ++live === REPLY_LIMIT) break;
+	}
+	return rows;
+}
+
+// Follow the reply index in batches. Chord prefetches at least as many
+// rows as there are IDs in an inArray, even for a wide layer of tombstones.
+const PARENT_BATCH = 100;
+
+export async function branchDescendants(
+	env: StoreEnv,
+	tx: Tx,
+	target: PostRow,
+	access: AccessChecker,
+): Promise<PostRow[]> {
+	const rows: PostRow[] = [];
+	const seen = new Set([target.id]);
+	const pending = [target.id];
+	let live = 0;
+	let next = 0;
+	while (next < pending.length) {
+		const parents = pending.slice(next, next + PARENT_BATCH);
+		next += parents.length;
+		const children = query(PostsTable)
+			.where((r) => inArray(r.replyTo, parents))
+			.orderBy((r) => r.replyTo, "asc")
+			.orderBy((r) => r.createdAt, "asc");
+		for await (const child of tx.rows(env.tables.posts, children)) {
+			if (child.rootId !== target.rootId || seen.has(child.id)) continue;
+			if (!(await access.canReadWorkspace(optWs(child.workspace)))) continue;
+			seen.add(child.id);
+			rows.push(child);
+			pending.push(child.id);
+			if (!child.deleted && ++live === REPLY_LIMIT) return rows;
+		}
 	}
 	return rows;
 }
@@ -184,6 +221,7 @@ export async function hydratePosts(
 	access: AccessChecker,
 	ctx: RoamContext,
 	muted?: (ref: PostRow) => boolean,
+	thread?: { rootId: string; replies: PostRow[] },
 ): Promise<Post[]> {
 	if (rows.length === 0) return [];
 	const hydrated = await env.tx(async (tx) => {
@@ -203,6 +241,7 @@ export async function hydratePosts(
 
 		const replyTargets = new Map<string, PostRow>();
 		const descendantsByRoot = new Map<string, PostRow[]>();
+		if (thread) descendantsByRoot.set(thread.rootId, thread.replies);
 
 		// Reposts share the original's engagement only within this viewer's
 		// transaction. Each wrapper still has its own edit and visibility.

@@ -34,7 +34,11 @@ import {
 	maintainNotifications,
 	resolveMutes,
 } from "./actors.ts";
-import { hydratePosts, threadDescendants } from "./hydrate.ts";
+import {
+	branchDescendants,
+	hydratePosts,
+	threadDescendants,
+} from "./hydrate.ts";
 import { readMediaFile } from "./media.ts";
 import { decodeCursor, encodeCursor } from "./parse.ts";
 import {
@@ -277,6 +281,9 @@ export async function queryThread(
 			| PostRow
 			| undefined;
 		if (!target) throw invalid("args", "Post not found");
+		if (!(await access.canReadWorkspace(optWs(target.workspace)))) {
+			throw invalid("args", "You do not have access to this post");
+		}
 		const parents: PostRow[] = [];
 		let cur = target.replyTo;
 		const seen = new Set<string>([target.id]);
@@ -289,18 +296,16 @@ export async function queryThread(
 			parents.unshift(p);
 			cur = p.replyTo;
 		}
-		const rootId = target.rootId || target.id;
 		return {
 			target,
 			parents,
-			replies: await threadDescendants(env, tx, rootId),
+			replies: target.rootId
+				? await branchDescendants(env, tx, target, access)
+				: await threadDescendants(env, tx, target.id),
 			ancestorIds: seen,
 		};
 	}, ctx);
 
-	if (!(await access.canReadWorkspace(optWs(target.workspace)))) {
-		throw invalid("args", "You do not have access to this post");
-	}
 	const visibleParents: PostRow[] = [];
 	for (const p of parents) {
 		if (await access.canReadWorkspace(optWs(p.workspace))) {
@@ -357,10 +362,12 @@ export async function queryThread(
 			env.bumpRevision();
 		}
 	}
+	// Count from the same window we display. Ancestors have a wider scope.
+	const thread = { rootId: target.rootId || target.id, replies };
 	const [hp, hParents, hReplies] = await Promise.all([
-		hydratePosts(env, [target], viewerId, access, ctx),
+		hydratePosts(env, [target], viewerId, access, ctx, undefined, thread),
 		hydratePosts(env, visibleParents, viewerId, access, ctx),
-		hydratePosts(env, visibleReplies, viewerId, access, ctx),
+		hydratePosts(env, visibleReplies, viewerId, access, ctx, undefined, thread),
 	]);
 	return { parents: hParents, post: hp[0]!, replies: hReplies };
 }
