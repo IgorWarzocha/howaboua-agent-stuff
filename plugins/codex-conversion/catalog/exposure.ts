@@ -108,6 +108,51 @@ function useCase(name: string, description: string, namespace: boolean) {
 	return clause.slice(0, 112).replace(/\s+\S*$/, "") + "…";
 }
 
+const groupHints = new Map<string, Record<string, string>>([
+	[
+		"pi__agent_to_agent__messages",
+		{
+			list: "list sessions",
+			send: "send messages",
+			answer: "answer→read final answers",
+			stop: "stop agents",
+		},
+	],
+	[
+		"pi__model_tools__tools",
+		{
+			models: "models",
+			generate_images: "generate_images",
+			classify: "classify JSON/images",
+			make: "make→settings",
+			config: "config",
+			switch: "switch",
+		},
+	],
+	[
+		"howaboua__mcp__server",
+		{
+			make: "make",
+			config: "config→read status/settings",
+			configure: "configure",
+			reconnect: "reconnect",
+			ask_sign_in: "ask_sign_in",
+			ask_credentials: "ask_credentials",
+		},
+	],
+]);
+
+function groupHint(first: string, listed: Agent["callable"]) {
+	const family = first.slice(0, first.lastIndexOf("__"));
+	const labels = groupHints.get(family);
+	if (!labels) return;
+	const actions = listed.map((tool) => tool.name.slice(family.length + 2));
+	const hints = Object.entries(labels)
+		.filter(([action]) => actions.includes(action))
+		.map(([, hint]) => hint);
+	return (hints.length ? hints : actions).join(", ");
+}
+
 export function discovery(
 	callable: Agent["callable"],
 	allowShell: boolean,
@@ -159,6 +204,11 @@ export function discovery(
 		}
 		const first = listed[0];
 		if (!first) continue;
+		const hint = route.grouped && groupHint(first.name, listed);
+		if (hint) {
+			groups.push(route.name + ": " + hint);
+			continue;
+		}
 		const namespace =
 			listed.length === route.members.length
 				? first.namespace?.description
