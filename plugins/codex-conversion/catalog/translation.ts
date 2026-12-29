@@ -384,6 +384,10 @@ export function actionTool(route: Route, action: unknown) {
 		: undefined;
 }
 
+export function actionNames(route: Route) {
+	return route.members.map((tool) => leaf(tool.name)).join(", ");
+}
+
 type SchemaLike = {
 	type?: string;
 	const?: unknown;

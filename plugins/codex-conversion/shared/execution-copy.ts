@@ -30,6 +30,7 @@ export function cellGuidelines({
 		"Reuse verified bindings only",
 		`${short} calls: bind complex strings first; avoid template literals when content has backticks, escapes, or interpolation→line array or non-colliding quotes; check quotes, commas, delimiters`,
 		`${short}→compute, transform, orchestrate tools; batch related calls, branch/loop on results; text()→outcome, blocker or decision`,
+		"Copy exact actions/args from live help, IDs/kinds from returned rows, not labels or docs",
 	];
 }
 

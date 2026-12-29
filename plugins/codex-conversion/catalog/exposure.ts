@@ -125,15 +125,11 @@ export function discovery(
 		for (const route of routes.values()) {
 			if (!route.members.some((member) => member.name === name)) continue;
 			const tool = "tools." + route.name;
-			if (!route.grouped) return args ? tool + "({" + args + "})" : tool;
-			return (
-				tool +
-				'({action:"' +
-				name.split("__").at(-1) +
-				'",' +
-				(args ?? "…") +
-				"})"
-			);
+			if (!route.grouped)
+				return args === undefined ? tool : tool + "({" + args + "})";
+			const action = JSON.stringify(name.split("__").at(-1));
+			const rest = args ?? "…";
+			return tool + "({action:" + action + (rest ? "," + rest : "") + "})";
 		}
 	};
 	let reasoning: string | undefined;
@@ -196,6 +192,7 @@ export function discovery(
 	const spawn = references("pi__subagents__tools__spawn");
 	const send = references("pi__subagents__tools__send");
 	const peer = references("pi__agent_to_agent__messages__send");
+	const workspaces = references("pi__things__workspace__workspaces", "");
 	const prompt = [
 		PSYCHOSCRIPT_ENVIRONMENT,
 		"exec: await tools.NAME(args); text(value)→output. Direct signatures:",
@@ -213,7 +210,9 @@ export function discovery(
 		send && send + " steers the next step.",
 		(spawn || send) && REPORTS,
 		peer && peer + " steers across sessions; no report.",
-		"Call known signatures directly. All callable names: text(api()). Search ALL_TOOLS by name or description. Deferred: text(api(name)); tools marked ({})→await tools.NAME({}) for actions+args. Groups: text(api(group)) or text(api(group,action))",
+		"Call known signatures directly. Names: text(api()). Search ALL_TOOLS by name or description. Deferred: text(api(name)); tools marked ({})→await tools.NAME({}) for actions+args. Unfamiliar group→text(api(group)) first, then text(api(group,listedAction))",
+		workspaces &&
+			"Workspace kind→copy kind from await " + workspaces + " before filtering",
 	]
 		.filter(Boolean)
 		.join("\n");

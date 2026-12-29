@@ -37,6 +37,7 @@ import {
 	resolveCall,
 	outline,
 	actionTool,
+	actionNames,
 	inspectUngroupedAction,
 	cellReferences,
 	describeRoute,
@@ -269,7 +270,14 @@ export class CellTools {
 			}
 			const tool = route && actionTool(route, action);
 			if (!route || !tool)
-				throw Host.fail("Error", "Unknown action " + name + "." + action);
+				throw Host.fail(
+					"Error",
+					"Unknown action " +
+						name +
+						"." +
+						action +
+						(route ? ". Actions: " + actionNames(route) : ""),
+				);
 			return describeTool(route, tool, references);
 		}
 		const builtin = builtins.find((t) => t.name === name);
