@@ -16,9 +16,11 @@ import {
 } from "@earendil-works/pi-roam/v1/web/kit";
 import { Fragment, useEffect, useState } from "react";
 import { ContextMenuActions } from "./contract.ts";
+import { useMenuCopy } from "./copy-notice.tsx";
 import { claimMenu, type Item, menuGroups, type Panel } from "./menu-items.ts";
 import { MenuPanel } from "./menu-panel.tsx";
 import { messages } from "./messages.ts";
+import { textMenu } from "./text-actions.ts";
 import styles from "./menu.module.css";
 
 type Opening = {
@@ -29,7 +31,13 @@ type Opening = {
 	readonly panel?: { id: string; label: string; view: Panel };
 };
 
-function anchorAt(event: MouseEvent, target: Element) {
+function anchorAt(event: MouseEvent, target: Element, line?: DOMRect) {
+	// Keep the selected line visible above the menu (below it near the bottom).
+	if (line) {
+		const x = event.button === 2 ? event.clientX : line.left;
+		const point = new DOMRect(x, line.top, 0, line.height);
+		return { getBoundingClientRect: () => point };
+	}
 	const point =
 		event.clientX || event.clientY
 			? new DOMRect(event.clientX, event.clientY)
@@ -45,26 +53,32 @@ export function PageContextMenu() {
 	const menu = useRegistry(CommandMenu);
 	const actions = useRegistry(ContextMenuActions);
 	const text = useMessageText();
+	const { copy, notice } = useMenuCopy();
 	const [opening, setOpening] = useState<Opening>();
 	useEffect(() => {
 		function open(event: MouseEvent) {
 			const target = claimMenu(event);
 			if (!target) return;
-			const groups = menuGroups(target, declared, actions, text);
+			const context = textMenu(target, event, text, copy);
+			const groups = menuGroups(target, context, declared, actions, text);
 			if (!groups.length) return;
 			setOpening({
 				target,
 				focused: document.activeElement,
-				anchor: anchorAt(event, target),
+				anchor: anchorAt(
+					event,
+					target,
+					context?.kind === "selection" ? context.line : undefined,
+				),
 				groups,
 			});
 			onOpenChange(true, { event });
 		}
 		document.addEventListener("contextmenu", open);
 		return () => document.removeEventListener("contextmenu", open);
-	}, [actions, declared, onOpenChange, text]);
+	}, [actions, declared, onOpenChange, text, copy]);
 
-	if (!opening) return null;
+	if (!opening) return notice;
 	const { anchor, focused, groups, target, panel } = opening;
 	// Roam's pane and scroller are focusable but not tabbable. Base UI's
 	// default return would pick their first button instead.
@@ -220,6 +234,19 @@ function ActionMenu({
 								{index > 0 && <Menu.Separator />}
 								{group.map((item) => {
 									const { id, label, icon: Icon } = item;
+									if ("href" in item)
+										return (
+											<Menu.LinkItem
+												key={id}
+												icon={Icon && <Icon />}
+												href={item.href}
+												target="_blank"
+												rel="noopener noreferrer"
+												closeOnClick
+											>
+												{label}
+											</Menu.LinkItem>
+										);
 									const opens = typeof item.pick !== "function";
 									return (
 										<Menu.Item

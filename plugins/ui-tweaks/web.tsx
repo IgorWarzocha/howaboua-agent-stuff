@@ -12,9 +12,11 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
+import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef } from "react";
 import { PageContextMenu } from "./context-menu.tsx";
 import { ContextMenuActions, tweaks } from "./contract.ts";
+import { QuoteTarget } from "./conversation.ts";
 import { messages } from "./messages.ts";
 
 const PLUGINS = "pi.chrome.plugins";
@@ -81,6 +83,11 @@ export default defineFacet((host, self) => {
 		},
 	});
 	self.contribute(Translations, messages.translations);
+	composerPart(self, {
+		part: tweaks.id("quote-selection"),
+		slot: "below",
+		component: QuoteTarget,
+	});
 	pageHold(self, BackFromPlugins);
 	pageHold(self, PageContextMenu);
 });

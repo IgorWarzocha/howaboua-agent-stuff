@@ -25,3 +25,13 @@
 	display: grid;
 	gap: 0.5rem;
 }
+
+.copy {
+	position: fixed;
+	bottom: 1rem;
+	left: 50%;
+	translate: -50% 0;
+	z-index: 1;
+	pointer-events: none;
+	max-inline-size: calc(100vw - 2rem);
+}

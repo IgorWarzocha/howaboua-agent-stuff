@@ -18,7 +18,8 @@ import {
 	type PreferenceView,
 } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useState } from "react";
-import type { Conversation, Panel } from "./menu-items.ts";
+import type { Conversation } from "./conversation.ts";
+import type { Panel } from "./menu-items.ts";
 import { messages } from "./messages.ts";
 import { ModelOptions } from "./model-options.tsx";
 import { MessageSearch } from "./message-search.tsx";
@@ -28,7 +29,7 @@ import styles from "./menu.module.css";
 export function MenuPanel({ view, submit }: { view: Panel; submit: Submit }) {
 	switch (view.kind) {
 		case "search":
-			return <MessageSearch />;
+			return <MessageSearch initialQuery={view.query} />;
 		case "detail":
 			return <DetailOptions submit={submit} />;
 		case "rename":

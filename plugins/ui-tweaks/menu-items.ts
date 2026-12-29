@@ -1,10 +1,8 @@
 import {
 	checkValue,
 	type MessageData,
-	SessionId,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type CommandResult,
 	LayersIcon,
@@ -16,17 +14,18 @@ import {
 	commandsAt,
 	type DeclaredCommands,
 	type Handler,
-	isTextField,
 } from "@earendil-works/pi-roam/v1/web/kit";
 import type { ComponentType } from "react";
 import type { ContextMenuAction } from "./contract.ts";
+import {
+	type Conversation,
+	sessionAt,
+	conversationAt,
+} from "./conversation.ts";
 
-export type Conversation = {
-	session: SessionId;
-	conversation: ConversationKey;
-};
 export type Panel =
-	| { kind: "detail" | "search" }
+	| { kind: "search"; query: string }
+	| { kind: "detail" }
 	| { kind: "rename"; workspace: WorkspaceId }
 	| { kind: "model" | "thinking" | "compact"; at: Conversation };
 
@@ -36,6 +35,16 @@ export type Item = {
 	readonly icon: ComponentType | undefined;
 	readonly pick: Panel | (() => CommandResult);
 };
+export type Entry = Item | (Omit<Item, "pick"> & { readonly href: string });
+export type TextMenu =
+	| {
+			kind: "selection";
+			items: Item[];
+			query: string | undefined;
+			line: DOMRect | undefined;
+	  }
+	| { kind: "message" | "code" | "link"; items: Entry[] }
+	| { kind: "silent" };
 
 // Native menus (rail, tabs, Send) get the event first. An ordinary unclaimed
 // right click is silent, even over a control where we offer no actions.
@@ -51,10 +60,8 @@ export function claimMenu(event: MouseEvent): Element | undefined {
 	if (
 		!(target instanceof Element) ||
 		!target.isConnected ||
-		isTextField(target) ||
-		window.getSelection()?.isCollapsed === false ||
 		target.closest(
-			'a[href],button,input,img,video,audio,canvas,iframe,[role="link"],[role="button"],[role="menu"],[role="dialog"],[data-composer],[data-terminal],[data-pane-tabs],[data-coding-row]',
+			'button:not([data-mention-copy]),img,video,audio,canvas,iframe,[role="button"],[role="menu"],[role="dialog"],[data-terminal],[data-pane-tabs],[data-coding-row]',
 		)
 	)
 		return;
@@ -110,30 +117,22 @@ const PANE = [
 	"pi.layout.zoom",
 ];
 
-// Bind a native picker to the conversation under the pointer, never the
-// focused tab. No guessed main conversation when a host omits these markers.
 function pickFor(
 	id: string,
 	target: Element,
 	handler: Handler,
+	query: string,
 ): Item["pick"] | undefined {
-	const session =
-		target
-			.closest("[data-coding-session]")
-			?.getAttribute("data-coding-session") ??
-		target
-			.closest("[data-transcript-session]")
-			?.getAttribute("data-transcript-session");
 	switch (id) {
 		case "pi.search.messages":
-			return { kind: "search" };
+			return { kind: "search", query };
 		case "pi.transcript.detail":
 			return { kind: "detail" };
 		case "pi.sessions.rename":
 		case "pi.coding.rename-project": {
 			const workspace =
 				id === "pi.sessions.rename"
-					? session
+					? sessionAt(target)
 					: target
 							.closest("[data-coding-project]")
 							?.getAttribute("data-coding-project");
@@ -143,29 +142,15 @@ function pickFor(
 		case "pi.providers.change-model":
 		case "pi.providers.thinking-level":
 		case "pi.transcript.compact": {
-			const conversation = target
-				.closest("[data-transcript]")
-				?.getAttribute("data-transcript");
-			if (
-				!session ||
-				checkValue(SessionId, session) ||
-				!conversation ||
-				checkValue(ConversationKey, conversation)
-			)
-				return;
+			const at = conversationAt(target);
+			if (!at) return;
 			const kind =
 				id === "pi.transcript.compact"
 					? "compact"
 					: id === "pi.providers.change-model"
 						? "model"
 						: "thinking";
-			return {
-				kind,
-				at: {
-					session: session as SessionId,
-					conversation: conversation as ConversationKey,
-				},
-			};
+			return { kind, at };
 		}
 		default:
 			return () => handler.run(undefined);
@@ -174,10 +159,15 @@ function pickFor(
 
 export function menuGroups(
 	target: Element,
+	context: TextMenu | undefined,
 	declared: DeclaredCommands | undefined,
 	actions: readonly ContextMenuAction[] | undefined,
 	text: (message: MessageData) => string,
-): Item[][] {
+): Entry[][] {
+	if (context?.kind === "silent") return [];
+	if (context?.kind === "code" || context?.kind === "link")
+		return [context.items];
+	const query = context?.kind === "selection" ? context.query : undefined;
 	const handlers = new Map(
 		commandsAt(target).map(({ command, handler }) => [command, handler]),
 	);
@@ -186,7 +176,7 @@ export function menuGroups(
 			const command = declared?.get(id)?.value;
 			const handler = handlers.get(id);
 			if (!command || command.args || !handler) return [];
-			const pick = pickFor(id, target, handler);
+			const pick = pickFor(id, target, handler, query ?? "");
 			if (!pick) return [];
 			const icon =
 				command.icon ??
@@ -202,6 +192,10 @@ export function menuGroups(
 		});
 	}
 
+	if (context?.kind === "selection") {
+		const search = query ? commands(["pi.search.messages"]) : [];
+		return search.length ? [context.items, search] : [context.items];
+	}
 	const transcript = target.closest("[data-transcript]");
 	const message = target.closest(
 		"[data-transcript-answer], [data-transcript-user]",
@@ -216,7 +210,7 @@ export function menuGroups(
 			pick: () => action.run(target),
 		}));
 	return [
-		replyItems(target),
+		context?.items ?? replyItems(target),
 		extra,
 		transcript ? commands(CHAT) : [],
 		// Copy link and Share refer to the whole session, never one message.

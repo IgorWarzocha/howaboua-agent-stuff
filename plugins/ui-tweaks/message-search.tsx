@@ -20,9 +20,9 @@ import { useEffect, useState } from "react";
 import { Pending } from "./panel-state.tsx";
 import styles from "./menu.module.css";
 
-export function MessageSearch() {
+export function MessageSearch({ initialQuery }: { initialQuery: string }) {
 	const { t } = useMessages(messages);
-	const [input, setInput] = useState("");
+	const [input, setInput] = useState(initialQuery);
 	const query = input.trim();
 	const hold = useHeld(SessionSearch, query ? {} : undefined, []);
 	return (

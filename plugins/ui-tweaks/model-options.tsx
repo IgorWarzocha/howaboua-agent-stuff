@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/providers";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useState } from "react";
-import type { Conversation } from "./menu-items.ts";
+import type { Conversation } from "./conversation.ts";
 import { Pending, type Submit } from "./panel-state.tsx";
 import styles from "./menu.module.css";
 
