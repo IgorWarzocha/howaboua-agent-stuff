@@ -50,7 +50,12 @@ export function recordingStore(folder: () => string, days: () => number) {
 	function read(id: string) {
 		if (!isNativeAudioId(id)) return undefined;
 		try {
-			return expired(path(id)) ? undefined : readFileSync(path(id));
+			const file = path(id);
+			if (expired(file)) {
+				process.stderr.write("live-voice.recording.read.expired\n");
+				return undefined;
+			}
+			return readFileSync(file);
 		} catch {
 			return undefined;
 		}
