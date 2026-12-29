@@ -6,6 +6,7 @@ import type {
 } from "../contracts.ts";
 import { createWakeWordMatcher } from "../gateway/wake-words.ts";
 import { matchesDiscordWakePolicy } from "../policy.ts";
+import { boundedQuote } from "../reply-history.ts";
 import { sanitizeDiscordLabel, sanitizeDiscordText } from "../sanitize.ts";
 import { splitAgentMarker } from "../sibling.ts";
 import type {
@@ -77,26 +78,41 @@ export function sharedGatewayIntake(
 				[message.id]: { channelId: gateway.room, messageId: message.id },
 			};
 			let replyToSelf = false;
-			for (
-				let next = sibling ? null : message.replyTo;
-				next && lines.length < MAX_ANCESTORS;
-			) {
+			const root: Pick<DiscordContextLine, "reply"> = {};
+			let child = root;
+			for (let next = sibling ? null : message.replyTo; next;) {
+				if (handles[next]) {
+					child.reply = { missing: "truncated" };
+					break;
+				}
+				if (lines.length === MAX_ANCESTORS) {
+					child.reply = { parentId: next, truncated: true };
+					break;
+				}
 				const parent = await find(next);
-				if (!parent || handles[parent.id]) break;
+				if (!parent) {
+					child.reply = { missing: "unavailable" };
+					break;
+				}
+				child.reply = { parentId: parent.id };
 				const from = speaker(parent);
-				if (!lines.length) replyToSelf = from.own;
+				const direct = !lines.length;
+				if (direct) replyToSelf = from.own;
 				handles[parent.id] = { channelId: gateway.room, messageId: parent.id };
-				lines.unshift({
+				const line: DiscordContextLine = {
 					kind: "reply",
 					messageId: parent.id,
 					senderName:
 						from.sibling?.name ??
 						(sanitizeDiscordLabel(parent.author) || "Unknown user"),
-					body: (from.text.replace(/\s+/gu, " ") || "[No text]").slice(
-						0,
-						1_000,
+					body: boundedQuote(
+						(direct ? from.text : from.text.replace(/\s+/gu, " ")) ||
+							"[No text]",
+						direct,
 					),
-				});
+				};
+				lines.unshift(line);
+				child = line;
 				next = parent.replyTo;
 			}
 			const { aliasPattern, topicPattern } = await patterns();
@@ -137,6 +153,7 @@ export function sharedGatewayIntake(
 					(sanitizeDiscordLabel(message.author) || "Unknown user"),
 				sourceMessageId: message.id,
 				replyToMessageId: message.id,
+				reply: root.reply,
 				body:
 					text ||
 					"[A file, sticker or embed. The shared connection only carries text.]",

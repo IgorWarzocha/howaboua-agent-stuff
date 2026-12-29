@@ -58,7 +58,30 @@ export class DiscordMessageJournal {
 			.run(message.id, message.channelId, JSON.stringify(payload));
 	}
 
-	seal(requestId: string, channelId: string): void {
+	seal(
+		requestId: string,
+		channelId: string,
+		render: (turn: DiscordInboundTurn) => string,
+	): void {
+		// Freeze the same-room sequence once, inside the wake transaction. Acknowledged,
+		// in-flight and passive history outside this seal may be behind a window cut.
+		const pending = this.db
+			.prepare(`SELECT id, payload FROM disca_discord_session_messages
+			WHERE channel = ? AND payload IS NOT NULL AND dispatched = 0
+			AND json_type(payload, '$.source') IS NOT NULL ORDER BY seq`)
+			.all(channelId);
+		const update = this.db.prepare(
+			"UPDATE disca_discord_session_messages SET payload = ? WHERE id = ?",
+		);
+		for (const { id, payload } of pending) {
+			if (typeof id !== "string" || typeof payload !== "string")
+				throw new Error("Invalid Discord journal row.");
+			const entry = decodePayload(payload);
+			const text = render(entry.source);
+			if (text === entry.message.text) continue;
+			entry.message.text = text;
+			update.run(JSON.stringify(entry), id);
+		}
 		this.db
 			.prepare(`INSERT INTO disca_discord_session_wakes (request, boundary)
       SELECT ?, coalesce(max(seq), 0) FROM disca_discord_session_messages WHERE channel = ?`)

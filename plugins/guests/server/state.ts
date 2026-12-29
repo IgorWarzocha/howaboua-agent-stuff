@@ -261,10 +261,10 @@ export function wakeFeed(
 	return "queued";
 }
 
-/** Clears any pending Feed wake call once the guest reads its Feed. */
-export function collectFeed(state: State, guest: ThingId) {
+/** A read may finish after another wake replaced the one it started with. */
+export function collectFeed(state: State, guest: ThingId, id: string) {
 	state.calls = state.calls.filter(
-		(call) => call.guest !== guest || call.chat !== null,
+		(call) => call.guest !== guest || call.chat !== null || call.id !== id,
 	);
 }
 

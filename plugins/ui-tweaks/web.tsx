@@ -13,10 +13,10 @@ import {
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useEffect, useRef } from "react";
-import { menuMessages, PageContextMenu } from "./context-menu.tsx";
+import { PageContextMenu } from "./context-menu.tsx";
 import { ContextMenuActions, tweaks } from "./contract.ts";
+import { messages } from "./messages.ts";
 
-const messages = tweaks.messages({ en: { back: "Back" } });
 const PLUGINS = "pi.chrome.plugins";
 const FROM_KEY = tweaks.id("back-from-plugins");
 
@@ -80,10 +80,7 @@ export default defineFacet((host, self) => {
 			);
 		},
 	});
-	self.contribute(Translations, [
-		...messages.translations,
-		...menuMessages.translations,
-	]);
+	self.contribute(Translations, messages.translations);
 	pageHold(self, BackFromPlugins);
 	pageHold(self, PageContextMenu);
 });

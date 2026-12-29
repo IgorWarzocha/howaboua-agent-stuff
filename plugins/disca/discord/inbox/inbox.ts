@@ -6,6 +6,7 @@ import type {
 	DiscordSessionMessage,
 } from "../contracts.ts";
 import { selectDiscordContext } from "./context-selection.ts";
+import { DiscordReplyHistory } from "../reply-history.ts";
 import {
 	buildDiscordBatchPrompt,
 	buildDiscordSessionText,
@@ -585,7 +586,14 @@ export class DiscordInbox {
 		this.queue.activate(requestId, turns);
 		if (sessionWake) {
 			this.retainReactions(requestId, first);
-			this.messages.seal(requestId, first.channelId);
+			const history = new DiscordReplyHistory();
+			this.messages.seal(requestId, first.channelId, (source) =>
+				buildDiscordSessionText(
+					source,
+					buildDiscordRoutes([source], this.routes),
+					history,
+				),
+			);
 		}
 		return turn;
 	}

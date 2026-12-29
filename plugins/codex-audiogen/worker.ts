@@ -240,10 +240,7 @@ export default defineFacet((host, self) => {
 						return answered(ROAM_AUDIOGEN_DISCOVERY);
 					}
 
-					async function exportClipToDisk(
-						exportPath: string,
-						wavBytes: Uint8Array,
-					) {
+					async function checkExportPath(exportPath: string) {
 						const env = api.env;
 						if (!env) {
 							throw new Error("Export requires an execution environment.");
@@ -256,6 +253,14 @@ export default defineFacet((host, self) => {
 						if (exists.value) {
 							throw new Error("Export file already exists.");
 						}
+						return env;
+					}
+
+					async function exportClipToDisk(
+						exportPath: string,
+						wavBytes: Uint8Array,
+					) {
+						const env = await checkExportPath(exportPath);
 						const written = await env.writeFile(
 							exportPath,
 							Buffer.from(wavBytes),
@@ -308,6 +313,7 @@ export default defineFacet((host, self) => {
 
 					const explicitName = optionalString(rawParams, "name");
 					const exportPath = optionalString(rawParams, "export_path");
+					if (createsAudio && exportPath) await checkExportPath(exportPath);
 					const sourceAudioId = optionalString(rawParams, "source_audio_id") as
 						| AudioId
 						| undefined;
@@ -437,9 +443,18 @@ export default defineFacet((host, self) => {
 						if (res.taskId) lines.push(`Task ID: ${res.taskId}`);
 						if (res.voiceId) lines.push(`Voice ID: ${res.voiceId}`);
 						if (exportPath) {
-							await exportClipToDisk(exportPath, wavBytes);
-							exportedPaths.push(exportPath);
-							lines.push(`Exported WAV: ${exportPath}`);
+							try {
+								await exportClipToDisk(exportPath, wavBytes);
+								exportedPaths.push(exportPath);
+								lines.push(`Exported WAV: ${exportPath}`);
+							} catch (error) {
+								context.abortSignal?.throwIfAborted();
+								const reason =
+									error instanceof Error ? error.message : String(error);
+								lines.push(
+									`WAV export failed: ${reason} Retry export with audio_id: "${audioId}" and export_path. Do not regenerate.`,
+								);
+							}
 						}
 					} else {
 						lines.push(res.text);

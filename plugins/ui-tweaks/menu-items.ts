@@ -1,4 +1,10 @@
-import type { MessageData } from "@earendil-works/pi-roam/v1";
+import {
+	checkValue,
+	type MessageData,
+	SessionId,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type CommandResult,
 	LayersIcon,
@@ -9,26 +15,40 @@ import {
 import {
 	commandsAt,
 	type DeclaredCommands,
+	type Handler,
 	isTextField,
 } from "@earendil-works/pi-roam/v1/web/kit";
 import type { ComponentType } from "react";
 import type { ContextMenuAction } from "./contract.ts";
 
-type Item = {
+export type Conversation = {
+	session: SessionId;
+	conversation: ConversationKey;
+};
+export type Panel =
+	| { kind: "detail" | "search" }
+	| { kind: "rename"; workspace: WorkspaceId }
+	| { kind: "model" | "thinking" | "compact"; at: Conversation };
+
+export type Item = {
 	readonly id: string;
 	readonly label: string;
 	readonly icon: ComponentType | undefined;
-	readonly run: () => CommandResult;
+	readonly pick: Panel | (() => CommandResult);
 };
 
-// Native menus (rail, tabs, Send) get the event first. Keep browser actions on
-// selections, controls, links, media and editable content, including long press.
-export function menuTarget(event: MouseEvent): Element | undefined {
-	const target = event.target;
+// Native menus (rail, tabs, Send) get the event first. An ordinary unclaimed
+// right click is silent, even over a control where we offer no actions.
+export function claimMenu(event: MouseEvent): Element | undefined {
 	if (
 		event.defaultPrevented ||
 		(event.shiftKey && event.button === 2) ||
-		(event instanceof PointerEvent && event.pointerType === "touch") ||
+		(event instanceof PointerEvent && event.pointerType === "touch")
+	)
+		return;
+	event.preventDefault();
+	const target = event.target;
+	if (
 		!(target instanceof Element) ||
 		!target.isConnected ||
 		isTextField(target) ||
@@ -60,7 +80,7 @@ function replyItems(target: Element): Item[] {
 				id,
 				label,
 				icon,
-				run: () => {
+				pick: () => {
 					if (button.isConnected) button.click();
 				},
 			});
@@ -90,6 +110,68 @@ const PANE = [
 	"pi.layout.zoom",
 ];
 
+// Bind a native picker to the conversation under the pointer, never the
+// focused tab. No guessed main conversation when a host omits these markers.
+function pickFor(
+	id: string,
+	target: Element,
+	handler: Handler,
+): Item["pick"] | undefined {
+	const session =
+		target
+			.closest("[data-coding-session]")
+			?.getAttribute("data-coding-session") ??
+		target
+			.closest("[data-transcript-session]")
+			?.getAttribute("data-transcript-session");
+	switch (id) {
+		case "pi.search.messages":
+			return { kind: "search" };
+		case "pi.transcript.detail":
+			return { kind: "detail" };
+		case "pi.sessions.rename":
+		case "pi.coding.rename-project": {
+			const workspace =
+				id === "pi.sessions.rename"
+					? session
+					: target
+							.closest("[data-coding-project]")
+							?.getAttribute("data-coding-project");
+			if (!workspace || checkValue(WorkspaceId, workspace)) return;
+			return { kind: "rename", workspace: workspace as WorkspaceId };
+		}
+		case "pi.providers.change-model":
+		case "pi.providers.thinking-level":
+		case "pi.transcript.compact": {
+			const conversation = target
+				.closest("[data-transcript]")
+				?.getAttribute("data-transcript");
+			if (
+				!session ||
+				checkValue(SessionId, session) ||
+				!conversation ||
+				checkValue(ConversationKey, conversation)
+			)
+				return;
+			const kind =
+				id === "pi.transcript.compact"
+					? "compact"
+					: id === "pi.providers.change-model"
+						? "model"
+						: "thinking";
+			return {
+				kind,
+				at: {
+					session: session as SessionId,
+					conversation: conversation as ConversationKey,
+				},
+			};
+		}
+		default:
+			return () => handler.run(undefined);
+	}
+}
+
 export function menuGroups(
 	target: Element,
 	declared: DeclaredCommands | undefined,
@@ -104,15 +186,17 @@ export function menuGroups(
 			const command = declared?.get(id)?.value;
 			const handler = handlers.get(id);
 			if (!command || command.args || !handler) return [];
+			const pick = pickFor(id, target, handler);
+			if (!pick) return [];
 			const icon =
 				command.icon ??
 				(id === "pi.layout.zoom" ? OpenInFullIcon : ViewAgendaIcon);
 			return [
 				{
 					id,
-					label: text(command.title),
+					label: text(command.title).replace(/…$/, ""),
 					icon,
-					run: () => handler.run(undefined),
+					pick,
 				},
 			];
 		});
@@ -129,7 +213,7 @@ export function menuGroups(
 			id: action.id,
 			label: text(action.title),
 			icon: action.icon,
-			run: () => action.run(target),
+			pick: () => action.run(target),
 		}));
 	return [
 		replyItems(target),

@@ -93,10 +93,18 @@ type FeedThreadPost = {
 	media?: { alt?: string; mime?: string }[];
 };
 
-async function readFeedInbox(visit: Visit): Promise<string | undefined> {
+function pendingFeed(visit: Visit) {
+	return visit.store.known.value.calls.find(
+		(call) => call.guest === visit.guest.guest && call.chat === null,
+	)?.id;
+}
+
+async function readFeedInbox(
+	visit: Visit,
+	id: string,
+): Promise<string | undefined> {
 	const service = visit.feedBridge?.();
 	if (!service) return undefined;
-	await visit.store.collectFeed({ guest: visit.guest.guest }, visit.root);
 	const raw = (await service.asGuest(
 		{
 			person: visit.guest.person,
@@ -105,6 +113,7 @@ async function readFeedInbox(visit: Visit): Promise<string | undefined> {
 		},
 		visit.root,
 	)) as { items?: FeedNotification[] } | undefined;
+	await visit.store.collectFeed({ guest: visit.guest.guest, id }, visit.root);
 	const items = raw?.items ?? [];
 	const fresh = items.filter((n) => !n.read);
 	const picked = (fresh.length ? fresh : items).slice(0, 5);
@@ -157,9 +166,7 @@ async function read(visit: Visit, args: Args) {
 	const { guest, store, root } = visit;
 	if (args["chat"] === undefined) {
 		const found = await store.collect({ guest: guest.guest }, root);
-		const hasFeed = store.known.value.calls.some(
-			(call) => call.guest === guest.guest && call.chat === null,
-		);
+		const feedId = pendingFeed(visit);
 		const chatItems = await Promise.all(
 			found.map(async (item) =>
 				news({
@@ -172,8 +179,8 @@ async function read(visit: Visit, args: Args) {
 				}),
 			),
 		);
-		const feedText = hasFeed
-			? ((await readFeedInbox(visit).catch(() => undefined)) ??
+		const feedText = feedId
+			? ((await readFeedInbox(visit, feedId).catch(() => undefined)) ??
 				"Feed activity unavailable.")
 			: undefined;
 		if (!chatItems.length && feedText) return feedText;
@@ -368,7 +375,14 @@ async function callFeed(
 }
 
 async function feedRead(visit: Visit, args: Args) {
-	await visit.store.collectFeed({ guest: visit.guest.guest }, visit.root);
+	const id = pendingFeed(visit);
+	const result = await queryFeed(visit, args);
+	if (id)
+		await visit.store.collectFeed({ guest: visit.guest.guest, id }, visit.root);
+	return result;
+}
+
+function queryFeed(visit: Visit, args: Args) {
 	if (typeof args["postId"] === "string" && args["postId"].trim())
 		return callFeed(visit, "thread", { postId: textOf(args, "postId") });
 	if (typeof args["query"] === "string" && args["query"].trim())

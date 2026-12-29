@@ -19,10 +19,9 @@
   },
   "files": [
     "plugin.json",
-    "web.tsx",
-    "context-menu.tsx",
-    "contract.ts",
-    "menu-items.ts",
+    "*.ts",
+    "*.tsx",
+    "*.module.css",
     "CHANGELOG.md"
   ],
   "engines": {

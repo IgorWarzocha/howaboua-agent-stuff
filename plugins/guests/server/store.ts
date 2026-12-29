@@ -90,7 +90,7 @@ export const GuestStore = guestsPlugin.local("store", {
 			}),
 			oneOf("queued", "skipped"),
 		),
-		collectFeed: method(obj({ guest: ThingId }), nul()),
+		collectFeed: method(obj({ guest: ThingId, id: str() }), nul()),
 		/** Everything the guest hasn't read, which from then on it has. */
 		collect: method(obj({ guest: ThingId }), arr(Waiting)),
 		say: method(
@@ -216,8 +216,8 @@ export function serveStore(host: RoamFacetHost) {
 				}, ctx);
 				return result;
 			},
-			collectFeed: ({ guest }, ctx) =>
-				change((draft) => collectFeed(draft, guest), ctx),
+			collectFeed: ({ guest, id }, ctx) =>
+				change((draft) => collectFeed(draft, guest, id), ctx),
 			collect: async ({ guest }, ctx) => {
 				let found: Waiting[] = [];
 				await change((draft) => {

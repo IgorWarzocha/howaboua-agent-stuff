@@ -37,8 +37,7 @@ const NO_USAGE = {
 };
 
 // PCC throws this before starting a cell. Script output, even identical text, is not a refusal.
-const PCC_SCOPE_ERROR =
-	"You can’t run code on this model. The user can allow it under PCC model scope.";
+const PCC_SCOPE_ERROR = /^You can’t run code on this model(?:\.| \()/;
 
 export const RunScript = defineTask<Input, Checkpoint, ScriptRun>({
 	name: routinesPlugin.id("run-script"),
@@ -111,15 +110,15 @@ export const RunScript = defineTask<Input, Checkpoint, ScriptRun>({
 				message.toolName === "exec" &&
 				message.isError &&
 				message.details === undefined &&
-				entry?.data.diagnostics.some(
+				entry?.data.diagnostics.find(
 					({ code, message }) =>
-						code === "tool_error" && message === PCC_SCOPE_ERROR,
+						code === "tool_error" && PCC_SCOPE_ERROR.test(message),
 				);
 			const run: ScriptRun = refused
 				? {
 						ending: {
 							kind: "failed",
-							error: PCC_SCOPE_ERROR,
+							error: refused.message,
 							outOfScope: true,
 						},
 					}

@@ -1,6 +1,7 @@
 import { DiscordAPIError, MessageType, type Message } from "discord.js";
 import type { DiscordContextLine, DiscordMessageHandle } from "../contracts.ts";
 import type { DiscaConfig } from "../config.ts";
+import { boundedQuote } from "../reply-history.ts";
 import { findCachedDiscordAttachmentPath } from "./attachments.ts";
 import { stickerText } from "./stickers.ts";
 import { humanizeDiscordText, sanitizeDiscordLabel } from "../sanitize.ts";
@@ -236,11 +237,6 @@ export function toObservedMessage(
 		senderName,
 		reply: discordReply(message),
 		files: attachments,
-		body: truncate(body || "[No text]", directParent ? 8_000 : 1_000),
+		body: boundedQuote(body || "[No text]", directParent),
 	};
-}
-
-function truncate(value: string, limit: number): string {
-	if (value.length <= limit) return value;
-	return `${value.slice(0, limit - 1).trimEnd()}… [truncated]`;
 }
