@@ -9,6 +9,7 @@ import { isTextField } from "@earendil-works/pi-roam/v1/web/kit";
 import { quoteAt } from "./conversation.ts";
 import type { Entry, Item, TextMenu } from "./menu-items.ts";
 import { messages } from "./messages.ts";
+import { commentItems } from "./pane-actions.ts";
 
 type Labels = (message: MessageData) => string;
 type Copy = (value: string, rich?: Range) => Promise<void>;
@@ -29,6 +30,30 @@ function copyItem(
 
 const CHIPS = "[data-mention-copy], [data-chip-id]";
 
+// The Markdown editor lives in an open shadow root. The document range
+// can collapse to the host even when a whole line is selected inside.
+function editorRange(selection: Selection, shadow: ShadowRoot) {
+	const inside = selection.getComposedRanges?.({ shadowRoots: [shadow] })[0];
+	if (!inside) return selection.getRangeAt(0);
+	const range = document.createRange();
+	range.setStart(inside.startContainer, inside.startOffset);
+	range.setEnd(inside.endContainer, inside.endOffset);
+	return range;
+}
+
+// The editor virtualizes lines and the terminal soft-wraps them. Ask their
+// own copy handlers for the original text, never touching the clipboard.
+function nativeSelection(source: Element) {
+	const buffer = new DataTransfer();
+	const event = new ClipboardEvent("copy", {
+		bubbles: true,
+		cancelable: true,
+		clipboardData: buffer,
+	});
+	source.dispatchEvent(event);
+	return buffer.getData("text/plain");
+}
+
 // Capture before focus moves into the menu. A selection left elsewhere,
 // even in another paragraph of the same reply, must not hijack this click.
 function selectedAt(target: Element, event: MouseEvent) {
@@ -48,9 +73,22 @@ function selectedAt(target: Element, event: MouseEvent) {
 		};
 	}
 	const selection = window.getSelection();
-	if (!selection || selection.isCollapsed || !selection.rangeCount) return;
-	const range = selection.getRangeAt(0);
-	if (!range.intersectsNode(target)) return;
+	if (!selection?.rangeCount) return;
+	const shadow = target.matches(
+		"[data-markdown-documents-editing] [data-text-editor]",
+	)
+		? target.shadowRoot
+		: null;
+	const range = shadow
+		? editorRange(selection, shadow)
+		: selection.getRangeAt(0);
+	if (range.collapsed) return;
+	if (
+		shadow
+			? range.commonAncestorContainer.getRootNode() !== shadow
+			: !range.intersectsNode(target)
+	)
+		return;
 	const { clientX: x, clientY: y } = event;
 	const rects = range.getClientRects();
 	const pointer = event.button === 2 && (x || y);
@@ -64,6 +102,12 @@ function selectedAt(target: Element, event: MouseEvent) {
 			)
 		: rects[0];
 	if (pointer && !line) return;
+	if (shadow || target.closest("[data-terminal-screen]")) {
+		const source = shadow ? shadow.activeElement : target;
+		const value = source && nativeSelection(source);
+		if (value) return { value, origin: target, line, rich: undefined };
+		return;
+	}
 	const node = range.commonAncestorContainer;
 	const origin = node instanceof Element ? node : node.parentElement;
 	if (!origin) return;
@@ -150,9 +194,13 @@ export function textMenu(
 		if (
 			value.trim() &&
 			!isTextField(origin) &&
-			origin.closest("[data-transcript]")
+			origin.closest("[data-transcript], [data-coding-view]")
 		) {
-			const quote = quoteAt(origin, value, !!origin.closest("pre"));
+			const quote = quoteAt(
+				origin,
+				value,
+				!!origin.closest("pre, [data-vcs-diff], [data-terminal-screen]"),
+			);
 			if (quote)
 				items.push({
 					id: "quote-selection",
@@ -163,9 +211,15 @@ export function textMenu(
 			const words = value.trim().replace(/\s+/g, " ");
 			if (words.length <= QUERY_MAX) query = words;
 		}
+		items.push(...commentItems(origin));
 		return { kind: "selection", items, query, line };
 	}
-	if (isTextField(target) || target.closest("input, button, [data-composer]"))
+	if (
+		isTextField(target) ||
+		target.closest(
+			"input, button[data-mention-copy], [data-composer], [data-terminal]",
+		)
+	)
 		return { kind: "silent" };
 	const link = target.closest('a[href], [role="link"]');
 	if (link) {
@@ -177,7 +231,13 @@ export function textMenu(
 			return { kind: "silent" };
 		return { kind: "link", items: linkItems(link, label, copy) };
 	}
-	if (!target.closest("[data-transcript]")) return;
+	if (
+		!target.closest(
+			"[data-transcript], [data-markdown-documents-text], [data-files-markdown], [data-transcript-context], [data-transcript-steps]",
+		)
+	)
+		return;
+	if (target.closest('[data-step-code="cut"]')) return;
 	const code = target.closest("pre");
 	const body =
 		code instanceof HTMLElement

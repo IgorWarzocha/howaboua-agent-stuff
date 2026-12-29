@@ -439,7 +439,8 @@ export function createBoardNoticeHook(
 				const board = (await tx.doc(BoardCatalog)).boards.find(
 					(b) => b.board_id === boardId,
 				);
-				const status = board?.message_count
+				const hasPosts = Boolean(board?.message_count);
+				const status = hasPosts
 					? "Shared Board available; posts present. Read task-relevant threads."
 					: "Shared Board available; posts=none.";
 				const briefing: Message[] = request.messages.some(
@@ -470,17 +471,19 @@ export function createBoardNoticeHook(
 					}
 					delete notices.pending[key];
 				}
+				let hasUnreadThreads = false;
 				for (const [boardId, ids] of unread) {
 					const index = await tx.doc(BoardIndex, boardId, null);
 					const threads = new Set<string>();
 					for (const post of index.posts) {
 						if (ids.has(post.message_id)) threads.add(post.thread_id);
 					}
-					if (threads.size)
-						kept.push(
-							"Unread Board updates→read task-relevant threads: " +
-								[...threads].join(", "),
-						);
+					if (!threads.size) continue;
+					hasUnreadThreads = true;
+					kept.push(
+						"Unread Board updates→read task-relevant threads: " +
+							[...threads].join(", "),
+					);
 				}
 				if (kept.length)
 					briefing.push({
@@ -490,7 +493,7 @@ export function createBoardNoticeHook(
 					});
 				if (!briefing.length) return;
 				await tx.appendEntry(BoardNoticeEntry, api.conversationId, {
-					data: { posts },
+					data: { posts, hasUnreadThreads, statusOnly: !kept.length, hasPosts },
 					model: briefing,
 				});
 				return briefing;

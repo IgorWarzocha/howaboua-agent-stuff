@@ -5,9 +5,12 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import {
 	type CommandResult,
+	HistoryIcon,
 	LayersIcon,
 	OpenInFullIcon,
+	RedoIcon,
 	ReplyIcon,
+	UndoIcon,
 	ViewAgendaIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import {
@@ -22,6 +25,7 @@ import {
 	sessionAt,
 	conversationAt,
 } from "./conversation.ts";
+import { paneItems } from "./pane-actions.ts";
 
 export type Panel =
 	| { kind: "search"; query: string }
@@ -61,7 +65,15 @@ export function claimMenu(event: MouseEvent): Element | undefined {
 		!(target instanceof Element) ||
 		!target.isConnected ||
 		target.closest(
-			'button:not([data-mention-copy]),img,video,audio,canvas,iframe,[role="button"],[role="menu"],[role="dialog"],[data-terminal],[data-pane-tabs],[data-coding-row]',
+			'canvas,iframe,[role="menu"],[role="dialog"],[data-terminal-input],[data-pane-tabs],[data-coding-row]',
+		)
+	)
+		return;
+	const control = target.closest('button, [role="button"], img, video, audio');
+	if (
+		control &&
+		!control.matches(
+			"[data-mention-copy], [data-vcs-open-file], [data-vcs-line], [data-vcs-tree-file], [data-files-picture-open], [data-files-image], [data-files-audio], [data-files-video]",
 		)
 	)
 		return;
@@ -102,9 +114,15 @@ const CHAT = [
 	"pi.transcript.compact",
 ];
 const MODEL = ["pi.providers.change-model", "pi.providers.thinking-level"];
+const TARGET = ["pi.things.copy-link", "pi.things.share"];
+const CANVAS = new Map<string, ComponentType>([
+	["pi.canvas.undo", UndoIcon],
+	["pi.canvas.redo", RedoIcon],
+	["pi.canvas.fit", OpenInFullIcon],
+	["pi.canvas.zoom-reset", HistoryIcon],
+]);
 const PLACE = [
-	"pi.things.copy-link",
-	"pi.things.share",
+	...TARGET,
 	"pi.coding.pin-session",
 	"pi.coding.unpin-session",
 	"pi.sessions.rename",
@@ -115,6 +133,7 @@ const PANE = [
 	"pi.layout.split-right",
 	"pi.layout.split-down",
 	"pi.layout.zoom",
+	"pi.layout.close",
 ];
 
 function pickFor(
@@ -163,6 +182,7 @@ export function menuGroups(
 	declared: DeclaredCommands | undefined,
 	actions: readonly ContextMenuAction[] | undefined,
 	text: (message: MessageData) => string,
+	copy: (value: string) => Promise<void>,
 ): Entry[][] {
 	if (context?.kind === "silent") return [];
 	if (context?.kind === "code" || context?.kind === "link")
@@ -180,6 +200,7 @@ export function menuGroups(
 			if (!pick) return [];
 			const icon =
 				command.icon ??
+				CANVAS.get(id) ??
 				(id === "pi.layout.zoom" ? OpenInFullIcon : ViewAgendaIcon);
 			return [
 				{
@@ -200,7 +221,10 @@ export function menuGroups(
 	const message = target.closest(
 		"[data-transcript-answer], [data-transcript-user]",
 	);
-	const pane = target.closest("[data-pane-group]");
+	const side = target.closest("[data-coding-view]");
+	const focused = target
+		.closest("[data-pane-group]")
+		?.hasAttribute("data-focused");
 	const extra = (actions ?? [])
 		.filter((action) => action.appliesTo(target))
 		.map((action) => ({
@@ -209,13 +233,35 @@ export function menuGroups(
 			icon: action.icon,
 			pick: () => action.run(target),
 		}));
+	// Hosted Things register their own Copy link and Share. Commands inherited
+	// from outside a side view refer to the session instead.
+	if (
+		!transcript &&
+		(side ||
+			target.closest(
+				"[data-markdown-documents-view], [data-markdown-documents-editing], [data-canvas], [data-html-widgets-view]",
+			))
+	) {
+		const outer = side ? commandsAt(side) : [];
+		const own = TARGET.filter(
+			(id) => !outer.some(({ handler }) => handler === handlers.get(id)),
+		);
+		return [
+			target.closest("[data-canvas]")
+				? commands([...CANVAS.keys()])
+				: paneItems(target, text, copy),
+			extra,
+			commands(own),
+			focused ? commands(PANE) : [],
+		].filter((group) => group.length > 0);
+	}
 	return [
 		context?.items ?? replyItems(target),
 		extra,
 		transcript ? commands(CHAT) : [],
 		// Copy link and Share refer to the whole session, never one message.
-		message ? commands(MODEL) : commands(PLACE),
+		message ? commands(MODEL) : side ? [] : commands(PLACE),
 		// Layout commands operate on the focused group. A right click doesn't focus it.
-		!message && pane?.hasAttribute("data-focused") ? commands(PANE) : [],
+		!message && focused ? commands(PANE) : [],
 	].filter((group) => group.length > 0);
 }

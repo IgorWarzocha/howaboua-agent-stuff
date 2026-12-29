@@ -103,12 +103,12 @@ export function serveStore(
 			async () => new Alarm(() => void wake()),
 			(open) => open.set(undefined),
 		);
-		const arm = () =>
-			alarm.value.set(
-				running.size >= MAX_AT_ONCE
-					? undefined
-					: due.value.find(({ id }) => !running.has(id))?.nextAt,
-			);
+		const arm = (retryAt = 0) => {
+			if (running.size >= MAX_AT_ONCE) return alarm.value.set(undefined);
+			const timed = due.value.find(({ id }) => !running.has(id))?.nextAt;
+			const queued = [...pendingEvents.keys()].some((id) => !running.has(id));
+			alarm.value.set(queued ? Math.min(timed ?? Infinity, retryAt) : timed);
+		};
 
 		async function wake() {
 			const ctx = await live.promise;
@@ -117,7 +117,15 @@ export function serveStore(
 			for (const row of due.value)
 				if (row.nextAt <= now && running.size < MAX_AT_ONCE)
 					start(row, String(row.nextAt), ctx);
-			arm();
+			try {
+				await drainEvents(ctx);
+			} catch (error) {
+				if (ctx.abortSignal?.aborted) return;
+				reportError("routines: drain events", error, ctx);
+				arm(epochNow() + 1_000);
+				return;
+			}
+			if (!ctx.abortSignal?.aborted) arm();
 		}
 
 		function enqueueEvent(
@@ -126,7 +134,11 @@ export function serveStore(
 			ctx: RoamContext,
 			event: string,
 		): boolean {
-			if (!running.has(row.id)) {
+			if (
+				running.size < MAX_AT_ONCE &&
+				!running.has(row.id) &&
+				!pendingEvents.has(row.id)
+			) {
 				start(row, slot, ctx, event);
 				return true;
 			}
@@ -138,35 +150,23 @@ export function serveStore(
 			return true;
 		}
 
-		function drainEvent(id: string, ctx: RoamContext) {
-			const queue = pendingEvents.get(id);
-			if (!queue?.length) {
+		async function drainEvents(ctx: RoamContext) {
+			for (const [id, queue] of [...pendingEvents]) {
+				if (running.size >= MAX_AT_ONCE || ctx.abortSignal?.aborted) return;
+				const next = queue[0];
+				if (!next || running.has(id)) continue;
+				const fresh = await self.tx((tx) => tx.get(rows, { id }), ctx);
+				// Another wake, a manual run or a pause can win during the read.
+				if (ctx.abortSignal?.aborted || running.size >= MAX_AT_ONCE) return;
+				if (running.has(id) || pendingEvents.get(id)?.[0] !== next) continue;
 				pendingEvents.delete(id);
-				return;
+				if (!fresh || fresh.paused) continue;
+				const rest = restOf(fresh.rest);
+				if (rest.state !== "on" || !isEventSchedule(rest.schedule)) continue;
+				queue.shift();
+				if (queue.length) pendingEvents.set(id, queue);
+				start(fresh, next.slot, ctx, next.event);
 			}
-			const next = queue.shift()!;
-			if (!queue.length) pendingEvents.delete(id);
-			void self
-				.tx((tx) => tx.get(rows, { id }), ctx)
-				.then((fresh) => {
-					if (ctx.abortSignal?.aborted) return;
-					if (!fresh || fresh.paused || restOf(fresh.rest).state !== "on") {
-						pendingEvents.delete(id);
-						return;
-					}
-					if (!running.has(id)) {
-						start(fresh, next.slot, ctx, next.event);
-					} else {
-						const restQueue = pendingEvents.get(id) ?? [];
-						if (restQueue.length < MAX_PENDING_EVENTS) {
-							restQueue.unshift(next);
-							pendingEvents.set(id, restQueue);
-						}
-					}
-				})
-				.catch((error: unknown) =>
-					reportError(`routines: drain ${id}`, error, ctx),
-				);
 		}
 
 		function start(row: Row, slot: string, ctx: RoamContext, event?: string) {
@@ -196,10 +196,7 @@ export function serveStore(
 				)
 				.finally(() => {
 					running.delete(row.id);
-					if (!ctx.abortSignal?.aborted) {
-						drainEvent(row.id, ctx);
-						arm();
-					}
+					if (!ctx.abortSignal?.aborted) arm();
 				});
 		}
 
@@ -254,7 +251,7 @@ export function serveStore(
 			live.resolve(ctx);
 			await untilAborted(ctx);
 		});
-		self.on(due, arm);
+		self.on(due, () => arm());
 
 		async function find(tx: Tx, session: SessionId, name: string) {
 			const { items } = await tx.page(
@@ -320,6 +317,8 @@ export function serveStore(
 							),
 						} satisfies Rest),
 					};
+					if (before && before.schedule !== rest.schedule)
+						pendingEvents.delete(row.id);
 					tx.put(rows, row);
 					return shown(row);
 				}, ctx),

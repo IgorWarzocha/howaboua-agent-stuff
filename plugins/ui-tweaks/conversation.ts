@@ -67,8 +67,35 @@ export function QuoteTarget({ where }: ComposerButtonProps) {
 	return null;
 }
 
+function sideTranscript(target: Element) {
+	const side = target.closest("[data-coding-view]");
+	const session = side?.closest("[data-coding-session]");
+	if (!side || !session) return;
+	const chosen = side
+		.querySelector("[data-pane-conversation]")
+		?.getAttribute("data-pane-conversation");
+	if (chosen)
+		return session.querySelector(
+			'[data-transcript="' + CSS.escape(chosen) + '"]',
+		);
+	// Documents, file previews and terminals belong to the session. Other
+	// views (e.g. Steps) may show a subagent without identifying its chat.
+	if (
+		target.closest(
+			"[data-markdown-documents-view], [data-markdown-documents-editing], [data-files-file], [data-terminal-screen]",
+		)
+	)
+		return session.querySelector(
+			'[data-pane-body][data-pane="transcript"] [data-transcript]',
+		);
+	return;
+}
+
 export function quoteAt(target: Element, text: string, code: boolean) {
-	const at = conversationAt(target);
+	const transcript =
+		target.closest("[data-transcript]") ?? sideTranscript(target);
+	if (!transcript?.getClientRects().length) return;
+	const at = conversationAt(transcript);
 	if (!at) return;
 	const matches = Array.from(writers).filter(
 		(writer) =>

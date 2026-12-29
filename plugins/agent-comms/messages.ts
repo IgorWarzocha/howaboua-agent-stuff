@@ -8,6 +8,13 @@ export const messages = commsPlugin.messages({
 		checkpointNotice: "Checkpoint reminder",
 		checkpointRequest: "Saving notes before compacting",
 		boardNotice: "Board update",
+		boardAvailable: (hasPosts: boolean | undefined) =>
+			hasPosts === undefined
+				? "Board available"
+				: hasPosts
+					? "Board · Posts available"
+					: "Board · No posts",
+		boardUnread: "Unread Board updates",
 		channels: "All channels",
 		channel: "Channel",
 		newThread: "New thread",

@@ -60,11 +60,12 @@ export function PageContextMenu() {
 			const target = claimMenu(event);
 			if (!target) return;
 			const context = textMenu(target, event, text, copy);
-			const groups = menuGroups(target, context, declared, actions, text);
+			const groups = menuGroups(target, context, declared, actions, text, copy);
 			if (!groups.length) return;
+			const active = document.activeElement;
 			setOpening({
 				target,
-				focused: document.activeElement,
+				focused: active?.shadowRoot?.activeElement ?? active,
 				anchor: anchorAt(
 					event,
 					target,
@@ -74,8 +75,22 @@ export function PageContextMenu() {
 			});
 			onOpenChange(true, { event });
 		}
+		// Canvas starts drawing or erasing on pointerdown, before contextmenu.
+		function reserveCanvasMenu(event: PointerEvent) {
+			if (
+				event.button === 2 &&
+				event.pointerType !== "touch" &&
+				event.target instanceof Element &&
+				event.target.closest("[data-canvas-surface]")
+			)
+				event.stopPropagation();
+		}
+		document.addEventListener("pointerdown", reserveCanvasMenu, true);
 		document.addEventListener("contextmenu", open);
-		return () => document.removeEventListener("contextmenu", open);
+		return () => {
+			document.removeEventListener("pointerdown", reserveCanvasMenu, true);
+			document.removeEventListener("contextmenu", open);
+		};
 	}, [actions, declared, onOpenChange, text, copy]);
 
 	if (!opening) return notice;

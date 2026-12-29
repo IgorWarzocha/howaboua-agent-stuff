@@ -26,10 +26,9 @@ import {
 import {
 	AudioInputProviders,
 	GoogleRecordings,
+	MAX_PROMPT_AUDIO_INPUT_BYTES,
 } from "./shared/roam-recordings/recordings.ts";
 import { googleTransport } from "./shared/transport.js";
-
-const MAX_GOOGLE_AUDIO_BYTES = 16 * 1024 * 1024;
 
 export default defineFacet((host, self) => {
 	host.serve(GoogleRecordings, {
@@ -48,8 +47,10 @@ export default defineFacet((host, self) => {
 		const resolveRecording = (id: string) => {
 			for (const read of recordingSources.value) {
 				const wav = read(id);
-				if (wav && wav.length > 0 && wav.length <= MAX_GOOGLE_AUDIO_BYTES)
-					return wav;
+				if (!wav?.length) continue;
+				if (wav.length > MAX_PROMPT_AUDIO_INPUT_BYTES)
+					throw new Error("Recording exceeds 50 MiB. Send a shorter clip.");
+				return wav;
 			}
 			return undefined;
 		};
