@@ -19,6 +19,7 @@ export interface ActionClassifier {
 	readonly classify: (
 		tool: string,
 		args: Readonly<Record<string, unknown>>,
+		conversation?: string,
 	) => readonly SemanticAction[];
 }
 

@@ -20,6 +20,7 @@ interface BrowserTabLookupInfo {
 type BrowserTabLookup = (
 	refId: string,
 	host?: string,
+	conversation?: string,
 ) => BrowserTabLookupInfo | undefined;
 
 const BROWSER_TOOL = agentTool(BrowserSettingsKind.name, "browser");
@@ -230,6 +231,9 @@ export function createBrowserGuardianClassifier(
 ): ActionClassifier {
 	return {
 		tools: [BROWSER_TOOL, "browser"],
-		classify: (_tool, args) => classifyBrowserCall(args, lookup),
+		classify: (_tool, args, conversation) =>
+			classifyBrowserCall(args, (ref, host) =>
+				lookup?.(ref, host, conversation),
+			),
 	};
 }

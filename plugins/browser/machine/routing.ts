@@ -194,6 +194,24 @@ export class Routing {
 		return new CdpClient(this.browser(id, profile), options);
 	}
 
+	lookupTab(ref: string, host?: string, conversation?: string) {
+		const machines = this.list();
+		const exact = machines.find((m) => m.machine === host);
+		const candidates = exact
+			? [exact]
+			: machines.filter((m) => !host || m.name === host);
+		const [selected] = candidates;
+		if (!selected || candidates.length !== 1) return undefined;
+		const id = selected.machine;
+		const pane = this.#panes.get(id);
+		if (!pane) return undefined;
+		const tabs =
+			conversation === undefined
+				? undefined
+				: this.#tabs.get(id)?.get(conversation);
+		return Tabs.lookup(ref, pane, tabs);
+	}
+
 	tabs(id: MachineId, conversation: string, name: string) {
 		this.resolve(id);
 		let conversations = this.#tabs.get(id);

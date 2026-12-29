@@ -86,6 +86,8 @@ async function formatSeed(
 	lines.push(
 		`## Post [${post.id}] by ${post.author.name} (@${post.author.handle})`,
 	);
+	// Sharing the selected text doesn't grant access to its attachments.
+	const canReadPost = await recipient.canReadWorkspace(post.workspace);
 	const { quotedPost, repostedPost } = post;
 	const visibleRepost =
 		repostedPost && (await recipient.canReadWorkspace(repostedPost.workspace))
@@ -100,11 +102,19 @@ async function formatSeed(
 	lines.push(
 		formatPostContent({
 			...post,
+			media: canReadPost ? post.media : [],
 			quotedPost: visibleQuote,
 			repostedPost: visibleRepost,
 		}),
 	);
-	const imageRefs = collectImageRefs([post, visibleRepost, visibleQuote]);
+	if (!canReadPost && post.media.length) {
+		lines.push("[Attachments unavailable in this session]");
+	}
+	const imageRefs = collectImageRefs([
+		canReadPost ? post : null,
+		visibleRepost,
+		visibleQuote,
+	]);
 	if (imageRefs.length > 0) {
 		const first = imageRefs[0]!;
 		lines.push(

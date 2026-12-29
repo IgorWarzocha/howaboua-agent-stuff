@@ -285,6 +285,7 @@ function gate(
 				getClassifiers(),
 				call,
 				allowances.has,
+				String(api.conversationId),
 			);
 			if (block)
 				return { block: `A rule blocks this ${call.name} call. Nothing ran.` };

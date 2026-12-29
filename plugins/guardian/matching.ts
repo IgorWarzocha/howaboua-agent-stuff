@@ -114,12 +114,17 @@ function allowanceKeyFor(
 function classifyCall(
 	classifiers: readonly ActionClassifier[],
 	call: Call,
+	conversation?: string,
 ): SemanticAction[] {
 	const found: SemanticAction[] = [];
 	for (const classifier of classifiers) {
 		if (!classifier.tools.includes(call.name)) continue;
 		try {
-			for (const item of classifier.classify(call.name, call.arguments)) {
+			for (const item of classifier.classify(
+				call.name,
+				call.arguments,
+				conversation,
+			)) {
 				if (item && typeof item.action === "string" && item.action)
 					found.push(item);
 			}
@@ -221,8 +226,9 @@ export function evaluateCall(
 	classifiers: readonly ActionClassifier[],
 	call: Call,
 	isSessionAllowed?: SessionAllowanceCheck,
+	conversation?: string,
 ): EvaluationResult {
-	const semantics = classifyCall(classifiers, call);
+	const semantics = classifyCall(classifiers, call, conversation);
 	const rawText = callText(call);
 	const subjects: Subject[] = [
 		{

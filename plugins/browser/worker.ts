@@ -54,19 +54,7 @@ export default defineFacet((host) => {
 	contribute(host, browserPlugin.id("guardian-policy"), (part) => {
 		part.contribute(
 			GuardianActionClassifiers,
-			createBrowserGuardianClassifier((refId, targetHost) => {
-				const machines = routing.list();
-				const candidates = targetHost
-					? machines.filter(
-							(m) => m.machine === targetHost || m.name === targetHost,
-						)
-					: machines;
-				for (const { machine } of candidates) {
-					const info = routing.pane(machine).info(refId);
-					if (info) return { url: info.url, profile: info.profile };
-				}
-				return undefined;
-			}),
+			createBrowserGuardianClassifier(routing.lookupTab.bind(routing)),
 		);
 	});
 	let nameOf: (id: ConversationId) => string = () => "";

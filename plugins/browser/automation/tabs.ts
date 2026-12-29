@@ -23,7 +23,7 @@ export class Tabs {
 	readonly results = new Results();
 	readonly #owned = new Set<string>();
 	/** Tabs this conversation was told about, and whose they are. */
-	readonly #listed = new Map<string, Profile>();
+	readonly #listed = new Map<string, { profile: Profile; url: string }>();
 	readonly #elements = new Map<string, ElementRefs>();
 	readonly #endpoint: Endpoint;
 	/** What people see beside the agent's cursor. */
@@ -45,14 +45,30 @@ export class Tabs {
 				"ref_id" in page &&
 				typeof page.ref_id === "string"
 			)
-				this.#listed.set(page.ref_id, profile);
+				this.#listed.set(page.ref_id, {
+					profile,
+					url:
+						"url" in page && typeof page.url === "string"
+							? (URL.parse(page.url)?.origin ?? "")
+							: "",
+				});
 		}
 	}
 
 	// Never expand a prefix against undisclosed tabs on the machine.
 	// Resolve before queuing so takeover and element refs use the same full ID.
 	resolveRef(ref: string) {
-		const ids = new Set([...this.#endpoint.pane.ids(), ...this.#listed.keys()]);
+		return Tabs.#resolveRef(ref, this.#endpoint.pane, this);
+	}
+
+	static lookup(ref: string, pane: PaneTabs, tabs?: Tabs) {
+		const id = Tabs.#resolveRef(ref, pane, tabs);
+		return pane.info(id) ?? (tabs && tabs.#listed.get(id));
+	}
+
+	static #resolveRef(ref: string, pane: PaneTabs, tabs?: Tabs) {
+		const ids = new Set(pane.ids());
+		if (tabs) for (const id of tabs.#listed.keys()) ids.add(id);
 		if (ids.has(ref)) return ref;
 		const prefix = ref.toUpperCase();
 		const matches = [...ids].filter((id) =>
@@ -65,7 +81,8 @@ export class Tabs {
 
 	/** Whose tab it is. A tab this conversation never saw has no owner here. */
 	profile(ref: string) {
-		const profile = this.#endpoint.pane.profile(ref) ?? this.#listed.get(ref);
+		const profile =
+			this.#endpoint.pane.profile(ref) ?? this.#listed.get(ref)?.profile;
 		if (!profile) throw new Error("Unknown tab; run tabs for a current ref_id");
 		return profile;
 	}
@@ -187,7 +204,8 @@ export class Tabs {
 		const live = new Set(targets.map((t) => t.id));
 		// The other browser's tabs aren't in this list.
 		const mine = (id: string) =>
-			((this.#endpoint.pane.profile(id) ?? this.#listed.get(id)) !== "user") ===
+			((this.#endpoint.pane.profile(id) ?? this.#listed.get(id)?.profile) !==
+				"user") ===
 			client.browser.own;
 		for (const id of [...this.#listed.keys()])
 			if (mine(id) && !live.has(id)) this.#listed.delete(id);
