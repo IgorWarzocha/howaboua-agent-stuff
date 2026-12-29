@@ -92,7 +92,7 @@ function selectedAt(target: Element, event: MouseEvent) {
 	const { clientX: x, clientY: y } = event;
 	const rects = range.getClientRects();
 	const pointer = event.button === 2 && (x || y);
-	const line = pointer
+	let line = pointer
 		? Array.from(rects).find(
 				(rect) =>
 					x >= rect.left &&
@@ -101,6 +101,20 @@ function selectedAt(target: Element, event: MouseEvent) {
 					y <= rect.bottom,
 			)
 		: rects[0];
+	// Chromium keeps the selection in the line spacing outside the glyph
+	// rectangles. Only accept that space over selected text in this reply.
+	if (pointer && !line && target.closest("[data-transcript-answer]")) {
+		const caret = document.caretPositionFromPoint?.(x, y);
+		if (caret && range.isPointInRange(caret.offsetNode, caret.offset)) {
+			const height = Number.parseFloat(getComputedStyle(target).lineHeight);
+			line = Array.from(rects).find(
+				(rect) =>
+					x >= rect.left &&
+					x <= rect.right &&
+					Math.abs(y - (rect.top + rect.bottom) / 2) <= height / 2,
+			);
+		}
+	}
 	if (pointer && !line) return;
 	if (shadow || target.closest("[data-terminal-screen]")) {
 		const source = shadow ? shadow.activeElement : target;

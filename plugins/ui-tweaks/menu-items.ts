@@ -25,6 +25,7 @@ import {
 	sessionAt,
 	conversationAt,
 } from "./conversation.ts";
+import { messages } from "./messages.ts";
 import { paneItems } from "./pane-actions.ts";
 
 export type Panel =
@@ -82,7 +83,10 @@ export function claimMenu(event: MouseEvent): Element | undefined {
 
 // AnswerFoot is a single-owner slot. Use the built-in controls when present
 // rather than replacing it or reconstructing the original Markdown from HTML.
-function replyItems(target: Element): Item[] {
+function replyItems(
+	target: Element,
+	text: (message: MessageData) => string,
+): Item[] {
 	const foot = target
 		.closest('[data-transcript-answer="final"]')
 		?.querySelector("[data-transcript-answer-foot]");
@@ -97,7 +101,8 @@ function replyItems(target: Element): Item[] {
 		if (button && label && !button.disabled) {
 			items.push({
 				id,
-				label,
+				label:
+					id === "quote" ? text(messages.message("quoteWholeReply")) : label,
 				icon,
 				pick: () => {
 					if (button.isConnected) button.click();
@@ -256,7 +261,7 @@ export function menuGroups(
 		].filter((group) => group.length > 0);
 	}
 	return [
-		context?.items ?? replyItems(target),
+		context?.items ?? replyItems(target, text),
 		extra,
 		transcript ? commands(CHAT) : [],
 		// Copy link and Share refer to the whole session, never one message.

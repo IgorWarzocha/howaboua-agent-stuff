@@ -8,6 +8,7 @@ export const messages = tweaks.messages({
 		rename: "Rename",
 		copySelection: "Copy selection",
 		quoteSelection: "Quote selection",
+		quoteWholeReply: "Quote whole reply",
 		copyMessage: "Copy message",
 		quoteMessage: "Quote message",
 		copyCode: "Copy code",
