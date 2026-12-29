@@ -13,10 +13,12 @@ import {
 	defineTool,
 	type HarnessTool,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { RestTime } from "../contract.ts";
 import { botsPlugin } from "../plugin.ts";
 import type { persistentWaits } from "../shared/roam-waits/worker.ts";
 import {
 	CHECK_WAIT,
+	MISSING_REST_NOTE,
 	QUIET_NOTE,
 	STAY_QUIET,
 	TELL_FIRST,
@@ -72,6 +74,17 @@ export function quietTurns(waits: ReturnType<typeof persistentWaits>) {
 				)
 			)
 				throw new Error(CHECK_WAIT);
+			if (!note?.trim() && input && run?.inputs.length === 1) {
+				const resting = await api.commit(async (tx) => {
+					const submission = await tx.submission(input);
+					return (
+						submission?.type === "input" &&
+						submission.entry !== undefined &&
+						(await tx.entry(submission.entry))?.kind === RestTime.kind
+					);
+				}, ctx);
+				if (resting) throw new Error(MISSING_REST_NOTE);
+			}
 			kept = note ?? "";
 			return {
 				output: [{ type: "text", text: "Your turn ends here" }],

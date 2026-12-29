@@ -241,6 +241,8 @@ export const CHECK_WAIT =
 export const TELL_FIRST =
 	"A job of yours just ended and nobody knows. End with a message instead: what you did and where, one or two sentences";
 export const QUIET_NOTE = "Only when you're asked for a note to yourself";
+export const MISSING_REST_NOTE =
+	'Retry stay_quiet({note: "…"}) with a short handoff. Writing to Notes alone won’t carry it into the fresh start.';
 
 /** What a bot does with quiet time unless somebody wrote something else for it. */
 export const AWAY = `Look back over what happened since your last fresh start.
@@ -260,7 +262,7 @@ export const rest = (reason: "quiet" | "full", away: string) =>
 			? "Nobody needs you right now, so this time is yours. Nothing you write here reaches another chat."
 			: "Your window is full, so you start fresh after this. Nothing you write here reaches another chat.",
 		...(away ? [away] : []),
-		"Then end with stay_quiet and a note to yourself. It is all you take into the fresh start: what's going on in which chat, what's open, what you promised, what to come back to. Leave out what's on your pages. Short. Something the person here should know→a final message instead, that first, then the note.",
+		'End with stay_quiet({note: "…"}). Only that note carries over, not a separate Notes write. Keep it short: which chats need what, open work, promises and where to resume. Leave out what’s on your pages. If the person here needs to know something, send a final message instead, with the news first and the note last.',
 	].join("\n\n");
 
 export const rested = (note: string) =>
