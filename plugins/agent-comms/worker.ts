@@ -236,6 +236,7 @@ export default defineFacet((host, self) => {
 					getConversation,
 					(id) =>
 						[...agents].find(([, conversation]) => conversation === id)?.[0],
+					(id) => id === mainConversation,
 				),
 				createReminderHook(() => {
 					const use = settings();

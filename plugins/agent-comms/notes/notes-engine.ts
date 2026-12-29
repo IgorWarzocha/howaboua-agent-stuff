@@ -14,6 +14,7 @@ import {
 import { drawnInput, INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
 import { AdvisoryEntry, WindowEntry } from "../notices.ts";
 import { callingTool } from "./calls.ts";
+import { previousContacts } from "./contacts.ts";
 import { savedTail } from "./tail.ts";
 import {
 	type Agent,
@@ -775,6 +776,7 @@ export function createWindowHook(
 		context: Context,
 	) => Promise<Conversation | undefined>,
 	nameOf: (id: ConversationId) => string | undefined,
+	isMain: (id: ConversationId) => boolean,
 ) {
 	return hook(GenerationTask, {
 		async beforeRequest(request, api, context) {
@@ -809,6 +811,9 @@ export function createWindowHook(
 					paths.length
 						? "Recent notes at startup: " + paths.join(", ").slice(0, 4000)
 						: "No saved notes at startup.",
+					...(window.previous && state.headMarker && isMain(id)
+						? await previousContacts(tx, id, state.headMarker, agent)
+						: []),
 					"</context_window>",
 				].join("\n");
 				const startup = { role: "system" as const, content, timestamp: now };
