@@ -3,7 +3,7 @@
 	"name": "howaboua.ui-tweaks",
 	"version": "0.0.0",
 	"title": "Roam UI Tweaks",
-	"description": "Right-click for actions in chats and panes, and go back from Plugins.",
+	"description": "Right-click for actions in chats and panes, and go back from full-screen apps.",
 	"icon": "layers",
 	"requires": ["pi.chrome", "pi.things"]
 }

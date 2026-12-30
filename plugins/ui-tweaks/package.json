@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-roam-ui-tweaks",
   "version": "0.0.0",
-  "description": "Right-click for actions in chats and panes, and go back from Plugins.",
+  "description": "Right-click for actions in chats and panes, and go back from full-screen apps.",
   "license": "MIT",
   "author": "Howaboua",
   "repository": {
