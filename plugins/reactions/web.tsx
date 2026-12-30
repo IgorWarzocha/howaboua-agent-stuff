@@ -3,6 +3,7 @@ import {
 	preferenceSection,
 	usePreference,
 } from "@earendil-works/pi-roam/v1/web/preferences";
+import { EMOJI, EmojiReply } from "./emoji-reply.tsx";
 import { personalPicker, PickerPreferences } from "./picker.ts";
 import { CataloguePreferences } from "./preferences.tsx";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
@@ -271,17 +272,14 @@ function Replies({ session, conversation }: SessionPartProps) {
 	);
 }
 
-const EMOJI = new RegExp("^\\p{RGI_Emoji}$", "v");
-
 function ReplyAction(props: AnswerFootProps) {
 	const area = useSessionSide()?.area;
 	const time = props.time ? Date.parse(props.time.dateTime) : NaN;
 	const matched = useSyncExternalStore(subscribe, () =>
 		matchFor(area, props.answer.key, time),
 	);
-	// Nothing said, only a reaction. The styles tuck it under the message it answers.
 	if (EMOJI.test(props.answer.markdown.trim()))
-		return <span className={styles["onlyEmoji"]} hidden />;
+		return <EmojiReply emoji={props.answer.markdown.trim()} />;
 	return matched ? (
 		<Picker source={matched.source} reply={matched.reply} />
 	) : null;
@@ -303,6 +301,7 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 			<Menu.Trigger
 				render={
 					<IconButton
+						className={selected ? styles["selected"] : undefined}
 						aria-label={label}
 						title={label}
 						hierarchy="tertiary"
