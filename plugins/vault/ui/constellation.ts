@@ -4,6 +4,7 @@ import {
 	groupFor,
 	placeGroup,
 } from "./graph-groups.ts";
+import { visibleItems, type Members } from "./hub-visibility.ts";
 import { linkAffinity } from "./link-affinity.ts";
 import type { GraphData, GraphNode, LibraryOverview } from "../contract.ts";
 
@@ -16,10 +17,13 @@ export interface Orbit {
 	bridge?: boolean;
 	owners?: Set<string>;
 	owner?: string;
+	hidden?: number;
+	total?: number;
 }
 
 interface Cluster {
 	group: Group;
+	owners?: Set<string>;
 	docs: GraphNode[];
 	sessions: Cluster[];
 	radius: number;
@@ -32,6 +36,8 @@ export function constellation(
 	overview: LibraryOverview,
 	spacing: number,
 	mode: GraphGrouping,
+	expanded: ReadonlySet<string>,
+	query: string,
 ) {
 	const spaces = new Map(overview.spaces.map((s) => [s.id, s]));
 	const clusters = new Map<string, Cluster>();
@@ -67,6 +73,30 @@ export function constellation(
 		if (project) project.sessions.push(c);
 		else roots.push(c);
 	}
+	const members: Members = new Map();
+	const names = new Map<string, string>();
+	for (const { group, docs } of clusters.values()) {
+		members.set(
+			group.id,
+			docs.map((n) => n.id),
+		);
+		names.set(group.id, group.name);
+	}
+	for (const c of clusters.values()) {
+		if (c.group.kind === "topic") {
+			c.owners = new Set();
+			for (const n of c.docs) {
+				const owner = "place:" + n.space;
+				c.owners.add(owner);
+				members.get(owner)?.push(n.id);
+			}
+		}
+		for (const child of c.sessions)
+			for (const n of child.docs) members.get(c.group.id)?.push(n.id);
+	}
+	const shown = visibleItems(nodes, edges, members, names, expanded, query);
+	for (const c of clusters.values())
+		c.docs = c.docs.filter((n) => shown.visible.has(n.id));
 	const targets = new Map<string, Orbit>();
 	const hubs: GraphNode[] = [];
 	const order = (a: Cluster, b: Cluster) =>
@@ -88,8 +118,10 @@ export function constellation(
 		});
 		const orbit: Orbit = { x, y, hub: kind, ...(parent ? { parent } : {}) };
 		targets.set(hub, orbit);
-		if (kind === "topic")
-			orbit.owners = new Set(c.docs.map((n) => "place:" + n.space));
+		if (c.owners) orbit.owners = c.owners;
+		orbit.total = members.get(hub)?.length ?? 0;
+		orbit.hidden =
+			members.get(hub)?.filter((id) => !shown.visible.has(id)).length ?? 0;
 		const docs = c.docs.sort((a, b) => a.id.localeCompare(b.id));
 		const local =
 			(docs.length ? 64 + Math.sqrt(docs.length) * 28 : 40) * spacing;
@@ -136,7 +168,7 @@ export function constellation(
 			]),
 		};
 	});
-	const { strength, positionBridges } = linkAffinity(edges, targets);
+	const { strength, positionBridges } = linkAffinity(shown.edges, targets);
 	const center = (c: Cluster) => targets.get(c.group.id)!;
 	const affinity = (a: Cluster, b: Cluster) => strength(a.group.id, b.group.id);
 	for (const group of groups) {
@@ -259,5 +291,10 @@ export function constellation(
 		packed.push(...group.clusters);
 	}
 	positionBridges();
-	return { targets, nodes: [...hubs, ...nodes] };
+	return {
+		targets,
+		members,
+		edges: shown.edges,
+		nodes: [...hubs, ...nodes.filter((n) => shown.visible.has(n.id))],
+	};
 }

@@ -100,7 +100,17 @@ export function orbitLabels(
 			n.spaceName
 				? shorten(n.spaceName, max * 0.4) + " · "
 				: "";
-		const label = owner + shorten(n.label, max - ctx.measureText(owner).width);
+		const count =
+			n.orbit?.hidden && n.orbit.total
+				? " · " +
+					(n.orbit.hidden === n.orbit.total
+						? n.orbit.total
+						: n.orbit.total - n.orbit.hidden + "/" + n.orbit.total)
+				: "";
+		const label =
+			owner +
+			shorten(n.label, max - ctx.measureText(owner + count).width) +
+			count;
 		const w = ctx.measureText(label).width / 2 + 4 / z,
 			h = size * 0.7 + 1 / z;
 		const gap = n.radius + (hub ? 8 : 4) / z;

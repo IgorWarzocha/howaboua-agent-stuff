@@ -16,6 +16,8 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useHubMenu } from "./hub-menu.tsx";
+import { hubMotion } from "./hub-motion.ts";
 import { graphGroupings } from "./graph-groups.ts";
 import { drawContentIcon } from "./content-icon.tsx";
 import type { GraphData, GraphNode } from "../contract.ts";
@@ -30,19 +32,15 @@ import { useVault, type VaultApiHeld } from "./context.tsx";
 import { itemFilter } from "./item-filter.ts";
 import styles from "./vault.module.css";
 
+import {
+	seedSimNodes,
+	stepSimulation,
+	type SimNode,
+} from "./graph-simulation.ts";
 import { orbitLabels } from "./orbit-labels.ts";
 import { constellation, type Orbit } from "./constellation.ts";
 
 type ColorMode = "space" | "type" | "tag";
-
-interface SimNode extends GraphNode {
-	orbit?: Orbit | undefined;
-	x: number;
-	y: number;
-	vx: number;
-	vy: number;
-	radius: number;
-}
 
 interface TerritoryHit {
 	readonly hubId: string;
@@ -82,167 +80,6 @@ function nodeColor(
 	if (mode === "type") return colorForType(node.noteType);
 	if (mode === "tag") return colorForKey(node.tags[0] ?? "");
 	return colorForSpace(node.space, spaceColors);
-}
-
-function radiusForNode(node: GraphNode, compact: boolean): number {
-	if (node.ghost) return compact ? 4.5 : 5.5;
-	const base = compact ? 5.5 : 6.5;
-	const growth = Math.min(
-		compact ? 8 : 15,
-		Math.sqrt(node.degree + 1) * (compact ? 2.1 : 3.1),
-	);
-	return base + growth + (node.pinned ? 2 : 0);
-}
-
-function seedSimNodes(
-	nodes: readonly GraphNode[],
-	prevMap: ReadonlyMap<string, SimNode>,
-	compact: boolean,
-	anchors: ReadonlyMap<string, Orbit>,
-	edges: readonly { source: string; target: string }[],
-): SimNode[] {
-	const spread = compact
-		? 110
-		: Math.min(520, Math.max(180, Math.sqrt(nodes.length) * 62));
-	const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-	const linked = new Map<string, Orbit>();
-	for (const { source, target } of edges) {
-		const a = anchors.get(source),
-			b = anchors.get(target);
-		if (a) linked.set(target, a);
-		if (b) linked.set(source, b);
-	}
-	return nodes.map((node, index) => {
-		const orbit = anchors.get(node.id);
-		const prev = prevMap.get(node.id);
-		const near = linked.get(node.id);
-		const r = near ? 86 : spread * Math.sqrt((index + 0.5) / nodes.length);
-		const theta = index * goldenAngle;
-		return {
-			...node,
-			orbit,
-			x: orbit?.x ?? prev?.x ?? (near?.x ?? 0) + Math.cos(theta) * r,
-			y: orbit?.y ?? prev?.y ?? (near?.y ?? 0) + Math.sin(theta) * r,
-			vx: 0,
-			vy: 0,
-			radius:
-				orbit?.hub === "project"
-					? 23
-					: orbit?.hub
-						? 17
-						: orbit
-							? Math.min(13, radiusForNode(node, false))
-							: radiusForNode(node, compact),
-		};
-	});
-}
-
-function stepSimulation(
-	nodes: SimNode[],
-	edges: readonly { source: string; target: string; crossSpace: boolean }[],
-	alpha: number,
-	repel: number,
-	linkDist: number,
-	pinnedId: string | null,
-	anchors: ReadonlyMap<string, Orbit>,
-) {
-	const n = nodes.length;
-	if (n === 0) return;
-	const byId = new Map<string, SimNode>();
-	for (const node of nodes) byId.set(node.id, node);
-
-	// Repulsion
-	for (let i = 0; i < n; i++) {
-		const a = nodes[i]!;
-		for (let j = i + 1; j < n; j++) {
-			const b = nodes[j]!;
-			let dx = b.x - a.x;
-			let dy = b.y - a.y;
-			let distSq = dx * dx + dy * dy;
-			if (distSq < 1) {
-				dx = Math.cos(i + j);
-				dy = Math.sin(i + j);
-				distSq = dx * dx + dy * dy;
-			}
-			if (distSq > 420_000) continue;
-			const dist = Math.sqrt(distSq);
-			const minDist = a.radius + b.radius + (a.orbit && b.orbit ? 29 : 16);
-			const force =
-				(a.orbit && b.orbit ? Math.max(0, minDist - dist) * 0.35 : 0) +
-				(repel * alpha) / Math.max(distSq, minDist * minDist * 0.45);
-			const fx = (dx / dist) * force;
-			const fy = (dy / dist) * force;
-			if (a.id !== pinnedId) {
-				a.vx -= fx;
-				a.vy -= fy;
-			}
-			if (b.id !== pinnedId) {
-				b.vx += fx;
-				b.vy += fy;
-			}
-		}
-	}
-
-	// Spring attraction along edges
-	const hasAnchors = anchors.size >= 2;
-	for (const edge of edges) {
-		const a = byId.get(edge.source);
-		const b = byId.get(edge.target);
-		if (!a || !b) continue;
-		const dx = b.x - a.x;
-		const dy = b.y - a.y;
-		const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-		let desired =
-			(edge.crossSpace && hasAnchors ? linkDist * 1.45 : linkDist) +
-			(a.radius + b.radius) * 0.7;
-		if ((a.degree >= 6 || b.degree >= 6) && (a.ghost || b.ghost)) {
-			desired *= 1.22;
-		}
-		const stiffness =
-			hasAnchors && !a.ghost && !b.ghost
-				? edge.crossSpace
-					? 0.001
-					: 0.009
-				: 0.05;
-		const delta = (dist - desired) * stiffness * alpha;
-		const fx = (dx / dist) * delta;
-		const fy = (dy / dist) * delta;
-		if (a.id !== pinnedId) {
-			a.vx += fx;
-			a.vy += fy;
-		}
-		if (b.id !== pinnedId) {
-			b.vx -= fx;
-			b.vy -= fy;
-		}
-	}
-
-	// Place-territory gravity (or gentle center gravity) + damping
-	const damping = 0.84;
-	for (const node of nodes) {
-		if (node.id === pinnedId) {
-			node.vx = 0;
-			node.vy = 0;
-			continue;
-		}
-		const anchor = node.orbit;
-		if (anchor) {
-			const g = (anchor.hub ? 0.24 : 0.11) * alpha;
-			const parent = anchor.parent ? byId.get(anchor.parent) : undefined;
-			if (parent?.orbit) {
-				node.vx += (parent.x - parent.orbit.x) * g * 0.8;
-				node.vy += (parent.y - parent.orbit.y) * g * 0.8;
-			}
-			node.vx = (node.vx + (anchor.x - node.x) * g) * damping;
-			node.vy = (node.vy + (anchor.y - node.y) * g) * damping;
-		} else {
-			const g = (node.ghost && hasAnchors ? 0.004 : 0.016) * alpha;
-			node.vx = (node.vx - node.x * g) * damping;
-			node.vy = (node.vy - node.y * g) * damping;
-		}
-		node.x += Math.max(-28, Math.min(28, node.vx));
-		node.y += Math.max(-28, Math.min(28, node.vy));
-	}
 }
 
 function overlapArea(a: Rect, b: Rect): number {
@@ -383,13 +220,49 @@ export function GraphCanvas({
 		return buildSpaceColorMap(ordered);
 	}, [ctxSpaceColors, data?.nodes]);
 
+	const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+		() => new Set(),
+	);
+	const pendingFocus = useRef<string | null>(null);
+	const animate = useRef(false);
+	const motion = useRef<(() => SimNode[] | null) | null>(null);
 	const overview = vaultCtx?.overview;
+	// Graph and overview arrive independently. Don't simulate every document
+	// while the full graph is waiting for its grouping metadata.
+	const waitingForGroups =
+		!compact &&
+		!centerNoteId &&
+		!!vaultCtx &&
+		!overview &&
+		!vaultCtx.overviewError;
 	const layout = useMemo(
 		() =>
 			data && overview && !compact && !centerNoteId
-				? constellation(data, overview, Math.sqrt(linkDist / 105), grouping)
-				: { nodes: data?.nodes ?? [], targets: new Map<string, Orbit>() },
-		[data, overview, grouping, compact, centerNoteId, linkDist],
+				? constellation(
+						data,
+						overview,
+						Math.sqrt(linkDist / 105),
+						grouping,
+						expanded,
+						highlightQuery,
+					)
+				: {
+						nodes: waitingForGroups ? [] : (data?.nodes ?? []),
+						edges: waitingForGroups ? [] : (data?.edges ?? []),
+						members: new Map<string, string[]>(),
+						targets: new Map<string, Orbit>(),
+					},
+		[
+			data,
+			overview,
+			waitingForGroups,
+			grouping,
+			compact,
+			centerNoteId,
+			linkDist,
+			expanded,
+			highlightQuery,
+		],
 	);
 	const spaceAnchors = layout.targets;
 
@@ -461,7 +334,12 @@ export function GraphCanvas({
 			autoFit.current = !hubId;
 			const nodes = hubId
 				? simNodesRef.current.filter(
-						(n) => n.id === hubId || n.orbit?.parent === hubId,
+						(n) =>
+							n.id === hubId ||
+							n.orbit?.parent === hubId ||
+							n.orbit?.owner === hubId ||
+							!!n.orbit?.owners?.has(hubId) ||
+							anchorsRef.current.get(n.orbit?.parent ?? "")?.parent === hubId,
 					)
 				: simNodesRef.current;
 			const canvas = canvasRef.current;
@@ -522,22 +400,23 @@ export function GraphCanvas({
 		const prevMap = groupChanged
 			? new Map<string, SimNode>()
 			: new Map(simNodesRef.current.map((n) => [n.id, n]));
+		const previousCamera = cameraRef.current;
 		const nextNodes = seedSimNodes(
 			layout.nodes,
 			prevMap,
 			compact,
 			spaceAnchors,
-			data.edges,
+			layout.edges,
 		);
 		simNodesRef.current = nextNodes;
-		edgesRef.current = data.edges;
+		edgesRef.current = layout.edges;
 		anchorsRef.current = spaceAnchors;
 		const preTicks = reducedMotion ? 180 : compact ? 65 : 75;
 		let a = 1;
 		for (let i = 0; i < preTicks; i++) {
 			stepSimulation(
 				nextNodes,
-				data.edges,
+				layout.edges,
 				a,
 				repel,
 				linkDist,
@@ -547,7 +426,15 @@ export function GraphCanvas({
 			a *= 0.985;
 		}
 		alphaRef.current = reducedMotion ? 0 : 0.42;
-		if (autoFit.current) fitToView();
+		if (pendingFocus.current) fitToView(pendingFocus.current);
+		else if (autoFit.current) fitToView();
+		pendingFocus.current = null;
+		motion.current =
+			animate.current && !reducedMotion && prevMap.size
+				? hubMotion(prevMap, nextNodes, previousCamera, cameraRef.current)
+				: null;
+		animate.current = false;
+		drawRequestedRef.current = true;
 	}, [
 		compact,
 		data,
@@ -583,7 +470,11 @@ export function GraphCanvas({
 		if (q) {
 			const matches = itemFilter(q);
 			for (const node of layout.nodes)
-				if (matches(node)) matchedIds.add(node.id);
+				if (matches(node)) {
+					matchedIds.add(node.id);
+					for (const id of layout.members.get(node.id) ?? [])
+						matchedIds.add(id);
+				}
 		}
 
 		const renderFrame = () => {
@@ -605,7 +496,7 @@ export function GraphCanvas({
 				drawRequestedRef.current = true;
 			}
 
-			const nodes = simNodesRef.current;
+			let nodes = simNodesRef.current;
 			const edges = edgesRef.current;
 			const anchors = anchorsRef.current;
 
@@ -626,6 +517,12 @@ export function GraphCanvas({
 				drawRequestedRef.current = true;
 			}
 
+			if (motion.current) {
+				const frame = motion.current();
+				if (frame) nodes = frame;
+				else motion.current = null;
+				drawRequestedRef.current = true;
+			}
 			if (!drawRequestedRef.current) return;
 			drawRequestedRef.current = false;
 
@@ -664,7 +561,7 @@ export function GraphCanvas({
 			const byId = new Map<string, SimNode>();
 			for (const node of nodes) byId.set(node.id, node);
 
-			const focus = hoveredIdRef.current ?? selectedHub.current;
+			const focus = q ? null : (hoveredIdRef.current ?? selectedHub.current);
 			const hoveredId = focus && byId.has(focus) ? focus : null;
 			const hoveredNode = hoveredId ? byId.get(hoveredId) : undefined;
 			const neighbors = new Set<string>();
@@ -1221,7 +1118,77 @@ export function GraphCanvas({
 		return null;
 	};
 
+	const changeGroup = (
+		action: "expand" | "collapse" | "focus" | "toggle",
+		id: string | null,
+	) => {
+		const members = id ? (layout.members.get(id) ?? []) : [];
+		const next = action === "toggle" ? new Set(expanded) : new Set<string>();
+		if (action === "expand")
+			for (const n of data?.nodes ?? []) if (!n.ghost) next.add(n.id);
+		if (action === "focus" || action === "toggle") {
+			const reveal =
+				action === "focus" || !!layout.targets.get(id ?? "")?.hidden;
+			for (const item of members)
+				if (reveal) next.add(item);
+				else next.delete(item);
+		}
+		setHighlightQuery("");
+		selectedHub.current = action === "focus" || action === "toggle" ? id : null;
+		hoveredIdRef.current = null;
+		pendingFocus.current = action === "focus" ? id : null;
+		autoFit.current = true;
+		animate.current = true;
+		setExpanded(next);
+	};
+	const { open, menu } = useHubMenu(changeGroup);
+	const hold = useRef<number | undefined>(undefined);
+	const cancelHold = () => window.clearTimeout(hold.current);
+	const heldMenu = useRef(false);
+	useEffect(() => {
+		const canvas = canvasRef.current;
+		// Otherwise lifting a finger sends a compatibility click outside the menu.
+		function finishTouch(e: TouchEvent) {
+			if (heldMenu.current) e.preventDefault();
+			heldMenu.current = false;
+		}
+		canvas?.addEventListener("touchend", finishTouch, { passive: false });
+		return () => {
+			canvas?.removeEventListener("touchend", finishTouch);
+			window.clearTimeout(hold.current);
+		};
+	}, []);
+	const cancelPointer = () => {
+		cancelHold();
+		draggedIdRef.current = null;
+		panningRef.current = null;
+		pointerDownPosRef.current = null;
+	};
+	const context = (event: MouseEvent | PointerEvent) => {
+		if (!layout.members.size) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (motion.current) return;
+		if ("pointerType" in event && event.pointerType === "touch")
+			heldMenu.current = true;
+		cancelPointer();
+		const { x, y } = screenToWorld(event.clientX, event.clientY);
+		const node = hitTestNode(x, y);
+		open(
+			event,
+			node?.orbit?.hub
+				? node.id
+				: (node?.orbit?.parent ?? hitTestTerritory(x, y)),
+		);
+	};
 	const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+		heldMenu.current = false;
+		if (e.button !== 0 || motion.current) return;
+		cancelHold();
+		if (e.pointerType === "touch" && layout.members.size) {
+			const event = e.nativeEvent;
+			hold.current = window.setTimeout(() => context(event), 520);
+		}
 		const world = screenToWorld(e.clientX, e.clientY);
 		pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
 		const hit = hitTestNode(world.x, world.y);
@@ -1242,6 +1209,9 @@ export function GraphCanvas({
 	};
 
 	const handlePointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+		const down = pointerDownPosRef.current;
+		if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)
+			cancelHold();
 		const world = screenToWorld(e.clientX, e.clientY);
 		if (draggedIdRef.current) {
 			const node = simNodesRef.current.find(
@@ -1286,22 +1256,9 @@ export function GraphCanvas({
 		hoveredIdRef.current = null;
 		fitToView();
 	};
-	const activateHub = (hub: SimNode) => {
-		if (grouping === "Topics") {
-			const next = selectedHub.current === hub.id ? null : hub.id;
-			if (hub.orbit?.hub === "topic" && next) fitToView(hub.id);
-			else fitToView();
-			selectedHub.current = next;
-			drawRequestedRef.current = true;
-			return;
-		}
-		if (hub.orbit?.hub === "kind") {
-			fitToView(hub.id);
-		} else
-			vaultCtx?.setSpaceFilter(space === hub.space ? undefined : hub.space);
-	};
-
+	const activateHub = (hub: SimNode) => changeGroup("toggle", hub.id);
 	const handlePointerUp = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+		cancelHold();
 		const start = pointerDownPosRef.current;
 		const dist = start
 			? Math.hypot(e.clientX - start.x, e.clientY - start.y)
@@ -1406,7 +1363,10 @@ export function GraphCanvas({
 			className={compact ? styles["graphCompactWrap"] : styles["graphStage"]}
 			ref={containerRef}
 		>
+			{menu}
 			<canvas
+				onPointerCancel={cancelPointer}
+				onContextMenu={(e) => context(e.nativeEvent)}
 				aria-label="Knowledge graph"
 				className={styles["graphCanvas"]}
 				onDoubleClick={resetView}
@@ -1479,7 +1439,10 @@ export function GraphCanvas({
 						<input
 							aria-label="Highlight nodes"
 							className={styles["graphSearchInput"]}
-							onChange={(e) => setHighlightQuery(e.target.value)}
+							onChange={(e) => {
+								autoFit.current = true;
+								setHighlightQuery(e.target.value);
+							}}
 							placeholder="Spotlight…"
 							type="search"
 							value={highlightQuery}

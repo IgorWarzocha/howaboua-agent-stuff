@@ -446,19 +446,16 @@ export async function editPost(
 	env.bumpRevision();
 
 	// Notify/wake only actors newly targeted by this edit.
-	const addedTargets = mentionTargets.filter(
-		(target) =>
-			!prevMentionActors.has(target.id) &&
-			!(
-				target.kind === "session" &&
-				prevMentionHandles.has(target.handle) &&
-				!mentionedActorIds?.includes(target.id)
-			) &&
-			!(
-				prevMentionActors.size === 0 &&
-				prevMentionHandles.has(target.handle.toLowerCase())
-			),
-	);
+	const addedTargets = mentionTargets.filter((target) => {
+		if (prevMentionActors.has(target.id)) return false;
+		if (mentionedActorIds?.includes(target.id)) return true;
+		if (target.kind === "session" && prevMentionHandles.has(target.handle))
+			return false;
+		return (
+			prevMentionActors.size > 0 ||
+			!prevMentionHandles.has(target.handle.toLowerCase())
+		);
+	});
 	if (addedTargets.length > 0) {
 		const targetWorkspace = optWs(updated.workspace);
 		const wakeTargets: {
