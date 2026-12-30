@@ -13,10 +13,12 @@ const build = await Bun.build({
 if (!build.success || build.outputs.length !== 1)
 	throw new AggregateError(build.logs, "Could not bundle the card renderer");
 await mkdir("shared", { recursive: true });
-// The bundle only requires Node's own modules this way. Roam refuses import.meta.
+// The bundle only requires Node's own modules this way. Roam refuses import.meta,
+// and `createRequire("file:///")` throws (ERR_INVALID_ARG_VALUE): an empty path is
+// no location. `process.cwd()` is absolute in a checkout and in a facet.
 const code = (await build.outputs[0].text()).replaceAll(
 	"import.meta.url",
-	'"file:///"',
+	'process.cwd() + "/"',
 );
 if (/import\.meta|__dirname|__filename/.test(code))
 	throw new Error("The card renderer still reads its own location");
