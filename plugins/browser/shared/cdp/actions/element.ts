@@ -51,7 +51,7 @@ export async function callOn(
 		throw new Error(
 			typeof description === "string"
 				? (description.split("\n")[0] ?? "").replace(/^Error: /, "")
-				: "The page refused the action; run open to inspect the element",
+				: "Action refused by page → run open to inspect element",
 		);
 	}
 	return asRecord(response["result"], "element result")["value"];
@@ -105,7 +105,7 @@ async function resolve(
 	);
 	if (!frame)
 		throw new Error(
-			"The page has changed since you read it; run open again for current elements",
+			"Page changed since last read → rerun open for current elements",
 		);
 	let object: Record<string, unknown>;
 	try {

@@ -18,7 +18,7 @@ const MAX_FPS = 30;
 const MAX_SOUND_SECONDS = 600;
 
 const AUDIO_UNAVAILABLE =
-	"This session can’t receive audio. For sound, use GPT-6.3 Astra if available with a provider that supports audio from tools.";
+	"No audio input this session. For sound → use GPT-6.3 Astra if available with a provider supporting tool audio.";
 
 export type RecordingPart =
 	| { type: "text"; text: string }
@@ -139,7 +139,7 @@ export async function inspectRecording(
 		parts.push({
 			type: "text",
 			text: host.hearsAudio
-				? "You can hear up to 10 minutes of a video at once. Choose a shorter window with start and end."
+				? "Video audio: 10 minutes max per window. Shorten with start and end."
 				: AUDIO_UNAVAILABLE,
 		});
 	if (!includeFrames && !includeAudio && parts.length) return parts;

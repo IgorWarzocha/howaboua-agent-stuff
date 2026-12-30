@@ -44,15 +44,16 @@ import { supervise, supervisor } from "./inbox/supervision.ts";
 import { ASK_USAGE } from "./shared/tool-copy.ts";
 
 const delivery =
-	'Inbox questions (blocking by default): use delivery:"steer" only for independent, reversible work.';
-const wait = "Respect explicit waits. Always wait for approvals and handoffs.";
+	'Inbox questions: blocking by default. delivery:"steer" only for independent, reversible work.';
+const wait =
+	"Explicit waits: respect them. Approvals and handoffs: always wait.";
 const usage =
-	"Use Ask for blocking decisions, /grill or /fold, and Inbox handoffs; use an interactive Card (when available) for non-blocking visual exploration, tables, calculators, or live forms in chat.";
+	"Blocking decisions, /grill, /fold or Inbox handoffs → Ask. Non-blocking visual exploration, tables, calculators or live forms in chat → interactive Card when available.";
 
 const instructions = {
 	grill:
-		"/grill: investigate first. Ask only for decisions the user must make. Use the Ask tool in Inbox repeatedly until dismissed, researching between rounds as needed. After each round save a usable plan, not a transcript (goal, agreed decisions, tradeoffs, user reasoning, open questions, next steps): when Markdown Documents (pi__markdown_documents__document__make, write, edit) are available in this session, create or update a native Roam Document and open it beside chat via pi__things__workspace__open for inline comments; otherwise fall back to docs/<short-name>.md. On dismissal summarize agreement and link the plan. MUST NOT implement without explicit approval.",
-	fold: "/fold: present supplied material or latest long report/list only in one call to the Ask tool in Inbox. One prompt per independent decision; group coupled points. Explanations are context, not decisions. Short titles; preserve concrete evidence, consequences and recommendations in the body. Natural choices (findings default: Fix, Defer, Reject). After responses summarize dispositions briefly; act only within existing authorization.",
+		"/grill: investigate first. Only decisions the user must make. Repeat Inbox Ask until dismissed; research between rounds as needed. After each round: save usable plan, not transcript (goal, agreed decisions, tradeoffs, user reasoning, open questions, next steps). Markdown Documents available here (pi__markdown_documents__document__make, write, edit) → create/update native Roam Document; open beside chat via pi__things__workspace__open for inline comments. Otherwise → docs/<short-name>.md. Dismissal → summarize agreement, link plan. MUST NOT implement without explicit approval.",
+	fold: "/fold: supplied material or latest long report/list only → one Inbox Ask call. One prompt per independent decision; group coupled points. Explanations: context, not decisions. Short titles. Body: preserve concrete evidence, consequences and recommendations. Natural choices (findings default: Fix, Defer, Reject). Responses → brief disposition summary; act only within existing authorization.",
 };
 
 const command = /^\/(grill|fold)(?:\s|$)/;

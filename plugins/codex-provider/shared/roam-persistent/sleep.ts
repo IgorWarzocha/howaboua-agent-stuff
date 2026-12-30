@@ -17,8 +17,7 @@ export function persistentSleep(
 ) {
 	return defineTool({
 		name: "sleep",
-		description:
-			SLEEP_DESCRIPTION + ". Queued replies wait until this turn ends.",
+		description: SLEEP_DESCRIPTION + ". Queued replies only after turn ends.",
 		direct: true,
 		scope: "main",
 		callers: ["model"],
@@ -84,7 +83,7 @@ export function persistentSleep(
 						{
 							type: "text" as const,
 							text: routine
-								? "Sleep interrupted by a routine. A request for silence applies only to its result. Continue the original task. Sleep again for pending work, not permission."
+								? "Routine interrupted sleep. Silence request → suppress only routine result. Continue original task. Sleep again for pending work, not permission."
 								: items.length || !active()
 									? "Sleep interrupted"
 									: "Timer expired",

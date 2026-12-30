@@ -155,7 +155,7 @@ async function mightContainReference(
 
 function unknownReferenceForSkill(name: string, skill: CatalogSkill): never {
 	throw new Error(
-		`Unknown reference "${name}" for skill "${skill.name}". Use "read ${skill.name}" to inspect its reference paths`,
+		`Unknown reference "${name}" for skill "${skill.name}". Reference paths → "read ${skill.name}"`,
 	);
 }
 
@@ -307,7 +307,7 @@ export async function readSkillPackage(
 				continue;
 			}
 			throw new Error(
-				`Unknown skill or reference "${target}". Use "list" for skill names or "read <skill>" to inspect reference paths`,
+				`Unknown skill or reference "${target}". Skill names → "list". Reference paths → "read <skill>"`,
 			);
 		}
 		requested.push(selection);

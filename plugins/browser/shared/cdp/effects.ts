@@ -97,7 +97,7 @@ class PageWatch {
 		]);
 		if (!answered)
 			throw new Error(
-				"The tab isn't answering. It may be showing a dialog: ask the user to answer it, or close the tab and open it again",
+				"Tab unresponsive. Possible dialog → ask user to answer it, or close and reopen tab",
 			);
 		if (this.#main === undefined) {
 			const { frameTree } = asRecord(

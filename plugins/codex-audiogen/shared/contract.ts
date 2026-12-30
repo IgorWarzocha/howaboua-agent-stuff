@@ -13,16 +13,16 @@ export function audiogenDiscovery(storage: "files" | "things") {
 	const output = things ? "name?, export_path?" : "output_path?";
 	return [
 		things
-			? "audiogen: Codex Sound via {action, params}. Clips saved as session Audio Things. Returns Audio Thing ID. No machine needed."
-			: "audiogen: Codex Sound via {action, params}. Saves 48kHz stereo WAV + signed .dat latents.",
+			? "audiogen: Codex Sound via {action, params} → clips saved as session Audio Things; returns Audio Thing ID. No machine needed."
+			: "audiogen: Codex Sound via {action, params} → saved 48kHz stereo WAV + signed .dat latents.",
 		"",
 		"Actions:",
 		`- generate: {caption:{description,genres?,instruments?,keywords?,language?}, seconds(0.1..180), sections?:[{description,start?,end?,label?,throughout?}], transcript?:[{text,start?,end?,throughout?}], transcript_mode?:"transcript"|"description", seed?, sampling?:{n_steps?(1..128),audio_guidance?(0..5|[{end_step,scale}]),s_churn?(0..100),cfg_keep_transcript_schedule?:[{end_step,keep}]}, caption_only_speech?, retry_task_id?, ${output}}`,
-		'  SFX, ambience, instrumental music. For speech/narration, use extend with voice_id unless user explicitly wants caption_only_speech:true. Spoken transcript lines MUST set start and end (seconds within new clip), never throughout:true (reserve throughout for sections or transcript_mode:"description").',
+		'  SFX, ambience, instrumental music. Speech/narration → extend with voice_id unless user explicitly requests caption_only_speech:true. Spoken transcript lines MUST set start and end (seconds within new clip), never throughout:true (only for sections or transcript_mode:"description").',
 		`- extend: {caption:{description,...}, seconds(0.1..180 total incl. input), voice_id | ${things ? "source_audio_id | " : ""}source_state_path, append_to_wav?, sections?, transcript?, transcript_mode?, seed?, sampling?, retry_task_id?, ${output}}`,
 		things
-			? "  Choose one: voice_id (speech; describe room/delivery/SFX only, not the voice profile), source_audio_id (Audio Thing with saved continuation latents, auto-stitches), or source_state_path (local .dat, requires machine). Model hears up to last 30s. Time transcript/sections from 0 of the new clip; spoken transcript lines MUST set start and end, never throughout:true."
-			: "  Supply exactly one of voice_id (speech in a selected voice; keep the voice profile out of caption.description and describe room/delivery/SFX only) or source_state_path (local .dat from prior clip; model hears up to last 30s). Time transcript/sections from 0 of the new clip; spoken transcript lines MUST set start and end, never throughout:true. source_state_path extensions auto-stitch with matching WAV when present and save raw extension + new .dat.",
+			? "  Exactly one: voice_id (speech; describe room/delivery/SFX only, not voice profile), source_audio_id (Audio Thing with saved continuation latents, auto-stitches) or source_state_path (local .dat, requires machine). Model hears up to last 30s. Transcript/sections relative to new clip start (0). Spoken transcript lines MUST set start and end, never throughout:true."
+			: "  Exactly one: voice_id (speech in selected voice; caption.description: room/delivery/SFX only, no voice profile) or source_state_path (prior clip’s local .dat; model hears up to last 30s). Transcript/sections relative to new clip start (0). Spoken transcript lines MUST set start and end, never throughout:true. source_state_path → auto-stitch with matching WAV if present; save raw extension + new .dat.",
 		`- result: {task_id, ${output}} — ${things ? "save an audiogen_* task as an Audio Thing." : "fetch/reopen WAV + .dat for an audiogen_* task."}`,
 		"- list: {limit?(1..20), after?} — list workspace Sound generations, newest first.",
 		'- voices: {source?:"personal"|"voicecaster", query?, limit?, offset?, after?} — list saved voices or search VoiceCaster catalog (query filters locally).',
@@ -33,7 +33,7 @@ export function audiogenDiscovery(storage: "files" | "things") {
 		...(things
 			? [
 					"- export: {audio_id, export_path} — write WAV to a new .wav file.",
-					"  name: clip name without .wav. export_path: optional extra WAV copy when saving clips. File paths require an execution environment. No overwrites.",
+					"  name: clip name without .wav. export_path: optional extra WAV copy on save. File paths require execution environment. No overwrites.",
 				]
 			: []),
 	].join("\n");

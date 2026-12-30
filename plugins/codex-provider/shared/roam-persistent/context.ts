@@ -96,11 +96,11 @@ export async function persistentMessages(
 			if (!wasActive) {
 				pieces.push(
 					INSTRUCTIONS,
-					"After an async subagent call, finish the script and continue independent work. Don’t end your turn just to receive a report. Reports can interrupt sleep. Queued messages, card, widget and document replies, and bot chats or DMs arrive only after your turn. If only those remain, finish this turn instead of sleeping. Before a blocking request or a step likely to need approval, finish independent work that needs neither.",
+					"Async subagent call → finish script, continue independent work. Don’t end turn just for a report. Reports can interrupt sleep. Queued messages, card/widget/document replies and bot chats or DMs → only after turn ends. Only those pending → end turn, don’t sleep. Before blocking request or likely approval step: finish independent work needing neither.",
 				);
 				if (canEndQuietly)
 					pieces.push(
-						"If a routine or notification asks for silence, suppress only its result. Continue unfinished work. Use stay_quiet only when no work or reply remains this turn.",
+						"Routine or notification requests silence → suppress only its result. Continue unfinished work. stay_quiet only if no work or reply remains this turn.",
 					);
 			}
 			const deadline = persistentDeadline(state.started);

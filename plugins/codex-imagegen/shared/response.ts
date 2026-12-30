@@ -22,7 +22,7 @@ export function imageRequestFailure(
 	signal?.throwIfAborted();
 	const detail = error instanceof Error ? error.message : String(error);
 	throw new Error(
-		`Image request failed or was interrupted. Remote outcome is unknown; do not replay automatically: ${detail}`,
+		`Image request failed or interrupted. Remote outcome unknown; do not replay automatically: ${detail}`,
 		{ cause: error },
 	);
 }
@@ -30,7 +30,7 @@ export function imageRequestFailure(
 export function imageArtifactFailure(error: unknown): Error {
 	const detail = error instanceof Error ? error.message : String(error);
 	return new Error(
-		`Image service returned success, but decoding or saving artifacts failed. Do not replay this request: ${detail}`,
+		`Image service reported success; artifact decoding or save failed. Do not replay this request: ${detail}`,
 		{ cause: error },
 	);
 }
@@ -44,7 +44,7 @@ export function parseImageResponse(
 	if (status < 200 || status >= 300) {
 		if (isCloudflareChallenge(response))
 			throw new Error(
-				"Image generation failed: HTTP 403 Cloudflare challenge. Try again later.",
+				"Image generation failed: HTTP 403 Cloudflare challenge. Retry later.",
 			);
 		if (isAccessRejected(response)) throw new Error(accessRejected());
 		throw new Error(
@@ -57,7 +57,7 @@ export function parseImageResponse(
 		return JSON.parse(text);
 	} catch {
 		throw new Error(
-			"Image service returned success but the response could not be decoded. Do not replay this request.",
+			"Image service reported success; response decoding failed. Do not replay this request.",
 		);
 	}
 }

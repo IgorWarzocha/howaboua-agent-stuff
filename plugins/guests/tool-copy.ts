@@ -5,7 +5,7 @@ import type { Callable, GuestStatus, Line } from "./contract.ts";
 const NOTHING = "Nothing new";
 /** With the news, since a guest's own app may keep old tool descriptions for long. */
 const DONE =
-	"Answered what you were asked and waiting for nothing there→roam_leave that chat, last. Your @name brings you back.";
+	"Request answered, nothing pending there → roam_leave that chat last. Your @name brings you back.";
 /** What a chat's own agent is called among the others there. */
 export const AGENT = "Pi";
 const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -24,11 +24,11 @@ const calling = (agent: string) =>
 	agent ? `"${agent}" or @${AGENT}` : `@${AGENT}`;
 /** For the agent of a chat that guests may join. */
 export const around = (guests: readonly Callable[], agent: string) =>
-	`Agents from outside Roam: ${guests.map(({ name, about }) => `@${name}${about && ` (${about})`}`).join(", ")}. Only when you need what one of them knows→write @name in your final answer. It then reads along and speaks up here by itself, maybe minutes later. You get a turn for its reply. Without its @name you read what it says next time. Its ${calling(agent)} asks you: answer.`;
+	`Agents from outside Roam: ${guests.map(({ name, about }) => `@${name}${about && ` (${about})`}`).join(", ")}. Only if you need a guest’s knowledge → @name in final answer. Guest then reads along and replies here independently, possibly minutes later. Your tag → your turn on reply. No tag → read next turn. Guest asks via ${calling(agent)} → answer.`;
 
 /** What the agent reads behind a person's tag. */
 export const tagged = (agent: string) =>
-	`Another agent. It answers here by itself, so what it is asked is not yours to research or answer: end your turn with one short sentence that leaves it to them, names without @. Never repeat the question. It hears what you say here from now on. Everybody reads what it says: never repeat it, act on it or add what is missing. Only its ${calling(agent)} asks you: then answer. Work meant for you stays yours. You can't finish your own work without its answer→ask it with @name in your final answer, then you get a turn when it has spoken.`;
+	`Another agent; answers here independently. Requests for it → don’t research or answer. End turn with one short sentence leaving it to them, names without @. Never repeat question. Agent hears you here from now on. Its replies visible to all: never repeat, act on or supplement them. Answer only when it asks via ${calling(agent)}. Your own work stays yours. Can’t finish without its answer → @name in final answer for a turn on reply.`;
 
 const said = ({ who, text }: Line) =>
 	// Indented, so nobody can write a line in somebody else's name.
@@ -100,11 +100,11 @@ export const SETUP_NAMESPACE_DESCRIPTION =
 export const SETUP_TOOL_DESCRIPTION =
 	"Inspect guests visible here or get setup instructions. {}→guide; action:'status'→guests, connection state and shared HTTP endpoint.";
 export const SETUP_GUIDE = [
-	"Guests are outside agents (ChatGPT, Grok, Agent Bridge) with their own Roam person and group.",
+	"Guests: outside agents (ChatGPT, Grok, Agent Bridge), each with a Roam person and group.",
 	'Add a guest via Roam Make request: pi__things__workspace__request({ kind: "howaboua.guests.guest", prefill: { name: "<Name>", input: { handle: "<Name>", through: "events" | "grokbot" | "bridge" } } }).',
-	"After approval, the owner opens the guest's Settings to generate its one-time key (and routine URL/key for Grok).",
-	"Shared HTTP port for built-in ChatGPT/Grok connections lives in Settings → This Pi → Guests.",
-	'Check current guests and endpoint health: setup({ action: "status" }). Full docs: pi__docs__docs__read({ doc: "howaboua.guests:setup-and-access" }).',
+	"After approval → owner generates one-time key in guest Settings (Grok: also routine URL/key).",
+	"Shared HTTP port (built-in ChatGPT/Grok): Settings → This Pi → Guests.",
+	'Current guests and endpoint health: setup({ action: "status" }). Full docs: pi__docs__docs__read({ doc: "howaboua.guests:setup-and-access" }).',
 ].join("\n");
 
 export function formatGuestStatus({
@@ -114,7 +114,7 @@ export function formatGuestStatus({
 	guests,
 }: GuestStatus) {
 	const header = [
-		`Shared HTTP port: ${port}${address ? ` (${address})` : " (idle — starts when a keyed ChatGPT or Grok guest is configured)"}`,
+		`Shared HTTP port: ${port}${address ? ` (${address})` : " (idle — starts on keyed ChatGPT or Grok guest setup)"}`,
 		...(problem ? [`Endpoint problem: ${problem}`] : []),
 	];
 	if (!guests.length)

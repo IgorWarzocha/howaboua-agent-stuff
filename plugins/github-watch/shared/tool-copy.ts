@@ -1,6 +1,6 @@
 const ownership =
-	"Watch only while you own follow-up. Each update can wake this conversation.";
-const cancellation = "When done or handing off, cancel just this watch: ";
+	"Watch only while owning follow-up. Each update may wake this conversation.";
+const cancellation = "Done or handing off → cancel just this watch: ";
 
 export function watchGuidance(url: string) {
 	return (
@@ -25,6 +25,6 @@ export const WATCH_USAGE = [
 	"watch: thread required. status: list watches. cancel: missing or blank thread cancels all",
 	"thread: issue, PR or Actions run URL, owner/repo#123 or local issue or PR number",
 	"Updates: PR head changes, others' feedback, unresolved review threads, run completion",
-	"First scheduled PR check after 7 minutes. Read bodies and logs with gh, no polling or gh run watch",
+	"First scheduled PR check after 7 minutes. Bodies and logs → gh, no polling or gh run watch",
 	"Paused → watch again to resume. Stops on PR close or run completion",
 ].join("\n");

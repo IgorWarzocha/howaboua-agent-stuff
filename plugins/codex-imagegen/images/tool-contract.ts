@@ -76,7 +76,7 @@ const OPENAI_PARAMETERS = obj({
 export function usageDescription(access: ImagegenAccess): string {
 	return access === "openai"
 		? `${SELECTOR_GUIDANCE}. OpenAI API: output_format png, jpeg, webp, gif or svg (gif and svg for generation only), size and gif controls`
-		: `${SELECTOR_GUIDANCE}. Codex OAuth: PNG only; put size and aspect ratio in the prompt. For non-PNG formats, size, or gif controls, request an override via pi__things__workspace__request({ kind: "howaboua.imagegen.settings", prefill: { input: { access: "openai" } } }) for human approval`;
+		: `${SELECTOR_GUIDANCE}. Codex OAuth: PNG only; size and aspect ratio in prompt. Non-PNG formats, size or gif controls → request override via pi__things__workspace__request({ kind: "howaboua.imagegen.settings", prefill: { input: { access: "openai" } } }) for human approval`;
 }
 
 export function imageToolContract(access: ImagegenAccess) {

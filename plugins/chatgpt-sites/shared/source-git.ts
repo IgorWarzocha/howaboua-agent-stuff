@@ -285,13 +285,13 @@ function sourceFailure(error: unknown, push: boolean, hasToken: boolean) {
 	if (push)
 		return Object.assign(
 			new Error(
-				"Source push outcome is uncertain. Inspect remote state before another side effect",
+				"Source push outcome uncertain. Inspect remote state before another side effect",
 			),
 			{ code: "outcome_uncertain", topic: "version" },
 		);
 	const recovery = hasToken
-		? "Retry to obtain fresh access, then check the Site's source access and network if it still fails"
-		: "Use an environment with authenticated access to the Site's source proxy";
+		? "Retry for fresh access. Still failing → check Site source access and network"
+		: "Use environment with authenticated access to Site source proxy";
 	return new Error(`Could not fetch Site source. ${recovery}`);
 }
 
