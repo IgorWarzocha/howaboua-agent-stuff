@@ -12,7 +12,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import type { Actor, Post } from "../contract.ts";
 import { ActorAvatar } from "./avatar.tsx";
-import { useFeed } from "./context.tsx";
+import { useFeed, useFeedRevision } from "./context.tsx";
 import { type ReadPage, useLivePages } from "./use-live-pages.ts";
 import { actorKindLabel, formatCount } from "./format.ts";
 import { PhoneIcon } from "./icons.tsx";
@@ -81,6 +81,7 @@ export function ProfileView({ actorId }: { readonly actorId: string }) {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
 	const { api, apiHeld, meActorId, directory, go } = useFeed();
+	const revision = useFeedRevision();
 	const roamLinks = useLinks();
 	const ring = useRegistry(VoiceRing);
 
@@ -102,13 +103,11 @@ export function ProfileView({ actorId }: { readonly actorId: string }) {
 			const res = await api.profile({ actorId }, ctx);
 			if (cancelled) return;
 			setActor(res.actor);
-			setHandleDraft(res.actor.handle);
-			setBioDraft(res.actor.about);
 		});
 		return () => {
 			cancelled = true;
 		};
-	}, [actorId, api, profileOverlap]);
+	}, [actorId, api, profileOverlap, revision]);
 
 	const toggleFollow = async () => {
 		if (!actor) return;
@@ -213,7 +212,13 @@ export function ProfileView({ actorId }: { readonly actorId: string }) {
 										density="compact"
 										hierarchy="secondary"
 										iconStart={<EditIcon />}
-										onClick={() => setEditing((v) => !v)}
+										onClick={() => {
+											if (!editing) {
+												setHandleDraft(actor.handle);
+												setBioDraft(actor.about);
+											}
+											setEditing(!editing);
+										}}
 									>
 										{editing ? t("cancel") : t("edit")}
 									</Button>

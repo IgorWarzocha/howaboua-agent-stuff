@@ -398,16 +398,19 @@ priv fn collect_bucket_candidates(
     }
 }
 
+priv fn target_path(q: ResolveQuery, cleaned: str) -> str {
+    if q.kind == "markdown" || cleaned.starts_with("./") || cleaned.starts_with("../") {
+        return resolve_relative_path(q.source_path, cleaned)
+    }
+    normalize_note_path(cleaned)
+}
+
 /// O(1) indexed target resolution with full space-ACL filtering and same-space preference.
 pub fn index_resolve_slot(idx: VaultIndex, scope: SpaceScope, q: ResolveQuery) -> u64 {
     let cleaned: str = q.target_raw.trim().replace("\\", "/")
     if cleaned.len() == 0 { return std.u64.MAX }
 
-    let rel_candidate: str = if q.kind == "markdown" || cleaned.starts_with("./") || cleaned.starts_with("../") {
-        to_ascii_lower(resolve_relative_path(q.source_path, cleaned))
-    } else {
-        to_ascii_lower(normalize_note_path(cleaned))
-    }
+    let rel_candidate: str = to_ascii_lower(target_path(q, cleaned))
     let rel_no_ext: str = strip_note_ext(rel_candidate)
     let raw_lower: str = to_ascii_lower(cleaned)
     let raw_no_ext: str = strip_note_ext(raw_lower)
@@ -475,7 +478,8 @@ pub fn index_resolve_slot(idx: VaultIndex, scope: SpaceScope, q: ResolveQuery) -
 pub fn index_resolve_target(idx: VaultIndex, scope: SpaceScope, q: ResolveQuery) -> (bool, str, str) {
     let slot: u64 = index_resolve_slot(idx, scope, q)
     if slot == std.u64.MAX {
-        return (false, "", normalize_note_path(q.target_raw))
+        let cleaned: str = q.target_raw.trim().replace("\\", "/")
+        return (false, "", target_path(q, cleaned))
     }
     (true, idx.notes[slot].id.clone(), idx.notes[slot].path.clone())
 }

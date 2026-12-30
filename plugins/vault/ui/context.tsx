@@ -204,6 +204,7 @@ export function VaultProvider({
 					{
 						space: resolved.suggestedSpace,
 						path: resolved.suggestedPath,
+						createOnly: true,
 						content: [
 							"---",
 							"type: concept",

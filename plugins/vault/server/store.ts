@@ -1122,7 +1122,7 @@ export function serveVaultService(
 				const found = res.found ? snap.notesById.get(res.note_id) : undefined;
 				return {
 					note: found ? toSummary(found, snap) : null,
-					suggestedPath: normalizeNotePath(opts.targetRaw),
+					suggestedPath: normalizeNotePath(res.suggested_path),
 					suggestedSpace: baseSpace,
 				};
 			},

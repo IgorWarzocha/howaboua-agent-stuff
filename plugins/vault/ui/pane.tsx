@@ -242,6 +242,7 @@ function VaultPaneInner({
 				{
 					space: res.suggestedSpace,
 					path: res.suggestedPath,
+					createOnly: true,
 					content: `---\ntype: concept\ntitle: ${raw}\n---\n\n# ${raw}\n\n`,
 				},
 				ctx,
