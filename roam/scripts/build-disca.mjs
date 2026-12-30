@@ -13,9 +13,8 @@ const build = await Bun.build({
 if (!build.success || build.outputs.length !== 1)
 	throw new AggregateError(build.logs, "Could not bundle the card renderer");
 await mkdir("shared", { recursive: true });
-// The bundle only requires Node's own modules this way. Roam refuses import.meta,
-// and `createRequire("file:///")` throws (ERR_INVALID_ARG_VALUE): an empty path is
-// no location. `process.cwd()` is absolute in a checkout and in a facet.
+// Roam rejects import.meta. On Windows, file:/// lacks a drive or UNC host.
+// Any absolute base works because the bundle only requires Node built-ins.
 const code = (await build.outputs[0].text()).replaceAll(
 	"import.meta.url",
 	'process.cwd() + "/"',
