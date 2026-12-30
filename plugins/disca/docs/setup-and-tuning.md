@@ -7,7 +7,7 @@ Use `disca_setup` in Roam to create starter Pages, inspect effective configurati
 All `disca_setup` actions are Roam-only and refused on Discord turns.
 
 - `{}` — returns the step-by-step setup guide.
-- `action: "pages"` (alias: `"files"`) — ensures the 6 starter Roam Pages exist in this session and adds missing starter skills under `.pi/skills/` when a working folder is present.
+- `action: "pages"` (alias: `"files"`) — ensures the 6 starter Roam Pages exist in this session and adds missing starter skills as `Skill:` documents in the chat.
 - `action: "connect"` — raises a human-approved `ConnectRequest` form where the admin pastes the bot or shared-gateway secret into Roam's vault and reviews Hard Rules.
 - `action: "status"` — returns the full non-secret effective configuration (`name`, `timeZone`, `naps`, `dreams`, `afterNapSet`, `contextTokens`, `threads`, `side`, `discord`, `hardRulesSet`, `pages`, `saved`) plus live connection status and any missing setup items.
 - `action: "tune"` — updates safe operational knobs on the home session's `DiscaKind`.

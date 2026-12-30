@@ -35,8 +35,9 @@ export async function runCatalog(
 		...entry,
 		selector: entry.source + ":" + entry.name,
 	}));
-	function resolve(token: string) {
-		if (token.startsWith("file:")) return { file: token.slice(5) };
+	function resolve(token: string, scoped: boolean) {
+		if (scoped && !token.includes(":") && !fileNames.has(token)) return token;
+		if (token.startsWith("file:")) return token.slice(5);
 		const matches = token.startsWith("roam:")
 			? docs.filter(
 					(d) =>
@@ -54,9 +55,27 @@ export async function runCatalog(
 		if (!match) {
 			if (token.startsWith("roam:"))
 				throw new Error("Roam skill unavailable. List skills again.");
-			return { file: token };
+			return token;
 		}
-		return { match };
+		return {
+			kind: "host" as const,
+			async load() {
+				context.abortSignal?.throwIfAborted();
+				if ("loadHint" in match)
+					return (
+						"External skill " +
+						match.selector +
+						" must be loaded through its provider so approval gates are preserved:\n" +
+						match.loadHint
+					);
+				return (
+					"--- " +
+					match.selector +
+					" ---\n" +
+					(await readDocument(match, context))
+				);
+			},
+		};
 	}
 
 	function list(categories: string[]) {
@@ -121,35 +140,12 @@ export async function runCatalog(
 				reads: [],
 			};
 		}
-		const first = resolve(request.name);
-		if (first.match) {
-			const item = first.match;
-			if (request.selectors.length)
-				throw new Error(
-					"Use separate commands: read " +
-						item.selector +
-						"; read <other-skill>",
-				);
-			if ("loadHint" in item)
-				return {
-					output:
-						"External skill " +
-						item.selector +
-						" must be loaded through its provider so approval gates are preserved:\n" +
-						item.loadHint,
-					reads: [],
-				};
-			const markdown = await readDocument(item, context);
-			return {
-				output: "--- " + item.selector + " ---\n" + markdown,
-				reads: [],
-			};
-		}
-		if (!files) throw new Error("Skill unavailable. List skills again.");
-		// Only the primary name chooses a source. Secondary tokens belong to the file package.
-		const selectors = request.selectors.map((selector) =>
-			selector.replace(/^file:/u, ""),
+		return readSkillPackage(
+			skills,
+			request.name,
+			request.selectors,
+			files,
+			resolve,
 		);
-		return readSkillPackage(skills, first.file, selectors, files);
 	});
 }

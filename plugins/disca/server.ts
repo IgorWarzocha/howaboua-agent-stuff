@@ -55,6 +55,7 @@ import {
 } from "./setup/bot-account.ts";
 import { problems } from "./setup/check.ts";
 import { ensureDiscaSkills } from "./setup/skills.ts";
+import { DeliveryStorage, planStorage } from "./delivery-storage.ts";
 import { saveDream } from "./setup/dream-pages.ts";
 import { readBotEnv } from "./setup/env.ts";
 import {
@@ -75,6 +76,7 @@ function assertUnchanged(before: DiscaPages, after: DiscaPages) {
 export const EMPTY_STORED = {
 	settings: defaults,
 	home: null as SessionId | null,
+	storage: "fresh" as DeliveryStorage,
 	bot: "",
 	bridge: "",
 	hardRules: "",
@@ -92,6 +94,7 @@ export function migrateStored(old: unknown) {
 	};
 	return {
 		home: before.home ?? null,
+		storage: (before.home ? "legacy" : "fresh") as DeliveryStorage,
 		bot: before.bot ?? "",
 		bridge: before.bridge ?? "",
 		hardRules: before.hardRules ?? "",
@@ -101,12 +104,13 @@ export function migrateStored(old: unknown) {
 }
 
 const Stored = discaPlugin.thingValue(DiscaKind, "agent", {
-	version: 3,
+	version: 4,
 	// Version 1 had no context limits, threads or side model. Version 2 had no hardRules or Roam Pages.
 	migrate: migrateStored,
 	schema: obj({
 		settings: AgentSettings,
 		home: nullable(SessionId),
+		storage: DeliveryStorage,
 		bot: str(),
 		bridge: str(),
 		hardRules: DiscaRules,
@@ -695,6 +699,26 @@ export default defineFacet((host, self) => {
 					await stored.update((draft) => ({ ...draft, home: session }), ctx);
 					await publish(ctx);
 					return null;
+				},
+				deliveryStorage: async ({ session, folder, prepared }, ctx) => {
+					const current = stored.value.value;
+					if (
+						ctx.principal?.kind !== "worker" ||
+						ctx.principal.session !== session ||
+						current.home !== session
+					)
+						throw forbidden(
+							"Only the home session may open Discord delivery history.",
+						);
+					const plan = planStorage(current.storage, session, folder);
+					if (prepared && typeof current.storage === "string") {
+						await stored.update((draft) => {
+							if (draft.home !== session || draft.storage !== current.storage)
+								throw forbidden("The bot home changed. Reconnect.");
+							return { ...draft, storage: folder ? { folder } : { session } };
+						}, ctx);
+					}
+					return plan;
 				},
 				credentials: async ({ session }, ctx) => {
 					// Only the worker of the session the agent lives in connects the bot.

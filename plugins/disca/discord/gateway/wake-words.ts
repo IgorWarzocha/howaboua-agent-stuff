@@ -29,10 +29,15 @@ export type WakeWordPatterns = {
 export function createWakeWordMatcher(
 	config: Pick<
 		DiscaConfig,
-		"projectRoot" | "triggerAliases" | "wakeWordsFile" | "wakeWords"
+		| "projectRoot"
+		| "checkProject"
+		| "triggerAliases"
+		| "wakeWordsFile"
+		| "wakeWords"
 	>,
 ): () => Promise<WakeWordPatterns> {
-	const filePath = join(config.projectRoot, config.wakeWordsFile);
+	const filePath =
+		config.projectRoot && join(config.projectRoot, config.wakeWordsFile);
 	const aliasPattern = buildAliasPattern(config.triggerAliases);
 	let fileCache: { stamp: string; topicPattern: RegExp | null } | undefined;
 	let pageCache:
@@ -69,7 +74,9 @@ export function createWakeWordMatcher(
 			pageCache = { id: pageId, at: now, text: raw, topicPattern };
 			return { aliasPattern, topicPattern };
 		}
+		if (!filePath) return { aliasPattern, topicPattern: null };
 		try {
+			await config.checkProject();
 			const info = await stat(filePath);
 			if (!info.isFile() || info.size > MAX_FILE_BYTES) {
 				fileCache = undefined;

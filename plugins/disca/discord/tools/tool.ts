@@ -1,6 +1,7 @@
-import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
+import { chord, type ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { unknown } from "@earendil-works/pi-roam/v1";
+import { readKnownImageThing } from "../../shared/roam-media/images.ts";
 import { currentToolOrigin } from "../../turns/origin.ts";
 import {
 	DISCORD_SEND_USAGE,
@@ -33,7 +34,15 @@ export function discordSendTool(main: ConversationId, send: Send) {
 					structuredOutput: DISCORD_SEND_USAGE,
 				};
 			}
-			const input = parseDiscordToolInput(raw);
+			const input = parseDiscordToolInput(raw, async (id) => {
+				const image = await chord(
+					(ctx) => readKnownImageThing(id, ctx),
+					context,
+				);
+				context.abortSignal?.throwIfAborted();
+				if (!image) throw new Error("Image Thing unavailable or unreadable.");
+				return image;
+			});
 			const origin = await currentToolOrigin(api, context);
 			context.abortSignal?.throwIfAborted();
 			if (!origin)

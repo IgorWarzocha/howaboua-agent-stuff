@@ -24,6 +24,7 @@ type ReferenceSelection = ReferenceEntry & {
 	readonly kind: "reference";
 	readonly skill: CatalogSkill;
 };
+type HostSelection = { kind: "host"; load: () => Promise<string> };
 type ReadSelection =
 	| { readonly kind: "skill"; readonly skill: CatalogSkill }
 	| ReferenceSelection;
@@ -207,7 +208,7 @@ async function resolveAdditionalSelection(
 	selectedSkill: CatalogSkill,
 	files: SkillFiles,
 	cache: PackageFileCache,
-): Promise<ReadSelection> {
+): Promise<ReadSelection | undefined> {
 	const exactSkill = skills.find((skill) => skill.name === name);
 	if (exactSkill) return { kind: "skill", skill: exactSkill };
 	const normalized = stripPathPrefix(normalizedPath(name), "./").toLowerCase();
@@ -240,14 +241,14 @@ async function resolveAdditionalSelection(
 			);
 		}
 	}
-	throw new Error(
-		`Unknown skill or reference "${name}". Use "list" for skill names or "read <skill>" to inspect reference paths`,
-	);
 }
 
-function deduplicateSelections(selections: ReadSelection[]): ReadSelection[] {
+type Selection = ReadSelection | HostSelection;
+
+function deduplicateSelections(selections: Selection[]): Selection[] {
 	const seen = new Set<string>();
 	return selections.filter((selection) => {
+		if (selection.kind === "host") return true;
 		const path =
 			selection.kind === "skill" ? selection.skill.path : selection.path;
 		if (seen.has(path)) return false;
@@ -261,41 +262,66 @@ export async function readSkillPackage(
 	skills: CatalogSkill[],
 	name: string,
 	selectors: string[],
-	files: SkillFiles,
+	files: SkillFiles | undefined,
+	resolveHost?: (token: string, scoped: boolean) => HostSelection | string,
 ): Promise<SkillReadOutput> {
 	const cache: PackageFileCache = new Map();
-	const primary = await resolvePrimarySelection(skills, name, files, cache);
-	let selectedSkill = primary.skill;
-	const additional: ReadSelection[] = [];
-	for (const selector of selectors) {
-		if (await isOwnSkillDocument(selector, selectedSkill, files)) continue;
-		const selection = await resolveAdditionalSelection(
-			skills,
-			selector,
-			selectedSkill,
-			files,
-			cache,
-		);
-		additional.push(selection);
-		if (selection.kind === "skill") selectedSkill = selection.skill;
+	let selectedSkill: CatalogSkill | undefined;
+	const requested: Selection[] = [];
+	for (const token of [name, ...selectors]) {
+		const target = resolveHost?.(token, !!selectedSkill) ?? token;
+		if (typeof target !== "string") {
+			requested.push(target);
+			continue;
+		}
+		if (!files) throw new Error("Skill unavailable. List skills again.");
+		if (
+			selectedSkill &&
+			(await isOwnSkillDocument(target, selectedSkill, files))
+		)
+			continue;
+		const selection: ReadSelection | undefined = selectedSkill
+			? await resolveAdditionalSelection(
+					skills,
+					target,
+					selectedSkill,
+					files,
+					cache,
+				)
+			: await resolvePrimarySelection(skills, target, files, cache);
+		if (!selection) {
+			// Bare host names yield to package references, including ambiguous ones.
+			const fallback = resolveHost?.(token, false);
+			if (fallback && typeof fallback !== "string") {
+				requested.push(fallback);
+				continue;
+			}
+			throw new Error(
+				`Unknown skill or reference "${target}". Use "list" for skill names or "read <skill>" to inspect reference paths`,
+			);
+		}
+		requested.push(selection);
+		if (!selectedSkill || selection.kind === "skill")
+			selectedSkill = selection.skill;
 	}
 	const selections = deduplicateSelections(
-		primary.kind === "skill" &&
-			additional.length > 0 &&
-			additional.every((s) => s.kind === "reference")
-			? additional
-			: [primary, ...additional],
+		requested[0]?.kind === "skill" &&
+			requested.length > 1 &&
+			requested.slice(1).every((s) => s.kind === "reference")
+			? requested.slice(1)
+			: requested,
 	);
 	return formatSelections(selections, files, cache);
 }
 
 async function formatSelections(
-	selections: ReadSelection[],
-	files: SkillFiles,
+	selections: Selection[],
+	files: SkillFiles | undefined,
 	cache: PackageFileCache,
 ): Promise<SkillReadOutput> {
 	const referencesOnly = selections.every((s) => s.kind === "reference");
-	const oneSkill = new Set(selections.map((s) => s.skill.name)).size === 1;
+	const oneSkill =
+		referencesOnly && new Set(selections.map((s) => s.skill.name)).size === 1;
 	const uniqueShortRefs =
 		referencesOnly &&
 		new Set(selections.map((s) => (s.kind === "reference" ? s.reference : "")))
@@ -303,8 +329,13 @@ async function formatSelections(
 
 	const result: SkillReadOutput = { output: "", reads: [] };
 	const sources: string[] = [];
-	for (const selection of selections) {
-		if (result.reads.length) result.output += "\n\n";
+	for (const [index, selection] of selections.entries()) {
+		if (index) result.output += "\n\n";
+		if (selection.kind === "host") {
+			result.output += await selection.load();
+			continue;
+		}
+		if (!files) throw new Error("Skill unavailable. List skills again.");
 		const { skill, kind } = selection;
 		const path = kind === "skill" ? skill.path : selection.path;
 		const body =

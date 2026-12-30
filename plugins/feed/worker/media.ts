@@ -1,7 +1,8 @@
 import { basename, extname } from "node:path";
 import type { Context } from "@earendil-works/pi-roam/v1";
-import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+import { chord, type ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { MAX_MEDIA_BYTES } from "../contract.ts";
+import { readKnownImageThing } from "../shared/roam-media/images.ts";
 
 const EXT_MIME: Record<string, string> = {
 	".png": "image/png",
@@ -30,7 +31,32 @@ function checkMediaSize(size: number, filePath: string): void {
 	}
 }
 
-export async function readLocalMedia(
+export async function readMedia(
+	source: string | { image: string },
+	env: ExecutionEnv | undefined,
+	context: Parameters<typeof chord>[1],
+) {
+	if (typeof source === "string") {
+		if (!env)
+			throw new Error("Feed media paths require an execution environment.");
+		return readLocalMedia(source, env, context);
+	}
+	const image = await chord(
+		(ctx) => readKnownImageThing(source.image, ctx),
+		context,
+	);
+	if (!image) throw new Error("Image Thing unavailable or unreadable.");
+	const size = Buffer.byteLength(image.data, "base64");
+	if (!size) throw new Error("Image Thing is empty.");
+	checkMediaSize(size, source.image);
+	return {
+		mime: image.format === "svg" ? "image/svg+xml" : "image/" + image.format,
+		alt: "",
+		dataBase64: image.data,
+	};
+}
+
+async function readLocalMedia(
 	filePath: string,
 	env: ExecutionEnv,
 	context: Context,

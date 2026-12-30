@@ -317,7 +317,7 @@ const DiscaKindV4 = DiscaKindV3.evolve((e) =>
 		],
 	}),
 );
-export const DiscaKind = DiscaKindV4.evolve((e) =>
+const DiscaKindV5 = DiscaKindV4.evolve((e) =>
 	e
 		.addMethod(
 			"saveDream",
@@ -338,6 +338,32 @@ export const DiscaKind = DiscaKindV4.evolve((e) =>
 				"ensurePages",
 				"tune",
 				"saveDream",
+			],
+		}),
+);
+export const DiscaKind = DiscaKindV5.evolve((e) =>
+	e
+		.addMethod(
+			"deliveryStorage",
+			obj({
+				session: SessionId,
+				folder: nullable(str({ min: 1 })),
+				prepared: bool(),
+			}),
+			obj({ managed: bool(), existing: bool() }),
+		)
+		.changeTick("use", {
+			gives: [
+				"settings",
+				"saved",
+				"home",
+				"credentials",
+				"hardRules",
+				"pages",
+				"ensurePages",
+				"tune",
+				"saveDream",
+				"deliveryStorage",
 			],
 		}),
 );

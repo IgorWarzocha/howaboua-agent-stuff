@@ -1,14 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-	chmod,
-	lstat,
-	mkdir,
-	readdir,
-	readFile,
-	stat,
-	writeFile,
-} from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { Conversation, Harness } from "@earendil-works/pi-roam/v1/worker";
 import type { AgentSettings, ConnectionStatus } from "./contract.ts";
@@ -20,7 +11,6 @@ import {
 	type DiscordResidentOptions,
 } from "./discord/resident.ts";
 import { connectSharedGateway } from "./discord/shared-gateway/connection.ts";
-import { ensureDiscordState } from "./discord/state/state.ts";
 import type { DiscordOpsReporter } from "./discord/tools/ops-report.ts";
 import { windowFull } from "./memory/reminders.ts";
 import type { createNaps } from "./naps/nap.ts";
@@ -38,8 +28,10 @@ export type Naps = {
 export type HostOptions = {
 	settings: AgentSettings;
 	credentials: { bot: string; bridge: string };
-	/** The agent's folder, on the machine Roam's server runs on. */
-	home: string;
+	/** Never use private worker storage as a working directory. */
+	folder: string | undefined;
+	checkProject(): Promise<void>;
+	database: string;
 	harness: Harness;
 	conversation: Conversation;
 	context: Context;
@@ -52,26 +44,25 @@ export type HostOptions = {
 	report(message: string): void;
 };
 
-/** Transport state lives beside the agent's files, in a folder of its own that Git ignores. */
-const statePath = (home: string) => join(home, ".disca");
-export const databasePath = (home: string) =>
-	join(statePath(home), "discord.sqlite");
-
 function discordConfig({
 	settings,
 	credentials,
-	home,
+	folder,
+	database,
+	checkProject,
 	wakeWords,
 }: HostOptions): DiscaConfig {
 	const { discord, name } = settings;
-	const dataDir = statePath(home);
+	const dataDir = dirname(database);
 	const megabyte = 1024 * 1024;
 	const shared = discord.connection === "gateway";
 	return {
 		name,
-		projectRoot: home,
+		projectRoot: folder,
+		checkProject,
+		workspaceAssets: !!folder && dirname(dataDir) === folder,
 		dataDir,
-		configPath: join(home, ".env"),
+		configPath: folder && join(folder, ".env"),
 		assetsDir: join(dataDir, "live-assets"),
 		wakeWordsFile: discord.wakeWordsFile,
 		...(wakeWords ? { wakeWords } : {}),
@@ -117,36 +108,6 @@ function discordConfig({
 		maxTotalAttachmentBytes: discord.maxTotalMb * megabyte,
 		attachmentRetentionDays: discord.retentionDays,
 	};
-}
-
-/** A private folder for transport state. It never goes into Git and its files stay unreadable to other users. */
-async function prepareState(home: string) {
-	if (!(await stat(home).catch(() => undefined))?.isDirectory())
-		throw new Error("The working folder is not on the machine Roam runs on.");
-	const dir = statePath(home);
-	await mkdir(dir, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
-		if (error.code !== "EEXIST") throw error;
-	});
-	// Whoever can write in the folder must not be able to point the bot's state somewhere else.
-	for (const name of [".", ...(await readdir(dir))]) {
-		const info = await lstat(join(dir, name));
-		if (
-			info.isSymbolicLink() ||
-			!(info.isDirectory() || info.isFile()) ||
-			(name === "." && !info.isDirectory())
-		)
-			throw new Error(`Links are not allowed in ${dir}: ${name}`);
-	}
-	await chmod(dir, 0o700);
-	await mkdir(join(dir, "live-assets"), { recursive: true, mode: 0o700 });
-	const ignore = join(dir, ".gitignore");
-	if (!(await readFile(ignore, "utf8").catch(() => undefined)))
-		await writeFile(ignore, "*\n");
-	const database = databasePath(home);
-	if (!(await stat(database).catch(() => undefined)))
-		await writeFile(database, "", { mode: 0o600, flag: "wx" });
-	await ensureDiscordState(database);
-	return database;
 }
 
 /** One Discord life of the agent: from connect to stop, for one set of settings. */
@@ -198,7 +159,7 @@ export async function openDiscord(options: HostOptions) {
 						connectSharedGateway(config, sharedGateway, hooks),
 				}
 			: {}),
-		residentPath: await prepareState(options.home),
+		residentPath: options.database,
 		onError: options.report,
 		opsReport: options.opsReport,
 		restartService: options.restart,

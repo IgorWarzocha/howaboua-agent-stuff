@@ -3,6 +3,7 @@ import {
 	type SessionId,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
+import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import type {
 	OpenHarness,
@@ -11,11 +12,11 @@ import type {
 import type { AgentSettings, DiscaPages } from "./contract.ts";
 import type { DiscaConfig } from "./discord/config.ts";
 import {
-	databasePath,
 	type DiscordLife,
 	type HostOptions,
 	openDiscord,
 } from "./discord-host.ts";
+import { prepareState } from "./delivery-storage.ts";
 import type { LiveStatus } from "./live-status.ts";
 import type { createNight } from "./naps/night.ts";
 import { opsReport } from "./ops/report.ts";
@@ -29,11 +30,16 @@ const RETRY_MS = 30_000;
 type Situation = {
 	open: OpenHarness;
 	main: ConversationId;
+	location: readonly [Location | null, Location | null | undefined];
 	settings: AgentSettings;
 	home: SessionId | null;
 	saved: { bot: boolean; bridge: boolean };
 	pages(): DiscaPages;
 	wakeWords?: DiscaConfig["wakeWords"];
+	storage(
+		folder: string | undefined,
+		prepared: boolean,
+	): Promise<{ managed: boolean; existing: boolean }>;
 	credentials(context: Context): Promise<HostOptions["credentials"]>;
 };
 
@@ -42,6 +48,7 @@ type Options = {
 	live: Context;
 	objects(): SessionObjects | undefined;
 	situation(): Situation | undefined;
+	workerDir: string;
 	folder(): Promise<string | undefined>;
 	night: ReturnType<typeof createNight>;
 	housekeeping: HostOptions["housekeeping"];
@@ -72,31 +79,37 @@ export function createResidency(options: Options) {
 	}
 
 	async function start(
-		{ open, main, settings, pages, wakeWords, credentials }: Situation,
+		{ open, main, settings, pages, wakeWords, storage, credentials }: Situation,
 		wanted: string,
 	) {
 		await open.ready(live);
 		await loadSideModel(settings.side, open, main, options.objects(), live);
 		const folder = await options.folder();
 		const conversation = await open.durable.conversation(main, live);
-		if (!folder || !conversation)
-			throw new Error("The session has no working folder yet.");
+		if (!conversation) throw new Error("The session has no conversation yet.");
+		const plan = await storage(folder, false);
+		const database = await prepareState(options.workerDir, folder, plan);
+		const confirmed = await storage(folder, true);
+		if (confirmed.managed !== plan.managed)
+			throw new Error("Discord storage changed. Reconnect.");
+		const checkProject = async () => {
+			if (!folder || folder !== (await options.folder()))
+				throw new Error(
+					"The working folder changed. Wait for Discord to reconnect.",
+				);
+		};
 		const next = await openDiscord({
 			settings,
 			credentials: await credentials(live),
-			home: folder,
+			folder,
+			database,
+			checkProject,
 			harness: open.durable,
 			conversation,
 			context: live,
 			...(wakeWords ? { wakeWords } : {}),
 			opsReport: (since, context) =>
-				opsReport(
-					open.durable,
-					conversation,
-					databasePath(folder),
-					since,
-					context,
-				),
+				opsReport(open.durable, conversation, database, since, context),
 			restart: async () => {
 				current = undefined;
 				look();
@@ -107,7 +120,10 @@ export function createResidency(options: Options) {
 				? options.night(
 						open.durable,
 						conversation,
-						folder,
+						async () =>
+							folder && (await options.folder()) === folder
+								? folder
+								: undefined,
 						settings,
 						pages,
 						live,
@@ -128,7 +144,7 @@ export function createResidency(options: Options) {
 		const now = options.situation();
 		const wanted =
 			now && now.home === session && now.settings.discord.enabled
-				? JSON.stringify([now.settings, now.saved])
+				? JSON.stringify([now.main, now.location, now.settings, now.saved])
 				: undefined;
 		if (wanted === current) return;
 		await stop();

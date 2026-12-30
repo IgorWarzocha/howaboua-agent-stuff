@@ -13,7 +13,7 @@ export function assertPublicDiscordPayload(
 			config.assetsDir,
 			config.configPath,
 			config.projectRoot,
-		].some((path) => path.length > 1 && text.includes(path))
+		].some((path) => path && path.length > 1 && text.includes(path))
 	) {
 		throw new Error(
 			"Discord payload contains a credential or private local path.",
@@ -131,6 +131,7 @@ function validateFiles(
 ): void {
 	let total = 0;
 	for (const file of files) {
+		if (!("path" in file)) continue; // Images count against the same budget during preparation.
 		const info = statSync(file.path, { throwIfNoEntry: false });
 		if (!info?.isFile())
 			throw new Error("Discord attachment must be an available regular file.");

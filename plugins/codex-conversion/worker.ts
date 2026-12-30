@@ -178,7 +178,9 @@ function buildGuidelines(options: {
 			"apply_patch: exact context; hunks in file order, no overlap incl. context. Patch before formatting.",
 		);
 	if (available(mediaToolName))
-		rules.push("view_media→inspect local images, audio, videos");
+		rules.push(
+			"view_media→inspect Image Things or local images, audio, videos",
+		);
 	const cells = cellGuidelines({ typescript: true });
 	// Roam's own Code Mode needs only the source rule. It has its own guidance.
 	rules.push(...(native ? cells.slice(1, 2) : cells));

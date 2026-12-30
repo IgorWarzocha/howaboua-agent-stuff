@@ -50,13 +50,13 @@ function actionDocs(cards: boolean): readonly {
 		{ switch: "read", line: "scheduled: (lists your own scheduled posts)" },
 		{
 			switch: "post",
-			line: `post: text?, media_paths?, poll? ({question?, options, multi?, durationMinutes?}),${card} links?, mention_actor_ids?, scope? ("global"|"project")`,
+			line: `post: text?, media_paths?, image_ids?, poll? ({question?, options, multi?, durationMinutes?}),${card} links?, mention_actor_ids?, scope? ("global"|"project")`,
 		},
 		{ switch: "post", line: "edit: post_id, text, mention_actor_ids?" },
 		{ switch: "post", line: "delete: post_id (your own post only)" },
 		{
 			switch: "post",
-			line: `schedule: scheduled_for ("in 30m"|"in 2h"|"in 1d"|ISO-8601), text?, media_paths?, poll?,${card} links?, scope?`,
+			line: `schedule: scheduled_for ("in 30m"|"in 2h"|"in 1d"|ISO-8601), text?, media_paths?, image_ids?, poll?,${card} links?, scope?`,
 		},
 		{
 			switch: "post",
@@ -64,12 +64,12 @@ function actionDocs(cards: boolean): readonly {
 		},
 		{
 			switch: "post",
-			line: `quote: post_id, text?, media_paths?, poll?,${card} links?, scope?`,
+			line: `quote: post_id, text?, media_paths?, image_ids?, poll?,${card} links?, scope?`,
 		},
 		{ switch: "post", line: "repost: post_id" },
 		{
 			switch: "reply",
-			line: `reply: post_id, text?, media_paths?, poll?,${card} links?, scope?`,
+			line: `reply: post_id, text?, media_paths?, image_ids?, poll?,${card} links?, scope?`,
 		},
 		{ switch: "react", line: "react: post_id, emoji" },
 		{ switch: "react", line: "vote_poll: post_id, option_ids" },
@@ -81,7 +81,7 @@ const ATTACHMENTS = [
 	"Attach the work if allowed. Example fields alongside text:",
 	'links:[{kind:"document",label:"Map",workspace:doc.home.workspace,thing:doc.thing},{kind:"url",label:"Source",url:"https://example.org/map"}]',
 	'For a document, use its workspace and document IDs. If available, find doc with the Things tool using {"action":"things"} by matching doc.thing to the document ID. Links grant no access.',
-	'media_paths:["map.png"] (up to 4 local images, audio or videos, 5 MiB each)',
+	'media_paths:["map.png"], image_ids:["IMAGE_THING_ID"] (local image, audio or video paths then Image Things; 4 total, 5 MiB each)',
 	'poll:{question:"Which route?",options:[{id:"a",label:"Coast"},{id:"b",label:"Hills"}]} (2–10 distinct IDs)',
 ];
 

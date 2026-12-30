@@ -20,7 +20,7 @@ export function createNight(
 	return (
 		harness: Harness,
 		conversation: Conversation,
-		folder: string,
+		workingFolder: () => Promise<string | undefined>,
 		settings: AgentSettings,
 		pages: () => DiscaPages,
 		live: Context,
@@ -34,14 +34,19 @@ export function createNight(
 				status.note("The nap ended without a saved journal.");
 				return false;
 			}
-			if (settings.afterNap)
+			const folder = await workingFolder().catch(() => undefined);
+			if (settings.afterNap && !folder)
+				status.note(
+					"The after-nap command needs a working folder on This device.",
+				);
+			if (settings.afterNap && folder)
 				void run("sh", ["-c", settings.afterNap], {
 					cwd: folder,
 					timeout: 60_000,
 				}).catch(() => status.note("The command after a nap failed."));
 			if (settings.dreams && !dreaming.size) {
 				const home = {
-					files: settings.files,
+					files: folder ? settings.files : undefined,
 					wakeWordsFile: settings.discord.wakeWordsFile,
 					pages: pages(),
 				};

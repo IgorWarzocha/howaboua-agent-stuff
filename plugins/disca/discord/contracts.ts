@@ -55,7 +55,7 @@ interface DiscordAttachment {
 	name: string;
 	contentType: string;
 	size: number;
-	localPath: string;
+	localPath: string | undefined;
 }
 
 export interface DiscordInboundTurn {

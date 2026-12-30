@@ -119,7 +119,7 @@ export const settingsMessages = discaPlugin.messages(
 				"Each nap can create a Roam document in Vault. Anyone with access to this session can read it. The nap journal stays private.",
 			afterNap: "Run after a nap",
 			afterNapNote:
-				"A shell command, run in the working folder. Leave empty for none.",
+				"A shell command. Runs only with a working folder on This device. Leave empty for none.",
 			contextHeading: "Context",
 			contextMain: "Main conversation starts fresh at",
 			contextNote: (save: string, wrapUp: string, full: string) =>

@@ -41,7 +41,7 @@ import {
 } from "../contract.ts";
 import type { CardValidatorService } from "../registries.ts";
 import { formatPost } from "../format-post.ts";
-import { readLocalMedia } from "./media.ts";
+import { readMedia } from "./media.ts";
 import { DESCRIPTION, formatDiscovery } from "./tool-copy.ts";
 
 export const FEED_TOOL = agentTool(FeedKind.name, "feed");
@@ -145,17 +145,21 @@ function validateCard(
 }
 
 async function resolveMedia(
-	mediaPaths: readonly string[] | undefined,
+	mediaPaths: readonly string[] = [],
+	imageIds: readonly string[] = [],
 	env: ExecutionEnv | undefined,
 	context: Parameters<typeof chord>[1],
 ): Promise<MediaRef[] | undefined> {
-	if (!mediaPaths || mediaPaths.length === 0) return undefined;
-	if (!env)
-		throw new Error("Feed attachments require an execution environment.");
-	const slice = mediaPaths.slice(0, MAX_MEDIA_PER_POST);
+	const count = mediaPaths.length + imageIds.length;
+	if (!count) return undefined;
+	if (count > MAX_MEDIA_PER_POST)
+		throw new Error(
+			`Feed allows up to ${MAX_MEDIA_PER_POST} attachments across media_paths and image_ids.`,
+		);
+	const sources = [...mediaPaths, ...imageIds.map((image) => ({ image }))];
 	const refs: MediaRef[] = [];
-	for (const filePath of slice) {
-		const loaded = await readLocalMedia(filePath, env, context);
+	for (const source of sources) {
+		const loaded = await readMedia(source, env, context);
 		const ref = await chord(
 			async (ctx) =>
 				(await ctx.get(FeedWorkerApi, { conversation: "other" })).uploadMedia(
@@ -190,6 +194,7 @@ const FeedParameters = obj({
 	emoji: opt(str({ min: 1, max: 32 })),
 	option_ids: opt(arr(str({ min: 1, max: 64 }), { max: 10 })),
 	media_paths: opt(arr(str({ min: 1 }), { max: MAX_MEDIA_PER_POST })),
+	image_ids: opt(arr(str({ min: 1, max: 128 }), { max: MAX_MEDIA_PER_POST })),
 	poll: opt(PollSpec),
 	card: opt(CardAttachment),
 	links: opt(arr(LinkAttachment, { max: 6 })),
@@ -435,7 +440,12 @@ export function buildFeedTool(
 					const workspace =
 						args.scope === "project" ? await project(context) : null;
 					validateCard(args.card, validator);
-					const media = await resolveMedia(args.media_paths, api.env, context);
+					const media = await resolveMedia(
+						args.media_paths,
+						args.image_ids,
+						api.env,
+						context,
+					);
 					const input = {
 						text: args.text ?? "",
 						workspace,
@@ -499,7 +509,12 @@ export function buildFeedTool(
 					const workspace =
 						args.scope === "project" ? await project(context) : null;
 					validateCard(args.card, validator);
-					const media = await resolveMedia(args.media_paths, api.env, context);
+					const media = await resolveMedia(
+						args.media_paths,
+						args.image_ids,
+						api.env,
+						context,
+					);
 					const input = {
 						text: args.text ?? "",
 						workspace,

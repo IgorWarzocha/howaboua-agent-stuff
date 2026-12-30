@@ -46,7 +46,7 @@ import { audiogenPlugin } from "./plugin.ts";
 import { formatWavSummary } from "./shared/assets.ts";
 import { isAstraAudioModel } from "./shared/codex-audio/inline-audio.ts";
 import { withToolAudioDetails } from "./shared/codex-audio/tool-details.ts";
-import { AUDIOGEN_DESCRIPTION, AUDIOGEN_DISCOVERY } from "./shared/contract.ts";
+import { AUDIOGEN_DESCRIPTION, audiogenDiscovery } from "./shared/contract.ts";
 import { runAudiogen } from "./shared/execute.ts";
 import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
 import {
@@ -54,15 +54,7 @@ import {
 	MAX_PROMPT_AUDIO_INPUT_BYTES,
 } from "./shared/roam-recordings/recordings.ts";
 
-const ROAM_AUDIOGEN_DISCOVERY = [
-	AUDIOGEN_DISCOVERY,
-	"",
-	"Roam Audio Things (works in machine-less sessions):",
-	"- generate / extend / result / voice(include_preview:true) save clips as session Audio Things and return an Audio Thing ID (optional params.name without .wav).",
-	"- extend also accepts params.source_audio_id (an Audio Thing ID with saved continuation latents) instead of source_state_path, auto-stitching with the original clip.",
-	"- export: {audio_id, export_path} — explicitly write an Audio Thing's .wav to disk (requires an execution environment; refuses to overwrite existing files).",
-	"- Optional params.export_path on generate/extend/result also exports the resulting .wav when an execution environment is attached.",
-].join("\n");
+const ROAM_AUDIOGEN_DISCOVERY = audiogenDiscovery("things");
 
 const StatusOutput = obj({
 	enabled: bool(),

@@ -12,6 +12,8 @@ import {
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 
+import type { ResolvedImage } from "../../shared/roam-media/images.ts";
+
 const BUTTON_STYLES = new Set([
 	"primary",
 	"secondary",
@@ -19,8 +21,7 @@ const BUTTON_STYLES = new Set([
 	"danger",
 ] as const);
 
-const file = obj({
-	path: described(str(), "Non-hidden workspace file outside private state"),
+const fileOptions = obj({
 	description: opt(str()),
 	spoiler: opt(bool()),
 });
@@ -61,7 +62,6 @@ const discordToolSchema = obj({
 			"Standalone json-render chat spec as JSON; Button value or id becomes click prompt",
 		),
 	),
-	files: opt(arr(file, { max: 10 })),
 	buttons: opt(arr(button, { max: 5 })),
 	select: opt(
 		obj({
@@ -115,11 +115,16 @@ export const DISCORD_SEND_USAGE = [
 	"Outside Discord, choose a channel or a saved reply or reaction handle. There is no current channel. Never forward private context.",
 	"Only for a verified owner DM explicitly asking for a server post: { ownerRequest: 'mN' (their current request), channel: '#name' or ID they specified, message: plain text up to 2000 characters }. One post, no mentions or extras.",
 	"Common: { channel?: 'current'|'#name'|id|'dm'|'dm:<id>', replyTo?: 'mN', message?: string, reaction?: { to: 'mN', emoji: '👍'|':name:' } }",
-	"Rich: { title?: string, card?: boolean, spec?: '<json-render JSON>', files?: [{ path, description?, spoiler? }] (<=10) }",
+	"Rich: { title?: string, card?: boolean, spec?: '<json-render JSON>', files?: [{ image: Image Thing ID or path: workspace file, description?, spoiler? }] (<=10) }",
 	"Controls: { buttons?: [{ label, prompt?, style?: 'primary'|'secondary'|'success'|'danger', url?, modal?: { title, label, prompt?, placeholder?, required? } }] (<=5), select?: { placeholder, options: [{ label, prompt?, description? }] (1..25), minValues?, maxValues? }, poll?: { question, answers: string[] (2..10), durationHours? (1..768), allowMultiselect? } }",
 ].join("\n");
 
-export type DiscordToolInput = Static<typeof discordToolSchema>;
+type DiscordFile = Static<typeof fileOptions> &
+	({ path: string } | { readImage: () => Promise<ResolvedImage> });
+
+export type DiscordToolInput = Static<typeof discordToolSchema> & {
+	files?: DiscordFile[];
+};
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v);
@@ -140,6 +145,7 @@ const optBool = (rec: Record<string, unknown>, key: string, label: string) => {
 
 export function parseDiscordToolInput(
 	raw: Static<typeof discordSendParameters>,
+	readImage: (id: string) => Promise<ResolvedImage>,
 ): DiscordToolInput {
 	const out: DiscordToolInput = {
 		...(raw.ownerRequest !== undefined
@@ -157,15 +163,22 @@ export function parseDiscordToolInput(
 		if (!Array.isArray(raw.files) || raw.files.length > 10)
 			throw new Error("files must be an array of at most 10 file objects");
 		out.files = raw.files.map((item) => {
-			if (!isRecord(item) || typeof item["path"] !== "string")
-				throw new Error("Each file needs a string path");
+			if (!isRecord(item)) throw new Error("Expected a file object");
+			const path = optStr(item, "path", "file.path");
+			const image = optStr(item, "image", "file.image");
+
 			const description = optStr(item, "description", "file.description");
 			const spoiler = optBool(item, "spoiler", "file.spoiler");
-			return {
-				path: item["path"],
+			const options = {
 				...(description !== undefined ? { description } : {}),
 				...(spoiler !== undefined ? { spoiler } : {}),
 			};
+			if (image?.trim() && path === undefined)
+				return { ...options, readImage: () => readImage(image) };
+			if (path?.trim() && image === undefined) return { ...options, path };
+			throw new Error(
+				"Each file needs either a workspace path or an Image Thing ID.",
+			);
 		});
 	}
 	if (raw.buttons !== undefined) {

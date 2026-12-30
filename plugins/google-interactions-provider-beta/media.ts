@@ -2,6 +2,8 @@ import {
 	agentTool,
 	contribute,
 	type defineFacet,
+	described,
+	opt,
 	obj,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -48,8 +50,11 @@ export function installViewMedia(
 		name,
 		direct: true,
 		description:
-			"Local image, audio or video → automatic attachment and text label",
-		parameters: obj({ path: str() }),
+			"Image Thing or local image, audio or video → automatic attachment and text label",
+		parameters: obj({
+			path: opt(str()),
+			image: opt(described(str(), "Image Thing ID instead of path")),
+		}),
 		structuredOutputSchema: str(),
 		replay: "unsafe",
 		subject: (_args, outcome) => {
@@ -58,18 +63,24 @@ export function installViewMedia(
 				? details
 				: {};
 		},
-		async execute({ path }, api, context) {
+		async execute({ path, image }, api, context) {
 			const { model } = await api.agent(context);
 			if (!model || !viewMediaFor(model.provider, model.modelId))
 				throw new Error(
 					"view_media requires an active Gemini Interactions model on Google AI Studio or Google AI Ultra.",
 				);
-			if (!api.env)
-				throw new Error("view_media requires an execution environment");
+			if ((path === undefined) === (image === undefined))
+				throw new Error("Provide either path or image (Image Thing ID)");
 			const doc = await api.snapshot(ProviderDoc, api.conversationId, context);
 			if (!doc?.sessionId)
 				throw new Error("Missing provider session for view_media");
-			return cache.attach(api.env, path, doc.sessionId, context);
+			if (path === undefined) {
+				if (!image) throw new Error("Provide an Image Thing ID");
+				return cache.attachImage(image, doc.sessionId, context);
+			}
+			if (!api.env)
+				throw new Error("view_media requires an execution environment");
+			return cache.attachFile(api.env, path, doc.sessionId, context);
 		},
 	});
 	const visibility = hook(GenerationTask, {

@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/pi-roam/v1";
-import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+import { readKnownImageThing } from "../shared/roam-media/images.ts";
+import { chord, type ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import type { NativeMedia, ResolveMedia } from "../shared/media.ts";
 
 const fileLimit = 16 * 1024 * 1024;
@@ -24,6 +25,13 @@ const formats = {
 	".mpeg": ["video", "video/mpeg"],
 } as const;
 
+function checkSize(size: number) {
+	if (size === 0 || size > fileLimit)
+		throw new Error(
+			"Media file must be non-empty and at most 16 MiB. Trim or compress larger files",
+		);
+}
+
 async function readMediaFile(
 	env: ExecutionEnv,
 	path: string,
@@ -37,10 +45,7 @@ async function readMediaFile(
 		const info = await reader.info(context);
 		if (!info.ok) throw info.error;
 		const { size } = info.value;
-		if (size === 0 || size > fileLimit)
-			throw new Error(
-				"Media file must be non-empty and at most 16 MiB. Trim or compress larger files",
-			);
+		checkSize(size);
 		const result = await reader.read(0, size + 1, context);
 		if (!result.ok) throw result.error;
 		if (result.value.length !== size)
@@ -92,7 +97,7 @@ export function mediaCache(name: string) {
 		{ media: NativeMedia; bytes: number; sessionId: string }
 	>();
 	let bytes = 0;
-	async function attach(
+	async function attachFile(
 		env: ExecutionEnv,
 		path: string,
 		sessionId: string,
@@ -111,7 +116,35 @@ export function mediaCache(name: string) {
 		const [type, mime_type] = formats[ext as keyof typeof formats];
 		const content = await readMediaFile(env, path, context);
 		context.abortSignal?.throwIfAborted();
-		while (entries.size >= 8 || bytes + content.length > cacheLimit) {
+		return attach(
+			{ type, mime_type, data: Buffer.from(content).toString("base64") },
+			filename,
+			content.length,
+			sessionId,
+		);
+	}
+	async function attachImage(id: string, sessionId: string, context: Context) {
+		const image = await chord((ctx) => readKnownImageThing(id, ctx), context);
+		context.abortSignal?.throwIfAborted();
+		if (!image) throw new Error("Image not found or unreadable: " + id);
+		if (image.format === "gif" || image.format === "svg")
+			throw new Error("Use PNG, JPEG or WebP for Gemini");
+		const size = Buffer.byteLength(image.data, "base64");
+		checkSize(size);
+		return attach(
+			{ type: "image", mime_type: "image/" + image.format, data: image.data },
+			image.name || id,
+			size,
+			sessionId,
+		);
+	}
+	function attach(
+		media: NativeMedia,
+		filename: string,
+		size: number,
+		sessionId: string,
+	) {
+		while (entries.size >= 8 || bytes + size > cacheLimit) {
 			const first = entries.entries().next().value;
 			if (!first) break;
 			entries.delete(first[0]);
@@ -119,12 +152,12 @@ export function mediaCache(name: string) {
 		}
 		const ref = crypto.randomUUID();
 		entries.set(ref, {
-			media: { type, mime_type, data: Buffer.from(content).toString("base64") },
-			bytes: content.length,
+			media,
+			bytes: size,
 			sessionId,
 		});
-		bytes += content.length;
-		const text = "Media file (" + type + "): " + filename;
+		bytes += size;
+		const text = "Media file (" + media.type + "): " + filename;
 		return {
 			output: [{ type: "text" as const, text }],
 			structuredOutput: text,
@@ -150,5 +183,5 @@ export function mediaCache(name: string) {
 			return blocks;
 		};
 	}
-	return { attach, resolveMedia };
+	return { attachFile, attachImage, resolveMedia };
 }

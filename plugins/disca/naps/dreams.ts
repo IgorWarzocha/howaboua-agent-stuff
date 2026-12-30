@@ -17,7 +17,7 @@ const DreamInput = discaPlugin.entry<never>("dream");
 const DreamAnchor = discaPlugin.entry<{ spell: string }>("dream-anchor");
 
 type Home = {
-	files: readonly string[];
+	files: readonly string[] | undefined;
 	wakeWordsFile: string;
 	pages: DiscaPages;
 };
@@ -43,6 +43,11 @@ function dreamPrompt({ files, wakeWordsFile, pages }: Home) {
 			creation,
 		].join("\n");
 	}
+	if (!files)
+		return (
+			"You are dreaming while napping, disconnected from Discord. Look back over this session only. You have no working folder.\n" +
+			creation
+		);
 	const self = files.at(-1);
 	const rules = files.slice(0, -1);
 	return [

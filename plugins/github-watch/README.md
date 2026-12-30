@@ -42,10 +42,11 @@ The GitHub host defaults to `github.com`. To use GitHub Enterprise, enter the ho
 
 Polling works without an app, including on private repositories your `gh` account can read. On `github.com`, a signed webhook can prompt an earlier check. The plugin still reads GitHub using the original machine and account. It never uses webhook contents as feedback or needs an app private key.
 
-1. Generate a random webhook secret, for example with `openssl rand -hex 32`. Store it outside the workspace in a regular file owned by the Roam server user with mode `0600`. Use 32–256 printable ASCII characters without spaces, with at most one trailing newline. Don't use a symlink. Processes running as that user can read the file, so use this setup only if you trust them.
-2. Set `HOWABOUA_GITHUB_WEBHOOK_SECRET_FILE` to the file's absolute path in the Roam server environment. Restart Roam after changing the file or path. Without a valid file the plugin registers no webhook route.
-3. Forward HTTPS POST requests for `/howaboua/github-watch/webhook` to Roam. Expose only that route, preserve the request body and GitHub headers, and keep TLS verification enabled.
-4. Configure a GitHub App with the public webhook URL and the same secret. Give it read-only access to **Issues**, **Pull requests** and **Actions**. Subscribe to `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread` and `workflow_run`. Install it only on repositories you want covered.
+1. As the owner, open **This Pi → GitHub Watch**. Save a random webhook secret (32–256 printable ASCII characters without spaces) and copy the public webhook URL. Saving takes effect immediately.
+2. Forward HTTPS POST requests for `/howaboua/github-watch/webhook` to Roam. Expose only that route, preserve the request body and GitHub headers, and keep TLS verification enabled.
+3. Configure a GitHub App with the public webhook URL and the same secret. Give it read-only access to **Issues**, **Pull requests** and **Actions**. Subscribe to `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread` and `workflow_run`. Install it only on repositories you want covered.
+
+If you already use `HOWABOUA_GITHUB_WEBHOOK_SECRET_FILE`, Roam uses that owner-only file when no secret is saved in Settings. See [Watches and webhooks](docs/watches-and-webhooks.md).
 
 In GitHub Watch settings, **Configured** means Roam loaded the secret. To verify delivery, trigger a matching event and check the app's recent deliveries on GitHub. The receiver checks the SHA-256 signature and accepts bodies up to 1 MiB. It remembers up to 4,096 matching delivery IDs and signatures in memory, not across restarts.
 

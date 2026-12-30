@@ -18,7 +18,7 @@ The worker keeps up to eight attachments or 32 MiB in memory, whichever comes fi
 
 ## Google AI Ultra
 
-Roam does not include the terminal app’s Google OAuth client. Google requires a Desktop app client approved for the Ultra plan for each app. To offer **Sign in with Google AI Ultra**, the server owner must set `HOWABOUA_GOOGLE_ULTRA_CLIENT_ID` and `HOWABOUA_GOOGLE_ULTRA_CLIENT_SECRET` for the Roam server before startup. Without both values, new sign-ins use AI Studio only.
+Roam does not include the terminal app’s Google OAuth client. Google requires a Desktop app client approved for the Ultra plan for each app. To offer **Sign in with Google AI Ultra**, open **This Pi → Howaboua Google Ultra OAuth** as the owner and save the client ID and secret. They take effect immediately. If neither is saved, Roam checks `HOWABOUA_GOOGLE_ULTRA_CLIENT_ID` and `HOWABOUA_GOOGLE_ULTRA_CLIENT_SECRET` on the server. Without both values, new sign-ins use AI Studio only.
 
 Ultra uses Interactions for every model. Models outside the list above combine system updates instead of sending them mid-conversation. In the provider’s **Usage** tab, choose **Check Google AI Ultra usage** to see the remaining allowance, reset time and per-model usage. Only administrators can request usage. Opening the tab does not contact Google.
 

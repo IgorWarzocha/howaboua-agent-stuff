@@ -1,7 +1,7 @@
 import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import type { HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Context } from "@earendil-works/pi-roam/v1";
-import { DISCORD_INSTRUCTIONS } from "../prompt.ts";
+import { discordInstructions } from "../prompt.ts";
 import type { DiscaConfig } from "../config.ts";
 import {
 	discordControlTool,
@@ -208,14 +208,21 @@ export function bindResidentTools(options: Options) {
 		send,
 		discordControlTool(control),
 		discordStatusTool(options.updatePresence),
-		emojiDrawerTool(options.config.assetsDir, options.serverEmoji),
+		emojiDrawerTool(
+			options.config.workspaceAssets ? options.config.assetsDir : undefined,
+			options.serverEmoji,
+		),
 		...(report ? [report] : []),
 		...threads,
 	];
+	const instructions = discordInstructions(
+		!!options.config.projectRoot,
+		options.config.workspaceAssets,
+	);
 	return {
 		tools,
 		instructions: report
-			? `${DISCORD_INSTRUCTIONS} When your owner asks how things are running in a verified DM, use backstage_report. Keep the findings in that DM.`
-			: DISCORD_INSTRUCTIONS,
+			? `${instructions} When your owner asks how things are running in a verified DM, use backstage_report. Keep the findings in that DM.`
+			: instructions,
 	};
 }

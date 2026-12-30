@@ -75,10 +75,17 @@ function initializeDiscordState(db: DatabaseSync): void {
 }
 
 /** Called under the resident lock after Harness opens to initialise Discord tables on fresh state. */
-export async function ensureDiscordState(residentPath: string): Promise<void> {
+export async function ensureDiscordState(
+	residentPath: string,
+	existing = false,
+): Promise<void> {
 	const db = openDiscordState(residentPath);
 	try {
 		await retryDiscordWrite(() => {
+			if (existing && !discordStateInitialized(db))
+				throw new Error(
+					"The original Discord delivery history is unavailable. Restore it before reconnecting.",
+				);
 			initializeDiscordState(db);
 			// Newer than the first schema, so an agent from before them gets the tables here.
 			DiscordReactions.create(db);

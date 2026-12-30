@@ -223,7 +223,7 @@ export function toObservedMessage(
 					size: attachment.size,
 				},
 			);
-			return { name, localPath: path };
+			return { name, localPath: config.workspaceAssets ? path : undefined };
 		},
 	);
 	const body = [

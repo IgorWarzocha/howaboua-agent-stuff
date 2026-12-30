@@ -8,6 +8,7 @@ import {
 	untilAborted,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import type { DocumentId } from "@earendil-works/pi-roam/v1/markdown-documents";
 import {
@@ -85,7 +86,6 @@ export default defineFacet((host, self) => {
 	let settings: AgentSettings = defaults;
 	let hardRules = "";
 	let pages: DiscaPages = EMPTY_DISCA_PAGES;
-	let home: string | undefined;
 	let life: DiscordLife | undefined;
 	let refresh: (() => void) | undefined;
 	let sessionId: SessionId | undefined;
@@ -172,7 +172,7 @@ export default defineFacet((host, self) => {
 	});
 
 	const readDiskVoicePersona = async () => {
-		const dir = home ?? (await workingFolder());
+		const dir = await workingFolder().catch(() => undefined);
 		if (!dir || !settings.files.length) return "";
 		const root = resolve(dir);
 		const texts = await Promise.all(
@@ -290,9 +290,25 @@ export default defineFacet((host, self) => {
 			refresh?.();
 			workingFolder = async () => {
 				const known = sessions.value;
-				return known?.known
-					? (await open?.location(known.main, live))?.folder
-					: undefined;
+				if (!known?.known || !open)
+					throw new Error("The session location is not ready.");
+				const location = await open.location(known.main, live);
+				if (!location) return undefined;
+				await runtime.value.host
+					.root(async (ctx) => {
+						const device = await ctx.get(ThisDevice.contract, {
+							workspace: session,
+							thing: location.machine,
+						});
+						if (!withTicks(device, "work"))
+							throw new Error("Missing machine access.");
+					}, live)
+					.catch(() => {
+						throw new Error(
+							"The working folder must be on This device and available to this session.",
+						);
+					});
+				return location.folder;
 			};
 			const residency = createResidency({
 				session,
@@ -303,10 +319,22 @@ export default defineFacet((host, self) => {
 				status,
 				situation() {
 					const use = access();
-					if (!use || !open || open.closing || main === undefined) return;
+					const known = sessions.value;
+					if (
+						!use ||
+						!open ||
+						open.closing ||
+						main === undefined ||
+						!known?.known
+					)
+						return;
 					return {
 						open,
 						main,
+						location: [
+							known.location,
+							known.conversations.get(known.main)?.location,
+						],
 						settings,
 						home: use.home.value ?? null,
 						saved: use.saved.value ?? { bot: false, bridge: false },
@@ -321,10 +349,16 @@ export default defineFacet((host, self) => {
 									)
 									.catch(() => undefined),
 						},
+						storage: (folder, prepared) =>
+							use.deliveryStorage(
+								{ session, folder: folder ?? null, prepared },
+								live,
+							),
 						credentials: (context) => use.credentials({ session }, context),
 					};
 				},
-				folder: async () => (home = await workingFolder()),
+				workerDir: runtime.value.dir,
+				folder: workingFolder,
 				living(next) {
 					life = next;
 					awake.set(next ? 1 : 0);

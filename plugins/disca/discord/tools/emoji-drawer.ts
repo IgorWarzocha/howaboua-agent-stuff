@@ -16,13 +16,14 @@ const MAX_PICTURE_BYTES = 1024 * 1024;
 
 /** The server's own emoji: their names, and their pictures when asked. */
 export function emojiDrawerTool(
-	assetsDir: string,
+	assetsDir: string | undefined,
 	available: () => readonly ServerEmoji[],
 ) {
 	async function picture(
 		{ id, name, animated, url }: ServerEmoji,
 		signal?: AbortSignal,
 	) {
+		if (!assetsDir) throw new Error("Emoji pictures need a working folder.");
 		const folder = join(assetsDir, "emoji");
 		const path = join(folder, `${name}-${id}.${animated ? "gif" : "png"}`);
 		if (!(await stat(path).catch(() => undefined))) {
@@ -36,8 +37,9 @@ export function emojiDrawerTool(
 		name: "emoji_drawer",
 		direct: true,
 		scope: "main",
-		description:
-			"This server’s own emoji. {} lists their names, look saves pictures you can open",
+		description: assetsDir
+			? "This server’s own emoji. {} lists their names, look saves pictures you can open"
+			: "This server’s own emoji. {} lists their names",
 		parameters: obj({
 			look: opt(
 				described(arr(str({ max: 34 }), { min: 1, max: 20 }), "Emoji names"),
