@@ -9,7 +9,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import type { Actor, ActorKind, Post } from "../contract.ts";
 import { ActorAvatar } from "./avatar.tsx";
-import { useFeed } from "./context.tsx";
+import { useFeed, useFeedRevision } from "./context.tsx";
 import { actorKindLabel, formatCount } from "./format.ts";
 import { webMessages } from "./messages.ts";
 import { EmbeddedNavActions } from "./nav.tsx";
@@ -96,6 +96,7 @@ export function ExploreView() {
 	const { api, apiHeld, directory, openTag, searchQuery, setSearchQuery } =
 		useFeed();
 	const { overlap: runSearch, error: searchError } = useAction(apiHeld);
+	const revision = useFeedRevision();
 
 	const [filter, setFilter] = useState<DirectoryFilter>("all");
 	const [result, setResult] = useState<{
@@ -130,7 +131,7 @@ export function ExploreView() {
 			window.clearTimeout(timer);
 			controller.abort();
 		};
-	}, [api, runSearch, trimmed]);
+	}, [api, runSearch, trimmed, revision]);
 
 	const filteredActors = useMemo(() => {
 		const list = trimmed ? searchActors : directory.actors;
