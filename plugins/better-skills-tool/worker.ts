@@ -48,7 +48,9 @@ import {
 	SkillsSettingsKind,
 } from "./contract.ts";
 import { skillsPlugin } from "./plugin.ts";
-import { MAX_OUTPUT_BYTES, runSkills } from "./shared/command.ts";
+import { runCatalog } from "./catalog/command.ts";
+import { documentSkills } from "./catalog/documents.ts";
+import { MAX_OUTPUT_BYTES } from "./shared/command.ts";
 import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
 import {
 	type ExternalSkillEntry,
@@ -57,10 +59,8 @@ import {
 } from "./shared/roam-skills/providers.ts";
 import {
 	newSkillsNotice,
-	REFERENCE_USAGE,
 	SKILLS_COMMAND,
 	SKILLS_DESCRIPTION,
-	SKILLS_USAGE,
 } from "./shared/tool-copy.ts";
 
 const STATUS_TOOL_NAME = agentTool(SkillsSettingsKind.name, "status");
@@ -124,32 +124,6 @@ function effectiveDiscoveryConfig(
 	};
 }
 
-function formatExternalSkills(entries: readonly ExternalSkillEntry[]): string {
-	if (entries.length === 0) return "";
-	const lines = ["# EXTERNAL"];
-	for (const entry of entries) {
-		const desc = entry.description.replace(/\s+/g, " ").trim();
-		lines.push(
-			`- ${entry.name} (${entry.source}): ${desc} — load via ${entry.loadHint}`,
-		);
-	}
-	return lines.join("\n");
-}
-
-function findExternalSkill(
-	entries: readonly ExternalSkillEntry[],
-	name: string,
-): ExternalSkillEntry | undefined {
-	return (
-		entries.find((entry) => entry.name === name) ??
-		entries.find((entry) => `${entry.source}:${entry.name}` === name)
-	);
-}
-
-function formatExternalLoadHint(entry: ExternalSkillEntry): string {
-	return `External skill "${entry.name}" (${entry.source}) must be loaded through its provider so approval gates are preserved:\n${entry.loadHint}`;
-}
-
 export default defineFacet((host, self) => {
 	host.serve(ExternalSkillProviders, {
 		compose: (table) =>
@@ -199,15 +173,18 @@ export default defineFacet((host, self) => {
 	self.contribute(HarnessPlugins, [
 		defineExtension({
 			name: skillsPlugin.id("catalog-updates"),
-			wraps: [
-				wrapSection("skills", (native) => ({
+			// Keep the resident document list as the fallback when this tool is absent.
+			wraps: ["skills", "your_skills", "disca_skills"].map((key) =>
+				wrapSection(key, (native) => ({
 					...native,
 					render: (input, context) =>
-						active.enabled && !!input.env && agentHasSkillsTool(input)
+						active.enabled &&
+						(key !== "skills" || !!input.env) &&
+						agentHasSkillsTool(input)
 							? undefined
 							: native.render(input, context),
 				})),
-			],
+			),
 			hooks: [
 				hook(GenerationTask, {
 					async beforeRequest(request, api, context) {
@@ -386,126 +363,31 @@ export default defineFacet((host, self) => {
 					maxLines: Number.MAX_SAFE_INTEGER,
 				},
 				async execute(args, api, context) {
-					const rawCommand = (args.command ?? "").trim();
-					const external = await loadExternalSkills(
-						api.conversationId,
+					const files = api.env
+						? new EnvironmentSkills(api.env, context)
+						: undefined;
+					const [external, documents, skills] = await Promise.all([
+						loadExternalSkills(api.conversationId, context),
+						documentSkills(context),
+						files
+							? discoverVisibleSkills(
+									files,
+									effectiveDiscoveryConfig(snapshot, readNativeSkills()),
+								)
+							: [],
+					]);
+
+					const { output: finalOutput, skillReads } = await runCatalog(
+						args.command,
+						files,
+						skills,
+						documents,
+						external,
 						context,
 					);
-					const usage = "command: " + SKILLS_USAGE;
-
-					if (!api.env) {
-						if (external.length === 0) {
-							throw new Error(
-								"skills requires the conversation's filesystem environment",
-							);
-						}
-						const parts = rawCommand.split(/\s+/).filter(Boolean);
-						const [action, firstArg] = parts;
-						if (!action) {
-							const text = `${usage}\nSeparate full commands with semicolons. ${REFERENCE_USAGE}\n\n${formatExternalSkills(external)}`;
-							return {
-								output: [{ type: "text" as const, text }],
-								structuredOutput: text as JsonValue,
-							};
-						}
-						if (
-							action === "list" &&
-							(parts.length === 1 ||
-								(parts.length === 2 && firstArg === "external"))
-						) {
-							const text = `${REFERENCE_USAGE}\n\n${formatExternalSkills(external)}`;
-							return {
-								output: [{ type: "text" as const, text }],
-								structuredOutput: text as JsonValue,
-							};
-						}
-						if (action === "read" && firstArg) {
-							const match = findExternalSkill(external, firstArg);
-							if (match) {
-								const text = formatExternalLoadHint(match);
-								return {
-									output: [{ type: "text" as const, text }],
-									structuredOutput: text as JsonValue,
-								};
-							}
-						}
-						throw new Error(
-							"skills requires the conversation's filesystem environment for local skills; call without arguments to list available external skills.",
-						);
-					}
-
-					const files = new EnvironmentSkills(api.env, context);
-					const discoveryConfig = effectiveDiscoveryConfig(
-						snapshot,
-						readNativeSkills(),
-					);
-					let discoveredPromise:
-						| ReturnType<typeof discoverVisibleSkills>
-						| undefined;
-					const discover = () =>
-						(discoveredPromise ??= discoverVisibleSkills(
-							files,
-							discoveryConfig,
-						));
-
-					const parts = rawCommand.split(/\s+/).filter(Boolean);
-					const [action, firstArg] = parts;
-					if (
-						external.length > 0 &&
-						!rawCommand.includes(";") &&
-						!rawCommand.includes("--offset")
-					) {
-						if (action === "read" && firstArg) {
-							const fsSkills = await discover();
-							const localMatch = fsSkills.some((s) => s.name === firstArg);
-							const extMatch = !localMatch
-								? findExternalSkill(external, firstArg)
-								: undefined;
-							if (extMatch) {
-								const text = formatExternalLoadHint(extMatch);
-								return {
-									output: [{ type: "text" as const, text }],
-									structuredOutput: text as JsonValue,
-								};
-							}
-						}
-						if (
-							action === "list" &&
-							parts.length === 2 &&
-							firstArg === "external"
-						) {
-							const fsSkills = await discover();
-							if (!fsSkills.some((s) => s.category === "external")) {
-								const text = `${REFERENCE_USAGE}\n\n${formatExternalSkills(external)}`;
-								return {
-									output: [{ type: "text" as const, text }],
-									structuredOutput: text as JsonValue,
-								};
-							}
-						}
-					}
-
-					const { output, skillReads } = await runSkills(
-						args.command ?? "",
-						files,
-						discover,
-						usage,
-					);
-					let finalOutput = output;
-					if (
-						external.length > 0 &&
-						!rawCommand.includes("--offset") &&
-						(!action || (action === "list" && parts.length === 1)) &&
-						!finalOutput.includes("\n\n---\nIncomplete:")
-					) {
-						const section = formatExternalSkills(external);
-						finalOutput = finalOutput.endsWith("No skills available.")
-							? finalOutput.slice(0, -"No skills available.".length) + section
-							: `${finalOutput}\n\n${section}`;
-					}
 					return {
 						output: [{ type: "text" as const, text: finalOutput }],
-						diagnostics: files.problems.map((message) => ({
+						diagnostics: (files?.problems ?? []).map((message) => ({
 							severity: "warn" as const,
 							code: "invalid_skill",
 							message,
@@ -520,7 +402,6 @@ export default defineFacet((host, self) => {
 				{
 					key: "skills_guidance",
 					render: (input) =>
-						(!!input.env || externalProviders().length > 0) &&
 						agentHasSkillsTool(input)
 							? `${SKILLS_TOOL_NAME}: {} at each context start. Read applicable skills before work`
 							: undefined,

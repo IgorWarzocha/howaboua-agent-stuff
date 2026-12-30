@@ -84,7 +84,7 @@ function parseRequest(input: unknown): SkillsRequest {
 	return { commands, normalized, offset };
 }
 
-function formatSkillList(
+export function formatSkillList(
 	skills: readonly CatalogSkill[],
 	requestedCategories: readonly string[] = [],
 ): string {
@@ -169,6 +169,29 @@ function boundedOutput(result: SkillReadOutput, request: SkillsRequest) {
 	return page(bytes.subarray(offset, end).toString("utf8") + footer(end), end);
 }
 
+/** Apply one byte budget and read receipts across all command groups, including host catalogs. */
+export async function runSkillCommands(
+	input: unknown,
+	execute: (request: SkillRequest) => Promise<SkillReadOutput>,
+) {
+	const request = parseRequest(input);
+	const result: SkillReadOutput = { output: "", reads: [] };
+	for (const [index, command] of request.commands.entries()) {
+		if (index) result.output += "\n\n";
+		const selected = await execute(command);
+		const start = Buffer.byteLength(result.output);
+		result.output += selected.output;
+		result.reads.push(
+			...selected.reads.map((span) => ({
+				read: span.read,
+				start: start + span.start,
+				end: start + span.end,
+			})),
+		);
+	}
+	return boundedOutput(result, request);
+}
+
 /** Run a progressive skills command against `files` and return bounded output plus read receipts. */
 export async function runSkills(
 	input: unknown,
@@ -176,35 +199,19 @@ export async function runSkills(
 	discover: () => Promise<CatalogSkill[]>,
 	usage: string,
 ) {
-	const request = parseRequest(input);
-	files.check();
-	const skills = await discover();
-	const result: SkillReadOutput = { output: "", reads: [] };
-	for (const [index, command] of request.commands.entries()) {
+	let catalog: Promise<CatalogSkill[]> | undefined;
+	return runSkillCommands(input, async (command) => {
 		files.check();
-		if (index) result.output += "\n\n";
-		if (command.action === "read") {
-			const selected = await readSkillPackage(
-				skills,
-				command.name,
-				command.selectors,
-				files,
-			);
-			const start = Buffer.byteLength(result.output);
-			result.output += selected.output;
-			result.reads.push(
-				...selected.reads.map((span) => ({
-					read: span.read,
-					start: start + span.start,
-					end: start + span.end,
-				})),
-			);
-		} else {
-			result.output +=
+		const skills = await (catalog ??= discover());
+		files.check();
+		if (command.action === "read")
+			return readSkillPackage(skills, command.name, command.selectors, files);
+		return {
+			output:
 				command.action === "discover"
 					? `${usage}\nSeparate full commands with semicolons. ${REFERENCE_USAGE}\n\n${formatSkillList(skills)}`
-					: `${REFERENCE_USAGE}\n\n${formatSkillList(skills, command.categories)}`;
-		}
-	}
-	return boundedOutput(result, request);
+					: `${REFERENCE_USAGE}\n\n${formatSkillList(skills, command.categories)}`,
+			reads: [],
+		};
+	});
 }

@@ -14,6 +14,12 @@ When Roam's built-in `Skills` (`pi.prompt.skills`) Thing is held in a session, i
 - `howaboua__skills__settings__skills`: progressive catalog lookup (`""` to discover, `list [category...]`, `read <exact-skill-name> [ref...]`). Also appends external skills contributed by optional providers (such as MCP servers); reading an external skill returns its provider load hint so human approval gates remain intact.
 - `howaboua__skills__settings__status`: read-only inspection of effective settings (`enabled`, `globalRoot`, `sessionRoot`, `includeProjectSkills`, `excludeUserAgentsSkills`), `nativeSkills` (`held`, `user`, `project`), and `externalSkillCount`. Available even when progressive skills are disabled.
 
+## Skills in this chat
+
+Name a Markdown document `Skill: Pocket Notes` in the chat. The document itself is the skill. `list roam` shows readable skills here, not documents inherited from a project. `read roam:pocket-notes` reads the latest text. No working folder is needed.
+
+Use `read file:pocket-notes` for the filesystem version. A bare name works when unique. If document names overlap, copy the selector from the list, including its `@id`. Separate sources with a semicolon: `read roam:pocket-notes; read file:pocket-notes`.
+
 ## Flat vs. Hierarchical Layout
 
 Group skills under `<category>/<skill>/SKILL.md` using lowercase kebab-case category names (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) so agents can list one domain at a time (for example, `list code visual`) and read scoped references under `references/`.
