@@ -679,6 +679,7 @@ export async function toggleBookmark(
 		});
 		return true;
 	}, ctx);
+	env.bumpRevision();
 	return { bookmarked };
 }
 

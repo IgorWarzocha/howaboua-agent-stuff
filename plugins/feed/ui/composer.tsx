@@ -519,7 +519,9 @@ export function Composer({
 		!scheduleOpen &&
 		!submitAction.pending &&
 		!uploadAction.pending &&
-		(text.trim().length > 0 || media.length > 0 || builtPoll !== null);
+		(pollOpen
+			? builtPoll !== null
+			: text.trim().length > 0 || media.length > 0);
 
 	const submit = async () => {
 		if (!canSubmit) return;
