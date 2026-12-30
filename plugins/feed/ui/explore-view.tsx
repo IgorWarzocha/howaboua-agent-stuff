@@ -24,7 +24,8 @@ const EMPTY_ACTORS: readonly Actor[] = [];
 
 function ActorRow({ actor }: { readonly actor: Actor }) {
 	const { t: coreT } = useMessages(messages);
-	const { api, apiHeld, directory, meActorId, openProfile } = useFeed();
+	const { api, apiHeld, canParticipate, directory, meActorId, openProfile } =
+		useFeed();
 	const followAction = useAction(apiHeld);
 	const [override, setOverride] = useState<{
 		readonly base: Actor;
@@ -70,7 +71,7 @@ function ActorRow({ actor }: { readonly actor: Actor }) {
 					) : null}
 				</div>
 			</button>
-			{!isSelf ? (
+			{canParticipate(null) && !isSelf ? (
 				<Button
 					density="compact"
 					disabled={followAction.pending}

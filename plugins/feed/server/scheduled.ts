@@ -17,6 +17,7 @@ import { trimPostText } from "../mention-text.ts";
 import type { RoamContext } from "../plugin.ts";
 import { AccessChecker, type FeedCaller } from "./access.ts";
 import { requireAttachmentAccess } from "./media-access.ts";
+import { requirePublishAccess } from "./publishing-access.ts";
 import { composePost } from "./mutations.ts";
 import { ScheduledPostsTable } from "./tables.ts";
 import { type ActorIdentity, optWs, safeJson, type StoreEnv } from "./types.ts";
@@ -81,6 +82,7 @@ export async function schedulePost(
 	if (args.scheduledFor > now + MAX_LEAD_MS) {
 		throw invalid("args", "Cannot schedule more than a year ahead");
 	}
+	await requirePublishAccess(env, caller, args.input, ctx);
 	const access = new AccessChecker(caller, env.runtime(), ctx, {
 		propagateErrors: true,
 	});

@@ -6,7 +6,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "../messages.ts";
 import { Composer } from "./composer.tsx";
-import type { ComposeMode } from "./context.tsx";
+import { type ComposeMode, useFeed } from "./context.tsx";
 import { webMessages } from "./messages.ts";
 import styles from "./composer.module.css";
 import { TipIconButton } from "./tooltip-button.tsx";
@@ -21,6 +21,12 @@ export function ComposeSheet({
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
 	const narrow = useNarrowViewport();
+	const { canParticipate } = useFeed();
+	const workspace =
+		mode?.kind === "new"
+			? (mode.workspace ?? null)
+			: (mode?.post.workspace ?? null);
+	if (mode && !canParticipate(workspace)) return null;
 	const open = mode !== null;
 
 	const title =
@@ -36,7 +42,7 @@ export function ComposeSheet({
 			persistDraft={mode.kind === "new"}
 			{...(mode.kind === "quote" ? { quoteOf: mode.post } : {})}
 			{...(mode.kind === "reply" ? { replyTo: mode.post } : {})}
-			workspace={mode.kind === "new" ? (mode.workspace ?? null) : null}
+			workspace={workspace}
 		/>
 	) : null;
 

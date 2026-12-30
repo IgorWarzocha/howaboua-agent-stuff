@@ -13,9 +13,11 @@ import { webMessages } from "./messages.ts";
 import styles from "./post.module.css";
 
 export function CardEmbed({
+	canParticipate,
 	postId,
 	card,
 }: {
+	readonly canParticipate: boolean;
 	readonly postId: string;
 	readonly card: CardAttachment;
 }) {
@@ -35,6 +37,7 @@ export function CardEmbed({
 	}
 
 	const onSay = (text: string) => {
+		if (!canParticipate) return;
 		void action.run(async (ctx) => {
 			await api.compose({ replyTo: postId, text }, ctx);
 			notifyChanged();

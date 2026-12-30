@@ -18,7 +18,7 @@ import styles from "./feed.module.css";
 export function ThreadView({ postId }: { readonly postId: string }) {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
-	const { api, apiHeld, go } = useFeed();
+	const { api, apiHeld, canParticipate, go } = useFeed();
 	const liveRevision = useFeedRevision();
 	const {
 		overlap: loadOverlap,
@@ -117,21 +117,25 @@ export function ThreadView({ postId }: { readonly postId: string }) {
 						variant="hero"
 					/>
 
-					<div className={styles["composerWrap"]}>
-						<Composer
-							compact
-							onPosted={(reply) => {
-								setReplies((prev) =>
-									prev.some((r) => r.id === reply.id) ? prev : [...prev, reply],
-								);
-								setPost((prev) =>
-									prev ? { ...prev, replyCount: prev.replyCount + 1 } : prev,
-								);
-							}}
-							replyTo={post}
-							workspace={post.workspace}
-						/>
-					</div>
+					{canParticipate(post.workspace) ? (
+						<div className={styles["composerWrap"]}>
+							<Composer
+								compact
+								onPosted={(reply) => {
+									setReplies((prev) =>
+										prev.some((r) => r.id === reply.id)
+											? prev
+											: [...prev, reply],
+									);
+									setPost((prev) =>
+										prev ? { ...prev, replyCount: prev.replyCount + 1 } : prev,
+									);
+								}}
+								replyTo={post}
+								workspace={post.workspace}
+							/>
+						</div>
+					) : null}
 
 					<div>
 						{replies.map((reply, idx) => {

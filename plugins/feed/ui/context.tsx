@@ -1,10 +1,16 @@
-import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	Pi,
+	PI_WORKSPACE,
+	type PersonId,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import type { ImageViewerHandle } from "@earendil-works/elanor-react";
 import {
 	type Held,
 	useAction,
 	useHeld,
 	useMe,
+	useRolePlaces,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	createContext,
@@ -47,6 +53,7 @@ export type FeedDirectory = {
 export type FeedContextValue = {
 	readonly apiHeld: FeedApiHeld;
 	readonly api: FeedApiMethods;
+	readonly canParticipate: (workspace: WorkspaceId | null) => boolean;
 	readonly person: PersonId | undefined;
 	readonly personName: string | undefined;
 	readonly meActorId: string | undefined;
@@ -117,6 +124,20 @@ export function FeedProvider({
 	const me = useMe();
 	const person = me?.kind === "person" ? me.person : undefined;
 	const personName = me?.kind === "person" ? me.name : undefined;
+	const places = useRolePlaces(PI_WORKSPACE, {});
+	const roleRows = places.kind === "ready" ? places.rows : undefined;
+	const canParticipate = useMemo(() => {
+		const allowed = new Set<WorkspaceId>();
+		if (roleRows) {
+			for (const { workspace, kind, role } of roleRows) {
+				if (role === "viewer") continue;
+				allowed.add(workspace);
+				if (kind === Pi.name) allowed.add(PI_WORKSPACE);
+			}
+		}
+		return (workspace: WorkspaceId | null) =>
+			allowed.has(workspace ?? PI_WORKSPACE);
+	}, [roleRows]);
 	const unreadCount = useFeedUnread(person);
 	const liveRevision = useFeedRevision();
 
@@ -187,6 +208,7 @@ export function FeedProvider({
 		(): FeedContextValue => ({
 			apiHeld,
 			api,
+			canParticipate,
 			person,
 			personName,
 			meActorId,
@@ -211,6 +233,7 @@ export function FeedProvider({
 		[
 			apiHeld,
 			api,
+			canParticipate,
 			person,
 			personName,
 			meActorId,

@@ -27,6 +27,7 @@ export function DesktopNav() {
 		meActorId,
 		personName,
 		directory,
+		canParticipate,
 		openCompose,
 	} = useFeed();
 
@@ -121,16 +122,18 @@ export function DesktopNav() {
 					</a>
 				</div>
 
-				<button
-					aria-label={t("compose")}
-					className={styles["composePillBtn"]}
-					onClick={() => openCompose({ kind: "new" })}
-					title={t("compose")}
-					type="button"
-				>
-					<EditSquareIcon />
-					<span className={styles["composePillLabel"]}>{t("compose")}</span>
-				</button>
+				{canParticipate(null) ? (
+					<button
+						aria-label={t("compose")}
+						className={styles["composePillBtn"]}
+						onClick={() => openCompose({ kind: "new" })}
+						title={t("compose")}
+						type="button"
+					>
+						<EditSquareIcon />
+						<span className={styles["composePillLabel"]}>{t("compose")}</span>
+					</button>
+				) : null}
 
 				{meActorId ? (
 					<button
@@ -157,8 +160,15 @@ export function DesktopNav() {
 export function EmbeddedNavActions() {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
-	const { embedded, route, go, unreadCount, meActorId, openCompose } =
-		useFeed();
+	const {
+		embedded,
+		route,
+		go,
+		unreadCount,
+		meActorId,
+		canParticipate,
+		openCompose,
+	} = useFeed();
 
 	if (!embedded) return null;
 
@@ -237,15 +247,17 @@ export function EmbeddedNavActions() {
 					<PersonIcon />
 				</button>
 			) : null}
-			<button
-				aria-label={t("compose")}
-				className={styles["embeddedComposeBtn"]}
-				onClick={() => openCompose({ kind: "new" })}
-				title={t("compose")}
-				type="button"
-			>
-				<EditSquareIcon />
-			</button>
+			{canParticipate(null) ? (
+				<button
+					aria-label={t("compose")}
+					className={styles["embeddedComposeBtn"]}
+					onClick={() => openCompose({ kind: "new" })}
+					title={t("compose")}
+					type="button"
+				>
+					<EditSquareIcon />
+				</button>
+			) : null}
 		</div>
 	);
 }
@@ -253,7 +265,8 @@ export function EmbeddedNavActions() {
 export function PhoneBottomBar() {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
-	const { route, go, unreadCount, meActorId, openCompose } = useFeed();
+	const { route, go, unreadCount, meActorId, canParticipate, openCompose } =
+		useFeed();
 
 	return (
 		<nav aria-label={coreT("title")} className={styles["phoneBar"]}>
@@ -271,13 +284,15 @@ export function PhoneBottomBar() {
 			>
 				<SearchIcon />
 			</TipIconButton>
-			<TipIconButton
-				hierarchy="primary"
-				label={t("compose")}
-				onClick={() => openCompose({ kind: "new" })}
-			>
-				<EditSquareIcon />
-			</TipIconButton>
+			{canParticipate(null) ? (
+				<TipIconButton
+					hierarchy="primary"
+					label={t("compose")}
+					onClick={() => openCompose({ kind: "new" })}
+				>
+					<EditSquareIcon />
+				</TipIconButton>
+			) : null}
 			<span className={styles["navIconWrap"]}>
 				<TipIconButton
 					aria-current={route.kind === "notifications" ? "page" : undefined}

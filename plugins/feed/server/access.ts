@@ -1,6 +1,8 @@
 // Server-side workspace ACL checks using Roam's Things.answerOf without waking idle workers.
 import {
 	type CallerKey,
+	forbidden,
+	invalid,
 	isChordError,
 	type PersonId,
 	type SessionId,
@@ -141,6 +143,30 @@ export async function canActorReadWorkspace(
 	return false;
 }
 
+// Roam grants the workspace request tick to people at Participant and above.
+// Check the workspace itself, never a shared Thing or the server's own role.
+export async function requireParticipation(
+	caller: FeedCaller,
+	workspace: WorkspaceId | null,
+	runtime: ServerRuntime,
+	ctx: RoamContext,
+): Promise<void> {
+	if (caller.kind !== "person") return;
+	await runtime.host.root(async (root) => {
+		const things = await root.get(Things, {});
+		const place = workspace || (await things.pi({}, root));
+		const answer = await things.answerOf(
+			{ workspace: place, thing: place, callerKey: personKey(caller.person) },
+			root,
+		);
+		if (!answer?.ticks.includes("request")) {
+			throw forbidden(
+				"Posting and interacting on Feed requires Participant access here.",
+			);
+		}
+	}, ctx);
+}
+
 export async function canPersonReadSession(
 	person: PersonId,
 	session: SessionId,
@@ -238,6 +264,20 @@ export class AccessChecker {
 		this.runtime = runtime;
 		this.ctx = ctx;
 		this.propagateErrors = options?.propagateErrors ?? false;
+	}
+
+	async requireInteraction(workspace: WorkspaceId | null): Promise<void> {
+		if (this.caller.kind === "person") {
+			return requireParticipation(
+				this.caller,
+				workspace,
+				this.runtime,
+				this.ctx,
+			);
+		}
+		if (!(await this.canReadWorkspace(workspace))) {
+			throw invalid("args", "You do not have access to this post");
+		}
 	}
 
 	canReadWorkspace(workspace: WorkspaceId | null): Promise<boolean> {

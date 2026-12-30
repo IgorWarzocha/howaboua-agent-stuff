@@ -80,7 +80,7 @@ function ProfilePosts({ actorId, tab }: { actorId: string; tab: ProfileTab }) {
 export function ProfileView({ actorId }: { readonly actorId: string }) {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
-	const { api, apiHeld, meActorId, directory, go } = useFeed();
+	const { api, apiHeld, canParticipate, meActorId, directory, go } = useFeed();
 	const revision = useFeedRevision();
 	const roamLinks = useLinks();
 	const ring = useRegistry(VoiceRing);
@@ -207,7 +207,7 @@ export function ProfileView({ actorId }: { readonly actorId: string }) {
 										<PhoneIcon size={18} />
 									</TipIconButton>
 								) : null}
-								{isSelf ? (
+								{!canParticipate(null) ? null : isSelf ? (
 									<Button
 										density="compact"
 										hierarchy="secondary"
@@ -235,7 +235,7 @@ export function ProfileView({ actorId }: { readonly actorId: string }) {
 							</div>
 						</div>
 
-						{editing ? (
+						{canParticipate(null) && isSelf && editing ? (
 							<div className={styles["profileEditForm"]}>
 								<Input
 									aria-label={t("handlePlaceholder")}

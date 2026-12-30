@@ -17,7 +17,11 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { FeedApi, FeedInbox, FeedWorkerApi } from "./contract.ts";
 import { feedPlugin } from "./plugin.ts";
 import { CardValidator, FeedActors, FeedBridge } from "./registries.ts";
-import { describeWorkspaceName, workspaceOfSession } from "./server/access.ts";
+import {
+	describeWorkspaceName,
+	requireParticipation,
+	workspaceOfSession,
+} from "./server/access.ts";
 import { serveFeedKind } from "./server/kind.ts";
 import { toHandle } from "./server/parse.ts";
 import {
@@ -104,6 +108,7 @@ export default defineFacet((host, self) => {
 		FeedApi,
 		(_params, _principal, { person, name }, object) => {
 			object.get(FeedServiceHost, {});
+			const runtime = object.registry(ServerRuntime);
 			const caller = { kind: "person" as const, person, name };
 			const viewerId = personActorId(person);
 			const revW = object.writable(service?.getRevision() ?? 0);
@@ -158,8 +163,10 @@ export default defineFacet((host, self) => {
 					requireService().mentionTarget(caller, viewerId, args, ctx),
 				profile: async ({ actorId }, ctx) =>
 					requireService().profile(caller, viewerId, actorId, ctx),
-				updateProfile: async (args, ctx) =>
-					requireService().updateProfile(person, name, args, ctx),
+				updateProfile: async (args, ctx) => {
+					await requireParticipation(caller, null, runtime.value, ctx);
+					return requireService().updateProfile(person, name, args, ctx);
+				},
 				compose: async (input, ctx) => {
 					const me = await actor(ctx);
 					return requireService().compose(caller, me, input, {}, ctx);
@@ -198,12 +205,26 @@ export default defineFacet((host, self) => {
 				mutes: async (_args, ctx) => requireService().mutes(viewerId, ctx),
 				votePoll: async ({ postId, optionIds }, ctx) =>
 					requireService().votePoll(caller, viewerId, postId, optionIds, ctx),
-				uploadMedia: async (input, ctx) =>
-					requireService().uploadMedia(viewerId, input, ctx),
+				uploadMedia: async ({ workspace, ...input }, ctx) => {
+					await requireParticipation(
+						caller,
+						workspace ?? null,
+						runtime.value,
+						ctx,
+					);
+					return requireService().uploadMedia(viewerId, input, ctx);
+				},
 				getMedia: async ({ id }, ctx) =>
 					requireService().getMedia(caller, viewerId, id, ctx),
-				unfurl: async ({ url }, ctx) =>
-					requireService().unfurl(viewerId, url, ctx),
+				unfurl: async ({ url, workspace }, ctx) => {
+					await requireParticipation(
+						caller,
+						workspace ?? null,
+						runtime.value,
+						ctx,
+					);
+					return requireService().unfurl(viewerId, url, ctx);
+				},
 				schedulePost: async (args, ctx) => {
 					const me = await actor(ctx);
 					return requireService().schedulePost(caller, me, args, ctx);

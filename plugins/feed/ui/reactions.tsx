@@ -22,9 +22,11 @@ const REACTION_PALETTE = [
 ] as const;
 
 export function useReactionControls({
+	canParticipate,
 	postId,
 	reactions: initialReactions,
 }: {
+	readonly canParticipate: boolean;
 	readonly postId: string;
 	readonly reactions: readonly ReactionSummary[];
 }) {
@@ -70,16 +72,20 @@ export function useReactionControls({
 					postId={postId}
 					emoji={heart.emoji}
 					aria-pressed={heartMine}
-					aria-label={t("like") + " " + formatCount(heart.count)}
+					aria-label={
+						(canParticipate ? t("like") : heart.emoji) +
+						" " +
+						formatCount(heart.count)
+					}
 					className={styles["heartReaction"]}
-					onClick={() => void toggle(heart.emoji)}
+					onClick={canParticipate ? () => void toggle(heart.emoji) : undefined}
 				>
 					{heartMine ? <HeartFilledIcon size={17} /> : <HeartIcon size={17} />}
 					<span className={styles["actionCount"]}>
 						{formatCount(heart.count)}
 					</span>
 				</ReactionButton>
-			) : (
+			) : canParticipate ? (
 				<TipIconButton
 					aria-pressed={false}
 					label={t("like")}
@@ -87,8 +93,8 @@ export function useReactionControls({
 				>
 					<HeartIcon size={17} />
 				</TipIconButton>
-			),
-		pickerButton: (
+			) : null,
+		pickerButton: canParticipate ? (
 			<Popover.Root onOpenChange={setPickerOpen} open={pickerOpen}>
 				<Popover.Trigger
 					aria-label={t("react")}
@@ -121,7 +127,7 @@ export function useReactionControls({
 					</Popover.Positioner>
 				</Popover.Portal>
 			</Popover.Root>
-		),
+		) : null,
 		pills:
 			otherReactions.length > 0 ? (
 				<div className={styles["reactionPills"]}>
@@ -133,7 +139,7 @@ export function useReactionControls({
 							className={styles["reactionPill"]}
 							data-active={r.mine || undefined}
 							key={r.emoji}
-							onClick={() => void toggle(r.emoji)}
+							onClick={canParticipate ? () => void toggle(r.emoji) : undefined}
 							type="button"
 						>
 							<span>{r.emoji}</span>

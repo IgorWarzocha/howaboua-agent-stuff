@@ -25,8 +25,10 @@ import type { RoamContext } from "../plugin.ts";
 import {
 	AccessChecker,
 	canActorReadWorkspace,
+	requireParticipation,
 	type FeedCaller,
 } from "./access.ts";
+import { requirePublishAccess } from "./publishing-access.ts";
 import { allKnownActors, createNotification } from "./actors.ts";
 import { resolvePostMentions } from "./post-mentions.ts";
 import {
@@ -60,6 +62,7 @@ export async function composePost(
 	const access = new AccessChecker(caller, env.runtime(), ctx, {
 		propagateErrors: true,
 	});
+	await requirePublishAccess(env, caller, input, ctx);
 	const readAccess = new AccessChecker(caller, env.runtime(), ctx);
 	if (input.workspace) {
 		if (!(await access.canReadWorkspace(input.workspace))) {
@@ -346,10 +349,7 @@ export async function editPost(
 	if (caller.kind !== "server" && existing.authorId !== author.id) {
 		throw invalid("args", "You can only edit your own posts");
 	}
-	if (!(await access.canReadWorkspace(optWs(existing.workspace)))) {
-		throw invalid("args", "You do not have access to this post");
-	}
-
+	await access.requireInteraction(optWs(existing.workspace));
 	const text = trimPostText(rawText);
 	const hasMedia = safeJson<MediaRef[]>(existing.mediaJson, []).length > 0;
 	const hasCard = Boolean(existing.cardJson);
@@ -515,9 +515,7 @@ export async function toggleRepost(
 	const result = await env.tx(async (tx) => {
 		const target = await tx.get(env.tables.posts, { id: postId });
 		if (!target || target.deleted) throw invalid("args", "Post not found");
-		if (!(await access.canReadWorkspace(optWs(target.workspace)))) {
-			throw invalid("args", "You do not have access to this post");
-		}
+		await access.requireInteraction(optWs(target.workspace));
 		const { count, active } = await tallyReposts(env, tx, postId, author.id);
 		let reposted: boolean;
 		if (active) {
@@ -586,6 +584,12 @@ export async function deletePost(
 		if (caller.kind !== "server" && post.authorId !== actorId) {
 			throw invalid("args", "You can only delete your own posts");
 		}
+		await requireParticipation(
+			caller,
+			optWs(post.workspace),
+			env.runtime(),
+			ctx,
+		);
 		tx.update(env.tables.posts, { id: postId }, { deleted: true });
 	}, ctx);
 	env.bumpRevision();
@@ -608,9 +612,7 @@ export async function toggleReact(
 		async (tx) => {
 			const target = await tx.get(env.tables.posts, { id: postId });
 			if (!target) throw invalid("args", "Post not found");
-			if (!(await access.canReadWorkspace(optWs(target.workspace)))) {
-				throw invalid("args", "You do not have access to this post");
-			}
+			await access.requireInteraction(optWs(target.workspace));
 			const existing = await tx.get(env.tables.reactions, { key });
 			let added = false;
 			if (existing) {
@@ -691,6 +693,7 @@ export async function toggleFollow(
 	target: string,
 	ctx: RoamContext,
 ) {
+	await requireParticipation(caller, null, env.runtime(), ctx);
 	const actors = await allKnownActors(env, follower.id, ctx, false, caller);
 	const handle = target.startsWith("@")
 		? target.slice(1).toLowerCase()
@@ -790,9 +793,7 @@ export async function votePoll(
 	const result = await env.tx(async (tx) => {
 		const post = await tx.get(env.tables.posts, { id: postId });
 		if (!post || !post.pollJson) throw invalid("args", "Poll not found");
-		if (!(await access.canReadWorkspace(optWs(post.workspace)))) {
-			throw invalid("args", "You do not have access to this post");
-		}
+		await access.requireInteraction(optWs(post.workspace));
 		const poll = safeJson<PollSpec | null>(post.pollJson, null);
 		if (!poll) throw invalid("args", "Invalid poll");
 		if (poll.expiresAt !== undefined && Date.now() >= poll.expiresAt) {

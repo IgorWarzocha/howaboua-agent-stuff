@@ -1,4 +1,5 @@
 import {
+	type CallerKey,
 	type Context,
 	type Ctx,
 	reportError,
@@ -9,20 +10,25 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { Gives } from "@earendil-works/pi-roam/v1/server";
 import type { DiscoveredSnapshot } from "./roam-source.ts";
 
 type Stop = () => Promise<void>;
 export type ViewerContext = Context & Pick<Ctx, "get">;
 export interface DocumentWatches {
+	beforeGrants(workspace: WorkspaceId): Promise<void>;
 	beforeChildren(workspace: WorkspaceId): Promise<void>;
 	beforeRead(workspace: WorkspaceId, thing?: ThingId): Promise<void>;
-	retain(snapshot: Pick<DiscoveredSnapshot, "workspaces" | "notes">): void;
+	retain(
+		snapshot: Pick<DiscoveredSnapshot, "workspaces" | "notes" | "grantPlaces">,
+	): void;
 }
 
 // Discovery supplies only workspaces and documents the viewer may read. Attach
 // before reading so an edit during the initial scan cannot slip past the index.
 export async function followDocuments(
 	ctx: ViewerContext,
+	callerKey: CallerKey,
 	changed: () => void,
 	attach: (watches: DocumentWatches) => () => void,
 ) {
@@ -124,6 +130,25 @@ export async function followDocuments(
 		await entry;
 	};
 	const detach = attach({
+		beforeGrants(workspace) {
+			return ensure("grants/" + workspace, async () => {
+				const ref = await ctx.get(Gives, { workspace, callerKey });
+				try {
+					const watch = await ref.answers.watch(ctx);
+					watch.start(schedule);
+					return async () => {
+						try {
+							await watch.stop();
+						} finally {
+							ref.release();
+						}
+					};
+				} catch (error) {
+					ref.release();
+					throw error;
+				}
+			});
+		},
 		beforeChildren(workspace) {
 			return ensure("children/" + workspace, () => openChildren(workspace));
 		},
@@ -132,10 +157,14 @@ export async function followDocuments(
 				open(workspace, thing),
 			);
 		},
-		retain({ workspaces, notes }) {
-			const keep = new Set<string>(workspaces.map((ws) => ws.workspaceId));
-			for (const ws of workspaces)
+		retain({ workspaces, notes, grantPlaces }) {
+			const keep = new Set<string>();
+			for (const workspace of grantPlaces) keep.add("grants/" + workspace);
+			for (const ws of workspaces) {
+				if (ws.sharedDocs) continue;
+				keep.add(ws.workspaceId);
 				if (!ws.leaf) keep.add("children/" + ws.workspaceId);
+			}
 			for (const note of notes) keep.add(note.workspaceId + "/" + note.thingId);
 			for (const key of entries.keys()) if (!keep.has(key)) void remove(key);
 		},

@@ -396,15 +396,16 @@ export const ScheduledPost = obj({
 });
 export type ScheduledPost = Static<typeof ScheduledPost>;
 
-export const UploadMediaInput = obj({
+const uploadFields = {
 	mime: str({ min: 1, max: 128 }),
 	alt: opt(str({ max: 1_000 })),
 	dataBase64: str({ min: 1 }),
-});
+};
+export const UploadMediaInput = obj(uploadFields);
 export type UploadMediaInput = Static<typeof UploadMediaInput>;
 
 export const FeedApi = feedPlugin.remote("api", {
-	version: 7,
+	version: 8,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId, name: str() }),
@@ -556,10 +557,16 @@ export const FeedApi = feedPlugin.remote("api", {
 				mine: arr(str()),
 			}),
 		),
-		uploadMedia: method(UploadMediaInput, MediaRef),
+		uploadMedia: method(
+			obj({ ...uploadFields, workspace: opt(nullable(WorkspaceId)) }),
+			MediaRef,
+		),
 		getMedia: method(obj({ id: str({ min: 1, max: 128 }) }), bytes()),
 		unfurl: method(
-			obj({ url: str({ min: 1, max: 2_000 }) }),
+			obj({
+				workspace: opt(nullable(WorkspaceId)),
+				url: str({ min: 1, max: 2_000 }),
+			}),
 			nullable(LinkAttachment),
 		),
 		schedulePost: method(

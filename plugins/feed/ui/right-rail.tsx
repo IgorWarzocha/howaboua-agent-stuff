@@ -16,6 +16,7 @@ export function RightRail() {
 	const {
 		api,
 		apiHeld,
+		canParticipate,
 		meActorId,
 		directory,
 		go,
@@ -130,7 +131,7 @@ export function RightRail() {
 					</section>
 				) : null}
 
-				{suggestions.length > 0 ? (
+				{canParticipate(null) && suggestions.length > 0 ? (
 					<section className={styles["railCard"]}>
 						<h2 className={styles["railCardTitle"]}>{t("whoToFollow")}</h2>
 						<div className={styles["awakeList"]}>

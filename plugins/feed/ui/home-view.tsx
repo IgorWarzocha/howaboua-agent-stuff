@@ -60,7 +60,7 @@ export function HomeView({
 }) {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
-	const { api, apiHeld, feedVersion } = useFeed();
+	const { api, apiHeld, canParticipate, feedVersion } = useFeed();
 	const liveRevision = useFeedRevision();
 	const {
 		overlap: loadOverlap,
@@ -287,7 +287,7 @@ export function HomeView({
 				)}
 			</header>
 
-			{showComposer && !tagFilter ? (
+			{canParticipate(workspaceFilter) && showComposer && !tagFilter ? (
 				<div className={styles["composerWrap"]}>
 					<Composer
 						onPosted={handlePosted}

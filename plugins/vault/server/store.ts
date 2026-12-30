@@ -5,6 +5,7 @@ import {
 	int,
 	invalid,
 	type Static,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type {
@@ -278,6 +279,7 @@ interface CallerSnapshot {
 	readonly fetchedAt: number;
 	readonly revision: number;
 	readonly piId: string;
+	readonly grantPlaces: ReadonlySet<WorkspaceId>;
 	workspaces: DiscoveredWorkspace[];
 	workspaceMap: Map<string, DiscoveredWorkspace>;
 	spaceNames: Map<string, string>;
@@ -435,6 +437,7 @@ export function serveVaultService(
 				fetchedAt: Date.now(),
 				revision,
 				piId: discovered.piId,
+				grantPlaces: discovered.grantPlaces,
 				workspaces: discovered.workspaces,
 				workspaceMap: discovered.workspaceMap,
 				spaceNames,
@@ -463,7 +466,20 @@ export function serveVaultService(
 				!forceRefresh &&
 				cached &&
 				cached.revision === revision &&
-				now - cached.fetchedAt < SNAPSHOT_TTL_MS
+				now - cached.fetchedAt < SNAPSHOT_TTL_MS &&
+				(
+					await Promise.all(
+						cached.workspaces.flatMap(
+							(ws) =>
+								ws.sharedDocs?.map((doc) =>
+									access.canReadThing(ws.workspaceId, doc.thing),
+								) ??
+								(caller.kind === "person" && ws.space
+									? [access.canReadSpace(ws.space)]
+									: []),
+						),
+					)
+				).every(Boolean)
 			) {
 				return cached;
 			}
@@ -629,7 +645,7 @@ export function serveVaultService(
 					loading.delete(key);
 					notify();
 				};
-				return followDocuments(ctx, invalidate, (viewer) => {
+				return followDocuments(ctx, key, invalidate, (viewer) => {
 					const active = viewers.get(key) ?? new Set<DocumentWatches>();
 					active.add(viewer);
 					viewers.set(key, active);

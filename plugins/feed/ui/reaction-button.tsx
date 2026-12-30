@@ -83,7 +83,8 @@ export function ReactionButton({
 						onPointerCancel={cancel}
 						onPointerLeave={cancel}
 						onContextMenu={(event) => event.preventDefault()}
-						onClick={onClick}
+						aria-pressed={onClick ? props["aria-pressed"] : undefined}
+						onClick={onClick ?? (() => setOpen(true))}
 						onClickCapture={(event) => {
 							if (held.current && event.detail !== 0) {
 								event.stopPropagation();

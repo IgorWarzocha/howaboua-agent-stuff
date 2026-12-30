@@ -22,11 +22,13 @@ function formatRemaining(ms: number): string {
 }
 
 export function PollView({
+	canParticipate,
 	postId,
 	poll,
 	counts: initialCounts,
 	mine: initialMine,
 }: {
+	readonly canParticipate: boolean;
 	readonly postId: string;
 	readonly poll: PollSpec;
 	readonly counts?: Readonly<Record<string, number>>;
@@ -74,7 +76,7 @@ export function PollView({
 			: 0;
 
 	const vote = async (optionId: string) => {
-		if (ended) return;
+		if (!canParticipate || ended) return;
 		const nextOptions = poll.multi
 			? mine.includes(optionId)
 				? mine.filter((id) => id !== optionId)
@@ -115,7 +117,7 @@ export function PollView({
 							data-ended={ended || undefined}
 							data-selected={selected || undefined}
 							data-winner={winner || undefined}
-							disabled={action.pending || ended}
+							disabled={!canParticipate || action.pending || ended}
 							key={option.id}
 							onClick={() => void vote(option.id)}
 							type="button"

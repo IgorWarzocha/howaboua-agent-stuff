@@ -107,6 +107,7 @@ export function PostCard({
 	const {
 		api,
 		apiHeld,
+		canParticipate,
 		meActorId,
 		openPost,
 		openProfile,
@@ -198,7 +199,9 @@ export function PostCard({
 	const repostCount = currentRepost?.count ?? post.repostCount;
 	const deleted = deletedId === post.id || post.deleted;
 
+	const canInteract = canParticipate(displayWorkspace);
 	const reaction = useReactionControls({
+		canParticipate: canInteract,
 		postId: targetId,
 		reactions: post.reactions,
 	});
@@ -206,7 +209,9 @@ export function PostCard({
 	const isHero = variant === "hero";
 	const isOwnWrapper = meActorId === activePost.author.id;
 	const isOwnAuthor = meActorId === displayAuthor.id;
-	const canEdit = isOwnWrapper && !isRepostBanner;
+	const canDelete = isOwnWrapper && canParticipate(activePost.workspace);
+	const canEdit = canDelete && !isRepostBanner;
+	const showEditor = editing && canEdit;
 	const kindLabel = actorKindLabel(displayAuthor.kind);
 
 	const toggleBookmark = async () => {
@@ -337,7 +342,7 @@ export function PostCard({
 								{t("muteTag", tag)}
 							</Menu.Item>
 						))}
-						{isOwnWrapper ? (
+						{canDelete ? (
 							<>
 								<Menu.Separator />
 								{canEdit ? (
@@ -371,6 +376,7 @@ export function PostCard({
 
 			{displayPoll ? (
 				<PollView
+					canParticipate={canInteract}
 					{...(post.pollCounts ? { counts: post.pollCounts } : {})}
 					{...(post.myPollVotes ? { mine: post.myPollVotes } : {})}
 					poll={displayPoll}
@@ -378,7 +384,13 @@ export function PostCard({
 				/>
 			) : null}
 
-			{displayCard ? <CardEmbed card={displayCard} postId={targetId} /> : null}
+			{displayCard ? (
+				<CardEmbed
+					canParticipate={canInteract}
+					card={displayCard}
+					postId={targetId}
+				/>
+			) : null}
 
 			{post.quotedPost ? <QuotedEmbed summary={post.quotedPost} /> : null}
 
@@ -394,12 +406,18 @@ export function PostCard({
 		<footer className={styles["actionBar"]} data-hero={isHero || undefined}>
 			<div className={styles["actionPrimary"]}>
 				<span className={styles["actionGroup"]}>
-					<TipIconButton
-						label={coreT("reply")}
-						onClick={() => openCompose({ kind: "reply", post: composeTarget })}
-					>
+					{canInteract ? (
+						<TipIconButton
+							label={coreT("reply")}
+							onClick={() =>
+								openCompose({ kind: "reply", post: composeTarget })
+							}
+						>
+							<ReplyIcon />
+						</TipIconButton>
+					) : post.replyCount > 0 ? (
 						<ReplyIcon />
-					</TipIconButton>
+					) : null}
 					{post.replyCount > 0 ? (
 						<span className={styles["actionCount"]}>
 							{formatCount(post.replyCount)}
@@ -408,41 +426,50 @@ export function PostCard({
 				</span>
 
 				<span className={styles["actionGroup"]}>
-					<Popover.Root onOpenChange={setRepostMenuOpen} open={repostMenuOpen}>
-						<Popover.Trigger
-							aria-label={coreT("repost")}
-							className={`${styles["bareIconTrigger"]} ${reposted ? styles["actionReposted"] : ""}`}
-							title={coreT("repost")}
+					{canInteract ? (
+						<Popover.Root
+							onOpenChange={setRepostMenuOpen}
+							open={repostMenuOpen}
 						>
-							<RepostIcon size={17} />
-						</Popover.Trigger>
-						<Popover.Portal>
-							<Popover.Positioner side="top" sideOffset={6}>
-								<Popover.Popup className={styles["miniMenu"]}>
-									<button
-										className={styles["miniMenuItem"]}
-										disabled={repostAction.pending}
-										onClick={() => void toggleRepost()}
-										type="button"
-									>
-										<RepostIcon size={16} />
-										<span>{reposted ? t("undoRepost") : coreT("repost")}</span>
-									</button>
-									<button
-										className={styles["miniMenuItem"]}
-										onClick={() => {
-											setRepostMenuOpen(false);
-											openCompose({ kind: "quote", post: composeTarget });
-										}}
-										type="button"
-									>
-										<QuoteIcon size={16} />
-										<span>{coreT("quote")}</span>
-									</button>
-								</Popover.Popup>
-							</Popover.Positioner>
-						</Popover.Portal>
-					</Popover.Root>
+							<Popover.Trigger
+								aria-label={coreT("repost")}
+								className={`${styles["bareIconTrigger"]} ${reposted ? styles["actionReposted"] : ""}`}
+								title={coreT("repost")}
+							>
+								<RepostIcon size={17} />
+							</Popover.Trigger>
+							<Popover.Portal>
+								<Popover.Positioner side="top" sideOffset={6}>
+									<Popover.Popup className={styles["miniMenu"]}>
+										<button
+											className={styles["miniMenuItem"]}
+											disabled={repostAction.pending}
+											onClick={() => void toggleRepost()}
+											type="button"
+										>
+											<RepostIcon size={16} />
+											<span>
+												{reposted ? t("undoRepost") : coreT("repost")}
+											</span>
+										</button>
+										<button
+											className={styles["miniMenuItem"]}
+											onClick={() => {
+												setRepostMenuOpen(false);
+												openCompose({ kind: "quote", post: composeTarget });
+											}}
+											type="button"
+										>
+											<QuoteIcon size={16} />
+											<span>{coreT("quote")}</span>
+										</button>
+									</Popover.Popup>
+								</Popover.Positioner>
+							</Popover.Portal>
+						</Popover.Root>
+					) : repostCount + post.quoteCount > 0 ? (
+						<RepostIcon size={17} />
+					) : null}
 					{repostCount + post.quoteCount > 0 ? (
 						<span className={styles["actionCount"]}>
 							{formatCount(repostCount + post.quoteCount)}
@@ -535,7 +562,7 @@ export function PostCard({
 						<div className={styles["headerEnd"]}>{moreMenu}</div>
 					</header>
 
-					{editing ? (
+					{showEditor ? (
 						<div className={styles["interactiveLayer"]}>
 							<PostEditor
 								onCancel={() => setEditing(false)}
@@ -595,7 +622,7 @@ export function PostCard({
 			data-connected={connectBelow ? "true" : undefined}
 			data-variant={variant}
 		>
-			{!editing ? (
+			{!showEditor ? (
 				<button
 					aria-label={t("openThread")}
 					className={styles["postOverlayBtn"]}
@@ -679,7 +706,7 @@ export function PostCard({
 						<div className={styles["headerEnd"]}>{moreMenu}</div>
 					</header>
 
-					{editing ? (
+					{showEditor ? (
 						<div className={styles["interactiveLayer"]}>
 							<PostEditor
 								onCancel={() => setEditing(false)}

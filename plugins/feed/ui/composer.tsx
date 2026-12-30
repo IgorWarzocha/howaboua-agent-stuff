@@ -105,8 +105,15 @@ export function Composer({
 }) {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
-	const { api, apiHeld, directory, meActorId, personName, notifyChanged } =
-		useFeed();
+	const {
+		api,
+		apiHeld,
+		canParticipate,
+		directory,
+		meActorId,
+		personName,
+		notifyChanged,
+	} = useFeed();
 	const submitAction = useAction(apiHeld);
 	const uploadAction = useAction(apiHeld);
 	const { overlap: runUnfurl } = useAction(apiHeld);
@@ -129,7 +136,10 @@ export function Composer({
 	const [scheduledFor, setScheduledFor] = useState<EpochMs | null>(null);
 	const [scheduleOpen, setScheduleOpen] = useState(false);
 
-	const [scopeGlobal, setScopeGlobal] = useState(workspace === null);
+	const [shareGlobally, setShareGlobally] = useState(false);
+	const canShareGlobally =
+		workspace !== null && !replyTo && canParticipate(null);
+	const scopeGlobal = canShareGlobally && shareGlobally;
 	const [caret, setCaret] = useState(0);
 	const [mentionIndex, setMentionIndex] = useState(0);
 	const [dismissedMentionAt, setDismissedMentionAt] = useState<number | null>(
@@ -385,7 +395,12 @@ export function Composer({
 				const res = await uploadAction.overlap(async (ctx) => {
 					const dataBase64 = await readFileAsBase64(file);
 					const ref = await api.uploadMedia(
-						{ mime: file.type || "image/png", alt: "", dataBase64 },
+						{
+							workspace: effectiveWorkspace,
+							mime: file.type || "image/png",
+							alt: "",
+							dataBase64,
+						},
 						ctx,
 					);
 					return { ref, previewUrl: URL.createObjectURL(file) };
@@ -508,21 +523,28 @@ export function Composer({
 		const seq = ++unfurlSeq.current;
 		const timer = window.setTimeout(() => {
 			setUnfurlingUrl(detectedUrl);
-			void runUnfurl((ctx) => api.unfurl({ url: detectedUrl }, ctx)).then(
-				(res) => {
-					if (unfurlSeq.current !== seq) return;
-					setUnfurlingUrl(null);
-					if (res.kind === "done" && res.value?.preview) {
-						setLinkPreview({
-							sourceUrl: detectedUrl,
-							attachment: res.value,
-						});
-					}
-				},
-			);
+			void runUnfurl((ctx) =>
+				api.unfurl({ workspace: effectiveWorkspace, url: detectedUrl }, ctx),
+			).then((res) => {
+				if (unfurlSeq.current !== seq) return;
+				setUnfurlingUrl(null);
+				if (res.kind === "done" && res.value?.preview) {
+					setLinkPreview({
+						sourceUrl: detectedUrl,
+						attachment: res.value,
+					});
+				}
+			});
 		}, 350);
 		return () => window.clearTimeout(timer);
-	}, [api, detectedUrl, dismissedUrls, linkPreview?.sourceUrl, runUnfurl]);
+	}, [
+		api,
+		effectiveWorkspace,
+		detectedUrl,
+		dismissedUrls,
+		linkPreview?.sourceUrl,
+		runUnfurl,
+	]);
 
 	const canSubmit =
 		!dictating &&
@@ -547,7 +569,7 @@ export function Composer({
 		const skipUnfurl = Boolean(detectedUrl && dismissedUrls.has(detectedUrl));
 		const composePayload = {
 			text: trimmedText,
-			workspace: scopeGlobal ? null : workspace,
+			workspace: effectiveWorkspace,
 			...(replyTo ? { replyTo: replyTo.id } : {}),
 			...(quoteOf ? { quoteOf: quoteOf.id } : {}),
 			...(media.length > 0 ? { media: media.map((m) => m.ref) } : {}),
@@ -1043,10 +1065,10 @@ export function Composer({
 							>
 								<CalendarMonthIcon />
 							</TipIconButton>
-							{workspace ? (
+							{canShareGlobally ? (
 								<button
 									className={styles["scopePill"]}
-									onClick={() => setScopeGlobal((v) => !v)}
+									onClick={() => setShareGlobally((v) => !v)}
 									type="button"
 								>
 									<PublicIcon />
