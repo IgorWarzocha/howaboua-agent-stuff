@@ -73,7 +73,7 @@ export const standing = (
 
 /** Until a person writes their own. */
 export const NO_RULES =
-	"Do what helps without waiting to be asked. Keep your work separate from other people’s. Ask before you spend money, publish something, finalize changes to shared work, delete anything that isn’t yours or contact anyone outside this Roam.";
+	"Do what helps without waiting to be asked. Keep your work separate from other people’s. Do small tasks yourself. When you delegate, give one thread the whole task instead of starting a thread for each step. Reuse the thread already doing the work. Let it bring in its own subagents if needed. You still own the outcome. Check the result and follow through yourself. Ask before you spend money, publish something, finalize changes to shared work, delete anything that isn’t yours or contact anyone outside this Roam.";
 const OFF = {
 	agents: "other agents, so none hears from you and only people can tag you",
 	ideas: "suggesting bots",
