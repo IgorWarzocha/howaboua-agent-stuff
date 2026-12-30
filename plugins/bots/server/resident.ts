@@ -20,10 +20,7 @@ import {
 	DocumentId,
 	DocumentKind,
 } from "@earendil-works/pi-roam/v1/markdown-documents";
-import {
-	SessionControl,
-	SessionWorkspace,
-} from "@earendil-works/pi-roam/v1/sessions";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	About,
 	BotKind,
@@ -35,7 +32,7 @@ import {
 	REST,
 	Rest,
 	Rules,
-	Welcome,
+	ChatWorker,
 } from "../contract.ts";
 import { placeOf } from "../place.ts";
 import { botsPlugin, type RoamFacetHost } from "../plugin.ts";
@@ -244,14 +241,11 @@ export function serveResidents(
 					ctx,
 				);
 			const session = workspace as unknown as SessionId;
-			const control = await ctx.get(SessionControl, { session });
-			await control.send(
+			const worker = await ctx.get(ChatWorker, { session });
+			await worker.welcome(
 				{
 					text: hello(input.handle, input.idea),
-					author: { kind: "plugin", plugin: botsPlugin.name, name: "Bots" },
-					entry: { kind: Welcome.kind, data: {} },
 					requestId: `${botsPlugin.id("hello")}:${thing}`,
-					whenBusy: "followUp",
 				},
 				ctx,
 			);

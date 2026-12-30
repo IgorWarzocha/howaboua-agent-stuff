@@ -70,11 +70,11 @@ export function deliver(
 		if (!item.toBot) {
 			const { wake } = item;
 			const there = await root.get(ChatWorker, { session: target });
-			await there.post(
+			const arrived = await there.post(
 				{ bot, name: botName, text, request: requestId, wake },
 				root,
 			);
-			return "arrived";
+			return arrived ? "arrived" : "busy";
 		}
 		const home = await root.get(ChatWorker, { session: target });
 		const start = async (from: string, said: string, entry: Entry) => {

@@ -1,19 +1,14 @@
 import { reportError, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { author } from "../author.ts";
 import { type Outcome, type Routine, Runner } from "../contract.ts";
 import type { FeedBridgeService } from "../shared/roam-feed-actors/bridge.ts";
 import type { RoamContext } from "../plugin.ts";
-import { failed } from "../tool-copy.ts";
 
 const MAX_REPORTS = 3;
 
-/** Alert the owning agent once per failure streak, even for a one-shot. */
 export function runRoutine(
 	routine: Routine,
 	slot: string,
-	failures: number,
 	runtime: ServerRuntime,
 	ctx: RoamContext,
 	getFeedBridge?: () => FeedBridgeService | undefined,
@@ -31,7 +26,7 @@ export function runRoutine(
 		if (state.archived)
 			return { ending: "quiet", text: "Skipped: the session is archived" };
 		const request = `routine:${routine.id}:${slot}`;
-		const { outcome, runner } = await attempt(routine, request, root, event);
+		const outcome = await attempt(routine, request, root, event);
 		const explicitFeed =
 			outcome.feedText !== undefined || outcome.feedCard !== undefined;
 		const shouldPublishFeed =
@@ -106,32 +101,6 @@ export function runRoutine(
 				}
 			}
 		}
-		if (outcome.ending === "failed" && failures === 0) {
-			try {
-				const text = failed(name, outcome.text);
-				const requestId = request + ":failed";
-				// A failed connection goes straight to the fallback, without waiting for the same worker again.
-				if (
-					await runner
-						?.steerAlert({ name, text, request: requestId }, root)
-						.catch(() => false)
-				)
-					return outcome;
-				const control = await root.get(SessionControl, { session });
-				await control.send(
-					{
-						text,
-						author: author(name),
-						requestId,
-						whenBusy: "followUp",
-					},
-					root,
-				);
-			} catch (error) {
-				root.abortSignal?.throwIfAborted();
-				reportError(`routines: failure alert failed for ${name}`, error, root);
-			}
-		}
 		return outcome;
 	}, ctx);
 }
@@ -145,7 +114,7 @@ async function attempt(
 	const { conversation, inChat, memory, name, prompt, script, tool } = routine;
 	try {
 		const runner = await root.get(Runner, { session });
-		const outcome = await runner.run(
+		return await runner.run(
 			{
 				name,
 				script,
@@ -163,13 +132,12 @@ async function attempt(
 			},
 			root,
 		);
-		return { outcome, runner };
 	} catch (error) {
 		root.abortSignal?.throwIfAborted();
 		const outcome: Outcome = {
 			ending: "failed",
 			text: error instanceof Error ? error.message : String(error),
 		};
-		return { outcome };
+		return outcome;
 	}
 }

@@ -6,13 +6,8 @@ import {
 	inputDraft,
 } from "@earendil-works/pi-roam/v1/harness";
 import type { Conversation } from "@earendil-works/pi-roam/v1/worker";
-import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import {
-	answersElsewhere,
-	type ChatAgentLike,
-	type ChatLine,
-	type PageParser,
-} from "./pages.ts";
+import { tryHome } from "../roam-home/worker.ts";
+import type { ChatAgentLike } from "./pages.ts";
 
 export type WrittenEntry = Extract<
 	Parameters<Conversation["admit"]>[1],
@@ -31,45 +26,23 @@ export const writeOnce = (
 		await conversation.admit(tx, { type: "write", requestId, entry });
 	}, context);
 
-/** Submits a wake input into a chat, choosing `followUp` when the agent is answering elsewhere. */
-export async function submitWake<
-	TLine extends ChatLine,
-	TSpoken extends { readonly entry: number },
->(options: {
+/** The sender retains the post in its outbox while another chat owns the answer. */
+export function submitWake(options: {
 	readonly conversation: Conversation;
-	readonly open: OpenHarness;
 	readonly agent: ChatAgentLike | undefined;
-	readonly parser: Pick<PageParser<TLine, TSpoken>, "spoken">;
 	readonly author: InputAuthor;
 	readonly text: string;
 	readonly entry: DrawnEntry;
 	readonly requestId: string;
 	readonly context: Context;
 }) {
-	const {
+	const { conversation, agent, author, text, entry, requestId, context } =
+		options;
+	return tryHome(
 		conversation,
-		open,
-		agent,
-		parser,
-		author,
-		text,
-		entry,
-		requestId,
+		{ ...inputDraft(author, text, [], entry), requestId },
 		context,
-	} = options;
-	const whenBusy = (await answersElsewhere(
-		conversation,
-		undefined,
-		agent,
-		parser,
-		context,
-	))
-		? "followUp"
-		: "steer";
-	await open.submit(
-		undefined,
-		{ text, author, entry, requestId, whenBusy },
-		context,
+		agent?.outside,
 	);
 }
 

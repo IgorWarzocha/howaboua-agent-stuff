@@ -14,6 +14,7 @@ import {
 import {
 	conversationId,
 	conversationKey,
+	inputDraft,
 	type ModelChoice,
 } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -60,9 +61,11 @@ import { folderUse } from "./bot/folder.ts";
 import { jobsTool, keepsGoing } from "./bot/jobs.ts";
 import { quietTurns } from "./bot/quiet.ts";
 import { resting } from "./bot/rest.ts";
+import { submitHome } from "./shared/roam-home/worker.ts";
 import { persistentWaits } from "./shared/roam-waits/worker.ts";
 import { skillsSection } from "./shared/roam-resident/skills.ts";
 import { botTools, directBotTools, suggestTool } from "./bot/tools.ts";
+import { threadLaunches } from "./bot/threads.ts";
 import { startTurn, tell } from "./bot/turn.ts";
 import { listen } from "./chat/listen.ts";
 import { page } from "./chat/pages.ts";
@@ -74,6 +77,7 @@ import {
 	BotRulesKind,
 	ChatWorker,
 	type Rest,
+	Welcome,
 } from "./contract.ts";
 import { hubIn, turnHub } from "./hub.ts";
 import { botsPlugin, type RoamContext } from "./plugin.ts";
@@ -136,6 +140,7 @@ export default defineFacet((host, self) => {
 			],
 			hooks: [
 				answers(conversation, turnHub, failed),
+				threadLaunches((id) => id === main && !!home),
 				quiet.hooks((id) => id === main),
 				rests.hooks,
 				keepsGoing(
@@ -295,10 +300,19 @@ export default defineFacet((host, self) => {
 				async turn(turn, ctx) {
 					return startTurn((await chat(ctx)).own, turn, ctx);
 				},
-				async post(said, ctx) {
-					const { own, open } = await chat(ctx);
-					await post(said, own, open, agent(), ctx);
+				async welcome({ text, requestId }, ctx) {
+					const { own } = await chat(ctx);
+					const draft = inputDraft(
+						{ kind: "plugin", plugin: botsPlugin.name, name: "Bots" },
+						text,
+						[],
+						{ kind: Welcome.kind, data: {} },
+					);
+					await submitHome(own, { ...draft, requestId }, ctx);
 					return null;
+				},
+				async post(said, ctx) {
+					return post(said, (await chat(ctx)).own, agent(), ctx);
 				},
 			};
 		},

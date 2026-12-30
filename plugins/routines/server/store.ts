@@ -4,6 +4,7 @@ import {
 	arr,
 	bool,
 	epochNow,
+	epochOf,
 	eq,
 	gt,
 	int,
@@ -44,6 +45,8 @@ import {
 	MAX_PENDING_EVENTS,
 } from "./event-queues.ts";
 import { runRoutine } from "./run.ts";
+import { failed as failureText } from "../tool-copy.ts";
+import { Alerts, deliverAlert } from "./alerts.ts";
 import { Alarm } from "./timer.ts";
 
 const MAX_ROUTINES = 50;
@@ -98,6 +101,13 @@ export function serveStore(
 			1_000,
 		);
 		const running = new Set<string>();
+		const alerts = self.table(Alerts);
+		const notices = self.query(
+			alerts,
+			query(Alerts).orderBy((row) => row.at, "asc"),
+			MAX_AT_ONCE,
+		);
+		const sending = new Set<string>();
 		const queues = self.table(EventQueues);
 		const pending = self.query(
 			queues,
@@ -110,16 +120,47 @@ export function serveStore(
 			(open) => open.set(undefined),
 		);
 		const arm = (retryAt = 0) => {
-			if (running.size >= MAX_AT_ONCE) return alarm.value.set(undefined);
+			const alert = notices.value.find(({ id }) => !sending.has(id))?.at;
+			if (running.size >= MAX_AT_ONCE) return alarm.value.set(alert);
 			const timed = due.value.find(({ id }) => !running.has(id))?.nextAt;
 			const queued = pending.value.some(({ id }) => !running.has(id));
-			alarm.value.set(queued ? Math.min(timed ?? Infinity, retryAt) : timed);
+			const next = queued ? Math.min(timed ?? Infinity, retryAt) : timed;
+			alarm.value.set(
+				alert === undefined ? next : Math.min(alert, next ?? Infinity),
+			);
 		};
 
 		async function wake() {
 			const ctx = await live.promise;
 			if (ctx.abortSignal?.aborted) return;
 			const now = epochNow();
+			for (const notice of notices.value) {
+				if (notice.at > now || sending.has(notice.id)) continue;
+				const { id, request } = notice;
+				sending.add(id);
+				void deliverAlert(notice, runtime.value, ctx)
+					.catch((error: unknown) => {
+						if (!ctx.abortSignal?.aborted)
+							reportError("routines: failure alert", error, ctx);
+						return false;
+					})
+					.then((sent) =>
+						self.tx(async (tx) => {
+							if ((await tx.get(alerts, { id }))?.request !== request) return;
+							if (sent) tx.delete(alerts, { id });
+							else
+								tx.update(alerts, { id }, { at: epochOf(epochNow() + 30_000) });
+						}, ctx),
+					)
+					.catch((error: unknown) => {
+						if (!ctx.abortSignal?.aborted)
+							reportError("routines: settle failure alert", error, ctx);
+					})
+					.finally(() => {
+						sending.delete(id);
+						if (!ctx.abortSignal?.aborted) arm();
+					});
+			}
 			for (const row of due.value)
 				if (row.nextAt <= now && running.size < MAX_AT_ONCE)
 					start(row, String(row.nextAt), ctx);
@@ -180,12 +221,11 @@ export function serveStore(
 					? runRoutine(
 							routine,
 							slot,
-							row.failures,
 							runtime.value,
 							ctx,
 							getFeedBridge,
 							event,
-						).then((run) => ran(row, run, ctx))
+						).then((run) => ran(row, slot, run, ctx))
 					: self.tx(async (tx) => {
 							// Older versions could resume a suggestion. Take it off the clock unless just approved.
 							const current = await tx.get(rows, { id: row.id });
@@ -204,6 +244,7 @@ export function serveStore(
 
 		function ran(
 			before: Row,
+			slot: string,
 			outcome: Awaited<ReturnType<typeof runRoutine>>,
 			ctx: RoamContext,
 		) {
@@ -212,6 +253,7 @@ export function serveStore(
 				if (!row) return;
 				if (outcome === "gone") {
 					tx.delete(queues, { id: row.id });
+					tx.delete(alerts, { id: row.id });
 					tx.delete(rows, { id: row.id });
 					return;
 				}
@@ -225,6 +267,16 @@ export function serveStore(
 				const next = over ? NEVER : following(rest, row.anchor, at);
 				// Event schedules share NEVER, and two saves can share a millisecond.
 				const sameSave = rest.saveId === restOf(before.rest).saveId;
+				if (sameSave && failed && !row.failures) {
+					tx.put(alerts, {
+						id: row.id,
+						session: row.session,
+						name: row.name,
+						request: `routine:${row.id}:${slot}:failed`,
+						text: failureText(row.name, text),
+						at,
+					});
+				}
 				const same = sameSave && row.nextAt === before.nextAt;
 				const stopEvent =
 					same && done === true && isEventSchedule(rest.schedule);
@@ -261,6 +313,7 @@ export function serveStore(
 			await untilAborted(ctx);
 		});
 		self.on(due, () => arm());
+		self.on(notices, () => arm());
 		self.on(pending, () => arm());
 
 		async function find(tx: Tx, session: SessionId, name: string) {
@@ -365,6 +418,7 @@ export function serveStore(
 					if (restOf(rest).state === "suggested")
 						throw invalid("args", "The user answers this one in the Inbox");
 					tx.delete(queues, { id });
+					tx.delete(alerts, { id });
 					tx.delete(rows, { id });
 					return null;
 				}, ctx),
@@ -391,6 +445,7 @@ export function serveStore(
 				self.tx(async (tx) => {
 					for (const { id } of (await of(tx, session)).items) {
 						tx.delete(queues, { id });
+						tx.delete(alerts, { id });
 						tx.delete(rows, { id });
 					}
 					return null;

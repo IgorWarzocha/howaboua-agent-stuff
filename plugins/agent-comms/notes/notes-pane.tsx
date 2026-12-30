@@ -206,7 +206,7 @@ function NotesEditor({
 			await submit(
 				{
 					parts: [message],
-					whenBusy: "followUp",
+					whenBusy: "steer",
 					requestId: `note-comment:${Date.now()}`,
 				},
 				BACKGROUND_CONTEXT,

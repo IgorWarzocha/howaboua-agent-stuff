@@ -2,9 +2,7 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { author } from "../author.ts";
 import { steerWake } from "./wake.ts";
-import type { persistentWaits } from "../shared/roam-waits/worker.ts";
 import type { Job, Outcome } from "../contract.ts";
 import { workAside } from "./aside.ts";
 import { runInSession } from "./in-session.ts";
@@ -16,7 +14,6 @@ export async function runRoutine(
 	main: ConversationKey,
 	job: Job,
 	context: Context,
-	waits: ReturnType<typeof persistentWaits>,
 ): Promise<Outcome> {
 	const { name, prompt, request } = job;
 	const checked: Outcome = job.script
@@ -39,12 +36,7 @@ export async function runRoutine(
 		...(postTo === undefined ? {} : { postTo }),
 	};
 	if (job.inChat) {
-		if (!(await steerWake(open, main, name, task, request, waits, context)))
-			await open.submit(
-				main,
-				{ text: task, requestId: request, author: author(name) },
-				context,
-			);
+		await steerWake(open, main, name, task, request, context);
 		return { ending: "wake", text: checked.text || prompt, ...kept };
 	}
 	const { text, cost } = await workAside(

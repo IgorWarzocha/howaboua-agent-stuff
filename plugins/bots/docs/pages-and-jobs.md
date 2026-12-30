@@ -2,6 +2,10 @@
 
 Each bot lives in its own Roam session with persistent Markdown documents, background jobs, and quiet-time rest cycles.
 
+## Active threads
+
+The number on a bot’s animated picture counts the chats it started that are working now and that you can open. Select the number to see their names and open a chat. The badge disappears when none are active. Chats started before tracking was installed aren’t counted.
+
 ## Pages
 
 When a chat becomes a bot, five Markdown documents (`pi.markdown-documents`) are created in its home session:

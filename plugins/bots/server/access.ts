@@ -1,6 +1,7 @@
 // Who may tag which bot: a person every bot whose chat they may write in, an agent the bots of its own project.
 import {
 	type CallerKey,
+	invalid,
 	type PersonId,
 	type SessionId,
 	until,
@@ -57,19 +58,22 @@ export async function reachable(
 	return others.filter((_, index) => found[index]);
 }
 
-/**
- * Live, non-archived, named peer bots reachable from `sender` via same parent
- * workspace/project or an active (`on: true`) shared/cross-chat follow.
- */
-export async function reachablePeers(
-	state: State,
+/** Direct messages use the Pi's bot directory, never chat membership or project access. */
+export async function directPeers(
+	bots: State["bots"],
 	sender: SessionId,
 	root: RoamContext,
-): Promise<State["bots"]> {
-	const candidates = state.bots.filter(
-		(bot) => bot.session !== sender && bot.name !== "",
-	);
-	if (!candidates.length) return [];
+) {
+	const own = bots.find((bot) => bot.session === sender);
+	if (!own) throw invalid("args", "Only bots can use direct bot messaging");
+	if (!own.may.agents)
+		throw invalid("args", "You have 'Talk with other agents' switched off");
+	if (!own.name)
+		throw invalid(
+			"args",
+			"Set your name with introduce_yourself before messaging other bots",
+		);
+	const candidates = bots.filter((bot) => bot.name && bot.may.agents);
 	const things = await root.get(Things, {});
 	const archived = await things.archivedOf(
 		{ workspaces: candidates.map(({ session }) => placeOf(session)) },
@@ -78,36 +82,8 @@ export async function reachablePeers(
 	const live = new Set(
 		archived.filter((row) => !row.archived).map((row) => row.workspace),
 	);
-	const alive = candidates.filter((bot) => live.has(placeOf(bot.session)));
-	if (!alive.length) return [];
-
-	const senderFollows = new Set<SessionId>();
-	const followsSender = new Set<SessionId>();
-	for (const row of state.follows) {
-		if (!row.on) continue;
-		if (row.bot === sender) senderFollows.add(row.chat);
-		if (row.chat === sender) followsSender.add(row.bot);
-	}
-	const senderParent =
-		(await describe(sender, root).catch(() => undefined))?.parent ?? null;
-
-	const checks = await Promise.all(
-		alive.map(async (bot) => {
-			if (followsSender.has(bot.session) || senderFollows.has(bot.session))
-				return true;
-			if (
-				state.follows.some(
-					(row) =>
-						row.on && row.bot === bot.session && senderFollows.has(row.chat),
-				)
-			)
-				return true;
-			if (senderParent === null) return false;
-			return (
-				(await describe(bot.session, root).catch(() => undefined))?.parent ===
-				senderParent
-			);
-		}),
+	if (!live.has(placeOf(sender))) return [];
+	return candidates.filter(
+		(bot) => bot.session !== sender && live.has(placeOf(bot.session)),
 	);
-	return alive.filter((_, index) => checks[index]);
 }

@@ -44,7 +44,7 @@ import {
 	mayWrite,
 	personMay,
 	reachable,
-	reachablePeers,
+	directPeers,
 } from "./server/access.ts";
 import { followIdeas } from "./server/ideas.ts";
 import { readPet, takePet } from "./server/pets.ts";
@@ -57,6 +57,7 @@ import { agentIn, describe, linkTo } from "./server/deliver.ts";
 import { serveResidents } from "./server/resident.ts";
 import { serveBotRules } from "./server/rules.ts";
 import { BotStore, serveStore } from "./server/store.ts";
+import { Launches, serveThreads } from "./server/threads.ts";
 import { serveWakes, Wakes } from "./server/wakes.ts";
 import { serveWatched, Watched } from "./server/watched.ts";
 import {
@@ -118,8 +119,10 @@ export default defineFacet((host, self) => {
 	);
 	followQuestions(host);
 	followIdeas(host);
+	serveThreads(host);
 	self.contribute(SessionRemoved, async (session: SessionId, ctx) => {
 		await (await ctx.get(BotStore, {})).forgetSession({ session }, ctx);
+		await (await ctx.get(Launches, {})).forget({ session }, ctx);
 	});
 
 	const { currentGlobalRules } = serveBotRules(host);
@@ -209,23 +212,11 @@ export default defineFacet((host, self) => {
 			const runtime = object.registry(ServerRuntime);
 			const followers = () =>
 				store.known.value.follows.filter(({ chat }) => chat === session);
-			const requireDirectSender = () => {
-				const current = store.known.value;
-				const sender = current.bots.find((bot) => bot.session === session);
-				if (!sender)
-					throw invalid("args", "Only bots can use direct bot messaging");
-				if (!sender.may.agents)
-					throw invalid(
-						"args",
-						"You have 'Talk with other agents' switched off",
-					);
-				if (!sender.name)
-					throw invalid(
-						"args",
-						"Set your name with introduce_yourself before messaging other bots",
-					);
-				return { current, sender };
-			};
+			const peers = (ctx: RoamContext) =>
+				runtime.value.host.root(
+					(root) => directPeers(store.known.value.bots, session, root),
+					ctx,
+				);
 			return {
 				here: async (_args, ctx) => ({
 					bots: await runtime.value.host.root(
@@ -243,45 +234,29 @@ export default defineFacet((host, self) => {
 						.map(({ bot, seen }) => ({ bot, seen })),
 				}),
 				bots: async (_args, ctx) => {
-					const { current } = requireDirectSender();
-					const peers = await runtime.value.host.root(
-						(root) => reachablePeers(current, session, root),
-						ctx,
-					);
+					const available = await peers(ctx);
 					const { work, own, jobs } = store.known.value;
-					return peers
-						.filter((bot) => bot.may.agents)
-						.map((bot) => ({
-							session: bot.session,
-							name: bot.name,
-							about: "",
-							busy:
-								work.some((item) => item.bot === bot.session) ||
-								own.includes(bot.session) ||
-								jobs.some(
-									(job) => job.bot === bot.session && job.state === "working",
-								),
-						}));
+					return available.map((bot) => ({
+						session: bot.session,
+						name: bot.name,
+						about: "",
+						busy:
+							work.some((item) => item.bot === bot.session) ||
+							own.includes(bot.session) ||
+							jobs.some(
+								(job) => job.bot === bot.session && job.state === "working",
+							),
+					}));
 				},
 				directMessage: async ({ to, message, replyTo }, ctx) => {
-					const { current } = requireDirectSender();
 					const trimmed = to.trim();
 					const normalized = trimmed.replace(/^@/, "").toLowerCase();
-					const peers = await runtime.value.host.root(
-						(root) => reachablePeers(current, session, root),
-						ctx,
-					);
-					const target = peers.find(
-						(bot) =>
-							bot.session === trimmed || bot.name.toLowerCase() === normalized,
-					);
+					const available = await peers(ctx);
+					const target =
+						available.find((bot) => bot.session === trimmed) ??
+						available.find((bot) => bot.name.toLowerCase() === normalized);
 					if (!target)
 						throw invalid("args", `No reachable bot called ${trimmed}`);
-					if (!target.may.agents)
-						throw invalid(
-							"args",
-							`@${target.name} has 'Talk with other agents' switched off`,
-						);
 					return store.queueDirectMessage(
 						{
 							from: session,

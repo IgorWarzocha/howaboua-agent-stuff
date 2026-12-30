@@ -11,6 +11,10 @@ export const messages = botsPlugin.messages({
 		peopleAndAgents: "People and agents",
 		aBot: "bot",
 		bots: "Bots",
+		activeThreads: (count: number) =>
+			count === 1 ? "1 active thread" : `${count} active threads`,
+		threadWorking: "Working",
+		unnamedThread: "Untitled chat",
 		name: "Name",
 		handle: "Roam handle",
 		nameNote:

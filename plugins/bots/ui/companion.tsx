@@ -10,6 +10,7 @@ import { JobsPage, Taggable } from "../contract.ts";
 import { isPet, lookingAt, type Mood } from "../pet.ts";
 import { placeOf } from "../place.ts";
 import { type Point, useDrag } from "../shared/roam-floating/drag.ts";
+import { ThreadBadge } from "./thread-badge.tsx";
 import styles from "./bots.module.css";
 import { Pet } from "./face.tsx";
 import { type Around, holdOn, placeAt, recall, remember } from "./hold-on.ts";
@@ -187,6 +188,7 @@ function Standing({ session, face }: { session: SessionId; face: string }) {
 								mood={heading ?? mood}
 								onEnd={ended}
 							/>
+							<ThreadBadge bot={session} />
 						</div>,
 						document.body,
 					)

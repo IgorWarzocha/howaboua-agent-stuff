@@ -128,8 +128,12 @@ export function serveStore(host: RoamFacetHost) {
 				)?.name;
 				if (!name || !(await isLive(chat, root))) return false;
 				const there = await root.get(ChatWorker, { session: chat });
-				await there.post({ guest, name, text, request: id, wake, quiet }, root);
-				return true;
+				return (await there.post(
+					{ guest, name, text, request: id, wake, quiet },
+					root,
+				))
+					? "arrived"
+					: "busy";
 			}, ctx);
 		/** Sends what is waiting, one after the other. What can't arrive now is tried again. */
 		async function send(ctx: RoamContext) {
@@ -139,6 +143,10 @@ export function serveStore(host: RoamFacetHost) {
 				if (!item || ctx.abortSignal?.aborted) break;
 				try {
 					const arrived = await deliver(item, ctx);
+					if (arrived === "busy") {
+						held.add(item.id);
+						continue;
+					}
 					await documents.change(
 						ALL,
 						(draft) => {

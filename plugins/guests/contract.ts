@@ -284,7 +284,7 @@ export const Post = obj({
 
 /** The server's way into a chat. */
 export const ChatWorker = guestsPlugin.remote("chat-worker", {
-	version: 2,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -294,7 +294,7 @@ export const ChatWorker = guestsPlugin.remote("chat-worker", {
 			obj({ before: opt(int()) }),
 			obj({ lines: arr(Line), older: nullable(int()) }),
 		),
-		post: method(Post, nul()),
+		post: method(Post, bool()),
 		/** What the chat's own agent is called there. Empty: only Pi. */
 		agent: method(obj({}), str()),
 	},

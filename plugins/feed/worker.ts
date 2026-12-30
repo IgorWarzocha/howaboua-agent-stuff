@@ -1,5 +1,9 @@
 import {
+	allow,
+	constant,
 	contribute,
+	deny,
+	until,
 	defineFacet,
 	untilAborted,
 	withTicks,
@@ -11,6 +15,8 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againWhen,
+	SessionHarness,
+	SessionSettings,
 	type HeldThing,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -22,9 +28,12 @@ import {
 	FEED_SWITCHES,
 	type FeedId,
 	FeedKind,
+	FeedSeed,
 	FeedPostMention,
 	FeedWorkerApi,
 } from "./contract.ts";
+import { inputDraft, conversationId } from "@earendil-works/pi-roam/v1/harness";
+import { submitHome } from "./shared/roam-home/worker.ts";
 import { formatPost } from "./format-post.ts";
 import { feedPlugin } from "./plugin.ts";
 import { CardValidator, type CardValidatorService } from "./registries.ts";
@@ -66,6 +75,42 @@ function trimToBudget(text: string, budget: Budget, postId: string) {
 export default defineFacet((host, self) => {
 	let cardValidator: CardValidatorService | undefined;
 	let imageProcessor: ImageProcessor | undefined;
+
+	host.serve(
+		FeedSeed,
+		(_params, _principal, _admitted, object) => {
+			const harness = object.registry(SessionHarness);
+			const settings = object.registry(SessionSettings);
+			return {
+				async send({ text, person, name, requestId }, ctx) {
+					const open = await until(harness, (value) => !!value, ctx);
+					const known = await until(settings, (value) => !!value?.known, ctx);
+					if (!open || !known?.known)
+						throw new Error("The session is not open");
+					const target = await open.durable.conversation(
+						conversationId(known.main),
+						ctx,
+					);
+					if (!target) throw new Error("The conversation is gone");
+					await submitHome(
+						target,
+						{
+							...inputDraft({ kind: "person", person, name }, text, []),
+							requestId,
+						},
+						ctx,
+					);
+					return null;
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(
+					principal.kind === "server" ? allow({}) : deny("The server only"),
+				),
+		},
+	);
 
 	host.serve(CardValidator, {
 		compose(table) {

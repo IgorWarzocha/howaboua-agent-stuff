@@ -84,7 +84,7 @@ export function BoardTab({
 				parts: [
 					`From swarm board #${post.seq} (${post.author}):\n> ${post.text.replaceAll("\n", "\n> ")}`,
 				],
-				whenBusy: "followUp",
+				whenBusy: "steer",
 				requestId: `swarm-quote:${post.seq}:${Date.now()}`,
 			},
 			BACKGROUND_CONTEXT,

@@ -558,7 +558,7 @@ export const Turn = obj({
 
 /** The server's way into a bot's chat and those it follows. */
 export const ChatWorker = botsPlugin.remote("chat-worker", {
-	version: 3,
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -569,7 +569,8 @@ export const ChatWorker = botsPlugin.remote("chat-worker", {
 			obj({ lines: arr(Line), older: nullable(int()) }),
 		),
 		/** Says something as a bot. */
-		post: method(Post, nul()),
+		post: method(Post, bool()),
+		welcome: method(obj({ text: str(), requestId: str() }), nul()),
 		/** What the chat's own agent is called there. Empty: only Pi. */
 		agent: method(obj({}), str()),
 		/** What the bot runs on, for one it suggested. */

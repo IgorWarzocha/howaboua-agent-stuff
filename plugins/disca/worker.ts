@@ -521,5 +521,11 @@ export default defineFacet((host, self) => {
 		};
 	});
 
-	serveSession(host, () => life, status);
+	serveSession(
+		host,
+		() => life,
+		status,
+		async (context) =>
+			main === undefined ? undefined : conversation(main, context),
+	);
 });

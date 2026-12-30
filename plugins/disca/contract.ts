@@ -387,12 +387,13 @@ export type ConnectionStatus = Static<typeof ConnectionStatus>;
 
 /** The live agent in its session: what the settings page shows and the operator's controls. */
 export const DiscaSession = discaPlugin.remote("session", {
-	version: 2,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	state: { status: whileFollowed(nullable(ConnectionStatus)) },
 	methods: {
+		feedWake: method(obj({ text: str(), requestId: str() }), nul()),
 		control: method(
 			union([
 				obj({ action: oneOf("pause", "resume", "reconnect", "discard") }),
@@ -403,6 +404,7 @@ export const DiscaSession = discaPlugin.remote("session", {
 	},
 	ticks: {
 		read: { gives: ["status"] },
+		wake: { gives: ["feedWake"] },
 		configure: { gives: ["read", "control"] },
 	},
 });

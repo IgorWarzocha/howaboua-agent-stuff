@@ -12,11 +12,8 @@ import {
 	type ServerRuntime,
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
-import {
-	SessionControl,
-	SessionWorkspace,
-} from "@earendil-works/pi-roam/v1/sessions";
-import type { Post, PostSummary } from "../contract.ts";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { FeedSeed, type Post, type PostSummary } from "../contract.ts";
 import { formatPostContent } from "../format-post.ts";
 import type { RoamContext } from "../plugin.ts";
 import {
@@ -149,6 +146,30 @@ export async function spawnSessionFromPost(
 			args.prompt,
 		);
 
+	const send = async (session: SessionId) => {
+		const text = await seedFor(session);
+		await runtime.host.root(async (root) => {
+			const target = await root
+				.get(FeedSeed, { session })
+				.catch((error: unknown) => {
+					const reason = args.targetSession
+						? "Could not reach chat"
+						: "Session created but could not open";
+					throw invalid("args", `${reason}: ${String(error)}`);
+				});
+			await target.send(
+				{
+					text,
+					person: args.person,
+					name: args.personName,
+					requestId: uuidv7(),
+				},
+				root,
+			);
+		}, ctx);
+		return { session };
+	};
+
 	if (args.targetSession) {
 		const allowed = await canPersonWriteSession(
 			args.person,
@@ -159,25 +180,7 @@ export async function spawnSessionFromPost(
 		if (!allowed) {
 			throw invalid("args", "You do not have permission to write to this chat");
 		}
-		const control = await ctx
-			.get(SessionControl, { session: args.targetSession })
-			.catch((error: unknown) => {
-				throw invalid("args", `Could not reach chat: ${String(error)}`);
-			});
-		await control.send(
-			{
-				text: await seedFor(args.targetSession),
-				author: {
-					kind: "person",
-					person: args.person,
-					name: args.personName,
-				},
-				requestId: uuidv7(),
-				whenBusy: "followUp",
-			},
-			ctx,
-		);
-		return { session: args.targetSession };
+		return send(args.targetSession);
 	}
 
 	let targetWorkspace = args.workspace ?? args.post.workspace ?? PI_WORKSPACE;
@@ -213,26 +216,5 @@ export async function spawnSessionFromPost(
 		);
 	}, ctx);
 
-	const session = created.workspace as unknown as SessionId;
-	const control = await ctx
-		.get(SessionControl, { session })
-		.catch((error: unknown) => {
-			throw invalid(
-				"args",
-				`Session created but could not open: ${String(error)}`,
-			);
-		});
-	await control.send(
-		{
-			text: await seedFor(session),
-			author: {
-				kind: "person",
-				person: args.person,
-				name: args.personName,
-			},
-			requestId: uuidv7(),
-		},
-		ctx,
-	);
-	return { session };
+	return send(created.workspace as unknown as SessionId);
 }

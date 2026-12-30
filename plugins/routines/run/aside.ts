@@ -55,6 +55,7 @@ export async function workAside(
 				ASIDE,
 			].join("\n\n"),
 			requestId: request,
+			whenBusy: "steer",
 			author: author(name),
 		},
 		context,

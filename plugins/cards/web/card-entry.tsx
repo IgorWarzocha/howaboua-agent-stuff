@@ -80,7 +80,7 @@ export function CardEntry({
 			.submit(
 				{
 					parts: [text],
-					whenBusy: "followUp",
+					whenBusy: "steer",
 					requestId: `card:${crypto.randomUUID()}`,
 				},
 				BACKGROUND_CONTEXT,

@@ -16,6 +16,7 @@ import {
 	opt,
 	PersonId,
 	Server,
+	Session,
 	SessionId,
 	type Static,
 	str,
@@ -738,6 +739,21 @@ export const FeedWorkerApi = feedPlugin.remote("worker", {
 				size: int({ min: 0 }),
 				data: bytes(),
 			}),
+		),
+	},
+});
+
+/** Only the server can seed a chat after checking access to both it and the post. */
+export const FeedSeed = feedPlugin.remote("seed", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	methods: {
+		send: method(
+			obj({ text: str(), person: PersonId, name: str(), requestId: str() }),
+			nul(),
 		),
 	},
 });

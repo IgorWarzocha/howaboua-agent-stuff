@@ -65,8 +65,18 @@ export function resting(
 		const alone = reason === "quiet" && set.away && !(await around(context));
 		const away = alone ? set.prompt.trim() || AWAY : "";
 		try {
-			await own.submit(
-				{
+			await own.commit(async (tx) => {
+				// A full-window rest belongs after this answer, never in a newer run.
+				if (reason === "full") {
+					const { run } = await tx.doc(LiveDoc, own.id);
+					if (
+						(run && run.afterRun?.summary?.last !== answer) ||
+						(await tx.latestEntryId(own.id)) !== answer ||
+						(await tx.doc(InboxDoc, own.id)).items.length
+					)
+						return;
+				}
+				await own.admit(tx, {
 					...turnDraft({
 						from: "Bots",
 						text: rest(reason, away),
@@ -74,10 +84,9 @@ export function resting(
 						request: `${botsPlugin.id("rest")}:${answer}`,
 					}),
 					whenBusy:
-						reason === "quiet" ? ("reject" as const) : ("followUp" as const),
-				},
-				context,
-			);
+						reason === "quiet" ? ("reject" as const) : ("steer" as const),
+				});
+			}, context);
 		} catch (error) {
 			// Somebody wrote first.
 			if (!(error instanceof ConversationBusy)) throw error;

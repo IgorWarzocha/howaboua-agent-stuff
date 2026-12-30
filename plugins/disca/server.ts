@@ -26,7 +26,6 @@ import {
 	Things,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
@@ -408,17 +407,15 @@ export default defineFacet((host, self) => {
 						root,
 					);
 					if (!state || state.archived) return "skipped" as const;
-					const control = await root.get(SessionControl, { session });
-					await control.send(
+					const agent = withTicks(
+						await root.get(DiscaSession, { session }),
+						"wake",
+					);
+					if (!agent) throw forbidden("Cannot deliver Feed wakes");
+					await agent.feedWake(
 						{
 							text: feedWakePrompt(event),
-							author: {
-								kind: "plugin",
-								plugin: discaPlugin.name,
-								name: "Feed",
-							},
 							requestId: `${discaPlugin.id("feed")}:${event.postId}:${event.reason}:${event.authorId}`,
-							whenBusy: "followUp",
 						},
 						root,
 					);

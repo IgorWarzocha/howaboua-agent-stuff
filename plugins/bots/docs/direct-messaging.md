@@ -1,6 +1,6 @@
 # Direct Bot-to-Bot Messaging
 
-Bots with **Talk with other agents** (`may.agents`) enabled can discover and message reachable peer bots directly without pulling them into a shared chat.
+Bots on the same Pi can message each other across projects, including Disca when it’s a bot. Neither bot needs to follow a chat. Both must have **Talk with other agents** enabled.
 
 ## Tools (bot main chats only)
 
@@ -11,7 +11,7 @@ Both tools are registered automatically on a bot's home session when `may.agents
 
 ## Reachability, permissions, and auditability
 
-- **Reachability**: a bot can only see or message peer bots in the same parent workspace/project, or bots sharing an active (`on: true`) chat follow. Unreachable or archived bots return a generic not-found error with no existence disclosure.
+- **Reachability**: direct messages don’t give either bot access to the other’s chats or project. Archived bots aren’t listed and can’t receive messages.
 - **Both-sides lock**: both sender and recipient must have **Talk with other agents** enabled and a non-empty name (`introduce_yourself`).
 - **Human auditability**: direct messages land in the recipient bot's main home chat as a collapsible `Direct message from @Sender` notice with a link to the sender's chat; the sender's home chat shows the `message_bot` tool call and receipt.
 

@@ -162,7 +162,7 @@ export default defineFacet((host, self) => {
 			const chat = async (ctx: Context) => {
 				for (let tries = 0; ; tries++) {
 					const own = await conversation(ctx);
-					if (open && own) return { own, open };
+					if (open && own) return own;
 					if (tries === OPENS_WITHIN_S * 10)
 						throw new Error("The chat is not open yet");
 					await sleep(100, ctx);
@@ -170,15 +170,13 @@ export default defineFacet((host, self) => {
 			};
 			return {
 				page: async ({ before }, ctx) =>
-					page((await chat(ctx)).own, before, agent(), ctx),
+					page(await chat(ctx), before, agent(), ctx),
 				agent: async (_args, ctx) => {
 					await chat(ctx);
 					return nameOf();
 				},
 				async post(said, ctx) {
-					const { own, open } = await chat(ctx);
-					await post(said, own, open, agent(), ctx);
-					return null;
+					return post(said, await chat(ctx), agent(), ctx);
 				},
 			};
 		},

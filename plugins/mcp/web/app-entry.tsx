@@ -112,7 +112,7 @@ export function AppEntry({
 			await send.submit(
 				{
 					parts: [text],
-					whenBusy: "followUp",
+					whenBusy: "steer",
 					requestId: `mcp-app:${crypto.randomUUID()}`,
 				},
 				BACKGROUND_CONTEXT,

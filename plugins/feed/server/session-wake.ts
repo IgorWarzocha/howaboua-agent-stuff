@@ -72,7 +72,10 @@ export async function wakeSession(
 	const requestId = "feed:" + post.id + ":" + session;
 	if (sender.kind === "worker") {
 		const broker = await messages(sender.session, ctx);
-		await broker?.send({ session, message: text, call: requestId }, ctx);
+		await broker?.send(
+			{ session, message: text, call: requestId, steer: true },
+			ctx,
+		);
 	} else if (
 		post.authorKind === "person" &&
 		(await canPersonWriteSession(sender.person, session, env.runtime(), ctx))
@@ -84,6 +87,7 @@ export async function wakeSession(
 					text,
 					author: { kind: "plugin", plugin: feedPlugin.name, name: "Feed" },
 					requestId,
+					whenBusy: "steer",
 				},
 				root,
 			);
