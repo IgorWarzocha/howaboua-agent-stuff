@@ -70,6 +70,7 @@ import { resolveCodexModelFamily } from "./shared/fast-mode.ts";
 import { deferCellAudio, projectToolAudio } from "./responses/tool-audio.ts";
 import { createDiagnostics } from "./diagnostics/worker.ts";
 import type { CacheDiagnostics } from "./diagnostics/contract.ts";
+import { sessionFast } from "./settings/session-fast-worker.ts";
 import { installPersistent } from "./persistent/worker.ts";
 import { applyDaybreakAccess } from "./daybreak/access.ts";
 import { subscriptionModels } from "./responses/subscription-models.ts";
@@ -205,11 +206,13 @@ export default defineFacet((host, self) => {
 		relationshipBySessionId.set(sessionId, rel);
 	};
 
-	let fastRules: () => FastRules = () => [];
-	const { isCodex } = installPersistent(host, self, () => fastRules());
+	const withSessionFast = sessionFast(host);
+	let legacyRules: () => FastRules = () => [];
+	const fastRules = () => withSessionFast(legacyRules());
+	const { isCodex } = installPersistent(host, self, fastRules);
 	thingHarness(self, FastModeKind, (things) => {
 		const use = withTicks(things.at(-1)?.ref, "use");
-		fastRules = () => use?.rules.value ?? [];
+		legacyRules = () => use?.rules.value ?? [];
 		return {};
 	});
 	let harnessNow: () => OpenHarness | undefined = () => undefined;

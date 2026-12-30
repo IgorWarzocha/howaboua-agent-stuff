@@ -5,7 +5,7 @@ Connects OpenAI ChatGPT Plus/Pro (Codex OAuth) or OpenAI API key accounts as a `
 ## Configuration and overrides
 
 - **Provider (`howaboua.openai-responses.provider`)**: created and configured by people (`editor` and above) with either a direct sign-in or a linked native provider. Stores mode (`"codex"` or `"direct"`), request options (`verbosity`, `verbosityScope`, `fast`, `daybreak`, `codexFeatures`, `proxyResponsesLite`, `keepalive`, `compaction`, `cacheDiagnostics`), and quota reset settings.
-- **Fast mode overrides (`howaboua.openai-responses.fast-mode`)**: overridable per workspace or session (`override: true`), adjusting per-family Codex fast tiers (`"off"`, `"priority"`, `"ultrafast"`) for the next request without altering the account default.
+- **Fast mode**: the bolt and `/fast` save a session choice for the selected account without creating a settings entry. `/fast default` clears it. The nearest **Codex Fast mode overrides** (`howaboua.openai-responses.fast-mode`) rules then apply, falling back to the account’s per-family defaults.
 - **Other providers (`howaboua.openai-responses.custom-routes`)**: opts selected OpenAI-compatible models from other providers into Codex features.
 
 ## Agent tools

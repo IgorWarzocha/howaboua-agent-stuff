@@ -8,7 +8,6 @@ import {
 	query,
 	type SessionId,
 	type Static,
-	type Tx,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import type {
@@ -31,6 +30,7 @@ import {
 } from "./access.ts";
 import { requirePublishAccess } from "./publishing-access.ts";
 import { allKnownActors, createNotification } from "./actors.ts";
+import { resolveOriginalPost } from "./original-post.ts";
 import { resolvePostMentions } from "./post-mentions.ts";
 import {
 	hydratePosts,
@@ -51,23 +51,6 @@ import {
 	sessionActorId,
 	type StoreEnv,
 } from "./types.ts";
-
-async function resolveOriginalPost(env: StoreEnv, tx: Tx, target: PostRow) {
-	// Older reposts can point to another wrapper. Every repost inherits its target's scope.
-	while (target.repostOf) {
-		const original: PostRow | undefined = await tx.get(env.tables.posts, {
-			id: target.repostOf,
-		});
-		if (
-			!original ||
-			original.deleted ||
-			original.workspace !== target.workspace
-		)
-			throw invalid("args", "Original post not found");
-		target = original;
-	}
-	return target;
-}
 
 export async function composePost(
 	env: StoreEnv,

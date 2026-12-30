@@ -19,6 +19,9 @@
 	order: -1;
 	align-self: center;
 }
+.fast > svg {
+	scale: 0.7;
+}
 .fast[aria-pressed="false"] {
 	color: var(--semantic-color-icon-secondary);
 }

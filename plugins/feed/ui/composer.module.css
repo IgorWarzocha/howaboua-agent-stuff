@@ -849,3 +849,64 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+
+.modalPopup[data-reply],
+.sheetPopup[data-reply] {
+	padding: 14px 16px 12px;
+	gap: 6px;
+}
+
+.replyHeader {
+	position: relative;
+}
+
+.hiddenTitle {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.replyHeader .replyClose {
+	position: absolute;
+	inset-block-start: -4px;
+	inset-inline-end: -4px;
+	inline-size: 32px;
+	block-size: 32px;
+}
+
+[data-reply] .composer {
+	padding: 0;
+}
+
+[data-reply] .composerAvatar {
+	padding: 0;
+}
+
+[data-reply] .toolbar {
+	margin-inline-start: -52px;
+	padding-block-start: 0;
+}
+
+[data-reply] .tools {
+	margin-inline-start: 0;
+}
+
+[data-reply] .submitGroup {
+	margin-inline-start: auto;
+}
+
+.sheetPopup[data-reply] {
+	padding: 12px;
+	padding-block-end: max(12px, env(safe-area-inset-bottom));
+}
+
+.sheetPopup[data-reply] .composer {
+	margin-block-start: 6px;
+}
+
+.sheetPopup[data-reply] .toolBtn {
+	inline-size: 36px;
+	block-size: 36px;
+}

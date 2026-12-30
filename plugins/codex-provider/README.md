@@ -32,9 +32,9 @@ Then pick the new **Codex** or **API** entry in the model picker. Rename it if y
 
 With a ChatGPT subscription, press the lightning bolt beside the model picker or type `/fast` to switch Fast mode on or off. The bolt sits to the right of the infinity button when both are available. The change applies to every Codex model on that account in this session, including subagents, without starting a turn.
 
-Use `/fast on`, `/fast off` or `/fast ultrafast` to pick a tier directly. To change just one model family, edit **Codex Fast mode overrides** in the session’s settings.
+Use `/fast on`, `/fast off` or `/fast ultrafast` to pick a tier directly. Type `/fast default` to clear this session’s choice for the account. Neither the command nor the bolt adds a settings entry.
 
-You can also set rules in Global or a project. The nearest set wins. **Override here** starts with a copy. **Account default** follows the account again, even if the project chose a different tier.
+To keep one model family fast across chats, set its default in the account’s **Fast mode** settings. If you use **Codex Fast mode overrides**, the nearest session, project or Global rules take precedence over the account defaults. A choice made with the bolt or `/fast` takes precedence over those rules until you clear it.
 
 ## Compaction
 

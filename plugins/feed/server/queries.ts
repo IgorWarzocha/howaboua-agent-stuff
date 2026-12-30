@@ -41,6 +41,7 @@ import {
 } from "./hydrate.ts";
 import { authorizeMedia } from "./media-access.ts";
 import { readMediaFile } from "./media.ts";
+import { resolveOriginalPost } from "./original-post.ts";
 import { decodeCursor, encodeCursor } from "./parse.ts";
 import {
 	BookmarksTable,
@@ -277,13 +278,13 @@ export async function queryThread(
 ) {
 	const access = new AccessChecker(caller, env.runtime(), ctx);
 	const { target, parents, replies, ancestorIds } = await env.tx(async (tx) => {
-		const target = (await tx.get(env.tables.posts, { id: postId })) as
-			| PostRow
-			| undefined;
-		if (!target) throw invalid("args", "Post not found");
-		if (!(await access.canReadWorkspace(optWs(target.workspace)))) {
+		const requested = await tx.get(env.tables.posts, { id: postId });
+		if (!requested || (requested.deleted && requested.repostOf))
+			throw invalid("args", "Post not found");
+		if (!(await access.canReadWorkspace(optWs(requested.workspace)))) {
 			throw invalid("args", "You do not have access to this post");
 		}
+		const target = await resolveOriginalPost(env, tx, requested);
 		const parents: PostRow[] = [];
 		let cur = target.replyTo;
 		const seen = new Set<string>([target.id]);

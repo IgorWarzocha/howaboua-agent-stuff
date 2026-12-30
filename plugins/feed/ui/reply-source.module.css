@@ -1,0 +1,76 @@
+.source {
+	display: grid;
+	grid-template-columns: 40px minmax(0, 1fr);
+	gap: 12px;
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+}
+
+.rail {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+}
+
+.rail::after {
+	content: "";
+	flex: 1;
+	min-block-size: 10px;
+	inline-size: 2px;
+	background: var(--semantic-color-border-secondary);
+}
+
+.byline {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.source > div > .byline {
+	padding-inline-end: 36px;
+}
+
+.byline strong,
+.byline span {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.byline strong {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+	color: var(--semantic-color-text-primary);
+}
+
+.byline time {
+	white-space: nowrap;
+}
+
+.excerpt {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
+	white-space: pre-line;
+}
+
+.quote {
+	margin: 6px 0 0;
+	padding: 6px 10px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 12px;
+}
+
+.quote .excerpt {
+	-webkit-line-clamp: 2;
+}
+
+.recipient {
+	margin-block-start: 6px;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}

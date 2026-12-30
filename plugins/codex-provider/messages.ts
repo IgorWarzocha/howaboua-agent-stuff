@@ -139,17 +139,20 @@ export const messages = openaiResponsesPlugin.messages({
 		fastMode: "Fast mode",
 		fastPolicy: "Codex Fast mode overrides",
 		fastPolicyLine:
-			"Applies to the next request, including subagents. Override here starts with a copy. Faster tiers use more quota.",
-		fastHidden: "Use each account’s Fast mode settings.",
+			"Session choices take precedence. Use /fast default to return to these settings. Faster tiers use more quota.",
+		fastHidden: "Use account defaults unless the session overrides them.",
 		fastDefault: "Account default",
 		fastNoAccount:
 			"Add a Howaboua Codex subscription to choose Fast mode here.",
 		fastRemove: (account: string, family: string) =>
 			"Remove rule for account " + account + " · " + family,
-		fastCommandHint: "Fast mode for this session: on, off or ultrafast",
-		fastCommandUsage: "Use /fast, /fast on, /fast off or /fast ultrafast.",
+		fastCommandHint:
+			"Fast mode for this session: on, off, ultrafast or default",
+		fastCommandUsage:
+			"Use /fast, /fast on, /fast off, /fast ultrafast or /fast default.",
 		fastPriorityOn: "Fast mode on",
 		fastUltrafastOn: "Ultrafast on",
+		fastUnavailable: "Couldn’t change Fast mode for this session.",
 		fastModeOff: "Fast mode off",
 		fastOff: "Off",
 		fastPriority: "Priority",

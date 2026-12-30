@@ -109,6 +109,7 @@ export const messages = feedPlugin.messages({
 		noScheduledPosts: "No scheduled posts",
 		cancelScheduled: "Cancel scheduled post",
 		schedulePastError: "Pick a time in the future",
+		cardLabel: "Card",
 		cardFallback: "Interactive card unavailable",
 		scopeGlobal: "Global",
 		scopeProject: "Project",

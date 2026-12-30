@@ -161,6 +161,7 @@ export function PostCard({
 		? {
 				...activePost,
 				id: repostTarget.id,
+				deleted: repostTarget.deleted,
 				author: repostTarget.author,
 				text: repostTarget.text,
 				createdAt: repostTarget.createdAt,

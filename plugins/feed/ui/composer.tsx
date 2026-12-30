@@ -629,7 +629,7 @@ export function Composer({
 			</div>
 
 			<div className={styles["composerBody"]} inert={submitAction.pending}>
-				{replyTo && isExpanded ? (
+				{replyTo && compact && isExpanded ? (
 					<div className={styles["replyContext"]}>
 						{t("replyingTo", replyTo.author.handle)}
 					</div>

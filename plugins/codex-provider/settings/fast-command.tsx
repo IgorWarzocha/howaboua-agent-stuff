@@ -1,10 +1,5 @@
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
-import {
-	contribute,
-	type defineFacet,
-	idOf,
-	mayMake,
-} from "@earendil-works/pi-roam/v1";
+import { contribute, type defineFacet, idOf } from "@earendil-works/pi-roam/v1";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import {
 	ConversationChoice,
@@ -18,12 +13,10 @@ import {
 	inEffectOf,
 	useAction,
 	useHeld,
-	useMakeIn,
 	useMessages,
 	useThing,
 	useThings,
 	useWatch,
-	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	Composer,
@@ -45,7 +38,8 @@ import {
 	supportsUltrafastModel,
 } from "../shared/fast-mode.ts";
 import styles from "./fast-command.module.css";
-import { changeFast, isSubscription } from "./fast-rules.ts";
+import { SessionFast } from "./session-fast.ts";
+import { isSubscription } from "./fast-rules.ts";
 
 type Facet = Parameters<Parameters<typeof defineFacet>[0]>;
 type Context = Parameters<ComposerProps["send"]>[2];
@@ -156,7 +150,7 @@ function FastState({ session, conversation }: SessionPartProps) {
 		if (!fast) return;
 		const run: RunFast = async (argument, ctx) => {
 			const tier = tierAsked(argument, fast.tier);
-			if (!tier) throw new Error(t("fastCommandUsage"));
+			if (tier === undefined) throw new Error(t("fastCommandUsage"));
 			await fast.set(tier, ctx);
 		};
 		running.set(key, run);
@@ -206,10 +200,15 @@ function FastState({ session, conversation }: SessionPartProps) {
 	);
 }
 
-function tierAsked(argument: string, now: FastTier): FastTier | undefined {
+function tierAsked(
+	argument: string,
+	now: FastTier,
+): FastTier | null | undefined {
 	switch (argument) {
 		case "":
 			return now === "off" ? "priority" : "off";
+		case "default":
+			return null;
 		case "on":
 		case "priority":
 			return "priority";
@@ -239,7 +238,11 @@ function useFastMode({ session, conversation }: SessionPartProps) {
 	const options = useWatch(held?.can.edit?.options);
 
 	const policies = useThings(session, { kind: FastModeKind });
-	const own = useThings(session, { kind: FastModeKind, from: "here" });
+	const local = useHeld(
+		SessionFast,
+		provider ? { session, provider } : undefined,
+		["selection"],
+	);
 	const effective =
 		policies.kind === "ready"
 			? inEffectOf(policies.rows, FastModeKind.name)
@@ -252,46 +255,31 @@ function useFastMode({ session, conversation }: SessionPartProps) {
 	);
 	const heldPolicy = policy.kind === "ready" ? policy.held : undefined;
 	const saved = useWatch(heldPolicy?.can.read?.rules);
-	const workspace = useWorkspace(session, ["makes"]);
-	const makeIn = useMakeIn();
-
+	const current = local.kind === "ready" ? local.held : undefined;
+	const edit = current?.can.edit;
+	const selection = current?.data.selection;
+	if (!edit || !selection) return undefined;
 	if (!model || !provider || !held || !options) return undefined;
 	if (!isSubscription(held.data.info)) return undefined;
 	// Until the rules are known, a switch could drop what a project set.
-	if (policies.kind !== "ready" || own.kind !== "ready") return undefined;
+	if (policies.kind !== "ready") return undefined;
 	if (effective && !saved) return undefined;
 	const rules = saved ?? [];
 	const family = resolveCodexModelFamily(model.model) ?? "other";
 	const chosen =
+		selection.tier ??
 		rules.find((rule) => rule.provider === provider && rule.family === family)
-			?.tier ?? options.fast[family];
+			?.tier ??
+		options.fast[family];
 	const tier =
 		chosen === "ultrafast" && !supportsUltrafastModel(model.model)
 			? "priority"
 			: chosen;
-	const here = own.rows.some((item) => item.thing === effective?.thing);
-	const edit = here ? heldPolicy?.can.edit : undefined;
-	const makes =
-		!here &&
-		workspace.kind === "ready" &&
-		mayMake(workspace.held.data.makes, FastModeKind);
-	if (!edit && !makes) return undefined;
 	return {
 		tier,
-		async set(next: FastTier, ctx: Context) {
-			// Every family, so another Codex model in this session keeps the choice.
-			const change = { provider, family: "all", tier: next } as const;
-			if (edit) await edit.setFast(change, ctx);
-			else
-				await makeIn(
-					session,
-					FastModeKind,
-					{
-						name: t("fastPolicy"),
-						input: { rules: changeFast(rules, change) },
-					},
-					ctx,
-				);
+		async set(next: FastTier | null, ctx: Context) {
+			if (!(await edit.select({ tier: next }, ctx)))
+				throw new Error(t("fastUnavailable"));
 		},
 	};
 }

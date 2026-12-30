@@ -4,11 +4,13 @@ import {
 	useMessages,
 	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
+import { useRef } from "react";
 import { messages } from "../messages.ts";
 import { Composer } from "./composer.tsx";
 import { type ComposeMode, useFeed } from "./context.tsx";
 import { webMessages } from "./messages.ts";
 import styles from "./composer.module.css";
+import { ReplySource } from "./reply-source.tsx";
 import { TipIconButton } from "./tooltip-button.tsx";
 
 export function ComposeSheet({
@@ -21,6 +23,7 @@ export function ComposeSheet({
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
 	const narrow = useNarrowViewport();
+	const popup = useRef<HTMLDivElement>(null);
 	const { canParticipate } = useFeed();
 	const workspace =
 		mode?.kind === "new"
@@ -35,6 +38,24 @@ export function ComposeSheet({
 			: mode?.kind === "quote"
 				? coreT("quote")
 				: t("compose");
+
+	const reply = mode?.kind === "reply" ? mode.post : null;
+	const Title = narrow ? Drawer.Title : Modal.Title;
+	const header = (
+		<div className={reply ? styles["replyHeader"] : styles["sheetHeader"]}>
+			<Title className={reply ? styles["hiddenTitle"] : undefined}>
+				{title}
+			</Title>
+			<TipIconButton
+				className={reply ? styles["replyClose"] : undefined}
+				label={t("close")}
+				onClick={onClose}
+			>
+				<CloseIcon />
+			</TipIconButton>
+			{reply ? <ReplySource post={reply} /> : null}
+		</div>
+	);
 
 	const body = mode ? (
 		<Composer
@@ -57,13 +78,11 @@ export function ComposeSheet({
 				<Drawer.Portal>
 					<Drawer.Backdrop />
 					<Drawer.Viewport>
-						<Drawer.Popup className={styles["sheetPopup"]}>
-							<div className={styles["sheetHeader"]}>
-								<Drawer.Title>{title}</Drawer.Title>
-								<TipIconButton label={t("close")} onClick={onClose}>
-									<CloseIcon />
-								</TipIconButton>
-							</div>
+						<Drawer.Popup
+							className={styles["sheetPopup"]}
+							data-reply={reply ? true : undefined}
+						>
+							{header}
 							{body}
 						</Drawer.Popup>
 					</Drawer.Viewport>
@@ -82,13 +101,15 @@ export function ComposeSheet({
 			<Modal.Portal>
 				<Modal.Backdrop />
 				<Modal.Viewport>
-					<Modal.Popup className={styles["modalPopup"]}>
-						<div className={styles["sheetHeader"]}>
-							<Modal.Title>{title}</Modal.Title>
-							<TipIconButton label={t("close")} onClick={onClose}>
-								<CloseIcon />
-							</TipIconButton>
-						</div>
+					<Modal.Popup
+						className={styles["modalPopup"]}
+						data-reply={reply ? true : undefined}
+						initialFocus={
+							reply ? () => popup.current?.querySelector("textarea") : undefined
+						}
+						ref={popup}
+					>
+						{header}
 						<Modal.Body>{body}</Modal.Body>
 					</Modal.Popup>
 				</Modal.Viewport>

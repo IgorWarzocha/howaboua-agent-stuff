@@ -26,6 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
 import { FastModeKind, OpenAIResponsesKind as Provider } from "./contract.ts";
+import { SessionFast } from "./settings/session-fast.ts";
 import { messages } from "./messages.ts";
 import styles from "./panels.module.css";
 import type { QuotaSummary, ResetSettings } from "./quota/contract.ts";
@@ -56,6 +57,13 @@ function Dashboard({ session, conversation }: SidePartProps<undefined>) {
 	const id = row && idOf(Provider, row);
 	const hold = useThing(Provider, session, id, none);
 	const held = hold.kind === "ready" ? hold.held : undefined;
+	const local = useHeld(
+		SessionFast,
+		id ? { session, provider: id } : undefined,
+		["selection"],
+	);
+	const selection =
+		local.kind === "ready" ? local.held.data.selection : undefined;
 	const policies = useThings(session, { kind: FastModeKind });
 	const effectivePolicy =
 		policies.kind === "ready"
@@ -85,13 +93,15 @@ function Dashboard({ session, conversation }: SidePartProps<undefined>) {
 	const family = resolveCodexModelFamily(model.model) ?? "other";
 	const fastOverride =
 		mode === "codex"
-			? fastRules?.find(
+			? (selection?.tier ??
+				fastRules?.find(
 					(rule) => rule.provider === id && rule.family === family,
-				)?.tier
+				)?.tier)
 			: undefined;
 	const fastReady =
 		mode !== "codex" ||
-		(policies.kind !== "loading" &&
+		(selection &&
+			policies.kind !== "loading" &&
 			(!effectivePolicy ||
 				(policy.kind !== "loading" &&
 					(!heldPolicy?.can.read || fastRules !== undefined))));
