@@ -24,6 +24,7 @@ import { ResetSettings, QuotaSummary } from "./quota/contract.ts";
 import { messages } from "./messages.ts";
 import { persistent } from "./persistent/contract.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 
 export { messages } from "./messages.ts";
 export const PersistentMode = persistent.Mode;
@@ -82,6 +83,7 @@ export type CustomRoutes = Static<typeof CustomRoutes>;
 
 // A user can opt in an existing provider without creating a Howaboua sign-in.
 export const CustomRoutesKind = openaiResponsesPlugin.thing("custom-routes", {
+	implements: PluginSettings,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	override: true,
@@ -292,6 +294,7 @@ export type FastChange = Static<typeof FastChange>;
 
 /** The nearest policy applies as a whole, across the session's conversations. */
 export const FastModeKind = openaiResponsesPlugin.thing("fast-mode", {
+	implements: PluginSettings,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	override: true,

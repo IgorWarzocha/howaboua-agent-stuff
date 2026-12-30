@@ -54,7 +54,7 @@ import {
 	lookAround,
 } from "./setup/bot-account.ts";
 import { problems } from "./setup/check.ts";
-import { ensureDiscaSkills, hideWritingSkills } from "./setup/skills.ts";
+import { ensureDiscaSkills, hideSkillCreator } from "./setup/skills.ts";
 import { DeliveryStorage, planStorage } from "./delivery-storage.ts";
 import { saveDream } from "./setup/dream-pages.ts";
 import { readBotEnv } from "./setup/env.ts";
@@ -240,7 +240,7 @@ export default defineFacet((host, self) => {
 			while (!signal.aborted) {
 				const hidden = await runtime.value.host
 					.root(
-						(root) => hideWritingSkills(session, root),
+						(root) => hideSkillCreator(session, root),
 						withAbortSignal(signal, context),
 					)
 					.then(

@@ -27,6 +27,7 @@ import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { messages } from "./messages.ts";
 import { botsPlugin } from "./plugin.ts";
 import { AdoptPage } from "./shared/roam-resident/page-contract.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 
 /** One word, so "@Name" in an answer names exactly one bot. Empty until it has one. */
 export const BotName = str({ max: 32, pattern: "^[^\\s@]*$" });
@@ -107,6 +108,7 @@ export const Rules = str({ max: 8_000 });
 
 /** Place-inheritable hard rules for bots. Human-locked; stacks cumulatively outermost to innermost. */
 export const BotRulesKind = botsPlugin.thing("rules", {
+	implements: PluginSettings,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	placeAtLeast: { people: editor, agents: admin },

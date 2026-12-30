@@ -13,6 +13,7 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import type { ComposeInput, ScheduledPost } from "../contract.ts";
+import { trimPostText } from "../mention-text.ts";
 import type { RoamContext } from "../plugin.ts";
 import { AccessChecker, type FeedCaller } from "./access.ts";
 import { requireAttachmentAccess } from "./media-access.ts";
@@ -88,7 +89,7 @@ export async function schedulePost(
 			throw invalid("args", "You do not have access to this workspace");
 		}
 	}
-	const text = args.input.text.trim();
+	const text = trimPostText(args.input.text);
 	const hasMedia = (args.input.media?.length ?? 0) > 0;
 	const hasCard = Boolean(args.input.card);
 	const hasPoll = Boolean(args.input.poll);

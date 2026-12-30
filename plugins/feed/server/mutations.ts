@@ -20,6 +20,7 @@ import type {
 	PollSpec,
 	Post,
 } from "../contract.ts";
+import { trimPostText } from "../mention-text.ts";
 import type { RoamContext } from "../plugin.ts";
 import {
 	AccessChecker,
@@ -65,7 +66,7 @@ export async function composePost(
 			throw invalid("args", "You do not have access to this workspace");
 		}
 	}
-	const text = input.text.trim();
+	const text = trimPostText(input.text);
 	const hasMedia = (input.media?.length ?? 0) > 0;
 	const hasCard = !!input.card;
 	const hasPoll = !!input.poll;
@@ -349,7 +350,7 @@ export async function editPost(
 		throw invalid("args", "You do not have access to this post");
 	}
 
-	const text = rawText.trim();
+	const text = trimPostText(rawText);
 	const hasMedia = safeJson<MediaRef[]>(existing.mediaJson, []).length > 0;
 	const hasCard = Boolean(existing.cardJson);
 	const hasPoll = Boolean(existing.pollJson);

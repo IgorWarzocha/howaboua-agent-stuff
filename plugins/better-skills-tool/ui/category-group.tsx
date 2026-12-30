@@ -10,7 +10,7 @@ import {
 import { type DragEvent, useId, useState } from "react";
 import { messages } from "../messages.ts";
 import { categoryOf, labelOf } from "./categories.ts";
-import type { Shown } from "./page.tsx";
+import type { Shown } from "./skills-manager.tsx";
 import { focusOnOpen } from "./focus.ts";
 import styles from "./skills.module.css";
 

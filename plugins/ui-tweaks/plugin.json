@@ -5,5 +5,5 @@
 	"title": "Roam UI Tweaks",
 	"description": "Right-click for actions in chats and panes, and go back from Plugins.",
 	"icon": "layers",
-	"requires": ["pi.chrome"]
+	"requires": ["pi.chrome", "pi.things"]
 }

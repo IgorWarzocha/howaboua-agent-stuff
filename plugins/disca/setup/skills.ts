@@ -16,7 +16,7 @@ import {
 import { discaPlugin } from "../plugin.ts";
 import {
 	SKILL_KIND_NAME,
-	WRITING_SKILLS_KEY,
+	SKILL_CREATOR_KEY,
 } from "../shared/roam-skill-readers/bundled.ts";
 import { SKILL_PREFIX } from "../shared/roam-resident/resident.ts";
 import maintenance from "./skills/house-maintenance.txt";
@@ -59,7 +59,7 @@ type RoamContext = Parameters<
 >[2];
 
 /** She writes no skills, so Better Skills' guide to them would only be in her way. */
-export async function hideWritingSkills(session: SessionId, root: RoamContext) {
+export async function hideSkillCreator(session: SessionId, root: RoamContext) {
 	const pi = await (await root.get(Things, {})).pi({}, root);
 	const home = await root.get(Workspace, {
 		workspace: session as unknown as WorkspaceId,
@@ -69,7 +69,7 @@ export async function hideWritingSkills(session: SessionId, root: RoamContext) {
 	>[1];
 	if (!home.hideThing) throw new Error("This chat isn't ours to change");
 	await home.hideThing(
-		{ thing: thingIdFor(pi, kind, WRITING_SKILLS_KEY), shown: false },
+		{ thing: thingIdFor(pi, kind, SKILL_CREATOR_KEY), shown: false },
 		root,
 	);
 }

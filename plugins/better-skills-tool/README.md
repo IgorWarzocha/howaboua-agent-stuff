@@ -22,7 +22,7 @@ Type `@` in a chat to hand the agent a skill yourself.
 
 Ask an agent to remember how something is done and it can make a skill, or improve one that's already there. For a skill outside its own chat, it asks you for access first, unless it already has it.
 
-**Writing skills** comes with the plugin and tells agents how to write a good one and where it belongs. Change it to your taste. If you delete it, it stays deleted.
+**Skill creator** comes with the plugin and tells agents how to write a good one and where it belongs. Change it to your taste. If you delete it, it stays deleted.
 
 ## Skills in repositories
 

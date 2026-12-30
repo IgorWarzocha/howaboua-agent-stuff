@@ -150,7 +150,7 @@ export const SkillKind = skillsPlugin.thing("skill", {
 export type SkillId = IdOf<typeof SkillKind>;
 export const SkillId = str<SkillId>();
 
-/** Every skill of the Pi the reader may open, for the Skills page. */
+/** Every skill of the Pi the reader may open, for the list in Settings. */
 export const AllSkills = skillsPlugin.selection("all-skills", {
 	kinds: [SkillKind],
 	depth: "everything",

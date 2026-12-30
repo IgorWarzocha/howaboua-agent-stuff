@@ -21,7 +21,7 @@ import { messages } from "../messages.ts";
 import { SkillKind } from "../skills/kind.ts";
 import { useSkillCalls } from "./calls.ts";
 import { labelOf } from "./categories.ts";
-import type { Shown } from "./page.tsx";
+import type { Shown } from "./skills-manager.tsx";
 import { RepositorySheet } from "./repository-sheet.tsx";
 
 export function SkillActions({

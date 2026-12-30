@@ -2,6 +2,7 @@ import { tweaks } from "./contract.ts";
 
 export const messages = tweaks.messages({
 	en: {
+		pluginSettings: "Howaboua",
 		back: "Back",
 		actions: "Actions",
 		name: "Name",

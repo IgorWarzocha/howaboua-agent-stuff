@@ -28,7 +28,9 @@ import { RecordingSubject } from "./recording-mention.ts";
 import { messages } from "./settings/messages.ts";
 import { schema } from "./settings.ts";
 import { VOICE_PROVIDERS, OPENAI_VOICE_MODELS } from "./shared/settings.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 export const VoiceSettingsKind = voicePlugin.thing("settings", {
+	implements: PluginSettings,
 	version: 5,
 	make: { atLeast: editor, for: "people" },
 	override: true,

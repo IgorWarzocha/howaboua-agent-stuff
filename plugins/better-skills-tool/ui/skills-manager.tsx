@@ -1,4 +1,4 @@
-// The Skills page: every skill in Roam by category, then the ones in files.
+// The list in the settings: every skill in Roam by category, then the ones in files.
 import { Heading, IconButton, Text } from "@earendil-works/elanor-react";
 import {
 	type EpochMs,
@@ -76,7 +76,7 @@ function useSkillRows() {
 	return { list, shown };
 }
 
-export function SkillsPage() {
+export function SkillsManager() {
 	const { t } = useMessages(messages);
 	const { list, shown } = useSkillRows();
 	const calls = useSkillCalls();
@@ -136,9 +136,9 @@ export function SkillsPage() {
 	}
 
 	return (
-		<section aria-label={t("kindTitle")} className={styles["page"]}>
+		<section aria-label={t("kindTitle")} className={styles["manager"]}>
 			<div className={styles["head"]}>
-				<Heading className={styles["title"]} level={2}>
+				<Heading className={styles["title"]} level={3}>
 					{t("kindTitle")}
 				</Heading>
 				<IconButton

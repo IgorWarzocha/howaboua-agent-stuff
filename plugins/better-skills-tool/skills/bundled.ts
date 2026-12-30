@@ -1,4 +1,4 @@
-// Puts the skill about writing skills in Global once. After that it's the person's: edited, moved or deleted for good.
+// Puts Skill creator in Global once. After that it's the person's: edited, moved or deleted for good.
 import {
 	contribute,
 	method,
@@ -10,9 +10,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { type RoamFacetHost, skillsPlugin } from "../plugin.ts";
-import { WRITING_SKILLS_KEY } from "../shared/roam-skill-readers/bundled.ts";
+import { SKILL_CREATOR_KEY } from "../shared/roam-skill-readers/bundled.ts";
 import { SkillKind } from "./kind.ts";
-import markdown from "./writing-skills.txt";
+import markdown from "./skill-creator.txt";
 
 const Placed = skillsPlugin.table("placed-skills", {
 	version: 1,
@@ -46,7 +46,7 @@ export function serveBundledSkill(host: RoamFacetHost) {
 		part.onLive(async (ctx) => {
 			try {
 				const store = await ctx.get(PlacedSkills, {});
-				const key = WRITING_SKILLS_KEY;
+				const key = SKILL_CREATOR_KEY;
 				if (await store.has({ key }, ctx)) return;
 				const things = await ctx.get(Things, {});
 				await makeThing(
@@ -54,7 +54,7 @@ export function serveBundledSkill(host: RoamFacetHost) {
 					SkillKind,
 					{
 						workspace: await things.pi({}, ctx),
-						name: "Writing skills",
+						name: "Skill creator",
 						input: {
 							description:
 								"Read before making or changing a skill, for yourself, a project, a repository or everywhere.",
@@ -68,7 +68,7 @@ export function serveBundledSkill(host: RoamFacetHost) {
 				await store.add({ key }, ctx);
 			} catch (error) {
 				if (!ctx.abortSignal?.aborted)
-					reportError("skills: could not add Writing skills", error, ctx);
+					reportError("skills: could not add Skill creator", error, ctx);
 			}
 		});
 	});

@@ -11,7 +11,7 @@ import {
 	type Post,
 } from "../contract.ts";
 import { RESERVED_MENTION_GROUP_HANDLES } from "../mention-groups.ts";
-import { extractMentionHandles } from "../mention-text.ts";
+import { extractMentionHandles, trimPostText } from "../mention-text.ts";
 import { ActorAvatar } from "./avatar.tsx";
 import composerStyles from "./composer.module.css";
 import { useFeed } from "./context.tsx";
@@ -179,7 +179,7 @@ export function PostEditor({
 		});
 	};
 
-	const trimmed = text.trim();
+	const trimmed = trimPostText(text);
 	const hasAttachment =
 		post.media.length > 0 ||
 		Boolean(post.poll) ||
@@ -193,7 +193,8 @@ export function PostEditor({
 				.map((item) => item.actorId),
 		),
 	];
-	const changed = trimmed !== post.text.trim() || mentionedActorIds.length > 0;
+	const changed =
+		trimmed !== trimPostText(post.text) || mentionedActorIds.length > 0;
 	const canSave =
 		!saveAction.pending && changed && (trimmed.length > 0 || hasAttachment);
 	const remainingChars = MAX_POST_TEXT - text.length;

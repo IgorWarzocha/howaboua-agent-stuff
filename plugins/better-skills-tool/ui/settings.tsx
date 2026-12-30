@@ -13,6 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { SkillsSettingsKind } from "../contract.ts";
 import { messages } from "../messages.ts";
+import { SkillsManager } from "./skills-manager.tsx";
 
 export function SkillsSettings({
 	held,
@@ -26,24 +27,25 @@ export function SkillsSettings({
 	const project = useWatch(configure?.sessionRoot);
 	const projects = useWatch(configure?.includeProjectSkills);
 	const action = useAction(held);
-	if (!configure || enabled === undefined) return null;
 	const locked = readOnly || !!kept;
 	const folders = [home, project].filter((path) => !!path);
 	return (
 		<>
-			<RowList>
-				<CheckRow
-					label={t("enable")}
-					checked={enabled}
-					disabled={action.pending}
-					{...(!locked && {
-						onChange: (next: boolean) =>
-							void action.run((ctx) =>
-								configure.setEnabled({ enabled: next }, ctx),
-							),
-					})}
-				/>
-			</RowList>
+			{configure && enabled !== undefined && (
+				<RowList>
+					<CheckRow
+						label={t("enable")}
+						checked={enabled}
+						disabled={action.pending}
+						{...(!locked && {
+							onChange: (next: boolean) =>
+								void action.run((ctx) =>
+									configure.setEnabled({ enabled: next }, ctx),
+								),
+						})}
+					/>
+				</RowList>
+			)}
 			{/* Folders chosen before there were standard ones still count. */}
 			{folders.length || projects === false ? (
 				<>
@@ -52,7 +54,7 @@ export function SkillsSettings({
 						{folders.map((path) => (
 							<TextRow key={path} text={path ?? ""} empty="" whole />
 						))}
-						{locked ? null : (
+						{locked || !configure ? null : (
 							<ActionRow
 								Icon={RestartAltIcon}
 								label={t("resetFolders")}
@@ -66,6 +68,7 @@ export function SkillsSettings({
 				</>
 			) : null}
 			{action.error !== undefined && <ErrorLine text={action.error} />}
+			<SkillsManager />
 		</>
 	);
 }

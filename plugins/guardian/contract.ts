@@ -19,6 +19,7 @@ import {
 import type { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { messages } from "./messages.ts";
 import { guardianPlugin } from "./plugin.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 
 const RuleActionV1 = oneOf("block", "ask", "review");
 const RuleV1 = obj({
@@ -67,6 +68,7 @@ export function checkPattern(pattern: string): void {
 }
 
 const GuardianKindV1 = guardianPlugin.thing("rules", {
+	implements: PluginSettings,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	state: { rules: RulesV1, reviewer: Reviewer },

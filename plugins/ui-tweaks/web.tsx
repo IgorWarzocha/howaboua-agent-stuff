@@ -6,6 +6,8 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowBackIcon,
+	interfaceHeading,
+	LayersIcon,
 	navigate,
 	pageHold,
 	useMessages,
@@ -18,6 +20,7 @@ import { PageContextMenu } from "./context-menu.tsx";
 import { ContextMenuActions, tweaks } from "./contract.ts";
 import { QuoteTarget } from "./conversation.ts";
 import { messages } from "./messages.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 
 const PLUGINS = "pi.chrome.plugins";
 const FROM_KEY = tweaks.id("back-from-plugins");
@@ -83,6 +86,10 @@ export default defineFacet((host, self) => {
 		},
 	});
 	self.contribute(Translations, messages.translations);
+	interfaceHeading(self, PluginSettings, {
+		title: messages.message("pluginSettings"),
+		icon: LayersIcon,
+	});
 	composerPart(self, {
 		part: tweaks.id("quote-selection"),
 		slot: "below",

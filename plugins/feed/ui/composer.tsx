@@ -37,7 +37,7 @@ import {
 	type Post,
 } from "../contract.ts";
 import { RESERVED_MENTION_GROUP_HANDLES } from "../mention-groups.ts";
-import { extractMentionHandles } from "../mention-text.ts";
+import { extractMentionHandles, trimPostText } from "../mention-text.ts";
 import { messages } from "../messages.ts";
 import {
 	DraftDictation,
@@ -525,7 +525,7 @@ export function Composer({
 
 	const submit = async () => {
 		if (!canSubmit) return;
-		const trimmedText = text.trim();
+		const trimmedText = trimPostText(text);
 		const activeHandles = extractMentionHandles(trimmedText);
 		const mentionedActorIds = [
 			...new Set(
