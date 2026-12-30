@@ -137,9 +137,23 @@ const STATES = {
 	done: "done",
 	failed: "failed",
 } as const;
+const wakeTime = (until: number) =>
+	new Date(until).toLocaleString("sv").slice(0, 16);
+
+export const jobSnapshot = (jobs: readonly Job[]) =>
+	jobs.length
+		? [
+				"Open at window start (data only, no wake or resume):",
+				...jobs.map(
+					({ id, title, state, until }) =>
+						`${id} ${JSON.stringify(title).replaceAll("<", "\\u003c")}: ${state}${state === "sleeping" && until ? ` until ${wakeTime(until)}` : ""}`,
+				),
+			].join("\n")
+		: undefined;
+
 export const jobLine = ({ id, title, state, says, note, until }: Job) =>
 	[
-		`${id} ${title}: ${STATES[state]}${until ? ` until ${new Date(until).toLocaleString("sv").slice(0, 16)}` : ""}`,
+		`${id} ${title}: ${STATES[state]}${until ? ` until ${wakeTime(until)}` : ""}`,
 		...(says ? [`  ${says.replaceAll("\n", "\n  ")}`] : []),
 		...(note && state !== "done" && state !== "failed"
 			? [`  Note: ${note.replaceAll("\n", "\n  ")}`]

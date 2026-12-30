@@ -9,6 +9,7 @@ Inspect effective Comms settings at any time with `howaboua__comms__settings__co
 
 ## Context rollover
 
+- In an ordinary Roam chat, the main agent must supply `sessionName` when calling `new_context` if it can rename the chat. It can reuse the current title or replace it, including a title you set yourself. Bots, subagents and agents without rename permission omit this argument.
 - `howaboua__comms__settings__new_context` starts a fresh context window carrying your saved notes forward. Available when both `notes` and `new-context` are enabled and `newWindowRequests` is `"unrestricted"`.
 - Automatic idle rollover, task-boundary reminders, and rollover tail retention are governed by the place's `Comms` settings (`howaboua.comms.settings`).
 

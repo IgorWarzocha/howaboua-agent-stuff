@@ -53,6 +53,8 @@ import { momentOf } from "./when.ts";
 const LOOK_BACK = 200;
 const LAST_ENDED = 5;
 const over = ({ state }: Job) => state === "done" || state === "failed";
+export const openJobs = (jobs: readonly Job[]) =>
+	jobs.filter((job) => !over(job));
 
 const said = (text: string) => ({
 	output: [{ type: "text" as const, text }],
@@ -91,7 +93,7 @@ export const jobsTool = (
 			if (action === "list") {
 				const all = await hub.jobs(context);
 				const shown = [
-					...all.filter((item) => !over(item)),
+					...openJobs(all),
 					...all.filter(over).slice(-LAST_ENDED),
 				];
 				return said(shown.map(jobLine).join("\n") || "Nothing taken on");
@@ -126,7 +128,7 @@ export const jobsTool = (
 	});
 
 async function onlyOne(hub: HubCalls, context: Context) {
-	const open = (await hub.jobs(context)).filter((item) => !over(item));
+	const open = openJobs(await hub.jobs(context));
 	if (open.length !== 1 || !open[0])
 		throw new Error(`Which job? ${open.map(jobLine).join("\n") || NO_JOB}`);
 	return open[0].id;

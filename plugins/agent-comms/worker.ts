@@ -73,7 +73,6 @@ import {
 	createReminderHook,
 	deleteSavedNote,
 	listSavedNotes,
-	NEW_CONTEXT_TOOL,
 	NOTES_TOOL,
 	readSavedNote,
 	WindowState,
@@ -82,6 +81,10 @@ import {
 	writeSavedNote,
 } from "./notes/notes-engine.ts";
 import { commsPlugin } from "./plugin.ts";
+import {
+	NEW_CONTEXT_TOOL,
+	sessionNaming,
+} from "./notes/new-context-contract.ts";
 import { automaticRollover } from "./notes/rollover.ts";
 import {
 	createNeedsUserTool,
@@ -409,7 +412,7 @@ export default defineFacet((host, self) => {
 		});
 	});
 
-	thingHarness(self, CommsSettingsKind, (things) => {
+	thingHarness(self, CommsSettingsKind, (things, { here }) => {
 		const nearest = things.at(-1);
 		const use =
 			nearest === undefined ? undefined : withTicks(nearest.ref, "use");
@@ -425,13 +428,14 @@ export default defineFacet((host, self) => {
 					]),
 				]
 			: disabled;
+		const naming = sessionNaming(here, (id) => id === mainConversation);
 		const baseTools: HarnessTool[] = [
 			notesTool,
 			historyTool,
 			...(use.newWindowRequests.value !== "off" &&
 			!effectiveDisabled.includes("notes")
 				? [
-						createNewContextTool(Date.now, () => ({
+						createNewContextTool(naming.permission, Date.now, () => ({
 							newWindowRequests: use.newWindowRequests.value,
 							taskCompletionRollover: use.taskCompletionRollover.value,
 						})),
@@ -516,6 +520,9 @@ export default defineFacet((host, self) => {
 			description:
 				"Notes that survive a context rollover, conversation history, a shared Board and /swarm state",
 			tools,
+			hooks: tools.some((tool) => tool.name === NEW_CONTEXT_TOOL)
+				? [naming.declaration]
+				: [],
 			prompt,
 			again: (refresh) => {
 				const stop = watchSettings(refresh);

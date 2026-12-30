@@ -20,6 +20,8 @@ People with write access to a bot's session can read, edit, or comment on its pa
 
 ## Jobs
 
+When a fresh context window opens in the bot’s home chat, the bot sees its open jobs, their IDs, titles, states and any scheduled wake times. This list is a snapshot. It doesn’t wake the bot or restart waiting jobs.
+
 Longer tasks are tracked as jobs (`working`, `sleeping`, `waiting`, `done`, `failed`). A `working` job runs turn after turn until the bot updates its state; `waiting` raises a question in the Inbox; `sleeping` resumes at the scheduled time.
 
 Self-initiated jobs (`own`) pause automatically while people are active in the project and resume once everyone has left.

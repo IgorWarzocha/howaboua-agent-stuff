@@ -2,7 +2,6 @@
 
 import {
 	agentTool,
-	bool,
 	type Context,
 	type JsonValue,
 	obj,
@@ -13,6 +12,12 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { drawnInput, INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
 import { AdvisoryEntry, WindowEntry } from "../notices.ts";
+import {
+	NEW_CONTEXT_TOOL,
+	resume,
+	sessionName,
+	type sessionNaming,
+} from "./new-context-contract.ts";
 import { callingTool } from "./calls.ts";
 import { previousContacts } from "./contacts.ts";
 import { savedTail } from "./tail.ts";
@@ -58,11 +63,7 @@ import {
 	reminderProgress,
 	nextReminder,
 } from "../shared/reminders.ts";
-import {
-	ACTION_HELP,
-	CHECKPOINT_DESCRIPTION,
-	RESUME_DESCRIPTION,
-} from "../shared/tool-copy.ts";
+import { ACTION_HELP, CHECKPOINT_DESCRIPTION } from "../shared/tool-copy.ts";
 
 import {
 	NOTES_ROUTING_GUIDELINE,
@@ -98,8 +99,6 @@ const NOTES_ACTIONS = [
 
 /** Code Mode tool name for `notes`. */
 export const NOTES_TOOL = agentTool(CommsSettingsKind.name, "notes");
-/** Direct model tool name for `new_context`. */
-export const NEW_CONTEXT_TOOL = "new_context";
 
 /** Per-note metadata stored in `NotesState`. */
 type NoteMetadata = {
@@ -674,6 +673,7 @@ export async function rolloverMessages(
 
 /** Creates the checkpoint-gated `new_context` tool using Durable's `control.handoff`. */
 export function createNewContextTool(
+	permission: ReturnType<typeof sessionNaming>["permission"],
 	now: () => number = Date.now,
 	getOptions: () => {
 		newWindowRequests: NewWindowRequests;
@@ -691,9 +691,8 @@ export function createNewContextTool(
 		description:
 			"Start fresh window. To preserve active work, write or append notes first",
 		parameters: obj({
-			...(completion
-				? { resume: opt({ ...bool(), description: RESUME_DESCRIPTION }) }
-				: {}),
+			sessionName: opt(sessionName),
+			...(completion ? { resume } : {}),
 		}),
 		replay: "unsafe",
 		execute: async (args, api, context) => {
@@ -703,6 +702,12 @@ export function createNewContextTool(
 					"Agent-initiated context rollover is disabled in Comms settings.",
 				);
 			}
+			const rename = permission(api.conversationId, await api.agent(context));
+			const name = args.sessionName;
+			if (rename && !name?.trim())
+				throw new Error("sessionName required: current title or replacement.");
+			if (!rename && name !== undefined)
+				throw new Error("Omit sessionName in this conversation.");
 			let nested = false;
 			const seed = await api.commit(async (tx) => {
 				const caller = await callingTool(tx, api.conversationId, api.taskId);
@@ -744,6 +749,9 @@ export function createNewContextTool(
 				}
 				return handoffText("continue");
 			}, context);
+			// No workspace write until all rollover checks pass. A failed tool
+			// task cannot trigger the deferred completion reset.
+			if (rename && name !== undefined) await rename.setName({ name }, context);
 			if (seed === undefined)
 				return {
 					output: [
@@ -863,7 +871,7 @@ export function createNotesSection(
 				: []),
 			...(opts.manual && opts.taskCompletionRollover
 				? [
-						"Entire request complete→optional new_context({resume:false}) before final reply. Next turn starts fresh",
+						"Entire request complete→optional resume:false on new_context before final reply. Next turn starts fresh",
 					]
 				: []),
 			...(opts.shareSubagentContext

@@ -37,6 +37,7 @@ import {
 	readKnownImageThing,
 } from "../shared/roam-media/images.ts";
 import { turnHub } from "../hub.ts";
+import { openJobs } from "./jobs.ts";
 import { sheetFrom } from "./moods.ts";
 import { isPetSheet, keepPet, sheetIn } from "./pet.ts";
 import {
@@ -44,6 +45,7 @@ import {
 	hardRules,
 	HOW_PET,
 	INTRODUCE,
+	jobSnapshot,
 	OWN_NAME,
 	standing,
 	STEP_ASIDE,
@@ -93,7 +95,7 @@ function inheritedHardRules(
 	});
 }
 
-/** First three keep what this window saw first. Changed hard rules count at once. */
+/** Identity, standing guidance, jobs and working rules stay fixed for the window. */
 const residentSections = (
 	use: Use,
 	placeRules: () => readonly HeldThing<typeof BotRulesKind>[],
@@ -111,6 +113,12 @@ const residentSections = (
 			shownText(shown, "being_a_bot") ??
 			standing(use.handle.value, use.pages.value, use.may.value),
 	),
+	section("open_jobs", async ({ shown }, context) => {
+		// The standing section also marks a window that started without jobs.
+		if (shown["being_a_bot"] !== undefined)
+			return shownText(shown, "open_jobs");
+		return jobSnapshot(openJobs(await turnHub.jobs(context)));
+	}),
 	section("working_rules", async ({ shown }, context) => {
 		const kept = shownText(shown, "working_rules");
 		if (kept !== undefined) return kept;
