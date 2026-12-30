@@ -80,7 +80,7 @@ export function fastCommand(...[host, self]: Facet) {
 		trigger: { character: "/", position: "start" },
 		completes: {
 			kind: "text",
-			title: messages.message("fastPolicy"),
+			title: messages.message("fastMode"),
 			source: FastSource,
 		},
 	});
@@ -146,7 +146,7 @@ function FastSource({ query, where, report }: TextSourceProps) {
 	return null;
 }
 
-/** Runs `/fast` for its conversation, and shows a bolt while Fast mode is on. */
+/** Runs `/fast` for its conversation, and toggles the same session override. */
 function FastState({ session, conversation }: SessionPartProps) {
 	const { t } = useMessages(messages);
 	const fast = useFastMode({ session, conversation });
@@ -164,37 +164,43 @@ function FastState({ session, conversation }: SessionPartProps) {
 			if (running.get(key) === run) running.delete(key);
 		};
 	});
-	if (!fast || (fast.tier === "off" && !action.error)) return null;
+	if (!fast) return null;
+	const on = fast.tier !== "off";
 	const label = t(
-		fast.tier === "ultrafast" ? "fastUltrafastOn" : "fastPriorityOn",
+		!on
+			? "fastModeOff"
+			: fast.tier === "ultrafast"
+				? "fastUltrafastOn"
+				: "fastPriorityOn",
 	);
 	return (
 		<>
-			{fast.tier !== "off" && (
-				<Tooltip.Root>
-					<Tooltip.Trigger
-						render={
-							<IconButton
-								aria-label={t("fastTurnOff")}
-								aria-busy={action.pending}
-								className={styles["fast"]}
-								disabled={action.pending}
-								focusableWhenDisabled
-								hierarchy="tertiary"
-								semantic="information"
-								onClick={() => void action.run((ctx) => fast.set("off", ctx))}
-							/>
-						}
-					>
-						<BoltIcon />
-					</Tooltip.Trigger>
-					<Tooltip.Portal>
-						<Tooltip.Positioner side="top">
-							<Tooltip.Popup>{label}</Tooltip.Popup>
-						</Tooltip.Positioner>
-					</Tooltip.Portal>
-				</Tooltip.Root>
-			)}
+			<Tooltip.Root>
+				<Tooltip.Trigger
+					render={
+						<IconButton
+							aria-label={t("fastMode")}
+							aria-pressed={on}
+							aria-busy={action.pending}
+							className={styles["fast"]}
+							disabled={action.pending}
+							focusableWhenDisabled
+							hierarchy="tertiary"
+							semantic={on ? "information" : "neutral"}
+							onClick={() =>
+								void action.run((ctx) => fast.set(on ? "off" : "priority", ctx))
+							}
+						/>
+					}
+				>
+					<BoltIcon />
+				</Tooltip.Trigger>
+				<Tooltip.Portal>
+					<Tooltip.Positioner side="top">
+						<Tooltip.Popup>{label}</Tooltip.Popup>
+					</Tooltip.Positioner>
+				</Tooltip.Portal>
+			</Tooltip.Root>
 			{action.error && <ErrorLine text={action.error} />}
 		</>
 	);

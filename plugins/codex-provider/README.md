@@ -30,9 +30,9 @@ Then pick the new **Codex** or **API** entry in the model picker. Rename it if y
 
 ### Fast mode for one session
 
-With a ChatGPT subscription, type `/fast` to turn it on or off for the session you’re in. `/fast on`, `/fast off` and `/fast ultrafast` pick directly. It covers every Codex model on that account, counts for subagents too and doesn’t start a turn. A bolt next to the model picker shows while it’s on. Press it to turn it off.
+With a ChatGPT subscription, press the lightning bolt beside the model picker or type `/fast` to switch Fast mode on or off. The bolt sits to the right of the infinity button when both are available. The change applies to every Codex model on that account in this session, including subagents, without starting a turn.
 
-To choose per model, open **Codex Fast mode** in the session’s settings and choose **Override here**. Pick a tier for the account and model family. The next request uses it, including requests from subagents and forks in that session.
+Use `/fast on`, `/fast off` or `/fast ultrafast` to pick a tier directly. To change just one model family, edit **Codex Fast mode overrides** in the session’s settings.
 
 You can also set rules in Global or a project. The nearest set wins. **Override here** starts with a copy. **Account default** follows the account again, even if the project chose a different tier.
 
@@ -50,7 +50,7 @@ Stuck with a Codex-only checkpoint? Switch back to Codex, choose **Roam summary*
 
 ## Usage and resets
 
-The message box shows what's left of your limits and when they reset. Hide it for yourself under **Usage**, on your ChatGPT account's settings page. API accounts and linked sign-ins have no usage to show. **Codex dashboard** has the details.
+The message box shows what's left of your limits and when they reset. To hide it for yourself, turn off **Usage under the message box** in **Preferences → Howaboua Codex**. API accounts and linked sign-ins have no usage to show. **Codex dashboard** has the details.
 
 **Auto-redeem resets** uses a reset credit 15 minutes before it would expire, even if you have quota left. It's on at first. Change the time or turn it off under **Usage**. It only works while Roam runs, and never tries the same credit twice.
 

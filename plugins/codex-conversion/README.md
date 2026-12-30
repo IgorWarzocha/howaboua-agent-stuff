@@ -21,6 +21,15 @@ PCC stands for Pi Codex Conversion. It works on its own, with any provider.
 
 Open **Steps** in the chat to see the code, the output and what went wrong.
 
+## Tool exposure
+
+Open **PCC → Tool exposure** in session settings. From a project, choose a session to preview its tools. Search by tool or action, then choose what the agent sees:
+
+- **Direct** shows how to call the tool.
+- **Deferred** shows its name. The agent looks up the details when needed.
+- **Hidden** leaves it out of the list, but the agent can still find it by searching.
+- **Disabled** prevents the agent from using it.
+
 ## PCC Notebook
 
 One file, `.pi/notebook.ts`, that you and the agent share:

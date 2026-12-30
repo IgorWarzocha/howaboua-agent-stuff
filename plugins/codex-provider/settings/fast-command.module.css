@@ -3,8 +3,9 @@
 [data-composer-footer]:has(.fast) {
 	reading-flow: flex-visual;
 }
-[data-composer-footer]:has(.fast) > :has(> [data-providers-picker]) {
-	order: -2;
+[data-composer-footer]:has(.fast[aria-pressed])
+	> :has(> [data-providers-picker]) {
+	order: -3;
 	align-self: center;
 	max-inline-size: calc(
 		100% - 2 *
@@ -17,4 +18,10 @@
 .fast {
 	order: -1;
 	align-self: center;
+}
+.fast[aria-pressed="false"] {
+	color: var(--semantic-color-icon-secondary);
+}
+.fast[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-information-hover);
 }

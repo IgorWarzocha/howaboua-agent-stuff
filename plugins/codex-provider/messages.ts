@@ -137,7 +137,7 @@ export const messages = openaiResponsesPlugin.messages({
 		keepaliveFor: (minutes: string) => "For " + minutes + " min",
 		keepaliveLunaInterval: "Luna request interval",
 		fastMode: "Fast mode",
-		fastPolicy: "Codex Fast mode",
+		fastPolicy: "Codex Fast mode overrides",
 		fastPolicyLine:
 			"Applies to the next request, including subagents. Override here starts with a copy. Faster tiers use more quota.",
 		fastHidden: "Use each account’s Fast mode settings.",
@@ -150,7 +150,7 @@ export const messages = openaiResponsesPlugin.messages({
 		fastCommandUsage: "Use /fast, /fast on, /fast off or /fast ultrafast.",
 		fastPriorityOn: "Fast mode on",
 		fastUltrafastOn: "Ultrafast on",
-		fastTurnOff: "Turn off Fast mode",
+		fastModeOff: "Fast mode off",
 		fastOff: "Off",
 		fastPriority: "Priority",
 		fastUltrafast: "Ultrafast",

@@ -299,7 +299,6 @@ export const FastModeKind = openaiResponsesPlugin.thing("fast-mode", {
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	input: obj({ rules: FastRules }),
-	seed: { name: "Codex Fast mode", input: { rules: [] } },
 	state: { rules: FastRules },
 	methods: { setFast: method(FastChange, FastRules) },
 	ticks: {
