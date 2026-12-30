@@ -22,83 +22,43 @@ export async function runCatalog(
 	const { roam: docs, files: skills } = onePerName(fileSkills, roamSkills);
 	const listed = docs.filter(({ shadowed }) => !shadowed);
 	const fileNames = new Set(skills.map((s) => s.name));
+	const taken = new Set([...fileNames, ...listed.map(({ name }) => name)]);
 	const providers = external.map((entry) => ({
 		...entry,
-		selector: entry.source + ":" + entry.name,
+		// The nearest skill keeps the bare name.
+		selector:
+			taken.has(entry.name) ||
+			external.some((e) => e !== entry && e.name === entry.name)
+				? entry.source + ":" + entry.name
+				: entry.name,
 	}));
 	async function list(categories: string[]) {
-		const all = !categories.length;
 		const descriptions = await descriptionsOf(listed, context);
-		const sections: string[] = [];
-		const byCategory = new Map<string, typeof listed>();
-		for (const doc of listed) {
-			const key = doc.category ?? "";
-			const group = byCategory.get(key) ?? [];
-			group.push(doc);
-			byCategory.set(key, group);
-		}
-		const fileCategories = new Set(
-			skills.flatMap((s) => (s.category ? [s.category] : [])),
+		return formatSkillList(
+			[
+				...skills.map(({ name, description, category }) => ({
+					name,
+					description,
+					// What discovery calls a project's skills. No category of theirs.
+					category: category === "session" ? undefined : category,
+				})),
+				...listed.map(({ selector, id, title, category }) => ({
+					name: selector,
+					description: descriptions.get(id) || title,
+					category,
+				})),
+				...providers.map(({ selector, description, loadHint }) => ({
+					name: selector,
+					description: description.trim() + " Load with " + loadHint,
+					category: undefined,
+				})),
+			].sort(
+				(a, b) =>
+					(a.category ?? "").localeCompare(b.category ?? "") ||
+					a.name.localeCompare(b.name),
+			),
+			categories,
 		);
-		const available = new Set([
-			...fileCategories,
-			...byCategory.keys(),
-			"roam",
-			"external",
-		]);
-		const unknown = categories.filter((c) => !available.has(c));
-		if (unknown.length)
-			throw new Error(
-				`Unknown categor${unknown.length === 1 ? "y" : "ies"}: ${unknown.join(", ")}. Available: ${[...available].filter(Boolean).sort().join(", ")}`,
-			);
-		const selected = categories.filter((c) => fileCategories.has(c));
-		if (selected.length || (all && skills.length)) {
-			const catalog = formatSkillList(skills, selected);
-			sections.push(
-				listed.length ? "# FILES (file:<name>)\n" + catalog : catalog,
-			);
-		}
-		for (const [category, group] of [...byCategory].sort(([a], [b]) =>
-			a.localeCompare(b),
-		)) {
-			if (
-				!all &&
-				!categories.includes("roam") &&
-				!categories.includes(category)
-			)
-				continue;
-			sections.push(
-				[
-					category ? "# ROAM · " + category : "# ROAM",
-					...group.map(
-						(d) =>
-							"- " +
-							d.selector +
-							" (" +
-							d.scope +
-							"): " +
-							(descriptions.get(d.id) || d.title).replace(/\s+/gu, " "),
-					),
-				].join("\n"),
-			);
-		}
-		if (providers.length && (all || categories.includes("external"))) {
-			sections.push(
-				[
-					"# EXTERNAL",
-					...providers.map(
-						(s) =>
-							"- " +
-							s.selector +
-							": " +
-							s.description.replace(/\s+/gu, " ").trim() +
-							" — load via " +
-							s.loadHint,
-					),
-				].join("\n"),
-			);
-		}
-		return sections.join("\n\n") || "No skills available.";
 	}
 
 	return runSkillCommands(command, async (request) => {

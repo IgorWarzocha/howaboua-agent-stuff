@@ -104,7 +104,7 @@ const make = (here: SessionObjects["here"]) =>
 				}
 				return makeAsAgents(here, workspace, SkillKind, { name, input }, ctx);
 			}, context);
-			return answered({ skill, read: "roam:" + skillName(name) });
+			return answered({ skill, read: skillName(name) });
 		},
 	});
 

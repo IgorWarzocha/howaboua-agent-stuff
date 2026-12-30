@@ -10,6 +10,7 @@ import {
 	type NativeSkill,
 	type SelectableSkill,
 	skillFile,
+	withoutOrigin,
 } from "./packages.ts";
 import { readPage, readSkill } from "./roam.ts";
 
@@ -151,11 +152,8 @@ export function catalogResolver(
 	machine: Machine,
 ) {
 	let active: SelectableSkill | undefined;
-	return (token: string, scoped: boolean) => {
-		if (token.startsWith("file:")) {
-			active = undefined;
-			return token.slice(5);
-		}
+	return (requested: string, scoped: boolean) => {
+		const token = withoutOrigin(requested);
 		if (scoped && !token.includes(":") && !fileNames.has(token)) return token;
 		if (
 			active &&
@@ -168,23 +166,19 @@ export function catalogResolver(
 		const slash = token.indexOf("/");
 		const name = slash < 0 ? token : token.slice(0, slash);
 		const native = skills.filter(
-			(d) =>
-				name === "roam:" + d.name + "@" + d.id ||
-				(!d.shadowed && (name === "roam:" + d.name || name === d.name)),
+			(d) => name === d.name + "@" + d.id || (!d.shadowed && name === d.name),
 		);
-		const matches = [
-			...native,
-			...providers.filter((s) => s.selector === token || s.name === token),
-		];
+		const matches =
+			native.length || fileNames.has(name)
+				? native
+				: providers.filter((s) => s.selector === token || s.name === token);
 		const options = matches.map((s) => s.selector);
-		if (fileNames.has(name) && (slash < 0 || native.length))
-			options.unshift("file:" + name);
 		if (options.length > 1)
-			throw new Error("Choose a source: " + options.join(", "));
+			throw new Error(
+				"Several skills have this name. Pick one: " + options.join(", "),
+			);
 		const match = matches[0];
 		if (!match) {
-			if (token.startsWith("roam:"))
-				throw new Error("Roam skill unavailable. List skills again.");
 			active = undefined;
 			return token;
 		}
@@ -193,12 +187,7 @@ export function catalogResolver(
 				kind: "host" as const,
 				async load() {
 					machine.context.abortSignal?.throwIfAborted();
-					return (
-						"External skill " +
-						match.selector +
-						" must be loaded through its provider so approval gates are preserved:\n" +
-						match.loadHint
-					);
+					return "Load " + match.name + " with " + match.loadHint;
 				},
 			};
 		active = match;

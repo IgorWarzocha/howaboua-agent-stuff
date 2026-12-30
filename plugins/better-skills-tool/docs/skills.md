@@ -4,7 +4,7 @@ Agents list and read skills on demand with `howaboua__skills__settings__skills`.
 
 ## Skills in Roam
 
-A skill is a thing of kind `howaboua.skills.skill`: name, description, category, instructions, files and versions. It works in its place (Global, a project or a chat) and everything below. Agents see one skill per name, the nearest: chat, project, Global, then the home folder. In the same place the one in Roam wins over a file, so a project's file wins over Global and Global wins over the home folder. One that lost is still read as `roam:<skill>@<id>`.
+A skill is a thing of kind `howaboua.skills.skill`: name, description, category, instructions, files and versions. It works in its place (Global, a project or a chat) and everything below. Agents see one skill per name, the nearest: chat, project, Global, then the home folder. In the same place the one in Roam wins over a file, so a project's file wins over Global and Global wins over the home folder. One that lost is still read as `<skill>@<id>`.
 
 Tools:
 
@@ -36,9 +36,9 @@ Layout: `<skill>/SKILL.md` or `<category>/<skill>/SKILL.md`, lowercase with hyph
 
 ## Reading
 
-- `list`, `list <category>`, `list roam`
-- `read <skill>`, `read <skill> references/<topic>`, `read roam:<skill> file:<skill>`
-- A bare name works when it's unique. Otherwise copy the selector from the list, with its `@id` if it has one.
+- `list`, `list <category>`
+- `read <skill>`, `read <skill> references/<topic>`, `read <skill> <other-skill>`
+- The list shows names only, never where a skill is kept. Two of one name in the same place get an `@id`.
 - Skills from connected MCP servers are listed too. Reading one says how to load it.
 
 `howaboua__skills__settings__status` reports the settings in effect.

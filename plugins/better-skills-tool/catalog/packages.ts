@@ -128,8 +128,7 @@ export function onePerName<F extends { name: string; atHome: boolean }>(
 				other.name === skill.name &&
 				other.from === skill.from,
 		);
-		const selector =
-			"roam:" + skill.name + (shadowed || duplicate ? "@" + skill.id : "");
+		const selector = skill.name + (shadowed || duplicate ? "@" + skill.id : "");
 		return { ...skill, selector, shadowed };
 	});
 	const taken = new Set(
@@ -138,9 +137,13 @@ export function onePerName<F extends { name: string; atHome: boolean }>(
 	return { roam, files: files.filter(({ name }) => !taken.has(name)) };
 }
 
-/** The name in `roam:writing@id`. A skill that moves from a file into Roam isn't a new one. */
+/** Older chats still know names as `roam:writing` and `file:writing`. Where a skill is kept is ours to know. */
+export const withoutOrigin = (selector: string) =>
+	selector.replace(/^(?:roam|file):/u, "");
+
+/** The name in `writing@id`. A skill that moves from a file into Roam isn't a new one. */
 export const plainName = (selector: string) =>
-	selector.replace(/^roam:/u, "").replace(/@.*$/u, "");
+	withoutOrigin(selector).replace(/@.*$/u, "");
 
 /** A skill's file by its path, with or without `references/` and `.md`. */
 export const skillFile = ({ files }: NativeSkill, path: string) =>

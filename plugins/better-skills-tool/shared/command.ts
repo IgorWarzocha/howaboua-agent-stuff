@@ -84,8 +84,10 @@ function parseRequest(input: unknown): SkillsRequest {
 	return { commands, normalized, offset };
 }
 
+type ListedSkill = Pick<CatalogSkill, "name" | "description" | "category">;
+
 export function formatSkillList(
-	skills: readonly CatalogSkill[],
+	skills: readonly ListedSkill[],
 	requestedCategories: readonly string[] = [],
 ): string {
 	const availableCategories = [
@@ -107,7 +109,7 @@ export function formatSkillList(
 	if (!selected.length) return "No skills available.";
 
 	const topLevel = selected.filter((s) => !s.category);
-	const groups = new Map<string, CatalogSkill[]>();
+	const groups = new Map<string, ListedSkill[]>();
 	for (const skill of selected) {
 		if (!skill.category) continue;
 		const group = groups.get(skill.category) ?? [];

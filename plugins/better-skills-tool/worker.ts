@@ -336,8 +336,7 @@ export default defineFacet((host, self) => {
 			);
 			const statusTool = defineTool({
 				name: STATUS_TOOL_NAME,
-				description:
-					"Inspect effective progressive Skills settings, native Roam Skills switches, and external skill provider count (read-only).",
+				description: "Which folders and switches decide the skills you see",
 				parameters: obj({}),
 				structuredOutputSchema: StatusOutput,
 				replay: "safe",
