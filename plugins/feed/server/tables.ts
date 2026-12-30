@@ -192,6 +192,14 @@ export const MediaTable = feedPlugin.table("media", {
 	},
 });
 
+// MediaTable retains the original uploader, including uploads from before this table.
+export const MediaUploadsTable = feedPlugin.table("media-uploads", {
+	version: 1,
+	columns: { mediaId: str(), uploaderId: str(), createdAt: EpochMs },
+	key: ["mediaId", "uploaderId"],
+	indexes: {},
+});
+
 export const RequestDedupeTable = feedPlugin.table("request-dedupe", {
 	version: 1,
 	columns: {

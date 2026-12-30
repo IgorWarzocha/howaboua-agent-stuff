@@ -1,5 +1,5 @@
 // SSRF-safe server-side link unfurling for X/Twitter posts and general web links.
-import { epochNow, epochOf } from "@earendil-works/pi-roam/v1";
+import { epochOf } from "@earendil-works/pi-roam/v1";
 import {
 	type LinkAttachment,
 	type LinkPreview,
@@ -9,7 +9,7 @@ import {
 	type MediaRef,
 } from "../contract.ts";
 import type { RoamContext } from "../plugin.ts";
-import { storeMediaFile } from "./media.ts";
+import { uploadMedia } from "./media.ts";
 import { safeFetch } from "./preview-request.ts";
 import type { StoreEnv } from "./types.ts";
 
@@ -127,11 +127,16 @@ async function cacheRemoteImage(
 		});
 		const mime = sniffImageMime(res.bytes, res.contentType);
 		if (!mime) return undefined;
-		const ref = await storeMediaFile(env.runtime().dataDir, {
-			mime,
-			alt,
-			dataBase64: Buffer.from(res.bytes).toString("base64"),
-		});
+		const ref = await uploadMedia(
+			env,
+			uploaderId,
+			{
+				mime,
+				alt,
+				dataBase64: Buffer.from(res.bytes).toString("base64"),
+			},
+			ctx,
+		);
 		const width =
 			dims.width && dims.width >= 1 && dims.width <= 20_000
 				? Math.round(dims.width)
@@ -140,22 +145,11 @@ async function cacheRemoteImage(
 			dims.height && dims.height >= 1 && dims.height <= 20_000
 				? Math.round(dims.height)
 				: undefined;
-		const fullRef: MediaRef = {
+		return {
 			...ref,
 			...(width !== undefined ? { width } : {}),
 			...(height !== undefined ? { height } : {}),
 		};
-		await env.tx(async (tx) => {
-			tx.put(env.tables.media, {
-				id: fullRef.id,
-				mime: fullRef.mime,
-				size: fullRef.size,
-				alt: fullRef.alt,
-				uploaderId,
-				createdAt: epochNow(),
-			});
-		}, ctx);
-		return fullRef;
 	} catch {
 		return undefined;
 	}

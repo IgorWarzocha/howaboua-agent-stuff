@@ -1,9 +1,11 @@
 // Content-addressed media storage beside Roam's data directory (mode 0o700/0o600).
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { invalid } from "@earendil-works/pi-roam/v1";
+import { epochNow, invalid } from "@earendil-works/pi-roam/v1";
 import { MAX_MEDIA_BYTES, type MediaRef } from "../contract.ts";
+import type { RoamContext } from "../plugin.ts";
+import type { StoreEnv } from "./types.ts";
 
 const ID_PATTERN = /^[a-f0-9]{64}$/;
 const ALLOWED_MIME_PREFIXES = ["image/", "video/", "audio/"];
@@ -16,9 +18,11 @@ function isAllowedMime(mime: string): boolean {
 	return ALLOWED_MIME_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
 
-export async function storeMediaFile(
-	dataDir: string,
+export async function uploadMedia(
+	env: StoreEnv,
+	uploaderId: string,
 	input: { mime: string; alt?: string; dataBase64: string },
+	ctx: RoamContext,
 ): Promise<MediaRef> {
 	const mime = input.mime.trim().toLowerCase();
 	if (!isAllowedMime(mime)) {
@@ -36,18 +40,31 @@ export async function storeMediaFile(
 		);
 	}
 	const id = createHash("sha256").update(buf).digest("hex");
-	const dir = mediaDir(dataDir);
+	const dir = mediaDir(env.runtime().dataDir);
 	await mkdir(dir, { recursive: true, mode: 0o700 });
-	const tmp = join(dir, `${id}.${process.pid}.${Date.now()}.tmp`);
+	const tmp = join(dir, `${id}.${randomUUID()}.tmp`);
 	const target = join(dir, id);
 	await writeFile(tmp, buf, { mode: 0o600 });
 	await rename(tmp, target);
-	return {
+	const ref = {
 		id,
 		mime,
 		alt: (input.alt ?? "").slice(0, 1_000),
 		size: buf.length,
 	};
+	await env.tx(async (tx) => {
+		const existing = await tx.get(env.tables.media, { id });
+		if (!existing) {
+			tx.put(env.tables.media, { ...ref, uploaderId, createdAt: epochNow() });
+		} else if (existing.uploaderId !== uploaderId) {
+			tx.put(env.tables.mediaUploads, {
+				mediaId: id,
+				uploaderId,
+				createdAt: epochNow(),
+			});
+		}
+	}, ctx);
+	return ref;
 }
 
 export async function readMediaFile(

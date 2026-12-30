@@ -43,13 +43,26 @@ export async function authorizeMedia(
 ) {
 	const access = new AccessChecker(caller, env.runtime(), ctx);
 	const rows = await env.tx(
-		(tx) => Promise.all([...ids].map((id) => tx.get(env.tables.media, { id }))),
+		(tx) =>
+			Promise.all(
+				[...ids].map(async (id) => {
+					const meta = await tx.get(env.tables.media, { id });
+					if (!meta) throw invalid("args", "Media not found");
+					const allowed =
+						caller.kind === "server" ||
+						meta.uploaderId === viewerId ||
+						!!(await tx.get(env.tables.mediaUploads, {
+							mediaId: id,
+							uploaderId: viewerId,
+						}));
+					return { meta, allowed };
+				}),
+			),
 		ctx,
 	);
 	const result = new Map<string, MediaRef>();
 	const pending = new Set<string>();
-	for (const meta of rows) {
-		if (!meta) throw invalid("args", "Media not found");
+	for (const { meta, allowed } of rows) {
 		// Uploading the same bytes grants access to the file, not another post's caption.
 		result.set(meta.id, {
 			id: meta.id,
@@ -57,8 +70,7 @@ export async function authorizeMedia(
 			size: meta.size,
 			alt: "",
 		});
-		if (caller.kind !== "server" && meta.uploaderId !== viewerId)
-			pending.add(meta.id);
+		if (!allowed) pending.add(meta.id);
 	}
 	if (postId) {
 		const hinted = await env.tx(

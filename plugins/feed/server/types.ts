@@ -39,6 +39,7 @@ import type {
 	BookmarksTable,
 	FollowsTable,
 	MediaTable,
+	MediaUploadsTable,
 	MutesTable,
 	NotificationsTable,
 	PersonProfilesTable,
@@ -102,6 +103,7 @@ type FeedTables = {
 	readonly profiles: ReturnType<TableGetter<typeof PersonProfilesTable>>;
 	readonly votes: ReturnType<TableGetter<typeof PollVotesTable>>;
 	readonly media: ReturnType<TableGetter<typeof MediaTable>>;
+	readonly mediaUploads: ReturnType<TableGetter<typeof MediaUploadsTable>>;
 	readonly dedupe: ReturnType<TableGetter<typeof RequestDedupeTable>>;
 	readonly scheduled: ReturnType<TableGetter<typeof ScheduledPostsTable>>;
 	readonly edits: ReturnType<TableGetter<typeof PostEditsTable>>;

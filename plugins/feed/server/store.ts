@@ -30,6 +30,7 @@ import {
 } from "./actors.ts";
 import { createFeedBridge } from "./bridge.ts";
 import { guardrailsFor } from "./kind.ts";
+import { uploadMedia } from "./media.ts";
 import { listMentionGroups } from "./mention-groups.ts";
 import { mentionTarget } from "./post-mentions.ts";
 import {
@@ -42,7 +43,6 @@ import {
 	toggleMute,
 	toggleReact,
 	toggleRepost,
-	uploadMedia,
 	votePoll,
 } from "./mutations.ts";
 import {
@@ -72,6 +72,7 @@ import {
 	BookmarksTable,
 	FollowsTable,
 	MediaTable,
+	MediaUploadsTable,
 	MutesTable,
 	NotificationsTable,
 	PersonProfilesTable,
@@ -116,6 +117,7 @@ export function serveFeedService(
 			profiles: self.table(PersonProfilesTable),
 			votes: self.table(PollVotesTable),
 			media: self.table(MediaTable),
+			mediaUploads: self.table(MediaUploadsTable),
 			dedupe: self.table(RequestDedupeTable),
 			scheduled: self.table(ScheduledPostsTable),
 			edits: self.table(PostEditsTable),

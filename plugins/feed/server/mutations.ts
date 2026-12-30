@@ -19,7 +19,6 @@ import type {
 	NotificationKind,
 	PollSpec,
 	Post,
-	UploadMediaInput,
 } from "../contract.ts";
 import type { RoamContext } from "../plugin.ts";
 import {
@@ -36,7 +35,6 @@ import {
 	tallyReposts,
 } from "./hydrate.ts";
 import { requireAttachmentAccess } from "./media-access.ts";
-import { storeMediaFile } from "./media.ts";
 import { extractMentions, extractTags } from "./parse.ts";
 import { extractFirstUrl, unfurlLink } from "./unfurl.ts";
 import { FollowsTable, MutesTable, PollVotesTable } from "./tables.ts";
@@ -824,26 +822,6 @@ export async function votePoll(
 	}, ctx);
 	env.bumpRevision();
 	return result;
-}
-
-export async function uploadMedia(
-	env: StoreEnv,
-	uploaderId: string,
-	input: Static<typeof UploadMediaInput>,
-	ctx: RoamContext,
-): Promise<MediaRef> {
-	const ref = await storeMediaFile(env.runtime().dataDir, input);
-	await env.tx(async (tx) => {
-		tx.put(env.tables.media, {
-			id: ref.id,
-			mime: ref.mime,
-			alt: ref.alt,
-			size: ref.size,
-			uploaderId,
-			createdAt: epochNow(),
-		});
-	}, ctx);
-	return ref;
 }
 
 export async function cleanupRemovedSession(

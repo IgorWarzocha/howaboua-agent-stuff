@@ -136,6 +136,8 @@ export function NoteView({
 					return;
 				}
 			}
+			// HostedView can mount the heading after the note detail arrives.
+			return false;
 		},
 		[note?.content],
 	);
