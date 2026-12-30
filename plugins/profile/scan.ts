@@ -7,6 +7,7 @@ import type {
 	ConversationRecord,
 	EntryRecord,
 } from "@earendil-works/pi-roam/v1/worker";
+import { classify, blankLanguage } from "./language.ts";
 import type {
 	Bookmark,
 	Carry,
@@ -56,20 +57,20 @@ function human(entry: EntryRecord | undefined) {
 		typeof message.content === "string"
 	)
 		return;
-	const text = saidParts(message.content, entry)
+	const said = saidParts(message.content, entry)
 		.map((part) => (part.type === "text" ? part.text : ""))
 		.join(" ")
-		.trim()
-		.toLowerCase()
-		.replace(/\s+/gu, " ");
-	if (text) return { person: author.person, text };
+		.trim();
+	const text = said.toLowerCase().replace(/\s+/gu, " ");
+	if (text)
+		return { person: author.person, text, said, timestamp: message.timestamp };
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type State = Mutable<Carry>;
 type Human = NonNullable<ReturnType<typeof human>>;
 
-function reply(
+function prompt(
 	rows: Map<string, Mutable<PersonDay>>,
 	state: State,
 	day: string,
@@ -84,6 +85,11 @@ function reply(
 		person,
 		provider,
 		model,
+		first: 0,
+		last: 0,
+		activeMs: 0,
+		prompts: 0,
+		language: blankLanguage(),
 		replies: 0,
 		rage: 0,
 		repeat: 0,
@@ -91,6 +97,11 @@ function reply(
 		afterError: 0,
 		rageAfterError: 0,
 	};
+	touch(row, state, current.timestamp);
+	row.prompts++;
+	classify(row.language, current.said);
+	rows.set(key, row);
+	if (!model) return;
 	const rage =
 		/\b(?:fuck(?:ing|ed|s)?|shit|bullshit|damn(?:ed)?|wtf|ffs|for god's sake|how many times)\b|[!?]{3}/u.test(
 			text,
@@ -103,7 +114,6 @@ function reply(
 		row.afterError++;
 		if (rage) row.rageAfterError++;
 	}
-	rows.set(key, row);
 }
 
 function result(
@@ -130,6 +140,18 @@ function result(
 	}
 }
 
+// Ignore idle gaps over 30 minutes, as in Pi Profile. Concurrent conversations may overlap.
+function touch(
+	row: { first: number; last: number; activeMs: number },
+	context: State,
+	time: number,
+) {
+	if (!row.first || time < row.first) row.first = time;
+	row.last = Math.max(row.last, time);
+	const gap = time - context.last;
+	if (context.last && gap > 0 && gap <= 1_800_000) row.activeMs += gap;
+	context.last = Math.max(context.last, time);
+}
 function utcDay(timestamp: number) {
 	return new Date(timestamp).toISOString().slice(0, 10);
 }
@@ -141,6 +163,7 @@ export function scan(
 	previous: EntryRecord | undefined,
 	complete: boolean,
 	ledger: Ledger | null,
+	owner: string,
 ): MetricBatch {
 	const context = { ...bookmark.context };
 	const models = new Map<string, Mutable<ModelDay>>();
@@ -160,14 +183,14 @@ export function scan(
 		if (!message) continue;
 		const person = human(entry);
 		if (person) {
-			if (context.model) {
+			if (person.person === owner) {
 				if (
 					!prior &&
 					previous?.id === context.previous &&
 					previous.conversationId === record.id
 				)
 					prior = human(previous);
-				reply(people, context, utcDay(message.timestamp), person, prior);
+				prompt(people, context, utcDay(message.timestamp), person, prior);
 			}
 			prior = person;
 			context.previous = entry.id;
@@ -196,6 +219,9 @@ export function scan(
 			day,
 			provider,
 			model,
+			first: 0,
+			last: 0,
+			activeMs: 0,
 			input: 0,
 			output: 0,
 			cacheRead: 0,
@@ -208,6 +234,7 @@ export function scan(
 			loops: 0,
 			compactions: 0,
 		};
+		touch(row, context, message.timestamp);
 		if (answer) {
 			const { input, output, cacheRead, cacheWrite, cost } = answer.usage;
 			row.answers++;

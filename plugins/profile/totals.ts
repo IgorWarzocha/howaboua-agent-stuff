@@ -8,9 +8,39 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import type { InventoryRow } from "./access.ts";
-import { Counts, type Schedule, type Snapshot } from "./profile.ts";
-import { Bookmark, type MetricBatch, Ledger, ToolCount } from "./metrics.ts";
+import { blankLanguage, addLanguage } from "./language.ts";
+import { Counts, CountsV1 } from "./profile.ts";
+import {
+	Bookmark,
+	BookmarkV1,
+	type MetricBatch,
+	Ledger,
+	ToolCount,
+} from "./metrics.ts";
+
+// Keep the original table shape so saved counts remain visible during reindex and while archived.
+const DimensionV1 = obj({
+	day: str(),
+	provider: str(),
+	model: str(),
+	counts: CountsV1,
+});
+const ConversationV1 = obj({
+	id: int(),
+	bookmark: BookmarkV1,
+	subagent: bool(),
+	rows: arr(DimensionV1),
+	tools: arr(ToolCount),
+	ledger: union([Ledger, nul()]),
+});
+
+export const ProgressV1 = obj({
+	seq: int(),
+	start: int(),
+	next: int(),
+	conversations: arr(ConversationV1),
+	failed: bool(),
+});
 
 const Dimension = obj({
 	day: str(),
@@ -26,27 +56,27 @@ const Conversation = obj({
 	tools: arr(ToolCount),
 	ledger: union([Ledger, nul()]),
 });
-type Conversation = Static<typeof Conversation>;
+
 export const Progress = obj({
+	legacy: union([ProgressV1, nul()]),
 	seq: int(),
 	start: int(),
 	next: int(),
 	conversations: arr(Conversation),
-
 	failed: bool(),
 });
 export type Progress = Static<typeof Progress>;
 export function empty(): Progress {
 	return {
+		legacy: null,
 		seq: -1,
 		start: -1,
 		next: 0,
 		conversations: [],
-
 		failed: false,
 	};
 }
-const usage = {
+export const usage = {
 	input: 0,
 	output: 0,
 	cacheRead: 0,
@@ -56,6 +86,10 @@ const usage = {
 };
 const zero = {
 	...usage,
+	sessions: 0,
+	prompts: 0,
+	messages: 0,
+	activeMs: 0,
 	answers: 0,
 	tools: 0,
 	errors: 0,
@@ -68,9 +102,16 @@ const zero = {
 	afterError: 0,
 	rageAfterError: 0,
 };
-const keys = Object.keys(zero) as (keyof Counts)[];
-function add(target: typeof zero, delta: Partial<Counts>) {
+export function blank(): Counts {
+	return { ...zero, first: 0, last: 0, language: blankLanguage() };
+}
+const keys = Object.keys(zero) as (keyof typeof zero)[];
+export function add(target: Counts, delta: Partial<Counts>) {
 	for (const key of keys) target[key] += delta[key] ?? 0;
+	if (delta.first && (!target.first || delta.first < target.first))
+		target.first = delta.first;
+	if (delta.last) target.last = Math.max(target.last, delta.last);
+	if (delta.language) addLanguage(target.language, delta.language);
 }
 function mergeTools(map: Map<string, ToolCount>, rows: readonly ToolCount[]) {
 	for (const { name, calls, errors } of rows) {
@@ -101,8 +142,11 @@ export function advance(
 	]) {
 		const { day, provider, model } = delta;
 		const key = JSON.stringify([day, provider, model]);
-		const counts = { ...zero, ...rows.get(key)?.counts };
+		const counts = blank();
+		const oldRow = rows.get(key);
+		if (oldRow) add(counts, oldRow.counts);
 		add(counts, delta);
+		counts.messages = counts.prompts + counts.answers;
 		rows.set(key, { day, provider, model, counts });
 	}
 	mergeTools(tools, old?.tools ?? []);
@@ -124,90 +168,5 @@ export function advance(
 			...state.conversations.filter((row) => row.id !== id),
 			conversation,
 		],
-	};
-}
-
-export function report(
-	schedule: Schedule,
-	inventory: readonly InventoryRow[],
-	project: string,
-	states: Map<string, Progress>,
-	saved: readonly Progress[] = [],
-): Snapshot {
-	const projects = new Map<
-		string,
-		{ id: string; name: string; sessions: number }
-	>();
-	const days = new Map<string, typeof zero & { day: string }>();
-	const models = new Map<
-		string,
-		typeof zero & { provider: string; model: string }
-	>();
-	const tools = new Map<string, ToolCount>();
-	const totals = { ...zero },
-		undated = { ...usage };
-	let indexed = 0,
-		complete = 0,
-		archived = 0,
-		subagents = 0,
-		sessions = 0,
-		undatedCost = 0;
-	function include(conversation: Conversation) {
-		if (conversation.subagent) subagents++;
-		mergeTools(tools, conversation.tools);
-		const dated = { ...zero };
-		for (const { day, model, provider, counts } of conversation.rows) {
-			const key = JSON.stringify([provider, model]);
-			const daily = days.get(day) ?? { day, ...zero };
-			const byModel = models.get(key) ?? { provider, model, ...zero };
-			add(daily, counts);
-			add(byModel, counts);
-			add(dated, counts);
-			days.set(day, daily);
-			models.set(key, byModel);
-		}
-		add(totals, dated);
-		const ledger = conversation.ledger;
-		if (!ledger) return;
-		for (const key of ["input", "output", "cacheRead", "cacheWrite"] as const)
-			undated[key] += Math.max(0, ledger[key] - dated[key]);
-		undatedCost += Math.max(0, ledger.cost - dated.reported - dated.estimated);
-	}
-	function count(state: Progress | undefined, inArchive: boolean) {
-		sessions++;
-		if (inArchive) archived++;
-		if (!state?.conversations.length) return;
-		indexed++;
-		if (!state.failed && state.next === 0) complete++;
-		for (const conversation of state.conversations) include(conversation);
-	}
-	for (const row of inventory) {
-		const item = projects.get(row.project) ?? {
-			id: row.project,
-			name: row.name,
-			sessions: 0,
-		};
-		item.sessions++;
-		projects.set(row.project, item);
-		if (project && row.project !== project) continue;
-		count(states.get(row.session), row.archived);
-	}
-	for (const state of saved) count(state, true);
-	add(totals, undated);
-	return {
-		schedule,
-		projects: [...projects.values()],
-		asOf: 0,
-		indexed,
-		complete,
-		archived,
-		subagents,
-		sessions,
-		days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)),
-		models: [...models.values()],
-		tools: [...tools.values()],
-		totals,
-		undated,
-		undatedCost,
 	};
 }

@@ -1,0 +1,101 @@
+.scroll {
+	overflow: auto;
+	background: var(--panel);
+	border: 1px solid var(--edge);
+	border-radius: 15px;
+}
+.scroll table {
+	width: 100%;
+	border-collapse: collapse;
+	white-space: nowrap;
+	min-width: 685px;
+	text-align: left;
+}
+.scroll table.recent {
+	min-width: 750px;
+}
+.scroll tr + tr,
+.scroll tbody tr:first-child {
+	border-top: 1px solid var(--edge);
+}
+.scroll :is(th, td) {
+	text-align: inherit;
+	padding: 11px 9px;
+}
+.scroll th:first-child {
+	padding-left: 18px;
+	width: 100%;
+	max-width: 250px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.scroll tr > :last-child {
+	padding-right: 18px;
+	text-align: right;
+}
+.scroll thead th {
+	font-size: 9px;
+	font-weight: 600;
+	line-height: 14px;
+	letter-spacing: 0.15em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+.scroll tbody th {
+	font-weight: 500;
+}
+.scroll td {
+	font: 11px var(--mono);
+	color: var(--muted);
+	min-width: 84px;
+}
+.scroll td strong {
+	font-weight: 500;
+	color: var(--ink);
+}
+.scroll td span {
+	display: block;
+	font:
+		12px system-ui,
+		sans-serif;
+	max-width: 150px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--label);
+}
+.scroll td:has(span) {
+	min-width: 140px;
+}
+.scroll small {
+	font-size: 10px;
+	color: var(--muted);
+}
+.scroll .recent td {
+	min-width: 60px;
+}
+.scroll .recent tr > :nth-child(n + 4) {
+	text-align: right;
+}
+.scroll th button {
+	display: block;
+	max-width: 100%;
+	text-overflow: ellipsis;
+	overflow: hidden;
+}
+.scroll th button:hover {
+	text-decoration: underline;
+	text-underline-offset: 4px;
+}
+.history header button {
+	font-size: 12px;
+	color: var(--muted);
+}
+@container (width < 800px) {
+	.scroll th:first-child {
+		position: sticky;
+		left: 0;
+		background: var(--panel);
+		max-width: 138px;
+		box-shadow: 1px 0 var(--edge);
+	}
+}

@@ -5,6 +5,8 @@ import {
 	type Context,
 	contribute,
 	defineFacet,
+	evolveTable,
+	checkValue,
 	eq,
 	forbidden,
 	inArray,
@@ -30,7 +32,8 @@ import { collect, list } from "./collector.ts";
 import { Profile, Schedule, Snapshot } from "./profile.ts";
 import { profilePlugin } from "./plugin.ts";
 import { clock, defaults, due } from "./schedule.ts";
-import { Progress, report } from "./totals.ts";
+import { Progress, ProgressV1, empty } from "./totals.ts";
+import { report } from "./report.ts";
 
 const Settings = profilePlugin.table("settings", {
 	version: 1,
@@ -44,17 +47,30 @@ const Settings = profilePlugin.table("settings", {
 	},
 	key: ["id"],
 });
-const Sessions = profilePlugin.table("sessions", {
+const SessionsV1 = profilePlugin.table("sessions", {
 	version: 1,
 	columns: {
 		scope: int(),
 		session: SessionId,
-		value: json(Progress, { version: 1 }),
+		value: json(ProgressV1, { version: 1 }),
 	},
 	key: ["session"],
 });
+const Sessions = evolveTable(SessionsV1, (t) =>
+	t.json(
+		"value",
+		json(Progress, {
+			version: 2,
+			migrate: (legacy) => {
+				if (checkValue(ProgressV1, legacy))
+					throw new Error("Invalid Profile cursor");
+				return { ...empty(), legacy: legacy as Progress["legacy"] };
+			},
+		}),
+	),
+);
 const Index = profilePlugin.local("index", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		schedule: method(obj({ person: PersonId }), Schedule),
@@ -227,7 +243,7 @@ function service(self: Parameters<Parameters<typeof contribute>[2]>[0]) {
 				return report(config?.schedule ?? defaults, [], project, states);
 			if (fresh) await refresh(person, config.revision);
 			const inventory = await list(runtime.value, person, ctx);
-			const saved: Progress[] = [];
+			const saved = new Map<string, Progress>();
 			if (project) {
 				const ids = inventory
 					.filter((row) => row.project === project)
@@ -247,7 +263,10 @@ function service(self: Parameters<Parameters<typeof contribute>[2]>[0]) {
 				const hidden = new Map<SessionId, Progress>();
 				for await (const row of sessions.rows(query(Sessions), ctx)) {
 					if (listed.has(row.session)) states.set(row.session, row.value);
-					else if (row.value.conversations.length)
+					else if (
+						row.value.legacy?.conversations.length ||
+						row.value.conversations.length
+					)
 						hidden.set(row.session, row.value);
 				}
 				const candidates = [...hidden.keys()];
@@ -258,7 +277,7 @@ function service(self: Parameters<Parameters<typeof contribute>[2]>[0]) {
 					);
 					for (const { workspace, archived } of standing) {
 						const value = hidden.get(workspace as SessionId);
-						if (archived && value) saved.push(value);
+						if (archived && value) saved.set(workspace, value);
 					}
 				}
 			}

@@ -14,6 +14,7 @@ import {
 	hook,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { SessionObjects } from "@earendil-works/pi-roam/v1/worker/harness";
+import type { CellParameterProjection } from "../shared/roam-pcc/tool-presentation.ts";
 import { RESUME_DESCRIPTION } from "../shared/tool-copy.ts";
 
 export const NEW_CONTEXT_TOOL = "new_context";
@@ -53,6 +54,10 @@ export function sessionNaming(
 			: undefined;
 	return {
 		permission,
+		cellHelp: {
+			pccParameters: (schema, id, agent) =>
+				callerParameters(schema, !!permission(id, agent)),
+		} satisfies CellParameterProjection,
 		declaration: hook(GenerationTask, {
 			async beforeRequest({ messages }, api, context) {
 				const rename = permission(api.conversationId, await api.agent(context));

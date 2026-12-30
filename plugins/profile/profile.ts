@@ -9,6 +9,8 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
+import { Language } from "./language.ts";
+export type { Language } from "./language.ts";
 import { profilePlugin } from "./plugin.ts";
 
 const usage = {
@@ -19,7 +21,7 @@ const usage = {
 	reported: num(),
 	estimated: num(),
 };
-const counts = {
+const original = {
 	...usage,
 	answers: int(),
 	tools: int(),
@@ -32,6 +34,17 @@ const counts = {
 	courtesy: int(),
 	afterError: int(),
 	rageAfterError: int(),
+};
+export const CountsV1 = obj(original);
+const counts = {
+	...original,
+	sessions: int(),
+	prompts: int(),
+	messages: int(),
+	activeMs: int(),
+	first: int(),
+	last: int(),
+	language: Language,
 };
 export const Usage = obj(usage);
 export const Counts = obj(counts);
@@ -46,7 +59,31 @@ export type Schedule = Static<typeof Schedule>;
 export const Snapshot = obj({
 	asOf: int(),
 	schedule: Schedule,
-	projects: arr(obj({ id: str(), name: str(), sessions: int() })),
+	projects: arr(
+		obj({
+			id: str(),
+			name: str(),
+			topModel: str(),
+			modelCount: int(),
+			tokens: int(),
+			...counts,
+		}),
+	),
+	recent: arr(
+		obj({
+			project: str(),
+			model: str(),
+			modelCount: int(),
+			updated: int(),
+			messages: int(),
+			tokens: int(),
+			tools: int(),
+			durationMs: int(),
+		}),
+	),
+	deepest: int(),
+	longest: obj({ durationMs: int(), project: str() }),
+	legacy: int(),
 	sessions: int(),
 	indexed: int(),
 	complete: int(),
@@ -54,7 +91,9 @@ export const Snapshot = obj({
 	subagents: int(),
 	days: arr(obj({ day: str(), ...counts })),
 	models: arr(obj({ provider: str(), model: str(), ...counts })),
-	tools: arr(obj({ name: str(), calls: int(), errors: int() })),
+	tools: arr(
+		obj({ name: str(), calls: int(), errors: int(), sessions: int() }),
+	),
 	undatedCost: num(),
 	undated: Usage,
 	totals: Counts,
@@ -62,7 +101,7 @@ export const Snapshot = obj({
 export type Snapshot = Static<typeof Snapshot>;
 const ReadProfile = obj({ project: str({ max: 256 }), refresh: bool() });
 export const Profile = profilePlugin.remote("profile", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

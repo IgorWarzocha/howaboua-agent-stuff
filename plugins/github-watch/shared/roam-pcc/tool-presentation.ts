@@ -1,4 +1,15 @@
 import { plugin } from "@earendil-works/pi-roam/v1";
+import type { Agent, ConversationId } from "@earendil-works/pi-roam/v1/worker";
+
+/** Direct tools with caller-specific declarations can give cell help the same
+ * schema. Carried on the registration, not sent to the model or used to validate. */
+export type CellParameterProjection = {
+	readonly pccParameters?: (
+		schema: object,
+		id: ConversationId,
+		agent: Agent,
+	) => object;
+};
 
 // Shared token only. A contribution never registers a tool or supplies an executor.
 export type Presentation = {

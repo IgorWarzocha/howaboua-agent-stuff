@@ -1,8 +1,11 @@
-import type { Agent } from "@earendil-works/pi-roam/v1/worker";
+import type { Agent, ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import type { JsonObject } from "@earendil-works/pi-roam/v1";
 import { signature } from "./signature.ts";
 import { agentGuidance, askToolName } from "./agent-guidance.ts";
-import type { ToolPresentations } from "../shared/roam-pcc/tool-presentation.ts";
+import type {
+	CellParameterProjection,
+	ToolPresentations,
+} from "../shared/roam-pcc/tool-presentation.ts";
 
 type Native = Agent["callable"][number];
 const codingTools = new Set(["read", "write", "edit", "bash"]);
@@ -33,6 +36,7 @@ export function cellRegistrations(
 	agent: Agent,
 	presentations: ToolPresentations,
 	reasoningAvailable: boolean,
+	conversationId?: ConversationId,
 ) {
 	const viewer = providerViewer(agent, presentations);
 	// Preserve the registration pinned by saved cells. PCC's viewer calls the
@@ -55,11 +59,20 @@ export function cellRegistrations(
 		for (const tool of extension.tools ?? [])
 			if (!namespaces.has(tool.name))
 				namespaces.set(tool.name, tool.namespace ?? extension.namespace);
-	return tools.map((tool) => {
+	return tools.map((tool: Native & CellParameterProjection) => {
 		const namespace = tool.namespace ?? namespaces.get(tool.name);
 		return agentGuidance({
 			...tool,
 			...(namespace ? { namespace } : {}),
+			...(conversationId !== undefined && tool.pccParameters
+				? {
+						parameters: tool.pccParameters(
+							tool.parameters,
+							conversationId,
+							agent,
+						),
+					}
+				: {}),
 			...(delegate && tool.name === mediaToolName
 				? { parameters: viewer.parameters, description: viewer.description }
 				: {}),

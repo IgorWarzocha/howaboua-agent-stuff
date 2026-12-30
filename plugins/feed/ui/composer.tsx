@@ -556,34 +556,9 @@ export function Composer({
 			...(mentionedActorIds.length > 0 ? { mentionedActorIds } : {}),
 			...(skipUnfurl ? { skipUnfurl: true } : {}),
 		};
-		if (scheduledFor !== null) {
-			const res = await submitAction.run((ctx) =>
-				api.schedulePost({ input: composePayload, scheduledFor }, ctx),
-			);
-			if (res.kind === "done") {
-				for (const item of media) URL.revokeObjectURL(item.previewUrl);
-				setText("");
-				setPickedMentions([]);
-				setMedia([]);
-				setLinkPreview(null);
-				setDismissedUrls(new Set());
-				setUnfurlingUrl(null);
-				setPollOpen(false);
-				setPollOptions(["", ""]);
-				setPollMulti(false);
-				setPollDays(1);
-				setPollHours(0);
-				setPollMins(0);
-				setScheduledFor(null);
-			}
-			return;
-		}
-		const res = await submitAction.run((ctx) =>
-			api.compose(composePayload, ctx),
-		);
-		if (res.kind === "done") {
+		const resetSubmittedDraft = () => {
 			for (const item of media) URL.revokeObjectURL(item.previewUrl);
-			setText("");
+			setText((current) => (current === text ? "" : current));
 			setPickedMentions([]);
 			setMedia([]);
 			setLinkPreview(null);
@@ -596,6 +571,19 @@ export function Composer({
 			setPollHours(0);
 			setPollMins(0);
 			setScheduledFor(null);
+		};
+		if (scheduledFor !== null) {
+			const res = await submitAction.run((ctx) =>
+				api.schedulePost({ input: composePayload, scheduledFor }, ctx),
+			);
+			if (res.kind === "done") resetSubmittedDraft();
+			return;
+		}
+		const res = await submitAction.run((ctx) =>
+			api.compose(composePayload, ctx),
+		);
+		if (res.kind === "done") {
+			resetSubmittedDraft();
 			notifyChanged();
 			onPosted?.(res.value);
 		}

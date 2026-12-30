@@ -673,7 +673,7 @@ export async function rolloverMessages(
 
 /** Creates the checkpoint-gated `new_context` tool using Durable's `control.handoff`. */
 export function createNewContextTool(
-	permission: ReturnType<typeof sessionNaming>["permission"],
+	naming: ReturnType<typeof sessionNaming>,
 	now: () => number = Date.now,
 	getOptions: () => {
 		newWindowRequests: NewWindowRequests;
@@ -686,6 +686,7 @@ export function createNewContextTool(
 	const completion = getOptions().taskCompletionRollover;
 	return defineTool({
 		name: NEW_CONTEXT_TOOL,
+		...naming.cellHelp,
 		direct: true,
 		// Cells may call it too. PCC leaves it out of their listings, as the TUI does.
 		description:
@@ -702,7 +703,10 @@ export function createNewContextTool(
 					"Agent-initiated context rollover is disabled in Comms settings.",
 				);
 			}
-			const rename = permission(api.conversationId, await api.agent(context));
+			const rename = naming.permission(
+				api.conversationId,
+				await api.agent(context),
+			);
 			const name = args.sessionName;
 			if (rename && !name?.trim())
 				throw new Error("sessionName required: current title or replacement.");

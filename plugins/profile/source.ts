@@ -92,6 +92,7 @@ function page(
 	db: DatabaseSync,
 	conversation: ConversationRecord,
 	bookmark: Bookmark,
+	person: string,
 ) {
 	const id = conversation.id;
 	const rows = db
@@ -126,10 +127,16 @@ function page(
 		previous ? entry(previous, id) : undefined,
 		complete,
 		complete ? usage(db, id) : null,
+		person,
 	);
 }
 
-export function readPage(root: string, session: string, state: Progress) {
+export function readPage(
+	root: string,
+	session: string,
+	state: Progress,
+	person: string,
+) {
 	requireShape(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(session));
 	const workers = join(root, "workers"),
 		folder = join(workers, session);
@@ -173,7 +180,7 @@ export function readPage(root: string, session: string, state: Progress) {
 		const bookmark: Bookmark = state.conversations.find(
 			(c) => c.id === conversation.id,
 		)?.bookmark ?? { through: 0, context: initialCarry() };
-		const batch = page(db, conversation, bookmark);
+		const batch = page(db, conversation, bookmark, person);
 		return { seq, id: conversation.id, batch } as const;
 	} finally {
 		db.close();

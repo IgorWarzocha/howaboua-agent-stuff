@@ -1,31 +1,28 @@
 import { PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
 import {
-	useLinks,
-	useWorkspace,
-	PickRow,
-	RowHeading,
 	RowList,
 	ValueRow,
+	useLinks,
+	useMe,
+	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
-import type { Counts, Snapshot, Usage } from "./profile.ts";
-import { ActivityCalendar } from "./activity.tsx";
-import styles from "./profile.module.css";
-
-const number = new Intl.NumberFormat();
-const usd = new Intl.NumberFormat(undefined, {
-	style: "currency",
-	currency: "USD",
-	maximumFractionDigits: 4,
-});
-const dateTime = new Intl.DateTimeFormat(undefined, {
-	dateStyle: "medium",
-	timeStyle: "short",
-});
-const sections = ["Overview", "Models", "Tools", "Days (UTC)"].map((value) => ({
-	value,
-	label: value,
-}));
+import { useMemo } from "react";
+import { Activity } from "./activity.tsx";
+import { Comparisons, LanguageCards } from "./comparisons.tsx";
+import { ProjectTable, RecentSessions } from "./history.tsx";
+import {
+	compact,
+	integer,
+	modelName,
+	money,
+	ranking,
+	relative,
+	streaks,
+	tokens,
+	type Ranking,
+} from "./figures.ts";
+import type { Snapshot } from "./profile.ts";
+import s from "./profile.module.css";
 
 function CollectionOff() {
 	const links = useLinks();
@@ -46,279 +43,224 @@ function CollectionOff() {
 	);
 }
 
-export function Dashboard({
-	data,
-	project,
-	updating,
-	onPick,
-}: {
+type Props = {
 	data: Snapshot;
 	project: string;
 	updating: boolean;
-	onPick: (project: string) => void;
-}) {
-	const [section, setSection] = useState("Overview");
-	if (!data.schedule.enabled) return <CollectionOff />;
-	const projects = data.projects
-		.toSorted((a, b) => a.name.localeCompare(b.name))
-		.map(({ id, name, sessions }) => ({
-			value: id,
-			label: name + " (" + number.format(sessions) + ")",
-		}));
+	onPick: (id: string) => void;
+};
+
+function Identity({ data, project, onPick, updating }: Props) {
+	const me = useMe();
+	const name = me?.kind === "person" ? me.name : "";
+	const initials = name
+		.trim()
+		.split(/\s+/)
+		.slice(0, 2)
+		.map((word) => Array.from(word)[0])
+		.join("")
+		.toUpperCase();
 	return (
-		<>
-			<RowList>
-				<PickRow
-					label="Project"
+		<header className={s["identity"]}>
+			<div className={s["avatar"]} aria-hidden>
+				{initials}
+			</div>
+			<div className={s["name"]}>
+				<h1 title={name}>{name}</h1>
+				<select
+					aria-label="Project"
 					value={project}
-					placeholder="Current project"
-					options={[{ value: "", label: "All projects" }, ...projects]}
-					onPick={onPick}
-				/>
-				<PickRow
-					label="Activity"
-					value={section}
-					options={sections}
-					onPick={setSection}
-				/>
-				<ValueRow
-					label={updating ? "Updating" : "Last updated"}
-					value={data.asOf ? dateTime.format(data.asOf) : "Not yet indexed"}
-				/>
-			</RowList>
-			{section === "Overview" ? (
-				<Overview data={data} />
-			) : (
-				<Breakdown data={data} section={section} />
-			)}
-		</>
-	);
-}
-
-function Overview({ data }: { data: Snapshot }) {
-	const t = data.totals;
-	return (
-		<>
-			<ActivityCalendar days={data.days} />
-			<RowList>
-				<Rage counts={t} />
-			</RowList>
-			<RowHeading>Sessions</RowHeading>
-			<RowList>
-				<ValueRow
-					label="Indexed"
-					value={
-						number.format(data.indexed) + " of " + number.format(data.sessions)
-					}
-				/>
-				<ValueRow
-					label="Not indexed"
-					value={number.format(data.sessions - data.indexed)}
-				/>
-				<ValueRow
-					label="Partially indexed"
-					value={number.format(data.indexed - data.complete)}
-				/>
-				<ValueRow
-					label="Complete at last scan"
-					value={number.format(data.complete)}
-				/>
-				<ValueRow label="Archived" value={number.format(data.archived)} />
-				<ValueRow label="Subagents" value={number.format(data.subagents)} />
-			</RowList>
-			<RowHeading>Usage</RowHeading>
-			<RowList>
-				<ValueRow
-					label="Total cost"
-					value={usd.format(t.reported + t.estimated + data.undatedCost)}
-				/>
-				<ValueRow label="Reported cost" value={usd.format(t.reported)} />
-				<ValueRow label="Estimated cost" value={usd.format(t.estimated)} />
-				{data.undatedCost !== 0 && (
-					<ValueRow label="Undated cost" value={usd.format(data.undatedCost)} />
-				)}
-				<Tokens usage={t} />
-			</RowList>
-			<Undated data={data} />
-			<RowHeading>Agent activity</RowHeading>
-			<RowList>
-				<ValueRow label="Model calls" value={number.format(t.answers)} />
-				<ValueRow label="Tool calls" value={number.format(t.tools)} />
-				<ValueRow label="Tool errors" value={number.format(t.errors)} />
-				<ValueRow
-					label="Repeated tool failures"
-					value={number.format(t.loops)}
-				/>
-				<ValueRow label="Compactions" value={number.format(t.compactions)} />
-			</RowList>
-			<RowHeading>Your replies</RowHeading>
-			<RowList>
-				<ValueRow label="Total" value={number.format(t.replies)} />
-				<ReplyDetails counts={t} />
-			</RowList>
-		</>
-	);
-}
-
-function Tokens({ usage }: { usage: Usage }) {
-	return (
-		<>
-			<ValueRow label="Input tokens" value={number.format(usage.input)} />
-			<ValueRow label="Output tokens" value={number.format(usage.output)} />
-			<ValueRow label="Cache reads" value={number.format(usage.cacheRead)} />
-			<ValueRow label="Cache writes" value={number.format(usage.cacheWrite)} />
-		</>
-	);
-}
-
-const rate = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-function ReplyDetails({ counts }: { counts: Counts }) {
-	return (
-		<>
-			<ValueRow
-				label="Repeated messages"
-				value={number.format(counts.repeat)}
-			/>
-			<ValueRow
-				label="Please or thanks"
-				value={number.format(counts.courtesy)}
-			/>
-			<ValueRow
-				label="After a tool error"
-				value={number.format(counts.afterError)}
-			/>
-			<ValueRow
-				label="Frustration after errors"
-				value={number.format(counts.rageAfterError)}
-			/>
-		</>
-	);
-}
-
-function Rage({ counts }: { counts: Counts }) {
-	const { rage, replies } = counts;
-	return (
-		<ValueRow
-			label="Rage per 100 replies"
-			description={
-				number.format(rage) +
-				" of " +
-				number.format(replies) +
-				(replies === 1 ? " reply" : " replies")
-			}
-			value={replies ? rate.format((100 * rage) / replies) : "No replies"}
-		/>
-	);
-}
-
-function Activity({ label, counts }: { label: string; counts: Counts }) {
-	const [expanded, setExpanded] = useState(false);
-	return (
-		<>
-			<ValueRow
-				label={<span className={styles["name"]}>{label}</span>}
-				description={
-					number.format(counts.answers) +
-					(counts.answers === 1 ? " model call · " : " model calls · ") +
-					number.format(counts.tools) +
-					(counts.tools === 1 ? " tool call" : " tool calls")
-				}
-				value={usd.format(counts.reported + counts.estimated)}
-				onChoose={() => setExpanded(!expanded)}
-			/>
-			{expanded && (
-				<>
-					<ValueRow label="Reported cost" value={usd.format(counts.reported)} />
-					<ValueRow
-						label="Estimated cost"
-						value={usd.format(counts.estimated)}
-					/>
-					<Tokens usage={counts} />
-					<ValueRow label="Tool errors" value={number.format(counts.errors)} />
-					<Rage counts={counts} />
-					<ReplyDetails counts={counts} />
-					<ValueRow
-						label="Repeated tool failures"
-						value={number.format(counts.loops)}
-					/>
-				</>
-			)}
-		</>
-	);
-}
-
-function Breakdown({ data, section }: { data: Snapshot; section: string }) {
-	if (section === "Tools")
-		return (
-			<>
-				<RowHeading>Calls by tool</RowHeading>
-				<RowList>
-					{data.tools.length === 0 && <ValueRow label="No tool calls" />}
-					{data.tools
-						.toSorted((a, b) => b.calls - a.calls)
-						.map((tool) => (
-							<ValueRow
-								key={tool.name}
-								label={
-									<span className={styles["name"]}>
-										{tool.name || "Unknown tool"}
-									</span>
-								}
-								description={
-									number.format(tool.errors) +
-									(tool.errors === 1 ? " error" : " errors")
-								}
-								value={number.format(tool.calls)}
-							/>
+					onChange={(e) => onPick(e.target.value)}
+				>
+					<option value="">All projects</option>
+					{project && !data.projects.some((p) => p.id === project) && (
+						<option value={project}>Current project</option>
+					)}
+					{data.projects
+						.toSorted((a, b) => a.name.localeCompare(b.name))
+						.map((p) => (
+							<option key={p.id} value={p.id}>
+								{p.name}
+							</option>
 						))}
-				</RowList>
-			</>
-		);
-	const days = section === "Days (UTC)";
-	const rows = days
-		? data.days
-				.toReversed()
-				.map((d) => <Activity key={d.day} label={d.day} counts={d} />)
-		: data.models
-				.toSorted(
-					(a, b) => b.reported + b.estimated - (a.reported + a.estimated),
-				)
-				.map((m) => (
-					<Activity
-						key={JSON.stringify([m.provider, m.model])}
-						label={[m.provider, m.model || "Unknown model"]
-							.filter(Boolean)
-							.join(" / ")}
-						counts={m}
-					/>
-				));
-	return (
-		<>
-			<RowHeading>{days ? "Cost by day" : "Cost by model"}</RowHeading>
-			<RowList>
-				{rows.length ? rows : <ValueRow label="No dated activity" />}
-			</RowList>
-			{days && <Undated data={data} />}
-		</>
+				</select>
+			</div>
+			<div className={s["sync"]}>
+				<strong>Pi profile</strong>
+				<span
+					title={data.asOf ? new Date(data.asOf).toLocaleString() : undefined}
+					data-pending={updating}
+				>
+					{updating
+						? "syncing"
+						: data.asOf
+							? "synced " + relative(data.asOf)
+							: "not synced"}
+				</span>
+			</div>
+		</header>
 	);
 }
-function Undated({ data }: { data: Snapshot }) {
-	const u = data.undated;
-	if (
-		!data.undatedCost &&
-		!u.input &&
-		!u.output &&
-		!u.cacheRead &&
-		!u.cacheWrite
-	)
-		return null;
+
+function Highlights({ data }: { data: Snapshot }) {
+	const t = data.totals;
+	const { current, best } = streaks(data.days);
+	const total = t.reported + t.estimated + data.undatedCost;
+	const label =
+		data.undatedCost || (t.reported && t.estimated)
+			? "Total cost"
+			: t.reported
+				? "Reported cost"
+				: "Estimated cost";
+	const reads = t.input + t.cacheRead + t.cacheWrite;
+	const facts = [
+		["Lifetime tokens", compact(tokens(t)), compact(t.output) + " output"],
+		[
+			"Cache read",
+			reads ? ((100 * t.cacheRead) / reads).toFixed(1) + "%" : "—",
+			compact(t.cacheRead) + " cached",
+		],
+		[
+			label,
+			money(total),
+			data.indexed ? money(total / data.indexed, true) + " per session" : "—",
+		],
+		[
+			"Current streak",
+			integer(current) + (current === 1 ? " day" : " days"),
+			integer(best) + " day record",
+		],
+	];
 	return (
-		<>
-			<RowHeading>Undated usage included in totals</RowHeading>
-			<RowList>
-				<ValueRow label="Cost" value={usd.format(data.undatedCost)} />
-				<Tokens usage={u} />
-			</RowList>
-		</>
+		<div className={s["highlights"]}>
+			{facts.map(([label, value, note]) => (
+				<div key={label}>
+					<strong>{value}</strong>
+					<span>{label}</span>
+					<small>{note}</small>
+				</div>
+			))}
+		</div>
+	);
+}
+
+function Insights({
+	data,
+	ranked,
+	scope,
+}: {
+	data: Snapshot;
+	ranked: Ranking;
+	scope: string;
+}) {
+	const model = ranked.models[0],
+		tool = ranked.tools[0],
+		project = scope
+			? data.projects.find((p) => p.id === scope)
+			: ranked.projects[0];
+	const total = tokens(data.totals);
+	const rows = [
+		[
+			"Most used model",
+			model ? modelName(model.model) : "—",
+			model && total
+				? ((100 * tokens(model)) / total).toFixed(1) + "% of tokens"
+				: "",
+		],
+		[
+			scope ? "Project" : "Most active project",
+			project?.name ?? "—",
+			project
+				? integer(project.sessions) +
+					(project.sessions === 1 ? " session" : " sessions")
+				: "",
+		],
+		[
+			"Most called tool",
+			tool?.name ?? "—",
+			tool ? integer(tool.calls) + " calls" : "",
+		],
+		[
+			"Subagents",
+			integer(data.subagents),
+			integer(data.totals.loops) + " failed tool loops",
+		],
+		[
+			"Deepest thread",
+			integer(data.deepest) + " messages",
+			integer(data.totals.compactions) + " compactions",
+		],
+	];
+	return (
+		<section>
+			<header>
+				<h2>Insights</h2>
+			</header>
+			<div className={s["panel"]}>
+				{rows.map(([key, value, note]) => (
+					<div key={key} className={s["insight"]}>
+						<span>{key}</span>
+						<strong title={value}>{value}</strong>
+						<span>{note}</span>
+					</div>
+				))}
+			</div>
+		</section>
+	);
+}
+
+function Coverage({ data }: { data: Snapshot }) {
+	return (
+		<details className={s["coverage"]}>
+			<summary>Collection details</summary>
+			<p>
+				{integer(data.complete)} complete at last scan ·{" "}
+				{integer(data.indexed - data.complete)} partial ·{" "}
+				{integer(data.sessions - data.indexed)} not indexed ·{" "}
+				{integer(data.archived)} archived
+			</p>
+			{data.legacy > 0 && (
+				<p>
+					{integer(data.legacy)} sessions have older counts without the full
+					breakdown.
+				</p>
+			)}
+			<p>
+				Archived projects keep the last recorded totals. Active time adds gaps
+				of up to 30 minutes within each conversation. Parallel conversations can
+				overlap.
+			</p>
+			<p>
+				Language cards count word and phrase matches in all prompts. Rage counts
+				replies with stronger signs of frustration, once per reply. The model is
+				the one that responded most recently, not necessarily the reason for the
+				reply.
+			</p>
+			<p>
+				Daily activity uses UTC. The next daily sync is scheduled for{" "}
+				{data.schedule.time} ({data.schedule.zone}).
+			</p>
+		</details>
+	);
+}
+
+export function Dashboard(props: Props) {
+	const { data } = props;
+	const ranked = useMemo(() => ranking(data), [data]);
+	if (!data.schedule.enabled) return <CollectionOff />;
+	return (
+		<article className={s["profile"]}>
+			<Identity {...props} />
+			<Highlights data={data} />
+			<Activity data={data} />
+			<Insights scope={props.project} data={data} ranked={ranked} />
+			<Comparisons data={data} ranked={ranked} />
+			<LanguageCards data={data} models={ranked.models} />
+			{!props.project && (
+				<ProjectTable projects={ranked.projects} onPick={props.onPick} />
+			)}
+			<RecentSessions sessions={data.recent} />
+			<Coverage data={data} />
+		</article>
 	);
 }

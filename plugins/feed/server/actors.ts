@@ -243,6 +243,20 @@ export async function syncInstallationPeople(
 	}
 }
 
+async function followSummary(env: StoreEnv, viewerId: string, tx: Tx | null) {
+	const followers = new Map<string, number>();
+	const following = new Map<string, number>();
+	const viewerFollows = new Set<string>();
+	if (tx) {
+		for await (const f of tx.rows(env.tables.follows, query(FollowsTable))) {
+			followers.set(f.followeeId, (followers.get(f.followeeId) ?? 0) + 1);
+			following.set(f.followerId, (following.get(f.followerId) ?? 0) + 1);
+			if (f.followerId === viewerId) viewerFollows.add(f.followeeId);
+		}
+	}
+	return { followers, following, viewerFollows };
+}
+
 export async function allKnownActors(
 	env: StoreEnv,
 	viewerId: string,
@@ -259,61 +273,44 @@ export async function allKnownActors(
 	if (force) {
 		await syncInstallationPeople(env, externalPersonIds, ctx);
 	}
-	const [profiles, followRows, postRows] = await Promise.all([
-		env.tx(
-			async (tx) =>
-				(
-					await tx.page(
-						env.tables.profiles,
-						query(PersonProfilesTable).orderBy((r) => r.handle, "asc"),
-						500,
-					)
-				).items,
-			ctx,
-		),
-		liveOnly
-			? []
-			: env.tx(
-					async (tx) =>
-						(
-							await tx.page(
-								env.tables.follows,
-								query(FollowsTable).orderBy((r) => r.createdAt, "desc"),
-								2_000,
-							)
-						).items,
-					ctx,
-				),
-		liveOnly
-			? []
-			: env.tx(
-					async (tx) =>
-						(
-							await tx.page(
-								env.tables.posts,
-								query(PostsTable)
-									.where((r) => eq(r.deleted, false))
-									.orderBy((r) => r.createdAt, "desc"),
-								SCAN_CAP,
-							)
-						).items,
-					ctx,
-				),
-	]);
+	const [profiles, { followers, following, viewerFollows }, postRows] =
+		await Promise.all([
+			env.tx(
+				async (tx) =>
+					(
+						await tx.page(
+							env.tables.profiles,
+							query(PersonProfilesTable).orderBy((r) => r.handle, "asc"),
+							500,
+						)
+					).items,
+				ctx,
+			),
+			liveOnly
+				? followSummary(env, viewerId, null)
+				: env.tx((tx) => followSummary(env, viewerId, tx), ctx),
+			liveOnly
+				? []
+				: env.tx(
+						async (tx) =>
+							(
+								await tx.page(
+									env.tables.posts,
+									query(PostsTable)
+										.where((r) => eq(r.deleted, false))
+										.orderBy((r) => r.createdAt, "desc"),
+									SCAN_CAP,
+								)
+							).items,
+						ctx,
+					),
+		]);
 
 	const enforceAcl = caller !== null && caller.kind !== "server";
 	const access = enforceAcl
 		? new AccessChecker(caller, env.runtime(), ctx)
 		: undefined;
 
-	const followers = new Map<string, number>();
-	const following = new Map<string, number>();
-	const viewerFollows = new Set<string>();
-	for (const f of followRows) {
-		followers.set(f.followeeId, (followers.get(f.followeeId) ?? 0) + 1);
-		following.set(f.followerId, (following.get(f.followerId) ?? 0) + 1);
-		if (f.followerId === viewerId) viewerFollows.add(f.followeeId);
-	}
 	const postsCount = new Map<string, number>();
 	const seenAuthors = new Map<string, Actor>();
 	for (const p of postRows) {

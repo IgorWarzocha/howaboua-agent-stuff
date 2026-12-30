@@ -169,6 +169,7 @@ async function assertInScope(
 			config.presentations,
 			!!model &&
 				isAutoReasoningSupported(model, isChatGptSignIn(model.provider)),
+			api.conversationId,
 		),
 		allowAudio: !!agent.model && allowAudio(agent.model.provider, id),
 	};
