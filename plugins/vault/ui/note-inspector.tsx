@@ -50,7 +50,7 @@ export function NoteInspector({
 	scrollToAnchor,
 }: {
 	readonly note: NoteDetail;
-	readonly propertyEditor: ReturnType<typeof usePropertyEditor>;
+	readonly propertyEditor: ReturnType<typeof usePropertyEditor> | null;
 	readonly diagnostics: readonly DiagnosticItem[];
 	readonly unlinkedMentions: readonly UnlinkedMention[];
 	readonly handleLinkMention: (mention: UnlinkedMention) => void;
@@ -60,7 +60,10 @@ export function NoteInspector({
 	const { openNote, openOrCreateLink } = useVault();
 	const [localDepth, setLocalDepth] = useState<1 | 2>(1);
 
-	const headings = useMemo(() => extractHeadings(note.content), [note.content]);
+	const headings = useMemo(
+		() => (note.id.startsWith("thing:") ? [] : extractHeadings(note.content)),
+		[note.content, note.id],
+	);
 
 	return (
 		<aside className={styles["inspector"]}>
@@ -89,27 +92,29 @@ export function NoteInspector({
 					/>
 				</div>
 			</Disclosure>
-			<Disclosure label={t("outline")} count={headings.length}>
-				{headings.length === 0 ? (
-					<div className={styles["mutedLine"]}>{t("emptyOutline")}</div>
-				) : (
-					<div className={styles["outlineList"]}>
-						{headings.map((h) => (
-							<button
-								className={styles["outlineLink"]}
-								key={`${h.slug}-${h.line}`}
-								onClick={() => {
-									requestAnimationFrame(() => scrollToAnchor(h.slug));
-								}}
-								style={{ paddingInlineStart: `${(h.level - 1) * 10}px` }}
-								type="button"
-							>
-								{h.text}
-							</button>
-						))}
-					</div>
-				)}
-			</Disclosure>
+			{propertyEditor && (
+				<Disclosure label={t("outline")} count={headings.length}>
+					{headings.length === 0 ? (
+						<div className={styles["mutedLine"]}>{t("emptyOutline")}</div>
+					) : (
+						<div className={styles["outlineList"]}>
+							{headings.map((h) => (
+								<button
+									className={styles["outlineLink"]}
+									key={`${h.slug}-${h.line}`}
+									onClick={() => {
+										requestAnimationFrame(() => scrollToAnchor(h.slug));
+									}}
+									style={{ paddingInlineStart: `${(h.level - 1) * 10}px` }}
+									type="button"
+								>
+									{h.text}
+								</button>
+							))}
+						</div>
+					)}
+				</Disclosure>
+			)}
 			<Disclosure label={t("links")} count={note.outgoing.length}>
 				{note.outgoing.length === 0 ? (
 					<div className={styles["mutedLine"]}>{t("emptyOutgoing")}</div>
@@ -228,12 +233,14 @@ export function NoteInspector({
 					</section>
 				) : null}
 			</Disclosure>
-			<Disclosure
-				label={t("properties")}
-				count={Object.keys(note.properties).length}
-			>
-				<NoteProperties note={note} editor={propertyEditor} />
-			</Disclosure>
+			{propertyEditor && (
+				<Disclosure
+					label={t("properties")}
+					count={Object.keys(note.properties).length}
+				>
+					<NoteProperties note={note} editor={propertyEditor} />
+				</Disclosure>
+			)}
 		</aside>
 	);
 }

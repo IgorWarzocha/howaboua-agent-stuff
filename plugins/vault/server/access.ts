@@ -20,6 +20,7 @@ export type VaultCaller =
 	| {
 			readonly kind: "person";
 			readonly person: PersonId;
+			readonly contentKinds: string;
 			readonly name: string;
 	  }
 	| { readonly kind: "session"; readonly session: SessionId }

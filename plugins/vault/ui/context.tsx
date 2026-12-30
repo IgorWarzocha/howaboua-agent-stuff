@@ -43,6 +43,7 @@ export interface VaultContextValue {
 	readonly overviewError: string | null;
 	readonly refreshOverview: () => void;
 	readonly openNote: (noteId: string, anchor?: string) => void;
+	readonly openedContentId: string | null;
 	readonly pendingAnchor: string | null;
 	readonly consumePendingAnchor: () => void;
 	readonly openOrCreateLink: (
@@ -100,6 +101,7 @@ export function VaultProvider({
 	const [manualRefresh, setManualRefresh] = useState(0);
 	const [completedRefresh, setCompletedRefresh] = useState(0);
 	const lastRefreshRef = useRef(0);
+	const [openedContentId, setOpenedContentId] = useState<string | null>(null);
 	const [destination, setDestination] = useState<{
 		noteId: string;
 		anchor: string;
@@ -165,6 +167,7 @@ export function VaultProvider({
 
 	const openNote = useCallback(
 		(noteId: string, anchor?: string) => {
+			setOpenedContentId(noteId.startsWith("thing:") ? noteId : null);
 			setDestination(anchor?.trim() ? { noteId, anchor: anchor.trim() } : null);
 			go({ kind: "note", noteId });
 		},
@@ -260,6 +263,7 @@ export function VaultProvider({
 			overviewError,
 			refreshOverview,
 			openNote,
+			openedContentId,
 			pendingAnchor,
 			consumePendingAnchor,
 			openOrCreateLink,
@@ -286,6 +290,7 @@ export function VaultProvider({
 			overview,
 			spaceColors,
 			overviewError,
+			openedContentId,
 			pendingAnchor,
 			refreshOverview,
 			replace,

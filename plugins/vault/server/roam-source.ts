@@ -1,8 +1,6 @@
 // Native Roam discovery & storage adapter for Workspaces and Roam Documents.
 // Zero SQLite: every note lives natively in Roam as a pi.markdown-documents.document Thing.
 import {
-	callerKeyOf,
-	until,
 	type EpochMs,
 	epochNow,
 	invalid,
@@ -18,7 +16,6 @@ import {
 	DocumentKind,
 } from "@earendil-works/pi-roam/v1/markdown-documents";
 import {
-	Gives,
 	makeThing,
 	type ServerRuntime,
 	Things,
@@ -30,6 +27,9 @@ import { oxideParseNote } from "../oxide/bridge.ts";
 import type { RoamContext } from "../plugin.ts";
 import type { AccessChecker } from "./access.ts";
 import type { DocumentWatches } from "./document-watches.ts";
+import { BoardKind } from "@earendil-works/pi-roam/v1/canvas";
+import { readCanvasText } from "./canvas-text.ts";
+import { placeContent, contentRow, type ContentItem } from "./content.ts";
 import type { NoteRow } from "./links.ts";
 
 const MAX_WORKSPACES = 300;
@@ -42,7 +42,8 @@ export interface DiscoveredWorkspace {
 	readonly kind: SpaceInfo["kind"];
 	readonly leaf: boolean;
 	readonly parentSpace?: string;
-	readonly sharedDocs?: readonly { thing: ThingId; name: string }[];
+	readonly items?: readonly ContentItem[];
+	readonly sharedOnly?: boolean;
 }
 
 export interface DiscoveredSnapshot {
@@ -130,11 +131,25 @@ async function discoverWorkspaces(
 		const piId = await things.pi({}, root);
 		const visited = new Set<string>([piId]);
 		const grantPlaces = new Set<WorkspaceId>();
+		const kinds = new Set(
+			access.caller.kind === "person"
+				? access.caller.contentKinds.split(",")
+				: [],
+		);
+		const grantsAt = async (workspace: WorkspaceId) => {
+			if (access.caller.kind !== "person") return undefined;
+			grantPlaces.add(workspace);
+			if (watches)
+				for (const viewer of watches) await viewer.beforeGrants(workspace);
+			return placeContent(root, access, workspace, kinds);
+		};
+		const global = await grantsAt(piId);
 		const workspaces: DiscoveredWorkspace[] = [
 			{
 				space: "",
 				workspaceId: piId,
 				name: "Global",
+				...(global ? { items: global.items } : {}),
 				kind: "global",
 				leaf: false,
 			},
@@ -149,7 +164,9 @@ async function discoverWorkspaces(
 			if (current.depth >= MAX_WORKSPACE_DEPTH) continue;
 			if (
 				watches &&
-				(!current.space || (await access.canReadSpace(current.space)))
+				(current.space
+					? await access.canReadSpace(current.space)
+					: global?.readable !== false)
 			) {
 				for (const viewer of watches) await viewer.beforeChildren(current.id);
 			}
@@ -179,11 +196,9 @@ async function discoverWorkspaces(
 			for (const child of childRows) {
 				if (visited.has(child.workspace)) continue;
 				visited.add(child.workspace);
-				if (access.caller.kind === "person" && watches) {
-					grantPlaces.add(child.workspace);
-					for (const w of watches) await w.beforeGrants(child.workspace);
-				}
-				const readable = await access.canReadSpace(child.workspace);
+				const grants = await grantsAt(child.workspace);
+				const readable =
+					grants?.readable ?? (await access.canReadSpace(child.workspace));
 				if (readable) {
 					workspaces.push({
 						space: child.workspace,
@@ -191,43 +206,24 @@ async function discoverWorkspaces(
 						name: child.name || child.workspace,
 						kind: workspaceKindToSpaceKind(child.kind),
 						leaf: child.leaf,
+						...(grants ? { items: grants.items } : {}),
 						...(current.space &&
 						workspaces.some(
-							(ws) => ws.space === current.space && !ws.sharedDocs,
+							(ws) => ws.space === current.space && !ws.sharedOnly,
 						)
 							? { parentSpace: current.space }
 							: {}),
 					});
-				} else if (access.caller.kind === "person") {
-					// A document grant does not grant its place. Gives lists only this
-					// caller's answers; never expose the place's name, kind or ancestry.
-					const workspace = child.workspace;
-					const grants = await root.get(Gives, {
-						workspace,
-						callerKey: callerKeyOf(access.roamCaller()),
+				} else if (grants?.items.length) {
+					workspaces.push({
+						workspaceId: child.workspace,
+						space: child.workspace,
+						name: "Shared with me",
+						kind: "other",
+						leaf: true,
+						sharedOnly: true,
+						items: grants.items,
 					});
-					try {
-						const answers = await until(grants.answers, () => true, root);
-						const sharedDocs = Object.entries(answers).flatMap(([id, answer]) =>
-							answer.kind === DocumentKind.name &&
-							answer.depth === 0 &&
-							answer.ticks.includes("read")
-								? [{ thing: id as ThingId, name: answer.name }]
-								: [],
-						);
-						if (sharedDocs.length) {
-							workspaces.push({
-								workspaceId: workspace,
-								space: workspace,
-								name: "Shared notes",
-								kind: "other",
-								leaf: true,
-								sharedDocs,
-							});
-						}
-					} finally {
-						grants.release();
-					}
 				}
 				if (!child.leaf && workspaces.length < MAX_WORKSPACES) {
 					queue.push({
@@ -251,12 +247,11 @@ async function discoverDocumentsInWorkspace(
 	previous: ReadonlyMap<string, NoteRow> | undefined,
 	watches: ReadonlySet<DocumentWatches> | undefined,
 ): Promise<NoteRow[]> {
+	const content: NoteRow[] = [];
 	const rawDocs = await runtime.host
 		.root(async (root) => {
-			let rows = ws.sharedDocs;
+			let rows = ws.items;
 			if (!rows) {
-				if (watches)
-					for (const w of watches) await w.beforeRead(ws.workspaceId);
 				const listed = await root.get(ThingsList, {
 					workspace: ws.workspaceId,
 					kind: DocumentKind.name,
@@ -267,7 +262,11 @@ async function discoverDocumentsInWorkspace(
 				try {
 					rows = watch.value.rows
 						.filter((r) => r.from === null && !r.hidden && r.available)
-						.map((r) => ({ thing: r.thing, name: r.name }));
+						.map((r) => ({
+							thing: r.thing,
+							name: r.name,
+							kind: DocumentKind.name,
+						}));
 				} finally {
 					await watch.stop();
 				}
@@ -291,6 +290,38 @@ async function discoverDocumentsInWorkspace(
 			}[] = [];
 			for (const row of rows) {
 				if (!(await access.canReadThing(ws.workspaceId, row.thing))) continue;
+				if (row.kind !== DocumentKind.name) {
+					const touchedAt = touchedByThing.get(row.thing) ?? epochNow();
+					let text = "";
+					if (row.kind === BoardKind.name) {
+						if (watches)
+							for (const w of watches)
+								await w.beforeCanvas(ws.workspaceId, row.thing);
+						try {
+							text = await readCanvasText(root, ws.workspaceId, row.thing);
+						} catch {
+							continue;
+						}
+					}
+					const prior = previous?.get("thing:" + row.thing);
+					const next = contentRow(
+						row,
+						ws.workspaceId,
+						ws.space,
+						text,
+						touchedAt,
+					);
+					content.push(
+						prior &&
+							prior.workspaceId === ws.workspaceId &&
+							prior.title === next.title &&
+							prior.content === text &&
+							prior.updatedAt === touchedAt
+							? prior
+							: next,
+					);
+					continue;
+				}
 				if (watches)
 					for (const w of watches)
 						await w.beforeRead(ws.workspaceId, row.thing);
@@ -363,7 +394,7 @@ async function discoverDocumentsInWorkspace(
 			updatedAt: doc.touchedAt,
 		});
 	}
-	return notes;
+	return notes.concat(content);
 }
 
 export async function discoverSnapshot(
@@ -484,7 +515,10 @@ export async function readDocumentMarkdown(
 	note: NoteRow,
 	ctx: RoamContext,
 ): Promise<string> {
-	if (!(await access.canReadThing(note.workspaceId, note.thingId))) {
+	if (
+		!note.id.startsWith("doc:") ||
+		!(await access.canReadThing(note.workspaceId, note.thingId))
+	) {
 		throw invalid("args", "You do not have access to this document");
 	}
 	return runtime.host.root(async (root) => {
@@ -507,7 +541,10 @@ export async function writeDocumentNote(
 	content: string,
 	ctx: RoamContext,
 ): Promise<NoteRow> {
-	if (!(await access.canWriteThing(note.workspaceId, note.thingId))) {
+	if (
+		!note.id.startsWith("doc:") ||
+		!(await access.canWriteThing(note.workspaceId, note.thingId))
+	) {
 		throw invalid("args", "You do not have permission to edit this document");
 	}
 	if (Buffer.byteLength(content, "utf8") > DOCUMENT_BYTES_MAX) {

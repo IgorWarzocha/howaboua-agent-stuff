@@ -23,6 +23,8 @@ import {
 	VaultApi,
 	VaultKind,
 } from "../contract.ts";
+import { useContentKinds } from "./content-kinds.ts";
+import { ContentIcon } from "./content-icon.tsx";
 import { messages } from "../messages.ts";
 import { VaultApp } from "../plugin.ts";
 import { buildSpaceColorMap, colorForSpace, colorForType } from "./colors.ts";
@@ -34,6 +36,8 @@ import {
 	slugifyAnchor,
 } from "./markdown-view.tsx";
 import { vaultRoute } from "./route.ts";
+import { ContentView } from "./content-view.tsx";
+import { itemFilter } from "./item-filter.ts";
 import styles from "./vault.module.css";
 
 const WORKSPACE_INFO = ["info"] as const;
@@ -42,7 +46,11 @@ type SliceMode = "slice" | "all";
 
 export function VaultPane({ session }: { readonly session: SessionId }) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(VaultApi, {}, VAULT_READ);
+	const hold = useHeld(
+		VaultApi,
+		{ contentKinds: useContentKinds() },
+		VAULT_READ,
+	);
 	const wsHold = useWorkspace(
 		session as unknown as WorkspaceId,
 		WORKSPACE_INFO,
@@ -176,11 +184,7 @@ function VaultPaneInner({
 
 	const filteredNotes = useMemo(() => {
 		const notes = overview?.notes ?? [];
-		const q = filter.trim().toLowerCase();
-		if (!q) return notes;
-		return notes.filter((n) =>
-			`${n.title} ${n.path} ${n.tags.join(" ")}`.toLowerCase().includes(q),
-		);
+		return filter.trim() ? notes.filter(itemFilter(filter)) : notes;
 	}, [filter, overview?.notes]);
 
 	const scrollToAnchor = useCallback((anchor: string) => {
@@ -357,7 +361,7 @@ function VaultPaneInner({
 				/>
 			</div>
 
-			{activeNote ? (
+			{activeNote && activeNote.id === activeNoteId ? (
 				<div className={styles["sideNoteDetail"]}>
 					<div className={styles["sideNoteHead"]}>
 						<button
@@ -373,39 +377,46 @@ function VaultPaneInner({
 								{activeNote.title}
 							</span>
 							<span className={styles["sideNotePath"]}>
-								{activeNote.spaceName} · {activeNote.path}
+								{activeNote.spaceName} ·{" "}
+								{activeNote.id.startsWith("thing:")
+									? activeNote.noteType
+									: activeNote.path}
 							</span>
 						</div>
 					</div>
 
 					<div className={styles["sideNoteBody"]} ref={noteBodyRef}>
-						<MarkdownView
-							revision={revision}
-							content={activeNote.content}
-							onOpenLink={(raw, id, subpath, fromId) => {
-								if (!raw && subpath) {
-									if (fromId && fromId !== activeNote.id) {
-										setPendingAnchor(subpath);
-										setActiveNoteId(fromId);
-									} else {
-										scrollToAnchor(subpath);
+						{activeNote.id.startsWith("thing:") ? (
+							<ContentView deliberate key={activeNote.id} note={activeNote} />
+						) : (
+							<MarkdownView
+								revision={revision}
+								content={activeNote.content}
+								onOpenLink={(raw, id, subpath, fromId) => {
+									if (!raw && subpath) {
+										if (fromId && fromId !== activeNote.id) {
+											setPendingAnchor(subpath);
+											setActiveNoteId(fromId);
+										} else {
+											scrollToAnchor(subpath);
+										}
+										return;
 									}
-									return;
-								}
-								if (id) {
-									if (id === activeNote.id && subpath) {
-										scrollToAnchor(subpath);
-									} else {
-										setPendingAnchor(subpath?.trim() || null);
-										setActiveNoteId(id);
+									if (id) {
+										if (id === activeNote.id && subpath) {
+											scrollToAnchor(subpath);
+										} else {
+											setPendingAnchor(subpath?.trim() || null);
+											setActiveNoteId(id);
+										}
+										return;
 									}
-									return;
-								}
-								void openOrCreate(raw, subpath);
-							}}
-							outgoing={activeNote.outgoing}
-							resolveEmbed={resolveEmbed}
-						/>
+									void openOrCreate(raw, subpath);
+								}}
+								outgoing={activeNote.outgoing}
+								resolveEmbed={resolveEmbed}
+							/>
+						)}
 
 						{activeNote.backlinks.length > 0 ||
 						activeNote.outgoing.length > 0 ? (
@@ -459,10 +470,10 @@ function VaultPaneInner({
 			) : (
 				<div className={styles["sideListWrap"]}>
 					<input
-						aria-label="Filter slice notes"
+						aria-label="Filter items"
 						className={styles["filterInput"]}
 						onChange={(e) => setFilter(e.target.value)}
-						placeholder="Filter notes…"
+						placeholder="Filter items…"
 						type="search"
 						value={filter}
 					/>
@@ -477,18 +488,23 @@ function VaultPaneInner({
 									onClick={() => setActiveNoteId(n.id)}
 									type="button"
 								>
-									<span
-										className={styles["noteDot"]}
-										style={{
-											background: n.noteType
-												? colorForType(n.noteType)
-												: colorForSpace(n.space, spaceColors),
-										}}
-									/>
+									{n.id.startsWith("thing:") ? (
+										<ContentIcon kind={n.noteType} />
+									) : (
+										<span
+											className={styles["noteDot"]}
+											style={{
+												background: n.noteType
+													? colorForType(n.noteType)
+													: colorForSpace(n.space, spaceColors),
+											}}
+										/>
+									)}
 									<div className={styles["sideRowText"]}>
 										<span className={styles["sideRowTitle"]}>{n.title}</span>
 										<span className={styles["sideRowSub"]}>
-											{n.spaceName} · {n.path}
+											{n.spaceName} ·{" "}
+											{n.id.startsWith("thing:") ? n.noteType : n.path}
 										</span>
 									</div>
 									{n.outLinkCount + n.backlinkCount > 0 ? (

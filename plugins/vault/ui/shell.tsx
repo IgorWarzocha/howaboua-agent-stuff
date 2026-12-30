@@ -22,6 +22,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { VaultApi, VaultKind } from "../contract.ts";
+import { useContentKinds } from "./content-kinds.ts";
 import { messages } from "../messages.ts";
 import {
 	type NewNoteRequest,
@@ -74,7 +75,7 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 		setDrawerRoute(null);
 	}
 	const backToList = narrow && !drawerOpen && route.kind === "note";
-	const explorerLabel = backToList ? "Back to note list" : t("explorer");
+	const explorerLabel = backToList ? "Back to items" : t("explorer");
 	const explorerOpen = narrow ? drawerOpen : sidebarOpen;
 
 	useLayoutEffect(() => {
@@ -207,7 +208,11 @@ function VaultExperience({
 	readonly initialSpace?: string;
 	readonly dailyFolder?: string;
 }) {
-	const hold = useHeld(VaultApi, {}, VAULT_READ);
+	const hold = useHeld(
+		VaultApi,
+		{ contentKinds: useContentKinds() },
+		VAULT_READ,
+	);
 	const [switcherOpen, setSwitcherOpen] = useState(false);
 	const [newNoteReq, setNewNoteReq] = useState<NewNoteRequest | null>(null);
 

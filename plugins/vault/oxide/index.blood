@@ -438,7 +438,11 @@ pub fn index_resolve_slot(idx: VaultIndex, scope: SpaceScope, q: ResolveQuery) -
             continue
         }
         let match_rank: u64 = 0
-        if note.path_lower == rel_candidate || note.path_lower == raw_lower {
+        // Native titles are a fallback. With the space bonus their highest
+        // score is 11, below even a Markdown alias in another space (20).
+        if note.id.starts_with("thing:") {
+            if note.title_lower == raw_lower { match_rank = 1 }
+        } else if note.path_lower == rel_candidate || note.path_lower == raw_lower {
             match_rank = 50
         } else if note.path_no_ext_lower == raw_no_ext || note.path_no_ext_lower == rel_no_ext {
             match_rank = 45
@@ -974,7 +978,7 @@ pub fn index_unlinked_mentions(
     let ni: u64 = 0
     while ni < idx.notes.len() && out.len() < 40 {
         let src: IndexedNote = idx.notes[ni]
-        if !src.alive || ni == target_slot || !scope_allows(scope, src.space) {
+        if !src.alive || src.id.starts_with("thing:") || ni == target_slot || !scope_allows(scope, src.space) {
             ni += 1
             continue
         }
@@ -1483,12 +1487,19 @@ pub fn index_search(idx: VaultIndex, scope: SpaceScope, q: SearchQuery) -> Vec<I
                 score += 30
             }
 
+            // Search native labels as metadata, never as Markdown content.
+            let place: str = to_ascii_lower(note.space_name)
+            let document: bool = note.id.starts_with("doc:")
+            if place.contains(q_lower) || note.note_type_lower.contains(q_lower) || (document && ("document".contains(q_lower) || "markdown".contains(q_lower))) {
+                score += 15
+            }
+
             if score == 0 && words.len() > 1 {
                 let all_ok: bool = true
                 let k: u64 = 0
                 while k < words.len() {
                     let w: str = words[k]
-                    let found_w: bool = note.title_lower.contains(w) || note.path_lower.contains(w) || find_sub_ci(note.content, w, 0) != std.u64.MAX
+                    let found_w: bool = place.contains(w) || note.note_type_lower.contains(w) || (document && ("document".contains(w) || "markdown".contains(w))) || note.title_lower.contains(w) || note.path_lower.contains(w) || find_sub_ci(note.content, w, 0) != std.u64.MAX
                     if !found_w {
                         let ak: u64 = 0
                         while ak < note.aliases_lower.len() {

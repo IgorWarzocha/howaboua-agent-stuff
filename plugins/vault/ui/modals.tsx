@@ -16,6 +16,7 @@ import {
 } from "react";
 import type { SearchHit } from "../contract.ts";
 import { normalizeNotePath } from "../markdown.ts";
+import { ContentIcon } from "./content-icon.tsx";
 import { messages } from "../messages.ts";
 import { colorForSpace } from "./colors.ts";
 import { type NewNoteRequest, useVault } from "./context.tsx";
@@ -119,10 +120,16 @@ export function QuickSwitcherModal({
 }
 
 function QuickSwitcherInner({ onClose }: { readonly onClose: () => void }) {
-	const { api, spaceColors, openNote, openOrCreateLink } = useVault();
+	const { api, revision, spaceColors, openNote, openOrCreateLink } = useVault();
 	const { overlap } = useAction(api);
 	const [query, setQuery] = useState("");
-	const [hits, setHits] = useState<SearchHit[]>([]);
+	const [results, setResults] = useState<{
+		query: string;
+		revision: string;
+		hits: SearchHit[];
+	}>();
+	const ready = results?.query === query && results.revision === revision;
+	const hits = ready ? results.hits : [];
 	const [selectedIdx, setSelectedIdx] = useState(0);
 	const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -138,11 +145,11 @@ function QuickSwitcherInner({ onClose }: { readonly onClose: () => void }) {
 					try {
 						const res = await api.plain.search({ query, limit: 20 }, ctx);
 						if (!cancelled) {
-							setHits(res.hits);
+							setResults({ query, revision, hits: res.hits });
 							setSelectedIdx(0);
 						}
 					} catch {
-						if (!cancelled) setHits([]);
+						if (!cancelled) setResults(undefined);
 					}
 				});
 			},
@@ -152,7 +159,7 @@ function QuickSwitcherInner({ onClose }: { readonly onClose: () => void }) {
 			cancelled = true;
 			clearTimeout(timer);
 		};
-	}, [api, overlap, query]);
+	}, [api, overlap, query, revision]);
 
 	const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
 		if (e.key === "ArrowDown") {
@@ -163,6 +170,7 @@ function QuickSwitcherInner({ onClose }: { readonly onClose: () => void }) {
 			setSelectedIdx((i) => Math.max(0, i - 1));
 		} else if (e.key === "Enter") {
 			e.preventDefault();
+			if (!ready) return;
 			const pick = hits[selectedIdx];
 			if (pick) {
 				openNote(pick.note.id);
@@ -180,11 +188,11 @@ function QuickSwitcherInner({ onClose }: { readonly onClose: () => void }) {
 				<div className={styles["switcherInputRow"]}>
 					<SearchIcon />
 					<input
-						aria-label="Search or create a note"
+						aria-label="Search Vault or create a note"
 						className={styles["switcherInput"]}
 						onChange={(e) => setQuery(e.target.value)}
 						onKeyDown={handleKeyDown}
-						placeholder="Jump to note, #tag, or type a new title…"
+						placeholder="Search Vault, #tag, or type a new title…"
 						ref={inputRef}
 						type="search"
 						value={query}
@@ -212,6 +220,9 @@ function QuickSwitcherInner({ onClose }: { readonly onClose: () => void }) {
 							type="button"
 						>
 							<div className={styles["switcherRowTop"]}>
+								{hit.note.id.startsWith("thing:") && (
+									<ContentIcon kind={hit.note.noteType} />
+								)}
 								<span className={styles["switcherTitle"]}>
 									{hit.note.title}
 								</span>
@@ -222,7 +233,10 @@ function QuickSwitcherInner({ onClose }: { readonly onClose: () => void }) {
 											background: colorForSpace(hit.note.space, spaceColors),
 										}}
 									/>
-									{hit.note.spaceName} · {hit.note.path}
+									{hit.note.spaceName} ·{" "}
+									{hit.note.id.startsWith("thing:")
+										? hit.note.noteType
+										: hit.note.path}
 								</span>
 							</div>
 							{hit.excerpt ? (

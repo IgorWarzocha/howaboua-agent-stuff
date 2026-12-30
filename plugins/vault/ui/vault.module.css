@@ -71,7 +71,11 @@
 }
 
 .ribbonBtn[data-active="true"] {
-	background: var(--semantic-color-background-fill-selected);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 	color: var(--semantic-color-text-primary);
 }
 
@@ -150,7 +154,11 @@
 }
 
 .iconBtn[data-active="true"] {
-	background: var(--semantic-color-background-fill-selected);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 	color: var(--semantic-color-text-primary);
 }
 
@@ -186,7 +194,11 @@
 }
 
 .spacePill[data-active="true"] {
-	background: var(--semantic-color-background-fill-selected);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 	border-color: var(--semantic-color-focus-ring);
 	color: var(--semantic-color-text-primary);
 	font-weight: 600;
@@ -276,7 +288,11 @@
 	padding: 2px 7px;
 	border-radius: var(--semantic-dimension-radius-full);
 	border: 1px solid var(--semantic-color-border-primary);
-	background: var(--semantic-color-background-fill-selected);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-tertiary);
 	cursor: pointer;
@@ -345,7 +361,11 @@
 }
 
 .treePlaceRow[data-active="true"] {
-	background: var(--semantic-color-background-fill-selected);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 }
 
 .treePlaceToggle {
@@ -400,7 +420,12 @@
 }
 
 .treeNote[data-active="true"] {
-	background: var(--semantic-color-background-fill-selected);
+	box-shadow: inset 3px 0 var(--semantic-color-text-link);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 	font-weight: 600;
 }
 
@@ -486,7 +511,11 @@
 
 .tagChip[data-active="true"] {
 	border-color: var(--semantic-color-focus-ring);
-	background: var(--semantic-color-background-fill-selected);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 }
 
 .dailyList {
@@ -560,7 +589,11 @@
 	inline-size: 48px;
 	block-size: 48px;
 	border-radius: 50%;
-	background: var(--semantic-color-background-fill-selected);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 	color: var(--semantic-color-icon-primary);
 }
 
@@ -712,7 +745,11 @@
 }
 
 .legendItemBtn[data-active="true"] {
-	background: var(--semantic-color-background-fill-selected);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 	border-color: var(--semantic-color-focus-ring);
 	color: var(--semantic-color-text-primary);
 	font-weight: 600;
@@ -800,7 +837,11 @@
 }
 
 .miniPill[data-active="true"] {
-	background: var(--semantic-color-background-fill-selected);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 	color: var(--semantic-color-text-primary);
 	font-weight: 600;
 }
@@ -1330,7 +1371,11 @@
 
 .switcherRow[data-active="true"],
 .switcherCreateRow:hover {
-	background: var(--semantic-color-background-fill-selected);
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-selected) 17%,
+		transparent
+	);
 }
 
 .switcherRowTop {
@@ -1341,11 +1386,18 @@
 }
 
 .switcherTitle {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 	font: var(--semantic-typography-ui-secondary);
 	font-weight: 600;
 }
 
 .switcherMeta {
+	max-inline-size: 50%;
+	overflow-wrap: anywhere;
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
@@ -1768,4 +1820,44 @@
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
+}
+
+.contentPrompt {
+	display: grid;
+	place-items: center;
+	padding: var(--semantic-dimension-space-padding-large);
+}
+
+.nativeContent {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+	overflow: auto;
+}
+
+.sideNoteBody .nativeContent {
+	block-size: 100%;
+}
+
+.treeNote > svg,
+.sideNoteRow > svg,
+.switcherRowTop > svg {
+	flex-shrink: 0;
+	color: var(--semantic-color-text-link);
+}
+
+.treeNote .noteDot,
+.sideNoteRow .noteDot {
+	margin-inline: 4.5px;
+}
+
+@container (max-width: 620px) {
+	.treeNote,
+	.treeFolder,
+	.treePlaceRow,
+	.sideNoteRow,
+	.switcherRow {
+		min-block-size: 40px;
+	}
 }

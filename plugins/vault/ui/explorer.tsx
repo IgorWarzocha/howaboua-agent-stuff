@@ -16,9 +16,11 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useMemo, useState } from "react";
 import type { NoteSummary, SpaceInfo } from "../contract.ts";
+import { ContentIcon } from "./content-icon.tsx";
 import { messages } from "../messages.ts";
 import { colorForSpace, colorForType } from "./colors.ts";
 import { useVault } from "./context.tsx";
+import { itemFilter } from "./item-filter.ts";
 import styles from "./vault.module.css";
 
 type ExplorerTab = "places" | "tags" | "daily";
@@ -62,7 +64,7 @@ function buildFolderTree(notes: readonly NoteSummary[]): FolderNode {
 	};
 
 	for (const note of notes) {
-		const idx = note.path.lastIndexOf("/");
+		const idx = note.id.startsWith("thing:") ? -1 : note.path.lastIndexOf("/");
 		const dir = idx < 0 ? "" : note.path.slice(0, idx);
 		ensureFolder(dir).notes.push(note);
 	}
@@ -121,7 +123,7 @@ export function VaultExplorer({
 
 	const filteredNotes = useMemo(() => {
 		const all = overview?.notes ?? [];
-		const q = filterText.trim().toLowerCase();
+		const matches = filterText.trim() ? itemFilter(filterText) : null;
 		return all.filter((n) => {
 			if (
 				tagFilter &&
@@ -132,12 +134,7 @@ export function VaultExplorer({
 			if (typeFilter && n.noteType.toLowerCase() !== typeFilter.toLowerCase()) {
 				return false;
 			}
-			if (q) {
-				const hay =
-					`${n.title} ${n.spaceName} ${n.path} ${n.tags.join(" ")} ${n.aliases.join(" ")}`.toLowerCase();
-				if (!hay.includes(q)) return false;
-			}
-			return true;
+			return !matches || matches(n);
 		});
 	}, [filterText, overview?.notes, tagFilter, typeFilter]);
 
@@ -149,6 +146,7 @@ export function VaultExplorer({
 	const dailyNotes = useMemo(
 		() =>
 			filteredNotes
+				.filter((n) => !n.id.startsWith("thing:"))
 				.filter(
 					(n) =>
 						n.noteType === "daily" ||
@@ -258,15 +256,22 @@ export function VaultExplorer({
 									title={`${note.spaceName} · ${note.path}`}
 									type="button"
 								>
-									<span
-										className={styles["noteDot"]}
-										style={{
-											background: note.noteType
-												? colorForType(note.noteType)
-												: colorForSpace(note.space, spaceColors),
-										}}
-									/>
+									{note.id.startsWith("thing:") ? (
+										<ContentIcon kind={note.noteType} />
+									) : (
+										<span
+											className={styles["noteDot"]}
+											style={{
+												background: note.noteType
+													? colorForType(note.noteType)
+													: colorForSpace(note.space, spaceColors),
+											}}
+										/>
+									)}
 									<span className={styles["treeLabel"]}>{note.title}</span>
+									{note.id.startsWith("thing:") && (
+										<span className={styles["treeCount"]}>{note.noteType}</span>
+									)}
 									{degree > 0 ? (
 										<span className={styles["treeCount"]}>{degree}</span>
 									) : null}
@@ -354,17 +359,17 @@ export function VaultExplorer({
 							onChange={(e) => setIncludeConnected(e.target.checked)}
 							type="checkbox"
 						/>
-						<span>+ connected cross-space notes</span>
+						<span>+ connected cross-space items</span>
 					</label>
 				) : null}
 
 				{/* Explorer filter & mode tabs */}
 				<div className={styles["filterWrap"]}>
 					<input
-						aria-label="Filter notes"
+						aria-label="Filter items"
 						className={styles["filterInput"]}
 						onChange={(e) => setFilterText(e.target.value)}
-						placeholder="Filter notes…"
+						placeholder="Filter items…"
 						type="search"
 						value={filterText}
 					/>

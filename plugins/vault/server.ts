@@ -81,9 +81,9 @@ export default defineFacet((host, _self) => {
 
 	host.serve(
 		VaultApi,
-		(_params, _principal, { person, name }, object) => {
+		({ contentKinds }, _principal, { person, name }, object) => {
 			object.get(VaultServiceHost, {});
-			const caller = { kind: "person" as const, person, name };
+			const caller = { kind: "person" as const, person, name, contentKinds };
 			let version = 0;
 			const revW = object.writable(version);
 			const revision = object.derive([revW], ([v]) => v);

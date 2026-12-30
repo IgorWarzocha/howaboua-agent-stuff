@@ -4,11 +4,11 @@ import {
 	type Ctx,
 	reportError,
 	type ThingId,
-	ThingsList,
 	untilAborted,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { BoardKind } from "@earendil-works/pi-roam/v1/canvas";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { Gives } from "@earendil-works/pi-roam/v1/server";
 import type { DiscoveredSnapshot } from "./roam-source.ts";
@@ -18,7 +18,8 @@ export type ViewerContext = Context & Pick<Ctx, "get">;
 export interface DocumentWatches {
 	beforeGrants(workspace: WorkspaceId): Promise<void>;
 	beforeChildren(workspace: WorkspaceId): Promise<void>;
-	beforeRead(workspace: WorkspaceId, thing?: ThingId): Promise<void>;
+	beforeRead(workspace: WorkspaceId, thing: ThingId): Promise<void>;
+	beforeCanvas(workspace: WorkspaceId, thing: ThingId): Promise<void>;
 	retain(
 		snapshot: Pick<DiscoveredSnapshot, "workspaces" | "notes" | "grantPlaces">,
 	): void;
@@ -78,18 +79,16 @@ export async function followDocuments(
 
 	const open = async (
 		workspace: WorkspaceId,
-		thing?: ThingId,
+		thing: ThingId,
+		canvas: boolean,
 	): Promise<Stop> => {
-		const ref = thing
-			? await ctx.get(DocumentKind.contract, { workspace, thing })
-			: await ctx.get(ThingsList, {
-					workspace,
-					kind: DocumentKind.name,
-					from: "here",
-				});
+		const ref = canvas
+			? await ctx.get(BoardKind.contract, { workspace, thing })
+			: await ctx.get(DocumentKind.contract, { workspace, thing });
 		try {
-			const member = "list" in ref ? ref.list : ref.text;
-			if (!member) throw new Error("Document text is unavailable");
+			const member =
+				"items" in ref ? ref.items : "text" in ref ? ref.text : undefined;
+			if (!member) throw new Error("Content is unavailable");
 			const watch = await member.watch(ctx);
 			watch.start(schedule);
 			return async () => {
@@ -153,16 +152,20 @@ export async function followDocuments(
 			return ensure("children/" + workspace, () => openChildren(workspace));
 		},
 		beforeRead(workspace, thing) {
-			return ensure(thing ? workspace + "/" + thing : workspace, () =>
-				open(workspace, thing),
+			return ensure(workspace + "/" + thing, () =>
+				open(workspace, thing, false),
+			);
+		},
+		beforeCanvas(workspace, thing) {
+			return ensure(workspace + "/" + thing, () =>
+				open(workspace, thing, true),
 			);
 		},
 		retain({ workspaces, notes, grantPlaces }) {
 			const keep = new Set<string>();
 			for (const workspace of grantPlaces) keep.add("grants/" + workspace);
 			for (const ws of workspaces) {
-				if (ws.sharedDocs) continue;
-				keep.add(ws.workspaceId);
+				if (ws.sharedOnly) continue;
 				if (!ws.leaf) keep.add("children/" + ws.workspaceId);
 			}
 			for (const note of notes) keep.add(note.workspaceId + "/" + note.thingId);

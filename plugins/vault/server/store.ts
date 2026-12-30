@@ -40,6 +40,7 @@ import {
 	type RoamFacetHost,
 	vaultPlugin,
 } from "../plugin.ts";
+import { samePlaceContent } from "./content.ts";
 import { AccessChecker, toRoamCaller, type VaultCaller } from "./access.ts";
 import {
 	type DocumentWatches,
@@ -71,6 +72,11 @@ import {
 } from "./roam-source.ts";
 
 const SNAPSHOT_TTL_MS = 5_000;
+function snapshotKey(caller: VaultCaller) {
+	const key = callerKeyOf(toRoamCaller(caller));
+	return caller.kind === "person" ? key + "|" + caller.contentKinds : key;
+}
+
 const MAX_CACHED_CALLERS = 16;
 
 function restrictedScope(spaces: Iterable<string>): OxideSpaceScope {
@@ -459,7 +465,7 @@ export function serveVaultService(
 			ctx: RoamContext,
 			forceRefresh = false,
 		): Promise<CallerSnapshot> => {
-			const cKey = callerKeyOf(toRoamCaller(caller));
+			const cKey = snapshotKey(caller);
 			const cached = snapshots.get(cKey);
 			const now = Date.now();
 			if (
@@ -467,19 +473,11 @@ export function serveVaultService(
 				cached &&
 				cached.revision === revision &&
 				now - cached.fetchedAt < SNAPSHOT_TTL_MS &&
-				(
-					await Promise.all(
-						cached.workspaces.flatMap(
-							(ws) =>
-								ws.sharedDocs?.map((doc) =>
-									access.canReadThing(ws.workspaceId, doc.thing),
-								) ??
-								(caller.kind === "person" && ws.space
-									? [access.canReadSpace(ws.space)]
-									: []),
-						),
-					)
-				).every(Boolean)
+				(caller.kind !== "person" ||
+					(await runtimeReg.value.host.root(
+						(root) => samePlaceContent(root, access, cached.workspaces),
+						ctx,
+					)))
 			) {
 				return cached;
 			}
@@ -637,7 +635,7 @@ export function serveVaultService(
 
 		const service: VaultService = {
 			followRevision(caller, ctx, notify) {
-				const key = callerKeyOf(toRoamCaller(caller));
+				const key = snapshotKey(caller);
 				const invalidate = () => {
 					// Keep unchanged parses for discovery, never for a cache hit.
 					const cached = snapshots.get(key);
@@ -645,18 +643,23 @@ export function serveVaultService(
 					loading.delete(key);
 					notify();
 				};
-				return followDocuments(ctx, key, invalidate, (viewer) => {
-					const active = viewers.get(key) ?? new Set<DocumentWatches>();
-					active.add(viewer);
-					viewers.set(key, active);
-					revisionListeners.add(notify);
-					if (snapshots.has(key) || loading.has(key)) invalidate();
-					return () => {
-						revisionListeners.delete(notify);
-						active.delete(viewer);
-						if (!active.size) viewers.delete(key);
-					};
-				});
+				return followDocuments(
+					ctx,
+					callerKeyOf(toRoamCaller(caller)),
+					invalidate,
+					(viewer) => {
+						const active = viewers.get(key) ?? new Set<DocumentWatches>();
+						active.add(viewer);
+						viewers.set(key, active);
+						revisionListeners.add(notify);
+						if (snapshots.has(key) || loading.has(key)) invalidate();
+						return () => {
+							revisionListeners.delete(notify);
+							active.delete(viewer);
+							if (!active.size) viewers.delete(key);
+						};
+					},
+				);
 			},
 
 			async overview(caller, opts, ctx) {

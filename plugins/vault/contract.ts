@@ -278,9 +278,9 @@ export const SaveNoteInput = obj({
 export type SaveNoteInput = Static<typeof SaveNoteInput>;
 
 /** Person-facing Vault API (used by sidebar App, Workspace tab, and Session side pane). */
-export const VaultApi = vaultPlugin.remote("api", {
+export const VaultApi = vaultPlugin.remote("library", {
 	version: 1,
-	params: {},
+	params: { contentKinds: str({ max: 8192 }) },
 	hostAddress: () => Server(),
 	admission: obj({ person: PersonId, name: str() }),
 	state: {

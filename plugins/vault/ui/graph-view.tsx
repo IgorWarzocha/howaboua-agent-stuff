@@ -16,6 +16,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { drawContentIcon } from "./content-icon.tsx";
 import type { GraphData, GraphNode } from "../contract.ts";
 import {
 	buildSpaceColorMap,
@@ -25,6 +26,7 @@ import {
 	resolveCssColor,
 } from "./colors.ts";
 import { useVault, type VaultApiHeld } from "./context.tsx";
+import { itemFilter } from "./item-filter.ts";
 import styles from "./vault.module.css";
 
 import { orbitLabels } from "./orbit-labels.ts";
@@ -554,6 +556,13 @@ export function GraphCanvas({
 	// Animation & render loop
 	useEffect(() => {
 		let raf = 0;
+		const q = highlightQuery.trim();
+		const matchedIds = new Set<string>();
+		if (q) {
+			const matches = itemFilter(q);
+			for (const node of layout.nodes)
+				if (matches(node)) matchedIds.add(node.id);
+		}
 
 		const renderFrame = () => {
 			raf = requestAnimationFrame(renderFrame);
@@ -646,21 +655,6 @@ export function GraphCanvas({
 					if (n.orbit?.parent === hoveredId) neighbors.add(n.id);
 					if (n.id === hoveredId && n.orbit?.parent)
 						neighbors.add(n.orbit.parent);
-				}
-			}
-
-			const q = highlightQuery.trim().toLowerCase();
-			const matchedIds = new Set<string>();
-			if (q) {
-				for (const node of nodes) {
-					if (
-						node.label.toLowerCase().includes(q) ||
-						node.path.toLowerCase().includes(q) ||
-						node.spaceName.toLowerCase().includes(q) ||
-						node.tags.some((tg) => tg.includes(q))
-					) {
-						matchedIds.add(node.id);
-					}
 				}
 			}
 
@@ -841,6 +835,15 @@ export function GraphCanvas({
 						ctx.lineWidth = 2 / cam.zoom;
 						ctx.stroke();
 					}
+					if (node.id.startsWith("thing:") && node.radius * cam.zoom >= 7)
+						drawContentIcon(
+							ctx,
+							node.noteType,
+							node.x,
+							node.y,
+							node.radius,
+							surfaceColor,
+						);
 				}
 				ctx.restore();
 			}
@@ -1100,6 +1103,7 @@ export function GraphCanvas({
 		compact,
 		fitToView,
 		highlightQuery,
+		layout,
 		linkDist,
 		reducedMotion,
 		repel,
@@ -1342,7 +1346,7 @@ export function GraphCanvas({
 						<LanIcon />
 					</div>
 					<div className={styles["graphEmptyTitle"]}>
-						{compact ? "No connected notes yet" : "Your Vault graph is empty"}
+						{compact ? "No connected items yet" : "Your Vault graph is empty"}
 					</div>
 					{!compact && vaultCtx ? (
 						<div className={styles["graphEmptyActions"]}>
@@ -1461,7 +1465,7 @@ export function GraphCanvas({
 									onChange={(e) => setIncludeOrphans(e.target.checked)}
 									type="checkbox"
 								/>
-								<span>Orphan notes</span>
+								<span>Unlinked items</span>
 							</label>
 							<label className={styles["controlCheck"]}>
 								<input
@@ -1517,13 +1521,17 @@ export function GraphCanvas({
 			{!compact && data && data.nodes.length > 0 ? (
 				<div className={styles["graphFooterHud"]}>
 					<div className={styles["graphStats"]}>
-						<span>{data.stats.notes} notes</span>
+						<span>
+							{data.stats.notes} {data.stats.notes === 1 ? "item" : "items"}
+						</span>
 						<span>·</span>
-						<span>{data.stats.links} links</span>
+						<span>
+							{data.stats.links} {data.stats.links === 1 ? "link" : "links"}
+						</span>
 						{data.stats.ghosts > 0 ? (
 							<>
 								<span>·</span>
-								<span>{data.stats.ghosts} ghost</span>
+								<span>{data.stats.ghosts} unresolved</span>
 							</>
 						) : null}
 						<span>·</span>

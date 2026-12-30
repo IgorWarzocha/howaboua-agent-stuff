@@ -29,6 +29,7 @@ import { usePropertyEditor } from "./note-properties.tsx";
 import { NoteInspector } from "./note-inspector.tsx";
 import { slugifyAnchor } from "./markdown-view.tsx";
 import { useReaderFrontmatter } from "./reader-frontmatter.ts";
+import { ContentView } from "./content-view.tsx";
 import styles from "./vault.module.css";
 import {
 	hitTestWikilink,
@@ -53,12 +54,14 @@ export function NoteView({
 		spaceColors,
 		go,
 		openNote,
+		openedContentId,
 		pendingAnchor,
 		consumePendingAnchor,
 		openOrCreateLink,
 		refreshOverview,
 		setTagFilter,
 	} = useVault();
+	const isContent = noteId.startsWith("thing:");
 	const { overlap } = useAction(api);
 
 	const [note, setNote] = useState<NoteDetail | null>(null);
@@ -94,7 +97,7 @@ export function NoteView({
 					isChordError(err, "gone")
 				)
 					setNote(null);
-				setError(err instanceof Error ? err.message : "Note not found");
+				setError(err instanceof Error ? err.message : "Item not found");
 				setLoading(false);
 			}
 		});
@@ -142,8 +145,9 @@ export function NoteView({
 		[note?.content],
 	);
 
-	// Fetch Blood Oxide diagnostics and unlinked mentions for the active note.
+	// Fetch Blood Oxide diagnostics and unlinked mentions for Markdown.
 	useEffect(() => {
+		if (isContent) return;
 		let cancelled = false;
 		void overlap(async (ctx) => {
 			try {
@@ -163,7 +167,7 @@ export function NoteView({
 		return () => {
 			cancelled = true;
 		};
-	}, [api, noteId, overlap, revision]);
+	}, [api, noteId, overlap, revision, isContent]);
 
 	const handleTogglePin = () => {
 		if (!note) return;
@@ -202,7 +206,7 @@ export function NoteView({
 
 	const spansRef = useDocumentWikilinkOverlay({
 		containerRef: docStageRef,
-		markdown: note?.content ?? "",
+		markdown: isContent ? "" : (note?.content ?? ""),
 		outgoing: note?.outgoing ?? EMPTY_OUTGOING,
 		noteId,
 		onExitEdit: refreshOverview,
@@ -301,25 +305,28 @@ export function NoteView({
 	const thingId = note?.thingId;
 	const docTarget = useMemo(
 		() =>
-			workspaceId && thingId
+			!isContent && workspaceId && thingId
 				? {
 						kind: "thing" as const,
 						workspace: workspaceId as WorkspaceId,
 						thing: thingId as ThingId,
 					}
 				: null,
-		[thingId, workspaceId],
+		[thingId, workspaceId, isContent],
 	);
 
-	const propertyEditor = usePropertyEditor(docTarget, note?.content);
+	const propertyEditor = usePropertyEditor(
+		docTarget,
+		isContent ? undefined : note?.content,
+	);
 	if (loading && !note) {
-		return <div className={styles["centerEmpty"]}>Loading note…</div>;
+		return <div className={styles["centerEmpty"]}>Loading…</div>;
 	}
 
 	if (!note) {
 		return (
 			<div className={styles["centerEmpty"]}>
-				<ErrorLine text={error ?? "Note not found"} />
+				<ErrorLine text={error ?? "Item not found"} />
 			</div>
 		);
 	}
@@ -349,16 +356,20 @@ export function NoteView({
 					</div>
 
 					<div className={styles["toolbarRight"]}>
-						<button
-							aria-label={note.pinned ? t("unpin") : t("pin")}
-							className={styles["iconBtn"]}
-							data-active={note.pinned ? "true" : undefined}
-							onClick={handleTogglePin}
-							title={note.pinned ? t("unpin") : t("pin")}
-							type="button"
-						>
-							{note.pinned ? <KeepIcon /> : <KeepOffIcon />}
-						</button>
+						{isContent ? (
+							<span className={styles["typePill"]}>{note.noteType}</span>
+						) : (
+							<button
+								aria-label={note.pinned ? t("unpin") : t("pin")}
+								className={styles["iconBtn"]}
+								data-active={note.pinned ? "true" : undefined}
+								onClick={handleTogglePin}
+								title={note.pinned ? t("unpin") : t("pin")}
+								type="button"
+							>
+								{note.pinned ? <KeepIcon /> : <KeepOffIcon />}
+							</button>
+						)}
 
 						<button
 							aria-label="Toggle inspector"
@@ -381,50 +392,54 @@ export function NoteView({
 				) : null}
 
 				<div className={styles["noteBodyStage"]}>
-					<div className={styles["documentStage"]} ref={docStageRef}>
-						<div className={styles["documentFrame"]}>
-							{note.noteType || note.tags.length > 0 ? (
-								<div className={styles["propsSummary"]}>
-									{note.noteType ? (
-										<span
-											className={styles["typePill"]}
-											style={{ color: colorForType(note.noteType) }}
-										>
-											{note.noteType}
-										</span>
-									) : null}
-									{note.tags.map((tg) => (
-										<button
-											className={styles["miniTag"]}
-											key={tg}
-											onClick={() => {
-												setTagFilter(tg);
-												go({ kind: "graph" });
-											}}
-											type="button"
-										>
-											#{tg}
-										</button>
-									))}
-								</div>
-							) : null}
+					{isContent ? (
+						<ContentView note={note} deliberate={openedContentId === note.id} />
+					) : (
+						<div className={styles["documentStage"]} ref={docStageRef}>
+							<div className={styles["documentFrame"]}>
+								{note.noteType || note.tags.length > 0 ? (
+									<div className={styles["propsSummary"]}>
+										{note.noteType ? (
+											<span
+												className={styles["typePill"]}
+												style={{ color: colorForType(note.noteType) }}
+											>
+												{note.noteType}
+											</span>
+										) : null}
+										{note.tags.map((tg) => (
+											<button
+												className={styles["miniTag"]}
+												key={tg}
+												onClick={() => {
+													setTagFilter(tg);
+													go({ kind: "graph" });
+												}}
+												type="button"
+											>
+												#{tg}
+											</button>
+										))}
+									</div>
+								) : null}
 
-							{docTarget ? (
-								<HostedView
-									onPiece={NOOP_PIECE}
-									piece={[]}
-									target={docTarget}
-									view={DocumentView}
-								/>
-							) : null}
+								{docTarget ? (
+									<HostedView
+										onPiece={NOOP_PIECE}
+										piece={[]}
+										target={docTarget}
+										view={DocumentView}
+									/>
+								) : null}
+							</div>
 						</div>
-					</div>
+					)}
 				</div>
 			</div>
 
 			{inspectorOpen ? (
 				<NoteInspector
-					propertyEditor={propertyEditor}
+					propertyEditor={isContent ? null : propertyEditor}
 					note={note}
 					diagnostics={diagnostics}
 					unlinkedMentions={unlinkedMentions}
