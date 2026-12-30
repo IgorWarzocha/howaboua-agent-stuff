@@ -6,9 +6,11 @@ import {
 	epochOf,
 	eq,
 	gt,
+	inArray,
 	invalid,
 	lt,
 	lte,
+	ne,
 	or,
 	query,
 	type Static,
@@ -52,7 +54,6 @@ import {
 	optWs,
 	type PostRow,
 	safeJson,
-	SCAN_CAP,
 	type StoreEnv,
 } from "./types.ts";
 
@@ -416,6 +417,21 @@ export async function querySearch(
 	};
 }
 
+async function replyParentsByViewer(
+	env: StoreEnv,
+	rows: readonly PostRow[],
+	viewerId: string,
+	ctx: RoamContext,
+) {
+	const ids = [...new Set(rows.map((row) => row.replyTo).filter(Boolean))];
+	if (!ids.length) return new Set<string>();
+	const parents = query(PostsTable).where((r) =>
+		and(inArray(r.id, ids), eq(r.authorId, viewerId)),
+	);
+	const { items } = await env.tables.posts.page(parents, ids.length, ctx);
+	return new Set(items.map((parent) => parent.id));
+}
+
 export async function queryMentions(
 	env: StoreEnv,
 	caller: FeedCaller,
@@ -433,45 +449,43 @@ export async function queryMentions(
 		known.filter((a) => a.handle.toLowerCase() === myHandle).length > 1;
 	const access = new AccessChecker(caller, env.runtime(), ctx);
 
-	const raw = await env.tx(
-		async (tx) =>
-			(
-				await tx.page(
-					env.tables.posts,
-					query(PostsTable)
-						.where((r) => eq(r.deleted, false))
-						.orderBy((r) => r.createdAt, "desc"),
-					SCAN_CAP,
-				)
-			).items as PostRow[],
-		ctx,
+	const candidates = newestPosts.where((r) =>
+		and(
+			gt(r.createdAt, epochOf(sinceMs)),
+			ne(r.authorId, viewerId),
+			or(
+				ne(r.replyTo, ""),
+				ne(r.mentionActorsJson, "[]"),
+				ne(r.mentionsJson, "[]"),
+			),
+		),
 	);
 
 	const matched: PostRow[] = [];
-	for (const row of raw) {
-		if (row.createdAt <= sinceMs) continue;
-		if (row.authorId === viewerId) continue;
-		const mentionedActors = safeJson<string[]>(row.mentionActorsJson, []);
-		const mentionedHandles = safeJson<string[]>(row.mentionsJson, []);
-		const isMentioned =
-			mentionedActors.includes(viewerId) ||
-			(mentionedActors.length === 0 &&
-				!handleCollides &&
-				myHandle !== undefined &&
-				mentionedHandles.includes(myHandle));
-		let isReplyToMe = false;
-		if (!isMentioned && row.replyTo) {
-			const parent = await env.tx(
-				(tx) => tx.get(env.tables.posts, { id: row.replyTo }),
-				ctx,
-			);
-			isReplyToMe = parent?.authorId === viewerId;
+	let after: string | undefined;
+	do {
+		const page = await env.tables.posts.page(
+			candidates,
+			MAX_PAGE_LIMIT,
+			ctx,
+			after ? { after } : {},
+		);
+		const parents = await replyParentsByViewer(env, page.items, viewerId, ctx);
+		for (const row of page.items) {
+			const actors = safeJson<string[]>(row.mentionActorsJson, []);
+			const mentioned =
+				actors.includes(viewerId) ||
+				(actors.length === 0 &&
+					!handleCollides &&
+					myHandle !== undefined &&
+					safeJson<string[]>(row.mentionsJson, []).includes(myHandle));
+			if (!mentioned && !parents.has(row.replyTo)) continue;
+			if (!(await access.canReadWorkspace(optWs(row.workspace)))) continue;
+			matched.push(row);
+			if (matched.length >= limit) break;
 		}
-		if (!isMentioned && !isReplyToMe) continue;
-		if (!(await access.canReadWorkspace(optWs(row.workspace)))) continue;
-		matched.push(row);
-		if (matched.length >= limit) break;
-	}
+		after = page.next;
+	} while (after && matched.length < limit);
 	return { posts: await hydratePosts(env, matched, viewerId, access, ctx) };
 }
 
