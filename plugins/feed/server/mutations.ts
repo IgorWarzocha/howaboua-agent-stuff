@@ -513,10 +513,23 @@ export async function toggleRepost(
 ) {
 	const access = new AccessChecker(caller, env.runtime(), ctx);
 	const result = await env.tx(async (tx) => {
-		const target = await tx.get(env.tables.posts, { id: postId });
+		let target = await tx.get(env.tables.posts, { id: postId });
 		if (!target || target.deleted) throw invalid("args", "Post not found");
 		await access.requireInteraction(optWs(target.workspace));
-		const { count, active } = await tallyReposts(env, tx, postId, author.id);
+		// Older reposts can point to another wrapper. Every repost inherits its target's scope.
+		while (target.repostOf) {
+			const original: PostRow | undefined = await tx.get(env.tables.posts, {
+				id: target.repostOf,
+			});
+			if (
+				!original ||
+				original.deleted ||
+				original.workspace !== target.workspace
+			)
+				throw invalid("args", "Original post not found");
+			target = original;
+		}
+		const { count, active } = await tallyReposts(env, tx, target.id, author.id);
 		let reposted: boolean;
 		if (active) {
 			tx.update(env.tables.posts, { id: active.id }, { deleted: true });
@@ -535,7 +548,7 @@ export async function toggleRepost(
 				replyTo: "",
 				rootId: "",
 				quoteOf: "",
-				repostOf: postId,
+				repostOf: target.id,
 				mentionsJson: "[]",
 				mentionActorsJson: "[]",
 				mentionLinksJson: "[]",
@@ -552,6 +565,7 @@ export async function toggleRepost(
 		return {
 			reposted,
 			count: count + (reposted ? 1 : -1),
+			targetId: target.id,
 			targetAuthorId: target.authorId,
 			targetText: target.text,
 		};
@@ -563,7 +577,7 @@ export async function toggleRepost(
 			result.targetAuthorId,
 			"repost",
 			author,
-			postId,
+			result.targetId,
 			result.targetText,
 			ctx,
 		);

@@ -30,8 +30,8 @@ export function runRoutine(
 		const explicitFeed =
 			outcome.feedText !== undefined || outcome.feedCard !== undefined;
 		const shouldPublishFeed =
-			explicitFeed ||
-			(routine.feed && outcome.ending === "post" && outcome.postTo !== "chat");
+			outcome.postTo !== "chat" &&
+			(explicitFeed || (routine.feed && outcome.ending === "post"));
 		if (shouldPublishFeed) {
 			const feedText =
 				outcome.feedText ?? (outcome.feedCard ? "" : outcome.text);
