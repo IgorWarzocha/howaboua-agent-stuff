@@ -342,6 +342,7 @@ export function GraphCanvas({
 	const previousGrouping = useRef(grouping);
 	const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: compact ? 0.92 : 1 });
 	const alphaRef = useRef(1);
+	const selectedHub = useRef<string | null>(null);
 	const hoveredIdRef = useRef<string | null>(null);
 	const draggedIdRef = useRef<string | null>(null);
 	const panningRef = useRef<{
@@ -395,6 +396,8 @@ export function GraphCanvas({
 	// Refit a new scope, but keep the reader's camera during background revisions.
 	useEffect(() => {
 		autoFit.current = true;
+		selectedHub.current = null;
+		hoveredIdRef.current = null;
 	}, [
 		space,
 		centerNoteId,
@@ -661,7 +664,8 @@ export function GraphCanvas({
 			const byId = new Map<string, SimNode>();
 			for (const node of nodes) byId.set(node.id, node);
 
-			const hoveredId = hoveredIdRef.current;
+			const focus = hoveredIdRef.current ?? selectedHub.current;
+			const hoveredId = focus && byId.has(focus) ? focus : null;
 			const hoveredNode = hoveredId ? byId.get(hoveredId) : undefined;
 			const neighbors = new Set<string>();
 			if (hoveredId) {
@@ -671,12 +675,44 @@ export function GraphCanvas({
 					if (e.target === hoveredId) neighbors.add(e.source);
 				}
 				for (const n of nodes) {
-					if (n.orbit?.parent === hoveredId) neighbors.add(n.id);
+					if (n.orbit?.parent === hoveredId || n.orbit?.owner === hoveredId)
+						neighbors.add(n.id);
 					if (n.id === hoveredId && n.orbit?.parent)
 						neighbors.add(n.orbit.parent);
 				}
 			}
 
+			// Draw one ownership line per visible pair, never a document link.
+			for (const topic of nodes) {
+				if (!topic.orbit?.owners) continue;
+				for (const id of topic.orbit.owners) {
+					const owner = byId.get(id);
+					if (!owner) continue;
+					const active =
+						hoveredId === id ||
+						hoveredId === topic.id ||
+						(hoveredNode?.orbit?.owner === id &&
+							hoveredNode.orbit.parent === topic.id);
+					if (active) {
+						neighbors.add(id);
+						neighbors.add(topic.id);
+					}
+					ctx.save();
+					ctx.strokeStyle = resolveCssColor(
+						computed,
+						groupColor(owner, spaceColors),
+						"var(--semantic-color-text-link)",
+					);
+					ctx.globalAlpha = active ? 0.9 : hoveredId ? 0.06 : 0.36;
+					ctx.lineWidth = (active ? 2.3 : 1.35) / cam.zoom;
+					ctx.setLineDash([6 / cam.zoom, 4 / cam.zoom]);
+					ctx.beginPath();
+					ctx.moveTo(owner.x, owner.y);
+					ctx.lineTo(topic.x, topic.y);
+					ctx.stroke();
+					ctx.restore();
+				}
+			}
 			// Place halos and containment spokes are not wiki links.
 
 			for (const node of nodes) {
@@ -707,7 +743,10 @@ export function GraphCanvas({
 					ctx.moveTo(parent.x, parent.y);
 					ctx.lineTo(node.x, node.y);
 					ctx.globalAlpha =
-						hoveredId && (hoveredId === node.id || hoveredId === parent.id)
+						hoveredId &&
+						(hoveredId === node.id ||
+							hoveredId === parent.id ||
+							hoveredId === orbit.owner)
 							? 0.72
 							: orbit.hub
 								? 0.46
@@ -1242,8 +1281,21 @@ export function GraphCanvas({
 		}
 	};
 
+	const resetView = () => {
+		selectedHub.current = null;
+		hoveredIdRef.current = null;
+		fitToView();
+	};
 	const activateHub = (hub: SimNode) => {
-		if (hub.orbit?.hub === "topic" || hub.orbit?.hub === "kind") {
+		if (grouping === "Topics") {
+			const next = selectedHub.current === hub.id ? null : hub.id;
+			if (hub.orbit?.hub === "topic" && next) fitToView(hub.id);
+			else fitToView();
+			selectedHub.current = next;
+			drawRequestedRef.current = true;
+			return;
+		}
+		if (hub.orbit?.hub === "kind") {
 			fitToView(hub.id);
 		} else
 			vaultCtx?.setSpaceFilter(space === hub.space ? undefined : hub.space);
@@ -1275,6 +1327,11 @@ export function GraphCanvas({
 			const id = hitTestTerritory(world.x, world.y);
 			const hub = simNodesRef.current.find((n) => n.id === id);
 			if (hub) activateHub(hub);
+			else {
+				selectedHub.current = null;
+				hoveredIdRef.current = null;
+				drawRequestedRef.current = true;
+			}
 		}
 		panningRef.current = null;
 		pointerDownPosRef.current = null;
@@ -1352,7 +1409,7 @@ export function GraphCanvas({
 			<canvas
 				aria-label="Knowledge graph"
 				className={styles["graphCanvas"]}
-				onDoubleClick={() => fitToView()}
+				onDoubleClick={resetView}
 				onPointerDown={handlePointerDown}
 				onPointerLeave={() => {
 					hoveredIdRef.current = null;
@@ -1430,7 +1487,7 @@ export function GraphCanvas({
 						<button
 							aria-label="Fit graph to view"
 							className={styles["iconBtn"]}
-							onClick={() => fitToView()}
+							onClick={resetView}
 							title="Fit graph"
 							type="button"
 						>

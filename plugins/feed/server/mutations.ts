@@ -809,15 +809,19 @@ export async function votePoll(
 	env: StoreEnv,
 	caller: FeedCaller,
 	actorId: string,
-	postId: string,
+	requestedId: string,
 	optionIds: string[],
 	ctx: RoamContext,
 ) {
 	const access = new AccessChecker(caller, env.runtime(), ctx);
 	const result = await env.tx(async (tx) => {
-		const post = await tx.get(env.tables.posts, { id: postId });
-		if (!post || !post.pollJson) throw invalid("args", "Poll not found");
-		await access.requireInteraction(optWs(post.workspace));
+		const requested = await tx.get(env.tables.posts, { id: requestedId });
+		if (!requested || requested.deleted)
+			throw invalid("args", "Poll not found");
+		await access.requireInteraction(optWs(requested.workspace));
+		const post = await resolveOriginalPost(env, tx, requested);
+		if (!post.pollJson) throw invalid("args", "Poll not found");
+		const postId = post.id;
 		const poll = safeJson<PollSpec | null>(post.pollJson, null);
 		if (!poll) throw invalid("args", "Invalid poll");
 		if (poll.expiresAt !== undefined && Date.now() >= poll.expiresAt) {

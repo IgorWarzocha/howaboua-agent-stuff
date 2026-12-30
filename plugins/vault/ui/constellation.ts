@@ -14,6 +14,8 @@ export interface Orbit {
 	hub?: Group["kind"];
 	halo?: number;
 	bridge?: boolean;
+	owners?: Set<string>;
+	owner?: string;
 }
 
 interface Cluster {
@@ -45,6 +47,8 @@ export function constellation(
 		if (node.ghost) continue;
 		const group = groupFor(node, mode, overview, spaces);
 		if (group) cluster(group).docs.push(node);
+		const owner = spaces.get(node.space);
+		if (group?.kind === "topic" && owner) cluster(placeGroup(owner));
 	}
 	const roots: Cluster[] = [];
 	for (const c of clusters.values()) {
@@ -84,6 +88,8 @@ export function constellation(
 		});
 		const orbit: Orbit = { x, y, hub: kind, ...(parent ? { parent } : {}) };
 		targets.set(hub, orbit);
+		if (kind === "topic")
+			orbit.owners = new Set(c.docs.map((n) => "place:" + n.space));
 		const docs = c.docs.sort((a, b) => a.id.localeCompare(b.id));
 		const local =
 			(docs.length ? 64 + Math.sqrt(docs.length) * 28 : 40) * spacing;
@@ -94,6 +100,7 @@ export function constellation(
 			const r = Math.sqrt(0.24 + (0.76 * (i + 0.5)) / docs.length) * local;
 			targets.set(doc.id, {
 				parent: hub,
+				...(kind === "topic" ? { owner: "place:" + doc.space } : {}),
 				x: x + r * Math.cos(angle),
 				y: y + r * Math.sin(angle),
 			});
@@ -187,11 +194,14 @@ export function constellation(
 	)) {
 		const pairs = group.clusters.flatMap((c) =>
 			packed.map((other) => {
+				const related =
+					center(c).owners?.has(other.group.id) ||
+					center(other).owners?.has(c.group.id);
 				const weight = affinity(c, other);
 				return {
 					local: center(c),
 					remote: center(other),
-					weight,
+					weight: related ? 1 : weight,
 					gap: (c.radius + other.radius + 26) * (1 - 0.43 * weight),
 				};
 			}),

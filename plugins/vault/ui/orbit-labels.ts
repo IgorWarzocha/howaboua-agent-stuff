@@ -77,22 +77,30 @@ export function orbitLabels(
 		const size = (hub === "project" ? 15 : hub || focused ? 13 : 12) / z;
 		ctx.font =
 			(hub || focused ? "650 " : "500 ") + size + "px system-ui, sans-serif";
-		let label =
-			focused && !hub && !n.ghost && n.spaceName
-				? n.label + " · " + n.spaceName
-				: n.label;
 		const max =
 			(focused
 				? Math.min(300, width - 22)
 				: hub
 					? 170
 					: Math.min(144, width * 0.31)) / z;
-		if (ctx.measureText(label).width > max) {
-			const chars = Array.from(label).slice(0, 64);
-			while (chars.length && ctx.measureText(chars.join("") + "…").width > max)
+		const shorten = (value: string, limit: number) => {
+			if (ctx.measureText(value).width <= limit) return value;
+			const chars = Array.from(value).slice(0, 64);
+			while (
+				chars.length &&
+				ctx.measureText(chars.join("") + "…").width > limit
+			)
 				chars.pop();
-			label = chars.join("") + "…";
-		}
+			return chars.join("") + "…";
+		};
+		const owner =
+			(focused || (n.orbit?.owner && neighbors.has(n.id))) &&
+			!hub &&
+			!n.ghost &&
+			n.spaceName
+				? shorten(n.spaceName, max * 0.4) + " · "
+				: "";
+		const label = owner + shorten(n.label, max - ctx.measureText(owner).width);
 		const w = ctx.measureText(label).width / 2 + 4 / z,
 			h = size * 0.7 + 1 / z;
 		const gap = n.radius + (hub ? 8 : 4) / z;
