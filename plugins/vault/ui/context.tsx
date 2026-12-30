@@ -9,8 +9,9 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { NoteDetail, OverviewResult, VaultApi } from "../contract.ts";
+import type { NoteDetail, LibraryOverview, VaultApi } from "../contract.ts";
 import { buildSpaceColorMap } from "./colors.ts";
+import type { GraphGrouping } from "./graph-groups.ts";
 import type { VaultRoute } from "./route.ts";
 
 export const VAULT_READ = ["revision"] as const;
@@ -29,6 +30,8 @@ export interface VaultContextValue {
 	readonly route: VaultRoute;
 	readonly go: (next: VaultRoute) => void;
 	readonly replace: (next: VaultRoute) => void;
+	readonly grouping: GraphGrouping;
+	readonly setGrouping: (mode: GraphGrouping) => void;
 	readonly spaceFilter: string | undefined;
 	readonly setSpaceFilter: (space: string | undefined) => void;
 	readonly includeConnected: boolean;
@@ -37,7 +40,7 @@ export interface VaultContextValue {
 	readonly setTagFilter: (tag: string | undefined) => void;
 	readonly typeFilter: string | undefined;
 	readonly setTypeFilter: (type: string | undefined) => void;
-	readonly overview: OverviewResult | null;
+	readonly overview: LibraryOverview | null;
 	readonly spaceColors: ReadonlyMap<string, string>;
 	readonly loadingOverview: boolean;
 	readonly overviewError: string | null;
@@ -89,13 +92,14 @@ export function VaultProvider({
 }) {
 	const revision = useWatch(apiHeld.plain.revision) ?? 0;
 	const { overlap } = useAction(apiHeld);
+	const [grouping, setGrouping] = useState<GraphGrouping>("Topics");
 	const [spaceFilter, setSpaceFilter] = useState<string | undefined>(
 		initialSpace,
 	);
 	const [includeConnected, setIncludeConnected] = useState(true);
 	const [tagFilter, setTagFilter] = useState<string | undefined>(undefined);
 	const [typeFilter, setTypeFilter] = useState<string | undefined>(undefined);
-	const [overview, setOverview] = useState<OverviewResult | null>(null);
+	const [overview, setOverview] = useState<LibraryOverview | null>(null);
 	const [loadingOverview, setLoadingOverview] = useState(true);
 	const [overviewError, setOverviewError] = useState<string | null>(null);
 	const [manualRefresh, setManualRefresh] = useState(0);
@@ -249,6 +253,8 @@ export function VaultProvider({
 			route,
 			go,
 			replace,
+			grouping,
+			setGrouping,
 			spaceFilter,
 			setSpaceFilter,
 			includeConnected,
@@ -280,6 +286,7 @@ export function VaultProvider({
 			dailyFolder,
 			defaultWriteSpace,
 			go,
+			grouping,
 			includeConnected,
 			loadingOverview,
 			onOpenNewNote,

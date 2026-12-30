@@ -206,18 +206,18 @@ export async function composePost(
 		let rootId = "";
 		let depth = 0;
 		let workspace = input.workspace ?? "";
-		let parentAuthorId = "";
+		let parent: PostRow | undefined;
 		let quote: PostRow | undefined;
 
 		if (input.replyTo) {
-			const parent = await tx.get(env.tables.posts, { id: input.replyTo });
-			if (!parent) throw invalid("args", "Reply target not found");
-			if (!(await access.canReadWorkspace(optWs(parent.workspace)))) {
+			const requested = await tx.get(env.tables.posts, { id: input.replyTo });
+			if (!requested) throw invalid("args", "Reply target not found");
+			if (!(await access.canReadWorkspace(optWs(requested.workspace)))) {
 				throw invalid("args", "You do not have access to this post");
 			}
+			parent = await resolveOriginalPost(env, tx, requested);
 			rootId = parent.rootId || parent.id;
 			depth = parent.depth + 1;
-			parentAuthorId = parent.authorId;
 			if (!workspace) workspace = parent.workspace;
 		}
 		if (input.quoteOf) {
@@ -250,7 +250,7 @@ export async function composePost(
 				...(author.workspace ? { workspace: author.workspace } : {}),
 			}),
 			text,
-			replyTo: input.replyTo ?? "",
+			replyTo: parent?.id ?? "",
 			rootId,
 			quoteOf: quote?.id ?? "",
 			repostOf: "",
@@ -273,7 +273,11 @@ export async function composePost(
 				createdAt: now,
 			});
 		}
-		return { row, parentAuthorId, quotedAuthorId: quote?.authorId };
+		return {
+			row,
+			parentAuthorId: parent?.authorId,
+			quotedAuthorId: quote?.authorId,
+		};
 	}, ctx);
 
 	env.bumpRevision();
@@ -628,47 +632,45 @@ export async function toggleReact(
 	const cleanEmoji = emoji.trim().slice(0, 32);
 	if (!cleanEmoji) throw invalid("args", "Reaction cannot be empty");
 	const access = new AccessChecker(caller, env.runtime(), ctx);
-	const key = `${postId}:${author.id}:${cleanEmoji}`;
-	const { reactions, added, targetAuthorId, targetText } = await env.tx(
-		async (tx) => {
-			const target = await tx.get(env.tables.posts, { id: postId });
-			if (!target) throw invalid("args", "Post not found");
-			await access.requireInteraction(optWs(target.workspace));
-			const existing = await tx.get(env.tables.reactions, { key });
-			let added = false;
-			if (existing) {
-				tx.delete(env.tables.reactions, { key });
-			} else {
-				tx.put(env.tables.reactions, {
-					key,
-					postId,
-					actorId: author.id,
-					emoji: cleanEmoji,
-					createdAt: epochNow(),
-				});
-				added = true;
-			}
-			return {
-				reactions: await tallyReactions(env, tx, postId, author.id, {
-					emoji: cleanEmoji,
-					added,
-				}),
+
+	const { reactions, added, target } = await env.tx(async (tx) => {
+		const post = await tx.get(env.tables.posts, { id: postId });
+		if (!post || post.deleted) throw invalid("args", "Post not found");
+		await access.requireInteraction(optWs(post.workspace));
+		const target = await resolveOriginalPost(env, tx, post);
+		const key = `${target.id}:${author.id}:${cleanEmoji}`;
+		const existing = await tx.get(env.tables.reactions, { key });
+		let added = false;
+		if (existing) {
+			tx.delete(env.tables.reactions, { key });
+		} else {
+			tx.put(env.tables.reactions, {
+				key,
+				postId: target.id,
+				actorId: author.id,
+				emoji: cleanEmoji,
+				createdAt: epochNow(),
+			});
+			added = true;
+		}
+		return {
+			reactions: await tallyReactions(env, tx, target.id, author.id, {
+				emoji: cleanEmoji,
 				added,
-				targetAuthorId: target.authorId,
-				targetText: target.text,
-			};
-		},
-		ctx,
-	);
+			}),
+			added,
+			target,
+		};
+	}, ctx);
 	env.bumpRevision();
-	if (added && targetAuthorId !== author.id) {
+	if (added && target.authorId !== author.id) {
 		await createNotification(
 			env,
-			targetAuthorId,
+			target.authorId,
 			"react",
 			author,
-			postId,
-			`${cleanEmoji} ${targetText}`,
+			target.id,
+			`${cleanEmoji} ${target.text}`,
 			ctx,
 		);
 	}
@@ -683,13 +685,14 @@ export async function toggleBookmark(
 	ctx: RoamContext,
 ) {
 	const access = new AccessChecker(caller, env.runtime(), ctx);
-	const key = `${actorId}:${postId}`;
 	const bookmarked = await env.tx(async (tx) => {
 		const target = await tx.get(env.tables.posts, { id: postId });
 		if (!target) throw invalid("args", "Post not found");
 		if (!(await access.canReadWorkspace(optWs(target.workspace)))) {
 			throw invalid("args", "You do not have access to this post");
 		}
+		const original = await resolveOriginalPost(env, tx, target);
+		const key = `${actorId}:${original.id}`;
 		const existing = await tx.get(env.tables.bookmarks, { key });
 		if (existing) {
 			tx.delete(env.tables.bookmarks, { key });
@@ -698,7 +701,7 @@ export async function toggleBookmark(
 		tx.put(env.tables.bookmarks, {
 			key,
 			actorId,
-			postId,
+			postId: original.id,
 			createdAt: epochNow(),
 		});
 		return true;

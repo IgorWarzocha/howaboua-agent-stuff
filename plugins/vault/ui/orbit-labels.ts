@@ -46,7 +46,7 @@ export function orbitLabels(
 			x2: left + (overlay.right - rect.left) / z,
 			y2: top + (overlay.bottom - rect.top) / z,
 		});
-	const hits: (Box & { space: string })[] = [];
+	const hits: (Box & { hubId: string })[] = [];
 	const projects = new Set(
 		nodes.filter((n) => n.orbit?.hub === "project").map((n) => n.id),
 	);
@@ -77,7 +77,10 @@ export function orbitLabels(
 		const size = (hub === "project" ? 15 : hub || focused ? 13 : 12) / z;
 		ctx.font =
 			(hub || focused ? "650 " : "500 ") + size + "px system-ui, sans-serif";
-		let label = n.label;
+		let label =
+			focused && !hub && !n.ghost && n.spaceName
+				? n.label + " · " + n.spaceName
+				: n.label;
 		const max =
 			(focused
 				? Math.min(300, width - 22)
@@ -145,7 +148,7 @@ export function orbitLabels(
 			ctx.strokeText(label, x, y);
 			ctx.fillStyle = hub ? color(n) : text;
 			ctx.fillText(label, x, y);
-			if (hub) hits.push({ ...box, space: n.space });
+			if (hub) hits.push({ ...box, hubId: n.id });
 			break;
 		}
 	}

@@ -40,6 +40,7 @@ import {
 	type RoamFacetHost,
 	vaultPlugin,
 } from "../plugin.ts";
+import { assignTopics } from "./topics.ts";
 import { samePlaceContent } from "./content.ts";
 import { AccessChecker, toRoamCaller, type VaultCaller } from "./access.ts";
 import {
@@ -292,6 +293,7 @@ interface CallerSnapshot {
 	notes: NoteRow[];
 	notesById: Map<string, NoteRow>;
 	decodedMeta: Map<string, DecodedNoteMeta>;
+	topics: Map<string, string>;
 	links: LinkRow[];
 	linksBySource: Map<string, LinkRow[]>;
 	linksByTarget: Map<string, LinkRow[]>;
@@ -449,6 +451,10 @@ export function serveVaultService(
 				spaceNames,
 				notes: discovered.notes,
 				notesById,
+				topics:
+					access.caller.kind === "person"
+						? assignTopics(discovered.notes, decodedMeta)
+						: new Map(),
 				decodedMeta,
 				links,
 				linksBySource,
@@ -708,9 +714,12 @@ export function serveVaultService(
 						return b.noteCount - a.noteCount || a.name.localeCompare(b.name);
 					});
 
+				const topics: Record<string, string> = {};
 				const tagCounts = new Map<string, number>();
 				const typeCounts = new Map<string, number>();
 				for (const note of slicedNotes) {
+					const topic = snap.topics.get(note.id);
+					if (topic) topics[note.id] = topic;
 					const meta = snap.decodedMeta.get(note.id) ?? decodeNoteMeta(note);
 					for (const tag of meta.tags) {
 						tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
@@ -725,6 +734,7 @@ export function serveVaultService(
 
 				return {
 					notes: slicedNotes.map((n) => toSummary(n, snap)),
+					...(caller.kind === "person" ? { topics } : {}),
 					spaces,
 					tags: [...tagCounts.entries()]
 						.map(([tag, count]) => ({ tag, count }))

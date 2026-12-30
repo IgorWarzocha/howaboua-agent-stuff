@@ -16,6 +16,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { graphGroupings } from "./graph-groups.ts";
 import { drawContentIcon } from "./content-icon.tsx";
 import type { GraphData, GraphNode } from "../contract.ts";
 import {
@@ -44,7 +45,7 @@ interface SimNode extends GraphNode {
 }
 
 interface TerritoryHit {
-	readonly space: string;
+	readonly hubId: string;
 	readonly x1: number;
 	readonly y1: number;
 	readonly x2: number;
@@ -64,12 +65,20 @@ interface Camera {
 	zoom: number;
 }
 
+function groupColor(node: GraphNode, spaceColors: ReadonlyMap<string, string>) {
+	return node.id.startsWith("topic:") || node.id.startsWith("kind:")
+		? colorForKey(node.id)
+		: colorForSpace(node.space, spaceColors);
+}
+
 function nodeColor(
 	node: GraphNode,
 	mode: ColorMode,
 	spaceColors: ReadonlyMap<string, string>,
 ): string {
 	if (node.ghost) return "var(--semantic-color-text-secondary)";
+	if (node.id.startsWith("topic:") || node.id.startsWith("kind:"))
+		return colorForKey(node.id);
 	if (mode === "type") return colorForType(node.noteType);
 	if (mode === "tag") return colorForKey(node.tags[0] ?? "");
 	return colorForSpace(node.space, spaceColors);
@@ -315,7 +324,7 @@ export function GraphCanvas({
 	const [loading, setLoading] = useState(true);
 	const [controlsOpen, setControlsOpen] = useState(false);
 	const [colorMode, setColorMode] = useState<ColorMode>("space");
-	const [groupByPlace, setGroupByPlace] = useState(true);
+	const grouping = vaultCtx?.grouping ?? "Topics";
 	const [includeGhosts, setIncludeGhosts] = useState(true);
 	const [includeOrphans, setIncludeOrphans] = useState(true);
 	const [showLabels, setShowLabels] = useState(true);
@@ -330,7 +339,7 @@ export function GraphCanvas({
 	const edgesRef = useRef<GraphData["edges"]>([]);
 	const anchorsRef = useRef<ReadonlyMap<string, Orbit>>(new Map());
 	const territoryHitsRef = useRef<TerritoryHit[]>([]);
-	const prevGroupByPlaceRef = useRef(groupByPlace);
+	const previousGrouping = useRef(grouping);
 	const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: compact ? 0.92 : 1 });
 	const alphaRef = useRef(1);
 	const hoveredIdRef = useRef<string | null>(null);
@@ -376,10 +385,10 @@ export function GraphCanvas({
 	const overview = vaultCtx?.overview;
 	const layout = useMemo(
 		() =>
-			data && overview && groupByPlace && !compact && !centerNoteId
-				? constellation(data, overview, Math.sqrt(linkDist / 105))
+			data && overview && !compact && !centerNoteId
+				? constellation(data, overview, Math.sqrt(linkDist / 105), grouping)
 				: { nodes: data?.nodes ?? [], targets: new Map<string, Orbit>() },
-		[data, overview, groupByPlace, compact, centerNoteId, linkDist],
+		[data, overview, grouping, compact, centerNoteId, linkDist],
 	);
 	const spaceAnchors = layout.targets;
 
@@ -395,7 +404,7 @@ export function GraphCanvas({
 		includeOrphans,
 		tagFilter,
 		typeFilter,
-		groupByPlace,
+		grouping,
 		linkDist,
 		repel,
 	]);
@@ -444,47 +453,57 @@ export function GraphCanvas({
 		typeFilter,
 	]);
 
-	const fitToView = useCallback(() => {
-		autoFit.current = true;
-		const nodes = simNodesRef.current;
-		const canvas = canvasRef.current;
-		if (!canvas || nodes.length === 0) {
-			cameraRef.current = { x: 0, y: 0, zoom: 1 };
+	const fitToView = useCallback(
+		(hubId?: string) => {
+			autoFit.current = !hubId;
+			const nodes = hubId
+				? simNodesRef.current.filter(
+						(n) => n.id === hubId || n.orbit?.parent === hubId,
+					)
+				: simNodesRef.current;
+			const canvas = canvasRef.current;
+			if (!canvas || nodes.length === 0) {
+				cameraRef.current = { x: 0, y: 0, zoom: 1 };
+				drawRequestedRef.current = true;
+				return;
+			}
+			const hasTerritories = anchorsRef.current.size >= 2;
+			const padExtra = hasTerritories ? 20 : 0;
+			let minX = Infinity;
+			let maxX = -Infinity;
+			let minY = Infinity;
+			let maxY = -Infinity;
+			for (const node of nodes) {
+				minX = Math.min(minX, node.x - node.radius - padExtra);
+				maxX = Math.max(maxX, node.x + node.radius + padExtra);
+				minY = Math.min(minY, node.y - node.radius - padExtra);
+				maxY = Math.max(maxY, node.y + node.radius + padExtra);
+			}
+			const pad = compact
+				? 36
+				: hasTerritories
+					? Math.min(canvas.clientWidth * 0.075, 46)
+					: 90;
+			const w = Math.max(1, canvas.clientWidth - pad * 2);
+			const h = Math.max(
+				1,
+				canvas.clientHeight - (hasTerritories ? 180 : pad * 2),
+			);
+			const spanX = Math.max(60, maxX - minX);
+			const spanY = Math.max(60, maxY - minY);
+			const zoom = Math.max(
+				0.08,
+				Math.min(1.65, Math.min(w / spanX, h / spanY)),
+			);
+			cameraRef.current = {
+				x: -(minX + maxX) / 2,
+				y: -(minY + maxY) / 2 - (hasTerritories ? 12 / zoom : 0),
+				zoom,
+			};
 			drawRequestedRef.current = true;
-			return;
-		}
-		const hasTerritories = anchorsRef.current.size >= 2;
-		const padExtra = hasTerritories ? 20 : 0;
-		let minX = Infinity;
-		let maxX = -Infinity;
-		let minY = Infinity;
-		let maxY = -Infinity;
-		for (const node of nodes) {
-			minX = Math.min(minX, node.x - node.radius - padExtra);
-			maxX = Math.max(maxX, node.x + node.radius + padExtra);
-			minY = Math.min(minY, node.y - node.radius - padExtra);
-			maxY = Math.max(maxY, node.y + node.radius + padExtra);
-		}
-		const pad = compact
-			? 36
-			: hasTerritories
-				? Math.min(canvas.clientWidth * 0.075, 46)
-				: 90;
-		const w = Math.max(1, canvas.clientWidth - pad * 2);
-		const h = Math.max(
-			1,
-			canvas.clientHeight - (hasTerritories ? 180 : pad * 2),
-		);
-		const spanX = Math.max(60, maxX - minX);
-		const spanY = Math.max(60, maxY - minY);
-		const zoom = Math.max(0.08, Math.min(1.65, Math.min(w / spanX, h / spanY)));
-		cameraRef.current = {
-			x: -(minX + maxX) / 2,
-			y: -(minY + maxY) / 2 - (hasTerritories ? 12 / zoom : 0),
-			zoom,
-		};
-		drawRequestedRef.current = true;
-	}, [compact]);
+		},
+		[compact],
+	);
 
 	// Re-seed physics when data or grouping mode updates
 	useEffect(() => {
@@ -495,8 +514,8 @@ export function GraphCanvas({
 			drawRequestedRef.current = true;
 			return;
 		}
-		const groupChanged = prevGroupByPlaceRef.current !== groupByPlace;
-		prevGroupByPlaceRef.current = groupByPlace;
+		const groupChanged = previousGrouping.current !== grouping;
+		previousGrouping.current = grouping;
 		const prevMap = groupChanged
 			? new Map<string, SimNode>()
 			: new Map(simNodesRef.current.map((n) => [n.id, n]));
@@ -531,7 +550,7 @@ export function GraphCanvas({
 		data,
 		layout,
 		fitToView,
-		groupByPlace,
+		grouping,
 		linkDist,
 		reducedMotion,
 		repel,
@@ -665,7 +684,7 @@ export function GraphCanvas({
 				if (!orbit) continue;
 				const accent = resolveCssColor(
 					computed,
-					colorForSpace(node.space, spaceColors),
+					groupColor(node, spaceColors),
 					"var(--semantic-color-text-link)",
 				);
 				ctx.save();
@@ -870,7 +889,7 @@ export function GraphCanvas({
 					(n) =>
 						resolveCssColor(
 							computed,
-							colorForSpace(n.space, spaceColors),
+							groupColor(n, spaceColors),
 							"var(--semantic-color-text-link)",
 						),
 				);
@@ -1117,7 +1136,7 @@ export function GraphCanvas({
 	// Redraw when visual options change
 	useEffect(() => {
 		drawRequestedRef.current = true;
-	}, [colorMode, groupByPlace, highlightQuery, showArrows, showLabels]);
+	}, [colorMode, grouping, highlightQuery, showArrows, showLabels]);
 
 	const screenToWorld = (clientX: number, clientY: number) => {
 		const canvas = canvasRef.current;
@@ -1157,7 +1176,7 @@ export function GraphCanvas({
 				worldY >= hit.y1 &&
 				worldY <= hit.y2
 			) {
-				return hit.space;
+				return hit.hubId;
 			}
 		}
 		return null;
@@ -1223,6 +1242,13 @@ export function GraphCanvas({
 		}
 	};
 
+	const activateHub = (hub: SimNode) => {
+		if (hub.orbit?.hub === "topic" || hub.orbit?.hub === "kind") {
+			fitToView(hub.id);
+		} else
+			vaultCtx?.setSpaceFilter(space === hub.space ? undefined : hub.space);
+	};
+
 	const handlePointerUp = (e: ReactPointerEvent<HTMLCanvasElement>) => {
 		const start = pointerDownPosRef.current;
 		const dist = start
@@ -1236,9 +1262,7 @@ export function GraphCanvas({
 				const node = simNodesRef.current.find((n) => n.id === clickedId);
 				if (node) {
 					if (node.orbit?.hub) {
-						vaultCtx?.setSpaceFilter(
-							space === node.space ? undefined : node.space,
-						);
+						activateHub(node);
 					} else if (node.ghost) {
 						onCreateGhost?.(node.label);
 					} else {
@@ -1248,10 +1272,9 @@ export function GraphCanvas({
 			}
 		} else if (dist < 6 && vaultCtx) {
 			const world = screenToWorld(e.clientX, e.clientY);
-			const hitSpace = hitTestTerritory(world.x, world.y);
-			if (hitSpace !== null) {
-				vaultCtx.setSpaceFilter(space === hitSpace ? undefined : hitSpace);
-			}
+			const id = hitTestTerritory(world.x, world.y);
+			const hub = simNodesRef.current.find((n) => n.id === id);
+			if (hub) activateHub(hub);
 		}
 		panningRef.current = null;
 		pointerDownPosRef.current = null;
@@ -1329,7 +1352,7 @@ export function GraphCanvas({
 			<canvas
 				aria-label="Knowledge graph"
 				className={styles["graphCanvas"]}
-				onDoubleClick={fitToView}
+				onDoubleClick={() => fitToView()}
 				onPointerDown={handlePointerDown}
 				onPointerLeave={() => {
 					hoveredIdRef.current = null;
@@ -1376,6 +1399,22 @@ export function GraphCanvas({
 				</div>
 			) : null}
 
+			{!compact && !centerNoteId && vaultCtx ? (
+				<fieldset className={styles["groupingBar"]} aria-label="Group graph by">
+					{graphGroupings.map((mode) => (
+						<button
+							key={mode}
+							type="button"
+							className={styles["miniPill"]}
+							data-active={mode === grouping ? "true" : undefined}
+							aria-pressed={mode === grouping}
+							onClick={() => vaultCtx.setGrouping(mode)}
+						>
+							{mode}
+						</button>
+					))}
+				</fieldset>
+			) : null}
 			{/* Top-right floating toolbar (full graph only) */}
 			{!compact ? (
 				<div className={styles["graphControlsAnchor"]}>
@@ -1391,7 +1430,7 @@ export function GraphCanvas({
 						<button
 							aria-label="Fit graph to view"
 							className={styles["iconBtn"]}
-							onClick={fitToView}
+							onClick={() => fitToView()}
 							title="Fit graph"
 							type="button"
 						>
@@ -1441,16 +1480,6 @@ export function GraphCanvas({
 								</div>
 							</div>
 
-							{!centerNoteId ? (
-								<label className={styles["controlCheck"]}>
-									<input
-										checked={groupByPlace}
-										onChange={(e) => setGroupByPlace(e.target.checked)}
-										type="checkbox"
-									/>
-									<span>Group by place</span>
-								</label>
-							) : null}
 							<label className={styles["controlCheck"]}>
 								<input
 									checked={includeGhosts}

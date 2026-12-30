@@ -1,61 +1,61 @@
+import {
+	type GraphGrouping,
+	type Group,
+	groupFor,
+	placeGroup,
+} from "./graph-groups.ts";
 import { linkAffinity } from "./link-affinity.ts";
-import type {
-	GraphData,
-	GraphNode,
-	OverviewResult,
-	SpaceInfo,
-} from "../contract.ts";
+import type { GraphData, GraphNode, LibraryOverview } from "../contract.ts";
 
 export interface Orbit {
 	x: number;
 	y: number;
 	parent?: string;
-	hub?: SpaceInfo["kind"];
+	hub?: Group["kind"];
 	halo?: number;
 	bridge?: boolean;
 }
 
 interface Cluster {
-	space: SpaceInfo;
+	group: Group;
 	docs: GraphNode[];
 	sessions: Cluster[];
 	radius: number;
 }
 
-const hubId = (id: string) => "place:" + id;
-
 // Only visible nodes and their known ancestors participate. Ownership never
 // enters the link list: counts, degree, wikilink navigation and arrows stay real.
 export function constellation(
 	{ nodes, edges }: GraphData,
-	overview: OverviewResult,
+	overview: LibraryOverview,
 	spacing: number,
+	mode: GraphGrouping,
 ) {
 	const spaces = new Map(overview.spaces.map((s) => [s.id, s]));
 	const clusters = new Map<string, Cluster>();
-	function cluster(space: SpaceInfo) {
-		let c = clusters.get(space.id);
+	function cluster(group: Group) {
+		let c = clusters.get(group.id);
 		if (!c) {
-			c = { space, docs: [], sessions: [], radius: 0 };
-			clusters.set(space.id, c);
+			c = { group, docs: [], sessions: [], radius: 0 };
+			clusters.set(group.id, c);
 		}
 		return c;
 	}
 	for (const node of nodes) {
 		if (node.ghost) continue;
-		const space = spaces.get(node.space);
-		if (space) cluster(space).docs.push(node);
+		const group = groupFor(node, mode, overview, spaces);
+		if (group) cluster(group).docs.push(node);
 	}
 	const roots: Cluster[] = [];
 	for (const c of clusters.values()) {
 		let project: Cluster | undefined;
-		let parent = c.space.parentId;
-		const seen = new Set([c.space.id]);
-		while (parent && !seen.has(parent) && c.space.kind !== "project") {
+		let parent = mode === "Places" ? c.group.place?.parentId : undefined;
+		const seen = new Set([c.group.place?.id]);
+		while (parent && !seen.has(parent) && c.group.kind !== "project") {
 			seen.add(parent);
 			const ancestor = spaces.get(parent);
 			if (ancestor?.kind === "project") {
-				project = cluster(ancestor);
+				project = cluster(placeGroup(ancestor));
 				break;
 			}
 			parent = ancestor?.parentId;
@@ -66,15 +66,14 @@ export function constellation(
 	const targets = new Map<string, Orbit>();
 	const hubs: GraphNode[] = [];
 	const order = (a: Cluster, b: Cluster) =>
-		a.space.id.localeCompare(b.space.id);
+		a.group.id.localeCompare(b.group.id);
 	function place(c: Cluster, x: number, y: number, parent?: string) {
-		const { id, name, kind } = c.space;
-		const hub = hubId(id);
+		const { id: hub, name, kind, place: owner } = c.group;
 		hubs.push({
 			id: hub,
 			label: name,
-			space: id,
-			spaceName: name,
+			space: owner?.id ?? "",
+			spaceName: owner?.name ?? "",
 			path: "",
 			tags: [],
 			noteType: "",
@@ -125,15 +124,14 @@ export function constellation(
 		return {
 			clusters,
 			points: clusters.flatMap((c) => [
-				targets.get(hubId(c.space.id))!,
+				targets.get(c.group.id)!,
 				...c.docs.map((n) => targets.get(n.id)!),
 			]),
 		};
 	});
 	const { strength, positionBridges } = linkAffinity(edges, targets);
-	const center = (c: Cluster) => targets.get(hubId(c.space.id))!;
-	const affinity = (a: Cluster, b: Cluster) =>
-		strength(hubId(a.space.id), hubId(b.space.id));
+	const center = (c: Cluster) => targets.get(c.group.id)!;
+	const affinity = (a: Cluster, b: Cluster) => strength(a.group.id, b.group.id);
 	for (const group of groups) {
 		const siblings = group.clusters.slice(1);
 		const original = new Map(siblings.map((c) => [c, { ...center(c) }]));

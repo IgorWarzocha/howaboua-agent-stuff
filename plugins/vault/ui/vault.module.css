@@ -540,6 +540,7 @@
 }
 
 .graphStage {
+	container-type: inline-size;
 	position: relative;
 	inline-size: 100%;
 	block-size: 100%;
@@ -608,6 +609,46 @@
 	flex-wrap: wrap;
 	justify-content: center;
 	gap: 8px;
+}
+
+.groupingBar {
+	margin: 0;
+	min-inline-size: 0;
+	position: absolute;
+	inset-block-start: 14px;
+	inset-inline-start: 14px;
+	display: flex;
+	gap: 2px;
+	padding: 4px;
+	z-index: 3;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-surface);
+}
+.groupingBar button {
+	min-block-size: 30px;
+	padding-inline: 11px;
+}
+
+@container (max-width: 570px) {
+	.groupingBar {
+		inset-inline-end: 14px;
+	}
+	.groupingBar button {
+		flex: 1;
+	}
+	.groupingBar + .graphControlsAnchor {
+		inset-block-start: 62px;
+		inset-inline-start: 14px;
+	}
+	.groupingBar + .graphControlsAnchor .graphFloatingBar {
+		inline-size: 100%;
+		box-sizing: border-box;
+	}
+	.groupingBar + .graphControlsAnchor .graphSearchInput {
+		flex: 1;
+		min-inline-size: 0;
+	}
 }
 
 .graphControlsAnchor {

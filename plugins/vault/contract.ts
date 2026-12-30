@@ -3,6 +3,7 @@ import {
 	arr,
 	bool,
 	editor,
+	evolve,
 	EpochMs,
 	type IdOf,
 	int,
@@ -259,13 +260,19 @@ export const EmbedResult = obj({
 });
 export type EmbedResult = Static<typeof EmbedResult>;
 
-export const OverviewResult = obj({
+const overviewFields = {
 	notes: arr(NoteSummary),
 	spaces: arr(SpaceInfo),
 	tags: arr(obj({ tag: str(), count: int({ min: 0 }) })),
 	types: arr(obj({ noteType: str(), count: int({ min: 0 }) })),
-});
+};
+export const OverviewResult = obj(overviewFields);
 export type OverviewResult = Static<typeof OverviewResult>;
+export const LibraryOverview = obj({
+	...overviewFields,
+	topics: opt(map(str())),
+});
+export type LibraryOverview = Static<typeof LibraryOverview>;
 
 export const SaveNoteInput = obj({
 	id: opt(str({ max: MAX_NOTE_ID_LENGTH })),
@@ -278,7 +285,7 @@ export const SaveNoteInput = obj({
 export type SaveNoteInput = Static<typeof SaveNoteInput>;
 
 /** Person-facing Vault API (used by sidebar App, Workspace tab, and Session side pane). */
-export const VaultApi = vaultPlugin.remote("library", {
+const LibraryV1 = vaultPlugin.remote("library", {
 	version: 1,
 	params: { contentKinds: str({ max: 8192 }) },
 	hostAddress: () => Server(),
@@ -387,6 +394,10 @@ export const VaultApi = vaultPlugin.remote("library", {
 		),
 	},
 });
+
+export const VaultApi = evolve(LibraryV1, (e) =>
+	e.result("overview", LibraryOverview),
+);
 
 /** Worker-facing Vault API (graph/knowledge intelligence tools only; CRUD uses native Roam doc/file tools). */
 export const VaultWorkerApi = vaultPlugin.remote("worker-api", {
