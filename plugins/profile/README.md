@@ -1,6 +1,6 @@
 # Profile
 
-Open **Profile** from Home or the app switcher. Choose a project in Profile to narrow the view. In Coding, you can also open a project’s **⋯ → Profile** menu on desktop or phone. Terminal Pi sessions don’t count.
+Open **Profile** in the Coding sidebar, from Home or from the app switcher. Choose a project in Profile to narrow the view. In Coding, you can also open a project’s **⋯ → Profile** menu on desktop or phone. Terminal Pi sessions don’t count.
 
 ## Install
 

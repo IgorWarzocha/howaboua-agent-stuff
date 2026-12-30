@@ -1,8 +1,5 @@
-import {
-	defineFacet,
-	PI_WORKSPACE,
-	Translations,
-} from "@earendil-works/pi-roam/v1";
+import { ButtonLink } from "@earendil-works/elanor-react";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	appView,
@@ -14,12 +11,14 @@ import {
 	PiSettings,
 	useAction,
 	useHeld,
-	useLinks,
 	useMe,
 	useMessages,
 	workspaceView,
 } from "@earendil-works/pi-roam/v1/web";
-import { CodingRailActions } from "@earendil-works/pi-roam/v1/web/coding";
+import {
+	CodingRailActions,
+	CodingRailSections,
+} from "@earendil-works/pi-roam/v1/web/coding";
 import {
 	homePart,
 	type HomeTileProps,
@@ -62,6 +61,24 @@ function Tile({ onTile }: HomeTileProps) {
 	return null;
 }
 
+function ProfileRailButton() {
+	const me = useMe();
+	const { t } = useMessages(messages);
+	if (me?.kind !== "person" || !me.owner) return null;
+	const title = t("title");
+	return (
+		<ButtonLink
+			hierarchy="tertiary"
+			iconStart={<PersonIcon />}
+			href={homePath([], app)}
+			aria-label={title}
+			title={title}
+		>
+			{title}
+		</ButtonLink>
+	);
+}
+
 type Connection = Held<typeof Profile, readonly []>;
 
 function Report({
@@ -76,7 +93,6 @@ function Report({
 	const { overlap, error, pending } = useAction(held);
 	const [snapshot, setSnapshot] = useState<Snapshot>();
 	const read = held.plain.read;
-	const links = useLinks();
 	useEffect(() => {
 		let active = true;
 		async function load() {
@@ -98,10 +114,6 @@ function Report({
 			{snapshot && (
 				<Dashboard
 					data={snapshot}
-					settingsHref={links.href(
-						{ kind: "workspace", workspace: PI_WORKSPACE },
-						{ kind: "settings" },
-					)}
 					updating={pending}
 					project={project}
 					onPick={onPick}
@@ -160,6 +172,14 @@ export default defineFacet((_host, self) => {
 			<Screen key={workspace} initial={workspace} />
 		),
 	});
+	self.contribute(CodingRailSections, [
+		{
+			slot: "header",
+			part: profilePlugin.id("rail-button"),
+			order: 6,
+			component: ProfileRailButton,
+		},
+	]);
 	self.contribute(CodingRailActions, [
 		{
 			id: profilePlugin.id("open"),

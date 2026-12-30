@@ -1,4 +1,7 @@
+import { PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
 import {
+	useLinks,
+	useWorkspace,
 	PickRow,
 	RowHeading,
 	RowList,
@@ -24,30 +27,38 @@ const sections = ["Overview", "Models", "Tools", "Days (UTC)"].map((value) => ({
 	label: value,
 }));
 
+function CollectionOff() {
+	const links = useLinks();
+	const pi = useWorkspace(PI_WORKSPACE, ["info"]);
+	if (pi.kind !== "ready" || !pi.held.data.info.present) return null;
+	const href = links.href(
+		{ kind: "workspace", workspace: pi.held.data.info.workspace },
+		{ kind: "settings" },
+	);
+	return (
+		<RowList>
+			<ValueRow
+				label="Profile collection is off"
+				value="Pi Settings"
+				href={href}
+			/>
+		</RowList>
+	);
+}
+
 export function Dashboard({
 	data,
 	project,
 	updating,
 	onPick,
-	settingsHref,
 }: {
 	data: Snapshot;
-	settingsHref: string;
 	project: string;
 	updating: boolean;
 	onPick: (project: string) => void;
 }) {
 	const [section, setSection] = useState("Overview");
-	if (!data.schedule.enabled)
-		return (
-			<RowList>
-				<ValueRow
-					label="Profile collection is off"
-					value="Pi Settings"
-					href={settingsHref}
-				/>
-			</RowList>
-		);
+	if (!data.schedule.enabled) return <CollectionOff />;
 	const projects = data.projects
 		.toSorted((a, b) => a.name.localeCompare(b.name))
 		.map(({ id, name, sessions }) => ({
