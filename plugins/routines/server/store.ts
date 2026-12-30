@@ -38,6 +38,11 @@ import {
 	Rows,
 	shown,
 } from "./rows.ts";
+import {
+	EventQueues,
+	pendingEvents,
+	MAX_PENDING_EVENTS,
+} from "./event-queues.ts";
 import { runRoutine } from "./run.ts";
 import { Alarm } from "./timer.ts";
 
@@ -93,11 +98,12 @@ export function serveStore(
 			1_000,
 		);
 		const running = new Set<string>();
-		const MAX_PENDING_EVENTS = 16;
-		const pendingEvents = new Map<
-			string,
-			Array<{ readonly slot: string; readonly event: string }>
-		>();
+		const queues = self.table(EventQueues);
+		const pending = self.query(
+			queues,
+			query(EventQueues).orderBy((row) => row.id, "asc"),
+			MAX_AT_ONCE * 2,
+		);
 		const live = Promise.withResolvers<RoamContext>();
 		const alarm = self.open(
 			async () => new Alarm(() => void wake()),
@@ -106,7 +112,7 @@ export function serveStore(
 		const arm = (retryAt = 0) => {
 			if (running.size >= MAX_AT_ONCE) return alarm.value.set(undefined);
 			const timed = due.value.find(({ id }) => !running.has(id))?.nextAt;
-			const queued = [...pendingEvents.keys()].some((id) => !running.has(id));
+			const queued = pending.value.some(({ id }) => !running.has(id));
 			alarm.value.set(queued ? Math.min(timed ?? Infinity, retryAt) : timed);
 		};
 
@@ -128,44 +134,40 @@ export function serveStore(
 			if (!ctx.abortSignal?.aborted) arm();
 		}
 
-		function enqueueEvent(
-			row: Row,
-			slot: string,
-			ctx: RoamContext,
-			event: string,
-		): boolean {
+		async function claimEvent(tx: Tx, id: string) {
+			const queue = pendingEvents(await tx.get(queues, { id }));
+			const next = queue.shift();
+			if (!next) return;
+			const row = await tx.get(rows, { id });
+			const rest = row && restOf(row.rest);
 			if (
-				running.size < MAX_AT_ONCE &&
-				!running.has(row.id) &&
-				!pendingEvents.has(row.id)
+				!row ||
+				row.paused ||
+				rest?.state !== "on" ||
+				!isEventSchedule(rest.schedule)
 			) {
-				start(row, slot, ctx, event);
-				return true;
+				tx.delete(queues, { id });
+				return;
 			}
-			const queue = pendingEvents.get(row.id) ?? [];
-			if (queue.some((item) => item.slot === slot)) return true;
-			if (queue.length >= MAX_PENDING_EVENTS) return false;
-			queue.push({ slot, event });
-			pendingEvents.set(row.id, queue);
-			return true;
+			if (queue.length) tx.put(queues, { id, events: JSON.stringify(queue) });
+			else tx.delete(queues, { id });
+			return { row, next };
 		}
 
 		async function drainEvents(ctx: RoamContext) {
-			for (const [id, queue] of [...pendingEvents]) {
+			for (const { id } of pending.value) {
 				if (running.size >= MAX_AT_ONCE || ctx.abortSignal?.aborted) return;
-				const next = queue[0];
-				if (!next || running.has(id)) continue;
-				const fresh = await self.tx((tx) => tx.get(rows, { id }), ctx);
-				// Another wake, a manual run or a pause can win during the read.
-				if (ctx.abortSignal?.aborted || running.size >= MAX_AT_ONCE) return;
-				if (running.has(id) || pendingEvents.get(id)?.[0] !== next) continue;
-				pendingEvents.delete(id);
-				if (!fresh || fresh.paused) continue;
-				const rest = restOf(fresh.rest);
-				if (rest.state !== "on" || !isEventSchedule(rest.schedule)) continue;
-				queue.shift();
-				if (queue.length) pendingEvents.set(id, queue);
-				start(fresh, next.slot, ctx, next.event);
+				if (running.has(id)) continue;
+				// Reserve the slot across the claim. Never replay an already dispatched script.
+				running.add(id);
+				let claimed;
+				try {
+					claimed = await self.tx((tx) => claimEvent(tx, id), ctx);
+				} finally {
+					running.delete(id);
+				}
+				if (claimed)
+					start(claimed.row, claimed.next.slot, ctx, claimed.next.event);
 			}
 		}
 
@@ -209,6 +211,7 @@ export function serveStore(
 				const row = await tx.get(rows, { id: before.id });
 				if (!row) return;
 				if (outcome === "gone") {
+					tx.delete(queues, { id: row.id });
 					tx.delete(rows, { id: row.id });
 					return;
 				}
@@ -225,6 +228,7 @@ export function serveStore(
 				const same = sameSave && row.nextAt === before.nextAt;
 				const stopEvent =
 					same && done === true && isEventSchedule(rest.schedule);
+				if (stopEvent) tx.delete(queues, { id: row.id });
 				tx.update(
 					rows,
 					{ id: row.id },
@@ -253,9 +257,11 @@ export function serveStore(
 
 		self.onLive(async (ctx) => {
 			live.resolve(ctx);
+			arm();
 			await untilAborted(ctx);
 		});
 		self.on(due, () => arm());
+		self.on(pending, () => arm());
 
 		async function find(tx: Tx, session: SessionId, name: string) {
 			const { items } = await tx.page(
@@ -322,8 +328,8 @@ export function serveStore(
 							),
 						} satisfies Rest),
 					};
-					if (before && before.schedule !== rest.schedule)
-						pendingEvents.delete(row.id);
+					if (before && (paused || before.schedule !== rest.schedule))
+						tx.delete(queues, { id: row.id });
 					tx.put(rows, row);
 					return shown(row);
 				}, ctx),
@@ -342,7 +348,7 @@ export function serveStore(
 					const change = paused
 						? { paused }
 						: { paused, failures: 0, nextAt: next };
-					if (paused) pendingEvents.delete(row.id);
+					if (paused) tx.delete(queues, { id: row.id });
 					tx.update(rows, { id: row.id }, change);
 					return shown({ ...row, ...change });
 				}, ctx),
@@ -358,7 +364,7 @@ export function serveStore(
 					const { id, rest } = await find(tx, session, name);
 					if (restOf(rest).state === "suggested")
 						throw invalid("args", "The user answers this one in the Inbox");
-					pendingEvents.delete(id);
+					tx.delete(queues, { id });
 					tx.delete(rows, { id });
 					return null;
 				}, ctx),
@@ -384,7 +390,7 @@ export function serveStore(
 			removeSession: ({ session }, ctx) =>
 				self.tx(async (tx) => {
 					for (const { id } of (await of(tx, session)).items) {
-						pendingEvents.delete(id);
+						tx.delete(queues, { id });
 						tx.delete(rows, { id });
 					}
 					return null;
@@ -393,15 +399,6 @@ export function serveStore(
 				{ source, topic, session, dedupeKey, summary, payloadJson },
 				ctx,
 			) => {
-				const { items } = await self.tx((tx) => of(tx, session), ctx);
-				const matching = items.filter((row) => {
-					if (row.paused) return false;
-					const rest = restOf(row.rest);
-					return (
-						rest.state === "on" && matchesEventPattern(rest.schedule, topic)
-					);
-				});
-				if (!matching.length) return { matched: 0 };
 				let payload: unknown = {};
 				try {
 					payload = JSON.parse(payloadJson);
@@ -409,13 +406,28 @@ export function serveStore(
 					payload = {};
 				}
 				const eventJson = JSON.stringify({ source, topic, summary, payload });
-				const liveCtx = await live.promise;
-				if (liveCtx.abortSignal?.aborted) return { matched: 0 };
-				let accepted = 0;
-				for (const row of matching) {
-					if (enqueueEvent(row, dedupeKey, liveCtx, eventJson)) accepted += 1;
-				}
-				return { matched: accepted };
+				return self.tx(async (tx) => {
+					const { items } = await of(tx, session);
+					let matched = 0;
+					for (const row of items) {
+						if (row.paused) continue;
+						const rest = restOf(row.rest);
+						if (
+							rest.state !== "on" ||
+							!matchesEventPattern(rest.schedule, topic)
+						)
+							continue;
+						const { id } = row;
+						const queue = pendingEvents(await tx.get(queues, { id }));
+						if (!queue.some((item) => item.slot === dedupeKey)) {
+							if (queue.length >= MAX_PENDING_EVENTS) continue;
+							queue.push({ slot: dedupeKey, event: eventJson });
+							tx.put(queues, { id, events: JSON.stringify(queue) });
+						}
+						matched++;
+					}
+					return { matched };
+				}, ctx);
 			},
 		};
 	});

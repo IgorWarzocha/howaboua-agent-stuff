@@ -1,29 +1,33 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
+import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { formatSkillList, runSkillCommands } from "../shared/command.ts";
 import type { CatalogSkill } from "../shared/discovery.ts";
 import type { SkillFiles } from "../shared/skill-files.ts";
 import { readSkillPackage } from "../shared/skill-package.ts";
 import type { ExternalSkillEntry } from "../shared/roam-skills/providers.ts";
 import { SKILLS_USAGE, REFERENCE_USAGE } from "../shared/tool-copy.ts";
-import { documentSelectors, type DocumentSkill } from "./packages.ts";
+import { type RoamSkill, withSelectors } from "./packages.ts";
+import { descriptionsOf } from "./roam.ts";
 import { catalogResolver } from "./selectors.ts";
 
 export async function runCatalog(
 	command: string | undefined,
 	files: SkillFiles | undefined,
 	skills: CatalogSkill[],
-	documents: DocumentSkill[],
+	roam: RoamSkill[],
 	external: readonly ExternalSkillEntry[],
+	env: ExecutionEnv | undefined,
 	context: Context,
 ) {
-	const docs = documentSelectors(documents);
+	const docs = withSelectors(roam);
 	const fileNames = new Set(skills.map((s) => s.name));
 	const providers = external.map((entry) => ({
 		...entry,
 		selector: entry.source + ":" + entry.name,
 	}));
-	function list(categories: string[]) {
+	async function list(categories: string[]) {
 		const all = !categories.length;
+		const descriptions = await descriptionsOf(docs, context);
 		const sections: string[] = [];
 		const byCategory = new Map<string, typeof docs>();
 		for (const doc of docs) {
@@ -72,7 +76,7 @@ export async function runCatalog(
 							" (" +
 							d.scope +
 							"): " +
-							d.title.replace(/\s+/gu, " "),
+							(descriptions.get(d.id) || d.title).replace(/\s+/gu, " "),
 					),
 				].join("\n"),
 			);
@@ -111,7 +115,7 @@ export async function runCatalog(
 					prefix +
 					REFERENCE_USAGE +
 					"\n\n" +
-					list(discovery ? [] : request.categories),
+					(await list(discovery ? [] : request.categories)),
 				reads: [],
 			};
 		}
@@ -120,7 +124,7 @@ export async function runCatalog(
 			request.name,
 			request.selectors,
 			files,
-			catalogResolver(docs, providers, fileNames, context),
+			catalogResolver(docs, providers, fileNames, { env, context }),
 		);
 	});
 }

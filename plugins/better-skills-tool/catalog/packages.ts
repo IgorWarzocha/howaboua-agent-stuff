@@ -1,3 +1,4 @@
+// How Roam skills are named and which pages belong together.
 import {
 	idOf,
 	type ThingListRow,
@@ -7,59 +8,57 @@ import {
 	DocumentKind,
 	type DocumentId,
 } from "@earendil-works/pi-roam/v1/markdown-documents";
+import type { SkillId } from "../skills/kind.ts";
+import { skillName } from "../skills/name.ts";
 
-import { isValidSkillIdentifier } from "../shared/skill-validation.ts";
+export { skillName };
 
-export const PREFIX = "Skill: ";
-type Source = { id: DocumentId; title: string; from: WorkspaceId | null };
-export type DocumentReference = Source & { path: string };
-export type DocumentSkill = Source & {
+const PREFIX = "Skill: ";
+const REFERENCES = "/references/";
+
+type Placed = {
+	title: string;
 	name: string;
 	category: string | undefined;
+	from: WorkspaceId | null;
 	scope: "chat" | "project" | "global";
 	level: number;
+};
+export type DocumentReference = { id: DocumentId; title: string; path: string };
+export type DocumentSkill = Placed & {
+	kind: "page";
+	id: DocumentId;
 	references: DocumentReference[];
 };
+export type NativeSkill = Placed & {
+	kind: "skill";
+	id: SkillId;
+	description: string;
+	/** Paths inside the skill. */
+	files: readonly string[];
+};
+export type RoamSkill = NativeSkill | DocumentSkill;
+
+export const usable = (row: ThingListRow) =>
+	row.available && !row.hidden && row.letIn && row.ticks.includes("read");
+
+export const scopeOf = ({ from, level }: ThingListRow) =>
+	!from ? "chat" : level === 0 ? "global" : "project";
 
 export function titleOf(row: ThingListRow) {
-	return row.available &&
-		!row.hidden &&
-		row.letIn &&
-		row.ticks.includes("read") &&
-		row.name.startsWith(PREFIX)
+	return row.name.startsWith(PREFIX)
 		? row.name.slice(PREFIX.length).trim()
 		: undefined;
 }
 
-// A title suffix keeps category discovery metadata-only. Changing it never changes the reference owner.
-export function skillDocumentName(title: string, category: string) {
-	return PREFIX + title + (category ? " · Category: " + category : "");
+function pageFields(value: string) {
+	const match = /^(.+) · Category: ([a-z0-9]+(?:-[a-z0-9]+)*)$/u.exec(value);
+	return match?.[1]
+		? { title: match[1], category: match[2] }
+		: { title: value, category: undefined };
 }
 
-export function categoryProblem(category: string) {
-	if (category === "external" || category === "roam") return "reservedCategory";
-	if (category && !isValidSkillIdentifier(category)) return "invalidCategory";
-	return undefined;
-}
-
-export function skillDocumentFields(value: string) {
-	const match = /^(.+) · Category: ([a-z0-9-]+)$/u.exec(value);
-	if (match?.[1] && match[2] && !categoryProblem(match[2]))
-		return { title: match[1], category: match[2] };
-	return { title: value, category: undefined };
-}
-
-function skillName(title: string) {
-	return (
-		title
-			.normalize("NFKC")
-			.toLowerCase()
-			.replace(/[^\p{L}\p{N}]+/gu, "-")
-			.replace(/^-|-$/gu, "") || "skill"
-	);
-}
-
-export function referencePath(value: string): string | undefined {
+function referencePath(value: string): string | undefined {
 	const path = value.replace(/\.md$/iu, "");
 	return path
 		.split("/")
@@ -68,58 +67,66 @@ export function referencePath(value: string): string | undefined {
 		: undefined;
 }
 
-export function packages(
-	rows: readonly ThingListRow[],
-	project: WorkspaceId | null,
-) {
+export function documentPackages(rows: readonly ThingListRow[]) {
 	const skills: DocumentSkill[] = [];
-	const references: DocumentReference[] = [];
+	const references: (DocumentReference & { from: WorkspaceId | null })[] = [];
 	for (const row of rows) {
-		const { from } = row;
-		if (from !== null && row.level !== 0 && from !== project) continue;
 		const raw = titleOf(row);
 		const id = idOf(DocumentKind, row);
 		if (!id || !raw) continue;
-		const { title, category } = skillDocumentFields(raw);
-		const split = title.indexOf("/references/");
+		const { title, category } = pageFields(raw);
+		const split = title.indexOf(REFERENCES);
 		if (split < 0) {
-			const scope = !from ? "chat" : row.level === 0 ? "global" : "project";
 			skills.push({
+				kind: "page",
 				id,
 				title,
 				category,
-				from,
-				scope,
+				from: row.from,
+				scope: scopeOf(row),
 				level: row.level,
 				name: skillName(title),
 				references: [],
 			});
 			continue;
 		}
-		const path = referencePath(title.slice(split + "/references/".length));
-		if (path) references.push({ id, title, from, path });
+		const path = referencePath(title.slice(split + REFERENCES.length));
+		if (path) references.push({ id, title, from: row.from, path });
 	}
-	for (const ref of references) {
-		const owner = ref.title.split("/references/")[0];
-		const parents = skills.filter(
-			(s) => s.from === ref.from && s.title === owner,
-		);
+	for (const { from, ...ref } of references) {
+		const owner = ref.title.split(REFERENCES)[0];
+		const parents = skills.filter((s) => s.from === from && s.title === owner);
 		// Never silently attach a supplement to two identically titled skills.
 		if (parents.length === 1) parents[0]?.references.push(ref);
 	}
 	return skills;
 }
 
-export function documentSelectors(documents: DocumentSkill[]) {
-	return documents.map((doc) => {
-		const shadowed = documents.some(
-			(d) => d.name === doc.name && d.level > doc.level,
+export type SelectableSkill = RoamSkill & {
+	selector: string;
+	shadowed: boolean;
+};
+
+/** The nearest skill of a name has it. The others are reached with their id. */
+export function withSelectors(skills: RoamSkill[]): SelectableSkill[] {
+	return skills.map((skill) => {
+		const shadowed = skills.some(
+			(other) => other.name === skill.name && other.level > skill.level,
 		);
-		const duplicate = documents.some(
-			(d) => d.id !== doc.id && d.name === doc.name && d.from === doc.from,
+		const duplicate = skills.some(
+			(other) =>
+				other.id !== skill.id &&
+				other.name === skill.name &&
+				other.from === skill.from,
 		);
 		const selector =
-			"roam:" + doc.name + (shadowed || duplicate ? "@" + doc.id : "");
-		return { ...doc, selector, shadowed };
+			"roam:" + skill.name + (shadowed || duplicate ? "@" + skill.id : "");
+		return { ...skill, selector, shadowed };
 	});
 }
+
+/** A skill's file by its path, with or without `references/` and `.md`. */
+export const skillFile = ({ files }: NativeSkill, path: string) =>
+	[path, path + ".md", "references/" + path, "references/" + path + ".md"].find(
+		(candidate) => files.includes(candidate),
+	);

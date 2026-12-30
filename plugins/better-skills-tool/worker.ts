@@ -40,7 +40,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { discoverVisibleSkills } from "./catalog/discovery.ts";
-import { EnvironmentSkills } from "./catalog/environment.ts";
+import { EnvironmentSkills, resolveEnvHome } from "./catalog/environment.ts";
 import {
 	CatalogNoticeEntry,
 	DEFAULT_SKILLS_CONFIG,
@@ -49,7 +49,9 @@ import {
 } from "./contract.ts";
 import { skillsPlugin } from "./plugin.ts";
 import { runCatalog } from "./catalog/command.ts";
-import { documentSkills } from "./catalog/documents.ts";
+import { roamSkills } from "./catalog/roam.ts";
+import { withSelectors } from "./catalog/packages.ts";
+import { contributeSkillTools } from "./skills/worker.ts";
 import { MAX_OUTPUT_BYTES } from "./shared/command.ts";
 import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
 import {
@@ -69,8 +71,6 @@ const StatusOutput = obj({
 	globalRoot: str(),
 	sessionRoot: str(),
 	includeProjectSkills: bool(),
-	excludeUserAgentsSkills: bool(),
-	legacyDiscovery: bool(),
 	nativeSkills: obj({
 		held: bool(),
 		user: bool(),
@@ -103,8 +103,6 @@ interface ActiveConfig {
 	globalRoot: string;
 	sessionRoot: string;
 	includeProjectSkills: boolean;
-	excludeUserAgentsSkills: boolean;
-	legacyDiscovery: boolean;
 }
 
 interface NativeSkillsState {
@@ -122,12 +120,11 @@ function effectiveDiscoveryConfig(
 		sessionRoot: config.sessionRoot,
 		includeProjectSkills: config.includeProjectSkills && native.project,
 		includeUserSkills: native.user,
-		excludeUserAgentsSkills: config.excludeUserAgentsSkills,
-		legacyDiscovery: config.legacyDiscovery,
 	};
 }
 
 export default defineFacet((host, self) => {
+	const offerSkillTools = contributeSkillTools(host);
 	host.serve(ExternalSkillProviders, {
 		compose: (table) =>
 			table
@@ -176,18 +173,16 @@ export default defineFacet((host, self) => {
 	self.contribute(HarnessPlugins, [
 		defineExtension({
 			name: skillsPlugin.id("catalog-updates"),
-			// Keep the resident document list as the fallback when this tool is absent.
-			wraps: ["skills", "your_skills", "disca_skills"].map((key) =>
-				wrapSection(key, (native) => ({
+			// A bot's list of its own skills stays: it says what each is for without a call.
+			wraps: [
+				wrapSection("skills", (native) => ({
 					...native,
 					render: (input, context) =>
-						active.enabled &&
-						(key !== "skills" || !!input.env) &&
-						agentHasSkillsTool(input)
+						active.enabled && !!input.env && agentHasSkillsTool(input)
 							? undefined
 							: native.render(input, context),
 				})),
-			),
+			],
 			hooks: [
 				hook(GenerationTask, {
 					async beforeRequest(request, api, context) {
@@ -201,18 +196,32 @@ export default defineFacet((host, self) => {
 							conversationKey(api.conversationId),
 							context,
 						);
-						if (!location) return;
-						const env = await open.env(location, context);
-						if (!env) return;
+						const env = location && (await open.env(location, context));
+						// Its machine is away. Without its skills the list would be short, and all of them new later.
+						if (location && !env) return;
 
 						let names: string[];
 						try {
-							const files = new EnvironmentSkills(env, context);
-							const discovered = await discoverVisibleSkills(
-								files,
-								effectiveDiscoveryConfig(config, readNativeSkills()),
+							const discovery = effectiveDiscoveryConfig(
+								config,
+								readNativeSkills(),
 							);
-							names = [...new Set(discovered.map((s) => s.name))].sort();
+							const [discovered, roam] = await Promise.all([
+								env
+									? discoverVisibleSkills(
+											new EnvironmentSkills(env, context),
+											discovery,
+											await resolveEnvHome(env, context),
+										)
+									: [],
+								roamSkills(context, readNativeSkills().project),
+							]);
+							names = [
+								...new Set([
+									...discovered.map((s) => s.name),
+									...withSelectors(roam).map((s) => s.selector),
+								]),
+							].sort();
 						} catch {
 							// Broken fallback catalogs fail the tool, not every turn.
 							return;
@@ -304,6 +313,7 @@ export default defineFacet((host, self) => {
 			const use = nearest ? withTicks(nearest.ref, "use") : undefined;
 			if (!use) {
 				active = { ...DEFAULT_SKILLS_CONFIG, enabled: false };
+				offerSkillTools(false);
 				return {};
 			}
 			active = {
@@ -311,16 +321,13 @@ export default defineFacet((host, self) => {
 				globalRoot: use.globalRoot.value,
 				sessionRoot: use.sessionRoot.value,
 				includeProjectSkills: use.includeProjectSkills.value,
-				excludeUserAgentsSkills: use.excludeUserAgentsSkills.value,
-				legacyDiscovery: use.legacyDiscovery.value,
 			};
+			offerSkillTools(active.enabled);
 			const again = againAll(
 				againWhen([use.enabled], (v) => v),
 				againWhen([use.globalRoot], (v) => v),
 				againWhen([use.sessionRoot], (v) => v),
 				againWhen([use.includeProjectSkills], (v) => v),
-				againWhen([use.excludeUserAgentsSkills], (v) => v),
-				againWhen([use.legacyDiscovery], (v) => v),
 			);
 			const statusTool = defineTool({
 				name: STATUS_TOOL_NAME,
@@ -339,8 +346,6 @@ export default defineFacet((host, self) => {
 						globalRoot: use.globalRoot.value,
 						sessionRoot: use.sessionRoot.value,
 						includeProjectSkills: use.includeProjectSkills.value,
-						excludeUserAgentsSkills: use.excludeUserAgentsSkills.value,
-						legacyDiscovery: use.legacyDiscovery.value,
 						nativeSkills: { ...readNativeSkills() },
 						externalSkillCount: external.length,
 					});
@@ -376,27 +381,36 @@ export default defineFacet((host, self) => {
 						(discovery.includeUserSkills || discovery.includeProjectSkills)
 							? new EnvironmentSkills(api.env, context)
 							: undefined;
-					const [external, documents, skills] = await Promise.all([
+					const [external, roam, skills] = await Promise.all([
 						loadExternalSkills(api.conversationId, context),
-						documentSkills(context, native.project),
-						files ? discoverVisibleSkills(files, discovery) : [],
+						roamSkills(context, native.project),
+						files
+							? discoverVisibleSkills(
+									files,
+									discovery,
+									await resolveEnvHome(files.env, context),
+								)
+							: [],
 					]);
 
 					const { output: finalOutput, skillReads } = await runCatalog(
 						args.command,
 						files,
 						skills,
-						documents,
+						roam,
 						external,
+						api.env,
 						context,
 					);
 					return {
 						output: [{ type: "text" as const, text: finalOutput }],
-						diagnostics: (files?.problems ?? []).map((message) => ({
-							severity: "warn" as const,
-							code: "invalid_skill",
-							message,
-						})),
+						diagnostics: (files?.broken ?? [])
+							.slice(0, 5)
+							.map(({ path, problem }) => ({
+								severity: "warn" as const,
+								code: "invalid_skill",
+								message: path + ": " + problem,
+							})),
 						structuredOutput: finalOutput as JsonValue,
 						details: { skillReads } as JsonValue,
 					};

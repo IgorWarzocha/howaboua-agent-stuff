@@ -1,62 +1,42 @@
-# Progressive Skills (`howaboua.skills`)
+# Better Skills (`howaboua.skills`)
 
-Replaces eager full-catalog skill prompts with an on-demand `skills` tool (`howaboua__skills__settings__skills`) so prompt prefixes stay small and cache-friendly, while surfacing newly added filesystem skills chronologically.
-
-## File sources
-
-Roam’s **Home folder skills** and **Project skills** switches take precedence over custom directories. Without readable Roam Skills settings, file discovery and project skill documents are off. Global and chat documents still follow their own access rules.
-
-Fresh settings use Roam’s standard directories. Existing installations keep saved exclusions and legacy fallbacks until reset. **Reset to Roam defaults** clears custom sources and exclusions, stops searching `~/.pi/agent/skills` and follows Roam’s ancestor search outside Git.
-
-## Agent Tools
-
-- `howaboua__skills__settings__skills`: progressive catalog lookup (`""` to discover, `list [category...]`, `read <exact-skill-name> [skill-or-reference...]`). Also appends external skills contributed by optional providers (such as MCP servers); reading an external skill returns its provider load hint so human approval gates remain intact.
-- `howaboua__skills__settings__status`: read-only inspection of effective settings (`enabled`, `globalRoot`, `sessionRoot`, `includeProjectSkills`, `excludeUserAgentsSkills`, `legacyDiscovery`), `nativeSkills` (`held`, `user`, `project`), and `externalSkillCount`. Available even when progressive skills are disabled.
+Agents list and read skills on demand with `howaboua__skills__settings__skills`. The standing prompt holds no skill names. New skills are announced on the next turn.
 
 ## Skills in Roam
 
-Use **Your preferences → Better Skills** to create and categorise skills. For example, `list writing` lists skills in the writing category.
+A skill is a thing of kind `howaboua.skills.skill`: name, description, category, instructions, files and versions. It works in its place (Global, a project or a chat) and everything below. The nearest of two with the same name wins.
 
-To create one directly, name a Markdown document `Skill: Pocket Notes` in a chat, its project or **Global**. Give the agent read access. No working folder is needed. The **Project skills** switch applies to project documents too.
+Tools:
 
-`list roam` shows accessible skills and where they live. `read roam:pocket-notes` prefers the chat, then the project, then Global. To select a different copy, use the selector ending in `@id` from the list.
+- `howaboua__skills__skill__make`: makes one in the chat, or in `workspace`. Refuses a name already used in that place.
+- `__edit`: exact replacements in the instructions. `__change`: description, category, or all instructions.
+- `__write_file`, `__remove_file`: files. Up to 50, text only.
+- Roam's `pi__things__workspace__*` tools rename, move and remove it, or ask for a higher role.
 
-For a supplement, create `Skill: Pocket Notes/references/examples` in the same place. Leave the category out of the reference name, even if the parent is called `Skill: Pocket Notes · Category: writing`. Reading the skill lists reference paths without loading their contents. Read just the examples with `read roam:pocket-notes references/examples`. Rename duplicate parent titles in the same place before adding references.
+Making needs Editor in the place, changing needs Participant. Every change keeps a version, up to 100.
 
-Use `read file:pocket-notes` for the filesystem version. A bare name works when unique. If document names overlap, copy the selector from the list, including its `@id`. Mix sources in one read: `read roam:pocket-notes file:pocket-notes`. After a file skill, bare references take precedence over chat skills. Use `roam:` to select the chat skill or start another command with `;`.
+`references/<topic>.md` is read by the skill's name plus its path. If a skill has any other file, reading it copies the whole skill to `~/.cache/roam-skills/` on the chat's machine and gives the path. In a chat without a machine the text still works and scripts don't.
 
-## Flat vs. Hierarchical Layout
+Markdown documents named `Skill: <name>` still count as skills. Their first line that isn't a heading is the description. `Skill: <name>/references/<topic>` is a reference and `· Category: <category>` at the end of a name sets the category.
 
-Group skills under `<category>/<skill>/SKILL.md` using lowercase kebab-case category names (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) so agents can list one domain at a time (for example, `list code visual`) and read scoped references under `references/`.
+## Skills on disk
 
-```text
-# Flat layout
-~/.config/pi/skills/
-  code-review/SKILL.md
-  codebase-hygiene/SKILL.md
-  testing/SKILL.md
-  writing/SKILL.md
+Read in place, and only when Roam's **Skills** settings allow it:
 
-# Hierarchical layout
-~/.config/pi/skills/
-  code/
-    code-review/SKILL.md
-    codebase-hygiene/SKILL.md
-    testing/
-      SKILL.md
-      references/
-        mocking.md
-  communication/
-    writing/SKILL.md
-```
+- **Project skills**: `.pi/skills`, `.agents/skills`, `.claude/skills`, `.gemini/skills`, `.cursor/skills` and `.opencode/skills` in the project. This switch covers a project's Roam skills too.
+- **Home folder skills**: `~/.config/pi/skills`, `~/.pi/agent/skills`, and the same agents' folders at home, `~/.config/opencode/skills` and `~/.codex/skills` among them.
 
-Keep `~/.agents/skills` excluded by default (shared with other tools that expect a flat directory).
+Skills an agent ships with are left out. A skill found in several folders is listed once. Folders set in an earlier version still count until **Use the standard folders** is chosen in the settings.
 
-## Migrating a Flat Skills Directory
+Layout: `<skill>/SKILL.md` or `<category>/<skill>/SKILL.md`, lowercase with hyphens. The file starts with YAML frontmatter that has `name`, matching the folder, and `description`. The Skills page shows why a broken one can't be used.
 
-Ask an agent to reorganize a flat directory (such as `~/.config/pi/skills` or `~/.pi/agent/skills`) into 4–8 broad kebab-case category folders:
+**Copy to a repository** writes `.agents/skills/<name>` and links `.claude/skills/<name>` to it. A skill that is already there is updated where it is. Files Roam doesn’t hold, such as pictures, stay.
 
-1. Inspect top-level `<skill>/SKILL.md` frontmatter names and descriptions without altering bodies.
-2. Propose `<old> -> <category>/<skill>` moves and check for duplicate names or absolute path references.
-3. Wait for approval before moving files; leave `~/.agents/skills` untouched.
-4. Verify valid YAML frontmatter (matching `name`, non-empty `description`, non-empty body) and kebab-case categories after moving.
+## Reading
+
+- `list`, `list <category>`, `list roam`
+- `read <skill>`, `read <skill> references/<topic>`, `read roam:<skill> file:<skill>`
+- A bare name works when it's unique. Otherwise copy the selector from the list, with its `@id` if it has one.
+- Skills from connected MCP servers are listed too. Reading one says how to load it.
+
+`howaboua__skills__settings__status` reports the settings in effect.

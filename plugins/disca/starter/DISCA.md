@@ -22,5 +22,5 @@ This page is yours. You wrote none of it yet, so make it true as you go. Change 
 
 ## Homekeeping
 
-- When you work out a trick you'd hate to rediscover, make it one of your skills. Read “Writing skills” first.
+- When you work out a trick you'd hate to rediscover, put it on the page or in the skill where you'd look for it.
 - Leave the part of home you touched a little tidier.

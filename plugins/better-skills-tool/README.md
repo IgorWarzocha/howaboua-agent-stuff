@@ -1,23 +1,33 @@
 # Better Skills
 
-Agents browse skills by category and read only what they need. You can keep skills in Roam, on disk or both.
+Teach your agents how you want things done, once. Skills live in Roam, where you and your agents can write and improve them. Agents see a short list and read only what they need.
 
 ```sh
 pi-roam plugin install npm:@howaboua/pi-roam-better-skills-tool
 ```
 
-## Make a skill
+## Your skills
 
-Open **Your preferences → Better Skills**. Choose **Global** to share a skill across projects, a project for its chats, or a single chat. Choose **New skill**, give it a name and write the instructions. Add a category such as `writing` or `customer-support`, then choose **Create and open**.
+Open **Skills** in the sidebar and choose **New skill**. Give it a name, a description and a category. The description is what agents choose by, so say when to read it: "Read before writing release notes."
 
-The skill is a Roam document. Edit it directly. In the place where you created the skill, choose **⋯ → Add reference** for material the agent should read only when needed. The agent needs read access to the skill and each reference.
+Then write the instructions on the skill's page. Add files for examples, longer reference material or scripts. The agent gets them on its machine when it reads the skill.
 
-Filter by category to find a skill. Changing the category doesn’t move it to another project. When names match, the chat’s skill takes precedence over the project’s, then the global one.
+Drag a skill to another category, or rename the whole category. **⋯** also moves a skill between Global, a project and a single chat. A skill works in its place and everything below it. When two have the same name, the nearest one wins.
 
-## Use skills from disk
+**Versions** on a skill's page shows every change and who made it. You can restore any of them.
 
-Roam’s built-in **Skills** settings control **Home folder skills** and **Project skills**. Turning off project skills also hides project skill documents from the agent. Global and chat documents don’t need a working folder.
+Type `@` in a chat to hand the agent a skill yourself.
 
-To group file skills by category, put each one in `<category>/<skill>/SKILL.md` under a skills folder. Uncategorised skills work too.
+## Agents write them too
 
-Upgrading keeps your custom directories and exclusions. If a directory stops contributing skills, check Roam’s switches first. **Reset to Roam defaults** clears custom paths and exclusions without changing those switches.
+Ask an agent to remember how something is done and it can make a skill, or improve one that's already there. For a skill outside its own chat, it asks you for access first, unless it already has it.
+
+**Writing skills** comes with the plugin and tells agents how to write a good one and where it belongs. Change it to your taste. If you delete it, it stays deleted.
+
+## Skills in repositories
+
+The page also lists the skills in your projects and your home folder, from the folders Pi, Claude Code, Codex, Gemini, Cursor and OpenCode use. Agents in Roam can read those too. You edit them where they live.
+
+**Copy to Roam** makes a copy you can edit in Roam. **Copy to a repository** in a skill's **⋯** menu writes it into a project, for people who don't use Roam. The two copies don't stay in step.
+
+Roam's own **Skills** settings switch skills from projects and from your home folder on or off.

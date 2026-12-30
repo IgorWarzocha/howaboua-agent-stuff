@@ -54,11 +54,11 @@ export async function resolveEnvHome(
 export class EnvironmentSkills implements SkillFiles {
 	readonly env: ExecutionEnv;
 	readonly context: Context;
-	readonly problems: string[] = [];
+	readonly broken: { path: string; problem: string }[] = [];
 
 	invalidSkill(path: string, problem: string) {
-		if (this.problems.length < 5)
-			this.problems.push((path + ": " + problem).slice(0, 512));
+		if (this.broken.length < 20)
+			this.broken.push({ path, problem: problem.slice(0, 512) });
 	}
 
 	constructor(env: ExecutionEnv, context: Context) {

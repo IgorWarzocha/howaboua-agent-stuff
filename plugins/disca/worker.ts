@@ -59,6 +59,7 @@ import { SETUP, setupTool } from "./setup/tool.ts";
 import { GuardianActionClassifiers } from "./shared/roam-guardian-policy/policy.ts";
 import { MemoryOwners } from "./shared/roam-resident/memory.ts";
 import { skillsSection } from "./shared/roam-resident/skills.ts";
+import { SkillReaders } from "./shared/roam-skill-readers/readers.ts";
 import { BotPresent, RestOwners } from "./shared/roam-resident/resident.ts";
 import {
 	BotPages,
@@ -157,6 +158,7 @@ export default defineFacet((host, self) => {
 	contribute(host, discaPlugin.id("memory-owner"), (part) => {
 		const owns = part.writable(isResident());
 		part.contribute(MemoryOwners, owns);
+		part.contribute(SkillReaders, owns);
 		syncMemoryOwner = () => {
 			const next = isResident();
 			if (owns.value !== next) owns.set(next);

@@ -4,10 +4,7 @@ import {
 	type SkillDocument,
 } from "../shared/skill-validation.ts";
 
-export function parseSkillDocument(
-	content: string,
-	label: string,
-): SkillDocument {
+function readDocument(content: string, label: string) {
 	const lines = content
 		.replace(/^\uFEFF/, "")
 		.replace(/\r\n?/g, "\n")
@@ -31,6 +28,29 @@ export function parseSkillDocument(
 	}
 	if (!fields || typeof fields !== "object" || Array.isArray(fields))
 		throw new InvalidSkillDocument(`${label}: expected a YAML mapping`);
+	return {
+		fields,
+		body: lines
+			.slice(end + 1)
+			.join("\n")
+			.trim(),
+	};
+}
+
+/** Everything the frontmatter says. A broken one says nothing. */
+export function frontmatterFields(content: string): object {
+	try {
+		return readDocument(content, "").fields;
+	} catch {
+		return {};
+	}
+}
+
+export function parseSkillDocument(
+	content: string,
+	label: string,
+): SkillDocument {
+	const { fields, body } = readDocument(content, label);
 
 	return {
 		frontmatter: {
@@ -44,9 +64,6 @@ export function parseSkillDocument(
 				"disable-model-invocation" in fields &&
 				fields["disable-model-invocation"] === true,
 		},
-		body: lines
-			.slice(end + 1)
-			.join("\n")
-			.trim(),
+		body,
 	};
 }

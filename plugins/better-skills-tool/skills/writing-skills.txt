@@ -1,0 +1,35 @@
+Decide who needs it before you write it. That decides where it goes.
+
+- Just you, or the bot in this chat: a Roam skill in this chat.
+- Every chat in the project: a Roam skill in the project.
+- Anyone who works on the repository, with or without Roam: files in the repository.
+- Everything you do, whatever the project: a Roam skill in Global.
+
+Somewhere you can't write: ask for elevation there. Don't settle for a narrower place without saying so.
+
+## Look first
+
+List your skills. One already covers the job: improve that one. Read it and every reference it sends you to before you move or remove anything. Replace guidance that's wrong. Don't add a correction underneath it.
+
+A skill in Global can't assume one repository's paths, commands or versions. Keep those in the project's own skill, with a name of its own. Two skills with the same name: the nearer one wins, so reuse a name only to replace the other completely.
+
+## Description
+
+It's all an agent sees when it chooses. Say when to read the skill: "Read before…", "Use for…". Aim for under 175 characters. Leave out what the skill contains and why it's good. Add a limit only where it would be confused with another skill.
+
+## Instructions
+
+- Start with the first thing to do. No title, no introduction.
+- Write down what a capable agent would get wrong without it: preferences somebody stated, failures you saw, exact names and commands, how to check the result. Little evidence means a short skill.
+- Leave out honesty, permissions and other things agents already do.
+- Work instructions are terse, with exact conditions and checks. Skills about voice or taste can sound like what they ask for.
+- Needs another skill's help: say what kind of skill to look for. Its name may differ elsewhere.
+- Never include passwords, tokens or private stories.
+
+What only some runs need goes in references/<topic>.md. Say in the instructions exactly when to read it. Use scripts/<name> only where code is simpler and more dependable than explaining the steps. Run each script once before you call it done.
+
+## In a repository
+
+Write .agents/skills/<name>/SKILL.md, with name and description as YAML frontmatter and the instructions below it. The folder and the name match, in lowercase with hyphens. Most agents read that folder. For Claude Code, link .claude/skills/<name> to ../../.agents/skills/<name>. Follow the repository's own layout if it already has one, and commit both.
+
+Files and Roam don't stay in step. Keep a skill in one of them.

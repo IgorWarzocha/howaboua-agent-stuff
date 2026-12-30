@@ -9,7 +9,10 @@ export const REFERENCE_USAGE =
 
 // Malformed frontmatter and bulk installs never enter developer instructions inline.
 export function newSkillsNotice(added: readonly string[]) {
-	return added.length <= 12 && added.every(isValidSkillIdentifier)
+	const named = (selector: string) =>
+		selector.split(":", 2).every(isValidSkillIdentifier) &&
+		selector.split(":").length <= 2;
+	return added.length <= 12 && added.every(named)
 		? "New skills: " + added.join(", ")
 		: "New skills available. Empty call for updated catalog";
 }

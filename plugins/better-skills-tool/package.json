@@ -25,6 +25,8 @@
     "*.tsx",
     "*.css",
     "catalog",
+    "disk",
+    "skills",
     "ui",
     "docs",
     "shared",
@@ -46,6 +48,7 @@
   },
   "devDependencies": {
     "@earendil-works/pi-roam": "1.12.0",
+    "@earendil-works/elanor-markdown": "0.3.1",
     "@earendil-works/elanor-react": "0.3.3",
     "@types/node": "26.6.12",
     "@types/react": "19.2.14",

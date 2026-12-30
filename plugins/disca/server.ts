@@ -54,7 +54,7 @@ import {
 	lookAround,
 } from "./setup/bot-account.ts";
 import { problems } from "./setup/check.ts";
-import { ensureDiscaSkills } from "./setup/skills.ts";
+import { ensureDiscaSkills, hideWritingSkills } from "./setup/skills.ts";
 import { DeliveryStorage, planStorage } from "./delivery-storage.ts";
 import { saveDream } from "./setup/dream-pages.ts";
 import { readBotEnv } from "./setup/env.ts";
@@ -66,6 +66,20 @@ import {
 
 const MAX_ENV_BYTES = 64 * 1024;
 const RETRY_MS = 15_000;
+const HIDE_RETRY_MS = 5 * 60_000;
+
+const pause = (ms: number, signal: AbortSignal) =>
+	new Promise<void>((done) => {
+		const timer = setTimeout(done, ms);
+		signal.addEventListener(
+			"abort",
+			() => {
+				clearTimeout(timer);
+				done();
+			},
+			{ once: true },
+		);
+	});
 const DISCORD_MS = 20_000;
 
 function assertUnchanged(before: DiscaPages, after: DiscaPages) {
@@ -217,6 +231,26 @@ export default defineFacet((host, self) => {
 		const runtime = self.registry(ServerRuntime);
 		const held = new Map<SessionId, AbortController>();
 		let live: Context | undefined;
+		/** Better Skills may come later, or never. */
+		const hideGuide = async (
+			session: SessionId,
+			signal: AbortSignal,
+			context: Context,
+		) => {
+			while (!signal.aborted) {
+				const hidden = await runtime.value.host
+					.root(
+						(root) => hideWritingSkills(session, root),
+						withAbortSignal(signal, context),
+					)
+					.then(
+						() => true,
+						() => false,
+					);
+				if (hidden) return;
+				await pause(HIDE_RETRY_MS, signal);
+			}
+		};
 		const hold = async (
 			session: SessionId,
 			signal: AbortSignal,
@@ -237,17 +271,7 @@ export default defineFacet((host, self) => {
 						withAbortSignal(signal, context),
 					)
 					.catch(() => {});
-				await new Promise<void>((done) => {
-					const timer = setTimeout(done, RETRY_MS);
-					signal.addEventListener(
-						"abort",
-						() => {
-							clearTimeout(timer);
-							done();
-						},
-						{ once: true },
-					);
-				});
+				await pause(RETRY_MS, signal);
 			}
 		};
 		const follow = () => {
@@ -264,6 +288,7 @@ export default defineFacet((host, self) => {
 					const controller = new AbortController();
 					held.set(session, controller);
 					void hold(session, controller.signal, live);
+					void hideGuide(session, controller.signal, live);
 				}
 		};
 		self.on(list, follow);
