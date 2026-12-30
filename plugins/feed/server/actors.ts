@@ -178,6 +178,7 @@ export async function updateProfile(
 		tx.put(env.tables.profiles, next);
 		return next;
 	}, ctx);
+	env.bumpRevision();
 	return {
 		id: personActorId(person),
 		kind: "person",
