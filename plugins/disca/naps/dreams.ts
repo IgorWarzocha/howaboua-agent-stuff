@@ -1,10 +1,12 @@
-import type { Context } from "@earendil-works/pi-roam/v1";
+import { obj, str, type Context } from "@earendil-works/pi-roam/v1";
 import {
 	AgentDoc,
 	type Conversation,
 	type Harness,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { AgentSettings, DiscaPages } from "../contract.ts";
+import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
+import { NapState } from "./state.ts";
 import { DreamMind } from "../memory/home.ts";
 import { hasPages } from "../pages.ts";
 import { discaPlugin } from "../plugin.ts";
@@ -20,6 +22,8 @@ type Home = {
 };
 
 function dreamPrompt({ files, wakeWordsFile, pages }: Home) {
+	const creation =
+		"2. Write one playful, self-contained Markdown dream starting with a # title. Save it with disca_dream({markdown}). People with access to this session can read it in Vault. Keep private details and the journal out. No file copies or posts.";
 	if (hasPages(pages)) {
 		return [
 			"You are dreaming while napping. You are disconnected from Discord, so nothing you write here posts to any room.",
@@ -35,11 +39,7 @@ function dreamPrompt({ files, wakeWordsFile, pages }: Home) {
 			"- Notes saved with remember stay in this dream and do not carry back when you wake, so make lasting edits in the Pages themselves.",
 			"- Never edit harness or codebase files: stay out of source code, configs, scripts, tests, AGENTS.md, .env, and .disca/discord.sqlite.",
 			"",
-			"2. Actually dream into .disca/dreams/.",
-			"- Leave something weird, abstract, light, and funny riffing off the day for your waking self to find.",
-			"- Any format you feel like works: a short markdown piece, an interactive HTML/JS mini-game or toy, an SVG, an image, or a video.",
-			"- Copy any generated image from its returned path into .disca/dreams/ with a fitting filename so you can find it when you wake.",
-			"- Create .disca/dreams/ if it does not exist yet.",
+			creation,
 		].join("\n");
 	}
 	const self = files.at(-1);
@@ -62,11 +62,7 @@ function dreamPrompt({ files, wakeWordsFile, pages }: Home) {
 		"- Notes saved with remember stay in this dream and do not carry back when you wake, so make lasting edits in the files themselves.",
 		`- Never edit harness or codebase files: stay out of source code, configs, scripts, tests, AGENTS.md${rules.length ? ", and " + rules.join(", ") : ""}.`,
 		"",
-		"2. Actually dream into vault/dreams/.",
-		"- Leave something weird, abstract, light, and funny riffing off the day for your waking self to find.",
-		"- Any format you feel like works: a short markdown piece, an interactive HTML/JS mini-game or toy, an SVG, an image, or a video.",
-		"- Copy any generated image from its returned path into vault/dreams/ with a fitting filename so you can find it when you wake.",
-		"- Create vault/dreams/ if it does not exist yet.",
+		creation,
 		"",
 		"3. If this folder is a Git repository, commit your edits cleanly.",
 		`- Commit only your own changes. If a file already had edits, stage only your hunks. Leave them unstaged if you can't separate them.`,
@@ -75,7 +71,7 @@ function dreamPrompt({ files, wakeWordsFile, pages }: Home) {
 	].join("\n");
 }
 
-/** One dream per nap, in a fork of the conversation. What happens in it never enters the waking one. */
+/** One dream per nap, in a fork of the conversation. Only a successful document save flags the next wake. */
 export async function dream(
 	harness: Harness,
 	conversation: Conversation,
@@ -98,7 +94,9 @@ export async function dream(
 			ownership: { kind: "ownerless" },
 			agent: sideAgent(side, agent),
 			init: async (tx, id) => {
-				(await tx.doc(DreamMind, id)).dream = true;
+				const mind = await tx.doc(DreamMind, id);
+				mind.dream = true;
+				mind.page = { main: conversation.id, spell };
 			},
 		},
 		context,
@@ -115,4 +113,31 @@ export async function dream(
 	);
 	const settled = await submission.wait(context);
 	return { conversation: fork.id, status: settled.status };
+}
+
+export function dreamTool(
+	save: (spell: string, markdown: string, context: Context) => Promise<string>,
+) {
+	return defineTool({
+		name: "disca_dream",
+		direct: true,
+		scope: "main",
+		description:
+			"Save one Markdown dream to this session’s Vault during a nap. First save wins.",
+		parameters: obj({ markdown: str({ min: 1, max: 128000 }) }),
+		structuredOutputSchema: obj({ document: str() }),
+		async execute({ markdown }, api, context) {
+			const page = (await api.snapshot(DreamMind, api.conversationId, context))
+				?.page;
+			if (!page) throw new Error("Only available in a dream.");
+			const document = await save(page.spell, markdown, context);
+			await api.commit(async (tx) => {
+				(await tx.doc(NapState, page.main)).newDream = true;
+			}, context);
+			return {
+				output: [{ type: "text", text: "Saved." }],
+				structuredOutput: { document },
+			};
+		},
+	});
 }

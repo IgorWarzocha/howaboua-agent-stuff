@@ -10,6 +10,7 @@ export const DEFERRED_TOOLS = [
 	"brain_kickflip",
 	"think_it_over",
 	"disca_nap",
+	"disca_dream",
 	"mood",
 	"emoji_drawer",
 	"disca_control",

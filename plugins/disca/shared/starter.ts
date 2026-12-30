@@ -10,7 +10,7 @@ export const STARTER: Readonly<Record<string, string>> = {
 	"vault/emoji.md":
 		"# Emoji\n\nWhat the server's own emoji mean here, and who loves which.\n",
 	"vault/index.md":
-		"# Vault\n\nWhat you'll want to find again.\n\n- [Members](members/index.md): the people in the room.\n- [Curious](curious/index.md): questions and oddities you keep coming back to.\n- [Emoji](emoji.md): the server's own emoji and how people use them.\n- `dreams/`: what you made while napping.\n",
+		"# Vault\n\nWhat you'll want to find again.\n\n- [Members](members/index.md): the people in the room.\n- [Curious](curious/index.md): questions and oddities you keep coming back to.\n- [Emoji](emoji.md): the server's own emoji and how people use them.\n",
 	"vault/members/index.md":
 		"# Members\n\nOne page per person you know. Link each here.\n",
 	"vault/wake-words.txt":

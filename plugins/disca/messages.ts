@@ -102,7 +102,7 @@ export const settingsMessages = discaPlugin.messages(
 			useDiscaPage: "Use Disca’s page for both",
 			botPage: (name: string) => "Roam bot · " + name,
 			discaPage: (name: string) => "Disca · " + name,
-			routine: "Name, time zone and naps",
+			routine: "Name, time zone, naps and dreams",
 			profilePages: "Profile, rules and pages",
 			advanced: "Context, threads and limits",
 			account: "Discord connection and import",
@@ -116,7 +116,7 @@ export const settingsMessages = discaPlugin.messages(
 				"After a long quiet the agent writes a private journal and starts the next conversation fresh.",
 			dreams: "Dreams",
 			dreamsNote:
-				"During a nap, the agent reviews its pages and creates a dream.",
+				"Each nap can create a Roam document in Vault. Anyone with access to this session can read it. The nap journal stays private.",
 			afterNap: "Run after a nap",
 			afterNapNote:
 				"A shell command, run in the working folder. Leave empty for none.",

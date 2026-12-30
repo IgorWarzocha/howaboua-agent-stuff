@@ -39,7 +39,8 @@ export const NapState = defineDoc<{
 		end: EntryId;
 		sha256: string;
 	};
-	wake?: { input: SubmissionId; path: string; at: number };
+	newDream?: boolean;
+	wake?: { newDream?: boolean; input: SubmissionId; path: string; at: number };
 }>({
 	kind: "howaboua.disca.nap",
 	version: 1,

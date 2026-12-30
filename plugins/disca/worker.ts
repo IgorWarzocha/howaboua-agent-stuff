@@ -47,6 +47,7 @@ import { recall } from "./memory/recall.ts";
 import { remember } from "./memory/remember.ts";
 import { reminders } from "./memory/reminders.ts";
 import { createNaps } from "./naps/nap.ts";
+import { dreamTool } from "./naps/dreams.ts";
 import { createNight } from "./naps/night.ts";
 import { residentPrompt } from "./turns/prompt.ts";
 import { discaPlugin } from "./plugin.ts";
@@ -444,6 +445,13 @@ export default defineFacet((host, self) => {
 					brainKickflip,
 					thinkHarder,
 					naps.tool,
+					...(isResident() && settings.naps && settings.dreams
+						? [
+								dreamTool((spell, markdown, ctx) =>
+									use.saveDream({ spell, markdown }, ctx),
+								),
+							]
+						: []),
 					...(agent?.tools ?? []),
 				].map((tool) => (pcc ? forPcc(tool) : tool)),
 			],

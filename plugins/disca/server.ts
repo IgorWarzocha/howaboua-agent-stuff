@@ -55,6 +55,7 @@ import {
 } from "./setup/bot-account.ts";
 import { problems } from "./setup/check.ts";
 import { ensureDiscaSkills } from "./setup/skills.ts";
+import { saveDream } from "./setup/dream-pages.ts";
 import { readBotEnv } from "./setup/env.ts";
 import {
 	applyTune,
@@ -517,6 +518,18 @@ export default defineFacet((host, self) => {
 				hardRules: () =>
 					self.derive([stored.value], ([value]) => value.hardRules),
 				pages: () => self.derive([stored.value], ([value]) => value.pages),
+				saveDream: async ({ markdown, spell }, ctx) => {
+					const { home, settings } = stored.value.value;
+					if (
+						!home ||
+						!settings.naps ||
+						!settings.dreams ||
+						ctx.principal?.kind !== "worker" ||
+						ctx.principal.session !== home
+					)
+						throw forbidden("Dreams are off for this session.");
+					return saveDream(things, home, spell, markdown, ctx);
+				},
 				adoptPage: async (args, ctx) => {
 					if (!ctx.principal) throw forbidden("Missing owner.");
 					await assertPagesSession(args.session, ctx.principal, ctx);

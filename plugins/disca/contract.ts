@@ -299,7 +299,7 @@ const DiscaKindV3 = DiscaKindV2.evolve((e) =>
 			],
 		}),
 );
-export const DiscaKind = DiscaKindV3.evolve((e) =>
+const DiscaKindV4 = DiscaKindV3.evolve((e) =>
 	e.addMethod("adoptPage", AdoptPage, nul()).changeTick("configure", {
 		gives: [
 			"read",
@@ -316,6 +316,30 @@ export const DiscaKind = DiscaKindV3.evolve((e) =>
 			"adoptPage",
 		],
 	}),
+);
+export const DiscaKind = DiscaKindV4.evolve((e) =>
+	e
+		.addMethod(
+			"saveDream",
+			obj({
+				markdown: str({ min: 1, max: 128000 }),
+				spell: str({ min: 1, max: 256 }),
+			}),
+			DocumentId,
+		)
+		.changeTick("use", {
+			gives: [
+				"settings",
+				"saved",
+				"home",
+				"credentials",
+				"hardRules",
+				"pages",
+				"ensurePages",
+				"tune",
+				"saveDream",
+			],
+		}),
 );
 export type DiscaId = IdOf<typeof DiscaKind>;
 export const DiscaId = str<DiscaId>();

@@ -23,7 +23,10 @@ export const ThreadMind = defineDoc<{
 });
 
 /** Only a dream fork itself, never a child forked from one. */
-export const DreamMind = defineDoc<{ dream?: boolean }>({
+export const DreamMind = defineDoc<{
+	dream?: boolean;
+	page?: { main: ConversationId; spell: string };
+}>({
 	kind: "howaboua.disca.dream-mind",
 	version: 1,
 	scope: "conversation",
