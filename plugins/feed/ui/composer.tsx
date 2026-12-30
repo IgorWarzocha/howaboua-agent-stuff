@@ -119,7 +119,7 @@ export function Composer({
 	const text = persistDraft ? storedDraft : localText;
 	const setText = persistDraft ? setStoredDraft : setLocalText;
 
-	const [media, setMedia] = useState<DraftMedia[]>([]);
+	const [media, setMediaState] = useState<DraftMedia[]>([]);
 	const [pollOpen, setPollOpen] = useState(false);
 	const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
 	const [pollMulti, setPollMulti] = useState(false);
@@ -213,9 +213,11 @@ export function Composer({
 	}
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const mediaRef = useRef<DraftMedia[]>(media);
-	useEffect(() => {
-		mediaRef.current = media;
-	}, [media]);
+	const pendingMedia = useRef(0);
+	function setMedia(next: DraftMedia[]) {
+		mediaRef.current = next;
+		setMediaState(next);
+	}
 	useEffect(() => {
 		return () => {
 			for (const item of mediaRef.current) URL.revokeObjectURL(item.previewUrl);
@@ -373,19 +375,29 @@ export function Composer({
 		);
 		if (valid.length === 0) return;
 		setExpanded(true);
-		const remaining = MAX_MEDIA_PER_POST - mediaRef.current.length;
-		for (const file of valid.slice(0, Math.max(0, remaining))) {
-			const res = await uploadAction.overlap(async (ctx) => {
-				const dataBase64 = await readFileAsBase64(file);
-				const ref = await api.uploadMedia(
-					{ mime: file.type || "image/png", alt: "", dataBase64 },
-					ctx,
-				);
-				return { ref, previewUrl: URL.createObjectURL(file) };
-			});
-			if (res.kind === "done") {
-				setMedia((prev) => [...prev, res.value]);
+		const remaining =
+			MAX_MEDIA_PER_POST - mediaRef.current.length - pendingMedia.current;
+		const batch = valid.slice(0, remaining);
+		pendingMedia.current += batch.length;
+		let reserved = batch.length;
+		try {
+			for (const file of batch) {
+				const res = await uploadAction.overlap(async (ctx) => {
+					const dataBase64 = await readFileAsBase64(file);
+					const ref = await api.uploadMedia(
+						{ mime: file.type || "image/png", alt: "", dataBase64 },
+						ctx,
+					);
+					return { ref, previewUrl: URL.createObjectURL(file) };
+				});
+				if (res.kind === "done") {
+					setMedia([...mediaRef.current, res.value]);
+				}
+				pendingMedia.current--;
+				reserved--;
 			}
+		} finally {
+			pendingMedia.current -= reserved;
 		}
 	};
 
@@ -442,16 +454,14 @@ export function Composer({
 	};
 
 	const removeMedia = (id: string) => {
-		setMedia((prev) => {
-			const target = prev.find((item) => item.ref.id === id);
-			if (target) URL.revokeObjectURL(target.previewUrl);
-			return prev.filter((item) => item.ref.id !== id);
-		});
+		const target = mediaRef.current.find((item) => item.ref.id === id);
+		if (target) URL.revokeObjectURL(target.previewUrl);
+		setMedia(mediaRef.current.filter((item) => item.ref.id !== id));
 	};
 
 	const updateAlt = (id: string, alt: string) => {
-		setMedia((prev) =>
-			prev.map((item) =>
+		setMedia(
+			mediaRef.current.map((item) =>
 				item.ref.id === id ? { ...item, ref: { ...item.ref, alt } } : item,
 			),
 		);
