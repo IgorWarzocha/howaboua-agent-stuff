@@ -1,0 +1,98 @@
+.screen {
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: auto;
+}
+.content {
+	max-inline-size: 48rem;
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-large);
+	font-variant-numeric: tabular-nums;
+}
+.time {
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-primary);
+	color: var(--semantic-color-text-primary);
+	background: transparent;
+	border: none;
+}
+.name {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.calendar {
+	margin: var(--semantic-dimension-space-padding-xxx-large)
+		var(--semantic-dimension-space-padding-small)
+		var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+.caption,
+.plot,
+.legend,
+.legend > span,
+.streaks {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+.caption,
+.streaks {
+	flex-wrap: wrap;
+	justify-content: space-between;
+}
+.caption strong,
+.streaks strong {
+	display: block;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+.plot {
+	align-items: stretch;
+	margin-block: var(--semantic-dimension-space-padding-small);
+}
+.weekdays {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+}
+.weeks {
+	flex: 1;
+	display: grid;
+	grid-auto-flow: column;
+	grid-template-rows: repeat(7, 1fr);
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	block-size: clamp(6rem, 25vw, 9rem);
+}
+.pixel {
+	border-radius: calc(var(--semantic-dimension-radius-small) / 2);
+	background: var(--semantic-color-border-secondary);
+}
+.pixel[data-level="1"] {
+	background: color-mix(
+		in srgb,
+		var(--semantic-color-background-fill-primary-information) 45%,
+		var(--semantic-color-background-canvas)
+	);
+}
+.pixel[data-level="2"] {
+	background: var(--semantic-color-background-fill-primary-information);
+}
+.pixel[data-level="3"] {
+	background: var(--semantic-color-background-fill-primary-warning);
+}
+.pixel[data-level="future"] {
+	visibility: hidden;
+}
+.legend {
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+.legend .pixel {
+	inline-size: 0.8em;
+	block-size: 0.8em;
+}
+.streaks {
+	margin-block-start: var(--semantic-dimension-space-padding-large);
+}
