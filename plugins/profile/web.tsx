@@ -1,17 +1,23 @@
 import { ButtonLink } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	defineFacet,
+	ThingPlace,
+	Translations,
+} from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	appView,
 	ErrorLine,
 	type Held,
 	homePath,
+	HostedView,
 	NotAvailable,
 	PersonIcon,
 	PiSettings,
 	useAction,
 	useHeld,
 	useMe,
+	useLinks,
 	useMessages,
 	thingPage,
 	workspaceView,
@@ -29,7 +35,11 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { Profile, type Snapshot } from "./profile.ts";
 import { profilePlugin } from "./plugin.ts";
 import { ShareButton, SharedScreen } from "./sharing-web.tsx";
-import { SharedProfileKind, sharingMessages as messages } from "./sharing.ts";
+import {
+	ProfileLink,
+	SharedProfileKind,
+	sharingMessages as messages,
+} from "./sharing.ts";
 import { Dashboard } from "./presentation.tsx";
 import { ScheduleSetting } from "./schedule-setting.tsx";
 import styles from "./profile.module.css";
@@ -52,27 +62,64 @@ const glyph: PixelGlyph = {
 	],
 };
 
+function useSharedTarget(guest: boolean) {
+	const link = useHeld(ProfileLink, guest ? {} : undefined, ["thing"]);
+	const thing = link.kind === "ready" ? link.held.data.thing : null;
+	const place = useHeld(ThingPlace, thing ? { thing } : undefined, [
+		"workspace",
+	]);
+	if (link.kind === "loading" || (thing && place.kind === "loading"))
+		return undefined;
+	if (!thing || place.kind !== "ready" || !place.held.data.workspace)
+		return null;
+	return {
+		kind: "thing" as const,
+		workspace: place.held.data.workspace,
+		thing,
+	};
+}
+
+function useProfileLink() {
+	const me = useMe();
+	const links = useLinks();
+	const target = useSharedTarget(me?.kind === "person" && !me.owner);
+	if (me?.kind !== "person") return;
+	if (me.owner) return homePath([], app);
+	if (target) return links.href(target);
+}
+
+// Guest Home uses the registered app, not the plugin's Home tile.
+function GuestProfile() {
+	const target = useSharedTarget(true);
+	const [piece, setPiece] = useState<readonly string[]>([]);
+	if (target === undefined) return null;
+	return target ? (
+		<HostedView target={target} piece={piece} onPiece={setPiece} />
+	) : (
+		<NotAvailable />
+	);
+}
+
 function Tile({ onTile }: HomeTileProps) {
 	const { t } = useMessages(messages);
 	const title = t("appTitle");
-	const me = useMe();
-	const owner = me?.kind === "person" && me.owner;
+	const path = useProfileLink();
 	useLayoutEffect(() => {
-		onTile(owner ? { title, glyph, path: homePath([], app) } : null);
-	}, [onTile, title, owner]);
+		onTile(path ? { title, glyph, path } : null);
+	}, [onTile, title, path]);
 	return null;
 }
 
 function ProfileRailButton() {
-	const me = useMe();
+	const href = useProfileLink();
 	const { t } = useMessages(messages);
-	if (me?.kind !== "person" || !me.owner) return null;
+	if (!href) return null;
 	const title = t("appTitle");
 	return (
 		<ButtonLink
 			hierarchy="tertiary"
 			iconStart={<PersonIcon />}
-			href={homePath([], app)}
+			href={href}
 			aria-label={title}
 			title={title}
 		>
@@ -135,7 +182,8 @@ function Screen({ initial = "" }: { initial?: string }) {
 		[],
 	);
 	if (!me) return null;
-	if (me.kind !== "person" || !me.owner) return <NotAvailable />;
+	if (me.kind !== "person") return <NotAvailable />;
+	if (!me.owner) return initial ? <NotAvailable /> : <GuestProfile />;
 	if (hold.kind === "loading") return null;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind !== "ready") return <NotAvailable />;

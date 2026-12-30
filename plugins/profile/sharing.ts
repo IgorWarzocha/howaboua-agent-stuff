@@ -54,3 +54,11 @@ export const ShareProfile = profilePlugin.remote("share", {
 		),
 	},
 });
+
+export const ProfileLink = profilePlugin.remote("profile-link", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { thing: nullable(ThingId) },
+});

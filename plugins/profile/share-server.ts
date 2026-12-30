@@ -1,6 +1,15 @@
-import { type defineFacet, forbidden } from "@earendil-works/pi-roam/v1";
+import {
+	allow,
+	constant,
+	deny,
+	type defineFacet,
+	forbidden,
+	PI_WORKSPACE,
+	type ThingId,
+} from "@earendil-works/pi-roam/v1";
 import {
 	admitOwner,
+	Gives,
 	callerKey,
 	thingIdFor,
 	makeThing,
@@ -10,12 +19,51 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { profilePlugin } from "./plugin.ts";
 import type { Index } from "./server.ts";
-import { SharedProfileKind, ShareProfile } from "./sharing.ts";
+import {
+	ProfileLink,
+	SharedProfileKind,
+	ShareProfile,
+	sharingMessages,
+} from "./sharing.ts";
 
 export function serveSharing(
 	host: Parameters<Parameters<typeof defineFacet>[0]>[0],
 	indexContract: typeof Index,
 ) {
+	// A person invited to a Thing alone cannot list Pi's workspace. Check the
+	// caller's live grants at Pi, never grants inherited through a session.
+	host.serve(
+		ProfileLink,
+		(_, principal, _admission, self) => {
+			const { answers } = self.get(Gives, {
+				workspace: PI_WORKSPACE,
+				callerKey: callerKey(principal),
+			});
+			return {
+				thing: self.derive([answers], ([rows]) => {
+					for (const [id, answer] of Object.entries(rows)) {
+						if (
+							answer.kind === SharedProfileKind.name &&
+							answer.ticks.includes("read")
+						)
+							return id as ThingId;
+					}
+					return null;
+				}),
+			};
+		},
+		{
+			admit: (_, principal) =>
+				constant(
+					principal.kind === "person"
+						? allow({})
+						: deny(
+								"Profile requires a person",
+								sharingMessages.message("title"),
+							),
+				),
+		},
+	);
 	host.serve(
 		ShareProfile,
 		(_params, principal, _admission, self) => {
