@@ -6,6 +6,9 @@ export const DESCRIPTION =
 export const STANDING =
 	"vault: graph, search, diagnostics, mentions, embeds, and daily notes across Roam. {}→actions+args. Use native Roam document tools to read, edit, or delete notes.";
 
+export const NOTE_GUIDANCE =
+	"New or revised notes: reuse Vault topics and tags. Link related notes with [[wikilinks]].";
+
 export function formatDiscovery(
 	disabled: ReadonlySet<string>,
 	defaultScope: DefaultWriteScope,
@@ -17,7 +20,7 @@ export function formatDiscovery(
 	];
 	if (enabled("read")) {
 		lines.push(
-			'- list({ space?: "self"|"session"|"here"|"global"|"all"|<place name or id>, include_connected?: boolean }): notes, spaces, tags, and types',
+			'- list({ space?: "self"|"session"|"here"|"global"|"all"|<place name or id>, include_connected?: boolean }): notes, spaces, topic and tag counts, and types',
 			"- search({ query, space?, include_connected?, tag?, type?, limit? }): search titles, aliases, tags, and body",
 			"- graph({ space?, include_connected?, center_note_id?, depth?: 1..3, include_ghosts?: true, include_orphans?: true }): graph summary, hubs, orphans, and links",
 			"- diagnose({ id? | path?, space? }): broken note links, missing #Headings, and missing ^block-ids with vault usage counts",

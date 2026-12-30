@@ -1,8 +1,10 @@
 import {
+	agentTool,
 	defineFacet,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { defineExtension, section } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againWhen,
@@ -13,8 +15,14 @@ import {
 import { VAULT_SWITCHES, VaultKind } from "./contract.ts";
 import { vaultPlugin } from "./plugin.ts";
 import { buildVaultConfigTools } from "./worker/config-tools.ts";
-import { DESCRIPTION, STANDING } from "./worker/tool-copy.ts";
+import { DESCRIPTION, STANDING, NOTE_GUIDANCE } from "./worker/tool-copy.ts";
 import { buildVaultTool, VAULT_TOOL } from "./worker/tools.ts";
+
+const documentWrites = new Set<string>(
+	["make", "write", "edit"].map((action) =>
+		agentTool(DocumentKind.name, action),
+	),
+);
 
 const usable = (held: HeldThing<typeof VaultKind>) =>
 	withTicks(held.ref, "read");
@@ -26,7 +34,9 @@ export default defineFacet((_host, self) => {
 			sections: [
 				section("vault", ({ agent }) =>
 					agent.callable.some(({ name }) => name === VAULT_TOOL)
-						? STANDING
+						? agent.callable.some(({ name }) => documentWrites.has(name))
+							? STANDING + "\n" + NOTE_GUIDANCE
+							: STANDING
 						: undefined,
 				),
 			],

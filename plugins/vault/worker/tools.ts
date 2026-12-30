@@ -30,6 +30,19 @@ import { DESCRIPTION, formatDiscovery } from "./tool-copy.ts";
 
 export const VAULT_TOOL = agentTool(VaultKind.name, "vault");
 
+function topicCounts(topics: Record<string, string> = {}) {
+	const groups = new Map<string, { topic: string; count: number }>();
+	for (const topic of Object.values(topics)) {
+		const key = topic.normalize("NFKC").toLowerCase();
+		const group = groups.get(key);
+		if (group) group.count++;
+		else groups.set(key, { topic, count: 1 });
+	}
+	return [...groups.values()].sort(
+		(a, b) => b.count - a.count || a.topic.localeCompare(b.topic),
+	);
+}
+
 const VaultAction = oneOf(
 	"list",
 	"search",
@@ -185,6 +198,7 @@ export function buildVaultTool(
 								backlinks: n.backlinkCount,
 							})),
 							spaces: overview.spaces,
+							topics: topicCounts(overview.topics),
 							tags: overview.tags.slice(0, 30),
 							types: overview.types,
 						};

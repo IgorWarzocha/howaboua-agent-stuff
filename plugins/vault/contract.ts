@@ -400,7 +400,7 @@ export const VaultApi = evolve(LibraryV1, (e) =>
 );
 
 /** Worker-facing Vault API (graph/knowledge intelligence tools only; CRUD uses native Roam doc/file tools). */
-export const VaultWorkerApi = vaultPlugin.remote("worker-api", {
+const VaultWorkerV1 = vaultPlugin.remote("worker-api", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -488,3 +488,7 @@ export const VaultWorkerApi = vaultPlugin.remote("worker-api", {
 		),
 	},
 });
+
+export const VaultWorkerApi = evolve(VaultWorkerV1, (e) =>
+	e.result("overview", LibraryOverview),
+);

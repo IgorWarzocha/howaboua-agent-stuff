@@ -17,7 +17,7 @@ import type {
 	NoteDetail,
 	NoteSummary,
 	OutgoingLink,
-	OverviewResult,
+	LibraryOverview,
 	SaveNoteInput,
 	SearchHit,
 	SpaceInfo,
@@ -165,7 +165,7 @@ export interface VaultService {
 		caller: VaultCaller,
 		opts: { space?: string; includeConnected?: boolean; refresh?: boolean },
 		ctx: RoamContext,
-	): Promise<OverviewResult>;
+	): Promise<LibraryOverview>;
 	getNote(
 		caller: VaultCaller,
 		ref: { id?: string; space?: string; path?: string },
@@ -451,10 +451,7 @@ export function serveVaultService(
 				spaceNames,
 				notes: discovered.notes,
 				notesById,
-				topics:
-					access.caller.kind === "person"
-						? assignTopics(discovered.notes, decodedMeta)
-						: new Map(),
+				topics: assignTopics(discovered.notes, decodedMeta),
 				decodedMeta,
 				links,
 				linksBySource,
@@ -734,7 +731,7 @@ export function serveVaultService(
 
 				return {
 					notes: slicedNotes.map((n) => toSummary(n, snap)),
-					...(caller.kind === "person" ? { topics } : {}),
+					topics,
 					spaces,
 					tags: [...tagCounts.entries()]
 						.map(([tag, count]) => ({ tag, count }))
