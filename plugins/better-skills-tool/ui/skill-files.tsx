@@ -1,5 +1,5 @@
 // The files that come with a skill: references agents read when needed, scripts they run.
-import { Button, Heading, IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import {
 	AddIcon,
 	ConfirmPopover,
@@ -41,9 +41,9 @@ export function SkillFiles({ held }: { held: Held }) {
 	return (
 		<section aria-labelledby={heading} className={styles["group"]}>
 			<div className={styles["groupHead"]}>
-				<Heading id={heading} className={styles["groupTitle"]} level={3}>
+				<h3 id={heading} className={styles["heading"]}>
 					{t("files")}
-				</Heading>
+				</h3>
 				{write ? (
 					<IconButton
 						hierarchy="tertiary"

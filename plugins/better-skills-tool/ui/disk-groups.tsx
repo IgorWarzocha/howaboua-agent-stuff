@@ -1,5 +1,5 @@
 // Skills in files: read here, changed where they live, or copied into Roam.
-import { Heading, IconButton, Text } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	type MachineId,
@@ -8,8 +8,9 @@ import {
 import {
 	CheckIcon,
 	DownloadIcon,
-	ChevronRightIcon,
 	ErrorLine,
+	ExpandLessIcon,
+	ExpandMoreIcon,
 	RefreshIcon,
 	useAction,
 	useHeld,
@@ -30,9 +31,11 @@ import styles from "./skills.module.css";
 const READ = ["listed"] as const;
 
 export function DiskGroups({ search }: { search: string }) {
+	const { t } = useMessages(messages);
 	const projects = useProjects();
 	return (
-		<>
+		<div className={styles["disk"]}>
+			<h3 className={styles["heading"]}>{t("fromDisk")}</h3>
 			{projects.map((project) => (
 				<ProjectGroup
 					key={project.workspace}
@@ -41,7 +44,7 @@ export function DiskGroups({ search }: { search: string }) {
 				/>
 			))}
 			<HomeGroup search={search} />
-		</>
+		</div>
 	);
 }
 
@@ -52,11 +55,10 @@ function ProjectGroup({
 	project: ProjectRow;
 	search: string;
 }) {
-	const { t } = useMessages(messages);
 	const at = useProjectFolder(project.workspace);
 	return at ? (
 		<DiskGroup
-			title={t("fromProject", project.name)}
+			title={project.name}
 			at={{ workspace: project.workspace, ...at }}
 			search={search}
 		/>
@@ -118,38 +120,39 @@ function DiskGroup({
 	// A search shows what it found, and a broken skill wants to be seen.
 	const open = !!search || (unfolded ?? broken.length > 0);
 	return (
-		<section aria-labelledby={heading} className={styles["group"]}>
-			<div className={styles["groupHead"]}>
-				<Heading id={heading} className={styles["groupTitle"]} level={3}>
-					<button
-						type="button"
-						className={styles["fold"]}
-						aria-expanded={open}
-						aria-controls={rows}
-						disabled={!!search}
-						onClick={() => setUnfolded(!open)}
-					>
-						<ChevronRightIcon />
-						{title}
-						{state === "ready" ? (
-							<span className={styles["count"]}>{skills.length}</span>
-						) : null}
-					</button>
-				</Heading>
-				<IconButton
-					hierarchy="tertiary"
-					density="compact"
-					aria-label={t("refresh")}
-					title={t("refresh")}
-					disabled={action.pending}
-					onClick={() => void action.run((ctx) => plain.look({}, ctx))}
+		<section aria-labelledby={heading} className={styles["folder"]}>
+			<div className={styles["foldRow"]}>
+				<button
+					id={heading}
+					type="button"
+					className={styles["fold"]}
+					aria-expanded={open}
+					aria-controls={rows}
+					disabled={!!search}
+					onClick={() => setUnfolded(!open)}
 				>
-					<RefreshIcon />
-				</IconButton>
+					<span className={styles["name"]}>{title}</span>
+					{open || state !== "ready" ? null : (
+						<span className={styles["count"]}>{skills.length}</span>
+					)}
+					{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+				</button>
+				{open ? (
+					<IconButton
+						hierarchy="tertiary"
+						density="compact"
+						aria-label={t("refresh")}
+						title={t("refresh")}
+						disabled={action.pending}
+						onClick={() => void action.run((ctx) => plain.look({}, ctx))}
+					>
+						<RefreshIcon />
+					</IconButton>
+				) : null}
 			</div>
 			{state === "failed" ? <ErrorLine text={error} /> : null}
 			{state === "looking" ? (
-				<Text className={styles["muted"]}>{t("looking")}</Text>
+				<p className={styles["muted"]}>{t("looking")}</p>
 			) : null}
 			<ul className={styles["rows"]} id={rows} hidden={!open}>
 				{problems.map(({ path, problem }) => (

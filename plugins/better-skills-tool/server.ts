@@ -76,7 +76,8 @@ export default defineFacet((host, _self) => {
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);
 			return {
-				enabled: () => self.derive([settings.value], ([s]) => s.enabled),
+				// There was a switch once. Turning the plugin off, or disabling it at a place, does the same.
+				enabled: () => self.derive([settings.value], () => true),
 				globalRoot: () => self.derive([settings.value], ([s]) => s.globalRoot),
 				sessionRoot: () =>
 					self.derive([settings.value], ([s]) => s.sessionRoot),

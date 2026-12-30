@@ -1,5 +1,5 @@
 // One category: its skills, a place to drop more, and its name to change.
-import { Heading, IconButton, Text } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import {
 	CloseIcon,
 	EditIcon,
@@ -72,9 +72,9 @@ export function CategoryGroup(props: GroupProps) {
 							}}
 						/>
 					) : (
-						<Heading id={heading} className={styles["groupTitle"]} level={3}>
+						<h3 id={heading} className={styles["heading"]}>
 							{label}
-						</Heading>
+						</h3>
 					)}
 					{category && !renaming ? (
 						<IconButton
@@ -108,7 +108,7 @@ export function CategoryGroup(props: GroupProps) {
 					))}
 				</ul>
 			) : (
-				<Text className={styles["drop"]}>{t("dropHere")}</Text>
+				<p className={styles["drop"]}>{t("dropHere")}</p>
 			)}
 		</section>
 	);

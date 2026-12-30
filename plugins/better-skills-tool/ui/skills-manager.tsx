@@ -1,5 +1,5 @@
 // The list in the settings: every skill in Roam by category, then the ones in files.
-import { Heading, IconButton, Text } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import {
 	type EpochMs,
 	idOf,
@@ -138,9 +138,13 @@ export function SkillsManager() {
 	return (
 		<section aria-label={t("kindTitle")} className={styles["manager"]}>
 			<div className={styles["head"]}>
-				<Heading className={styles["title"]} level={3}>
-					{t("kindTitle")}
-				</Heading>
+				<SearchField
+					placeholder={t("search")}
+					value={search}
+					onChange={setSearch}
+					autoFocus={false}
+					clearLabel={t("clear")}
+				/>
 				<IconButton
 					hierarchy="tertiary"
 					aria-label={t("addCategory")}
@@ -159,13 +163,6 @@ export function SkillsManager() {
 					<AddIcon />
 				</IconButton>
 			</div>
-			<SearchField
-				placeholder={t("search")}
-				value={search}
-				onChange={setSearch}
-				autoFocus={false}
-				clearLabel={t("clear")}
-			/>
 			{adding === "category" && (
 				<NewCategory
 					add={(category) => {
@@ -180,9 +177,7 @@ export function SkillsManager() {
 			) : list.kind === "unavailable" ? (
 				<NotAvailable />
 			) : list.kind === "ready" && !groups.length ? (
-				<Text className={styles["muted"]}>
-					{t(search ? "noMatch" : "empty")}
-				</Text>
+				<p className={styles["muted"]}>{t(search ? "noMatch" : "empty")}</p>
 			) : (
 				groups.map(({ category, skills }) => (
 					<CategoryGroup

@@ -67,7 +67,6 @@ import {
 
 const STATUS_TOOL_NAME = agentTool(SkillsSettingsKind.name, "status");
 const StatusOutput = obj({
-	enabled: bool(),
 	globalRoot: str(),
 	sessionRoot: str(),
 	includeProjectSkills: bool(),
@@ -317,14 +316,13 @@ export default defineFacet((host, self) => {
 				return {};
 			}
 			active = {
-				enabled: use.enabled.value,
+				enabled: true,
 				globalRoot: use.globalRoot.value,
 				sessionRoot: use.sessionRoot.value,
 				includeProjectSkills: use.includeProjectSkills.value,
 			};
-			offerSkillTools(active.enabled);
+			offerSkillTools(true);
 			const again = againAll(
-				againWhen([use.enabled], (v) => v),
 				againWhen([use.globalRoot], (v) => v),
 				againWhen([use.sessionRoot], (v) => v),
 				againWhen([use.includeProjectSkills], (v) => v),
@@ -342,7 +340,6 @@ export default defineFacet((host, self) => {
 						context,
 					);
 					return answered({
-						enabled: use.enabled.value,
 						globalRoot: use.globalRoot.value,
 						sessionRoot: use.sessionRoot.value,
 						includeProjectSkills: use.includeProjectSkills.value,
@@ -351,14 +348,6 @@ export default defineFacet((host, self) => {
 					});
 				},
 			});
-			if (!use.enabled.value) {
-				return {
-					description: "Skills (disabled here; inspect status)",
-					tools: [statusTool],
-					again,
-				};
-			}
-
 			const snapshot = { ...active };
 			const tool = defineTool({
 				name: SKILLS_TOOL_NAME,

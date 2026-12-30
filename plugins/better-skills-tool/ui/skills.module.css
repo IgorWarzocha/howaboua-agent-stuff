@@ -24,9 +24,6 @@
 	padding: var(--semantic-dimension-space-padding-large);
 	box-sizing: border-box;
 }
-.manager .head {
-	padding-inline-start: 6px;
-}
 .head,
 .groupHead,
 .fields,
@@ -36,43 +33,84 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
-.title,
-.groupTitle {
+/* As Roam's own section headings. Everything else is a name or a muted line. */
+.heading {
 	margin: 0;
+	min-inline-size: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	overflow-wrap: anywhere;
+}
+.head > :first-child {
 	flex: 1;
 	min-inline-size: 0;
-	overflow-wrap: anywhere;
 }
 .groupHead {
 	min-block-size: 2.25rem;
 }
-.groupTitle {
-	flex: 0 1 auto;
-	color: var(--semantic-color-text-secondary);
+/* From disk: nothing to head when no folder has skills. */
+.disk {
+	display: grid;
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+}
+.disk:not(:has(> section)) {
+	display: none;
+}
+.folder,
+.foldRow {
+	min-inline-size: 0;
+}
+.disk > .heading,
+.folder {
+	border-block-end: var(--semantic-dimension-border-width-small) solid
+		var(--semantic-color-border-secondary);
+}
+.disk > .heading {
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+}
+.foldRow {
+	display: flex;
+	align-items: center;
 }
 .fold {
 	display: flex;
+	flex: 1;
+	min-inline-size: 0;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-large);
+	padding: 0 var(--semantic-dimension-space-padding-small);
 	border: 0;
-	padding: 0;
+	border-radius: var(--semantic-dimension-radius-small);
 	background: none;
-	color: inherit;
-	font: inherit;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
 	text-align: start;
 	cursor: pointer;
+}
+.fold:enabled:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+.fold:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid
+		var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
 }
 .fold:disabled {
 	cursor: default;
 }
+.fold > .name {
+	font: var(--semantic-typography-ui-primary);
+	flex: 1;
+	min-inline-size: 0;
+}
 .fold > svg {
 	flex: none;
 }
-.fold[aria-expanded="true"] > svg {
-	rotate: 90deg;
-}
 .count {
-	font-weight: normal;
+	color: var(--semantic-color-text-secondary);
 }
 .rows[hidden] {
 	display: none;
@@ -105,6 +143,7 @@
 }
 .skill {
 	display: grid;
+	align-items: baseline;
 	grid-template-columns: minmax(0, 1fr) auto;
 	column-gap: var(--semantic-dimension-space-gap-medium);
 	flex: 1;
@@ -121,7 +160,9 @@
 .description,
 .muted,
 .drop {
+	margin: 0;
 	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 .place {
 	max-inline-size: 14rem;
@@ -247,7 +288,6 @@
 	color: var(--semantic-color-text-secondary);
 }
 @media (max-width: 36rem) {
-	.page,
 	.view {
 		padding: var(--semantic-dimension-space-padding-small);
 	}

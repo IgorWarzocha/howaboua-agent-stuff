@@ -1,6 +1,5 @@
 import {
 	ActionRow,
-	CheckRow,
 	ErrorLine,
 	RestartAltIcon,
 	RowHeading,
@@ -22,7 +21,6 @@ export function SkillsSettings({
 }: ThingSettingsProps<typeof SkillsSettingsKind>) {
 	const { t } = useMessages(messages);
 	const configure = held.can.configure;
-	const enabled = useWatch(configure?.enabled);
 	const home = useWatch(configure?.globalRoot);
 	const project = useWatch(configure?.sessionRoot);
 	const projects = useWatch(configure?.includeProjectSkills);
@@ -31,21 +29,6 @@ export function SkillsSettings({
 	const folders = [home, project].filter((path) => !!path);
 	return (
 		<>
-			{configure && enabled !== undefined && (
-				<RowList>
-					<CheckRow
-						label={t("enable")}
-						checked={enabled}
-						disabled={action.pending}
-						{...(!locked && {
-							onChange: (next: boolean) =>
-								void action.run((ctx) =>
-									configure.setEnabled({ enabled: next }, ctx),
-								),
-						})}
-					/>
-				</RowList>
-			)}
 			{/* Folders chosen before there were standard ones still count. */}
 			{folders.length || projects === false ? (
 				<>
