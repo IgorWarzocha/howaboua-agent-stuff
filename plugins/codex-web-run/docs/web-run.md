@@ -4,10 +4,7 @@ Web and image search plus page navigation (`open`, `click`, `find`) backed by an
 
 ## Settings and provider requirement
 
-`howaboua.web.settings` is an overridable configuration Thing (`override: true`) controlling:
-
-- **Enabled**: turns `web__run` on or off for the current place.
-- **Search model**: the Codex model used to run searches (billed against your ChatGPT subscription).
+Use **Enabled** in `howaboua.web.settings` to turn `web__run` on or off for the current place. Web Run sends requests directly to Codex search with the model ID `gpt-6.3-astra`. Searches count towards your ChatGPT subscription.
 
 Codex Web Run stores no credentials of its own. It reuses a signed-in OpenAI Codex OAuth `ModelProvider` available in the same place (either Roam's built-in OpenAI Codex provider or another Codex OAuth provider).
 

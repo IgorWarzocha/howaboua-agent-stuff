@@ -33,7 +33,7 @@ import { webPlugin } from "./plugin.ts";
 import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
 import { ProviderDoc } from "@earendil-works/pi-roam/v1/worker";
 import { ChatGptCloudflareCookieStore } from "./shared/codex-http/cloudflare-cookies.ts";
-import { search } from "./search.ts";
+import { search, WEB_SEARCH_MODEL } from "./search.ts";
 import { WEB_SEARCH_MAX_RESPONSE_BYTES } from "./shared/request.ts";
 import { sources } from "./sources/links.ts";
 import { activity } from "./sources/activity.ts";
@@ -113,7 +113,7 @@ export default defineFacet((host) => {
 					);
 					return answered({
 						enabled: use.enabled.value,
-						model: use.model.value,
+						model: WEB_SEARCH_MODEL,
 						codexReady,
 					});
 				},
@@ -176,7 +176,6 @@ export default defineFacet((host) => {
 					const { text, details } = await search(
 						args,
 						sessionId,
-						use.model.value,
 						provider,
 						jar,
 						context,
