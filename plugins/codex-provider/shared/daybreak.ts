@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { CODEX_CLIENT_VERSION } from "./codex-auth/version.ts";
 type DiscoveryOptions = {
 	fetch?: typeof fetch | undefined;
 	signal?: AbortSignal | undefined;
@@ -25,11 +26,10 @@ type InFlightCatalog = {
 };
 const catalogs = new Map<string, CachedCatalog>();
 const inFlightCatalogs = new Map<string, InFlightCatalog>();
-/** Codex leaves models newer than this version out of the catalog. Raise it with each new model. */
-export const CODEX_CATALOG_VERSION = "0.180.0";
+export { CODEX_CLIENT_VERSION as CODEX_CATALOG_VERSION };
 export const CHATGPT_CATALOG_URL =
 	"https://chatgpt.com/backend-api/codex/models?client_version=" +
-	CODEX_CATALOG_VERSION;
+	CODEX_CLIENT_VERSION;
 const MAX_CATALOG_BYTES = 2 * 1024 * 1024;
 
 async function discover(

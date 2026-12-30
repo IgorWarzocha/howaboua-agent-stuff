@@ -4,6 +4,9 @@ const CODE_LINK_OR_URL_RE =
 export const MENTION_TOKEN_RE =
 	/(?<=^|[^a-zA-Z0-9._-])@([a-zA-Z0-9._-]{1,32})\b/g;
 
+export const TAG_TOKEN_RE =
+	/(?<![a-zA-Z0-9_&#])#([a-zA-Z0-9][a-zA-Z0-9_-]{0,48})\b/g;
+
 // Trimming the first line of a code block would turn its examples into live mentions.
 export function trimPostText(text: string): string {
 	const body = text.trimEnd().replace(/^(?:[ \t]*\r?\n)+/, "");

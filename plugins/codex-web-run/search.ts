@@ -34,7 +34,7 @@ export async function search(
 	try {
 		response = await fetchCodexTool(provider.searchUrl, {
 			method: "POST",
-			headers: codexToolProviderHeaders(provider, "unknown"),
+			headers: codexToolProviderHeaders(provider),
 			body: JSON.stringify(body),
 			...(context.abortSignal ? { signal: context.abortSignal } : {}),
 			maxResponseBytes: WEB_SEARCH_MAX_RESPONSE_BYTES,

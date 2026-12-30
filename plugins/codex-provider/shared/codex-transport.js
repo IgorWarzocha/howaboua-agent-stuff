@@ -45,6 +45,9 @@ function normalizeCodexConfigurationUpdates(body, supportsEffortUpdates = true) 
 }
 
 // ../../../shared/codex-provider/codex-request.ts
+var PARENT_HEADER = "x-codex-parent-thread-id";
+var SUBAGENT_HEADER = "x-openai-subagent";
+var TURN_METADATA_HEADER = "x-codex-turn-metadata";
 var CODEX_RESPONSE_EXCLUSIONS = {
   "x-codex-exclude": "tools,usage.attribution",
   "x-codex-exclude-stream-fields": "delta.sequence_number,reasoning.added.encrypted_content"
@@ -759,8 +762,7 @@ function buildCodexModelDiscoveryHeaders(modelHeaders, additionalHeaders, accoun
   return headers;
 }
 function buildSSEHeaders(modelHeaders, additionalHeaders, accountId, token, sessionId, responsesLite = false, routingRequest, userAgent) {
-  const headers = buildBaseCodexHeaders(modelHeaders, additionalHeaders, accountId, token, userAgent, routingRequest, CODEX_RESPONSE_EXCLUSIONS);
-  headers.set("OpenAI-Beta", "responses=experimental");
+  const headers = buildBaseCodexHeaders(modelHeaders, additionalHeaders, accountId, token, userAgent, routingRequest, { ...CODEX_RESPONSE_EXCLUSIONS, "OpenAI-Beta": "responses=experimental" });
   headers.set("accept", "text/event-stream");
   headers.set("content-type", "application/json");
   if (responsesLite)
@@ -773,13 +775,15 @@ function buildSSEHeaders(modelHeaders, additionalHeaders, accountId, token, sess
   return headers;
 }
 function buildWebSocketHeaders(modelHeaders, additionalHeaders, accountId, token, requestId, routingRequest, userAgent) {
-  const headers = buildBaseCodexHeaders(modelHeaders, additionalHeaders, accountId, token, userAgent, routingRequest, CODEX_RESPONSE_EXCLUSIONS);
+  const headers = buildBaseCodexHeaders(modelHeaders, additionalHeaders, accountId, token, userAgent, routingRequest, {
+    ...CODEX_RESPONSE_EXCLUSIONS,
+    "x-responsesapi-include-timing-metrics": "true"
+  });
   headers.delete("accept");
   headers.delete("content-type");
   headers.delete("OpenAI-Beta");
   headers.delete("openai-beta");
   headers.set("OpenAI-Beta", OPENAI_BETA_RESPONSES_WEBSOCKETS);
-  headers.set("x-responsesapi-include-timing-metrics", "true");
   headers.set("x-client-request-id", requestId);
   headers.set("session-id", headers.get("session-id") ?? requestId);
   headers.set("thread-id", requestId);
@@ -4968,7 +4972,8 @@ var CONTINUATION_HEADERS = new Set([
   "openai-beta",
   "thread-id",
   "x-client-request-id",
-  "x-codex-routing-hint"
+  "x-codex-routing-hint",
+  "x-codex-turn-metadata"
 ]);
 function routeIdentityHeaders(headers) {
   return [...headers.entries()].filter(([name]) => !CONTINUATION_HEADERS.has(name.toLowerCase())).sort(([left], [right]) => left.localeCompare(right));
@@ -5540,10 +5545,14 @@ function observeWebSocketInterruption(socket) {
 
 // ../../../shared/codex-provider/daybreak.ts
 import { createHash as createHash3 } from "node:crypto";
+
+// ../../../shared/codex-auth/version.ts
+var CODEX_CLIENT_VERSION = "0.180.0";
+
+// ../../../shared/codex-provider/daybreak.ts
 var catalogs = new Map;
 var inFlightCatalogs = new Map;
-var CODEX_CATALOG_VERSION = "0.180.0";
-var CHATGPT_CATALOG_URL = "https://chatgpt.com/backend-api/codex/models?client_version=" + CODEX_CATALOG_VERSION;
+var CHATGPT_CATALOG_URL = "https://chatgpt.com/backend-api/codex/models?client_version=" + CODEX_CLIENT_VERSION;
 var MAX_CATALOG_BYTES = 2 * 1024 * 1024;
 async function discover(url, headers, fetchFn, signal) {
   const controller = new AbortController;
@@ -5756,7 +5765,7 @@ async function resolveDaybreakAccess(model, options, enabled, modelId = model.id
   const headers = buildCodexModelDiscoveryHeaders(model.headers, options.headers, extractAccountId(token), token, resolveCodexUserAgent(options.identity));
   const url = new URL(resolveCodexUrl(model.baseUrl));
   url.pathname = url.pathname.replace(/\/responses$/, "/models");
-  url.searchParams.set("client_version", CODEX_CATALOG_VERSION);
+  url.searchParams.set("client_version", CODEX_CLIENT_VERSION);
   const cyber = await daybreakProgram(url.toString(), headers, options, modelId, enabled, options.catalogHints);
   if (enabled && !cyber)
     throw new Error(`Daybreak support for model ${modelId} could not be confirmed by the connected server. Turn Daybreak off in /openai-codex OpenAI settings, or choose a compatible model and server.`);
@@ -5837,7 +5846,8 @@ async function processWebSocketStream(url, body, headers, output, stream, model,
       throw new Error("Request was aborted");
     sendWebSocketRequest(socket, serializeCodexRequest({
       type: "response.create",
-      ...requestBody
+      ...requestBody,
+      ...options?.websocketMetadata ? { client_metadata: options.websocketMetadata(requestBody, false) } : {}
     }), onRequestBytes);
     diagnostics?.timing.sent();
     requestSent = true;
@@ -5969,6 +5979,7 @@ async function prewarmWebSocket(model, url, body, headers, accountId, options, t
     sendWebSocketRequest(socket, serializeCodexRequest({
       type: "response.create",
       ...requestBody,
+      ...options?.websocketMetadata ? { client_metadata: options.websocketMetadata(requestBody, true) } : {},
       ...generate ? {} : { generate: false }
     }));
     timing.sent();
@@ -7653,6 +7664,78 @@ async function prepareResponsesLiteInputImages(input, sessionId, resizeImage) {
     return item;
   }));
 }
+// ../../scripts/codex-metadata.ts
+var WINDOW = "x-codex-window-id";
+var MAX_TURN_BYTES = 8096;
+function header2(value) {
+  const json = JSON.stringify(value).replace(/[^\x20-\x7e]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  if (json.length <= MAX_TURN_BYTES)
+    return json;
+  throw new Error("Codex turn metadata exceeds the 8096-byte limit");
+}
+function websocketMetadata(body, prewarm) {
+  const metadata = {
+    ...body.client_metadata,
+    "x-codex-ws-stream-request-start-ms": String(Date.now())
+  };
+  const turn = body.client_metadata?.[TURN_METADATA_HEADER];
+  if (prewarm && turn)
+    return {
+      ...metadata,
+      [TURN_METADATA_HEADER]: header2({
+        ...JSON.parse(turn),
+        request_kind: "prewarm"
+      })
+    };
+  return metadata;
+}
+function subscriptionOptions(model, options, identity) {
+  const headers = withRemoteCompactionV2Feature(options?.headers);
+  headers["openai-beta"] = null;
+  headers["x-responsesapi-include-timing-metrics"] = null;
+  const thread = options?.cacheRetention === "none" ? undefined : options?.sessionId;
+  const parent = headers[PARENT_HEADER];
+  const session = thread && (headers["session-id"] ?? thread);
+  if (parent)
+    headers[SUBAGENT_HEADER] = "collab_spawn";
+  const run = thread && !options?.disableContinuation && !options?.canonicalCompaction ? identity : undefined;
+  const windowId = run ? thread + ":" + run.windowNumber : undefined;
+  const kind = options?.canonicalCompaction ? "compaction" : run ? "turn" : undefined;
+  const turn = header2({
+    session_id: session,
+    thread_id: thread,
+    turn_id: run?.turnId,
+    window_id: windowId,
+    window_number: run?.windowNumber,
+    context_window_id: run?.contextWindowId,
+    request_kind: kind,
+    ...parent ? { parent_thread_id: parent, subagent_kind: "thread_spawn" } : {},
+    model: model.id,
+    reasoning_effort: resolveCodexRequestedReasoningEffort(model, options)
+  });
+  headers[TURN_METADATA_HEADER] = turn;
+  if (windowId)
+    headers[WINDOW] = windowId;
+  const onPayload = options?.onPayload;
+  return {
+    ...options,
+    headers,
+    websocketMetadata,
+    async onPayload(payload, currentModel) {
+      const body = await onPayload?.(payload, currentModel) ?? payload;
+      const metadata = {
+        ...body.client_metadata,
+        originator: "codex_cli_rs",
+        ...session && thread ? { session_id: session, thread_id: thread } : {},
+        ...run && windowId ? { turn_id: run.turnId, [WINDOW]: windowId } : {},
+        ...parent ? { [PARENT_HEADER]: parent, [SUBAGENT_HEADER]: "collab_spawn" } : {},
+        [TURN_METADATA_HEADER]: turn
+      };
+      return { ...body, client_metadata: metadata };
+    }
+  };
+}
+
 // ../../scripts/codex-transport.ts
 var MAX_TRACKED_RUNS = 256;
 var turns = new Map;
@@ -7668,10 +7751,12 @@ registerSessionResourceCleanup2((sessionId) => {
   }
   closeOpenAICodexWebSocketSessions(sessionId);
 });
-function beginCodexRun(sessionId, first) {
+function beginCodexRun(sessionId, identity) {
   const current = turns.get(sessionId);
   turns.delete(sessionId);
-  turns.set(sessionId, current?.first === first ? current : { first, state: createCodexTurnState(), prewarmed: false });
+  if (!identity)
+    return;
+  turns.set(sessionId, current?.identity.turnId === identity.turnId && current.identity.contextWindowId === identity.contextWindowId ? current : { identity, state: createCodexTurnState(), prewarmed: false });
   if (turns.size > MAX_TRACKED_RUNS) {
     const oldest = turns.keys().next();
     if (!oldest.done)
@@ -7719,7 +7804,11 @@ async function refreshCodexCache(model, options, rewrite) {
   if (!request || !apiKey || request.model.id !== model.id || request.model.baseUrl !== model.baseUrl || request.accountId !== extractAccountId(apiKey))
     return;
   const body = await rewrite(request.body);
-  const result = await prewarmPreparedOpenAICodexWebSocket(model, body, { ...options, ...request.headers ? { headers: request.headers } : {} }, request.responsesLite, { preserveContinuation: true, generate: true });
+  const result = await prewarmPreparedOpenAICodexWebSocket(model, body, {
+    ...options,
+    websocketMetadata,
+    ...request.headers ? { headers: request.headers } : {}
+  }, request.responsesLite, { preserveContinuation: true, generate: true });
   return result?.usage && priceGeneratedPrewarm(model, result.usage, body.service_tier);
 }
 async function prepareLiteImages(body, images, sessionId) {
@@ -7767,6 +7856,8 @@ function sentPrefix(sessionId, body) {
     if (++matched === wanted.length)
       return {
         ...request.body,
+        client_metadata: body.client_metadata,
+        prompt_cache_key: body.prompt_cache_key,
         input: request.body.input.slice(0, index + 1)
       };
   }
@@ -7781,7 +7872,7 @@ async function compactCodex(model, context, options, responsesLite, keep) {
     canonicalCompaction: true,
     onOutputItemDone: (item) => items.push(item)
   };
-  const message = await createCodexTransportStream(model, context, request, {
+  const message = await createCodexTransportStream(model, context, subscriptionOptions(model, request), {
     responsesLite,
     async prepareRequestBody(...args) {
       const body = sentPrefix(options.sessionId, await prepareRequestBody(...args));
@@ -7814,13 +7905,19 @@ function inputText(item) {
 }
 function codexTransport(responsesLite, diagnostics) {
   const stream = (model, context, options) => {
-    return createCodexTransportStream(model, context, options, {
+    const turn = options?.sessionId && options.cacheRetention !== "none" && !options.disableContinuation ? turns.get(options.sessionId) : undefined;
+    return createCodexTransportStream(model, context, subscriptionOptions(model, options, turn?.identity), {
       responsesLite,
-      turnState: options?.sessionId ? turns.get(options.sessionId)?.state : undefined,
+      turnState: turn?.state,
       beforeRequestSend: (model, _context, body, options, lite) => beforeRequestSend(model, body, options, lite),
       getDiagnostics: () => diagnostics ? (event) => {
-        if (event.type === "request")
+        if (event.type === "request") {
           diagnostics[event.transport] = true;
+          if (event.socketReused !== undefined)
+            diagnostics.socketReused = event.socketReused;
+          if (event.continuation)
+            diagnostics.continuation = event.continuation;
+        }
         if (event.type === "fallback")
           diagnostics.fallback = true;
         if (event.type === "retry")
@@ -7839,6 +7936,7 @@ export {
   beginCodexRun,
   codexTransport,
   compactCodex,
+  createCodexRequestId,
   holdCodexRequest,
   inputText,
   isWebSocketSseFallbackActive,

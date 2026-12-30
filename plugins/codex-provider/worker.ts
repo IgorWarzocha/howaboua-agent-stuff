@@ -32,6 +32,7 @@ import {
 	SessionSettings,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { codexIdentity } from "./responses/identity.ts";
 import { recordingInput } from "./responses/recordings.ts";
 import { isAstraAudioModel } from "./shared/codex-audio/inline-audio.ts";
 import { PccInlineAudio } from "./shared/roam-pcc/inline-audio.ts";
@@ -301,7 +302,20 @@ export default defineFacet((host, self) => {
 								const first = (
 									await api.snapshot(LiveDoc, api.conversationId, context)
 								)?.run?.first;
-								if (first !== undefined) beginCodexRun(ownDoc.sessionId, first);
+								const ref = (await api.agent(context)).model;
+								if (ref && isCodex(ref.provider)) {
+									const conversation =
+										await harness.value?.durable.conversation(
+											api.conversationId,
+											context,
+										);
+									beginCodexRun(
+										ownDoc.sessionId,
+										conversation && first !== undefined
+											? await codexIdentity(conversation, first, context)
+											: undefined,
+									);
+								}
 							}
 							const current = settings.value;
 							if (!current || !current.known) return;
@@ -383,13 +397,14 @@ export default defineFacet((host, self) => {
 					const known = options?.sessionId
 						? relationshipBySessionId.get(options.sessionId)
 						: undefined;
-					const relationship: CodexAgentRelationship | undefined =
-						known && options?.cacheRetention === "none"
-							? {
-									parentThreadId: known.parentThreadId,
-									subagentKind: known.subagentKind,
-								}
-							: known;
+					const relationship: CodexAgentRelationship | undefined = known && {
+						parentThreadId: known.parentThreadId,
+						subagentKind:
+							flags.mode === "codex" ? "thread_spawn" : known.subagentKind,
+						...(options?.cacheRetention !== "none"
+							? { cacheAffinityId: known.cacheAffinityId }
+							: {}),
+					};
 					const origOnPayload = options?.onPayload;
 					const codexLike = flags.mode === "codex" || flags.codexFeatures;
 					// Snapshot once: a settings change can't split the headers and body.

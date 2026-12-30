@@ -1,7 +1,9 @@
 // Pure parsing helpers for @mentions, #tags, handles, and excerpts.
-import { extractMentionHandles, splitFeedText } from "../mention-text.ts";
-
-const TAG_RE = /(^|[^a-zA-Z0-9_&#])#([a-zA-Z0-9][a-zA-Z0-9_-]{0,48})\b/g;
+import {
+	extractMentionHandles,
+	splitFeedText,
+	TAG_TOKEN_RE,
+} from "../mention-text.ts";
 
 export function extractMentions(text: string): string[] {
 	return [...extractMentionHandles(text)];
@@ -13,8 +15,8 @@ export function extractTags(text: string): string[] {
 		.filter((_, i) => i % 2 === 0)
 		.join(" ");
 	const seen = new Set<string>();
-	for (const match of cleaned.matchAll(TAG_RE)) {
-		const tag = match[2]?.toLowerCase();
+	for (const match of cleaned.matchAll(TAG_TOKEN_RE)) {
+		const tag = match[1]?.toLowerCase();
 		if (tag) seen.add(tag);
 	}
 	return [...seen];

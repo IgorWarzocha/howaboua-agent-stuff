@@ -1,5 +1,9 @@
 import type { ActorKind } from "../contract.ts";
-import { splitFeedText } from "../mention-text.ts";
+import {
+	MENTION_TOKEN_RE,
+	splitFeedText,
+	TAG_TOKEN_RE,
+} from "../mention-text.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -66,25 +70,24 @@ export function initialsOf(name: string): string {
 export const MENTION_SCHEME = "#feed-mention/";
 export const TAG_SCHEME = "#feed-tag/";
 
-const TOKEN_RE = /(^|[\s([{"'])([@#])([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})/g;
+const TOKEN_RE = new RegExp(
+	`${MENTION_TOKEN_RE.source}|${TAG_TOKEN_RE.source}`,
+	"g",
+);
 
-/** Linkify bare @mentions and #tags outside code and inline Markdown links. */
+/** Linkify only tokens the server recognises, before inserting any Markdown. */
 export function linkifyFeedText(text: string): string {
-	const parts = splitFeedText(text);
-	return parts
+	return splitFeedText(text)
 		.map((part, idx) => {
 			if (idx % 2 === 1) return part;
 			return part.replace(
 				TOKEN_RE,
-				(_match, lead: string, sigil: string, raw: string) => {
-					const token = raw.replace(/[.,;:!?)]+$/, "");
-					const trailing = raw.slice(token.length);
-					if (!token) return `${lead}${sigil}${raw}`;
-					const href =
-						sigil === "@"
-							? `${MENTION_SCHEME}${encodeURIComponent(token)}`
-							: `${TAG_SCHEME}${encodeURIComponent(token.toLowerCase())}`;
-					return `${lead}[${sigil}${token}](${href})${trailing}`;
+				(match, mention: string | undefined, tag: string | undefined) => {
+					if (tag)
+						return `[${match}](${TAG_SCHEME}${encodeURIComponent(tag.toLowerCase())})`;
+					const handle = mention?.replace(/[._-]+$/, "");
+					if (!handle) return match;
+					return `[@${handle}](${MENTION_SCHEME}${encodeURIComponent(handle)})${match.slice(handle.length + 1)}`;
 				},
 			);
 		})

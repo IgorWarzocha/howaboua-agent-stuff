@@ -1,9 +1,5 @@
 import type { Provider } from "@earendil-works/pi-roam/v1";
-import type {
-	ImageProcessor,
-	EntryId,
-	Usage,
-} from "@earendil-works/pi-roam/v1/worker";
+import type { ImageProcessor, Usage } from "@earendil-works/pi-roam/v1/worker";
 export declare function prepareRequestAudioInput<T>(
 	input: readonly T[],
 	supportsAudio: boolean,
@@ -13,7 +9,16 @@ export declare function prepareLiteImages(
 	images: ImageProcessor,
 	sessionId: string | undefined,
 ): Promise<unknown>;
-export declare function beginCodexRun(sessionId: string, first: EntryId): void;
+export declare function createCodexRequestId(): string;
+type RunIdentity = {
+	turnId: string;
+	windowNumber: number;
+	contextWindowId: string;
+};
+export declare function beginCodexRun(
+	sessionId: string,
+	identity: RunIdentity | undefined,
+): void;
 export declare function holdCodexRequest(sessionId: string): boolean;
 export declare function refreshCodexCache(
 	model: Parameters<Provider["stream"]>[0],
@@ -35,6 +40,8 @@ export declare function isWebSocketSseFallbackActive(
 ): boolean;
 export type TransportDiagnostics = {
 	websocket?: boolean;
+	socketReused?: boolean;
+	continuation?: string;
 	sse?: boolean;
 	retries?: number;
 	fallback?: boolean;

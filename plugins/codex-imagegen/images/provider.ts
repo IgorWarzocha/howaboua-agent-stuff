@@ -184,7 +184,7 @@ export function imageProvider() {
 		const key = JSON.stringify([target.thing, accountId, baseUrl]);
 		const cookieStore = cookies.get(key) ?? new ChatGptCloudflareCookieStore();
 		cookies.set(key, cookieStore);
-		const headers = codexToolProviderHeaders({ token, accountId }, "unknown");
+		const headers = codexToolProviderHeaders({ token, accountId });
 		headers.set("x-codex-image-turn-id", callId);
 		copyCleanHeaders(headers, auth.auth.headers);
 		return { baseUrl, headers, cookieStore };
