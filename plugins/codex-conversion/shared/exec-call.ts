@@ -1,5 +1,6 @@
 /** Only models that call exec with JSON see this. Grammar calls send the source alone. */
-export const EXEC_CODE_DESCRIPTION = "Raw source, no Markdown fences";
+export const EXEC_CODE_DESCRIPTION =
+	'Arguments: {"code":"text(1)"}. Raw source, no Markdown fences.';
 
 const EXEC_GRAMMAR = String.raw`
 start: pragma_source | plain_source
@@ -31,9 +32,10 @@ function unparsed({ argumentsError }: ExecCall): string | undefined {
 	return start < 0 ? undefined : argumentsError?.slice(start + RECEIVED.length);
 }
 
-/** Finds the source of a call that named it `input` or sent it without JSON around it. */
+/** Keep conflicting sources and unrelated fields visible to validation. */
 function recoverSource(call: ExecCall): ExecCall | undefined {
 	const { input, ...others } = call.arguments;
+	if (Object.hasOwn(others, "code")) return undefined;
 	if (typeof input === "string")
 		return { ...call, arguments: { ...others, code: input } };
 	const sent = unparsed(call);
@@ -51,7 +53,13 @@ function fixCalls<Block extends { type: string }>(
 	const fixed = content.map((block) => {
 		const call = block as unknown as ExecCall;
 		if (call.type !== "toolCall" || call.name !== "exec") return block;
-		if (typeof call.arguments["code"] === "string") return block;
+		const { code, input } = call.arguments;
+		if (typeof code === "string") {
+			if (input !== "" || !code.trim()) return block;
+			const { input: _, ...args } = call.arguments;
+			changed = true;
+			return { ...block, arguments: args };
+		}
 		const next = fix(call);
 		if (!next) return block;
 		changed = true;
