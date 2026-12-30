@@ -948,6 +948,14 @@ export function serveVaultService(
 					);
 					const sliceIds = new Set(slice.notes.map((n) => n.id));
 					const allowedSpaces = new Set(slice.notes.map((n) => n.space));
+					// The index filters whole spaces. Reserve a slot for every unrelated
+					// note that could outrank a match in the connected slice.
+					const limit = opts.limit ?? 30;
+					let candidates = limit;
+					for (const note of snap.notes) {
+						if (allowedSpaces.has(note.space) && !sliceIds.has(note.id))
+							candidates++;
+					}
 					hits = oxideIndex
 						.search({
 							query: opts.query,
@@ -956,11 +964,11 @@ export function serveVaultService(
 							includeConnected: false,
 							tagFilter: opts.tag ?? "",
 							typeFilter: opts.noteType ?? "",
-							limit: Math.max((opts.limit ?? 30) * 2, 50),
+							limit: candidates,
 							scope: restrictedScope(allowedSpaces),
 						})
 						.filter((h) => sliceIds.has(h.note_id))
-						.slice(0, opts.limit ?? 30);
+						.slice(0, limit);
 				}
 				const scored: SearchHit[] = [];
 				for (const hit of hits) {
