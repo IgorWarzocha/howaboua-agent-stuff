@@ -50,7 +50,7 @@ import {
 import { skillsPlugin } from "./plugin.ts";
 import { runCatalog } from "./catalog/command.ts";
 import { roamSkills } from "./catalog/roam.ts";
-import { withSelectors } from "./catalog/packages.ts";
+import { onePerName, plainName } from "./catalog/packages.ts";
 import { contributeSkillTools } from "./skills/worker.ts";
 import { MAX_OUTPUT_BYTES } from "./shared/command.ts";
 import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
@@ -215,10 +215,13 @@ export default defineFacet((host, self) => {
 									: [],
 								roamSkills(context, readNativeSkills().project),
 							]);
+							const nearest = onePerName(discovered, roam);
 							names = [
 								...new Set([
-									...discovered.map((s) => s.name),
-									...withSelectors(roam).map((s) => s.selector),
+									...nearest.files.map((s) => s.name),
+									...nearest.roam.flatMap((s) =>
+										s.shadowed ? [] : [s.selector],
+									),
 								]),
 							].sort();
 						} catch {
@@ -231,12 +234,14 @@ export default defineFacet((host, self) => {
 							api.conversationId,
 							context,
 						);
-						const previous = snap?.names ? new Set(snap.names) : undefined;
+						const previous = snap?.names
+							? new Set(snap.names.map(plainName))
+							: undefined;
 						const added = previous
-							? names.filter((name) => !previous.has(name))
+							? names.filter((name) => !previous.has(plainName(name)))
 							: [];
 						if (added.length === 0) {
-							if (!previous || previous.size !== names.length) {
+							if (snap?.names?.join() !== names.join()) {
 								const conv = await open.durable.conversation(
 									api.conversationId,
 									context,
@@ -258,9 +263,11 @@ export default defineFacet((host, self) => {
 						let notice: Message | undefined;
 						await conv.commit(async (tx) => {
 							const doc = await tx.doc(CatalogDoc, api.conversationId);
-							const prev = doc.names ? new Set(doc.names) : undefined;
+							const prev = doc.names
+								? new Set(doc.names.map(plainName))
+								: undefined;
 							const newlyAdded = prev
-								? names.filter((name) => !prev.has(name))
+								? names.filter((name) => !prev.has(plainName(name)))
 								: [];
 							doc.names = names;
 							if (newlyAdded.length === 0) return;

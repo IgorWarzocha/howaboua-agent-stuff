@@ -12,7 +12,7 @@ Open **Skills** in the sidebar and choose **New skill**. Give it a name, a descr
 
 Then write the instructions on the skill's page. Add files for examples, longer reference material or scripts. The agent gets them on its machine when it reads the skill.
 
-Drag a skill to another category, or rename the whole category. **⋯** also moves a skill between Global, a project and a single chat. A skill works in its place and everything below it. When two have the same name, the nearest one wins.
+Drag a skill to another category, or rename the whole category. **⋯** also moves a skill between Global, a project and a single chat. A skill works in its place and everything below it. When two have the same name, agents see the nearest one.
 
 **Versions** on a skill's page shows every change and who made it. You can restore any of them.
 
@@ -28,6 +28,6 @@ Ask an agent to remember how something is done and it can make a skill, or impro
 
 The page also lists the skills in your projects and your home folder, from the folders Pi, Claude Code, Codex, Gemini, Cursor and OpenCode use. Agents in Roam can read those too. You edit them where they live.
 
-**Copy to Roam** makes a copy you can edit in Roam. **Copy to a repository** in a skill's **⋯** menu writes it into a project, for people who don't use Roam. The two copies don't stay in step.
+**Copy to Roam** makes a copy you can edit in Roam, and agents there use it instead of the file. **Home folder** can copy all of them at once. Skills with pictures, sound or more than 50 files stay on disk. **Copy to a repository** in a skill's **⋯** menu writes it into a project, for people who don't use Roam. The two copies don't stay in step.
 
 Roam's own **Skills** settings switch skills from projects and from your home folder on or off.

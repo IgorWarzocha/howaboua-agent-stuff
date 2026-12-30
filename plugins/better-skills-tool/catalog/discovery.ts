@@ -2,6 +2,9 @@ import { discoverCatalog, type CatalogSkill } from "../shared/discovery.ts";
 import { isValidSkillIdentifier } from "../shared/skill-validation.ts";
 import type { EnvironmentSkills } from "./environment.ts";
 
+/** `atHome`: from the home folder, so further away than anything in the project. */
+export type FileSkill = CatalogSkill & { atHome: boolean };
+
 interface DiscoveryOptions {
 	/** An extra home folder from an older setup, read first. */
 	readonly globalRoot?: string;
@@ -44,7 +47,7 @@ export async function discoverVisibleSkills(
 	options: DiscoveryOptions,
 	home: string | undefined,
 	folder = files.env.cwd,
-): Promise<CatalogSkill[]> {
+): Promise<FileSkill[]> {
 	const { includeProjectSkills, includeUserSkills } = options;
 	if (!includeProjectSkills && !includeUserSkills) return [];
 	const cwd = await files.absolute(folder);
@@ -67,7 +70,11 @@ export async function discoverVisibleSkills(
 			)
 		: [];
 	const projectRoot = options.sessionRoot?.trim();
-	return discoverCatalog(files, {
+	const homes = [
+		...(extraRoot ? [extraRoot] : []),
+		...homeRoots.map(({ root }) => root),
+	];
+	const found = await discoverCatalog(files, {
 		standaloneMarkdown: true,
 		sessionRoot: !includeProjectSkills
 			? undefined
@@ -81,4 +88,11 @@ export async function discoverVisibleSkills(
 		globalRoots: present.flat(),
 		isValidCategory: isValidSkillIdentifier,
 	});
+	return found.map((skill) => ({
+		...skill,
+		atHome: homes.some(
+			(root) =>
+				skill.path.startsWith(root + "/") || skill.path.startsWith(root + "\\"),
+		),
+	}));
 }

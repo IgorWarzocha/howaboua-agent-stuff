@@ -26,7 +26,11 @@ export async function readSkillFolder(files: EnvironmentSkills, path: string) {
 	async function visit(directory: string, prefix: string): Promise<void> {
 		for (const entry of await visibleEntries(files, directory)) {
 			const at = prefix + entry.name;
-			if (at === "SKILL.md" || entry.name === "node_modules") continue;
+			if (
+				at === "SKILL.md" ||
+				["node_modules", "__pycache__"].includes(entry.name)
+			)
+				continue;
 			const target = await files.join(directory, entry.name);
 			const kind = await files.kind(entry, target);
 			if (kind === "directory") {

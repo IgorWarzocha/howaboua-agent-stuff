@@ -107,12 +107,21 @@ export type SelectableSkill = RoamSkill & {
 	shadowed: boolean;
 };
 
-/** The nearest skill of a name has it. The others are reached with their id. */
-export function withSelectors(skills: RoamSkill[]): SelectableSkill[] {
-	return skills.map((skill) => {
-		const shadowed = skills.some(
-			(other) => other.name === skill.name && other.level > skill.level,
-		);
+/**
+ * One skill per name, the nearest: chat, project, Global, home folder. In the same place the one in Roam wins over a
+ * file. A Roam skill that lost its name is still reached with its id.
+ */
+export function onePerName<F extends { name: string; atHome: boolean }>(
+	files: readonly F[],
+	skills: readonly RoamSkill[],
+) {
+	const roam = skills.map((skill): SelectableSkill => {
+		const shadowed =
+			skills.some(
+				(other) => other.name === skill.name && other.level > skill.level,
+			) ||
+			(skill.scope === "global" &&
+				files.some(({ name, atHome }) => !atHome && name === skill.name));
 		const duplicate = skills.some(
 			(other) =>
 				other.id !== skill.id &&
@@ -123,7 +132,15 @@ export function withSelectors(skills: RoamSkill[]): SelectableSkill[] {
 			"roam:" + skill.name + (shadowed || duplicate ? "@" + skill.id : "");
 		return { ...skill, selector, shadowed };
 	});
+	const taken = new Set(
+		roam.flatMap(({ name, shadowed }) => (shadowed ? [] : [name])),
+	);
+	return { roam, files: files.filter(({ name }) => !taken.has(name)) };
 }
+
+/** The name in `roam:writing@id`. A skill that moves from a file into Roam isn't a new one. */
+export const plainName = (selector: string) =>
+	selector.replace(/^roam:/u, "").replace(/@.*$/u, "");
 
 /** A skill's file by its path, with or without `references/` and `.md`. */
 export const skillFile = ({ files }: NativeSkill, path: string) =>

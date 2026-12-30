@@ -73,12 +73,13 @@ function useSkillRows() {
 			}),
 		[rows, places, names],
 	);
-	return { list, shown };
+	// Until the last page is here, a skill that seems missing may still come.
+	return { list, shown, whole: list.kind === "ready" && !list.moreAfter };
 }
 
 export function SkillsManager() {
 	const { t } = useMessages(messages);
-	const { list, shown } = useSkillRows();
+	const { list, shown, whole } = useSkillRows();
 	const calls = useSkillCalls();
 	const action = useAction();
 	const [search, setSearch] = useState("");
@@ -198,7 +199,7 @@ export function SkillsManager() {
 					/>
 				))
 			)}
-			<DiskGroups search={search} />
+			<DiskGroups search={search} inRoam={whole ? shown : undefined} />
 			{adding === "skill" && pi && (
 				<AddThing
 					workspace={pi}

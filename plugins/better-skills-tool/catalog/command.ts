@@ -1,25 +1,26 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { formatSkillList, runSkillCommands } from "../shared/command.ts";
-import type { CatalogSkill } from "../shared/discovery.ts";
 import type { SkillFiles } from "../shared/skill-files.ts";
 import { readSkillPackage } from "../shared/skill-package.ts";
 import type { ExternalSkillEntry } from "../shared/roam-skills/providers.ts";
 import { SKILLS_USAGE, REFERENCE_USAGE } from "../shared/tool-copy.ts";
-import { type RoamSkill, withSelectors } from "./packages.ts";
+import type { FileSkill } from "./discovery.ts";
+import { onePerName, type RoamSkill } from "./packages.ts";
 import { descriptionsOf } from "./roam.ts";
 import { catalogResolver } from "./selectors.ts";
 
 export async function runCatalog(
 	command: string | undefined,
 	files: SkillFiles | undefined,
-	skills: CatalogSkill[],
-	roam: RoamSkill[],
+	fileSkills: FileSkill[],
+	roamSkills: RoamSkill[],
 	external: readonly ExternalSkillEntry[],
 	env: ExecutionEnv | undefined,
 	context: Context,
 ) {
-	const docs = withSelectors(roam);
+	const { roam: docs, files: skills } = onePerName(fileSkills, roamSkills);
+	const listed = docs.filter(({ shadowed }) => !shadowed);
 	const fileNames = new Set(skills.map((s) => s.name));
 	const providers = external.map((entry) => ({
 		...entry,
@@ -27,10 +28,10 @@ export async function runCatalog(
 	}));
 	async function list(categories: string[]) {
 		const all = !categories.length;
-		const descriptions = await descriptionsOf(docs, context);
+		const descriptions = await descriptionsOf(listed, context);
 		const sections: string[] = [];
-		const byCategory = new Map<string, typeof docs>();
-		for (const doc of docs) {
+		const byCategory = new Map<string, typeof listed>();
+		for (const doc of listed) {
 			const key = doc.category ?? "";
 			const group = byCategory.get(key) ?? [];
 			group.push(doc);
@@ -54,7 +55,7 @@ export async function runCatalog(
 		if (selected.length || (all && skills.length)) {
 			const catalog = formatSkillList(skills, selected);
 			sections.push(
-				docs.length ? "# FILES (file:<name>)\n" + catalog : catalog,
+				listed.length ? "# FILES (file:<name>)\n" + catalog : catalog,
 			);
 		}
 		for (const [category, group] of [...byCategory].sort(([a], [b]) =>

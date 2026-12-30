@@ -4,7 +4,7 @@ Agents list and read skills on demand with `howaboua__skills__settings__skills`.
 
 ## Skills in Roam
 
-A skill is a thing of kind `howaboua.skills.skill`: name, description, category, instructions, files and versions. It works in its place (Global, a project or a chat) and everything below. The nearest of two with the same name wins.
+A skill is a thing of kind `howaboua.skills.skill`: name, description, category, instructions, files and versions. It works in its place (Global, a project or a chat) and everything below. Agents see one skill per name, the nearest: chat, project, Global, then the home folder. In the same place the one in Roam wins over a file, so a project's file wins over Global and Global wins over the home folder. One that lost is still read as `roam:<skill>@<id>`.
 
 Tools:
 
@@ -29,6 +29,8 @@ Read in place, and only when Roam's **Skills** settings allow it:
 Skills an agent ships with are left out. A skill found in several folders is listed once. Folders set in an earlier version still count until **Use the standard folders** is chosen in the settings.
 
 Layout: `<skill>/SKILL.md` or `<category>/<skill>/SKILL.md`, lowercase with hyphens. The file starts with YAML frontmatter that has `name`, matching the folder, and `description`. The Skills page shows why a broken one can't be used.
+
+**Copy to Roam** makes a skill in the folder's own place: the project, or Global for the home folder. It says which files stayed behind. **Copy all to Roam** on the home folder skips skills whose files Roam can't hold.
 
 **Copy to a repository** writes `.agents/skills/<name>` and links `.claude/skills/<name>` to it. A skill that is already there is updated where it is. Files Roam doesn’t hold, such as pictures, stay.
 
