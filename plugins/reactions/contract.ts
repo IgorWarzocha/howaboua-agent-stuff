@@ -96,16 +96,16 @@ export const ReactionsSettingsKind = reactionsPlugin.thing("settings", {
 	seed: { name: "Reactions", input: {} },
 });
 
+export const ReactionDefinition = obj({
+	id: str(),
+	icon: str(),
+	label: str(),
+	shortcut: opt(str()),
+	startTurn: opt(bool()),
+});
+
 const View = obj({
-	reactions: arr(
-		obj({
-			id: str(),
-			icon: str(),
-			label: str(),
-			shortcut: opt(str()),
-			startTurn: opt(bool()),
-		}),
-	),
+	reactions: arr(ReactionDefinition),
 	replies: arr(
 		obj({ replyId: str(), timestamp: num(), reaction: nullable(str()) }),
 	),

@@ -38,7 +38,15 @@ export const settingsMessages = reactionsPlugin.messages(
 			inherit: "Use shared shortcut",
 			shared: "Shared shortcut",
 			personalReset: "Reset my picker and shortcuts",
-			noChat: "Open a chat with reactions to edit its picker.",
+			mine: "My reactions",
+			create: "Start with the four defaults",
+			copy: "Use this picker across chats",
+			follow: "Use each chat’s reactions",
+			forgetTitle: "Delete your personal list?",
+			forgetNote:
+				"Your previous picker layouts and shortcuts will apply again.",
+			personalImmediate:
+				"Available only in chats with the same immediate reaction, icon and label.",
 			off: "Off",
 			custom: "Custom shortcut",
 			disabledShortcut: "Shortcut off",

@@ -31,19 +31,44 @@ import { defaultReactions, type Reaction } from "./shared/settings.ts";
 type Settings = ThingSettingsProps<typeof ReactionsSettingsKind>;
 type Edit = { base: string; id: string | undefined };
 export function ReactionSettings({ held, readOnly }: Settings) {
-	const { t } = useMessages(settingsMessages);
 	const configure = held.can.configure;
 	const saved = useWatch(configure?.reactions);
-	const [edit, setEdit] = useState<Edit>();
-	const [reset, setReset] = useState(false);
 	if (!configure || saved === undefined) return null;
 	const list = readReactions(saved);
 	const write = (items: readonly Reaction[], ctx: Context) =>
 		configure.setReactions({ reactions: JSON.stringify(items) }, ctx);
+	return (
+		<ReactionList
+			list={list}
+			readOnly={readOnly}
+			write={write}
+			reset={(ctx) => write(defaultReactions, ctx)}
+		/>
+	);
+}
+
+export function ReactionList({
+	list,
+	readOnly,
+	write,
+	reset,
+	personal = false,
+}: {
+	list: Reaction[];
+	readOnly: boolean;
+	write: (items: Reaction[], ctx: Context) => Promise<unknown>;
+	reset: (ctx: Context) => Promise<unknown>;
+	personal?: boolean;
+}) {
+	const { t } = useMessages(settingsMessages);
+	const [edit, setEdit] = useState<Edit>();
+	const [confirm, setConfirm] = useState(false);
+	const saved = JSON.stringify(list);
 	const editor = (current: Edit, item: Reaction | undefined) => (
 		<div className={styles["editor"]}>
 			<Editor
 				key={current.id}
+				personal={personal}
 				item={item}
 				list={list}
 				stale={saved !== current.base}
@@ -54,7 +79,7 @@ export function ReactionSettings({ held, readOnly }: Settings) {
 	);
 	return (
 		<Stack gap="xxSmall">
-			<RowNote>{t(list.length ? "intro" : "empty")}</RowNote>
+			{!personal && <RowNote>{t(list.length ? "intro" : "empty")}</RowNote>}
 			<RowList>
 				{list.map((item) => (
 					<Fragment key={item.id}>
@@ -88,22 +113,22 @@ export function ReactionSettings({ held, readOnly }: Settings) {
 					))}
 			</RowList>
 			{!readOnly &&
-				JSON.stringify(list) !== JSON.stringify(defaultReactions) && (
+				(personal || saved !== JSON.stringify(defaultReactions)) && (
 					<RowList>
 						<ActionRow
-							label={t("restore")}
+							label={t(personal ? "follow" : "restore")}
 							Icon={RestartAltIcon}
-							onChoose={() => setReset(true)}
+							onChoose={() => setConfirm(true)}
 						/>
 					</RowList>
 				)}
-			{!readOnly && reset && (
+			{!readOnly && confirm && (
 				<ConfirmSheet
-					title={t("resetTitle")}
-					text={t("resetNote")}
-					act={t("restore")}
-					onClose={() => setReset(false)}
-					onConfirm={(ctx) => write(defaultReactions, ctx)}
+					title={t(personal ? "forgetTitle" : "resetTitle")}
+					text={t(personal ? "forgetNote" : "resetNote")}
+					act={t(personal ? "follow" : "restore")}
+					onClose={() => setConfirm(false)}
+					onConfirm={reset}
 				/>
 			)}
 		</Stack>
@@ -111,16 +136,18 @@ export function ReactionSettings({ held, readOnly }: Settings) {
 }
 
 function Editor({
+	personal,
 	item,
 	list,
 	stale,
 	save,
 	close,
 }: {
+	personal: boolean;
 	item: Reaction | undefined;
 	list: Reaction[];
 	stale: boolean;
-	save: (items: Reaction[], ctx: Context) => Promise<string>;
+	save: (items: Reaction[], ctx: Context) => Promise<unknown>;
 	close: () => void;
 }) {
 	const { t } = useMessages(settingsMessages);
@@ -224,7 +251,7 @@ function Editor({
 			<RowList>
 				<SwitchRow
 					label={t("startTurn")}
-					description={t("immediate")}
+					description={t(personal ? "personalImmediate" : "immediate")}
 					checked={start}
 					onChange={setStart}
 				/>

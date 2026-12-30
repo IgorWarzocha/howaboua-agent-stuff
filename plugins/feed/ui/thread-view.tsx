@@ -63,7 +63,7 @@ export function ThreadView({ postId }: { readonly postId: string }) {
 			loadedRevRef.current = liveRevision;
 			return;
 		}
-		if (liveRevision <= loadedRevRef.current) return;
+		if (liveRevision === loadedRevRef.current) return;
 		loadedRevRef.current = liveRevision;
 		void loadThread(true);
 	}, [liveRevision, loadThread]);

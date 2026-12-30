@@ -22,19 +22,65 @@ import {
 	PickerPreferences,
 	type PersonalPicker,
 } from "./picker.ts";
+import { PersonalReactions } from "./personal.ts";
 import { Shortcut, shortcutLabel } from "./shortcut.tsx";
 
-export function CataloguePreferences({
-	session,
-	catalogue,
-}: {
+import { ReactionList } from "./settings.tsx";
+import { defaultReactions } from "./shared/settings.ts";
+
+type Catalogue = {
 	session: SessionId;
 	catalogue: ReactionView["reactions"];
-}) {
+};
+
+// Only offer copies from authorized open composers.
+export function PickerPreferencesPage({ open }: { open: Catalogue[] }) {
+	const { t } = useMessages(settingsMessages);
+	const [personal, set] = usePreference(PersonalReactions);
+	const action = useAction();
+	if (personal !== null)
+		return (
+			<ReactionList
+				personal
+				list={personal}
+				readOnly={false}
+				write={set}
+				reset={(ctx) => set(null, ctx)}
+			/>
+		);
+	const catalogues = new Map(
+		open.map((source) => [JSON.stringify(source.catalogue), source]),
+	);
+	return (
+		<Stack gap="small">
+			<RowHeading>{t("mine")}</RowHeading>
+			<RowList>
+				<ActionRow
+					label={t("create")}
+					disabled={action.pending}
+					onChoose={() =>
+						void action.run((ctx) => set([...defaultReactions], ctx))
+					}
+				/>
+			</RowList>
+			{action.error && <ErrorLine text={action.error} />}
+			{[...catalogues].map(([key, source]) => (
+				<CataloguePreferences
+					key={key}
+					session={source.session}
+					catalogue={source.catalogue}
+				/>
+			))}
+		</Stack>
+	);
+}
+
+function CataloguePreferences({ session, catalogue }: Catalogue) {
 	const { t } = useMessages(settingsMessages);
 	const workspace = useWorkspace(session, ["info"]);
 	const [preferences, set] = usePreference(PickerPreferences);
-	const { saved, rows } = personalPicker(catalogue, preferences);
+	const [, setPersonal] = usePreference(PersonalReactions);
+	const { saved, rows, visible } = personalPicker(catalogue, preferences);
 	const action = useAction();
 	const [editing, edit] = useState<string>();
 	const [problem, report] = useState<string>();
@@ -49,6 +95,13 @@ export function CataloguePreferences({
 			{workspace.kind === "ready" && (
 				<RowHeading>{workspace.held.data.info.name}</RowHeading>
 			)}
+			<RowList>
+				<ActionRow
+					label={t("copy")}
+					disabled={action.pending}
+					onChoose={() => void action.run((ctx) => setPersonal(visible, ctx))}
+				/>
+			</RowList>
 			{rows.map(({ item, hidden, key, shortcut }, index) => {
 				function change(hide: boolean, binding: string | null | undefined) {
 					const conflict =

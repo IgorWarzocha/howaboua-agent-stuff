@@ -11,9 +11,11 @@ Lets people react to finished assistant replies in a conversation without necess
 
 ## Personal preferences
 
-Open a chat, then go to **Preferences → Reactions**. You can reorder reactions, hide them or change their keyboard shortcuts. Choose a shared shortcut, set your own or turn it off. Hiding a reaction also disables its shortcut. You can still remove it from a reply.
+In **Preferences → Reactions**, choose **Start with the four defaults** to make your own list, even with no chat open. Or open a chat first and choose **Use this picker across chats** to copy its visible reactions, order and shortcuts.
 
-Chats with the same reactions share your layout. If someone changes what a reaction means or whether it starts a turn, the new set starts with the shared defaults.
+You can add, edit, reorder or remove reactions. Your list follows you across projects without changing anyone else’s picker. A reaction set to **Send right away** appears only where the chat allows that same immediate icon and label. Disabling reactions in a chat also disables your personal picker there.
+
+Until you choose a personal list, you can reorder or hide reactions and change shortcuts for each set of chat reactions. **Use each chat’s reactions** deletes your personal list after confirmation and restores those layouts.
 
 ## Shared settings
 

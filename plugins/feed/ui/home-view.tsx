@@ -189,7 +189,7 @@ export function HomeView({
 			loadedRevRef.current = liveRevision;
 			return;
 		}
-		if (liveRevision <= loadedRevRef.current) return;
+		if (liveRevision === loadedRevRef.current) return;
 		loadedRevRef.current = liveRevision;
 		void syncLatest();
 	}, [initialLoaded, liveRevision, syncLatest]);

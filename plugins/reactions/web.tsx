@@ -1,18 +1,17 @@
-import { IconButton, Stack } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import {
 	preferenceSection,
 	usePreference,
 } from "@earendil-works/pi-roam/v1/web/preferences";
 import { EMOJI, EmojiReply } from "./emoji-reply.tsx";
 import { personalPicker, PickerPreferences } from "./picker.ts";
-import { CataloguePreferences } from "./preferences.tsx";
+import { PickerPreferencesPage } from "./preferences.tsx";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowUpwardIcon,
 	ChatBubbleIcon,
 	ErrorLine,
 	Menu,
-	RowNote,
 	thingPage,
 	useAction,
 	useCommandTakes,
@@ -37,6 +36,12 @@ import {
 import { messages, settingsMessages } from "./messages.ts";
 import { reactionsPlugin } from "./plugin.ts";
 import styles from "./reactions.module.css";
+import {
+	available,
+	PersonalReactions,
+	selectedDefinition,
+	selectionKey,
+} from "./personal.ts";
 import { ReactionSettings } from "./settings.tsx";
 import { registerAnswerFootItem } from "./shared/roam-answer-foot/actions.tsx";
 import { shortcutFromKey } from "./shortcut.tsx";
@@ -124,27 +129,11 @@ function publish() {
 	for (const listener of listeners) listener();
 }
 
-// Only show catalogues already supplied to an authorized, open composer.
 function ReactionPreferences() {
-	const { t } = useMessages(settingsMessages);
 	const open = useSyncExternalStore(subscribe, () => openSources);
-	const catalogues = new Map(
-		open.map((source) => [JSON.stringify(source.catalogue), source]),
-	);
-	return catalogues.size ? (
-		<Stack gap="small">
-			{[...catalogues].map(([key, source]) => (
-				<CataloguePreferences
-					key={key}
-					session={source.session}
-					catalogue={source.catalogue}
-				/>
-			))}
-		</Stack>
-	) : (
-		<RowNote>{t("noChat")}</RowNote>
-	);
+	return <PickerPreferencesPage open={open} />;
 }
+
 function subscribe(listener: () => void) {
 	listeners.add(listener);
 	return () => {
@@ -217,6 +206,7 @@ function Replies({ session, conversation }: SessionPartProps) {
 	const takes = useCommandTakes();
 	const anchor = useRef<HTMLSpanElement>(null);
 	const [preferences] = usePreference(PickerPreferences);
+	const [personal] = usePreference(PersonalReactions);
 	useEffect(() => {
 		if (!send || !view?.reactions.length) return;
 		const byKey = new Map<string, Matched | null>();
@@ -235,7 +225,10 @@ function Replies({ session, conversation }: SessionPartProps) {
 			byTime,
 			session,
 			catalogue: view.reactions,
-			reactions: personalPicker(view.reactions, preferences).visible,
+			reactions:
+				personal === null
+					? personalPicker(view.reactions, preferences).visible
+					: personal.filter((item) => available(item, view.reactions)),
 			toggle,
 			pending,
 		};
@@ -254,7 +247,7 @@ function Replies({ session, conversation }: SessionPartProps) {
 				shortcut && source.reactions.find((item) => item.shortcut === shortcut);
 			if (!item || takes(event)) return;
 			event.preventDefault();
-			if (!event.repeat) toggle(latest?.replyId, item.id);
+			if (!event.repeat) toggle(latest?.replyId, selectionKey(item));
 		}
 		if (source.reactions.some((item) => item.shortcut))
 			window.addEventListener("keydown", onKey);
@@ -263,7 +256,18 @@ function Replies({ session, conversation }: SessionPartProps) {
 			sources.delete(source);
 			publish();
 		};
-	}, [area, send, view, pending, run, session, preferences, takes, t]);
+	}, [
+		area,
+		send,
+		view,
+		pending,
+		run,
+		session,
+		preferences,
+		personal,
+		takes,
+		t,
+	]);
 	return (
 		<>
 			{!!view?.reactions.length && <span hidden ref={anchor} />}
@@ -287,9 +291,10 @@ function ReplyAction(props: AnswerFootProps) {
 
 function Picker({ source, reply }: { source: Source; reply: Reply }) {
 	const { t } = useMessages(webMessages);
-	const selected =
-		source.reactions.find((item) => item.id === reply.reaction) ??
-		source.catalogue.find((item) => item.id === reply.reaction);
+	const selected = reply.reaction
+		? (source.reactions.find((item) => selectionKey(item) === reply.reaction) ??
+			selectedDefinition(reply.reaction))
+		: undefined;
 	const choices =
 		selected && !source.reactions.includes(selected)
 			? [...source.reactions, selected]
@@ -328,7 +333,9 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 									title={name}
 									className={styles["reaction"]}
 									data-selected={item === selected}
-									onClick={() => source.toggle(reply.replyId, item.id)}
+									onClick={() =>
+										source.toggle(reply.replyId, selectionKey(item))
+									}
 								>
 									<span aria-hidden>{item.icon}</span>
 									{item.startTurn && (
