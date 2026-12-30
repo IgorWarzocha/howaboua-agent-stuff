@@ -18,21 +18,13 @@
 	min-inline-size: 0;
 }
 
-.field {
-	inline-size: 100%;
+.select {
+	max-inline-size: min(48vw, 22rem);
 	min-inline-size: 0;
-}
-
-.card {
-	padding: var(--semantic-dimension-space-padding-medium);
-	border-radius: var(--semantic-dimension-radius-medium);
-	border: 1px solid var(--semantic-color-border-secondary);
+	color: inherit;
 	background: var(--semantic-color-background-surface);
-}
-
-.actions {
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: var(--semantic-dimension-space-gap-small);
+	font: inherit;
+	border-radius: var(--semantic-dimension-radius-small);
+	border: 1px solid var(--semantic-color-border-secondary);
+	padding: var(--semantic-dimension-space-padding-small);
 }

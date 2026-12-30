@@ -1,7 +1,5 @@
 import {
 	type Context,
-	idOf,
-	type ThingListRow,
 	ThingsList,
 	until,
 	withTicks,
@@ -9,87 +7,15 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import {
-	DocumentKind,
-	type DocumentId,
-} from "@earendil-works/pi-roam/v1/markdown-documents";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 
-const PREFIX = "Skill: ";
-type Source = { id: DocumentId; title: string; from: WorkspaceId | null };
-export type DocumentReference = Source & { path: string };
-export type DocumentSkill = Source & {
-	name: string;
-	scope: "chat" | "project" | "global";
-	level: number;
-	references: DocumentReference[];
-};
-
-function titleOf(row: ThingListRow) {
-	return row.available &&
-		!row.hidden &&
-		row.letIn &&
-		row.ticks.includes("read") &&
-		row.name.startsWith(PREFIX)
-		? row.name.slice(PREFIX.length).trim()
-		: undefined;
-}
-
-function skillName(title: string) {
-	return (
-		title
-			.normalize("NFKC")
-			.toLowerCase()
-			.replace(/[^\p{L}\p{N}]+/gu, "-")
-			.replace(/^-|-$/gu, "") || "skill"
-	);
-}
-
-function packages(rows: readonly ThingListRow[], project: WorkspaceId | null) {
-	const skills: DocumentSkill[] = [];
-	const references: DocumentReference[] = [];
-	for (const row of rows) {
-		const { from } = row;
-		if (from !== null && row.level !== 0 && from !== project) continue;
-		const title = titleOf(row);
-		const id = idOf(DocumentKind, row);
-		if (!id || !title) continue;
-		const split = title.indexOf("/references/");
-		if (split < 0) {
-			const scope = !from ? "chat" : row.level === 0 ? "global" : "project";
-			skills.push({
-				id,
-				title,
-				from,
-				scope,
-				level: row.level,
-				name: skillName(title),
-				references: [],
-			});
-			continue;
-		}
-		const path = title
-			.slice(split + "/references/".length)
-			.replace(/\.md$/iu, "");
-		if (
-			path
-				.split("/")
-				.every(
-					(part) => part && !part.startsWith(".") && !/[\s;@:\\]/u.test(part),
-				)
-		)
-			references.push({ id, title, from, path });
-	}
-	for (const ref of references) {
-		const owner = ref.title.split("/references/")[0];
-		const parents = skills.filter(
-			(s) => s.from === ref.from && s.title === owner,
-		);
-		// Never silently attach a supplement to two identically titled skills.
-		if (parents.length === 1) parents[0]?.references.push(ref);
-	}
-	return skills;
-}
+import {
+	packages,
+	titleOf,
+	type DocumentSkill,
+	type DocumentReference,
+} from "./packages.ts";
 
 export function documentSkills(context: Context, includeProject = true) {
 	return chord(async (ctx) => {

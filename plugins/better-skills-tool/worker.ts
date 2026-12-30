@@ -70,6 +70,7 @@ const StatusOutput = obj({
 	sessionRoot: str(),
 	includeProjectSkills: bool(),
 	excludeUserAgentsSkills: bool(),
+	legacyDiscovery: bool(),
 	nativeSkills: obj({
 		held: bool(),
 		user: bool(),
@@ -103,6 +104,7 @@ interface ActiveConfig {
 	sessionRoot: string;
 	includeProjectSkills: boolean;
 	excludeUserAgentsSkills: boolean;
+	legacyDiscovery: boolean;
 }
 
 interface NativeSkillsState {
@@ -121,6 +123,7 @@ function effectiveDiscoveryConfig(
 		includeProjectSkills: config.includeProjectSkills && native.project,
 		includeUserSkills: native.user,
 		excludeUserAgentsSkills: config.excludeUserAgentsSkills,
+		legacyDiscovery: config.legacyDiscovery,
 	};
 }
 
@@ -140,8 +143,8 @@ export default defineFacet((host, self) => {
 	let active: ActiveConfig = { ...DEFAULT_SKILLS_CONFIG, enabled: false };
 	let readNativeSkills: () => NativeSkillsState = () => ({
 		held: false,
-		user: true,
-		project: true,
+		user: false,
+		project: false,
 	});
 	let currentHarness: OpenHarness | undefined;
 	let externalProviders: () => readonly ExternalSkillProvider[] = () => [];
@@ -284,7 +287,7 @@ export default defineFacet((host, self) => {
 				| undefined;
 			const nearest = things?.at(-1);
 			const read = nearest ? withTicks(nearest.ref, "read") : undefined;
-			if (!read) return { held: false, user: true, project: true };
+			if (!read) return { held: false, user: false, project: false };
 			return {
 				held: true,
 				user: read.user.value,
@@ -309,6 +312,7 @@ export default defineFacet((host, self) => {
 				sessionRoot: use.sessionRoot.value,
 				includeProjectSkills: use.includeProjectSkills.value,
 				excludeUserAgentsSkills: use.excludeUserAgentsSkills.value,
+				legacyDiscovery: use.legacyDiscovery.value,
 			};
 			const again = againAll(
 				againWhen([use.enabled], (v) => v),
@@ -316,6 +320,7 @@ export default defineFacet((host, self) => {
 				againWhen([use.sessionRoot], (v) => v),
 				againWhen([use.includeProjectSkills], (v) => v),
 				againWhen([use.excludeUserAgentsSkills], (v) => v),
+				againWhen([use.legacyDiscovery], (v) => v),
 			);
 			const statusTool = defineTool({
 				name: STATUS_TOOL_NAME,
@@ -335,6 +340,7 @@ export default defineFacet((host, self) => {
 						sessionRoot: use.sessionRoot.value,
 						includeProjectSkills: use.includeProjectSkills.value,
 						excludeUserAgentsSkills: use.excludeUserAgentsSkills.value,
+						legacyDiscovery: use.legacyDiscovery.value,
 						nativeSkills: { ...readNativeSkills() },
 						externalSkillCount: external.length,
 					});
@@ -363,19 +369,17 @@ export default defineFacet((host, self) => {
 					maxLines: Number.MAX_SAFE_INTEGER,
 				},
 				async execute(args, api, context) {
-					const files = api.env
-						? new EnvironmentSkills(api.env, context)
-						: undefined;
 					const native = readNativeSkills();
+					const discovery = effectiveDiscoveryConfig(snapshot, native);
+					const files =
+						api.env &&
+						(discovery.includeUserSkills || discovery.includeProjectSkills)
+							? new EnvironmentSkills(api.env, context)
+							: undefined;
 					const [external, documents, skills] = await Promise.all([
 						loadExternalSkills(api.conversationId, context),
 						documentSkills(context, native.project),
-						files
-							? discoverVisibleSkills(
-									files,
-									effectiveDiscoveryConfig(snapshot, native),
-								)
-							: [],
+						files ? discoverVisibleSkills(files, discovery) : [],
 					]);
 
 					const { output: finalOutput, skillReads } = await runCatalog(

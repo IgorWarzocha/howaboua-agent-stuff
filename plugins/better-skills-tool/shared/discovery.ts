@@ -203,6 +203,7 @@ async function projectAgentsSkillDirs(
 	files: SkillFiles,
 	cwd: string,
 	userAgentsRoot: string | undefined,
+	walkOutsideGit = false,
 ): Promise<string[]> {
 	const roots: string[] = [];
 	let dir = cwd;
@@ -214,8 +215,9 @@ async function projectAgentsSkillDirs(
 		}
 		if (await files.exists(await files.join(dir, ".git"))) return roots;
 		const parent = await files.absolute(await files.join(dir, ".."));
-		// Outside Git, do not walk above the working directory.
+		// Roam follows ancestors outside Git; terminal and existing installs stay local.
 		if (parent === dir) {
+			if (walkOutsideGit) return roots;
 			return !userAgentsRoot || relative(userAgentsRoot, localRoot) !== ""
 				? [localRoot]
 				: [];
@@ -225,6 +227,7 @@ async function projectAgentsSkillDirs(
 }
 
 interface SkillRoots {
+	walkOutsideGit?: boolean;
 	standaloneMarkdown?: boolean;
 	sessionRoot: string | undefined;
 	projectCwd: string | undefined;
@@ -265,6 +268,7 @@ export async function discoverCatalog(files: SkillFiles, options: SkillRoots) {
 			files,
 			projectCwd,
 			excludedAgentsRoot,
+			options.walkOutsideGit,
 		);
 		if (options.loadProjectSkills) {
 			const catalog = options.loadProjectSkills(projectCwd, roots);

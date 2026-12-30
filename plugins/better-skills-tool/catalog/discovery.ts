@@ -10,20 +10,26 @@ interface DiscoveryOptions {
 	readonly sessionRoot?: string;
 	/** Include trusted repo-level skills (`.pi/skills` and ancestor `.agents/skills` up to `.git`). */
 	readonly includeProjectSkills: boolean;
-	/** Include default user-level skills (`~/.config/pi/skills`, `~/.pi/agent/skills`, `~/.agents/skills`) when `globalRoot` is empty. */
-	readonly includeUserSkills?: boolean;
+	/** Native home switch; it gates custom paths too. */
+	readonly includeUserSkills: boolean;
+	readonly legacyDiscovery: boolean;
 	/** Exclude user-level `~/.agents/skills` because other coding agents share it. */
 	readonly excludeUserAgentsSkills: boolean;
 }
 
 async function resolveGlobalRoots(
 	files: EnvironmentSkills,
-	configured: string | undefined,
+	options: DiscoveryOptions,
 	home: string | undefined,
 	userAgentsRoot: string | undefined,
-	includeUserSkills: boolean,
-	excludeUserAgentsSkills: boolean,
 ): Promise<string[]> {
+	const {
+		globalRoot: configured,
+		includeUserSkills,
+		excludeUserAgentsSkills,
+		legacyDiscovery,
+	} = options;
+	if (!includeUserSkills) return [];
 	const trimmed = configured?.trim();
 	if (trimmed) {
 		const expanded = await files.configuredRoot(trimmed, home);
@@ -36,20 +42,23 @@ async function resolveGlobalRoots(
 			return [];
 		return [expanded];
 	}
-	if (!includeUserSkills || !home) return [];
+	if (!home) return [];
 	const configRoot = await files.absolute(
 		await files.join(home, ".config", "pi", "skills"),
 	);
-	const agentRoot = await files.absolute(
-		await files.join(home, ".pi", "agent", "skills"),
-	);
 	const roots: string[] = [];
 	if (
-		(await files.exists(configRoot)) &&
-		(await visibleEntries(files, configRoot)).length > 0
+		!legacyDiscovery ||
+		((await files.exists(configRoot)) &&
+			(await visibleEntries(files, configRoot)).length > 0)
 	)
 		roots.push(configRoot);
-	else if (await files.exists(agentRoot)) roots.push(agentRoot);
+	else {
+		const agentRoot = await files.absolute(
+			await files.join(home, ".pi", "agent", "skills"),
+		);
+		if (await files.exists(agentRoot)) roots.push(agentRoot);
+	}
 	if (
 		!excludeUserAgentsSkills &&
 		userAgentsRoot &&
@@ -65,6 +74,7 @@ export async function discoverVisibleSkills(
 	files: EnvironmentSkills,
 	options: DiscoveryOptions,
 ): Promise<CatalogSkill[]> {
+	if (!options.includeProjectSkills && !options.includeUserSkills) return [];
 	const home = await resolveEnvHome(files.env, files.context);
 	const cwd = await files.absolute(files.env.cwd);
 	const userAgentsRoot = home
@@ -81,19 +91,17 @@ export async function discoverVisibleSkills(
 
 	const globalRoots = await resolveGlobalRoots(
 		files,
-		options.globalRoot,
+		options,
 		home,
 		userAgentsRoot,
-		options.includeUserSkills ?? true,
-		options.excludeUserAgentsSkills,
 	);
 	return discoverCatalog(files, {
 		standaloneMarkdown: true,
 		sessionRoot,
-		projectCwd: options.includeProjectSkills ? cwd : undefined,
-		excludedAgentsRoot: options.excludeUserAgentsSkills
-			? userAgentsRoot
-			: undefined,
+		projectCwd: options.includeProjectSkills && home ? cwd : undefined,
+		walkOutsideGit: !options.legacyDiscovery,
+		// Never let a project walk reclassify the home directory as a project source.
+		excludedAgentsRoot: userAgentsRoot,
 		globalRoots: globalRoots.map((root) => ({
 			root,
 			recursive:

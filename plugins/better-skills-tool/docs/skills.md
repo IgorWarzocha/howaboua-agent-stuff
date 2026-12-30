@@ -2,25 +2,26 @@
 
 Replaces eager full-catalog skill prompts with an on-demand `skills` tool (`howaboua__skills__settings__skills`) so prompt prefixes stay small and cache-friendly, while surfacing newly added filesystem skills chronologically.
 
-## Native `pi.prompt` Alignment
+## File sources
 
-When Roam's built-in `Skills` (`pi.prompt.skills`) Thing is held in a session, its switches act as an upper-bound gate:
+Roam’s **Home folder skills** and **Project skills** switches take precedence over custom directories. Without readable Roam Skills settings, file discovery and project skill documents are off. Global and chat documents still follow their own access rules.
 
-- **Project skills**: effective project discovery is `includeProjectSkills && native.project`. Untrusted workspaces that turn off native project skills automatically block repo-level discovery.
-- **User skills**: when `native.user` is off and `globalRoot` is empty, default user directories (`~/.config/pi/skills`, `~/.pi/agent/skills`, `~/.agents/skills`) are skipped.
+Fresh settings use Roam’s standard directories. Existing installations keep saved exclusions and legacy fallbacks until reset. **Reset to Roam defaults** clears custom sources and exclusions, stops searching `~/.pi/agent/skills` and follows Roam’s ancestor search outside Git.
 
 ## Agent Tools
 
 - `howaboua__skills__settings__skills`: progressive catalog lookup (`""` to discover, `list [category...]`, `read <exact-skill-name> [skill-or-reference...]`). Also appends external skills contributed by optional providers (such as MCP servers); reading an external skill returns its provider load hint so human approval gates remain intact.
-- `howaboua__skills__settings__status`: read-only inspection of effective settings (`enabled`, `globalRoot`, `sessionRoot`, `includeProjectSkills`, `excludeUserAgentsSkills`), `nativeSkills` (`held`, `user`, `project`), and `externalSkillCount`. Available even when progressive skills are disabled.
+- `howaboua__skills__settings__status`: read-only inspection of effective settings (`enabled`, `globalRoot`, `sessionRoot`, `includeProjectSkills`, `excludeUserAgentsSkills`, `legacyDiscovery`), `nativeSkills` (`held`, `user`, `project`), and `externalSkillCount`. Available even when progressive skills are disabled.
 
 ## Skills in Roam
 
-Name a Markdown document `Skill: Pocket Notes` in a chat, its project or **This Pi**. Give the agent read access. No working folder is needed. The **Project skills** switch applies to project documents too.
+Use **Your preferences → Better Skills** to create and categorise skills. For example, `list writing` lists skills in the writing category.
 
-`list roam` shows accessible skills and where they live. `read roam:pocket-notes` prefers the chat, then the project, then This Pi. To select a different copy, use the selector ending in `@id` from the list.
+To create one directly, name a Markdown document `Skill: Pocket Notes` in a chat, its project or **Global**. Give the agent read access. No working folder is needed. The **Project skills** switch applies to project documents too.
 
-For a supplement, create `Skill: Pocket Notes/references/examples` in the same place. Match the parent title exactly. Reading the skill lists reference paths without loading their contents. Read just the examples with `read roam:pocket-notes references/examples`. Rename duplicate parent titles in the same place before adding references.
+`list roam` shows accessible skills and where they live. `read roam:pocket-notes` prefers the chat, then the project, then Global. To select a different copy, use the selector ending in `@id` from the list.
+
+For a supplement, create `Skill: Pocket Notes/references/examples` in the same place. Leave the category out of the reference name, even if the parent is called `Skill: Pocket Notes · Category: writing`. Reading the skill lists reference paths without loading their contents. Read just the examples with `read roam:pocket-notes references/examples`. Rename duplicate parent titles in the same place before adding references.
 
 Use `read file:pocket-notes` for the filesystem version. A bare name works when unique. If document names overlap, copy the selector from the list, including its `@id`. Mix sources in one read: `read roam:pocket-notes file:pocket-notes`. After a file skill, bare references take precedence over chat skills. Use `roam:` to select the chat skill or start another command with `;`.
 

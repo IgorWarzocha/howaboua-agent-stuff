@@ -5,8 +5,8 @@ import type { SkillFiles } from "../shared/skill-files.ts";
 import { readSkillPackage } from "../shared/skill-package.ts";
 import type { ExternalSkillEntry } from "../shared/roam-skills/providers.ts";
 import { SKILLS_USAGE, REFERENCE_USAGE } from "../shared/tool-copy.ts";
-import type { DocumentSkill } from "./documents.ts";
-import { catalogResolver, documentSelectors } from "./selectors.ts";
+import { documentSelectors, type DocumentSkill } from "./packages.ts";
+import { catalogResolver } from "./selectors.ts";
 
 export async function runCatalog(
 	command: string | undefined,
@@ -25,22 +25,47 @@ export async function runCatalog(
 	function list(categories: string[]) {
 		const all = !categories.length;
 		const sections: string[] = [];
-		const selected = categories.filter(
-			(c) =>
-				skills.some((s) => s.category === c) ||
-				(c !== "roam" && c !== "external"),
+		const byCategory = new Map<string, typeof docs>();
+		for (const doc of docs) {
+			const key = doc.category ?? "";
+			const group = byCategory.get(key) ?? [];
+			group.push(doc);
+			byCategory.set(key, group);
+		}
+		const fileCategories = new Set(
+			skills.flatMap((s) => (s.category ? [s.category] : [])),
 		);
+		const available = new Set([
+			...fileCategories,
+			...byCategory.keys(),
+			"roam",
+			"external",
+		]);
+		const unknown = categories.filter((c) => !available.has(c));
+		if (unknown.length)
+			throw new Error(
+				`Unknown categor${unknown.length === 1 ? "y" : "ies"}: ${unknown.join(", ")}. Available: ${[...available].filter(Boolean).sort().join(", ")}`,
+			);
+		const selected = categories.filter((c) => fileCategories.has(c));
 		if (selected.length || (all && skills.length)) {
 			const catalog = formatSkillList(skills, selected);
 			sections.push(
 				docs.length ? "# FILES (file:<name>)\n" + catalog : catalog,
 			);
 		}
-		if (docs.length && (all || categories.includes("roam"))) {
+		for (const [category, group] of [...byCategory].sort(([a], [b]) =>
+			a.localeCompare(b),
+		)) {
+			if (
+				!all &&
+				!categories.includes("roam") &&
+				!categories.includes(category)
+			)
+				continue;
 			sections.push(
 				[
-					"# ROAM",
-					...docs.map(
+					category ? "# ROAM · " + category : "# ROAM",
+					...group.map(
 						(d) =>
 							"- " +
 							d.selector +

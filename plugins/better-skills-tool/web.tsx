@@ -1,14 +1,9 @@
-// Web facet of howaboua.skills: Settings screen (no skill CRUD manager) and translations.
-
-import { Button, Field, Input, Stack } from "@earendil-works/elanor-react";
+import { Button, Stack } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	MenuBookIcon,
-	RowHeading,
-	RowList,
 	RowNote,
-	SwitchRow,
 	type ThingSettingsProps,
 	thingPage,
 	useAction,
@@ -16,16 +11,18 @@ import {
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
 import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useState } from "react";
+import { DocumentSettings, documentMessages } from "./ui/documents.tsx";
+import {
+	SourceSettings,
+	sourceMessages,
+	useNativeSkills,
+} from "./ui/sources.tsx";
+import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
+import { SkillPreferences } from "./ui/preferences.tsx";
+import { formMessages } from "./ui/documents-create.tsx";
 import { CatalogNoticeEntry, SkillsSettingsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./skills-settings.module.css";
-
-function useDraft(saved: string) {
-	const [draft, setDraft] = useState({ saved, value: saved });
-	if (draft.saved !== saved) setDraft({ saved, value: saved });
-	return [draft.value, (value: string) => setDraft({ saved, value })] as const;
-}
 
 export default defineFacet((_host, self) => {
 	entryRenderer(self, CatalogNoticeEntry, function CatalogNotice({ entry }) {
@@ -49,127 +46,56 @@ export default defineFacet((_host, self) => {
 		configuration: true,
 		settings: { component: SkillsSettings },
 	});
-	self.contribute(Translations, messages.translations);
+	preferenceSection(self, {
+		name: "better-skills",
+		title: messages.message("kindTitle"),
+		icon: MenuBookIcon,
+		component: SkillPreferences,
+	});
+	self.contribute(Translations, [
+		...messages.translations,
+		...documentMessages.translations,
+		...sourceMessages.translations,
+		...formMessages.translations,
+	]);
 });
 
-function SkillsSettings({
-	held,
-	readOnly,
-}: ThingSettingsProps<typeof SkillsSettingsKind>) {
+function SkillsSettings(props: ThingSettingsProps<typeof SkillsSettingsKind>) {
 	const { t } = useMessages(messages);
-	const readable = held.can.configure;
-	const configure = readOnly ? undefined : readable;
-	const enabled = useWatch(readable?.enabled);
-	const globalRoot = useWatch(readable?.globalRoot);
-	const repoSkillsPath = useWatch(readable?.sessionRoot);
-	const includeProjectSkills = useWatch(readable?.includeProjectSkills);
-	const excludeUserAgentsSkills = useWatch(readable?.excludeUserAgentsSkills);
+	const { held, readOnly } = props;
+	const configure = held.can.configure;
+	const enabled = useWatch(configure?.enabled);
 	const action = useAction(held);
-
-	const [globalDraft, setGlobalDraft] = useDraft(
-		globalRoot === undefined ? "" : globalRoot,
-	);
-	const [repoSkillsDraft, setRepoSkillsDraft] = useDraft(repoSkillsPath ?? "");
-	const canRenderSettings =
-		readable !== undefined &&
-		enabled !== undefined &&
-		includeProjectSkills !== undefined &&
-		excludeUserAgentsSkills !== undefined &&
-		globalRoot !== undefined &&
-		repoSkillsPath !== undefined;
-
-	if (!canRenderSettings) return null;
-
-	return (
-		<Stack className={styles["root"]} gap="medium">
-			<Stack gap="small">
-				<RowHeading>{t("settingsDiscoveryHeading")}</RowHeading>
-				<RowList>
-					<SwitchRow
-						checked={enabled}
-						description={t("enabledLine")}
-						label={t("enabled")}
-						{...(configure && {
-							onChange: (next: boolean) =>
-								void action.run((ctx) =>
-									configure.setEnabled({ enabled: next }, ctx),
-								),
-						})}
-					/>
-					<SwitchRow
-						checked={includeProjectSkills}
-						description={t("includeProjectSkillsLine")}
-						label={t("includeProjectSkills")}
-						{...(configure && {
-							onChange: (next: boolean) =>
-								void action.run((ctx) =>
-									configure.setIncludeProjectSkills({ enabled: next }, ctx),
-								),
-						})}
-					/>
-					<SwitchRow
-						checked={excludeUserAgentsSkills}
-						description={t("excludeUserAgentsSkillsLine")}
-						label={t("excludeUserAgentsSkills")}
-						{...(configure && {
-							onChange: (next: boolean) =>
-								void action.run((ctx) =>
-									configure.setExcludeUserAgentsSkills({ excluded: next }, ctx),
-								),
-						})}
-					/>
-				</RowList>
-				<RowNote>{t("nativeCatalogNote")}</RowNote>
-
-				<RowHeading>{t("settingsPathsHeading")}</RowHeading>
-				<Stack className={styles["card"]} gap="small">
-					<Field.Root className={styles["field"]}>
-						<Field.Label>{t("globalRoot")}</Field.Label>
-						<Input
-							disabled={!configure}
-							onValueChange={(value) => setGlobalDraft(value)}
-							placeholder="~/.config/pi/skills"
-							type="text"
-							value={globalDraft}
-						/>
-						<Field.Description>{t("globalRootHint")}</Field.Description>
-					</Field.Root>
-					<Field.Root className={styles["field"]}>
-						<Field.Label>{t("sessionRoot")}</Field.Label>
-						<Input
-							disabled={!configure}
-							onValueChange={(value) => setRepoSkillsDraft(value)}
-							placeholder=".pi/skills"
-							type="text"
-							value={repoSkillsDraft}
-						/>
-						<Field.Description>{t("sessionRootHint")}</Field.Description>
-					</Field.Root>
-					{configure ? (
-						<div className={styles["actions"]}>
-							<Button
-								density="compact"
-								disabled={action.pending}
-								onClick={() =>
-									void action.run((ctx) =>
-										configure.setPaths(
-											{
-												globalRoot: globalDraft,
-												sessionRoot: repoSkillsDraft,
-											},
-											ctx,
-										),
-									)
-								}
-							>
-								{t("savePaths")}
-							</Button>
-						</div>
-					) : null}
-				</Stack>
-
+	if (!configure || enabled === undefined) return null;
+	if (!enabled)
+		return (
+			<Stack className={styles["root"]} gap="small">
+				<RowNote>{t("disabled")}</RowNote>
+				{!readOnly && !props.kept && (
+					<Button
+						disabled={action.pending}
+						onClick={() =>
+							void action.run((ctx) =>
+								configure.setEnabled({ enabled: true }, ctx),
+							)
+						}
+					>
+						{t("enable")}
+					</Button>
+				)}
 				{action.error !== undefined && <ErrorLine text={action.error} />}
 			</Stack>
+		);
+	return <EnabledSettings {...props} />;
+}
+
+function EnabledSettings(props: ThingSettingsProps<typeof SkillsSettingsKind>) {
+	const { workspace } = props;
+	const native = useNativeSkills({ workspace });
+	return (
+		<Stack className={styles["root"]} gap="medium">
+			<DocumentSettings key={workspace} workspace={workspace} native={native} />
+			<SourceSettings {...props} native={native} />
 		</Stack>
 	);
 }

@@ -1,24 +1,7 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExternalSkillEntry } from "../shared/roam-skills/providers.ts";
-import {
-	type DocumentSkill,
-	type DocumentReference,
-	readDocument,
-} from "./documents.ts";
-
-export function documentSelectors(documents: DocumentSkill[]) {
-	return documents.map((doc) => {
-		const shadowed = documents.some(
-			(d) => d.name === doc.name && d.level > doc.level,
-		);
-		const duplicate = documents.some(
-			(d) => d.id !== doc.id && d.name === doc.name && d.from === doc.from,
-		);
-		const selector =
-			"roam:" + doc.name + (shadowed || duplicate ? "@" + doc.id : "");
-		return { ...doc, selector, shadowed };
-	});
-}
+import { readDocument } from "./documents.ts";
+import { documentSelectors, type DocumentReference } from "./packages.ts";
 
 type NativeSkill = ReturnType<typeof documentSelectors>[number];
 
