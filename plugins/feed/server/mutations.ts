@@ -733,6 +733,7 @@ export async function toggleFollow(
 		}
 		return { following, followersCount };
 	}, ctx);
+	env.bumpRevision();
 	if (following) {
 		await createNotification(
 			env,
@@ -772,6 +773,7 @@ export async function toggleMute(
 		});
 		return true;
 	}, ctx);
+	env.bumpRevision();
 	return { muted };
 }
 
