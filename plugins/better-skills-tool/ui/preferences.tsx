@@ -53,7 +53,7 @@ export function SkillPreferences() {
 	const children = here.held.data.children.rows;
 	const parent = above.kind === "ready" ? above.held.data.info : undefined;
 	return (
-		<Stack gap="medium">
+		<Stack align="stretch" gap="medium">
 			<RowList>
 				<ValueRow
 					label={t("place")}

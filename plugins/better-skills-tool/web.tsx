@@ -69,7 +69,7 @@ function SkillsSettings(props: ThingSettingsProps<typeof SkillsSettingsKind>) {
 	if (!configure || enabled === undefined) return null;
 	if (!enabled)
 		return (
-			<Stack className={styles["root"]} gap="small">
+			<Stack align="stretch" className={styles["root"]} gap="small">
 				<RowNote>{t("disabled")}</RowNote>
 				{!readOnly && !props.kept && (
 					<Button
@@ -93,7 +93,7 @@ function EnabledSettings(props: ThingSettingsProps<typeof SkillsSettingsKind>) {
 	const { workspace } = props;
 	const native = useNativeSkills({ workspace });
 	return (
-		<Stack className={styles["root"]} gap="medium">
+		<Stack align="stretch" className={styles["root"]} gap="medium">
 			<DocumentSettings key={workspace} workspace={workspace} native={native} />
 			<SourceSettings {...props} native={native} />
 		</Stack>

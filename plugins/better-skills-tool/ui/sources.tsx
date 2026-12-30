@@ -23,6 +23,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import type { SkillsSettingsKind } from "../contract.ts";
+import styles from "../skills-settings.module.css";
 import { skillsPlugin } from "../plugin.ts";
 
 export const sourceMessages = skillsPlugin.messages(
@@ -33,9 +34,9 @@ export const sourceMessages = skillsPlugin.messages(
 			unavailable: "You can’t view Roam Skills settings here.",
 			missing:
 				"Without Roam Skills settings, file sources and project skill documents are off.",
-			home: "Home folder skills",
-			project: "Project skills",
-			documents: "Also controls project skill documents.",
+			status: (home: string, project: string) =>
+				"Home folder: " + home + " · Project: " + project,
+			advanced: "Advanced file settings",
 			on: "On",
 			off: "Off",
 			exceptions: "Saved exceptions",
@@ -64,7 +65,6 @@ export const sourceMessages = skillsPlugin.messages(
 			homeExcluded: "Default: ~/.config/pi/skills.",
 			projectDefault:
 				"Default: .pi/skills in the working folder. A custom path doesn’t replace .agents/skills.",
-			pathsNote: "These are configured paths. Roam doesn’t check them here.",
 			resetHome: "Restore the default home directories",
 			resetProject: "Restore the default project directory",
 			saveHome: "Save the home directory",
@@ -109,24 +109,20 @@ function NativeSkills({
 				<ValueRow
 					label={t("native")}
 					Icon={SettingsIcon}
+					description={
+						hold.kind === "ready"
+							? t(
+									"status",
+									t(hold.held.data.user ? "on" : "off"),
+									t(hold.held.data.project ? "on" : "off"),
+								)
+							: undefined
+					}
 					href={links.href(
 						{ kind: "thing", workspace: row.from ?? workspace, thing },
 						{ kind: "settings" },
 					)}
 				/>
-				{hold.kind === "ready" ? (
-					<>
-						<ValueRow
-							label={t("home")}
-							value={t(hold.held.data.user ? "on" : "off")}
-						/>
-						<ValueRow
-							label={t("project")}
-							description={t("documents")}
-							value={t(hold.held.data.project ? "on" : "off")}
-						/>
-					</>
-				) : null}
 			</RowList>
 			{hold.kind === "failed" && <ErrorLine text={hold.error} />}
 			{(hold.kind === "loading" || hold.kind === "unavailable") && (
@@ -250,30 +246,34 @@ export function SourceSettings({
 			);
 	};
 	return (
-		<Stack gap="small">
+		<Stack align="stretch" gap="small">
 			<NativeSkills {...native} />
-			{exceptions && (
-				<>
-					<RowHeading>{t("exceptions")}</RowHeading>
-					<RowList>
-						{legacy && globalRoot === "" && <ValueRow label={t("fallback")} />}
-						{legacy && <ValueRow label={t("legacy")} />}
-						{excludeAgents && (
-							<ValueRow label={t("agentsExcluded")} control={reset("agents")} />
-						)}
-						{includeProject === false && (
-							<ValueRow
-								label={t("projectExcluded")}
-								control={reset("project")}
-							/>
-						)}
-					</RowList>
-				</>
-			)}
-			{globalRoot !== undefined && sessionRoot !== undefined && (
-				<>
-					<details open={!!(globalRoot || sessionRoot)}>
-						<summary>{t("paths")}</summary>
+			<details className={styles["advanced"]}>
+				<summary>{t("advanced")}</summary>
+				{exceptions && (
+					<>
+						<RowHeading>{t("exceptions")}</RowHeading>
+						{legacy && globalRoot === "" && <RowNote>{t("fallback")}</RowNote>}
+						{legacy && <RowNote>{t("legacy")}</RowNote>}
+						<RowList>
+							{excludeAgents && (
+								<ValueRow
+									label={t("agentsExcluded")}
+									control={reset("agents")}
+								/>
+							)}
+							{includeProject === false && (
+								<ValueRow
+									label={t("projectExcluded")}
+									control={reset("project")}
+								/>
+							)}
+						</RowList>
+					</>
+				)}
+				{globalRoot !== undefined && sessionRoot !== undefined && (
+					<>
+						<RowHeading>{t("paths")}</RowHeading>
 						<RowList>
 							<PathRow
 								key={thing + ":home:" + globalRoot}
@@ -306,20 +306,20 @@ export function SourceSettings({
 								save={savePath("sessionRoot")}
 							/>
 						</RowList>
-						<RowNote>{t("pathsNote")}</RowNote>
-					</details>
-					{edit && (exceptions || globalRoot || sessionRoot) && (
-						<RowList>
-							<ActionRow
-								Icon={UndoIcon}
-								label={t("reset")}
-								disabled={action.pending}
-								onChoose={() => setConfirming(true)}
-							/>
-						</RowList>
-					)}
-				</>
-			)}
+
+						{edit && (exceptions || globalRoot || sessionRoot) && (
+							<RowList>
+								<ActionRow
+									Icon={UndoIcon}
+									label={t("reset")}
+									disabled={action.pending}
+									onChoose={() => setConfirming(true)}
+								/>
+							</RowList>
+						)}
+					</>
+				)}
+			</details>
 			{confirming && edit && (
 				<ConfirmSheet
 					title={t("resetTitle")}

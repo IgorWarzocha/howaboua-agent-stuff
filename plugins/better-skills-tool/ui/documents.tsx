@@ -7,13 +7,11 @@ import {
 	type DocumentId,
 } from "@earendil-works/pi-roam/v1/markdown-documents";
 import {
-	ActionRow,
 	DraftIcon,
 	ErrorLine,
 	MenuBookIcon,
 	RowHeading,
 	RowList,
-	RowNote,
 	RowSheet,
 	SettingsIcon,
 	SubdirectoryArrowRightIcon,
@@ -84,11 +82,8 @@ export function DocumentSettings({
 	const canCreate = mayMake(here.held.data.makes, DocumentKind);
 	const places = ["chat", "project", "global"] as const;
 	return (
-		<Stack gap="small" key={workspace}>
-			<RowHeading>{t("title")}</RowHeading>
-			<RowList>
-				<CreateDocument workspace={workspace} skills={documents} />
-			</RowList>
+		<Stack align="stretch" gap="small" key={workspace}>
+			<CreateDocument workspace={workspace} skills={documents} />
 			{categories.length > 0 && (
 				<RowList>
 					<ValueRow
@@ -111,7 +106,6 @@ export function DocumentSettings({
 					/>
 				</RowList>
 			)}
-			<RowNote>{t(skills.length ? "access" : "empty")}</RowNote>
 			{places.map((scope) => {
 				const group = skills
 					.filter(
@@ -133,8 +127,8 @@ export function DocumentSettings({
 									status={
 										skill.selector
 											? skill.shadowed
-												? t("shadowed", skill.selector)
-												: skill.selector
+												? t("shadowed")
+												: ""
 											: t(projectOn === false ? "inactive" : "unknown")
 									}
 									canAdd={
@@ -171,18 +165,19 @@ function SkillRows({
 		workspace,
 		thing,
 	});
+	const subtitle = [skill.category, status].filter(Boolean).join(" · ");
 	function row(id: DocumentId, label: string) {
 		const primary = id === skill.id;
 		return (
 			<ValueRow
 				key={id}
-				label={label}
-				Icon={primary ? MenuBookIcon : SubdirectoryArrowRightIcon}
-				description={
-					primary
-						? [skill.category, status].filter(Boolean).join(" · ")
-						: undefined
+				label={
+					<span title={label} className={styles["fullText"]}>
+						{label}
+					</span>
 				}
+				Icon={primary ? MenuBookIcon : SubdirectoryArrowRightIcon}
+				description={primary && subtitle ? subtitle : undefined}
 				href={links.href(target(id), { kind: "view", view: DocumentView })}
 				more={{ label: t("actions", label), onChoose: () => select(id) }}
 			/>
@@ -196,14 +191,19 @@ function SkillRows({
 				<RowSheet
 					Icon={DraftIcon}
 					title={current.title}
-					line={status}
+					line={
+						<span className={styles["fullText"]}>
+							{skill.selector || status}
+						</span>
+					}
 					onClose={() => select(undefined)}
 				>
 					{() => (
 						<RowList>
-							<ActionRow
+							<ValueRow
 								Icon={SettingsIcon}
 								label={t("settings")}
+								description={t("access")}
 								onChoose={() =>
 									links.open(target(current.id), { kind: "settings" })
 								}

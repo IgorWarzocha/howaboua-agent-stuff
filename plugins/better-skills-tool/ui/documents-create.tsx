@@ -1,4 +1,4 @@
-import { Field, TextArea } from "@earendil-works/elanor-react";
+import { Button, Field, TextArea } from "@earendil-works/elanor-react";
 import { NAME_MAX, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	DocumentKind,
@@ -11,6 +11,8 @@ import {
 	ErrorLine,
 	InputRow,
 	PickRow,
+	RowList,
+	RowNote,
 	useAction,
 	useLinks,
 	useMakeIn,
@@ -32,35 +34,60 @@ import styles from "./documents-form.module.css";
 export { EditCategory } from "./documents-form-category.tsx";
 export { formMessages };
 
-type Creation = { workspace: WorkspaceId } & (
-	| { owner: DocumentSkill }
-	| { skills: DocumentSkill[] }
-);
+type NewReferenceProps = { workspace: WorkspaceId; owner: DocumentSkill };
+type NewSkillProps = { workspace: WorkspaceId; skills: DocumentSkill[] };
+type Creation = NewReferenceProps | NewSkillProps;
 type Options = ReturnType<typeof useDocumentScopes>;
 
 export function CreateDocument(props: Creation) {
-	if ("owner" in props)
-		return <DocumentForm key={props.owner.id} {...props} options={[]} />;
-	return <SkillForm {...props} />;
+	if ("owner" in props) return <NewReference key={props.owner.id} {...props} />;
+	return <NewSkill key={props.workspace} {...props} />;
 }
 
-function SkillForm(props: Creation) {
+function NewSkill(props: NewSkillProps) {
 	const options = useDocumentScopes(props.workspace);
-	return options.length ? (
-		<DocumentForm key={props.workspace} {...props} options={options} />
-	) : null;
-}
-
-function DocumentForm(props: Creation & { options: Options }) {
 	const [open, setOpen] = useState(false);
 	const { t } = useMessages(documentMessages);
 	const { t: form } = useMessages(formMessages);
+	if (open && options.length)
+		return (
+			<RowList>
+				<DocumentFields
+					{...props}
+					options={options}
+					cancel={() => setOpen(false)}
+				/>
+			</RowList>
+		);
+	return (
+		<RowNote
+			end={
+				options.length ? (
+					<Button
+						density="compact"
+						hierarchy="secondary"
+						iconStart={<AddIcon />}
+						onClick={() => setOpen(true)}
+					>
+						{form("newSkill")}
+					</Button>
+				) : undefined
+			}
+		>
+			{t(props.skills.length ? "title" : "empty")}
+		</RowNote>
+	);
+}
+
+function NewReference(props: NewReferenceProps) {
+	const [open, setOpen] = useState(false);
+	const { t } = useMessages(documentMessages);
 	return open ? (
-		<DocumentFields {...props} cancel={() => setOpen(false)} />
+		<DocumentFields {...props} options={[]} cancel={() => setOpen(false)} />
 	) : (
 		<ActionRow
 			Icon={AddIcon}
-			label={"owner" in props ? t("newReference") : form("newSkill")}
+			label={t("newReference")}
 			onChoose={() => setOpen(true)}
 		/>
 	);
