@@ -2,6 +2,7 @@ import { basename, extname } from "node:path";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import { chord, type ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { MAX_MEDIA_BYTES } from "../contract.ts";
+import { readKnownAudioThing } from "../shared/roam-media/audio.ts";
 import { readKnownImageThing } from "../shared/roam-media/images.ts";
 
 const EXT_MIME: Record<string, string> = {
@@ -32,7 +33,7 @@ function checkMediaSize(size: number, filePath: string): void {
 }
 
 export async function readMedia(
-	source: string | { image: string },
+	source: string | { image: string } | { audio: string },
 	env: ExecutionEnv | undefined,
 	context: Parameters<typeof chord>[1],
 ) {
@@ -41,18 +42,27 @@ export async function readMedia(
 			throw new Error("Feed media paths require an execution environment.");
 		return readLocalMedia(source, env, context);
 	}
-	const image = await chord(
-		(ctx) => readKnownImageThing(source.image, ctx),
+	const media = await chord(
+		async (ctx) =>
+			"audio" in source
+				? readKnownAudioThing(source.audio, ctx)
+				: readKnownImageThing(source.image, ctx),
 		context,
 	);
-	if (!image) throw new Error("Image Thing unavailable or unreadable.");
-	const size = Buffer.byteLength(image.data, "base64");
-	if (!size) throw new Error("Image Thing is empty.");
-	checkMediaSize(size, source.image);
+	const label = "audio" in source ? "Audio Thing" : "Image Thing";
+	if (!media) throw new Error(`${label} unavailable or unreadable.`);
+	const size = Buffer.byteLength(media.data, "base64");
+	if (!size) throw new Error(`${label} is empty.`);
+	checkMediaSize(size, label);
 	return {
-		mime: image.format === "svg" ? "image/svg+xml" : "image/" + image.format,
+		mime:
+			media.format === "wav"
+				? "audio/wav"
+				: media.format === "svg"
+					? "image/svg+xml"
+					: "image/" + media.format,
 		alt: "",
-		dataBase64: image.data,
+		dataBase64: media.data,
 	};
 }
 

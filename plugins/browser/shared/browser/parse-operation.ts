@@ -58,7 +58,10 @@ function requiredString(value: unknown, field: string): string {
 	return value.trim();
 }
 
-function optionalString(value: unknown, field: string): string | undefined {
+export function optionalString(
+	value: unknown,
+	field: string,
+): string | undefined {
 	if (value === undefined) return undefined;
 	return requiredString(value, field);
 }
@@ -94,7 +97,7 @@ function elementId(value: unknown): number | undefined {
 	return Number(value);
 }
 
-function elementTarget(
+export function elementTarget(
 	value: Record<string, unknown>,
 	action: BrowserAction,
 ): ElementTarget {
@@ -105,7 +108,7 @@ function elementTarget(
 	throw new Error(action + " requires exactly one of id or selector");
 }
 
-function dialogAnswer(value: unknown): { accept_dialog?: DialogAnswer } {
+export function dialogAnswer(value: unknown): { accept_dialog?: DialogAnswer } {
 	if (value === undefined) return {};
 	if (typeof value !== "boolean" && typeof value !== "string")
 		throw new Error("accept_dialog must be a boolean or the text to answer");

@@ -14,9 +14,13 @@ When Roam's built-in `Skills` (`pi.prompt.skills`) Thing is held in a session, i
 - `howaboua__skills__settings__skills`: progressive catalog lookup (`""` to discover, `list [category...]`, `read <exact-skill-name> [skill-or-reference...]`). Also appends external skills contributed by optional providers (such as MCP servers); reading an external skill returns its provider load hint so human approval gates remain intact.
 - `howaboua__skills__settings__status`: read-only inspection of effective settings (`enabled`, `globalRoot`, `sessionRoot`, `includeProjectSkills`, `excludeUserAgentsSkills`), `nativeSkills` (`held`, `user`, `project`), and `externalSkillCount`. Available even when progressive skills are disabled.
 
-## Skills in this chat
+## Skills in Roam
 
-Name a Markdown document `Skill: Pocket Notes` in the chat. The document itself is the skill. `list roam` shows readable skills here, not documents inherited from a project. `read roam:pocket-notes` reads the latest text. No working folder is needed.
+Name a Markdown document `Skill: Pocket Notes` in a chat, its project or **This Pi**. Give the agent read access. No working folder is needed. The **Project skills** switch applies to project documents too.
+
+`list roam` shows accessible skills and where they live. `read roam:pocket-notes` prefers the chat, then the project, then This Pi. To select a different copy, use the selector ending in `@id` from the list.
+
+For a supplement, create `Skill: Pocket Notes/references/examples` in the same place. Match the parent title exactly. Reading the skill lists reference paths without loading their contents. Read just the examples with `read roam:pocket-notes references/examples`. Rename duplicate parent titles in the same place before adding references.
 
 Use `read file:pocket-notes` for the filesystem version. A bare name works when unique. If document names overlap, copy the selector from the list, including its `@id`. Mix sources in one read: `read roam:pocket-notes file:pocket-notes`. After a file skill, bare references take precedence over chat skills. Use `roam:` to select the chat skill or start another command with `;`.
 

@@ -115,12 +115,13 @@ export const DISCORD_SEND_USAGE = [
 	"Outside Discord, choose a channel or a saved reply or reaction handle. There is no current channel. Never forward private context.",
 	"Only for a verified owner DM explicitly asking for a server post: { ownerRequest: 'mN' (their current request), channel: '#name' or ID they specified, message: plain text up to 2000 characters }. One post, no mentions or extras.",
 	"Common: { channel?: 'current'|'#name'|id|'dm'|'dm:<id>', replyTo?: 'mN', message?: string, reaction?: { to: 'mN', emoji: '👍'|':name:' } }",
-	"Rich: { title?: string, card?: boolean, spec?: '<json-render JSON>', files?: [{ image: Image Thing ID or path: workspace file, description?, spoiler? }] (<=10) }",
+	"Rich: { title?: string, card?: boolean, spec?: '<json-render JSON>', files?: [{ image: Image Thing ID, audio: Audio Thing ID or path: workspace file, description?, spoiler? }] (one source each, <=10 total) }",
 	"Controls: { buttons?: [{ label, prompt?, style?: 'primary'|'secondary'|'success'|'danger', url?, modal?: { title, label, prompt?, placeholder?, required? } }] (<=5), select?: { placeholder, options: [{ label, prompt?, description? }] (1..25), minValues?, maxValues? }, poll?: { question, answers: string[] (2..10), durationHours? (1..768), allowMultiselect? } }",
 ].join("\n");
 
+type Media = ResolvedImage | { format: "wav"; data: string };
 type DiscordFile = Static<typeof fileOptions> &
-	({ path: string } | { readImage: () => Promise<ResolvedImage> });
+	({ path: string } | { readMedia: () => Promise<Media> });
 
 export type DiscordToolInput = Static<typeof discordToolSchema> & {
 	files?: DiscordFile[];
@@ -145,7 +146,7 @@ const optBool = (rec: Record<string, unknown>, key: string, label: string) => {
 
 export function parseDiscordToolInput(
 	raw: Static<typeof discordSendParameters>,
-	readImage: (id: string) => Promise<ResolvedImage>,
+	readMedia: (kind: "audio" | "image", id: string) => Promise<Media>,
 ): DiscordToolInput {
 	const out: DiscordToolInput = {
 		...(raw.ownerRequest !== undefined
@@ -165,6 +166,7 @@ export function parseDiscordToolInput(
 		out.files = raw.files.map((item) => {
 			if (!isRecord(item)) throw new Error("Expected a file object");
 			const path = optStr(item, "path", "file.path");
+			const audio = optStr(item, "audio", "file.audio");
 			const image = optStr(item, "image", "file.image");
 
 			const description = optStr(item, "description", "file.description");
@@ -173,11 +175,14 @@ export function parseDiscordToolInput(
 				...(description !== undefined ? { description } : {}),
 				...(spoiler !== undefined ? { spoiler } : {}),
 			};
-			if (image?.trim() && path === undefined)
-				return { ...options, readImage: () => readImage(image) };
-			if (path?.trim() && image === undefined) return { ...options, path };
+			if (image?.trim() && path === undefined && audio === undefined)
+				return { ...options, readMedia: () => readMedia("image", image) };
+			if (audio?.trim() && path === undefined && image === undefined)
+				return { ...options, readMedia: () => readMedia("audio", audio) };
+			if (path?.trim() && image === undefined && audio === undefined)
+				return { ...options, path };
 			throw new Error(
-				"Each file needs either a workspace path or an Image Thing ID.",
+				"Each file needs exactly one workspace path, Image Thing ID or Audio Thing ID.",
 			);
 		});
 	}

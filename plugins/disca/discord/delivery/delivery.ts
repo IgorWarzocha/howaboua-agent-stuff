@@ -321,12 +321,12 @@ async function prepareFiles(
 			original = basename(input.path);
 			content = await readFileAttachment(input.path, limit);
 		} else {
-			const image = await input.readImage();
-			original = `image.${image.format}`;
-			if (image.data.length > 4 * Math.ceil(limit / 3))
+			const media = await input.readMedia();
+			original = media.format === "wav" ? "audio.wav" : `image.${media.format}`;
+			if (media.data.length > 4 * Math.ceil(limit / 3))
 				throw new Error("Discord attachment exceeds the byte limit.");
-			content = Buffer.from(image.data, "base64");
-			if (!content.length) throw new Error("Image Thing is empty.");
+			content = Buffer.from(media.data, "base64");
+			if (!content.length) throw new Error("Media Thing is empty.");
 		}
 		const name = uniqueName(
 			input.spoiler ? `SPOILER_${original}` : original,

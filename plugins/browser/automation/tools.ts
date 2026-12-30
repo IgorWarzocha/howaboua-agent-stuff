@@ -1,3 +1,5 @@
+import { parseRoamRequest, type Transfer } from "./transfer-request.ts";
+import { transferMedia, type MediaDestination } from "./transfers.ts";
 import { BROWSER_COMMAND } from "../shared/tool-copy.ts";
 import {
 	agentTool,
@@ -22,7 +24,6 @@ import {
 } from "../contract.ts";
 import {
 	decodeBrowserInput,
-	parseBrowserRequest,
 	prepareBrowserInput,
 } from "../shared/browser/request.ts";
 import { isRecordValue } from "../shared/browser/parse-operation.ts";
@@ -121,7 +122,7 @@ function parseRequest(input: unknown) {
 	}
 	if (request["action"] !== "request_input") {
 		// The call that lists actions has no other field.
-		const parsed = parseBrowserRequest(
+		const parsed = parseRoamRequest(
 			Object.keys(value).length ? request : value,
 		);
 		return "discovery" in parsed
@@ -158,7 +159,8 @@ type RequestInputOp = {
 	note?: string;
 };
 async function execute(
-	op: BrowserOperation | RequestInputOp,
+	op: BrowserOperation | Transfer | RequestInputOp,
+	destination: MediaDestination,
 	tabs: Tabs,
 	client: CdpClient,
 	profile: Profile,
@@ -174,6 +176,25 @@ async function execute(
 			tabs.rememberListed(value["tabs"], profile);
 		return tabs.results.output(value);
 	};
+	if (op.action === "download" || (op.action === "upload" && "things" in op)) {
+		const { elements, dialogs } = await tabs.attach(
+			client,
+			op.ref_id,
+			signal,
+			"working",
+			op.action === "upload",
+		);
+		return output(
+			await transferMedia(
+				op,
+				client.connection,
+				elements,
+				dialogs,
+				destination,
+				signal,
+			),
+		);
+	}
 	if (op.action === "request_input") {
 		const info = tabs.requestInput(op.ref_id);
 		const request = await raiseInput(op.ref_id, info, op.note);
@@ -250,6 +271,7 @@ async function execute(
 }
 
 export function browserTools(
+	media: Omit<MediaDestination, "context">,
 	session: SessionId,
 	resolve: (api: ToolExecutionApi, machine: MachineId) => Tabs,
 	available: () => { machine: MachineId; name: string }[],
@@ -291,6 +313,10 @@ export function browserTools(
 						...usage,
 						actions: {
 							...usage.actions,
+							upload:
+								"ref_id id|selector files:[absolute browser-machine paths] or origin (e.g. https://example.com) + things:[PNG, JPEG, WebP, GIF, WAV or Markdown Thing IDs] (16 MiB total; things top frame, single action only)",
+							download:
+								"ref_id absolute url; same-origin HTTP(S) or blob, no redirects → Image or PCM WAV Audio Thing (16 MiB); as:document for untrusted plain text or Markdown (2 MiB, no HTML tags even in examples). Single action only",
 							status:
 								"host?; passive readiness check for permitted machines (never launches Chromium)",
 							tabs: "query? offset? owned_only?→session tabs; query searches all titles and URLs in the profile's browser",
@@ -351,7 +377,7 @@ export function browserTools(
 					return value;
 				};
 				const response = await executeBrowserBatch<
-					BrowserOperation | RequestInputOp,
+					BrowserOperation | Transfer | RequestInputOp,
 					Awaited<ReturnType<typeof execute>>
 				>(
 					request.operations,
@@ -371,7 +397,15 @@ export function browserTools(
 							profile,
 							ref,
 							(client, signal) =>
-								execute(op, tabs, client, profile, signal, raiseInput),
+								execute(
+									op,
+									{ ...media, context },
+									tabs,
+									client,
+									profile,
+									signal,
+									raiseInput,
+								),
 							abortSignal,
 						);
 					},

@@ -24,7 +24,11 @@ type ReferenceSelection = ReferenceEntry & {
 	readonly kind: "reference";
 	readonly skill: CatalogSkill;
 };
-type HostSelection = { kind: "host"; load: () => Promise<string> };
+type HostSelection = {
+	kind: "host";
+	packagePart?: "skill" | "reference";
+	load: () => Promise<string>;
+};
 type ReadSelection =
 	| { readonly kind: "skill"; readonly skill: CatalogSkill }
 	| ReferenceSelection;
@@ -245,6 +249,10 @@ async function resolveAdditionalSelection(
 
 type Selection = ReadSelection | HostSelection;
 
+function packagePart(selection: Selection) {
+	return selection.kind === "host" ? selection.packagePart : selection.kind;
+}
+
 function deduplicateSelections(selections: Selection[]): Selection[] {
 	const seen = new Set<string>();
 	return selections.filter((selection) => {
@@ -271,6 +279,7 @@ export async function readSkillPackage(
 	for (const token of [name, ...selectors]) {
 		const target = resolveHost?.(token, !!selectedSkill) ?? token;
 		if (typeof target !== "string") {
+			if (target.packagePart) selectedSkill = undefined;
 			requested.push(target);
 			continue;
 		}
@@ -293,6 +302,7 @@ export async function readSkillPackage(
 			// Bare host names yield to package references, including ambiguous ones.
 			const fallback = resolveHost?.(token, false);
 			if (fallback && typeof fallback !== "string") {
+				if (fallback.packagePart) selectedSkill = undefined;
 				requested.push(fallback);
 				continue;
 			}
@@ -304,12 +314,14 @@ export async function readSkillPackage(
 		if (!selectedSkill || selection.kind === "skill")
 			selectedSkill = selection.skill;
 	}
+	const [primary, ...additional] = requested;
+	const referencesOnly =
+		primary &&
+		packagePart(primary) === "skill" &&
+		additional.length > 0 &&
+		additional.every((s) => packagePart(s) === "reference");
 	const selections = deduplicateSelections(
-		requested[0]?.kind === "skill" &&
-			requested.length > 1 &&
-			requested.slice(1).every((s) => s.kind === "reference")
-			? requested.slice(1)
-			: requested,
+		referencesOnly ? additional : requested,
 	);
 	return formatSelections(selections, files, cache);
 }

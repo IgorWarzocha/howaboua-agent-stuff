@@ -366,13 +366,14 @@ export default defineFacet((host, self) => {
 					const files = api.env
 						? new EnvironmentSkills(api.env, context)
 						: undefined;
+					const native = readNativeSkills();
 					const [external, documents, skills] = await Promise.all([
 						loadExternalSkills(api.conversationId, context),
-						documentSkills(context),
+						documentSkills(context, native.project),
 						files
 							? discoverVisibleSkills(
 									files,
-									effectiveDiscoveryConfig(snapshot, readNativeSkills()),
+									effectiveDiscoveryConfig(snapshot, native),
 								)
 							: [],
 					]);

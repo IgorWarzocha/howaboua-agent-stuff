@@ -3,20 +3,16 @@ import {
 	type Context,
 	editor,
 	type IdOf,
-	isChordError,
-	type KindName,
 	method,
 	obj,
 	oneOf,
 	plugin,
 	str,
-	type ThingId,
-	ThingPlace,
-	ThingsList,
 	viewer,
-	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { getThingWith } from "@earendil-works/pi-roam/v1/worker/harness";
+
+import { isMissingOrUnserved, resolveThingKind } from "./access.ts";
 
 type ResolvedImageFormat = "png" | "jpeg" | "webp" | "gif" | "svg";
 
@@ -45,7 +41,7 @@ const ImagegenImageData = obj({
 });
 
 /** Verbatim wire contract matching `howaboua.imagegen.image` v1. */
-const ImagegenImageKindRef = imagegenPlugin.thing("image", {
+export const ImagegenImageKindRef = imagegenPlugin.thing("image", {
 	version: 1,
 	make: { atLeast: editor },
 	state: {},
@@ -67,7 +63,7 @@ const GrokImageData = obj({
 });
 
 /** Verbatim wire contract matching `howaboua.grok-tools.image` v1. */
-const GrokImageKindRef = grokPlugin.thing("image", {
+export const GrokImageKindRef = grokPlugin.thing("image", {
 	version: 1,
 	make: { atLeast: editor, for: "agents" },
 	input: GrokImageData,
@@ -82,77 +78,6 @@ const GrokImageKindRef = grokPlugin.thing("image", {
 	},
 });
 
-const THING_ID_SHAPE = /^[a-zA-Z0-9_-]{6,128}$/;
-
-function isMissingOrUnserved(error: unknown): boolean {
-	if (!isChordError(error)) return false;
-	if (
-		error.code === "gone" ||
-		error.code === "invalid" ||
-		(error.code === "unavailable" &&
-			error.message.includes("is not served here"))
-	)
-		return true;
-	if (error.code !== "forbidden") return false;
-	const details = error.details;
-	if (!details || typeof details !== "object" || !("message" in details))
-		return false;
-	const message = (
-		details as { message?: { namespace?: string; key?: string } }
-	).message;
-	return (
-		message?.namespace === "pi.things" &&
-		(message.key === "notReachable" || message.key === "notGiven")
-	);
-}
-
-async function kindInWorkspace(
-	workspace: WorkspaceId,
-	from: "" | "here",
-	id: string,
-	ctx: Parameters<typeof getThingWith>[3],
-): Promise<string | undefined> {
-	const listed = await ctx.get(ThingsList, {
-		workspace,
-		kind: "" as KindName,
-		from,
-	});
-	const watch = await listed.list.watch(ctx);
-	try {
-		return watch.value.rows.find((row) => row.thing === id)?.kind;
-	} finally {
-		await watch.stop();
-	}
-}
-
-/**
- * Discovers a Thing's kind via core `pi.things` (`ThingsList` / `ThingPlace`) before opening any
- * optional plugin contract, avoiding Chord's 60s `unbound_long` wait when a sibling plugin is absent.
- */
-async function resolveThingKind(
-	id: string,
-	ctx: Parameters<typeof getThingWith>[3],
-): Promise<string | undefined> {
-	const principal = ctx.principal;
-	if (principal?.kind !== "worker") return undefined;
-	const session = principal.session as unknown as WorkspaceId;
-	try {
-		const local = await kindInWorkspace(session, "", id, ctx);
-		if (local) return local;
-	} catch (error) {
-		if (!isMissingOrUnserved(error)) throw error;
-	}
-	try {
-		const place = await ctx.get(ThingPlace, { thing: id as ThingId });
-		const owner = place.workspace.value;
-		if (!owner || owner === session) return undefined;
-		return await kindInWorkspace(owner, "here", id, ctx);
-	} catch (error) {
-		if (!isMissingOrUnserved(error)) throw error;
-		return undefined;
-	}
-}
-
 /**
  * Reads a known image Thing (`howaboua.imagegen.image` or `howaboua.grok-tools.image`) directly
  * through Roam's native `getThingWith(..., "read", ctx)` — works standalone even when neither
@@ -162,9 +87,9 @@ async function resolveThingKind(
 export async function readKnownImageThing(
 	id: string,
 	ctx: Parameters<typeof getThingWith>[3],
+	knownKind?: string,
 ): Promise<ResolvedImage | undefined> {
-	if (!THING_ID_SHAPE.test(id)) return undefined;
-	const kind = await resolveThingKind(id, ctx);
+	const kind = knownKind ?? (await resolveThingKind(id, ctx));
 	if (kind === ImagegenImageKindRef.name) {
 		try {
 			const ref = await getThingWith(

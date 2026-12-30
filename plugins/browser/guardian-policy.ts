@@ -1,9 +1,9 @@
+import { parseRoamRequest } from "./automation/transfer-request.ts";
 import { agentTool } from "@earendil-works/pi-roam/v1";
 import { BrowserSettingsKind, type Profile } from "./contract.ts";
 import { isRecordValue } from "./shared/browser/parse-operation.ts";
 import {
 	decodeBrowserInput,
-	parseBrowserRequest,
 	prepareBrowserInput,
 } from "./shared/browser/request.ts";
 import type {
@@ -34,6 +34,11 @@ export const BROWSER_ACTION_CATALOG: readonly ActionPreset[] = [
 	{
 		action: "browser.evaluate",
 		label: "Browser: evaluate script / CDP",
+		targetPlaceholder: "example.com",
+	},
+	{
+		action: "browser.download",
+		label: "Browser: save media",
 		targetPlaceholder: "example.com",
 	},
 	{
@@ -148,7 +153,7 @@ function classifyBrowserCall(
 			return [];
 		}
 
-		const parsed = parseBrowserRequest(request);
+		const parsed = parseRoamRequest(request);
 		if ("discovery" in parsed) return [];
 
 		const results: SemanticAction[] = [];
@@ -165,7 +170,11 @@ function classifyBrowserCall(
 				"ref_id" in op && typeof op.ref_id === "string" ? op.ref_id : "";
 			const tab = refId ? safeLookup(lookup, refId, parsed.host) : undefined;
 			const opUrl =
-				"url" in op && typeof op.url === "string" ? op.url : undefined;
+				"origin" in op
+					? op.origin
+					: "url" in op && typeof op.url === "string"
+						? op.url
+						: undefined;
 			const target = opUrl
 				? hostOf(opUrl)
 				: tab?.url
@@ -193,11 +202,17 @@ function classifyBrowserCall(
 					target,
 					summary: `Browser: run CDP ${op.method} on ${target}`,
 				});
+			} else if (op.action === "download") {
+				push({
+					action: "browser.download",
+					target,
+					summary: "Browser: save media from " + target,
+				});
 			} else if (op.action === "upload") {
 				push({
 					action: "browser.upload",
 					target,
-					summary: `Browser: upload ${summarizeFiles(op.files)} to ${target}`,
+					summary: `Browser: upload ${"things" in op ? op.things.length + " media Thing(s)" : summarizeFiles(op.files)} to ${target}`,
 				});
 			} else if (
 				(op.action === "open" || op.action === "navigate") &&

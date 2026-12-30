@@ -108,7 +108,7 @@ export default defineFacet((host) => {
 				),
 			};
 		});
-		thingHarness(object, BrowserSettingsKind, (things) => {
+		thingHarness(object, BrowserSettingsKind, (things, { here }) => {
 			const nearest = things.at(-1);
 			const use = nearest ? withTicks(nearest.ref, "use") : undefined;
 			if (!use) {
@@ -136,6 +136,7 @@ export default defineFacet((host) => {
 				description:
 					"Your own Chromium on a permitted machine. " + BROWSER_SAFETY,
 				tools: browserTools(
+					{ here, images: runtime.value.images },
 					runtime.value.session,
 					(api, id) =>
 						routing.tabs(

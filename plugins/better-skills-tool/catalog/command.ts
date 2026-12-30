@@ -5,21 +5,8 @@ import type { SkillFiles } from "../shared/skill-files.ts";
 import { readSkillPackage } from "../shared/skill-package.ts";
 import type { ExternalSkillEntry } from "../shared/roam-skills/providers.ts";
 import { SKILLS_USAGE, REFERENCE_USAGE } from "../shared/tool-copy.ts";
-import { type DocumentSkill, readDocument } from "./documents.ts";
-
-function documentsWithSelectors(documents: DocumentSkill[]) {
-	const seen = new Set<string>(),
-		duplicates = new Set<string>();
-	for (const { name } of documents) {
-		if (seen.has(name)) duplicates.add(name);
-		seen.add(name);
-	}
-	return documents.map((doc) => ({
-		...doc,
-		selector:
-			"roam:" + doc.name + (duplicates.has(doc.name) ? "@" + doc.id : ""),
-	}));
-}
+import type { DocumentSkill } from "./documents.ts";
+import { catalogResolver, documentSelectors } from "./selectors.ts";
 
 export async function runCatalog(
 	command: string | undefined,
@@ -29,55 +16,12 @@ export async function runCatalog(
 	external: readonly ExternalSkillEntry[],
 	context: Context,
 ) {
-	const docs = documentsWithSelectors(documents);
+	const docs = documentSelectors(documents);
 	const fileNames = new Set(skills.map((s) => s.name));
 	const providers = external.map((entry) => ({
 		...entry,
 		selector: entry.source + ":" + entry.name,
 	}));
-	function resolve(token: string, scoped: boolean) {
-		if (scoped && !token.includes(":") && !fileNames.has(token)) return token;
-		if (token.startsWith("file:")) return token.slice(5);
-		const matches = token.startsWith("roam:")
-			? docs.filter(
-					(d) =>
-						token === "roam:" + d.name ||
-						token === "roam:" + d.name + "@" + d.id,
-				)
-			: [...docs, ...providers].filter(
-					(s) => s.selector === token || s.name === token,
-				);
-		const options = matches.map((s) => s.selector);
-		if (fileNames.has(token)) options.unshift("file:" + token);
-		if (options.length > 1)
-			throw new Error("Choose a source: " + options.join(", "));
-		const match = matches[0];
-		if (!match) {
-			if (token.startsWith("roam:"))
-				throw new Error("Roam skill unavailable. List skills again.");
-			return token;
-		}
-		return {
-			kind: "host" as const,
-			async load() {
-				context.abortSignal?.throwIfAborted();
-				if ("loadHint" in match)
-					return (
-						"External skill " +
-						match.selector +
-						" must be loaded through its provider so approval gates are preserved:\n" +
-						match.loadHint
-					);
-				return (
-					"--- " +
-					match.selector +
-					" ---\n" +
-					(await readDocument(match, context))
-				);
-			},
-		};
-	}
-
 	function list(categories: string[]) {
 		const all = !categories.length;
 		const sections: string[] = [];
@@ -97,7 +41,13 @@ export async function runCatalog(
 				[
 					"# ROAM",
 					...docs.map(
-						(d) => "- " + d.selector + ": " + d.title.replace(/\s+/gu, " "),
+						(d) =>
+							"- " +
+							d.selector +
+							" (" +
+							d.scope +
+							"): " +
+							d.title.replace(/\s+/gu, " "),
 					),
 				].join("\n"),
 			);
@@ -145,7 +95,7 @@ export async function runCatalog(
 			request.name,
 			request.selectors,
 			files,
-			resolve,
+			catalogResolver(docs, providers, fileNames, context),
 		);
 	});
 }

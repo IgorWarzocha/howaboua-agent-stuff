@@ -147,16 +147,21 @@ function validateCard(
 async function resolveMedia(
 	mediaPaths: readonly string[] = [],
 	imageIds: readonly string[] = [],
+	audioIds: readonly string[] = [],
 	env: ExecutionEnv | undefined,
 	context: Parameters<typeof chord>[1],
 ): Promise<MediaRef[] | undefined> {
-	const count = mediaPaths.length + imageIds.length;
+	const count = mediaPaths.length + imageIds.length + audioIds.length;
 	if (!count) return undefined;
 	if (count > MAX_MEDIA_PER_POST)
 		throw new Error(
-			`Feed allows up to ${MAX_MEDIA_PER_POST} attachments across media_paths and image_ids.`,
+			`Feed allows up to ${MAX_MEDIA_PER_POST} attachments across media_paths, image_ids and audio_ids.`,
 		);
-	const sources = [...mediaPaths, ...imageIds.map((image) => ({ image }))];
+	const sources = [
+		...mediaPaths,
+		...imageIds.map((image) => ({ image })),
+		...audioIds.map((audio) => ({ audio })),
+	];
 	const refs: MediaRef[] = [];
 	for (const source of sources) {
 		const loaded = await readMedia(source, env, context);
@@ -195,6 +200,7 @@ const FeedParameters = obj({
 	option_ids: opt(arr(str({ min: 1, max: 64 }), { max: 10 })),
 	media_paths: opt(arr(str({ min: 1 }), { max: MAX_MEDIA_PER_POST })),
 	image_ids: opt(arr(str({ min: 1, max: 128 }), { max: MAX_MEDIA_PER_POST })),
+	audio_ids: opt(arr(str({ min: 1, max: 128 }), { max: MAX_MEDIA_PER_POST })),
 	poll: opt(PollSpec),
 	card: opt(CardAttachment),
 	links: opt(arr(LinkAttachment, { max: 6 })),
@@ -443,6 +449,7 @@ export function buildFeedTool(
 					const media = await resolveMedia(
 						args.media_paths,
 						args.image_ids,
+						args.audio_ids,
 						api.env,
 						context,
 					);
@@ -512,6 +519,7 @@ export function buildFeedTool(
 					const media = await resolveMedia(
 						args.media_paths,
 						args.image_ids,
+						args.audio_ids,
 						api.env,
 						context,
 					);

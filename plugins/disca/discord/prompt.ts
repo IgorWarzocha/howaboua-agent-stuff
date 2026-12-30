@@ -269,7 +269,7 @@ export function discordInstructions(files: boolean, workspaceAssets: boolean) {
 		'New reactions come in one message from "Reactions", saying who and with what. That’s how a joke landed. Take it in without commenting on each one. A sticker reads [Sticker: name] and its picture comes with it.',
 		"The server’s own emoji read :name:. Write :name: in a post or react with it to use one. emoji_drawer lists them. When you work out what one means here, jot it down on your Emoji page if it’s listed under Your Roam Pages.",
 		"When a side topic takes over the room, or somebody wants to go deep on something, open a thread for it with create_thread on the message that began it, and say so in the room. A quick answer needs none.",
-		"Use discord_send for reactions, rich posts, or deliberate DMs. Attach Image Things directly with files:[{image:id}]. For environment work, share the outcome with the room. Keep credentials, private conversations, local paths and sensitive diagnostics backstage.",
+		"Use discord_send for reactions, rich posts, or deliberate DMs. Attach Things directly: files:[{image:id},{audio:id}]. For environment work, share the outcome with the room. Keep credentials, private conversations, local paths and sensitive diagnostics backstage.",
 	].join(" ");
 }
 

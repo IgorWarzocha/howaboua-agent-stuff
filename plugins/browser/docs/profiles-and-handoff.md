@@ -28,3 +28,9 @@ When a page needs sign-in, 2FA, CAPTCHA, or manual confirmation:
 2. Explain briefly in chat what needs doing and end your turn.
 
 Roam delivers the request to the user's Inbox (works on desktop and phone) and highlights the tab in the Browser side pane. When the user clicks **Done** in Inbox or hands the tab back in the Browser pane, your turn resumes automatically.
+
+## Transfer Roam Things
+
+For a file input on the main page, use `upload` with the tab’s `ref_id`, the input’s `id` or `selector`, the expected `origin` and `things: [id]`. Images, WAV clips and Markdown documents share a 16 MiB limit. Uploads use neutral filenames.
+
+To save a supported link in the session, use `download` with `ref_id` and the absolute `url`. The link must have the page’s origin. Redirects aren’t followed. Images and PCM WAV clips can be up to 16 MiB. For plain text or Markdown, add `as: "document"` (UTF-8, 2 MiB, no HTML tags). The result includes the new Thing ID. Clicking a link does not import it automatically.
