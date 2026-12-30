@@ -1,12 +1,13 @@
-import { PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
+import { PI_WORKSPACE, type PersonId } from "@earendil-works/pi-roam/v1";
 import {
 	RowList,
 	ValueRow,
 	useLinks,
 	useMe,
+	useComponent,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, type ReactNode } from "react";
+import { createElement, useMemo, type ReactNode } from "react";
 import { Activity } from "./activity.tsx";
 import { Comparisons, LanguageCards } from "./comparisons.tsx";
 import { ProjectTable, RecentSessions } from "./history.tsx";
@@ -22,6 +23,7 @@ import {
 	type Ranking,
 } from "./figures.ts";
 import type { Snapshot } from "./profile.ts";
+import { PersonPicture } from "./shared/roam-person-picture/picture.ts";
 import s from "./profile.module.css";
 
 function CollectionOff() {
@@ -48,7 +50,7 @@ type Props = {
 	project: string;
 	updating: boolean;
 	onPick: (id: string) => void;
-	sharedName?: string;
+	publisher?: { name: string; person: PersonId };
 	share?: ReactNode;
 };
 
@@ -57,11 +59,13 @@ function Identity({
 	project,
 	onPick,
 	updating,
-	sharedName,
+	publisher,
 	share,
 }: Props) {
 	const me = useMe();
-	const name = sharedName ?? (me?.kind === "person" ? me.name : "");
+	const Picture = useComponent(PersonPicture);
+	const owner = publisher ?? (me?.kind === "person" ? me : undefined);
+	const name = owner?.name ?? "";
 	const initials = name
 		.trim()
 		.split(/\s+/)
@@ -72,7 +76,9 @@ function Identity({
 	return (
 		<header className={s["identity"]}>
 			<div className={s["avatar"]} aria-hidden>
-				{initials}
+				{owner && Picture
+					? createElement(Picture, { person: owner.person, fallback: initials })
+					: initials}
 			</div>
 			<div className={s["name"]}>
 				<h1 title={name}>{name}</h1>

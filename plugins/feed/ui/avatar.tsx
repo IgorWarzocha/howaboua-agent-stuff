@@ -3,10 +3,12 @@ import {
 	GroupIcon,
 	SmartToyIcon,
 	useRegistry,
+	useComponent,
 } from "@earendil-works/pi-roam/v1/web";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import type { Actor } from "../contract.ts";
 import { FeedActorFace } from "../registries.ts";
+import { PersonPicture } from "../shared/roam-person-picture/picture.ts";
 import { initialsOf } from "./format.ts";
 import styles from "./feed.module.css";
 
@@ -28,11 +30,15 @@ export function ActorAvatar({
 	size = 40,
 	showBusy = false,
 }: {
-	readonly actor: Pick<Actor, "id" | "kind" | "name" | "face" | "busy">;
+	readonly actor: Pick<
+		Actor,
+		"id" | "kind" | "name" | "face" | "busy" | "person"
+	>;
 	readonly size?: number;
 	readonly showBusy?: boolean;
 }) {
 	const providers = useRegistry(FeedActorFace);
+	const Picture = useComponent(PersonPicture);
 	const external =
 		(actor.kind === "bot" || actor.kind === "guest") &&
 		providers &&
@@ -40,15 +46,13 @@ export function ActorAvatar({
 			? providers.find((p) => p.kind === actor.kind)
 			: undefined;
 
-	const rendered = external
-		? (external.render({
-				actorId: actor.id,
-				face: actor.face,
-				name: actor.name,
-				size,
-				...(actor.busy !== undefined ? { busy: actor.busy } : {}),
-			}) as ReactNode)
-		: null;
+	const rendered = external?.render({
+		actorId: actor.id,
+		face: actor.face,
+		name: actor.name,
+		size,
+		...(actor.busy !== undefined ? { busy: actor.busy } : {}),
+	}) as ReactNode;
 
 	const isImageUrl =
 		!rendered &&
@@ -57,6 +61,13 @@ export function ActorAvatar({
 			actor.face.startsWith("https://") ||
 			actor.face.startsWith("http://"));
 
+	const fallback =
+		rendered ??
+		(isImageUrl ? (
+			<img alt="" className={styles["avatarImg"]} src={actor.face} />
+		) : (
+			fallbackGlyph(actor.kind, actor.name)
+		));
 	return (
 		<span
 			className={styles["avatar"]}
@@ -67,12 +78,9 @@ export function ActorAvatar({
 				fontSize: Math.max(11, Math.round(size * 0.36)),
 			}}
 		>
-			{rendered ??
-				(isImageUrl ? (
-					<img alt="" className={styles["avatarImg"]} src={actor.face} />
-				) : (
-					fallbackGlyph(actor.kind, actor.name)
-				))}
+			{actor.kind === "person" && actor.person && Picture
+				? createElement(Picture, { person: actor.person, fallback })
+				: fallback}
 			{showBusy && actor.busy ? (
 				<span aria-hidden className={styles["avatarBusyDot"]} />
 			) : null}

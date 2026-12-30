@@ -1,0 +1,16 @@
+.controls {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.preview {
+	inline-size: 36px;
+	block-size: 36px;
+}
+.photo {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: 50%;
+	object-fit: cover;
+}

@@ -1,4 +1,8 @@
-import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type {
+	PersonId,
+	ThingId,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import {
 	ConfirmSheet,
 	ErrorLine,
@@ -91,6 +95,7 @@ export function SharedScreen({
 	const { overlap, error, pending } = useAction(held);
 	const [result, setResult] = useState<{
 		name: string;
+		person: PersonId;
 		data: Snapshot;
 		grant: typeof read;
 		project: string;
@@ -125,7 +130,7 @@ export function SharedScreen({
 				<Dashboard
 					key={project}
 					data={result.data}
-					sharedName={result.name}
+					publisher={result}
 					updating={pending}
 					project={project}
 					onPick={onPick}

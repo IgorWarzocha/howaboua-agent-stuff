@@ -108,6 +108,13 @@ export function serveSharing(
 		{ admit: admitOwner },
 	);
 	thingServer(host, SharedProfileKind, {
+		accepts: {
+			1: {
+				methods: {
+					readProfile: { result: ({ name, data }) => ({ name, data }) },
+				},
+			},
+		},
 		implement: ({ thing, workspace, self }) => {
 			const things = self.get(Things, {});
 			const people = self.get(People, {});
@@ -127,7 +134,7 @@ export function serveSharing(
 					);
 					await index.publisher({ thing }, ctx);
 					if (!data.schedule.enabled) throw forbidden("Profile not available");
-					return { name: owner.name, data };
+					return { name: owner.name, person, data };
 				},
 			};
 		},

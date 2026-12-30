@@ -2,6 +2,7 @@ import {
 	admin,
 	bool,
 	nullable,
+	PersonId,
 	method,
 	obj,
 	Server,
@@ -24,7 +25,7 @@ export const sharingMessages = profilePlugin.messages({
 		title: "Shared profile",
 	},
 });
-export const SharedProfileKind = profilePlugin.thing("shared", {
+const SharedProfileV1 = profilePlugin.thing("shared", {
 	version: 1,
 	placeAtLeast: admin,
 	methods: {
@@ -42,6 +43,12 @@ export const SharedProfileKind = profilePlugin.thing("shared", {
 		},
 	},
 });
+export const SharedProfileKind = SharedProfileV1.evolve((e) =>
+	e.result(
+		"readProfile",
+		obj({ name: str(), person: PersonId, data: Snapshot }),
+	),
+);
 export const ShareProfile = profilePlugin.remote("share", {
 	version: 1,
 	params: {},

@@ -5,5 +5,5 @@
 	"title": "Roam UI Tweaks",
 	"description": "Right-click for actions in chats and panes, and go back from full-screen apps.",
 	"icon": "layers",
-	"requires": ["pi.chrome", "pi.things"]
+	"requires": ["pi.chrome", "pi.things", "pi.preferences"]
 }

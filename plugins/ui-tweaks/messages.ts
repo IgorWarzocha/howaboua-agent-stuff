@@ -2,6 +2,12 @@ import { tweaks } from "./contract.ts";
 
 export const messages = tweaks.messages({
 	en: {
+		picture: "Profile picture",
+		pictureAdd: "Add profile picture",
+		pictureChange: "Change profile picture",
+		pictureRemove: "Remove profile picture",
+		pictureInvalid: "Couldn’t read that picture. Try a JPEG or PNG.",
+		pictureAudience: "Visible to people on this Pi.",
 		pluginSettings: "Howaboua",
 		back: "Back",
 		actions: "Actions",
