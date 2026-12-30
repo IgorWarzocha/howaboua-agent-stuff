@@ -66,12 +66,12 @@ function phrasesOf(title: string) {
 	return results;
 }
 
-// Generated names are ordinary Roam document names. A slash in the
-// subtitle or skill name is not the start of a new source document.
-function generatedTopic(path: string) {
-	if (/(?:^|\/)dream:\s*\d{4}-\d\d-\d\d(?:\s*·|$)/iu.test(path))
+// Only documents have folder paths. A slash in a widget name or
+// a dream subtitle does not start a new item.
+function generatedTopic(path: string, doc: boolean) {
+	if (/^dream:\s*\S/iu.test(path) || (doc && /\/dream:\s*\S/iu.test(path)))
 		return "Dreams";
-	if (/(?:^|\/)skill:\s*\S/iu.test(path)) return "Skills";
+	if (doc && /(?:^|\/)skill:\s*\S/iu.test(path)) return "Skills";
 	return "";
 }
 
@@ -95,8 +95,7 @@ function describe(item: Item, meta: DecodedNoteMeta): Evidence {
 	const parts = doc ? path.split("/") : [path];
 	const name = parts.pop()!.trim();
 	const fields = meta.properties;
-	const explicit =
-		clean(fields["topic"], true) || (doc ? generatedTopic(path) : "");
+	const explicit = clean(fields["topic"], true) || generatedTopic(path, doc);
 	const empty = {
 		id: item.id,
 		place: item.space,
