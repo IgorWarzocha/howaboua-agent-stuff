@@ -6,20 +6,24 @@ import { comparePostOrder } from "../server/parse.ts";
 import { useFeed, useFeedRevision } from "./context.tsx";
 
 type Row = { id: string; createdAt: number };
-type Page<T> = { items: readonly T[]; nextCursor: string | null };
-export type ReadPage<T> = (
+type Page<T, Meta> = {
+	meta?: Meta;
+	items: readonly T[];
+	nextCursor: string | null;
+};
+export type ReadPage<T, Meta = undefined> = (
 	args: { before?: string; limit: number },
 	ctx: Context,
-) => Promise<Page<T>>;
+) => Promise<Page<T, Meta>>;
 
 // Re-read the loaded range: a cached suffix could contain expired
 // notifications or posts the viewer can no longer read.
-async function refreshWindow<T extends Row>(
-	read: ReadPage<T>,
+async function refreshWindow<T extends Row, Meta>(
+	read: ReadPage<T, Meta>,
 	ctx: Context,
-	previous: Page<T> | undefined,
+	previous: Page<T, Meta> | undefined,
 	current: () => boolean,
-): Promise<Page<T> | undefined> {
+): Promise<Page<T, Meta> | undefined> {
 	const through = previous?.items.at(-1);
 	if (!previous || !through) return read({ limit: DEFAULT_PAGE_LIMIT }, ctx);
 
@@ -29,11 +33,9 @@ async function refreshWindow<T extends Row>(
 		Math.max(DEFAULT_PAGE_LIMIT, previous.items.length),
 	);
 	let before: string | null = null;
+	let page: Page<T, Meta>;
 	do {
-		const page: Page<T> = await read(
-			before ? { before, limit } : { limit },
-			ctx,
-		);
+		page = await read(before ? { before, limit } : { limit }, ctx);
 		if (!current()) return;
 		// Even if the boundary row vanished, its cursor still separates the ranges.
 		const end = page.items.findIndex(
@@ -45,6 +47,7 @@ async function refreshWindow<T extends Row>(
 			items.length + end >= DEFAULT_PAGE_LIMIT
 		) {
 			return {
+				...page,
 				items: [...items, ...page.items.slice(0, end)],
 				nextCursor: previous.nextCursor,
 			};
@@ -56,18 +59,18 @@ async function refreshWindow<T extends Row>(
 		items.length &&
 		comparePostOrder(items[items.length - 1]!, through) < 0
 	);
-	return { items, nextCursor: before };
+	return { ...page, items };
 }
 
-export function useLivePages<T extends Row>(
-	read: ReadPage<T>,
+export function useLivePages<T extends Row, Meta = undefined>(
+	read: ReadPage<T, Meta>,
 	refreshVersion?: number,
 ) {
 	const { apiHeld } = useFeed();
 	const revision = useFeedRevision();
 	const { overlap, pending, error } = useAction(apiHeld);
-	const [page, setPage] = useState<Page<T>>();
-	const loaded = useRef<Page<T> | undefined>(undefined);
+	const [page, setPage] = useState<Page<T, Meta>>();
+	const loaded = useRef<Page<T, Meta> | undefined>(undefined);
 	const generation = useRef(0);
 	const extending = useRef(false);
 
@@ -87,8 +90,8 @@ export function useLivePages<T extends Row>(
 					ctx,
 				);
 				return {
+					...next,
 					items: [...base.items, ...next.items],
-					nextCursor: next.nextCursor,
 				};
 			});
 			if (!current()) return;

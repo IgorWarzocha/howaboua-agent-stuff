@@ -6,10 +6,11 @@ import {
 	useAction,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Actor, ActorKind, Post } from "../contract.ts";
 import { ActorAvatar } from "./avatar.tsx";
-import { useFeed, useFeedRevision } from "./context.tsx";
+import { useFeed } from "./context.tsx";
+import { type ReadPage, useLivePages } from "./use-live-pages.ts";
 import { actorKindLabel, formatCount } from "./format.ts";
 import { webMessages } from "./messages.ts";
 import { EmbeddedNavActions } from "./nav.tsx";
@@ -19,7 +20,6 @@ import { messages } from "../messages.ts";
 
 type DirectoryFilter = "all" | "bot" | "guest" | "person" | "session";
 
-const EMPTY_POSTS: readonly Post[] = [];
 const EMPTY_ACTORS: readonly Actor[] = [];
 
 function ActorRow({ actor }: { readonly actor: Actor }) {
@@ -84,54 +84,91 @@ function ActorRow({ actor }: { readonly actor: Actor }) {
 	);
 }
 
+function SearchResults({
+	query,
+	signal,
+}: {
+	query: string;
+	signal: AbortSignal;
+}) {
+	const { t } = useMessages(webMessages);
+	const { api } = useFeed();
+	const read = useCallback<ReadPage<Post, readonly Actor[]>>(
+		async (args, ctx) => {
+			const { posts, actors, nextCursor } = await api.search(
+				{ query, ...args },
+				withAbortSignal(signal, ctx),
+			);
+			return { items: posts, meta: actors, nextCursor };
+		},
+		[api, query, signal],
+	);
+	const { page, pending, error, loadMore } = useLivePages(read);
+	const actors = page?.meta ?? EMPTY_ACTORS;
+	return (
+		<div>
+			{error ? (
+				<div className={styles["stateBox"]}>
+					<ErrorLine text={error} />
+				</div>
+			) : null}
+			{!error && !actors.length && !page?.items.length ? (
+				<div className={styles["stateBox"]}>
+					{page ? t("noResults") : t("loading")}
+				</div>
+			) : null}
+			{actors.length ? (
+				<section className={styles["sectionBlock"]}>
+					{actors.map((actor) => (
+						<ActorRow actor={actor} key={actor.id} />
+					))}
+				</section>
+			) : null}
+			{page?.items.map((post) => (
+				<PostCard key={post.id} post={post} />
+			))}
+			{page?.nextCursor ? (
+				<div className={styles["loadMoreBox"]}>
+					<Button
+						disabled={pending}
+						hierarchy="secondary"
+						onClick={() => void loadMore()}
+					>
+						{t("loadMore")}
+					</Button>
+				</div>
+			) : null}
+		</div>
+	);
+}
+
 export function ExploreView() {
 	const { t } = useMessages(webMessages);
 	const { t: coreT } = useMessages(messages);
-	const { api, apiHeld, directory, openTag, searchQuery, setSearchQuery } =
-		useFeed();
-	const { overlap: runSearch, error: searchError } = useAction(apiHeld);
-	const revision = useFeedRevision();
-
+	const { directory, openTag, searchQuery, setSearchQuery } = useFeed();
 	const [filter, setFilter] = useState<DirectoryFilter>("all");
-	const [result, setResult] = useState<{
-		readonly query: string;
-		readonly posts: Post[];
-		readonly actors: Actor[];
-	} | null>(null);
-
+	const [search, setSearch] = useState<{
+		query: string;
+		signal: AbortSignal;
+	}>();
 	const trimmed = searchQuery.trim();
-	const searchPosts = result?.query === trimmed ? result.posts : EMPTY_POSTS;
-	const searchActors = result?.query === trimmed ? result.actors : EMPTY_ACTORS;
-	const searching = trimmed.length > 0 && result?.query !== trimmed;
-
 	useEffect(() => {
 		if (!trimmed) return;
 		const controller = new AbortController();
 		const timer = window.setTimeout(() => {
-			void runSearch(async (ctx) => {
-				const res = await api.search(
-					{ query: trimmed, limit: 30 },
-					withAbortSignal(controller.signal, ctx),
-				);
-				if (controller.signal.aborted) return;
-				setResult({
-					query: trimmed,
-					posts: res.posts,
-					actors: res.actors,
-				});
-			});
+			setSearch({ query: trimmed, signal: controller.signal });
 		}, 200);
 		return () => {
 			window.clearTimeout(timer);
 			controller.abort();
 		};
-	}, [api, runSearch, trimmed, revision]);
+	}, [trimmed]);
 
 	const filteredActors = useMemo(() => {
-		const list = trimmed ? searchActors : directory.actors;
+		const list = directory.actors;
 		if (filter === "all") return list;
 		return list.filter((actor) => actor.kind === (filter as ActorKind));
-	}, [directory.actors, filter, searchActors, trimmed]);
+	}, [directory.actors, filter]);
 
 	return (
 		<div className={styles["view"]}>
@@ -183,33 +220,12 @@ export function ExploreView() {
 				) : null}
 			</header>
 
-			{searchError ? (
-				<div className={styles["stateBox"]}>
-					<ErrorLine text={searchError} />
-				</div>
-			) : null}
-
 			{trimmed ? (
-				<div>
-					{searching ? (
-						<div className={styles["stateBox"]}>{t("loading")}</div>
-					) : searchActors.length === 0 && searchPosts.length === 0 ? (
-						<div className={styles["stateBox"]}>{t("noResults")}</div>
-					) : (
-						<>
-							{searchActors.length > 0 ? (
-								<section className={styles["sectionBlock"]}>
-									{searchActors.map((actor) => (
-										<ActorRow actor={actor} key={actor.id} />
-									))}
-								</section>
-							) : null}
-							{searchPosts.map((post) => (
-								<PostCard key={post.id} post={post} />
-							))}
-						</>
-					)}
-				</div>
+				search?.query === trimmed && !search.signal.aborted ? (
+					<SearchResults key={trimmed} query={trimmed} signal={search.signal} />
+				) : (
+					<div className={styles["stateBox"]}>{t("loading")}</div>
+				)
 			) : (
 				<div>
 					{directory.trending.length > 0 && filter === "all" ? (
