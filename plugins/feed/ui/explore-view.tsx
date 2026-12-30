@@ -22,23 +22,17 @@ type DirectoryFilter = "all" | "bot" | "guest" | "person" | "session";
 const EMPTY_POSTS: readonly Post[] = [];
 const EMPTY_ACTORS: readonly Actor[] = [];
 
-function ActorRow({
-	actor,
-	onFollowed,
-}: {
-	readonly actor: Actor;
-	readonly onFollowed: (actorId: string, following: boolean) => void;
-}) {
+function ActorRow({ actor }: { readonly actor: Actor }) {
 	const { t: coreT } = useMessages(messages);
-	const { api, apiHeld, meActorId, openProfile } = useFeed();
+	const { api, apiHeld, directory, meActorId, openProfile } = useFeed();
 	const followAction = useAction(apiHeld);
 	const [override, setOverride] = useState<{
-		readonly id: string;
+		readonly base: Actor;
 		readonly value: boolean;
 	} | null>(null);
 
 	const following =
-		override?.id === actor.id ? override.value : Boolean(actor.following);
+		override?.base === actor ? override.value : Boolean(actor.following);
 
 	const kindLabel = actorKindLabel(actor.kind);
 	const isSelf = meActorId === actor.id;
@@ -48,8 +42,8 @@ function ActorRow({
 			api.toggleFollow({ actorId: actor.id }, ctx),
 		);
 		if (res.kind === "done") {
-			setOverride({ id: actor.id, value: res.value.following });
-			onFollowed(actor.id, res.value.following);
+			setOverride({ base: actor, value: res.value.following });
+			directory.reload();
 		}
 	};
 
@@ -206,11 +200,7 @@ export function ExploreView() {
 							{searchActors.length > 0 ? (
 								<section className={styles["sectionBlock"]}>
 									{searchActors.map((actor) => (
-										<ActorRow
-											actor={actor}
-											key={actor.id}
-											onFollowed={() => directory.reload()}
-										/>
+										<ActorRow actor={actor} key={actor.id} />
 									))}
 								</section>
 							) : null}
@@ -248,11 +238,7 @@ export function ExploreView() {
 							<div className={styles["stateBox"]}>{coreT("empty")}</div>
 						) : (
 							filteredActors.map((actor) => (
-								<ActorRow
-									actor={actor}
-									key={actor.id}
-									onFollowed={() => directory.reload()}
-								/>
+								<ActorRow actor={actor} key={actor.id} />
 							))
 						)}
 					</section>
