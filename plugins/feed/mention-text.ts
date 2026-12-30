@@ -1,6 +1,12 @@
 // Backtick spans close only on a run of the same length.
-const CODE_LINK_OR_URL_RE =
-	/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|~~~[\s\S]*?~~~|\[(?:\\.|[^[\]\\])*\]\((?:\\.|[^()\\]|\([^()]*\))*\)|(?:https?:\/\/|www\.)[^\s<>`]+/gi;
+const INLINE_RE =
+	/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|~~~[\s\S]*?~~~|\[(?:\\.|[^[\]\\])*\]\((?:\\.|[^()\\]|\([^()]*\))*\)|\[((?:\\.|[^[\]\\])*)\](?:\[((?:\\.|[^[\]\\])*)\])?|(?:https?:\/\/|www\.)[^\s<>`]+/gi;
+
+const DEFINITION_RE =
+	/^ {0,3}\[((?:\\.|[^[\]\\\r\n])+)\]:[ \t]*(?:\r?\n[ \t]*)?(?:<[^>\r\n]*>|\S+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^()\r\n]*\)))?[ \t]*$/gm;
+const referenceKey = (label: string) =>
+	label.trim().replace(/\s+/g, " ").toLowerCase();
+
 export const MENTION_TOKEN_RE =
 	/(?<=^|[^a-zA-Z0-9._-])@([a-zA-Z0-9._-]{1,32})\b/g;
 
@@ -15,14 +21,38 @@ export function trimPostText(text: string): string {
 
 // Keep protected spans at odd indices without exposing the delimiter capture.
 export function splitFeedText(text: string): string[] {
-	if (!INDENTED_RE.test(text) && !FENCE_RE.test(text)) return splitInline(text);
-	const parts: string[] = [];
+	const blocks =
+		INDENTED_RE.test(text) || FENCE_RE.test(text) ? codeBlocks(text) : [];
+	const references = new Set<string>();
+	const hasDefinitions = text.includes("]:");
+	const regions: [number, number][] = [];
 	let start = 0;
-	for (const [from, to] of codeBlocks(text)) {
-		parts.push(...splitInline(text.slice(start, from)), text.slice(from, to));
+	function collect(end: number) {
+		if (!hasDefinitions) return;
+		for (const match of text.slice(start, end).matchAll(DEFINITION_RE)) {
+			const label = referenceKey(match[1]!);
+			if (!label) continue;
+			references.add(label);
+			const from = start + match.index;
+			regions.push([from, from + match[0].length]);
+		}
+	}
+	for (const block of blocks) {
+		collect(block[0]);
+		regions.push(block);
+		start = block[1];
+	}
+	collect(text.length);
+	const parts: string[] = [];
+	start = 0;
+	for (const [from, to] of regions) {
+		parts.push(
+			...splitInline(text.slice(start, from), references),
+			text.slice(from, to),
+		);
 		start = to;
 	}
-	parts.push(...splitInline(text.slice(start)));
+	parts.push(...splitInline(text.slice(start), references));
 	return parts;
 }
 
@@ -82,10 +112,17 @@ function codeBlocks(text: string): [number, number][] {
 	return found;
 }
 
-function splitInline(text: string): string[] {
+function splitInline(text: string, references: ReadonlySet<string>): string[] {
 	const parts: string[] = [];
 	let start = 0;
-	for (const match of text.matchAll(CODE_LINK_OR_URL_RE)) {
+	const inline = new RegExp(INLINE_RE);
+	for (let match = inline.exec(text); match; match = inline.exec(text)) {
+		const label = match[3] || match[2];
+		if (label !== undefined && !references.has(referenceKey(label))) {
+			// Ordinary brackets can still contain inline code or a URL.
+			inline.lastIndex = match.index + 1;
+			continue;
+		}
 		parts.push(text.slice(start, match.index), match[0]);
 		start = match.index + match[0].length;
 	}
