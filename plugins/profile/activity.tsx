@@ -3,6 +3,10 @@ import { compact, date, dayMs, duration, integer, tokens } from "./figures.ts";
 import type { Snapshot } from "./profile.ts";
 import s from "./activity.module.css";
 
+function quantity(value: number, unit: string, plural = unit + "s") {
+	return integer(value) + " " + (value === 1 ? unit : plural);
+}
+
 const metrics = ["Tokens", "Sessions", "Rage"] as const;
 type Metric = (typeof metrics)[number];
 function calendar(days: Snapshot["days"], metric: Metric) {
@@ -34,13 +38,11 @@ function Heatmap({ data, metric }: { data: Snapshot; metric: Metric }) {
 	const [selected, show] = useState<number>();
 	const label = (index: number) => {
 		const value = series[index] ?? 0;
-		const unit =
+		const amount =
 			metric === "Rage"
-				? value === 1
-					? "rage reply"
-					: "rage replies"
-				: metric.toLowerCase().slice(0, value === 1 ? -1 : undefined);
-		return date((start + index) * dayMs) + " · " + integer(value) + " " + unit;
+				? quantity(value, "rage reply", "rage replies")
+				: quantity(value, metric === "Tokens" ? "token" : "session");
+		return date((start + index) * dayMs) + " · " + amount;
 	};
 	return (
 		<div className={s["heat"]} data-metric={metric}>
@@ -135,7 +137,7 @@ export function Activity({ data }: { data: Snapshot }) {
 					<Stat
 						label="Sessions"
 						value={integer(data.sessions)}
-						note={integer(data.days.length) + " active days"}
+						note={quantity(data.days.length, "active day")}
 					/>
 					<Stat
 						label="Active time"
@@ -145,12 +147,12 @@ export function Activity({ data }: { data: Snapshot }) {
 					<Stat
 						label="Messages"
 						value={integer(t.messages)}
-						note={integer(t.prompts) + " prompts"}
+						note={quantity(t.prompts, "prompt")}
 					/>
 					<Stat
 						label="Tool calls"
 						value={integer(t.tools)}
-						note={integer(t.errors) + " errors"}
+						note={quantity(t.errors, "error")}
 					/>
 					<Stat
 						label="Peak day"

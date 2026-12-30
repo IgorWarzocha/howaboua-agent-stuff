@@ -6,7 +6,7 @@ import {
 	useMe,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Activity } from "./activity.tsx";
 import { Comparisons, LanguageCards } from "./comparisons.tsx";
 import { ProjectTable, RecentSessions } from "./history.tsx";
@@ -48,11 +48,20 @@ type Props = {
 	project: string;
 	updating: boolean;
 	onPick: (id: string) => void;
+	sharedName?: string;
+	share?: ReactNode;
 };
 
-function Identity({ data, project, onPick, updating }: Props) {
+function Identity({
+	data,
+	project,
+	onPick,
+	updating,
+	sharedName,
+	share,
+}: Props) {
 	const me = useMe();
-	const name = me?.kind === "person" ? me.name : "";
+	const name = sharedName ?? (me?.kind === "person" ? me.name : "");
 	const initials = name
 		.trim()
 		.split(/\s+/)
@@ -85,18 +94,21 @@ function Identity({ data, project, onPick, updating }: Props) {
 						))}
 				</select>
 			</div>
-			<div className={s["sync"]}>
-				<strong>Pi profile</strong>
-				<span
-					title={data.asOf ? new Date(data.asOf).toLocaleString() : undefined}
-					data-pending={updating}
-				>
-					{updating
-						? "syncing"
-						: data.asOf
-							? "synced " + relative(data.asOf)
-							: "not synced"}
-				</span>
+			<div className={s["actions"]}>
+				{share}
+				<div className={s["sync"]}>
+					<strong>Pi profile</strong>
+					<span
+						title={data.asOf ? new Date(data.asOf).toLocaleString() : undefined}
+						data-pending={updating}
+					>
+						{updating
+							? "syncing"
+							: data.asOf
+								? "synced " + relative(data.asOf)
+								: "not synced"}
+					</span>
+				</div>
 			</div>
 		</header>
 	);

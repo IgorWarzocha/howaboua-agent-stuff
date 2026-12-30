@@ -320,3 +320,24 @@
 		font-size: 10px;
 	}
 }
+.actions {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+}
+.actions .share {
+	display: grid;
+	place-items: center;
+	color: var(--label);
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+}
+.actions .share:hover {
+	background: var(--edge);
+}
+@container (width<460px) {
+	.actions {
+		gap: 3px;
+	}
+}

@@ -20,9 +20,13 @@ import {
 	SessionId,
 	str,
 	withCancel,
+	nullable,
+	uuidv7,
+	ThingId,
 } from "@earendil-works/pi-roam/v1";
 import {
 	admitOwner,
+	thingIdFor,
 	PersonsRemoved,
 	ServerRuntime,
 	Things,
@@ -33,6 +37,8 @@ import { Profile, Schedule, Snapshot } from "./profile.ts";
 import { profilePlugin } from "./plugin.ts";
 import { clock, defaults, due } from "./schedule.ts";
 import { Progress, ProgressV1, empty } from "./totals.ts";
+import { serveSharing } from "./share-server.ts";
+import { SharedProfileKind } from "./sharing.ts";
 import { report } from "./report.ts";
 
 const Settings = profilePlugin.table("settings", {
@@ -69,11 +75,19 @@ const Sessions = evolveTable(SessionsV1, (t) =>
 		}),
 	),
 );
-const Index = profilePlugin.local("index", {
-	version: 2,
+// A new publication after disabling collection must not revive old grants.
+const Publication = profilePlugin.table("publication", {
+	version: 1,
+	columns: { id: int(), generation: str(), thing: ThingId },
+	key: ["id"],
+});
+export const Index = profilePlugin.local("index", {
+	version: 3,
 	params: {},
 	members: {
 		schedule: method(obj({ person: PersonId }), Schedule),
+		publish: method(obj({ person: PersonId, create: bool() }), nullable(str())),
+		publisher: method(obj({ thing: ThingId }), PersonId),
 		configure: method(obj({ person: PersonId, schedule: Schedule }), Schedule),
 		read: method(
 			obj({ person: PersonId, project: str(), refresh: bool() }),
@@ -87,6 +101,7 @@ const key = { id: 1 };
 function service(self: Parameters<Parameters<typeof contribute>[2]>[0]) {
 	const runtime = self.registry(ServerRuntime);
 	const things = self.get(Things, {});
+	const publication = self.table(Publication);
 	const settings = self.table(Settings),
 		sessions = self.table(Sessions);
 	let active:
@@ -193,6 +208,21 @@ function service(self: Parameters<Parameters<typeof contribute>[2]>[0]) {
 		}
 	});
 
+	// Unpublishing is committed with the settings change. A moved, archived
+	// Thing may be unreachable for cleanup, but can no longer serve data.
+	async function retire(thing: ThingId | null, ctx: Context) {
+		if (!thing) return;
+		try {
+			await things.remove({ thing }, ctx);
+		} catch {
+			if (!ctx.abortSignal?.aborted)
+				reportError(
+					"Profile",
+					new Error("Shared profile cleanup unavailable"),
+					ctx,
+				);
+		}
+	}
 	async function configFor(person: PersonId, ctx: Context) {
 		const config = await settings.get(key, ctx);
 		if (config?.schedule.enabled && config.person !== person)
@@ -200,6 +230,37 @@ function service(self: Parameters<Parameters<typeof contribute>[2]>[0]) {
 		return config;
 	}
 	return {
+		publish: async (
+			{ person, create }: { person: PersonId; create: boolean },
+			ctx: Context,
+		) => {
+			const pi = await things.pi({}, ctx);
+			return self.tx(async (tx) => {
+				const config = await tx.get(settings, key);
+				if (!config?.schedule.enabled || config.person !== person)
+					throw forbidden("Profile not available");
+				const old = await tx.get(publication, key);
+				if (old) return old.generation;
+				if (!create) return null;
+				const generation = uuidv7();
+				tx.put(publication, {
+					...key,
+					generation,
+					thing: thingIdFor(pi, SharedProfileKind, generation),
+				});
+				return generation;
+			}, ctx);
+		},
+		publisher: ({ thing }: { thing: ThingId }, ctx: Context) =>
+			self.tx(async (tx) => {
+				const config = await tx.get(settings, key);
+				if (
+					!config?.schedule.enabled ||
+					(await tx.get(publication, key))?.thing !== thing
+				)
+					throw forbidden("Profile not available");
+				return config.person;
+			}, ctx),
 		schedule: async ({ person }: { person: PersonId }, ctx: Context) =>
 			(await configFor(person, ctx))?.schedule ?? defaults,
 		configure: (
@@ -212,8 +273,13 @@ function service(self: Parameters<Parameters<typeof contribute>[2]>[0]) {
 					const old = await tx.get(settings, key);
 					if (old?.schedule.enabled && old.person !== person)
 						throw forbidden("This profile is private");
-					if (!schedule.enabled)
+					const retired = schedule.enabled
+						? undefined
+						: await tx.get(publication, key);
+					if (!schedule.enabled) {
+						tx.delete(publication, key);
 						tx.deleteWhere(sessions, (r) => eq(r.scope, 1));
+					}
 					tx.put(settings, {
 						...key,
 						person,
@@ -222,11 +288,12 @@ function service(self: Parameters<Parameters<typeof contribute>[2]>[0]) {
 						checked: schedule.enabled ? (old?.checked ?? 0) : 0,
 						revision: (old?.revision ?? 0) + 1,
 					});
-					return schedule;
+					return retired?.thing ?? null;
 				}, ctx)
-				.then((result) => {
+				.then(async (retired) => {
 					active?.cancel();
-					return result;
+					await retire(retired, ctx);
+					return schedule;
 				});
 		},
 		read: async (
@@ -295,20 +362,28 @@ function service(self: Parameters<Parameters<typeof contribute>[2]>[0]) {
 				active?.removed.add(session);
 				return null;
 			}, ctx),
-		forget: ({ persons }: { persons: readonly PersonId[] }, ctx: Context) =>
-			self.tx(async (tx) => {
+		forget: async (
+			{ persons }: { persons: readonly PersonId[] },
+			ctx: Context,
+		) => {
+			const retired = await self.tx(async (tx) => {
 				const old = await tx.get(settings, key);
-				if (old && persons.includes(old.person)) {
-					active?.cancel();
-					tx.delete(settings, key);
-					tx.deleteWhere(sessions, (r) => eq(r.scope, 1));
-				}
-				return null;
-			}, ctx),
+				if (!old || !persons.includes(old.person)) return null;
+				const current = await tx.get(publication, key);
+				active?.cancel();
+				tx.delete(settings, key);
+				tx.delete(publication, key);
+				tx.deleteWhere(sessions, (r) => eq(r.scope, 1));
+				return current?.thing ?? null;
+			}, ctx);
+			await retire(retired, ctx);
+			return null;
+		},
 	};
 }
 
 export default defineFacet((host, self) => {
+	serveSharing(host, Index);
 	host.serve(Index, (_params, object) => service(object));
 	contribute(host, profilePlugin.id("schedule"), (part) => {
 		const index = part.get(Index, {});

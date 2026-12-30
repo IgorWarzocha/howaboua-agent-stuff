@@ -13,6 +13,7 @@ import {
 	useHeld,
 	useMe,
 	useMessages,
+	thingPage,
 	workspaceView,
 } from "@earendil-works/pi-roam/v1/web";
 import {
@@ -27,13 +28,14 @@ import {
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Profile, type Snapshot } from "./profile.ts";
 import { profilePlugin } from "./plugin.ts";
+import { ShareButton, SharedScreen } from "./sharing-web.tsx";
+import { SharedProfileKind, sharingMessages as messages } from "./sharing.ts";
 import { Dashboard } from "./presentation.tsx";
 import { ScheduleSetting } from "./schedule-setting.tsx";
 import styles from "./profile.module.css";
 
 const app = profilePlugin.app("app");
 const projectView = profilePlugin.view("project");
-const messages = profilePlugin.messages({ en: { title: "Profile" } });
 const glyph: PixelGlyph = {
 	columns: 5,
 	cells: [
@@ -52,7 +54,7 @@ const glyph: PixelGlyph = {
 
 function Tile({ onTile }: HomeTileProps) {
 	const { t } = useMessages(messages);
-	const title = t("title");
+	const title = t("appTitle");
 	const me = useMe();
 	const owner = me?.kind === "person" && me.owner;
 	useLayoutEffect(() => {
@@ -65,7 +67,7 @@ function ProfileRailButton() {
 	const me = useMe();
 	const { t } = useMessages(messages);
 	if (me?.kind !== "person" || !me.owner) return null;
-	const title = t("title");
+	const title = t("appTitle");
 	return (
 		<ButtonLink
 			hierarchy="tertiary"
@@ -113,6 +115,7 @@ function Report({
 			{error && <ErrorLine text={error} />}
 			{snapshot && (
 				<Dashboard
+					share={!project && <ShareButton />}
 					data={snapshot}
 					updating={pending}
 					project={project}
@@ -152,7 +155,20 @@ function Screen({ initial = "" }: { initial?: string }) {
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	const title = messages.message("title");
+	const title = messages.message("appTitle");
+	thingPage(self, SharedProfileKind, {
+		title: messages.message("title"),
+		icon: PersonIcon,
+		views: [
+			{
+				id: profilePlugin.view("shared"),
+				title,
+				area: "main",
+				read: [] as const,
+				component: SharedScreen,
+			},
+		],
+	});
 	appView(self, {
 		id: app,
 		title,
