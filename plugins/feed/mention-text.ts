@@ -23,7 +23,10 @@ export function trimPostText(text: string): string {
 // Keep protected spans at odd indices without exposing the delimiter capture.
 export function splitFeedText(text: string): string[] {
 	const blocks =
-		INDENTED_RE.test(text) || FENCE_RE.test(text) || LIST_ITEM.test(text)
+		INDENTED_RE.test(text) ||
+		FENCE_RE.test(text) ||
+		LIST_ITEM.test(text) ||
+		QUOTE.test(text)
 			? codeBlocks(text)
 			: [];
 	const references = new Set<string>();
@@ -63,26 +66,49 @@ const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/m;
 const INDENTED_RE = /^(?: {4}| {0,3}\t)/m;
 const LIST_ITEM = /^( {0,3}(?:[-+*]|\d{1,9}[.)]))( +|$)/m;
 
-// List content starts after the marker and one to four spaces. With more
-// padding, only the first space belongs to the marker; the rest starts code.
-function listContent(line: string, columns: number[]) {
-	const expanded = line.replace(/^[ \t]+/, (prefix) => {
+const QUOTE = /^ {0,3}>[ \t]?/m;
+type Container = "quote" | number;
+
+// Measure code indentation from the content of the innermost list or quote.
+// Keep source offsets intact: only this line's classification uses the stripped text.
+function blockContent(line: string, containers: Container[], fenced: boolean) {
+	let content = line.replace(/^[ \t]+/, (prefix) => {
 		let width = 0;
 		for (const char of prefix) width += char === "\t" ? 4 - (width % 4) : 1;
 		return " ".repeat(width);
 	});
-	const indent = expanded.length - expanded.trimStart().length;
-	while (columns.length && columns.at(-1)! > indent) columns.pop();
-	let offset = columns.at(-1) ?? 0;
-	let content = expanded.slice(offset);
-	const marker = LIST_ITEM.exec(content);
-	if (marker) {
-		const padding = marker[2]!.length;
-		offset += marker[1]!.length + (padding > 4 ? 1 : padding || 1);
-		columns.push(offset);
-		content = expanded.slice(offset);
+	let depth = 0;
+	for (const container of containers) {
+		if (container === "quote") {
+			const quote = QUOTE.exec(content);
+			if (!quote) break;
+			content = content.slice(quote[0].length);
+		} else {
+			if (!content.startsWith(" ".repeat(container)) && content.trim()) break;
+			content = content.slice(container);
+		}
+		depth++;
 	}
-	return { content, startsItem: !!marker };
+	const exited = depth < containers.length;
+	containers.length = depth;
+	if (!fenced || exited) {
+		for (;;) {
+			const quote = QUOTE.exec(content);
+			if (quote) {
+				containers.push("quote");
+				content = content.slice(quote[0].length);
+				continue;
+			}
+			const marker = LIST_ITEM.exec(content);
+			if (!marker) break;
+			// Beyond four spaces only the first belongs to the marker.
+			const padding = marker[2]!.length;
+			const width = marker[1]!.length + (padding > 4 ? 1 : padding || 1);
+			containers.push(width);
+			content = content.slice(width);
+		}
+	}
+	return { content, exited, entered: containers.length > depth };
 }
 
 /**
@@ -93,30 +119,36 @@ function codeBlocks(text: string): [number, number][] {
 	const found: [number, number][] = [];
 	let fence = "";
 	let fenceStart = 0;
-	const listColumns: number[] = [];
+	const containers: Container[] = [];
 	let before: "gap" | "text" | "code" = "gap";
 	let blank = true;
 	for (const { 0: line, index } of text.matchAll(/^.*$/gm)) {
 		if (text.startsWith("\r\n", index - 1)) continue;
-		if (!line.trim()) {
+		const { content, exited, entered } = blockContent(
+			line,
+			containers,
+			!!fence,
+		);
+		if (exited && fence) {
+			found.push([fenceStart, index]);
+			fence = "";
+		}
+		if (entered || exited) before = "gap";
+		if (!content.trim()) {
 			blank = true;
 			continue;
 		}
-		const { content, startsItem } = fence
-			? { content: line, startsItem: false }
-			: listContent(line, listColumns);
-		const mark = FENCE_RE.exec(line)?.[1];
+		const mark = FENCE_RE.exec(content)?.[1];
 		if (fence) {
-			if (mark?.startsWith(fence) && !line.trim().slice(mark.length)) {
+			if (mark?.startsWith(fence) && !content.trim().slice(mark.length)) {
 				found.push([fenceStart, index + line.length]);
 				fence = "";
 			}
 			before = "gap";
 		} else if (INDENTED_RE.test(content)) {
 			const last = found.at(-1);
-			if (!startsItem && before === "code" && last)
-				last[1] = index + line.length;
-			else if (startsItem || blank || before === "gap") {
+			if (before === "code" && last) last[1] = index + line.length;
+			else if (blank || before === "gap") {
 				found.push([index, index + line.length]);
 				before = "code";
 			}
@@ -125,7 +157,7 @@ function codeBlocks(text: string): [number, number][] {
 				mark &&
 				!(
 					mark.startsWith("`") &&
-					line.trimStart().slice(mark.length).includes("`")
+					content.trimStart().slice(mark.length).includes("`")
 				)
 			) {
 				fence = mark;
