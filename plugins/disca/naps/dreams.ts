@@ -6,6 +6,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { AgentSettings, DiscaPages } from "../contract.ts";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
+import { dreamTitle } from "../dream-title.ts";
 import { NapState } from "./state.ts";
 import { DreamMind } from "../memory/home.ts";
 import { hasPages } from "../pages.ts";
@@ -130,9 +131,17 @@ export function dreamTool(
 			const page = (await api.snapshot(DreamMind, api.conversationId, context))
 				?.page;
 			if (!page) throw new Error("Only available in a dream.");
-			const document = await save(page.spell, markdown, context);
+			const document =
+				page.saved ?? (await save(page.spell, markdown, context));
 			await api.commit(async (tx) => {
-				(await tx.doc(NapState, page.main)).newDream = true;
+				const current = (await tx.doc(DreamMind, api.conversationId)).page;
+				if (!current || current.saved) return;
+				current.saved = document;
+				const state = await tx.doc(NapState, page.main);
+				(state.pendingDreams ??= []).push({
+					document,
+					title: dreamTitle(markdown) || "Untitled dream",
+				});
 			}, context);
 			return {
 				output: [{ type: "text", text: "Saved." }],

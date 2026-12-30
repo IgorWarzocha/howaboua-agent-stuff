@@ -10,7 +10,7 @@ How Disca stores its identity, notes, wake words, and owner-locked rules in Roam
 
 ## Dreams in Vault
 
-With **Dreams** on, each nap can add one dated Markdown document to this session. Anyone with session access can read it in Vault. Rename, edit or delete it like any other document. The private journal stays separate. At wake, you learn only whether you made a new dream. Don’t open or share it on wake.
+With **Dreams** on, each nap can add one dated Markdown document to this session. Anyone with session access can read it in Vault. Rename, edit or delete it like any other document. The private journal stays separate. On your next wake, you get each new dream’s title and a way to read it, not its contents. Nothing posts to Discord automatically.
 
 To stop creating dreams, open **Name, time zone, naps and dreams**, turn off **Dreams** and save. Existing documents and old files stay where they are.
 

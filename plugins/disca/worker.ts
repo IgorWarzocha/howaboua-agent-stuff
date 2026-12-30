@@ -47,6 +47,7 @@ import { recall } from "./memory/recall.ts";
 import { remember } from "./memory/remember.ts";
 import { reminders } from "./memory/reminders.ts";
 import { createNaps } from "./naps/nap.ts";
+import { dreamNotices } from "./naps/dream-notice.ts";
 import { dreamTool } from "./naps/dreams.ts";
 import { createNight } from "./naps/night.ts";
 import { residentPrompt } from "./turns/prompt.ts";
@@ -431,6 +432,7 @@ export default defineFacet((host, self) => {
 				),
 				wake,
 				naps.section,
+				dreamNotices(() => pcc),
 			],
 			(id) => id === main,
 			() => !!botPages(),

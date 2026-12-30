@@ -246,7 +246,7 @@ export function createNaps(options: {
 				hasCommsTool(tools, "notes") && !hasTool(tools, "remember")
 					? "notes"
 					: "remember";
-			return `You've just woken from a nap at ${localTime(state.wake.at, zone)} (${zone}). First read the private journal with ${notesTool}: { "action": "read", "path": "${state.wake.path}" }. Then carry on naturally from just waking as you respond to the real Discord messages. Keep the journal private.${state.wake.newDream ? " You made a new dream." : ""} Don't open or share dreams, even if older notes suggest it.`;
+			return `You've just woken from a nap at ${localTime(state.wake.at, zone)} (${zone}). First read the private journal with ${notesTool}: { "action": "read", "path": "${state.wake.path}" }. Then carry on naturally from just waking as you respond to the real Discord messages. Keep the journal private.`;
 		},
 	);
 
@@ -457,12 +457,14 @@ export function createNaps(options: {
 						head,
 					});
 					state.wake = {
-						newDream: !!state.newDream,
+						...(state.pendingDreams?.length
+							? { dreams: state.pendingDreams }
+							: {}),
 						input,
 						path: armed.path,
 						at: wake.wokeAtMs,
 					};
-					delete state.newDream;
+					delete state.pendingDreams;
 					delete state.armed;
 					delete state.journal;
 				};

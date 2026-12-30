@@ -185,21 +185,21 @@ export function PostEditor({
 		Boolean(post.poll) ||
 		Boolean(post.card) ||
 		Boolean(post.quoteOf);
-	const changed = trimmed !== post.text.trim();
+	const activeHandles = extractMentionHandles(trimmed);
+	const mentionedActorIds = [
+		...new Set(
+			pickedMentions
+				.filter((item) => activeHandles.has(item.handle))
+				.map((item) => item.actorId),
+		),
+	];
+	const changed = trimmed !== post.text.trim() || mentionedActorIds.length > 0;
 	const canSave =
 		!saveAction.pending && changed && (trimmed.length > 0 || hasAttachment);
 	const remainingChars = MAX_POST_TEXT - text.length;
 
 	const save = async () => {
 		if (!canSave) return;
-		const activeHandles = extractMentionHandles(trimmed);
-		const mentionedActorIds = [
-			...new Set(
-				pickedMentions
-					.filter((item) => activeHandles.has(item.handle))
-					.map((item) => item.actorId),
-			),
-		];
 		const res = await saveAction.run((ctx) =>
 			api.editPost(
 				{
