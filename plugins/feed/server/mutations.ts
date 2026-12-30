@@ -8,6 +8,7 @@ import {
 	query,
 	type SessionId,
 	type Static,
+	type Tx,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import type {
@@ -50,6 +51,23 @@ import {
 	sessionActorId,
 	type StoreEnv,
 } from "./types.ts";
+
+async function resolveOriginalPost(env: StoreEnv, tx: Tx, target: PostRow) {
+	// Older reposts can point to another wrapper. Every repost inherits its target's scope.
+	while (target.repostOf) {
+		const original: PostRow | undefined = await tx.get(env.tables.posts, {
+			id: target.repostOf,
+		});
+		if (
+			!original ||
+			original.deleted ||
+			original.workspace !== target.workspace
+		)
+			throw invalid("args", "Original post not found");
+		target = original;
+	}
+	return target;
+}
 
 export async function composePost(
 	env: StoreEnv,
@@ -189,7 +207,7 @@ export async function composePost(
 		let depth = 0;
 		let workspace = input.workspace ?? "";
 		let parentAuthorId = "";
-		let quotedAuthorId = "";
+		let quote: PostRow | undefined;
 
 		if (input.replyTo) {
 			const parent = await tx.get(env.tables.posts, { id: input.replyTo });
@@ -204,11 +222,12 @@ export async function composePost(
 		}
 		if (input.quoteOf) {
 			const quoted = await tx.get(env.tables.posts, { id: input.quoteOf });
-			if (!quoted) throw invalid("args", "Quoted post not found");
+			if (!quoted || quoted.deleted)
+				throw invalid("args", "Quoted post not found");
 			if (!(await access.canReadWorkspace(optWs(quoted.workspace)))) {
 				throw invalid("args", "You do not have access to this post");
 			}
-			quotedAuthorId = quoted.authorId;
+			quote = await resolveOriginalPost(env, tx, quoted);
 		}
 
 		const row: PostRow = {
@@ -233,7 +252,7 @@ export async function composePost(
 			text,
 			replyTo: input.replyTo ?? "",
 			rootId,
-			quoteOf: input.quoteOf ?? "",
+			quoteOf: quote?.id ?? "",
 			repostOf: "",
 			mentionsJson: JSON.stringify(mentionHandles),
 			mentionActorsJson: JSON.stringify(mentionTargets.map((a) => a.id)),
@@ -254,7 +273,7 @@ export async function composePost(
 				createdAt: now,
 			});
 		}
-		return { row, parentAuthorId, quotedAuthorId };
+		return { row, parentAuthorId, quotedAuthorId: quote?.authorId };
 	}, ctx);
 
 	env.bumpRevision();
@@ -513,22 +532,10 @@ export async function toggleRepost(
 ) {
 	const access = new AccessChecker(caller, env.runtime(), ctx);
 	const result = await env.tx(async (tx) => {
-		let target = await tx.get(env.tables.posts, { id: postId });
-		if (!target || target.deleted) throw invalid("args", "Post not found");
-		await access.requireInteraction(optWs(target.workspace));
-		// Older reposts can point to another wrapper. Every repost inherits its target's scope.
-		while (target.repostOf) {
-			const original: PostRow | undefined = await tx.get(env.tables.posts, {
-				id: target.repostOf,
-			});
-			if (
-				!original ||
-				original.deleted ||
-				original.workspace !== target.workspace
-			)
-				throw invalid("args", "Original post not found");
-			target = original;
-		}
+		const post = await tx.get(env.tables.posts, { id: postId });
+		if (!post || post.deleted) throw invalid("args", "Post not found");
+		await access.requireInteraction(optWs(post.workspace));
+		const target = await resolveOriginalPost(env, tx, post);
 		const { count, active } = await tallyReposts(env, tx, target.id, author.id);
 		let reposted: boolean;
 		if (active) {
