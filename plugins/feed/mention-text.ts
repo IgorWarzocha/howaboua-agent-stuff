@@ -12,10 +12,10 @@ export function trimPostText(text: string): string {
 
 // Keep protected spans at odd indices without exposing the delimiter capture.
 export function splitFeedText(text: string): string[] {
-	if (!INDENTED_RE.test(text)) return splitInline(text);
+	if (!INDENTED_RE.test(text) && !FENCE_RE.test(text)) return splitInline(text);
 	const parts: string[] = [];
 	let start = 0;
-	for (const [from, to] of indentedCode(text)) {
+	for (const [from, to] of codeBlocks(text)) {
 		parts.push(...splitInline(text.slice(start, from)), text.slice(from, to));
 		start = to;
 	}
@@ -23,15 +23,17 @@ export function splitFeedText(text: string): string[] {
 	return parts;
 }
 
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/m;
 const INDENTED_RE = /^(?: {4}| {0,3}\t)/m;
 
 /**
- * Where indented code starts and ends. The server uses this too, and Roam's Markdown parser is only for the page.
+ * Where fenced and indented code starts and ends. The server uses this too, and Roam's Markdown parser is only for the page.
  * Indented lines that continue a paragraph or a list item are text.
  */
-function indentedCode(text: string): [number, number][] {
+function codeBlocks(text: string): [number, number][] {
 	const found: [number, number][] = [];
 	let fence = "";
+	let fenceStart = 0;
 	let list = false;
 	let before: "gap" | "text" | "code" = "gap";
 	let blank = true;
@@ -41,10 +43,12 @@ function indentedCode(text: string): [number, number][] {
 			blank = true;
 			continue;
 		}
-		const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+		const mark = FENCE_RE.exec(line)?.[1];
 		if (fence) {
-			if (mark?.startsWith(fence) && !line.trim().slice(mark.length))
+			if (mark?.startsWith(fence) && !line.trim().slice(mark.length)) {
+				found.push([fenceStart, index + line.length]);
 				fence = "";
+			}
 			before = "gap";
 		} else if (INDENTED_RE.test(line)) {
 			const last = found.at(-1);
@@ -54,7 +58,16 @@ function indentedCode(text: string): [number, number][] {
 				before = "code";
 			}
 		} else {
-			if (mark) fence = mark;
+			if (
+				mark &&
+				!(
+					mark.startsWith("`") &&
+					line.trimStart().slice(mark.length).includes("`")
+				)
+			) {
+				fence = mark;
+				fenceStart = index;
+			}
 			if (/^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:\s|$)/.test(line)) list = true;
 			else if (/^(?:#|>|`{3}|~{3})/.test(line)) list = false;
 			else if (blank && !line.startsWith("  ")) list = false;
@@ -62,6 +75,7 @@ function indentedCode(text: string): [number, number][] {
 		}
 		blank = false;
 	}
+	if (fence) found.push([fenceStart, text.length]);
 	return found;
 }
 
