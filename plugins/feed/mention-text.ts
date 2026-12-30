@@ -23,7 +23,9 @@ export function trimPostText(text: string): string {
 // Keep protected spans at odd indices without exposing the delimiter capture.
 export function splitFeedText(text: string): string[] {
 	const blocks =
-		INDENTED_RE.test(text) || FENCE_RE.test(text) ? codeBlocks(text) : [];
+		INDENTED_RE.test(text) || FENCE_RE.test(text) || LIST_ITEM.test(text)
+			? codeBlocks(text)
+			: [];
 	const references = new Set<string>();
 	const hasDefinitions = text.includes("]:");
 	const regions: [number, number][] = [];
@@ -59,6 +61,29 @@ export function splitFeedText(text: string): string[] {
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/m;
 const INDENTED_RE = /^(?: {4}| {0,3}\t)/m;
+const LIST_ITEM = /^( {0,3}(?:[-+*]|\d{1,9}[.)]))( +|$)/m;
+
+// List content starts after the marker and one to four spaces. With more
+// padding, only the first space belongs to the marker; the rest starts code.
+function listContent(line: string, columns: number[]) {
+	const expanded = line.replace(/^[ \t]+/, (prefix) => {
+		let width = 0;
+		for (const char of prefix) width += char === "\t" ? 4 - (width % 4) : 1;
+		return " ".repeat(width);
+	});
+	const indent = expanded.length - expanded.trimStart().length;
+	while (columns.length && columns.at(-1)! > indent) columns.pop();
+	let offset = columns.at(-1) ?? 0;
+	let content = expanded.slice(offset);
+	const marker = LIST_ITEM.exec(content);
+	if (marker) {
+		const padding = marker[2]!.length;
+		offset += marker[1]!.length + (padding > 4 ? 1 : padding || 1);
+		columns.push(offset);
+		content = expanded.slice(offset);
+	}
+	return { content, startsItem: !!marker };
+}
 
 /**
  * Where fenced and indented code starts and ends. The server uses this too, and Roam's Markdown parser is only for the page.
@@ -68,7 +93,7 @@ function codeBlocks(text: string): [number, number][] {
 	const found: [number, number][] = [];
 	let fence = "";
 	let fenceStart = 0;
-	let list = false;
+	const listColumns: number[] = [];
 	let before: "gap" | "text" | "code" = "gap";
 	let blank = true;
 	for (const { 0: line, index } of text.matchAll(/^.*$/gm)) {
@@ -77,6 +102,9 @@ function codeBlocks(text: string): [number, number][] {
 			blank = true;
 			continue;
 		}
+		const { content, startsItem } = fence
+			? { content: line, startsItem: false }
+			: listContent(line, listColumns);
 		const mark = FENCE_RE.exec(line)?.[1];
 		if (fence) {
 			if (mark?.startsWith(fence) && !line.trim().slice(mark.length)) {
@@ -84,10 +112,11 @@ function codeBlocks(text: string): [number, number][] {
 				fence = "";
 			}
 			before = "gap";
-		} else if (INDENTED_RE.test(line)) {
+		} else if (INDENTED_RE.test(content)) {
 			const last = found.at(-1);
-			if (before === "code" && last) last[1] = index + line.length;
-			else if (!list && (blank || before === "gap")) {
+			if (!startsItem && before === "code" && last)
+				last[1] = index + line.length;
+			else if (startsItem || blank || before === "gap") {
 				found.push([index, index + line.length]);
 				before = "code";
 			}
@@ -102,10 +131,7 @@ function codeBlocks(text: string): [number, number][] {
 				fence = mark;
 				fenceStart = index;
 			}
-			if (/^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:\s|$)/.test(line)) list = true;
-			else if (/^(?:#|>|`{3}|~{3})/.test(line)) list = false;
-			else if (blank && !line.startsWith("  ")) list = false;
-			before = /^ {0,3}#{1,6}(?:\s|$)/.test(line) ? "gap" : "text";
+			before = /^ {0,3}#{1,6}(?:\s|$)/.test(content) ? "gap" : "text";
 		}
 		blank = false;
 	}
