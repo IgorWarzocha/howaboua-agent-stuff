@@ -101,7 +101,7 @@ const Chosen = obj({ session: SessionId, name: str() });
 
 /** A session's routines, for its own worker: the agent's tools. */
 export const OwnRoutines = routinesPlugin.remote("own", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
@@ -119,7 +119,7 @@ export const OwnRoutines = routinesPlugin.remote("own", {
 
 /** Every routine of the Pi on the page, for its owners. */
 export const RoutinesPage = routinesPlugin.remote("page", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

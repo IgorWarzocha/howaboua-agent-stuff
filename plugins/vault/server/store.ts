@@ -857,17 +857,14 @@ export function serveVaultService(
 						'Unrecognized daily date. Use YYYY-MM-DD or a phrase like "today", "tomorrow", "next friday", or "in 3 days".',
 					);
 				}
-				const existing = await resolveNoteRef(
-					caller,
-					{ space, path: resolved.path },
-					ctx,
-				);
-				if (existing.found) {
+				const key = spacePathKey(space, normalizeNotePath(resolved.path));
+				const existing = snap.notes.find((note) => note.spacePath === key);
+				if (existing) {
 					if (opts.append?.trim()) {
 						const currentMarkdown = await readDocumentMarkdown(
 							runtimeReg.value,
 							access,
-							existing.found,
+							existing,
 							ctx,
 						);
 						const sep =
@@ -875,17 +872,17 @@ export function serveVaultService(
 						await writeDocumentNote(
 							runtimeReg.value,
 							access,
-							existing.found,
+							existing,
 							`${currentMarkdown}${sep}${opts.append}`,
 							ctx,
 						);
 						invalidateAll();
 						const freshSnap = await getSnapshot(caller, access, ctx, true);
-						const hydrated = freshSnap.notesById.get(existing.found.id);
+						const hydrated = freshSnap.notesById.get(existing.id);
 						if (!hydrated) throw invalid("args", "Note not found");
 						return hydrateDetail(hydrated, freshSnap);
 					}
-					return hydrateDetail(existing.found, existing.snap);
+					return hydrateDetail(existing, snap);
 				}
 				const initial = defaultDailyTemplate(resolved.date);
 				const content = opts.append?.trim()
