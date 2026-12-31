@@ -1,0 +1,94 @@
+.launcher {
+	order: -1;
+	align-self: center;
+	color: var(--semantic-color-icon-secondary);
+}
+.form,
+.form label {
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+}
+.form {
+	max-block-size: 75dvh;
+	overflow: auto;
+	padding: 4px;
+}
+.row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+}
+.row strong,
+.row label,
+.row :first-child:is(h2, h3) {
+	flex: 1;
+}
+.row label {
+	max-inline-size: 12rem;
+}
+.strip {
+	flex: none;
+	min-inline-size: 0;
+	max-block-size: min(28dvh, 14rem);
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: 6px 12px;
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+.strip .row {
+	margin-bottom: 4px;
+}
+.strip strong {
+	flex-basis: 12rem;
+}
+.strip .row :is(span, output) {
+	color: var(--semantic-color-text-secondary);
+}
+.options {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+	gap: 4px;
+}
+.options button {
+	display: flex;
+	align-items: center;
+	text-align: start;
+	gap: 6px;
+	padding: 4px 8px;
+	min-height: 32px;
+	position: relative;
+	isolation: isolate;
+	font: inherit;
+	color: inherit;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 8px;
+	background: transparent;
+}
+.options button:enabled {
+	cursor: pointer;
+}
+.options button:enabled:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+.options button[aria-pressed="true"] {
+	border-color: var(--semantic-color-border-information);
+}
+.options svg {
+	flex: none;
+	width: 16px;
+}
+.options b {
+	margin-inline-start: auto;
+}
+.bar {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 0;
+	border-radius: 7px;
+	z-index: -1;
+	background: var(--semantic-color-background-fill-secondary-information);
+}

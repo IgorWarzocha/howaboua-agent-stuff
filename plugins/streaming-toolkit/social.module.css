@@ -1,0 +1,26 @@
+.social {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	user-select: none;
+	font: var(--semantic-typography-ui-secondary);
+}
+.social > * {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 3px;
+}
+.social > button {
+	font: inherit;
+	background: transparent;
+	color: inherit;
+	border: none;
+	border-radius: 6px;
+	min-width: 26px;
+	min-height: 26px;
+	cursor: pointer;
+}
+.social > button:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}

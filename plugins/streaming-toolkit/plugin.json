@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.streaming-toolkit",
+	"version": "0.0.0",
+	"title": "Streaming Toolkit",
+	"description": "Let viewers react to chat messages with temporary emoji.",
+	"icon": "layers",
+	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
+}
