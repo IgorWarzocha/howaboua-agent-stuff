@@ -13,10 +13,11 @@ const build = await Bun.build({
 if (!build.success || build.outputs.length !== 1)
 	throw new AggregateError(build.logs, "Could not bundle the card renderer");
 await mkdir("shared", { recursive: true });
-// The bundle only requires Node's own modules this way. Roam refuses import.meta.
+// Roam rejects import.meta. On Windows, file:/// lacks a drive or UNC host.
+// Any absolute base works because the bundle only requires Node built-ins.
 const code = (await build.outputs[0].text()).replaceAll(
 	"import.meta.url",
-	'"file:///"',
+	'process.cwd() + "/"',
 );
 if (/import\.meta|__dirname|__filename/.test(code))
 	throw new Error("The card renderer still reads its own location");
