@@ -10,7 +10,9 @@ import {
 	type WorkerStatus,
 } from "../worker-api.js";
 import { activityTask } from "./activity.js";
+import { nativeAgentName } from "./agent-identity.js";
 import { dispatchAgentWork, reserveAgentName } from "./agents-work.js";
+import { requirePiPeer } from "./backend.js";
 import type { AgentBoard } from "./board/host.js";
 import { sessionPath } from "./core/agents.js";
 import type { AgentFleet } from "./fleet/index.js";
@@ -194,6 +196,8 @@ export function registerWorkerService(
 						const profile = (await loadAgentProfiles()).get("general");
 						if (!profile)
 							throw new Error("General worker profile is unavailable");
+						if (!worker && profile.harness !== "pi")
+							throw new Error("Managed workers require a Pi general profile");
 						const profileArgs = profileAgentArgs(profile);
 						if (
 							profileArgs.some((arg) =>
@@ -245,7 +249,21 @@ export function registerWorkerService(
 								const relationshipResult = await relationship?.accept(
 									started.agent,
 								);
-								const boardResult = await boardBinding?.accept(started.agent);
+								const startedFile = sessionPath(started.agent);
+								if (
+									worker &&
+									(!startedFile || startedFile !== worker.sessionPath)
+								)
+									throw new Error("Worker did not restore its saved session");
+								const boardResult =
+									worker && startedFile
+										? await board.join(ctx, runtime, startedFile, {
+												mode: "resume",
+												targetSessionId: (
+													await nativeAgentName(runtime.client, started.agent)
+												).replace(/^\//, ""),
+											})
+										: await boardBinding?.accept(started.agent);
 								const sharingResult = await sharing?.accept(started.agent);
 								for (const warning of [
 									relationshipResult?.warning,
@@ -304,7 +322,10 @@ export function registerWorkerService(
 						() => {
 							assertBranch();
 							stage = "dispatch";
-							return runtime.client.sendMessage(panel!, attributed);
+							return requirePiPeer(runtime.client).sendMessage(
+								panel!,
+								attributed,
+							);
 						},
 						{ expectUserMessage: true },
 					);

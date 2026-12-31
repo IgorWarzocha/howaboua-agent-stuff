@@ -8,6 +8,7 @@ import {
 	boardActionHelp,
 	boardHelp,
 	checkMutationBudget,
+	type CompleteHubWorkerTaskResult,
 	MUTATIONS,
 	NOTES_MUTATIONS,
 	NotesStore,
@@ -39,6 +40,8 @@ export interface CommsClientOptions {
 	author?: string;
 	/** Registered host session ref. */
 	sessionRef?: string;
+	/** Allow shared MCP calls carrying an external /session/<hex> ref to route to its registered board. */
+	allowExternalSessionRouting?: boolean;
 	/** Load local summary defaults for the selected board. */
 	useSavedSettings?: boolean;
 	onClosureQueued?: (boardId: string) => void;
@@ -52,6 +55,7 @@ export interface CommsClientOptions {
 }
 
 const piOnlyFields = ["board", "agent"];
+const EXTERNAL_SESSION_REF = /^\/session\/[0-9a-f]{32}$/;
 
 export type BoardAdminOperation =
 	| {
@@ -181,23 +185,31 @@ export function createCommsClient(options: CommsClientOptions) {
 			: reasoningOverride,
 	);
 	const actions: readonly BoardAction[] =
-		boardId === undefined ? ["list"] : [...BOARD_ACTIONS];
+		boardId === undefined && sessionRef !== undefined
+			? ["list"]
+			: [...BOARD_ACTIONS];
 
-	function describeActions(surface?: "mcp", actor = defaultActor) {
+	function describeActions(
+		surface?: "mcp",
+		actor = defaultActor,
+		targetBoardId = boardId,
+	) {
+		const targetActions: readonly BoardAction[] =
+			targetBoardId === undefined ? ["list"] : [...BOARD_ACTIONS];
 		return {
-			board_id: boardId ?? null,
-			author: boardId === undefined ? null : actor,
+			board_id: targetBoardId ?? null,
+			author: targetBoardId === undefined ? null : actor,
 			actions:
-				boardId === undefined
+				targetBoardId === undefined
 					? { list: "of=boards cursor?" }
 					: Object.fromEntries(
-							actions.map((action) => [
+							targetActions.map((action) => [
 								action,
 								boardActionHelp(action, piOnlyFields),
 							]),
 						),
 			rules:
-				boardId === undefined
+				targetBoardId === undefined
 					? {
 							scope: 'list(of="boards") → pick board in client settings',
 						}
@@ -263,6 +275,23 @@ export function createCommsClient(options: CommsClientOptions) {
 		}
 	}
 
+	function resolveTargetBoard(
+		actor: string,
+		surface?: "mcp",
+	): string | undefined {
+		const canRouteExternal =
+			sessionRef === undefined &&
+			EXTERNAL_SESSION_REF.test(actor) &&
+			(options.allowExternalSessionRouting === true ||
+				(boardId === undefined && surface === "mcp"));
+		if (!canRouteExternal) return boardId;
+		return withBoardReader((store) => {
+			if (boardId !== undefined && store.hasRegisteredSession(boardId, actor))
+				return boardId;
+			return store.resolveExternalSessionBoard(actor) ?? boardId;
+		});
+	}
+
 	async function call(
 		request: unknown = {},
 		invocationId?: unknown,
@@ -277,17 +306,20 @@ export function createCommsClient(options: CommsClientOptions) {
 		);
 		request = inner;
 		const needsSessionCheck = SESSION_REF.test(actor);
-		if (needsSessionCheck && boardId === undefined)
+		const targetBoardId = needsSessionCheck
+			? resolveTargetBoard(actor, surface)
+			: boardId;
+		if (needsSessionCheck && targetBoardId === undefined)
 			throw new Error("Select a board to bind a session");
 		const params = parseBoardRequest(request, piOnlyFields);
 		if (params.action === undefined) {
-			if (needsSessionCheck && boardId !== undefined) {
+			if (needsSessionCheck && targetBoardId !== undefined) {
 				withBoardReader((store) => {
-					if (!store.hasRegisteredSession(boardId, actor))
+					if (!store.hasRegisteredSession(targetBoardId, actor))
 						throw new Error("Session not registered in this board");
 				});
 			}
-			return describeActions(surface, actor);
+			return describeActions(surface, actor, targetBoardId);
 		}
 		if (params.board !== undefined)
 			throw new Error(
@@ -295,7 +327,7 @@ export function createCommsClient(options: CommsClientOptions) {
 			);
 		if (params.agent !== undefined)
 			throw new Error("Use your session to change your own subscriptions");
-		if (boardId === undefined) {
+		if (targetBoardId === undefined) {
 			if (params.action !== "list" || params.of !== "boards")
 				throw new Error(
 					'Select a board in client settings, or use list(of="boards")',
@@ -309,9 +341,12 @@ export function createCommsClient(options: CommsClientOptions) {
 
 		if (!MUTATIONS.has(params.action)) {
 			return withBoardReader((store) => {
-				if (needsSessionCheck && !store.hasRegisteredSession(boardId, actor))
+				if (
+					needsSessionCheck &&
+					!store.hasRegisteredSession(targetBoardId, actor)
+				)
 					throw new Error("Session not registered in this board");
-				return store.read(boardId, params, true).value;
+				return store.read(targetBoardId, params, true).value;
 			});
 		}
 
@@ -319,7 +354,7 @@ export function createCommsClient(options: CommsClientOptions) {
 		checkMutationBudget(actor, params);
 		const scope = {
 			source: "archive",
-			boardId,
+			boardId: targetBoardId,
 			agentName: actor,
 			invocationNamespace: actor,
 			members: [],
@@ -328,8 +363,11 @@ export function createCommsClient(options: CommsClientOptions) {
 			typeof invocationId === "string" && invocationId
 				? invocationId
 				: randomUUID();
-		return withBoardWriter(boardId, (store) => {
-			if (needsSessionCheck && !store.hasRegisteredSession(boardId, actor))
+		return withBoardWriter(targetBoardId, (store) => {
+			if (
+				needsSessionCheck &&
+				!store.hasRegisteredSession(targetBoardId, actor)
+			)
 				throw new Error("Session not registered in this board");
 			if (params.action !== "status")
 				return store.execute(scope, params, requestId).value;
@@ -340,7 +378,7 @@ export function createCommsClient(options: CommsClientOptions) {
 				selected,
 			);
 			if ("queued" in result && result.queued === true)
-				onClosureQueued?.(boardId);
+				onClosureQueued?.(targetBoardId);
 			return result;
 		});
 	}
@@ -474,11 +512,16 @@ export function createCommsClient(options: CommsClientOptions) {
 				...(clientOpts?.sessionRef
 					? { sessionRef: clientOpts.sessionRef }
 					: {}),
+				...(clientOpts?.allowExternalSessionRouting
+					? { allowExternalSessionRouting: true }
+					: {}),
 				...(clientOpts?.model ? { summary: { model: clientOpts.model } } : {}),
 				...(options.useSavedSettings ? { useSavedSettings: true } : {}),
 				...(onClosureQueued ? { onClosureQueued } : {}),
 			}),
 		listModels: listBoardSummaryModels,
+		assertHubId: (expected) =>
+			withBoardReader((store) => store.assertHubId(expected)),
 	};
 
 	return {
@@ -486,6 +529,39 @@ export function createCommsClient(options: CommsClientOptions) {
 		pinnedSession: sessionRef !== undefined,
 		call,
 		callNotes,
+		completeTask: async (
+			payload: {
+				task_id: string;
+				task_token: string;
+				status: "done" | "blocked";
+				summary: string;
+				hub_id?: string;
+			},
+			signal?: AbortSignal,
+		): Promise<CompleteHubWorkerTaskResult> => {
+			signal?.throwIfAborted();
+			const requestedHubId = payload.hub_id?.trim() || undefined;
+			if (requestedHubId && !BOARD_ID_PATTERN.test(requestedHubId))
+				throw new Error("Invalid hub_id");
+			const wirePayload = {
+				task_id: payload.task_id,
+				task_token: payload.task_token,
+				status: payload.status,
+				summary: payload.summary,
+			};
+			if (stores) {
+				const writer = stores.getBoardWriter();
+				if (requestedHubId) writer.assertHubId(requestedHubId);
+				return writer.completeHubWorkerTask(wirePayload);
+			}
+			const store = new BoardStore(path, true);
+			try {
+				if (requestedHubId) store.assertHubId(requestedHubId);
+				return store.completeHubWorkerTask(wirePayload);
+			} finally {
+				store.close();
+			}
+		},
 		admin,
 		describeActions,
 		describeNotesActions,

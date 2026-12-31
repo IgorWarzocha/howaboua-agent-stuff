@@ -1,12 +1,12 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { CoreConnection } from "../core/backend.js";
+import { type BackendConnection, requirePiPeer } from "../backend.js";
 import { errorMessage, type MachineRuntime } from "./machine.js";
 import { PI_RECONNECT_HINT } from "./reconnect.js";
 
 /** Explicitly requested sharing/monitor readiness; fleet supplies current-selection leases. */
 export class FleetSetup {
 	// Concurrent publishers share one start; existing children retain its route.
-	private readonly relays = new WeakMap<CoreConnection, Promise<void>>();
+	private readonly relays = new WeakMap<BackendConnection, Promise<void>>();
 	private readonly refresh: () => void;
 	constructor(refresh: () => void) {
 		this.refresh = refresh;
@@ -30,7 +30,7 @@ export class FleetSetup {
 	prepareContextRelay(
 		name: string,
 		runtime: MachineRuntime,
-		client: CoreConnection,
+		client: BackendConnection,
 		ctx: ExtensionContext,
 		isSelected: () => boolean,
 	): Promise<void> {
@@ -53,7 +53,7 @@ export class FleetSetup {
 	private async openContextRelay(
 		name: string,
 		runtime: MachineRuntime,
-		client: CoreConnection,
+		client: BackendConnection,
 		ctx: ExtensionContext,
 		isSelected: () => boolean,
 	): Promise<void> {
@@ -76,7 +76,7 @@ export class FleetSetup {
 				(request: unknown, signal: AbortSignal) =>
 					this.contextRelay!(ctx, request, signal),
 			] as const;
-			await client.startContextRelay(...args, failed);
+			await requirePiPeer(client).startContextRelay(...args, failed);
 			if (!isSelected()) return;
 			delete runtime.contextRelayError;
 		} catch (error) {
@@ -98,7 +98,7 @@ export class FleetSetup {
 		this.refresh();
 		try {
 			const client = runtime.client;
-			if (runtime.contextRelayError && client)
+			if (runtime.contextRelayError && client?.piPeer?.supportsContextRelay)
 				await this.prepareContextRelay(
 					name,
 					runtime,

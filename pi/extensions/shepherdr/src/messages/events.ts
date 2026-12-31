@@ -39,17 +39,13 @@ interface AgentEventOptions {
 	status: SettledAgentStatus | "extension-message";
 }
 
-function operatorCommand(operatorPrefix: string, command: string): string {
-	return `\`${operatorPrefix} ${command}\``;
-}
-
 function blockedOperatorHint(
 	agentToolName: string,
 	machine: string,
 	operatorPrefix: string,
 	paneId: string,
 ): string {
-	return `Inspect: ${operatorCommand(operatorPrefix, `read ${paneId}`)}. Respond via ${agentToolName} with machine=${JSON.stringify(machine)}. Interactive controls: ${operatorCommand(operatorPrefix, `keys ${paneId} <keys>`)}.`;
+	return `Inspect: ${operatorPrefix === "rex" ? `\`rex capture -b ${paneId} --trim\`` : `\`${operatorPrefix} read ${paneId}\``}. Respond via ${agentToolName} with machine=${JSON.stringify(machine)}. Interactive controls: ${operatorPrefix === "rex" ? `\`rex send-key -b ${paneId} <keys>\`` : `\`${operatorPrefix} keys ${paneId} <keys>\``}.`;
 }
 
 function failedOperatorHint(
@@ -58,7 +54,7 @@ function failedOperatorHint(
 	operatorPrefix: string,
 	paneId: string,
 ): string {
-	return `Inspect: ${operatorCommand(operatorPrefix, `read ${paneId} --lines 80`)}. If a simple prompt could fix it, retry once via ${agentToolName} with machine=${JSON.stringify(machine)}. Already retried or setup looks broken: stop and tell the user.`;
+	return `Inspect: ${operatorPrefix === "rex" ? `\`rex capture -b ${paneId} --trim | tail -80\`` : `\`${operatorPrefix} read ${paneId} --lines 80\``}. If a simple prompt could fix it, retry once via ${agentToolName} with machine=${JSON.stringify(machine)}. Already retried or setup looks broken: stop and tell the user.`;
 }
 
 function agentEvent(options: AgentEventOptions): {

@@ -2,6 +2,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
+export interface RemoteHostIdentity {
+	id: string;
+	label?: string;
+	aliases?: readonly string[];
+	catalogIds?: readonly string[];
+}
+
 export function commandConfigPath(): string {
 	return resolve(getAgentDir(), "pi-shepherdr.json");
 }
@@ -10,14 +17,16 @@ function object(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function readExtensionCommands(): Record<string, string> {
+function readConfigDocument():
+	| { path: string; document: Record<string, unknown> }
+	| undefined {
 	const path = commandConfigPath();
 	let source: string;
 	try {
 		source = readFileSync(path, "utf8");
 	} catch (error) {
 		if (error instanceof Error && "code" in error && error.code === "ENOENT")
-			return {};
+			return undefined;
 		throw new Error(`Could not read ${path}: ${String(error)}`, {
 			cause: error,
 		});
@@ -25,6 +34,19 @@ export function readExtensionCommands(): Record<string, string> {
 	try {
 		const document: unknown = JSON.parse(source);
 		if (!object(document)) throw new Error("configuration must be an object");
+		return { path, document };
+	} catch (error) {
+		throw new Error(`Could not read ${path}: ${String(error)}`, {
+			cause: error,
+		});
+	}
+}
+
+export function readExtensionCommands(): Record<string, string> {
+	const loaded = readConfigDocument();
+	if (!loaded) return {};
+	const { path, document } = loaded;
+	try {
 		const commands = document["extensionCommands"];
 		if (commands === undefined) return {};
 		if (!object(commands))

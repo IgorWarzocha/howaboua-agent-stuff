@@ -1,6 +1,10 @@
 import type { AgentStatus, PaneInfo, SessionSnapshot } from "../types.js";
 import { object } from "./protocol.js";
-import { CORE_SESSION_LABEL, CORE_WORKER_LABEL } from "./registration.js";
+import {
+	CORE_EXTERNAL_HARNESS_LABEL,
+	CORE_SESSION_LABEL,
+	CORE_WORKER_LABEL,
+} from "./registration.js";
 import { livePiSession } from "./terminal-peer.mjs";
 
 export function terminalPane(value: unknown): PaneInfo {
@@ -22,17 +26,23 @@ export function terminalPane(value: unknown): PaneInfo {
 				: "unknown";
 	const session = livePiSession(terminal);
 	const live = terminal["state"] === "live";
+	const rawHarness = labels[CORE_EXTERNAL_HARNESS_LABEL];
+	const externalHarness =
+		live && !session && (rawHarness === "agy" || rawHarness === "claude")
+			? rawHarness
+			: undefined;
 	return {
 		// The shared legacy key is an address, not a fabricated app pane ID.
 		pane_id: address,
 		terminal_id: address,
-		agent: typeof session === "string" && session ? "pi" : null,
+		agent:
+			typeof session === "string" && session ? "pi" : (externalHarness ?? null),
 		agent_status: agentStatus,
-		...(session && labels[CORE_WORKER_LABEL] === session
+		...((session && labels[CORE_WORKER_LABEL] === session) || externalHarness
 			? { worker: true as const }
 			: {}),
 		interactive_ready: live && typeof session === "string" && !!session,
-		launch_pending: live && !session,
+		launch_pending: live && !session && !externalHarness,
 		...(typeof terminal["cwd"] === "string" ? { cwd: terminal["cwd"] } : {}),
 		...(typeof terminal["title"] === "string"
 			? { title: terminal["title"] }

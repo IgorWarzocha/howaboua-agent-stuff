@@ -6,6 +6,7 @@ import { AgentBoard } from "./src/board/host.js";
 import { registerAgentController } from "./src/controller.js";
 import { registerCoreStatus } from "./src/core/status.js";
 import { registerDeveloperDelivery } from "./src/delivery.js";
+import { createExternalHubController } from "./src/external-hub.js";
 import { AgentFleet } from "./src/fleet/index.js";
 import { registerAgentEventRenderer } from "./src/messages/render.js";
 import { registerModeController } from "./src/modes/command.js";
@@ -44,7 +45,15 @@ export default async function shepherdrExtension(
 		(ctx) => workerRole.isWorker(ctx.sessionManager),
 	);
 	registerWorkerService(pi, fleet, sharedContext, board, workerRole);
-	const tool = createAgentsTool(fleet, sharedContext, board, pi, peerCommands);
+	const externalHub = createExternalHubController(pi, fleet, board);
+	const tool = createAgentsTool(
+		fleet,
+		sharedContext,
+		board,
+		pi,
+		peerCommands,
+		externalHub,
+	);
 
 	registerAgentEventRenderer(pi);
 	pi.registerTool(tool);

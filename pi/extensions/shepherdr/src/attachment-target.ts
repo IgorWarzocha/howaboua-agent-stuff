@@ -5,8 +5,10 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { Static } from "@earendil-works/pi-schema";
 import type { ContextSharingService } from "@howaboua/pi-agent-comms/context-sharing";
+import { boardSessionRef } from "@howaboua/agent-comms-core";
 import type { AttachmentNotes } from "./attachment-routing.js";
 import {
+	assertHubBoardAttachable,
 	type AttachmentPlan,
 	attachmentOwner,
 	attachmentRoutes,
@@ -18,10 +20,15 @@ import {
 	Detachment,
 	detachment,
 	Identity,
+	isHubBoardPlan,
 	OWNER,
 } from "./attachment-protocol.js";
 import type { AgentBoard } from "./board/host.js";
-import { type BoardBinding, canonicalBoardBinding } from "./board/records.js";
+import {
+	type BoardBinding,
+	canonicalBoardBinding,
+	readHubPin,
+} from "./board/records.js";
 import { sendPolicyMessage } from "./delivery.js";
 import { NOTES_UNAVAILABLE } from "./notes-discovery.js";
 
@@ -46,6 +53,7 @@ function attachmentMessage(
 function detachmentMessage(
 	controllerContextAgent?: string,
 	board?: BoardBinding,
+	detachedHubBoardId?: string,
 ) {
 	return {
 		customType: "herdr-agent-detachment",
@@ -57,7 +65,9 @@ function detachmentMessage(
 				: []),
 			...(board
 				? [`Board restored: ${board.boardId} as ${board.agentName}`]
-				: []),
+				: detachedHubBoardId
+					? [`Board detached: ${detachedHubBoardId}`]
+					: []),
 		].join("\n"),
 		display: true,
 	};
@@ -68,6 +78,33 @@ function sameBoard(left: BoardBinding, right: BoardBinding) {
 		canonicalBoardBinding(left),
 		canonicalBoardBinding(right),
 	);
+}
+
+function assertHubBoardJoin(
+	boardJoin: unknown,
+	hubId: string,
+	boardId: string,
+	targetSessionId: string,
+): string {
+	if (boardJoin === null)
+		throw new Error(
+			"Board not shared. Enable Board in Agent Comms on the target",
+		);
+	const expectedSessionRef = boardSessionRef(boardId, "pi", targetSessionId);
+	if (
+		!boardJoin ||
+		typeof boardJoin !== "object" ||
+		!("hubId" in boardJoin) ||
+		boardJoin.hubId !== hubId ||
+		!("boardId" in boardJoin) ||
+		boardJoin.boardId !== boardId ||
+		!("sessionRef" in boardJoin) ||
+		boardJoin.sessionRef !== expectedSessionRef
+	)
+		throw new Error(
+			"Target did not join the expected Hub board for this Pi session",
+		);
+	return expectedSessionRef;
 }
 
 /** Validates and commits attachment membership in the settled target session. */
@@ -134,9 +171,30 @@ export class AttachmentTarget {
 		} catch (error) {
 			boardError = String(error);
 		}
+		const hubPin = readHubPin(ctx);
+		const boardState = this.board.state(ctx);
+		const boardServerMode = this.board.serverEnabled(ctx);
+		const boardHubDisabled =
+			boardState.status === "off" ||
+			(boardState.status === "unavailable" && !boardServerMode);
+		const boardHasMessages = ctx.sessionManager
+			.getEntries()
+			.some(
+				(entry) =>
+					entry.type === "message" &&
+					["user", "assistant"].includes(entry.message.role),
+			);
 		return {
 			sessionId: ctx.sessionManager.getSessionId(),
 			board: this.board.binding(ctx),
+			boardState,
+			boardHubPinned: hubPin !== undefined,
+			boardServerMode,
+			...(hubPin
+				? { boardHubPin: { hubId: hubPin.hubId, boardId: hubPin.boardId } }
+				: {}),
+			boardHasMessages,
+			...(boardHubDisabled ? { boardHubDisabled: true } : {}),
 			...(context ? { context, notes: await this.notes.export(ctx) } : {}),
 			...(contextError ? { contextError } : {}),
 			...(boardError ? { boardError } : {}),
@@ -169,7 +227,17 @@ export class AttachmentTarget {
 		)
 			throw new Error("Invalid attachment request");
 		const plan = input.plan as AttachmentPlan;
+		const hubBoard =
+			plan.board && isHubBoardPlan(plan.board) ? plan.board : undefined;
+		const nativeBoard =
+			plan.board && !isHubBoardPlan(plan.board) ? plan.board : undefined;
+		const boardNonce =
+			"boardNonce" in input && typeof input.boardNonce === "string"
+				? input.boardNonce
+				: undefined;
 		if (plan.board) this.board.requireAvailable();
+		if (hubBoard && !boardNonce)
+			throw new Error("Hub board attachment requires a fresh proof nonce");
 		if (
 			(!plan.context && !plan.board) ||
 			plan.controllerSessionId === plan.targetSessionId ||
@@ -188,24 +256,24 @@ export class AttachmentTarget {
 							`${plan.context.target.agentName}/`,
 						)
 					))) ||
-			(plan.board &&
-				(plan.board.controller.sessionId !== plan.controllerSessionId ||
-					plan.board.previous.sessionId !== plan.targetSessionId ||
+			(nativeBoard &&
+				(nativeBoard.controller.sessionId !== plan.controllerSessionId ||
+					nativeBoard.previous.sessionId !== plan.targetSessionId ||
 					!(
-						sameBoard(plan.board.desired, {
-							...plan.board.controller,
+						sameBoard(nativeBoard.desired, {
+							...nativeBoard.controller,
 							sessionId: plan.targetSessionId,
 							agentName: `/${plan.targetSessionId}`,
 							parentSessionId: plan.controllerSessionId,
 							upstream: plan.upstream,
 						}) ||
-						(isDeepStrictEqual(plan.board.desired, {
-							...plan.board.controller,
-							agentName: plan.board.desired.agentName,
+						(isDeepStrictEqual(nativeBoard.desired, {
+							...nativeBoard.controller,
+							agentName: nativeBoard.desired.agentName,
 							upstream: plan.upstream,
 						}) &&
-							plan.board.desired.agentName.startsWith(
-								`${plan.board.controller.agentName}/`,
+							nativeBoard.desired.agentName.startsWith(
+								`${nativeBoard.controller.agentName}/`,
 							))
 					)))
 		)
@@ -222,6 +290,7 @@ export class AttachmentTarget {
 			throw new Error(
 				"Target already attached. Cannot change controller or attachment choices",
 			);
+		let boardJoin: unknown;
 		if (!owner) {
 			const current = await this.inspect(ctx);
 			if (
@@ -236,8 +305,16 @@ export class AttachmentTarget {
 					current.contextError ?? "Target context changed during attachment",
 				);
 			if (plan.board && current.boardError) throw new Error(current.boardError);
-			if (plan.board && !sameBoard(current.board, plan.board.previous))
+			if (nativeBoard && !sameBoard(current.board, nativeBoard.previous))
 				throw new Error("Target board changed during attachment");
+			if (nativeBoard && readHubPin(ctx))
+				throw new Error("Run /board detach before attaching to a native Board");
+			if (nativeBoard && this.board.serverEnabled(ctx))
+				throw new Error(
+					"Target is in server Board mode; switch it to /board on before attaching to a native Board",
+				);
+			if (hubBoard)
+				assertHubBoardAttachable(current, hubBoard.hubId, hubBoard.boardId);
 			// Authentication completes before either membership mutation.
 			if (plan.context) {
 				await this.notes.verify(
@@ -257,11 +334,10 @@ export class AttachmentTarget {
 						identity,
 						canonicalContextIdentity(plan.context.target),
 					) ||
-					(plan.board &&
-						!sameBoard(this.board.binding(ctx), plan.board.previous))
+					(nativeBoard &&
+						!sameBoard(this.board.binding(ctx), nativeBoard.previous))
 				)
 					throw new Error("Target changed. Retry attach once idle");
-				this.retainIdentity(ctx);
 			}
 			signal?.throwIfAborted();
 			if (
@@ -269,19 +345,59 @@ export class AttachmentTarget {
 				ctx.sessionManager.getSessionId() !== plan.targetSessionId
 			)
 				throw new Error("Target changed. Retry attach once idle");
-			if (plan.board)
+			if (hubBoard && boardNonce) {
+				boardJoin = await this.board.handle(
+					ctx,
+					{
+						operation: "board-join",
+						hubId: hubBoard.hubId,
+						boardId: hubBoard.boardId,
+						nonce: boardNonce,
+					},
+					signal,
+				);
+				assertHubBoardJoin(
+					boardJoin,
+					hubBoard.hubId,
+					hubBoard.boardId,
+					plan.targetSessionId,
+				);
+				if (plan.context) {
+					const identityAfterJoin = await this.context(ctx, true);
+					signal?.throwIfAborted();
+					if (
+						!isDeepStrictEqual(
+							identityAfterJoin,
+							canonicalContextIdentity(plan.context.target),
+						)
+					)
+						throw new Error("Target changed. Retry attach once idle");
+				}
+				signal?.throwIfAborted();
+				if (
+					!ctx.isIdle() ||
+					ctx.sessionManager.getSessionId() !== plan.targetSessionId
+				)
+					throw new Error("Target changed. Retry attach once idle");
+			} else if (nativeBoard) {
 				this.board.membership.commitAttachment(
 					ctx,
-					plan.board.previous,
-					plan.board.desired,
+					nativeBoard.previous,
+					nativeBoard.desired,
 				);
+			}
+			if (plan.context) this.retainIdentity(ctx);
 			this.pi.appendEntry(OWNER, plan);
+			const joinedAgent =
+				boardJoin &&
+				typeof boardJoin === "object" &&
+				"sessionRef" in boardJoin &&
+				typeof boardJoin.sessionRef === "string"
+					? boardJoin.sessionRef
+					: nativeBoard?.desired.agentName;
 			sendPolicyMessage(
 				this.pi,
-				attachmentMessage(
-					plan.context?.controllerAlias,
-					plan.board?.desired.agentName,
-				),
+				attachmentMessage(plan.context?.controllerAlias, joinedAgent),
 				{ triggerTurn: false },
 			);
 		} else {
@@ -293,22 +409,39 @@ export class AttachmentTarget {
 				)
 			)
 				throw new Error(NOTES_UNAVAILABLE);
-			if (
-				plan.board &&
+			if (hubBoard && boardNonce) {
+				boardJoin = await this.board.handle(
+					ctx,
+					{
+						operation: "board-join",
+						hubId: hubBoard.hubId,
+						boardId: hubBoard.boardId,
+						nonce: boardNonce,
+					},
+					signal,
+				);
+				assertHubBoardJoin(
+					boardJoin,
+					hubBoard.hubId,
+					hubBoard.boardId,
+					plan.targetSessionId,
+				);
+			} else if (
+				nativeBoard &&
 				!sameBoard(this.board.binding(ctx), {
-					...plan.board.desired,
+					...nativeBoard.desired,
 					sessionId: plan.targetSessionId,
 					parentSessionId: plan.controllerSessionId,
 				})
 			)
 				throw new Error("Attached board changed; resolve the target again");
 		}
-		if (plan.board) await this.board.refresh(ctx);
+		if (nativeBoard) await this.board.refresh(ctx);
 		if (ctx.sessionManager.getSessionId() !== plan.targetSessionId)
 			throw new Error(
 				"Target switched sessions after attach. Resume the original target and retry",
 			);
-		return plan;
+		return hubBoard ? { plan, boardJoin } : plan;
 	}
 	private async commitDetach(
 		ctx: ExtensionContext,
@@ -358,26 +491,35 @@ export class AttachmentTarget {
 			!isDeepStrictEqual(attachmentOwner(ctx), plan)
 		)
 			throw new Error("Target changed. Retry detach once idle");
-		if (requested.board && plan.board && !previous?.board)
-			this.board.membership.detachTarget(
-				ctx,
-				plan.board.desired,
-				plan.board.previous,
-			);
+		const hubBoard =
+			plan.board && isHubBoardPlan(plan.board) ? plan.board : undefined;
+		const nativeBoard =
+			plan.board && !isHubBoardPlan(plan.board) ? plan.board : undefined;
+		if (requested.board && !previous?.board) {
+			if (hubBoard) await this.board.detachTarget(ctx);
+			else if (nativeBoard)
+				this.board.membership.detachTarget(
+					ctx,
+					nativeBoard.desired,
+					nativeBoard.previous,
+				);
+		}
 		this.pi.appendEntry(DETACHED, { ...previous, ...requested });
 		const contextAlias =
 			requested.context && !previous?.context
 				? plan.context?.controllerAlias
 				: undefined;
 		const restoredBoard =
-			requested.board && !previous?.board ? plan.board?.previous : undefined;
-		if (contextAlias || restoredBoard)
+			requested.board && !previous?.board ? nativeBoard?.previous : undefined;
+		const detachedHubBoardId =
+			requested.board && !previous?.board ? hubBoard?.boardId : undefined;
+		if (contextAlias || restoredBoard || detachedHubBoardId)
 			sendPolicyMessage(
 				this.pi,
-				detachmentMessage(contextAlias, restoredBoard),
+				detachmentMessage(contextAlias, restoredBoard, detachedHubBoardId),
 				{ triggerTurn: false },
 			);
-		if (requested.board) await this.board.refresh(ctx);
+		if (nativeBoard && requested.board) await this.board.refresh(ctx);
 		if (ctx.sessionManager.getSessionId() !== plan.targetSessionId)
 			throw new Error("Target changed after detach; resume it and retry");
 		return { detached: true, ...(ownNotes ? { notes: ownNotes } : {}) };

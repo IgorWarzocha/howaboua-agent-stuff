@@ -1,8 +1,6 @@
 import { isSettledStatus } from "../activity.js";
-import { getSnapshot, sessionPath } from "../core/agents.js";
-import type { CoreConnection } from "../core/backend.js";
-import { object } from "../core/protocol.js";
-import { terminalPane } from "../core/terminal.js";
+import type { TerminalBackend } from "../backend.js";
+import { sessionPath } from "../core/agents.js";
 import { type AssistantReader, SessionReader } from "../session-reader.js";
 import type {
 	ExtensionMessage,
@@ -51,11 +49,11 @@ export function blockedSettlement(
 }
 
 export class SettlementCollector {
-	private readonly client: CoreConnection;
+	private readonly client: TerminalBackend;
 	private readonly reader: AssistantReader;
 
 	constructor(
-		client: CoreConnection,
+		client: TerminalBackend,
 		reader: AssistantReader = new SessionReader(),
 	) {
 		this.client = client;
@@ -79,27 +77,8 @@ export class SettlementCollector {
 		record: MonitoredAgent,
 		reportedStatus?: "blocked",
 	): Promise<CollectedSettlementWithSession | "closed" | undefined> {
-		let terminal: unknown;
-		try {
-			terminal = await this.client.core.request("terminal.get", {
-				terminal: record.terminalId,
-			});
-		} catch (error) {
-			// Only this exact lookup proves closure; snapshot/read/transport failures do not.
-			if (
-				error instanceof Error &&
-				"kind" in error &&
-				error.kind === "not_found"
-			)
-				return "closed";
-			throw error;
-		}
-		const current = terminalPane(terminal);
-		if (
-			current.terminal_id === record.terminalId &&
-			object(terminal)["state"] === "finished"
-		)
-			return "closed";
+		const current = await this.client.getLiveTerminal(record.terminalId);
+		if (current === "closed") return "closed";
 		if (current.terminal_id !== record.terminalId || current.agent !== "pi") {
 			return reportedStatus === "blocked"
 				? blockedSettlement(record)
@@ -111,7 +90,7 @@ export class SettlementCollector {
 				? current.agent_status
 				: undefined);
 		if (!status) return undefined;
-		const snapshot = await getSnapshot(this.client);
+		const snapshot = await this.client.snapshot();
 		let view: SessionView;
 		try {
 			view = await this.reader.view(sessionPath(current));

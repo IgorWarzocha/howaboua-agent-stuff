@@ -120,6 +120,14 @@
       ],
       "bun": "./src/summary-model.ts",
       "default": "./dist/summary-model.js"
+    },
+    "./worker-hub": {
+      "types": [
+        "./dist/worker-hub.d.ts",
+        "./src/worker-hub.ts"
+      ],
+      "bun": "./src/worker-hub.ts",
+      "default": "./dist/worker-hub.js"
     }
   },
   "engines": {

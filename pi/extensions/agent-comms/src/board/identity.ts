@@ -79,6 +79,16 @@ const bindingSchemaValidator = compile(BindingSchema);
 const childSchemaValidator = compile(ChildSchema);
 
 const REMOVED = "shepherdr-board-removed";
+const HUB_PIN = "shepherdr-board-hub-pin";
+const HubPinEntrySchema = obj(
+	{
+		sessionId: nativeId,
+		hubId: union([str({ minLength: 1 }), nul()]),
+		boardId: opt(str({ pattern: "^[a-zA-Z0-9_.-]+$" })),
+	},
+	{ open: false },
+);
+const hubPinValidator = compile(HubPinEntrySchema);
 const SettingSchema = obj(
 	{
 		sessionId: nativeId,
@@ -88,6 +98,22 @@ const SettingSchema = obj(
 	{ open: true },
 );
 const settingSchemaValidator = compile(SettingSchema);
+
+export interface BoardHubPin {
+	sessionId: string;
+	hubId: string;
+	boardId: string;
+}
+
+export type BoardIdentity =
+	| { kind: "native"; rootSessionId: string; boardId: string }
+	| { kind: "hub"; hubId: string; boardId: string };
+
+export interface BoardRuntimeState {
+	status: "off" | "ready" | "unavailable";
+	identity?: BoardIdentity;
+	reason?: string;
+}
 
 type RootBoardSetting =
 	| {
@@ -107,6 +133,7 @@ export interface ResolvedBoardIdentity {
 	binding: BoardBinding;
 	mode: BoardMode;
 	setting: RootBoardSetting | undefined;
+	hubPin: BoardHubPin | undefined;
 }
 
 interface SessionIdentitySnapshot {
@@ -116,6 +143,7 @@ interface SessionIdentitySnapshot {
 	lastEntryId: string | undefined;
 	savedBinding: BoardBinding | undefined;
 	sessionMode: BoardMode | undefined;
+	hubPin: BoardHubPin | undefined;
 }
 
 const sessionIdentityCache = new WeakMap<object, SessionIdentitySnapshot>();
@@ -141,6 +169,7 @@ function readSessionIdentitySnapshot(
 	}
 	let saved: BoardBinding | undefined;
 	let sessionMode: BoardMode | undefined;
+	let hubPin: BoardHubPin | undefined;
 	for (const entry of entries) {
 		if (entry.type !== "custom") continue;
 		if (entry.customType === BINDING) {
@@ -154,6 +183,21 @@ function readSessionIdentitySnapshot(
 				if (value.mode !== undefined) sessionMode = value.mode;
 				else if (value.enabled !== null)
 					sessionMode = value.enabled ? "on" : "off";
+				else sessionMode = undefined;
+			}
+		} else if (entry.customType === HUB_PIN) {
+			if (!hubPinValidator.check(entry.data))
+				throw new Error("Invalid saved board hub pin");
+			const value = entry.data as Static<typeof HubPinEntrySchema>;
+			if (value.sessionId === sessionId) {
+				if (value.hubId === null) hubPin = undefined;
+				else if (value.boardId !== undefined)
+					hubPin = {
+						sessionId,
+						hubId: value.hubId,
+						boardId: value.boardId,
+					};
+				else throw new Error("Invalid saved board hub pin");
 			}
 		}
 	}
@@ -164,6 +208,7 @@ function readSessionIdentitySnapshot(
 		lastEntryId,
 		savedBinding: saved,
 		sessionMode,
+		hubPin,
 	};
 	sessionIdentityCache.set(sessionManager, snapshot);
 	return snapshot;
@@ -210,6 +255,40 @@ export function saveBoardMode(
 	sessionIdentityCache.delete(ctx.sessionManager);
 }
 
+export function clearSessionBoardMode(pi: ExtensionAPI, ctx: ExtensionContext) {
+	pi.appendEntry(SETTING, {
+		sessionId: ctx.sessionManager.getSessionId(),
+		enabled: null,
+	});
+	sessionIdentityCache.delete(ctx.sessionManager);
+}
+
+export function saveHubPin(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+	hubId: string,
+	boardId: string,
+) {
+	pi.appendEntry(HUB_PIN, {
+		sessionId: ctx.sessionManager.getSessionId(),
+		hubId,
+		boardId,
+	});
+	sessionIdentityCache.delete(ctx.sessionManager);
+}
+
+export function clearHubPin(pi: ExtensionAPI, ctx: ExtensionContext) {
+	pi.appendEntry(HUB_PIN, {
+		sessionId: ctx.sessionManager.getSessionId(),
+		hubId: null,
+	});
+	sessionIdentityCache.delete(ctx.sessionManager);
+}
+
+export function sessionBoardMode(ctx: ExtensionContext): BoardMode | undefined {
+	return readSessionIdentitySnapshot(ctx).sessionMode;
+}
+
 export function rootBoardSetting(ctx: ExtensionContext): RootBoardSetting {
 	try {
 		const snapshot = readSessionIdentitySnapshot(ctx);
@@ -250,6 +329,32 @@ export function resolveBoardIdentity(
 			binding: saved,
 			mode: saved.enabled ? "on" : "off",
 			setting: undefined,
+			hubPin: undefined,
+		};
+	}
+	if (snapshot.hubPin) {
+		const mode: BoardMode = snapshot.sessionMode === "off" ? "off" : "server";
+		return {
+			binding: {
+				...(saved ?? {
+					protocol: 1,
+					sessionId,
+					rootSessionId: sessionId,
+					boardId: sessionId,
+					agentName: `/${sessionId}`,
+					ownerFolder: snapshot.ownerFolder,
+					databasePath: resolve(
+						snapshot.ownerFolder,
+						".pi",
+						"agent-message-board.sqlite",
+					),
+					enabled: false,
+				}),
+				enabled: false,
+			},
+			mode,
+			setting: undefined,
+			hubPin: snapshot.hubPin,
 		};
 	}
 	const setting = resolveRootSettingFromSnapshot(
@@ -276,6 +381,7 @@ export function resolveBoardIdentity(
 		},
 		mode: setting.mode,
 		setting,
+		hubPin: undefined,
 	};
 }
 

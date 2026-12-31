@@ -14,6 +14,7 @@ import {
 } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { caseFold } from "unicode-case-folding";
+import { HubIdMismatchError } from "./archive-contract.ts";
 import { BOARD_ID_PATTERN } from "./client-config.ts";
 import {
 	ClosureQueue,
@@ -40,6 +41,7 @@ import {
 import type { SummaryModelSelection } from "./summary-model.ts";
 import { deleteThread, deletionReceipt } from "./thread-deletion.ts";
 import { minuteTimestamp } from "./shared/timestamps.ts";
+import { type HubWorkerFilter, WorkerHubStore } from "./worker-hub.ts";
 
 export type PostWithSeq = PostRecord & { seq: number };
 
@@ -69,7 +71,9 @@ CREATE INDEX IF NOT EXISTS posts_board_root_seq ON posts(board_id,root,seq DESC)
 CREATE INDEX IF NOT EXISTS posts_board_channel_seq ON posts(board_id,channel,seq DESC);
 CREATE INDEX IF NOT EXISTS posts_board_author_seq ON posts(board_id,author,seq DESC);
 CREATE INDEX IF NOT EXISTS posts_board_roots_seq ON posts(board_id,seq DESC) WHERE id=root;`;
+const ARCHIVE_META_SCHEMA = `CREATE TABLE IF NOT EXISTS archive_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`;
 const SCHEMA = `
+${ARCHIVE_META_SCHEMA}
 CREATE TABLE boards (board_id TEXT PRIMARY KEY, root_session_id TEXT NOT NULL, owner_folder TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE channels (board_id TEXT NOT NULL, name TEXT NOT NULL, name_search TEXT NOT NULL, created_at TEXT NOT NULL, author TEXT NOT NULL, PRIMARY KEY(board_id,name));
 CREATE TABLE posts (seq INTEGER PRIMARY KEY AUTOINCREMENT,board_id TEXT NOT NULL,id TEXT NOT NULL,channel TEXT NOT NULL,root TEXT NOT NULL,author TEXT NOT NULL,created_at TEXT NOT NULL,text TEXT NOT NULL,body_search TEXT NOT NULL,request_id TEXT NOT NULL,request TEXT NOT NULL,UNIQUE(board_id,id),UNIQUE(board_id,request_id));
@@ -84,6 +88,7 @@ board_id TEXT NOT NULL, thread_id TEXT NOT NULL,
 status TEXT NOT NULL CHECK(status IN ('open','completed','abandoned')),
 message_id TEXT NOT NULL, PRIMARY KEY(board_id,thread_id));`;
 const WRITABLE_SCHEMA_OBJECTS = [
+	"archive_meta",
 	"thread_statuses",
 	"thread_summaries",
 	"posts_board_seq",
@@ -101,6 +106,7 @@ export class BoardStore {
 	readonly queue: ClosureQueue;
 	readonly sessions: BoardSessionInbox;
 	readonly piDelivery: PiBoardDelivery;
+	readonly workers: WorkerHubStore;
 	private hasThreadStatuses: boolean;
 	private readonly aliases: Map<string, string>;
 	private readonly tables = new Map<string, boolean>();
@@ -172,6 +178,11 @@ export class BoardStore {
 						this.db.exec(SCHEMA);
 					else if (version !== 1)
 						throw new Error("Unsupported board archive schema");
+					this.db.exec(ARCHIVE_META_SCHEMA);
+					this.run(
+						"INSERT OR IGNORE INTO archive_meta (key,value) VALUES ('hub_id',?)",
+						randomUUID(),
+					);
 					this.db.exec(THREAD_STATUS_SCHEMA);
 					this.db.exec(POSTS_INDEXES_SCHEMA);
 					this.db.exec(THREAD_SUMMARIES_SCHEMA);
@@ -179,18 +190,28 @@ export class BoardStore {
 				}
 				this.hasThreadStatuses = true;
 				hasSummaries = true;
+				this.tables.set("archive_meta", true);
 				this.tables.set("thread_statuses", true);
 				this.tables.set("thread_summaries", true);
+				if (this.readHubId() === null) {
+					this.db.exec("BEGIN IMMEDIATE");
+					this.run(
+						"INSERT OR IGNORE INTO archive_meta (key,value) VALUES ('hub_id',?)",
+						randomUUID(),
+					);
+					this.db.exec("COMMIT");
+				}
 			} else {
 				if (initialVersion !== 1)
 					throw new Error("Unsupported board archive schema");
 				const existingTables = new Set(
 					this.all<{ name: string }>(
-						"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('thread_statuses','thread_summaries','thread_deletion_receipts')",
+						"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('archive_meta','thread_statuses','thread_summaries','thread_deletion_receipts')",
 					).map((row) => row.name),
 				);
 				this.hasThreadStatuses = existingTables.has("thread_statuses");
 				hasSummaries = existingTables.has("thread_summaries");
+				this.tables.set("archive_meta", existingTables.has("archive_meta"));
 				this.tables.set("thread_statuses", this.hasThreadStatuses);
 				this.tables.set("thread_summaries", hasSummaries);
 				this.tables.set(
@@ -206,6 +227,7 @@ export class BoardStore {
 			this.queue = new ClosureQueue(this.db);
 			this.sessions = new BoardSessionInbox(this.db);
 			this.piDelivery = new PiBoardDelivery(this.db);
+			this.workers = new WorkerHubStore(this.db, this.sessions);
 		} catch (error) {
 			if (this.db.isTransaction) {
 				try {
@@ -235,6 +257,13 @@ export class BoardStore {
 		this.queue.resetTableCache();
 		this.sessions.resetTableCache();
 		this.piDelivery.resetTableCache();
+		this.workers.resetTableCache();
+	}
+	dataVersion(): number {
+		return Number(
+			this.one<{ data_version: number }>("PRAGMA data_version")?.data_version ??
+				0,
+		);
 	}
 	hasTable(name: string): boolean {
 		const cached = this.tables.get(name);
@@ -411,6 +440,33 @@ export class BoardStore {
 		if (!this.one("SELECT 1 FROM boards WHERE board_id=?", boardId))
 			throw new Error("Board not found in this archive");
 	}
+	private readHubId(): string | null {
+		if (!this.hasTable("archive_meta")) return null;
+		const value = this.one<{ value: string }>(
+			"SELECT value FROM archive_meta WHERE key='hub_id'",
+		)?.value;
+		return typeof value === "string" && value.length > 0 ? value : null;
+	}
+	/** Persistent archive hub ID, or null for an unmigrated read-only archive. */
+	hubId(): string | null {
+		if (this.db.isTransaction) return this.readHubId();
+		return this.transaction(false, () => this.readHubId());
+	}
+	/** Assert that the archive's persistent hub ID matches expectedHubId. */
+	assertHubId(expectedHubId: string): string {
+		const actual = this.hubId();
+		if (actual === null || actual !== expectedHubId)
+			throw new HubIdMismatchError(expectedHubId, actual);
+		return actual;
+	}
+	/** Resolve the unique board owning an external (non-Pi) session ref. */
+	resolveExternalSessionBoard(sessionRef: string): string | undefined {
+		if (this.db.isTransaction)
+			return this.sessions.resolveExternalSessionBoard(sessionRef);
+		return this.transaction(false, () =>
+			this.sessions.resolveExternalSessionBoard(sessionRef),
+		);
+	}
 	hasPiBoard(boardId: string, rootSessionId: string) {
 		const row = this.one<{ root_session_id: string }>(
 			"SELECT root_session_id FROM boards WHERE board_id=?",
@@ -454,33 +510,94 @@ export class BoardStore {
 				: { nextCursor: afterSeq, notices: [] },
 		);
 	}
-	readSessionDelivery(board: string, ref: string) {
+	readSessionDelivery(
+		board: string,
+		ref: string,
+		options?: { directOnly?: boolean; expectedHubId?: string },
+	) {
 		return this.transaction(false, () => {
+			if (options?.expectedHubId !== undefined)
+				this.assertHubId(options.expectedHubId);
+			const hub_id = this.readHubId();
 			this.requireBoard(board);
-			return this.sessions.read(board, ref);
+			const page = this.sessions.read(board, ref, options);
+			if (!page) {
+				return options?.directOnly
+					? {
+							hub_id,
+							board_id: board,
+							session_ref: ref,
+							announcement_pending: false,
+							results: [],
+							has_more: false,
+						}
+					: undefined;
+			}
+			return { hub_id, board_id: board, ...page };
 		});
 	}
-	enrollSession(board: string, ref: string, host: string) {
-		return this.transaction(true, () => {
+	verifySessionProof(
+		board: string,
+		ref: string,
+		proof: string,
+		expectedHubId?: string,
+	) {
+		return this.transaction(false, () => {
+			if (expectedHubId !== undefined) this.assertHubId(expectedHubId);
+			const hub_id = this.readHubId();
 			this.requireBoard(board);
-			this.sessions.enroll(board, ref, host);
+			this.sessions.verifyProof(board, ref, proof);
+			return {
+				hub_id,
+				board_id: board,
+				session_ref: ref,
+				verified: true as const,
+			};
+		});
+	}
+	enrollSession(
+		board: string,
+		ref: string,
+		host: string,
+		options?: { proof?: string; expectedHubId?: string },
+	) {
+		return this.transaction(true, () => {
+			if (options?.expectedHubId !== undefined)
+				this.assertHubId(options.expectedHubId);
+			const hub_id = this.readHubId();
+			this.requireBoard(board);
+			this.sessions.enroll(board, ref, host, options?.proof);
 			const page = this.sessions.read(board, ref);
 			if (!page) throw new Error("Board session could not be registered");
-			return page;
+			return { hub_id, board_id: board, ...page };
 		});
 	}
-	claimSessionDelivery(board: string, ref: string, host: string) {
-		const idle = this.transaction(false, () => {
-			this.requireBoard(board);
-			const page = this.sessions.read(board, ref);
-			return page && !page.announcement_pending && page.results.length === 0
-				? page
-				: undefined;
-		});
-		if (idle) return idle;
+	claimSessionDelivery(
+		board: string,
+		ref: string,
+		host: string,
+		options?: { proof?: string; expectedHubId?: string },
+	) {
+		if (options?.proof === undefined) {
+			const idle = this.transaction(false, () => {
+				if (options?.expectedHubId !== undefined)
+					this.assertHubId(options.expectedHubId);
+				const hub_id = this.readHubId();
+				this.requireBoard(board);
+				const page = this.sessions.read(board, ref);
+				return page && !page.announcement_pending && page.results.length === 0
+					? { hub_id, board_id: board, ...page }
+					: undefined;
+			});
+			if (idle) return idle;
+		}
 		return this.transaction(true, () => {
+			if (options?.expectedHubId !== undefined)
+				this.assertHubId(options.expectedHubId);
+			const hub_id = this.readHubId();
 			this.requireBoard(board);
-			return this.sessions.claim(board, ref, host);
+			const page = this.sessions.claim(board, ref, host, options?.proof);
+			return { hub_id, board_id: board, ...page };
 		});
 	}
 	hasRegisteredSession(board: string, ref: string) {
@@ -491,17 +608,158 @@ export class BoardStore {
 		ref: string,
 		ids: readonly string[],
 		announce: boolean,
+		expectedHubId?: string,
 	) {
 		return this.transaction(true, () => {
+			if (expectedHubId !== undefined) this.assertHubId(expectedHubId);
+			const hub_id = this.readHubId();
 			this.requireBoard(board);
-			return this.sessions.acknowledge(board, ref, ids, announce);
+			const acked = this.sessions.acknowledge(board, ref, ids, announce);
+			return { hub_id, board_id: board, session_ref: ref, ...acked };
 		});
 	}
-	deregisterSession(board: string, ref: string) {
+	deregisterSession(board: string, ref: string, expectedHubId?: string) {
 		return this.transaction(true, () => {
+			if (expectedHubId !== undefined) this.assertHubId(expectedHubId);
+			const hub_id = this.readHubId();
 			this.requireBoard(board);
-			return this.sessions.deregister(board, ref);
+			const removed = this.sessions.deregister(board, ref);
+			return { hub_id, board_id: board, session_ref: ref, ...removed };
 		});
+	}
+	registerHubWorker(input: unknown) {
+		return this.transaction(true, () => this.workers.register(input));
+	}
+	bindHubWorker(input: unknown) {
+		const probe = this.transaction(false, () =>
+			this.workers.peekBindTarget(input),
+		);
+		if (!probe.found) return { found: false as const, bound: false };
+		if (!probe.needsWrite && probe.worker) {
+			return {
+				found: true as const,
+				worker: probe.worker,
+				bound: false,
+				event_seq: this.latestHubEventSeq(),
+			};
+		}
+		return this.transaction(true, () => this.workers.bindSession(input));
+	}
+	peekHubWorkerBind(input: unknown) {
+		return this.transaction(false, () => this.workers.peekBindTarget(input));
+	}
+	setHubWorkerWatch(input: unknown) {
+		return this.transaction(true, () => this.workers.setWatch(input));
+	}
+	markHubWorkerExited(input: unknown) {
+		return this.transaction(true, () => this.workers.markExited(input));
+	}
+	enqueueHubWorkerInbox(input: unknown) {
+		return this.transaction(true, () => this.workers.enqueueInbox(input));
+	}
+	peekHubWorkerInbox(input: unknown) {
+		return this.transaction(false, () => {
+			const state = this.workers.peekInboxState(input);
+			return {
+				found: state.found,
+				...(state.worker_id ? { worker_id: state.worker_id } : {}),
+				pending_inbox_count: state.pending_inbox_count,
+				pending_board_count: state.pending_board_count,
+			};
+		});
+	}
+	peekHubWorkerClaimEmpty(input: unknown) {
+		return this.transaction(false, () => {
+			const state = this.workers.peekInboxState(input);
+			if (!state.found)
+				return { found: false as const, items: [], has_more: false };
+			if (state.pending_inbox_count === 0 && state.worker) {
+				return {
+					found: true as const,
+					worker_id: state.worker.worker_id,
+					name: state.worker.name,
+					harness: state.worker.harness,
+					...(state.worker.board_id !== null
+						? { board_id: state.worker.board_id }
+						: {}),
+					...(state.worker.board_thread_id !== null
+						? { board_thread_id: state.worker.board_thread_id }
+						: {}),
+					...(state.worker.board_session_ref !== null
+						? { board_session_ref: state.worker.board_session_ref }
+						: {}),
+					items: [],
+					has_more: false,
+				};
+			}
+			return undefined;
+		});
+	}
+	claimHubWorkerInbox(input: unknown) {
+		const fast = this.peekHubWorkerClaimEmpty(input);
+		if (fast) return fast;
+		return this.transaction(true, () => this.workers.claimInbox(input));
+	}
+	hasHubStopTarget(input: unknown) {
+		return this.transaction(false, () => this.workers.hasStopTarget(input));
+	}
+	stopPeekHubWorker(input: unknown) {
+		const hasTarget = this.hasHubStopTarget(input);
+		if (!hasTarget) {
+			return {
+				found: false as const,
+				should_continue: false,
+				pending_inbox_count: 0,
+				pending_board_count: 0,
+				latest_reply_saved: false,
+			};
+		}
+		return this.transaction(true, () => this.workers.stopPeek(input));
+	}
+	createHubWorkerTask(input: unknown) {
+		return this.transaction(true, () => this.workers.createTask(input));
+	}
+	completeHubWorkerTask(input: unknown) {
+		return this.transaction(true, () => this.workers.completeTask(input));
+	}
+	getHubWorker(workerId: string) {
+		return this.transaction(false, () => this.workers.getWorker(workerId));
+	}
+	getHubWorkerTask(taskId: string) {
+		return this.transaction(false, () => this.workers.getTask(taskId));
+	}
+	listHubWorkers(filter?: HubWorkerFilter) {
+		return this.transaction(false, () => this.workers.listWorkers(filter));
+	}
+	snapshotHubWorkers(filter?: HubWorkerFilter) {
+		return this.transaction(false, () => ({
+			workers: this.workers.listWorkers(filter),
+			event_seq: this.workers.latestEventSeq(),
+			board_seq: this.workers.latestBoardPostSeq(),
+		}));
+	}
+	readHubEventsSince(options?: {
+		after_seq?: number;
+		controller_session_id?: string;
+		worker_id?: string;
+		board_id?: string;
+		limit?: number;
+	}) {
+		return this.transaction(false, () => this.workers.readEventsSince(options));
+	}
+	latestHubEventSeq() {
+		return this.transaction(false, () => this.workers.latestEventSeq());
+	}
+	latestBoardPostSeq(boardId?: string) {
+		return this.transaction(false, () =>
+			this.workers.latestBoardPostSeq(boardId),
+		);
+	}
+	snapshotHubCursors(boardId?: string) {
+		return this.transaction(false, () => ({
+			event_seq: this.workers.latestEventSeq(),
+			board_seq: this.workers.latestBoardPostSeq(boardId),
+		}));
 	}
 	ensureBoardRow(boardId: string, ownerFolder: string) {
 		return this.transaction(true, () => {
@@ -990,6 +1248,7 @@ export class BoardStore {
 		const replay = this.replayedPost(board, params, receipt);
 		if (replay) return replay;
 		const recipients = new Set<string>();
+		const directPiRecipients = new Set<string>();
 		const standaloneRecipients = new Set<string>();
 		const piTargets = new Set<string>();
 		for (const ref of params.notify ?? []) {
@@ -998,6 +1257,7 @@ export class BoardStore {
 				const target = this.memberPath(scope, ref);
 				if (scope.members.includes(target)) {
 					recipients.add(target);
+					if (target !== scope.agentName) directPiRecipients.add(target);
 					continue;
 				}
 			} else if (this.piDelivery.hasTarget(board, ref)) {
@@ -1087,6 +1347,8 @@ export class BoardStore {
 		this.sessions.notify(board, id, standaloneRecipients);
 		if (scope.source === "archive")
 			this.piDelivery.commit(board, id, target, piTargets);
+		else if (directPiRecipients.size)
+			this.piDelivery.commitNativeDirect(board, id, directPiRecipients);
 		if (params.action === "status") {
 			const status = required(params.status, "status");
 			if (status === "open") this.queue.remove(board, root);
@@ -1109,6 +1371,9 @@ export class BoardStore {
 			},
 			notice: preview(post, 150),
 			recipients: [...recipients],
+			...(scope.source === "pi" && directPiRecipients.size
+				? { directRecipients: [...directPiRecipients] }
+				: {}),
 		};
 	}
 }

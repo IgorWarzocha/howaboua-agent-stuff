@@ -9,7 +9,7 @@ import {
 } from "./context-briefing.js";
 import { BOARD_TOPICS } from "../shared/routing.js";
 import { resolvePiBoardServer } from "./config.js";
-import { binding, boardMode } from "./identity.js";
+import { binding, boardMode, resolveBoardIdentity } from "./identity.js";
 import type { BoardAdapter } from "./integration.js";
 import { EXTERNAL_NOTICE } from "./runtime/external-admission.js";
 
@@ -58,16 +58,23 @@ export class BoardAwareness {
 	}
 
 	refresh(ctx: ExtensionContext): AwarenessState {
-		const own = binding(ctx);
-		const mode = boardMode(ctx);
-		const server =
-			mode === "server" ? resolvePiBoardServer(own.ownerFolder) : undefined;
+		const { binding: own, mode, hubPin } = resolveBoardIdentity(ctx);
+		let server: ReturnType<typeof resolvePiBoardServer>;
+		if (mode === "server") {
+			try {
+				server = resolvePiBoardServer(own.ownerFolder, hubPin?.hubId);
+			} catch {
+				server = undefined;
+			}
+		}
 		const signature = JSON.stringify([
 			own.boardId,
 			own.rootSessionId,
 			own.agentName,
 			own.upstream,
 			mode,
+			hubPin?.hubId,
+			hubPin?.boardId,
 			server?.url,
 			server?.boardId,
 		]);

@@ -5,6 +5,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { ContextSharingService } from "@howaboua/pi-agent-comms/context-sharing";
 import { nativeAgentName } from "./agent-identity.js";
+import { requirePiPeer } from "./backend.js";
 import type { CodexAgentRelationshipService } from "@howaboua/pi-codex-wire/agent-relationship";
 import { sessionPath } from "./core/agents.js";
 import type { ConnectedMachine } from "./fleet/index.js";
@@ -73,7 +74,7 @@ export class SpawnContext {
 			accept: async (agent: PaneInfo) => {
 				const file = sessionPath(agent);
 				if (!file) throw new Error("Spawned agent has no saved session");
-				const value = await runtime.client.requestContext(
+				const value = await requirePiPeer(runtime.client).requestContext(
 					sessionContextPath(file),
 					{
 						operation: "bind-relationship",
@@ -135,7 +136,7 @@ export class SpawnContext {
 			},
 			parent: runtime.local
 				? sessionContextPath(parentFile)
-				: runtime.client.contextRelayPath(),
+				: requirePiPeer(runtime.client).contextRelayPath(),
 		};
 		return {
 			accept: async (agent: PaneInfo) => {
@@ -146,7 +147,7 @@ export class SpawnContext {
 					threadId: agentName.slice(1),
 					routing,
 				});
-				const value = await runtime.client.requestContext(
+				const value = await requirePiPeer(runtime.client).requestContext(
 					sessionContextPath(sessionFile),
 					{ operation: "bind", binding },
 				);

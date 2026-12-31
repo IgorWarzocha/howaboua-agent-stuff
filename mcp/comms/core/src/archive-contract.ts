@@ -1,5 +1,19 @@
 import type { ThreadStatus } from "./shared/board-rules.ts";
 
+export class HubIdMismatchError extends Error {
+	readonly _tag = "HubIdMismatchError" as const;
+	readonly expectedHubId: string;
+	readonly actualHubId: string | null;
+	constructor(expectedHubId: string, actualHubId: string | null) {
+		super(
+			`Comms hub mismatch: expected ${expectedHubId}, archive has ${actualHubId ?? "none"}`,
+		);
+		this.name = "HubIdMismatchError";
+		this.expectedHubId = expectedHubId;
+		this.actualHubId = actualHubId;
+	}
+}
+
 export interface BoardSummary {
 	id: string;
 	rootSessionId: string;

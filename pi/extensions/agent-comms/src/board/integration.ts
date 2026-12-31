@@ -1,6 +1,12 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { BoardBinding } from "./identity.js";
-import type { BoardEnvelope } from "./protocol.js";
+import type { BoardEnvelope, BoardHubWakeRequest } from "./protocol.js";
+
+export interface HubMemberRoute {
+	sessionRef: string;
+	hubId: string;
+	boardId: string;
+}
 
 /** Optional membership transport. The runtime owns storage, settings and delivery. */
 export interface BoardAdapter {
@@ -27,6 +33,15 @@ export interface BoardAdapter {
 		request: Extract<BoardEnvelope, { operation: "board-notify" }>,
 		signal?: AbortSignal,
 	): Promise<unknown>;
+	hubMembers?(
+		ctx: ExtensionContext,
+		identity: { hubId: string; boardId: string },
+	): readonly HubMemberRoute[];
+	routeHubWake?(
+		ctx: ExtensionContext,
+		request: BoardHubWakeRequest,
+		signal?: AbortSignal,
+	): Promise<unknown>;
 	propagateEnabled(ctx: ExtensionContext, enabled: boolean): Promise<void>;
 }
 
@@ -37,7 +52,12 @@ export {
 	recordContextBriefing,
 	registerContextBriefing,
 } from "./context-briefing.js";
-export type { BoardBinding } from "./identity.js";
+export type {
+	BoardBinding,
+	BoardHubPin,
+	BoardIdentity,
+	BoardRuntimeState,
+} from "./identity.js";
 export {
 	BindingSchema,
 	binding,
@@ -51,5 +71,10 @@ export {
 	saveChild,
 	saveMember,
 } from "./identity.js";
-export type { BoardEnvelope } from "./protocol.js";
+export type {
+	BoardEnvelope,
+	BoardHubWakeRequest,
+	BoardJoinRequest,
+	BoardJoinResult,
+} from "./protocol.js";
 export { isBoardEnvelope } from "./protocol.js";

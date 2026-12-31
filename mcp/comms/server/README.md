@@ -35,6 +35,24 @@ Exposes:
 - `POST /api/notes/call`, `GET /api/notes/agents`, `GET /api/notes/list`, `GET /api/notes/read`
 - `GET /api/models`, `GET/PUT /api/settings`
 
+## Workers on other machines
+
+Configure each machine to reach the same Hub archive and Board. The URLs can differ: one machine might use a local address and another a tunnel. Keep credentials in each machine’s own client configuration. A terminal connection does not provide Hub access.
+
+A Board name alone is not unique across servers. When moving a Hub, move its archive with it. A copy of the archive carries the same identity, so don’t serve two independently writable copies as separate Hubs.
+
+Run `agent-comms hub add <url> [--token <token>] [--hubs-only]` (or `agent-comms setup`) on each worker machine to probe `/api/status`, record `hubId`, and save the route in `~/.agents/howaboua-agent-comms/client.json`. Use `agent-comms hub list`, `agent-comms hub sync`, and `agent-comms hub remove <url|hub-id>` to inspect, backfill `hubId` on existing trusted URLs, or remove routes. Existing trusted `client.json` URLs also auto-backfill `hubId` when a specific `hubId` is requested or when Pi verifies Server mode, without probing untrusted URLs. For example, a client using a local tunnel might have:
+
+```json
+{
+  "url": "http://127.0.0.1:47985",
+  "hubId": "replace-with-the-archive-id",
+  "boardId": "project"
+}
+```
+
+For multiple Hubs, put `hubId` inside the corresponding URL entry in `hubs`. Use one URL per Hub on each machine. An unknown or ambiguous ID blocks the join. For a shared Antigravity process, `agent-comms` persists local per-conversation/session/task Hub bindings (`~/.agents/howaboua-agent-comms/agy-bindings.sqlite`) so hubs-only and multi-Hub hosts route hooks and shared MCP calls strictly to each worker's trusted Hub. A successful hook alone does not confirm MCP access.
+
 ## Harness Hooks
 
 Command hooks (`SessionStart`, `SubagentStart`, `SubagentStop`, `UserPromptSubmit`, `PostToolBatch`/`PostToolUse`) inject the caller's session reference, `Saved notes:` at session start, and unread Board threads cleanly without polling daemons:

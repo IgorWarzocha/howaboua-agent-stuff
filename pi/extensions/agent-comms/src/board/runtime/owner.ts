@@ -34,21 +34,36 @@ type SwarmEvent = {
 class BoardSwarm {
 	private readonly listeners = new Set<(event: SwarmEvent) => void>();
 	private readonly participants = new Set<string>();
+	private authorityKey: string | undefined;
 	private root: string | undefined;
 	private task: string | undefined;
-	refresh(own?: BoardBinding) {
-		const root =
-			own?.enabled && !own.upstream && own.sessionId === own.rootSessionId
-				? own.agentName
+	refresh(
+		own?: BoardBinding,
+		hub?: { hubId: string; boardId: string; root: string },
+	) {
+		const next = hub
+			? {
+					key: JSON.stringify(["hub", hub.hubId, hub.boardId, hub.root]),
+					root: hub.root,
+				}
+			: own?.enabled && !own.upstream && own.sessionId === own.rootSessionId
+				? {
+						key: JSON.stringify(["native", own.boardId, own.agentName]),
+						root: own.agentName,
+					}
 				: undefined;
-		if (root !== this.root) this.stop();
-		this.root = root;
+		if (next?.key !== this.authorityKey) this.stop();
+		this.authorityKey = next?.key;
+		this.root = next?.root;
 	}
 	get thread() {
 		return this.task;
 	}
 	start(thread: string) {
-		if (!this.root) throw new Error("Swarm requires a native Board owner");
+		if (!this.root)
+			throw new Error(
+				"Swarm requires a native Board owner or ready Hub session",
+			);
 		this.stop();
 		this.participants.add(this.root);
 		this.task = thread;
@@ -106,6 +121,25 @@ class BoardSwarm {
 				(target === this.root && notify.includes("/root")))
 		);
 	}
+	eligibility(thread: string, author: string, target: string): boolean {
+		return (
+			this.task === thread &&
+			this.participants.has(author) &&
+			this.participants.has(target)
+		);
+	}
+	canWakeHub(
+		entry: { thread_id: string; author?: string; direct?: boolean },
+		target?: string,
+	) {
+		const recipient = target ?? this.root;
+		return (
+			entry.direct === true &&
+			entry.author !== undefined &&
+			recipient !== undefined &&
+			this.eligibility(entry.thread_id, entry.author, recipient)
+		);
+	}
 }
 
 /** Owner execution begins at membership validation; archive commit precedes delivery. */
@@ -136,7 +170,7 @@ export class BoardOwner {
 		this.notify = notify;
 		this.external = new BoardExternalNotices(
 			() => this.getTurns().active.size > 0,
-			(ctx, notice, recipients, signal) => {
+			(ctx, notice, recipients, directRecipients, signal) => {
 				const own = binding(ctx);
 				const turns = this.getTurns();
 				const active = new Map(turns.active);
@@ -150,6 +184,8 @@ export class BoardOwner {
 					notice,
 					recipients,
 					signal,
+					undefined,
+					directRecipients,
 				);
 			},
 		);
@@ -256,6 +292,10 @@ export class BoardOwner {
 					);
 				}
 			}
+			const directRecipients =
+				"directRecipients" in result && Array.isArray(result.directRecipients)
+					? (result.directRecipients as string[])
+					: undefined;
 			await this.dispatchNotice(
 				ctx,
 				own,
@@ -265,6 +305,7 @@ export class BoardOwner {
 				result.recipients,
 				undefined,
 				params.action === "reply" ? params.notify : undefined,
+				directRecipients,
 			);
 		}
 		return result.value;
@@ -279,11 +320,20 @@ export class BoardOwner {
 		recipients: readonly string[],
 		signal?: AbortSignal,
 		notify?: readonly string[],
+		directRecipients?: readonly string[],
 	) {
+		const directSet = directRecipients ? new Set(directRecipients) : undefined;
 		for (let start = 0; start < recipients.length; start += 16) {
 			if (signal?.aborted) return;
 			await Promise.all(
 				recipients.slice(start, start + 16).map(async (target) => {
+					const isDirect = directSet
+						? directSet.has(target)
+						: Boolean(
+								notify &&
+								(notify.includes(target) ||
+									(target === own.agentName && notify.includes("/root"))),
+							);
 					let turn = active.get(target);
 					if (!turn) {
 						if (!notify || !this.swarm.canWake(notice, target, notify)) return;
@@ -315,6 +365,7 @@ export class BoardOwner {
 								route,
 								sessionId,
 								turnId: turn?.turnId ?? null,
+								direct: isDirect,
 								notice,
 							},
 							signal

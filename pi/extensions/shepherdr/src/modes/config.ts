@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { HarnessKind } from "../harness.js";
 
 type ThinkingLevel =
 	| "off"
@@ -25,6 +26,25 @@ const MODE_NAME = /^[a-z][a-z0-9_-]{0,31}$/i;
 const RESERVED_MODE_NAMES = new Set(["off", "status"]);
 const ALIAS_NAME = /^[a-z][a-z0-9_-]{0,31}$/i;
 const MIN_CONTEXT_WINDOW = 128_000;
+const HARNESS_WILDCARDS = new Set(["pi/*", "agy/*", "claude/*"]);
+
+export function modeTargetHarness(
+	target: Pick<ModeTarget, "provider">,
+): HarnessKind {
+	if (target.provider === "agy" || target.provider === "claude") {
+		return target.provider;
+	}
+	return "pi";
+}
+
+export function rejectExternalHarness(target: ModeTarget, label: string): void {
+	const harness = modeTargetHarness(target);
+	if (harness !== "pi") {
+		throw new Error(
+			`${label} cannot use external harness ${JSON.stringify(harness)}; external harness targets (agy/..., claude/...) are only supported in profiles`,
+		);
+	}
+}
 
 export interface ModeTarget {
 	provider: string;
@@ -137,16 +157,33 @@ function parseTarget(value: unknown, label: string): ModeTarget {
 function parseTargetMap(
 	value: unknown,
 	label: string,
-	options: { allowContextWindow?: boolean } = {},
+	options: {
+		allowContextWindow?: boolean;
+		allowExternal?: boolean;
+	} = {},
 ): Record<string, ModeTarget> {
 	if (!isObject(value)) {
 		throw new Error(`${label} must be an object`);
 	}
+	const allowExternal = options.allowExternal === true;
 	const entries: [string, ModeTarget][] = [];
 	for (const [key, entry] of Object.entries(value)) {
 		const trimmed = key.trim();
 		if (!trimmed) throw new Error(`${label} contains an empty key`);
+		if (
+			trimmed.endsWith("/*") &&
+			(!allowExternal || !HARNESS_WILDCARDS.has(trimmed))
+		) {
+			throw new Error(
+				allowExternal
+					? `invalid harness wildcard ${JSON.stringify(trimmed)} in ${label}; expected pi/*, agy/*, or claude/*`
+					: `wildcard key ${JSON.stringify(trimmed)} is not supported in ${label}`,
+			);
+		}
 		const target = parseTarget(entry, `${label}.${trimmed}`);
+		if (!allowExternal) {
+			rejectExternalHarness(target, `${label}.${trimmed}`);
+		}
 		if (
 			options.allowContextWindow === false &&
 			target.contextWindow !== undefined
@@ -173,6 +210,7 @@ function parseModeDefinition(value: unknown, name: string): ModeDefinition {
 	}
 	if (value["all"] !== undefined) {
 		const allTarget = parseTarget(value["all"], `modes.${name}.all`);
+		rejectExternalHarness(allTarget, `modes.${name}.all`);
 		if (allTarget.contextWindow !== undefined) {
 			throw new Error(
 				`modes.${name}.all.contextWindow is not supported because all applies to spawned profiles; set contextWindow on main or roles instead`,
@@ -181,13 +219,18 @@ function parseModeDefinition(value: unknown, name: string): ModeDefinition {
 		mode.all = allTarget;
 	}
 	if (value["main"] !== undefined) {
-		mode.main = parseTarget(value["main"], `modes.${name}.main`);
+		const mainTarget = parseTarget(value["main"], `modes.${name}.main`);
+		rejectExternalHarness(mainTarget, `modes.${name}.main`);
+		mode.main = mainTarget;
 	}
 	if (value["profiles"] !== undefined) {
 		mode.profiles = parseTargetMap(
 			value["profiles"],
 			`modes.${name}.profiles`,
-			{ allowContextWindow: false },
+			{
+				allowContextWindow: false,
+				allowExternal: true,
+			},
 		);
 	}
 	if (value["roles"] !== undefined) {
@@ -255,7 +298,7 @@ export function readModesConfig(agentDir?: string): ModesConfig | undefined {
 	return parseModesConfig(parsed);
 }
 
-function resolveModeTarget(
+export function resolveModeTarget(
 	target: ModeTarget,
 	providers: Record<string, string>,
 	overrides: Record<string, string> = {},
@@ -280,18 +323,27 @@ export function resolveMainTarget(
 	overrides: Record<string, string> = {},
 ): ModeTarget | undefined {
 	const target = mode.main ?? mode.all;
-	return target ? resolveModeTarget(target, providers, overrides) : undefined;
+	if (!target) return undefined;
+	const resolved = resolveModeTarget(target, providers, overrides);
+	rejectExternalHarness(resolved, mode.main ? "mode.main" : "mode.all");
+	return resolved;
 }
 
 export function resolveProfileTarget(
 	mode: ModeDefinition,
-	profileName: string,
+	profile: { name: string; harness: HarnessKind },
 	providers: Record<string, string>,
 	overrides: Record<string, string> = {},
 ): ModeTarget | undefined {
-	const target =
-		mode.profiles?.[profileName] ?? mode.profiles?.["*"] ?? mode.all;
-	return target ? resolveModeTarget(target, providers, overrides) : undefined;
+	const explicit =
+		mode.profiles?.[profile.name] ??
+		mode.profiles?.[`${profile.harness}/*`] ??
+		mode.profiles?.["*"];
+	if (explicit) return resolveModeTarget(explicit, providers, overrides);
+	if (!mode.all) return undefined;
+	const resolved = resolveModeTarget(mode.all, providers, overrides);
+	rejectExternalHarness(resolved, "mode.all");
+	return resolved;
 }
 
 export function resolveRoleTarget(
@@ -301,7 +353,10 @@ export function resolveRoleTarget(
 	overrides: Record<string, string> = {},
 ): ModeTarget | undefined {
 	const target = mode.roles?.[roleId] ?? mode.roles?.["*"] ?? mode.all;
-	return target ? resolveModeTarget(target, providers, overrides) : undefined;
+	if (!target) return undefined;
+	const resolved = resolveModeTarget(target, providers, overrides);
+	rejectExternalHarness(resolved, `mode.roles.${roleId}`);
+	return resolved;
 }
 
 export function modeProviderAliases(mode: ModeDefinition): string[] {

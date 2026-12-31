@@ -53,7 +53,7 @@ export function readPiSubscribedUpdates(
 			else if (row.target.startsWith("thread:"))
 				threads.add(row.target.slice(7));
 		}
-		const nativeDirects = store.piDelivery.available;
+		const nativeDirects = store.piDelivery.hasDelivery;
 		if (!channels.size && !threads.size && !nativeDirects) return [];
 
 		const authorClause =
@@ -67,13 +67,13 @@ export function readPiSubscribedUpdates(
 			const list = [...channels];
 			if (list.length <= MAX_INLINE_IN) {
 				branches.push(
-					`SELECT p.seq,p.id AS message_id,p.root AS thread_id FROM posts p
+					`SELECT p.seq,p.id AS message_id,p.root AS thread_id,0 AS direct FROM posts p
 					WHERE p.board_id=? AND p.id=p.root AND p.channel IN (${list.map(() => "?").join(",")}) AND ${authorClause}`,
 				);
 				args.push(caller.boardId, ...list, ...identities);
 			} else {
 				branches.push(
-					`SELECT p.seq,p.id AS message_id,p.root AS thread_id FROM posts p
+					`SELECT p.seq,p.id AS message_id,p.root AS thread_id,0 AS direct FROM posts p
 					WHERE p.board_id=? AND p.id=p.root AND p.channel IN (SELECT value FROM json_each(?)) AND ${authorClause}`,
 				);
 				args.push(caller.boardId, JSON.stringify(list), ...identities);
@@ -83,13 +83,13 @@ export function readPiSubscribedUpdates(
 			const list = [...threads];
 			if (list.length <= MAX_INLINE_IN) {
 				branches.push(
-					`SELECT p.seq,p.id AS message_id,p.root AS thread_id FROM posts p
+					`SELECT p.seq,p.id AS message_id,p.root AS thread_id,0 AS direct FROM posts p
 					WHERE p.board_id=? AND p.id<>p.root AND p.root IN (${list.map(() => "?").join(",")}) AND ${authorClause}`,
 				);
 				args.push(caller.boardId, ...list, ...identities);
 			} else {
 				branches.push(
-					`SELECT p.seq,p.id AS message_id,p.root AS thread_id FROM posts p
+					`SELECT p.seq,p.id AS message_id,p.root AS thread_id,0 AS direct FROM posts p
 					WHERE p.board_id=? AND p.id<>p.root AND p.root IN (SELECT value FROM json_each(?)) AND ${authorClause}`,
 				);
 				args.push(caller.boardId, JSON.stringify(list), ...identities);
@@ -97,24 +97,33 @@ export function readPiSubscribedUpdates(
 		}
 		if (nativeDirects) {
 			branches.push(
-				`SELECT p.seq,p.id AS message_id,p.root AS thread_id FROM board_pi_delivery d
+				`SELECT p.seq,p.id AS message_id,p.root AS thread_id,1 AS direct FROM board_pi_delivery d
 				JOIN posts p ON p.seq=d.post_seq AND p.board_id=d.board_id
 				WHERE d.board_id=? AND d.target_ref=? AND d.direct=1 AND ${authorClause}`,
 			);
 			args.push(caller.boardId, caller.agentName, ...identities);
 		}
 
-		const unionSql = branches.join(" UNION ");
+		const unionSql = branches.join(" UNION ALL ");
 		const seenClause =
 			seen.length > 0
 				? " WHERE message_id NOT IN (SELECT value FROM json_each(?))"
 				: "";
 		if (seen.length > 0) args.push(JSON.stringify(seen));
-		return store.db
+		const rows = store.db
 			.prepare(
-				`SELECT message_id,thread_id FROM (${unionSql})${seenClause} ORDER BY seq ASC LIMIT 50`,
+				`SELECT message_id,thread_id,MAX(direct) AS direct FROM (${unionSql})${seenClause} GROUP BY seq,message_id,thread_id ORDER BY seq ASC LIMIT 50`,
 			)
-			.all(...args) as { message_id: string; thread_id: string }[];
+			.all(...args) as {
+			message_id: string;
+			thread_id: string;
+			direct: number;
+		}[];
+		return rows.map(({ message_id, thread_id, direct }) => ({
+			message_id,
+			thread_id,
+			direct: direct === 1,
+		}));
 	} finally {
 		store.close();
 	}

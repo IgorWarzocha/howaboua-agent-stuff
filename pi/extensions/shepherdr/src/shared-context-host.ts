@@ -9,6 +9,7 @@ import type {
 	SharedContextResult,
 } from "@howaboua/pi-agent-comms/context-sharing";
 import type { AgentBoard } from "./board/host.js";
+import { requirePiPeer } from "./backend.js";
 import { discoverCodexAgentRelationships } from "@howaboua/pi-codex-wire/agent-relationship";
 import type { AgentFleet } from "./fleet/index.js";
 import { connectNotesContextSharing } from "./notes-discovery.js";
@@ -22,28 +23,36 @@ import { SharedAgentContext } from "./shared-context.js";
 function savedContextLoader(fleet: AgentFleet): SavedSessionLoader {
 	return Object.assign(
 		(location: SavedSessionLocator, history: boolean, signal?: AbortSignal) =>
-			fleet
-				.connected(location.machine)
-				.client.readSavedSession(location.sessionFile, history, signal),
+			requirePiPeer(fleet.connected(location.machine).client).readSavedSession(
+				location.sessionFile,
+				history,
+				signal,
+			),
 		{
 			async find(threadId: string, signal?: AbortSignal) {
 				signal?.throwIfAborted();
 				const machines = fleet.statuses();
 				const connected = machines.filter(
-					(machine) => machine.status === "connected",
+					(machine) =>
+						machine.status === "connected" &&
+						fleet.connected(machine.id).client.piPeer !== undefined,
 				);
 				const results = await Promise.allSettled(
 					connected.map(async (machine) => ({
 						machine: machine.id,
-						paths: await fleet
-							.connected(machine.id)
-							.client.findSavedSessions(threadId, signal),
+						paths: await requirePiPeer(
+							fleet.connected(machine.id).client,
+						).findSavedSessions(threadId, signal),
 					})),
 				);
 				signal?.throwIfAborted();
 				const locations: SavedSessionLocator[] = [];
 				const unavailable = machines
-					.filter((machine) => machine.status !== "connected")
+					.filter(
+						(machine) =>
+							machine.status !== "connected" &&
+							machine.supportsPiPeer !== false,
+					)
 					.map((machine) => machine.label ?? machine.id);
 				for (const [index, result] of results.entries()) {
 					if (result.status === "rejected") {

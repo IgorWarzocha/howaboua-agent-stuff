@@ -9,6 +9,7 @@ import type {
 	SharedContextResult,
 } from "@howaboua/pi-agent-comms/context-sharing";
 import { AgentAttachment } from "./attachment.js";
+import { requirePiPeer } from "./backend.js";
 import {
 	attachmentRoutes,
 	canonicalContextIdentity,
@@ -260,13 +261,13 @@ export class SharedAgentContext {
 			request,
 			forwarded.visited,
 			async (route, next) =>
-				this.fleet
-					.connected(route.machine)
-					.client.requestContext(
-						sessionContextPath(route.sessionFile),
-						next,
-						signal,
-					) as Promise<SharedContextResult>,
+				requirePiPeer(
+					this.fleet.connected(route.machine).client,
+				).requestContext(
+					sessionContextPath(route.sessionFile),
+					next,
+					signal,
+				) as Promise<SharedContextResult>,
 			signal,
 		);
 		if (attached) return attached;
@@ -292,7 +293,7 @@ export class SharedAgentContext {
 			)
 				throw new Error("Invalid saved shared context route");
 			const runtime = this.fleet.connected(child.machine);
-			return runtime.client.requestContext(
+			return requirePiPeer(runtime.client).requestContext(
 				sessionContextPath(child.sessionFile),
 				forwarded,
 				signal,

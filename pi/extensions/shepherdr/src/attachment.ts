@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { requirePiPeer } from "./backend.js";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -6,11 +8,13 @@ import type {
 import type { Static } from "@earendil-works/pi-schema";
 import type { ContextSharingService } from "@howaboua/pi-agent-comms/context-sharing";
 import {
+	assertHubBoardAttachable,
 	type AttachmentPlan,
 	attachmentOwner,
 	attachmentRoutes,
 	canonicalContextIdentity,
 	checkSnapshot,
+	isHubBoardPlan,
 	ROUTE,
 	Snapshot,
 } from "./attachment-protocol.js";
@@ -70,7 +74,19 @@ export class AgentAttachment {
 		const controllerContext = context
 			? await this.target.context(ctx, false)
 			: undefined;
-		const controllerBoard = useBoard ? this.board.binding(ctx) : undefined;
+		const controllerBoardState = useBoard ? this.board.state(ctx) : undefined;
+		if (useBoard && controllerBoardState?.status === "unavailable")
+			throw new Error(
+				controllerBoardState.reason ?? "Shared Board unavailable",
+			);
+		if (useBoard && controllerBoardState?.status === "off")
+			throw new Error(
+				"Enable the controller's board before attaching a member",
+			);
+		const controllerBoard =
+			useBoard && controllerBoardState?.identity?.kind === "native"
+				? this.board.binding(ctx)
+				: undefined;
 		const check = async () => {
 			const currentContext = controllerContext
 				? await this.target.context(ctx, false)
@@ -80,6 +96,8 @@ export class AgentAttachment {
 				ctx.sessionManager.getSessionId() !== controllerSessionId ||
 				(controllerContext &&
 					!isDeepStrictEqual(currentContext, controllerContext)) ||
+				(controllerBoardState &&
+					!isDeepStrictEqual(this.board.state(ctx), controllerBoardState)) ||
 				(controllerBoard &&
 					!isDeepStrictEqual(this.board.binding(ctx), controllerBoard))
 			)
@@ -101,8 +119,17 @@ export class AgentAttachment {
 		let route = prior;
 		await runtime.prepareSharing();
 		await check();
+		const identity = controllerBoardState?.identity;
+		if (
+			prior?.plan.board &&
+			(isHubBoardPlan(prior.plan.board) || identity?.kind === "hub") &&
+			!isDeepStrictEqual(prior.plan.board, identity)
+		)
+			throw new Error("Controller Board changed since the original attachment");
+		if (identity?.kind === "hub")
+			this.board.pinHub(ctx, identity.hubId, identity.boardId);
 		if (!route) {
-			const snapshot = await runtime.client.requestContext(
+			const snapshot = await requirePiPeer(runtime.client).requestContext(
 				sessionContextPath(sessionFile),
 				{ operation: "attach-inspect" },
 				signal,
@@ -118,13 +145,61 @@ export class AgentAttachment {
 					current.contextError ?? "Target context is unavailable",
 				);
 			if (useBoard && current.boardError) throw new Error(current.boardError);
+			if (useBoard && controllerBoardState?.identity?.kind === "hub") {
+				if (current.boardHubPinned === undefined)
+					throw new Error(
+						"Hub Board attachment unsupported on target. Ask the user to update and reload the target session",
+					);
+				assertHubBoardAttachable(
+					current,
+					controllerBoardState.identity.hubId,
+					controllerBoardState.identity.boardId,
+				);
+			} else if (useBoard) {
+				if (
+					current.boardHubPinned === true ||
+					(current.boardHubPinned === undefined &&
+						current.boardState?.identity?.kind === "hub")
+				)
+					throw new Error(
+						"Run /board detach before attaching to a native Board",
+					);
+				if (
+					current.boardServerMode ||
+					current.boardState?.identity?.kind === "hub"
+				)
+					throw new Error(
+						"Target is in server Board mode; switch it to /board on before attaching to a native Board",
+					);
+				if (current.boardState?.status === "unavailable")
+					throw new Error(
+						current.boardState.reason ?? "Target Board is unavailable",
+					);
+			}
 			if (controllerContext && current.context) {
 				await this.notes.verify(ctx, current.notes, current.context);
 				await check();
 			}
 			const upstream = runtime.local
 				? sessionContextPath(controllerFile)
-				: runtime.client.contextRelayPath();
+				: requirePiPeer(runtime.client).contextRelayPath();
+			const boardPlan: AttachmentPlan["board"] = useBoard
+				? controllerBoardState?.identity?.kind === "hub"
+					? {
+							kind: "hub",
+							hubId: controllerBoardState.identity.hubId,
+							boardId: controllerBoardState.identity.boardId,
+						}
+					: {
+							previous: current.board,
+							desired: this.board.membership.prepareAttachment(
+								ctx,
+								upstream,
+								current.sessionId,
+							),
+							controller: this.board.binding(ctx),
+						}
+				: undefined;
 			const plan: AttachmentPlan = {
 				controllerSessionId,
 				targetSessionId: current.sessionId,
@@ -143,19 +218,7 @@ export class AgentAttachment {
 							},
 						}
 					: {}),
-				...(useBoard
-					? {
-							board: {
-								previous: current.board,
-								desired: this.board.membership.prepareAttachment(
-									ctx,
-									upstream,
-									current.sessionId,
-								),
-								controller: this.board.binding(ctx),
-							},
-						}
-					: {}),
+				...(boardPlan ? { board: boardPlan } : {}),
 			};
 			await check();
 			route = { plan, machine: runtime.machine, sessionFile, phase: "pending" };
@@ -164,25 +227,70 @@ export class AgentAttachment {
 			this.pi.appendEntry(ROUTE, route);
 		}
 		try {
-			const accepted = await runtime.client.requestContext(
+			const hubBoard =
+				route.plan.board && isHubBoardPlan(route.plan.board)
+					? route.plan.board
+					: undefined;
+			const boardNonce = hubBoard ? randomUUID() : undefined;
+			const accepted = await requirePiPeer(runtime.client).requestContext(
 				sessionContextPath(sessionFile),
-				{ operation: "attach-commit", plan: route.plan },
+				{
+					operation: "attach-commit",
+					plan: route.plan,
+					...(boardNonce ? { boardNonce } : {}),
+				},
 				signal,
 			);
 			await check();
-			if (!isDeepStrictEqual(accepted, route.plan))
-				throw new Error("Target did not accept the requested attachment");
-			if (route.plan.board)
-				await this.board.membership.registerAttachment(
+			if (hubBoard && boardNonce) {
+				if (
+					!accepted ||
+					typeof accepted !== "object" ||
+					!("plan" in accepted) ||
+					!("boardJoin" in accepted) ||
+					!isDeepStrictEqual(accepted.plan, route.plan)
+				)
+					throw new Error("Target did not accept the requested Hub attachment");
+				const joined = await this.board.verifyJoinedResult(
 					ctx,
-					runtime,
-					sessionFile,
 					{
-						...route.plan.board.desired,
-						sessionId: route.plan.targetSessionId,
+						kind: "hub",
+						hubId: hubBoard.hubId,
+						boardId: hubBoard.boardId,
 					},
-					route.plan.board.controller,
+					route.plan.targetSessionId,
+					accepted.boardJoin,
+					boardNonce,
+					signal,
 				);
+				await check();
+				this.board.saveHubMemberRecord(
+					ctx,
+					{
+						kind: "hub",
+						hubId: hubBoard.hubId,
+						boardId: hubBoard.boardId,
+					},
+					route.plan.targetSessionId,
+					joined.sessionRef,
+					runtime.machine,
+					sessionFile,
+				);
+			} else {
+				if (!isDeepStrictEqual(accepted, route.plan))
+					throw new Error("Target did not accept the requested attachment");
+				if (route.plan.board && !isHubBoardPlan(route.plan.board))
+					await this.board.membership.registerAttachment(
+						ctx,
+						runtime,
+						sessionFile,
+						{
+							...route.plan.board.desired,
+							sessionId: route.plan.targetSessionId,
+						},
+						route.plan.board.controller,
+					);
+			}
 			await check();
 			if (route.plan.context) this.target.retainIdentity(ctx);
 			if (route.phase !== "ready")
@@ -222,7 +330,15 @@ export class AgentAttachment {
 		const { plan } = route;
 		if ((params.context && !plan.context) || (params.board && !plan.board))
 			throw new Error("Cannot detach a choice that was not attached");
-		const controllerBoard = params.board ? this.board.binding(ctx) : undefined;
+		const hubBoard =
+			params.board && plan.board && isHubBoardPlan(plan.board)
+				? plan.board
+				: undefined;
+		const controllerBoardState = params.board
+			? this.board.state(ctx)
+			: undefined;
+		const controllerBoard =
+			params.board && !hubBoard ? this.board.binding(ctx) : undefined;
 		const check = async (checkRoute = true) => {
 			const currentContext =
 				params.context && plan.context
@@ -246,6 +362,8 @@ export class AgentAttachment {
 						currentContext,
 						canonicalContextIdentity(plan.context.controller),
 					)) ||
+				(controllerBoardState &&
+					!isDeepStrictEqual(this.board.state(ctx), controllerBoardState)) ||
 				(controllerBoard &&
 					!isDeepStrictEqual(this.board.binding(ctx), controllerBoard))
 			)
@@ -272,7 +390,7 @@ export class AgentAttachment {
 				context,
 				board: params.board,
 			});
-			const result = await runtime.client.requestContext(
+			const result = await requirePiPeer(runtime.client).requestContext(
 				sessionContextPath(route.sessionFile),
 				{
 					operation: "detach-commit",
@@ -306,11 +424,26 @@ export class AgentAttachment {
 					...(params.board ? { board: true } : {}),
 				},
 			});
-			if (params.board && plan.board)
-				await this.board.membership.unregisterAttachment(ctx, {
-					...plan.board.desired,
-					sessionId: plan.targetSessionId,
-				});
+			if (params.board && plan.board) {
+				if (isHubBoardPlan(plan.board)) {
+					this.board.detachHubMember(
+						ctx,
+						{
+							kind: "hub",
+							hubId: plan.board.hubId,
+							boardId: plan.board.boardId,
+						},
+						plan.targetSessionId,
+						runtime.machine,
+						route.sessionFile,
+					);
+				} else {
+					await this.board.membership.unregisterAttachment(ctx, {
+						...plan.board.desired,
+						sessionId: plan.targetSessionId,
+					});
+				}
+			}
 			await check(false);
 		} catch (error) {
 			throw new Error(

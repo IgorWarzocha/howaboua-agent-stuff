@@ -1,12 +1,17 @@
 import { addAbortListener } from "node:events";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { type BackendConnection, requirePiPeer } from "../backend.js";
 import { CORE_REQUIRED, CoreConnection } from "../core/backend.js";
 import type { CoreMachine } from "../core/machines.js";
 import { AgentMonitor } from "../monitor.js";
 import { compactMonitoredAgent } from "../monitor-record.js";
+import { closeParentLifetimeBlocks, RexConnection } from "../rex/backend.js";
+import { hasCoreEnv, isRexSelected } from "../rex/env.js";
 import type {
 	MachineStatus,
 	MonitoredAgent,
@@ -68,6 +73,8 @@ export class AgentFleet {
 					(machine) =>
 						!machine.local &&
 						machine.status === "connected" &&
+						this.runtimes.get(machine.id)?.client?.piPeer
+							?.supportsContextRelay === true &&
 						this.needsContextRelay(ctx, machine.id),
 				)
 				.map((machine) =>
@@ -98,8 +105,11 @@ export class AgentFleet {
 		this.deactivate();
 		const generation = this.generation;
 		this.context = ctx;
-		const localClient = new CoreConnection();
-		let identity: Awaited<ReturnType<CoreConnection["coreIdentity"]>>;
+		const rex = isRexSelected();
+		const localClient: BackendConnection = rex
+			? new RexConnection()
+			: new CoreConnection();
+		let identity: Awaited<ReturnType<BackendConnection["coreIdentity"]>>;
 		let coreCatalog: CoreMachine[];
 		try {
 			identity = await localClient.coreIdentity();
@@ -107,11 +117,30 @@ export class AgentFleet {
 				localClient.close();
 				return;
 			}
-			coreCatalog = (await localClient.machines()).filter(
-				(machine) => machine.id !== identity.id,
-			);
+			if (rex) {
+				try {
+					coreCatalog = (await localClient.machines()).filter(
+						(machine) => machine.id !== identity.id,
+					);
+				} catch (error) {
+					coreCatalog = [];
+					if (this.isCurrent(generation, ctx)) {
+						ctx.ui.notify(
+							`Remote Rex host discovery failed: ${errorMessage(error)}`,
+							"warning",
+						);
+					}
+				}
+			} else {
+				coreCatalog = (await localClient.machines()).filter(
+					(machine) => machine.id !== identity.id,
+				);
+			}
 		} catch (error) {
 			localClient.close();
+			if (rex) {
+				throw error instanceof Error ? error : new Error(errorMessage(error));
+			}
 			const reason =
 				error instanceof Error &&
 				"code" in error &&
@@ -131,10 +160,54 @@ export class AgentFleet {
 		const saved = savedAgents(ctx, this.localCoreId);
 		this.lastPersistedState = saved.serialized;
 		const grouped = groupSaved(saved.agents);
+		const sibling = await openSiblingBackend(rex);
+		if (
+			sibling?.client instanceof CoreConnection &&
+			sibling.id !== identity.id &&
+			!coreCatalog.some((machine) => machine.id === sibling.id)
+		) {
+			try {
+				coreCatalog = await withCoreRemotes(
+					coreCatalog,
+					sibling.client,
+					identity.id,
+					sibling.id,
+				);
+			} catch (error) {
+				if (this.isCurrent(generation, ctx))
+					ctx.ui.notify(
+						`Remote Core discovery failed: ${errorMessage(error)}`,
+						"warning",
+					);
+			}
+		}
+		if (!this.isCurrent(generation, ctx)) {
+			sibling?.client.close();
+			localClient.close();
+			return;
+		}
 		const known = new Set([
 			LOCAL_MACHINE,
 			...coreCatalog.map((machine) => machine.id),
 		]);
+		if (sibling && (known.has(sibling.id) || sibling.id === identity.id)) {
+			sibling.client.close();
+			ctx.ui.notify(
+				"Conflicting local backend identity; sibling backend disabled",
+				"warning",
+			);
+		} else if (sibling) {
+			known.add(sibling.id);
+			const runtime: MachineRuntime = {
+				coreId: sibling.id,
+				localName: rex ? "Herdr Core" : "Rex",
+				local: true,
+				client: sibling.client,
+				pending: grouped.get(sibling.id) ?? [],
+				status: "connecting",
+			};
+			this.runtimes.set(sibling.id, runtime);
+		}
 		const orphaned = [...grouped.entries()]
 			.filter(([machine]) => !known.has(machine))
 			.reduce((count, [, records]) => count + records.length, 0);
@@ -153,38 +226,48 @@ export class AgentFleet {
 			status: "connecting",
 		};
 		this.runtimes.set(LOCAL_MACHINE, localRuntime);
-		for (const machine of coreCatalog)
+		for (const machine of coreCatalog) {
+			const preUnavailable =
+				machine.backend === "rex" && machine.state === "unavailable";
 			this.runtimes.set(machine.id, {
 				coreId: machine.id,
 				coreMachine: machine,
 				local: false,
 				pending: grouped.get(machine.id) ?? [],
-				status: "connecting",
+				status: preUnavailable ? "unavailable" : "connecting",
+				...(preUnavailable && machine.reason ? { reason: machine.reason } : {}),
 			});
-
-		const localMonitor = this.createMonitor(
-			LOCAL_MACHINE,
-			localRuntime,
-			localClient,
-		);
-		localRuntime.client = localClient;
-		localRuntime.monitor = localMonitor;
-		await localMonitor.activate(ctx, localRuntime.pending);
-		if (
-			!this.isCurrent(generation, ctx) ||
-			this.runtimes.get(LOCAL_MACHINE) !== localRuntime ||
-			localRuntime.client !== localClient ||
-			localRuntime.monitor !== localMonitor
-		) {
-			localMonitor.deactivate();
-			return;
 		}
-		localRuntime.pending = [];
-		localRuntime.status = "connected";
+
+		localRuntime.client = localClient;
+		await Promise.all(
+			[...this.runtimes].map(async ([id, runtime]) => {
+				if (!runtime.local || !runtime.client) return;
+				const monitor = this.createMonitor(id, runtime, runtime.client);
+				runtime.monitor = monitor;
+				await monitor.activate(ctx, runtime.pending);
+				if (
+					!this.isCurrent(generation, ctx) ||
+					this.runtimes.get(id) !== runtime ||
+					runtime.monitor !== monitor
+				) {
+					monitor.deactivate();
+					return;
+				}
+				runtime.pending = [];
+				runtime.status = "connected";
+			}),
+		);
+		if (!this.isCurrent(generation, ctx)) return;
 		this.changed();
 
 		for (const machine of coreCatalog)
-			void this.connectMachine(machine.id, generation);
+			if (!(machine.backend === "rex" && machine.state === "unavailable"))
+				void this.connectMachine(machine.id, generation);
+	}
+
+	async closeOwnedBlocks(): Promise<void> {
+		await closeParentLifetimeBlocks();
 	}
 
 	deactivate(activationFailure?: Error): void {
@@ -208,8 +291,14 @@ export class AgentFleet {
 	}
 
 	inactiveError(): Error {
-		if (!process.env["HC_TERMINAL_ID"] || !process.env["HC_TERMINAL_SOCKET"])
-			return new Error(CORE_REQUIRED);
+		if (isRexSelected())
+			return (
+				this.activationFailure ??
+				new Error(
+					"Rex backend is unavailable. Run /herdr to inspect status or retry.",
+				)
+			);
+		if (!hasCoreEnv()) return new Error(CORE_REQUIRED);
 		return (
 			this.activationFailure ??
 			new Error(
@@ -224,9 +313,17 @@ export class AgentFleet {
 		const generation = this.generation;
 		const catalog = await this.coreCatalog();
 		if (!this.isCurrent(generation, ctx)) return;
-		reloadCoreCatalog(this.runtimes, catalog, (id) => {
-			void this.connectMachine(id, generation);
-		});
+		reloadCoreCatalog(
+			this.runtimes,
+			catalog,
+			(id) => {
+				void this.connectMachine(id, generation);
+			},
+			(id, reason) => {
+				const runtime = this.runtimes.get(id);
+				if (runtime) this.disconnected(id, runtime, reason);
+			},
+		);
 		this.changed();
 	}
 
@@ -268,13 +365,15 @@ export class AgentFleet {
 			listener[Symbol.dispose]();
 		}
 		signal.throwIfAborted();
+		const currentId =
+			this.runtimes.get(name) === runtime ? name : runtime.coreId;
 		if (
 			!this.isCurrent(generation, ctx) ||
 			ctx.sessionManager.getSessionId() !== sessionId ||
-			this.runtimes.get(name) !== runtime
+			this.runtimes.get(currentId) !== runtime
 		)
 			throw new Error("Session or machine changed; retry the agent action");
-		return name;
+		return currentId;
 	}
 	connected(machine?: string): ConnectedMachine {
 		const ctx = this.context;
@@ -302,7 +401,7 @@ export class AgentFleet {
 					throw new Error(
 						"Session changed; retry sharing from the current session",
 					);
-				client.contextRelayPath();
+				requirePiPeer(client).contextRelayPath();
 			},
 			machine,
 		);
@@ -326,7 +425,7 @@ export class AgentFleet {
 	private createMonitor(
 		machine: string,
 		runtime: MachineRuntime,
-		client: CoreConnection,
+		client: BackendConnection,
 	): AgentMonitor {
 		return createMachineMonitor(machine, runtime, client, this.pi, {
 			isAttached: () =>
@@ -340,9 +439,10 @@ export class AgentFleet {
 	private async prepareContextRelay(
 		name: string,
 		runtime: MachineRuntime,
-		client: CoreConnection,
+		client: BackendConnection,
 		ctx: ExtensionContext,
 	): Promise<void> {
+		if (!client.piPeer?.supportsContextRelay) return;
 		return this.setup.prepareContextRelay(
 			name,
 			runtime,
@@ -388,12 +488,20 @@ export class AgentFleet {
 					{
 						isCurrent: () => this.isCurrent(generation, ctx),
 						refresh: () => this.refresh(),
-						createMonitor: (client) =>
-							this.createMonitor(name, runtime, client),
-						needsContextRelay: () => this.needsContextRelay(ctx, name),
-						prepareContextRelay: (client) =>
-							this.prepareContextRelay(name, runtime, client, ctx),
-						disconnected: (reason) => this.disconnected(name, runtime, reason),
+						createMonitor: (machineId, client) =>
+							this.createMonitor(machineId, runtime, client),
+						needsContextRelay: (machineId) =>
+							this.needsContextRelay(ctx, machineId),
+						prepareContextRelay: (machineId, client) =>
+							this.prepareContextRelay(machineId, runtime, client, ctx),
+						disconnected: (machineId, reason) =>
+							this.disconnected(machineId, runtime, reason),
+						onPromoted: (catalogIds, verifiedHostId) => {
+							const localClient = this.runtimes.get(LOCAL_MACHINE)?.client;
+							if (localClient instanceof RexConnection) {
+								localClient.rememberCatalogHostIds(catalogIds, verifiedHostId);
+							}
+						},
 					},
 				),
 			)
@@ -459,13 +567,30 @@ export class AgentFleet {
 		}
 	}
 	private async coreCatalog(): Promise<CoreMachine[]> {
+		const sibling = [...this.runtimes.values()].find(
+			(runtime) => runtime.local && runtime.coreId !== this.localCoreId,
+		);
+		const catalog = await this.primaryCatalog();
+		return sibling?.client instanceof CoreConnection
+			? withCoreRemotes(
+					catalog,
+					sibling.client,
+					this.localCoreId,
+					sibling.coreId,
+				)
+			: catalog;
+	}
+
+	private async primaryCatalog(): Promise<CoreMachine[]> {
 		const localClient = this.runtimes.get(LOCAL_MACHINE)?.client;
 		if (localClient) {
 			return (await localClient.machines()).filter(
 				(machine) => machine.id !== this.localCoreId,
 			);
 		}
-		const client = new CoreConnection();
+		const client: BackendConnection = isRexSelected()
+			? new RexConnection(null)
+			: new CoreConnection();
 		try {
 			return (await client.machines()).filter(
 				(machine) => machine.id !== this.localCoreId,
@@ -483,5 +608,49 @@ export class AgentFleet {
 
 	private persistedAgents(): Array<MonitoredAgent & { machine: string }> {
 		return listAgents(this.runtimes);
+	}
+}
+
+async function withCoreRemotes(
+	primary: CoreMachine[],
+	core: CoreConnection,
+	localId: string | undefined,
+	siblingId: string,
+) {
+	const reserved = new Set([
+		LOCAL_MACHINE,
+		localId,
+		siblingId,
+		...primary.map((machine) => machine.id),
+	]);
+	const remotes = (await core.machines()).filter(
+		(machine) => !reserved.has(machine.id),
+	);
+	return [
+		...primary,
+		...remotes.map((machine) => ({
+			...machine,
+			siblingCoreSocket: core.socketPath,
+		})),
+	];
+}
+
+async function openSiblingBackend(rex: boolean) {
+	const client = rex
+		? new CoreConnection(
+				join(
+					process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"),
+					"herdr-core",
+					"default",
+					"default.sock",
+				),
+			)
+		: new RexConnection(null);
+	try {
+		const { id } = await client.coreIdentity();
+		return { id, client };
+	} catch {
+		client.close();
+		return undefined;
 	}
 }

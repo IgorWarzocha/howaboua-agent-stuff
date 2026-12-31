@@ -85,6 +85,7 @@ export class BoardArchiveReader {
 	private readonly ownerFolder: string | undefined;
 	private readonly instanceId: string;
 	private readonly stmtCache = new Map<string, StatementSync>();
+	private hasArchiveMeta: boolean;
 	private hasThreadStatuses: boolean;
 	private hasThreadSummaries: boolean;
 	private schemaVersion: number;
@@ -101,9 +102,10 @@ export class BoardArchiveReader {
 			this.queue = new ClosureQueue(db);
 			const tables = new Set(
 				this.all(
-					"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('thread_statuses','thread_summaries')",
+					"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('archive_meta','thread_statuses','thread_summaries')",
 				).map((row) => text(row, "name")),
 			);
+			this.hasArchiveMeta = tables.has("archive_meta");
 			this.hasThreadStatuses = tables.has("thread_statuses");
 			this.hasThreadSummaries = tables.has("thread_summaries");
 			this.schemaVersion = Number(
@@ -143,12 +145,17 @@ export class BoardArchiveReader {
 		);
 		if (current === this.schemaVersion) return;
 		this.schemaVersion = current;
-		if (!this.hasThreadStatuses || !this.hasThreadSummaries) {
+		if (
+			!this.hasArchiveMeta ||
+			!this.hasThreadStatuses ||
+			!this.hasThreadSummaries
+		) {
 			const tables = new Set(
 				this.all(
-					"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('thread_statuses','thread_summaries')",
+					"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('archive_meta','thread_statuses','thread_summaries')",
 				).map((row) => text(row, "name")),
 			);
+			this.hasArchiveMeta = tables.has("archive_meta");
 			this.hasThreadStatuses = tables.has("thread_statuses");
 			this.hasThreadSummaries = tables.has("thread_summaries");
 		}
@@ -205,6 +212,17 @@ export class BoardArchiveReader {
 					reasoning: text(row, "reasoning"),
 				}
 			: null;
+	}
+
+	/** Persistent archive hub ID, or null for an unmigrated archive. */
+	hubId(): string | null {
+		return this.readTx(() => {
+			if (!this.hasArchiveMeta) return null;
+			const value = this.prepare(
+				"SELECT value FROM archive_meta WHERE key='hub_id'",
+			).get()?.["value"];
+			return typeof value === "string" && value.length > 0 ? value : null;
+		});
 	}
 
 	index(): BoardSummary[] {

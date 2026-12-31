@@ -22,6 +22,7 @@ import {
 import { requestBoardConsolidation } from "../consolidation.js";
 import { binding } from "../identity.js";
 import type { BoardRuntime } from "../runtime/coordinator.js";
+import { configureBoardHub } from "./hub-connect.js";
 
 type Action = { id: string; value: string } | "close" | "notes";
 
@@ -54,6 +55,17 @@ export async function openBoardSettings(
 		try {
 			const mode = board.mode(ctx);
 			const config = readBoardSummaryConfig(ctx.cwd);
+			let serverCfg = board.serverConfig(ctx);
+			if (!serverCfg && mode !== "server") {
+				try {
+					serverCfg = resolvePiBoardServer(ctx.sessionManager.getCwd());
+				} catch {
+					// Keep /board settings accessible even if client.json or board.server is invalid.
+				}
+			}
+			const hubSummary = serverCfg
+				? `${serverCfg.url.replace(/^https?:\/\//, "")}${serverCfg.hubId ? ` · ${serverCfg.hubId}` : ""}`
+				: "not configured";
 			const items: SettingItem[] = [
 				{
 					id: "mode",
@@ -69,6 +81,14 @@ export async function openBoardSettings(
 					description: "Where the next Mode change applies.",
 					currentValue: scope,
 					values: ["session", "folder", "global"],
+				},
+				{
+					id: "hub",
+					label: "Hub server",
+					description:
+						"Configure or add a trusted Comms Hub URL, bearer token, and hubId in client.json.",
+					currentValue: hubSummary,
+					values: [hubSummary, "configure…"],
 				},
 			];
 			if (mode === "on") {
@@ -167,6 +187,10 @@ export async function openBoardSettings(
 					scope = action.value;
 				continue;
 			}
+			if (action.id === "hub") {
+				await configureBoardHub(ctx, board);
+				continue;
+			}
 			if (binding(ctx).upstream)
 				throw new Error("Change Board settings in the owning root session");
 			if (action.id === "mode")
@@ -198,10 +222,11 @@ export async function openBoardSettings(
 				return;
 			} else if (action.id === "viewer") {
 				if (mode === "server") {
-					const server = resolvePiBoardServer(ctx.sessionManager.getCwd());
+					const server = board.serverConnection(ctx);
 					if (!server)
 						throw new Error(
-							"Comms server is not configured. Run `agent-comms setup`.",
+							board.state(ctx).reason ??
+								"Comms server is not configured. Run `/board connect` or `agent-comms setup`.",
 						);
 					const fragment = new URLSearchParams();
 					if (server.token) fragment.set("view", server.token);

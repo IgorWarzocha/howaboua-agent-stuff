@@ -34,6 +34,7 @@ export class BoardExternalNotices {
 		ctx: ExtensionContext,
 		notice: Notice,
 		recipients: readonly string[],
+		directRecipients: readonly string[] | undefined,
 		signal: AbortSignal,
 	) => Promise<void>;
 
@@ -126,9 +127,19 @@ export class BoardExternalNotices {
 			return;
 		const poller = (scope.poller ??= kernel.openPiExternalNotices(own));
 		const { notices, nextCursor } = poller.poll(scope.cursor);
-		for (const { notice, recipients } of notices) {
+		for (const item of notices) {
 			if (signal.aborted) return;
-			await this.notify(ctx, notice, recipients, signal);
+			const directRecipients =
+				"directRecipients" in item && Array.isArray(item.directRecipients)
+					? (item.directRecipients as string[])
+					: undefined;
+			await this.notify(
+				ctx,
+				item.notice,
+				item.recipients,
+				directRecipients,
+				signal,
+			);
 		}
 		scope.cursor = nextCursor;
 		this.warning = undefined;

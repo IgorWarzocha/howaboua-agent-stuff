@@ -32,6 +32,13 @@ export function discoverBoard(
 							![
 								"attach",
 								"enabled",
+								"state",
+								"serverConfig",
+								"serverConnection",
+								"verifyJoin",
+								"pinHub",
+								"detach",
+								"syncHubNotices",
 								"refresh",
 								"execute",
 								"handle",

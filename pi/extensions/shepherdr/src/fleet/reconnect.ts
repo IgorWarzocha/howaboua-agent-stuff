@@ -14,8 +14,7 @@ export function connectMachines(
 		machine !== undefined ? resolveMachine(runtimes, machine) : undefined;
 	if (target) {
 		const runtime = runtimes.get(target);
-		if (!runtime)
-			throw new Error(`Unknown Core machine ${JSON.stringify(target)}`);
+		if (!runtime) throw new Error(`Unknown machine ${JSON.stringify(target)}`);
 		if (
 			runtime.status === "connected" &&
 			(runtime.monitoringIssue || runtime.contextRelayError)

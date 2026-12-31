@@ -3,6 +3,7 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { SESSION_REF } from "@howaboua/agent-comms-core";
 import {
 	bool,
 	compile,
@@ -17,6 +18,55 @@ import {
 
 // These are persisted transport records, not a Board engine or activation owner.
 const nativeId = str({ pattern: "^[a-zA-Z0-9_.-]+$" });
+export const BoardIdentitySchema = union([
+	obj(
+		{
+			kind: { ...lit("native"), type: "string" },
+			rootSessionId: nativeId,
+			boardId: nativeId,
+		},
+		{ open: false },
+	),
+	obj(
+		{
+			kind: { ...lit("hub"), type: "string" },
+			hubId: str({ minLength: 1 }),
+			boardId: str({ minLength: 1 }),
+		},
+		{ open: false },
+	),
+]);
+const HubMemberSchema = obj(
+	{
+		controllerSessionId: nativeId,
+		hubId: str({ minLength: 1 }),
+		boardId: str({ minLength: 1 }),
+		targetSessionId: nativeId,
+		sessionRef: str({ pattern: SESSION_REF.source }),
+		machine: str(),
+		sessionFile: str({ minLength: 1 }),
+	},
+	{ open: true },
+);
+const checkHubMember = compile(HubMemberSchema).check;
+export type BoardHubMember = Static<typeof HubMemberSchema>;
+const HUB_MEMBER = "shepherdr-board-hub-member";
+const HUB_REMOVED = "shepherdr-board-hub-removed";
+const HUB_PIN = "shepherdr-board-hub-pin";
+const HubPinEntrySchema = obj(
+	{
+		sessionId: nativeId,
+		hubId: union([str({ minLength: 1 }), nul()]),
+		boardId: opt(str({ pattern: "^[a-zA-Z0-9_.-]+$" })),
+	},
+	{ open: false },
+);
+const checkHubPinEntry = compile(HubPinEntrySchema).check;
+export interface BoardHubPin {
+	sessionId: string;
+	hubId: string;
+	boardId: string;
+}
 const bindingFields = {
 	protocol: {
 		...lit(1),
@@ -194,6 +244,65 @@ export function saveChild(pi: ExtensionAPI, value: BoardChild) {
 }
 export function removeMember(pi: ExtensionAPI, value: BoardBinding) {
 	pi.appendEntry(REMOVED, value);
+}
+
+export function readHubPin(ctx: ExtensionContext): BoardHubPin | undefined {
+	const sessionId = ctx.sessionManager.getSessionId();
+	let hubPin: BoardHubPin | undefined;
+	for (const entry of ctx.sessionManager.getEntries()) {
+		if (entry.type !== "custom" || entry.customType !== HUB_PIN) continue;
+		if (!checkHubPinEntry(entry.data))
+			throw new Error("Invalid saved board hub pin");
+		const value = entry.data as Static<typeof HubPinEntrySchema>;
+		if (value.sessionId !== sessionId) continue;
+		if (value.hubId === null) hubPin = undefined;
+		else if (value.boardId !== undefined)
+			hubPin = {
+				sessionId,
+				hubId: value.hubId,
+				boardId: value.boardId,
+			};
+		else throw new Error("Invalid saved board hub pin");
+	}
+	return hubPin;
+}
+
+export function hubMembers(
+	ctx: ExtensionContext,
+	identity?: { hubId: string; boardId: string },
+): BoardHubMember[] {
+	const controllerSessionId = ctx.sessionManager.getSessionId();
+	const found = new Map<string, BoardHubMember>();
+	for (const entry of ctx.sessionManager.getEntries()) {
+		if (
+			entry.type !== "custom" ||
+			(entry.customType !== HUB_MEMBER && entry.customType !== HUB_REMOVED)
+		)
+			continue;
+		if (!checkHubMember(entry.data))
+			throw new Error("Invalid saved hub board member");
+		const value = entry.data as BoardHubMember;
+		if (value.controllerSessionId !== controllerSessionId) continue;
+		if (
+			identity &&
+			(value.hubId !== identity.hubId || value.boardId !== identity.boardId)
+		)
+			continue;
+		const key = `${value.hubId}\0${value.boardId}\0${value.targetSessionId}`;
+		if (entry.customType === HUB_REMOVED) found.delete(key);
+		else found.set(key, value);
+	}
+	return [...found.values()];
+}
+
+export function saveHubMember(pi: ExtensionAPI, value: BoardHubMember) {
+	if (!checkHubMember(value)) throw new Error("Invalid hub board member");
+	pi.appendEntry(HUB_MEMBER, value);
+}
+
+export function removeHubMember(pi: ExtensionAPI, value: BoardHubMember) {
+	if (!checkHubMember(value)) throw new Error("Invalid hub board member");
+	pi.appendEntry(HUB_REMOVED, value);
 }
 
 export { parseBinding as canonicalBoardBinding };

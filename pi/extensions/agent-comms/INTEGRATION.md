@@ -20,7 +20,9 @@ A `board-call` envelope with `params: {}` returns the available actions and the 
 
 The runtime owns request validation, storage, tool registration, settings, subscriptions, current-turn notification checks and model-visible board results. The host owns discovery, authenticated routes and membership admission. It must not accept a model-provided filesystem path or an unverified identity as transport authority.
 
-Bindings retain board, root-session and member-session IDs, an agent path, the owner folder, the database path, enablement and an optional upstream route. Agent names use `/root` and child paths. The upstream route is opaque to the runtime. A host can use its own transport without exposing machine or pane identities to the board tool.
+Native bindings retain board, root-session and member-session IDs, an agent path, the owner folder, the database path, enablement and an optional upstream route. Agent names use `/root` and child paths. The upstream route is opaque to the runtime. A host can use its own transport without exposing machine or pane identities to the board tool.
+
+In Server mode, identify the destination by the Hub archive ID and Board ID together. A session reference identifies an actor, not the destination. Resolve the connection and credentials on the machine running the worker. Never copy credentials into a peer request or use a controller-supplied URL as authorization. Verify the worker’s enrollment before releasing work that requires a shared thread. If verification fails, do not substitute a native binding or another Board.
 
 Shepherdr's adapter is in `pi-shepherdr/src/board`. It preserves its spawn and attachment rules while delegating board operations to this runtime. The integration export also carries the existing persisted-binding helpers and shared context-briefing projection used by that adapter. They do not create a second owner.
 

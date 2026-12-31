@@ -136,6 +136,7 @@ export interface MachineStatus {
 	label?: string;
 	target?: string;
 	session?: string;
+	supportsPiPeer?: boolean;
 	monitoringIssue?: MonitoringIssue;
 	contextRelayError?: string;
 	attempting?: boolean;

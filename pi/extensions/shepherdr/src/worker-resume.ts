@@ -4,7 +4,9 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { nativeAgentName } from "./agent-identity.js";
 import { reserveAgentName } from "./agents-work.js";
-import { getSnapshot, resolvePiAgent, sessionPath } from "./core/agents.js";
+import { requirePiPeer } from "./backend.js";
+import type { AgentBoard } from "./board/host.js";
+import { resolvePiAgent, sessionPath } from "./core/agents.js";
 import type { AgentFleet, ConnectedMachine } from "./fleet/index.js";
 import { resumeAgentArgs, rollbackStartedAgent, startAgent } from "./launch.js";
 import type { StartedAgent } from "./launch-contract.js";
@@ -48,9 +50,11 @@ export class WorkerResumer {
 	private readonly pending = new Map<string, Promise<OwnedTarget>>();
 	private readonly pi: ExtensionAPI;
 	private readonly fleet: AgentFleet;
-	constructor(pi: ExtensionAPI, fleet: AgentFleet) {
+	private readonly board: AgentBoard;
+	constructor(pi: ExtensionAPI, fleet: AgentFleet, board: AgentBoard) {
 		this.pi = pi;
 		this.fleet = fleet;
+		this.board = board;
 	}
 
 	async resolve(
@@ -67,7 +71,7 @@ export class WorkerResumer {
 		// A current native address/name always wins over a saved routing alias.
 		if (!target.startsWith("/")) {
 			const runtime = this.fleet.connected(machine);
-			const snapshot = await getSnapshot(runtime.client);
+			const snapshot = await runtime.client.snapshot();
 			const exact = snapshot.agents.find((panel) => panel.pane_id === target);
 			const live = exact
 				? [exact]
@@ -106,11 +110,12 @@ export class WorkerResumer {
 				if (direct) throw error;
 				continue;
 			}
+			if (runtime.local && runtime.machine !== "local") continue;
 			if (selected !== undefined && runtime.machine !== selected) continue;
 			if (!direct) {
 				let header: { id: string; cwd: string };
 				try {
-					header = await runtime.client.sessionHeader(
+					header = await requirePiPeer(runtime.client).sessionHeader(
 						child.sessionFile,
 						signal,
 					);
@@ -177,7 +182,7 @@ export class WorkerResumer {
 			throw new Error(
 				"Worker's machine changed; reconnect its original machine before resuming",
 			);
-		const snapshot = await getSnapshot(runtime.client);
+		const snapshot = await runtime.client.snapshot();
 		const live = snapshot.agents.filter(
 			(panel) => sessionPath(panel) === child.sessionFile,
 		);
@@ -198,7 +203,7 @@ export class WorkerResumer {
 		}
 		if (!allowResume)
 			throw new Error("Worker is already closed; no session was resumed");
-		const header = await runtime.client.sessionHeader(
+		const header = await requirePiPeer(runtime.client).sessionHeader(
 			child.sessionFile,
 			signal,
 		);
@@ -244,6 +249,18 @@ export class WorkerResumer {
 				throw new Error(
 					"Resumed worker did not open its saved session; inspect the saved session before retrying",
 				);
+			current();
+			const boardResult = await this.board.join(
+				ctx,
+				runtime,
+				child.sessionFile,
+				{
+					mode: "resume",
+					targetSessionId: header.id,
+					signal,
+				},
+			);
+			if (boardResult?.warning) ctx.ui.notify(boardResult.warning, "warning");
 			current();
 			recordResumedChild(
 				this.pi,

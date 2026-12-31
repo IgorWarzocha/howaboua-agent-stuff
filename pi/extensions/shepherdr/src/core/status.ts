@@ -1,13 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { hasCoreEnv, isRexSelected } from "../rex/env.js";
 
-/** Core observes only status reports written by the program in its terminal. */
+/** Core and Rex observe status reports written by the program in their terminal. */
 export function registerCoreStatus(pi: ExtensionAPI): void {
-	if (
-		!process.env["HC_TERMINAL_ID"] ||
-		!process.env["HC_TERMINAL_SOCKET"] ||
-		!process.stdout.isTTY
-	)
-		return;
+	if ((!hasCoreEnv() && !isRexSelected()) || !process.stdout.isTTY) return;
 	let active = false;
 	let running = false;
 	let failed = false;

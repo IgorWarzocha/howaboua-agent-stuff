@@ -1,14 +1,14 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sameAgentIdentity } from "./agent-identity.js";
-import { getAgent, sessionPath } from "./core/agents.js";
-import type { CoreConnection } from "./core/backend.js";
+import { sessionPath } from "./core/agents.js";
 import type { MonitorState } from "./monitor-state.js";
 import { extensionMessageKey } from "./remote/shepherdr-session.mjs";
+import type { TerminalBackend } from "./backend.js";
 import type { AssistantReader } from "./session-reader.js";
 import type { ExtensionMessage, MonitoredAgent, PaneInfo } from "./types.js";
 
 interface MonitorExtensionMessagesOptions {
-	client: CoreConnection;
+	client: TerminalBackend;
 	machine: string;
 	machineLabel: () => string;
 	reader: AssistantReader;
@@ -149,14 +149,13 @@ export class MonitorExtensionMessages {
 							!notified.includes(extensionMessageKey(message)),
 					);
 					if (!needsPrune && !pendingToNotify.length) continue;
-					const after = await getAgent(
-						this.options.client,
-						panel.pane_id,
-					).catch((error: unknown) => {
-						// Terminal closure can precede reconciliation or finish an in-flight read.
-						if (isMissingAgent(error)) return undefined;
-						throw error;
-					});
+					const after = await this.options.client
+						.getAgent(panel.pane_id)
+						.catch((error: unknown) => {
+							// Terminal closure can precede reconciliation or finish an in-flight read.
+							if (isMissingAgent(error)) return undefined;
+							throw error;
+						});
 					if (generation !== this.generation || !this.context) return;
 					if (!after || !sameAgentIdentity(panel, after)) continue;
 					const record = this.options.state.byTerminal(after.terminal_id);

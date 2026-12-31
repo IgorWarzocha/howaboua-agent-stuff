@@ -2,14 +2,18 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { loadAgentProfiles } from "../profiles.js";
+import { validateExternalHarnessTarget } from "../harness.js";
+import { type AgentProfile, loadAgentProfiles } from "../profiles.js";
 import {
 	type ModeDefinition,
 	type ModeTarget,
 	modeProviderAliases,
+	modeTargetHarness,
 	modesConfigPath,
 	readModesConfig,
+	rejectExternalHarness,
 	resolveMainTarget,
+	resolveModeTarget,
 	resolveProfileTarget,
 	resolveRoleTarget,
 } from "./config.js";
@@ -89,35 +93,48 @@ function collectTargets(
 	mode: ModeDefinition,
 	providers: Record<string, string>,
 	overrides: Record<string, string>,
-	profileNames: readonly string[],
+	profiles: readonly AgentProfile[],
 	roles: readonly BaseModelRole[],
 ): {
 	main: ModeTarget | undefined;
 	profileTargets: Map<string, ModeTarget>;
 	roleTargets: Map<string, ModeTarget>;
-	unique: ModeTarget[];
+	uniquePi: ModeTarget[];
+	uniqueExternal: ModeTarget[];
 } {
 	const main = resolveMainTarget(mode, providers, overrides);
 	const profileTargets = new Map<string, ModeTarget>();
-	for (const name of profileNames) {
-		const target = resolveProfileTarget(mode, name, providers, overrides);
-		if (target) profileTargets.set(name, target);
+	for (const profile of profiles) {
+		const target = resolveProfileTarget(mode, profile, providers, overrides);
+		if (target) profileTargets.set(profile.name, target);
 	}
 	const roleTargets = new Map<string, ModeTarget>();
 	for (const role of roles) {
 		const target = resolveRoleTarget(mode, role.id, providers, overrides);
 		if (target) roleTargets.set(role.id, target);
 	}
-	const seen = new Map<string, ModeTarget>();
+	const seenPi = new Map<string, ModeTarget>();
+	const seenExternal = new Map<string, ModeTarget>();
 	const add = (target: ModeTarget | undefined) => {
 		if (!target) return;
-		const key = `${target.provider}/${target.model}`;
-		if (!seen.has(key)) seen.set(key, target);
+		if (modeTargetHarness(target) === "pi") {
+			const key = `${target.provider}/${target.model}`;
+			if (!seenPi.has(key)) seenPi.set(key, target);
+			return;
+		}
+		const key = `${target.provider}/${target.model}:${target.reasoning}`;
+		if (!seenExternal.has(key)) seenExternal.set(key, target);
 	};
 	add(main);
 	for (const target of profileTargets.values()) add(target);
 	for (const target of roleTargets.values()) add(target);
-	return { main, profileTargets, roleTargets, unique: [...seen.values()] };
+	return {
+		main,
+		profileTargets,
+		roleTargets,
+		uniquePi: [...seenPi.values()],
+		uniqueExternal: [...seenExternal.values()],
+	};
 }
 
 async function applySelectedMode(
@@ -152,18 +169,62 @@ async function applySelectedMode(
 	const baseRoles = rolesBridge.isConnected()
 		? rolesBridge.listBaseRoles()
 		: [];
-	const { main, profileTargets, roleTargets, unique } = collectTargets(
-		mode,
-		config.providers,
-		overrides,
-		[...baseProfiles.keys()],
-		baseRoles,
-	);
+	if (mode.all) {
+		rejectExternalHarness(
+			resolveModeTarget(mode.all, config.providers, overrides),
+			`modes.${normalized}.all`,
+		);
+	}
+	if (mode.main) {
+		rejectExternalHarness(
+			resolveModeTarget(mode.main, config.providers, overrides),
+			`modes.${normalized}.main`,
+		);
+	}
+	for (const [roleKey, rawRole] of Object.entries(mode.roles ?? {})) {
+		rejectExternalHarness(
+			resolveModeTarget(rawRole, config.providers, overrides),
+			`modes.${normalized}.roles.${roleKey}`,
+		);
+	}
+	const { main, profileTargets, roleTargets, uniquePi, uniqueExternal } =
+		collectTargets(
+			mode,
+			config.providers,
+			overrides,
+			[...baseProfiles.values()],
+			baseRoles,
+		);
 
-	// Validate every referenced model and provider credential before changing state.
+	for (const [profileName, target] of profileTargets) {
+		const harness = modeTargetHarness(target);
+		if (harness === "pi") continue;
+		if (baseProfiles.get(profileName)?.blocking === true) {
+			throw new Error(
+				`modes.${normalized}.profiles.${profileName} cannot use external harness ${JSON.stringify(harness)} because profile ${JSON.stringify(profileName)} is blocking`,
+			);
+		}
+	}
+
+	// Validate every referenced model, external harness target, and provider credential before changing state.
+	const invalidExternal: string[] = [];
+	for (const target of uniqueExternal) {
+		const harness = modeTargetHarness(target);
+		if (harness === "pi") continue;
+		try {
+			validateExternalHarnessTarget(harness, target.model, target.reasoning);
+		} catch (error) {
+			invalidExternal.push(
+				error instanceof Error ? error.message : String(error),
+			);
+		}
+	}
+	if (invalidExternal.length > 0) {
+		throw new Error(invalidExternal.join("; "));
+	}
 	const missingModels: string[] = [];
 	const missingAuth = new Set<string>();
-	for (const target of unique) {
+	for (const target of uniquePi) {
 		const found = ctx.modelRegistry.find(target.provider, target.model);
 		if (!found) {
 			missingModels.push(`${target.provider}/${target.model}`);
@@ -273,9 +334,12 @@ async function formatStatus(
 		});
 		if (profiles.size > 0) {
 			const entries = [...profiles.values()].map((profile) => {
-				const short = profile.model.includes("/")
-					? profile.model.split("/").slice(1).join("/")
-					: profile.model;
+				const short =
+					profile.harness === "pi"
+						? profile.model.includes("/")
+							? profile.model.split("/").slice(1).join("/")
+							: profile.model
+						: `${profile.harness}/${profile.model}`;
 				return `${profile.name}=${short}(${profile.thinking})`;
 			});
 			lines.push(`Profiles: ${entries.join(", ")}`);

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
+	bool,
 	compile,
 	lit,
 	obj,
@@ -11,7 +12,7 @@ import {
 	unknown,
 } from "@earendil-works/pi-schema";
 import type { SharedContextResult } from "@howaboua/pi-agent-comms/context-sharing";
-import { BindingSchema } from "./board/records.js";
+import { BindingSchema, BoardIdentitySchema } from "./board/records.js";
 
 const AgentPath = str({
 	pattern: "^/(?:[a-zA-Z0-9_.-]+|root(?:/[a-zA-Z0-9_-]+)*)$",
@@ -63,21 +64,50 @@ const ContextLink = obj(
 	},
 	{ open: true },
 );
+const NativeBoardPlan = obj(
+	{
+		previous: BindingSchema,
+		desired: BindingSchema,
+		controller: BindingSchema,
+	},
+	{ open: true },
+);
+const HubBoardPlan = obj(
+	{
+		kind: {
+			...lit("hub"),
+			type: "string",
+		},
+		hubId: str({ minLength: 1 }),
+		boardId: str({ minLength: 1 }),
+	},
+	{ open: true },
+);
+const BoardPlan = union([NativeBoardPlan, HubBoardPlan]);
+export type HubBoardAttachment = Static<typeof HubBoardPlan>;
+export function isHubBoardPlan(
+	board: Static<typeof BoardPlan>,
+): board is HubBoardAttachment {
+	return "kind" in board && board.kind === "hub";
+}
+const BoardRuntimeStateSchema = obj(
+	{
+		status: union([
+			{ ...lit("off"), type: "string" },
+			{ ...lit("ready"), type: "string" },
+			{ ...lit("unavailable"), type: "string" },
+		]),
+		identity: opt(BoardIdentitySchema),
+		reason: opt(str()),
+	},
+	{ open: true },
+);
 const Plan = obj({
 	controllerSessionId: str({ minLength: 1 }),
 	targetSessionId: str({ minLength: 1 }),
 	upstream: str({ minLength: 1 }),
 	context: opt(ContextLink),
-	board: opt(
-		obj(
-			{
-				previous: BindingSchema,
-				desired: BindingSchema,
-				controller: BindingSchema,
-			},
-			{ open: true },
-		),
-	),
+	board: opt(BoardPlan),
 });
 export const checkPlan = compile(Plan).check;
 const Route = obj(
@@ -115,6 +145,17 @@ export const Snapshot = obj(
 	{
 		sessionId: str({ minLength: 1 }),
 		board: BindingSchema,
+		boardState: opt(BoardRuntimeStateSchema),
+		boardHubPinned: opt(bool()),
+		boardServerMode: opt(bool()),
+		boardHubPin: opt(
+			obj({
+				hubId: str({ minLength: 1 }),
+				boardId: str({ minLength: 1 }),
+			}),
+		),
+		boardHasMessages: opt(bool()),
+		boardHubDisabled: opt(bool()),
 		context: opt(Identity),
 		notes: opt(unknown()),
 		contextError: opt(str()),
@@ -123,6 +164,31 @@ export const Snapshot = obj(
 	{ open: true },
 );
 export const checkSnapshot = compile(Snapshot).check;
+export function assertHubBoardAttachable(
+	target: {
+		boardState?: { status: string };
+		boardHubPin?: { hubId: string; boardId: string };
+		boardHasMessages?: boolean;
+		boardHubDisabled?: boolean;
+	},
+	hubId: string,
+	boardId: string,
+): void {
+	if (target.boardHubDisabled || target.boardState?.status === "off")
+		throw new Error(
+			"Board is turned off for this session; enable it before joining a Hub",
+		);
+	const pin = target.boardHubPin;
+	const samePin = pin?.hubId === hubId && pin.boardId === boardId;
+	if (pin && !samePin)
+		throw new Error(
+			`Session is already pinned to Hub ${pin.hubId} board ${pin.boardId}; detach first`,
+		);
+	if (target.boardHasMessages && !samePin)
+		throw new Error(
+			"Join a Hub board only in a fresh idle session before its first task",
+		);
+}
 export type AttachmentPlan = Static<typeof Plan>;
 export type AttachmentRoute = Static<typeof Route>;
 export const ATTACHMENT_CONTEXT_CHANGED =

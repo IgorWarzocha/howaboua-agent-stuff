@@ -8,6 +8,7 @@ import {
 	canonicalContextIdentity,
 	detachment,
 } from "./attachment-protocol.js";
+import { requirePiPeer } from "./backend.js";
 import type { AgentFleet } from "./fleet/index.js";
 import {
 	isContextUnavailable,
@@ -30,13 +31,11 @@ export function sendContextRoute(
 ) {
 	return "upstream" in route.via
 		? requestContext(route.via.upstream, value, signal)
-		: fleet
-				.connected(route.via.machine)
-				.client.requestContext(
-					sessionContextPath(route.via.sessionFile),
-					value,
-					signal,
-				);
+		: requirePiPeer(fleet.connected(route.via.machine).client).requestContext(
+				sessionContextPath(route.via.sessionFile),
+				value,
+				signal,
+			);
 }
 
 function contextChildren(

@@ -4,6 +4,7 @@ import { object } from "./protocol.js";
 
 export const CORE_SESSION_LABEL = "pi.session_file";
 export const CORE_WORKER_LABEL = "pi.shepherdr.worker_session";
+export const CORE_EXTERNAL_HARNESS_LABEL = "pi.shepherdr.harness";
 
 export interface CoreIdentity {
 	terminalId: string;

@@ -29,6 +29,7 @@ export interface AgentProfile {
 	accepts: string[];
 	blocking?: boolean;
 	description: string;
+	harness: "pi" | "agy" | "claude";
 	model: string;
 	name: string;
 	piArgs: string[];
@@ -50,6 +51,7 @@ interface ProfileFile {
 	accepts?: unknown;
 	blocking?: unknown;
 	description?: unknown;
+	harness?: unknown;
 	model?: unknown;
 	pi_args?: unknown;
 	prepare?: unknown;
@@ -119,6 +121,7 @@ function parseProfileJson(name: string, raw: string): ProfileFile {
 		"accepts",
 		"blocking",
 		"description",
+		"harness",
 		"model",
 		"pi_args",
 		"prepare",
@@ -131,6 +134,40 @@ function parseProfileJson(name: string, raw: string): ProfileFile {
 		throw new Error(`unknown ${name} profile field(s): ${unknown.join(", ")}`);
 	}
 	return parsed;
+}
+
+function profileLaunch(name: string, parsed: ProfileFile) {
+	const model = optionalString(parsed.model, `${name}.model`);
+	if (!model) throw new Error(`${name}.model is required`);
+	const thinking = optionalString(parsed.thinking, `${name}.thinking`);
+	if (!thinking) throw new Error(`${name}.thinking is required`);
+	const piArgs =
+		parsed.pi_args === undefined
+			? []
+			: stringArray(parsed.pi_args, `${name}.pi_args`);
+	return { model, thinking, piArgs };
+}
+
+export function remotePiProfile(
+	controller: AgentProfile,
+	raw: string,
+): AgentProfile {
+	const { name } = controller;
+	const parsed = parseProfileJson(name, raw);
+	if (parsed.harness !== undefined && parsed.harness !== "pi")
+		throw new Error(
+			`Remote Core requires a Pi profile for ${name}; use Rex for external workers`,
+		);
+	const shareContext = optionalBoolean(
+		parsed.share_context,
+		`${name}.share_context`,
+	);
+	return {
+		...controller,
+		harness: "pi",
+		...profileLaunch(name, parsed),
+		...(shareContext === false ? { shareContext: false } : {}),
+	};
 }
 
 function readProfileFile(name: string, directory: string): ProfileFile {
@@ -272,10 +309,6 @@ async function readProfile(
 	);
 	const description = optionalString(parsed.description, `${name}.description`);
 	if (!description) throw new Error(`${name}.description is required`);
-	const model = optionalString(parsed.model, `${name}.model`);
-	if (!model) throw new Error(`${name}.model is required`);
-	const thinking = optionalString(parsed.thinking, `${name}.thinking`);
-	if (!thinking) throw new Error(`${name}.thinking is required`);
 	const promptPath = optionalString(parsed.prompt, `${name}.prompt`);
 	const preparePath = optionalString(parsed.prepare, `${name}.prepare`);
 	const resolvedPromptPath = promptPath
@@ -294,18 +327,18 @@ async function readProfile(
 		profileCache.delete(directory);
 		throw new Error(`${name}.prepare is not a file`);
 	}
+	const harness = parsed.harness === undefined ? "pi" : parsed.harness;
+	if (harness !== "pi" && harness !== "agy" && harness !== "claude")
+		throw new Error(`${name}.harness must be pi, agy or claude`);
 	const profile: AgentProfile = {
+		harness,
 		name,
 		description,
-		model,
-		thinking,
+		...profileLaunch(name, parsed),
 		...(blocking === undefined ? {} : { blocking }),
 		...(shareContext === undefined ? {} : { shareContext }),
 		accepts: parsed.accepts
 			? stringArray(parsed.accepts, `${name}.accepts`)
-			: [],
-		piArgs: parsed.pi_args
-			? stringArray(parsed.pi_args, `${name}.pi_args`)
 			: [],
 		...(resolvedPromptPath
 			? {
@@ -413,7 +446,20 @@ export async function loadAgentProfiles(
 	for (const entry of entries.sort((left, right) =>
 		left.name.localeCompare(right.name),
 	)) {
-		if (!entry.isDirectory()) continue;
+		if (
+			!entry.isDirectory() &&
+			!(
+				entry.isSymbolicLink() &&
+				(
+					await stat(join(PROFILES_DIRECTORY, entry.name)).catch(
+						(error: unknown) => {
+							if (!hasCode(error, "ENOENT")) throw error;
+						},
+					)
+				)?.isDirectory()
+			)
+		)
+			continue;
 		if (!PROFILE_NAME.test(entry.name)) {
 			throw new Error(`invalid agent profile directory: ${entry.name}`);
 		}

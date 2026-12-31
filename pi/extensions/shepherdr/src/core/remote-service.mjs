@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { resolve } from "node:path";
 import {
@@ -107,6 +107,17 @@ export async function serve(input, send, fail) {
 					: core.request(message.method, message.params);
 			case "identity":
 				return { host: hostname(), session: input.coreId };
+			case "profile": {
+				const { name } = message;
+				if (typeof name !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(name))
+					throw new Error("Invalid remote agent profile name");
+				const root =
+					process.env.PI_CODING_AGENT_DIR || resolve(homedir(), ".pi", "agent");
+				return readFile(
+					resolve(root, "shepherdr", "profiles", name, "profile.json"),
+					"utf8",
+				);
+			}
 			case "pi-executable":
 				return pi.piExecutable(message.cwd);
 			case "message":

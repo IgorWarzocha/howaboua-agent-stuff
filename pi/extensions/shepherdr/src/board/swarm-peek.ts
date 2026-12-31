@@ -3,6 +3,7 @@ import {
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { SelectList } from "@earendil-works/pi-tui";
+import { CoreConnection } from "../core/backend.js";
 import { object } from "../core/protocol.js";
 import type { AgentFleet } from "../fleet/index.js";
 import type { SwarmMember } from "./swarm-view.js";
@@ -42,6 +43,9 @@ export function workerPeek(
 		try {
 			const windowHost = fleet.connected(viewer);
 			const local = fleet.connected();
+			if (!(local.client instanceof CoreConnection))
+				throw new Error("Terminal peek requires a Herdr Core window.");
+			const core = local.client.core;
 			const windowId = windowHost.local
 				? fleet.localMachine()
 				: windowHost.machine;
@@ -65,7 +69,7 @@ export function workerPeek(
 			const coordinator = address(fleet.localMachine(), source);
 			async function app(...args: string[]) {
 				const result = object(
-					await local.client.core.request(
+					await core.request(
 						"machine.exec",
 						{
 							argv: ["herdr-app", ...args],

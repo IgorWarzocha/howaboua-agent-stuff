@@ -22,7 +22,10 @@ export class BoardExternalAdmission {
 	private readonly pi: ExtensionAPI;
 	private readonly seen: (ctx: ExtensionContext) => readonly string[];
 	private readonly record: (ctx: ExtensionContext, ids: string[]) => void;
-	private readonly pending = new Map<string, Notice>();
+	private readonly pending = new Map<
+		string,
+		{ notice: Notice; direct: boolean }
+	>();
 	private readonly offered = new Set<string>();
 	private continued = false;
 
@@ -38,14 +41,17 @@ export class BoardExternalAdmission {
 			if (!this.pending.size || ctx.signal?.aborted || !binding(ctx).enabled)
 				return;
 			const seen = new Set(this.seen(ctx));
-			const notices = [...this.pending.values()].filter(
-				(notice) => !seen.has(notice.message_id),
+			const entries = [...this.pending.values()].filter(
+				(entry) => !seen.has(entry.notice.message_id),
 			);
 			this.pending.clear();
-			if (!notices.length) return;
+			if (!entries.length) return;
+			const notices = entries.map((entry) => entry.notice);
 			for (const notice of notices) this.offered.add(notice.message_id);
-			const shouldContinue = !this.continued;
-			this.continued = true;
+			// Passive updates are recorded for the next turn without forcing continuation.
+			const hasDirect = entries.some((entry) => entry.direct);
+			const shouldContinue = hasDirect && !this.continued;
+			if (shouldContinue) this.continued = true;
 			return {
 				entry: {
 					type: "custom_message" as const,
@@ -86,10 +92,14 @@ export class BoardExternalAdmission {
 		pi.on("agent_settled", finish);
 	}
 
-	stage(notice: Notice) {
-		if (this.pending.has(notice.message_id)) return true;
+	stage(notice: Notice, direct = false) {
+		const existing = this.pending.get(notice.message_id);
+		if (existing) {
+			if (direct) existing.direct = true;
+			return true;
+		}
 		if (this.pending.size >= MAX_PENDING) return false;
-		this.pending.set(notice.message_id, notice);
+		this.pending.set(notice.message_id, { notice, direct });
 		return true;
 	}
 

@@ -4,11 +4,13 @@ import {
 	compile,
 	nul,
 	obj,
+	opt,
 	type Static,
 	str,
 	union,
 } from "@earendil-works/pi-schema";
 import type { ContextSharingService } from "@howaboua/pi-agent-comms/context-sharing";
+import { requirePiPeer } from "../backend.js";
 import {
 	attachmentOwner,
 	attachmentRoutes,
@@ -18,6 +20,7 @@ import {
 	Identity,
 } from "../attachment-protocol.js";
 import type { AgentBoard } from "../board/host.js";
+import { BoardIdentitySchema } from "../board/records.js";
 import { sessionPath } from "../core/agents.js";
 import type { ConnectedMachine } from "../fleet/index.js";
 import { sessionContextPath } from "../remote/shepherdr-context.mjs";
@@ -29,6 +32,7 @@ const Sharing = obj(
 		sessionId: str({ minLength: 1 }),
 		notes: union([Identity, nul()]),
 		boardId: union([str({ minLength: 1 }), nul()]),
+		board: opt(union([BoardIdentitySchema, nul()])),
 	},
 	{ open: true },
 );
@@ -45,11 +49,26 @@ export function describePeerSharing(
 	const notes = service?.describe(ctx);
 	if (notes && !checkIdentity(notes))
 		throw new Error("Sharing status unavailable");
+	const state = board.state(ctx);
+	const identity = state.status === "ready" ? (state.identity ?? null) : null;
 	return {
 		sessionId: ctx.sessionManager.getSessionId(),
 		notes: notes ?? null,
-		boardId: board.enabled(ctx) ? board.binding(ctx).boardId : null,
+		boardId: identity?.boardId ?? null,
+		board: identity,
 	};
+}
+
+function boardAccess(own: Sharing, peer: Sharing): Access {
+	if (own.board === undefined || own.board === null) return "not shared";
+	if (peer.board === null) return "not shared";
+	if (peer.board === undefined) {
+		// Older peer omits full board identity; never claim shared on boardId alone.
+		return own.boardId && own.boardId === peer.boardId
+			? "unknown"
+			: "not shared";
+	}
+	return isDeepStrictEqual(own.board, peer.board) ? "shared" : "not shared";
 }
 
 function notesAccess(
@@ -124,7 +143,7 @@ export async function peerReplyContext(
 		const file = sessionPath(panel);
 		if (!file) throw new Error("Target has no saved session");
 		const deadline = AbortSignal.timeout(2000);
-		const result = await runtime.client.requestContext(
+		const result = await requirePiPeer(runtime.client).requestContext(
 			sessionContextPath(file),
 			{ operation: "peer-sharing" },
 			signal ? AbortSignal.any([signal, deadline]) : deadline,
@@ -136,8 +155,7 @@ export async function peerReplyContext(
 			throw new Error("Sharing status unavailable");
 		const own = describe();
 		notes = notesAccess(ctx, own, result);
-		board =
-			own.boardId && own.boardId === result.boardId ? "shared" : "not shared";
+		board = boardAccess(own, result);
 	} catch {
 		// Older/unavailable peers still receive the message, with uncertainty
 		// visible rather than turning a failed lookup into an access claim.

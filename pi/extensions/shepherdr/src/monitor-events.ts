@@ -1,4 +1,4 @@
-import type { CoreConnection } from "./core/backend.js";
+import type { TerminalBackend } from "./backend.js";
 import type { MonitoringIssue } from "./types.js";
 
 interface SubscriptionAttempt {
@@ -12,8 +12,9 @@ interface Subscription {
 }
 
 interface MonitorEventsOptions {
-	client: CoreConnection;
+	client: TerminalBackend;
 	reconnect?: boolean;
+	exitOnly?: boolean;
 	onChange: () => void;
 	reconcile: () => Promise<void>;
 	onWarning: (issue: MonitoringIssue) => void;
@@ -137,6 +138,7 @@ export class MonitorEvents {
 					},
 					() => this.disconnected(candidate),
 					candidate.controller.signal,
+					this.options.exitOnly ? { exitOnly: true } : undefined,
 				);
 				if (!this.isLive(candidate)) {
 					unsubscribe();

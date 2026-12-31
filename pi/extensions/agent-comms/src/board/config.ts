@@ -21,6 +21,7 @@ export interface BoardServerConfig {
 	url: string;
 	token?: string;
 	boardId?: string;
+	hubId?: string;
 }
 
 function readDocument(path: string): Record<string, unknown> {
@@ -70,10 +71,14 @@ function readServer(
 	const boardId = server["boardId"];
 	if (boardId !== undefined && typeof boardId !== "string")
 		throw new Error(`${path}: board.server.boardId must be a string`);
+	const hubId = server["hubId"];
+	if (hubId !== undefined && typeof hubId !== "string")
+		throw new Error(`${path}: board.server.hubId must be a string`);
 	return {
 		url: normalizeServerUrl(server["url"]),
 		...(token ? { token } : {}),
 		...(boardId ? { boardId } : {}),
+		...(hubId ? { hubId } : {}),
 	};
 }
 
@@ -209,7 +214,19 @@ export function readBoardConfig(folder: string): BoardConfigResult {
 
 export function resolvePiBoardServer(
 	folder: string,
+	hubId?: string,
 ): BoardServerConfig | undefined {
+	if (hubId !== undefined) {
+		// Pinned Hub resolution is strictly target-local and never falls back to board.server or defaults.
+		const client = resolveCommsClientConnection({ hubId });
+		if (!client) return undefined;
+		return {
+			url: client.url,
+			...(client.token ? { token: client.token } : {}),
+			...(client.boardId ? { boardId: client.boardId } : {}),
+			hubId,
+		};
+	}
 	const configured = readBoardConfig(folder).server;
 	if (configured) return configured;
 	const client = resolveCommsClientConnection();
@@ -218,7 +235,40 @@ export function resolvePiBoardServer(
 		url: client.url,
 		...(client.token ? { token: client.token } : {}),
 		...(client.boardId ? { boardId: client.boardId } : {}),
+		...(client.hubId ? { hubId: client.hubId } : {}),
 	};
+}
+
+export function findBoardServerOverride(
+	folder: string,
+): { scope: "folder" | "global"; path: string; url: string } | undefined {
+	const paths = boardConfigPaths(resolve(folder));
+	if (paths.folder && statFile(paths.folder).exists) {
+		const server = readServer(paths.folder, readDocument(paths.folder));
+		if (server) return { scope: "folder", path: paths.folder, url: server.url };
+	}
+	if (statFile(paths.global).exists) {
+		const server = readServer(paths.global, readDocument(paths.global));
+		if (server) return { scope: "global", path: paths.global, url: server.url };
+	}
+	return undefined;
+}
+
+export function clearBoardServerOverride(
+	folder: string,
+	scope: "folder" | "global",
+): void {
+	const path = boardConfigPaths(resolve(folder))[scope];
+	if (!path || !statFile(path).exists) return;
+	const document = readDocument(path);
+	const board = object(document["board"])
+		? { ...document["board"] }
+		: undefined;
+	if (!board || !Object.hasOwn(board, "server")) return;
+	delete board["server"];
+	document["board"] = board;
+	writeDocument(path, document);
+	invalidateBoardConfigCache();
 }
 
 export function writeBoardModeConfig(

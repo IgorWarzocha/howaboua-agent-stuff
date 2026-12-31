@@ -1,4 +1,4 @@
-import type { CoreConnection } from "../core/backend.js";
+import type { BackendConnection } from "../backend.js";
 import type { CoreMachine } from "../core/machines.js";
 export const LOCAL_MACHINE = "local";
 
@@ -10,7 +10,7 @@ import type {
 } from "../types.js";
 
 export interface MachineRuntime {
-	client?: CoreConnection;
+	client?: BackendConnection;
 	connectionAttempt?: Promise<void>;
 	coreId: string;
 	coreMachine?: CoreMachine;
@@ -27,10 +27,13 @@ export interface MachineRuntime {
 
 export interface ConnectedMachine {
 	prepareSharing: () => Promise<void>;
-	client: CoreConnection;
+	client: BackendConnection;
 	fallbackCwd: string;
 	local: boolean;
 	machine: string;
+	label?: string;
+	aliases?: readonly string[];
+	catalogIds?: readonly string[];
 	monitor: AgentMonitor;
 	resolveDirectory?: (
 		value: string | undefined,
@@ -50,7 +53,9 @@ export function errorMessage(error: unknown): string {
 }
 
 function machineName(runtime: MachineRuntime): string | undefined {
-	return runtime.local ? runtime.localName : runtime.coreMachine?.name;
+	if (runtime.local) return runtime.localName;
+	const machine = runtime.coreMachine;
+	return machine?.siblingCoreSocket ? `core:${machine.name}` : machine?.name;
 }
 
 function machineId(
@@ -88,10 +93,22 @@ export function resolveMachine(
 	if (matches.length === 1 && match) return match[0];
 	if (matches.length > 1)
 		throw new Error(
-			`Ambiguous Core machine ${JSON.stringify(target)}; use a machine ID: ${matches.map(([id]) => id).join(", ")}`,
+			`Ambiguous machine ${JSON.stringify(target)}; use a machine ID: ${matches.map(([id]) => id).join(", ")}`,
+		);
+	const aliasMatches = [...runtimes].filter(
+		([, runtime]) =>
+			!runtime.local &&
+			(runtime.coreMachine?.aliases?.includes(target) === true ||
+				runtime.coreMachine?.catalogIds?.includes(target) === true),
+	);
+	const aliasMatch = aliasMatches[0];
+	if (aliasMatches.length === 1 && aliasMatch) return aliasMatch[0];
+	if (aliasMatches.length > 1)
+		throw new Error(
+			`Ambiguous machine alias ${JSON.stringify(target)}; use a machine ID: ${aliasMatches.map(([id]) => id).join(", ")}`,
 		);
 	throw new Error(
-		`Unknown Core machine ${JSON.stringify(target)}; use list for machine labels and IDs`,
+		`Unknown machine ${JSON.stringify(target)}; use list for machine labels and IDs`,
 	);
 }
 
@@ -100,6 +117,7 @@ export function reloadCoreCatalog(
 	runtimes: Map<string, MachineRuntime>,
 	catalog: CoreMachine[],
 	connect: (id: string) => void,
+	onUnavailable?: (id: string, reason: string) => void,
 ): void {
 	const ids = new Set(catalog.map((machine) => machine.id));
 	for (const [id, runtime] of runtimes) {
@@ -119,17 +137,34 @@ export function reloadCoreCatalog(
 		if (runtime?.coreMachine) {
 			// Live Core endpoints retain this object for address qualification.
 			Object.assign(runtime.coreMachine, machine);
+			if (!machine.aliases) delete runtime.coreMachine.aliases;
+			if (!machine.catalogIds) delete runtime.coreMachine.catalogIds;
+			if (!machine.reason) delete runtime.coreMachine.reason;
 		} else if (runtime) runtime.coreMachine = machine;
 		else {
+			const preUnavailable =
+				machine.backend === "rex" && machine.state === "unavailable";
 			runtime = {
 				coreId: machine.id,
 				coreMachine: machine,
 				local: false,
 				pending: [],
-				status: "connecting",
+				status: preUnavailable ? "unavailable" : "connecting",
+				...(preUnavailable && machine.reason ? { reason: machine.reason } : {}),
 			};
 			runtimes.set(machine.id, runtime);
 		}
-		if (!runtime.client) connect(machine.id);
+		if (machine.backend === "rex" && machine.state === "unavailable") {
+			const reason = machine.reason ?? "Rex host is unavailable";
+			if (runtime.client) {
+				onUnavailable?.(machine.id, reason);
+			} else {
+				runtime.status = "unavailable";
+				runtime.reason = reason;
+			}
+		} else if (!runtime.client) {
+			delete runtime.reason;
+			connect(machine.id);
+		}
 	}
 }

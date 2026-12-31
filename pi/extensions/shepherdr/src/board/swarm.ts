@@ -1,17 +1,25 @@
+import { isDeepStrictEqual } from "node:util";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { BoardRuntime } from "@howaboua/pi-agent-comms/runtime";
 import type { AgentFleet } from "../fleet/index.js";
+import type { AgentBoardState } from "./host.js";
 import { binding } from "./records.js";
-import { registerSwarmDashboard, type SwarmWorker } from "./swarm-dashboard.js";
+import {
+	registerSwarmDashboard,
+	type ExternalSwarmBridge,
+	type SwarmWorker,
+} from "./swarm-dashboard.js";
 
 export function registerSwarm(
 	pi: ExtensionAPI,
 	fleet: AgentFleet,
 	board: BoardRuntime,
+	getState: (ctx: Parameters<BoardRuntime["state"]>[0]) => AgentBoardState,
+	externalBridge?: () => ExternalSwarmBridge | undefined,
 ) {
 	const swarm = board.swarm;
 	if (!swarm) return;
-	const dashboard = registerSwarmDashboard(pi, fleet, swarm);
+	const dashboard = registerSwarmDashboard(pi, fleet, swarm, externalBridge);
 	let starting = false;
 	pi.registerCommand("swarm", {
 		description:
@@ -23,6 +31,7 @@ export function registerSwarm(
 			if (task === "stop") {
 				if (!swarm.thread) return ctx.ui.notify("No active swarm.", "info");
 				swarm.stop();
+				dashboard.stop(ctx);
 				return ctx.ui.notify(
 					"Swarm wake-ups off. Running agents continue.",
 					"info",
@@ -37,12 +46,27 @@ export function registerSwarm(
 				return ctx.ui.notify("Wait for the current turn to finish.", "warning");
 			if (!fleet.isActive())
 				return ctx.ui.notify(fleet.inactiveError().message, "error");
-			if (board.mode(ctx) !== "on")
+			const state = getState(ctx);
+			if (state.status === "off")
 				return ctx.ui.notify(
-					"Swarm needs a native Board. Use /board on.",
+					"Swarm needs Board enabled. Use /board on or /board server.",
 					"warning",
 				);
-			if (binding(ctx).upstream || !ctx.sessionManager.getSessionFile())
+			if (state.status === "unavailable")
+				return ctx.ui.notify(
+					state.reason ?? "Shared Board unavailable.",
+					"warning",
+				);
+			const { identity } = state;
+			if (!identity)
+				return ctx.ui.notify(
+					"Shared Board identity is unavailable.",
+					"warning",
+				);
+			if (
+				(identity.kind === "native" && binding(ctx).upstream) ||
+				!ctx.sessionManager.getSessionFile()
+			)
 				return ctx.ui.notify(
 					"Start a swarm in the saved Board owner session.",
 					"warning",
@@ -56,10 +80,12 @@ export function registerSwarm(
 					{ action: "post", channel: "swarm", text: task },
 					crypto.randomUUID(),
 				);
+				const currentState = getState(ctx);
 				if (
 					ctx.sessionManager.getSessionId() !== session ||
 					!ctx.isIdle() ||
-					board.mode(ctx) !== "on"
+					currentState.status !== "ready" ||
+					!isDeepStrictEqual(currentState.identity, identity)
 				)
 					throw new Error("Session changed before swarm kickoff.");
 				if (
@@ -71,7 +97,8 @@ export function registerSwarm(
 					throw new Error("Board returned no swarm thread.");
 				const thread = post.thread_id;
 				swarm.start(thread);
-				dashboard.start(ctx, thread, task);
+				if (identity.kind === "hub") externalBridge?.()?.ensureSynced?.(ctx);
+				dashboard.start(ctx, thread, task, identity.kind);
 				pi.sendUserMessage(
 					[
 						`Coordinate this task with agents. Give each worker a distinct scope and spawn with board_thread_id="${thread}".`,
@@ -94,6 +121,16 @@ export function registerSwarm(
 		join(thread: string, worker: SwarmWorker) {
 			swarm.join(thread, worker.agent);
 			dashboard.join(thread, worker);
+		},
+		eligibility(thread: string, author: string, target: string) {
+			return swarm.eligibility(thread, author, target);
+		},
+		canWakeHub(
+			entry: { thread_id: string; author?: string; direct?: boolean },
+			target: string,
+		) {
+			if (entry.direct !== true || !entry.author) return false;
+			return swarm.eligibility(entry.thread_id, entry.author, target);
 		},
 	};
 }

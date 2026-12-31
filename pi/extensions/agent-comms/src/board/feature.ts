@@ -5,11 +5,7 @@ import type {
 import type { CommsFeature } from "../guidance.js";
 import type { OpenSettings } from "../settings-navigation.js";
 import { change, onOff } from "../shared/recommended/confirm.js";
-import {
-	readBoardConfig,
-	RECOMMENDED_BOARD_MODE,
-	resolvePiBoardServer,
-} from "./config.js";
+import { readBoardConfig, RECOMMENDED_BOARD_MODE } from "./config.js";
 import { binding } from "./identity.js";
 import { acquireBoard } from "./runtime/index.js";
 
@@ -27,9 +23,19 @@ export async function createBoardFeature(
 	};
 	pi.registerCommand("board", {
 		description:
-			"Board settings, viewer, status, off|on|server [session|folder|global]",
+			"Board settings, viewer, status, connect, detach, reverify, off|on|server [session|folder|global]",
 		getArgumentCompletions(prefix) {
-			const commands = ["settings", "viewer", "status", "off", "on", "server"];
+			const commands = [
+				"settings",
+				"viewer",
+				"status",
+				"connect",
+				"detach",
+				"reverify",
+				"off",
+				"on",
+				"server",
+			];
 			const scopes = ["session", "folder", "global"];
 			const options = prefix.includes(" ")
 				? ["off", "on", "server"].flatMap((command) =>
@@ -65,22 +71,61 @@ export async function createBoardFeature(
 				}
 				return;
 			}
+			if (command === "connect" && extra.length === 0) {
+				try {
+					const { configureBoardHub } =
+						await import("./settings/hub-connect.js");
+					const initialUrl = args.trim().slice("connect".length).trim();
+					await configureBoardHub(ctx, board, initialUrl || undefined);
+				} catch (error) {
+					ctx.ui.notify(
+						error instanceof Error ? error.message : String(error),
+						"error",
+					);
+				}
+				return;
+			}
 			if (args.trim() === "status") {
 				ctx.ui.notify(board.status(ctx), "info");
 				return;
 			}
+			if (args.trim() === "detach") {
+				try {
+					await board.detach(ctx);
+					ctx.ui.notify(board.status(ctx), "info");
+				} catch (error) {
+					ctx.ui.notify(
+						error instanceof Error ? error.message : String(error),
+						"error",
+					);
+				}
+				return;
+			}
+			if (args.trim() === "reverify") {
+				try {
+					await board.reverify(ctx, ctx.signal);
+					ctx.ui.notify(board.status(ctx), "info");
+				} catch (error) {
+					ctx.ui.notify(
+						error instanceof Error ? error.message : String(error),
+						"error",
+					);
+				}
+				return;
+			}
 			if (command && args.trim() !== "viewer") {
 				ctx.ui.notify(
-					"Use /board settings, /board viewer, /board status or /board off|on|server [session|folder|global]",
+					"Use /board settings, /board viewer, /board status, /board connect [url], /board detach, /board reverify or /board off|on|server [session|folder|global]",
 					"warning",
 				);
 				return;
 			}
 			if (board.mode(ctx) === "server") {
-				const server = resolvePiBoardServer(ctx.sessionManager.getCwd());
+				const server = board.serverConnection(ctx);
 				if (!server) {
 					ctx.ui.notify(
-						"Comms server is not configured. Run `agent-comms setup`.",
+						board.state(ctx).reason ??
+							"Comms server is not configured. Run `/board connect` or `agent-comms setup`.",
 						"warning",
 					);
 					return;

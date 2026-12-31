@@ -1,5 +1,4 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getSnapshot } from "../core/agents.js";
 import { parseMonitoredAgent } from "../monitor-record.js";
 import type {
 	MachineStatus,
@@ -43,12 +42,12 @@ export function connectedMachine(
 	const runtime = runtimes.get(name);
 	if (!runtime) {
 		throw new Error(
-			`Unknown Core machine ${JSON.stringify(name)}; use list to see current machines`,
+			`Unknown machine ${JSON.stringify(name)}; use list to see current machines`,
 		);
 	}
 	if (runtime.status !== "connected" || !runtime.client || !runtime.monitor) {
 		throw new Error(
-			`Core machine ${JSON.stringify(name)} is ${runtime.status}${runtime.reason ? `: ${runtime.reason}` : ""}${runtime.local ? `\n${PI_RECONNECT_HINT}` : ""}`,
+			`Machine ${JSON.stringify(name)} is ${runtime.status}${runtime.reason ? `: ${runtime.reason}` : ""}${runtime.local ? `\n${PI_RECONNECT_HINT}` : ""}`,
 		);
 	}
 	const remote = runtime.client.remote ? runtime.client : undefined;
@@ -56,6 +55,13 @@ export function connectedMachine(
 	return {
 		prepareSharing: () => prepareSharing(name, runtime, client),
 		machine: name,
+		...(runtime.coreMachine?.name ? { label: runtime.coreMachine.name } : {}),
+		...(runtime.coreMachine?.aliases?.length
+			? { aliases: [...runtime.coreMachine.aliases] }
+			: {}),
+		...(runtime.coreMachine?.catalogIds?.length
+			? { catalogIds: [...runtime.coreMachine.catalogIds] }
+			: {}),
 		local: runtime.local,
 		client: runtime.client,
 		monitor: runtime.monitor,
@@ -85,7 +91,7 @@ export async function machineSnapshots(
 			const client = runtime.client;
 			const monitor = runtime.monitor;
 			try {
-				const snapshot = await getSnapshot(client);
+				const snapshot = await client.snapshot();
 				if (
 					runtime.status !== "connected" ||
 					runtime.client !== client ||
@@ -125,8 +131,13 @@ export function statusFor(
 	name: string,
 ): MachineStatus {
 	const runtime = runtimes.get(name);
-	if (!runtime) throw new Error(`Unknown Core machine ${JSON.stringify(name)}`);
+	if (!runtime) throw new Error(`Unknown machine ${JSON.stringify(name)}`);
 	const label = machineLabel(runtimes, name, runtime);
+	const supportsPiPeer =
+		runtime.local ||
+		(runtime.client
+			? runtime.client.piPeer !== undefined
+			: runtime.coreMachine?.backend !== "rex");
 	return {
 		id: name,
 		local: runtime.local,
@@ -137,6 +148,7 @@ export function statusFor(
 					session: runtime.coreMachine.id,
 				}
 			: {}),
+		supportsPiPeer,
 		status: runtime.status,
 		...(runtime.monitoringIssue
 			? { monitoringIssue: runtime.monitoringIssue }

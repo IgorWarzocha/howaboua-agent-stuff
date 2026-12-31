@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import type { ProcessIdentity } from "../backend.js";
+import type { ResolvedHarness } from "../harness.js";
 import {
 	rollbackCreatedLocation,
 	type StartAgentParams,
@@ -8,6 +11,7 @@ import {
 import type { CoreConnection } from "./backend.js";
 import { piExecutable } from "./pi-executable.mjs";
 import { object } from "./protocol.js";
+import { CORE_EXTERNAL_HARNESS_LABEL } from "./registration.js";
 import { RemoteCoreEndpoint } from "./remote-endpoint.js";
 import { terminalPane, terminalSnapshot } from "./terminal.js";
 
@@ -17,6 +21,7 @@ export async function startCoreAgent(
 	cwd: string,
 	args: string[],
 	signal?: AbortSignal,
+	external?: ResolvedHarness,
 ): Promise<StartedAgent> {
 	signal?.throwIfAborted();
 	const labels: Record<string, string> = {};
@@ -43,19 +48,15 @@ export async function startCoreAgent(
 			"Choose terminal, new_tab or new_workspace placement for Core",
 		);
 	}
-	const executable =
-		client.core instanceof RemoteCoreEndpoint
-			? await client.core.call({
-					op: "pi-executable",
-					cwd,
-				})
-			: await piExecutable(cwd);
-	if (typeof executable !== "string" || !executable)
-		throw new Error("Could not find the agent program on the target machine");
+	if (external) {
+		if (params.name) labels["pi.shepherdr.name"] = params.name;
+		labels[CORE_EXTERNAL_HARNESS_LABEL] = external.kind;
+	}
+	const command = external?.command ?? (await piCommand(client, cwd, args));
 	signal?.throwIfAborted();
 	const result = object(
 		await client.core.request("terminal.run", {
-			argv: [executable, ...args],
+			argv: command,
 			name: params.name,
 			cwd,
 			caller: process.env["HC_TERMINAL_ID"],
@@ -63,7 +64,16 @@ export async function startCoreAgent(
 			no_notify: true,
 			// Labels request adoption only by a window connected to this Core.
 			labels,
-			env: process.env,
+			env: external
+				? {
+						PATH: process.env["PATH"],
+						...(external.env
+							? Object.fromEntries(
+									Object.entries(external.env).map(([k, v]) => [k, v ?? ""]),
+								)
+							: {}),
+					}
+				: process.env,
 		}),
 	);
 	const terminal = result["address"];
@@ -74,6 +84,20 @@ export async function startCoreAgent(
 	const cleanup = { id: terminal };
 	try {
 		signal?.throwIfAborted();
+		if (external) {
+			const { agent, processIdentity } = await waitExternalCoreReady(
+				client,
+				terminal,
+				external.kind,
+				signal,
+			);
+			return {
+				id: terminal,
+				cleanup,
+				agent: { ...agent, cwd },
+				processIdentity,
+			};
+		}
 		await client.core.request("terminal.label", {
 			terminal,
 			labels: { "pi.shepherdr.name": params.name },
@@ -84,6 +108,53 @@ export async function startCoreAgent(
 	} catch (error) {
 		return rollbackCreatedLocation(client, cleanup, error);
 	}
+}
+
+async function piCommand(client: CoreConnection, cwd: string, args: string[]) {
+	const executable =
+		client.core instanceof RemoteCoreEndpoint
+			? await client.core.call({ op: "pi-executable", cwd })
+			: await piExecutable(cwd);
+	if (typeof executable !== "string" || !executable)
+		throw new Error("Could not find the agent program on the target machine");
+	return [executable, ...args];
+}
+
+async function waitExternalCoreReady(
+	client: CoreConnection,
+	terminal: string,
+	harness: ResolvedHarness["kind"],
+	signal?: AbortSignal,
+): Promise<{
+	agent: ReturnType<typeof terminalPane>;
+	processIdentity: ProcessIdentity;
+}> {
+	const deadline = Date.now() + 10_000;
+	while (Date.now() < deadline) {
+		signal?.throwIfAborted();
+		const probe = await client.probeProcess(terminal, signal);
+		if (probe.status === "exited") {
+			const tail = await client
+				.readTerminal(terminal, 20, signal)
+				.then((result) => result.text.trim())
+				.catch(() => "");
+			const excerpt = tail ? `: ${tail.slice(-400)}` : "";
+			throw new Error(
+				`Core terminal ${terminal} exited before ${harness} was ready${excerpt}`,
+			);
+		}
+		if (
+			probe.status === "live" &&
+			client.hasRequiredProcessIdentity(probe.identity)
+		) {
+			const agent = await client.getAgent(terminal, signal);
+			return { agent, processIdentity: probe.identity };
+		}
+		await delay(100, undefined, { ...(signal ? { signal } : {}) });
+	}
+	throw new Error(
+		`Timed out waiting for ${harness} in Core terminal ${terminal}`,
+	);
 }
 
 async function waitReady(

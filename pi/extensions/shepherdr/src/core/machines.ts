@@ -1,3 +1,4 @@
+import type { TerminalBackendKind } from "../backend.js";
 import { type CoreObject, object } from "./protocol.js";
 
 export interface CoreMachine {
@@ -6,6 +7,11 @@ export interface CoreMachine {
 	host: string;
 	session: string;
 	state: string;
+	backend?: TerminalBackendKind;
+	siblingCoreSocket?: string;
+	aliases?: string[];
+	catalogIds?: string[];
+	reason?: string;
 }
 
 export async function coreMachines(client: {

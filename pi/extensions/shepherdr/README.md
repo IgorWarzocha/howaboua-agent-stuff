@@ -2,6 +2,8 @@
 
 One agent in charge, as many workers as you need, each in its own [Herdr](https://herdr.dev) terminal where you can watch, talk to them or take over.
 
+In Rex, workers start in minimized floating layers in the current tab, leaving the tiled layout and zoom alone. Choose `new_tab` for a separate tab or `new_workspace` for a separate remote Rex session.
+
 ## Install
 
 ```bash
@@ -50,6 +52,8 @@ They're yours to edit, in `~/.pi/agent/shepherdr/profiles/<name>/`. Add a folder
 - `share_context`: `false` keeps this profile's notes and history to itself.
 - `prepare`: a module that writes the worker's first message, such as the bundled reviewer's.
 
+Remote Herdr Core launches always use Pi. The role name must exist on both machines, but the controller can use a different harness locally. The target's Pi `profile.json` supplies `model`, `thinking` and `pi_args`, not the controller's active mode. The controller prepares the task and decides whether to wait. Either profile can disable context sharing. A missing or non-Pi target profile stops the launch before a terminal opens.
+
 ## Model modes
 
 Define global model presets in `~/.pi/agent/shepherdr/modes.json` and switch with `/mode [name|off|status]` or the **Model mode** setting in `/herdr`.
@@ -68,16 +72,18 @@ Define global model presets in `~/.pi/agent/shepherdr/modes.json` and switch wit
 }
 ```
 
-Targets accept `"provider/model:reasoning"` strings or `{ provider, model, reasoning, contextWindow? }` objects, with optional `$alias` provider variables (overridable per switch via `/mode <name> alias=provider`) and `"*"` wildcards. Active selection is stored in `~/.pi/agent/shepherdr/active-mode.json` and overlays profiles and Agent Comms roles (when loaded) at runtime without mutating `profile.json` or `model-roles.json`.
+Targets accept `"provider/model:reasoning"` strings or `{ provider, model, reasoning, contextWindow? }` objects, with optional `$alias` provider variables (overridable per switch via `/mode <name> alias=provider`) and `"*"` wildcards. Profile targets also accept external harness prefixes (`agy/<model>:<effort>`, `claude/<model>:<effort>`) and harness-scoped wildcards (`"pi/*"`, `"agy/*"`, `"claude/*"`). Active selection is stored in `~/.pi/agent/shepherdr/active-mode.json` and overlays profiles and Agent Comms roles (when loaded) at runtime without mutating `profile.json` or `model-roles.json`.
 
 
 ## Notes and Board
 
 Install [Agent Comms](../agent-comms) in every Pi that takes part. Then:
 
-- **Board** lets workers discuss things in threads. New workers join by themselves.
+- **Board** lets workers discuss things in threads. Native Pi workers share the root session’s Board. In Server mode each worker needs its own connection to the same Hub and Board. A working terminal connection alone isn’t enough.
 - **Share subagent context** in `/notes` lets workers read each other's notes and history. New workers follow the setting.
-- An agent you started yourself can join later. Ask for it to be attached.
+- An agent you started yourself can join later. Ask for it to be attached. In Server mode, attach before its first task unless it is already pinned to the same Hub and Board.
+
+For Server mode, [configure the Hub on each machine](../../../mcp/comms/server/README.md#workers-on-other-machines). When a Claude Code or Antigravity worker joins a shared thread, you’ll see a short verification reply before it receives the assignment. If verification fails, check both the session hook and the MCP server on that machine.
 
 ### Swarms
 

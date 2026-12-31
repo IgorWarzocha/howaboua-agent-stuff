@@ -39,6 +39,10 @@ export class BoardRouting {
 		signal?: AbortSignal,
 	): Promise<unknown> {
 		const request = parseEnvelope(value);
+		if (request.operation === "board-join")
+			throw new Error("Board join must be handled by the runtime");
+		if (request.operation === "board-hub-wake")
+			throw new Error("Board Hub wake must be handled by the runtime");
 		const own = binding(ctx);
 		if (request.operation === "board-bind") {
 			parseBinding(request.binding);

@@ -11,6 +11,8 @@ export interface SwarmMember {
 	machine?: string;
 	model?: string;
 	retired?: boolean;
+	harness?: "pi" | "agy" | "claude";
+	workerId?: string;
 }
 export interface SwarmData {
 	task: string;

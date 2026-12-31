@@ -9,6 +9,7 @@ import {
 	children,
 	members,
 	parseBinding,
+	readHubPin,
 	removeMember,
 	saveBinding,
 	saveChild,
@@ -90,6 +91,8 @@ export class BoardMembership {
 		this.getActive();
 		if (!ctx.isIdle())
 			throw new Error("Attach a board only after the target settles");
+		if (readHubPin(ctx))
+			throw new Error("Run /board detach before attaching to a native Board");
 		const own = this.getBinding(ctx);
 		const adopted = adoptedBinding(desired, own.sessionId);
 		if (isDeepStrictEqual(own, adopted)) return adopted;

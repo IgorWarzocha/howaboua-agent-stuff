@@ -11,12 +11,16 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { AgentProfile } from "../profiles.js";
+import { validateExternalHarnessTarget } from "../harness.js";
 import {
 	activeModeStatePath,
 	type ModeDefinition,
 	type ModeTarget,
+	modeTargetHarness,
 	modesConfigPath,
 	readModesConfig,
+	rejectExternalHarness,
+	resolveModeTarget,
 	resolveProfileTarget,
 	shepherdrAgentDir,
 } from "./config.js";
@@ -219,6 +223,24 @@ export function resolveActiveMode(
 		);
 	}
 	const overrides = active.providers ?? {};
+	if (definition.all) {
+		rejectExternalHarness(
+			resolveModeTarget(definition.all, config.providers, overrides),
+			`modes.${active.mode}.all`,
+		);
+	}
+	if (definition.main) {
+		rejectExternalHarness(
+			resolveModeTarget(definition.main, config.providers, overrides),
+			`modes.${active.mode}.main`,
+		);
+	}
+	for (const [roleKey, rawRole] of Object.entries(definition.roles ?? {})) {
+		rejectExternalHarness(
+			resolveModeTarget(rawRole, config.providers, overrides),
+			`modes.${active.mode}.roles.${roleKey}`,
+		);
+	}
 	return {
 		name: active.mode,
 		definition,
@@ -235,14 +257,25 @@ export function applyActiveModeToProfile(
 	if (!active) return profile;
 	const target = resolveProfileTarget(
 		active.definition,
-		profile.name,
+		profile,
 		active.providers,
 		active.overrides,
 	);
 	if (!target) return profile;
+	const harness = modeTargetHarness(target);
+	if (harness !== "pi") {
+		if (profile.blocking === true) {
+			throw new Error(
+				`modes.${active.name}.profiles.${profile.name} cannot use external harness ${JSON.stringify(harness)} because profile ${JSON.stringify(profile.name)} is blocking; run /mode off or update modes.json`,
+			);
+		}
+		validateExternalHarnessTarget(harness, target.model, target.reasoning);
+	}
 	return {
 		...profile,
-		model: `${target.provider}/${target.model}`,
+		harness,
+		model:
+			harness === "pi" ? `${target.provider}/${target.model}` : target.model,
 		thinking: target.reasoning,
 	};
 }

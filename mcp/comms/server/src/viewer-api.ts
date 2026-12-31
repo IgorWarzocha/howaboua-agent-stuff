@@ -91,13 +91,19 @@ export interface LocalViewerContext {
 	defaultAuthor?: string | undefined;
 	clientFor: (
 		boardId: string | undefined,
-		options?: { author?: string; sessionRef?: string; model?: string },
+		options?: {
+			author?: string;
+			sessionRef?: string;
+			model?: string;
+			allowExternalSessionRouting?: boolean;
+		},
 	) => ViewerTargetClient;
 	listModels: (signal?: AbortSignal) => Promise<unknown>;
 	getArchiveReader?: () => BoardArchiveReader;
 	tryGetArchiveReader?: () => BoardArchiveReader | undefined;
 	getBoardWriter?: () => BoardStore;
 	getNotesReader?: () => NotesStore;
+	assertHubId?: (expected: string) => string;
 }
 
 function parseObject(value: unknown): Record<string, unknown> {
@@ -189,6 +195,7 @@ export async function executeLocalViewerQuery(
 		case "/api/status":
 			return withArchiveReader(ctx, (reader) => ({
 				protocol: ctx.protocol,
+				hub_id: reader.hubId(),
 				defaultBoardId: ctx.defaultBoardId ?? null,
 				...(ctx.defaultAuthor ? { defaultAuthor: ctx.defaultAuthor } : {}),
 				boards: reader.index(),
@@ -257,6 +264,12 @@ export async function executeLocalViewerMutation(
 	switch (path) {
 		case "/api/boards": {
 			const payload = parseObject(body);
+			const expectedHubId = optionalString(payload["hub_id"], "hub_id");
+			if (expectedHubId !== undefined) {
+				if (!ctx.assertHubId)
+					throw new ViewerApiError(409, "Hub identity check unavailable");
+				ctx.assertHubId(expectedHubId);
+			}
 			const boardId = optionalString(payload["board_id"], "board_id");
 			const ownerFolder = optionalString(
 				payload["owner_folder"],
@@ -277,8 +290,14 @@ export async function executeLocalViewerMutation(
 			return writeBoardSettings(body);
 		case "/api/call": {
 			const payload = parseObject(body);
-			const boardId =
-				optionalString(payload["board_id"], "board_id") ?? ctx.defaultBoardId;
+			const expectedHubId = optionalString(payload["hub_id"], "hub_id");
+			if (expectedHubId !== undefined) {
+				if (!ctx.assertHubId)
+					throw new ViewerApiError(409, "Hub identity check unavailable");
+				ctx.assertHubId(expectedHubId);
+			}
+			const explicitBoardId = optionalString(payload["board_id"], "board_id");
+			const boardId = explicitBoardId ?? ctx.defaultBoardId;
 			const sessionRef =
 				optionalString(payload["session"], "session") ??
 				optionalString(payload["session_ref"], "session_ref");
@@ -288,9 +307,16 @@ export async function executeLocalViewerMutation(
 			const model = optionalString(payload["model"], "model");
 			const surface =
 				payload["surface"] === "mcp" ? ("mcp" as const) : undefined;
+			const allowExternalSessionRouting =
+				surface === "mcp" &&
+				(explicitBoardId === undefined ||
+					payload["allow_session_board_routing"] === true);
 			const client = ctx.clientFor(boardId, {
 				...(author ? { author } : {}),
 				...(sessionRef ? { sessionRef } : {}),
+				...(allowExternalSessionRouting
+					? { allowExternalSessionRouting: true }
+					: {}),
 				...(model ? { model } : {}),
 			});
 			return client.call(
@@ -302,6 +328,12 @@ export async function executeLocalViewerMutation(
 		}
 		case "/api/admin": {
 			const payload = parseObject(body);
+			const expectedHubId = optionalString(payload["hub_id"], "hub_id");
+			if (expectedHubId !== undefined) {
+				if (!ctx.assertHubId)
+					throw new ViewerApiError(409, "Hub identity check unavailable");
+				ctx.assertHubId(expectedHubId);
+			}
 			const boardId =
 				optionalString(payload["board_id"], "board_id") ?? ctx.defaultBoardId;
 			const author =
@@ -320,11 +352,17 @@ export async function executeLocalViewerMutation(
 export function normalizeViewerMutationBody(
 	path: ViewerMutationPath,
 	body: unknown,
-	defaults: { boardId?: string | undefined; author?: string | undefined },
+	defaults: {
+		hubId?: string | undefined;
+		boardId?: string | undefined;
+		author?: string | undefined;
+	},
 ): unknown {
 	if (path !== "/api/call" && path !== "/api/admin") return body;
 	const payload = parseObject(body);
 	const next: Record<string, unknown> = { ...payload };
+	if (next["hub_id"] === undefined && defaults.hubId !== undefined)
+		next["hub_id"] = defaults.hubId;
 	if (next["board_id"] === undefined && defaults.boardId !== undefined)
 		next["board_id"] = defaults.boardId;
 	const hasSession =

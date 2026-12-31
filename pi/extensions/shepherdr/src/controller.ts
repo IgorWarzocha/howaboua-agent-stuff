@@ -20,6 +20,7 @@ import {
 import type { ModeController } from "./modes/command.js";
 import type { createPeerCommands } from "./peer-commands.js";
 import { loadAgentProfiles } from "./profiles.js";
+import { hasCoreEnv, isRexSelected } from "./rex/env.js";
 
 const ORCHESTRATION_STATE_TYPE = "pi-shepherdr-orchestration-state";
 
@@ -179,9 +180,11 @@ export function registerAgentController(
 		await activateController(fleet, ctx);
 	});
 
-	pi.on("session_shutdown", async () => {
+	pi.on("session_shutdown", async (event) => {
 		sessionLifetime.abort();
 		fleet.deactivate();
+		if (event.reason === "quit")
+			await fleet.closeOwnedBlocks().catch(() => undefined);
 		await Promise.allSettled(panels);
 	});
 }
@@ -226,7 +229,7 @@ async function activateController(
 	fleet: AgentFleet,
 	ctx: ExtensionContext,
 ): Promise<boolean> {
-	if (!process.env["HC_TERMINAL_ID"] || !process.env["HC_TERMINAL_SOCKET"]) {
+	if (!hasCoreEnv() && !isRexSelected()) {
 		fleet.deactivate();
 		ctx.ui.notify(CORE_REQUIRED, "error");
 		return false;
@@ -235,9 +238,12 @@ async function activateController(
 		await fleet.activate(ctx);
 		return true;
 	} catch (error) {
-		fleet.deactivate(error instanceof Error ? error : new Error(String(error)));
+		const failure = error instanceof Error ? error : new Error(String(error));
+		fleet.deactivate(failure);
 		ctx.ui.notify(
-			`Shepherdr could not start: ${error instanceof Error ? error.message : String(error)}`,
+			isRexSelected()
+				? failure.message
+				: `Shepherdr could not start: ${failure.message}`,
 			"error",
 		);
 		return false;
