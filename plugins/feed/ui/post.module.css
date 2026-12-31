@@ -600,42 +600,60 @@
 }
 
 /* Reactions */
-.reactionPills {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin-block-start: 4px;
-}
-
-.reactionPill {
+.reactionCount,
+.pickerTrigger,
+.heartReaction {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	padding: 3px 9px;
-	border-radius: var(--semantic-dimension-radius-full);
-	border: 1px solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
+	justify-content: center;
+	gap: 3px;
+	padding: 0;
+	min-inline-size: 24px;
+	block-size: 32px;
+	border: none;
+	background: transparent;
+	color: inherit;
 	cursor: pointer;
+	font: var(--semantic-typography-ui-secondary);
 }
 
-.reactionPill[data-active="true"] {
-	border-color: var(--semantic-color-border-information);
-	background: var(--semantic-color-background-fill-ghost-information);
+.reactionGroup {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	min-inline-size: 0;
 }
 
+.reactionCount span {
+	min-inline-size: 0;
+	max-inline-size: 2.6em;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.reactionCount:hover,
+.pickerTrigger:hover {
+	color: var(--semantic-color-icon-primary);
+}
+
+.reactionNames,
 .emojiPicker {
 	display: flex;
+	flex-wrap: wrap;
+	max-inline-size: min(300px, 90vw);
+	max-block-size: 45vh;
+	overflow: auto;
 	gap: 4px;
 	padding: 6px;
-	border-radius: var(--semantic-dimension-radius-full);
+	border-radius: 12px;
 	border: 1px solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-surface);
 	box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
 }
 
 .emojiChoice {
+	max-inline-size: 100%;
+	overflow-wrap: anywhere;
 	border: none;
 	background: transparent;
 	font-size: 18px;
@@ -655,9 +673,10 @@
 	position: relative;
 	z-index: 1;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 12px;
+	gap: 2px 8px;
 	padding-block-start: 8px;
 	margin-inline-start: -8px;
 	color: var(--semantic-color-text-secondary);
@@ -675,6 +694,7 @@
 
 .actionPrimary {
 	flex: 1;
+	min-inline-size: min-content;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -702,28 +722,23 @@
 }
 
 .reactionNames {
+	flex-flow: column nowrap;
+	padding: 10px;
 	max-inline-size: min(320px, 80vw);
 	max-block-size: 40vh;
 	overflow: auto;
 	overflow-wrap: anywhere;
 }
 
-.heartReaction,
-.reactionPill {
-	user-select: none;
-	-webkit-touch-callout: none;
+.reactionRow {
+	display: grid;
+	grid-template-columns: fit-content(38%) minmax(0, 1fr);
+	gap: 10px;
 }
 
 .heartReaction {
-	display: inline-flex;
-	align-items: center;
-	gap: 9px;
-	padding: 0 0 0 7px;
-	block-size: 32px;
-	border: none;
-	background: transparent;
-	color: var(--semantic-color-icon-secondary);
-	cursor: pointer;
+	user-select: none;
+	-webkit-touch-callout: none;
 }
 
 .heartReaction:hover,

@@ -23,7 +23,12 @@ import {
 	composerPart,
 	type SessionPartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ComponentProps, useState, useEffect } from "react";
+import {
+	type ComponentProps,
+	useState,
+	useEffect,
+	useSyncExternalStore,
+} from "react";
 import { Polls } from "./contract.ts";
 import { streamingToolkitPlugin } from "./plugin.ts";
 import styles from "./poll.module.css";
@@ -35,6 +40,7 @@ export const pollMessages = streamingToolkitPlugin.messages({
 		active: "Poll in progress",
 		cancel: "Cancel",
 		minimize: "Minimize poll",
+		dismiss: "Dismiss poll",
 		reopen: "Show poll",
 		title: "Poll",
 		choices: "Options",
@@ -45,7 +51,7 @@ export const pollMessages = streamingToolkitPlugin.messages({
 		range: "Enter 1 to 60 minutes.",
 		minutes: "Duration (minutes)",
 		duplicate: "Each option needs a different name.",
-		close: "Close poll",
+		close: "End voting",
 		send: "Send results to agent",
 		sent: "Results sent to agent",
 		confirm: "Post the final counts as a message from you in this chat?",
@@ -101,13 +107,31 @@ function usePoll({ session, conversation }: SessionPartProps) {
 	return hold.kind === "ready" ? hold.held : undefined;
 }
 
+// The composer and floating panel are separate React roots. Keep dismissal
+// local to this page and poll, never in the shared poll or a preference.
+const dismissed = new Set<string>();
+const changes = new EventTarget();
+function subscribe(refresh: () => void) {
+	changes.addEventListener("change", refresh);
+	return () => changes.removeEventListener("change", refresh);
+}
+function useDismissed(id: string | undefined) {
+	return useSyncExternalStore(subscribe, () => !!id && dismissed.has(id));
+}
+function setDismissed(id: string, hide: boolean) {
+	if (hide) dismissed.add(id);
+	else dismissed.delete(id);
+	changes.dispatchEvent(new Event("change"));
+}
+
 function PollLauncher(props: SessionPartProps) {
 	const held = usePoll(props);
 	const { t } = useMessages(pollMessages);
-
+	const poll = held?.data.poll;
+	const dismissedHere = useDismissed(poll?.id);
 	const send = held?.can.send;
 	if (!send || !held.can.read) return null;
-	const active = !!held.data.poll && !held.data.poll.closed;
+	const active = poll && (!poll.closed || dismissedHere);
 	return (
 		<Tool
 			label={t(active ? "reopen" : "create")}
@@ -122,19 +146,25 @@ function PollLauncher(props: SessionPartProps) {
 				target?.dispatchEvent(new Event(openPanel));
 			}}
 		>
-			<svg
-				aria-hidden="true"
-				width="18"
-				height="18"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="2"
-				strokeLinecap="round"
-			>
-				<path d="M5 19V9m7 10V4m7 15v-6" />
-			</svg>
+			<PollIcon />
 		</Tool>
+	);
+}
+
+function PollIcon() {
+	return (
+		<svg
+			aria-hidden="true"
+			width="18"
+			height="18"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2"
+			strokeLinecap="round"
+		>
+			<path d="M5 19V9m7 10V4m7 15v-6" />
+		</svg>
 	);
 }
 
@@ -150,18 +180,36 @@ export function PollPanel({
 	const poll = held?.data.poll;
 	const canCreate = !poll || poll.closed;
 	const [draft, setDraft] = useState(false);
-	const [hidden, setHidden] = useState<string>();
+	const [foldedId, setFoldedId] = useState<string>();
+	const dismissedHere = useDismissed(poll?.id);
+	const id = poll?.id;
 	useEffect(() => {
 		function open() {
-			setHidden(undefined);
-			setDraft(canCreate);
+			setFoldedId(undefined);
+			if (id && dismissedHere) setDismissed(id, false);
+			setDraft(canCreate && !dismissedHere);
 		}
 		root.addEventListener(openPanel, open);
 		return () => root.removeEventListener(openPanel, open);
-	}, [root, canCreate]);
+	}, [root, canCreate, id, dismissedHere]);
 	const creating = draft && !!held?.can.send && canCreate;
 	if (!held?.can.read || (!creating && !poll)) return null;
-	const folded = !creating && !!poll && hidden === poll.id;
+	if (poll && dismissedHere) {
+		if (held.can.send) return null;
+		// Readers without Send have no composer toolbar. Use their transcript dock.
+		const dock = root.parentElement?.querySelector("[data-main-foot]") ?? root;
+		return createPortal(
+			<Tool
+				label={t("reopen")}
+				className={styles["readerLauncher"]}
+				onClick={() => setDismissed(poll.id, false)}
+			>
+				<PollIcon />
+			</Tool>,
+			dock,
+		);
+	}
+	const folded = !creating && !!poll && foldedId === poll.id;
 	const header = creating ? (
 		<>
 			<strong>{t("create")}</strong>
@@ -174,7 +222,7 @@ export function PollPanel({
 			type="button"
 			aria-label={t("reopen")}
 			title={t("reopen")}
-			onClick={() => setHidden(undefined)}
+			onClick={() => setFoldedId(undefined)}
 		>
 			{t("title")} ·{" "}
 			{t(
@@ -185,7 +233,7 @@ export function PollPanel({
 	) : (
 		<>
 			<strong>{poll?.question}</strong>
-			<Tool label={t("minimize")} onClick={() => setHidden(poll?.id)}>
+			<Tool label={t("minimize")} onClick={() => setFoldedId(poll?.id)}>
 				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
 					<path d="M2 8h12" stroke="currentColor" strokeWidth="2" />
 				</svg>
@@ -193,7 +241,25 @@ export function PollPanel({
 		</>
 	);
 	return createPortal(
-		<FloatingPoll root={root} header={header}>
+		<FloatingPoll
+			root={root}
+			header={
+				<>
+					{header}
+					{!creating && poll && (
+						<Tool
+							label={t("dismiss")}
+							onClick={() => {
+								setFoldedId(undefined);
+								setDismissed(poll.id, true);
+							}}
+						>
+							<CloseIcon />
+						</Tool>
+					)}
+				</>
+			}
+		>
 			{creating ? (
 				<PollForm held={held} onClose={() => setDraft(false)} />
 			) : !folded && poll ? (

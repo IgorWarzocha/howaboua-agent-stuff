@@ -521,8 +521,8 @@ export const FeedApi = feedPlugin.remote("api", {
 		),
 		deletePost: method(obj({ postId: str({ min: 1 }) }), nul()),
 		reactionNames: method(
-			obj({ postId: str({ min: 1 }), emoji: str({ min: 1, max: 32 }) }),
-			arr(obj({ name: str(), handle: str() })),
+			obj({ postId: str({ min: 1 }) }),
+			arr(obj({ name: str(), handle: str(), emojis: arr(str()) })),
 		),
 		toggleReact: method(
 			obj({

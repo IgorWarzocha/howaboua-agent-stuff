@@ -45,7 +45,7 @@ import { PollView } from "./poll.tsx";
 import { PostBody } from "./post-body.tsx";
 import { PostEditor } from "./post-editor.tsx";
 import styles from "./post.module.css";
-import { useReactionControls } from "./reactions.tsx";
+import { PostReactions } from "./reactions.tsx";
 import { TipIconButton } from "./tooltip-button.tsx";
 
 function QuotedEmbed({ summary }: { readonly summary: PostSummary }) {
@@ -201,11 +201,6 @@ export function PostCard({
 	const deleted = deletedId === post.id || post.deleted;
 
 	const canInteract = canParticipate(displayWorkspace);
-	const reaction = useReactionControls({
-		canParticipate: canInteract,
-		postId: targetId,
-		reactions: post.reactions,
-	});
 
 	const isHero = variant === "hero";
 	const isOwnWrapper = meActorId === activePost.author.id;
@@ -398,8 +393,6 @@ export function PostCard({
 			<LinkPreviewCards links={displayLinks} />
 
 			<LinksChips links={displayLinks} />
-
-			{reaction.pills}
 		</div>
 	);
 
@@ -478,8 +471,12 @@ export function PostCard({
 					) : null}
 				</span>
 
-				{reaction.heartButton}
-				{reaction.pickerButton}
+				<PostReactions
+					key={targetId}
+					canParticipate={canInteract}
+					postId={targetId}
+					reactions={post.reactions}
+				/>
 			</div>
 
 			<div className={styles["actionSecondary"]}>

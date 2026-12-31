@@ -207,9 +207,8 @@ export interface FeedService {
 		caller: FeedCaller,
 		viewerId: string,
 		postId: string,
-		emoji: string,
 		ctx: RoamContext,
-	): Promise<{ name: string; handle: string }[]>;
+	): Promise<{ name: string; handle: string; emojis: string[] }[]>;
 	canReadPost(
 		caller: FeedCaller,
 		viewerId: string,

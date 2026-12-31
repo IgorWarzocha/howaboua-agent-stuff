@@ -84,13 +84,10 @@ export function PollIcon({ size = 18, ...props }: IconProps) {
 	);
 }
 
-export function SmilePlusIcon({ size = 18, ...props }: IconProps) {
+export function ChevronDownIcon({ size = 18, ...props }: IconProps) {
 	return (
 		<svg {...base(size)} {...props}>
-			<circle cx="12" cy="12" r="9" />
-			<path d="M8.5 14.5s1.3 1.7 3.5 1.7 3.5-1.7 3.5-1.7" />
-			<circle cx="9" cy="10" fill="currentColor" r="0.8" stroke="none" />
-			<circle cx="15" cy="10" fill="currentColor" r="0.8" stroke="none" />
+			<path d="m6 9 6 6 6-6" />
 		</svg>
 	);
 }

@@ -120,6 +120,7 @@ export const messages = feedPlugin.messages({
 		like: "Like",
 		namesUnavailable: "Names unavailable",
 		react: "React",
+		reactions: "Reactions",
 		removeBookmark: "Remove bookmark",
 		moreActions: "More",
 		muteAuthor: (handle: string) => `Mute @${handle}`,

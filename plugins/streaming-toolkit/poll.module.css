@@ -1,3 +1,6 @@
+.readerLauncher {
+	align-self: flex-start;
+}
 .launcher {
 	order: -1;
 	align-self: center;

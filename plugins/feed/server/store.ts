@@ -311,8 +311,8 @@ export function serveFeedService(
 				queryTimeline(env, caller, viewerId, args, ctx),
 			unavailablePosts: (caller, viewerId, ids, ctx) =>
 				queryUnavailablePosts(env, caller, viewerId, ids, ctx),
-			reactionNames: (caller, viewerId, postId, emoji, ctx) =>
-				queryReactionNames(env, caller, viewerId, postId, emoji, ctx),
+			reactionNames: (caller, viewerId, postId, ctx) =>
+				queryReactionNames(env, caller, viewerId, postId, ctx),
 			canReadPost: (caller, viewerId, postId, ctx) =>
 				queryCanReadPost(env, caller, viewerId, postId, ctx),
 			thread: (caller, viewerId, postId, ctx) =>

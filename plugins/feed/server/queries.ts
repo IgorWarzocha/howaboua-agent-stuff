@@ -135,27 +135,29 @@ export async function queryReactionNames(
 	caller: FeedCaller,
 	viewerId: string,
 	postId: string,
-	emoji: string,
 	ctx: RoamContext,
 ) {
 	if (!(await queryCanReadPost(env, caller, viewerId, postId, ctx))) return [];
-	const ids = await env.tx(async (tx) => {
+	const byActor = await env.tx(async (tx) => {
 		const muted = await resolveMutes(env, tx, viewerId);
-		const ids = new Set<string>();
+		const groups = new Map<string, string[]>();
 		const reactions = query(ReactionsTable)
 			.where((r) => eq(r.postId, postId))
 			.orderBy((r) => r.key, "asc");
 		for await (const row of tx.rows(env.tables.reactions, reactions)) {
-			if (row.emoji === emoji && !muted.actors.has(row.actorId))
-				ids.add(row.actorId);
+			if (muted.actors.has(row.actorId)) continue;
+			const emojis = groups.get(row.actorId) ?? [];
+			emojis.push(row.emoji);
+			groups.set(row.actorId, emojis);
 		}
-		return ids;
+		return groups;
 	}, ctx);
-	if (!ids.size) return [];
+	if (!byActor.size) return [];
 	const actors = await allKnownActors(env, viewerId, ctx, false, caller);
-	return actors
-		.filter((actor) => ids.has(actor.id))
-		.map(({ name, handle }) => ({ name, handle }));
+	return actors.flatMap(({ id, name, handle }) => {
+		const emojis = byActor.get(id);
+		return emojis ? [{ name, handle, emojis }] : [];
+	});
 }
 
 export async function queryCanReadPost(
