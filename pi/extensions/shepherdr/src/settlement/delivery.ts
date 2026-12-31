@@ -160,8 +160,10 @@ export class SettlementDelivery {
 			settlement.status !== "blocked" &&
 			!blockedMessage &&
 			!activityTask(record.activity) &&
-			reply?.stopReason === "stop" &&
-			!reply.text.trim() &&
+			(reply
+				? reply.stopReason === "stop" && !reply.text.trim()
+				: !attemptId &&
+					(settlement.status === "idle" || settlement.status === "done")) &&
 			!settlement.extensionMessages?.length
 		)
 			return;
