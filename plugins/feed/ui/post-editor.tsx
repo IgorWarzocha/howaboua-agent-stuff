@@ -196,6 +196,8 @@ export function PostEditor({
 		<div className={styles["editBox"]}>
 			<div className={composerStyles["textareaWrap"]}>
 				<MentionTextarea
+					listId={mentionMenu.listId}
+					activeId={saveAction.pending ? undefined : mentionMenu.activeId}
 					ariaLabel={t("edit")}
 					compact
 					disabled={saveAction.pending}

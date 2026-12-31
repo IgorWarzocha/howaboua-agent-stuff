@@ -54,13 +54,13 @@
 .textareaStage {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	max-block-size: 16lh;
-	overflow-y: auto;
+	--editor-height: 16lh;
 }
 
 .textareaHighlight,
 .textarea {
 	grid-area: 1 / 1;
+	max-block-size: var(--editor-height);
 	display: block;
 	inline-size: 100%;
 	min-block-size: 2lh;
@@ -80,6 +80,7 @@
 }
 
 .textareaHighlight {
+	overflow: hidden;
 	color: var(--semantic-color-text-primary);
 	pointer-events: none;
 	user-select: none;
@@ -91,7 +92,8 @@
 
 .textarea {
 	block-size: 100%;
-	overflow: hidden;
+	overflow-y: auto;
+	scrollbar-width: none;
 	outline: none;
 	background: transparent;
 	resize: none;
@@ -141,7 +143,7 @@
 .mentionPopover {
 	margin-block-start: 4px;
 	max-inline-size: 320px;
-	max-block-size: min(260px, 30dvh);
+	max-block-size: min(260px, calc(var(--feed-visible-height, 100dvh) * 0.3));
 	overflow-y: auto;
 	background: var(--semantic-color-background-surface);
 	border: 1px solid var(--semantic-color-border-secondary);
@@ -909,7 +911,26 @@
 	margin-block-start: 6px;
 }
 
-.sheetPopup[data-reply] .toolBtn {
-	inline-size: 36px;
-	block-size: 36px;
+@media (max-width: 768px), (pointer: coarse) {
+	.toolbar .toolBtn,
+	.sheetPopup button.replyClose,
+	.sheetHeader button {
+		min-inline-size: 44px;
+		min-block-size: 44px;
+	}
+	.toolbar .submitPill {
+		min-block-size: 44px;
+	}
+	.sheetPopup {
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		max-block-size: calc(var(--feed-visible-height, 100dvh) - 8px);
+	}
+	.mentionItem {
+		flex-shrink: 0;
+		min-block-size: 44px;
+	}
+	.textareaStage {
+		--editor-height: min(8lh, calc(var(--feed-visible-height, 100dvh) * 0.25));
+	}
 }

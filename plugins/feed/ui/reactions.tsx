@@ -72,7 +72,7 @@ export function PostReactions({
 						onLike={() => void toggle("❤️")}
 						openPicker={() => setPickerOpen(true)}
 					/>
-					<Popover.Root onOpenChange={setPickerOpen} open={pickerOpen}>
+					<Popover.Root modal onOpenChange={setPickerOpen} open={pickerOpen}>
 						<Popover.Trigger
 							aria-label={t("react")}
 							className={styles["pickerTrigger"]}

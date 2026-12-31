@@ -7,9 +7,10 @@ import {
 	type ThingViewProps,
 	useHeld,
 	useMessages,
+	useSheet,
 	type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useLayoutEffect, useRef, useCallback } from "react";
 import { FeedApi, type FeedKind } from "../contract.ts";
 import { BookmarksView } from "./bookmarks-view.tsx";
 import { ComposeSheet } from "./compose-sheet.tsx";
@@ -55,7 +56,7 @@ function FeedRouteContent({
 		case "bookmarks":
 			return <BookmarksView />;
 		case "post":
-			return <ThreadView postId={route.postId} />;
+			return <ThreadView key={route.postId} postId={route.postId} />;
 		case "profile":
 			return <ProfileView key={route.actorId} actorId={route.actorId} />;
 		case "settings":
@@ -69,24 +70,71 @@ function FeedImageViewer({
 	readonly viewer: ReturnType<typeof ImageViewer.createHandle>;
 }) {
 	const { t } = useMessages(webMessages);
+	const sheet = useSheet();
 	return (
-		<ImageViewer.Root handle={viewer}>
+		<ImageViewer.Root
+			handle={viewer}
+			open={sheet.isOpen("photo")}
+			onOpenChange={(open) => (open ? sheet.open("photo") : sheet.close())}
+		>
 			<ImageViewer.Popup
 				label={(index, count) => `${index + 1} / ${count}`}
 				zoom={{}}
 			>
-				<ImageViewer.Close aria-label={t("close")} />
+				<ImageViewer.Close
+					className={styles["viewerAction"]}
+					aria-label={t("close")}
+				/>
 				<ImageViewer.Previous aria-label={t("back")} />
 				<ImageViewer.Next aria-label={t("showMore")} />
 				<ImageViewer.Picture />
 				<ImageViewer.Count />
 				<ImageViewer.Zoom />
 				<ImageViewer.Actions>
-					<ImageViewer.Download />
+					<ImageViewer.Download className={styles["viewerAction"]} />
 				</ImageViewer.Actions>
 			</ImageViewer.Popup>
 		</ImageViewer.Root>
 	);
+}
+
+function useTimelineScroll(route: FeedRoute, ready: boolean) {
+	const shell = useRef<HTMLDivElement>(null);
+	const positions = useRef(new Map<string, number>());
+	const destination = JSON.stringify(route);
+	useLayoutEffect(() => {
+		const pane = shell.current;
+		if (!pane || !ready) return;
+		const key = window.navigation.currentEntry?.key ?? destination;
+		// Forward history can disappear on a new navigation.
+		const live = new Set(window.navigation.entries().map((entry) => entry.key));
+		for (const saved of positions.current.keys())
+			if (!live.has(saved)) positions.current.delete(saved);
+		const target = positions.current.get(key) ?? 0;
+		const content = pane.querySelector("main");
+		const restore = () => {
+			pane.scrollTop = target;
+			if (pane.scrollTop >= target - 1) observer.disconnect();
+		};
+		const observer = new ResizeObserver(restore);
+		if (content) observer.observe(content);
+		restore();
+		const remember = () => {
+			positions.current.set(key, pane.scrollTop);
+		};
+		// Stop chasing the old offset once the reader takes over during loading.
+		const stop = () => observer.disconnect();
+		pane.addEventListener("touchstart", stop);
+		pane.addEventListener("wheel", stop);
+		pane.addEventListener("scroll", remember);
+		return () => {
+			observer.disconnect();
+			pane.removeEventListener("touchstart", stop);
+			pane.removeEventListener("wheel", stop);
+			pane.removeEventListener("scroll", remember);
+		};
+	}, [destination, ready]);
+	return shell;
 }
 
 function FeedExperience({
@@ -99,6 +147,15 @@ function FeedExperience({
 	const hold = useHeld(FeedApi, {}, NO_READ);
 	const [composeMode, setComposeMode] = useState<ComposeMode | null>(null);
 	const [workOnTarget, setWorkOnTarget] = useState<WorkOnTarget | null>(null);
+	const { open, close, isOpen } = useSheet();
+	const openCompose = useCallback(
+		(mode: ComposeMode) => {
+			setComposeMode(mode);
+			open("compose", { ended: () => setComposeMode(null) });
+		},
+		[open],
+	);
+	const shell = useTimelineScroll(route.value, hold.kind === "ready");
 	const viewer = useMemo(() => ImageViewer.createHandle(), []);
 
 	switch (hold.kind) {
@@ -123,7 +180,7 @@ function FeedExperience({
 						apiHeld={hold.held}
 						embedded={embedded}
 						go={route.go}
-						openCompose={setComposeMode}
+						openCompose={openCompose}
 						openWorkOn={setWorkOnTarget}
 						replace={route.replace}
 						route={route.value}
@@ -139,7 +196,7 @@ function FeedExperience({
 								</div>
 							</div>
 						) : (
-							<div className={styles["shell"]}>
+							<div ref={shell} className={styles["shell"]}>
 								<DesktopNav />
 								<main className={styles["centerCol"]}>
 									<FeedRouteContent go={route.go} route={route.value} />
@@ -149,8 +206,8 @@ function FeedExperience({
 							</div>
 						)}
 						<ComposeSheet
-							mode={composeMode}
-							onClose={() => setComposeMode(null)}
+							mode={isOpen("compose") ? composeMode : null}
+							onClose={close}
 						/>
 						<WorkOnSheet
 							onClose={() => setWorkOnTarget(null)}

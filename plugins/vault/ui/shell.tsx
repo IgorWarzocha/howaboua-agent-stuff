@@ -3,7 +3,7 @@ import { Tooltip } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	type AppProps,
-	ArrowBackIcon,
+	CloseIcon,
 	CalendarMonthIcon,
 	ErrorLine,
 	FolderOpenIcon,
@@ -14,6 +14,7 @@ import {
 	Settings,
 	type ThingViewProps,
 	useHeld,
+	useSheet,
 	useMessages,
 	useThings,
 	useWatch,
@@ -30,6 +31,7 @@ import {
 	VAULT_READ,
 	VaultProvider,
 } from "./context.tsx";
+import { useVaultViewport } from "./visible-viewport.ts";
 import { VaultExplorer } from "./explorer.tsx";
 import { GraphCanvas } from "./graph-view.tsx";
 import {
@@ -70,16 +72,18 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 	const { t } = useMessages(messages);
 	const { go, openTodayDaily, openQuickSwitcher } = useVault();
 	const shell = useRef<HTMLDivElement>(null);
+	useVaultViewport(shell);
 	const [narrow, setNarrow] = useState(false);
 	const [sidebarOpen, setSidebarOpen] = useState(true);
-	const routeKey = route.kind === "note" ? `note:${route.noteId}` : route.kind;
-	const [drawerRoute, setDrawerRoute] = useState<string | null>(null);
-	const drawerOpen = drawerRoute !== null;
-	if (drawerOpen && (!narrow || drawerRoute !== routeKey)) {
-		setDrawerRoute(null);
-	}
-	const backToList = narrow && !drawerOpen && route.kind === "note";
-	const explorerLabel = backToList ? "Back to items" : t("explorer");
+	const drawer = useSheet();
+	const drawerOpen = drawer.isOpen("explorer");
+	// Workspace tabs also change notes without navigating the host page.
+	const closeDrawer = drawer.close;
+	const destination = route.kind === "note" ? route.noteId : route.kind;
+	useLayoutEffect(() => {
+		closeDrawer();
+	}, [closeDrawer, narrow, destination]);
+	const explorerLabel = narrow && drawerOpen ? "Close Explorer" : t("explorer");
 	const explorerOpen = narrow ? drawerOpen : sidebarOpen;
 
 	useLayoutEffect(() => {
@@ -131,20 +135,22 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 					data-active={explorerOpen ? "true" : undefined}
 					onClick={() =>
 						narrow
-							? setDrawerRoute(drawerOpen ? null : routeKey)
+							? drawerOpen
+								? drawer.close()
+								: drawer.open("explorer")
 							: setSidebarOpen(!sidebarOpen)
 					}
 					title={explorerLabel}
 					type="button"
 				>
-					{backToList ? <ArrowBackIcon /> : <FolderOpenIcon />}
+					{narrow && drawerOpen ? <CloseIcon /> : <FolderOpenIcon />}
 				</button>
 				<button
 					aria-label={t("graph")}
 					className={styles["ribbonBtn"]}
 					data-active={route.kind === "graph" ? "true" : undefined}
 					onClick={() => {
-						setDrawerRoute(null);
+						drawer.close();
 						go({ kind: "graph" });
 					}}
 					title={t("graph")}
@@ -172,9 +178,11 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 				</button>
 			</nav>
 
-			{explorerOpen ? (
-				<VaultExplorer onPicked={() => setDrawerRoute(null)} />
-			) : null}
+			<VaultExplorer
+				visible={explorerOpen}
+				drawer={narrow}
+				onPicked={drawer.close}
+			/>
 
 			<main className={styles["vaultStage"]}>
 				<VaultStage narrow={narrow} route={route} />
@@ -226,7 +234,7 @@ function VaultExperience({
 		{ contentKinds: useContentKinds() },
 		VAULT_READ,
 	);
-	const [switcherOpen, setSwitcherOpen] = useState(false);
+	const modals = useSheet();
 	const [newNoteReq, setNewNoteReq] = useState<NewNoteRequest | null>(null);
 
 	switch (hold.kind) {
@@ -253,19 +261,22 @@ function VaultExperience({
 						go={route.go}
 						{...(initialSpace !== undefined ? { initialSpace } : {})}
 						key={initialSpace ?? "__all"}
-						onOpenNewNote={(req) => setNewNoteReq(req ?? {})}
-						onOpenQuickSwitcher={() => setSwitcherOpen(true)}
+						onOpenNewNote={(req) => {
+							setNewNoteReq(req ?? {});
+							modals.open("new");
+						}}
+						onOpenQuickSwitcher={() => modals.open("switcher")}
 						replace={route.replace}
 						route={route.value}
 					>
 						<VaultShellBody route={route.value} />
 						<QuickSwitcherModal
-							onClose={() => setSwitcherOpen(false)}
-							open={switcherOpen}
+							onClose={modals.close}
+							open={modals.isOpen("switcher")}
 						/>
 						<NewNoteModal
-							onClose={() => setNewNoteReq(null)}
-							request={newNoteReq}
+							onClose={modals.close}
+							request={modals.isOpen("new") ? newNoteReq : null}
 						/>
 					</VaultProvider>
 				</Tooltip.Provider>

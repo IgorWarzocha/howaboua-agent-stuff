@@ -12,6 +12,7 @@ import {
 	KeepIcon,
 	KeepOffIcon,
 	useAction,
+	useSheet,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -68,9 +69,13 @@ export function NoteView({
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [wideOpen, setWideOpen] = useState(true);
-	const [drawerOpen, setDrawerOpen] = useState(false);
+	const drawer = useSheet();
+	const drawerOpen = drawer.isOpen("inspector");
+	useEffect(() => {
+		if (!narrow && drawerOpen) drawer.close();
+	}, [drawer, drawerOpen, narrow]);
 	const inspectorOpen = narrow ? drawerOpen : wideOpen;
-	const setInspectorOpen = narrow ? setDrawerOpen : setWideOpen;
+
 	const [diagnostics, setDiagnostics] = useState<DiagnosticItem[]>([]);
 	const [unlinkedMentions, setUnlinkedMentions] = useState<UnlinkedMention[]>(
 		[],
@@ -376,7 +381,13 @@ export function NoteView({
 							aria-pressed={inspectorOpen}
 							className={styles["iconBtn"]}
 							data-active={inspectorOpen ? "true" : undefined}
-							onClick={() => setInspectorOpen((v) => !v)}
+							onClick={() =>
+								narrow
+									? drawerOpen
+										? drawer.close()
+										: drawer.open("inspector")
+									: setWideOpen(!wideOpen)
+							}
 							title="Toggle inspector"
 							type="button"
 						>
@@ -445,7 +456,7 @@ export function NoteView({
 					unlinkedMentions={unlinkedMentions}
 					handleLinkMention={handleLinkMention}
 					scrollToAnchor={(anchor) => {
-						setDrawerOpen(false);
+						drawer.close();
 						scrollToAnchor(anchor);
 					}}
 				/>

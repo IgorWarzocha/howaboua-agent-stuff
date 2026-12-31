@@ -73,6 +73,7 @@ export const messages = feedPlugin.messages({
 		replyPlaceholder: "Post your reply",
 		quotePlaceholder: "Add a comment",
 		attachImage: "Attach image",
+		attachMedia: "Attach media",
 		dismissDictation: "Dismiss dictation",
 		dictationNotInserted:
 			"The draft changed or the text won’t fit. Copy the dictation below.",
@@ -157,7 +158,7 @@ export const messages = feedPlugin.messages({
 		clearFilter: "Clear filter",
 		openThread: "View thread",
 		openSource: "Open source chat",
-		charRemaining: (n: number) => `${n}`,
+		charRemaining: (n: number) => (n === 0 ? "Limit reached" : `${n}`),
 		mentionFeedPosts: "Feed posts",
 		mentionFeedPost: "Feed post",
 		shareGlobalFeed: "Everyone on this Pi shares the Global Feed.",

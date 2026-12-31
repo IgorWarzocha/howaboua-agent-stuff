@@ -1,5 +1,6 @@
 import {
 	type KeyboardEvent,
+	useId,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -18,6 +19,7 @@ export function useMentionMenu(
 	insertMention: (item: MentionSuggestion) => void,
 	dismiss: () => void,
 ) {
+	const listId = useId();
 	const [mentionIndex, setMentionIndex] = useState(0);
 	const activeRow = useRef<HTMLButtonElement>(null);
 	const collidingMentionHandles = useMemo(() => {
@@ -71,14 +73,21 @@ export function useMentionMenu(
 		return true;
 	}
 
+	// A native select would take focus from the multiline editor and cannot
+	// render our actor rows. Keep focus and active-descendant on the textarea.
 	const menu = mentionSuggestions.length ? (
-		<div className={styles["mentionPopover"]}>
+		// oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+		<div id={listId} role="listbox" className={styles["mentionPopover"]}>
 			{mentionSuggestions.map((item, idx) => {
 				const actor = item.kind === "actor" ? item.actor : null;
 				const entry = item.kind === "actor" ? item.actor : item.group;
 				const active = idx === activeMentionIndex;
 				return (
 					<button
+						// oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+						role="option"
+						aria-selected={active}
+						id={listId + "-" + idx}
 						className={styles["mentionItem"]}
 						data-active={active || undefined}
 						key={item.kind === "actor" ? item.actor.id : item.group.id}
@@ -110,5 +119,11 @@ export function useMentionMenu(
 			})}
 		</div>
 	) : null;
-	return { menu, handleKey, reset: () => setMentionIndex(0) };
+	return {
+		listId,
+		activeId: menu ? listId + "-" + activeMentionIndex : undefined,
+		menu,
+		handleKey,
+		reset: () => setMentionIndex(0),
+	};
 }

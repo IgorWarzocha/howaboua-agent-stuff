@@ -175,7 +175,7 @@ export function ExploreView() {
 		<div className={styles["view"]}>
 			<header className={styles["viewHeader"]}>
 				<div className={styles["searchHeaderRow"]}>
-					<div className={styles["searchBox"]}>
+					<label className={styles["searchBox"]}>
 						<SearchIcon />
 						<input
 							aria-label={t("search")}
@@ -185,7 +185,7 @@ export function ExploreView() {
 							type="search"
 							value={searchQuery}
 						/>
-					</div>
+					</label>
 					<EmbeddedNavActions />
 				</div>
 				{!trimmed ? (

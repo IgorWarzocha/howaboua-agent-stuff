@@ -90,7 +90,7 @@ export function Composer({
 	workspace = null,
 	replyTo,
 	quoteOf,
-	persistDraft = false,
+
 	compact = false,
 	placeholder,
 	onPosted,
@@ -98,7 +98,7 @@ export function Composer({
 	readonly workspace?: WorkspaceId | null;
 	readonly replyTo?: Post;
 	readonly quoteOf?: Post;
-	readonly persistDraft?: boolean;
+
 	readonly compact?: boolean;
 	readonly placeholder?: string;
 	readonly onPosted?: (post: Post) => void;
@@ -118,13 +118,38 @@ export function Composer({
 	const uploadAction = useAction(apiHeld);
 	const { overlap: runUnfurl } = useAction(apiHeld);
 
-	const [storedDraft, setStoredDraft] = usePageSlot(
-		FeedDraftSlot,
-		persistDraft ? "global" : "ephemeral",
-	);
-	const [localText, setLocalText] = useState("");
-	const text = persistDraft ? storedDraft : localText;
-	const setText = persistDraft ? setStoredDraft : setLocalText;
+	const draftKey = replyTo
+		? "reply:" + replyTo.id
+		: quoteOf
+			? "quote:" + quoteOf.id
+			: workspace
+				? "workspace:" + workspace
+				: "global";
+	const [draft, setDraft] = usePageSlot(FeedDraftSlot, draftKey);
+	const text = typeof draft === "string" ? draft : draft.text;
+	const pickedMentions = typeof draft === "string" ? [] : draft.recipients;
+	const canShareGlobally =
+		workspace !== null && !replyTo && canParticipate(null);
+	// A Global choice made before typing applies only to this editor, not
+	// the next empty draft opened in the same project.
+	const [emptyGlobal, setEmptyGlobal] = useState(false);
+	const scopeGlobal =
+		canShareGlobally &&
+		(text ? typeof draft !== "string" && draft.global : emptyGlobal);
+	function setText(
+		next: string,
+		recipients = pickedMentions,
+		global = scopeGlobal,
+	) {
+		if (!text) setEmptyGlobal(!next && global);
+		const handles = extractMentionHandles(next);
+		const active = recipients.filter((entry) => handles.has(entry.handle));
+		setDraft(
+			active.length || (next && global)
+				? { text: next, recipients: active, global }
+				: next,
+		);
+	}
 
 	const [media, setMediaState] = useState<DraftMedia[]>([]);
 	const [pollOpen, setPollOpen] = useState(false);
@@ -136,17 +161,10 @@ export function Composer({
 	const [scheduledFor, setScheduledFor] = useState<EpochMs | null>(null);
 	const [scheduleOpen, setScheduleOpen] = useState(false);
 
-	const [shareGlobally, setShareGlobally] = useState(false);
-	const canShareGlobally =
-		workspace !== null && !replyTo && canParticipate(null);
-	const scopeGlobal = canShareGlobally && shareGlobally;
 	const [caret, setCaret] = useState(0);
 	const [dismissedMentionAt, setDismissedMentionAt] = useState<number | null>(
 		null,
 	);
-	const [pickedMentions, setPickedMentions] = useState<
-		readonly { readonly handle: string; readonly actorId: string }[]
-	>([]);
 	const [mentionGroups, setMentionGroups] = useState<readonly MentionGroup[]>(
 		[],
 	);
@@ -300,28 +318,16 @@ export function Composer({
 		const alreadyPresent =
 			extractMentionHandles(beforeMention).has(handleLower);
 		const next = `${text.slice(0, mention.start)}@${handle} ${text.slice(caret)}`;
-		setText(next);
-		if (item.kind === "actor") {
-			const actorId = item.actor.id;
-			setPickedMentions((prev) => {
-				const base = alreadyPresent
-					? prev
-					: prev.filter((entry) => entry.handle !== handleLower);
-				if (
-					base.some(
-						(entry) =>
-							entry.handle === handleLower && entry.actorId === actorId,
-					)
-				) {
-					return base;
-				}
-				return [...base, { handle: handleLower, actorId }];
-			});
-		} else {
-			setPickedMentions((prev) =>
-				prev.filter((entry) => entry.handle !== handleLower),
-			);
-		}
+		const recipients = pickedMentions.filter(
+			(entry) =>
+				entry.handle !== handleLower ||
+				(item.kind === "actor" &&
+					alreadyPresent &&
+					entry.actorId !== item.actor.id),
+		);
+		if (item.kind === "actor")
+			recipients.push({ handle: handleLower, actorId: item.actor.id });
+		setText(next, recipients);
 		const nextCaret = mention.start + handle.length + 2;
 		setCaret(nextCaret);
 		setDismissedMentionAt(null);
@@ -560,9 +566,9 @@ export function Composer({
 			...(skipUnfurl ? { skipUnfurl: true } : {}),
 		};
 		const resetSubmittedDraft = () => {
+			setEmptyGlobal(false);
 			for (const item of media) URL.revokeObjectURL(item.previewUrl);
-			setText((current) => (current === text ? "" : current));
-			setPickedMentions([]);
+			setDraft((current) => (current === draft ? "" : current));
 			setMedia([]);
 			setLinkPreview(null);
 			setDismissedUrls(new Set());
@@ -638,6 +644,8 @@ export function Composer({
 				<div className={styles["inlineRow"]}>
 					<div className={styles["textareaWrap"]}>
 						<MentionTextarea
+							listId={mentionMenu.listId}
+							activeId={dictating ? undefined : mentionMenu.activeId}
 							ariaLabel={
 								placeholder ??
 								(pollOpen
@@ -934,7 +942,7 @@ export function Composer({
 								disabled={
 									media.length >= MAX_MEDIA_PER_POST || uploadAction.pending
 								}
-								label={t("attachImage")}
+								label={t("attachMedia")}
 								onClick={() => fileInputRef.current?.click()}
 							>
 								<ImageIcon />
@@ -958,7 +966,7 @@ export function Composer({
 							{canShareGlobally ? (
 								<button
 									className={styles["scopePill"]}
-									onClick={() => setShareGlobally((v) => !v)}
+									onClick={() => setText(text, pickedMentions, !scopeGlobal)}
 									type="button"
 								>
 									<PublicIcon />

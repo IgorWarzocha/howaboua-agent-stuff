@@ -4,7 +4,9 @@
 	grid-template-columns: 260px minmax(0, 600px) 350px;
 	column-gap: 28px;
 	justify-content: center;
-	min-block-size: 100%;
+	block-size: 100%;
+	overflow-y: auto;
+	container-type: size;
 	padding-inline: 12px;
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
@@ -57,7 +59,7 @@
 	position: sticky;
 	inset-block-start: 0;
 	align-self: start;
-	block-size: 100dvh;
+	block-size: 100cqh;
 	padding: 12px 4px 16px;
 }
 
@@ -276,7 +278,7 @@
 .centerCol {
 	min-inline-size: 0;
 	border-inline: 1px solid var(--semantic-color-border-secondary);
-	min-block-size: 100dvh;
+	min-block-size: min-content;
 }
 
 .view {
@@ -424,7 +426,7 @@
 	position: sticky;
 	inset-block-start: 0;
 	align-self: start;
-	block-size: 100dvh;
+	block-size: 100cqh;
 	padding: 6px 0 24px;
 	overflow-y: auto;
 }
@@ -1020,7 +1022,8 @@
 @media (max-width: 519px) {
 	.shell {
 		grid-template-columns: minmax(0, 1fr);
-		padding-block-end: 56px;
+		scroll-padding-block: 54px calc(56px + env(safe-area-inset-bottom));
+		padding-inline: 0;
 	}
 
 	.leftNav,
@@ -1028,7 +1031,26 @@
 		display: none;
 	}
 
+	.shell .centerCol {
+		padding-block-end: calc(56px + env(safe-area-inset-bottom));
+	}
+	.viewerAction,
+	.phoneBar button {
+		min-inline-size: 44px;
+		min-block-size: 44px;
+	}
+	.phoneBar button[aria-current] {
+		background: var(--semantic-color-background-fill-secondary-information);
+		color: var(--semantic-color-icon-information);
+	}
+	.phoneBar .navBadge {
+		pointer-events: none;
+		inset-block-start: 0;
+		inset-inline-end: 0;
+	}
 	.phoneBar {
+		padding-block-end: env(safe-area-inset-bottom);
+		block-size: calc(56px + env(safe-area-inset-bottom));
 		display: flex;
 	}
 

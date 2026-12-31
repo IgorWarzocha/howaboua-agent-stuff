@@ -276,6 +276,9 @@
 
 /* Body: force crisp UI sans-serif over Elanor Markdown's serif reading font */
 .postBody {
+	position: relative;
+	pointer-events: auto;
+	user-select: text;
 	font: var(--semantic-typography-ui-primary);
 	font-size: 15px;
 	line-height: 1.45;

@@ -289,11 +289,7 @@ export function HomeView({
 
 			{canParticipate(workspaceFilter) && showComposer && !tagFilter ? (
 				<div className={styles["composerWrap"]}>
-					<Composer
-						onPosted={handlePosted}
-						persistDraft={!workspaceFilter}
-						workspace={workspaceFilter}
-					/>
+					<Composer onPosted={handlePosted} workspace={workspaceFilter} />
 				</div>
 			) : null}
 

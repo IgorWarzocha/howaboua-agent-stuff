@@ -1,3 +1,4 @@
+import { useDialogViewport } from "./visible-viewport.ts";
 // Native <dialog> modals for Quick Switcher (Ctrl/Cmd+K) and New Note.
 import {
 	AddIcon,
@@ -52,6 +53,7 @@ function NativeModal({
 }) {
 	const dialogRef = useRef<HTMLDialogElement | null>(null);
 	const pressedOutsideRef = useRef(false);
+	useDialogViewport(dialogRef, open);
 
 	useEffect(() => {
 		const el = dialogRef.current;
@@ -221,7 +223,7 @@ function QuickSwitcherInner({ onClose }: { readonly onClose: () => void }) {
 						className={styles["switcherInput"]}
 						onChange={(e) => setQuery(e.target.value)}
 						onKeyDown={handleKeyDown}
-						placeholder="Search Vault, #tag, or type a new title…"
+						placeholder="Search or create…"
 						ref={inputRef}
 						type="search"
 						value={query}

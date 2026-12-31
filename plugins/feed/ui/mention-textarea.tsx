@@ -5,6 +5,7 @@ import {
 	type MouseEventHandler,
 	type RefObject,
 	useMemo,
+	useRef,
 } from "react";
 import { splitFeedText, MENTION_TOKEN_RE } from "../mention-text.ts";
 import styles from "./composer.module.css";
@@ -74,6 +75,8 @@ function segmentComposerMentions(
 }
 
 export function MentionTextarea({
+	listId,
+	activeId,
 	ariaLabel,
 	compact,
 	disabled = false,
@@ -88,6 +91,8 @@ export function MentionTextarea({
 	textareaRef,
 	value,
 }: {
+	readonly listId: string;
+	readonly activeId: string | undefined;
 	readonly ariaLabel: string;
 	readonly compact: boolean;
 	readonly disabled?: boolean;
@@ -106,6 +111,7 @@ export function MentionTextarea({
 		() => segmentComposerMentions(value, knownHandles),
 		[value, knownHandles],
 	);
+	const mirror = useRef<HTMLDivElement>(null);
 	const hasText = value.length > 0;
 
 	return (
@@ -114,6 +120,7 @@ export function MentionTextarea({
 			data-compact={compact || undefined}
 		>
 			<div
+				ref={mirror}
 				aria-hidden="true"
 				className={styles["textareaHighlight"]}
 				data-compact={compact || undefined}
@@ -132,6 +139,10 @@ export function MentionTextarea({
 				{"\u200b"}
 			</div>
 			<textarea
+				aria-autocomplete="list"
+				aria-controls={activeId ? listId : undefined}
+				aria-activedescendant={activeId}
+				aria-haspopup="listbox"
 				aria-label={ariaLabel}
 				className={styles["textarea"]}
 				data-compact={compact || undefined}
@@ -143,6 +154,10 @@ export function MentionTextarea({
 				onFocus={onFocus}
 				onKeyDown={onKeyDown}
 				onKeyUp={onKeyUp}
+				onScroll={(event) => {
+					if (mirror.current)
+						mirror.current.scrollTop = event.currentTarget.scrollTop;
+				}}
 				placeholder={placeholder}
 				ref={textareaRef}
 				rows={1}

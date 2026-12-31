@@ -32,7 +32,7 @@
 	display: flex;
 	inline-size: 100%;
 	block-size: 100%;
-	min-block-size: 100%;
+	min-block-size: 0;
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
 	overflow: hidden;
@@ -79,6 +79,19 @@
 	color: var(--semantic-color-text-primary);
 }
 
+.explorer[hidden] {
+	display: none;
+}
+.spaceSelect {
+	min-inline-size: 0;
+	block-size: 44px;
+	padding-inline: 8px;
+	border-radius: var(--semantic-dimension-radius-medium);
+	border: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+	color: inherit;
+	font: var(--semantic-typography-ui-secondary);
+}
 .explorer {
 	display: flex;
 	flex-direction: column;
@@ -106,7 +119,12 @@
 	visibility: hidden;
 }
 
+.explorerTop > * {
+	flex-shrink: 0;
+}
 .explorerTop {
+	max-block-size: 55%;
+	overflow-y: auto;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
@@ -630,7 +648,7 @@
 	padding-inline: 11px;
 }
 
-@container (max-width: 570px) {
+@container (max-width: 680px) {
 	.groupingBar {
 		inset-inline-end: 14px;
 	}
@@ -677,6 +695,9 @@
 	backdrop-filter: blur(10px);
 }
 
+.graphFloatingBar button {
+	font-size: 20px;
+}
 .graphSearchInput {
 	inline-size: 150px;
 	padding: 4px 8px;
@@ -1211,7 +1232,53 @@
 }
 @container (max-width: 620px) {
 	.noteWorkspace .documentStage {
-		padding-inline: 14px;
+		padding: 0 12px 8px;
+	}
+	.noteToolbar {
+		padding: 0 8px;
+	}
+	.spaceTag {
+		max-inline-size: 50%;
+		overflow: hidden;
+		white-space: nowrap;
+	}
+	.documentFrame [data-markdown-documents-text] h1 {
+		font-size: 1.75rem;
+		line-height: 1.2;
+	}
+	.documentFrame [data-markdown-documents-text] h2 {
+		font-size: 1.5rem;
+		line-height: 1.25;
+	}
+	.documentFrame
+		[data-markdown-documents-block]:not(:first-child)
+		+ :is(h1, h2, h3) {
+		margin-block-start: 20px;
+	}
+	.documentStage [data-text-editor] {
+		min-block-size: 0;
+	}
+	.documentFrame
+		:is(
+			[data-markdown-documents-edit],
+			[data-markdown-documents-comment],
+			[data-markdown-documents-done]
+		),
+	.linkActionBtn,
+	.diagRow,
+	.unlinkedTitleBtn,
+	.inspectorToggle,
+	.outlineLink,
+	.outgoingRow {
+		min-block-size: 44px;
+		min-inline-size: 44px;
+	}
+	.propsSummary {
+		overflow-x: auto;
+		flex-shrink: 0;
+	}
+	.miniTag {
+		min-block-size: 40px;
 	}
 }
 .inspectorSection {
@@ -1359,7 +1426,7 @@
 .switcherBox {
 	display: flex;
 	flex-direction: column;
-	max-block-size: 76dvh;
+	max-block-size: min(76dvh, var(--visible-height, 100dvh));
 }
 
 .switcherInputRow {
@@ -1371,6 +1438,7 @@
 }
 
 .switcherInput {
+	min-inline-size: 0;
 	flex: 1;
 	border: none;
 	background: transparent;
@@ -1490,9 +1558,30 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+@media (max-width: 680px), (pointer: coarse) {
+	.vaultDialog:modal {
+		inset-block-start: var(--visible-top, 0px);
+		inset-block-end: auto;
+		margin-block: 0;
+		max-block-size: var(--visible-height, 82dvh);
+	}
+	.vaultDialog .iconBtn {
+		min-block-size: 44px;
+		min-inline-size: 44px;
+	}
+	.switcherInputRow {
+		padding: 4px 8px;
+	}
+	.modalInput,
+	.modalSelect,
+	.switcherInput {
+		font-size: 16px;
+		min-inline-size: 0;
+	}
+}
 .modalRow2 {
 	display: grid;
-	grid-template-columns: 1fr 1fr;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 10px;
 }
 
@@ -1900,5 +1989,60 @@
 	.sideNoteRow,
 	.switcherRow {
 		min-block-size: 40px;
+	}
+	.ribbon {
+		position: absolute;
+		inset: 0 0 auto;
+		flex-direction: row;
+		inline-size: auto;
+		block-size: 44px;
+		padding: 0 4px;
+		border-inline-end: none;
+		border-block-end: 1px solid var(--semantic-color-border-secondary);
+	}
+	.vaultShell[data-drawer="true"] > .explorer {
+		inset: 44px 0 0;
+	}
+	.vaultShell > .vaultStage {
+		margin-block-start: 44px;
+		block-size: calc(100% - 44px);
+	}
+	.ribbonBtn,
+	.iconBtn,
+	.treePlaceFocusBtn {
+		min-block-size: 44px;
+		min-inline-size: 44px;
+	}
+	.treePlaceFocusBtn {
+		opacity: 1;
+	}
+	.explorerTab,
+	.treePlaceToggle,
+	.filterInput {
+		min-block-size: 40px;
+	}
+	.spaceSelect,
+	.filterInput,
+	.graphSearchInput {
+		font-size: 16px;
+	}
+	.explorerTop {
+		gap: 4px;
+		padding-block: 0 4px;
+	}
+	.groupingBar button {
+		min-block-size: 40px;
+	}
+	.groupingBar + .graphControlsAnchor {
+		inset-block-start: 70px;
+	}
+}
+@container (max-width: 400px) {
+	.graphFloatingBar {
+		flex-wrap: wrap;
+		justify-content: space-between;
+	}
+	.groupingBar + .graphControlsAnchor .graphSearchInput {
+		flex-basis: 100%;
 	}
 }

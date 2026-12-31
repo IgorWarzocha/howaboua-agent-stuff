@@ -25,7 +25,7 @@ export function PostBody({
 	readonly alwaysExpanded?: boolean;
 }) {
 	const { t } = useMessages(webMessages);
-	const { api, apiHeld, openProfile, openTag } = useFeed();
+	const { api, apiHeld, openProfile, openTag, openPost } = useFeed();
 	const { run } = useAction(apiHeld);
 	const { text, id: postId, editedAt } = post;
 	const collapsible = !alwaysExpanded && shouldCollapsePost(text);
@@ -98,8 +98,23 @@ export function PostBody({
 
 	if (!text.trim()) return null;
 
+	// The sibling thread button owns keyboard activation. Keep selectable Markdown
+	// and its links outside that button, forwarding only unselected text clicks.
 	return (
-		<div className={styles["postBody"]}>
+		// oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+		<div
+			className={styles["postBody"]}
+			onClick={(event) => {
+				if (
+					alwaysExpanded ||
+					!window.getSelection()?.isCollapsed ||
+					!(event.target instanceof Element) ||
+					event.target.closest("a,button")
+				)
+					return;
+				openPost(postId);
+			}}
+		>
 			<div
 				className={
 					collapsible && !expanded

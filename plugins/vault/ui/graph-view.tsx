@@ -16,6 +16,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { type Camera, useGraphZoom } from "./graph-zoom.ts";
 import { useHubMenu } from "./hub-menu.tsx";
 import { hubMotion } from "./hub-motion.ts";
 import { graphGroupings } from "./graph-groups.ts";
@@ -55,12 +56,6 @@ interface Rect {
 	readonly y1: number;
 	readonly x2: number;
 	readonly y2: number;
-}
-
-interface Camera {
-	x: number;
-	y: number;
-	zoom: number;
 }
 
 function groupColor(node: GraphNode, spaceColors: ReadonlyMap<string, string>) {
@@ -1181,10 +1176,17 @@ export function GraphCanvas({
 				: (node?.orbit?.parent ?? hitTestTerritory(x, y)),
 		);
 	};
+	const gesture = useGraphZoom(canvasRef, cameraRef, autoFit, drawRequestedRef);
 	const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
 		heldMenu.current = false;
 		if (e.button !== 0 || motion.current) return;
 		cancelHold();
+		e.currentTarget.setPointerCapture(e.pointerId);
+		if (gesture.start(e.nativeEvent)) {
+			cancelPointer();
+			hoveredIdRef.current = null;
+			return;
+		}
 		if (e.pointerType === "touch" && layout.members.size) {
 			const event = e.nativeEvent;
 			hold.current = window.setTimeout(() => context(event), 520);
@@ -1192,7 +1194,7 @@ export function GraphCanvas({
 		const world = screenToWorld(e.clientX, e.clientY);
 		pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
 		const hit = hitTestNode(world.x, world.y);
-		e.currentTarget.setPointerCapture(e.pointerId);
+
 		if (hit) {
 			draggedIdRef.current = hit.id;
 			hoveredIdRef.current = hit.id;
@@ -1209,6 +1211,7 @@ export function GraphCanvas({
 	};
 
 	const handlePointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+		if (gesture.move(e.nativeEvent)) return;
 		const down = pointerDownPosRef.current;
 		if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)
 			cancelHold();
@@ -1259,6 +1262,7 @@ export function GraphCanvas({
 	const activateHub = (hub: SimNode) => changeGroup("toggle", hub.id);
 	const handlePointerUp = (e: ReactPointerEvent<HTMLCanvasElement>) => {
 		cancelHold();
+		gesture.end(e.pointerId);
 		const start = pointerDownPosRef.current;
 		const dist = start
 			? Math.hypot(e.clientX - start.x, e.clientY - start.y)
@@ -1293,32 +1297,6 @@ export function GraphCanvas({
 		panningRef.current = null;
 		pointerDownPosRef.current = null;
 	};
-
-	// Attach non-passive wheel listener so zoom never scrolls the host page
-	useEffect(() => {
-		const canvas = canvasRef.current;
-		if (!canvas) return;
-		const onWheel = (e: WheelEvent) => {
-			e.preventDefault();
-			const rect = canvas.getBoundingClientRect();
-			const cam = cameraRef.current;
-			const factor = e.deltaY < 0 ? 1.12 : 0.89;
-			const nextZoom = Math.max(0.08, Math.min(3.5, cam.zoom * factor));
-			autoFit.current = false;
-			const mx = e.clientX - rect.left - rect.width / 2;
-			const my = e.clientY - rect.top - rect.height / 2;
-			const wx = mx / cam.zoom - cam.x;
-			const wy = my / cam.zoom - cam.y;
-			cameraRef.current = {
-				x: mx / nextZoom - wx,
-				y: my / nextZoom - wy,
-				zoom: nextZoom,
-			};
-			drawRequestedRef.current = true;
-		};
-		canvas.addEventListener("wheel", onWheel, { passive: false });
-		return () => canvas.removeEventListener("wheel", onWheel);
-	}, []);
 
 	const legendItems = useMemo(() => {
 		if (!data || compact) return [];
@@ -1365,7 +1343,10 @@ export function GraphCanvas({
 		>
 			{menu}
 			<canvas
-				onPointerCancel={cancelPointer}
+				onPointerCancel={(e) => {
+					gesture.end(e.pointerId);
+					cancelPointer();
+				}}
 				onContextMenu={(e) => context(e.nativeEvent)}
 				aria-label="Knowledge graph"
 				className={styles["graphCanvas"]}
@@ -1447,6 +1428,24 @@ export function GraphCanvas({
 							type="search"
 							value={highlightQuery}
 						/>
+						<button
+							type="button"
+							aria-label="Zoom out"
+							title="Zoom out"
+							className={styles["iconBtn"]}
+							onClick={() => gesture.zoom(0.8)}
+						>
+							−
+						</button>
+						<button
+							type="button"
+							aria-label="Zoom in"
+							title="Zoom in"
+							className={styles["iconBtn"]}
+							onClick={() => gesture.zoom(1.25)}
+						>
+							+
+						</button>
 						<button
 							aria-label="Fit graph to view"
 							className={styles["iconBtn"]}

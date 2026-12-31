@@ -13,6 +13,27 @@ import styles from "./composer.module.css";
 import { ReplySource } from "./reply-source.tsx";
 import { TipIconButton } from "./tooltip-button.tsx";
 
+// Mobile browsers can shrink just the visual viewport when the keyboard opens.
+function fitKeyboard(viewport: HTMLDivElement | null) {
+	const visible = window.visualViewport;
+	if (!visible || !viewport) return;
+	const fit = () => {
+		viewport.style.top = visible.offsetTop + "px";
+		viewport.style.height = visible.height + "px";
+		viewport.style.setProperty("--feed-visible-height", visible.height + "px");
+		const field = document.activeElement;
+		if (field instanceof HTMLTextAreaElement && viewport.contains(field))
+			field.scrollIntoView({ block: "nearest" });
+	};
+	fit();
+	visible.addEventListener("resize", fit);
+	visible.addEventListener("scroll", fit);
+	return () => {
+		visible.removeEventListener("resize", fit);
+		visible.removeEventListener("scroll", fit);
+	};
+}
+
 export function ComposeSheet({
 	mode,
 	onClose,
@@ -60,7 +81,6 @@ export function ComposeSheet({
 	const body = mode ? (
 		<Composer
 			onPosted={onClose}
-			persistDraft={mode.kind === "new"}
 			{...(mode.kind === "quote" ? { quoteOf: mode.post } : {})}
 			{...(mode.kind === "reply" ? { replyTo: mode.post } : {})}
 			workspace={workspace}
@@ -77,9 +97,11 @@ export function ComposeSheet({
 			>
 				<Drawer.Portal>
 					<Drawer.Backdrop />
-					<Drawer.Viewport>
+					<Drawer.Viewport ref={fitKeyboard}>
 						<Drawer.Popup
 							className={styles["sheetPopup"]}
+							initialFocus={() => popup.current?.querySelector("textarea")}
+							ref={popup}
 							data-reply={reply ? true : undefined}
 						>
 							{header}
@@ -104,9 +126,7 @@ export function ComposeSheet({
 					<Modal.Popup
 						className={styles["modalPopup"]}
 						data-reply={reply ? true : undefined}
-						initialFocus={
-							reply ? () => popup.current?.querySelector("textarea") : undefined
-						}
+						initialFocus={() => popup.current?.querySelector("textarea")}
 						ref={popup}
 					>
 						{header}

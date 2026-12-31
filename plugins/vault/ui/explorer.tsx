@@ -92,7 +92,11 @@ function PlaceIcon({ kind }: { readonly kind: SpaceInfo["kind"] }) {
 
 export function VaultExplorer({
 	onPicked,
+	visible,
+	drawer,
 }: {
+	readonly visible: boolean;
+	readonly drawer: boolean;
 	readonly onPicked?: () => void;
 }) {
 	const { t } = useMessages(messages);
@@ -285,7 +289,7 @@ export function VaultExplorer({
 	};
 
 	return (
-		<aside className={styles["explorer"]}>
+		<aside hidden={!visible} className={styles["explorer"]}>
 			<div className={styles["explorerTop"]}>
 				<div className={styles["explorerHeader"]}>
 					<span className={styles["explorerTitle"]}>{t("title")}</span>
@@ -320,38 +324,61 @@ export function VaultExplorer({
 					</div>
 				</div>
 
-				{/* Space switcher pills */}
-				<div className={styles["spaceStrip"]}>
-					<button
-						className={styles["spacePill"]}
-						data-active={spaceFilter === undefined ? "true" : undefined}
-						onClick={() => setSpaceFilter(undefined)}
-						type="button"
+				{drawer ? (
+					<select
+						aria-label="Space"
+						className={styles["spaceSelect"]}
+						value={spaceFilter === undefined ? "all" : "space:" + spaceFilter}
+						onChange={(event) =>
+							setSpaceFilter(
+								event.target.value === "all"
+									? undefined
+									: event.target.value.slice(6),
+							)
+						}
 					>
-						<span>{t("scopeAll")}</span>
-						<span className={styles["pillCount"]}>
-							{overview?.spaces.reduce((s, sp) => s + sp.noteCount, 0) ?? 0}
-						</span>
-					</button>
-					{(overview?.spaces ?? []).map((sp) => (
+						<option value="all">
+							{t("scopeAll")} (
+							{overview?.spaces.reduce((n, sp) => n + sp.noteCount, 0) ?? 0})
+						</option>
+						{overview?.spaces.map((sp) => (
+							<option key={sp.id} value={"space:" + sp.id}>
+								{sp.name} ({sp.noteCount})
+							</option>
+						))}
+					</select>
+				) : (
+					<div className={styles["spaceStrip"]}>
 						<button
 							className={styles["spacePill"]}
-							data-active={spaceFilter === sp.id ? "true" : undefined}
-							key={sp.id || "__global"}
-							onClick={() => setSpaceFilter(sp.id)}
-							title={sp.name}
+							data-active={spaceFilter === undefined ? "true" : undefined}
+							onClick={() => setSpaceFilter(undefined)}
 							type="button"
 						>
-							<span
-								className={styles["spaceDot"]}
-								style={{ background: colorForSpace(sp.id, spaceColors) }}
-							/>
-							<span className={styles["spacePillLabel"]}>{sp.name}</span>
-							<span className={styles["pillCount"]}>{sp.noteCount}</span>
+							<span>{t("scopeAll")}</span>
+							<span className={styles["pillCount"]}>
+								{overview?.spaces.reduce((s, sp) => s + sp.noteCount, 0) ?? 0}
+							</span>
 						</button>
-					))}
-				</div>
-
+						{(overview?.spaces ?? []).map((sp) => (
+							<button
+								className={styles["spacePill"]}
+								data-active={spaceFilter === sp.id ? "true" : undefined}
+								key={sp.id || "__global"}
+								onClick={() => setSpaceFilter(sp.id)}
+								title={sp.name}
+								type="button"
+							>
+								<span
+									className={styles["spaceDot"]}
+									style={{ background: colorForSpace(sp.id, spaceColors) }}
+								/>
+								<span className={styles["spacePillLabel"]}>{sp.name}</span>
+								<span className={styles["pillCount"]}>{sp.noteCount}</span>
+							</button>
+						))}
+					</div>
+				)}
 				{spaceFilter !== undefined ? (
 					<label className={styles["sliceToggle"]}>
 						<input
