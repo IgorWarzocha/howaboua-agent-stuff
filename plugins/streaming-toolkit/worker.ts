@@ -65,8 +65,10 @@ export default defineFacet((host) => {
 	host.serve(
 		SocialTaps,
 		({ conversation }, principal, { granted }, obj) => {
-			const human = principal.kind === "person" && granted.has("read");
-			const canTap = human && !!principal.signIn && !granted.has("send");
+			const canTap =
+				principal.kind === "person" &&
+				!!principal.signIn &&
+				granted.has("read");
 			const harness = obj.registry(SessionHarness);
 			const totals = obj.writable<Total[]>([]);
 			const sync = () =>
@@ -75,7 +77,7 @@ export default defineFacet((host) => {
 						.filter((row) => row.conversation === conversation)
 						.map(({ entry, emoji, count }) => ({ entry, emoji, count })),
 				);
-			if (human)
+			if (canTap)
 				obj.open(
 					async () => {
 						readers.add(sync);
@@ -142,6 +144,6 @@ export default defineFacet((host) => {
 				},
 			};
 		},
-		{ admit: admitBySessionAccess(SocialTaps) },
+		{ admit: admitBySessionAccess(SocialTaps), untraced: true },
 	);
 });

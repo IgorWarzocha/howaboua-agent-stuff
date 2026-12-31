@@ -1,6 +1,6 @@
 # Streaming Toolkit
 
-Run live polls and let viewers react to messages in a Pi Roam chat.
+Run live polls and share temporary emoji reactions in a Pi Roam chat.
 
 ~~~sh
 pi-roam plugin install npm:@howaboua/pi-roam-streaming-toolkit
@@ -16,8 +16,8 @@ Individual choices are discarded when voting closes. Results disappear an hour l
 
 On Linux, polls survive Roam restarts when private RAM-backed storage is available in `/dev/shm`. Overdue cleanup runs when the plugin next starts. Elsewhere, including Windows and macOS, restarting Roam clears polls. Don't count on polls surviving a reboot.
 
-## Viewer reactions
+## Chat reactions
 
-Open a chat as a viewer and choose an emoji beside a message from a person or agent. Everyone watching sees the totals. They count taps, not unique viewers. Reactions don't start an agent turn.
+Anyone signed in who can read the chat can select the heart-plus button beside a message from a person or agent. Choose an emoji to share it with everyone watching. Totals count taps, not unique people. These reactions don't reach the agent or start a turn.
 
 The counts expire. Streaming Toolkit keeps them in memory, without a list of who reacted. Restarting the worker clears them.

@@ -217,7 +217,7 @@ function TapPicker({
 					strokeWidth="1.7"
 					strokeLinecap="round"
 				>
-					<path d="M21 11a9 9 0 1 1-8-8M8 14q4 5 8 0M9 10v.4m6-.4v.4M19 2v6m-3-3h6" />
+					<path d="M13 6l-1 1C6 0-2 8 4 14l8 7 8-7q2-2 1-4M19 2v6m-3-3h6" />
 				</svg>
 			</Menu.Trigger>
 			<Menu.Portal>
@@ -243,8 +243,8 @@ function TapPicker({
 
 const messages = streamingToolkitPlugin.messages({
 	en: {
-		react: "React to message",
-		temporary: (emoji: string) => emoji + " · Temporary reaction",
+		react: "Add a temporary reaction for everyone in chat",
+		temporary: (emoji: string) => emoji + " · Chat only",
 	},
 });
 export default defineFacet((_host, self) => {

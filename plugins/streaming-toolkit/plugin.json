@@ -3,7 +3,7 @@
 	"name": "howaboua.streaming-toolkit",
 	"version": "0.0.0",
 	"title": "Streaming Toolkit",
-	"description": "Let viewers react to chat messages with temporary emoji.",
+	"description": "Run live polls and share temporary emoji reactions in chat.",
 	"icon": "layers",
 	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
 }

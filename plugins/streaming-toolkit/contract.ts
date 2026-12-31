@@ -19,7 +19,7 @@ import { streamingToolkitPlugin } from "./plugin.ts";
 export const socialEmoji = ["❤️", "😂", "🔥", "👏", "🤯", "🫡"];
 
 export const SocialTaps = streamingToolkitPlugin.remote("social-taps", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -30,8 +30,6 @@ export const SocialTaps = streamingToolkitPlugin.remote("social-taps", {
 	methods: { tap: method(obj({ entry: str(), emoji: str() }), bool()) },
 	ticks: {
 		read: { gives: ["canTap", "totals", "tap"] },
-		// Mirror Send for the worker's exclusion check only.
-		send: { gives: [] },
 	},
 });
 

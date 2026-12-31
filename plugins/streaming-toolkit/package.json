@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-roam-streaming-toolkit",
   "version": "0.0.0",
-  "description": "Let viewers react to chat messages with temporary emoji.",
+  "description": "Run live polls and share temporary emoji reactions in chat.",
   "license": "MIT",
   "author": "Howaboua",
   "repository": {
