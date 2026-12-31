@@ -65,7 +65,7 @@ import { submitHome } from "./shared/roam-home/worker.ts";
 import { persistentWaits } from "./shared/roam-waits/worker.ts";
 import { skillsSection } from "./shared/roam-resident/skills.ts";
 import { botTools, directBotTools, suggestTool } from "./bot/tools.ts";
-import { threadLaunches } from "./bot/threads.ts";
+import { threadWork } from "./bot/threads.ts";
 import { startTurn, tell } from "./bot/turn.ts";
 import { listen } from "./chat/listen.ts";
 import { page } from "./chat/pages.ts";
@@ -140,7 +140,7 @@ export default defineFacet((host, self) => {
 			],
 			hooks: [
 				answers(conversation, turnHub, failed),
-				threadLaunches((id) => id === main && !!home),
+				threadWork((id) => id === main && !!home),
 				quiet.hooks((id) => id === main),
 				rests.hooks,
 				keepsGoing(

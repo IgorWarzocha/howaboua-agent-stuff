@@ -45,6 +45,11 @@ export function ComposeSheet({
 	const { t: coreT } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const popup = useRef<HTMLDivElement>(null);
+	function resumeDraft() {
+		const field = popup.current?.querySelector("textarea");
+		if (field) field.setSelectionRange(field.value.length, field.value.length);
+		return field;
+	}
 	const { canParticipate } = useFeed();
 	const workspace =
 		mode?.kind === "new"
@@ -100,7 +105,7 @@ export function ComposeSheet({
 					<Drawer.Viewport ref={fitKeyboard}>
 						<Drawer.Popup
 							className={styles["sheetPopup"]}
-							initialFocus={() => popup.current?.querySelector("textarea")}
+							initialFocus={resumeDraft}
 							ref={popup}
 							data-reply={reply ? true : undefined}
 						>
@@ -126,7 +131,7 @@ export function ComposeSheet({
 					<Modal.Popup
 						className={styles["modalPopup"]}
 						data-reply={reply ? true : undefined}
-						initialFocus={() => popup.current?.querySelector("textarea")}
+						initialFocus={resumeDraft}
 						ref={popup}
 					>
 						{header}

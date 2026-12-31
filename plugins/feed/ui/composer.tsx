@@ -670,7 +670,10 @@ export function Composer({
 							onClick={(event) =>
 								setCaret(event.currentTarget.selectionStart ?? text.length)
 							}
-							onFocus={() => setExpanded(true)}
+							onFocus={(event) => {
+								setExpanded(true);
+								setCaret(event.currentTarget.selectionStart);
+							}}
 							onKeyDown={(event) => {
 								if (mentionMenu.handleKey(event)) return;
 								if (

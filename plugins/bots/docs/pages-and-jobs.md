@@ -4,7 +4,9 @@ Each bot lives in its own Roam session with persistent Markdown documents, backg
 
 ## Active threads
 
-The number on a bot’s animated picture counts the chats it started that are working now and that you can open. Select the number to see their names and open a chat. The badge disappears when none are active. Chats started before tracking was installed aren’t counted.
+Select the number on a bot’s picture to see its active threads and open one. Only threads you can access count. The badge disappears when none are active.
+
+Roam remembers threads the bot starts. When the bot sends work to an existing thread, even one that predates tracking, it counts until it goes idle. After a restart, the bot needs to send work to that thread again for it to count unless Roam already recorded the bot as its creator.
 
 ## Pages
 

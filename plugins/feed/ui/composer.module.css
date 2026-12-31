@@ -177,7 +177,9 @@
 }
 
 .mentionItem[data-active="true"] {
-	background: var(--semantic-color-background-fill-ghost-hover);
+	background: var(--semantic-color-background-fill-secondary-information);
+	outline: 2px solid var(--semantic-color-border-information);
+	outline-offset: -2px;
 }
 
 .mentionName {

@@ -9,12 +9,15 @@ import {
 import { botsPlugin } from "./plugin.ts";
 
 export const ThreadLaunch = botsPlugin.remote("thread-launch", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ bot: SessionId }),
 	state: {},
-	methods: { record: method(obj({ session: SessionId }), nul()) },
+	methods: {
+		assign: method(obj({ session: SessionId }), nul()),
+		record: method(obj({ session: SessionId }), nul()),
+	},
 });
 
 export const ThreadsPage = botsPlugin.remote("threads-page", {

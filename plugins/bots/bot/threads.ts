@@ -9,27 +9,31 @@ import { ThreadLaunch } from "../threads.ts";
 
 const make = agentTool(SessionWorkspace.name, "make");
 
+const send = "pi__agent_to_agent__messages__send";
+
 // PCC invokes the same ToolTask inside a cell. The cell's own output is never evidence of a launch.
-export function threadLaunches(isBot: (id: number) => boolean) {
+export function threadWork(isBot: (id: number) => boolean) {
 	return hook(ToolTask, {
 		async afterTool(call, result, api, context) {
-			if (call.name !== make || result.isError || !isBot(api.conversationId))
-				return;
-			const made = result.structuredOutput;
-			if (
-				!made ||
-				typeof made !== "object" ||
-				!("session" in made) ||
-				typeof made["session"] !== "string"
-			)
-				return;
-			const session = made["session"] as SessionId;
-			// A tracking failure must not turn a successful make into a retry.
-			await chord(
-				async (ctx) =>
-					(await ctx.get(ThreadLaunch, {})).record({ session }, ctx),
-				context,
-			).catch((error) => reportError("bots", error));
+			if (result.isError || !isBot(api.conversationId)) return;
+			const output = result.structuredOutput;
+			if (!output || typeof output !== "object") return;
+			// A reply spends a peer's grant; it isn't a new assignment.
+			const target =
+				call.name === make && "session" in output
+					? output["session"]
+					: call.name === send && "as" in output && output["as"] === "message"
+						? call.arguments?.["session"]
+						: undefined;
+			if (typeof target !== "string") return;
+			const session = target as SessionId;
+			// Tracking must never turn a successful tool call into a retry.
+			await chord(async (ctx) => {
+				const work = await ctx.get(ThreadLaunch, {});
+				return call.name === make
+					? work.record({ session }, ctx)
+					: work.assign({ session }, ctx);
+			}, context).catch((error) => reportError("bots", error));
 		},
 	});
 }
