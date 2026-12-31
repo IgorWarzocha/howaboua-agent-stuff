@@ -227,41 +227,6 @@ function Insights({
 	);
 }
 
-function Coverage({ data }: { data: Snapshot }) {
-	return (
-		<details className={s["coverage"]}>
-			<summary>Collection details</summary>
-			<p>
-				{integer(data.complete)} complete at last scan ·{" "}
-				{integer(data.indexed - data.complete)} partial ·{" "}
-				{integer(data.sessions - data.indexed)} not indexed ·{" "}
-				{integer(data.archived)} archived
-			</p>
-			{data.legacy > 0 && (
-				<p>
-					{integer(data.legacy)} sessions have older counts without the full
-					breakdown.
-				</p>
-			)}
-			<p>
-				Archived projects keep the last recorded totals. Active time adds gaps
-				of up to 30 minutes within each conversation. Parallel conversations can
-				overlap.
-			</p>
-			<p>
-				Language cards count word and phrase matches in all prompts. Rage counts
-				replies with stronger signs of frustration, once per reply. The model is
-				the one that responded most recently, not necessarily the reason for the
-				reply.
-			</p>
-			<p>
-				Daily activity uses UTC. The next daily sync is scheduled for{" "}
-				{data.schedule.time} ({data.schedule.zone}).
-			</p>
-		</details>
-	);
-}
-
 export function Dashboard(props: Props) {
 	const { data } = props;
 	const ranked = useMemo(() => ranking(data), [data]);
@@ -278,7 +243,6 @@ export function Dashboard(props: Props) {
 				<ProjectTable projects={ranked.projects} onPick={props.onPick} />
 			)}
 			<RecentSessions sessions={data.recent} />
-			<Coverage data={data} />
 		</article>
 	);
 }

@@ -58,7 +58,7 @@
 	padding: 0;
 	cursor: pointer;
 }
-.profile :is(button, select, summary, [tabindex]):focus-visible {
+.profile :is(button, select, [tabindex]):focus-visible {
 	outline: 2px solid var(--blue);
 	outline-offset: 2px;
 }
@@ -73,7 +73,7 @@
 	background: var(--panel);
 	color: var(--ink);
 }
-.profile :is(select, button, summary):hover {
+.profile :is(select, button):hover {
 	color: var(--ink);
 }
 .profile h2 {
@@ -240,21 +240,6 @@
 	text-overflow: ellipsis;
 	overflow: hidden;
 	white-space: nowrap;
-}
-.coverage {
-	margin-top: 50px;
-	border-top: 1px solid var(--edge);
-	padding: 18px 0;
-	color: var(--muted);
-	font-size: 12px;
-}
-.coverage summary {
-	width: fit-content;
-	cursor: pointer;
-}
-.coverage p {
-	margin-top: 12px;
-	max-width: 75ch;
 }
 @container (width<870px) {
 	.content {
