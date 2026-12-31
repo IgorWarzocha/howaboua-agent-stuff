@@ -145,7 +145,8 @@ export class DiscordAdmission {
 						this.options.onPresenceChange?.();
 						const delivery = this.options.delivery();
 						try {
-							await delivery.run(claim.turn);
+							if ((await delivery.run(claim.turn)) === "waitingForConnection")
+								return;
 						} catch (error) {
 							if (
 								!(error instanceof DiscordTerminalTurnFailure) ||

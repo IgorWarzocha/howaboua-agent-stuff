@@ -122,7 +122,7 @@ export function createTurnDelivery({
 			});
 			await deliverPendingIntermediate(requestId, deliverySignal);
 		},
-		async run(turn: DiscordTurn) {
+		async run(turn: DiscordTurn): Promise<"complete" | "waitingForConnection"> {
 			let final = inbox.turns.final(turn.requestId);
 			if (!final) {
 				await appendMessagesBeforeWake(turn);
@@ -157,8 +157,9 @@ export function createTurnDelivery({
 				// Native session wakes wait for quiet before inference, not before delivery.
 				if (!turn.sessionWake)
 					await waitForLegacyDelivery(turn.channelId, final.waitStartedAt);
-				if (!connected())
-					throw new Error("Discord disconnected before final delivery.");
+				// The final is durable and its flush has not started. Reconnect pumps
+				// the active claim through the same receipt checks, without inference.
+				if (!connected()) return "waitingForConnection";
 				await output.flush(
 					turn.requestId,
 					final.entryKey,
@@ -168,6 +169,7 @@ export function createTurnDelivery({
 			}
 			signal.throwIfAborted();
 			await retryDiscordWrite(() => inbox.complete(turn.requestId));
+			return "complete";
 		},
 	};
 }

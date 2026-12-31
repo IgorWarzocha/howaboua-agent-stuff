@@ -185,6 +185,7 @@ export class DiscordResident {
 					queued: state.queued,
 					active: Boolean(state.activeRequestId),
 					held: state.held,
+					holdReason: state.holdReason ?? null,
 					reconnectScheduled: state.reconnectScheduled,
 					restartScheduled: state.restartScheduled,
 					uncertainSends: state.uncertainSends,

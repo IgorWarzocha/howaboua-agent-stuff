@@ -73,7 +73,7 @@ export function bindResidentTools(options: Options) {
 					!inbox.turns.activeOwnerDirected()
 				) {
 					throw new Error(
-						"Only the current verified owner-directed Discord turn can use this action.",
+						"Only the current verified owner-directed Discord turn can use this action. For a held queue, check status and ask an operator to use Disca settings.",
 					);
 				}
 			};
