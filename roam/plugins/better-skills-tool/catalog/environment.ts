@@ -54,6 +54,12 @@ export async function resolveEnvHome(
 export class EnvironmentSkills implements SkillFiles {
 	readonly env: ExecutionEnv;
 	readonly context: Context;
+	readonly broken: { path: string; problem: string }[] = [];
+
+	invalidSkill(path: string, problem: string) {
+		if (this.broken.length < 20)
+			this.broken.push({ path, problem: problem.slice(0, 512) });
+	}
 
 	constructor(env: ExecutionEnv, context: Context) {
 		this.env = env;
@@ -107,6 +113,16 @@ export class EnvironmentSkills implements SkillFiles {
 	async canonical(path: string): Promise<string> {
 		this.check();
 		return this.#unwrap(await this.env.canonicalPath(path, this.context));
+	}
+
+	async optionalDocument(path: string, label: string) {
+		// A missing SKILL.md is normal in a category. Avoid a remote stat
+		// before every read, but never treat denied access as absence.
+		this.check();
+		const result = await this.env.readTextFile(path, this.context);
+		this.check();
+		if (!result.ok && result.error.code === "not_found") return undefined;
+		return parseSkillDocument(this.#unwrap(result), label);
 	}
 
 	async document(path: string, label: string) {

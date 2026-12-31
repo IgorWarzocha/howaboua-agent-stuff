@@ -136,7 +136,6 @@ export function ContextSettings({
 						})}
 					/>
 				</RowList>
-				<RowNote>{t("sideNote")}</RowNote>
 			</Stack>
 		</>
 	);

@@ -71,7 +71,8 @@ export function normalizeProviderConfig(
 				REDEEM_BEFORE_EXPIRY_MINUTES.find(
 					(minutes) => minutes === openai["redeemBeforeExpiryMinutes"],
 				) ?? DEFAULT_PROVIDER_CONFIG.openai.redeemBeforeExpiryMinutes,
-			daybreak: openai["daybreak"] === true,
+			daybreak:
+				typeof openai["daybreak"] === "boolean" ? openai["daybreak"] : null,
 			intelligentPrewarming:
 				typeof openai["intelligentPrewarming"] === "boolean"
 					? openai["intelligentPrewarming"]

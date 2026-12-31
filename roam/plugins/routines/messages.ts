@@ -6,6 +6,8 @@ export const messages = routinesPlugin.messages({
 		toolsNote:
 			"The agent can save scripts that run on a schedule. A run only costs a turn when it wakes the agent.",
 		toolsHidden: "Off here: agents here and below get no routines.",
+		shareNotice:
+			"Agents in this place can schedule background scripts that run automatically and wake conversations.",
 		save: "Save a routine",
 		list: "List routines",
 		suggestion: "A routine for you",
@@ -27,6 +29,7 @@ export const messages = routinesPlugin.messages({
 		active: "Active",
 		paused: "Paused",
 		done: "Done",
+		feedBadge: "Feed",
 		quiet: "Nothing new",
 		quietRuns: (count: number) => `Nothing new in the last ${count} runs`,
 		woke: "Woke the agent",
@@ -34,6 +37,11 @@ export const messages = routinesPlugin.messages({
 		next: (time: string) => `Next ${time}`,
 		last: (time: string) => `Last ${time}`,
 		runs: "Recent runs",
+		prompt: "Prompt",
+		notRun: "Not run yet",
+		output: "Run output",
+		memoryTab: "Memory",
+		action: (verb: string, name: string) => verb + ": " + name,
 		script: "Script",
 		memory: "Remembers",
 		confirm: "Delete this routine and what it remembers?",

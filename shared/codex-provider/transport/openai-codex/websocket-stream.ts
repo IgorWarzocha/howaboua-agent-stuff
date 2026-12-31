@@ -27,7 +27,6 @@ import {
 import {
 	assertSuccessfulCodexOutput,
 	assertSuccessfulCodexStatus,
-	guardToolArgumentProgress,
 	mapCodexEvents,
 	processMappedCodexResponsesStream,
 } from "./stream-events.ts";
@@ -57,6 +56,8 @@ import {
 import { isResponsesLiteRequest } from "../../responses-lite.ts";
 import { observeWebSocketInterruption } from "./websocket-interrupt.ts";
 import { sendWebSocketRequest } from "./websocket-size.ts";
+import { takeHandshakeCatalogTag } from "./websocket-proxy.ts";
+import { observeCatalogMetadata } from "./daybreak.ts";
 
 // TODO: recheck Codex's interrupt_on_cancel default before the next PR.
 // Keep dormant until upstream enables it; no settings or request option can opt in.
@@ -215,25 +216,27 @@ export async function processWebSocketStream<TApi extends Api>(
 			serializeCodexRequest({
 				type: "response.create",
 				...requestBody,
+				...(options?.websocketMetadata
+					? { client_metadata: options.websocketMetadata(requestBody, false) }
+					: {}),
 			}),
 			onRequestBytes,
 		);
 		diagnostics?.timing.sent();
 		requestSent = true;
+		const tag = takeHandshakeCatalogTag(socket);
+		if (tag) options?.catalogHints?.observe?.(tag, undefined);
 		await processMappedCodexResponsesStream(
 			startWebSocketOutputOnFirstEvent(
 				mapCodexEvents(
-					guardToolArgumentProgress(
-						(signal) =>
-							parseWebSocket(socket, signal, idleTimeoutMs, (value) =>
-								turnState?.capture(value),
-							),
-						options?.signal,
-						idleTimeoutMs,
+					parseWebSocket(socket, options?.signal, idleTimeoutMs, (value) =>
+						turnState?.capture(value),
 					),
 					output,
 					(event) => {
 						diagnostics?.timing.observe(event);
+						if (event.type === "codex.response.metadata")
+							observeCatalogMetadata(options?.catalogHints, event["headers"]);
 						return options?.onProviderStreamEvent?.(event, model);
 					},
 				),
@@ -421,6 +424,9 @@ export async function prewarmWebSocket<TApi extends Api>(
 			serializeCodexRequest({
 				type: "response.create",
 				...requestBody,
+				...(options?.websocketMetadata
+					? { client_metadata: options.websocketMetadata(requestBody, true) }
+					: {}),
 				...(generate ? {} : { generate: false }),
 			}),
 		);

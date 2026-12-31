@@ -64,7 +64,10 @@ function requiredSignIn(settings: VoiceSettings, mode: VoiceMode): SignIn {
 	}
 }
 
-type HeldProvider = InterfaceHeld<typeof ModelProvider>;
+export type HeldProvider = Pick<
+	InterfaceHeld<typeof ModelProvider>,
+	"thing" | "ref" | "granted"
+>;
 
 function matches(item: HeldProvider, signIn: SignIn) {
 	if (!item.granted.has("use") || item.ref.state.value.kind !== "live")
@@ -116,6 +119,18 @@ function voiceAuth(
 	return { token, headers, baseUrl, accountId };
 }
 
+export function voiceReadiness(
+	held: readonly HeldProvider[],
+	settings: VoiceSettings,
+	mode: VoiceMode,
+) {
+	const signIn = requiredSignIn(settings, mode);
+	return {
+		ready: held.some((item) => matches(item, signIn)),
+		required: signIn.label,
+	};
+}
+
 export async function authorizeVoice(
 	held: readonly HeldProvider[],
 	context: Context,
@@ -134,7 +149,7 @@ export async function authorizeVoice(
 		throw new Error(
 			"Voice needs a matching " +
 				signIn.label +
-				". Check the provider and this session’s access in Settings.",
+				". Check the provider and access in Settings.",
 		);
 	try {
 		// Roam refreshes expired OAuth credentials on the server. Never cache the

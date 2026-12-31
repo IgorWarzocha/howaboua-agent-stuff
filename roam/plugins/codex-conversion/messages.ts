@@ -19,7 +19,6 @@ export const messages = pccPlugin.messages({
 		waiting: "Waiting for code cell",
 		stopCell: "Requested a stop for the code cell",
 		stoppingCell: "Stopping code cell",
-		back: "Back",
 		notebook: "PCC Notebook",
 		notebookLine:
 			"Share ready-made scripts and values with the agent in .pi/notebook.ts. Every chat in the project can use them, and store() keeps its values there too.",

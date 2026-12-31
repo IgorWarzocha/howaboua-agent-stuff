@@ -24,6 +24,7 @@
     "plugin.json",
     "*.ts",
     "*.tsx",
+    "docs",
     "renderer",
     "server",
     "shared",
@@ -38,6 +39,7 @@
     "@earendil-works/pi-roam": "^1.12.0"
   },
   "devDependencies": {
+    "@earendil-works/elanor-react": "0.3.3",
     "@earendil-works/pi-roam": "1.12.0",
     "@openuidev/intelligent-ui-library": "0.0.7",
     "@openuidev/lang-core": "1.4.2",
@@ -53,7 +55,7 @@
   "scripts": {
     "format": "oxfmt --write '**/*.{mjs,ts,tsx,json,css}'",
     "format:check": "oxfmt --check '**/*.{mjs,ts,tsx,json,css}'",
-    "sync:shared": "node ../../../scripts/sync-shared.mjs pcc-tools && bun ../../scripts/build-cards.mjs",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs && bun ../../scripts/build-cards.mjs",
     "lint": "node ../../../scripts/lint-paired-package.mjs",
     "typecheck": "tsrs --noEmit --fast",
     "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",

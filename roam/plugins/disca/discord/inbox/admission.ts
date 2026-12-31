@@ -8,8 +8,12 @@ import type { DiscordTurn } from "./turn-store.ts";
 
 /** Rejoining a terminal outcome cannot start a retry. */
 export class DiscordTerminalTurnFailure extends Error {
-	constructor(outcome: "failed" | "unanswered") {
+	readonly outcome: "failed" | "unanswered";
+	readonly reason: string | undefined;
+	constructor(outcome: "failed" | "unanswered", reason?: string) {
 		super(`Resident turn ${outcome}.`);
+		this.outcome = outcome;
+		this.reason = reason === "no_model" ? "no_model" : undefined;
 	}
 }
 
@@ -139,7 +143,20 @@ export class DiscordAdmission {
 					if (claim.turn) {
 						await retryDiscordWrite(() => inbox.wakeFromNap());
 						this.options.onPresenceChange?.();
-						await this.options.delivery().run(claim.turn);
+						const delivery = this.options.delivery();
+						try {
+							if ((await delivery.run(claim.turn)) === "waitingForConnection")
+								return;
+						} catch (error) {
+							if (
+								!(error instanceof DiscordTerminalTurnFailure) ||
+								error.outcome !== "unanswered" ||
+								!(await delivery.miss(claim.turn, error.reason))
+							)
+								throw error;
+							if (this.options.shouldYield()) return;
+							continue;
+						}
 						await this.tidy(this.options.onTurnEnd?.(claim.turn));
 						if (this.options.shouldYield()) return;
 						continue;

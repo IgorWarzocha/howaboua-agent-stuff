@@ -10,7 +10,7 @@ export type FastModeConfig = Record<
 
 /** What the wire code reads from a host's settings. */
 export type CodexRequestPolicy = {
-	openai: { fast: FastModeConfig; daybreak: boolean };
+	openai: { fast: FastModeConfig; daybreak: boolean | null };
 	compaction?: { method: string };
 };
 

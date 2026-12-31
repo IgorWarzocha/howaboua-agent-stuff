@@ -20,6 +20,8 @@ export const NapInput = discaPlugin.entry<never>("nap");
 export const NapEnd = discaPlugin.entry<{ first: EntryId }>("nap-end");
 export const WakeWindow = discaPlugin.entry<{ at: number }>("wake-window");
 
+type DreamNotice = { document: string; title: string };
+
 export const NapState = defineDoc<{
 	journal?: { path: string };
 	active?: {
@@ -39,7 +41,13 @@ export const NapState = defineDoc<{
 		end: EntryId;
 		sha256: string;
 	};
-	wake?: { input: SubmissionId; path: string; at: number };
+	pendingDreams?: DreamNotice[];
+	wake?: {
+		dreams?: DreamNotice[];
+		input: SubmissionId;
+		path: string;
+		at: number;
+	};
 }>({
 	kind: "howaboua.disca.nap",
 	version: 1,

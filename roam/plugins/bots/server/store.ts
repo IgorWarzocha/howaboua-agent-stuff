@@ -7,13 +7,24 @@ import {
 	nul,
 	obj,
 	oneOf,
+	opt,
 	reportError,
 	SessionId,
 	str,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { Idea, Job, JobChange, Line, May, Tag } from "../contract.ts";
+import {
+	DirectMessageReceipt,
+	FeedWakeData,
+	Idea,
+	Job,
+	JobChange,
+	Line,
+	May,
+	Rules,
+	Tag,
+} from "../contract.ts";
 import { botsPlugin, type RoamContext, type RoamFacetHost } from "../plugin.ts";
 import { NO_IDEAS, NO_JOB, ONE_IDEA } from "../tool-copy.ts";
 import { deliver, isWorking, stop } from "./deliver.ts";
@@ -26,6 +37,8 @@ import {
 	isTaken,
 	leave,
 	nobody,
+	queueDirectMessage,
+	queueFeedWake,
 	State,
 	untag,
 	upgrade,
@@ -33,13 +46,14 @@ import {
 } from "./state.ts";
 
 const RETRY_MS = 20_000;
+const SETTLE_MS = 1_000;
 const LOOK_AFTER_MS = 5 * 60_000;
 /** `setTimeout` takes at most a signed 32-bit number of milliseconds. */
 const LONGEST_TIMER = 2 ** 31 - 1;
 const ALL = "all";
 
 const Stored = botsPlugin.document("chats", {
-	version: 6,
+	version: 10,
 	migrate: upgrade,
 	keyed: true,
 	persist: true,
@@ -48,12 +62,23 @@ const Stored = botsPlugin.document("chats", {
 	checkpointWhen: (_state, _ops, { deltasSinceBase }) => deltasSinceBase >= 64,
 });
 
+const Shared = botsPlugin.document("shared-rules", {
+	version: 1,
+	keyed: true,
+	persist: true,
+	schema: obj({ rules: Rules }),
+	initial: () => ({ rules: "" }),
+	checkpointWhen: (_state, _ops, { deltasSinceBase }) => deltasSinceBase >= 64,
+});
+
 const Pair = obj({ bot: SessionId, chat: SessionId });
 export const BotStore = botsPlugin.local("store", {
-	version: 1,
+	version: 7,
 	params: {},
 	members: {
 		known: State,
+		sharedRules: Rules,
+		setSharedRules: method(obj({ rules: Rules }), nul()),
 		/** Also renames. */
 		setBot: method(
 			obj({
@@ -78,13 +103,20 @@ export const BotStore = botsPlugin.local("store", {
 			nul(),
 		),
 		answered: method(
-			obj({ bot: SessionId, request: str(), text: str(), failed: bool() }),
+			obj({
+				bot: SessionId,
+				request: str(),
+				text: str(),
+				failed: bool(),
+				calls: bool(),
+			}),
 			nul(),
 		),
 		untag: method(Pair, nul()),
 		/** The bot goes by itself, in the middle of its own turn. */
 		leave: method(Pair, nul()),
 		takeJob: method(obj({ bot: SessionId, title: str(), note: str() }), Job),
+		giveJob: method(obj({ bot: SessionId, title: str(), note: str() }), nul()),
 		/** Answers the job as it was before. */
 		changeJob: method(obj({ bot: SessionId, change: JobChange }), Job),
 		turnEnded: method(
@@ -106,13 +138,29 @@ export const BotStore = botsPlugin.local("store", {
 		/** Somebody decided. */
 		forgetIdea: method(obj({ id: str() }), nul()),
 		/** The bot gets a turn of its own. */
-		wake: method(obj({ bot: SessionId }), nul()),
+		wake: method(obj({ bot: SessionId, digest: opt(str()) }), nul()),
+		/** Queue an idempotent turn for Feed activity involving this bot. */
+		feedWake: method(
+			obj({ bot: SessionId, event: FeedWakeData }),
+			oneOf("queued", "skipped"),
+		),
+		/** Queue a direct bot-to-bot message into the recipient's home chat. */
+		queueDirectMessage: method(
+			obj({
+				from: SessionId,
+				to: SessionId,
+				message: str({ min: 1, max: 4_000 }),
+				replyTo: opt(str({ max: 128 })),
+			}),
+			DirectMessageReceipt,
+		),
 		setFree: method(obj({ bots: arr(SessionId) }), nul()),
 	},
 });
 
 export function serveStore(host: RoamFacetHost) {
 	host.serve(BotStore, (_params, self) => {
+		const shared = self.document(Shared);
 		const documents = self.document(Stored);
 		const state = documents.at(ALL);
 		const runtime = self.registry(ServerRuntime);
@@ -120,6 +168,7 @@ export function serveStore(host: RoamFacetHost) {
 		let sending: Promise<void> | undefined;
 		let retry: ReturnType<typeof setTimeout> | undefined;
 		let alarm: ReturnType<typeof setTimeout> | undefined;
+		let settle: ReturnType<typeof setTimeout> | undefined;
 
 		/** Sends what is waiting, one after the other. What can't arrive now is tried again. */
 		async function send(ctx: RoamContext) {
@@ -132,9 +181,14 @@ export function serveStore(host: RoamFacetHost) {
 					const name = state.value.bots.find(
 						({ session }) => session === item.bot,
 					)?.name;
-					const arrived =
-						name !== undefined &&
-						(await deliver(item, name, target, runtime.value, ctx));
+					const how =
+						name === undefined
+							? "gone"
+							: await deliver(item, name, target, runtime.value, ctx);
+					if (how === "busy") {
+						held.add(item.id);
+						continue;
+					}
 					await documents.change(
 						ALL,
 						(draft) => {
@@ -142,7 +196,14 @@ export function serveStore(host: RoamFacetHost) {
 								({ id }) => id !== item.id,
 							);
 							// Archived or removed: nobody follows from or to there any more.
-							if (!arrived) untag(draft, item.bot, item.chat);
+							if (how === "gone") untag(draft, item.bot, item.chat);
+							if (how === "known")
+								answered(draft, item.bot, {
+									request: item.id,
+									text: "",
+									failed: false,
+									calls: false,
+								});
 						},
 						ctx,
 					);
@@ -218,6 +279,7 @@ export function serveStore(host: RoamFacetHost) {
 				live = undefined;
 				clearTimeout(retry);
 				clearTimeout(alarm);
+				clearTimeout(settle);
 				clearInterval(watch);
 			}
 		});
@@ -230,6 +292,17 @@ export function serveStore(host: RoamFacetHost) {
 		};
 		return {
 			known: state,
+			sharedRules: self.derive([shared.at(ALL)], ([value]) => value.rules),
+			setSharedRules: async ({ rules }, ctx) => {
+				await shared.change(
+					ALL,
+					(draft) => {
+						draft.rules = rules;
+					},
+					ctx,
+				);
+				return null;
+			},
 			setBot: (bot, ctx) =>
 				change((draft) => {
 					if (isTaken(draft, bot.name, bot.session))
@@ -266,6 +339,8 @@ export function serveStore(host: RoamFacetHost) {
 				}, ctx);
 				return made!;
 			},
+			giveJob: ({ bot, ...job }, ctx) =>
+				change((draft) => jobs.give(draft, bot, job, Date.now()), ctx),
 			changeJob: async ({ bot, change: next }, ctx) => {
 				let before: Job | undefined;
 				await change((draft) => {
@@ -274,8 +349,19 @@ export function serveStore(host: RoamFacetHost) {
 				}, ctx);
 				return before!;
 			},
-			turnEnded: ({ bot, ...end }, ctx) =>
-				change((draft) => jobs.turnEnded(draft, bot, end, Date.now()), ctx),
+			turnEnded: async ({ bot, ...end }, ctx) => {
+				await change(
+					(draft) => jobs.turnEnded(draft, bot, end, Date.now()),
+					ctx,
+				);
+				// What waited for the bot to be free. Its turn is only just ending.
+				if (live) {
+					clearTimeout(settle);
+					settle = setTimeout(flush, SETTLE_MS);
+					settle.unref();
+				}
+				return null;
+			},
 			askedJob: ({ question, request }, ctx) =>
 				change((draft) => jobs.asked(draft, question, request), ctx),
 			answerJob: ({ question, text }, ctx) =>
@@ -303,7 +389,22 @@ export function serveStore(host: RoamFacetHost) {
 				}, ctx),
 			setFree: ({ bots }, ctx) =>
 				change((draft) => jobs.setFree(draft, bots, Date.now()), ctx),
-			wake: ({ bot }, ctx) => change((draft) => wakeBot(draft, bot), ctx),
+			wake: ({ bot, digest }, ctx) =>
+				change((draft) => wakeBot(draft, bot, digest), ctx),
+			feedWake: async ({ bot, event }, ctx) => {
+				let result: "queued" | "skipped" = "skipped";
+				await change((draft) => {
+					result = queueFeedWake(draft, bot, event);
+				}, ctx);
+				return result;
+			},
+			queueDirectMessage: async (args, ctx) => {
+				let receipt: DirectMessageReceipt | undefined;
+				await change((draft) => {
+					receipt = queueDirectMessage(draft, args, Date.now());
+				}, ctx);
+				return receipt!;
+			},
 		};
 	});
 }

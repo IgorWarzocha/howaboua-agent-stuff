@@ -2,8 +2,10 @@
 import { useEffect, useRef } from "react";
 import type { FromFrame, ToFrame } from "../frame-messages.ts";
 import { FRAME } from "../frame-routes.ts";
+import type { CardImage } from "../plugin.ts";
 import styles from "./cards.module.css";
 import { keepState, keptState } from "./kept-state.ts";
+import { type ImageReader, readImages } from "./read-images.ts";
 import { cardTheme, onThemeChange } from "./theme.ts";
 
 export type CardHost = {
@@ -16,6 +18,8 @@ export function CardFrame({
 	code,
 	host,
 	id,
+	images,
+	read,
 	title,
 }: {
 	readonly card: string;
@@ -23,6 +27,8 @@ export function CardFrame({
 	readonly host: CardHost;
 	/** Unique among all cards of this Roam: what somebody filled in is kept under it. */
 	readonly id: string;
+	readonly images: readonly CardImage[] | undefined;
+	readonly read: ImageReader | undefined;
 	readonly title: string;
 }) {
 	const frame = useRef<HTMLIFrameElement>(null);
@@ -33,18 +39,38 @@ export function CardFrame({
 	useEffect(() => {
 		const element = frame.current;
 		if (!element) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		let showing = false;
 		let opened = Number.NEGATIVE_INFINITY;
-		const post = (message: ToFrame) =>
-			element.contentWindow?.postMessage(message, "*");
+		const post = (message: ToFrame) => {
+			if (!signal.aborted) element.contentWindow?.postMessage(message, "*");
+		};
+		const show = async () => {
+			const pictures =
+				read && images ? await readImages(read, images, signal) : undefined;
+			if (signal.aborted) return;
+			const theme = await cardTheme();
+			post({
+				kind: "show",
+				card,
+				state: keptState(id),
+				theme,
+				images: pictures,
+			});
+		};
 		const receive = ({ data, source }: MessageEvent<FromFrame>) => {
 			if (source !== element.contentWindow) return;
 			switch (data.kind) {
 				case "boot":
+					showing = false;
 					return post({ kind: "code", code });
 				case "ready":
-					void cardTheme().then((theme) =>
-						post({ kind: "show", card, state: keptState(id), theme }),
-					);
+					if (showing) return;
+					showing = true;
+					void show().catch((error: unknown) => {
+						if (!signal.aborted) latest.current.failed(String(error));
+					});
 					return;
 				case "size":
 					element.style.height = `${data.height}px`;
@@ -73,10 +99,11 @@ export function CardFrame({
 		// Set last: the page's first message must find someone listening.
 		element.src = FRAME;
 		return () => {
+			controller.abort();
 			window.removeEventListener("message", receive);
 			stopTheme();
 		};
-	}, [card, code, id]);
+	}, [card, code, id, images, read]);
 	return (
 		<iframe
 			className={styles["frame"]}

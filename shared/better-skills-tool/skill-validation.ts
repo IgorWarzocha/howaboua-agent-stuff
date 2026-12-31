@@ -2,6 +2,9 @@ const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const KEBAB_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** Only document errors are recoverable during discovery, not failed reads or cancellation. */
+export class InvalidSkillDocument extends Error {}
+
 export interface SkillDocument {
 	readonly frontmatter: {
 		readonly name?: string;
@@ -46,5 +49,7 @@ export function validateSkill(skill: SkillFields): void {
 	}
 	if (!skill.body) errors.push("Markdown body is required");
 	if (errors.length)
-		throw new Error(`${skill.packageName}: ${errors.join("; ")}`);
+		throw new InvalidSkillDocument(
+			`${skill.packageName}: ${errors.join("; ")}`,
+		);
 }

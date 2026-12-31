@@ -17,6 +17,7 @@ import {
 	type RoamContext,
 	type RoamFacetHost,
 } from "../plugin.ts";
+import type { FeedBridgeService } from "../feed.ts";
 import { openDoor } from "../shared/agent-bridge/roam/door.ts";
 import {
 	CALLBACK_HOST,
@@ -56,12 +57,20 @@ const idOf = ({ name }: Guest) =>
 		.replace(/[^a-z0-9_-]+/g, "-")
 		.replace(/^[-_]+/, "") || "guest";
 
-export function serveService(host: RoamFacetHost) {
+export function serveService(
+	host: RoamFacetHost,
+	feedBridge: () => FeedBridgeService | undefined = () => undefined,
+) {
 	host.serve(Service, (_params, self) => {
 		const store = self.get(GuestStore, {});
 		const secrets = self.get(Secrets, {});
 		const runtime = self.registry(ServerRuntime);
-		const seat = seats(store, self.get(Reachability, {}), () => runtime.value);
+		const seat = seats(
+			store,
+			self.get(Reachability, {}),
+			() => runtime.value,
+			feedBridge,
+		);
 		const address = self.writable("");
 		const problem = self.writable("");
 		let live: RoamContext | undefined;

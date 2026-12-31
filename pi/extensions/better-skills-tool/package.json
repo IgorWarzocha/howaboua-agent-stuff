@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-better-skills-tool",
   "version": "0.0.20",
-  "description": "Progressive skill discovery for Pi, Code Mode and Notebook Mode.",
+  "description": "Find and read Pi skills on demand.",
   "type": "module",
   "license": "MIT",
   "author": "Igor Warzocha",

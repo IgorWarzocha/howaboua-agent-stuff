@@ -15,7 +15,10 @@ import type {
 import { PcmAudio } from "./media/pcm.ts";
 import { RealtimePeer } from "./media/rtc.ts";
 
-type Channel = Access<typeof VoiceChannel, "send">;
+type Channel = Pick<
+	Access<typeof VoiceChannel, "send">,
+	"start" | "input" | "stop" | "output"
+>;
 export interface VoiceHandle {
 	/** Lets the destination connect, once this page has left the previous call. */
 	activate(id: string): void;
@@ -37,7 +40,7 @@ export interface MediaLink {
 export function startVoice(
 	ref: Channel,
 	action: Action,
-	settings: VoiceControlsSettings,
+	settings: VoiceControlsSettings | undefined,
 	mode: VoiceMode,
 	onEvent: (event: VoiceEvent) => void,
 	arrival?: VoiceArrival,
@@ -88,7 +91,7 @@ class BrowserCall implements VoiceHandle, MediaLink {
 		this.mode = mode;
 	}
 
-	async run(parent: Context, settings: VoiceControlsSettings) {
+	async run(parent: Context, settings: VoiceControlsSettings | undefined) {
 		const signal = this.lifetime.signal;
 		const ctx = (this.context = withAbortSignal(signal, parent));
 		window.addEventListener("pagehide", () => this.end({ type: "ended" }), {
@@ -99,10 +102,10 @@ class BrowserCall implements VoiceHandle, MediaLink {
 				throw new Error(
 					"Open Pi over HTTPS in a browser that supports microphone access.",
 				);
-			const openai = this.mode === "call" && settings.provider === "openai";
+			const openai = this.mode === "call" && settings?.provider === "openai";
 			this.muted =
 				this.mode === "call" &&
-				settings.provider === "gemini" &&
+				settings?.provider === "gemini" &&
 				settings.manual;
 			if (openai)
 				this.rtc = new RealtimePeer(

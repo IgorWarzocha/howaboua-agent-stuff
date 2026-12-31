@@ -88,10 +88,11 @@ export function FileServerRow({
 	);
 }
 
-function FileSignIn({
+export function FileSignIn({
 	asks,
 	edit,
 	link,
+	onSignedIn,
 	server,
 	thing,
 }: {
@@ -99,7 +100,8 @@ function FileSignIn({
 	readonly asks: boolean;
 	readonly edit: FilesEdit;
 	readonly link: string;
-	readonly server: Server;
+	readonly onSignedIn?: () => void;
+	readonly server: Pick<Server, "key" | "name">;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(edit);
@@ -117,7 +119,10 @@ function FileSignIn({
 				label={t(asks ? "signInAction" : "signInAgainAction")}
 				name={server.name}
 				onDone={(attempt) =>
-					void action.run((ctx) => edit.signIn({ attempt }, ctx))
+					void action.run(async (ctx) => {
+						onSignedIn?.();
+						await edit.signIn({ attempt }, ctx);
+					})
 				}
 				start={start}
 				target={server.key}

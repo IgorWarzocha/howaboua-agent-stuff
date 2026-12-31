@@ -3,23 +3,25 @@ import {
 	ErrorLine,
 	type Held,
 	NotAvailable,
-	RefreshIcon,
 	useAction,
+	useHeld,
 	useMessages,
 	useThing,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useEffect, useState } from "react";
-import { Action, type Control, WatchRow } from "./watch-row.tsx";
+import { useState } from "react";
+import { type Control, WatchRow } from "./watch-row.tsx";
 import {
-	type Dashboard,
+	type GitHubWatchSettingsId,
 	GitHubWatchSettingsKind as Settings,
+	WatchDashboard,
 } from "../contract.ts";
 import { messages } from "../messages.ts";
 import styles from "./watch.module.css";
 
 const NO_READ = [] as const;
+const DASHBOARD_READ = ["dashboard"] as const;
 type Manage = NonNullable<Held<typeof Settings.contract>["can"]["manage"]>;
 
 export function WatchPane({ session }: { session: SessionId }) {
@@ -37,63 +39,52 @@ export function WatchPane({ session }: { session: SessionId }) {
 	if (hold.kind === "loading") return null;
 	const manage = hold.kind === "ready" ? hold.held.can.manage : undefined;
 	return manage ? (
-		<Watches key={session + ":" + id} session={session} manage={manage} />
+		<Watches
+			key={session + ":" + id}
+			session={session}
+			settings={id}
+			manage={manage}
+		/>
 	) : (
 		<NotAvailable />
 	);
 }
 
-function Watches({ session, manage }: { session: SessionId; manage: Manage }) {
+function Watches({
+	session,
+	settings,
+	manage,
+}: {
+	session: SessionId;
+	settings: GitHubWatchSettingsId;
+	manage: Manage;
+}) {
 	const { t } = useMessages(messages);
 	const conversations = usePaneConversations(session);
-	const [data, setData] = useState<Dashboard>();
-	const [revision, refresh] = useState(0);
-	const { overlap, error, pending } = useAction(manage);
+	const dash = useHeld(WatchDashboard, { session, settings }, DASHBOARD_READ);
 	const write = useAction(manage);
 	const [stale, setStale] = useState(false);
-	useEffect(() => {
-		let disposed = false;
-		let timer: ReturnType<typeof setTimeout>;
-		async function read() {
-			const result = await overlap((ctx) => manage.dashboard({ session }, ctx));
-			if (disposed) return;
-			setData(result.kind === "done" ? result.value : undefined);
-			timer = setTimeout(() => void read(), 15000);
-		}
-		void read();
-		return () => {
-			disposed = true;
-			clearTimeout(timer);
-		};
-	}, [session, manage, overlap, revision]);
+
+	if (dash.kind === "failed") return <ErrorLine text={dash.error} />;
+	if (dash.kind === "loading") {
+		return <div className={styles["pane"]}>{t("loading")}</div>;
+	}
+	if (dash.kind !== "ready") return <NotAvailable />;
+
+	const data = dash.held.data.dashboard;
 	async function control(id: string, action: Control) {
+		setStale(false);
 		const result = await write.run((ctx) =>
 			manage.control({ session, id, action }, ctx),
 		);
 		setStale(result.kind === "done" && !result.value);
-		refresh((n) => n + 1);
 	}
-	const notice = error ?? write.error ?? (stale ? t("changed") : undefined);
-	const groups = Map.groupBy(data?.watches ?? [], (watch) => watch.repo);
+	const notice = write.error ?? (stale ? t("changed") : undefined);
+	const groups = Map.groupBy(data.watches, (watch) => watch.repo);
 	return (
 		<div className={styles["pane"]}>
-			{groups.size || error ? (
-				<div className={styles["toolbar"]}>
-					<Action
-						label={t("refresh")}
-						disabled={pending}
-						click={() => {
-							setStale(false);
-							refresh((n) => n + 1);
-						}}
-					>
-						<RefreshIcon />
-					</Action>
-				</div>
-			) : null}
 			{notice !== undefined && <ErrorLine text={notice} />}
-			{!data && !error ? t("loading") : null}
-			{data && !groups.size ? t("empty") : null}
+			{!groups.size ? t("empty") : null}
 			{[...groups].map(([repo, watches]) => (
 				<section key={repo}>
 					<h3 className={styles["repo"]}>{repo}</h3>
@@ -111,7 +102,7 @@ function Watches({ session, manage }: { session: SessionId; manage: Manage }) {
 								owner={
 									owner?.kind === "main" ? undefined : owner?.name || undefined
 								}
-								control={data?.canControl ? control : undefined}
+								control={data.canControl ? control : undefined}
 								pending={write.pending}
 							/>
 						);

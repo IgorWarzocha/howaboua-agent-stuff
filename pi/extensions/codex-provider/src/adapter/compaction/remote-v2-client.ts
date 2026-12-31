@@ -48,7 +48,7 @@ import {
 import type { CodexCompactionDiagnostic } from "../../shared/transport/openai-codex/compaction-diagnostics.ts";
 import type { NativeCompactionUsage } from "./types.ts";
 
-const MAX_STREAM_RETRIES = 2;
+const MAX_PASSTHROUGH_RETRIES = 2;
 type V2Stream = (
 	model: Model<Api>,
 	context: TranscriptContext,
@@ -89,6 +89,9 @@ export type ExecuteRemoteCompactionV2Options = {
 	signal?: AbortSignal | undefined;
 	transport?: Transport | undefined;
 	retryDelayMs?: number | undefined;
+	requiredCompaction?: boolean | undefined;
+	maxRetries?: number | undefined;
+	maxRetryDelayMs?: number | undefined;
 	promptInputSource?: "canonical" | "reconstructed" | undefined;
 	compactionDiagnostic?: CodexCompactionDiagnostic | undefined;
 	rewritePayload?: ((payload: unknown) => unknown) | undefined;
@@ -279,8 +282,19 @@ async function runAttempt(
 		// This stream bypasses Pi's SDK wrapper. Match its normal User-Agent
 		// so the compaction request can take over the sampling WebSocket.
 		...(options.runtime.codexTransport
-			? { canonicalCompaction: true, identity: { version: VERSION } }
+			? {
+					canonicalCompaction: true,
+					identity: { version: VERSION },
+					requiredCompaction: options.requiredCompaction,
+					...(options.maxRetries !== undefined
+						? { maxRetries: options.maxRetries }
+						: {}),
+					...(options.maxRetryDelayMs !== undefined
+						? { maxRetryDelayMs: options.maxRetryDelayMs }
+						: {}),
+				}
 			: {
+					maxRetries: 0,
 					...(options.thinkingLevel !== "off"
 						? { reasoning: options.thinkingLevel }
 						: {}),
@@ -295,7 +309,6 @@ async function runAttempt(
 					},
 				}),
 		compactionDiagnostics: compactionDiagnostic,
-		maxRetries: options.runtime.codexTransport ? MAX_STREAM_RETRIES : 0,
 		...(options.requestOptions.service_tier
 			? { serviceTier: options.requestOptions.service_tier }
 			: {}),
@@ -442,7 +455,7 @@ export async function executeRemoteCompactionV2(
 	const delayMs = Math.max(0, options.retryDelayMs ?? 500);
 	let lastFailure: Extract<RemoteCompactionV2Result, { ok: false }> | undefined;
 	for (const transport of transports) {
-		for (let attempt = 0; attempt <= MAX_STREAM_RETRIES; attempt++) {
+		for (let attempt = 0; attempt <= MAX_PASSTHROUGH_RETRIES; attempt++) {
 			const result = await runAttempt(
 				{ ...options, transport },
 				streamSimple,
@@ -456,7 +469,7 @@ export async function executeRemoteCompactionV2(
 			)
 				return result;
 			lastFailure = result;
-			if (attempt < MAX_STREAM_RETRIES) {
+			if (attempt < MAX_PASSTHROUGH_RETRIES) {
 				try {
 					await sleep(delayMs * 2 ** attempt, options.signal);
 				} catch {

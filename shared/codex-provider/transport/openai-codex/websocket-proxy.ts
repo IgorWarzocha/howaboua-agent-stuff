@@ -11,6 +11,14 @@ import { captureWebSocketMessageLimit } from "./websocket-size.ts";
 
 const MAX_WEBSOCKET_HANDSHAKE_ERROR_BYTES = 64 * 1024;
 const websocketHandshakeErrors = new WeakMap<WebSocketLike, Error>();
+const handshakeCatalogTags = new WeakMap<WebSocketLike, string>();
+
+// A prewarm may open the socket, but only the first generation consumes the tag.
+export function takeHandshakeCatalogTag(socket: WebSocketLike) {
+	const tag = handshakeCatalogTags.get(socket);
+	handshakeCatalogTags.delete(socket);
+	return tag;
+}
 
 function firstHeaderValue(
 	value: string | string[] | undefined,
@@ -68,6 +76,8 @@ export async function createWebSocket(
 	try {
 		const socket = new WebSocket(url, { headers, agent: tunnel?.agent });
 		socket.once("upgrade", (response) => {
+			const tag = firstHeaderValue(response.headers["x-models-etag"]);
+			if (tag) handshakeCatalogTags.set(socket, tag);
 			captureWebSocketMessageLimit(
 				socket,
 				response.headers["x-codex-websocket-max-message-bytes"],
@@ -77,7 +87,6 @@ export async function createWebSocket(
 			const status = response.statusCode ?? 0;
 			const retryAfter = codexRetryAfterDeadline(
 				firstHeaderValue(response.headers["retry-after"]),
-				firstHeaderValue(response.headers["retry-after-ms"]),
 			);
 			const normalizedHeaders = normalizeNodeHeaders(response.headers);
 			const chunks: Buffer[] = [];

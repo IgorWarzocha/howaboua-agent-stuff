@@ -28,6 +28,16 @@ export async function inventory(
 ) {
 	const existing = cache.get(skill);
 	if (existing) return existing;
+	// A standalone file does not own the other skills in its parent directory.
+	if (skill.standalone) {
+		const single: Inventory = {
+			paths: [skill.path],
+			byQualified: new Map(),
+			byShort: new Map(),
+		};
+		cache.set(skill, single);
+		return single;
+	}
 	const root = await files.canonical(skill.directory);
 	const referencesRoot = await files.join(skill.directory, "references");
 	const paths: string[] = [];

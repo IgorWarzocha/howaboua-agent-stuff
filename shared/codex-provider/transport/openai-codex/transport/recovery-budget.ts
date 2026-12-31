@@ -1,5 +1,4 @@
 import {
-	DEFAULT_MAX_RETRY_DELAY_MS,
 	DEFAULT_STREAM_MAX_RETRIES,
 	INITIAL_STREAM_RETRY_DELAY_MS,
 	MAX_BACKOFF_RETRY_DELAY_MS,
@@ -23,6 +22,13 @@ function codexStreamRetryDelayMs(retryCount: number): number {
 		MAX_BACKOFF_RETRY_DELAY_MS,
 		base * (0.9 + Math.random() * 0.2),
 	);
+}
+
+function formatWait(ms: number): string {
+	const minutes = Math.floor(ms / 60_000);
+	const seconds = (ms % 60_000) / 1000;
+	if (!minutes) return `${seconds}s`;
+	return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`;
 }
 
 function formatRetryAtUtc(delayMs: number): string | undefined {
@@ -51,8 +57,9 @@ export class CodexRecoveryBudget {
 
 	constructor(options: OpenAICodexStreamOptions) {
 		this.callerSignal = options.signal;
-		this.maxRetryDelayMs =
-			options.maxRetryDelayMs ?? DEFAULT_MAX_RETRY_DELAY_MS;
+		// Codex follows the server deadline unless the host supplies a limit.
+		// Pi also passes its default here; we cannot distinguish it from a user choice.
+		this.maxRetryDelayMs = options.maxRetryDelayMs ?? 0;
 	}
 
 	// Pi classifies the final message text, not the exception class or diagnostic.
@@ -93,11 +100,13 @@ export class CodexRecoveryBudget {
 			requestedDelayMs !== undefined &&
 			requestedDelayMs > this.maxRetryDelayMs
 		) {
+			const wait = formatWait(Math.ceil(requestedDelayMs / 1000) * 1000);
+			const retryAt = formatRetryAtUtc(requestedDelayMs);
 			return {
 				...plan,
 				delayMs: undefined,
 				rejection: new NonRetryableProviderError(
-					`Codex server requested a wait of ${Math.ceil(requestedDelayMs)}ms, above the configured maximum of ${this.maxRetryDelayMs}ms (maxRetryDelayMs).`,
+					`Codex asked us to wait ${wait}. The automatic retry limit is ${formatWait(this.maxRetryDelayMs)}.${retryAt ? ` Try again at ${retryAt}.` : ""}`,
 				),
 			};
 		}
@@ -115,19 +124,21 @@ export class CodexRecoveryBudget {
 		plan: ReturnType<CodexRecoveryBudget["planRetry"]>,
 	) => {
 		if (plan.rejection) throw plan.rejection;
-		// Hooks and diagnostics may take time. Expired advice means zero,
-		// not another full delay or a fresh local backoff.
-		const delayMs = codexStreamRetryDelay(error) ?? plan.delayMs ?? 0;
-		if (delayMs > 0) {
-			await sleep(Math.ceil(delayMs), this.callerSignal);
-		}
+		if (plan.hasServerAdvice) return this.waitForServerAdvice(error);
+		if (plan.delayMs) await sleep(Math.ceil(plan.delayMs), this.callerSignal);
 		if (this.callerSignal?.aborted) throw new Error("Request was aborted");
 	};
 
 	waitForServerAdvice = async (error: unknown) => {
-		const delayMs = codexStreamRetryDelay(error);
-		if (delayMs !== undefined && delayMs > 0) {
-			await sleep(Math.ceil(delayMs), this.callerSignal);
+		// Recheck the monotonic deadline after hooks and every wake. Longer
+		// timers overflow to a near-immediate wake in Node.
+		let remaining = codexStreamRetryDelay(error);
+		while (remaining !== undefined && remaining > 0) {
+			await sleep(
+				Math.min(Math.ceil(remaining), 2_147_483_647),
+				this.callerSignal,
+			);
+			remaining = codexStreamRetryDelay(error);
 		}
 		if (this.callerSignal?.aborted) throw new Error("Request was aborted");
 	};

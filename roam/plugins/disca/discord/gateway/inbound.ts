@@ -8,6 +8,7 @@ import {
 	type AttachmentCacheResult,
 } from "./attachments.ts";
 import {
+	discordReply,
 	readDiscordMessageContext,
 	readDiscordReplyContext,
 } from "./context.ts";
@@ -274,7 +275,9 @@ async function normalizeMessage(
 			senderName: name,
 			sourceMessageId: message.id,
 			replyToMessageId: message.id,
+			reply: replies?.reply ?? discordReply(message),
 			body: prepared.body,
+			...(!message.guild && actor === "owner" ? { ownerDmText: content } : {}),
 			receivedAt: message.createdAt.toISOString(),
 			context: context?.lines ?? [],
 			attachments: prepared.attachments,
@@ -435,6 +438,9 @@ export async function prepareDiscordMessageEdit(
 	);
 	return {
 		kind: "revise" as const,
+		...(!message.guild && identity.actor === "owner"
+			? { ownerDmText: identity.content }
+			: {}),
 		body: body || "[No text]",
 		attachments,
 		siblingName: identity.actor === "sibling" ? identity.name : undefined,

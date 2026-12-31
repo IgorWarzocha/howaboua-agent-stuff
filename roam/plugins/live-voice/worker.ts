@@ -1,11 +1,19 @@
 import {
+	agentTool,
+	arr,
 	BACKGROUND_CONTEXT,
+	bool,
 	type Context,
 	contribute,
 	defineFacet,
 	forbidden,
+	int,
+	obj,
 	type SessionId,
+	SessionRequests,
+	str,
 	until,
+	untilAborted,
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -20,25 +28,37 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
+	againWhen,
+	answered,
+	defineTool,
 	type InterfaceHeld,
 	type OpenHarness,
-	againWhen,
 	SessionHarness,
 	SessionSettings,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { authorizeVoice } from "./auth.ts";
+import { authorizeVoice, voiceReadiness } from "./auth.ts";
 import { voiceChannel } from "./channel.ts";
 import {
 	VoiceSettingsKind,
 	VoiceChannel,
 	type VoiceEvent,
 } from "./contract.ts";
-import { spokenPrompts, VoicePrompts } from "./ask-prompts.ts";
+import { spokenPrompts } from "./ask-prompts.ts";
 import { callRecord, type SpokenTasks, taskDelivery } from "./conversation.ts";
 import { voicePlugin } from "./plugin.ts";
-import { alternateVoice, type VoiceSettings } from "./settings.ts";
-import { PccToolPresentation } from "./shared/tool-presentation.ts";
+import {
+	alternateVoice,
+	defaultRecordings,
+	type VoiceSettings,
+} from "./settings.ts";
+import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
+import {
+	type AudioInputCapability,
+	AudioInputProviders,
+	contributeRecordingSource,
+} from "./shared/roam-recordings/recordings.ts";
+import { VoicePrompts } from "./shared/roam-voice/prompts.ts";
 import {
 	toolbox,
 	type VoiceTool,
@@ -48,8 +68,8 @@ import {
 import { DEFAULT_NATIVE_AUDIO_SECTION } from "./shared/settings.ts";
 import {
 	hearsRecordings,
+	record as recordAudio,
 	recordingExpander,
-	Recordings,
 	recordingStore,
 } from "./recordings.ts";
 import { liveCalls, TRANSFER_TOOL, transferTool } from "./transfer.ts";
@@ -62,8 +82,36 @@ import { followVoiceProgress } from "./progress.ts";
 import { start as openai } from "./openai.ts";
 import { start as grok } from "./grok.ts";
 import { start as gemini } from "./gemini.ts";
-import { recordClip, start as dictation } from "./dictation.ts";
+import { listen, start as dictation } from "./dictation.ts";
 const adapters = { openai, grok, gemini, dictation };
+
+const STATUS_TOOL = agentTool(VoiceSettingsKind.name, "status");
+const ReadinessSchema = obj({ ready: bool(), required: str() });
+const StatusOutput = obj({
+	provider: str(),
+	voice: str(),
+	recordings: obj({ enabled: bool(), keepDays: int() }),
+	customVocabulary: bool(),
+	vocabulary: arr(str()),
+	promptConfigured: bool(),
+	contextMode: str(),
+	readiness: obj({ call: ReadinessSchema, dictation: ReadinessSchema }),
+});
+
+function activeVoiceName(settings: VoiceSettings): string {
+	switch (settings.provider) {
+		case "openai":
+			return settings.openai.model === "codex-live-1.1"
+				? settings.openai.v3Voice
+				: settings.openai.model === "api-live-1.1"
+					? settings.openai.liveVoice
+					: settings.openai.realtimeVoice;
+		case "grok":
+			return settings.grok.voice;
+		case "gemini":
+			return settings.gemini.voice;
+	}
+}
 
 export default defineFacet((host, self) => {
 	let providers: readonly InterfaceHeld<typeof ModelProvider>[] = [];
@@ -99,8 +147,41 @@ export default defineFacet((host, self) => {
 		ownSettings = nearest.depth === 0;
 		const observe = againWhen([use.settings], JSON.stringify);
 		return {
-			description: "Voice calls: pass the caller to another agent.",
+			description:
+				"Voice calls and dictation: inspect status or pass the caller to another agent.",
 			tools: [
+				defineTool({
+					name: STATUS_TOOL,
+					description:
+						"Reads effective non-secret Live Voice settings and call/dictation provider readiness for this session.",
+					parameters: obj({}),
+					structuredOutputSchema: StatusOutput,
+					replay: "safe",
+					execute: async () => {
+						const now = use.settings.value;
+						const recordings = now.recordings ?? defaultRecordings;
+						const contextMode =
+							typeof now.context.model === "string"
+								? now.context.model
+								: `${now.context.model.provider}/${now.context.model.modelId}`;
+						return answered({
+							provider: now.provider,
+							voice: activeVoiceName(now),
+							recordings: {
+								enabled: recordings.enabled,
+								keepDays: recordings.keepDays,
+							},
+							customVocabulary: now.gemini.customVocabulary,
+							vocabulary: [...now.gemini.vocabulary],
+							promptConfigured: now.prompt !== null,
+							contextMode,
+							readiness: {
+								call: voiceReadiness(providers, now, "call"),
+								dictation: voiceReadiness(providers, now, "dictation"),
+							},
+						});
+					},
+				}),
 				transferTool({
 					session: here.info.value.workspace as SessionId,
 					sessionName: () => here.info.value.name,
@@ -118,17 +199,94 @@ export default defineFacet((host, self) => {
 			},
 		};
 	});
+	const REQUEST_POLL_MS = 2000;
 	const prompts = spokenPrompts();
 	contribute(host, voicePlugin.id("ask-prompts"), (part) => {
+		const runtime = part.registry(WorkerRuntime);
+		const requests = part.get(SessionRequests, {
+			session: runtime.value.session,
+		});
+		let alive = false;
+		let baselined = false;
+		let timer: ReturnType<typeof setInterval> | undefined;
+		let polling = false;
+		let liveCtx: Context | undefined;
+
+		const stopPolling = () => {
+			if (timer !== undefined) {
+				clearInterval(timer);
+				timer = undefined;
+			}
+			baselined = false;
+		};
+
+		const pollOnce = async () => {
+			if (!alive || !liveCtx || polling || !prompts.hasCalls()) return;
+			if (requests.state.value.kind !== "live") return;
+			polling = true;
+			const baseline = !baselined;
+			try {
+				const page = await requests.page({ closed: false, limit: 20 }, liveCtx);
+				if (!alive || !prompts.hasCalls()) return;
+				baselined = true;
+				prompts.syncRequests(page.rows, { baseline });
+			} catch {
+				// Transient link/server failure: skip this tick; next active tick retries.
+			} finally {
+				polling = false;
+			}
+		};
+
+		const startPolling = () => {
+			if (!alive || timer !== undefined || !prompts.hasCalls()) return;
+			void pollOnce();
+			timer = setInterval(() => {
+				void pollOnce();
+			}, REQUEST_POLL_MS);
+			timer.unref?.();
+		};
+
+		prompts.setActiveObserver((active) => {
+			if (active) startPolling();
+			else stopPolling();
+		});
+
+		part.onLive(async (ctx) => {
+			alive = true;
+			liveCtx = ctx;
+			if (prompts.hasCalls()) startPolling();
+			try {
+				await untilAborted(ctx);
+			} finally {
+				alive = false;
+				liveCtx = undefined;
+				stopPolling();
+				prompts.setActiveObserver(undefined);
+			}
+		});
+
 		part.contribute(VoicePrompts, prompts.report);
 	});
 	host.serve(VoicePersonas, {
 		compose: (table) => () => {
-			for (const { value } of table) {
-				const persona = value();
-				if (persona) return persona;
-			}
-			return undefined;
+			const active = table
+				.map(({ value }) => value())
+				.filter((persona): persona is NonNullable<typeof persona> => !!persona);
+			if (!active.length) return undefined;
+			if (active.length === 1) return active[0];
+			const name = active.find((p) => p.name.trim())?.name ?? active[0]!.name;
+			return {
+				name,
+				about: async () => {
+					const parts = await Promise.all(
+						active.map((p) => p.about().catch(() => "")),
+					);
+					return parts
+						.map((text) => text.trim())
+						.filter(Boolean)
+						.join("\n\n");
+				},
+			};
 		},
 	});
 	host.serve(VoiceTools, {
@@ -143,13 +301,21 @@ export default defineFacet((host, self) => {
 			return tools;
 		},
 	});
+	host.serve(AudioInputProviders, {
+		compose: (table) =>
+			table
+				.map(({ value }) => value)
+				.filter((value): value is AudioInputCapability => value !== undefined),
+	});
 	let folder = () => "";
 	let openHarness: () => OpenHarness | undefined = () => undefined;
+	let audioCapabilities: () => readonly AudioInputCapability[] = () => [];
 	async function hears(target: Conversation | undefined, ctx: Context) {
 		const model = target && (await target.agent(ctx)).model;
 		return (
 			!!model &&
 			hearsRecordings(
+				audioCapabilities(),
 				providers.find((item) => item.thing === model.provider)?.kind,
 				model.modelId,
 			)
@@ -166,7 +332,9 @@ export default defineFacet((host, self) => {
 		folder = () => runtime.value.dir;
 		const harness = part.registry(SessionHarness);
 		openHarness = () => harness.value;
-		part.contribute(Recordings, recordings.read);
+		const audioInput = part.registry(AudioInputProviders);
+		audioCapabilities = () => audioInput.value;
+		contributeRecordingSource(part, recordings.read);
 	});
 	recordingExpander(self, recordings, async (conversation, ctx) =>
 		hears(
@@ -248,7 +416,9 @@ export default defineFacet((host, self) => {
 						(await hears(target, ctx))
 					)
 						return {
-							live: await recordClip(transport, recordings.save),
+							live: await listen(transport, (fail) =>
+								recordAudio(recordings.save, fail),
+							),
 						};
 					const currentProvider = (await target.agent(ctx)).model?.provider;
 					const auth = await authorizeVoice(
@@ -428,7 +598,6 @@ export default defineFacet((host, self) => {
 						([settings]) =>
 							settings && {
 								provider: settings.provider,
-								dictationMode: settings.dictationMode,
 								openaiModel: settings.openai.model,
 								manual: settings.gemini.activityDetection === "manual",
 							},

@@ -107,7 +107,7 @@ interface ConvertResponsesToolsOptions {
  * can take the addition for its whole tool set.
  */
 const TOOL_UPDATE_HINT =
-	"This is an incremental tools update. Previously declared tools remain available for direct calls unless explicitly marked unavailable. If a tool is redefined here, its latest definition replaces the earlier one.";
+	"Incremental tools update. Earlier tools remain directly callable unless explicitly marked unavailable. Redefined tool → latest definition.";
 
 export const CODEX_TOOL_CALL_PROVIDERS = new Set([
 	"openai",

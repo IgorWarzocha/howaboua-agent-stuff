@@ -63,7 +63,7 @@ export function createSkillsTool(options: SkillsToolOptions = {}) {
 						},
 						files,
 					),
-				SKILLS_USAGE + '\nJS: tools.skills("read <skill>")',
+				"command: " + SKILLS_USAGE,
 			);
 			return {
 				content: [{ type: "text", text: output }],

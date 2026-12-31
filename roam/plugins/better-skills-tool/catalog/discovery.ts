@@ -1,99 +1,98 @@
 import { discoverCatalog, type CatalogSkill } from "../shared/discovery.ts";
-import { isWithin, relative, visibleEntries } from "../shared/skill-files.ts";
 import { isValidSkillIdentifier } from "../shared/skill-validation.ts";
-import { resolveEnvHome, type EnvironmentSkills } from "./environment.ts";
+import type { EnvironmentSkills } from "./environment.ts";
+
+/** `atHome`: from the home folder, so further away than anything in the project. */
+export type FileSkill = CatalogSkill & { atHome: boolean };
 
 interface DiscoveryOptions {
-	/** Custom global root path inside the conversation's execution environment; empty = auto-default. */
+	/** An extra home folder from an older setup, read first. */
 	readonly globalRoot?: string;
-	/** Custom repo-level skills directory inside the conversation's execution environment; empty = `<cwd>/.pi/skills`. */
+	/** An extra project folder from an older setup, instead of `.pi/skills`. */
 	readonly sessionRoot?: string;
-	/** Include trusted repo-level skills (`.pi/skills` and ancestor `.agents/skills` up to `.git`). */
 	readonly includeProjectSkills: boolean;
-	/** Exclude user-level `~/.agents/skills` because other coding agents share it. */
-	readonly excludeUserAgentsSkills: boolean;
+	readonly includeUserSkills: boolean;
 }
 
-async function resolveGlobalRoots(
-	files: EnvironmentSkills,
-	configured: string | undefined,
-	home: string | undefined,
-	userAgentsRoot: string | undefined,
-	excludeUserAgentsSkills: boolean,
-): Promise<string[]> {
-	const trimmed = configured?.trim();
-	if (trimmed) {
-		const expanded = await files.configuredRoot(trimmed, home);
-		if (
-			!expanded ||
-			(excludeUserAgentsSkills &&
-				userAgentsRoot &&
-				isWithin(userAgentsRoot, expanded))
-		)
-			return [];
-		return [expanded];
-	}
-	if (!home) return [];
-	const configRoot = await files.absolute(
-		await files.join(home, ".config", "pi", "skills"),
-	);
-	const agentRoot = await files.absolute(
-		await files.join(home, ".pi", "agent", "skills"),
-	);
-	const roots: string[] = [];
-	if (
-		(await files.exists(configRoot)) &&
-		(await visibleEntries(files, configRoot)).length > 0
-	)
-		roots.push(configRoot);
-	else if (await files.exists(agentRoot)) roots.push(agentRoot);
-	if (
-		!excludeUserAgentsSkills &&
-		userAgentsRoot &&
-		(await files.exists(userAgentsRoot))
-	) {
-		roots.push(userAgentsRoot);
-	}
-	return roots;
-}
+/** Where the agents people use keep a project's skills. */
+const PROJECT_FOLDERS = [
+	".agents",
+	".claude",
+	".gemini",
+	".cursor",
+	".opencode",
+] as const;
 
-/** Discover visible skills across project and global roots, respecting precedence and hidden flags. */
+/** The same at home. A skill an app manages itself is no use to another one, so those are skipped. */
+const HOME_FOLDERS: {
+	path: readonly string[];
+	/** Folders at the root are categories. Elsewhere they only group. */
+	categories?: true;
+	skip?: readonly string[];
+}[] = [
+	{ path: [".config", "pi", "skills"], categories: true },
+	{ path: [".pi", "agent", "skills"], categories: true },
+	{ path: [".agents", "skills"] },
+	{ path: [".claude", "skills"], skip: ["synced"] },
+	{ path: [".gemini", "skills"] },
+	{ path: [".cursor", "skills"] },
+	{ path: [".config", "opencode", "skills"] },
+	// Codex keeps its own under a hidden folder, which no look enters.
+	{ path: [".codex", "skills"] },
+];
+
+/** Skills in files, the project's before the home folder's. */
 export async function discoverVisibleSkills(
 	files: EnvironmentSkills,
 	options: DiscoveryOptions,
-): Promise<CatalogSkill[]> {
-	const home = await resolveEnvHome(files.env, files.context);
-	const cwd = await files.absolute(files.env.cwd);
-	const userAgentsRoot = home
-		? await files.absolute(await files.join(home, ".agents", "skills"))
-		: undefined;
-
-	let sessionRoot: string | undefined;
-	if (options.includeProjectSkills) {
-		const path = options.sessionRoot?.trim();
-		sessionRoot = path
-			? await files.configuredRoot(path, home)
-			: await files.join(cwd, ".pi", "skills");
-	}
-
-	const globalRoots = await resolveGlobalRoots(
-		files,
-		options.globalRoot,
-		home,
-		userAgentsRoot,
-		options.excludeUserAgentsSkills,
-	);
-	return discoverCatalog(files, {
-		sessionRoot,
-		projectCwd: options.includeProjectSkills ? cwd : undefined,
-		excludedAgentsRoot: options.excludeUserAgentsSkills
-			? userAgentsRoot
-			: undefined,
-		globalRoots: globalRoots.map((root) => ({
-			root,
-			recursive:
-				userAgentsRoot !== undefined && relative(userAgentsRoot, root) === "",
-		})),
+	home: string | undefined,
+	folder = files.env.cwd,
+): Promise<FileSkill[]> {
+	const { includeProjectSkills, includeUserSkills } = options;
+	if (!includeProjectSkills && !includeUserSkills) return [];
+	const cwd = await files.absolute(folder);
+	const homeRoots = home
+		? await Promise.all(
+				HOME_FOLDERS.map(async ({ path, categories, skip = [] }) => ({
+					root: await files.absolute(await files.join(home, ...path)),
+					recursive: !categories,
+					skip,
+				})),
+			)
+		: [];
+	const extra = options.globalRoot?.trim();
+	const extraRoot = extra && (await files.configuredRoot(extra, home));
+	const present = includeUserSkills
+		? await Promise.all(
+				[...(extraRoot ? [{ root: extraRoot }] : []), ...homeRoots].map(
+					async (at) => ((await files.exists(at.root)) ? [at] : []),
+				),
+			)
+		: [];
+	const projectRoot = options.sessionRoot?.trim();
+	const homes = [
+		...(extraRoot ? [extraRoot] : []),
+		...homeRoots.map(({ root }) => root),
+	];
+	const found = await discoverCatalog(files, {
+		standaloneMarkdown: true,
+		sessionRoot: !includeProjectSkills
+			? undefined
+			: projectRoot
+				? await files.configuredRoot(projectRoot, home)
+				: await files.join(cwd, ".pi", "skills"),
+		projectCwd: includeProjectSkills && home ? cwd : undefined,
+		projectFolders: PROJECT_FOLDERS,
+		walkOutsideGit: true,
+		excludedProjectRoots: homeRoots.map(({ root }) => root),
+		globalRoots: present.flat(),
 		isValidCategory: isValidSkillIdentifier,
 	});
+	return found.map((skill) => ({
+		...skill,
+		atHome: homes.some(
+			(root) =>
+				skill.path.startsWith(root + "/") || skill.path.startsWith(root + "\\"),
+		),
+	}));
 }

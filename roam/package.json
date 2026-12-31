@@ -13,6 +13,7 @@
   },
   "scripts": {
     "tokens": "node scripts/prepare-pcc.mjs && node scripts/tokens.mjs",
+    "look": "node scripts/look.mjs",
     "format:check": "oxfmt --check '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
     "format": "oxfmt --write '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,json,jsonc,json5,css}'",
     "lint": "bun run format:check && oxlint --type-aware .",

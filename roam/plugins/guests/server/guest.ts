@@ -1,5 +1,5 @@
 // A guest's settings entry: its name and picture, the person it is in Roam, its key and how it is reached.
-import { invalid, type JsonValue } from "@earendil-works/pi-roam/v1";
+import { forbidden, invalid, type JsonValue } from "@earendil-works/pi-roam/v1";
 import {
 	hashToken,
 	newToken,
@@ -17,6 +17,19 @@ import { GuestStore } from "./store.ts";
 
 export function serveGuests(host: RoamFacetHost) {
 	thingServer(host, GuestKind, {
+		accepts: {
+			1: {
+				methods: {
+					setPort: {
+						call: async () => {
+							throw forbidden(
+								"Change the Guests port in Settings → This Pi → Guests",
+							);
+						},
+					},
+				},
+			},
+		},
 		making: async ({ thing, workspace, input }, ctx) => {
 			const { handle, through = "bridge" } = input;
 			const person = await enroll(thing, handle, ctx);
@@ -137,11 +150,6 @@ export function serveGuests(host: RoamFacetHost) {
 							{ thing, token: before.routineKey as never },
 							ctx,
 						);
-					return null;
-				},
-				setPort: async ({ port }, ctx) => {
-					await store.setPort({ port }, ctx);
-					await service.again({}, ctx);
 					return null;
 				},
 				newKey: async (_args, ctx) => {

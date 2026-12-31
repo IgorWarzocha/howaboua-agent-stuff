@@ -7,12 +7,19 @@ import {
 } from "../persistent/mode.ts";
 import { type Context } from "@earendil-works/pi-roam/v1";
 import {
+	INPUT_ENTRY,
+	inputAuthor,
+	saidParts,
+} from "@earendil-works/pi-roam/v1/harness";
+import {
 	type EntryId,
 	type Harness,
 	type HookApi,
 	type Message,
 	defineDoc,
 	LiveDoc,
+	type SubmissionId,
+	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { PersistentContract } from "./contract.ts";
 
@@ -29,6 +36,28 @@ export function persistentDoc(kind: string) {
 		checkpointWhen: () => true,
 	});
 }
+
+// Only inputs placed in this run count. History, queued follow-ups and sender
+// tags in the text of a message must never turn Persistent on.
+export async function agentRequestedPersistent(
+	tx: Tx,
+	inputs: readonly SubmissionId[],
+) {
+	for (const id of inputs) {
+		const input = await tx.submission(id);
+		if (input?.type !== "input" || input.status !== "placed") continue;
+		const entry = await tx.entry(input.entry);
+		if (entry?.kind !== INPUT_ENTRY || inputAuthor(entry)?.kind !== "agent")
+			continue;
+		const message = entry.model?.[0];
+		if (message?.role !== "user" || !Array.isArray(message.content)) continue;
+		const [said] = saidParts(message.content, entry);
+		if (said?.type === "text" && /^\/persistent\s+\S/u.test(said.text))
+			return true;
+	}
+	return false;
+}
+
 export async function persistentMessages(
 	Doc: ReturnType<typeof persistentDoc>,
 	Reminder: PersistentContract["Reminder"],
@@ -37,6 +66,8 @@ export async function persistentMessages(
 	ctx: Context,
 	messages: readonly Message[],
 	supported: boolean,
+	requested: boolean,
+	canEndQuietly: boolean,
 ) {
 	const now = api.now();
 	const last = messages.findLast(
@@ -49,7 +80,7 @@ export async function persistentMessages(
 	const pieces: string[] = [];
 	const addition = await durable.commit(async (tx) => {
 		const state = await tx.doc(Doc);
-		if (!state.enabled || !supported) {
+		if (!supported || (!state.enabled && !requested)) {
 			if (!wasActive) return;
 			pieces.push(RETIRE);
 		} else {
@@ -62,7 +93,16 @@ export async function persistentMessages(
 				state.started = now;
 				if (first) state.first = first;
 			}
-			if (!wasActive) pieces.push(INSTRUCTIONS);
+			if (!wasActive) {
+				pieces.push(
+					INSTRUCTIONS,
+					"Async subagent call → finish script, continue independent work. Don’t end turn just for a report. Reports can interrupt sleep. Queued messages, card/widget/document replies and bot chats or DMs → only after turn ends. Only those pending → end turn, don’t sleep. Before blocking request or likely approval step: finish independent work needing neither.",
+				);
+				if (canEndQuietly)
+					pieces.push(
+						"Routine or notification requests silence → suppress only its result. Continue unfinished work. stay_quiet only if no work or reply remains this turn.",
+					);
+			}
 			const deadline = persistentDeadline(state.started);
 			const clock = "Current UTC time: " + utcMinute(now) + ".";
 			const latest = (prefix: string) => {

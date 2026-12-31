@@ -1,39 +1,38 @@
-import { lstat, mkdir, mkdtemp, rename, rm, rmdir } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import {
+	type GitOptions,
+	type GitRunOptions,
+	resolveProjectHost,
+	type RunGit,
+	type SitesProjectHost,
+} from "./host.ts";
 import { isRecord } from "./result.ts";
 
-export type RunGit = (
-	cwd: string,
-	args: string[],
-	env?: NodeJS.ProcessEnv,
-	signal?: AbortSignal,
-) => Promise<string>;
+export type { GitOptions, RunGit };
 
 const manifestPath = ".openai/hosting.json";
 
-export interface GitOptions {
-	run: RunGit;
-	env?: NodeJS.ProcessEnv | undefined;
-	signal?: AbortSignal | undefined;
-}
-
-export function git(cwd: string, args: string[], options: GitOptions) {
+export function git(
+	cwd: string,
+	args: string[],
+	options: GitOptions,
+	extra?: Pick<GitRunOptions, "env" | "isolateConfig" | "sanitizeRemote">,
+) {
 	options.signal?.throwIfAborted();
-	if (!isAbsolute(cwd))
+	const host = resolveProjectHost(options);
+	if (!host.isAbsolute(cwd))
 		throw new Error("Git working directory must be absolute");
-	return options.run(cwd, args, options.env, options.signal);
+	return host.runGit({
+		cwd,
+		args,
+		...(extra?.env ? { env: extra.env } : {}),
+		...(extra?.isolateConfig ? { isolateConfig: true } : {}),
+		...(extra?.sanitizeRemote ? { sanitizeRemote: true } : {}),
+		...(options.signal ? { signal: options.signal } : {}),
+	});
 }
 
-export function requireGitWorktreeEnvironment() {
-	if (
-		["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"].some(
-			(key) => process.env[key],
-		)
-	) {
-		throw new Error(
-			"Unset Git directory and index overrides before using Site source",
-		);
-	}
+export function requireGitWorktreeEnvironment(host: SitesProjectHost) {
+	return host.checkWorktreeEnv();
 }
 
 export async function verifyCommitProject(
@@ -41,11 +40,13 @@ export async function verifyCommitProject(
 	commitSha: string,
 	projectId: string,
 	options: GitOptions,
+	extra?: Pick<GitRunOptions, "isolateConfig">,
 ) {
 	const entry = await git(
 		root,
 		["ls-tree", commitSha, "--", manifestPath],
 		options,
+		extra,
 	);
 	if (!/^100(?:644|755) blob /.test(entry)) {
 		throw new Error(`Site source must commit a regular ${manifestPath} file`);
@@ -54,6 +55,7 @@ export async function verifyCommitProject(
 		root,
 		["show", `${commitSha}:${manifestPath}`],
 		options,
+		extra,
 	);
 	let manifest: unknown;
 	try {
@@ -68,19 +70,19 @@ export async function verifyCommitProject(
 	}
 }
 
-export async function newCheckoutPath(projectDir: unknown, cwd: string) {
+export async function newCheckoutPath(
+	projectDir: unknown,
+	cwd: string,
+	host: SitesProjectHost,
+) {
 	if (typeof projectDir !== "string" || !projectDir.trim()) {
 		throw new Error("site.open requires project_dir for a new local directory");
 	}
-	const destination = resolve(cwd, projectDir);
-	try {
-		await lstat(destination);
-	} catch (error) {
-		if (error instanceof Error && "code" in error && error.code === "ENOENT")
-			return destination;
-		throw error;
+	const destination = await host.resolvePath(cwd, projectDir);
+	if (await host.exists(destination)) {
+		throw new Error("site.open requires a directory that does not exist yet");
 	}
-	throw new Error("site.open requires a directory that does not exist yet");
+	return destination;
 }
 
 export async function openSource(
@@ -89,18 +91,17 @@ export async function openSource(
 	credential: unknown,
 	options: GitOptions,
 ) {
-	requireGitWorktreeEnvironment();
-	const root = await mkdtemp(join(dirname(destination), ".sites-open-"));
+	const host = resolveProjectHost(options);
+	const resolvedOptions: GitOptions = { ...options, host };
+	await requireGitWorktreeEnvironment(host);
+	const root = await host.makeStagingDir(
+		host.dirname(destination),
+		".sites-open-",
+	);
 	try {
-		const env = { ...process.env };
-		for (const key of Object.keys(env)) {
-			if (key.startsWith("GIT_CONFIG")) delete env[key];
-		}
-		env["GIT_CONFIG_NOSYSTEM"] = "1";
-		env["GIT_CONFIG_GLOBAL"] = "/dev/null";
-		const isolated = { ...options, env };
-		await git(root, ["init", "--template="], isolated);
-		const remote = await sourceRemote(root, credential, options);
+		const isolated = { isolateConfig: true } as const;
+		await git(root, ["init", "--template="], resolvedOptions, isolated);
+		const remote = await sourceRemote(root, credential, resolvedOptions);
 		await remote.run([
 			"fetch",
 			"--no-tags",
@@ -112,10 +113,17 @@ export async function openSource(
 			await git(
 				root,
 				["rev-parse", "--verify", "FETCH_HEAD^{commit}"],
+				resolvedOptions,
 				isolated,
 			)
 		).trim();
-		await verifyCommitProject(root, commitSha, projectId, isolated);
+		await verifyCommitProject(
+			root,
+			commitSha,
+			projectId,
+			resolvedOptions,
+			isolated,
+		);
 		await git(
 			root,
 			[
@@ -126,24 +134,18 @@ export async function openSource(
 				remote.branch,
 				commitSha,
 			],
+			resolvedOptions,
 			isolated,
 		);
 		options.signal?.throwIfAborted();
-		// Reserve the destination without replacing an existing checkout.
-		await mkdir(destination);
-		try {
-			await rename(root, destination);
-		} catch (error) {
-			await rmdir(destination);
-			throw error;
-		}
+		await host.renameDir(root, destination);
 		return {
 			project_id: projectId,
 			checkout_path: destination,
 			commit_sha: commitSha,
 		};
 	} finally {
-		await rm(root, { recursive: true, force: true });
+		await host.remove(root, { recursive: true, force: true });
 	}
 }
 
@@ -207,7 +209,10 @@ async function sourceRemote(
 		async run(args: string[]) {
 			options.signal?.throwIfAborted();
 			try {
-				return await git(root, [...config, ...args], { ...options, env });
+				return await git(root, [...config, ...args], options, {
+					sanitizeRemote: true,
+					...(env ? { env } : {}),
+				});
 			} catch (error) {
 				if (!push) options.signal?.throwIfAborted();
 				throw sourceFailure(error, push, !!token);
@@ -222,16 +227,8 @@ async function remoteConfig(
 	token: string | undefined,
 	options: GitOptions,
 ) {
-	const env: NodeJS.ProcessEnv = {
-		...(options.env ?? process.env),
-		GIT_TERMINAL_PROMPT: "0",
-	};
-	for (const key of Object.keys(env)) {
-		if (key.startsWith("GIT_TRACE") || key === "GIT_CURL_VERBOSE")
-			delete env[key];
-	}
-	delete env["GIT_ASKPASS"];
-	delete env["GIT_SSL_NO_VERIFY"];
+	const host = resolveProjectHost(options);
+	const env: Record<string, string> = {};
 	const config = [
 		"-c",
 		"core.hooksPath=/dev/null",
@@ -256,8 +253,7 @@ async function remoteConfig(
 		env["SITES_GIT_AUTHORIZATION"] = `Authorization: Bearer ${token}`;
 		config.push(`--config-env=http.${url}.extraHeader=SITES_GIT_AUTHORIZATION`);
 	} else if (
-		env["CODEX_NETWORK_PROXY_ACTIVE"] === "1" &&
-		env["HTTPS_PROXY"] &&
+		host.hasWorkProxy() &&
 		(await readGitConfig(
 			root,
 			["--get-urlmatch", "http.proxy", url],
@@ -267,7 +263,7 @@ async function remoteConfig(
 		// An empty Git setting would bypass Work's authenticated HTTPS proxy.
 		config.push(`--config-env=http.${url}.proxy=HTTPS_PROXY`);
 	}
-	return { env, config };
+	return { env: Object.keys(env).length > 0 ? env : undefined, config };
 }
 
 function sourceFailure(error: unknown, push: boolean, hasToken: boolean) {
@@ -289,13 +285,13 @@ function sourceFailure(error: unknown, push: boolean, hasToken: boolean) {
 	if (push)
 		return Object.assign(
 			new Error(
-				"Source push outcome is uncertain. Inspect remote state before another side effect",
+				"Source push outcome uncertain. Inspect remote state before another side effect",
 			),
 			{ code: "outcome_uncertain", topic: "version" },
 		);
 	const recovery = hasToken
-		? "Retry to obtain fresh access, then check the Site's source access and network if it still fails"
-		: "Use an environment with authenticated access to the Site's source proxy";
+		? "Retry for fresh access. Still failing → check Site source access and network"
+		: "Use environment with authenticated access to Site source proxy";
 	return new Error(`Could not fetch Site source. ${recovery}`);
 }
 

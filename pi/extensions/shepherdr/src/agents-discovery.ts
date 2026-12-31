@@ -50,7 +50,7 @@ export async function describeAgentsActions(
 			reply: "target extension id message machine?",
 		},
 		rules: {
-			read: "latest (default): last reply and pending extension messages. visible: screen. recent: scrollback. Use returned Notes path for shared findings",
+			read: "latest (default): last reply and pending extension messages. visible: screen. recent: scrollback",
 			reply:
 				"MUST use extension report/read template via reply, not send. Returns on acceptance without waiting for resumed work",
 			machine:
@@ -69,9 +69,10 @@ export async function describeAgentsActions(
 					}
 				: {}),
 			send: "message → blocker, ownership conflict or actionable handoff. No new supervision. Act first → report outcomes that affect peer work. Plans only for advance coordination. Skip acknowledgements, status-only updates, standby reminders. task → delegate and supervise. Active task → keep existing wait. Idle target → wake",
-			focus: "voice:true transfers the mic. handoff supplies arrival context",
+			focus:
+				"voice:true transfers the mic between compatible voice providers. handoff supplies arrival context",
 			sharing:
-				"Idle target only. context → Notes/history. Context detach → read-only counterpart checkpoints",
+				"Idle target only. context → share notes and history (requires Notes in both sessions). Context detach → read-only counterpart checkpoints",
 			completion:
 				"spawn blocking:true or send task wait:true → wait for outcome. Spawn profile can override. Otherwise return on dispatch → automatic report. MUST NOT poll",
 			watch:
@@ -79,7 +80,7 @@ export async function describeAgentsActions(
 			slash:
 				"Leading / runs a target command. Own terminal: read or send one slash message per turn, runs after settlement unless aborted; no /quit. Close a finished worker with send /quit",
 			reuse:
-				"Keep each agent until task verified complete; corrections→same agent; next phase (e.g. exploration→implementation)→MAY ask same worker to switch roles via new_context({role}) in place to keep its notes/history instead of /quit+respawn. Unrelated task→new agent; reviews independent",
+				"Keep each agent until task verified complete; corrections→same agent. Next phase: if the worker offers new_context with the needed role, ask it to switch in place to retain history. Unrelated task→new agent; reviews independent",
 			...(profiles.has("general")
 				? { general: "Only when requested or orchestrating" }
 				: {}),

@@ -8,9 +8,12 @@ import {
 	type IdOf,
 	int,
 	method,
+	nul,
+	nullable,
 	obj,
 	oneOf,
 	opt,
+	Server,
 	SessionId,
 	type Static,
 	str,
@@ -60,10 +63,42 @@ export const Dashboard = obj({
 });
 export type Dashboard = Static<typeof Dashboard>;
 
-/** GitHub Watch settings kind (`howaboua.github-watch.settings`). */
-export const GitHubWatchSettingsKind = githubWatchPlugin.thing("settings", {
+export const WebhookSecretSource = oneOf("none", "vault", "env");
+export type WebhookSecretSource = Static<typeof WebhookSecretSource>;
+
+export const WebhookAddressKind = oneOf("host", "relay", "none");
+export type WebhookAddressKind = Static<typeof WebhookAddressKind>;
+
+/** Install-wide GitHub App webhook secret and public endpoint in This Pi (owner only). */
+export const GitHubWatchWebhook = githubWatchPlugin.remote("webhook", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		configured: bool(),
+		source: WebhookSecretSource,
+		webhookUrl: nullable(str()),
+		addressKind: WebhookAddressKind,
+	},
+	methods: {
+		setSecret: method(obj({ secret: str({ min: 1, max: 4096 }) }), nul()),
+		clearSecret: method(obj({}), nul()),
+	},
+});
+
+export const GitHubWatchSettingsInput = obj({
+	enabled: opt(bool()),
+	repoFilter: opt(str({ max: 2048 })),
+	ghHost: opt(str({ max: 256 })),
+	postToFeed: opt(bool()),
+});
+export type GitHubWatchSettingsInput = Static<typeof GitHubWatchSettingsInput>;
+
+/** GitHub Watch settings kind (`howaboua.github-watch.settings`, v7 base retained for evolution). */
+const GitHubWatchSettingsKindV7 = githubWatchPlugin.thing("settings", {
 	implements: AgentTools,
-	version: 6,
+	version: 7,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	state: {
@@ -71,6 +106,7 @@ export const GitHubWatchSettingsKind = githubWatchPlugin.thing("settings", {
 		enabled: bool(),
 		repoFilter: str(),
 		ghHost: str(),
+		postToFeed: bool(),
 	},
 	methods: {
 		dashboard: method(obj({ session: SessionId }), Dashboard),
@@ -87,10 +123,12 @@ export const GitHubWatchSettingsKind = githubWatchPlugin.thing("settings", {
 			obj({
 				repoFilter: opt(str({ max: 2048 })),
 				ghHost: opt(str({ max: 256 })),
+				postToFeed: opt(bool()),
 			}),
 			obj({
 				repoFilter: str(),
 				ghHost: str(),
+				postToFeed: bool(),
 			}),
 		),
 		watch: method(
@@ -125,7 +163,15 @@ export const GitHubWatchSettingsKind = githubWatchPlugin.thing("settings", {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["enabled", "repoFilter", "ghHost", "watch", "status", "cancel"],
+			gives: [
+				"enabled",
+				"repoFilter",
+				"ghHost",
+				"postToFeed",
+				"watch",
+				"status",
+				"cancel",
+			],
 			atLeast: viewer,
 		},
 		configure: {
@@ -136,6 +182,7 @@ export const GitHubWatchSettingsKind = githubWatchPlugin.thing("settings", {
 				"enabled",
 				"repoFilter",
 				"ghHost",
+				"postToFeed",
 				"setEnabled",
 				"setConfig",
 			],
@@ -146,5 +193,33 @@ export const GitHubWatchSettingsKind = githubWatchPlugin.thing("settings", {
 	seed: { name: "GitHub Watch", input: {} },
 });
 
+/** GitHub Watch settings kind (`howaboua.github-watch.settings`, v8: prefilled make input + webhookConfigured on use). */
+export const GitHubWatchSettingsKind = GitHubWatchSettingsKindV7.evolve(
+	(e) =>
+		e.changeTick("use", {
+			gives: [
+				"enabled",
+				"repoFilter",
+				"ghHost",
+				"postToFeed",
+				"webhookConfigured",
+				"watch",
+				"status",
+				"cancel",
+			],
+		}),
+	{ input: GitHubWatchSettingsInput },
+);
+
 export type GitHubWatchSettingsId = IdOf<typeof GitHubWatchSettingsKind>;
 export const GitHubWatchSettingsId = str<GitHubWatchSettingsId>();
+
+/** Live reactive watch list for a session's Watch side pane. */
+export const WatchDashboard = githubWatchPlugin.remote("dashboard", {
+	version: 1,
+	params: { session: SessionId, settings: GitHubWatchSettingsId },
+	hostAddress: () => Server(),
+	admission: obj({ canControl: bool() }),
+	state: { dashboard: Dashboard },
+	methods: {},
+});

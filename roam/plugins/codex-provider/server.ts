@@ -4,11 +4,15 @@ import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { UsageLine } from "./quota/preference.ts";
 import { randomUUID } from "node:crypto";
 import {
+	allow,
 	BACKGROUND_CONTEXT,
 	bool,
+	constant,
 	type Credential,
 	defineFacet,
+	deny,
 	type EpochMs,
+	forbidden,
 	int,
 	invalid,
 	type JsonValue,
@@ -16,6 +20,7 @@ import {
 	nullable,
 	obj,
 	oneOf,
+	opt,
 	str,
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
@@ -29,8 +34,10 @@ import {
 	type RequestAuth,
 } from "@earendil-works/pi-roam/v1/providers";
 import {
+	callerKey,
 	loadProvider,
 	ServerRuntime,
+	Things,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -59,13 +66,14 @@ import {
 	CustomRoutesKind,
 	NativeSignIn,
 	OpenAIOptions,
-	type OpenAIResponsesId,
+	OpenAIResponsesId,
 	OpenAIResponsesKind,
 	ResponsesMode,
 } from "./contract.ts";
+import { CodexStatus, CodexStatusSnapshot } from "./status/contract.ts";
 import { encodeKeepalive, KEEPALIVE_HEADER } from "./cache/plan.ts";
 import { COMPACTION_HEADER, encodeCompaction } from "./compaction/policy.ts";
-import { subscriptionModels } from "./daybreak/models.ts";
+import { subscriptionModels } from "./responses/subscription-models.ts";
 import {
 	QuotaRegistry,
 	QuotaRunner,
@@ -74,6 +82,7 @@ import {
 	currentResets,
 	keepResetChoice,
 } from "./quota/server.ts";
+import { latestModels } from "./latest-models.ts";
 import { messages } from "./messages.ts";
 import {
 	openaiResponsesPlugin,
@@ -82,6 +91,7 @@ import {
 	type RoamSelf,
 } from "./plugin.ts";
 import { authorizeNative } from "./native-sign-in.ts";
+import { serveFastMode } from "./settings/fast-server.ts";
 
 const NativeSource = openaiResponsesPlugin.thingValue(
 	OpenAIResponsesKind,
@@ -206,12 +216,12 @@ const OptionsValue = openaiResponsesPlugin.thingValue(
 	OpenAIResponsesKind,
 	"options",
 	{
-		version: 5,
+		version: 6,
 		schema: OpenAIOptions,
 		empty: DEFAULT_OPENAI_OPTIONS,
 		migrate(old, from) {
 			if (
-				![1, 2, 3, 4].includes(from) ||
+				![1, 2, 3, 4, 5].includes(from) ||
 				!old ||
 				typeof old !== "object" ||
 				Array.isArray(old)
@@ -220,10 +230,35 @@ const OptionsValue = openaiResponsesPlugin.thingValue(
 			return {
 				...DEFAULT_OPENAI_OPTIONS,
 				...old,
-				...(from === 1 ? { daybreak: false } : {}),
 				...(from < 3 ? { cacheDiagnostics: "off" as const } : {}),
 			};
 		},
+	},
+);
+
+/** Holders of provider versions 1 and 2 know Daybreak only as on or off. */
+const BEFORE_AUTOMATIC_DAYBREAK = {
+	state: {
+		options: (current: OpenAIOptions) => ({
+			...current,
+			daybreak: current.daybreak === true,
+		}),
+	},
+	methods: {
+		setDaybreak: {
+			args: (old: { enabled: boolean }) => old,
+			result: (current: boolean | null) => current === true,
+		},
+	},
+};
+
+const ModelList = openaiResponsesPlugin.thingValue(
+	OpenAIResponsesKind,
+	"model-list",
+	{
+		version: 1,
+		schema: obj({ latestOnly: bool() }),
+		empty: { latestOnly: false },
 	},
 );
 
@@ -370,12 +405,16 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 				headers: {
 					...res.auth.headers,
 					"x-howaboua-openai-mode": cfg.mode,
-					...(cfg.mode === "direct"
+					...(cfg.mode === "direct" || cfg.method === "oauth"
 						? { "x-howaboua-openai-provider": thing }
 						: {}),
 					"x-howaboua-openai-diagnostics": opts.cacheDiagnostics,
 					"x-howaboua-openai-daybreak":
-						opts.daybreak && cfg.mode === "codex" ? "1" : "0",
+						opts.daybreak === null
+							? "auto"
+							: opts.daybreak && cfg.mode === "codex"
+								? "1"
+								: "0",
 					"x-howaboua-openai-subagent": cfg.subagentHeaders ? "1" : "0",
 					"x-howaboua-openai-verbosity": opts.verbosity,
 					"x-howaboua-openai-verbosity-scope": opts.verbosityScope,
@@ -393,9 +432,101 @@ function providerAccess(objSelf: RoamSelf, thing: OpenAIResponsesId) {
 
 	return { config, options, authorize };
 }
+const CodexStatusReader = openaiResponsesPlugin.local("codex-status-reader", {
+	version: 1,
+	params: { thing: OpenAIResponsesId },
+	members: {
+		read: method(obj({ refreshQuota: opt(bool()) }), CodexStatusSnapshot),
+	},
+});
+
+function serveCodexStatus(host: RoamFacetHost) {
+	host.serve(CodexStatusReader, ({ thing }, localSelf) => {
+		const source = NativeSource.at(localSelf, thing).value;
+		const config = StoredConfig.at(localSelf, thing).value;
+		const options = OptionsValue.at(localSelf, thing).value;
+		const registry = localSelf.get(QuotaRegistry, {});
+		const runner = localSelf.get(QuotaRunner, { thing });
+		return {
+			read: async ({ refreshQuota }, ctx) => {
+				const cfg = config.value;
+				const native = source.value;
+				const resets = currentResets(thing, cfg, registry.settings.value);
+				const isDirectSubscription =
+					native === null &&
+					cfg.mode === "codex" &&
+					cfg.method === "oauth" &&
+					Boolean(cfg.secretToken) &&
+					cfg.failedAt === 0;
+				const quota =
+					refreshQuota === true && isDirectSubscription
+						? await runner.refresh({}, ctx)
+						: await runner.cached({}, ctx);
+				return {
+					mode: cfg.mode,
+					status:
+						native || (cfg.secretToken && cfg.failedAt === 0)
+							? ("signedIn" as const)
+							: ("signInAgain" as const),
+					linked: native !== null,
+					options: options.value,
+					resets: { enabled: resets.enabled, minutes: resets.minutes },
+					quota,
+				};
+			},
+		};
+	});
+
+	host.serve(
+		CodexStatus,
+		(_params, principal, { session }, localSelf) => {
+			const runtime = localSelf.registry(ServerRuntime);
+			return {
+				inspect: ({ provider, refreshQuota }, ctx) =>
+					runtime.value.host.root(async (rootCtx) => {
+						const things = await rootCtx.get(Things, {});
+						const answer = await things.answerOf(
+							{
+								workspace: session,
+								thing: provider,
+								callerKey: callerKey(principal),
+							},
+							rootCtx,
+						);
+						if (
+							answer?.kind !== OpenAIResponsesKind.name ||
+							!answer.ticks.includes("route")
+						) {
+							throw forbidden(
+								"This session does not have access to that Codex provider.",
+							);
+						}
+						const reader = await rootCtx.get(CodexStatusReader, {
+							thing: provider,
+						});
+						return reader.read(
+							refreshQuota !== undefined ? { refreshQuota } : {},
+							rootCtx,
+						);
+					}, ctx),
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(
+					principal.kind === "worker"
+						? allow({ session: principal.session })
+						: deny("A session's own worker only"),
+				),
+		},
+	);
+}
+
 export default defineFacet((host, self) => {
+	serveFastMode(host);
 	serveCustomRoutes(host);
 	serveQuota(host);
+	serveCodexStatus(host);
 	host.serve(QuotaRunner, ({ thing }, localSelf) => {
 		const { config, authorize } = providerAccess(localSelf, thing);
 		return runQuota(
@@ -444,7 +575,10 @@ export default defineFacet((host, self) => {
 		return {
 			rows: modelRows(
 				localSelf,
-				localSelf.derive([stockModels], ([list]) => list),
+				localSelf.derive(
+					[stockModels, ModelList.at(localSelf, provider).value],
+					([list, { latestOnly }]) => (latestOnly ? latestModels(list) : list),
+				),
 			),
 			setMode: async ({ mode }) => {
 				await load(mode);
@@ -518,8 +652,15 @@ export default defineFacet((host, self) => {
 	]);
 
 	thingServer(host, OpenAIResponsesKind, {
+		accepts: { 1: BEFORE_AUTOMATIC_DAYBREAK, 2: BEFORE_AUTOMATIC_DAYBREAK },
 		policy: { restrict: {} },
-		values: [StoredConfig, PromptCacheValue, OptionsValue, NativeSource],
+		values: [
+			StoredConfig,
+			PromptCacheValue,
+			OptionsValue,
+			NativeSource,
+			ModelList,
+		],
 		making: async ({ thing, input, by }, ctx) => {
 			if ("native" in input && "attempt" in input)
 				throw invalid("args", "Choose one sign-in.");
@@ -565,6 +706,7 @@ export default defineFacet((host, self) => {
 			const source = NativeSource.at(objSelf, thing).value;
 			const { config, options, authorize } = providerAccess(objSelf, thing);
 			const promptCache = PromptCacheValue.at(objSelf, thing);
+			const modelList = ModelList.at(objSelf, thing);
 			const registry = objSelf.get(QuotaRegistry, {});
 			const runner = objSelf.get(QuotaRunner, { thing });
 			const offered = objSelf.get(OpenAIModelsOffered, { provider: thing });
@@ -625,6 +767,12 @@ export default defineFacet((host, self) => {
 					}, ctx);
 					await offered.setMode({ mode }, ctx);
 					return mode;
+				},
+				latestModelsOnly: () =>
+					objSelf.derive([modelList.value], ([list]) => list.latestOnly),
+				setLatestModelsOnly: async ({ enabled }, ctx) => {
+					await modelList.update(() => ({ latestOnly: enabled }), ctx);
+					return enabled;
 				},
 				setDaybreak: async ({ enabled }, ctx) => {
 					await options.update((draft) => {

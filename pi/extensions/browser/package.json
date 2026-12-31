@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-browser",
   "version": "0.0.22",
-  "description": "Logged-in browser inspection and control for Pi, Code Mode and Notebook Mode.",
+  "description": "Inspect and control a signed-in browser from Pi.",
   "type": "module",
   "license": "MIT",
   "author": "Igor Warzocha",

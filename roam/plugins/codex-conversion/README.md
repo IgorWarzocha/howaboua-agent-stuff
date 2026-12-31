@@ -15,10 +15,20 @@ PCC stands for Pi Codex Conversion. It works on its own, with any provider.
 - **Shell.** Commands can run in the background or wait for input. The agent hears when they finish.
 - **Images, audio and video.** The agent looks at files on the session's machine. Video and audio need `ffmpeg`. GPT-6.3 Astra with [Howaboua Codex](../codex-provider) and Gemini with [Howaboua Google](../google-interactions-provider-beta) can also listen.
 - **Auto reasoning.** The agent can think harder when a task turns out to be hard. Your own level comes back afterwards.
-- **Persistent.** Choose it in the thinking level menu and the agent keeps going until your goal is done. It can sleep while it waits.
+- **Persistent.** Use the infinity button beside the model picker to let the agent keep working and sleep while it waits. Your thinking level stays the same.
+- **Delegation.** The agent can keep working while subagents run. Their answers come back automatically. You can steer the agent while a command runs without cancelling the command.
 - **Short instructions.** Written in shorthand, so more of the context is yours.
 
 Open **Steps** in the chat to see the code, the output and what went wrong.
+
+## Tool exposure
+
+Open **PCC → Tool exposure** in session settings. From a project, choose a session to preview its tools. Search by tool or action, then choose what the agent sees:
+
+- **Direct** shows how to call the tool.
+- **Deferred** shows its name. The agent looks up the details when needed.
+- **Hidden** leaves it out of the list, but the agent can still find it by searching.
+- **Disabled** prevents the agent from using it.
 
 ## PCC Notebook
 

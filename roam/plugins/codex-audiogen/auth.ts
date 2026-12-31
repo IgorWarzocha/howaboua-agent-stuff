@@ -8,6 +8,20 @@ import type { AudiogenAuth } from "./shared/types.ts";
 export const ROAM_AUDIOGEN_LOGIN_MESSAGE =
 	"A ChatGPT Codex OAuth sign-in is required. Check the provider in Settings.";
 
+/** Passive non-secret check for whether a signed-in Codex OAuth provider is available. */
+export function hasCodexAudioProvider(
+	held: readonly InterfaceHeld<typeof ModelProvider>[],
+): boolean {
+	return held.some(
+		(item) =>
+			item.granted.has("use") &&
+			item.ref.state.value.kind === "live" &&
+			item.ref.info.value.providerType === "openai-codex" &&
+			item.ref.info.value.method === "oauth" &&
+			item.ref.info.value.status === "signedIn",
+	);
+}
+
 export async function authorizeCodex(
 	held: readonly InterfaceHeld<typeof ModelProvider>[],
 	api: ToolExecutionApi,

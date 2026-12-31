@@ -18,11 +18,10 @@ const REFUSED_MS = 20_000;
 const IDLE_MS = 60_000;
 
 const ALLOW =
-	"Ask the user to choose Always Allow for ardia-core in Ardia, then try again";
+	"Ask user to choose Always Allow for ardia-core in Ardia, then retry";
 
 const WAITING =
-	"Ardia hasn't answered yet and may be asking the user for permission. " +
-	ALLOW;
+	"No Ardia response yet; possible user permission prompt. " + ALLOW;
 
 /** Ardia isn't open. */
 export class ArdiaClosedError extends Error {}

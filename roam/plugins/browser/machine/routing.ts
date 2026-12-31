@@ -5,6 +5,8 @@ import type { Profile } from "../contract.ts";
 import {
 	type Browser,
 	ownBrowser,
+	probeOwnBrowser,
+	probeUserBrowser,
 	userBrowser,
 	type UserBrowserConfig,
 } from "./browsers.ts";
@@ -90,6 +92,64 @@ export class Routing {
 			.map((m) => ({ machine: m.thing, name: m.ref.name.value }));
 	}
 
+	/** Passive non-secret readiness probe per machine; never starts Chromium. */
+	async status(host?: string, signal?: AbortSignal) {
+		const available = this.list();
+		const selected = host
+			? (() => {
+					const byId = available.filter((m) => m.machine === host);
+					const matches = byId.length
+						? byId
+						: available.filter((m) => m.name === host);
+					if (matches.length !== 1)
+						throw new Error(
+							"Choose a permitted host by machine ID. Call browser with {} to list machines.",
+						);
+					return matches;
+				})()
+			: available;
+		const config = this.#config;
+		const machines = await Promise.all(
+			selected.map(async ({ machine: id, name }) => {
+				const openTabs = this.#panes.get(id)?.saved().length ?? 0;
+				if (!config) {
+					return {
+						machine: id,
+						name,
+						enabled: false,
+						allowUser: false,
+						openTabs,
+					};
+				}
+				const route = this.resolve(id);
+				const [own, user] = await Promise.all([
+					probeOwnBrowser(route.machine, config.command, signal),
+					config.allowUser
+						? probeUserBrowser(route.machine, config, signal)
+						: Promise.resolve({
+								allowed: false as const,
+								requestHint:
+									'Raise pi__things__workspace__request with kind "howaboua.browser.settings" and prefill { input: { allowUser: true } } to ask the user.',
+							}),
+				]);
+				return {
+					machine: id,
+					name,
+					enabled: true,
+					allowUser: config.allowUser,
+					openTabs,
+					own,
+					user,
+				};
+			}),
+		);
+		return {
+			enabled: Boolean(config),
+			allowUser: Boolean(config?.allowUser),
+			machines,
+		};
+	}
+
 	resolve(id: MachineId) {
 		const held = this.#machines.find((m) => m.thing === id);
 		const config = this.#config;
@@ -132,6 +192,24 @@ export class Routing {
 		options?: ConstructorParameters<typeof CdpClient>[1],
 	) {
 		return new CdpClient(this.browser(id, profile), options);
+	}
+
+	lookupTab(ref: string, host?: string, conversation?: string) {
+		const machines = this.list();
+		const exact = machines.find((m) => m.machine === host);
+		const candidates = exact
+			? [exact]
+			: machines.filter((m) => !host || m.name === host);
+		const [selected] = candidates;
+		if (!selected || candidates.length !== 1) return undefined;
+		const id = selected.machine;
+		const pane = this.#panes.get(id);
+		if (!pane) return undefined;
+		const tabs =
+			conversation === undefined
+				? undefined
+				: this.#tabs.get(id)?.get(conversation);
+		return Tabs.lookup(ref, pane, tabs);
 	}
 
 	tabs(id: MachineId, conversation: string, name: string) {

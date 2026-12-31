@@ -60,7 +60,7 @@ const settingsDocument = compile(
 				),
 				autoRedeemResets: values(...AUTO_REDEEM_RESET_MODES),
 				redeemBeforeExpiryMinutes: values(...REDEEM_BEFORE_EXPIRY_MINUTES),
-				daybreak: flag,
+				daybreak: opt(union([bool(), nul()])),
 				intelligentPrewarming: flag,
 				verbosity: values("low", "medium", "high"),
 				verbosityScope: values(...RESPONSES_VERBOSITY_SCOPES),

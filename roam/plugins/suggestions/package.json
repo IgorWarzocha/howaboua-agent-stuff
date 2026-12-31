@@ -23,6 +23,7 @@
     "*.ts",
     "*.tsx",
     "*.css",
+    "docs",
     "shared",
     "CHANGELOG.md"
   ],

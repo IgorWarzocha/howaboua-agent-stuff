@@ -1,7 +1,7 @@
 ---
 name: extension-design
 description: "Read before creating or refining a coding-agent extension."
-last-changed: "2026-11-25"
+last-changed: "2026-12-30"
 ---
 
 ## Choose the missing surface
@@ -9,7 +9,8 @@ last-changed: "2026-11-25"
 Use current harness docs and examples, not remembered APIs. Start from who initiates the workflow, how often it runs, and what the harness or an existing CLI already does. Prefer a direct command or thin wrapper. An extension must need hooks, state, UI, or tool registration. Resolve an ambiguous product choice with the user, but implement an already specified or delegated shape without another approval round.
 
 - Users operate UI and slash commands. Agents use tools or discoverable CLIs. Do not mirror the two surfaces by default. When both need the same operation, share its implementation and tailor each result to its audience.
-- A permanent agent tool must earn its model cost through repeated natural use or a needed capability the agent cannot otherwise reach. Keep rare user-invoked work out of permanent tools. Give the agent only choices it must make, not host policy or backend machinery.
+- A permanent agent tool must earn its model cost through repeated natural use or a needed capability the agent cannot otherwise reach. Keep rare user-invoked work out of permanent tools.
+- Show what the agent can work with and what it can do. Omit origin labels, storage details, backends and internal names unless they change the agent’s choice or next action.
 - Reuse the setup's navigation and settings patterns. Put related actions and persistent settings in one skimmable management surface. Configuration files are storage, not the interface.
 - Keep machinery proportional to the actual risks. Remove speculative modes, compatibility layers, and configuration. Agent results need useful state or a next action, not the surrounding workflow.
 

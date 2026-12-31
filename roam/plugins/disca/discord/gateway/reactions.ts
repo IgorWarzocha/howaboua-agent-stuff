@@ -60,11 +60,15 @@ export function listenForReactions(client: Client, options: Options): void {
 		const inCard = full.content
 			? undefined
 			: (cardText(full.components) ?? full.poll?.question.text);
+		const excerpt = inCard
+			? sanitizeDiscordLabel(inCard)
+			: [
+					observed.body,
+					...(observed.files ?? []).map((file) => file.name),
+				].join(" ");
 		const description = {
 			author: mine ? null : observed.senderName,
-			excerpt: [...(inCard ? sanitizeDiscordLabel(inCard) : observed.body)]
-				.slice(0, EXCERPT)
-				.join(""),
+			excerpt: [...excerpt].slice(0, EXCERPT).join(""),
 		};
 		described.set(full.id, description);
 		const oldest = described.keys().next().value;

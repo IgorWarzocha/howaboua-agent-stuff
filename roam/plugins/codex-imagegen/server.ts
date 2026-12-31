@@ -53,14 +53,26 @@ export default defineFacet((host, _self) => {
 	thingServer(host, ImagegenSettingsKind, {
 		values: [SettingsValue],
 		making: async (made, ctx) => {
+			const inherited = await inheritedSettings(
+				ImagegenSettingsKind,
+				made,
+				DEFAULT_IMAGEGEN_CONFIG,
+				ctx,
+			);
+			const { input } = made;
 			await SettingsValue.start(
 				made.thing,
-				await inheritedSettings(
-					ImagegenSettingsKind,
-					made,
-					DEFAULT_IMAGEGEN_CONFIG,
-					ctx,
-				),
+				{
+					enabled: input.enabled ?? inherited.enabled,
+					access: input.access ?? inherited.access,
+					model: input.model ?? inherited.model,
+					quality: input.quality ?? inherited.quality,
+					complexity: input.complexity ?? inherited.complexity,
+					codexModel:
+						input.codexModel !== undefined
+							? input.codexModel.trim()
+							: inherited.codexModel,
+				},
 				ctx,
 			);
 		},

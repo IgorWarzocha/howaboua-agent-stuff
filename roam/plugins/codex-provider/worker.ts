@@ -9,6 +9,7 @@ import {
 	contribute,
 	defineFacet,
 	type Provider,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -29,12 +30,17 @@ import {
 	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
+	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { codexIdentity } from "./responses/identity.ts";
+import { recordingInput } from "./responses/recordings.ts";
+import { isAstraAudioModel } from "./shared/codex-audio/inline-audio.ts";
+import { PccInlineAudio } from "./shared/roam-pcc/inline-audio.ts";
 import {
-	recordingInput,
+	AudioInputProviders,
 	Recordings,
 	type RecordingSource,
-} from "./responses/recordings.ts";
+} from "./shared/roam-recordings/recordings.ts";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import {
 	applyCodexBody,
@@ -52,15 +58,22 @@ import {
 import type {
 	CodexVerbosity,
 	FastModeConfig,
+	FastRules,
 	VerbosityScope,
 } from "./contract.ts";
-import { OpenAIResponsesKind, type ResponsesMode } from "./contract.ts";
+import {
+	FastModeKind,
+	OpenAIResponsesKind,
+	type ResponsesMode,
+} from "./contract.ts";
+import { resolveCodexModelFamily } from "./shared/fast-mode.ts";
 import { deferCellAudio, projectToolAudio } from "./responses/tool-audio.ts";
 import { createDiagnostics } from "./diagnostics/worker.ts";
 import type { CacheDiagnostics } from "./diagnostics/contract.ts";
+import { sessionFast } from "./settings/session-fast-worker.ts";
 import { installPersistent } from "./persistent/worker.ts";
 import { applyDaybreakAccess } from "./daybreak/access.ts";
-import { subscriptionModels } from "./daybreak/models.ts";
+import { subscriptionModels } from "./responses/subscription-models.ts";
 import { cacheKeepalive } from "./cache/keepalive.ts";
 import { codexCheckpoints, isSummary } from "./compaction/checkpoint.ts";
 import {
@@ -90,7 +103,7 @@ const RESPONSES_LITE_HEADER = "x-howaboua-openai-responses-lite";
 
 type StreamFlags = {
 	provider?: string;
-	daybreak: boolean;
+	daybreak: boolean | null;
 	cacheDiagnostics: CacheDiagnostics;
 	mode: ResponsesMode;
 	subagentHeadersEnabled: boolean;
@@ -108,7 +121,7 @@ type StreamFlags = {
 
 function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 	const flags: StreamFlags = {
-		daybreak: false,
+		daybreak: null,
 		keepalive: undefined,
 		refresh: false,
 		compaction: decodeCompaction(undefined),
@@ -143,7 +156,7 @@ function readAndStripFlags(headers: ProviderHeaders | undefined): StreamFlags {
 		} else if (lower === REFRESH_HEADER) {
 			flags.refresh = value === "1";
 		} else if (lower === DAYBREAK_HEADER) {
-			flags.daybreak = value === "1";
+			flags.daybreak = value === "1" ? true : value === "0" ? false : null;
 		} else if (lower === SUBAGENT_HEADER) {
 			flags.subagentHeadersEnabled = value !== "0";
 		} else if (lower === VERBOSITY_HEADER) {
@@ -193,7 +206,15 @@ export default defineFacet((host, self) => {
 		relationshipBySessionId.set(sessionId, rel);
 	};
 
-	const { isCodex } = installPersistent(host, self);
+	const withSessionFast = sessionFast(host);
+	let legacyRules: () => FastRules = () => [];
+	const fastRules = () => withSessionFast(legacyRules());
+	const { isCodex } = installPersistent(host, self, fastRules);
+	thingHarness(self, FastModeKind, (things) => {
+		const use = withTicks(things.at(-1)?.ref, "use");
+		legacyRules = () => use?.rules.value ?? [];
+		return {};
+	});
 	let harnessNow: () => OpenHarness | undefined = () => undefined;
 	const checkpoints = codexCheckpoints({
 		isCodex,
@@ -208,6 +229,21 @@ export default defineFacet((host, self) => {
 	/** Each session's keepalive, as its last request was allowed it. */
 	const plans = new Map<string, KeepalivePlan>();
 
+	// PCC and Live Voice can each be installed without the other.
+	contribute(host, openaiResponsesPlugin.id("inline-audio"), (part) => {
+		part.registry(PccInlineAudio);
+		part.contribute(PccInlineAudio, {
+			kind: OpenAIResponsesKind.name,
+			supportsInlineAudio: isAstraAudioModel,
+		});
+	});
+	contribute(host, openaiResponsesPlugin.id("audio-input"), (part) => {
+		part.registry(AudioInputProviders);
+		part.contribute(AudioInputProviders, {
+			kind: OpenAIResponsesKind.name,
+			hearsAudio: isAstraAudioModel,
+		});
+	});
 	host.serve(Recordings, {
 		compose: (table) => table.map(({ value }) => value),
 	});
@@ -269,7 +305,20 @@ export default defineFacet((host, self) => {
 								const first = (
 									await api.snapshot(LiveDoc, api.conversationId, context)
 								)?.run?.first;
-								if (first !== undefined) beginCodexRun(ownDoc.sessionId, first);
+								const ref = (await api.agent(context)).model;
+								if (ref && isCodex(ref.provider)) {
+									const conversation =
+										await harness.value?.durable.conversation(
+											api.conversationId,
+											context,
+										);
+									beginCodexRun(
+										ownDoc.sessionId,
+										conversation && first !== undefined
+											? await codexIdentity(conversation, first, context)
+											: undefined,
+									);
+								}
 							}
 							const current = settings.value;
 							if (!current || !current.known) return;
@@ -351,17 +400,34 @@ export default defineFacet((host, self) => {
 					const known = options?.sessionId
 						? relationshipBySessionId.get(options.sessionId)
 						: undefined;
-					const relationship: CodexAgentRelationship | undefined =
-						known && options?.cacheRetention === "none"
-							? {
-									parentThreadId: known.parentThreadId,
-									subagentKind: known.subagentKind,
-								}
-							: known;
+					const relationship: CodexAgentRelationship | undefined = known && {
+						parentThreadId: known.parentThreadId,
+						subagentKind:
+							flags.mode === "codex" ? "thread_spawn" : known.subagentKind,
+						...(options?.cacheRetention !== "none"
+							? { cacheAffinityId: known.cacheAffinityId }
+							: {}),
+					};
 					const origOnPayload = options?.onPayload;
 					const codexLike = flags.mode === "codex" || flags.codexFeatures;
+					// Snapshot once: a settings change can't split the headers and body.
+					const family = resolveCodexModelFamily(model.id) ?? "other";
+					const override =
+						flags.mode === "codex" &&
+						flags.provider &&
+						isCodex(flags.provider) &&
+						// Durable sets onPayload for generations, not its background summaries.
+						origOnPayload &&
+						!flags.compact &&
+						!flags.refresh &&
+						!options?.disableContinuation
+							? fastRules().find(
+									(rule) =>
+										rule.provider === flags.provider && rule.family === family,
+								)?.tier
+							: undefined;
 					const serviceTier = codexLike
-						? resolveFastModeServiceTier(flags.fast, model.id)
+						? resolveFastModeServiceTier(flags.fast, model.id, override)
 						: undefined;
 					const applyVerbosity = shouldApplyVerbosity(
 						flags.mode,
@@ -389,6 +455,7 @@ export default defineFacet((host, self) => {
 							)
 						: flags.headers;
 
+					const catalogHints = {};
 					const prepared: Pick<
 						NonNullable<Parameters<Provider["streamSimple"]>[2]>,
 						"headers" | "onPayload" | "transport"
@@ -397,6 +464,8 @@ export default defineFacet((host, self) => {
 							? { transport: "auto" }
 							: {}),
 						...(nextHeaders ? { headers: nextHeaders } : {}),
+						// WebSocket preconnect reads the option before onPayload runs.
+						...(override ? { serviceTier } : {}),
 						onPayload: async (payload, currentModel) => {
 							const next = origOnPayload
 								? await origOnPayload(payload, currentModel)
@@ -416,7 +485,7 @@ export default defineFacet((host, self) => {
 								{
 									applyVerbosity,
 									verbosity: flags.verbosity,
-									serviceTier,
+									serviceTier: override === "off" ? "off" : serviceTier,
 									applyRelationship: codexLike,
 									responsesLite,
 								},
@@ -435,6 +504,7 @@ export default defineFacet((host, self) => {
 										model.baseUrl,
 										options,
 										flags.daybreak,
+										catalogHints,
 									)
 								: body;
 						},
@@ -451,7 +521,11 @@ export default defineFacet((host, self) => {
 							flags.mode === "direct"
 								? direct
 								: codexTransport(responsesLite, diagnostic.transport),
-						prepared: { ...prepared, ...diagnostic.callbacks },
+						prepared: {
+							...prepared,
+							...diagnostic.callbacks,
+							...(flags.mode === "codex" ? { catalogHints } : {}),
+						},
 						diagnostic,
 						responsesLite,
 					};
@@ -551,7 +625,7 @@ export default defineFacet((host, self) => {
 						const { usage, window } = await compactCodex(
 							model,
 							transcript,
-							{ ...options, ...prepared },
+							{ ...options, ...prepared, requiredCompaction: job.required },
 							responsesLite,
 							{ tokens: keepTokens, skip: isSummary },
 						);

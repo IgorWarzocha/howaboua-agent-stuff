@@ -6,12 +6,17 @@ import {
 	CheckIcon,
 	CloseIcon,
 	useAction,
+	useHeld,
 	useCommand,
 	useCommandKeys,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
+import { DictationMode, SendOnFinish } from "../contract.ts";
 import {
 	useEffect,
 	useEffectEvent,
@@ -35,6 +40,7 @@ import styles from "./controls.module.css";
 
 type Props = Pick<ComposerButtonProps, "insert" | "focus"> & {
 	session: SessionId;
+	conversation: ConversationKey;
 	send: Access<typeof VoiceChannel, "send">;
 	settings: VoiceControlsSettings;
 	error: string | undefined;
@@ -45,6 +51,7 @@ type Phase = "idle" | "startingDictation" | "dictation" | "finishing";
 
 export function VoiceControls({
 	session,
+	conversation,
 	send,
 	settings,
 	error,
@@ -54,6 +61,21 @@ export function VoiceControls({
 }: Props) {
 	const { t } = useMessages(messages);
 	const action = useAction(send);
+	const [dictationMode] = usePreference(DictationMode);
+	const [sendOnFinish] = usePreference(SendOnFinish);
+	const chat = useHeld(
+		AgentConversation,
+		sendOnFinish ? { session, conversation } : undefined,
+		[],
+	);
+	const sender = chat.kind === "ready" ? chat.held.can.send : undefined;
+	const submission = useAction(sender);
+	const [recovery, setRecovery] = useState<{
+		message: string;
+		insert: () => void;
+	}>();
+	const [sendAtStart, setSendAtStart] = useState(false);
+	const autoSend = sendAtStart && sendOnFinish;
 
 	const voiceKey = useCommandKeys(commands.voice);
 	const dictateKey = useCommandKeys(commands.dictation);
@@ -78,32 +100,64 @@ export function VoiceControls({
 		[],
 	);
 
-	function end(message?: string, text?: string, clip?: RecordingSubject) {
+	function end(message?: string) {
 		const handle = active.current;
 		active.current = undefined;
 		handle?.close();
-		if (text?.trim()) {
-			insert(text.trim());
-			focus();
-		}
-		if (clip) {
-			const length =
-				Math.floor(clip.seconds / 60) +
-				":" +
-				String(clip.seconds % 60).padStart(2, "0");
-			insert([
-				{
-					...mentionPart(RecordingMention, clip, t("recordingChip", length)),
-					id: clip.id,
-				},
-			]);
-			focus();
-		}
 		onEnd(message);
 	}
 
+	const deliver = useEffectEvent(
+		async (text: string, clip?: RecordingSubject, error?: string) => {
+			const part = clip
+				? mentionPart(
+						RecordingMention,
+						clip,
+						t(
+							"recordingChip",
+							Math.floor(clip.seconds / 60) +
+								":" +
+								String(clip.seconds % 60).padStart(2, "0"),
+						),
+					)
+				: text.trim();
+			if (!part) return end(error ?? t("empty"));
+			function addToDraft() {
+				insert(
+					typeof part === "string" ? part : [{ ...part, id: part.subject.id }],
+				);
+				focus();
+				end(error);
+			}
+			if (!sendAtStart) return addToDraft();
+			// Never replace selected draft text on failure. Let the person choose where to insert it.
+			if (!autoSend || !sender || error !== undefined)
+				return setRecovery({
+					message: error ?? t("sendFailed"),
+					insert: addToDraft,
+				});
+			const result = await submission.run((ctx) =>
+				sender.submit(
+					{
+						parts: [part],
+						whenBusy: "steer",
+						requestId: crypto.randomUUID(),
+					},
+					ctx,
+				),
+			);
+			if (!active.current) return;
+			if (result.kind === "done") return end();
+			setRecovery({
+				message: result.kind === "failed" ? result.error : t("sendFailed"),
+				insert: addToDraft,
+			});
+		},
+	);
+
 	function dictate() {
 		if (active.current) return;
+		setSendAtStart(sendOnFinish);
 		setPhase("startingDictation");
 		function receive(event: VoiceEvent) {
 			if (!active.current) return;
@@ -121,14 +175,10 @@ export function VoiceControls({
 					setPaused(event.paused);
 					break;
 				case "final":
-					end(
-						event.text.trim() || event.recording ? undefined : t("empty"),
-						event.text,
-						event.recording,
-					);
+					void deliver(event.text, event.recording);
 					break;
 				case "error":
-					end(event.message, event.partial);
+					void deliver(event.partial ?? "", undefined, event.message);
 					break;
 				case "ended":
 					end();
@@ -162,14 +212,28 @@ export function VoiceControls({
 	useCommand(commands.voice, idle ? call : undefined);
 	useCommand(
 		commands.cancel,
-		dictating || phase === "finishing" ? stop : undefined,
+		!submission.pending && (dictating || phase === "finishing")
+			? stop
+			: undefined,
 	);
 	useDictationCommand(
-		settings.dictationMode === "push",
+		dictationMode === "push",
 		idle ? dictate : dictating ? finish : undefined,
 		finish,
 	);
 
+	if (recovery)
+		return (
+			<>
+				<ErrorLine text={recovery.message} />
+				<VoiceButton label={t("insertDictation")} onClick={recovery.insert}>
+					<CheckIcon />
+				</VoiceButton>
+				<VoiceButton label={t("dismiss")} onClick={stop}>
+					<CloseIcon />
+				</VoiceButton>
+			</>
+		);
 	if (idle) {
 		return (
 			<>
@@ -195,7 +259,7 @@ export function VoiceControls({
 	const detail = preview || notice;
 	const status = {
 		startingDictation: "connecting",
-		dictation: "recording",
+		dictation: autoSend ? "recordingToSend" : "recording",
 		finishing: "finishing",
 	} as const;
 	return (
@@ -220,12 +284,16 @@ export function VoiceControls({
 					<AudioIcon kind="resume" />
 				</VoiceButton>
 			)}
-			<VoiceButton label={t("abort")} onClick={stop}>
+			<VoiceButton
+				disabled={submission.pending}
+				label={t("abort")}
+				onClick={stop}
+			>
 				<CloseIcon />
 			</VoiceButton>
 			{dictating && (
 				<VoiceButton
-					label={t("finish")}
+					label={t(autoSend ? "finishAndSend" : "finish")}
 					shortcut={dictateKey}
 					semantic="positive"
 					onClick={finish}

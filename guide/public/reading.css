@@ -1,0 +1,373 @@
+.reader {
+	display: grid;
+	grid-template-columns: 14rem minmax(0, 1fr) 12rem;
+	gap: clamp(2rem, 4vw, 4rem);
+	align-items: start;
+	padding-top: 3rem;
+}
+.chapters,
+.outline {
+	position: sticky;
+	top: calc(var(--bar) + 1.5rem);
+	max-height: calc(100dvh - var(--bar) - 3.5rem);
+	overflow: auto;
+	scrollbar-width: thin;
+	scrollbar-color: var(--rule) transparent;
+	overscroll-behavior: contain;
+	padding: 0.4rem;
+}
+.chapters a,
+.outline a {
+	display: block;
+	text-decoration: none;
+	color: var(--muted);
+	font-size: 0.97rem;
+	padding: 0.4rem 0.15rem 0.4rem 0.85rem;
+	border-left: 1px solid var(--rule);
+	line-height: 1.28;
+}
+.chapters a:hover,
+.outline a:hover {
+	color: var(--peach);
+}
+.reader nav h2 {
+	font-size: 1.08rem;
+	margin-bottom: 0.65rem;
+	letter-spacing: -0.012em;
+}
+.chapters h2:not(:first-child) {
+	margin-top: 1.6rem;
+}
+.chapters a[aria-current],
+.outline a[aria-current] {
+	color: var(--lime);
+	border-left: 2px solid;
+}
+.masthead .jump {
+	display: none;
+}
+#jump {
+	width: min(92vw, 26rem);
+	max-height: 85dvh;
+	padding: 0 1rem 1rem;
+}
+#jump form {
+	position: sticky;
+	top: 0;
+	background: var(--paper);
+	justify-content: end;
+}
+#jump nav {
+	display: block;
+	position: static;
+	max-height: none;
+	overflow: visible;
+}
+#jump a {
+	padding-block: 0.7rem;
+}
+#jump .chapters {
+	margin-top: 1rem;
+}
+.versions {
+	color: var(--muted);
+	margin-top: 1rem;
+	line-height: 1.5;
+}
+.versions summary {
+	width: fit-content;
+	color: var(--blue);
+}
+.versions ul {
+	padding-left: 1.2rem;
+}
+.reader h1,
+.directory h1 {
+	font-size: clamp(2.6rem, 1.8rem + 2.35vw, 4.1rem);
+	line-height: 1.025;
+	letter-spacing: -0.025em;
+	overflow-wrap: anywhere;
+}
+.prose {
+	color: #d7dbcc;
+	font-size: 1.13rem;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+.prose h2 {
+	font-size: clamp(1.75rem, 1.25rem + 1.15vw, 2.2rem);
+	color: var(--ink);
+	margin-top: 2.5rem;
+}
+.prose h3 {
+	font-size: 1.35rem;
+	margin-top: 1.75rem;
+}
+.prose p {
+	margin: 1.05em 0;
+	text-wrap: pretty;
+}
+.prose li + li {
+	margin-top: 0.55em;
+}
+.prose :is(ol, ul) {
+	padding-left: 1.5em;
+}
+.prose li::marker {
+	color: var(--lime);
+}
+.prose strong {
+	color: var(--ink);
+}
+.prose blockquote {
+	margin: 1.5em 0;
+	border-left: 3px solid var(--lime);
+	background: #b6db5e0a;
+	border-radius: 0 0.5rem 0.5rem 0;
+	padding: 1em 3.1em 1em 1.15em;
+	color: var(--ink);
+}
+.prose blockquote > :first-child {
+	margin-top: 0;
+}
+.prose blockquote > :last-child {
+	margin-bottom: 0;
+}
+pre,
+code {
+	font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+code {
+	font-size: 0.88em;
+	color: #c8e995;
+}
+pre {
+	position: relative;
+	line-height: 1.5;
+	margin: 1rem 0;
+	color: var(--ink);
+}
+pre code {
+	display: block;
+	background: var(--deep);
+	padding: 1.2rem 3.4rem 1.2rem 1.1rem;
+	border-radius: 0.5rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.copyable {
+	position: relative;
+}
+.copy-button {
+	position: absolute;
+	right: 0.35rem;
+	top: 0.4rem;
+	color: var(--muted);
+	font-size: 1rem;
+}
+.copy-button .check,
+.copy-button.done .copy {
+	display: none;
+}
+.copy-button.done .check {
+	display: block;
+	color: var(--lime);
+}
+.copy-button span {
+	position: absolute;
+	bottom: 100%;
+	right: 0;
+	background: var(--ink);
+	color: var(--deep);
+	border-radius: 0.3rem;
+	font:
+		700 0.91rem/1.4 Atkinson,
+		sans-serif;
+	white-space: nowrap;
+}
+.copy-button span:not(:empty) {
+	padding: 0.3rem 0.55rem;
+}
+.prose figure {
+	margin: 1.7em auto 2em;
+}
+.prose .capture:has(img.portrait) {
+	max-width: 22rem;
+	margin-inline: auto;
+}
+figcaption {
+	margin-top: 0.7rem;
+	text-align: center;
+	color: var(--muted);
+	font-size: 0.96rem;
+	line-height: 1.4;
+}
+.related,
+.pager {
+	border-top: 1px solid var(--rule);
+	padding-top: 1.6rem;
+	margin-top: 3rem;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.8rem 1.3rem;
+}
+.related h2 {
+	width: 100%;
+	font-size: 1.5rem;
+}
+.related a,
+.pager a,
+.versions a {
+	color: var(--blue);
+	text-decoration: none;
+}
+.related a:hover,
+.pager a:hover,
+.versions a:hover {
+	color: var(--peach);
+}
+.pager {
+	justify-content: space-between;
+	flex-wrap: nowrap;
+}
+.pager a {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+	color: var(--lime);
+}
+.pager a[rel="next"] {
+	text-align: right;
+	margin-left: auto;
+}
+.pager a[rel="prev"] .icon {
+	rotate: 180deg;
+}
+.directory {
+	width: min(100%, 55rem);
+	margin: 4rem auto;
+}
+.directory h1 {
+	margin-bottom: 0.35em;
+}
+.directory > p:not(.lede) {
+	color: var(--muted);
+	margin-top: 0;
+	line-height: 1.5;
+}
+.filters,
+.filters label {
+	display: flex;
+	gap: 1rem;
+	align-items: center;
+}
+.filters {
+	margin: 2.2rem 0 1.4rem;
+}
+.filters label {
+	flex: 1;
+	min-width: 0;
+}
+.filters label,
+.filters select {
+	border: 1px solid #57614e;
+	background: var(--deep);
+	border-radius: 0.45rem;
+	padding: 0.75rem 1rem;
+}
+.filters input {
+	min-width: 0;
+	width: 100%;
+}
+.filters span {
+	color: var(--muted);
+	min-width: 4.5rem;
+	text-align: right;
+}
+.package-row {
+	display: grid;
+	grid-template-columns: 15rem minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 1.5rem;
+	padding: 1.3rem 0;
+	border-bottom: 1px solid var(--rule);
+	color: #cdd0c0;
+	text-decoration: none;
+	line-height: 1.45;
+}
+.package-row strong {
+	display: block;
+	color: var(--ink);
+	font: 700 1.3rem/1.15 var(--display);
+	letter-spacing: -0.02em;
+}
+.package-row span span {
+	font-size: 0.95rem;
+	color: var(--blue);
+}
+.package-row:is(:hover, :focus-visible) strong {
+	color: var(--lime);
+}
+@media (max-width: 70rem) {
+	.masthead .jump {
+		display: inline-flex;
+	}
+	.masthead:has(.jump:not([hidden])) a[href="./#guides"] {
+		display: none;
+	}
+	.reader {
+		grid-template-columns: 13rem minmax(0, 1fr);
+	}
+	.outline {
+		display: none;
+	}
+}
+@media (max-width: 52rem) {
+	.reader {
+		display: block;
+		padding-top: 2rem;
+		max-width: 43rem;
+		margin: auto;
+	}
+	.chapters {
+		display: none;
+	}
+
+	.directory {
+		margin-top: 2.5rem;
+	}
+	.package-row {
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 0.5rem;
+	}
+	.package-row .icon {
+		grid-column: 2;
+		grid-row: 1/3;
+	}
+}
+@media (max-width: 36rem) {
+	.prose {
+		font-size: 1.08rem;
+	}
+	.reader h1,
+	.directory h1 {
+		font-size: clamp(2.1rem, 1.45rem + 3.5vw, 2.6rem);
+	}
+	.prose blockquote {
+		padding: 1rem 1rem 3.25rem;
+	}
+	blockquote .copy-button {
+		top: auto;
+		bottom: 0.25rem;
+	}
+	.filters {
+		flex-wrap: wrap;
+		gap: 0.65rem;
+	}
+	.filters label {
+		flex-basis: 100%;
+	}
+	.filters select {
+		flex: 1;
+	}
+}

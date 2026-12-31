@@ -18,8 +18,5 @@ export const messages = webPlugin.messages({
 		tickUse: "Use",
 		tickConfigure: "Configure",
 		enabled: "Enable Codex Web Run",
-		model: "Search model",
-		modelNote: "The Codex model that runs searches, such as gpt-6-luna.",
-		save: "Save",
 	},
 });

@@ -9,17 +9,17 @@ The examples are integration fragments, not a replacement orchestrator. Your ext
 
 ## Choose an integration
 
-| What you want | Load | What your extension supplies |
-|---|---|---|
-| A board in one Pi session | [Agent Comms Board](../pi/extensions/agent-comms/docs/BOARD.md) | Nothing |
-| A board shared by your subagents | Agent Comms in each participating session with Board enabled | A `BoardAdapter`, member admission and authenticated routes |
-| Local notes, history and context rollover | [Agent Comms Notes](../pi/extensions/agent-comms/docs/NOTES.md) | Nothing |
-| Shared notes | Agent Comms in the participants with Notes active | Notes context-sharing discovery, child binding and an authenticated family router |
-| A Pi tool usable from cells | A normal Pi tool, with PCC present | Usually no extra registration. Use the Code Mode API for custom behavior |
-| Separate Pi workers with saved-session reuse | [Shepherdr](../pi/extensions/shepherdr/docs/integration.md#worker-api) | A caller scope, worker keys, task request IDs and lifetime policy |
-| A local tool callable by realtime voice | [Pi Live Voice](../pi/extensions/live-voice/README.md) | A `VoiceToolDefinition` |
-| Web search from your own extension | [Codex Web Run](#web-search) | A query and a login the user already has |
-| A miniapp in Pi Live Voice's browser UI | [Pi Live Voice](../pi/extensions/live-voice/README.md) | A static app and a state/event provider |
+| What you want                                | Load                                                                   | What your extension supplies                                                      |
+| -------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| A board in one Pi session                    | [Agent Comms Board](../pi/extensions/agent-comms/docs/BOARD.md)        | Nothing                                                                           |
+| A board shared by your subagents             | Agent Comms in each participating session with Board enabled           | A `BoardAdapter`, member admission and authenticated routes                       |
+| Local notes, history and context rollover    | [Agent Comms Notes](../pi/extensions/agent-comms/docs/NOTES.md)        | Nothing                                                                           |
+| Shared notes                                 | Agent Comms in the participants with Notes active                      | Notes context-sharing discovery, child binding and an authenticated family router |
+| A Pi tool usable from cells                  | A normal Pi tool, with PCC present                                     | Usually no extra registration. Use the Code Mode API for custom behavior          |
+| Separate Pi workers with saved-session reuse | [Shepherdr](../pi/extensions/shepherdr/docs/integration.md#worker-api) | A caller scope, worker keys, task request IDs and lifetime policy                 |
+| A local tool callable by realtime voice      | [Pi Live Voice](../pi/extensions/live-voice/README.md)                 | A `VoiceToolDefinition`                                                           |
+| Web search from your own extension           | [Codex Web Run](#web-search)                                           | A query and a login the user already has                                          |
+| A miniapp in Pi Live Voice's browser UI      | [Pi Live Voice](../pi/extensions/live-voice/README.md)                 | A static app and a state/event provider                                           |
 
 **Without Shepherdr does not mean without an orchestrator.** Board and Notes do not find arbitrary agents, launch processes, invent membership or authenticate another extension's transport. Shepherdr is one consumer of these APIs, not a required process manager.
 
@@ -43,32 +43,32 @@ When switching to Agent Comms, update Shepherdr in controllers and workers toget
 
 `pi.extensions` in a package manifest tells Pi what to load. `exports` tells JavaScript which imports resolve. Neither a root extension entrypoint nor a wildcard export is a promise that every implementation module is an integration API.
 
-| Import or protocol | Purpose | Contract |
-|---|---|---|
-| `@howaboua/pi-agent-comms/runtime` | Discover the loaded Board owner | [`runtime/index.ts`](../pi/extensions/agent-comms/src/board/runtime/index.ts) |
-| `@howaboua/pi-agent-comms/integration` | Host adapter, envelopes, bindings and briefing helpers | [`integration.ts`](../pi/extensions/agent-comms/src/board/integration.ts) |
-| `pi-notes-compaction:owner:v1` | Optional Notes projection discovery | [`bridge.ts`](../pi/extensions/agent-comms/src/notes/bridge.ts) |
-| `@howaboua/pi-agent-comms/context-sharing` | Family identity, binding and routed notes/history | [`context-sharing.ts`](../pi/extensions/agent-comms/src/notes/context-sharing.ts) |
-| `@howaboua/pi-agent-comms/saved-session` | Node-only saved-session reader | [`saved-session.mjs`](../pi/extensions/agent-comms/src/notes/saved-session.mjs) |
-| `@howaboua/pi-agent-comms/saved-session-index` | Saved-session index helpers | [`saved-session-index.mjs`](../pi/extensions/agent-comms/src/notes/saved-session-index.mjs) |
-| `@howaboua/pi-codex-wire/agent-relationship` | Typed Codex parent linkage and cache affinity discovery for subagent extensions | [`agent-relationship.ts`](../pi/extensions/codex-wire/src/agent-relationship.ts) |
-| `@howaboua/pi-codex-conversion/agent-relationship` | Backwards-compatible re-export of `@howaboua/pi-codex-wire/agent-relationship` | [`agent-relationship.ts`](../pi/extensions/codex-conversion/src/agent-relationship.ts) |
-| `@howaboua/pi-codex-conversion/compaction` | Context projection and ordered provider-compaction preparation | [`compaction.ts`](../pi/extensions/codex-conversion/src/compaction.ts) |
-| `@howaboua/pi-codex-conversion/code-mode` | Custom nested-tool registration | [`code-mode.ts`](../pi/extensions/codex-conversion/src/code-mode.ts) |
-| `@howaboua/pi-codex-conversion/code-mode-hooks` | Nested-call preflight and completion | [`code-mode-hooks.ts`](../pi/extensions/codex-conversion/src/code-mode-hooks.ts) |
-| `@howaboua/pi-codex-conversion/code-mode-preflight` | Supported older preflight import | [`code-mode-preflight.ts`](../pi/extensions/codex-conversion/src/code-mode-preflight.ts) |
-| `@howaboua/pi-codex-wire/developer-context` | Context briefings, toolkit discovery and provider preparation | [`developer-context.ts`](../pi/extensions/codex-wire/src/developer-context.ts) |
-| `@howaboua/pi-codex-conversion/developer-messages` | Developer delivery, reminder annotation and context briefings | [`developer-messages.ts`](../pi/extensions/codex-conversion/src/developer-messages.ts) |
-| `@howaboua/pi-codex-conversion/apply-patch-display` | Custom patch presentation | [`apply-patch-display.ts`](../pi/extensions/codex-conversion/src/apply-patch-display.ts) |
-| `pi-codex-conversion:background-shells:query:v1` / `changed:v1` | Read-only live running background shell count per native Pi session ID | [`shell-lifecycle.ts`](../pi/extensions/codex-conversion/src/extension/shell-lifecycle.ts) |
-| `@howaboua/pi-codex-provider/compaction` | The same compaction and projection protocol without the toolkit | [`compaction.ts`](../pi/extensions/codex-provider/src/compaction.ts) |
-| `@howaboua/pi-pulses/runner/v1` | Source-only detached-worker protocol, not an npm import | [`integration.ts`](../pi/extensions/pulses/integration.ts) |
-| `@howaboua/pi-live-voice/tools` | Register local voice tools (OpenAI Realtime, Grok and Gemini) | [`tools.ts`](../pi/extensions/live-voice/src/tools.ts) |
-| `@howaboua/pi-live-voice/realtime-voice` | Voice announcements | [`realtime-voice.ts`](../pi/extensions/live-voice/src/realtime-voice.ts) |
-| `@howaboua/pi-live-voice/remote-app` | Register a browser miniapp | [`remote-app.ts`](../pi/extensions/live-voice/src/remote-app.ts) |
-| `@howaboua/pi-live-voice/host-settings` | Read and change voice settings from outside Pi | [`host-settings.ts`](../pi/extensions/live-voice/src/host-settings.ts) |
-| `@howaboua/pi-shepherdr/worker-api` | Discover and run Shepherdr workers | [`worker-api.ts`](../pi/extensions/shepherdr/worker-api.ts) |
-| `@howaboua/pi-live-voice/lan-service` | Request the session's LAN service | [`lan-service.ts`](../pi/extensions/live-voice/src/lan-service.ts) |
+| Import or protocol                                              | Purpose                                                                         | Contract                                                                                    |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `@howaboua/pi-agent-comms/runtime`                              | Discover the loaded Board owner                                                 | [`runtime/index.ts`](../pi/extensions/agent-comms/src/board/runtime/index.ts)               |
+| `@howaboua/pi-agent-comms/integration`                          | Host adapter, envelopes, bindings and briefing helpers                          | [`integration.ts`](../pi/extensions/agent-comms/src/board/integration.ts)                   |
+| `pi-notes-compaction:owner:v1`                                  | Optional Notes projection discovery                                             | [`bridge.ts`](../pi/extensions/agent-comms/src/notes/bridge.ts)                             |
+| `@howaboua/pi-agent-comms/context-sharing`                      | Family identity, binding and routed notes/history                               | [`context-sharing.ts`](../pi/extensions/agent-comms/src/notes/context-sharing.ts)           |
+| `@howaboua/pi-agent-comms/saved-session`                        | Node-only saved-session reader                                                  | [`saved-session.mjs`](../pi/extensions/agent-comms/src/notes/saved-session.mjs)             |
+| `@howaboua/pi-agent-comms/saved-session-index`                  | Saved-session index helpers                                                     | [`saved-session-index.mjs`](../pi/extensions/agent-comms/src/notes/saved-session-index.mjs) |
+| `@howaboua/pi-codex-wire/agent-relationship`                    | Typed Codex parent linkage and cache affinity discovery for subagent extensions | [`agent-relationship.ts`](../pi/extensions/codex-wire/src/agent-relationship.ts)            |
+| `@howaboua/pi-codex-conversion/agent-relationship`              | Backwards-compatible re-export of `@howaboua/pi-codex-wire/agent-relationship`  | [`agent-relationship.ts`](../pi/extensions/codex-conversion/src/agent-relationship.ts)      |
+| `@howaboua/pi-codex-conversion/compaction`                      | Context projection and ordered provider-compaction preparation                  | [`compaction.ts`](../pi/extensions/codex-conversion/src/compaction.ts)                      |
+| `@howaboua/pi-codex-conversion/code-mode`                       | Custom nested-tool registration                                                 | [`code-mode.ts`](../pi/extensions/codex-conversion/src/code-mode.ts)                        |
+| `@howaboua/pi-codex-conversion/code-mode-hooks`                 | Nested-call preflight and completion                                            | [`code-mode-hooks.ts`](../pi/extensions/codex-conversion/src/code-mode-hooks.ts)            |
+| `@howaboua/pi-codex-conversion/code-mode-preflight`             | Supported older preflight import                                                | [`code-mode-preflight.ts`](../pi/extensions/codex-conversion/src/code-mode-preflight.ts)    |
+| `@howaboua/pi-codex-wire/developer-context`                     | Context briefings, toolkit discovery and provider preparation                   | [`developer-context.ts`](../pi/extensions/codex-wire/src/developer-context.ts)              |
+| `@howaboua/pi-codex-conversion/developer-messages`              | Developer delivery, reminder annotation and context briefings                   | [`developer-messages.ts`](../pi/extensions/codex-conversion/src/developer-messages.ts)      |
+| `@howaboua/pi-codex-conversion/apply-patch-display`             | Custom patch presentation                                                       | [`apply-patch-display.ts`](../pi/extensions/codex-conversion/src/apply-patch-display.ts)    |
+| `pi-codex-conversion:background-shells:query:v1` / `changed:v1` | Read-only live running background shell count per native Pi session ID          | [`shell-lifecycle.ts`](../pi/extensions/codex-conversion/src/extension/shell-lifecycle.ts)  |
+| `@howaboua/pi-codex-provider/compaction`                        | The same compaction and projection protocol without the toolkit                 | [`compaction.ts`](../pi/extensions/codex-provider/src/compaction.ts)                        |
+| `@howaboua/pi-pulses/runner/v1`                                 | Source-only detached-worker protocol, not an npm import                         | [`integration.ts`](../pi/extensions/pulses/integration.ts)                                  |
+| `@howaboua/pi-live-voice/tools`                                 | Register local voice tools (OpenAI Realtime, Grok and Gemini)                   | [`tools.ts`](../pi/extensions/live-voice/src/tools.ts)                                      |
+| `@howaboua/pi-live-voice/realtime-voice`                        | Voice announcements                                                             | [`realtime-voice.ts`](../pi/extensions/live-voice/src/realtime-voice.ts)                    |
+| `@howaboua/pi-live-voice/remote-app`                            | Register a browser miniapp                                                      | [`remote-app.ts`](../pi/extensions/live-voice/src/remote-app.ts)                            |
+| `@howaboua/pi-live-voice/host-settings`                         | Read and change voice settings from outside Pi                                  | [`host-settings.ts`](../pi/extensions/live-voice/src/host-settings.ts)                      |
+| `@howaboua/pi-shepherdr/worker-api`                             | Discover and run Shepherdr workers                                              | [`worker-api.ts`](../pi/extensions/shepherdr/worker-api.ts)                                 |
+| `@howaboua/pi-live-voice/lan-service`                           | Request the session's LAN service                                               | [`lan-service.ts`](../pi/extensions/live-voice/src/lan-service.ts)                          |
 
 The Pi Live Voice root also exports its local voice tool, remote-app, LAN-service and realtime-announcement helpers. PCC's root has additional [tool and tool-selection helpers](#additional-pcc-root-exports).
 
@@ -76,11 +76,11 @@ When a dependency is optional, load its integration module lazily and handle its
 
 ## Three identifiers to keep separate
 
-| Identity | Meaning | Owner |
-|---|---|---|
-| Pi session ID | One persisted Pi session | Pi |
-| Board binding | Membership in a particular board and its owning archive | Board and your membership adapter |
-| Context identity | A notes/history family and one agent path within it | Notes context sharing |
+| Identity         | Meaning                                                 | Owner                             |
+| ---------------- | ------------------------------------------------------- | --------------------------------- |
+| Pi session ID    | One persisted Pi session                                | Pi                                |
+| Board binding    | Membership in a particular board and its owning archive | Board and your membership adapter |
+| Context identity | A notes/history family and one agent path within it     | Notes context sharing             |
 
 Board names and context names can differ for the same agent. Never derive one from the other. Keep the bindings returned by each subsystem.
 
@@ -131,13 +131,13 @@ Authenticate and admit the peer before calling `receive`. The TypeScript annotat
 
 ### Implement `BoardAdapter`
 
-| Method | Contract |
-|---|---|
-| `request(route, request, signal?)` | Return `Promise<unknown>` from an authenticated peer request. `route` is a host-owned string |
+| Method                                             | Contract                                                                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `request(route, request, signal?)`                 | Return `Promise<unknown>` from an authenticated peer request. `route` is a host-owned string                             |
 | `commitDirectory(own, directory, caller, request)` | Apply an admitted `board-register` or `board-unregister` and persist the resulting membership. Returns the host's result |
-| `routeNotice(ctx, request, signal?)` | Return `Promise<unknown>` after routing `board-notify` toward its target |
-| `propagateEnabled(ctx, enabled)` | Return `Promise<void>` after forwarding the root's enablement change to children |
-| `briefing(member, population)` | Optional string guidance. `population` is `empty`, `populated` or `unavailable` |
+| `routeNotice(ctx, request, signal?)`               | Return `Promise<unknown>` after routing `board-notify` toward its target                                                 |
+| `propagateEnabled(ctx, enabled)`                   | Return `Promise<void>` after forwarding the root's enablement change to children                                         |
+| `briefing(member, population)`                     | Optional string guidance. `population` is `empty`, `populated` or `unavailable`                                          |
 
 The runtime owns storage operations, settings, subscriptions, tool registration, request validation and current-turn notification checks. Your adapter owns member admission, transport and route persistence.
 
@@ -151,16 +151,16 @@ The integration module exports `BindingSchema`, `parseBinding`, `binding`, `memb
 
 The [`BoardEnvelope` union](../pi/extensions/agent-comms/src/board/protocol.ts) contains these operations:
 
-| Operation | Fields beyond `operation` | Purpose |
-|---|---|---|
-| `board-bind` | `binding` | Adopt a fresh child's board membership |
-| `board-register` | `caller`, `member` | Admit a member at the owner |
-| `board-unregister` | `caller`, `member` | Remove an admitted member |
-| `board-call` | `caller`, `params`, `requestId` | Execute a Board tool operation |
-| `board-catchup` | `caller`, `seen` | Retrieve updates not represented by the supplied seen IDs |
-| `board-active` | `caller`, `turnId`, optional `previousTurnId` | Report a live turn or clear it with `turnId: null` |
-| `board-notify` | `boardId`, `target`, `sessionId`, `turnId`, `notice` | Deliver an update to a particular live turn |
-| `board-enabled` | `boardId`, `enabled` | Propagate the root's board setting |
+| Operation          | Fields beyond `operation`                            | Purpose                                                   |
+| ------------------ | ---------------------------------------------------- | --------------------------------------------------------- |
+| `board-bind`       | `binding`                                            | Adopt a fresh child's board membership                    |
+| `board-register`   | `caller`, `member`                                   | Admit a member at the owner                               |
+| `board-unregister` | `caller`, `member`                                   | Remove an admitted member                                 |
+| `board-call`       | `caller`, `params`, `requestId`                      | Execute a Board tool operation                            |
+| `board-catchup`    | `caller`, `seen`                                     | Retrieve updates not represented by the supplied seen IDs |
+| `board-active`     | `caller`, `turnId`, optional `previousTurnId`        | Report a live turn or clear it with `turnId: null`        |
+| `board-notify`     | `boardId`, `target`, `sessionId`, `turnId`, `notice` | Deliver an update to a particular live turn               |
+| `board-enabled`    | `boardId`, `enabled`                                 | Propagate the root's board setting                        |
 
 `notice` carries `message_id`, `channel_name`, `author`, `thread_id`, `created_at`, `text_preview`, `n_chars` and `truncated`. `isBoardEnvelope(value)` is a routing discriminator, not full validation. Pass admitted envelopes to `runtime.handle`, which validates them.
 
@@ -182,7 +182,7 @@ See the package's [host integration reference](../pi/extensions/agent-comms/INTE
 
 ### Standalone contract
 
-Notes owns four Pi tools: `notes`, `history`, `new_context` and `get_context_remaining`. It owns checkpoint guidance, note freshness, window markers, rollover and its local response cache. Pi remains the transcript owner. User configuration lives behind `/notes`.
+Notes provides three Pi tools: `notes`, `history` and `new_context`. It manages checkpoint guidance, note freshness, window markers, rollover and its local response cache. Pi owns the transcript. Configure Notes with `/notes`.
 
 Notes use virtual paths. Relative paths belong to the current agent. Cross-agent paths have the form `/<Pi-session-ID>/notes/<path>` and require an installed family-routing capability. `/root` remains an alias for the family root, not an arbitrary shared child.
 
@@ -202,14 +202,14 @@ This optional contract exposes Notes projection to consumers such as Suggestions
 
 `NotesOwner` requires `protocol: 1`, `owner: "pi-notes-compaction"` and these methods:
 
-| Method | Result and purpose |
-|---|---|
-| `identity(ctx)` | `WindowIdentity` or `undefined`; first/current/previous window IDs and zero-based `windowNumber` |
-| `projectMessages(messages, entries?)` | The active-window `AgentMessage[]`; optional current-branch entries refresh projection before later lifecycle hooks |
-| `projectBranch(entries)` | The corresponding projected `SessionEntry[]` |
-| `canBind(ctx, entries?)` | Optional boolean startup check for a host's family binding. With `entries`, classify only those child-owned records |
-| `snapshotNotes(entries, agentName)` | Optional plaintext note snapshot for that owner |
-| `executeShared(query, callId, ctx, signal?)` | Optional owner-side execution returning an `AgentToolResult<SharedNotesDetails>` |
+| Method                                       | Result and purpose                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `identity(ctx)`                              | `WindowIdentity` or `undefined`; first/current/previous window IDs and zero-based `windowNumber`                    |
+| `projectMessages(messages, entries?)`        | The active-window `AgentMessage[]`; optional current-branch entries refresh projection before later lifecycle hooks |
+| `projectBranch(entries)`                     | The corresponding projected `SessionEntry[]`                                                                        |
+| `canBind(ctx, entries?)`                     | Optional boolean startup check for a host's family binding. With `entries`, classify only those child-owned records |
+| `snapshotNotes(entries, agentName)`          | Optional plaintext note snapshot for that owner                                                                     |
+| `executeShared(query, callId, ctx, signal?)` | Optional owner-side execution returning an `AgentToolResult<SharedNotesDetails>`                                    |
 
 The first three methods are required. Optional methods must be checked before use. A fresh session can already contain startup UI metadata. That alone is not a user turn, but it is not permission to accept arbitrary custom entries or to rebind a used session.
 
@@ -247,13 +247,13 @@ Notes' `context-sharing` API does not depend on Shepherdr. It supplies family id
 
 PCC 4.0.5 removed `@howaboua/pi-codex-conversion/context-sharing`. Update integrations to use the independent services below. Shared notes and history use Agent Comms Notes. Older Notes releases used the same `context-sharing` suffix under `@howaboua/pi-notes-compaction`. Native parent linkage and cache affinity now require [Pi Codex Provider](../pi/extensions/codex-provider); the connector import remains in PCC.
 
-| Previous API | Replacement |
-|---|---|
-| `connectCodexContextSharing(pi)` | `connectNotesContextSharing(pi)` from `@howaboua/pi-agent-comms/context-sharing` |
-| Shared-context types and family, routing and attachment methods | Import types and discover the service through Notes' `context-sharing` export |
-| `service.bindRelationship(ctx, relationship)` | `relationships.service.bind(ctx, relationship)` from `connectCodexAgentRelationships(pi)` |
-| `service.cacheAffinityId(ctx)` | `relationships.service.cacheAffinityId(ctx)` |
-| `CodexAgentRelationship` type | Import from `@howaboua/pi-codex-conversion/agent-relationship` |
+| Previous API                                                    | Replacement                                                                               |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `connectCodexContextSharing(pi)`                                | `connectNotesContextSharing(pi)` from `@howaboua/pi-agent-comms/context-sharing`          |
+| Shared-context types and family, routing and attachment methods | Import types and discover the service through Notes' `context-sharing` export             |
+| `service.bindRelationship(ctx, relationship)`                   | `relationships.service.bind(ctx, relationship)` from `connectCodexAgentRelationships(pi)` |
+| `service.cacheAffinityId(ctx)`                                  | `relationships.service.cacheAffinityId(ctx)`                                              |
+| `CodexAgentRelationship` type                                   | Import from `@howaboua/pi-codex-conversion/agent-relationship`                            |
 
 Discover each service independently and check availability before calling it. Notes' `bind` adopts a notes family. PCC's relationship `bind` establishes parent linkage or cache affinity. Neither replaces the other. Ordinary delegation needs neither service.
 
@@ -286,23 +286,23 @@ Read `connection.service` at the point of use. It is optional and can become ava
 
 ### Service reference
 
-| Member | Result or effect |
-|---|---|
-| `protocol` | `1` |
-| `canCreateChild(ctx)` | Whether parental shared-context opt-in permits a new child |
-| `describe(ctx)` | `ContextAgentIdentity` or `undefined` |
-| `verify(ctx)` | Checks that the binding still holds |
-| `createChild(ctx, { threadId, routing? })` | A promise of `{ binding, adopt() }`; prepares a child identity |
-| `bind(ctx, binding, options?)` | Adopts an explicit family binding before child work; returns its identity |
-| `execute(ctx, request, signal?)` | Executes an admitted request at the local session owner |
-| `registerRouter(router)` | Installs one router and returns its unregister function |
-| `inspectAttachment(ctx, standalone?)` | Optional inspection/authentication for an existing idle owner |
-| `retainAttachmentIdentity(ctx)` | Optional pinning of that owner's native identity |
-| `exportAttachmentNotes(ctx)` | Optional plaintext snapshot |
-| `validateAttachmentNotes(snapshot, identity)` | Optional validation against the intended owner |
-| `parseAttachmentNotes(entries, identity)` | Optional conversion of verified saved-owner entries to a snapshot |
-| `readAttachmentNotes(snapshot, params, annotation?)` | Optional read from a validated snapshot |
-| `registerSavedSessionLoader(loader)` | Optional reader for saved sessions on other machines; returns its unregister function |
+| Member                                               | Result or effect                                                                      |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `protocol`                                           | `1`                                                                                   |
+| `canCreateChild(ctx)`                                | Whether parental shared-context opt-in permits a new child                            |
+| `describe(ctx)`                                      | `ContextAgentIdentity` or `undefined`                                                 |
+| `verify(ctx)`                                        | Checks that the binding still holds                                                   |
+| `createChild(ctx, { threadId, routing? })`           | A promise of `{ binding, adopt() }`; prepares a child identity                        |
+| `bind(ctx, binding, options?)`                       | Adopts an explicit family binding before child work; returns its identity             |
+| `execute(ctx, request, signal?)`                     | Executes an admitted request at the local session owner                               |
+| `registerRouter(router)`                             | Installs one router and returns its unregister function                               |
+| `inspectAttachment(ctx, standalone?)`                | Optional inspection/authentication for an existing idle owner                         |
+| `retainAttachmentIdentity(ctx)`                      | Optional pinning of that owner's native identity                                      |
+| `exportAttachmentNotes(ctx)`                         | Optional plaintext snapshot                                                           |
+| `validateAttachmentNotes(snapshot, identity)`        | Optional validation against the intended owner                                        |
+| `parseAttachmentNotes(entries, identity)`            | Optional conversion of verified saved-owner entries to a snapshot                     |
+| `readAttachmentNotes(snapshot, params, annotation?)` | Optional read from a validated snapshot                                               |
+| `registerSavedSessionLoader(loader)`                 | Optional reader for saved sessions on other machines; returns its unregister function |
 
 The optional attachment methods vary with the installed provider. Check their presence before offering the capability. They support a host's alias/attachment workflow without pretending an existing session is a fresh child.
 
@@ -439,17 +439,17 @@ This fragment assumes a tool name that is a JavaScript identifier. Use PCC's nam
 
 `adaptToolForCodeMode(tool, options)` accepts:
 
-| Option | Effect |
-|---|---|
-| `usage` | Concise callable contract, required unless `discovery: "empty"` supplies the default empty discovery call |
-| `discovery: "empty"` | List the tool's capability without a call signature; an empty call must return usage without performing an operation |
-| `blocking` | Boolean or input predicate for a call that must hold the turn |
-| `deferLoading` | Keep startup small and expose the contract through discovery |
-| `kind` | `function` or `freeform` |
-| `prepareInput(input)` | Required for freeform input; maps it to normal parameters |
-| `promptMetadata` | Translate Pi snippets and guidelines by default; only guidelines accompany the callable contract in the standing nested-tool guidance |
-| `toolName` | Explicit Code Mode tool identity/namespace |
-| `resultValue(result)` | Custom JavaScript result projection |
+| Option                | Effect                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `usage`               | Concise callable contract, required unless `discovery: "empty"` supplies the default empty discovery call                             |
+| `discovery: "empty"`  | List the tool's capability without a call signature; an empty call must return usage without performing an operation                  |
+| `blocking`            | Boolean or input predicate for a call that must hold the turn                                                                         |
+| `deferLoading`        | Keep startup small and expose the contract through discovery                                                                          |
+| `kind`                | `function` or `freeform`                                                                                                              |
+| `prepareInput(input)` | Required for freeform input; maps it to normal parameters                                                                             |
+| `promptMetadata`      | Translate Pi snippets and guidelines by default; only guidelines accompany the callable contract in the standing nested-tool guidance |
+| `toolName`            | Explicit Code Mode tool identity/namespace                                                                                            |
+| `resultValue(result)` | Custom JavaScript result projection                                                                                                   |
 
 For an empty-call discovery tool, use `adaptToolForCodeMode(tool, { discovery: "empty", deferLoading: true })`. Omitting `usage` generates its no-argument discovery call, and structured callers pass `{}`. This is an explicit contract, not inferred behaviour: the tool must accept empty input and return usage instead of executing its task. The option does not implement discovery for you. Ordinary operation tools retain their explicit `usage` signatures.
 
@@ -492,15 +492,15 @@ For briefings alone, import `registerCodexContextBriefing` and `hasCodexContextB
 
 `@howaboua/pi-codex-conversion/developer-messages` exports the same briefing helpers alongside its delivery functions:
 
-| Function | Contract |
-|---|---|
-| `sendCodexDeveloperMessage(pi, content, options?)` | Accepts persistent developer content for delivery or throws |
-| `trySendCodexDeveloperMessage(pi, content, options?)` | Returns `true` when accepted, or `false` only when delivery capability is unavailable. Delivery failures throw |
-| `trySendCodexDeveloperCustomMessage(pi, message, options?)` | Same distinction while preserving the caller's custom renderer/details |
-| `registerCodexDeveloperMessageBroker(pi, isActive)` | Registers a delivery host when neither Codex extension is installed, or an admission policy when one is. Returns a disposer |
-| `withCodexDeveloperMessageDetails(message)` | Return a copy with PCC developer-message metadata. Requires object-valued `details`. Does not send or start a turn |
-| `registerCodexContextBriefing(pi, handler)` | Registers an admission-time briefing callback; returns an unsubscribe function |
-| `hasCodexContextBriefingHost(pi)` | Checks whether briefing projection is available |
+| Function                                                    | Contract                                                                                                                    |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `sendCodexDeveloperMessage(pi, content, options?)`          | Accepts persistent developer content for delivery or throws                                                                 |
+| `trySendCodexDeveloperMessage(pi, content, options?)`       | Returns `true` when accepted, or `false` only when delivery capability is unavailable. Delivery failures throw              |
+| `trySendCodexDeveloperCustomMessage(pi, message, options?)` | Same distinction while preserving the caller's custom renderer/details                                                      |
+| `registerCodexDeveloperMessageBroker(pi, isActive)`         | Registers a delivery host when neither Codex extension is installed, or an admission policy when one is. Returns a disposer |
+| `withCodexDeveloperMessageDetails(message)`                 | Return a copy with PCC developer-message metadata. Requires object-valued `details`. Does not send or start a turn          |
+| `registerCodexContextBriefing(pi, handler)`                 | Registers an admission-time briefing callback; returns an unsubscribe function                                              |
+| `hasCodexContextBriefingHost(pi)`                           | Checks whether briefing projection is available                                                                             |
 
 Message options are optional `deliverAs: "steer" | "followUp" | "nextTurn"` and `triggerTurn`. `nextTurn` queues context without starting a turn, even if `triggerTurn` is true. An accepted message may still be waiting for preparation. Acceptance does not acknowledge task execution, and a preparation failure can leave the message pending rather than unsent.
 
@@ -518,12 +518,12 @@ The public [`WorkerService`](../pi/extensions/shepherdr/worker-api.ts) contract 
 
 The service exposes `protocol`, a provider `id` and these methods:
 
-| Method | Contract |
-|---|---|
-| `isWorker(ctx)` | Generic worker role, including saved worker sessions |
-| `start(ctx, input)` | `Promise<WorkerStatus>` confirming admission, never task completion |
-| `inspect(ctx, scope, workerId)` | `Promise<WorkerStatus>` reporting the owned worker's current state |
-| `subscribe(listener)` | Subscribe to worker-state changes and return an unsubscribe function |
+| Method                          | Contract                                                             |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `isWorker(ctx)`                 | Generic worker role, including saved worker sessions                 |
+| `start(ctx, input)`             | `Promise<WorkerStatus>` confirming admission, never task completion  |
+| `inspect(ctx, scope, workerId)` | `Promise<WorkerStatus>` reporting the owned worker's current state   |
+| `subscribe(listener)`           | Subscribe to worker-state changes and return an unsubscribe function |
 
 `WorkerStart` requires nonempty `scope`, `key`, `requestId`, `title`, `prompt` and absolute `cwd`. It accepts an optional receipt `workerId` and `lifetime: "parent" | "detached"`, defaulting to `parent`. Each caller chooses a stable scope and worker key. Existing workers retain their lifetime and working directory. Repeating the latest acknowledged request ID inspects that request without resending it. `WorkerStatus` contains an opaque `workerId` and `state: "working" | "idle" | "closed"`.
 
@@ -611,15 +611,15 @@ Results go only to the caller. The API does not add messages to Pi's conversatio
 
 The [root declaration](../pi/extensions/codex-conversion/types/index.d.ts) also exports:
 
-| Function | Purpose |
-|---|---|
-| `getCodexSkillPaths(cwd, home?)` | Resolve the adapter's skill paths |
-| `mergeAdapterTools(activeTools, adapterTools, adapterOwnedTools?)` | Compose active and adapter tool selections |
-| `restoreTools(previousTools, activeTools, adapterOwnedTools?)` | Restore tool selection around adapter ownership |
-| `stripAdapterTools(toolNames, adapterOwnedTools?)` | Remove adapter-owned selections |
-| `createApplyPatchTool(options?)` | Create a Pi patch-tool definition |
-| `isApplyPatchToolDetails(value)` | Recognise structured patch details |
-| `registerApplyPatchResultEvent(pi)` | Register patch result-state integration |
+| Function                                                           | Purpose                                         |
+| ------------------------------------------------------------------ | ----------------------------------------------- |
+| `getCodexSkillPaths(cwd, home?)`                                   | Resolve the adapter's skill paths               |
+| `mergeAdapterTools(activeTools, adapterTools, adapterOwnedTools?)` | Compose active and adapter tool selections      |
+| `restoreTools(previousTools, activeTools, adapterOwnedTools?)`     | Restore tool selection around adapter ownership |
+| `stripAdapterTools(toolNames, adapterOwnedTools?)`                 | Remove adapter-owned selections                 |
+| `createApplyPatchTool(options?)`                                   | Create a Pi patch-tool definition               |
+| `isApplyPatchToolDetails(value)`                                   | Recognise structured patch details              |
+| `registerApplyPatchResultEvent(pi)`                                | Register patch result-state integration         |
 
 `ApplyPatchToolOptions` includes `promptSnippet`, `showDiffWhenCollapsed`, `renderCall` and `renderResult`. Associated result/render types are exported from the root. Prefer the display API when you only need presentation changes. Do not register a second `apply_patch` tool over an existing owner.
 
@@ -627,17 +627,44 @@ The [root declaration](../pi/extensions/codex-conversion/types/index.d.ts) also 
 
 Roam plugins find each other through registries: one plugin declares a named list, others contribute to it. Nothing breaks when the other plugin isn't installed. Read Pi Roam's own plugin guide first. This covers what ours add.
 
-| Registry | Contribute it to | Where |
-|---|---|---|
-| `VoiceTools` | Give the voice assistant functions of its own | `@howaboua/pi-roam-live-voice/contract` |
-| `VoicePersonas` | Say who answers calls in a chat | `@howaboua/pi-roam-live-voice/contract` |
-| `VoiceRing` | Read it on the page to open a chat and call it | [`ring.ts`](../roam/plugins/live-voice/ui/ring.ts) |
-| `VoicePrompts` | Hear when Ask is waiting for someone | `@howaboua/pi-roam-ask/contract` |
-| `PccToolPresentation` | Rename or hide your tool in PCC's cells | [`tool-presentation.ts`](../roam/plugins/codex-conversion/tool-presentation.ts) |
-| `PccShellChecks` | Check shell commands an agent runs from cells | [`shell-check.ts`](../roam/plugins/codex-conversion/shell-check.ts) |
-| `Recordings` | Let GPT-6.3 Astra hear recordings your plugin keeps | [`recordings.ts`](../roam/plugins/codex-provider/responses/recordings.ts) |
+| Registry              | Contribute it to                                    | Where                                                                     |
+| --------------------- | --------------------------------------------------- | ------------------------------------------------------------------------- |
+| `ContextMenuActions`  | Offer actions on right-click in Roam                | `@howaboua/pi-roam-ui-tweaks/contract`                                    |
+| `VoiceTools`          | Give the voice assistant functions of its own       | `@howaboua/pi-roam-live-voice/contract`                                   |
+| `VoicePersonas`       | Say who answers calls in a chat                     | `@howaboua/pi-roam-live-voice/contract`                                   |
+| `VoiceRing`           | Read it on the page to open a chat and call it      | [`ring.ts`](../roam/plugins/live-voice/ui/ring.ts)                        |
+| `VoicePrompts`        | Hear when Ask is waiting for someone                | `@howaboua/pi-roam-ask/contract`                                          |
+| `PccToolPresentation` | Rename or hide your tool in PCC's cells             | `@howaboua/pi-roam-codex-conversion/contract`                             |
+| `PccShellChecks`      | Check shell commands an agent runs from cells       | `@howaboua/pi-roam-codex-conversion/contract`                             |
+| `Recordings`          | Let GPT-6.3 Astra hear recordings your plugin keeps | [`recordings.ts`](../roam/plugins/codex-provider/responses/recordings.ts) |
 
-`VoiceRing` and the last three have no npm export. Declare the same registry in your plugin: same plugin id, name and version. Contribute from the session worker, and don't list our plugin under `requires`.
+`VoiceRing` and `Recordings` have no npm export. Declare those registries with the same plugin id, name and version. For optional integrations, leave the other plugin out of `requires`.
+
+### Right-click actions
+
+Contribute an array of [`ContextMenuAction`](../roam/plugins/ui-tweaks/contract.ts) items to `ContextMenuActions` from your web facet. Leave UI Tweaks out of `requires`. Give each item a plugin-scoped `id`, a translated `title` and an `order` (lower first, then by ID). The `icon` is optional.
+
+`appliesTo(target)` checks the clicked element synchronously. Use `target.closest(...)` to recognise your own content. A pick calls `run(target)` with the same element and handles its result like a Roam command. Check permissions and current state when the action runs. Roam's menus take priority. Text selections, code blocks in chats and links have their own menus. Those menus, editors and media skip plugin actions. Shift + right-click leaves the browser menu available.
+
+### Persistent
+
+Both `@howaboua/pi-roam-codex-conversion/contract` and `@howaboua/pi-roam-codex-provider/contract` export their own `PersistentMode`. Hold it on the session worker as the caller, with `{ session, conversation }`. Follow `status` with Read. Use the one offering `on` or `off`: PCC when it owns Persistent, otherwise the Codex provider on a supported model.
+
+`hidden` is no offer, including while loading. `paused` is a saved selection that isn't active. With Send, `select({ enabled }, ctx)` can turn a paused selection off. It returns `false` for a busy or no longer current main, or when enabling isn't offered. The choice follows the session's main conversation. It doesn't set the thinking level.
+
+### Codex Fast mode
+
+`@howaboua/pi-roam-codex-provider/contract` exports `FastModeKind`. Read `rules` from the nearest visible Thing. For a session-only change, use the Thing **in that session**. If it has none, make one with `{ rules }` copied from the inherited Thing, as **Override here** does. Editing the inherited Thing would change it for other sessions too.
+
+```ts
+const policy = await ctx.get(FastModeKind.contract, { workspace: session, thing });
+const edit = withTicks(policy, "edit");
+if (edit) await edit.setFast({ provider, family: "astra", tier: "priority" }, ctx);
+```
+
+Call as the person editing the policy. Each rule needs Edit on the matching Howaboua Codex subscription (`provider` is its Thing ID). `setFast` changes one family, or every family with `all`, and returns the saved rules. Use `off`, `priority` or `ultrafast`. Send `null` to remove a rule, even for an account that’s gone. Missing rules follow the account, not a second policy. GPT-6.3 Astra uses Priority for Ultrafast.
+
+The session worker needs Use on both Things. Each generation reads the current choice before preparing its request. A change can affect the next request in the same turn, never one already sent. API and custom routes, cache refreshes and compaction keep their existing settings.
 
 ### Voice tools
 
@@ -670,6 +697,8 @@ Contribute a `VoicePromptListener` to `VoicePrompts`. It gets `{ id, active, pro
 Register your tool with Roam as usual. PCC picks it up by itself. To change how it appears:
 
 ```ts
+import { PccToolPresentation } from "@howaboua/pi-roam-codex-conversion/contract";
+
 contribute(host, catalogPlugin.id("pcc-tools"), (part) => {
 	part.contribute(PccToolPresentation, {
 		[SEARCH_TOOL]: { alias: "search_catalog", exposure: "direct" },
@@ -682,9 +711,9 @@ contribute(host, catalogPlugin.id("pcc-tools"), (part) => {
 
 This can't add a tool or switch one on that the session doesn't have.
 
-Plugins in this repository add `pcc-tools` to their `sync:shared` script to get the registry.
-
 ### Shell checks
+
+Import `PccShellChecks` from `@howaboua/pi-roam-codex-conversion/contract` and contribute from the session worker.
 
 Roam's tool hooks don't see commands that run inside a cell. A `ShellCheck` names a tool of yours that PCC calls first, with the command as the agent wrote it. An error from it stops the command. [Guardian](../roam/plugins/guardian) works this way.
 
@@ -700,17 +729,17 @@ Roam itself holds model provider kinds, not only your worker. If you edit one in
 
 Use package versions to select a supported import surface and protocol versions to select a compatible event contract. A `protocol: 1` value is not a guarantee that every optional capability exists. Inspect the returned service and the capability you need.
 
-| Situation | Integration behavior |
-|---|---|
-| Optional owner is absent | Keep unrelated features available. Do not create a hidden replacement owner |
-| Another adapter or Notes owner answers | Treat it as an ownership conflict, not a load-order preference |
-| Child has already received a task | Reject fresh binding. Use an explicit existing-session attachment workflow if supported |
+| Situation                                | Integration behavior                                                                            |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Optional owner is absent                 | Keep unrelated features available. Do not create a hidden replacement owner                     |
+| Another adapter or Notes owner answers   | Treat it as an ownership conflict, not a load-order preference                                  |
+| Child has already received a task        | Reject fresh binding. Use an explicit existing-session attachment workflow if supported         |
 | Fresh child contains startup UI metadata | Let the owning freshness check classify it. Do not infer a conversation from every custom entry |
-| Route or owner is missing | Return an explicit unavailable result. Do not guess another session or archive |
-| Write response is lost | Preserve invocation identity and inspect state before retrying a mutation |
-| Account/backend does not match | Keep the access failure visible. Do not send protected data through another provider |
-| A hook observes an error | Preserve the original error and any partial-side-effect information |
-| Session is reloaded or shut down | Dispose owned registrations, routes and listeners according to their contracts |
+| Route or owner is missing                | Return an explicit unavailable result. Do not guess another session or archive                  |
+| Write response is lost                   | Preserve invocation identity and inspect state before retrying a mutation                       |
+| Account/backend does not match           | Keep the access failure visible. Do not send protected data through another provider            |
+| A hook observes an error                 | Preserve the original error and any partial-side-effect information                             |
+| Session is reloaded or shut down         | Dispose owned registrations, routes and listeners according to their contracts                  |
 
 Persist only the owning subsystem's documented data. Process-local callback objects are not JSONL records. Another session's path is not permission to edit its file.
 

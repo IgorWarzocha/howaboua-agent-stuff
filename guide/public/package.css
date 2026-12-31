@@ -1,0 +1,118 @@
+.package-meta,
+.package-related,
+.package-tabs {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+.package-meta {
+	color: var(--muted);
+	margin-bottom: 0.75rem;
+	gap: 0.45rem;
+}
+.package-meta a,
+.package-related a {
+	color: var(--blue);
+	text-decoration: none;
+}
+.package-meta a:hover,
+.package-related a:hover {
+	color: var(--peach);
+}
+.package-meta .source {
+	display: grid;
+	place-items: center;
+	width: 2rem;
+	height: 2rem;
+	margin-left: auto;
+}
+.package-related:not(:empty) {
+	margin-top: 1rem;
+	column-gap: 1.5rem;
+}
+.package-tabs {
+	margin: 1.6rem 0;
+	border-bottom: 1px solid var(--rule);
+	gap: clamp(0.8rem, 3vw, 2rem);
+}
+.package-tabs a {
+	display: block;
+	padding: 0.8rem 0;
+	font-weight: bold;
+	text-decoration: none;
+}
+.package-tabs a[aria-current] {
+	color: var(--lime);
+	box-shadow: inset 0 -3px;
+}
+.install {
+	border-bottom: 1px solid var(--rule);
+	padding-bottom: 0.5rem;
+	margin-bottom: 1.5rem;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+.install h2 {
+	font-size: 1.4rem;
+}
+.install p {
+	margin: 0.65rem 0;
+	text-wrap: pretty;
+}
+.package .prose > h2:first-child,
+.package .prose > p:first-child {
+	margin-top: 0;
+}
+.package .prose img {
+	max-width: 100%;
+	height: auto;
+}
+.package .table-wrapper {
+	overflow: auto;
+	margin-block: 1.25rem;
+}
+.package table {
+	border-collapse: collapse;
+	font-size: 1rem;
+	line-height: 1.45;
+	overflow-wrap: normal;
+}
+.package th,
+.package td {
+	text-align: left;
+	vertical-align: top;
+	border-bottom: 1px solid var(--rule);
+	padding: 0.75rem;
+}
+.package th {
+	color: var(--ink);
+	background: var(--deep);
+}
+.release {
+	border-top: 1px solid var(--rule);
+}
+.release summary {
+	color: var(--blue);
+	font: 700 1.25rem var(--display);
+	padding-block: 1rem;
+}
+.release summary:hover {
+	color: var(--peach);
+}
+.package .prose hr {
+	margin-block: 2rem;
+	border: 0;
+	border-top: 1px solid var(--rule);
+}
+.reference-title {
+	font-size: 1.75rem;
+	overflow-wrap: anywhere;
+}
+@media (max-width: 24rem) {
+	.package-tabs {
+		font-size: clamp(0.875rem, 4.3vw, 1rem);
+		gap: 0.6rem;
+		justify-content: space-between;
+	}
+}

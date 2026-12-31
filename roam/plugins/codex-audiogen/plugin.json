@@ -5,5 +5,5 @@
 	"title": "Codex Audiogen",
 	"description": "Generate, extend, and audition stereo audio via Codex Sound.",
 	"icon": "auto_awesome",
-	"requires": ["pi.harness", "pi.sessions", "pi.providers"]
+	"requires": ["pi.harness", "pi.sessions", "pi.providers", "pi.transcript"]
 }

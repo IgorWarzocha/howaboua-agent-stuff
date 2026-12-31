@@ -1,5 +1,5 @@
-export const VM_STORE_VALUE_MAX = 256 * 1024;
 export const VM_STORE_TOTAL_MAX = 1024 * 1024;
+export const STORE_FULL = `Store limit: ${VM_STORE_TOTAL_MAX} UTF-16 units across keys and JSON. Filter before saving or delete keys with store(key, undefined).`;
 
 /** Host-owned JSON, separate from guest bindings and retained across in-session restarts. */
 export class BoundedJsonStore {
@@ -23,15 +23,13 @@ export class BoundedJsonStore {
 	}
 
 	set(key: string, json?: string): void {
-		if (json !== undefined && json.length > VM_STORE_VALUE_MAX)
-			throw new Error("Stored value is too large; store less data");
 		const previous = this.values.get(key);
 		const previousSize =
 			previous === undefined ? 0 : key.length + previous.length;
 		const nextSize = json === undefined ? 0 : key.length + json.length;
 		const nextTotal = this.totalLength - previousSize + nextSize;
-		if (nextTotal > VM_STORE_TOTAL_MAX)
-			throw new Error("Store is full; delete keys with store(key, undefined)");
+		if (nextTotal > VM_STORE_TOTAL_MAX && nextTotal > this.totalLength)
+			throw new Error(STORE_FULL);
 		this.totalLength = nextTotal;
 		if (json === undefined) this.values.delete(key);
 		else this.values.set(key, json);

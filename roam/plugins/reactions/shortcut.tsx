@@ -37,9 +37,11 @@ export function shortcutLabel(value: string) {
 }
 
 export function Shortcut({
+	label,
 	value,
 	change,
 }: {
+	label?: string;
 	value: string | undefined;
 	change: (next: string | undefined) => void;
 }) {
@@ -50,7 +52,7 @@ export function Shortcut({
 	return (
 		<>
 			<ValueRow
-				label={t("shortcut")}
+				label={label ?? t("shortcut")}
 				description={error}
 				control={
 					<Button

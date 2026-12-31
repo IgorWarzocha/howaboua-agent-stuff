@@ -1,6 +1,6 @@
 # Deferred release notes
 
-Keep changesets here when a package change can wait for its next release. These notes do not trigger publication on their own. Use the normal Changesets format with one package per file and the BREAKING, FEATURES and FIXES labels.
+Keep changesets here when a package change can wait for its next release. These notes do not trigger publication on their own. Use the normal Changesets format with one package per file and the BREAKING, FEATURES, CHANGES and FIXES labels.
 
 `bun changeset -- --pending --fix "summary"` creates pending patch notes for changed packages. `bun changeset -- --fix "summary"` creates active patch notes. Both skip packages already covered by notes added or updated in the current diff against `origin/main`, or `CHANGED_BASE` when set.
 

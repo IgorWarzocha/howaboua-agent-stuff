@@ -1,5 +1,5 @@
 import { DEFAULT_CDP_URL } from "../contract.ts";
-import { ArdiaCommandMissingError } from "../shared/ardia/find.ts";
+import { ArdiaCommandMissingError, findArdia } from "../shared/ardia/find.ts";
 import { UserArdia } from "./ardia.ts";
 import { type BrowserControl, portControl } from "./control.ts";
 import type { BrowserMachine } from "./machine.ts";
@@ -173,5 +173,112 @@ export function ownBrowser(machine: BrowserMachine, command: string): Browser {
 			known = undefined;
 			await locate("start", signal);
 		},
+	};
+}
+
+const PROBE_OWN = String.raw`
+import {access,constants,readFile} from "node:fs/promises";
+import {homedir} from "node:os";
+import {delimiter,join} from "node:path";
+const [preferred]=process.argv.slice(1);
+const home=homedir(),{platform,env}=process;
+const data=platform==="darwin"?join(home,"Library","Application Support"):platform==="win32"?env.LOCALAPPDATA||join(home,"AppData","Local"):env.XDG_DATA_HOME||join(home,".local","share");
+const dir=join(data,"howaboua-browser","agent");
+async function live(){
+ try{
+  const port=(await readFile(join(dir,"DevToolsActivePort"),"utf8")).split("\n")[0];
+  const reply=await fetch("http://127.0.0.1:"+port+"/json/version",{signal:AbortSignal.timeout(1500)});
+  if(reply.ok)return true;
+ }catch{}
+ return false;
+}
+async function hasBinary(){
+ const apps=platform==="darwin"
+  ?["Google Chrome","Chromium","Brave Browser","Microsoft Edge"].map(n=>"/Applications/"+n+".app/Contents/MacOS/"+n)
+  :platform==="win32"
+   ?[env.PROGRAMFILES,env["PROGRAMFILES(X86)"],env.LOCALAPPDATA].filter(Boolean).flatMap(r=>[join(r,"Google","Chrome","Application","chrome.exe"),join(r,"Microsoft","Edge","Application","msedge.exe")])
+   :[];
+ const names=["chromium","chromium-browser","google-chrome-stable","google-chrome","brave","brave-browser","microsoft-edge-stable"];
+ if(preferred)names.push(preferred);
+ for(const name of names)for(const folder of(env.PATH||"").split(delimiter))apps.push(name.includes("/")?name:join(folder,name));
+ for(const app of apps)try{await access(app,constants.X_OK);return true}catch{}
+ return false;
+}
+const running=await live();
+const available=running||await hasBinary();
+process.stdout.write(JSON.stringify({running,available}));
+`;
+
+const PROBE_TIMEOUT_MS = 3_000;
+
+/** Passive readiness check for the agent browser; never spawns Chromium. */
+export async function probeOwnBrowser(
+	machine: BrowserMachine,
+	command: string,
+	signal?: AbortSignal,
+): Promise<{ running: boolean; available: boolean }> {
+	const probeSignal = signal
+		? AbortSignal.any([signal, AbortSignal.timeout(PROBE_TIMEOUT_MS)])
+		: AbortSignal.timeout(PROBE_TIMEOUT_MS);
+	try {
+		const { code, output } = await machine.run(
+			PROBE_OWN,
+			[command],
+			probeSignal,
+		);
+		if (code !== 0) return { running: false, available: false };
+		const parsed = JSON.parse(output) as {
+			running?: unknown;
+			available?: unknown;
+		};
+		return {
+			running: Boolean(parsed.running),
+			available: Boolean(parsed.available),
+		};
+	} catch {
+		return { running: false, available: false };
+	}
+}
+
+/** Passive readiness check for the user's browser; never spawns Chromium or reads cookies. */
+export async function probeUserBrowser(
+	machine: BrowserMachine,
+	config: UserBrowserConfig,
+	signal?: AbortSignal,
+): Promise<{
+	ardiaDefault: boolean;
+	cdpReachable: boolean;
+	cdpUrl: string;
+	launchCommandSet: boolean;
+	profileDirectorySet: boolean;
+}> {
+	const probeSignal = signal
+		? AbortSignal.any([signal, AbortSignal.timeout(PROBE_TIMEOUT_MS)])
+		: AbortSignal.timeout(PROBE_TIMEOUT_MS);
+	const cdpReachable = await machine
+		.fetch(config.url + "/json/version", {
+			signal: probeSignal,
+			redirect: "error",
+		})
+		.then((res) => res.ok)
+		.catch(() => false);
+	let ardiaDefault = false;
+	if (config.url === DEFAULT_CDP_URL) {
+		try {
+			const found = await findArdia(
+				(argv, s) => machine.exec(argv, s ?? probeSignal),
+				probeSignal,
+			);
+			ardiaDefault = Boolean(found);
+		} catch {
+			ardiaDefault = false;
+		}
+	}
+	return {
+		ardiaDefault,
+		cdpReachable,
+		cdpUrl: config.url,
+		launchCommandSet: Boolean(config.command),
+		profileDirectorySet: Boolean(config.profileDirectory),
 	};
 }

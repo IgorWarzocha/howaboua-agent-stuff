@@ -1,4 +1,4 @@
-// Unified local media inspection (`view_media`) tool for howaboua.pcc.
+// Unified media inspection (`view_media`) tool for howaboua.pcc.
 // Uses WorkerRuntime.images and ffmpeg/ffprobe over ExecutionEnv.
 
 import { Buffer } from "node:buffer";
@@ -6,7 +6,8 @@ import {
 	describeImage,
 	isImageDescriptionModel,
 } from "../shared/image-description.ts";
-import { imageLimits } from "@earendil-works/pi-roam/v1/worker";
+import { readKnownImageThing } from "../shared/roam-media/images.ts";
+import { chord, imageLimits } from "@earendil-works/pi-roam/v1/worker";
 import {
 	agentTool,
 	arr,
@@ -31,21 +32,25 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { PccSettingsKind } from "../contract.ts";
 import { providerViewer } from "../catalog/translation.ts";
-import type { ToolPresentations } from "../tool-presentation.ts";
+import type { ToolPresentations } from "../shared/roam-pcc/tool-presentation.ts";
 import { convertHeicToPng } from "../shared/media/ffmpeg.ts";
 import {
 	isHeic,
 	mediaFileName,
 	mediaKind,
 	RESOLUTION_MAX_DIM,
-	VIEW_MEDIA_DESCRIPTION,
 } from "../shared/media/files.ts";
 import { inspectRecording } from "../shared/media/recording.ts";
 import { mediaEnvironment } from "./environment.ts";
-import { isModelInScope, type ModelScopeMode } from "../model-scope.ts";
+import {
+	isModelInScope,
+	modelOverrideKey,
+	type ModelScopeMode,
+} from "../model-scope.ts";
 
 const mediaParameters = obj({
-	path: str(),
+	path: opt(str()),
+	image: opt(described(str(), "Image Thing ID instead of path")),
 	resolution: opt(
 		described(
 			oneOf("low", "medium", "high", "original"),
@@ -58,8 +63,20 @@ const mediaParameters = obj({
 	modalities: opt(arr(oneOf("frames", "audio"))),
 });
 
-const OUT_OF_SCOPE_MEDIA_MESSAGE =
-	"You can’t use view_media on this model. The user can allow it under PCC model scope.";
+function localMedia(rawPath: string | undefined) {
+	const path = rawPath?.trim().replace(/^@/, "");
+	if (!path) throw new Error("view_media requires a non-empty path");
+	const name = mediaFileName(path);
+	const media = mediaKind(path);
+	if (!media) throw new Error("Unsupported media file " + name);
+	return { ...media, path, name };
+}
+
+function outOfScopeMediaMessage(modelKey: string | null): string {
+	return modelKey
+		? `You can’t use view_media on this model (${modelKey}). Request an override via pi__things__workspace__request({ kind: "howaboua.pcc.settings", prefill: { input: { modelOverrides: { ${JSON.stringify(modelKey)}: true } } } }) for human approval.`
+		: 'You can’t use view_media on this model. Request an override via pi__things__workspace__request({ kind: "howaboua.pcc.settings" }) for human approval.';
+}
 
 export interface MediaToolOptions {
 	readonly presentations: () => ToolPresentations;
@@ -102,18 +119,45 @@ function mediaResult(parts: readonly MediaPart[]) {
 export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 	return defineTool({
 		name: agentTool(PccSettingsKind.name, "view_media"),
-		description: VIEW_MEDIA_DESCRIPTION,
+		description:
+			"Inspect Image Things or local images, audio and videos. Video: get overview first, then narrow with start, end, fps and resolution",
 		parameters: mediaParameters,
 		replay: "unsafe",
 		structuredOutputSchema: unknown(),
-		subject: (_args, outcome) => {
-			const details = outcome?.details;
-			return details &&
-				typeof details === "object" &&
-				!Array.isArray(details) &&
-				"providerTool" in details
-				? details
-				: {};
+		subject: (args, outcome) => {
+			if (!outcome) return {};
+			const details = outcome.details;
+			const metadata =
+				details && typeof details === "object" && !Array.isArray(details)
+					? details
+					: undefined;
+			const provider =
+				metadata && "providerTool" in metadata ? metadata : undefined;
+			const parts = outcome.structuredOutput;
+			if (
+				!provider &&
+				!(metadata && "destination" in metadata) &&
+				!(
+					Array.isArray(parts) &&
+					parts.some(
+						(part) =>
+							part &&
+							typeof part === "object" &&
+							"type" in part &&
+							(part["type"] === "image" || part["type"] === "audio"),
+					)
+				)
+			)
+				return {};
+			if (args.path === undefined) return provider ?? {};
+			const path = provider ? args.path : args.path.trim().replace(/^@/, "");
+			// Durable drops oversized subjects wholesale. Keep provider references intact.
+			const subject = { ...provider, path };
+			return path &&
+				path.length <= 1024 &&
+				JSON.stringify(subject).length <= 1024
+				? subject
+				: (provider ?? {});
 		},
 
 		async execute(args, api, context: Context) {
@@ -142,21 +186,21 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 					config.modelOverrides,
 				)
 			) {
-				throw new Error(OUT_OF_SCOPE_MEDIA_MESSAGE);
+				throw new Error(
+					outOfScopeMediaMessage(
+						modelOverrideKey(agent.model, options.getProviderType),
+					),
+				);
 			}
-			if (!api.env)
-				throw new Error("view_media requires an execution environment");
+			if ((args.image === undefined) === (args.path === undefined))
+				throw new Error("Provide either path or image (Image Thing ID)");
 			const viewer = providerViewer(agent, options.presentations());
 			if (viewer) {
-				if (Object.keys(args).some((key) => key !== "path"))
+				if (Object.keys(args).some((key) => key !== "path" && key !== "image"))
 					throw new Error(
-						"This model accepts only path. Trim or resize the media first.",
+						"This model accepts only path or image. Trim or resize the media first.",
 					);
-				const result = await api.executeTool(
-					viewer.name,
-					{ path: args.path },
-					context,
-				);
+				const result = await api.executeTool(viewer.name, args, context);
 				if (result.isError || typeof result.structuredOutput !== "string")
 					throw new Error(
 						result.diagnostics.map((d) => d.message).join("\n") ||
@@ -169,19 +213,19 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 				};
 			}
 
-			const cleanPath = args.path.trim().replace(/^@/, "");
-			if (!cleanPath) throw new Error("view_media requires a non-empty path");
-			const name = mediaFileName(cleanPath);
-			const media = mediaKind(cleanPath);
-			if (!media) throw new Error("Unsupported media file " + name);
-			const machine = mediaEnvironment(api.env, context);
+			const media =
+				args.image !== undefined
+					? { kind: "thing" as const, id: args.image }
+					: localMedia(args.path);
 			const destination = config.imageDescriptionModel;
 			const slash = destination.indexOf("/");
 			const needsDescription =
-				media.kind === "image" && model && !model.input.includes("image");
+				(media.kind === "thing" || media.kind === "image") &&
+				model &&
+				!model.input.includes("image");
 			if (needsDescription && !config.viewImageFallback)
 				throw new Error(
-					"You can’t view images. Tell the user to turn on Image description fallback in PCC settings or switch models.",
+					'You can’t view images on this model. Request an override via pi__things__workspace__request({ kind: "howaboua.pcc.settings", prefill: { input: { viewImageFallback: true } } }) for human approval, or switch to a vision-capable model.',
 				);
 			const vision =
 				needsDescription && slash > 0
@@ -192,7 +236,7 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 					: undefined;
 			if (needsDescription && !isImageDescriptionModel(vision))
 				throw new Error(
-					"You can’t view images. Tell the user to choose an Image description model that supports images in PCC settings.",
+					'You can’t view images because no vision-capable imageDescriptionModel is configured. Request an override via pi__things__workspace__request({ kind: "howaboua.pcc.settings", prefill: { input: { viewImageFallback: true } } }) so a person can pick a vision-capable imageDescriptionModel, or switch to a vision-capable model.',
 				);
 			const limits = imageLimits(vision ?? model);
 			const prepare = async (
@@ -216,18 +260,11 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 				return prepared;
 			};
 
-			const resolved = await api.env.absolutePath(cleanPath, context);
-			if (!resolved.ok) throw new Error(resolved.error.message);
-			const input = resolved.value;
-			const info = await api.env.fileInfo(input, context);
-			if (!info.ok) throw new Error(info.error.message);
-			if (media.kind === "image") {
-				let sourceBytes: Uint8Array;
-				let { mimeType } = media;
-				if (isHeic(mimeType)) {
-					sourceBytes = await convertHeicToPng(input, machine);
-					mimeType = "image/png";
-				} else sourceBytes = await machine.readFile(input);
+			const inspectImage = async (
+				name: string,
+				sourceBytes: Uint8Array,
+				mimeType: string,
+			) => {
 				const prepared = await prepare(
 					sourceBytes,
 					mimeType,
@@ -251,7 +288,7 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 					);
 					if ("error" in result)
 						return {
-							isError: true,
+							isError: true as const,
 							output: [{ type: "text" as const, text: result.error }],
 							usage: result.usage,
 						};
@@ -268,8 +305,40 @@ export function createViewMediaTool(options: MediaToolOptions): HarnessTool {
 					{ type: "text" as const, text: note },
 					{ type: "image" as const, data: finalData, mimeType: finalMime },
 				]);
-			}
+			};
 
+			if (media.kind === "thing") {
+				const { id } = media;
+				if (!id) throw new Error("Provide an Image Thing ID");
+				const image = await chord(
+					(ctx) => readKnownImageThing(id, ctx),
+					context,
+				);
+				if (!image) throw new Error("Image not found or unreadable: " + id);
+				return inspectImage(
+					image.name || id,
+					Buffer.from(image.data, "base64"),
+					image.format === "svg" ? "image/svg+xml" : "image/" + image.format,
+				);
+			}
+			if (!api.env)
+				throw new Error("view_media requires an execution environment");
+			const { name, path } = media;
+			const machine = mediaEnvironment(api.env, context);
+			const resolved = await api.env.absolutePath(path, context);
+			if (!resolved.ok) throw new Error(resolved.error.message);
+			const input = resolved.value;
+			const info = await api.env.fileInfo(input, context);
+			if (!info.ok) throw new Error(info.error.message);
+			if (media.kind === "image") {
+				let sourceBytes: Uint8Array;
+				let { mimeType } = media;
+				if (isHeic(mimeType)) {
+					sourceBytes = await convertHeicToPng(input, machine);
+					mimeType = "image/png";
+				} else sourceBytes = await machine.readFile(input);
+				return inspectImage(name, sourceBytes, mimeType);
+			}
 			return mediaResult(
 				await inspectRecording(
 					{

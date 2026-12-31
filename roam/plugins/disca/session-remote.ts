@@ -1,7 +1,17 @@
-import { forbidden, untilAborted } from "@earendil-works/pi-roam/v1";
-import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
+import {
+	type Context,
+	forbidden,
+	untilAborted,
+} from "@earendil-works/pi-roam/v1";
+import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import {
+	type Conversation,
+	admitBySessionAccess,
+} from "@earendil-works/pi-roam/v1/worker";
 import { type ConnectionStatus, DiscaSession } from "./contract.ts";
 import type { DiscordLife } from "./discord-host.ts";
+import { discaPlugin } from "./plugin.ts";
+import { submitHome } from "./shared/roam-home/worker.ts";
 import type { LiveStatus } from "./live-status.ts";
 
 type Host = Parameters<
@@ -13,10 +23,11 @@ export function serveSession(
 	host: Host,
 	life: () => DiscordLife | undefined,
 	status: LiveStatus,
+	home: (context: Context) => Promise<Conversation | undefined>,
 ) {
 	host.serve(
 		DiscaSession,
-		(_params, _principal, _admitted, object) => {
+		(_params, principal, _admitted, object) => {
 			const shown = object.writable<ConnectionStatus | null>(status.current());
 			const live = object.derive([shown], ([value]) => value);
 			object.onLive(async (context) => {
@@ -35,6 +46,26 @@ export function serveSession(
 			});
 			return {
 				status: () => live,
+				feedWake: async ({ text, requestId }, context) => {
+					if (principal.kind !== "server")
+						throw forbidden("Only the server can deliver Feed wakes");
+					const conversation = await home(context);
+					if (!conversation)
+						throw new Error("The home conversation is not ready");
+					await submitHome(
+						conversation,
+						{
+							...inputDraft(
+								{ kind: "plugin", plugin: discaPlugin.name, name: "Feed" },
+								text,
+								[],
+							),
+							requestId,
+						},
+						context,
+					);
+					return null;
+				},
 				control: async (input) => {
 					const resident = life()?.resident;
 					if (!resident) throw forbidden("The agent is not on Discord");

@@ -77,26 +77,31 @@ export function createModelRoles(
 		const { allowed, blocked, guidance } = broker
 			? broker.partitionForContext(roles, ctx)
 			: { allowed: roles, blocked: [], guidance: [] };
-		const content = !roles.length
-			? `${heading}\nNo roles available. Call new_context without role.`
-			: blocked.length === 0
-				? [
-						heading,
-						'Roles set focus and clean cross-model handoffs, not permissions. No approval needed to switch or continue in-scope work. Substantial next phase fits another role better→SHOULD switch via new_context({role:"name"}) before starting; subagents MAY also switch roles in place on request. Small remainder/brief detour→MAY stay. MUST save decisions, evidence paths and next step before new_context({role:"name"}). Omit role→keep role.',
-						...allowed.map((role) => `- ${role.id}: ${role.description}`),
-					].join("\n")
-				: [
-						heading,
-						...guidance,
-						...(allowed.length
-							? [
-									"Compatible in-session roles (omit role to keep current session model):",
-									...allowed.map((role) => `- ${role.id}: ${role.description}`),
-								]
-							: [
-									"Call new_context without role to stay on this session model.",
-								]),
-					].join("\n");
+		const content =
+			lifecycle.newWindowRequests === "off"
+				? `${heading}\nRole switching is disabled.`
+				: !roles.length
+					? `${heading}\nNo roles available. Call new_context without role.`
+					: blocked.length === 0
+						? [
+								heading,
+								'Roles set focus and clean cross-model handoffs, not permissions. No approval needed to switch or continue in-scope work. Substantial next phase fits another role better→SHOULD switch via new_context({role:"name"}) before starting. Small remainder/brief detour→MAY stay. MUST save decisions, evidence paths and next step before new_context({role:"name"}). Omit role→keep role.',
+								...allowed.map((role) => `- ${role.id}: ${role.description}`),
+							].join("\n")
+						: [
+								heading,
+								...guidance,
+								...(allowed.length
+									? [
+											"Compatible in-session roles (omit role to keep current session model):",
+											...allowed.map(
+												(role) => `- ${role.id}: ${role.description}`,
+											),
+										]
+									: [
+											"Call new_context without role to stay on this session model.",
+										]),
+							].join("\n");
 		if (
 			startingWindow?.kind !== "window" &&
 			previous?.type === "custom_message" &&

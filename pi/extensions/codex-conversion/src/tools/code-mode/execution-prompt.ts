@@ -166,7 +166,7 @@ export function buildCodeModeToolsPrompt(
 	const emptyCalls = bundled.filter(hasEmptyCallDiscovery);
 	const sections = [
 		executionKind === "vm"
-			? "exec=one JS context per conversation; top-level declarations persist; no Node/imports/fetch/timers; cancel doesn't roll back; stall/forced stop/memory limit/termination clears bindings, keeps stored JSON"
+			? "exec=one JS context per conversation; top-level declarations persist; no Node/imports/eval/new Function/fetch/timers; cancel doesn't roll back; stall/forced stop/memory limit/termination clears bindings, keeps stored JSON"
 			: PSYCHOSCRIPT_ENVIRONMENT,
 		executionKind === "vm"
 			? "Top-level const/let/class cannot redeclare; wrap one-off cells in a block; top-level→cross-cell reuse only with specific, task-descriptive names"
@@ -181,11 +181,10 @@ export function buildCodeModeToolsPrompt(
 				"apply_patch",
 				"view_media",
 				"change_reasoning",
-				"get_context_remaining",
 			],
 		),
 		buildUsageSection(
-			"Empty-call discovery below. MUST NOT guess arg names or shapes (especially after compaction). Unknown args→call with {} first; known args→call directly",
+			"Empty-call discovery below. MUST NOT guess actions or arg names/shapes (especially after compaction). Unfamiliar→call with {} first; known signatures→call directly",
 			emptyCalls,
 		),
 		buildUsageSection(CUSTOM_TOOLS_HEADING, promotedCustom),

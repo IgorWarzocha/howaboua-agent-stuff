@@ -9,15 +9,15 @@ Pass these fields in `params`: `project_id` (or local manifest), `version_id`, a
 - `visibility: "private"` requires the signed-in user to be the sole explicitly allowed viewer with no groups allowed.
 - `visibility: "shared"` selects the general production route for confirmed non-owner-only access. This does not change the Site's audience. If access is unknown, read `site.get` before choosing.
 
-```js
-tools.sites({
-	resource: "deployment",
-	action: "deploy",
-	params: {
-		version_id: "<opaque-version-id>",
-		visibility: "private",
-	},
-});
+```json
+{
+	"resource": "deployment",
+	"action": "deploy",
+	"params": {
+		"version_id": "<opaque-version-id>",
+		"visibility": "private"
+	}
+}
 ```
 
 If private deployment is rejected because access is not owner-only, reread `site.get` and report the audience conflict. You MUST NOT change access or silently fall back to shared deployment.

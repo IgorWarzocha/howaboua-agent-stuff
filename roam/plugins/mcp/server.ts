@@ -16,7 +16,13 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { McpServerKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { mcpPlugin, type RoamContext } from "./plugin.ts";
-import { QuestionRequest, SignInRequest, SkillRequest } from "./requests.ts";
+import {
+	FileSignInRequest,
+	QuestionRequest,
+	SignInRequest,
+	SkillRequest,
+	ValuesRequest,
+} from "./requests.ts";
 import { serveAppFrames, signedFrame } from "./server/app-frames.ts";
 import { McpLink } from "./server/link-contract.ts";
 import { keepSubscribed } from "./server/keep-subscribed.ts";
@@ -39,7 +45,13 @@ import { McpStore, serveStore } from "./server/store.ts";
 import { MCP_FLOW } from "./sign-in-methods.ts";
 
 export default defineFacet((host, facet) => {
-	serveRequestTypes(facet, [QuestionRequest, SignInRequest, SkillRequest]);
+	serveRequestTypes(facet, [
+		QuestionRequest,
+		SignInRequest,
+		SkillRequest,
+		FileSignInRequest,
+		ValuesRequest,
+	]);
 	facet.contribute(ConfigFiles, [McpFile]);
 	serveStore(host);
 	serveMcpJsonValues(host);

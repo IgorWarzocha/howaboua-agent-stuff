@@ -24,14 +24,15 @@ export default defineFacet((host) => {
 	thingServer(host, SitesSettingsKind, {
 		values: [SettingsValue],
 		making: async (made, ctx) => {
+			const inherited = await inheritedSettings(
+				SitesSettingsKind,
+				made,
+				{ enabled: true },
+				ctx,
+			);
 			await SettingsValue.start(
 				made.thing,
-				await inheritedSettings(
-					SitesSettingsKind,
-					made,
-					{ enabled: true },
-					ctx,
-				),
+				{ enabled: made.input.enabled ?? inherited.enabled },
 				ctx,
 			);
 		},

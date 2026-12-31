@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-stuff",
   "version": "0.0.131",
-  "description": "all Howaboua Pi extensions and skills",
+  "description": "General-purpose Pi extensions and skills from Howaboua",
   "type": "module",
   "keywords": [
     "pi-package",

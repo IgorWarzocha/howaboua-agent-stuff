@@ -354,7 +354,7 @@ async function setupServer(
 			);
 			if (!models.length) {
 				console.log(
-					"No authenticated Pi models found. You can set this later with `agent-comms settings -` or the viewer.",
+					"No authenticated Pi models found. Set the summary model later with `agent-comms settings -`.",
 				);
 			} else {
 				const top = models.slice(0, 15);
@@ -459,9 +459,6 @@ async function setupServer(
 	}
 	console.log(
 		`  Web UI (Node 22+): ${localUrl}/${token ? `#view=${token}` : ""}`,
-	);
-	console.log(
-		"  Optional terminal viewer (`@howaboua/comms-viewer`) requires Bun >=1.4.0 or Node >=26.4.0.",
 	);
 	return saved;
 }
@@ -648,9 +645,7 @@ async function setupClient(
 
 	if (targets.has("pi")) await configurePiClient(rl, saved);
 
-	console.log(
-		"\nDone. Note: optional OpenTUI viewer (`@howaboua/comms-viewer`) needs Bun >=1.4.0 or Node >=26.4.0; the server Web UI works in any browser.",
-	);
+	console.log("\nDone.");
 }
 
 export async function runCommsSetup(): Promise<void> {

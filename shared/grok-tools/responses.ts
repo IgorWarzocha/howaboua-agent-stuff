@@ -4,7 +4,7 @@ const declarations = [
 ] as const;
 
 export const HOSTED_TOOLS_PROMPT =
-	"Grok web search, page browsing and image generation: call directly, not via exec or tools.*";
+	"Grok web search, page browsing and image generation: call directly, not through a code runner";
 
 export function isObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

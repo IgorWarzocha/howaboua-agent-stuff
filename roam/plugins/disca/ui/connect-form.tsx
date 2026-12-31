@@ -1,9 +1,10 @@
-import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import type { Static } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	InputRow,
 	type RequestFormProps,
+	RowHeading,
 	RowList,
 	RowNote,
 	useAction,
@@ -17,7 +18,9 @@ import {
 	DiscaKind,
 } from "../contract.ts";
 import { messages } from "../messages.ts";
+import { starterHardRules } from "../pages.ts";
 import { OwnBotForm } from "./own-bot-form.tsx";
+import type { Configure } from "./surroundings.ts";
 
 type Props = RequestFormProps<
 	Static<typeof ConnectRequest.input>,
@@ -43,15 +46,49 @@ export function ConnectForm({
 		DiscaKind,
 		input.workspace,
 		canAnswer || refreshing ? input.thing : undefined,
-		["saved"],
+		["saved", "hardRules"],
 	);
-	const [secret, setSecret] = useState("");
 	const configure = hold.kind === "ready" ? hold.held.can.configure : undefined;
-	const action = useAction(configure);
 	if (!(canAnswer || refreshing) || hold.kind === "loading") return null;
 	if (hold.kind !== "ready" || !configure)
 		return <Text>{t("requestDenied")}</Text>;
-	const { saved } = hold.held.data;
+	return (
+		<ConnectBody
+			input={input}
+			refreshing={refreshing}
+			pending={pending}
+			answer={answer}
+			decline={decline}
+			configure={configure}
+			saved={hold.held.data.saved}
+			existingHardRules={hold.held.data.hardRules}
+		/>
+	);
+}
+
+function ConnectBody({
+	input,
+	refreshing,
+	pending,
+	answer,
+	decline,
+	configure,
+	saved,
+	existingHardRules,
+}: Pick<Props, "input" | "refreshing" | "pending" | "answer" | "decline"> & {
+	readonly configure: Configure;
+	readonly saved: { readonly bot: boolean; readonly bridge: boolean };
+	readonly existingHardRules: string;
+}) {
+	const { t } = useMessages(messages);
+	const [secret, setSecret] = useState("");
+	// When migrating via envFile, leave Hard Rules empty so disk import can read DISCA-RULES.md.
+	const [hardRules, setHardRules] = useState(
+		() =>
+			existingHardRules ||
+			(input.envFile ? "" : starterHardRules(input.settings.name)),
+	);
+	const action = useAction(configure);
 	const busy = pending || action.pending;
 	const connect = (settings: AgentSettings) =>
 		void action.run(async (ctx) => {
@@ -69,6 +106,8 @@ export function ConnectForm({
 				await configure.importEnv({ path: input.envFile }, ctx);
 			if (secret.trim())
 				await configure.setSecret({ name: "bridge", value: secret }, ctx);
+			if (hardRules.trim() && !configure.hardRules.value.trim())
+				await configure.setHardRules({ rules: hardRules }, ctx);
 			await configure.moveIn({ session: input.session }, ctx);
 			const now = configure.settings.value;
 			if (now)
@@ -88,6 +127,18 @@ export function ConnectForm({
 	return (
 		<div hidden={refreshing} inert={refreshing || busy}>
 			<Stack align="stretch" gap="medium">
+				{!existingHardRules.trim() && !envFile ? (
+					<Stack align="stretch" gap="xxSmall">
+						<RowHeading>{t("hardRules")}</RowHeading>
+						<TextArea
+							aria-label={t("hardRules")}
+							rows={6}
+							onChange={(event) => setHardRules(event.currentTarget.value)}
+							value={hardRules}
+						/>
+						<RowNote>{t("hardRulesNote")}</RowNote>
+					</Stack>
+				) : null}
 				{!envFile && discord.connection === "own" ? (
 					<OwnBotForm
 						settings={settings}

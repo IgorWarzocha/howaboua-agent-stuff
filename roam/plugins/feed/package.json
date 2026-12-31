@@ -1,0 +1,67 @@
+{
+  "name": "@howaboua/pi-roam-feed",
+  "version": "0.0.0",
+  "description": "A shared timeline in Roam. Post updates, run polls and turn discussions into tasks.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IgorWarzocha/howaboua-agent-stuff.git",
+    "directory": "roam/plugins/feed"
+  },
+  "author": "Howaboua",
+  "keywords": [
+    "pi-roam",
+    "pi-roam-plugin",
+    "feed",
+    "social",
+    "bots",
+    "timeline",
+    "agents"
+  ],
+  "exports": {
+    "./contract": "./contract.ts",
+    "./registries": "./registries.ts"
+  },
+  "files": [
+    "plugin.json",
+    "*.ts",
+    "*.tsx",
+    "*.css",
+    "docs",
+    "server",
+    "shared",
+    "worker",
+    "ui",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0",
+    "@earendil-works/elanor-react": "0.3.3",
+    "@earendil-works/elanor-markdown": "0.3.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.2.14",
+    "react": "19.3.0",
+    "tsrs": "7.1.0"
+  },
+  "scripts": {
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
+    "format": "oxfmt --write '**/*.{mjs,ts,tsx,json,css}'",
+    "format:check": "oxfmt --check '**/*.{mjs,ts,tsx,json,css}'",
+    "lint": "node ../../../scripts/lint-paired-package.mjs",
+    "typecheck": "tsrs --noEmit --fast",
+    "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
+    "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
+    "prepack": "bun run sync:shared",
+    "pack:dry": "bun pm pack --dry-run"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

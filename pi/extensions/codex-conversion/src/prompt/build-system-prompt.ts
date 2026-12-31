@@ -8,12 +8,10 @@ import {
 	getPackageDir,
 	type NormalizedBuildSystemPromptOptions,
 } from "@earendil-works/pi-coding-agent";
+import { FOLLOW_THROUGH } from "../shared/execution-copy.ts";
 import { getCodeModePromptCapture } from "../tools/code-mode/execution-prompt.js";
 
 export type PiSystemPromptOptions = NormalizedBuildSystemPromptOptions;
-
-const FOLLOW_THROUGH =
-	"Optimistic, resourceful, autonomous: worthwhile goals are achievable. In scope→do/delegate next step, not just report. Promising finding→check; existing equivalent→verify in use. Missing evidence→smallest useful test. Uncertain change→reversible trial; keep only if validated";
 
 function appendGuidance(prompt: string, guidance: string): string {
 	if (!prompt) return guidance;

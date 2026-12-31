@@ -1,9 +1,22 @@
 import { createHash } from "node:crypto";
+import { CODEX_CLIENT_VERSION } from "./codex-auth/version.ts";
 type DiscoveryOptions = {
 	fetch?: typeof fetch | undefined;
 	signal?: AbortSignal | undefined;
 };
-type Catalog = Map<string, string[]>;
+export type CatalogHints = {
+	current?: () => boolean;
+	observe?: (
+		catalogTag: string | undefined,
+		modelTag: string | undefined,
+	) => void;
+};
+type CatalogRow = {
+	etag: string | undefined;
+	programs: string[];
+	inferStandard: boolean;
+};
+type Catalog = { etag: string | null; rows: Map<string, CatalogRow> };
 type CachedCatalog = { expires: number; catalog: Catalog | undefined };
 type InFlightCatalog = {
 	fetchFn: typeof fetch;
@@ -13,6 +26,10 @@ type InFlightCatalog = {
 };
 const catalogs = new Map<string, CachedCatalog>();
 const inFlightCatalogs = new Map<string, InFlightCatalog>();
+export { CODEX_CLIENT_VERSION as CODEX_CATALOG_VERSION };
+export const CHATGPT_CATALOG_URL =
+	"https://chatgpt.com/backend-api/codex/models?client_version=" +
+	CODEX_CLIENT_VERSION;
 const MAX_CATALOG_BYTES = 2 * 1024 * 1024;
 
 async function discover(
@@ -63,18 +80,29 @@ async function discover(
 			!Array.isArray(data.models)
 		)
 			throw new Error("Invalid catalog");
-		const catalog: Catalog = new Map();
+		const rows = new Map<string, CatalogRow>();
 		for (const entry of data.models) {
 			if (!entry || typeof entry !== "object" || typeof entry.slug !== "string")
 				continue;
-			const programs: unknown = entry.available_access_programs?.cyber;
-			if (
-				Array.isArray(programs) &&
-				programs.every((program) => typeof program === "string")
-			)
-				catalog.set(entry.slug, programs);
+			const access = entry.available_access_programs;
+			const programs: unknown = access?.cyber;
+			const availability: unknown = access?.daybreak_availability;
+			rows.set(entry.slug, {
+				etag:
+					typeof entry.model_etag === "string" ? entry.model_etag : undefined,
+				programs:
+					Array.isArray(programs) &&
+					programs.every((program) => typeof program === "string")
+						? programs
+						: [],
+				inferStandard:
+					!rows.has(entry.slug) &&
+					entry.model_specialty !== "cyber" &&
+					(availability === "unavailable_for_model" ||
+						availability === "enrollment_required"),
+			});
 		}
-		return catalog;
+		return { rows, etag: response.headers.get("etag") };
 	} finally {
 		clearTimeout(timeout);
 	}
@@ -133,6 +161,9 @@ function loadCatalog(
 				} catch {
 					if (controller.signal.aborted) throw new Error("Request was aborted");
 				}
+				// An aborted or superseded request must not restore an older grant.
+				if (inFlightCatalogs.get(key)?.controller !== controller)
+					throw new Error("Catalog request superseded");
 				const result: CachedCatalog = {
 					catalog,
 					expires: Date.now() + (catalog ? 300_000 : 30_000),
@@ -171,8 +202,15 @@ export async function daybreakProgram(
 	headers: Headers,
 	options: DiscoveryOptions,
 	modelId: string,
-	enabled: boolean,
+	enabled: boolean | null,
+	hints?: CatalogHints,
 ) {
+	if (
+		enabled === null &&
+		(url !== CHATGPT_CATALOG_URL ||
+			headers.get("x-codex-guardian") === "reviewer")
+	)
+		return undefined;
 	const key = createHash("sha256")
 		.update(url)
 		.update(JSON.stringify([...headers].sort()))
@@ -182,7 +220,32 @@ export async function daybreakProgram(
 		cached = await loadCatalog(key, url, headers, options);
 	}
 	if (options.signal?.aborted) throw new Error("Request was aborted");
-	const programs = cached.catalog?.get(modelId);
+	const row = cached.catalog?.rows.get(modelId);
+	if (hints) {
+		const baseline = cached;
+		const fetchFn = options.fetch;
+		hints.current = () =>
+			catalogs.get(key) === baseline && baseline.expires > Date.now();
+		hints.observe = (catalogTag, modelTag) => {
+			if (catalogs.get(key) !== baseline) return;
+			if (catalogTag) {
+				// Only a provider fetch confirms access. A tag match cannot renew that grant.
+				if (catalogTag === baseline.catalog?.etag) return;
+			} else if (!modelTag || !row || row.etag === modelTag) return;
+			catalogs.delete(key);
+			void loadCatalog(key, url, headers, { fetch: fetchFn }).catch(
+				() => undefined,
+			);
+		};
+	}
+	const programs = row?.programs;
+	if (enabled === null) {
+		return row?.inferStandard &&
+			programs?.length === 1 &&
+			programs[0] === "standard"
+			? "standard"
+			: undefined;
+	}
 	return enabled
 		? programs?.includes("daybreak_blue")
 			? "daybreak_blue"

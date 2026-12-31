@@ -162,8 +162,8 @@ export default async function guardian(
 				return;
 			}
 			const nested = preflight?.available
-				? "Native Pi + Code/Notebook"
-				: "Native Pi. Code/Notebook preflight unavailable";
+				? "Native Pi tools and calls inside Code Mode and Notebook"
+				: "Native Pi tools only";
 			const usage = last
 				? ` Last review: ${last.outcome}, ${last.inputTokens} input tokens, ${last.outputTokens} output tokens. Token counts are not billing.`
 				: " No review completed.";

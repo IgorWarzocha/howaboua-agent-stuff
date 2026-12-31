@@ -6,6 +6,7 @@ import {
 	DraftIcon,
 	GroupIcon,
 	ForumIcon,
+	requestForm,
 	thingPage,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
@@ -17,7 +18,7 @@ import {
 	type TextSourceProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect } from "react";
-import { CommsSettingsKind } from "./contract.ts";
+import { CommsSettingsKind, SwarmNeedRequest } from "./contract.ts";
 import {
 	NotesPane,
 	BoardPane,
@@ -40,11 +41,12 @@ import {
 import styles from "./notices.module.css";
 import { commsPlugin } from "./plugin.ts";
 import { CommsSettingsMake, CommsSettingsPanel } from "./settings.tsx";
+import { SwarmNeedDescription, SwarmNeedForm } from "./swarm/need-request.tsx";
 import { SwarmPaneView } from "./swarm/swarm-pane.tsx";
 import { registerSaveMarker } from "./notes/save-marker.tsx";
 
-export default defineFacet((_host, self) => {
-	registerSaveMarker(self);
+export default defineFacet((host, self) => {
+	registerSaveMarker(host, self);
 	entryRenderer(self, WindowEntry, function WindowNotice({ entry, committed }) {
 		const { t } = useMessages(messages);
 		// Every conversation starts in window 1. Only a fresh one is news.
@@ -82,7 +84,12 @@ export default defineFacet((_host, self) => {
 		},
 	);
 	entryRenderer(self, BoardNoticeEntry, ({ entry }) => (
-		<BoardPosts posts={entry.data?.posts ?? []} />
+		<BoardPosts
+			posts={entry.data?.posts ?? []}
+			unread={entry.data?.hasUnreadThreads === true}
+			statusOnly={entry.data?.statusOnly === true}
+			hasPosts={entry.data?.hasPosts}
+		/>
 	));
 	entryRenderer(self, BoardWakeEntry, ({ entry }) => (
 		<BoardPosts posts={entry.data.posts} />
@@ -95,6 +102,11 @@ export default defineFacet((_host, self) => {
 		make: { component: CommsSettingsMake },
 		settings: { component: CommsSettingsPanel },
 		hiddenLine: messages.message("hiddenLine"),
+	});
+	requestForm(self, SwarmNeedRequest, SwarmNeedForm, {
+		title: messages.message("needsYou"),
+		icon: GroupIcon,
+		description: SwarmNeedDescription,
 	});
 
 	self.contribute(SessionParts, [
@@ -144,14 +156,28 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
 
-function BoardPosts({ posts }: { readonly posts: readonly BoardNoticePost[] }) {
+function BoardPosts({
+	posts,
+	unread,
+	statusOnly,
+	hasPosts,
+}: {
+	readonly posts: readonly BoardNoticePost[];
+	readonly unread?: boolean;
+	readonly statusOnly?: boolean;
+	readonly hasPosts?: boolean | undefined;
+}) {
 	const { t } = useMessages(messages);
+	const label = unread
+		? t("boardUnread")
+		: statusOnly
+			? t("boardAvailable", hasPosts)
+			: t("boardNotice");
 	const summary = [
-		t("boardNotice"),
+		label,
 		...new Set(posts.map((post) => post.author + " in #" + post.channel)),
 	].join(" · ");
-	if (!posts.length)
-		return <span className={styles["notice"]}>{t("boardNotice")}</span>;
+	if (!posts.length) return <span className={styles["notice"]}>{label}</span>;
 	return (
 		<details className={styles["notice"]}>
 			<summary>{summary}</summary>

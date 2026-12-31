@@ -1,6 +1,15 @@
 import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { shellDiscovery } from "./shared/shell-commands.ts";
+import { searchResultPaths } from "./shared/search-results.ts";
+import { resolveWritten, shellDiscovery } from "./shared/shell-commands.ts";
+
+export function bashTargets(cmd: string, cwd: string, output: string) {
+	const { targets, search } = shellDiscovery(cmd, cwd);
+	if (search)
+		for (const path of searchResultPaths(output, search))
+			targets.add(resolveWritten(search.base, path)!);
+	return targets;
+}
 
 export function pccShellTargets(
 	details: JsonValue | undefined,
@@ -21,7 +30,11 @@ export function pccShellTargets(
 			Array.isArray(call) ||
 			call["name"] !== "exec_command" ||
 			call["failed"] !== false ||
-			call["exitCode"] !== 0 ||
+			// A running command can finish automatically without another tool call.
+			// Check its literal paths at launch, before the agent continues working.
+			(call["exitCode"] !== 0 &&
+				(call["exitCode"] !== undefined ||
+					typeof call["sessionId"] !== "number")) ||
 			call["envId"] !== env.id ||
 			call["cwd"] !== env.cwd ||
 			typeof call["cmd"] !== "string"
@@ -34,6 +47,10 @@ export function pccShellTargets(
 		if (base !== env.cwd) paths.add(base);
 		for (const path of shellDiscovery(call["cmd"], base).targets)
 			paths.add(path);
+		const found = call["foundFolders"];
+		if (Array.isArray(found))
+			for (const folder of found)
+				if (typeof folder === "string") paths.add(folder);
 	}
 	return paths;
 }

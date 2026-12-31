@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from "react";
 import type { Routine, Run } from "../contract.ts";
 import { messages } from "../messages.ts";
+import { isEventSchedule } from "../schedule.ts";
 import styles from "./pane.module.css";
 
 type Call = (
@@ -18,7 +19,7 @@ type Call = (
 export type Calls = Record<"pause" | "resume" | "run" | "remove", Call>;
 
 const today = () => new Date().toDateString();
-const time = (at: number) =>
+export const time = (at: number) =>
 	new Date(at).toLocaleString(undefined, {
 		hour: "2-digit",
 		minute: "2-digit",
@@ -27,7 +28,7 @@ const time = (at: number) =>
 			: { weekday: "short", month: "short", day: "numeric" }),
 	});
 
-function useOutcome() {
+export function useOutcome() {
 	const { t } = useMessages(messages);
 	return ({ ending, text }: Run) =>
 		ending === "quiet"
@@ -60,7 +61,12 @@ export function RoutineRow({
 	return (
 		<details className={styles["routine"]} name="routine">
 			<summary>
-				<span className={styles["name"]}>{name}</span>
+				<span className={styles["nameRow"]}>
+					<span className={styles["name"]}>{name}</span>
+					{routine.feed ? (
+						<span className={styles["badge"]}>{t("feedBadge")}</span>
+					) : null}
+				</span>
 				<span className={styles["last"]}>
 					{suggested
 						? why
@@ -77,15 +83,16 @@ export function RoutineRow({
 			</summary>
 			<Stack gap="small">
 				<Stack direction="row" gap="small" wrap="wrap">
-					{!suggested && (nextAt > 0 || paused) && (
-						<Button
-							hierarchy="secondary"
-							onClick={() => call(paused ? "resume" : "pause")}
-							pending={action.pending}
-						>
-							{t(paused ? "resume" : "pause")}
-						</Button>
-					)}
+					{!suggested &&
+						(nextAt > 0 || paused || isEventSchedule(routine.schedule)) && (
+							<Button
+								hierarchy="secondary"
+								onClick={() => call(paused ? "resume" : "pause")}
+								pending={action.pending}
+							>
+								{t(paused ? "resume" : "pause")}
+							</Button>
+						)}
 					{!suggested && (
 						<Button
 							hierarchy="secondary"

@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { changedBase } from "./changed-base.mjs";
-import { noteProblem } from "./release-note-groups.mjs";
+import { labels, noteProblem } from "./release-note-groups.mjs";
 import { listChangedWorkspaceDirs } from "./workspace-dirs.mjs";
 import { aggregateDirs } from "./aggregate-package-policy.mjs";
 
@@ -49,7 +49,7 @@ const unlabelled = files.filter(isNote).flatMap((file) => {
 if (unlabelled.length > 0) {
 	console.error(unlabelled.join("\n"));
 	console.error(
-		"Put every bullet under **BREAKING**, **FEATURES** or **FIXES**. BREAKING is about people's settings and habits, not only code.",
+		`Use these sections in order: ${labels.join(", ")}. Omit empty sections.`,
 	);
 	process.exit(1);
 }
@@ -80,7 +80,7 @@ console.error(
 	"Package files changed, but no active or pending changeset was added or updated in this diff.",
 );
 console.error(
-	'Run: bun changeset -- --fix "What changes for the person using it." (or --feature, --breaking)',
+	'Run: bun changeset -- --fix "What changes for the person using it." (or --change, --feature, --breaking)',
 );
 console.error(
 	"If this is intentionally unreleased, bypass with: SKIP_CHANGESET_CHECK=1 git push",

@@ -1,8 +1,6 @@
 import { idOf } from "@earendil-works/pi-roam/v1";
 import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import {
-	type Held,
-	useAction,
 	useHeld,
 	useMessages,
 	useThing,
@@ -14,14 +12,13 @@ import type { SessionPartProps } from "@earendil-works/pi-roam/v1/web/transcript
 import { useEffect, useState } from "react";
 import { OpenAIResponsesKind as Provider } from "../contract.ts";
 import { messages } from "../messages.ts";
-import styles from "../panels.module.css";
 import type { QuotaSummary } from "./contract.ts";
+import styles from "./footer.module.css";
 import { UsageLine } from "./preference.ts";
+import { useQuotaUsage } from "./usage.ts";
 
-const REFRESH_MS = 5 * 60_000;
 const model = ["model"] as const;
 const none = [] as const;
-type Manage = NonNullable<Held<typeof Provider.contract>["can"]["manageUsage"]>;
 
 /** What is left of the subscription, under the composer of a Codex model. */
 export function CodexUsageLine(props: SessionPartProps) {
@@ -41,58 +38,52 @@ function ForModel({ session, conversation }: SessionPartProps) {
 	const hold = useThing(Provider, session, row && idOf(Provider, row), none);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const info = useWatch(held?.can.read?.info);
-	// Only people who may manage usage hold this.
 	const manage = held?.can.manageUsage;
-	return manage &&
+	const native = useWatch(manage?.nativeSignIn);
+	const subscription =
+		native === null &&
 		info?.providerType === "openai-codex" &&
 		info.method === "oauth" &&
-		info.status === "signedIn" ? (
-		<Left manage={manage} />
-	) : null;
+		info.status === "signedIn";
+	const quota = useQuotaUsage(row?.thing, subscription ? manage : undefined);
+	return quota ? <Usage quota={quota} /> : null;
 }
 
-function Left({ manage }: { manage: Manage }) {
+function Usage({ quota }: { quota: QuotaSummary }) {
 	const { t } = useMessages(messages);
-	const { overlap } = useAction(manage);
-	const [quota, setQuota] = useState<QuotaSummary>();
 	const [now, tick] = useState(Date.now);
 	useEffect(() => {
-		let closed = false;
-		async function read() {
-			if (document.hidden) return;
-			const result = await overlap((ctx) => manage.refreshUsage({}, ctx));
-			if (!closed && result.kind === "done") setQuota(result.value);
-		}
-		const request = () => void read();
-		request();
-		const timers = [
-			setInterval(request, REFRESH_MS),
-			setInterval(() => tick(Date.now()), 60_000),
-		];
-		document.addEventListener("visibilitychange", request);
-		return () => {
-			closed = true;
-			for (const timer of timers) clearInterval(timer);
-			document.removeEventListener("visibilitychange", request);
-		};
-	}, [manage, overlap]);
-	const parts = (
-		[
-			[300, t("fiveHours")],
-			[10080, t("weekly")],
-		] as const
-	).flatMap(([minutes, name]) => {
-		const window = quota?.windows.find((w) => w.minutes === minutes);
-		if (!window || window.used < 0) return [];
+		const timer = setInterval(() => tick(Date.now()), 60_000);
+		return () => clearInterval(timer);
+	}, []);
+	const parts: string[] = [];
+	const compact: string[] = [];
+	for (const [minutes, name] of [
+		[300, t("fiveHours")],
+		[10080, t("weekly")],
+	] as const) {
+		const window = quota.windows.find((item) => item.minutes === minutes);
+		if (!window || window.used < 0) continue;
 		const left = Math.round(Math.max(0, 100 - window.used));
 		const wait = window.reset * 1000 - now;
-		return [t("quotaLeft", name, left, wait > 0 ? duration(wait) : undefined)];
-	});
-	if (quota && quota.available > 0)
+		const resets = wait > 0 ? duration(wait) : undefined;
+		parts.push(t("quotaLeft", name, left, resets));
+		compact.push(t("quotaCompact", duration(minutes * 60_000), left, resets));
+	}
+	if (quota.available > 0) {
 		parts.push(t("resetCredits", quota.available));
-	return parts.length ? (
-		<div className={styles["usageLine"]}>{parts.join(" · ")}</div>
-	) : null;
+		compact.push(t("shortCredits", quota.available));
+	}
+	if (!parts.length) return null;
+	const summary = parts.join(" · ");
+	return (
+		<div className={styles["usage"]} title={summary}>
+			<span>{summary}</span>
+			{parts.length > 1 && (
+				<span aria-hidden="true">{compact.join(" · ")}</span>
+			)}
+		</div>
+	);
 }
 
 function duration(ms: number) {

@@ -54,11 +54,7 @@ await writeFile(join(output, "codex-transport.js"), bundle);
 await writeFile(
 	join(output, "codex-transport.d.ts"),
 	`import type { Provider } from "@earendil-works/pi-roam/v1";
-import type {
-	ImageProcessor,
-	EntryId,
-	Usage,
-} from "@earendil-works/pi-roam/v1/worker";
+import type { ImageProcessor, Usage } from "@earendil-works/pi-roam/v1/worker";
 export declare function prepareRequestAudioInput<T>(
 	input: readonly T[],
 	supportsAudio: boolean,
@@ -68,7 +64,16 @@ export declare function prepareLiteImages(
 	images: ImageProcessor,
 	sessionId: string | undefined,
 ): Promise<unknown>;
-export declare function beginCodexRun(sessionId: string, first: EntryId): void;
+export declare function createCodexRequestId(): string;
+type RunIdentity = {
+	turnId: string;
+	windowNumber: number;
+	contextWindowId: string;
+};
+export declare function beginCodexRun(
+	sessionId: string,
+	identity: RunIdentity | undefined,
+): void;
 export declare function holdCodexRequest(sessionId: string): boolean;
 export declare function refreshCodexCache(
 	model: Parameters<Provider["stream"]>[0],
@@ -78,7 +83,9 @@ export declare function refreshCodexCache(
 export declare function compactCodex(
 	model: Parameters<Provider["stream"]>[0],
 	context: Parameters<Provider["stream"]>[1],
-	options: NonNullable<Parameters<Provider["streamSimple"]>[2]>,
+	options: NonNullable<Parameters<Provider["streamSimple"]>[2]> & {
+		requiredCompaction: boolean;
+	},
 	responsesLite: boolean,
 	keep: { tokens: number; skip: (text: string) => boolean },
 ): Promise<{ usage: Usage; window: Record<string, unknown>[] }>;
@@ -88,6 +95,8 @@ export declare function isWebSocketSseFallbackActive(
 ): boolean;
 export type TransportDiagnostics = {
 	websocket?: boolean;
+	socketReused?: boolean;
+	continuation?: string;
 	sse?: boolean;
 	retries?: number;
 	fallback?: boolean;

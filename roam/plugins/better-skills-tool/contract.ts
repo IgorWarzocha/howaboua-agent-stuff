@@ -7,6 +7,7 @@ import {
 	editor,
 	type IdOf,
 	method,
+	nul,
 	obj,
 	str,
 	viewer,
@@ -27,11 +28,12 @@ export const DEFAULT_SKILLS_CONFIG = {
 	globalRoot: "",
 	sessionRoot: "",
 	includeProjectSkills: true,
-	excludeUserAgentsSkills: true,
+	excludeUserAgentsSkills: false,
+	legacyDiscovery: false,
 } as const;
 
 /** Progressive skills settings kind (`howaboua.skills.settings`), overridable per workspace/session. */
-export const SkillsSettingsKind = skillsPlugin.thing("settings", {
+const SkillsSettingsV2 = skillsPlugin.thing("settings", {
 	implements: AgentTools,
 	version: 2,
 	make: { atLeast: { people: editor, agents: admin } },
@@ -83,8 +85,39 @@ export const SkillsSettingsKind = skillsPlugin.thing("settings", {
 		},
 	},
 	input: obj({}),
-	seed: { name: "Howaboua Skills", input: {} },
+	seed: { name: "Better Skills", input: {} },
 });
+
+export const SkillsSettingsKind = SkillsSettingsV2.evolve((e) =>
+	e
+		.addState("legacyDiscovery", bool())
+		.addMethod("resetSources", obj({}), nul())
+		.changeTick("use", {
+			gives: [
+				"enabled",
+				"globalRoot",
+				"sessionRoot",
+				"includeProjectSkills",
+				"excludeUserAgentsSkills",
+				"legacyDiscovery",
+			],
+		})
+		.changeTick("configure", {
+			gives: [
+				"enabled",
+				"globalRoot",
+				"sessionRoot",
+				"includeProjectSkills",
+				"excludeUserAgentsSkills",
+				"legacyDiscovery",
+				"setEnabled",
+				"setIncludeProjectSkills",
+				"setExcludeUserAgentsSkills",
+				"setPaths",
+				"resetSources",
+			],
+		}),
+);
 
 export type SkillsSettingsId = IdOf<typeof SkillsSettingsKind>;
 export const SkillsSettingsId = str<SkillsSettingsId>();

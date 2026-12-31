@@ -26,6 +26,7 @@
     "*.ts",
     "*.tsx",
     "chat",
+    "docs",
     "server",
     "shared",
     "ui",

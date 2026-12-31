@@ -11,12 +11,12 @@ import {
 	union,
 	type JsonValue,
 } from "@earendil-works/pi-roam/v1";
-import { ImageId, type ImagegenAccess } from "../contract.ts";
+import type { ImagegenAccess } from "../contract.ts";
 import { imagegenFields } from "../shared/tool-copy.ts";
 import { MAX_EDIT_IMAGES, OUTPUT_FORMATS } from "../shared/image-options.ts";
 
 const SELECTOR_GUIDANCE =
-	"Session Image Things. Generate: prompt without selectors. Edit: prompt + one source (image_ids, local paths or recent image count). Export on explicit request only: export_path + one image_ids entry, nothing else";
+	"Generate or edit images as session Image Things. Generate: prompt without selectors. Edit: prompt + one source (image_ids, local paths or recent image count). Export on explicit request only: export_path + one image_ids entry, nothing else";
 
 const SHARED_PROPERTIES = {
 	name: opt(
@@ -27,8 +27,8 @@ const SHARED_PROPERTIES = {
 	),
 	image_ids: opt(
 		described(
-			arr(ImageId, { min: 1, max: MAX_EDIT_IMAGES }),
-			"Image Thing IDs in edit order",
+			arr(str({ min: 1, max: 128 }), { min: 1, max: MAX_EDIT_IMAGES }),
+			"Image Thing IDs or screenshot handles in edit order",
 		),
 	),
 	export_path: opt(
@@ -76,7 +76,7 @@ const OPENAI_PARAMETERS = obj({
 export function usageDescription(access: ImagegenAccess): string {
 	return access === "openai"
 		? `${SELECTOR_GUIDANCE}. OpenAI API: output_format png, jpeg, webp, gif or svg (gif and svg for generation only), size and gif controls`
-		: `${SELECTOR_GUIDANCE}. Codex OAuth: PNG only. Include size and aspect ratio in prompt`;
+		: `${SELECTOR_GUIDANCE}. Codex OAuth: PNG only; size and aspect ratio in prompt. Non-PNG formats, size or gif controls → request override via pi__things__workspace__request({ kind: "howaboua.imagegen.settings", prefill: { input: { access: "openai" } } }) for human approval`;
 }
 
 export function imageToolContract(access: ImagegenAccess) {

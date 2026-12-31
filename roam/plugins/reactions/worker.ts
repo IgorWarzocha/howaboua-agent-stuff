@@ -42,6 +42,7 @@ import {
 	type ReactionView,
 	readReactions,
 } from "./contract.ts";
+import { available, selectedDefinition, selectionKey } from "./personal.ts";
 import { reactionsPlugin } from "./plugin.ts";
 import { projectReactions, type ReactionEvent } from "./shared/reactions.ts";
 import type { Reaction } from "./shared/settings.ts";
@@ -116,10 +117,13 @@ function* events(state: State, person: PersonId): Iterable<ReactionEvent> {
 }
 
 function projection(state: State, person: PersonId, reactions: Reaction[]) {
-	return projectReactions(
-		events(state, person),
-		new Map(reactions.map((item) => [item.id, item])),
-	);
+	const definitions = new Map(reactions.map((item) => [item.id, item]));
+	for (const row of state.selections) {
+		if (row.person !== person || definitions.has(row.reaction)) continue;
+		const item = selectedDefinition(row.reaction);
+		if (item) definitions.set(row.reaction, item);
+	}
+	return projectReactions(events(state, person), definitions);
 }
 
 async function toggle(
@@ -137,44 +141,49 @@ async function toggle(
 		(await tx.doc(InboxDoc, id)).items.length
 	)
 		return false;
+	if (!reactions.length) return false;
 	const { replyId, reaction } = request;
 	const state = await indexed(tx, id);
-	if (
-		!state.replies.some((row) => row.replyId === replyId) ||
-		!reactions.some((item) => item.id === reaction)
-	)
-		return false;
-	const { data, startTurn } = projection(
-		state,
-		author.person,
-		reactions,
-	).toggle(replyId, reaction);
+	if (!state.replies.some((row) => row.replyId === replyId)) return false;
 	const existing = state.selections.findIndex(
 		(row) => row.person === author.person && row.replyId === replyId,
 	);
+	const pressed =
+		reactions.find((item) => item.id === reaction) ??
+		selectedDefinition(reaction);
+	if (!pressed) return false;
+	const key = selectionKey(pressed);
+	const previous = state.selections[existing]?.reaction;
+	// Older selections stored a catalogue ID, not the definition at click time.
+	if (
+		previous === key ||
+		reactions.some((item) => item.id === previous && selectionKey(item) === key)
+	) {
+		state.selections.splice(existing, 1);
+		return true;
+	}
+	if (!available(pressed, reactions)) return false;
 	if (existing !== -1) state.selections.splice(existing, 1);
-	if (!data.reaction) return true;
 	const selection = uuidv7();
 	state.selections.push({
 		id: selection,
 		person: author.person,
 		replyId,
-		reaction: data.reaction,
+		reaction: key,
 		delivered: false,
 	});
-	if (startTurn) {
+	if (pressed.startTurn) {
 		const delivery = projection(state, author.person, reactions).deliveryFor(
 			replyId,
 			selection,
 		);
 		if (!delivery) throw new Error("Missing reaction selection");
-		const pressed = reactions.find((item) => item.id === data.reaction);
 		const input = inputDraft(author, delivery.content, [], {
 			kind: ImmediateReaction.kind,
 			data: {
 				content: delivery.content,
 				...delivery.details,
-				...(pressed && { shown: pressed.icon + " " + pressed.label }),
+				shown: pressed.icon + " " + pressed.label,
 			},
 		});
 		// Admission and the exact selection stand or fall together. Never steer or enqueue.
@@ -351,10 +360,13 @@ export default defineFacet((host, self) => {
 							);
 							return {
 								reactions,
-								replies: value.replies.map((reply) => ({
-									...reply,
-									reaction: selected.get(reply.replyId)?.id ?? null,
-								})),
+								replies: value.replies.map((reply) => {
+									const item = selected.get(reply.replyId);
+									return {
+										...reply,
+										reaction: item ? selectionKey(item) : null,
+									};
+								}),
 							};
 						},
 					),

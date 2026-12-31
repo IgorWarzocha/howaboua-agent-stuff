@@ -99,13 +99,23 @@ async function authorizeProvider(
 		const message = error instanceof Error ? error.message : String(error);
 		if (/needs-model/i.test(message)) {
 			throw new Error(
-				`Provider ${target.ref.info.value.providerName} uses a custom model configuration that cannot be authorized without a model id. Sign in with standard provider auth or use Howaboua Codex.`,
+				`Provider ${target.ref.info.value.providerName} uses a custom model configuration that cannot be authorized without a model id. Sign in with standard provider auth.`,
 			);
 		}
 		throw new Error(
 			`Failed to authorize ${target.ref.info.value.providerName}: ${message}`,
 		);
 	}
+}
+
+export function imageProviderReadiness(
+	heldProviders: readonly InterfaceHeld<typeof ModelProvider>[],
+	callingProviderId?: string,
+): { codex: boolean; openai: boolean } {
+	return {
+		codex: Boolean(pickCodexProvider(heldProviders, callingProviderId)),
+		openai: Boolean(pickOpenAIProvider(heldProviders, callingProviderId)),
+	};
 }
 
 export function imageProvider() {
@@ -120,8 +130,13 @@ export function imageProvider() {
 		if (openai) {
 			const target = pickOpenAIProvider(heldProviders, callingProviderId);
 			if (!target) {
+				const codexReady = Boolean(
+					pickCodexProvider(heldProviders, callingProviderId),
+				);
 				throw new Error(
-					"OpenAI API credentials unavailable. Connect an OpenAI API key provider in Settings, or switch Imagegen access to Codex OAuth. No Codex request sent.",
+					codexReady
+						? 'OpenAI API credentials unavailable, though a Codex OAuth provider is connected. Request an override via pi__things__workspace__request({ kind: "howaboua.imagegen.settings", prefill: { input: { access: "codex" } } }) for human approval, or ask a person to connect an OpenAI API key provider. No Codex request sent.'
+						: 'OpenAI API credentials unavailable. Ask a person to connect an OpenAI API key provider, or connect a Codex OAuth provider and request howaboua.imagegen.settings with { access: "codex" }. No Codex request sent.',
 				);
 			}
 			const auth = await authorizeProvider(target, context);
@@ -144,8 +159,13 @@ export function imageProvider() {
 		}
 		const target = pickCodexProvider(heldProviders, callingProviderId);
 		if (!target) {
+			const openaiReady = Boolean(
+				pickOpenAIProvider(heldProviders, callingProviderId),
+			);
 			throw new Error(
-				"Codex-compatible OAuth provider unavailable. Ask the user to connect OpenAI Codex or Howaboua Codex in Settings, or switch Imagegen access to OpenAI API. No OpenAI API request sent.",
+				openaiReady
+					? 'Codex-compatible OAuth provider unavailable, though an OpenAI API key provider is connected. Request an override via pi__things__workspace__request({ kind: "howaboua.imagegen.settings", prefill: { input: { access: "openai" } } }) for human approval, or ask a person to connect a Codex OAuth provider. No OpenAI API request sent.'
+					: 'Codex-compatible OAuth provider unavailable. Ask a person to connect a Codex-compatible OAuth provider, or connect an OpenAI API key provider and request howaboua.imagegen.settings with { access: "openai" }. No OpenAI API request sent.',
 			);
 		}
 		const auth = await authorizeProvider(target, context);
@@ -164,7 +184,7 @@ export function imageProvider() {
 		const key = JSON.stringify([target.thing, accountId, baseUrl]);
 		const cookieStore = cookies.get(key) ?? new ChatGptCloudflareCookieStore();
 		cookies.set(key, cookieStore);
-		const headers = codexToolProviderHeaders({ token, accountId }, "unknown");
+		const headers = codexToolProviderHeaders({ token, accountId });
 		headers.set("x-codex-image-turn-id", callId);
 		copyCleanHeaders(headers, auth.auth.headers);
 		return { baseUrl, headers, cookieStore };

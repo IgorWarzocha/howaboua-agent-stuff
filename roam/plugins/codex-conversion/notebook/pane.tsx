@@ -112,7 +112,7 @@ function NotebookPane({ session, conversation }: SidePartProps<Spot>) {
 								void submit(
 									{
 										parts: [t("runRequest", item.name + "()")],
-										whenBusy: "followUp",
+										whenBusy: "steer",
 										requestId: "notebook-run:" + crypto.randomUUID(),
 									},
 									BACKGROUND_CONTEXT,

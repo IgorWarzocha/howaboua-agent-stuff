@@ -20,7 +20,7 @@ When a subagent asks something, you get the question and the main agent hears ab
 
 ## Commands
 
-- `/grill <idea>` questions you about an idea and keeps the plan in `docs/`.
+- `/grill <idea>` questions you about an idea and opens the plan beside the chat. If Markdown Documents is unavailable, the plan goes in `docs/`.
 - `/fold <report>` turns a long report into decisions you can click through.
 
 Turn the tool or either command off in Ask's settings.

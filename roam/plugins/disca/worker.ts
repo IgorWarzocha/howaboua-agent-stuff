@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { isAbsolute, relative, resolve } from "node:path";
 import {
 	type Context,
 	contribute,
@@ -6,10 +8,13 @@ import {
 	untilAborted,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
+import type { DocumentId } from "@earendil-works/pi-roam/v1/markdown-documents";
 import {
 	type Conversation,
 	type ConversationId,
+	section,
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
@@ -25,24 +30,49 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { defineExtension } from "@earendil-works/pi-roam/v1/worker";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
-import { type AgentSettings, type DiscaId, DiscaKind } from "./contract.ts";
+import { chatAgents, fromDiscord } from "./chat-agent.ts";
+import {
+	type AgentSettings,
+	type DiscaId,
+	DiscaKind,
+	type DiscaPages,
+	EMPTY_DISCA_PAGES,
+} from "./contract.ts";
 import { defaults } from "./defaults.ts";
 import type { DiscordLife } from "./discord-host.ts";
-import { identitySections, withoutIntroduction } from "./identity.ts";
+import { DISCA_GUARDIAN_CLASSIFIER } from "./guardian-policy.ts";
+import { identitySections, readDiscaPageWith } from "./identity.ts";
 import { createLiveStatus } from "./live-status.ts";
 import { brainKickflip, freshStart } from "./memory/fresh-start.ts";
 import { recall } from "./memory/recall.ts";
 import { remember } from "./memory/remember.ts";
 import { reminders } from "./memory/reminders.ts";
-import { listDreams } from "./naps/dreams.ts";
 import { createNaps } from "./naps/nap.ts";
+import { dreamNotices } from "./naps/dream-notice.ts";
+import { dreamTool } from "./naps/dreams.ts";
 import { createNight } from "./naps/night.ts";
+import { residentPrompt } from "./turns/prompt.ts";
 import { discaPlugin } from "./plugin.ts";
 import { createResidency } from "./residency.ts";
 import { serveSession } from "./session-remote.ts";
 import { SETUP, setupTool } from "./setup/tool.ts";
-import { PccToolPresentation } from "./shared/tool-presentation.ts";
-import { forPcc, registered, TOOLS } from "./tool-names.ts";
+import { GuardianActionClassifiers } from "./shared/roam-guardian-policy/policy.ts";
+import { MemoryOwners } from "./shared/roam-resident/memory.ts";
+import { skillsSection } from "./shared/roam-resident/skills.ts";
+import { SkillReaders } from "./shared/roam-skill-readers/readers.ts";
+import { BotPresent, RestOwners } from "./shared/roam-resident/resident.ts";
+import {
+	BotPages,
+	type ResidentPages,
+} from "./shared/roam-resident/page-contract.ts";
+import { VoicePersonas } from "./shared/roam-voice/personas.ts";
+import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
+import {
+	DEFERRED_TOOLS,
+	DIRECT_TOOLS,
+	forPcc,
+	registered,
+} from "./tool-names.ts";
 import { restoreEffort, thinkItOver } from "./turns/effort.ts";
 import { intermediateReplies, wakeSection } from "./turns/hooks.ts";
 
@@ -55,7 +85,8 @@ export default defineFacet((host, self) => {
 	let main: ConversationId | undefined;
 	let held: Held | undefined;
 	let settings: AgentSettings = defaults;
-	let home: string | undefined;
+	let hardRules = "";
+	let pages: DiscaPages = EMPTY_DISCA_PAGES;
 	let life: DiscordLife | undefined;
 	let refresh: (() => void) | undefined;
 	let sessionId: SessionId | undefined;
@@ -76,7 +107,6 @@ export default defineFacet((host, self) => {
 	const naps = createNaps({
 		harness: () => open?.durable,
 		timeZone: () => settings.timeZone,
-		dreams: async () => (home ? listDreams(home) : []),
 	});
 	const status = createLiveStatus(() => life);
 	const night = createNight(naps, status);
@@ -87,15 +117,136 @@ export default defineFacet((host, self) => {
 			defineExtension({ name: "howaboua.disca.naps", tasks: [naps.task] }),
 		]);
 	});
+	contribute(host, discaPlugin.id("guardian-policy"), (part) => {
+		part.contribute(GuardianActionClassifiers, DISCA_GUARDIAN_CLASSIFIER);
+	});
 	contribute(host, discaPlugin.id("pcc-tools"), (part) => {
 		part.contribute(PccToolPresentation, {
 			...Object.fromEntries(
-				TOOLS.map((name) => [
+				DIRECT_TOOLS.map((name) => [
 					registered(name),
 					{ alias: name, exposure: "direct" as const },
 				]),
 			),
+			...Object.fromEntries(
+				DEFERRED_TOOLS.map((name) => [
+					registered(name),
+					{ alias: name, exposure: "deferred" as const },
+				]),
+			),
 			[SETUP]: { alias: "disca_setup", exposure: "deferred" },
+		});
+	});
+
+	const isResident = () =>
+		!!held && !!sessionId && homeOf(held)?.value === sessionId;
+
+	for (const { id, registry } of chatAgents)
+		contribute(host, discaPlugin.id(`agent-for-${id}`), (part) => {
+			part.contribute(registry, () =>
+				isResident()
+					? { name: settings.name, outside: fromDiscord }
+					: undefined,
+			);
+		});
+
+	contribute(host, discaPlugin.id("rest-owner"), (part) => {
+		part.contribute(RestOwners, () => isResident() && settings.naps);
+	});
+
+	let syncMemoryOwner: () => void = () => {};
+	contribute(host, discaPlugin.id("memory-owner"), (part) => {
+		const owns = part.writable(isResident());
+		part.contribute(MemoryOwners, owns);
+		part.contribute(SkillReaders, owns);
+		syncMemoryOwner = () => {
+			const next = isResident();
+			if (owns.value !== next) owns.set(next);
+		};
+		part.onLive(async (ctx) => {
+			syncMemoryOwner();
+			try {
+				await untilAborted(ctx);
+			} finally {
+				if (owns.value) owns.set(false);
+			}
+		});
+	});
+
+	const readDiskVoicePersona = async () => {
+		const dir = await workingFolder().catch(() => undefined);
+		if (!dir || !settings.files.length) return "";
+		const root = resolve(dir);
+		const texts = await Promise.all(
+			settings.files.map(async (file) => {
+				const target = resolve(root, file);
+				const rel = relative(root, target);
+				if (rel.startsWith("..") || isAbsolute(rel)) return "";
+				return (await readFile(target, "utf8").catch(() => "")).trim();
+			}),
+		);
+		return texts.filter(Boolean).join("\n\n");
+	};
+	contribute(host, discaPlugin.id("phone"), (part) => {
+		const runtime = part.registry(WorkerRuntime);
+		let live: Context | undefined;
+		part.onLive(async (ctx) => {
+			live = ctx;
+			try {
+				await untilAborted(ctx);
+			} finally {
+				live = undefined;
+			}
+		});
+		part.contribute(VoicePersonas, () =>
+			isResident()
+				? {
+						name: settings.name,
+						about: async () => {
+							if (pages.identity && live) {
+								const pageText = (
+									(await runtime.value.host
+										.root(
+											(root) => readDiscaPageWith(pages.identity, root),
+											live,
+										)
+										.catch(() => undefined)) ?? ""
+								).trim();
+								if (pageText) return pageText;
+							}
+							return readDiskVoicePersona();
+						},
+					}
+				: undefined,
+		);
+	});
+
+	let checkBotPresent: () => boolean = () => false;
+	let botPages: () => ResidentPages | undefined = () => undefined;
+	contribute(host, discaPlugin.id("bot-pages"), (part) => {
+		const pages = part.registry(BotPages);
+		part.onLive(async (ctx) => {
+			botPages = () => pages.value?.();
+			try {
+				await untilAborted(ctx);
+			} finally {
+				botPages = () => undefined;
+			}
+		});
+	});
+	contribute(host, discaPlugin.id("bots-watch"), (part) => {
+		const present = part.registry(BotPresent);
+		const sync = () => {
+			checkBotPresent = () => !!present.value?.();
+		};
+		part.on(present, sync);
+		part.onLive(async (context) => {
+			sync();
+			try {
+				await untilAborted(context);
+			} finally {
+				checkBotPresent = () => false;
+			}
 		});
 	});
 
@@ -137,12 +288,29 @@ export default defineFacet((host, self) => {
 		part.onLive(async (live) => {
 			const session: SessionId = runtime.value.session;
 			sessionId = session;
+			syncMemoryOwner();
 			refresh?.();
 			workingFolder = async () => {
 				const known = sessions.value;
-				return known?.known
-					? (await open?.location(known.main, live))?.folder
-					: undefined;
+				if (!known?.known || !open)
+					throw new Error("The session location is not ready.");
+				const location = await open.location(known.main, live);
+				if (!location) return undefined;
+				await runtime.value.host
+					.root(async (ctx) => {
+						const device = await ctx.get(ThisDevice.contract, {
+							workspace: session,
+							thing: location.machine,
+						});
+						if (!withTicks(device, "work"))
+							throw new Error("Missing machine access.");
+					}, live)
+					.catch(() => {
+						throw new Error(
+							"The working folder must be on This device and available to this session.",
+						);
+					});
+				return location.folder;
 			};
 			const residency = createResidency({
 				session,
@@ -153,17 +321,46 @@ export default defineFacet((host, self) => {
 				status,
 				situation() {
 					const use = access();
-					if (!use || !open || open.closing || main === undefined) return;
+					const known = sessions.value;
+					if (
+						!use ||
+						!open ||
+						open.closing ||
+						main === undefined ||
+						!known?.known
+					)
+						return;
 					return {
 						open,
 						main,
+						location: [
+							known.location,
+							known.conversations.get(known.main)?.location,
+						],
 						settings,
 						home: use.home.value ?? null,
 						saved: use.saved.value ?? { bot: false, bridge: false },
+						pages: () => pages,
+						wakeWords: {
+							page: () => pages.wakeWords,
+							read: (id) =>
+								runtime.value.host
+									.root(
+										(root) => readDiscaPageWith(id as DocumentId, root),
+										live,
+									)
+									.catch(() => undefined),
+						},
+						storage: (folder, prepared) =>
+							use.deliveryStorage(
+								{ session, folder: folder ?? null, prepared },
+								live,
+							),
 						credentials: (context) => use.credentials({ session }, context),
 					};
 				},
-				folder: async () => (home = await workingFolder()),
+				workerDir: runtime.value.dir,
+				folder: workingFolder,
 				living(next) {
 					life = next;
 					awake.set(next ? 1 : 0);
@@ -176,6 +373,8 @@ export default defineFacet((host, self) => {
 			} finally {
 				changed = () => {};
 				life = undefined;
+				if (sessionId === session) sessionId = undefined;
+				syncMemoryOwner();
 			}
 		});
 	});
@@ -185,8 +384,11 @@ export default defineFacet((host, self) => {
 	const search = recall(() => main);
 	const sections = identitySections(
 		() => settings.files,
+		() => pages,
+		() => hardRules,
 		() => settings.timeZone,
 		onDiscord,
+		(id) => (id === main ? botPages() : undefined),
 	);
 	const wake = wakeSection(
 		() => open?.durable,
@@ -229,8 +431,9 @@ export default defineFacet((host, self) => {
 			thing: held?.thing as DiscaId | undefined,
 			settings: use?.settings.value,
 			saved: use?.saved.value,
+			hardRules: use?.hardRules.value,
+			pages: use?.pages.value,
 			status: status.current,
-			folder: async () => workingFolder(),
 		};
 	});
 	thingHarness(self, DiscaKind, (things, given) => {
@@ -240,6 +443,7 @@ export default defineFacet((host, self) => {
 			things.findLast(
 				(thing) => sessionId && homeOf(thing)?.value === sessionId,
 			) ?? things.at(-1);
+		syncMemoryOwner();
 		const use = held && withTicks(held.ref, "use");
 		if (!use) {
 			changed();
@@ -249,7 +453,26 @@ export default defineFacet((host, self) => {
 			};
 		}
 		settings = use.settings.value;
+		hardRules = use.hardRules.value;
+		pages = use.pages.value;
 		const agent = life?.resident.agent;
+		const { prompt, filter } = residentPrompt(
+			[
+				...sections,
+				skillsSection(
+					() => (checkBotPresent() ? undefined : sessionId),
+					"disca_skills",
+				),
+				section("discord", ({ conversationId: id }) =>
+					onDiscord(id) ? agent?.instructions : undefined,
+				),
+				wake,
+				naps.section,
+				dreamNotices(() => pcc),
+			],
+			(id) => id === main,
+			() => !!botPages(),
+		);
 		return {
 			description: "Your memory, your Discord life and fresh starts",
 			tools: [
@@ -260,30 +483,18 @@ export default defineFacet((host, self) => {
 					brainKickflip,
 					thinkHarder,
 					naps.tool,
+					...(isResident() && settings.naps && settings.dreams
+						? [
+								dreamTool((spell, markdown, ctx) =>
+									use.saveDream({ spell, markdown }, ctx),
+								),
+							]
+						: []),
 					...(agent?.tools ?? []),
 				].map((tool) => (pcc ? forPcc(tool) : tool)),
 			],
-			prompt: [
-				...sections,
-				...(agent
-					? [
-							{
-								key: "discord",
-								render: ({
-									conversationId: id,
-								}: {
-									conversationId: ConversationId;
-								}) => (onDiscord(id) ? agent.instructions : undefined),
-							},
-						]
-					: []),
-				wake,
-				naps.section,
-			],
-			hooks: [
-				...hooks,
-				...(settings.files.length ? [withoutIntroduction] : []),
-			],
+			prompt,
+			hooks: [...hooks, filter],
 			ready: () => decided.promise,
 			again: (again) => {
 				refresh = again;
@@ -291,10 +502,13 @@ export default defineFacet((host, self) => {
 					[
 						use.settings,
 						use.saved,
+						use.pages,
+						use.hardRules,
 						...things.flatMap((thing) => homeOf(thing) ?? []),
 					],
 					(...values) => JSON.stringify(values),
 				)(() => {
+					syncMemoryOwner();
 					again();
 					changed();
 				});
@@ -307,5 +521,11 @@ export default defineFacet((host, self) => {
 		};
 	});
 
-	serveSession(host, () => life, status);
+	serveSession(
+		host,
+		() => life,
+		status,
+		async (context) =>
+			main === undefined ? undefined : conversation(main, context),
+	);
 });

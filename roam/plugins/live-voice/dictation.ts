@@ -1,6 +1,9 @@
 import type { VoiceContext, VoiceSession } from "./provider.ts";
 import type { RecordingSubject } from "./recording-mention.ts";
-import { record } from "./recordings.ts";
+export type DictationContext = Pick<
+	VoiceContext,
+	"auth" | "spent" | "signal" | "settings" | "end" | "emit"
+>;
 import { connect as openai } from "./dictation/openai.ts";
 import { connect as grok } from "./dictation/grok.ts";
 import { connect as gemini } from "./dictation/gemini.ts";
@@ -27,22 +30,14 @@ function transcribed(recording: Recording): Recording<{ text: string }> {
 	};
 }
 
-export async function start(ctx: VoiceContext): Promise<VoiceSession> {
+export async function start(ctx: DictationContext): Promise<VoiceSession> {
 	ctx.signal.throwIfAborted();
 	return listen(ctx, (fail) =>
 		transcribed(adapters[ctx.settings.provider](ctx, fail)),
 	);
 }
 
-/** Dictates a recording instead of text. */
-export function recordClip(
-	ctx: Pick<VoiceContext, "signal" | "end">,
-	save: (pcm: Buffer) => RecordingSubject,
-) {
-	return listen(ctx, (fail) => record(save, fail));
-}
-
-async function listen(
+export async function listen(
 	ctx: Pick<VoiceContext, "signal" | "end">,
 	connect: (fail: (error: unknown) => void) => Recording<Dictated>,
 ): Promise<VoiceSession> {

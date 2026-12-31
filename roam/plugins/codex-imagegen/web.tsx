@@ -1,12 +1,18 @@
 // Web facet of howaboua.imagegen: Image viewer, settings and translations.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	defineFacet,
+	type InputOf,
+	type ThingId,
+	Translations,
+} from "@earendil-works/pi-roam/v1";
 import {
 	CheckIcon,
 	DrawIcon,
 	ErrorLine,
 	InputRow,
+	type MakeProps,
 	PickRow,
 	RowList,
 	RowNote,
@@ -15,13 +21,16 @@ import {
 	type ThingSettingsProps,
 	thingPage,
 	useAction,
+	useMakeState,
 	useMessages,
+	useOverriddenStart,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
 import { useEffect, useState } from "react";
 import {
+	DEFAULT_IMAGEGEN_CONFIG,
 	ImageKind,
 	ImageView,
 	type ImagegenAccess,
@@ -33,6 +42,27 @@ import {
 import { messages } from "./messages.ts";
 
 import { registerCards } from "./cards.tsx";
+import { ImageViewer } from "./shared/roam-media/image-viewer.tsx";
+
+type ImagegenConfig = {
+	readonly enabled: boolean;
+	readonly access: ImagegenAccess;
+	readonly model: ImagegenApiModel;
+	readonly quality: ImagegenQuality;
+	readonly complexity: ImagegenComplexity;
+	readonly codexModel: string;
+};
+const DEFAULT_CONFIG: ImagegenConfig = DEFAULT_IMAGEGEN_CONFIG;
+type ImagegenMakeProps = MakeProps<InputOf<typeof ImagegenSettingsKind>>;
+
+const SETTINGS_FIELDS = [
+	"enabled",
+	"access",
+	"model",
+	"quality",
+	"complexity",
+	"codexModel",
+] as const;
 
 export default defineFacet((_host, self) => {
 	registerCards(self);
@@ -55,16 +85,189 @@ export default defineFacet((_host, self) => {
 		icon: DrawIcon,
 		views: [],
 		configuration: true,
+		make: { component: ImagegenMake },
 		settings: { component: ImagegenSettings },
 	});
 	self.contribute(Translations, messages.translations);
 });
 
+function useOptionLists() {
+	const { t } = useMessages(messages);
+	const accessOptions: { value: ImagegenAccess; label: string }[] = [
+		{ value: "codex", label: t("accessCodex") },
+		{ value: "openai", label: t("accessOpenai") },
+	];
+	const modelOptions: { value: ImagegenApiModel; label: string }[] = [
+		{ value: "gpt-image-2.6-flare", label: t("modelFlare") },
+		{ value: "gpt-image-2.6-sunburst", label: t("modelSunburst") },
+	];
+	const qualityOptions: { value: ImagegenQuality; label: string }[] = [
+		{ value: "auto", label: t("qualityAuto") },
+		{ value: "low", label: t("qualityLow") },
+		{ value: "medium", label: t("qualityMedium") },
+		{ value: "high", label: t("qualityHigh") },
+		{ value: "xhigh", label: t("qualityXhigh") },
+		{ value: "max", label: t("qualityMax") },
+	];
+	const complexityOptions: { value: ImagegenComplexity; label: string }[] = [
+		{ value: "low", label: t("complexityLow") },
+		{ value: "medium", label: t("complexityMedium") },
+		{ value: "high", label: t("complexityHigh") },
+	];
+	return {
+		t,
+		accessOptions,
+		modelOptions,
+		qualityOptions,
+		complexityOptions,
+	};
+}
+
+function ImagegenMake({ overrides, ...props }: ImagegenMakeProps) {
+	return overrides === undefined ? (
+		<ImagegenDraft {...props} start={DEFAULT_CONFIG} />
+	) : (
+		<ImagegenOverride {...props} thing={overrides} />
+	);
+}
+
+function ImagegenOverride({
+	thing,
+	...props
+}: ImagegenMakeProps & { readonly thing: ThingId }) {
+	const { start } = useOverriddenStart(
+		ImagegenSettingsKind,
+		props.workspace,
+		thing,
+		SETTINGS_FIELDS,
+		(data): ImagegenConfig => ({
+			enabled: data.enabled,
+			access: data.access,
+			model: data.model,
+			quality: data.quality,
+			complexity: data.complexity,
+			codexModel: data.codexModel,
+		}),
+		DEFAULT_CONFIG,
+	);
+	return start === undefined ? null : (
+		<ImagegenDraft {...props} start={start} />
+	);
+}
+
+function ImagegenDraft({
+	blocked,
+	onState,
+	prefill,
+	start,
+}: ImagegenMakeProps & { readonly start: ImagegenConfig }) {
+	const { t, accessOptions, modelOptions, qualityOptions, complexityOptions } =
+		useOptionLists();
+	const [enabled, setEnabled] = useState(prefill?.enabled ?? start.enabled);
+	const [access, setAccess] = useState<ImagegenAccess>(
+		prefill?.access ?? start.access,
+	);
+	const [model, setModel] = useState<ImagegenApiModel>(
+		prefill?.model ?? start.model,
+	);
+	const [quality, setQuality] = useState<ImagegenQuality>(
+		prefill?.quality ?? start.quality,
+	);
+	const [complexity, setComplexity] = useState<ImagegenComplexity>(
+		prefill?.complexity ?? start.complexity,
+	);
+	const [codexModel, setCodexModel] = useState(
+		prefill?.codexModel ?? start.codexModel,
+	);
+
+	useMakeState(
+		onState,
+		() => ({
+			kind: "ready",
+			input: {
+				enabled,
+				access,
+				model,
+				quality,
+				complexity,
+				codexModel: codexModel.trim(),
+			},
+		}),
+		[enabled, access, model, quality, complexity, codexModel],
+	);
+
+	return (
+		<Stack gap="small">
+			<RowList>
+				<SwitchRow
+					checked={enabled}
+					description={t("enabledLine")}
+					disabled={blocked}
+					label={t("enabled")}
+					{...(!blocked && { onChange: setEnabled })}
+				/>
+				<PickRow<ImagegenAccess>
+					description={t("accessLine")}
+					label={t("access")}
+					{...(!blocked && { onPick: setAccess })}
+					options={accessOptions}
+					presentation="dropdown"
+					value={access}
+				/>
+				{access === "codex" ? (
+					blocked ? (
+						<ValueRow
+							description={t("codexModelLine")}
+							label={t("codexModel")}
+							value={codexModel || t("codexModelPlaceholder")}
+						/>
+					) : (
+						<InputRow
+							description={t("codexModelLine")}
+							label={t("codexModel")}
+							onChange={setCodexModel}
+							placeholder={t("codexModelPlaceholder")}
+							value={codexModel}
+						/>
+					)
+				) : (
+					<>
+						<PickRow<ImagegenApiModel>
+							label={t("model")}
+							{...(!blocked && { onPick: setModel })}
+							options={modelOptions}
+							presentation="dropdown"
+							value={model}
+						/>
+						<PickRow<ImagegenQuality>
+							label={t("quality")}
+							{...(!blocked && { onPick: setQuality })}
+							options={qualityOptions}
+							presentation="dropdown"
+							value={quality}
+						/>
+						<PickRow<ImagegenComplexity>
+							description={t("complexityLine")}
+							label={t("complexity")}
+							{...(!blocked && { onPick: setComplexity })}
+							options={complexityOptions}
+							presentation="dropdown"
+							value={complexity}
+						/>
+					</>
+				)}
+			</RowList>
+			{access === "codex" ? <RowNote>{t("codexNote")}</RowNote> : null}
+		</Stack>
+	);
+}
+
 function ImagegenSettings({
 	held,
 	readOnly,
 }: ThingSettingsProps<typeof ImagegenSettingsKind>) {
-	const { t } = useMessages(messages);
+	const { t, accessOptions, modelOptions, qualityOptions, complexityOptions } =
+		useOptionLists();
 	const readable = held.can.configure;
 	const configure = readOnly ? undefined : readable;
 	const enabled = useWatch(readable?.enabled);
@@ -99,28 +302,6 @@ function ImagegenSettings({
 	) {
 		return null;
 	}
-
-	const accessOptions: { value: ImagegenAccess; label: string }[] = [
-		{ value: "codex", label: t("accessCodex") },
-		{ value: "openai", label: t("accessOpenai") },
-	];
-	const modelOptions: { value: ImagegenApiModel; label: string }[] = [
-		{ value: "gpt-image-2.6-flare", label: t("modelFlare") },
-		{ value: "gpt-image-2.6-sunburst", label: t("modelSunburst") },
-	];
-	const qualityOptions: { value: ImagegenQuality; label: string }[] = [
-		{ value: "auto", label: t("qualityAuto") },
-		{ value: "low", label: t("qualityLow") },
-		{ value: "medium", label: t("qualityMedium") },
-		{ value: "high", label: t("qualityHigh") },
-		{ value: "xhigh", label: t("qualityXhigh") },
-		{ value: "max", label: t("qualityMax") },
-	];
-	const complexityOptions: { value: ImagegenComplexity; label: string }[] = [
-		{ value: "low", label: t("complexityLow") },
-		{ value: "medium", label: t("complexityMedium") },
-		{ value: "high", label: t("complexityHigh") },
-	];
 
 	const saveCodexModel = () => {
 		if (!configure) return;
@@ -255,12 +436,6 @@ function ImageScreen({ held, thing }: ThingViewProps<typeof ImageKind>) {
 		name: string;
 		owner: typeof read;
 	}>();
-	const [zoom, setZoom] = useState<number>();
-	const [dimensions, setDimensions] = useState<{
-		width: number;
-		height: number;
-	}>();
-	const [failed, setFailed] = useState(false);
 	useEffect(() => {
 		if (!read) return;
 		let active = true;
@@ -273,9 +448,6 @@ function ImageScreen({ held, thing }: ThingViewProps<typeof ImageKind>) {
 				name: thing + "." + format,
 				owner: read,
 			});
-			setDimensions(undefined);
-			setFailed(false);
-			setZoom(undefined);
 		});
 		return () => {
 			active = false;
@@ -284,73 +456,17 @@ function ImageScreen({ held, thing }: ThingViewProps<typeof ImageKind>) {
 	if (!read || !original || original.owner !== read)
 		return error ? <ErrorLine text={error} /> : null;
 	return (
-		<div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-			<div
-				style={{
-					display: "flex",
-					alignItems: "center",
-					gap: 8,
-					padding: 8,
-					flexWrap: "wrap",
-				}}
-			>
-				{dimensions ? (
-					<span>
-						{dimensions.width} × {dimensions.height}
-					</span>
-				) : null}
-				<Button
-					density="compact"
-					aria-label={t("zoomOut")}
-					onClick={() => setZoom(Math.max(25, (zoom ?? 100) - 25))}
-				>
-					−
-				</Button>
-				<Button density="compact" onClick={() => setZoom(undefined)}>
-					{zoom ? zoom + "% · " : ""}
-					{t("fit")}
-				</Button>
-				<Button
-					density="compact"
-					aria-label={t("zoomIn")}
-					onClick={() => setZoom(Math.min(500, (zoom ?? 100) + 25))}
-				>
-					+
-				</Button>
-				<a
-					style={{ color: "inherit", marginInlineStart: "auto" }}
-					download={original.name}
-					href={original.src}
-				>
-					{t("download")}
-				</a>
-			</div>
-			<div style={{ flex: 1, overflow: "auto" }}>
-				{failed ? (
-					<ErrorLine text={t("failed")} />
-				) : (
-					<img
-						alt={t("image")}
-						src={original.src}
-						onLoad={({ currentTarget }) =>
-							setDimensions({
-								width: currentTarget.naturalWidth,
-								height: currentTarget.naturalHeight,
-							})
-						}
-						onError={() => setFailed(true)}
-						style={{
-							display: "block",
-							objectFit: "contain",
-							width:
-								zoom && dimensions ? (dimensions.width * zoom) / 100 : "100%",
-							height: zoom ? "auto" : "100%",
-							maxWidth: "none",
-							margin: "auto",
-						}}
-					/>
-				)}
-			</div>
-		</div>
+		<ImageViewer
+			downloadName={original.name}
+			labels={{
+				image: t("image"),
+				zoomOut: t("zoomOut"),
+				fit: t("fit"),
+				zoomIn: t("zoomIn"),
+				download: t("download"),
+				failed: t("failed"),
+			}}
+			src={original.src}
+		/>
 	);
 }

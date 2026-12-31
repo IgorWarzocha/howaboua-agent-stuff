@@ -10,5 +10,7 @@ export const messages = sitesPlugin.messages({
 		tickUse: "Use",
 		tickConfigure: "Configure",
 		enabled: "Enable ChatGPT Sites tools",
+		shareWarning:
+			"Agents in this place can deploy and manage hosted ChatGPT Sites using the place's connected Codex sign-in.",
 	},
 });

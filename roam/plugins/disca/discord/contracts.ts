@@ -38,7 +38,13 @@ export type DiscordThreadSeedPost = DiscordSessionMessage & {
 	authoredByAgent?: true;
 };
 
+type DiscordReply =
+	| { parentId: string; truncated?: true }
+	| { missing: "unavailable" | "deleted" | "inaccessible" | "truncated" };
+
 export interface DiscordContextLine {
+	reply?: DiscordReply | undefined;
+	files?: { name: string; localPath?: string | undefined }[];
 	messageId: string;
 	senderName: string;
 	body: string;
@@ -49,10 +55,11 @@ interface DiscordAttachment {
 	name: string;
 	contentType: string;
 	size: number;
-	localPath: string;
+	localPath: string | undefined;
 }
 
 export interface DiscordInboundTurn {
+	reply?: DiscordReply | undefined;
 	id: string;
 	cause: "ambient" | "directed";
 	wakeReason?: "addressed" | "topic";
@@ -65,6 +72,8 @@ export interface DiscordInboundTurn {
 	sourceMessageId: string;
 	replyToMessageId: string;
 	body: string;
+	/** Owner's own DM text before previews, humanized mentions or file notices. */
+	ownerDmText?: string;
 	interactionPrompt?: string;
 	receivedAt: string;
 	context: DiscordContextLine[];
@@ -74,5 +83,5 @@ export interface DiscordInboundTurn {
 
 export type DiscordPendingMessageEdit = Pick<
 	DiscordInboundTurn,
-	"body" | "attachments"
+	"body" | "attachments" | "ownerDmText"
 > & { siblingName?: string | undefined };

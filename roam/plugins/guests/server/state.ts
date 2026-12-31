@@ -16,7 +16,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Line, May, Reach, type Tag } from "../contract.ts";
-import { AGENT, cut, namesIn } from "../tool-copy.ts";
+import { AGENT, cut } from "../tool-copy.ts";
 
 const MAX_LINES = 60;
 const MAX_TEXT = 6_000;
@@ -72,11 +72,11 @@ const Follow = obj({
 });
 type Follow = Static<typeof Follow>;
 
-/** Something new waits for a guest. Only the id leaves Roam: the guest comes and reads. */
+/** Something new waits for a guest. Only the id leaves Roam: the guest comes and reads. `chat` is null for Feed activity. */
 const Call = obj({
 	id: str(),
 	guest: ThingId,
-	chat: SessionId,
+	chat: nullable(SessionId),
 	/** When it was passed on. 0: nobody took it yet. */
 	rung: int(),
 });
@@ -111,6 +111,11 @@ export const nobody = (): State => ({
 	starts: [],
 	port: 8804,
 });
+
+/** Version 1 had only chat calls (`chat: SessionId`). */
+export function upgrade(old: unknown): State {
+	return old as State;
+}
 
 const find = (state: State, guest: ThingId, chat: SessionId) =>
 	state.follows.find((row) => row.guest === guest && row.chat === chat);
@@ -227,10 +232,40 @@ export function rung(
 		(item) => item.id === id && item.guest === guest,
 	);
 	if (!call) return;
-	const row = find(state, call.guest, call.chat);
-	if (row) row.failed = !reached;
+	if (call.chat !== null) {
+		const row = find(state, call.guest, call.chat);
+		if (row) row.failed = !reached;
+	}
 	if (reached) call.rung = Date.now();
 	else state.calls = state.calls.filter((item) => item.id !== id);
+}
+
+/** Queues a lightweight wake id for Feed activity without storing any post content. */
+export function wakeFeed(
+	state: State,
+	guest: ThingId,
+	authorKind: "person" | "bot" | "guest" | "session" | "routine" | "github",
+): "queued" | "skipped" {
+	const found = state.guests.find((item) => item.guest === guest);
+	if (!found) return "skipped";
+	if (authorKind !== "person" && !found.may.agents) return "skipped";
+	const open = state.calls.find(
+		(call) => call.guest === guest && call.chat === null,
+	);
+	if (open && (!open.rung || Date.now() - open.rung < CALL_AGAIN_MS))
+		return "skipped";
+	state.calls = state.calls.filter(
+		(call) => call.guest !== guest || call.chat !== null,
+	);
+	state.calls.push({ id: uuidv7(), guest, chat: null, rung: 0 });
+	return "queued";
+}
+
+/** A read may finish after another wake replaced the one it started with. */
+export function collectFeed(state: State, guest: ThingId, id: string) {
+	state.calls = state.calls.filter(
+		(call) => call.guest !== guest || call.chat !== null || call.id !== id,
+	);
 }
 
 /** The guest came and read what waited for it, in one chat or all of them. */
@@ -286,6 +321,7 @@ export function say(
 		seen: number;
 		request: string;
 		text: string;
+		/** It calls the chat's agent. */
 		wake: boolean;
 	},
 ) {
@@ -309,8 +345,7 @@ export function say(
 			};
 	if (!old) state.follows.push(row);
 	else if (old !== row) Object.assign(old, row);
-	const wakes =
-		talks(state, guest) && (wake || row.wanted || namesIn(text, AGENT));
+	const wakes = talks(state, guest) && (wake || row.wanted);
 	if (old) {
 		old.wanted = false;
 		// What the agent says from now on is a reply, so the guest hears it.
@@ -343,7 +378,7 @@ export function forgetGuest(state: State, id: ThingId) {
 }
 
 export function forgetChat(state: State, session: SessionId) {
-	const others = ({ chat }: { chat: SessionId }) => chat !== session;
+	const others = ({ chat }: { chat: SessionId | null }) => chat !== session;
 	state.follows = state.follows.filter(others);
 	state.calls = state.calls.filter(others);
 	state.outgoing = state.outgoing.filter(others);

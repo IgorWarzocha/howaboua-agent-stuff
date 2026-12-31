@@ -42,7 +42,7 @@ import {
 	waitForRetryAdvice,
 } from "./retry-after.ts";
 import { consumeInteraction, record } from "./stream-events.ts";
-import { convertTranscript } from "./transcript.ts";
+import { convertTranscript, type ResolveRecording } from "./transcript.ts";
 import { imageBlockedText, type ResolveMedia } from "./media.ts";
 
 type InteractionModel = Model<Api>;
@@ -60,11 +60,13 @@ export function createInteractionsApi(
 		getBlockImages,
 		publishGroundingLinks,
 		resolveMedia,
+		resolveRecording,
 	}: {
 		fetch?: FetchFunction;
 		getBlockImages: () => boolean;
 		publishGroundingLinks?: PublishGroundingLinks;
 		resolveMedia?: ResolveMedia;
+		resolveRecording?: ResolveRecording;
 	},
 ) {
 	function stream(
@@ -131,7 +133,13 @@ export function createInteractionsApi(
 				throw new Error(
 					"Gemini Interactions does not support deferred generation",
 				);
-			const request = buildParams(model, context, options, resolveMedia);
+			const request = buildParams(
+				model,
+				context,
+				options,
+				resolveMedia,
+				resolveRecording,
+			);
 			const payload = await options.onPayload?.(request, model);
 			const body = record(payload === undefined ? request : payload);
 			if (
@@ -355,6 +363,7 @@ function buildParams(
 	context: TranscriptContext,
 	options: GoogleOptions,
 	resolveMedia: ResolveMedia | undefined,
+	resolveRecording: ResolveRecording | undefined,
 ) {
 	const toolChoice = options.toolChoice;
 	if (
@@ -366,7 +375,12 @@ function buildParams(
 		throw new Error(
 			"Gemini Interactions supports auto, none and any tool choice",
 		);
-	const transcript = convertTranscript(model, context, resolveMedia);
+	const transcript = convertTranscript(
+		model,
+		context,
+		resolveMedia,
+		resolveRecording,
+	);
 	// Temporarily unwired: offering { type: "google_search" } makes Google's server
 	// inject dynamic time/location <context> before the latest user turn (with no API
 	// option to keep it static), invalidating Gemini 4 implicit prompt caching on every

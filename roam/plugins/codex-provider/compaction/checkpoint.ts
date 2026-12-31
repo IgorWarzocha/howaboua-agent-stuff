@@ -8,6 +8,7 @@ import {
 	type Extension,
 	GenerationTask,
 	type HookApi,
+	LiveDoc,
 	hook,
 	type Message,
 	ProviderDoc,
@@ -52,6 +53,7 @@ export const isSummary = (text: string) =>
 
 /** What the hook asks of the provider, which alone holds the sign-in and settings. */
 export type CompactionJob = {
+	required: boolean;
 	result?:
 		| { method: "pi" }
 		| { method: "v2" | "both"; window: Window; usage: Usage };
@@ -184,7 +186,18 @@ export function codexCheckpoints(options: {
 						readable.delete(readable.keys().next().value!);
 				}
 				const id = crypto.randomUUID();
+				// Threshold jobs can run in the background or block a generation.
+				// Match this task, not another compaction in the same conversation.
+				const required =
+					compaction.reason === "manual" ||
+					compaction.reason === "overflow" ||
+					(
+						await api.snapshot(LiveDoc, api.conversationId, ctx)
+					)?.compactions?.some(
+						(status) => status.taskId === api.taskId && status.blocking,
+					) === true;
 				const job: CompactionJob = {
+					required,
 					restore: (payload) => {
 						const index = window ? summaryIndex(payload) : -1;
 						return window && index >= 0
@@ -201,7 +214,6 @@ export function codexCheckpoints(options: {
 						{
 							sessionId,
 							headers: { [COMPACT_HEADER]: id },
-							maxRetries: 2,
 							...(ctx.abortSignal ? { signal: ctx.abortSignal } : {}),
 							...(agent.thinkingLevel === "off"
 								? {}

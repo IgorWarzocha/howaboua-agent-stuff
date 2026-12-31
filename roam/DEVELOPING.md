@@ -19,7 +19,9 @@ Edit `shared/<name>/` at the repository root for logic shared by one pair. Keep 
 
 [The source map](../scripts/shared-sources.mjs) lists every consumer. For example, Web Run and Imagegen both use `shared/codex-http/` on both hosts. Comms and the Codex provider bundle helpers from `shared/agent-comms-core/` and `shared/codex-audio/` respectively, without installing the terminal packages.
 
-Run `bun run sync:shared` at the root to refresh all consumers after an edit. Installation, package checks and packing also refresh them.
+Run `bun run sync:shared` at the root to refresh all consumers after an edit. A root `bun install`, package checks and packing also refresh them.
+
+Installing a plugin folder from a source ZIP? Roam skips install scripts for local folders. Before adding the folder, run `bun run sync:shared` at the root of the extracted repository. Published packages already include the shared files.
 
 Treat `pi/extensions/<name>/src/shared/` and `roam/plugins/<name>/shared/` as generated for these pairs. Both packages ship independently, with no imports back into the checkout.
 

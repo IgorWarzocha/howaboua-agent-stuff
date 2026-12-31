@@ -112,10 +112,10 @@ export function buildPartialFailureMessage(
 	}
 	lines.push(
 		result.fuzz > 0
-			? "Change details may be incomplete. Inspect affected paths before retrying unfinished edits."
+			? "Possibly incomplete change details. Before retrying unfinished edits: inspect affected paths."
 			: failedTargetSummary
-				? "Later sections did not run. MUST inspect the failed target before retrying unfinished edits."
-				: "Later sections did not run. Inspect the failed target before retrying unfinished edits.",
+				? "Later sections not run. Before retrying unfinished edits: MUST inspect failed target."
+				: "Later sections not run. Before retrying unfinished edits: inspect failed target.",
 		cause,
 	);
 	return lines.join("\n");
@@ -132,6 +132,6 @@ export function buildPatchFailureMessage(
 	if (!recovery) return message;
 	const target = readTarget || "the failed file";
 	return recovery === "retry"
-		? `${message}\nRecovery: retry the failed edit against actual file lines (or read ${target} if more context is needed)`
-		: `${message}\nRecovery: MUST read ${target} and retry only the failed edit against current contents`;
+		? `${message}\nRecovery: retry failed edit against actual file lines (more context needed → read ${target})`
+		: `${message}\nRecovery: MUST read ${target} and retry only failed edit against current contents`;
 }

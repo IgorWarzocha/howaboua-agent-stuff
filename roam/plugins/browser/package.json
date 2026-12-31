@@ -27,6 +27,7 @@
     "*.ts",
     "*.tsx",
     "automation",
+    "docs",
     "machine",
     "pane",
     "shared",

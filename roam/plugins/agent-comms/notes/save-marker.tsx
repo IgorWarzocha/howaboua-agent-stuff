@@ -1,19 +1,16 @@
 import {
 	BACKGROUND_CONTEXT,
+	type contribute,
 	type FacetSelf,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import {
-	Components,
-	componentOf,
 	DraftIcon,
-	plugin,
 	useHeld,
 	useMessages,
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
 import {
-	AnswerFoot,
 	type AnswerFootProps,
 	composerPart,
 	type SessionPartProps,
@@ -22,8 +19,11 @@ import {
 import { useEffect, useSyncExternalStore } from "react";
 import { CommsSession } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { commsPlugin } from "../plugin.ts";
 import styles from "../notices.module.css";
+import { commsPlugin } from "../plugin.ts";
+import { registerAnswerFootItem } from "../shared/roam-answer-foot/actions.tsx";
+
+type FacetHost = Parameters<typeof contribute>[0];
 
 // AnswerFoot has no conversation ID. The session composer supplies it once per
 // conversation. Main and subagent composers can share a session area.
@@ -71,54 +71,46 @@ function MarkerSource({
 	}, [area, conversation, read, revision, source]);
 	return null;
 }
-// AnswerFoot accepts one replacement. Let Reactions add its action to our row
-// when installed, leaving the built-in pieces untouched otherwise.
-const ReactionAction =
-	plugin("howaboua.reactions").component<Pick<AnswerFootProps, "time">>(
-		"answer-action",
-	);
-function SavedAnswerFoot(props: AnswerFootProps) {
+
+function isSavedAnswer(
+	area: string | undefined,
+	answerKey: string,
+	time: number,
+): boolean {
+	if (!area) return false;
+	const times = markers.get(area);
+	if (!times) return false;
+	for (const saved of times.values()) {
+		if (`a:${saved}` === answerKey) return true;
+		if (!Number.isNaN(time) && saved === time) return true;
+	}
+	return false;
+}
+
+function SavedMarker(props: AnswerFootProps) {
 	const area = useSessionSide()?.area;
 	const { t } = useMessages(messages);
-	const saved = useSyncExternalStore(
-		subscribe,
-		() =>
-			!!area &&
-			!!props.time &&
-			[...(markers.get(area)?.values() ?? [])].includes(
-				Date.parse(props.time.dateTime),
-			),
+	const time = props.time ? Date.parse(props.time.dateTime) : NaN;
+	const saved = useSyncExternalStore(subscribe, () =>
+		isSavedAnswer(area, props.answer.key, time),
 	);
+	if (!saved) return null;
 	const label = t("notesSaved");
 	return (
-		<props.BuiltIn
-			{...props}
-			quoteButton={
-				<>
-					{props.quoteButton}
-					<ReactionAction time={props.time} />
-				</>
-			}
-			timeNode={
-				saved ? (
-					<>
-						{props.timeNode}
-						<span className={styles["saved"]} title={label}>
-							<DraftIcon />
-							<span className={styles["srOnly"]}>{label}</span>
-						</span>
-					</>
-				) : (
-					props.timeNode
-				)
-			}
-		/>
+		<span className={styles["saved"]} title={label}>
+			<DraftIcon />
+			<span className={styles["srOnly"]}>{label}</span>
+		</span>
 	);
 }
-export function registerSaveMarker(self: FacetSelf) {
-	self.contribute(Components, [
-		componentOf(AnswerFoot, SavedAnswerFoot, { replaces: true }),
-	]);
+
+export function registerSaveMarker(host: FacetHost, self: FacetSelf) {
+	registerAnswerFootItem(host, {
+		id: commsPlugin.id("note-save-marker"),
+		slot: "meta",
+		order: 10,
+		render: SavedMarker,
+	});
 	composerPart(self, {
 		slot: "below",
 		part: commsPlugin.id("note-save-marker"),

@@ -51,6 +51,9 @@ export function localSkillFiles(signal?: AbortSignal): SkillFiles {
 					? "file"
 					: undefined;
 		},
+		async optionalDocument(path, label) {
+			return (await this.exists(path)) ? this.document(path, label) : undefined;
+		},
 		async document(path, label) {
 			const content = await this.text(path);
 			try {

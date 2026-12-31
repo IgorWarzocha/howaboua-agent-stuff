@@ -121,13 +121,36 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
 
+function mergePrefill(start: Fields, prefill?: Partial<Fields>): Fields {
+	if (!prefill) return start;
+	return {
+		disabled: prefill.disabled ? [...prefill.disabled] : [...start.disabled],
+		taskBoundaryReminderTokens:
+			prefill.taskBoundaryReminderTokens ?? start.taskBoundaryReminderTokens,
+		idleRolloverMinutes:
+			prefill.idleRolloverMinutes ?? start.idleRolloverMinutes,
+		rolloverTail: prefill.rolloverTail ?? start.rolloverTail,
+		newWindowRequests: prefill.newWindowRequests ?? start.newWindowRequests,
+		normalCompaction: prefill.normalCompaction ?? start.normalCompaction,
+		taskCompletionRollover:
+			prefill.taskCompletionRollover ?? start.taskCompletionRollover,
+		rankedHistorySearch:
+			prefill.rankedHistorySearch ?? start.rankedHistorySearch,
+		noteSaveMarkers: prefill.noteSaveMarkers ?? start.noteSaveMarkers,
+		shareSubagentContext:
+			prefill.shareSubagentContext ?? start.shareSubagentContext,
+	};
+}
+
 function MakeForm({
 	blocked,
 	onState,
 	prefill,
 	start,
 }: Props & { readonly start: Fields }) {
-	const [fields, setFields] = useState<Fields>({ ...start, ...prefill });
+	const [fields, setFields] = useState<Fields>(() =>
+		mergePrefill(start, prefill),
+	);
 	useMakeState(
 		onState,
 		() => ({
@@ -150,17 +173,23 @@ function MakeForm({
 	return (
 		<CommsRows
 			fields={fields}
-			onChange={(patch) => setFields({ ...fields, ...patch })}
+			onChange={
+				blocked
+					? undefined
+					: (patch) => setFields((prev) => ({ ...prev, ...patch }))
+			}
 			onSwitch={
 				blocked
 					? undefined
 					: (tool, on) =>
-							setFields({
-								...fields,
+							setFields((prev) => ({
+								...prev,
 								disabled: on
-									? fields.disabled.filter((n) => n !== tool)
-									: [...fields.disabled, tool],
-							})
+									? prev.disabled.filter((n) => n !== tool)
+									: prev.disabled.includes(tool)
+										? prev.disabled
+										: [...prev.disabled, tool],
+							}))
 			}
 			row={CheckRow}
 		/>

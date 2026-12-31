@@ -52,7 +52,7 @@ for (const dir of packageDirs) {
 		? before.replace(/^## (\d+\.\d+\.\d+)$/gm, "## [$1]")
 		: before;
 	const headingsPolished = headings
-		// Notes carry their own BREAKING, FEATURES and FIXES labels.
+		// Notes carry their own section labels.
 		.replace(/^### (?:Major|Minor|Patch) Changes\s*\n/gm, "");
 	const after = removeDependencyBlocks(
 		headingsPolished,

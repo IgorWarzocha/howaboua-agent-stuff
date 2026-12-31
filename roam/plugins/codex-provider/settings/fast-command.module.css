@@ -1,0 +1,30 @@
+/* Roam puts footer parts before the pickers. Keep the bolt after the model,
+   beside Persistent, without pushing either onto the next line. */
+[data-composer-footer]:has(.fast) {
+	reading-flow: flex-visual;
+}
+[data-composer-footer]:has(.fast[aria-pressed])
+	> :has(> [data-providers-picker]) {
+	order: -3;
+	align-self: center;
+	max-inline-size: calc(
+		100% - 2 *
+			(
+				var(--semantic-dimension-size-small) +
+					var(--semantic-dimension-space-gap-small)
+			)
+	);
+}
+.fast {
+	order: -1;
+	align-self: center;
+}
+.fast > svg {
+	scale: 0.7;
+}
+.fast[aria-pressed="false"] {
+	color: var(--semantic-color-icon-secondary);
+}
+.fast[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-information-hover);
+}

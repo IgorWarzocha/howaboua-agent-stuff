@@ -1,12 +1,19 @@
 import {
+	allow,
 	bool,
+	constant,
+	contribute,
 	defineFacet,
+	deny,
 	forbidden,
 	obj,
 	type PiRoamPrincipal,
 	type SessionId,
 	str,
+	ThingsList,
 	until,
+	untilAborted,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
 	callerKey,
@@ -14,6 +21,7 @@ import {
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
+import { serveRepositoryAlerts } from "./alerts/server.ts";
 
 import {
 	DEFAULT_GH_HOST,
@@ -21,10 +29,20 @@ import {
 	DEFAULT_PR_INITIAL_DELAY_MINUTES,
 	DEFAULT_TIMEOUT_SECONDS,
 	GitHubWatchSettingsKind,
+	WatchDashboard,
 } from "./contract.ts";
+import {
+	FeedBridge,
+	type FeedBridgeService,
+} from "./shared/roam-feed-actors/bridge.ts";
+import {
+	RoutineEvents,
+	type RoutineEventsService,
+} from "./shared/roam-routines/events.ts";
 import { serveStore, WatchStore } from "./polling/store.ts";
+import { row, type Stored } from "./polling/schedule.ts";
 import { type RoamContext, githubWatchPlugin } from "./plugin.ts";
-import { serveWebhook, webhookConfigured } from "./webhook/webhook.ts";
+import { serveWebhook, WebhookState } from "./webhook/webhook.ts";
 import { githubHost } from "./shared/targets.ts";
 import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
@@ -32,28 +50,33 @@ const defaults = {
 	enabled: true,
 	repoFilter: "",
 	ghHost: DEFAULT_GH_HOST,
+	postToFeed: false,
 };
 const SettingsValue = githubWatchPlugin.thingValue(
 	GitHubWatchSettingsKind,
 	"config",
 	{
-		version: 3,
+		version: 4,
 		schema: obj({
 			enabled: bool(),
 			repoFilter: str(),
 			ghHost: str(),
+			postToFeed: bool(),
 		}),
 		empty: defaults,
 		migrate(old, from) {
 			if (
-				(from !== 1 && from !== 2) ||
+				(from !== 1 && from !== 2 && from !== 3) ||
 				!old ||
 				typeof old !== "object" ||
 				Array.isArray(old)
 			)
 				throw new Error("Invalid GitHub Watch settings migration");
-			const { enabled, repoFilter, ghHost } = { ...defaults, ...old };
-			return { enabled, repoFilter, ghHost };
+			const { enabled, repoFilter, ghHost, postToFeed } = {
+				...defaults,
+				...old,
+			};
+			return { enabled, repoFilter, ghHost, postToFeed };
 		},
 	},
 );
@@ -82,8 +105,72 @@ async function sessionAccess(session: SessionId, ctx: RoamContext) {
 	return grant.ticks.includes("send");
 }
 
+async function readPostToFeed(w: Stored, ctx: RoamContext): Promise<boolean> {
+	const workspace = w.session as unknown as WorkspaceId;
+	const list = await ctx.get(ThingsList, {
+		workspace,
+		kind: GitHubWatchSettingsKind.name,
+		from: "",
+	});
+	const listed = await list.list.watch(ctx);
+	let ownerWorkspace = workspace;
+	try {
+		const match = listed.value.rows.find((item) => item.thing === w.settings);
+		if (match?.from) ownerWorkspace = match.from;
+	} finally {
+		await listed.stop();
+	}
+	const held = await ctx.get(GitHubWatchSettingsKind.contract, {
+		workspace: ownerWorkspace,
+		thing: w.settings,
+	});
+	const flag = held.postToFeed;
+	if (!flag) return defaults.postToFeed;
+	return await until(flag, (v) => v !== undefined, ctx);
+}
+
 export default defineFacet((host, self) => {
-	serveStore(host);
+	let feedBridge: FeedBridgeService | undefined;
+	serveRepositoryAlerts(host, () => feedBridge);
+	let routineEvents: RoutineEventsService | undefined;
+	contribute(host, githubWatchPlugin.id("feed-bridge"), (part) => {
+		const bridge = part.registry(FeedBridge);
+		part.on(bridge, ({ value }) => {
+			feedBridge = value;
+		});
+		part.onLive(async (ctx) => {
+			feedBridge = bridge.value;
+			try {
+				await untilAborted(ctx);
+			} finally {
+				feedBridge = undefined;
+			}
+		});
+	});
+	contribute(host, githubWatchPlugin.id("routine-events"), (part) => {
+		const events = part.registry(RoutineEvents);
+		part.on(events, ({ value }) => {
+			routineEvents = value;
+		});
+		part.onLive(async (ctx) => {
+			routineEvents = events.value;
+			try {
+				await untilAborted(ctx);
+			} finally {
+				routineEvents = undefined;
+			}
+		});
+	});
+	serveStore(
+		host,
+		{
+			bridge: () => feedBridge,
+			postToFeed: readPostToFeed,
+		},
+		{
+			routines: () => routineEvents,
+		},
+	);
 	serveWebhook(host, async (event, ctx) => {
 		const store = await ctx.get(WatchStore, {});
 		await store.nudge(event, ctx);
@@ -93,28 +180,78 @@ export default defineFacet((host, self) => {
 		await store.removeSession({ session }, ctx);
 	});
 
+	host.serve(
+		WatchDashboard,
+		({ session, settings }, _principal, { canControl }, object) => {
+			const store = object.get(WatchStore, {});
+			return {
+				dashboard: object.derive([store.items], ([items]) => ({
+					canControl,
+					watches: items
+						.filter((w) => w.session === session && w.settings === settings)
+						.map(row),
+				})),
+			};
+		},
+		{
+			admit: ({ session }, principal, admitting) => {
+				if (principal.kind !== "person") return constant(deny("People only"));
+				const { answer } = admitting.get(SessionAccess, {
+					session,
+					callerKey: callerKey(principal),
+				});
+				return admitting.derive([answer], ([grant]) =>
+					grant?.ticks.includes("read")
+						? allow({ canControl: grant.ticks.includes("send") })
+						: deny("Session read access required"),
+				);
+			},
+		},
+	);
+
 	thingServer(host, GitHubWatchSettingsKind, {
 		values: [SettingsValue],
 		making: async (made, ctx) => {
+			const base = await inheritedSettings(
+				GitHubWatchSettingsKind,
+				made,
+				defaults,
+				ctx,
+			);
+			const input = made.input;
 			await SettingsValue.start(
 				made.thing,
-				await inheritedSettings(GitHubWatchSettingsKind, made, defaults, ctx),
+				{
+					enabled: input.enabled ?? base.enabled,
+					repoFilter:
+						input.repoFilter !== undefined
+							? input.repoFilter.trim()
+							: base.repoFilter,
+					ghHost:
+						input.ghHost !== undefined
+							? githubHost(input.ghHost.trim() || DEFAULT_GH_HOST)
+							: base.ghHost,
+					postToFeed: input.postToFeed ?? base.postToFeed,
+				},
 				ctx,
 			);
 		},
 		implement: ({ thing, workspace, self: objSelf }) => {
 			const settings = SettingsValue.at(objSelf, thing);
 			const store = objSelf.get(WatchStore, {});
+			const webhook = objSelf.get(WebhookState, {});
 			return {
 				enabled: () => objSelf.derive([settings.value], ([s]) => s.enabled),
 				webhookConfigured: () =>
 					objSelf.derive(
-						[settings.value],
-						([s]) => s.ghHost === DEFAULT_GH_HOST && webhookConfigured(),
+						[settings.value, webhook.configured],
+						([s, configured]) => s.ghHost === DEFAULT_GH_HOST && configured,
 					),
 				repoFilter: () =>
 					objSelf.derive([settings.value], ([s]) => s.repoFilter),
 				ghHost: () => objSelf.derive([settings.value], ([s]) => s.ghHost),
+				postToFeed: () =>
+					objSelf.derive([settings.value], ([s]) => s.postToFeed),
 				dashboard: async ({ session }, ctx) => {
 					if (workspace !== session)
 						throw forbidden("Open GitHub Watch in the selected session");
@@ -151,9 +288,12 @@ export default defineFacet((host, self) => {
 							draft.repoFilter = input.repoFilter.trim();
 						if (input.ghHost !== undefined)
 							draft.ghHost = githubHost(input.ghHost.trim() || DEFAULT_GH_HOST);
+						if (input.postToFeed !== undefined)
+							draft.postToFeed = input.postToFeed;
 						saved = {
 							repoFilter: draft.repoFilter,
 							ghHost: draft.ghHost,
+							postToFeed: draft.postToFeed,
 						};
 						return draft;
 					}, ctx);

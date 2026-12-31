@@ -49,21 +49,27 @@ export function VerbosityRow({
 	);
 }
 
-export function FastRows({
-	fast,
-	pending,
-	set,
-}: {
-	fast: FastModeConfig;
+type TierRows<T> = {
 	pending: boolean;
-	set: ((family: keyof FastModeConfig, tier: FastTier) => void) | undefined;
-}) {
+	set: ((family: keyof FastModeConfig, tier: T) => void) | undefined;
+};
+
+export function FastRows(
+	props:
+		| (TierRows<FastTier> & { account?: never; fast: FastModeConfig })
+		| (TierRows<FastTier | null> & {
+				account: string;
+				fast: Partial<FastModeConfig>;
+		  }),
+) {
 	const { t } = useMessages(messages);
-	const fastOptions: readonly { value: FastTier; label: string }[] = [
+	const fastOptions: { value: FastTier | "default"; label: string }[] = [
 		{ value: "off", label: t("fastOff") },
 		{ value: "priority", label: t("fastPriority") },
 		{ value: "ultrafast", label: t("fastUltrafast") },
 	];
+	if (props.account !== undefined)
+		fastOptions.unshift({ value: "default", label: t("fastDefault") });
 	const families = {
 		astra: t("fastAstra"),
 		sol: t("fastSol"),
@@ -73,18 +79,26 @@ export function FastRows({
 	} satisfies Record<keyof FastModeConfig, string>;
 	return (
 		<>
-			<RowHeading>{t("fastMode")}</RowHeading>
+			<RowHeading>{props.account ?? t("fastMode")}</RowHeading>
 			<RowList>
 				{(Object.keys(families) as (keyof FastModeConfig)[]).map((family) => (
 					<PickRow
 						key={family}
 						label={families[family]}
 						{...(family === "astra" ? { description: t("fastAstraLine") } : {})}
-						{...(set ? { onPick: (tier: FastTier) => set(family, tier) } : {})}
+						{...(props.set
+							? {
+									onPick: (tier: FastTier | "default") => {
+										if (tier !== "default") props.set?.(family, tier);
+										else if (props.account !== undefined)
+											props.set?.(family, null);
+									},
+								}
+							: {})}
 						options={fastOptions}
-						pending={pending}
+						pending={props.pending}
 						presentation="dropdown"
-						value={fast[family]}
+						value={props.fast[family] ?? "default"}
 					/>
 				))}
 			</RowList>

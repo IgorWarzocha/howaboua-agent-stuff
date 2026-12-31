@@ -7,6 +7,36 @@ export const messages = openaiResponsesPlugin.messages({
 	en: {
 		...quotaEnglish,
 		dashboard: "Codex dashboard",
+		dashboardSelectModel:
+			"Select a Howaboua Codex model in this conversation to see its dashboard.",
+		dashboardReasoning: (level: string) => level + " reasoning",
+		dashboardModeDirect: "API",
+		dashboardModeCodex: "Codex",
+		dashboardLinked: "Linked",
+		dashboardConnected: "Connected",
+		dashboardServiceTier: "Service tier",
+		dashboardTierDefault: "Default",
+		dashboardOn: "On",
+		dashboardOff: "Off",
+		dashboardQuotaAccessRequired: "Quota access required.",
+		dashboardProviderSettings: "Provider settings",
+		dashboardSubscription: "Subscription",
+		dashboardRefreshing: "Refreshing…",
+		dashboardRefreshLimits: "Refresh limits",
+		dashboardUpdated: (time: string) => "Updated " + time,
+		dashboardUpdatedStale: (time: string) => "Stale · Updated " + time,
+		dashboardMinutes: (minutes: number) => minutes + " min",
+		dashboardPercentLeft: (left: number) => left + "% left",
+		dashboardRemainingLabel: (label: string) => label + " remaining",
+		dashboardResetDue: "Reset due · refresh limits",
+		dashboardResetsAt: (when: string) => "Resets " + when,
+		dashboardAvailable: "Available",
+		dashboardAutoRedeem: "Auto-redeem",
+		dashboardBeforeExpiry: (minutes: string) => minutes + " min before expiry",
+		dashboardDeadlineExpired: (date: string, time: string) =>
+			date + " " + time + " · expired",
+		dashboardDeadlineIn: (date: string, time: string, minutes: number) =>
+			date + " " + time + " · in " + minutes + " min",
 		logTitle: "Codex log",
 		manageUsage: "Manage quota and resets",
 		diagnostics: "Codex diagnostics",
@@ -58,6 +88,9 @@ export const messages = openaiResponsesPlugin.messages({
 			"Sessions need access to both providers. Manage the sign-in on the original provider.",
 		signInAgainAction: "Sign in again",
 		models: "Models",
+		latestModelsOnly: "Latest models only",
+		latestModelsOnlyLine:
+			"Hides older versions from the model picker and from agents. Chats still on one need a new model.",
 		mode: "Mode",
 		modeCodex: "Codex (ChatGPT subscription)",
 		modeDirect: "OpenAI API",
@@ -67,7 +100,7 @@ export const messages = openaiResponsesPlugin.messages({
 		openaiControls: "OpenAI controls",
 		daybreak: "Daybreak",
 		daybreakLine:
-			"Use Daybreak without changing models. Requests stop if your Codex account cannot confirm access for the selected model.",
+			"Automatic uses the account default. On requires confirmed Daybreak access. Off requests Standard when available.",
 		verbosity: "Verbosity",
 		verbosityLine: "How detailed answers are. Reasoning effort stays the same.",
 		verbosityLow: "Low",
@@ -104,6 +137,23 @@ export const messages = openaiResponsesPlugin.messages({
 		keepaliveFor: (minutes: string) => "For " + minutes + " min",
 		keepaliveLunaInterval: "Luna request interval",
 		fastMode: "Fast mode",
+		fastPolicy: "Codex Fast mode overrides",
+		fastPolicyLine:
+			"Session choices take precedence. Use /fast default to return to these settings. Faster tiers use more quota.",
+		fastHidden: "Use account defaults unless the session overrides them.",
+		fastDefault: "Account default",
+		fastNoAccount:
+			"Add a Howaboua Codex subscription to choose Fast mode here.",
+		fastRemove: (account: string, family: string) =>
+			"Remove rule for account " + account + " · " + family,
+		fastCommandHint:
+			"Fast mode for this session: on, off, ultrafast or default",
+		fastCommandUsage:
+			"Use /fast, /fast on, /fast off, /fast ultrafast or /fast default.",
+		fastPriorityOn: "Fast mode on",
+		fastUltrafastOn: "Ultrafast on",
+		fastUnavailable: "Couldn’t change Fast mode for this session.",
+		fastModeOff: "Fast mode off",
 		fastOff: "Off",
 		fastPriority: "Priority",
 		fastUltrafast: "Ultrafast",
@@ -117,5 +167,7 @@ export const messages = openaiResponsesPlugin.messages({
 		signedIn: "Signed in",
 		signInAgain: "Sign in required",
 		personRequired: "A person must sign in to Howaboua Codex.",
+		shareWarning:
+			"People and agents in this place share the connected ChatGPT subscription or OpenAI API billing and quota.",
 	},
 });

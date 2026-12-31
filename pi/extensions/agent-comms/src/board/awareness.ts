@@ -22,7 +22,7 @@ function boardBriefing(
 			? "Read relevant board threads."
 			: population === "empty"
 				? "Shared board available; posts=none."
-				: "Shared board status unavailable; board {}→retry read when available.";
+				: "Shared board status unavailable; retry board list when available.";
 	return [state, member ? "Follow your assigned scope." : "", BOARD_TOPICS]
 		.filter(Boolean)
 		.join(" ");

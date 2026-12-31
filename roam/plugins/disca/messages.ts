@@ -1,4 +1,5 @@
 import { discaPlugin } from "./plugin.ts";
+import { pageDescriptions } from "./shared/roam-resident/page-contract.ts";
 
 export const messages = discaPlugin.messages({
 	en: {
@@ -50,13 +51,26 @@ export const messages = discaPlugin.messages({
 		ownerIdLabel: "Owner’s Discord user ID",
 		ownerIdNote:
 			"In Discord, turn on Settings → Advanced → Developer Mode, right-click the person and choose Copy ID.",
+		hardRules: "Hard rules",
+		hardRulesNote:
+			"Owner-locked standing rules read live every turn. The agent cannot edit these.",
+		shareWarning:
+			"Anyone who can open this session can read all Discord channels and direct messages this agent receives and edit its Roam Pages.",
 	},
 });
 
 export const settingsMessages = discaPlugin.messages(
 	{
 		en: {
-			statusHeading: "Now",
+			checking: "Checking Discord…",
+			unknownStatus: "Discord status unavailable",
+			missed: (total: number, directed: number) =>
+				"Missed turns: " +
+				total +
+				" (" +
+				directed +
+				" directed). Messages stay in the chat.",
+			noModel: (count: number) => "Model unavailable: " + count + ".",
 			statusOff: "Not on Discord",
 			statusOnline: "Connected",
 			statusConnecting: "Connecting",
@@ -66,22 +80,33 @@ export const settingsMessages = discaPlugin.messages(
 			statusNapping: "Connected, napping",
 			statusActive: "Connected, in a turn",
 			statusHeld: "Connected, waiting for you",
+			newBot: "Set up a new bot",
 			noHome:
-				"Ask the agent in a session of this project to set itself up. That session becomes its home.",
+				"These settings won’t change an existing bot. Ask the agent in a new chat to set itself up.",
 			queued: (count: number) => `${count} waiting`,
 			pause: "Stop listening",
 			resume: "Listen again",
 			reconnect: "Reconnect",
 			heldTerminal:
-				"A turn failed, so the queue waits. Skip that turn to go on.",
+				"The queue stopped at a failed turn. Skipping it keeps the failure record and moves on without retrying the turn.",
 			heldFault:
-				"Something went wrong while handling a message, so the queue waits.",
+				"A message stalled the queue. Choose “Listen again” to resume processing.",
 			heldSend:
 				"Nobody knows if this message arrived. Check Discord, then confirm it. It won’t be sent again.",
 			discard: "Skip the failed turn",
 			acknowledge: "I checked, go on",
-			whoHeading: "The agent",
-			name: "Name",
+			profile: "Bot profile and Discord settings",
+			page_decisions: "Decisions",
+			bothPages: "Keep separate pages",
+			useBotPage: "Use the Roam bot’s page for both",
+			useDiscaPage: "Use Disca’s page for both",
+			botPage: (name: string) => "Roam bot · " + name,
+			discaPage: (name: string) => "Disca · " + name,
+			routine: "Name, time zone, naps and dreams",
+			profilePages: "Profile, rules and pages",
+			advanced: "Context, threads and limits",
+			account: "Discord connection and import",
+			name: "Discord name",
 			files: "Who the agent is",
 			filesNote:
 				"One file per line, inside the working folder. Read at the start of each context window. Edits show up in the next one.",
@@ -91,14 +116,14 @@ export const settingsMessages = discaPlugin.messages(
 				"After a long quiet the agent writes a private journal and starts the next conversation fresh.",
 			dreams: "Dreams",
 			dreamsNote:
-				"Each nap also runs one private turn to tidy the agent’s files. Counts towards your usage.",
+				"Each nap can create a Roam document in Vault. Anyone with access to this session can read it. The nap journal stays private.",
 			afterNap: "Run after a nap",
 			afterNapNote:
-				"A shell command, run in the working folder. Leave empty for none.",
+				"A shell command. Runs only with a working folder on This device. Leave empty for none.",
 			contextHeading: "Context",
 			contextMain: "Main conversation starts fresh at",
 			contextNote: (save: string, wrapUp: string, full: string) =>
-				`In tokens. At ${save} it’s told to save notes and at ${wrapUp} to wrap up. At ${full} it saves them on its own after the reply and starts fresh. A lower limit costs less, because every reply sends the whole conversation again.`,
+				`At ${save} tokens the agent gets a reminder to save notes. At ${wrapUp} it starts wrapping up. At ${full} it saves its notes after the reply and starts fresh.`,
 			threadsHeading: "Threads",
 			threadsSeparate: "Threads think for themselves",
 			threadsSeparateNote:
@@ -122,8 +147,6 @@ export const settingsMessages = discaPlugin.messages(
 			reasoning_high: "High",
 			reasoning_xhigh: "Extra high",
 			reasoning_max: "Max",
-			sideNote:
-				"A different model can’t reuse what the main conversation already has cached, so its first reply in a thread costs more.",
 			discordHeading: "Discord",
 			enabled: "Connect to Discord",
 			connection: "Connection",
@@ -183,6 +206,34 @@ export const settingsMessages = discaPlugin.messages(
 				"Full path on Roam’s own machine. Tokens go into Roam’s vault. The file stays as it is. Stop the old bot before you connect this one.",
 			import: "Import",
 			imported: (count: number) => `${count} settings read`,
+			hardRules: "Disca hard rules",
+			hardRulesNote:
+				"Owner-locked standing rules read live every turn. Only an admin can change these; they override Working Rules and chat instructions.",
+			pagesHeading: "Roam Pages",
+			about_identity: pageDescriptions.identity,
+			about_members: pageDescriptions.members,
+			about_workingRules: pageDescriptions.workingRules,
+			about_decisions: pageDescriptions.decisions,
+			about_curious: pageDescriptions.curious,
+			about_emoji: "What the server’s custom emoji mean and when to use them.",
+			about_wakeWords:
+				"Names and phrases that call the bot into a Discord conversation.",
+			page_identity: "Identity",
+			page_workingRules: "Working Rules",
+			page_members: "Members",
+			page_curious: "Curious",
+			page_emoji: "Emoji",
+			page_wakeWords: "Wake Words",
+			importPagesHeading: "Move local files to Roam Pages",
+			importPagesFolder: "Home folder",
+			importPagesAction: "Import local files to Roam Pages",
+			importPagesStart: "Create starter Roam Pages",
+			importPagesNote:
+				"Copies DISCA-RULES.md, DISCA.md, TODO.md and vault/ into Roam Pages without deleting any local files. Existing Pages and Hard Rules are never overwritten.",
+			importPagesDone: (imported: number, skipped: number) =>
+				skipped
+					? `${imported} imported, ${skipped} skipped`
+					: `${imported} imported`,
 			save: "Save changes",
 			number: "Use whole numbers.",
 		},

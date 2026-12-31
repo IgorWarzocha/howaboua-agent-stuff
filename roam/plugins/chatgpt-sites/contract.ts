@@ -7,6 +7,7 @@ import {
 	type IdOf,
 	method,
 	obj,
+	opt,
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
@@ -35,7 +36,7 @@ export const SitesSettingsKind = sitesPlugin.thing("settings", {
 			atLeast: editor,
 		},
 	},
-	input: obj({}),
+	input: obj({ enabled: opt(bool()) }),
 	seed: { name: "ChatGPT Sites", input: {} },
 });
 export type SitesSettingsId = IdOf<typeof SitesSettingsKind>;
@@ -46,3 +47,4 @@ export const DOCUMENTATION_TOOL = agentTool(
 	SitesSettingsKind.name,
 	"documentation",
 );
+export const STATUS_TOOL = agentTool(SitesSettingsKind.name, "status");

@@ -94,7 +94,7 @@ export function combineAbortSignals(signals: Array<AbortSignal | undefined>): {
 	};
 }
 
-export function createSSEHeaderTimeout(timeoutMs: number): {
+export function createSSESetupTimeout(timeoutMs: number): {
 	signal: AbortSignal;
 	clear: () => void;
 	error: () => Error | undefined;
@@ -102,9 +102,7 @@ export function createSSEHeaderTimeout(timeoutMs: number): {
 	const controller = new AbortController();
 	let error: Error | undefined;
 	const timeout = setTimeout(() => {
-		error = new Error(
-			`Codex SSE response headers timed out after ${timeoutMs}ms`,
-		);
+		error = new Error(`Codex SSE setup timed out after ${timeoutMs}ms`);
 		controller.abort(error);
 	}, timeoutMs);
 	return {
@@ -112,6 +110,35 @@ export function createSSEHeaderTimeout(timeoutMs: number): {
 		clear: () => clearTimeout(timeout),
 		error: () => error,
 	};
+}
+
+// A chunked HTTP/1.1 response may still owe the pool its final terminator.
+// Never make the completed generation wait for that cleanup.
+async function finishChunkedBody(
+	reader: ReadableStreamDefaultReader<Uint8Array>,
+	signal?: AbortSignal,
+) {
+	const cancel = () => {
+		void reader.cancel().catch(() => {});
+	};
+	const timer = setTimeout(cancel, 100);
+	signal?.addEventListener("abort", cancel, { once: true });
+	try {
+		let remaining = "data: [DONE]\r\n\r\n".length;
+		while (!signal?.aborted) {
+			const { done, value } = await reader.read();
+			if (done) return;
+			if (!value.length || value.length > remaining) break;
+			remaining -= value.length;
+		}
+		cancel();
+	} catch {
+		// Cleanup cannot change the completed response.
+	} finally {
+		clearTimeout(timer);
+		signal?.removeEventListener("abort", cancel);
+		reader.releaseLock();
+	}
 }
 
 export async function* parseSSE(
@@ -126,6 +153,8 @@ export async function* parseSSE(
 	let buffer = "";
 	let offset = 0;
 	let pendingCR = false;
+	let completed = false;
+	let waitingSince = performance.now();
 	const onAbort = () => {
 		void reader.cancel().catch(() => {});
 	};
@@ -151,7 +180,10 @@ export async function* parseSSE(
 												`Codex SSE stream idle timeout after ${idleTimeoutMs}ms`,
 											),
 										),
-									idleTimeoutMs,
+									Math.max(
+										0,
+										idleTimeoutMs - (performance.now() - waitingSince),
+									),
 								);
 							}),
 						]).finally(() => {
@@ -229,10 +261,13 @@ export async function* parseSSE(
 					: singleData?.trim();
 				if (data && data !== "[DONE]") {
 					try {
-						yield JSON.parse(data) as StreamEventShape;
+						const event = JSON.parse(data) as StreamEventShape;
+						completed = event?.type === "response.completed";
+						yield event;
 					} catch {
 						// Codex ignores malformed individual events and keeps the live stream.
 					}
+					waitingSince = performance.now();
 				}
 				idx = buffer.indexOf("\n\n", offset);
 			}
@@ -247,15 +282,15 @@ export async function* parseSSE(
 		}
 	} finally {
 		signal?.removeEventListener("abort", onAbort);
-		try {
-			await reader.cancel();
-		} catch {
-			// ignore cancellation errors
-		}
-		try {
+		if (
+			completed &&
+			!signal?.aborted &&
+			response.headers.get("transfer-encoding")?.toLowerCase() === "chunked"
+		) {
+			void finishChunkedBody(reader, signal);
+		} else {
+			onAbort();
 			reader.releaseLock();
-		} catch {
-			// ignore lock release errors
 		}
 	}
 }

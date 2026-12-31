@@ -1,6 +1,8 @@
 import {
+	admin,
 	arr,
 	bool,
+	bytes,
 	editor,
 	int,
 	method,
@@ -15,6 +17,7 @@ import {
 	SessionId,
 	type Static,
 	str,
+	ThingId,
 	unknown,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
@@ -23,23 +26,40 @@ import { DocumentId } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { messages } from "./messages.ts";
 import { botsPlugin } from "./plugin.ts";
+import { AdoptPage } from "./shared/roam-resident/page-contract.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 
 /** One word, so "@Name" in an answer names exactly one bot. Empty until it has one. */
 export const BotName = str({ max: 32, pattern: "^[^\\s@]*$" });
-/** What it is good for, for whoever wonders whom to tag. */
+/** Legacy wire and storage slot. Ignore on input and send empty. */
 export const About = str({ max: 80 });
 export const Why = str({ min: 1, max: 1_000 });
-/** A small picture as a data URL, empty for none. */
+/** A small picture as a data URL, or which animated one (`pet.ts`). Empty for none. */
 export const Face = str({ max: 40_000 });
 export const FACE_SIZE = 96;
 
-export const PAGES = ["me", "people", "decisions", "curious"] as const;
+export const PAGES = [
+	"me",
+	"people",
+	"decisions",
+	"curious",
+	"workingRules",
+] as const;
+const PagesV8 = obj({
+	me: DocumentId,
+	people: DocumentId,
+	decisions: DocumentId,
+	/** What it would like to know or try, asked for by nobody. */
+	curious: DocumentId,
+});
 const Pages = obj({
 	me: DocumentId,
 	people: DocumentId,
 	decisions: DocumentId,
 	/** What it would like to know or try, asked for by nobody. */
 	curious: DocumentId,
+	/** Operating habits the bot and people can refine together. Subordinate to hard rules. */
+	workingRules: DocumentId,
 });
 
 /** When people usually use the project, as a person says it. `to` before `from` is the next day. */
@@ -86,19 +106,46 @@ export const MAY: May = { agents: true, ideas: true, curious: true };
 /** What a person allows and forbids. The bot reads it and can't change it. */
 export const Rules = str({ max: 8_000 });
 
-/** Makes the chat it sits in a bot. */
-export const BotKind = botsPlugin.thing("resident", {
+/** Place-inheritable hard rules for bots. Human-locked; stacks cumulatively outermost to innermost. */
+export const BotRulesKind = botsPlugin.thing("rules", {
+	implements: PluginSettings,
+	version: 1,
+	make: { atLeast: editor, for: "people" },
+	placeAtLeast: { people: editor, agents: admin },
+	state: { rules: Rules },
+	methods: {
+		setRules: method(obj({ rules: Rules }), nul()),
+	},
+	ticks: {
+		read: {
+			label: messages.message("tickRead"),
+			gives: ["rules"],
+			atLeast: viewer,
+		},
+		configure: {
+			label: messages.message("tickConfigure"),
+			for: "people",
+			gives: ["read", "setRules"],
+			atLeast: editor,
+		},
+	},
+	input: obj({ rules: opt(Rules) }),
+});
+
+/** Makes the chat it sits in a bot (v8 base retained for evolution compatibility). */
+const BotKindV8 = botsPlugin.thing("resident", {
 	implements: AgentTools,
-	version: 7,
+	version: 8,
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
 		handle: BotName,
 		about: About,
 		face: Face,
-		pages: Pages,
+		pages: PagesV8,
 		rest: Rest,
 		rules: Rules,
+		sharedRules: Rules,
 		may: May,
 	},
 	methods: {
@@ -114,7 +161,16 @@ export const BotKind = botsPlugin.thing("resident", {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["handle", "about", "pages", "rest", "rules", "may", "introduce"],
+			gives: [
+				"handle",
+				"about",
+				"pages",
+				"rest",
+				"rules",
+				"sharedRules",
+				"may",
+				"introduce",
+			],
 			atLeast: viewer,
 		},
 		configure: {
@@ -140,8 +196,44 @@ export const BotKind = botsPlugin.thing("resident", {
 	input: obj({ handle: BotName, about: opt(About), idea: opt(Why) }),
 });
 
+/** Makes the chat it sits in a bot (v9: adds Working Rules page, drops sharedRules in favor of BotRulesKind). */
+const BotKindV9 = BotKindV8.evolve((e) =>
+	e
+		.state("pages", Pages)
+		.removeState("sharedRules")
+		.changeTick("use", {
+			gives: ["handle", "about", "pages", "rest", "rules", "may", "introduce"],
+		}),
+);
+
+export const BotKind = BotKindV9.evolve((e) =>
+	e.addMethod("adoptPage", AdoptPage, nul()).changeTick("configure", {
+		gives: [
+			"handle",
+			"about",
+			"face",
+			"pages",
+			"rest",
+			"rules",
+			"may",
+			"introduce",
+			"setMay",
+			"setRest",
+			"setRules",
+			"adoptPage",
+		],
+	}),
+);
+
 export const Bot = obj({ session: SessionId, name: str(), about: str() });
 export type Bot = Static<typeof Bot>;
+export const PeerBot = obj({
+	session: SessionId,
+	name: str(),
+	about: str(),
+	busy: bool(),
+});
+export type PeerBot = Static<typeof PeerBot>;
 const FacedBot = obj({
 	session: SessionId,
 	name: str(),
@@ -164,6 +256,8 @@ export const Line = obj({
 	bot: opt(SessionId),
 	/** The chat's own agent said it, which ends an exchange. */
 	own: opt(bool()),
+	/** When it began to wind up before that answer, in ms. */
+	since: opt(int()),
 });
 export type Line = Static<typeof Line>;
 
@@ -189,8 +283,54 @@ export type ChatNews = {
 	by?: string;
 	before?: Line[];
 	lines: Line[];
+	/** The chat's agent had just written the bot the same itself, so no turn began with it. */
+	aside?: boolean;
 };
 export const FromChat = botsPlugin.entry<ChatNews>("from-chat");
+
+/** Something that happened on the Feed involving this bot. */
+export const FeedWakeData = obj({
+	id: str(),
+	reason: oneOf("mention", "reply", "quote"),
+	postId: str(),
+	rootId: str(),
+	authorId: str(),
+	authorName: str(),
+	authorHandle: str(),
+	authorKind: oneOf("person", "bot", "guest", "session", "routine", "github"),
+	excerpt: str(),
+	workspace: nullable(str()),
+	depth: int(),
+	createdAt: int(),
+});
+export type FeedWakeNews = Static<typeof FeedWakeData>;
+export const FeedWake = botsPlugin.entry<FeedWakeNews>("feed-wake");
+
+/** A direct message from one bot to another, delivered into the recipient's home chat. */
+export const DirectMessageData = obj({
+	id: str(),
+	from: SessionId,
+	fromName: str(),
+	to: SessionId,
+	toName: str(),
+	text: str({ min: 1, max: 4_000 }),
+	replyTo: nullable(str()),
+	hop: int({ min: 1 }),
+	maxHops: int({ min: 1 }),
+	at: int(),
+});
+export type DirectMessageNews = Static<typeof DirectMessageData>;
+export const DirectMessage =
+	botsPlugin.entry<DirectMessageNews>("direct-message");
+
+export const DirectMessageReceipt = obj({
+	id: str(),
+	to: str(),
+	session: SessionId,
+	hop: int({ min: 1 }),
+	maxHops: int({ min: 1 }),
+});
+export type DirectMessageReceipt = Static<typeof DirectMessageReceipt>;
 
 /** The first message in a new bot's chat. */
 export const Welcome = botsPlugin.entry<Record<string, never>>("welcome");
@@ -249,7 +389,7 @@ export const JobChange = obj({
 export type JobChange = Static<typeof JobChange>;
 
 /** A turn for one of its jobs, in its own chat. */
-export const JobTurn = botsPlugin.entry<{ title: string; why: string }>("job");
+export { JobTurn } from "./shared/roam-waits/worker.ts";
 
 /** A job can't go on without an answer. */
 export const Question = botsPlugin.request("question", {
@@ -286,7 +426,7 @@ export const NewBot = botsPlugin.request("new-bot", {
 	raisedBy: "agents",
 	answeredBy: { atLeast: editor },
 	title: messages.message("newBot"),
-	describe: ({ name, about }) => `Make a bot called ${name} (${about})`,
+	describe: ({ name }) => `Make a bot called ${name}`,
 });
 
 /** What became of a suggestion. The bot reads it with its next turn. */
@@ -306,6 +446,8 @@ export const BotReaction = botsPlugin.entry<{
 export const BotPost = botsPlugin.entry<{
 	bot: SessionId;
 	text: string;
+	/** It didn't call the chat's agent, so no turn began with it. */
+	aside?: boolean;
 }>("post");
 
 export const People = obj({
@@ -319,7 +461,7 @@ export const People = obj({
 
 /** The server, for a session's own worker: as a chat that bots follow, and as a bot. */
 export const Hub = botsPlugin.remote("hub", {
-	version: 1,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
@@ -332,6 +474,17 @@ export const Hub = botsPlugin.remote("hub", {
 				bots: arr(Bot),
 				follows: arr(obj({ bot: SessionId, seen: int() })),
 			}),
+		),
+		/** Reachable bots with 'Talk with other agents' enabled (for a bot with it enabled). */
+		bots: method(obj({}), arr(PeerBot)),
+		/** Send a direct message to another reachable bot's home chat. */
+		directMessage: method(
+			obj({
+				to: str({ min: 1, max: 128 }),
+				message: str({ min: 1, max: 4_000 }),
+				replyTo: opt(str({ max: 128 })),
+			}),
+			DirectMessageReceipt,
 		),
 		heard: method(
 			obj({ lines: arr(Line), tags: arr(Tag), settled: bool() }),
@@ -346,6 +499,8 @@ export const Hub = botsPlugin.remote("hub", {
 		read: method(obj({ chat: opt(str()), before: opt(int()) }), str()),
 		leave: method(obj({ chat: str() }), nul()),
 		suggest: method(obj({ name: BotName, about: About, why: Why }), nul()),
+		/** Its animated picture, in parts. The last one answers what its picture is then. */
+		pet: method(obj({ data: str(), first: bool(), last: bool() }), str()),
 		jobs: method(obj({}), arr(Job)),
 		takeJob: method(obj({ title: str(), note: str() }), Job),
 		/** Answers the job as it was before. */
@@ -370,13 +525,17 @@ export const Hub = botsPlugin.remote("hub", {
 
 /** Every job of the bots the person on the page may write to. */
 export const JobsPage = botsPlugin.remote("jobs", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	/** `free`: bots that may work on their own ideas now. */
 	state: { jobs: arr(Job), bots: arr(Bot), free: arr(SessionId) },
-	methods: { cancel: method(obj({ id: str() }), nul()) },
+	methods: {
+		cancel: method(obj({ id: str() }), nul()),
+		/** The bot draws itself an animated picture. */
+		draw: method(obj({ bot: SessionId }), nul()),
+	},
 });
 
 export const Post = obj({
@@ -399,7 +558,7 @@ export const Turn = obj({
 
 /** The server's way into a bot's chat and those it follows. */
 export const ChatWorker = botsPlugin.remote("chat-worker", {
-	version: 1,
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -410,25 +569,44 @@ export const ChatWorker = botsPlugin.remote("chat-worker", {
 			obj({ lines: arr(Line), older: nullable(int()) }),
 		),
 		/** Says something as a bot. */
-		post: method(Post, nul()),
+		post: method(Post, bool()),
+		welcome: method(obj({ text: str(), requestId: str() }), nul()),
+		/** What the chat's own agent is called there. Empty: only Pi. */
+		agent: method(obj({}), str()),
 		/** What the bot runs on, for one it suggested. */
 		model: method(obj({}), nullable(ModelChoice)),
 		/** When the bot's folder changed, in ms, and how far back that is known. */
 		folder: method(obj({}), obj({ times: arr(int()), known: int() })),
-		/** Puts something in front of the bot that lives here. */
-		turn: method(Turn, nul()),
+		/** Puts something in front of the bot that lives here, unless it is busy. `known`: it had just been told by the chat's agent. */
+		turn: method(Turn, oneOf("started", "busy", "known")),
 		/** The same without a turn. It reads it with its next one. */
 		tell: method(Turn, nul()),
 	},
 });
 
+export const BotsSettings = botsPlugin.remote("settings", {
+	version: 2,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		globalRules: nullable(ThingId),
+		bots: arr(obj({ session: SessionId, name: str(), thing: ThingId })),
+	},
+	methods: {},
+});
+
 /** The bots the person on the page may tag. */
 export const Taggable = botsPlugin.remote("taggable", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { bots: arr(FacedBot) },
+	methods: {
+		/** An animated bot's sheet, by its name. */
+		pet: method(obj({ name: str() }), bytes()),
+	},
 });
 
 /** Held by a page while its person is looking at that chat. */

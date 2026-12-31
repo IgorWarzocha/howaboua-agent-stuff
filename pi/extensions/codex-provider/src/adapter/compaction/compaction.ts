@@ -363,10 +363,24 @@ async function handleCodexSessionBeforeCompactInner(
 		runtime.headers = { ...runtime.headers };
 		rewriteRelationshipHeaders(runtime.headers, ctx);
 	}
+	const settings = pi.getSettings();
+	// Pi uses "threshold" both while preparing the next response and after
+	// agent.prompt settles. Only the former still has a live agent run.
+	const requiredCompaction =
+		event.reason === "manual" ||
+		event.willRetry ||
+		(event.reason === "threshold" &&
+			ctx.signal !== undefined &&
+			!ctx.signal.aborted);
 	const compactResult = await executeRemoteCompactionV2({
 		runtime,
 		...(runtime.codexTransport
-			? { transport: pi.getSettings().transport ?? "auto" }
+			? {
+					transport: settings.transport ?? "auto",
+					requiredCompaction,
+					maxRetries: settings.retry?.provider?.maxRetries,
+					maxRetryDelayMs: settings.retry?.provider?.maxRetryDelayMs,
+				}
 			: {}),
 		modelRegistry: ctx.modelRegistry,
 		remoteDeliveryContext: ctx,

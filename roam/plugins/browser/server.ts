@@ -9,11 +9,13 @@ import {
 import {
 	thingServer,
 	givesTo,
+	serveRequestTypes,
 	SessionAccess,
 } from "@earendil-works/pi-roam/v1/server";
 import { machineAccess } from "@earendil-works/pi-roam/v1/server/environments";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import {
+	BrowserInputRequest,
 	BrowserSettingsKind,
 	BrowserAccess,
 	BROWSER_SETTINGS,
@@ -45,7 +47,8 @@ const SettingsValue = browserPlugin.thingValue(BrowserSettingsKind, "config", {
 	},
 });
 
-export default defineFacet((host, _self) => {
+export default defineFacet((host, self) => {
+	serveRequestTypes(self, [BrowserInputRequest]);
 	host.serve(BrowserAccess, ({ session, person }, principal, self) => {
 		if (principal.kind !== "worker" || principal.session !== session)
 			throw forbidden("Browser access belongs to the session worker");
@@ -90,9 +93,23 @@ export default defineFacet((host, _self) => {
 	thingServer(host, BrowserSettingsKind, {
 		values: [SettingsValue],
 		making: async (made, ctx) => {
+			const base = await inheritedSettings(
+				BrowserSettingsKind,
+				made,
+				DEFAULTS,
+				ctx,
+			);
+			const url = made.input.cdpUrl?.trim().replace(/\/+$/, "");
 			await SettingsValue.start(
 				made.thing,
-				await inheritedSettings(BrowserSettingsKind, made, DEFAULTS, ctx),
+				{
+					enabled: made.input.enabled ?? base.enabled,
+					allowUser: made.input.allowUser ?? base.allowUser,
+					cdpUrl: url === undefined ? base.cdpUrl : url || DEFAULT_CDP_URL,
+					launchCommand: made.input.launchCommand?.trim() ?? base.launchCommand,
+					profileDirectory:
+						made.input.profileDirectory?.trim() ?? base.profileDirectory,
+				},
 				ctx,
 			);
 		},

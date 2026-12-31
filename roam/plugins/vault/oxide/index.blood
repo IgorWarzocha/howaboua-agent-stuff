@@ -1,0 +1,1554 @@
+/// Stateful, incrementally maintained, ACL-aware Markdown Oxide index in WASM linear memory.
+///
+/// Notes are parsed once on `sync_vault` / `upsert_note` and kept with pre-lowercased
+/// lookup keys, pre-parsed headings/blocks/refs, and O(1) heading/block anchor sets so
+/// completions, goto-definition, diagnostics, embeds, link builds, renames, unlinked
+/// mentions, graph slices, and full-text search run in microseconds without re-sending
+/// or re-parsing the vault.
+namespace oxide
+
+@derive(std.Json)
+pub struct SpaceScope {
+    pub restrict: bool,
+    pub allowed: Vec<str>,
+}
+
+pub struct ResolveQuery {
+    pub source_space: str,
+    pub source_path: str,
+    pub target_raw: str,
+    pub kind: str,
+}
+
+pub struct IndexEmbedQuery {
+    pub from_note_id: str,
+    pub source_space: str,
+    pub source_path: str,
+    pub target_raw: str,
+    pub subpath: str,
+    pub subpath_kind: str,
+}
+
+@derive(std.Json)
+pub struct IndexEmbedOut {
+    pub found: bool,
+    pub note_id: str,
+    pub title: str,
+    pub path: str,
+    pub space_name: str,
+    pub markdown: str,
+}
+
+pub struct SearchQuery {
+    pub query: str,
+    pub has_space_filter: bool,
+    pub space_filter: str,
+    pub include_connected: bool,
+    pub tag_filter: str,
+    pub type_filter: str,
+    pub limit: u64,
+}
+
+@derive(std.Json)
+pub struct IndexSearchHit {
+    pub note_id: str,
+    pub score: u64,
+    pub excerpt: str,
+}
+
+pub struct IndexedNote {
+    pub alive: bool,
+    pub id: str,
+    pub space: str,
+    pub space_name: str,
+    pub path: str,
+    pub path_lower: str,
+    pub path_no_ext_lower: str,
+    pub stem_lower: str,
+    pub title: str,
+    pub title_lower: str,
+    pub note_type: str,
+    pub note_type_lower: str,
+    pub tags: Vec<str>,
+    pub tags_lower: Vec<str>,
+    pub aliases: Vec<str>,
+    pub aliases_lower: Vec<str>,
+    pub pinned: bool,
+    pub content: str,
+    pub headings: Vec<ParsedHeading>,
+    pub blocks: Vec<ParsedBlock>,
+    pub refs: Vec<ParsedRef>,
+    pub heading_keys: Set<str>,
+    pub block_keys: Set<str>,
+}
+
+pub struct VaultIndex {
+    pub notes: Vec<IndexedNote>,
+    pub id_to_slot: Map<str, u64>,
+    pub by_key: Map<str, Vec<u64>>,
+    pub tag_counts: Map<str, u64>,
+    pub links: Vec<StoredLinkInput>,
+}
+
+pub fn VaultIndex.new() -> VaultIndex {
+    VaultIndex {
+        notes: [],
+        id_to_slot: Map.new(),
+        by_key: Map.new(),
+        tag_counts: Map.new(),
+        links: [],
+    }
+}
+
+priv fn scope_allows(scope: SpaceScope, space: str) -> bool {
+    if !scope.restrict { return true }
+    let i: u64 = 0
+    while i < scope.allowed.len() {
+        if scope.allowed[i] == space { return true }
+        i += 1
+    }
+    false
+}
+
+priv fn bucket_add(mut m: Map<str, Vec<u64>>, key: str, slot: u64) {
+    if key.len() == 0 { return }
+    let list: Vec<u64> = m.lookup(key) ?? []
+    if !list.contains(slot) {
+        list.push(slot)
+        m.insert(key.clone(), move list)
+    }
+}
+
+priv fn bucket_remove(mut m: Map<str, Vec<u64>>, key: str, slot: u64) {
+    if key.len() == 0 { return }
+    let .Some(list) = m.lookup(key) else { return }
+    let next: Vec<u64> = Vec.with_capacity(list.len())
+    let changed: bool = false
+    let i: u64 = 0
+    while i < list.len() {
+        if list[i] == slot {
+            changed = true
+        } else {
+            next.push(list[i])
+        }
+        i += 1
+    }
+    if changed {
+        if next.len() == 0 {
+            let _removed = m.remove(key)
+        } else {
+            m.insert(key.clone(), move next)
+        }
+    }
+}
+
+priv fn build_indexed_note(input: VaultNoteInput) -> IndexedNote {
+    let parsed: ParsedNote = parse_note(input.path, input.content)
+    let path_l: str = to_ascii_lower(input.path)
+    let path_no_ext: str = strip_note_ext(path_l)
+    let stem_l: str = to_ascii_lower(stem_of_path(input.path))
+    let title_l: str = to_ascii_lower(input.title)
+    let type_l: str = to_ascii_lower(input.note_type)
+
+    let tags_l: Vec<str> = Vec.with_capacity(input.tags.len())
+    let i: u64 = 0
+    while i < input.tags.len() {
+        tags_l.push(to_ascii_lower(input.tags[i]))
+        i += 1
+    }
+
+    let aliases_l: Vec<str> = Vec.with_capacity(input.aliases.len())
+    i = 0
+    while i < input.aliases.len() {
+        aliases_l.push(to_ascii_lower(input.aliases[i]))
+        i += 1
+    }
+
+    let hkeys: Set<str> = Set.new()
+    i = 0
+    while i < parsed.headings.len() {
+        hkeys.insert(to_ascii_lower(parsed.headings[i].text))
+        hkeys.insert(parsed.headings[i].slug.clone())
+        i += 1
+    }
+
+    let bkeys: Set<str> = Set.new()
+    i = 0
+    while i < parsed.blocks.len() {
+        bkeys.insert(to_ascii_lower(parsed.blocks[i].id))
+        i += 1
+    }
+
+    IndexedNote {
+        alive: true,
+        id: input.id.clone(),
+        space: input.space.clone(),
+        space_name: input.space_name.clone(),
+        path: input.path.clone(),
+        path_lower: path_l,
+        path_no_ext_lower: path_no_ext,
+        stem_lower: stem_l,
+        title: input.title.clone(),
+        title_lower: title_l,
+        note_type: input.note_type.clone(),
+        note_type_lower: type_l,
+        tags: input.tags.clone(),
+        tags_lower: tags_l,
+        aliases: input.aliases.clone(),
+        aliases_lower: aliases_l,
+        pinned: input.pinned,
+        content: input.content.clone(),
+        headings: parsed.headings,
+        blocks: parsed.blocks,
+        refs: parsed.refs,
+        heading_keys: hkeys,
+        block_keys: bkeys,
+    }
+}
+
+priv fn index_slot_keys(mut idx: VaultIndex, slot: u64) {
+    let p: str = idx.notes[slot].path_lower.clone()
+    let pne: str = idx.notes[slot].path_no_ext_lower.clone()
+    let st: str = idx.notes[slot].stem_lower.clone()
+    let ti: str = idx.notes[slot].title_lower.clone()
+    let aliases_l: Vec<str> = idx.notes[slot].aliases_lower.clone()
+    let tags: Vec<str> = idx.notes[slot].tags.clone()
+
+    bucket_add(mut idx.by_key, p, slot)
+    bucket_add(mut idx.by_key, pne, slot)
+    bucket_add(mut idx.by_key, st, slot)
+    bucket_add(mut idx.by_key, ti, slot)
+    let i: u64 = 0
+    while i < aliases_l.len() {
+        bucket_add(mut idx.by_key, aliases_l[i], slot)
+        i += 1
+    }
+    i = 0
+    while i < tags.len() {
+        let tg: str = tags[i].clone()
+        let next_c: u64 = (idx.tag_counts.lookup(tg) ?? 0) + 1
+        idx.tag_counts.insert(move tg, next_c)
+        i += 1
+    }
+}
+
+priv fn unindex_slot_keys(mut idx: VaultIndex, slot: u64) {
+    if !idx.notes[slot].alive { return }
+    let p: str = idx.notes[slot].path_lower.clone()
+    let pne: str = idx.notes[slot].path_no_ext_lower.clone()
+    let st: str = idx.notes[slot].stem_lower.clone()
+    let ti: str = idx.notes[slot].title_lower.clone()
+    let aliases_l: Vec<str> = idx.notes[slot].aliases_lower.clone()
+    let tags: Vec<str> = idx.notes[slot].tags.clone()
+
+    bucket_remove(mut idx.by_key, p, slot)
+    bucket_remove(mut idx.by_key, pne, slot)
+    bucket_remove(mut idx.by_key, st, slot)
+    bucket_remove(mut idx.by_key, ti, slot)
+    let i: u64 = 0
+    while i < aliases_l.len() {
+        bucket_remove(mut idx.by_key, aliases_l[i], slot)
+        i += 1
+    }
+    i = 0
+    while i < tags.len() {
+        let tg: str = tags[i].clone()
+        let cur: u64 = idx.tag_counts.lookup(tg) ?? 0
+        if cur <= 1 {
+            let _removed = idx.tag_counts.remove(tg)
+        } else {
+            idx.tag_counts.insert(move tg, cur - 1)
+        }
+        i += 1
+    }
+}
+
+pub fn VaultIndex.sync_vault(
+    mut idx: VaultIndex,
+    notes: Vec<VaultNoteInput>,
+    links: Vec<StoredLinkInput>,
+) -> u64 {
+    idx.notes = Vec.with_capacity(notes.len())
+    idx.id_to_slot = Map.new()
+    idx.by_key = Map.new()
+    idx.tag_counts = Map.new()
+    idx.links = links.clone()
+
+    let i: u64 = 0
+    while i < notes.len() {
+        let item: IndexedNote = build_indexed_note(notes[i])
+        let note_id: str = item.id.clone()
+        idx.notes.push(move item)
+        idx.id_to_slot.insert(move note_id, i)
+        index_slot_keys(mut idx, i)
+        i += 1
+    }
+    idx.notes.len()
+}
+
+pub fn VaultIndex.upsert_note(mut idx: VaultIndex, input: VaultNoteInput) -> u64 {
+    let item: IndexedNote = build_indexed_note(input)
+    let note_id: str = item.id.clone()
+    if idx.id_to_slot.lookup(note_id) is .Some(slot) {
+        unindex_slot_keys(mut idx, slot)
+        idx.notes[slot] = move item
+        index_slot_keys(mut idx, slot)
+        return slot
+    }
+    let slot: u64 = idx.notes.len()
+    idx.notes.push(move item)
+    idx.id_to_slot.insert(move note_id, slot)
+    index_slot_keys(mut idx, slot)
+    slot
+}
+
+pub fn VaultIndex.remove_note(mut idx: VaultIndex, note_id: str) -> bool {
+    let .Some(slot) = idx.id_to_slot.lookup(note_id) else { return false }
+    unindex_slot_keys(mut idx, slot)
+    idx.notes[slot].alive = false
+    let _removed = idx.id_to_slot.remove(note_id)
+    // Drop outgoing links from the deleted note
+    let kept: Vec<StoredLinkInput> = Vec.with_capacity(idx.links.len())
+    let i: u64 = 0
+    while i < idx.links.len() {
+        if idx.links[i].source_id != note_id {
+            kept.push(idx.links[i].clone())
+        }
+        i += 1
+    }
+    idx.links = move kept
+    true
+}
+
+pub fn VaultIndex.set_note_links(
+    mut idx: VaultIndex,
+    replace_source_ids: Vec<str>,
+    new_links: Vec<StoredLinkInput>,
+) -> u64 {
+    let replaced: Set<str> = Set.new()
+    let i: u64 = 0
+    while i < replace_source_ids.len() {
+        replaced.insert(replace_source_ids[i].clone())
+        i += 1
+    }
+    let kept: Vec<StoredLinkInput> = Vec.with_capacity(idx.links.len() + new_links.len())
+    i = 0
+    while i < idx.links.len() {
+        if !replaced.contains(idx.links[i].source_id) {
+            kept.push(idx.links[i].clone())
+        }
+        i += 1
+    }
+    i = 0
+    while i < new_links.len() {
+        kept.push(new_links[i].clone())
+        i += 1
+    }
+    idx.links = move kept
+    idx.links.len()
+}
+
+pub fn VaultIndex.set_links(mut idx: VaultIndex, links: Vec<StoredLinkInput>) -> u64 {
+    idx.links = links.clone()
+    idx.links.len()
+}
+
+pub fn VaultIndex.set_space_names(mut idx: VaultIndex, pairs: Vec<PropPair>) {
+    let smap: Map<str, str> = Map.new()
+    let i: u64 = 0
+    while i < pairs.len() {
+        smap.insert(pairs[i].key.clone(), pairs[i].value.clone())
+        i += 1
+    }
+    i = 0
+    while i < idx.notes.len() {
+        if idx.notes[i].alive {
+            if smap.lookup(idx.notes[i].space) is .Some(name) {
+                idx.notes[i].space_name = move name
+            }
+        }
+        i += 1
+    }
+}
+
+priv fn indexed_subpath_exists(target: IndexedNote, subpath: str, subpath_kind: str) -> bool {
+    if subpath.len() == 0 || subpath_kind == "none" { return true }
+    if subpath_kind == "block" {
+        return target.block_keys.contains(to_ascii_lower(subpath))
+    }
+    let want_l: str = to_ascii_lower(subpath)
+    if target.heading_keys.contains(want_l) { return true }
+    target.heading_keys.contains(slugify(subpath))
+}
+
+priv fn collect_bucket_candidates(
+    idx: VaultIndex,
+    key: str,
+    mut out: Vec<u64>,
+) {
+    if idx.by_key.get_view(key) is .Some(bucket) {
+        let i: u64 = 0
+        while i < bucket.len() {
+            let slot: u64 = bucket[i]
+            if !out.contains(slot) {
+                out.push(slot)
+            }
+            i += 1
+        }
+    }
+}
+
+priv fn target_path(q: ResolveQuery, cleaned: str) -> str {
+    if q.kind == "markdown" || cleaned.starts_with("./") || cleaned.starts_with("../") {
+        return resolve_relative_path(q.source_path, cleaned)
+    }
+    normalize_note_path(cleaned)
+}
+
+/// O(1) indexed target resolution with full space-ACL filtering and same-space preference.
+pub fn index_resolve_slot(idx: VaultIndex, scope: SpaceScope, q: ResolveQuery) -> u64 {
+    let cleaned: str = q.target_raw.trim().replace("\\", "/")
+    if cleaned.len() == 0 { return std.u64.MAX }
+
+    let rel_candidate: str = to_ascii_lower(target_path(q, cleaned))
+    let rel_no_ext: str = strip_note_ext(rel_candidate)
+    let raw_lower: str = to_ascii_lower(cleaned)
+    let raw_no_ext: str = strip_note_ext(raw_lower)
+    let raw_stem: str = to_ascii_lower(stem_of_path(cleaned))
+    let has_slash: bool = cleaned.contains("/")
+
+    let candidates: Vec<u64> = Vec.new()
+    collect_bucket_candidates(idx, rel_candidate, mut candidates)
+    collect_bucket_candidates(idx, rel_no_ext, mut candidates)
+    collect_bucket_candidates(idx, raw_lower, mut candidates)
+    collect_bucket_candidates(idx, raw_no_ext, mut candidates)
+    if !has_slash {
+        collect_bucket_candidates(idx, raw_stem, mut candidates)
+    }
+    if candidates.len() == 0 { return std.u64.MAX }
+
+    let best_slot: u64 = std.u64.MAX
+    let best_score: u64 = 0
+    let ci: u64 = 0
+    while ci < candidates.len() {
+        let slot: u64 = candidates[ci]
+        let note: IndexedNote = idx.notes[slot]
+        if !note.alive || !scope_allows(scope, note.space) {
+            ci += 1
+            continue
+        }
+        let match_rank: u64 = 0
+        // Native titles are a fallback. With the space bonus their highest
+        // score is 11, below even a Markdown alias in another space (20).
+        if note.id.starts_with("thing:") {
+            if note.title_lower == raw_lower { match_rank = 1 }
+        } else if note.path_lower == rel_candidate || note.path_lower == raw_lower {
+            match_rank = 50
+        } else if note.path_no_ext_lower == raw_no_ext || note.path_no_ext_lower == rel_no_ext {
+            match_rank = 45
+        } else if !has_slash && note.stem_lower == raw_stem {
+            match_rank = 35
+        } else if note.title_lower == raw_lower {
+            match_rank = 25
+        } else {
+            let ai: u64 = 0
+            while ai < note.aliases_lower.len() {
+                if note.aliases_lower[ai] == raw_lower {
+                    match_rank = 20
+                    break
+                }
+                ai += 1
+            }
+        }
+        if match_rank > 0 {
+            let space_bonus: u64 = if note.space == q.source_space {
+                10
+            } else if note.space.len() == 0 {
+                5
+            } else {
+                0
+            }
+            let score: u64 = match_rank + space_bonus
+            if score > best_score {
+                best_score = score
+                best_slot = slot
+            }
+        }
+        ci += 1
+    }
+    best_slot
+}
+
+pub fn index_resolve_target(idx: VaultIndex, scope: SpaceScope, q: ResolveQuery) -> (bool, str, str) {
+    let slot: u64 = index_resolve_slot(idx, scope, q)
+    if slot == std.u64.MAX {
+        let cleaned: str = q.target_raw.trim().replace("\\", "/")
+        return (false, "", target_path(q, cleaned))
+    }
+    (true, idx.notes[slot].id.clone(), idx.notes[slot].path.clone())
+}
+
+/// Build deduplicated resolved link rows for a batch of source note IDs in a single call.
+pub fn index_build_links_batch(idx: VaultIndex, note_ids: Vec<str>) -> Vec<ResolvedLinkRow> {
+    let scope: SpaceScope = SpaceScope { restrict: false, allowed: [] }
+    let out: Vec<ResolvedLinkRow> = Vec.new()
+    let ni: u64 = 0
+    while ni < note_ids.len() {
+        let .Some(src_slot) = idx.id_to_slot.lookup(note_ids[ni]) else {
+            ni += 1
+            continue
+        }
+        let src: IndexedNote = idx.notes[src_slot]
+        if !src.alive {
+            ni += 1
+            continue
+        }
+        let seen: Set<str> = Set.new()
+        let ri: u64 = 0
+        while ri < src.refs.len() {
+            let r: ParsedRef = src.refs[ri]
+            let target_slot: u64 = if r.target.len() == 0 {
+                src_slot
+            } else {
+                index_resolve_slot(
+                    idx,
+                    scope,
+                    ResolveQuery {
+                        source_space: src.space.clone(),
+                        source_path: src.path.clone(),
+                        target_raw: r.target.clone(),
+                        kind: r.kind.clone(),
+                    },
+                )
+            }
+
+            let target_id: str = ""
+            let sub_ok: bool = true
+            if target_slot != std.u64.MAX {
+                let target_note: IndexedNote = idx.notes[target_slot]
+                sub_ok = indexed_subpath_exists(target_note, r.subpath, r.subpath_kind)
+                if target_note.id != src.id {
+                    target_id = target_note.id.clone()
+                }
+            }
+
+            if r.target.len() > 0 {
+                let dedupe_target: str = if target_id.len() > 0 { target_id.clone() } else { to_ascii_lower(r.target) }
+                let dedupe_key: str = "${src.id}\t${dedupe_target}"
+                if seen.insert(move dedupe_key) {
+                    let label: str = if r.alias.len() > 0 { r.alias.clone() } else { r.target.clone() }
+                    out.push(ResolvedLinkRow {
+                        source_id: src.id.clone(),
+                        target_raw: r.target.clone(),
+                        target_id: target_id,
+                        target_label: label,
+                        subpath: r.subpath.clone(),
+                        subpath_kind: r.subpath_kind.clone(),
+                        subpath_valid: sub_ok,
+                        embed: r.embed,
+                        context: r.context.clone(),
+                    })
+                }
+            }
+            ri += 1
+        }
+        ni += 1
+    }
+    out
+}
+
+/// Instant indexed diagnostics for one note or the whole vault (zero markdown re-parsing!).
+pub fn index_diagnose(
+    idx: VaultIndex,
+    scope: SpaceScope,
+    target_note_id: str,
+    space_filter: str,
+    has_space_filter: bool,
+) -> Vec<DiagnosticItem> {
+    let usage: Map<str, u64> = Map.new()
+    let raw_items: Vec<DiagnosticItem> = Vec.new()
+    let single_mode: bool = target_note_id.len() > 0
+    let unresolved_targets: Set<str> = Set.new()
+
+    if single_mode {
+        let .Some(slot) = idx.id_to_slot.lookup(target_note_id) else { return raw_items }
+        let note: IndexedNote = idx.notes[slot]
+        if !note.alive || !scope_allows(scope, note.space) { return raw_items }
+        diagnose_single_slot(idx, scope, slot, mut usage, mut unresolved_targets, mut raw_items)
+        // Count vault-wide usage of any unresolved targets found, reading pre-parsed refs only!
+        if unresolved_targets.len() > 0 {
+            let ni: u64 = 0
+            while ni < idx.notes.len() {
+                let other: IndexedNote = idx.notes[ni]
+                if other.alive && ni != slot && scope_allows(scope, other.space) {
+                    let ri: u64 = 0
+                    while ri < other.refs.len() {
+                        let rk: str = to_ascii_lower(other.refs[ri].target)
+                        if unresolved_targets.contains(rk) {
+                            let next_c: u64 = (usage.lookup(rk) ?? 0) + 1
+                            usage.insert(move rk, next_c)
+                        }
+                        ri += 1
+                    }
+                }
+                ni += 1
+            }
+        }
+    } else {
+        let ni: u64 = 0
+        while ni < idx.notes.len() {
+            let note: IndexedNote = idx.notes[ni]
+            if note.alive && scope_allows(scope, note.space) {
+                if !has_space_filter || note.space == space_filter {
+                    diagnose_single_slot(idx, scope, ni, mut usage, mut unresolved_targets, mut raw_items)
+                }
+            }
+            ni += 1
+        }
+    }
+
+    // Attach vault-wide usage counts for unresolved notes
+    let i: u64 = 0
+    while i < raw_items.len() {
+        if raw_items[i].kind == "unresolved_note" {
+            let bar: u64 = find_byte(raw_items[i].target_raw, 0, '|')
+            let left: str = if bar == std.u64.MAX { raw_items[i].target_raw.clone() } else { raw_items[i].target_raw[0..bar].clone() }
+            let hash: u64 = find_byte(left, 0, '#')
+            let tgt: str = (if hash == std.u64.MAX { left } else { left[0..hash].clone() }).trim().clone()
+            let cnt: u64 = usage.lookup(to_ascii_lower(tgt)) ?? 1
+            raw_items[i].usage_count = cnt
+            if cnt > 1 {
+                let cs: str = std.text.show(cnt)
+                raw_items[i].message = "Unresolved link \"${tgt}\" (used ${cs} times)"
+            }
+        }
+        i += 1
+    }
+    raw_items
+}
+
+priv fn diagnose_single_slot(
+    idx: VaultIndex,
+    scope: SpaceScope,
+    slot: u64,
+    mut usage: Map<str, u64>,
+    mut unresolved_targets: Set<str>,
+    mut raw_items: Vec<DiagnosticItem>,
+) {
+    let note: IndexedNote = idx.notes[slot]
+    let ri: u64 = 0
+    while ri < note.refs.len() {
+        let r: ParsedRef = note.refs[ri]
+        let target_slot: u64 = if r.target.len() == 0 {
+            slot
+        } else {
+            index_resolve_slot(
+                idx,
+                scope,
+                ResolveQuery {
+                    source_space: note.space.clone(),
+                    source_path: note.path.clone(),
+                    target_raw: r.target.clone(),
+                    kind: r.kind.clone(),
+                },
+            )
+        }
+        if target_slot == std.u64.MAX {
+            let key: str = to_ascii_lower(r.target)
+            let next_c: u64 = (usage.lookup(key) ?? 0) + 1
+            unresolved_targets.insert(key.clone())
+            usage.insert(move key, next_c)
+            raw_items.push(DiagnosticItem {
+                note_id: note.id.clone(),
+                note_path: note.path.clone(),
+                note_title: note.title.clone(),
+                line: r.line,
+                kind: "unresolved_note",
+                target_raw: r.raw.clone(),
+                target_note_id: "",
+                message: "Unresolved link \"${r.target}\"",
+                usage_count: 1,
+            })
+        } else if r.subpath.len() > 0 && r.subpath_kind != "none" {
+            let target_note: IndexedNote = idx.notes[target_slot]
+            if !indexed_subpath_exists(target_note, r.subpath, r.subpath_kind) {
+                let dkind: str = if r.subpath_kind == "block" {
+                    "unresolved_block"
+                } else {
+                    "unresolved_heading"
+                }
+                let msg: str = if r.subpath_kind == "block" {
+                    "Missing block ^${r.subpath} in ${target_note.title}"
+                } else {
+                    "Missing heading #${r.subpath} in ${target_note.title}"
+                }
+                raw_items.push(DiagnosticItem {
+                    note_id: note.id.clone(),
+                    note_path: note.path.clone(),
+                    note_title: note.title.clone(),
+                    line: r.line,
+                    kind: dkind,
+                    target_raw: r.raw.clone(),
+                    target_note_id: target_note.id.clone(),
+                    message: msg,
+                    usage_count: 1,
+                })
+            }
+        }
+        ri += 1
+    }
+}
+
+/// Instant indexed completions using pre-lowercased note metadata & pre-parsed headings/blocks/tags.
+pub fn index_complete(idx: VaultIndex, scope: SpaceScope, q: CompleteQuery) -> Vec<CompletionItem> {
+    let items: Vec<CompletionItem> = Vec.new()
+    let q_trimmed: str = q.query.trim().clone()
+    let q_lower: str = to_ascii_lower(q_trimmed)
+
+    // Tag completions (`#tag`)
+    if q.mode == "tag" {
+        if !scope.restrict {
+            let keys: [str] = idx.tag_counts.keys_view()
+            let i: u64 = 0
+            while i < keys.len {
+                let tg: str = keys[i]
+                let sc: u64 = fuzzy_score(q_lower, tg)
+                if sc > 0 {
+                    let cnt: u64 = idx.tag_counts.lookup(tg) ?? 0
+                    let cs: str = std.text.show(cnt)
+                    items.push(CompletionItem {
+                        kind: "tag",
+                        label: "#${tg}",
+                        insert_text: "#${tg}",
+                        detail: "${cs} notes",
+                        note_id: "",
+                        space_name: "",
+                        score: sc + cnt,
+                    })
+                }
+                i += 1
+            }
+        } else {
+            let counts: Map<str, u64> = Map.new()
+            let i: u64 = 0
+            while i < idx.notes.len() {
+                let note: IndexedNote = idx.notes[i]
+                if note.alive && scope_allows(scope, note.space) {
+                    let j: u64 = 0
+                    while j < note.tags.len() {
+                        let tg: str = note.tags[j].clone()
+                        let next_c: u64 = (counts.lookup(tg) ?? 0) + 1
+                        counts.insert(move tg, next_c)
+                        j += 1
+                    }
+                }
+                i += 1
+            }
+            let keys: [str] = counts.keys_view()
+            i = 0
+            while i < keys.len {
+                let tg: str = keys[i]
+                let sc: u64 = fuzzy_score(q_lower, tg)
+                if sc > 0 {
+                    let cnt: u64 = counts.lookup(tg) ?? 0
+                    let cs: str = std.text.show(cnt)
+                    items.push(CompletionItem {
+                        kind: "tag",
+                        label: "#${tg}",
+                        insert_text: "#${tg}",
+                        detail: "${cs} notes",
+                        note_id: "",
+                        space_name: "",
+                        score: sc + cnt,
+                    })
+                }
+                i += 1
+            }
+        }
+        items.sort_by { a, b =>
+            if b.score > a.score { return .Greater }
+            if b.score < a.score { return .Less }
+            .Equal
+        }
+        if items.len() > 20 { return items.slice(0, 20) }
+        return items
+    }
+
+    // Subpath completions: `[[Target#Heading]]` or `[[Target#^block]]` or `[[#Heading]]`
+    let hash_pos: u64 = find_byte(q_trimmed, 0, '#')
+    if hash_pos != std.u64.MAX {
+        let note_part: str = q_trimmed[0..hash_pos].trim().clone()
+        let sub_raw: str = q_trimmed[hash_pos + 1..q_trimmed.len()].trim().clone()
+        let blocks_only: bool = sub_raw.starts_with("^")
+        let sub_query: str = to_ascii_lower(if blocks_only { sub_raw[1..sub_raw.len()].clone() } else { sub_raw })
+
+        let target_slot: u64 = if note_part.len() == 0 {
+            idx.id_to_slot.lookup(q.from_note_id) ?? std.u64.MAX
+        } else {
+            index_resolve_slot(
+                idx,
+                scope,
+                ResolveQuery {
+                    source_space: q.source_space.clone(),
+                    source_path: "",
+                    target_raw: note_part.clone(),
+                    kind: "wikilink",
+                },
+            )
+        }
+
+        if target_slot != std.u64.MAX && idx.notes[target_slot].alive && scope_allows(scope, idx.notes[target_slot].space) {
+            let target_note: IndexedNote = idx.notes[target_slot]
+            let prefix: str = if note_part.len() == 0 { "" } else { target_note.title.clone() }
+
+            if !blocks_only {
+                let hi: u64 = 0
+                while hi < target_note.headings.len() {
+                    let h: ParsedHeading = target_note.headings[hi]
+                    let sc: u64 = fuzzy_score(sub_query, h.text)
+                    if sc > 0 {
+                        let lvl_s: str = std.text.show(h.level)
+                        items.push(CompletionItem {
+                            kind: "heading",
+                            label: "${h.text}",
+                            insert_text: "${prefix}#${h.text}",
+                            detail: "H${lvl_s} · ${target_note.title}",
+                            note_id: target_note.id.clone(),
+                            space_name: target_note.space_name.clone(),
+                            score: sc + 20,
+                        })
+                    }
+                    hi += 1
+                }
+            }
+
+            let bi: u64 = 0
+            while bi < target_note.blocks.len() {
+                let blk: ParsedBlock = target_note.blocks[bi]
+                let sc1: u64 = fuzzy_score(sub_query, blk.id)
+                let sc2: u64 = fuzzy_score(sub_query, blk.text)
+                let sc: u64 = if sc1 > sc2 { sc1 } else { sc2 }
+                if sc > 0 {
+                    items.push(CompletionItem {
+                        kind: "block",
+                        label: "^${blk.id}",
+                        insert_text: "${prefix}#^${blk.id}",
+                        detail: blk.text.clone(),
+                        note_id: target_note.id.clone(),
+                        space_name: target_note.space_name.clone(),
+                        score: sc + (if blocks_only { 30 } else { 10 }),
+                    })
+                }
+                bi += 1
+            }
+        }
+
+        items.sort_by { a, b =>
+            if b.score > a.score { return .Greater }
+            if b.score < a.score { return .Less }
+            .Equal
+        }
+        if items.len() > 20 { return items.slice(0, 20) }
+        return items
+    }
+
+    // Note completions (zero allocations per candidate via pre-lowercased strings!)
+    let ni: u64 = 0
+    while ni < idx.notes.len() {
+        let note: IndexedNote = idx.notes[ni]
+        if !note.alive || note.id == q.from_note_id || !scope_allows(scope, note.space) {
+            ni += 1
+            continue
+        }
+        let s_title: u64 = fuzzy_score_lower(q_lower, note.title_lower)
+        let s_path: u64 = fuzzy_score_lower(q_lower, note.path_lower)
+        let best: u64 = if s_title >= s_path { s_title } else { s_path }
+        let matched_alias_idx: u64 = std.u64.MAX
+        let ai: u64 = 0
+        while ai < note.aliases_lower.len() {
+            let sa: u64 = fuzzy_score_lower(q_lower, note.aliases_lower[ai])
+            if sa > best {
+                best = sa
+                matched_alias_idx = ai
+            }
+            ai += 1
+        }
+        if best > 0 {
+            let space_bonus: u64 = if note.space == q.source_space { 12 } else if note.space.len() == 0 { 6 } else { 0 }
+            let pin_bonus: u64 = if note.pinned { 5 } else { 0 }
+            let insert_str: str = if matched_alias_idx != std.u64.MAX {
+                "${note.title}|${note.aliases[matched_alias_idx]}"
+            } else {
+                note.title.clone()
+            }
+            items.push(CompletionItem {
+                kind: "note",
+                label: note.title.clone(),
+                insert_text: insert_str,
+                detail: note.path.clone(),
+                note_id: note.id.clone(),
+                space_name: note.space_name.clone(),
+                score: best + space_bonus + pin_bonus,
+            })
+        }
+        ni += 1
+    }
+
+    // Natural-language daily note completions
+    if parse_iso_date(q.today_iso) is .Some(today_date) {
+        let added_dates: Set<str> = Set.new()
+        if q_trimmed.len() >= 3 {
+            if parse_daily_phrase(today_date, q_trimmed) is .Some(resolved_d) {
+                let iso: str = format_iso_date(resolved_d)
+                if added_dates.insert(iso.clone()) {
+                    let dp: str = strip_note_ext(daily_path_for(q.daily_folder, iso))
+                    items.push(CompletionItem {
+                        kind: "daily",
+                        label: "${q_trimmed} (${iso})",
+                        insert_text: "${dp}|${iso}",
+                        detail: "Daily note · ${iso}",
+                        note_id: "",
+                        space_name: "Daily",
+                        score: 115,
+                    })
+                }
+            }
+        }
+        let suggs: Vec<DailySuggestion> = daily_suggestions(today_date, q.daily_folder)
+        let di: u64 = 0
+        while di < suggs.len() {
+            let sg: DailySuggestion = suggs[di]
+            let sc: u64 = if q_lower.len() == 0 {
+                if di < 3 { 15 } else { 0 }
+            } else {
+                fuzzy_score(q_lower, sg.phrase)
+            }
+            if sc > 0 && added_dates.insert(sg.date.clone()) {
+                let dp: str = strip_note_ext(sg.path)
+                items.push(CompletionItem {
+                    kind: "daily",
+                    label: "${sg.phrase} (${sg.date})",
+                    insert_text: "${dp}|${sg.date}",
+                    detail: "Daily note · ${sg.date}",
+                    note_id: "",
+                    space_name: "Daily",
+                    score: sc + 12,
+                })
+            }
+            di += 1
+        }
+    }
+
+    items.sort_by { a, b =>
+        if b.score > a.score { return .Greater }
+        if b.score < a.score { return .Less }
+        .Equal
+    }
+    if items.len() > 20 { return items.slice(0, 20) }
+    items
+}
+
+/// Fast indexed unlinked mentions scan across readable notes in WASM memory.
+pub fn index_unlinked_mentions(
+    idx: VaultIndex,
+    scope: SpaceScope,
+    target_note_id: str,
+) -> Vec<UnlinkedMention> {
+    let out: Vec<UnlinkedMention> = Vec.new()
+    let .Some(target_slot) = idx.id_to_slot.lookup(target_note_id) else { return out }
+    let target: IndexedNote = idx.notes[target_slot]
+    if !target.alive || !scope_allows(scope, target.space) { return out }
+
+    let terms_lower: Vec<str> = Vec.new()
+    let term_seen: Set<str> = Set.new()
+    let title_l: str = target.title_lower.trim().clone()
+    if title_l.len() >= 3 && term_seen.insert(title_l.clone()) {
+        terms_lower.push(move title_l)
+    }
+    let i: u64 = 0
+    while i < target.aliases_lower.len() {
+        let a_l: str = target.aliases_lower[i].trim().clone()
+        if a_l.len() >= 3 && term_seen.insert(a_l.clone()) {
+            terms_lower.push(move a_l)
+        }
+        i += 1
+    }
+    if terms_lower.len() == 0 { return out }
+
+    let ni: u64 = 0
+    while ni < idx.notes.len() && out.len() < 40 {
+        let src: IndexedNote = idx.notes[ni]
+        if !src.alive || src.id.starts_with("thing:") || ni == target_slot || !scope_allows(scope, src.space) {
+            ni += 1
+            continue
+        }
+        let maybe_match: bool = false
+        let pi: u64 = 0
+        while pi < terms_lower.len() {
+            if find_sub_ci(src.content, terms_lower[pi], 0) != std.u64.MAX {
+                maybe_match = true
+                break
+            }
+            pi += 1
+        }
+        if !maybe_match {
+            ni += 1
+            continue
+        }
+        let fm: FrontmatterData = parse_frontmatter(src.content)
+        let lines: Vec<str> = fm.body.lines()
+        let mask: Vec<bool> = code_fence_mask(lines)
+        let li: u64 = 0
+        while li < lines.len() && out.len() < 40 {
+            if !mask[li] {
+                let raw_line: str = lines[li]
+                let clean: str = mask_inline_code(raw_line)
+                let ti: u64 = 0
+                let matched_line: bool = false
+                while ti < terms_lower.len() && !matched_line {
+                    let needle_l: str = terms_lower[ti]
+                    let search_from: u64 = 0
+                    while search_from < clean.len() {
+                        let pos: u64 = find_sub_ci(clean, needle_l, search_from)
+                        if pos == std.u64.MAX { break }
+                        let end: u64 = pos + needle_l.len()
+                        if is_word_boundary(clean, pos, end) && !inside_existing_link(clean, pos) {
+                            let matched_slice: str = raw_line[pos..end].clone()
+                            let ctx: str = if raw_line.trim().len() <= 200 {
+                                raw_line.trim().clone()
+                            } else {
+                                let bound: u64 = raw_line.trim().floor_char_boundary(200)
+                                raw_line.trim()[0..bound].clone()
+                            }
+                            out.push(UnlinkedMention {
+                                source_id: src.id.clone(),
+                                source_space: src.space.clone(),
+                                source_space_name: src.space_name.clone(),
+                                source_path: src.path.clone(),
+                                source_title: src.title.clone(),
+                                line: fm.body_start_line + li + 1,
+                                matched_text: matched_slice,
+                                context: ctx,
+                            })
+                            matched_line = true
+                            break
+                        }
+                        search_from = pos + 1
+                    }
+                    ti += 1
+                }
+            }
+            li += 1
+        }
+        ni += 1
+    }
+    out
+}
+
+/// Combined target resolution + embed extraction in one single indexed WASM call.
+pub fn index_extract_embed(idx: VaultIndex, scope: SpaceScope, q: IndexEmbedQuery) -> IndexEmbedOut {
+    let target_slot: u64 = if q.target_raw.trim().len() > 0 {
+        index_resolve_slot(
+            idx,
+            scope,
+            ResolveQuery {
+                source_space: q.source_space.clone(),
+                source_path: q.source_path.clone(),
+                target_raw: q.target_raw.clone(),
+                kind: "wikilink",
+            },
+        )
+    } else {
+        idx.id_to_slot.lookup(q.from_note_id) ?? std.u64.MAX
+    }
+    if target_slot == std.u64.MAX || !idx.notes[target_slot].alive || !scope_allows(scope, idx.notes[target_slot].space) {
+        return IndexEmbedOut {
+            found: false,
+            note_id: "",
+            title: q.target_raw.clone(),
+            path: "",
+            space_name: "",
+            markdown: "",
+        }
+    }
+    let target: IndexedNote = idx.notes[target_slot]
+    let (found, title, md) = extract_embed_slice(EmbedQuery {
+        path: target.path.clone(),
+        content: target.content.clone(),
+        subpath: q.subpath.clone(),
+        subpath_kind: q.subpath_kind.clone(),
+    })
+    IndexEmbedOut {
+        found: found,
+        note_id: target.id.clone(),
+        title: if found { title } else { target.title.clone() },
+        path: target.path.clone(),
+        space_name: target.space_name.clone(),
+        markdown: md,
+    }
+}
+
+/// Build the full overarching, space-sliced (+ 1-hop connected), or N-hop local graph from the live index.
+pub fn index_build_graph(idx: VaultIndex, scope: SpaceScope, q: GraphQuery) -> GraphOut {
+    let depth: u64 = if q.depth < 1 { 1 } else if q.depth > 3 { 3 } else { q.depth }
+    let kept_slots: Set<u64> = Set.new()
+    let focus_slots: Set<u64> = Set.new()
+
+    if q.center_note_id.len() > 0 {
+        let .Some(c_slot) = idx.id_to_slot.lookup(q.center_note_id) else {
+            return GraphOut {
+                nodes: [],
+                edges: [],
+                stats: GraphStatsOut { notes: 0, ghosts: 0, links: 0, spaces: 0 },
+            }
+        }
+        if !idx.notes[c_slot].alive || !scope_allows(scope, idx.notes[c_slot].space) {
+            return GraphOut {
+                nodes: [],
+                edges: [],
+                stats: GraphStatsOut { notes: 0, ghosts: 0, links: 0, spaces: 0 },
+            }
+        }
+        focus_slots.insert(c_slot)
+        kept_slots.insert(c_slot)
+        let frontier: Set<u64> = Set.new()
+        frontier.insert(c_slot)
+        let hop: u64 = 0
+        while hop < depth && frontier.len() > 0 {
+            let next_frontier: Set<u64> = Set.new()
+            let li: u64 = 0
+            while li < idx.links.len() {
+                let lk: StoredLinkInput = idx.links[li]
+                if lk.target_id.len() > 0 {
+                    if idx.id_to_slot.lookup(lk.source_id) is .Some(s_slot) {
+                        if idx.id_to_slot.lookup(lk.target_id) is .Some(t_slot) {
+                            if idx.notes[s_slot].alive && idx.notes[t_slot].alive && scope_allows(scope, idx.notes[s_slot].space) && scope_allows(scope, idx.notes[t_slot].space) {
+                                if frontier.contains(s_slot) && kept_slots.insert(t_slot) {
+                                    next_frontier.insert(t_slot)
+                                }
+                                if frontier.contains(t_slot) && kept_slots.insert(s_slot) {
+                                    next_frontier.insert(s_slot)
+                                }
+                            }
+                        }
+                    }
+                }
+                li += 1
+            }
+            frontier = move next_frontier
+            hop += 1
+        }
+    } else if q.has_space_filter {
+        let i: u64 = 0
+        while i < idx.notes.len() {
+            let note: IndexedNote = idx.notes[i]
+            if note.alive && scope_allows(scope, note.space) && note.space == q.space_filter {
+                focus_slots.insert(i)
+                kept_slots.insert(i)
+            }
+            i += 1
+        }
+        if q.include_connected {
+            let li: u64 = 0
+            while li < idx.links.len() {
+                let lk: StoredLinkInput = idx.links[li]
+                if lk.target_id.len() > 0 {
+                    if idx.id_to_slot.lookup(lk.source_id) is .Some(s_slot) {
+                        if idx.id_to_slot.lookup(lk.target_id) is .Some(t_slot) {
+                            if idx.notes[s_slot].alive && idx.notes[t_slot].alive && scope_allows(scope, idx.notes[s_slot].space) && scope_allows(scope, idx.notes[t_slot].space) {
+                                if focus_slots.contains(s_slot) { kept_slots.insert(t_slot) }
+                                if focus_slots.contains(t_slot) { kept_slots.insert(s_slot) }
+                            }
+                        }
+                    }
+                }
+                li += 1
+            }
+        }
+    } else {
+        let i: u64 = 0
+        while i < idx.notes.len() {
+            let note: IndexedNote = idx.notes[i]
+            if note.alive && scope_allows(scope, note.space) {
+                focus_slots.insert(i)
+                kept_slots.insert(i)
+            }
+            i += 1
+        }
+    }
+
+    // Apply optional tag & note_type filters using pre-lowercased metadata
+    let tag_l: str = to_ascii_lower(q.tag_filter.trim())
+    let type_l: str = to_ascii_lower(q.type_filter.trim())
+    let tag_prefix: str = "${tag_l}/"
+    let filtered_slots: Set<u64> = Set.new()
+    let i: u64 = 0
+    while i < idx.notes.len() {
+        if kept_slots.contains(i) {
+            let note: IndexedNote = idx.notes[i]
+            let ok_type: bool = type_l.len() == 0 || note.note_type_lower == type_l
+            let ok_tag: bool = tag_l.len() == 0
+            if !ok_tag {
+                let ti: u64 = 0
+                while ti < note.tags_lower.len() {
+                    let t: str = note.tags_lower[ti]
+                    if t == tag_l || t.starts_with(tag_prefix) {
+                        ok_tag = true
+                        break
+                    }
+                    ti += 1
+                }
+            }
+            if ok_type && ok_tag {
+                filtered_slots.insert(i)
+            }
+        }
+        i += 1
+    }
+
+    let edge_seen: Set<str> = Set.new()
+    let edges: Vec<GraphEdgeOut> = Vec.new()
+    let degree: Map<u64, u64> = Map.new()
+    let ghost_order: Vec<str> = Vec.new()
+    let ghost_label: Map<str, str> = Map.new()
+    let ghost_space: Map<str, str> = Map.new()
+    let ghost_space_name: Map<str, str> = Map.new()
+    let ghost_deg: Map<str, u64> = Map.new()
+
+    let li: u64 = 0
+    while li < idx.links.len() {
+        let lk: StoredLinkInput = idx.links[li]
+        let .Some(s_slot) = idx.id_to_slot.lookup(lk.source_id) else {
+            li += 1
+            continue
+        }
+        if !filtered_slots.contains(s_slot) {
+            li += 1
+            continue
+        }
+        let src_note: IndexedNote = idx.notes[s_slot]
+        if lk.target_id.len() > 0 {
+            if idx.id_to_slot.lookup(lk.target_id) is .Some(t_slot) {
+                if filtered_slots.contains(t_slot) && s_slot != t_slot {
+                    let ekey: str = "${lk.source_id}\t${lk.target_id}"
+                    if edge_seen.insert(move ekey) {
+                        let cross: bool = idx.notes[t_slot].space != src_note.space
+                        edges.push(GraphEdgeOut {
+                            source: lk.source_id.clone(),
+                            target: lk.target_id.clone(),
+                            cross_space: cross,
+                        })
+                        degree.insert(s_slot, (degree.lookup(s_slot) ?? 0) + 1)
+                        degree.insert(t_slot, (degree.lookup(t_slot) ?? 0) + 1)
+                    }
+                }
+            }
+        } else if q.include_ghosts && (q.center_note_id.len() == 0 || lk.source_id == q.center_note_id) {
+            let g_low: str = to_ascii_lower(lk.target_raw.trim())
+            let g_id: str = "ghost:${g_low}"
+            let ekey: str = "${lk.source_id}\t${g_id}"
+            if edge_seen.insert(move ekey) {
+                if ghost_deg.lookup(g_id) is .Some(prev_gd) {
+                    ghost_deg.insert(g_id.clone(), prev_gd + 1)
+                } else {
+                    ghost_order.push(g_id.clone())
+                    let lbl: str = if lk.target_label.len() > 0 { lk.target_label.clone() } else { lk.target_raw.clone() }
+                    ghost_label.insert(g_id.clone(), lbl)
+                    ghost_space.insert(g_id.clone(), src_note.space.clone())
+                    ghost_space_name.insert(g_id.clone(), src_note.space_name.clone())
+                    ghost_deg.insert(g_id.clone(), 1)
+                }
+                edges.push(GraphEdgeOut {
+                    source: lk.source_id.clone(),
+                    target: g_id,
+                    cross_space: false,
+                })
+                degree.insert(s_slot, (degree.lookup(s_slot) ?? 0) + 1)
+            }
+        }
+        li += 1
+    }
+
+    let out_nodes: Vec<GraphNodeOut> = Vec.new()
+    let spaces_seen: Set<str> = Set.new()
+    let note_count: u64 = 0
+
+    i = 0
+    while i < idx.notes.len() {
+        if filtered_slots.contains(i) {
+            let note: IndexedNote = idx.notes[i]
+            let deg: u64 = degree.lookup(i) ?? 0
+            if q.include_orphans || deg > 0 || q.center_note_id.len() > 0 {
+                spaces_seen.insert(note.space.clone())
+                note_count += 1
+                out_nodes.push(GraphNodeOut {
+                    id: note.id.clone(),
+                    label: note.title.clone(),
+                    path: note.path.clone(),
+                    space: note.space.clone(),
+                    space_name: note.space_name.clone(),
+                    note_type: note.note_type.clone(),
+                    tags: note.tags.clone(),
+                    degree: deg,
+                    pinned: note.pinned,
+                    ghost: false,
+                    in_focus: focus_slots.contains(i),
+                })
+            }
+        }
+        i += 1
+    }
+
+    let ghost_count: u64 = 0
+    if q.include_ghosts {
+        let gi: u64 = 0
+        while gi < ghost_order.len() {
+            let gid: str = ghost_order[gi]
+            let lbl: str = ghost_label.lookup(gid) ?? gid
+            ghost_count += 1
+            out_nodes.push(GraphNodeOut {
+                id: gid.clone(),
+                label: lbl.clone(),
+                path: normalize_note_path(lbl),
+                space: ghost_space.lookup(gid) ?? "",
+                space_name: ghost_space_name.lookup(gid) ?? "Global",
+                note_type: "unresolved",
+                tags: [],
+                degree: ghost_deg.lookup(gid) ?? 1,
+                pinned: false,
+                ghost: true,
+                in_focus: false,
+            })
+            gi += 1
+        }
+    }
+
+    GraphOut {
+        nodes: out_nodes,
+        edges: edges,
+        stats: GraphStatsOut {
+            notes: note_count,
+            ghosts: ghost_count,
+            links: edges.len(),
+            spaces: spaces_seen.len(),
+        },
+    }
+}
+
+priv fn build_excerpt_blood(content: str, query_lower: str) -> str {
+    let fm: FrontmatterData = parse_frontmatter(content)
+    let body: str = fm.body.trim().clone()
+    if body.len() == 0 { return "" }
+    if query_lower.len() > 0 {
+        let pos: u64 = find_sub_ci(body, query_lower, 0)
+        if pos != std.u64.MAX {
+            let start: u64 = if pos > 48 { body.floor_char_boundary(pos - 48) } else { 0 }
+            let raw_end: u64 = pos + query_lower.len() + 96
+            let end: u64 = if raw_end < body.len() { body.floor_char_boundary(raw_end) } else { body.len() }
+            let seg: str = body[start..end].clone()
+            let rep: str = seg.replace("\n", " ")
+            let slice: str = rep.trim().clone()
+            let pre: str = if start > 0 { "…" } else { "" }
+            let suf: str = if end < body.len() { "…" } else { "" }
+            return "${pre}${slice}${suf}"
+        }
+    }
+    let end: u64 = if body.len() > 160 { body.floor_char_boundary(160) } else { body.len() }
+    let head_seg: str = body[0..end].clone()
+    let head_rep: str = head_seg.replace("\n", " ")
+    let first: str = head_rep.trim().clone()
+    if body.len() > 160 { return "${first}…" }
+    first
+}
+
+/// Fast indexed full-text + metadata search inside Blood WASM (zero JS note scanning!).
+pub fn index_search(idx: VaultIndex, scope: SpaceScope, q: SearchQuery) -> Vec<IndexSearchHit> {
+    let candidate_slots: Set<u64> = Set.new()
+    if q.has_space_filter {
+        let focus_slots: Set<u64> = Set.new()
+        let i: u64 = 0
+        while i < idx.notes.len() {
+            let note: IndexedNote = idx.notes[i]
+            if note.alive && scope_allows(scope, note.space) && note.space == q.space_filter {
+                focus_slots.insert(i)
+                candidate_slots.insert(i)
+            }
+            i += 1
+        }
+        if q.include_connected {
+            let li: u64 = 0
+            while li < idx.links.len() {
+                let lk: StoredLinkInput = idx.links[li]
+                if lk.target_id.len() > 0 {
+                    if idx.id_to_slot.lookup(lk.source_id) is .Some(s_slot) {
+                        if idx.id_to_slot.lookup(lk.target_id) is .Some(t_slot) {
+                            if idx.notes[s_slot].alive && idx.notes[t_slot].alive && scope_allows(scope, idx.notes[s_slot].space) && scope_allows(scope, idx.notes[t_slot].space) {
+                                if focus_slots.contains(s_slot) { candidate_slots.insert(t_slot) }
+                                if focus_slots.contains(t_slot) { candidate_slots.insert(s_slot) }
+                            }
+                        }
+                    }
+                }
+                li += 1
+            }
+        }
+    } else {
+        let i: u64 = 0
+        while i < idx.notes.len() {
+            let note: IndexedNote = idx.notes[i]
+            if note.alive && scope_allows(scope, note.space) {
+                candidate_slots.insert(i)
+            }
+            i += 1
+        }
+    }
+
+    let q_lower: str = to_ascii_lower(q.query.trim())
+    let raw_words: Vec<str> = q_lower.split(" ")
+    let words: Vec<str> = Vec.new()
+    let wi: u64 = 0
+    while wi < raw_words.len() {
+        let w: str = raw_words[wi].trim().clone()
+        if w.len() > 0 { words.push(move w) }
+        wi += 1
+    }
+    let tag_l: str = to_ascii_lower(q.tag_filter.trim())
+    let tag_prefix: str = "${tag_l}/"
+    let type_l: str = to_ascii_lower(q.type_filter.trim())
+    let limit: u64 = if q.limit == 0 { 30 } else { q.limit }
+
+    let hits: Vec<IndexSearchHit> = Vec.new()
+    let ni: u64 = 0
+    while ni < idx.notes.len() {
+        if !candidate_slots.contains(ni) {
+            ni += 1
+            continue
+        }
+        let note: IndexedNote = idx.notes[ni]
+        if type_l.len() > 0 && note.note_type_lower != type_l {
+            ni += 1
+            continue
+        }
+        if tag_l.len() > 0 {
+            let ok_tag: bool = false
+            let ti: u64 = 0
+            while ti < note.tags_lower.len() {
+                let t: str = note.tags_lower[ti]
+                if t == tag_l || t.starts_with(tag_prefix) {
+                    ok_tag = true
+                    break
+                }
+                ti += 1
+            }
+            if !ok_tag {
+                ni += 1
+                continue
+            }
+        }
+
+        let score: u64 = 0
+        if q_lower.len() == 0 {
+            score = if note.pinned { 10 } else { 1 }
+        } else {
+            if note.title_lower == q_lower || note.stem_lower == q_lower {
+                score += 120
+            } else if note.title_lower.starts_with(q_lower) || note.stem_lower.starts_with(q_lower) {
+                score += 90
+            } else if note.title_lower.contains(q_lower) {
+                score += 70
+            }
+
+            let alias_exact: bool = false
+            let alias_sub: bool = false
+            let ai: u64 = 0
+            while ai < note.aliases_lower.len() {
+                if note.aliases_lower[ai] == q_lower {
+                    alias_exact = true
+                    break
+                } else if note.aliases_lower[ai].contains(q_lower) {
+                    alias_sub = true
+                }
+                ai += 1
+            }
+            if alias_exact { score += 100 } else if alias_sub { score += 60 }
+
+            if note.path_lower.contains(q_lower) { score += 50 }
+
+            let ti: u64 = 0
+            while ti < note.tags_lower.len() {
+                if note.tags_lower[ti].contains(q_lower) {
+                    score += 45
+                    break
+                }
+                ti += 1
+            }
+
+            if find_sub_ci(note.content, q_lower, 0) != std.u64.MAX {
+                score += 30
+            }
+
+            // Search native labels as metadata, never as Markdown content.
+            let place: str = to_ascii_lower(note.space_name)
+            let document: bool = note.id.starts_with("doc:")
+            if place.contains(q_lower) || note.note_type_lower.contains(q_lower) || (document && ("document".contains(q_lower) || "markdown".contains(q_lower))) {
+                score += 15
+            }
+
+            if score == 0 && words.len() > 1 {
+                let all_ok: bool = true
+                let k: u64 = 0
+                while k < words.len() {
+                    let w: str = words[k]
+                    let found_w: bool = place.contains(w) || note.note_type_lower.contains(w) || (document && ("document".contains(w) || "markdown".contains(w))) || note.title_lower.contains(w) || note.path_lower.contains(w) || find_sub_ci(note.content, w, 0) != std.u64.MAX
+                    if !found_w {
+                        let ak: u64 = 0
+                        while ak < note.aliases_lower.len() {
+                            if note.aliases_lower[ak].contains(w) {
+                                found_w = true
+                                break
+                            }
+                            ak += 1
+                        }
+                    }
+                    if !found_w {
+                        let tk: u64 = 0
+                        while tk < note.tags_lower.len() {
+                            if note.tags_lower[tk].contains(w) {
+                                found_w = true
+                                break
+                            }
+                            tk += 1
+                        }
+                    }
+                    if !found_w {
+                        all_ok = false
+                        break
+                    }
+                    k += 1
+                }
+                if all_ok { score += 20 }
+            }
+
+            if score == 0 {
+                ni += 1
+                continue
+            }
+            if note.pinned { score += 8 }
+        }
+
+        hits.push(IndexSearchHit {
+            note_id: note.id.clone(),
+            score: score,
+            excerpt: build_excerpt_blood(note.content, q_lower),
+        })
+        ni += 1
+    }
+
+    hits.sort_by { a, b =>
+        if b.score > a.score { return .Greater }
+        if b.score < a.score { return .Less }
+        .Equal
+    }
+    if hits.len() > limit { return hits.slice(0, limit) }
+    hits
+}

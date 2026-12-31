@@ -16,6 +16,8 @@ const over = (call: Call) => ({
 		news: { lines: Line[]; tags: Tag[]; settled: boolean },
 		context: Context,
 	) => call(async (ctx) => (await ctx.get(Hub, {})).heard(news, ctx), context),
+	status: (context: Context) =>
+		call(async (ctx) => (await ctx.get(Hub, {})).status({}, ctx), context),
 });
 export type HubCalls = ReturnType<typeof over>;
 

@@ -127,14 +127,51 @@ export default defineFacet((host, _self) => {
 	thingServer(host, PccSettingsKind, {
 		values: [SettingsValue],
 		making: async (made, ctx) => {
+			const inherited = await inheritedSettings(
+				PccSettingsKind,
+				made,
+				{ ...EMPTY_SETTINGS, modelOverrides: {} },
+				ctx,
+			);
+			const { input } = made;
+			const imageDescriptionModel =
+				input.imageDescriptionModel !== undefined
+					? input.imageDescriptionModel.trim()
+					: inherited.imageDescriptionModel;
+			if (
+				imageDescriptionModel &&
+				!normalizeModelOverrideKey(imageDescriptionModel)
+			) {
+				throw new Error("Expected provider/modelId");
+			}
+			const modelOverrides =
+				input.modelOverrides !== undefined
+					? Object.fromEntries(
+							Object.entries(input.modelOverrides).flatMap(([key, enabled]) => {
+								const normalized = normalizeModelOverrideKey(key);
+								return normalized ? [[normalized, enabled]] : [];
+							}),
+						)
+					: { ...inherited.modelOverrides };
+			const timeReminderMinutes =
+				input.timeReminderMinutes !== undefined
+					? Math.max(0, Math.min(1440, Math.trunc(input.timeReminderMinutes)))
+					: inherited.timeReminderMinutes;
 			await SettingsValue.start(
 				made.thing,
-				await inheritedSettings(
-					PccSettingsKind,
-					made,
-					{ ...EMPTY_SETTINGS, modelOverrides: {} },
-					ctx,
-				),
+				{
+					viewImageFallback:
+						input.viewImageFallback ?? inherited.viewImageFallback,
+					imageDescriptionModel,
+					autoReasoning: input.autoReasoning ?? inherited.autoReasoning,
+					timeReminderMinutes,
+					modelScope: input.modelScope ?? inherited.modelScope,
+					modelOverrides,
+					cells: input.cells ?? inherited.cells,
+					notebook: input.notebook ?? inherited.notebook,
+					allowShell: input.allowShell ?? inherited.allowShell,
+					toolExposure: { ...inherited.toolExposure },
+				},
 				ctx,
 			);
 		},

@@ -110,7 +110,7 @@ export async function cacheDiscordAttachments(
 					name: attachment.name,
 					contentType: attachment.contentType,
 					size,
-					localPath: existing,
+					localPath: config.workspaceAssets ? existing : undefined,
 				});
 				continue;
 			}
@@ -137,7 +137,7 @@ export async function cacheDiscordAttachments(
 					sanitizeDiscordLabel(attachment.name) || `attachment-${index + 1}`,
 				contentType: sanitizeDiscordLabel(attachment.contentType),
 				size: bytes.byteLength,
-				localPath,
+				localPath: config.workspaceAssets ? localPath : undefined,
 			});
 		} catch (error) {
 			signal?.throwIfAborted();

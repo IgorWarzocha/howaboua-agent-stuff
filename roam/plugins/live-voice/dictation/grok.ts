@@ -1,9 +1,8 @@
-import type { Recording } from "../dictation.ts";
-import type { VoiceContext } from "../provider.ts";
+import type { Recording, DictationContext } from "../dictation.ts";
 import { GrokDictationController } from "../shared/grok/dictation.ts";
 
 export function connect(
-	ctx: VoiceContext,
+	ctx: DictationContext,
 	onError: (error: Error) => void,
 ): Recording {
 	const dictation = new GrokDictationController();

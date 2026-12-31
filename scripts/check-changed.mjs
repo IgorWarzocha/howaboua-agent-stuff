@@ -17,10 +17,10 @@ import {
 
 const root = process.cwd();
 const base = process.env.CHANGED_BASE || process.argv[2] || changedBase();
-const rootLint = spawnSync("bun", ["run", "lint:root"], {
-	stdio: "inherit",
-});
-if (rootLint.status !== 0) process.exit(rootLint.status ?? 1);
+for (const args of [["run", "lint:root"], ["guide/build.mjs"]]) {
+	const check = spawnSync("bun", args, { stdio: "inherit" });
+	if (check.status !== 0) process.exit(check.status ?? 1);
+}
 function changedWorkspaces() {
 	const result = spawnSync(
 		"bun",

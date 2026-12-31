@@ -1,7 +1,9 @@
 import {
 	agentTool,
+	bool,
 	contribute,
 	defineFacet,
+	obj,
 	unknown,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -39,12 +41,19 @@ import { Steering, steer, waitForAnswer, withdraw } from "./inbox/delivery.ts";
 import { askPlugin } from "./plugin.ts";
 import { askParameters, prepare } from "./inbox/request.ts";
 import { supervise, supervisor } from "./inbox/supervision.ts";
-import { ASK_DESCRIPTION, ASK_USAGE } from "./shared/tool-copy.ts";
+import { ASK_USAGE } from "./shared/tool-copy.ts";
+
+const delivery =
+	'Inbox questions: blocking by default. delivery:"steer" only for independent, reversible work.';
+const wait =
+	"Explicit waits: respect them. Approvals and handoffs: always wait.";
+const usage =
+	"Blocking decisions, /grill, /fold or Inbox handoffs → Ask. Non-blocking visual exploration, tables, calculators or live forms in chat → interactive Card when available.";
 
 const instructions = {
 	grill:
-		"/grill: investigate first. Ask only for decisions the user must make. Repeat `ask` until dismissed, researching between rounds as needed. After each round save a usable plan, not a transcript, to docs/<short-name>.md: goal, agreed decisions, tradeoffs, user reasoning, open questions, next steps. On dismissal summarize agreement + link plan by path. MUST NOT implement without explicit approval.",
-	fold: "/fold: present supplied material or latest long report/list only in one `ask` call. One prompt per independent decision; group coupled points. Explanations are context, not decisions. Short titles; preserve concrete evidence, consequences and recommendations in the body. Natural choices (findings default: Fix, Defer, Reject). After responses summarize dispositions briefly; act only within existing authorization.",
+		"/grill: investigate first. Only decisions the user must make. Repeat Inbox Ask until dismissed; research between rounds as needed. After each round: save usable plan, not transcript (goal, agreed decisions, tradeoffs, user reasoning, open questions, next steps). Markdown Documents available here (pi__markdown_documents__document__make, write, edit) → create/update native Roam Document; open beside chat via pi__things__workspace__open for inline comments. Otherwise → docs/<short-name>.md. Dismissal → summarize agreement, link plan. MUST NOT implement without explicit approval.",
+	fold: "/fold: supplied material or latest long report/list only → one Inbox Ask call. One prompt per independent decision; group coupled points. Explanations: context, not decisions. Short titles. Body: preserve concrete evidence, consequences and recommendations. Natural choices (findings default: Fix, Defer, Reject). Responses → brief disposition summary; act only within existing authorization.",
 };
 
 const command = /^\/(grill|fold)(?:\s|$)/;
@@ -143,11 +152,30 @@ export default defineFacet((host, _self) => {
 				againWhen([use.grill], (v) => v),
 				againWhen([use.fold], (v) => v),
 			);
-			if (!use.enabled.value) return { again };
+			const statusTool = defineTool({
+				name: agentTool(AskSettingsKind.name, "status"),
+				description:
+					"Inspect the effective Ask settings (enabled, /grill, /fold) in this session (read-only).",
+				parameters: obj({}),
+				structuredOutputSchema: obj({
+					enabled: bool(),
+					grill: bool(),
+					fold: bool(),
+				}),
+				replay: "safe",
+				async execute() {
+					return answered({
+						enabled: use.enabled.value,
+						grill: use.grill.value,
+						fold: use.fold.value,
+					});
+				},
+			});
+			if (!use.enabled.value) return { tools: [statusTool], again };
 
 			const askTool = defineTool({
 				name: agentTool(AskSettingsKind.name, "ask"),
-				description: `${ASK_DESCRIPTION} via Inbox. Subagent questions also reach main. {} for usage`,
+				description: `${delivery} ${wait} ${usage} Subagent questions also reach main. {} for usage`,
 				parameters: askParameters,
 				structuredOutputSchema: unknown(),
 				executionMode: "sequential",
@@ -156,7 +184,8 @@ export default defineFacet((host, _self) => {
 					if (!Object.keys(args).length)
 						return answered(
 							ASK_USAGE +
-								"\nMain only: ask({pending:true}) or ask({reply:{id,responses:[{selections,other?,comment?}]}}). Prompt order, exact labels. Leave human decisions in Inbox",
+								`\n${wait} With steer, continue only independent work until answered.\n${usage}` +
+								"\nMain only: {pending:true} or {reply:{id,responses:[{selections,other?,comment?}]}}. Prompt order, exact labels. Leave human decisions in Inbox",
 						);
 					if (args.pending !== undefined || args.reply)
 						return supervise(args, settings, api, context);
@@ -198,9 +227,8 @@ export default defineFacet((host, _self) => {
 			});
 
 			return {
-				description:
-					"Ask the user structured questions, or hand them a manual step.",
-				tools: [askTool],
+				description: delivery,
+				tools: [askTool, statusTool],
 				hooks: enabled.grill || enabled.fold ? [commands] : [],
 				again,
 			};

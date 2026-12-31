@@ -1,9 +1,11 @@
 import {
 	allow,
 	constant,
+	contribute,
 	defineFacet,
 	deny,
 	type SessionId,
+	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -21,6 +23,11 @@ import {
 	Suggestion,
 	SWITCHES,
 } from "./contract.ts";
+import {
+	FeedBridge,
+	type FeedBridgeService,
+} from "./shared/roam-feed-actors/bridge.ts";
+import { RoutineEvents } from "./shared/roam-routines/events.ts";
 import { routinesPlugin } from "./plugin.ts";
 import { followSuggestions } from "./server/suggestions.ts";
 import { RoutineStore, serveStore } from "./server/store.ts";
@@ -66,9 +73,46 @@ function made(
 }
 
 export default defineFacet((host, self) => {
+	let feedBridge: FeedBridgeService | undefined;
+	contribute(host, routinesPlugin.id("feed-bridge"), (part) => {
+		const bridge = part.registry(FeedBridge);
+		part.on(bridge, ({ value }) => {
+			feedBridge = value;
+		});
+		part.onLive(async (ctx) => {
+			feedBridge = bridge.value;
+			try {
+				await untilAborted(ctx);
+			} finally {
+				feedBridge = undefined;
+			}
+		});
+	});
+	host.serve(RoutineEvents, {
+		compose(table) {
+			return table.find(({ value }) => value)?.value;
+		},
+	});
 	serveToolSwitches(host, RoutinesKind, SWITCHES, Switches);
 	serveRequestTypes(self, [Suggestion]);
-	serveStore(host);
+	serveStore(host, () => feedBridge);
+	contribute(host, routinesPlugin.id("events"), (part) => {
+		const store = part.get(RoutineStore, {});
+		part.contribute(RoutineEvents, {
+			emit: (event, ctx) =>
+				store.emit(
+					{
+						source: event.source,
+						topic: event.topic,
+						session: event.session,
+						dedupeKey: event.dedupeKey,
+						summary: event.summary,
+						payloadJson: JSON.stringify(event.payload),
+					},
+					ctx,
+				),
+		});
+	});
 	followSuggestions(host);
 	self.contribute(SessionRemoved, async (session: SessionId, ctx) => {
 		const store = await ctx.get(RoutineStore, {});

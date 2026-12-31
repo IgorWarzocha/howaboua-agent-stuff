@@ -1,5 +1,3 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
 import {
 	agentTool,
 	arr,
@@ -17,6 +15,7 @@ import {
 import { chord, raiseAsAgents } from "@earendil-works/pi-roam/v1/worker";
 import {
 	defineTool,
+	getThingWith,
 	type HarnessTool,
 	makeAsAgents,
 	type SessionObjects,
@@ -27,35 +26,18 @@ import {
 	type ConnectionStatus,
 	type DiscaId,
 	DiscaKind,
+	type DiscaPages,
+	EMPTY_DISCA_PAGES,
+	TuneSettings,
 } from "../contract.ts";
 import { CHANNEL_POLICIES } from "../discord/config.ts";
 import { defaults } from "../defaults.ts";
-import { GUIDE, STARTER } from "../shared/starter.ts";
+import { GUIDE } from "../shared/starter.ts";
 import { discordRequest } from "../turns/origin.ts";
 import { missing, problems } from "./check.ts";
 
 export const SETUP = agentTool(DiscaKind.name, "setup");
 const Id = str({ max: 20 });
-
-/** Adds what is missing. A file that exists is the person's or the agent's own and stays as it is. */
-async function addStarterFiles(home: string, name: string) {
-	const added: string[] = [];
-	const kept: string[] = [];
-	for (const [path, text] of Object.entries(STARTER)) {
-		const target = join(home, path);
-		await mkdir(dirname(target), { recursive: true });
-		try {
-			await writeFile(target, text.replaceAll("{{name}}", name), {
-				flag: "wx",
-			});
-			added.push(path);
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-			kept.push(path);
-		}
-	}
-	return { added, kept };
-}
 
 type Here = {
 	objects: SessionObjects | undefined;
@@ -63,8 +45,9 @@ type Here = {
 	thing: DiscaId | undefined;
 	settings: AgentSettings | undefined;
 	saved: { bot: boolean; bridge: boolean } | undefined;
+	hardRules: string | undefined;
+	pages: DiscaPages | undefined;
 	session: SessionId;
-	folder(): Promise<string | undefined>;
 	status(): ConnectionStatus | null;
 };
 
@@ -73,9 +56,15 @@ export const setupTool = (here: () => Here): HarnessTool =>
 		name: SETUP,
 		scope: "main",
 		description:
-			"Set yourself up as a Discord bot, or change that setup. {}→the steps",
+			"Set yourself up as a Discord bot, inspect config/status, create Roam Pages, or tune safe operational settings. {}→the steps",
 		parameters: obj({
-			action: opt(oneOf("files", "connect", "status")),
+			action: opt(oneOf("pages", "files", "connect", "status", "tune")),
+			tune: opt(
+				described(
+					TuneSettings,
+					"For action: tune — operational settings to update (timeZone, naps, dreams, contextTokens, threads, discord status/wake/aliases)",
+				),
+			),
 			name: opt(described(str({ min: 1, max: 32 }), "What people call you")),
 			owner_id: opt(
 				described(
@@ -152,30 +141,109 @@ export const setupTool = (here: () => Here): HarnessTool =>
 				if (!now.settings || !now.saved)
 					return answer("Not set up yet. Call this with {} for the steps.");
 				const lacking = missing(now.settings, now.saved);
+				const {
+					name,
+					files,
+					timeZone,
+					naps,
+					dreams,
+					afterNap,
+					contextTokens,
+					threads,
+					side,
+					discord,
+				} = now.settings;
 				return answer(
 					JSON.stringify({
-						name: now.settings.name,
-						enabled: now.settings.discord.enabled,
+						name,
+						timeZone,
+						naps,
+						dreams,
+						afterNapSet: Boolean(afterNap.trim()),
+						contextTokens,
+						threads,
+						side,
+						files,
+						discord,
+						hardRulesSet: Boolean(now.hardRules?.trim()),
+						pages: now.pages ?? EMPTY_DISCA_PAGES,
+						saved: now.saved,
 						connection: status?.connection ?? "not connected",
-						...(lacking.length ? { missing: lacking } : {}),
-						...(status?.error ? { error: status.error } : {}),
-						...(status?.held ? { held: status.held } : {}),
+						paused: status?.paused ?? false,
 						queued: status?.queued ?? 0,
+						active: status?.active ?? false,
+						napping: status?.napping ?? false,
+						...(status?.held ? { held: status.held } : {}),
+						...(status?.heldRequest ? { heldRequest: status.heldRequest } : {}),
+						...(status?.uncertain.length
+							? { uncertain: status.uncertain }
+							: {}),
+						...(status?.error ? { error: status.error } : {}),
+						...(lacking.length ? { missing: lacking } : {}),
 					}),
 				);
 			}
-			if (args.action === "files") {
-				const home = await now.folder();
-				if (!home)
+			if (args.action === "tune") {
+				if (!now.thing)
+					throw new Error("Not set up yet. Call this with {} for the steps.");
+				const patch: TuneSettings = {
+					...(args.tune ?? {}),
+					...(args.time_zone !== undefined && args.tune?.timeZone === undefined
+						? { timeZone: args.time_zone }
+						: {}),
+					...((args.status_text !== undefined ||
+						args.also_called !== undefined) &&
+					args.tune?.discord === undefined
+						? {
+								discord: {
+									...(args.status_text !== undefined
+										? { statusText: args.status_text }
+										: {}),
+									...(args.also_called !== undefined
+										? { aliases: args.also_called }
+										: {}),
+								},
+							}
+						: {}),
+				};
+				if (!Object.keys(patch).length)
 					throw new Error(
-						"This session has no working folder on Roam’s own machine.",
+						"Pass at least one operational field in tune (timeZone, naps, dreams, contextTokens, threads, or discord status/wake/aliases).",
 					);
-				const { added, kept } = await addStarterFiles(
-					home,
-					args.name ?? now.settings?.name ?? defaults.name,
-				);
+				const thing = now.thing;
+				await chord(async (ctx) => {
+					const ref = await getThingWith(DiscaKind, thing, "use", ctx);
+					await ref.tune(patch, ctx);
+				}, context);
+				return answer(JSON.stringify({ tuned: patch }));
+			}
+			if (args.action === "pages" || args.action === "files") {
+				if (!now.objects) throw forbidden("disca: the session is not ready");
+				const { objects } = now;
+				const workspace = now.session as unknown as WorkspaceId;
+				const name = args.name ?? now.settings?.name ?? defaults.name;
+				const thing =
+					now.thing ??
+					(await chord(
+						(ctx) =>
+							makeAsAgents(
+								objects.here,
+								workspace,
+								DiscaKind,
+								{ name: "Disca", input: {} },
+								ctx,
+							),
+						context,
+					));
+				const pages = await chord(async (ctx) => {
+					const ref = await getThingWith(DiscaKind, thing, "use", ctx);
+					return ref.ensurePages({ session: now.session, name }, ctx);
+				}, context);
 				return answer(
-					`Added: ${added.join(", ") || "nothing"}.${kept.length ? ` Already there, untouched: ${kept.join(", ")}.` : ""} Make DISCA-RULES.md and DISCA.md yours next.`,
+					JSON.stringify({
+						pages,
+						next: "Edit your Identity and Working Rules Pages with pi__markdown_documents__document__edit/write. Your owner sets Hard Rules during connect or in Settings.",
+					}),
 				);
 			}
 			const before = now.settings ?? defaults;

@@ -1,6 +1,7 @@
+import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import type { HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Context } from "@earendil-works/pi-roam/v1";
-import { DISCORD_INSTRUCTIONS } from "../prompt.ts";
+import { discordInstructions } from "../prompt.ts";
 import type { DiscaConfig } from "../config.ts";
 import {
 	discordControlTool,
@@ -26,6 +27,8 @@ import { createThreadTools } from "./thread-tools.ts";
 import { discordSendTool } from "./tool.ts";
 
 type Options = {
+	main: ConversationId;
+	followUpReady(): boolean;
 	config: DiscaConfig;
 	signal: AbortSignal;
 	opsReport?: DiscordOpsReporter | undefined;
@@ -70,7 +73,7 @@ export function bindResidentTools(options: Options) {
 					!inbox.turns.activeOwnerDirected()
 				) {
 					throw new Error(
-						"Only the current verified owner-directed Discord turn can use this action.",
+						"Only the current verified owner-directed Discord turn can use this action. For a held queue, check status and ask an operator to use Disca settings.",
 					);
 				}
 			};
@@ -121,26 +124,49 @@ export function bindResidentTools(options: Options) {
 		};
 	}
 
-	const send = discordSendTool(async (input, requestId, taskId, signal) => {
-		if (options.workshop())
-			throw new Error(
-				"Discord sends are unavailable during a private operator turn.",
-			);
-		const transport = options.transport();
-		if (!transport || !options.accepting())
-			throw new Error("Discord is not connected.");
-		const { turns } = transport.inbox;
-		if (
-			!options.foreground() ||
-			turns.active()?.requestId !== requestId ||
-			turns.final(requestId)
-		) {
-			throw new Error(
-				"Only the originating Discord turn can authorize this send.",
-			);
-		}
-		return transport.output.sendFromTool(input, taskId, signal);
-	});
+	const send = discordSendTool(
+		options.main,
+		async (input, requestId, taskId, signal) => {
+			if (options.workshop())
+				throw new Error(
+					"Discord sends are unavailable during a private operator turn.",
+				);
+			const transport = options.transport();
+			if (!transport || !options.accepting())
+				throw new Error("Discord is not connected.");
+			const { turns } = transport.inbox;
+			const checkOrigin = () => {
+				signal?.throwIfAborted();
+				if (requestId === undefined) {
+					if (
+						options.workshop() ||
+						!options.accepting() ||
+						options.transport() !== transport ||
+						!options.followUpReady() ||
+						turns.active()
+					)
+						throw new Error(
+							"Discord follow-ups require an idle, connected Discord session.",
+						);
+					return;
+				}
+				if (
+					options.workshop() ||
+					!options.accepting() ||
+					options.transport() !== transport ||
+					!options.foreground() ||
+					turns.active()?.requestId !== requestId ||
+					turns.final(requestId)
+				) {
+					throw new Error(
+						"Only the originating Discord turn can authorize this send.",
+					);
+				}
+			};
+			checkOrigin();
+			return transport.output.sendFromTool(input, taskId, signal, checkOrigin);
+		},
+	);
 	const reporter = options.opsReport;
 	const report =
 		reporter &&
@@ -182,14 +208,21 @@ export function bindResidentTools(options: Options) {
 		send,
 		discordControlTool(control),
 		discordStatusTool(options.updatePresence),
-		emojiDrawerTool(options.config.assetsDir, options.serverEmoji),
+		emojiDrawerTool(
+			options.config.workspaceAssets ? options.config.assetsDir : undefined,
+			options.serverEmoji,
+		),
 		...(report ? [report] : []),
 		...threads,
 	];
+	const instructions = discordInstructions(
+		!!options.config.projectRoot,
+		options.config.workspaceAssets,
+	);
 	return {
 		tools,
 		instructions: report
-			? `${DISCORD_INSTRUCTIONS} When your owner asks how things are running in a verified DM, use backstage_report. Keep the findings in that DM.`
-			: DISCORD_INSTRUCTIONS,
+			? `${instructions} When your owner asks how things are running in a verified DM, use backstage_report. Keep the findings in that DM.`
+			: instructions,
 	};
 }

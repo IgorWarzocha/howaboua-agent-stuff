@@ -10,8 +10,9 @@ import {
 	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
 import { discaPlugin } from "../plugin.ts";
+import { ThreadMind } from "./home.ts";
 import { latestInput, savedForInput } from "./notes.ts";
-import { hasTool } from "../tool-names.ts";
+import { hasCommsTool, hasTool } from "../tool-names.ts";
 import { STAGES } from "./stages.ts";
 
 const ReminderEntry = discaPlugin.entry<{ stage: number }>("reminder");
@@ -64,8 +65,9 @@ export function reminders(
 		const message = (await api.entry(answer, context))?.model?.[0];
 		if (message?.role !== "assistant") return;
 		const agent = await api.agent(context);
+		const tools = [...agent.callable, ...agent.tools];
 		if (
-			!hasTool([...agent.callable, ...agent.tools], "remember") ||
+			(!hasTool(tools, "remember") && !hasCommsTool(tools, "notes")) ||
 			!agent.model
 		)
 			return;
@@ -82,6 +84,7 @@ export function reminders(
 			limit(id),
 		);
 		if (!stage) return;
+		const commsRollover = hasCommsTool(tools, "new_context");
 		await (
 			await conversation(id, context)
 		)?.commit(async (tx) => {
@@ -93,6 +96,9 @@ export function reminders(
 				delete reminded.full;
 			}
 			if (stage === 3) reminded.full = true;
+			// On the main conversation, let Comms own rollover reminders when its new_context tool is active.
+			const inThread = !!(await tx.doc(ThreadMind, id)).main;
+			if (commsRollover && !inThread) return;
 			const input = await latestInput(tx, id);
 			// Urgent comes back with every new input until something is saved.
 			const again =

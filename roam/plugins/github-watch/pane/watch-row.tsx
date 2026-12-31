@@ -144,7 +144,7 @@ export function WatchRow({
 	);
 }
 
-export function Action({
+function Action({
 	label,
 	disabled,
 	click,

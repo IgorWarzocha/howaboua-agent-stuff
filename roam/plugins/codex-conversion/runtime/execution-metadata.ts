@@ -8,6 +8,7 @@ export class ExecutionMetadata {
 	#calls: JsonObject[] = [];
 	#omitted = 0;
 	#failures: string[] = [];
+	#truncations: string[] = [];
 	readonly #shells = new Set<number>();
 	readonly #source: string;
 
@@ -33,12 +34,23 @@ export class ExecutionMetadata {
 		);
 	}
 
+	truncated(name: string, message: string, spill?: string) {
+		if (this.#truncations.length < 8)
+			this.#truncations.push(
+				name +
+					": " +
+					message.slice(0, 500) +
+					(spill ? "\n" + spill.slice(0, 500) : ""),
+			);
+	}
+
 	/** Agent-facing lines the transcript card already shows in its own form. */
 	guidance(error?: string) {
 		const failures = this.#failures.filter(
 			(line) => !error?.includes(line.slice(line.indexOf(": ") + 2)),
 		);
-		const lines: string[] = [];
+		const lines = this.#truncations;
+		this.#truncations = [];
 		if (failures.length)
 			lines.push(
 				"Nested tool failures (the cell may have handled them):",
@@ -93,11 +105,29 @@ export class ExecutionMetadata {
 		)
 			call["path"] = input["path"];
 		this.#calls.push(call);
-		return (result: unknown, failed: boolean, subject?: JsonObject) => {
+		return (
+			result: unknown,
+			failed: boolean,
+			subject?: JsonObject,
+			foundFolders: string[] = [],
+		) => {
 			track(result);
 			call["durationMs"] = Math.round(performance.now() - started);
 			call["failed"] = failed;
 			if (subject) call["subject"] = subject;
+			// The broker receipt confirms this send, independently of the cell's
+			// eventual outcome. Check visibility at take(), after output clipping.
+			if (
+				name === "pi__agent_to_agent__messages__send" &&
+				!failed &&
+				result &&
+				typeof result === "object" &&
+				"as" in result &&
+				(result.as === "message" || result.as === "reply") &&
+				typeof input["session"] === "string" &&
+				/^[a-zA-Z0-9_-]{1,64}$/.test(input["session"])
+			)
+				call["sentTo"] = input["session"];
 			if (name !== "exec_command" && name !== "write_stdin") return;
 			if (name === "write_stdin") {
 				if (typeof input["session_id"] === "number")
@@ -124,11 +154,28 @@ export class ExecutionMetadata {
 				if (typeof workdir === "string") call["workdir"] = workdir;
 				if (envId) call["envId"] = envId;
 				if (cwd) call["cwd"] = cwd;
+				if (foundFolders.length) call["foundFolders"] = foundFolders;
 			}
 		};
 	}
 
-	take(cellId: string, yielded: boolean, notebook?: string): JsonObject {
+	take(
+		cellId: string,
+		yielded: boolean,
+		notebook?: string,
+		printed = "",
+	): JsonObject {
+		// Transcript readers see details too. A computed address must already
+		// be visible, either quoted in the cell or printed on its own line.
+		for (const call of this.#calls) {
+			const peer = call["sentTo"];
+			if (
+				typeof peer === "string" &&
+				!this.#visible(peer) &&
+				!printed.split("\n").includes(peer)
+			)
+				delete call["sentTo"];
+		}
 		const details: JsonObject = {
 			cellId,
 			yielded,

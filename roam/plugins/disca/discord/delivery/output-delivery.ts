@@ -14,13 +14,16 @@ import {
 	isUncertainDiscordDelivery,
 } from "./receipts.ts";
 import type { DiscordDeliveryResult, DiscordToolInput } from "./send-schema.ts";
+import { DISCORD_TEXT_LIMIT } from "./text.ts";
 
 export interface DiscordSender {
 	send(
 		request: DiscordDeliveryRequest,
 		nonce?: string,
 		confirm?: (effect: DiscordDeliveryEffect) => void | Promise<void>,
+		beforeOwnerPost?: () => void,
 	): Promise<DiscordDeliveryResult>;
+	resolveOwnerRoom?(destination: string): string;
 	resolveChannel(
 		destination: string | undefined,
 		currentChannelId?: string,
@@ -131,11 +134,22 @@ export class DiscordOutput {
 		input: DiscordToolInput,
 		taskId: string,
 		signal?: AbortSignal,
+		checkOrigin?: () => void,
 	): Promise<DiscordDeliveryResult> {
 		const scope = this.inbox.turns.active();
 		return this.order(async () => {
 			signal?.throwIfAborted();
-			if (scope) this.receipts.assertNoUnresolvedSend(scope.requestId);
+			checkOrigin?.();
+			this.receipts.assertNoUnresolvedSend(scope?.requestId ?? "tool");
+			if (input.ownerRequest !== undefined) {
+				if (!checkOrigin || scope?.audience !== "dm")
+					throw new Error("ownerRequest requires a current owner DM.");
+				try {
+					return await this.ownerPost(scope, input, checkOrigin, signal);
+				} catch (error) {
+					throw new Error(this.redactedErrorMessage(error));
+				}
+			}
 			const reply = input.replyTo ? this.inbox.route(input.replyTo) : undefined;
 			const react = input.reaction
 				? this.inbox.route(input.reaction.to)
@@ -143,6 +157,13 @@ export class DiscordOutput {
 			const defaultChannelId =
 				reply?.channelId ?? react?.channelId ?? scope?.channelId;
 			const destination = input.channel?.trim();
+			if (
+				!scope &&
+				(destination === "current" || (!destination && !reply && !react))
+			)
+				throw new Error(
+					"Outside Discord, choose a channel or a saved reply or reaction handle. There is no current channel.",
+				);
 			if (
 				scope?.audience === "dm" &&
 				destination &&
@@ -194,6 +215,7 @@ export class DiscordOutput {
 					scope,
 					request,
 					signal,
+					scope ? undefined : checkOrigin,
 				);
 				if (!result)
 					throw new Error(
@@ -206,6 +228,66 @@ export class DiscordOutput {
 		});
 	}
 
+	private async ownerPost(
+		scope: DiscordTurn,
+		input: DiscordToolInput,
+		checkOrigin: () => void,
+		signal?: AbortSignal,
+	) {
+		const { ownerRequest, channel, message, ...extras } = input;
+		if (
+			!ownerRequest ||
+			!/^m[1-9]\d*$/u.test(ownerRequest) ||
+			!channel ||
+			!message?.trim() ||
+			message.length > DISCORD_TEXT_LIMIT ||
+			Object.keys(extras).length ||
+			/<@|@everyone|@here|channels\/@me\//iu.test(message)
+		)
+			throw new Error(
+				"An owner post needs only ownerRequest, channel and one plain message without mentions.",
+			);
+		const sender = this.sender();
+		const authorize = () => {
+			signal?.throwIfAborted();
+			checkOrigin();
+			const source = this.inbox.route(ownerRequest);
+			const text = this.inbox.turns.ownerPostSource(
+				scope.requestId,
+				scope.channelId,
+				source.messageId,
+			);
+			if (
+				!text ||
+				source.channelId !== scope.channelId ||
+				!namesDestination(text, channel) ||
+				!sender.resolveOwnerRoom ||
+				this.sender() !== sender
+			)
+				throw new Error(
+					"The current verified owner DM must specify the server channel or thread.",
+				);
+			return sender.resolveOwnerRoom(channel);
+		};
+		const channelId = authorize();
+		const request = { channelId, message, files: [] };
+		assertPublicDiscordPayload(this.config, JSON.stringify(request));
+		const result = await this.receipts.deliver(
+			scope.requestId + ":owner-post",
+			(nonce, confirm) =>
+				sender.send(request, nonce, confirm, () => {
+					if (authorize() !== channelId)
+						throw new Error("Discord destination changed.");
+				}),
+			signal,
+		);
+		if (!result)
+			throw new Error(
+				"This owner DM already has a post receipt; not repeating it.",
+			);
+		return result;
+	}
+
 	async drain(): Promise<void> {
 		await this.deliveryTail.catch(() => {});
 	}
@@ -215,6 +297,7 @@ export class DiscordOutput {
 		scope: Scope | undefined,
 		request: DiscordDeliveryRequest,
 		signal?: AbortSignal,
+		checkOrigin?: () => void,
 	) {
 		if (scope?.audience === "dm" && scope.channelId !== request.channelId) {
 			throw new Error(
@@ -243,11 +326,16 @@ export class DiscordOutput {
 		if (request.title)
 			request.title = await resolveMessageMentions(request.title, mention);
 		request.files = await Promise.all(
-			request.files.map(async (file) => ({
-				...file,
-				path: await this.resolveAttachment(file.path),
-			})),
+			request.files.map(async (file) =>
+				"path" in file
+					? {
+							...file,
+							path: await this.resolveAttachment(file.path),
+						}
+					: file,
+			),
 		);
+		checkOrigin?.();
 		return await this.receipts.deliver(
 			key,
 			(nonce, confirm) => this.sender().send(request, nonce, confirm),
@@ -256,6 +344,11 @@ export class DiscordOutput {
 	}
 
 	private async resolveAttachment(path: string): Promise<string> {
+		if (!this.config.projectRoot || !this.config.configPath)
+			throw new Error(
+				"Local Discord attachments need a working folder on This device.",
+			);
+		await this.config.checkProject();
 		const root = await realpath(this.config.projectRoot);
 		const local = await realpath(resolve(root, path)).catch(() => undefined);
 		if (!local) throw new Error("Discord attachment is unavailable.");
@@ -300,4 +393,19 @@ export class DiscordOutput {
 		this.deliveryTail = result.catch(() => {});
 		return result;
 	}
+}
+
+// The model judges intent. Only the owner's own current words can supply the destination.
+function namesDestination(text: string, channel: string): boolean {
+	const name = channel.startsWith("#")
+		? channel.slice(1)
+		: /^\d{17,20}$/u.test(channel)
+			? channel
+			: "";
+	if (!name || name !== name.trim()) return false;
+	const literal = name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+	return new RegExp(
+		"(?<![\\p{L}\\p{N}_-])" + literal + "(?![\\p{L}\\p{N}_-])",
+		"iu",
+	).test(text);
 }

@@ -44,6 +44,8 @@ export function resting(
 	quietNote: () => string | undefined,
 	/** Whether people use the project right now. */
 	around: (context: Context) => Promise<boolean>,
+	/** True when another resident (e.g. Disca naps) owns quiet rest and rollover. */
+	delegated: () => boolean = () => false,
 ) {
 	async function begin(
 		{ answer, reason, at }: Plan,
@@ -51,6 +53,7 @@ export function resting(
 		now: number,
 		context: Context,
 	) {
+		if (delegated()) return;
 		const own = await conversation(id, context);
 		const set = settings();
 		if (!own || !set) return;
@@ -62,8 +65,18 @@ export function resting(
 		const alone = reason === "quiet" && set.away && !(await around(context));
 		const away = alone ? set.prompt.trim() || AWAY : "";
 		try {
-			await own.submit(
-				{
+			await own.commit(async (tx) => {
+				// A full-window rest belongs after this answer, never in a newer run.
+				if (reason === "full") {
+					const { run } = await tx.doc(LiveDoc, own.id);
+					if (
+						(run && run.afterRun?.summary?.last !== answer) ||
+						(await tx.latestEntryId(own.id)) !== answer ||
+						(await tx.doc(InboxDoc, own.id)).items.length
+					)
+						return;
+				}
+				await own.admit(tx, {
 					...turnDraft({
 						from: "Bots",
 						text: rest(reason, away),
@@ -71,10 +84,9 @@ export function resting(
 						request: `${botsPlugin.id("rest")}:${answer}`,
 					}),
 					whenBusy:
-						reason === "quiet" ? ("reject" as const) : ("followUp" as const),
-				},
-				context,
-			);
+						reason === "quiet" ? ("reject" as const) : ("steer" as const),
+				});
+			}, context);
 		} catch (error) {
 			// Somebody wrote first.
 			if (!(error instanceof ConversationBusy)) throw error;
@@ -120,7 +132,7 @@ export function resting(
 	const hooks = hook(GenerationTask, {
 		async afterRun(run, api, context) {
 			const set = settings();
-			if (!set) return;
+			if (!set || delegated()) return;
 			const own = await conversation(api.conversationId, context);
 			const message = (await api.entry(run.answer, context))?.model?.[0];
 			if (!own || message?.role !== "assistant") return;

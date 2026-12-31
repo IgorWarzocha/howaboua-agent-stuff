@@ -2,7 +2,7 @@ Toolkit friction: propose fix; tiny low-risk→owning source, never installed to
 
 Oxfmt, not Biome. Finish related edits before formatting. Use `--check` first. Only rewrite touched files that fail, then reread before patching again.
 
-Latest released Pi only. Update root SDK pins → `bun run pi:sdk:sync` → refresh lockfile. No older-Pi fallbacks, patches or forks. Standalone extensions, optional runtime integrations. READMEs: for people. What it does, install, use, settings, gotchas. Plain and short. Tool arguments, protocols and internals → `docs/` or the API guide. Released `@earendil-works/pi-schema` builders/validators, not TypeBox. No personal names/paths, host assumptions, private workflows.
+Latest released Pi only. Update root SDK pins → `bun run pi:sdk:sync` → refresh lockfile. No older-Pi fallbacks, patches or forks. Standalone extensions, optional runtime integrations. Write UI, examples and agent instructions for a standalone install. Offer optional actions only when available. Don’t assume a coding project or advertise sibling extensions. READMEs: for people. What it does, install, use, settings, gotchas. Plain and short. Tool arguments, protocols and internals → `docs/` or the API guide. Released `@earendil-works/pi-schema` builders/validators, not TypeBox. No personal names/paths, host assumptions, private workflows.
 
 Before changing code→`codebase-hygiene`. Agent-facing tools, prompts, skills→`pi-stuff-tool-contracts`. Commits, PRs, releases→`pi-stuff-delivery`. All in `.pi/skills/`, linked from `.agents/skills` and `.claude/skills`.
 
@@ -26,11 +26,15 @@ Before calling a PR ready, compare the full base-to-head diff with open issues, 
 
 Outside PRs target `dev` and follow `CONTRIBUTING.md`. Before touching one, read `.pi/skills/pi-stuff-outside-prs/SKILL.md`. Never check out, install or run a fork's code before reading its diff.
 
-On PR creation or push, start or confirm `github_watch` for the PR and separately for relevant Actions run URLs. After merge, watch Release when triggered. Read failures with `gh` and act on them. Don't poll or wait in the foreground.
+Use `.worktrees/<task>` for worktrees, never temporary storage.
+
+After every push, the PR owner checks open review threads against the remote head and resolves verified fixes without waiting for a reminder. Explain decisions in the thread, link duplicates to the original, and leave incomplete work open. Read back the unresolved list.
+
+One conversation owns follow-up. On PR creation or push, only the owner starts or confirms `github_watch` for the PR and separately for relevant Actions runs. Other agents report back without subscribing. After merge, watch Release when triggered. Read failures with `gh` and act on them. Don't poll. When done or after confirming handoff, cancel each remaining watch by URL.
 
 Amend latest unpublished commit ONLY tiny immediate behaviour-preserving fix; behaviour/approach changes or later fixes→new commit.
 
-`main` merge→Changesets→npm. Major ONLY on Igor's explicit instruction, including breaks/release. One changeset per package with published behaviour/payload delta, named after it (`.changeset/pi-ask.md`). BREAKING, FEATURES, FIXES. BREAKING = an existing user’s settings, defaults or habits change, even when the code is compatible. Read `.pi/skills/pi-stuff-changesets/SKILL.md` before writing one. Explicit deferral→`.changesets-pending`. None for ordinary docs/tests/dependency-only. CI owns aggregates.
+`main` merge→Changesets→npm. Major ONLY on Igor's explicit instruction, including breaks/release. One changeset per package with published behaviour/payload delta, named after it (`.changeset/pi-ask.md`). BREAKING, FEATURES, CHANGES, FIXES. Reserve BREAKING for supported workflows that stop working, required migrations, meaningful data or access loss, or downstream code that must change. Read `.pi/skills/pi-stuff-changesets/SKILL.md` before writing one. Explicit deferral→`.changesets-pending`. None for ordinary docs/tests/dependency-only. CI owns aggregates.
 
 ## Agent Bridge
 

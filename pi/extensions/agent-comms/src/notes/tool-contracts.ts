@@ -236,7 +236,7 @@ export function queryHelp(
 				HISTORY_ACTIONS.map((action) => [action, historyActionHelp(action)]),
 			),
 			rules: {
-				read: "Whole item by default. Optional window_id. has_more→pass next_cursor",
+				read: "Whole item by default. Optional window_id. has_more→cursor=next_cursor",
 				query: "query alone→search. Copy exact IDs",
 			},
 		});

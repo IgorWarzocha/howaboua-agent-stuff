@@ -1,6 +1,11 @@
 import {
+	agentTool,
+	arr,
 	contribute,
 	defineFacet,
+	type IdOf,
+	isChordError,
+	obj,
 	type Provider,
 	type Context,
 } from "@earendil-works/pi-roam/v1";
@@ -13,16 +18,21 @@ import {
 	loadProvider,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
+	answered,
+	defineTool,
+	getThingWith,
 	HarnessPlugins,
 	type OpenHarness,
 	makeAsAgents,
 	SessionHarness,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
-import { GrokKind } from "./contract.ts";
+import { GrokKind, GrokProviderStatus, GrokStatus } from "./contract.ts";
 import { HostedResultsEntry, ImageKind, type SavedImages } from "./images.ts";
 import { grokPlugin } from "./plugin.ts";
+import { ImageSources } from "./shared/roam-media/images.ts";
 import {
 	HOSTED_TOOLS_PROMPT,
 	injectHostedTools,
@@ -30,6 +40,27 @@ import {
 } from "./shared/responses.ts";
 import type { GeneratedImage } from "./shared/images.ts";
 import { createHostedResults, type HostedResults } from "./shared/results.ts";
+
+const THING_ID_SHAPE = /^[a-zA-Z0-9_-]{6,128}$/;
+
+function isMissingImage(error: unknown): boolean {
+	if (!isChordError(error)) return false;
+	if (
+		error.code === "gone" ||
+		error.code === "invalid" ||
+		(error.code === "unavailable" &&
+			error.message.includes("is not served here"))
+	)
+		return true;
+	if (error.code !== "forbidden") return false;
+	const details = error.details;
+	if (!details || typeof details !== "object" || !("message" in details))
+		return false;
+	const message = (
+		details as { message?: { namespace?: string; key?: string } }
+	).message;
+	return message?.namespace === "pi.things" && message?.key === "notReachable";
+}
 
 // Keep originals in memory until Durable accepts this attempt, not in conversation entries.
 function collector() {
@@ -121,11 +152,56 @@ async function saveImages(
 	}
 	return images;
 }
-export default defineFacet((host) => {
+
+const statusTool = defineTool({
+	name: agentTool(GrokKind.name, "status"),
+	description:
+		"Inspect connected Grok Tools provider status, model count, prompt cache, and hosted tools in this session (read-only).",
+	parameters: obj({}),
+	structuredOutputSchema: obj({ providers: arr(GrokProviderStatus) }),
+	replay: "safe",
+	execute: async (_args, _api, context) => {
+		const data = await chord(
+			async (ctx) => (await ctx.get(GrokStatus, {})).inspect({}, ctx),
+			context,
+		);
+		return answered(data);
+	},
+});
+
+export default defineFacet((host, self) => {
+	thingMention(self, ImageKind);
+	contribute(host, grokPlugin.id("image-source"), (part) => {
+		part.contribute(ImageSources, async (ref, context) => {
+			if (ref.startsWith("shot_") || !THING_ID_SHAPE.test(ref))
+				return undefined;
+			return chord(async (ctx) => {
+				try {
+					const held = await getThingWith(
+						ImageKind,
+						ref as IdOf<typeof ImageKind>,
+						"read",
+						ctx,
+					);
+					const { format, data } = await held.readImage({}, ctx);
+					return {
+						format: format === "jpg" ? "jpeg" : format,
+						data,
+						name: held.name.value,
+					};
+				} catch (error) {
+					if (isMissingImage(error)) return undefined;
+					throw error;
+				}
+			}, context);
+		});
+	});
 	contribute(host, grokPlugin.id("worker"), (object) => {
 		const harness = object.registry(SessionHarness);
 		thingHarness(object, ImageKind);
-		thingHarness(object, GrokKind);
+		thingHarness(object, GrokKind, (things) =>
+			things.length > 0 ? { tools: [statusTool] } : {},
+		);
 		const requests = new WeakMap<object, () => Collector>();
 		const runs = new Map<ConversationId, Collector>();
 		object.contribute(ModelProviderCode, [

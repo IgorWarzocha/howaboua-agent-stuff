@@ -37,9 +37,17 @@ export function responseInputSlicesEqual(
 	b: readonly unknown[],
 	bStart: number,
 	length: number,
+	responseTurnId?: string,
 ): boolean {
 	for (let index = 0; index < length; index++) {
-		if (!responsesValuesEqual(a[aStart + index], b[bStart + index]))
+		if (
+			!responsesValuesEqual(
+				a[aStart + index],
+				b[bStart + index],
+				false,
+				responseTurnId,
+			)
+		)
 			return false;
 	}
 	return true;
@@ -53,6 +61,36 @@ export function responseInputsEqual(
 	const right = b ?? [];
 	if (left.length !== right.length) return false;
 	return responseInputSlicesEqual(left, 0, right, 0, left.length);
+}
+
+function onlyEchoesTurnId(
+	record: Record<string, unknown>,
+	responseTurnId?: string,
+): boolean {
+	// Only the raw output can echo its originating request's turn ID.
+	if (
+		typeof responseTurnId === "string" &&
+		responseTurnId &&
+		((record["type"] === "message" && record["role"] === "assistant") ||
+			record["type"] === "function_call" ||
+			record["type"] === "custom_tool_call")
+	) {
+		const metadata = record["metadata"];
+		if (
+			metadata &&
+			typeof metadata === "object" &&
+			!Array.isArray(metadata) &&
+			"turn_id" in metadata &&
+			Object.hasOwn(metadata, "turn_id") &&
+			metadata.turn_id === responseTurnId
+		) {
+			for (const field in metadata) {
+				if (field !== "turn_id" && Object.hasOwn(metadata, field)) return false;
+			}
+			return true;
+		}
+	}
+	return false;
 }
 
 function comparableResponseField(
@@ -87,6 +125,7 @@ function responsesValuesEqual(
 	a: unknown,
 	b: unknown,
 	arrayItem = false,
+	responseTurnId?: string,
 ): boolean {
 	if (typeof a === "function" || typeof a === "symbol") a = undefined;
 	if (typeof b === "function" || typeof b === "symbol") b = undefined;
@@ -112,6 +151,12 @@ function responsesValuesEqual(
 	let leftCount = 0;
 	for (const key in left) {
 		if (!Object.hasOwn(left, key) || !comparableResponseField(left, key))
+			continue;
+		if (
+			key === "metadata" &&
+			right[key] === undefined &&
+			onlyEchoesTurnId(left, responseTurnId)
+		)
 			continue;
 		leftCount++;
 		if (
@@ -235,7 +280,17 @@ function getCachedWebSocketInputDelta(
 	for (let index = 0; index < baselineLength; index++) {
 		const previous = baselineItem(index);
 		const current = currentInput[index];
-		if (responsesValuesEqual(previous, current)) continue;
+		if (
+			responsesValuesEqual(
+				previous,
+				current,
+				false,
+				index < requestInput.length
+					? undefined
+					: continuation.lastRequestBody.client_metadata?.["turn_id"],
+			)
+		)
+			continue;
 		const pendingToolOutputDelta = getPendingToolOutputDelta(
 			body,
 			continuation,

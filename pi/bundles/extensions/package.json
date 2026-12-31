@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-extensions",
   "version": "0.0.123",
-  "description": "all Howaboua Pi extensions",
+  "description": "General-purpose Pi extensions from Howaboua",
   "type": "module",
   "keywords": [
     "pi-package",

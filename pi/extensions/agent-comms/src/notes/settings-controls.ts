@@ -84,7 +84,7 @@ export function createNotesSettingsControls(
 				id: "sharing",
 				label: "Share subagent context",
 				description:
-					"Let new child agents share notes and history. Existing families remain connected when off.",
+					"Let compatible agent launchers share notes and history with new child agents. Turning this off keeps existing connections.",
 				currentValue: settings.shareSubagentContext ? "on" : "off",
 				values: ["off", "on"],
 			},

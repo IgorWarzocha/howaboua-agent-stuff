@@ -70,16 +70,16 @@ function notice({ agent, id, input, delivery }: Question) {
 	);
 	const action = input.handoff
 		? "Human handoff only."
-		: "If authorized, fill in ask(" +
+		: "If authorized, reply through Ask with " +
 			JSON.stringify({ reply: { id, responses } }) +
-			"); otherwise leave in Inbox for the user.";
+			". Otherwise leave in Inbox for the user.";
 	return (
 		heading +
 		": " +
 		JSON.stringify({ agent, id, prompts: input.prompts }) +
 		"\n" +
 		action +
-		" Check ask({pending:true}) if delayed."
+		" If delayed, check Ask with {pending:true}."
 	);
 }
 
@@ -142,7 +142,7 @@ export async function supervise(
 		if (!question)
 			throw invalid(
 				"args",
-				"No pending question with this id. Check ask({pending:true}).",
+				"No pending question with this id. Check with {pending:true}.",
 			);
 		if (question.input.handoff)
 			throw forbidden("Only a person can confirm a handoff in Inbox.");

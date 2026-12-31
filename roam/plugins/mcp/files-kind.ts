@@ -16,6 +16,7 @@ import {
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 
 export const SWITCHES = {
 	/** `~/.config/pi/mcp.json` on the machine a session works on. */
@@ -39,6 +40,7 @@ export const FIRST_SWITCHES: McpFilesSwitches = {
 const Link = str({ min: 1, max: 200 });
 
 export const McpFilesKind = mcpPlugin.thing("files", {
+	implements: PluginSettings,
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,

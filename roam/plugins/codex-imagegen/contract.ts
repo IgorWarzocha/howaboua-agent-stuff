@@ -1,13 +1,13 @@
 // Public contract of howaboua.imagegen: settings kind controlling route and OpenAI Images API defaults.
 
 import {
-	admin,
 	bool,
 	editor,
 	type IdOf,
 	method,
 	obj,
 	oneOf,
+	opt,
 	type Static,
 	str,
 	viewer,
@@ -50,7 +50,7 @@ export const DEFAULT_IMAGEGEN_CONFIG = {
 export const ImagegenSettingsKind = imagegenPlugin.thing("settings", {
 	implements: AgentTools,
 	version: 1,
-	make: { atLeast: { people: editor, agents: admin } },
+	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: {
 		enabled: bool(),
@@ -112,7 +112,14 @@ export const ImagegenSettingsKind = imagegenPlugin.thing("settings", {
 			atLeast: editor,
 		},
 	},
-	input: obj({}),
+	input: obj({
+		enabled: opt(bool()),
+		access: opt(ImagegenAccess),
+		model: opt(ImagegenApiModel),
+		quality: opt(ImagegenQuality),
+		complexity: opt(ImagegenComplexity),
+		codexModel: opt(str({ max: 120 })),
+	}),
 	seed: { name: "Imagegen", input: {} },
 });
 

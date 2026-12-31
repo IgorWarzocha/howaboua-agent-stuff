@@ -29,7 +29,7 @@ Scripts can use whatever the agent can, such as MCP servers, web search and the 
 ## What a script can do
 
 - **Stay quiet.** Nothing shows up in the conversation.
-- **Post.** Its message appears in the conversation. No model is involved.
+- **Post.** Send the result to the chat, to [Feed](../feed/) if installed, or to both. A script can post without starting an agent turn.
 - **Finish.** "Tell me when this PR is merged" stops by itself once it has told you.
 - **Start the agent**, for things that need a judgement. That costs a turn. The panel shows how much.
 
@@ -45,7 +45,11 @@ If Roam was off at the time, a routine runs once when it is back.
 
 ## Look after them
 
-Open **+ → Routines** beside a conversation. It shows what each routine said last and when it runs next, for this chat or everywhere. Open one to pause it, run it now, delete it or read its script, its last runs and what it remembers. To change one, tell the agent.
+If you own the Pi, open **Routines** near the top of the sidebar. The overview groups routines by status and shows the chat, schedule, latest result and next run. Select a chat name to open it.
+
+Use the row controls to pause, resume, run or delete a routine. Expand a row to see recent runs. Open an individual run for its output, or switch to **Prompt**, **Script** or **Memory** to inspect how the routine works. To change it, tell the agent.
+
+From a conversation, **+ → Routines** opens the side pane for that chat or all chats.
 
 The panel is for the owners of the Pi. Everyone else can ask the agent.
 

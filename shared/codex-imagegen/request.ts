@@ -74,7 +74,7 @@ function validateImageSize(size: string, format: OutputFormat): void {
 		(width * height < 655360 || width * height > 8294400)
 	) {
 		throw new Error(
-			"Still images require 655360 to 8294400 pixels. Use auto or resize within that range.",
+			"Still images: 655360 to 8294400 pixels required. Use auto or resize within range.",
 		);
 	}
 }
@@ -168,7 +168,7 @@ export async function buildImageRequest(
 	if (route.access === "codex") {
 		if (args.gif || args.size !== undefined || format !== "png")
 			throw new Error(
-				"These output controls require OpenAI API access. With Codex, put size and aspect ratio in the prompt.",
+				"These output controls require OpenAI API access. Codex → specify size and aspect ratio in prompt.",
 			);
 	} else {
 		if (args.gif && format !== "gif")
@@ -180,7 +180,7 @@ export async function buildImageRequest(
 			throw new Error("gif.frame_duration_ms must be a multiple of 10.");
 		if (background === "transparent" && format !== "png" && format !== "webp")
 			throw new Error(
-				"Use PNG or WebP for transparency, or choose an opaque background.",
+				"Transparency → PNG or WebP. Otherwise choose opaque background.",
 			);
 		validateImageSize(size, format);
 		if (
@@ -202,7 +202,7 @@ export async function buildImageRequest(
 		for (const url of inputs) {
 			if (!/^data:image\/(png|jpeg|webp);base64,/.test(url)) {
 				throw new Error(
-					"OpenAI API edits require PNG, JPEG or WebP inputs. Convert GIFs first.",
+					"OpenAI API edits: PNG, JPEG or WebP inputs only. Convert GIFs first.",
 				);
 			}
 			if (url.length > MAX_OPENAI_EDIT_DATA_URL_LENGTH) {

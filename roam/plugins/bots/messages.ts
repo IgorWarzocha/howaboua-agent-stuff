@@ -1,26 +1,46 @@
 import { botsPlugin } from "./plugin.ts";
+import { pageDescriptions } from "./shared/roam-resident/page-contract.ts";
 
 export const messages = botsPlugin.messages({
 	en: {
 		kindTitle: "Bot",
+		hardRulesKindTitle: "Bot hard rules",
+		tickRead: "Read",
 		tickUse: "Use",
 		tickConfigure: "Configure",
 		peopleAndAgents: "People and agents",
 		aBot: "bot",
+		bots: "Bots",
+		activeThreads: (count: number) =>
+			count === 1 ? "1 active thread" : `${count} active threads`,
+		threadWorking: "Working",
+		unnamedThread: "Untitled chat",
 		name: "Name",
+		handle: "Roam handle",
 		nameNote:
 			"People and agents tag it as @name in other chats. It reads along there until somebody removes it.",
-		nameWrong: "One word, without spaces.",
-		makeNote:
-			"One word. Leave it empty and you find one together. The bot starts by getting to know you, in this chat.",
+		newBotChat: "New bot",
+		noNewBot: "You can’t make a bot here.",
 		welcome: "This chat is a bot now. It starts by getting to know you.",
-		about: "Good for",
-		aboutNote: "A few words. They show up beside its name when somebody tags.",
 		pictureAdd: "Add a picture",
 		pictureChange: "Change the picture",
-		rules: "Rules",
-		rulesNote:
-			"What it may do alone, what it asks about first and what it never does. Only people can change this, and it counts at once. Empty: the text above. For limits it can’t get around, use Guardian.",
+		pictureDraw: "Let it draw an animated picture",
+		pictureDrawing: "Drawing its picture…",
+		rules: "Hard rules",
+		inheritedHardRules: "Inherited rules · Read only",
+		additionalRules: "Additional rules for this bot",
+		defaultRules: "Default hard rules",
+		botRules: "Hard rules for this bot",
+		openSource: "Open rule source",
+		editRules: "Edit rules for this bot",
+		resetDefault: "Reset to default",
+		editReview: "Edit review instructions",
+		defaultReview: "Default review instructions",
+		customReview: "Custom review instructions",
+		globalHardRules: "Global hard rules",
+		addGlobalHardRules: "Add global hard rules",
+		placeHardRulesNote:
+			"Applies to every bot in this place and below. Only people can edit these. Changes take effect immediately.",
 		may: "What it may do",
 		mayAgents: "Talk with other agents",
 		mayIdeas: "Suggest new bots",
@@ -30,22 +50,26 @@ export const messages = botsPlugin.messages({
 		people: "People",
 		decisions: "Decisions",
 		curious: "Curious",
-		pagesNote:
-			"The bot keeps these up to date. You can edit them, or select something and comment on it.",
+		workingRules: "Working Rules",
+		about_me: pageDescriptions.identity,
+		about_people: pageDescriptions.members,
+		about_workingRules: pageDescriptions.workingRules,
+		about_decisions: pageDescriptions.decisions,
+		about_curious: pageDescriptions.curious,
+		shareBot:
+			"People with edit access can tag this bot into shared chats and read or edit its pages.",
+		sharePlaceBots:
+			"People with edit access can tag bots in this place into shared chats and read or edit their pages.",
 		rest: "When it’s quiet",
 		restNote:
-			"After about two hours without anybody needing it, the bot writes itself a note and starts fresh, so the next chat doesn’t pay for all of today again.",
-		away: "Tidies up first",
-		awayNote:
-			"Its pages, decisions and loose ends, when nobody is using the project. Counts towards your usage.",
-		awayPrompt: "What it does then",
-		awayPromptNote:
-			"What matters and what it may do without you. A bot for your budget needs other rules than one for a live app. Empty: the text above.",
-		wakesUp: "Works by itself once you’ve left",
+			"After 105 quiet minutes, the bot writes itself a note and starts fresh.",
+		away: "Review pages and open jobs before starting fresh",
+		awayNote: "Only when nobody is using the project.",
+		wakesUp: "Work while nobody is using the project",
 		wokeUp: "Everybody has left, so it looks for something to do",
 		freshAt: "Starts fresh at",
 		freshAtNote:
-			"In tokens. Then it writes the note right after the reply, quiet or not. Lower costs less.",
+			"At this token limit, the bot writes its note after the reply without waiting for quiet.",
 		quietTime: "Nobody around. It takes some time for itself and starts fresh.",
 		fullTime: "A lot was said. It writes itself a note and starts fresh.",
 		jobs: "Jobs",
@@ -58,8 +82,8 @@ export const messages = botsPlugin.messages({
 		stateSleeping: "Sleeping",
 		over: "Ended",
 		couldNot: "Couldn’t",
-		usuallyHere: "You’re usually here",
-		findsOut: "It finds out",
+		usuallyHere: "Usual project hours",
+		findsOut: "Learn from activity",
 		weekdays: "Weekdays",
 		weekends: "Weekends",
 		everyDay: "Every day",
@@ -88,6 +112,14 @@ export const messages = botsPlugin.messages({
 		callBot: (name: string) => `Call ${name}`,
 		untag: (name: string) => `Remove ${name}`,
 		tagged: (who: string, chat: string) => `${who} tagged me in ${chat}`,
+		feedWake: (who: string, reason: "mention" | "reply" | "quote") =>
+			reason === "mention"
+				? `${who} mentioned me on the Feed`
+				: reason === "reply"
+					? `${who} replied to me on the Feed`
+					: `${who} quoted me on the Feed`,
+		directMessageFrom: (from: string) => `Direct message from @${from}`,
+		openBot: (name: string) => `Open @${name}`,
 		openChat: "Open chat",
 	},
 });

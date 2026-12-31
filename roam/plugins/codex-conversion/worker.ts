@@ -6,12 +6,16 @@
 import {
 	agentKind,
 	agentTool,
+	bool,
 	type Context,
 	contribute,
 	defineFacet,
 	described,
+	int,
 	keyedEntries,
 	type JsonValue,
+	map,
+	nullable,
 	obj,
 	oneOf,
 	str,
@@ -30,6 +34,7 @@ import {
 	wrapSection,
 	CompactionEntry,
 	type Conversation,
+	type EntryRecord,
 	defineExtension,
 	GenerationTask,
 	hook,
@@ -40,6 +45,7 @@ import {
 import {
 	againAll,
 	againWhen,
+	answered,
 	defineTool,
 	type HarnessPart,
 	HarnessPlugins,
@@ -55,7 +61,7 @@ import {
 	PATCH_SYNTAX,
 } from "./shared/tool-copy.ts";
 import { recoverExecCalls, replayableExecCalls } from "./shared/exec-call.ts";
-import { cellGuidelines } from "./shared/execution-copy.ts";
+import { cellGuidelines, FOLLOW_THROUGH } from "./shared/execution-copy.ts";
 import { PccPersistent } from "./shared/roam-persistent/contract.ts";
 import { createPersistent } from "./shared/roam-persistent/worker.ts";
 import {
@@ -66,7 +72,7 @@ import {
 	PccSettingsKind,
 	TimeReminderEntry,
 	ToolCatalogue,
-	type ToolExposure,
+	ToolExposure,
 } from "./contract.ts";
 import { patchEnvironment } from "./patch-environment.ts";
 import { executePatch } from "./shared/patch/executor.ts";
@@ -75,6 +81,8 @@ import { createViewMediaTool } from "./media/media.ts";
 import {
 	isAutoReasoningSupported,
 	isModelInScope,
+	MODEL_SCOPE_MODES,
+	modelOverrideKey,
 	type ModelScopeMode,
 } from "./model-scope.ts";
 import {
@@ -83,23 +91,31 @@ import {
 } from "./shared/patch/patch-outcome.ts";
 import { persistent } from "./persistent.ts";
 import { pccPlugin } from "./plugin.ts";
-import { PccShellChecks, type ShellCheck } from "./shell-check.ts";
+import {
+	type InlineAudioCapability,
+	PccInlineAudio,
+} from "./shared/roam-pcc/inline-audio.ts";
+import {
+	PccShellChecks,
+	type ShellCheck,
+} from "./shared/roam-pcc/shell-check.ts";
 import {
 	PccToolPresentation,
 	type ToolPresentations,
-} from "./tool-presentation.ts";
+} from "./shared/roam-pcc/tool-presentation.ts";
 import { createPsychoscriptController } from "./runtime/psychoscript.ts";
 import { notebookFiles } from "./notebook/files.ts";
 import { readNotebook } from "./shared/notebook-session.ts";
 import { serveNotebook } from "./notebook/serve.ts";
 import { notebookPrompt } from "./shared/notebook-file.ts";
 import { advertised, discovery, toolCatalogue } from "./catalog/exposure.ts";
+import { pendingMcp } from "./runtime/pending-mcp.ts";
 import {
 	cellRegistrations,
 	mediaToolName,
 	patchToolName,
 	reasoningToolName,
-	replaced,
+	replacedCodingTools,
 	rolloverToolName,
 } from "./catalog/translation.ts";
 import { tailorSection } from "./catalog/roam-scaffold.ts";
@@ -127,31 +143,62 @@ const reasoningParameters = obj({
 	level: oneOf(...AUTO_REASONING_TARGET_LEVELS),
 });
 
+const STATUS_TOOL = agentTool(PccSettingsKind.name, "status");
+const StatusOutput = obj({
+	cells: bool(),
+	notebook: bool(),
+	allowShell: bool(),
+	modelScope: oneOf(...MODEL_SCOPE_MODES),
+	modelOverrides: map(bool()),
+	autoReasoning: bool(),
+	timeReminderMinutes: int(),
+	viewImageFallback: bool(),
+	imageDescriptionModel: str(),
+	toolExposure: ToolExposure,
+	currentModelInScope: bool(),
+	currentModelKey: nullable(str()),
+});
+
 const OUT_OF_SCOPE_PATCH_MESSAGE =
 	"You can’t use apply_patch on this model. Use another editing tool.";
 
 function buildGuidelines(options: {
+	agent: Agent;
 	toolExposure: ToolExposure;
 	cells: boolean;
 	allowShell: boolean;
 }): string {
 	const native = !options.cells;
-	const rules: string[] = [];
-	if (native || advertised(options.toolExposure, patchToolName))
+	const rules = [FOLLOW_THROUGH];
+	const available = (name: string) =>
+		options.agent.callable.some((t) => t.name === name) &&
+		(native || advertised(options.toolExposure, name));
+	if (available(patchToolName))
 		rules.push(
-			"apply_patch→targeted edits; reread changed files before patching; one patch/file; batch independent files; finish patches before formatting",
+			"apply_patch: exact context; hunks in file order, no overlap incl. context. Patch before formatting.",
 		);
-	if (native || advertised(options.toolExposure, mediaToolName))
-		rules.push("view_media→inspect local images, audio, videos");
+	if (available(mediaToolName))
+		rules.push(
+			"view_media→inspect Image Things or local images, audio, videos",
+		);
 	const cells = cellGuidelines({ typescript: true });
 	// Roam's own Code Mode needs only the source rule. It has its own guidance.
 	rules.push(...(native ? cells.slice(1, 2) : cells));
 	if (native || options.allowShell)
 		rules.push(
-			"Shell: literal text with backticks/$/quotes→single quotes or <<'EOF', not JSON.stringify()",
+			"Shell: literal text with backticks/$/quotes→single quotes or <<'EOF', not JSON.stringify(); quote globs/URLs (*,?,[...]); exit status→rc=$?",
 		);
 	return rules.join("\n");
 }
+
+type ReminderHistory = Map<
+	Conversation["id"],
+	{
+		through: EntryRecord["id"];
+		reminder: EntryRecord;
+		advanced: boolean;
+	}
+>;
 
 // Durable freezes the request cut before hooks run. Persist first, then project
 // the same entry into attempts whose cut predates it (including recovery).
@@ -160,15 +207,27 @@ export async function admitReminder(
 	context: Context,
 	minutes: number,
 	now: number,
+	history: ReminderHistory,
 ) {
-	let page = await conv.entries({}, 100, undefined, context);
+	const prior = history.get(conv.id);
+	let page = await conv.entries({}, prior ? 16 : 100, undefined, context);
+	const newest = page.items[0];
 	let advanced = false;
 	scan: for (;;) {
 		for (const entry of page.items) {
 			if (CompactionEntry.is(entry)) break scan;
-			if (TimeReminderEntry.is(entry)) {
-				if (!advanced) return entry.model?.[0];
-				if (now - entry.data.observedAt < minutes * 60000) return;
+			// Only reuse a prefix we actually reached in this fork's raw history.
+			const prefix = prior?.through === entry.id ? prior : undefined;
+			const reminder = prefix?.reminder ?? entry;
+			if (TimeReminderEntry.is(reminder)) {
+				advanced ||= prefix?.advanced ?? false;
+				history.set(conv.id, {
+					through: newest?.id ?? entry.id,
+					reminder,
+					advanced,
+				});
+				if (!advanced) return reminder.model?.[0];
+				if (now - reminder.data.observedAt < minutes * 60000) return;
 				break scan;
 			}
 			if (
@@ -191,12 +250,15 @@ export async function admitReminder(
 			"Current UTC time: " + new Date(now).toISOString().slice(0, 16) + "Z.",
 		timestamp: now,
 	};
-	await conv.commit(async (tx) => {
-		await tx.appendEntry(TimeReminderEntry, conv.id, {
-			data: { observedAt: now },
-			model: [message],
-		});
-	}, context);
+	const reminder = await conv.commit(
+		(tx) =>
+			tx.appendEntry(TimeReminderEntry, conv.id, {
+				data: { observedAt: now },
+				model: [message],
+			}),
+		context,
+	);
+	history.set(conv.id, { through: reminder.id, reminder, advanced: false });
 	return message;
 }
 
@@ -226,8 +288,13 @@ export default defineFacet((host, self) => {
 	host.serve(PccShellChecks, {
 		compose: (table) => table.flatMap(({ value }) => (value ? [value] : [])),
 	});
+	host.serve(PccInlineAudio, {
+		compose: (table) => table.flatMap(({ value }) => (value ? [value] : [])),
+	});
 	let toolPresentations: () => ToolPresentations = () => new Map();
 	let shellChecks: () => readonly ShellCheck[] = () => [];
+	let inlineAudioCapabilities: () => readonly InlineAudioCapability[] =
+		() => [];
 	host.serve(
 		ToolCatalogue,
 		(_params, _principal, _admitted, reader) => {
@@ -283,17 +350,25 @@ export default defineFacet((host, self) => {
 		notebook: false,
 	};
 	let currentHarness: OpenHarness | undefined;
+	let reminderHistory: ReminderHistory = new Map();
 	let cells = false;
 	/** Whether these settings apply in this session at all. */
 	let configured = false;
 	let providerTypes = new Map<string, string>();
-	const audioProviders = new Set<string>();
+	let providerKinds = new Map<string, string>();
 	/** OpenAI providers signed in with ChatGPT instead of an API key. */
 	const chatGptSignIns = new Set<string>();
 	const isChatGptSignIn = (provider: string) => chatGptSignIns.has(provider);
-	const allowAudio = (provider: string, modelId: string) =>
-		audioProviders.has(provider) &&
-		/(?:^|\/)gpt-6\.3-astra(?:$|[-@])/i.test(modelId);
+	const allowAudio = (provider: string, modelId: string) => {
+		const kind = providerKinds.get(provider);
+		return (
+			kind !== undefined &&
+			inlineAudioCapabilities().some(
+				(capability) =>
+					capability.kind === kind && capability.supportsInlineAudio(modelId),
+			)
+		);
+	};
 	const getProviderType = (providerId: string): string | undefined =>
 		providerTypes.get(providerId);
 
@@ -337,6 +412,8 @@ export default defineFacet((host, self) => {
 	function setInUse(next: boolean) {
 		if (inUse === next) return;
 		inUse = next;
+		// Without settings there's no next persistentMode.again to hide our toggle.
+		if (!next) persistentMode.changed();
 		ownPersistent(next);
 	}
 	const controls = ["exec", "wait"];
@@ -360,6 +437,7 @@ export default defineFacet((host, self) => {
 				activeConfig.allowShell,
 				activeConfig.toolExposure,
 				toolPresentations(),
+				pendingMcp(input.agent),
 			);
 			catalogues.set(input, result);
 		}
@@ -424,9 +502,13 @@ export default defineFacet((host, self) => {
 							key,
 							tagged,
 							catalogue(input)?.references,
-							// Until the session is known, keep the main agent's prompt steady.
-							mainConversation === undefined ||
-								input.conversationId === mainConversation,
+							// Only a resident bot has introduce_yourself. Its home keeps its name.
+							key === "where" &&
+								(mainConversation === undefined ||
+									input.conversationId === mainConversation) &&
+								!input.agent.tools.some(
+									(tool) => tool.name === "introduce_yourself",
+								),
 						);
 					},
 				})),
@@ -450,6 +532,10 @@ export default defineFacet((host, self) => {
 							reasoningAvailable,
 						);
 						const native = new Set(callable.map((t) => t.name));
+						const replaced = replacedCodingTools(
+							activeConfig.allowShell,
+							native.has(patchToolName),
+						);
 						native.delete(rolloverToolName);
 						for (const [name, presentation] of toolPresentations()) {
 							if (presentation.viewMediaFor) native.add(name);
@@ -488,7 +574,13 @@ export default defineFacet((host, self) => {
 									: undefined;
 								const reminder =
 									minutes > 0
-										? await admitReminder(conv, context, minutes, now)
+										? await admitReminder(
+												conv,
+												context,
+												minutes,
+												now,
+												reminderHistory,
+											)
 										: undefined;
 								for (const notice of [status, reminder]) {
 									if (
@@ -549,6 +641,7 @@ export default defineFacet((host, self) => {
 		part.on(harness, (snap) => {
 			const next = snap.kind === "value" ? snap.value : undefined;
 			if (currentHarness && next !== currentHarness) {
+				reminderHistory = new Map();
 				void psychoscript.stop();
 			}
 			currentHarness = next;
@@ -566,6 +659,8 @@ export default defineFacet((host, self) => {
 		toolPresentations = () => presentations.value;
 		const checks = object.registry(PccShellChecks);
 		shellChecks = () => checks.value;
+		const inlineAudio = object.registry(PccInlineAudio);
+		inlineAudioCapabilities = () => inlineAudio.value;
 		const runtime = object.registry(WorkerRuntime);
 		workerRuntime = () => runtime.value;
 		const busy = object.writable(0);
@@ -603,19 +698,19 @@ export default defineFacet((host, self) => {
 
 		thingHarness(object, ModelProvider, (things) => {
 			const next = new Map<string, string>();
-			audioProviders.clear();
+			const nextKinds = new Map<string, string>();
 			chatGptSignIns.clear();
 			for (const item of things) {
 				if (item.ref.state.value.kind === "live") {
 					const { providerType, method } = item.ref.info.value;
 					next.set(item.thing, providerType);
+					nextKinds.set(item.thing, item.kind);
 					if (providerType === "openai" && method === "oauth")
 						chatGptSignIns.add(item.thing);
-					if (item.kind === "howaboua.openai-responses.provider")
-						audioProviders.add(item.thing);
 				}
 			}
 			providerTypes = next;
+			providerKinds = nextKinds;
 			return {};
 		});
 
@@ -676,7 +771,37 @@ export default defineFacet((host, self) => {
 				persistentMode.again,
 			);
 
-			const tools: HarnessTool[] = [];
+			const tools: HarnessTool[] = [
+				defineTool({
+					name: STATUS_TOOL,
+					description:
+						"Inspect active PCC settings (cells, notebook, shell, model scope/overrides, auto reasoning, time reminder, image fallback, tool exposure) and whether the current model is in scope.",
+					parameters: obj({}),
+					structuredOutputSchema: StatusOutput,
+					replay: "safe",
+					execute: async (_args, api, context) => {
+						const agent = await api.agent(context);
+						const ref = agent.model;
+						const model = ref
+							? api.models.getModel(ref.provider, ref.modelId)
+							: undefined;
+						return answered({
+							cells,
+							notebook: activeConfig.notebook,
+							allowShell: activeConfig.allowShell,
+							modelScope: activeConfig.modelScope,
+							modelOverrides: { ...activeConfig.modelOverrides },
+							autoReasoning: activeConfig.autoReasoning,
+							timeReminderMinutes: activeConfig.timeReminderMinutes,
+							viewImageFallback: activeConfig.viewImageFallback,
+							imageDescriptionModel: activeConfig.imageDescriptionModel,
+							toolExposure: { ...activeConfig.toolExposure },
+							currentModelInScope: inScope(agent, model?.api),
+							currentModelKey: modelOverrideKey(ref, getProviderType),
+						});
+					},
+				}),
+			];
 			tools.push(
 				defineTool({
 					name: agentTool(PccSettingsKind.name, "apply_patch"),
@@ -795,14 +920,16 @@ export default defineFacet((host, self) => {
 			}
 
 			const prompt: NonNullable<HarnessPart["prompt"]>[number][] = [];
-			const text = buildGuidelines({
-				toolExposure: use.toolExposure.value,
-				cells: runCells,
-				allowShell: use.allowShell.value,
-			});
 			prompt.push(
 				section("pcc-guidelines", ({ agent }) =>
-					inScope(agent) ? text : undefined,
+					inScope(agent)
+						? buildGuidelines({
+								agent,
+								toolExposure: activeConfig.toolExposure,
+								cells: runCells,
+								allowShell: activeConfig.allowShell,
+							})
+						: undefined,
 				),
 				section("pcc-tools", (input) => catalogue(input)?.prompt),
 				section("pcc-notebook", async (input, context) => {

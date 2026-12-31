@@ -51,7 +51,7 @@ function timeoutError(
 	}
 	if (method === "Runtime.evaluate") {
 		return new Error(
-			`Runtime.evaluate timed out (${seconds}s). Expression or awaited promise may still be running. Check effects before retrying.`,
+			`Runtime.evaluate timeout (${seconds}s). Expression or awaited promise possibly still running. Check effects before retrying.`,
 		);
 	}
 	return new Error(`Chrome did not answer ${method} within ${seconds}s.`);

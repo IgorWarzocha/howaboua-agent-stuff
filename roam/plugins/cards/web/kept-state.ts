@@ -1,7 +1,8 @@
 // What somebody filled in or ticked, kept in this browser so a reload doesn't lose it.
 import type { CardState } from "../frame-messages.ts";
 
-const KEY = "howaboua.cards";
+// Leave the old, unowned drafts in howaboua.cards untouched, even on eviction.
+const KEY = "howaboua.cards.viewer-drafts";
 const MAX = 50;
 
 type Kept = Record<string, CardState>;

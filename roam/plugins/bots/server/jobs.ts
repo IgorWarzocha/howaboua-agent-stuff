@@ -36,8 +36,10 @@ function push(state: State, job: Job, why: string) {
 		older: null,
 		text: jobTurn(job, why),
 		wake: true,
-		job: { title: job.title, why },
+		job: { title: job.title, why, home: job.from === null },
 		woke: false,
+		feed: null,
+		direct: null,
 	});
 }
 
@@ -59,6 +61,8 @@ function report(state: State, job: Job) {
 		wake: false,
 		job: null,
 		woke: false,
+		feed: null,
+		direct: null,
 	});
 }
 
@@ -87,6 +91,22 @@ export function take(
 	};
 	state.jobs.push(job);
 	return job;
+}
+
+/** Somebody gives it one with a button. */
+export function give(
+	state: State,
+	bot: SessionId,
+	what: { title: string; note: string },
+	now: number,
+) {
+	const same = state.jobs.some(
+		(job) => job.bot === bot && job.title === what.title && !ended(job),
+	);
+	if (same) return;
+	const job = take(state, bot, what, now);
+	Object.assign(job, { from: null, own: false });
+	push(state, job, "");
 }
 
 const find = (state: State, bot: SessionId, id: string) =>

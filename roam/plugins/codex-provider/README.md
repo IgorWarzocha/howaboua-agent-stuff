@@ -21,11 +21,20 @@ Then pick the new **Codex** or **API** entry in the model picker. Rename it if y
 
 ## Settings
 
-- **Fast mode**: off, priority or ultrafast, per model. Faster costs more quota.
+- **Fast mode**: off, priority or ultrafast. The account sets the default for each model family. Faster tiers use more quota.
+- **Latest models only**: hides older versions, so you see one Astra, one Sol, one Terra and one Luna. It covers the model picker and what agents can choose for subagents, everywhere you use the account. Chats, subagents and defaults still on an older model stop until you pick another. Off at first.
 - **Verbosity**: how wordy answers are. Doesn't change how hard the model thinks.
 - **Daybreak**: use your account's Daybreak access. Requests stop if your account doesn't have it for that model.
 - **Keep the cache warm**: a small request now and then while you're away, so your next message is quick and cheap. Off at first, because it uses quota.
 - **Codex features with the API** and **Codex subagent headers**: leave these on unless something in between trips over them.
+
+### Fast mode for one session
+
+With a ChatGPT subscription, press the lightning bolt beside the model picker or type `/fast` to switch Fast mode on or off. The bolt sits to the right of the infinity button when both are available. The change applies to every Codex model on that account in this session, including subagents, without starting a turn.
+
+Use `/fast on`, `/fast off` or `/fast ultrafast` to pick a tier directly. Type `/fast default` to clear this session’s choice for the account. Neither the command nor the bolt adds a settings entry.
+
+To keep one model family fast across chats, set its default in the account’s **Fast mode** settings. If you use **Codex Fast mode overrides**, the nearest session, project or Global rules take precedence over the account defaults. A choice made with the bolt or `/fast` takes precedence over those rules until you clear it.
 
 ## Compaction
 
@@ -41,13 +50,13 @@ Stuck with a Codex-only checkpoint? Switch back to Codex, choose **Roam summary*
 
 ## Usage and resets
 
-The message box shows what's left of your limits and when they reset. Hide it for yourself under **Usage**, on your ChatGPT account's settings page. API accounts and linked sign-ins have no usage to show. **Codex dashboard** has the details.
+The message box shows what's left of your limits and when they reset. To hide it for yourself, turn off **Usage under the message box** in **Preferences → Howaboua Codex**. API accounts and linked sign-ins have no usage to show. **Codex dashboard** has the details.
 
 **Auto-redeem resets** uses a reset credit 15 minutes before it would expire, even if you have quota left. It's on at first. Change the time or turn it off under **Usage**. It only works while Roam runs, and never tries the same credit twice.
 
 ## Persistent mode
 
-Pick GPT-6.3 Astra, choose **Persistent** in the thinking level menu and give it a task. It gets a 24-hour budget and can sleep while it waits. A final answer still ends the turn. Choose any other level to turn it off. With [PCC](../codex-conversion) you can do this on other models too.
+On GPT-6.3 Astra, use the infinity button beside the model picker to turn **Persistent** on or off without changing the thinking level. The agent gets a 24-hour budget and can sleep while it waits. A final answer ends the turn. With [PCC](../codex-conversion/) you can also use Persistent on other models.
 
 ## Recordings
 

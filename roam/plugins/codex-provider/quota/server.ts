@@ -6,6 +6,7 @@ import {
 	bool,
 	int,
 	method,
+	nullable,
 	obj,
 	str,
 	type Static,
@@ -45,11 +46,12 @@ export const QuotaRegistry = plugin.local("quota-registry", {
 	},
 });
 export const QuotaRunner = plugin.local("quota-runner", {
-	version: 1,
+	version: 2,
 	params: { thing: OpenAIResponsesId },
 	members: {
 		configure: method(ResetSettings, ResetSettings),
 		refresh: method(obj({}), QuotaSummary),
+		cached: method(obj({}), nullable(QuotaSummary)),
 	},
 });
 
@@ -229,10 +231,16 @@ export function runQuota(
 		changed = new AbortController();
 	}
 	let last: string | undefined;
+	let cachedUsage:
+		| { readonly token: string; readonly summary: QuotaSummary }
+		| undefined;
 	function stateKey() {
 		return JSON.stringify(state.value);
 	}
 	self.on(state, () => {
+		if (cachedUsage && cachedUsage.token !== state.value.token) {
+			cachedUsage = undefined;
+		}
 		const key = stateKey();
 		if (key !== last) {
 			last = key;
@@ -324,11 +332,17 @@ export function runQuota(
 					ctx.abortSignal ?? AbortSignal.timeout(20000),
 				);
 				if (state.value.token !== token) throw new Error("Sign-in changed");
+				cachedUsage = { token, summary: usage };
 				if (state.value.enabled) wake();
 				return usage;
 			} catch {
 				throw new Error(messages.message("quotaUnavailable").key);
 			}
+		},
+		cached: async () => {
+			const token = state.value.token;
+			if (!token || !cachedUsage || cachedUsage.token !== token) return null;
+			return cachedUsage.summary;
 		},
 	};
 }

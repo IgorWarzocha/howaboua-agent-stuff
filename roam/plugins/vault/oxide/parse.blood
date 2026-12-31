@@ -1,0 +1,543 @@
+/// Single-note Obsidian / Markdown-Oxide analyzer and transclusion extractor.
+///
+/// Extracts:
+/// - Frontmatter (type, title, description, tags, aliases, properties)
+/// - Headings with 1-based line numbers, slugs, and section end lines
+/// - Indexed Obsidian blocks (`^block-id` anchors)
+/// - References (`[[target#heading|alias]]`, `[[target#^block]]`, `![[embed]]`, `[label](rel.md)`)
+/// - Inline + frontmatter `#tags`
+/// - Live transclusion slices (`extract_embed`) for whole notes, `#Heading` sections, and `#^block-id`
+namespace oxide
+
+@derive(std.Json)
+pub struct ParsedHeading {
+    pub level: u8,
+    pub text: str,
+    pub slug: str,
+    pub line: u64,
+    pub end_line: u64,
+}
+
+@derive(std.Json)
+pub struct ParsedBlock {
+    pub id: str,
+    pub text: str,
+    pub line: u64,
+}
+
+@derive(std.Json)
+pub struct ParsedRef {
+    pub raw: str,
+    pub target: str,
+    pub subpath: str,
+    /// "none" | "heading" | "block"
+    pub subpath_kind: str,
+    pub alias: str,
+    pub embed: bool,
+    /// "wikilink" | "markdown"
+    pub kind: str,
+    pub line: u64,
+    pub context: str,
+}
+
+@derive(std.Json)
+pub struct ParsedNote {
+    pub has_frontmatter: bool,
+    pub title: str,
+    pub description: str,
+    pub note_type: str,
+    pub tags: Vec<str>,
+    pub aliases: Vec<str>,
+    pub properties: Vec<PropPair>,
+    pub headings: Vec<ParsedHeading>,
+    pub blocks: Vec<ParsedBlock>,
+    pub refs: Vec<ParsedRef>,
+    pub word_count: u64,
+}
+
+priv fn heading_level_of(line: str) -> u8 {
+    let s: str = line.trim_start()
+    let b: [u8] = s
+    let k: u64 = 0
+    while k < b.len && b[k] == '#' { k += 1 }
+    if k == 0 || k > 6 { return 0 }
+    if k == b.len { return k.to_u8() }
+    if b[k] == ' ' || b[k] == '\t' { return k.to_u8() }
+    0
+}
+
+priv fn heading_text_of(line: str) -> str {
+    let s: str = line.trim_start()
+    let b: [u8] = s
+    let k: u64 = 0
+    while k < b.len && b[k] == '#' { k += 1 }
+    while k < b.len && (b[k] == ' ' || b[k] == '\t') { k += 1 }
+    let e: u64 = b.len
+    while e > k && (b[e - 1] == ' ' || b[e - 1] == '\t' || b[e - 1] == '\r') { e -= 1 }
+    let h: u64 = e
+    while h > k && b[h - 1] == '#' { h -= 1 }
+    if h < e && (h == k || b[h - 1] == ' ' || b[h - 1] == '\t') {
+        e = h
+        while e > k && (b[e - 1] == ' ' || b[e - 1] == '\t') { e -= 1 }
+    }
+    s[k..e].clone()
+}
+
+priv fn is_block_id_char(c: u8) -> bool {
+    is_ascii_alnum(c) || c == '-' || c == '_'
+}
+
+/// Detect trailing Obsidian `^block-id` anchor on a line; returns (block_id, stripped_line) or ("", "").
+priv fn extract_block_anchor(line: str) -> (str, str) {
+    let trimmed: str = line.trim_end()
+    let b: [u8] = trimmed
+    if b.len < 2 { return ("", "") }
+    let i: u64 = b.len
+    while i > 0 && is_block_id_char(b[i - 1]) { i -= 1 }
+    if i == b.len || i == 0 || b[i - 1] != '^' { return ("", "") }
+    let caret: u64 = i - 1
+    if caret > 0 && b[caret - 1] != ' ' && b[caret - 1] != '\t' { return ("", "") }
+    let id: str = trimmed[i..b.len].clone()
+    if id.len() == 0 { return ("", "") }
+    let text_part: str = trimmed[0..caret].trim().clone()
+    (id, text_part)
+}
+
+priv fn split_target_subpath(raw_target: str) -> (str, str, str) {
+    let hash: u64 = find_byte(raw_target, 0, '#')
+    if hash == std.u64.MAX {
+        return (raw_target.trim().clone(), "", "none")
+    }
+    let target: str = raw_target[0..hash].trim().clone()
+    let sub: str = raw_target[hash + 1..raw_target.len()].trim().clone()
+    if sub.len() == 0 {
+        return (target, "", "none")
+    }
+    if sub.starts_with("^") && sub.len() > 1 {
+        return (target, sub[1..sub.len()].clone(), "block")
+    }
+    (target, sub, "heading")
+}
+
+priv fn is_hex_color(raw: str) -> bool {
+    let b: [u8] = raw
+    if b.len < 3 || b.len > 8 { return false }
+    let i: u64 = 0
+    while i < b.len {
+        let c: u8 = lower_byte(b[i])
+        if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false }
+        i += 1
+    }
+    true
+}
+
+priv fn is_tag_body_char(c: u8) -> bool {
+    is_ascii_alnum(c) || c == '_' || c == '-' || c == '/'
+}
+
+priv fn is_tag_boundary(c: u8) -> bool {
+    is_ws_byte(c) || c == '(' || c == '[' || c == '{' || c == '-' || c == ',' || c == ';'
+}
+
+priv fn clean_excerpt_line(line: str) -> str {
+    let t: str = line.trim()
+    if t.len() <= 220 { return t.clone() }
+    let bound: u64 = t.floor_char_boundary(220)
+    t[0..bound].clone()
+}
+
+priv fn humanize_stem(path: str) -> str {
+    let stem: str = stem_of_path(path)
+    let b: [u8] = stem
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len)
+    let cap_next: bool = true
+    let i: u64 = 0
+    while i < b.len {
+        let c: u8 = b[i]
+        if c == '-' || c == '_' {
+            out.push_byte(' ')
+            cap_next = true
+        } else if cap_next && c >= 'a' && c <= 'z' {
+            out.push_byte(c - 32)
+            cap_next = false
+        } else {
+            out.push_byte(c)
+            cap_next = false
+        }
+        i += 1
+    }
+    out.to_str() catch { std.Malformed { .. } => stem }
+}
+
+priv fn strip_md_light(s: str) -> str {
+    let b: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len)
+    let i: u64 = 0
+    while i < b.len {
+        let c: u8 = b[i]
+        if c == '[' && i + 1 < b.len && b[i + 1] == '[' {
+            let close: u64 = find_sub(s, "]]", i + 2)
+            if close != std.u64.MAX {
+                let inner: str = s[i + 2..close]
+                let bar: u64 = find_byte(inner, 0, '|')
+                let shown: str = if bar != std.u64.MAX {
+                    inner[bar + 1..inner.len()].trim()
+                } else {
+                    inner.trim()
+                }
+                out.push_str(shown)
+                i = close + 2
+                continue
+            }
+        }
+        if c != '*' && c != '_' && c != '`' && c != '~' {
+            out.push_byte(c)
+        }
+        i += 1
+    }
+    out.to_str() catch { std.Malformed { .. } => s.clone() }
+}
+
+priv fn count_words(body: str) -> u64 {
+    let b: [u8] = body
+    let words: u64 = 0
+    let in_word: bool = false
+    let i: u64 = 0
+    while i < b.len {
+        let ws: bool = is_ws_byte(b[i])
+        if ws {
+            in_word = false
+        } else if !in_word {
+            words += 1
+            in_word = true
+        }
+        i += 1
+    }
+    words
+}
+
+/// Analyze a single Markdown note completely: frontmatter, headings, block anchors,
+/// wikilinks/embeds/relative links, tags, derived title/description, and word count.
+pub fn parse_note(path: str, content: str) -> ParsedNote {
+    let fm: FrontmatterData = parse_frontmatter(content)
+    let body_lines: Vec<str> = fm.body.lines()
+    let fence_mask: Vec<bool> = code_fence_mask(body_lines)
+    let n: u64 = body_lines.len()
+
+    let headings: Vec<ParsedHeading> = Vec.new()
+    let slug_counts: Map<str, u64> = Map.new()
+    let blocks: Vec<ParsedBlock> = Vec.new()
+    let refs: Vec<ParsedRef> = Vec.new()
+
+    let tag_seen: Set<str> = Set.new()
+    let tags: Vec<str> = Vec.new()
+    let ti: u64 = 0
+    while ti < fm.tags.len() {
+        let tg: str = fm.tags[ti].clone()
+        if tag_seen.insert(tg.clone()) {
+            tags.push(tg)
+        }
+        ti += 1
+    }
+
+    let first_h1: str = ""
+    let first_desc: str = ""
+
+    let i: u64 = 0
+    while i < n {
+        let abs_line: u64 = fm.body_start_line + i + 1
+        if fence_mask[i] {
+            i += 1
+            continue
+        }
+        let raw_line: str = body_lines[i]
+        let clean_line: str = mask_inline_code(raw_line)
+        let ctx_line: str = clean_excerpt_line(raw_line)
+
+        // Description candidate
+        if first_desc.len() == 0 {
+            let t: str = raw_line.trim()
+            if t.len() > 0 && !t.starts_with("#") && !t.starts_with("---") && !t.starts_with("```") {
+                let stripped: str = strip_md_light(t)
+                if stripped.len() > 180 {
+                    let bound: u64 = stripped.floor_char_boundary(180)
+                    first_desc = stripped[0..bound].clone()
+                } else {
+                    first_desc = stripped
+                }
+            }
+        }
+
+        // Heading
+        let hlvl: u8 = heading_level_of(raw_line)
+        if hlvl > 0 {
+            let htext: str = heading_text_of(raw_line)
+            if hlvl == 1 && first_h1.len() == 0 {
+                first_h1 = htext.clone()
+            }
+            let base_slug: str = slugify(htext)
+            let cnt: u64 = slug_counts.lookup(base_slug) ?? 0
+            slug_counts.insert(base_slug.clone(), cnt + 1)
+            let final_slug: str = if cnt == 0 {
+                base_slug
+            } else {
+                let cs: str = std.text.show(cnt)
+                "${base_slug}-${cs}"
+            }
+            headings.push(ParsedHeading {
+                level: hlvl,
+                text: htext,
+                slug: final_slug,
+                line: abs_line,
+                end_line: fm.body_start_line + n,
+            })
+        }
+
+        // Indexed Obsidian block anchor (`... ^block-id`)
+        let (bid, btext) = extract_block_anchor(clean_line)
+        if bid.len() > 0 {
+            let display_text: str = if btext.len() > 0 {
+                btext
+            } else if i > 0 {
+                body_lines[i - 1].trim().clone()
+            } else {
+                ""
+            }
+            blocks.push(ParsedBlock {
+                id: bid,
+                text: clean_excerpt_line(display_text),
+                line: abs_line,
+            })
+        }
+
+        // Scan wikilinks `[[...]]` & embeds `![[...]]`
+        let cb: [u8] = clean_line
+        let p: u64 = 0
+        while p + 1 < cb.len {
+            if cb[p] == '[' && cb[p + 1] == '[' && !(p > 0 && cb[p - 1] == '\\') {
+                let is_embed: bool = p > 0 && cb[p - 1] == '!'
+                let close: u64 = find_sub(clean_line, "]]", p + 2)
+                if close != std.u64.MAX {
+                    let inner: str = raw_line[p + 2..close].trim().clone()
+                    if inner.len() > 0 {
+                        let bar: u64 = find_byte(inner, 0, '|')
+                        let left_part: str = if bar == std.u64.MAX { inner.clone() } else { inner[0..bar].trim().clone() }
+                        let alias: str = if bar == std.u64.MAX { "" } else { inner[bar + 1..inner.len()].trim().clone() }
+                        let (target, sub, sub_kind) = split_target_subpath(left_part)
+                        if target.len() > 0 || sub.len() > 0 {
+                            refs.push(ParsedRef {
+                                raw: inner,
+                                target: target,
+                                subpath: sub,
+                                subpath_kind: sub_kind,
+                                alias: alias,
+                                embed: is_embed,
+                                kind: "wikilink",
+                                line: abs_line,
+                                context: ctx_line.clone(),
+                            })
+                        }
+                    }
+                    p = close + 2
+                } else {
+                    p += 1
+                }
+            } else {
+                p += 1
+            }
+        }
+
+        // Scan relative markdown links `[label](target.md#section)`
+        p = 0
+        while p < cb.len {
+            if cb[p] == '['
+                && !(p + 1 < cb.len && cb[p + 1] == '[')
+                && !(p > 0 && (cb[p - 1] == '[' || cb[p - 1] == '\\')) {
+                let is_embed: bool = p > 0 && cb[p - 1] == '!'
+                let close_br: u64 = find_byte(clean_line, p + 1, ']')
+                if close_br != std.u64.MAX && close_br + 1 < cb.len && cb[close_br + 1] == '(' {
+                    let close_rp: u64 = find_byte(clean_line, close_br + 2, ')')
+                    if close_rp != std.u64.MAX {
+                        let label: str = raw_line[p + 1..close_br].trim().clone()
+                        let href: str = raw_line[close_br + 2..close_rp].trim().clone()
+                        let href_l: str = to_ascii_lower(href)
+                        if href.len() > 0
+                            && !href_l.starts_with("http://")
+                            && !href_l.starts_with("https://")
+                            && !href_l.starts_with("mailto:")
+                            && !href.starts_with("#") {
+                            let (target, sub, sub_kind) = split_target_subpath(href)
+                            if has_note_ext(target) {
+                                refs.push(ParsedRef {
+                                    raw: href,
+                                    target: target,
+                                    subpath: sub,
+                                    subpath_kind: sub_kind,
+                                    alias: label,
+                                    embed: is_embed,
+                                    kind: "markdown",
+                                    line: abs_line,
+                                    context: ctx_line.clone(),
+                                })
+                            }
+                        }
+                        p = close_rp + 1
+                        continue
+                    }
+                }
+            }
+            p += 1
+        }
+
+        // Scan inline #tags (skip heading lines starting with `#`)
+        if hlvl == 0 {
+            p = 0
+            while p < cb.len {
+                if cb[p] == '#' && (p == 0 || is_tag_boundary(cb[p - 1])) {
+                    let start: u64 = p + 1
+                    if start < cb.len && is_ascii_alpha(cb[start]) {
+                        let end: u64 = start + 1
+                        while end < cb.len && is_tag_body_char(cb[end]) { end += 1 }
+                        let raw_tag: str = clean_line[start..end].clone()
+                        if !is_hex_color(raw_tag) || raw_tag.contains("/") || raw_tag.contains("-") {
+                            let nt: str = normalize_tag(raw_tag)
+                            if nt.len() > 0 && tag_seen.insert(nt.clone()) {
+                                tags.push(nt)
+                            }
+                        }
+                        p = end
+                        continue
+                    }
+                }
+                p += 1
+            }
+        }
+
+        i += 1
+    }
+
+    // Compute each heading's exact section end_line (up to the next heading of <= level).
+    let hi: u64 = 0
+    while hi < headings.len() {
+        let cur_lvl: u8 = headings[hi].level
+        let hj: u64 = hi + 1
+        while hj < headings.len() {
+            if headings[hj].level <= cur_lvl {
+                headings[hi].end_line = headings[hj].line - 1
+                break
+            }
+            hj += 1
+        }
+        hi += 1
+    }
+
+    tags.sort()
+
+    let final_title: str = if fm.title.len() > 0 {
+        fm.title
+    } else if first_h1.len() > 0 {
+        first_h1
+    } else {
+        humanize_stem(path)
+    }
+
+    let final_desc: str = if fm.description.len() > 0 {
+        fm.description
+    } else {
+        first_desc
+    }
+
+    ParsedNote {
+        has_frontmatter: fm.has_frontmatter,
+        title: final_title,
+        description: final_desc,
+        note_type: fm.note_type,
+        tags: tags,
+        aliases: fm.aliases,
+        properties: fm.properties,
+        headings: headings,
+        blocks: blocks,
+        refs: refs,
+        word_count: count_words(fm.body),
+    }
+}
+
+pub struct EmbedQuery {
+    pub path: str,
+    pub content: str,
+    pub subpath: str,
+    pub subpath_kind: str,
+}
+
+/// Extract clean transclusion markdown for `![[note]]`, `![[note#Heading]]`, or `![[note#^block]]`.
+pub fn extract_embed_slice(q: EmbedQuery) -> (bool, str, str) {
+    let path: str = q.path
+    let content: str = q.content
+    let subpath: str = q.subpath
+    let subpath_kind: str = q.subpath_kind
+    let parsed: ParsedNote = parse_note(path, content)
+    let normalized: str = content.replace("\r\n", "\n")
+    let all_lines: Vec<str> = normalized.lines()
+
+    if subpath.len() == 0 || subpath_kind == "none" {
+        let fm: FrontmatterData = parse_frontmatter(content)
+        return (true, parsed.title, fm.body.trim().clone())
+    }
+
+    if subpath_kind == "block" {
+        let target_l: str = to_ascii_lower(subpath.trim())
+        let i: u64 = 0
+        while i < parsed.blocks.len() {
+            if to_ascii_lower(parsed.blocks[i].id) == target_l {
+                let line_num: u64 = parsed.blocks[i].line
+                // Collect surrounding paragraph lines around the anchored line
+                let idx: u64 = if line_num > 0 { line_num - 1 } else { 0 }
+                let start: u64 = idx
+                while start > 0 && all_lines[start - 1].trim().len() > 0 {
+                    start -= 1
+                }
+                let slice_lines: Vec<str> = Vec.new()
+                let k: u64 = start
+                while k <= idx && k < all_lines.len() {
+                    let l: str = all_lines[k]
+                    if k == idx {
+                        let (_id, stripped) = extract_block_anchor(l)
+                        if stripped.len() > 0 { slice_lines.push(stripped) }
+                    } else {
+                        slice_lines.push(l.clone())
+                    }
+                    k += 1
+                }
+                return (true, "${parsed.title} · ^${parsed.blocks[i].id}", std.text.join(slice_lines, "\n").trim().clone())
+            }
+            i += 1
+        }
+        return (false, "", "")
+    }
+
+    // Heading section transclusion
+    let want_l: str = to_ascii_lower(subpath.trim())
+    let want_slug: str = slugify(subpath)
+    let hi: u64 = 0
+    while hi < parsed.headings.len() {
+        let h: ParsedHeading = parsed.headings[hi]
+        if to_ascii_lower(h.text) == want_l || h.slug == want_slug {
+            let start_idx: u64 = if h.line > 0 { h.line - 1 } else { 0 }
+            let end_idx: u64 = if h.end_line > 0 && h.end_line <= all_lines.len() {
+                h.end_line
+            } else {
+                all_lines.len()
+            }
+            let slice_lines: Vec<str> = Vec.new()
+            let k: u64 = start_idx
+            while k < end_idx {
+                slice_lines.push(all_lines[k].clone())
+                k += 1
+            }
+            return (true, "${parsed.title} > ${h.text}", std.text.join(slice_lines, "\n").trim().clone())
+        }
+        hi += 1
+    }
+
+    (false, "", "")
+}

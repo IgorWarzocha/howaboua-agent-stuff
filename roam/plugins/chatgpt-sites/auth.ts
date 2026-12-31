@@ -4,6 +4,19 @@ import type { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import type { InterfaceHeld } from "@earendil-works/pi-roam/v1/worker/harness";
 
+export function hasCodexOAuthProvider(
+	held: readonly InterfaceHeld<typeof ModelProvider>[],
+): boolean {
+	return held.some(
+		(item) =>
+			item.granted.has("use") &&
+			item.ref.state.value.kind === "live" &&
+			item.ref.info.value.providerType === "openai-codex" &&
+			item.ref.info.value.method === "oauth" &&
+			item.ref.info.value.status === "signedIn",
+	);
+}
+
 export async function authorizeCodex(
 	held: readonly InterfaceHeld<typeof ModelProvider>[],
 	api: ToolExecutionApi,

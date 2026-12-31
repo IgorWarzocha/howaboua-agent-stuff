@@ -193,7 +193,7 @@ export function fill(
 				return `Filled ${element.label}, which the page then replaced. Check its value`;
 			if (kept["ok"] !== true)
 				throw new Error(
-					"The field didn't keep the value; run open to inspect it before retrying",
+					"Value not retained → run open to inspect field before retrying",
 				);
 			return "Filled " + element.label;
 		},

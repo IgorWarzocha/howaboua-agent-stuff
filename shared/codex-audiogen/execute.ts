@@ -91,7 +91,7 @@ function validateSpokenTranscript(
 		const hasEnd = typeof entry["end"] === "number";
 		if (entry["throughout"] === true || !hasStart || !hasEnd) {
 			throw new Error(
-				`Spoken transcript entries must set numeric start and end within 0..${seconds} (never throughout: true, which spans the reference clip and corrupts speech).`,
+				`Spoken transcript: numeric start and end required within 0..${seconds}. Never throughout: true (spans reference clip, corrupts speech).`,
 			);
 		}
 	}

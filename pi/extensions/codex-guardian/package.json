@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-codex-guardian",
   "version": "0.0.5",
-  "description": "Action-bound Codex Guardian approval for Pi, Code Mode and Notebook Mode.",
+  "description": "Action-bound Codex Guardian approval for Pi.",
   "type": "module",
   "license": "MIT",
   "author": "Igor Warzocha",

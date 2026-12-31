@@ -1,17 +1,26 @@
 import { Stack } from "@earendil-works/elanor-react";
-import { defineFacet, idOf, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	defineFacet,
+	idOf,
+	type InputOf,
+	type ThingId,
+	Translations,
+} from "@earendil-works/pi-roam/v1";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import {
 	ErrorLine,
 	HowToVoteIcon,
 	inEffectOf,
+	type MakeProps,
 	requestForm,
 	RowList,
 	SwitchRow,
 	type ThingSettingsProps,
 	thingPage,
 	useAction,
+	useMakeState,
 	useMessages,
+	useOverriddenStart,
 	useThing,
 	useThings,
 	useWatch,
@@ -21,7 +30,7 @@ import {
 	entryRenderer,
 	type TextSourceProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AskSettingsKind, CommandInstructions } from "./contract.ts";
 import styles from "./commands.module.css";
 import { AskForm } from "./inbox/form.tsx";
@@ -61,12 +70,92 @@ export default defineFacet((_host, self) => {
 		icon: HowToVoteIcon,
 		views: [],
 		configuration: true,
+		make: { component: AskMake },
 		settings: { component: AskSettings },
 	});
 	self.contribute(Translations, messages.translations);
 });
 
 const switches = ["enabled", "grill", "fold"] as const;
+
+type AskValues = {
+	readonly enabled: boolean;
+	readonly grill: boolean;
+	readonly fold: boolean;
+};
+
+const ASK_DEFAULTS: AskValues = { enabled: true, grill: true, fold: true };
+
+type AskMakeProps = MakeProps<InputOf<typeof AskSettingsKind>>;
+
+function AskMake({ overrides, ...props }: AskMakeProps) {
+	return overrides === undefined ? (
+		<AskMakeForm {...props} start={ASK_DEFAULTS} />
+	) : (
+		<AskMakeFromThing {...props} thing={overrides} />
+	);
+}
+
+function AskMakeFromThing({
+	thing,
+	...props
+}: AskMakeProps & { readonly thing: ThingId }) {
+	const { start } = useOverriddenStart(
+		AskSettingsKind,
+		props.workspace,
+		thing,
+		switches,
+		({ enabled, grill, fold }) => ({ enabled, grill, fold }),
+		ASK_DEFAULTS,
+	);
+	return start === undefined ? null : <AskMakeForm {...props} start={start} />;
+}
+
+function AskMakeForm({
+	blocked,
+	onState,
+	prefill,
+	start,
+}: AskMakeProps & { readonly start: AskValues }) {
+	const { t } = useMessages(messages);
+	const [enabled, setEnabled] = useState(
+		() => prefill?.enabled ?? start.enabled,
+	);
+	const [grill, setGrill] = useState(() => prefill?.grill ?? start.grill);
+	const [fold, setFold] = useState(() => prefill?.fold ?? start.fold);
+	useMakeState(
+		onState,
+		() => ({ kind: "ready", input: { enabled, grill, fold } }),
+		[enabled, grill, fold],
+	);
+	return (
+		<Stack gap="small">
+			<RowList>
+				<SwitchRow
+					checked={enabled}
+					description={t("enabledLine")}
+					disabled={blocked}
+					label={t("enabled")}
+					onChange={setEnabled}
+				/>
+				<SwitchRow
+					checked={grill}
+					description={t("grillLine")}
+					disabled={blocked}
+					label={t("grill")}
+					onChange={setGrill}
+				/>
+				<SwitchRow
+					checked={fold}
+					description={t("foldLine")}
+					disabled={blocked}
+					label={t("fold")}
+					onChange={setFold}
+				/>
+			</RowList>
+		</Stack>
+	);
+}
 
 function AskCommands({ query, scope, report }: TextSourceProps) {
 	const { t } = useMessages(messages);

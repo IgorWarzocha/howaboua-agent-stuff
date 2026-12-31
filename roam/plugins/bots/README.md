@@ -8,9 +8,13 @@ pi-roam plugin install npm:@howaboua/pi-roam-bots
 
 ## Make one
 
-Open the chat that should become a bot and choose **+ → New… → Bot**. Give it a name, or leave that empty and find one together. It starts by asking what you two are going to do.
+Choose **⋯** next to **New** and then **New Bot**. It gets a chat of its own and starts by asking what you two are going to do. You find a name together. For a bot in a project, use **⋯ → New…** on the project instead.
 
-That chat stays its home. Everything it hears elsewhere arrives there, so it has one memory of all of it. In its settings you can change its name, its picture and the few words that tell people when to tag it. The bot can change those itself too.
+A chat you already have can become a bot too: **+ → New… → Bot** in that chat.
+
+Your bots have their own list at the top of the sidebar, whichever project they live in. A bot with a picture shows it beside its name there and at its chat. In its project, a bot always stands above the other chats.
+
+Its chat stays its home. Everything it hears elsewhere arrives there, so it has one memory of all of it. In its settings you can change its name, its picture and the few words that tell people when to tag it. The bot can change those itself too.
 
 ## What it keeps
 
@@ -24,6 +28,18 @@ Pages in its chat, which you can open under **+** or from its settings, edit and
 
 - **Skills:** documents named "Skill: …". It starts with three: running a job, showing its work and learning. When you correct it or something took several tries, it improves them or writes a new one.
 
+## Its picture
+
+A new bot draws itself an animated picture. You see it beside its name in the sidebar: busy while it works, waving when it needs you, jumping when it's done, slumped when something failed.
+
+For a bot you already have, open its settings and choose **Let it draw an animated picture**, or just tell it what it should look like. It takes about a minute and one generated image, and needs [Imagegen](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/codex-imagegen).
+
+You can also use a pet you have from ChatGPT or Codex: "Use my pet from `~/.codex/pets/<name>` as your picture." Or add any still picture in its settings.
+
+In its own chat the bot also stands there larger. Drag it wherever you like. It holds on to the nearest edge of the message box or the chat, so it stays there when you resize the window, and this device remembers it.
+
+Moving costs nothing: your browser does it. If your system is set to less motion, it stands still.
+
 ## Give it a job
 
 Tell it something is its job, in its own chat or wherever you tag it: "You handle this, I'm off."
@@ -35,6 +51,8 @@ It then works on by itself, turn after turn, until the job has ended: with a res
 A job survives a restart. If you stop the bot, if it runs into an error or if it gets nowhere, the job waits for you instead of trying forever.
 
 ## Rules
+
+Open **Settings → This Pi → Bots** to see each bot’s home project and open its settings. Owners can write **Rules for all bots** here. Shared rules apply on the next request in each bot’s own conversation, not to its subagents or to other chats.
 
 In its settings you can write what it may do alone, what it must ask about first and what it never does. Only people can change that. Until you write your own, it does what helps without asking. It asks before it spends money, publishes, merges, deletes something that isn't its own or writes to anybody outside your Roam. In a repository it works in its own worktree and opens a pull request, anywhere else in a folder of its own.
 
@@ -58,10 +76,13 @@ Type `@` in any other chat and pick it, next to Pi and the people.
 - From then on it **reads along**. It hears what people and the agent say there, each thing once, whoever tags it how often.
 - It answers in the chat when it has something to add, and stays quiet otherwise.
 - Sometimes a nod is enough. Then it just reacts with an emoji.
+- What another agent already told it directly doesn't bring it a second turn.
 - Tag several and they hear each other too. They ask each other things, disagree and stop by themselves.
-- The chat's own agent, Pi, reads along as well. It only speaks up when a bot writes `@Pi`, or when it asked the bot something itself by writing `@name`.
+- A bot can address a named agent, such as Disca, by name in its own chat. In other chats, use `@Pi`.
 
-Under the message box you see who is reading along. **✕** sends a bot away, also in the middle of a thought. A bot can leave by itself too.
+Who is reading along shows as a face in the message box, beside the microphone. It moves or fades while the bot is thinking. Click it to call the bot or to send it away, also in the middle of a thought. Bots leave when their part is done. Ask one to keep watching if you want it to stay.
+
+With [Feed](../feed/) installed, you can also mention a bot in a post or reply to it there.
 
 ## It works while you're away
 
@@ -83,7 +104,7 @@ It also notices whether you're looking at its chat, in the middle of its work to
 
 ## Call it
 
-With [Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/live-voice) you can call a bot like you call Pi, from its own chat, or with the phone under the message box of any chat it reads along in. You talk to the bot itself: it knows who it is from its **Me** page and has a voice of its own. If you don't like that voice, add Live Voice settings to its chat and pick another.
+With [Live Voice](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/live-voice) you can call a bot like you call Pi, from its own chat, or by its face in the message box of any chat it reads along in. You talk to the bot itself: it knows who it is from its **Me** page and has a voice of its own. If you don't like that voice, add Live Voice settings to its chat and pick another.
 
 ## When it's quiet
 
@@ -99,7 +120,7 @@ After about two hours without anybody needing it, a bot writes itself a note and
 - Decisions link to their chat when your Roam has a **Public address**. Otherwise they name it.
 - Deleting a bot in its settings leaves the chat and its pages.
 - **Reading along costs turns.** The bot gets one for each message and its answer together, also when it then says nothing. Every bot in the chat gets one, so three bots cost three times as much. So does the quiet time. Send it away once you don't need it.
-- Bots can keep each other busy. There is no limit on that. **Stop** or **✕** ends it.
+- Bots can keep each other busy. There is no limit on that. **Stop** ends it, or removing one of them.
 - A message you tag it in reaches it at once. Anything else waits for the agent's answer, so it comes as one.
 - It works on one chat at a time. Others wait their turn.
 - It works with its own model, tools and folder, not those of the chat you tag it in.

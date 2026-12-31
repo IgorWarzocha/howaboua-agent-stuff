@@ -44,9 +44,9 @@ Use **Ctrl+Alt+M** to mute or unmute. With Gemini’s manual activity detection,
 
 Select the microphone, speak, then select the checkmark to finish. Or hold **Ctrl+Alt+D** and release it to finish. Switch to **Press to start and stop** in Live Voice settings to use the shortcut as a toggle. Roam’s keyboard shortcut settings let you change the keys.
 
-Finishing inserts text without sending the draft. **Cancel** discards the recording. Dictation does not share conversation history or the existing draft. With Gemini you can enable **Smart dictation** for cleanup or add a custom vocabulary for names and phrases.
+By default, finishing adds the transcript to your draft. Turn on **Send on finish** to send just the transcript or recording immediately and leave your existing draft untouched. **Cancel** discards the recording. Dictation does not share conversation history or the existing draft. With Gemini you can enable **Smart dictation** for cleanup or add a custom vocabulary for names and phrases.
 
-Turn on **Dictate recordings** to let GPT-6.3 Astra hear you instead of reading a transcript. It needs [Howaboua Codex](../codex-provider). Dictation then adds a recording to your draft, with any text you type around it. Other models still get text. Recordings stay with the session and expire after 7 days unless you change **Keep recordings (days)**. Calls don’t send your voice to Astra.
+Turn on **Dictate recordings** to let GPT-6.3 Astra hear you instead of reading a transcript. It needs [Howaboua Codex](../codex-provider). With **Send on finish** off, dictation adds a recording to your draft, with any text you type around it. Other models still get text. Recordings stay with the session and expire after 7 days unless you change **Keep recordings (days)**. Calls don’t send your voice to Astra.
 
 ## Add voice tools
 

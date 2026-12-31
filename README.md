@@ -1,10 +1,14 @@
 # Howaboua Agent Stuff
 
-Tools and skills for working with coding agents, from Pi extensions to Herdr apps and Cursor plugins. Pick what fits your setup. Revolutionary stuff. A table.
+**[User guide](https://igorwarzocha.github.io/howaboua-agent-stuff/)** · [Start with Pi Roam](https://igorwarzocha.github.io/howaboua-agent-stuff/roam.html) · [Start in the terminal](https://igorwarzocha.github.io/howaboua-agent-stuff/terminal.html) · [Tool directory](https://igorwarzocha.github.io/howaboua-agent-stuff/directory.html)
+
+Plugins for Pi Roam, terminal extensions for Pi, and tools for working with agents across chats, projects and machines.
 
 ## Pi Roam
 
-[Nineteen plugins](./roam/) for Pi Roam: Code Mode with a project notebook, Codex and OpenAI models, a shared browser, voice calls, notes and boards, MCP, and an agent that lives on your Discord. Pick the ones you want:
+[Browse the Roam plugins](./roam/). Give a [bot](./roam/plugins/bots/) a home, schedule [routines](./roam/plugins/routines/) or turn a post on [Feed](./roam/plugins/feed/) into a task. You can also make voice calls, share a browser and run a swarm of agents from one conversation.
+
+Install just the plugins you want. For example, to let agents send questions to your Inbox:
 
 ```sh
 pi-roam plugin install npm:@howaboua/pi-roam-ask

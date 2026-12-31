@@ -48,26 +48,48 @@ export function codexErrorMessage(
 	return message;
 }
 
+// Normalize the two obsolete HTTP date forms to IMF-fixdate. Round-tripping
+// rejects loose Date.parse shortcuts, impossible dates and mismatched weekdays.
+function httpDateDelay(value: string): number | undefined {
+	const rfc850 =
+		/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d\d)-([A-Z][a-z]{2})-(\d\d) (\d\d:\d\d:\d\d GMT)$/.exec(
+			value,
+		);
+	const asctime =
+		/^([A-Z][a-z]{2}) ([A-Z][a-z]{2}) ( [1-9]|\d\d) (\d\d:\d\d:\d\d) (\d{4})$/.exec(
+			value,
+		);
+	let canonical = value;
+	if (rfc850) {
+		const [, , day, month, year, time] = rfc850;
+		const century = Number(year) >= 70 ? "19" : "20";
+		canonical = `${value.slice(0, 3)}, ${day} ${month} ${century}${year} ${time}`;
+	} else if (asctime) {
+		const [, weekday, month, day, time, year] = asctime;
+		canonical = `${weekday}, ${day?.replace(" ", "0")} ${month} ${year} ${time} GMT`;
+	}
+	if (canonical.length !== 29) return undefined;
+	const date = new Date(canonical);
+	if (date.getTime() < 0 || date.toUTCString() !== canonical) return undefined;
+	return Math.max(0, date.getTime() - Date.now());
+}
+
+// Streamed headers arrive as JSON, without HTTP header value validation.
+function headerValue(value: string | null | undefined): string | undefined {
+	return value && !/[^\t\x20-\x7e]/u.test(value) ? value.trim() : undefined;
+}
+
 export function codexRetryAfterDeadline(
 	header: string | null | undefined,
-	headerMs?: string | null,
 ): number | undefined {
-	const valueMs = headerMs?.trim();
-	if (valueMs && /^\d+(?:\.\d+)?$/.test(valueMs)) {
-		const delayMs = Number(valueMs);
-		if (Number.isFinite(delayMs)) return performance.now() + delayMs;
-	}
-	// Streamed headers arrive as JSON, without HTTP header value validation.
-	if (!header || /[^\t\x20-\x7e]/u.test(header)) return undefined;
-	const value = header.trim();
+	const value = headerValue(header);
 	if (!value) return undefined;
-	// Restrict Date.parse to HTTP-date candidates, not its bare-number shortcuts.
 	const delayMs = /^\d+$/.test(value)
 		? Number(value) * 1000
-		: /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:[a-z]*,| )/i.test(value)
-			? Math.max(0, Date.parse(value) - Date.now())
-			: NaN;
-	return Number.isFinite(delayMs) ? performance.now() + delayMs : undefined;
+		: httpDateDelay(value);
+	if (delayMs === undefined) return undefined;
+	const deadline = performance.now() + delayMs;
+	return deadline <= Number.MAX_SAFE_INTEGER ? deadline : undefined;
 }
 
 const TERMINAL_RATE_LIMIT_PATTERN =

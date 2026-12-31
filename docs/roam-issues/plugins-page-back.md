@@ -17,6 +17,6 @@ An arrow in the title bar that goes back to where you came from. Just the icon, 
 
 ## What we do meanwhile
 
-PCC adds the arrow: [`back-from-plugins.tsx`](../../roam/plugins/codex-conversion/ui/back-from-plugins.tsx). It's a good start for the PR, with one gap: it remembers the chat only until the page reloads, so after a restart the arrow goes to Home. In Roam itself the link that opens the page could carry the address along.
+Roam UI Tweaks adds the arrow: [`web.tsx`](../../roam/plugins/ui-tweaks/web.tsx). It's a good start for the PR, with one gap: it remembers the chat only until the page reloads, so after a restart the arrow goes to Home. In Roam itself the link that opens the page could carry the address along.
 
 Remove ours when Roam has its own.

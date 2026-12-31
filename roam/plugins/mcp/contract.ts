@@ -238,7 +238,7 @@ export const appMethods = {
 	),
 };
 
-export const McpServerKind = mcpPlugin.thing("server", {
+const McpServerKindV1 = mcpPlugin.thing("server", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	input: McpServerInput,
@@ -330,6 +330,22 @@ export const McpServerKind = mcpPlugin.thing("server", {
 		},
 	},
 });
+
+/** v2: exposes non-secret transport, values metadata (names/file), and signedIn on read. */
+export const McpServerKind = McpServerKindV1.evolve((e) =>
+	e.changeTick("read", {
+		gives: [
+			"status",
+			"alias",
+			"tools",
+			"skills",
+			"offers",
+			"transport",
+			"values",
+			"signedIn",
+		],
+	}),
+);
 
 export type McpServerId = IdOf<typeof McpServerKind>;
 export const McpServerId = str<McpServerId>();

@@ -1,5 +1,6 @@
 import { int, obj } from "@earendil-works/pi-roam/v1";
-import { InboxDoc } from "@earendil-works/pi-roam/v1/worker";
+import { INPUT_ENTRY, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { InboxDoc, type SubmissionId } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
 	MAX_SLEEP_SECONDS,
@@ -7,13 +8,16 @@ import {
 	SLEEP_RANGE_ERROR,
 } from "../persistent/sleep-contract.ts";
 
+import { routinePlugin } from "../roam-waits/worker.ts";
+
 export function persistentSleep(
 	active: () => boolean,
 	listeners: Set<() => void>,
+	interruption: (input: SubmissionId | undefined) => void,
 ) {
 	return defineTool({
 		name: "sleep",
-		description: SLEEP_DESCRIPTION,
+		description: SLEEP_DESCRIPTION + ". Queued replies only after turn ends.",
 		direct: true,
 		scope: "main",
 		callers: ["model"],
@@ -35,6 +39,7 @@ export function persistentSleep(
 		},
 		async execute({ seconds }, api, ctx) {
 			if (!active()) throw new Error("Persistent mode is off");
+			interruption(undefined);
 			const inbox = await api.watchDoc(InboxDoc, api.conversationId, ctx);
 			if (!inbox) throw new Error("Conversation unavailable");
 			const signal = ctx.abortSignal;
@@ -46,8 +51,12 @@ export function persistentSleep(
 			};
 			listeners.add(retire);
 			try {
+				// Durable places follow-ups only after a final answer. Waking for one
+				// would interrupt every subsequent sleep on the same queued message.
+				const wakeItems = () =>
+					inbox.value.items.filter((item) => item.mode !== "followUp");
 				const check = () => {
-					if (inbox.value.items.length) resolve();
+					if (wakeItems().length) resolve();
 				};
 				inbox.start(async () => check());
 				check();
@@ -58,20 +67,29 @@ export function persistentSleep(
 				const closed = await Promise.race([promise, inbox.closed]);
 				signal?.throwIfAborted();
 				if (closed) throw new Error("Conversation unavailable");
-				const items = inbox.value.items;
+				const items = wakeItems();
+				const routine =
+					active() &&
+					items.length > 0 &&
+					items.every((item) => {
+						if (item.mode !== "steer" || item.entry?.kind !== INPUT_ENTRY)
+							return false;
+						const author = inputAuthor(item.entry);
+						return author?.kind === "plugin" && author.plugin === routinePlugin;
+					});
+				if (routine) interruption(items.at(-1)!.id);
 				return {
 					output: [
 						{
 							type: "text" as const,
-							text:
-								items.length || !active()
+							text: routine
+								? "Routine interrupted sleep. Silence request → suppress only routine result. Continue original task. Sleep again for pending work, not permission."
+								: items.length || !active()
 									? "Sleep interrupted"
 									: "Timer expired",
 						},
 					],
-					control: {
-						terminate: !active() || items.some((i) => i.mode === "followUp"),
-					},
+					control: { terminate: !active() },
 				};
 			} finally {
 				listeners.delete(retire);

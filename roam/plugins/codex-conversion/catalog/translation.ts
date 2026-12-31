@@ -1,10 +1,23 @@
-import type { Agent } from "@earendil-works/pi-roam/v1/worker";
+import type { Agent, ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import type { JsonObject } from "@earendil-works/pi-roam/v1";
 import { signature } from "./signature.ts";
-import type { ToolPresentations } from "../tool-presentation.ts";
+import { agentGuidance, askToolName } from "./agent-guidance.ts";
+import type {
+	CellParameterProjection,
+	ToolPresentations,
+} from "../shared/roam-pcc/tool-presentation.ts";
 
 type Native = Agent["callable"][number];
-export const replaced = new Set(["read", "write", "edit", "bash"]);
+const codingTools = new Set(["read", "write", "edit", "bash"]);
+
+// Keep granted fallbacks as direct model tools, never as a second shell in cells.
+export function replacedCodingTools(allowShell: boolean, hasPatch: boolean) {
+	return new Set([
+		"bash",
+		...(allowShell ? ["read"] : []),
+		...(hasPatch ? ["write", "edit"] : []),
+	]);
+}
 export function providerViewer(
 	{ callable, model }: Pick<Agent, "callable" | "model">,
 	presentations: ToolPresentations,
@@ -23,6 +36,7 @@ export function cellRegistrations(
 	agent: Agent,
 	presentations: ToolPresentations,
 	reasoningAvailable: boolean,
+	conversationId?: ConversationId,
 ) {
 	const viewer = providerViewer(agent, presentations);
 	// Preserve the registration pinned by saved cells. PCC's viewer calls the
@@ -34,7 +48,7 @@ export function cellRegistrations(
 			(!presentations.get(t.name)?.viewMediaFor ||
 				(!delegate && t === viewer)) &&
 			(reasoningAvailable || t.name !== reasoningToolName) &&
-			!replaced.has(t.name) &&
+			!codingTools.has(t.name) &&
 			// Roam observes a one-shot subagent's reply only as a top-level result.
 			(t.name !== "reply" ||
 				t.description !==
@@ -45,15 +59,24 @@ export function cellRegistrations(
 		for (const tool of extension.tools ?? [])
 			if (!namespaces.has(tool.name))
 				namespaces.set(tool.name, tool.namespace ?? extension.namespace);
-	return tools.map((tool) => {
+	return tools.map((tool: Native & CellParameterProjection) => {
 		const namespace = tool.namespace ?? namespaces.get(tool.name);
-		return {
+		return agentGuidance({
 			...tool,
 			...(namespace ? { namespace } : {}),
+			...(conversationId !== undefined && tool.pccParameters
+				? {
+						parameters: tool.pccParameters(
+							tool.parameters,
+							conversationId,
+							agent,
+						),
+					}
+				: {}),
 			...(delegate && tool.name === mediaToolName
 				? { parameters: viewer.parameters, description: viewer.description }
 				: {}),
-		};
+		});
 	});
 }
 /** Callable in a cell but never advertised there. The model is offered it directly. */
@@ -67,7 +90,7 @@ export type Route = {
 	grouped: boolean;
 };
 const reserved = new Set([
-	...replaced,
+	...codingTools,
 	"exec_command",
 	"write_stdin",
 	"then",
@@ -309,12 +332,15 @@ function fieldNotes(schema: unknown, path = ""): string[] {
 	return notes;
 }
 
-function instructions(members: readonly Native[]) {
+export function namespaceNotes(members: readonly Pick<Native, "namespace">[]) {
 	return [
 		...new Set(
-			members.flatMap(({ namespace }) =>
-				namespace?.instructions ? [namespace.instructions] : [],
-			),
+			members
+				.flatMap(({ namespace }) => [
+					namespace?.description ?? "",
+					namespace?.instructions ?? "",
+				])
+				.filter(Boolean),
 		),
 	];
 }
@@ -323,20 +349,35 @@ function instructions(members: readonly Native[]) {
 export function describeTool(
 	{ name, grouped }: Pick<Route, "name" | "grouped">,
 	tool: Pick<Native, "name" | "parameters"> &
-		Partial<Pick<Native, "description" | "namespace">>,
+		Partial<
+			Pick<Native, "description" | "namespace" | "structuredOutputSchema">
+		>,
 	references: References = (text) => text,
 ) {
 	const notes = fieldNotes(tool.parameters);
+	// An empty group call lists actions. Only the empty Ask action gives usage.
+	const description = tool.description ?? "";
+	const result = tool.structuredOutputSchema
+		? signature(tool.structuredOutputSchema)
+		: tool.description === undefined
+			? undefined
+			: "string";
 	return [
-		directSignature(name, grouped, tool),
-		...[
-			tool.description ?? "",
-			...(tool.name === patchToolName
-				? notes.map((note) => note.replace(/^input: /, "patch: "))
-				: notes),
-			// A group explains itself once, in its own listing.
-			...(grouped ? [] : instructions([tool as Native])),
-		].map(references),
+		...new Set([
+			directSignature(name, grouped, tool) + (result ? " → " + result : ""),
+			...[
+				grouped && tool.name === askToolName
+					? description.replace(
+							"{} for usage",
+							`Usage: text(await tools.${name}({action:"ask"}))`,
+						)
+					: description,
+				...(tool.name === patchToolName
+					? notes.map((note) => note.replace(/^input: /, "patch: "))
+					: notes),
+				...namespaceNotes([tool]),
+			].map(references),
+		]),
 	]
 		.filter(Boolean)
 		.join("\n");
@@ -353,7 +394,7 @@ export function describeRoute(route: Route, references: References) {
 				" — " +
 				references(outline(t.description)),
 		),
-		...instructions(route.members).map(references),
+		...namespaceNotes(route.members).map(references),
 	].join("\n");
 }
 
@@ -361,6 +402,86 @@ export function actionTool(route: Route, action: unknown) {
 	return route.grouped
 		? route.members.find((t) => leaf(t.name) === action)
 		: undefined;
+}
+
+export function actionNames(route: Route) {
+	return route.members.map((tool) => leaf(tool.name)).join(", ");
+}
+
+type SchemaLike = {
+	type?: string;
+	const?: unknown;
+	enum?: unknown[];
+	anyOf?: SchemaLike[];
+	oneOf?: SchemaLike[];
+	properties?: Record<string, SchemaLike>;
+	required?: string[];
+};
+
+function actionLiterals(schema: SchemaLike | undefined): string[] {
+	if (!schema || typeof schema !== "object") return [];
+	if (typeof schema.const === "string") return [schema.const];
+	if (Array.isArray(schema.enum)) {
+		return schema.enum.filter((v): v is string => typeof v === "string");
+	}
+	const branches = schema.anyOf ?? schema.oneOf;
+	if (Array.isArray(branches)) {
+		return branches.flatMap((branch) => actionLiterals(branch));
+	}
+	return [];
+}
+
+function actionVariants(
+	schema: SchemaLike | undefined,
+): Map<string, SchemaLike> | undefined {
+	if (!schema || typeof schema !== "object") return undefined;
+	const branches = schema.oneOf ?? schema.anyOf;
+	if (!Array.isArray(branches) || branches.length === 0) return undefined;
+	const byAction = new Map<string, SchemaLike>();
+	for (const branch of branches) {
+		const names = actionLiterals(branch?.properties?.["action"]);
+		for (const name of names) byAction.set(name, branch);
+	}
+	return byAction.size > 0 ? byAction : undefined;
+}
+
+export function inspectUngroupedAction(
+	route: Route,
+	action: string,
+	references: References,
+):
+	| { readonly ok: true; readonly text: string }
+	| { readonly ok: false; readonly error: string } {
+	const tool = route.members[0]!;
+	const schema = tool.parameters as SchemaLike | undefined;
+	const variants = actionVariants(schema);
+	if (variants) {
+		const match = variants.get(action);
+		if (!match) {
+			return {
+				ok: false,
+				error: `Unknown action ${route.name}.${action}. Actions: ${[...variants.keys()].join(", ")}`,
+			};
+		}
+		const call = `tools.${route.name}(${signature(match)})`;
+		const desc = tool.description ? "\n" + references(tool.description) : "";
+		return { ok: true, text: call + desc };
+	}
+	const actions = actionLiterals(schema?.properties?.["action"]);
+	if (actions.length > 0 && !actions.includes(action)) {
+		return {
+			ok: false,
+			error: `Unknown action ${route.name}.${action}. Actions: ${actions.join(", ")}`,
+		};
+	}
+	const described = describeRoute(route, references);
+	if (actions.length > 0 && !/\{\}/.test(described)) {
+		return {
+			ok: true,
+			text: `${described}\nCall await tools.${route.name}({}) for per-action args.`,
+		};
+	}
+	return { ok: true, text: described };
 }
 
 // Durable validates and reports the registered name. Only translate its

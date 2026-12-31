@@ -536,7 +536,7 @@ export class PsychoscriptCodeClient implements CodeModeExecutionClient {
 			await this.stop(execution, STALL);
 			return this.response(execution, "result");
 		}
-		return this.response(execution, kind);
+		return this.response(execution, kind === "steered" ? "yielded" : kind);
 	}
 
 	private response(

@@ -19,7 +19,6 @@ export async function createBoardEngine(
 		() => runtime.adapter?.briefing,
 	);
 	const catchup = new BoardCatchup(
-		pi,
 		awareness,
 		(ctx, request) => runtime.toOwner(ctx, request),
 		availability,

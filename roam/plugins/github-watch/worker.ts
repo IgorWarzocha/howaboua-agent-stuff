@@ -1,5 +1,6 @@
 import {
 	agentTool,
+	bool,
 	contribute,
 	defineFacet,
 	oneOf,
@@ -27,16 +28,23 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
 	DEFAULT_TIMEOUT_SECONDS,
+	GitHubWatchSettingsId,
 	GitHubWatchSettingsKind,
 } from "./contract.ts";
 import { githubWatchPlugin } from "./plugin.ts";
-import {
-	WATCH_DESCRIPTION,
-	WATCH_PR_GUIDANCE,
-	WATCH_USAGE,
-} from "./shared/tool-copy.ts";
+import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
+import { WATCH_DESCRIPTION, WATCH_USAGE } from "./shared/tool-copy.ts";
+
+const WATCH_TOOL = agentTool(GitHubWatchSettingsKind.name, "github-watch");
+const CONFIG_TOOL = agentTool(GitHubWatchSettingsKind.name, "config");
 
 export default defineFacet((host, _self) => {
+	contribute(host, githubWatchPlugin.id("pcc-tools"), (part) => {
+		part.contribute(PccToolPresentation, {
+			[WATCH_TOOL]: { alias: "github_watch" },
+			[CONFIG_TOOL]: { alias: "github_watch_config" },
+		});
+	});
 	let current: HeldThing<typeof GitHubWatchSettingsKind> | undefined;
 	serveReader(host, (settings, ghHost) => {
 		const ref =
@@ -55,13 +63,45 @@ export default defineFacet((host, _self) => {
 			const nearest = things.at(-1);
 			current = nearest;
 			const use = nearest ? withTicks(nearest.ref, "use") : undefined;
-			if (!use) return {};
+			if (!nearest || !use) return {};
 			const again = againAll(
 				againWhen([use.enabled], (v) => v),
 				againWhen([use.repoFilter], (v) => v),
 				againWhen([use.ghHost], (v) => v),
 			);
-			if (!use.enabled.value) return { again };
+			const configTool = defineTool({
+				name: CONFIG_TOOL,
+				description:
+					"Read effective GitHub Watch settings and webhook readiness in this place.",
+				parameters: obj({}),
+				structuredOutputSchema: obj({
+					thing: GitHubWatchSettingsId,
+					name: str(),
+					enabled: bool(),
+					repoFilter: str(),
+					ghHost: str(),
+					postToFeed: bool(),
+					webhookConfigured: bool(),
+				}),
+				replay: "safe",
+				async execute() {
+					return answered({
+						thing: nearest.thing,
+						name: nearest.ref.name.value,
+						enabled: use.enabled.value,
+						repoFilter: use.repoFilter.value,
+						ghHost: use.ghHost.value,
+						postToFeed: use.postToFeed.value,
+						webhookConfigured: use.webhookConfigured.value,
+					});
+				},
+			});
+			if (!use.enabled.value)
+				return {
+					description: "GitHub Watch",
+					tools: [configTool],
+					again,
+				};
 
 			const qualified = async (
 				value: string,
@@ -83,8 +123,10 @@ export default defineFacet((host, _self) => {
 				return repo + "#" + thread.replace(/^#/, "");
 			};
 			const watchTool = defineTool({
-				name: agentTool(GitHubWatchSettingsKind.name, "github-watch"),
-				description: WATCH_DESCRIPTION + ". " + WATCH_PR_GUIDANCE,
+				name: WATCH_TOOL,
+				description:
+					"Watch PR and Actions run URLs separately, then read details with gh without polling. " +
+					WATCH_DESCRIPTION,
 				parameters: obj({
 					action: opt(oneOf("watch", "status", "cancel")),
 					thread: opt(str()),
@@ -97,7 +139,7 @@ export default defineFacet((host, _self) => {
 					if (!action) {
 						if (args.thread !== undefined)
 							throw new Error(
-								"Specify watch or cancel with thread. Call github_watch({}) for usage.",
+								"Specify watch or cancel with thread. Pass {} for usage.",
 							);
 						return answered(
 							WATCH_USAGE +
@@ -149,7 +191,11 @@ export default defineFacet((host, _self) => {
 					);
 				},
 			});
-			return { description: "GitHub Watch", tools: [watchTool], again };
+			return {
+				description: "GitHub Watch",
+				tools: [watchTool, configTool],
+				again,
+			};
 		});
 	});
 });

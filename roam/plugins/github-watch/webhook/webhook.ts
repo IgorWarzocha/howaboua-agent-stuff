@@ -2,7 +2,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { contribute } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRoute } from "@earendil-works/pi-roam/v1/server";
 import { type RoamFacetHost, githubWatchPlugin } from "../plugin.ts";
-import { webhookSecret } from "./webhook-secret.ts";
+import {
+	serveWebhookSecret,
+	WEBHOOK_PATH,
+	WebhookState,
+} from "./webhook-secret.ts";
+
+export { WebhookState } from "./webhook-secret.ts";
 
 export type WebhookEvent =
 	| {
@@ -93,11 +99,6 @@ function target(event: string, body: unknown): WebhookEvent | undefined {
 	return;
 }
 
-let configured = false;
-export function webhookConfigured() {
-	return configured;
-}
-
 export function serveWebhook(
 	host: RoamFacetHost,
 	deliver: (
@@ -105,9 +106,7 @@ export function serveWebhook(
 		ctx: Parameters<HttpRoute>[1],
 	) => Promise<void>,
 ) {
-	const secret = webhookSecret();
-	configured = !!secret;
-	if (!secret) return;
+	const resolveKey = serveWebhookSecret(host);
 
 	// Delivery IDs aren't signed. Also remember the authenticated body's
 	// digest so changing the ID cannot bypass duplicate suppression.
@@ -115,6 +114,10 @@ export function serveWebhook(
 	const digests = new Set<string>();
 	const pending = new Map<string, Promise<void>>();
 	const handler: HttpRoute = async (request, ctx) => {
+		const state = await ctx.get(WebhookState, {});
+		const resolved = await resolveKey(state.sealed.value, ctx);
+		if (resolved.kind === "none") return { kind: "error", status: 404 };
+		if (resolved.kind === "unavailable") return { kind: "error", status: 503 };
 		const signature = request.headers.get("x-hub-signature-256") ?? "";
 		if (!/^sha256=[a-f0-9]{64}$/.test(signature))
 			return { kind: "error", status: 401 };
@@ -124,7 +127,7 @@ export function serveWebhook(
 		const chunks: Uint8Array[] = [];
 		for await (const chunk of request.body(1024 * 1024)) chunks.push(chunk);
 		const raw = Buffer.concat(chunks);
-		const digest = createHmac("sha256", secret).update(raw).digest();
+		const digest = createHmac("sha256", resolved.key).update(raw).digest();
 		if (!timingSafeEqual(digest, Buffer.from(signature.slice(7), "hex")))
 			return { kind: "error", status: 401 };
 		let body: unknown;
@@ -164,10 +167,10 @@ export function serveWebhook(
 		}
 		return accepted;
 	};
-	contribute(host, githubWatchPlugin.id("webhook"), (self) => {
+	contribute(host, githubWatchPlugin.id("webhook-http"), (self) => {
 		self.contribute(Http, {
 			routes: {
-				"POST /howaboua/github-watch/webhook": { crossSite: true, handler },
+				[`POST ${WEBHOOK_PATH}`]: { crossSite: true, handler },
 			},
 		});
 	});

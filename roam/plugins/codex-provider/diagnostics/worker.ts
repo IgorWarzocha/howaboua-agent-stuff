@@ -67,37 +67,54 @@ function summary(
 						: "cache unavailable";
 	const status = [result, transport].filter(Boolean).join(" • ");
 	if (!logging) return { status, line: undefined };
-	const line = JSON.stringify({
+	const ended = performance.now();
+	const fields = {
 		at: new Date().toISOString(),
 		route: route === "direct" ? "direct" : "codex",
 		result,
 		transport,
 		retries: observed?.retries,
+		socketReused: observed?.socketReused,
+		continuation: observed?.continuation,
 		wsFallbackActive: observed && isWebSocketSseFallbackActive(cacheSessionId),
 		http,
 		input,
 		cached,
 		written,
 		output,
-		durationMs: Math.round(performance.now() - started),
-	});
-	return { status, line };
+		durationMs: Math.round(ended - started),
+	};
+	return { status, line: { started, ended, fields } };
 }
 
+type LogEntry = NonNullable<ReturnType<typeof summary>["line"]>;
 type Report = { status: string; log: string };
 const empty = { status: "", log: "" };
 export function createDiagnostics(host: RoamFacetHost) {
 	const reports = new Map<ConversationKey, Report>();
+	const previous = new Map<
+		ConversationKey,
+		{
+			ended: number;
+			prompt: number;
+			cached: number;
+		}
+	>();
 	const listeners = new Set<
 		(key: ConversationKey, report: Report, logOnly: boolean) => void
 	>();
 	const sessions = new Map<string, ConversationKey>();
 	const pending = new WeakMap<
 		ResponseMessage,
-		{ sessionId: string | undefined; status: string; line: string | undefined }
+		{
+			sessionId: string | undefined;
+			status: string;
+			line: LogEntry | "" | undefined;
+		}
 	>();
 
 	function publish(key: ConversationKey, report: Report, logOnly = false) {
+		if (!report.log) previous.delete(key);
 		reports.delete(key);
 		if (report.status || report.log) reports.set(key, report);
 		for (const send of listeners) send(key, report, logOnly);
@@ -155,7 +172,25 @@ export function createDiagnostics(host: RoamFacetHost) {
 		{ admit: admitBySessionAccess(DiagnosticSession) },
 	);
 
-	function append(key: ConversationKey, line: string) {
+	function append(key: ConversationKey, entry: LogEntry) {
+		const { started, ended, fields } = entry;
+		const { input, cached, written, result } = fields;
+		const prompt = input + cached + written;
+		const prior = previous.get(key);
+		// Compare only completed, non-overlapping requests. A shorter prompt
+		// limits the possible overlap; the difference isn't proof of eviction.
+		const usable = result === "HIT" || result === "MISS";
+		const comparison =
+			usable && prior && prior.ended <= started
+				? {
+						previousPrompt: prior.prompt,
+						previousCached: prior.cached,
+						gapMs: Math.round(started - prior.ended),
+						prefixDrop: Math.max(0, Math.min(prior.prompt, prompt) - cached),
+					}
+				: undefined;
+		if (usable) previous.set(key, { ended, prompt, cached });
+		const line = JSON.stringify({ ...fields, prompt, ...comparison });
 		return ((reports.get(key)?.log ?? "") + line + "\n")
 			.split("\n")
 			.slice(-LOG_ROWS - 1)

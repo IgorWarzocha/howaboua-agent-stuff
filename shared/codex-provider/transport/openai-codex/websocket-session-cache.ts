@@ -32,6 +32,8 @@ const CONTINUATION_HEADERS = new Set([
 	"x-client-request-id",
 	// Upgrade-time model/tier hints may differ from later authoritative bodies.
 	"x-codex-routing-hint",
+	// Each response.create carries current turn metadata, even on a reused socket.
+	"x-codex-turn-metadata",
 ]);
 
 function routeIdentityHeaders(headers: Headers): [string, string][] {

@@ -25,6 +25,10 @@
     "*.tsx",
     "*.css",
     "catalog",
+    "disk",
+    "skills",
+    "ui",
+    "docs",
     "shared",
     "CHANGELOG.md"
   ],
@@ -44,6 +48,7 @@
   },
   "devDependencies": {
     "@earendil-works/pi-roam": "1.12.0",
+    "@earendil-works/elanor-markdown": "0.3.1",
     "@earendil-works/elanor-react": "0.3.3",
     "@types/node": "26.6.12",
     "@types/react": "19.2.14",
@@ -56,7 +61,7 @@
     "lint": "node ../../../scripts/lint-paired-package.mjs",
     "typecheck": "tsrs --noEmit --fast",
     "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
-    "sync:shared": "node ../../../scripts/sync-shared.mjs pcc-tools",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
     "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
     "prepack": "bun run sync:shared",
     "pack:dry": "bun pm pack --dry-run"

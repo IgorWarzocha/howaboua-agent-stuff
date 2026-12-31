@@ -1,10 +1,9 @@
-import type { Recording } from "../dictation.ts";
-import type { VoiceContext } from "../provider.ts";
+import type { Recording, DictationContext } from "../dictation.ts";
 import { observeOpenAIVoiceUsage } from "../shared/openai/usage.ts";
 import { CodexDictationTranscriber } from "../shared/openai/transcriber.ts";
 
 export function connect(
-	{ auth, spent }: VoiceContext,
+	{ auth, spent }: DictationContext,
 	onError: (error: Error) => void,
 ): Recording {
 	const transcriber = new CodexDictationTranscriber({

@@ -20,7 +20,9 @@ You need Pi Roam 1.12 or later, a model that can use tools, and a Discord server
 pi-roam plugin install npm:@howaboua/pi-roam-disca
 ```
 
-**1. Give it a home.** Make a new project in Roam with an empty folder on the machine Roam runs on. Make the project private: anyone who can open the session can read its direct messages. Start a session there and pick the model it should live on.
+**Upgrading an existing bot?** Keep its original working folder selected for the first connection after the update. Older versions didn’t record which folder held the bot’s delivery history.
+
+**1. Give it a home.** Start a private session in Roam and pick a model. You don’t need a working folder. Anyone who can open the session can read the bot’s direct messages.
 
 **2. Ask it.** Send this:
 
@@ -42,23 +44,25 @@ Now say its name in the channel. From here on it's awake whenever Roam runs, als
 
 ## Living with it
 
-**Getting its attention.** Call it by name, mention it or reply to it. It also joins in by itself after a few messages nobody addressed to it, 6 to 12 by default. It can add more words that wake it to `vault/wake-words.txt`. In **Settings → Agent tools → Disca** you can have it answer everything in chosen channels instead.
+**Getting its attention.** Call it by name, mention it or reply to it. It also joins in by itself after a few messages nobody addressed to it, 6 to 12 by default. It can add more words that wake it to the **Wake Words** page. In **Settings → Agent tools → Disca** you can have it answer everything in chosen channels instead.
 
 **What it notices.** Files, stickers, edits and reactions. It hears who reacted to its own posts, and to everybody else’s, the next time it reads that channel. A reaction never wakes it. Voice messages arrive as a file.
 
 **What it can do.** Reply to a particular message, react, use your server’s own emoji, post pictures and files, make buttons, menus, forms, polls and cards, open threads and change its own status. Right-click a message and choose **Apps → Ask <name>** for a question about that message. `/<name> status` says whether it's listening.
 
-**Who it is.** `DISCA-RULES.md` holds the rules only you change. `DISCA.md` is the agent's own page, and it's meant to edit it. Both are read at the start of each context window. Longer thoughts go in `vault/`, what your emoji mean goes in `vault/emoji.md`, and tricks it works out become skills in `.pi/skills/`. Three skills come with it: looking after the vault, writing skills and looking after itself. Setup never replaces a file that already exists.
+**Who it is.** Only you can edit **Hard Rules** in Settings. Changes take effect on the next turn. Disca reads its **Identity** page when it starts fresh and updates it as it learns. Its other pages are **Working Rules**, **Members**, **Curious**, **Emoji** and **Wake Words**. Setup adds three skill documents in the chat without replacing existing ones.
 
 **Memory.** `remember` keeps notes. `recall` searches notes and everything ever said, by words or by date. When a conversation gets long the agent saves where it was and starts a fresh window with `brain_kickflip`. You choose how long that is under **Context** in its settings, 128,000 tokens at first. It gets a nudge at half of that. If it reaches the limit it saves its notes and starts fresh by itself. A lower limit costs less.
 
 **Threads.** The agent opens a thread when a side topic takes over, and answers in threads people open. Each has its own train of thought: it starts from the main conversation, then goes its own way, with the same notes and searchable history. After 20 quiet minutes it writes down what mattered, the main conversation gets a short note and the thread starts fresh next time. The note doesn’t wake it. Under **Threads** you can change the wait and the limit, or make threads plain rooms of the main conversation. **Threads and dreams run on** gives them a cheaper model or less reasoning.
 
-**Naps.** After an hour and three quarters without anybody talking, it writes a private journal and shows as napping. If two hours have passed when someone writes, it wakes in a fresh window and reads the journal first. While it naps it dreams once: a private turn that tidies its pages and leaves something odd in `vault/dreams/`. You can turn both off, or run a command of your own after each nap.
+**Naps.** After an hour and three quarters without anybody talking, it writes a private journal and shows as napping. If two hours have passed when someone writes, it wakes in a fresh window and reads the journal first. While it naps it can save a dream as a Roam document. Anyone with access to the session can read the dream. The journal stays private. You can turn both off. Running a shell command after a nap requires a working folder on the Roam machine.
 
 **In Roam.** You can talk to it in its session. What you say there and what it answers stay there. The settings page shows whether it's connected and has **Stop listening**, **Reconnect** and anything that waits for you.
 
-**With other plugins.** It works with or without [PCC](https://github.com/IgorWarzocha/howaboua-agent-stuff/tree/main/roam/plugins/codex-conversion). With PCC its tools appear in Code Mode and Notebook under the same names. If you also have Comms, turn off its **Notes**, **History** and **Context rollover** for this project, or the agent has two memories. If the project's AGENTS.md files are meant for coding, turn those off there too.
+**In Roam.** Call Disca with [Live Voice](../live-voice/) or mention it on [Feed](../feed/). If you make the same chat a [bot](../bots/), you can also tag Disca in other chats. Replies to Discord stay on Discord.
+
+**With other plugins.** Disca works with or without [PCC](../codex-conversion/). With [Comms](../agent-comms/) installed, Disca skips duplicate instructions about notes and starting a fresh window.
 
 ## Who can do what
 
@@ -79,7 +83,7 @@ The owner is the Discord user ID in the settings, checked by the plugin and not 
 - **It has the tools its session has.** That includes the shell and files if you gave it those. People in the channel can ask it to do things, and it decides. The rules it starts with help but they aren't a lock. Use a small trusted server, a folder with nothing precious in it and Roam's own permissions. A sandboxed machine is better.
 - Its Discord tools refuse to post the token, private paths, hidden files and anything outside its folder.
 - **Each reply is a model turn**, and so are each nap and dream. Start with a small model and low reasoning. It can raise its reasoning for one turn with `think_it_over` on models that allow that.
-- Files people post are kept in `.disca/` for 90 days, together with the record of what was sent. The folder ignores itself in Git.
+- Without a working folder, Roam keeps Discord delivery records and cached attachments in private session storage. If you started with a working folder, keep its `.disca/` directory in place. Disca needs it to resume the queue without repeating deliveries.
 
 ## Move an existing bot
 
@@ -97,6 +101,10 @@ If your bot has a `.env` with names like `DISCORD_BOT_TOKEN`, `OWNER_DISCORD_ID`
 
 ## Something's wrong
 
+**Missing delivery history after an upgrade?** If the bot ever connected, restore its original working folder with its `.disca/` directory. Don’t replace its settings or start with an empty folder.
+
+Only if the old setup **never connected** because the session had no working folder, remove the unused Disca settings Thing and set up Disca again in the same session. Keep the documents, enter the credentials again and check the links to the bot’s Pages.
+
 Open **Settings → Agent tools → Disca** in the agent's session. **Now** says what it's doing.
 
 | You see                              | Do this                                                                                                                                                               |
@@ -112,4 +120,4 @@ Open **Settings → Agent tools → Disca** in the agent's session. **Now** says
 
 After an outage or a restart it reads what it missed and answers once per channel. Reactions from while it was away are lost.
 
-To take it off Discord, turn off **Connect to Discord**. Its files, notes and conversations stay. Removing the plugin leaves its folder as it is, including `.disca/`.
+To take it off Discord, turn off **Connect to Discord**. Its files, notes and conversations stay. Removing the plugin does not delete a working folder’s `.disca/` directory.

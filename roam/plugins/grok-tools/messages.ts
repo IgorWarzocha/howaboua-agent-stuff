@@ -13,8 +13,13 @@ export const messages = grokPlugin.messages({
 		image: "Grok image",
 		read: "Read image",
 		download: "Download original",
+		fit: "Fit",
+		zoomIn: "Zoom in",
+		zoomOut: "Zoom out",
 		sources: "Sources",
 		open: "Open image",
 		failed: "Could not display this image.",
+		shareWarning:
+			"People and agents in this place use the connected Grok subscription and share its quota and hosted search/image usage.",
 	},
 });

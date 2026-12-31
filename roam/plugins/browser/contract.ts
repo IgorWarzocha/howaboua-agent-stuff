@@ -2,7 +2,6 @@ import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 // Public contract of howaboua.browser: settings kind and worker-served `BrowserSession` screencast remote.
 
 import {
-	admin,
 	arr,
 	bool,
 	editor,
@@ -14,6 +13,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	participant,
 	PersonId,
 	Server,
 	Session,
@@ -127,11 +127,20 @@ const SETTINGS_READ = [
 	"profileDirectory",
 ] as const;
 
+export const BrowserSettingsInput = obj({
+	enabled: opt(bool()),
+	allowUser: opt(bool()),
+	cdpUrl: opt(str({ max: 1024 })),
+	launchCommand: opt(str({ max: 1024 })),
+	profileDirectory: opt(str({ max: 256 })),
+});
+export type BrowserSettingsInput = Static<typeof BrowserSettingsInput>;
+
 /** Browser settings kind (`howaboua.browser.settings`). */
 export const BrowserSettingsKind = browserPlugin.thing("settings", {
 	implements: AgentTools,
 	version: 2,
-	make: { atLeast: { people: editor, agents: admin } },
+	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: BROWSER_SETTINGS,
 	methods: {
@@ -160,12 +169,32 @@ export const BrowserSettingsKind = browserPlugin.thing("settings", {
 			atLeast: editor,
 		},
 	},
-	input: obj({}),
+	input: BrowserSettingsInput,
 	seed: { name: "Browser", input: {} },
 });
 
 export type BrowserSettingsId = IdOf<typeof BrowserSettingsKind>;
 export const BrowserSettingsId = str<BrowserSettingsId>();
+
+/** Inbox request raised when an agent asks a person to act in a browser tab. */
+export const BrowserInputRequest = browserPlugin.request("input", {
+	version: 1,
+	input: obj({
+		session: SessionId,
+		machine: MachineId,
+		machineName: str(),
+		tabId: str(),
+		title: str(),
+		url: str(),
+		profile: Profile,
+		note: opt(str({ max: 1000 })),
+	}),
+	answer: obj({}),
+	raisedBy: "agents",
+	workerRaise: true,
+	answeredBy: { atLeast: participant },
+	describe: ({ title, url, machineName }) => title || url || machineName,
+});
 
 /** Only the session worker may ask what a person can do on this machine. */
 export const BrowserAccess = browserPlugin.remote("access", {
@@ -177,7 +206,7 @@ export const BrowserAccess = browserPlugin.remote("access", {
 
 /** Worker-served live CDP browser session with screencast frame stream and input forwarding. */
 export const BrowserSession = browserPlugin.remote("session", {
-	version: 8,
+	version: 9,
 	params: {
 		session: SessionId,
 		machine: MachineId,
@@ -246,6 +275,8 @@ export const BrowserSession = browserPlugin.remote("session", {
 			obj({ tabId: str(), accept: bool(), text: opt(str({ max: 10_000 })) }),
 			nul(),
 		),
+		/** Clears a pending `request_input` badge and manual lock without double-waking via `routing.returned`. */
+		clearInputRequest: method(obj({ tabId: str() }), nul()),
 	},
 	ticks: {
 		read: {
@@ -276,6 +307,7 @@ export const BrowserSession = browserPlugin.remote("session", {
 				"type",
 				"pressKey",
 				"answerDialog",
+				"clearInputRequest",
 			],
 		},
 	},

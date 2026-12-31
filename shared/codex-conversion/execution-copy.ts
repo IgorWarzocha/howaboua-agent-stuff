@@ -1,6 +1,10 @@
 /** Psychoscript cells. Types are syntax only. */
 export const PSYCHOSCRIPT_ENVIRONMENT: string =
-	"exec=one confined TS session; types erased, unchecked; top-level bindings persist and may redeclare; large idle bindings spill to disk; no enum/decorators/imports/Node/fetch/timers";
+	"exec=one confined TS session; types erased, unchecked; top-level bindings persist and may redeclare; large idle bindings spill to disk; no enum/decorators/imports/eval/new Function/Node/fetch/timers";
+
+/** Standing guidance on initiative for models in PCC scope, on both hosts. */
+export const FOLLOW_THROUGH: string =
+	"Act or delegate within scope before reporting plans. Missing evidence → check source, test or ask holder. Blocked → name missing access or decision. Verify findings and existing use. Uncertain change → reversible trial, keep only if validated.";
 
 /** Source rules every exec description repeats, whichever globals the host supplies. */
 export function execSourceDescription(
@@ -26,6 +30,7 @@ export function cellGuidelines({
 		"Reuse verified bindings only",
 		`${short} calls: bind complex strings first; avoid template literals when content has backticks, escapes, or interpolation→line array or non-colliding quotes; check quotes, commas, delimiters`,
 		`${short}→compute, transform, orchestrate tools; batch related calls, branch/loop on results; text()→outcome, blocker or decision`,
+		"Copy exact actions/args from live help, IDs/kinds from returned rows, not labels or docs",
 	];
 }
 

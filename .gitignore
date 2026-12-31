@@ -3,8 +3,9 @@ node_modules
 *.tgz
 .afreet/
 /pulses/
-vault/
+/vault/
 /memory/
+.blood/
 .pi/*
 !.pi/skills/
 !.pi/skills/**

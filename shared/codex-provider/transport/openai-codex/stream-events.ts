@@ -123,6 +123,16 @@ export function isCodexApiError(error: unknown): boolean {
 	return error instanceof CodexApiError;
 }
 
+export function isCodexConnectionLimitError(error: unknown): boolean {
+	return (
+		error instanceof CodexApiError &&
+		(error.code === WEBSOCKET_CONNECTION_LIMIT_REACHED_CODE ||
+			/^(?:Codex error: )?Responses websocket connection limit reached \(60 minutes\)/i.test(
+				error.message,
+			))
+	);
+}
+
 export function codexAudioRejection(
 	error: unknown,
 ): AudioRejection | undefined {
@@ -329,18 +339,12 @@ function codexApiRetryDelayMs(
 
 function streamRetryAfterDeadline(headers: unknown): number | undefined {
 	if (!isRecord(headers)) return undefined;
-	let deadline: number | undefined;
 	for (const [name, value] of Object.entries(headers)) {
 		if (typeof value !== "string" && typeof value !== "number") continue;
-		const key = name.toLowerCase();
-		if (key === "retry-after-ms") {
-			const milliseconds = codexRetryAfterDeadline(undefined, String(value));
-			if (milliseconds !== undefined) return milliseconds;
-		} else if (key === "retry-after") {
-			deadline ??= codexRetryAfterDeadline(String(value));
-		}
+		if (name.toLowerCase() === "retry-after")
+			return codexRetryAfterDeadline(String(value));
 	}
-	return deadline;
+	return undefined;
 }
 
 function streamFailureOptions(
@@ -396,79 +400,6 @@ function extractCodexEventError(
 					? nested["message"]
 					: undefined,
 	};
-}
-
-// Interrupt the pending transport read, not the caller's signal. Otherwise a
-// stalled model looks like a user cancellation or a retryable disconnect.
-export async function* guardToolArgumentProgress(
-	read: (signal: AbortSignal) => AsyncIterable<StreamEventShape>,
-	caller: AbortSignal | undefined,
-	idleTimeoutMs: number | undefined,
-): AsyncIterable<StreamEventShape> {
-	const limit = Math.min(30_000, idleTimeoutMs || Infinity);
-	const stalled = new AbortController();
-	const signal = caller
-		? AbortSignal.any([caller, stalled.signal])
-		: stalled.signal;
-	const pending = new Set<number>();
-	function progressed(event: StreamEventShape): boolean {
-		const index = event["output_index"];
-		const tool =
-			event.item?.type === "function_call" ||
-			event.item?.type === "custom_tool_call";
-		// Some endpoints send the complete item without a preceding added event.
-		if (event.type === "response.output_item.done" && tool) {
-			if (typeof index === "number") pending.delete(index);
-			return true;
-		}
-		if (typeof index !== "number") return false;
-		switch (event.type) {
-			case "response.output_item.added":
-				if (!tool) return false;
-				pending.add(index);
-				return true;
-			case "response.function_call_arguments.delta":
-			case "response.custom_tool_call_input.delta":
-				return (
-					pending.has(index) &&
-					typeof event["delta"] === "string" &&
-					event["delta"].length > 0
-				);
-			default:
-				return false;
-		}
-	}
-
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	try {
-		for await (const event of read(signal)) {
-			if (progressed(event)) {
-				clearTimeout(timer);
-				// item.done finalises the arguments, not the generation. Durable
-				// still cannot execute the proposal until response.completed.
-				timer = setTimeout(() => stalled.abort(), limit);
-			} else if (
-				!pending.size &&
-				event.type === "response.output_item.added" &&
-				(event.item?.type === "reasoning" || event.item?.type === "message")
-			) {
-				clearTimeout(timer);
-			}
-			yield event;
-		}
-	} catch (error) {
-		if (stalled.signal.aborted && !caller?.aborted)
-			throw new CodexProtocolError(
-				(pending.size
-					? "The model stopped sending tool arguments for "
-					: "The model did not finish its tool response for ") +
-					limit / 1000 +
-					" seconds. The incomplete call was not run or replayed.",
-			);
-		throw error;
-	} finally {
-		clearTimeout(timer);
-	}
 }
 
 export async function* mapCodexEvents(

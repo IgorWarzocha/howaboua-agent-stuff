@@ -145,7 +145,7 @@ export class Windows {
 				}
 			: { firstWindowId: id, currentWindowId: id, windowNumber: 0 };
 	}
-	remaining(ctx: ExtensionContext) {
+	private remaining(ctx: ExtensionContext) {
 		const usage = ctx.getContextUsage();
 		const contextWindow = usage?.contextWindow ?? ctx.model?.contextWindow ?? 0;
 		const tokens = usage?.tokens;
@@ -159,7 +159,6 @@ export class Windows {
 				: Math.max(0, contextWindow - Math.max(0, tokens));
 		return {
 			contextWindow,
-			windowId: this.current?.currentWindowId,
 			remainingTokens,
 			remainingPercent:
 				remainingTokens === undefined

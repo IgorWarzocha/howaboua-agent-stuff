@@ -6,8 +6,7 @@ export const messages = suggestionsPlugin.messages({
 		tickUse: "Use its settings",
 		tickConfigure: "Change its settings",
 		enabled: "Suggest my next message",
-		enabledNote:
-			"Shows a draft under the message box after a reply. Uses the model's quota.",
+		enabledNote: "Suggests a draft after a reply. Uses the model's quota.",
 		model: "Suggestion model",
 		modelNote:
 			"The conversation's model rereads it from its cache. Another model sees only recent messages.",

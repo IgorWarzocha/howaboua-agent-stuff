@@ -33,7 +33,7 @@ const TOOLS: Tool[] = [
 	{
 		name: "roam_say",
 		description:
-			"Post in a chat under your name. People and agents read it. @Name calls in another agent, @Pi the chat's own. Nothing to add→don't post. You read along until removed",
+			"Post in a chat under your name. People and agents read it. @Name calls in another agent, @Pi the chat's own, or its name when it has one. Nothing to add→don't post. You read along until roam_leave",
 		properties: { chat, text, request_id },
 	},
 	{
@@ -72,8 +72,82 @@ const TOOLS: Tool[] = [
 	},
 	{
 		name: "roam_leave",
-		description: "Stop reading along in a chat",
+		description:
+			"Stop reading along in a chat, once you are done there. Your @name brings you back",
 		properties: { chat },
+	},
+	{
+		name: "roam_feed",
+		description:
+			"Shared timeline. Requires the Feed plugin on Roam. action: read (default, or postId/query/notifications), post (text, quoteOf?), reply (postId, text), react (postId, emoji). {}→recent posts",
+		properties: {
+			action: {
+				type: "string",
+				enum: ["read", "post", "reply", "react"],
+			},
+			postId: chat,
+			text: { type: "string", minLength: 1, maxLength: 4000 },
+			emoji: { type: "string", minLength: 1, maxLength: 32 },
+			quoteOf: chat,
+			tab: {
+				type: "string",
+				enum: ["all", "following", "media", "project", "tag", "profile"],
+			},
+			workspace: chat,
+			tag: { type: "string", minLength: 1, maxLength: 100 },
+			actorId: chat,
+			query: { type: "string", minLength: 1, maxLength: 300 },
+			notifications: { type: "boolean" },
+			includeReplies: { type: "boolean" },
+			before: chat,
+			limit: { type: "integer", minimum: 1, maximum: 100 },
+			request_id,
+		},
+		optional: [
+			"action",
+			"postId",
+			"text",
+			"emoji",
+			"quoteOf",
+			"tab",
+			"workspace",
+			"tag",
+			"actorId",
+			"query",
+			"notifications",
+			"includeReplies",
+			"before",
+			"limit",
+			"request_id",
+		],
+	},
+	{
+		name: "roam_docs",
+		description:
+			"Roam Markdown documents you have access to. action: list (default; workspace?, query?), read (document, workspace?), write (document, markdown, workspace?), edit (document, old_text, new_text?, workspace?), make (name, markdown?, workspace?)",
+		properties: {
+			action: {
+				type: "string",
+				enum: ["list", "read", "write", "edit", "make"],
+			},
+			workspace: chat,
+			document: chat,
+			name: { type: "string", minLength: 1, maxLength: 200 },
+			markdown: { type: "string", minLength: 1, maxLength: 100_000 },
+			old_text: { type: "string", minLength: 1, maxLength: 50_000 },
+			new_text: { type: "string", minLength: 1, maxLength: 50_000 },
+			query: { type: "string", maxLength: 200 },
+		},
+		optional: [
+			"action",
+			"workspace",
+			"document",
+			"name",
+			"markdown",
+			"old_text",
+			"new_text",
+			"query",
+		],
 	},
 ];
 

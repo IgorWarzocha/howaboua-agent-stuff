@@ -59,11 +59,18 @@ async function registerSkillsInCodeMode(
 		const { adaptToolForCodeMode, registerCodeModeExtensionTools } =
 			await import("@howaboua/pi-codex-conversion/code-mode");
 		return registerCodeModeExtensionTools(pi, () => [
-			adaptToolForCodeMode(tool, {
-				kind: "freeform",
-				discovery: "empty",
-				prepareInput: prepareSkillsCodeModeInput,
-			}),
+			adaptToolForCodeMode(
+				{
+					...tool,
+					description:
+						tool.description + '. Example: tools.skills("read <skill>")',
+				},
+				{
+					kind: "freeform",
+					discovery: "empty",
+					prepareInput: prepareSkillsCodeModeInput,
+				},
+			),
 		]);
 	} catch (error) {
 		if (isMissingCodeModeExtension(error)) return undefined;

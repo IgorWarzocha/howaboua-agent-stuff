@@ -13,6 +13,7 @@ import {
 	ServerRuntime,
 } from "@earendil-works/pi-roam/v1/server";
 import { guestsPlugin } from "../plugin.ts";
+import type { FeedBridgeService } from "../feed.ts";
 import { Reachability } from "./reachability.ts";
 import type { Guest } from "./state.ts";
 import { GuestStore } from "./store.ts";
@@ -26,6 +27,7 @@ export function seats(
 	store: Reference<typeof GuestStore>,
 	reachability: Reference<typeof Reachability>,
 	runtime: () => ServerRuntime,
+	feedBridge?: () => FeedBridgeService | undefined,
 ) {
 	const find = (id: ThingId) =>
 		store.known.value.guests.find(({ guest }) => guest === id);
@@ -41,7 +43,8 @@ export function seats(
 			return host.root(
 				(root) =>
 					host.root(
-						(own) => runTool(tool, args, { guest, store, root, own }),
+						(own) =>
+							runTool(tool, args, { guest, store, root, own, feedBridge }),
 						root,
 						{
 							principal: { kind: "person", person, name },

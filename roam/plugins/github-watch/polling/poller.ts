@@ -2,11 +2,18 @@ import type { RoamContext } from "../plugin.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type Stored, paused, nextCheck } from "./schedule.ts";
-import { poll } from "./updates.ts";
-import { webhookConfigured } from "../webhook/webhook.ts";
+import { type EventHook, type FeedHook, poll } from "./updates.ts";
+import { WebhookState } from "../webhook/webhook.ts";
 
 type Change = (apply: (items: Stored[]) => void) => Promise<void>;
 const concurrency = 8;
+
+export function nextPoll(items: readonly Stored[]) {
+	let at = Infinity;
+	for (const item of items)
+		if (!paused(item)) at = Math.min(at, item.nextCheckAt);
+	return at;
+}
 
 export function due(
 	items: readonly Stored[],
@@ -34,6 +41,8 @@ export async function checkDue(
 	running: Map<string, AbortController>,
 	change: Change,
 	ctx: RoamContext,
+	feed?: FeedHook,
+	events?: EventHook,
 ) {
 	const { id } = w;
 	const active = new AbortController();
@@ -46,8 +55,9 @@ export async function checkDue(
 				item.error = error;
 		});
 	try {
-		const outcome = await poll(w, ctx, job, pause);
+		const outcome = await poll(w, ctx, job, pause, feed, events);
 		if (!outcome) return;
+		const webhook = await ctx.get(WebhookState, {});
 		await change((items) => {
 			const index = items.findIndex((item) => item.id === id);
 			const item = items[index];
@@ -68,7 +78,7 @@ export async function checkDue(
 					item.installation !== w.installation;
 				item.nextCheckAt = raced
 					? Math.max(w.nextCheckAt + 1, item.lastCheckAt)
-					: nextCheck(item, webhookConfigured(), item.lastCheckAt);
+					: nextCheck(item, webhook.configured.value, item.lastCheckAt);
 			}
 		});
 	} catch (error) {
@@ -82,6 +92,7 @@ export async function checkDue(
 // One slow machine must not block a webhook for a different watch.
 export async function dispatch(
 	signal: AbortSignal | undefined,
+	next: () => number,
 	tick: (restart: boolean) => Promise<number>,
 ) {
 	const pending = new Set<Promise<void>>();
@@ -92,7 +103,7 @@ export async function dispatch(
 	try {
 		let restart = true;
 		while (!signal?.aborted) {
-			if (pending.size < concurrency) {
+			if (pending.size < concurrency && (restart || next() <= Date.now())) {
 				const batch = tick(restart)
 					.then(() => {}, failed)
 					.finally(() => pending.delete(batch));

@@ -24,9 +24,19 @@ export default defineFacet((host) => {
 	thingServer(host, SuggestionsKind, {
 		values: [settings],
 		making: async (made, ctx) => {
+			const inherited = await inheritedSettings(
+				SuggestionsKind,
+				made,
+				defaults,
+				ctx,
+			);
 			await settings.start(
 				made.thing,
-				await inheritedSettings(SuggestionsKind, made, defaults, ctx),
+				{
+					enabled: made.input.enabled ?? inherited.enabled,
+					model: inherited.model,
+					instructions: made.input.instructions ?? inherited.instructions,
+				},
 				ctx,
 			);
 		},

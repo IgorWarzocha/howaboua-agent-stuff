@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-codex-audiogen",
   "version": "0.1.0",
-  "description": "Codex Sound audio generation, extension, and voice casting for Pi, Code Mode and Notebook Mode.",
+  "description": "Codex Sound audio generation, extension, and voice casting for Pi.",
   "type": "module",
   "license": "MIT",
   "author": "Igor Warzocha",

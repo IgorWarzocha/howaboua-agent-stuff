@@ -17,7 +17,8 @@ import {
 	mergePersistedContextDetails,
 } from "./subdir/details.js";
 import { resolvePath } from "./subdir/paths.js";
-import { shellDiscovery } from "../shared/shell-commands.ts";
+import { searchResultPaths } from "../shared/search-results.ts";
+import { shellDiscovery, type SearchOutput } from "../shared/shell-commands.ts";
 import {
 	codeModeDiscoveryEvents,
 	type DiscoveryEvent,
@@ -90,12 +91,14 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 				? event.input["command"]
 				: event.input["cmd"];
 		if (typeof command !== "string") return [];
-		const { targets, searchBase } = shellDiscovery(command, eventCwd);
+		const { targets, search } = shellDiscovery(command, eventCwd);
 		const paths = Array.from(targets, (target) =>
 			resolvePath(target, eventCwd),
 		).filter(fs.existsSync);
-		if (searchBase)
-			paths.push(...pathsFromToolText(event.content, searchBase, knownFiles));
+		if (search)
+			paths.push(
+				...pathsFromToolText(event.content, search.base, knownFiles, search),
+			);
 		return paths;
 	}
 
@@ -103,44 +106,23 @@ export function registerSubdirContextAutoload(pi: ExtensionAPI): void {
 		content: Array<{ type: string; text?: string }>,
 		base: string,
 		knownFiles?: Set<string>,
+		search?: SearchOutput,
 	): string[] {
-		const maxLines = 250;
-		const seenRaw = new Set<string>();
-		const seenResolved = new Set<string>();
 		const results: string[] = [];
 		for (const item of content) {
 			if (item.type !== "text" || !item.text) continue;
-			const lines = item.text.split(/\r?\n/, maxLines);
-			for (const rawLine of lines) {
-				const candidate = outputPathCandidate(rawLine.trim());
-				if (!candidate || !looksPathLike(candidate)) continue;
-				if (seenRaw.has(candidate)) continue;
-				seenRaw.add(candidate);
+			for (const candidate of searchResultPaths(item.text, search)) {
 				const resolved = resolvePath(candidate, base);
-				if (seenResolved.has(resolved)) continue;
-				seenResolved.add(resolved);
 				try {
-					if (fs.statSync(resolved).isFile()) {
-						results.push(resolved);
-						knownFiles?.add(resolved);
-					}
+					if (!fs.statSync(resolved).isFile()) continue;
 				} catch {
-					// Ignore non-existent or inaccessible paths.
+					continue; // Matched text, or a file already gone.
 				}
+				results.push(resolved);
+				knownFiles?.add(resolved);
 			}
 		}
 		return results;
-	}
-
-	function outputPathCandidate(line: string): string {
-		// Bare names can come from listings piped through grep, not file content.
-		const start = /^[A-Za-z]:[\\/]/.test(line) ? 2 : 0;
-		const separator = line.indexOf(":", start);
-		return separator > start ? line.slice(0, separator) : "";
-	}
-
-	function looksPathLike(value: string): boolean {
-		return Boolean(value) && !value.includes("\0") && !value.startsWith("<");
 	}
 
 	function agentsForTargets(

@@ -18,6 +18,16 @@ export function normalizeModelOverrideKey(raw: string): string | undefined {
 	return trimmed;
 }
 
+/** Builds a human-readable `"provider/modelId"` override key for a model ref. */
+export function modelOverrideKey(
+	ref: { readonly provider: string; readonly modelId: string } | undefined,
+	getProviderType: (providerId: string) => string | undefined,
+): string | null {
+	if (!ref) return null;
+	const provider = getProviderType(ref.provider) ?? ref.provider;
+	return `${provider}/${ref.modelId}`;
+}
+
 /** Returns whether PCC tools and guidelines are active for `model`. */
 export function isModelInScope(
 	model: ScopedModelDescriptor | undefined,

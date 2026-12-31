@@ -1,7 +1,7 @@
 ---
 name: agents-md
 description: "Use when creating, auditing, or revising an AGENTS.md file."
-last-changed: "2026-09-05"
+last-changed: "2026-12-30"
 ---
 
 1. Use governing guidance already in context; do not reread it. Inspect the target's applicable guidance only where coverage is missing or uncertain. Verify the active harness's loading rules when scope depends on them. Inspect only enough code or configuration to verify proposed guidance.
@@ -15,7 +15,9 @@ last-changed: "2026-09-05"
    - Do not use nested files for task history, implementation summaries, directory tours, or repeated ancestor guidance.
 4. Start the target file with its first useful rule or scope statement. Address the reading agent as you. Do not add a filename heading, purpose preamble, frontmatter, or wrapper unless the target harness requires it.
 5. Match the register to the scope.
-   - Ordinary brownfield roots and nested files use compact, machine-first bullets or unambiguous fragments.
+   - Ordinary brownfield roots and nested files: prefer telegraphic rules. Lead with scope or trigger, then action. Drop recoverable subjects, articles and auxiliaries. Use punctuation to show relationships, not just to split sentences.
+   - Concise: “If the schema changes, regenerate the client. Only maintainers may publish it.” Telegraphic: “Schema change → regenerate client. Publish: maintainers only.” Keep the actor when authority matters. “Regenerate and publish” would grant permission the original never gave.
+   - Read each rule back in full. Same scope, obligation, exceptions and order? Restore words wherever the reader would have to guess. Keep commands and paths literal.
    - Personal and global files, including personal agent repositories, may use first-person prose, humour, metaphor, and distinctive voice when the language carries identity, relationship, taste, autonomy, permission boundaries, or collaboration style.
    - Greenfield guidance may preserve expressive founder language when it controls product decisions that code cannot yet encode.
    - Keep expressive passages specific and decision-bearing. Remove generic inspiration, performed personality, and decorative flourishes that change nothing.

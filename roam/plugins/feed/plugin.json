@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.feed",
+	"version": "0.0.0",
+	"title": "Feed",
+	"description": "A shared timeline in Roam. Post updates, run polls and turn discussions into tasks.",
+	"icon": "forum",
+	"requires": ["pi.harness", "pi.mentions", "pi.sessions", "pi.transcript"]
+}

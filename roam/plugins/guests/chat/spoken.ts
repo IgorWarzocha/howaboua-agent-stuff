@@ -7,19 +7,22 @@ import {
 } from "@earendil-works/pi-roam/v1/harness";
 import type { PersonId, ThingId } from "@earendil-works/pi-roam/v1";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
-import {
-	AssistantEntry,
-	type EntryRecord,
-} from "@earendil-works/pi-roam/v1/worker";
+import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker";
 import {
 	GuestMention,
 	GuestPost,
 	type Line,
 	type Posted,
 } from "../contract.ts";
-import { AGENT } from "../tool-copy.ts";
+import {
+	AGENT,
+	type ContentPart,
+	finalAnswer,
+	isAside,
+	textOf,
+} from "../shared/roam-chat-participation/text.ts";
+import type { ChatAgent } from "../shared/roam-resident/resident.ts";
 
-type Part = { readonly type: string; readonly text?: string };
 type Mention = { readonly type: string; readonly subject: unknown };
 
 export type Spoken = Line & {
@@ -30,36 +33,15 @@ export type Spoken = Line & {
 	agent: boolean;
 };
 
-function textOf(content: unknown) {
-	if (typeof content === "string") return content.trim();
-	if (!Array.isArray(content)) return "";
-	return (content as readonly Part[])
-		.flatMap((part) =>
-			part.type === "text"
-				? [part.text ?? ""]
-				: part.type === "image"
-					? ["[image]"]
-					: [],
-		)
-		.join("\n")
-		.trim();
-}
-
 const tagged = (mentions: readonly Mention[]) =>
 	mentions.flatMap(({ type, subject }) =>
 		type === GuestMention.name ? [(subject as { guest: ThingId }).guest] : [],
 	);
 
-/** The answer that ended a turn. */
-function finalAnswer(entry: EntryRecord) {
-	if (!AssistantEntry.is(entry)) return;
-	const message = entry.model?.[0];
-	if (message?.role !== "assistant" || message.stopReason === "toolUse") return;
-	if (message.stopReason !== "stop" && message.stopReason !== "length") return;
-	return textOf(message.content);
-}
-
-function spokenBy(entry: EntryRecord): Spoken | undefined {
+function spokenBy(
+	entry: EntryRecord,
+	own: ChatAgent | undefined,
+): Spoken | undefined {
 	const at = { entry: entry.id as number };
 	if (ChatEntry.is(entry)) {
 		const { author, said, mentions } = entry.data;
@@ -76,7 +58,7 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 	if (answer)
 		return {
 			...at,
-			who: AGENT,
+			who: own?.name || AGENT,
 			text: answer,
 			own: true,
 			tagged: [],
@@ -93,7 +75,7 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 	const text = post
 		? post.text
 		: Array.isArray(content)
-			? textOf(saidParts(content as readonly Part[], entry))
+			? textOf(saidParts(content as readonly ContentPart[], entry))
 			: "";
 	if (!text) return;
 	return {
@@ -108,9 +90,29 @@ function spokenBy(entry: EntryRecord): Spoken | undefined {
 	};
 }
 
-/** Oldest first. */
-export const spoken = (entries: readonly EntryRecord[]) =>
-	entries.flatMap((entry) => spokenBy(entry) ?? []);
+/**
+ * Oldest first. What the agent answers to somewhere else is not said here and left out: `elsewhere` says whether the
+ * entries start in the middle of that.
+ */
+export function spoken(
+	entries: readonly EntryRecord[],
+	agent: ChatAgent | undefined,
+	elsewhere = false,
+) {
+	const lines: Spoken[] = [];
+	for (const entry of entries) {
+		if (agent?.outside?.(entry)) {
+			elsewhere = true;
+			continue;
+		}
+		const line = spokenBy(entry, agent);
+		if (!line) continue;
+		// Chat-only messages appear during a turn without changing who gets its answer.
+		if (!line.own && !ChatEntry.is(entry) && !isAside(entry)) elsewhere = false;
+		if (!line.own || !elsewhere) lines.push(line);
+	}
+	return { lines, elsewhere };
+}
 
 export const lineOf = ({
 	entry,

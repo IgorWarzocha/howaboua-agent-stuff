@@ -1,14 +1,19 @@
-import type {
-	ExtensionAPI,
-	ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { BoardAwareness } from "../awareness.js";
 import { binding } from "../identity.js";
 import type { BoardEnvelope } from "../protocol.js";
 
+export function unreadBoardUpdates(posts: readonly { thread_id: string }[]) {
+	const threads = new Set(posts.map((post) => post.thread_id));
+	return threads.size
+		? `\n\nUnread Board updates. Read task-relevant threads: ${[...threads]
+				.map((thread) => JSON.stringify({ action: "read", thread }))
+				.join("; ")}`
+		: "";
+}
+
 /** Validates unread responses against the still-selected membership before acceptance. */
 export class BoardCatchup {
-	private readonly pi: ExtensionAPI;
 	private readonly awareness: BoardAwareness;
 	private readonly request: (
 		ctx: ExtensionContext,
@@ -19,7 +24,6 @@ export class BoardCatchup {
 		error?: unknown,
 	) => void;
 	constructor(
-		pi: ExtensionAPI,
 		awareness: BoardAwareness,
 		request: (
 			ctx: ExtensionContext,
@@ -27,7 +31,6 @@ export class BoardCatchup {
 		) => Promise<unknown>,
 		availability: (ctx: ExtensionContext, error?: unknown) => void,
 	) {
-		this.pi = pi;
 		this.awareness = awareness;
 		this.request = request;
 		this.availability = availability;
@@ -62,23 +65,8 @@ export class BoardCatchup {
 			)
 				return empty;
 			this.availability(ctx);
-			const nested = this.pi
-				.getActiveTools()
-				.some((tool) => ["exec", "code", "notebook"].includes(tool));
 			return {
-				content: result.length
-					? `\n\nUnread board updates→read task-relevant threads: ${[
-							...new Set(result.map((post) => post.thread_id)),
-						]
-							.map((thread) => {
-								const args = JSON.stringify({
-									action: "read",
-									thread,
-								});
-								return nested ? `tools.board(${args})` : `board ${args}`;
-							})
-							.join("; ")}`
-					: "",
+				content: unreadBoardUpdates(result),
 				accepted: () =>
 					this.awareness.markSeen(
 						ctx,

@@ -1,5 +1,5 @@
 // Draws one card in its sealed page. Built into shared/card-renderer.txt with everything it needs.
-import { library, ThemeProvider } from "@openuidev/intelligent-ui-library";
+import { ThemeProvider } from "@openuidev/intelligent-ui-library";
 import { type ActionEvent, Renderer } from "@openuidev/react-lang";
 import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -10,6 +10,7 @@ import type {
 	ToFrame,
 } from "../frame-messages.ts";
 import { answerText } from "./answer.ts";
+import { cardLibrary, loadImages } from "./images.tsx";
 import { parseCard } from "./parser.ts";
 import { openUiTheme } from "./theme.ts";
 
@@ -47,7 +48,7 @@ function Card({ card, state }: { card: string; state: CardState }) {
 	return (
 		<Renderer
 			initialState={state}
-			library={library}
+			library={cardLibrary}
 			onAction={act}
 			onStateUpdate={(next) => {
 				now.current = next;
@@ -125,9 +126,11 @@ addEventListener("message", function show({ data, source }) {
 	const message = data as ToFrame;
 	if (source !== parent || message.kind !== "show") return;
 	removeEventListener("message", show);
+	const { images, ...shown } = message;
+	if (images?.length) loadImages(images);
 	new ResizeObserver(reportSize).observe(place);
 	new MutationObserver(reportSize).observe(document.body, { childList: true });
-	createRoot(place).render(<Page shown={message} />);
+	createRoot(place).render(<Page shown={shown} />);
 });
 // The sealed page can't open windows. Roam's page can, after a click.
 addEventListener("click", (event) => {

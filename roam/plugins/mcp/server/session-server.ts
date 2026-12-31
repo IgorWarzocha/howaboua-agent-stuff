@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import {
 	allow,
+	constant,
 	deny,
 	forbidden,
 	idOf,
@@ -222,6 +223,9 @@ export function serveSessionFiles(host: RoamFacetHost): void {
 		}),
 		{
 			admit: ({ session }, principal, self) => {
+				if (principal.kind === "worker") {
+					return principal.session === session ? OWN_WORKER : NO_ACCESS_WATCH;
+				}
 				const { answer } = self.get(SessionAccess, {
 					session,
 					callerKey: callerKey(principal),
@@ -295,3 +299,5 @@ export function serveSessionFiles(host: RoamFacetHost): void {
 }
 
 const NO_ACCESS = deny("mcp: no access to this session");
+const NO_ACCESS_WATCH = constant(NO_ACCESS);
+const OWN_WORKER = constant(allow({}));

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "howaboua.profile",
+	"version": "0.0.0",
+	"title": "Profile",
+	"description": "See your Roam activity, model usage and conversation habits.",
+	"icon": "person",
+	"requires": ["pi.coding", "pi.home", "pi.harness", "pi.sessions", "pi.runner"]
+}

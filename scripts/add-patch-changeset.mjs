@@ -16,12 +16,13 @@ if (defer) args.shift();
 const kinds = {
 	"--breaking": "BREAKING",
 	"--feature": "FEATURES",
+	"--change": "CHANGES",
 	"--fix": "FIXES",
 };
 const label = kinds[args[0]];
 if (!label) {
 	console.error(
-		'Usage: bun changeset -- [--pending] --breaking|--feature|--fix "What changes for the person using it."\n--breaking: a setting, shortcut, command or habit of theirs stops working or changes by itself.',
+		'Usage: bun changeset -- [--pending] --breaking|--feature|--change|--fix "What changes for the person using it."\n--breaking: a supported workflow breaks, data or access is lost, or migration is required.',
 	);
 	process.exit(1);
 }

@@ -162,9 +162,8 @@ export function buildSSEHeaders(
 		token,
 		userAgent,
 		routingRequest,
-		CODEX_RESPONSE_EXCLUSIONS,
+		{ ...CODEX_RESPONSE_EXCLUSIONS, "OpenAI-Beta": "responses=experimental" },
 	);
-	headers.set("OpenAI-Beta", "responses=experimental");
 	headers.set("accept", "text/event-stream");
 	headers.set("content-type", "application/json");
 	if (responsesLite) headers.set(RESPONSES_LITE_HEADER, "true");
@@ -195,14 +194,16 @@ export function buildWebSocketHeaders(
 		token,
 		userAgent,
 		routingRequest,
-		CODEX_RESPONSE_EXCLUSIONS,
+		{
+			...CODEX_RESPONSE_EXCLUSIONS,
+			"x-responsesapi-include-timing-metrics": "true",
+		},
 	);
 	headers.delete("accept");
 	headers.delete("content-type");
 	headers.delete("OpenAI-Beta");
 	headers.delete("openai-beta");
 	headers.set("OpenAI-Beta", OPENAI_BETA_RESPONSES_WEBSOCKETS);
-	headers.set("x-responsesapi-include-timing-metrics", "true");
 	headers.set("x-client-request-id", requestId);
 	headers.set("session-id", headers.get("session-id") ?? requestId);
 	headers.set("thread-id", requestId);

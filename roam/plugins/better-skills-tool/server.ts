@@ -4,6 +4,9 @@ import { bool, defineFacet, obj, str } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { DEFAULT_SKILLS_CONFIG, SkillsSettingsKind } from "./contract.ts";
 import { skillsPlugin } from "./plugin.ts";
+import { serveDiskSkills } from "./disk/server.ts";
+import { serveBundledSkill } from "./skills/bundled.ts";
+import { serveSkills } from "./skills/server.ts";
 import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
 
 const SkillsConfigSchema = obj({
@@ -12,14 +15,21 @@ const SkillsConfigSchema = obj({
 	sessionRoot: str(),
 	includeProjectSkills: bool(),
 	excludeUserAgentsSkills: bool(),
+	legacyDiscovery: bool(),
 });
 
 const SettingsValue = skillsPlugin.thingValue(SkillsSettingsKind, "config", {
-	version: 2,
+	version: 3,
 	migrate(old, from) {
-		if (from !== 1 || !old || typeof old !== "object" || Array.isArray(old))
+		if (
+			(from !== 1 && from !== 2) ||
+			!old ||
+			typeof old !== "object" ||
+			Array.isArray(old)
+		)
 			throw new Error("Invalid settings migration");
 		return {
+			legacyDiscovery: true,
 			enabled: old["enabled"] !== false,
 			globalRoot:
 				typeof old["globalRoot"] === "string" ? old["globalRoot"] : "",
@@ -30,7 +40,12 @@ const SettingsValue = skillsPlugin.thingValue(SkillsSettingsKind, "config", {
 		};
 	},
 	schema: SkillsConfigSchema,
-	empty: { ...DEFAULT_SKILLS_CONFIG },
+	// An old untouched thing may have no persisted diff. Only making or reset opts into new roots.
+	empty: {
+		...DEFAULT_SKILLS_CONFIG,
+		legacyDiscovery: true,
+		excludeUserAgentsSkills: true,
+	},
 });
 
 function cleanPath(value: string): string {
@@ -41,6 +56,9 @@ function cleanPath(value: string): string {
 }
 
 export default defineFacet((host, _self) => {
+	serveSkills(host);
+	serveBundledSkill(host);
+	serveDiskSkills(host);
 	thingServer(host, SkillsSettingsKind, {
 		values: [SettingsValue],
 		making: async (made, ctx) => {
@@ -58,7 +76,8 @@ export default defineFacet((host, _self) => {
 		implement: ({ thing, self }) => {
 			const settings = SettingsValue.at(self, thing);
 			return {
-				enabled: () => self.derive([settings.value], ([s]) => s.enabled),
+				// There was a switch once. Turning the plugin off, or disabling it at a place, does the same.
+				enabled: () => self.derive([settings.value], () => true),
 				globalRoot: () => self.derive([settings.value], ([s]) => s.globalRoot),
 				sessionRoot: () =>
 					self.derive([settings.value], ([s]) => s.sessionRoot),
@@ -66,6 +85,15 @@ export default defineFacet((host, _self) => {
 					self.derive([settings.value], ([s]) => s.includeProjectSkills),
 				excludeUserAgentsSkills: () =>
 					self.derive([settings.value], ([s]) => s.excludeUserAgentsSkills),
+				legacyDiscovery: () =>
+					self.derive([settings.value], ([s]) => s.legacyDiscovery),
+				resetSources: async (_, ctx) => {
+					await settings.update(
+						({ enabled }) => ({ ...DEFAULT_SKILLS_CONFIG, enabled }),
+						ctx,
+					);
+					return null;
+				},
 				setEnabled: async ({ enabled }, ctx) => {
 					await settings.update((draft) => {
 						draft.enabled = enabled;

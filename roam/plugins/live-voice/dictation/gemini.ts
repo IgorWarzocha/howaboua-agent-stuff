@@ -1,5 +1,4 @@
-import type { Recording } from "../dictation.ts";
-import type { VoiceContext } from "../provider.ts";
+import type { Recording, DictationContext } from "../dictation.ts";
 import {
 	GEMINI_TRANSCRIBE_MODEL,
 	geminiInputTranscription,
@@ -7,7 +6,7 @@ import {
 import { GeminiDictation } from "../shared/gemini/dictation.ts";
 
 export function connect(
-	ctx: VoiceContext,
+	ctx: DictationContext,
 	onError: (error: Error) => void,
 ): Recording {
 	const dictation = new GeminiDictation({

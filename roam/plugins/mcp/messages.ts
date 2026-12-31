@@ -77,6 +77,12 @@ export const messages = mcpPlugin.messages({
 		signInAsks: (server: string) => `Sign in to ${server}`,
 		signInNotYours: "You can't sign in to this server from here.",
 		signedInAlready: "Signed in and connected.",
+		valuesRequestTitle: "Provide credentials",
+		valuesRequestAsks: (server: string) => `Save credentials for ${server}`,
+		valuesNotYours: "You can't change this server's credentials from here.",
+		valuesRequested: (names: string) => `Requested: ${names}`,
+		shareWarning:
+			"Access here can use signed-in MCP accounts or stored API credentials configured on MCP servers.",
 		done: "Done",
 		keptField: (file: string) => `Its address is set in ${file}.`,
 		signInBrowser: "Sign in in the browser",

@@ -1,4 +1,8 @@
-- Wrap only the native `skills` prompt section. Preserve Roam’s mention search and expansion. Fall back to the native section without a usable progressive tool.
+- Wrap only the native `skills` prompt section. Preserve Roam’s mention search and expansion, and the lists bots and Disca keep of their own skills. Fall back to the native section without a usable progressive tool.
 - Discovery, reads and new-skill notices use the conversation’s execution environment. Never resolve paths against the worker host. Keep references inside the canonical skill directory.
 - Match TUI skill visibility with full YAML parsing. Quoted keys count. Only boolean `true` hides a skill, not the string `"true"`. Roam’s native prompt parser reads a subset.
 - Record the first catalog silently. Announce additions chronologically, never by putting changing skill names into the standing prompt.
+- `SkillKind` registers no views. With one, every skill gets a row in the sidebar.
+- `skills/bundled.ts` places a skill once and records it. Without the record, a keyed thing somebody deleted comes back.
+- Bots and Disca work without this plugin: “Skill: …” pages stay readable and are never converted.
+- Tool names in `thingTools` are kebab-case. Roam drops others with only a line in its log.

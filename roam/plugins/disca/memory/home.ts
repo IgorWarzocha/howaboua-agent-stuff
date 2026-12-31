@@ -22,6 +22,20 @@ export const ThreadMind = defineDoc<{
 	initial: () => ({}),
 });
 
+/** Only a dream fork itself, never a child forked from one. */
+export const DreamMind = defineDoc<{
+	dream?: boolean;
+	page?: { main: ConversationId; spell: string; saved?: string };
+}>({
+	kind: "howaboua.disca.dream-mind",
+	version: 1,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	checkpointWhen: () => true,
+	initial: () => ({}),
+});
+
 /** Every thread that thinks for itself, oldest first. */
 export const ThreadMinds = defineDoc<{
 	items: {

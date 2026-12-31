@@ -28,21 +28,21 @@ Pull requests get no CI. Contributors run the push hook, and some will have skip
 
 ## Quirks to expect
 
-| You see | Do |
-| --- | --- |
-| Base is `main` | `gh pr edit N --base dev` |
-| Only one of the two hosts changed | Compare with its twin. Same bug there: fix it in `shared/`, or do the other side yourself |
-| Edits in a `shared/` copy | Git ignores those, so the change is missing. Point to the source in `shared/` or `pi/shared/` |
-| No changeset, or a commit message in one | Write it yourself with `pi-stuff-changesets`. Not worth a round trip |
-| BREAKING missing | Contributors rarely see it. Check defaults and settings against `origin/main` |
-| Changeset for a bundle | Remove it. CI writes those |
-| Binaries in the diff | Never merge them. Keep the source change and take the binaries out. They are rebuilt on `dev` |
-| Major bump | Igor decides |
-| A model provider kind changed in Roam | Needs `Kind.evolve()`. See `roam/plugins/AGENTS.md` |
-| Only formatting failed | Fix it yourself |
-| Lockfile conflicts | Take `dev`'s and run `bun install` |
-| An agent wrote it and nobody ran it | Ask what they saw when they ran it |
-| The hook was skipped | Start the check on GitHub, or run `bun run check:push` once you have read the diff |
+| You see                                  | Do                                                                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Base is `main`                           | `gh pr edit N --base dev`                                                                                          |
+| Only one of the two hosts changed        | Compare with its twin. Same bug there: fix it in `shared/`, or do the other side yourself                          |
+| Edits in a `shared/` copy                | Git ignores those, so the change is missing. Point to the source in `shared/` or `pi/shared/`                      |
+| No changeset, or a commit message in one | Write it yourself with `pi-stuff-changesets`. Not worth a round trip                                               |
+| Mislabelled changes                      | Compare with `origin/main`. Defaults normally go under CHANGES. Check for broken workflows and required migrations |
+| Changeset for a bundle                   | Remove it. CI writes those                                                                                         |
+| Binaries in the diff                     | Never merge them. Keep the source change and take the binaries out. They are rebuilt on `dev`                      |
+| Major bump                               | Igor decides                                                                                                       |
+| A model provider kind changed in Roam    | Needs `Kind.evolve()`. See `roam/plugins/AGENTS.md`                                                                |
+| Only formatting failed                   | Fix it yourself                                                                                                    |
+| Lockfile conflicts                       | Take `dev`'s and run `bun install`                                                                                 |
+| An agent wrote it and nobody ran it      | Ask what they saw when they ran it                                                                                 |
+| The hook was skipped                     | Start the check on GitHub, or run `bun run check:push` once you have read the diff                                 |
 
 ## Review and land
 

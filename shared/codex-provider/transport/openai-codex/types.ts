@@ -263,6 +263,12 @@ export type CodexReasoningEffort =
 	| "xhigh"
 	| "max";
 export type OpenAICodexStreamOptions = CodexProviderStreamOptions & {
+	/** Called at send time, after socket acquisition. Never mutate the continuation baseline. */
+	websocketMetadata?: (
+		body: ResponsesBody,
+		prewarm: boolean,
+	) => Record<string, string>;
+	catalogHints?: import("../../daybreak.ts").CatalogHints;
 	audioRecovery?: AudioRecovery | undefined;
 	reasoningEffort?: CodexReasoningEffort | undefined;
 	responsesLite?: boolean | undefined;
@@ -271,6 +277,8 @@ export type OpenAICodexStreamOptions = CodexProviderStreamOptions & {
 	websocketConnectTimeoutMs?: number | undefined;
 	env?: ProviderEnv | undefined;
 	canonicalCompaction?: boolean | undefined;
+	/** Host-confirmed manual or blocking V2 request, never serialized. */
+	requiredCompaction?: boolean | undefined;
 	/** Host-only operation context. Never serialized into a provider request. */
 	remoteDeliveryContext?: ExtensionContext | undefined;
 	compactionDiagnostics?: CodexCompactionDiagnostic | undefined;

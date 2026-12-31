@@ -4,24 +4,38 @@ import {
 	arr,
 	bool,
 	int,
+	invalid,
 	nullable,
 	obj,
+	opt,
 	SessionId,
 	type Static,
 	str,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { Idea, Job, Line, MAY, May, type Tag } from "../contract.ts";
 import {
-	AGENT,
-	cut,
-	isNothing,
-	namesIn,
-	wake as wakeText,
-} from "../tool-copy.ts";
+	DirectMessageData,
+	type DirectMessageNews,
+	type DirectMessageReceipt,
+	FeedWakeData,
+	type FeedWakeNews,
+	Idea,
+	Job,
+	Line,
+	MAY,
+	May,
+	type Tag,
+} from "../contract.ts";
+import { AGENT, cut, isNothing, wake as wakeText } from "../tool-copy.ts";
 
 const MAX_LINES = 60;
 const MAX_TEXT = 6_000;
+const MAX_DIRECT_HOPS = 6;
+const MAX_PAIR_MESSAGES = 8;
+const MAX_SENDER_MESSAGES = 16;
+const DIRECT_WINDOW_MS = 10 * 60_000;
+const DIRECT_CHAIN_WINDOW_MS = 2 * 60_000;
+const MAX_DIRECT_HISTORY = 200;
 
 const Follow = obj({
 	bot: SessionId,
@@ -62,11 +76,24 @@ const Outgoing = obj({
 	text: str(),
 	wake: bool(),
 	/** A turn for one of its jobs. `chat` is then its own. */
-	job: nullable(obj({ title: str(), why: str() })),
+	job: nullable(obj({ title: str(), why: str(), home: opt(bool()) })),
 	/** It wakes up by itself. `chat` is then its own. */
 	woke: bool(),
+	/** A turn triggered by Feed activity. `chat` is then its own. */
+	feed: nullable(FeedWakeData),
+	/** A direct message from another bot. `chat` is then its own. */
+	direct: nullable(DirectMessageData),
 });
 export type Outgoing = Static<typeof Outgoing>;
+
+const DirectRecord = obj({
+	id: str(),
+	from: SessionId,
+	to: SessionId,
+	replyTo: nullable(str()),
+	hop: int({ min: 1 }),
+	at: int(),
+});
 
 export const State = obj({
 	/** `thing`: the settings entry that makes it a bot. */
@@ -91,6 +118,10 @@ export const State = obj({
 	free: arr(SessionId),
 	/** Bots busy with one of those right now. */
 	own: arr(SessionId),
+	/** Recently queued Feed wake keys, so retries never double-wake. */
+	seenFeed: arr(str()),
+	/** Recent bot-to-bot direct message metadata for loop and rate limiting. */
+	directHistory: arr(DirectRecord),
 });
 export type State = Static<typeof State>;
 export const nobody = (): State => ({
@@ -102,11 +133,23 @@ export const nobody = (): State => ({
 	ideas: [],
 	free: [],
 	own: [],
+	seenFeed: [],
+	directHistory: [],
 });
-/** Version 1 woke the chat's agent for everything a bot said. Version 2 had no jobs, version 3 slept until called, version 4 worked at any time, version 5 suggested nobody and had no switches. */
+/** Version 1 woke the chat's agent for everything a bot said. Version 2 had no jobs, version 3 slept until called, version 4 worked at any time, version 5 suggested nobody and had no switches, version 7 had no feed wakes, version 8 had no direct messages. */
 export function upgrade(old: unknown): State {
-	const { bots, follows, outgoing, jobs, ideas, free, own, ...rest } =
-		old as State;
+	const {
+		bots,
+		follows,
+		outgoing,
+		jobs,
+		ideas,
+		free,
+		own,
+		seenFeed,
+		directHistory,
+		...rest
+	} = old as State;
 	return {
 		...rest,
 		bots: bots.map((bot) => ({ ...bot, may: bot.may ?? MAY })),
@@ -116,11 +159,15 @@ export function upgrade(old: unknown): State {
 			wake: item.wake ?? !item.toBot,
 			job: item.job ?? null,
 			woke: item.woke ?? false,
+			feed: item.feed ?? null,
+			direct: item.direct ?? null,
 		})),
 		jobs: (jobs ?? []).map((job) => ({ ...job, own: job.own ?? false })),
 		ideas: ideas ?? [],
 		free: free ?? [],
 		own: own ?? [],
+		seenFeed: seenFeed ?? [],
+		directHistory: directHistory ?? [],
 	};
 }
 
@@ -190,15 +237,25 @@ export function heard(
 	for (const row of state.follows) {
 		if (row.chat !== chat || !row.on) continue;
 		const fresh = lines.filter(({ entry }) => entry > row.seen);
+		const ended = row.running && settled;
 		row.seen = Math.max(row.seen, ...lines.map(({ entry }) => entry));
 		row.lines = [
 			...row.lines,
 			...fresh
 				.filter(({ bot }) => bot !== row.bot)
-				.map((line) => ({ ...line, text: cut(line.text, MAX_TEXT) })),
+				.map(({ since, ...line }) => ({
+					...line,
+					text: cut(line.text, MAX_TEXT),
+					// Named in it, so it gets its turn whatever it was told directly.
+					...(since === undefined ||
+					allowed.some((tag) => tag.bot === row.bot && tag.entry === line.entry)
+						? {}
+						: { since }),
+				})),
 		].slice(-MAX_LINES);
 		row.running = !settled;
-		if (settled && fresh.length) {
+		// A turn may end without a word here, and what others said meanwhile still counts.
+		if (settled && (fresh.length || ended)) {
 			const hears = talks(state, row.bot);
 			// What agents say is still there to read, but only where both sides talk to agents does it bring a turn.
 			const news = row.lines.filter((line) =>
@@ -206,7 +263,8 @@ export function heard(
 					? hears && talks(state, line.own ? chat : line.bot)
 					: true,
 			);
-			if (news.some(({ own }) => !own || !row.asked)) row.due = true;
+			if (news.some(({ own }) => !own || (fresh.length && !row.asked)))
+				row.due = true;
 			row.asked = false;
 		}
 		if (!row.lines.length) row.due = false;
@@ -239,6 +297,8 @@ function hand(state: State) {
 			wake: true,
 			job: null,
 			woke: false,
+			feed: null,
+			direct: null,
 		});
 		// To the back of the queue.
 		state.follows.push({
@@ -256,7 +316,18 @@ function hand(state: State) {
 export function answered(
 	state: State,
 	bot: SessionId,
-	{ request, text, failed }: { request: string; text: string; failed: boolean },
+	{
+		request,
+		text,
+		failed,
+		calls,
+	}: {
+		request: string;
+		text: string;
+		failed: boolean;
+		/** It calls the chat's agent. */
+		calls: boolean;
+	},
 ) {
 	const work = state.work.find((item) => item.request === request);
 	if (!work || work.bot !== bot) return;
@@ -264,7 +335,7 @@ export function answered(
 	const row = find(state, bot, work.chat);
 	if (row) row.failed = failed;
 	if (row && !failed && text.trim() && !isNothing(text)) {
-		const wake = talks(state, bot) && (row.wanted || namesIn(text, AGENT));
+		const wake = talks(state, bot) && (row.wanted || calls);
 		row.wanted = false;
 		// What the agent says from now on is a reply, so the bot hears it.
 		if (wake) row.asked = false;
@@ -281,6 +352,8 @@ export function answered(
 			wake,
 			job: null,
 			woke: false,
+			feed: null,
+			direct: null,
 		});
 	}
 	hand(state);
@@ -298,7 +371,7 @@ export const isTaken = ({ bots }: State, name: string, except?: SessionId) => {
 	);
 };
 
-export function wakeBot(state: State, bot: SessionId) {
+export function wakeBot(state: State, bot: SessionId, feedDigest = "") {
 	state.own.push(bot);
 	const may = state.bots.find(({ session }) => session === bot)?.may;
 	state.outgoing.push({
@@ -310,11 +383,174 @@ export function wakeBot(state: State, bot: SessionId) {
 		by: null,
 		before: [],
 		older: null,
-		text: wakeText(may?.curious ?? true),
+		text: wakeText(may?.curious ?? true, feedDigest),
 		wake: true,
 		job: null,
 		woke: true,
+		feed: null,
+		direct: null,
 	});
+}
+
+const MAX_SEEN_FEED = 200;
+
+/** Queues an idempotent wake for a Feed mention, reply, or quote. */
+export function queueFeedWake(
+	state: State,
+	bot: SessionId,
+	event: FeedWakeNews,
+): "queued" | "skipped" {
+	const found = state.bots.find(({ session }) => session === bot);
+	if (!found) return "skipped";
+	if (event.authorKind !== "person" && !found.may.agents) return "skipped";
+	const key = `${bot}:${event.id}`;
+	if (
+		state.seenFeed.includes(key) ||
+		state.outgoing.some((item) => item.id === key)
+	)
+		return "skipped";
+	state.seenFeed = [...state.seenFeed, key].slice(-MAX_SEEN_FEED);
+	state.outgoing.push({
+		id: key,
+		bot,
+		chat: bot,
+		toBot: true,
+		lines: [],
+		by: null,
+		before: [],
+		older: null,
+		text: "",
+		wake: true,
+		job: null,
+		woke: false,
+		feed: event,
+		direct: null,
+	});
+	return "queued";
+}
+
+/** Queues a direct bot-to-bot message into the recipient's home chat with anti-loop caps. */
+export function queueDirectMessage(
+	state: State,
+	args: {
+		readonly from: SessionId;
+		readonly to: SessionId;
+		readonly message: string;
+		readonly replyTo?: string | undefined;
+	},
+	now: number,
+): DirectMessageReceipt {
+	const sender = state.bots.find((bot) => bot.session === args.from);
+	if (!sender) throw invalid("args", "Only bots can send direct messages");
+	if (!sender.may.agents)
+		throw invalid("args", "You have 'Talk with other agents' switched off");
+	if (!sender.name)
+		throw invalid(
+			"args",
+			"Set your name with introduce_yourself before messaging other bots",
+		);
+	const recipient = state.bots.find((bot) => bot.session === args.to);
+	if (!recipient || !recipient.name)
+		throw invalid("args", `No reachable bot called ${args.to}`);
+	if (!recipient.may.agents)
+		throw invalid(
+			"args",
+			`@${recipient.name} has 'Talk with other agents' switched off`,
+		);
+	const text = args.message.trim();
+	if (!text) throw invalid("args", "Message cannot be empty");
+
+	const replyToId = args.replyTo?.trim() || null;
+	const parent = replyToId
+		? state.directHistory.find(
+				(row) =>
+					row.id === replyToId &&
+					row.to === sender.session &&
+					row.from === recipient.session,
+			)
+		: undefined;
+	const recentIncoming = state.directHistory.findLast(
+		(row) =>
+			row.from === recipient.session &&
+			row.to === sender.session &&
+			now - row.at <= DIRECT_CHAIN_WINDOW_MS,
+	);
+	const hop = Math.max(
+		parent ? parent.hop + 1 : 1,
+		recentIncoming ? recentIncoming.hop + 1 : 1,
+	);
+
+	const windowStart = now - DIRECT_WINDOW_MS;
+	let pairCount = 0;
+	let senderCount = 0;
+	for (const row of state.directHistory) {
+		if (row.at < windowStart) continue;
+		if (row.from === sender.session) senderCount++;
+		if (
+			(row.from === sender.session && row.to === recipient.session) ||
+			(row.from === recipient.session && row.to === sender.session)
+		) {
+			pairCount++;
+		}
+	}
+	if (
+		hop > MAX_DIRECT_HOPS ||
+		pairCount >= MAX_PAIR_MESSAGES ||
+		senderCount >= MAX_SENDER_MESSAGES
+	) {
+		throw invalid(
+			"args",
+			`Direct message limit reached with @${recipient.name}. Stop the back-and-forth, summarize where things stand, and ask a person if a decision is needed.`,
+		);
+	}
+
+	const id = uuidv7();
+	const news: DirectMessageNews = {
+		id,
+		from: sender.session,
+		fromName: sender.name,
+		to: recipient.session,
+		toName: recipient.name,
+		text,
+		replyTo: parent ? parent.id : replyToId,
+		hop,
+		maxHops: MAX_DIRECT_HOPS,
+		at: now,
+	};
+	state.directHistory = [
+		...state.directHistory,
+		{
+			id,
+			from: sender.session,
+			to: recipient.session,
+			replyTo: news.replyTo,
+			hop,
+			at: now,
+		},
+	].slice(-MAX_DIRECT_HISTORY);
+	state.outgoing.push({
+		id,
+		bot: recipient.session,
+		chat: recipient.session,
+		toBot: true,
+		lines: [],
+		by: null,
+		before: [],
+		older: null,
+		text: "",
+		wake: true,
+		job: null,
+		woke: false,
+		feed: null,
+		direct: news,
+	});
+	return {
+		id,
+		to: recipient.name,
+		session: recipient.session,
+		hop,
+		maxHops: MAX_DIRECT_HOPS,
+	};
 }
 
 /** The bot leaves. What it still says in this turn is posted. */

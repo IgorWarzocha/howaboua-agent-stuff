@@ -36,7 +36,7 @@ export interface ProviderConfig {
 	};
 	openai: {
 		fast: FastModeConfig;
-		daybreak: boolean;
+		daybreak: boolean | null;
 		intelligentPrewarming: boolean;
 		verbosity: CodexVerbosity;
 		verbosityScope: ResponsesVerbosityScope;
@@ -57,7 +57,7 @@ export const DEFAULT_PROVIDER_CONFIG: ProviderConfig = {
 	compaction: { method: "pi", v2UserMessageRetention: 16 },
 	openai: {
 		fast: { astra: false, sol: false, terra: false, luna: false, other: false },
-		daybreak: false,
+		daybreak: null,
 		intelligentPrewarming: true,
 		verbosity: "low",
 		verbosityScope: "automatic",

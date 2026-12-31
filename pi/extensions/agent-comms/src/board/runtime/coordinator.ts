@@ -171,7 +171,7 @@ export class BoardRuntime {
 		if (mode === "off") return { content: "", accepted() {} };
 		if (mode === "server") {
 			await this.ensureEngine();
-			return (await this.ensureServerClient()).catchup(this.pi, ctx, (c, e) =>
+			return (await this.ensureServerClient()).catchup(ctx, (c, e) =>
 				this.reportAvailability(c, e),
 			);
 		}

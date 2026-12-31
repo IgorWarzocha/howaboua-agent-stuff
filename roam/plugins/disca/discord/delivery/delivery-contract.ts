@@ -13,7 +13,7 @@ export function assertPublicDiscordPayload(
 			config.assetsDir,
 			config.configPath,
 			config.projectRoot,
-		].some((path) => path.length > 1 && text.includes(path))
+		].some((path) => path && path.length > 1 && text.includes(path))
 	) {
 		throw new Error(
 			"Discord payload contains a credential or private local path.",
@@ -31,7 +31,10 @@ type DiscordPollInput = NonNullable<DiscordToolInput["poll"]>;
 // Delivery receives resolved Discord IDs instead of tool destinations and message handles.
 type Loose<T> = { [K in keyof T]: T[K] | undefined };
 export type DiscordDeliveryRequest = Loose<
-	Omit<DiscordToolInput, "channel" | "replyTo" | "files" | "reaction">
+	Omit<
+		DiscordToolInput,
+		"channel" | "ownerRequest" | "replyTo" | "files" | "reaction"
+	>
 > & {
 	channelId: string;
 	replyToMessageId?: string | undefined;
@@ -128,6 +131,7 @@ function validateFiles(
 ): void {
 	let total = 0;
 	for (const file of files) {
+		if (!("path" in file)) continue; // Things count against the same budget during preparation.
 		const info = statSync(file.path, { throwIfNoEntry: false });
 		if (!info?.isFile())
 			throw new Error("Discord attachment must be an available regular file.");

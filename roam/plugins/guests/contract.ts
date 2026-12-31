@@ -17,6 +17,7 @@ import {
 	type Static,
 	str,
 	ThingId,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { messages } from "./messages.ts";
@@ -52,8 +53,8 @@ export const Reach = obj({
 });
 export type Reach = Static<typeof Reach>;
 
-/** An agent that lives outside Roam. Its memory, jobs and model stay there. Here it has a name and a seat in chats. */
-export const GuestKind = guestsPlugin.thing("guest", {
+/** An agent that lives outside Roam (v1 base retained for evolution compatibility). */
+const GuestKindV1 = guestsPlugin.thing("guest", {
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	state: {
@@ -123,6 +124,55 @@ export const GuestKind = guestsPlugin.thing("guest", {
 	input: obj({ handle: GuestName, through: opt(Through) }),
 });
 
+/** An agent that lives outside Roam (v2: shared HTTP port moved to PiSettings). */
+export const GuestKind = GuestKindV1.evolve((e) =>
+	e.removeMethod("setPort").changeTick("configure", {
+		gives: [
+			"handle",
+			"about",
+			"face",
+			"may",
+			"reach",
+			"routineKey",
+			"keyed",
+			"connected",
+			"address",
+			"port",
+			"problem",
+			"introduce",
+			"setMay",
+			"setReach",
+			"newKey",
+		],
+	}),
+);
+
+/** Install-wide Guests HTTP settings in This Pi → Guests (owner only). */
+export const GuestsSettings = guestsPlugin.remote("settings", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		port: int(),
+		address: str(),
+		problem: str(),
+		guests: arr(
+			obj({
+				guest: ThingId,
+				name: str(),
+				place: WorkspaceId,
+				through: Through,
+				connected: bool(),
+			}),
+		),
+	},
+	methods: {
+		setPort: method(obj({ port: int({ min: 1, max: 65_535 }) }), nul()),
+		again: method(obj({}), nul()),
+	},
+});
+
 /** Who can be tagged. */
 export const Callable = obj({ guest: ThingId, name: str(), about: str() });
 export type Callable = Static<typeof Callable>;
@@ -169,12 +219,36 @@ export const Tag = obj({
 export type Tag = Static<typeof Tag>;
 
 /** What a guest says in a chat. */
-export type Posted = { guest: ThingId; text: string; quiet?: boolean };
+export type Posted = {
+	guest: ThingId;
+	text: string;
+	quiet?: boolean;
+	/** It called nobody's agent, so no turn began with it. */
+	aside?: boolean;
+};
 export const GuestPost = guestsPlugin.entry<Posted>("post");
+
+export const GuestStatus = obj({
+	port: int(),
+	address: str(),
+	problem: str(),
+	guests: arr(
+		obj({
+			guest: ThingId,
+			name: str(),
+			about: str(),
+			through: Through,
+			keyed: bool(),
+			connected: bool(),
+			may: May,
+		}),
+	),
+});
+export type GuestStatus = Static<typeof GuestStatus>;
 
 /** The server, for a chat's own worker. */
 export const Hub = guestsPlugin.remote("hub", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
@@ -192,6 +266,8 @@ export const Hub = guestsPlugin.remote("hub", {
 			obj({ lines: arr(Line), tags: arr(Tag), settled: bool() }),
 			nul(),
 		),
+		/** Effective non-secret guest status visible in this session. */
+		status: method(obj({}), GuestStatus),
 	},
 });
 
@@ -208,7 +284,7 @@ export const Post = obj({
 
 /** The server's way into a chat. */
 export const ChatWorker = guestsPlugin.remote("chat-worker", {
-	version: 1,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -218,7 +294,9 @@ export const ChatWorker = guestsPlugin.remote("chat-worker", {
 			obj({ before: opt(int()) }),
 			obj({ lines: arr(Line), older: nullable(int()) }),
 		),
-		post: method(Post, nul()),
+		post: method(Post, bool()),
+		/** What the chat's own agent is called there. Empty: only Pi. */
+		agent: method(obj({}), str()),
 	},
 });
 

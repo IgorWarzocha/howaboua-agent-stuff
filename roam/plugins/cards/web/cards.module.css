@@ -10,3 +10,34 @@
 	border: 0;
 	background: transparent;
 }
+
+.group {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow-wrap: anywhere;
+}
+
+.group legend {
+	padding: 0;
+	font-weight: 600;
+}
+
+.number {
+	min-width: 0;
+	width: 12ch;
+	font: inherit;
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-canvas);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 0.4em;
+	padding: 0.35em 0.5em;
+}
+
+.skeleton {
+	min-height: 4.5rem;
+	border-radius: var(--semantic-dimension-radius-medium, 0.5rem);
+	background: var(--semantic-color-background-secondary);
+	border: 1px solid var(--semantic-color-border-secondary);
+}

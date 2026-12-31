@@ -1,4 +1,4 @@
-// Public settings and time reminder contract for howaboua.pcc.
+// Public settings, reminders and tool integrations for howaboua.pcc.
 
 import {
 	admin,
@@ -15,13 +15,17 @@ import {
 	nullable,
 	obj,
 	oneOf,
+	opt,
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { MODEL_SCOPE_MODES } from "./model-scope.ts";
+import { persistent } from "./persistent.ts";
 import { pccPlugin } from "./plugin.ts";
+
+export const PersistentMode = persistent.Mode;
 
 export const BindingStatusEntry = pccPlugin.entry<{ title: string }>(
 	"binding-status",
@@ -32,6 +36,15 @@ export const TimeReminderEntry = pccPlugin.entry<{ observedAt: number }>(
 );
 
 export { messages } from "./messages.ts";
+export {
+	PccShellChecks,
+	type ShellCheck,
+} from "./shared/roam-pcc/shell-check.ts";
+export {
+	PccToolPresentation,
+	type Presentation,
+	type ToolPresentations,
+} from "./shared/roam-pcc/tool-presentation.ts";
 
 const ModelScopeSchema = oneOf(...MODEL_SCOPE_MODES);
 const ModelOverridesSchema = map(bool());
@@ -148,7 +161,17 @@ export const PccSettingsKind = pccPlugin.thing("settings", {
 			atLeast: editor,
 		},
 	},
-	input: obj({}),
+	input: obj({
+		viewImageFallback: opt(bool()),
+		imageDescriptionModel: opt(str()),
+		autoReasoning: opt(bool()),
+		timeReminderMinutes: opt(int()),
+		modelScope: opt(ModelScopeSchema),
+		modelOverrides: opt(ModelOverridesSchema),
+		cells: opt(bool()),
+		notebook: opt(bool()),
+		allowShell: opt(bool()),
+	}),
 	seed: { name: "PCC", input: {} },
 });
 

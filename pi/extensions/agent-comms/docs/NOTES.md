@@ -18,7 +18,9 @@ Pi Codex Conversion is optional. Compatible releases add Code Mode tool wrappers
 
 ## Notes and windows
 
-The agent keeps the `notes`, `history`, `new_context` and `get_context_remaining` tools. `notes` exposes 6 actions (`list`, `read`, `search`, `write`, `append`, `delete`); `history` exposes `list`, `read` and `search`. Reads return whole entries up to server byte budgets and continue with opaque `cursor` tokens. Search is case-insensitive on `notes` and supports optional BM25 **Ranked history search** on retired user and assistant messages.
+The agent can save checkpoints with `notes`, look up earlier messages with `history` and start a fresh window with `new_context`.
+
+`notes` supports `list`, `read`, `search`, `write`, `append` and `delete`. `history` supports `list`, `read` and `search`. Reads return whole entries up to the server’s byte limit. Use the returned `cursor` to continue. Note searches ignore case. Optional **Ranked history search** uses BM25 for user and assistant messages that have left the active context.
 
 When **Notes storage** is set to `server` (in `/notes` or via `/notes storage server`), `notes` reads and writes go to the configured `@howaboua/agent-comms` HTTP server under `/<Pi session ID>/notes/<path>` so Pi, Claude Code, Codex and Antigravity sessions can share notes alongside Board. History and window rollovers remain local to Pi JSONL.
 

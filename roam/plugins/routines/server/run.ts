@@ -1,20 +1,18 @@
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { reportError, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { author } from "../author.ts";
 import { type Outcome, type Routine, Runner } from "../contract.ts";
+import type { FeedBridgeService } from "../shared/roam-feed-actors/bridge.ts";
 import type { RoamContext } from "../plugin.ts";
-import { failed } from "../tool-copy.ts";
 
 const MAX_REPORTS = 3;
 
-/** One run on the session's worker. A second failure in a row reaches the agent, so a broken routine is never just quiet. */
 export function runRoutine(
 	routine: Routine,
 	slot: string,
-	failures: number,
 	runtime: ServerRuntime,
 	ctx: RoamContext,
+	getFeedBridge?: () => FeedBridgeService | undefined,
+	event?: string,
 ): Promise<Outcome | "gone"> {
 	return runtime.host.root(async (root) => {
 		const { session, name } = routine;
@@ -28,18 +26,80 @@ export function runRoutine(
 		if (state.archived)
 			return { ending: "quiet", text: "Skipped: the session is archived" };
 		const request = `routine:${routine.id}:${slot}`;
-		const outcome = await attempt(routine, request, root);
-		if (outcome.ending === "failed" && failures > 0) {
-			const control = await root.get(SessionControl, { session });
-			await control.send(
-				{
-					text: failed(name, outcome.text),
-					author: author(name),
-					requestId: `${request}:failed`,
-					whenBusy: "followUp",
-				},
-				root,
-			);
+		const outcome = await attempt(routine, request, root, event);
+		const explicitFeed =
+			outcome.feedText !== undefined || outcome.feedCard !== undefined;
+		const shouldPublishFeed =
+			outcome.postTo !== "chat" &&
+			(explicitFeed || (routine.feed && outcome.ending === "post"));
+		if (shouldPublishFeed) {
+			const feedText =
+				outcome.feedText ?? (outcome.feedCard ? "" : outcome.text);
+			try {
+				const bridge = getFeedBridge?.();
+				if (!bridge && explicitFeed) throw new Error("Feed is unavailable");
+				if (bridge) {
+					const slug =
+						name
+							.toLowerCase()
+							.replace(/[^a-z0-9-]+/g, "-")
+							.replace(/^-+|-+$/g, "")
+							.slice(0, 24) || routine.id.slice(0, 24);
+					await bridge.publish(
+						{
+							requestId: `${request}:feed`,
+							authorKind: "routine",
+							authorId: `routine:${routine.id}`,
+							authorHandle: `routine-${slug}`,
+							authorName: name,
+							authorAbout: `Routine (${routine.schedule})`,
+							sourceSession: session,
+							workspace: session as unknown as WorkspaceId,
+							text: feedText,
+							...(outcome.feedCard ? { card: outcome.feedCard } : {}),
+							links: [
+								{
+									kind: "session",
+									label: name,
+									session,
+									workspace: session as unknown as WorkspaceId,
+								},
+								...(outcome.feedLinks ?? []).map((link) => ({
+									kind: "url" as const,
+									label: link.label,
+									url: link.url,
+								})),
+							],
+						},
+						root,
+					);
+				}
+			} catch (error) {
+				root.abortSignal?.throwIfAborted();
+				reportError(`routines: feed publish failed for ${name}`, error, root);
+				// Only explicit posts need a notice. Mirrors already reached chat.
+				if (explicitFeed) {
+					try {
+						const runner = await root.get(Runner, { session });
+						await runner.feedFailed(
+							{ name, request: `${request}:feed-failed` },
+							root,
+						);
+					} catch (noticeError) {
+						root.abortSignal?.throwIfAborted();
+						reportError(
+							`routines: feed notice failed for ${name}`,
+							noticeError,
+							root,
+						);
+					}
+					return {
+						ending: "failed",
+						text: `Feed publish failed: ${error instanceof Error ? error.message : String(error)}`,
+						...(outcome.cost ? { cost: outcome.cost } : {}),
+					};
+				}
+			}
 		}
 		return outcome;
 	}, ctx);
@@ -49,7 +109,8 @@ async function attempt(
 	{ session, recent, ...routine }: Routine,
 	request: string,
 	root: RoamContext,
-): Promise<Outcome> {
+	event?: string,
+) {
 	const { conversation, inChat, memory, name, prompt, script, tool } = routine;
 	try {
 		const runner = await root.get(Runner, { session });
@@ -67,14 +128,16 @@ async function attempt(
 					.slice(0, MAX_REPORTS)
 					.map(({ text }) => text),
 				request,
+				...(event === undefined ? {} : { event }),
 			},
 			root,
 		);
 	} catch (error) {
 		root.abortSignal?.throwIfAborted();
-		return {
+		const outcome: Outcome = {
 			ending: "failed",
 			text: error instanceof Error ? error.message : String(error),
 		};
+		return outcome;
 	}
 }

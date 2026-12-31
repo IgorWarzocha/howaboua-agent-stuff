@@ -1,0 +1,329 @@
+.screen {
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: auto;
+	container-type: inline-size;
+}
+.screen:has(.profile) {
+	background: #0d0f0f;
+	color-scheme: dark;
+}
+.content {
+	max-inline-size: 1068px;
+	margin-inline: auto;
+	padding: 28px 36px 72px;
+	box-sizing: border-box;
+}
+.time {
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-primary);
+	color: var(--semantic-color-text-primary);
+	background: transparent;
+	border: none;
+}
+.profile {
+	--ink: #f2f1eb;
+	--label: #b2b6b5;
+	--muted: #929997;
+	--quiet: #808786;
+	--edge: #ffffff13;
+	--panel: #111414;
+	--blue: #8eb7ff;
+	--green: #80d49c;
+	--gold: #f4ca73;
+	--coral: #ef8f77;
+	--purple: #cab5ff;
+	--mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+	font:
+		400 13px/1.45 Inter,
+		ui-sans-serif,
+		system-ui,
+		sans-serif;
+	color: var(--ink);
+	font-variant-numeric: tabular-nums;
+}
+.profile * {
+	box-sizing: border-box;
+}
+.profile :is(h1, h2, h3, p) {
+	margin: 0;
+	color: inherit;
+}
+.profile :where(select, button) {
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: none;
+	margin: 0;
+	padding: 0;
+	cursor: pointer;
+}
+.profile :is(button, select, [tabindex]):focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: 2px;
+}
+.profile select {
+	max-width: 100%;
+	text-overflow: ellipsis;
+	cursor: pointer;
+	color: var(--muted);
+	font-size: 12px;
+}
+.profile option {
+	background: var(--panel);
+	color: var(--ink);
+}
+.profile :is(select, button):hover {
+	color: var(--ink);
+}
+.profile h2 {
+	font-size: 18px;
+	font-weight: 500;
+	letter-spacing: -0.025em;
+	line-height: 25px;
+}
+.profile h3 {
+	font-size: 14px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+}
+.profile section {
+	margin-block-start: 44px;
+	min-inline-size: 0;
+}
+.profile section > header {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 12px;
+	margin-bottom: 14px;
+}
+.identity {
+	display: grid;
+	align-items: center;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: 18px;
+	border-bottom: 1px solid var(--edge);
+	padding-bottom: 28px;
+}
+.avatar {
+	overflow: hidden;
+	border: 1px solid var(--edge);
+	border-radius: 50%;
+	display: grid;
+	place-items: center;
+	width: 72px;
+	aspect-ratio: 1;
+	background: radial-gradient(circle at 75% 95%, #454e55, #191f23 54%, #090b0c);
+	color: #dce1e3;
+	letter-spacing: -0.055em;
+	font-weight: 500;
+	font-size: 28px;
+}
+.name h1 {
+	font-size: 43px;
+	line-height: 1.12;
+	letter-spacing: -0.045em;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.name select {
+	margin: 4px 0 0 -4px;
+	min-height: 22px;
+	field-sizing: content;
+	padding-right: 4px;
+}
+.sync {
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--muted);
+	text-align: right;
+}
+.sync strong {
+	display: block;
+	margin-bottom: 10px;
+	text-transform: uppercase;
+	letter-spacing: 0.24em;
+	font-size: 10px;
+	font-weight: 600;
+}
+.sync span::before {
+	content: "";
+	display: inline-block;
+	vertical-align: middle;
+	width: 5px;
+	height: 5px;
+	margin-right: 7px;
+	border-radius: 50%;
+	background: var(--green);
+	box-shadow: 0 0 9px var(--green);
+}
+.sync span[data-pending="true"]::before {
+	background: var(--gold);
+	box-shadow: none;
+}
+.panel,
+.highlights {
+	border: 1px solid var(--edge);
+	border-radius: 15px;
+	background: var(--panel);
+	overflow: hidden;
+}
+.highlights {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	margin-top: 29px;
+}
+.highlights > div {
+	padding: 18px;
+	min-width: 0;
+}
+.highlights > div + div {
+	border-inline-start: 1px solid var(--edge);
+}
+.highlights strong {
+	display: block;
+	font-size: 22px;
+	font-weight: 500;
+	line-height: 29px;
+	letter-spacing: -0.035em;
+}
+.highlights span {
+	display: block;
+	color: var(--label);
+	margin-top: 3px;
+}
+.highlights small {
+	display: block;
+	color: var(--quiet);
+	font-size: 10.5px;
+	margin-top: 10px;
+}
+.insight {
+	display: grid;
+	grid-template-columns: 8px 163px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 11px;
+	min-height: 44px;
+	padding: 9px 18px;
+	font-size: 11px;
+	color: var(--muted);
+}
+.insight + .insight {
+	border-top: 1px solid var(--edge);
+}
+.insight::before {
+	content: "";
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--blue);
+}
+.insight:nth-child(2)::before {
+	background: var(--purple);
+}
+.insight:nth-child(3)::before {
+	background: var(--gold);
+}
+.insight:nth-child(4)::before {
+	background: var(--green);
+}
+.insight:nth-child(5)::before {
+	background: var(--coral);
+}
+.insight strong {
+	color: var(--ink);
+	font-size: 13px;
+	font-weight: 400;
+	text-overflow: ellipsis;
+	overflow: hidden;
+	white-space: nowrap;
+}
+@container (width<870px) {
+	.content {
+		padding-inline: 24px;
+	}
+	.highlights > div {
+		padding: 15px;
+	}
+}
+@container (width<660px) {
+	.content {
+		padding: 20px 16px 48px;
+	}
+	.identity {
+		gap: 12px;
+		padding-bottom: 18px;
+	}
+	.avatar {
+		width: 50px;
+		font-size: 21px;
+	}
+	.name h1 {
+		font-size: clamp(23px, 7cqi, 34px);
+	}
+	.name select {
+		margin-block: 0;
+		min-height: 28px;
+	}
+	.sync {
+		font-size: 10px;
+	}
+	.sync strong {
+		font-size: 9px;
+		margin-bottom: 4px;
+		letter-spacing: 0.15em;
+	}
+	.highlights {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		margin-top: 19px;
+	}
+	.highlights > div:nth-child(3) {
+		border-inline-start: 0;
+	}
+	.highlights > div:nth-child(n + 3) {
+		border-top: 1px solid var(--edge);
+	}
+	.highlights small {
+		margin-top: 6px;
+	}
+	.profile section {
+		margin-top: 28px;
+	}
+	.profile section > header {
+		margin-bottom: 10px;
+		align-items: center;
+	}
+	.insight {
+		grid-template-columns: 7px minmax(100px, 0.85fr) minmax(0, 1fr);
+		padding: 11px 14px;
+		gap: 2px 8px;
+	}
+	.insight span:last-child {
+		grid-column: 3;
+		font-size: 10px;
+	}
+}
+.actions {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+}
+.actions .share {
+	display: grid;
+	place-items: center;
+	color: var(--label);
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+}
+.actions .share:hover {
+	background: var(--edge);
+}
+@container (width<460px) {
+	.actions {
+		gap: 3px;
+	}
+}

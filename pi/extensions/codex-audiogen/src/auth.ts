@@ -17,7 +17,7 @@ interface HostedProvider {
 type ProviderResolver = (ctx: ExtensionContext) => Promise<HostedProvider>;
 
 export const PI_AUDIOGEN_LOGIN_MESSAGE =
-	"Audiogen requires a ChatGPT Codex OAuth sign-in. Ask the user to run /login openai-codex or connect @howaboua/pi-codex-provider.";
+	"Audiogen requires a ChatGPT Codex OAuth sign-in. Ask the user to run /login openai-codex.";
 
 async function resolveHostedProvider(
 	pi: ExtensionAPI,

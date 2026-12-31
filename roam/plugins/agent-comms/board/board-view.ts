@@ -12,13 +12,12 @@ import {
 import {
 	BoardIndex,
 	type BoardIndexValue,
-	PostText,
 	ThreadStates,
-	textKey,
 	publishBoardPost,
 	notifySubscribers,
 } from "./board-engine.ts";
 import type { BoardSnapshot } from "../contract.ts";
+import type { BoardReads } from "./board-reads.ts";
 
 const ReadThrough = defineDocFamily<{ threads: Record<string, number> }, null>({
 	kind: "howaboua.board.read-through",
@@ -46,7 +45,8 @@ export async function snapshot(
 	id: string,
 	who: string,
 	agents: ReadonlyMap<string, ConversationId>,
-	thread?: string,
+	thread: string | undefined,
+	reads: BoardReads,
 ): Promise<BoardSnapshot> {
 	const index = await indexOf(tx, id);
 	const states = await tx.doc(ThreadStates, id, null);
@@ -75,15 +75,11 @@ export async function snapshot(
 	}));
 	const threads = new Map<string, BoardSnapshot["threads"][number]>();
 	const posts: BoardSnapshot["posts"] = [];
-	for (const p of index.posts) {
-		if (thread !== undefined && p.thread_id !== thread) continue;
+	for (const p of reads.posts(id, index.posts, thread)) {
 		const root = p.thread_id === p.message_id;
 		const selected = p.thread_id === thread;
 		const state = states.threads[p.thread_id];
-		const body =
-			root || selected
-				? (await tx.doc(PostText, textKey(id, p.message_id), null)).text
-				: "";
+		const body = root || selected ? await reads.text(tx, id, p.message_id) : "";
 		if (root)
 			threads.set(p.thread_id, {
 				id: p.thread_id,

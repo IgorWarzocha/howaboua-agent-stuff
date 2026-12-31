@@ -1,17 +1,17 @@
 import { IconButton } from "@earendil-works/elanor-react";
 import {
-	contribute,
-	defineFacet,
-	Translations,
-} from "@earendil-works/pi-roam/v1";
+	preferenceSection,
+	usePreference,
+} from "@earendil-works/pi-roam/v1/web/preferences";
+import { EMOJI, EmojiReply } from "./emoji-reply.tsx";
+import { personalPicker, PickerPreferences } from "./picker.ts";
+import { PickerPreferencesPage } from "./preferences.tsx";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ArrowUpwardIcon,
-	Components,
-	componentOf,
-	ErrorLine,
 	ChatBubbleIcon,
+	ErrorLine,
 	Menu,
-	plugin,
 	thingPage,
 	useAction,
 	useCommandTakes,
@@ -19,10 +19,8 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import {
-	AnswerFoot,
 	type AnswerFootProps,
 	composerPart,
-	ComposerParts,
 	entryRenderer,
 	type SessionPartProps,
 	useSessionSide,
@@ -36,10 +34,17 @@ import {
 	type ReactionView,
 } from "./contract.ts";
 import { messages, settingsMessages } from "./messages.ts";
-import { ReactionSettings } from "./settings.tsx";
-import { shortcutFromKey } from "./shortcut.tsx";
 import { reactionsPlugin } from "./plugin.ts";
 import styles from "./reactions.module.css";
+import {
+	available,
+	PersonalReactions,
+	selectedDefinition,
+	selectionKey,
+} from "./personal.ts";
+import { ReactionSettings } from "./settings.tsx";
+import { registerAnswerFootItem } from "./shared/roam-answer-foot/actions.tsx";
+import { shortcutFromKey } from "./shortcut.tsx";
 
 const webMessages = reactionsPlugin.messages(
 	{
@@ -56,12 +61,13 @@ const webMessages = reactionsPlugin.messages(
 	"web",
 );
 
-const ReactionAction =
-	plugin("howaboua.reactions").component<Pick<AnswerFootProps, "time">>(
-		"answer-action",
-	);
-
 export default defineFacet((host, self) => {
+	preferenceSection(self, {
+		name: "reactions",
+		title: messages.message("kindTitle"),
+		icon: ChatBubbleIcon,
+		component: ReactionPreferences,
+	});
 	self.contribute(Translations, [
 		...messages.translations,
 		...webMessages.translations,
@@ -92,49 +98,81 @@ export default defineFacet((host, self) => {
 			) : null;
 		},
 	});
-	// Roam resolves one replacement per token. Comms owns AnswerFoot while
-	// present and places ReactionAction in it. Otherwise we own the built-in row.
-	self.contribute(Components, [componentOf(ReactionAction, ReplyAction)]);
-	contribute(host, reactionsPlugin.id("foot-owner"), (owner) => {
-		const standalone = [
-			componentOf(AnswerFoot, WithReactions, { replaces: true }),
-		];
-		const components = owner.writable<typeof standalone>([]);
-		owner.contribute(Components, components);
-		owner.on(owner.registry(ComposerParts), ({ value }) => {
-			components.set(
-				value.has("howaboua.comms.note-save-marker") ? [] : standalone,
-			);
-		});
+	registerAnswerFootItem(host, {
+		id: reactionsPlugin.id("answer-action"),
+		slot: "actions",
+		order: 10,
+		render: ReplyAction,
 	});
 });
 
-// AnswerFoot gives a timestamp, but no conversation. Index the visible composers
-// by area and never guess between two replies with the same timestamp.
+// AnswerFoot has no conversation ID. Index visible composers by area using
+// `answer.key` (`a:<timestamp>`) primary with legacy timestamp fallback,
+// never guessing between two replies that collide.
 type Reply = ReactionView["replies"][number];
+type Matched = { readonly source: Source; readonly reply: Reply };
 type Source = {
+	session: SessionPartProps["session"];
+	catalogue: ReactionView["reactions"];
 	area: string | undefined;
-	replies: Map<number, Reply | null>;
+	byKey: Map<string, Matched | null>;
+	byTime: Map<number, Matched | null>;
 	reactions: ReactionView["reactions"];
 	toggle: (replyId: string, reaction: string) => void;
 	pending: boolean;
 };
 const sources = new Set<Source>();
 const listeners = new Set<() => void>();
+let openSources: Source[] = [];
+function publish() {
+	openSources = [...sources];
+	for (const listener of listeners) listener();
+}
+
+function ReactionPreferences() {
+	const open = useSyncExternalStore(subscribe, () => openSources);
+	return <PickerPreferencesPage open={open} />;
+}
+
 function subscribe(listener: () => void) {
 	listeners.add(listener);
 	return () => {
 		listeners.delete(listener);
 	};
 }
-function sourceFor(area: string | undefined, time: number) {
-	let found: Source | undefined;
+function lookupByKey(
+	area: string | undefined,
+	key: string,
+): Matched | undefined {
+	let found: Matched | undefined;
 	for (const source of sources) {
-		if (source.area !== area || !source.replies.has(time)) continue;
-		if (found || !source.replies.get(time)) return undefined;
-		found = source;
+		if (source.area !== area || !source.byKey.has(key)) continue;
+		const matched = source.byKey.get(key);
+		if (found || !matched) return undefined;
+		found = matched;
 	}
 	return found;
+}
+function lookupByTime(
+	area: string | undefined,
+	time: number,
+): Matched | undefined {
+	if (Number.isNaN(time)) return undefined;
+	let found: Matched | undefined;
+	for (const source of sources) {
+		if (source.area !== area || !source.byTime.has(time)) continue;
+		const matched = source.byTime.get(time);
+		if (found || !matched) return undefined;
+		found = matched;
+	}
+	return found;
+}
+function matchFor(
+	area: string | undefined,
+	key: string,
+	time: number,
+): { source: Source; reply: Reply } | undefined {
+	return lookupByKey(area, key) ?? lookupByTime(area, time);
 }
 
 function shortcutOf(event: KeyboardEvent, anchor: HTMLElement | null) {
@@ -167,12 +205,12 @@ function Replies({ session, conversation }: SessionPartProps) {
 	const { pending, run, error } = useAction(held);
 	const takes = useCommandTakes();
 	const anchor = useRef<HTMLSpanElement>(null);
-	const shortcuts = view?.reactions.some((item) => item.shortcut);
+	const [preferences] = usePreference(PickerPreferences);
+	const [personal] = usePreference(PersonalReactions);
 	useEffect(() => {
 		if (!send || !view?.reactions.length) return;
-		const replies = new Map<number, Reply | null>();
-		for (const reply of view.replies)
-			replies.set(reply.timestamp, replies.has(reply.timestamp) ? null : reply);
+		const byKey = new Map<string, Matched | null>();
+		const byTime = new Map<number, Matched | null>();
 		function toggle(replyId: string | undefined, reaction: string) {
 			if (!send || pending) return;
 			void run(async (ctx) => {
@@ -181,15 +219,27 @@ function Replies({ session, conversation }: SessionPartProps) {
 					throw new Error(t("failed"));
 			});
 		}
-		const source = {
+		const source: Source = {
 			area,
-			replies,
-			reactions: view.reactions,
+			byKey,
+			byTime,
+			session,
+			catalogue: view.reactions,
+			reactions:
+				personal === null
+					? personalPicker(view.reactions, preferences).visible
+					: personal.filter((item) => available(item, view.reactions)),
 			toggle,
 			pending,
 		};
+		for (const reply of view.replies) {
+			const matched: Matched = { source, reply };
+			const key = `a:${reply.timestamp}`;
+			byKey.set(key, byKey.has(key) ? null : matched);
+			byTime.set(reply.timestamp, byTime.has(reply.timestamp) ? null : matched);
+		}
 		sources.add(source);
-		for (const listener of listeners) listener();
+		publish();
 		const latest = view.replies.at(-1);
 		function onKey(event: KeyboardEvent) {
 			const shortcut = shortcutOf(event, anchor.current);
@@ -197,56 +247,66 @@ function Replies({ session, conversation }: SessionPartProps) {
 				shortcut && source.reactions.find((item) => item.shortcut === shortcut);
 			if (!item || takes(event)) return;
 			event.preventDefault();
-			if (!event.repeat) toggle(latest?.replyId, item.id);
+			if (!event.repeat) toggle(latest?.replyId, selectionKey(item));
 		}
-		if (shortcuts) window.addEventListener("keydown", onKey);
+		if (source.reactions.some((item) => item.shortcut))
+			window.addEventListener("keydown", onKey);
 		return () => {
 			window.removeEventListener("keydown", onKey);
 			sources.delete(source);
-			for (const listener of listeners) listener();
+			publish();
 		};
-	}, [area, send, view, pending, run, shortcuts, takes, t]);
+	}, [
+		area,
+		send,
+		view,
+		pending,
+		run,
+		session,
+		preferences,
+		personal,
+		takes,
+		t,
+	]);
 	return (
 		<>
-			{shortcuts && <span hidden ref={anchor} />}
+			{!!view?.reactions.length && <span hidden ref={anchor} />}
 			{error && <ErrorLine text={error} />}
 		</>
 	);
 }
 
-function WithReactions(props: AnswerFootProps) {
-	return (
-		<props.BuiltIn
-			{...props}
-			quoteButton={
-				<>
-					{props.quoteButton}
-					<ReactionAction time={props.time} />
-				</>
-			}
-		/>
-	);
-}
-
-function ReplyAction(props: Pick<AnswerFootProps, "time">) {
+function ReplyAction(props: AnswerFootProps) {
 	const area = useSessionSide()?.area;
 	const time = props.time ? Date.parse(props.time.dateTime) : NaN;
-	const source = useSyncExternalStore(subscribe, () => sourceFor(area, time));
-	const reply = source?.replies.get(time);
-	return source && reply ? <Picker source={source} reply={reply} /> : null;
+	const matched = useSyncExternalStore(subscribe, () =>
+		matchFor(area, props.answer.key, time),
+	);
+	if (EMOJI.test(props.answer.markdown.trim()))
+		return <EmojiReply emoji={props.answer.markdown.trim()} />;
+	return matched ? (
+		<Picker source={matched.source} reply={matched.reply} />
+	) : null;
 }
 
 function Picker({ source, reply }: { source: Source; reply: Reply }) {
 	const { t } = useMessages(webMessages);
-	const selected = source.reactions.find((item) => item.id === reply.reaction);
+	const selected = reply.reaction
+		? (source.reactions.find((item) => selectionKey(item) === reply.reaction) ??
+			selectedDefinition(reply.reaction))
+		: undefined;
+	const choices =
+		selected && !source.reactions.includes(selected)
+			? [...source.reactions, selected]
+			: source.reactions;
+	if (!choices.length) return null;
 	const label = selected ? t("change", selected.label) : t("picker");
-	const now = source.reactions.filter((item) => item.startTurn);
-	const passive = source.reactions.filter((item) => !item.startTurn);
 	return (
 		<Menu.Root orientation="horizontal">
 			<Menu.Trigger
 				render={
 					<IconButton
+						className={selected ? styles["selected"] : undefined}
 						aria-label={label}
 						title={label}
 						hierarchy="tertiary"
@@ -259,36 +319,31 @@ function Picker({ source, reply }: { source: Source; reply: Reply }) {
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={4}>
 					<Menu.Popup aria-label={label} className={styles["picker"]}>
-						{[passive, now].map(
-							(group, i) =>
-								group.length > 0 && (
-									<Menu.Group key={i} className={styles["group"]}>
-										{group.map((item) => {
-											const name =
-												item === selected
-													? t("remove", item.label)
-													: item.startTurn
-														? t("start", item.label)
-														: item.label;
-											return (
-												<Menu.Item
-													key={item.id}
-													aria-label={name}
-													title={name}
-													className={styles["reaction"]}
-													data-selected={item === selected}
-													onClick={() => source.toggle(reply.replyId, item.id)}
-												>
-													<span aria-hidden>{item.icon}</span>
-													{item.startTurn && (
-														<ArrowUpwardIcon className={styles["sends"]} />
-													)}
-												</Menu.Item>
-											);
-										})}
-									</Menu.Group>
-								),
-						)}
+						{choices.map((item) => {
+							const name =
+								item === selected
+									? t("remove", item.label)
+									: item.startTurn
+										? t("start", item.label)
+										: item.label;
+							return (
+								<Menu.Item
+									key={item.id}
+									aria-label={name}
+									title={name}
+									className={styles["reaction"]}
+									data-selected={item === selected}
+									onClick={() =>
+										source.toggle(reply.replyId, selectionKey(item))
+									}
+								>
+									<span aria-hidden>{item.icon}</span>
+									{item.startTurn && (
+										<ArrowUpwardIcon className={styles["sends"]} />
+									)}
+								</Menu.Item>
+							);
+						})}
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>

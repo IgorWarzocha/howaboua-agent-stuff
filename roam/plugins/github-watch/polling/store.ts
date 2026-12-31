@@ -29,9 +29,11 @@ import {
 } from "./schedule.ts";
 
 import { type RoamFacetHost, githubWatchPlugin } from "../plugin.ts";
+import { watchGuidance } from "../shared/tool-copy.ts";
 import { GitHubReader } from "../protocol.ts";
 import { parseTarget } from "../shared/targets.ts";
-import { checkDue, due, reconcile, dispatch } from "./poller.ts";
+import { checkDue, due, reconcile, dispatch, nextPoll } from "./poller.ts";
+import type { EventHook, FeedHook } from "./updates.ts";
 
 const bucket = obj({ items: arr(Stored) });
 const Watches = githubWatchPlugin.document("watches", {
@@ -60,9 +62,10 @@ const Watches = githubWatchPlugin.document("watches", {
 });
 
 export const WatchStore = githubWatchPlugin.local("store", {
-	version: 5,
+	version: 6,
 	params: {},
 	members: {
+		items: arr(Stored),
 		poll: method(obj({ restart: opt(bool()) }), int()),
 		dashboard: method(obj({ ...scope, canControl: bool() }), Dashboard),
 		control: method(
@@ -112,13 +115,18 @@ function sameTarget(w: Stored, host: string, thread: string) {
 	);
 }
 
-export function serveStore(host: RoamFacetHost) {
+export function serveStore(
+	host: RoamFacetHost,
+	feed?: FeedHook,
+	events?: EventHook,
+) {
 	host.serve(WatchStore, (_params, self) => {
 		const docs = self.document(Watches);
 		const key = "global";
 		const watches = docs.at(key);
 		const running = new Map<string, AbortController>();
 		return {
+			items: self.derive([watches], ([doc]) => doc.items),
 			dashboard: async ({ settings, session, canControl }) => ({
 				canControl,
 				watches: watches.value.items
@@ -173,7 +181,9 @@ export function serveStore(host: RoamFacetHost) {
 				};
 				if (restart) await change(reconcile);
 				const ready = due(watches.value.items, running);
-				await Promise.all(ready.map((w) => checkDue(w, running, change, ctx)));
+				await Promise.all(
+					ready.map((w) => checkDue(w, running, change, ctx, feed, events)),
+				);
 				return ready.length;
 			},
 			watch: async (input, ctx) => {
@@ -198,7 +208,11 @@ export function serveStore(host: RoamFacetHost) {
 						"Original GitHub Watch settings changed. Cancel before starting a different watch.",
 					);
 				if (previous && !paused(previous))
-					return previous.target.url + ": already watching";
+					return (
+						previous.target.url +
+						": already watching" +
+						watchGuidance(previous.target.url)
+					);
 				const reader = await ctx.get(GitHubReader, { session });
 				const checked = await reader.check(
 					{
@@ -229,14 +243,16 @@ export function serveStore(host: RoamFacetHost) {
 					: target.url +
 						": watching. First check " +
 						new Date(nextCheckAt).toISOString().slice(0, 16) +
-						"Z";
+						"Z" +
+						watchGuidance(target.url);
 				await docs.change(
 					key,
 					(draft) => {
 						const index = draft.items.findIndex(find);
 						const item = draft.items[index];
 						if (item && !paused(item)) {
-							result = target.url + ": already watching";
+							result =
+								target.url + ": already watching" + watchGuidance(target.url);
 							return;
 						}
 						if (item?.id !== previous?.id)
@@ -308,8 +324,13 @@ export function serveStore(host: RoamFacetHost) {
 	});
 	contribute(host, githubWatchPlugin.id("poller"), (part) => {
 		const store = part.get(WatchStore, {});
+		const next = part.derive([store.items], ([items]) => nextPoll(items));
 		part.onLive((ctx) =>
-			dispatch(ctx.abortSignal, (restart) => store.poll({ restart }, ctx)),
+			dispatch(
+				ctx.abortSignal,
+				() => next.value,
+				(restart) => store.poll({ restart }, ctx),
+			),
 		);
 	});
 }

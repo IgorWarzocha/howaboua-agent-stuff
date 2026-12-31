@@ -1,7 +1,13 @@
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { checkValue, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { defaultPrompt, promptText } from "./prompt.ts";
-import { VoiceSettingsKind } from "./contract.ts";
+import {
+	DictationMode,
+	DraftProvider,
+	SendOnFinish,
+	VoiceSettingsKind,
+} from "./contract.ts";
 import { audioWorkletPath, voicePlugin } from "./plugin.ts";
 import { LAN_VOICE_AUDIO_WORKLET } from "./shared/browser/audio-worklet.ts";
 import {
@@ -11,12 +17,28 @@ import {
 	normalizeVoiceSettings,
 } from "./settings.ts";
 import { inheritedSettings } from "./shared/roam-settings/inherited.ts";
+import { draftApproval } from "./draft-policy.ts";
+import { serveDraftDictation } from "./draft-server.ts";
 
 const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
-	version: 3,
-	migrate(old) {
+	version: 5,
+	migrate(old, from) {
+		// A shared choice is never a person's consent to send.
+		const {
+			dictationMode: _mode,
+			sendOnFinish: _send,
+			...shared
+		} = old as VoiceSettings & {
+			dictationMode?: string;
+			sendOnFinish?: boolean;
+		};
+		if (from >= 3) {
+			if (checkValue(schema, shared))
+				throw new Error("Invalid Live Voice settings migration.");
+			return shared;
+		}
 		// Each provider had its own prompt. Keep the one in use.
-		const { prompts, systemPrompt, ...kept } = old as VoiceSettings & {
+		const { prompts, systemPrompt, ...kept } = shared as VoiceSettings & {
 			prompts?: Partial<
 				Record<VoiceSettings["provider"], VoiceSettings["prompt"]>
 			>;
@@ -41,9 +63,12 @@ const settings = voicePlugin.thingValue(VoiceSettingsKind, "config", {
 	schema,
 	empty: defaultVoiceSettings,
 });
+export type SettingsStore = typeof settings;
 export default defineFacet((host, self) => {
+	self.contribute(Preferences, [DictationMode, SendOnFinish, DraftProvider]);
+	serveDraftDictation(host, settings);
 	thingServer(host, VoiceSettingsKind, {
-		values: [settings],
+		values: [settings, draftApproval],
 		making: async (made, ctx) => {
 			const { settings: start } = await inheritedSettings(
 				VoiceSettingsKind,

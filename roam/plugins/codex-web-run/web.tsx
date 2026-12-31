@@ -1,10 +1,7 @@
 import { Stack } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
-	ActionRow,
-	CheckIcon,
 	ErrorLine,
-	InputRow,
 	PublicIcon,
 	RowList,
 	SwitchRow,
@@ -13,9 +10,7 @@ import {
 	useAction,
 	useMessages,
 	useWatch,
-	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
 import { WebSettingsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -39,20 +34,8 @@ function WebSettings({
 	const { t } = useMessages(messages);
 	const configure = held.can.configure;
 	const enabled = useWatch(configure?.enabled);
-	const model = useWatch(configure?.model);
-	const [draft, setDraft] = useState<string>();
 	const action = useAction(held);
-	if (enabled === undefined || model === undefined) return null;
-	const next = draft?.trim();
-	const saveModel =
-		configure && !readOnly && next && next !== model
-			? () =>
-					void action
-						.run((ctx) => configure.setModel({ model: next }, ctx))
-						.then(({ kind }) => {
-							if (kind === "done") setDraft(undefined);
-						})
-			: undefined;
+	if (enabled === undefined) return null;
 	return (
 		<Stack gap="small">
 			<RowList>
@@ -67,20 +50,6 @@ function WebSettings({
 								),
 						})}
 				/>
-				{configure && !readOnly ? (
-					<InputRow
-						label={t("model")}
-						description={t("modelNote")}
-						value={draft ?? model}
-						onChange={setDraft}
-						onSubmit={() => saveModel?.()}
-					/>
-				) : (
-					<ValueRow label={t("model")} value={model} />
-				)}
-				{saveModel && (
-					<ActionRow label={t("save")} Icon={CheckIcon} onChoose={saveModel} />
-				)}
 			</RowList>
 			{action.error !== undefined && <ErrorLine text={action.error} />}
 		</Stack>

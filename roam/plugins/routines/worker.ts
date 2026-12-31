@@ -1,5 +1,4 @@
 import {
-	agentKind,
 	allow,
 	constant,
 	type Context,
@@ -14,10 +13,13 @@ import {
 	SessionHarness,
 	SessionSettings,
 	switchedTools,
+	switchesTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { RoutinesKind, Runner } from "./contract.ts";
+import { RoutinesKind, Runner, SWITCHES } from "./contract.ts";
 import { routinesPlugin } from "./plugin.ts";
 import { runInSession } from "./run/in-session.ts";
+import { post } from "./run/post.ts";
+import { steerWake } from "./run/wake.ts";
 import { runRoutine } from "./run/routine.ts";
 import { RunScript } from "./run/run-script.ts";
 import { DESCRIPTION, INSTRUCTIONS, STANDING } from "./tool-copy.ts";
@@ -62,6 +64,21 @@ export default defineFacet((host, self) => {
 				const { open, main } = await session(ctx);
 				return runRoutine(open, main, job, ctx);
 			},
+			async steerAlert({ name, text, request }, ctx) {
+				const { open, main } = await session(ctx);
+				await steerWake(open, main, name, text, request, ctx);
+				return true;
+			},
+			async feedFailed({ name, request }, ctx) {
+				const { open, main } = await session(ctx);
+				await post(
+					open,
+					main,
+					{ name, request, text: "Couldn’t publish to Feed." },
+					ctx,
+				);
+				return null;
+			},
 		}),
 		{
 			admit: (_params, principal) =>
@@ -75,10 +92,12 @@ export default defineFacet((host, self) => {
 		const { open, main } = await session(context);
 		return runInSession(open, main, job, context);
 	});
-	// No tools for the switches themselves: people have Settings for that.
-	switchedTools(self, RoutinesKind, tools, {
-		name: agentKind(RoutinesKind.name),
+	switchedTools(self, RoutinesKind, tools);
+	switchesTools(self, RoutinesKind, {
 		description: DESCRIPTION,
 		instructions: INSTRUCTIONS,
+		names: SWITCHES,
+		seed: "Routines",
+		scope: "main",
 	});
 });

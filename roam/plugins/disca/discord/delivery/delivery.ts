@@ -314,50 +314,72 @@ async function prepareFiles(
 	const maxFileBytes = config.maxAttachmentBytes || 10 * 1024 * 1024;
 	let budget = config.maxTotalAttachmentBytes || 25 * 1024 * 1024;
 	for (const [index, input] of files.entries()) {
-		const original = basename(input.path);
+		const limit = Math.min(maxFileBytes, budget);
+		let original: string;
+		let content: Buffer;
+		if ("path" in input) {
+			original = basename(input.path);
+			content = await readFileAttachment(input.path, limit);
+		} else {
+			const media = await input.readMedia();
+			original = media.format === "wav" ? "audio.wav" : `image.${media.format}`;
+			if (media.data.length > 4 * Math.ceil(limit / 3))
+				throw new Error("Discord attachment exceeds the byte limit.");
+			content = Buffer.from(media.data, "base64");
+			if (!content.length) throw new Error("Media Thing is empty.");
+		}
 		const name = uniqueName(
 			input.spoiler ? `SPOILER_${original}` : original,
 			index,
 			names,
 		);
-		const handle = await open(
-			input.path,
-			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-		);
-		try {
-			const info = await handle.stat();
-			const limit = Math.min(maxFileBytes, budget);
-			if (!info.isFile() || info.size > limit)
-				throw new Error(
-					"Discord attachment exceeds the byte limit or is not a file.",
-				);
-			// Read no more than the preflight size, plus a byte to detect growth during preparation.
-			const bytes = Buffer.allocUnsafe(info.size + 1);
-			let offset = 0;
-			while (offset < bytes.length) {
-				const { bytesRead } = await handle.read(
-					bytes,
-					offset,
-					bytes.length - offset,
-					offset,
-				);
-				if (bytesRead === 0) break;
-				offset += bytesRead;
-			}
-			if (offset !== info.size)
-				throw new Error("Discord attachment changed during preparation.");
-			const content = bytes.subarray(0, offset);
-			if (config.token && content.includes(config.token))
-				throw new Error("Discord attachment contains a credential.");
-			budget -= offset;
-			const attachment = new AttachmentBuilder(content, { name });
-			if (input.description) attachment.setDescription(input.description);
-			prepared.push({ input, name, attachment });
-		} finally {
-			await handle.close();
-		}
+
+		if (content.length > limit)
+			throw new Error("Discord attachment exceeds the byte limit.");
+		if (config.token && content.includes(config.token))
+			throw new Error("Discord attachment contains a credential.");
+		budget -= content.length;
+		const attachment = new AttachmentBuilder(content, { name });
+		if (input.description) attachment.setDescription(input.description);
+		prepared.push({ input, name, attachment });
 	}
 	return prepared;
+}
+
+async function readFileAttachment(
+	path: string,
+	limit: number,
+): Promise<Buffer> {
+	const handle = await open(
+		path,
+		constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+	);
+	try {
+		const info = await handle.stat();
+
+		if (!info.isFile() || info.size > limit)
+			throw new Error(
+				"Discord attachment exceeds the byte limit or is not a file.",
+			);
+		// Read no more than the preflight size, plus a byte to detect growth during preparation.
+		const bytes = Buffer.allocUnsafe(info.size + 1);
+		let offset = 0;
+		while (offset < bytes.length) {
+			const { bytesRead } = await handle.read(
+				bytes,
+				offset,
+				bytes.length - offset,
+				offset,
+			);
+			if (bytesRead === 0) break;
+			offset += bytesRead;
+		}
+		if (offset !== info.size)
+			throw new Error("Discord attachment changed during preparation.");
+		return bytes.subarray(0, offset);
+	} finally {
+		await handle.close();
+	}
 }
 
 function uniqueName(name: string, index: number, used: Set<string>): string {

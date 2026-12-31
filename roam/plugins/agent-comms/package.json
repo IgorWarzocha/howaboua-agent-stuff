@@ -30,6 +30,7 @@
     "*.tsx",
     "*.css",
     "board",
+    "docs",
     "notes",
     "swarm",
     "shared",
@@ -56,7 +57,7 @@
     "lint": "node ../../../scripts/lint-paired-package.mjs",
     "typecheck": "tsrs --noEmit --fast",
     "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
-    "sync:shared": "node ../../../scripts/sync-shared.mjs pcc-tools",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
     "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
     "prepack": "bun run sync:shared",
     "pack:dry": "bun pm pack --dry-run"

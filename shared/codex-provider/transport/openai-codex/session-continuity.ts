@@ -107,11 +107,12 @@ function validateCanonicalInput(
 	}
 	if (
 		!responseInputSlicesEqual(
-			preparedInput,
-			reconstructedRequestInput.length,
 			state.responseItems,
 			0,
+			preparedInput,
+			reconstructedRequestInput.length,
 			state.responseItems.length,
+			state.requestBody.client_metadata?.["turn_id"],
 		)
 	) {
 		return "response_prefix_mismatch";

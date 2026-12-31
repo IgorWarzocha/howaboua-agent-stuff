@@ -3,37 +3,61 @@ import { defineFacet } from "@earendil-works/pi-roam/v1";
 import {
 	DrawIcon,
 	ErrorLine,
+	RowNote,
 	thingPage,
 	type ThingViewProps,
 	useAction,
 	useMessages,
+	useThings,
 } from "@earendil-works/pi-roam/v1/web";
+import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
+import {
+	ShareParts,
+	type SharePartProps,
+} from "@earendil-works/pi-roam/v1/web/things";
 import {
 	entryRenderer,
 	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
+import { GrokKind } from "./contract.ts";
 import { registerSettings } from "./grok-settings.tsx";
 import { HostedResultsEntry, ImageKind, ImageView } from "./images.ts";
 import { messages } from "./messages.ts";
+import { grokPlugin } from "./plugin.ts";
+import { ImageViewer } from "./shared/roam-media/image-viewer.tsx";
 import { sourceUrl } from "./shared/results.ts";
 
 export default defineFacet((_host, self) => {
 	registerSettings(self);
-	const title = messages.message("image");
+	const page = { title: messages.message("image"), icon: DrawIcon };
+	thingMention(self, ImageKind, page);
 	thingPage(self, ImageKind, {
-		title,
-		icon: DrawIcon,
+		...page,
 		views: [
 			{
 				id: ImageView,
-				title,
+				title: page.title,
 				area: "main",
 				read: [] as const,
 				component: ImageScreen,
 			},
 		],
 	});
+	self.contribute(ShareParts, [
+		{
+			slot: "share",
+			part: grokPlugin.id("share"),
+			order: 26,
+			component: GrokShareNote,
+		},
+		{
+			slot: "invite",
+			part: grokPlugin.id("invite"),
+			order: 26,
+			component: GrokShareNote,
+		},
+	]);
 	entryRenderer(self, HostedResultsEntry, function Results({ entry }) {
 		const side = useSessionSide();
 		const { t } = useMessages(messages);
@@ -74,6 +98,18 @@ export default defineFacet((_host, self) => {
 		);
 	});
 });
+
+function GrokShareNote({ workspace, thing }: SharePartProps) {
+	const { t } = useMessages(messages);
+	const listed = useThings(workspace, { kind: GrokKind });
+	if (listed.kind !== "ready") return null;
+	const applies =
+		thing !== undefined
+			? listed.rows.some((row) => row.thing === thing)
+			: listed.rows.some((row) => row.available && !row.hidden);
+	return applies ? <RowNote>{t("shareWarning")}</RowNote> : null;
+}
+
 function ImageScreen({ held, thing }: ThingViewProps<typeof ImageKind>) {
 	const { t } = useMessages(messages);
 	const read = held.can.read;
@@ -83,14 +119,12 @@ function ImageScreen({ held, thing }: ThingViewProps<typeof ImageKind>) {
 		name: string;
 		owner: typeof read;
 	}>();
-	const [failed, setFailed] = useState(false);
 	useEffect(() => {
 		if (!read) return;
 		let active = true;
 		void overlap((ctx) => read.readImage({}, ctx)).then((result) => {
 			if (!active || result.kind !== "done") return;
 			const { format, data } = result.value;
-			setFailed(false);
 			setOriginal({
 				owner: read,
 				name: thing + "." + format,
@@ -108,28 +142,17 @@ function ImageScreen({ held, thing }: ThingViewProps<typeof ImageKind>) {
 	if (!read || !original || original.owner !== read)
 		return error ? <ErrorLine text={error} /> : null;
 	return (
-		<div
-			style={{
-				height: "100%",
-				display: "flex",
-				flexDirection: "column",
-				padding: 8,
-				gap: 8,
+		<ImageViewer
+			downloadName={original.name}
+			labels={{
+				image: t("image"),
+				zoomOut: t("zoomOut"),
+				fit: t("fit"),
+				zoomIn: t("zoomIn"),
+				download: t("download"),
+				failed: t("failed"),
 			}}
-		>
-			<a href={original.src} download={original.name}>
-				{t("download")}
-			</a>
-			{failed ? (
-				<ErrorLine text={t("failed")} />
-			) : (
-				<img
-					style={{ minHeight: 0, objectFit: "contain", maxWidth: "100%" }}
-					src={original.src}
-					alt={t("image")}
-					onError={() => setFailed(true)}
-				/>
-			)}
-		</div>
+			src={original.src}
+		/>
 	);
 }

@@ -8,6 +8,8 @@ import {
 import { codexToolProviderHeaders } from "./shared/codex-http/auth.ts";
 import { searchResult } from "./shared/response.ts";
 
+export const WEB_SEARCH_MODEL = "gpt-6.3-astra";
+
 // Never relay arbitrary fetch errors: they can include URLs or credentials.
 const safeErrors = new Set([
 	"Codex tool response exceeded " + WEB_SEARCH_MAX_RESPONSE_BYTES + " bytes",
@@ -20,7 +22,6 @@ const safeErrors = new Set([
 export async function search(
 	params: Record<string, unknown>,
 	id: string,
-	model: string,
 	provider: { token: string; accountId: string; searchUrl: string },
 	cookieStore: ChatGptCloudflareCookieStore,
 	context: Context,
@@ -28,13 +29,13 @@ export async function search(
 	context.abortSignal?.throwIfAborted();
 	const body = buildWebSearchRequest(params, {
 		id,
-		model,
+		model: WEB_SEARCH_MODEL,
 	});
 	let response;
 	try {
 		response = await fetchCodexTool(provider.searchUrl, {
 			method: "POST",
-			headers: codexToolProviderHeaders(provider, "unknown"),
+			headers: codexToolProviderHeaders(provider),
 			body: JSON.stringify(body),
 			...(context.abortSignal ? { signal: context.abortSignal } : {}),
 			maxResponseBytes: WEB_SEARCH_MAX_RESPONSE_BYTES,

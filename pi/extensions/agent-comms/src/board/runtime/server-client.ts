@@ -1,11 +1,9 @@
-import type {
-	ExtensionAPI,
-	ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { SESSION_REF } from "@howaboua/agent-comms-core";
 import { postCommsServerJson, requireCommsServer } from "../../comms-server.js";
 import type { BoardServerConfig } from "../config.js";
 import { type BoardParams, MUTATIONS } from "../contract.js";
+import { unreadBoardUpdates } from "./catchup.js";
 
 const POST_ID =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -133,7 +131,6 @@ export class PiServerBoardClient {
 	}
 
 	async catchup(
-		pi: ExtensionAPI,
 		ctx: ExtensionContext,
 		reportAvailability: (ctx: ExtensionContext, error?: unknown) => void,
 	): Promise<{ content: string; accepted: () => void }> {
@@ -166,24 +163,8 @@ export class PiServerBoardClient {
 			);
 			reportAvailability(ctx);
 			const ids = page.results.map((post) => post.message_id);
-			const nested = pi
-				.getActiveTools()
-				.some((tool) => ["exec", "code", "notebook"].includes(tool));
-			const content = page.results.length
-				? `\n\nUnread board updates→read task-relevant threads: ${[
-						...new Set(page.results.map((post) => post.thread_id)),
-					]
-						.map((thread) => {
-							const args = JSON.stringify({
-								action: "read",
-								thread,
-							});
-							return nested ? `tools.board(${args})` : `board ${args}`;
-						})
-						.join("; ")}`
-				: "";
 			return {
-				content,
+				content: unreadBoardUpdates(page.results),
 				accepted: () => {
 					if (!ids.length && !page.announcement_pending) return;
 					void postJson(server, "/api/session-delivery", {

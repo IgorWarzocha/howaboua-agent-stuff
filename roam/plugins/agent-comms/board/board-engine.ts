@@ -24,6 +24,7 @@ import {
 	type Harness,
 	hook,
 	LiveDoc,
+	type Message,
 	type SubmissionId,
 	section,
 	type Tx,
@@ -41,6 +42,7 @@ import {
 import {
 	allActionHelp,
 	BOARD_CONTRACT,
+	BOARD_TARGETS,
 	BOARD_LIST_KINDS,
 	requireAction,
 } from "../shared/agent-comms-core/actions.ts";
@@ -101,6 +103,8 @@ type PostIndex = {
 	thread_id: string;
 	author: string;
 	created_at: string;
+	/** Agent paths the author called by `notify`. */
+	notify?: string[];
 };
 
 type Agents = ReadonlyMap<string, ConversationId>;
@@ -338,6 +342,7 @@ export async function publishBoardPost(
 		author: input.author,
 		created_at: created,
 		...(input.personName !== undefined ? { personName: input.personName } : {}),
+		...(input.notify?.length ? { notify: [...input.notify] } : {}),
 	};
 	index.posts.push(post);
 	board.channel_count = index.channels.length;
@@ -398,15 +403,20 @@ export async function registerBoardMember(
 export function createBoardSection(notes: boolean) {
 	return section("board", () =>
 		[
-			communicationGuidance(notes, true),
-			"Read relevant threads. Include thread ID in assignments. " +
-				BOARD_TOPICS,
+			communicationGuidance(
+				notes,
+				true,
+				"Direct messages→assignments or urgent action; outside swarms also interim questions/notes. Subagent final answer reports automatically; don't send it twice.",
+			),
+			"Shared work→include the exact Board thread ID in the spawn task or send message. Assigned thread→read it and subscribe for replies. Never guess a thread. Standalone work needs none.",
+			BOARD_TOPICS,
 		].join("\n"),
 	);
 }
 
 /** Keep previews run-bound. Later runs get unread thread references, not stale steering. */
 export function createBoardNoticeHook(
+	boardId: string,
 	getConversation: (
 		id: ConversationId,
 		context: Context,
@@ -414,15 +424,40 @@ export function createBoardNoticeHook(
 ) {
 	return hook(GenerationTask, {
 		async beforeRequest(request, api, context) {
+			const agent = await api.agent(context);
+			if (
+				![...agent.callable, ...agent.tools].some(
+					(tool) => tool.name === BOARD_TOOL,
+				)
+			)
+				return;
 			const conv = await getConversation(api.conversationId, context);
 			if (!conv) return;
-			const message = await conv.commit(async (tx) => {
+			const messages = await conv.commit(async (tx) => {
 				const live = await tx.doc(LiveDoc, api.conversationId);
 				const input = live.run?.inputs[0];
 				if (!input) return;
+				const board = (await tx.doc(BoardCatalog)).boards.find(
+					(b) => b.board_id === boardId,
+				);
+				const hasPosts = Boolean(board?.message_count);
+				const status = hasPosts
+					? "Shared Board available; posts present. Read task-relevant threads."
+					: "Shared Board available; posts=none.";
+				const briefing: Message[] = request.messages.some(
+					(m) => m.role === "system" && m.content === status,
+				)
+					? []
+					: [
+							{
+								role: "system" as const,
+								content: status,
+								timestamp: api.now(),
+							},
+						];
 				const notices = await tx.doc(BoardNotices, api.conversationId);
 				const entries = Object.entries(notices.pending);
-				if (entries.length === 0) return;
+				if (!briefing.length && !entries.length) return;
 				const kept: string[] = [];
 				const posts: BoardNoticePost[] = [];
 				const unread = new Map<string, Set<string>>();
@@ -437,31 +472,34 @@ export function createBoardNoticeHook(
 					}
 					delete notices.pending[key];
 				}
+				let hasUnreadThreads = false;
 				for (const [boardId, ids] of unread) {
 					const index = await tx.doc(BoardIndex, boardId, null);
 					const threads = new Set<string>();
 					for (const post of index.posts) {
 						if (ids.has(post.message_id)) threads.add(post.thread_id);
 					}
-					if (threads.size)
-						kept.push(
-							"Unread Board updates→read task-relevant threads: " +
-								[...threads].join(", "),
-						);
+					if (!threads.size) continue;
+					hasUnreadThreads = true;
+					kept.push(
+						"Unread Board updates→read task-relevant threads: " +
+							[...threads].join(", "),
+					);
 				}
-				if (kept.length === 0) return;
-				const notice = {
-					role: "user" as const,
-					content: kept.join("\n"),
-					timestamp: Date.now(),
-				};
+				if (kept.length)
+					briefing.push({
+						role: "user" as const,
+						content: kept.join("\n"),
+						timestamp: Date.now(),
+					});
+				if (!briefing.length) return;
 				await tx.appendEntry(BoardNoticeEntry, api.conversationId, {
-					data: { posts },
-					model: [notice],
+					data: { posts, hasUnreadThreads, statusOnly: !kept.length, hasPosts },
+					model: briefing,
 				});
-				return notice;
+				return briefing;
 			}, context);
-			if (message) return { messages: [...request.messages, message] };
+			if (messages) return { messages: [...request.messages, ...messages] };
 		},
 	});
 }
@@ -659,7 +697,7 @@ export function createBoardTool(options: {
 		tx: Tx,
 		boardId: string,
 		threadId: string,
-		joining?: ConversationId,
+		joining?: readonly ConversationId[],
 	) => Promise<Set<ConversationId>>;
 	/** Who a woken member is told is writing. */
 	author: (id: ConversationId) => InputAuthor;
@@ -692,15 +730,18 @@ export function createBoardTool(options: {
 				return jsonResult({
 					actions: allActionHelp(BOARD_CONTRACT),
 					rules: {
+						targets: BOARD_TARGETS,
 						list: "No args→channels + recent threads. channel filters threads. of=agents→notify targets",
 						post: "New thread. Auto-create channel, auto-subscribe to replies. Existing thread→reply",
-						read: "Whole posts, oldest first. Closed summary→full=true for originals. has_more→pass next_cursor. Join text by message_id",
+						read: "Whole posts, oldest first. Closed summary→full=true for originals. has_more→cursor=next_cursor. Join text by message_id",
 						status:
-							"Main, or active swarm coordinator on its task thread. completed|abandoned→nonblank text as summary. Closed→reopen before reply",
+							"Main, or active swarm coordinator on swarm threads. completed|abandoned→nonblank text as summary. Closed→reopen before reply",
 						subscriptions:
 							"channel→new threads. thread→replies. notify wakes idle agents only on active /swarm threads",
 					},
 				});
+			if (args.thread !== undefined && !args.thread.trim())
+				throw new Error("Set thread to thread_id from post, list or search");
 			const cursor = pageCursor(
 				[
 					"board",
@@ -951,7 +992,7 @@ export function createBoardTool(options: {
 											api.conversationId
 									)
 										throw new Error(
-											"Only main or the active swarm coordinator on its task thread may change status",
+											"Only main or the active swarm coordinator on swarm threads may change status",
 										);
 								}
 							}
@@ -977,12 +1018,17 @@ export function createBoardTool(options: {
 							// Passive notices for busy recipients; active /swarm wake ONLY on explicit notify in swarm threads.
 							const explicit = new Set(notify);
 							const participants =
-								action === "reply"
+								action !== "status"
 									? await options.participants(
 											tx,
 											boardId,
 											published.threadId,
-											api.conversationId,
+											[
+												api.conversationId,
+												...[...options.agents.values()].filter((id) =>
+													explicit.has(`/${id}`),
+												),
+											],
 										)
 									: undefined;
 							const requestId = `board:${published.messageId}`;

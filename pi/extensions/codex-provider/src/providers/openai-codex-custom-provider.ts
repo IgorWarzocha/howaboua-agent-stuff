@@ -13,8 +13,10 @@ import { addCodexCacheAffinity } from "../shared/transport/openai-codex/headers.
 import { buildRequestBody } from "../shared/transport/openai-codex/request-body.ts";
 import { codexCacheSessionId } from "../shared/transport/openai-codex/cache-session.ts";
 import type { ResponsesFormat } from "../adapter/provider-policy.ts";
-import { openAICodexProviderModels } from "./openai-codex/model-catalog.ts";
-import { CODEX_RESERVE_MODEL } from "../codex-usage/reserve-policy.ts";
+import {
+	HIDDEN_CODEX_MODELS,
+	openAICodexProviderModels,
+} from "./openai-codex/model-catalog.ts";
 import { DEFAULT_CODEX_BASE_URL } from "../shared/transport/openai-codex/constants.ts";
 import {
 	applyResponsesLiteRequest,
@@ -195,7 +197,7 @@ export function registerOpenAICodexCustomProvider(
 		auth: { oauth: openaiCodexNativeOAuthProvider },
 		getModels: () => models,
 		filterModels: (available) =>
-			available.filter(({ id }) => id !== CODEX_RESERVE_MODEL),
+			available.filter(({ id }) => !HIDDEN_CODEX_MODELS.has(id)),
 		stream: streamCodex,
 		streamSimple: streamCodexSimple,
 	};

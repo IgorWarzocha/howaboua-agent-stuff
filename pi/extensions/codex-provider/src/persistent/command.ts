@@ -46,7 +46,7 @@ export function registerPersistentMode(
 			if (astra && (await pi.setModel(astra)) && supports(ctx))
 				return "Switched to GPT-6.3 Astra";
 			ctx.ui.notify(
-				"Select GPT-6.3 Astra on OpenAI Codex for Persistent mode, or install Pi Codex Conversion to use it on any model.",
+				"Select GPT-6.3 Astra on OpenAI Codex for Persistent mode.",
 				"warning",
 			);
 			return undefined;

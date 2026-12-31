@@ -22,6 +22,7 @@
     "*.ts",
     "*.tsx",
     "*.css",
+    "docs",
     "server",
     "worker",
     "web",
@@ -59,7 +60,7 @@
     "check:plugin": "pi-roam plugin check . && node ../../scripts/check-package.mjs",
     "check": "bun run sync:shared && bun run lint && bun run typecheck && bun run check:plugin",
     "pack:dry": "bun pm pack --dry-run",
-    "sync:shared": "node ../../../scripts/sync-shared.mjs pcc-tools",
+    "sync:shared": "node ../../../scripts/sync-shared.mjs",
     "prepack": "bun run sync:shared"
   },
   "publishConfig": {

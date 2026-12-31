@@ -1,13 +1,18 @@
-// Worker facet of howaboua.comms: durable notes, history, context rollover, board, and swarm-only `swarm_state`.
-// Outside active /swarm sessions, `swarm_state` and `SWARM_GUIDANCE` are never registered or discoverable.
+// Worker facet of howaboua.comms: durable notes, history, context rollover, board, and swarm-only `needs_user`.
+// Outside active /swarm sessions, `needs_user` and `SWARM_GUIDANCE` are never registered or discoverable.
 
 import {
+	agentTool,
 	type Context,
 	contribute,
 	defineFacet,
 	forbidden,
 	invalid,
+	obj,
+	type RequestId,
 	type SessionId,
+	SessionRequestWrites,
+	unknown,
 	until,
 	untilAborted,
 	withTicks,
@@ -28,6 +33,7 @@ import {
 import {
 	againAll,
 	againWhen,
+	defineTool,
 	HarnessPlugins,
 	type HarnessTool,
 	type HeldThing,
@@ -36,13 +42,13 @@ import {
 	SessionSettings,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { jsonResult } from "./result.ts";
+import { BoardReads } from "./board/board-reads.ts";
 import {
 	BOARD_TOOL,
 	createBoardNoticeHook,
 	createBoardSection,
 	createBoardTool,
-	notifySubscribers,
-	publishBoardPost,
 	sessionBoardId,
 } from "./board/board-engine.ts";
 import {
@@ -58,10 +64,6 @@ import {
 	CommsSettingsKind,
 	type CommsSwitch,
 } from "./contract.ts";
-import {
-	CONTEXT_REMAINING_TOOL,
-	createContextRemainingTool,
-} from "./notes/context-remaining.ts";
 import { createHistoryTool, HISTORY_TOOL } from "./notes/history.ts";
 import {
 	createWindowHook,
@@ -71,7 +73,6 @@ import {
 	createReminderHook,
 	deleteSavedNote,
 	listSavedNotes,
-	NEW_CONTEXT_TOOL,
 	NOTES_TOOL,
 	readSavedNote,
 	WindowState,
@@ -80,39 +81,60 @@ import {
 	writeSavedNote,
 } from "./notes/notes-engine.ts";
 import { commsPlugin } from "./plugin.ts";
+import {
+	NEW_CONTEXT_TOOL,
+	sessionNaming,
+} from "./notes/new-context-contract.ts";
 import { automaticRollover } from "./notes/rollover.ts";
 import {
+	createNeedsUserTool,
 	createSwarmDetectHook,
 	createSwarmSection,
-	createSwarmStateTool,
+} from "./swarm/swarm-agent.ts";
+import { readSwarmSnapshot } from "./swarm/swarm-snapshot.ts";
+import {
 	hasActiveSwarm,
-	swarmParticipants,
-	readSwarmSnapshot,
-	SwarmDoc,
 	startSwarmInTx,
 	stopSwarmInTx,
-} from "./swarm/swarm-engine.ts";
-import { PccToolPresentation } from "./shared/tool-presentation.ts";
+	swarmCoordinator,
+	SwarmDoc,
+	swarmParticipants,
+} from "./swarm/swarm-store.ts";
+import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
+import { MemoryOwners } from "./shared/roam-resident/memory.ts";
 
 type Held = HeldThing<typeof CommsSettingsKind>;
+
+const MEMORY_SWITCHES = new Set<CommsSwitch>([
+	"notes",
+	"history",
+	"new-context",
+]);
 
 const SWITCH_OF: Readonly<Record<string, CommsSwitch>> = {
 	[NOTES_TOOL]: "notes",
 	[HISTORY_TOOL]: "history",
 	[NEW_CONTEXT_TOOL]: "new-context",
-	[CONTEXT_REMAINING_TOOL]: "notes",
 	[BOARD_TOOL]: "board",
 };
 
 export default defineFacet((host, self) => {
+	host.serve(MemoryOwners, {
+		compose: (table) => table.some(({ value }) => value),
+	});
 	let mainConversation: ConversationId | undefined;
 	const agents = new Map<string, ConversationId>();
 	// Per-facet reactive state shared between hooks, `thingHarness`, and served `CommsSession` instances.
 	let currentSession: SessionId | undefined;
 	let currentHarness: OpenHarness | undefined;
+	let withdrawRequests: (
+		requests: readonly string[],
+		ctx: Context,
+	) => Promise<void> = async () => {};
 	let rev = 0;
 	let isSwarmActive = false;
 	let swarmToolsActive = false;
+	let yieldedToResident = false;
 	const stateListeners = new Set<() => void>();
 	let refreshHarness: (() => void) | undefined;
 	let effective: Held | undefined;
@@ -121,6 +143,22 @@ export default defineFacet((host, self) => {
 			? withTicks(effective.ref, "use")
 			: undefined;
 	const inEffect = (thing: string) => thing === effective?.thing;
+	const swarmStartBlocker = (id: ConversationId) => {
+		const use = settings();
+		if (!use || use.disabled.value.includes("board")) {
+			const nextDisabled = (use?.disabled.value ?? []).filter(
+				(name) => name !== "board",
+			);
+			return (
+				'Board is switched off in Comms settings. Request enabling it via pi__things__workspace__request with kind "howaboua.comms.settings" and prefill ' +
+				JSON.stringify({ input: { disabled: nextDisabled } }) +
+				"."
+			);
+		}
+		if (id !== mainConversation)
+			return "Start the swarm in the main conversation. Subagent reports go there.";
+		return undefined;
+	};
 	const notifyState = () => {
 		for (const listener of stateListeners) listener();
 	};
@@ -138,6 +176,12 @@ export default defineFacet((host, self) => {
 		setSwarmTools(active);
 		notifyState();
 	};
+	const setYieldedToResident = (yielded: boolean) => {
+		if (yieldedToResident === yielded) return;
+		yieldedToResident = yielded;
+		refreshHarness?.();
+		bumpRevision();
+	};
 
 	const getConversation = async (
 		id: ConversationId,
@@ -154,6 +198,7 @@ export default defineFacet((host, self) => {
 	const showMarkers = () => {
 		const use = settings();
 		return (
+			!yieldedToResident &&
 			!!use &&
 			use.noteSaveMarkers.value &&
 			!use.disabled.value.includes("notes")
@@ -166,10 +211,12 @@ export default defineFacet((host, self) => {
 				noteSaveMarkers: showMarkers(),
 				normalCompaction: use?.normalCompaction.value ?? false,
 				enabled:
+					!yieldedToResident &&
 					!!use &&
 					!use.disabled.value.includes("notes") &&
 					!use.disabled.value.includes("new-context"),
 				taskCompletionRollover:
+					!yieldedToResident &&
 					!!use &&
 					use.taskCompletionRollover.value &&
 					use.newWindowRequests.value !== "off",
@@ -192,10 +239,12 @@ export default defineFacet((host, self) => {
 					getConversation,
 					(id) =>
 						[...agents].find(([, conversation]) => conversation === id)?.[0],
+					(id) => id === mainConversation,
 				),
 				createReminderHook(() => {
 					const use = settings();
 					if (
+						yieldedToResident ||
 						!use ||
 						use.disabled.value.includes("notes") ||
 						use.disabled.value.includes("new-context") ||
@@ -207,21 +256,24 @@ export default defineFacet((host, self) => {
 						taskCompletionRollover: use.taskCompletionRollover.value,
 					};
 				}, getConversation),
-				createBoardNoticeHook(getConversation),
 				createSwarmDetectHook({
 					sessionId,
+					swarmStartBlocker,
 					getConversation,
 					onActivated: () => {
 						setSwarm(true);
 						bumpRevision();
 					},
 				}),
+				createBoardNoticeHook(sessionBoardId(sessionId), getConversation),
 			],
 		});
 
 	// Reusable tool instances (guarded per held settings thing).
-	const sharedAgents = () =>
-		(settings()?.shareSubagentContext.value ?? false) ? agents : undefined;
+	const sharedAgents = (id: ConversationId) =>
+		settings()?.shareSubagentContext.value && [...agents.values()].includes(id)
+			? agents
+			: undefined;
 	const notesTool = createNotesTool(
 		() => bumpRevision(),
 		Date.now,
@@ -232,24 +284,28 @@ export default defineFacet((host, self) => {
 		() => settings()?.rankedHistorySearch.value ?? false,
 		sharedAgents,
 	);
-	const contextRemainingTool = createContextRemainingTool();
-	const swarmStateTool = createSwarmStateTool(() => bumpRevision(), agents);
+	const needsUserTool = createNeedsUserTool(
+		boardIdOf,
+		() => currentSession,
+		agents,
+		bumpRevision,
+	);
 	contribute(host, commsPlugin.id("pcc-tools"), (part) => {
 		part.contribute(PccToolPresentation, {
 			[NOTES_TOOL]: { alias: "notes", exposure: "direct" },
 			[HISTORY_TOOL]: { alias: "history" },
 			[BOARD_TOOL]: { alias: "board" },
-			[CONTEXT_REMAINING_TOOL]: { alias: "get_context_remaining" },
-			[swarmStateTool.name]: { alias: "swarm_state" },
+			[needsUserTool.name]: { alias: "needs_user" },
 		});
 	});
-	const notesSection = createNotesSection(() => {
+	const notesSection = createNotesSection((id) => {
 		const use = settings();
 		const rollover = !!use && !use.disabled.value.includes("new-context");
 		return {
 			manual: rollover && use.newWindowRequests.value !== "off",
+			history: !!use && !use.disabled.value.includes("history"),
 			taskCompletionRollover: rollover && use.taskCompletionRollover.value,
-			shareSubagentContext: use?.shareSubagentContext.value ?? false,
+			shareSubagentContext: sharedAgents(id) !== undefined,
 		};
 	});
 	const swarmSection = createSwarmSection();
@@ -257,12 +313,7 @@ export default defineFacet((host, self) => {
 	const boardTool = createBoardTool({
 		main: () => mainConversation,
 		agents,
-		coordinator: async (tx, board, thread) => {
-			const swarm = (await tx.doc(SwarmDoc)).swarms[board];
-			return swarm?.active && swarm.threadId === thread
-				? swarm.coordinatorConversationId
-				: undefined;
-		},
+		coordinator: swarmCoordinator,
 		boardId: boardIdOf,
 		getHarness: () => currentHarness?.durable,
 		participants: (tx, board, thread, joining) =>
@@ -308,12 +359,37 @@ export default defineFacet((host, self) => {
 			if (!ctx.abortSignal?.aborted && open === harness.value) setSwarm(active);
 		});
 		part.onLive(async (ctx) => {
-			currentSession = runtime.value.session;
+			const session = runtime.value.session;
+			const runtimeHost = runtime.value.host;
+			currentSession = session;
+			withdrawRequests = async (requests, callCtx) => {
+				if (!requests.length) return;
+				try {
+					await runtimeHost.root(async (rootCtx) => {
+						const writes = await rootCtx.get(SessionRequestWrites, {
+							session,
+						});
+						for (const request of requests) {
+							try {
+								await writes.withdraw(
+									{ request: request as RequestId },
+									rootCtx,
+								);
+							} catch (error) {
+								if (rootCtx.abortSignal?.aborted) throw error;
+							}
+						}
+					}, callCtx);
+				} catch (error) {
+					if (callCtx.abortSignal?.aborted) throw error;
+				}
+			};
 			try {
 				await untilAborted(ctx);
 			} finally {
-				if (currentSession === runtime.value.session) {
+				if (currentSession === session) {
 					currentSession = undefined;
+					withdrawRequests = async () => {};
 					currentHarness = undefined;
 					mainConversation = undefined;
 					agents.clear();
@@ -323,39 +399,106 @@ export default defineFacet((host, self) => {
 		});
 	});
 
-	thingHarness(self, CommsSettingsKind, (things) => {
+	contribute(host, commsPlugin.id("memory-owners-watch"), (part) => {
+		const owners = part.registry(MemoryOwners);
+		part.on(owners, ({ value }) => setYieldedToResident(Boolean(value)));
+		part.onLive(async (ctx) => {
+			setYieldedToResident(Boolean(owners.value));
+			try {
+				await untilAborted(ctx);
+			} finally {
+				setYieldedToResident(false);
+			}
+		});
+	});
+
+	thingHarness(self, CommsSettingsKind, (things, { here }) => {
 		const nearest = things.at(-1);
 		const use =
 			nearest === undefined ? undefined : withTicks(nearest.ref, "use");
 		if (!nearest || !use) return {};
 		const disabled = use.disabled.value;
+		const effectiveDisabled = yieldedToResident
+			? [
+					...new Set<CommsSwitch>([
+						...disabled,
+						"notes",
+						"history",
+						"new-context",
+					]),
+				]
+			: disabled;
+		const naming = sessionNaming(here, (id) => id === mainConversation);
 		const baseTools: HarnessTool[] = [
 			notesTool,
 			historyTool,
-			contextRemainingTool,
-			...(use.newWindowRequests.value !== "off" && !disabled.includes("notes")
+			...(use.newWindowRequests.value !== "off" &&
+			!effectiveDisabled.includes("notes")
 				? [
-						createNewContextTool(Date.now, () => ({
+						createNewContextTool(naming, Date.now, () => ({
 							newWindowRequests: use.newWindowRequests.value,
 							taskCompletionRollover: use.taskCompletionRollover.value,
 						})),
 					]
 				: []),
 			boardTool,
-		].filter((tool) => !disabled.includes(SWITCH_OF[tool.name]!));
-		const tools: HarnessTool[] = baseTools.map((tool) =>
-			guarded(tool, nearest, inEffect),
-		);
+		].filter((tool) => !effectiveDisabled.includes(SWITCH_OF[tool.name]!));
+		const configTool = defineTool({
+			name: agentTool(CommsSettingsKind.name, "config"),
+			description:
+				"Read effective Comms settings (active tools, rollover policy, notes options, resident memory yielding, and whether a swarm is active).",
+			parameters: obj({}),
+			structuredOutputSchema: unknown(),
+			replay: "safe",
+			execute: async () => {
+				const off = [...use.disabled.value];
+				const yielded = yieldedToResident;
+				const notesOn = !yielded && !off.includes("notes");
+				return jsonResult({
+					thing: nearest.thing,
+					name: nearest.ref.name.value,
+					disabled: off,
+					yieldedToResident: yielded,
+					tools: {
+						notes: notesOn,
+						history: !yielded && !off.includes("history"),
+						newContext:
+							notesOn &&
+							!off.includes("new-context") &&
+							use.newWindowRequests.value !== "off",
+						board: !off.includes("board"),
+					},
+					taskBoundaryReminderTokens: use.taskBoundaryReminderTokens.value,
+					idleRolloverMinutes: use.idleRolloverMinutes.value,
+					rolloverTail: use.rolloverTail.value,
+					newWindowRequests: use.newWindowRequests.value,
+					normalCompaction: use.normalCompaction.value,
+					taskCompletionRollover: use.taskCompletionRollover.value,
+					rankedHistorySearch: use.rankedHistorySearch.value,
+					noteSaveMarkers: !yielded && use.noteSaveMarkers.value,
+					shareSubagentContext: use.shareSubagentContext.value,
+					swarmActive: isSwarmActive,
+				});
+			},
+		});
+		const tools: HarnessTool[] = [
+			guarded(configTool, nearest, inEffect, () => yieldedToResident),
+			...baseTools.map((tool) =>
+				guarded(tool, nearest, inEffect, () => yieldedToResident),
+			),
+		];
 		const prompt = [
-			...(!disabled.includes("notes") ? [notesSection] : []),
-			...(!disabled.includes("board")
-				? [createBoardSection(!disabled.includes("notes"))]
+			...(!effectiveDisabled.includes("notes") ? [notesSection] : []),
+			...(!effectiveDisabled.includes("board")
+				? [createBoardSection(!effectiveDisabled.includes("notes"))]
 				: []),
 		];
 
-		// ONLY expose `swarm_state` and `SWARM_GUIDANCE` when `/swarm` is active.
-		if (swarmToolsActive) {
-			tools.push(guarded(swarmStateTool, nearest, inEffect));
+		// ONLY expose `needs_user` and `SWARM_GUIDANCE` when `/swarm` is active.
+		if (swarmToolsActive && !effectiveDisabled.includes("board")) {
+			tools.push(
+				guarded(needsUserTool, nearest, inEffect, () => yieldedToResident),
+			);
 			prompt.push(swarmSection);
 		}
 
@@ -377,6 +520,9 @@ export default defineFacet((host, self) => {
 			description:
 				"Notes that survive a context rollover, conversation history, a shared Board and /swarm state",
 			tools,
+			hooks: tools.some((tool) => tool.name === NEW_CONTEXT_TOOL)
+				? [naming.declaration]
+				: [],
 			prompt,
 			again: (refresh) => {
 				const stop = watchSettings(refresh);
@@ -399,6 +545,7 @@ export default defineFacet((host, self) => {
 		CommsSession,
 		(_params, _principal, _admitted, obj) => {
 			const revW = obj.writable(rev);
+			const boardReads = new BoardReads();
 			const activeW = obj.writable(isSwarmActive);
 			const revOut = obj.derive([revW], ([v]) => v);
 			const activeOut = obj.derive([activeW], ([v]) => v);
@@ -431,6 +578,7 @@ export default defineFacet((host, self) => {
 								reader(ctx.principal).author,
 								agents,
 								thread,
+								boardReads,
 							),
 						ctx,
 					);
@@ -569,9 +717,15 @@ export default defineFacet((host, self) => {
 					if (deleted) bumpRevision();
 					return { deleted };
 				},
-				swarmSnapshot: async ({ conversation: _conversation }, ctx) => {
+				swarmSnapshot: async ({ after }, ctx) => {
 					const open = await openHarness(ctx);
-					return readSwarmSnapshot(open.durable, boardIdOf(), ctx);
+					return readSwarmSnapshot(
+						open.durable,
+						boardIdOf(),
+						after,
+						ctx,
+						boardReads,
+					);
 				},
 				startSwarm: async ({ conversation, title, task }, ctx) => {
 					const principal = ctx.principal;
@@ -588,6 +742,8 @@ export default defineFacet((host, self) => {
 					let admitted = false;
 					try {
 						await coordinator.commit(async (tx) => {
+							const blocker = swarmStartBlocker(coordinator.id);
+							if (blocker) throw invalid("args", blocker);
 							if ((await tx.doc(SwarmDoc)).swarms[boardId]?.active)
 								throw invalid("args", "A swarm is already active");
 							await startSwarmInTx(tx, {
@@ -620,45 +776,37 @@ export default defineFacet((host, self) => {
 					}
 					setSwarm(true);
 					bumpRevision();
-					const snap = await readSwarmSnapshot(open.durable, boardId, ctx);
-					if (!snap)
-						throw invalid(
-							"args",
-							"comms: failed to load started swarm snapshot",
-						);
-					return snap;
+					return null;
 				},
-				stopSwarm: async ({ conversation: _conversation }, ctx) => {
+				stopSwarm: async (_args, ctx) => {
 					const open = await openHarness(ctx);
 					const boardId = boardIdOf();
-					const stopped = await open.durable.commit(
+					const { openRequests } = await open.durable.commit(
 						(tx) => stopSwarmInTx(tx, boardId),
 						ctx,
 					);
+					await withdrawRequests(openRequests, ctx);
 					const active = await hasActiveSwarm(open.durable, ctx);
 					setSwarm(active);
 					bumpRevision();
-					return { stopped };
+					return null;
 				},
-				postBoard: async ({ conversation, text }, ctx) => {
+				resolveSwarmNeed: async ({ id }, ctx) => {
 					const open = await openHarness(ctx);
 					const boardId = boardIdOf();
-					const result = await open.durable.commit(async (tx) => {
-						const store = await tx.doc(SwarmDoc);
-						const swarm = store.swarms[boardId];
-						const posted = await publishBoardPost(tx, {
-							boardId,
-							rootConversationId: conversationId(conversation),
-							channel: "swarm",
-							...(swarm ? { threadId: swarm.threadId } : {}),
-							...reader(ctx.principal),
-							text,
-						});
-						await notifySubscribers(tx, boardId, posted, agents);
-						return { seq: posted.seq, messageId: posted.messageId };
+					const removed = await open.durable.commit(async (tx) => {
+						const swarm = (await tx.doc(SwarmDoc)).swarms[boardId];
+						if (!swarm?.needs?.length) return undefined;
+						const target = swarm.needs.find((need) => need.id === id);
+						if (!target) return undefined;
+						swarm.needs = swarm.needs.filter((need) => need.id !== id);
+						return { request: target.request };
 					}, ctx);
-					bumpRevision();
-					return result;
+					if (removed) {
+						if (removed.request) await withdrawRequests([removed.request], ctx);
+						bumpRevision();
+					}
+					return null;
 				},
 			};
 		},
@@ -670,6 +818,7 @@ function guarded(
 	tool: HarnessTool,
 	held: Held,
 	inEffect: (thing: string) => boolean,
+	yieldedToResident: () => boolean,
 ): HarnessTool {
 	const key = SWITCH_OF[tool.name];
 	const name = tool.name.split("__").at(-1);
@@ -693,6 +842,10 @@ function guarded(
 					? withTicks(held.ref, "use")
 					: undefined;
 			if (use === undefined) throw forbidden(`${name} is no longer available`);
+			if (key !== undefined && yieldedToResident() && MEMORY_SWITCHES.has(key))
+				throw forbidden(
+					`${name} is yielded to this session's resident memory owner`,
+				);
 			if (
 				key !== undefined &&
 				(use.disabled.value.includes(key) ||

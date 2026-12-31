@@ -9,6 +9,7 @@ import {
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { waitRegistry } from "../roam-waits/worker.ts";
 
 type Plugin = ReturnType<typeof definePlugin>;
 
@@ -16,6 +17,7 @@ type Plugin = ReturnType<typeof definePlugin>;
 export function persistentContract(plugin: Plugin) {
 	return {
 		id: plugin.id("persistent"),
+		Waits: waitRegistry(plugin),
 		Reminder: plugin.entry<{ time: number }>("persistent-reminder"),
 		Mode: plugin.remote("persistent", {
 			version: 1,

@@ -16,7 +16,7 @@ import { MAX_READ_BYTES, textPage } from "../shared/agent-comms-core/paging.ts";
 import { minuteTimestamp } from "../shared/agent-comms-core/timestamps.ts";
 import { runStart } from "../turns/origin.ts";
 import { NapEnd, NapInput } from "../naps/state.ts";
-import { notesHome, ThreadMinds } from "./home.ts";
+import { DreamMind, notesHome, ThreadMinds } from "./home.ts";
 import { isInput, Notes, NoteText } from "./notes.ts";
 import { jsonResult } from "./result.ts";
 
@@ -144,6 +144,14 @@ async function places(
 	current: ConversationId,
 	main: ConversationId | undefined,
 ): Promise<Place[]> {
+	// A delegated task can inherit a transcript, never a live search of the resident's rooms.
+	const home = await notesHome(tx, current);
+	if (
+		current !== main &&
+		home === current &&
+		!(await tx.doc(DreamMind, current)).dream
+	)
+		return [{ id: current }];
 	const threads = (await tx.doc(ThreadMinds)).items.map(
 		({ conversation, name, from }) => ({
 			id: conversation,
@@ -151,7 +159,6 @@ async function places(
 			from,
 		}),
 	);
-	const home = await notesHome(tx, current);
 	const first = main ?? home;
 	return [
 		{ id: first },
@@ -167,7 +174,7 @@ export const recall = (main: () => ConversationId | undefined): HarnessTool =>
 		name: "recall",
 		direct: true,
 		description:
-			"Search everything said to you, everything you said, in every room and thread, and your notes. from without a query→oldest first from that day. id→the whole message",
+			"Search your chat and notes. The resident also searches its Discord rooms and threads. from without a query→oldest first from that day. id→the whole message",
 		parameters: obj({
 			query: opt(str({ max: 500 })),
 			source: opt(oneOf("all", "chat", "notes")),

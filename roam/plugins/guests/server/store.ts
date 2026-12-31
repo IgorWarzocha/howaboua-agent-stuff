@@ -6,6 +6,7 @@ import {
 	method,
 	nul,
 	obj,
+	oneOf,
 	reportError,
 	SessionId,
 	str,
@@ -22,6 +23,7 @@ import {
 import { isLive } from "./access.ts";
 import {
 	collected,
+	collectFeed,
 	forgetChat,
 	forgetGuest,
 	Guest,
@@ -33,8 +35,10 @@ import {
 	rung,
 	say,
 	State,
+	upgrade,
 	Waiting,
 	waiting,
+	wakeFeed,
 } from "./state.ts";
 
 const RETRY_MS = 20_000;
@@ -42,7 +46,8 @@ const KEEP_STARTS = 50;
 const ALL = "all";
 
 const Stored = guestsPlugin.document("guests", {
-	version: 1,
+	version: 2,
+	migrate: upgrade,
 	keyed: true,
 	persist: true,
 	schema: State,
@@ -52,7 +57,7 @@ const Stored = guestsPlugin.document("guests", {
 
 const Pair = obj({ guest: ThingId, chat: SessionId });
 export const GuestStore = guestsPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		known: State,
@@ -70,6 +75,22 @@ export const GuestStore = guestsPlugin.local("store", {
 			nul(),
 		),
 		rung: method(obj({ guest: ThingId, id: str(), reached: bool() }), nul()),
+		/** Queues a lightweight Feed wake id without any post content. */
+		feedWake: method(
+			obj({
+				guest: ThingId,
+				authorKind: oneOf(
+					"person",
+					"bot",
+					"guest",
+					"session",
+					"routine",
+					"github",
+				),
+			}),
+			oneOf("queued", "skipped"),
+		),
+		collectFeed: method(obj({ guest: ThingId, id: str() }), nul()),
 		/** Everything the guest hasn't read, which from then on it has. */
 		collect: method(obj({ guest: ThingId }), arr(Waiting)),
 		say: method(
@@ -107,8 +128,12 @@ export function serveStore(host: RoamFacetHost) {
 				)?.name;
 				if (!name || !(await isLive(chat, root))) return false;
 				const there = await root.get(ChatWorker, { session: chat });
-				await there.post({ guest, name, text, request: id, wake, quiet }, root);
-				return true;
+				return (await there.post(
+					{ guest, name, text, request: id, wake, quiet },
+					root,
+				))
+					? "arrived"
+					: "busy";
 			}, ctx);
 		/** Sends what is waiting, one after the other. What can't arrive now is tried again. */
 		async function send(ctx: RoamContext) {
@@ -118,6 +143,10 @@ export function serveStore(host: RoamFacetHost) {
 				if (!item || ctx.abortSignal?.aborted) break;
 				try {
 					const arrived = await deliver(item, ctx);
+					if (arrived === "busy") {
+						held.add(item.id);
+						continue;
+					}
 					await documents.change(
 						ALL,
 						(draft) => {
@@ -188,6 +217,15 @@ export function serveStore(host: RoamFacetHost) {
 				change((draft) => heard(draft, chat, news), ctx),
 			rung: ({ guest, id, reached }, ctx) =>
 				change((draft) => rung(draft, guest, id, reached), ctx),
+			feedWake: async ({ guest, authorKind }, ctx) => {
+				let result: "queued" | "skipped" = "skipped";
+				await change((draft) => {
+					result = wakeFeed(draft, guest, authorKind);
+				}, ctx);
+				return result;
+			},
+			collectFeed: ({ guest, id }, ctx) =>
+				change((draft) => collectFeed(draft, guest, id), ctx),
 			collect: async ({ guest }, ctx) => {
 				let found: Waiting[] = [];
 				await change((draft) => {

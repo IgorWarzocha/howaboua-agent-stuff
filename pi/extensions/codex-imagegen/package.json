@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-codex-imagegen",
   "version": "0.0.22",
-  "description": "Codex image generation and editing for Pi, Code Mode and Notebook Mode.",
+  "description": "Codex image generation and editing for Pi.",
   "type": "module",
   "license": "MIT",
   "author": "Igor Warzocha",

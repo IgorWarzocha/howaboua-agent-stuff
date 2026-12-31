@@ -44,9 +44,14 @@ function described({ message, statementId }: Problem): string {
 
 /** What the language accepts but doesn't do. */
 function* mistakes(card: string): Generator<string> {
-	const code = card.replace(/"(?:\\.|[^"\\])*"/g, '""');
-	if (/\+\s*\[|\]\s*\+/.test(code))
-		yield "+ joins text only and empties a list. Add with @Append(list, item), join with @Concat(a, b)";
+	// Keep image calls visible without matching examples inside text or code.
+	const code = card.replace(/"(?:\\.|[^"\\])*"/g, (literal: string) =>
+		literal.startsWith('"img:') || /^"\s*data:/i.test(literal) ? '"src"' : '""',
+	);
+	if (/\bImage\s*\(\s*""\s*[,)]/.test(code))
+		yield 'Image cannot load web URLs or files. Ask for {parts:["Image"]} and copy a listed alias';
+	if (/\+\s*\[/.test(code))
+		yield "+ cannot join lists. Add with @Append(list, item), join with @Concat(a, b)";
 	const open: string[] = [];
 	for (const [token, name] of code.matchAll(/(@?[A-Za-z]\w*)\(|[()]/g)) {
 		if (token === ")") {

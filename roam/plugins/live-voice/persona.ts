@@ -1,5 +1,7 @@
-import { voicePlugin } from "./plugin.ts";
 import type { VoiceSettings } from "./settings.ts";
+import { VoicePersonas } from "./shared/roam-voice/personas.ts";
+
+export { VoicePersonas };
 
 /** Who answers calls in a session when it isn't Pi. */
 export type VoicePersona = {
@@ -7,15 +9,6 @@ export type VoicePersona = {
 	/** Who they are and how they talk, in their own words. */
 	readonly about: () => Promise<string>;
 };
-type Answers = () => VoicePersona | undefined;
-
-/** Contribute to it on the session worker. The first one that has somebody wins. */
-export const VoicePersonas = voicePlugin.registry<Answers, Answers>(
-	"personas",
-	{
-		version: 1,
-	},
-);
 
 const ABOUT_CHARS = 6_000;
 

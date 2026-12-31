@@ -1,10 +1,14 @@
 import {
+	allow,
 	BACKGROUND_CONTEXT,
 	bool,
 	type Caller,
+	constant,
 	type Context,
 	defineFacet,
+	deny,
 	EpochMs,
+	forbidden,
 	invalid,
 	method,
 	NO_TIME,
@@ -13,6 +17,8 @@ import {
 	type Source,
 	type Static,
 	str,
+	ThingsList,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
 import {
@@ -22,8 +28,10 @@ import {
 	type ProviderTypeId,
 } from "@earendil-works/pi-roam/v1/providers";
 import {
+	callerKey,
 	loadProvider,
 	ServerRuntime,
+	Things,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -44,7 +52,12 @@ import {
 	type StoredCredential,
 } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { type GrokId, GrokKind } from "./contract.ts";
+import {
+	type GrokId,
+	GrokKind,
+	type GrokProviderStatus,
+	GrokStatus,
+} from "./contract.ts";
 import { registerImages } from "./images-server.ts";
 import { messages } from "./messages.ts";
 import { grokPlugin } from "./plugin.ts";
@@ -222,6 +235,84 @@ export default defineFacet((host, self) => {
 			},
 		},
 	]);
+
+	host.serve(
+		GrokStatus,
+		(_params, _principal, { session }) => ({
+			inspect: async (_args, ctx) => {
+				if (
+					ctx.principal?.kind !== "worker" ||
+					ctx.principal.session !== session
+				) {
+					throw forbidden(
+						"Only the session worker can inspect Grok provider status",
+					);
+				}
+				const key = callerKey(ctx.principal);
+				const workspace = session as unknown as WorkspaceId;
+				const [things, listed] = await Promise.all([
+					ctx.get(Things, {}),
+					ctx.get(ThingsList, {
+						workspace,
+						kind: GrokKind.name,
+						from: "",
+					}),
+				]);
+				const listWatch = await listed.list.watch(ctx);
+				let rows;
+				try {
+					rows = [...listWatch.value.rows];
+				} finally {
+					await listWatch.stop();
+				}
+
+				const providers: GrokProviderStatus[] = [];
+				for (const row of rows) {
+					if (row.hidden || !row.available) continue;
+					const answer = await things.answerOf(
+						{ workspace, thing: row.thing, callerKey: key },
+						ctx,
+					);
+					if (
+						!answer ||
+						answer.kind !== GrokKind.name ||
+						!answer.ticks.includes("use")
+					) {
+						continue;
+					}
+					const held = await ctx.get(GrokKind.contract, {
+						workspace,
+						thing: row.thing,
+					});
+					const info = held.info.value;
+					const modelsWatch = await held.models.watch(ctx);
+					let modelCount = 0;
+					try {
+						modelCount = modelsWatch.value.rows.length;
+					} finally {
+						await modelsWatch.stop();
+					}
+					providers.push({
+						thing: row.thing as GrokId,
+						name: row.name,
+						status: info.status,
+						modelCount,
+						promptCache: held.promptCache.value,
+						hostedTools: ["web_search", "image_generation"],
+					});
+				}
+				return { providers };
+			},
+		}),
+		{
+			admit: (_params, principal) =>
+				constant(
+					principal.kind === "worker"
+						? allow({ session: principal.session })
+						: deny("A session worker only"),
+				),
+		},
+	);
 
 	thingServer(host, GrokKind, {
 		policy: { restrict: {} },

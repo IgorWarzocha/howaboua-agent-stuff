@@ -51,7 +51,7 @@ export default async function pulses(pi: ExtensionAPI) {
 		const runner = bridge.service;
 		if (!runner || !runner.isController(ctx))
 			throw new Error(
-				"Pulse execution is unavailable in this session. Run it from the main session with an available runner.",
+				"Run pulses in a main Pi terminal session with a compatible worker service.",
 			);
 		return runner;
 	}
@@ -91,7 +91,7 @@ export default async function pulses(pi: ExtensionAPI) {
 		if (state.running)
 			throw new Error(
 				state.running.workerId && state.worker?.runner === runner.id
-					? "Pulse already active. Inspect or control it with agent tools."
+					? "This pulse is already running."
 					: "Current runner cannot confirm prior run. Runs blocked. Check active work and outcome, then follow manual recovery in the Pulses README. Inspection alone does not unblock.",
 			);
 		if (stopped || context?.sessionManager.getSessionId() !== current.owner)
@@ -271,7 +271,7 @@ export default async function pulses(pi: ExtensionAPI) {
 				"error" in item ? [relative(current.repo.root, item.path)] : [],
 			);
 			return [
-				'Run: {run:"<filename without .md>"}; authoring: {skill:true}',
+				'Authoring: {skill:true}. With a worker service in a main Pi terminal: {run:"<filename without .md>"}',
 				...valid,
 				...(invalid.length ? ["", "Invalid definitions:", ...invalid] : []),
 			].join("\n");

@@ -25,7 +25,7 @@ export async function registerPulseControls(
 		name: "pulses",
 		label: "Pulses",
 		description:
-			"{} lists saved routines; run: filename without .md or skill:true for authoring guide",
+			"{} lists routines; skill:true for authoring; run: filename without .md (main terminal with worker service)",
 		parameters: PulseParameters,
 		async execute(_id, args, _signal, _update, ctx) {
 			if (!checkParameters(args))
@@ -47,7 +47,8 @@ export async function registerPulseControls(
 	});
 	pi.registerTool(tool);
 	pi.registerCommand("pulses", {
-		description: "Show saved routines, or run one with /pulses <name>",
+		description:
+			"Show routines. With a worker service in a main terminal: /pulses <name>",
 		handler: async (args, ctx) => {
 			try {
 				ctx.ui.notify(

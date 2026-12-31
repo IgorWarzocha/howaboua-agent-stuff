@@ -1,11 +1,3 @@
-.following {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
 .hidden {
 	display: none;
 }

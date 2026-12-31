@@ -1,7 +1,10 @@
 // Server facet of howaboua.comms: registers `CommsSettingsKind` backed by `commsPlugin.thingValue`.
 
 import { defineFacet, obj, type Static } from "@earendil-works/pi-roam/v1";
-import { thingServer } from "@earendil-works/pi-roam/v1/server";
+import {
+	serveRequestTypes,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
 import {
 	COMMS_SWITCHES,
 	CommsSettingsKind,
@@ -10,6 +13,7 @@ import {
 	type CommsValues,
 	COMMS_FIELDS,
 	RECOMMENDED,
+	SwarmNeedRequest,
 } from "./contract.ts";
 import { commsPlugin } from "./plugin.ts";
 
@@ -46,7 +50,8 @@ const CommsSettingsValue = commsPlugin.thingValue(CommsSettingsKind, "values", {
 const inOrder = (names: readonly string[]): CommsSwitch[] =>
 	COMMS_SWITCHES.filter((name) => names.includes(name));
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	serveRequestTypes(self, [SwarmNeedRequest]);
 	thingServer(host, CommsSettingsKind, {
 		values: [CommsSettingsValue],
 		implement: ({ thing, self }) => {

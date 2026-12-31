@@ -8,11 +8,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import {
-	type Context,
-	type FacetSelf,
-	plugin,
-} from "@earendil-works/pi-roam/v1";
+import { type Context, type FacetSelf } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type ExpandAt,
@@ -25,23 +21,21 @@ import {
 	nativeAudioWav,
 } from "./shared/clips/wav.ts";
 import { isNativeAudioId, nativeAudioToken } from "./shared/clips/token.ts";
+import type { AudioInputCapability } from "./shared/roam-recordings/recordings.ts";
 import type { Recording } from "./dictation.ts";
 import type { RecordingSubject } from "./recording-mention.ts";
 
-type Source = (id: string) => Buffer | undefined;
-
-/** Shared token only. Howaboua Codex turns the marker in a message into audio. */
-export const Recordings = plugin("howaboua.openai-responses").registry<
-	Source,
-	readonly Source[]
->("recordings", { version: 1 });
-const CODEX_KIND = "howaboua.openai-responses.provider";
-
-/** Whether the model gets recordings as sound. */
-export function hearsRecordings(kind: string | undefined, model: string) {
+/** Whether the model gets recordings as sound according to registered audio-input providers. */
+export function hearsRecordings(
+	capabilities: readonly AudioInputCapability[],
+	kind: string | undefined,
+	model: string,
+): boolean {
 	return (
-		kind === CODEX_KIND &&
-		model.split("/").at(-1)?.toLowerCase() === "gpt-6.3-astra"
+		kind !== undefined &&
+		capabilities.some(
+			(capability) => capability.kind === kind && capability.hearsAudio(model),
+		)
 	);
 }
 
@@ -56,7 +50,12 @@ export function recordingStore(folder: () => string, days: () => number) {
 	function read(id: string) {
 		if (!isNativeAudioId(id)) return undefined;
 		try {
-			return expired(path(id)) ? undefined : readFileSync(path(id));
+			const file = path(id);
+			if (expired(file)) {
+				process.stderr.write("live-voice.recording.read.expired\n");
+				return undefined;
+			}
+			return readFileSync(file);
 		} catch {
 			return undefined;
 		}
@@ -86,7 +85,7 @@ export function recordingStore(folder: () => string, days: () => number) {
 }
 
 const UNAVAILABLE = "This recording expired or belongs to another session.";
-const DEAF = "Only GPT-6.3 Astra through Howaboua Codex can hear recordings.";
+const DEAF = "The active model doesn’t support audio recordings.";
 
 /** Gives a sent recording's marker to the model that can hear it. */
 export function recordingExpander(

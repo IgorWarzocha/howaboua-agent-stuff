@@ -10,7 +10,22 @@ export const messages = voicePlugin.messages(
 			intro:
 				"Changes apply to the next call or dictation for everyone using these settings.",
 			provider: "Provider",
+			draftPreference: "Dictation in new chats",
+			setupDraft: "Choose a dictation provider",
+			draftWithFeed: "Dictation in new chats and Feed",
+			draftBillingFeed:
+				"Uses the provider’s current sign-in and may charge a shared account. Off leaves shared Feed dictation unchanged.",
+			draftBilling:
+				"Uses the provider’s current sign-in and may charge a shared account.",
+			draftEditors: (scope: string) => "Feed dictation for editors in " + scope,
+			draftScope:
+				"Editors here can transcribe with this provider’s current sign-in. Feed offers the mic here, not in nested places. Charges may apply.",
+			draftMissing: "Unavailable provider",
+			draftGlobal: "Global",
 			dictationMode: "Dictation shortcut",
+			sendOnFinish: "Send on finish",
+			sendOnFinishNote:
+				"In existing chats, send only the transcript or recording. Leave the draft untouched.",
 			push: "Hold to dictate",
 			toggle: "Press to start and stop",
 			recordings: "Dictate recordings",

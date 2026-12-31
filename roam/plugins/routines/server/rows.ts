@@ -37,7 +37,7 @@ export const Rows = routinesPlugin.table("routines", {
 export type Rest = Omit<
 	Routine,
 	"id" | "session" | "name" | "paused" | "nextAt"
->;
+> & { saveId?: string };
 export type Row = {
 	id: string;
 	session: SessionId;
@@ -56,14 +56,10 @@ export const shown = ({
 	paused,
 	nextAt,
 	rest,
-}: Row): Routine => ({
-	id,
-	session,
-	name,
-	paused,
-	nextAt,
-	...restOf(rest),
-});
+}: Row): Routine => {
+	const { saveId: _, ...fields } = restOf(rest);
+	return { id, session, name, paused, nextAt, ...fields };
+};
 
 export const restOf = (text: string) => JSON.parse(text) as Rest;
 

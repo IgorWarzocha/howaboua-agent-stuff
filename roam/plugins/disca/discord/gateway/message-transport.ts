@@ -51,8 +51,14 @@ export function bindDiscordMessageTransport(
 		request: DiscordDeliveryRequest,
 		nonce?: string,
 		confirm?: (effect: DiscordDeliveryEffect) => void | Promise<void>,
+		beforeOwnerPost?: () => void,
 	): Promise<DiscordDeliveryResult> {
 		const channel = await authorizedChannel(request.channelId);
+		if (beforeOwnerPost) {
+			if (!("guild" in channel) || channel.id !== request.channelId)
+				throw new Error("Expected the owner's specified server destination.");
+			beforeOwnerPost();
+		}
 		if (request.reaction && request.reaction.channelId !== request.channelId) {
 			throw new Error(
 				"Reaction target and destination must be in the same Discord channel.",
@@ -63,7 +69,10 @@ export function bindDiscordMessageTransport(
 		);
 		return await sendDiscordDelivery(
 			{
-				post: async (payload) => await channel.send(payload),
+				post: async (payload) => {
+					beforeOwnerPost?.();
+					return await channel.send(payload);
+				},
 				prepareReaction: async (messageId, emoji) => {
 					const target = await channel.messages.fetch({
 						message: messageId,
@@ -76,7 +85,9 @@ export function bindDiscordMessageTransport(
 			config,
 			{
 				...request,
-				message: request.message && writeServerEmoji(request.message, emoji),
+				message: beforeOwnerPost
+					? request.message
+					: request.message && writeServerEmoji(request.message, emoji),
 				title: request.title && writeServerEmoji(request.title, emoji),
 				reaction: request.reaction && {
 					...request.reaction,
@@ -201,9 +212,16 @@ export function bindDiscordMessageTransport(
 		return (await (await client.users.fetch(userId)).createDM()).id;
 	}
 
-	function resolveNamedChannel(value: string): string {
+	function resolveNamedChannel(
+		value: string,
+		requireUniqueServerName = false,
+	): string {
 		const name = value.slice(1).toLowerCase();
 		const matches = [...client.channels.cache.values()].filter((channel) => {
+			if (!("name" in channel) || channel.name?.toLowerCase() !== name)
+				return false;
+			// A denied namesake must not silently redirect an owner DM to another server.
+			if (requireUniqueServerName) return "guild" in channel;
 			const policyChannelId = discordPolicyChannelId(
 				config,
 				channel,
@@ -211,8 +229,6 @@ export function bindDiscordMessageTransport(
 			);
 			return (
 				policyChannelId &&
-				"name" in channel &&
-				channel.name?.toLowerCase() === name &&
 				channel.isSendable() &&
 				discordSurfaceAllowed(config, policyChannelId, false)
 			);
@@ -223,5 +239,41 @@ export function bindDiscordMessageTransport(
 		throw new Error(`Unknown Discord destination: ${value}`);
 	}
 
-	return { send, postProgress, messageAuthorId, deleteMessage, resolveChannel };
+	function resolveOwnerRoom(destination: string): string {
+		const id = destination.startsWith("#")
+			? resolveNamedChannel(destination, true)
+			: destination;
+		const channel = client.channels.cache.get(id);
+		if (
+			!channel ||
+			!("guild" in channel) ||
+			!channel.isSendable() ||
+			!(
+				channel.type === ChannelType.GuildText ||
+				channel.type === ChannelType.GuildAnnouncement ||
+				channel.type === ChannelType.PublicThread ||
+				channel.type === ChannelType.AnnouncementThread
+			)
+		)
+			throw new Error(
+				"Choose an accessible server text channel or public thread.",
+			);
+		const policyId = discordPolicyChannelId(
+			config,
+			channel,
+			hooks.managedThreadParent,
+		);
+		if (!policyId || !discordSurfaceAllowed(config, policyId, false))
+			throw new Error("Discord destination is not allowed.");
+		return channel.id;
+	}
+
+	return {
+		send,
+		postProgress,
+		messageAuthorId,
+		deleteMessage,
+		resolveChannel,
+		resolveOwnerRoom,
+	};
 }

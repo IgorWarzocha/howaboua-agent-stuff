@@ -2,7 +2,6 @@
 
 import {
 	agentTool,
-	bool,
 	type Context,
 	type JsonValue,
 	obj,
@@ -13,10 +12,18 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { drawnInput, INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
 import { AdvisoryEntry, WindowEntry } from "../notices.ts";
+import {
+	NEW_CONTEXT_TOOL,
+	resume,
+	sessionName,
+	type sessionNaming,
+} from "./new-context-contract.ts";
 import { callingTool } from "./calls.ts";
-import { contextUsage } from "./context-remaining.ts";
+import { previousContacts } from "./contacts.ts";
 import { savedTail } from "./tail.ts";
 import {
+	type Agent,
+	type AssistantMessage,
 	type Conversation,
 	type ConversationId,
 	type Cursor,
@@ -31,6 +38,7 @@ import {
 	hook,
 	LiveDoc,
 	type Message,
+	type Models,
 	section,
 	type TaskId,
 	UserEntry,
@@ -55,11 +63,7 @@ import {
 	reminderProgress,
 	nextReminder,
 } from "../shared/reminders.ts";
-import {
-	ACTION_HELP,
-	CHECKPOINT_DESCRIPTION,
-	RESUME_DESCRIPTION,
-} from "../shared/tool-copy.ts";
+import { ACTION_HELP, CHECKPOINT_DESCRIPTION } from "../shared/tool-copy.ts";
 
 import {
 	NOTES_ROUTING_GUIDELINE,
@@ -95,8 +99,6 @@ const NOTES_ACTIONS = [
 
 /** Code Mode tool name for `notes`. */
 export const NOTES_TOOL = agentTool(CommsSettingsKind.name, "notes");
-/** Direct model tool name for `new_context`. */
-export const NEW_CONTEXT_TOOL = "new_context";
 
 /** Per-note metadata stored in `NotesState`. */
 type NoteMetadata = {
@@ -448,8 +450,9 @@ export function createNotesTool(
 	onChange: () => void,
 	now: () => number = Date.now,
 	getNoteSaveMarkers: () => boolean = () => false,
-	sharedAgents: () => ReadonlyMap<string, ConversationId> | undefined = () =>
-		undefined,
+	sharedAgents: (
+		id: ConversationId,
+	) => ReadonlyMap<string, ConversationId> | undefined = () => undefined,
 ): HarnessTool {
 	return defineTool({
 		name: NOTES_TOOL,
@@ -467,28 +470,26 @@ export function createNotesTool(
 		executionMode: "sequential",
 		execute: async (args, api, context) => {
 			const action = requireAction("notes", NOTES_CONTRACT, args);
-			const family = sharedAgents();
-			const canShare =
-				family && [...family.values()].includes(api.conversationId);
+			const family = sharedAgents(api.conversationId);
 			if (!action)
 				return jsonResult({
 					actions: allActionHelp(NOTES_CONTRACT),
 					rules: {
-						...(canShare
+						...(family
 							? {
 									agents: [...family.keys()],
 									sharing: "agent→list, read or search peer notes",
 								}
 							: {}),
 						ownership: "write, append, delete→own notes only",
-						read: "Whole note. has_more→pass next_cursor",
+						read: "Whole note. has_more→cursor=next_cursor",
 						search: "Case-insensitive, paths and text",
 					},
 				});
 			const run = api.commit(async (tx): Promise<Record<string, JsonValue>> => {
 				let owner = api.conversationId;
 				if (args.agent !== undefined) {
-					const peer = canShare ? family.get(args.agent) : undefined;
+					const peer = family?.get(args.agent);
 					if (peer === undefined || !(await tx.conversation(peer)))
 						throw new Error("No such shared agent");
 					owner = peer;
@@ -647,8 +648,8 @@ export function handoffText(
 		...(instructions?.trim() ? ["", instructions.trim()] : []),
 		"",
 		reason === "wait"
-			? "Read relevant notes before continuing earlier work. Use history for earlier messages."
-			: "Read relevant notes, then resume any unfinished task. Use history for earlier messages. Follow current instructions.",
+			? "Read relevant notes before continuing earlier work."
+			: "Read relevant notes, then resume any unfinished task. Follow current instructions.",
 	].join("\n");
 }
 
@@ -672,6 +673,7 @@ export async function rolloverMessages(
 
 /** Creates the checkpoint-gated `new_context` tool using Durable's `control.handoff`. */
 export function createNewContextTool(
+	naming: ReturnType<typeof sessionNaming>,
 	now: () => number = Date.now,
 	getOptions: () => {
 		newWindowRequests: NewWindowRequests;
@@ -684,14 +686,14 @@ export function createNewContextTool(
 	const completion = getOptions().taskCompletionRollover;
 	return defineTool({
 		name: NEW_CONTEXT_TOOL,
+		...naming.cellHelp,
 		direct: true,
 		// Cells may call it too. PCC leaves it out of their listings, as the TUI does.
 		description:
 			"Start fresh window. To preserve active work, write or append notes first",
 		parameters: obj({
-			...(completion
-				? { resume: opt({ ...bool(), description: RESUME_DESCRIPTION }) }
-				: {}),
+			sessionName: opt(sessionName),
+			...(completion ? { resume } : {}),
 		}),
 		replay: "unsafe",
 		execute: async (args, api, context) => {
@@ -701,6 +703,15 @@ export function createNewContextTool(
 					"Agent-initiated context rollover is disabled in Comms settings.",
 				);
 			}
+			const rename = naming.permission(
+				api.conversationId,
+				await api.agent(context),
+			);
+			const name = args.sessionName;
+			if (rename && !name?.trim())
+				throw new Error("sessionName required: current title or replacement.");
+			if (!rename && name !== undefined)
+				throw new Error("Omit sessionName in this conversation.");
 			let nested = false;
 			const seed = await api.commit(async (tx) => {
 				const caller = await callingTool(tx, api.conversationId, api.taskId);
@@ -742,6 +753,9 @@ export function createNewContextTool(
 				}
 				return handoffText("continue");
 			}, context);
+			// No workspace write until all rollover checks pass. A failed tool
+			// task cannot trigger the deferred completion reset.
+			if (rename && name !== undefined) await rename.setName({ name }, context);
 			if (seed === undefined)
 				return {
 					output: [
@@ -774,6 +788,7 @@ export function createWindowHook(
 		context: Context,
 	) => Promise<Conversation | undefined>,
 	nameOf: (id: ConversationId) => string | undefined,
+	isMain: (id: ConversationId) => boolean,
 ) {
 	return hook(GenerationTask, {
 		async beforeRequest(request, api, context) {
@@ -808,6 +823,9 @@ export function createWindowHook(
 					paths.length
 						? "Recent notes at startup: " + paths.join(", ").slice(0, 4000)
 						: "No saved notes at startup.",
+					...(window.previous && state.headMarker && isMain(id)
+						? await previousContacts(tx, id, state.headMarker, agent)
+						: []),
 					"</context_window>",
 				].join("\n");
 				const startup = { role: "system" as const, content, timestamp: now };
@@ -834,18 +852,20 @@ export function createWindowHook(
 
 /** Stable Notes guidance, independent of the changing file catalogue. */
 export function createNotesSection(
-	getOptions: () => {
+	getOptions: (id: ConversationId) => {
 		manual: boolean;
+		history: boolean;
 		taskCompletionRollover: boolean;
 		shareSubagentContext: boolean;
 	} = () => ({
 		manual: true,
+		history: true,
 		taskCompletionRollover: false,
 		shareSubagentContext: false,
 	}),
 ) {
-	return section("notes", () => {
-		const opts = getOptions();
+	return section("notes", ({ conversationId }) => {
+		const opts = getOptions(conversationId);
 		const lines = [
 			NOTES_ROUTING_GUIDELINE,
 			...(opts.manual
@@ -855,17 +875,33 @@ export function createNotesSection(
 				: []),
 			...(opts.manual && opts.taskCompletionRollover
 				? [
-						"Entire request complete→optional new_context({resume:false}) before final reply. Next turn starts fresh",
+						"Entire request complete→optional resume:false on new_context before final reply. Next turn starts fresh",
 					]
 				: []),
 			...(opts.shareSubagentContext
 				? [
-						"Shared notes and history: list/read/search with agent: main or active subagent name. Local writes only",
+						`Shared ${opts.history ? "notes and history" : "notes"}: list/read/search with agent: main or active subagent name. Local writes only`,
 					]
 				: []),
 		];
 		return lines.join("\n");
 	});
+}
+
+function contextUsage(message: AssistantMessage, agent: Agent, models: Models) {
+	// Roam registers models under a provider Thing ID. The assistant
+	// message may instead carry the transport's pi-ai provider name.
+	const selected = agent.model;
+	const model =
+		selected?.modelId === message.model
+			? selected
+			: { provider: message.provider, modelId: message.model };
+	const size =
+		models.getModel(model.provider, model.modelId)?.contextWindow ?? 0;
+	const { input, cacheRead, cacheWrite, output } = message.usage;
+	const used = Math.min(size, input + cacheRead + cacheWrite + output);
+	if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(used)) return;
+	return { size, used };
 }
 
 /** Checkpoint pressure and repeating task-boundary reminders. */

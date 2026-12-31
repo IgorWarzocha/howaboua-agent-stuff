@@ -4,12 +4,15 @@ import { Stack, Tabs } from "@earendil-works/elanor-react";
 import {
 	contribute,
 	defineFacet,
+	type InputOf,
+	type ThingId,
 	Translations,
 } from "@earendil-works/pi-roam/v1";
 import {
 	CodeIcon,
 	ErrorLine,
 	InputRow,
+	type MakeProps,
 	PickRow,
 	RowHeading,
 	RowList,
@@ -18,7 +21,9 @@ import {
 	type ThingSettingsProps,
 	thingPage,
 	useAction,
+	useMakeState,
 	useMessages,
+	useOverriddenStart,
 	useWatch,
 	useWorkspace,
 	ValueRow,
@@ -36,7 +41,6 @@ import {
 import { useState } from "react";
 import { registerExecutionCards } from "./ui/execution-cards.tsx";
 import { registerNotebook } from "./notebook/pane.tsx";
-import { backFromPlugins } from "./ui/back-from-plugins.tsx";
 import { persistent } from "./persistent.ts";
 import { persistentControl } from "./shared/roam-persistent/web.tsx";
 import { ToolExposureSettings } from "./ui/tool-exposure-settings.tsx";
@@ -98,12 +102,12 @@ export default defineFacet((host, self) => {
 	entryRenderer(self, TimeReminderEntry, () => null);
 	persistentControl(host, self, pccPlugin, persistent);
 	registerNotebook(self);
-	backFromPlugins(self);
 	thingPage(self, PccSettingsKind, {
 		title: messages.message("kindTitle"),
 		icon: CodeIcon,
 		views: [],
 		configuration: true,
+		make: { component: PccMake },
 		settings: { component: PccSettings },
 	});
 	self.contribute(Translations, messages.translations);
@@ -112,6 +116,305 @@ export default defineFacet((host, self) => {
 const STANDARD_REMINDER_MINUTES = [0, 30, 60] as const;
 
 type OverrideChoice = "on" | "off" | "remove";
+
+type PccMakeValues = {
+	readonly viewImageFallback: boolean;
+	readonly imageDescriptionModel: string;
+	readonly autoReasoning: boolean;
+	readonly timeReminderMinutes: number;
+	readonly modelScope: ModelScopeMode;
+	readonly modelOverrides: Readonly<Record<string, boolean>>;
+	readonly cells: boolean;
+	readonly notebook: boolean;
+	readonly allowShell: boolean;
+};
+
+const DEFAULT_PCC_MAKE: PccMakeValues = {
+	viewImageFallback: false,
+	imageDescriptionModel: "",
+	...RECOMMENDED,
+	modelOverrides: {},
+	allowShell: true,
+};
+
+const PCC_MAKE_FIELDS = [
+	"viewImageFallback",
+	"imageDescriptionModel",
+	"autoReasoning",
+	"timeReminderMinutes",
+	"modelScope",
+	"modelOverrides",
+	"cells",
+	"notebook",
+	"allowShell",
+] as const;
+
+type PccMakeProps = MakeProps<InputOf<typeof PccSettingsKind>>;
+
+function clampMinutes(minutes: number): number {
+	return Math.max(0, Math.min(1440, Math.trunc(minutes)));
+}
+
+function mergeOverrides(
+	base: Readonly<Record<string, boolean>>,
+	incoming: Readonly<Record<string, boolean>> | undefined,
+): Record<string, boolean> {
+	const next: Record<string, boolean> = { ...base };
+	if (!incoming) return next;
+	for (const [key, enabled] of Object.entries(incoming)) {
+		const normalized = normalizeModelOverrideKey(key);
+		if (normalized) next[normalized] = enabled;
+	}
+	return next;
+}
+
+function PccMake({ overrides, ...props }: PccMakeProps) {
+	return overrides === undefined ? (
+		<PccDraft {...props} start={DEFAULT_PCC_MAKE} />
+	) : (
+		<PccOverride {...props} thing={overrides} />
+	);
+}
+
+function PccOverride({
+	thing,
+	...props
+}: PccMakeProps & { readonly thing: ThingId }) {
+	const { start } = useOverriddenStart(
+		PccSettingsKind,
+		props.workspace,
+		thing,
+		PCC_MAKE_FIELDS,
+		(data): PccMakeValues => ({
+			viewImageFallback: data.viewImageFallback,
+			imageDescriptionModel: data.imageDescriptionModel,
+			autoReasoning: data.autoReasoning,
+			timeReminderMinutes: data.timeReminderMinutes,
+			modelScope: data.modelScope,
+			modelOverrides: data.modelOverrides,
+			cells: data.cells,
+			notebook: data.notebook,
+			allowShell: data.allowShell,
+		}),
+		DEFAULT_PCC_MAKE,
+	);
+	return start === undefined ? null : <PccDraft {...props} start={start} />;
+}
+
+function PccDraft({
+	blocked,
+	onState,
+	prefill,
+	start,
+	workspace,
+}: PccMakeProps & { readonly start: PccMakeValues }) {
+	const { t } = useMessages(messages);
+	const [cells, setCells] = useState(prefill?.cells ?? start.cells);
+	const [notebook, setNotebook] = useState(prefill?.notebook ?? start.notebook);
+	const [modelScope, setModelScope] = useState<ModelScopeMode>(
+		prefill?.modelScope ?? start.modelScope,
+	);
+	const [viewImageFallback, setViewImageFallback] = useState(
+		prefill?.viewImageFallback ?? start.viewImageFallback,
+	);
+	const [imageDescriptionModel, setImageDescriptionModel] = useState(
+		(prefill?.imageDescriptionModel ?? start.imageDescriptionModel).trim(),
+	);
+	const [timeReminderMinutes, setTimeReminderMinutes] = useState(
+		clampMinutes(prefill?.timeReminderMinutes ?? start.timeReminderMinutes),
+	);
+	const [allowShell, setAllowShell] = useState(
+		prefill?.allowShell ?? start.allowShell,
+	);
+	const [autoReasoning, setAutoReasoning] = useState(
+		prefill?.autoReasoning ?? start.autoReasoning,
+	);
+	const [modelOverrides, setModelOverrides] = useState<Record<string, boolean>>(
+		() => mergeOverrides(start.modelOverrides, prefill?.modelOverrides),
+	);
+	const [draftOverride, setDraftOverride] = useState("");
+	const [overrideError, setOverrideError] = useState<string | undefined>(
+		undefined,
+	);
+
+	useMakeState(
+		onState,
+		() => ({
+			kind: "ready",
+			input: {
+				viewImageFallback,
+				imageDescriptionModel,
+				autoReasoning,
+				timeReminderMinutes,
+				modelScope,
+				modelOverrides,
+				cells,
+				notebook,
+				allowShell,
+			},
+		}),
+		[
+			viewImageFallback,
+			imageDescriptionModel,
+			autoReasoning,
+			timeReminderMinutes,
+			modelScope,
+			modelOverrides,
+			cells,
+			notebook,
+			allowShell,
+		],
+	);
+
+	const scopeOptions: readonly { value: ModelScopeMode; label: string }[] = [
+		{ value: "all", label: t("modelScopeAll") },
+		{ value: "automatic", label: t("modelScopeAutomatic") },
+		{ value: "selected", label: t("modelScopeSelected") },
+	];
+	const reminderValues: number[] = STANDARD_REMINDER_MINUTES.includes(
+		timeReminderMinutes as (typeof STANDARD_REMINDER_MINUTES)[number],
+	)
+		? [...STANDARD_REMINDER_MINUTES]
+		: [...STANDARD_REMINDER_MINUTES, timeReminderMinutes].sort((a, b) => a - b);
+	const reminderOptions = reminderValues.map((minutes) => ({
+		value: String(minutes),
+		label:
+			minutes === 0
+				? t("timeReminderOff")
+				: t("timeReminderMinutesValue", minutes),
+	}));
+	const overrideEntries = Object.entries(modelOverrides).sort(([a], [b]) =>
+		a.localeCompare(b),
+	);
+	const overrideOptions: readonly { value: OverrideChoice; label: string }[] = [
+		{ value: "on", label: t("overrideOn") },
+		{ value: "off", label: t("overrideOff") },
+		{ value: "remove", label: t("overrideRemove") },
+	];
+
+	const submitOverride = () => {
+		if (blocked) return;
+		const normalized = normalizeModelOverrideKey(draftOverride);
+		if (!normalized) {
+			setOverrideError(t("overrideInvalid"));
+			return;
+		}
+		setOverrideError(undefined);
+		setDraftOverride("");
+		setModelOverrides((current) => ({ ...current, [normalized]: true }));
+	};
+
+	return (
+		<Stack gap="medium">
+			<RowList>
+				<SwitchRow
+					checked={cells}
+					description={t("cellsLine")}
+					disabled={blocked}
+					label={t("cells")}
+					{...(!blocked && { onChange: setCells })}
+				/>
+				<SwitchRow
+					checked={notebook}
+					description={t("notebookLine")}
+					disabled={blocked || !cells}
+					label={t("notebook")}
+					{...(!blocked && cells && { onChange: setNotebook })}
+				/>
+				<PickRow<ModelScopeMode>
+					presentation="dropdown"
+					description={t("modelScopeLine")}
+					label={t("modelScope")}
+					{...(!blocked && { onPick: setModelScope })}
+					options={scopeOptions}
+					value={modelScope}
+				/>
+				<SwitchRow
+					label={t("viewImageFallback")}
+					description={t("viewImageFallbackLine")}
+					checked={viewImageFallback}
+					disabled={blocked}
+					{...(!blocked && { onChange: setViewImageFallback })}
+				/>
+				<PickRow
+					presentation="dropdown"
+					description={t("timeReminderLine")}
+					label={t("timeReminder")}
+					{...(!blocked && {
+						onPick: (value) => setTimeReminderMinutes(Number(value)),
+					})}
+					options={reminderOptions}
+					value={String(timeReminderMinutes)}
+				/>
+				<SwitchRow
+					checked={allowShell}
+					description={t("allowShellLine")}
+					disabled={blocked}
+					label={t("allowShell")}
+					{...(!blocked && { onChange: setAllowShell })}
+				/>
+				<SwitchRow
+					checked={autoReasoning}
+					description={t("autoReasoningLine")}
+					disabled={blocked}
+					label={t("autoReasoning")}
+					{...(!blocked && { onChange: setAutoReasoning })}
+				/>
+			</RowList>
+			{viewImageFallback ? (
+				<ImageDescriptionModel
+					workspace={workspace}
+					value={imageDescriptionModel}
+					{...(!blocked && { onChange: setImageDescriptionModel })}
+				/>
+			) : null}
+			<Stack gap="small">
+				<RowHeading>{t("groupOverrides")}</RowHeading>
+				<RowNote>{t("overridesNote")}</RowNote>
+				<RowList>
+					{overrideEntries.map(([key, enabled]) =>
+						blocked ? (
+							<ValueRow
+								key={key}
+								label={key}
+								value={enabled ? t("overrideOn") : t("overrideOff")}
+							/>
+						) : (
+							<PickRow
+								presentation="dropdown"
+								key={key}
+								label={key}
+								onPick={(choice) => {
+									setModelOverrides((current) => {
+										const next = { ...current };
+										if (choice === "remove") delete next[key];
+										else next[key] = choice === "on";
+										return next;
+									});
+								}}
+								options={overrideOptions}
+								value={enabled ? "on" : "off"}
+							/>
+						),
+					)}
+					{!blocked ? (
+						<InputRow
+							label={t("overrideAdd")}
+							onChange={(value) => {
+								setDraftOverride(value);
+								if (overrideError) setOverrideError(undefined);
+							}}
+							onSubmit={submitOverride}
+							placeholder={t("overrideAddPlaceholder")}
+							value={draftOverride}
+						/>
+					) : null}
+				</RowList>
+				{overrideError !== undefined && <ErrorLine text={overrideError} />}
+			</Stack>
+		</Stack>
+	);
+}
 
 function ImageDescriptionModel({
 	workspace,

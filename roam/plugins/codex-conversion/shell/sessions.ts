@@ -75,19 +75,31 @@ class Session {
 		}
 		await this.done;
 	}
-	async read(ms: number, tokens: number, signal: AbortSignal, extend: boolean) {
+	async read(
+		ms: number,
+		tokens: number,
+		signal: AbortSignal,
+		extend: boolean,
+		steer: Promise<"steer">,
+	) {
 		const end = Date.now() + (extend ? MAX_EXEC_YIELD_TIME_MS : ms);
 		const timer = new AbortController();
 		try {
 			while (this.exit === undefined && !this.failed) {
 				const version = this.output.version;
-				await Promise.race([
+				const outcome = await Promise.race([
+					steer,
 					this.done,
 					delay(Math.min(ms, end - Date.now()), undefined, {
 						signal: AbortSignal.any([signal, timer.signal]),
 					}),
 				]);
-				if (!extend || version === this.output.version || Date.now() >= end)
+				if (
+					outcome === "steer" ||
+					!extend ||
+					version === this.output.version ||
+					Date.now() >= end
+				)
 					break;
 			}
 		} finally {
@@ -218,8 +230,9 @@ export class ShellSessions {
 		input: JsonObject,
 		api: ToolExecutionApi,
 		signal: AbortSignal,
+		steer: Promise<"steer">,
 	) {
-		const call = this.#run(name, input, api, signal);
+		const call = this.#run(name, input, api, signal, steer);
 		this.#pending.add(call);
 		return call.finally(() => this.#pending.delete(call));
 	}
@@ -228,6 +241,7 @@ export class ShellSessions {
 		input: JsonObject,
 		api: ToolExecutionApi,
 		signal: AbortSignal,
+		steer: Promise<"steer">,
 	) {
 		const args = parse(name, input);
 		const env = api.env;
@@ -314,6 +328,7 @@ export class ShellSessions {
 				Number(args["max_output_tokens"] ?? 10000),
 				active,
 				starting && !args["tty"],
+				steer,
 			);
 			if (starting && !session.exposed) this.#sessions.delete(session.id);
 			return result;

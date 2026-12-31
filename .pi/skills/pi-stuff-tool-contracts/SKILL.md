@@ -18,7 +18,8 @@ Local conventions:
 - Tool names, arguments and wording shared by both hosts live in `shared/<name>/`. Change them there and check both.
 - Say "you" to the agent. Don't name the host, the plugin or a mode unless the agent can act on it.
 - Start tool-specific standing guidance with `tool_name: concise guidance`, not "Use tool_name to..." framing.
-- Telegraphic prose by default for repository `AGENTS.md` and all agent-facing tool copy. Preserve syntax, conditions and authority boundaries.
+- Repository `AGENTS.md` and operational tool copy → telegraphic by default. Use `agent-tool-design` for recognition, `agents-md` for repository guidance. Judge the passage, not individual sentences or token savings. Preserve syntax, conditions and authority boundaries.
+- Prompts modelling conversational voice (including Bots and Disca) → preserve natural phrasing. Don't transfer operational shorthand into replies to people.
 - Follow explicit prose settings at the source. Wrappers preserve supplied wording. Keep setting names and exceptions in the owning component's guidance.
 - Default to general-purpose assistance and scope coding assumptions to coding tasks. Use tools for agents and one routed slash command by default for users.
 - Pi tool callbacks may need explicit native `Static` annotations.

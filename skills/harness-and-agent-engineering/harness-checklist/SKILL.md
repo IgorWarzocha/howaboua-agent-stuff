@@ -23,7 +23,7 @@ Read `references/audit-gates.md` for the domain gate checklists relevant to your
 
 ## Write the audit
 
-Write the audit to a user-agreed Markdown file. Create no other artifact or environment change. Include:
+Write the audit in one agreed place. Prefer a Roam Markdown document when available, or a Markdown file for a repository deliverable. Create no other artifact or environment change. Include:
 
 - scope, evidence sources, work-specific layers, and limitations
 - the user's workflows, operating relationship, and reported friction

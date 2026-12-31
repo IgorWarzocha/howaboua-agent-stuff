@@ -4,6 +4,7 @@
 - Only explicit `discovery: "empty"` omits signatures; empty call returns usage without execution. Never infer from optional args or apply to arbitrary third-party tools.
 - `src/code-mode-preflight.ts`: lightweight public guard. Shared protocol dependency stays outside extension graph.
 - Delegation: retire admission before delayed cleanup; keep buffers/exec-session routing through yields; abort controllers before clearing cell stores. Opaque capture: reserve capacity, validate context, then append.
+- Steering belongs to one exec/wait observation, never the cell. Keep it live through Pi's drain. Only shorten shell output waits; never pass the yield signal as tool or process cancellation.
 - Pi-dispatched calls drain before exec/wait returns. Pi records against that parent result; calls reached after yield use the next wait scope. PCC-owned native calls retain canonical PCC preflight/completion around Pi dispatch.
 - Nested failures: report each completed failure once across exec/wait, independently of bounded display traces. UI summary omits only failure occurrences covered by that delivery's traces. Preserve caught-error semantics and the cell's own status.
 - Pi owns outer result images. Matching trace occurrences reference that row's images, no byte copies. Live/restored traces consume same counts in order; keep unmatched occurrences. Renderers honour `showImages`. UI belongs to row, not capture store.

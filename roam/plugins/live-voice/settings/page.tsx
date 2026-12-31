@@ -19,10 +19,12 @@ import { ContextRows } from "./context.tsx";
 import { PromptTab } from "./prompt.tsx";
 import { GeminiRows } from "./gemini.tsx";
 import { messages } from "./messages.ts";
+import { DraftAccess } from "./draft-access.tsx";
 import { OpenAIRows, GrokRows } from "./providers.tsx";
 
 export function VoiceSettingsPage({
 	held,
+	thing,
 	workspace,
 	readOnly,
 }: ThingSettingsProps<typeof VoiceSettingsKind>) {
@@ -66,18 +68,9 @@ export function VoiceSettingsPage({
 										onPick: (provider) => void save({ provider }),
 									})}
 								/>
-								<PickRow<typeof settings.dictationMode>
-									presentation="dropdown"
-									label={t("dictationMode")}
-									options={[
-										{ value: "push", label: t("push") },
-										{ value: "toggle", label: t("toggle") },
-									]}
-									value={settings.dictationMode}
-									{...(!readOnly && {
-										onPick: (dictationMode) => void save({ dictationMode }),
-									})}
-								/>
+								{!readOnly && (
+									<DraftAccess workspace={workspace} thing={thing} />
+								)}
 								<SwitchRow
 									label={t("recordings")}
 									description={t("recordingsNote")}

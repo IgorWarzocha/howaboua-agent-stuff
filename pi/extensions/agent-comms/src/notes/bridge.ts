@@ -7,12 +7,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 
 export const OWNER_CHANNEL = "pi-notes-compaction:owner:v1";
-export const TOOL_NAMES = [
-	"notes",
-	"history",
-	"new_context",
-	"get_context_remaining",
-] as const;
+export const TOOL_NAMES = ["notes", "history", "new_context"] as const;
 
 export interface LookupQuery {
 	namespace: "notes" | "history";

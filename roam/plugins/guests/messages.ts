@@ -3,6 +3,7 @@ import { guestsPlugin } from "./plugin.ts";
 export const messages = guestsPlugin.messages({
 	en: {
 		kindTitle: "Guest",
+		guests: "Guests",
 		tickCall: "Bring into chats",
 		tickConfigure: "Configure",
 		peopleAndAgents: "People and agents",
@@ -30,6 +31,8 @@ export const messages = guestsPlugin.messages({
 		several: "Its key also speaks for the other Grok Bots here",
 		address: "Address",
 		port: "Port",
+		portMovedNote:
+			"Change the shared port or retry in Settings → This Pi → Guests.",
 		again: "Try again",
 		portWrong: "A number from 1 to 65535.",
 		newKey: "Make a key",
@@ -38,6 +41,10 @@ export const messages = guestsPlugin.messages({
 		copyKey: "Copy the key",
 		copied: "Copied",
 		keyNote: "Shown only now.",
+		shareGuest:
+			"People with Bring into chats access can tag this guest into shared chats.",
+		sharePlaceGuests:
+			"Guests living here can read and write chats and documents in this place, and people with access can tag them.",
 		following: (name: string) => `${name} is reading along`,
 		called: (name: string) => `${name} was called`,
 		failed: (name: string) => `${name} can’t be reached`,

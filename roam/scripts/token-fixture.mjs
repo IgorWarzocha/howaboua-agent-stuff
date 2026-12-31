@@ -101,7 +101,10 @@ async function capture(server, plugins, label) {
 	const worker = await testHarness(
 		server,
 		{
-			plugins: [...plugins, ...builtins],
+			plugins: [
+				...plugins.filter((path) => existsSync(join(path, "worker.ts"))),
+				...builtins,
+			],
 			location: { machine, folder: ids.folder(server.home) },
 		},
 		ctx,
@@ -138,6 +141,7 @@ async function capture(server, plugins, label) {
 				![
 					"howaboua.pcc.tool-presentation",
 					"howaboua.pcc.shell-checks",
+					"howaboua.pcc.inline-audio",
 				].includes(error.registry)
 			)
 				return true;
@@ -164,9 +168,14 @@ async function capture(server, plugins, label) {
 
 const root = join(repo, "plugins");
 const plugins = readdirSync(root)
-	// The test server always brings Roam’s own MCP plugin, which ours replaces.
+	// The test server always brings Roam’s own MCP plugin, which ours replaces,
+	// and web-only plugins have no server or worker facet for the harness.
 	.filter(
-		(name) => name !== "mcp" && existsSync(join(root, name, "plugin.json")),
+		(name) =>
+			name !== "mcp" &&
+			existsSync(join(root, name, "plugin.json")) &&
+			(existsSync(join(root, name, "server.ts")) ||
+				existsSync(join(root, name, "worker.ts"))),
 	)
 	.map((name) => join(root, name));
 const pcc = join(root, "codex-conversion");

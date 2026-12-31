@@ -22,8 +22,7 @@ export const messages = askPlugin.messages({
 		enabledLine:
 			"Raise structured questions and human handoffs through Pi Roam's native Inbox.",
 		grill: "/grill",
-		grillLine:
-			"Ask focused questions and update a plan in docs/ after each round.",
+		grillLine: "Ask focused questions and update the plan after each round.",
 		fold: "/fold",
 		foldLine: "Turn a report or review into a set of decisions in Inbox.",
 	},

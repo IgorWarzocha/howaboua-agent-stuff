@@ -98,8 +98,9 @@ export const HISTORY_TOOL = agentTool(CommsSettingsKind.name, "history");
 /** Creates the `history` tool reading entries from this conversation. */
 export function createHistoryTool(
 	getRanked: () => boolean = () => false,
-	sharedAgents: () => ReadonlyMap<string, ConversationId> | undefined = () =>
-		undefined,
+	sharedAgents: (
+		id: ConversationId,
+	) => ReadonlyMap<string, ConversationId> | undefined = () => undefined,
 ): HarnessTool {
 	return defineTool({
 		name: HISTORY_TOOL,
@@ -110,15 +111,9 @@ export function createHistoryTool(
 		execute: async (args, api, context) => {
 			if (checkValue(HistoryParameters, args) !== undefined)
 				throw new Error("Invalid history arguments. {}→actions+args");
-			const family = sharedAgents();
-			const canShare =
-				family && [...family.values()].includes(api.conversationId);
+			const family = sharedAgents(api.conversationId);
 			const owner =
-				args.agent === undefined
-					? api.conversationId
-					: canShare
-						? family.get(args.agent)
-						: undefined;
+				args.agent === undefined ? api.conversationId : family?.get(args.agent);
 			if (owner === undefined) throw new Error("No such shared agent");
 			const action = requireAction(
 				"history",
@@ -131,14 +126,14 @@ export function createHistoryTool(
 				return jsonResult({
 					actions: allActionHelp(HISTORY_CONTRACT),
 					rules: {
-						...(canShare
+						...(family
 							? {
 									agents: [...family.keys()],
 									sharing: "agent→list, read or search peer conversation",
 								}
 							: {}),
 						list: "Newest first. before→items older than that item_id",
-						read: "Whole item. has_more→pass next_cursor",
+						read: "Whole item. has_more→cursor=next_cursor",
 						search: getRanked()
 							? "Relevance-ranked messages from before this window, top 20. role or tool_name→literal search of everything, including tool calls and output"
 							: "query alone→search. Literal, including tool calls and output",

@@ -1,6 +1,12 @@
 // What Roam's page and a card's sealed page say to each other.
 export type CardState = Record<string, unknown>;
 
+export type CardImage = {
+	readonly alias: string;
+	readonly bytes: Uint8Array;
+	readonly mime: string;
+};
+
 export type CardTheme = {
 	readonly dark: boolean;
 	readonly font: string;
@@ -15,6 +21,7 @@ export type ToFrame =
 	| {
 			readonly kind: "show";
 			readonly card: string;
+			readonly images?: readonly CardImage[] | undefined;
 			readonly state?: CardState | undefined;
 			readonly theme: CardTheme;
 	  }

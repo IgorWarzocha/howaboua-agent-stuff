@@ -1,4 +1,5 @@
 import type { JsonSchema, SitesClient } from "./client.ts";
+import { type GitOptions, resolveProjectHost } from "./host.ts";
 import {
 	acquireHostingLock,
 	inspectCleanCommit,
@@ -20,7 +21,6 @@ import {
 	openSource,
 	pushCommit,
 	requireGitWorktreeEnvironment,
-	type GitOptions,
 } from "./source-git.ts";
 
 type Connector = Pick<SitesClient, "schema" | "call">;
@@ -65,19 +65,23 @@ export async function call(
 			(operation.local && operation.local !== "deploy"))
 	)
 		throw new Error(
-			"ChatGPT Sites project operations require a local Node execution environment.",
+			"ChatGPT Sites project operations require a session machine / execution environment.",
 		);
 
 	if (cwd !== undefined && operation.local === "open") {
 		validateAgainstSchema(params, openSchema);
-		requireGitWorktreeEnvironment();
+		const host = resolveProjectHost(options);
+		await requireGitWorktreeEnvironment(host);
 		const projectId = params["project_id"];
 		if (typeof projectId !== "string" || !projectId.trim()) {
 			throw new Error("site.open requires the selected Site's project_id");
 		}
-		const destination = await newCheckoutPath(params["project_dir"], cwd);
+		const destination = await newCheckoutPath(params["project_dir"], cwd, host);
 		const credential = await siteSourceCredential(client, projectId, signal);
-		return openSource(destination, projectId, credential, options);
+		return openSource(destination, projectId, credential, {
+			...options,
+			host,
+		});
 	}
 
 	const tool = selectBackendTool(operation, params);
@@ -105,7 +109,7 @@ export async function call(
 			);
 	} else if (needsProjectId) {
 		throw new Error(
-			"Supply project_id outside a local Node execution environment.",
+			"Supply project_id outside a session machine / execution environment.",
 		);
 	}
 	if (

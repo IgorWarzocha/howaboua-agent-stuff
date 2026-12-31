@@ -111,7 +111,7 @@ export const notesHelp = {
 	rules: {
 		ownership:
 			"write, append, delete→own namespace only. Relative path or /<session>/notes/<path>",
-		read: "Whole note. /<agent>/notes/<path> or relative path + optional agent. has_more→pass next_cursor",
+		read: "Whole note. /<agent>/notes/<path> or relative path + optional agent. has_more→cursor=next_cursor",
 		list_search:
 			'Omit agent→all readable. Filter: agent="me" or "/<id>". Case-insensitive search',
 	},

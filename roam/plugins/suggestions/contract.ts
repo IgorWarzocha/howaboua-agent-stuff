@@ -5,6 +5,7 @@ import {
 	nul,
 	nullable,
 	obj,
+	opt,
 	Session,
 	SessionId,
 	type Static,
@@ -15,6 +16,7 @@ import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { messages } from "./messages.ts";
 import { suggestionsPlugin } from "./plugin.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 
 /** The model that writes suggestions, null for the conversation's own. */
 export const SuggestionModel = nullable(
@@ -25,6 +27,7 @@ export type SuggestionModel = Static<typeof SuggestionModel>;
 export const Instructions = str({ max: 8000 });
 
 export const SuggestionsKind = suggestionsPlugin.thing("settings", {
+	implements: PluginSettings,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	override: true,
@@ -59,7 +62,10 @@ export const SuggestionsKind = suggestionsPlugin.thing("settings", {
 			atLeast: editor,
 		},
 	},
-	input: obj({}),
+	input: obj({
+		enabled: opt(bool()),
+		instructions: opt(Instructions),
+	}),
 	seed: { name: "Suggestions", input: {} },
 });
 

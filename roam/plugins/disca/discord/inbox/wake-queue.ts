@@ -267,12 +267,27 @@ export class DiscordWakeQueue {
 		}
 	}
 
-	settle(requestId: string, state: "done" | "discarded"): void {
+	settle(
+		requestId: string,
+		state: "done" | "discarded" | "missed" | "missed_no_model",
+	): void {
 		this.db
 			.prepare(
 				"UPDATE disca_discord_events SET state = ?, body = NULL WHERE state = 'active' AND batch = ?",
 			)
 			.run(state, requestId);
+	}
+
+	/** An edit can revoke a post, never grant one or rewrite the running prompt. */
+	revokeOwnerPost(messageId: string, unchangedText?: string): boolean {
+		return (
+			this.db
+				.prepare(`UPDATE disca_discord_events
+			SET body = json_remove(body, '$.ownerDmText')
+			WHERE id = ? AND json_extract(body, '$.ownerDmText') IS NOT NULL
+			AND json_extract(body, '$.ownerDmText') IS NOT ?`)
+				.run(messageId, unchangedText ?? null).changes > 0
+		);
 	}
 
 	recordDeletion(messageId: string): void {
@@ -296,9 +311,9 @@ export class DiscordWakeQueue {
 	): boolean {
 		const pending = this.db
 			.prepare(`SELECT id, body FROM disca_discord_events WHERE state IN ('ambient', 'queued', 'catchup')
-      AND (id = ? OR EXISTS (SELECT 1 FROM json_each(disca_discord_events.body, '$.context')
-        WHERE json_extract(value, '$.messageId') = ?))`)
-			.all(messageId, messageId);
+      AND (id = ? OR json_extract(disca_discord_events.body, '$.reply.parentId') = ? OR EXISTS (SELECT 1 FROM json_each(disca_discord_events.body, '$.context')
+        WHERE json_extract(value, '$.messageId') = ? OR json_extract(value, '$.reply.parentId') = ?))`)
+			.all(messageId, messageId, messageId, messageId);
 		for (const row of pending) {
 			const turn = decodeTurn(row["body"]);
 			update(turn);

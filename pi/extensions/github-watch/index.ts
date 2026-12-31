@@ -7,6 +7,7 @@ import { compile, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { deliver } from "./src/delivery.js";
 import {
 	WATCH_DESCRIPTION,
+	watchGuidance,
 	WATCH_PR_GUIDANCE,
 	WATCH_USAGE,
 } from "./src/shared/tool-copy.js";
@@ -73,7 +74,7 @@ export default async function (pi: ExtensionAPI) {
 						"warning",
 					);
 				const update = feedback(watch.thread, watch.seen, snapshot);
-				if (update) deliver(pi, update.text);
+				if (update) deliver(pi, update.text + watchGuidance(watch.thread.url));
 				watch.seen = snapshot;
 				schedule(watch, ctx, MINUTE);
 			} catch (error) {
@@ -161,12 +162,16 @@ export default async function (pi: ExtensionAPI) {
 				);
 			}
 			if (previous?.state === "watching")
-				return result(`${thread.url}: already watching`);
+				return result(
+					`${thread.url}: already watching` + watchGuidance(thread.url),
+				);
 			const { snapshot, terminal } = await client.inspect(thread);
 			if (generation !== epoch || signal?.aborted)
 				throw new Error("Watch setup interrupted. Retry in this session.");
 			if (watches.get(thread.url)?.state === "watching")
-				return result(`${thread.url}: already watching`);
+				return result(
+					`${thread.url}: already watching` + watchGuidance(thread.url),
+				);
 			if (watches.get(thread.url) !== previous)
 				throw new Error("Watch changed during setup. Check status.");
 			previous?.controller.abort();
@@ -189,7 +194,8 @@ export default async function (pi: ExtensionAPI) {
 				previous ? 0 : thread.kind === "pr" ? 7 * MINUTE : MINUTE,
 			);
 			return result(
-				`${thread.url}: watching; first check ${new Date(watch.nextCheck).toISOString().slice(0, 16)}Z`,
+				`${thread.url}: watching; first check ${new Date(watch.nextCheck).toISOString().slice(0, 16)}Z` +
+					watchGuidance(thread.url),
 			);
 		},
 	});

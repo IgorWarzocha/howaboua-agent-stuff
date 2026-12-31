@@ -19,20 +19,25 @@ import {
 	DEFAULT_STREAM_IDLE_TIMEOUT_MS,
 	DEFAULT_WEBSOCKET_FALLBACK_COOLDOWN_MS,
 } from "./constants.ts";
-import { createErrorMessage, NonRetryableProviderError } from "./errors.ts";
+import {
+	buildProviderErrorMessage,
+	createErrorMessage,
+	NonRetryableProviderError,
+} from "./errors.ts";
 import { resolveCodexWebSocketUrl } from "./headers.ts";
 import {
 	codexDiagnosticsFailure,
 	noThrowCodexDiagnosticsSink,
 } from "./diagnostic-failure.ts";
-import { normalizeTimeoutMs, parseSSE } from "./sse.ts";
+import { normalizeTimeoutMs, parseSSE, sleep } from "./sse.ts";
 import {
 	assertSuccessfulCodexOutput,
 	codexAudioRejection,
 	CodexProtocolError,
 	codexStreamRetryAfterDeadline,
-	guardToolArgumentProgress,
 	isCodexApiError,
+	isCodexConnectionLimitError,
+	isCodexServerDirectedError,
 	isRetryableCodexStreamError,
 	processCodexResponsesStream,
 } from "./stream-events.ts";
@@ -66,7 +71,11 @@ import {
 	CodexTransportRequest,
 	type CodexTransportRecoveryDependencies,
 } from "./transport/request.ts";
-import { encodeCodexSSE, openCodexSSE } from "./transport/sse-request.ts";
+import {
+	CodexConnectionFailed,
+	encodeCodexSSE,
+	openCodexSSE,
+} from "./transport/sse-request.ts";
 import { AudioRecovery } from "./transport/audio-recovery.ts";
 
 function recordUsage(
@@ -84,6 +93,22 @@ function recordUsage(
 		cacheWriteInputTokens: output.usage.cacheWrite,
 		outputTokens: output.usage.output,
 	});
+}
+
+function isTooLarge(error: unknown): boolean {
+	return (
+		error instanceof WebSocketMessageTooBigError || isWebSocketSizeClose(error)
+	);
+}
+
+/** Whether asking again can help: no refusal and no size limit. */
+function isTransientInterruption(error: unknown): boolean {
+	return (
+		!(error instanceof NonRetryableProviderError) &&
+		!isTooLarge(error) &&
+		(isCodexApiError(error) || !isPermanentWebSocketError(error)) &&
+		isRetryableCodexStreamError(error)
+	);
 }
 
 export function createCodexTransportStream<TApi extends Api>(
@@ -134,15 +159,35 @@ export function createCodexTransportStream<TApi extends Api>(
 				failure: codexDiagnosticsFailure(error),
 			});
 		};
-		function checkToolInterruption(
+		async function checkToolInterruption(
 			transport: "websocket" | "sse",
 			error: unknown,
+			recovery: CodexRecoveryBudget,
 		) {
 			if (!proposedTool) return;
 			recordFailure(transport, error);
 			if (error instanceof CodexProtocolError) throw error;
-			throw new NonRetryableProviderError(
-				"Codex stopped before the tool response finished. No tool was run or replayed.",
+			// The host reads a size close as a dropped connection, so its own words stay out.
+			const reason = isTooLarge(error)
+				? "The message was too large."
+				: buildProviderErrorMessage(error);
+			if (!isTransientInterruption(error))
+				throw new NonRetryableProviderError(
+					`Codex stopped while writing a tool call. No tool was run. ${reason}`,
+					{ cause: error },
+				);
+			const { rejection } = recovery.planRetry(error, 1);
+			if (rejection) throw rejection;
+			await recovery.waitForServerAdvice(error);
+			// The host drops the failed answer, proposals included, before it asks again. It knows a
+			// failure is worth retrying by its text: "overloaded", "connection lost".
+			if (isCodexConnectionLimitError(error))
+				throw new Error(
+					"Connection lost at Codex’s 60-minute limit. This tool call didn’t run.",
+					{ cause: error },
+				);
+			throw new Error(
+				`${isCodexServerDirectedError(error) ? "Codex is overloaded and stopped" : "Connection lost"} while writing a tool call. No tool was run. ${reason}`,
 				{ cause: error },
 			);
 		}
@@ -167,7 +212,14 @@ export function createCodexTransportStream<TApi extends Api>(
 			const newOutput = () =>
 				createInitialAssistantMessage(model, providerThinkingLevel);
 			const lane = request.lane;
-			const streamMaxRetries = codexStreamMaxRetries(effectiveOptions);
+			// A trigger identifies V2, not whether a turn depends on it. Unknown
+			// phases stay on the bounded post-turn policy.
+			const optionalCompaction =
+				lane === "compaction" && !effectiveOptions.requiredCompaction;
+			const configuredRetries = codexStreamMaxRetries(effectiveOptions);
+			const streamMaxRetries = optionalCompaction
+				? Math.min(2, configuredRetries)
+				: configuredRetries;
 			const callerSignal = effectiveOptions.signal;
 			const recovery = new CodexRecoveryBudget(effectiveOptions);
 			let body = initialBody;
@@ -262,7 +314,7 @@ export function createCodexTransportStream<TApi extends Api>(
 					} catch (error) {
 						timing.finish(callerSignal?.aborted ? "aborted" : "failed");
 						if (callerSignal?.aborted) throw error;
-						checkToolInterruption("websocket", error);
+						await checkToolInterruption("websocket", error, recovery);
 						if (audio && (await retryAudio(error, "websocket"))) continue;
 						const messageTooBig = error instanceof WebSocketMessageTooBigError;
 						if (
@@ -399,6 +451,17 @@ export function createCodexTransportStream<TApi extends Api>(
 			}
 
 			// Successful WebSocket requests never need a full HTTP payload.
+			const recordSseRetry = (error: unknown, delayMs: number | undefined) => {
+				diagnostics?.({
+					type: "retry",
+					lane,
+					transport: "sse",
+					attempt: requestTiming.nextAttempt,
+					delayMs,
+					failure: codexDiagnosticsFailure(error),
+				});
+			};
+			let connectionDelayMs = 5000;
 			let sseBody = encodeCodexSSE(body, baseSseHeaders);
 			const sseIdleTimeoutMs = normalizeTimeoutMs(
 				effectiveOptions?.timeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS,
@@ -425,6 +488,7 @@ export function createCodexTransportStream<TApi extends Api>(
 						sseBody.headers,
 						effectiveOptions,
 						deps.turnState,
+						recovery,
 						() => {
 							timing = requestTiming.start(lane, "sse");
 							diagnostics?.({
@@ -447,6 +511,7 @@ export function createCodexTransportStream<TApi extends Api>(
 							});
 							return timing;
 						},
+						recordSseRetry,
 					);
 					if (!response.body) throw new Error("No response body");
 					if (!streamStarted) {
@@ -454,11 +519,7 @@ export function createCodexTransportStream<TApi extends Api>(
 						stream.push({ type: "start", partial: output });
 					}
 					await processCodexResponsesStream(
-						guardToolArgumentProgress(
-							(signal) => parseSSE(response, signal, sseIdleTimeoutMs),
-							effectiveOptions?.signal,
-							sseIdleTimeoutMs,
-						),
+						parseSSE(response, effectiveOptions?.signal, sseIdleTimeoutMs),
 						output,
 						progress,
 						model,
@@ -508,7 +569,20 @@ export function createCodexTransportStream<TApi extends Api>(
 				} catch (error) {
 					timing?.finish(callerSignal?.aborted ? "aborted" : "failed");
 					if (callerSignal?.aborted) throw error;
-					checkToolInterruption("sse", error);
+					await checkToolInterruption("sse", error, recovery);
+					// Only foreground, cancellable responses have an unbounded reconnect
+					// policy. Optional work and unclassified compactions stay bounded.
+					if (
+						error instanceof CodexConnectionFailed &&
+						!optionalCompaction &&
+						callerSignal &&
+						streamMaxRetries > 0
+					) {
+						recordSseRetry(error, connectionDelayMs);
+						await sleep(connectionDelayMs, callerSignal);
+						connectionDelayMs = Math.min(connectionDelayMs * 2, 60000);
+						continue;
+					}
 					if (audio && (await retryAudio(error, "sse"))) {
 						sseBody = encodeCodexSSE(body, baseSseHeaders);
 						continue;
@@ -539,14 +613,7 @@ export function createCodexTransportStream<TApi extends Api>(
 						),
 					);
 					if (retryable && attempt < streamMaxRetries && !retryPlan.rejection) {
-						diagnostics?.({
-							type: "retry",
-							lane,
-							transport: "sse",
-							attempt: requestTiming.nextAttempt,
-							delayMs: retryPlan.delayMs,
-							failure: codexDiagnosticsFailure(error),
-						});
+						recordSseRetry(error, retryPlan.delayMs);
 						await recovery.waitBeforeRetry(error, retryPlan);
 						attempt++;
 						output = newOutput();

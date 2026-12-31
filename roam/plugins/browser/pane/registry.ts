@@ -146,6 +146,12 @@ export class PaneTabs {
 	profile(id: string) {
 		return this.#tabs.get(id)?.profile;
 	}
+	info(id: string) {
+		const tab = this.#tabs.get(id);
+		return tab
+			? { title: tab.page.title, url: tab.page.url, profile: tab.profile }
+			: undefined;
+	}
 	/** Tabs a conversation opened, including before a restart. */
 	openedBy(conversation: string) {
 		return [...this.#tabs.values()]
@@ -238,6 +244,16 @@ export class PaneTabs {
 		tab.request = "input";
 		tab.requestedBy = conversation;
 		tab.visited = this.#order();
+		this.#notify();
+	}
+	clearInputRequest(id: string, key: Viewer) {
+		const tab = this.#tabs.get(id);
+		if (!tab) return;
+		if (tab.owner?.name === key.name) tab.owner = undefined;
+		if (tab.request === "input") {
+			tab.request = "none";
+			tab.requestedBy = undefined;
+		}
 		this.#notify();
 	}
 	takeover(id: string, key: Viewer, take: boolean) {

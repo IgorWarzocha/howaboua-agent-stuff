@@ -97,6 +97,19 @@ export class DiscordTurnStore {
 		};
 	}
 
+	ownerPostSource(
+		requestId: string,
+		channelId: string,
+		messageId: string,
+	): string | undefined {
+		if (!this.activeOwnerDm(requestId)) return;
+		const row = this.db
+			.prepare(`SELECT json_extract(body, '$.ownerDmText') AS text
+			FROM disca_discord_events WHERE batch = ? AND channel = ? AND id = ? AND state = 'active'`)
+			.get(requestId, channelId, messageId);
+		return typeof row?.["text"] === "string" ? row["text"] : undefined;
+	}
+
 	/** Require matching owner provenance on every event in this exact active DM batch. */
 	activeOwnerDm(requestId: string): boolean {
 		if (!this.ownerId) return false;

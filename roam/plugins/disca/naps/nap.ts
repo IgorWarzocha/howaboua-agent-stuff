@@ -26,7 +26,7 @@ import {
 } from "../discord/inbox/nap-rhythm.ts";
 import { ThreadMind } from "../memory/home.ts";
 import { Notes, NoteText } from "../memory/notes.ts";
-import { isTool } from "../tool-names.ts";
+import { hasCommsTool, hasTool, isTool } from "../tool-names.ts";
 import type { PrepareWake } from "../turns/session.ts";
 import {
 	digest,
@@ -87,8 +87,6 @@ function validIdle(idle: DiscordNapIdle) {
 export function createNaps(options: {
 	harness(): Harness | undefined;
 	timeZone(): string;
-	/** The newest dreams waiting in the agent's folder. */
-	dreams(): Promise<readonly string[]>;
 }) {
 	const harnessNow = () => {
 		const harness = options.harness();
@@ -234,7 +232,7 @@ export function createNaps(options: {
 
 	const napping = section(
 		"disca_nap",
-		async ({ conversationId, read }, context) => {
+		async ({ agent, conversationId, read }, context) => {
 			const state = await read.snapshot(NapState, conversationId, context);
 			if (!state?.active && !state?.wake) return;
 			const inputs = (await read.snapshot(LiveDoc, conversationId, context))
@@ -243,11 +241,12 @@ export function createNaps(options: {
 				return HOUSEKEEPING[state.active.reason ?? "nap"];
 			if (!state.wake || !inputs?.includes(state.wake.input)) return;
 			const zone = options.timeZone();
-			const woke = `You've just woken from a nap at ${localTime(state.wake.at, zone)} (${zone}). First read the private journal with remember: { "action": "read", "path": "${state.wake.path}" }. Then carry on naturally from just waking as you respond to the real Discord messages. Keep the journal private.`;
-			const dreams = await options.dreams().catch(() => []);
-			return dreams.length
-				? `${woke} Recent dreams, newest first: ${dreams.join(", ")}. Take a look. If you find one you can't wait to share, bring it up yourself when the room feels right. Check it's safe for everyone there and you haven't already shared it. Personal dreams stay yours.`
-				: woke;
+			const tools = [...agent.callable, ...agent.tools];
+			const notesTool =
+				hasCommsTool(tools, "notes") && !hasTool(tools, "remember")
+					? "notes"
+					: "remember";
+			return `You've just woken from a nap at ${localTime(state.wake.at, zone)} (${zone}). First read the private journal with ${notesTool}: { "action": "read", "path": "${state.wake.path}" }. Then carry on naturally from just waking as you respond to the real Discord messages. Keep the journal private.`;
 		},
 	);
 
@@ -457,7 +456,15 @@ export function createNaps(options: {
 						data: { at: wake.wokeAtMs },
 						head,
 					});
-					state.wake = { input, path: armed.path, at: wake.wokeAtMs };
+					state.wake = {
+						...(state.pendingDreams?.length
+							? { dreams: state.pendingDreams }
+							: {}),
+						input,
+						path: armed.path,
+						at: wake.wokeAtMs,
+					};
+					delete state.pendingDreams;
 					delete state.armed;
 					delete state.journal;
 				};

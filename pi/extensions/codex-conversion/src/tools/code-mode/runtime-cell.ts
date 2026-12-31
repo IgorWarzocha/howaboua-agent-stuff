@@ -41,20 +41,24 @@ export class RuntimeCell {
 	async observe(
 		yieldTimeMs: number,
 		signal?: AbortSignal,
-	): Promise<"result" | "yielded"> {
+	): Promise<"result" | "yielded" | "steered"> {
 		signal?.throwIfAborted();
+		const steer = this.context.piToolScope?.yieldSignal;
 		while (!this.completedValue) {
 			const blockersChanged = this.blockersChanged.promise;
 			const blocked = this.blockers.size > 0;
+			// A steer isn't a stall timeout. Honour it only at a safe boundary.
+			if (!blocked && steer?.aborted) return "steered";
 			await waitForObservation(
 				[this.completed.promise, blockersChanged],
 				blocked ? undefined : yieldTimeMs,
 				signal,
+				blocked ? undefined : steer,
 			);
 			if (this.completedValue) return "result";
 			if (this.blockersChanged.promise !== blockersChanged) continue;
 			if (this.blockers.size > 0) continue;
-			return "yielded";
+			return steer?.aborted ? "steered" : "yielded";
 		}
 		return "result";
 	}
@@ -157,12 +161,14 @@ function waitForObservation(
 	promises: Promise<void>[],
 	timeoutMs: number | undefined,
 	signal?: AbortSignal,
+	steer?: AbortSignal,
 ): Promise<void> {
 	if (signal?.aborted)
 		return Promise.reject(signal.reason ?? new Error("Operation aborted"));
 	return new Promise<void>((resolve, reject) => {
 		let settled = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
+		const yieldNow = () => finish();
 		const abort = () =>
 			finish(signal?.reason ?? new Error("Operation aborted"));
 		const finish = (error?: unknown) => {
@@ -170,6 +176,7 @@ function waitForObservation(
 			settled = true;
 			if (timer) clearTimeout(timer);
 			signal?.removeEventListener("abort", abort);
+			steer?.removeEventListener("abort", yieldNow);
 			if (error === undefined) resolve();
 			else reject(error);
 		};
@@ -181,5 +188,6 @@ function waitForObservation(
 		if (timeoutMs !== undefined)
 			timer = setTimeout(() => finish(), Math.max(0, timeoutMs));
 		signal?.addEventListener("abort", abort, { once: true });
+		steer?.addEventListener("abort", yieldNow, { once: true });
 	});
 }

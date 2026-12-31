@@ -69,14 +69,14 @@ export function freshStart(
 			const id = api.conversationId;
 			const current = await conversation(id, context);
 			if (!current) return;
-			const resume = await current.commit(async (tx) => {
+			await current.commit(async (tx) => {
 				const asked = await tx.doc(Asked, id);
-				if (asked.run !== end.first) return false;
+				if (asked.run !== end.first) return;
 				const again = asked.resume ?? false;
 				delete asked.run;
 				delete asked.resume;
 				if (end.kind !== "answered" || end.reason !== "answer" || end.cut)
-					return false;
+					return;
 				const live = await tx.doc(LiveDoc, id);
 				// Whoever wrote meanwhile is answered with everything still in view.
 				if (
@@ -85,33 +85,33 @@ export function freshStart(
 					(await tx.doc(InboxDoc, id)).items.length ||
 					(await tx.latestEntryId(id)) !== end.answer
 				)
-					return false;
+					return;
+				// Admission must precede table writes. The reset hides its input, so carry the instruction across.
+				const resume =
+					"Read your checkpoint, then carry on with the unfinished work.";
+				if (again)
+					await current.admit(tx, {
+						...inputDraft(
+							{ kind: "plugin", plugin: discaPlugin.name, name: "Disca" },
+							resume,
+							[],
+						),
+						whenBusy: "steer",
+						requestId: "disca:resume:" + end.first,
+					});
 				await tx.appendEntry(ResetEntry, id, {
 					head: "self",
 					model: [
 						{
 							role: "user",
 							content:
-								"This is a fresh context window. Read your checkpoint with remember before you answer anyone. Use recall for what your notes leave out.",
+								"This is a fresh context window. Read your checkpoint with remember before you answer anyone. Use recall for what your notes leave out." +
+								(again ? " " + resume : ""),
 							timestamp: api.now(),
 						},
 					],
 				});
-				return again;
 			}, context);
-			if (resume)
-				await current.submit(
-					{
-						...inputDraft(
-							{ kind: "plugin", plugin: discaPlugin.name, name: "Disca" },
-							"Read your checkpoint, then carry on with the unfinished work.",
-							[],
-						),
-						whenBusy: "followUp",
-						requestId: "disca:resume:" + end.first,
-					},
-					context,
-				);
 		},
 	});
 }

@@ -1,22 +1,31 @@
 import {
+	type PersonId,
+	type SessionId,
+	type ThingId,
 	allow,
 	constant,
 	contribute,
 	defineFacet,
 	deny,
-	type PersonId,
-	type SessionId,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import {
+	admitOwner,
 	PersonsRemoved,
 	ServerRuntime,
 	SessionAccess,
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { type Faced, Following, Hub, Taggable } from "./contract.ts";
+import {
+	type Faced,
+	Following,
+	GuestsSettings,
+	Hub,
+	Taggable,
+} from "./contract.ts";
+import { FeedActors, FeedBridge, type FeedBridgeService } from "./feed.ts";
 import { guestsPlugin, type RoamContext } from "./plugin.ts";
-import { keyOf, mayCall, reachable } from "./server/access.ts";
+import { keyOf, mayCall, personMay, reachable } from "./server/access.ts";
 import { serveGuests } from "./server/guest.ts";
 import { followMoves } from "./server/moves.ts";
 import { Reachability, serveReachability } from "./server/reachability.ts";
@@ -25,10 +34,69 @@ import { serveService, Service } from "./server/service.ts";
 import { GuestStore, serveStore } from "./server/store.ts";
 
 export default defineFacet((host, self) => {
+	let feedBridge: FeedBridgeService | undefined;
+	contribute(host, guestsPlugin.id("feed-bridge"), (part) => {
+		const bridge = part.registry(FeedBridge);
+		part.on(bridge, ({ value }) => {
+			feedBridge = value;
+		});
+		part.onLive(async (ctx) => {
+			feedBridge = bridge.value;
+			try {
+				await untilAborted(ctx);
+			} finally {
+				feedBridge = undefined;
+			}
+		});
+	});
 	serveStore(host);
 	serveReachability(host);
-	serveService(host);
+	serveService(host, () => feedBridge);
 	serveGuests(host);
+	contribute(host, guestsPlugin.id("feed-actors"), (part) => {
+		const runtime = part.registry(ServerRuntime);
+		part.contribute(FeedActors, {
+			kind: "guest",
+			source: "guests",
+			priority: 10,
+			async list(ctx) {
+				return runtime.value.host.root(async (root) => {
+					const [store, reachability] = await Promise.all([
+						root.get(GuestStore, {}),
+						root.get(Reachability, {}),
+					]);
+					const { guests } = store.known.value;
+					const listening = reachability.listening.value;
+					return guests.map((guest) => ({
+						id: `guest:${guest.guest}`,
+						kind: "guest" as const,
+						handle: guest.name,
+						name: guest.name,
+						about: guest.about,
+						face: guest.face,
+						person: guest.person,
+						workspace: guest.place,
+						connected: listening.includes(guest.guest),
+						acceptsAuto: false,
+						capabilities: ["guest"] as const,
+					}));
+				}, ctx);
+			},
+			async wake(actorId, event, ctx) {
+				if (!actorId.startsWith("guest:")) return "unclaimed";
+				const id = actorId.slice("guest:".length) as ThingId;
+				return runtime.value.host.root(async (root) => {
+					const store = await root.get(GuestStore, {});
+					if (!store.known.value.guests.some((item) => item.guest === id))
+						return "unclaimed" as const;
+					return store.feedWake(
+						{ guest: id, authorKind: event.authorKind },
+						root,
+					);
+				}, ctx);
+			},
+		});
+	});
 	contribute(host, guestsPlugin.id("seat"), (part) => {
 		// Held, so the service runs without anybody looking at it.
 		part.get(Service, {});
@@ -40,6 +108,7 @@ export default defineFacet((host, self) => {
 				part.get(GuestStore, {}),
 				part.get(Reachability, {}),
 				() => runtime.value,
+				() => feedBridge,
 			),
 		);
 		// Somebody took its person away: its key must not bring it back.
@@ -57,9 +126,46 @@ export default defineFacet((host, self) => {
 	});
 
 	host.serve(
+		GuestsSettings,
+		(_params, _principal, _admitted, object) => {
+			const store = object.get(GuestStore, {});
+			const service = object.get(Service, {});
+			const reachability = object.get(Reachability, {});
+			return {
+				port: object.derive([store.known], ([{ port }]) => port),
+				address: service.address,
+				problem: service.problem,
+				guests: object.derive(
+					[store.known, reachability.listening],
+					([{ guests }, listening]) =>
+						guests.map(({ guest, name, place, reach }) => ({
+							guest,
+							name,
+							place,
+							through: reach.through,
+							connected: listening.includes(guest),
+						})),
+				),
+				setPort: async ({ port }, ctx) => {
+					await store.setPort({ port }, ctx);
+					await service.again({}, ctx);
+					return null;
+				},
+				again: async (_args, ctx) => {
+					await service.again({}, ctx);
+					return null;
+				},
+			};
+		},
+		{ admit: admitOwner },
+	);
+
+	host.serve(
 		Hub,
 		(_params, _principal, { session }, object) => {
 			const store = object.get(GuestStore, {});
+			const service = object.get(Service, {});
+			const reachability = object.get(Reachability, {});
 			const runtime = object.registry(ServerRuntime);
 			return {
 				here: async (_args, ctx) => ({
@@ -96,6 +202,45 @@ export default defineFacet((host, self) => {
 						},
 						ctx,
 					);
+				},
+				status: async (_args, ctx) => {
+					const { guests, follows, port } = store.known.value;
+					const listening = reachability.listening.value;
+					const visible = await runtime.value.host.root(
+						(root) =>
+							Promise.all(
+								guests.map(
+									async ({ guest, person }) =>
+										follows.some(
+											(row) => row.guest === guest && row.chat === session,
+										) ||
+										(await personMay(person, "read", session, root).catch(
+											() => false,
+										)),
+								),
+							),
+						ctx,
+					);
+					return {
+						port,
+						address: service.address.value,
+						problem: service.problem.value,
+						guests: guests.flatMap((guest, index) =>
+							visible[index]
+								? [
+										{
+											guest: guest.guest,
+											name: guest.name,
+											about: guest.about,
+											through: guest.reach.through,
+											keyed: !!guest.hash,
+											connected: listening.includes(guest.guest),
+											may: guest.may,
+										},
+									]
+								: [],
+						),
+					};
 				},
 			};
 		},

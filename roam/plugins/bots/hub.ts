@@ -18,6 +18,16 @@ type Call = <T>(
 const over = (call: Call) => ({
 	here: (context: Context) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).here({}, ctx), context),
+	bots: (context: Context) =>
+		call(async (ctx) => (await ctx.get(Hub, {})).bots({}, ctx), context),
+	directMessage: (
+		args: { to: string; message: string; replyTo?: string },
+		context: Context,
+	) =>
+		call(
+			async (ctx) => (await ctx.get(Hub, {})).directMessage(args, ctx),
+			context,
+		),
 	heard: (
 		news: { lines: Line[]; tags: Tag[]; settled: boolean },
 		context: Context,
@@ -34,6 +44,10 @@ const over = (call: Call) => ({
 		call(async (ctx) => (await ctx.get(Hub, {})).people({}, ctx), context),
 	read: (from: { chat?: string; before?: number }, context: Context) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).read(from, ctx), context),
+	pet: (
+		part: { data: string; first: boolean; last: boolean },
+		context: Context,
+	) => call(async (ctx) => (await ctx.get(Hub, {})).pet(part, ctx), context),
 	jobs: (context: Context) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).jobs({}, ctx), context),
 	takeJob: (job: { title: string; note: string }, context: Context) =>
@@ -56,11 +70,12 @@ const over = (call: Call) => ({
 		context: Context,
 	) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).turnEnded(end, ctx), context),
-	suggest: (
-		idea: { name: string; about: string; why: string },
-		context: Context,
-	) =>
-		call(async (ctx) => (await ctx.get(Hub, {})).suggest(idea, ctx), context),
+	suggest: (idea: { name: string; why: string }, context: Context) =>
+		call(
+			async (ctx) =>
+				(await ctx.get(Hub, {})).suggest({ ...idea, about: "" }, ctx),
+			context,
+		),
 	leave: (chat: string, context: Context) =>
 		call(async (ctx) => (await ctx.get(Hub, {})).leave({ chat }, ctx), context),
 });

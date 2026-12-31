@@ -12,7 +12,7 @@ export interface MediaEnvironment {
 }
 
 const FFMPEG_MISSING =
-	"ffmpeg isn’t installed on this machine. Videos, HEIC photos and most audio need it. Tell the user, and ask whether you may install it.";
+	"ffmpeg missing on this machine. Required for videos, HEIC photos and most audio. Tell user; ask permission to install.";
 
 export type VideoMetadata = {
 	durationSeconds: number;

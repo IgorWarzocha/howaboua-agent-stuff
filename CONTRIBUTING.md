@@ -22,15 +22,15 @@ git switch -c my-fix
 
 ## Where things live
 
-| Folder | What's in it |
-| --- | --- |
-| `pi/extensions` | Extensions for Pi in the terminal |
-| `roam/plugins` | Plugins for Pi Roam |
-| `shared` | Code that both use |
-| `pi/shared` | Code that several terminal extensions use |
-| `skills` | Skill packages |
-| `mcp` | Servers that work without Pi |
-| `apps` | Agent Bridge and the Herdr apps |
+| Folder          | What's in it                              |
+| --------------- | ----------------------------------------- |
+| `pi/extensions` | Extensions for Pi in the terminal         |
+| `roam/plugins`  | Plugins for Pi Roam                       |
+| `shared`        | Code that both use                        |
+| `pi/shared`     | Code that several terminal extensions use |
+| `skills`        | Skill packages                            |
+| `mcp`           | Servers that work without Pi              |
+| `apps`          | Agent Bridge and the Herdr apps           |
 
 Many extensions exist twice, once for the terminal and once for Roam. Fix a bug in both when both have it. If the fix belongs in `shared`, you only write it once.
 
@@ -53,7 +53,7 @@ Say what changes for the person using it:
 bun changeset -- --fix "Ask keeps your half-written comment when you switch questions."
 ```
 
-Use `--fix`, `--feature` or `--breaking`. **Breaking is about people, not code:** if somebody updates, touches nothing and finds a setting, default or shortcut changed, that's breaking.
+Use `--breaking` when a supported workflow stops working, people lose meaningful data or access, or they must migrate or adapt their code. Use `--feature` for a new capability, `--change` for different behaviour (including defaults), and `--fix` for a defect.
 
 This adds a note for each package you changed, and those notes become the changelog. Commit them with your change.
 

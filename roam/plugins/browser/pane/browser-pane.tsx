@@ -68,7 +68,10 @@ export function useArrival(session: Session) {
 	);
 }
 
-export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
+export function BrowserPaneView({
+	session,
+	route,
+}: SidePartProps<BrowserSpot>) {
 	const { t } = useMessages(messages);
 	const { list, choices, holds } = useSessionTabs(session, view);
 	const [picked, pick] = useState<string>();
@@ -109,10 +112,14 @@ export function BrowserPaneView({ session }: SidePartProps<BrowserSpot>) {
 			(best, row) => (best && best.tab.visited >= row.tab.visited ? best : row),
 			undefined,
 		);
-	// Follow the agent, until the person picks a tab or is using one.
+	// Follow the agent, until the person picks a tab, opens a requested tab, or is using one.
 	const agents = latest(tabs.filter(({ tab }) => tab.agents.length));
+	const routed = route.value.tab
+		? tabs.find(({ tab }) => tab.id === route.value.tab)
+		: undefined;
 	const active =
 		tabs.find((row) => row.key === picked) ??
+		routed ??
 		tabs.find(({ tab }) => tab.control === "manual") ??
 		agents ??
 		latest(tabs);

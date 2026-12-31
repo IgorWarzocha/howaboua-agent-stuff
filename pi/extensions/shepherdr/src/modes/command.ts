@@ -349,7 +349,7 @@ export function registerModeController(pi: ExtensionAPI): ModeController {
 
 	pi.registerCommand("mode", {
 		description:
-			"Switch global model mode across session, defaults, profiles, and Agent Comms roles",
+			"Switch global model mode for the session, defaults, profiles and any connected roles",
 		getArgumentCompletions: (argumentPrefix) => {
 			const config = safeReadConfig();
 			const modeNames = config ? Object.keys(config.modes) : [];

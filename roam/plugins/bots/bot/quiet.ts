@@ -6,13 +6,23 @@ import {
 	GenerationTask,
 	hook,
 	hookTask,
+	InboxDoc,
+	LiveDoc,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	defineTool,
 	type HarnessTool,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { RestTime } from "../contract.ts";
 import { botsPlugin } from "../plugin.ts";
-import { QUIET_NOTE, STAY_QUIET, TELL_FIRST } from "../tool-copy.ts";
+import type { persistentWaits } from "../shared/roam-waits/worker.ts";
+import {
+	CHECK_WAIT,
+	MISSING_REST_NOTE,
+	QUIET_NOTE,
+	STAY_QUIET,
+	TELL_FIRST,
+} from "../tool-copy.ts";
 
 /** Durable's own `terminate` only counts when every call of the round asks for it, and never from inside a cell. */
 const endsTurn = defineTask<null, { phase: "done" }, AfterToolsDecision>({
@@ -40,7 +50,7 @@ const endsTurn = defineTask<null, { phase: "done" }, AfterToolsDecision>({
  * Remembered here and not read from the results: called from a cell, the result belongs to the cell. After a crash in
  * between the model simply goes on.
  */
-export function quietTurns() {
+export function quietTurns(waits: ReturnType<typeof persistentWaits>) {
 	let kept: string | undefined;
 	/** It finished something nobody knows about yet. */
 	let untold = false;
@@ -51,8 +61,30 @@ export function quietTurns() {
 		description: STAY_QUIET,
 		parameters: obj({ note: opt(described(str(), QUIET_NOTE)) }),
 		structuredOutputSchema: str(),
-		async execute({ note }) {
+		async execute({ note }, api, ctx) {
 			if (untold) throw new Error(TELL_FIRST);
+			const run = (await api.snapshot(LiveDoc, api.conversationId, ctx))?.run;
+			const input = run?.inputs.at(-1);
+			if (
+				run?.first &&
+				input &&
+				waits(api.conversationId, run.first)?.takeInterruption(input) &&
+				!(await api.snapshot(InboxDoc, api.conversationId, ctx))?.items.some(
+					(item) => item.mode !== "followUp",
+				)
+			)
+				throw new Error(CHECK_WAIT);
+			if (!note?.trim() && input && run?.inputs.length === 1) {
+				const resting = await api.commit(async (tx) => {
+					const submission = await tx.submission(input);
+					return (
+						submission?.type === "input" &&
+						submission.entry !== undefined &&
+						(await tx.entry(submission.entry))?.kind === RestTime.kind
+					);
+				}, ctx);
+				if (resting) throw new Error(MISSING_REST_NOTE);
+			}
 			kept = note ?? "";
 			return {
 				output: [{ type: "text", text: "Your turn ends here" }],

@@ -1,4 +1,5 @@
 // Adapted from Pi's Google message conversion and tool schema preparation. See NOTICE.
+import { Buffer } from "node:buffer";
 import {
 	type Api,
 	declarationsEqual,
@@ -30,9 +31,14 @@ import {
 } from "./replay.ts";
 import type { NativeMedia, ResolveMedia } from "./media.ts";
 
+export type ResolveRecording = (id: string) => Uint8Array | undefined;
+
+const RECORDING_MARKER_RE = /\[audio:([a-f0-9]{32})\]/g;
+
 type InteractionContent =
 	| { type: "text"; text: string }
-	| { type: "image"; mime_type: string; data: string };
+	| { type: "image"; mime_type: string; data: string }
+	| { type: "audio"; mime_type: string; data: string };
 
 type FunctionTool = {
 	type: "function";
@@ -68,16 +74,51 @@ type StandardInputStep =
 
 type InputStep = StandardInputStep | ReplayStep;
 
+function expandRecordingText(
+	text: string,
+	resolveRecording: ResolveRecording | undefined,
+): InteractionContent[] {
+	const clean = sanitizeSurrogates(text);
+	if (!clean) return [];
+	if (!resolveRecording) return [{ type: "text", text: clean }];
+	const parts: InteractionContent[] = [];
+	let offset = 0;
+	for (const match of clean.matchAll(RECORDING_MARKER_RE)) {
+		if (offset < match.index) {
+			parts.push({ type: "text", text: clean.slice(offset, match.index) });
+		}
+		const wav = resolveRecording(match[1]!);
+		parts.push(
+			wav && wav.byteLength > 0
+				? {
+						type: "audio",
+						mime_type: "audio/wav",
+						data: Buffer.from(
+							wav.buffer,
+							wav.byteOffset,
+							wav.byteLength,
+						).toString("base64"),
+					}
+				: { type: "text", text: "[Recording expired or unavailable]" },
+		);
+		offset = match.index + match[0].length;
+	}
+	if (!offset) return [{ type: "text", text: clean }];
+	if (offset < clean.length) {
+		parts.push({ type: "text", text: clean.slice(offset) });
+	}
+	return parts;
+}
+
 function toContent(
 	items: string | readonly (TextContent | ImageContent)[],
+	resolveRecording?: ResolveRecording,
 ): InteractionContent[] {
 	if (typeof items === "string")
-		return items ? [{ type: "text", text: sanitizeSurrogates(items) }] : [];
+		return expandRecordingText(items, resolveRecording);
 	return items.flatMap<InteractionContent>((item) =>
 		item.type === "text"
-			? item.text
-				? [{ type: "text", text: sanitizeSurrogates(item.text) }]
-				: []
+			? expandRecordingText(item.text, resolveRecording)
 			: [{ type: "image", mime_type: item.mimeType, data: item.data }],
 	);
 }
@@ -190,13 +231,20 @@ export function convertTranscript(
 	model: Model<Api>,
 	context: TranscriptContext,
 	resolveMedia?: ResolveMedia,
+	resolveRecording?: ResolveRecording,
 ) {
 	const compat = model.compat;
 	const supportsUpdates =
 		compat && "supportsMidConvoSystemMessages" in compat
 			? (compat.supportsMidConvoSystemMessages ?? true)
 			: true;
-	return convertWithUpdates(model, context, resolveMedia, supportsUpdates);
+	return convertWithUpdates(
+		model,
+		context,
+		resolveMedia,
+		resolveRecording,
+		supportsUpdates,
+	);
 }
 
 function hasTrailingSystemAfterAssistant(
@@ -218,6 +266,7 @@ function convertWithUpdates(
 	model: Model<Api>,
 	context: TranscriptContext,
 	resolveMedia: ResolveMedia | undefined,
+	resolveRecording: ResolveRecording | undefined,
 	supportsUpdates: boolean,
 ) {
 	const trailingSystemAfterAssistant =
@@ -243,7 +292,9 @@ function convertWithUpdates(
 		if (message.role === "system") {
 			pending.push(message);
 		} else if (message.role === "user") {
-			(userContent ??= []).push(...toContent(message.content));
+			(userContent ??= []).push(
+				...toContent(message.content, resolveRecording),
+			);
 		} else if (message.role === "assistant") {
 			const steps = assistantSteps(message, model);
 			if (!steps.length) continue;

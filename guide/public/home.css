@@ -1,0 +1,253 @@
+.intro {
+	display: grid;
+	grid-template-columns: 1fr 1.05fr;
+	gap: clamp(2rem, 5vw, 5rem);
+	align-items: center;
+	padding-block: clamp(3rem, 5.3vw, 5rem) clamp(3rem, 6vw, 6rem);
+}
+.intro h1 {
+	font: 850 clamp(4rem, 7.5vw, 6.35rem)/0.96 var(--display);
+	letter-spacing: -0.035em;
+}
+h1 span {
+	color: var(--lime);
+}
+.intro p {
+	margin: 1.35rem 0 2rem;
+	max-width: 40ch;
+}
+.starts {
+	display: flex;
+	gap: 0.8rem;
+	flex-wrap: wrap;
+}
+.starts a {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.6rem;
+	color: var(--ink);
+	text-decoration: none;
+	font-weight: bold;
+	border: 1px solid #65715a;
+	border-radius: 0.5rem;
+	padding: 0.85rem 1.1rem;
+}
+.starts a:first-child {
+	color: var(--deep);
+	background: var(--lime);
+	border-color: var(--lime);
+}
+.starts a:hover {
+	background: var(--ink);
+	color: var(--deep);
+	border-color: var(--ink);
+}
+.showcase {
+	position: relative;
+	min-width: 0;
+}
+.showcase figure {
+	margin-bottom: 0.65rem;
+}
+.showcase .capture {
+	aspect-ratio: 1196/660;
+	box-shadow: 0 15px 42px #080c0725;
+}
+.showcase img {
+	height: 100%;
+	object-fit: contain;
+}
+.slide > a {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 2.75rem;
+	max-width: calc(100% - 9rem);
+	text-decoration: none;
+}
+.slide > a .icon {
+	color: var(--lime);
+}
+.controls {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+	position: absolute;
+	bottom: 0;
+	right: 0;
+}
+.controls span {
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+	font-size: 0.92rem;
+}
+.prev .icon {
+	rotate: 180deg;
+}
+.controls button {
+	border: 1px solid var(--rule);
+	border-radius: 50%;
+}
+.controls button:hover {
+	border-color: var(--peach);
+}
+.section-heading {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 1rem 2.25rem;
+	padding-bottom: 1.25rem;
+	border-bottom: 1px solid #515c49;
+}
+.platforms {
+	display: flex;
+	margin-right: auto;
+	gap: 1.35rem;
+	align-items: center;
+}
+.platforms button {
+	color: var(--muted);
+	min-height: 2.75rem;
+}
+.platforms button[aria-pressed="true"] {
+	color: var(--ink);
+	text-decoration: underline var(--lime) 2px;
+	text-underline-offset: 0.45rem;
+}
+.platforms button:hover {
+	color: var(--peach);
+}
+.section-heading h2 {
+	font-size: clamp(2.4rem, 1.7rem + 2.5vw, 4rem);
+	line-height: 1;
+}
+.section-heading a {
+	color: var(--lime);
+	text-decoration: none;
+}
+.section-heading a:hover {
+	color: var(--peach);
+}
+.groups {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 3.6rem clamp(2rem, 4vw, 4rem);
+	margin-top: 2rem;
+}
+.groups h3 {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+	font-size: clamp(1.35rem, 1rem + 0.65vw, 1.75rem);
+	margin-bottom: 0.85rem;
+	letter-spacing: -0.025em;
+}
+.groups h3 .icon {
+	color: var(--lime);
+	width: 1em;
+	height: 1em;
+}
+.groups section:nth-child(3n + 2) h3 .icon {
+	color: var(--peach);
+}
+.groups section:nth-child(3n + 3) h3 .icon {
+	color: var(--blue);
+}
+.groups a {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.6em;
+	text-decoration: none;
+	padding: 0.77rem 0;
+	border-bottom: 1px solid var(--rule);
+	font-size: 1.0625rem;
+	color: #cdd0c0;
+}
+.groups a .icon {
+	color: var(--dim);
+	width: 1em;
+}
+.groups a:hover,
+.groups a:hover .icon {
+	color: var(--peach);
+}
+@media (max-width: 65rem) {
+	.intro {
+		gap: 2rem;
+	}
+	.starts a {
+		padding: 0.78rem 0.8rem;
+	}
+	.groups {
+		grid-template-columns: repeat(2, 1fr);
+	}
+}
+@media (max-width: 58rem) {
+	.intro {
+		grid-template-columns: auto;
+		padding-block: 2.8rem;
+		gap: 2.5rem;
+	}
+	.intro h1 {
+		font-size: clamp(3.4rem, 13.5vw, 6rem);
+	}
+	.intro p {
+		margin: 1rem 0 1.5rem;
+		max-width: 49ch;
+	}
+	.intro,
+	.groups,
+	.section-heading {
+		max-width: 44rem;
+		margin-inline: auto;
+	}
+}
+@media (max-width: 42rem) {
+	.platforms {
+		order: 1;
+		flex-basis: 100%;
+		justify-content: space-between;
+		gap: 0.35rem;
+		flex-wrap: wrap;
+	}
+	.section-heading {
+		padding-bottom: 0.5rem;
+	}
+	.groups {
+		grid-template-columns: auto;
+		gap: 2.7rem;
+	}
+	.groups h3 {
+		font-size: 1.6rem;
+	}
+	.starts {
+		gap: 0.6rem;
+	}
+	.starts a {
+		font-size: 0.97rem;
+	}
+	.slide > a {
+		font-size: 0.95rem;
+	}
+	.controls {
+		gap: 0.18rem;
+	}
+}
+@media (max-width: 27rem) {
+	.starts {
+		display: grid;
+	}
+	.starts a {
+		justify-content: center;
+		padding: 0.85rem;
+	}
+	.intro {
+		gap: 2rem;
+		padding-block: 2.25rem;
+	}
+	.section-heading a {
+		font-size: 0.9rem;
+	}
+}

@@ -7,7 +7,7 @@
 
 ## Writing changesets
 
-Read `pi-stuff-changesets`. Every bullet goes under BREAKING, FEATURES or FIXES, and BREAKING means that somebody's setup changes.
+Read `pi-stuff-changesets`. Order sections BREAKING, FEATURES, CHANGES, FIXES. Reserve BREAKING for supported workflows that stop working, required migrations, meaningful data or access loss, or downstream code that must change.
 
 ## Validation & versioning commands
 

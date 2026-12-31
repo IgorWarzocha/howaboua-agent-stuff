@@ -197,10 +197,13 @@ export class CodexTransportRequest<TApi extends Api> {
 
 		// Start model-catalog discovery in parallel with WS preconnect and body preparation.
 		const initialDiscoveryHeaders = effectiveOptions.headers;
+		const prefetchedHints: NonNullable<
+			OpenAICodexStreamOptions["catalogHints"]
+		> = {};
 		const daybreakPrefetch = runtimeConfig
 			? resolveDaybreakAccess(
 					model,
-					effectiveOptions,
+					{ ...effectiveOptions, catalogHints: prefetchedHints },
 					runtimeConfig.openai.daybreak,
 					model.id,
 				).then(
@@ -332,12 +335,15 @@ export class CodexTransportRequest<TApi extends Api> {
 			if (
 				daybreakPrefetch &&
 				effectiveOptions.headers === initialDiscoveryHeaders &&
-				body.model === model.id
+				body.model === model.id &&
+				prefetchedHints.current?.() !== false
 			) {
 				const prefetched = await daybreakPrefetch;
 				if (!prefetched.ok) throw prefetched.error;
+				effectiveOptions.catalogHints = prefetchedHints;
 				accessPrograms = prefetched.value;
 			} else {
+				effectiveOptions.catalogHints = {};
 				accessPrograms = await resolveDaybreakAccess(
 					model,
 					effectiveOptions,

@@ -47,6 +47,7 @@ export function createLiveStatus(life: () => DiscordLife | undefined) {
 						connection: "stopped",
 						paused: true,
 						queued: 0,
+						missed: { total: 0, directed: 0, unavailable: 0 },
 						active: false,
 						napping: false,
 						held: null,

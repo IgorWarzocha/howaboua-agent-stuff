@@ -162,7 +162,7 @@ async function discover(registry: ModelsRegistry, signal?: AbortSignal) {
 		Text: '{ type: "text", text: string }',
 		Image: '{ type: "image", mimeType: string, data: base64 string }',
 		notes:
-			"Use the exact provider/id. Supply at least one question and at least one criterion for choice or score. Image input, aspectRatio (e.g. 16:9), and size (e.g. 2K) depend on the model. Image generation needs at least one input block.",
+			"Exact provider/id required. At least one question; choice or score → at least one criterion. Image input, aspectRatio (e.g. 16:9) and size (e.g. 2K): model-dependent. Image generation → at least one input block.",
 	};
 }
 

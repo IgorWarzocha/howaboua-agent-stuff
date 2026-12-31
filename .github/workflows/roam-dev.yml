@@ -1,0 +1,88 @@
+name: Publish the Roam development collection
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run --cwd roam sync:shared
+      - run: bun run --cwd roam check:plugins
+      - name: Collect the checked npm payloads
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/roam-dev"
+          mkdir "$out"
+          echo '{"name":"roam-dev","private":true,"workspaces":["plugins/*"],"chord":{"plugins":["plugins/*"]}}' > "$out/package.json"
+          for manifest in roam/plugins/*/package.json; do
+            dir=${manifest%/*}
+            target="$out/${dir#roam/}"
+            mkdir -p "$target"
+            archive=$(cd "$dir" && npm pack --silent --ignore-scripts --pack-destination "$RUNNER_TEMP")
+            tar -xzf "$RUNNER_TEMP/$archive" --strip-components=1 -C "$target"
+            test -f "$target/plugin.json"
+          done
+          test -z "$(find "$out" ! -type d ! -type f -print -quit)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: roam-dev
+          path: ${{ runner.temp }}/roam-dev
+          include-hidden-files: true
+          retention-days: 1
+
+  publish:
+    needs: build
+    # A slower, older build must not displace a newer one waiting to publish.
+    concurrency:
+      group: roam-dev-publish
+      queue: max
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: roam-dev
+          path: ${{ runner.temp }}/roam-dev
+      - name: Advance roam-dev only for a changed collection at the tip of dev
+        shell: bash
+        run: |
+          # Never run the built code in the job with write access.
+          git read-tree --empty
+          git --work-tree="$RUNNER_TEMP/roam-dev" add -f -- package.json plugins
+          tree=$(git write-tree)
+          parents=()
+          previous=$(git ls-remote origin refs/heads/roam-dev)
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags --depth=1 origin refs/heads/roam-dev
+            if [[ "$tree" == "$(git rev-parse 'FETCH_HEAD^{tree}')" ]]; then
+              exit 0
+            fi
+            parents=(-p FETCH_HEAD)
+          fi
+          current=$(git ls-remote --exit-code origin refs/heads/dev)
+          if [[ ${current%%[[:space:]]*} != "$GITHUB_SHA" ]]; then
+            echo "A newer dev push superseded this build."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" "${parents[@]}" -m "Roam collection from $GITHUB_SHA")
+          git push origin "$commit:refs/heads/roam-dev"

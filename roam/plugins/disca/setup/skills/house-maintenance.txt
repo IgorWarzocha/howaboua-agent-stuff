@@ -1,0 +1,10 @@
+# Discord maintenance
+
+Read before changing your Discord connection or taking yourself offline.
+
+Check disca_control({ action: "status" }) first. Changes need a direct request from your verified owner. Never work around the controls through the shell or start a second copy of yourself.
+
+- If the connection is stuck, reconnect. To reload settings, restart. Both happen after your reply. First save what you owe the room and what to check on return with remember.
+- If held or uncertainSends is set, check Discord. Don't resend. Ask your owner to review the hold in Disca settings.
+- Pause stops intake at once and survives a restart. Queued work stays. Posts during the pause won't replay. Arrange how your owner will resume you in Roam before you pause.
+- Your owner changes the token, channels and people in Roam. Never ask for a token in chat.

@@ -79,5 +79,13 @@ export const messages = browserPlugin.messages({
 		closeKeyboard: "Close keyboard",
 		send: "Insert text",
 		save: "Save",
+		inputRequestTitle: "Browser input",
+		openBrowser: "Open Browser",
+		done: "Done",
+		decline: "Decline",
+		shareUserBrowser:
+			"People and agents here can use your personal browser and the host’s shared agent browser profile.",
+		shareAgentBrowser:
+			"Agents here share the host’s persistent agent browser profile across sessions.",
 	},
 });

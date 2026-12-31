@@ -22,9 +22,12 @@ import {
 import { CacheDiagnostics } from "./diagnostics/contract.ts";
 import { ResetSettings, QuotaSummary } from "./quota/contract.ts";
 import { messages } from "./messages.ts";
+import { persistent } from "./persistent/contract.ts";
 import { openaiResponsesPlugin } from "./plugin.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 
 export { messages } from "./messages.ts";
+export const PersistentMode = persistent.Mode;
 
 /** Operating mode for Howaboua Codex. */
 export const ResponsesMode = oneOf("codex", "direct");
@@ -65,10 +68,8 @@ export const FastModeConfig = obj({
 /** Per-family fast mode configuration (see `FastModeConfig`). */
 export type FastModeConfig = Static<typeof FastModeConfig>;
 
-const FastChoice = obj({
-	family: oneOf("astra", "sol", "terra", "luna", "other"),
-	tier: FastTier,
-});
+const FastFamily = oneOf("astra", "sol", "terra", "luna", "other");
+const FastChoice = obj({ family: FastFamily, tier: FastTier });
 const target = { provider: str(), model: str() };
 const Rules = arr(obj({ ...target, enabled: bool() }));
 const routeFields = {
@@ -82,6 +83,7 @@ export type CustomRoutes = Static<typeof CustomRoutes>;
 
 // A user can opt in an existing provider without creating a Howaboua sign-in.
 export const CustomRoutesKind = openaiResponsesPlugin.thing("custom-routes", {
+	implements: PluginSettings,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	override: true,
@@ -146,9 +148,7 @@ export const Compaction = obj({
 });
 export type Compaction = Static<typeof Compaction>;
 
-/** Request options persisted separately from `StoredConfig` v2. */
-export const OpenAIOptions = obj({
-	daybreak: bool(),
+const optionFields = {
 	cacheDiagnostics: CacheDiagnostics,
 	verbosity: CodexVerbosity,
 	verbosityScope: VerbosityScope,
@@ -157,13 +157,23 @@ export const OpenAIOptions = obj({
 	proxyResponsesLite: bool(),
 	keepalive: Keepalive,
 	compaction: Compaction,
+};
+/** Options as provider versions 1 and 2 carry them. Released: never edit. */
+const OpenAIOptionsV1 = obj({ daybreak: bool(), ...optionFields });
+
+/**
+ * Request options persisted separately from `StoredConfig` v2. A null `daybreak` follows the account default.
+ * A change of shape needs a new version of the stored options, the provider kind and the status contract.
+ */
+export const OpenAIOptions = obj({
+	daybreak: nullable(bool()),
+	...optionFields,
 });
 
 /** Request options (see `OpenAIOptions`). */
 export type OpenAIOptions = Static<typeof OpenAIOptions>;
 
-/** Howaboua Codex model provider kind (`howaboua.openai-responses.provider`). */
-export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
+const OpenAIResponsesKindV1 = openaiResponsesPlugin.thing("provider", {
 	implements: ModelProvider,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
@@ -172,7 +182,7 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 		nativeSignIn: nullable(NativeSignIn),
 		mode: ResponsesMode,
 		subagentHeaders: bool(),
-		options: OpenAIOptions,
+		options: OpenAIOptionsV1,
 		resets: ResetSettings,
 	},
 	methods: {
@@ -226,8 +236,88 @@ export const OpenAIResponsesKind = openaiResponsesPlugin.thing("provider", {
 	},
 });
 
+/** Version 2 can offer only the latest models. */
+const OpenAIResponsesKindV2 = OpenAIResponsesKindV1.evolve((e) =>
+	e
+		.addState("latestModelsOnly", bool())
+		.addMethod("setLatestModelsOnly", obj({ enabled: bool() }), bool())
+		.changeTick("edit", {
+			gives: [
+				"nativeSignIn",
+				"mode",
+				"subagentHeaders",
+				"options",
+				"setMode",
+				"setDaybreak",
+				"setDiagnostics",
+				"setSubagentHeaders",
+				"setVerbosity",
+				"setVerbosityScope",
+				"setFast",
+				"setCodexFeatures",
+				"setProxyResponsesLite",
+				"setKeepalive",
+				"setCompaction",
+				"latestModelsOnly",
+				"setLatestModelsOnly",
+			],
+		}),
+);
+
+/**
+ * Howaboua Codex model provider kind (`howaboua.openai-responses.provider`). Version 3 lets Daybreak follow the account.
+ */
+export const OpenAIResponsesKind = OpenAIResponsesKindV2.evolve((e) =>
+	e
+		.state("options", OpenAIOptions)
+		.args("setDaybreak", obj({ enabled: nullable(bool()) }))
+		.result("setDaybreak", nullable(bool())),
+);
+
 /** A Howaboua Codex provider thing's id. */
 export type OpenAIResponsesId = IdOf<typeof OpenAIResponsesKind>;
 
 /** A Howaboua Codex provider thing's id schema. */
 export const OpenAIResponsesId = str<OpenAIResponsesId>();
+
+export const FastRules = arr(
+	obj({ provider: OpenAIResponsesId, family: FastFamily, tier: FastTier }),
+);
+export type FastRules = Static<typeof FastRules>;
+/** `all` changes every family at once. A null tier removes the rule, leaving the family on the account default. */
+export const FastChange = obj({
+	provider: OpenAIResponsesId,
+	family: oneOf("astra", "sol", "terra", "luna", "other", "all"),
+	tier: nullable(FastTier),
+});
+export type FastChange = Static<typeof FastChange>;
+
+/** The nearest policy applies as a whole, across the session's conversations. */
+export const FastModeKind = openaiResponsesPlugin.thing("fast-mode", {
+	implements: PluginSettings,
+	version: 1,
+	make: { atLeast: editor, for: "people" },
+	override: true,
+	input: obj({ rules: FastRules }),
+	state: { rules: FastRules },
+	methods: { setFast: method(FastChange, FastRules) },
+	ticks: {
+		read: {
+			label: messages.message("tickRead"),
+			atLeast: viewer,
+			gives: ["rules"],
+		},
+		use: {
+			label: messages.message("tickUse"),
+			for: "agents",
+			atLeast: viewer,
+			gives: ["read"],
+		},
+		edit: {
+			label: messages.message("tickEdit"),
+			for: "people",
+			atLeast: editor,
+			gives: ["read", "setFast"],
+		},
+	},
+});

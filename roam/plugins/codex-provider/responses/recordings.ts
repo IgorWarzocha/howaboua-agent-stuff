@@ -1,22 +1,13 @@
 import { createHash } from "node:crypto";
-import { openaiResponsesPlugin } from "../plugin.ts";
+import { isAstraAudioModel } from "../shared/codex-audio/inline-audio.ts";
 import {
-	isAstraAudioModel,
 	MAX_PROMPT_AUDIO_INPUT_BYTES,
-} from "../shared/codex-audio/inline-audio.ts";
+	type RecordingSource,
+} from "../shared/roam-recordings/recordings.ts";
 import {
 	replaceVoiceMarkers,
 	splitVoiceMarkers,
 } from "../shared/voice-markers.ts";
-
-/** Finds a recording a message names as `[audio:<id>]`. */
-export type RecordingSource = (id: string) => Buffer | undefined;
-
-/** Plugins that keep recordings contribute how to read them. */
-export const Recordings = openaiResponsesPlugin.registry<
-	RecordingSource,
-	readonly RecordingSource[]
->("recordings", { version: 1 });
 
 const MAX_REMEMBERED = 1000;
 const digest = (url: string) => createHash("sha256").update(url).digest("hex");

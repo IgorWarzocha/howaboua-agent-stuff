@@ -23,6 +23,7 @@ export function SentValueRows({
 	onSet,
 	onTyping,
 	pending,
+	suggestedName,
 }: {
 	readonly error: string | undefined;
 	/** The file they are set in, `""` when they are set here. */
@@ -35,11 +36,21 @@ export function SentValueRows({
 	/** Whether something is typed that isn't added yet. */
 	readonly onTyping?: (typing: boolean) => void;
 	readonly pending: boolean;
+	/** Optional pre-populated credential name when prompting for a specific key. */
+	readonly suggestedName?: string;
 }) {
 	const { t } = useMessages(messages);
-	const [name, setName] = useState("");
+	const [name, setName] = useState(suggestedName ?? "");
+	const [lastSuggested, setLastSuggested] = useState(suggestedName ?? "");
 	const [value, setValue] = useState("");
 	const [wrong, setWrong] = useState<string>();
+	if ((suggestedName ?? "") !== lastSuggested) {
+		const nextSuggested = suggestedName ?? "";
+		setLastSuggested(nextSuggested);
+		if (name === "" || name === lastSuggested) {
+			setName(nextSuggested);
+		}
+	}
 	const type = (nextName: string, nextValue: string) => {
 		setName(nextName);
 		setValue(nextValue);

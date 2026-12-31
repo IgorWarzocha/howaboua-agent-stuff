@@ -1,10 +1,15 @@
 import {
+	allow,
 	BACKGROUND_CONTEXT,
 	bool,
 	type Caller,
+	constant,
 	type Context,
+	contribute,
 	defineFacet,
+	deny,
 	EpochMs,
+	forbidden,
 	invalid,
 	method,
 	NO_TIME,
@@ -13,6 +18,10 @@ import {
 	type Source,
 	type Static,
 	str,
+	ThingsList,
+	untilAborted,
+	withAbortSignal,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
 import {
@@ -23,8 +32,10 @@ import {
 	SignInMethod,
 } from "@earendil-works/pi-roam/v1/providers";
 import {
+	callerKey,
 	loadProvider,
 	ServerRuntime,
+	Things,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -46,14 +57,20 @@ import {
 	type StoredCredential,
 } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { type GoogleId, GoogleKind } from "./contract.ts";
+import {
+	type GoogleId,
+	GoogleKind,
+	GoogleStatus,
+	type ProviderStatus,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { googlePlugin } from "./plugin.ts";
 import { googleAiUltraProviderId, googleProviderId } from "./shared/model.ts";
-import { googleAiUltraProvider } from "./shared/ultra.js";
-import { fetchUltraUsage } from "./usage.ts";
+import { serveUltraOAuth, UltraOAuth } from "./ultra-oauth.ts";
+import { fetchUltraUsage, type UltraUsage } from "./usage.ts";
 
 type ServerContext = Parameters<typeof LoginValue.start>[2];
+const USAGE_TIMEOUT_MS = 5000;
 const flow = flowOf(GoogleKind);
 const Login = obj({
 	token: str(),
@@ -93,15 +110,6 @@ async function studioProvider(): Promise<Provider> {
 	const provider = await loadProvider(googleProviderId);
 	if (!provider) throw new Error("Google provider unavailable");
 	return provider;
-}
-
-function ultraProvider() {
-	const clientId = process.env["HOWABOUA_GOOGLE_ULTRA_CLIENT_ID"]?.trim();
-	const clientSecret =
-		process.env["HOWABOUA_GOOGLE_ULTRA_CLIENT_SECRET"]?.trim();
-	return clientId && clientSecret
-		? googleAiUltraProvider({ clientId, clientSecret })
-		: undefined;
 }
 
 function signInAgain() {
@@ -184,48 +192,98 @@ function credentialRow(
 	};
 }
 
-function googleFlow(ultra: Provider | undefined): CredentialFlow {
+function googleFlow(
+	configured: boolean,
+	getUltra: (ctx: Context) => Promise<Provider | undefined>,
+): CredentialFlow {
 	const studio = piAiFlow(
 		flow,
 		{ apiKey: messages.message("apiKeyLabel") },
 		studioProvider,
 	);
-	if (!ultra) return studio;
-	const subscription = piAiFlow(
+	if (!configured) return studio;
+	const oauthMeta = piAiFlow(
 		flow,
 		{ oauth: messages.message("oauthLabel") },
-		async () => ultra,
+		async () => {
+			throw signInAgain();
+		},
 	);
 	return {
 		flow,
-		methods: [...subscription.methods, ...studio.methods],
+		methods: [...oauthMeta.methods, ...studio.methods],
 		failures: "pi-ai",
-		run(interaction, options, ctx) {
-			const selected = options.method === "oauth" ? subscription : studio;
-			return selected.run(interaction, options, ctx);
+		async run(interaction, options, ctx) {
+			if (options.method !== "oauth")
+				return studio.run(interaction, options, ctx);
+			const ultra = await getUltra(ctx);
+			if (!ultra) throw signInAgain();
+			const subscription = piAiFlow(
+				flow,
+				{ oauth: messages.message("oauthLabel") },
+				async () => ultra,
+			);
+			return subscription.run(interaction, options, ctx);
 		},
 	};
 }
 
 export default defineFacet((host, self) => {
-	const ultra = ultraProvider();
-	self.contribute(CredentialFlows, [googleFlow(ultra)]);
+	const resolveUltraProvider = serveUltraOAuth(host);
+
+	contribute(host, googlePlugin.id("credential-flows"), (part) => {
+		const ultra = part.get(UltraOAuth, {});
+		const runtime = part.registry(ServerRuntime);
+		const getUltra = (ctx: Context) =>
+			runtime.value.host.root((root) => resolveUltraProvider(root), ctx);
+		const flows = part.writable<readonly CredentialFlow[]>([
+			googleFlow(false, getUltra),
+		]);
+		part.on(ultra.configured, ({ value }) => {
+			flows.set([googleFlow(value, getUltra)]);
+		});
+		part.onLive(async (ctx) => {
+			flows.set([googleFlow(ultra.configured.value, getUltra)]);
+			await untilAborted(ctx);
+		});
+		part.contribute(CredentialFlows, flows);
+	});
 
 	host.serve(Account, ({ thing }, local) => {
 		const login = LoginValue.at(local, thing);
+		const ultraState = local.get(UltraOAuth, {});
+		const runtime = local.registry(ServerRuntime);
 		const studio = local.writable<Provider | undefined>(undefined);
-		local.open(
-			async () => {
-				studio.set(await studioProvider());
-			},
-			() => {},
-		);
+		const ultra = local.writable<Provider | undefined>(undefined);
+		let liveCtx: Context | undefined;
+		const refreshUltra = async (ctx: Context) => {
+			const next = await runtime.value.host
+				.root((root) => resolveUltraProvider(root), ctx)
+				.catch(() => undefined);
+			if (!ctx.abortSignal?.aborted && liveCtx === ctx) ultra.set(next);
+		};
+		local.on(ultraState.revision, () => {
+			if (liveCtx && !liveCtx.abortSignal?.aborted) void refreshUltra(liveCtx);
+		});
+		local.onLive(async (ctx) => {
+			liveCtx = ctx;
+			const [nextStudio] = await Promise.all([
+				studioProvider().catch(() => undefined),
+				refreshUltra(ctx),
+			]);
+			if (!ctx.abortSignal?.aborted && liveCtx === ctx) studio.set(nextStudio);
+			try {
+				await untilAborted(ctx);
+			} finally {
+				if (liveCtx === ctx) liveCtx = undefined;
+			}
+		});
 		return {
 			method: local.derive([login.value], ([current]) => current.method),
 			rows: modelRows(
 				local,
-				local.derive([login.value, studio], ([current, google]) => {
-					const provider = current.method === "oauth" ? ultra : google;
+				local.derive([login.value, studio, ultra], ([current, google, sub]) => {
+					const provider = current.method === "oauth" ? sub : google;
 					return provider?.getModels().map(modelInfo) ?? [];
 				}),
 			),
@@ -246,12 +304,124 @@ export default defineFacet((host, self) => {
 			definition: async (provider, modelId, ctx) => {
 				const account = await ctx.get(Account, { thing: provider as GoogleId });
 				const pi =
-					account.method.value === "oauth" ? ultra : await studioProvider();
+					account.method.value === "oauth"
+						? await resolveUltraProvider(ctx)
+						: await studioProvider();
 				const model = pi?.getModels().find((model) => model.id === modelId);
 				return model && modelDefinition(model);
 			},
 		},
 	]);
+
+	host.serve(
+		GoogleStatus,
+		(_params, _principal, { session }, object) => {
+			const ultra = object.get(UltraOAuth, {});
+			return {
+				inspect: async ({ includeUsage }, ctx) => {
+					if (
+						ctx.principal?.kind !== "worker" ||
+						ctx.principal.session !== session
+					) {
+						throw forbidden(
+							"Only the session worker can inspect Google provider status",
+						);
+					}
+					const key = callerKey(ctx.principal);
+					const workspace = session as unknown as WorkspaceId;
+					const [things, listed] = await Promise.all([
+						ctx.get(Things, {}),
+						ctx.get(ThingsList, {
+							workspace,
+							kind: GoogleKind.name,
+							from: "",
+						}),
+					]);
+					const watch = await listed.list.watch(ctx);
+					let rows;
+					try {
+						rows = [...watch.value.rows];
+					} finally {
+						await watch.stop();
+					}
+
+					const providers: ProviderStatus[] = [];
+					for (const row of rows) {
+						if (row.hidden || !row.available) continue;
+						const answer = await things.answerOf(
+							{ workspace, thing: row.thing, callerKey: key },
+							ctx,
+						);
+						if (
+							!answer ||
+							answer.kind !== GoogleKind.name ||
+							!answer.ticks.includes("use")
+						) {
+							continue;
+						}
+						const held = await ctx.get(GoogleKind.contract, {
+							workspace,
+							thing: row.thing,
+						});
+						const info = held.info.value;
+						const modelsWatch = await held.models.watch(ctx);
+						let modelCount = 0;
+						try {
+							modelCount = modelsWatch.value.rows.length;
+						} finally {
+							await modelsWatch.stop();
+						}
+						const cache = held.promptCache.value;
+						let usage: UltraUsage | undefined;
+						let usageError: string | undefined;
+						if (
+							includeUsage &&
+							info.method === "oauth" &&
+							info.status === "signedIn" &&
+							held.authorize
+						) {
+							const timeout = AbortSignal.timeout(USAGE_TIMEOUT_MS);
+							const signal = ctx.abortSignal
+								? AbortSignal.any([ctx.abortSignal, timeout])
+								: timeout;
+							const bounded = withAbortSignal(signal, ctx);
+							try {
+								const { auth } = await held.authorize({}, bounded);
+								usage = await fetchUltraUsage(auth, signal);
+							} catch (error) {
+								usageError =
+									error instanceof Error ? error.message : String(error);
+							}
+						}
+						providers.push({
+							thing: row.thing,
+							name: answer.name,
+							method: info.method,
+							status: info.status,
+							promptCache: cache.warm,
+							promptCacheRetention: cache.retention,
+							modelCount,
+							...(usage ? { usage } : {}),
+							...(usageError ? { usageError } : {}),
+						});
+					}
+					return {
+						ultraConfigured: ultra.configured.value,
+						ultraSource: ultra.source.value,
+						providers,
+					};
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(
+					principal.kind === "worker"
+						? allow({ session: principal.session })
+						: deny("Worker only"),
+				),
+		},
+	);
 
 	thingServer(host, GoogleKind, {
 		policy: { restrict: {} },
@@ -267,11 +437,15 @@ export default defineFacet((host, self) => {
 			const login = LoginValue.at(object, thing);
 			const promptCache = CacheValue.at(object, thing);
 			const account = object.get(Account, { thing });
+			const ultraState = object.get(UltraOAuth, {});
 			const runtime = object.registry(ServerRuntime);
 			const secrets = object.get(Secrets, {});
 			const authorize = async (ctx: ServerContext) => {
 				const current = login.value.value;
-				const pi = current.method === "oauth" ? ultra : await studioProvider();
+				const pi =
+					current.method === "oauth"
+						? await resolveUltraProvider(ctx)
+						: await studioProvider();
 				if (!pi || !current.token) throw signInAgain();
 				const row = credentialRow(
 					runtime.value.host,
@@ -289,20 +463,23 @@ export default defineFacet((host, self) => {
 				);
 			};
 			return {
-				info: object.derive([login.value], ([current]): ModelProviderInfo => ({
-					providerType: (current.method === "oauth"
-						? googleAiUltraProviderId
-						: googleProviderId) as ProviderTypeId,
-					providerName: "Howaboua Google",
-					method: current.method,
-					status:
-						current.token &&
-						!current.failedAt &&
-						(current.method !== "oauth" || ultra)
-							? "signedIn"
-							: "signInAgain",
-					catalog: { kind: "listed" },
-				})),
+				info: object.derive(
+					[login.value, ultraState.configured],
+					([current, ultraReady]): ModelProviderInfo => ({
+						providerType: (current.method === "oauth"
+							? googleAiUltraProviderId
+							: googleProviderId) as ProviderTypeId,
+						providerName: "Howaboua Google",
+						method: current.method,
+						status:
+							current.token &&
+							!current.failedAt &&
+							(current.method !== "oauth" || ultraReady)
+								? "signedIn"
+								: "signInAgain",
+						catalog: { kind: "listed" },
+					}),
+				),
 				models: object.list("models", account.rows).value,
 				modelsRefreshedAt: object.derive([], () => ({ kind: "none" as const })),
 				refreshModels: async () => {

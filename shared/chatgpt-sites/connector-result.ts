@@ -71,7 +71,7 @@ export function backendError(status: number, payload: unknown, login?: string) {
 		)
 	) {
 		return new Error(
-			"Published Site exposes no MCP. Publish a version with an MCP server before requesting a connection.",
+			"Published Site: no MCP. Publish version with MCP server before requesting connection.",
 		);
 	}
 	if (status === 404 && serialized.includes("Action not found")) {
@@ -86,11 +86,11 @@ export function backendError(status: number, payload: unknown, login?: string) {
 	)
 		return accessDenied(status, login);
 	const message = terms
-		? "Ask the user to accept the Sites publication terms before retrying."
+		? "Before retrying: ask user to accept Sites publication terms."
 		: recovery.saved_version_id
-			? "Version saved but deployment failed. Resolve the cause, then pass saved_version_id as version_id to deployment.deploy."
+			? "Version saved; deployment failed. Resolve cause, then pass saved_version_id as version_id to deployment.deploy."
 			: recovery.code === "site_not_owner_only"
-				? "Call site.get to check who has access. Do not switch to shared deployment or change access."
+				? "Check access via site.get. Do not switch to shared deployment or change access."
 				: `Sites request failed${status ? ` (HTTP ${status})` : ""}`;
 	return Object.assign(new Error(message), {
 		code: terms ? "terms_required" : recovery.code || "backend_error",

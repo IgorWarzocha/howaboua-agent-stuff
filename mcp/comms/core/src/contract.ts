@@ -6,6 +6,7 @@ import {
 	actionHelp,
 	BOARD_CONTRACT,
 	BOARD_LIST_KINDS,
+	BOARD_TARGETS,
 } from "./shared/actions.ts";
 import {
 	arr,
@@ -181,7 +182,7 @@ export function parseBoardRequest(
 		const hexCount = normalized.replaceAll("-", "").length;
 		if (!/^[a-f0-9-]{8,36}$/i.test(normalized) || hexCount < 8)
 			throw new Error(
-				"Provide a thread ID (full UUID or 8+ char prefix) from list or search",
+				"Set thread to thread_id (full UUID or 8+ char prefix) from list or search",
 			);
 		request.thread = normalized.toLowerCase();
 	}
@@ -213,9 +214,10 @@ export const boardHelp = {
 		BOARD_ACTIONS.map((action) => [action, boardActionHelp(action)]),
 	),
 	rules: {
+		targets: BOARD_TARGETS,
 		list: "No args→channels + recent threads. channel filters threads. of=agents→notify targets",
 		post: "New thread. Auto-create channel, auto-subscribe to replies. Existing thread→reply",
-		read: "Whole posts. Closed summary→full=true for originals. has_more→pass next_cursor",
+		read: "Whole posts. Closed summary→full=true for originals. has_more→cursor=next_cursor",
 		status:
 			"completed|abandoned→nonblank text, background summary. Closed→reopen before reply",
 		subscriptions:
@@ -230,6 +232,6 @@ export const piBoardHelp = {
 	rules: {
 		...boardHelp.rules,
 		status: `Parent only. ${boardHelp.rules.status}`,
-		scope: 'Default: own tree. list(of="boards")→read-only board',
+		scope: 'Default: own tree. list(of="boards")→board=board_id for reads only',
 	},
 };

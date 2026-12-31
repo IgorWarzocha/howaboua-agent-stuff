@@ -1,3 +1,9 @@
+import { preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
+import { DraftPreference } from "./settings/draft-access.tsx";
+import {
+	DictationModePreference,
+	SendOnFinishPreference,
+} from "./settings/preferences.tsx";
 import {
 	defineFacet,
 	Translations,
@@ -13,6 +19,7 @@ import {
 	PageConnection,
 	useAction,
 	useHeld,
+	useMe,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import {
@@ -25,6 +32,9 @@ import { usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useLayoutEffect, useState } from "react";
 import styles from "./ui/controls.module.css";
 import {
+	DictationMode,
+	DraftProvider,
+	SendOnFinish,
 	VoiceCallEntry,
 	VoiceChannel,
 	VoiceRequestEntry,
@@ -48,11 +58,38 @@ import { RecordingMention } from "./recording-mention.ts";
 import { CallWindow } from "./ui/call-window.tsx";
 import { VoiceIcon } from "./ui/icons.tsx";
 import { VoiceControls } from "./ui/controls.tsx";
-import { VoiceRing } from "./ui/ring.ts";
+import { VoiceRing } from "./shared/roam-voice/ring.ts";
+import { DraftDictation } from "./shared/roam-voice/dictation.ts";
+import { DraftControl, NewDraft } from "./ui/draft.tsx";
 
 export default defineFacet((host, self) => {
+	const group = settingsMessages.message("title");
+	preferenceView(self, {
+		group,
+		preference: DictationMode,
+		title: settingsMessages.message("dictationMode"),
+		component: DictationModePreference,
+	});
+	preferenceView(self, {
+		group,
+		preference: SendOnFinish,
+		title: settingsMessages.message("sendOnFinish"),
+		description: settingsMessages.message("sendOnFinishNote"),
+		component: SendOnFinishPreference,
+	});
+	preferenceView(self, {
+		group,
+		preference: DraftProvider,
+		title: settingsMessages.message("draftPreference"),
+		description: settingsMessages.message("draftBilling"),
+		component: DraftPreference,
+	});
 	host.serve(VoiceRing, { compose: (table) => table[0]?.value });
 	self.contribute(VoiceRing, ring);
+	host.serve(DraftDictation, { compose: (table) => table[0]?.value });
+	self.contribute(DraftDictation, {
+		render: (props) => <DraftControl {...props} />,
+	});
 	pageHold(self, CallLifetime);
 	pageHold(self, CallWindow);
 	entryRenderer(self, VoiceCallEntry, function CallNotice({ entry }) {
@@ -111,10 +148,19 @@ export default defineFacet((host, self) => {
 function VoiceComposer({ where, insert, focus }: ComposerButtonProps) {
 	const { session, conversation } = where;
 	const connection = useRegistry(PageConnection);
+	const me = useMe();
 
 	const calling = useCalling();
 	const move = useMove();
-	if (!session || !conversation || connection !== "connected") return null;
+	if (!session && !conversation)
+		return <NewDraft workspace={where.workspace} insert={insert} />;
+	if (
+		!session ||
+		!conversation ||
+		connection !== "connected" ||
+		me?.kind !== "person"
+	)
+		return null;
 	if (move?.session === session)
 		return (
 			<Arrival
@@ -127,7 +173,7 @@ function VoiceComposer({ where, insert, focus }: ComposerButtonProps) {
 	if (calling) return null;
 	return (
 		<VoiceChannelControls
-			key={session + "/" + conversation}
+			key={me.person + "/" + session + "/" + conversation}
 			session={session}
 			conversation={conversation}
 			insert={insert}
@@ -207,6 +253,7 @@ function VoiceChannelControls({
 		<VoiceControls
 			key={call}
 			session={session}
+			conversation={conversation}
 			send={send}
 			settings={settings}
 			insert={insert}

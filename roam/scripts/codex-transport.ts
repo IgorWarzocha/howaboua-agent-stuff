@@ -30,18 +30,21 @@ import {
 	SAFE_SQUARE_DIMENSION,
 } from "../../shared/codex-provider/transport/openai-codex/responses-lite-images.ts";
 import { isResponsesLiteCompatibleBody } from "../../shared/codex-provider/responses-lite.ts";
-import type {
-	ImageProcessor,
-	EntryId,
-} from "@earendil-works/pi-roam/v1/worker";
+import type { ImageProcessor } from "@earendil-works/pi-roam/v1/worker";
 export { prepareRequestAudioInput } from "../../shared/codex-provider/transport/openai-codex/audio-input.ts";
 export { isWebSocketSseFallbackActive };
+export { createCodexRequestId } from "../../shared/codex-provider/transport/openai-codex/headers.ts";
+import {
+	type RunIdentity,
+	subscriptionOptions,
+	websocketMetadata,
+} from "./codex-metadata.ts";
 
 const MAX_TRACKED_RUNS = 256;
 const turns = new Map<
 	string,
 	{
-		first: EntryId;
+		identity: RunIdentity;
 		state: ReturnType<typeof createCodexTurnState>;
 		prewarmed: boolean;
 	}
@@ -69,14 +72,19 @@ registerSessionResourceCleanup((sessionId) => {
 	closeOpenAICodexWebSocketSessions(sessionId);
 });
 
-export function beginCodexRun(sessionId: string, first: EntryId) {
+export function beginCodexRun(
+	sessionId: string,
+	identity: RunIdentity | undefined,
+) {
 	const current = turns.get(sessionId);
 	turns.delete(sessionId);
+	if (!identity) return;
 	turns.set(
 		sessionId,
-		current?.first === first
+		current?.identity.turnId === identity.turnId &&
+			current.identity.contextWindowId === identity.contextWindowId
 			? current
-			: { first, state: createCodexTurnState(), prewarmed: false },
+			: { identity, state: createCodexTurnState(), prewarmed: false },
 	);
 	if (turns.size > MAX_TRACKED_RUNS) {
 		const oldest = turns.keys().next();
@@ -162,7 +170,11 @@ export async function refreshCodexCache(
 	const result = await prewarmPreparedOpenAICodexWebSocket(
 		model,
 		body,
-		{ ...options, ...(request.headers ? { headers: request.headers } : {}) },
+		{
+			...options,
+			websocketMetadata,
+			...(request.headers ? { headers: request.headers } : {}),
+		},
 		request.responsesLite,
 		{ preserveContinuation: true, generate: true },
 	);
@@ -259,6 +271,8 @@ function sentPrefix(sessionId: string | undefined, body: ResponsesBody) {
 		if (++matched === wanted.length)
 			return {
 				...request.body,
+				client_metadata: body.client_metadata,
+				prompt_cache_key: body.prompt_cache_key,
 				input: request.body.input.slice(0, index + 1),
 			};
 	}
@@ -282,20 +296,25 @@ export async function compactCodex(
 		canonicalCompaction: true,
 		onOutputItemDone: (item) => items.push(item),
 	};
-	const message = await createCodexTransportStream(model, context, request, {
-		responsesLite,
-		async prepareRequestBody(...args) {
-			const body = sentPrefix(
-				options.sessionId,
-				await prepareRequestBody(...args),
-			);
-			prompt = body.input;
-			return {
-				...body,
-				input: [...body.input, { type: "compaction_trigger" }],
-			} as ResponsesBody;
+	const message = await createCodexTransportStream(
+		model,
+		context,
+		subscriptionOptions(model, request),
+		{
+			responsesLite,
+			async prepareRequestBody(...args) {
+				const body = sentPrefix(
+					options.sessionId,
+					await prepareRequestBody(...args),
+				);
+				prompt = body.input;
+				return {
+					...body,
+					input: [...body.input, { type: "compaction_trigger" }],
+				} as ResponsesBody;
+			},
 		},
-	}).result();
+	).result();
 	if (message.stopReason !== "stop")
 		throw new Error(message.errorMessage ?? "Codex compaction did not finish");
 	const outputs = items
@@ -336,6 +355,8 @@ export function inputText(item: unknown) {
 
 export type TransportDiagnostics = {
 	websocket?: boolean;
+	socketReused?: boolean;
+	continuation?: string;
 	sse?: boolean;
 	retries?: number;
 	fallback?: boolean;
@@ -349,24 +370,39 @@ export function codexTransport(
 		context: Parameters<Provider["stream"]>[1],
 		options?: OpenAICodexStreamOptions,
 	) => {
-		return createCodexTransportStream(model, context, options, {
-			responsesLite,
-			turnState: options?.sessionId
-				? turns.get(options.sessionId)?.state
-				: undefined,
-			beforeRequestSend: (model, _context, body, options, lite) =>
-				beforeRequestSend(model, body, options, lite),
-			getDiagnostics: () =>
-				diagnostics
-					? (event) => {
-							if (event.type === "request") diagnostics[event.transport] = true;
-							if (event.type === "fallback") diagnostics.fallback = true;
-							if (event.type === "retry")
-								diagnostics.retries = (diagnostics.retries ?? 0) + 1;
-						}
-					: undefined,
-			prepareRequestBody,
-		});
+		const turn =
+			options?.sessionId &&
+			options.cacheRetention !== "none" &&
+			!options.disableContinuation
+				? turns.get(options.sessionId)
+				: undefined;
+		return createCodexTransportStream(
+			model,
+			context,
+			subscriptionOptions(model, options, turn?.identity),
+			{
+				responsesLite,
+				turnState: turn?.state,
+				beforeRequestSend: (model, _context, body, options, lite) =>
+					beforeRequestSend(model, body, options, lite),
+				getDiagnostics: () =>
+					diagnostics
+						? (event) => {
+								if (event.type === "request") {
+									diagnostics[event.transport] = true;
+									if (event.socketReused !== undefined)
+										diagnostics.socketReused = event.socketReused;
+									if (event.continuation)
+										diagnostics.continuation = event.continuation;
+								}
+								if (event.type === "fallback") diagnostics.fallback = true;
+								if (event.type === "retry")
+									diagnostics.retries = (diagnostics.retries ?? 0) + 1;
+							}
+						: undefined,
+				prepareRequestBody,
+			},
+		);
 	};
 	const streamSimple: typeof stream = (model, context, options) =>
 		stream(

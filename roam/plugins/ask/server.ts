@@ -36,14 +36,19 @@ export default defineFacet((host, facet) => {
 	thingServer(host, AskSettingsKind, {
 		values: [SettingsValue],
 		making: async (made, ctx) => {
+			const inherited = await inheritedSettings(
+				AskSettingsKind,
+				made,
+				{ enabled: true, grill: true, fold: true },
+				ctx,
+			);
 			await SettingsValue.start(
 				made.thing,
-				await inheritedSettings(
-					AskSettingsKind,
-					made,
-					{ enabled: true, grill: true, fold: true },
-					ctx,
-				),
+				{
+					enabled: made.input.enabled ?? inherited.enabled,
+					grill: made.input.grill ?? inherited.grill,
+					fold: made.input.fold ?? inherited.fold,
+				},
 				ctx,
 			);
 		},

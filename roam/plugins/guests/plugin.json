@@ -5,5 +5,11 @@
 	"title": "Guests",
 	"description": "Give ChatGPT Dot, Grok Bots and other outside agents a seat in your Pi Roam chats.",
 	"icon": "group",
-	"requires": ["pi.harness", "pi.mentions", "pi.sessions", "pi.transcript"]
+	"requires": [
+		"pi.harness",
+		"pi.markdown-documents",
+		"pi.mentions",
+		"pi.sessions",
+		"pi.transcript"
+	]
 }

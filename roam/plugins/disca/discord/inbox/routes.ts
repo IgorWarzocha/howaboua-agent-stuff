@@ -152,6 +152,20 @@ export function buildDiscordRoutes(
 	for (const turn of turns) {
 		for (const item of turn.context) addMessage(item.messageId);
 	}
+	// An edge alone can refer to a known label, never create a send route.
+	for (const turn of turns) {
+		for (const { reply } of [turn, ...turn.context]) {
+			if (
+				!reply ||
+				!("parentId" in reply) ||
+				messageHandlesById.has(reply.parentId)
+			)
+				continue;
+			const existing = store.findMessage(reply.parentId);
+			if (existing && existing.channelId === turn.channelId)
+				messageHandlesById.set(reply.parentId, existing.handle);
+		}
+	}
 	return { channel, messages, messageHandlesById };
 }
 

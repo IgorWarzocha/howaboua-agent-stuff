@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-skills",
   "version": "0.0.33",
-  "description": "all Howaboua Pi skills",
+  "description": "General-purpose Pi skills from Howaboua",
   "type": "module",
   "keywords": [
     "pi-package",

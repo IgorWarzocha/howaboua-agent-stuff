@@ -1,0 +1,141 @@
+.readerLauncher {
+	align-self: flex-start;
+}
+.launcher {
+	order: -1;
+	align-self: center;
+	color: var(--semantic-color-icon-secondary);
+}
+.floating {
+	position: fixed;
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	width: 20rem;
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-surface);
+	font: var(--semantic-typography-ui-secondary);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 14px;
+	box-shadow: 0 6px 24px rgb(0 0 0 / 20%);
+	overflow-wrap: anywhere;
+}
+.floating header,
+.row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	justify-content: space-between;
+}
+.floating header {
+	padding: 8px 8px 8px 14px;
+	user-select: none;
+	cursor: grab;
+	touch-action: none;
+}
+.floating header:active {
+	cursor: grabbing;
+}
+.floating header strong {
+	flex: 1;
+	font-size: 1rem;
+	line-height: 1.3;
+	max-height: 25dvh;
+	overflow: auto;
+}
+.grip {
+	flex: none;
+	width: 8px;
+	height: 18px;
+	background: radial-gradient(
+			circle,
+			var(--semantic-color-icon-secondary) 1px,
+			transparent 1.5px
+		)
+		0 0 / 4px 6px;
+}
+.floating[data-folded="true"] {
+	width: auto;
+}
+.floating[data-folded="true"] header button {
+	background: none;
+	border: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	padding: 4px;
+}
+.content {
+	padding: 2px 14px 12px;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.form,
+.form label,
+.options,
+.results {
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+}
+.form label.duration {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+}
+.form input {
+	min-width: 0;
+	width: 100%;
+}
+.form .duration input {
+	width: 4rem;
+}
+.row {
+	flex-wrap: wrap;
+}
+.results .row {
+	color: var(--semantic-color-text-secondary);
+}
+.options button {
+	display: flex;
+	align-items: center;
+	text-align: start;
+	gap: 8px;
+	padding: 9px 12px;
+	min-height: 40px;
+	position: relative;
+	isolation: isolate;
+	font: inherit;
+	font-size: 0.9375rem;
+	color: inherit;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 9px;
+	background: transparent;
+}
+.options button:enabled {
+	cursor: pointer;
+}
+.options button:enabled:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+.options button[aria-pressed="true"] {
+	border-color: var(--semantic-color-border-information);
+}
+.options svg {
+	flex: none;
+	width: 16px;
+}
+.options b {
+	margin-inline-start: auto;
+	font-variant-numeric: tabular-nums;
+}
+.bar {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 0;
+	border-radius: 8px;
+	z-index: -1;
+	background: var(--semantic-color-background-fill-secondary-information);
+}

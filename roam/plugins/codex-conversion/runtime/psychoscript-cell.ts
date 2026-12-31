@@ -13,6 +13,7 @@ import type { ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import { Host, Runtime } from "psychoscript";
 import type { ShellSessions } from "../shell/sessions.ts";
 import type { CellOutput } from "./cell-output.ts";
+import { watchHumanSteer } from "./human-steer.ts";
 import {
 	cellRuntimeOptions,
 	outputGlobals,
@@ -62,10 +63,18 @@ export function cellResult(
 		options.maxTokens ?? cell.maxTokens,
 		[notice, error ?? ""].filter(Boolean),
 	);
+	// Only plain, short output that fits intact under Durable's backstop.
+	const printed =
+		output.length === 1 &&
+		output[0]?.type === "text" &&
+		output[0].text === text &&
+		text.length <= 4096
+			? text
+			: "";
 	return {
 		output,
 		details: {
-			...cell.tools.activity.take(cell.id, !finished, notebook),
+			...cell.tools.activity.take(cell.id, !finished, notebook, printed),
 			...(notice ? { notice } : {}),
 			...(codexAudio ? { codexAudio } : {}),
 		},
@@ -93,8 +102,10 @@ export async function waitForShell(
 ) {
 	const unknown = new Error("Unknown cell_id: " + id);
 	if (!shells || !/^\d+$/.test(id)) throw unknown;
-	const result = await shells
-		.invoke(
+	const steer = watchHumanSteer(api, context);
+	let result;
+	try {
+		result = await shells.invoke(
 			"write_stdin",
 			{
 				session_id: Number(id),
@@ -103,11 +114,14 @@ export async function waitForShell(
 			},
 			api,
 			context.abortSignal ?? new AbortController().signal,
-		)
-		.catch((error: unknown) => {
-			context.abortSignal?.throwIfAborted();
-			throw new Error(unknown.message, { cause: error });
-		});
+			steer.received,
+		);
+	} catch (error) {
+		context.abortSignal?.throwIfAborted();
+		throw new Error(unknown.message, { cause: error });
+	} finally {
+		await steer.stop();
+	}
 	const running = typeof result === "object" && "session_id" in result;
 	const notice = running ? formatRunningShellGuidance([Number(id)]) : "";
 	const text = formatCellTextValue(
@@ -140,13 +154,15 @@ export const waitForCell = async (
 	try {
 		if (context.abortSignal?.aborted) cancel();
 		context.abortSignal?.throwIfAborted();
-		finished = await Promise.race([
+		const outcome = await Promise.race([
 			cell.done.then(() => true),
+			cell.tools.humanSteer,
 			delay(yieldMs, false, { signal: timeout.context.abortSignal }),
 		]);
+		finished = outcome === true;
 		// Check before detaching: new calls pause until the next wait.
 		if (
-			!finished &&
+			outcome === false &&
 			cell.evaluating &&
 			!cell.tools.hasPendingCalls &&
 			!cell.controller.signal.aborted

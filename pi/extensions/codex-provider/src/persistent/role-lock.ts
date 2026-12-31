@@ -59,7 +59,7 @@ export function registerPersistentRoleLock(
 		reason(role: RoleDescriptor, ctx: ExtensionContext): string | undefined {
 			if (!isPersistent(ctx) || !ownsTransport(ctx)) return undefined;
 			if (roleKeepsPersistent(role, ctx)) return undefined;
-			return `Persistent mode requires GPT-6.3 Astra on this session. Role "${role.id}" targets ${role.provider}/${role.model}; omit role in new_context() to keep Persistent active here, and delegate other roles to subagents.`;
+			return `Persistent mode requires GPT-6.3 Astra on this session. Role "${role.id}" targets ${role.provider}/${role.model}; omit role in new_context() to keep Persistent active here. If subagents are available, delegate that work instead.`;
 		},
 		guidance(
 			blockedRoles: readonly RoleDescriptor[],
@@ -73,7 +73,7 @@ export function registerPersistentRoleLock(
 				return undefined;
 			}
 			const names = blockedRoles.map((role) => role.id).join(", ");
-			return `Persistent mode keeps this session on GPT-6.3 Astra. Omit role in new_context() for rollovers; delegate ${names} work to subagents instead of switching roles in place.`;
+			return `Persistent mode keeps this session on GPT-6.3 Astra. Omit role in new_context() for rollovers. Roles blocked here: ${names}. If subagents are available, delegate that work instead.`;
 		},
 	};
 

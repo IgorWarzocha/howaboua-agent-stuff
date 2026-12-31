@@ -1,8 +1,14 @@
-import { daybreakModels } from "../../shared/daybreak-models.ts";
+import { daybreakModels } from "./daybreak-models.ts";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import type { Model } from "@earendil-works/pi-ai";
 import { DEFAULT_CODEX_BASE_URL } from "../../shared/transport/openai-codex/constants.ts";
 import { CODEX_RESERVE_MODEL } from "../../codex-usage/reserve-policy.ts";
+
+/** Resolvable for sessions that already use them, never offered. Codex hides these too. */
+export const HIDDEN_CODEX_MODELS: ReadonlySet<string> = new Set([
+	CODEX_RESERVE_MODEL,
+	...daybreakModels.map(({ id }) => id),
+]);
 
 const GPT_56_PRODUCTION_CONTEXT_WINDOW = 272_000;
 

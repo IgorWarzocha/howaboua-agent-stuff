@@ -9,13 +9,16 @@ import {
 	oneOf,
 	opt,
 	participant,
+	SessionId,
 	type Static,
 	str,
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { McpServerId } from "./contract.ts";
+import { McpFilesId } from "./files-kind.ts";
 import { mcpPlugin } from "./plugin.ts";
+import { ValueName } from "./sent-values.ts";
 import {
 	type InputRequest,
 	inputResponse,
@@ -113,4 +116,41 @@ export const SignInRequest = mcpPlugin.request("sign-in", {
 	title: "Sign in to an MCP server",
 	describe: () => "Sign in to an MCP server",
 	waiting: "Waiting for a person to sign in",
+});
+
+/** Asks a person to sign in to an HTTP server declared in mcp.json. */
+export const FileSignInRequest = mcpPlugin.request("file-sign-in", {
+	version: 1,
+	input: obj({
+		files: McpFilesId,
+		workspace: WorkspaceId,
+		session: SessionId,
+		link: str(),
+		key: str(),
+		name: str(),
+	}),
+	answer: obj({}),
+	raisedBy: "agents",
+	workerRaise: true,
+	answeredBy: { atLeast: editor },
+	title: "Sign in to an mcp.json server",
+	describe: ({ name }) => `Sign in to ${name}`,
+	waiting: "Waiting for a person to sign in",
+});
+
+/** Asks a person to store API keys, headers, or environment variables in the server's Vault. */
+export const ValuesRequest = mcpPlugin.request("values", {
+	version: 1,
+	input: obj({
+		server: McpServerId,
+		workspace: WorkspaceId,
+		names: arr(ValueName, { max: 20 }),
+	}),
+	answer: obj({}),
+	raisedBy: "agents",
+	workerRaise: true,
+	answeredBy: { atLeast: editor },
+	title: "Provide MCP server credentials",
+	describe: () => "Provide MCP server credentials",
+	waiting: "Waiting for a person to save credentials",
 });

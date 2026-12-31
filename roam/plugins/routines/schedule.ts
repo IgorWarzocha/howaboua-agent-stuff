@@ -1,7 +1,7 @@
 // When a routine runs, as people and agents write it. Times of day are in the routine's own time zone.
 
 export const EXAMPLES =
-	"every 30m | every 2h | every 1d | daily 09:00 | weekdays 09:00 | mon,thu 17:30 | in 10m | at 2027-01-05T09:00";
+	"every 30m | every 2h | every 1d | daily 09:00 | weekdays 09:00 | mon,thu 17:30 | in 10m | at 2027-01-05T09:00 | on github:owner/repo#42";
 
 const MINUTE = 60_000;
 const SHORTEST = 5 * MINUTE;
@@ -16,7 +16,25 @@ export type Schedule =
 			readonly days: readonly number[];
 			readonly time: string;
 	  }
-	| { readonly kind: "once"; readonly at: number };
+	| { readonly kind: "once"; readonly at: number }
+	| { readonly kind: "event"; readonly pattern: string };
+
+/** Whether a saved schedule string is an event trigger (`on <pattern>`). */
+export function isEventSchedule(text: string): boolean {
+	return /^on\s+\S+$/i.test(text.trim());
+}
+
+/** Exact or trailing-`*` prefix match against an `on <pattern>` schedule. */
+export function matchesEventPattern(schedule: string, topic: string): boolean {
+	const match = /^on\s+(\S+)$/i.exec(schedule.trim());
+	if (!match?.[1]) return false;
+	const pattern = match[1].toLowerCase();
+	const target = topic.trim().toLowerCase();
+	if (pattern.endsWith("*")) {
+		return target.startsWith(pattern.slice(0, -1));
+	}
+	return target === pattern;
+}
 
 /** "in 10m" as the moment it means, so it stays the same however often it is read. */
 export function settle(text: string, zone: string, now: number) {
@@ -45,6 +63,21 @@ const unknown = (text: string) =>
 
 function parse(text: string, zone: string): Schedule {
 	const written = text.trim().toLowerCase();
+	const event = /^on\s+(\S+)$/.exec(written);
+	if (event?.[1]) {
+		const pattern = event[1];
+		const star = pattern.indexOf("*");
+		if (
+			pattern.length > 120 ||
+			(star !== -1 && star !== pattern.length - 1) ||
+			!pattern.includes(":")
+		) {
+			throw new Error(
+				'Event schedule must look like "on github:owner/repo#42" or "on github:owner/repo*"',
+			);
+		}
+		return { kind: "event", pattern };
+	}
 	const every = /^every (?:(\d+) ?)?(m|h|d|minutes?|hours?|days?)$/.exec(
 		written,
 	);
@@ -90,6 +123,8 @@ export function nextRun(
 	anchor: number,
 ): number | undefined {
 	switch (schedule.kind) {
+		case "event":
+			return undefined;
 		case "once":
 			return schedule.at > after ? schedule.at : undefined;
 		case "every": {

@@ -17,7 +17,12 @@ import {
 	type ScriptRun,
 } from "./script.ts";
 
-type Input = { tool: CellTool; script: string; memory: string };
+type Input = {
+	tool: CellTool;
+	script: string;
+	memory: string;
+	event?: string;
+};
 type Checkpoint =
 	| { phase: "call" }
 	| { phase: "ran"; tool: TaskId<ToolTaskResult> };
@@ -31,6 +36,9 @@ const NO_USAGE = {
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
+// PCC throws this before starting a cell. Script output, even identical text, is not a refusal.
+const PCC_SCOPE_ERROR = /^You can’t run code on this model(?:\.| \()/;
+
 export const RunScript = defineTask<Input, Checkpoint, ScriptRun>({
 	name: routinesPlugin.id("run-script"),
 	version: 1,
@@ -38,7 +46,12 @@ export const RunScript = defineTask<Input, Checkpoint, ScriptRun>({
 	phases: {
 		async call({ input }, runtime, context) {
 			const callId = `routine-${runtime.taskId}`;
-			const code = cellSource(input.tool, input.script, input.memory);
+			const code = cellSource(
+				input.tool,
+				input.script,
+				input.memory,
+				input.event,
+			);
 			await runtime.commit(async (tx) => {
 				const { id }: { id: EntryId } = await tx.appendEntry(
 					AssistantEntry,
@@ -92,8 +105,24 @@ export const RunScript = defineTask<Input, Checkpoint, ScriptRun>({
 						)
 					: undefined;
 			const message = entry?.model?.[0];
-			const run =
-				message?.role === "toolResult"
+			const refused =
+				message?.role === "toolResult" &&
+				message.toolName === "exec" &&
+				message.isError &&
+				message.details === undefined &&
+				entry?.data.diagnostics.find(
+					({ code, message }) =>
+						code === "tool_error" && PCC_SCOPE_ERROR.test(message),
+				);
+			const run: ScriptRun = refused
+				? {
+						ending: {
+							kind: "failed",
+							error: refused.message,
+							outOfScope: true,
+						},
+					}
+				: message?.role === "toolResult"
 					? readRun(
 							message.content
 								.flatMap((part) => (part.type === "text" ? [part.text] : []))

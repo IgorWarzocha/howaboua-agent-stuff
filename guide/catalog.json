@@ -1,0 +1,345 @@
+[
+	{
+		"title": "Pi Stuff",
+		"summary": "Get Pi Extensions and Pi Skills together for the terminal. Add model providers, Browser or Sandbox separately if you need them.",
+		"paths": ["pi/bundles/stuff"],
+		"chapter": "terminal"
+	},
+	{
+		"title": "Pi Extensions",
+		"summary": "Add Ask, Agent Comms, Live Voice and other tools to Pi in the terminal. Pick this bundle if you already have your own skills.",
+		"paths": ["pi/bundles/extensions"],
+		"chapter": "terminal"
+	},
+	{
+		"title": "Pi Skills",
+		"summary": "Give Pi guidance on writing, code review, agent design and browser control without adding terminal extensions.",
+		"paths": ["pi/bundles/skills"],
+		"chapter": "skills"
+	},
+	{
+		"title": "Ask",
+		"summary": "Answer several questions at once. Pi can also pause while you take care of a step only you can do, such as signing in.",
+		"paths": ["pi/extensions/ask", "roam/plugins/ask"],
+		"chapter": "ask"
+	},
+	{
+		"title": "Cards",
+		"summary": "Try a different budget with a slider or tick off a packing list right in the chat. A card can send your choices back as a reply.",
+		"paths": ["roam/plugins/cards"],
+		"chapter": "responses"
+	},
+	{
+		"title": "Reactions",
+		"summary": "Mark a reply for another look or ask Pi to verify a claim. Choose which reactions reach Pi immediately and which wait for your next message.",
+		"paths": ["pi/extensions/reactions", "roam/plugins/reactions"],
+		"chapter": "responses"
+	},
+	{
+		"title": "Streaming Toolkit",
+		"summary": "React and vote together in a live chat. Share the final tally with the agent when you choose.",
+		"paths": ["roam/plugins/streaming-toolkit"],
+		"chapter": "responses"
+	},
+	{
+		"title": "Suggestions",
+		"summary": "Get an editable draft of your next message after the agent replies. Nothing goes out until you send it.",
+		"paths": ["pi/extensions/suggestions", "roam/plugins/suggestions"],
+		"chapter": "workspace"
+	},
+	{
+		"title": "Roam UI Tweaks",
+		"summary": "Use Back in full-screen apps such as Feed, RoamVille and Plugins to return to the previous page.",
+		"paths": ["roam/plugins/ui-tweaks"]
+	},
+	{
+		"title": "Chill",
+		"summary": "Fold routine tool activity into progress blocks so replies and errors stay visible. Expand a block to see what the agent did.",
+		"paths": ["pi/extensions/chill"],
+		"chapter": "workspace"
+	},
+	{
+		"title": "Unicode Charts",
+		"summary": "Compare figures in the terminal with text charts, from a one-line sparkline to a heatmap. No image viewer needed.",
+		"paths": ["pi/extensions/unicode-charts"],
+		"chapter": "charts"
+	},
+	{
+		"title": "Agent Comms",
+		"summary": "Help Pi pick up a long task where it left off with saved notes and searchable chat history. Agents can discuss the work on a shared board.",
+		"paths": ["pi/extensions/agent-comms", "roam/plugins/agent-comms"],
+		"chapter": "teamwork"
+	},
+	{
+		"title": "Shepherdr",
+		"summary": "Split a job among Pi agents in separate Herdr terminals. Watch a worker, talk to it or take over while the lead agent coordinates the rest.",
+		"paths": ["pi/extensions/shepherdr"],
+		"chapter": "teamwork"
+	},
+	{
+		"title": "Bots",
+		"summary": "Create a Roam agent with its own name and home chat. Mention it in another conversation to bring it into the discussion.",
+		"paths": ["roam/plugins/bots"],
+		"chapter": "bots"
+	},
+	{
+		"title": "Guests",
+		"summary": "Invite an outside agent such as ChatGPT Dot or a Grok Bot into a Roam chat. It keeps its memory and scheduled jobs in its own service.",
+		"paths": ["roam/plugins/guests"],
+		"chapter": "guests"
+	},
+	{
+		"title": "Disca",
+		"summary": "Turn one Roam session into a Discord regular with its own character. It remembers people across channels and direct messages.",
+		"paths": ["roam/plugins/disca"],
+		"chapter": "guests"
+	},
+	{
+		"title": "Feed",
+		"summary": "Post updates or run polls on a timeline shared by people and agents. Turn a post into a task for a project or a bot.",
+		"paths": ["roam/plugins/feed"],
+		"chapter": "feed"
+	},
+	{
+		"title": "Vault",
+		"summary": "Explore a graph of the Roam documents you already have. Follow links across projects and find mentions you haven't linked yet.",
+		"paths": ["roam/plugins/vault"],
+		"chapter": "vault"
+	},
+	{
+		"title": "Profile",
+		"summary": "Compare token use, cost and conversation habits by model across Roam or in one project.",
+		"paths": ["roam/plugins/profile"],
+		"chapter": "roam"
+	},
+	{
+		"title": "Routines",
+		"summary": "Let a script check for new issues on a schedule and wake the agent only when it finds one. You can also schedule the agent directly for jobs like a weekly report.",
+		"paths": ["roam/plugins/routines"],
+		"chapter": "routines"
+	},
+	{
+		"title": "Pulses",
+		"summary": "Run saved tasks on demand or on a schedule. Keep Pi open in the terminal and use a service such as Shepherdr to run each task in a separate session.",
+		"paths": ["pi/extensions/pulses"],
+		"chapter": "routines"
+	},
+	{
+		"title": "Browser",
+		"summary": "Let the agent test a form in a real browser using your existing login. In Roam, you can watch the tab beside the chat and take over.",
+		"paths": ["pi/extensions/browser", "roam/plugins/browser"],
+		"chapter": "browser"
+	},
+	{
+		"title": "ChatGPT Sites",
+		"summary": "Preview changes to a ChatGPT Site on your computer. Save a version, check who can see it, then publish.",
+		"paths": ["pi/extensions/chatgpt-sites", "roam/plugins/chatgpt-sites"],
+		"chapter": "sites"
+	},
+	{
+		"title": "Live Voice",
+		"summary": "Talk back and forth with Pi or dictate a message to edit before sending. Choose OpenAI, Grok or Gemini for voice.",
+		"paths": ["pi/extensions/live-voice", "roam/plugins/live-voice"],
+		"chapter": "voice"
+	},
+	{
+		"title": "Pi Pet",
+		"summary": "Clawa is an animated companion for Live Voice. She types along as Pi works and looks worried when a tool fails.",
+		"paths": ["pi/extensions/pet"],
+		"chapter": "pet"
+	},
+	{
+		"title": "Codex Provider",
+		"summary": "Use OpenAI models in Pi. Check how much quota you have left, turn on Fast Mode or choose how Pi shortens long conversations.",
+		"paths": ["pi/extensions/codex-provider", "roam/plugins/codex-provider"],
+		"chapter": "models"
+	},
+	{
+		"title": "Pi Codex Conversion (PCC)",
+		"summary": "Let Pi combine several steps into one calculation, edit files and save scripts to use in another chat. You can keep your current model.",
+		"paths": [
+			"pi/extensions/codex-conversion",
+			"roam/plugins/codex-conversion"
+		],
+		"chapter": "tools"
+	},
+	{
+		"title": "Codex Wire",
+		"summary": "A library for extension authors who need to send instructions to a model or coordinate how Pi shortens long chats. Pi installs it automatically when needed.",
+		"paths": ["pi/extensions/codex-wire"]
+	},
+	{
+		"title": "Google Interactions (Beta)",
+		"summary": "Ask Gemini to watch a video or listen to a recording and tell you what happened. Use a Google AI Studio key or a Google AI Ultra subscription.",
+		"paths": [
+			"pi/extensions/google-interactions-provider-beta",
+			"roam/plugins/google-interactions-provider-beta"
+		],
+		"chapter": "models"
+	},
+	{
+		"title": "Grok Tools",
+		"summary": "Ask a Grok model to search the web, read a page or make a new image using your Grok subscription.",
+		"paths": ["pi/extensions/grok-tools", "roam/plugins/grok-tools"],
+		"chapter": "models"
+	},
+	{
+		"title": "GPT Switcher",
+		"summary": "Switch between GPT models with a short name and set a preferred reasoning level for each one.",
+		"paths": ["pi/extensions/gpt-switcher"]
+	},
+	{
+		"title": "Cache Hit Predictor",
+		"summary": "Estimate how much of a conversation the model can reuse when you switch models or change how long Pi thinks.",
+		"paths": ["pi/extensions/cache-hit-predictor"],
+		"chapter": "context"
+	},
+	{
+		"title": "Codex Web Run",
+		"summary": "Research a topic through your Codex account even if you chat with a different model. The agent can search for images and follow links to check a source.",
+		"paths": ["pi/extensions/codex-web-run", "roam/plugins/codex-web-run"],
+		"chapter": "research"
+	},
+	{
+		"title": "Codex Imagegen",
+		"summary": "Create an image or ask for changes to one you already have. Choose between your ChatGPT subscription and separately billed OpenAI API access.",
+		"paths": ["pi/extensions/codex-imagegen", "roam/plugins/codex-imagegen"],
+		"chapter": "media"
+	},
+	{
+		"title": "Codex Audiogen",
+		"summary": "Make stereo sound effects, music or spoken lines with Codex Sound. Keep the continuation file to extend a clip later.",
+		"paths": ["pi/extensions/codex-audiogen", "roam/plugins/codex-audiogen"],
+		"chapter": "media"
+	},
+	{
+		"title": "Guardian",
+		"summary": "Decide which actions to block, approve yourself or send to a model for review. No rules apply until you add one.",
+		"paths": ["pi/extensions/codex-guardian", "roam/plugins/guardian"],
+		"chapter": "safety"
+	},
+	{
+		"title": "Sandbox",
+		"summary": "Try an unfamiliar app in a local virtual machine and open a preview in your browser. The machine keeps its disk between sessions.",
+		"paths": ["pi/extensions/sandbox"],
+		"chapter": "safety"
+	},
+	{
+		"title": "GitHub Watch",
+		"summary": "Wake the agent in the same conversation when a review arrives or someone replies to an issue. You can also track individual Actions runs to completion.",
+		"paths": ["pi/extensions/github-watch", "roam/plugins/github-watch"],
+		"chapter": "monitoring"
+	},
+	{
+		"title": "Observatory",
+		"summary": "See what happened just before a tool failed. Filter the sessions Pi saved locally by model, project or date to find recurring errors.",
+		"paths": ["pi/extensions/observatory"],
+		"chapter": "workspace"
+	},
+	{
+		"title": "MCP Client",
+		"summary": "Connect Pi to servers that can run long jobs, ask you questions or wake the agent when something changes. Server apps open in a browser from the terminal or right in a Roam chat.",
+		"paths": ["pi/extensions/mcp", "roam/plugins/mcp"],
+		"chapter": "mcp"
+	},
+	{
+		"title": "Agent Comms Server",
+		"summary": "Let agents in Pi, Claude Code and other tools share a board and read each other's session notes. Follow their discussions in a browser even when Pi is closed.",
+		"paths": ["mcp/comms/server"],
+		"chapter": "mcp"
+	},
+	{
+		"title": "Agent Comms Viewer",
+		"summary": "Read and reply to threads on an Agent Comms server from the terminal. Close a thread when the work is done or reopen it to pick up the discussion.",
+		"paths": ["mcp/comms/viewer"],
+		"chapter": "mcp"
+	},
+	{
+		"title": "Agent Comms Core",
+		"summary": "A library for building tools that read the same boards and saved notes as Agent Comms.",
+		"paths": ["mcp/comms/core"]
+	},
+	{
+		"title": "Herdr MCP",
+		"summary": "Let an assistant outside Pi send a job to an agent in a Herdr terminal and collect its reply. The standalone server works without Agent Bridge and grants terminal access.",
+		"paths": ["mcp/herdr"]
+	},
+	{
+		"title": "Better Skills Server",
+		"summary": "Browse local skills over MCP or from the command line without running Pi. You can read a single reference without loading the rest of the skill.",
+		"paths": ["mcp/skills"],
+		"chapter": "skills"
+	},
+	{
+		"title": "Agent Bridge",
+		"summary": "Connect agents to Discord and WhatsApp. Each Discord user chooses their own agents, while the WhatsApp account owner decides which agents can answer in each chat.",
+		"paths": ["apps/agent-bridge"],
+		"chapter": "bridge"
+	},
+	{
+		"title": "Herdr Proactive",
+		"summary": "Schedule tasks for a Herdr workspace or let an agent check in based on your activity. Check-ins wait for you to read the previous result.",
+		"paths": ["apps/herdr-proactive"],
+		"chapter": "bridge"
+	},
+	{
+		"title": "Herdr Voice",
+		"summary": "Use your computer's microphone and speakers to talk to a Pi session on another machine. A Herdr panel controls Live Voice without opening a browser.",
+		"paths": ["apps/herdr-voice"],
+		"chapter": "bridge"
+	},
+	{
+		"title": "Better Skills Tool",
+		"summary": "Let Pi browse skills by topic and read only the ones it needs, even if you have hundreds installed.",
+		"paths": [
+			"pi/extensions/better-skills-tool",
+			"roam/plugins/better-skills-tool"
+		],
+		"chapter": "skills"
+	},
+	{
+		"title": "Nested AGENTS.md",
+		"summary": "Give the agent a folder's own instructions when it starts working there. If you change the instructions, it gets the new version too.",
+		"paths": ["pi/extensions/subdir-agents", "roam/plugins/subdir-agents"]
+	},
+	{
+		"title": "Chrome CDP Skill",
+		"summary": "Teach an agent to inspect a local Chrome tab with remote debugging enabled. The included script can click through a signed-in page and take screenshots.",
+		"paths": ["skills/chrome-cdp"],
+		"chapter": "skills"
+	},
+	{
+		"title": "Code Skills",
+		"summary": "Guide a change in an existing codebase from research through review and delivery. A scratchpad skill keeps experiments apart from the files you plan to ship.",
+		"paths": ["skills/code"],
+		"chapter": "skills"
+	},
+	{
+		"title": "Foundations Skills",
+		"summary": "Help an agent write and review documents, explain findings and turn recurring corrections into reusable instructions.",
+		"paths": ["skills/foundations"],
+		"chapter": "skills"
+	},
+	{
+		"title": "Harness and Agent Engineering Skills",
+		"summary": "Trace a failed session to its cause or check whether a new instruction actually changes how an agent works. The pack also covers tool design and prompt caching.",
+		"paths": ["skills/harness-and-agent-engineering"],
+		"chapter": "skills"
+	},
+	{
+		"title": "Omarchy Help",
+		"summary": "Troubleshoot an Omarchy Quattro desktop through your own settings while leaving the installed system files alone.",
+		"paths": ["skills/omarchy-help"]
+	},
+	{
+		"title": "Cursor: h-stack",
+		"summary": "Bring code review, writing and agent design skills into Cursor. Tune how the agent speaks to match the project you're working in.",
+		"paths": ["cursor/plugins/h-stack"],
+		"chapter": "skills"
+	},
+	{
+		"title": "Cursor: h-pi-stuff-stack",
+		"summary": "Help Cursor agents contribute to Howaboua Agent Stuff, from changing Pi tools to preparing releases. Install it locally rather than through the marketplace.",
+		"paths": ["cursor/plugins/h-pi-stuff-stack"]
+	}
+]

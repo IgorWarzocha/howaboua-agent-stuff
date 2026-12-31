@@ -10,10 +10,7 @@ export const VM_RESULT_MAX = 32 * 1024 * 1024;
 export const VM_AUDIO_RESULT_MAX = process.versions["bun"]
 	? VM_RESULT_MAX
 	: 64 * 1024 * 1024;
-export {
-	VM_STORE_VALUE_MAX,
-	VM_STORE_TOTAL_MAX,
-} from "../../shared/json-store.ts";
+export { STORE_FULL, VM_STORE_TOTAL_MAX } from "../../shared/json-store.ts";
 
 export function vmHeapMiB(requested: number): number {
 	if (!Number.isSafeInteger(requested) || requested < VM_HEAP_MIN_MIB)

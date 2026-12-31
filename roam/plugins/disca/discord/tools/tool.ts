@@ -1,42 +1,64 @@
+import { chord, type ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import { defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { unknown } from "@earendil-works/pi-roam/v1";
-import { requestIdForCurrentTool } from "../../turns/origin.ts";
+import { readKnownAudioThing } from "../../shared/roam-media/audio.ts";
+import { readKnownImageThing } from "../../shared/roam-media/images.ts";
+import { currentToolOrigin } from "../../turns/origin.ts";
 import {
-	discordToolSchema,
+	DISCORD_SEND_USAGE,
+	discordSendParameters,
+	parseDiscordToolInput,
 	type DiscordDeliveryResult,
 	type DiscordToolInput,
 } from "../delivery/send-schema.ts";
 
 type Send = (
 	input: DiscordToolInput,
-	requestId: string,
+	requestId: string | undefined,
 	taskId: string,
 	signal?: AbortSignal,
 ) => Promise<DiscordDeliveryResult>;
 
-export function discordSendTool(send: Send) {
+export function discordSendTool(main: ConversationId, send: Send) {
 	return defineTool({
 		name: "discord_send",
 		direct: true,
 		scope: "main",
-		description: "Send a rich Discord post, reaction or DM",
-		parameters: discordToolSchema,
+		description: "Send a rich Discord post, reaction or DM. {}→args",
+		parameters: discordSendParameters,
 		structuredOutputSchema: unknown(),
 		replay: "unsafe",
-		async execute(input, api, context) {
-			if (!Object.keys(input).length) {
-				const usage = `Usage: tools.discord_send(args)\nSchema: ${JSON.stringify(discordToolSchema)}`;
+		async execute(raw, api, context) {
+			if (!Object.keys(raw).length) {
 				return {
-					output: [{ type: "text", text: usage }],
-					structuredOutput: usage,
+					output: [{ type: "text", text: DISCORD_SEND_USAGE }],
+					structuredOutput: DISCORD_SEND_USAGE,
 				};
 			}
-			const requestId = await requestIdForCurrentTool(api, context);
-			context.abortSignal?.throwIfAborted();
-			if (!requestId)
-				throw new Error(
-					"Send from the current Discord turn, not a detached cell or wait.",
+			const input = parseDiscordToolInput(raw, async (kind, id) => {
+				const media = await chord(
+					async (ctx) =>
+						kind === "audio"
+							? readKnownAudioThing(id, ctx)
+							: readKnownImageThing(id, ctx),
+					context,
 				);
+				context.abortSignal?.throwIfAborted();
+				if (!media)
+					throw new Error(
+						`${kind === "audio" ? "Audio" : "Image"} Thing unavailable or unreadable.`,
+					);
+				return media;
+			});
+			const origin = await currentToolOrigin(api, context);
+			context.abortSignal?.throwIfAborted();
+			if (!origin)
+				throw new Error(
+					"Cannot verify a live turn. Send directly, not from a detached cell or wait.",
+				);
+			const { requestId } = origin;
+			if (!requestId && api.conversationId !== main)
+				throw new Error("Discord follow-ups require your main conversation.");
 			const result = await send(
 				input,
 				requestId,

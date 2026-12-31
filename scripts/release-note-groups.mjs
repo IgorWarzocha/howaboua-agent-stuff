@@ -1,6 +1,6 @@
 /** The order people read them in. What each means: .pi/skills/pi-stuff-changesets/SKILL.md */
-export const labels = ["BREAKING", "FEATURES", "FIXES"];
-const heading = new RegExp(`^\\*\\*(${labels.join("|")})\\*\\*$`);
+export const labels = ["BREAKING", "FEATURES", "CHANGES", "FIXES"];
+export const heading = new RegExp(`^\\*\\*(${labels.join("|")})\\*\\*$`);
 
 /** Splits a note into its labelled bullets. `other` is text without a label. */
 export function parseNote(body) {
@@ -50,9 +50,24 @@ export function mergeNotes(bodies) {
 
 /** Why a note can't be released as it is, or undefined. */
 export function noteProblem(body) {
-	const { groups, other } = parseNote(body);
-	if (/^\*\*First release\.\*\* /.test(other)) return undefined;
-	if (other) return "has text without a label";
-	if (!labels.some((label) => groups[label].length > 0)) return "is empty";
+	if (!body.trim()) return "is empty";
+	if (/^\*\*First release\.\*\* /.test(body.trim())) return undefined;
+	let previous = -1;
+	let needsBullet = false;
+	for (const line of body.trim().split("\n")) {
+		if (!line.trim()) continue;
+		const label = heading.exec(line)?.[1];
+		if (label) {
+			if (needsBullet) return "has an empty section";
+			const index = labels.indexOf(label);
+			if (index <= previous) return "has repeated or out-of-order labels";
+			previous = index;
+			needsBullet = true;
+		} else if (previous < 0) return "has text without a label";
+		else if (/^- \S/.test(line)) needsBullet = false;
+		else if (needsBullet || !line.startsWith("  "))
+			return "has text outside a bullet";
+	}
+	if (needsBullet) return "has an empty section";
 	return undefined;
 }

@@ -1,5 +1,9 @@
 # Roam follow-ups
 
+## Guest viewers
+
+- [ ] Ship an extension guide as a Roam plugin so guests can see live examples of the controls and interactions that GitHub Pages can't show.
+
 ## Audit each port against the TUI
 
 Compare the active code paths, not just the settings screens. For each difference, record the user-visible effect and decide whether to restore it, keep a deliberate Roam difference, or document a missing API in [missing_hooks.md](./missing_hooks.md). Check defaults and overrides, tool discovery and execution, UI feedback, cancellation, restart and saved state. Verify the same scenario on both hosts before closing an item.

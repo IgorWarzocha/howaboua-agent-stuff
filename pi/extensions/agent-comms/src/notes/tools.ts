@@ -4,7 +4,6 @@ import type {
 	ExtensionContext,
 	ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
-import { obj } from "@earendil-works/pi-schema";
 import {
 	ACTION_HELP,
 	CHECKPOINT_DESCRIPTION,
@@ -136,21 +135,6 @@ export function createTools(
 			executionMode: "sequential",
 			execute: (id, input, signal, _update, ctx) =>
 				requestContext(id, input, signal, ctx),
-		},
-		{
-			name: "get_context_remaining",
-			label: "get_context_remaining",
-			description: "Window size, tokens and percentage left",
-			parameters: obj({}, { open: false }),
-			async execute(_id, _input, _signal, _update, ctx) {
-				assertActive();
-				const remaining = lifecycle.windows.remaining(ctx);
-				return result({
-					contextWindow: remaining.contextWindow,
-					remainingTokens: remaining.remainingTokens ?? null,
-					remainingPercent: remaining.remainingPercent ?? null,
-				});
-			},
 		},
 	];
 	const newContext = tools.find((tool) => tool.name === "new_context")!;

@@ -5,5 +5,5 @@
 	"title": "Nested AGENTS.md",
 	"description": "Lazily discovers ancestor AGENTS.md files and appends them chronologically to keep prompt caching intact.",
 	"icon": "description",
-	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
+	"requires": ["pi.harness", "pi.prompt", "pi.sessions", "pi.transcript"]
 }

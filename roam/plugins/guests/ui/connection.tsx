@@ -5,7 +5,6 @@ import {
 	InputRow,
 	KeyIcon,
 	PickRow,
-	RefreshIcon,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -27,11 +26,6 @@ export function useThroughs() {
 	return THROUGHS.map((value) => ({ value, label: t(value) }));
 }
 
-const portOf = (text: string) => {
-	const port = /^\d{1,5}$/.test(text) ? Number(text) : 0;
-	return port >= 1 && port <= 65_535 ? port : undefined;
-};
-
 /** Where it lives and the key it comes in with. */
 export function ConnectionSettings({
 	held,
@@ -49,7 +43,6 @@ export function ConnectionSettings({
 	const options = useThroughs();
 	const [url, setUrl] = useState<string>();
 	const [secret, setSecret] = useState("");
-	const [typedPort, setTypedPort] = useState<string>();
 	const [key, setKey] = useState("");
 	const [copied, setCopied] = useState(false);
 	if (!configure || !reach || port === undefined) return null;
@@ -63,7 +56,6 @@ export function ConnectionSettings({
 			setUrl(undefined);
 			setSecret("");
 		});
-	const newPort = typedPort === undefined ? undefined : portOf(typedPort);
 	const typed = (url !== undefined && url !== reach.url) || secret;
 	return (
 		<>
@@ -112,39 +104,9 @@ export function ConnectionSettings({
 				) : null}
 				{here ? (
 					<>
-						<InputRow
-							label={t("port")}
-							onChange={setTypedPort}
-							value={typedPort ?? String(port)}
-						/>
-						{problem && (typedPort === undefined || newPort === port) ? (
-							<ActionRow
-								disabled={action.pending}
-								Icon={RefreshIcon}
-								label={t("again")}
-								onChoose={() =>
-									void action.run((ctx) => configure.setPort({ port }, ctx))
-								}
-							/>
-						) : null}
-						{typedPort !== undefined && newPort !== port ? (
-							newPort ? (
-								<ActionRow
-									disabled={action.pending}
-									Icon={CheckIcon}
-									label={t("save")}
-									onChoose={() =>
-										void action.run(async (ctx) => {
-											await configure.setPort({ port: newPort }, ctx);
-											setTypedPort(undefined);
-										})
-									}
-								/>
-							) : (
-								<RowNote>{t("portWrong")}</RowNote>
-							)
-						) : null}
+						<ValueRow label={t("port")} value={String(port)} />
 						{address ? <TextRow empty="" text={address} whole /> : null}
+						<RowNote>{t("portMovedNote")}</RowNote>
 					</>
 				) : null}
 				{key ? (

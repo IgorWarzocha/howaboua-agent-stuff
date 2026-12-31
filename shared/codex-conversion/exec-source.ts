@@ -9,7 +9,7 @@ export const TRUNCATION_NOTICE =
 	"[Output truncated; later results may be missing. Narrow reads; retry discovery in its own cell. NEVER repeat side effects for output]";
 
 export function runningCellStatus(id: string) {
-	return `Exec cell "${id}" running. Call wait once near expected completion. Do not loop short waits or run a shell sleep.`;
+	return `Exec cell "${id}" running. wait once near expected completion. No short wait loops or shell sleep.`;
 }
 
 /** Repeated waits on one cell back off instead of spending a model turn on each check. */

@@ -1,7 +1,7 @@
 {
   "name": "@howaboua/pi-chatgpt-sites",
   "version": "0.0.12",
-  "description": "ChatGPT Sites management for Pi, Code Mode and Notebook",
+  "description": "ChatGPT Sites management for Pi.",
   "type": "module",
   "license": "MIT",
   "repository": {

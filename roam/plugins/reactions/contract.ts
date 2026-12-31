@@ -18,6 +18,7 @@ import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { reactionsPlugin } from "./plugin.ts";
 import { parseReactions } from "./shared/settings.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 
 const modifiers = ["ctrl", "shift", "alt", "super"];
 const aliases = new Map([
@@ -71,6 +72,7 @@ export function readReactions(source: string) {
 }
 
 export const ReactionsSettingsKind = reactionsPlugin.thing("settings", {
+	implements: PluginSettings,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	override: true,
@@ -94,16 +96,16 @@ export const ReactionsSettingsKind = reactionsPlugin.thing("settings", {
 	seed: { name: "Reactions", input: {} },
 });
 
+export const ReactionDefinition = obj({
+	id: str(),
+	icon: str(),
+	label: str(),
+	shortcut: opt(str()),
+	startTurn: opt(bool()),
+});
+
 const View = obj({
-	reactions: arr(
-		obj({
-			id: str(),
-			icon: str(),
-			label: str(),
-			shortcut: opt(str()),
-			startTurn: opt(bool()),
-		}),
-	),
+	reactions: arr(ReactionDefinition),
 	replies: arr(
 		obj({ replyId: str(), timestamp: num(), reaction: nullable(str()) }),
 	),

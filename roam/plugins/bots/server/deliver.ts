@@ -12,6 +12,8 @@ import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ChatWorker,
 	type ChatNews,
+	DirectMessage,
+	FeedWake,
 	FromChat,
 	JobTurn,
 	type Turn,
@@ -19,7 +21,7 @@ import {
 } from "../contract.ts";
 import type { RoamContext } from "../plugin.ts";
 import { placeOf } from "../place.ts";
-import { news } from "../tool-copy.ts";
+import { directMessageText, feedWakeText, news } from "../tool-copy.ts";
 import type { Outgoing } from "./state.ts";
 
 type Entry = Static<typeof Turn>["entry"];
@@ -38,6 +40,10 @@ export async function describe(session: SessionId, root: RoamContext) {
 	};
 }
 
+/** What a chat's own agent is called there. Empty: only Pi. */
+export const agentIn = async (session: SessionId, root: RoamContext) =>
+	(await root.get(ChatWorker, { session })).agent({}, root);
+
 /** Empty when this Roam has no public address. */
 export async function linkTo(session: SessionId, root: RoamContext) {
 	const { base } = await root.get(PublicBase, {});
@@ -45,44 +51,57 @@ export async function linkTo(session: SessionId, root: RoamContext) {
 	return at ? `${at.replace(/\/$/, "")}/at/w/${session}` : "";
 }
 
-/** False when the session is archived or gone. */
+/** `gone`: the session is archived or removed. The others are how the bot took it. */
 export function deliver(
 	item: Outgoing,
 	botName: string,
 	target: SessionId,
 	runtime: ServerRuntime,
 	ctx: RoamContext,
-): Promise<boolean> {
+): Promise<"arrived" | "gone" | "busy" | "known"> {
 	return runtime.host.root(async (root) => {
 		const things = await root.get(Things, {});
 		const [state] = await things.archivedOf(
 			{ workspaces: [placeOf(target)] },
 			root,
 		);
-		if (!state || state.archived) return false;
+		if (!state || state.archived) return "gone";
 		const { id: requestId, bot, chat, lines, by, before, older, text } = item;
 		if (!item.toBot) {
 			const { wake } = item;
 			const there = await root.get(ChatWorker, { session: target });
-			await there.post(
+			const arrived = await there.post(
 				{ bot, name: botName, text, request: requestId, wake },
 				root,
 			);
-			return true;
+			return arrived ? "arrived" : "busy";
 		}
 		const home = await root.get(ChatWorker, { session: target });
-		const start = (from: string, said: string, entry: Entry) =>
-			home.turn({ from, text: said, entry, request: requestId }, root);
-		if (item.job || item.woke) {
-			await start(
+		const start = async (from: string, said: string, entry: Entry) => {
+			const how = await home.turn(
+				{ from, text: said, entry, request: requestId },
+				root,
+			);
+			return how === "started" ? "arrived" : how;
+		};
+		if (item.feed)
+			return start("Feed", feedWakeText(item.feed), {
+				kind: FeedWake.kind,
+				data: item.feed,
+			});
+		if (item.direct)
+			return start(`@${item.direct.fromName}`, directMessageText(item.direct), {
+				kind: DirectMessage.kind,
+				data: item.direct,
+			});
+		if (item.job || item.woke)
+			return start(
 				"Bots",
 				text,
 				item.job
 					? { kind: JobTurn.kind, data: item.job }
 					: { kind: WakeUp.kind, data: {} },
 			);
-			return true;
-		}
 		const { name, place } = await describe(chat, root);
 		const tagged = by === null ? {} : { by, before };
 		const told = news({
@@ -90,12 +109,13 @@ export function deliver(
 			name,
 			place,
 			link: await linkTo(chat, root),
+			agent: await agentIn(chat, root).catch(() => ""),
 			before,
 			older,
 			lines,
 			...(by === null ? {} : { by }),
 		});
-		await start(name, told, {
+		return start(name, told, {
 			kind: FromChat.kind,
 			data: {
 				request: requestId,
@@ -105,7 +125,6 @@ export function deliver(
 				...tagged,
 			} satisfies ChatNews,
 		});
-		return true;
 	}, ctx);
 }
 

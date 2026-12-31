@@ -88,7 +88,7 @@ export async function discoverVisibleSkills(
 	return discoverCatalog(files, {
 		sessionRoot,
 		projectCwd: projectCwd ? resolve(projectCwd) : undefined,
-		excludedAgentsRoot: userAgentsRoot,
+		excludedProjectRoots: [userAgentsRoot],
 		globalRoots: [{ root: resolve(globalRoot) }],
 		isValidCategory: isKebabCase,
 		loadProjectSkills(cwd, roots) {

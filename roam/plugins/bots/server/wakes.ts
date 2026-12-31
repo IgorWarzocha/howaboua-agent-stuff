@@ -13,7 +13,10 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ChatWorker, Hours, REST, TurnKind } from "../contract.ts";
+import type { FeedBridgeService } from "../feed.ts";
+import type { RoamVilleWakeBridgeService } from "../roamville.ts";
 import { botsPlugin, type RoamContext, type RoamFacetHost } from "../plugin.ts";
+import { feedDigestText } from "../tool-copy.ts";
 import { describe, isWorking } from "./deliver.ts";
 import {
 	endWeek,
@@ -78,7 +81,12 @@ const fresh = (bot: SessionId, now: number): Wake => ({
 	idle: 0,
 });
 
-export function serveWakes(host: RoamFacetHost) {
+export function serveWakes(
+	host: RoamFacetHost,
+	feedBridge: () => FeedBridgeService | undefined = () => undefined,
+	roamVilleBridge: () => RoamVilleWakeBridgeService | undefined = () =>
+		undefined,
+) {
 	host.serve(Wakes, (_params, self) => {
 		const documents = self.document(Stored);
 		const state = documents.at(ALL);
@@ -260,7 +268,42 @@ export function serveWakes(host: RoamFacetHost) {
 					},
 					ctx,
 				);
-				await store.wake({ bot }, ctx);
+				let digest = "";
+				const info = store.known.value.bots.find(
+					(item) => item.session === bot,
+				);
+				if (info?.may.curious) {
+					const parts: string[] = [];
+					try {
+						const bridge = feedBridge();
+						if (bridge) {
+							const found = await bridge.digest(
+								`bot:${bot}`,
+								wake.ended || wake.woke,
+								ctx,
+							);
+							const text = feedDigestText(found);
+							if (text) parts.push(text);
+						}
+					} catch {
+						// Best-effort: Feed issues must never block autonomous wakes.
+					}
+					try {
+						const rv = roamVilleBridge();
+						if (rv) {
+							const note = await rv.digestForBot(
+								bot,
+								wake.ended || wake.woke,
+								ctx,
+							);
+							if (note) parts.push(note);
+						}
+					} catch {
+						// Best-effort: RoamVille issues must never block autonomous wakes.
+					}
+					digest = parts.join("\n\n");
+				}
+				await store.wake(digest ? { bot, digest } : { bot }, ctx);
 			}
 		}
 

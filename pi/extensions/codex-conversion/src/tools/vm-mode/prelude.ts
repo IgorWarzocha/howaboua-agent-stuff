@@ -1,6 +1,6 @@
 import { audioOutputFactorySource } from "../code-mode/content-output.ts";
 import { commandOutputFormatterSource } from "../code-mode/command-output.ts";
-import { VM_STORE_TOTAL_MAX, VM_STORE_VALUE_MAX } from "./limits.ts";
+import { STORE_FULL, VM_STORE_TOTAL_MAX } from "./limits.ts";
 
 // The host bridge stays in this closure.
 // Later scripts see let, const, function and class because they run in this same context.
@@ -32,7 +32,7 @@ export const VM_PRELUDE = String.raw`(hostBridge => {
     writable: false, configurable: false, enumerable: false
   });
   const formatCommand = ${commandOutputFormatterSource};
-  const VALUE_MAX = ${VM_STORE_VALUE_MAX}, TOTAL_MAX = ${VM_STORE_TOTAL_MAX};
+  const TOTAL_MAX = ${VM_STORE_TOTAL_MAX};
   const pending = new Map(), stored = new Map(), storedPrimitives = new Map(), outputs = new WeakMap(), unawaited = new Map(), tracked = new WeakMap();
   let storedBytes = 0;
   class ToolPromise extends Promise {
@@ -74,12 +74,11 @@ export const VM_PRELUDE = String.raw`(hostBridge => {
       if (typeof key !== 'string') throw new TypeError('store key must be a string');
       const json = value === undefined ? undefined : stringify(value);
       if (value !== undefined && json === undefined) throw new TypeError('store expects JSON-compatible data');
-      if (json !== undefined && json.length > VALUE_MAX) throw new Error('Stored value is too large; store less data');
       const prev = stored.get(key);
       const prevSize = prev === undefined ? 0 : key.length + prev.length;
       const nextSize = json === undefined ? 0 : key.length + json.length;
       const nextTotal = storedBytes - prevSize + nextSize;
-      if (nextTotal > TOTAL_MAX) throw new Error('Store is full; delete keys with store(key, undefined)');
+      if (nextTotal > TOTAL_MAX && nextTotal > storedBytes) throw new Error(${JSON.stringify(STORE_FULL)});
       if (prev !== json) bridge('store', key, json);
       storedBytes = nextTotal;
       if (json === undefined) { stored.delete(key); storedPrimitives.delete(key); }

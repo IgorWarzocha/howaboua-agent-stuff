@@ -1,4 +1,5 @@
 import { Stack } from "@earendil-works/elanor-react";
+import { idOf } from "@earendil-works/pi-roam/v1";
 import {
 	ActionRow,
 	CheckIcon,
@@ -6,51 +7,36 @@ import {
 	EditIcon,
 	ErrorLine,
 	InputRow,
-	type MakeProps,
 	RowHeading,
 	RowList,
 	RowNote,
 	type ThingSettingsProps,
 	useAction,
-	useLinks,
-	useMakeState,
 	useMessages,
+	useThings,
+	useRegistry,
+	useThing,
+	inEffectOf,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useRef, useState } from "react";
-import { type BotKind, FACE_SIZE, PAGES } from "../contract.ts";
+import { BotKind, FACE_SIZE, PAGES } from "../contract.ts";
+import {
+	ResidentProfile,
+	useResidentPage,
+	type ProfileProps,
+} from "../shared/roam-resident/profile.ts";
+import { placeOf } from "../place.ts";
 import { messages } from "../messages.ts";
 import styles from "./bots.module.css";
+import { DrawPicture } from "./draw.tsx";
 import { Face } from "./face.tsx";
 import { MaySettings } from "./may.tsx";
 import { RestSettings } from "./rest.tsx";
-import { RulesSettings } from "./rules.tsx";
+import { ResidentRules } from "./rules.tsx";
 
 const fits = (handle: string) => /^[^\s@]{0,32}$/u.test(handle);
-
-export function MakeBot({ onState, prefill }: MakeProps<{ handle: string }>) {
-	const { t } = useMessages(messages);
-	const [handle, setHandle] = useState(prefill?.handle ?? "");
-	useMakeState(
-		onState,
-		() =>
-			fits(handle)
-				? {
-						kind: "ready",
-						input: { handle },
-						...(handle ? { name: handle } : {}),
-					}
-				: { kind: "missing", line: t("nameWrong") },
-		[handle, t],
-	);
-	return (
-		<RowList>
-			<InputRow label={t("name")} onChange={setHandle} value={handle} />
-			<RowNote>{t("makeNote")}</RowNote>
-		</RowList>
-	);
-}
 
 /** Small enough to travel with every list the bot is in. */
 async function shrink(file: File) {
@@ -74,59 +60,86 @@ async function shrink(file: File) {
 	return canvas.toDataURL("image/webp", 0.85);
 }
 
-export function BotSettings({
+type Settings = ThingSettingsProps<typeof BotKind>;
+export function BotSettings(props: Settings) {
+	const Link = useRegistry(ResidentProfile)?.Link;
+	const fields = <BotFields {...props} />;
+	return Link && props.held.can.configure ? (
+		<Link workspace={props.workspace}>{fields}</Link>
+	) : (
+		fields
+	);
+}
+
+export function BotProfile(props: ProfileProps) {
+	const workspace = placeOf(props.session);
+	const list = useThings(workspace, { kind: BotKind, from: "here" });
+	const row =
+		list.kind === "ready" ? inEffectOf(list.rows, BotKind.name) : undefined;
+	const hold = useThing(
+		BotKind,
+		workspace,
+		row ? idOf(BotKind, row) : undefined,
+		[],
+	);
+	if (!row || hold.kind !== "ready" || !hold.held.can.configure)
+		return props.children();
+	return (
+		<BotFields
+			key={row.thing}
+			held={hold.held}
+			workspace={workspace}
+			readOnly={props.readOnly}
+			profile={props}
+		/>
+	);
+}
+
+function BotFields({
 	held,
 	readOnly,
 	workspace,
-}: ThingSettingsProps<typeof BotKind>) {
+	profile,
+}: Pick<Settings, "held" | "readOnly" | "workspace"> & {
+	profile?: ProfileProps;
+}) {
 	const { t } = useMessages(messages);
-	const links = useLinks();
+	const pageLink = useResidentPage(workspace);
 	const { configure } = held.can;
 	const handle = useWatch(configure?.handle);
-	const about = useWatch(configure?.about);
 	const face = useWatch(configure?.face);
 	const pages = useWatch(configure?.pages);
 	const rest = useWatch(configure?.rest);
 	const rules = useWatch(configure?.rules);
 	const may = useWatch(configure?.may);
 	const action = useAction(configure);
-	const [draft, setDraft] = useState<{ handle?: string; about?: string }>({});
+	const [draft, setDraft] = useState<string>();
 	const picker = useRef<HTMLInputElement>(null);
 	if (
 		!configure ||
 		handle === undefined ||
-		about === undefined ||
 		face === undefined ||
 		!rest ||
 		rules === undefined ||
 		!may ||
 		!pages
 	)
-		return null;
-	const now = { handle, about, ...draft };
-	const changed = now.handle !== handle || now.about !== about;
+		return profile?.children() ?? null;
+	const now = draft ?? handle;
+	const changed = now !== handle;
 	return (
 		<Stack align="stretch" gap="xxSmall">
 			<RowList>
 				{readOnly ? (
-					<>
-						<ValueRow label={t("name")} value={handle} />
-						<ValueRow label={t("about")} value={about} />
-					</>
+					<ValueRow label={t(profile ? "handle" : "name")} value={handle} />
 				) : (
 					<>
 						<InputRow
-							label={t("name")}
-							onChange={(value) => setDraft({ ...draft, handle: value })}
-							value={now.handle}
+							label={t(profile ? "handle" : "name")}
+							onChange={setDraft}
+							value={now}
 						/>
 						<RowNote>{t("nameNote")}</RowNote>
-						<InputRow
-							label={t("about")}
-							onChange={(value) => setDraft({ ...draft, about: value })}
-							value={now.about}
-						/>
-						<RowNote>{t("aboutNote")}</RowNote>
 						<ActionRow
 							Icon={() => (face ? <Face face={face} /> : <EditIcon />)}
 							label={t(face ? "pictureChange" : "pictureAdd")}
@@ -146,17 +159,16 @@ export function BotSettings({
 							ref={picker}
 							type="file"
 						/>
+						<DrawPicture workspace={workspace} />
 						{changed ? (
 							<ActionRow
-								disabled={
-									!fits(now.handle) || now.about.length > 80 || action.pending
-								}
+								disabled={!fits(now) || action.pending}
 								Icon={CheckIcon}
 								label={t("save")}
 								onChoose={() =>
 									void action.run(async (ctx) => {
-										await configure.introduce(now, ctx);
-										setDraft({});
+										await configure.introduce({ handle: now }, ctx);
+										setDraft(undefined);
 									})
 								}
 							/>
@@ -165,7 +177,8 @@ export function BotSettings({
 				)}
 			</RowList>
 			{action.error ? <ErrorLine text={action.error} /> : null}
-			<RulesSettings
+			<ResidentRules
+				workspace={workspace}
 				busy={action.pending}
 				rules={rules}
 				save={
@@ -186,19 +199,35 @@ export function BotSettings({
 								void action.run(async (ctx) => configure.setMay(next, ctx))
 				}
 			/>
-			<RowHeading>{t("pages")}</RowHeading>
-			<RowList>
-				{PAGES.filter((page) => pages[page]).map((page) => (
-					<ActionRow
-						Icon={DescriptionIcon}
-						href={links.href({ kind: "thing", workspace, thing: pages[page] })}
-						key={page}
-						label={t(page)}
-					/>
-				))}
-				<RowNote>{t("pagesNote")}</RowNote>
-			</RowList>
+			{profile ? (
+				profile.children({
+					pages: {
+						identity: pages.me,
+						members: pages.people,
+						decisions: pages.decisions,
+						workingRules: pages.workingRules,
+						curious: pages.curious,
+					},
+					adopt: (input, ctx) => configure.adoptPage(input, ctx),
+				})
+			) : (
+				<>
+					<RowHeading>{t("pages")}</RowHeading>
+					<RowList>
+						{PAGES.filter((page) => pages[page]).map((page) => (
+							<ValueRow
+								Icon={DescriptionIcon}
+								{...pageLink(pages[page])}
+								description={t(`about_${page}`)}
+								key={page}
+								label={t(page)}
+							/>
+						))}
+					</RowList>
+				</>
+			)}
 			<RestSettings
+				delegated={profile?.naps ?? false}
 				busy={action.pending}
 				rest={rest}
 				save={

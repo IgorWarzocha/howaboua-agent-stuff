@@ -13,6 +13,10 @@ import {
 	opt,
 	Session,
 	SessionId,
+	Server,
+	WorkspaceId,
+	ThingId,
+	PersonId,
 	type Static,
 	str,
 	union,
@@ -24,8 +28,10 @@ import { RecordingSubject } from "./recording-mention.ts";
 import { messages } from "./settings/messages.ts";
 import { schema } from "./settings.ts";
 import { VOICE_PROVIDERS, OPENAI_VOICE_MODELS } from "./shared/settings.ts";
+import { PluginSettings } from "./shared/roam-settings-group/group.ts";
 export const VoiceSettingsKind = voicePlugin.thing("settings", {
-	version: 3,
+	implements: PluginSettings,
+	version: 5,
 	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: { settings: schema },
@@ -49,7 +55,6 @@ export const VoiceSettingsKind = voicePlugin.thing("settings", {
 });
 const controls = obj({
 	provider: oneOf(...VOICE_PROVIDERS),
-	dictationMode: oneOf("push", "toggle"),
 	openaiModel: oneOf(...OPENAI_VOICE_MODELS),
 	manual: bool(),
 });
@@ -132,11 +137,15 @@ const output = union([
 	obj({ type: lit("error"), message: str(), partial: opt(str()) }),
 ]);
 export type VoiceEvent = Static<typeof output>;
-const start = obj({ mode, offer: opt(sdp), arrival: opt(arrival) });
+const start = obj({
+	mode,
+	offer: opt(sdp),
+	arrival: opt(arrival),
+});
 export type VoiceStart = Static<typeof start>;
 
 export const VoiceChannel = voicePlugin.remote("channel", {
-	version: 4,
+	version: 8,
 	state: { controls: whileFollowed(nullable(controls)) },
 	params: { session: SessionId, conversation: ConversationKey, call: id },
 	hostAddress: ({ session }) => Session({ session }),
@@ -144,6 +153,72 @@ export const VoiceChannel = voicePlugin.remote("channel", {
 	methods: { start: method(start), input: method(input), stop: method() },
 	events: { output },
 	ticks: { send: { gives: ["controls", "start", "input", "stop", "output"] } },
+});
+
+export const DictationMode = voicePlugin.preference<"push" | "toggle">(
+	"dictation-mode",
+	{
+		version: 1,
+		schema: oneOf("push", "toggle"),
+		default: "push",
+	},
+);
+export const SendOnFinish = voicePlugin.preference<boolean>("send-on-finish", {
+	version: 1,
+	schema: bool(),
+	default: false,
+});
+
+export const DraftProvider = voicePlugin.preference<ThingId | null>(
+	"draft-provider",
+	{
+		version: 1,
+		schema: nullable(ThingId),
+		default: null,
+	},
+);
+
+export const DraftSettings = voicePlugin.remote("draft-settings", {
+	version: 3,
+	params: {
+		workspace: WorkspaceId,
+		thing: ThingId,
+		personal: bool(),
+		destination: WorkspaceId,
+		destinationThing: ThingId,
+	},
+	hostAddress: () => Server(),
+	admission: obj({ person: PersonId }),
+	state: {
+		selected: nullable(ThingId),
+		options: arr(obj({ provider: ThingId, name: str() })),
+	},
+	methods: { share: method(nullable(ThingId)) },
+});
+export const DraftChannel = voicePlugin.remote("draft-channel", {
+	version: 2,
+	params: {
+		workspace: WorkspaceId,
+		thing: ThingId,
+		call: id,
+		providerHome: WorkspaceId,
+		personal: str<ThingId | "">(),
+		feed: bool(),
+	},
+	hostAddress: () => Server(),
+	admission: obj({
+		person: PersonId,
+		provider: ThingId,
+		approvedBy: PersonId,
+	}),
+	methods: { start: method(start), input: method(input), stop: method() },
+	events: { output },
+	state: { available: bool(), captureKey: str() },
+	ticks: {
+		send: {
+			gives: ["available", "captureKey", "start", "input", "stop", "output"],
+		},
+	},
 });
 
 export { type VoicePersona, VoicePersonas } from "./persona.ts";

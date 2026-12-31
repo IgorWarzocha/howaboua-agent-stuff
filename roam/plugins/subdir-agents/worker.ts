@@ -1,8 +1,18 @@
 // Worker facet of howaboua.nested-agents-md: lazy scoped AGENTS.md discovery without busting prompt cache.
 
 import { createHash } from "node:crypto";
-import { contribute, defineFacet, withTicks } from "@earendil-works/pi-roam/v1";
+import {
+	agentTool,
+	arr,
+	bool,
+	contribute,
+	defineFacet,
+	obj,
+	str,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { AgentsFilesKind } from "@earendil-works/pi-roam/v1/prompt";
 import {
 	defineDoc,
 	defineExtension,
@@ -12,15 +22,27 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	againWhen,
+	answered,
+	defineTool,
 	HarnessPlugins,
+	type HeldThing,
+	HeldThings,
 	type OpenHarness,
 	SessionHarness,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { NestedAgentsEntry, NestedAgentsMdSettingsKind } from "./contract.ts";
-import { shellDiscovery } from "./shared/shell-commands.ts";
-import { pccShellTargets } from "./shell.ts";
 import { nestedAgentsPlugin } from "./plugin.ts";
+import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
+import { bashTargets, pccShellTargets } from "./shell.ts";
+
+const STATUS_TOOL_NAME = agentTool(NestedAgentsMdSettingsKind.name, "status");
+const StatusOutput = obj({
+	enabled: bool(),
+	nativeWorkingFolder: bool(),
+	active: bool(),
+	loadedPaths: arr(str()),
+});
 
 type Revisions = Record<string, Record<string, string>>;
 const ScopesDoc = defineDoc<{ environments: Revisions }>({
@@ -35,6 +57,22 @@ const ScopesDoc = defineDoc<{ environments: Revisions }>({
 
 type Context = Parameters<ExecutionEnv["joinPath"]>[1];
 type Guidance = { path: string; text: string; alreadyRead?: boolean };
+
+// Matches pi.prompt.agents-files precedence: first readable file per directory wins.
+const GUIDANCE_FILES = [
+	"AGENTS.override.md",
+	"AGENTS.md",
+	"AGENTS.MD",
+	"CLAUDE.md",
+	"CLAUDE.MD",
+] as const;
+
+function isGuidancePath(path: string) {
+	const name = path.split(/[\\/]/).at(-1);
+	return (
+		name !== undefined && (GUIDANCE_FILES as readonly string[]).includes(name)
+	);
+}
 
 // Nested results belong to the calling program, not the model. Carry guidance
 // up the task tree without changing what a cell reads from its tools.
@@ -91,7 +129,7 @@ async function discover(
 		if (
 			readText !== undefined &&
 			real.ok &&
-			[target, real.value].some((path) => /(?:^|[\\/])AGENTS\.md$/.test(path))
+			[target, real.value].some(isGuidancePath)
 		) {
 			readPath = real.value;
 		}
@@ -120,19 +158,25 @@ async function discover(
 		);
 	}
 	for (const dir of dirs) {
-		const path = await env.joinPath([dir, "AGENTS.md"], context);
-		if (!path.ok) continue;
-		const real = await env.canonicalPath(path.value, context);
-		if (!real.ok) continue;
-		const info = await env.fileInfo(real.value, context);
-		if (!info.ok || info.value.kind !== "file") continue;
-		const file = await env.readTextFile(real.value, context);
-		if (file.ok && file.value.trim())
-			files.push({
-				path: real.value,
-				text: file.value.trim(),
-				alreadyRead: real.value === readPath && file.value === readText,
-			});
+		for (const name of GUIDANCE_FILES) {
+			const path = await env.joinPath([dir, name], context);
+			if (!path.ok) continue;
+			const real = await env.canonicalPath(path.value, context);
+			if (!real.ok) continue;
+			const info = await env.fileInfo(real.value, context);
+			if (!info.ok || info.value.kind !== "file") continue;
+			const file = await env.readTextFile(real.value, context);
+			if (!file.ok) continue;
+			const text = file.value.trim();
+			if (text)
+				files.push({
+					path: real.value,
+					text,
+					alreadyRead: real.value === readPath && file.value === readText,
+				});
+			// Stop at the first readable guidance file so an empty override silences fallbacks.
+			break;
+		}
 	}
 	return files;
 }
@@ -160,7 +204,16 @@ function changed(
 }
 
 export default defineFacet((host, self) => {
+	contribute(host, nestedAgentsPlugin.id("pcc-tools"), (part) => {
+		part.contribute(PccToolPresentation, {
+			[STATUS_TOOL_NAME]: {
+				alias: "subdir_agents_status",
+				exposure: "deferred",
+			},
+		});
+	});
 	let enabled = false;
+	let readNativeWorkingFolder: () => boolean = () => true;
 	let currentHarness: OpenHarness | undefined;
 
 	self.contribute(HarnessPlugins, [
@@ -169,7 +222,7 @@ export default defineFacet((host, self) => {
 			hooks: [
 				hook(ToolTask, {
 					async afterTool(call, result, api, context) {
-						if (!enabled) return;
+						if (!enabled || !readNativeWorkingFolder()) return;
 						const nested = await api.snapshot(
 							NestedGuidance,
 							api.taskId,
@@ -199,7 +252,13 @@ export default defineFacet((host, self) => {
 						const targets = shell
 							? pccShellTargets(result.details, env)
 							: command
-								? shellDiscovery(command, env.cwd).targets
+								? bashTargets(
+										command,
+										env.cwd,
+										(result.output ?? [])
+											.map((part) => (part.type === "text" ? part.text : ""))
+											.join("\n"),
+									)
 								: direct;
 						const discovered = [...(nested?.files ?? [])];
 						const output = result.output;
@@ -266,6 +325,15 @@ export default defineFacet((host, self) => {
 		part.on(harness, (snap) => {
 			currentHarness = snap.kind === "value" ? snap.value : undefined;
 		});
+		const held = part.registry(HeldThings);
+		readNativeWorkingFolder = () => {
+			const things = held.value?.things.get(AgentsFilesKind.name) as
+				| readonly HeldThing<typeof AgentsFilesKind>[]
+				| undefined;
+			const nearest = things?.at(-1);
+			const read = nearest ? withTicks(nearest.ref, "read") : undefined;
+			return read ? read.workingFolder.value : true;
+		};
 	});
 
 	contribute(host, nestedAgentsPlugin.id("worker"), (object) => {
@@ -277,7 +345,38 @@ export default defineFacet((host, self) => {
 				return {};
 			}
 			enabled = use.enabled.value;
+			const statusTool = defineTool({
+				name: STATUS_TOOL_NAME,
+				description:
+					"Inspect effective Nested AGENTS.md settings, native AGENTS.md workingFolder alignment, and loaded subdirectory guidance paths (read-only).",
+				parameters: obj({}),
+				structuredOutputSchema: StatusOutput,
+				replay: "safe",
+				async execute(_args, api, context) {
+					const snap = await api.snapshot(
+						ScopesDoc,
+						api.conversationId,
+						context,
+					);
+					const loadedPaths = [
+						...new Set(
+							Object.values(snap?.environments ?? {}).flatMap((envMap) =>
+								Object.keys(envMap),
+							),
+						),
+					].sort();
+					const nativeWorkingFolder = readNativeWorkingFolder();
+					return answered({
+						enabled: use.enabled.value,
+						nativeWorkingFolder,
+						active: use.enabled.value && nativeWorkingFolder,
+						loadedPaths,
+					});
+				},
+			});
 			return {
+				description: "Nested subdirectory AGENTS.md guidance status",
+				tools: [statusTool],
 				again: againWhen([use.enabled], (v) => v),
 			};
 		});

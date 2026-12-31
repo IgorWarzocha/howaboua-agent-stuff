@@ -229,7 +229,7 @@ export function rootBoardSetting(ctx: ExtensionContext): RootBoardSetting {
 
 export function parseBinding(value: unknown): BoardBinding {
 	if (!bindingSchemaValidator.check(value))
-		throw new Error("Invalid Shepherdr board binding");
+		throw new Error("Invalid session binding for Board");
 	const saved = value as BoardBinding;
 	assertSessionIdentity(saved.sessionId, saved.rootSessionId);
 	const agentName = `/${saved.sessionId}`;

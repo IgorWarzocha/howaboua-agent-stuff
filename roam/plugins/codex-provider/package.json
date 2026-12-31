@@ -30,11 +30,13 @@
     "compaction",
     "daybreak",
     "diagnostics",
+    "docs",
     "persistent",
     "quota",
     "responses",
     "settings",
     "shared",
+    "status",
     "CHANGELOG.md"
   ],
   "engines": {

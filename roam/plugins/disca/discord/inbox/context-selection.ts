@@ -12,9 +12,13 @@ export function selectDiscordContext(
 	return turns.map((turn) => ({
 		...turn,
 		context: turn.context.filter((item) => {
-			if (includedInBatch.has(item.messageId)) return false;
+			// A recent preview or a distant ancestor must never hide a full parent.
 			if (item.kind === "recent") {
-				if (currentMessageIds.has(item.messageId) || hasRoute(item.messageId)) {
+				if (
+					includedInBatch.has(item.messageId) ||
+					currentMessageIds.has(item.messageId) ||
+					hasRoute(item.messageId)
+				) {
 					return false;
 				}
 			}

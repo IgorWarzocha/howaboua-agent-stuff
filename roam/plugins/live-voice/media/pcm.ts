@@ -113,7 +113,10 @@ export class PcmAudio {
 		this.node?.port.postMessage({ type: "clear" });
 	}
 	resume() {
-		void this.context.resume().catch(this.link.fail);
+		void this.context.resume().catch((error: unknown) => {
+			// Closing during a permission prompt rejects a pending resume too.
+			if (!this.closed) this.link.fail(error);
+		});
 	}
 	close() {
 		if (this.closed) return;

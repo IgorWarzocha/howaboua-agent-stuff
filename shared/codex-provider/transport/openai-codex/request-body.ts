@@ -53,7 +53,7 @@ export function resolveCodexTranscript<TApi extends Api>(
 	return applyCodexSystemMessageOrder(context, resolved, orderSystemMessage);
 }
 
-function resolveCodexRequestedReasoningEffort<TApi extends Api>(
+export function resolveCodexRequestedReasoningEffort<TApi extends Api>(
 	model: Model<TApi>,
 	options?: OpenAICodexStreamOptions,
 ): string | undefined {

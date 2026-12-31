@@ -60,7 +60,7 @@ export function buildPanelItems(
 						label: "Model mode",
 						currentValue: options.activeMode() ?? "off",
 						values: ["off", ...availableModes],
-						description: `Global mode for session, defaults, profiles, and Agent Comms roles.\nConfig: ${modesConfigPath()}`,
+						description: `Global mode for the session, defaults, profiles and any connected roles.\nConfig: ${modesConfigPath()}`,
 					},
 				]
 			: []),

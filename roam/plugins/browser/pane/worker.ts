@@ -335,6 +335,13 @@ export function servePane(
 					await pane.answer(tabId, key, accept, text);
 					return null;
 				},
+				clearInputRequest: async ({ tabId }) => {
+					routing.resolve(machine);
+					clearTimeout(handBacks.get(tabId));
+					handBacks.delete(tabId);
+					pane.clearInputRequest(tabId, key);
+					return null;
+				},
 				pressKey: ({ tabId, key }) =>
 					edit((cdp) => pressKey(cdp.connection, tabId, key), tabId),
 			};

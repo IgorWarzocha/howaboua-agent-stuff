@@ -1,3 +1,4 @@
+import type { DiscordReceipts } from "../delivery/receipts.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { DiscaConfig } from "../config.ts";
 import type {
@@ -6,6 +7,7 @@ import type {
 	DiscordSessionMessage,
 } from "../contracts.ts";
 import { selectDiscordContext } from "./context-selection.ts";
+import { DiscordReplyHistory } from "../reply-history.ts";
 import {
 	buildDiscordBatchPrompt,
 	buildDiscordSessionText,
@@ -421,6 +423,57 @@ export class DiscordInbox {
 		});
 	}
 
+	/** Retire only a fully transcribed session wake with a definitive unanswered receipt. */
+	miss(
+		requestId: string,
+		reason: string | undefined,
+		receipts: DiscordReceipts,
+	): boolean {
+		return this.transaction(() => {
+			const active = this.turns.active();
+			if (
+				!active?.sessionWake ||
+				active.requestId !== requestId ||
+				this.turns.final(requestId) ||
+				this.turns.pendingIntermediate(requestId).length ||
+				receipts.uncertain()
+			)
+				return false;
+			const boundary = this.messages.boundary(requestId);
+			if (
+				boundary === undefined ||
+				this.messages.next({ channelId: active.channelId, boundary })
+			)
+				return false;
+			this.naps?.settle(active.channelId, Date.now());
+			this.queue.settle(
+				requestId,
+				reason === "no_model" ? "missed_no_model" : "missed",
+			);
+			this.turns.clearOutput(requestId);
+			this.db
+				.prepare(
+					"DELETE FROM disca_discord_settings WHERE key='terminal_hold' AND value=?",
+				)
+				.run(requestId);
+			return true;
+		});
+	}
+
+	get missed() {
+		const row = this.db
+			.prepare(`SELECT count(DISTINCT batch) AS total,
+ count(DISTINCT CASE WHEN cause='directed' THEN batch END) AS directed,
+ count(DISTINCT CASE WHEN state='missed_no_model' THEN batch END) AS unavailable
+ FROM disca_discord_events WHERE state IN ('missed','missed_no_model')`)
+			.get();
+		return {
+			total: Number(row?.["total"]),
+			directed: Number(row?.["directed"]),
+			unavailable: Number(row?.["unavailable"]),
+		};
+	}
+
 	discardTerminal(requestId: string): void {
 		this.transaction(() => {
 			const active = this.turns.active();
@@ -449,7 +502,7 @@ export class DiscordInbox {
 
 	edit(
 		messageId: string,
-		{ body, attachments, siblingName }: DiscordPendingMessageEdit,
+		{ body, attachments, siblingName, ownerDmText }: DiscordPendingMessageEdit,
 	): boolean {
 		const revise = (turn: DiscordInboundTurn) => {
 			if (turn.sourceMessageId === messageId) {
@@ -461,10 +514,12 @@ export class DiscordInbox {
 			for (const item of turn.context) {
 				if (item.messageId !== messageId) continue;
 				item.body = body;
+				item.files = attachments;
 				if (siblingName) item.senderName = siblingName;
 			}
 		};
 		return this.transaction(() => {
+			const revoked = this.queue.revokeOwnerPost(messageId, ownerDmText);
 			const edited = this.queue.revisePending(messageId, revise);
 			const reconciled = this.messages.reconcile(messageId, (payload) => {
 				revise(payload.source);
@@ -475,7 +530,7 @@ export class DiscordInbox {
 				);
 				return payload;
 			});
-			return edited || reconciled;
+			return revoked || edited || reconciled;
 		});
 	}
 
@@ -509,8 +564,19 @@ export class DiscordInbox {
 			if (kind === "deleted") this.queue.recordDeletion(messageId);
 			else if (!this.queue.has(messageId) && !this.messages.has(messageId))
 				return false;
+			const revoked = this.queue.revokeOwnerPost(messageId);
 			const removed = this.queue.removePending(messageId);
 			const forgetQuote = (turn: DiscordInboundTurn) => {
+				for (const node of [turn, ...turn.context]) {
+					if (
+						node.reply &&
+						"parentId" in node.reply &&
+						node.reply.parentId === messageId
+					)
+						node.reply = {
+							missing: kind === "deleted" ? "deleted" : "unavailable",
+						};
+				}
 				turn.context = turn.context.filter(
 					(item) => item.messageId !== messageId,
 				);
@@ -532,7 +598,7 @@ export class DiscordInbox {
 				);
 				return payload;
 			});
-			return removed || revised || reconciled;
+			return revoked || removed || revised || reconciled;
 		});
 	}
 
@@ -572,7 +638,14 @@ export class DiscordInbox {
 		this.queue.activate(requestId, turns);
 		if (sessionWake) {
 			this.retainReactions(requestId, first);
-			this.messages.seal(requestId, first.channelId);
+			const history = new DiscordReplyHistory();
+			this.messages.seal(requestId, first.channelId, (source) =>
+				buildDiscordSessionText(
+					source,
+					buildDiscordRoutes([source], this.routes),
+					history,
+				),
+			);
 		}
 		return turn;
 	}
@@ -600,10 +673,9 @@ export class DiscordInbox {
 	private retainSessionMessage(turn: DiscordInboundTurn): void {
 		const transcript = {
 			...turn,
-			context: turn.context.filter(
-				(item) => item.kind === "reply" && !this.messages.has(item.messageId),
-			),
+			context: turn.context.filter((item) => item.kind === "reply"),
 		};
+		delete transcript.ownerDmText;
 		if (turn.actor === "sibling") {
 			transcript.handles = {
 				...transcript.handles,

@@ -93,15 +93,27 @@ export function buildOpenAISettings(
 			}),
 			"Best if you stay on OpenAI Codex. Opens a WebSocket at session start for up to 2 minutes without sending a prompt. Switching models discards it. Supports openai-codex-responses, including proxies, but not ordinary Responses or SSE.",
 		),
-		toggle(
-			"daybreak",
-			"Daybreak",
-			config.openai.daybreak,
-			(enabled, current) => ({
+		setting(
+			{
+				id: "daybreak",
+				label: "Daybreak",
+				values: ["automatic", "on", "off"],
+				currentValue:
+					config.openai.daybreak === null
+						? "automatic"
+						: config.openai.daybreak
+							? "on"
+							: "off",
+				description:
+					"Automatic uses the account default. On requires confirmed Daybreak access. Off requests Standard when available.",
+			},
+			(value, current) => ({
 				...current,
-				openai: { ...current.openai, daybreak: enabled },
+				openai: {
+					...current.openai,
+					daybreak: value === "automatic" ? null : value === "on",
+				},
 			}),
-			"Use your Codex account's Daybreak access without changing the model. Requests stop if your account does not confirm Daybreak support.",
 		),
 		setting(
 			{

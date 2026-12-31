@@ -32,10 +32,11 @@ import {
 	SKILLS_TOOL,
 	TASKS_TOOL,
 } from "./shared/tool-copy.ts";
-import { PccToolPresentation } from "./shared/tool-presentation.ts";
+import { PccToolPresentation } from "./shared/roam-pcc/tool-presentation.ts";
+import { ExternalSkillProviders } from "./shared/roam-skills/providers.ts";
 import { McpFilesKind } from "./files-kind.ts";
 import { FileServers } from "./worker/file-servers.ts";
-import { FILES_TOOLS } from "./worker/files-tools.ts";
+import { filesTools } from "./worker/files-tools.ts";
 import { serveFileServers } from "./worker/follow-session.ts";
 import { eventsTool } from "./worker/events-tool.ts";
 import { KIND_TOOLS } from "./worker/kind-tools.ts";
@@ -65,7 +66,21 @@ export default defineFacet((host, self) => {
 			[TOOL_NAMES.skills]: { alias: SKILLS_TOOL.name, exposure: "direct" },
 			[TOOL_NAMES.events]: { alias: EVENTS_TOOL.name },
 			[TOOL_NAMES.tasks]: { alias: TASKS_TOOL.name },
+			[TOOL_NAMES.resources]: { alias: "mcp_resources" },
 		});
+	});
+	self.contribute(ExternalSkillProviders, async (conversationId, context) => {
+		const local = await localServers(servers, conversationId, context);
+		return local.flatMap(({ part, use }) =>
+			use.offers.value.skills
+				? use.skills.value.map((skill) => ({
+						source: `mcp:${part}`,
+						name: skill.name,
+						description: skill.description,
+						loadHint: `${SKILLS_TOOL.name}({ action: "load", server: ${JSON.stringify(part)}, skill: ${JSON.stringify(skill.uri)} })`,
+					}))
+				: [],
+		);
 	});
 	contribute(host, mcpPlugin.id("session"), (part) => {
 		const runtime = part.registry(WorkerRuntime);
@@ -192,7 +207,11 @@ export default defineFacet((host, self) => {
 		};
 	});
 	thingTools(self, McpServerKind, KIND_TOOLS);
-	thingTools(self, McpFilesKind, FILES_TOOLS);
+	thingTools(
+		self,
+		McpFilesKind,
+		filesTools(files, () => session),
+	);
 	thingHarness(self, McpFilesKind, (things) => {
 		// The nearest applies alone.
 		const nearest = things.at(-1);
