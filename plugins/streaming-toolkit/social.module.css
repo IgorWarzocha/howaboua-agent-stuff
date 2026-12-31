@@ -1,26 +1,98 @@
-.social {
+.trigger.trigger {
+	grid-area: actions;
+	justify-self: start;
+	inline-size: 24px;
+	block-size: 24px;
+	min-inline-size: 24px;
+	min-block-size: 24px;
+	color: var(--semantic-color-icon-secondary);
+	opacity: 0.7;
+}
+:global([data-transcript-user]) > .trigger {
+	margin-inline: 4px;
+}
+:global([data-transcript-answer-foot]):has(.trigger) > time {
+	order: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+	:global(article):not(:hover, :focus-within)
+		.trigger:not([aria-expanded="true"]) {
+		opacity: 0;
+	}
+}
+@media (pointer: coarse) {
+	.trigger.trigger {
+		inline-size: 32px;
+		block-size: 32px;
+	}
+}
+.trigger:hover,
+.trigger:focus-visible,
+.trigger[aria-expanded="true"] {
+	opacity: 1;
+}
+.picker {
 	display: flex;
+	flex-flow: row wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: max-content;
+	max-inline-size: min(16rem, var(--available-width, 100vw));
+	min-inline-size: 0;
+}
+.emoji {
+	flex: none;
+	display: grid;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	min-inline-size: 0;
+	padding: 0;
+}
+.counts {
+	display: flex;
+
 	flex-wrap: wrap;
-	gap: 2px;
+	gap: 4px;
+	margin-block-start: 4px;
 	user-select: none;
 	font: var(--semantic-typography-ui-secondary);
 }
-.social > * {
-	display: inline-flex;
-	align-items: center;
-	gap: 3px;
-	padding: 3px;
+/* A human bubble and the optional single-emoji answer are siblings.
+   Let both badges share the bubble edge, regardless of portal mount order. */
+:global([data-row-key]):has(> .counts) {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: flex-start;
 }
-.social > button {
-	font: inherit;
-	background: transparent;
-	color: inherit;
-	border: none;
-	border-radius: 6px;
-	min-width: 26px;
-	min-height: 26px;
-	cursor: pointer;
+:global([data-row-key]):has(> .counts):has(> :global([data-align="end"])) {
+	justify-content: flex-end;
 }
-.social > button:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-active);
+:global([data-row-key]):has(> .counts) > :global([data-transcript-user]) {
+	flex: 0 0 100%;
+}
+:global([data-row-key]):has(> .counts)
+	> :global(span:not([data-scroll-anchor])) {
+	margin-inline: 0.75rem 0;
+}
+:global([data-row-key]):has(> .counts):has(> :global([data-align="end"]))
+	> :global(span:not([data-scroll-anchor])) {
+	margin-inline: 0 0.75rem;
+	order: 2;
+}
+:global([data-row-key]) > .counts {
+	position: relative;
+	order: 1;
+	margin: -0.4rem 0.75rem 0;
+}
+:global([data-row-key]):has(> :global(span:not([data-scroll-anchor])))
+	> .counts {
+	margin-inline: 4px;
+}
+.counts span {
+	padding: 2px 7px;
+	background: var(--semantic-color-background-canvas);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 1rem;
+	font-variant-numeric: tabular-nums;
 }

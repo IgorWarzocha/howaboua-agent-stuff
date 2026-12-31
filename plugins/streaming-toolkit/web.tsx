@@ -1,16 +1,18 @@
+import { IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	createPortal,
+	Menu,
 	pageHold,
 	useAction,
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import type { SessionPartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { socialEmoji, SocialTaps } from "./contract.ts";
 import { streamingToolkitPlugin } from "./plugin.ts";
-import { PollStrip, registerPolls, pollMessages } from "./poll-ui.tsx";
+import { PollPanel, registerPolls, pollMessages } from "./poll-ui.tsx";
 import styles from "./social.module.css";
 
 type Target = { node: Element; entry: string };
@@ -70,7 +72,13 @@ function SocialHold() {
 	const [visible, setVisible] = useState<Pane[]>([]);
 	useEffect(() => {
 		const update = () => setVisible(panes());
-		const selector = [frame, transcript, message].join(",");
+		const selector = [
+			frame,
+			transcript,
+			message,
+			"[data-transcript-answer-foot]",
+			"[data-transcript-actions]",
+		].join(",");
 		const relevant = (node: Node) =>
 			node instanceof Element &&
 			(node.matches(selector) || node.querySelector(selector) !== null);
@@ -112,10 +120,11 @@ function ChatAudience(pane: Pane) {
 	return (
 		<>
 			<Taps {...pane} />
-			{createPortal(
-				<PollStrip session={pane.session} conversation={pane.conversation} />,
-				pane.root,
-			)}
+			<PollPanel
+				root={pane.root}
+				session={pane.session}
+				conversation={pane.conversation}
+			/>
 		</>
 	);
 }
@@ -150,39 +159,93 @@ function Taps({ session, conversation, targets: rows, root }: Pane) {
 				await read.tap({ entry, emoji }, ctx);
 			});
 		}
-		return createPortal(
-			<div className={styles["social"]} data-social-taps="">
-				{socialEmoji.map((emoji) => {
-					const count = counts.find((t) => t.emoji === emoji)?.count;
-					const label = t("temporary", emoji);
-					return canTap ? (
-						<button
-							key={emoji}
-							type="button"
-							title={label}
-							aria-label={count ? label + ", " + count : label}
-							disabled={pending}
-							onClick={() => tap(emoji)}
-						>
-							{emoji}
-							{count}
-						</button>
-					) : count ? (
-						<span key={emoji}>
-							{emoji}
-							{count}
-						</span>
-					) : null;
-				})}
-			</div>,
-			node,
-			entry,
+		const human = node.hasAttribute("data-transcript-user");
+		const row = human ? node.parentElement?.closest("[data-row-key]") : null;
+		const actions = human
+			? (node.querySelector("[data-transcript-actions]") ?? node)
+			: node.querySelector("[data-transcript-answer-foot]");
+		return (
+			<Fragment key={entry}>
+				{canTap &&
+					actions &&
+					createPortal(<TapPicker pending={pending} tap={tap} />, actions)}
+				{counts.length > 0 &&
+					createPortal(
+						<div className={styles["counts"]} data-social-taps="">
+							{counts.map(({ emoji, count }) => (
+								<span key={emoji} title={t("temporary", emoji)}>
+									{emoji} {count}
+								</span>
+							))}
+						</div>,
+						row ?? node,
+					)}
+			</Fragment>
 		);
 	});
 }
 
+function TapPicker({
+	pending,
+	tap,
+}: {
+	pending: boolean;
+	tap: (emoji: string) => void;
+}) {
+	const { t } = useMessages(messages);
+	const label = t("react");
+	return (
+		<Menu.Root orientation="horizontal">
+			<Menu.Trigger
+				render={
+					<IconButton
+						hierarchy="tertiary"
+						className={styles["trigger"]}
+						title={label}
+						aria-label={label}
+						disabled={pending}
+					/>
+				}
+			>
+				<svg
+					aria-hidden="true"
+					width="16"
+					height="16"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="1.7"
+					strokeLinecap="round"
+				>
+					<path d="M21 11a9 9 0 1 1-8-8M8 14q4 5 8 0M9 10v.4m6-.4v.4M19 2v6m-3-3h6" />
+				</svg>
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="start" sideOffset={4}>
+					<Menu.Popup aria-label={label} className={styles["picker"]}>
+						{socialEmoji.map((emoji) => (
+							<Menu.Item
+								key={emoji}
+								className={styles["emoji"]}
+								aria-label={t("temporary", emoji)}
+								title={t("temporary", emoji)}
+								onClick={() => tap(emoji)}
+							>
+								{emoji}
+							</Menu.Item>
+						))}
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
+
 const messages = streamingToolkitPlugin.messages({
-	en: { temporary: (emoji: string) => emoji + " · Temporary reaction" },
+	en: {
+		react: "React to message",
+		temporary: (emoji: string) => emoji + " · Temporary reaction",
+	},
 });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, [

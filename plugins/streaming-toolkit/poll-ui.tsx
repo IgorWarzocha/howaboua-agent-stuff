@@ -1,13 +1,14 @@
+import { FloatingPoll } from "./floating-poll.tsx";
 import {
 	Button,
 	IconButton,
 	Input,
-	Modal,
 	Tooltip,
 } from "@earendil-works/elanor-react";
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
+	createPortal,
 	ArrowUpwardIcon,
 	CheckIcon,
 	ConfirmPopover,
@@ -22,7 +23,7 @@ import {
 	composerPart,
 	type SessionPartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useState, useEffect } from "react";
 import { Polls } from "./contract.ts";
 import { streamingToolkitPlugin } from "./plugin.ts";
 import styles from "./poll.module.css";
@@ -33,6 +34,10 @@ export const pollMessages = streamingToolkitPlugin.messages({
 		start: "Start poll",
 		active: "Poll in progress",
 		cancel: "Cancel",
+		minimize: "Minimize poll",
+		reopen: "Show poll",
+		title: "Poll",
+		choices: "Options",
 		question: "Question",
 		option: (n: number) => "Option " + n,
 		add: "Add option",
@@ -99,46 +104,107 @@ function usePoll({ session, conversation }: SessionPartProps) {
 function PollLauncher(props: SessionPartProps) {
 	const held = usePoll(props);
 	const { t } = useMessages(pollMessages);
-	const [open, setOpen] = useState(false);
+
 	const send = held?.can.send;
 	if (!send || !held.can.read) return null;
 	const active = !!held.data.poll && !held.data.poll.closed;
 	return (
-		<>
-			<Tool
-				label={t(active ? "active" : "create")}
-				className={styles["launcher"]}
-				aria-haspopup="dialog"
-				disabled={active}
-				focusableWhenDisabled
-				onClick={() => setOpen(true)}
+		<Tool
+			label={t(active ? "reopen" : "create")}
+			className={styles["launcher"]}
+			onClick={(event) => {
+				const frame = event.currentTarget.closest(
+					"[data-coding-session],[data-transcript-session]",
+				);
+				const target = frame?.querySelector(
+					'section[data-transcript="' + props.conversation + '"]',
+				);
+				target?.dispatchEvent(new Event(openPanel));
+			}}
+		>
+			<svg
+				aria-hidden="true"
+				width="18"
+				height="18"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="2"
+				strokeLinecap="round"
 			>
-				<svg
-					aria-hidden="true"
-					width="18"
-					height="18"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					strokeWidth="2"
-					strokeLinecap="round"
-				>
-					<path d="M5 19V9m7 10V4m7 15v-6" />
-				</svg>
-			</Tool>
-			{open && <PollDialog held={held} onClose={() => setOpen(false)} />}
-		</>
+				<path d="M5 19V9m7 10V4m7 15v-6" />
+			</svg>
+		</Tool>
 	);
 }
 
 type PollHeld = NonNullable<ReturnType<typeof usePoll>>;
-function PollDialog({
-	held,
-	onClose,
-}: {
-	held: PollHeld;
-	onClose: () => void;
-}) {
+const openPanel = streamingToolkitPlugin.id("open-poll");
+
+export function PollPanel({
+	root,
+	...props
+}: SessionPartProps & { root: Element }) {
+	const held = usePoll(props);
+	const { t } = useMessages(pollMessages);
+	const poll = held?.data.poll;
+	const canCreate = !poll || poll.closed;
+	const [draft, setDraft] = useState(false);
+	const [hidden, setHidden] = useState<string>();
+	useEffect(() => {
+		function open() {
+			setHidden(undefined);
+			setDraft(canCreate);
+		}
+		root.addEventListener(openPanel, open);
+		return () => root.removeEventListener(openPanel, open);
+	}, [root, canCreate]);
+	const creating = draft && !!held?.can.send && canCreate;
+	if (!held?.can.read || (!creating && !poll)) return null;
+	const folded = !creating && !!poll && hidden === poll.id;
+	const header = creating ? (
+		<>
+			<strong>{t("create")}</strong>
+			<Tool label={t("cancel")} onClick={() => setDraft(false)}>
+				<CloseIcon />
+			</Tool>
+		</>
+	) : folded ? (
+		<button
+			type="button"
+			aria-label={t("reopen")}
+			title={t("reopen")}
+			onClick={() => setHidden(undefined)}
+		>
+			{t("title")} ·{" "}
+			{t(
+				"votes",
+				poll.counts.reduce((sum, n) => sum + n, 0),
+			)}
+		</button>
+	) : (
+		<>
+			<strong>{poll?.question}</strong>
+			<Tool label={t("minimize")} onClick={() => setHidden(poll?.id)}>
+				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+					<path d="M2 8h12" stroke="currentColor" strokeWidth="2" />
+				</svg>
+			</Tool>
+		</>
+	);
+	return createPortal(
+		<FloatingPoll root={root} header={header}>
+			{creating ? (
+				<PollForm held={held} onClose={() => setDraft(false)} />
+			) : !folded && poll ? (
+				<Results key={poll.id} held={held} />
+			) : null}
+		</FloatingPoll>,
+		document.body,
+	);
+}
+
+function PollForm({ held, onClose }: { held: PollHeld; onClose: () => void }) {
 	const { t } = useMessages(pollMessages);
 	const action = useAction(held);
 	const [size, setSize] = useState(2);
@@ -146,127 +212,91 @@ function PollDialog({
 	const send = held.can.send;
 	const active = held.data.poll && !held.data.poll.closed;
 	return (
-		<Modal.Root
-			open
-			onOpenChange={(next) => {
-				if (!next && !action.pending) onClose();
+		<form
+			className={styles["form"]}
+			onSubmit={(e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				if (!send || active || action.pending) return;
+				const data = new FormData(e.currentTarget);
+				const question = String(data.get("question")).trim();
+				const options = data
+					.getAll("option")
+					.map((value) => String(value).trim());
+				const minutes = Number(data.get("minutes"));
+				if (
+					new Set(options.map((value) => value.toLowerCase())).size !==
+					options.length
+				) {
+					setDuplicate(true);
+					return;
+				}
+				void action.run(async (ctx) => {
+					if (!(await send.create({ question, options, minutes }, ctx)))
+						throw new Error(t("failed"));
+					onClose();
+				});
 			}}
 		>
-			<Modal.Portal>
-				<Modal.Backdrop />
-				<Modal.Viewport>
-					<Modal.Popup>
-						<Modal.Body>
-							<form
-								className={styles["form"]}
-								onSubmit={(e) => {
-									e.preventDefault();
-									e.stopPropagation();
-									if (!send || active || action.pending) return;
-									const data = new FormData(e.currentTarget);
-									const question = String(data.get("question")).trim();
-									const options = data
-										.getAll("option")
-										.map((value) => String(value).trim());
-									const minutes = Number(data.get("minutes"));
-									if (
-										new Set(options.map((value) => value.toLowerCase()))
-											.size !== options.length
-									) {
-										setDuplicate(true);
-										return;
-									}
-									void action.run(async (ctx) => {
-										if (
-											!(await send.create({ question, options, minutes }, ctx))
-										)
-											throw new Error(t("failed"));
-										onClose();
-									});
-								}}
-							>
-								<div className={styles["row"]}>
-									<Modal.Title>{t("create")}</Modal.Title>
-									<Tool
-										label={t("cancel")}
-										disabled={action.pending}
-										onClick={onClose}
-									>
-										<CloseIcon />
-									</Tool>
-								</div>
-								<label>
-									{t("question")}
-									<Input
-										name="question"
-										maxLength={240}
-										required
-										pattern=".*\S.*"
-									/>
-								</label>
-								{Array.from({ length: size }, (_, i) => (
-									<Input
-										key={i}
-										name="option"
-										aria-label={t("option", i + 1)}
-										placeholder={t("option", i + 1)}
-										required
-										maxLength={100}
-										pattern=".*\S.*"
-										onChange={() => setDuplicate(false)}
-									/>
-								))}
-								{duplicate && <ErrorLine text={t("duplicate")} />}
-								<div className={styles["row"]}>
-									<label>
-										{t("minutes")}
-										<Input
-											name="minutes"
-											inputMode="numeric"
-											pattern="[1-9]|[1-5][0-9]|60"
-											title={t("range")}
-											required
-											defaultValue="5"
-										/>
-									</label>
-									<div>
-										<Tool
-											label={t("remove")}
-											disabled={size === 2}
-											onClick={() => {
-												setSize(size - 1);
-												setDuplicate(false);
-											}}
-										>
-											<CloseIcon />
-										</Tool>
-										<Tool
-											label={t("add")}
-											disabled={size === 6}
-											onClick={() => setSize(size + 1)}
-										>
-											<AddIcon />
-										</Tool>
-									</div>
-								</div>
-								{active && <ErrorLine text={t("active")} />}
-								{action.error && <ErrorLine text={action.error} />}
-								<Button type="submit" disabled={!!active || action.pending}>
-									{t("start")}
-								</Button>
-							</form>
-						</Modal.Body>
-					</Modal.Popup>
-				</Modal.Viewport>
-			</Modal.Portal>
-		</Modal.Root>
+			<label>
+				{t("question")}
+				<Input name="question" maxLength={240} required pattern=".*\S.*" />
+			</label>
+			<div className={styles["row"]}>
+				<span>{t("choices")}</span>
+				<div>
+					<Tool
+						label={t("remove")}
+						disabled={size === 2}
+						onClick={() => {
+							setSize(size - 1);
+							setDuplicate(false);
+						}}
+					>
+						<CloseIcon />
+					</Tool>
+					<Tool
+						label={t("add")}
+						disabled={size === 6}
+						onClick={() => setSize(size + 1)}
+					>
+						<AddIcon />
+					</Tool>
+				</div>
+			</div>
+			{Array.from({ length: size }, (_, i) => (
+				<Input
+					key={i}
+					name="option"
+					aria-label={t("option", i + 1)}
+					placeholder={t("option", i + 1)}
+					required
+					maxLength={100}
+					pattern=".*\S.*"
+					onChange={() => setDuplicate(false)}
+				/>
+			))}
+			{duplicate && <ErrorLine text={t("duplicate")} />}
+			<div className={styles["row"]}>
+				<label className={styles["duration"]}>
+					{t("minutes")}
+					<Input
+						name="minutes"
+						inputMode="numeric"
+						pattern="[1-9]|[1-5][0-9]|60"
+						title={t("range")}
+						required
+						defaultValue="5"
+					/>
+				</label>
+			</div>
+			{active && <ErrorLine text={t("active")} />}
+			{action.error && <ErrorLine text={action.error} />}
+			<Button type="submit" disabled={!!active || action.pending}>
+				{t("start")}
+			</Button>
+		</form>
 	);
-}
-
-export function PollStrip(props: SessionPartProps) {
-	const held = usePoll(props);
-	const poll = held?.data.poll;
-	return held?.can.read && poll ? <Results key={poll.id} held={held} /> : null;
 }
 
 function Results({ held }: { held: PollHeld }) {
@@ -286,10 +316,38 @@ function Results({ held }: { held: PollHeld }) {
 		<section
 			data-audience-poll=""
 			aria-label={question}
-			className={styles["strip"]}
+			className={styles["results"]}
 		>
+			<div className={styles["options"]}>
+				{options.map((option, i) => {
+					const count = counts[i] ?? 0;
+					return (
+						<button
+							type="button"
+							key={option}
+							aria-pressed={choice === i}
+							disabled={closed || action.pending}
+							onClick={() => {
+								if (choice !== i)
+									void action.run(async (ctx) => {
+										if (!(await read.vote({ id, option: i }, ctx)))
+											throw new Error(t("failed"));
+									});
+							}}
+						>
+							<span
+								aria-hidden="true"
+								className={styles["bar"]}
+								style={{ width: (100 * count) / (total || 1) + "%" }}
+							/>
+							{choice === i && <CheckIcon />}
+							<span>{option}</span>
+							<b>{count}</b>
+						</button>
+					);
+				})}
+			</div>
 			<div className={styles["row"]}>
-				<strong>{question}</strong>
 				<output>
 					{t("votes", total)} · {closed ? t("closed") : t("until", time)}
 				</output>
@@ -330,35 +388,6 @@ function Results({ held }: { held: PollHeld }) {
 							}
 						/>
 					))}
-			</div>
-			<div className={styles["options"]}>
-				{options.map((option, i) => {
-					const count = counts[i] ?? 0;
-					return (
-						<button
-							type="button"
-							key={option}
-							aria-pressed={choice === i}
-							disabled={closed || action.pending}
-							onClick={() => {
-								if (choice !== i)
-									void action.run(async (ctx) => {
-										if (!(await read.vote({ id, option: i }, ctx)))
-											throw new Error(t("failed"));
-									});
-							}}
-						>
-							<span
-								aria-hidden="true"
-								className={styles["bar"]}
-								style={{ width: (100 * count) / (total || 1) + "%" }}
-							/>
-							{choice === i && <CheckIcon />}
-							<span>{option}</span>
-							<b>{count}</b>
-						</button>
-					);
-				})}
 			</div>
 			{action.error && <ErrorLine text={action.error} />}
 		</section>
