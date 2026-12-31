@@ -84,6 +84,22 @@ function isMuted(
 	);
 }
 
+async function visibleOriginal(
+	env: StoreEnv,
+	id: string,
+	access: AccessChecker,
+	mutes: Awaited<ReturnType<typeof resolveMutes>>,
+	ctx: RoamContext,
+) {
+	const original = await env.tables.posts.get({ id }, ctx);
+	return (
+		!!original &&
+		!original.deleted &&
+		!isMuted(original, mutes) &&
+		access.canReadWorkspace(optWs(original.workspace))
+	);
+}
+
 export async function queryUnavailablePosts(
 	env: StoreEnv,
 	caller: FeedCaller,
@@ -237,16 +253,11 @@ export async function queryTimeline(
 			continue;
 		}
 		if (!(await access.canReadWorkspace(optWs(row.workspace)))) continue;
-		if (row.repostOf) {
-			const original = await env.tables.posts.get({ id: row.repostOf }, ctx);
-			if (
-				!original ||
-				original.deleted ||
-				isMuted(original, mutes) ||
-				!(await access.canReadWorkspace(optWs(original.workspace)))
-			)
-				continue;
-		}
+		if (
+			row.repostOf &&
+			!(await visibleOriginal(env, row.repostOf, access, mutes, ctx))
+		)
+			continue;
 		matched.push(row);
 		if (matched.length > limit) break;
 	}
@@ -383,7 +394,10 @@ export async function querySearch(
 	const needle = args.query.trim().toLowerCase();
 	const limit = Math.min(args.limit ?? DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT);
 	const access = new AccessChecker(caller, env.runtime(), ctx);
-	const allActors = await allKnownActors(env, viewerId, ctx, false, caller);
+	const [allActors, mutes] = await Promise.all([
+		allKnownActors(env, viewerId, ctx, false, caller),
+		env.tx((tx) => resolveMutes(env, tx, viewerId), ctx),
+	]);
 
 	const matchedActors = needle
 		? allActors.filter(
@@ -404,7 +418,13 @@ export async function querySearch(
 				`${row.text} ${row.tagsJson} ${row.mentionsJson} ${row.authorJson}`.toLowerCase();
 			if (!haystack.includes(needle)) continue;
 		}
+		if (isMuted(row, mutes)) continue;
 		if (!(await access.canReadWorkspace(optWs(row.workspace)))) continue;
+		if (
+			row.repostOf &&
+			!(await visibleOriginal(env, row.repostOf, access, mutes, ctx))
+		)
+			continue;
 		matchedPosts.push(row);
 		if (matchedPosts.length > limit) break;
 	}
@@ -412,7 +432,9 @@ export async function querySearch(
 	const pageRows = hasMore ? matchedPosts.slice(0, limit) : matchedPosts;
 	const last = pageRows[pageRows.length - 1];
 	return {
-		posts: await hydratePosts(env, pageRows, viewerId, access, ctx),
+		posts: await hydratePosts(env, pageRows, viewerId, access, ctx, (ref) =>
+			isMuted(ref, mutes),
+		),
 		actors: matchedActors,
 		nextCursor: hasMore && last ? encodeCursor(last.createdAt, last.id) : null,
 	};

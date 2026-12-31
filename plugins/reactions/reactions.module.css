@@ -63,3 +63,6 @@
 	.selected:enabled:not([data-disabled], [aria-disabled="true"]) {
 	opacity: 1;
 }
+.emojiSearch {
+	inline-size: min(19rem, var(--available-width, 90vw));
+}

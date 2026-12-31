@@ -32,7 +32,11 @@ import {
 } from "./context.tsx";
 import { VaultExplorer } from "./explorer.tsx";
 import { GraphCanvas } from "./graph-view.tsx";
-import { NewNoteModal, QuickSwitcherModal } from "./modals.tsx";
+import {
+	isSwitcherShortcut,
+	NewNoteModal,
+	QuickSwitcherModal,
+} from "./modals.tsx";
 import { NoteView } from "./note-view.tsx";
 import { SETTINGS_ROUTE, type VaultRoute } from "./route.ts";
 import styles from "./vault.module.css";
@@ -91,23 +95,32 @@ function VaultShellBody({ route }: { readonly route: VaultRoute }) {
 	}, [route.kind]);
 
 	useEffect(() => {
+		const el = shell.current;
+		if (!el) return;
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (
-				(e.metaKey || e.ctrlKey) &&
-				(e.key.toLowerCase() === "k" || e.key.toLowerCase() === "o")
+				!e.defaultPrevented &&
+				!e.isComposing &&
+				isSwitcherShortcut(e) &&
+				(e.composedPath().includes(el) || e.target === el.closest("main"))
 			) {
 				e.preventDefault();
+				e.stopPropagation();
+				// With no control focused, return to Vault rather than the host frame.
+				if (e.target === el.closest("main")) el.focus({ preventScroll: true });
 				openQuickSwitcher();
 			}
 		};
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
+		// Handle Vault shortcuts before the host's window-level search shortcut.
+		document.addEventListener("keydown", onKeyDown);
+		return () => document.removeEventListener("keydown", onKeyDown);
 	}, [openQuickSwitcher]);
 
 	return (
 		<div
 			className={styles["vaultShell"]}
 			ref={shell}
+			tabIndex={-1}
 			data-drawer={narrow && drawerOpen ? "true" : undefined}
 		>
 			<nav aria-label="Vault navigation" className={styles["ribbon"]}>

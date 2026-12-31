@@ -41,11 +41,13 @@ function NativeModal({
 	open,
 	title,
 	onClose,
+	onKeyDown,
 	children,
 }: {
 	readonly open: boolean;
 	readonly title: string;
 	readonly onClose: () => void;
+	readonly onKeyDown?: (event: KeyboardEvent<HTMLDialogElement>) => void;
 	readonly children: ReactNode;
 }) {
 	const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -85,6 +87,7 @@ function NativeModal({
 				onClose();
 			}}
 			onClose={onClose}
+			onKeyDown={onKeyDown}
 			onPointerDown={(e) => {
 				if (dialogRef.current) {
 					pressedOutsideRef.current = isOutside(e, dialogRef.current);
@@ -105,6 +108,17 @@ function NativeModal({
 		>
 			{children}
 		</dialog>
+	);
+}
+
+export function isSwitcherShortcut(
+	e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">,
+) {
+	return (
+		(e.metaKey || e.ctrlKey) &&
+		!e.altKey &&
+		!e.shiftKey &&
+		["k", "o"].includes(e.key.toLowerCase())
 	);
 }
 
@@ -183,7 +197,22 @@ function QuickSwitcherInner({ onClose }: { readonly onClose: () => void }) {
 	};
 
 	return (
-		<NativeModal onClose={onClose} open title="Quick switcher">
+		<NativeModal
+			onClose={onClose}
+			open
+			title="Quick switcher"
+			onKeyDown={(e) => {
+				if (
+					e.nativeEvent.isComposing ||
+					(e.key !== "Escape" && !isSwitcherShortcut(e))
+				)
+					return;
+				e.preventDefault();
+				e.stopPropagation();
+				// Native close restores the opener before React removes the dialog.
+				if (e.key === "Escape") e.currentTarget.close();
+			}}
+		>
 			<div className={styles["switcherBox"]}>
 				<div className={styles["switcherInputRow"]}>
 					<SearchIcon />

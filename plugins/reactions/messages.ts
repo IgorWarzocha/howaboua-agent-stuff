@@ -27,6 +27,8 @@ export const settingsMessages = reactionsPlugin.messages(
 			resetNote:
 				"Replace this list with OK, Reconsider, Push and Verify. This also removes custom shortcuts.",
 			icon: "Icon",
+			searchEmoji: "Search emoji",
+			noEmoji: "No matching emoji.",
 			label: "Label",
 			position: "Position",
 			place: (at: number, of: number) => at + " of " + of,

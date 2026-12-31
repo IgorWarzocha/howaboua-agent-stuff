@@ -9,6 +9,8 @@ Lets people react to finished assistant replies in a conversation without necess
 - **Single-emoji assistant replies**: when an assistant answer consists of a single emoji, it tucks neatly under the message it answers.
 - Each person's reaction selections are tracked independently per reply; selecting the active reaction again removes it before delivery.
 
+In either reaction editor, search for an emoji beside **Icon**, paste one, or type a shortcode such as `:robot:` for 🤖.
+
 ## Personal preferences
 
 In **Preferences → Reactions**, choose **Start with the four defaults** to make your own list, even with no chat open. Or open a chat first and choose **Use this picker across chats** to copy its visible reactions, order and shortcuts.

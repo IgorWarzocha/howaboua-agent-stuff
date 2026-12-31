@@ -23,7 +23,13 @@ import {
 	useTargetNames,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import {
+	type KeyboardEvent,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { messages } from "../messages.ts";
 import { AllSkills, type Details, SkillKind } from "../skills/kind.ts";
 import { type SkillRow, useSkillCalls } from "./calls.ts";
@@ -77,7 +83,53 @@ function useSkillRows() {
 	return { list, shown, whole: list.kind === "ready" && !list.moreAfter };
 }
 
+// Only Roam skills have links. File rows offer a copy action, never a search result to open.
+function useSearchKeys() {
+	const manager = useRef<HTMLElement>(null);
+	const current = () =>
+		manager.current?.querySelector<HTMLAnchorElement>("a[data-skill-match]");
+	function clearMatch() {
+		current()?.removeAttribute("data-skill-match");
+	}
+	function navigate(event: KeyboardEvent) {
+		if (
+			!(event.target instanceof HTMLInputElement) ||
+			event.nativeEvent.isComposing ||
+			event.altKey ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.shiftKey ||
+			!["ArrowDown", "ArrowUp", "Enter"].includes(event.key)
+		)
+			return;
+		const links = manager.current?.querySelectorAll<HTMLAnchorElement>(
+			`a.${styles["skill"]}`,
+		);
+		if (!links?.length) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const selected = current();
+		if (event.key === "Enter") {
+			(selected ?? links[0])?.click();
+			return;
+		}
+		const index = selected ? Array.from(links).indexOf(selected) : -1;
+		const next =
+			event.key === "ArrowDown"
+				? Math.min(index + 1, links.length - 1)
+				: index < 0
+					? links.length - 1
+					: Math.max(0, index - 1);
+		clearMatch();
+		const match = links[next];
+		match?.setAttribute("data-skill-match", "");
+		match?.scrollIntoView({ block: "nearest" });
+	}
+	return { manager, navigate, clearMatch };
+}
+
 export function SkillsManager() {
+	const { manager, navigate, clearMatch } = useSearchKeys();
 	const { t } = useMessages(messages);
 	const { list, shown, whole } = useSkillRows();
 	const calls = useSkillCalls();
@@ -137,12 +189,23 @@ export function SkillsManager() {
 	}
 
 	return (
-		<section aria-label={t("kindTitle")} className={styles["manager"]}>
-			<div className={styles["head"]}>
+		<section
+			ref={manager}
+			aria-label={t("kindTitle")}
+			className={styles["manager"]}
+		>
+			<div
+				className={styles["head"]}
+				onKeyDownCapture={navigate}
+				onBlur={clearMatch}
+			>
 				<SearchField
 					placeholder={t("search")}
 					value={search}
-					onChange={setSearch}
+					onChange={(value) => {
+						clearMatch();
+						setSearch(value);
+					}}
 					autoFocus={false}
 					clearLabel={t("clear")}
 				/>

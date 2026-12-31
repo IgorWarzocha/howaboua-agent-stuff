@@ -135,6 +135,13 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	border-radius: var(--semantic-dimension-radius-small);
 }
+.skill[data-skill-match] {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid
+		var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+	border-radius: var(--semantic-dimension-radius-small);
+}
+.skill[data-skill-match],
 .row:hover {
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 }

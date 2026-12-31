@@ -23,6 +23,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { Fragment, useState } from "react";
 import { readReactions, type ReactionsSettingsKind } from "./contract.ts";
+import { EmojiSearch, expandShortcode } from "./emoji-search.tsx";
 import { settingsMessages } from "./messages.ts";
 import styles from "./reactions.module.css";
 import { Shortcut, shortcutLabel } from "./shortcut.tsx";
@@ -163,6 +164,10 @@ function Editor({
 	const sameIcon = others.find((r) => r.icon === icon.trim());
 	const sameKey = shortcut && others.find((r) => r.shortcut === shortcut);
 	const [problem, setProblem] = useState<string>();
+	function changeIcon(value: string) {
+		setIcon(expandShortcode(value));
+		setProblem(undefined);
+	}
 	const problemText = stale
 		? t("stale")
 		: sameIcon
@@ -204,10 +209,8 @@ function Editor({
 					label={t("icon")}
 					placeholder="👍"
 					value={icon}
-					onChange={(value) => {
-						setIcon(value);
-						setProblem(undefined);
-					}}
+					onChange={changeIcon}
+					end={<EmojiSearch choose={changeIcon} />}
 				/>
 				<InputRow
 					label={t("label")}

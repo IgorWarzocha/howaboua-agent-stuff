@@ -4,17 +4,12 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-	type Actor,
-	MAX_POST_TEXT,
-	type MentionGroup,
-	type Post,
-} from "../contract.ts";
+import { MAX_POST_TEXT, type MentionGroup, type Post } from "../contract.ts";
 import { RESERVED_MENTION_GROUP_HANDLES } from "../mention-groups.ts";
 import { extractMentionHandles, trimPostText } from "../mention-text.ts";
-import { ActorAvatar } from "./avatar.tsx";
 import composerStyles from "./composer.module.css";
 import { useFeed } from "./context.tsx";
+import { type MentionSuggestion, useMentionMenu } from "./mention-menu.tsx";
 import { findMentionQuery, MentionTextarea } from "./mention-textarea.tsx";
 import { webMessages } from "./messages.ts";
 import styles from "./post.module.css";
@@ -34,7 +29,6 @@ export function PostEditor({
 
 	const [text, setText] = useState(post.text);
 	const [caret, setCaret] = useState(post.text.length);
-	const [mentionIndex, setMentionIndex] = useState(0);
 	const [dismissedMentionAt, setDismissedMentionAt] = useState<number | null>(
 		null,
 	);
@@ -87,10 +81,6 @@ export function PostEditor({
 		};
 	}, [api, loadGroups, mentionOpen, post.workspace]);
 
-	type MentionSuggestion =
-		| { readonly kind: "actor"; readonly actor: Actor }
-		| { readonly kind: "group"; readonly group: MentionGroup };
-
 	const mentionSuggestions = useMemo<readonly MentionSuggestion[]>(() => {
 		if (!mention || mentionDismissed) return [];
 		const q = mention.query.toLowerCase();
@@ -120,23 +110,6 @@ export function PostEditor({
 			? [...matchingGroups, ...matchingActors]
 			: [...matchingActors, ...matchingGroups];
 	}, [directory.actors, meActorId, mention, mentionDismissed, mentionGroups]);
-
-	const collidingMentionHandles = useMemo(() => {
-		const counts = new Map<string, number>();
-		for (const item of mentionSuggestions) {
-			if (item.kind !== "actor") continue;
-			const h = item.actor.handle.toLowerCase();
-			counts.set(h, (counts.get(h) ?? 0) + 1);
-		}
-		return new Set(
-			[...counts.entries()].filter(([, n]) => n > 1).map(([h]) => h),
-		);
-	}, [mentionSuggestions]);
-
-	const activeMentionIndex =
-		mentionSuggestions.length > 0
-			? Math.min(mentionIndex, mentionSuggestions.length - 1)
-			: 0;
 
 	const insertMention = (item: MentionSuggestion) => {
 		if (!mention) return;
@@ -171,13 +144,15 @@ export function PostEditor({
 		}
 		const nextCaret = mention.start + handle.length + 2;
 		setCaret(nextCaret);
-		setMentionIndex(0);
 		setDismissedMentionAt(null);
 		requestAnimationFrame(() => {
 			textareaRef.current?.focus();
 			textareaRef.current?.setSelectionRange(nextCaret, nextCaret);
 		});
 	};
+	const mentionMenu = useMentionMenu(mentionSuggestions, insertMention, () => {
+		if (mention) setDismissedMentionAt(mention.start);
+	});
 
 	const trimmed = trimPostText(text);
 	const hasAttachment =
@@ -230,7 +205,7 @@ export function PostEditor({
 						const value = event.currentTarget.value;
 						setText(value);
 						setCaret(event.currentTarget.selectionStart ?? value.length);
-						setMentionIndex(0);
+						mentionMenu.reset();
 						setDismissedMentionAt(null);
 					}}
 					onClick={(event) =>
@@ -239,41 +214,7 @@ export function PostEditor({
 					onFocus={() => {}}
 					onKeyDown={(event) => {
 						if (saveAction.pending) return;
-						if (
-							mentionSuggestions.length > 0 &&
-							!event.nativeEvent.isComposing
-						) {
-							if (event.key === "ArrowDown") {
-								event.preventDefault();
-								setMentionIndex((i) => (i + 1) % mentionSuggestions.length);
-								return;
-							}
-							if (event.key === "ArrowUp") {
-								event.preventDefault();
-								setMentionIndex(
-									(i) =>
-										(i - 1 + mentionSuggestions.length) %
-										mentionSuggestions.length,
-								);
-								return;
-							}
-							if (
-								(event.key === "Enter" && !event.metaKey && !event.ctrlKey) ||
-								event.key === "Tab"
-							) {
-								const picked = mentionSuggestions[activeMentionIndex];
-								if (picked) {
-									event.preventDefault();
-									insertMention(picked);
-									return;
-								}
-							}
-							if (event.key === "Escape" && mention) {
-								event.preventDefault();
-								setDismissedMentionAt(mention.start);
-								return;
-							}
-						}
+						if (mentionMenu.handleKey(event)) return;
 						if (event.key === "Escape" && !event.nativeEvent.isComposing) {
 							event.preventDefault();
 							onCancel();
@@ -296,62 +237,7 @@ export function PostEditor({
 					value={text}
 				/>
 
-				{!saveAction.pending && mentionSuggestions.length > 0 ? (
-					<div className={composerStyles["mentionPopover"]}>
-						{mentionSuggestions.map((item, idx) =>
-							item.kind === "actor" ? (
-								<button
-									className={composerStyles["mentionItem"]}
-									data-active={idx === activeMentionIndex || undefined}
-									key={item.actor.id}
-									onClick={() => insertMention(item)}
-									onMouseDown={(event) => event.preventDefault()}
-									onMouseEnter={() => setMentionIndex(idx)}
-									type="button"
-								>
-									<ActorAvatar actor={item.actor} size={24} />
-									<span className={composerStyles["mentionName"]}>
-										{item.actor.name}
-									</span>
-									<span className={composerStyles["mentionHandle"]}>
-										@{item.actor.handle}
-										{collidingMentionHandles.has(
-											item.actor.handle.toLowerCase(),
-										)
-											? ` · ${item.actor.kind}`
-											: ""}
-									</span>
-								</button>
-							) : (
-								<button
-									className={composerStyles["mentionItem"]}
-									data-active={idx === activeMentionIndex || undefined}
-									key={item.group.id}
-									onClick={() => insertMention(item)}
-									onMouseDown={(event) => event.preventDefault()}
-									onMouseEnter={() => setMentionIndex(idx)}
-									type="button"
-								>
-									<span
-										aria-hidden="true"
-										className={composerStyles["mentionGroupBadge"]}
-									>
-										@
-									</span>
-									<span className={composerStyles["mentionName"]}>
-										{item.group.name}
-									</span>
-									<span className={composerStyles["mentionHandle"]}>
-										@{item.group.handle}
-									</span>
-									<span className={composerStyles["mentionMeta"]}>
-										{item.group.count}
-									</span>
-								</button>
-							),
-						)}
-					</div>
-				) : null}
+				{!saveAction.pending && mentionMenu.menu}
 			</div>
 
 			<div className={styles["editActions"]}>

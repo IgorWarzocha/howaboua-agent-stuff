@@ -27,7 +27,6 @@ import {
 	useState,
 } from "react";
 import {
-	type Actor,
 	type LinkAttachment,
 	MAX_MEDIA_PER_POST,
 	MAX_POST_TEXT,
@@ -48,6 +47,7 @@ import { useFeed } from "./context.tsx";
 import { readFileAsBase64 } from "./format.ts";
 import { PollIcon } from "./icons.tsx";
 import { LinkPreviewCard } from "./link-preview.tsx";
+import { type MentionSuggestion, useMentionMenu } from "./mention-menu.tsx";
 import { findMentionQuery, MentionTextarea } from "./mention-textarea.tsx";
 import { webMessages } from "./messages.ts";
 import { formatScheduleLabel, ScheduleSheet } from "./schedule-sheet.tsx";
@@ -141,7 +141,6 @@ export function Composer({
 		workspace !== null && !replyTo && canParticipate(null);
 	const scopeGlobal = canShareGlobally && shareGlobally;
 	const [caret, setCaret] = useState(0);
-	const [mentionIndex, setMentionIndex] = useState(0);
 	const [dismissedMentionAt, setDismissedMentionAt] = useState<number | null>(
 		null,
 	);
@@ -201,25 +200,6 @@ export function Composer({
 					}
 				: undefined;
 		setDictating(active);
-	}
-	function insertDictation(words: string) {
-		const range = selection.current;
-		if (
-			!range ||
-			range.text !== text ||
-			range.text !== textareaRef.current?.value ||
-			text.length - range.end + range.start + words.length > MAX_POST_TEXT
-		) {
-			setUnplaced(words);
-			return;
-		}
-		const next = text.slice(0, range.start) + words + text.slice(range.end);
-		const position = range.start + words.length;
-		inserted.current = { text: next, position };
-		setText(next);
-		setCaret(position);
-		setMentionIndex(0);
-		setDismissedMentionAt(null);
 	}
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const mediaRef = useRef<DraftMedia[]>(media);
@@ -281,10 +261,6 @@ export function Composer({
 		};
 	}, [api, effectiveWorkspace, mentionOpen, runUnfurl]);
 
-	type MentionSuggestion =
-		| { readonly kind: "actor"; readonly actor: Actor }
-		| { readonly kind: "group"; readonly group: MentionGroup };
-
 	const mentionSuggestions = useMemo<readonly MentionSuggestion[]>(() => {
 		if (!mention || mentionDismissed) return [];
 		const q = mention.query.toLowerCase();
@@ -314,23 +290,6 @@ export function Composer({
 			? [...matchingGroups, ...matchingActors]
 			: [...matchingActors, ...matchingGroups];
 	}, [directory.actors, meActorId, mention, mentionDismissed, mentionGroups]);
-
-	const collidingMentionHandles = useMemo(() => {
-		const counts = new Map<string, number>();
-		for (const item of mentionSuggestions) {
-			if (item.kind !== "actor") continue;
-			const h = item.actor.handle.toLowerCase();
-			counts.set(h, (counts.get(h) ?? 0) + 1);
-		}
-		return new Set(
-			[...counts.entries()].filter(([, n]) => n > 1).map(([h]) => h),
-		);
-	}, [mentionSuggestions]);
-
-	const activeMentionIndex =
-		mentionSuggestions.length > 0
-			? Math.min(mentionIndex, mentionSuggestions.length - 1)
-			: 0;
 
 	const insertMention = (item: MentionSuggestion) => {
 		if (!mention) return;
@@ -365,13 +324,35 @@ export function Composer({
 		}
 		const nextCaret = mention.start + handle.length + 2;
 		setCaret(nextCaret);
-		setMentionIndex(0);
 		setDismissedMentionAt(null);
 		requestAnimationFrame(() => {
 			textareaRef.current?.focus();
 			textareaRef.current?.setSelectionRange(nextCaret, nextCaret);
 		});
 	};
+	const mentionMenu = useMentionMenu(mentionSuggestions, insertMention, () => {
+		if (mention) setDismissedMentionAt(mention.start);
+	});
+
+	function insertDictation(words: string) {
+		const range = selection.current;
+		if (
+			!range ||
+			range.text !== text ||
+			range.text !== textareaRef.current?.value ||
+			text.length - range.end + range.start + words.length > MAX_POST_TEXT
+		) {
+			setUnplaced(words);
+			return;
+		}
+		const next = text.slice(0, range.start) + words + text.slice(range.end);
+		const position = range.start + words.length;
+		inserted.current = { text: next, position };
+		setText(next);
+		setCaret(position);
+		mentionMenu.reset();
+		setDismissedMentionAt(null);
+	}
 
 	const uploadFiles = async (incoming: readonly File[]) => {
 		// Paste and drop land on the outer composer, outside the inert draft.
@@ -675,7 +656,7 @@ export function Composer({
 								const value = event.currentTarget.value;
 								setText(value);
 								setCaret(event.currentTarget.selectionStart ?? value.length);
-								setMentionIndex(0);
+								mentionMenu.reset();
 								setDismissedMentionAt(null);
 							}}
 							onClick={(event) =>
@@ -683,43 +664,7 @@ export function Composer({
 							}
 							onFocus={() => setExpanded(true)}
 							onKeyDown={(event) => {
-								if (
-									mentionSuggestions.length > 0 &&
-									!event.nativeEvent.isComposing
-								) {
-									if (event.key === "ArrowDown") {
-										event.preventDefault();
-										setMentionIndex((i) => (i + 1) % mentionSuggestions.length);
-										return;
-									}
-									if (event.key === "ArrowUp") {
-										event.preventDefault();
-										setMentionIndex(
-											(i) =>
-												(i - 1 + mentionSuggestions.length) %
-												mentionSuggestions.length,
-										);
-										return;
-									}
-									if (
-										(event.key === "Enter" &&
-											!event.metaKey &&
-											!event.ctrlKey) ||
-										event.key === "Tab"
-									) {
-										const picked = mentionSuggestions[activeMentionIndex];
-										if (picked) {
-											event.preventDefault();
-											insertMention(picked);
-											return;
-										}
-									}
-									if (event.key === "Escape" && mention) {
-										event.preventDefault();
-										setDismissedMentionAt(mention.start);
-										return;
-									}
-								}
+								if (mentionMenu.handleKey(event)) return;
 								if (
 									(event.metaKey || event.ctrlKey) &&
 									event.key === "Enter" &&
@@ -746,62 +691,7 @@ export function Composer({
 							value={text}
 						/>
 
-						{!dictating && mentionSuggestions.length > 0 ? (
-							<div className={styles["mentionPopover"]}>
-								{mentionSuggestions.map((item, idx) =>
-									item.kind === "actor" ? (
-										<button
-											className={styles["mentionItem"]}
-											data-active={idx === activeMentionIndex || undefined}
-											key={item.actor.id}
-											onClick={() => insertMention(item)}
-											onMouseDown={(event) => event.preventDefault()}
-											onMouseEnter={() => setMentionIndex(idx)}
-											type="button"
-										>
-											<ActorAvatar actor={item.actor} size={24} />
-											<span className={styles["mentionName"]}>
-												{item.actor.name}
-											</span>
-											<span className={styles["mentionHandle"]}>
-												@{item.actor.handle}
-												{collidingMentionHandles.has(
-													item.actor.handle.toLowerCase(),
-												)
-													? ` · ${item.actor.kind}`
-													: ""}
-											</span>
-										</button>
-									) : (
-										<button
-											className={styles["mentionItem"]}
-											data-active={idx === activeMentionIndex || undefined}
-											key={item.group.id}
-											onClick={() => insertMention(item)}
-											onMouseDown={(event) => event.preventDefault()}
-											onMouseEnter={() => setMentionIndex(idx)}
-											type="button"
-										>
-											<span
-												aria-hidden="true"
-												className={styles["mentionGroupBadge"]}
-											>
-												@
-											</span>
-											<span className={styles["mentionName"]}>
-												{item.group.name}
-											</span>
-											<span className={styles["mentionHandle"]}>
-												@{item.group.handle}
-											</span>
-											<span className={styles["mentionMeta"]}>
-												{item.group.count}
-											</span>
-										</button>
-									),
-								)}
-							</div>
-						) : null}
+						{!dictating && mentionMenu.menu}
 					</div>
 
 					{!isExpanded ? (

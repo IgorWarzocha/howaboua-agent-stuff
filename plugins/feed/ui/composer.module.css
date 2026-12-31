@@ -139,13 +139,9 @@
 }
 
 .mentionPopover {
-	position: absolute;
-	inset-block-start: 100%;
-	inset-inline-start: 0;
-	z-index: 30;
-	min-inline-size: 220px;
+	margin-block-start: 4px;
 	max-inline-size: 320px;
-	max-block-size: 320px;
+	max-block-size: min(260px, 30dvh);
 	overflow-y: auto;
 	background: var(--semantic-color-background-surface);
 	border: 1px solid var(--semantic-color-border-secondary);
@@ -159,6 +155,7 @@
 
 .mentionItem {
 	display: flex;
+	flex: none;
 	align-items: center;
 	gap: 8px;
 	border: none;
@@ -170,7 +167,13 @@
 	text-align: start;
 }
 
-.mentionItem:hover,
+.mentionItem .mentionName,
+.mentionItem .mentionHandle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .mentionItem[data-active="true"] {
 	background: var(--semantic-color-background-fill-ghost-hover);
 }
