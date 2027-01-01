@@ -3,10 +3,14 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { CORE_REQUIRED, CoreConnection } from "../core/backend.js";
-import type { CoreMachine } from "../core/machines.js";
 import { AgentMonitor } from "../monitor.js";
 import { compactMonitoredAgent } from "../monitor-record.js";
+import type {
+	TerminalClient,
+	TerminalHost,
+	TerminalIdentity,
+	TerminalMachine,
+} from "../terminal-backend.js";
 import type {
 	MachineStatus,
 	MonitoredAgent,
@@ -81,13 +85,15 @@ export class AgentFleet {
 	private activationFailure: Error | undefined;
 	private generation = 0;
 	private readonly pi: ExtensionAPI;
+	readonly host: TerminalHost;
 	private readonly runtimes = new Map<string, MachineRuntime>();
 	private localCoreId: string | undefined;
 	private lastPersistedState: string | undefined;
 	private persistTimer: ReturnType<typeof setTimeout> | undefined;
 
-	constructor(pi: ExtensionAPI) {
+	constructor(pi: ExtensionAPI, host: TerminalHost) {
 		this.pi = pi;
+		this.host = host;
 		pi.on("session_tree", () => {
 			this.clearPersistTimer();
 			this.lastPersistedState = undefined;
@@ -98,11 +104,11 @@ export class AgentFleet {
 		this.deactivate();
 		const generation = this.generation;
 		this.context = ctx;
-		const localClient = new CoreConnection();
-		let identity: Awaited<ReturnType<CoreConnection["coreIdentity"]>>;
-		let coreCatalog: CoreMachine[];
+		const localClient = this.host.connectLocal();
+		let identity: TerminalIdentity;
+		let coreCatalog: TerminalMachine[];
 		try {
-			identity = await localClient.coreIdentity();
+			identity = await localClient.localIdentity();
 			if (!this.isCurrent(generation, ctx)) {
 				localClient.close();
 				return;
@@ -208,8 +214,7 @@ export class AgentFleet {
 	}
 
 	inactiveError(): Error {
-		if (!process.env["HC_TERMINAL_ID"] || !process.env["HC_TERMINAL_SOCKET"])
-			return new Error(CORE_REQUIRED);
+		if (!this.host.isAvailable()) return new Error(this.host.requiredMessage);
 		return (
 			this.activationFailure ??
 			new Error(
@@ -326,7 +331,7 @@ export class AgentFleet {
 	private createMonitor(
 		machine: string,
 		runtime: MachineRuntime,
-		client: CoreConnection,
+		client: TerminalClient,
 	): AgentMonitor {
 		return createMachineMonitor(machine, runtime, client, this.pi, {
 			isAttached: () =>
@@ -340,7 +345,7 @@ export class AgentFleet {
 	private async prepareContextRelay(
 		name: string,
 		runtime: MachineRuntime,
-		client: CoreConnection,
+		client: TerminalClient,
 		ctx: ExtensionContext,
 	): Promise<void> {
 		return this.setup.prepareContextRelay(
@@ -380,6 +385,7 @@ export class AgentFleet {
 		const attempt = Promise.resolve()
 			.then(() =>
 				attachRemoteMachine(
+					this.host,
 					this.runtimes,
 					name,
 					runtime,
@@ -458,14 +464,14 @@ export class AgentFleet {
 			this.persistTimer.unref();
 		}
 	}
-	private async coreCatalog(): Promise<CoreMachine[]> {
+	private async coreCatalog(): Promise<TerminalMachine[]> {
 		const localClient = this.runtimes.get(LOCAL_MACHINE)?.client;
 		if (localClient) {
 			return (await localClient.machines()).filter(
 				(machine) => machine.id !== this.localCoreId,
 			);
 		}
-		const client = new CoreConnection();
+		const client = this.host.connectLocal();
 		try {
 			return (await client.machines()).filter(
 				(machine) => machine.id !== this.localCoreId,

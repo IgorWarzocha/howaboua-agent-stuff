@@ -5,14 +5,15 @@ import {
 	type StartedAgent,
 	UnstartedAgentLaunchError,
 } from "../launch-contract.js";
-import type { CoreConnection } from "./backend.js";
+import type { CoreClient } from "./client.js";
 import { piExecutable } from "./pi-executable.mjs";
 import { object } from "./protocol.js";
 import { RemoteCoreEndpoint } from "./remote-endpoint.js";
 import { terminalPane, terminalSnapshot } from "./terminal.js";
+import { terminalPeer } from "./terminal-peer.mjs";
 
 export async function startCoreAgent(
-	client: CoreConnection,
+	core: CoreClient | RemoteCoreEndpoint,
 	params: StartAgentParams,
 	cwd: string,
 	args: string[],
@@ -21,9 +22,7 @@ export async function startCoreAgent(
 	signal?.throwIfAborted();
 	const labels: Record<string, string> = {};
 	if (params.placement === "new_tab") {
-		const snapshot = terminalSnapshot(
-			await client.core.request("terminal.list"),
-		);
+		const snapshot = terminalSnapshot(await core.request("terminal.list"));
 		if (
 			!params.workspace ||
 			!snapshot.workspaces.some(
@@ -44,8 +43,8 @@ export async function startCoreAgent(
 		);
 	}
 	const executable =
-		client.core instanceof RemoteCoreEndpoint
-			? await client.core.call({
+		core instanceof RemoteCoreEndpoint
+			? await core.call({
 					op: "pi-executable",
 					cwd,
 				})
@@ -54,7 +53,7 @@ export async function startCoreAgent(
 		throw new Error("Could not find the agent program on the target machine");
 	signal?.throwIfAborted();
 	const result = object(
-		await client.core.request("terminal.run", {
+		await core.request("terminal.run", {
 			argv: [executable, ...args],
 			name: params.name,
 			cwd,
@@ -74,20 +73,29 @@ export async function startCoreAgent(
 	const cleanup = { id: terminal };
 	try {
 		signal?.throwIfAborted();
-		await client.core.request("terminal.label", {
+		await core.request("terminal.label", {
 			terminal,
 			labels: { "pi.shepherdr.name": params.name },
 		});
-		const agent = await waitReady(client, terminal, signal);
+		const agent = await waitReady(core, terminal, signal);
 		signal?.throwIfAborted();
 		return { agent, id: terminal, cleanup };
 	} catch (error) {
-		return rollbackCreatedLocation(client, cleanup, error);
+		return rollbackCreatedLocation(
+			{
+				closeTerminal: (id) =>
+					terminalPeer((method, requestParams) =>
+						core.request(method, requestParams),
+					).closeTerminal(id),
+			},
+			cleanup,
+			error,
+		);
 	}
 }
 
 async function waitReady(
-	client: CoreConnection,
+	core: CoreClient | RemoteCoreEndpoint,
 	terminal: string,
 	signal?: AbortSignal,
 ) {
@@ -126,7 +134,7 @@ async function waitReady(
 		30_000,
 	);
 	try {
-		const subscribed = client.core
+		const subscribed = core
 			.subscribe(
 				{ terminal },
 				(message) => {
@@ -136,7 +144,7 @@ async function waitReady(
 							chain = chain
 								.then(async () =>
 									inspect(
-										await client.core.request(
+										await core.request(
 											"terminal.get",
 											{ terminal },
 											{ signal: abort.signal },
@@ -149,7 +157,7 @@ async function waitReady(
 						chain = chain
 							.then(async () =>
 								inspect(
-									await client.core.request(
+									await core.request(
 										"terminal.get",
 										{ terminal },
 										{ signal: abort.signal },

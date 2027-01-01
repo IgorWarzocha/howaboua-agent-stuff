@@ -1,4 +1,4 @@
-import type { CoreConnection } from "./core/backend.js";
+import type { TerminalBackend } from "./terminal-backend.js";
 import type { MonitoringIssue } from "./types.js";
 
 interface SubscriptionAttempt {
@@ -12,7 +12,7 @@ interface Subscription {
 }
 
 interface MonitorEventsOptions {
-	client: CoreConnection;
+	client: TerminalBackend;
 	reconnect?: boolean;
 	onChange: () => void;
 	reconcile: () => Promise<void>;

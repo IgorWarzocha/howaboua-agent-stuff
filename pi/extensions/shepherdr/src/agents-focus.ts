@@ -7,17 +7,10 @@ import {
 	recordContextBriefing,
 	registerContextBriefing,
 } from "./context-briefing.js";
-import {
-	getAgent,
-	getCurrentPane,
-	resolvePiAgent,
-	sessionPath,
-} from "./core/agents.js";
-import { focusCoreWindow } from "./core/focus-window.js";
-import { RemoteCoreEndpoint } from "./core/remote-endpoint.js";
 import type { AgentFleet, ConnectedMachine } from "./fleet/index.js";
 import { focusArrivalContent } from "./messages/focus.js";
 import { isDispatchRejected } from "./remote/shepherdr-peer.mjs";
+import { resolvePiAgent, sessionPath } from "./terminal-backend.js";
 import type { FocusRequest, PaneInfo } from "./types.js";
 import { activeVoiceService, observeVoiceTransfer } from "./voice-handoff.js";
 
@@ -34,7 +27,7 @@ export async function focusAgent(
 ) {
 	const service = voice ? activeVoiceService(pi) : undefined;
 	const local = fleet.connected();
-	const source = await getCurrentPane(local.client);
+	const source = await local.client.getCurrentPane();
 	const sessionFile = sessionPath(source);
 	if (!sessionFile)
 		throw new Error("Focus return needs a saved source session");
@@ -154,7 +147,7 @@ export async function acceptFocus(
 			const identity = await runtime.client.machineIdentity();
 			// Host labels may differ from OS hostnames; the Core ID owns routing.
 			if (identity.session !== source.session) continue;
-			const agent = await getAgent(runtime.client, source.terminal);
+			const agent = await runtime.client.getAgent(source.terminal);
 			if (
 				agent.agent === "pi" &&
 				agent.terminal_id === source.terminal &&
@@ -184,21 +177,14 @@ export async function acceptFocus(
 	if (ctx.sessionManager.getSessionFile() !== sessionPath(pane))
 		throw new Error("Destination session changed; resolve it again");
 	const local = fleet.connected();
-	const current = await getAgent(local.client, pane.pane_id);
+	const current = await local.client.getAgent(pane.pane_id);
 	if (
 		current.terminal_id !== pane.terminal_id ||
 		sessionPath(current) !== sessionPath(pane)
 	)
 		throw new Error("Destination session changed; resolve it again");
-	if (local.client.core instanceof RemoteCoreEndpoint)
-		throw Object.assign(
-			new Error("Focus requires the destination's local Core"),
-			{
-				code: "SHEPHERDR_DELIVERY_REJECTED",
-			},
-		);
 	try {
-		await focusCoreWindow(local.client.core, pane.terminal_id);
+		await local.client.focusWindow(pane.terminal_id);
 	} catch (error) {
 		if (isDispatchRejected(error)) throw error;
 		throw Object.assign(

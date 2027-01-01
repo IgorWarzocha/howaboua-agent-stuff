@@ -7,9 +7,9 @@ import {
 	activityExpectedUser,
 	activityTask,
 } from "../activity.js";
-import type { CoreConnection } from "../core/backend.js";
 import type { MonitorState, WorkAttempt } from "../monitor-state.js";
 import type { AssistantReader } from "../session-reader.js";
+import type { TerminalBackend } from "../terminal-backend.js";
 import type {
 	ExtensionReply,
 	LatestAssistant,
@@ -74,7 +74,7 @@ export class SettlementReporter {
 
 	constructor(
 		pi: ExtensionAPI,
-		client: CoreConnection,
+		client: TerminalBackend,
 		state: MonitorState,
 		persist: () => void,
 		reader: AssistantReader | undefined,

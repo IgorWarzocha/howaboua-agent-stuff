@@ -2,8 +2,11 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import type { CoreConnection } from "../core/backend.js";
 import { AgentMonitor } from "../monitor.js";
+import type {
+	ContextRelayTransport,
+	TerminalBackend,
+} from "../terminal-backend.js";
 import { errorMessage, LOCAL_MACHINE, type MachineRuntime } from "./machine.js";
 import { PI_RECONNECT_HINT } from "./reconnect.js";
 
@@ -19,18 +22,18 @@ interface FleetMonitorEvents {
 export function createMachineMonitor(
 	machine: string,
 	runtime: MachineRuntime,
-	client: CoreConnection,
+	client: TerminalBackend & Pick<ContextRelayTransport, "reader">,
 	pi: ExtensionAPI,
 	events: FleetMonitorEvents,
 ): AgentMonitor {
-	const selfPaneId = runtime.local ? process.env["HC_TERMINAL_ID"] : undefined;
+	const selfPaneId = client.selfTerminalId;
 	return new AgentMonitor(pi, {
 		client,
 		machine,
 		machineLabel: () => runtime.coreMachine?.name ?? LOCAL_MACHINE,
 		onChange: () => events.changed(),
 		onRefresh: () => events.refresh(),
-		operatorPrefix: "hc",
+		operatorPrefix: client.operatorPrefix,
 		onWarning: (issue) => {
 			if (!events.isAttached()) return;
 			if (!runtime.local && issue.state === "unavailable") {

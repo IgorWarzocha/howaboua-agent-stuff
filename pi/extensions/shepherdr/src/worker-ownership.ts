@@ -7,8 +7,8 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-schema";
-import { getSnapshot, sessionPath } from "./core/agents.js";
 import type { AgentFleet } from "./fleet/index.js";
+import { sessionPath } from "./terminal-backend.js";
 import type { PaneInfo } from "./types.js";
 
 export const ENTRY = "herdr-owned-worker-v2";
@@ -61,7 +61,8 @@ export async function panelFor(
 	fleet: AgentFleet,
 	worker: OwnedWorker,
 ): Promise<PaneInfo | undefined> {
-	const snapshot = await getSnapshot(fleet.connected().client);
+	const client = fleet.connected().client;
+	const snapshot = await client.getSnapshot();
 	if (
 		snapshot.agents.some(
 			(value) =>
@@ -77,7 +78,7 @@ export async function panelFor(
 	);
 	if (panel) {
 		if (
-			panel.pane_id === process.env["HC_TERMINAL_ID"] ||
+			panel.pane_id === client.selfTerminalId ||
 			panel.terminal_id !== worker.terminal ||
 			panel.agent !== "pi" ||
 			sessionPath(panel) !== worker.sessionPath

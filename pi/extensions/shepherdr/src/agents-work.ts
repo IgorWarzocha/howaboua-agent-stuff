@@ -1,13 +1,12 @@
 import type { AgentToolUpdateCallback } from "@earendil-works/pi-coding-agent";
 import { activityTask } from "./activity.js";
 import type { AgentsParams } from "./agents-contract.js";
-import { getSnapshot } from "./core/agents.js";
-import type { CoreConnection } from "./core/backend.js";
 import type { ConnectedMachine } from "./fleet/index.js";
 import { agentSource } from "./messages/attribution.js";
 import type { WorkAttempt } from "./monitor-state.js";
 import { isDispatchRejected } from "./remote/shepherdr-peer.mjs";
 import type { ClaimedSettlement } from "./settlement/index.js";
+import type { TerminalBackend } from "./terminal-backend.js";
 import type { ExtensionReply, PaneInfo, PeerDelivery } from "./types.js";
 
 export function toolResult(value: Record<string, unknown>, warning?: string) {
@@ -40,14 +39,14 @@ function slugify(value: string): string {
 	return named.slice(0, 32).replace(/-+$/u, "") || "agent";
 }
 
-const startingNames = new WeakMap<CoreConnection, Set<string>>();
+const startingNames = new WeakMap<TerminalBackend, Set<string>>();
 
 export async function reserveAgentName(
 	runtime: ConnectedMachine,
 	label: string,
 	requested?: string,
 ): Promise<{ name: string; release(): void }> {
-	const snapshot = await getSnapshot(runtime.client);
+	const snapshot = await runtime.client.getSnapshot();
 	let reserved = startingNames.get(runtime.client);
 	if (!reserved) {
 		reserved = new Set<string>();

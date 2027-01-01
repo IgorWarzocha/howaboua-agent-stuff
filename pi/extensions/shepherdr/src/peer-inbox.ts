@@ -5,8 +5,6 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { getAgent, sessionPath } from "./core/agents.js";
-import { coreIdentity, publishCoreSession } from "./core/registration.js";
 import type { AgentFleet } from "./fleet/index.js";
 import type { createPeerCommands } from "./peer-commands.js";
 import { PeerInboxDelivery } from "./peer-inbox-delivery.js";
@@ -16,6 +14,7 @@ import {
 	PEER_PROTOCOL,
 	peerInboxPath,
 } from "./remote/shepherdr-peer.mjs";
+import { sessionPath } from "./terminal-backend.js";
 import type { ExtensionReply } from "./types.js";
 
 const EXTENSION_REPLY_EVENT = "@howaboua/pi-shepherdr/extension-reply/v1";
@@ -64,8 +63,8 @@ export function registerPeerInbox(
 	let running = false;
 	let generation = 0;
 	const publish = async (ctx: ExtensionContext) => {
-		const core = coreIdentity(ctx);
-		if (!core) return;
+		const terminalId = fleet.host.tuiTerminalId(ctx);
+		if (!terminalId) return;
 		await close?.();
 		close = undefined;
 		close = await openInbox(
@@ -113,11 +112,11 @@ async function openInbox(
 ): Promise<() => Promise<void>> {
 	const sessionFile = ctx.sessionManager.getSessionFile();
 	if (!sessionFile) throw new Error("Peer delivery requires a saved session");
-	const core = coreIdentity(ctx);
-	if (!core) throw new Error("Peer delivery requires a Core terminal");
+	const terminalId = fleet.host.tuiTerminalId(ctx);
+	if (!terminalId) throw new Error("Peer delivery requires a Core terminal");
 	const pane = {
-		pane_id: core.terminalId,
-		terminal_id: core.terminalId,
+		pane_id: terminalId,
+		terminal_id: terminalId,
 		agent_status: "unknown" as const,
 		agent_session: {
 			agent: "pi",
@@ -126,8 +125,6 @@ async function openInbox(
 			value: sessionFile,
 		},
 	};
-	const terminalId = pane.terminal_id;
-	if (!terminalId) throw new Error("Peer receiver has no terminal identity");
 	const token = randomBytes(32).toString("hex");
 	const path = peerInboxPath(sessionFile, terminalId);
 	const temporary = `${path}.${token}.tmp`;
@@ -282,10 +279,9 @@ async function openInbox(
 					return;
 				}
 				try {
-					const livePane = await getAgent(
-						fleet.connected().client,
-						pane.pane_id,
-					);
+					const livePane = await fleet
+						.connected()
+						.client.getAgent(pane.pane_id);
 					if (
 						request["text"] !== "/quit" ||
 						!idle(ctx) ||
@@ -391,7 +387,11 @@ async function openInbox(
 			{ mode: 0o600, flag: "wx" },
 		);
 		await rename(temporary, path);
-		clearCoreSession = await publishCoreSession(core, sessionFile, worker);
+		clearCoreSession = await fleet.host.publishSession(
+			ctx,
+			sessionFile,
+			worker,
+		);
 	} catch (error) {
 		try {
 			await unlink(temporary).catch((failure: NodeJS.ErrnoException) => {

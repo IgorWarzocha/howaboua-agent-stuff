@@ -4,7 +4,7 @@ import { acceptFocus, registerFocusArrivals } from "./src/agents-focus.js";
 import { createAgentsTool } from "./src/agents-tool.js";
 import { AgentBoard } from "./src/board/host.js";
 import { registerAgentController } from "./src/controller.js";
-import { registerCoreStatus } from "./src/core/status.js";
+import { coreTerminalHost } from "./src/core/host.js";
 import { registerDeveloperDelivery } from "./src/delivery.js";
 import { AgentFleet } from "./src/fleet/index.js";
 import { registerAgentEventRenderer } from "./src/messages/render.js";
@@ -23,13 +23,13 @@ const CODE_MODE_MODULE = `${CODE_MODE_PACKAGE}/code-mode`;
 export default async function shepherdrExtension(
 	pi: ExtensionAPI,
 ): Promise<void> {
-	registerCoreStatus(pi);
+	coreTerminalHost.registerStatus(pi);
 	const workerRole = registerWorkerRole(pi);
 
 	await installAgentProfiles();
 	registerDeveloperDelivery(pi);
 	const peerCommands = createPeerCommands(pi);
-	const fleet = new AgentFleet(pi);
+	const fleet = new AgentFleet(pi, coreTerminalHost);
 	registerFocusArrivals(pi);
 	registerVoiceFocusReceiver(pi, (ctx, pane, request) =>
 		acceptFocus(pi, ctx, fleet, pane, request),

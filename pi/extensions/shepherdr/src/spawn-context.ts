@@ -6,7 +6,7 @@ import type {
 import type { ContextSharingService } from "@howaboua/pi-agent-comms/context-sharing";
 import { nativeAgentName } from "./agent-identity.js";
 import type { CodexAgentRelationshipService } from "@howaboua/pi-codex-wire/agent-relationship";
-import { sessionPath } from "./core/agents.js";
+import { sessionPath } from "./terminal-backend.js";
 import type { ConnectedMachine } from "./fleet/index.js";
 import { sessionContextPath } from "./remote/shepherdr-context.mjs";
 import type { PaneInfo } from "./types.js";

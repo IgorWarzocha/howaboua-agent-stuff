@@ -11,7 +11,7 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/pi-schema";
-import { sessionPath } from "./core/agents.js";
+import { sessionPath } from "./terminal-backend.js";
 import type { ConnectedMachine } from "./fleet/index.js";
 import type { StartAgentParams } from "./launch-contract.js";
 import type { PaneInfo } from "./types.js";

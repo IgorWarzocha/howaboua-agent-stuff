@@ -5,7 +5,7 @@ import {
 	type SpawnAncestry,
 	savedSpawnAncestry,
 } from "./ancestry-record.js";
-import { sessionPath } from "./core/agents.js";
+import { sessionPath } from "./terminal-backend.js";
 import type { AgentFleet } from "./fleet/index.js";
 import { markedWorker } from "./worker-role.js";
 

@@ -3,7 +3,7 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import type { BoardRuntime } from "@howaboua/pi-agent-comms/runtime";
-import { sessionPath } from "../core/agents.js";
+import { sessionPath } from "../terminal-backend.js";
 import type { AgentFleet, ConnectedMachine } from "../fleet/index.js";
 import { boardMigrationWarning } from "../messages/guidance.js";
 import {

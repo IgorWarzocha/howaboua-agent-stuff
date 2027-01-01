@@ -6,8 +6,6 @@ import {
 	parseSpawnAncestry,
 	type SpawnAncestry,
 } from "./ancestry-record.js";
-import type { CoreConnection } from "./core/backend.js";
-import { startCoreAgent } from "./core/spawn.js";
 import {
 	requiredStartField,
 	rollbackCreatedLocation,
@@ -15,6 +13,7 @@ import {
 	type StartedAgent,
 	UnstartedAgentLaunchError,
 } from "./launch-contract.js";
+import type { TerminalBackend } from "./terminal-backend.js";
 import { WORKER_FLAG } from "./worker-role.js";
 
 export {
@@ -82,7 +81,7 @@ export function resumeAgentArgs(args: readonly string[]): string[] {
 }
 
 export async function startAgent(
-	client: CoreConnection,
+	client: TerminalBackend,
 	params: StartAgentParams,
 	fallbackCwd: string,
 	resolveDirectory: DirectoryResolver = directory,
@@ -126,24 +125,11 @@ export async function startAgent(
 	} catch (error) {
 		throw new UnstartedAgentLaunchError(error);
 	}
-	let entered = false;
-	try {
-		return await client.admission.run(
-			"launch",
-			() => {
-				entered = true;
-				return startCoreAgent(client, params, cwd, args, options.signal);
-			},
-			options.signal,
-		);
-	} catch (error) {
-		if (!entered) throw new UnstartedAgentLaunchError(error);
-		throw error;
-	}
+	return client.startAgent(params, cwd, args, options.signal);
 }
 
 export async function rollbackStartedAgent(
-	client: CoreConnection,
+	client: TerminalBackend,
 	started: StartedAgent,
 	cause: unknown,
 ): Promise<never> {

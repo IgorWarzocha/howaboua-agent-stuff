@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getSnapshot, sessionPath } from "./core/agents.js";
 import type { AgentFleet } from "./fleet/index.js";
 import { spawnedChildren } from "./spawn-ownership.js";
+import { sessionPath } from "./terminal-backend.js";
 
 export async function closeIdleChildren(
 	fleet: AgentFleet,
@@ -23,7 +23,7 @@ export async function closeIdleChildren(
 				continue;
 			}
 			const identity = await runtime.client.machineIdentity();
-			const snapshot = await getSnapshot(runtime.client);
+			const snapshot = await runtime.client.getSnapshot();
 			const panel = snapshot.agents.find(
 				(value) => value.pane_id === child.pane,
 			);
@@ -45,7 +45,7 @@ export async function closeIdleChildren(
 				panel.agent !== "pi" ||
 				panel.terminal_id !== child.terminal ||
 				sessionPath(panel) !== child.sessionFile ||
-				(runtime.local && panel.pane_id === process.env["HC_TERMINAL_ID"]) ||
+				panel.pane_id === runtime.client.selfTerminalId ||
 				snapshot.agents.some(
 					(value) =>
 						value.pane_id !== child.pane &&

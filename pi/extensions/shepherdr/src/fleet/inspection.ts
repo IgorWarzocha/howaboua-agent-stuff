@@ -1,5 +1,4 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getSnapshot } from "../core/agents.js";
 import { parseMonitoredAgent } from "../monitor-record.js";
 import type {
 	MachineStatus,
@@ -51,7 +50,7 @@ export function connectedMachine(
 			`Core machine ${JSON.stringify(name)} is ${runtime.status}${runtime.reason ? `: ${runtime.reason}` : ""}${runtime.local ? `\n${PI_RECONNECT_HINT}` : ""}`,
 		);
 	}
-	const remote = runtime.client.remote ? runtime.client : undefined;
+	const remote = runtime.client.isRemote ? runtime.client : undefined;
 	const client = runtime.client;
 	return {
 		prepareSharing: () => prepareSharing(name, runtime, client),
@@ -85,7 +84,7 @@ export async function machineSnapshots(
 			const client = runtime.client;
 			const monitor = runtime.monitor;
 			try {
-				const snapshot = await getSnapshot(client);
+				const snapshot = await client.getSnapshot();
 				if (
 					runtime.status !== "connected" ||
 					runtime.client !== client ||
@@ -98,6 +97,9 @@ export async function machineSnapshots(
 				}
 				return {
 					...status,
+					...(runtime.local && client.selfTerminalId
+						? { selfTerminalId: client.selfTerminalId }
+						: {}),
 					monitoredPaneIds: new Set(
 						monitor.list().map((record) => record.paneId),
 					),

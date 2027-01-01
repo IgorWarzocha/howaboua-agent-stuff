@@ -12,7 +12,7 @@ import {
 import { activityTask } from "./activity.js";
 import { dispatchAgentWork, reserveAgentName } from "./agents-work.js";
 import type { AgentBoard } from "./board/host.js";
-import { sessionPath } from "./core/agents.js";
+import { sessionPath } from "./terminal-backend.js";
 import type { AgentFleet } from "./fleet/index.js";
 import {
 	RolledBackAgentLaunchError,

@@ -10,7 +10,6 @@ import {
 	registerContextBriefing,
 } from "./context-briefing.js";
 import { controlPanelStatus, openControlPanel } from "./control-panel/index.js";
-import { CORE_REQUIRED } from "./core/backend.js";
 import { sendPolicyMessage } from "./delivery.js";
 import type { AgentFleet } from "./fleet/index.js";
 import {
@@ -226,9 +225,9 @@ async function activateController(
 	fleet: AgentFleet,
 	ctx: ExtensionContext,
 ): Promise<boolean> {
-	if (!process.env["HC_TERMINAL_ID"] || !process.env["HC_TERMINAL_SOCKET"]) {
+	if (!fleet.host.isAvailable()) {
 		fleet.deactivate();
-		ctx.ui.notify(CORE_REQUIRED, "error");
+		ctx.ui.notify(fleet.host.requiredMessage, "error");
 		return false;
 	}
 	try {

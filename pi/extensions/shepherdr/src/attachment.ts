@@ -17,7 +17,7 @@ import {
 import { AttachmentNotes, AttachmentRouting } from "./attachment-routing.js";
 import { AttachmentTarget } from "./attachment-target.js";
 import type { AgentBoard } from "./board/host.js";
-import { sessionPath } from "./core/agents.js";
+import { sessionPath } from "./terminal-backend.js";
 import type { ConnectedMachine } from "./fleet/index.js";
 import { sessionContextPath } from "./remote/shepherdr-context.mjs";
 import type { PaneInfo } from "./types.js";

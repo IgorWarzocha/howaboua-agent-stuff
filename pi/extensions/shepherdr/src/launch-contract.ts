@@ -1,5 +1,3 @@
-import { closeTerminal } from "./core/agents.js";
-import type { CoreConnection } from "./core/backend.js";
 import type { PaneInfo } from "./types.js";
 
 export const START_PLACEMENTS = [
@@ -48,13 +46,13 @@ export function requiredStartField(
 }
 
 export async function rollbackCreatedLocation(
-	client: CoreConnection,
+	client: { closeTerminal(terminalId: string): Promise<void> },
 	cleanup: CreatedLocationCleanup | undefined,
 	cause: unknown,
 ): Promise<never> {
 	if (!cleanup) throw cause;
 	try {
-		await closeTerminal(client, cleanup.id);
+		await client.closeTerminal(cleanup.id);
 	} catch (cleanupError) {
 		throw new Error(
 			`${cause instanceof Error ? cause.message : String(cause)}; rollback also failed: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`,

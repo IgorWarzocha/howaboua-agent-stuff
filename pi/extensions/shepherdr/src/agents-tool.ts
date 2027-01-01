@@ -27,12 +27,12 @@ import {
 	toolResult,
 } from "./agents-work.js";
 import type { AgentBoard } from "./board/host.js";
-import { resolvePiAgent } from "./core/agents.js";
 import type { AgentFleet } from "./fleet/index.js";
 import { attributeAgentPrompt } from "./messages/attribution.js";
 import type { createPeerCommands } from "./peer-commands.js";
 import type { SharedAgentContext } from "./shared-context.js";
 import { setChildSupervision } from "./spawn-ownership.js";
+import { resolvePiAgent } from "./terminal-backend.js";
 import { WorkerResumer } from "./worker-resume.js";
 
 export function createAgentsTool(
@@ -49,11 +49,7 @@ export function createAgentsTool(
 		description: "Delegate to persistent agents; {} lists action fields",
 		promptGuidelines: [
 			"agents: MUST use for every local or remote agent it lists. Report its blockers instead of bypassing via hc or shell",
-			...(process.env["HC_TERMINAL_ID"] && process.env["HC_TERMINAL_SOCKET"]
-				? [
-						"agents: Agents it does not list (including messaging), other terminals and remote machine tools → hc --skill. Window layout → herdr-app --skill",
-					]
-				: []),
+			...fleet.host.promptGuidelines(),
 		],
 		parameters: AgentsParameters,
 		prepareArguments: parseAgentsRequest,
@@ -183,8 +179,7 @@ export function createAgentsTool(
 
 			const panel =
 				owned?.panel ?? (await resolvePiAgent(runtime.client, target));
-			const current =
-				runtime.local && panel.terminal_id === process.env["HC_TERMINAL_ID"];
+			const current = panel.terminal_id === runtime.client.selfTerminalId;
 			if (current && !params.commands && params.action !== "read") {
 				if (!outgoing || outgoing.delegate || !outgoing.text.startsWith("/"))
 					throw new Error(

@@ -1,6 +1,5 @@
 import { nativeAgentName } from "./agent-identity.js";
 import type { AgentsParams, READ_SOURCES } from "./agents-contract.js";
-import { readTerminal } from "./core/agents.js";
 import type { AgentFleet, ConnectedMachine } from "./fleet/index.js";
 import { type AgentProfile, loadAgentProfiles } from "./profiles.js";
 import type { AgentStatus, PaneInfo, SessionSnapshot } from "./types.js";
@@ -179,7 +178,7 @@ export async function listFleetAgents(
 								(agent) =>
 									agent.agent === "pi" &&
 									(!machine.local ||
-										agent.terminal_id !== process.env["HC_TERMINAL_ID"]),
+										agent.terminal_id !== machine.selfTerminalId),
 							)
 							.map(async (agent) => {
 								const result = compactAgent(
@@ -216,6 +215,7 @@ export async function listFleetAgents(
 		machines: machines.map(
 			({
 				snapshot: _snapshot,
+				selfTerminalId: _selfTerminalId,
 				monitoredPaneIds: _monitoredPaneIds,
 				session: _session,
 				target: _host,
@@ -252,8 +252,7 @@ export async function readAgentTerminal(
 	source: Exclude<(typeof READ_SOURCES)[number], "latest">,
 	lines: number,
 ): Promise<Record<string, unknown>> {
-	const value = await readTerminal(
-		runtime.client,
+	const value = await runtime.client.readTerminal(
 		panel.terminal_id,
 		source === "visible" ? 0 : lines,
 	);

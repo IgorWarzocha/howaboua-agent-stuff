@@ -4,7 +4,6 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { nativeAgentName } from "./agent-identity.js";
 import { reserveAgentName } from "./agents-work.js";
-import { getSnapshot, resolvePiAgent, sessionPath } from "./core/agents.js";
 import type { AgentFleet, ConnectedMachine } from "./fleet/index.js";
 import { resumeAgentArgs, rollbackStartedAgent, startAgent } from "./launch.js";
 import type { StartedAgent } from "./launch-contract.js";
@@ -14,6 +13,7 @@ import {
 	type SpawnOwnership,
 	spawnedChildren,
 } from "./spawn-ownership.js";
+import { resolvePiAgent, sessionPath } from "./terminal-backend.js";
 import type { PaneInfo } from "./types.js";
 
 interface OwnedTarget {
@@ -67,7 +67,7 @@ export class WorkerResumer {
 		// A current native address/name always wins over a saved routing alias.
 		if (!target.startsWith("/")) {
 			const runtime = this.fleet.connected(machine);
-			const snapshot = await getSnapshot(runtime.client);
+			const snapshot = await runtime.client.getSnapshot();
 			const exact = snapshot.agents.find((panel) => panel.pane_id === target);
 			const live = exact
 				? [exact]
@@ -177,7 +177,7 @@ export class WorkerResumer {
 			throw new Error(
 				"Worker's machine changed; reconnect its original machine before resuming",
 			);
-		const snapshot = await getSnapshot(runtime.client);
+		const snapshot = await runtime.client.getSnapshot();
 		const live = snapshot.agents.filter(
 			(panel) => sessionPath(panel) === child.sessionFile,
 		);

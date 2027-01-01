@@ -1,5 +1,4 @@
-import type { CoreConnection } from "../core/backend.js";
-import type { CoreMachine } from "../core/machines.js";
+import type { TerminalClient, TerminalMachine } from "../terminal-backend.js";
 export const LOCAL_MACHINE = "local";
 
 import type { AgentMonitor } from "../monitor.js";
@@ -10,10 +9,10 @@ import type {
 } from "../types.js";
 
 export interface MachineRuntime {
-	client?: CoreConnection;
+	client?: TerminalClient;
 	connectionAttempt?: Promise<void>;
 	coreId: string;
-	coreMachine?: CoreMachine;
+	coreMachine?: TerminalMachine;
 	contextRelayError?: string;
 	local: boolean;
 	localName?: string;
@@ -27,7 +26,7 @@ export interface MachineRuntime {
 
 export interface ConnectedMachine {
 	prepareSharing: () => Promise<void>;
-	client: CoreConnection;
+	client: TerminalClient;
 	fallbackCwd: string;
 	local: boolean;
 	machine: string;
@@ -41,6 +40,7 @@ export interface ConnectedMachine {
 export interface MachineSnapshot extends MachineStatus {
 	monitoredPaneIds?: ReadonlySet<string>;
 	snapshot?: SessionSnapshot;
+	selfTerminalId?: string;
 	snapshotError?: string;
 }
 
@@ -98,7 +98,7 @@ export function resolveMachine(
 /** Catalog names are metadata: renames must not replace stable connection owners. */
 export function reloadCoreCatalog(
 	runtimes: Map<string, MachineRuntime>,
-	catalog: CoreMachine[],
+	catalog: TerminalMachine[],
 	connect: (id: string) => void,
 ): void {
 	const ids = new Set(catalog.map((machine) => machine.id));

@@ -1,19 +1,20 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { CoreConnection } from "../core/backend.js";
 import type { AgentMonitor } from "../monitor.js";
+import type { TerminalClient, TerminalHost } from "../terminal-backend.js";
 import { errorMessage, type MachineRuntime } from "./machine.js";
 
 interface ConnectionEvents {
 	isCurrent(): boolean;
 	refresh(): void;
-	createMonitor(client: CoreConnection): AgentMonitor;
+	createMonitor(client: TerminalClient): AgentMonitor;
 	needsContextRelay(): boolean;
-	prepareContextRelay(client: CoreConnection): Promise<void>;
+	prepareContextRelay(client: TerminalClient): Promise<void>;
 	disconnected(reason: string): void;
 }
 
 /** Owns remote connection attachment, stale-attempt cleanup and degraded-monitor acceptance. */
 export async function attachRemoteMachine(
+	host: TerminalHost,
 	runtimes: ReadonlyMap<string, MachineRuntime>,
 	name: string,
 	runtime: MachineRuntime,
@@ -34,10 +35,9 @@ export async function attachRemoteMachine(
 	delete runtime.reason;
 	events.refresh();
 	let attached = false;
-	let client: CoreConnection | undefined;
+	let client: TerminalClient | undefined;
 	try {
-		client = new CoreConnection(
-			process.env["HC_TERMINAL_SOCKET"],
+		client = host.connectRemote(
 			runtime.coreMachine,
 			(message) => {
 				if (events.isCurrent() && runtime.client === client)

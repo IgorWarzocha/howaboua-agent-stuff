@@ -3,8 +3,6 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { isSettledStatus } from "./activity.js";
-import { getSnapshot } from "./core/agents.js";
-import type { CoreConnection } from "./core/backend.js";
 import { injectAgentEvent } from "./messages/events.js";
 import { MonitorEvents } from "./monitor-events.js";
 import { MonitorExtensionMessages } from "./monitor-extension-messages.js";
@@ -16,6 +14,7 @@ import {
 	SettlementReporter,
 	type SettlementRequest,
 } from "./settlement/index.js";
+import type { TerminalBackend } from "./terminal-backend.js";
 import type {
 	ExtensionReply,
 	MonitoredAgent,
@@ -25,7 +24,7 @@ import type {
 } from "./types.js";
 
 interface AgentMonitorOptions {
-	client: CoreConnection;
+	client: TerminalBackend;
 	machine: string;
 	machineLabel: () => string;
 	onChange: () => void;
@@ -39,7 +38,7 @@ interface AgentMonitorOptions {
 }
 
 export class AgentMonitor {
-	readonly client: CoreConnection;
+	readonly client: TerminalBackend;
 	readonly machine: string;
 	private readonly onChange: () => void;
 	private readonly onRefresh: () => void;
@@ -280,7 +279,7 @@ export class AgentMonitor {
 			else this.onRefresh();
 			return;
 		}
-		const snapshot = await getSnapshot(this.client);
+		const snapshot = await this.client.getSnapshot();
 		if (generation !== this.activationGeneration || context !== this.context)
 			return;
 		const { changed, completions, removed } = this.state.reconcile(

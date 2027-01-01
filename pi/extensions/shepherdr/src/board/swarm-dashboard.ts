@@ -5,8 +5,7 @@ import type {
 import type { BoardRuntime } from "@howaboua/pi-agent-comms/runtime";
 import { activityStatus } from "../activity.js";
 import { nativeAgentName } from "../agent-identity.js";
-import { readTerminal, resolvePiAgent, sessionPath } from "../core/agents.js";
-import { coreIdentity } from "../core/registration.js";
+import { resolvePiAgent, sessionPath } from "../terminal-backend.js";
 import type { AgentFleet } from "../fleet/index.js";
 import { attributeAgentPrompt } from "../messages/attribution.js";
 import { workerPeek } from "./swarm-peek.js";
@@ -76,7 +75,7 @@ export function registerSwarmDashboard(
 		const { client, monitor, liveWorker } = workerConnection(member);
 		const panel = await liveWorker();
 		const [recent, view] = await Promise.allSettled([
-			readTerminal(client, panel.terminal_id, 40),
+			client.readTerminal(panel.terminal_id, 40),
 			monitor.view(panel),
 		]);
 		// Core reads by terminal, not session. Discard the snapshot on a switch.
@@ -163,7 +162,7 @@ export function registerSwarmDashboard(
 			);
 		},
 		start(ctx: ExtensionContext, thread: string, input: string) {
-			const identity = coreIdentity(ctx);
+			const terminal = fleet.host.tuiTerminalId(ctx);
 			const file = ctx.sessionManager.getSessionFile();
 			if (!file || !swarm.subscribe) return;
 			unsubscribe?.();
@@ -181,7 +180,7 @@ export function registerSwarmDashboard(
 						name: "lead",
 						role: "coordinator",
 						task: input,
-						terminal: identity?.terminalId ?? "",
+						terminal: terminal ?? "",
 						sessionFile: file,
 						status: "working",
 					},

@@ -1,5 +1,4 @@
-import { getCurrentPane } from "../core/agents.js";
-import type { CoreConnection } from "../core/backend.js";
+import type { TerminalBackend } from "../terminal-backend.js";
 import type { PaneInfo, PeerMessage } from "../types.js";
 
 const DELEGATED_WORKER_GUIDANCE =
@@ -48,14 +47,14 @@ export function sourceAttributes(
 }
 
 export async function attributeAgentPrompt(
-	client: CoreConnection,
+	client: TerminalBackend,
 	sessionId: string,
 	message: string,
 	kind: "message" | "task",
 	initialProfile?: string,
 ): Promise<PeerMessage> {
 	const [pane, identity] = await Promise.all([
-		getCurrentPane(client),
+		client.getCurrentPane(),
 		client.machineIdentity(),
 	]);
 	const source = {

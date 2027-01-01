@@ -3,7 +3,6 @@ import {
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { SelectList } from "@earendil-works/pi-tui";
-import { object } from "../core/protocol.js";
 import type { AgentFleet } from "../fleet/index.js";
 import type { SwarmMember } from "./swarm-view.js";
 
@@ -63,28 +62,13 @@ export function workerPeek(
 				worker.terminal,
 			);
 			const coordinator = address(fleet.localMachine(), source);
-			async function app(...args: string[]) {
-				const result = object(
-					await local.client.core.request(
-						"machine.exec",
-						{
-							argv: ["herdr-app", ...args],
-							timeout: 5,
-							...(windowHost.local ? {} : { on: windowId }),
-						},
-						{ timeoutMs: 7000, signal },
-					),
-				);
-				if (result["code"] !== 0 || typeof result["stdout"] !== "string")
-					throw new Error("Could not reach the selected Herdr window.");
-				return object(
-					JSON.parse(Buffer.from(result["stdout"], "base64").toString()),
-				);
-			}
 			await verify(worker);
-			if ((await app("status"))["agent"] !== coordinator)
-				throw new Error("Select the Herdr window showing this board.");
-			await app("do", "terminal.peek", "--terminal", destination);
+			await local.client.peekTerminal(
+				windowHost.local ? undefined : windowId,
+				coordinator,
+				destination,
+				signal,
+			);
 		} catch (error) {
 			viewer = undefined;
 			throw error;

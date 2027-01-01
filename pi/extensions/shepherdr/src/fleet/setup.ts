@@ -1,12 +1,15 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { CoreConnection } from "../core/backend.js";
+import type { ContextRelayTransport } from "../terminal-backend.js";
 import { errorMessage, type MachineRuntime } from "./machine.js";
 import { PI_RECONNECT_HINT } from "./reconnect.js";
 
 /** Explicitly requested sharing/monitor readiness; fleet supplies current-selection leases. */
 export class FleetSetup {
 	// Concurrent publishers share one start; existing children retain its route.
-	private readonly relays = new WeakMap<CoreConnection, Promise<void>>();
+	private readonly relays = new WeakMap<
+		Pick<ContextRelayTransport, "startContextRelay">,
+		Promise<void>
+	>();
 	private readonly refresh: () => void;
 	constructor(refresh: () => void) {
 		this.refresh = refresh;
@@ -30,7 +33,7 @@ export class FleetSetup {
 	prepareContextRelay(
 		name: string,
 		runtime: MachineRuntime,
-		client: CoreConnection,
+		client: Pick<ContextRelayTransport, "startContextRelay">,
 		ctx: ExtensionContext,
 		isSelected: () => boolean,
 	): Promise<void> {
@@ -53,7 +56,7 @@ export class FleetSetup {
 	private async openContextRelay(
 		name: string,
 		runtime: MachineRuntime,
-		client: CoreConnection,
+		client: Pick<ContextRelayTransport, "startContextRelay">,
 		ctx: ExtensionContext,
 		isSelected: () => boolean,
 	): Promise<void> {
