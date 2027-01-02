@@ -5,12 +5,17 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { preferenceView } from "@earendil-works/pi-roam/v1/web/preferences";
 import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
 import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
-import { CatalogNoticeEntry, SkillsSettingsKind } from "./contract.ts";
+import {
+	CatalogNoticeEntry,
+	ShowSkillsInSidebar,
+	SkillsSettingsKind,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SkillKind } from "./skills/kind.ts";
-import { skillsSection } from "./ui/rail.tsx";
+import { SkillsSidebarPreference, skillsSection } from "./ui/rail.tsx";
 import { SkillsSettings } from "./ui/settings.tsx";
 import { SkillMake } from "./ui/skill-form.tsx";
 import { SKILL_READ } from "./ui/held-skill.ts";
@@ -20,6 +25,13 @@ import styles from "./ui/skills.module.css";
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	self.contribute(CodingRailSections, [skillsSection]);
+	preferenceView(self, {
+		group: messages.message("kindTitle"),
+		preference: ShowSkillsInSidebar,
+		title: messages.message("showInSidebar"),
+		description: messages.message("showInSidebarNote"),
+		component: SkillsSidebarPreference,
+	});
 	entryRenderer(self, CatalogNoticeEntry, function CatalogNotice({ entry }) {
 		const { t } = useMessages(messages);
 		const { added } = entry.data;

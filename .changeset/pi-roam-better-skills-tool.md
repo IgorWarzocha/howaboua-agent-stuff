@@ -5,6 +5,7 @@
 **FEATURES**
 
 - Write skills in Roam. **Skills**, in the sidebar and in Settings, lists them all: make one, edit it, drag it to another category, or move it between Global, a project and a chat.
+- Hide the Skills link under Preferences without changing the skills agents can use.
 - In Skills search, use ↑ and ↓ to choose a skill and Enter to open it. Keep typing to narrow the list.
 - Agents can write and improve skills, with files and scripts. Ask one to remember how something is done.
 - See every version of a skill and who changed it, and restore any of them.
