@@ -13,6 +13,7 @@
 
 - When you reply through a card, a busy agent gets your answer at its next step.
 - Card drafts are now private to your account. Older drafts stay in the browser but won’t reopen, so you’ll need to fill those cards in again.
+- Cards are available in top-level conversations only. Subagents no longer receive the card tools or drawing guidance.
 
 **FIXES**
 

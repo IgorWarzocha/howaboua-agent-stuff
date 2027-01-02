@@ -67,6 +67,7 @@ export function createDrawTool(
 ) {
 	return defineTool({
 		name: DRAW_TOOL,
+		scope: "main",
 		description: DRAW,
 		parameters: obj({
 			parts: opt(described(arr(str()), PARTS)),
