@@ -122,5 +122,15 @@ export const SkillsSettingsKind = SkillsSettingsV2.evolve((e) =>
 export type SkillsSettingsId = IdOf<typeof SkillsSettingsKind>;
 export const SkillsSettingsId = str<SkillsSettingsId>();
 
+/** Personal appearance; never changes the agent's available skills. */
+export const ShowSkillsInSidebar = skillsPlugin.preference(
+	"show-skills-in-sidebar",
+	{
+		version: 1,
+		schema: bool(),
+		default: true,
+	},
+);
+
 /** Name of the worker tool exposed by `SkillsSettingsKind`. */
 export const SKILLS_TOOL_NAME = agentTool(SkillsSettingsKind.name, "skills");

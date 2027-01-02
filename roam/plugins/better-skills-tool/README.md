@@ -10,6 +10,8 @@ pi-roam plugin install npm:@howaboua/pi-roam-better-skills-tool
 
 Open **Skills** in the sidebar and choose **New skill**. Give it a name, a description and a category. The description is what agents choose by, so say when to read it: "Read before writing release notes."
 
+To hide the sidebar link without changing the skills agents can use, turn off **Show in sidebar** under **Preferences → Skills**. You can still manage skills in Settings.
+
 Then write the instructions on the skill's page. Add files for examples, longer reference material or scripts. The agent gets them on its machine when it reads the skill.
 
 Drag a skill to another category, or rename the whole category. **⋯** also moves a skill between Global, a project and a single chat. A skill works in its place and everything below it. When two have the same name, agents see the nearest one.

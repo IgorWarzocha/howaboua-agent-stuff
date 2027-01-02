@@ -1,20 +1,48 @@
 import { ButtonLink } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
+	ErrorLine,
 	inEffectOf,
 	MenuBookIcon,
+	SwitchRow,
+	useAction,
 	useLinks,
 	useMessages,
 	usePageView,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection } from "@earendil-works/pi-roam/v1/web/coding";
-import { SkillsSettingsKind } from "../contract.ts";
+import {
+	type PreferenceControlProps,
+	usePreference,
+} from "@earendil-works/pi-roam/v1/web/preferences";
+import { ShowSkillsInSidebar, SkillsSettingsKind } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { skillsPlugin } from "../plugin.ts";
 import styles from "./skills.module.css";
 
+export function SkillsSidebarPreference(props: PreferenceControlProps) {
+	const [checked, set] = usePreference(ShowSkillsInSidebar);
+	const action = useAction();
+	return (
+		<>
+			<SwitchRow
+				{...props}
+				checked={checked}
+				disabled={action.pending}
+				onChange={(next) => void action.run((ctx) => set(next, ctx))}
+			/>
+			{action.error && <ErrorLine text={action.error} />}
+		</>
+	);
+}
+
 function SkillsRail({ root }: { readonly root: WorkspaceId }) {
+	const [shown] = usePreference(ShowSkillsInSidebar);
+	return shown ? <SkillsRailLink root={root} /> : null;
+}
+
+function SkillsRailLink({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const page = usePageView();

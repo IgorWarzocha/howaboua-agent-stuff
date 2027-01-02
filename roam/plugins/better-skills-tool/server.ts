@@ -2,7 +2,12 @@
 
 import { bool, defineFacet, obj, str } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { DEFAULT_SKILLS_CONFIG, SkillsSettingsKind } from "./contract.ts";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import {
+	DEFAULT_SKILLS_CONFIG,
+	ShowSkillsInSidebar,
+	SkillsSettingsKind,
+} from "./contract.ts";
 import { skillsPlugin } from "./plugin.ts";
 import { serveDiskSkills } from "./disk/server.ts";
 import { serveBundledSkill } from "./skills/bundled.ts";
@@ -55,7 +60,8 @@ function cleanPath(value: string): string {
 	return trimmed;
 }
 
-export default defineFacet((host, _self) => {
+export default defineFacet((host, self) => {
+	self.contribute(Preferences, [ShowSkillsInSidebar]);
 	serveSkills(host);
 	serveBundledSkill(host);
 	serveDiskSkills(host);

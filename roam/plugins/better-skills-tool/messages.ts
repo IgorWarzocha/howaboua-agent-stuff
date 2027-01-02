@@ -5,6 +5,9 @@ import { skillsPlugin } from "./plugin.ts";
 export const messages = skillsPlugin.messages({
 	en: {
 		kindTitle: "Skills",
+		showInSidebar: "Show in sidebar",
+		showInSidebarNote:
+			"Agents can still use skills when the sidebar link is hidden.",
 		skill: "Skill",
 		newSkill: (name: string) => "New skill: " + name,
 		newSkills: (count: number) => count + " new skills",

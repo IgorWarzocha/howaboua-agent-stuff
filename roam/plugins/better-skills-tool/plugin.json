@@ -12,6 +12,7 @@
 		"pi.harness",
 		"pi.markdown-documents",
 		"pi.mentions",
+		"pi.preferences",
 		"pi.prompt",
 		"pi.sessions",
 		"pi.things",
